@@ -6,10 +6,14 @@ import {
 	hostIconName,
 	loadMultiHostIndex,
 	loadProjectBindings,
+	loadSessionHostMap,
+	partitionRemoteSessionsByProject,
 	pruneMultiHostIndex,
 	resolveVerifiedHostId,
 	saveMultiHostIndex,
 	saveProjectBindings,
+	saveSessionHostMap,
+	setSessionHost,
 	upsertHostSnapshot,
 	upsertProjectBinding,
 } from "./multi-host-sidebar";
@@ -166,5 +170,50 @@ describe("multi-host sidebar store", () => {
 				platform: "linux",
 			}),
 		).toBe("wsl-u26");
+	});
+
+	it("persists sessionHostMap and merges remote sessions into matching local logical projects", () => {
+		const storage = memoryStorage();
+		let map = setSessionHost({}, "s-wsl-1", "wsl-u26");
+		map = setSessionHost(map, "s-local-1", "local");
+		expect(map).toEqual({ "s-wsl-1": "wsl-u26" });
+		saveSessionHostMap(storage, map);
+		expect(loadSessionHostMap(storage)).toEqual({ "s-wsl-1": "wsl-u26" });
+		expect(setSessionHost(map, "s-wsl-1", null)).toEqual({});
+
+		const localProjects = [project("win-musepi", "MusePi", "D:\\Projects\\Agents\\MusePi")];
+		const bindings = upsertProjectBinding([], {
+			displayName: "MusePi",
+			hostId: "ssh-dev",
+			path: "/srv/musepi",
+		});
+		const index = {
+			...upsertHostSnapshot({}, targets[1]!, {
+				state: "online",
+				projects: [
+					project("wsl-musepi", "MusePi", "/mnt/d/Projects/Agents/MusePi"),
+					project("wsl-only", "LinuxOnly", "/home/linn/linux-only"),
+				],
+				sessions: [
+					{ id: "wsl-m1", label: "WSL MusePi chat", cwd: "/mnt/d/Projects/Agents/MusePi", updatedAt: 20 },
+					{ id: "wsl-o1", label: "WSL standalone", cwd: "/home/linn/linux-only", updatedAt: 10 },
+				],
+			}),
+			...upsertHostSnapshot({}, targets[2]!, {
+				state: "online",
+				projects: [project("ssh-musepi", "MusePi", "/srv/musepi")],
+				sessions: [{ id: "ssh-m1", label: "SSH MusePi chat", cwd: "/srv/musepi", updatedAt: 30 }],
+			}),
+		};
+		const sections = buildSecondaryHostSections("local", targets, index);
+		const partitioned = partitionRemoteSessionsByProject(localProjects, sections, bindings);
+		expect(partitioned.inlineByProjectRoot["D:\\Projects\\Agents\\MusePi"]?.map(item => item.session.id)).toEqual([
+			"ssh-m1",
+			"wsl-m1",
+		]);
+		const wslRemaining = partitioned.remainingSections.find(s => s.hostId === "wsl-u26");
+		expect(wslRemaining?.groups.map(g => g.project.id)).toEqual(["wsl-only"]);
+		const sshRemaining = partitioned.remainingSections.find(s => s.hostId === "ssh-dev");
+		expect(sshRemaining?.groups).toEqual([]);
 	});
 });

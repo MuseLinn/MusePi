@@ -263,4 +263,85 @@ describe("SessionSidebar unified multi-host sections", () => {
 		expect(refreshed).toEqual(["wsl-u26"]);
 		expect(created).toEqual([["wsl-u26", "/home/linn"]]);
 	});
+
+	it("merges matching WSL sessions inline into the local logical project with a host badge", async () => {
+		localStorage.setItem("musepi-gui-proj-view", "project");
+		const opened: Array<[string, string]> = [];
+		const secondaryHosts: SecondaryHostSection[] = [
+			{
+				hostId: "wsl-u26",
+				label: "WSL-Ubuntu26",
+				kind: "wsl",
+				state: "online",
+				error: null,
+				updatedAt: 1,
+				groups: [
+					{
+						project: {
+							id: "wsl-musepi",
+							name: "MusePi",
+							root: "/mnt/d/Projects/MusePi",
+							kind: "managed",
+							additionalDirs: [],
+							createdAt: 1,
+							lastOpenedAt: 1,
+						},
+						sessions: [{ id: "wsl-m1", label: "WSL MusePi chat", cwd: "/mnt/d/Projects/MusePi", updatedAt: 20 }],
+					},
+				],
+				orphanSessions: [],
+			},
+		];
+		const rpc = {
+			async request<T>(method: string): Promise<T> {
+				if (method === "workspace.list") {
+					return {
+						workspaces: [
+							{
+								id: "win-p1",
+								name: "MusePi",
+								root: "D:\\Projects\\MusePi",
+								kind: "managed",
+								additionalDirs: [],
+								createdAt: 1,
+								lastOpenedAt: 1,
+							},
+						],
+					} as T;
+				}
+				return {} as T;
+			},
+		} as unknown as RpcClient;
+
+		await mount(
+			<SessionSidebar
+				nodes={[]}
+				sessionMeta={new Map()}
+				selectedId={null}
+				rpc={rpc}
+				collapsed={false}
+				onSelect={() => {}}
+				onNewSession={() => {}}
+				onOpenConnect={() => {}}
+				onOpenSearch={() => {}}
+				onDeleteArchived={async () => false}
+				secondaryHosts={secondaryHosts}
+				onOpenRemoteSession={(hostId, sessionId) => opened.push([hostId, sessionId])}
+			/>,
+		);
+
+		const projectBlock = document.querySelector("[data-project-root]");
+		expect(projectBlock).toBeTruthy();
+		const mergedRow = projectBlock?.querySelector("[data-host-session='wsl-u26:wsl-m1']") as HTMLButtonElement | null;
+		expect(mergedRow).toBeTruthy();
+		expect(mergedRow?.textContent).toContain("WSL MusePi chat");
+		expect(mergedRow?.textContent).toContain("WSL-Ubuntu26");
+		// No duplicate MusePi project block in the secondary host footer.
+		expect(document.querySelector("[data-host-project='wsl-u26::/mnt/d/Projects/MusePi']")).toBeNull();
+		// Total count reflects merged remote sessions.
+		expect(projectBlock?.querySelector(".gui-project-count")?.textContent?.trim()).toBe("1");
+
+		await act(async () => mergedRow?.click());
+		expect(opened).toEqual([["wsl-u26", "wsl-m1"]]);
+	});
 });

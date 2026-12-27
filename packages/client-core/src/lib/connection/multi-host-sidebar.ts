@@ -14,10 +14,12 @@ import type { ConnectionTarget, ConnectionTargetKind } from "./targets";
 export const MULTI_HOST_INDEX_KEY = "musepi-gui-multi-host-index-v2";
 const LEGACY_MULTI_HOST_INDEX_KEY = "musepi-gui-multi-host-index-v1";
 export const PROJECT_BINDINGS_KEY = "musepi-gui-project-bindings-v1";
+export const SESSION_HOST_MAP_KEY = "musepi-gui-session-hosts-v1";
 
 const MAX_CACHED_PROJECTS_PER_HOST = 64;
 const MAX_CACHED_SESSIONS_PER_HOST = 120;
 const MAX_BINDINGS = 200;
+const MAX_SESSION_HOSTS = 500;
 
 export type HostPresenceState = "idle" | "connecting" | "online" | "offline" | "error";
 
@@ -238,6 +240,162 @@ export function findProjectBinding(
 ): ProjectLocationBinding | undefined {
 	const key = normalizeProjectKey(displayName);
 	return bindings.find(row => row.projectKey === key && row.hostId === hostId);
+}
+
+/**
+ * Persistent mapping from remote/secondary `sessionId` to its owning `hostId`.
+ * Local sessions stay omitted so the map remains small and backwards-compatible.
+ */
+export type SessionHostMap = Record<string, string>;
+
+export function loadSessionHostMap(storage: WorkspaceStorage | undefined): SessionHostMap {
+	if (!storage) return {};
+	try {
+		const raw = storage.getItem(SESSION_HOST_MAP_KEY);
+		if (!raw) return {};
+		const parsed = JSON.parse(raw) as unknown;
+		if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+		const out: SessionHostMap = {};
+		let count = 0;
+		for (const [sessionId, hostId] of Object.entries(parsed as Record<string, unknown>)) {
+			if (!sessionId || typeof hostId !== "string" || !hostId) continue;
+			out[sessionId] = hostId;
+			if (++count >= MAX_SESSION_HOSTS) break;
+		}
+		return out;
+	} catch {
+		return {};
+	}
+}
+
+export function saveSessionHostMap(storage: WorkspaceStorage | undefined, map: SessionHostMap): void {
+	if (!storage) return;
+	try {
+		const entries = Object.entries(map).slice(-MAX_SESSION_HOSTS);
+		storage.setItem(SESSION_HOST_MAP_KEY, JSON.stringify(Object.fromEntries(entries)));
+	} catch {
+		// Ignore quota errors in constrained webviews.
+	}
+}
+
+export function setSessionHost(map: SessionHostMap, sessionId: string, hostId: string | null): SessionHostMap {
+	if (!sessionId) return map;
+	if (!hostId || hostId === "local") {
+		if (!(sessionId in map)) return map;
+		const next = { ...map };
+		delete next[sessionId];
+		return next;
+	}
+	if (map[sessionId] === hostId) return map;
+	return { ...map, [sessionId]: hostId };
+}
+
+export interface InlineRemoteSessionItem {
+	hostId: string;
+	hostLabel: string;
+	hostKind: ConnectionTargetKind;
+	session: CachedHostSession;
+}
+
+function windowsDriveToWslMount(rawPath: string): string | null {
+	const trimmed = rawPath.trim().replaceAll("\\", "/");
+	const match = /^([A-Za-z]):\/(.*)$/.exec(trimmed);
+	if (!match) return null;
+	return `/mnt/${match[1]!.toLowerCase()}/${match[2]!.replace(/\/+$/, "")}`;
+}
+
+function normalizeAnyPath(rawPath: string): string {
+	return rawPath.trim().replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase();
+}
+
+/**
+ * Match secondary-host cached sessions into the primary (local) logical project
+ * list so a project like `MusePi` displays both local and WSL/SSH sessions
+ * together with host badges (Orca parity). Sessions whose project only exists
+ * on the remote host remain in `remainingSections`.
+ */
+export function partitionRemoteSessionsByProject(
+	localProjects: readonly WorkspaceProject[],
+	sections: readonly SecondaryHostSection[],
+	bindings: readonly ProjectLocationBinding[],
+): {
+	inlineByProjectRoot: Record<string, InlineRemoteSessionItem[]>;
+	remainingSections: SecondaryHostSection[];
+} {
+	const inlineByProjectRoot: Record<string, InlineRemoteSessionItem[]> = {};
+	const remainingSections: SecondaryHostSection[] = [];
+
+	const matchProjectRoot = (hostId: string, hostKind: ConnectionTargetKind, sessionCwd: string): string | null => {
+		const normCwd = normalizeAnyPath(sessionCwd);
+		if (!normCwd) return null;
+		// 1) Explicit ProjectLocationBinding match (authoritative cross-host setup).
+		for (const project of localProjects) {
+			const binding = findProjectBinding(bindings, project.name, hostId);
+			if (binding && normalizeAnyPath(binding.path) === normCwd) {
+				return project.root;
+			}
+		}
+		// 2) Exact or Windows <-> /mnt/<drive> path match for WSL.
+		for (const project of localProjects) {
+			const roots = [project.root, ...project.additionalDirs];
+			for (const root of roots) {
+				if (directoriesEqual(sessionCwd, root)) return project.root;
+				if (hostKind === "wsl") {
+					const wslMount = windowsDriveToWslMount(root);
+					if (wslMount && normalizeAnyPath(wslMount) === normCwd) return project.root;
+				}
+			}
+		}
+		return null;
+	};
+
+	for (const section of sections) {
+		const leftGroups: SecondaryHostProjectGroup[] = [];
+		const leftOrphans: CachedHostSession[] = [];
+		const allSessions = [...section.groups.flatMap(g => g.sessions), ...section.orphanSessions];
+		const matchedIds = new Set<string>();
+		for (const session of allSessions) {
+			const root = matchProjectRoot(section.hostId, section.kind, session.cwd);
+			if (!root) continue;
+			matchedIds.add(session.id);
+			let bucket = inlineByProjectRoot[root];
+			if (!bucket) {
+				bucket = [];
+				inlineByProjectRoot[root] = bucket;
+			}
+			bucket.push({
+				hostId: section.hostId,
+				hostLabel: section.label,
+				hostKind: section.kind,
+				session,
+			});
+		}
+		for (const group of section.groups) {
+			const unmatched = group.sessions.filter(s => !matchedIds.has(s.id));
+			const rootMatched = matchProjectRoot(section.hostId, section.kind, group.project.root) !== null;
+			// Hide remote project groups already represented by a matching local logical project.
+			if (rootMatched && unmatched.length === 0) continue;
+			if (unmatched.length > 0 || group.project.kind !== "implicit") {
+				if (group.sessions.length === 0 || unmatched.length > 0) {
+					leftGroups.push({ project: group.project, sessions: unmatched });
+				}
+			}
+		}
+		for (const orphan of section.orphanSessions) {
+			if (!matchedIds.has(orphan.id)) leftOrphans.push(orphan);
+		}
+		remainingSections.push({
+			...section,
+			groups: leftGroups,
+			orphanSessions: leftOrphans,
+		});
+	}
+
+	for (const items of Object.values(inlineByProjectRoot)) {
+		items.sort((a, b) => b.session.updatedAt - a.session.updatedAt);
+	}
+
+	return { inlineByProjectRoot, remainingSections };
 }
 
 /**

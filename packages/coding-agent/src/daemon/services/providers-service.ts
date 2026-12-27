@@ -22,8 +22,66 @@ import { type GeneratedProvider, getBundledModels, getBundledProviders } from "@
 import { logger } from "@musepi/pi-utils";
 import type { StoredAuthCredential } from "../../session/auth-storage";
 import { openPath } from "../../utils/open";
+import { isLoopbackHostname } from "../loopback-guard";
 import type { DaemonConnection, DaemonSessionHost } from "../session-host";
 import type { DaemonService } from "./types";
+
+function isLoopbackPeer(remoteAddress: string | undefined): boolean {
+	if (!remoteAddress) return false;
+	const normalized = remoteAddress.trim().replace(/^::ffff:/i, "");
+	return isLoopbackHostname(normalized);
+}
+
+function buildLoopbackTargetUrl(targetWsUrl: string, targetToken?: string): string {
+	let parsed: URL;
+	try {
+		parsed = new URL(targetWsUrl);
+	} catch {
+		throw new Error("Invalid target daemon URL");
+	}
+	if (parsed.protocol !== "ws:" && parsed.protocol !== "wss:") {
+		throw new Error("Target daemon URL must use ws:// or wss://");
+	}
+	if (!isLoopbackHostname(parsed.hostname)) {
+		throw new Error("Direct API-key sync is restricted to loopback-forwarded targets");
+	}
+	if (targetToken?.trim()) {
+		parsed.searchParams.set("token", targetToken.trim());
+	}
+	return parsed.toString();
+}
+
+async function sendTargetRpc(
+	ws: WebSocket,
+	id: number,
+	method: string,
+	params: Record<string, unknown>,
+	timeoutMs = 10_000,
+): Promise<void> {
+	await new Promise<void>((resolve, reject) => {
+		const timer = setTimeout(() => {
+			ws.removeEventListener("message", onMessage);
+			reject(new Error(`timeout calling ${method}`));
+		}, timeoutMs);
+		const onMessage = (ev: MessageEvent): void => {
+			let msg: unknown;
+			try {
+				msg = JSON.parse(String(ev.data));
+			} catch {
+				return;
+			}
+			if (!msg || typeof msg !== "object") return;
+			const row = msg as { id?: unknown; error?: { message?: unknown } };
+			if (row.id !== id) return;
+			clearTimeout(timer);
+			ws.removeEventListener("message", onMessage);
+			if (row.error) reject(new Error(String(row.error.message ?? "RPC error")));
+			else resolve();
+		};
+		ws.addEventListener("message", onMessage);
+		ws.send(JSON.stringify({ jsonrpc: "2.0", id, method, params }));
+	});
+}
 
 /** Non-empty trimmed string, else undefined (credential label helper). */
 function nonEmptyLabel(value: string | undefined): string | undefined {
@@ -67,6 +125,8 @@ export class ProvidersService implements DaemonService {
 		"providers.loginInput": "loginInput",
 		"providers.loginCancel": "loginCancel",
 		"providers.importApiKey": "importApiKey",
+		"providers.listSyncableApiKeys": "listSyncableApiKeys",
+		"providers.syncApiKeys": "syncApiKeys",
 		"providers.testConnection": "testConnection",
 		"providers.logout": "logout",
 	} as const;
@@ -270,6 +330,116 @@ export class ProvidersService implements DaemonService {
 		await registry.refreshProvider(p.providerId, "online");
 		this.host.broadcastModelsChanged();
 		return { ok: true };
+	}
+	async listSyncableApiKeys(_params: unknown, conn: DaemonConnection): Promise<unknown> {
+		if (!isLoopbackPeer(conn.remoteAddress)) {
+			throw new Error("Credential sync inspection is restricted to loopback callers");
+		}
+		const registry = await this.host.ensureRegistry();
+		if (!registry) throw new Error("No model registry yet — create a session first");
+		const counts = new Map<string, number>();
+		for (const row of registry.authStorage.listStoredCredentials()) {
+			if (row.credential.type !== "api_key" || !row.credential.key?.trim()) continue;
+			counts.set(row.provider, (counts.get(row.provider) ?? 0) + 1);
+		}
+		const names = new Map(PROVIDER_REGISTRY.map(def => [def.id, def.name]));
+		const providers = [...counts.entries()]
+			.map(([providerId, count]) => ({
+				providerId,
+				name: names.get(providerId) ?? providerId,
+				count,
+			}))
+			.sort((a, b) => a.providerId.localeCompare(b.providerId));
+		return { providers };
+	}
+	async syncApiKeys(params: unknown, conn: DaemonConnection): Promise<unknown> {
+		// Explicit daemon-to-daemon API-key push (Scheme 1): raw keys never
+		// enter the renderer process, DevTools, or logs. OAuth rows stay local
+		// by design; only loopback callers and loopback-forwarded targets (e.g.
+		// WSL2 tunnels) are permitted.
+		if (!isLoopbackPeer(conn.remoteAddress)) {
+			throw new Error("Credential sync is restricted to loopback callers");
+		}
+		const p = (params ?? {}) as {
+			targetWsUrl?: string;
+			targetToken?: string;
+			providerIds?: string[];
+		};
+		if (!p.targetWsUrl?.trim()) throw new Error("targetWsUrl required");
+		const url = buildLoopbackTargetUrl(p.targetWsUrl.trim(), p.targetToken);
+		const registry = await this.host.ensureRegistry();
+		if (!registry) throw new Error("No model registry yet — create a session first");
+		const allow =
+			Array.isArray(p.providerIds) && p.providerIds.length > 0
+				? new Set(p.providerIds.filter(id => typeof id === "string" && id.trim().length > 0))
+				: null;
+		const rowsToPush: Array<{ providerId: string; apiKey: string }> = [];
+		const skipped = new Set<string>();
+		const seen = new Set<string>();
+		for (const row of registry.authStorage.listStoredCredentials()) {
+			if (row.credential.type !== "api_key") {
+				skipped.add(row.provider);
+				continue;
+			}
+			const apiKey = row.credential.key?.trim();
+			if (!apiKey) continue;
+			if (allow && !allow.has(row.provider)) {
+				skipped.add(row.provider);
+				continue;
+			}
+			const dedupe = `${row.provider}\0${apiKey}`;
+			if (seen.has(dedupe)) continue;
+			seen.add(dedupe);
+			rowsToPush.push({ providerId: row.provider, apiKey });
+		}
+		if (rowsToPush.length === 0) {
+			return { synced: [], skipped: [...skipped].sort(), failed: [] };
+		}
+		const ws = new WebSocket(url);
+		await new Promise<void>((resolve, reject) => {
+			const timer = setTimeout(() => {
+				try {
+					ws.close();
+				} catch {}
+				reject(new Error("Timed out connecting to target daemon"));
+			}, 8_000);
+			ws.addEventListener("open", () => {
+				clearTimeout(timer);
+				resolve();
+			});
+			ws.addEventListener("error", () => {
+				clearTimeout(timer);
+				reject(new Error("Failed to connect to target daemon"));
+			});
+		});
+		const syncedSet = new Set<string>();
+		const failed: Array<{ providerId: string; error: string }> = [];
+		try {
+			let id = 1;
+			for (const entry of rowsToPush) {
+				try {
+					await sendTargetRpc(ws, id++, "providers.importApiKey", {
+						providerId: entry.providerId,
+						apiKey: entry.apiKey,
+					});
+					syncedSet.add(entry.providerId);
+				} catch (err) {
+					failed.push({
+						providerId: entry.providerId,
+						error: err instanceof Error ? err.message : String(err),
+					});
+				}
+			}
+		} finally {
+			try {
+				ws.close();
+			} catch {}
+		}
+		return {
+			synced: [...syncedSet].sort(),
+			skipped: [...skipped].filter(id => !syncedSet.has(id)).sort(),
+			failed,
+		};
 	}
 	async testConnection(params: unknown): Promise<unknown> {
 		// One-shot connectivity check against a user-supplied endpoint

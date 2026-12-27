@@ -4,6 +4,8 @@ import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import {
 	hostIconName,
 	type HostPresenceState,
+	partitionRemoteSessionsByProject,
+	type ProjectLocationBinding,
 	type SecondaryHostSection,
 } from "@musepi/client-core/src/lib/connection/multi-host-sidebar";
 import type { ConnectionTargetKind } from "@musepi/client-core/src/lib/connection/targets";
@@ -196,6 +198,7 @@ export function SessionSidebar({
 	onProjectsLoaded,
 	activeHostBadge,
 	secondaryHosts,
+	projectBindings,
 	locationTargets,
 	onOpenRemoteSession,
 	onNewSessionOnHost,
@@ -298,6 +301,8 @@ export function SessionSidebar({
 	activeHostBadge?: { label: string; kind: ConnectionTargetKind } | null;
 	/** Projects and sessions cached/live on all non-active configured hosts. */
 	secondaryHosts?: readonly SecondaryHostSection[];
+	/** Per-host logical project path bindings used to merge remote sessions inline. */
+	projectBindings?: readonly ProjectLocationBinding[];
 	/** Other configured hosts where a project can be bound via SetProjectLocationDialog. */
 	locationTargets?: readonly { id: string; label: string; kind: ConnectionTargetKind }[];
 	/** Open a session owned by a non-active host (switches active daemon + selects session). */
@@ -616,6 +621,21 @@ export function SessionSidebar({
 			return left - right;
 		});
 	}, [projects, projectOrder]);
+	// Merge secondary-host sessions matching local logical projects inline (Orca parity);
+	// remote-only projects and host sync controls remain in the footer section.
+	const partitionedHosts = useMemo(
+		() => partitionRemoteSessionsByProject(orderedProjects, secondaryHosts ?? [], projectBindings ?? []),
+		[orderedProjects, secondaryHosts, projectBindings],
+	);
+	const mergedHostCounts = useMemo(() => {
+		const counts = new Map<string, number>();
+		for (const items of Object.values(partitionedHosts.inlineByProjectRoot)) {
+			for (const item of items) {
+				counts.set(item.hostId, (counts.get(item.hostId) ?? 0) + 1);
+			}
+		}
+		return counts;
+	}, [partitionedHosts.inlineByProjectRoot]);
 	// FLIP settle on project-block reorder: block tops captured at drop time
 	// (in the block/head onDrop handlers), played once the new order commits.
 	const projectFlipRef = useRef<{ root: HTMLElement; rects: Map<string, FlipPoint> } | null>(null);
@@ -2249,7 +2269,9 @@ export function SessionSidebar({
 																								</span>
 																							)}
 																							<span className="gui-project-count">
-																								{list.length}
+																								{list.length +
+																									(partitionedHosts.inlineByProjectRoot[path]
+																										?.length ?? 0)}
 																							</span>
 																							<Icon
 																								name="arrow-down-s"
@@ -2353,28 +2375,74 @@ export function SessionSidebar({
 																						)}
 																					</div>
 																					<ProjectCollapse collapsed={isCollapsed}>
-																						{list.length === 0 ? (
-																							<p className="gui-project-empty">
-																								{t("settings.noSessions")}
-																							</p>
-																						) : (
-																							<SessionList
-																								nodes={list}
-																								selectedId={selectedId}
-																								onSelect={onSelect}
-																								onContextMenu={openSessionCtx}
-																								unread={unread}
-																								failed={failed}
-																								pausedIds={pausedIds}
-																								workingIds={workingIds}
-																								needsYouIds={needsYouIds}
-																								statuses={statuses}
-																								emojis={sessionEmoji}
-																								onRenameSession={onRenameSession}
-																								searchQuery={sessionQuery}
-																								retitlingId={retitlingId}
-																							/>
-																						)}
+																						{(() => {
+																							const q = sessionQuery.trim().toLowerCase();
+																							const inlineItems = (
+																								partitionedHosts.inlineByProjectRoot[path] ?? []
+																							).filter(
+																								item =>
+																									!q ||
+																									item.session.label
+																										.toLowerCase()
+																										.includes(q) ||
+																									item.hostLabel.toLowerCase().includes(q),
+																							);
+																							if (list.length === 0 && inlineItems.length === 0) {
+																								return (
+																									<p className="gui-project-empty">
+																										{t("settings.noSessions")}
+																									</p>
+																								);
+																							}
+																							return (
+																								<>
+																									{list.length > 0 && (
+																										<SessionList
+																											nodes={list}
+																											selectedId={selectedId}
+																											onSelect={onSelect}
+																											onContextMenu={openSessionCtx}
+																											unread={unread}
+																											failed={failed}
+																											pausedIds={pausedIds}
+																											workingIds={workingIds}
+																											needsYouIds={needsYouIds}
+																											statuses={statuses}
+																											emojis={sessionEmoji}
+																											onRenameSession={onRenameSession}
+																											searchQuery={sessionQuery}
+																											retitlingId={retitlingId}
+																										/>
+																									)}
+																									{inlineItems.map(item => (
+																										<button
+																											key={`${item.hostId}:${item.session.id}`}
+																											type="button"
+																											className={`gui-host-session-row${selectedId === item.session.id ? " is-active" : ""}`}
+																											data-host-session={`${item.hostId}:${item.session.id}`}
+																											title={`${item.hostLabel} · ${item.session.label}`}
+																											onClick={() =>
+																												onOpenRemoteSession?.(
+																													item.hostId,
+																													item.session.id,
+																												)
+																											}
+																										>
+																											<Icon
+																												name={hostIconName(item.hostKind)}
+																												className="h-3 w-3 flex-none opacity-60"
+																											/>
+																											<span className="min-w-0 flex-1 truncate">
+																												{item.session.label}
+																											</span>
+																											<span className="gui-host-badge">
+																												{item.hostLabel}
+																											</span>
+																										</button>
+																									))}
+																								</>
+																							);
+																						})()}
 																					</ProjectCollapse>
 																				</div>
 																			);
@@ -2408,7 +2476,7 @@ export function SessionSidebar({
 																				/>
 																			</div>
 																		)}
-																		{secondaryHosts && secondaryHosts.length > 0 && (
+																		{partitionedHosts.remainingSections.length > 0 && (
 																			<div
 																				className="gui-multi-host-sections"
 																				data-multi-host-sections=""
@@ -2416,7 +2484,7 @@ export function SessionSidebar({
 																				<div className="gui-host-divider">
 																					<span>{t("multiHost.otherHosts")}</span>
 																				</div>
-																				{secondaryHosts.map(section => {
+																				{partitionedHosts.remainingSections.map(section => {
 																					const hostCollapsed = collapsedHosts.includes(
 																						section.hostId,
 																					);
@@ -2552,10 +2620,13 @@ export function SessionSidebar({
 																							>
 																								{visibleGroups.length === 0 &&
 																								visibleOrphans.length === 0 ? (
-																									<p className="gui-project-empty">
-																										{section.error ||
-																											t("multiHost.emptyHost")}
-																									</p>
+																									(mergedHostCounts.get(section.hostId) ??
+																										0) > 0 && !section.error ? null : (
+																										<p className="gui-project-empty">
+																											{section.error ||
+																												t("multiHost.emptyHost")}
+																										</p>
+																									)
 																								) : (
 																									<>
 																										{visibleGroups.map(

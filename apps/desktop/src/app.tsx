@@ -99,14 +99,19 @@ import {
 	buildSecondaryHostSections,
 	type CachedHostSession,
 	findProjectBinding,
+	hostIconName,
 	loadMultiHostIndex,
 	loadProjectBindings,
+	loadSessionHostMap,
 	type MultiHostIndex,
 	type ProjectLocationBinding,
 	pruneMultiHostIndex,
 	resolveVerifiedHostId,
 	saveMultiHostIndex,
 	saveProjectBindings,
+	saveSessionHostMap,
+	type SessionHostMap,
+	setSessionHost,
 	upsertHostSnapshot,
 	upsertProjectBinding,
 } from "@musepi/client-core/src/lib/connection/multi-host-sidebar";
@@ -2081,6 +2086,8 @@ function AppInner(): ReactNode {
 		() => resolveActiveTargetId(connTargets, url, chosenTargetId),
 		[connTargets, url, chosenTargetId],
 	);
+	const activeTargetIdRef = useRef<string | null>(activeTargetId);
+	activeTargetIdRef.current = activeTargetId;
 
 	/** The remote machine the daemon runs on, or null when it runs here. */
 	const activeRemoteHost = useMemo(() => {
@@ -2772,6 +2779,47 @@ function AppInner(): ReactNode {
 	const [projectBindings, setProjectBindings] = useState<ProjectLocationBinding[]>(() =>
 		loadProjectBindings(localStorage),
 	);
+	const projectBindingsRef = useRef<ProjectLocationBinding[]>(projectBindings);
+	projectBindingsRef.current = projectBindings;
+	const refreshSecondaryHostRef = useRef<(hostId: string) => Promise<void>>(async () => {});
+	// Session-level host ownership (Orca/Paseo parity): opening or creating a
+	// WSL/SSH session routes only that session through `NodeConnectionPool`
+	// while keeping the local shell, sidebar, right rail, and bots intact.
+	const [sessionHostMap, setSessionHostMap] = useState<SessionHostMap>(() => loadSessionHostMap(localStorage));
+	const sessionHostMapRef = useRef<SessionHostMap>(sessionHostMap);
+	sessionHostMapRef.current = sessionHostMap;
+	const [remoteSessionRpc, setRemoteSessionRpc] = useState<RpcClient | null>(null);
+	const [activeRemoteHostId, setActiveRemoteHostId] = useState<string | null>(null);
+	const activeRemoteHostIdRef = useRef<string | null>(null);
+	activeRemoteHostIdRef.current = activeRemoteHostId;
+	const handleStreamEventRef = useRef<(sourceClient: RpcClient, event: StreamEvent) => void>(() => {});
+	const preparedTargetConnRef = useRef<Map<string, { url: string; token?: string }>>(new Map());
+	const [targetHostProbe, setTargetHostProbe] = useState<{
+		hostId: string;
+		status: "checking" | "ready" | "no-models" | "error";
+		modelCount?: number;
+		error?: string;
+		syncing?: boolean;
+	} | null>(null);
+	const [poolStates, setPoolStates] = useState<Record<string, string>>({});
+	const recordSessionHost = useCallback((sessionId: string, hostId: string | null): void => {
+		setSessionHostMap(current => {
+			const next = setSessionHost(current, sessionId, hostId);
+			if (next !== current) {
+				sessionHostMapRef.current = next;
+				saveSessionHostMap(localStorage, next);
+			}
+			return next;
+		});
+	}, []);
+	const sessionRpcFor = useCallback((sessionId?: string | null): RpcClient | null => {
+		const hostId = sessionId ? sessionHostMapRef.current[sessionId] : undefined;
+		if (hostId && hostId !== activeTargetIdRef.current) {
+			const pooled = nodePoolRef.current?.getClient(hostId);
+			return (pooled as unknown as RpcClient | null) ?? null;
+		}
+		return rpcRef.current;
+	}, []);
 	const [locationGuide, setLocationGuide] = useState<{
 		projectName: string;
 		defaultPath: string;
@@ -2785,7 +2833,19 @@ function AppInner(): ReactNode {
 	useEffect(() => {
 		const pool = new NodeConnectionPool({ connectTimeoutMs: 6000 });
 		nodePoolRef.current = pool;
+		const offSnap = pool.subscribe(entries => {
+			const next: Record<string, string> = {};
+			for (const entry of entries) next[entry.id] = entry.state;
+			setPoolStates(next);
+		});
+		const offEvents = pool.onNodeEvent((nodeId, event) => {
+			if (nodeId !== activeRemoteHostIdRef.current) return;
+			const client = pool.getClient(nodeId) as unknown as RpcClient | null;
+			if (client) handleStreamEventRef.current(client, event);
+		});
 		return () => {
+			offSnap();
+			offEvents();
 			pool.dispose();
 			nodePoolRef.current = null;
 		};
@@ -4881,8 +4941,18 @@ function AppInner(): ReactNode {
 			};
 			// Route subscription envelopes to the active session store; provider
 			// auth/prompt envelopes surface through the settings dialog instead.
-			client.onEvent = (event: StreamEvent) => {
-				if (rpcRef.current !== client) return;
+			const dispatchStreamEvent = (sourceClient: RpcClient, event: StreamEvent): void => {
+				const remoteClient = activeRemoteHostIdRef.current
+					? (nodePoolRef.current?.getClient(activeRemoteHostIdRef.current) as unknown as RpcClient | null)
+					: null;
+				if (sourceClient !== rpcRef.current && sourceClient !== remoteClient) return;
+				const activeHost = selectedIdRef.current
+					? sessionHostMapRef.current[selectedIdRef.current]
+					: undefined;
+				const isRemoteActive = Boolean(activeHost && activeHost !== activeTargetIdRef.current);
+				const isForActiveSessionClient = isRemoteActive
+					? sourceClient === remoteClient
+					: sourceClient === rpcRef.current;
 				// A subagent's own conversation frames ride the parent session's
 				// stream but belong to no store: project them per agent id. Handled
 				// before every session guard because this envelope is not that
@@ -5068,7 +5138,10 @@ function AppInner(): ReactNode {
 				// message — TUI parity): the session-tree label changed, so the
 				// sidebar/header must refresh to show it.
 				if (event.kind === "title") {
-					void refreshSessions(client);
+					if (sourceClient === rpcRef.current) void refreshSessions(sourceClient);
+					else if (activeRemoteHostIdRef.current) {
+						void refreshSecondaryHostRef.current(activeRemoteHostIdRef.current);
+					}
 					return;
 				}
 				// Next-input candidate for this session's empty composer. Held in
@@ -5076,6 +5149,7 @@ function AppInner(): ReactNode {
 				// shell) reads one source; envelopes only reach the subscribed
 				// session, so an absent id means "the selected one".
 				if (event.kind === "suggestion") {
+					if (!isForActiveSessionClient) return;
 					const suggestionPayload = event.payload as { suggestion?: unknown } | undefined;
 					const suggestion = typeof suggestionPayload?.suggestion === "string" ? suggestionPayload.suggestion : "";
 					const target = event.sessionId ?? selectedIdRef.current;
@@ -5085,6 +5159,7 @@ function AppInner(): ReactNode {
 				// Desktop notifications: the
 				// agent turn completing and approval requests. Gated by the
 				// notifications setting (musepi-gui-notify).
+				if (!isForActiveSessionClient) return;
 				const payload = event.payload as
 					| { type?: string; message?: { role?: string; content?: unknown } }
 					| undefined;
@@ -5098,6 +5173,8 @@ function AppInner(): ReactNode {
 				}
 				storeRef.current?.apply(event);
 			};
+			handleStreamEventRef.current = dispatchStreamEvent;
+			client.onEvent = event => dispatchStreamEvent(client, event);
 			try {
 				await client.connect();
 			} catch (err) {
@@ -6125,6 +6202,10 @@ function AppInner(): ReactNode {
 				}
 			}
 			pool.register(transientTarget);
+			preparedTargetConnRef.current.set(target.id, {
+				url: transientTarget.url,
+				...(transientTarget.token ? { token: transientTarget.token } : {}),
+			});
 			const client = (await pool.connect(transientTarget.id)) as unknown as RpcClient;
 			if (target.kind !== "local") {
 				const meta = await client
@@ -6201,12 +6282,23 @@ function AppInner(): ReactNode {
 		},
 		[ensureHostRpc, updateMultiHostIndex],
 	);
+	refreshSecondaryHostRef.current = refreshSecondaryHost;
 
-	// Automatically hydrate already-running managed secondary hosts without cold-booting offline ones.
+	// Automatically hydrate already-running managed secondary hosts without cold-booting offline ones,
+	// and ensure `local` never stays empty if the shell is ever anchored to a remote target.
 	const syncedRunningRef = useRef<Set<string>>(new Set());
 	useEffect(() => {
 		for (const target of connTargets) {
 			if (target.id === activeTargetId) continue;
+			if (target.id === LOCAL_TARGET_ID) {
+				const localSnap = multiHostIndex[LOCAL_TARGET_ID];
+				const empty = !localSnap || (localSnap.projects.length === 0 && localSnap.sessions.length === 0);
+				if (empty && !syncedRunningRef.current.has(LOCAL_TARGET_ID)) {
+					syncedRunningRef.current.add(LOCAL_TARGET_ID);
+					void refreshSecondaryHost(LOCAL_TARGET_ID);
+				}
+				continue;
+			}
 			const managed = managedStatuses[target.id];
 			if (managed?.status === "running" && !syncedRunningRef.current.has(target.id)) {
 				syncedRunningRef.current.add(target.id);
@@ -6215,7 +6307,131 @@ function AppInner(): ReactNode {
 				syncedRunningRef.current.delete(target.id);
 			}
 		}
-	}, [connTargets, managedStatuses, activeTargetId, refreshSecondaryHost]);
+	}, [connTargets, managedStatuses, activeTargetId, multiHostIndex, refreshSecondaryHost]);
+
+	const probeTargetHostModels = useCallback(
+		async (hostId: string): Promise<void> => {
+			const target = connTargetsRef.current.find(row => row.id === hostId);
+			if (!target) return;
+			setTargetHostProbe({ hostId, status: "checking" });
+			try {
+				const client = await ensureHostRpc(target);
+				if (!client) {
+					setTargetHostProbe({
+						hostId,
+						status: "error",
+						error: t("locationGuide.connectFailed", { host: target.label }),
+					});
+					return;
+				}
+				const available = await client.request<unknown>("models.listAvailable", {}).catch(() => []);
+				const list = Array.isArray(available)
+					? available
+					: Array.isArray((available as { models?: unknown[] } | null)?.models)
+						? ((available as { models: unknown[] }).models)
+						: [];
+				if (list.length === 0) {
+					setTargetHostProbe({ hostId, status: "no-models", modelCount: 0 });
+				} else {
+					setTargetHostProbe({ hostId, status: "ready", modelCount: list.length });
+				}
+			} catch (err) {
+				setTargetHostProbe({
+					hostId,
+					status: "error",
+					error: err instanceof Error ? err.message : String(err),
+				});
+			}
+		},
+		[ensureHostRpc],
+	);
+
+	useEffect(() => {
+		if (store || !pendingTargetHostId || pendingTargetHostId === activeTargetId) {
+			setTargetHostProbe(current => (current ? null : current));
+			return;
+		}
+		void probeTargetHostModels(pendingTargetHostId);
+		void refreshSecondaryHost(pendingTargetHostId);
+	}, [store, pendingTargetHostId, activeTargetId, probeTargetHostModels, refreshSecondaryHost]);
+
+	const syncApiKeysToTarget = useCallback(
+		async (hostId: string): Promise<void> => {
+			const localClient = shellRpcRef.current ?? rpcRef.current;
+			const target = connTargetsRef.current.find(row => row.id === hostId);
+			if (!localClient || !target) return;
+			setTargetHostProbe(current =>
+				current && current.hostId === hostId ? { ...current, syncing: true } : current,
+			);
+			try {
+				await ensureHostRpc(target);
+				const conn = preparedTargetConnRef.current.get(target.id);
+				if (!conn) throw new Error(t("locationGuide.connectFailed", { host: target.label }));
+				const listing = await localClient.request<{
+					providers?: Array<{ providerId: string; name: string; count: number }>;
+				}>("providers.listSyncableApiKeys", {});
+				const providers = listing?.providers ?? [];
+				if (providers.length === 0) {
+					pushActionToast({ kind: "info", message: t("multiHost.syncKeysNone") });
+					setTargetHostProbe(current =>
+						current && current.hostId === hostId ? { ...current, syncing: false } : current,
+					);
+					return;
+				}
+				const names = providers.map(p => p.name).join("、");
+				const accepted = await confirm(
+					t("multiHost.syncKeysConfirmTitle", { host: target.label }),
+					t("multiHost.syncKeysConfirmAction"),
+					{ body: t("multiHost.syncKeysConfirmBody", { host: target.label, providers: names }) },
+				);
+				if (!accepted) {
+					setTargetHostProbe(current =>
+						current && current.hostId === hostId ? { ...current, syncing: false } : current,
+					);
+					return;
+				}
+				const res = await localClient.request<{
+					synced?: string[];
+					failed?: Array<{ providerId: string; error: string }>;
+				}>("providers.syncApiKeys", {
+					targetWsUrl: conn.url,
+					...(conn.token ? { targetToken: conn.token } : {}),
+					providerIds: providers.map(p => p.providerId),
+				});
+				const synced = res?.synced ?? [];
+				const failed = res?.failed ?? [];
+				if (failed.length > 0) {
+					pushActionToast({
+						kind: "warning",
+						message: t("multiHost.syncKeysPartial", {
+							ok: synced.length,
+							failed: failed.length,
+							error: failed.map(f => `${f.providerId}: ${f.error}`).join("; "),
+						}),
+					});
+				} else {
+					pushActionToast({
+						kind: "success",
+						message: t("multiHost.syncKeysDone", {
+							count: synced.length,
+							host: target.label,
+							providers: synced.join("、"),
+						}),
+					});
+				}
+				await probeTargetHostModels(hostId);
+			} catch (err) {
+				pushActionToast({
+					kind: "error",
+					message: err instanceof Error ? err.message : String(err),
+				});
+				setTargetHostProbe(current =>
+					current && current.hostId === hostId ? { ...current, syncing: false } : current,
+				);
+			}
+		},
+		[ensureHostRpc, confirm, probeTargetHostModels],
+	);
 
 	const resolveTargetRpcForProject = useCallback(
 		async (location: ProjectLocationChoice): Promise<{ rpc: RpcClient; label: string } | null> => {
@@ -6640,7 +6856,33 @@ function AppInner(): ReactNode {
 	// 真正的打开逻辑(openSession 的防重入包装内执行)。
 	const doOpenSession = useCallback(
 		async (sessionId: string, mode: SessionOpenMode = "pick"): Promise<SessionOpenOutcome> => {
-			const client = rpcRef.current;
+			const ownedHostId = sessionHostMapRef.current[sessionId];
+			let client: RpcClient | null = null;
+			if (ownedHostId && ownedHostId !== activeTargetIdRef.current) {
+				client = (nodePoolRef.current?.getClient(ownedHostId) as unknown as RpcClient | null) ?? null;
+				if (!client) {
+					const target = connTargetsRef.current.find(row => row.id === ownedHostId);
+					if (target) {
+						try {
+							client = await ensureHostRpc(target);
+						} catch (err) {
+							return { status: "failed", error: err };
+						}
+					}
+				}
+				if (client) {
+					activeRemoteHostIdRef.current = ownedHostId;
+					setActiveRemoteHostId(ownedHostId);
+					setRemoteSessionRpc(client);
+				}
+			} else {
+				client = rpcRef.current;
+				if (activeRemoteHostIdRef.current !== null) {
+					activeRemoteHostIdRef.current = null;
+					setActiveRemoteHostId(null);
+					setRemoteSessionRpc(null);
+				}
+			}
 			// No live client (the socket dropped again / boot is still running):
 			// the daemon may be available by the next retry.
 			if (!client) return { status: "transient", error: new Error("not connected") };
@@ -6723,8 +6965,7 @@ function AppInner(): ReactNode {
 							};
 						},
 						onGapDetected: async (afterSeq: number) => {
-							const current = rpcRef.current ?? client;
-							const r = await current.request<{
+							const r = await client.request<{
 								ok?: boolean;
 								resyncRequired?: boolean;
 							}>("session.catchup", {
@@ -6946,12 +7187,12 @@ function AppInner(): ReactNode {
 					return { status: "transient", error: err };
 				}
 				abandonSession(sessionId, err);
-				void refreshSessions(client);
+				if (client === rpcRef.current) void refreshSessions(client);
 				console.error("[open] failed", err);
 				return { status: "failed", error: err };
 			}
 		},
-		[abandonSession, refreshSessions],
+		[abandonSession, refreshSessions, ensureHostRpc],
 	);
 	const openSessionAttempt = useCallback(
 		(sessionId: string, mode: SessionOpenMode = "pick"): Promise<SessionOpenOutcome> => {
@@ -7399,8 +7640,11 @@ function AppInner(): ReactNode {
 			/** M3.2 创作面 project metadata(§4 契约):随 create 一次落盘
 			 * (daemon 会话头权威 + .musepi/project.json 镜像)。 */
 			projectMetadata?: Record<string, unknown>;
+			/** Explicit remote/WSL client & hostId (Phase 2 session-level routing). */
+			targetRpc?: RpcClient;
+			targetHostId?: string;
 		}): Promise<string | null> => {
-			const client = rpcRef.current;
+			const client = opts?.targetRpc ?? rpcRef.current;
 			if (!client) {
 				// No live client (boot gate stalled / socket dropped): the old
 				// silent `return null` made every click do nothing with no
@@ -7479,7 +7723,12 @@ function AppInner(): ReactNode {
 				// forget: openSession and sendPrompt don't depend on it (the
 				// ack-hooked refresh in sendPrompt plus the 5s poll cover a
 				// drop), and awaiting it here only delayed the first send.
-				void refreshSessions(client);
+				if (opts?.targetHostId && opts.targetHostId !== activeTargetIdRef.current) {
+					recordSessionHost(res.sessionId, opts.targetHostId);
+					void refreshSecondaryHostRef.current(opts.targetHostId);
+				} else {
+					void refreshSessions(client);
+				}
 				await openSession(res.sessionId);
 				return res.sessionId;
 			} catch (err) {
@@ -7487,7 +7736,7 @@ function AppInner(): ReactNode {
 				return null;
 			}
 		},
-		[openSession, refreshSessions, defaultModelId],
+		[openSession, refreshSessions, defaultModelId, recordSessionHost],
 	);
 
 	/** New task = empty composer awaiting the first prompt (TUI-like): the
@@ -7537,9 +7786,14 @@ function AppInner(): ReactNode {
 	 *  (会话 composer 走同一条通道,channel/清洗/重名规则不漂移)。上传失败
 	 *  返回 null:调用方必须放弃这次发送(一条附件没落地的消息只会误导 agent)。 */
 	const uploadFirstMessageFiles = useCallback(
-		async (text: string, files: File[] | undefined, cwd: string | null): Promise<string | null> => {
+		async (
+			text: string,
+			files: File[] | undefined,
+			cwd: string | null,
+			targetClient?: RpcClient | null,
+		): Promise<string | null> => {
 			if (!files || files.length === 0) return text;
-			const client = rpcRef.current;
+			const client = targetClient ?? rpcRef.current;
 			if (!client) return null;
 			try {
 				const refs = await uploadAttachmentFiles(
@@ -7676,6 +7930,26 @@ function AppInner(): ReactNode {
 			}
 			const target = connTargetsRef.current.find(row => row.id === hostId);
 			if (!target) return;
+			// Phase 2: when the resident local daemon owns the shell, open the
+			// remote session directly via NodeConnectionPool with zero shell swap.
+			if (shellRpcRef.current) {
+				void ensureHostRpc(target)
+					.then(client => {
+						if (!client) return;
+						recordSessionHost(sessionId, hostId);
+						activeRemoteHostIdRef.current = hostId;
+						setActiveRemoteHostId(hostId);
+						setRemoteSessionRpc(client);
+						void openSession(sessionId);
+					})
+					.catch(err => {
+						pushActionToast({
+							kind: "error",
+							message: err instanceof Error ? err.message : String(err),
+						});
+					});
+				return;
+			}
 			pendingHostActionRef.current = { kind: "openSession", hostId, sessionId };
 			void connectToTarget(target).then(ok => {
 				if (!ok && pendingHostActionRef.current?.hostId === hostId) {
@@ -7683,7 +7957,7 @@ function AppInner(): ReactNode {
 				}
 			});
 		},
-		[activeTargetId, status, selectSession, connectToTarget],
+		[activeTargetId, status, selectSession, connectToTarget, ensureHostRpc, recordSessionHost, openSession],
 	);
 
 	const newSessionOnHost = useCallback(
@@ -7694,6 +7968,20 @@ function AppInner(): ReactNode {
 			}
 			const target = connTargetsRef.current.find(row => row.id === hostId);
 			if (!target) return;
+			if (shellRpcRef.current) {
+				void ensureHostRpc(target)
+					.then(client => {
+						if (!client) return;
+						void createSession({ cwd, targetRpc: client, targetHostId: hostId });
+					})
+					.catch(err => {
+						pushActionToast({
+							kind: "error",
+							message: err instanceof Error ? err.message : String(err),
+						});
+					});
+				return;
+			}
 			pendingHostActionRef.current = { kind: "newSession", hostId, cwd };
 			void connectToTarget(target).then(ok => {
 				if (!ok && pendingHostActionRef.current?.hostId === hostId) {
@@ -7701,7 +7989,7 @@ function AppInner(): ReactNode {
 				}
 			});
 		},
-		[activeTargetId, status, createSession, connectToTarget],
+		[activeTargetId, status, createSession, connectToTarget, ensureHostRpc],
 	);
 
 	const sendPrompt = useCallback(
@@ -7715,8 +8003,8 @@ function AppInner(): ReactNode {
 			parentId?: string | null,
 			correlation?: { clientId: string; clientRequestId: string },
 		): Promise<boolean> => {
-			const client = rpcRef.current;
 			const id = sessionId ?? selectedId;
+			const client = sessionRpcFor(id);
 			if (!client || !id) return false;
 			setError(null);
 			dispatchPetInteraction(text.trimStart().startsWith("/") ? "slash" : "send");
@@ -7753,7 +8041,14 @@ function AppInner(): ReactNode {
 					...(images && images.length > 0 ? { images } : {}),
 					...(videos && videos.length > 0 ? { videos } : {}),
 				});
-				p.then(() => refreshSessions(client)).catch(() => {});
+				p.then(() => {
+					if (client === rpcRef.current) {
+						void refreshSessions(client);
+					} else {
+						const hostId = sessionHostMapRef.current[id];
+						if (hostId) void refreshSecondaryHostRef.current(hostId);
+					}
+				}).catch(() => {});
 				await p;
 			} catch (err) {
 				// 发送失败:daemon 从未收到这条消息,不会有 message_start 来认领,
@@ -7765,12 +8060,12 @@ function AppInner(): ReactNode {
 			}
 			return true;
 		},
-		[selectedId, refreshSessions],
+		[selectedId, refreshSessions, sessionRpcFor],
 	);
 
 	const stop = useCallback(async (): Promise<void> => {
-		const client = rpcRef.current;
 		const id = selectedId;
+		const client = sessionRpcFor(id);
 		if (!client || !id) return;
 		sfxFor("stop");
 		setError(null);
@@ -8024,35 +8319,61 @@ function AppInner(): ReactNode {
 			// as tui-only, so it routes to the guided kickoff below — inline
 			// args become the rough objective, welcome image chips ride along.
 			const guidedMatch = isSlash ? /^\/guided-goal(?:\s+([\s\S]+))?$/.exec(text.trim()) : null;
-			// Empty-state host intent (Orca parity): only switch daemon on send,
-			// keeping the local shell UI mounted with zero reload.
+			// Empty-state host intent (Orca/Paseo parity): route only the new
+			// session to the chosen host via NodeConnectionPool — never swap the
+			// resident local shell, sidebar, right rail, or bots.
 			const targetHostId = pendingTargetHostIdRef.current;
 			let sessionCwd = project;
+			let targetRpcOverride: RpcClient | undefined;
+			let targetHostOverride: string | undefined;
 			if (targetHostId && targetHostId !== activeTargetId) {
 				const target = connTargetsRef.current.find(row => row.id === targetHostId);
 				if (target) {
-					if (sessionCwd && target.kind === "wsl") {
-						const mapped = resolveWorkspacePathForTarget(sessionCwd, target);
-						if (!mapped.ok) {
+					if (sessionCwd) {
+						const projectName = sessionCwd.split(/[\\/]/).filter(Boolean).pop() ?? "";
+						const binding = projectName
+							? findProjectBinding(projectBindingsRef.current, projectName, target.id)
+							: undefined;
+						if (binding) {
+							sessionCwd = binding.path;
+						} else if (target.kind === "wsl") {
+							const mapped = resolveWorkspacePathForTarget(sessionCwd, target);
+							if (!mapped.ok) {
+								pushActionToast({
+									kind: "error",
+									message: t("settings.wslCrossDistroPath", {
+										source: mapped.sourceDistro,
+										target: mapped.targetDistro,
+									}),
+								});
+								return;
+							}
+							sessionCwd = mapped.path;
+						}
+					}
+					if (shellRpcRef.current) {
+						try {
+							const pooled = await ensureHostRpc(target);
+							if (!pooled) return;
+							targetRpcOverride = pooled;
+							targetHostOverride = target.id;
+						} catch (err) {
 							pushActionToast({
 								kind: "error",
-								message: t("settings.wslCrossDistroPath", {
-									source: mapped.sourceDistro,
-									target: mapped.targetDistro,
-								}),
+								message: err instanceof Error ? err.message : String(err),
 							});
 							return;
 						}
-						sessionCwd = mapped.path;
+					} else {
+						const switched = await connectToTarget(target);
+						if (!switched) return;
 					}
-					const switched = await connectToTarget(target);
-					if (!switched) return;
 					setPendingTargetHostId(null);
 				}
 			} else if (targetHostId) {
 				setPendingTargetHostId(null);
 			}
-			const client = rpcRef.current;
+			const client = targetRpcOverride ?? rpcRef.current;
 			// The prompt is committed the moment the user hits send — leave
 			// the welcome surface before the create RPC (1–7s) instead of
 			// after openSession resolves, so the session UI is what the
@@ -8067,6 +8388,7 @@ function AppInner(): ReactNode {
 				planMode: opts?.planMode === true,
 				// Slash/bash commands never become goals (the command runs instead).
 				goalMode: opts?.goalMode === true && !isSlash && !isBang ? text : null,
+				...(targetRpcOverride ? { targetRpc: targetRpcOverride, targetHostId: targetHostOverride } : {}),
 			});
 			if (!id) return;
 			if (isBang) {
@@ -8160,7 +8482,6 @@ function AppInner(): ReactNode {
 				// draft rides along as the rough objective; failures surface as
 				// a pet error (the guided RPC swallowed silently once and the
 				// menu looked dead — never again).
-				const client = rpcRef.current;
 				if (!client) return;
 				try {
 					await client.request("session.goal", {
@@ -8182,11 +8503,11 @@ function AppInner(): ReactNode {
 			// so the upload happens HERE, against the session we just created.
 			// The session composer does the same work up front (it has a cwd);
 			// same helper, so channel / sanitizing / collision rules can't drift.
-			const prompt = await uploadFirstMessageFiles(text, opts?.files, project ?? null);
+			const prompt = await uploadFirstMessageFiles(text, opts?.files, sessionCwd ?? null, client);
 			if (prompt === null) return;
 			await sendPrompt(prompt, opts?.images, id, undefined, opts?.displayContext, opts?.videos);
 		},
-		[createSession, project, sendPrompt, activeTargetId, connectToTarget],
+		[createSession, project, sendPrompt, activeTargetId, connectToTarget, ensureHostRpc, uploadFirstMessageFiles],
 	);
 
 	// A block's answer is delivered into the session on screen: user choices
@@ -8405,8 +8726,8 @@ function AppInner(): ReactNode {
 
 	const decideApproval = useCallback(
 		async (requestId: string, approved: boolean, note?: string): Promise<void> => {
-			const client = rpcRef.current;
 			const id = selectedId;
+			const client = sessionRpcFor(id);
 			const current = storeRef.current;
 			if (!client || !id || !current) return;
 			setError(null);
@@ -8425,15 +8746,15 @@ function AppInner(): ReactNode {
 				setError(fmtError(approved ? "tool.approve" : "tool.deny", err));
 			}
 		},
-		[selectedId],
+		[selectedId, sessionRpcFor],
 	);
 
 	/** Approve now and stop asking about this tool for the rest of the session.
 	 *  The daemon owns the scope; the card only says which tool it covers. */
 	const allowApprovalForSession = useCallback(
 		(requestId: string, tool: string, note?: string): void => {
-			const client = rpcRef.current;
 			const id = selectedId;
+			const client = sessionRpcFor(id);
 			const current = storeRef.current;
 			if (!client || !id || !current) return;
 			setError(null);
@@ -8448,7 +8769,7 @@ function AppInner(): ReactNode {
 				.then(() => current.dismissApproval(requestId))
 				.catch(err => setError(fmtError("tool.allowForSession", err)));
 		},
-		[selectedId],
+		[selectedId, sessionRpcFor],
 	);
 
 	/** Approve now and persist the folder grant (#W360 item 1): the daemon
@@ -8456,8 +8777,8 @@ function AppInner(): ReactNode {
 	 *  the card on screen for an ordinary answer. */
 	const alwaysAllowApproval = useCallback(
 		(requestId: string): void => {
-			const client = rpcRef.current;
 			const id = selectedId;
+			const client = sessionRpcFor(id);
 			const current = storeRef.current;
 			if (!client || !id || !current) return;
 			setError(null);
@@ -8466,7 +8787,7 @@ function AppInner(): ReactNode {
 				.then(() => current.dismissApproval(requestId))
 				.catch(err => setError(fmtError("tool.alwaysAllow", err)));
 		},
-		[selectedId],
+		[selectedId, sessionRpcFor],
 	);
 
 	/** Ask answer (TUI ask parity): the floating AskCard above the composer
@@ -8477,8 +8798,8 @@ function AppInner(): ReactNode {
 	const answerAsk = useCallback(
 		(requestId: string, answer: AskAnswer): void => {
 			removePendingAsk(requestId);
-			const client = rpcRef.current;
 			const id = selectedId;
+			const client = sessionRpcFor(id);
 			if (!client || !id) return;
 			void client
 				.request("session.askAnswer", {
@@ -8488,7 +8809,7 @@ function AppInner(): ReactNode {
 				})
 				.catch(() => {});
 		},
-		[removePendingAsk, selectedId],
+		[removePendingAsk, selectedId, sessionRpcFor],
 	);
 
 	/** The ask queue renders only the asks belonging to the displayed session —
@@ -8524,10 +8845,22 @@ function AppInner(): ReactNode {
 
 	const switchHost = useCallback(
 		(host: RemoteHost | null): void => {
-			setPendingTargetHostId(null);
 			const target = host
 				? connTargets.find(row => row.id === host.id)
 				: connTargets.find(row => row.id === LOCAL_TARGET_ID);
+			// Phase 2: while the resident local daemon owns the shell, picking a
+			// remote/WSL host updates only the execution target — keeping sidebar,
+			// right rail, wallpaper, pets, bots, and welcome chips intact.
+			if (shellRpcRef.current && target) {
+				if (target.id === activeTargetId) {
+					setPendingTargetHostId(null);
+					return;
+				}
+				setPendingTargetHostId(target.id);
+				void refreshSecondaryHost(target.id);
+				return;
+			}
+			setPendingTargetHostId(null);
 			if (target) {
 				if (target.id === activeTargetId && status === "open") return;
 				void connectToTarget(target);
@@ -8545,7 +8878,7 @@ function AppInner(): ReactNode {
 				// error already surfaced via connectError
 			});
 		},
-		[connTargets, connectToTarget, connect, activeTargetId, status],
+		[connTargets, connectToTarget, connect, activeTargetId, status, refreshSecondaryHost],
 	);
 	// On the empty state (no live session open), picking a device in the
 	// composer only sets where the new session will run — zero reload (Orca parity).
@@ -10989,13 +11322,86 @@ function AppInner(): ReactNode {
 	);
 	// The instance seat: ONE mount, in GuiHeader's leading row. It now owns
 	// both outbound remote devices and inbound remote access / phone pairing.
+	const effectiveHostId =
+		selectedId && sessionHostMap[selectedId]
+			? sessionHostMap[selectedId]!
+			: !store && pendingTargetHostId
+				? pendingTargetHostId
+				: activeTargetId;
+	const effectiveHostConnected =
+		effectiveHostId === activeTargetId
+			? status === "open"
+			: (effectiveHostId !== null && poolStates[effectiveHostId] === "open") ||
+				(targetHostProbe?.hostId === effectiveHostId &&
+					(targetHostProbe.status === "ready" || targetHostProbe.status === "no-models"));
+	const effectiveSessionRpc =
+		selectedId && activeRemoteHostId && sessionHostMap[selectedId] === activeRemoteHostId && remoteSessionRpc
+			? remoteSessionRpc
+			: rpc;
+	const targetHostRow =
+		!store && pendingTargetHostId && pendingTargetHostId !== activeTargetId
+			? (connTargets.find(row => row.id === pendingTargetHostId) ?? null)
+			: null;
+	const targetHostBanner =
+		targetHostRow && targetHostProbe?.hostId === targetHostRow.id ? (
+			<div
+				className="gui-target-host-banner"
+				role="status"
+				aria-live="polite"
+				data-tone={targetHostProbe.status}
+				data-target-host-banner={targetHostRow.id}
+			>
+				<Icon name={hostIconName(targetHostRow.kind)} className="h-3.5 w-3.5 flex-none opacity-80" />
+				<span className="min-w-0 flex-1 truncate">
+					{targetHostProbe.status === "checking"
+						? t("multiHost.targetCheckingModels", { host: targetHostRow.label })
+						: targetHostProbe.status === "ready"
+							? t("multiHost.targetReadyModels", {
+									host: targetHostRow.label,
+									count: targetHostProbe.modelCount ?? 0,
+								})
+							: targetHostProbe.status === "no-models"
+								? t("multiHost.targetNoModels", { host: targetHostRow.label })
+								: t("multiHost.targetProbeFailed", {
+										host: targetHostRow.label,
+										error: targetHostProbe.error ?? "",
+									})}
+				</span>
+				{targetHostProbe.status === "no-models" && (
+					<button
+						type="button"
+						className="gui-target-host-banner-btn gui-target-host-banner-btn--primary"
+						disabled={targetHostProbe.syncing === true}
+						onClick={() => void syncApiKeysToTarget(targetHostRow.id)}
+					>
+						{targetHostProbe.syncing ? t("multiHost.syncKeysSyncing") : t("multiHost.syncKeysAction")}
+					</button>
+				)}
+				{targetHostProbe.status === "error" && (
+					<button
+						type="button"
+						className="gui-target-host-banner-btn"
+						onClick={() => void probeTargetHostModels(targetHostRow.id)}
+					>
+						{t("multiHost.syncKeysRetry")}
+					</button>
+				)}
+				<button
+					type="button"
+					className="gui-target-host-banner-btn"
+					onClick={() => setPendingTargetHostId(null)}
+				>
+					{t("settings.thisComputer")}
+				</button>
+			</div>
+		) : null;
 	const instanceControl = (
 		<InstanceButton
-			rpc={rpc ?? null}
-			connected={status === "open"}
+			rpc={effectiveSessionRpc ?? null}
+			connected={effectiveHostConnected}
 			daemonUrl={url}
 			hosts={hosts}
-			activeTargetId={activeTargetId}
+			activeTargetId={effectiveHostId}
 			switchingTargetId={switchingTargetId}
 			onSwitchHost={switchHost}
 			onRemoveHost={removeHost}
@@ -11233,7 +11639,7 @@ function AppInner(): ReactNode {
 								selectedId={sidebarFocusedSessionId}
 								visibleSessionIds={sidebarVisibleSessionIds}
 								savedSplitSessionIds={savedSplitSessionIds}
-								rpc={rpc ?? undefined}
+								rpc={uiRpc ?? undefined}
 								onSelect={selectSession}
 								onPrefetchSession={prefetchSession}
 								onNewSession={startNewTask}
@@ -11263,6 +11669,7 @@ function AppInner(): ReactNode {
 								onProjectsLoaded={handleActiveProjectsLoaded}
 								activeHostBadge={activeHostBadge}
 								secondaryHosts={secondaryHostSections}
+								projectBindings={projectBindings}
 								locationTargets={locationTargets}
 								onOpenRemoteSession={openRemoteSession}
 								onNewSessionOnHost={newSessionOnHost}
@@ -11504,12 +11911,13 @@ function AppInner(): ReactNode {
 								 * keeper 绝对定位填满本区,alt 页面在流内替换——二者互不争抢
 								 * 高度,且 chat 常驻挂载不再卸载。 */}
 								<div className="gui-surface-area relative flex min-h-0 flex-1 flex-col">
+									{targetHostBanner}
 									{(() => {
 										const chatSurface = (
 											<SlotComponentHost
 												slot={MAIN_SLOT}
 												entryKey={MAIN_CONVERSATION_KEY}
-												rpc={rpc}
+												rpc={effectiveSessionRpc}
 												registryRpc={uiRpc}
 												fallback={<ChatBootPlaceholder />}
 												chatView={{
@@ -11524,7 +11932,7 @@ function AppInner(): ReactNode {
 													),
 													useExtensionScrollbarSkins,
 													store,
-													rpc,
+													rpc: effectiveSessionRpc,
 													connectionState: status,
 													onReconnect: () => void boot(),
 													readOnly: selectedIsAdvisor,
@@ -12133,7 +12541,7 @@ function AppInner(): ReactNode {
 																			</div>
 																			{isSplitActive && !focusMode ? (
 																				<WorkbenchRightDock
-																					rpc={rpc}
+																					rpc={effectiveSessionRpc}
 																					focusedSessionId={focusedDockSessionId}
 																					primaryStore={store}
 																					sessionTitle={focusedDockLabel}

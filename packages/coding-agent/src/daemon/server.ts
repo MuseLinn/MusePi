@@ -8684,6 +8684,12 @@ export class DaemonServer {
 				// 实现归 ProvidersService（providers.* 面语义不变）。
 				return this.#services.get<ProvidersService>("providers").importApiKey(params ?? {});
 			}
+			case "providers.listSyncableApiKeys": {
+				return this.#services.get<ProvidersService>("providers").listSyncableApiKeys(params ?? {}, conn);
+			}
+			case "providers.syncApiKeys": {
+				return this.#services.get<ProvidersService>("providers").syncApiKeys(params ?? {}, conn);
+			}
 			case "providers.testConnection": {
 				// 实现归 ProvidersService（providers.* 面语义不变）。
 				return this.#services.get<ProvidersService>("providers").testConnection(params ?? {});

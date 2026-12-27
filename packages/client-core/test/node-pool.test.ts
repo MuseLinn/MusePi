@@ -8,6 +8,7 @@ class FakeNodeRpc implements NodeRpcLike {
 	readonly connectedUrl: string;
 	onStatus: ((phase: "connecting" | "open" | "closed") => void) | null = null;
 	closed = false;
+	runCalls = 0;
 	readonly calls: Array<{ method: string; params: unknown }> = [];
 	readonly #listeners = new Set<(event: StreamEvent) => void>();
 	readonly #handler: (method: string, params: unknown) => unknown;
@@ -19,6 +20,10 @@ class FakeNodeRpc implements NodeRpcLike {
 
 	async connect(): Promise<void> {
 		this.onStatus?.("open");
+	}
+
+	run(): void {
+		this.runCalls += 1;
 	}
 
 	close(): void {
@@ -85,6 +90,8 @@ describe("NodeConnectionPool", () => {
 		// Both nodes stay live simultaneously and tag events with their nodeId.
 		const localClient = pool.getClient("local") as FakeNodeRpc;
 		const vpsClient = pool.getClient("vps-tokyo") as FakeNodeRpc;
+		expect(localClient.runCalls).toBe(1);
+		expect(vpsClient.runCalls).toBe(1);
 		localClient.emit({ type: "delta", text: "a" } as unknown as StreamEvent);
 		vpsClient.emit({ type: "delta", text: "b" } as unknown as StreamEvent);
 		expect(received).toEqual([

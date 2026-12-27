@@ -16,6 +16,7 @@ export interface NodeRpcLike {
 	readonly connectedUrl: string;
 	onStatus: ((phase: "connecting" | "open" | "closed") => void) | null;
 	connect(): Promise<void>;
+	run?(): void;
 	close(): void;
 	request<T = unknown>(method: string, params?: unknown): Promise<T>;
 	addEventListener(handler: (event: StreamEvent) => void): () => void;
@@ -156,6 +157,7 @@ export class NodeConnectionPool {
 		const pending = client
 			.connect()
 			.then(() => {
+				client.run?.();
 				if (slot.client === client) {
 					slot.state = "open";
 					slot.lastError = null;
