@@ -400,6 +400,7 @@ import {
 import { mergePluginTrackRows, uninstallIdentityOf } from "../extensibility/plugins/profile/plugin-management";
 import { buildProjectPromptOverlay } from "../extensibility/token-budget";
 import { setKnowledgeChangeListener } from "../knowledge/store";
+import { disposeSharedAcpServers } from "../local-agents/provider";
 import { LocalAgentsService } from "../local-agents/service";
 import { USER_INTERRUPT_LABEL } from "../session/messages";
 import { collectTurns } from "../session/summary-transcript";
@@ -9969,7 +9970,9 @@ export async function startDaemon(
 			!options.remoteToken
 		) {
 			host.dispose();
-			throw new Error(`Refusing to bind WebSocket listener on non-loopback host ${resolvedWsHost} without --remote-token`);
+			throw new Error(
+				`Refusing to bind WebSocket listener on non-loopback host ${resolvedWsHost} without --remote-token`,
+			);
 		}
 		try {
 			wsHandle = await startDaemonWs({
@@ -10193,6 +10196,7 @@ export async function startDaemon(
 			server.disposeMemoryReviews();
 			await server.disposeHostContext();
 			host.dispose();
+			await disposeSharedAcpServers();
 			AsyncJobManager.setLedger(null);
 			jobLedger.close();
 			host.setApprovalLedger(null);

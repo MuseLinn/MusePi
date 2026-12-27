@@ -22,7 +22,7 @@
 	align-items: center;
 	gap: 5px;
 	height: 26px;
-	max-width: 196px;
+	max-width: 260px;
 	padding: 0 9px;
 	border: 0;
 	border-radius: var(--radius-full);
@@ -106,13 +106,13 @@
 	bottom: -1px;
 	width: 5px;
 	height: 5px;
-	box-shadow: 0 0 0 1px var(--color-surface-elevated);
+	box-shadow: 0 0 0 1.5px var(--color-surface-elevated);
 }
 
 .gui-acp-bare-lock {
 	position: absolute;
-	right: 0;
-	top: 0;
+	right: -1px;
+	top: -1px;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;

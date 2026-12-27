@@ -5689,6 +5689,7 @@ export class DaemonSessionHost {
 					...(additionalDirectories.length > 0 ? { additionalDirectories } : {}),
 					...(selectedModel ? { model: selectedModel } : {}),
 					...(effort ? { effort } : {}),
+					...(engine.sharedServer ? { sharedServer: true, accountKey: profile?.id ?? "default" } : {}),
 				};
 			},
 			session: opts.session as never,

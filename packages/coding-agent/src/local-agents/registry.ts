@@ -87,6 +87,9 @@ export interface LocalAgentEngine {
 	credentialPaths?: readonly string[];
 	/** Common per-user install locations (besides PATH and the login shell). */
 	installHints?: readonly string[];
+	/** Opt-in process pooling across concurrent sessions with identical launch keys.
+	 *  Only set true after verifying the CLI supports multiplexed `session/new`. */
+	sharedServer?: boolean;
 	notes?: string;
 }
 
@@ -222,6 +225,9 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		// the v1 `auth.json` leftover.
 		openCodeAuth: true,
 		modelsArgs: ["models"],
+		// Verified live against opencode v2.4.6: concurrent session/new calls
+		// multiplex cleanly over one `opencode acp` stdio process.
+		sharedServer: true,
 		installHints: [],
 	},
 	{
