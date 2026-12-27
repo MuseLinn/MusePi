@@ -115,7 +115,7 @@ import {
 	upsertHostSnapshot,
 	upsertProjectBinding,
 } from "@musepi/client-core/src/lib/connection/multi-host-sidebar";
-import { NodeConnectionPool } from "@musepi/client-core/src/lib/connection/node-pool";
+import { NodeConnectionPool, type NodeRpcLike } from "@musepi/client-core/src/lib/connection/node-pool";
 import {
 	type ConnectionTarget,
 	createTarget,
@@ -144,6 +144,7 @@ import {
 } from "@musepi/client-core/src/lib/daemon-version";
 import { deepLinkRegistry, subscribeDeepLink } from "@musepi/client-core/src/lib/deep-link/registry";
 import { invalidateGitStatuses } from "@musepi/client-core/src/lib/git-status-cache";
+import { setLocalAgentsCacheScope } from "@musepi/client-core/src/lib/local-agents-store";
 import {
 	SIDEBAR_WIDTH_DEFAULT_PX,
 	SIDEBAR_WIDTH_MAX_PX,
@@ -2839,7 +2840,16 @@ function AppInner(): ReactNode {
 		| null
 	>(null);
 	useEffect(() => {
-		const pool = new NodeConnectionPool({ connectTimeoutMs: 6000 });
+		const pool = new NodeConnectionPool({
+			connectTimeoutMs: 6000,
+			clientFactory: (urls, opts, nodeId) => {
+				const client = new RpcClient(urls, opts);
+				if (nodeId && nodeId !== LOCAL_TARGET_ID) {
+					setLocalAgentsCacheScope(client, nodeId);
+				}
+				return client as unknown as NodeRpcLike;
+			},
+		});
 		nodePoolRef.current = pool;
 		const offSnap = pool.subscribe(entries => {
 			const next: Record<string, string> = {};
@@ -8940,6 +8950,7 @@ function AppInner(): ReactNode {
 			if (shellRpcRef.current && target) {
 				if (target.id === activeTargetId) {
 					setPendingTargetHostId(null);
+					handlePendingEngineChange("native");
 					if (storeRef.current) {
 						pushActionToast({
 							kind: "info",
@@ -8950,6 +8961,7 @@ function AppInner(): ReactNode {
 					return;
 				}
 				setPendingTargetHostId(target.id);
+				handlePendingEngineChange("native");
 				// When already inside a session, the welcome-screen probe effect won't run —
 				// refresh the target host once and surface explicit default-host feedback.
 				if (storeRef.current) {
@@ -8963,6 +8975,7 @@ function AppInner(): ReactNode {
 				return;
 			}
 			setPendingTargetHostId(null);
+			handlePendingEngineChange("native");
 			if (target) {
 				if (target.id === activeTargetId && status === "open") return;
 				void connectToTarget(target);
@@ -8980,7 +8993,7 @@ function AppInner(): ReactNode {
 				// error already surfaced via connectError
 			});
 		},
-		[connTargets, connectToTarget, connect, activeTargetId, status, refreshSecondaryHost],
+		[connTargets, connectToTarget, connect, activeTargetId, status, refreshSecondaryHost, handlePendingEngineChange],
 	);
 	// Unified device switcher shared by the top-bar InstanceButton and the
 	// empty-state composer pill (zero duplicate host-selection paths).
@@ -11117,10 +11130,21 @@ function AppInner(): ReactNode {
 		handleTabDragSplitMove,
 		handleTabDragSplitEnd,
 	};
+	const isPendingRemoteTarget =
+		!store && Boolean(pendingTargetHostId && pendingTargetHostId !== activeTargetId);
+	const pendingRemoteTargetRpc =
+		isPendingRemoteTarget && pendingTargetHostId && poolStates[pendingTargetHostId] === "open"
+			? ((nodePoolRef.current?.getClient(pendingTargetHostId) as unknown as RpcClient | null) ?? null)
+			: null;
 	const effectiveSessionRpc =
 		selectedId && activeRemoteHostId && sessionHostMap[selectedId] === activeRemoteHostId && remoteSessionRpc
 			? remoteSessionRpc
-			: rpc;
+			: isPendingRemoteTarget
+				? pendingRemoteTargetRpc
+				: rpc;
+	const effectivePresetModelId = isPendingRemoteTarget ? null : presetModelId;
+	const effectiveDefaultModelId = isPendingRemoteTarget ? null : defaultModelId;
+	const effectivePresetThinkingLevel = isPendingRemoteTarget ? undefined : presetThinkingLevel;
 	const targetHostRow = activeRemoteProbeHostId
 		? (connTargets.find(row => row.id === activeRemoteProbeHostId) ?? null)
 		: null;
@@ -11234,7 +11258,8 @@ function AppInner(): ReactNode {
 								renderComposer: props => <Composer {...props} />,
 								useExtensionScrollbarSkins,
 								store,
-								rpc: effectiveSessionRpc,
+								// Null only while a pending non-local target connects; welcome hooks guard !rpc so local data never leaks.
+								rpc: effectiveSessionRpc as RpcClient,
 								connectionState: status,
 								onReconnect: () => void boot(),
 								readOnly: selectedIsAdvisor,
@@ -12024,7 +12049,6 @@ function AppInner(): ReactNode {
 								 * keeper 绝对定位填满本区,alt 页面在流内替换——二者互不争抢
 								 * 高度,且 chat 常驻挂载不再卸载。 */}
 								<div className="gui-surface-area relative flex min-h-0 flex-1 flex-col">
-									{targetHostBanner}
 									{(() => {
 										const chatSurface = (
 											<SlotComponentHost
@@ -12045,7 +12069,8 @@ function AppInner(): ReactNode {
 													),
 													useExtensionScrollbarSkins,
 													store,
-													rpc: effectiveSessionRpc,
+													// Null only while a pending non-local target connects; welcome hooks guard !rpc so local data never leaks.
+													rpc: effectiveSessionRpc as RpcClient,
 													connectionState: status,
 													onReconnect: () => void boot(),
 													readOnly: selectedIsAdvisor,
@@ -12079,15 +12104,15 @@ function AppInner(): ReactNode {
 														await refreshSessions(rpc);
 														await openSession(forkId);
 													},
-													presetModelId,
+													presetModelId: effectivePresetModelId,
 													modes: welcomeModes,
 													agentPreset: welcomeModeId,
 													onModeChange: id => setWelcomeModeId(id),
 													memoryMode: welcomeMemoryMode,
 													onMemoryModeChange: changeWelcomeMemoryMode,
 													onDesignSubmit: submitCreationSession,
-													defaultModelId,
-													presetThinkingLevel,
+													defaultModelId: effectiveDefaultModelId,
+													presetThinkingLevel: effectivePresetThinkingLevel,
 													busy: status === "connecting",
 													paused: pauseInfo.sessionId === selectedId && pauseInfo.paused,
 													pausedAt: pauseInfo.sessionId === selectedId ? pauseInfo.pausedAt : null,
@@ -12236,6 +12261,7 @@ function AppInner(): ReactNode {
 																: "gui-chat-keeper-fill"
 														}
 													>
+														{targetHostBanner}
 														<SessionTabsWorkbenchContext.Provider value={workbenchContextValue}>
 															<RegionBoundary scope="session" resetKey={selectedId ?? "none"}>
 																{(() => {

@@ -471,9 +471,22 @@ function pushRecentModel(id: string, provider: string): void {
  */
 const CATALOG_CACHE_LIMIT = 8;
 const catalogCache = new Map<string, WireModel[]>();
+const catalogRpcIds = new WeakMap<object, number>();
+let nextCatalogRpcId = 1;
 
-function catalogCacheKey(sessionId: string | null | undefined): string {
-	return sessionId ? `session:${sessionId}` : "registry";
+function rpcScopeToken(rpc: RpcClient | null | undefined): string {
+	if (!rpc) return "none";
+	let id = catalogRpcIds.get(rpc);
+	if (id === undefined) {
+		id = nextCatalogRpcId++;
+		catalogRpcIds.set(rpc, id);
+	}
+	return `rpc${id}`;
+}
+
+function catalogCacheKey(rpc: RpcClient | null | undefined, sessionId: string | null | undefined): string {
+	const scope = rpcScopeToken(rpc);
+	return sessionId ? `${scope}:session:${sessionId}` : `${scope}:registry`;
 }
 
 function readCachedCatalog(key: string): WireModel[] | undefined {
@@ -632,7 +645,9 @@ export function ModelSelector({
 	// Seeded from the cache so a RE-CREATED selector (a tab switch away and
 	// back, or an app remount — never a fold, which keeps this instance)
 	// paints its rows immediately; the mount still re-reads.
-	const [models, setModels] = useState<WireModel[]>(() => readCachedCatalog(catalogCacheKey(sessionId)) ?? []);
+	const [models, setModels] = useState<WireModel[]>(() =>
+		rpc ? (readCachedCatalog(catalogCacheKey(rpc, sessionId)) ?? []) : [],
+	);
 	const [modelId, setModelId] = useState<string>("");
 	// Searchable list: filter by id/name/provider.
 	const [query, setQuery] = useState("");
@@ -743,12 +758,14 @@ export function ModelSelector({
 	// session B's own model never wins). Reset the lock (and re-seed) the
 	// moment the target session changes.
 	const lastSessionId = useRef(sessionId);
+	const lastRpc = useRef(rpc);
 	useEffect(() => {
-		if (lastSessionId.current !== sessionId) {
+		if (lastSessionId.current !== sessionId || lastRpc.current !== rpc) {
 			lastSessionId.current = sessionId;
+			lastRpc.current = rpc;
 			userPicked.current = false;
 		}
-	}, [sessionId]);
+	}, [rpc, sessionId]);
 	// Current DEFAULT-role model (modelRoles.default) — the row shows a
 	// filled target for it; clicking any row's target pins it there. Read
 	// once on mount when the affordance is enabled. Declared before the
@@ -758,6 +775,8 @@ export function ModelSelector({
 	const [smolRoleModel, setSmolRoleModel] = useState<string | null>(null);
 	const needRoleMeta = allowSetDefault || Boolean(orchestrator);
 	useEffect(() => {
+		setDefaultRoleModel(null);
+		setSmolRoleModel(null);
 		if (!rpc || !needRoleMeta) return;
 		let alive = true;
 		void rpc
@@ -806,11 +825,23 @@ export function ModelSelector({
 	// available models, welcome mode the shared registry catalog. The answer is
 	// written back to the module cache so the NEXT mount of this same read
 	// paints rows on its first frame (see catalogCache).
+	const lastCatalogKeyRef = useRef<string | null>(rpc ? catalogCacheKey(rpc, sessionId) : null);
 	useEffect(() => {
+		if (!rpc) {
+			lastCatalogKeyRef.current = null;
+			setModels([]);
+			setModelId("");
+			return;
+		}
 		let alive = true;
 		const method = sessionId ? "models.list" : "models.listAvailable";
 		const params = sessionId ? { sessionId } : {};
-		const key = catalogCacheKey(sessionId);
+		const key = catalogCacheKey(rpc, sessionId);
+		if (lastCatalogKeyRef.current !== key) {
+			lastCatalogKeyRef.current = key;
+			setModels(readCachedCatalog(key) ?? []);
+			setModelId("");
+		}
 		void rpc
 			.request<WireModel[]>(method, params)
 			.then(list => {

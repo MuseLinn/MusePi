@@ -99,6 +99,30 @@ export interface LocalAgentsController {
 }
 
 const controllersByRpc = new WeakMap<LocalAgentsRpc, LocalAgentsController>();
+const cacheScopesByRpc = new WeakMap<LocalAgentsRpc, string | null>();
+
+/**
+ * Scope the `localStorage` cold-start cache for one `RpcClient` instance.
+ *
+ * - `undefined` (default / unregistered local daemon): uses `LOCAL_AGENTS_CACHE_KEY`.
+ * - Non-empty string (remote/WSL host id): uses `${LOCAL_AGENTS_CACHE_KEY}:${scope}`.
+ * - `null`: disables `localStorage` read/write entirely for that client.
+ */
+export function setLocalAgentsCacheScope(rpc: LocalAgentsRpc, scope: string | null | undefined): void {
+	if (scope === undefined) {
+		cacheScopesByRpc.delete(rpc);
+	} else {
+		cacheScopesByRpc.set(rpc, scope);
+	}
+}
+
+function cacheKeyForRpc(rpc: LocalAgentsRpc): string | null {
+	if (!cacheScopesByRpc.has(rpc)) return LOCAL_AGENTS_CACHE_KEY;
+	const scope = cacheScopesByRpc.get(rpc);
+	if (scope === null || scope === undefined) return null;
+	const trimmed = scope.trim();
+	return trimmed ? `${LOCAL_AGENTS_CACHE_KEY}:${trimmed}` : null;
+}
 
 export function normalizeLocalAgentRow(row: RawLocalAgentRow): LocalAgentRow {
 	const detected = row.detected ?? Boolean(row.command);
@@ -131,10 +155,10 @@ export function normalizeLocalAgentRow(row: RawLocalAgentRow): LocalAgentRow {
 	};
 }
 
-function readPersistedRows(): LocalAgentRow[] | null {
-	if (typeof window === "undefined") return null;
+function readPersistedRows(cacheKey: string | null): LocalAgentRow[] | null {
+	if (!cacheKey || typeof window === "undefined") return null;
 	try {
-		const raw = window.localStorage.getItem(LOCAL_AGENTS_CACHE_KEY);
+		const raw = window.localStorage.getItem(cacheKey);
 		if (!raw) return null;
 		const parsed = JSON.parse(raw) as { at?: unknown; rows?: unknown };
 		if (
@@ -151,13 +175,13 @@ function readPersistedRows(): LocalAgentRow[] | null {
 	}
 }
 
-function writePersistedRows(rows: LocalAgentRow[]): void {
-	if (typeof window === "undefined") return;
+function writePersistedRows(cacheKey: string | null, rows: LocalAgentRow[]): void {
+	if (!cacheKey || typeof window === "undefined") return;
 	try {
 		if (rows.length === 0) {
-			window.localStorage.removeItem(LOCAL_AGENTS_CACHE_KEY);
+			window.localStorage.removeItem(cacheKey);
 		} else {
-			window.localStorage.setItem(LOCAL_AGENTS_CACHE_KEY, JSON.stringify({ at: Date.now(), rows }));
+			window.localStorage.setItem(cacheKey, JSON.stringify({ at: Date.now(), rows }));
 		}
 	} catch {
 		// Ignore quota / storage-disabled environments.
@@ -169,7 +193,8 @@ function hasMissingModels(rows: readonly LocalAgentRow[]): boolean {
 }
 
 function createLocalAgentsController(rpc: LocalAgentsRpc): LocalAgentsController {
-	const persisted = readPersistedRows();
+	const cacheKey = cacheKeyForRpc(rpc);
+	const persisted = readPersistedRows(cacheKey);
 	let snapshot: LocalAgentsSnapshot = {
 		rows: persisted ?? [],
 		loaded: false,
@@ -193,7 +218,7 @@ function createLocalAgentsController(rpc: LocalAgentsRpc): LocalAgentsController
 			const refreshed = await rpc.request<RawLocalAgentRow[]>("localAgents.refresh", {});
 			if (parentSeq !== seq || !Array.isArray(refreshed)) return;
 			const nextRows = refreshed.map(normalizeLocalAgentRow);
-			if (persist) writePersistedRows(nextRows);
+			if (persist) writePersistedRows(cacheKey, nextRows);
 			emit({
 				rows: nextRows,
 				loaded: true,
@@ -228,7 +253,7 @@ function createLocalAgentsController(rpc: LocalAgentsRpc): LocalAgentsController
 				if (mySeq !== seq) return snapshot;
 				if (Array.isArray(raw)) {
 					const nextRows = raw.map(normalizeLocalAgentRow);
-					if (persist) writePersistedRows(nextRows);
+					if (persist) writePersistedRows(cacheKey, nextRows);
 					emit({
 						rows: nextRows,
 						loaded: true,

@@ -845,7 +845,12 @@ export function HeroComposer({
 	// fail-open（不显示卡片，不拦输入）——就绪态是引导，不是门禁。
 	const [modelMissing, setModelMissing] = useState<boolean | null>(null);
 	useEffect(() => {
+		if (!rpc) {
+			setModelMissing(null);
+			return;
+		}
 		let cancelled = false;
+		setModelMissing(null);
 		const load = (): void => {
 			void rpc
 				.request<{ model?: "ready" | "none" } | null>("setup.status", {})
@@ -895,6 +900,16 @@ export function HeroComposer({
 	// drop an explicit welcome selection and the new session would run the
 	// DEFAULT while the selector highlighted the picked model.
 	const modelTouched = useRef(false);
+	const lastTargetIdRef = useRef(activeTargetId ?? null);
+	useEffect(() => {
+		const nextId = activeTargetId ?? null;
+		if (lastTargetIdRef.current !== nextId) {
+			lastTargetIdRef.current = nextId;
+			modelTouched.current = false;
+			thinkingTouched.current = false;
+			setModelId(null);
+		}
+	}, [activeTargetId]);
 	// Current model's exact thinking ladder (models.detail → getSupported
 	// efforts): the selector shows off/auto + the model's real rungs, and
 	// re-queries when the selection changes.

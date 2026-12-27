@@ -24,7 +24,7 @@ export interface NodeRpcLike {
 
 export interface NodeConnectionPoolOptions {
 	connectTimeoutMs?: number;
-	clientFactory?: (urls: readonly string[], options?: { connectTimeoutMs?: number }) => NodeRpcLike;
+	clientFactory?: (urls: readonly string[], options?: { connectTimeoutMs?: number }, nodeId?: string) => NodeRpcLike;
 }
 
 interface PoolSlot {
@@ -49,7 +49,11 @@ export class NodeConnectionPool {
 	readonly #listeners = new Set<(entries: NodePoolEntry[]) => void>();
 	readonly #eventListeners = new Set<(nodeId: string, event: StreamEvent) => void>();
 	readonly #connectTimeoutMs: number;
-	readonly #clientFactory: (urls: readonly string[], options?: { connectTimeoutMs?: number }) => NodeRpcLike;
+	readonly #clientFactory: (
+		urls: readonly string[],
+		options?: { connectTimeoutMs?: number },
+		nodeId?: string,
+	) => NodeRpcLike;
 
 	constructor(options: NodeConnectionPoolOptions = {}) {
 		this.#connectTimeoutMs = options.connectTimeoutMs ?? 4000;
@@ -143,7 +147,7 @@ export class NodeConnectionPool {
 		slot.lastError = null;
 		this.#emit();
 
-		const client = this.#clientFactory(candidates, { connectTimeoutMs: this.#connectTimeoutMs });
+		const client = this.#clientFactory(candidates, { connectTimeoutMs: this.#connectTimeoutMs }, nodeId);
 		slot.client = client;
 		client.onStatus = phase => {
 			if (slot.client !== client) return;

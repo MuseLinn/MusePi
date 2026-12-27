@@ -72,6 +72,47 @@ describe("model selector catalog pull", () => {
 		// open is the pull that makes the daemon re-check the file.
 		expect(listCalls()).toBe(2);
 	});
+
+	it("clears stale models and isolates catalog cache when rpc switches to another host", async () => {
+		let resolveWsl: ((rows: unknown[]) => void) | null = null;
+		const localRpc = {
+			request: async (method: string) => {
+				if (method === "models.listAvailable") return [wireModel("ds-v4", "DeepSeek V4.1 Flash")];
+				return null;
+			},
+			addEventListener: () => () => {},
+		} as unknown as RpcClient;
+		const wslRpc = {
+			request: (method: string) => {
+				if (method === "models.listAvailable") {
+					return new Promise(resolve => {
+						resolveWsl = resolve;
+					});
+				}
+				return Promise.resolve(null);
+			},
+			addEventListener: () => () => {},
+		} as unknown as RpcClient;
+
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const root = createRoot(container);
+		mounted.add(root);
+
+		await act(async () => root.render(<ModelSelector rpc={localRpc} sessionId={null} />));
+		await flush();
+		expect(container.textContent).toContain("DeepSeek V4.1 Flash");
+
+		// Switch rpc to WSL while its models.listAvailable is still in flight.
+		await act(async () => root.render(<ModelSelector rpc={wslRpc} sessionId={null} />));
+		await flush(2);
+		expect(container.textContent).not.toContain("DeepSeek V4.1 Flash");
+
+		// WSL returns empty (isolated credentials).
+		await act(async () => resolveWsl?.([]));
+		await flush();
+		expect(container.textContent).not.toContain("DeepSeek V4.1 Flash");
+	});
 });
 
 describe("model selector switch failure", () => {

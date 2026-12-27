@@ -5000,11 +5000,14 @@ body.gui-window-resizing .gui-header-spacer {
 }
 
 .gui-target-host-banner {
+	position: relative;
+	z-index: 20;
+	flex-shrink: 0;
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	margin: 8px 16px 0;
-	padding: 7px 12px;
+	margin: 10px 16px 0;
+	padding: 8px 12px;
 	border: 1px solid color-mix(in oklab, var(--color-warning) 35%, var(--color-border));
 	border-radius: var(--radius-lg);
 	background: color-mix(in oklab, var(--color-warning) 9%, var(--color-surface-raised));
@@ -5046,6 +5049,10 @@ body.gui-window-resizing .gui-header-spacer {
 .gui-target-host-banner-btn:disabled {
 	opacity: 0.6;
 	cursor: default;
+}
+
+.gui-chat-keeper-fill:has(> .gui-target-host-banner[data-tone="no-models"]) .gui-welcome-setup {
+	display: none;
 }
 
 .gui-host-refresh-btn {

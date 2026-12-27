@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import { foldAcpModelFamilies, formatLocalAgentModelLabel, splitAcpModelVariant } from "../src/lib/acp-model-variants";
 import { type HubStreamEvent, onDaemonEvent, onStreamKind } from "../src/lib/daemon-events-hub";
-import { getLocalAgentsController, LOCAL_AGENTS_CACHE_KEY } from "../src/lib/local-agents-store";
+import {
+	getLocalAgentsController,
+	LOCAL_AGENTS_CACHE_KEY,
+	setLocalAgentsCacheScope,
+} from "../src/lib/local-agents-store";
 import { getSessionEngineController, parseSessionEngineEnvelope } from "../src/lib/session-engine-store";
 import { getSessionRequestsController, type SessionRequestStreamEvent } from "../src/lib/session-requests-store";
 import { capSidebarVisualIndent, resolveSessionRowState } from "../src/lib/session-row-state";
@@ -88,6 +92,62 @@ describe("local-agents-store (headless, zero React)", () => {
 		await controller.load({ retryEmptyModels: true, persist: false });
 		expect(calls).toEqual(["localAgents.list", "localAgents.refresh", "localAgents.list"]);
 		expect(LOCAL_AGENTS_CACHE_KEY).toBe("musepi-gui-local-agents-cache-v1");
+	});
+
+	it("isolates persisted local-agents caches per host scope so remote RPCs never inherit local CLIs", async () => {
+		const store = new Map<string, string>();
+		const prevWindow = (globalThis as { window?: unknown }).window;
+		(globalThis as { window?: unknown }).window = {
+			localStorage: {
+				getItem: (k: string) => store.get(k) ?? null,
+				setItem: (k: string, v: string) => {
+					store.set(k, v);
+				},
+				removeItem: (k: string) => {
+					store.delete(k);
+				},
+			},
+		};
+		try {
+			store.set(
+				LOCAL_AGENTS_CACHE_KEY,
+				JSON.stringify({
+					at: Date.now(),
+					rows: [
+						{ id: "claude", name: "Claude Code", kind: "claude", detected: true, signedIn: true, drivable: true },
+					],
+				}),
+			);
+			const localRpc = {
+				request: async <T>(): Promise<T> =>
+					[
+						{ id: "claude", name: "Claude Code", kind: "claude", detected: true, signedIn: true, drivable: true },
+					] as T,
+			};
+			const wslRpc = {
+				request: async <T>(): Promise<T> =>
+					[{ id: "codex", name: "Codex", kind: "codex", detected: false, signedIn: false, drivable: false }] as T,
+			};
+			setLocalAgentsCacheScope(wslRpc, "target-wsl-1");
+
+			const localCtrl = getLocalAgentsController(localRpc);
+			const wslCtrl = getLocalAgentsController(wslRpc);
+			expect(localCtrl.getSnapshot().rows.map(r => r.id)).toEqual(["claude"]);
+			expect(wslCtrl.getSnapshot().rows).toEqual([]);
+			expect(wslCtrl.getSnapshot().fromPersistence).toBe(false);
+
+			await wslCtrl.load();
+			expect(wslCtrl.getSnapshot().rows.map(r => r.id)).toEqual(["codex"]);
+			// Local cache remains untouched and WSL writes to its own scoped key.
+			expect(JSON.parse(store.get(LOCAL_AGENTS_CACHE_KEY) ?? "{}").rows[0]?.id).toBe("claude");
+			expect(JSON.parse(store.get(`${LOCAL_AGENTS_CACHE_KEY}:target-wsl-1`) ?? "{}").rows[0]?.id).toBe("codex");
+		} finally {
+			if (prevWindow === undefined) {
+				delete (globalThis as { window?: unknown }).window;
+			} else {
+				(globalThis as { window?: unknown }).window = prevWindow;
+			}
+		}
 	});
 });
 
