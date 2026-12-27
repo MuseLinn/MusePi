@@ -4,10 +4,8 @@ import { DockedApprovalCard, DockedAskCard, DockedSecretCard } from "@musepi/cli
 import {
 	ProxyApprovalCard,
 	type SecretProxyApprovalDecision,
-	type SecretProxyApprovalRequest,
-	secretProxyApprovalFromPayload,
 } from "@musepi/client-core/src/components/ProxyApprovalCard";
-import type { SecretAnswer, SecretRequest } from "@musepi/client-core/src/components/SecretCard";
+import type { SecretAnswer } from "@musepi/client-core/src/components/SecretCard";
 import { Transcript } from "@musepi/client-core/src/components/transcript/Transcript";
 import { t } from "@musepi/client-core/src/i18n/index.js";
 import { agentSignalsFromSnapshot, orbStateFromSignals } from "@musepi/client-core/src/lib/agent-signals";
@@ -29,7 +27,8 @@ import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { activityRowsToNumber, resolveMessageLayout } from "./ChatView";
-import { secretAnswerToParams, secretRequestFromPayload } from "./secret-wiring";
+import { secretAnswerToParams } from "./secret-wiring";
+import { useSessionRequests } from "./use-session-requests";
 
 function clientId(): string {
 	let id = localStorage.getItem("musepi-gui-client-id");
@@ -198,13 +197,8 @@ function SideSessionBody({
 	const getSnapshot = useMemo(() => () => store.getSnapshot(), [store]);
 	const snap = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 	const [asks, setAsks] = useState<readonly AskRequest[]>([]);
-	const [secretRequests, setSecretRequests] = useState<readonly SecretRequest[]>([]);
-	const [proxyApprovals, setProxyApprovals] = useState<readonly SecretProxyApprovalRequest[]>([]);
-	// Requests this view already answered. The daemon's `secret-request-end`
-	// broadcast comes back to the answering connection too; a local id keeps
-	// its resolved line until SecretCard's linger calls onSettled, while a
-	// foreign end (other device answered, or timeout) drops the card at once.
-	const answeredSecretRequestsRef = useRef<Set<string>>(new Set());
+	const { requests: sessionRequests, controller: requestsController } = useSessionRequests(rpc, sessionId);
+	const { secretRequests, proxyApprovals } = sessionRequests;
 	const [quotes, setQuotes] = useState<DisplayContext[]>([]);
 	const bodyRef = useRef<HTMLDivElement | null>(null);
 	useScrollShadow(bodyRef);
@@ -287,53 +281,6 @@ function SideSessionBody({
 		[sessionId],
 	);
 
-	// Secret requests arrive on the same session-scoped stream, one card per
-	// requestId. The card answers through secret.answer; the value never
-	// leaves its own state.
-	useEffect(() => {
-		setSecretRequests([]);
-		setProxyApprovals([]);
-		answeredSecretRequestsRef.current.clear();
-	}, [sessionId]);
-	useEffect(() => {
-		if (!rpc) return;
-		return rpc.addEventListener(event => {
-			if (event.sessionId !== sessionId) return;
-			if (event.kind === "secret-proxy-approval") {
-				const next = secretProxyApprovalFromPayload(event.payload);
-				if (!next) return;
-				setProxyApprovals(current =>
-					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
-				);
-				return;
-			}
-			if (event.kind === "secret-proxy-approval-end") {
-				const requestId = (event.payload as { requestId?: unknown } | undefined)?.requestId;
-				if (typeof requestId === "string") {
-					setProxyApprovals(current => current.filter(item => item.requestId !== requestId));
-				}
-				return;
-			}
-			if (event.kind === "secret-request") {
-				const next = secretRequestFromPayload(event.payload);
-				if (!next) return;
-				setSecretRequests(current =>
-					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
-				);
-				return;
-			}
-			// Another device answered, or the request timed out as cancel.
-			if (event.kind === "secret-request-end") {
-				const requestId = (event.payload as { requestId?: unknown } | undefined)?.requestId;
-				// This view's own answer comes back as an end too — leave it
-				// to the card's linger instead of flashing the line away.
-				if (typeof requestId === "string" && !answeredSecretRequestsRef.current.has(requestId)) {
-					setSecretRequests(current => current.filter(item => item.requestId !== requestId));
-				}
-			}
-		});
-	}, [rpc, sessionId]);
-
 	const decide = (requestId: string, approved: boolean, note?: string): void => {
 		if (!rpc) return;
 		const trimmed = note?.trim();
@@ -375,24 +322,21 @@ function SideSessionBody({
 	};
 
 	const answerSecret = (value: SecretAnswer): Promise<void> => {
-		if (!rpc) return Promise.reject(new Error(t("general.sideSessionError")));
-		// Mark before the send: the end broadcast can arrive before the RPC
-		// result resolves. Failure rolls the mark back.
-		answeredSecretRequestsRef.current.add(value.requestId);
-		return rpc
-			.request("secret.answer", secretAnswerToParams(value))
-			.then(() => undefined)
-			.catch((err: unknown) => {
-				answeredSecretRequestsRef.current.delete(value.requestId);
-				throw err;
-			});
+		if (!rpc || !requestsController) return Promise.reject(new Error(t("general.sideSessionError")));
+		return requestsController.settle("secret", value.requestId, () =>
+			rpc.request("secret.answer", secretAnswerToParams(value)).then(() => undefined),
+		);
 	};
 
 	const answerProxyApproval = (requestId: string, decision: SecretProxyApprovalDecision): void => {
-		if (!rpc) return;
-		void rpc
-			.request("secret.proxyApprovalAnswer", { requestId, decision, sessionId })
-			.then(() => setProxyApprovals(current => current.filter(item => item.requestId !== requestId)))
+		if (!rpc || !requestsController) return;
+		void requestsController
+			.settle(
+				"proxyApproval",
+				requestId,
+				() => rpc.request("secret.proxyApprovalAnswer", { requestId, decision, sessionId }),
+				{ removeOnSuccess: true },
+			)
 			.catch(() => {});
 	};
 
@@ -528,8 +472,7 @@ function SideSessionBody({
 							count={secretRequests.length}
 							onAnswer={answerSecret}
 							onSettled={requestId => {
-								answeredSecretRequestsRef.current.delete(requestId);
-								setSecretRequests(current => current.filter(item => item.requestId !== requestId));
+								requestsController?.dismiss("secret", requestId);
 							}}
 						/>
 					))}

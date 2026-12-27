@@ -34,7 +34,7 @@ import {
 } from "@musepi/client-core/src/lib/session-markdown";
 import type { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { SlotComponentHost } from "@musepi/client-core/src/lib/slot-host-engine";
-import { useStore } from "@musepi/client-core/src/lib/use-store";
+import { useStoreSelector } from "@musepi/client-core/src/lib/use-store";
 import { Icon } from "@musepi/client-ui-primitives";
 import { NOTIFICATIONS_BELL_SLOT } from "@musepi/client-ui-shell/client";
 import type { SessionTabRow } from "@musepi/client-ui-sidebar/src/client/SessionTabsStrip";
@@ -251,13 +251,55 @@ export function GuiHeader({
 	canGoBack?: boolean;
 	canGoForward?: boolean;
 }): ReactNode {
-	const noopSubscribe = (): (() => void) => () => {};
-	const snap = useStore(
-		store ? store.subscribe.bind(store) : noopSubscribe,
-		store ? store.getSnapshot.bind(store) : () => null,
+	const subscribeStore = useCallback(
+		(cb: () => void): (() => void) => (store ? store.subscribe(cb) : () => {}),
+		[store],
 	);
-	const statusText = snap?.working
-		? snap.streaming
+	const getStoreSnapshot = useCallback(() => (store ? store.getSnapshot() : null), [store]);
+	const [titleMenuOpen, setTitleMenuOpen] = useState(false);
+	const selectHeaderSlice = useCallback(
+		(snap: ReturnType<GuiSessionStore["getSnapshot"]> | null) => {
+			if (!snap) {
+				return {
+					working: false,
+					streaming: false,
+					cwd: null as string | null,
+					firstUserTitle: "",
+					hasConversation: false,
+					finalText: "",
+				};
+			}
+			const first = snap.entries.find(
+				e => e.type === "message" && (e as { message?: { role?: string } }).message?.role === "user",
+			);
+			let firstUserTitle = "";
+			if (first) {
+				const content = (first as { message?: { content?: unknown } }).message?.content;
+				const text =
+					typeof content === "string"
+						? content.trim()
+						: Array.isArray(content)
+							? content
+									.map(b => (b as { text?: string }).text ?? "")
+									.join(" ")
+									.trim()
+							: "";
+				if (text) firstUserTitle = text.slice(0, 40);
+			}
+			return {
+				working: Boolean(snap.working),
+				streaming: Boolean(snap.streaming),
+				cwd: snap.state?.cwd ?? null,
+				firstUserTitle,
+				hasConversation: titleMenuOpen ? hasSessionConversation(snap.entries) : false,
+				finalText: titleMenuOpen ? finalAssistantText(snap.entries) : "",
+			};
+		},
+		[titleMenuOpen],
+	);
+	const headerSlice = useStoreSelector(subscribeStore, getStoreSnapshot, selectHeaderSlice);
+	const statusText = headerSlice.working
+		? headerSlice.streaming
 			? t("settings.replying")
 			: t("settings.working")
 		: t("settings.idle");
@@ -268,7 +310,7 @@ export function GuiHeader({
 	const isWin = shellPlatform() === "win32";
 	const isLinux = shellPlatform() === "linux";
 	const hasOverlay = isWin || isLinux;
-	const projectCwd = snap?.state?.cwd ?? store?.cwd ?? project ?? null;
+	const projectCwd = headerSlice.cwd ?? store?.cwd ?? project ?? null;
 	const projectLabel = projectCwd ? projectName(projectCwd) : t("general.local");
 	// Trigger refs for the portaled popups (global z-order above the chat
 	// surface — the header itself is z-1 and would trap in-flow menus).
@@ -307,7 +349,6 @@ export function GuiHeader({
 	const [appMenuOpen, setAppMenuOpen] = useState(false);
 	const [openInOpen, setOpenInOpen] = useState(false);
 	const [projOpen, setProjOpen] = useState(false);
-	const [titleMenuOpen, setTitleMenuOpen] = useState(false);
 	const [editingTitle, setEditingTitle] = useState(false);
 	const [draftTitle, setDraftTitle] = useState("");
 	const cancelRenameRef = useRef(false);
@@ -508,24 +549,8 @@ export function GuiHeader({
 
 	const sessionTitle = ((): string => {
 		if (!store) return t("settings.musepi");
-		const first = snap?.entries.find(
-			e => e.type === "message" && (e as { message?: { role?: string } }).message?.role === "user",
-		);
-		if (first) {
-			// MusePi wire content may be a string or a block array (text/toolCall).
-			const content = (first as { message?: { content?: unknown } }).message?.content;
-			const text =
-				typeof content === "string"
-					? content.trim()
-					: Array.isArray(content)
-						? content
-								.map(b => (b as { text?: string }).text ?? "")
-								.join(" ")
-								.trim()
-						: "";
-			if (text) return text.slice(0, 40);
-		}
-		return (snap?.state?.cwd ? pathBaseName(snap.state.cwd) : "") || t("settings.session2");
+		if (headerSlice.firstUserTitle) return headerSlice.firstUserTitle;
+		return (headerSlice.cwd ? pathBaseName(headerSlice.cwd) : "") || t("settings.session2");
 	})();
 	// A renamed title comes from the session tree, not the message stream.
 	const title = sessionLabel?.trim() ? sessionLabel : sessionTitle;
@@ -677,9 +702,9 @@ export function GuiHeader({
 	}, [copyConversation]);
 
 	const copyActions = useMemo((): { conversation: boolean; final: string } => {
-		if (!titleMenuOpen || !snap) return { conversation: false, final: "" };
-		return { conversation: hasSessionConversation(snap.entries), final: finalAssistantText(snap.entries) };
-	}, [titleMenuOpen, snap]);
+		if (!titleMenuOpen) return { conversation: false, final: "" };
+		return { conversation: headerSlice.hasConversation, final: headerSlice.finalText };
+	}, [titleMenuOpen, headerSlice.hasConversation, headerSlice.finalText]);
 
 	/** Archive the active session:
 	 *  the shared session-archive store the sidebar reads, so the sidebar and

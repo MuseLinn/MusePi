@@ -13,14 +13,23 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
+import {
+	getLocalAgentsController,
+	type LocalAgentRow as SwitcherEngineRow,
+} from "@musepi/client-core/src/lib/local-agents-store";
+import type {
+	LocalAgentKind,
+	SessionEngineResponse,
+	SessionLocalAgentInfo,
+} from "@musepi/client-core/src/lib/session-engine-store";
 import { BotEngineBadge } from "@musepi/client-ui-agents/src/client/bot-engine-badge";
 import { localEngineRouteParts, openLocalAgentSettings } from "@musepi/client-ui-agents/src/client/model-picker";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AcpCheckSvg, AcpChevronSvg, AcpLockSvg, useSessionEngineState } from "./workbench-engine-shared";
 import "../../styles/gui-acp-switcher.css";
 
-export type LocalAgentKind = "acp" | "codex" | "claude";
+export type { LocalAgentKind, SessionEngineResponse, SessionLocalAgentInfo };
 
 export interface LocalAgentCapabilities {
 	streaming: boolean;
@@ -51,99 +60,6 @@ export interface LocalAgentProbeResult {
 	efforts?: string[];
 	latencyMs: number;
 	error?: string;
-}
-
-export interface SessionLocalAgentInfo {
-	route: string;
-	engineId: string;
-	bindingId: string;
-	name: string;
-	kind: LocalAgentKind;
-	driver: "acp" | "native";
-	profileId?: string;
-	profileName?: string;
-	modelId?: string;
-	effort?: string;
-	capabilities: {
-		streaming: boolean;
-		tools: boolean;
-		mcp: boolean;
-		models: boolean;
-		modes: boolean;
-		effort: boolean;
-	};
-	currentModelId?: string;
-	currentModeId?: string;
-	availableModels?: Array<{ id: string; label: string }>;
-	availableModes?: Array<{ id: string; label: string; description?: string }>;
-	effortLevels?: string[];
-	connected: boolean;
-}
-
-export interface SessionEngineResponse {
-	ok: true;
-	sessionId: string;
-	engine: "native" | string;
-	localAgent: SessionLocalAgentInfo | null;
-	persisted?: boolean;
-}
-
-interface SwitcherEngineRow {
-	id: string;
-	name: string;
-	kind: string;
-	command?: string;
-	version?: string;
-	detected: boolean;
-	signedIn: boolean | null;
-	drivable: boolean;
-	driver?: string;
-	custom?: boolean;
-	profileId?: string;
-	profileName?: string;
-	accountLabel?: string;
-	models?: Array<string | { id: string; label?: string }>;
-}
-
-interface RawEngineRow {
-	id: string;
-	name: string;
-	kind: string;
-	command?: string;
-	version?: string;
-	detected?: boolean;
-	signedIn?: boolean | null;
-	loginState?: boolean | null;
-	drivable?: boolean;
-	driver?: string;
-	custom?: boolean;
-	profileId?: string;
-	profileName?: string;
-	accountLabel?: string;
-	models?: Array<string | { id: string; label?: string }>;
-}
-
-function normalizeEngineRow(row: RawEngineRow): SwitcherEngineRow {
-	const detected = row.detected ?? Boolean(row.command);
-	const signedIn = row.signedIn !== undefined ? row.signedIn : (row.loginState ?? null);
-	const drivable =
-		row.drivable ?? (row.driver !== "none" && (row.kind === "acp" || row.kind === "codex" || row.kind === "claude"));
-	return {
-		id: row.id,
-		name: row.name,
-		kind: row.kind,
-		command: row.command,
-		version: row.version,
-		detected,
-		signedIn,
-		drivable,
-		driver: row.driver,
-		custom: row.custom,
-		profileId: row.profileId,
-		profileName: row.profileName,
-		accountLabel: row.accountLabel,
-		models: row.models,
-	};
 }
 
 export function runtimeKindLabel(kind: string): string {
@@ -269,51 +185,6 @@ export interface WorkbenchEngineSwitcherProps {
 	compact?: boolean;
 }
 
-const ENGINE_ROWS_STORAGE_KEY = "musepi-gui-local-agents-cache-v1";
-const ENGINE_ROWS_STORAGE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-const rowsCacheByRpc = new WeakMap<RpcClient, SwitcherEngineRow[]>();
-
-function readPersistedEngineRows(): SwitcherEngineRow[] | null {
-	if (typeof window === "undefined") return null;
-	try {
-		const raw = window.localStorage.getItem(ENGINE_ROWS_STORAGE_KEY);
-		if (!raw) return null;
-		const parsed = JSON.parse(raw) as { at?: unknown; rows?: unknown };
-		if (
-			typeof parsed?.at !== "number" ||
-			Date.now() - parsed.at > ENGINE_ROWS_STORAGE_MAX_AGE_MS ||
-			!Array.isArray(parsed.rows) ||
-			parsed.rows.length === 0
-		) {
-			return null;
-		}
-		return parsed.rows.map(row => normalizeEngineRow(row as RawEngineRow));
-	} catch {
-		return null;
-	}
-}
-
-function writePersistedEngineRows(rows: SwitcherEngineRow[]): void {
-	if (typeof window === "undefined") return;
-	try {
-		if (rows.length === 0) {
-			window.localStorage.removeItem(ENGINE_ROWS_STORAGE_KEY);
-		} else {
-			window.localStorage.setItem(ENGINE_ROWS_STORAGE_KEY, JSON.stringify({ at: Date.now(), rows }));
-		}
-	} catch {
-		// Ignore quota / storage-disabled environments.
-	}
-}
-
-function readInitialEngineRows(rpc: RpcClient): { rows: SwitcherEngineRow[]; fromRpc: boolean } {
-	const cached = rowsCacheByRpc.get(rpc);
-	if (cached) return { rows: cached, fromRpc: true };
-	const persisted = readPersistedEngineRows();
-	if (persisted) return { rows: persisted, fromRpc: false };
-	return { rows: [], fromRpc: false };
-}
-
 export function WorkbenchEngineSwitcher({
 	rpc,
 	sessionId,
@@ -328,20 +199,21 @@ export function WorkbenchEngineSwitcher({
 	const isLocked = Boolean(locked || hasMessages);
 	const [open, setOpen] = useState(false);
 	const [busy, setBusy] = useState(false);
-	const [refreshing, setRefreshing] = useState(false);
 	const { activeEngine, localAgent, setInternalEngine, setLocalAgent } = useSessionEngineState(
 		rpc,
 		sessionId,
 		controlledEngine,
 	);
-	const [initialSnapshot] = useState(() => readInitialEngineRows(rpc));
-	const [rows, setRows] = useState<SwitcherEngineRow[]>(initialSnapshot.rows);
-	const [loadedRows, setLoadedRows] = useState<boolean>(initialSnapshot.fromRpc);
-	const [loadingRows, setLoadingRows] = useState(false);
+	const catalog = getLocalAgentsController(rpc);
+	const subscribeCatalog = useCallback((listener: () => void) => catalog.subscribe(listener), [catalog]);
+	const getCatalogSnapshot = useCallback(() => catalog.getSnapshot(), [catalog]);
+	const {
+		rows,
+		loaded: loadedRows,
+		loading: loadingRows,
+		refreshing,
+	} = useSyncExternalStore(subscribeCatalog, getCatalogSnapshot, getCatalogSnapshot);
 	const triggerRef = useRef<HTMLButtonElement | null>(null);
-	const lastRpcRef = useRef<RpcClient>(rpc);
-	const loadSeqRef = useRef(0);
-	const inflightListRef = useRef<Promise<void> | null>(null);
 
 	const isLocal = activeEngine.startsWith("local:");
 	const activeParts = useMemo(
@@ -361,52 +233,11 @@ export function WorkbenchEngineSwitcher({
 		anchorRef(node);
 	};
 
-	useEffect(() => {
-		if (lastRpcRef.current === rpc) return;
-		lastRpcRef.current = rpc;
-		inflightListRef.current = null;
-		loadSeqRef.current += 1;
-		const next = readInitialEngineRows(rpc);
-		setRows(next.rows);
-		setLoadedRows(next.fromRpc);
-		setLoadingRows(false);
-	}, [rpc]);
-
 	const loadRows = useCallback(
 		async (refresh = false): Promise<void> => {
-			if (!refresh && inflightListRef.current) return inflightListRef.current;
-			const seq = ++loadSeqRef.current;
-			if (refresh) setRefreshing(true);
-			else setLoadingRows(true);
-			let run: Promise<void> | undefined;
-			run = (async () => {
-				try {
-					const list = await rpc.request<RawEngineRow[]>(refresh ? "localAgents.refresh" : "localAgents.list", {});
-					if (seq !== loadSeqRef.current) return;
-					if (Array.isArray(list)) {
-						const next = list.map(normalizeEngineRow);
-						rowsCacheByRpc.set(rpc, next);
-						writePersistedEngineRows(next);
-						setRows(next);
-						setLoadedRows(true);
-					}
-				} catch {
-					// Older daemon or test stub without localAgents.list: degrade silently.
-					if (seq === loadSeqRef.current) setLoadedRows(true);
-				} finally {
-					if (seq === loadSeqRef.current) {
-						if (refresh) setRefreshing(false);
-						else setLoadingRows(false);
-					}
-					if (!refresh && inflightListRef.current === run) {
-						inflightListRef.current = null;
-					}
-				}
-			})();
-			if (!refresh) inflightListRef.current = run;
-			return run;
+			await catalog.load({ refresh });
 		},
-		[rpc],
+		[catalog],
 	);
 
 	// Load local runtime catalog when popover opens or when already bound to a local engine.

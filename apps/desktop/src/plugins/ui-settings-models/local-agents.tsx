@@ -10,43 +10,29 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
+import {
+	type LocalAgentRow as DetectedRow,
+	getLocalAgentsController,
+	type LocalAgentsSnapshot,
+} from "@musepi/client-core/src/lib/local-agents-store";
 import { GuidedLoginPanel, useLocalAgentLogin } from "@musepi/client-ui-agents/src/client/model-picker";
 import { Button, GuiSelect } from "@musepi/client-ui-primitives";
 import { Plug as PlugIconData } from "lucide";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { type LocalAgentProbeResult, ProbeResultStrip } from "../../components/composer/WorkbenchEngineSwitcher";
 import { FeedbackActionButton } from "../../components/FeedbackActionButton";
 import "../../styles/gui-acp-switcher.css";
 
-interface DetectedRow {
-	id: string;
-	name: string;
-	kind: string;
-	command?: string;
-	version?: string;
-	signedIn: boolean | null;
-	versionUnknown?: boolean;
-	custom?: boolean;
-	/** A driver exists for this kind today (daemon-computed). */
-	drivable?: boolean;
-	driver?: string;
-	badge?: { glyph: string; ink: string };
-	/** Copyable sign-in command when the daemon generated one (absent rows
-	 *  get no copy button — fail-closed). */
-	signIn?: string;
-	/** Guided login flow kind when the daemon offers one on this platform. */
-	loginFlow?: string;
-	/** Guided logout available for this engine. */
-	logoutGuided?: boolean;
-	/** Account subtitle ("email · Plan") when the CLI vouches for one. */
-	accountLabel?: string;
-	/** Named-account profile this row belongs to; rows show name (profile). */
-	profileId?: string;
-	profileName?: string;
-	/** Enumerated concrete model ids (detect time). */
-	models?: Array<string | { id: string; label?: string }>;
-	modelsSource?: string;
-}
+const EMPTY_CATALOG_SNAPSHOT: LocalAgentsSnapshot = {
+	rows: [],
+	loaded: false,
+	loading: false,
+	refreshing: false,
+	error: null,
+	fromPersistence: false,
+};
+
+const NOOP_CATALOG_SUBSCRIBE = (): (() => void) => () => {};
 
 const PROFILE_ENGINE_IDS = ["claude", "codex", "devin", "cursor", "grok", "antigravity"] as const;
 
@@ -126,7 +112,14 @@ interface FormState {
 
 export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	const guidedLogin = useLocalAgentLogin(rpc);
-	const [rows, setRows] = useState<DetectedRow[] | null>(null);
+	const catalog = rpc ? getLocalAgentsController(rpc) : null;
+	const subscribeCatalog = useCallback(
+		(listener: () => void) => (catalog ? catalog.subscribe(listener) : NOOP_CATALOG_SUBSCRIBE()),
+		[catalog],
+	);
+	const getCatalogSnapshot = useCallback(() => (catalog ? catalog.getSnapshot() : EMPTY_CATALOG_SNAPSHOT), [catalog]);
+	const catalogSnap = useSyncExternalStore(subscribeCatalog, getCatalogSnapshot, getCatalogSnapshot);
+	const rows = catalogSnap.loaded || catalogSnap.rows.length > 0 ? catalogSnap.rows : null;
 	const [custom, setCustom] = useState<CustomEntry[]>([]);
 	const [busy, setBusy] = useState(false);
 	const [form, setForm] = useState<FormState | null>(null);
@@ -183,12 +176,16 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 
 	const load = useCallback(
 		async (refresh = false): Promise<void> => {
-			if (!rpc) return;
+			if (!rpc || !catalog) return;
 			setBusy(true);
 			setLoadError(null);
 			try {
-				const detected = await rpc.request<DetectedRow[]>(refresh ? "localAgents.refresh" : "localAgents.list", {});
-				setRows(Array.isArray(detected) ? detected : []);
+				const nextCatalog = await catalog.load({ refresh });
+				if (nextCatalog.error) {
+					setLoadError(nextCatalog.error);
+					pushActionToast({ kind: "error", message: t("agents.localAgentsLoadFailed") });
+					return;
+				}
 				const stored = await rpc.request<CustomEntry[]>("localAgents.customList", {});
 				setCustom(Array.isArray(stored) ? stored : []);
 			} catch (error) {
@@ -198,7 +195,7 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 				setBusy(false);
 			}
 		},
-		[rpc],
+		[rpc, catalog],
 	);
 
 	useEffect(() => {
@@ -694,7 +691,10 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 										id: entry.id,
 										name: entry.name,
 										kind: entry.kind,
+										detected: false,
 										signedIn: null,
+										loginState: null,
+										drivable: false,
 										custom: true,
 									},
 									entry,

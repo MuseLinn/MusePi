@@ -1,10 +1,13 @@
 /**
- * Shared SVG glyphs and live `session.getEngine` / `session-engine` stream
- * state hook for Workbench runtime & local-model capsules.
+ * Shared SVG glyphs and thin React subscription adapter over the headless
+ * `session-engine-store` for Workbench runtime & local-model capsules.
  */
 import type { RpcClient } from "@musepi/client-core";
-import { type ReactNode, useEffect, useState } from "react";
-import type { SessionEngineResponse, SessionLocalAgentInfo } from "./WorkbenchEngineSwitcher";
+import {
+	getSessionEngineController,
+	type SessionLocalAgentInfo,
+} from "@musepi/client-core/src/lib/session-engine-store";
+import { type ReactNode, useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 export function AcpChevronSvg(): ReactNode {
 	return (
@@ -51,6 +54,8 @@ export function AcpLockSvg(): ReactNode {
 	);
 }
 
+const NOOP_SUBSCRIBE = (): (() => void) => () => {};
+
 export function useSessionEngineState(
 	rpc: RpcClient,
 	sessionId: string | null,
@@ -61,56 +66,47 @@ export function useSessionEngineState(
 	setInternalEngine: (engine: string) => void;
 	setLocalAgent: (agent: SessionLocalAgentInfo | null) => void;
 } {
-	const [internalEngine, setInternalEngine] = useState<string>(() => controlledEngine || "native");
-	const [localAgent, setLocalAgent] = useState<SessionLocalAgentInfo | null>(null);
-	const activeEngine = controlledEngine !== undefined ? controlledEngine || "native" : internalEngine;
+	const controller = getSessionEngineController(rpc);
+	const [draftEngine, setDraftEngine] = useState<string>(() => controlledEngine || "native");
+	const [draftAgent, setDraftAgent] = useState<SessionLocalAgentInfo | null>(null);
+
+	const subscribe = useCallback(
+		(listener: () => void) => (sessionId ? controller.subscribe(sessionId, listener) : NOOP_SUBSCRIBE()),
+		[controller, sessionId],
+	);
+	const getSnapshot = useCallback(() => controller.getSnapshot(sessionId), [controller, sessionId]);
+	const snap = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
 	useEffect(() => {
 		if (!sessionId) return;
-		let alive = true;
-		void rpc
-			.request<SessionEngineResponse>("session.getEngine", { sessionId })
-			.then(res => {
-				if (!alive || !res || typeof res.engine !== "string") return;
-				setInternalEngine(res.engine || "native");
-				setLocalAgent(res.localAgent ?? null);
-			})
-			.catch(() => {
-				// Older daemon without session.getEngine stays on MusePi Native.
-			});
-		return () => {
-			alive = false;
-		};
-	}, [rpc, sessionId]);
+		void controller.hydrate(sessionId);
+	}, [controller, sessionId]);
 
-	useEffect(() => {
-		if (!sessionId || typeof rpc.addEventListener !== "function") return;
-		return rpc.addEventListener(event => {
-			const envelope = event as {
-				kind?: string;
-				payload?: {
-					kind?: string;
-					sessionId?: string;
-					engine?: string;
-					localAgent?: SessionLocalAgentInfo | null;
-					payload?: {
-						sessionId?: string;
-						engine?: string;
-						localAgent?: SessionLocalAgentInfo | null;
-					};
-				};
-			};
-			const inner =
-				envelope.kind === "session-engine"
-					? envelope.payload
-					: envelope.payload?.kind === "session-engine"
-						? (envelope.payload.payload ?? envelope.payload)
-						: null;
-			if (!inner || inner.sessionId !== sessionId) return;
-			if (typeof inner.engine === "string") setInternalEngine(inner.engine || "native");
-			if ("localAgent" in inner) setLocalAgent(inner.localAgent ?? null);
-		});
-	}, [rpc, sessionId]);
+	const setInternalEngine = useCallback(
+		(engine: string): void => {
+			if (!sessionId) {
+				setDraftEngine(engine || "native");
+				return;
+			}
+			controller.commit(sessionId, engine, controller.getSnapshot(sessionId).localAgent);
+		},
+		[controller, sessionId],
+	);
+
+	const setLocalAgent = useCallback(
+		(agent: SessionLocalAgentInfo | null): void => {
+			if (!sessionId) {
+				setDraftAgent(agent);
+				return;
+			}
+			controller.commit(sessionId, controller.getSnapshot(sessionId).engine, agent);
+		},
+		[controller, sessionId],
+	);
+
+	const storedEngine = sessionId ? snap.engine : draftEngine;
+	const activeEngine = controlledEngine !== undefined ? controlledEngine || "native" : storedEngine;
+	const localAgent = sessionId ? snap.localAgent : draftAgent;
 
 	return { activeEngine, localAgent, setInternalEngine, setLocalAgent };
 }

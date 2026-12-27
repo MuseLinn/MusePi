@@ -36,13 +36,8 @@ import {
 	type ComputerHandoffRequest,
 } from "@musepi/client-core/src/components/ComputerHandoffCard";
 import { type ConnectorRequest, ConnectorRequestCard } from "@musepi/client-core/src/components/ConnectorRequestCard";
-import {
-	CredentialUseCard,
-	type CredentialUseDecision,
-	type CredentialUseRequest,
-} from "@musepi/client-core/src/components/CredentialUseCard";
+import { CredentialUseCard, type CredentialUseDecision } from "@musepi/client-core/src/components/CredentialUseCard";
 import { DockedApprovalCard, DockedAskCard, DockedSecretCard } from "@musepi/client-core/src/components/DockCards";
-import type { HelperCardData } from "@musepi/client-core/src/components/HelperCard";
 import {
 	MailConnectCard,
 	type MailConnectOAuthOutcome,
@@ -59,16 +54,10 @@ import {
 	type McpAuthCardState,
 	type McpAuthRequest,
 } from "@musepi/client-core/src/components/McpAuthCard";
-import {
-	type OneTimeCodeAnswer,
-	OneTimeCodeCard,
-	type OneTimeCodeRequest,
-} from "@musepi/client-core/src/components/OneTimeCodeCard";
+import { type OneTimeCodeAnswer, OneTimeCodeCard } from "@musepi/client-core/src/components/OneTimeCodeCard";
 import {
 	ProxyApprovalCard,
 	type SecretProxyApprovalDecision,
-	type SecretProxyApprovalRequest,
-	secretProxyApprovalFromPayload,
 } from "@musepi/client-core/src/components/ProxyApprovalCard";
 import type { SecretAnswer, SecretRequest } from "@musepi/client-core/src/components/SecretCard";
 import { openNoteFromChat, openPlanFromChat } from "@musepi/client-core/src/components/transcript/canvas-jump";
@@ -265,10 +254,7 @@ import {
 	type SessionArtifactPreviewRequest,
 } from "@musepi/client-ui-conversation/src/client/SessionArtifactPreviewDialog";
 import { type BreadcrumbSegment, SessionTreeNav } from "@musepi/client-ui-conversation/src/client/SessionTreeNav";
-import {
-	secretAnswerToParams,
-	secretRequestFromPayload,
-} from "@musepi/client-ui-conversation/src/client/secret-wiring";
+import { secretAnswerToParams } from "@musepi/client-ui-conversation/src/client/secret-wiring";
 import {
 	SESSION_INFO_DOCK_MIN_ROW_PX,
 	SESSION_INFO_PANEL_ROW_PX,
@@ -283,6 +269,7 @@ import {
 import { TerminalPanel } from "@musepi/client-ui-conversation/src/client/TerminalPanel";
 import { TurnMapCanvas } from "@musepi/client-ui-conversation/src/client/TurnMapCanvas";
 import { TurnNavigator } from "@musepi/client-ui-conversation/src/client/TurnNavigator";
+import { useSessionRequests } from "@musepi/client-ui-conversation/src/client/use-session-requests";
 import { PANEL_SHELL_SLOT, PANEL_TAB_SLOT_PREFIX } from "@musepi/client-ui-layout/client";
 import { RightRail } from "@musepi/client-ui-layout/src/client/RightRail";
 import { DialogFrame, Icon, Reveal, StatusText } from "@musepi/client-ui-primitives";
@@ -796,226 +783,78 @@ export function ChatView({
 		};
 		return onSettingsChanged(sync);
 	}, [rpc, store?.sessionId]);
-	// Secret request cards: the daemon pushes `secret-request` on this
-	// session's stream. Requests stay independent per requestId (parallel
-	// tool calls can raise several); the value never enters the store —
-	// SecretCard holds it for the duration of the input and answers through
-	// secret.answer.
-	const [secretRequests, setSecretRequests] = useState<readonly SecretRequest[]>([]);
-	// Requests this window has already answered. The daemon broadcasts
-	// `secret-request-end` to every subscriber — including this one, one
-	// batcher beat after the RPC result. Those local ids keep their resolved
-	// line until SecretCard's linger calls onSettled; only foreign ends
-	// (another device answered, or the ten-minute timeout) drop a card.
-	const answeredSecretRequestsRef = useRef<Set<string>>(new Set());
-	useEffect(() => {
-		const sessionId = store?.sessionId;
-		return rpc.addEventListener(event => {
-			// Own session only: an envelope without a session id is not this
-			// chat's request, and a foreign session gets its own card.
-			if (!sessionId || event.sessionId !== sessionId) return;
-			if (event.kind === "secret-request") {
-				const next = secretRequestFromPayload(event.payload);
-				if (!next) return;
-				// A subscribe replay of a request already on screen keeps one card.
-				setSecretRequests(current =>
-					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
-				);
-				// Centre mirror + stamped note (the approval twin): the card
-				// stays the only place a secret VALUE can be typed; the note
-				// carries identity only, so the ask is findable from anywhere.
+	// Interactive session request/card streams live in the headless
+	// `session-requests-store` (one multiplexed `rpc.addEventListener` per
+	// `(rpc, sessionId)`). ChatView only attaches notification/registry/browser
+	// side effects and forwards card actions through `requestsController.settle`.
+	const takenOverTabsRef = useRef<Map<string, string>>(new Map());
+	const activeSessionId = store?.sessionId;
+	const requestSideEffects = useMemo(
+		() => ({
+			onSecretRequest: (next: SecretRequest) => {
+				if (!activeSessionId) return;
 				secretRequestRegistry.register(next);
-				const secretKey = `secret:${sessionId}:${next.requestId}`;
+				const secretKey = `secret:${activeSessionId}:${next.requestId}`;
 				if (!findNotificationHistoryBySource(secretKey)) {
 					dispatchNotification(
 						"question",
 						{ lastMessage: next.name },
 						{
-							sessionId,
+							sessionId: activeSessionId,
 							meta: { secretRequestId: next.requestId },
 							details: next.purpose,
 							dedupeKey: secretKey,
 						},
 					);
 				}
-				return;
-			}
-			// Another device answered, or the request timed out as cancel.
-			if (event.kind === "secret-request-end") {
-				const requestId = (event.payload as { requestId?: unknown } | undefined)?.requestId;
-				// A locally answered request keeps its settled line — the end
-				// broadcast for it is this window's own write coming back.
-				if (typeof requestId === "string" && !answeredSecretRequestsRef.current.has(requestId)) {
-					setSecretRequests(current => current.filter(item => item.requestId !== requestId));
-					secretRequestRegistry.unregister(requestId);
-				}
-			}
-		});
-	}, [rpc, store?.sessionId]);
-	const answerSecret = useCallback(
-		async (answer: SecretAnswer): Promise<void> => {
-			// Mark before the send: the end broadcast can arrive before the RPC
-			// response resolves, so marking on success would race the card off
-			// screen. Failure rolls the mark back.
-			answeredSecretRequestsRef.current.add(answer.requestId);
-			try {
-				await rpc.request("secret.answer", secretAnswerToParams(answer));
-			} catch (err) {
-				answeredSecretRequestsRef.current.delete(answer.requestId);
-				throw err;
-			}
-			secretRequestRegistry.unregister(answer.requestId);
-		},
-		[rpc],
-	);
-	// Connector request cards: the agent asked for an app it is not connected
-	// to. Same shape and lifecycle as the secret card — independent per
-	// requestId, settled through `connector.request.answer`, and only this
-	// session's stream is read.
-	const [connectorRequests, setConnectorRequests] = useState<readonly ConnectorRequest[]>([]);
-	const answeredConnectorRequestsRef = useRef<Set<string>>(new Set());
-	useEffect(() => {
-		const sessionId = store?.sessionId;
-		return rpc.addEventListener(event => {
-			if (!sessionId || event.sessionId !== sessionId) return;
-			if (event.kind === "connector-request") {
-				const payload = event.payload as Partial<ConnectorRequest> | undefined;
-				if (
-					!payload ||
-					typeof payload.requestId !== "string" ||
-					typeof payload.id !== "string" ||
-					typeof payload.name !== "string" ||
-					typeof payload.purpose !== "string" ||
-					(payload.authMode !== "oauth" && payload.authMode !== "none" && payload.authMode !== "token")
-				) {
-					return;
-				}
-				const next: ConnectorRequest = {
-					requestId: payload.requestId,
-					id: payload.id,
-					name: payload.name,
-					purpose: payload.purpose,
-					authMode: payload.authMode,
-				};
-				setConnectorRequests(current =>
-					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
-				);
+			},
+			onSecretRequestEnd: (requestId: string) => secretRequestRegistry.unregister(requestId),
+			onConnectorRequest: (next: ConnectorRequest) => {
+				if (!activeSessionId) return;
 				connectorRequestRegistry.register(next);
-				const connectorKey = `connector:${sessionId}:${next.requestId}`;
+				const connectorKey = `connector:${activeSessionId}:${next.requestId}`;
 				if (!findNotificationHistoryBySource(connectorKey)) {
 					dispatchNotification(
 						"question",
 						{ lastMessage: next.name },
 						{
-							sessionId,
+							sessionId: activeSessionId,
 							meta: { connectorRequestId: next.requestId },
 							details: next.purpose,
 							dedupeKey: connectorKey,
 						},
 					);
 				}
-				return;
-			}
-			if (event.kind === "connector-request-end") {
-				const requestId = (event.payload as { requestId?: unknown } | undefined)?.requestId;
-				if (typeof requestId === "string" && !answeredConnectorRequestsRef.current.has(requestId)) {
-					setConnectorRequests(current => current.filter(item => item.requestId !== requestId));
-					connectorRequestRegistry.unregister(requestId);
-				}
-			}
-		});
-	}, [rpc, store?.sessionId]);
-	// Mail send confirmations: same lifecycle as secret/connector — the
-	// daemon parks the send on this session's stream, the card decides, and
-	// `mail.sendAnswer` settles it (the actual SMTP send happens daemon-side
-	// only after a "send" decision). The centre mirror stamps the same way.
-	const [mailSendRequests, setMailSendRequests] = useState<readonly MailSendRequest[]>([]);
-	const answeredMailSendRequestsRef = useRef<Set<string>>(new Set());
-	useEffect(() => {
-		const sessionId = store?.sessionId;
-		return rpc.addEventListener(event => {
-			if (!sessionId || event.sessionId !== sessionId) return;
-			if (event.kind === "mail-send-request") {
-				const payload = event.payload as Partial<MailSendRequest> | undefined;
-				if (
-					!payload ||
-					typeof payload.requestId !== "string" ||
-					typeof payload.from !== "string" ||
-					typeof payload.subject !== "string" ||
-					typeof payload.text !== "string" ||
-					!Array.isArray(payload.to)
-				) {
-					return;
-				}
-				const next: MailSendRequest = {
-					requestId: payload.requestId,
-					accountKind: payload.accountKind === "bot" ? "bot" : "user",
-					from: payload.from,
-					to: payload.to.filter((address): address is string => typeof address === "string"),
-					subject: payload.subject,
-					text: payload.text,
-					...(typeof payload.tag === "string" ? { tag: payload.tag } : {}),
-					attachmentNames: Array.isArray(payload.attachmentNames)
-						? payload.attachmentNames.filter((name): name is string => typeof name === "string")
-						: [],
-					...(typeof payload.botId === "string" ? { botId: payload.botId } : {}),
-				};
-				setMailSendRequests(current =>
-					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
-				);
-				mailSendRequestRegistry.register({ ...next, sessionId });
-				const mailKey = `mail-send:${sessionId}:${next.requestId}`;
+			},
+			onConnectorRequestEnd: (requestId: string) => connectorRequestRegistry.unregister(requestId),
+			onMailSendRequest: (next: MailSendRequest) => {
+				if (!activeSessionId) return;
+				mailSendRequestRegistry.register({ ...next, sessionId: activeSessionId });
+				const mailKey = `mail-send:${activeSessionId}:${next.requestId}`;
 				if (!findNotificationHistoryBySource(mailKey)) {
 					dispatchNotification(
 						"question",
 						{ lastMessage: next.subject },
 						{
-							sessionId,
+							sessionId: activeSessionId,
 							meta: { mailSendRequestId: next.requestId },
 							details: `${next.from} → ${next.to.join(", ")}`,
 							dedupeKey: mailKey,
 						},
 					);
 				}
-				return;
-			}
-			if (event.kind === "mail-send-request-end") {
-				const requestId = (event.payload as { requestId?: unknown } | undefined)?.requestId;
-				if (typeof requestId === "string" && !answeredMailSendRequestsRef.current.has(requestId)) {
-					setMailSendRequests(current => current.filter(item => item.requestId !== requestId));
-					mailSendRequestRegistry.unregister(requestId);
-				}
-			}
-		});
-	}, [rpc, store?.sessionId]);
-	// Computer hand-offs: the bot parked its run on a step only the person
-	// can finish. Same lifecycle as the mail card — the centre mirrors it,
-	// the decision goes back over `computer.handoffAnswer`.
-	const [computerHandoffsState, setComputerHandoffsState] = useState<readonly ComputerHandoffRequest[]>([]);
-	const answeredComputerHandoffsRef = useRef<Set<string>>(new Set());
-	useEffect(() => {
-		const sessionId = store?.sessionId;
-		return rpc.addEventListener(event => {
-			if (!sessionId || event.sessionId !== sessionId) return;
-			if (event.kind === "computer-handoff-request") {
-				const payload = event.payload as Partial<ComputerHandoffRequest> | undefined;
-				if (!payload || typeof payload.requestId !== "string" || typeof payload.reason !== "string") return;
-				const next: ComputerHandoffRequest = {
-					requestId: payload.requestId,
-					reason: payload.reason,
-					...(typeof payload.botId === "string" ? { botId: payload.botId } : {}),
-				};
-				setComputerHandoffsState(current =>
-					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
-				);
-				computerHandoffRegistry.register({ ...next, sessionId });
-				const handoffKey = `computer-handoff:${sessionId}:${next.requestId}`;
+			},
+			onMailSendRequestEnd: (requestId: string) => mailSendRequestRegistry.unregister(requestId),
+			onComputerHandoff: (next: ComputerHandoffRequest) => {
+				if (!activeSessionId) return;
+				computerHandoffRegistry.register({ ...next, sessionId: activeSessionId });
+				const handoffKey = `computer-handoff:${activeSessionId}:${next.requestId}`;
 				if (!findNotificationHistoryBySource(handoffKey)) {
 					dispatchNotification(
 						"question",
 						{ lastMessage: next.reason },
 						{
-							sessionId,
+							sessionId: activeSessionId,
 							meta: {
 								computerHandoffRequestId: next.requestId,
 								...(next.botId ? { member: next.botId } : {}),
@@ -1025,339 +864,26 @@ export function ChatView({
 						},
 					);
 				}
-				return;
-			}
-			if (event.kind === "computer-handoff-request-end") {
-				const requestId = (event.payload as { requestId?: unknown } | undefined)?.requestId;
-				if (typeof requestId === "string" && !answeredComputerHandoffsRef.current.has(requestId)) {
-					setComputerHandoffsState(current => current.filter(item => item.requestId !== requestId));
-					computerHandoffRegistry.unregister(requestId);
-				}
-			}
-		});
-	}, [rpc, store?.sessionId]);
-	const answerComputerHandoff = useCallback(
-		async (request: ComputerHandoffRequest, decision: ComputerHandoffDecision): Promise<void> => {
-			answeredComputerHandoffsRef.current.add(request.requestId);
-			try {
-				await rpc.request("computer.handoffAnswer", {
-					requestId: request.requestId,
-					decision,
-					sessionId: store?.sessionId,
-				});
-			} catch (err) {
-				answeredComputerHandoffsRef.current.delete(request.requestId);
-				throw err;
-			}
-			computerHandoffRegistry.unregister(request.requestId);
-		},
-		[rpc, store?.sessionId],
-	);
-	// One-time verification codes: the daemon holds the value; the card sends
-	// it straight to `code.answer`, never into the session store/transcript.
-	const [oneTimeCodeRequests, setOneTimeCodeRequests] = useState<readonly OneTimeCodeRequest[]>([]);
-	const answeredOneTimeCodeRequestsRef = useRef<Set<string>>(new Set());
-	useEffect(() => {
-		const sessionId = store?.sessionId;
-		return rpc.addEventListener(event => {
-			if (!sessionId || event.sessionId !== sessionId) return;
-			if (event.kind === "code-request") {
-				const payload = event.payload as Partial<OneTimeCodeRequest> | undefined;
-				if (
-					!payload ||
-					typeof payload.requestId !== "string" ||
-					typeof payload.purpose !== "string" ||
-					typeof payload.origin !== "string"
-				) {
-					return;
-				}
-				const next: OneTimeCodeRequest = {
-					requestId: payload.requestId,
-					purpose: payload.purpose,
-					origin: payload.origin,
-				};
-				setOneTimeCodeRequests(current =>
-					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
-				);
-				return;
-			}
-			if (event.kind === "code-request-end") {
-				const requestId = (event.payload as { requestId?: unknown } | undefined)?.requestId;
-				if (typeof requestId === "string" && !answeredOneTimeCodeRequestsRef.current.has(requestId)) {
-					setOneTimeCodeRequests(current => current.filter(item => item.requestId !== requestId));
-				}
-			}
-		});
-	}, [rpc, store?.sessionId]);
-	const answerOneTimeCode = useCallback(
-		async (requestId: string, answer: OneTimeCodeAnswer): Promise<void> => {
-			answeredOneTimeCodeRequestsRef.current.add(requestId);
-			try {
-				await rpc.request("code.answer", {
-					requestId,
-					action: answer.action,
-					...(answer.action === "save" ? { value: answer.value } : {}),
-				});
-			} catch (err) {
-				answeredOneTimeCodeRequestsRef.current.delete(requestId);
-				throw err;
-			}
-		},
-		[rpc],
-	);
-	// Browser hand-off: same per-session lifecycle as the computer hand-off;
-	// taking over is a real managed-browser ownership handoff (see below).
-	const [browserHandoffsState, setBrowserHandoffsState] = useState<readonly BrowserHandoffRequest[]>([]);
-	const answeredBrowserHandoffsRef = useRef<Set<string>>(new Set());
-	const takenOverTabsRef = useRef<Map<string, string>>(new Map());
-	useEffect(() => {
-		const sessionId = store?.sessionId;
-		return rpc.addEventListener(event => {
-			if (!sessionId || event.sessionId !== sessionId) return;
-			if (event.kind === "browser-handoff") {
-				const payload = event.payload as Partial<BrowserHandoffRequest> | undefined;
-				if (!payload || typeof payload.requestId !== "string" || typeof payload.reason !== "string") return;
-				const next: BrowserHandoffRequest = {
-					requestId: payload.requestId,
-					reason: payload.reason,
-					...(typeof payload.origin === "string" ? { origin: payload.origin } : {}),
-					...(typeof payload.botId === "string" ? { botId: payload.botId } : {}),
-				};
-				setBrowserHandoffsState(current =>
-					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
-				);
-				return;
-			}
-			if (event.kind === "browser-handoff-end") {
-				const requestId = (event.payload as { requestId?: unknown } | undefined)?.requestId;
-				if (typeof requestId !== "string") return;
+			},
+			onComputerHandoffEnd: (requestId: string) => computerHandoffRegistry.unregister(requestId),
+			onBrowserHandoffEnd: (requestId: string) => {
 				const tabId = takenOverTabsRef.current.get(requestId);
 				if (tabId) {
 					takenOverTabsRef.current.delete(requestId);
-					// The request ended (timeout / another device): release user control
-					// so the agent can drive its tab again when the tool resumes.
+					// Release user control so the resumed tool can drive its tab again.
 					void managedBrowser.handBackAgentTab(tabId).catch(() => {});
 				}
-				if (!answeredBrowserHandoffsRef.current.has(requestId)) {
-					setBrowserHandoffsState(current => current.filter(item => item.requestId !== requestId));
-				}
-			}
-		});
-	}, [rpc, store?.sessionId]);
-	const answerBrowserHandoff = useCallback(
-		async (request: BrowserHandoffRequest, decision: BrowserHandoffDecision): Promise<void> => {
-			answeredBrowserHandoffsRef.current.add(request.requestId);
-			const tabId = takenOverTabsRef.current.get(request.requestId);
-			try {
-				// Done or "skip this time": give the tab back to the agent first, so
-				// the resumed tool never operates a user-owned tab.
-				if (tabId) {
-					await managedBrowser.handBackAgentTab(tabId);
-					takenOverTabsRef.current.delete(request.requestId);
-				}
-				await rpc.request("browser.handoffAnswer", {
-					requestId: request.requestId,
-					decision,
-				});
-			} catch (err) {
-				answeredBrowserHandoffsRef.current.delete(request.requestId);
-				throw err;
-			}
-		},
-		[rpc],
-	);
-	// Per-use confirmation before `fill_card` / `fill_contact` types a saved
-	// card or contact into the page. Every call pushes a fresh request; the
-	// card answers with a single allow/deny over `credential.useAnswer`.
-	const [credentialUseRequests, setCredentialUseRequests] = useState<readonly CredentialUseRequest[]>([]);
-	const answeredCredentialUsesRef = useRef<Set<string>>(new Set());
-	useEffect(() => {
-		const sessionId = store?.sessionId;
-		return rpc.addEventListener(event => {
-			if (!sessionId || event.sessionId !== sessionId) return;
-			if (event.kind === "credential-use-request") {
-				const payload = event.payload as Partial<CredentialUseRequest> | undefined;
-				if (
-					!payload ||
-					typeof payload.requestId !== "string" ||
-					(payload.kind !== "card" && payload.kind !== "contact") ||
-					typeof payload.name !== "string" ||
-					typeof payload.origin !== "string" ||
-					typeof payload.summary !== "string" ||
-					!Array.isArray(payload.fields)
-				) {
-					return;
-				}
-				const next: CredentialUseRequest = {
-					requestId: payload.requestId,
-					kind: payload.kind,
-					name: payload.name,
-					origin: payload.origin,
-					summary: payload.summary,
-					fields: payload.fields.filter((field): field is string => typeof field === "string"),
-				};
-				setCredentialUseRequests(current =>
-					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
-				);
-				return;
-			}
-			if (event.kind === "credential-use-request-end") {
-				const requestId = (event.payload as { requestId?: unknown } | undefined)?.requestId;
-				if (typeof requestId === "string" && !answeredCredentialUsesRef.current.has(requestId)) {
-					setCredentialUseRequests(current => current.filter(item => item.requestId !== requestId));
-				}
-			}
-		});
-	}, [rpc, store?.sessionId]);
-	const answerCredentialUse = useCallback(
-		async (requestId: string, decision: CredentialUseDecision): Promise<void> => {
-			answeredCredentialUsesRef.current.add(requestId);
-			try {
-				await rpc.request("credential.useAnswer", { requestId, decision });
-			} catch (err) {
-				answeredCredentialUsesRef.current.delete(requestId);
-				throw err;
-			}
-		},
-		[rpc],
-	);
-	// Local credential proxy collision approvals (W536): a shell request
-	// carried an entry's fake value to a target outside its allowlist. The
-	// daemon pushes the pending request; the card answers once / add rule /
-	// deny over `secret.proxyApprovalAnswer`, and the daemon owns the timeout
-	// and the fail-closed "never inject the real value" rule.
-	const [proxyApprovals, setProxyApprovals] = useState<readonly SecretProxyApprovalRequest[]>([]);
-	const answeredProxyApprovalsRef = useRef<Set<string>>(new Set());
-	useEffect(() => {
-		setProxyApprovals([]);
-		answeredProxyApprovalsRef.current.clear();
-	}, [store?.sessionId]);
-	useEffect(() => {
-		const sessionId = store?.sessionId;
-		return rpc.addEventListener(event => {
-			if (!sessionId || event.sessionId !== sessionId) return;
-			if (event.kind === "secret-proxy-approval") {
-				const next = secretProxyApprovalFromPayload(event.payload);
-				if (!next) return;
-				setProxyApprovals(current =>
-					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
-				);
-				return;
-			}
-			if (event.kind === "secret-proxy-approval-end") {
-				const requestId = (event.payload as { requestId?: unknown } | undefined)?.requestId;
-				if (typeof requestId === "string") {
-					answeredProxyApprovalsRef.current.delete(requestId);
-					setProxyApprovals(current => current.filter(item => item.requestId !== requestId));
-				}
-			}
-		});
-	}, [rpc, store?.sessionId]);
-	const answerProxyApproval = useCallback(
-		async (requestId: string, decision: SecretProxyApprovalDecision): Promise<void> => {
-			const sessionId = store?.sessionId;
-			answeredProxyApprovalsRef.current.add(requestId);
-			try {
-				await rpc.request("secret.proxyApprovalAnswer", {
-					requestId,
-					decision,
-					...(sessionId ? { sessionId } : {}),
-				});
-				setProxyApprovals(current => current.filter(item => item.requestId !== requestId));
-			} catch (err) {
-				answeredProxyApprovalsRef.current.delete(requestId);
-				pushActionToast({ kind: "error", message: t("general.sideSessionError") });
-				throw err;
-			}
-		},
-		[rpc, store?.sessionId],
-	);
-	// Background bot helpers (`run_subagent`, W514): the daemon pushes
-	// helper-started / updated / completed on this parent chat's stream and
-	// replays the card list on subscribe; cards stay readable after settling.
-	const [helperCards, setHelperCards] = useState<readonly HelperCardData[]>([]);
-	useEffect(() => {
-		const sessionId = store?.sessionId;
-		return rpc.addEventListener(event => {
-			if (!sessionId || event.sessionId !== sessionId) return;
-			if (event.kind !== "helper-started" && event.kind !== "helper-updated" && event.kind !== "helper-completed") {
-				return;
-			}
-			const payload = event.payload as Partial<HelperCardData> | undefined;
-			if (
-				!payload ||
-				typeof payload.helperId !== "string" ||
-				!payload.helperId ||
-				typeof payload.name !== "string" ||
-				typeof payload.task !== "string" ||
-				(payload.status !== "running" &&
-					payload.status !== "completed" &&
-					payload.status !== "failed" &&
-					payload.status !== "stopped")
-			) {
-				return;
-			}
-			const next: HelperCardData = {
-				helperId: payload.helperId,
-				name: payload.name,
-				task: payload.task,
-				status: payload.status,
-				...(typeof payload.progress === "string" ? { progress: payload.progress } : {}),
-				...(typeof payload.result === "string" ? { result: payload.result } : {}),
-			};
-			setHelperCards(current => {
-				const index = current.findIndex(item => item.helperId === next.helperId);
-				if (index < 0) return [...current, next];
-				// A late progress frame must never reopen a settled card.
-				if (current[index]!.status !== "running" && next.status === "running") return current;
-				const copy = current.slice();
-				copy[index] = next;
-				return copy;
-			});
-		});
-	}, [rpc, store?.sessionId]);
-	const stopHelper = useCallback(
-		async (helperId: string): Promise<void> => {
-			const result = (await rpc.request("helper.stop", {
-				helperId,
-				sessionId: store?.sessionId,
-			})) as { ok?: boolean; error?: string } | undefined;
-			if (result && result.ok === false) {
-				throw new Error(result.error || "Could not stop the helper.");
-			}
-		},
-		[rpc, store?.sessionId],
-	);
-	// Conversational mail connect: the bot parks on this card while the
-	// person signs in (browser) or types credentials (password card).
-	const [mailConnectRequestsState, setMailConnectRequestsState] = useState<readonly MailConnectRequest[]>([]);
-	const answeredMailConnectsRef = useRef<Set<string>>(new Set());
-	useEffect(() => {
-		const sessionId = store?.sessionId;
-		return rpc.addEventListener(event => {
-			if (!sessionId || event.sessionId !== sessionId) return;
-			if (event.kind === "mail-connect-request") {
-				const payload = event.payload as Partial<MailConnectRequest> | undefined;
-				if (!payload || typeof payload.requestId !== "string") return;
-				const next: MailConnectRequest = {
-					requestId: payload.requestId,
-					mode: payload.mode === "password" ? "password" : "oauth",
-					...(payload.provider ? { provider: payload.provider } : {}),
-					...(payload.kind ? { kind: payload.kind } : {}),
-					...(payload.botId ? { botId: payload.botId } : {}),
-					...(payload.clientId ? { clientId: payload.clientId } : {}),
-				};
-				setMailConnectRequestsState(current =>
-					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
-				);
-				mailConnectRequestRegistry.register({ ...next, sessionId });
-				const connectKey = `mail-connect:${sessionId}:${next.requestId}`;
+			},
+			onMailConnectRequest: (next: MailConnectRequest) => {
+				if (!activeSessionId) return;
+				mailConnectRequestRegistry.register({ ...next, sessionId: activeSessionId });
+				const connectKey = `mail-connect:${activeSessionId}:${next.requestId}`;
 				if (!findNotificationHistoryBySource(connectKey)) {
 					dispatchNotification(
 						"question",
 						{ lastMessage: t("mailConnect.title") },
 						{
-							sessionId,
+							sessionId: activeSessionId,
 							meta: {
 								mailConnectRequestId: next.requestId,
 								...(next.botId ? { member: next.botId } : {}),
@@ -1367,17 +893,127 @@ export function ChatView({
 						},
 					);
 				}
-				return;
-			}
-			if (event.kind === "mail-connect-request-end") {
-				const requestId = (event.payload as { requestId?: unknown } | undefined)?.requestId;
-				if (typeof requestId === "string" && !answeredMailConnectsRef.current.has(requestId)) {
-					setMailConnectRequestsState(current => current.filter(item => item.requestId !== requestId));
-					mailConnectRequestRegistry.unregister(requestId);
+			},
+			onMailConnectRequestEnd: (requestId: string) => mailConnectRequestRegistry.unregister(requestId),
+		}),
+		[activeSessionId],
+	);
+	const { requests: sessionRequests, controller: requestsController } = useSessionRequests(
+		rpc,
+		activeSessionId,
+		requestSideEffects,
+	);
+	const {
+		secretRequests,
+		connectorRequests,
+		mailSendRequests,
+		computerHandoffs: computerHandoffsState,
+		oneTimeCodeRequests,
+		browserHandoffs: browserHandoffsState,
+		credentialUseRequests,
+		proxyApprovals,
+		helperCards,
+		mailConnectRequests: mailConnectRequestsState,
+	} = sessionRequests;
+
+	const answerSecret = useCallback(
+		async (answer: SecretAnswer): Promise<void> => {
+			if (!requestsController) return;
+			await requestsController.settle("secret", answer.requestId, () =>
+				rpc.request("secret.answer", secretAnswerToParams(answer)),
+			);
+			secretRequestRegistry.unregister(answer.requestId);
+		},
+		[rpc, requestsController],
+	);
+	const answerComputerHandoff = useCallback(
+		async (request: ComputerHandoffRequest, decision: ComputerHandoffDecision): Promise<void> => {
+			if (!requestsController) return;
+			await requestsController.settle("computerHandoff", request.requestId, () =>
+				rpc.request("computer.handoffAnswer", {
+					requestId: request.requestId,
+					decision,
+					sessionId: activeSessionId,
+				}),
+			);
+			computerHandoffRegistry.unregister(request.requestId);
+		},
+		[rpc, requestsController, activeSessionId],
+	);
+	const answerOneTimeCode = useCallback(
+		async (requestId: string, answer: OneTimeCodeAnswer): Promise<void> => {
+			if (!requestsController) return;
+			await requestsController.settle("oneTimeCode", requestId, () =>
+				rpc.request("code.answer", {
+					requestId,
+					action: answer.action,
+					...(answer.action === "save" ? { value: answer.value } : {}),
+				}),
+			);
+		},
+		[rpc, requestsController],
+	);
+	const answerBrowserHandoff = useCallback(
+		async (request: BrowserHandoffRequest, decision: BrowserHandoffDecision): Promise<void> => {
+			if (!requestsController) return;
+			const tabId = takenOverTabsRef.current.get(request.requestId);
+			await requestsController.settle("browserHandoff", request.requestId, async () => {
+				// Give the tab back to the agent first so the resumed tool never operates a user-owned tab.
+				if (tabId) {
+					await managedBrowser.handBackAgentTab(tabId);
+					takenOverTabsRef.current.delete(request.requestId);
 				}
+				await rpc.request("browser.handoffAnswer", {
+					requestId: request.requestId,
+					decision,
+				});
+			});
+		},
+		[rpc, requestsController],
+	);
+	const answerCredentialUse = useCallback(
+		async (requestId: string, decision: CredentialUseDecision): Promise<void> => {
+			if (!requestsController) return;
+			await requestsController.settle("credentialUse", requestId, () =>
+				rpc.request("credential.useAnswer", { requestId, decision }),
+			);
+		},
+		[rpc, requestsController],
+	);
+	const answerProxyApproval = useCallback(
+		async (requestId: string, decision: SecretProxyApprovalDecision): Promise<void> => {
+			if (!requestsController) return;
+			try {
+				await requestsController.settle(
+					"proxyApproval",
+					requestId,
+					() =>
+						rpc.request("secret.proxyApprovalAnswer", {
+							requestId,
+							decision,
+							...(activeSessionId ? { sessionId: activeSessionId } : {}),
+						}),
+					{ removeOnSuccess: true },
+				);
+			} catch (err) {
+				pushActionToast({ kind: "error", message: t("general.sideSessionError") });
+				throw err;
 			}
-		});
-	}, [rpc, store?.sessionId]);
+		},
+		[rpc, requestsController, activeSessionId],
+	);
+	const stopHelper = useCallback(
+		async (helperId: string): Promise<void> => {
+			const result = (await rpc.request("helper.stop", {
+				helperId,
+				sessionId: activeSessionId,
+			})) as { ok?: boolean; error?: string } | undefined;
+			if (result && result.ok === false) {
+				throw new Error(result.error || "Could not stop the helper.");
+			}
+		},
+		[rpc, activeSessionId],
+	);
 	const beginMailOAuth = useCallback(
 		async (request: MailConnectRequest): Promise<{ flowId: string }> => {
 			const begun = await rpc.request<{ flowId: string; authUrl: string }>("mail.oauthBegin", {
@@ -1395,11 +1031,9 @@ export function ChatView({
 				flowId,
 			});
 			if (result.status === "done") {
-				// Mirror flow+address for the centre surface (its Finish
-				// button completes the same flow without this chat).
 				mailConnectRequestRegistry.register({
 					...request,
-					sessionId: store?.sessionId,
+					sessionId: activeSessionId,
 					flowId,
 					address: result.address ?? "",
 				});
@@ -1408,12 +1042,12 @@ export function ChatView({
 			if (result.status === "error") return { status: "error", error: result.error ?? "sign-in failed" };
 			return { status: "pending" };
 		},
-		[rpc, store?.sessionId],
+		[rpc, activeSessionId],
 	);
 	const completeMailOAuth = useCallback(
 		async (request: MailConnectRequest, input: { flowId: string; kind: "user" | "bot" }): Promise<void> => {
-			answeredMailConnectsRef.current.add(request.requestId);
-			try {
+			if (!requestsController) return;
+			await requestsController.settle("mailConnect", request.requestId, async () => {
 				const view = await rpc.request<{ id: string; address: string }>("mail.connectOAuth", {
 					flowId: input.flowId,
 					kind: input.kind,
@@ -1423,85 +1057,70 @@ export function ChatView({
 					status: "connected",
 					accountId: view.id,
 					address: view.address,
-					sessionId: store?.sessionId,
+					sessionId: activeSessionId,
 				});
-			} catch (err) {
-				answeredMailConnectsRef.current.delete(request.requestId);
-				throw err;
-			}
+			});
 			mailConnectRequestRegistry.unregister(request.requestId);
 		},
-		[rpc, store?.sessionId],
+		[rpc, requestsController, activeSessionId],
 	);
 	const connectMailPassword = useCallback(
 		async (request: MailConnectRequest, input: MailConnectPasswordInput): Promise<void> => {
-			answeredMailConnectsRef.current.add(request.requestId);
-			try {
-				await rpc.request("mail.connectPassword", {
+			if (!requestsController) return;
+			await requestsController.settle("mailConnect", request.requestId, () =>
+				rpc.request("mail.connectPassword", {
 					requestId: request.requestId,
 					kind: input.kind,
 					address: input.address,
 					password: input.password,
 					...(input.smtpPassword ? { smtpPassword: input.smtpPassword } : {}),
-					sessionId: store?.sessionId,
-				});
-			} catch (err) {
-				answeredMailConnectsRef.current.delete(request.requestId);
-				throw err;
-			}
+					sessionId: activeSessionId,
+				}),
+			);
 			mailConnectRequestRegistry.unregister(request.requestId);
 		},
-		[rpc, store?.sessionId],
+		[rpc, requestsController, activeSessionId],
 	);
 	const cancelMailConnect = useCallback(
 		async (request: MailConnectRequest): Promise<void> => {
-			answeredMailConnectsRef.current.add(request.requestId);
-			try {
-				await rpc.request("mail.connectResolve", {
+			if (!requestsController) return;
+			await requestsController.settle("mailConnect", request.requestId, () =>
+				rpc.request("mail.connectResolve", {
 					requestId: request.requestId,
 					status: "cancelled",
-					sessionId: store?.sessionId,
-				});
-			} catch (err) {
-				answeredMailConnectsRef.current.delete(request.requestId);
-				throw err;
-			}
+					sessionId: activeSessionId,
+				}),
+			);
 			mailConnectRequestRegistry.unregister(request.requestId);
 		},
-		[rpc, store?.sessionId],
+		[rpc, requestsController, activeSessionId],
 	);
 	const answerMailSend = useCallback(
 		async (request: MailSendRequest, decision: MailSendDecision): Promise<void> => {
-			answeredMailSendRequestsRef.current.add(request.requestId);
-			try {
-				await rpc.request("mail.sendAnswer", {
+			if (!requestsController) return;
+			await requestsController.settle("mailSend", request.requestId, () =>
+				rpc.request("mail.sendAnswer", {
 					requestId: request.requestId,
 					decision,
-					sessionId: store?.sessionId,
-				});
-			} catch (err) {
-				answeredMailSendRequestsRef.current.delete(request.requestId);
-				throw err;
-			}
+					sessionId: activeSessionId,
+				}),
+			);
 			mailSendRequestRegistry.unregister(request.requestId);
 		},
-		[rpc, store?.sessionId],
+		[rpc, requestsController, activeSessionId],
 	);
 	const answerConnector = useCallback(
 		async (request: ConnectorRequest, decision: "connect" | "decline"): Promise<void> => {
-			answeredConnectorRequestsRef.current.add(request.requestId);
-			try {
-				await rpc.request("connector.request.answer", {
+			if (!requestsController) return;
+			await requestsController.settle("connector", request.requestId, () =>
+				rpc.request("connector.request.answer", {
 					requestId: request.requestId,
 					decision,
-				});
-			} catch (err) {
-				answeredConnectorRequestsRef.current.delete(request.requestId);
-				throw err;
-			}
+				}),
+			);
 			connectorRequestRegistry.unregister(request.requestId);
 		},
-		[rpc],
+		[rpc, requestsController],
 	);
 	// Pause banner hold timer: tick every second while the freeze is engaged
 	// so the "paused · mm:ss" clock advances.
@@ -2360,17 +1979,10 @@ export function ChatView({
 		setCurrentLeafKey(null);
 		setPinnedPathIds(null);
 		setViewModeState("chat");
-		// Secret cards belong to the session that raised them — leaving the
-		// session drops the card; the daemon replays it on return.
-		setSecretRequests([]);
-		answeredSecretRequestsRef.current.clear();
-		setOneTimeCodeRequests([]);
-		answeredOneTimeCodeRequestsRef.current.clear();
-		setBrowserHandoffsState([]);
-		answeredBrowserHandoffsRef.current.clear();
-		// Background helper cards belong to their parent chat; settle/clear on
-		// switch and let the daemon's subscribe replay rebuild this session's.
-		setHelperCards([]);
+		// Request/helper cards are scoped per `(rpc, sessionId)` in
+		// `session-requests-store`, so switching sessions automatically leaves
+		// the previous session's ephemeral cards behind.
+		takenOverTabsRef.current.clear();
 		const timer = setTimeout(() => {
 			if (el) delete el.dataset.switched;
 		}, 700);
@@ -7922,8 +7534,7 @@ export function ChatView({
 										onAnswer={answerSecret}
 										onOpenVault={onOpenSettingsSection ? () => onOpenSettingsSection("secrets") : undefined}
 										onSettled={requestId => {
-											answeredSecretRequestsRef.current.delete(requestId);
-											setSecretRequests(current => current.filter(item => item.requestId !== requestId));
+											requestsController?.dismiss("secret", requestId);
 										}}
 									/>
 								))}
@@ -7933,8 +7544,7 @@ export function ChatView({
 										request={request}
 										onAnswer={decision => answerConnector(request, decision)}
 										onSettled={requestId => {
-											answeredConnectorRequestsRef.current.delete(requestId);
-											setConnectorRequests(current => current.filter(item => item.requestId !== requestId));
+											requestsController?.dismiss("connector", requestId);
 										}}
 									/>
 								))}
@@ -7944,8 +7554,7 @@ export function ChatView({
 										request={request}
 										onAnswer={decision => answerMailSend(request, decision)}
 										onSettled={requestId => {
-											answeredMailSendRequestsRef.current.delete(requestId);
-											setMailSendRequests(current => current.filter(item => item.requestId !== requestId));
+											requestsController?.dismiss("mailSend", requestId);
 										}}
 									/>
 								))}
@@ -7959,10 +7568,7 @@ export function ChatView({
 										onConnectPassword={input => connectMailPassword(request, input)}
 										onCancel={() => cancelMailConnect(request)}
 										onSettled={requestId => {
-											answeredMailConnectsRef.current.delete(requestId);
-											setMailConnectRequestsState(current =>
-												current.filter(item => item.requestId !== requestId),
-											);
+											requestsController?.dismiss("mailConnect", requestId);
 										}}
 									/>
 								))}
@@ -7972,10 +7578,7 @@ export function ChatView({
 										request={request}
 										onAnswer={decision => answerComputerHandoff(request, decision)}
 										onSettled={requestId => {
-											answeredComputerHandoffsRef.current.delete(requestId);
-											setComputerHandoffsState(current =>
-												current.filter(item => item.requestId !== requestId),
-											);
+											requestsController?.dismiss("computerHandoff", requestId);
 										}}
 									/>
 								))}
@@ -7985,10 +7588,7 @@ export function ChatView({
 										request={request}
 										onAnswer={answer => answerOneTimeCode(request.requestId, answer)}
 										onSettled={requestId => {
-											answeredOneTimeCodeRequestsRef.current.delete(requestId);
-											setOneTimeCodeRequests(current =>
-												current.filter(item => item.requestId !== requestId),
-											);
+											requestsController?.dismiss("oneTimeCode", requestId);
 										}}
 									/>
 								))}
@@ -7999,11 +7599,8 @@ export function ChatView({
 										onTakeOver={() => takeOverBrowserHandoff(request)}
 										onAnswer={decision => answerBrowserHandoff(request, decision)}
 										onSettled={requestId => {
-											answeredBrowserHandoffsRef.current.delete(requestId);
 											takenOverTabsRef.current.delete(requestId);
-											setBrowserHandoffsState(current =>
-												current.filter(item => item.requestId !== requestId),
-											);
+											requestsController?.dismiss("browserHandoff", requestId);
 										}}
 									/>
 								))}
@@ -8013,10 +7610,7 @@ export function ChatView({
 										request={request}
 										onAnswer={decision => answerCredentialUse(request.requestId, decision)}
 										onSettled={requestId => {
-											answeredCredentialUsesRef.current.delete(requestId);
-											setCredentialUseRequests(current =>
-												current.filter(item => item.requestId !== requestId),
-											);
+											requestsController?.dismiss("credentialUse", requestId);
 										}}
 									/>
 								))}

@@ -23,12 +23,22 @@ import { t } from "@musepi/client-core";
 import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
 import { matchesFuzzyQuery } from "@musepi/client-core/src/lib/fuzzy-model-match";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
+import { getLocalAgentsController, type LocalAgentsSnapshot } from "@musepi/client-core/src/lib/local-agents-store";
 import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
 import { ThinkingSection } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import { Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { useScrollShadow } from "@musepi/client-ui-primitives/client";
 import { thinkingLabel } from "@musepi/client-ui-settings-form";
-import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	Fragment,
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import { createPortal } from "react-dom";
 import { BotEngineBadge } from "./bot-engine-badge";
 import type { ModelLadder } from "./use-model-ladder";
@@ -994,65 +1004,48 @@ export interface EngineRowsRpc {
 	request<T>(method: string, params?: unknown): Promise<T>;
 }
 
-/** Load local engine rows (cached daemon-side; refresh forces a re-probe). */
+const EMPTY_LOCAL_AGENTS_SNAPSHOT: LocalAgentsSnapshot = {
+	rows: [],
+	loaded: false,
+	loading: false,
+	refreshing: false,
+	error: null,
+	fromPersistence: false,
+};
+
+const NOOP_LOCAL_AGENTS_SUBSCRIBE = (): (() => void) => () => {};
+
+/** Load local engine rows via the shared headless local-agents catalog store. */
 export function useLocalEngineRows(
 	rpc: EngineRowsRpc | null,
 	enabled: boolean,
 ): { rows: LocalEngineRowView[]; reload(refresh?: boolean): void } {
-	const [rows, setRows] = useState<LocalEngineRowView[]>([]);
-	const retriedRef = useRef(false);
-	const mapRows = (list: LocalEngineRowView[]): LocalEngineRowView[] =>
-		list.map(row => ({
-			id: row.id,
-			name: row.name,
-			kind: row.kind,
-			command: row.command,
-			detected: row.detected ?? row.command !== undefined,
-			loginState: row.loginState ?? null,
-			models: row.models,
-			modelsSource: row.modelsSource,
-			modelsCapable: row.modelsCapable,
-			drivable: row.drivable,
-			driver: row.driver,
-			badge: row.badge,
-			signIn: row.signIn,
-			loginFlow: row.loginFlow,
-			logoutGuided: row.logoutGuided,
-			profileId: row.profileId,
-			profileName: row.profileName,
-		}));
-	const reload = (refresh = false): void => {
-		if (!rpc) return;
-		void rpc
-			.request<LocalEngineRowView[]>(refresh ? "localAgents.refresh" : "localAgents.list", {})
-			.then(list => {
-				if (!Array.isArray(list)) return;
-				setRows(mapRows(list));
-				// A cached detection whose model probe failed or timed out must
-				// not leave the picker stuck on "CLI default" until a bot runs:
-				// opening the picker forces one bounded re-probe for those rows.
-				if (
-					!refresh &&
-					!retriedRef.current &&
-					list.some(row => row.drivable === true && row.modelsCapable === true && (row.models?.length ?? 0) === 0)
-				) {
-					retriedRef.current = true;
-					void rpc
-						.request<LocalEngineRowView[]>("localAgents.refresh", {})
-						.then(next => {
-							if (Array.isArray(next)) setRows(mapRows(next));
-						})
-						.catch(() => {});
-				}
-			})
-			.catch(() => {});
-	};
+	const controller = rpc ? getLocalAgentsController(rpc) : null;
+	const subscribe = useCallback(
+		(listener: () => void) => (controller ? controller.subscribe(listener) : NOOP_LOCAL_AGENTS_SUBSCRIBE()),
+		[controller],
+	);
+	const getSnapshot = useCallback(
+		() => (controller ? controller.getSnapshot() : EMPTY_LOCAL_AGENTS_SNAPSHOT),
+		[controller],
+	);
+	const snap = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+
+	const reload = useCallback(
+		(refresh = false): void => {
+			if (!controller) return;
+			void controller.load({ refresh, retryEmptyModels: !refresh });
+		},
+		[controller],
+	);
+
 	useEffect(() => {
-		if (!rpc || !enabled) return;
-		retriedRef.current = false;
-		reload(false);
-	}, [rpc, enabled]);
-	return { rows, reload };
+		if (!controller || !enabled) return;
+		controller.resetModelRetry();
+		void controller.load({ refresh: false, retryEmptyModels: true });
+	}, [controller, enabled]);
+
+	return { rows: snap.rows, reload };
 }
 
 export interface EngineOptionLabels {
