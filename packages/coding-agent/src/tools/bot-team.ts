@@ -111,7 +111,7 @@ export interface BotTeamHandle {
 		title?: string;
 		description?: string;
 		model?: string;
-		preset?: string;
+		engine?: string;
 		workspace?: string;
 		extraWorkspaces?: string[];
 		avatar?: string;
@@ -123,8 +123,8 @@ export interface BotTeamHandle {
 		 *  Empty string leaves the new bot ungrouped. */
 		section?: string;
 	}):
-		| Promise<{ botId: string; name: string; warning?: string } | { error: string }>
-		| { botId: string; name: string; warning?: string }
+		| Promise<{ botId: string; name: string; engine?: string; warning?: string } | { error: string }>
+		| { botId: string; name: string; engine?: string; warning?: string }
 		| { error: string };
 	/** Write one new room over already-resolved member ids. */
 	createGroup(input: {
@@ -197,6 +197,10 @@ export interface BotTeamHandle {
 	listBotModels(): Promise<
 		Array<{ ref: string; name: string; provider: string; providerLabel: string; efforts: string[] }>
 	>;
+	/** Detected, drivable local third-party agent CLIs (`local:<engineId>`) for create_bot. */
+	listLocalEngines?():
+		| Promise<Array<{ route: string; id: string; name: string; kind: string }>>
+		| Array<{ route: string; id: string; name: string; kind: string }>;
 	/** Read one bot's full identity + persona notes (main bot only, enforced
 	 *  at the tool layer like updateBot). The roster deliberately carries
 	 *  identity facts only; this is the read half of update_bot. */
@@ -386,9 +390,11 @@ const createBotSchema = type({
 	"soul?": type("string").describe("SOUL.md: how this bot behaves and what it should not do."),
 	"user?": type("string").describe("USER.md: who this bot serves."),
 	"model?": type("string").describe(
-		"Optional provider/id model selector, optionally with a :level suffix. Leave unset to inherit.",
+		"Optional provider/id model selector, optionally with a :level suffix. Leave unset to inherit, or omit when binding a local engine.",
 	),
-	"preset?": type("string").describe("Optional agent preset id."),
+	"engine?": type("string").describe(
+		"Optional local third-party agent runtime to bind at creation (e.g. local:opencode, local:claude, local:codex, or local:<id>/<model>; see list_bot_models engines). Leave unset for built-in MusePi models.",
+	),
 	"workspace?": type("string").describe(
 		"Optional absolute path of an existing folder. Leave unset for the bot's own folder.",
 	),
@@ -433,7 +439,7 @@ export function createCreateBotTool(handle: BotTeamHandle): CustomTool<typeof cr
 				...(params.avatar?.trim() ? { avatar: params.avatar.trim() } : {}),
 				...(params.color?.trim() ? { color: params.color.trim() } : {}),
 				...(params.model?.trim() ? { model: params.model.trim() } : {}),
-				...(params.preset?.trim() ? { preset: params.preset.trim() } : {}),
+				...(params.engine?.trim() ? { engine: params.engine.trim() } : {}),
 				...(params.workspace?.trim() ? { workspace: params.workspace.trim() } : {}),
 				...(params.extraWorkspaces ? { extraWorkspaces: params.extraWorkspaces } : {}),
 				...(params.identity ? { identity: params.identity } : {}),
@@ -445,7 +451,11 @@ export function createCreateBotTool(handle: BotTeamHandle): CustomTool<typeof cr
 			handle.onChanged?.();
 			return textResult({
 				ok: true,
-				bot: { botId: created.botId, name: created.name },
+				bot: {
+					botId: created.botId,
+					name: created.name,
+					...(created.engine ? { engine: created.engine } : {}),
+				},
 				...(created.warning ? { warning: created.warning } : {}),
 				hint: "the bot exists but has not been spoken to yet; use message_bot to ask/tell/note it, or post_to_group once it shares a group with you",
 			});
@@ -1103,8 +1113,11 @@ export function createListBotModelsTool(handle: BotTeamHandle): CustomTool<typeo
 		approval: () => "read",
 		async execute(): Promise<AgentToolResult<unknown, unknown>> {
 			if (!handle.sender()) return textResult({ ok: false, error: "this session is not a bot conversation" });
-			const models = await handle.listBotModels();
-			return textResult({ ok: true, models });
+			const [models, engines] = await Promise.all([
+				handle.listBotModels(),
+				handle.listLocalEngines ? handle.listLocalEngines() : Promise.resolve(undefined),
+			]);
+			return textResult({ ok: true, models, ...(engines ? { engines } : {}) });
 		},
 	};
 }
@@ -1714,6 +1727,13 @@ function botResultLines(kind: BotTeamRenderKind, parsed: Record<string, unknown>
 		}
 		case "list_bot_models": {
 			const models = Array.isArray(parsed.models) ? parsed.models : [];
+			const engines = Array.isArray(parsed.engines) ? parsed.engines : [];
+			for (const engine of engines.slice(0, 6)) {
+				if (engine !== null && typeof engine === "object") {
+					const row = engine as Record<string, unknown>;
+					push(String(row.route ?? row.id ?? "?"));
+				}
+			}
 			for (const model of models.slice(0, 12)) {
 				if (model !== null && typeof model === "object") {
 					const row = model as Record<string, unknown>;

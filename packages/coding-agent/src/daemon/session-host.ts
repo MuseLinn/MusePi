@@ -187,6 +187,7 @@ import {
 import {
 	bindableEngines,
 	buildSessionLocalAgentInfo,
+	DRIVABLE_KINDS,
 	normalizeSessionEngineInput,
 	type SessionLocalAgentInfo,
 	validateEngineBinding,
@@ -2614,13 +2615,46 @@ export class DaemonSessionHost {
 						resolvedAvatar = trimmedAvatar;
 					}
 				}
+				// Optional local third-party agent runtime (`local:<engineId>[/<model>]`).
+				// Validated at write time against detected, drivable engines so a bot
+				// never silently falls back to a built-in model.
+				let resolvedEngine: string | undefined;
+				if (input.engine?.trim()) {
+					let normalized: string;
+					try {
+						normalized = normalizeSessionEngineInput({ engine: input.engine });
+					} catch (err) {
+						return { error: err instanceof Error ? err.message : String(err) };
+					}
+					if (normalized !== "native") {
+						if (input.model?.trim()) {
+							return {
+								error: "pass either engine (for a local CLI runtime) or model (for a built-in model), not both; to pin a model inside a local engine, use local:<engine>/<model>",
+							};
+						}
+						const customEntries = this.#settings
+							? sanitizeCustomLocalAgents(this.#settings.get("localAgents.custom"))
+							: [];
+						const profileEntries = this.#settings
+							? sanitizeLocalAgentProfiles(this.#settings.get("localAgents.profiles"))
+							: [];
+						try {
+							validateEngineBinding(normalized, bindableEngines({ customEntries, profileEntries }));
+						} catch (err) {
+							return { error: err instanceof Error ? err.message : String(err) };
+						}
+						resolvedEngine = normalized;
+					}
+				}
+				const templatePreset = (fields as { preset?: string }).preset?.trim();
 				const identity: BotIdentity = {
 					id,
 					name: fields.name,
 					...(fields.title ? { title: fields.title } : {}),
 					...(fields.description ? { description: fields.description } : {}),
-					...(fields.model ? { model: fields.model } : {}),
-					...(fields.preset ? { preset: fields.preset } : {}),
+					...(!resolvedEngine && fields.model ? { model: fields.model } : {}),
+					...(resolvedEngine ? { engine: resolvedEngine } : {}),
+					...(templatePreset ? { preset: templatePreset } : {}),
 					...(fields.workspace ? { workspace: fields.workspace } : {}),
 					...(fields.extraWorkspaces && fields.extraWorkspaces.length > 0
 						? { extraWorkspaces: fields.extraWorkspaces }
@@ -2633,6 +2667,17 @@ export class DaemonSessionHost {
 				// its session is never minted.
 				const workspace = resolveBotWorkspace(identity, dir);
 				if ("error" in workspace) return { error: workspace.error };
+				// Validate any template-supplied preset at write time so a bot whose
+				// session would fail preset resolution is never minted.
+				if (templatePreset) {
+					const homeDir = process.env.MUSEPI_HOME ?? os.homedir();
+					await this.presetRegistry.ensureProfile(workspace.path, homeDir);
+					try {
+						this.presetRegistry.resolve(templatePreset, { cwd: workspace.path, homeDir });
+					} catch (err) {
+						return { error: err instanceof Error ? err.message : String(err) };
+					}
+				}
 				const extraWorkspaces = resolveBotExtraWorkspaces(identity.extraWorkspaces, dir);
 				if ("error" in extraWorkspaces) return { error: extraWorkspaces.error };
 				if (extraWorkspaces.paths.length > 0) identity.extraWorkspaces = extraWorkspaces.paths;
@@ -2671,6 +2716,7 @@ export class DaemonSessionHost {
 				return {
 					botId: id,
 					name: fields.name,
+					...(resolvedEngine ? { engine: resolvedEngine } : {}),
 					...(failedParts.length > 0
 						? {
 								warning: `bot created, but persona note(s) ${failedParts.join(", ")} could not be written; fix them from its settings or with manage_bot_profile in its own session`,
@@ -2931,6 +2977,22 @@ export class DaemonSessionHost {
 					providerLabel: registry.getProviderLabel(model.provider) ?? model.provider,
 					efforts: [...getSupportedEfforts(model)],
 				}));
+			},
+			listLocalEngines: async () => {
+				const customEntries = this.#settings
+					? sanitizeCustomLocalAgents(this.#settings.get("localAgents.custom"))
+					: [];
+				const profileEntries = this.#settings
+					? sanitizeLocalAgentProfiles(this.#settings.get("localAgents.profiles"))
+					: [];
+				return bindableEngines({ customEntries, profileEntries })
+					.filter(e => e.detected && DRIVABLE_KINDS.includes(e.kind) && e.driver !== "none")
+					.map(e => ({
+						route: `local:${e.id}`,
+						id: e.id,
+						name: e.name,
+						kind: e.kind,
+					}));
 			},
 			getBot: botId => {
 				const dir = agentDir();

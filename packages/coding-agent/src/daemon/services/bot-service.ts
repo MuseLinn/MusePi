@@ -646,6 +646,23 @@ export class BotService implements DaemonService {
 		return readBot(assertBotId("bot.get", params.id), this.#dir());
 	}
 
+	/** Validate a newly-set or changed preset before `upsert` writes `bot.json`
+	 *  so a bot that would fail preset resolution at session start is never
+	 *  minted. Editing an existing bot while leaving an already-stored preset
+	 *  unchanged is allowed (so users can rename or rebind a stale bot). */
+	async checkUpsertPreset(params: Record<string, unknown> = {}): Promise<void> {
+		const checkPreset = this.#deps.presetUsable;
+		if (!checkPreset) return;
+		const rawPreset = typeof params.preset === "string" ? params.preset.trim() : "";
+		if (!rawPreset) return;
+		const id = typeof params.id === "string" ? params.id.trim() : "";
+		const stored = id ? readBot(id, this.#dir()) : null;
+		if (stored?.preset?.trim() === rawPreset) return;
+		if (!(await checkPreset(rawPreset))) {
+			throw new Error(`bot.upsert: preset "${rawPreset}" is not available`);
+		}
+	}
+
 	upsert(params: Record<string, unknown> = {}): { ok: true } {
 		const agentDir = this.#dir();
 		const identity = toUpsertIdentity("bot.upsert", params, agentDir);

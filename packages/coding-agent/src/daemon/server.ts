@@ -9458,7 +9458,10 @@ export class DaemonServer {
 				return this.#services.get<BotService>("bots").newPart((params ?? {}) as { id?: unknown });
 			}
 			case "bot.upsert": {
-				return this.#services.get<BotService>("bots").upsert((params ?? {}) as Record<string, unknown>);
+				const p = (params ?? {}) as Record<string, unknown>;
+				const service = this.#services.get<BotService>("bots");
+				await service.checkUpsertPreset(p);
+				return service.upsert(p);
 			}
 			case "bot.flags": {
 				return this.#services.get<BotService>("bots").flags(
