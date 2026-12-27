@@ -827,6 +827,15 @@ struct Index {
 	@Local hHasNewSession: boolean = false;
 	@Local hPanels: Array<HeaderPanelEntry> = [];
 	@Local hPanelTick: number = 0;
+	/** Elastic drag deformation offsets (rubber-band spring return on release). */
+	@Local hLeftDragX: number = 0;
+	@Local hLeftDragY: number = 0;
+	@Local hLeftDragging: boolean = false;
+	@Local hRightDragX: number = 0;
+	@Local hRightDragY: number = 0;
+	@Local hRightDragging: boolean = false;
+	@Local composerDragY: number = 0;
+	@Local composerDragging: boolean = false;
 	/** Voice capture kind mirrored for the mic button ('' until first push). */
 	@Local cVoice: string = '';
 	@Local nativeVoiceActive: boolean = false;
@@ -2316,9 +2325,9 @@ struct Index {
 	private sidebarSurfaceBg(): ResourceColor {
 		const palette = this.activePalette();
 		if (palette !== null) {
-			return themeHexWithAlpha(palette.sidebar, this.window.themeDark ? 0.68 : 0.74);
+			return themeHexWithAlpha(palette.sidebar, this.window.themeDark ? 0.42 : 0.36);
 		}
-		return this.window.themeDark ? '#400C0E12' : '#33F5F2EC';
+		return this.window.themeDark ? '#2E0C0E12' : '#26F5F2EC';
 	}
 
 	/**
@@ -3563,28 +3572,28 @@ struct Index {
 	@Builder
 	sessionPane() {
 		Column() {
+			// Streamlined workspace header (no duplicate app logo — side rail owns brand mark).
 			Row({ space: 8 }) {
-				Image($r('app.media.brand_32')).width(24).height(24)
-				Column({ space: 1 }) {
-					Text($r('app.string.app_name'))
-						.fontSize(this.nativeFontSize(14.5))
-						.fontWeight(FontWeight.Bold)
-						.fontColor(this.primaryTextColor())
-						.maxLines(1)
-					Text(this.totalSessionIdentityCount() === 0
-						? $r('app.string.sessions_none')
-						: `${this.totalSessionIdentityCount()}`)
-						.fontSize(this.nativeFontSize(10.5))
+				Text($r('app.string.sessions_title'))
+					.fontSize(this.nativeFontSize(17))
+					.fontWeight(FontWeight.Bold)
+					.fontColor(this.primaryTextColor())
+					.maxLines(1)
+				if (this.totalSessionIdentityCount() > 0) {
+					Text(`${this.totalSessionIdentityCount()}`)
+						.fontSize(this.nativeFontSize(11))
+						.fontWeight(FontWeight.Medium)
 						.fontColor(this.secondaryTextColor())
+						.padding({ left: 6, right: 6, top: 2, bottom: 2 })
+						.borderRadius(999)
+						.backgroundColor(this.chipBg())
 				}
-				.alignItems(HorizontalAlign.Start)
-				.layoutWeight(1)
-
+				Blank()
 				this.sessionDeviceFilterPill()
 			}
 			.width('100%')
-			.height(52)
-			.padding({ left: 10, right: 8 })
+			.height(48)
+			.padding({ left: 12, right: 8 })
 			.alignItems(VerticalAlign.Center)
 
 			// 3-stop All | Workbench | Bot lane switcher pinned under header.
@@ -3909,17 +3918,17 @@ struct Index {
 		Column() {
 			Row()
 				.width(this.paneDragging ? 8 : 6)
-				.height(this.paneDragging ? 58 : 44)
+				.height(this.paneDragging ? 64 : 44)
 				.borderRadius(this.paneDragging ? 4 : 3)
-				.backgroundColor(this.gripFillColor())
-				.backgroundBlurStyle(BlurStyle.COMPONENT_THIN, { colorMode: this.blurMode() })
+				.backgroundColor(this.paneDragging ? this.gripFillColor() : (this.apiLevel >= 26 ? Color.Transparent : this.gripFillColor()))
+				.systemMaterial(this.chromeGlassMaterial())
 				.border({ width: 1, color: this.window.themeDark ? '#42FFFFFF' : '#42000000' })
-				.shadow({
+				.shadow(this.apiLevel >= 26 && !this.paneDragging ? undefined : {
 					radius: this.paneDragging ? 14 : 5,
 					color: this.gripShadowColor(),
 					offsetY: this.paneDragging ? 2 : 1,
 				})
-				.animation({ duration: 180, curve: Curve.FastOutSlowIn })
+				.animation({ duration: 200, curve: curves.springMotion(0.28, 0.62) })
 		}
 		.width(PANE_HANDLE)
 		.height('100%')
@@ -4299,17 +4308,47 @@ struct Index {
 		return this.window.themeDark ? '#F38BA0' : '#C53A4A';
 	}
 
-	/** Neutral immersive glass for cards and chrome (no accent, no press
-	 *  deformation — those belong to interactive controls). Undefined below
-	 *  API 26 keeps the opaque card backgrounds. */
+	private blurStyleForTier(): BlurStyle {
+		const styles: BlurStyle[] = [
+			BlurStyle.COMPONENT_THICK,
+			BlurStyle.COMPONENT_REGULAR,
+			BlurStyle.COMPONENT_THIN,
+			BlurStyle.COMPONENT_ULTRA_THIN,
+		];
+		const index = this.materialStyle >= 0 && this.materialStyle < styles.length ? this.materialStyle : 0;
+		return styles[index];
+	}
+
+	private chromeFrostBg(): ResourceColor {
+		const darkFills: string[] = ['#A61B1A20', '#941B1A20', '#731B1A20', '#521B1A20'];
+		const lightFills: string[] = ['#CFFFFFFF', '#BDFFFFFF', '#99FFFFFF', '#73FFFFFF'];
+		const index = this.materialStyle >= 0 && this.materialStyle < 4 ? this.materialStyle : 0;
+		return this.window.themeDark ? darkFills[index] : lightFills[index];
+	}
+
+	/** Resolve the user's selected material tier (0..3) consistently across all HarmonyOS chrome. */
+	private immersiveStyleForTier(): uiMaterial.ImmersiveStyle {
+		const styles: uiMaterial.ImmersiveStyle[] = [
+			uiMaterial.ImmersiveStyle.REGULAR,
+			uiMaterial.ImmersiveStyle.THICK,
+			uiMaterial.ImmersiveStyle.THIN,
+			uiMaterial.ImmersiveStyle.ULTRA_THIN,
+		];
+		const index = this.materialStyle >= 0 && this.materialStyle < styles.length ? this.materialStyle : 0;
+		return styles[index];
+	}
+
+	/** Accent-linked light-sense immersive glass for panels, side rail, and connect tiles. */
 	private surfaceMaterial(): uiMaterial.ImmersiveMaterial | undefined {
 		if (this.apiLevel < 26) {
 			return undefined;
 		}
 		return new uiMaterial.ImmersiveMaterial({
-			style: uiMaterial.ImmersiveStyle.THIN,
-			materialColor: this.window.themeDark ? '#20FFFFFF' : '#16FFFFFF',
-			interactive: false,
+			style: this.immersiveStyleForTier(),
+			materialColor: this.window.themeDark ? '#1AFFFFFF' : '#0DFFFFFF',
+			interactive: true,
+			lightEffect: { color: this.activeAccentHex() },
+			colorInvert: this.materialStyle >= 2,
 			applyShadow: false,
 		});
 	}
@@ -4700,18 +4739,29 @@ struct Index {
 		return parts.join('');
 	}
 
-	/** Immersive light-sense glass material shared by the floating header capsules and composer. */
+	/** Immersive light-sense glass material shared by the floating header capsules and composer.
+	 *  Follows `this.materialStyle` (0=REGULAR, 1=THICK, 2=THIN, 3=ULTRA_THIN) with true
+	 *  translucent tint so background refraction, optical deformation, and finger-tracking
+	 *  light remain unmistakably visible. */
 	private chromeGlassMaterial(): uiMaterial.ImmersiveMaterial | undefined {
 		if (this.apiLevel < 26) {
 			return undefined;
 		}
+		const tintsDark: string[] = ['#24FFFFFF', '#38FFFFFF', '#18FFFFFF', '#0DFFFFFF'];
+		const tintsLight: string[] = ['#26FFFFFF', '#4DFFFFFF', '#14FFFFFF', '#08FFFFFF'];
+		const idx = this.materialStyle >= 0 && this.materialStyle < 4 ? this.materialStyle : 0;
 		return new uiMaterial.ImmersiveMaterial({
-			style: uiMaterial.ImmersiveStyle.REGULAR,
-			materialColor: this.window.themeDark ? '#30FFFFFF' : '#EBFFFFFF',
+			style: this.immersiveStyleForTier(),
+			materialColor: this.window.themeDark ? tintsDark[idx] : tintsLight[idx],
 			interactive: true,
-			lightEffect: { color: this.window.themeDark ? '#F0C860' : '#C99A2E' },
+			lightEffect: { color: this.activeAccentHex() },
+			colorInvert: idx >= 2,
 			applyShadow: true,
 		});
+	}
+
+	private clampRubber(value: number, limit: number): number {
+		return Math.max(-limit, Math.min(limit, value * 0.2));
 	}
 
 	/** Edge flow light controller shared by the active composer capsule (streaming / voice). */
@@ -5002,17 +5052,41 @@ struct Index {
 			.height(42)
 			.padding({ left: 4, right: 4 })
 			.borderRadius(21)
-			.backgroundColor(this.apiLevel >= 26 ? Color.Transparent : this.sidebarSurfaceBg())
+			.backgroundBlurStyle(this.blurStyleForTier(), { colorMode: this.blurMode() })
+			.backgroundColor(this.chromeFrostBg())
 			.systemMaterial(this.chromeGlassMaterial())
 			.border({
 				width: 0.5,
-				color: this.window.themeDark ? '#33FFFFFF' : '#14000000',
+				color: this.window.themeDark ? '#33FFFFFF' : '#16000000',
 			})
 			.shadow({
 				radius: 14,
 				color: this.window.themeDark ? '#4D000000' : '#14000000',
 				offsetY: 3,
 			})
+			.translate({ x: this.hLeftDragX, y: this.hLeftDragY })
+			.scale(this.hLeftDragging ? { x: 1.035, y: 0.975 } : { x: 1, y: 1 })
+			.animation({ duration: 220, curve: curves.springMotion(0.28, 0.62) })
+			.gesture(
+				PanGesture({ distance: 6 })
+					.onActionStart(() => {
+						this.hLeftDragging = true;
+					})
+					.onActionUpdate((event: GestureEvent) => {
+						this.hLeftDragX = this.clampRubber(event.offsetX, 10);
+						this.hLeftDragY = this.clampRubber(event.offsetY, 8);
+					})
+					.onActionEnd(() => {
+						this.hLeftDragging = false;
+						this.hLeftDragX = 0;
+						this.hLeftDragY = 0;
+					})
+					.onActionCancel(() => {
+						this.hLeftDragging = false;
+						this.hLeftDragX = 0;
+						this.hLeftDragY = 0;
+					}),
+			)
 			.hitTestBehavior(HitTestMode.Default)
 
 			Blank()
@@ -5077,17 +5151,41 @@ struct Index {
 			.height(42)
 			.padding({ left: 4, right: 4 })
 			.borderRadius(21)
-			.backgroundColor(this.apiLevel >= 26 ? Color.Transparent : this.sidebarSurfaceBg())
+			.backgroundBlurStyle(this.blurStyleForTier(), { colorMode: this.blurMode() })
+			.backgroundColor(this.chromeFrostBg())
 			.systemMaterial(this.chromeGlassMaterial())
 			.border({
 				width: 0.5,
-				color: this.window.themeDark ? '#33FFFFFF' : '#14000000',
+				color: this.window.themeDark ? '#33FFFFFF' : '#16000000',
 			})
 			.shadow({
 				radius: 14,
 				color: this.window.themeDark ? '#4D000000' : '#14000000',
 				offsetY: 3,
 			})
+			.translate({ x: this.hRightDragX, y: this.hRightDragY })
+			.scale(this.hRightDragging ? { x: 1.04, y: 0.97 } : { x: 1, y: 1 })
+			.animation({ duration: 220, curve: curves.springMotion(0.28, 0.62) })
+			.gesture(
+				PanGesture({ distance: 6 })
+					.onActionStart(() => {
+						this.hRightDragging = true;
+					})
+					.onActionUpdate((event: GestureEvent) => {
+						this.hRightDragX = this.clampRubber(event.offsetX, 10);
+						this.hRightDragY = this.clampRubber(event.offsetY, 8);
+					})
+					.onActionEnd(() => {
+						this.hRightDragging = false;
+						this.hRightDragX = 0;
+						this.hRightDragY = 0;
+					})
+					.onActionCancel(() => {
+						this.hRightDragging = false;
+						this.hRightDragX = 0;
+						this.hRightDragY = 0;
+					}),
+			)
 			.hitTestBehavior(HitTestMode.Default)
 		}
 		.width('100%')
@@ -5534,7 +5632,8 @@ struct Index {
 		}
 		.layoutWeight(1)
 		.borderRadius(24)
-		.backgroundColor(this.apiLevel >= 26 ? Color.Transparent : this.sidebarSurfaceBg())
+		.backgroundBlurStyle(this.blurStyleForTier(), { colorMode: this.blurMode() })
+		.backgroundColor(this.chromeFrostBg())
 		.systemMaterial(this.chromeGlassMaterial())
 		.border({
 			width: 0.5,
@@ -5547,7 +5646,26 @@ struct Index {
 			color: this.window.themeDark ? '#59000000' : '#16000000',
 			offsetY: 6,
 		})
-		.animation({ duration: 220, curve: curves.springMotion(0.34, 0.84) })
+		.translate({ y: this.composerDragY })
+		.scale(this.composerDragging ? { x: 1.015, y: 0.985 } : { x: 1, y: 1 })
+		.animation({ duration: 220, curve: curves.springMotion(0.28, 0.62) })
+		.gesture(
+			PanGesture({ direction: PanDirection.Vertical, distance: 10 })
+				.onActionStart(() => {
+					this.composerDragging = true;
+				})
+				.onActionUpdate((event: GestureEvent) => {
+					this.composerDragY = this.clampRubber(event.offsetY, 10);
+				})
+				.onActionEnd(() => {
+					this.composerDragging = false;
+					this.composerDragY = 0;
+				})
+				.onActionCancel(() => {
+					this.composerDragging = false;
+					this.composerDragY = 0;
+				}),
+		)
 	}
 
 	/**

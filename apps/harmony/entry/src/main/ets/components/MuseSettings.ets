@@ -1427,6 +1427,12 @@ export struct MuseSettings {
 
 	private cardBg(): ResourceColor {
 		const palette = this.activePalette();
+		if (this.apiLevel() >= 26) {
+			if (palette !== null) {
+				return themeHexWithAlpha(palette.card, this.themeDark ? 0.44 : 0.56);
+			}
+			return this.themeDark ? '#5C17181C' : '#7AFFFFFF';
+		}
 		return palette !== null ? palette.card : (this.themeDark ? '#17181C' : '#FFFFFF');
 	}
 
@@ -1559,24 +1565,69 @@ export struct MuseSettings {
 		return `#${val.toString(16).padStart(2, '0')}${rgb}`;
 	}
 
+	private blurStyleForTier(): BlurStyle {
+		const styles: BlurStyle[] = [
+			BlurStyle.COMPONENT_THICK,
+			BlurStyle.COMPONENT_REGULAR,
+			BlurStyle.COMPONENT_THIN,
+			BlurStyle.COMPONENT_ULTRA_THIN,
+		];
+		const index = Number(this.material);
+		return styles[index >= 0 && index < styles.length ? index : 0];
+	}
+
+	private headerFrostBg(): ResourceColor {
+		const darkFills: string[] = ['#BA18171D', '#A618171D', '#8518171D', '#6618171D'];
+		const lightFills: string[] = ['#E0FAF9F7', '#CCFAF9F7', '#A8FAF9F7', '#80FAF9F7'];
+		const index = Number(this.material);
+		const safeIdx = index >= 0 && index < 4 ? index : 0;
+		return this.themeDark ? darkFills[safeIdx] : lightFills[safeIdx];
+	}
+
+	private immersiveStyleForTier(): uiMaterial.ImmersiveStyle {
+		const styles: uiMaterial.ImmersiveStyle[] = [
+			uiMaterial.ImmersiveStyle.REGULAR,
+			uiMaterial.ImmersiveStyle.THICK,
+			uiMaterial.ImmersiveStyle.THIN,
+			uiMaterial.ImmersiveStyle.ULTRA_THIN,
+		];
+		const index = Number(this.material);
+		return styles[index >= 0 && index < styles.length ? index : 0];
+	}
+
 	private surfaceMaterial(): SystemUiMaterial | undefined {
 		if (deviceInfo.sdkApiVersion < 26) {
 			return undefined;
 		}
-		const styles: uiMaterial.ImmersiveStyle[] = [
-			uiMaterial.ImmersiveStyle.ULTRA_THICK,
-			uiMaterial.ImmersiveStyle.THICK,
-			uiMaterial.ImmersiveStyle.REGULAR,
-			uiMaterial.ImmersiveStyle.ULTRA_THIN,
-		];
+		const tintsDark: string[] = ['#22FFFFFF', '#36FFFFFF', '#14FFFFFF', '#0AFFFFFF'];
+		const tintsLight: string[] = ['#24FFFFFF', '#46FFFFFF', '#12FFFFFF', '#08FFFFFF'];
 		const index = Number(this.material);
-		const style = styles[index >= 0 && index < styles.length ? index : 0];
+		const safeIdx = index >= 0 && index < 4 ? index : 0;
 		return new uiMaterial.ImmersiveMaterial({
-			style: style,
+			style: this.immersiveStyleForTier(),
+			materialColor: this.themeDark ? tintsDark[safeIdx] : tintsLight[safeIdx],
 			interactive: true,
-			lightEffect: {},
+			lightEffect: { color: this.accentColor() },
 			applyShadow: true,
-			colorInvert: false,
+			colorInvert: safeIdx >= 2,
+		});
+	}
+
+	private headerGlassMaterial(): uiMaterial.ImmersiveMaterial | undefined {
+		if (this.apiLevel() < 26) {
+			return undefined;
+		}
+		const tintsDark: string[] = ['#24FFFFFF', '#3AFFFFFF', '#16FFFFFF', '#0AFFFFFF'];
+		const tintsLight: string[] = ['#28FFFFFF', '#4AFFFFFF', '#12FFFFFF', '#08FFFFFF'];
+		const index = Number(this.material);
+		const safeIdx = index >= 0 && index < 4 ? index : 0;
+		return new uiMaterial.ImmersiveMaterial({
+			style: this.immersiveStyleForTier(),
+			materialColor: this.themeDark ? tintsDark[safeIdx] : tintsLight[safeIdx],
+			interactive: true,
+			lightEffect: { color: this.accentColor() },
+			applyShadow: true,
+			colorInvert: safeIdx >= 2,
 		});
 	}
 
@@ -3317,7 +3368,6 @@ export struct MuseSettings {
 		}
 		.height('100%')
 		.scrollBar(BarState.Off)
-		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.TopStart)
 		.transition(TransitionEffect.OPACITY
@@ -3427,7 +3477,6 @@ export struct MuseSettings {
 		}
 		.height('100%')
 		.scrollBar(BarState.Off)
-		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.TopStart)
 		.transition(TransitionEffect.OPACITY
@@ -3657,7 +3706,6 @@ export struct MuseSettings {
 		}
 		.height('100%')
 		.scrollBar(BarState.Off)
-		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.TopStart)
 		.transition(TransitionEffect.OPACITY
@@ -4113,7 +4161,6 @@ export struct MuseSettings {
 		}
 		.height('100%')
 		.scrollBar(BarState.Off)
-		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.TopStart)
 		.transition(TransitionEffect.OPACITY
@@ -5067,7 +5114,6 @@ export struct MuseSettings {
 		}
 		.height('100%')
 		.scrollBar(BarState.Off)
-		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.TopStart)
 		.transition(TransitionEffect.OPACITY
@@ -5475,7 +5521,6 @@ export struct MuseSettings {
 		}
 		.height('100%')
 		.scrollBar(BarState.Off)
-		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.TopStart)
 		.transition(TransitionEffect.OPACITY
@@ -5584,7 +5629,6 @@ export struct MuseSettings {
 		}
 		.height('100%')
 		.scrollBar(BarState.Off)
-		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.TopStart)
 		.transition(TransitionEffect.OPACITY
@@ -5724,7 +5768,6 @@ export struct MuseSettings {
 		}
 		.height('100%')
 		.scrollBar(BarState.Off)
-		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.TopStart)
 		.transition(TransitionEffect.OPACITY
@@ -5944,7 +5987,6 @@ export struct MuseSettings {
 		}
 		.height('100%')
 		.scrollBar(BarState.Off)
-		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.TopStart)
 		.transition(TransitionEffect.OPACITY
@@ -5961,15 +6003,14 @@ export struct MuseSettings {
 	}
 
 	private contentTop(): number {
-		const base = 8;
 		if (this.wide) {
-			return base;
+			return 68;
 		}
-		return base + TITLE_BAR_SPACE;
+		return 8 + TITLE_BAR_SPACE;
 	}
 
 	private contentBottom(): number {
-		return 24 + Math.max(this.bottomReserve, 0);
+		return 48 + Math.max(this.bottomReserve, 0);
 	}
 
 	private onPaneDrag(offsetX: number): void {
@@ -6550,7 +6591,6 @@ export struct MuseSettings {
 		}
 		.height('100%')
 		.scrollBar(BarState.Off)
-		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.TopStart)
 		.transition(TransitionEffect.OPACITY
@@ -7246,7 +7286,6 @@ export struct MuseSettings {
 		}
 		.layoutWeight(1)
 		.scrollBar(BarState.Off)
-		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(56) })
 		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
 	}
@@ -7484,7 +7523,6 @@ export struct MuseSettings {
 		}
 		.height('100%')
 		.scrollBar(BarState.Off)
-		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
 		.transition(TransitionEffect.OPACITY
@@ -7593,21 +7631,47 @@ export struct MuseSettings {
 							}
 							.width(this.listW())
 							.height('100%')
-							.border({ width: { right: 0.5 }, color: this.hairline() })
+							.border({ width: 0 })
 
-							Column() {
+							Stack({ alignContent: Alignment.TopStart }) {
+								this.detailBody()
+
+								// Floating immersive glass header: cards scroll sharply right behind it.
 								Row() {
-									Text(this.pageTitle())
-										.fontSize(22)
-										.fontWeight(FontWeight.Bold)
-										.fontColor(this.textPrimary())
-										.layoutWeight(1)
+									Row({ space: 8 }) {
+										Text(this.pageTitle())
+											.fontSize(18)
+											.fontWeight(FontWeight.Bold)
+											.fontColor(this.textPrimary())
+											.maxLines(1)
+									}
+									.height(42)
+									.padding({ left: 16, right: 16 })
+									.borderRadius(21)
+									.backgroundBlurStyle(this.blurStyleForTier(), {
+										colorMode: this.themeDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT,
+									})
+									.backgroundColor(this.headerFrostBg())
+									.systemMaterial(this.headerGlassMaterial())
+									.border({ width: 0.5, color: this.hairline() })
+									.shadow({
+										radius: 14,
+										color: this.themeDark ? '#4D000000' : '#14000000',
+										offsetY: 3,
+									})
+									.alignItems(VerticalAlign.Center)
+									Blank()
+										.hitTestBehavior(HitTestMode.None)
 								}
 								.width('100%')
-								.height(64)
-								.padding({ left: 20, right: 20 + this.titleButtonsReserve })
+								.padding({
+									left: 16,
+									right: 16 + this.titleButtonsReserve,
+									top: 10,
+									bottom: 6,
+								})
 								.alignItems(VerticalAlign.Center)
-								this.detailBody()
+								.hitTestBehavior(HitTestMode.Transparent)
 							}
 							.layoutWeight(1)
 							.height('100%')
