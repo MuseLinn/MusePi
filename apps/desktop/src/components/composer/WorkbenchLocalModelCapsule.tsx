@@ -19,7 +19,8 @@ import {
 } from "@musepi/client-ui-agents/src/client/model-picker";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { SessionEngineResponse, SessionLocalAgentInfo } from "./WorkbenchEngineSwitcher";
+import type { SessionEngineResponse } from "./WorkbenchEngineSwitcher";
+import { AcpCheckSvg, AcpChevronSvg, AcpLockSvg, useSessionEngineState } from "./workbench-engine-shared";
 import "../../styles/gui-acp-switcher.css";
 
 interface ModelOption {
@@ -43,51 +44,6 @@ export interface WorkbenchLocalModelCapsuleProps {
 	onOpenLocalSettings?: () => void;
 }
 
-function ChevronSvg(): ReactNode {
-	return (
-		<svg viewBox="0 0 16 16" className="gui-acp-chev" aria-hidden="true">
-			<path
-				d="M4.5 6.5 8 10l3.5-3.5"
-				fill="none"
-				stroke="currentColor"
-				strokeWidth="1.6"
-				strokeLinecap="round"
-				strokeLinejoin="round"
-			/>
-		</svg>
-	);
-}
-
-function CheckSvg(): ReactNode {
-	return (
-		<svg viewBox="0 0 16 16" className="gui-acp-option-check" aria-hidden="true">
-			<path
-				d="m3.5 8.5 3 3 6-7"
-				fill="none"
-				stroke="currentColor"
-				strokeWidth="1.8"
-				strokeLinecap="round"
-				strokeLinejoin="round"
-			/>
-		</svg>
-	);
-}
-
-function LockSvg(): ReactNode {
-	return (
-		<svg viewBox="0 0 16 16" className="gui-acp-lock" aria-hidden="true">
-			<rect x="3.5" y="7" width="9" height="6.5" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
-			<path
-				d="M5.5 7V5.25a2.5 2.5 0 0 1 5 0V7"
-				fill="none"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinecap="round"
-			/>
-		</svg>
-	);
-}
-
 export function WorkbenchLocalModelCapsule({
 	rpc,
 	sessionId,
@@ -100,11 +56,13 @@ export function WorkbenchLocalModelCapsule({
 	const [open, setOpen] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [query, setQuery] = useState("");
-	const [internalEngine, setInternalEngine] = useState<string>(() => controlledEngine || "native");
-	const [localAgent, setLocalAgent] = useState<SessionLocalAgentInfo | null>(null);
+	const { activeEngine, localAgent, setInternalEngine, setLocalAgent } = useSessionEngineState(
+		rpc,
+		sessionId,
+		controlledEngine,
+	);
 	const triggerRef = useRef<HTMLButtonElement | null>(null);
 
-	const activeEngine = controlledEngine !== undefined ? controlledEngine || "native" : internalEngine;
 	const parts = useMemo(() => localEngineRouteParts(activeEngine), [activeEngine]);
 	const isLocal = parts !== null;
 	const isLocked = Boolean(hasMessages);
@@ -122,51 +80,6 @@ export function WorkbenchLocalModelCapsule({
 		triggerRef.current = node;
 		anchorRef(node);
 	};
-
-	useEffect(() => {
-		if (!sessionId) return;
-		let alive = true;
-		void rpc
-			.request<SessionEngineResponse>("session.getEngine", { sessionId })
-			.then(res => {
-				if (!alive || !res || typeof res.engine !== "string") return;
-				setInternalEngine(res.engine || "native");
-				setLocalAgent(res.localAgent ?? null);
-			})
-			.catch(() => {});
-		return () => {
-			alive = false;
-		};
-	}, [rpc, sessionId]);
-
-	useEffect(() => {
-		if (!sessionId || typeof rpc.addEventListener !== "function") return;
-		return rpc.addEventListener(event => {
-			const envelope = event as {
-				kind?: string;
-				payload?: {
-					kind?: string;
-					sessionId?: string;
-					engine?: string;
-					localAgent?: SessionLocalAgentInfo | null;
-					payload?: {
-						sessionId?: string;
-						engine?: string;
-						localAgent?: SessionLocalAgentInfo | null;
-					};
-				};
-			};
-			const inner =
-				envelope.kind === "session-engine"
-					? envelope.payload
-					: envelope.payload?.kind === "session-engine"
-						? (envelope.payload.payload ?? envelope.payload)
-						: null;
-			if (!inner || inner.sessionId !== sessionId) return;
-			if (typeof inner.engine === "string") setInternalEngine(inner.engine || "native");
-			if ("localAgent" in inner) setLocalAgent(inner.localAgent ?? null);
-		});
-	}, [rpc, sessionId]);
 
 	useEffect(() => {
 		if (!open) setQuery("");
@@ -288,7 +201,7 @@ export function WorkbenchLocalModelCapsule({
 				onClick={() => setOpen(prev => !prev)}
 			>
 				<span className="gui-acp-trigger-label">{triggerLabel}</span>
-				{isLocked ? <LockSvg /> : <ChevronSvg />}
+				{isLocked ? <AcpLockSvg /> : <AcpChevronSvg />}
 			</button>
 
 			{renderMenu(
@@ -365,7 +278,7 @@ export function WorkbenchLocalModelCapsule({
 										<span className="gui-acp-option-desc">{t("agents.botEngineDefaultSource")}</span>
 									) : null}
 								</span>
-								{isDefaultSelected ? <CheckSvg /> : null}
+								{isDefaultSelected ? <AcpCheckSvg /> : null}
 							</button>
 						</div>
 
@@ -388,7 +301,7 @@ export function WorkbenchLocalModelCapsule({
 												<span className="gui-acp-option-desc">{model.id}</span>
 											) : null}
 										</span>
-										{selected ? <CheckSvg /> : null}
+										{selected ? <AcpCheckSvg /> : null}
 									</button>
 								</div>
 							);

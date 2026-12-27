@@ -17,6 +17,7 @@ import { BotEngineBadge } from "@musepi/client-ui-agents/src/client/bot-engine-b
 import { localEngineRouteParts, openLocalAgentSettings } from "@musepi/client-ui-agents/src/client/model-picker";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AcpCheckSvg, AcpChevronSvg, AcpLockSvg, useSessionEngineState } from "./workbench-engine-shared";
 import "../../styles/gui-acp-switcher.css";
 
 export type LocalAgentKind = "acp" | "codex" | "claude";
@@ -248,51 +249,6 @@ export function ProbeResultStrip({
 	);
 }
 
-function ChevronSvg(): ReactNode {
-	return (
-		<svg viewBox="0 0 16 16" className="gui-acp-chev" aria-hidden="true">
-			<path
-				d="M4.5 6.5 8 10l3.5-3.5"
-				fill="none"
-				stroke="currentColor"
-				strokeWidth="1.6"
-				strokeLinecap="round"
-				strokeLinejoin="round"
-			/>
-		</svg>
-	);
-}
-
-function CheckSvg(): ReactNode {
-	return (
-		<svg viewBox="0 0 16 16" className="gui-acp-option-check" aria-hidden="true">
-			<path
-				d="m3.5 8.5 3 3 6-7"
-				fill="none"
-				stroke="currentColor"
-				strokeWidth="1.8"
-				strokeLinecap="round"
-				strokeLinejoin="round"
-			/>
-		</svg>
-	);
-}
-
-function LockSvg(): ReactNode {
-	return (
-		<svg viewBox="0 0 16 16" className="gui-acp-lock" aria-hidden="true">
-			<rect x="3.5" y="7" width="9" height="6.5" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
-			<path
-				d="M5.5 7V5.25a2.5 2.5 0 0 1 5 0V7"
-				fill="none"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinecap="round"
-			/>
-		</svg>
-	);
-}
-
 export interface WorkbenchEngineSwitcherProps {
 	rpc: RpcClient;
 	sessionId: string | null;
@@ -373,8 +329,11 @@ export function WorkbenchEngineSwitcher({
 	const [open, setOpen] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [refreshing, setRefreshing] = useState(false);
-	const [internalEngine, setInternalEngine] = useState<string>(() => controlledEngine || "native");
-	const [localAgent, setLocalAgent] = useState<SessionLocalAgentInfo | null>(null);
+	const { activeEngine, localAgent, setInternalEngine, setLocalAgent } = useSessionEngineState(
+		rpc,
+		sessionId,
+		controlledEngine,
+	);
 	const [initialSnapshot] = useState(() => readInitialEngineRows(rpc));
 	const [rows, setRows] = useState<SwitcherEngineRow[]>(initialSnapshot.rows);
 	const [loadedRows, setLoadedRows] = useState<boolean>(initialSnapshot.fromRpc);
@@ -384,7 +343,6 @@ export function WorkbenchEngineSwitcher({
 	const loadSeqRef = useRef(0);
 	const inflightListRef = useRef<Promise<void> | null>(null);
 
-	const activeEngine = controlledEngine !== undefined ? controlledEngine || "native" : internalEngine;
 	const isLocal = activeEngine.startsWith("local:");
 	const activeParts = useMemo(
 		() => localEngineRouteParts(isLocal ? activeEngine : undefined),
@@ -450,56 +408,6 @@ export function WorkbenchEngineSwitcher({
 		},
 		[rpc],
 	);
-
-	// Sync current session engine on mount / session switch.
-	useEffect(() => {
-		if (!sessionId) return;
-		let alive = true;
-		void rpc
-			.request<SessionEngineResponse>("session.getEngine", { sessionId })
-			.then(res => {
-				if (!alive || !res || typeof res.engine !== "string") return;
-				setInternalEngine(res.engine || "native");
-				setLocalAgent(res.localAgent ?? null);
-			})
-			.catch(() => {
-				// Older daemon without session.getEngine stays on MusePi Native.
-			});
-		return () => {
-			alive = false;
-		};
-	}, [rpc, sessionId]);
-
-	// Listen for live `session-engine` stream updates emitted on session.setEngine.
-	useEffect(() => {
-		if (!sessionId || typeof rpc.addEventListener !== "function") return;
-		return rpc.addEventListener(event => {
-			const envelope = event as {
-				kind?: string;
-				type?: string;
-				payload?: {
-					kind?: string;
-					sessionId?: string;
-					engine?: string;
-					localAgent?: SessionLocalAgentInfo | null;
-					payload?: {
-						sessionId?: string;
-						engine?: string;
-						localAgent?: SessionLocalAgentInfo | null;
-					};
-				};
-			};
-			const inner =
-				envelope.kind === "session-engine"
-					? envelope.payload
-					: envelope.payload?.kind === "session-engine"
-						? (envelope.payload.payload ?? envelope.payload)
-						: null;
-			if (!inner || inner.sessionId !== sessionId) return;
-			if (typeof inner.engine === "string") setInternalEngine(inner.engine || "native");
-			if ("localAgent" in inner) setLocalAgent(inner.localAgent ?? null);
-		});
-	}, [rpc, sessionId]);
 
 	// Load local runtime catalog when popover opens or when already bound to a local engine.
 	useEffect(() => {
@@ -688,7 +596,7 @@ export function WorkbenchEngineSwitcher({
 				)}
 				{!compact ? <span className="gui-acp-trigger-label">{triggerLabel}</span> : null}
 				{!compact && triggerKind ? <span className="gui-acp-trigger-kind">{triggerKind}</span> : null}
-				{isLocked ? <LockSvg /> : <ChevronSvg />}
+				{isLocked ? <AcpLockSvg /> : <AcpChevronSvg />}
 			</button>
 
 			{renderMenu(
@@ -781,7 +689,7 @@ export function WorkbenchEngineSwitcher({
 										</span>
 									</span>
 								</span>
-								{!isLocal ? <CheckSvg /> : null}
+								{!isLocal ? <AcpCheckSvg /> : null}
 							</button>
 						</div>
 
@@ -875,7 +783,7 @@ export function WorkbenchEngineSwitcher({
 													</span>
 												</span>
 											</span>
-											{baseSelected ? <CheckSvg /> : null}
+											{baseSelected ? <AcpCheckSvg /> : null}
 										</button>
 
 										{profiles.length > 0 ? (

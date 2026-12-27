@@ -64,84 +64,15 @@ import { Switch, thinkingLabel } from "@musepi/client-ui-settings-form";
 import type { BotChatBackground, BotChatBackgroundKind, BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import type { BotTemplate } from "@musepi/pi-coding-agent/bots/templates";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type LocalAgentProbeResult,
+	ProbeResultStrip,
+	runtimeKindLabel,
+} from "../../components/composer/WorkbenchEngineSwitcher";
 import { writeBotFlags } from "./flags";
 import enUS from "./locale/en-US.json";
 import zhCN from "./locale/zh-CN.json";
 import { RoutineList, type RoutineView, routinesFor } from "./routines";
-
-interface BotAcpProbeResult {
-	ok: boolean;
-	engineId: string;
-	profileId?: string;
-	kind: "acp" | "codex" | "claude";
-	protocolVersion?: number | string;
-	agentInfo?: { name?: string; title?: string; version?: string } | null;
-	capabilities?: {
-		streaming: boolean;
-		tools: boolean;
-		mcp: boolean;
-		models: boolean;
-		modes: boolean;
-		effort: boolean;
-		loadSession?: boolean;
-	};
-	latencyMs: number;
-	error?: string;
-}
-
-function runtimeKindTag(kind: string): string {
-	if (kind === "codex") return t("agents.workbenchEngineKindCodex");
-	if (kind === "claude") return t("agents.workbenchEngineKindClaude");
-	return t("agents.workbenchEngineKindAcp");
-}
-
-function BotProbeReadout({ probe, engineId }: { probe: BotAcpProbeResult; engineId: string }): ReactNode {
-	const caps = probe.capabilities;
-	const advertised: string[] = [];
-	if (caps?.streaming) advertised.push(t("agents.acpCapStreaming"));
-	if (caps?.tools) advertised.push(t("agents.acpCapTools"));
-	if (caps?.mcp) advertised.push(t("agents.acpCapMcp"));
-	if (caps?.models) advertised.push(t("agents.acpCapModels"));
-	if (caps?.modes) advertised.push(t("agents.acpCapModes"));
-	if (caps?.effort) advertised.push(t("agents.acpCapEffort"));
-	if (caps?.loadSession) advertised.push(t("agents.acpCapLoadSession"));
-
-	return (
-		<div
-			className="local-agent-probe-result"
-			data-ok={probe.ok ? "true" : "false"}
-			data-local-agent-probe-result={engineId}
-			role="status"
-		>
-			<span className="local-agent-probe-status">
-				<span className="gui-acp-status-dot" data-state={probe.ok ? "ok" : "error"} aria-hidden="true" />
-				{probe.ok ? t("agents.localAgentsProbeOk") : t("agents.localAgentsProbeFailed")}
-			</span>
-			<span className="local-agent-probe-latency" data-probe-latency="">
-				{t("agents.localAgentsProbeLatency", { ms: Math.max(0, Math.round(probe.latencyMs)) })}
-			</span>
-			{probe.ok && probe.protocolVersion !== undefined ? (
-				<span className="gui-acp-cap-chip" data-tone="accent" data-probe-protocol="">
-					{t("agents.localAgentsProbeProtocol", { version: String(probe.protocolVersion) })}
-				</span>
-			) : null}
-			{probe.ok && advertised.length > 0 ? (
-				<span className="gui-acp-cap-row" data-probe-capabilities="">
-					{advertised.map(cap => (
-						<span key={cap} className="gui-acp-cap-chip" data-tone="active">
-							{cap}
-						</span>
-					))}
-				</span>
-			) : null}
-			{!probe.ok && probe.error ? (
-				<span className="local-agent-probe-error" data-probe-error="">
-					{probe.error}
-				</span>
-			) : null}
-		</div>
-	);
-}
 
 type AcpCopyKey = keyof typeof enUS.acp;
 
@@ -381,7 +312,7 @@ export function BotSettingsDialog({
 	const { rows: localEngineRows } = useLocalEngineRows(rpc, open);
 	const [modelCategory, setModelCategory] = useState<string>(() => modelCategoryForRoute(engineRoute));
 	const engineTab: "model" | "local" = modelCategory === BUILTIN_MODEL_CATEGORY ? "model" : "local";
-	const [acpProbe, setAcpProbe] = useState<BotAcpProbeResult | null>(null);
+	const [acpProbe, setAcpProbe] = useState<LocalAgentProbeResult | null>(null);
 	const [acpProbePhase, setAcpProbePhase] = useState<"idle" | "loading" | "success" | "error">("idle");
 	const acpProbeResetRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const isLocalEngine = engineRoute.startsWith("local:");
@@ -436,11 +367,11 @@ export function BotSettingsDialog({
 		setAcpProbePhase("loading");
 		const started = Date.now();
 		try {
-			const res = await rpc.request<BotAcpProbeResult>("localAgents.probe", {
+			const res = await rpc.request<LocalAgentProbeResult>("localAgents.probe", {
 				id: localRouteParts.engineId,
 				...(activeLocalRow?.profileId ? { profileId: activeLocalRow.profileId } : {}),
 			});
-			const normalized: BotAcpProbeResult = {
+			const normalized: LocalAgentProbeResult = {
 				...res,
 				engineId: res?.engineId ?? localRouteParts.engineId,
 				kind: res?.kind ?? (activeLocalKind === "codex" || activeLocalKind === "claude" ? activeLocalKind : "acp"),
@@ -1620,7 +1551,7 @@ export function BotSettingsDialog({
 														: activeLocalRow.name
 													: localRouteParts.engineId}
 											</span>
-											<span className="gui-acp-trigger-kind">{runtimeKindTag(activeLocalKind)}</span>
+											<span className="gui-acp-trigger-kind">{runtimeKindLabel(activeLocalKind)}</span>
 										</div>
 										<div className="gui-bot-acp-banner-actions">
 											<Button
@@ -1756,7 +1687,9 @@ export function BotSettingsDialog({
 										</div>
 									) : null}
 
-									{acpProbe ? <BotProbeReadout probe={acpProbe} engineId={localRouteParts.engineId} /> : null}
+									{acpProbe ? (
+										<ProbeResultStrip probe={acpProbe} dataAttrId={localRouteParts.engineId} />
+									) : null}
 								</div>
 							) : null}
 						</Reveal>

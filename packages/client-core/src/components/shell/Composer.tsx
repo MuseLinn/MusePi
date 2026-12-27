@@ -1884,7 +1884,7 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 							ref={sendMorphRef}
 							className="sh-btn sh-btn-primary sh-composer-send"
 							data-morph-id="composer-send"
-							onClick={send}
+							onClick={() => void send()}
 							disabled={!canSend}
 							title={uploadingFiles ? t("general.attachmentUploadPending") : t("composer.send")}
 							aria-label={t("composer.send")}

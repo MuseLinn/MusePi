@@ -262,6 +262,20 @@ describe("bot-lane plugin", () => {
 				path.join(REPO_ROOT, "packages/client-core/src/lib/pet-bodies.ts"),
 				path.join(root, "lib", "pet-bodies.ts"),
 			);
+			await fs.mkdirSync(path.join(root, "components", "composer"), { recursive: true });
+			await fs.copyFileSync(
+				path.join(APP_SRC, "components", "composer", "WorkbenchEngineSwitcher.tsx"),
+				path.join(root, "components", "composer", "WorkbenchEngineSwitcher.tsx"),
+			);
+			await fs.copyFileSync(
+				path.join(APP_SRC, "components", "composer", "workbench-engine-shared.tsx"),
+				path.join(root, "components", "composer", "workbench-engine-shared.tsx"),
+			);
+			await fs.mkdirSync(path.join(root, "styles"), { recursive: true });
+			await fs.copyFileSync(
+				path.join(APP_SRC, "styles", "gui-acp-switcher.css"),
+				path.join(root, "styles", "gui-acp-switcher.css"),
+			);
 			for (const file of [
 				"index.ts",
 				"panel.tsx",
