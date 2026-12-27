@@ -1,0 +1,39 @@
+[workspace]
+resolver = "3"
+members = ["."]
+
+[package]
+name = "musepi-rune-poc"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "ba5908636fc9d4dae6a3fd40ba67d495bb36c260", default-features = false, features = ["accessibility", "embedded-fonts", "png", "svg", "windows-system-material"] }
+serde_json = "1"
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+
+[patch.crates-io]
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "ba5908636fc9d4dae6a3fd40ba67d495bb36c260" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "ba5908636fc9d4dae6a3fd40ba67d495bb36c260" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "ba5908636fc9d4dae6a3fd40ba67d495bb36c260" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "ba5908636fc9d4dae6a3fd40ba67d495bb36c260" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "ba5908636fc9d4dae6a3fd40ba67d495bb36c260" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "ba5908636fc9d4dae6a3fd40ba67d495bb36c260" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "ba5908636fc9d4dae6a3fd40ba67d495bb36c260" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "ba5908636fc9d4dae6a3fd40ba67d495bb36c260" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "ba5908636fc9d4dae6a3fd40ba67d495bb36c260" }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 16
+strip = "symbols"
