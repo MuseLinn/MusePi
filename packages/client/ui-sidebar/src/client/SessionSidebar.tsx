@@ -644,7 +644,7 @@ export function SessionSidebar({
 			partitionedHosts.remainingSections.filter(section => {
 				const hasRemaining = section.groups.length > 0 || section.orphanSessions.length > 0;
 				const hasMerged = (mergedHostCounts.get(section.hostId) ?? 0) > 0;
-				if (!hasRemaining && hasMerged && section.state === "online" && !section.error) {
+				if (!hasRemaining && hasMerged && !section.error && section.state !== "error") {
 					return false;
 				}
 				return true;

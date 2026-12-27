@@ -493,4 +493,88 @@ describe("SessionSidebar unified multi-host sections", () => {
 		expect(ensured).toEqual([["wsl-u26", "wsl-m2"]]);
 		expect(deleted).toEqual(["wsl-m2"]);
 	});
+
+	it("hides redundant empty footer host section when merged sessions exist until an error occurs", async () => {
+		localStorage.setItem("musepi-gui-proj-view", "project");
+		const rpc = {
+			async request<T>(method: string): Promise<T> {
+				if (method === "workspace.list") {
+					return {
+						workspaces: [
+							{
+								id: "win-p1",
+								name: "MusePi",
+								root: "D:\\Projects\\MusePi",
+								kind: "managed",
+								additionalDirs: [],
+								createdAt: 1,
+								lastOpenedAt: 1,
+							},
+						],
+					} as T;
+				}
+				return {} as T;
+			},
+		} as unknown as RpcClient;
+		const makeHost = (state: SecondaryHostSection["state"], error: string | null = null): SecondaryHostSection[] => [
+			{
+				hostId: "wsl-u26",
+				label: "WSL-Ubuntu26",
+				kind: "wsl",
+				state,
+				error,
+				updatedAt: 1,
+				groups: [
+					{
+						project: {
+							id: "wsl-musepi",
+							name: "MusePi",
+							root: "/mnt/d/Projects/MusePi",
+							kind: "managed",
+							additionalDirs: [],
+							createdAt: 1,
+							lastOpenedAt: 1,
+						},
+						sessions: [{ id: "wsl-m3", label: "Cached WSL chat", cwd: "/mnt/d/Projects/MusePi", updatedAt: 20 }],
+					},
+				],
+				orphanSessions: [],
+			},
+		];
+		const renderWith = (state: SecondaryHostSection["state"], error: string | null = null) => (
+			<SessionSidebar
+				nodes={[]}
+				sessionMeta={new Map()}
+				selectedId={null}
+				rpc={rpc}
+				collapsed={false}
+				onSelect={() => {}}
+				onNewSession={() => {}}
+				onOpenConnect={() => {}}
+				onOpenSearch={() => {}}
+				onDeleteArchived={async () => false}
+				secondaryHosts={makeHost(state, error)}
+			/>
+		);
+
+		const { root } = await mount(renderWith("idle"));
+		expect(document.querySelector("[data-host-session='wsl-u26:wsl-m3']")).toBeTruthy();
+		expect(document.querySelector("[data-host-section='wsl-u26']")).toBeNull();
+
+		await act(async () => root.render(renderWith("offline")));
+		await flush();
+		expect(document.querySelector("[data-host-section='wsl-u26']")).toBeNull();
+
+		await act(async () => root.render(renderWith("connecting")));
+		await flush();
+		expect(document.querySelector("[data-host-section='wsl-u26']")).toBeNull();
+
+		await act(async () => root.render(renderWith("online")));
+		await flush();
+		expect(document.querySelector("[data-host-section='wsl-u26']")).toBeNull();
+
+		await act(async () => root.render(renderWith("error")));
+		await flush();
+		expect(document.querySelector("[data-host-section='wsl-u26']")).toBeTruthy();
+	});
 });
