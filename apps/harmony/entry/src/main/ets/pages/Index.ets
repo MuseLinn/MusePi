@@ -3571,11 +3571,211 @@ struct Index {
 	 */
 	@Builder
 	sessionPane() {
-		Column() {
-			// Streamlined workspace header (no duplicate app logo — side rail owns brand mark).
+		Stack({ alignContent: Alignment.TopStart }) {
+			// Full-height scrolling session list glides cleanly under both the bare top
+			// title (progressive Gaussian blur) and the floating `+ 新会话` bottom pill.
+			Column() {
+				Scroll() {
+					Column({ space: 6 }) {
+						Row() {
+							this.sessionLaneSwitcher()
+						}
+						.width('100%')
+						.padding({ left: 8, right: 8 })
+
+						if (this.totalSessionIdentityCount() > 6) {
+							Search({ value: this.paneQuery, placeholder: $r('app.string.sessions_search') })
+								.height(36)
+								.textFont({ size: this.nativeFontSize(13) })
+								.placeholderFont({ size: this.nativeFontSize(13) })
+								.placeholderColor(this.secondaryTextColor())
+								.fontColor(this.primaryTextColor())
+								.backgroundColor(this.window.themeDark ? '#1FFFFFFF' : '#0D000000')
+								.margin({ left: 8, right: 8, top: 2 })
+								.onChange((value: string) => {
+									this.paneQuery = value;
+								})
+						}
+
+						if (this.totalSessionIdentityCount() === 0) {
+							// Cohesive empty workspace card covering Workbench & Bot modes with direct local & remote connect paths.
+							Column({ space: 12 }) {
+								Row() {
+									Image($r('app.media.brand_32'))
+										.width(26)
+										.height(26)
+								}
+								.width(48)
+								.height(48)
+								.borderRadius(16)
+								.backgroundColor(this.accentTint(this.window.themeDark ? 0.16 : 0.12))
+								.border({ width: 0.5, color: this.accentTint(this.window.themeDark ? 0.32 : 0.24) })
+								.justifyContent(FlexAlign.Center)
+								.alignItems(VerticalAlign.Center)
+								Text($r('app.string.sessions_none'))
+									.fontSize(this.nativeFontSize(14))
+									.fontWeight(FontWeight.Medium)
+									.fontColor(this.primaryTextColor())
+								Text($r('app.string.sessions_empty_modes_hint'))
+									.fontSize(this.nativeFontSize(12))
+									.fontColor(this.secondaryTextColor())
+									.textAlign(TextAlign.Center)
+								Column({ space: 8 }) {
+									Button({ type: ButtonType.Normal }) {
+										Row({ space: 6 }) {
+											SymbolGlyph($r('sys.symbol.pc'))
+												.fontSize(this.nativeFontSize(14))
+												.fontColor([this.localRuntimeRunning() ? Color.White : '#16A34A'])
+											Text(this.localRuntimeRunning()
+												? $r('app.string.connect_local_connect_now')
+												: $r('app.string.connect_local_title'))
+												.fontSize(this.nativeFontSize(12.5))
+												.fontWeight(FontWeight.Medium)
+												.fontColor(this.localRuntimeRunning() ? Color.White : this.primaryTextColor())
+												.maxLines(1)
+										}
+										.alignItems(VerticalAlign.Center)
+									}
+									.width('100%')
+									.height(36)
+									.borderRadius(10)
+									.backgroundColor(this.localRuntimeRunning() ? '#16A34A' : this.chipBg())
+									.hoverEffect(HoverEffect.Highlight)
+									.onClick(() => {
+										if (this.localRuntimeRunning() && this.localRuntimeResult !== null
+											&& this.localRuntimeResult.port !== null) {
+											this.connectLocalLinux(buildLocalLinuxWsUrl(this.localRuntimeResult, this.localRuntimeToken),
+												this.localRuntimeResult.port);
+										} else {
+											this.openWorkbenchSettings();
+										}
+									})
+									Button({ type: ButtonType.Normal }) {
+										Text($r('app.string.sessions_connect_action'))
+											.fontSize(this.nativeFontSize(12.5))
+											.fontWeight(FontWeight.Medium)
+											.fontColor(this.primaryTextColor())
+									}
+									.width('100%')
+									.height(36)
+									.borderRadius(10)
+									.backgroundColor(this.chipBg())
+									.hoverEffect(HoverEffect.Highlight)
+									.onClick(() => {
+										this.activateTab(0);
+									})
+								}
+								.width('100%')
+								.padding({ top: 4 })
+							}
+							.width('100%')
+							.padding({ left: 12, right: 12, top: 20, bottom: 20 })
+							.justifyContent(FlexAlign.Center)
+							.alignItems(HorizontalAlign.Center)
+						} else if (this.sessionGroups(this.paneQuery, this.sessionLaneFilter).length === 0) {
+							Column({ space: 10 }) {
+								Text(this.emptyLaneMessage(this.paneQuery))
+									.fontSize(this.nativeFontSize(13))
+									.fontColor(this.secondaryTextColor())
+									.width('100%')
+									.textAlign(TextAlign.Center)
+								if (this.sessionLaneFilter === 'bot' && this.paneQuery.trim() === '') {
+									Button($r('app.string.sessions_create_bot'))
+										.type(ButtonType.Normal)
+										.height(34)
+										.borderRadius(10)
+										.fontSize(this.nativeFontSize(12.5))
+										.backgroundColor(this.chipBg())
+										.fontColor(this.primaryTextColor())
+										.padding({ left: 14, right: 14 })
+										.onClick(() => {
+											triggerHaptic('select');
+											this.pushSessionAction('createBot', '');
+										})
+								}
+							}
+							.width('100%')
+							.padding({ left: 12, right: 12, top: 28, bottom: 28 })
+							.alignItems(HorizontalAlign.Center)
+						} else {
+							Column({ space: 10 }) {
+								ForEach(this.sessionGroups(this.paneQuery, this.sessionLaneFilter), (group: HarmonySessionGroup) => {
+									Column({ space: 2 }) {
+										if (group.header !== '') {
+											this.sessionGroupHeader(group.header);
+										}
+										Column({ space: 2 }) {
+											ForEach(group.rows, (row: HarmonySessionRow) => {
+												Row() {
+													this.paneRowBody(row)
+												}
+												.width('100%')
+												.borderRadius(14)
+												.bindContextMenu(this.sessionContextMenu(row), ResponseType.LongPress, {
+													borderRadius: 16,
+													aboutToAppear: () => {
+														triggerHaptic('impact');
+													},
+												})
+												.stateStyles({
+													pressed: { .backgroundColor(this.accentTint(this.window.themeDark ? 0.26 : 0.20)) },
+												})
+												.onClick(() => {
+													triggerHaptic('select');
+													if (row.orphan) {
+														this.pushSessionAction(row.lane === 'group' ? 'openGroup' : 'openBot', row.id);
+													} else {
+														this.pushSessionAction('pick', row.id);
+													}
+												})
+											}, (row: HarmonySessionRow) =>
+												`${row.id}|${this.isSessionPinned(row)}|${this.displaySessionTitle(row)}|${row.current}|${row.working}|${row.lane ?? ''}|${row.color ?? ''}|${row.avatar ?? ''}|${row.photoUrl ? '1' : '0'}|${row.meta}|${row.when}`)
+										}
+										.width('100%')
+										.padding(4)
+										.borderRadius(18)
+										.backgroundColor(this.cardBg())
+										.border({ width: 0.5, color: this.dividerColor() })
+										.systemMaterial(this.surfaceMaterial())
+									}
+									.width('100%')
+								}, (group: HarmonySessionGroup) => group.key)
+							}
+							.width('100%')
+							.padding({ left: 6, right: 6, top: 2 })
+						}
+					}
+					.width('100%')
+					.padding({
+						left: this.insets().left + 6 + this.paneShift(),
+						right: 6,
+						top: this.insets().top + 54,
+						bottom: this.insets().bottom + 72,
+					})
+				}
+				.width('100%')
+				.height('100%')
+				.scrollBar(BarState.Off)
+				.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+				.align(Alignment.Top)
+			}
+			.width('100%')
+			.height('100%')
+			.linearGradientBlur(38, {
+				fractionStops: [[1, 0], [0.82, 0.06], [0, 0.16]],
+				direction: GradientDirection.Bottom,
+			})
+
+			// Top progressive light scrim + bare bold header matching Settings (`mp95.jpeg`).
+			Row()
+				.width('100%')
+				.height(this.insets().top + 68)
+				.linearGradient({ angle: 180, colors: this.topScrimStops() })
+				.hitTestBehavior(HitTestMode.None)
+
 			Row({ space: 8 }) {
 				Text($r('app.string.sessions_title'))
-					.fontSize(this.nativeFontSize(17))
+					.fontSize(this.nativeFontSize(22))
 					.fontWeight(FontWeight.Bold)
 					.fontColor(this.primaryTextColor())
 					.maxLines(1)
@@ -3584,7 +3784,7 @@ struct Index {
 						.fontSize(this.nativeFontSize(11))
 						.fontWeight(FontWeight.Medium)
 						.fontColor(this.secondaryTextColor())
-						.padding({ left: 6, right: 6, top: 2, bottom: 2 })
+						.padding({ left: 7, right: 7, top: 2, bottom: 2 })
 						.borderRadius(999)
 						.backgroundColor(this.chipBg())
 				}
@@ -3592,245 +3792,58 @@ struct Index {
 				this.sessionDeviceFilterPill()
 			}
 			.width('100%')
-			.height(48)
-			.padding({ left: 12, right: 8 })
+			.height(50)
+			.padding({ left: this.insets().left + 14 + this.paneShift(), right: 10 })
+			.margin({ top: this.insets().top })
 			.alignItems(VerticalAlign.Center)
+			.hitTestBehavior(HitTestMode.Transparent)
 
-			// 3-stop All | Workbench | Bot lane switcher pinned under header.
-			Row() {
-				this.sessionLaneSwitcher()
-			}
-			.width('100%')
-			.padding({ left: 8, right: 8, top: 2, bottom: 8 })
-
-			// Search sits in the column instead of a sheet: with the list
-			// permanently on screen, filtering it in place is what the shape
-			// affords — opening a modal to filter a visible list is a detour.
-			if (this.totalSessionIdentityCount() > 6) {
-				Search({ value: this.paneQuery, placeholder: $r('app.string.sessions_search') })
-					.height(36)
-					.textFont({ size: this.nativeFontSize(13) })
-					.placeholderFont({ size: this.nativeFontSize(13) })
-					.placeholderColor(this.secondaryTextColor())
-					.fontColor(this.primaryTextColor())
-					.backgroundColor(this.window.themeDark ? '#1FFFFFFF' : '#0D000000')
-					.margin({ left: 8, right: 8, bottom: 6 })
-					.onChange((value: string) => {
-						this.paneQuery = value;
-					})
-			}
-
-			Divider().strokeWidth(0.5).color(this.dividerColor()).margin({ left: 14, right: 14 })
-
-			if (this.totalSessionIdentityCount() === 0) {
-				// Cohesive empty workspace card covering Workbench & Bot modes with direct local & remote connect paths.
-				Column({ space: 12 }) {
-					Row() {
-						Image($r('app.media.brand_32'))
-							.width(26)
-							.height(26)
+			// Bottom soft scrim + floating `+ 新会话` glass pill.
+			Column() {
+				Button({ type: ButtonType.Capsule }) {
+					Row({ space: 6 }) {
+						Text('＋').fontSize(this.nativeFontSize(15)).fontColor(this.inkOnAccent())
+						Text(this.sessionLaneFilter === 'bot'
+							? $r('app.string.sessions_create_bot')
+							: $r('app.string.sessions_new'))
+							.fontSize(this.nativeFontSize(14))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.inkOnAccent())
 					}
-					.width(48)
-					.height(48)
-					.borderRadius(16)
-					.backgroundColor(this.accentTint(this.window.themeDark ? 0.16 : 0.12))
-					.border({ width: 0.5, color: this.accentTint(this.window.themeDark ? 0.32 : 0.24) })
-					.justifyContent(FlexAlign.Center)
 					.alignItems(VerticalAlign.Center)
-					Text($r('app.string.sessions_none'))
-						.fontSize(this.nativeFontSize(14))
-						.fontWeight(FontWeight.Medium)
-						.fontColor(this.primaryTextColor())
-					Text($r('app.string.sessions_empty_modes_hint'))
-						.fontSize(this.nativeFontSize(12))
-						.fontColor(this.secondaryTextColor())
-						.textAlign(TextAlign.Center)
-					Column({ space: 8 }) {
-						Button({ type: ButtonType.Normal }) {
-							Row({ space: 6 }) {
-								SymbolGlyph($r('sys.symbol.pc'))
-									.fontSize(this.nativeFontSize(14))
-									.fontColor([this.localRuntimeRunning() ? Color.White : '#16A34A'])
-								Text(this.localRuntimeRunning()
-									? $r('app.string.connect_local_connect_now')
-									: $r('app.string.connect_local_title'))
-									.fontSize(this.nativeFontSize(12.5))
-									.fontWeight(FontWeight.Medium)
-									.fontColor(this.localRuntimeRunning() ? Color.White : this.primaryTextColor())
-									.maxLines(1)
-							}
-							.alignItems(VerticalAlign.Center)
-						}
-						.width('100%')
-						.height(36)
-						.borderRadius(10)
-						.backgroundColor(this.localRuntimeRunning() ? '#16A34A' : this.chipBg())
-						.hoverEffect(HoverEffect.Highlight)
-						.onClick(() => {
-							if (this.localRuntimeRunning() && this.localRuntimeResult !== null
-								&& this.localRuntimeResult.port !== null) {
-								this.connectLocalLinux(buildLocalLinuxWsUrl(this.localRuntimeResult, this.localRuntimeToken),
-									this.localRuntimeResult.port);
-							} else {
-								this.openWorkbenchSettings();
-							}
-						})
-						Button({ type: ButtonType.Normal }) {
-							Text($r('app.string.sessions_connect_action'))
-								.fontSize(this.nativeFontSize(12.5))
-								.fontWeight(FontWeight.Medium)
-								.fontColor(this.primaryTextColor())
-						}
-						.width('100%')
-						.height(36)
-						.borderRadius(10)
-						.backgroundColor(this.chipBg())
-						.hoverEffect(HoverEffect.Highlight)
-						.onClick(() => {
-							this.activateTab(0);
-						})
-					}
-					.width('100%')
-					.padding({ top: 4 })
 				}
 				.width('100%')
-				.padding({ left: 12, right: 12, top: 20, bottom: 20 })
-				.layoutWeight(1)
-				.justifyContent(FlexAlign.Center)
-				.alignItems(HorizontalAlign.Center)
-			} else if (this.sessionGroups(this.paneQuery, this.sessionLaneFilter).length === 0) {
-				// A filter or lane choice that matched nothing: show specific guidance.
-				Column({ space: 10 }) {
-					Text(this.emptyLaneMessage(this.paneQuery))
-						.fontSize(this.nativeFontSize(13))
-						.fontColor(this.secondaryTextColor())
-						.width('100%')
-						.textAlign(TextAlign.Center)
-					if (this.sessionLaneFilter === 'bot' && this.paneQuery.trim() === '') {
-						Button($r('app.string.sessions_create_bot'))
-							.type(ButtonType.Normal)
-							.height(34)
-							.borderRadius(10)
-							.fontSize(this.nativeFontSize(12.5))
-							.backgroundColor(this.chipBg())
-							.fontColor(this.primaryTextColor())
-							.padding({ left: 14, right: 14 })
-							.onClick(() => {
-								triggerHaptic('select');
-								this.pushSessionAction('createBot', '');
-							})
-					}
-				}
-				.width('100%')
-				.padding({ left: 12, right: 12, top: 28, bottom: 28 })
-				.alignItems(HorizontalAlign.Center)
-				Blank()
-			} else {
-				List({ space: 2 }) {
-					ForEach(this.sessionGroups(this.paneQuery, this.sessionLaneFilter), (group: HarmonySessionGroup) => {
-						ListItemGroup({
-							header: group.header === '' ? undefined : () => {
-								this.sessionGroupHeader(group.header);
-							},
-						}) {
-							ForEach(group.rows, (row: HarmonySessionRow) => {
-								ListItem() {
-									this.paneRowBody(row)
-								}
-								.swipeAction({
-									start: {
-										builder: () => {
-											this.sessionSwipeStart(row);
-										},
-										actionAreaDistance: 64,
-										onAction: () => {
-											this.togglePinSession(row);
-										},
-									},
-									end: {
-										builder: () => {
-											this.sessionSwipeEnd(row);
-										},
-										actionAreaDistance: 64,
-										onAction: () => {
-											triggerHaptic('warning');
-											this.confirmRowAction(row);
-										},
-									},
-									edgeEffect: SwipeEdgeEffect.Spring,
-								})
-								.bindContextMenu(this.sessionContextMenu(row), ResponseType.LongPress, {
-									borderRadius: 16,
-									aboutToAppear: () => {
-										triggerHaptic('impact');
-									},
-								})
-								.stateStyles({
-									pressed: { .backgroundColor(this.accentTint(this.window.themeDark ? 0.26 : 0.20)) },
-								})
-								.onClick(() => {
-									triggerHaptic('select');
-									if (row.orphan) {
-										this.pushSessionAction(row.lane === 'group' ? 'openGroup' : 'openBot', row.id);
-									} else {
-										this.pushSessionAction('pick', row.id);
-									}
-								})
-							}, (row: HarmonySessionRow) =>
-								`${row.id}|${this.isSessionPinned(row)}|${this.displaySessionTitle(row)}|${row.current}|${row.working}|${row.lane ?? ''}|${row.color ?? ''}|${row.avatar ?? ''}|${row.photoUrl ? '1' : '0'}|${row.meta}|${row.when}`)
-						}
-					}, (group: HarmonySessionGroup) => group.key)
-				}
-				.width('100%')
-				.layoutWeight(1)
-				.padding({ left: 6, right: 6, top: 6 })
-				.scrollBar(BarState.Off)
-			}
-
-			// Same affordance the empty state offers, kept at the bottom so the
-			// list can scroll under the thumb without a floating button.
-			Button({ type: ButtonType.Normal }) {
-				Row({ space: 6 }) {
-					Text('＋').fontSize(this.nativeFontSize(15)).fontColor(this.inkOnAccent())
-					Text(this.sessionLaneFilter === 'bot'
-						? $r('app.string.sessions_create_bot')
-						: $r('app.string.sessions_new'))
-						.fontSize(this.nativeFontSize(14))
-						.fontWeight(FontWeight.Medium)
-						.fontColor(this.inkOnAccent())
-				}
-				.alignItems(VerticalAlign.Center)
+				.height(44)
+				.backgroundColor(this.tabSelectedColor())
+				.hoverEffect(HoverEffect.Highlight)
+				.shadow({
+					radius: 16,
+					color: this.accentTint(0.32),
+					offsetY: 4,
+				})
+				.stateStyles({
+					pressed: { .scale({ x: 0.97, y: 0.97 }).opacity(0.9) },
+				})
+				.animation({ duration: 200, curve: curves.springMotion(0.35, 0.9) })
+				.onClick(() => {
+					triggerHaptic('select');
+					this.pushSessionAction(this.sessionLaneFilter === 'bot' ? 'createBot' : 'new', '');
+				})
 			}
 			.width('100%')
-			.height(44)
-			.borderRadius(12)
-			.backgroundColor(this.tabSelectedColor())
-			.hoverEffect(HoverEffect.Highlight)
-			.margin({ top: 6 })
-			.stateStyles({
-				pressed: { .scale({ x: 0.97, y: 0.97 }).opacity(0.9) },
+			.padding({
+				left: this.insets().left + 12 + this.paneShift(),
+				right: 12,
+				top: 14,
+				bottom: this.insets().bottom + 10,
 			})
-			.animation({ duration: 200, curve: curves.springMotion(0.35, 0.9) })
-			.onClick(() => {
-				triggerHaptic('select');
-				this.pushSessionAction(this.sessionLaneFilter === 'bot' ? 'createBot' : 'new', '');
-			})
+			.linearGradient({ angle: 180, colors: this.bottomScrimStops() })
+			.position({ x: 0, y: '100%' })
+			.markAnchor({ x: 0, y: '100%' })
+			.hitTestBehavior(HitTestMode.Transparent)
 		}
 		.width(this.listPaneWidth() + this.insets().left + this.paneShift())
 		.height('100%')
-		// A landscape cutout sits in the left inset, and the pane starts at the
-		// window edge: the strip is added OUTSIDE the designed column width, so
-		// the list keeps its width instead of losing a notch-wide slice. The
-		// divider follows the widened edge (see `paneDivider`). The side rail
-		// (`lg` up) overlays the same edge, so its width shifts the column the
-		// same way — the pane keeps its designed width, the rail covers only
-		// the added strip.
-		.padding({
-			left: this.insets().left + 6 + this.paneShift(),
-			right: 6,
-			top: this.insets().top + BAR_GAP,
-			bottom: this.insets().bottom + BAR_GAP,
-		})
 		.backgroundColor(this.sidebarSurfaceBg())
 		.systemMaterial(this.surfaceMaterial())
 		.border({ width: 0 })
@@ -4284,7 +4297,33 @@ struct Index {
 
 	private cardBg(): ResourceColor {
 		const palette = this.activePalette();
+		if (this.apiLevel >= 26) {
+			if (palette !== null) {
+				return themeHexWithAlpha(palette.card, this.window.themeDark ? 0.44 : 0.56);
+			}
+			return this.window.themeDark ? '#5C17181C' : '#7AFFFFFF';
+		}
 		return palette !== null ? palette.card : (this.window.themeDark ? '#17181C' : '#FFFFFF');
+	}
+
+	private topScrimStops(): Array<[ResourceColor, number]> {
+		const palette = this.activePalette();
+		const base = palette !== null ? palette.bg : (this.window.themeDark ? '#0E0F12' : '#F6F4F1');
+		return [
+			[themeHexWithAlpha(base, 0.86), 0],
+			[themeHexWithAlpha(base, 0.52), 0.52],
+			[themeHexWithAlpha(base, 0), 1],
+		];
+	}
+
+	private bottomScrimStops(): Array<[ResourceColor, number]> {
+		const palette = this.activePalette();
+		const base = palette !== null ? palette.bg : (this.window.themeDark ? '#0E0F12' : '#F6F4F1');
+		return [
+			[themeHexWithAlpha(base, 0), 0],
+			[themeHexWithAlpha(base, 0.48), 0.5],
+			[themeHexWithAlpha(base, 0.88), 1],
+		];
 	}
 
 	/** Base for the small chips that sit directly on the page (offline notice,
@@ -4977,8 +5016,9 @@ struct Index {
 	@Builder
 	nativeSessionHeader() {
 		Row({ space: 10 }) {
-			// Left floating glass capsule: navigation + session title + lane + read-only
-			Row({ space: 8 }) {
+			// Bare bold session title floating over the top progressive Gaussian blur
+			// (matching Settings `mp95.jpeg` — zero heavy box, zero wasted chrome).
+			Row({ space: 6 }) {
 				if (this.hCanBack) {
 					Button({ type: ButtonType.Circle }) {
 						SymbolGlyph(this.hIsBackToChat
@@ -4991,7 +5031,15 @@ struct Index {
 					}
 					.width(34)
 					.height(34)
-					.backgroundColor(Color.Transparent)
+					.backgroundBlurStyle(this.blurStyleForTier(), { colorMode: this.blurMode() })
+					.backgroundColor(this.chromeFrostBg())
+					.systemMaterial(this.chromeGlassMaterial())
+					.border({ width: 0.5, color: this.window.themeDark ? '#2EFFFFFF' : '#14000000' })
+					.shadow({
+						radius: 10,
+						color: this.window.themeDark ? '#40000000' : '#12000000',
+						offsetY: 2,
+					})
 					.accessibilityText(this.hIsBackToChat ? $r('app.string.header_back_chat') : $r('app.string.settings_back'))
 					.stateStyles({ pressed: { .scale({ x: 0.92, y: 0.92 }).opacity(0.75) } })
 					.animation({ duration: 180, curve: curves.springMotion(0.32, 0.8) })
@@ -5001,15 +5049,15 @@ struct Index {
 					})
 				}
 
-				Row({ space: 6 }) {
+				Row({ space: 7 }) {
 					Row()
-						.width(7)
-						.height(7)
+						.width(8)
+						.height(8)
 						.borderRadius(4)
 						.backgroundColor(this.headerStatusColor())
 					Text(this.hTitle !== '' ? this.hTitle : $r('app.string.sessions_title'))
-						.fontSize(this.nativeFontSize(14.5))
-						.fontWeight(FontWeight.Medium)
+						.fontSize(this.nativeFontSize(18))
+						.fontWeight(FontWeight.Bold)
 						.fontColor(this.primaryTextColor())
 						.maxLines(1)
 						.textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -5033,14 +5081,14 @@ struct Index {
 					}
 					if (this.hCanSwitch) {
 						SymbolGlyph($r('sys.symbol.chevron_down'))
-							.fontSize(this.nativeFontSize(11))
+							.fontSize(this.nativeFontSize(12))
 							.fontColor([this.secondaryTextColor()])
 					}
 				}
-				.height(34)
-				.padding({ left: this.hCanBack ? 2 : 10, right: 10 })
+				.height(36)
+				.padding({ left: this.hCanBack ? 4 : 2, right: 6 })
 				.alignItems(VerticalAlign.Center)
-				.stateStyles({ pressed: { .scale({ x: 0.97, y: 0.97 }).opacity(0.8) } })
+				.stateStyles({ pressed: { .scale({ x: 0.97, y: 0.97 }).opacity(0.78) } })
 				.animation({ duration: 180, curve: curves.springMotion(0.32, 0.8) })
 				.onClick(() => {
 					if (this.hCanSwitch) {
@@ -5049,23 +5097,8 @@ struct Index {
 					}
 				})
 			}
-			.height(42)
-			.padding({ left: 4, right: 4 })
-			.borderRadius(21)
-			.backgroundBlurStyle(this.blurStyleForTier(), { colorMode: this.blurMode() })
-			.backgroundColor(this.chromeFrostBg())
-			.systemMaterial(this.chromeGlassMaterial())
-			.border({
-				width: 0.5,
-				color: this.window.themeDark ? '#33FFFFFF' : '#16000000',
-			})
-			.shadow({
-				radius: 14,
-				color: this.window.themeDark ? '#4D000000' : '#14000000',
-				offsetY: 3,
-			})
 			.translate({ x: this.hLeftDragX, y: this.hLeftDragY })
-			.scale(this.hLeftDragging ? { x: 1.035, y: 0.975 } : { x: 1, y: 1 })
+			.scale(this.hLeftDragging ? { x: 1.03, y: 0.97 } : { x: 1, y: 1 })
 			.animation({ duration: 220, curve: curves.springMotion(0.28, 0.62) })
 			.gesture(
 				PanGesture({ distance: 6 })
@@ -5073,8 +5106,8 @@ struct Index {
 						this.hLeftDragging = true;
 					})
 					.onActionUpdate((event: GestureEvent) => {
-						this.hLeftDragX = this.clampRubber(event.offsetX, 10);
-						this.hLeftDragY = this.clampRubber(event.offsetY, 8);
+						this.hLeftDragX = this.clampRubber(event.offsetX, 8);
+						this.hLeftDragY = this.clampRubber(event.offsetY, 6);
 					})
 					.onActionEnd(() => {
 						this.hLeftDragging = false;
@@ -5092,11 +5125,11 @@ struct Index {
 			Blank()
 				.hitTestBehavior(HitTestMode.None)
 
-			// Right floating glass capsule: Panels Menu + More Menu (zero hard inner dividers)
-			Row({ space: 2 }) {
+			// Twin standalone circular frosted glass action buttons matching Settings Search circle.
+			Row({ space: 8 }) {
 				Button({ type: ButtonType.Circle }) {
 					SymbolGlyph($r('sys.symbol.square_stack_3d_fill'))
-						.fontSize(this.nativeFontSize(16))
+						.fontSize(this.nativeFontSize(17))
 						.fontColor([this.hActivePanel !== '' ? this.activeAccentHex() : this.primaryTextColor()])
 						.renderingStrategy(SymbolRenderingStrategy.SINGLE)
 						.symbolEffect(
@@ -5104,9 +5137,20 @@ struct Index {
 							this.hPanelTick,
 						)
 				}
-				.width(34)
-				.height(34)
-				.backgroundColor(this.hActivePanel !== '' ? this.accentTint(0.16) : Color.Transparent)
+				.width(38)
+				.height(38)
+				.backgroundBlurStyle(this.blurStyleForTier(), { colorMode: this.blurMode() })
+				.backgroundColor(this.hActivePanel !== '' ? this.accentTint(0.22) : this.chromeFrostBg())
+				.systemMaterial(this.chromeGlassMaterial())
+				.border({
+					width: 0.5,
+					color: this.hActivePanel !== '' ? this.activeAccentHex() : (this.window.themeDark ? '#33FFFFFF' : '#16000000'),
+				})
+				.shadow({
+					radius: 10,
+					color: this.window.themeDark ? '#40000000' : '#12000000',
+					offsetY: 2,
+				})
 				.accessibilityText($r('app.string.header_panels_menu'))
 				.stateStyles({ pressed: { .scale({ x: 0.92, y: 0.92 }).opacity(0.75) } })
 				.animation({ duration: 180, curve: curves.springMotion(0.32, 0.8) })
@@ -5137,9 +5181,20 @@ struct Index {
 					.alignItems(VerticalAlign.Center)
 					.justifyContent(FlexAlign.Center)
 				}
-				.width(34)
-				.height(34)
-				.backgroundColor(Color.Transparent)
+				.width(38)
+				.height(38)
+				.backgroundBlurStyle(this.blurStyleForTier(), { colorMode: this.blurMode() })
+				.backgroundColor(this.chromeFrostBg())
+				.systemMaterial(this.chromeGlassMaterial())
+				.border({
+					width: 0.5,
+					color: this.window.themeDark ? '#33FFFFFF' : '#16000000',
+				})
+				.shadow({
+					radius: 10,
+					color: this.window.themeDark ? '#40000000' : '#12000000',
+					offsetY: 2,
+				})
 				.accessibilityText($r('app.string.header_more_menu'))
 				.stateStyles({ pressed: { .scale({ x: 0.92, y: 0.92 }).opacity(0.75) } })
 				.animation({ duration: 180, curve: curves.springMotion(0.32, 0.8) })
@@ -5148,21 +5203,6 @@ struct Index {
 					triggerHaptic('select');
 				})
 			}
-			.height(42)
-			.padding({ left: 4, right: 4 })
-			.borderRadius(21)
-			.backgroundBlurStyle(this.blurStyleForTier(), { colorMode: this.blurMode() })
-			.backgroundColor(this.chromeFrostBg())
-			.systemMaterial(this.chromeGlassMaterial())
-			.border({
-				width: 0.5,
-				color: this.window.themeDark ? '#33FFFFFF' : '#16000000',
-			})
-			.shadow({
-				radius: 14,
-				color: this.window.themeDark ? '#4D000000' : '#14000000',
-				offsetY: 3,
-			})
 			.translate({ x: this.hRightDragX, y: this.hRightDragY })
 			.scale(this.hRightDragging ? { x: 1.04, y: 0.97 } : { x: 1, y: 1 })
 			.animation({ duration: 220, curve: curves.springMotion(0.28, 0.62) })
@@ -5172,8 +5212,8 @@ struct Index {
 						this.hRightDragging = true;
 					})
 					.onActionUpdate((event: GestureEvent) => {
-						this.hRightDragX = this.clampRubber(event.offsetX, 10);
-						this.hRightDragY = this.clampRubber(event.offsetY, 8);
+						this.hRightDragX = this.clampRubber(event.offsetX, 8);
+						this.hRightDragY = this.clampRubber(event.offsetY, 6);
 					})
 					.onActionEnd(() => {
 						this.hRightDragging = false;
@@ -5190,9 +5230,9 @@ struct Index {
 		}
 		.width('100%')
 		.padding({
-			left: 14,
-			right: 14 + this.titleButtonsReserve(),
-			top: this.insets().top + 6,
+			left: 16,
+			right: 16 + this.titleButtonsReserve(),
+			top: this.insets().top + 8,
 			bottom: 6,
 		})
 		.alignItems(VerticalAlign.Center)
@@ -6816,50 +6856,12 @@ struct Index {
 	 */
 	@Builder
 	connectRow() {
-		Column() {
-			Row({ space: 10 }) {
-				if (!this.sideRailOn()) {
-					Image($r('app.media.brand_42'))
-						.width(34)
-						.height(34)
-				}
-				Text($r('app.string.app_name'))
-					.fontSize(this.nativeFontSize(19))
-					.fontWeight(FontWeight.Bold)
-					.fontColor(this.primaryTextColor())
-				Text($r('app.string.connect_workbench_badge'))
-					.fontSize(this.nativeFontSize(11))
-					.fontWeight(FontWeight.Medium)
-					.fontColor(this.tabSelectedColor())
-					.padding({ left: 8, right: 8, top: 3, bottom: 3 })
-					.borderRadius(999)
-					.backgroundColor(this.accentTint(this.window.themeDark ? 0.18 : 0.14))
-				Blank()
-				if (!this.sideRailOn()) {
-					Button() {
-						SymbolGlyph($r('sys.symbol.gearshape_fill'))
-							.fontSize(this.nativeFontSize(20))
-							.fontColor([this.primaryTextColor()])
-					}
-					.width(38)
-					.height(38)
-					.type(ButtonType.Circle)
-					.backgroundColor(this.chipBg())
-					.systemMaterial(this.surfaceMaterial())
-					.hoverEffect(HoverEffect.Highlight)
-					.accessibilityText($r('app.string.connect_settings_a11y'))
-					.onClick(() => {
-						this.activateTab(2);
-					})
-				}
-			}
-			.width('100%')
-			.height(48)
-			.padding({ left: 20 + this.paneShift(), right: 20 + this.titleButtonsReserve() })
-			.alignItems(VerticalAlign.Center)
-
-			Scroll() {
-				Column({ space: 14 }) {
+		Stack({ alignContent: Alignment.TopStart }) {
+			// Full-height Connect cards glide cleanly behind the bare bold header
+			// via progressive Gaussian blur and translucent light scrim.
+			Column() {
+				Scroll() {
+					Column({ space: 14 }) {
 					// Atmospheric hero card — streamlined on narrow phones for breathable hierarchy.
 					Column({ space: this.sideRailOn() ? 12 : 10 }) {
 						Row({ space: 12 }) {
@@ -6948,8 +6950,8 @@ struct Index {
 					.linearGradient({
 						angle: 145,
 						colors: this.window.themeDark
-							? [[this.accentTint(0.16), 0], ['#FF17181C', 0.65], ['#FF141519', 1]]
-							: [[this.accentTint(0.12), 0], ['#FFFFFFFF', 0.65], ['#FFFAF7F2', 1]],
+							? [[this.accentTint(0.20), 0], ['#9917181C', 0.65], ['#8C141519', 1]]
+							: [[this.accentTint(0.14), 0], ['#B8FFFFFF', 0.65], ['#ADFAF7F2', 1]],
 					})
 					.border({ width: 0.5, color: this.accentTint(this.window.themeDark ? 0.30 : 0.22) })
 					.systemMaterial(this.surfaceMaterial())
@@ -6996,34 +6998,117 @@ struct Index {
 				}
 				.width('100%')
 				.constraintSize({ maxWidth: 640 })
-				.padding({ left: 20, right: 20, top: 6, bottom: 18 })
+				.padding({
+					left: 20,
+					right: 20,
+					top: this.insets().top + 62,
+					bottom: (this.sideRailOn() ? this.insets().bottom : this.bottomChromeHeight()) + (this.connectSkipped ? 24 : 58),
+				})
 			}
 			.width('100%')
-			.layoutWeight(1)
+			.height('100%')
 			.padding({ left: this.paneShift() })
 			.scrollBar(BarState.Off)
+			.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 			.align(Alignment.Top)
+			}
+			.width('100%')
+			.height('100%')
+			.linearGradientBlur(34, {
+				fractionStops: [[1, 0], [0.85, 0.035], [0, 0.095]],
+				direction: GradientDirection.Bottom,
+			})
+
+			// Top progressive light scrim + bare bold `连接` title (no duplicate logo on wide rail).
+			Row()
+				.width('100%')
+				.height(this.insets().top + 70)
+				.linearGradient({ angle: 180, colors: this.topScrimStops() })
+				.hitTestBehavior(HitTestMode.None)
+
+			Row({ space: 10 }) {
+				if (!this.sideRailOn()) {
+					Image($r('app.media.brand_42'))
+						.width(30)
+						.height(30)
+				}
+				Text($r('app.string.tab_connect'))
+					.fontSize(this.nativeFontSize(22))
+					.fontWeight(FontWeight.Bold)
+					.fontColor(this.primaryTextColor())
+				Text($r('app.string.connect_workbench_badge'))
+					.fontSize(this.nativeFontSize(11))
+					.fontWeight(FontWeight.Medium)
+					.fontColor(this.tabSelectedColor())
+					.padding({ left: 8, right: 8, top: 3, bottom: 3 })
+					.borderRadius(999)
+					.backgroundColor(this.accentTint(this.window.themeDark ? 0.18 : 0.14))
+				Blank()
+				if (!this.sideRailOn()) {
+					Button() {
+						SymbolGlyph($r('sys.symbol.gearshape_fill'))
+							.fontSize(this.nativeFontSize(18))
+							.fontColor([this.primaryTextColor()])
+					}
+					.width(38)
+					.height(38)
+					.type(ButtonType.Circle)
+					.backgroundBlurStyle(this.blurStyleForTier(), { colorMode: this.blurMode() })
+					.backgroundColor(this.chromeFrostBg())
+					.systemMaterial(this.chromeGlassMaterial())
+					.border({ width: 0.5, color: this.window.themeDark ? '#33FFFFFF' : '#16000000' })
+					.shadow({
+						radius: 10,
+						color: this.window.themeDark ? '#40000000' : '#12000000',
+						offsetY: 2,
+					})
+					.hoverEffect(HoverEffect.Highlight)
+					.accessibilityText($r('app.string.connect_settings_a11y'))
+					.onClick(() => {
+						this.activateTab(2);
+					})
+				}
+			}
+			.width('100%')
+			.height(50)
+			.padding({ left: 20 + this.paneShift(), right: 20 + this.titleButtonsReserve() })
+			.margin({ top: this.insets().top })
+			.alignItems(VerticalAlign.Center)
+			.hitTestBehavior(HitTestMode.Transparent)
 
 			if (!this.connectSkipped) {
-				Text($r('app.string.connect_skip'))
-					.fontSize(this.nativeFontSize(13.5))
-					.fontColor(this.secondaryTextColor())
-					.width('100%')
-					.constraintSize({ minHeight: 40 })
-					.textAlign(TextAlign.Center)
-					.padding({ left: this.paneShift(), top: 6, bottom: 6 })
-					.stateStyles({
-						pressed: { .opacity(0.6) },
-					})
-					.animation({ duration: 150, curve: Curve.FastOutSlowIn })
-					.onClick(() => {
-						this.skipConnect();
-					})
+				Row() {
+					Text($r('app.string.connect_skip'))
+						.fontSize(this.nativeFontSize(13.5))
+						.fontColor(this.secondaryTextColor())
+						.padding({ left: 16, right: 16, top: 8, bottom: 8 })
+						.borderRadius(999)
+						.backgroundBlurStyle(this.blurStyleForTier(), { colorMode: this.blurMode() })
+						.backgroundColor(this.chromeFrostBg())
+						.border({ width: 0.5, color: this.dividerColor() })
+						.stateStyles({
+							pressed: { .opacity(0.6) },
+						})
+						.animation({ duration: 150, curve: Curve.FastOutSlowIn })
+						.onClick(() => {
+							this.skipConnect();
+						})
+				}
+				.width('100%')
+				.justifyContent(FlexAlign.Center)
+				.padding({
+					left: this.paneShift(),
+					top: 10,
+					bottom: (this.sideRailOn() ? this.insets().bottom : this.bottomChromeHeight()) + 10,
+				})
+				.linearGradient({ angle: 180, colors: this.bottomScrimStops() })
+				.position({ x: 0, y: '100%' })
+				.markAnchor({ x: 0, y: '100%' })
+				.hitTestBehavior(HitTestMode.Transparent)
 			}
 		}
 		.width('100%')
 		.height('100%')
-		.padding({ top: this.insets().top, bottom: this.sideRailOn() ? this.insets().bottom : this.bottomChromeHeight() })
 		.linearGradient({ angle: 180, colors: this.pageBgGradient() })
 		.zIndex(5)
 	}
@@ -7893,7 +7978,7 @@ struct Index {
 		.padding(14)
 		.borderRadius(18)
 		.clip(true)
-		.backgroundColor(this.window.themeDark ? '#FF1D1F25' : '#FFF7F4EE')
+		.backgroundColor(this.window.themeDark ? '#661D1F25' : '#99F7F4EE')
 		.systemMaterial(this.surfaceMaterial())
 		.border({ width: 0.5, color: this.dividerColor() })
 		.geometryTransition(this.connectSheetGeoId === (kind === 1 ? 'connect_sheet_pair' : 'connect_sheet_link')
@@ -8342,47 +8427,56 @@ struct Index {
 	 */
 	@Builder
 	workspaceWelcomeStage() {
-		Scroll() {
-			Column({ space: 16 }) {
-				Column({ space: 10 }) {
-					Row() {
-						Image($r('app.media.brand_42'))
-							.width(42)
-							.height(42)
-					}
-					.width(64)
-					.height(64)
-					.borderRadius(20)
-					.backgroundColor(this.accentTint(this.window.themeDark ? 0.18 : 0.14))
-					.border({ width: 0.5, color: this.accentTint(this.window.themeDark ? 0.34 : 0.24) })
-					.justifyContent(FlexAlign.Center)
-					.alignItems(VerticalAlign.Center)
+		Column() {
+			Scroll() {
+				Column({ space: 16 }) {
+					Column({ space: 10 }) {
+						Row() {
+							Image($r('app.media.brand_42'))
+								.width(42)
+								.height(42)
+						}
+						.width(64)
+						.height(64)
+						.borderRadius(20)
+						.backgroundColor(this.accentTint(this.window.themeDark ? 0.18 : 0.14))
+						.border({ width: 0.5, color: this.accentTint(this.window.themeDark ? 0.34 : 0.24) })
+						.justifyContent(FlexAlign.Center)
+						.alignItems(VerticalAlign.Center)
 
-					Text($r('app.string.workspace_welcome_title'))
-						.fontSize(this.nativeFontSize(24))
-						.fontWeight(FontWeight.Bold)
-						.fontColor(this.primaryTextColor())
-						.textAlign(TextAlign.Center)
-					Text($r('app.string.workspace_welcome_sub'))
-						.fontSize(this.nativeFontSize(13.5))
-						.fontColor(this.secondaryTextColor())
-						.textAlign(TextAlign.Center)
+						Text($r('app.string.workspace_welcome_title'))
+							.fontSize(this.nativeFontSize(24))
+							.fontWeight(FontWeight.Bold)
+							.fontColor(this.primaryTextColor())
+							.textAlign(TextAlign.Center)
+						Text($r('app.string.workspace_welcome_sub'))
+							.fontSize(this.nativeFontSize(13.5))
+							.fontColor(this.secondaryTextColor())
+							.textAlign(TextAlign.Center)
+					}
+					.width('100%')
+					.padding({ top: 12, bottom: 4 })
+					.alignItems(HorizontalAlign.Center)
+
+					this.connectLocalRuntimeCard()
+					this.connectMethodGroup()
 				}
 				.width('100%')
-				.padding({ top: 12, bottom: 4 })
-				.alignItems(HorizontalAlign.Center)
-
-				this.connectLocalRuntimeCard()
-				this.connectMethodGroup()
+				.constraintSize({ maxWidth: 580 })
+				.padding({ left: 24, right: 24, top: this.insets().top + 56, bottom: this.insets().bottom + 40 })
 			}
 			.width('100%')
-			.constraintSize({ maxWidth: 580 })
-			.padding({ left: 24, right: 24, top: 56, bottom: 32 })
+			.height('100%')
+			.scrollBar(BarState.Off)
+			.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+			.align(Alignment.Center)
 		}
 		.width('100%')
 		.height('100%')
-		.scrollBar(BarState.Off)
-		.align(Alignment.Center)
+		.linearGradientBlur(34, {
+			fractionStops: [[1, 0], [0.8, 0.05], [0, 0.13]],
+			direction: GradientDirection.Bottom,
+		})
 		.linearGradient({ angle: 180, colors: this.pageBgGradient() })
 	}
 
@@ -8578,17 +8672,40 @@ struct Index {
 					this.sessionPane()
 				}
 				Stack({ alignContent: Alignment.Bottom }) {
-					this.webViewNode()
+					Column() {
+						this.webViewNode()
+					}
+					.width('100%')
+					.height('100%')
+					.linearGradientBlur(28, {
+						fractionStops: [[1, 0], [0.75, 0.035], [0, 0.10]],
+						direction: GradientDirection.Bottom,
+					})
 					if (this.workspaceWelcomeVisible()) {
 						this.workspaceWelcomeStage()
 					}
 					if (this.hActive && this.activeTab === 1 && !this.settingsOpen && !this.workspaceWelcomeVisible()) {
+						Row()
+							.width('100%')
+							.height(this.insets().top + 64)
+							.linearGradient({ angle: 180, colors: this.topScrimStops() })
+							.position({ x: 0, y: 0 })
+							.zIndex(7)
+							.hitTestBehavior(HitTestMode.None)
 						this.nativeSessionHeader()
 					}
 					// Mount the native composer inside the chat pane so it can
 					// never overlap or absorb hit-tests over the wide-mode side
 					// rail (Settings) or draggable session column (+New Session).
 					if (this.cLive && this.activeTab === 1 && !this.settingsOpen) {
+						Row()
+							.width('100%')
+							.height(this.insets().bottom + ((this.tabRowOpen && !this.sideRailOn()) ? BAR_HEIGHT : 8) + 94)
+							.linearGradient({ angle: 180, colors: this.bottomScrimStops() })
+							.position({ x: 0, y: '100%' })
+							.markAnchor({ x: 0, y: '100%' })
+							.zIndex(5)
+							.hitTestBehavior(HitTestMode.None)
 						Column() {
 							this.composerBar()
 						}
