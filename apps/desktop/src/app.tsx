@@ -11945,6 +11945,11 @@ function AppInner(): ReactNode {
 					// `workspace.create` resolves the root on the daemon, so a remote
 					// daemon needs the daemon-side picker rather than the OS dialog.
 					remoteHost={activeRemoteHost}
+					platform={
+						isElectron()
+							? (window as unknown as { electronAPI?: { platform?: string } }).electronAPI?.platform
+							: undefined
+					}
 					location={projectDialog?.location ?? projectLocation}
 					onLocationChange={next => {
 						setProjectLocation(next);

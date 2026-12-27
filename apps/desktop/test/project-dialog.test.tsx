@@ -578,4 +578,48 @@ describe("ProjectDialog location", () => {
 		// far side of an ssh hop to run it in.
 		expect(wsl?.disabled).toBe(true);
 	});
+
+	it("hides the WSL environment radio on macOS and Linux (Orca parity)", async () => {
+		const rpc = {
+			async request<T>(): Promise<T> {
+				return {} as T;
+			},
+		};
+		for (const platform of ["darwin", "linux"] as const) {
+			const { root } = await mount(
+				<ProjectDialog
+					open
+					mode="create"
+					target={{ root: "", name: "", additionalDirs: [] }}
+					rpc={rpc as never}
+					onClose={() => {}}
+					onSaved={() => {}}
+					platform={platform}
+					location={{ location: "local", environment: "system", host: "" }}
+					onLocationChange={() => {}}
+				/>,
+			);
+			const groups = Array.from(document.body.querySelectorAll<HTMLElement>('[role="radiogroup"]'));
+			const radios = Array.from(groups[1]?.querySelectorAll<HTMLButtonElement>('button[role="radio"]') ?? []);
+			expect(radios).toHaveLength(2);
+			root.unmount();
+		}
+		const { root } = await mount(
+			<ProjectDialog
+				open
+				mode="create"
+				target={{ root: "", name: "", additionalDirs: [] }}
+				rpc={rpc as never}
+				onClose={() => {}}
+				onSaved={() => {}}
+				platform="win32"
+				location={{ location: "local", environment: "system", host: "" }}
+				onLocationChange={() => {}}
+			/>,
+		);
+		const groups = Array.from(document.body.querySelectorAll<HTMLElement>('[role="radiogroup"]'));
+		const radios = Array.from(groups[1]?.querySelectorAll<HTMLButtonElement>('button[role="radio"]') ?? []);
+		expect(radios).toHaveLength(3);
+		root.unmount();
+	});
 });

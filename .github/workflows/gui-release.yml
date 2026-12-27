@@ -40,6 +40,8 @@ jobs:
       runs-on: ubuntu-22.04
       outputs:
          matrix: ${{ steps.resolve_matrix.outputs.matrix }}
+         wsl_matrix: ${{ steps.resolve_matrix.outputs.wsl_matrix }}
+         needs_wsl: ${{ steps.resolve_matrix.outputs.needs_wsl }}
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
          - uses: ./.github/actions/bun-install
@@ -78,12 +80,62 @@ jobs:
                 console.error("No matching targets for:", filter);
                 process.exit(1);
               }
+              // Build matching Linux coding-agent tarballs for Windows installers so WSL2 deploys offline.
+              const wslTargets = [];
+              if (include.some(t => t.target_id === "win32-x64")) {
+                wslTargets.push({ os: "ubuntu-22.04", target_id: "linux-x64", native_targets: "linux-x64-baseline", arch: "x64" });
+              }
+              if (include.some(t => t.target_id === "win32-arm64")) {
+                wslTargets.push({ os: "ubuntu-24.04-arm", target_id: "linux-arm64", native_targets: "linux-arm64", arch: "arm64" });
+              }
               fs.appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify({ include })}\n`);
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, `wsl_matrix=${JSON.stringify({ include: wslTargets })}\n`);
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, `needs_wsl=${wslTargets.length > 0}\n`);
               '
+
+   wsl_daemon:
+      name: "WSL daemon: linux-${{ matrix.arch }}"
+      needs: [version_gate]
+      if: ${{ needs.version_gate.outputs.needs_wsl == 'true' }}
+      strategy:
+         fail-fast: false
+         matrix: ${{ fromJson(needs.version_gate.outputs.wsl_matrix) }}
+      runs-on: ${{ matrix.os }}
+      steps:
+         - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+
+         - uses: ./.github/actions/bun-install
+
+         - name: Build Linux native addon (bazel)
+           uses: ./.github/actions/bazel-natives
+           with:
+              targets: ${{ matrix.native_targets }}
+              cache-scope: wsl-daemon-${{ matrix.target_id }}
+
+         - name: Build Linux daemon binary (musepi CLI)
+           working-directory: packages/coding-agent
+           run: bun run build
+
+         - name: Stage WSL offline daemon archive
+           shell: bash
+           run: |
+              set -euo pipefail
+              bun packages/coding-agent/scripts/stage-wsl-daemon.ts \
+                --binary packages/coding-agent/dist/musepi \
+                --arch "${{ matrix.arch }}" \
+                --out apps/desktop/vendor/wsl
+
+         - name: Upload WSL daemon archive
+           uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+           with:
+              name: wsl-daemon-linux-${{ matrix.arch }}
+              path: apps/desktop/vendor/wsl/*
+              if-no-files-found: error
 
    package_desktop:
       name: "MusePi: ${{ matrix.target_id }}"
-      needs: [version_gate]
+      needs: [version_gate, wsl_daemon]
+      if: ${{ !cancelled() && needs.version_gate.result == 'success' && (needs.wsl_daemon.result == 'success' || needs.wsl_daemon.result == 'skipped') }}
       strategy:
          fail-fast: false
          matrix: ${{ fromJson(needs.version_gate.outputs.matrix) }}
@@ -127,6 +179,13 @@ jobs:
            run: |
               bun packages/coding-agent/scripts/stage-desktop-daemon.ts --binary packages/coding-agent/dist/musepi${{ matrix.builder == 'win' && '.exe' || '' }}
               chmod +x apps/desktop/vendor/daemon/musepi${{ matrix.builder == 'win' && '.exe' || '' }}
+
+         - name: Download staged WSL daemon archive (Windows offline WSL2)
+           if: matrix.builder == 'win'
+           uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+           with:
+              name: wsl-daemon-linux-${{ matrix.target_id == 'win32-arm64' && 'arm64' || 'x64' }}
+              path: apps/desktop/vendor/wsl
 
          - name: Build GUI renderer
            working-directory: apps/desktop

@@ -468,6 +468,8 @@ export function ConnectionManager({
 	 * that cannot work is visibly blocked at the point of choosing it instead
 	 * of failing after submit.
 	 */
+	// Hide WSL on macOS/Linux (Orca parity); keep visible when platform is unknown (browser/tests without a host).
+	const showWsl = platform === undefined || platform === "" || isWindowsShell(platform);
 	const transportCards: Array<{
 		kind: "manual" | "ssh" | "docker" | "wsl";
 		label: string;
@@ -506,13 +508,23 @@ export function ConnectionManager({
 							? "ready"
 							: "blocked",
 		},
-		{
-			kind: "wsl",
-			label: t("settings.connectionKindWsl"),
-			hint: t("settings.connectionWslCardHint"),
-			icon: "terminal-box",
-			state: wsl === "idle" ? "ready" : wsl === "checking" ? "checking" : wsl.status === "ok" ? "ready" : "blocked",
-		},
+		...(showWsl
+			? [
+					{
+						kind: "wsl" as const,
+						label: t("settings.connectionKindWsl"),
+						hint: t("settings.connectionWslCardHint"),
+						icon: "terminal-box" as IconName,
+						state: (wsl === "idle"
+							? "ready"
+							: wsl === "checking"
+								? "checking"
+								: wsl.status === "ok"
+									? "ready"
+									: "blocked") as "ready" | "checking" | "blocked",
+					},
+				]
+			: []),
 	];
 
 	/**

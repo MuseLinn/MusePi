@@ -396,6 +396,27 @@ describe("CI runtime and delivery contracts", () => {
 		expect(gui.jobs?.version_gate?.outputs?.matrix).toBe("${{ steps.resolve_matrix.outputs.matrix }}");
 		expect(gui.jobs?.package_desktop?.strategy?.matrix).toBe("${{ fromJson(needs.version_gate.outputs.matrix) }}");
 	});
+
+	it("stages matching Linux WSL daemon archives for Windows desktop releases without polluting publish glob", () => {
+		const gui = readYaml(".github/workflows/gui-release.yml");
+		const wslJob = gui.jobs?.wsl_daemon;
+		expect(wslJob?.needs).toContain("version_gate");
+		expect(wslJob?.if).toContain("needs_wsl");
+		const wslSteps = allSteps(wslJob);
+		expect(wslSteps.some(step => step.uses === "./.github/actions/bun-install")).toBe(true);
+		expect(wslSteps.some(step => step.run?.includes("stage-wsl-daemon.ts"))).toBe(true);
+		const upload = wslSteps.find(step => step.uses?.startsWith("actions/upload-artifact@"));
+		expect(String(upload?.with?.name ?? "")).toContain("wsl-daemon-linux-");
+		expect(String(upload?.with?.name ?? "")).not.toMatch(/^musepi-/);
+
+		const pkgJob = gui.jobs?.package_desktop;
+		expect(pkgJob?.needs).toEqual(expect.arrayContaining(["version_gate", "wsl_daemon"]));
+		expect(String(pkgJob?.if ?? "")).toContain("needs.wsl_daemon.result == 'skipped'");
+		const pkgSteps = allSteps(pkgJob);
+		const download = pkgSteps.find(step => step.uses?.startsWith("actions/download-artifact@"));
+		expect(String(download?.if ?? "")).toContain("matrix.builder == 'win'");
+		expect(download?.with?.path).toBe("apps/desktop/vendor/wsl");
+	});
 });
 
 describe("CI merge gate", () => {

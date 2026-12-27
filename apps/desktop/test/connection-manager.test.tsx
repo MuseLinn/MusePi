@@ -560,10 +560,22 @@ describe("connection manager WSL detection", () => {
 		expect(text(host)).not.toContain(t("settings.connectionWslNone"));
 	});
 
-	test("outside Windows detection is named as inapplicable", async () => {
-		const host = render({ detect: async () => null, platform: "darwin" });
-		await openWsl(host);
-		expect(text(host)).toContain(t("settings.connectionWslNotWindows"));
+	test("outside Windows the WSL transport card is hidden (Orca parity)", async () => {
+		for (const platform of ["darwin", "linux"] as const) {
+			const host = render({ detect: async () => null, platform });
+			const add = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(button =>
+				(button.textContent ?? "").includes(t("settings.addInstance")),
+			);
+			await act(async () => {
+				add?.click();
+			});
+			const labels = Array.from(host.querySelectorAll(".gui-conn-transport-card .gui-conn-transport-label")).map(
+				node => node.textContent ?? "",
+			);
+			expect(labels).not.toContain(t("settings.connectionKindWsl"));
+			expect(labels).toContain(t("settings.connectionKindSsh"));
+			expect(labels).toContain(t("settings.connectionKindDocker"));
+		}
 	});
 });
 

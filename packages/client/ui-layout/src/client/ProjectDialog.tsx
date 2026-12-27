@@ -1,6 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
-import { isElectron, pickDirectory } from "@musepi/client-core/src/lib/electron";
+import { isElectron, pickDirectory, shellPlatform } from "@musepi/client-core/src/lib/electron";
 import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
 import {
 	createProject,
@@ -119,6 +119,7 @@ export function ProjectDialog({
 	onCreateSshTarget,
 	onListRemoteContainers,
 	onAdoptContainer,
+	platform: platformProp,
 }: {
 	open: boolean;
 	mode: "create" | "edit";
@@ -161,6 +162,8 @@ export function ProjectDialog({
 		root: string;
 		additionalDirs: readonly string[];
 	}): Promise<WorkspaceMutationResult>;
+	/** Host OS platform (`"win32" | "darwin" | "linux"`). Defaults to `shellPlatform()`. */
+	platform?: string;
 	/**
 	 * Create and store an ssh instance from the inline form. The shell owns
 	 * target storage (the same write the connection manager uses); the dialog
@@ -691,37 +694,44 @@ export function ProjectDialog({
 						<div className="gui-new-project-field">
 							<div className="gui-new-project-label">{t("settings.instanceEnvironment")}</div>
 							<div className="gui-conn-kinds" role="radiogroup" aria-label={t("settings.instanceEnvironment")}>
-								{(["system", "container", "wsl"] as const).map(environment => {
-									const reachable = !(locationProp.location === "remote" && environment === "wsl");
-									return (
-										<button
-											key={environment}
-											type="button"
-											role="radio"
-											aria-checked={locationProp.environment === environment}
-											disabled={busy || !reachable}
-											title={reachable ? undefined : t("settings.environmentRemoteUnsupported")}
-											className="gui-conn-kind-btn"
-											onClick={() => reachable && onLocationChange({ ...locationProp, environment })}
-										>
-											<Icon
-												name={
-													environment === "wsl"
-														? "terminal-box"
-														: environment === "container"
-															? "stack"
-															: "computer"
-												}
-												className="h-3.5 w-3.5"
-											/>
-											{environment === "system"
-												? t("settings.environmentSystem")
-												: environment === "container"
-													? t("settings.environmentContainer")
-													: t("settings.connectionKindWsl")}
-										</button>
-									);
-								})}
+								{(() => {
+									const resolvedPlatform = (platformProp ?? shellPlatform()).toLowerCase();
+									const showWsl = !resolvedPlatform || resolvedPlatform === "win32";
+									const environments = showWsl
+										? (["system", "container", "wsl"] as const)
+										: (["system", "container"] as const);
+									return environments.map(environment => {
+										const reachable = !(locationProp.location === "remote" && environment === "wsl");
+										return (
+											<button
+												key={environment}
+												type="button"
+												role="radio"
+												aria-checked={locationProp.environment === environment}
+												disabled={busy || !reachable}
+												title={reachable ? undefined : t("settings.environmentRemoteUnsupported")}
+												className="gui-conn-kind-btn"
+												onClick={() => reachable && onLocationChange({ ...locationProp, environment })}
+											>
+												<Icon
+													name={
+														environment === "wsl"
+															? "terminal-box"
+															: environment === "container"
+																? "stack"
+																: "computer"
+													}
+													className="h-3.5 w-3.5"
+												/>
+												{environment === "system"
+													? t("settings.environmentSystem")
+													: environment === "container"
+														? t("settings.environmentContainer")
+														: t("settings.connectionKindWsl")}
+											</button>
+										);
+									});
+								})()}
 							</div>
 							{isRemoteContainer ? (
 								<>
