@@ -705,7 +705,7 @@ export function HeaderBar({
 	 * does nothing is worse than a missing one, so a group is dropped when
 	 * nothing in it survives.
 	 */
-	const visiblePanelGroups = (): typeof PANEL_MENU_GROUPS => {
+	const visiblePanelGroups = useCallback((): typeof PANEL_MENU_GROUPS => {
 		const host = (globalThis as { MusePiCompatHost?: { getForSlot(slot: string): unknown[] } }).MusePiCompatHost;
 		const hasSlot = (slot: string): boolean => (host?.getForSlot(slot) ?? []).length > 0;
 		return PANEL_MENU_GROUPS.map(group =>
@@ -717,7 +717,156 @@ export function HeaderBar({
 				return true;
 			}),
 		).filter(group => group.length > 0);
-	};
+	}, [mobile]);
+
+	const harmonyHeaderBridge = (
+		window as unknown as {
+			harmonyNative?: {
+				setHeaderState?: (json: string) => void;
+			};
+		}
+	).harmonyNative;
+	const nativeHeader = typeof harmonyHeaderBridge?.setHeaderState === "function";
+	const currentLane = currentSession ? laneOf(currentSession) : draftSession ? "code" : "";
+	const canBackHeader = activePanel !== null || Boolean(onToggleSplitSidebar) || innerScreen || Boolean(onBack);
+
+	useEffect(() => {
+		if (!nativeHeader) return;
+		const root = document.documentElement;
+		root.dataset.harmonyNativeHeader = "1";
+		return () => {
+			delete root.dataset.harmonyNativeHeader;
+			harmonyHeaderBridge?.setHeaderState?.(JSON.stringify({ active: false }));
+		};
+	}, [nativeHeader, harmonyHeaderBridge]);
+
+	useEffect(() => {
+		if (!nativeHeader) return;
+		const groups = visiblePanelGroups();
+		const panels: Array<{ id: string; label: string; group: number; active: boolean }> = [];
+		groups.forEach((group, groupIndex) => {
+			for (const entry of group) {
+				panels.push({
+					id: entry.panel,
+					label: t(entry.title),
+					group: groupIndex,
+					active: activePanel === entry.panel || activeInspectorTab === entry.panel,
+				});
+			}
+		});
+		harmonyHeaderBridge?.setHeaderState?.(
+			JSON.stringify({
+				active: true,
+				title,
+				phase,
+				lane: currentLane,
+				readOnly,
+				activePanel: activePanel ?? "",
+				canBack: canBackHeader,
+				isBackToChat: activePanel !== null,
+				isSidebarToggle: Boolean(onToggleSplitSidebar) || innerScreen,
+				sidebarOpen: Boolean(onToggleSplitSidebar ? splitSidebarOpen : railOpen),
+				canSwitch,
+				hasSessions: sessions !== null,
+				hasBot: Boolean(currentBotId),
+				hasFind: focusedSessionId !== null && onToggleFind !== undefined,
+				hasNewSession: sessions !== null && (mobile || focusedSessionId !== null),
+				panels,
+			}),
+		);
+	}, [
+		nativeHeader,
+		harmonyHeaderBridge,
+		visiblePanelGroups,
+		title,
+		phase,
+		currentLane,
+		readOnly,
+		activePanel,
+		activeInspectorTab,
+		canBackHeader,
+		onToggleSplitSidebar,
+		innerScreen,
+		splitSidebarOpen,
+		railOpen,
+		canSwitch,
+		sessions,
+		currentBotId,
+		focusedSessionId,
+		onToggleFind,
+		mobile,
+	]);
+
+	useEffect(() => {
+		if (!nativeHeader) return;
+		const w = window as unknown as {
+			__musepiHeader?: (payload: unknown) => void;
+		};
+		w.__musepiHeader = (payload: unknown): void => {
+			const intent = payload as { type?: string; id?: string } | null;
+			if (!intent) return;
+			if (intent.type === "back") {
+				if (activePanel !== null) onSelectPanel(null);
+				else if (onToggleSplitSidebar) onToggleSplitSidebar();
+				else if (innerScreen) onToggleRail();
+				else onBack?.();
+				return;
+			}
+			if (intent.type === "sessions") {
+				if (canSwitch) openSessionList();
+				return;
+			}
+			if (intent.type === "panel") {
+				const id = (intent.id ?? "") as PeerPanel | "";
+				if (id === "") onSelectPanel(null);
+				else togglePanel(id);
+				return;
+			}
+			if (intent.type === "newSession") {
+				onNewSession();
+				return;
+			}
+			if (intent.type === "find") {
+				if (onToggleFind) {
+					setSheetOpen(false);
+					onToggleFind();
+				}
+				return;
+			}
+			if (intent.type === "botManage") {
+				if (currentBotId) {
+					setSheetOpen(false);
+					setManageOpen(true);
+				}
+				return;
+			}
+			if (intent.type === "settings") {
+				onSelectPanel("settings");
+				return;
+			}
+			if (intent.type === "leave") {
+				onLeave();
+			}
+		};
+		return () => {
+			delete w.__musepiHeader;
+		};
+	}, [
+		nativeHeader,
+		activePanel,
+		onSelectPanel,
+		onToggleSplitSidebar,
+		innerScreen,
+		onToggleRail,
+		onBack,
+		canSwitch,
+		openSessionList,
+		togglePanel,
+		onNewSession,
+		onToggleFind,
+		currentBotId,
+		onLeave,
+	]);
 
 	return (
 		<header className={compactNav ? "sh-header sh-header--compact" : "sh-header"}>

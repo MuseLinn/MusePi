@@ -500,6 +500,13 @@ interface MuseWindowForm {
 	titleButtonsReserve?: number;
 }
 
+/** One switchable model entry pushed from the session host. */
+interface ComposerModelOption {
+	id: string;
+	name: string;
+	provider: string;
+}
+
 /** What the page pushes to paint the native composer bar. */
 interface ComposerStatePayload {
 	live?: boolean;
@@ -508,9 +515,48 @@ interface ComposerStatePayload {
 	canSend?: boolean;
 	streaming?: boolean;
 	attachCount?: number;
+	modelId?: string;
 	modelLabel?: string;
+	modelProvider?: string;
+	contextWindow?: number;
+	thinkingLevel?: string;
+	models?: Array<ComposerModelOption>;
 	/** Voice capture kind: idle / recording / transcribing / setup / error. */
 	voice?: string;
+}
+
+/** One panel menu item pushed from HeaderBar so labels and visibility stay single-sourced. */
+interface HeaderPanelEntry {
+	id: string;
+	label: string;
+	group: number;
+	active: boolean;
+}
+
+/** Mirror of the active session header pushed to the native HarmonyOS glass bar. */
+interface HeaderStatePayload {
+	active?: boolean;
+	title?: string;
+	phase?: string;
+	lane?: string;
+	readOnly?: boolean;
+	activePanel?: string;
+	canBack?: boolean;
+	isBackToChat?: boolean;
+	isSidebarToggle?: boolean;
+	sidebarOpen?: boolean;
+	canSwitch?: boolean;
+	hasSessions?: boolean;
+	hasBot?: boolean;
+	hasFind?: boolean;
+	hasNewSession?: boolean;
+	panels?: Array<HeaderPanelEntry>;
+}
+
+/** One header intent reported back to HeaderBar. */
+interface HeaderIntentPayload {
+	type: string;
+	id: string;
 }
 
 /** One composer intent the bar reports back to the page. */
@@ -552,6 +598,7 @@ interface MuseBridgeObject {	getSystemBars: () => string;
 	getCameraDiagnostics: () => string;
 	setTabBarMaterial: (style: number) => void;
 	setComposerState: (json: string) => void;
+	setHeaderState: (json: string) => void;
 	openPairSheet: () => void;
 	openLinkSheet: () => void;
 	closeConnectSheet: () => void;
@@ -754,6 +801,32 @@ struct Index {
 	@Local cPlaceholder: string = '';
 	@Local cAttach: number = 0;
 	@Local cModel: string = '';
+	@Local cModelId: string = '';
+	@Local cModelProvider: string = '';
+	@Local cContextWindow: number = 0;
+	@Local cThinking: string = 'auto';
+	@Local cModels: Array<ComposerModelOption> = [];
+	@Local modelSheetOpen: boolean = false;
+	@Local modelSearchQuery: string = '';
+	@Local sendEffectTick: number = 0;
+	/** Active session header mirrored for the native HarmonyOS floating glass header. */
+	@Local hActive: boolean = false;
+	@Local hTitle: string = '';
+	@Local hPhase: string = 'idle';
+	@Local hLane: string = '';
+	@Local hReadOnly: boolean = false;
+	@Local hActivePanel: string = '';
+	@Local hCanBack: boolean = false;
+	@Local hIsBackToChat: boolean = false;
+	@Local hIsSidebarToggle: boolean = false;
+	@Local hSidebarOpen: boolean = false;
+	@Local hCanSwitch: boolean = false;
+	@Local hHasSessions: boolean = false;
+	@Local hHasBot: boolean = false;
+	@Local hHasFind: boolean = false;
+	@Local hHasNewSession: boolean = false;
+	@Local hPanels: Array<HeaderPanelEntry> = [];
+	@Local hPanelTick: number = 0;
 	/** Voice capture kind mirrored for the mic button ('' until first push). */
 	@Local cVoice: string = '';
 	@Local nativeVoiceActive: boolean = false;
@@ -3749,9 +3822,9 @@ struct Index {
 			top: this.insets().top + BAR_GAP,
 			bottom: this.insets().bottom + BAR_GAP,
 		})
-		.backgroundBlurStyle(BlurStyle.COMPONENT_THIN, { colorMode: this.blurMode() })
 		.backgroundColor(this.sidebarSurfaceBg())
-		.border({ width: { right: 0.5 }, color: this.dividerColor() })
+		.systemMaterial(this.surfaceMaterial())
+		.border({ width: 0 })
 	}
 
 	/**
@@ -4311,6 +4384,23 @@ struct Index {
 			this.cStreaming = s.streaming === true;
 			this.cAttach = typeof s.attachCount === 'number' ? s.attachCount as number : 0;
 			this.cModel = typeof s.modelLabel === 'string' ? s.modelLabel as string : '';
+			this.cModelId = typeof s.modelId === 'string' ? s.modelId as string : '';
+			this.cModelProvider = typeof s.modelProvider === 'string' ? s.modelProvider as string : '';
+			this.cContextWindow = typeof s.contextWindow === 'number' ? s.contextWindow as number : 0;
+			this.cThinking = typeof s.thinkingLevel === 'string' && s.thinkingLevel !== '' ? s.thinkingLevel as string : 'auto';
+			if (Array.isArray(s.models)) {
+				const parsedModels: Array<ComposerModelOption> = [];
+				for (const item of s.models) {
+					if (item && typeof item.id === 'string' && item.id !== '') {
+						parsedModels.push({
+							id: item.id,
+							name: typeof item.name === 'string' && item.name !== '' ? item.name : item.id,
+							provider: typeof item.provider === 'string' ? item.provider : '',
+						});
+					}
+				}
+				this.cModels = parsedModels;
+			}
 			const voice = typeof s.voice === 'string' ? s.voice as string : '';
 			// First-use setup lives in the web composer's voice card, which
 			// this shell replaces — a mic tap there would otherwise fail
@@ -4410,6 +4500,59 @@ struct Index {
 			if (this.cVoice === 'recording') {
 				this.cVoice = 'idle';
 			}
+		}
+	}
+
+	/** Page → native: mirror active session header chrome for the native glass header bar. */
+	setHeaderState(json: string): void {
+		try {
+			const h = JSON.parse(json) as HeaderStatePayload;
+			this.hActive = h.active === true;
+			if (!this.hActive) {
+				return;
+			}
+			this.hTitle = typeof h.title === 'string' ? h.title : '';
+			this.hPhase = typeof h.phase === 'string' ? h.phase : 'idle';
+			this.hLane = typeof h.lane === 'string' ? h.lane : '';
+			this.hReadOnly = h.readOnly === true;
+			this.hActivePanel = typeof h.activePanel === 'string' ? h.activePanel : '';
+			this.hCanBack = h.canBack === true;
+			this.hIsBackToChat = h.isBackToChat === true;
+			this.hIsSidebarToggle = h.isSidebarToggle === true;
+			this.hSidebarOpen = h.sidebarOpen === true;
+			this.hCanSwitch = h.canSwitch === true;
+			this.hHasSessions = h.hasSessions === true;
+			this.hHasBot = h.hasBot === true;
+			this.hHasFind = h.hasFind === true;
+			this.hHasNewSession = h.hasNewSession === true;
+			if (Array.isArray(h.panels)) {
+				const rows: Array<HeaderPanelEntry> = [];
+				for (const entry of h.panels) {
+					if (entry && typeof entry.id === 'string' && entry.id !== '') {
+						rows.push({
+							id: entry.id,
+							label: typeof entry.label === 'string' && entry.label !== '' ? entry.label : entry.id,
+							group: typeof entry.group === 'number' ? entry.group : 0,
+							active: entry.active === true,
+						});
+					}
+				}
+				this.hPanels = rows;
+			}
+		} catch (e) {
+			console.warn(`[musepi] bad header state: ${JSON.stringify(e)}`);
+		}
+	}
+
+	/** Native → page: dispatch a native header capsule or Menu action to HeaderBar. */
+	private headerIntent(kind: string, id: string): void {
+		const payload: HeaderIntentPayload = { type: kind, id: id };
+		try {
+			this.controller
+				.runJavaScript(`window.__musepiHeader && window.__musepiHeader(${JSON.stringify(payload)})`)
+				.catch(() => {});
+		} catch (e) {
+			console.warn(`[musepi] header intent failed: ${JSON.stringify(e)}`);
 		}
 	}
 
@@ -4557,28 +4700,603 @@ struct Index {
 		return parts.join('');
 	}
 
+	/** Immersive light-sense glass material shared by the floating header capsules and composer. */
+	private chromeGlassMaterial(): uiMaterial.ImmersiveMaterial | undefined {
+		if (this.apiLevel < 26) {
+			return undefined;
+		}
+		return new uiMaterial.ImmersiveMaterial({
+			style: uiMaterial.ImmersiveStyle.REGULAR,
+			materialColor: this.window.themeDark ? '#30FFFFFF' : '#EBFFFFFF',
+			interactive: true,
+			lightEffect: { color: this.window.themeDark ? '#F0C860' : '#C99A2E' },
+			applyShadow: true,
+		});
+	}
+
+	/** Edge flow light controller shared by the active composer capsule (streaming / voice). */
+	private composerSceneController: HdsSceneController = new HdsSceneController()
+		.setSceneParams({
+			backgroundMaskColors: [Color.Transparent, Color.Transparent],
+			firstEdgeFlowLight: {
+				startPos: 0,
+				endPos: 0.48,
+				color: '#E8C070',
+			},
+			secondEdgeFlowLight: {
+				startPos: 0.52,
+				endPos: 1.0,
+				color: '#7EA6E8',
+			},
+		});
+
+	private thinkingLabelRes(level: string): Resource {
+		switch (level) {
+			case 'off': return $r('app.string.composer_thinking_off');
+			case 'minimal': return $r('app.string.composer_thinking_minimal');
+			case 'low': return $r('app.string.composer_thinking_low');
+			case 'medium': return $r('app.string.composer_thinking_medium');
+			case 'high': return $r('app.string.composer_thinking_high');
+			case 'xhigh': return $r('app.string.composer_thinking_xhigh');
+			case 'max': return $r('app.string.composer_thinking_max');
+			default: return $r('app.string.composer_thinking_auto');
+		}
+	}
+
+	private thinkingEnergyPercent(level: string): string {
+		switch (level) {
+			case 'off': return '8%';
+			case 'minimal': return '22%';
+			case 'low': return '36%';
+			case 'medium': return '52%';
+			case 'high': return '68%';
+			case 'xhigh': return '84%';
+			case 'max': return '100%';
+			default: return '60%';
+		}
+	}
+
+	private thinkingRungs(): Array<string> {
+		return ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'auto'];
+	}
+
+	private filteredModels(): Array<ComposerModelOption> {
+		const q = this.modelSearchQuery.trim().toLowerCase();
+		if (q === '') {
+			return this.cModels;
+		}
+		return this.cModels.filter((option: ComposerModelOption): boolean =>
+			option.name.toLowerCase().includes(q) ||
+			option.id.toLowerCase().includes(q) ||
+			option.provider.toLowerCase().includes(q));
+	}
+
+	private panelSymbolFor(panelId: string): Resource {
+		switch (panelId) {
+			case 'board': return $r('sys.symbol.square_stack_3d_fill');
+			case 'scheduled': return $r('sys.symbol.bell_fill');
+			case 'files': return $r('sys.symbol.doc_text_fill');
+			case 'changes': return $r('sys.symbol.doc_text_on_doc_text');
+			case 'agents': return $r('sys.symbol.robot');
+			case 'utilities': return $r('sys.symbol.wrench_and_screwdriver_fill');
+			case 'marketplace': return $r('sys.symbol.wand_and_stars');
+			case 'voice': return $r('sys.symbol.waveform');
+			case 'settings': return $r('sys.symbol.gearshape');
+			default: return $r('sys.symbol.circle');
+		}
+	}
+
+	private laneBadgeRes(lane: string): Resource | undefined {
+		if (lane === 'code') return $r('app.string.header_lane_code');
+		if (lane === 'bot') return $r('app.string.header_lane_bot');
+		if (lane === 'group') return $r('app.string.header_lane_group');
+		return undefined;
+	}
+
+	private headerStatusColor(): string {
+		if (this.hPhase === 'live') return '#16A34A';
+		if (this.hPhase === 'connecting' || this.hPhase === 'reconnecting') return '#D9A441';
+		return this.window.themeDark ? '#706C76' : '#A19CA6';
+	}
+
+	private modelSheetOptions(): SheetOptions {
+		const centred = this.sheetCentred();
+		const options: SheetOptions = {
+			preferType: centred ? SheetType.CENTER : SheetType.BOTTOM,
+			height: centred ? 560 : SheetSize.MEDIUM,
+			width: centred ? 520 : undefined,
+			title: { title: $r('app.string.composer_model_picker_title') },
+			dragBar: !centred,
+			showClose: true,
+			maskColor: '#66000000',
+			backgroundColor: this.apiLevel >= 26 ? Color.Transparent : (this.window.themeDark ? '#1C1A20' : '#FFFFFF'),
+			systemMaterial: this.sheetMaterial(),
+			onDisappear: () => {
+				this.modelSheetOpen = false;
+				this.modelSearchQuery = '';
+			},
+		};
+		if (this.apiLevel >= 14) {
+			options.enableHoverMode = true;
+			options.hoverModeArea = HoverModeAreaType.BOTTOM_SCREEN;
+		}
+		options.keyboardAvoidMode = SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE;
+		return options;
+	}
+
+	private panelGroupIds(): Array<number> {
+		const groups: Array<number> = [];
+		for (const item of this.hPanels) {
+			if (groups.indexOf(item.group) < 0) {
+				groups.push(item.group);
+			}
+		}
+		return groups;
+	}
+
+	private panelsInGroup(groupId: number): Array<HeaderPanelEntry> {
+		return this.hPanels.filter((item: HeaderPanelEntry): boolean => item.group === groupId);
+	}
+
+	@Builder
+	headerPanelsMenu() {
+		Menu() {
+			ForEach(this.panelGroupIds(), (groupId: number) => {
+				MenuItemGroup() {
+					ForEach(this.panelsInGroup(groupId), (entry: HeaderPanelEntry) => {
+						MenuItem({
+							content: entry.label,
+							symbolStartIcon: new SymbolGlyphModifier(this.panelSymbolFor(entry.id))
+								.fontColor([entry.active ? this.activeAccentHex() : this.primaryTextColor()]),
+							symbolEndIcon: entry.active
+								? new SymbolGlyphModifier($r('sys.symbol.checkmark')).fontColor([this.activeAccentHex()])
+								: undefined,
+						})
+							.onClick(() => {
+								triggerHaptic('select');
+								this.headerIntent('panel', entry.id);
+							})
+					}, (entry: HeaderPanelEntry) => `${entry.id}|${entry.active ? '1' : '0'}|${entry.label}`)
+				}
+			}, (groupId: number) => `g-${groupId}`)
+		}
+		.radius(20)
+	}
+
+	@Builder
+	headerMoreMenu() {
+		Menu() {
+			if (this.hHasNewSession) {
+				MenuItem({
+					content: $r('app.string.sessions_new'),
+					symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.square_and_pencil'))
+						.fontColor([this.primaryTextColor()]),
+				})
+					.onClick(() => {
+						triggerHaptic('select');
+						this.headerIntent('newSession', '');
+					})
+			}
+			if (this.hHasBot) {
+				MenuItem({
+					content: $r('app.string.header_bot_manage'),
+					symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.person_crop_circle_fill'))
+						.fontColor([this.primaryTextColor()]),
+				})
+					.onClick(() => {
+						triggerHaptic('select');
+						this.headerIntent('botManage', '');
+					})
+			}
+			if (this.hHasFind) {
+				MenuItem({
+					content: $r('app.string.header_find_in_chat'),
+					symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.magnifyingglass'))
+						.fontColor([this.primaryTextColor()]),
+				})
+					.onClick(() => {
+						triggerHaptic('select');
+						this.headerIntent('find', '');
+					})
+			}
+			MenuItem({
+				content: $r('app.string.sessions_settings'),
+				symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.gearshape'))
+					.fontColor([this.primaryTextColor()]),
+			})
+				.onClick(() => {
+					triggerHaptic('select');
+					this.headerIntent('settings', '');
+				})
+			MenuItem({
+				content: $r('app.string.header_leave_session'),
+				symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.xmark'))
+					.fontColor([this.errorColor()]),
+			})
+				.onClick(() => {
+					triggerHaptic('warning');
+					this.headerIntent('leave', '');
+				})
+		}
+		.radius(20)
+	}
+
+	/** Floating HarmonyOS-native glass session header replacing WebView `.sh-header`.
+	 *  Clears PC/freeform window buttons (`titleButtonsReserve`), uses zero horizontal
+	 *  scrim strips or inner vertical borders, and hosts native ArkUI Menus. */
+	@Builder
+	nativeSessionHeader() {
+		Row({ space: 10 }) {
+			// Left floating glass capsule: navigation + session title + lane + read-only
+			Row({ space: 8 }) {
+				if (this.hCanBack) {
+					Button({ type: ButtonType.Circle }) {
+						SymbolGlyph(this.hIsBackToChat
+							? $r('sys.symbol.message_fill')
+							: (this.hIsSidebarToggle ? $r('sys.symbol.desktop') : $r('sys.symbol.chevron_right')))
+							.fontSize(this.nativeFontSize(15))
+							.fontColor([this.hIsSidebarToggle && this.hSidebarOpen ? this.activeAccentHex() : this.primaryTextColor()])
+							.renderingStrategy(SymbolRenderingStrategy.SINGLE)
+							.rotate({ angle: (!this.hIsBackToChat && !this.hIsSidebarToggle) ? 180 : 0 })
+					}
+					.width(34)
+					.height(34)
+					.backgroundColor(Color.Transparent)
+					.accessibilityText(this.hIsBackToChat ? $r('app.string.header_back_chat') : $r('app.string.settings_back'))
+					.stateStyles({ pressed: { .scale({ x: 0.92, y: 0.92 }).opacity(0.75) } })
+					.animation({ duration: 180, curve: curves.springMotion(0.32, 0.8) })
+					.onClick(() => {
+						triggerHaptic('select');
+						this.headerIntent('back', '');
+					})
+				}
+
+				Row({ space: 6 }) {
+					Row()
+						.width(7)
+						.height(7)
+						.borderRadius(4)
+						.backgroundColor(this.headerStatusColor())
+					Text(this.hTitle !== '' ? this.hTitle : $r('app.string.sessions_title'))
+						.fontSize(this.nativeFontSize(14.5))
+						.fontWeight(FontWeight.Medium)
+						.fontColor(this.primaryTextColor())
+						.maxLines(1)
+						.textOverflow({ overflow: TextOverflow.Ellipsis })
+						.constraintSize({ maxWidth: 220 })
+					if (this.laneBadgeRes(this.hLane) !== undefined) {
+						Text(this.laneBadgeRes(this.hLane)!)
+							.fontSize(this.nativeFontSize(10.5))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.activeAccentHex())
+							.padding({ left: 7, right: 7, top: 2, bottom: 2 })
+							.borderRadius(999)
+							.backgroundColor(this.accentTint(this.window.themeDark ? 0.22 : 0.14))
+					}
+					if (this.hReadOnly) {
+						Text($r('app.string.header_readonly'))
+							.fontSize(this.nativeFontSize(10.5))
+							.fontColor(this.secondaryTextColor())
+							.padding({ left: 7, right: 7, top: 2, bottom: 2 })
+							.borderRadius(999)
+							.backgroundColor(this.chipBg())
+					}
+					if (this.hCanSwitch) {
+						SymbolGlyph($r('sys.symbol.chevron_down'))
+							.fontSize(this.nativeFontSize(11))
+							.fontColor([this.secondaryTextColor()])
+					}
+				}
+				.height(34)
+				.padding({ left: this.hCanBack ? 2 : 10, right: 10 })
+				.alignItems(VerticalAlign.Center)
+				.stateStyles({ pressed: { .scale({ x: 0.97, y: 0.97 }).opacity(0.8) } })
+				.animation({ duration: 180, curve: curves.springMotion(0.32, 0.8) })
+				.onClick(() => {
+					if (this.hCanSwitch) {
+						triggerHaptic('select');
+						this.headerIntent('sessions', '');
+					}
+				})
+			}
+			.height(42)
+			.padding({ left: 4, right: 4 })
+			.borderRadius(21)
+			.backgroundColor(this.apiLevel >= 26 ? Color.Transparent : this.sidebarSurfaceBg())
+			.systemMaterial(this.chromeGlassMaterial())
+			.border({
+				width: 0.5,
+				color: this.window.themeDark ? '#33FFFFFF' : '#14000000',
+			})
+			.shadow({
+				radius: 14,
+				color: this.window.themeDark ? '#4D000000' : '#14000000',
+				offsetY: 3,
+			})
+			.hitTestBehavior(HitTestMode.Default)
+
+			Blank()
+				.hitTestBehavior(HitTestMode.None)
+
+			// Right floating glass capsule: Panels Menu + More Menu (zero hard inner dividers)
+			Row({ space: 2 }) {
+				Button({ type: ButtonType.Circle }) {
+					SymbolGlyph($r('sys.symbol.square_stack_3d_fill'))
+						.fontSize(this.nativeFontSize(16))
+						.fontColor([this.hActivePanel !== '' ? this.activeAccentHex() : this.primaryTextColor()])
+						.renderingStrategy(SymbolRenderingStrategy.SINGLE)
+						.symbolEffect(
+							new BounceSymbolEffect(EffectScope.WHOLE, EffectDirection.UP),
+							this.hPanelTick,
+						)
+				}
+				.width(34)
+				.height(34)
+				.backgroundColor(this.hActivePanel !== '' ? this.accentTint(0.16) : Color.Transparent)
+				.accessibilityText($r('app.string.header_panels_menu'))
+				.stateStyles({ pressed: { .scale({ x: 0.92, y: 0.92 }).opacity(0.75) } })
+				.animation({ duration: 180, curve: curves.springMotion(0.32, 0.8) })
+				.bindMenu(this.headerPanelsMenu())
+				.onClick(() => {
+					this.hPanelTick++;
+					triggerHaptic('select');
+				})
+
+				Button({ type: ButtonType.Circle }) {
+					Row({ space: 3 }) {
+						Row()
+							.width(3.5)
+							.height(3.5)
+							.borderRadius(2)
+							.backgroundColor(this.primaryTextColor())
+						Row()
+							.width(3.5)
+							.height(3.5)
+							.borderRadius(2)
+							.backgroundColor(this.primaryTextColor())
+						Row()
+							.width(3.5)
+							.height(3.5)
+							.borderRadius(2)
+							.backgroundColor(this.primaryTextColor())
+					}
+					.alignItems(VerticalAlign.Center)
+					.justifyContent(FlexAlign.Center)
+				}
+				.width(34)
+				.height(34)
+				.backgroundColor(Color.Transparent)
+				.accessibilityText($r('app.string.header_more_menu'))
+				.stateStyles({ pressed: { .scale({ x: 0.92, y: 0.92 }).opacity(0.75) } })
+				.animation({ duration: 180, curve: curves.springMotion(0.32, 0.8) })
+				.bindMenu(this.headerMoreMenu())
+				.onClick(() => {
+					triggerHaptic('select');
+				})
+			}
+			.height(42)
+			.padding({ left: 4, right: 4 })
+			.borderRadius(21)
+			.backgroundColor(this.apiLevel >= 26 ? Color.Transparent : this.sidebarSurfaceBg())
+			.systemMaterial(this.chromeGlassMaterial())
+			.border({
+				width: 0.5,
+				color: this.window.themeDark ? '#33FFFFFF' : '#14000000',
+			})
+			.shadow({
+				radius: 14,
+				color: this.window.themeDark ? '#4D000000' : '#14000000',
+				offsetY: 3,
+			})
+			.hitTestBehavior(HitTestMode.Default)
+		}
+		.width('100%')
+		.padding({
+			left: 14,
+			right: 14 + this.titleButtonsReserve(),
+			top: this.insets().top + 6,
+			bottom: 6,
+		})
+		.alignItems(VerticalAlign.Center)
+		.position({ x: 0, y: 0 })
+		.zIndex(8)
+		.hitTestBehavior(HitTestMode.Transparent)
+	}
+
+	/** Native HarmonyOS Model & Thinking Picker Sheet (immersive glass `bindSheet`). */
+	@Builder
+	modelThinkingSheetBody() {
+		Column({ space: 14 }) {
+			if (this.cModel !== '' || this.cModelId !== '') {
+				Row({ space: 12 }) {
+					Row() {
+						SymbolGlyph($r('sys.symbol.wand_and_stars'))
+							.fontSize(this.nativeFontSize(18))
+							.fontColor([this.activeAccentHex()])
+					}
+					.width(40)
+					.height(40)
+					.borderRadius(12)
+					.backgroundColor(this.accentTint(this.window.themeDark ? 0.2 : 0.14))
+					.justifyContent(FlexAlign.Center)
+					.alignItems(VerticalAlign.Center)
+
+					Column({ space: 2 }) {
+						Text(this.cModel !== '' ? this.cModel : this.cModelId)
+							.fontSize(this.nativeFontSize(15))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.primaryTextColor())
+							.maxLines(1)
+							.textOverflow({ overflow: TextOverflow.Ellipsis })
+						Text(this.cContextWindow > 0
+							? `${this.cModelProvider} · ${Math.round(this.cContextWindow / 1000)}K`
+							: this.cModelProvider)
+							.fontSize(this.nativeFontSize(12))
+							.fontColor(this.secondaryTextColor())
+							.maxLines(1)
+					}
+					.layoutWeight(1)
+					.alignItems(HorizontalAlign.Start)
+				}
+				.width('100%')
+				.padding(12)
+				.borderRadius(16)
+				.backgroundColor(this.chipBg())
+			}
+
+			// Thinking ladder with smooth animated energy bar
+			Column({ space: 8 }) {
+				Row() {
+					Text($r('app.string.composer_thinking_section'))
+						.fontSize(this.nativeFontSize(12.5))
+						.fontWeight(FontWeight.Medium)
+						.fontColor(this.secondaryTextColor())
+					Blank()
+					Text(this.thinkingLabelRes(this.cThinking))
+						.fontSize(this.nativeFontSize(12))
+						.fontWeight(FontWeight.Medium)
+						.fontColor(this.activeAccentHex())
+				}
+				.width('100%')
+
+				Stack({ alignContent: Alignment.Start }) {
+					Row()
+						.width('100%')
+						.height(5)
+						.borderRadius(3)
+						.backgroundColor(this.window.themeDark ? '#24FFFFFF' : '#14000000')
+					Row()
+						.width(this.thinkingEnergyPercent(this.cThinking))
+						.height(5)
+						.borderRadius(3)
+						.backgroundColor(this.activeAccentHex())
+						.animation({ duration: 240, curve: curves.springMotion(0.35, 0.85) })
+				}
+				.width('100%')
+
+				Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
+					ForEach(this.thinkingRungs(), (level: string) => {
+						Button({ type: ButtonType.Capsule }) {
+							Text(this.thinkingLabelRes(level))
+								.fontSize(this.nativeFontSize(12.5))
+								.fontWeight(this.cThinking === level ? FontWeight.Medium : FontWeight.Normal)
+								.fontColor(this.cThinking === level ? this.inkOnAccent() : this.primaryTextColor())
+						}
+						.height(32)
+						.padding({ left: 12, right: 12 })
+						.margin({ right: 6, bottom: 6 })
+						.backgroundColor(this.cThinking === level ? this.activeAccentHex() : this.chipBg())
+						.stateStyles({ pressed: { .scale({ x: 0.94, y: 0.94 }) } })
+						.animation({ duration: 180, curve: curves.springMotion(0.3, 0.78) })
+						.onClick(() => {
+							triggerHaptic('select');
+							this.getUIContext().animateTo({ duration: 220, curve: curves.springMotion(0.32, 0.82) }, () => {
+								this.cThinking = level;
+							});
+							this.composerIntent('thinking', level);
+							this.modelSheetOpen = false;
+						})
+					}, (level: string) => level)
+				}
+				.width('100%')
+			}
+			.width('100%')
+
+			// Model list
+			Text($r('app.string.composer_model_switch_section'))
+				.fontSize(this.nativeFontSize(12.5))
+				.fontWeight(FontWeight.Medium)
+				.fontColor(this.secondaryTextColor())
+				.width('100%')
+
+			if (this.cModels.length > 6) {
+				TextInput({ text: this.modelSearchQuery, placeholder: $r('app.string.composer_model_search') })
+					.width('100%')
+					.height(38)
+					.borderRadius(12)
+					.padding({ left: 12, right: 12 })
+					.fontSize(this.nativeFontSize(13.5))
+					.fontColor(this.primaryTextColor())
+					.placeholderColor(this.secondaryTextColor())
+					.backgroundColor(this.chipBg())
+					.onChange((val: string) => {
+						this.modelSearchQuery = val;
+					})
+			}
+
+			if (this.cModels.length === 0) {
+				Text($r('app.string.composer_model_empty'))
+					.fontSize(this.nativeFontSize(13))
+					.fontColor(this.secondaryTextColor())
+					.width('100%')
+					.padding({ top: 18, bottom: 18 })
+					.textAlign(TextAlign.Center)
+			} else {
+				List({ space: 4 }) {
+					ForEach(this.filteredModels(), (option: ComposerModelOption) => {
+						ListItem() {
+							Row({ space: 10 }) {
+								Column({ space: 2 }) {
+									Text(option.name)
+										.fontSize(this.nativeFontSize(14))
+										.fontWeight(this.cModelId === option.id ? FontWeight.Medium : FontWeight.Normal)
+										.fontColor(this.primaryTextColor())
+										.maxLines(1)
+										.textOverflow({ overflow: TextOverflow.Ellipsis })
+									Text(option.provider)
+										.fontSize(this.nativeFontSize(11.5))
+										.fontColor(this.secondaryTextColor())
+										.maxLines(1)
+								}
+								.layoutWeight(1)
+								.alignItems(HorizontalAlign.Start)
+
+								if (this.cModelId === option.id) {
+									SymbolGlyph($r('sys.symbol.checkmark'))
+										.fontSize(this.nativeFontSize(16))
+										.fontColor([this.activeAccentHex()])
+								}
+							}
+							.width('100%')
+							.padding({ left: 12, right: 12, top: 10, bottom: 10 })
+							.borderRadius(14)
+							.backgroundColor(this.cModelId === option.id ? this.accentTint(this.window.themeDark ? 0.18 : 0.11) : Color.Transparent)
+							.stateStyles({ pressed: { .scale({ x: 0.98, y: 0.98 }).opacity(0.85) } })
+							.animation({ duration: 160, curve: curves.springMotion(0.32, 0.85) })
+							.onClick(() => {
+								triggerHaptic('select');
+								this.cModelId = option.id;
+								this.cModel = option.name;
+								this.cModelProvider = option.provider;
+								this.composerIntent('model', option.id);
+								this.modelSheetOpen = false;
+							})
+						}
+					}, (option: ComposerModelOption) => option.id)
+				}
+				.width('100%')
+				.layoutWeight(1)
+				.scrollBar(BarState.Off)
+			}
+		}
+		.width('100%')
+		.height('100%')
+		.padding({ left: 16, right: 16, top: 6, bottom: 16 })
+		.alignItems(HorizontalAlign.Start)
+	}
+
 	/**
-	 * The native composer bar.
-	 *
-	 * A text field, a send/stop control and the attachment count. The point of
-	 * moving this out of the WebView is geometry: it sits in the SAME row as
-	 * the tab bar, so the two can be one capsule that collapses and expands
-	 * instead of a native bar stacked under a WebView-drawn composer.
+	 * Native immersive light-sense composer bar (`ImmersiveMaterial` + active
+	 * `HdsVisualComponent` edge flow light + model/thinking picker + CoreSpeechKit
+	 * mic + spring-animated send/stop).
 	 */
 	@Builder
 	composerBar() {
-		Row({ space: 8 }) {
-			// One row, two owners. Collapsed: the tabs are a chip and the input
-			// takes the width. Expanded: the tab bar is out and the input is a
-			// chip that brings it back. Every tap here only flips `tabRowOpen`
-			// — the bar and the field share the same row, so they can never
-			// disagree about where the other one is. From `lg` up the side
-			// rail owns navigation instead, so neither chip renders and
-			// the input always takes the row.
-			if (!this.tabRowOpen && !this.sideRailOn()) {
+		if (!this.tabRowOpen && !this.sideRailOn()) {
+			Row({ space: 8 }) {
 				Button() {
 					SymbolGlyph(this.tabSymbolFor(this.activeTab, true))
-						.fontSize(this.nativeFontSize(21))
+						.fontSize(this.nativeFontSize(20))
 						.fontColor([this.activeAccentHex()])
 						.renderingStrategy(SymbolRenderingStrategy.SINGLE)
 						.symbolEffect(
@@ -4586,131 +5304,250 @@ struct Index {
 							this.tabEffectTrigger(this.activeTab),
 						)
 				}
-				.width(40)
-				.height(40)
-				.borderRadius(20)
-				.backgroundColor(this.window.themeDark ? '#1FFFFFFF' : '#0F000000')
+				.width(44)
+				.height(44)
+				.borderRadius(22)
+				.backgroundColor(this.apiLevel >= 26 ? Color.Transparent : this.sidebarSurfaceBg())
+				.systemMaterial(this.chromeGlassMaterial())
 				.accessibilityText($r('app.string.tab_chat'))
 				.onClick(() => {
-					this.getUIContext().animateTo({ duration: 220, curve: Curve.FastOutSlowIn }, () => {
+					this.getUIContext().animateTo({ duration: 220, curve: curves.springMotion(0.32, 0.8) }, () => {
 						this.tabRowOpen = true;
 					});
 				})
-			}
 
-			if (this.tabRowOpen && !this.sideRailOn()) {
-				// The input, collapsed. It stays a control rather than
-				// disappearing, so the row never loses its anchor and the way
-				// back is the same place the way out was.
+				this.composerGlassCard()
+			}
+			.width('100%')
+			.padding({ left: 12, right: 12, bottom: 6 })
+			.alignItems(VerticalAlign.Bottom)
+		} else if (this.tabRowOpen && !this.sideRailOn()) {
+			Row({ space: 8 }) {
 				Button() {
 					Text(this.cDraft !== '' ? this.cDraft : this.cPlaceholder)
-						.fontSize(this.nativeFontSize(15))
-						.fontColor(this.cDraft !== '' ? (this.window.themeDark ? '#F2F1F3' : '#1B1A1D')
-							: this.tabIdleColor())
+						.fontSize(this.nativeFontSize(14.5))
+						.fontColor(this.cDraft !== '' ? this.primaryTextColor() : this.tabIdleColor())
 						.maxLines(1)
 						.textOverflow({ overflow: TextOverflow.Ellipsis })
 						.layoutWeight(1)
 						.textAlign(TextAlign.Start)
 				}
 				.layoutWeight(1)
-				.height(40)
-				.borderRadius(20)
+				.height(42)
+				.borderRadius(21)
 				.padding({ left: 14, right: 14 })
-				.backgroundColor(this.window.themeDark ? '#1FFFFFFF' : '#0F000000')
+				.backgroundColor(this.apiLevel >= 26 ? Color.Transparent : this.sidebarSurfaceBg())
+				.systemMaterial(this.chromeGlassMaterial())
 				.onClick(() => {
-					this.getUIContext().animateTo({ duration: 220, curve: Curve.FastOutSlowIn }, () => {
+					this.getUIContext().animateTo({ duration: 220, curve: curves.springMotion(0.32, 0.8) }, () => {
 						this.tabRowOpen = false;
 					});
 				})
-			} else {
-				// Attach: the shell presents the system picker itself (see
-				// presentAttachPicker for why the page's file input cannot
-				// be used from here) and pushes the picks back as Files;
-				// they land through the page's own addFiles chain — preview
-				// chips above the native bar, count badge here.
-				Button() {
-					Image($r('app.media.composer_attach'))
-						.width(20)
-						.height(20)
-						.fillColor(this.tabIdleColor())
-				}
-				.width(40)
-				.height(40)
-				.borderRadius(20)
-				.backgroundColor(this.window.themeDark ? '#1FFFFFFF' : '#0F000000')
-				.accessibilityText($r('app.string.composer_attach_a11y'))
-				.onClick(() => {
-					this.tapHaptic();
-					void this.presentAttachPicker();
-				})
-				if (this.cAttach > 0) {
-					Text(`+${this.cAttach}`)
-						.fontSize(this.nativeFontSize(12))
-						.fontColor(this.tabIdleColor())
-						.padding({ left: 8, right: 8, top: 4, bottom: 4 })
-						.borderRadius(10)
-						.backgroundColor(this.window.themeDark ? '#1FFFFFFF' : '#0F000000')
-				}
-				TextInput({ text: this.cDraft, placeholder: this.cPlaceholder })
-					.layoutWeight(1)
-					.fontSize(this.nativeFontSize(15))
-					.fontColor(this.window.themeDark ? '#F2F1F3' : '#1B1A1D')
-					.placeholderColor(this.window.themeDark ? '#8E8A93' : '#9C9AA1')
-					.placeholderFont({ size: this.nativeFontSize(15) })
-					.backgroundColor(this.window.themeDark ? '#1FFFFFFF' : '#0F000000')
-					.borderRadius(20)
-					.height(40)
-					.padding({ left: 14, right: 14 })
-					.onChange((value: string) => {
-						this.cDraft = value;
-						this.composerIntent('draft', value);
-					})
-				// Voice toggle: the web composer's mic is hidden with the
-				// rest of its chrome on this shell, so without this button
-				// voice input is unreachable from the native bar. Recording
-				// paints the mic in the error colour; transcribing/setup/
-				// error disable it (their surfaces are the web composer's —
-				// the setup case announces itself with a toast on entry).
-				Button() {
-					Image($r('app.media.composer_mic'))
-						.width(20)
-						.height(20)
-						.fillColor((this.nativeVoiceActive || this.cVoice === 'recording') ? this.errorColor() : this.tabIdleColor())
-				}
-				.width(40)
-				.height(40)
-				.borderRadius(20)
-				.backgroundColor(this.window.themeDark ? '#1FFFFFFF' : '#0F000000')
-				.enabled(this.nativeVoiceActive || this.composerAsr.isCapabilityAvailable() || this.cVoice === 'idle' || this.cVoice === 'recording')
-				.opacity((this.nativeVoiceActive || this.composerAsr.isCapabilityAvailable() || this.cVoice === 'idle' || this.cVoice === 'recording') ? 1 : 0.4)
-				.accessibilityText($r('app.string.composer_voice_a11y'))
-				.onClick(() => {
-					this.tapHaptic();
-					void this.toggleComposerVoice();
-				})
-				// Send / stop: the same affordance the web composer has, so the
-				// thumb never has to learn a second position.
-				Button() {
-					if (this.cStreaming) {
-						Text('■').fontSize(this.nativeFontSize(14)).fontColor(this.inkOnAccent())
-					} else {
-						Text('↑').fontSize(this.nativeFontSize(18)).fontColor(this.inkOnAccent())
-					}
-				}
-				.width(40)
-				.height(40)
-				.borderRadius(20)
-				.backgroundColor(this.activeAccentHex())
-				.enabled(this.cStreaming ? true : this.cCanSend)
-				.opacity(this.cStreaming ? 1 : (this.cCanSend ? 1 : 0.4))
-				.onClick(() => {
-					this.tapHaptic();
-					this.composerIntent(this.cStreaming ? 'stop' : 'send', this.cDraft);
-				})
 			}
+			.width('100%')
+			.padding({ left: 12, right: 12, bottom: 6 })
+		} else {
+			Row() {
+				this.composerGlassCard()
+			}
+			.width('100%')
+			.constraintSize({ maxWidth: 860 })
+			.padding({ left: 14, right: 14, bottom: 6 })
 		}
-		.width('100%')
-		.padding({ left: 12, right: 12, top: 8, bottom: 8 })
+	}
+
+	@Builder
+	composerGlassCard() {
+		Stack({ alignContent: Alignment.Center }) {
+			// Active edge flow light communicates live streaming or voice capture state.
+			if (this.apiLevel >= 20 && (this.cStreaming || this.nativeVoiceActive)) {
+				HdsVisualComponent()
+					.scene(HdsSceneType.DUAL_EDGE_FLOW_LIGHT_WITH_BACKGROUND_MASK, this.composerSceneController)
+					.width('100%')
+					.height('100%')
+					.borderRadius(24)
+					.clip(true)
+					.hitTestBehavior(HitTestMode.None)
+			}
+
+			Column({ space: 4 }) {
+				// Top control strip: Model + Thinking chip, attachments, live voice indicator
+				Row({ space: 6 }) {
+					Button({ type: ButtonType.Capsule }) {
+						Row({ space: 4 }) {
+							SymbolGlyph($r('sys.symbol.wand_and_stars'))
+								.fontSize(this.nativeFontSize(12))
+								.fontColor([this.activeAccentHex()])
+							Text(this.cModel !== '' ? this.cModel : $r('app.string.composer_model_select'))
+								.fontSize(this.nativeFontSize(12))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.primaryTextColor())
+								.maxLines(1)
+								.textOverflow({ overflow: TextOverflow.Ellipsis })
+								.constraintSize({ maxWidth: 168 })
+							Text('·')
+								.fontSize(this.nativeFontSize(12))
+								.fontColor(this.secondaryTextColor())
+							Text(this.thinkingLabelRes(this.cThinking))
+								.fontSize(this.nativeFontSize(11.5))
+								.fontColor(this.secondaryTextColor())
+								.maxLines(1)
+							SymbolGlyph($r('sys.symbol.chevron_down'))
+								.fontSize(this.nativeFontSize(10))
+								.fontColor([this.secondaryTextColor()])
+						}
+						.alignItems(VerticalAlign.Center)
+					}
+					.height(26)
+					.padding({ left: 9, right: 8 })
+					.backgroundColor(this.window.themeDark ? '#1AFFFFFF' : '#0B000000')
+					.stateStyles({ pressed: { .scale({ x: 0.96, y: 0.96 }).opacity(0.8) } })
+					.animation({ duration: 160, curve: curves.springMotion(0.32, 0.8) })
+					.onClick(() => {
+						triggerHaptic('select');
+						this.modelSearchQuery = '';
+						this.modelSheetOpen = true;
+					})
+
+					if (this.cAttach > 0) {
+						Text(`+${this.cAttach}`)
+							.fontSize(this.nativeFontSize(11.5))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.activeAccentHex())
+							.padding({ left: 8, right: 8, top: 3, bottom: 3 })
+							.borderRadius(999)
+							.backgroundColor(this.accentTint(this.window.themeDark ? 0.2 : 0.12))
+					}
+
+					if (this.nativeVoiceActive || this.cVoice === 'recording') {
+						Row({ space: 4 }) {
+							SymbolGlyph($r('sys.symbol.waveform'))
+								.fontSize(this.nativeFontSize(12))
+								.fontColor([this.errorColor()])
+							Text($r('app.string.composer_voice_listening'))
+								.fontSize(this.nativeFontSize(11.5))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.errorColor())
+						}
+						.padding({ left: 8, right: 8, top: 3, bottom: 3 })
+						.borderRadius(999)
+						.backgroundColor(this.window.themeDark ? '#2AF38BA0' : '#18C53A4A')
+					}
+
+					Blank()
+				}
+				.width('100%')
+				.padding({ left: 6, right: 6, top: 2 })
+
+				// Input row
+				Row({ space: 6 }) {
+					Button({ type: ButtonType.Circle }) {
+						Image($r('app.media.composer_attach'))
+							.width(19)
+							.height(19)
+							.fillColor(this.tabIdleColor())
+					}
+					.width(36)
+					.height(36)
+					.backgroundColor(Color.Transparent)
+					.accessibilityText($r('app.string.composer_attach_a11y'))
+					.stateStyles({ pressed: { .scale({ x: 0.9, y: 0.9 }).opacity(0.75) } })
+					.animation({ duration: 160, curve: curves.springMotion(0.32, 0.8) })
+					.onClick(() => {
+						this.tapHaptic();
+						void this.presentAttachPicker();
+					})
+
+					TextInput({ text: this.cDraft, placeholder: this.cPlaceholder })
+						.layoutWeight(1)
+						.fontSize(this.nativeFontSize(15))
+						.fontColor(this.primaryTextColor())
+						.placeholderColor(this.window.themeDark ? '#8E8A93' : '#95919B')
+						.placeholderFont({ size: this.nativeFontSize(15) })
+						.backgroundColor(Color.Transparent)
+						.height(38)
+						.padding({ left: 4, right: 4 })
+						.enterKeyType(EnterKeyType.Send)
+						.onChange((value: string) => {
+							this.cDraft = value;
+							this.composerIntent('draft', value);
+						})
+						.onSubmit(() => {
+							if (!this.cStreaming && this.cCanSend) {
+								this.sendEffectTick++;
+								this.tapHaptic();
+								this.composerIntent('send', this.cDraft);
+							}
+						})
+
+					Button({ type: ButtonType.Circle }) {
+						SymbolGlyph((this.nativeVoiceActive || this.cVoice === 'recording')
+							? $r('sys.symbol.waveform')
+							: $r('sys.symbol.mic_fill'))
+							.fontSize(this.nativeFontSize(18))
+							.fontColor([(this.nativeVoiceActive || this.cVoice === 'recording') ? Color.White : this.tabIdleColor()])
+							.renderingStrategy(SymbolRenderingStrategy.SINGLE)
+					}
+					.width(36)
+					.height(36)
+					.backgroundColor((this.nativeVoiceActive || this.cVoice === 'recording')
+						? this.errorColor()
+						: Color.Transparent)
+					.enabled(this.nativeVoiceActive || this.composerAsr.isCapabilityAvailable() || this.cVoice === 'idle' || this.cVoice === 'recording')
+					.opacity((this.nativeVoiceActive || this.composerAsr.isCapabilityAvailable() || this.cVoice === 'idle' || this.cVoice === 'recording') ? 1 : 0.4)
+					.accessibilityText($r('app.string.composer_voice_a11y'))
+					.stateStyles({ pressed: { .scale({ x: 0.9, y: 0.9 }) } })
+					.animation({ duration: 200, curve: curves.springMotion(0.3, 0.72) })
+					.onClick(() => {
+						this.tapHaptic();
+						void this.toggleComposerVoice();
+					})
+
+					Button({ type: ButtonType.Circle }) {
+						SymbolGlyph(this.cStreaming ? $r('sys.symbol.stop_circle_fill') : $r('sys.symbol.arrow_up'))
+							.fontSize(this.nativeFontSize(this.cStreaming ? 20 : 18))
+							.fontColor([this.inkOnAccent()])
+							.renderingStrategy(SymbolRenderingStrategy.SINGLE)
+							.symbolEffect(
+								new BounceSymbolEffect(EffectScope.WHOLE, EffectDirection.UP),
+								this.sendEffectTick,
+							)
+					}
+					.width(36)
+					.height(36)
+					.backgroundColor(this.activeAccentHex())
+					.enabled(this.cStreaming ? true : this.cCanSend)
+					.opacity(this.cStreaming ? 1 : (this.cCanSend ? 1 : 0.36))
+					.stateStyles({ pressed: { .scale({ x: 0.88, y: 0.88 }) } })
+					.animation({ duration: 220, curve: curves.springMotion(0.28, 0.7) })
+					.onClick(() => {
+						this.sendEffectTick++;
+						this.tapHaptic();
+						this.composerIntent(this.cStreaming ? 'stop' : 'send', this.cDraft);
+					})
+				}
+				.width('100%')
+				.alignItems(VerticalAlign.Center)
+			}
+			.width('100%')
+			.padding({ left: 8, right: 8, top: 8, bottom: 7 })
+		}
+		.layoutWeight(1)
+		.borderRadius(24)
+		.backgroundColor(this.apiLevel >= 26 ? Color.Transparent : this.sidebarSurfaceBg())
+		.systemMaterial(this.chromeGlassMaterial())
+		.border({
+			width: 0.5,
+			color: (this.cStreaming || this.nativeVoiceActive)
+				? this.accentTint(0.36)
+				: (this.window.themeDark ? '#33FFFFFF' : '#16000000'),
+		})
+		.shadow({
+			radius: 22,
+			color: this.window.themeDark ? '#59000000' : '#16000000',
+			offsetY: 6,
+		})
+		.animation({ duration: 220, curve: curves.springMotion(0.34, 0.84) })
 	}
 
 	/**
@@ -7357,6 +8194,7 @@ struct Index {
 			getCameraDiagnostics: (): string => this.getCameraDiagnostics(),
 			setTabBarMaterial: (style: number): void => this.setTabBarMaterial(style),
 			setComposerState: (json: string): void => this.setComposerState(json),
+			setHeaderState: (json: string): void => this.setHeaderState(json),
 			openPairSheet: (): void => this.openPairSheet(),
 			openLinkSheet: (): void => this.openLinkSheet(),
 			closeConnectSheet: (): void => this.closeConnectSheet(),
@@ -7495,7 +8333,7 @@ struct Index {
 						methodList: ['getSystemBars', 'getColorMode', 'setThemeColor', 'setThemePalette', 'setAccentColor', 'getPrefs',
 							'setPref', 'setAccentPalette', 'getBadge', 'setBadgeCount', 'clearBadge', 'consumeDeepLink',
 							'setBackDepth', 'setActiveTab', 'getChromeLayout', 'getWindowForm', 'setTabBarVisible',
-							'openCameraSettings', 'getCameraDiagnostics', 'setTabBarMaterial', 'setComposerState', 'openPairSheet',
+							'openCameraSettings', 'getCameraDiagnostics', 'setTabBarMaterial', 'setComposerState', 'setHeaderState', 'openPairSheet',
 							'openLinkSheet', 'closeConnectSheet', 'openSessionsSheet', 'setSessions', 'setConnectInfo', 'setHosts',
 							'setLiveView', 'notify', 'vibrate', 'haptic', 'setClipboard',
 							// Async credential & biometric surface.
@@ -7546,6 +8384,7 @@ struct Index {
 						// would outlive it. Until the new page's first push
 						// the honest answer is "no session to type into".
 						this.cLive = false;
+						this.hActive = false;
 						setTimeout(() => {
 							if (settleGen === this.connectSettleGen) {
 								this.connectSettled = true;
@@ -7625,6 +8464,9 @@ struct Index {
 					if (this.workspaceWelcomeVisible()) {
 						this.workspaceWelcomeStage()
 					}
+					if (this.hActive && this.activeTab === 1 && !this.settingsOpen && !this.workspaceWelcomeVisible()) {
+						this.nativeSessionHeader()
+					}
 					// Mount the native composer inside the chat pane so it can
 					// never overlap or absorb hit-tests over the wide-mode side
 					// rail (Settings) or draggable session column (+New Session).
@@ -7633,11 +8475,13 @@ struct Index {
 							this.composerBar()
 						}
 						.width('100%')
+						.alignItems(HorizontalAlign.Center)
 						.padding({
 							left: this.listPaneWidth() > 0 ? 0 : (this.paneShift() + this.insets().left),
 							bottom: this.insets().bottom + ((this.tabRowOpen && !this.sideRailOn()) ? BAR_HEIGHT : 8),
 						})
 						.zIndex(6)
+						.bindSheet($$this.modelSheetOpen, this.modelThinkingSheetBody(), this.modelSheetOptions())
 					}
 				}
 				.layoutWeight(1)

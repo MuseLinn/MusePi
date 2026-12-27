@@ -135,6 +135,13 @@ declare global {
 			 *   thinkingLabel, attachments:[{id,name,state}], voice:{state,level}}`
 			 */
 			setComposerState?: (json: string) => void;
+			/**
+			 * Mirror of the active session header for the native HarmonyOS
+			 * floating glass title bar and native Menu popovers. The page
+			 * stays the single source of truth; `window.__musepiHeader` carries
+			 * button/menu intents back.
+			 */
+			setHeaderState?: (json: string) => void;
 			/** Native半模态 sheet for the pair-code form. */
 			openPairSheet?: () => void;
 			/** Native半模态 sheet for the remote-link form. */

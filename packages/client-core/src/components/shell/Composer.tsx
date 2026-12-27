@@ -1169,6 +1169,10 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 	 * call.
 	 */
 	const nativeComposer = nativeComposerEnabled();
+	const hostModels = client.hostModels;
+	const hostModelsKey = useMemo(() => hostModels.map(option => `${option.id}:${option.name}`).join("|"), [hostModels]);
+	const currentModelId = model === null || !model.provider || !model.id ? "" : `${model.provider}/${model.id}`;
+	const currentThinking: ThinkingLadder = isThinkingLadder(thinking) ? thinking : "auto";
 	useEffect(() => {
 		if (!nativeComposer) return;
 		harmonyComposerBridge()?.setComposerState?.(
@@ -1194,6 +1198,16 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 				canSend,
 				streaming: busy,
 				attachCount: pending.length + files.length,
+				modelId: currentModelId,
+				modelLabel: model?.name ?? "",
+				modelProvider: model?.provider ?? "",
+				contextWindow: model?.contextWindow ?? 0,
+				thinkingLevel: currentThinking,
+				models: hostModels.map(option => ({
+					id: option.id,
+					name: option.name,
+					provider: option.provider,
+				})),
 				// The native bar's mic button paints from this: recording
 				// (tap again to stop) vs idle. `setup`/`transcribing`/`error`
 				// disable it shell-side — those surfaces are the web
@@ -1213,6 +1227,13 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 		pending.length,
 		files.length,
 		voice.kind,
+		currentModelId,
+		model?.name,
+		model?.provider,
+		model?.contextWindow,
+		currentThinking,
+		hostModelsKey,
+		hostModels,
 	]);
 	// Unmount must tell the shell there is nowhere to type. Without this the
 	// shell's `cLive` mirror stays true after the session goes away (leave,
@@ -1252,6 +1273,16 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 				const ctl = voiceCtlRef.current;
 				if (ctl.voice.kind === "recording") ctl.stop();
 				else if (ctl.voice.kind === "idle" || ctl.voice.kind === "error") ctl.start();
+				return;
+			}
+			if (intent.type === "model") {
+				const modelId = typeof intent.text === "string" ? intent.text.trim() : "";
+				if (modelId !== "") client.sendModel(modelId);
+				return;
+			}
+			if (intent.type === "thinking") {
+				const level = typeof intent.text === "string" ? intent.text.trim() : "";
+				if (isThinkingLadder(level)) client.sendThinkingLevel(level);
 				return;
 			}
 			if (intent.type === "send") {

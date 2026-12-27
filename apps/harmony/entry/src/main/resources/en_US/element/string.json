@@ -2027,6 +2027,106 @@
     {
       "name": "runtime_ed2_fallback_title",
       "value": "Built-in ARM64 Linux Console"
+    },
+    {
+      "name": "composer_model_picker_title",
+      "value": "Model & Thinking"
+    },
+    {
+      "name": "composer_model_select",
+      "value": "Select model"
+    },
+    {
+      "name": "composer_model_search",
+      "value": "Search models or providers…"
+    },
+    {
+      "name": "composer_model_empty",
+      "value": "No switchable models reported by host"
+    },
+    {
+      "name": "composer_model_switch_section",
+      "value": "Switch model"
+    },
+    {
+      "name": "composer_thinking_section",
+      "value": "Thinking level"
+    },
+    {
+      "name": "composer_thinking_off",
+      "value": "Off"
+    },
+    {
+      "name": "composer_thinking_minimal",
+      "value": "Minimal"
+    },
+    {
+      "name": "composer_thinking_low",
+      "value": "Low"
+    },
+    {
+      "name": "composer_thinking_medium",
+      "value": "Medium"
+    },
+    {
+      "name": "composer_thinking_high",
+      "value": "High"
+    },
+    {
+      "name": "composer_thinking_xhigh",
+      "value": "XHigh"
+    },
+    {
+      "name": "composer_thinking_max",
+      "value": "Max"
+    },
+    {
+      "name": "composer_thinking_auto",
+      "value": "Auto"
+    },
+    {
+      "name": "composer_voice_listening",
+      "value": "Listening…"
+    },
+    {
+      "name": "header_panels_menu",
+      "value": "Panels"
+    },
+    {
+      "name": "header_more_menu",
+      "value": "More actions"
+    },
+    {
+      "name": "header_find_in_chat",
+      "value": "Find in conversation"
+    },
+    {
+      "name": "header_bot_manage",
+      "value": "Manage Bot"
+    },
+    {
+      "name": "header_leave_session",
+      "value": "Leave session"
+    },
+    {
+      "name": "header_lane_code",
+      "value": "Code"
+    },
+    {
+      "name": "header_lane_bot",
+      "value": "Bot"
+    },
+    {
+      "name": "header_lane_group",
+      "value": "Group"
+    },
+    {
+      "name": "header_readonly",
+      "value": "Read-only"
+    },
+    {
+      "name": "header_back_chat",
+      "value": "Back to chat"
     }
   ]
 }

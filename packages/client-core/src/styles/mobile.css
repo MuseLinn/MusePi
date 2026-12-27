@@ -253,10 +253,17 @@ svg {
  * inside the WebView header without shifting the transcript or composer. */
 .sh-header {
 	padding-right: calc(16px + max(var(--safe-right, 0px), var(--harmony-title-reserve, 0px)));
+	overflow: visible;
 }
 
-/* Keep the session header visually seamless with the split pane and welcome
- * stage on wide/HarmonyOS windows (zero hard horizontal divider strip). */
+.sh-header-left,
+.sh-header-right {
+	overflow: visible;
+}
+
+/* Remove the hard 6%-darker scrim band and clipped capsule borders on wide
+ * split screens (Android tablets & foldables): match the open surface color
+ * and soften internal capsule dividers so floating pills read seamlessly. */
 .sh-app[data-surface="mobile"].sh-app--split .sh-header {
 	background: transparent;
 	border-bottom: 0;
@@ -264,8 +271,29 @@ svg {
 }
 
 .sh-app[data-surface="mobile"].sh-app--split .sh-header::before {
-	height: 100%;
-	opacity: 0.72;
+	--header-ground: var(--bg);
+	height: calc(100% + 10px);
+	opacity: 0;
+}
+
+html.sh-has-tabbar .sh-header-capsule > * + *,
+.sh-header--compact .sh-header-capsule > * + * {
+	border-left-color: transparent;
+}
+
+/* When HarmonyOS exposes a native floating glass header (setHeaderState),
+ * hide the WebView header chrome while keeping HeaderBar mounted for sheets
+ * and action events. Reserve floating clearance above scrolling content. */
+html[data-harmony-native-header="1"] .sh-header {
+	display: none !important;
+}
+
+html[data-harmony-native-header="1"] .sh-transcript {
+	padding-top: calc(64px + var(--safe-top, 0px));
+}
+
+html[data-harmony-native-header="1"] .sh-panel {
+	padding-top: calc(58px + var(--safe-top, 0px));
 }
 
 /* ── Mobile surface ladder ────────────────────────────────────────────────
