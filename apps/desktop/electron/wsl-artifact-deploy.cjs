@@ -149,7 +149,7 @@ async function probeWslArch(options = {}) {
 	const res = await runWslExec(
 		options.wslCommand ?? "wsl.exe",
 		["-d", distro, "--exec", "uname", "-m"],
-		{ timeoutMs: options.timeoutMs ?? 8_000, spawnImpl: options.spawnImpl },
+		{ timeoutMs: options.timeoutMs ?? 20_000, spawnImpl: options.spawnImpl },
 	);
 	if (!res.ok) {
 		return { ok: false, reason: "probe-failed", error: (res.stderr || res.stdout).trim() || "uname failed" };

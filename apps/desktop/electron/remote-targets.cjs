@@ -1034,9 +1034,10 @@ async function probeWslMusepi(options = {}) {
 			"--exec",
 			"sh",
 			"-c",
-			'mp=""; deployed=$(ls -1t "$HOME/.musepi/wsl-runtime"/*/musepi 2>/dev/null | head -n1 || true); if [ -n "$deployed" ] && [ -x "$deployed" ]; then mp="$deployed"; elif command -v musepi >/dev/null 2>&1; then cand=$(command -v musepi); case "$cand" in /mnt/*) ;; *) mp="$cand" ;; esac; fi; if [ -n "$mp" ]; then echo "musepi=1:$mp:$("$mp" --version 2>/dev/null | head -n1)"; elif [ -x "$HOME/.musepi/bin/musepi" ]; then echo "musepi=1:$HOME/.musepi/bin/musepi:$("$HOME/.musepi/bin/musepi" --version 2>/dev/null | head -n1)"; elif [ -x "$HOME/.musepi/bin/node_modules/.bin/musepi" ]; then echo "musepi=1:$HOME/.musepi/bin/node_modules/.bin/musepi:$("$HOME/.musepi/bin/node_modules/.bin/musepi" --version 2>/dev/null | head -n1)"; else echo musepi=0; fi',
+			// Use a Linux-only PATH so cold WSL2 boots never stall scanning /mnt/* 9P directories.
+			'PATH="$HOME/.bun/bin:$HOME/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"; mp=""; deployed=$(ls -1t "$HOME/.musepi/wsl-runtime"/*/musepi 2>/dev/null | head -n1 || true); if [ -n "$deployed" ] && [ -x "$deployed" ]; then mp="$deployed"; elif command -v musepi >/dev/null 2>&1; then cand=$(command -v musepi); case "$cand" in /mnt/*) ;; *) mp="$cand" ;; esac; fi; if [ -n "$mp" ]; then echo "musepi=1:$mp:$("$mp" --version 2>/dev/null | head -n1)"; elif [ -x "$HOME/.musepi/bin/musepi" ]; then echo "musepi=1:$HOME/.musepi/bin/musepi:$("$HOME/.musepi/bin/musepi" --version 2>/dev/null | head -n1)"; elif [ -x "$HOME/.musepi/bin/node_modules/.bin/musepi" ]; then echo "musepi=1:$HOME/.musepi/bin/node_modules/.bin/musepi:$("$HOME/.musepi/bin/node_modules/.bin/musepi" --version 2>/dev/null | head -n1)"; else echo musepi=0; fi',
 		],
-		options.timeoutMs ?? 8_000,
+		options.timeoutMs ?? 20_000,
 	);
 	if (!result.ok) {
 		return {
