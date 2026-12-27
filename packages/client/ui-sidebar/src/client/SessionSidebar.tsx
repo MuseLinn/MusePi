@@ -201,6 +201,7 @@ export function SessionSidebar({
 	projectBindings,
 	locationTargets,
 	onOpenRemoteSession,
+	onEnsureRemoteSession,
 	onNewSessionOnHost,
 	onRefreshHost,
 	onSetProjectLocation,
@@ -305,8 +306,10 @@ export function SessionSidebar({
 	projectBindings?: readonly ProjectLocationBinding[];
 	/** Other configured hosts where a project can be bound via SetProjectLocationDialog. */
 	locationTargets?: readonly { id: string; label: string; kind: ConnectionTargetKind }[];
-	/** Open a session owned by a non-active host (switches active daemon + selects session). */
+	/** Open a session owned by a non-active host (routes via NodeConnectionPool when local shell is pinned). */
 	onOpenRemoteSession?(hostId: string, sessionId: string): void;
+	/** Ensure the remote host connection and sessionHostMap binding exist before row actions. */
+	onEnsureRemoteSession?(hostId: string, sessionId: string): Promise<boolean>;
 	/** Start a new session inside a project owned by a non-active host. */
 	onNewSessionOnHost?(hostId: string, cwd: string): void;
 	/** Connect/refresh a non-active host's project and session index in the background. */
@@ -747,6 +750,14 @@ export function SessionSidebar({
 	} | null>(null);
 	const [projectCtx, setProjectCtx] = useState<{
 		path: string;
+		x: number;
+		y: number;
+	} | null>(null);
+	const [remoteSessionCtx, setRemoteSessionCtx] = useState<{
+		hostId: string;
+		hostLabel: string;
+		id: string;
+		label: string;
 		x: number;
 		y: number;
 	} | null>(null);
@@ -2427,6 +2438,17 @@ export function SessionSidebar({
 																													item.session.id,
 																												)
 																											}
+																											onContextMenu={e => {
+																												e.preventDefault();
+																												setRemoteSessionCtx({
+																													hostId: item.hostId,
+																													hostLabel: item.hostLabel,
+																													id: item.session.id,
+																													label: item.session.label,
+																													x: e.clientX,
+																													y: e.clientY,
+																												});
+																											}}
 																										>
 																											<Icon
 																												name={hostIconName(item.hostKind)}
@@ -2740,6 +2762,17 @@ export function SessionSidebar({
 																																					s.id,
 																																				)
 																																			}
+																																			onContextMenu={e => {
+																																				e.preventDefault();
+																																				setRemoteSessionCtx({
+																																					hostId: section.hostId,
+																																					hostLabel: section.label,
+																																					id: s.id,
+																																					label: s.label,
+																																					x: e.clientX,
+																																					y: e.clientY,
+																																				});
+																																			}}
 																																		>
 																																			<Icon
 																																				name={hostIconName(
@@ -2789,6 +2822,17 @@ export function SessionSidebar({
 																																	s.id,
 																																)
 																															}
+																															onContextMenu={e => {
+																																e.preventDefault();
+																																setRemoteSessionCtx({
+																																	hostId: section.hostId,
+																																	hostLabel: section.label,
+																																	id: s.id,
+																																	label: s.label,
+																																	x: e.clientX,
+																																	y: e.clientY,
+																																});
+																															}}
 																														>
 																															<Icon
 																																name={hostIconName(
@@ -3357,6 +3401,83 @@ export function SessionSidebar({
 									disabled: !rpc,
 									onSelect: () => removeProject(projectCtx.path),
 								},
+							];
+						})()}
+					/>
+					<ContextMenu
+						open={remoteSessionCtx !== null}
+						x={remoteSessionCtx?.x ?? 0}
+						y={remoteSessionCtx?.y ?? 0}
+						onClose={() => setRemoteSessionCtx(null)}
+						items={(() => {
+							if (!remoteSessionCtx) return [];
+							const ctx = remoteSessionCtx;
+							const runWithHost = async (fn: () => void | Promise<unknown>): Promise<void> => {
+								if (onEnsureRemoteSession) {
+									const ok = await onEnsureRemoteSession(ctx.hostId, ctx.id);
+									if (!ok) return;
+								}
+								await fn();
+							};
+							return [
+								...(onRenameSession
+									? [
+											{
+												label: t("settings.renameTask"),
+												icon: "pencil",
+												onSelect: () => {
+													void (async () => {
+														const next = await prompt({
+															title: t("settings.renameTask"),
+															defaultValue: ctx.label,
+														});
+														const trimmed = next?.trim();
+														if (!trimmed || trimmed === ctx.label) return;
+														await runWithHost(() => onRenameSession(ctx.id, trimmed));
+													})();
+												},
+											},
+										]
+									: []),
+								{
+									label: t("transcript.copySessionId"),
+									icon: "clipboard",
+									onSelect: () => {
+										void navigator.clipboard?.writeText(ctx.id).catch(() => {});
+									},
+								},
+								...(onExportSession
+									? [
+											{
+												label: t("general.exportMarkdown"),
+												icon: "download",
+												onSelect: () => {
+													void runWithHost(async () => {
+														const ok = await onExportSession(ctx.id, ctx.label);
+														if (!ok) {
+															pushActionToast({
+																kind: "error",
+																message: t("general.exportFailed"),
+															});
+														}
+													});
+												},
+											},
+										]
+									: []),
+								...(onDeleteSession
+									? [
+											{ divider: true as const },
+											{
+												label: t("general.deleteSession"),
+												icon: "delete-bin",
+												danger: true,
+												onSelect: () => {
+													void runWithHost(() => onDeleteSession(ctx.id));
+												},
+											},
+										]
+									: []),
 							];
 						})()}
 					/>

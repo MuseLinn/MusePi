@@ -4629,6 +4629,15 @@ function AppInner(): ReactNode {
 		},
 		[syncUnread],
 	);
+	const refreshOwningHost = useCallback(
+		(client: RpcClient, sessionId: string, explicitHostId?: string | null): Promise<void> => {
+			if (client === rpcRef.current) return refreshSessions(client);
+			const hostId = explicitHostId ?? sessionHostMapRef.current[sessionId];
+			if (hostId) return refreshSecondaryHostRef.current(hostId);
+			return Promise.resolve();
+		},
+		[refreshSessions],
+	);
 
 	// `bots.changed` fires for every identity edit (avatar, settings, name)
 	// as well as deletes. Never treat a transient missing session row as a
@@ -4822,6 +4831,15 @@ function AppInner(): ReactNode {
 			return;
 		}
 		if (!persisted) {
+			setBootRestorePending(false);
+			return;
+		}
+		const persistedHost = sessionHostMapRef.current[persisted];
+		if (persistedHost && persistedHost !== activeTargetIdRef.current) {
+			// Remote/WSL sessions do not exist in the local daemon's `session.list`;
+			// restore them directly through the per-host pool instead of letting
+			// local `driveBootRestore` clear `ACTIVE_SESSION_KEY`.
+			bootRestoreRef.current(persisted);
 			setBootRestorePending(false);
 			return;
 		}
@@ -7783,6 +7801,9 @@ function AppInner(): ReactNode {
 			}
 			changeWelcomeMemoryMode(memoryMode);
 			viewSwapRef.current("chat");
+			activeRemoteHostIdRef.current = null;
+			setActiveRemoteHostId(null);
+			setRemoteSessionRpc(null);
 			storeRef.current?.dispose();
 			storeRef.current = null;
 			setStore(null);
@@ -7959,6 +7980,27 @@ function AppInner(): ReactNode {
 		}
 	}, [activeTargetId, rpc, status, selectSession, createSession]);
 
+	const ensureRemoteSessionHost = useCallback(
+		async (hostId: string, sessionId: string): Promise<boolean> => {
+			if (hostId === activeTargetIdRef.current) return true;
+			const target = connTargetsRef.current.find(row => row.id === hostId);
+			if (!target) return false;
+			try {
+				const client = await ensureHostRpc(target);
+				if (!client) return false;
+				recordSessionHost(sessionId, hostId);
+				return true;
+			} catch (err) {
+				pushActionToast({
+					kind: "error",
+					message: scrubTokenFromText(err instanceof Error ? err.message : String(err)),
+				});
+				return false;
+			}
+		},
+		[ensureHostRpc, recordSessionHost],
+	);
+
 	const openRemoteSession = useCallback(
 		(hostId: string, sessionId: string): void => {
 			if (hostId === activeTargetId && status === "open") {
@@ -8079,12 +8121,7 @@ function AppInner(): ReactNode {
 					...(videos && videos.length > 0 ? { videos } : {}),
 				});
 				p.then(() => {
-					if (client === rpcRef.current) {
-						void refreshSessions(client);
-					} else {
-						const hostId = sessionHostMapRef.current[id];
-						if (hostId) void refreshSecondaryHostRef.current(hostId);
-					}
+					void refreshOwningHost(client, id);
 				}).catch(() => {});
 				await p;
 			} catch (err) {
@@ -8092,12 +8129,20 @@ function AppInner(): ReactNode {
 				// 也可能永远没有 agent_end——不等那两个,在这里清掉乐观回显,
 				// 不留幽灵气泡(签名对不上说明用户已发出下一条,不误伤)。
 				store?.discardOptimisticEcho(text, images, requestIdentity);
+				const msg = err instanceof Error ? err.message : String(err);
+				if (/session unavailable/i.test(msg)) {
+					const hostId = sessionHostMapRef.current[id];
+					if (hostId && hostId !== activeTargetIdRef.current) {
+						recordSessionHost(id, null);
+						void refreshSecondaryHostRef.current(hostId);
+					}
+				}
 				setError(fmtError("session.send", err));
 				return false;
 			}
 			return true;
 		},
-		[selectedId, refreshSessions, sessionRpcFor],
+		[selectedId, sessionRpcFor, refreshOwningHost, recordSessionHost],
 	);
 
 	const stop = useCallback(async (): Promise<void> => {
@@ -8620,15 +8665,10 @@ function AppInner(): ReactNode {
 			if (!client) return;
 			void client
 				.request("session.rename", { sessionId, title })
-				.then(() => {
-					if (client === rpcRef.current) return refreshSessions(client);
-					const hostId = sessionHostMapRef.current[sessionId];
-					if (hostId) return refreshSecondaryHostRef.current(hostId);
-					return undefined;
-				})
+				.then(() => refreshOwningHost(client, sessionId))
 				.catch(() => {});
 		},
-		[refreshSessions, sessionRpcFor],
+		[sessionRpcFor, refreshOwningHost],
 	);
 
 	/** Reload a session from disk (daemon session.reload), then re-open it so
@@ -8653,12 +8693,7 @@ function AppInner(): ReactNode {
 					// The reload already succeeded; a failed re-open must not be
 					// reported as a failed reload (the open path owns its own banner).
 					await reopen().catch(() => {});
-					if (client === rpcRef.current) {
-						await refreshSessions(client).catch(() => {});
-					} else {
-						const hostId = sessionHostMapRef.current[sessionId];
-						if (hostId) await refreshSecondaryHostRef.current(hostId).catch(() => {});
-					}
+					await refreshOwningHost(client, sessionId).catch(() => {});
 					pushActionToast(
 						failures > 0
 							? {
@@ -8674,13 +8709,13 @@ function AppInner(): ReactNode {
 					pushActionToast({ kind: "error", message: `${t("general.sessionReloadFailed")}${detail}` });
 				});
 		},
-		[openSession, refreshSessions, scheduler],
+		[openSession, scheduler, sessionRpcFor, refreshOwningHost],
 	);
 
 	/** Fork a session from the sidebar Fork > submenu (current folder or new Git worktree). */
 	const forkSession = useCallback(
 		async (sessionId: string, mode: "current" | "worktree"): Promise<void> => {
-			const client = rpcRef.current;
+			const client = sessionRpcFor(sessionId);
 			if (!client) return;
 			const dedupeKey = `session:fork:${sessionId}`;
 			if (mode === "worktree") {
@@ -8746,7 +8781,11 @@ function AppInner(): ReactNode {
 				if (mode === "worktree") {
 					window.dispatchEvent(new CustomEvent("musepi-gui-projects-changed"));
 				}
-				await refreshSessions(client);
+				const sourceHostId = sessionHostMapRef.current[sessionId];
+				if (sourceHostId && sourceHostId !== activeTargetIdRef.current) {
+					recordSessionHost(result.sessionId, sourceHostId);
+				}
+				await refreshOwningHost(client, result.sessionId, sourceHostId);
 				await openSession(result.sessionId);
 				pushActionToast({
 					kind: "success",
@@ -8768,7 +8807,7 @@ function AppInner(): ReactNode {
 				});
 			}
 		},
-		[openSession, refreshSessions],
+		[openSession, sessionRpcFor, refreshOwningHost, recordSessionHost],
 	);
 
 	const decideApproval = useCallback(
@@ -8965,8 +9004,9 @@ function AppInner(): ReactNode {
 	 *  confirm dialog honors the settings toggle (musepi-gui-confirm-delete). */
 	const deleteSession = useCallback(
 		async (sessionId: string): Promise<boolean> => {
-			const client = rpcRef.current;
+			const client = sessionRpcFor(sessionId);
 			if (!client) return false;
+			const ownedHostId = sessionHostMapRef.current[sessionId] ?? null;
 			try {
 				if (localStorage.getItem("musepi-gui-confirm-delete") !== "0") {
 					const ok = await confirm(t("general.confirmDeleteSession"), undefined, { destructive: true });
@@ -8974,6 +9014,7 @@ function AppInner(): ReactNode {
 				}
 				await client.request("session.delete", { sessionId });
 				snapshotCacheRef.current.delete(sessionId);
+				recordSessionHost(sessionId, null);
 				// Drop the deleted session's frozen round totals + unviewed marks.
 				clearRoundDurations(sessionId);
 				clearUnviewedCompletions(sessionId);
@@ -8984,9 +9025,12 @@ function AppInner(): ReactNode {
 					return next;
 				});
 				updatePreviewTabId(clearPreviewTab(previewTabIdRef.current, sessionId));
-				// Refresh the tree/metadata views (delete may affect nesting).
-				await refreshSessions(client);
+				// Refresh the owning host's list (delete may affect nesting).
+				await refreshOwningHost(client, sessionId, ownedHostId);
 				if (storeRef.current?.sessionId === sessionId || selectedIdRef.current === sessionId) {
+					activeRemoteHostIdRef.current = null;
+					setActiveRemoteHostId(null);
+					setRemoteSessionRpc(null);
 					storeRef.current?.dispose();
 					storeRef.current = null;
 					setStore(null);
@@ -9003,7 +9047,7 @@ function AppInner(): ReactNode {
 				return false;
 			}
 		},
-		[confirm, refreshSessions, updatePreviewTabId],
+		[confirm, updatePreviewTabId, sessionRpcFor, recordSessionHost, refreshOwningHost],
 	);
 
 	/** 侧栏悬浮卡的快捷回复：发给目标会话,不要求它是当前选中的那个。
@@ -9019,30 +9063,33 @@ function AppInner(): ReactNode {
 	 *  session.snapshot RPC -- never subscribes or activates the session.
 	 *  Selection rule (advisor cards etc.) shared with the top bar via
 	 *  lib/session-markdown. Returns false when offline or unreadable. */
-	const exportSessionById = useCallback(async (sessionId: string, title: string): Promise<boolean> => {
-		const client = rpcRef.current;
-		if (!client) return false;
-		try {
-			const snap = (await client.request("session.snapshot", { sessionId })) as {
-				entries?: readonly SessionEntry[];
-			};
-			const markdown = buildSessionMarkdown(title, snap.entries ?? [], {
-				user: t("general.user"),
-				assistant: t("general.assistant"),
-				advisor: t("general.advisor"),
-				ircMe: t("transcript.ircMe"),
-			});
-			const blob = new Blob([markdown], { type: "text/markdown" });
-			const a = document.createElement("a");
-			a.href = URL.createObjectURL(blob);
-			a.download = `${markdownFileName(title)}.md`;
-			a.click();
-			URL.revokeObjectURL(a.href);
-			return true;
-		} catch {
-			return false;
-		}
-	}, []);
+	const exportSessionById = useCallback(
+		async (sessionId: string, title: string): Promise<boolean> => {
+			const client = sessionRpcFor(sessionId);
+			if (!client) return false;
+			try {
+				const snap = (await client.request("session.snapshot", { sessionId })) as {
+					entries?: readonly SessionEntry[];
+				};
+				const markdown = buildSessionMarkdown(title, snap.entries ?? [], {
+					user: t("general.user"),
+					assistant: t("general.assistant"),
+					advisor: t("general.advisor"),
+					ircMe: t("transcript.ircMe"),
+				});
+				const blob = new Blob([markdown], { type: "text/markdown" });
+				const a = document.createElement("a");
+				a.href = URL.createObjectURL(blob);
+				a.download = `${markdownFileName(title)}.md`;
+				a.click();
+				URL.revokeObjectURL(a.href);
+				return true;
+			} catch {
+				return false;
+			}
+		},
+		[sessionRpcFor],
+	);
 
 	/** AI rename any session: the
 	 *  daemon generates a title from the first user message. The title lands
@@ -9053,7 +9100,7 @@ function AppInner(): ReactNode {
 	 *  carries its own timeout. */
 	const retitleSessionById = useCallback(
 		async (sessionId: string): Promise<SessionRetitleResult> => {
-			const client = rpcRef.current;
+			const client = sessionRpcFor(sessionId);
 			if (!client) return { ok: false, reason: "offline" };
 			let res: { ok?: boolean; title?: string; reason?: string } | null;
 			try {
@@ -9084,10 +9131,10 @@ function AppInner(): ReactNode {
 				});
 			}
 			// Reconcile in the background: nesting/cwd/status may have moved too.
-			void refreshSessions(client);
+			void refreshOwningHost(client, sessionId);
 			return { ok: true, title: title || undefined };
 		},
-		[refreshSessions],
+		[sessionRpcFor, refreshOwningHost],
 	);
 
 	// Pet voice button state: forward the active dictation surface's live
@@ -11070,6 +11117,71 @@ function AppInner(): ReactNode {
 		handleTabDragSplitMove,
 		handleTabDragSplitEnd,
 	};
+	const effectiveSessionRpc =
+		selectedId && activeRemoteHostId && sessionHostMap[selectedId] === activeRemoteHostId && remoteSessionRpc
+			? remoteSessionRpc
+			: rpc;
+	const targetHostRow = activeRemoteProbeHostId
+		? (connTargets.find(row => row.id === activeRemoteProbeHostId) ?? null)
+		: null;
+	const showTargetHostBanner =
+		targetHostRow &&
+		targetHostProbe?.hostId === targetHostRow.id &&
+		(!store || targetHostProbe.status !== "ready");
+	const targetHostBanner = showTargetHostBanner ? (
+		<div
+			className="gui-target-host-banner"
+			role="status"
+			aria-live="polite"
+			data-tone={targetHostProbe.status}
+			data-target-host-banner={targetHostRow.id}
+		>
+			<Icon name={hostIconName(targetHostRow.kind)} className="h-3.5 w-3.5 flex-none opacity-80" />
+			<span className="min-w-0 flex-1 truncate">
+				{targetHostProbe.status === "checking"
+					? t("multiHost.targetCheckingModels", { host: targetHostRow.label })
+					: targetHostProbe.status === "ready"
+						? t("multiHost.targetReadyModels", {
+								host: targetHostRow.label,
+								count: targetHostProbe.modelCount ?? 0,
+							})
+						: targetHostProbe.status === "no-models"
+							? t("multiHost.targetNoModels", { host: targetHostRow.label })
+							: t("multiHost.targetProbeFailed", {
+									host: targetHostRow.label,
+									error: targetHostProbe.error ?? "",
+								})}
+			</span>
+			{targetHostProbe.status === "no-models" && (
+				<button
+					type="button"
+					className="gui-target-host-banner-btn gui-target-host-banner-btn--primary"
+					disabled={targetHostProbe.syncing === true}
+					onClick={() => void syncApiKeysToTarget(targetHostRow.id)}
+				>
+					{targetHostProbe.syncing ? t("multiHost.syncKeysSyncing") : t("multiHost.syncKeysAction")}
+				</button>
+			)}
+			{targetHostProbe.status === "error" && (
+				<button
+					type="button"
+					className="gui-target-host-banner-btn"
+					onClick={() => void probeTargetHostModels(targetHostRow.id)}
+				>
+					{t("multiHost.syncKeysRetry")}
+				</button>
+			)}
+			{!store && (
+				<button
+					type="button"
+					className="gui-target-host-banner-btn"
+					onClick={() => setPendingTargetHostId(null)}
+				>
+					{t("settings.thisComputer")}
+				</button>
+			)}
+		</div>
+	) : null;
 	// ── Mini chat window (?mini=1): the SAME boot/connect/session wiring,
 	// rendered as a chat-only surface — a slim drag strip on top, then
 	// ChatView full-bleed (transcript + composer, no sidebar/header).
@@ -11110,10 +11222,11 @@ function AppInner(): ReactNode {
 						<span className="gui-mini-title">{miniTitle}</span>
 					</div>
 					<div className="gui-mini-chat relative flex min-h-0 min-w-0 flex-1 flex-col">
+						{targetHostBanner}
 						<SlotComponentHost
 							slot={MAIN_SLOT}
 							entryKey={MAIN_CONVERSATION_KEY}
-							rpc={rpc}
+							rpc={effectiveSessionRpc}
 							registryRpc={uiRpc}
 							fallback={<ChatBootPlaceholder />}
 							chatView={{
@@ -11121,7 +11234,7 @@ function AppInner(): ReactNode {
 								renderComposer: props => <Composer {...props} />,
 								useExtensionScrollbarSkins,
 								store,
-								rpc,
+								rpc: effectiveSessionRpc,
 								connectionState: status,
 								onReconnect: () => void boot(),
 								readOnly: selectedIsAdvisor,
@@ -11394,71 +11507,6 @@ function AppInner(): ReactNode {
 			: (effectiveHostId !== null && poolStates[effectiveHostId] === "open") ||
 				(targetHostProbe?.hostId === effectiveHostId &&
 					(targetHostProbe.status === "ready" || targetHostProbe.status === "no-models"));
-	const effectiveSessionRpc =
-		selectedId && activeRemoteHostId && sessionHostMap[selectedId] === activeRemoteHostId && remoteSessionRpc
-			? remoteSessionRpc
-			: rpc;
-	const targetHostRow = activeRemoteProbeHostId
-		? (connTargets.find(row => row.id === activeRemoteProbeHostId) ?? null)
-		: null;
-	const showTargetHostBanner =
-		targetHostRow &&
-		targetHostProbe?.hostId === targetHostRow.id &&
-		(!store || targetHostProbe.status !== "ready");
-	const targetHostBanner = showTargetHostBanner ? (
-			<div
-				className="gui-target-host-banner"
-				role="status"
-				aria-live="polite"
-				data-tone={targetHostProbe.status}
-				data-target-host-banner={targetHostRow.id}
-			>
-				<Icon name={hostIconName(targetHostRow.kind)} className="h-3.5 w-3.5 flex-none opacity-80" />
-				<span className="min-w-0 flex-1 truncate">
-					{targetHostProbe.status === "checking"
-						? t("multiHost.targetCheckingModels", { host: targetHostRow.label })
-						: targetHostProbe.status === "ready"
-							? t("multiHost.targetReadyModels", {
-									host: targetHostRow.label,
-									count: targetHostProbe.modelCount ?? 0,
-								})
-							: targetHostProbe.status === "no-models"
-								? t("multiHost.targetNoModels", { host: targetHostRow.label })
-								: t("multiHost.targetProbeFailed", {
-										host: targetHostRow.label,
-										error: targetHostProbe.error ?? "",
-									})}
-				</span>
-				{targetHostProbe.status === "no-models" && (
-					<button
-						type="button"
-						className="gui-target-host-banner-btn gui-target-host-banner-btn--primary"
-						disabled={targetHostProbe.syncing === true}
-						onClick={() => void syncApiKeysToTarget(targetHostRow.id)}
-					>
-						{targetHostProbe.syncing ? t("multiHost.syncKeysSyncing") : t("multiHost.syncKeysAction")}
-					</button>
-				)}
-				{targetHostProbe.status === "error" && (
-					<button
-						type="button"
-						className="gui-target-host-banner-btn"
-						onClick={() => void probeTargetHostModels(targetHostRow.id)}
-					>
-						{t("multiHost.syncKeysRetry")}
-					</button>
-				)}
-				{!store && (
-					<button
-						type="button"
-						className="gui-target-host-banner-btn"
-						onClick={() => setPendingTargetHostId(null)}
-					>
-						{t("settings.thisComputer")}
-					</button>
-				)}
-			</div>
-		) : null;
 	const instanceControl = (
 		<InstanceButton
 			rpc={effectiveSessionRpc ?? null}
@@ -11736,6 +11784,7 @@ function AppInner(): ReactNode {
 								projectBindings={projectBindings}
 								locationTargets={locationTargets}
 								onOpenRemoteSession={openRemoteSession}
+								onEnsureRemoteSession={ensureRemoteSessionHost}
 								onNewSessionOnHost={newSessionOnHost}
 								onRefreshHost={hostId => void refreshSecondaryHost(hostId)}
 								onSetProjectLocation={({ name, root, targetHostId }) => {

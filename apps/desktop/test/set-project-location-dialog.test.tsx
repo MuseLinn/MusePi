@@ -344,4 +344,95 @@ describe("SessionSidebar unified multi-host sections", () => {
 		await act(async () => mergedRow?.click());
 		expect(opened).toEqual([["wsl-u26", "wsl-m1"]]);
 	});
+
+	it("opens a context menu on remote session rows and ensures host binding before delete", async () => {
+		localStorage.setItem("musepi-gui-proj-view", "project");
+		const ensured: Array<[string, string]> = [];
+		const deleted: string[] = [];
+		const secondaryHosts: SecondaryHostSection[] = [
+			{
+				hostId: "wsl-u26",
+				label: "WSL-Ubuntu26",
+				kind: "wsl",
+				state: "online",
+				error: null,
+				updatedAt: 1,
+				groups: [
+					{
+						project: {
+							id: "wsl-musepi",
+							name: "MusePi",
+							root: "/mnt/d/Projects/MusePi",
+							kind: "managed",
+							additionalDirs: [],
+							createdAt: 1,
+							lastOpenedAt: 1,
+						},
+						sessions: [{ id: "wsl-m2", label: "WSL row menu", cwd: "/mnt/d/Projects/MusePi", updatedAt: 20 }],
+					},
+				],
+				orphanSessions: [],
+			},
+		];
+		const rpc = {
+			async request<T>(method: string): Promise<T> {
+				if (method === "workspace.list") {
+					return {
+						workspaces: [
+							{
+								id: "win-p1",
+								name: "MusePi",
+								root: "D:\\Projects\\MusePi",
+								kind: "managed",
+								additionalDirs: [],
+								createdAt: 1,
+								lastOpenedAt: 1,
+							},
+						],
+					} as T;
+				}
+				return {} as T;
+			},
+		} as unknown as RpcClient;
+
+		await mount(
+			<SessionSidebar
+				nodes={[]}
+				sessionMeta={new Map()}
+				selectedId={null}
+				rpc={rpc}
+				collapsed={false}
+				onSelect={() => {}}
+				onNewSession={() => {}}
+				onOpenConnect={() => {}}
+				onOpenSearch={() => {}}
+				onDeleteArchived={async () => false}
+				secondaryHosts={secondaryHosts}
+				onEnsureRemoteSession={async (hostId, sessionId) => {
+					ensured.push([hostId, sessionId]);
+					return true;
+				}}
+				onDeleteSession={async sessionId => {
+					deleted.push(sessionId);
+					return true;
+				}}
+			/>,
+		);
+
+		const row = document.querySelector("[data-host-session='wsl-u26:wsl-m2']") as HTMLButtonElement;
+		await act(async () => {
+			row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+		});
+		await flush();
+		const menuButtons = [...document.querySelectorAll("[role='menuitem']")];
+		const deleteBtn = menuButtons.find(
+			btn => btn.textContent?.includes("删除") || /delete/i.test(btn.textContent ?? ""),
+		);
+		expect(deleteBtn).toBeTruthy();
+		await act(async () => (deleteBtn as HTMLButtonElement).click());
+		await flush();
+
+		expect(ensured).toEqual([["wsl-u26", "wsl-m2"]]);
+		expect(deleted).toEqual(["wsl-m2"]);
+	});
 });
