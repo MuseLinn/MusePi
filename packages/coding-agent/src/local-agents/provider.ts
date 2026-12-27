@@ -26,8 +26,15 @@ import {
 import type { PlanEntry, SessionNotification, ToolCall, ToolCallContent, ToolCallUpdate } from "@musepi/pi-utils/acp";
 import type { ClientBridge } from "../session/client-bridge";
 import type { ToolSession } from "../tools";
-import { type AcpDialect, resolveAcpDialect } from "./acp-dialect";
-import { type AcpAgentSpec, AcpDriver, AcpDriverError, type AcpMcpServerSpec } from "./acp-driver";
+import { type AcpDialect, type AcpSessionStatusNotice, resolveAcpDialect } from "./acp-dialect";
+import {
+	type AcpAgentSpec,
+	AcpDriver,
+	AcpDriverError,
+	type AcpMcpServerSpec,
+	type AcpPromptImage,
+	type AcpSteerResult,
+} from "./acp-driver";
 import { defaultAcpSharedServerPool, type SharedAcpRetireMatch } from "./acp-shared-server";
 import { ClaudeDriver } from "./claude-driver";
 import { CodexDriver } from "./codex-driver";
@@ -109,6 +116,10 @@ export type RemoteLocalAgentEvent =
 			toolName: string;
 			result: { content: Array<{ type: "text"; text: string }>; details?: Record<string, unknown> };
 			isError: boolean;
+	  }
+	| {
+			type: "session_status_notice";
+			notice: AcpSessionStatusNotice;
 	  };
 
 /** Everything the stream needs to drive one bound engine for one session. */
@@ -147,7 +158,12 @@ export interface LocalDriverDeps {
 export interface LocalSessionDriver {
 	readonly sessionId: string | undefined;
 	start(options?: { signal?: AbortSignal }): Promise<{ sessionId: string }>;
-	prompt(text: string, options?: { signal?: AbortSignal; systemPrompt?: string }): Promise<LocalPromptOutcome>;
+	prompt(
+		text: string,
+		options?: { signal?: AbortSignal; systemPrompt?: string; images?: readonly AcpPromptImage[] },
+	): Promise<LocalPromptOutcome>;
+	/** Inject a live steering message into an active turn (`_session/steering`). */
+	steer?(text: string, options?: { images?: readonly AcpPromptImage[] }): Promise<AcpSteerResult>;
 	cancel(): Promise<void>;
 	dispose(): Promise<void>;
 	/** ACP engines let a started session change its model live. */
@@ -165,6 +181,8 @@ export interface LocalSessionDriver {
 	readonly availableModes?: Array<{ id: string; label: string; description?: string }>;
 	readonly currentModeId?: string;
 	readonly effortLevels?: string[];
+	readonly supportsSteering?: boolean;
+	readonly supportsImagePrompts?: boolean;
 }
 
 export interface LiveLocalSessionState {
@@ -174,6 +192,8 @@ export interface LiveLocalSessionState {
 	availableModels?: Array<{ id: string; label: string }>;
 	availableModes?: Array<{ id: string; label: string; description?: string }>;
 	effortLevels?: string[];
+	supportsSteering?: boolean;
+	supportsImagePrompts?: boolean;
 }
 
 interface LiveDriver {
@@ -241,6 +261,27 @@ function lastUserText(context: GenerateContext): string {
 			.join("\n");
 	}
 	return "";
+}
+
+function lastUserImages(context: GenerateContext): AcpPromptImage[] {
+	for (let i = context.messages.length - 1; i >= 0; i--) {
+		const message = context.messages[i]!;
+		if (message.role !== "user" && message.role !== "developer") continue;
+		if (typeof message.content === "string") return [];
+		const images: AcpPromptImage[] = [];
+		for (const part of message.content) {
+			if (
+				part.type === "image" &&
+				typeof (part as { data?: unknown }).data === "string" &&
+				typeof (part as { mimeType?: unknown }).mimeType === "string"
+			) {
+				const { data, mimeType } = part as { data: string; mimeType: string };
+				if (data && mimeType) images.push({ data, mimeType });
+			}
+		}
+		return images;
+	}
+	return [];
 }
 
 function baseAssistant(model: Model<string>): AssistantMessage {
@@ -509,9 +550,11 @@ function streamLocalAcp(
 			let turnAborted = false;
 			try {
 				const text = lastUserText(context);
+				const images = lastUserImages(context);
 				const result = await live.driver.prompt(text, {
 					signal: options?.signal,
 					...(systemPrompt ? { systemPrompt } : {}),
+					...(images.length > 0 ? { images } : {}),
 				});
 				const finishedAt = performance.now();
 				applyPromptOutcome(assistant, result, model);
@@ -847,6 +890,13 @@ function applyUpdate(
 		forwardRemotePlan(value.entries, accounting);
 		return;
 	}
+	if (kind === "session_info_update") {
+		const notice = accounting.dialect?.parseSessionInfoUpdate?.(update.update);
+		if (notice) {
+			accounting.onRemoteEvent?.({ type: "session_status_notice", notice });
+		}
+		return;
+	}
 	if (kind === "agent_message_chunk" && typeof value?.content?.text === "string") {
 		const delta = value.content.text;
 		if (delta.length > 0 && accounting.firstContentAt === undefined) {
@@ -1030,7 +1080,23 @@ export function getLocalSessionState(sessionId: string): LiveLocalSessionState |
 			? { availableModes: [...driver.availableModes] }
 			: {}),
 		...(driver.effortLevels && driver.effortLevels.length > 0 ? { effortLevels: [...driver.effortLevels] } : {}),
+		...(driver.supportsSteering !== undefined ? { supportsSteering: driver.supportsSteering } : {}),
+		...(driver.supportsImagePrompts !== undefined ? { supportsImagePrompts: driver.supportsImagePrompts } : {}),
 	};
+}
+
+/** Inject a live steering message into a running local session driver if it
+ *  supports `_session/steering`. Returns `promptRequired` when unsupported or
+ *  no active turn can be steered, `unavailable` when no live driver exists. */
+export async function steerLocalSession(
+	sessionId: string,
+	text: string,
+	options?: { images?: readonly AcpPromptImage[] },
+): Promise<AcpSteerResult> {
+	const live = liveDriversForSession(sessionId)[0];
+	if (!live) return { outcome: "unavailable" };
+	if (typeof live.driver.steer !== "function") return { outcome: "promptRequired" };
+	return live.driver.steer(text, options);
 }
 
 /** Dispose every live driver (session teardown hook). */

@@ -66,6 +66,7 @@ export interface SharedAcpInitializeInfo {
 	protocolVersion: number;
 	agentInfo?: InitializeResponse["agentInfo"];
 	agentCapabilities?: Record<string, unknown>;
+	meta?: Record<string, unknown>;
 }
 
 export interface SharedAcpSessionHandlers {
@@ -309,6 +310,7 @@ class SharedAcpServer {
 				protocolVersion: init.protocolVersion,
 				...(init.agentInfo !== undefined ? { agentInfo: init.agentInfo } : {}),
 				...(init.agentCapabilities ? { agentCapabilities: init.agentCapabilities } : {}),
+				...(init._meta && typeof init._meta === "object" ? { meta: init._meta } : {}),
 			};
 		} finally {
 			if (timer) clearTimeout(timer);

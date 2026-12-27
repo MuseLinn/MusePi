@@ -23,6 +23,7 @@
 import {
 	type Client,
 	ClientSideConnection,
+	type ContentBlock,
 	type CreateElicitationRequest,
 	type CreateElicitationResponse,
 	type InitializeResponse,
@@ -35,7 +36,7 @@ import {
 } from "@musepi/pi-utils/acp";
 import { planSpawn } from "../connectors/cli";
 import type { ClientBridge } from "../session/client-bridge";
-import { resolveAcpDialect } from "./acp-dialect";
+import { classifyAcpError, resolveAcpDialect } from "./acp-dialect";
 import type { AcpSharedServerPool, SharedAcpLease } from "./acp-shared-server";
 import { findExecutable } from "./detect";
 import {
@@ -100,6 +101,68 @@ export interface AcpInitializeInfo {
 	protocolVersion: number;
 	agentInfo?: InitializeResponse["agentInfo"];
 	agentCapabilities?: Record<string, unknown>;
+	meta?: Record<string, unknown>;
+}
+
+export interface AcpPromptImage {
+	data: string;
+	mimeType: string;
+}
+
+export type AcpSteerResult = { outcome: "injected" } | { outcome: "promptRequired" } | { outcome: "unavailable" };
+
+export interface AcpModelFamily {
+	/** Base model id (when folded) or original model id (when singleton). */
+	id: string;
+	/** Display label for the family. */
+	label: string;
+	/** Effort ladder values when 2+ effort-suffixed variants share this base id. */
+	efforts?: string[];
+	/** Map of effort value -> concrete wire model id. */
+	variantIds?: Record<string, string>;
+}
+
+const MODEL_EFFORT_SUFFIX_RE = /^(.*?)(?:[-:]|\s*\()(minimal|low|medium|high|xhigh|max|none)\)?$/i;
+const LABEL_EFFORT_SUFFIX_RE = /^(.*?)(?:[-:\s]+|\s*\()(minimal|low|medium|high|xhigh|max|none)\)?$/i;
+
+/** Fold flat effort-suffixed model lists (`foo-low`, `foo-high`, ...) into base
+ *  families with effort ladders when 2+ variants share the same base id.
+ *  Singletons are preserved as-is so models with only one tier are never mangled. */
+export function collapseAcpModelVariants(models: ReadonlyArray<{ id: string; label: string }>): AcpModelFamily[] {
+	const parsed = models.map(model => {
+		const match = MODEL_EFFORT_SUFFIX_RE.exec(model.id.trim());
+		const base = match?.[1]?.trim();
+		const effort = match?.[2]?.toLowerCase();
+		return { model, base: base || undefined, effort };
+	});
+	const groups = new Map<string, Array<{ id: string; label: string; effort: string }>>();
+	for (const item of parsed) {
+		if (!item.base || !item.effort) continue;
+		const list = groups.get(item.base) ?? [];
+		list.push({ id: item.model.id, label: item.model.label, effort: item.effort });
+		groups.set(item.base, list);
+	}
+	const emitted = new Set<string>();
+	const out: AcpModelFamily[] = [];
+	for (const item of parsed) {
+		const family = item.base ? groups.get(item.base) : undefined;
+		if (item.base && family && family.length >= 2) {
+			if (emitted.has(item.base)) continue;
+			emitted.add(item.base);
+			const efforts: string[] = [];
+			const variantIds: Record<string, string> = {};
+			for (const variant of family) {
+				if (!efforts.includes(variant.effort)) efforts.push(variant.effort);
+				variantIds[variant.effort] = variant.id;
+			}
+			const firstLabelMatch = LABEL_EFFORT_SUFFIX_RE.exec(family[0]!.label.trim());
+			const familyLabel = firstLabelMatch?.[1]?.trim() || item.base;
+			out.push({ id: item.base, label: familyLabel, efforts, variantIds });
+		} else {
+			out.push({ id: item.model.id, label: item.model.label });
+		}
+	}
+	return out;
 }
 
 /** Select-config identifier/category set engines use for thinking effort. */
@@ -278,11 +341,30 @@ export interface AcpDriverHooks {
 }
 
 export class AcpDriverError extends Error {
-	readonly code: "not-found" | "exited" | "protocol" | "timeout" | "unavailable";
-	constructor(code: AcpDriverError["code"], message: string) {
+	readonly code:
+		| "not-found"
+		| "exited"
+		| "protocol"
+		| "timeout"
+		| "unavailable"
+		| "auth"
+		| "rate-limit"
+		| "billing"
+		| "provider";
+	readonly resetsAt?: number;
+	readonly retryAfterMs?: number;
+	readonly transient?: boolean;
+	constructor(
+		code: AcpDriverError["code"],
+		message: string,
+		extra?: { resetsAt?: number; retryAfterMs?: number; transient?: boolean },
+	) {
 		super(message);
 		this.name = "AcpDriverError";
 		this.code = code;
+		if (extra?.resetsAt !== undefined) this.resetsAt = extra.resetsAt;
+		if (extra?.retryAfterMs !== undefined) this.retryAfterMs = extra.retryAfterMs;
+		if (extra?.transient !== undefined) this.transient = extra.transient;
 	}
 }
 
@@ -407,6 +489,20 @@ export class AcpDriver {
 
 	get initializeInfo(): AcpInitializeInfo | undefined {
 		return this.#initializeInfo;
+	}
+
+	/** True when the agent advertised `_session/steering` support in `initialize._meta.steering.supported`. */
+	get supportsSteering(): boolean {
+		const steering = this.#initializeInfo?.meta?.steering;
+		return Boolean(
+			steering && typeof steering === "object" && (steering as { supported?: unknown }).supported === true,
+		);
+	}
+
+	/** True when the agent advertised `agentCapabilities.promptCapabilities.image === true`. */
+	get supportsImagePrompts(): boolean {
+		const caps = this.#initializeInfo?.agentCapabilities?.promptCapabilities;
+		return Boolean(caps && typeof caps === "object" && (caps as { image?: unknown }).image === true);
 	}
 
 	/** Latest config options the engine reported for this session (models,
@@ -595,6 +691,16 @@ export class AcpDriver {
 			if (this.exited || (error instanceof Error && /connection closed/i.test(error.message))) {
 				await waitForSettle(this.#stderrDone, STDERR_DRAIN_MS);
 			}
+			if (!codeOverride && !this.exited) {
+				const classified = classifyAcpError(this.#spec.id, error);
+				if (classified) {
+					return new AcpDriverError(classified.code, classified.message, {
+						...(classified.resetsAt !== undefined ? { resetsAt: classified.resetsAt } : {}),
+						...(classified.retryAfterMs !== undefined ? { retryAfterMs: classified.retryAfterMs } : {}),
+						...(classified.transient !== undefined ? { transient: classified.transient } : {}),
+					});
+				}
+			}
 			const message = error instanceof Error ? error.message : String(error);
 			const tail = this.stderrTail.trim() ? `\n${this.stderrTail.trim().slice(-500)}` : "";
 			const code = codeOverride ?? (this.exited ? "exited" : "protocol");
@@ -709,10 +815,14 @@ export class AcpDriver {
 						),
 					() => new AcpDriverError("unavailable", `local agent "${this.#spec.id}" start aborted`),
 				);
+				const initMeta = (init as { _meta?: unknown })._meta;
 				this.#initializeInfo = {
 					protocolVersion: init.protocolVersion,
 					...(init.agentInfo !== undefined ? { agentInfo: init.agentInfo } : {}),
 					...(init.agentCapabilities ? { agentCapabilities: init.agentCapabilities } : {}),
+					...(initMeta && typeof initMeta === "object" && !Array.isArray(initMeta)
+						? { meta: initMeta as Record<string, unknown> }
+						: {}),
 				};
 			} catch (error) {
 				const err = error instanceof AcpDriverError ? error : await fail(error);
@@ -965,7 +1075,7 @@ export class AcpDriver {
 	 *  bounds the wait so a hung child cannot trap the session in `working`. */
 	async prompt(
 		text: string,
-		options: { signal?: AbortSignal; systemPrompt?: string } = {},
+		options: { signal?: AbortSignal; systemPrompt?: string; images?: readonly AcpPromptImage[] } = {},
 	): Promise<{ stopReason: string; usage?: LocalTurnUsage | null }> {
 		const connection = this.#requireConnection();
 		const sessionId = this.#sessionId ?? "";
@@ -973,7 +1083,13 @@ export class AcpDriver {
 		if (options.signal?.aborted) {
 			return { stopReason: "cancelled" };
 		}
-		const blocks: Array<{ type: "text"; text: string }> = [{ type: "text", text }];
+		const blocks: ContentBlock[] = [{ type: "text", text }];
+		if (options.images && options.images.length > 0 && this.supportsImagePrompts) {
+			for (const image of options.images) {
+				if (!image.data || !image.mimeType) continue;
+				blocks.push({ type: "image", data: image.data, mimeType: image.mimeType });
+			}
+		}
 		const instructions = (
 			!this.#instructionsSent ? (options.systemPrompt ?? this.#spec.systemPrompt) : undefined
 		)?.trim();
@@ -1035,6 +1151,14 @@ export class AcpDriver {
 					`local agent "${this.#spec.id}" exited during the prompt (code ${this.#proc?.exitCode ?? "?"})${this.stderrTail.trim() ? `: ${this.stderrTail.trim().slice(-500)}` : ""}`,
 				);
 			}
+			const classified = classifyAcpError(this.#spec.id, error);
+			if (classified) {
+				throw new AcpDriverError(classified.code, classified.message, {
+					...(classified.resetsAt !== undefined ? { resetsAt: classified.resetsAt } : {}),
+					...(classified.retryAfterMs !== undefined ? { retryAfterMs: classified.retryAfterMs } : {}),
+					...(classified.transient !== undefined ? { transient: classified.transient } : {}),
+				});
+			}
 			throw error;
 		} finally {
 			if (cancelGraceTimer !== undefined) clearTimeout(cancelGraceTimer);
@@ -1042,6 +1166,44 @@ export class AcpDriver {
 			if (!turnAbort.signal.aborted) turnAbort.abort();
 			if (this.#activeTurnAbort === turnAbort) this.#activeTurnAbort = undefined;
 			if (this.#activePrompt === pending) this.#activePrompt = undefined;
+		}
+	}
+
+	/** Inject a live steering message into an active turn via `_session/steering`.
+	 *  Returns `promptRequired` when the agent does not advertise steering support
+	 *  or has no active turn to inject into. */
+	async steer(text: string, options: { images?: readonly AcpPromptImage[] } = {}): Promise<AcpSteerResult> {
+		const connection = this.#connection;
+		const sessionId = this.#sessionId;
+		if (!connection || !sessionId || this.exited) return { outcome: "unavailable" };
+		if (!this.supportsSteering) return { outcome: "promptRequired" };
+		const blocks: ContentBlock[] = [{ type: "text", text }];
+		if (options.images && options.images.length > 0 && this.supportsImagePrompts) {
+			for (const image of options.images) {
+				if (!image.data || !image.mimeType) continue;
+				blocks.push({ type: "image", data: image.data, mimeType: image.mimeType });
+			}
+		}
+		try {
+			const response = await connection.extMethod("_session/steering", {
+				sessionId,
+				prompt: blocks,
+			});
+			if (
+				response &&
+				typeof response === "object" &&
+				(response as { outcome?: unknown }).outcome === "promptRequired"
+			) {
+				return { outcome: "promptRequired" };
+			}
+			return { outcome: "injected" };
+		} catch (error) {
+			const code =
+				error && typeof error === "object" && typeof (error as { code?: unknown }).code === "number"
+					? (error as { code: number }).code
+					: undefined;
+			if (code === -32601) return { outcome: "promptRequired" };
+			throw error;
 		}
 	}
 

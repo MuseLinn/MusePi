@@ -234,6 +234,22 @@ export class ClientSideConnection {
 	cancel(params: { sessionId: string }): Promise<void> {
 		return this.#connection.notify("session/cancel", params);
 	}
+	/** Sends a custom request to the agent (e.g. `_session/steering`, `session/set_model`). */
+	request<Response = unknown, Params = unknown>(method: string, params?: Params): Promise<Response> {
+		return this.#connection.request(method, params);
+	}
+	/** Sends a custom notification to the agent. */
+	notify<Params = unknown>(method: string, params?: Params): Promise<void> {
+		return this.#connection.notify(method, params);
+	}
+	/** Sends a legacy extension request. */
+	extMethod(method: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
+		return this.request(method, params);
+	}
+	/** Sends a legacy extension notification. */
+	extNotification(method: string, params: Record<string, unknown>): Promise<void> {
+		return this.notify(method, params);
+	}
 }
 
 async function dispatchAgent(agent: Agent, method: string, params: unknown, notification: boolean): Promise<unknown> {
