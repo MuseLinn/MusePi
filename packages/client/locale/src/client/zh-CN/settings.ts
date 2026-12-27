@@ -8741,9 +8741,9 @@ export const settings = {
 		"目标「{label}」返回的是 Windows 守护进程，已取消切换并保持在当前环境。请确认 WSL 内已运行独立端口的 musepi。",
 	"settings.wslStartFailed": "无法启动 WSL「{distro}」中的守护进程：{error}",
 	"settings.environmentSwitching": "正在检测并连接 {label}…",
-	"settings.botLivesOn": "运行环境",
+	"settings.botLivesOn": "所在主机",
 	"settings.botLivesOnHint":
-		"此 Bot 位于当前连接的守护进程上；迁移会复制身份、人格、技能和头像，并暂停原环境的 IM 通道。",
+		"此 Bot 的记忆、会话与定时任务存放在该守护进程上（与下方的「操作目标」独立）。迁移会复制身份、人格、技能和头像，并暂停原主机的 IM 通道。",
 	"settings.botMoveTo": "迁移到",
 	"settings.botMoveAction": "迁移",
 	"settings.botMoving": "正在迁移…",

@@ -2327,6 +2327,8 @@ describe("BotSettingsDialog", () => {
 			// Code mode is the lane-policy exception, shown to existing bots
 			// only (creation asks identity, not restrictions).
 			t("agents.botCodeModeSection"),
+			// Execution surface ("Works on"), orthogonal to daemon host ("Lives on host").
+			t("agents.botWorkSurfaceSection"),
 			// Desktop-control tier, same existing-bots-only rules as code mode.
 			t("agents.botControlSection"),
 			t("agents.botsPersona"),
@@ -2356,8 +2358,14 @@ describe("BotSettingsDialog", () => {
 		// the identity's stored value, which is the whole point — a bot's model is
 		// a catalog identity, so the field must not accept a typed spelling.
 		const pickers = [...container.ownerDocument.querySelectorAll<HTMLElement>("[data-bot-picker]")];
-		expect(pickers.map(node => node.dataset.botPicker)).toEqual(["model", "preset", "codeMode", "computerLevel"]);
-		expect(pickers.map(node => node.dataset.botPickerValue)).toEqual(["mock/old-model", "value-preset", "", ""]);
+		expect(pickers.map(node => node.dataset.botPicker)).toEqual([
+			"model",
+			"preset",
+			"codeMode",
+			"workSurface",
+			"computerLevel",
+		]);
+		expect(pickers.map(node => node.dataset.botPickerValue)).toEqual(["mock/old-model", "value-preset", "", "", ""]);
 	});
 
 	it("engine picker: the agent rail lands on the current engine, each engine filters the list, undetected rows stay greyed", async () => {

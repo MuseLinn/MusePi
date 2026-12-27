@@ -50,6 +50,7 @@ Host desktop control via JS: windows, screenshots, native input, OS accessibilit
 {{#if managedBrowser}}- **Embedded browser pages are invisible here**: the host app's built-in browser renders inside its window, so its pages never appear in `desktop.windows()` and cannot be clicked or screenshotted from this surface. Use the `browser` tool to see and drive them.{{/if}}
 - Wayland: per-window native input and `.raise()` unavailable; use AX, or desktop input after focusing target yourself.
 - `read_only: true`: pure inspection; input/mutation throw; lighter approval.
+- **Work surface (`workSurface`)**: separate from which daemon host owns a bot. Under `auto`, keep web tasks in `browser` and use `computer` only for desktop apps. If `workSurface` is `"browser"` or `"off"`, do not retry desktop actions or bypass the refusal through shell commands.
 - `computer.backgroundFallback: "refuse"` keeps the agent in the background: `delivery: "foreground"`, `raise()`, and element `focus()` fail before anything is sent, and a `BackgroundUnavailable` result is final — solve it with AX actions or ask the user, never by retrying in the foreground.
 - Screenshots auto-display and save full-res to temp path; loops: `{silent: true}`.
 

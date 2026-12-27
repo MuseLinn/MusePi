@@ -585,6 +585,12 @@ export class BrowserTool implements AgentTool<typeof browserSchema, BrowserToolD
 	): Promise<AgentToolResult<BrowserToolDetails>> {
 		try {
 			throwIfAborted(signal);
+			if (this.session.settings.get("session.workSurface") === "off") {
+				throw new ToolError(
+					'browser is turned off for this bot (workSurface "off"); do not retry browser or desktop actions or claim to have opened any page',
+					{ code: "WORK_SURFACE_OFF" },
+				);
+			}
 			if (this.session.settings.get("browser.agentControl") === false) {
 				throw new ToolError(
 					'Browser agent control is disabled. Turn on "Allow Agent Control" in Settings → Browser (设置 → 浏览器).',

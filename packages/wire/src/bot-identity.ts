@@ -28,6 +28,19 @@ export type BotComputerLevel = "off" | "view" | "background" | "foreground" | "f
 
 export const BOT_COMPUTER_LEVELS: readonly BotComputerLevel[] = ["off", "view", "background", "foreground", "full"];
 
+/**
+ * Per-bot execution surface ("Works on", orthogonal to which daemon host the
+ * bot "Lives on"). Absent normalizes to `"auto"`.
+ *
+ * - `"auto"`: pick by task (built-in browser for web, host desktop when needed).
+ * - `"browser"`: built-in browser only; `computer` calls are refused.
+ * - `"local"`: host desktop allowed (with built-in browser beside it when on).
+ * - `"off"`: both `computer` and `browser` calls are refused.
+ */
+export type BotWorkSurface = "auto" | "browser" | "local" | "off";
+
+export const BOT_WORK_SURFACES: readonly BotWorkSurface[] = ["auto", "browser", "local", "off"];
+
 /** Pinned default expression vocabulary (`OrbState` seven-state axis). */
 export type BotDefaultMood = "working" | "searching" | "solving" | "listening" | "composing" | "shaping" | "waiting";
 
@@ -83,6 +96,9 @@ export interface BotIdentity {
 	codeMode?: BotCodeMode;
 	/** Per-bot desktop-control tier; absent = `background`. */
 	computer?: { level?: BotComputerLevel };
+	/** Per-bot execution surface ("Works on"); orthogonal to which daemon host
+	 *  owns this bot ("Lives on"). Absent = `"auto"`. */
+	workSurface?: BotWorkSurface;
 	/** Per-bot 1:1 chat background. */
 	background?: BotChatBackground;
 	/** Pinned to top of lane. */

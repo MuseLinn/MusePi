@@ -390,6 +390,17 @@ export const agents = {
 	"agents.botAbout": "About",
 	"agents.botAboutPlaceholder": "What this bot is for…",
 	"agents.botSettingsProfile": "Profile",
+	"agents.botWorkSurfaceSection": "Works on",
+	"agents.botWorkSurfaceDesc":
+		"Which execution surface this bot may operate per turn (separate from Lives on host). Auto keeps web tasks in the browser and uses desktop control only when needed.",
+	"agents.botWorkSurfaceAuto": "Auto (default)",
+	"agents.botWorkSurfaceAutoDesc": "Pick browser or desktop control by task without bypassing permissions",
+	"agents.botWorkSurfaceBrowser": "Browser only",
+	"agents.botWorkSurfaceBrowserDesc": "Allow built-in browser tabs only; desktop control is refused",
+	"agents.botWorkSurfaceLocal": "This computer",
+	"agents.botWorkSurfaceLocalDesc": "Allow desktop control (built-in browser stays usable beside it when enabled)",
+	"agents.botWorkSurfaceOff": "Off",
+	"agents.botWorkSurfaceOffDesc": "Turn off both browser and desktop control tools",
 	"agents.botControlSection": "Desktop control",
 	"agents.botControlDesc":
 		"How far this bot may operate your computer. Unset runs at Background. The global Computer switch (Settings → Tools) must be on for any tier to apply.",

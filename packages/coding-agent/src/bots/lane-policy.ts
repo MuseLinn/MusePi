@@ -51,7 +51,9 @@ import {
 	type BotComputerLevel,
 	type BotIdentity,
 	type BotPermission,
+	type BotWorkSurface,
 	effectiveBotComputerLevel,
+	effectiveBotWorkSurface,
 	parseBotCodeMode,
 } from "./store";
 
@@ -210,6 +212,16 @@ export function botPermissionSettings(permission: BotPermission | undefined): Ar
 export function botComputerLevelSettings(identity: Pick<BotIdentity, "computer">): Array<[SettingPath, unknown]> {
 	const level: BotComputerLevel = effectiveBotComputerLevel(identity);
 	return [["computer.level", level]];
+}
+
+/**
+ * Per-bot execution surface ("Works on") folded into the bot session's settings
+ * clone. Orthogonal to daemon host placement ("Lives on" / `activeTargetId`).
+ * Workbench and group sessions never set `session.workSurface`.
+ */
+export function botWorkSurfaceSettings(identity: Pick<BotIdentity, "workSurface">): Array<[SettingPath, unknown]> {
+	const surface: BotWorkSurface = effectiveBotWorkSurface(identity);
+	return [["session.workSurface", surface]];
 }
 
 /**

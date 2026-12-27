@@ -228,6 +228,11 @@ const CODE_MODE_TIERS = ["off", "hybrid", "script", "code-only"] as const;
 /** Computer-control tiers, in picker order (`""` = unset; the effective tier
  *  then reads as background — see the picker's default row). */
 const COMPUTER_LEVELS = ["off", "view", "background", "foreground", "full"] as const;
+const WORK_SURFACES = ["auto", "browser", "local", "off"] as const;
+
+function workSurfacePinOf(value: unknown): string {
+	return (WORK_SURFACES as readonly string[]).includes(value as string) ? (value as string) : "";
+}
 
 function computerLevelPinOf(value: unknown): string {
 	return (COMPUTER_LEVELS as readonly string[]).includes(value as string) ? (value as string) : "";
@@ -323,6 +328,7 @@ export function BotSettingsDialog({
 	 *  (effective tier background), otherwise one of {@link COMPUTER_LEVELS}.
 	 *  Written only by Confirm via `bot.upsert`, like the code-mode pin. */
 	const [computerLevel, setComputerLevel] = useState<string>(() => computerLevelPinOf(bot?.computer?.level));
+	const [workSurface, setWorkSurface] = useState<string>(() => workSurfacePinOf(bot?.workSurface));
 	/** Engine binding (creation + rebind share this dialog): "" = built-in
 	 *  model (the model picker below), `local:<id>` = the local ACP agent
 	 *  with that engine id. Seeded from the stored pin; written only by
@@ -919,6 +925,7 @@ export function BotSettingsDialog({
 			JSON.stringify(extraWorkspaces) !== JSON.stringify(bot.extraWorkspaces ?? []) ||
 			codeMode !== codeModePinOf(bot.codeMode) ||
 			computerLevel !== computerLevelPinOf(bot.computer?.level) ||
+			workSurface !== workSurfacePinOf(bot.workSurface) ||
 			engineRoute !== (bot.engine ?? "") ||
 			(engineRoute ? effort : "") !== (bot.effort ?? "") ||
 			(nextAvatar || "") !== (bot.avatar ?? "") ||
@@ -940,6 +947,7 @@ export function BotSettingsDialog({
 		extraWorkspaces,
 		codeMode,
 		computerLevel,
+		workSurface,
 		engineRoute,
 		effort,
 		nextAvatar,
@@ -1092,6 +1100,8 @@ export function BotSettingsDialog({
 						computerLevel === ""
 							? undefined
 							: { level: computerLevel as NonNullable<NonNullable<BotIdentity["computer"]>["level"]> },
+					// Execution surface ("Works on"), orthogonal to daemon host ("Lives on").
+					workSurface: workSurface === "" ? undefined : (workSurface as NonNullable<BotIdentity["workSurface"]>),
 					// Engine binding: "" unbinds (built-in model); a local route
 					// sends its pin — the daemon refuses unknown/undetected
 					// engines instead of silently grounding out on built-in.
@@ -1156,6 +1166,7 @@ export function BotSettingsDialog({
 		extraWorkspaces,
 		codeMode,
 		computerLevel,
+		workSurface,
 		engineRoute,
 		effort,
 		nextAvatar,
@@ -1972,6 +1983,42 @@ export function BotSettingsDialog({
 							 *  against, so an explicit background pin is written just
 							 *  like any other) and the hint carries the global-switch
 							 *  relation: computer.enabled off makes every tier moot. */}
+							<div className="gui-field gui-bot-settings-field" data-bot-work-surface="">
+								<span className="gui-field-label gui-bot-settings-label">
+									{t("agents.botWorkSurfaceSection")}
+								</span>
+								<BotChoicePicker
+									field="workSurface"
+									value={workSurface}
+									options={[
+										{
+											value: "browser",
+											label: t("agents.botWorkSurfaceBrowser"),
+											description: t("agents.botWorkSurfaceBrowserDesc"),
+										},
+										{
+											value: "local",
+											label: t("agents.botWorkSurfaceLocal"),
+											description: t("agents.botWorkSurfaceLocalDesc"),
+										},
+										{
+											value: "off",
+											label: t("agents.botWorkSurfaceOff"),
+											description: t("agents.botWorkSurfaceOffDesc"),
+										},
+									]}
+									onChange={setWorkSurface}
+									inheritLabel={t("agents.botWorkSurfaceAuto")}
+									inheritDescription={t("agents.botWorkSurfaceAutoDesc")}
+									placeholder={t("agents.botWorkSurfaceAuto")}
+									searchPlaceholder={t("agents.botWorkSurfaceSection")}
+									emptyLabel={t("agents.botWorkSurfaceSection")}
+									ariaLabel={t("agents.botWorkSurfaceSection")}
+									disabled={busy}
+								/>
+								<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botWorkSurfaceDesc")}</span>
+							</div>
+
 							<div className="gui-field gui-bot-settings-field">
 								<div className="gui-bot-acp-field-head">
 									<span className="gui-field-label gui-bot-settings-label">
@@ -2020,7 +2067,7 @@ export function BotSettingsDialog({
 									searchPlaceholder={t("agents.botControlSection")}
 									emptyLabel={t("agents.botControlSection")}
 									ariaLabel={t("agents.botControlSection")}
-									disabled={busy || isLocalEngine}
+									disabled={busy || isLocalEngine || workSurface === "browser" || workSurface === "off"}
 								/>
 								<span className="gui-field-hint gui-bot-settings-hint">
 									{isLocalEngine ? copyAcp("controlNativeOnlyHint") : t("agents.botControlDesc")}

@@ -5143,6 +5143,13 @@ export const SETTINGS_SCHEMA = {
 		values: ["off", "view", "background", "foreground", "full"] as const,
 	},
 
+	// Per-bot execution surface ("Works on", orthogonal to which daemon host
+	// owns the bot / "Lives on"). Absent in workbench & group sessions.
+	"session.workSurface": {
+		type: "enum",
+		values: ["auto", "browser", "local", "off"] as const,
+	},
+
 	"computer.backgroundFallback": {
 		type: "enum",
 		values: ["takeover", "refuse"] as const,

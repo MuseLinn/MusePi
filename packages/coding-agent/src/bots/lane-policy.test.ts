@@ -1,12 +1,19 @@
 import { describe, expect, test } from "bun:test";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 import type { Settings } from "../config/settings";
+import { BrowserTool } from "../tools/browser";
+import { ComputerTool } from "../tools/computer";
 import {
 	BOT_DENIED_TOOL_NAMES,
 	botLaneSettings,
+	botWorkSurfaceSettings,
 	canBotReachBot,
 	laneMemorySettings,
 	resolveBotCodeMode,
 } from "./lane-policy";
+import { effectiveBotWorkSurface, parseBotWorkSurface, readBot, writeBot } from "./store";
 
 /** A settings-shaped fake: only the two reads `botLaneSettings` performs. */
 function inherited(denied: unknown, configured = true): Pick<Settings, "get" | "isConfigured"> {
@@ -96,5 +103,55 @@ describe("canBotReachBot", () => {
 		expect(canBotReachBot({ id: "vault", private: true }, peer)).toBe(false);
 		expect(canBotReachBot({ id: "vault", private: true }, { id: "vault" })).toBe(true);
 		expect(canBotReachBot({ id: "vault", private: true }, main)).toBe(true);
+	});
+});
+
+describe("bot workSurface (Works on, orthogonal to Lives on host)", () => {
+	test("parses legal values, defaults unset/invalid to auto, and round-trips through bot.json", () => {
+		expect(parseBotWorkSurface("auto")).toBe("auto");
+		expect(parseBotWorkSurface("browser")).toBe("browser");
+		expect(parseBotWorkSurface("local")).toBe("local");
+		expect(parseBotWorkSurface("off")).toBe("off");
+		expect(parseBotWorkSurface("invalid")).toBeUndefined();
+		expect(effectiveBotWorkSurface({})).toBe("auto");
+		expect(effectiveBotWorkSurface({ workSurface: "browser" })).toBe("browser");
+		expect(Object.fromEntries(botWorkSurfaceSettings({}))).toEqual({ "session.workSurface": "auto" });
+		expect(Object.fromEntries(botWorkSurfaceSettings({ workSurface: "off" }))).toEqual({
+			"session.workSurface": "off",
+		});
+
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "musepi-bot-surface-"));
+		try {
+			writeBot({ id: "surf", name: "Surf", workSurface: "browser" }, dir);
+			expect(readBot("surf", dir)?.workSurface).toBe("browser");
+			writeBot({ id: "surf-off", name: "SurfOff", workSurface: "off" }, dir);
+			expect(readBot("surf-off", dir)?.workSurface).toBe("off");
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	test("ComputerTool refuses browser and off; BrowserTool refuses off", async () => {
+		const fakeSession = (workSurface: string) =>
+			({
+				cwd: process.cwd(),
+				settings: {
+					get: (key: string) => {
+						if (key === "session.workSurface") return workSurface;
+						if (key === "computer.level") return "background";
+						return undefined;
+					},
+				},
+			}) as never;
+
+		const browserOnlyComputer = new ComputerTool(fakeSession("browser"));
+		await expect(browserOnlyComputer.execute("c1", { code: "return 1;" } as never)).rejects.toThrow(
+			/workSurface is "browser"/,
+		);
+		const offComputer = new ComputerTool(fakeSession("off"));
+		await expect(offComputer.execute("c2", { code: "return 1;" } as never)).rejects.toThrow(/workSurface "off"/);
+
+		const offBrowser = new BrowserTool(fakeSession("off"));
+		await expect(offBrowser.execute("b1", { action: "status" } as never)).rejects.toThrow(/workSurface "off"/);
 	});
 });

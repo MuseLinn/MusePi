@@ -41,6 +41,7 @@ import {
 	BOT_CODE_MODES,
 	BOT_COMPUTER_LEVELS,
 	BOT_DEFAULT_MOODS,
+	BOT_WORK_SURFACES,
 	type BotChatBackground,
 	type BotChatBackgroundKind,
 	type BotCodeMode,
@@ -48,6 +49,7 @@ import {
 	type BotDefaultMood,
 	type BotIdentity,
 	type BotPermission,
+	type BotWorkSurface,
 } from "@musepi/pi-wire";
 import { projectSlug } from "../knowledge/store";
 import { memoryDirectoryFor } from "../memory-backend/memory-directory";
@@ -57,6 +59,7 @@ export {
 	BOT_CODE_MODES,
 	BOT_COMPUTER_LEVELS,
 	BOT_DEFAULT_MOODS,
+	BOT_WORK_SURFACES,
 	type BotChatBackground,
 	type BotChatBackgroundKind,
 	type BotCodeMode,
@@ -64,6 +67,7 @@ export {
 	type BotDefaultMood,
 	type BotIdentity,
 	type BotPermission,
+	type BotWorkSurface,
 };
 
 const BOT_PERMISSIONS: ReadonlySet<string> = new Set(["always-ask", "write", "review", "yolo"]);
@@ -73,8 +77,20 @@ export { BOT_PERMISSIONS };
 const BOT_CODE_MODE_SET: ReadonlySet<string> = new Set(BOT_CODE_MODES);
 
 const BOT_COMPUTER_LEVEL_SET: ReadonlySet<string> = new Set(BOT_COMPUTER_LEVELS);
+const BOT_WORK_SURFACE_SET: ReadonlySet<string> = new Set(BOT_WORK_SURFACES);
 
-export { BOT_COMPUTER_LEVEL_SET };
+export { BOT_COMPUTER_LEVEL_SET, BOT_WORK_SURFACE_SET };
+
+/** Parse a stored/supplied `workSurface` ("Works on") value; invalid/absent reads as undefined ("auto"). */
+export function parseBotWorkSurface(value: unknown): BotWorkSurface | undefined {
+	if (typeof value === "string" && BOT_WORK_SURFACE_SET.has(value)) return value as BotWorkSurface;
+	return undefined;
+}
+
+/** Effective execution surface for a bot identity: its pin, or `"auto"` when unset. */
+export function effectiveBotWorkSurface(identity: Pick<BotIdentity, "workSurface">): BotWorkSurface {
+	return parseBotWorkSurface(identity.workSurface) ?? "auto";
+}
 
 /**
  * Parse a stored/supplied `computer.level` value. Exact enum strings pass;
@@ -362,6 +378,8 @@ function pickIdentity(identity: BotIdentity): BotIdentity {
 	// lands here (hand-edited file) reads back as unset.
 	const computerLevel = parseBotComputerLevel(identity.computer?.level);
 	if (computerLevel !== undefined) picked.computer = { level: computerLevel };
+	const workSurface = parseBotWorkSurface(identity.workSurface);
+	if (workSurface !== undefined) picked.workSurface = workSurface;
 	// 产品自选背景：非法形状在这里丢弃（与 permission 同惯例——手改盘面读回当
 	// 未设置），写边界（bot.upsert）先行拒绝，两处不各写一份规则。
 	const background = validateBotBackground(identity.background);
@@ -439,6 +457,8 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 			: undefined,
 	);
 	if (storedComputerLevel !== undefined) identity.computer = { level: storedComputerLevel };
+	const storedWorkSurface = parseBotWorkSurface(value.workSurface);
+	if (storedWorkSurface !== undefined) identity.workSurface = storedWorkSurface;
 	const storedBackground = validateBotBackground(value.background);
 	if (value.background !== undefined && storedBackground.ok && storedBackground.background) {
 		identity.background = storedBackground.background;

@@ -85,12 +85,15 @@ import {
 	BOT_DEFAULT_MOOD_SET,
 	BOT_DEFAULT_MOODS,
 	BOT_PERMISSIONS,
+	BOT_WORK_SURFACE_SET,
+	BOT_WORK_SURFACES,
 	type BotAvatarLibraryEntry,
 	type BotAvatarPhotoMime,
 	type BotComputerLevel,
 	type BotDefaultMood,
 	type BotFlags,
 	type BotIdentity,
+	type BotWorkSurface,
 	botHasAvatarPhoto,
 	botWorkspaceDir,
 	deleteBot,
@@ -179,6 +182,9 @@ export interface BotServiceDeps {
 	/** Called after `bot.upsert` writes a changed `permission` so live sessions
 	 *  pick up the updated approval mode immediately without waiting for resume. */
 	onBotPermissionWritten?(botId: string): void | Promise<void>;
+	/** Called after `bot.upsert` writes a changed `workSurface` ("Works on") so
+	 *  live sessions enforce the updated surface immediately. */
+	onBotWorkSurfaceWritten?(botId: string): void | Promise<void>;
 	/** Preset hard-check for `bot.duplicate` (dsbot checkedPreset parity):
 	 *  whether a pinned preset id is in the authoritative usable set.
 	 *  Injected by the host (presets enumeration); absent = no check, the
@@ -505,6 +511,15 @@ function toUpsertIdentity(route: string, params: Record<string, unknown>, agentD
 			identity.computer = { level: level as BotComputerLevel };
 		}
 	}
+	// `workSurface`（操作目标 / Works on，与所在主机 Lives on 正交）：
+	// 拒绝非法枚举值，缺席 = auto。
+	const rawWorkSurface = params.workSurface;
+	if (rawWorkSurface !== undefined && rawWorkSurface !== null) {
+		if (typeof rawWorkSurface !== "string" || !BOT_WORK_SURFACE_SET.has(rawWorkSurface)) {
+			throw new Error(`${route}: workSurface must be one of ${BOT_WORK_SURFACES.join(", ")}`);
+		}
+		identity.workSurface = rawWorkSurface as BotWorkSurface;
+	}
 	// `codeMode` 四档（off / hybrid / script / code-only；缺席或 null = 跟随全局默认）。
 	// 拒绝非法值而不是静默丢弃，同时兼容旧版布尔值迁移规则。
 	const rawCodeMode = params.codeMode;
@@ -680,6 +695,13 @@ export class BotService implements DaemonService {
 		if (stored?.permission !== identity.permission) {
 			try {
 				void Promise.resolve(this.#deps.onBotPermissionWritten?.(identity.id)).catch(() => {});
+			} catch {
+				// A synchronous throw from the dep must not fail the write.
+			}
+		}
+		if (stored?.workSurface !== identity.workSurface) {
+			try {
+				void Promise.resolve(this.#deps.onBotWorkSurfaceWritten?.(identity.id)).catch(() => {});
 			} catch {
 				// A synchronous throw from the dep must not fail the write.
 			}

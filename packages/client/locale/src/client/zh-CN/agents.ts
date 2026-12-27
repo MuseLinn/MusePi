@@ -393,6 +393,17 @@ export const agents = {
 	"agents.botCodeModeScriptDesc": "通过 run_code 编排工具；交互类工具保持直调",
 	"agents.botCodeModeCodeOnly": "仅代码",
 	"agents.botCodeModeCodeOnlyDesc": "所有可见工具均在 run_code 中运行",
+	"agents.botWorkSurfaceSection": "操作目标",
+	"agents.botWorkSurfaceDesc":
+		"决定该 bot 每轮任务允许操作哪块执行面（与「所在主机」独立）。「自动」优先用浏览器处理网页、仅在需要桌面应用时使用电脑操控。",
+	"agents.botWorkSurfaceAuto": "自动（缺省）",
+	"agents.botWorkSurfaceAutoDesc": "按任务自动选择浏览器或电脑操控，不绕过权限确认",
+	"agents.botWorkSurfaceBrowser": "仅内置浏览器",
+	"agents.botWorkSurfaceBrowserDesc": "仅允许操作浏览器标签页，拒绝桌面操控",
+	"agents.botWorkSurfaceLocal": "这台电脑",
+	"agents.botWorkSurfaceLocalDesc": "允许桌面操控（浏览器开启时也可并行使用）",
+	"agents.botWorkSurfaceOff": "关闭",
+	"agents.botWorkSurfaceOffDesc": "同时关闭浏览器与桌面操控工具",
 	"agents.botControlSection": "电脑操控",
 	"agents.botControlDesc":
 		"该 bot 能在多大程度上操作你的电脑。未设时按「后台」档；全局电脑开关（设置 → 工具）关闭时，任何档位都不生效。",

@@ -93,6 +93,7 @@ import {
 	botHelperLaneSettings,
 	botLaneSettings,
 	botPermissionSettings,
+	botWorkSurfaceSettings,
 	canBotReachBot,
 	laneMemorySettings,
 	resolveBotCodeMode,
@@ -4993,6 +4994,7 @@ export class DaemonSessionHost {
 								...botLaneSettings(discovery.settings),
 								...botPermissionSettings(bot.permission),
 								...botComputerLevelSettings(bot),
+								...botWorkSurfaceSettings(bot),
 							],
 						}
 					: group
@@ -5492,6 +5494,33 @@ export class DaemonSessionHost {
 			}
 		} catch (error) {
 			logger.warn("bot permission refresh failed", { botId, error: String(error) });
+		}
+	}
+
+	/** Push a bot's updated `workSurface` ("Works on") straight into its live session(s). */
+	refreshBotSessionWorkSurface(botId: string): void {
+		try {
+			const bot = readBot(botId, this.agentDir());
+			if (!bot) return;
+			const targets = new Set<string>();
+			const primary = this.findBotSession(botId);
+			if (primary) targets.add(primary);
+			for (const [sessionId, live] of this.#sessions) {
+				const owner = this.#cachePartOwner(live, sessionId);
+				if (owner?.kind === "bot" && owner.id === botId) targets.add(sessionId);
+			}
+			for (const sessionId of targets) {
+				const live = this.get(sessionId);
+				if (!live) continue;
+				const settings = live.agentSession.settings as unknown as {
+					override(path: string, value: unknown): void;
+				};
+				for (const [key, value] of botWorkSurfaceSettings(bot)) {
+					settings.override(key, value);
+				}
+			}
+		} catch (error) {
+			logger.warn("bot workSurface refresh failed", { botId, error: String(error) });
 		}
 	}
 
@@ -7040,6 +7069,11 @@ export class DaemonSessionHost {
 										resumedBotId
 											? (readBot(resumedBotId, this.agentDir()) ?? { computer: undefined })
 											: { computer: undefined },
+									),
+									...botWorkSurfaceSettings(
+										resumedBotId
+											? (readBot(resumedBotId, this.agentDir()) ?? { workSurface: undefined })
+											: { workSurface: undefined },
 									),
 								],
 							}
@@ -9458,6 +9492,7 @@ export class DaemonSessionHost {
 					...botHelperLaneSettings(discovery.settings),
 					...botPermissionSettings(bot.permission),
 					...botComputerLevelSettings(bot),
+					...botWorkSurfaceSettings(bot),
 				],
 				advisorLockedOff: true,
 				botLane: true,

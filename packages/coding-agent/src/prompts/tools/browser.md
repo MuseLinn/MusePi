@@ -41,6 +41,7 @@ Drives a real Chromium tab; full puppeteer access via JS. In the desktop app, ta
 
 - `app.path` → NEVER tamper with a real desktop app (no stealth patches).
 - `app.relay: true` → drive the user's own Chrome tabs via the musepi browser relay (auto-started; needs the MusePi Browser Relay extension installed). `app.target` picks a tab by URL/title substring; without it the visible tab is adopted without stealing focus.
+- **Work surface (`workSurface`)**: separate from which daemon host owns a bot. Under `auto`, stay in `browser` for web tasks and switch to `computer` only for native desktop apps. If `workSurface` is `"off"`, do not retry browser calls or claim to have opened a page.
 {{#if managedBrowser}}- **Managed browser channel**: your tabs open in a dedicated agent tab of the app's built-in browser (selected when created). The user watches every page and navigation in the side panel, can interact with or take over the tab at any time, and the pages share the user's login state. Only an explicit `app.target` takes over a tab the user already has open — matched as a case-insensitive url/title substring (the lookup neither focuses nor duplicates it), and an unmatched target is an error; without a target you get the dedicated agent tab. Never assume a private/headless browser here, and never look for these pages with the `computer` tool: an embedded page is not an OS window.{{/if}}
 - Selectors: CSS + puppeteer `aria/…`, `text/…`, `xpath/…`, `pierce/…`. Playwright-only pseudos (`:has-text()`, `:visible`) are REJECTED.
 </instruction>

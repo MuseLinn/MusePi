@@ -167,6 +167,14 @@ export class ComputerTool implements AgentTool<ComputerSchema, ComputerToolDetai
 		// per-action guard covers the other tiers). The global
 		// `computer.enabled` switch already short-circuited tool appearance
 		// upstream — this pin only ever narrows further.
+		const workSurface = this.session.settings.get("session.workSurface");
+		if (workSurface === "off" || workSurface === "browser") {
+			throw new ToolError(
+				workSurface === "off"
+					? 'computer is turned off for this bot (workSurface "off"); do not retry desktop or browser actions or claim to have opened any screen'
+					: 'computer is unavailable for this bot because workSurface is "browser" (built-in browser only); use the browser tool or ask the user to change Works on in Bot settings',
+			);
+		}
 		if (this.session.settings.get("computer.level") === "off") {
 			throw new ToolError(
 				'computer is turned off for this bot (computer level "off"); do not retry desktop actions in this session',

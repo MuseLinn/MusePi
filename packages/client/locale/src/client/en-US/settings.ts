@@ -9140,9 +9140,9 @@ export const settings = {
 		'Target "{label}" answered as a Windows daemon; switch aborted and kept your current environment. Ensure musepi runs inside WSL on its own port.',
 	"settings.wslStartFailed": 'Could not start the daemon in WSL "{distro}": {error}',
 	"settings.environmentSwitching": "Probing and connecting to {label}…",
-	"settings.botLivesOn": "Runs on",
+	"settings.botLivesOn": "Lives on host",
 	"settings.botLivesOnHint":
-		"This bot lives on the connected daemon. Moving copies its identity, persona, skills, and avatar, and pauses IM channels on the source environment.",
+		"This bot's memory, chats, and routines live on this daemon (separate from Works on below). Moving copies its identity, persona, skills, and avatar, and pauses IM channels on the source host.",
 	"settings.botMoveTo": "Move to",
 	"settings.botMoveAction": "Move",
 	"settings.botMoving": "Moving…",
