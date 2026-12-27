@@ -1098,4 +1098,80 @@ describe("wsl distro GUID pinning, stdio bridge and explicit install (Orca parit
 		await new Promise(resolve => setTimeout(resolve, 250));
 		expect(Number(fs.readFileSync(counterFile, "utf8"))).toBe(2);
 	});
+
+	it("validates staged offline WSL archives and streams them via readStagedWslArtifact/deployWslArtifact", async () => {
+		const crypto = require("node:crypto");
+		const vendorDir = tmpDir();
+		expect(targets.readStagedWslArtifact({ vendorDir, arch: "x64" })).toEqual({
+			available: false,
+			reason: "artifact-not-bundled",
+		});
+
+		const payload = Buffer.from("fake-tar-gz-bytes");
+		const sha256 = crypto.createHash("sha256").update(payload).digest("hex");
+		fs.writeFileSync(path.join(vendorDir, "musepi-linux-x64.tar.gz"), payload);
+		fs.writeFileSync(
+			path.join(vendorDir, "manifest.json"),
+			JSON.stringify({
+				artifacts: {
+					x64: { version: "0.8.6", arch: "x64", filename: "musepi-linux-x64.tar.gz", sha256, size: payload.length },
+				},
+			}),
+		);
+		const staged = targets.readStagedWslArtifact({ vendorDir, arch: "x86_64" });
+		expect(staged.available).toBe(true);
+		expect(staged.slot).toBe(`0.8.6-${sha256.slice(0, 8)}`);
+		expect(targets.readStagedWslArtifact({ vendorDir, arch: "arm64" })).toEqual({
+			available: false,
+			reason: "arch-not-bundled",
+			arch: "arm64",
+		});
+
+		// Corrupt archive -> sha256 mismatch refused locally before spawning wsl.exe.
+		const badDir = tmpDir();
+		fs.writeFileSync(path.join(badDir, "musepi-linux-x64.tar.gz"), Buffer.from("tampered"));
+		fs.writeFileSync(
+			path.join(badDir, "manifest.json"),
+			JSON.stringify({
+				artifacts: {
+					x64: { version: "0.8.6", arch: "x64", filename: "musepi-linux-x64.tar.gz", sha256, size: payload.length },
+				},
+			}),
+		);
+		expect(targets.readStagedWslArtifact({ vendorDir: badDir, arch: "x64" }).reason).toBe("sha256-mismatch");
+
+		// Stream via fake wsl.exe receiving stdin bytes and printing deploy marker.
+		const receivedPath = path.join(tmpDir(), "received.bin");
+		const deployed = await targets.deployWslArtifact({
+			distro: "Ubuntu-26.04",
+			arch: "x64",
+			vendorDir,
+			wslCommand: "fake-wsl",
+			spawnImpl: (_cmd, args, opts) =>
+				spawn(
+					process.execPath,
+					[
+						"-e",
+						[
+							'const fs = require("node:fs");',
+							`const out = fs.createWriteStream(${JSON.stringify(receivedPath)});`,
+							"process.stdin.pipe(out);",
+							'out.on("finish", () => { process.stdout.write("deployed=/home/u/.musepi/wsl-runtime/" + process.argv[2] + "/musepi:installed\\n"); });',
+						].join("\n"),
+						...args.slice(args.indexOf("--") + 1),
+					],
+					opts,
+				),
+		});
+		expect(deployed).toEqual({
+			ok: true,
+			path: `/home/u/.musepi/wsl-runtime/${staged.slot}/musepi`,
+			version: "0.8.6",
+			arch: "x64",
+			slot: staged.slot,
+			cached: false,
+			sha256,
+		});
+		expect(fs.readFileSync(receivedPath).equals(payload)).toBe(true);
+	});
 });

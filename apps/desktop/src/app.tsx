@@ -108,6 +108,7 @@ import {
 } from "@musepi/client-core/src/lib/connection/targets";
 import { useHostCatalog } from "@musepi/client-core/src/lib/connection/use-host-catalog";
 import { defaultWslRunner } from "@musepi/client-core/src/lib/connection/wsl";
+import { resolveWorkspacePathForTarget } from "@musepi/client-core/src/lib/connection/wsl-paths";
 import { onDaemonEvent } from "@musepi/client-core/src/lib/daemon-events-hub";
 import {
 	daemonMethodProbeParams,
@@ -7191,14 +7192,40 @@ function AppInner(): ReactNode {
 				throw new Error(t("settings.projectHostNoInstance"));
 			}
 			let reached: string = "";
+			let targetForPath: ConnectionTarget | undefined;
 			if (choice.kind === "switch") {
+				targetForPath = choice.target;
 				reached = choice.target.label;
 				const switched = await connectToTarget(choice.target);
 				if (!switched) throw new Error(t("settings.projectHostConnectFailed", { label: reached }));
+			} else {
+				targetForPath = connTargetsRef.current.find(row => row.id === chosenTargetIdRef.current);
 			}
 			const client = rpcRef.current;
 			if (!client) throw new Error(t("settings.projectHostConnectFailed", { label: reached }));
-			return createProject(client, params.root, params.name, params.additionalDirs);
+			const rootResolved = resolveWorkspacePathForTarget(params.root, targetForPath);
+			if (!rootResolved.ok) {
+				throw new Error(
+					t("settings.wslCrossDistroPath", {
+						source: rootResolved.sourceDistro,
+						target: rootResolved.targetDistro,
+					}),
+				);
+			}
+			const additionalResolved: string[] = [];
+			for (const dir of params.additionalDirs) {
+				const mapped = resolveWorkspacePathForTarget(dir, targetForPath);
+				if (!mapped.ok) {
+					throw new Error(
+						t("settings.wslCrossDistroPath", {
+							source: mapped.sourceDistro,
+							target: mapped.targetDistro,
+						}),
+					);
+				}
+				additionalResolved.push(mapped.path);
+			}
+			return createProject(client, rootResolved.path, params.name, additionalResolved);
 		},
 		[projectLocation, connectToTarget],
 	);

@@ -112,6 +112,7 @@
 			"**/*.node",
 			"electron/haptic-helper",
 			"vendor/daemon/**",
+			"vendor/wsl/**",
 			"node_modules/koffi/**/*",
 			"node_modules/@koromix/**/*"
 		],

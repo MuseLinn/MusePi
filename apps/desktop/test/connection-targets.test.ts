@@ -46,6 +46,12 @@ import {
 	withReplacedPort,
 } from "@musepi/client-core/src/lib/connection/targets";
 import { detectWsl, parseWslDistroList, type WslRunner } from "@musepi/client-core/src/lib/connection/wsl";
+import {
+	parseWslUncPath,
+	resolveWorkspacePathForTarget,
+	windowsPathToWsl,
+	wslPathToWindows,
+} from "@musepi/client-core/src/lib/connection/wsl-paths";
 
 const facts = (overrides: Partial<ConnectionFacts> = {}): ConnectionFacts => ({
 	connected: false,
@@ -548,5 +554,67 @@ describe("environment switching guards & port isolation", () => {
 		});
 		expect(manual.expectedEnvironmentId).toBe("env-man");
 		expect(manual.expectedWslDistroGuid).toBeUndefined();
+	});
+});
+
+describe("Windows <-> WSL workspace path mapping", () => {
+	test("converts Windows drive, extended, and UNC paths to POSIX paths", () => {
+		expect(windowsPathToWsl("D:\\Projects\\Agents\\MusePi")).toBe("/mnt/d/Projects/Agents/MusePi");
+		expect(windowsPathToWsl("C:/Users/me/repo")).toBe("/mnt/c/Users/me/repo");
+		expect(windowsPathToWsl("\\\\?\\E:\\work\\app")).toBe("/mnt/e/work/app");
+		expect(windowsPathToWsl("D:\\")).toBe("/mnt/d");
+		expect(windowsPathToWsl("/home/linn/repo")).toBe("/home/linn/repo");
+		expect(windowsPathToWsl("\\\\wsl.localhost\\Ubuntu-26.04\\home\\linn\\repo")).toBe("/home/linn/repo");
+		expect(windowsPathToWsl("\\\\wsl$\\Ubuntu-26.04\\srv\\app", { targetDistro: "ubuntu-26.04" })).toBe("/srv/app");
+		expect(windowsPathToWsl("\\\\wsl.localhost\\Debian\\home\\linn", { targetDistro: "Ubuntu-26.04" })).toBeNull();
+		expect(windowsPathToWsl("relative/path")).toBeNull();
+	});
+
+	test("converts /mnt/<drive> and Linux paths back to Windows paths", () => {
+		expect(wslPathToWindows("/mnt/d/Projects/MusePi")).toBe("D:\\Projects\\MusePi");
+		expect(wslPathToWindows("/mnt/c")).toBe("C:\\");
+		expect(wslPathToWindows("/home/linn/repo", "Ubuntu-26.04")).toBe(
+			"\\\\wsl.localhost\\Ubuntu-26.04\\home\\linn\\repo",
+		);
+		expect(wslPathToWindows("/home/linn/repo")).toBeNull();
+		expect(parseWslUncPath("\\\\wsl.localhost\\Ubuntu-26.04\\home\\linn")).toEqual({
+			distro: "Ubuntu-26.04",
+			linuxPath: "/home/linn",
+		});
+		expect(parseWslUncPath("\\\\wsl$\\Debian\\")).toEqual({
+			distro: "Debian",
+			linuxPath: "/",
+		});
+	});
+
+	test("resolveWorkspacePathForTarget translates only for WSL and rejects cross-distro UNC", () => {
+		const wsl = createTarget({
+			id: "w1",
+			label: "WSL",
+			url: "ws://127.0.0.1:8301",
+			kind: "wsl",
+			distro: "Ubuntu-26.04",
+		});
+		expect(resolveWorkspacePathForTarget("D:\\Projects\\MusePi", wsl)).toEqual({
+			ok: true,
+			path: "/mnt/d/Projects/MusePi",
+			translated: true,
+		});
+		expect(resolveWorkspacePathForTarget("\\\\wsl.localhost\\Ubuntu-26.04\\home\\linn", wsl)).toEqual({
+			ok: true,
+			path: "/home/linn",
+			translated: true,
+		});
+		expect(resolveWorkspacePathForTarget("\\\\wsl.localhost\\Debian\\home\\linn", wsl)).toEqual({
+			ok: false,
+			reason: "cross-distro-unc",
+			sourceDistro: "Debian",
+			targetDistro: "Ubuntu-26.04",
+		});
+		expect(resolveWorkspacePathForTarget("D:\\Projects\\MusePi", localTarget())).toEqual({
+			ok: true,
+			path: "D:\\Projects\\MusePi",
+			translated: false,
+		});
 	});
 });

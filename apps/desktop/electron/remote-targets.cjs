@@ -29,6 +29,7 @@ const net = require("node:net");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { buildWslWaitPortArgs, createWslStdioBridge } = require("./wsl-stdio-bridge.cjs");
+const { deployWslArtifact, probeWslArch, readStagedWslArtifact } = require("./wsl-artifact-deploy.cjs");
 
 const SSH_CONNECT_TIMEOUT_MS = 20_000;
 const DAEMON_START_TIMEOUT_MS = 60_000;
@@ -949,7 +950,7 @@ async function probeWslMusepi(options = {}) {
 			"--exec",
 			"sh",
 			"-c",
-			'mp=""; if command -v musepi >/dev/null 2>&1; then cand=$(command -v musepi); case "$cand" in /mnt/*) ;; *) mp="$cand" ;; esac; fi; if [ -n "$mp" ]; then echo "musepi=1:$mp:$("$mp" --version 2>/dev/null | head -n1)"; elif [ -x "$HOME/.musepi/bin/musepi" ]; then echo "musepi=1:$HOME/.musepi/bin/musepi:$("$HOME/.musepi/bin/musepi" --version 2>/dev/null | head -n1)"; elif [ -x "$HOME/.musepi/bin/node_modules/.bin/musepi" ]; then echo "musepi=1:$HOME/.musepi/bin/node_modules/.bin/musepi:$("$HOME/.musepi/bin/node_modules/.bin/musepi" --version 2>/dev/null | head -n1)"; else echo musepi=0; fi',
+			'mp=""; deployed=$(ls -1t "$HOME/.musepi/wsl-runtime"/*/musepi 2>/dev/null | head -n1 || true); if [ -n "$deployed" ] && [ -x "$deployed" ]; then mp="$deployed"; elif command -v musepi >/dev/null 2>&1; then cand=$(command -v musepi); case "$cand" in /mnt/*) ;; *) mp="$cand" ;; esac; fi; if [ -n "$mp" ]; then echo "musepi=1:$mp:$("$mp" --version 2>/dev/null | head -n1)"; elif [ -x "$HOME/.musepi/bin/musepi" ]; then echo "musepi=1:$HOME/.musepi/bin/musepi:$("$HOME/.musepi/bin/musepi" --version 2>/dev/null | head -n1)"; elif [ -x "$HOME/.musepi/bin/node_modules/.bin/musepi" ]; then echo "musepi=1:$HOME/.musepi/bin/node_modules/.bin/musepi:$("$HOME/.musepi/bin/node_modules/.bin/musepi" --version 2>/dev/null | head -n1)"; else echo musepi=0; fi',
 		],
 		options.timeoutMs ?? 8_000,
 	);
@@ -1351,6 +1352,7 @@ module.exports = {
 	containersPublishing,
 	createWslStdioBridge,
 	decodeWslOutput,
+	deployWslArtifact,
 	detectDocker,
 	execContainer,
 	findFreeLoopbackPort,
@@ -1366,7 +1368,9 @@ module.exports = {
 	parseWslDistroRegistrations,
 	portOpen,
 	probeRemoteCapabilities,
+	probeWslArch,
 	probeWslMusepi,
+	readStagedWslArtifact,
 	readWslDistroRegistryId,
 	resetForTests,
 	resumeDesiredTargets,

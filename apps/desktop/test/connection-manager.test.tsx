@@ -1390,4 +1390,64 @@ describe("connection manager WSL install and GUID pin", () => {
 		expect(added).toHaveLength(2);
 		expect(added[1].expectedWslDistroGuid).toBeUndefined();
 	});
+
+	test("prefers offline deployWslArtifact button when a bundled runtime archive matches", async () => {
+		let deployed = false;
+		const deployCalls: Array<{ distro: string }> = [];
+		(globalThis as { musepiShell?: unknown }).musepiShell = {
+			probeWslMusepi: async () =>
+				deployed
+					? {
+							ok: true,
+							installed: true,
+							path: "/home/u/.musepi/wsl-runtime/0.8.6-deadbeef/musepi",
+							version: "0.8.6",
+						}
+					: { ok: true, installed: false, installCommand: 'mkdir -p "$HOME/.musepi/bin"' },
+			getWslArtifactStatus: async () => ({
+				available: true,
+				arch: "x64",
+				version: "0.8.6",
+				filename: "musepi-linux-x64.tar.gz",
+				size: 1024,
+				sha256: "a".repeat(64),
+			}),
+			deployWslArtifact: async (input: { distro: string }) => {
+				deployCalls.push(input);
+				deployed = true;
+				return {
+					ok: true,
+					path: "/home/u/.musepi/wsl-runtime/0.8.6-deadbeef/musepi",
+					version: "0.8.6",
+					arch: "x64",
+					slot: "0.8.6-deadbeef",
+					cached: false,
+					sha256: "a".repeat(64),
+				};
+			},
+		};
+		try {
+			const host = render({ detect: async () => "Ubuntu-26.04\r\n" });
+			const addBtn = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(button =>
+				(button.textContent ?? "").includes(t("settings.addInstance")),
+			);
+			await act(async () => addBtn?.click());
+			await chooseTransport(host, "wsl");
+			await act(async () => {
+				await Bun.sleep(20);
+			});
+			const deployBtn = host.querySelector<HTMLButtonElement>('[data-wsl-install-btn="bundled"]');
+			expect(deployBtn).not.toBeNull();
+			expect(deployBtn?.textContent).toContain(t("settings.wslDeployButton"));
+			await act(async () => deployBtn?.click());
+			await act(async () => {
+				await Bun.sleep(20);
+			});
+			expect(deployCalls).toEqual([{ distro: "Ubuntu-26.04" }]);
+			expect(host.querySelector('[data-wsl-musepi-probe="installed"]')).not.toBeNull();
+			expect(host.querySelector("[data-wsl-install-btn]")).toBeNull();
+		} finally {
+			delete (globalThis as { musepiShell?: unknown }).musepiShell;
+		}
+	});
 });

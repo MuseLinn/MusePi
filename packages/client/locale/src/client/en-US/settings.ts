@@ -9147,6 +9147,12 @@ export const settings = {
 	"settings.wslInstalling": "Installing in WSL…",
 	"settings.wslInstallDone": 'Installed in WSL "{distro}"; re-probing…',
 	"settings.wslInstallFailed": 'Install in WSL "{distro}" failed: {error}',
+	"settings.wslDeployButton": "Deploy bundled runtime to WSL",
+	"settings.wslDeploying": "Deploying bundled runtime…",
+	"settings.wslDeployDone": 'Deployed bundled runtime to WSL "{distro}"; re-probing…',
+	"settings.wslDeployFailed": 'Deploy to WSL "{distro}" failed: {error}',
+	"settings.wslCrossDistroPath":
+		'Selected path belongs to WSL "{source}", not target distro "{target}". Pick a path in the target distro or a Windows drive.',
 	"settings.environmentSwitching": "Probing and connecting to {label}…",
 	"settings.botLivesOn": "Lives on host",
 	"settings.botLivesOnHint":

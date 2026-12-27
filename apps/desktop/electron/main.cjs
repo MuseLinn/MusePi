@@ -4806,6 +4806,33 @@ ipcMain.handle("remote-wsl-install-musepi", async (_event, raw) => {
 	return remoteTargets.installWslMusepi({ distro, version });
 });
 
+ipcMain.handle("remote-wsl-artifact-status", async (_event, raw) => {
+	const input = raw && typeof raw === "object" ? raw : {};
+	const distro = typeof input.distro === "string" ? input.distro.trim() : "";
+	let arch = "x64";
+	if (distro && !distro.startsWith("-")) {
+		const probed = await remoteTargets.probeWslArch({ distro });
+		if (probed.ok) arch = probed.arch;
+	}
+	const staged = remoteTargets.readStagedWslArtifact({ arch });
+	if (!staged.available) return { available: false, reason: staged.reason, arch };
+	return {
+		available: true,
+		arch: staged.arch,
+		version: staged.version,
+		filename: staged.filename,
+		size: staged.size,
+		sha256: staged.sha256,
+	};
+});
+
+ipcMain.handle("remote-wsl-deploy-artifact", async (_event, raw) => {
+	const input = raw && typeof raw === "object" ? raw : {};
+	const distro = typeof input.distro === "string" ? input.distro.trim() : "";
+	if (!distro || distro.startsWith("-")) return { ok: false, reason: "invalid-distro" };
+	return remoteTargets.deployWslArtifact({ distro });
+});
+
 ipcMain.handle("remote-wsl-start", async (_event, raw) => {
 	const input = raw && typeof raw === "object" ? raw : {};
 	const distro = typeof input.distro === "string" ? input.distro.trim() : "";

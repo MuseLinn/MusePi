@@ -605,6 +605,8 @@ contextBridge.exposeInMainWorld("musepiShell", {
 	probeWslMusepi: input => ipcRenderer.invoke("remote-wsl-probe-musepi", input),
 	readWslDistroGuid: input => ipcRenderer.invoke("remote-wsl-distro-guid", input),
 	installWslMusepi: input => ipcRenderer.invoke("remote-wsl-install-musepi", input),
+	getWslArtifactStatus: input => ipcRenderer.invoke("remote-wsl-artifact-status", input),
+	deployWslArtifact: input => ipcRenderer.invoke("remote-wsl-deploy-artifact", input),
 	findFreeLoopbackPort: avoid => ipcRenderer.invoke("remote-free-port", { avoid }),
 	stopTarget: targetId => ipcRenderer.invoke("remote-target-stop", targetId),
 	listTargets: () => ipcRenderer.invoke("remote-target-list"),

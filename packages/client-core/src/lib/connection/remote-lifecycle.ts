@@ -150,6 +150,20 @@ export interface ShellBridge {
 		distro: string;
 		version?: string;
 	}): Promise<{ ok: true; command: string; output: string } | { ok: false; reason: string; error?: string }>;
+	/** Inspect whether a bundled offline Linux daemon tarball matches the target WSL distro. */
+	getWslArtifactStatus?(input: {
+		distro?: string;
+	}): Promise<
+		| { available: true; arch: string; version: string; filename: string; size: number; sha256: string }
+		| { available: false; reason: string; arch?: string }
+	>;
+	/** Stream the bundled offline Linux daemon archive into WSL with SHA-256 verification. */
+	deployWslArtifact?(input: {
+		distro: string;
+	}): Promise<
+		| { ok: true; path: string; version: string; arch: string; slot: string; cached: boolean; sha256: string }
+		| { ok: false; reason: string; error?: string }
+	>;
 	/** Allocate a free loopback port, avoiding the shell's local daemon port(s). */
 	findFreeLoopbackPort?(avoid?: readonly number[]): Promise<number | null>;
 	stopTarget?(targetId: string): Promise<{ ok: boolean; stopped: boolean; reason?: string }>;

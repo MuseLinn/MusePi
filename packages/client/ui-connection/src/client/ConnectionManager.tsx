@@ -354,6 +354,11 @@ export function ConnectionManager({
 	const [wslProbeNonce, setWslProbeNonce] = useState(0);
 	const [wslInstalling, setWslInstalling] = useState(false);
 	const [wslInstallMsg, setWslInstallMsg] = useState<{ ok: boolean; text: string } | null>(null);
+	const [wslArtifact, setWslArtifact] = useState<{
+		available: true;
+		version: string;
+		arch: string;
+	} | null>(null);
 	const wslProbeReqRef = useRef(0);
 	/**
 	 * Docker detection and the containers publishing the daemon port.
@@ -639,23 +644,36 @@ export function ConnectionManager({
 		void wslProbeNonce;
 		if (!adding || draft.kind !== "wsl" || !draft.distro.trim()) {
 			setWslMusepiProbe("idle");
+			setWslArtifact(null);
 			return;
 		}
 		const bridge = shellBridge();
 		if (!bridge?.probeWslMusepi) {
 			setWslMusepiProbe("idle");
+			setWslArtifact(null);
 			return;
 		}
 		const reqId = ++wslProbeReqRef.current;
 		const distro = draft.distro.trim();
 		setWslMusepiProbe("checking");
+		setWslArtifact(null);
 		void bridge
 			.probeWslMusepi({ distro })
-			.then(res => {
+			.then(async res => {
 				if (!mountedRef.current || wslProbeReqRef.current !== reqId) return;
 				const verdict = evaluateWslProbeOutcome(res, distro);
 				setWslMusepiProbe(verdict);
-				if (verdict.ok) setWslInstallMsg(null);
+				if (verdict.ok) {
+					setWslInstallMsg(null);
+					return;
+				}
+				if (verdict.reason === "musepi-not-installed" && bridge.getWslArtifactStatus) {
+					const status = await bridge.getWslArtifactStatus({ distro }).catch(() => null);
+					if (!mountedRef.current || wslProbeReqRef.current !== reqId) return;
+					if (status?.available) {
+						setWslArtifact({ available: true, version: status.version, arch: status.arch });
+					}
+				}
 			})
 			.catch(err => {
 				if (!mountedRef.current || wslProbeReqRef.current !== reqId) return;
@@ -670,11 +688,27 @@ export function ConnectionManager({
 	const installInWsl = useCallback(async (): Promise<void> => {
 		const distro = draft.distro.trim();
 		const bridge = shellBridge();
-		if (!distro || !bridge?.installWslMusepi || wslInstalling) return;
+		if (!distro || wslInstalling) return;
+		const useBundled = Boolean(wslArtifact?.available && bridge?.deployWslArtifact);
+		if (!useBundled && !bridge?.installWslMusepi) return;
 		setWslInstalling(true);
 		setWslInstallMsg(null);
 		try {
-			const res = await bridge.installWslMusepi({ distro });
+			if (useBundled && bridge?.deployWslArtifact) {
+				const res = await bridge.deployWslArtifact({ distro });
+				if (!mountedRef.current) return;
+				if (res.ok) {
+					setWslInstallMsg({ ok: true, text: t("settings.wslDeployDone", { distro }) });
+					setWslProbeNonce(n => n + 1);
+				} else {
+					setWslInstallMsg({
+						ok: false,
+						text: t("settings.wslDeployFailed", { distro, error: res.error || res.reason }),
+					});
+				}
+				return;
+			}
+			const res = await bridge!.installWslMusepi!({ distro });
 			if (!mountedRef.current) return;
 			if (res.ok) {
 				setWslInstallMsg({ ok: true, text: t("settings.wslInstallDone", { distro }) });
@@ -689,7 +723,7 @@ export function ConnectionManager({
 			if (!mountedRef.current) return;
 			setWslInstallMsg({
 				ok: false,
-				text: t("settings.wslInstallFailed", {
+				text: t(useBundled ? "settings.wslDeployFailed" : "settings.wslInstallFailed", {
 					distro,
 					error: err instanceof Error ? err.message : String(err),
 				}),
@@ -697,7 +731,7 @@ export function ConnectionManager({
 		} finally {
 			if (mountedRef.current) setWslInstalling(false);
 		}
-	}, [draft.distro, wslInstalling]);
+	}, [draft.distro, wslInstalling, wslArtifact]);
 
 	const submit = (): void => {
 		setFormError(null);
@@ -1299,17 +1333,26 @@ export function ConnectionManager({
 														error: wslMusepiProbe.detail,
 													})}
 									</p>
-									{!wslMusepiProbe.ok && wslMusepiProbe.installCommand && shellBridge()?.installWslMusepi && (
-										<button
-											type="button"
-											className="gui-btn gui-btn-primary"
-											data-wsl-install-btn=""
-											disabled={wslInstalling}
-											onClick={() => void installInWsl()}
-										>
-											{wslInstalling ? t("settings.wslInstalling") : t("settings.wslInstallButton")}
-										</button>
-									)}
+									{!wslMusepiProbe.ok &&
+										wslMusepiProbe.installCommand &&
+										((wslArtifact?.available && shellBridge()?.deployWslArtifact) ||
+											shellBridge()?.installWslMusepi) && (
+											<button
+												type="button"
+												className="gui-btn gui-btn-primary"
+												data-wsl-install-btn={wslArtifact?.available ? "bundled" : "npm"}
+												disabled={wslInstalling}
+												onClick={() => void installInWsl()}
+											>
+												{wslArtifact?.available
+													? wslInstalling
+														? t("settings.wslDeploying")
+														: t("settings.wslDeployButton")
+													: wslInstalling
+														? t("settings.wslInstalling")
+														: t("settings.wslInstallButton")}
+											</button>
+										)}
 								</>
 							)}
 							{wslInstallMsg && (

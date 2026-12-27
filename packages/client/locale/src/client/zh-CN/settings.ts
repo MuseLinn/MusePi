@@ -8747,6 +8747,12 @@ export const settings = {
 	"settings.wslInstalling": "正在安装到 WSL…",
 	"settings.wslInstallDone": "已在 WSL「{distro}」中完成安装，正在重新检测…",
 	"settings.wslInstallFailed": "安装到 WSL「{distro}」失败：{error}",
+	"settings.wslDeployButton": "部署内置运行时到 WSL",
+	"settings.wslDeploying": "正在部署内置运行时…",
+	"settings.wslDeployDone": "已将内置运行时部署到 WSL「{distro}」，正在重新检测…",
+	"settings.wslDeployFailed": "部署内置运行时到 WSL「{distro}」失败：{error}",
+	"settings.wslCrossDistroPath":
+		"所选路径属于 WSL「{source}」，与目标发行版「{target}」不一致，请改选目标发行版或本地盘路径。",
 	"settings.environmentSwitching": "正在检测并连接 {label}…",
 	"settings.botLivesOn": "所在主机",
 	"settings.botLivesOnHint":
