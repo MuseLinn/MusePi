@@ -43,6 +43,7 @@ import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { Icon } from "@musepi/client-ui-primitives";
 import { CustomProviderPane } from "./custom-provider";
 import { LocalAgentsPane } from "./local-agents";
+import { SyncSettingsPane } from "./sync-settings";
 
 /**
  * Sectioned appearance settings: 本地化
@@ -385,7 +386,14 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 	// the paired window event (page already visited and kept alive).
 	useEffect(() => {
 		const apply = (tab: unknown): void => {
-			if (tab === "roles" || tab === "behavior" || tab === "providers" || tab === "custom" || tab === "local") {
+			if (
+				tab === "roles" ||
+				tab === "behavior" ||
+				tab === "providers" ||
+				tab === "custom" ||
+				tab === "local" ||
+				tab === "sync"
+			) {
 				setActiveTab(tab);
 			}
 		};
@@ -730,6 +738,7 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 		{ id: "providers", label: t("settings.providers") },
 		{ id: "custom", label: t("settings.customProviders") },
 		{ id: "local", label: t("agents.localAgentsTab") },
+		{ id: "sync", label: t("shell.sync.tabTitle") },
 	] as const;
 
 	// Shared thinking-level ladder for a role's own model and each fallback
@@ -2262,6 +2271,7 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 						/>
 					)}
 					{activeTab === "local" && <LocalAgentsPane rpc={rpc ?? null} />}
+					{activeTab === "sync" && <SyncSettingsPane rpc={rpc ?? null} onSynced={onChanged} />}
 				</HeightMorph>
 				{/* Pinned cycle strip (TUI parity: the track is the pane's last
 				 * line, never scrolled away): lives OUTSIDE the pane scroller so

@@ -541,8 +541,9 @@ export class HostClient implements SessionClient {
 			let sessionId = sessions[0]?.id;
 			if (!sessionId) {
 				// No sessions yet — create one (cwd defaults daemon-side).
-				const created = (await this.#rpc("session.create", {})) as { id: string };
-				sessionId = created.id;
+				const created = (await this.#rpc("session.create", {})) as { id?: string; sessionId?: string };
+				sessionId = created.id ?? created.sessionId ?? "";
+				if (!sessionId) throw new Error("session.create returned no session id");
 				void this.#refreshWorkspace();
 			}
 
@@ -726,6 +727,14 @@ export class HostClient implements SessionClient {
 					if (this.#uiRequest?.reqId === numId) this.#uiRequest = null;
 				}
 				break;
+			}
+			case "provider-auth":
+			case "provider-prompt":
+			case "provider-progress": {
+				const record = asRecord(payload);
+				if (!record) return;
+				for (const listener of [...this.#daemonListeners]) listener({ ...record, type: kind });
+				return;
 			}
 			case "recap": {
 				const record = asRecord(payload);

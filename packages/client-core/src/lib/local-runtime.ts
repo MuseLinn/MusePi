@@ -168,6 +168,24 @@ export function buildLocalRuntimeUrl(port: number): string {
 	return `http://127.0.0.1:${port}`;
 }
 
+/**
+ * Build the direct WebSocket URL consumed by `parseDirectHostLink` / `HostClient`,
+ * attaching the private sandbox bearer token when provided.
+ */
+export function buildLocalRuntimeWsUrl(
+	result: Pick<LocalRuntimeProbeResult, "port" | "wsUrl">,
+	daemonToken?: string | null,
+): string {
+	let base = result.wsUrl?.trim() ?? "";
+	if (!base) {
+		const port = result.port ?? DEFAULT_LOCAL_RUNTIME_PORTS[0];
+		base = `ws://127.0.0.1:${port}/ws`;
+	}
+	const cleanToken = daemonToken?.trim() ?? "";
+	if (!cleanToken || base.includes("token=")) return base;
+	return `${base}${base.includes("?") ? "&" : "?"}token=${encodeURIComponent(cleanToken)}`;
+}
+
 /** Whether a connection link already points at the given local loopback port. */
 export function isLocalRuntimeLink(link: string, port: number | null): boolean {
 	if (!link || port === null) return false;
@@ -389,11 +407,11 @@ export function detectHostPlatformHints(options?: {
 
 	const alpineCommand: LocalRuntimeCommandPreset = {
 		id: "alpine",
-		command: `apk add --no-cache bash curl libstdc++ && curl -fsSL https://bun.sh/install | bash && ~/.bun/bin/bunx musepi daemon --host 127.0.0.1 --port ${recommendedPort}`,
+		command: `apk add --no-cache bash ca-certificates curl git libstdc++ libgcc openssl && mkdir -p ~/.musepi ~/.local/bin && (test -s ~/.musepi/local-daemon.token || openssl rand -hex 24 > ~/.musepi/local-daemon.token) && chmod 600 ~/.musepi/local-daemon.token && (test -x ~/.local/bin/musepi || (curl -fsSL https://github.com/MuseLinn/MusePi/releases/latest/download/musepi-linux-musl-arm64 -o ~/.local/bin/musepi && chmod +x ~/.local/bin/musepi)) && TOKEN="$(cat ~/.musepi/local-daemon.token)" && ~/.local/bin/musepi serve --port ${recommendedPort} --host 127.0.0.1 --remote-token "$TOKEN"`,
 	};
 	const debianCommand: LocalRuntimeCommandPreset = {
 		id: "debian",
-		command: `curl -fsSL https://bun.sh/install | bash && ~/.bun/bin/bunx musepi daemon --host 127.0.0.1 --port ${recommendedPort}`,
+		command: `mkdir -p ~/.musepi ~/.local/bin && (test -s ~/.musepi/local-daemon.token || openssl rand -hex 24 > ~/.musepi/local-daemon.token) && chmod 600 ~/.musepi/local-daemon.token && (test -x ~/.local/bin/musepi || (curl -fsSL https://github.com/MuseLinn/MusePi/releases/latest/download/musepi-linux-arm64 -o ~/.local/bin/musepi && chmod +x ~/.local/bin/musepi)) && TOKEN="$(cat ~/.musepi/local-daemon.token)" && ~/.local/bin/musepi serve --port ${recommendedPort} --host 127.0.0.1 --remote-token "$TOKEN"`,
 	};
 
 	if (platform === "harmony") {
@@ -463,6 +481,8 @@ export interface LocalRuntimeEnvironment {
 	arch?: RuntimeArch;
 	prootBundled?: boolean;
 	rootfsExtracted?: boolean;
+	daemonInstalled?: boolean;
+	daemonToken?: string | null;
 	distroName?: string | null;
 	distroRelease?: string | null;
 	alpineRelease?: string | null;
@@ -540,6 +560,8 @@ export interface NativeLocalRuntimePlugin {
 		arch?: string | null;
 		prootBundled?: boolean;
 		rootfsExtracted?: boolean;
+		daemonInstalled?: boolean;
+		daemonToken?: string | null;
 		distroName?: string | null;
 		distroRelease?: string | null;
 		alpineRelease?: string | null;
@@ -575,6 +597,7 @@ export interface NativeLocalRuntimePlugin {
 	removeRuntime: () => Promise<{ removed?: boolean; freedBytes?: number }>;
 	cancelDownload: () => Promise<{ cancelled?: boolean }>;
 	startRuntime?: (options?: { port?: number; mirrorId?: string | null }) => Promise<{
+		started?: boolean;
 		running?: boolean;
 		pid?: number | null;
 		port?: number | null;
@@ -728,6 +751,8 @@ export async function getLocalRuntimeEnvironment(): Promise<LocalRuntimeEnvironm
 				arch: normalizeRuntimeArch(env.arch),
 				prootBundled: Boolean(env.prootBundled),
 				rootfsExtracted: Boolean(env.rootfsExtracted),
+				daemonInstalled: Boolean(env.daemonInstalled),
+				daemonToken: typeof env.daemonToken === "string" && env.daemonToken.trim() ? env.daemonToken.trim() : null,
 				distroName: typeof env.distroName === "string" && env.distroName.trim() ? env.distroName.trim() : null,
 				distroRelease:
 					typeof env.distroRelease === "string" && env.distroRelease.trim() ? env.distroRelease.trim() : null,
@@ -760,6 +785,8 @@ export async function getLocalRuntimeEnvironment(): Promise<LocalRuntimeEnvironm
 		downloading: activeWebDownloadController !== null,
 		prootBundled: false,
 		rootfsExtracted: false,
+		daemonInstalled: false,
+		daemonToken: null,
 		distroName: null,
 		distroRelease: null,
 		alpineRelease: null,
@@ -1053,7 +1080,7 @@ export async function startOnDemandLocalRuntime(options?: {
 	}
 	try {
 		const res = await plugin.startRuntime(options);
-		const running = Boolean(res?.running ?? true);
+		const running = Boolean(res?.running || res?.started);
 		return {
 			ok: running && !res?.error,
 			running,

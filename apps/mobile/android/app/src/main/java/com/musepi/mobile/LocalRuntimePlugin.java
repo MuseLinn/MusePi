@@ -709,9 +709,29 @@ public class LocalRuntimePlugin extends Plugin {
 			+ "    fi\n"
 			+ "  fi\n"
 			+ "fi\n"
-			+ "if command -v musepi >/dev/null 2>&1; then\n"
-			+ "  echo \"[runtime] Launching musepi daemon on 127.0.0.1:${PORT}\"\n"
-			+ "  exec musepi daemon --host 127.0.0.1 --port \"$PORT\"\n"
+			+ "mkdir -p /root/.musepi/agent /workspace\n"
+			+ "TOKEN_FILE=/root/.musepi/local-daemon.token\n"
+			+ "if [ ! -s \"$TOKEN_FILE\" ]; then\n"
+			+ "  if command -v openssl >/dev/null 2>&1; then\n"
+			+ "    openssl rand -hex 24 > \"$TOKEN_FILE\"\n"
+			+ "  else\n"
+			+ "    head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \\n' > \"$TOKEN_FILE\"\n"
+			+ "  fi\n"
+			+ "  chmod 600 \"$TOKEN_FILE\"\n"
+			+ "fi\n"
+			+ "MUSEPI_BIN=\"\"\n"
+			+ "if [ -x /usr/local/bin/musepi ]; then\n"
+			+ "  MUSEPI_BIN=/usr/local/bin/musepi\n"
+			+ "elif command -v musepi >/dev/null 2>&1; then\n"
+			+ "  MUSEPI_BIN=\"$(command -v musepi)\"\n"
+			+ "fi\n"
+			+ "if [ -n \"$MUSEPI_BIN\" ]; then\n"
+			+ "  TOKEN=\"$(tr -d '\\r\\n' < \"$TOKEN_FILE\")\"\n"
+			+ "  export HOME=/root PI_CODING_AGENT_DIR=/root/.musepi/agent\n"
+			+ "  cd /workspace 2>/dev/null || cd /root\n"
+			+ "  echo \"[runtime] Launching real musepi serve on 127.0.0.1:${PORT} (data=/root/.musepi/agent)\"\n"
+			+ "  echo $$ > /tmp/musepi-local-runtime.pid\n"
+			+ "  exec \"$MUSEPI_BIN\" serve --port \"$PORT\" --host 127.0.0.1 --remote-token \"$TOKEN\"\n"
 			+ "fi\n"
 			+ "echo \"[runtime] Starting built-in Node.js supervisor on 127.0.0.1:${PORT}\"\n"
 			+ "echo $$ > /tmp/musepi-local-runtime.pid\n"
@@ -884,6 +904,27 @@ public class LocalRuntimePlugin extends Plugin {
 		return usrBinSh.exists() || TarGzExtractor.isSymlink(usrBinSh);
 	}
 
+	private static boolean isDaemonBinaryInstalled(File rootfsDir) {
+		if (rootfsDir == null || !rootfsDir.isDirectory()) return false;
+		File bin = new File(rootfsDir, "usr/local/bin/musepi");
+		return bin.isFile() && bin.length() > 0L;
+	}
+
+	private static String readDaemonToken(File rootfsDir) {
+		if (rootfsDir == null) return null;
+		File tokenFile = new File(rootfsDir, "root/.musepi/local-daemon.token");
+		if (!tokenFile.isFile()) return null;
+		try (FileInputStream in = new FileInputStream(tokenFile)) {
+			byte[] data = new byte[(int) Math.min(tokenFile.length(), 256)];
+			int read = in.read(data);
+			if (read <= 0) return null;
+			String token = new String(data, 0, read, StandardCharsets.UTF_8).trim().toLowerCase(Locale.ROOT);
+			return token.matches("[0-9a-f]{32,128}") ? token : null;
+		} catch (Exception ignored) {
+			return null;
+		}
+	}
+
 	private static String[] readDistroInfo(File rootfsDir) {
 		File osRelease = new File(rootfsDir, "etc/os-release");
 		if (osRelease.isFile()) {
@@ -944,6 +985,8 @@ public class LocalRuntimePlugin extends Plugin {
 		boolean running = LocalRuntimeService.isRunning();
 		long pid = LocalRuntimeService.getActivePid();
 		int port = LocalRuntimeService.getActivePort();
+		boolean daemonInstalled = isDaemonBinaryInstalled(rootfsDir);
+		String daemonToken = daemonInstalled ? readDaemonToken(rootfsDir) : null;
 
 		JSObject env = new JSObject();
 		env.put("apiLevel", Build.VERSION.SDK_INT);
@@ -951,6 +994,8 @@ public class LocalRuntimePlugin extends Plugin {
 		env.put("arch", detectDeviceArch());
 		env.put("prootBundled", prootBundled);
 		env.put("rootfsExtracted", rootfsExtracted);
+		env.put("daemonInstalled", daemonInstalled);
+		env.put("daemonToken", daemonToken != null ? daemonToken : JSONObject.NULL);
 		env.put("distroName", distroName != null ? distroName : JSONObject.NULL);
 		env.put("distroRelease", distroRelease != null ? distroRelease : JSONObject.NULL);
 		env.put("alpineRelease", distroRelease != null ? distroRelease : JSONObject.NULL);

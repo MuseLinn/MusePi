@@ -4,8 +4,11 @@ import {
 	AlertCircle,
 	BarChart3,
 	Check,
+	Copy,
 	Cpu,
+	ExternalLink,
 	KeyRound,
+	LogIn,
 	Monitor,
 	Plus,
 	RefreshCw,
@@ -13,6 +16,8 @@ import {
 	Server,
 	Sparkles,
 	Terminal,
+	Trash2,
+	Users,
 	X,
 } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
@@ -28,6 +33,7 @@ import {
 	formatTokenBookEquivalent,
 } from "../../lib/usage-insights";
 import { ModelBrandIcon } from "../model-brand-icon";
+import { MobileSyncPanel } from "./MobileSyncPanel";
 import { pressableProps } from "./Pressable";
 import { Segmented } from "./Segmented";
 
@@ -127,7 +133,25 @@ interface DaemonOAuthProvider {
 	name?: string;
 	available?: boolean;
 	storeCredentialsAs?: string;
+	loginKind?: "oauth" | "api-key";
 	loggedIn?: boolean;
+}
+
+interface DaemonCredentialRow {
+	id: number;
+	accountLabel: string;
+	note?: string | null;
+}
+
+interface MobileOAuthState {
+	providerId: string;
+	url?: string;
+	launchUrl?: string;
+	userCode?: string;
+	instructions?: string;
+	message?: string;
+	waitingInput?: boolean;
+	pending: boolean;
 }
 
 interface DaemonApiProvider {
@@ -163,10 +187,14 @@ interface DaemonAvailableModel {
 
 export interface MobileProviderEntry {
 	id: string;
+	loginId: string;
 	name: string;
 	configured: boolean;
+	canLogin: boolean;
+	available: boolean;
 	isCustom: boolean;
 	baseUrl: string;
+	api: string;
 	modelCount: number;
 	sampleModels: string[];
 }
@@ -195,10 +223,14 @@ export function mergeProviderEntries(
 		if (!existing) {
 			map.set(key, {
 				id: key,
+				loginId: patch.loginId?.trim() || key,
 				name: patch.name?.trim() || key,
 				configured: patch.configured === true,
+				canLogin: patch.canLogin === true,
+				available: patch.available ?? true,
 				isCustom: patch.isCustom === true,
 				baseUrl: patch.baseUrl ?? "",
+				api: patch.api ?? "openai-completions",
 				modelCount: patch.modelCount ?? 0,
 				sampleModels: patch.sampleModels ?? [],
 			});
@@ -206,8 +238,14 @@ export function mergeProviderEntries(
 		}
 		if (patch.name?.trim() && existing.name === existing.id) existing.name = patch.name.trim();
 		if (patch.configured) existing.configured = true;
+		if (patch.canLogin) {
+			if (!existing.canLogin && patch.loginId) existing.loginId = patch.loginId;
+			existing.canLogin = true;
+		}
+		if (patch.available !== undefined) existing.available = existing.available || patch.available;
 		if (patch.isCustom) existing.isCustom = true;
 		if (patch.baseUrl) existing.baseUrl = patch.baseUrl;
+		if (patch.api) existing.api = patch.api;
 		if ((patch.modelCount ?? 0) > existing.modelCount) existing.modelCount = patch.modelCount ?? existing.modelCount;
 		if (patch.sampleModels && patch.sampleModels.length > existing.sampleModels.length) {
 			existing.sampleModels = patch.sampleModels;
@@ -216,7 +254,13 @@ export function mergeProviderEntries(
 
 	for (const row of oauthList) {
 		const key = row.storeCredentialsAs?.trim() || row.id;
-		upsert(key, { name: row.name || key, configured: row.loggedIn === true });
+		upsert(key, {
+			loginId: row.id,
+			name: row.name || key,
+			configured: row.loggedIn === true,
+			canLogin: row.loginKind !== "api-key",
+			available: row.available !== false,
+		});
 	}
 	for (const row of apiList) {
 		upsert(row.id, {
@@ -241,6 +285,7 @@ export function mergeProviderEntries(
 			configured: true,
 			isCustom: true,
 			baseUrl: cfg?.baseUrl?.trim() ?? "",
+			api: cfg?.api?.trim() || "openai-completions",
 			modelCount: models.length,
 			sampleModels: models.slice(0, 4).map(m => m.id),
 		});
@@ -622,15 +667,30 @@ function MobileProvidersView({
 	const [entries, setEntries] = useState<MobileProviderEntry[] | null>(null);
 	const [query, setQuery] = useState("");
 	const [syncState, setSyncState] = useState<SyncActionState>("idle");
-	const [drawerTarget, setDrawerTarget] = useState<{ id: string; name: string; isNew: boolean } | null>(null);
+	const [drawerTarget, setDrawerTarget] = useState<{
+		id: string;
+		loginId: string;
+		name: string;
+		isNew: boolean;
+		isCustom: boolean;
+		canLogin: boolean;
+	} | null>(null);
 	const [customId, setCustomId] = useState("");
 	const [apiKeyDraft, setApiKeyDraft] = useState("");
 	const [showSecret, setShowSecret] = useState(false);
 	const [baseUrlDraft, setBaseUrlDraft] = useState("");
+	const [apiProtocol, setApiProtocol] = useState<"openai-completions" | "anthropic-messages">("openai-completions");
 	const [modelIdDraft, setModelIdDraft] = useState("");
 	const [saving, setSaving] = useState(false);
+	const [testState, setTestState] = useState<SyncActionState>("idle");
+	const [testMsg, setTestMsg] = useState("");
 	const [formError, setFormError] = useState("");
 	const [statusMsg, setStatusMsg] = useState("");
+	const [credentials, setCredentials] = useState<DaemonCredentialRow[] | null>(null);
+	const [noteDrafts, setNoteDrafts] = useState<Record<number, string>>({});
+	const [oauthState, setOauthState] = useState<MobileOAuthState | null>(null);
+	const [oauthInput, setOauthInput] = useState("");
+	const [oauthCopied, setOauthCopied] = useState(false);
 	const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
 	useEffect(() => {
@@ -662,6 +722,63 @@ function MobileProvidersView({
 		void loadProviders();
 	}, [loadProviders]);
 
+	// Subscribe to daemon `provider-*` events so OAuth URLs, device codes, and prompts update live.
+	useEffect(() => {
+		if (typeof client.onDaemonEvent !== "function") return;
+		return client.onDaemonEvent(ev => {
+			const kind = typeof ev.type === "string" ? ev.type : "";
+			if (!kind.startsWith("provider-")) return;
+			const providerId = typeof ev.providerId === "string" ? ev.providerId : "";
+			if (kind === "provider-auth") {
+				setOauthState({
+					providerId,
+					url: typeof ev.url === "string" ? ev.url : undefined,
+					launchUrl: typeof ev.launchUrl === "string" ? ev.launchUrl : undefined,
+					userCode: typeof ev.userCode === "string" ? ev.userCode : undefined,
+					instructions: typeof ev.instructions === "string" ? ev.instructions : undefined,
+					message: typeof ev.message === "string" ? ev.message : undefined,
+					pending: true,
+				});
+			} else if (kind === "provider-prompt") {
+				setOauthState(prev => ({
+					providerId: providerId || prev?.providerId || "",
+					url: prev?.url,
+					launchUrl: prev?.launchUrl,
+					userCode: prev?.userCode,
+					instructions: prev?.instructions,
+					message: typeof ev.message === "string" ? ev.message : prev?.message,
+					waitingInput: true,
+					pending: true,
+				}));
+			} else if (kind === "provider-progress") {
+				setOauthState(prev =>
+					prev
+						? {
+								...prev,
+								message: typeof ev.message === "string" ? ev.message : prev.message,
+							}
+						: null,
+				);
+			}
+		});
+	}, [client]);
+
+	const loadCredentialsFor = useCallback(
+		async (providerId: string): Promise<void> => {
+			try {
+				const rows = await client.rpc<DaemonCredentialRow[]>("providers.credentials", { providerId });
+				const list = Array.isArray(rows) ? rows : [];
+				setCredentials(list);
+				const nextNotes: Record<number, string> = {};
+				for (const row of list) nextNotes[row.id] = row.note ?? "";
+				setNoteDrafts(nextNotes);
+			} catch {
+				setCredentials([]);
+			}
+		},
+		[client],
+	);
+
 	const refreshCatalog = async (): Promise<void> => {
 		if (syncState === "loading") return;
 		if (syncTimerRef.current !== null) clearTimeout(syncTimerRef.current);
@@ -684,25 +801,41 @@ function MobileProvidersView({
 	};
 
 	const openConfigure = (entry: MobileProviderEntry): void => {
-		setDrawerTarget({ id: entry.id, name: entry.name, isNew: false });
+		setDrawerTarget({
+			id: entry.id,
+			loginId: entry.loginId,
+			name: entry.name,
+			isNew: false,
+			isCustom: entry.isCustom,
+			canLogin: entry.canLogin,
+		});
 		setCustomId(entry.id);
 		setApiKeyDraft("");
 		setShowSecret(false);
 		setBaseUrlDraft(entry.baseUrl);
+		setApiProtocol(entry.api === "anthropic-messages" ? "anthropic-messages" : "openai-completions");
 		setModelIdDraft(entry.sampleModels[0] ?? "");
+		setTestState("idle");
+		setTestMsg("");
 		setFormError("");
 		setStatusMsg("");
+		setCredentials(null);
+		if (entry.configured) void loadCredentialsFor(entry.id);
 	};
 
 	const openAddCustom = (): void => {
-		setDrawerTarget({ id: "", name: "", isNew: true });
+		setDrawerTarget({ id: "", loginId: "", name: "", isNew: true, isCustom: true, canLogin: false });
 		setCustomId("");
 		setApiKeyDraft("");
 		setShowSecret(false);
 		setBaseUrlDraft("");
+		setApiProtocol("openai-completions");
 		setModelIdDraft("");
+		setTestState("idle");
+		setTestMsg("");
 		setFormError("");
 		setStatusMsg("");
+		setCredentials(null);
 	};
 
 	const closeDrawer = (): void => {
@@ -710,6 +843,125 @@ function MobileProvidersView({
 		setApiKeyDraft("");
 		setShowSecret(false);
 		setFormError("");
+		setTestState("idle");
+		setTestMsg("");
+		setCredentials(null);
+	};
+
+	const startOAuthLogin = async (loginId: string): Promise<void> => {
+		setOauthInput("");
+		setOauthCopied(false);
+		setOauthState({ providerId: loginId, pending: true, message: t("shell.modelsUsage.oauthWaiting") });
+		try {
+			await client.rpc("providers.login", { providerId: loginId });
+			setOauthState(prev => (prev?.providerId === loginId ? null : prev));
+			setStatusMsg(t("shell.modelsUsage.oauthSuccess"));
+			hapticSemantic("confirm");
+			await loadProviders();
+			onCatalogChanged?.();
+		} catch (err) {
+			hapticSemantic("error");
+			setOauthState(prev =>
+				prev?.providerId === loginId
+					? { ...prev, pending: false, message: err instanceof Error ? err.message : String(err) }
+					: prev,
+			);
+		}
+	};
+
+	const submitOAuthInput = async (): Promise<void> => {
+		if (!oauthState || !oauthInput.trim()) return;
+		try {
+			await client.rpc("providers.loginInput", { providerId: oauthState.providerId, value: oauthInput.trim() });
+			setOauthInput("");
+			setOauthState(prev => (prev ? { ...prev, waitingInput: false } : null));
+		} catch (err) {
+			setOauthState(prev => (prev ? { ...prev, message: err instanceof Error ? err.message : String(err) } : null));
+		}
+	};
+
+	const cancelOAuthLogin = async (): Promise<void> => {
+		if (!oauthState) return;
+		const id = oauthState.providerId;
+		try {
+			await client.rpc("providers.loginCancel", { providerId: id });
+		} catch {
+			// Closing UI even if login already finished.
+		}
+		setOauthState(null);
+	};
+
+	const handleTestConnection = async (): Promise<void> => {
+		const urlTrimmed = baseUrlDraft.trim();
+		const keyTrimmed = apiKeyDraft.trim();
+		const modelTrimmed = modelIdDraft.trim();
+		if (!urlTrimmed || !keyTrimmed || !modelTrimmed) {
+			setFormError(t("shell.modelsUsage.providerTestNeedKey"));
+			return;
+		}
+		setTestState("loading");
+		setTestMsg("");
+		setFormError("");
+		try {
+			await client.rpc("providers.testConnection", {
+				baseUrl: urlTrimmed,
+				apiKey: keyTrimmed,
+				api: apiProtocol,
+				modelId: modelTrimmed,
+			});
+			setTestState("success");
+			setTestMsg(t("shell.modelsUsage.providerTestOk"));
+			hapticSemantic("confirm");
+		} catch (err) {
+			setTestState("error");
+			setTestMsg(
+				t("shell.modelsUsage.providerTestFail", { reason: err instanceof Error ? err.message : String(err) }),
+			);
+			hapticSemantic("error");
+		}
+	};
+
+	const handleDeleteCustom = async (): Promise<void> => {
+		if (!drawerTarget || !drawerTarget.isCustom || drawerTarget.isNew) return;
+		try {
+			await client.rpc("models.remove", { providerName: drawerTarget.id });
+			closeDrawer();
+			setStatusMsg(t("shell.modelsUsage.providerDeleted"));
+			hapticSemantic("confirm");
+			await loadProviders();
+			onCatalogChanged?.();
+		} catch (err) {
+			setFormError(err instanceof Error ? err.message : String(err));
+		}
+	};
+
+	const handleSaveNote = async (providerId: string, credentialId: number): Promise<void> => {
+		try {
+			await client.rpc("providers.setCredentialNote", {
+				providerId,
+				credentialId,
+				note: noteDrafts[credentialId] ?? "",
+			});
+			await loadCredentialsFor(providerId);
+			hapticSemantic("confirm");
+		} catch (err) {
+			setFormError(err instanceof Error ? err.message : String(err));
+		}
+	};
+
+	const handleLogout = async (providerId: string, name: string, credentialId?: number): Promise<void> => {
+		try {
+			await client.rpc("providers.logout", {
+				providerId,
+				...(credentialId !== undefined ? { credentialId } : {}),
+			});
+			await loadCredentialsFor(providerId);
+			await loadProviders();
+			onCatalogChanged?.();
+			setStatusMsg(t("shell.modelsUsage.providerLoggedOut", { name }));
+		} catch (err) {
+			setFormError(err instanceof Error ? err.message : String(err));
+		}
 	};
 
 	const handleSaveProvider = async (): Promise<void> => {
@@ -742,7 +994,7 @@ function MobileProvidersView({
 						name: targetId,
 						...(urlTrimmed !== "" ? { baseUrl: urlTrimmed } : {}),
 						...(keyTrimmed !== "" ? { apiKey: keyTrimmed } : {}),
-						api: "openai-completions",
+						api: apiProtocol,
 						models: [{ id: modelId, name: modelId }],
 					},
 				});
@@ -857,6 +1109,90 @@ function MobileProvidersView({
 				)}
 			</div>
 
+			{oauthState && (
+				<section className="mmu-oauth-panel" data-provider-oauth-panel="true" role="dialog">
+					<div className="mmu-drawer-head">
+						<div className="mmu-drawer-title-wrap">
+							<LogIn size={15} aria-hidden="true" />
+							<h4 className="mmu-drawer-title">
+								{t("shell.modelsUsage.oauthTitle", { name: oauthState.providerId })}
+							</h4>
+						</div>
+						<button
+							type="button"
+							className="mmu-icon-close"
+							aria-label={t("shell.modelsUsage.oauthCancel")}
+							onClick={() => void cancelOAuthLogin()}
+						>
+							<X size={15} aria-hidden="true" />
+						</button>
+					</div>
+					{oauthState.userCode && (
+						<div className="mmu-oauth-code-row">
+							<span className="mmu-field-label">{t("shell.modelsUsage.oauthCodeLabel")}</span>
+							<code className="mmu-oauth-code">{oauthState.userCode}</code>
+							<button
+								type="button"
+								className="mmu-pill-btn"
+								onClick={() => void navigator.clipboard?.writeText(oauthState.userCode ?? "").catch(() => {})}
+							>
+								<Copy size={13} aria-hidden="true" />
+								<span>{t("shell.modelsUsage.oauthCopyCode")}</span>
+							</button>
+						</div>
+					)}
+					{oauthState.instructions && <p className="mmu-field-hint">{oauthState.instructions}</p>}
+					{oauthState.message && <p className="mmu-field-hint">{oauthState.message}</p>}
+					{oauthState.waitingInput && (
+						<div className="mmu-account-note-row">
+							<input
+								type="text"
+								className="mmu-input"
+								data-oauth-code-input="true"
+								value={oauthInput}
+								onChange={event => setOauthInput(event.target.value)}
+								placeholder={t("shell.modelsUsage.oauthPastePlaceholder")}
+							/>
+							<button type="button" className="mmu-btn mmu-btn--primary" onClick={() => void submitOAuthInput()}>
+								{t("shell.modelsUsage.oauthSubmit")}
+							</button>
+						</div>
+					)}
+					<div className="mmu-drawer-actions">
+						{oauthState.url && (
+							<>
+								<button
+									type="button"
+									className="mmu-btn mmu-btn--secondary"
+									onClick={() => {
+										void navigator.clipboard?.writeText(oauthState.url ?? "").catch(() => {});
+										setOauthCopied(true);
+										setTimeout(() => setOauthCopied(false), 1600);
+									}}
+								>
+									<Copy size={13} aria-hidden="true" />
+									<span>
+										{oauthCopied ? t("shell.modelsUsage.oauthCopied") : t("shell.modelsUsage.oauthCopyLink")}
+									</span>
+								</button>
+								<a
+									className="mmu-btn mmu-btn--primary"
+									href={oauthState.launchUrl ?? oauthState.url}
+									target="_blank"
+									rel="noreferrer"
+								>
+									<ExternalLink size={13} aria-hidden="true" />
+									<span>{t("shell.modelsUsage.oauthOpenLink")}</span>
+								</a>
+							</>
+						)}
+						<button type="button" className="mmu-btn mmu-btn--secondary" onClick={() => void cancelOAuthLogin()}>
+							{t("shell.modelsUsage.oauthCancel")}
+						</button>
+					</div>
+				</section>
+			)}
+
 			{drawerTarget && (
 				<section
 					className="mmu-config-drawer"
@@ -964,21 +1300,100 @@ function MobileProvidersView({
 						</label>
 
 						{(drawerTarget.isNew || baseUrlDraft.trim() !== "") && (
-							<label className="mmu-field">
-								<span className="mmu-field-label">{t("shell.modelsUsage.providerModelIdLabel")}</span>
-								<input
-									type="text"
-									className="mmu-input"
-									data-provider-modelid-input="true"
-									value={modelIdDraft}
-									onChange={event => {
-										setFormError("");
-										setModelIdDraft(event.target.value);
-									}}
-									placeholder={t("shell.modelsUsage.providerModelIdPlaceholder")}
-									autoComplete="off"
-								/>
-							</label>
+							<>
+								<div className="mmu-field">
+									<span className="mmu-field-label">{t("shell.modelsUsage.providerApiProtocolLabel")}</span>
+									<Segmented
+										ariaLabel={t("shell.modelsUsage.providerApiProtocolLabel")}
+										value={apiProtocol}
+										options={[
+											{ value: "openai-completions", label: t("shell.modelsUsage.providerProtocolOpenAI") },
+											{
+												value: "anthropic-messages",
+												label: t("shell.modelsUsage.providerProtocolAnthropic"),
+											},
+										]}
+										onChange={next => setApiProtocol(next as "openai-completions" | "anthropic-messages")}
+									/>
+								</div>
+								<label className="mmu-field">
+									<span className="mmu-field-label">{t("shell.modelsUsage.providerModelIdLabel")}</span>
+									<input
+										type="text"
+										className="mmu-input"
+										data-provider-modelid-input="true"
+										value={modelIdDraft}
+										onChange={event => {
+											setFormError("");
+											setModelIdDraft(event.target.value);
+										}}
+										placeholder={t("shell.modelsUsage.providerModelIdPlaceholder")}
+										autoComplete="off"
+									/>
+								</label>
+							</>
+						)}
+
+						{!drawerTarget.isNew && credentials !== null && (
+							<div className="mmu-accounts-box" data-provider-accounts="true">
+								<div className="mmu-drawer-head">
+									<span className="mmu-field-label">
+										<Users size={12} aria-hidden="true" /> {t("shell.modelsUsage.providerAccountsBtn")} ·{" "}
+										{credentials.length}
+									</span>
+									{credentials.length > 0 && (
+										<button
+											type="button"
+											className="mmu-link-btn"
+											onClick={() => void handleLogout(drawerTarget.id, drawerTarget.name)}
+										>
+											{t("shell.modelsUsage.providerLogoutAll")}
+										</button>
+									)}
+								</div>
+								{credentials.length === 0 ? (
+									<span className="mmu-field-hint">{t("shell.modelsUsage.providerAccountsEmpty")}</span>
+								) : (
+									credentials.map(cred => (
+										<div key={cred.id} className="mmu-account-row">
+											<div className="mmu-account-head">
+												<span>{cred.accountLabel}</span>
+												<button
+													type="button"
+													className="mmu-link-btn"
+													onClick={() => void handleLogout(drawerTarget.id, drawerTarget.name, cred.id)}
+												>
+													{t("shell.modelsUsage.providerRemoveAccount")}
+												</button>
+											</div>
+											<div className="mmu-account-note-row">
+												<input
+													type="text"
+													className="mmu-input"
+													value={noteDrafts[cred.id] ?? ""}
+													onChange={event =>
+														setNoteDrafts(prev => ({ ...prev, [cred.id]: event.target.value }))
+													}
+													placeholder={t("shell.modelsUsage.providerNotePlaceholder")}
+												/>
+												<button
+													type="button"
+													className="mmu-pill-btn"
+													onClick={() => void handleSaveNote(drawerTarget.id, cred.id)}
+												>
+													{t("shell.modelsUsage.providerNoteSave")}
+												</button>
+											</div>
+										</div>
+									))
+								)}
+							</div>
+						)}
+
+						{testMsg !== "" && (
+							<p className={testState === "error" ? "mmu-form-error" : "mmu-status-ok"} role="status">
+								{testMsg}
+							</p>
 						)}
 
 						{formError !== "" && (
@@ -988,6 +1403,41 @@ function MobileProvidersView({
 						)}
 
 						<div className="mmu-drawer-actions">
+							{drawerTarget.isCustom && !drawerTarget.isNew && (
+								<button
+									type="button"
+									className="mmu-btn mmu-btn--danger"
+									data-provider-delete-btn="true"
+									onClick={() => void handleDeleteCustom()}
+								>
+									<Trash2 size={13} aria-hidden="true" />
+									<span>{t("shell.modelsUsage.providerDeleteBtn")}</span>
+								</button>
+							)}
+							{(drawerTarget.isNew || baseUrlDraft.trim() !== "") && (
+								<button
+									type="button"
+									className="mmu-btn mmu-btn--secondary"
+									data-provider-test-btn="true"
+									disabled={testState === "loading"}
+									onClick={() => void handleTestConnection()}
+								>
+									{testState === "loading"
+										? t("shell.modelsUsage.providerTesting")
+										: t("shell.modelsUsage.providerTestBtn")}
+								</button>
+							)}
+							{drawerTarget.canLogin && (
+								<button
+									type="button"
+									className="mmu-btn mmu-btn--secondary"
+									data-provider-oauth-btn="true"
+									onClick={() => void startOAuthLogin(drawerTarget.loginId)}
+								>
+									<LogIn size={13} aria-hidden="true" />
+									<span>{t("shell.modelsUsage.providerOAuthLoginBtn")}</span>
+								</button>
+							)}
 							<button type="button" className="mmu-btn mmu-btn--secondary" onClick={closeDrawer}>
 								{t("shell.modelsUsage.providerCancel")}
 							</button>
@@ -1049,15 +1499,29 @@ function MobileProvidersView({
 												</div>
 											</div>
 										</div>
-										<button
-											type="button"
-											className="mmu-pill-btn"
-											data-provider-configure={item.id}
-											onClick={() => openConfigure(item)}
-											{...pressableProps()}
-										>
-											{t("shell.modelsUsage.providerConfigure")}
-										</button>
+										<div className="mmu-row-actions">
+											{item.canLogin && !item.configured && (
+												<button
+													type="button"
+													className="mmu-pill-btn"
+													data-provider-login={item.loginId}
+													disabled={!item.available}
+													onClick={() => void startOAuthLogin(item.loginId)}
+													{...pressableProps()}
+												>
+													{t("shell.modelsUsage.providerOAuthLoginBtn")}
+												</button>
+											)}
+											<button
+												type="button"
+												className="mmu-pill-btn"
+												data-provider-configure={item.id}
+												onClick={() => openConfigure(item)}
+												{...pressableProps()}
+											>
+												{t("shell.modelsUsage.providerConfigure")}
+											</button>
+										</div>
 									</div>
 								))}
 							</div>
@@ -1098,15 +1562,29 @@ function MobileProvidersView({
 												</div>
 											</div>
 										</div>
-										<button
-											type="button"
-											className="mmu-pill-btn"
-											data-provider-configure={item.id}
-											onClick={() => openConfigure(item)}
-											{...pressableProps()}
-										>
-											{t("shell.modelsUsage.providerConfigure")}
-										</button>
+										<div className="mmu-row-actions">
+											{item.canLogin && !item.configured && (
+												<button
+													type="button"
+													className="mmu-pill-btn"
+													data-provider-login={item.loginId}
+													disabled={!item.available}
+													onClick={() => void startOAuthLogin(item.loginId)}
+													{...pressableProps()}
+												>
+													{t("shell.modelsUsage.providerOAuthLoginBtn")}
+												</button>
+											)}
+											<button
+												type="button"
+												className="mmu-pill-btn"
+												data-provider-configure={item.id}
+												onClick={() => openConfigure(item)}
+												{...pressableProps()}
+											>
+												{t("shell.modelsUsage.providerConfigure")}
+											</button>
+										</div>
 									</div>
 								))}
 							</div>
@@ -1114,6 +1592,14 @@ function MobileProvidersView({
 					)}
 				</>
 			)}
+
+			<MobileSyncPanel
+				client={client}
+				onSynced={() => {
+					void loadProviders();
+					onCatalogChanged?.();
+				}}
+			/>
 		</div>
 	);
 }

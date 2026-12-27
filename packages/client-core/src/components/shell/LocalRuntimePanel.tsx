@@ -26,6 +26,7 @@ import { useLocale } from "../../i18n/use-locale.js";
 import { isNativeShell } from "../../lib/capacitor";
 import { copyToClipboard } from "../../lib/electron";
 import {
+	buildLocalRuntimeWsUrl,
 	cancelOnDemandLocalRuntimeDownload,
 	DEFAULT_LOCAL_RUNTIME_PORTS,
 	detectHostPlatformHints,
@@ -333,7 +334,15 @@ export function LocalRuntimePanel({
 							}
 						: prev,
 				);
-				if (event.running) void runProbe();
+				if (event.running) {
+					void getLocalRuntimeEnvironment().then(fresh => {
+						if (mountedRef.current) setRuntimeEnv(prev => (prev ? { ...prev, ...fresh, running: true } : fresh));
+					});
+					void runProbe();
+					setTimeout(() => {
+						if (mountedRef.current) void runProbe();
+					}, 3000);
+				}
 			},
 		});
 		return () => {
@@ -609,7 +618,13 @@ export function LocalRuntimePanel({
 			if (mountedRef.current && refreshedLogs.length > 0) {
 				setRuntimeLogs(refreshedLogs.slice(-MAX_VISIBLE_LOG_LINES));
 			}
+			void getLocalRuntimeEnvironment().then(fresh => {
+				if (mountedRef.current) setRuntimeEnv(prev => (prev ? { ...prev, ...fresh, running: true } : fresh));
+			});
 			void runProbe();
+			setTimeout(() => {
+				if (mountedRef.current) void runProbe();
+			}, 3000);
 		} finally {
 			if (mountedRef.current) setLifecycleBusy(null);
 		}
@@ -671,7 +686,11 @@ export function LocalRuntimePanel({
 	const handleConnect = (): void => {
 		if (!isRunning || !result.url || !onConnect) return;
 		setConnecting(true);
-		onConnect(result.url, t("settings.localLinux.title"));
+		const connectLink =
+			result.service === "musepi-daemon" || result.wsUrl
+				? buildLocalRuntimeWsUrl(result, runtimeEnv?.daemonToken)
+				: result.url;
+		onConnect(connectLink, t("settings.localLinux.title"));
 		if (connectTimerRef.current !== null) clearTimeout(connectTimerRef.current);
 		connectTimerRef.current = setTimeout(() => {
 			if (mountedRef.current) setConnecting(false);

@@ -391,6 +391,7 @@ export {
 	type ThemeSwatches,
 	type ThemeSyntaxTokens,
 } from "./lib/theme-plugin";
+export * from "./lib/sync-client";
 export * from "./lib/tooltips";
 export { McpAppFrame, type McpAppFrameProps } from "./mcp-apps/McpAppFrame";
 export {
