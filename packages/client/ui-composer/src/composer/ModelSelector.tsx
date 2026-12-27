@@ -807,7 +807,13 @@ export function ModelSelector({
 	const [catalogSeq, setCatalogSeq] = useState(0);
 	useEffect(() => {
 		if (!rpc) return;
-		return onDaemonEvent(rpc, "models.changed", () => setCatalogSeq(s => s + 1));
+		const bump = (): void => setCatalogSeq(s => s + 1);
+		const offDaemon = onDaemonEvent(rpc, "models.changed", bump);
+		window.addEventListener("musepi-gui-providers-changed", bump);
+		return () => {
+			offDaemon();
+			window.removeEventListener("musepi-gui-providers-changed", bump);
+		};
 	}, [rpc]);
 
 	// Opening the menu re-reads the catalog. models.yml can be rewritten outside

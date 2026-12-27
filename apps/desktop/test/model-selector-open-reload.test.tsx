@@ -113,6 +113,35 @@ describe("model selector catalog pull", () => {
 		await flush();
 		expect(container.textContent).not.toContain("DeepSeek V4.1 Flash");
 	});
+
+	it("re-reads models.listAvailable when musepi-gui-providers-changed fires", async () => {
+		let synced = false;
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "models.listAvailable") {
+					return synced ? [wireModel("agnes-3", "Agnes 3.0 Flash")] : [];
+				}
+				return null;
+			},
+			addEventListener: () => () => {},
+		} as unknown as RpcClient;
+
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const root = createRoot(container);
+		mounted.add(root);
+
+		await act(async () => root.render(<ModelSelector rpc={rpc} sessionId={null} />));
+		await flush();
+		expect(container.textContent).not.toContain("Agnes 3.0 Flash");
+
+		synced = true;
+		await act(async () => {
+			window.dispatchEvent(new Event("musepi-gui-providers-changed"));
+		});
+		await flush();
+		expect(container.textContent).toContain("Agnes 3.0 Flash");
+	});
 });
 
 describe("model selector switch failure", () => {

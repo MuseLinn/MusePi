@@ -91,3 +91,14 @@ it("lets the welcome textarea claim OS file drags on its own", async () => {
 	});
 	expect(over.defaultPrevented).toBe(true);
 });
+
+it("renders safely while a pending remote target rpc is temporarily null", async () => {
+	const container = document.createElement("div");
+	document.body.appendChild(container);
+	const root = createRoot(container);
+	roots.add(root);
+	await act(async () =>
+		root.render(<HeroComposer onSubmit={() => {}} rpc={null as unknown as RpcClient} activeTargetId="wsl-u26" />),
+	);
+	expect(container.querySelector(".gui-welcome")).not.toBeNull();
+});

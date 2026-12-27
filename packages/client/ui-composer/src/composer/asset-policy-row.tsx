@@ -348,6 +348,7 @@ export function AssetPolicyRow({
 	// 显示「暂无可用 provider」引导,不阻断其它字段。
 	const [providers, setProviders] = useState<MediaProviderEntry[] | null>(null);
 	useEffect(() => {
+		if (!rpc) return;
 		let cancelled = false;
 		void rpc
 			.request<{ builtin?: MediaProviderEntry[]; extension?: MediaProviderEntry[] } | null>("media.providers", {})

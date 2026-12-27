@@ -6479,6 +6479,9 @@ function AppInner(): ReactNode {
 					});
 				}
 				await probeTargetHostModels(hostId);
+				if (typeof window !== "undefined") {
+					window.dispatchEvent(new Event("musepi-gui-providers-changed"));
+				}
 			} catch (err) {
 				pushActionToast({
 					kind: "error",
@@ -7702,6 +7705,8 @@ function AppInner(): ReactNode {
 			/** Explicit remote/WSL client & hostId (Phase 2 session-level routing). */
 			targetRpc?: RpcClient;
 			targetHostId?: string;
+			/** Immediate sidebar label before the remote host refreshes titles. */
+			optimisticLabel?: string;
 		}): Promise<string | null> => {
 			const client = opts?.targetRpc ?? rpcRef.current;
 			if (!client) {
@@ -7712,12 +7717,14 @@ function AppInner(): ReactNode {
 				recoverFromDropRef.current();
 				return null;
 			}
+			const isRemoteCreate = Boolean(opts?.targetHostId && opts.targetHostId !== activeTargetIdRef.current);
 			// Swap to the chat surface up front: the create RPC can take
 			// seconds, so the user must not sit on the welcome/board view
 			// while it runs. Idempotent when already on chat (clears any
 			// stale leave state); openSession re-swaps after the store
 			// mounts, and the sessionLoading skeleton still arms there.
 			viewSwapRef.current("chat");
+			if (isRemoteCreate) setSessionLoadingStage("skeleton");
 			setError(null);
 			try {
 				// The project picker chooses the workspace folder — it
@@ -7782,20 +7789,44 @@ function AppInner(): ReactNode {
 				// forget: openSession and sendPrompt don't depend on it (the
 				// ack-hooked refresh in sendPrompt plus the 5s poll cover a
 				// drop), and awaiting it here only delayed the first send.
-				if (opts?.targetHostId && opts.targetHostId !== activeTargetIdRef.current) {
-					recordSessionHost(res.sessionId, opts.targetHostId);
-					void refreshSecondaryHostRef.current(opts.targetHostId);
+				if (isRemoteCreate && opts?.targetHostId) {
+					const remoteHostId = opts.targetHostId;
+					recordSessionHost(res.sessionId, remoteHostId);
+					const remoteTarget = connTargetsRef.current.find(row => row.id === remoteHostId);
+					if (remoteTarget) {
+						updateMultiHostIndex(current => {
+							const prev = current[remoteHostId];
+							const nextSessions = [
+								{
+									id: res.sessionId,
+									label: opts.optimisticLabel?.trim() || res.sessionId.slice(0, 8),
+									cwd: opts.cwd ?? "",
+									updatedAt: Date.now(),
+								},
+								...(prev?.sessions ?? []).filter(item => item.id !== res.sessionId),
+							];
+							return upsertHostSnapshot(current, remoteTarget, {
+								state: "online",
+								sessions: nextSessions,
+								error: null,
+								updatedAt: Date.now(),
+							});
+						});
+					}
+					await openSession(res.sessionId);
+					void refreshSecondaryHostRef.current(remoteHostId);
 				} else {
 					void refreshSessions(client);
+					await openSession(res.sessionId);
 				}
-				await openSession(res.sessionId);
 				return res.sessionId;
 			} catch (err) {
+				if (isRemoteCreate) setSessionLoadingStage("idle");
 				setError(fmtError("session.create", err));
 				return null;
 			}
 		},
-		[openSession, refreshSessions, defaultModelId, recordSessionHost],
+		[openSession, refreshSessions, defaultModelId, recordSessionHost, updateMultiHostIndex],
 	);
 
 	/** New task = empty composer awaiting the first prompt (TUI-like): the
@@ -8459,8 +8490,8 @@ function AppInner(): ReactNode {
 					} else {
 						const switched = await connectToTarget(target);
 						if (!switched) return;
+						setPendingTargetHostId(null);
 					}
-					setPendingTargetHostId(null);
 				}
 			} else if (targetHostId) {
 				setPendingTargetHostId(null);
@@ -8480,9 +8511,11 @@ function AppInner(): ReactNode {
 				planMode: opts?.planMode === true,
 				// Slash/bash commands never become goals (the command runs instead).
 				goalMode: opts?.goalMode === true && !isSlash && !isBang ? text : null,
+				optimisticLabel: text.trim().slice(0, 60),
 				...(targetRpcOverride ? { targetRpc: targetRpcOverride, targetHostId: targetHostOverride } : {}),
 			});
 			if (!id) return;
+			if (targetHostOverride) setPendingTargetHostId(null);
 			if (isBang) {
 				// "!cmd" / "!!cmd" (TUI parity): run the shell command on the
 				// fresh session; the daemon appends the result to its
@@ -10511,7 +10544,12 @@ function AppInner(): ReactNode {
 			}
 			return null;
 		};
-		return find(tree) ?? laneNameOf(activeSessionMeta);
+		const ownedHostId = sessionHostMap[selectedId];
+		const remoteLabel =
+			ownedHostId && ownedHostId !== activeTargetId
+				? (multiHostIndex[ownedHostId]?.sessions.find(s => s.id === selectedId)?.label ?? null)
+				: null;
+		return find(tree) ?? remoteLabel ?? laneNameOf(activeSessionMeta);
 	})();
 	activeLabelRef.current = activeSessionLabel;
 	// Remote-workspace badge: the session's cwd lives under the daemon's

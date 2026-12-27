@@ -734,6 +734,7 @@ export const settings = {
 	"multiHost.stateError": "连接失败",
 	"multiHost.stateIdle": "未同步",
 	"multiHost.emptyHost": "暂无缓存项目，点击刷新同步",
+	"multiHost.emptyHostOnline": "已在线，暂无独立项目或未归档会话",
 	"multiHost.orphanSessions": "未归档到项目的会话",
 	"multiHost.setLocationOn": "在 {host} 上设置位置…",
 	"multiHost.targetCheckingModels": "正在检测 {host} 上的可用模型…",

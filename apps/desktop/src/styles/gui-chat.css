@@ -5051,7 +5051,7 @@ body.gui-window-resizing .gui-header-spacer {
 	cursor: default;
 }
 
-.gui-chat-keeper-fill:has(> .gui-target-host-banner[data-tone="no-models"]) .gui-welcome-setup {
+.gui-chat-keeper-fill:has(> .gui-target-host-banner:is([data-tone="no-models"], [data-tone="checking"])) .gui-welcome-setup {
 	display: none;
 }
 

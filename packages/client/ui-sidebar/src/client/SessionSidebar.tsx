@@ -639,6 +639,18 @@ export function SessionSidebar({
 		}
 		return counts;
 	}, [partitionedHosts.inlineByProjectRoot]);
+	const visibleRemainingSections = useMemo(
+		() =>
+			partitionedHosts.remainingSections.filter(section => {
+				const hasRemaining = section.groups.length > 0 || section.orphanSessions.length > 0;
+				const hasMerged = (mergedHostCounts.get(section.hostId) ?? 0) > 0;
+				if (!hasRemaining && hasMerged && section.state === "online" && !section.error) {
+					return false;
+				}
+				return true;
+			}),
+		[partitionedHosts.remainingSections, mergedHostCounts],
+	);
 	// FLIP settle on project-block reorder: block tops captured at drop time
 	// (in the block/head onDrop handlers), played once the new order commits.
 	const projectFlipRef = useRef<{ root: HTMLElement; rects: Map<string, FlipPoint> } | null>(null);
@@ -2498,7 +2510,7 @@ export function SessionSidebar({
 																				/>
 																			</div>
 																		)}
-																		{partitionedHosts.remainingSections.length > 0 && (
+																		{visibleRemainingSections.length > 0 && (
 																			<div
 																				className="gui-multi-host-sections"
 																				data-multi-host-sections=""
@@ -2506,7 +2518,7 @@ export function SessionSidebar({
 																				<div className="gui-host-divider">
 																					<span>{t("multiHost.otherHosts")}</span>
 																				</div>
-																				{partitionedHosts.remainingSections.map(section => {
+																				{visibleRemainingSections.map(section => {
 																					const hostCollapsed = collapsedHosts.includes(
 																						section.hostId,
 																					);
@@ -2646,7 +2658,9 @@ export function SessionSidebar({
 																										0) > 0 && !section.error ? null : (
 																										<p className="gui-project-empty">
 																											{section.error ||
-																												t("multiHost.emptyHost")}
+																												(section.state === "online"
+																													? t("multiHost.emptyHostOnline")
+																													: t("multiHost.emptyHost"))}
 																										</p>
 																									)
 																								) : (

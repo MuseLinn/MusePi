@@ -336,8 +336,9 @@ describe("SessionSidebar unified multi-host sections", () => {
 		expect(mergedRow).toBeTruthy();
 		expect(mergedRow?.textContent).toContain("WSL MusePi chat");
 		expect(mergedRow?.textContent).toContain("WSL-Ubuntu26");
-		// No duplicate MusePi project block in the secondary host footer.
+		// No duplicate MusePi project block or empty online host section in the footer.
 		expect(document.querySelector("[data-host-project='wsl-u26::/mnt/d/Projects/MusePi']")).toBeNull();
+		expect(document.querySelector("[data-host-section='wsl-u26']")).toBeNull();
 		// Total count reflects merged remote sessions.
 		expect(projectBlock?.querySelector(".gui-project-count")?.textContent?.trim()).toBe("1");
 

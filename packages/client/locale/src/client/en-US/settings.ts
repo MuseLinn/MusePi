@@ -784,6 +784,7 @@ export const settings = {
 	"multiHost.stateError": "Error",
 	"multiHost.stateIdle": "Not synced",
 	"multiHost.emptyHost": "No cached projects yet — refresh to sync",
+	"multiHost.emptyHostOnline": "Online — no separate projects or ungrouped sessions",
 	"multiHost.orphanSessions": "Sessions without a project",
 	"multiHost.setLocationOn": "Set location on {host}…",
 	"multiHost.targetCheckingModels": "Checking available models on {host}…",

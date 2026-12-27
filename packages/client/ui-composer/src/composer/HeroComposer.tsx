@@ -768,6 +768,7 @@ export function HeroComposer({
 	const [cleanupFillers, setCleanupFillers] = useState(true);
 	const [sttModelKey, setSttModelKey] = useState("");
 	useEffect(() => {
+		if (!rpc) return;
 		const load = (): void => {
 			void rpc
 				.request<Record<string, unknown> | null>("settings.get", {
@@ -1730,6 +1731,7 @@ export function HeroComposer({
 		// model-bound — fetch the global quota view session-less instead of
 		// submitting the command (the agent's reply would be TUI ANSI text).
 		if (isUsageCommand(trimmed)) {
+			if (!rpc) return;
 			setText("");
 			setContextNote(false);
 			setUsagePanel({ open: true, loading: true, data: null });
