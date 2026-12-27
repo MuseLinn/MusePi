@@ -25,6 +25,7 @@ import {
 import { type ModeLabelEntry, resolveModeDescription, resolveModeLabel } from "@musepi/client-core/src/lib/mode-label";
 import { projectLabels } from "@musepi/client-core/src/lib/project-label";
 import type { RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
+import { captureSendFlight } from "@musepi/client-core/src/lib/send-flight";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import type { SketchScene } from "@musepi/client-core/src/lib/sketch-scene";
 import {
@@ -1638,6 +1639,15 @@ export function HeroComposer({
 				});
 			return;
 		}
+		const imageParts = attachmentImageParts(attachments);
+		captureSendFlight(
+			formRef.current ?? taRef.current?.dom?.closest(".gui-composer-shell, .gui-composer-frame"),
+			trimmed,
+			{
+				scopeKey: null,
+				images: imageParts.map(part => `data:${part.mimeType};base64,${part.data}`),
+			},
+		);
 		setText("");
 		setQuotes([]);
 		setAttachments([]);
@@ -1669,7 +1679,7 @@ export function HeroComposer({
 			modelId: modelTouched.current ? modelId : effectiveModelId,
 			// Chip order IS the send order (drag-reorder moves chips in the
 			// state array; these projections follow it).
-			images: attachmentImageParts(attachments),
+			images: imageParts,
 			displayContext: messageDisplayContext(quotes),
 			// Non-image chips (the attach menu's file entry). The host owns the
 			// workspace decision: it writes these into the session it creates,

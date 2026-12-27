@@ -34,6 +34,7 @@ import {
 	subscribePromptSuggestions,
 	visiblePromptSuggestion,
 } from "@musepi/client-core/src/lib/prompt-suggestion";
+import { captureSendFlight } from "@musepi/client-core/src/lib/send-flight";
 import { createSendCorrelation } from "@musepi/client-core/src/lib/send-identity";
 import type { SessionUsageSnapshot } from "@musepi/client-core/src/lib/session-usage-types";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
@@ -530,6 +531,10 @@ export function SessionComposer({
 			const suggestion = suggestCorrection(anchor.finalText, value.slice(anchor.prefix.length));
 			if (suggestion) setCorrectionSuggestion(suggestion);
 		}
+		captureSendFlight(taRef.current?.dom?.closest(".gui-composer-shell, .gui-composer-frame"), value, {
+			scopeKey: sessionId ?? null,
+			images: payload.images?.map(part => `data:${part.mimeType};base64,${part.data}`),
+		});
 		return surface?.send
 			? surface.send(value, payload)
 			: onSend(

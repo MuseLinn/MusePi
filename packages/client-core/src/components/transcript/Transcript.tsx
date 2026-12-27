@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import { electronBridge } from "../../lib/electron-bridge";
+import { cancelActiveSendFlights, hasPendingSendFlight, playSendFlight } from "../../lib/send-flight";
 
 /** Tap the Taptic Engine when the desktop bridge is present (electronAPI
  *  is optional - plain browsers skip it silently). */
@@ -3844,13 +3845,41 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		const previous = sessionChanged ? null : knownRowKeysRef.current;
 		knownSessionRef.current = sessionKey;
 		knownRowKeysRef.current = keys;
-		if (previous === null) return;
+		if (sessionChanged) {
+			cancelActiveSendFlights();
+		}
+		if (previous === null) {
+			// Welcome -> newly created session: fly the hero prompt straight into
+			// the opening user bubble when the fresh session holds <= 2 rows.
+			if (sessionChanged && renderRows.length > 0 && renderRows.length <= 2 && hasPendingSendFlight(sessionKey)) {
+				const raf = requestAnimationFrame(() => {
+					const userRow = scrollerRef.current?.querySelector<HTMLElement>(".tr-row--user");
+					if (userRow) playSendFlight(userRow, { scopeKey: sessionKey });
+				});
+				return () => cancelAnimationFrame(raf);
+			}
+			return;
+		}
 		const fresh = new Set<string>();
 		for (const key of keys) if (!previous.has(key)) fresh.add(key);
 		if (fresh.size === 0) return;
 		setEnteringKeys(fresh);
+		let flightRaf = 0;
+		if (hasPendingSendFlight(sessionKey)) {
+			flightRaf = requestAnimationFrame(() => {
+				flightRaf = 0;
+				const rootEl = scrollerRef.current;
+				if (!rootEl) return;
+				const enteringUsers = rootEl.querySelectorAll<HTMLElement>('.tr-vrow[data-enter="true"] .tr-row--user');
+				const target = enteringUsers[enteringUsers.length - 1] ?? null;
+				if (target) playSendFlight(target, { scopeKey: sessionKey });
+			});
+		}
 		const timer = window.setTimeout(() => setEnteringKeys(current => (current === fresh ? new Set() : current)), 320);
-		return () => window.clearTimeout(timer);
+		return () => {
+			if (flightRaf) cancelAnimationFrame(flightRaf);
+			window.clearTimeout(timer);
+		};
 	}, [renderRows, sessionKey]);
 	const renderPos = useMemo(() => {
 		const map = new Map<number, number>();

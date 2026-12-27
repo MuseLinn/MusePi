@@ -267,7 +267,7 @@
 /* A sent bubble lands as itself: one short rise and fade. Only a row that
  * appeared after the first paint carries `data-enter` (see Transcript), so
  * history scrolling back into the virtual window never replays it. */
-.tr-vrow[data-enter="true"] .tr-row--user .tr-body {
+.tr-vrow[data-enter="true"] .tr-row--user:not([data-flight-landing="1"]) .tr-body {
 	animation: tr-row-enter 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .tr-root[data-message-layout="bubble"] .tr-vrow[data-enter="true"] .tr-row--assistant .tr-body {

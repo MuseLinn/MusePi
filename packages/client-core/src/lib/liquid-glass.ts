@@ -39,6 +39,9 @@
 
 const FILTER_PREFIX = "musepi-lg-";
 const PANE_SELECTOR = ".gui-liquid-glass";
+/** Repeating dense surfaces keep pure CSS frosted glass without allocating
+ *  per-row 256×256 SDF canvases, SVG displacement graphs, or ResizeObservers. */
+const FROST_ONLY_SELECTOR = ".gui-notification-row-open, .gui-notification-stack-shell, .sh-toast-stack-shelf";
 const MAP_SIZE = 256;
 
 /** Largest displacement the rim may bend by, in px. The per-size band below
@@ -253,10 +256,12 @@ function watchPane(pane: HTMLElement, root: SVGElement | null): PaneEntry {
 		frost: null,
 		observer: null,
 	};
-	// Mobile/WebView fast-path: mount only the lightweight CSS frost layer
-	// without per-pane 256×256 SDF canvas rasterization, SVG feDisplacementMap
-	// filters, or ResizeObservers.
-	if (!root) {
+	// Mobile/WebView fast-path, dense repeating stack rows, and software/low-end
+	// performance tier: mount only the lightweight CSS frost layer without
+	// per-pane 256×256 SDF canvas rasterization, SVG feDisplacementMap filters,
+	// or ResizeObservers.
+	const isPerfTier = typeof document !== "undefined" && document.documentElement?.dataset?.perfTier === "performance";
+	if (!root || isPerfTier || pane.matches(FROST_ONLY_SELECTOR)) {
 		mountFrostLayers(pane, entry);
 		return entry;
 	}
