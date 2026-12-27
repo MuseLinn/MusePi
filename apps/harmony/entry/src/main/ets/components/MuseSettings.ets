@@ -1623,6 +1623,32 @@ export struct MuseSettings {
 		});
 	}
 
+	private chipButtonMaterial(): uiMaterial.ImmersiveMaterial | undefined {
+		if (deviceInfo.sdkApiVersion < 26) {
+			return undefined;
+		}
+		return new uiMaterial.ImmersiveMaterial({
+			style: this.immersiveStyleForTier(),
+			materialColor: this.themeDark ? '#24FFFFFF' : '#14000000',
+			interactive: true,
+			lightEffect: { color: this.accentColor() },
+			applyShadow: false,
+		});
+	}
+
+	private accentButtonMaterial(hex: string): uiMaterial.ImmersiveMaterial | undefined {
+		if (deviceInfo.sdkApiVersion < 26) {
+			return undefined;
+		}
+		return new uiMaterial.ImmersiveMaterial({
+			style: uiMaterial.ImmersiveStyle.REGULAR,
+			materialColor: hex,
+			interactive: true,
+			lightEffect: { color: '#FFFFFF' },
+			applyShadow: true,
+		});
+	}
+
 	private headerGlassMaterial(): uiMaterial.ImmersiveMaterial | undefined {
 		if (this.apiLevel() < 26) {
 			return undefined;
@@ -2711,6 +2737,7 @@ export struct MuseSettings {
 			itemFontWeight: FontWeight.Medium,
 			itemSelectedFontWeight: FontWeight.Medium,
 			itemBorderRadius: LengthMetrics.vp(16),
+			backgroundSystemMaterial: this.surfaceMaterial(),
 		})
 			.backgroundColor(this.apiLevel() < 26 ? (this.themeDark ? '#1FFFFFFF' : '#0A000000') : Color.Transparent)
 			.width('100%')
@@ -3548,7 +3575,7 @@ export struct MuseSettings {
 							.maxLines(2)
 							.width('100%')
 
-						Button({ type: ButtonType.Normal }) {
+						Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 							Text($r('app.string.notify_open_system'))
 								.fontSize(this.fs(12))
 								.fontWeight(FontWeight.Medium)
@@ -3556,8 +3583,8 @@ export struct MuseSettings {
 						}
 						.height(32)
 						.padding({ left: 12, right: 12 })
-						.borderRadius(16)
 						.backgroundColor(this.chipBg())
+						.systemMaterial(this.chipButtonMaterial())
 						.hoverEffect(HoverEffect.Highlight)
 						.onClick(() => {
 							const ctx = this.abilityContext();
@@ -3683,7 +3710,7 @@ export struct MuseSettings {
 					.alignItems(HorizontalAlign.Start)
 					.layoutWeight(1)
 
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED }) {
 						Row({ space: 6 }) {
 							SymbolGlyph($r('sys.symbol.bell_fill'))
 								.fontSize(this.fs(14))
@@ -3697,8 +3724,8 @@ export struct MuseSettings {
 					}
 					.height(38)
 					.padding({ left: 14, right: 14 })
-					.borderRadius(19)
 					.backgroundColor(this.accentColor())
+					.systemMaterial(this.accentButtonMaterial(this.accentColor()))
 					.hoverEffect(HoverEffect.Highlight)
 					.onClick(() => {
 						if (!this.readNotificationsOn()) {
@@ -3984,7 +4011,7 @@ export struct MuseSettings {
 
 					// Live CoreSpeechKit Preview + Stop & @kit.SpeechKit TextReader native panel launch.
 					Row({ space: 10 }) {
-						Button({ type: ButtonType.Normal }) {
+						Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED }) {
 							Row({ space: 8 }) {
 								SymbolGlyph(this.speechState === 'speaking'
 									? $r('sys.symbol.stop_circle_fill')
@@ -4002,14 +4029,14 @@ export struct MuseSettings {
 						}
 						.layoutWeight(1)
 						.height(44)
-						.borderRadius(14)
 						.backgroundColor(this.accentColor())
+						.systemMaterial(this.accentButtonMaterial(this.accentColor()))
 						.hoverEffect(HoverEffect.Highlight)
 						.onClick(() => {
 							void this.toggleVoicePreview();
 						})
 
-						Button({ type: ButtonType.Normal }) {
+						Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 							Row({ space: 6 }) {
 								SymbolGlyph($r('sys.symbol.headphones'))
 									.fontSize(this.fs(15))
@@ -4023,8 +4050,8 @@ export struct MuseSettings {
 						}
 						.height(44)
 						.padding({ left: 14, right: 14 })
-						.borderRadius(14)
 						.backgroundColor(this.chipBg())
+						.systemMaterial(this.chipButtonMaterial())
 						.hoverEffect(HoverEffect.Highlight)
 						.onClick(() => {
 							void this.launchTextReaderPreview();
@@ -4129,7 +4156,7 @@ export struct MuseSettings {
 							void this.probeSpeechEngine();
 						})
 
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Capsule, buttonStyle: this.asrState === 'listening' ? ButtonStyleMode.EMPHASIZED : ButtonStyleMode.NORMAL }) {
 						Row({ space: 8 }) {
 							SymbolGlyph(this.asrState === 'listening'
 								? $r('sys.symbol.stop_circle_fill')
@@ -4147,8 +4174,10 @@ export struct MuseSettings {
 					}
 					.width('100%')
 					.height(42)
-					.borderRadius(14)
 					.backgroundColor(this.asrState === 'listening' ? '#EF4444' : this.chipBg())
+					.systemMaterial(this.asrState === 'listening'
+						? this.accentButtonMaterial('#EF4444')
+						: this.chipButtonMaterial())
 					.hoverEffect(HoverEffect.Highlight)
 					.onClick(() => {
 						void this.toggleDictationTest();
@@ -4266,7 +4295,7 @@ export struct MuseSettings {
 					.copyOption(CopyOptions.LocalDevice)
 					.width('100%')
 				Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) } }) {
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Capsule, buttonStyle: this.isPcFormFactor() ? ButtonStyleMode.EMPHASIZED : ButtonStyleMode.NORMAL }) {
 						Row({ space: 6 }) {
 							SymbolGlyph($r('sys.symbol.desktop_fill'))
 								.fontSize(this.fs(13.5))
@@ -4280,14 +4309,16 @@ export struct MuseSettings {
 					}
 					.height(36)
 					.padding({ left: 14, right: 14 })
-					.borderRadius(18)
 					.backgroundColor(this.isPcFormFactor() ? this.accentColor() : this.chipBg())
+					.systemMaterial(this.isPcFormFactor()
+						? this.accentButtonMaterial(this.accentColor())
+						: this.chipButtonMaterial())
 					.hoverEffect(HoverEffect.Highlight)
 					.onClick(() => {
 						void this.handleOpenHishellTerminal();
 					})
 
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 						Row({ space: 6 }) {
 							SymbolGlyph(this.openEulerCopied
 								? $r('sys.symbol.checkmark')
@@ -4305,14 +4336,14 @@ export struct MuseSettings {
 					}
 					.height(36)
 					.padding({ left: 14, right: 14 })
-					.borderRadius(18)
 					.backgroundColor(this.chipBg())
+					.systemMaterial(this.chipButtonMaterial())
 					.hoverEffect(HoverEffect.Highlight)
 					.onClick(() => {
 						this.copyOpenEulerCommand();
 					})
 
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 						Row({ space: 6 }) {
 							if (this.localProbing) {
 								LoadingProgress()
@@ -4333,8 +4364,8 @@ export struct MuseSettings {
 					}
 					.height(36)
 					.padding({ left: 14, right: 14 })
-					.borderRadius(18)
 					.backgroundColor(this.chipBg())
+					.systemMaterial(this.chipButtonMaterial())
 					.hoverEffect(HoverEffect.Highlight)
 					.enabled(!this.localProbing)
 					.onClick(() => {
@@ -4594,15 +4625,15 @@ export struct MuseSettings {
 						writeSavedDaemonDownloadUrl(this.vmDaemonUrlDraft.trim());
 					})
 				if (this.vmDaemonUrlDraft !== '') {
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Circle, buttonStyle: ButtonStyleMode.NORMAL }) {
 						SymbolGlyph($r('sys.symbol.xmark'))
 							.fontSize(this.fs(11))
 							.fontColor([this.textSecondary()])
 					}
 					.width(30)
 					.height(30)
-					.borderRadius(15)
 					.backgroundColor(this.chipBg())
+					.systemMaterial(this.chipButtonMaterial())
 					.onClick((): void => {
 						this.vmDaemonUrlDraft = '';
 						writeSavedDaemonDownloadUrl('');
@@ -4615,7 +4646,7 @@ export struct MuseSettings {
 			// Action buttons: One-tap Start / Stop, Install Node & Start Service, Self-Check, Reset Disk.
 			Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) } }) {
 				if (this.vmInfo.running) {
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED }) {
 						Row({ space: 6 }) {
 							if (this.vmStopping) {
 								LoadingProgress()
@@ -4636,15 +4667,15 @@ export struct MuseSettings {
 					}
 					.height(38)
 					.padding({ left: 16, right: 16 })
-					.borderRadius(19)
 					.backgroundColor('#DC2626')
+					.systemMaterial(this.accentButtonMaterial('#DC2626'))
 					.hoverEffect(HoverEffect.Highlight)
 					.enabled(!this.vmStopping)
 					.onClick(() => {
 						void this.handleStopBuiltinVm();
 					})
 				} else {
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED }) {
 						Row({ space: 6 }) {
 							if (this.vmStarting || this.vmPreparing) {
 								LoadingProgress()
@@ -4665,8 +4696,8 @@ export struct MuseSettings {
 					}
 					.height(38)
 					.padding({ left: 16, right: 16 })
-					.borderRadius(19)
 					.backgroundColor('#10B981')
+					.systemMaterial(this.accentButtonMaterial('#10B981'))
 					.hoverEffect(HoverEffect.Highlight)
 					.enabled(this.vmInfo.available && !this.vmStarting && !this.vmPreparing)
 					.onClick(() => {
@@ -4674,7 +4705,7 @@ export struct MuseSettings {
 					})
 				}
 
-				Button({ type: ButtonType.Normal }) {
+				Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 					Row({ space: 6 }) {
 						if (this.vmInstallingNode) {
 							LoadingProgress()
@@ -4695,15 +4726,15 @@ export struct MuseSettings {
 				}
 				.height(38)
 				.padding({ left: 14, right: 14 })
-				.borderRadius(19)
 				.backgroundColor(this.chipBg())
+				.systemMaterial(this.chipButtonMaterial())
 				.hoverEffect(HoverEffect.Highlight)
 				.enabled(this.vmInfo.running && !this.vmInstallingNode && !this.vmChecking)
 				.onClick(() => {
 					void this.handleInstallNodeInVm();
 				})
 
-				Button({ type: ButtonType.Normal }) {
+				Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 					Row({ space: 6 }) {
 						if (this.vmChecking) {
 							LoadingProgress()
@@ -4724,15 +4755,15 @@ export struct MuseSettings {
 				}
 				.height(38)
 				.padding({ left: 14, right: 14 })
-				.borderRadius(19)
 				.backgroundColor(this.chipBg())
+				.systemMaterial(this.chipButtonMaterial())
 				.hoverEffect(HoverEffect.Highlight)
 				.enabled(this.vmInfo.running && !this.vmChecking && !this.vmInstallingNode)
 				.onClick(() => {
 					void this.handleBuiltinVmSelfCheck();
 				})
 
-				Button({ type: ButtonType.Normal }) {
+				Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 					Row({ space: 6 }) {
 						SymbolGlyph($r('sys.symbol.trash_fill'))
 							.fontSize(this.fs(13))
@@ -4746,8 +4777,8 @@ export struct MuseSettings {
 				}
 				.height(38)
 				.padding({ left: 14, right: 14 })
-				.borderRadius(19)
 				.backgroundColor(this.chipBg())
+				.systemMaterial(this.chipButtonMaterial())
 				.hoverEffect(HoverEffect.Highlight)
 				.enabled(!this.vmStopping && !this.vmPreparing && !this.vmInstallingNode)
 				.onClick(() => this.confirmResetBuiltinVmDisk())
@@ -4905,7 +4936,7 @@ export struct MuseSettings {
 							.maxLines(2)
 							.width('100%')
 
-						Button({ type: ButtonType.Normal }) {
+						Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 							Row({ space: 6 }) {
 								if (this.localProbing) {
 									LoadingProgress()
@@ -4926,8 +4957,8 @@ export struct MuseSettings {
 						}
 						.height(32)
 						.padding({ left: 12, right: 12 })
-						.borderRadius(16)
 						.backgroundColor(this.chipBg())
+						.systemMaterial(this.chipButtonMaterial())
 						.hoverEffect(HoverEffect.Highlight)
 						.enabled(!this.localProbing)
 						.onClick(() => {
@@ -4992,7 +5023,7 @@ export struct MuseSettings {
 						.alignItems(HorizontalAlign.Start)
 						.layoutWeight(1)
 
-						Button({ type: ButtonType.Normal }) {
+						Button({ type: ButtonType.Capsule, buttonStyle: this.localIsRunning() ? ButtonStyleMode.EMPHASIZED : ButtonStyleMode.NORMAL }) {
 							Text($r('app.string.local_linux_connect_btn'))
 								.fontSize(this.fs(14))
 								.fontWeight(FontWeight.Medium)
@@ -5000,10 +5031,12 @@ export struct MuseSettings {
 						}
 						.height(38)
 						.padding({ left: 16, right: 16 })
-						.borderRadius(19)
 						.backgroundColor(this.localIsRunning()
 							? '#16A34A'
 							: this.chipBg())
+						.systemMaterial(this.localIsRunning()
+							? this.accentButtonMaterial('#16A34A')
+							: this.chipButtonMaterial())
 						.hoverEffect(HoverEffect.Highlight)
 						.enabled(this.localIsRunning())
 						.onClick(() => {
@@ -5046,30 +5079,30 @@ export struct MuseSettings {
 								.onSubmit(() => {
 									this.saveCustomLocalPort();
 								})
-							Button({ type: ButtonType.Normal }) {
+							Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED }) {
 								Text($r('app.string.local_linux_port_apply'))
 									.fontSize(this.fs(13))
 									.fontWeight(FontWeight.Medium)
 									.fontColor(this.inkOn(this.accentColor()))
 							}
 							.height(42)
-							.padding({ left: 14, right: 14 })
-							.borderRadius(12)
+							.padding({ left: 16, right: 16 })
 							.backgroundColor(this.accentColor())
+							.systemMaterial(this.accentButtonMaterial(this.accentColor()))
 							.hoverEffect(HoverEffect.Highlight)
 							.onClick(() => {
 								this.saveCustomLocalPort();
 							})
 							if (this.localSavedPort !== null) {
-								Button({ type: ButtonType.Normal }) {
+								Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 									Text($r('app.string.local_linux_port_reset'))
 										.fontSize(this.fs(13))
 										.fontColor(this.textSecondary())
 								}
 								.height(42)
-								.padding({ left: 12, right: 12 })
-								.borderRadius(12)
+								.padding({ left: 14, right: 14 })
 								.backgroundColor(this.chipBg())
+								.systemMaterial(this.chipButtonMaterial())
 								.hoverEffect(HoverEffect.Highlight)
 								.onClick(() => {
 									this.resetCustomLocalPort();
@@ -5189,7 +5222,7 @@ export struct MuseSettings {
 							.width('100%')
 
 						if (this.sessionCount > 0) {
-							Button({ type: ButtonType.Normal }) {
+							Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 								Text($r('app.string.settings_disconnect'))
 									.fontSize(this.fs(12))
 									.fontWeight(FontWeight.Medium)
@@ -5197,8 +5230,8 @@ export struct MuseSettings {
 							}
 							.height(32)
 							.padding({ left: 12, right: 12 })
-							.borderRadius(16)
 							.backgroundColor(this.chipBg())
+							.systemMaterial(this.chipButtonMaterial())
 							.hoverEffect(HoverEffect.Highlight)
 							.accessibilityText($r('app.string.settings_disconnect'))
 							.onClick(() => this.onLeaveSession())
@@ -5576,7 +5609,7 @@ export struct MuseSettings {
 							.maxLines(2)
 							.width('100%')
 
-						Button({ type: ButtonType.Normal }) {
+						Button({ type: ButtonType.Capsule, buttonStyle: this.diagCopied ? ButtonStyleMode.NORMAL : ButtonStyleMode.EMPHASIZED }) {
 							Row({ space: 6 }) {
 								SymbolGlyph(this.diagCopied
 									? $r('sys.symbol.checkmark')
@@ -5594,8 +5627,10 @@ export struct MuseSettings {
 						}
 						.height(34)
 						.padding({ left: 14, right: 14 })
-						.borderRadius(17)
 						.backgroundColor(this.diagCopied ? this.chipBg() : this.accentColor())
+						.systemMaterial(this.diagCopied
+							? this.chipButtonMaterial()
+							: this.accentButtonMaterial(this.accentColor()))
 						.hoverEffect(HoverEffect.Highlight)
 						.onClick(() => this.copyDiagnostics())
 					}
@@ -5885,7 +5920,7 @@ export struct MuseSettings {
 							.maxLines(2)
 							.width('100%')
 
-						Button({ type: ButtonType.Normal }) {
+						Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 							Row({ space: 6 }) {
 								SymbolGlyph($r('sys.symbol.arrow_clockwise'))
 									.fontSize(this.fs(13))
@@ -5899,8 +5934,8 @@ export struct MuseSettings {
 						}
 						.height(32)
 						.padding({ left: 12, right: 12 })
-						.borderRadius(16)
 						.backgroundColor(this.chipBg())
+						.systemMaterial(this.chipButtonMaterial())
 						.hoverEffect(HoverEffect.Highlight)
 						.enabled(!this.measuring)
 						.onClick(() => {
@@ -6631,16 +6666,16 @@ export struct MuseSettings {
 				.fontColor(this.textPrimary())
 				.layoutWeight(1)
 				.maxLines(2)
-			Button({ type: ButtonType.Normal }) {
+			Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 				Text($r('app.string.settings_ai_cancel'))
 					.fontSize(this.fs(12))
 					.fontWeight(FontWeight.Medium)
 					.fontColor(this.textSecondary())
 			}
 			.height(30)
-			.padding({ left: 10, right: 10 })
-			.borderRadius(15)
+			.padding({ left: 12, right: 12 })
 			.backgroundColor(this.chipBg())
+			.systemMaterial(this.chipButtonMaterial())
 			.onClick((): void => {
 				this.cancelSettingsAgentQuery();
 			})
@@ -6741,7 +6776,7 @@ export struct MuseSettings {
 				.backgroundColor(this.subtlePanelBg())
 			}, (prop: SettingsAgentProposal): string => `ai_prop_${prop.key}`)
 
-			Button({ type: ButtonType.Normal }) {
+			Button({ type: ButtonType.Capsule, buttonStyle: this.aiApplied ? ButtonStyleMode.NORMAL : ButtonStyleMode.EMPHASIZED }) {
 				Row({ space: 6 }) {
 					SymbolGlyph(this.aiApplied ? $r('sys.symbol.checkmark_circle_fill') : $r('sys.symbol.checkmark'))
 						.fontSize(this.fs(14))
@@ -6755,8 +6790,10 @@ export struct MuseSettings {
 			}
 			.width('100%')
 			.height(38)
-			.borderRadius(19)
 			.backgroundColor(this.aiApplied ? this.tintColor('#10B981', this.themeDark ? 0.22 : 0.14) : this.accentColor())
+			.systemMaterial(this.aiApplied
+				? this.chipButtonMaterial()
+				: this.accentButtonMaterial(this.accentColor()))
 			.hoverEffect(HoverEffect.Highlight)
 			.onClick((): void => {
 				this.applyAiProposals();
@@ -6805,7 +6842,7 @@ export struct MuseSettings {
 			}
 
 			if (this.aiNavSection !== '') {
-				Button({ type: ButtonType.Normal }) {
+				Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED }) {
 					Row({ space: 6 }) {
 						Text($r('app.string.settings_ai_open_section'))
 							.fontSize(this.fs(12.5))
@@ -6823,8 +6860,8 @@ export struct MuseSettings {
 				}
 				.width('100%')
 				.height(36)
-				.borderRadius(18)
 				.backgroundColor(this.accentColor())
+				.systemMaterial(this.accentButtonMaterial(this.accentColor()))
 				.onClick((): void => {
 					this.goTo(this.aiNavSection);
 				})
@@ -6857,7 +6894,7 @@ export struct MuseSettings {
 					.fontColor(this.textPrimary())
 					.layoutWeight(1)
 
-				Button({ type: ButtonType.Normal }) {
+				Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 					Row({ space: 4 }) {
 						SymbolGlyph($r('sys.symbol.arrow_clockwise'))
 							.fontSize(this.fs(12))
@@ -6870,9 +6907,9 @@ export struct MuseSettings {
 					.alignItems(VerticalAlign.Center)
 				}
 				.height(30)
-				.padding({ left: 10, right: 10 })
-				.borderRadius(15)
+				.padding({ left: 12, right: 12 })
 				.backgroundColor(this.chipBg())
+				.systemMaterial(this.chipButtonMaterial())
 				.onClick((): void => {
 					this.settingsQuery = this.aiSubmittedQuery !== '' ? this.aiSubmittedQuery : this.settingsQuery;
 					this.submitSettingsQueryToAgent();
@@ -6910,7 +6947,7 @@ export struct MuseSettings {
 					.alignItems(HorizontalAlign.Start)
 					.layoutWeight(1)
 
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 						Text($r('app.string.settings_ai_local_fallback_btn'))
 							.fontSize(this.fs(12))
 							.fontWeight(FontWeight.Medium)
@@ -6918,8 +6955,8 @@ export struct MuseSettings {
 					}
 					.height(32)
 					.padding({ left: 12, right: 12 })
-					.borderRadius(16)
 					.backgroundColor(this.chipBg())
+					.systemMaterial(this.chipButtonMaterial())
 					.border({ width: 0.5, color: this.hairline() })
 					.onClick((): void => {
 						const fallback = this.offlineFallbackIntent();
@@ -7029,16 +7066,16 @@ export struct MuseSettings {
 								this.searchModelDraft = val;
 							})
 							.onSubmit(() => this.applyCustomSearchAgentModel())
-						Button({ type: ButtonType.Normal }) {
+						Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 							Text($r('app.string.settings_ai_model_save'))
 								.fontSize(this.fs(11.5))
 								.fontWeight(FontWeight.Medium)
 								.fontColor(this.textPrimary())
 						}
 						.height(34)
-						.padding({ left: 10, right: 10 })
-						.borderRadius(10)
+						.padding({ left: 14, right: 14 })
 						.backgroundColor(this.chipBg())
+						.systemMaterial(this.chipButtonMaterial())
 						.onClick(() => this.applyCustomSearchAgentModel())
 					}
 					.width('100%')
@@ -7175,16 +7212,16 @@ export struct MuseSettings {
 					})
 					.onSubmit(() => this.applyCustomSearchAgentModel())
 
-				Button({ type: ButtonType.Normal }) {
+				Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 					Text($r('app.string.settings_ai_model_save'))
 						.fontSize(this.fs(13))
 						.fontWeight(FontWeight.Medium)
 						.fontColor(this.textPrimary())
 				}
 				.height(40)
-				.padding({ left: 14, right: 14 })
-				.borderRadius(12)
+				.padding({ left: 16, right: 16 })
 				.backgroundColor(this.chipBg())
+				.systemMaterial(this.chipButtonMaterial())
 				.onClick(() => this.applyCustomSearchAgentModel())
 			}
 			.width('100%')

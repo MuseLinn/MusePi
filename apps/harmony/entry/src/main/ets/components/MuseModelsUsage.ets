@@ -1112,24 +1112,58 @@ export struct MuseModelsUsage {
 		return `#${val.toString(16).padStart(2, '0')}${rgb}`;
 	}
 
+	private immersiveStyleForTier(): uiMaterial.ImmersiveStyle {
+		const styles: uiMaterial.ImmersiveStyle[] = [
+			uiMaterial.ImmersiveStyle.REGULAR,
+			uiMaterial.ImmersiveStyle.THICK,
+			uiMaterial.ImmersiveStyle.THIN,
+			uiMaterial.ImmersiveStyle.ULTRA_THIN,
+		];
+		const index = Number(this.materialTier);
+		return styles[index >= 0 && index < styles.length ? index : 0];
+	}
+
 	private surfaceMaterial(): SystemUiMaterial | undefined {
 		if (deviceInfo.sdkApiVersion < 26) {
 			return undefined;
 		}
-		const styles: uiMaterial.ImmersiveStyle[] = [
-			uiMaterial.ImmersiveStyle.ULTRA_THICK,
-			uiMaterial.ImmersiveStyle.THICK,
-			uiMaterial.ImmersiveStyle.REGULAR,
-			uiMaterial.ImmersiveStyle.ULTRA_THIN,
-		];
+		const tintsDark: string[] = ['#22FFFFFF', '#36FFFFFF', '#14FFFFFF', '#0AFFFFFF'];
+		const tintsLight: string[] = ['#24FFFFFF', '#46FFFFFF', '#12FFFFFF', '#08FFFFFF'];
 		const index = Number(this.materialTier);
-		const style = styles[index >= 0 && index < styles.length ? index : 0];
+		const safeIdx = index >= 0 && index < 4 ? index : 0;
 		return new uiMaterial.ImmersiveMaterial({
-			style: style,
+			style: this.immersiveStyleForTier(),
+			materialColor: this.themeDark ? tintsDark[safeIdx] : tintsLight[safeIdx],
 			interactive: true,
-			lightEffect: {},
+			lightEffect: { color: this.accentHex },
 			applyShadow: true,
-			colorInvert: false,
+			colorInvert: safeIdx >= 2,
+		});
+	}
+
+	private chipButtonMaterial(): uiMaterial.ImmersiveMaterial | undefined {
+		if (deviceInfo.sdkApiVersion < 26) {
+			return undefined;
+		}
+		return new uiMaterial.ImmersiveMaterial({
+			style: this.immersiveStyleForTier(),
+			materialColor: this.themeDark ? '#24FFFFFF' : '#14000000',
+			interactive: true,
+			lightEffect: { color: this.accentHex },
+			applyShadow: false,
+		});
+	}
+
+	private accentButtonMaterial(hex: string): uiMaterial.ImmersiveMaterial | undefined {
+		if (deviceInfo.sdkApiVersion < 26) {
+			return undefined;
+		}
+		return new uiMaterial.ImmersiveMaterial({
+			style: uiMaterial.ImmersiveStyle.REGULAR,
+			materialColor: hex,
+			interactive: true,
+			lightEffect: { color: '#FFFFFF' },
+			applyShadow: true,
 		});
 	}
 
@@ -1319,7 +1353,7 @@ export struct MuseModelsUsage {
 			.alignItems(VerticalAlign.Top)
 
 			Flex({ wrap: FlexWrap.Wrap }) {
-				Button({ type: ButtonType.Normal }) {
+				Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED }) {
 					Row({ space: 6 }) {
 						SymbolGlyph($r('sys.symbol.pc_fill'))
 							.fontSize(this.fs(14))
@@ -1334,15 +1368,15 @@ export struct MuseModelsUsage {
 				.height(38)
 				.padding({ left: 14, right: 14 })
 				.margin({ right: 8, bottom: 8 })
-				.borderRadius(19)
 				.backgroundColor(this.accentHex)
+				.systemMaterial(this.accentButtonMaterial(this.accentHex))
 				.hoverEffect(HoverEffect.Highlight)
 				.onClick(() => {
 					triggerHaptic('confirm');
 					this.onGoWorkbench();
 				})
 
-				Button({ type: ButtonType.Normal }) {
+				Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 					Row({ space: 6 }) {
 						SymbolGlyph($r('sys.symbol.desktop_fill'))
 							.fontSize(this.fs(14))
@@ -1357,15 +1391,15 @@ export struct MuseModelsUsage {
 				.height(38)
 				.padding({ left: 14, right: 14 })
 				.margin({ right: 8, bottom: 8 })
-				.borderRadius(19)
 				.backgroundColor(this.chipBg())
+				.systemMaterial(this.chipButtonMaterial())
 				.hoverEffect(HoverEffect.Highlight)
 				.onClick(() => {
 					triggerHaptic('select');
 					this.onGoConnect();
 				})
 
-				Button({ type: ButtonType.Normal }) {
+				Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.TEXTUAL }) {
 					Row({ space: 5 }) {
 						SymbolGlyph($r('sys.symbol.arrow_clockwise'))
 							.fontSize(this.fs(13))
@@ -1380,7 +1414,6 @@ export struct MuseModelsUsage {
 				.height(38)
 				.padding({ left: 12, right: 12 })
 				.margin({ bottom: 8 })
-				.borderRadius(19)
 				.backgroundColor(Color.Transparent)
 				.border({ width: 0.75, color: this.hairline() })
 				.hoverEffect(HoverEffect.Highlight)
@@ -1528,7 +1561,7 @@ export struct MuseModelsUsage {
 
 				if (this.mode === 'providers') {
 					Row({ space: 8 }) {
-						Button({ type: ButtonType.Normal }) {
+						Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED }) {
 							Row({ space: 6 }) {
 								if (this.refreshingCatalog) {
 									LoadingProgress()
@@ -1551,15 +1584,15 @@ export struct MuseModelsUsage {
 						}
 						.height(34)
 						.padding({ left: 12, right: 12 })
-						.borderRadius(17)
 						.backgroundColor('#4F46E5')
+						.systemMaterial(this.accentButtonMaterial('#4F46E5'))
 						.hoverEffect(HoverEffect.Highlight)
 						.enabled(!this.refreshingCatalog)
 						.onClick(() => {
 							void this.handleRefreshCatalog();
 						})
 
-						Button({ type: ButtonType.Normal }) {
+						Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 							Text($r('app.string.providers_add_custom_btn'))
 								.fontSize(this.fs(12))
 								.fontWeight(FontWeight.Medium)
@@ -1567,13 +1600,13 @@ export struct MuseModelsUsage {
 						}
 						.height(34)
 						.padding({ left: 12, right: 12 })
-						.borderRadius(17)
 						.backgroundColor(this.chipBg())
+						.systemMaterial(this.chipButtonMaterial())
 						.hoverEffect(HoverEffect.Highlight)
 						.onClick(() => this.openProviderEditor('', '', ''))
 					}
 				} else if (this.mode === 'usage') {
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 						Row({ space: 6 }) {
 							if (this.usageLoading) {
 								LoadingProgress()
@@ -1594,8 +1627,8 @@ export struct MuseModelsUsage {
 					}
 					.height(32)
 					.padding({ left: 12, right: 12 })
-					.borderRadius(16)
 					.backgroundColor(this.chipBg())
+					.systemMaterial(this.chipButtonMaterial())
 					.hoverEffect(HoverEffect.Highlight)
 					.enabled(!this.usageLoading)
 					.onClick(() => {
@@ -1707,28 +1740,32 @@ export struct MuseModelsUsage {
 
 			if (this.editorBaseUrlDraft.trim() !== '') {
 				Row({ space: 8 }) {
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Capsule, buttonStyle: this.editorApiProtocol === 'openai-completions' ? ButtonStyleMode.EMPHASIZED : ButtonStyleMode.NORMAL }) {
 						Text('OpenAI')
 							.fontSize(this.fs(12))
 							.fontColor(this.editorApiProtocol === 'openai-completions' ? Color.White : this.textPrimary())
 					}
-					.height(32)
+					.height(34)
 					.layoutWeight(1)
-					.borderRadius(10)
 					.backgroundColor(this.editorApiProtocol === 'openai-completions' ? '#4F46E5' : this.chipBg())
+					.systemMaterial(this.editorApiProtocol === 'openai-completions'
+						? this.accentButtonMaterial('#4F46E5')
+						: this.chipButtonMaterial())
 					.onClick(() => {
 						this.editorApiProtocol = 'openai-completions';
 					})
 
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Capsule, buttonStyle: this.editorApiProtocol === 'anthropic-messages' ? ButtonStyleMode.EMPHASIZED : ButtonStyleMode.NORMAL }) {
 						Text('Anthropic')
 							.fontSize(this.fs(12))
 							.fontColor(this.editorApiProtocol === 'anthropic-messages' ? Color.White : this.textPrimary())
 					}
-					.height(32)
+					.height(34)
 					.layoutWeight(1)
-					.borderRadius(10)
 					.backgroundColor(this.editorApiProtocol === 'anthropic-messages' ? '#4F46E5' : this.chipBg())
+					.systemMaterial(this.editorApiProtocol === 'anthropic-messages'
+						? this.accentButtonMaterial('#4F46E5')
+						: this.chipButtonMaterial())
 					.onClick(() => {
 						this.editorApiProtocol = 'anthropic-messages';
 					})
@@ -1805,15 +1842,15 @@ export struct MuseModelsUsage {
 										next[`${cred.id}`] = val;
 										this.editorNoteDrafts = next;
 									})
-								Button({ type: ButtonType.Normal }) {
+								Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 									Text(this.isZhLocale() ? '保存' : 'Save')
 										.fontSize(this.fs(11))
 										.fontColor(this.textPrimary())
 								}
 								.height(32)
-								.padding({ left: 8, right: 8 })
-								.borderRadius(8)
+								.padding({ left: 12, right: 12 })
 								.backgroundColor(this.chipBg())
+								.systemMaterial(this.chipButtonMaterial())
 								.onClick(() => {
 									void this.saveCredentialNote(this.editorProviderId, cred.id);
 								})
@@ -1845,54 +1882,53 @@ export struct MuseModelsUsage {
 
 			Flex({ wrap: FlexWrap.Wrap }) {
 				if (this.editorBaseUrlDraft.trim() !== '') {
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 						Text(this.isZhLocale() ? '测试连通性' : 'Test')
 							.fontSize(this.fs(12))
 							.fontColor(this.textPrimary())
 					}
 					.height(38)
-					.padding({ left: 12, right: 12 })
+					.padding({ left: 14, right: 14 })
 					.margin({ right: 8, bottom: 6 })
-					.borderRadius(12)
 					.backgroundColor(this.chipBg())
+					.systemMaterial(this.chipButtonMaterial())
 					.onClick(() => {
 						void this.testEditorEndpoint();
 					})
 				}
 
 				if (this.editorCanLogin) {
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 						Text(this.isZhLocale() ? '订阅登录' : 'OAuth Sign-in')
 							.fontSize(this.fs(12))
 							.fontColor(this.textPrimary())
 					}
 					.height(38)
-					.padding({ left: 12, right: 12 })
+					.padding({ left: 14, right: 14 })
 					.margin({ right: 8, bottom: 6 })
-					.borderRadius(12)
 					.backgroundColor(this.chipBg())
+					.systemMaterial(this.chipButtonMaterial())
 					.onClick(() => {
 						void this.startOAuthFlow(this.editorLoginId);
 					})
 				}
 
 				if (this.editorIsCustom && this.editorProviderId.trim() !== '') {
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 						Text(this.isZhLocale() ? '删除' : 'Delete')
 							.fontSize(this.fs(12))
 							.fontColor('#EF4444')
 					}
 					.height(38)
-					.padding({ left: 12, right: 12 })
+					.padding({ left: 14, right: 14 })
 					.margin({ right: 8, bottom: 6 })
-					.borderRadius(12)
 					.backgroundColor(this.tintColor('#EF4444', 0.14))
 					.onClick(() => {
 						void this.deleteEditorCustomProvider();
 					})
 				}
 
-				Button({ type: ButtonType.Normal }) {
+				Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED }) {
 					Text($r('app.string.providers_editor_save'))
 						.fontSize(this.fs(13))
 						.fontWeight(FontWeight.Medium)
@@ -1901,8 +1937,8 @@ export struct MuseModelsUsage {
 				.height(38)
 				.padding({ left: 18, right: 18 })
 				.margin({ bottom: 6 })
-				.borderRadius(12)
 				.backgroundColor('#4F46E5')
+				.systemMaterial(this.accentButtonMaterial('#4F46E5'))
 				.enabled(!this.editorBusy)
 				.onClick(() => {
 					void this.submitProviderEditor();
@@ -1928,15 +1964,15 @@ export struct MuseModelsUsage {
 					.fontWeight(FontWeight.Bold)
 					.fontColor(this.textPrimary())
 					.layoutWeight(1)
-				Button({ type: ButtonType.Normal }) {
+				Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 					Text(this.isZhLocale() ? '取消' : 'Cancel')
 						.fontSize(this.fs(12))
 						.fontColor(this.textSecondary())
 				}
 				.height(30)
-				.padding({ left: 10, right: 10 })
-				.borderRadius(15)
+				.padding({ left: 12, right: 12 })
 				.backgroundColor(this.chipBg())
+				.systemMaterial(this.chipButtonMaterial())
 				.onClick(() => {
 					void this.cancelOAuthFlow();
 				})
@@ -1951,15 +1987,15 @@ export struct MuseModelsUsage {
 						.fontWeight(FontWeight.Bold)
 						.fontColor(this.textPrimary())
 						.layoutWeight(1)
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 						Text(this.isZhLocale() ? '复制码' : 'Copy code')
 							.fontSize(this.fs(11.5))
 							.fontColor(this.textPrimary())
 					}
 					.height(30)
-					.padding({ left: 10, right: 10 })
-					.borderRadius(15)
+					.padding({ left: 12, right: 12 })
 					.backgroundColor(this.chipBg())
+					.systemMaterial(this.chipButtonMaterial())
 					.onClick(() => this.copyTextToClipboard(this.oauthUserCode))
 				}
 				.width('100%')
@@ -1995,15 +2031,15 @@ export struct MuseModelsUsage {
 						.onChange((val: string): void => {
 							this.oauthInputDraft = val;
 						})
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED }) {
 						Text(this.isZhLocale() ? '提交' : 'Submit')
 							.fontSize(this.fs(12))
 							.fontColor(Color.White)
 					}
 					.height(38)
-					.padding({ left: 12, right: 12 })
-					.borderRadius(10)
+					.padding({ left: 14, right: 14 })
 					.backgroundColor('#4F46E5')
+					.systemMaterial(this.accentButtonMaterial('#4F46E5'))
 					.onClick(() => {
 						void this.submitOAuthInput();
 					})
@@ -2013,26 +2049,26 @@ export struct MuseModelsUsage {
 
 			if (this.oauthUrl !== '') {
 				Row({ space: 8 }) {
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 						Text(this.isZhLocale() ? '复制链接' : 'Copy link')
 							.fontSize(this.fs(12))
 							.fontColor(this.textPrimary())
 					}
 					.height(34)
 					.layoutWeight(1)
-					.borderRadius(10)
 					.backgroundColor(this.chipBg())
+					.systemMaterial(this.chipButtonMaterial())
 					.onClick(() => this.copyTextToClipboard(this.oauthUrl))
 
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED }) {
 						Text(this.isZhLocale() ? '打开授权页' : 'Open link')
 							.fontSize(this.fs(12))
 							.fontColor(Color.White)
 					}
 					.height(34)
 					.layoutWeight(1)
-					.borderRadius(10)
 					.backgroundColor('#4F46E5')
+					.systemMaterial(this.accentButtonMaterial('#4F46E5'))
 					.onClick(() => this.openExternalUrl(this.oauthLaunchUrl !== '' ? this.oauthLaunchUrl : this.oauthUrl))
 				}
 				.width('100%')
@@ -2064,7 +2100,7 @@ export struct MuseModelsUsage {
 				.alignItems(HorizontalAlign.Start)
 				.layoutWeight(1)
 
-				Button({ type: ButtonType.Normal }) {
+				Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 					Text(this.syncExpanded
 						? (this.isZhLocale() ? '收起' : 'Hide')
 						: (this.isZhLocale() ? '配置' : 'Open'))
@@ -2073,8 +2109,8 @@ export struct MuseModelsUsage {
 				}
 				.height(32)
 				.padding({ left: 12, right: 12 })
-				.borderRadius(16)
 				.backgroundColor(this.chipBg())
+				.systemMaterial(this.chipButtonMaterial())
 				.onClick(() => {
 					this.syncExpanded = !this.syncExpanded;
 				})
@@ -2083,37 +2119,43 @@ export struct MuseModelsUsage {
 
 			if (this.syncExpanded) {
 				Row({ space: 6 }) {
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Capsule, buttonStyle: this.syncBackend === 'github' ? ButtonStyleMode.EMPHASIZED : ButtonStyleMode.NORMAL }) {
 						Text('GitHub')
 							.fontSize(this.fs(12))
 							.fontColor(this.syncBackend === 'github' ? Color.White : this.textPrimary())
 					}
-					.height(32)
+					.height(34)
 					.layoutWeight(1)
-					.borderRadius(10)
 					.backgroundColor(this.syncBackend === 'github' ? '#4F46E5' : this.chipBg())
+					.systemMaterial(this.syncBackend === 'github'
+						? this.accentButtonMaterial('#4F46E5')
+						: this.chipButtonMaterial())
 					.onClick(() => { this.syncBackend = 'github'; this.syncPlan = null; })
 
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Capsule, buttonStyle: this.syncBackend === 'webdav' ? ButtonStyleMode.EMPHASIZED : ButtonStyleMode.NORMAL }) {
 						Text('WebDAV')
 							.fontSize(this.fs(12))
 							.fontColor(this.syncBackend === 'webdav' ? Color.White : this.textPrimary())
 					}
-					.height(32)
+					.height(34)
 					.layoutWeight(1)
-					.borderRadius(10)
 					.backgroundColor(this.syncBackend === 'webdav' ? '#4F46E5' : this.chipBg())
+					.systemMaterial(this.syncBackend === 'webdav'
+						? this.accentButtonMaterial('#4F46E5')
+						: this.chipButtonMaterial())
 					.onClick(() => { this.syncBackend = 'webdav'; this.syncPlan = null; })
 
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Capsule, buttonStyle: this.syncBackend === 'gdrive' ? ButtonStyleMode.EMPHASIZED : ButtonStyleMode.NORMAL }) {
 						Text('Drive')
 							.fontSize(this.fs(12))
 							.fontColor(this.syncBackend === 'gdrive' ? Color.White : this.textPrimary())
 					}
-					.height(32)
+					.height(34)
 					.layoutWeight(1)
-					.borderRadius(10)
 					.backgroundColor(this.syncBackend === 'gdrive' ? '#4F46E5' : this.chipBg())
+					.systemMaterial(this.syncBackend === 'gdrive'
+						? this.accentButtonMaterial('#4F46E5')
+						: this.chipButtonMaterial())
 					.onClick(() => { this.syncBackend = 'gdrive'; this.syncPlan = null; })
 				}
 				.width('100%')
@@ -2193,41 +2235,41 @@ export struct MuseModelsUsage {
 					.width('100%')
 
 					Flex({ wrap: FlexWrap.Wrap }) {
-						Button({ type: ButtonType.Normal }) {
+						Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED }) {
 							Text(this.isZhLocale() ? '保存' : 'Save').fontSize(this.fs(12)).fontColor(Color.White)
 						}
 						.height(34)
 						.padding({ left: 14, right: 14 })
 						.margin({ right: 8, bottom: 6 })
-						.borderRadius(10)
 						.backgroundColor('#4F46E5')
+						.systemMaterial(this.accentButtonMaterial('#4F46E5'))
 						.enabled(!this.syncBusy)
 						.onClick(() => { void this.handleSyncSave(); })
 
-						Button({ type: ButtonType.Normal }) {
+						Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 							Text(this.isZhLocale() ? '测试' : 'Test').fontSize(this.fs(12)).fontColor(this.textPrimary())
 						}
 						.height(34)
 						.padding({ left: 12, right: 12 })
 						.margin({ right: 8, bottom: 6 })
-						.borderRadius(10)
 						.backgroundColor(this.chipBg())
+						.systemMaterial(this.chipButtonMaterial())
 						.enabled(!this.syncBusy && this.syncTarget.trim() !== '')
 						.onClick(() => { void this.handleSyncTest(); })
 
-						Button({ type: ButtonType.Normal }) {
+						Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 							Text(this.isZhLocale() ? '预览' : 'Preview').fontSize(this.fs(12)).fontColor(this.textPrimary())
 						}
 						.height(34)
 						.padding({ left: 12, right: 12 })
 						.margin({ right: 8, bottom: 6 })
-						.borderRadius(10)
 						.backgroundColor(this.chipBg())
+						.systemMaterial(this.chipButtonMaterial())
 						.enabled(!this.syncBusy && this.syncStatus !== null && this.syncStatus.configured)
 						.onClick(() => { void this.handleSyncPreview(); })
 
 						if (this.syncStatus !== null && this.syncStatus.hasUndo) {
-							Button({ type: ButtonType.Normal }) {
+							Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 								Text(this.syncNeedsForceUndo
 									? (this.isZhLocale() ? '强制撤销' : 'Force Undo')
 									: (this.isZhLocale() ? '撤销' : 'Undo'))
@@ -2237,13 +2279,13 @@ export struct MuseModelsUsage {
 							.height(34)
 							.padding({ left: 12, right: 12 })
 							.margin({ right: 8, bottom: 6 })
-							.borderRadius(10)
 							.backgroundColor(this.chipBg())
+							.systemMaterial(this.chipButtonMaterial())
 							.onClick(() => { void this.handleSyncUndo(this.syncNeedsForceUndo); })
 						}
 
 						if (this.syncStatus !== null && this.syncStatus.configured) {
-							Button({ type: ButtonType.Normal }) {
+							Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.TEXTUAL }) {
 								Text(this.isZhLocale() ? '断开' : 'Disconnect')
 									.fontSize(this.fs(12))
 									.fontColor(this.textSecondary())
@@ -2251,13 +2293,12 @@ export struct MuseModelsUsage {
 							.height(34)
 							.padding({ left: 10, right: 10 })
 							.margin({ right: 8, bottom: 6 })
-							.borderRadius(10)
 							.backgroundColor(Color.Transparent)
 							.onClick(() => { void this.handleSyncDisconnect(); })
 						}
 
 						if (this.syncStatus !== null && (this.syncStatus.hasToken || this.syncStatus.hasPassphrase)) {
-							Button({ type: ButtonType.Normal }) {
+							Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.TEXTUAL }) {
 								Text(this.isZhLocale() ? '清凭据' : 'Clear secrets')
 									.fontSize(this.fs(12))
 									.fontColor('#EF4444')
@@ -2265,7 +2306,6 @@ export struct MuseModelsUsage {
 							.height(34)
 							.padding({ left: 10, right: 10 })
 							.margin({ bottom: 6 })
-							.borderRadius(10)
 							.backgroundColor(Color.Transparent)
 							.onClick(() => { void this.handleSyncClearSecrets(); })
 						}
@@ -2297,15 +2337,15 @@ export struct MuseModelsUsage {
 							}, (row: DaemonSyncPartPlan): string => `sp_${row.part}`)
 
 							if (this.syncPlan.willApplyLocal || this.syncPlan.willWriteRemote) {
-								Button({ type: ButtonType.Normal }) {
+								Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED }) {
 									Text(this.isZhLocale() ? '应用同步' : 'Apply Sync')
 										.fontSize(this.fs(12.5))
 										.fontColor(Color.White)
 								}
 								.height(34)
 								.padding({ left: 16, right: 16 })
-								.borderRadius(10)
 								.backgroundColor('#10B981')
+								.systemMaterial(this.accentButtonMaterial('#10B981'))
 								.enabled(!this.syncBusy)
 								.onClick(() => { void this.handleSyncApply(); })
 							}
@@ -2440,16 +2480,16 @@ export struct MuseModelsUsage {
 									.alignItems(HorizontalAlign.Start)
 									.layoutWeight(1)
 
-									Button({ type: ButtonType.Normal }) {
+									Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 										Text($r('app.string.providers_configure_btn'))
 											.fontSize(this.fs(12))
 											.fontWeight(FontWeight.Medium)
 											.fontColor(this.textPrimary())
 									}
 									.height(32)
-									.padding({ left: 10, right: 10 })
-									.borderRadius(16)
+									.padding({ left: 12, right: 12 })
 									.backgroundColor(this.chipBg())
+									.systemMaterial(this.chipButtonMaterial())
 									.onClick(() => this.openProviderEditor(
 										item.id,
 										item.baseUrl,
@@ -2554,17 +2594,17 @@ export struct MuseModelsUsage {
 					})
 
 				if (this.availableModels.length > 0) {
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Circle, buttonStyle: ButtonStyleMode.NORMAL }) {
 						SymbolGlyph(this.activePickerRole === roleItem.role
 							? $r('sys.symbol.chevron_up')
 							: $r('sys.symbol.chevron_down'))
 							.fontSize(this.fs(14))
 							.fontColor([this.textPrimary()])
 					}
-					.width(40)
-					.height(40)
-					.borderRadius(12)
+					.width(38)
+					.height(38)
 					.backgroundColor(this.chipBg())
+					.systemMaterial(this.chipButtonMaterial())
 					.onClick(() => {
 						triggerHaptic('tick');
 						this.activePickerRole = this.activePickerRole === roleItem.role ? '' : roleItem.role;
@@ -2653,16 +2693,16 @@ export struct MuseModelsUsage {
 
 			if (this.connState === 'connected') {
 				Row() {
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED }) {
 						Text($r('app.string.models_apply_btn'))
 							.fontSize(this.fs(12.5))
 							.fontWeight(FontWeight.Medium)
 							.fontColor(Color.White)
 					}
 					.height(34)
-					.padding({ left: 14, right: 14 })
-					.borderRadius(17)
+					.padding({ left: 16, right: 16 })
 					.backgroundColor(this.roleAccent(roleItem.role))
+					.systemMaterial(this.accentButtonMaterial(this.roleAccent(roleItem.role)))
 					.enabled(this.savingRole === '')
 					.onClick(() => {
 						void this.saveRole(roleItem.role);
@@ -2768,8 +2808,9 @@ export struct MuseModelsUsage {
 				itemSelectedBackgroundColor: this.colorMetric('#0891B2'),
 				itemSelectedFontColor: this.colorMetric(Color.White),
 				itemFontColor: this.colorMetric(this.textSecondary()),
-				buttonBackgroundColor: this.colorMetric(this.chipBg()),
+				backgroundSystemMaterial: this.surfaceMaterial(),
 			})
+				.backgroundColor(deviceInfo.sdkApiVersion < 26 ? this.chipBg() : Color.Transparent)
 				.width('100%')
 
 			// 3 KPI summary cards (Tokens / Cache Hit % / Cost)

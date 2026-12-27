@@ -3028,7 +3028,7 @@ struct Index {
 		})
 	}
 
-	/** Native 3-stop All | Workbench | Bot lane filter pill switcher. */
+	/** Native 3-stop All | Workbench | Bot lane filter pill switcher (API 26 `backgroundSystemMaterial` finger-drag liquid glass). */
 	@Builder
 	sessionLaneSwitcher() {
 		CapsuleSegmentButtonV2({
@@ -3048,7 +3048,8 @@ struct Index {
 			itemSelectedFontSize: LengthMetrics.vp(this.nativeFontSize(12)),
 			itemFontWeight: FontWeight.Medium,
 			itemSelectedFontWeight: FontWeight.Medium,
-			itemBorderRadius: LengthMetrics.vp(14),
+			itemBorderRadius: LengthMetrics.vp(16),
+			backgroundSystemMaterial: this.chromeGlassMaterial(),
 		})
 			.backgroundColor(this.apiLevel < 26 ? (this.window.themeDark ? '#1FFFFFFF' : '#0A000000') : Color.Transparent)
 			.width('100%')
@@ -3287,35 +3288,41 @@ struct Index {
 	/** Compact Device / Host Filter Pill (`全部设备 / <currentHost>`) for Session header. */
 	@Builder
 	sessionDeviceFilterPill() {
-		Row({ space: 5 }) {
-			SymbolGlyph($r('sys.symbol.desktop_fill'))
-				.fontSize(this.nativeFontSize(12))
-				.fontColor([this.sessionHostFilter === 'all' ? this.tabSelectedColor() : '#10B981'])
-			Text(this.deviceFilterLabel())
-				.fontSize(this.nativeFontSize(11.5))
-				.fontWeight(FontWeight.Medium)
-				.fontColor(this.primaryTextColor())
-				.maxLines(1)
-				.textOverflow({ overflow: TextOverflow.Ellipsis })
-				.constraintSize({ maxWidth: 112 })
-			SymbolGlyph($r('sys.symbol.chevron_down'))
-				.fontSize(this.nativeFontSize(10))
-				.fontColor([this.secondaryTextColor()])
+		Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
+			Row({ space: 5 }) {
+				SymbolGlyph($r('sys.symbol.desktop_fill'))
+					.fontSize(this.nativeFontSize(12))
+					.fontColor([this.sessionHostFilter === 'all' ? this.tabSelectedColor() : '#10B981'])
+				Text(this.deviceFilterLabel())
+					.fontSize(this.nativeFontSize(11.5))
+					.fontWeight(FontWeight.Medium)
+					.fontColor(this.primaryTextColor())
+					.maxLines(1)
+					.textOverflow({ overflow: TextOverflow.Ellipsis })
+					.constraintSize({ maxWidth: 112 })
+				SymbolGlyph($r('sys.symbol.chevron_down'))
+					.fontSize(this.nativeFontSize(10))
+					.fontColor([this.secondaryTextColor()])
+			}
+			.alignItems(VerticalAlign.Center)
 		}
-		.height(30)
-		.padding({ left: 10, right: 8 })
-		.borderRadius(15)
+		.height(32)
+		.padding({ left: 10, right: 9 })
 		.backgroundColor(this.sessionHostFilter === 'all'
-			? this.chipBg()
-			: this.accentTint(this.window.themeDark ? 0.22 : 0.16))
+			? this.chromeFrostBg()
+			: this.accentTint(this.window.themeDark ? 0.24 : 0.16))
+		.systemMaterial(this.chromeGlassMaterial())
 		.border({
 			width: 0.5,
 			color: this.sessionHostFilter === 'all'
 				? this.dividerColor()
 				: this.accentTint(0.45),
 		})
-		.alignItems(VerticalAlign.Center)
 		.hoverEffect(HoverEffect.Highlight)
+		.stateStyles({
+			pressed: { .scale({ x: 0.95, y: 0.95 }).opacity(0.86) },
+		})
+		.animation({ duration: 180, curve: curves.springMotion(0.32, 0.78) })
 		.bindMenu(this.deviceFilterMenu())
 	}
 
@@ -3458,25 +3465,23 @@ struct Index {
 					})
 
 				Row({ space: 10 }) {
-					Button($r('app.string.action_cancel'))
+					Button($r('app.string.action_cancel'), { type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL })
 						.layoutWeight(1)
 						.height(44)
-						.type(ButtonType.Normal)
-						.borderRadius(12)
 						.fontSize(this.nativeFontSize(14))
-						.backgroundColor(this.chipBg())
+						.backgroundColor(this.chromeFrostBg())
+						.systemMaterial(this.chromeGlassMaterial())
 						.fontColor(this.primaryTextColor())
 						.onClick(() => {
 							this.renameModalOpen = false;
 						})
 
-					Button($r('app.string.action_save'))
+					Button($r('app.string.action_save'), { type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED })
 						.layoutWeight(1)
 						.height(44)
-						.type(ButtonType.Normal)
-						.borderRadius(12)
 						.fontSize(this.nativeFontSize(14))
 						.backgroundColor(this.tabSelectedColor())
+						.systemMaterial(this.accentButtonMaterial())
 						.fontColor(this.inkOnAccent())
 						.enabled(this.renameModalDraft.trim() !== '')
 						.onClick(() => {
@@ -3571,208 +3576,8 @@ struct Index {
 	 */
 	@Builder
 	sessionPane() {
-		Stack({ alignContent: Alignment.TopStart }) {
-			// Full-height scrolling session list glides cleanly under both the bare top
-			// title (progressive Gaussian blur) and the floating `+ 新会话` bottom pill.
-			Column() {
-				Scroll() {
-					Column({ space: 6 }) {
-						Row() {
-							this.sessionLaneSwitcher()
-						}
-						.width('100%')
-						.padding({ left: 8, right: 8 })
-
-						if (this.totalSessionIdentityCount() > 6) {
-							Search({ value: this.paneQuery, placeholder: $r('app.string.sessions_search') })
-								.height(36)
-								.textFont({ size: this.nativeFontSize(13) })
-								.placeholderFont({ size: this.nativeFontSize(13) })
-								.placeholderColor(this.secondaryTextColor())
-								.fontColor(this.primaryTextColor())
-								.backgroundColor(this.window.themeDark ? '#1FFFFFFF' : '#0D000000')
-								.margin({ left: 8, right: 8, top: 2 })
-								.onChange((value: string) => {
-									this.paneQuery = value;
-								})
-						}
-
-						if (this.totalSessionIdentityCount() === 0) {
-							// Cohesive empty workspace card covering Workbench & Bot modes with direct local & remote connect paths.
-							Column({ space: 12 }) {
-								Row() {
-									Image($r('app.media.brand_32'))
-										.width(26)
-										.height(26)
-								}
-								.width(48)
-								.height(48)
-								.borderRadius(16)
-								.backgroundColor(this.accentTint(this.window.themeDark ? 0.16 : 0.12))
-								.border({ width: 0.5, color: this.accentTint(this.window.themeDark ? 0.32 : 0.24) })
-								.justifyContent(FlexAlign.Center)
-								.alignItems(VerticalAlign.Center)
-								Text($r('app.string.sessions_none'))
-									.fontSize(this.nativeFontSize(14))
-									.fontWeight(FontWeight.Medium)
-									.fontColor(this.primaryTextColor())
-								Text($r('app.string.sessions_empty_modes_hint'))
-									.fontSize(this.nativeFontSize(12))
-									.fontColor(this.secondaryTextColor())
-									.textAlign(TextAlign.Center)
-								Column({ space: 8 }) {
-									Button({ type: ButtonType.Normal }) {
-										Row({ space: 6 }) {
-											SymbolGlyph($r('sys.symbol.pc'))
-												.fontSize(this.nativeFontSize(14))
-												.fontColor([this.localRuntimeRunning() ? Color.White : '#16A34A'])
-											Text(this.localRuntimeRunning()
-												? $r('app.string.connect_local_connect_now')
-												: $r('app.string.connect_local_title'))
-												.fontSize(this.nativeFontSize(12.5))
-												.fontWeight(FontWeight.Medium)
-												.fontColor(this.localRuntimeRunning() ? Color.White : this.primaryTextColor())
-												.maxLines(1)
-										}
-										.alignItems(VerticalAlign.Center)
-									}
-									.width('100%')
-									.height(36)
-									.borderRadius(10)
-									.backgroundColor(this.localRuntimeRunning() ? '#16A34A' : this.chipBg())
-									.hoverEffect(HoverEffect.Highlight)
-									.onClick(() => {
-										if (this.localRuntimeRunning() && this.localRuntimeResult !== null
-											&& this.localRuntimeResult.port !== null) {
-											this.connectLocalLinux(buildLocalLinuxWsUrl(this.localRuntimeResult, this.localRuntimeToken),
-												this.localRuntimeResult.port);
-										} else {
-											this.openWorkbenchSettings();
-										}
-									})
-									Button({ type: ButtonType.Normal }) {
-										Text($r('app.string.sessions_connect_action'))
-											.fontSize(this.nativeFontSize(12.5))
-											.fontWeight(FontWeight.Medium)
-											.fontColor(this.primaryTextColor())
-									}
-									.width('100%')
-									.height(36)
-									.borderRadius(10)
-									.backgroundColor(this.chipBg())
-									.hoverEffect(HoverEffect.Highlight)
-									.onClick(() => {
-										this.activateTab(0);
-									})
-								}
-								.width('100%')
-								.padding({ top: 4 })
-							}
-							.width('100%')
-							.padding({ left: 12, right: 12, top: 20, bottom: 20 })
-							.justifyContent(FlexAlign.Center)
-							.alignItems(HorizontalAlign.Center)
-						} else if (this.sessionGroups(this.paneQuery, this.sessionLaneFilter).length === 0) {
-							Column({ space: 10 }) {
-								Text(this.emptyLaneMessage(this.paneQuery))
-									.fontSize(this.nativeFontSize(13))
-									.fontColor(this.secondaryTextColor())
-									.width('100%')
-									.textAlign(TextAlign.Center)
-								if (this.sessionLaneFilter === 'bot' && this.paneQuery.trim() === '') {
-									Button($r('app.string.sessions_create_bot'))
-										.type(ButtonType.Normal)
-										.height(34)
-										.borderRadius(10)
-										.fontSize(this.nativeFontSize(12.5))
-										.backgroundColor(this.chipBg())
-										.fontColor(this.primaryTextColor())
-										.padding({ left: 14, right: 14 })
-										.onClick(() => {
-											triggerHaptic('select');
-											this.pushSessionAction('createBot', '');
-										})
-								}
-							}
-							.width('100%')
-							.padding({ left: 12, right: 12, top: 28, bottom: 28 })
-							.alignItems(HorizontalAlign.Center)
-						} else {
-							Column({ space: 10 }) {
-								ForEach(this.sessionGroups(this.paneQuery, this.sessionLaneFilter), (group: HarmonySessionGroup) => {
-									Column({ space: 2 }) {
-										if (group.header !== '') {
-											this.sessionGroupHeader(group.header);
-										}
-										Column({ space: 2 }) {
-											ForEach(group.rows, (row: HarmonySessionRow) => {
-												Row() {
-													this.paneRowBody(row)
-												}
-												.width('100%')
-												.borderRadius(14)
-												.bindContextMenu(this.sessionContextMenu(row), ResponseType.LongPress, {
-													borderRadius: 16,
-													aboutToAppear: () => {
-														triggerHaptic('impact');
-													},
-												})
-												.stateStyles({
-													pressed: { .backgroundColor(this.accentTint(this.window.themeDark ? 0.26 : 0.20)) },
-												})
-												.onClick(() => {
-													triggerHaptic('select');
-													if (row.orphan) {
-														this.pushSessionAction(row.lane === 'group' ? 'openGroup' : 'openBot', row.id);
-													} else {
-														this.pushSessionAction('pick', row.id);
-													}
-												})
-											}, (row: HarmonySessionRow) =>
-												`${row.id}|${this.isSessionPinned(row)}|${this.displaySessionTitle(row)}|${row.current}|${row.working}|${row.lane ?? ''}|${row.color ?? ''}|${row.avatar ?? ''}|${row.photoUrl ? '1' : '0'}|${row.meta}|${row.when}`)
-										}
-										.width('100%')
-										.padding(4)
-										.borderRadius(18)
-										.backgroundColor(this.cardBg())
-										.border({ width: 0.5, color: this.dividerColor() })
-										.systemMaterial(this.surfaceMaterial())
-									}
-									.width('100%')
-								}, (group: HarmonySessionGroup) => group.key)
-							}
-							.width('100%')
-							.padding({ left: 6, right: 6, top: 2 })
-						}
-					}
-					.width('100%')
-					.padding({
-						left: this.insets().left + 6 + this.paneShift(),
-						right: 6,
-						top: this.insets().top + 54,
-						bottom: this.insets().bottom + 72,
-					})
-				}
-				.width('100%')
-				.height('100%')
-				.scrollBar(BarState.Off)
-				.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-				.align(Alignment.Top)
-			}
-			.width('100%')
-			.height('100%')
-			.linearGradientBlur(38, {
-				fractionStops: [[1, 0], [0.82, 0.06], [0, 0.16]],
-				direction: GradientDirection.Bottom,
-			})
-
-			// Top progressive light scrim + bare bold header matching Settings (`mp95.jpeg`).
-			Row()
-				.width('100%')
-				.height(this.insets().top + 68)
-				.linearGradient({ angle: 180, colors: this.topScrimStops() })
-				.hitTestBehavior(HitTestMode.None)
-
+		Column() {
+			// Sticky header: bare bold title + API 26 frosted device filter pill (zero blur).
 			Row({ space: 8 }) {
 				Text($r('app.string.sessions_title'))
 					.fontSize(this.nativeFontSize(22))
@@ -3792,55 +3597,261 @@ struct Index {
 				this.sessionDeviceFilterPill()
 			}
 			.width('100%')
-			.height(50)
+			.height(48)
 			.padding({ left: this.insets().left + 14 + this.paneShift(), right: 10 })
 			.margin({ top: this.insets().top })
 			.alignItems(VerticalAlign.Center)
-			.hitTestBehavior(HitTestMode.Transparent)
 
-			// Bottom soft scrim + floating `+ 新会话` glass pill.
-			Column() {
-				Button({ type: ButtonType.Capsule }) {
-					Row({ space: 6 }) {
-						Text('＋').fontSize(this.nativeFontSize(15)).fontColor(this.inkOnAccent())
-						Text(this.sessionLaneFilter === 'bot'
-							? $r('app.string.sessions_create_bot')
-							: $r('app.string.sessions_new'))
-							.fontSize(this.nativeFontSize(14))
-							.fontWeight(FontWeight.Medium)
-							.fontColor(this.inkOnAccent())
-					}
-					.alignItems(VerticalAlign.Center)
-				}
-				.width('100%')
-				.height(44)
-				.backgroundColor(this.tabSelectedColor())
-				.hoverEffect(HoverEffect.Highlight)
-				.shadow({
-					radius: 16,
-					color: this.accentTint(0.32),
-					offsetY: 4,
-				})
-				.stateStyles({
-					pressed: { .scale({ x: 0.97, y: 0.97 }).opacity(0.9) },
-				})
-				.animation({ duration: 200, curve: curves.springMotion(0.35, 0.9) })
-				.onClick(() => {
-					triggerHaptic('select');
-					this.pushSessionAction(this.sessionLaneFilter === 'bot' ? 'createBot' : 'new', '');
-				})
+			// Sticky API 26 liquid-glass lane switcher pinned OUTSIDE the blurred scroller.
+			Row() {
+				this.sessionLaneSwitcher()
 			}
 			.width('100%')
 			.padding({
 				left: this.insets().left + 12 + this.paneShift(),
-				right: 12,
-				top: 14,
-				bottom: this.insets().bottom + 10,
+				right: 10,
+				top: 2,
+				bottom: 8,
 			})
-			.linearGradient({ angle: 180, colors: this.bottomScrimStops() })
-			.position({ x: 0, y: '100%' })
-			.markAnchor({ x: 0, y: '100%' })
-			.hitTestBehavior(HitTestMode.Transparent)
+
+			if (this.totalSessionIdentityCount() > 6) {
+				Search({ value: this.paneQuery, placeholder: $r('app.string.sessions_search') })
+					.height(36)
+					.textFont({ size: this.nativeFontSize(13) })
+					.placeholderFont({ size: this.nativeFontSize(13) })
+					.placeholderColor(this.secondaryTextColor())
+					.fontColor(this.primaryTextColor())
+					.backgroundColor(this.window.themeDark ? '#1FFFFFFF' : '#0D000000')
+					.margin({ left: this.insets().left + 12 + this.paneShift(), right: 10, bottom: 8 })
+					.onChange((value: string) => {
+						this.paneQuery = value;
+					})
+			}
+
+			// Scrolling list region starts BELOW sticky switcher; tight top blur softens
+			// ONLY rows passing under the switcher (100% razor-sharp at rest).
+			Stack({ alignContent: Alignment.TopStart }) {
+				Column() {
+					Scroll() {
+						Column({ space: 6 }) {
+							if (this.totalSessionIdentityCount() === 0) {
+								Column({ space: 12 }) {
+									Row() {
+										Image($r('app.media.brand_32'))
+											.width(26)
+											.height(26)
+									}
+									.width(48)
+									.height(48)
+									.borderRadius(16)
+									.backgroundColor(this.accentTint(this.window.themeDark ? 0.16 : 0.12))
+									.border({ width: 0.5, color: this.accentTint(this.window.themeDark ? 0.32 : 0.24) })
+									.justifyContent(FlexAlign.Center)
+									.alignItems(VerticalAlign.Center)
+									Text($r('app.string.sessions_none'))
+										.fontSize(this.nativeFontSize(14))
+										.fontWeight(FontWeight.Medium)
+										.fontColor(this.primaryTextColor())
+									Text($r('app.string.sessions_empty_modes_hint'))
+										.fontSize(this.nativeFontSize(12))
+										.fontColor(this.secondaryTextColor())
+										.textAlign(TextAlign.Center)
+									Column({ space: 8 }) {
+										Button({ type: ButtonType.Capsule, buttonStyle: this.localRuntimeRunning() ? ButtonStyleMode.EMPHASIZED : ButtonStyleMode.NORMAL }) {
+											Row({ space: 6 }) {
+												SymbolGlyph($r('sys.symbol.pc'))
+													.fontSize(this.nativeFontSize(14))
+													.fontColor([this.localRuntimeRunning() ? Color.White : '#16A34A'])
+												Text(this.localRuntimeRunning()
+													? $r('app.string.connect_local_connect_now')
+													: $r('app.string.connect_local_title'))
+													.fontSize(this.nativeFontSize(12.5))
+													.fontWeight(FontWeight.Medium)
+													.fontColor(this.localRuntimeRunning() ? Color.White : this.primaryTextColor())
+													.maxLines(1)
+											}
+											.alignItems(VerticalAlign.Center)
+										}
+										.width('100%')
+										.height(38)
+										.backgroundColor(this.localRuntimeRunning() ? '#16A34A' : this.chromeFrostBg())
+										.systemMaterial(this.chromeGlassMaterial())
+										.hoverEffect(HoverEffect.Highlight)
+										.onClick(() => {
+											if (this.localRuntimeRunning() && this.localRuntimeResult !== null
+												&& this.localRuntimeResult.port !== null) {
+												this.connectLocalLinux(buildLocalLinuxWsUrl(this.localRuntimeResult, this.localRuntimeToken),
+													this.localRuntimeResult.port);
+											} else {
+												this.openWorkbenchSettings();
+											}
+										})
+										Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
+											Text($r('app.string.sessions_connect_action'))
+												.fontSize(this.nativeFontSize(12.5))
+												.fontWeight(FontWeight.Medium)
+												.fontColor(this.primaryTextColor())
+										}
+										.width('100%')
+										.height(38)
+										.backgroundColor(this.chromeFrostBg())
+										.systemMaterial(this.chromeGlassMaterial())
+										.hoverEffect(HoverEffect.Highlight)
+										.onClick(() => {
+											this.activateTab(0);
+										})
+									}
+									.width('100%')
+									.padding({ top: 4 })
+								}
+								.width('100%')
+								.padding({ left: 12, right: 12, top: 20, bottom: 20 })
+								.justifyContent(FlexAlign.Center)
+								.alignItems(HorizontalAlign.Center)
+							} else if (this.sessionGroups(this.paneQuery, this.sessionLaneFilter).length === 0) {
+								Column({ space: 10 }) {
+									Text(this.emptyLaneMessage(this.paneQuery))
+										.fontSize(this.nativeFontSize(13))
+										.fontColor(this.secondaryTextColor())
+										.width('100%')
+										.textAlign(TextAlign.Center)
+									if (this.sessionLaneFilter === 'bot' && this.paneQuery.trim() === '') {
+										Button($r('app.string.sessions_create_bot'), { type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL })
+											.height(36)
+											.fontSize(this.nativeFontSize(12.5))
+											.backgroundColor(this.chromeFrostBg())
+											.systemMaterial(this.chromeGlassMaterial())
+											.fontColor(this.primaryTextColor())
+											.padding({ left: 16, right: 16 })
+											.onClick(() => {
+												triggerHaptic('select');
+												this.pushSessionAction('createBot', '');
+											})
+									}
+								}
+								.width('100%')
+								.padding({ left: 12, right: 12, top: 28, bottom: 28 })
+								.alignItems(HorizontalAlign.Center)
+							} else {
+								Column({ space: 10 }) {
+									ForEach(this.sessionGroups(this.paneQuery, this.sessionLaneFilter), (group: HarmonySessionGroup) => {
+										Column({ space: 2 }) {
+											if (group.header !== '') {
+												this.sessionGroupHeader(group.header);
+											}
+											Column({ space: 2 }) {
+												ForEach(group.rows, (row: HarmonySessionRow) => {
+													Row() {
+														this.paneRowBody(row)
+													}
+													.width('100%')
+													.borderRadius(14)
+													.bindContextMenu(this.sessionContextMenu(row), ResponseType.LongPress, {
+														borderRadius: 16,
+														aboutToAppear: () => {
+															triggerHaptic('impact');
+														},
+													})
+													.stateStyles({
+														pressed: { .backgroundColor(this.accentTint(this.window.themeDark ? 0.26 : 0.20)) },
+													})
+													.onClick(() => {
+														triggerHaptic('select');
+														if (row.orphan) {
+															this.pushSessionAction(row.lane === 'group' ? 'openGroup' : 'openBot', row.id);
+														} else {
+															this.pushSessionAction('pick', row.id);
+														}
+													})
+												}, (row: HarmonySessionRow) =>
+													`${row.id}|${this.isSessionPinned(row)}|${this.displaySessionTitle(row)}|${row.current}|${row.working}|${row.lane ?? ''}|${row.color ?? ''}|${row.avatar ?? ''}|${row.photoUrl ? '1' : '0'}|${row.meta}|${row.when}`)
+											}
+											.width('100%')
+											.padding(4)
+											.borderRadius(18)
+											.backgroundColor(this.cardBg())
+											.border({ width: 0.5, color: this.dividerColor() })
+											.systemMaterial(this.surfaceMaterial())
+										}
+										.width('100%')
+									}, (group: HarmonySessionGroup) => group.key)
+								}
+								.width('100%')
+							}
+						}
+						.width('100%')
+						.padding({
+							left: this.insets().left + 12 + this.paneShift(),
+							right: 10,
+							top: 6,
+							bottom: this.insets().bottom + 72,
+						})
+					}
+					.width('100%')
+					.height('100%')
+					.scrollBar(BarState.Off)
+					.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+					.align(Alignment.Top)
+				}
+				.width('100%')
+				.height('100%')
+				.linearGradientBlur(22, {
+					fractionStops: [[1, 0], [0.55, 0.015], [0, 0.045]],
+					direction: GradientDirection.Bottom,
+				})
+
+				// Bottom soft scrim + API 26 emphasized floating capsule CTA (`+ 新会话`).
+				Column() {
+					Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED }) {
+						Row({ space: 7 }) {
+							Stack({ alignContent: Alignment.Center }) {
+								Row().width(12).height(1.8).borderRadius(1).backgroundColor(this.inkOnAccent())
+								Row().width(1.8).height(12).borderRadius(1).backgroundColor(this.inkOnAccent())
+							}
+							.width(14)
+							.height(14)
+							Text(this.sessionLaneFilter === 'bot'
+								? $r('app.string.sessions_create_bot')
+								: $r('app.string.sessions_new'))
+								.fontSize(this.nativeFontSize(14))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.inkOnAccent())
+						}
+						.alignItems(VerticalAlign.Center)
+					}
+					.width('100%')
+					.height(44)
+					.backgroundColor(this.tabSelectedColor())
+					.systemMaterial(this.accentButtonMaterial())
+					.hoverEffect(HoverEffect.Highlight)
+					.shadow({
+						radius: 16,
+						color: this.accentTint(0.32),
+						offsetY: 4,
+					})
+					.stateStyles({
+						pressed: { .scale({ x: 0.97, y: 0.97 }).opacity(0.92) },
+					})
+					.animation({ duration: 200, curve: curves.springMotion(0.3, 0.72) })
+					.onClick(() => {
+						triggerHaptic('select');
+						this.pushSessionAction(this.sessionLaneFilter === 'bot' ? 'createBot' : 'new', '');
+					})
+				}
+				.width('100%')
+				.padding({
+					left: this.insets().left + 12 + this.paneShift(),
+					right: 10,
+					top: 14,
+					bottom: this.insets().bottom + 10,
+				})
+				.linearGradient({ angle: 180, colors: this.bottomScrimStops() })
+				.position({ x: 0, y: '100%' })
+				.markAnchor({ x: 0, y: '100%' })
+				.hitTestBehavior(HitTestMode.Transparent)
+			}
+			.width('100%')
+			.layoutWeight(1)
 		}
 		.width(this.listPaneWidth() + this.insets().left + this.paneShift())
 		.height('100%')
@@ -4060,7 +4071,7 @@ struct Index {
 				}
 				.width('100%')
 
-				Button({ type: ButtonType.Normal }) {
+				Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED }) {
 					Text($r('app.string.whats_new_ok'))
 						.fontSize(this.nativeFontSize(15))
 						.fontWeight(FontWeight.Medium)
@@ -4068,8 +4079,8 @@ struct Index {
 				}
 				.width('100%')
 				.height(46)
-				.borderRadius(14)
 				.backgroundColor(this.tabSelectedColor())
+				.systemMaterial(this.accentButtonMaterial())
 				.hoverEffect(HoverEffect.Highlight)
 				.margin({ top: 4 })
 				.stateStyles({ pressed: { .scale({ x: 0.98, y: 0.98 }).opacity(0.92) } })
@@ -4375,6 +4386,20 @@ struct Index {
 		];
 		const index = this.materialStyle >= 0 && this.materialStyle < styles.length ? this.materialStyle : 0;
 		return styles[index];
+	}
+
+	/** Emphasized API 26 interactive glass material for primary accent CTA buttons. */
+	private accentButtonMaterial(): uiMaterial.ImmersiveMaterial | undefined {
+		if (this.apiLevel < 26) {
+			return undefined;
+		}
+		return new uiMaterial.ImmersiveMaterial({
+			style: uiMaterial.ImmersiveStyle.REGULAR,
+			materialColor: this.activeAccentHex(),
+			interactive: true,
+			lightEffect: { color: '#FFFFFF' },
+			applyShadow: true,
+		});
 	}
 
 	/** Accent-linked light-sense immersive glass for panels, side rail, and connect tiles. */
@@ -6567,25 +6592,23 @@ struct Index {
 			// suggested name like the web button, createGroup arms the web
 			// sheet's member picker. Group entry hides below two bots.
 			Row({ space: 8 }) {
-				Button($r('app.string.sessions_create_bot'))
+				Button($r('app.string.sessions_create_bot'), { type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL })
 					.layoutWeight(1)
-					.height(48)
-					.type(ButtonType.Normal)
-					.borderRadius(12)
+					.height(46)
 					.fontSize(this.nativeFontSize(14))
-					.backgroundColor('#0D000000')
+					.backgroundColor(this.chromeFrostBg())
+					.systemMaterial(this.chromeGlassMaterial())
 					.fontColor(this.primaryTextColor())
 					.onClick(() => {
 						this.sessionAction('createBot', '');
 					})
 				if (this.sessionCanCreateGroup) {
-					Button($r('app.string.sessions_create_group'))
+					Button($r('app.string.sessions_create_group'), { type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL })
 						.layoutWeight(1)
-						.height(48)
-						.type(ButtonType.Normal)
-						.borderRadius(12)
+						.height(46)
 						.fontSize(this.nativeFontSize(14))
-						.backgroundColor('#0D000000')
+						.backgroundColor(this.chromeFrostBg())
+						.systemMaterial(this.chromeGlassMaterial())
 						.fontColor(this.primaryTextColor())
 						.onClick(() => {
 							this.sessionAction('createGroup', '');
@@ -6593,35 +6616,32 @@ struct Index {
 				}
 			}
 			Row({ space: 8 }) {
-				Button($r('app.string.sessions_new'))
+				Button($r('app.string.sessions_new'), { type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED })
 					.layoutWeight(1)
-					.height(48)
-					.type(ButtonType.Normal)
-					.borderRadius(12)
+					.height(46)
 					.fontSize(this.nativeFontSize(14))
-					.backgroundColor('#0D000000')
-					.fontColor(this.primaryTextColor())
+					.backgroundColor(this.tabSelectedColor())
+					.systemMaterial(this.accentButtonMaterial())
+					.fontColor(this.inkOnAccent())
 					.onClick(() => {
 						this.sessionAction('new', '');
 					})
-				Button($r('app.string.sessions_hosts'))
+				Button($r('app.string.sessions_hosts'), { type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL })
 					.layoutWeight(1)
-					.height(48)
-					.type(ButtonType.Normal)
-					.borderRadius(12)
+					.height(46)
 					.fontSize(this.nativeFontSize(14))
-					.backgroundColor('#0D000000')
+					.backgroundColor(this.chromeFrostBg())
+					.systemMaterial(this.chromeGlassMaterial())
 					.fontColor(this.primaryTextColor())
 					.onClick(() => {
 						this.sessionAction('hosts', '');
 					})
-				Button($r('app.string.sessions_settings'))
+				Button($r('app.string.sessions_settings'), { type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL })
 					.layoutWeight(1)
-					.height(48)
-					.type(ButtonType.Normal)
-					.borderRadius(12)
+					.height(46)
 					.fontSize(this.nativeFontSize(14))
-					.backgroundColor('#0D000000')
+					.backgroundColor(this.chromeFrostBg())
+					.systemMaterial(this.chromeGlassMaterial())
 					.fontColor(this.primaryTextColor())
 					.onClick(() => {
 						this.sessionAction('settings', '');
@@ -6960,12 +6980,11 @@ struct Index {
 						this.connectNearbyLanCard()
 						this.connectComputers()
 						this.connectLocalRuntimeCard()
-						Button($r('app.string.connect_connect'))
-							.width('100%')
-							.height(50)
-							.type(ButtonType.Normal)
-							.borderRadius(14)
-							.backgroundColor(this.tabSelectedColor())
+					Button($r('app.string.connect_connect'), { type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED })
+						.width('100%')
+						.height(50)
+						.backgroundColor(this.tabSelectedColor())
+						.systemMaterial(this.accentButtonMaterial())
 							.hoverEffect(HoverEffect.Highlight)
 							.fontColor(this.sheetActionFg())
 							.fontSize(this.nativeFontSize(16))
@@ -7204,7 +7223,7 @@ struct Index {
 
 			Row({ space: 10 }) {
 				if (this.localRuntimeRunning()) {
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED }) {
 						Row({ space: 6 }) {
 							SymbolGlyph($r('sys.symbol.bolt_1'))
 								.fontSize(this.nativeFontSize(15))
@@ -7218,8 +7237,14 @@ struct Index {
 					}
 					.layoutWeight(1)
 					.height(42)
-					.borderRadius(12)
 					.backgroundColor('#16A34A')
+					.systemMaterial(this.apiLevel >= 26 ? new uiMaterial.ImmersiveMaterial({
+						style: uiMaterial.ImmersiveStyle.REGULAR,
+						materialColor: '#16A34A',
+						interactive: true,
+						lightEffect: { color: '#FFFFFF' },
+						applyShadow: true,
+					}) : undefined)
 					.hoverEffect(HoverEffect.Highlight)
 					.onClick(() => {
 						if (this.localRuntimeResult !== null && this.localRuntimeResult.port !== null) {
@@ -7228,7 +7253,7 @@ struct Index {
 						}
 					})
 				}
-				Button({ type: ButtonType.Normal }) {
+				Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 					Row({ space: 6 }) {
 						Text($r('app.string.connect_local_setup'))
 							.fontSize(this.nativeFontSize(14))
@@ -7242,9 +7267,10 @@ struct Index {
 				}
 				.layoutWeight(this.localRuntimeRunning() ? 0 : 1)
 				.height(42)
-				.padding({ left: 14, right: 14 })
-				.borderRadius(12)
-				.backgroundColor(this.chipBg())
+				.padding({ left: 16, right: 16 })
+				.backgroundColor(this.chromeFrostBg())
+				.systemMaterial(this.chromeGlassMaterial())
+				.border({ width: 0.5, color: this.dividerColor() })
 				.hoverEffect(HoverEffect.Highlight)
 				.onClick(() => {
 					this.openWorkbenchSettings();
@@ -7385,16 +7411,16 @@ struct Index {
 							.alignItems(HorizontalAlign.Start)
 							.layoutWeight(1)
 
-							Button({ type: ButtonType.Normal }) {
+							Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED }) {
 								Text($r('app.string.connect_lan_connect_btn'))
 									.fontSize(this.nativeFontSize(13))
 									.fontWeight(FontWeight.Medium)
 									.fontColor(this.sheetActionFg())
 							}
-							.height(48)
-							.padding({ left: 16, right: 16 })
-							.borderRadius(14)
+							.height(40)
+							.padding({ left: 18, right: 18 })
 							.backgroundColor(this.tabSelectedColor())
+							.systemMaterial(this.accentButtonMaterial())
 							.hoverEffect(HoverEffect.Highlight)
 							.onClick(() => {
 								triggerHaptic('select');
@@ -7487,12 +7513,11 @@ struct Index {
 				// alpha tint over cardBg measured as plain text (no button
 				// edge at all), so the fill is the surface here — the scan
 				// button's rule, one language for primaries.
-				Button($r('app.string.disconnected_reconnect'))
+				Button($r('app.string.disconnected_reconnect'), { type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED })
 					.width('100%')
 					.height(50)
-					.type(ButtonType.Normal)
-					.borderRadius(12)
 					.backgroundColor(this.tabSelectedColor())
+					.systemMaterial(this.accentButtonMaterial())
 					.fontColor(this.sheetActionFg())
 					.fontSize(this.nativeFontSize(16))
 					.fontWeight(FontWeight.Medium)
@@ -7852,8 +7877,8 @@ struct Index {
 			.width('100%')
 			.padding({ left: 4, right: 4 })
 
-			// Elevated Primary Scan QR Tile
-			Button({ type: ButtonType.Normal }) {
+			// Elevated Primary Scan QR Tile (API 26 ROUNDED_RECTANGLE emphasized glass button)
+			Button({ type: ButtonType.ROUNDED_RECTANGLE, buttonStyle: ButtonStyleMode.EMPHASIZED }) {
 				Row({ space: 14 }) {
 					Row() {
 						Image($r('app.media.shortcut_scan'))

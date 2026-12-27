@@ -120,23 +120,56 @@ export struct MuseOnboarding {
 		return stops;
 	}
 
+	private immersiveStyleForTier(): uiMaterial.ImmersiveStyle {
+		const styles: uiMaterial.ImmersiveStyle[] = [
+			uiMaterial.ImmersiveStyle.REGULAR,
+			uiMaterial.ImmersiveStyle.THICK,
+			uiMaterial.ImmersiveStyle.THIN,
+			uiMaterial.ImmersiveStyle.ULTRA_THIN,
+		];
+		return styles[this.materialStyle >= 0 && this.materialStyle < styles.length ? this.materialStyle : 0];
+	}
+
 	private surfaceMaterial(): SystemUiMaterial | undefined {
 		if (deviceInfo.sdkApiVersion < 26) {
 			return undefined;
 		}
-		const styles: uiMaterial.ImmersiveStyle[] = [
-			uiMaterial.ImmersiveStyle.ULTRA_THICK,
-			uiMaterial.ImmersiveStyle.THICK,
-			uiMaterial.ImmersiveStyle.REGULAR,
-			uiMaterial.ImmersiveStyle.ULTRA_THIN,
-		];
-		const style = styles[this.materialStyle >= 0 && this.materialStyle < styles.length ? this.materialStyle : 0];
+		const tintsDark: string[] = ['#22FFFFFF', '#36FFFFFF', '#14FFFFFF', '#0AFFFFFF'];
+		const tintsLight: string[] = ['#24FFFFFF', '#46FFFFFF', '#12FFFFFF', '#08FFFFFF'];
+		const safeIdx = this.materialStyle >= 0 && this.materialStyle < 4 ? this.materialStyle : 0;
 		return new uiMaterial.ImmersiveMaterial({
-			style: style,
+			style: this.immersiveStyleForTier(),
+			materialColor: this.themeDark ? tintsDark[safeIdx] : tintsLight[safeIdx],
 			interactive: true,
-			lightEffect: {},
+			lightEffect: { color: this.accentHex },
 			applyShadow: true,
-			colorInvert: false,
+			colorInvert: safeIdx >= 2,
+		});
+	}
+
+	private chipButtonMaterial(): uiMaterial.ImmersiveMaterial | undefined {
+		if (deviceInfo.sdkApiVersion < 26) {
+			return undefined;
+		}
+		return new uiMaterial.ImmersiveMaterial({
+			style: this.immersiveStyleForTier(),
+			materialColor: this.themeDark ? '#24FFFFFF' : '#14000000',
+			interactive: true,
+			lightEffect: { color: this.accentHex },
+			applyShadow: false,
+		});
+	}
+
+	private accentButtonMaterial(hex: string): uiMaterial.ImmersiveMaterial | undefined {
+		if (deviceInfo.sdkApiVersion < 26) {
+			return undefined;
+		}
+		return new uiMaterial.ImmersiveMaterial({
+			style: uiMaterial.ImmersiveStyle.REGULAR,
+			materialColor: hex,
+			interactive: true,
+			lightEffect: { color: '#FFFFFF' },
+			applyShadow: true,
 		});
 	}
 
@@ -906,7 +939,7 @@ export struct MuseOnboarding {
 
 				Blank()
 
-				Button({ type: ButtonType.Normal }) {
+				Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
 					Text(this.currentSlide === SLIDE_COUNT - 1
 						? $r('app.string.onboarding_maybe_later')
 						: $r('app.string.onboarding_skip'))
@@ -916,8 +949,8 @@ export struct MuseOnboarding {
 				}
 				.height(34)
 				.padding({ left: 14, right: 14 })
-				.borderRadius(17)
 				.backgroundColor(this.chipBg())
+				.systemMaterial(this.chipButtonMaterial())
 				.hoverEffect(HoverEffect.Highlight)
 				.onClick(() => this.skipOnboarding())
 			}
@@ -966,7 +999,7 @@ export struct MuseOnboarding {
 				Blank()
 
 				if (this.currentSlide < SLIDE_COUNT - 1) {
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED }) {
 						Row({ space: 8 }) {
 							Text($r('app.string.onboarding_next'))
 								.fontSize(this.fs(15))
@@ -980,8 +1013,8 @@ export struct MuseOnboarding {
 					}
 					.height(48)
 					.padding({ left: 22, right: 20 })
-					.borderRadius(24)
 					.backgroundColor(this.accentHex)
+					.systemMaterial(this.accentButtonMaterial(this.accentHex))
 					.hoverEffect(HoverEffect.Highlight)
 					.stateStyles({
 						pressed: {
@@ -992,7 +1025,7 @@ export struct MuseOnboarding {
 					.animation({ duration: 180, curve: curves.springMotion(0.3, 0.75) })
 					.onClick(() => this.goToSlide(this.currentSlide + 1))
 				} else {
-					Button({ type: ButtonType.Normal }) {
+					Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED }) {
 						Row({ space: 8 }) {
 							Text(this.workMode === 'local-workbench'
 								? $r('app.string.onboarding_cta_workbench')
@@ -1008,8 +1041,8 @@ export struct MuseOnboarding {
 					}
 					.height(48)
 					.padding({ left: 24, right: 22 })
-					.borderRadius(24)
 					.backgroundColor(this.workMode === 'local-workbench' ? '#16A34A' : this.accentHex)
+					.systemMaterial(this.accentButtonMaterial(this.workMode === 'local-workbench' ? '#16A34A' : this.accentHex))
 					.hoverEffect(HoverEffect.Highlight)
 					.stateStyles({
 						pressed: {
