@@ -1,4 +1,4 @@
-import { useFloatingMenu, useScrollShadow } from "@musepi/client-ui-primitives/client";
+import { FoldRegion, useFloatingMenu, useScrollShadow } from "@musepi/client-ui-primitives/client";
 import type { AssistantMessage, CustomMessageEntry, SessionEntry, ToolResultMessage } from "@musepi/pi-wire";
 import { normalizeReactionEmoji } from "@musepi/pi-wire";
 import { play } from "cuelume";
@@ -1603,6 +1603,10 @@ function writeFoldStates(sessionKey: string, states: ReadonlyMap<string, boolean
 	} catch {
 		// Storage full or blocked: the in-memory state still drives this render.
 	}
+}
+
+function ActivitySpanBody({ render }: { render: () => ReactNode }): ReactNode {
+	return render();
 }
 
 /** Re-render only when the entry itself or one of its tool pairings changed. */
@@ -4985,34 +4989,42 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			const open = foldOpenOf(row.fold);
 			return (
 				<div
-					className={`tr-fold-slot tr-activity-slot${open ? " tr-fold-slot--open" : ""}`}
-					inert={!open}
-					aria-hidden={open ? undefined : true}
+					className="tr-activity-slot"
 					data-activity-span=""
 					data-live={row.isLive ? "true" : "false"}
+					data-open={open ? "true" : "false"}
 				>
-					<ActivityScrollViewport open={open} live={row.isLive}>
-						{row.rows.map(inner => {
-							if (inner.kind === "run") {
-								return <Fragment key={inner.key}>{renderRunRow(inner.run)}</Fragment>;
-							}
-							const item = entries[inner.entryIdx];
-							if (item === undefined) return null;
-							const node = renderEntryRow(inner.entryIdx, item, true);
-							return (
-								<Fragment key={inner.key}>
-									{host?.restoreEntryPayload && entryHasOmittedPayload(item) ? (
-										<>
-											<OmittedPayloadRestorer entryId={item.id} restore={host.restoreEntryPayload} />
-											{node}
-										</>
-									) : (
-										node
-									)}
-								</Fragment>
-							);
-						})}
-					</ActivityScrollViewport>
+					<FoldRegion open={open}>
+						<ActivitySpanBody
+							render={() => (
+								<ActivityScrollViewport open={open} live={row.isLive}>
+									{row.rows.map(inner => {
+										if (inner.kind === "run") {
+											return <Fragment key={inner.key}>{renderRunRow(inner.run)}</Fragment>;
+										}
+										const item = entries[inner.entryIdx];
+										if (item === undefined) return null;
+										const node = renderEntryRow(inner.entryIdx, item, true);
+										return (
+											<Fragment key={inner.key}>
+												{host?.restoreEntryPayload && entryHasOmittedPayload(item) ? (
+													<>
+														<OmittedPayloadRestorer
+															entryId={item.id}
+															restore={host.restoreEntryPayload}
+														/>
+														{node}
+													</>
+												) : (
+													node
+												)}
+											</Fragment>
+										);
+									})}
+								</ActivityScrollViewport>
+							)}
+						/>
+					</FoldRegion>
 				</div>
 			);
 		}

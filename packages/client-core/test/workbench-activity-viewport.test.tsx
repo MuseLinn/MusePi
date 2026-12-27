@@ -18,6 +18,7 @@ afterEach(async () => {
 	for (const root of roots) await act(async () => root.unmount());
 	roots.clear();
 	document.body.innerHTML = "";
+	window.localStorage.clear();
 });
 
 afterAll(() => {
@@ -150,7 +151,7 @@ describe("Workbench chronological thinking and activity viewport", () => {
 		const span = host.querySelector<HTMLElement>("[data-activity-span]");
 		expect(span).not.toBeNull();
 		expect(span?.getAttribute("data-live")).toBe("true");
-		expect(span?.classList.contains("tr-fold-slot--open")).toBe(true);
+		expect(span?.getAttribute("data-open")).toBe("true");
 
 		const scroller = span?.querySelector<HTMLElement>("[data-activity-scroll]");
 		expect(scroller).not.toBeNull();
@@ -178,8 +179,53 @@ describe("Workbench chronological thinking and activity viewport", () => {
 		const collapsedHeader = host.querySelector<HTMLButtonElement>(".tr-round-fold");
 		expect(collapsedHeader?.getAttribute("aria-expanded")).toBe("false");
 		expect(host.querySelector<HTMLElement>("[data-activity-span]")).toBe(span);
-		expect(span?.classList.contains("tr-fold-slot--open")).toBe(false);
-		expect(span?.hasAttribute("inert")).toBe(true);
+		expect(span?.getAttribute("data-open")).toBe("false");
+		const foldRegion = span?.querySelector<HTMLElement>(".fold-region");
+		expect(foldRegion?.hasAttribute("inert")).toBe(true);
+		// Wait past FoldRegion's 200ms close animation: inner rows unmount cleanly.
+		await act(async () => {
+			await Bun.sleep(240);
+		});
+		expect(span?.querySelector("[data-activity-scroll]")).toBeNull();
+	});
+
+	it("lazily skips mounting closed historical activity-span children until expanded", async () => {
+		const entries: SessionEntry[] = [
+			user("u1"),
+			assistant(
+				"a1",
+				[
+					{ type: "thinking", thinking: "heavy thought" },
+					{ type: "toolCall", id: "c1", name: "read", arguments: { path: "heavy-file.ts" } },
+				],
+				2_000,
+			),
+			toolResult("r1", "c1", "read", 2_500),
+			assistant("afinal", [{ type: "text", text: "summary" }], 3_000, "stop"),
+		];
+		const host = await mountTranscript(entries, { working: false, defaultRoundFoldExpanded: false });
+		const span = host.querySelector<HTMLElement>("[data-activity-span]");
+		expect(span?.getAttribute("data-open")).toBe("false");
+		expect(span?.querySelector("[data-activity-scroll]")).toBeNull();
+		expect(host.textContent).not.toContain("heavy-file.ts");
+		expect(host.textContent).toContain("summary");
+
+		// Expanding mounts the viewport and rows on demand.
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>(".tr-round-fold")?.click();
+		});
+		expect(span?.getAttribute("data-open")).toBe("true");
+		expect(span?.querySelector("[data-activity-scroll]")).not.toBeNull();
+		expect(host.textContent).toContain("heavy-file.ts");
+
+		// Collapsing unmounts them again after FoldRegion's close delay.
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>(".tr-round-fold")?.click();
+			await Bun.sleep(240);
+		});
+		expect(span?.getAttribute("data-open")).toBe("false");
+		expect(span?.querySelector("[data-activity-scroll]")).toBeNull();
+		expect(host.textContent).not.toContain("heavy-file.ts");
 	});
 
 	it("splits process bursts around visible intermediate replies when foldedReplies is all", async () => {

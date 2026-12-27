@@ -674,8 +674,8 @@ describe("Transcript display-settings parity (TUI)", () => {
 		const html = renderTranscript({ entries, working: false });
 		expect(countElements(html, ".tr-round-fold")).toBe(1);
 		expect(html).toContain("reply 2"); // the answer always reads
-		// Hidden process rows stay mounted inside the animation slot.
-		expect(countElements(html, ".tr-fold-slot")).toBeGreaterThanOrEqual(1);
+		// Trailing process rows sit inside the lazy fold animation slot.
+		expect(countElements(html, ".fold-region") + countElements(html, ".tr-fold-slot")).toBeGreaterThanOrEqual(1);
 	});
 
 	it("keeps a produced picture visible when the turn is folded", () => {
@@ -1664,11 +1664,20 @@ describe("a failed call stays visible in a folded round", () => {
 	});
 
 	it("keeps recovered mid-turn failures inside the unified workbench viewport and surfaces terminal failures outside", () => {
-		const recoveredHtml = renderTranscript({ entries: failedRound(), working: false });
-		// Header names the failure while the recovered step stays inside activity-span.
-		expect(recoveredHtml).toMatch(/1 个失败|1 failed/);
-		expect(recoveredHtml).toContain("data-activity-span");
-		expect(recoveredHtml).toContain("command failed");
+		const recoveredClosed = renderTranscript({ entries: failedRound(), working: false });
+		// Header names the failure; closed activity-span lazily unmounts its children.
+		expect(recoveredClosed).toMatch(/1 个失败|1 failed/);
+		expect(recoveredClosed).toContain("data-activity-span");
+		expect(recoveredClosed).toContain('data-open="false"');
+		expect(recoveredClosed).not.toContain("command failed");
+
+		// Expanding mounts the recovered failure chronologically inside the unified viewport.
+		const recoveredOpen = renderTranscript({
+			entries: failedRound(),
+			working: false,
+			defaultRoundFoldExpanded: true,
+		});
+		expect(recoveredOpen).toContain("command failed");
 
 		// When tools are hidden (e.g., Bot Lane / hideToolActivity), the failed call
 		// stays outside the fold so it is never silently swallowed.
