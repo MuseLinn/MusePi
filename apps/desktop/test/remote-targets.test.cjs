@@ -966,7 +966,7 @@ describe("wsl distro GUID pinning, stdio bridge and explicit install (Orca parit
 		});
 		expect(ok.ok).toBe(true);
 		expect(ok.command).toBe(targets.buildRemoteInstallCommand({ version: "0.8.6" }));
-		expect(readArgvLog(dir)[0]).toContain("Ubuntu-24.04");
+		expect(readArgvLog(dir)[0]).toContain("-d Ubuntu-24.04 --exec sh -c");
 		expect(readArgvLog(dir)[0]).toContain("$HOME/.musepi/bin");
 
 		const failFakes = useFakes({ "wsl.exe": 'process.stderr.write("network error\\n"); process.exit(1);' });
@@ -982,5 +982,28 @@ describe("wsl distro GUID pinning, stdio bridge and explicit install (Orca parit
 			ok: false,
 			reason: "invalid-distro",
 		});
+	});
+
+	it("uses --exec for WSL sh -c helpers so login shells cannot swallow $1 or quotes", async () => {
+		const { buildWslRelayArgs, buildWslWaitPortArgs } = require("../electron/wsl-stdio-bridge.cjs");
+		expect(buildWslRelayArgs("Ubuntu-26.04", 45523).slice(0, 5)).toEqual([
+			"-d",
+			"Ubuntu-26.04",
+			"--exec",
+			"sh",
+			"-c",
+		]);
+		expect(buildWslWaitPortArgs("Ubuntu-26.04", 45523, 5000).slice(0, 5)).toEqual([
+			"-d",
+			"Ubuntu-26.04",
+			"--exec",
+			"sh",
+			"-c",
+		]);
+
+		const dir = tmpDir();
+		const fakes = useFakes({ "wsl.exe": `${LOG_ARGV(dir)} process.stdout.write("musepi=0\\n");` });
+		await targets.probeWslMusepi({ distro: "Ubuntu-26.04", wslCommand: fakes.command("wsl.exe") });
+		expect(readArgvLog(dir)[0]).toContain("-d Ubuntu-26.04 --exec sh -c");
 	});
 });

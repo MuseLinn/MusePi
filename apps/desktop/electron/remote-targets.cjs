@@ -921,7 +921,7 @@ async function probeWslMusepi(options = {}) {
 		[
 			"-d",
 			distro,
-			"--",
+			"--exec",
 			"sh",
 			"-c",
 			'if command -v musepi >/dev/null 2>&1; then mp=$(command -v musepi); echo "musepi=1:$mp:$(musepi --version 2>/dev/null | head -n1)"; elif [ -x "$HOME/.musepi/bin/musepi" ]; then echo "musepi=1:$HOME/.musepi/bin/musepi:$("$HOME/.musepi/bin/musepi" --version 2>/dev/null | head -n1)"; elif [ -x "$HOME/.musepi/bin/node_modules/.bin/musepi" ]; then echo "musepi=1:$HOME/.musepi/bin/node_modules/.bin/musepi:$("$HOME/.musepi/bin/node_modules/.bin/musepi" --version 2>/dev/null | head -n1)"; else echo musepi=0; fi',
@@ -1041,7 +1041,7 @@ async function installWslMusepi(options = {}) {
 	const cmd = buildRemoteInstallCommand({ version: options.version });
 	const result = await runOnce(
 		options.wslCommand ?? "wsl.exe",
-		["-d", distro, "--", "sh", "-c", cmd],
+		["-d", distro, "--exec", "sh", "-c", cmd],
 		options.timeoutMs ?? 180_000,
 	);
 	if (!result.ok) {

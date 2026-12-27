@@ -39,11 +39,12 @@ const WSL_WAIT_PORT_SCRIPT = [
 ].join("\n");
 
 function buildWslRelayArgs(distro, remotePort) {
-	return ["-d", distro, "--", "sh", "-c", WSL_STDIO_RELAY_SCRIPT, "--", String(remotePort)];
+	// `--exec` bypasses the distro user's login shell so `$1` and quotes reach `sh -c` intact.
+	return ["-d", distro, "--exec", "sh", "-c", WSL_STDIO_RELAY_SCRIPT, "--", String(remotePort)];
 }
 
 function buildWslWaitPortArgs(distro, remotePort, timeoutMs) {
-	return ["-d", distro, "--", "sh", "-c", WSL_WAIT_PORT_SCRIPT, "--", String(remotePort), String(timeoutMs)];
+	return ["-d", distro, "--exec", "sh", "-c", WSL_WAIT_PORT_SCRIPT, "--", String(remotePort), String(timeoutMs)];
 }
 
 /**
