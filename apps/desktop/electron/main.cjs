@@ -4703,6 +4703,13 @@ ipcMain.handle("remote-ssh-start-daemon", async (_event, raw) => {
 	return remoteTargets.startRemoteMusepiDaemon(input);
 });
 
+ipcMain.handle("remote-ssh-install-musepi", async (_event, raw) => {
+	const input = raw && typeof raw === "object" ? raw : {};
+	const destination = typeof input.destination === "string" ? input.destination.trim() : "";
+	if (!destination || destination.startsWith("-")) return { ok: false, reason: "invalid-destination" };
+	return remoteTargets.installRemoteMusepi(input);
+});
+
 ipcMain.handle("remote-target-stop", async (_event, targetId) =>
 	remoteTargets.stopTarget(typeof targetId === "string" ? targetId : ""),
 );

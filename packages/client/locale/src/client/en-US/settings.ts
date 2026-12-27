@@ -9153,6 +9153,9 @@ export const settings = {
 	"settings.wslDeployFailed": 'Deploy to WSL "{distro}" failed: {error}',
 	"settings.wslCrossDistroPath":
 		'Selected path belongs to WSL "{source}", not target distro "{target}". Pick a path in the target distro or a Windows drive.',
+	"settings.connectionSshInstallButton": "Install on remote host",
+	"settings.connectionSshInstalling": "Installing on remote host…",
+	"settings.connectionSshInstallFailed": "Remote install failed: {error}",
 	"settings.environmentSwitching": "Probing and connecting to {label}…",
 	"settings.botLivesOn": "Lives on host",
 	"settings.botLivesOnHint":

@@ -159,6 +159,56 @@ async function probeWslArch(options = {}) {
 	return { ok: true, arch, rawArch: res.stdout.trim() };
 }
 
+/** Build POSIX deploy script draining stdin safely on cache hit and atomically moving on install. */
+function buildPosixArtifactDeployScript(installRoot, defaultRootExpr = '"$HOME/.musepi/wsl-runtime"') {
+	const rootExpr = installRoot ? '"$1"' : defaultRootExpr;
+	return [
+		"set -eu",
+		`root=${rootExpr}`,
+		'slot="$2"; expected_sha="$3"; bin_name="$4"',
+		'dest="$root/$slot"',
+		'if [ -x "$dest/$bin_name" ]; then echo "deployed=$dest/$bin_name:cached"; cat >/dev/null; exit 0; fi',
+		'mkdir -p "$root"',
+		'tmp_tar="$root/.upload-$$.tar.gz"',
+		'tmp_dir="$root/.stage-$$"',
+		'cleanup() { rm -rf "$tmp_tar" "$tmp_dir"; }',
+		"trap cleanup EXIT INT TERM",
+		'cat > "$tmp_tar"',
+		'actual_sha="$(sha256sum "$tmp_tar" | cut -d" " -f1)"',
+		'if [ "$actual_sha" != "$expected_sha" ]; then echo "sha256_mismatch:$actual_sha" >&2; exit 70; fi',
+		'mkdir -p "$tmp_dir"',
+		'tar -xzf "$tmp_tar" -C "$tmp_dir"',
+		'if [ ! -f "$tmp_dir/$bin_name" ]; then echo "binary_missing:$bin_name" >&2; exit 71; fi',
+		'chmod +x "$tmp_dir/$bin_name"',
+		'rm -rf "$dest"',
+		'mv "$tmp_dir" "$dest"',
+		'echo "deployed=$dest/$bin_name:installed"',
+	].join("\n");
+}
+
+function parseDeployMarker(stdout, staged) {
+	const line = String(stdout ?? "")
+		.split(/\r?\n/)
+		.map(entry => entry.trim())
+		.find(entry => entry.startsWith("deployed="));
+	if (!line) {
+		return { ok: false, reason: "deploy-failed", error: String(stdout ?? "").trim() || "missing deploy marker" };
+	}
+	const rest = line.slice("deployed=".length);
+	const sep = rest.lastIndexOf(":");
+	const binaryPath = sep >= 0 ? rest.slice(0, sep) : rest;
+	const state = sep >= 0 ? rest.slice(sep + 1) : "installed";
+	return {
+		ok: true,
+		path: binaryPath,
+		version: staged.version,
+		arch: staged.arch,
+		slot: staged.slot,
+		cached: state === "cached",
+		sha256: staged.sha256,
+	};
+}
+
 /**
  * Stream a staged Linux daemon archive into WSL over stdin with SHA-256 verification.
  *
@@ -193,29 +243,7 @@ async function deployWslArtifact(options = {}) {
 			? options.installRoot
 			: "";
 	// Uses positional parameters (`$1`..`$4`) so values never interpolate into shell syntax.
-	const rootExpr = installRoot ? '"$1"' : '"$HOME/.musepi/wsl-runtime"';
-	const script = [
-		"set -eu",
-		`root=${rootExpr}`,
-		'slot="$2"; expected_sha="$3"; bin_name="$4"',
-		'dest="$root/$slot"',
-		'if [ -x "$dest/$bin_name" ]; then echo "deployed=$dest/$bin_name:cached"; cat >/dev/null; exit 0; fi',
-		'mkdir -p "$root"',
-		'tmp_tar="$root/.upload-$$.tar.gz"',
-		'tmp_dir="$root/.stage-$$"',
-		'cleanup() { rm -rf "$tmp_tar" "$tmp_dir"; }',
-		"trap cleanup EXIT INT TERM",
-		'cat > "$tmp_tar"',
-		'actual_sha="$(sha256sum "$tmp_tar" | cut -d" " -f1)"',
-		'if [ "$actual_sha" != "$expected_sha" ]; then echo "sha256_mismatch:$actual_sha" >&2; exit 70; fi',
-		'mkdir -p "$tmp_dir"',
-		'tar -xzf "$tmp_tar" -C "$tmp_dir"',
-		'if [ ! -f "$tmp_dir/$bin_name" ]; then echo "binary_missing:$bin_name" >&2; exit 71; fi',
-		'chmod +x "$tmp_dir/$bin_name"',
-		'rm -rf "$dest"',
-		'mv "$tmp_dir" "$dest"',
-		'echo "deployed=$dest/$bin_name:installed"',
-	].join("\n");
+	const script = buildPosixArtifactDeployScript(installRoot, '"$HOME/.musepi/wsl-runtime"');
 
 	const res = await runWslExec(
 		wslCommand,
@@ -229,32 +257,16 @@ async function deployWslArtifact(options = {}) {
 			error: (res.stderr || res.stdout).trim() || "WSL artifact deploy failed",
 		};
 	}
-	const line = res.stdout
-		.split(/\r?\n/)
-		.map(entry => entry.trim())
-		.find(entry => entry.startsWith("deployed="));
-	if (!line) {
-		return { ok: false, reason: "deploy-failed", error: res.stdout.trim() || "missing deploy marker" };
-	}
-	const rest = line.slice("deployed=".length);
-	const sep = rest.lastIndexOf(":");
-	const binaryPath = sep >= 0 ? rest.slice(0, sep) : rest;
-	const state = sep >= 0 ? rest.slice(sep + 1) : "installed";
-	return {
-		ok: true,
-		path: binaryPath,
-		version: staged.version,
-		arch: staged.arch,
-		slot: staged.slot,
-		cached: state === "cached",
-		sha256: staged.sha256,
-	};
+	return parseDeployMarker(res.stdout, staged);
 }
 
 module.exports = {
 	DEFAULT_VENDOR_DIR,
+	buildPosixArtifactDeployScript,
 	deployWslArtifact,
 	normalizeWslArch,
+	parseDeployMarker,
 	probeWslArch,
 	readStagedWslArtifact,
+	runWslExec,
 };

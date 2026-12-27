@@ -1103,6 +1103,63 @@ describe("P0 SSH bootstrap UI and reverse forwards", () => {
 		}
 	});
 
+	test("offers one-click remote SSH install and re-probes to installed", async () => {
+		let installed = false;
+		const installCalls: Array<{ destination: string; platform?: string | null; arch?: string | null }> = [];
+		(globalThis as { musepiShell?: unknown }).musepiShell = {
+			probeRemoteCapabilities: async () => ({
+				ok: true,
+				platform: "linux",
+				arch: "x86_64",
+				musepi: installed
+					? { installed: true, path: "/home/me/.musepi/runtime/0.8.6-deadbeef/musepi", version: "0.8.6" }
+					: { installed: false },
+				daemonListening: false,
+				docker: null,
+				wsl: null,
+			}),
+			installRemoteMusepi: async (input: {
+				destination: string;
+				platform?: string | null;
+				arch?: string | null;
+			}) => {
+				installCalls.push(input);
+				installed = true;
+				return {
+					ok: true,
+					mode: "tarball",
+					path: "/home/me/.musepi/runtime/0.8.6-deadbeef/musepi",
+					version: "0.8.6",
+					arch: "x64",
+					slot: "0.8.6-deadbeef",
+					cached: false,
+				};
+			},
+			startRemoteMusepiDaemon: async () => ({ ok: true, pid: 1, logPath: "/tmp/x" }),
+		};
+		try {
+			const host = await openSshForm();
+			const hostInput = Array.from(host.querySelectorAll<HTMLInputElement>(".gui-conn-form input.gui-input")).find(
+				input => input.placeholder === t("settings.connectionSshHostPlaceholder"),
+			);
+			setInput(hostInput!, "new-box");
+			await act(async () => {
+				await Bun.sleep(450);
+			});
+			const btn = host.querySelector<HTMLButtonElement>("[data-ssh-install-btn]");
+			expect(btn).not.toBeNull();
+			await act(async () => btn?.click());
+			await act(async () => {
+				await Bun.sleep(450);
+			});
+			expect(installCalls).toEqual([{ destination: "new-box", platform: "linux", arch: "x86_64" }]);
+			expect(host.querySelector("[data-ssh-install-btn]")).toBeNull();
+			expect(host.textContent).toContain("0.8.6");
+		} finally {
+			delete (globalThis as { musepiShell?: unknown }).musepiShell;
+		}
+	});
+
 	test("saves valid loopback reverseForwards from advanced options and rejects malformed lines", async () => {
 		const added: ConnectionTarget[] = [];
 		const host = render({ targets: [localTarget()], onAdd: target => added.push(target) });

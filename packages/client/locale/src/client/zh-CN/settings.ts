@@ -8753,6 +8753,9 @@ export const settings = {
 	"settings.wslDeployFailed": "部署内置运行时到 WSL「{distro}」失败：{error}",
 	"settings.wslCrossDistroPath":
 		"所选路径属于 WSL「{source}」，与目标发行版「{target}」不一致，请改选目标发行版或本地盘路径。",
+	"settings.connectionSshInstallButton": "一键安装到远端",
+	"settings.connectionSshInstalling": "正在安装到远端…",
+	"settings.connectionSshInstallFailed": "远端安装失败：{error}",
 	"settings.environmentSwitching": "正在检测并连接 {label}…",
 	"settings.botLivesOn": "所在主机",
 	"settings.botLivesOnHint":

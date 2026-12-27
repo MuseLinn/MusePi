@@ -534,6 +534,7 @@ export function ConnectionManager({
 	 * re-triggers itself in an infinite loop.
 	 */
 	const lastProbedSshRef = useRef<string | null>(null);
+	const [sshProbeNonce, setSshProbeNonce] = useState(0);
 	const [sshProbe, setSshProbe] = useState<SshProbeState>("idle");
 	const [remoteStart, setRemoteStart] = useState<
 		| { state: "idle" }
@@ -541,10 +542,14 @@ export function ConnectionManager({
 		| { state: "started"; pid: number | null }
 		| { state: "error"; error: string }
 	>({ state: "idle" });
+	const [remoteInstall, setRemoteInstall] = useState<
+		{ state: "idle" } | { state: "installing" } | { state: "error"; error: string }
+	>({ state: "idle" });
 	useEffect(() => {
 		if (!adding || draft.kind !== "ssh") {
 			setSshProbe("idle");
 			setRemoteStart({ state: "idle" });
+			setRemoteInstall({ state: "idle" });
 			lastProbedSshRef.current = null;
 			return;
 		}
@@ -553,12 +558,13 @@ export function ConnectionManager({
 			lastProbedSshRef.current = null;
 			setSshProbe("idle");
 			setRemoteStart({ state: "idle" });
+			setRemoteInstall({ state: "idle" });
 			return;
 		}
 		const bridge = shellBridge();
 		if (!bridge?.probeRemoteCapabilities) return;
 		const daemonPort = Number.parseInt(draft.remotePort, 10) || DEFAULT_DAEMON_PORT;
-		const signature = `${host}|${draft.sshPort.trim()}|${draft.keyPath.trim()}|${draft.proxyJump.trim()}|${daemonPort}`;
+		const signature = `${host}|${draft.sshPort.trim()}|${draft.keyPath.trim()}|${draft.proxyJump.trim()}|${daemonPort}|${sshProbeNonce}`;
 		if (lastProbedSshRef.current === signature) return;
 		let cancelled = false;
 		const timer = setTimeout(() => {
@@ -591,7 +597,44 @@ export function ConnectionManager({
 			cancelled = true;
 			clearTimeout(timer);
 		};
-	}, [adding, draft.kind, draft.sshHost, draft.sshPort, draft.keyPath, draft.proxyJump, draft.remotePort]);
+	}, [
+		adding,
+		draft.kind,
+		draft.sshHost,
+		draft.sshPort,
+		draft.keyPath,
+		draft.proxyJump,
+		draft.remotePort,
+		sshProbeNonce,
+	]);
+
+	const installOnRemote = useCallback(async (): Promise<void> => {
+		const bridge = shellBridge();
+		const host = draft.sshHost.trim();
+		if (!bridge?.installRemoteMusepi || !host || remoteInstall.state === "installing") return;
+		setRemoteInstall({ state: "installing" });
+		try {
+			const res = await bridge.installRemoteMusepi({
+				destination: host,
+				platform: sshProbe !== "idle" && sshProbe !== "checking" && sshProbe.ok ? sshProbe.platform : undefined,
+				arch: sshProbe !== "idle" && sshProbe !== "checking" && sshProbe.ok ? sshProbe.arch : undefined,
+				sshPort: Number.parseInt(draft.sshPort, 10) || undefined,
+				proxyJump: draft.proxyJump.trim() || undefined,
+				keyPath: draft.keyPath.trim() || undefined,
+			});
+			if (!mountedRef.current) return;
+			if (res.ok) {
+				setRemoteInstall({ state: "idle" });
+				lastProbedSshRef.current = null;
+				setSshProbeNonce(n => n + 1);
+			} else {
+				setRemoteInstall({ state: "error", error: res.error || res.reason });
+			}
+		} catch (err) {
+			if (!mountedRef.current) return;
+			setRemoteInstall({ state: "error", error: err instanceof Error ? err.message : String(err) });
+		}
+	}, [draft.sshHost, draft.sshPort, draft.proxyJump, draft.keyPath, remoteInstall.state, sshProbe]);
 
 	const startRemoteDaemon = useCallback(
 		async (musepiPath?: string): Promise<void> => {
@@ -1507,6 +1550,28 @@ export function ConnectionManager({
 															env: formatProbeEnv(sshProbe.platform, sshProbe.arch),
 														})}
 													</p>
+													{shellBridge()?.installRemoteMusepi && (
+														<div className="gui-conn-command-row">
+															<button
+																type="button"
+																className="gui-btn gui-btn-primary"
+																data-ssh-install-btn=""
+																disabled={remoteInstall.state === "installing"}
+																onClick={() => void installOnRemote()}
+															>
+																{remoteInstall.state === "installing"
+																	? t("settings.connectionSshInstalling")
+																	: t("settings.connectionSshInstallButton")}
+															</button>
+														</div>
+													)}
+													{remoteInstall.state === "error" && (
+														<p className="gui-conn-error" role="alert">
+															{t("settings.connectionSshInstallFailed", {
+																error: remoteInstall.error,
+															})}
+														</p>
+													)}
 													<div className="gui-conn-command-row">
 														<code>{remoteInstallCommand()}</code>
 														<button

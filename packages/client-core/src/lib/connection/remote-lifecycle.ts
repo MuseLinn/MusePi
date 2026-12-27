@@ -122,6 +122,20 @@ export interface ShellBridge {
 		proxyJump?: string;
 		keyPath?: string;
 	}): Promise<{ ok: true; pid: number | null; logPath: string } | { ok: false; reason: string; error?: string }>;
+	/** Explicit user-triggered remote install over SSH (tarball stream if bundled for Linux arch, else npm). */
+	installRemoteMusepi?(input: {
+		destination: string;
+		platform?: string | null;
+		arch?: string | null;
+		version?: string;
+		sshPort?: number;
+		proxyJump?: string;
+		keyPath?: string;
+	}): Promise<
+		| { ok: true; mode: "tarball"; path: string; version: string; arch: string; slot: string; cached: boolean }
+		| { ok: true; mode: "npm"; command: string; output: string }
+		| { ok: false; reason: string; error?: string }
+	>;
 	startWslDaemon?(input: {
 		id: string;
 		distro: string;

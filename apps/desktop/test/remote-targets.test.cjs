@@ -1174,4 +1174,77 @@ describe("wsl distro GUID pinning, stdio bridge and explicit install (Orca parit
 		});
 		expect(fs.readFileSync(receivedPath).equals(payload)).toBe(true);
 	});
+
+	it("installs remotely over SSH via tarball stream when bundled for Linux, else falls back to npm", async () => {
+		const crypto = require("node:crypto");
+		const vendorDir = tmpDir();
+		const payload = Buffer.from("ssh-tar-bytes");
+		const sha256 = crypto.createHash("sha256").update(payload).digest("hex");
+		fs.writeFileSync(path.join(vendorDir, "musepi-linux-x64.tar.gz"), payload);
+		fs.writeFileSync(
+			path.join(vendorDir, "manifest.json"),
+			JSON.stringify({
+				artifacts: {
+					x64: { version: "0.8.6", arch: "x64", filename: "musepi-linux-x64.tar.gz", sha256, size: payload.length },
+				},
+			}),
+		);
+		const receivedPath = path.join(tmpDir(), "ssh-received.bin");
+		const slot = `0.8.6-${sha256.slice(0, 8)}`;
+		const tarRes = await targets.installRemoteMusepi({
+			destination: "me@linux-box",
+			platform: "linux",
+			arch: "x86_64",
+			sshPort: 2222,
+			vendorDir,
+			sshCommand: "fake-ssh",
+			spawnImpl: (_cmd, args, opts) => {
+				expect(args).toContain("-p");
+				expect(args).toContain("2222");
+				expect(args.at(-1)).toContain("$HOME/.musepi/runtime");
+				return spawn(
+					process.execPath,
+					[
+						"-e",
+						[
+							'const fs = require("node:fs");',
+							`const out = fs.createWriteStream(${JSON.stringify(receivedPath)});`,
+							"process.stdin.pipe(out);",
+							`out.on("finish", () => { process.stdout.write("deployed=/home/me/.musepi/runtime/${slot}/musepi:installed\\n"); });`,
+						].join("\n"),
+					],
+					opts,
+				);
+			},
+		});
+		expect(tarRes).toEqual({
+			ok: true,
+			mode: "tarball",
+			path: `/home/me/.musepi/runtime/${slot}/musepi`,
+			version: "0.8.6",
+			arch: "x64",
+			slot,
+			cached: false,
+			sha256,
+		});
+		expect(fs.readFileSync(receivedPath).equals(payload)).toBe(true);
+
+		const dir = tmpDir();
+		const npmFakes = useFakes({ ssh: `${LOG_ARGV(dir)} process.stdout.write("added 1 package\\n");` });
+		const npmRes = await targets.installRemoteMusepi({
+			destination: "me@mac-box",
+			platform: "darwin",
+			arch: "arm64",
+			vendorDir,
+			sshCommand: npmFakes.command("ssh"),
+		});
+		expect(npmRes.ok).toBe(true);
+		expect(npmRes.mode).toBe("npm");
+		expect(readArgvLog(dir)[0]).toContain("npm install --prefix");
+
+		expect(await targets.installRemoteMusepi({ destination: "-bad" })).toEqual({
+			ok: false,
+			reason: "invalid-destination",
+		});
+	});
 });

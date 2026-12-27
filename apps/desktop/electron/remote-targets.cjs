@@ -29,7 +29,15 @@ const net = require("node:net");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { buildWslWaitPortArgs, createWslStdioBridge } = require("./wsl-stdio-bridge.cjs");
-const { deployWslArtifact, probeWslArch, readStagedWslArtifact } = require("./wsl-artifact-deploy.cjs");
+const {
+	buildPosixArtifactDeployScript,
+	deployWslArtifact,
+	normalizeWslArch,
+	parseDeployMarker,
+	probeWslArch,
+	readStagedWslArtifact,
+	runWslExec,
+} = require("./wsl-artifact-deploy.cjs");
 
 const SSH_CONNECT_TIMEOUT_MS = 20_000;
 const DAEMON_START_TIMEOUT_MS = 60_000;
@@ -328,7 +336,7 @@ async function probeRemoteCapabilities(input = {}) {
 	const script = [
 		'echo "os=$(uname -s 2>/dev/null || echo unknown)"',
 		'echo "arch=$(uname -m 2>/dev/null || echo unknown)"',
-		'if command -v musepi >/dev/null 2>&1; then mp=$(command -v musepi); mv=$(musepi --version 2>/dev/null | head -n1); echo "musepi=1:$mp:$mv"; elif [ -x "$HOME/.musepi/bin/musepi" ]; then mv=$("$HOME/.musepi/bin/musepi" --version 2>/dev/null | head -n1); echo "musepi=1:$HOME/.musepi/bin/musepi:$mv"; else echo musepi=0; fi',
+		'deployed=$(ls -1t "$HOME/.musepi/runtime"/*/musepi "$HOME/.musepi/wsl-runtime"/*/musepi 2>/dev/null | head -n1 || true); if [ -n "$deployed" ] && [ -x "$deployed" ]; then mv=$("$deployed" --version 2>/dev/null | head -n1); echo "musepi=1:$deployed:$mv"; elif command -v musepi >/dev/null 2>&1; then mp=$(command -v musepi); mv=$(musepi --version 2>/dev/null | head -n1); echo "musepi=1:$mp:$mv"; elif [ -x "$HOME/.musepi/bin/musepi" ]; then mv=$("$HOME/.musepi/bin/musepi" --version 2>/dev/null | head -n1); echo "musepi=1:$HOME/.musepi/bin/musepi:$mv"; elif [ -x "$HOME/.musepi/bin/node_modules/.bin/musepi" ]; then mv=$("$HOME/.musepi/bin/node_modules/.bin/musepi" --version 2>/dev/null | head -n1); echo "musepi=1:$HOME/.musepi/bin/node_modules/.bin/musepi:$mv"; else echo musepi=0; fi',
 		...(daemonPort !== null
 			? [
 					`if (echo >/dev/tcp/127.0.0.1/${daemonPort}) >/dev/null 2>&1; then echo daemon=1; elif command -v ss >/dev/null 2>&1 && ss -tln 2>/dev/null | grep -q ":${daemonPort} "; then echo daemon=1; else echo daemon=0; fi`,
@@ -442,6 +450,16 @@ async function startRemoteMusepiDaemon(input = {}) {
 	return { ok: true, pid, logPath };
 }
 
+function buildRemoteSshBaseArgs(input, connectTimeoutSec = 10) {
+	const args = ["-o", "BatchMode=yes", "-o", `ConnectTimeout=${connectTimeoutSec}`];
+	if (Number.isInteger(input.sshPort) && input.sshPort > 0 && input.sshPort !== 22) {
+		args.push("-p", String(input.sshPort));
+	}
+	if (input.keyPath) args.push("-i", input.keyPath);
+	if (input.proxyJump) args.push("-J", input.proxyJump);
+	return args;
+}
+
 /**
  * Layer 3 of the three-tier SSH bootstrap: explicit, copyable install command
  * shown only after the user chooses to install MusePi on a remote POSIX host.
@@ -454,6 +472,72 @@ function buildRemoteInstallCommand(options = {}) {
 	const version = typeof options.version === "string" && options.version.trim() ? options.version.trim() : null;
 	const pkg = version ? `@musepi/coding-agent@${version}` : "@musepi/coding-agent";
 	return `mkdir -p "${installDir}" && npm install --prefix "${installDir}" --no-save ${posixSingleQuote(pkg)}`;
+}
+
+/**
+ * Explicit user-triggered remote install over SSH (Orca parity: no manual paste).
+ *
+ * When the remote host is Linux and a matching staged tarball exists locally,
+ * streams the archive over SSH stdin with SHA-256 verification and atomic move.
+ * Otherwise falls back to running `buildRemoteInstallCommand()` over SSH.
+ */
+async function installRemoteMusepi(input = {}) {
+	const destination = typeof input.destination === "string" ? input.destination.trim() : "";
+	if (!destination || destination.startsWith("-")) {
+		return { ok: false, reason: "invalid-destination" };
+	}
+	const sshCommand = input.sshCommand ?? "ssh";
+	const spawnOverride = input.spawnImpl ?? spawnImpl;
+	const baseArgs = buildRemoteSshBaseArgs(input, 10);
+
+	const isLinux = typeof input.platform === "string" && input.platform.toLowerCase().includes("linux");
+	const arch = normalizeWslArch(input.arch);
+	if (input.preferBundled !== false && isLinux && arch) {
+		const staged = readStagedWslArtifact({ vendorDir: input.vendorDir, arch });
+		if (staged.available) {
+			const script = buildPosixArtifactDeployScript("", '"$HOME/.musepi/runtime"');
+			const remoteCmd = [
+				"sh",
+				"-c",
+				posixSingleQuote(script),
+				"--",
+				"''",
+				posixSingleQuote(staged.slot),
+				posixSingleQuote(staged.sha256),
+				posixSingleQuote(staged.binaryName),
+			].join(" ");
+			const res = await runWslExec(sshCommand, [...baseArgs, destination, remoteCmd], {
+				stdinFilePath: staged.archivePath,
+				timeoutMs: input.timeoutMs ?? 180_000,
+				spawnImpl: spawnOverride,
+			});
+			if (!res.ok) {
+				const rawError = (res.stderr || res.stdout).trim();
+				if (isWindowsShellError(rawError)) {
+					return { ok: false, reason: "windows-shell", error: rawError };
+				}
+				return {
+					ok: false,
+					reason: res.code === 70 ? "sha256-mismatch" : res.code === 71 ? "binary-missing" : "deploy-failed",
+					error: rawError || "Remote tarball deploy failed",
+				};
+			}
+			const parsed = parseDeployMarker(res.stdout, staged);
+			if (!parsed.ok) return parsed;
+			return { ...parsed, mode: "tarball" };
+		}
+	}
+
+	const cmd = buildRemoteInstallCommand({ version: input.version });
+	const result = await runOnce(sshCommand, [...baseArgs, destination, cmd], input.timeoutMs ?? 180_000);
+	if (!result.ok) {
+		const rawError = (result.stderr || result.stdout).trim();
+		if (isWindowsShellError(rawError)) {
+			return { ok: false, reason: "windows-shell", error: rawError };
+		}
+		return { ok: false, reason: "install-failed", error: rawError || "Remote install failed" };
+	}
+	return { ok: true, mode: "npm", command: cmd, output: result.stdout.trim() };
 }
 
 function spawnOwned(record, file, args) {
@@ -1356,6 +1440,7 @@ module.exports = {
 	detectDocker,
 	execContainer,
 	findFreeLoopbackPort,
+	installRemoteMusepi,
 	installWslMusepi,
 	isWindowsShellError,
 	listContainers,
