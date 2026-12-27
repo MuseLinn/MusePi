@@ -169,6 +169,7 @@ export struct MuseModelsUsage {
 	@Local stagePulse: boolean = false;
 	private stagePulseGen: number = 0;
 	private loadGen: number = 0;
+	private bodyScroller: Scroller = new Scroller();
 	private rpcClient: HarmonyDaemonRpcClient = new HarmonyDaemonRpcClient();
 
 	aboutToAppear(): void {
@@ -189,6 +190,11 @@ export struct MuseModelsUsage {
 	@Monitor('mode')
 	onModeChanged(): void {
 		this.lastError = '';
+		try {
+			this.bodyScroller.scrollTo({ xOffset: 0, yOffset: 0, animation: false });
+		} catch (_e) {
+			// Ignore detached scroller
+		}
 		this.startStageMotion();
 		if (this.connState === 'connected' && this.rpcClient.isConnected()) {
 			void this.loadActiveModeData(false);
@@ -2967,15 +2973,43 @@ export struct MuseModelsUsage {
 		.width('100%')
 	}
 
+	private modePaneTransition(): TransitionEffect {
+		if (this.isReducedMotionEnabled()) {
+			return TransitionEffect.IDENTITY;
+		}
+		return TransitionEffect.asymmetric(
+			TransitionEffect.OPACITY
+				.combine(TransitionEffect.translate({ x: 24 }))
+				.animation({ duration: 240, curve: Curve.FastOutSlowIn }),
+			TransitionEffect.OPACITY
+				.animation({ duration: 120, curve: Curve.EaseOut }),
+		);
+	}
+
 	build() {
-		Scroll() {
-			Column({ space: 16 }) {
+		Scroll(this.bodyScroller) {
+			Stack({ alignContent: Alignment.Top }) {
 				if (this.mode === 'providers') {
-					this.providersBody()
+					Column() {
+						this.providersBody()
+					}
+					.width('100%')
+					.key('mu_mode_providers')
+					.transition(this.modePaneTransition())
 				} else if (this.mode === 'models') {
-					this.modelsBody()
+					Column() {
+						this.modelsBody()
+					}
+					.width('100%')
+					.key('mu_mode_models')
+					.transition(this.modePaneTransition())
 				} else {
-					this.usageBody()
+					Column() {
+						this.usageBody()
+					}
+					.width('100%')
+					.key('mu_mode_usage')
+					.transition(this.modePaneTransition())
 				}
 			}
 			.width('100%')
