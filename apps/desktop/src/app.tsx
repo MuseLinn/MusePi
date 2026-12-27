@@ -2112,14 +2112,19 @@ function AppInner(): ReactNode {
 		return () => window.removeEventListener("musepi-gui-toast", onToast);
 	}, []);
 	// A UI block's collected choice arrives as one message, not one per press:
-	// four options must not start four turns. The block builds the text; the
-	// host only delivers it into the session the user is looking at.
-	const sendUiBlockAnswer = useRef<((text: string) => void) | null>(null);
+	// four options must not start four turns. User decisions travel as a normal
+	// prompt, whereas renderer-originated repair diagnostics go through
+	// `session.uiRepair` (`display: false` custom message) so they never appear
+	// as a synthetic user bubble in Workbench or Bot mode.
+	const sendUiBlockAnswer = useRef<((text: string, repair?: { auto?: boolean; signature?: string }) => void) | null>(
+		null,
+	);
 	useEffect(() => {
 		const onAnswer = (event: Event): void => {
-			const detail = (event as CustomEvent<{ text?: unknown }>).detail;
+			const detail = (event as CustomEvent<{ text?: unknown; repair?: { auto?: boolean; signature?: string } }>)
+				.detail;
 			const text = typeof detail?.text === "string" ? detail.text : "";
-			if (text) sendUiBlockAnswer.current?.(text);
+			if (text) sendUiBlockAnswer.current?.(text, detail?.repair);
 		};
 		window.addEventListener(UI_BLOCK_ANSWER_EVENT, onAnswer);
 		return () => window.removeEventListener(UI_BLOCK_ANSWER_EVENT, onAnswer);
@@ -5659,6 +5664,7 @@ function AppInner(): ReactNode {
 			const hasLiveSession = rpcRef.current !== null && status === "open";
 			const preserve = hasLiveSession && target.id !== activeTargetId;
 			let effectiveTarget = target;
+			let wslToken: string | undefined;
 			setSwitchingTargetId(target.id);
 			if (!preserve) {
 				setDisconnectedByUser(false);
@@ -5718,17 +5724,39 @@ function AppInner(): ReactNode {
 						}
 					}
 					// 1) Pre-flight: verify `musepi` exists inside the target WSL distro.
+					// On explicit user switch, deploy the bundled offline tarball when available.
 					if (distro && bridge?.probeWslMusepi) {
 						const probe = await bridge.probeWslMusepi({ distro });
 						const verdict = evaluateWslProbeOutcome(probe, distro);
 						if (!verdict.ok) {
-							const msg = verdict.installCommand
-								? t("settings.wslMusepiMissing", { distro, cmd: verdict.installCommand })
-								: t("settings.wslProbeFailed", { distro, error: verdict.detail });
-							recordFailure(msg);
-							return false;
+							if (verdict.reason === "musepi-not-installed" && bridge.getWslArtifactStatus && bridge.deployWslArtifact) {
+								const artifact = await bridge.getWslArtifactStatus({ distro }).catch(() => null);
+								if (artifact?.available) {
+									pushActionToast({
+										kind: "info",
+										dedupeKey: `wsl-deploy:${target.id}`,
+										message: t("settings.wslDeploying"),
+									});
+									const deployed = await bridge.deployWslArtifact({ distro });
+									if (!deployed.ok) {
+										recordFailure(
+											t("settings.wslDeployFailed", { distro, error: deployed.error || deployed.reason }),
+										);
+										return false;
+									}
+									wslMusepiPath = deployed.path;
+								}
+							}
+							if (!wslMusepiPath) {
+								const msg = verdict.installCommand
+									? t("settings.wslMusepiMissing", { distro, cmd: verdict.installCommand })
+									: t("settings.wslProbeFailed", { distro, error: verdict.detail });
+								recordFailure(msg);
+								return false;
+							}
+						} else {
+							wslMusepiPath = verdict.path;
 						}
-						wslMusepiPath = verdict.path;
 					}
 
 					// 2) Isolate loopback port away from the Windows local daemon (8300).
@@ -5790,9 +5818,17 @@ function AppInner(): ReactNode {
 							return false;
 						}
 					}
+
+					// 3b) Read the WSL daemon's per-boot `ws.token` strictly in memory (never persisted on the row).
+					if (distro && !effectiveTarget.token && bridge?.readWslDaemonToken) {
+						const tokRes = await bridge.readWslDaemonToken({ distro }).catch(() => null);
+						if (tokRes?.ok && tokRes.token) wslToken = tokRes.token;
+					}
 				}
 
-				const candidateUrls = buildCandidateUrls(effectiveTarget);
+				const candidateUrls = buildCandidateUrls(effectiveTarget).map(candidate =>
+					wslToken ? withWsToken(candidate, wslToken) : candidate,
+				);
 				const reached = await connect(candidateUrls, {
 					verifyTarget: effectiveTarget,
 					preserveOnFailure: preserve,
@@ -7695,13 +7731,30 @@ function AppInner(): ReactNode {
 		[createSession, project, sendPrompt],
 	);
 
-	// A block's answer is delivered into the session on screen, as an ordinary
-	// user turn: the agent reads it like a message, because that is what it is.
+	// A block's answer is delivered into the session on screen: user choices
+	// travel as an ordinary prompt, whereas UI-block repair diagnostics go over
+	// `session.uiRepair` so the daemon delivers a hidden (`display: false`)
+	// custom message with signature deduplication instead of a user bubble.
 	useEffect(() => {
-		sendUiBlockAnswer.current = (text: string): void => {
+		sendUiBlockAnswer.current = (text: string, repair?: { auto?: boolean; signature?: string }): void => {
+			if (repair) {
+				const client = rpcRef.current;
+				if (!client || !selectedId) return;
+				void client
+					.request("session.uiRepair", {
+						sessionId: selectedId,
+						text,
+						auto: repair.auto,
+						signature: repair.signature,
+					})
+					.catch(err => {
+						console.error("[ui-block] repair failed:", err);
+					});
+				return;
+			}
 			void sendPrompt(text);
 		};
-	}, [sendPrompt]);
+	}, [selectedId, sendPrompt]);
 
 	/** Creation flow: open a chat session under the given agentPreset
 	 *  (creation contexts pass "creator") and send the first prompt right
