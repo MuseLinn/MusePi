@@ -10,6 +10,7 @@ import {
 	type SessionEngineResponse,
 	WorkbenchEngineSwitcher,
 } from "../src/components/composer/WorkbenchEngineSwitcher";
+import { WorkbenchLocalModelCapsule } from "../src/components/composer/WorkbenchLocalModelCapsule";
 import type { RpcClient } from "../src/lib/rpc";
 import { BotSettingsDialog } from "../src/plugins/bot-lane/settings";
 import { ACP_QUICK_PRESETS, LocalAgentsPane } from "../src/plugins/ui-settings-models/local-agents";
@@ -794,5 +795,193 @@ describe("WorkbenchEngineSwitcher cold load and inner scroll contract", () => {
 		});
 		await flush(2);
 		expect(listCalls).toBe(1);
+	});
+});
+
+describe("WorkbenchLocalModelCapsule", () => {
+	it("lists enumerated external runtime models in empty Workbench state and emits local:<id>/<model>", async () => {
+		const emitted: string[] = [];
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "localAgents.list") {
+					return [
+						{
+							id: "opencode",
+							name: "OpenCode",
+							kind: "acp",
+							detected: true,
+							loginState: true,
+							drivable: true,
+							modelsCapable: true,
+							models: [
+								{ id: "anthropic/claude-sonnet-4", label: "Claude Sonnet 4" },
+								{ id: "openai/gpt-5", label: "GPT-5" },
+							],
+						},
+					];
+				}
+				return {};
+			},
+			addEventListener: () => () => {},
+		} as unknown as RpcClient;
+
+		const host = await mount(
+			<WorkbenchLocalModelCapsule
+				rpc={rpc}
+				sessionId={null}
+				engine="local:opencode"
+				onEngineChange={next => emitted.push(next)}
+			/>,
+		);
+		await flush(3);
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>("[data-workbench-local-model-trigger]")?.click();
+		});
+		await flush(2);
+
+		const popover = document.body.querySelector("[data-workbench-local-model-popover]");
+		expect(popover).not.toBeNull();
+		const sonnetBtn = popover?.querySelector<HTMLButtonElement>(
+			"[data-workbench-local-model-option='local:opencode/anthropic/claude-sonnet-4']",
+		);
+		expect(sonnetBtn).not.toBeNull();
+		await act(async () => {
+			sonnetBtn?.click();
+		});
+		expect(emitted).toEqual(["local:opencode/anthropic/claude-sonnet-4"]);
+	});
+
+	it("calls session.setEngine when unlocked and stays read-only when locked", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params?: unknown) => {
+				calls.push({ method, params });
+				if (method === "session.getEngine") {
+					return {
+						ok: true,
+						sessionId: "sess-acp-1",
+						engine: "local:opencode",
+						localAgent: {
+							route: "local:opencode",
+							engineId: "opencode",
+							bindingId: "opencode",
+							name: "OpenCode",
+							kind: "acp",
+							driver: "acp",
+							capabilities: { streaming: true, tools: true, mcp: true, models: true, modes: true, effort: true },
+							availableModels: [{ id: "openai/gpt-5", label: "GPT-5" }],
+							connected: true,
+						},
+					} satisfies SessionEngineResponse;
+				}
+				if (method === "localAgents.list") {
+					return [
+						{
+							id: "opencode",
+							name: "OpenCode",
+							kind: "acp",
+							detected: true,
+							loginState: true,
+							drivable: true,
+							models: [{ id: "openai/gpt-5", label: "GPT-5" }],
+						},
+					];
+				}
+				if (method === "session.setEngine") {
+					const route = (params as { engine?: string })?.engine ?? "local:opencode";
+					return {
+						ok: true,
+						sessionId: "sess-acp-1",
+						engine: route,
+						localAgent: {
+							route,
+							engineId: "opencode",
+							bindingId: "opencode",
+							name: "OpenCode",
+							kind: "acp",
+							driver: "acp",
+							modelId: "openai/gpt-5",
+							capabilities: { streaming: true, tools: true, mcp: true, models: true, modes: true, effort: true },
+							connected: true,
+						},
+					} satisfies SessionEngineResponse;
+				}
+				return {};
+			},
+			addEventListener: () => () => {},
+		} as unknown as RpcClient;
+
+		const host = await mount(<WorkbenchLocalModelCapsule rpc={rpc} sessionId="sess-acp-1" hasMessages={false} />);
+		await flush(3);
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>("[data-workbench-local-model-trigger]")?.click();
+		});
+		await flush(2);
+		await act(async () => {
+			document.body
+				.querySelector<HTMLButtonElement>("[data-workbench-local-model-option='local:opencode/openai/gpt-5']")
+				?.click();
+		});
+		await flush(2);
+		expect(
+			calls.some(
+				c =>
+					c.method === "session.setEngine" &&
+					(c.params as { engine?: string })?.engine === "local:opencode/openai/gpt-5",
+			),
+		).toBe(true);
+
+		const lockedCalls = calls.length;
+		const lockedHost = await mount(<WorkbenchLocalModelCapsule rpc={rpc} sessionId="sess-acp-1" hasMessages />);
+		await flush(3);
+		expect(lockedHost.querySelector("[data-workbench-local-model-capsule]")?.getAttribute("data-locked")).toBe(
+			"true",
+		);
+		await act(async () => {
+			lockedHost.querySelector<HTMLButtonElement>("[data-workbench-local-model-trigger]")?.click();
+		});
+		await flush(2);
+		await act(async () => {
+			document.body
+				.querySelector<HTMLButtonElement>("[data-workbench-local-model-option='local:opencode/openai/gpt-5']")
+				?.click();
+		});
+		await flush(2);
+		expect(calls.slice(lockedCalls).some(c => c.method === "session.setEngine")).toBe(false);
+	});
+
+	it("renders nothing for native sessions and shows honest fallback when no models are returned", async () => {
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "localAgents.list") {
+					return [
+						{
+							id: "goose",
+							name: "Goose",
+							kind: "acp",
+							detected: true,
+							loginState: true,
+							drivable: true,
+							models: [],
+						},
+					];
+				}
+				return {};
+			},
+			addEventListener: () => () => {},
+		} as unknown as RpcClient;
+
+		const nativeHost = await mount(<WorkbenchLocalModelCapsule rpc={rpc} sessionId={null} engine="native" />);
+		expect(nativeHost.querySelector("[data-workbench-local-model-capsule]")).toBeNull();
+
+		const emptyHost = await mount(<WorkbenchLocalModelCapsule rpc={rpc} sessionId={null} engine="local:goose" />);
+		await flush(3);
+		await act(async () => {
+			emptyHost.querySelector<HTMLButtonElement>("[data-workbench-local-model-trigger]")?.click();
+		});
+		await flush(2);
+		const text = document.body.querySelector("[data-workbench-local-model-popover]")?.textContent ?? "";
+		expect(text).toContain("Engine default (CLI default)");
+		expect(text).toContain("No model list found");
 	});
 });

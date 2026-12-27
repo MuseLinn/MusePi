@@ -529,6 +529,7 @@ export const agents = {
 	"agents.workbenchEngineKindCodex": "Codex",
 	"agents.workbenchEngineKindClaude": "Claude",
 	"agents.workbenchEngineConnected": "Connected",
+	"agents.workbenchEngineModelLabel": "Runtime model",
 	"agents.workbenchEngineManagedModel": "Model managed by runtime",
 	"agents.acpCapTools": "Tools",
 	"agents.acpCapMcp": "MCP",

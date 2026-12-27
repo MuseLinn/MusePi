@@ -45,6 +45,7 @@ import {
 } from "react";
 import { registerHostModule } from "../lib/host-modules";
 import { WorkbenchEngineSwitcher } from "./composer/WorkbenchEngineSwitcher";
+import { WorkbenchLocalModelCapsule } from "./composer/WorkbenchLocalModelCapsule";
 
 type HeroComposerProps = ComponentProps<typeof HeroComposer>;
 type SlotHostProps = ComponentProps<NonNullable<SessionComposerProps["slotHost"]>>;
@@ -172,6 +173,12 @@ export function Composer(props: ComposerProps): ReactNode {
 				return (
 					<>
 						<WorkbenchEngineSwitcher
+							rpc={slotProps.rpc}
+							sessionId={slotProps.sessionId ?? null}
+							hasMessages={hasMessages}
+							onStartNewSession={onStartNewSessionWithEngine}
+						/>
+						<WorkbenchLocalModelCapsule
 							rpc={slotProps.rpc}
 							sessionId={slotProps.sessionId ?? null}
 							hasMessages={hasMessages}
@@ -332,6 +339,16 @@ export function Composer(props: ComposerProps): ReactNode {
 							{...(innerProps as HeroComposerProps)}
 							{...handoff}
 							externalEngine={externalEngine}
+							externalModelSlot={
+								externalEngine ? (
+									<WorkbenchLocalModelCapsule
+										rpc={props.rpc}
+										sessionId={null}
+										engine={externalEngine}
+										onEngineChange={next => onPendingEngineChange?.(next)}
+									/>
+								) : undefined
+							}
 							slotHost={workbenchSlotHost}
 						/>
 					) : (

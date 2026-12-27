@@ -529,6 +529,7 @@ export const agents = {
 	"agents.workbenchEngineKindCodex": "Codex",
 	"agents.workbenchEngineKindClaude": "Claude",
 	"agents.workbenchEngineConnected": "已连接",
+	"agents.workbenchEngineModelLabel": "引擎模型",
 	"agents.workbenchEngineManagedModel": "由运行时管理模型",
 	"agents.acpCapTools": "工具",
 	"agents.acpCapMcp": "MCP",
