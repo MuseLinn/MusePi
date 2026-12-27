@@ -18,6 +18,8 @@ export interface ClientBridgeCapabilities {
 	terminal?: boolean;
 	/** Client implements `session/request_permission`. */
 	requestPermission?: boolean;
+	/** Client implements `elicitation/create` (form/url interactive prompts). */
+	elicitation?: boolean;
 }
 
 export interface ClientBridgePermissionToolCall {
@@ -70,6 +72,44 @@ export interface ClientBridgeCreateTerminalParams {
 	outputByteLimit?: number;
 }
 
+export type ClientBridgeElicitationValue = string | number | boolean | string[];
+
+export interface ClientBridgeElicitationPropertySchema extends Record<string, unknown> {
+	type: string;
+	title?: string;
+	description?: string;
+}
+
+export type ClientBridgeElicitationRequest =
+	| {
+			mode: "form";
+			sessionId: string;
+			message: string;
+			requestedSchema: {
+				type: "object";
+				properties: Record<string, ClientBridgeElicitationPropertySchema>;
+				required?: string[];
+			};
+	  }
+	| { mode: "url"; sessionId: string; message: string; url: string; elicitationId: string }
+	| {
+			mode: string;
+			sessionId: string;
+			message: string;
+			requestedSchema?: {
+				type: "object";
+				properties: Record<string, ClientBridgeElicitationPropertySchema>;
+				required?: string[];
+			};
+			url?: string;
+			elicitationId?: string;
+	  };
+
+export type ClientBridgeElicitationResponse =
+	| { action: "accept"; content: Record<string, ClientBridgeElicitationValue> }
+	| { action: "decline" | "cancel"; content?: never }
+	| { action: string; content?: Record<string, ClientBridgeElicitationValue> };
+
 export interface ClientBridge {
 	readonly capabilities: ClientBridgeCapabilities;
 	/** ACP v1 clients cannot show server-initiated turns as busy after prompt response. */
@@ -82,4 +122,8 @@ export interface ClientBridge {
 		options: ClientBridgePermissionOption[],
 		signal?: AbortSignal,
 	): Promise<ClientBridgePermissionOutcome>;
+	requestElicitation?(
+		request: ClientBridgeElicitationRequest,
+		signal?: AbortSignal,
+	): Promise<ClientBridgeElicitationResponse>;
 }

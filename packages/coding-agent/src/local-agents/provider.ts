@@ -23,9 +23,10 @@ import {
 	registerCustomApi,
 	type SimpleStreamOptions,
 } from "@musepi/pi-ai";
-import type { SessionNotification } from "@musepi/pi-utils/acp";
+import type { PlanEntry, SessionNotification, ToolCall, ToolCallContent, ToolCallUpdate } from "@musepi/pi-utils/acp";
 import type { ClientBridge } from "../session/client-bridge";
 import type { ToolSession } from "../tools";
+import { type AcpDialect, resolveAcpDialect } from "./acp-dialect";
 import { type AcpAgentSpec, AcpDriver, AcpDriverError, type AcpMcpServerSpec } from "./acp-driver";
 import { defaultAcpSharedServerPool, type SharedAcpRetireMatch } from "./acp-shared-server";
 import { ClaudeDriver } from "./claude-driver";
@@ -86,6 +87,30 @@ export function localAgentModel(engineId: string, name?: string): Model<typeof L
 	} as unknown as Model<typeof LOCAL_ACP_API>;
 }
 
+/** Read-only tool lifecycle events forwarded from a remote ACP agent to the GUI/journal. */
+export type RemoteLocalAgentEvent =
+	| {
+			type: "tool_execution_start";
+			toolCallId: string;
+			toolName: string;
+			args: Record<string, unknown>;
+			intent?: string;
+	  }
+	| {
+			type: "tool_execution_update";
+			toolCallId: string;
+			toolName: string;
+			args: Record<string, unknown>;
+			partialResult: { content: Array<{ type: "text"; text: string }>; details?: Record<string, unknown> };
+	  }
+	| {
+			type: "tool_execution_end";
+			toolCallId: string;
+			toolName: string;
+			result: { content: Array<{ type: "text"; text: string }>; details?: Record<string, unknown> };
+			isError: boolean;
+	  };
+
 /** Everything the stream needs to drive one bound engine for one session. */
 export interface LocalDriverDeps {
 	/** Resolve an engine id to its spawn spec (registry or custom entry). */
@@ -99,8 +124,14 @@ export interface LocalDriverDeps {
 	 *  entry. Matches `SimpleStreamOptions.sessionId` (AgentSession sets it
 	 *  to the manager's session id); absent falls back to `session`. */
 	sessionId?: string;
-	/** Session ClientBridge for permission requests (approval pipeline). */
+	/** Session ClientBridge for permission/elicitation requests (approval pipeline). */
 	permissionBridge?: ClientBridge;
+	/** Forward read-only remote tool/plan updates to the host wire/journal stream. */
+	onRemoteEvent?(event: RemoteLocalAgentEvent): void;
+	/** Read a previously persisted remote ACP session id for `session/load` resume. */
+	readPersistedSession?(engineId: string): { sessionId: string; cwd: string } | undefined;
+	/** Persist the bound remote ACP session id so daemon restarts / idle evictions can resume it. */
+	savePersistedSession?(info: { engineId: string; sessionId: string; cwd: string }): void;
 	/** Additional eligible HTTP/SSE MCP servers to forward to ACP sessions. */
 	extraMcpServers?(): AcpMcpServerSpec[];
 	/** MCP bridge factory override (tests). */
@@ -387,12 +418,24 @@ function streamLocalAcp(
 							MUSEPI_MCP_TOKEN: pendingBridge.token,
 						}
 					: {};
+				const dialect = kind !== "codex" && kind !== "claude" ? resolveAcpDialect(engineId) : undefined;
+				const effectiveCwd = spec.cwd ?? process.cwd();
+				const persisted = kind !== "codex" && kind !== "claude" ? deps.readPersistedSession?.(engineId) : undefined;
+				const resumeSessionId =
+					!spec.resumeSessionId && persisted && persisted.cwd === effectiveCwd && persisted.sessionId.trim()
+						? persisted.sessionId.trim()
+						: spec.resumeSessionId;
+				const mergedEnv =
+					dialect?.defaultEnv || spec.env || pendingBridge
+						? { ...(dialect?.defaultEnv ?? {}), ...(spec.env ?? {}), ...bridgeEnv }
+						: undefined;
 				const fullSpec: AcpAgentSpec = {
 					...spec,
 					command: executable,
-					...(spec.env || pendingBridge ? { env: { ...(spec.env ?? {}), ...bridgeEnv } } : {}),
+					...(mergedEnv ? { env: mergedEnv } : {}),
 					...(mcpServers.length > 0 ? { mcpServers } : {}),
 					...(spec.systemPrompt || systemPrompt ? { systemPrompt: spec.systemPrompt ?? systemPrompt } : {}),
+					...(resumeSessionId ? { resumeSessionId } : {}),
 				};
 				const sink: { current?: (update: SessionNotification) => void } = {};
 				const driverHooks = {
@@ -431,7 +474,14 @@ function streamLocalAcp(
 				stream.end();
 				return;
 			}
-			if (!live.driver.sessionId) await live.driver.start({ signal: options?.signal });
+			if (!live.driver.sessionId) {
+				const started = await live.driver.start({ signal: options?.signal });
+				const kind = deps.resolveKind?.(engineId);
+				if (started.sessionId && kind !== "codex" && kind !== "claude") {
+					const specCwd = deps.resolveSpec(engineId)?.cwd ?? process.cwd();
+					deps.savePersistedSession?.({ engineId, sessionId: started.sessionId, cwd: specCwd });
+				}
+			}
 			if (options?.signal?.aborted) {
 				stream.push({
 					type: "error",
@@ -446,9 +496,17 @@ function streamLocalAcp(
 				void live?.driver.cancel();
 			};
 			options?.signal?.addEventListener("abort", onAbort, { once: true });
-			const accounting: { firstContentAt?: number } = {};
+			const turnDialect = resolveAcpDialect(engineId);
+			const accounting: TurnAccounting = {
+				toolCalls: new Map(),
+				planCallId: `acp-plan-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+				planStarted: false,
+				onRemoteEvent: deps.onRemoteEvent,
+				dialect: turnDialect,
+			};
 			const startedAt = performance.now();
 			live.setSink?.(update => applyUpdate(assistant, stream, update, accounting, model));
+			let turnAborted = false;
 			try {
 				const text = lastUserText(context);
 				const result = await live.driver.prompt(text, {
@@ -467,6 +525,7 @@ function streamLocalAcp(
 					assistant.ttft = Math.max(0, Math.min(durationMs, Math.round(accounting.firstContentAt - startedAt)));
 				}
 				if (result.stopReason === "cancelled" || options?.signal?.aborted) {
+					turnAborted = true;
 					assistant.stopReason = "aborted";
 					assistant.errorMessage = "aborted";
 					stream.push({
@@ -482,6 +541,7 @@ function streamLocalAcp(
 					} as AssistantMessageEvent);
 				}
 			} finally {
+				settleOpenRemoteToolCalls(accounting, turnAborted || options?.signal?.aborted === true);
 				live.setSink?.(undefined);
 				options?.signal?.removeEventListener("abort", onAbort);
 			}
@@ -509,9 +569,249 @@ function streamLocalAcp(
 	return stream;
 }
 
+interface TrackedRemoteToolCall {
+	toolCallId: string;
+	toolName: string;
+	args: Record<string, unknown>;
+	intent?: string;
+	ended: boolean;
+	lastText: string;
+	lastDetails?: Record<string, unknown>;
+}
+
 interface TurnAccounting {
 	/** `performance.now()` when the first content-bearing update arrived. */
 	firstContentAt?: number;
+	toolCalls?: Map<string, TrackedRemoteToolCall>;
+	planCallId?: string;
+	planStarted?: boolean;
+	lastPlanText?: string;
+	lastPlanDetails?: Record<string, unknown>;
+	onRemoteEvent?: (event: RemoteLocalAgentEvent) => void;
+	dialect?: AcpDialect;
+}
+
+function formatRemoteToolName(kind: string | null | undefined, title: string | null | undefined): string {
+	switch (kind) {
+		case "read":
+			return "read";
+		case "edit":
+			return "edit";
+		case "execute":
+			return "bash";
+		case "search":
+			return "grep";
+		case "fetch":
+			return "web_fetch";
+		default: {
+			const trimmed = title?.trim();
+			if (!trimmed) return "acp_tool";
+			return trimmed.length > 48 ? `${trimmed.slice(0, 48)}…` : trimmed;
+		}
+	}
+}
+
+function buildRemoteToolArgs(update: ToolCall | ToolCallUpdate): Record<string, unknown> {
+	const args: Record<string, unknown> = {};
+	if (update.rawInput && typeof update.rawInput === "object" && !Array.isArray(update.rawInput)) {
+		Object.assign(args, update.rawInput as Record<string, unknown>);
+	} else if (typeof update.rawInput === "string" && update.rawInput.trim()) {
+		args.input = update.rawInput;
+	}
+	if (Array.isArray(update.locations) && update.locations.length > 0 && args.path === undefined) {
+		const firstPath = update.locations[0]?.path;
+		if (firstPath) args.path = firstPath;
+	}
+	if (typeof update.title === "string" && update.title.trim() && args.title === undefined) {
+		args.title = update.title.trim();
+	}
+	return args;
+}
+
+function formatToolCallContent(items: readonly ToolCallContent[] | null | undefined): string {
+	if (!Array.isArray(items) || items.length === 0) return "";
+	const parts: string[] = [];
+	for (const item of items) {
+		if (!item || typeof item !== "object") continue;
+		if (item.type === "content" && item.content?.type === "text" && typeof item.content.text === "string") {
+			if (item.content.text) parts.push(item.content.text);
+		} else if (item.type === "diff" && typeof item.path === "string") {
+			parts.push(`diff: ${item.path}`);
+		} else if (item.type === "terminal" && typeof item.terminalId === "string") {
+			parts.push(`terminal: ${item.terminalId}`);
+		}
+	}
+	return parts.join("\n");
+}
+
+function formatRemoteToolResult(update: ToolCall | ToolCallUpdate): {
+	text: string;
+	details?: Record<string, unknown>;
+} {
+	const contentText = formatToolCallContent(update.content);
+	const rawOutput = update.rawOutput;
+	let rawText = "";
+	let details: Record<string, unknown> | undefined;
+	if (typeof rawOutput === "string") {
+		rawText = rawOutput;
+	} else if (rawOutput && typeof rawOutput === "object" && !Array.isArray(rawOutput)) {
+		const rec = rawOutput as Record<string, unknown>;
+		const stdout = typeof rec.stdout === "string" ? rec.stdout : "";
+		const stderr = typeof rec.stderr === "string" ? rec.stderr : "";
+		const exitCode =
+			typeof rec.exitCode === "number"
+				? rec.exitCode
+				: typeof rec.exit_code === "number"
+					? rec.exit_code
+					: undefined;
+		const combined = [stdout, stderr].filter(Boolean).join("\n");
+		rawText = combined || (typeof rec.output_for_prompt === "string" ? rec.output_for_prompt : "");
+		if (exitCode !== undefined || stdout || stderr) {
+			details = {
+				...(exitCode !== undefined ? { exitCode } : {}),
+				...(stdout ? { stdout } : {}),
+				...(stderr ? { stderr } : {}),
+			};
+		}
+	}
+	const text = contentText || rawText;
+	return { text, ...(details ? { details } : {}) };
+}
+
+function forwardRemoteToolUpdate(raw: ToolCall | ToolCallUpdate, accounting: TurnAccounting): void {
+	const emit = accounting.onRemoteEvent;
+	const map = accounting.toolCalls;
+	if (!emit || !map) return;
+	const normalized = accounting.dialect?.normalizeToolUpdate ? accounting.dialect.normalizeToolUpdate(raw) : raw;
+	const toolCallId = typeof normalized.toolCallId === "string" ? normalized.toolCallId.trim() : "";
+	if (!toolCallId) return;
+
+	let tracked = map.get(toolCallId);
+	if (!tracked) {
+		const toolName = formatRemoteToolName(normalized.kind, normalized.title);
+		const args = buildRemoteToolArgs(normalized);
+		const intent =
+			typeof normalized.title === "string" && normalized.title.trim() ? normalized.title.trim() : undefined;
+		tracked = { toolCallId, toolName, args, ...(intent ? { intent } : {}), ended: false, lastText: "" };
+		map.set(toolCallId, tracked);
+		emit({
+			type: "tool_execution_start",
+			toolCallId,
+			toolName,
+			args,
+			...(intent ? { intent } : {}),
+		});
+	} else if (normalized.rawInput !== undefined) {
+		Object.assign(tracked.args, buildRemoteToolArgs(normalized));
+	}
+
+	const { text, details } = formatRemoteToolResult(normalized);
+	if (text) tracked.lastText = text;
+	if (details) tracked.lastDetails = details;
+
+	const status = normalized.status;
+	if (status === "completed" || status === "failed") {
+		if (tracked.ended) return;
+		tracked.ended = true;
+		emit({
+			type: "tool_execution_end",
+			toolCallId,
+			toolName: tracked.toolName,
+			result: {
+				content: tracked.lastText ? [{ type: "text", text: tracked.lastText }] : [],
+				...(tracked.lastDetails ? { details: tracked.lastDetails } : {}),
+			},
+			isError: status === "failed",
+		});
+	} else if (text || details) {
+		emit({
+			type: "tool_execution_update",
+			toolCallId,
+			toolName: tracked.toolName,
+			args: tracked.args,
+			partialResult: {
+				content: tracked.lastText ? [{ type: "text", text: tracked.lastText }] : [],
+				...(tracked.lastDetails ? { details: tracked.lastDetails } : {}),
+			},
+		});
+	}
+}
+
+function forwardRemotePlan(entries: readonly PlanEntry[], accounting: TurnAccounting): void {
+	const emit = accounting.onRemoteEvent;
+	const planCallId = accounting.planCallId;
+	if (!emit || !planCallId || !Array.isArray(entries) || entries.length === 0) return;
+	const tasks = entries.map((entry, idx) => ({
+		id: `plan-${idx + 1}`,
+		content: entry.content,
+		status: entry.status,
+		...(entry.priority ? { priority: entry.priority } : {}),
+	}));
+	const details: Record<string, unknown> = {
+		phases: [{ id: "acp-plan", name: "Plan", tasks }],
+	};
+	const text = entries
+		.map(entry => {
+			const mark = entry.status === "completed" ? "[x]" : entry.status === "in_progress" ? "[-]" : "[ ]";
+			return `${mark} ${entry.content}`;
+		})
+		.join("\n");
+	accounting.lastPlanText = text;
+	accounting.lastPlanDetails = details;
+	if (!accounting.planStarted) {
+		accounting.planStarted = true;
+		emit({
+			type: "tool_execution_start",
+			toolCallId: planCallId,
+			toolName: "todo_write",
+			args: { ops: [] },
+			intent: "Plan",
+		});
+	}
+	emit({
+		type: "tool_execution_update",
+		toolCallId: planCallId,
+		toolName: "todo_write",
+		args: { ops: [] },
+		partialResult: {
+			content: [{ type: "text", text }],
+			details,
+		},
+	});
+}
+
+function settleOpenRemoteToolCalls(accounting: TurnAccounting, isAborted: boolean): void {
+	const emit = accounting.onRemoteEvent;
+	if (!emit) return;
+	if (accounting.toolCalls) {
+		for (const tracked of accounting.toolCalls.values()) {
+			if (tracked.ended) continue;
+			tracked.ended = true;
+			emit({
+				type: "tool_execution_end",
+				toolCallId: tracked.toolCallId,
+				toolName: tracked.toolName,
+				result: {
+					content: tracked.lastText ? [{ type: "text", text: tracked.lastText }] : [],
+					...(tracked.lastDetails ? { details: tracked.lastDetails } : {}),
+				},
+				isError: isAborted,
+			});
+		}
+	}
+	if (accounting.planStarted && accounting.planCallId) {
+		accounting.planStarted = false;
+		emit({
+			type: "tool_execution_end",
+			toolCallId: accounting.planCallId,
+			toolName: "todo_write",
+			result: {
+				content: accounting.lastPlanText ? [{ type: "text", text: accounting.lastPlanText }] : [],
+				...(accounting.lastPlanDetails ? { details: accounting.lastPlanDetails } : {}),
+			},
+			isError: isAborted,
+		});
+	}
 }
 
 /** Fold one ACP sessionUpdate into the assistant message + stream events. */
@@ -526,6 +826,7 @@ function applyUpdate(
 		| {
 				sessionUpdate?: string;
 				content?: { text?: string };
+				entries?: PlanEntry[];
 				size?: unknown;
 				used?: unknown;
 				cost?: unknown;
@@ -538,6 +839,12 @@ function applyUpdate(
 	}
 	if (kind === "tool_call" || kind === "tool_call_update") {
 		if (accounting.firstContentAt === undefined) accounting.firstContentAt = performance.now();
+		forwardRemoteToolUpdate(value as unknown as ToolCall | ToolCallUpdate, accounting);
+		return;
+	}
+	if (kind === "plan" && Array.isArray(value?.entries)) {
+		if (accounting.firstContentAt === undefined) accounting.firstContentAt = performance.now();
+		forwardRemotePlan(value.entries, accounting);
 		return;
 	}
 	if (kind === "agent_message_chunk" && typeof value?.content?.text === "string") {

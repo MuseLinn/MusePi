@@ -22,6 +22,8 @@ import { isAbsolute } from "node:path";
 import {
 	type Client,
 	ClientSideConnection,
+	type CreateElicitationRequest,
+	type CreateElicitationResponse,
 	type InitializeResponse,
 	ndJsonStream,
 	type RequestPermissionRequest,
@@ -69,6 +71,7 @@ export interface SharedAcpInitializeInfo {
 export interface SharedAcpSessionHandlers {
 	onUpdate(params: SessionNotification): void;
 	onPermissionRequest(params: RequestPermissionRequest): Promise<RequestPermissionResponse>;
+	onElicitationRequest?(params: CreateElicitationRequest): Promise<CreateElicitationResponse>;
 }
 
 export interface SharedAcpLease {
@@ -247,6 +250,7 @@ class SharedAcpServer {
 		const client: Client = {
 			sessionUpdate: update => this.routeUpdate(update),
 			requestPermission: req => this.routePermission(req),
+			unstable_createElicitation: req => this.routeElicitation(req),
 		};
 		this.connection = new ClientSideConnection(() => client, stream);
 		void proc.exited.finally(() => {
@@ -279,6 +283,7 @@ class SharedAcpServer {
 				clientCapabilities: {
 					fs: { readTextFile: false, writeTextFile: false },
 					terminal: false,
+					elicitation: { form: {}, url: {} },
 				},
 				clientInfo: { name: "musepi-local-agent-driver", version: "1" },
 			} as never),
@@ -345,6 +350,15 @@ class SharedAcpServer {
 			return { outcome: { outcome: "cancelled" } } as never;
 		}
 		return handler.onPermissionRequest(params);
+	}
+
+	private async routeElicitation(params: CreateElicitationRequest): Promise<CreateElicitationResponse> {
+		const sessionId = typeof params.sessionId === "string" ? params.sessionId : "";
+		const handler = sessionId ? this.sessions.get(sessionId) : undefined;
+		if (!handler?.onElicitationRequest) {
+			return { action: "decline" };
+		}
+		return handler.onElicitationRequest(params);
 	}
 
 	private sweepEarly(): void {

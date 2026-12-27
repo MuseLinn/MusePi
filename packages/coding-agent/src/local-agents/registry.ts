@@ -57,6 +57,8 @@ export interface LocalAgentEngine {
 	 *  Native entries leave this unset — their drivers insert their own
 	 *  protocol flags. */
 	args?: readonly string[];
+	/** Default launch env merged under profile/user overrides (e.g. OpenCode 1.x question-tool guard). */
+	env?: Readonly<Record<string, string>>;
 	/** Extra args for the version probe (`--version` by default). */
 	versionArgs?: readonly string[];
 	/** CLI subcommand that lists concrete model ids (acp kinds whose CLI
@@ -219,6 +221,9 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		command: "opencode",
 		signIn: "opencode auth login",
 		args: ["acp"],
+		// 1.x cannot answer ACP question prompts; 2.x ignores this guard and
+		// negotiates form elicitation support normally.
+		env: { OPENCODE_CLIENT: "acp", OPENCODE_ENABLE_QUESTION_TOOL: "false" },
 		// `opencode --version` → "opencode v2.4.6" (verified).
 		// 2.x keeps its login in `<data dir>/opencode.db` table `credential`
 		// (dsbot probeOpenCodeAuth); only 1.x databases/absent DBs fall back to

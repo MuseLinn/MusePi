@@ -5783,11 +5783,15 @@ export class DaemonSessionHost {
 				const engine = builtinLocalAgent(ref.engineId);
 				if (!engine) return undefined;
 				const profile = profileFor(id);
+				const mergedEnv =
+					engine.env || profile
+						? { ...(engine.env ?? {}), ...(profile ? profileEnvFor(engine.id, profile.configDir) : {}) }
+						: undefined;
 				return {
 					id: engine.id,
 					command: engine.command,
 					args: profile ? profileSpawnArgs(engine.id, profile.configDir, engine.args) : engine.args,
-					...(profile ? { env: profileEnvFor(engine.id, profile.configDir) } : {}),
+					...(mergedEnv ? { env: mergedEnv } : {}),
 					cwd: opts.cwd,
 					...(additionalDirectories.length > 0 ? { additionalDirectories } : {}),
 					...(selectedModel ? { model: selectedModel } : {}),
@@ -5799,6 +5803,55 @@ export class DaemonSessionHost {
 			session: opts.session as never,
 			sessionId: opts.session.sessionId,
 			permissionBridge,
+			onRemoteEvent: event => {
+				this.#sessions.get(opts.session.sessionId)?.publishWireEvent(event as never);
+			},
+			readPersistedSession: engineId => {
+				const entries = opts.session.sessionManager?.getEntries?.() ?? [];
+				for (let i = entries.length - 1; i >= 0; i--) {
+					const entry = entries[i] as {
+						type?: string;
+						customType?: string;
+						data?: { engineId?: unknown; sessionId?: unknown; cwd?: unknown };
+					};
+					if (entry?.type !== "custom" || entry.customType !== "local_acp_session") continue;
+					if (
+						entry.data?.engineId === engineId &&
+						typeof entry.data.sessionId === "string" &&
+						entry.data.sessionId.trim() &&
+						typeof entry.data.cwd === "string"
+					) {
+						return { sessionId: entry.data.sessionId.trim(), cwd: entry.data.cwd };
+					}
+				}
+				return undefined;
+			},
+			savePersistedSession: info => {
+				const manager = opts.session.sessionManager;
+				if (!manager?.appendCustomEntry) return;
+				const entries = manager.getEntries?.() ?? [];
+				for (let i = entries.length - 1; i >= 0; i--) {
+					const entry = entries[i] as {
+						type?: string;
+						customType?: string;
+						data?: { engineId?: unknown; sessionId?: unknown; cwd?: unknown };
+					};
+					if (entry?.type !== "custom" || entry.customType !== "local_acp_session") continue;
+					if (
+						entry.data?.engineId === info.engineId &&
+						entry.data.sessionId === info.sessionId &&
+						entry.data.cwd === info.cwd
+					) {
+						return;
+					}
+					break;
+				}
+				manager.appendCustomEntry("local_acp_session", {
+					engineId: info.engineId,
+					sessionId: info.sessionId,
+					cwd: info.cwd,
+				});
+			},
 		});
 	}
 

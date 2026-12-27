@@ -14,8 +14,13 @@
  * approval cards open and settle without hanging.
  */
 import type { ApprovalBridge } from "../daemon/approval-bridge";
+import type { ExtensionAskDialogOption, ExtensionAskDialogQuestion } from "../extensibility/extensions/types";
 import type {
 	ClientBridge,
+	ClientBridgeElicitationPropertySchema,
+	ClientBridgeElicitationRequest,
+	ClientBridgeElicitationResponse,
+	ClientBridgeElicitationValue,
 	ClientBridgePermissionOption,
 	ClientBridgePermissionOutcome,
 	ClientBridgePermissionToolCall,
@@ -202,10 +207,103 @@ export interface DaemonPermissionBridgeOptions {
  * Create a `ClientBridge` that enforces MusePi's approval tier policy and
  * delegates interactive confirmations to the session's daemon `ApprovalBridge`.
  */
+const MAX_ELICITATION_FIELDS = 8;
+const ELICITATION_OTHER_SUFFIXES = ["__other", "_other", "_custom"] as const;
+
+interface ElicitationChoice {
+	label: string;
+	value: string;
+}
+
+function elicitationChoicesFor(schema: ClientBridgeElicitationPropertySchema): ElicitationChoice[] | undefined {
+	if (schema.type === "boolean") {
+		return [
+			{ label: "Yes", value: "true" },
+			{ label: "No", value: "false" },
+		];
+	}
+	if (Array.isArray(schema.enum) && schema.enum.length > 0) {
+		const names = Array.isArray(schema.enumNames) ? schema.enumNames : [];
+		return schema.enum.map((value, idx) => ({
+			label: typeof names[idx] === "string" && names[idx].trim() ? names[idx].trim() : String(value),
+			value: String(value),
+		}));
+	}
+	if (Array.isArray(schema.oneOf) && schema.oneOf.length > 0) {
+		const out: ElicitationChoice[] = [];
+		for (const item of schema.oneOf) {
+			if (!item || typeof item !== "object") continue;
+			const rec = item as { const?: unknown; title?: unknown };
+			if (rec.const === undefined) continue;
+			const value = String(rec.const);
+			const label = typeof rec.title === "string" && rec.title.trim() ? rec.title.trim() : value;
+			out.push({ label, value });
+		}
+		if (out.length > 0) return out;
+	}
+	if (schema.type === "array" && schema.items && typeof schema.items === "object") {
+		return elicitationChoicesFor(schema.items as ClientBridgeElicitationPropertySchema);
+	}
+	return undefined;
+}
+
+function isPlainCompanionString(
+	schema: ClientBridgeElicitationPropertySchema | undefined,
+	required: ReadonlySet<string>,
+	key: string,
+): boolean {
+	if (!schema || required.has(key)) return false;
+	return (
+		schema.type === "string" &&
+		!Array.isArray(schema.enum) &&
+		!Array.isArray(schema.oneOf) &&
+		schema.format === undefined
+	);
+}
+
+function coerceScalarValue(
+	schema: ClientBridgeElicitationPropertySchema,
+	raw: string,
+): ClientBridgeElicitationValue | undefined {
+	if (schema.type === "boolean") {
+		if (raw === "true" || raw.toLowerCase() === "yes") return true;
+		if (raw === "false" || raw.toLowerCase() === "no") return false;
+		return undefined;
+	}
+	if (schema.type === "number" || schema.type === "integer") {
+		const num = Number(raw.trim());
+		if (!Number.isFinite(num)) return undefined;
+		if (schema.type === "integer" && !Number.isInteger(num)) return undefined;
+		return num;
+	}
+	return raw;
+}
+
+function raceWithAbort<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T | undefined> {
+	if (!signal) return work;
+	if (signal.aborted) return Promise.resolve(undefined);
+	let onAbort: (() => void) | undefined;
+	return Promise.race([
+		work,
+		new Promise<undefined>(resolve => {
+			onAbort = () => resolve(undefined);
+			signal.addEventListener("abort", onAbort, { once: true });
+		}),
+	]).finally(() => {
+		if (onAbort) signal.removeEventListener("abort", onAbort);
+	});
+}
+
 export function createDaemonPermissionBridge(opts: DaemonPermissionBridgeOptions): ClientBridge {
+	const hasElicitationUi = Boolean(
+		opts.externalBridge?.requestElicitation ||
+			opts.approvals?.uiContext?.askDialog ||
+			opts.approvals?.uiContext?.select,
+	);
 	return {
 		capabilities: {
 			requestPermission: true,
+			...(hasElicitationUi ? { elicitation: true } : {}),
 		},
 		async requestPermission(
 			toolCall: ClientBridgePermissionToolCall,
@@ -300,6 +398,174 @@ export function createDaemonPermissionBridge(opts: DaemonPermissionBridgeOptions
 			} finally {
 				if (signal && onAbort) signal.removeEventListener("abort", onAbort);
 			}
+		},
+		async requestElicitation(
+			request: ClientBridgeElicitationRequest,
+			signal?: AbortSignal,
+		): Promise<ClientBridgeElicitationResponse> {
+			if (signal?.aborted) return { action: "cancel" };
+			if (opts.externalBridge?.requestElicitation) {
+				return opts.externalBridge.requestElicitation(request, signal);
+			}
+			const ui = opts.approvals?.uiContext;
+			if (!ui) return { action: "decline" };
+
+			if (request.mode === "url") {
+				const rawUrl = typeof request.url === "string" ? request.url.trim() : "";
+				let parsed: URL;
+				try {
+					parsed = new URL(rawUrl);
+				} catch {
+					return { action: "decline" };
+				}
+				if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+					return { action: "decline" };
+				}
+				if (!ui.select) return { action: "decline" };
+				const prompt = [request.message.trim(), `URL: ${parsed.toString()}`].filter(Boolean).join("\n");
+				const picked = await raceWithAbort(
+					ui.select(prompt, ["Continue", "Decline"], { ...(signal ? { signal } : {}) }),
+					signal,
+				);
+				if (signal?.aborted || picked === undefined) return { action: "cancel" };
+				if (picked === "Continue") return { action: "accept", content: {} };
+				return { action: "decline" };
+			}
+
+			if (request.mode !== "form" || !request.requestedSchema?.properties) {
+				return { action: "decline" };
+			}
+			const properties = request.requestedSchema.properties;
+			const required = new Set(request.requestedSchema.required ?? []);
+			for (const reqKey of required) {
+				if (!Object.hasOwn(properties, reqKey)) return { action: "decline" };
+			}
+			const allKeys = Object.keys(properties);
+			if (allKeys.length === 0) return { action: "decline" };
+
+			// Pair optional plain-string companion fields (e.g. `choice__other`) with their primary choice field.
+			const otherKeys = new Map<string, string>();
+			const consumedCompanions = new Set<string>();
+			for (const key of allKeys) {
+				if (!elicitationChoicesFor(properties[key]!)) continue;
+				for (const suffix of ELICITATION_OTHER_SUFFIXES) {
+					const candidate = `${key}${suffix}`;
+					if (
+						Object.hasOwn(properties, candidate) &&
+						isPlainCompanionString(properties[candidate], required, candidate)
+					) {
+						otherKeys.set(key, candidate);
+						consumedCompanions.add(candidate);
+						break;
+					}
+				}
+			}
+			const primaryKeys = allKeys.filter(key => !consumedCompanions.has(key));
+			// Fail-closed rather than silently dropping required fields (Orca `acpFormShowsEveryField` parity).
+			if (primaryKeys.length === 0 || primaryKeys.length > MAX_ELICITATION_FIELDS) {
+				return { action: "decline" };
+			}
+
+			// Single plain text/number field: prefer `ui.input` when available.
+			if (primaryKeys.length === 1) {
+				const onlyKey = primaryKeys[0]!;
+				const schema = properties[onlyKey]!;
+				const choices = elicitationChoicesFor(schema);
+				if (!choices && typeof ui.input === "function") {
+					const title = [request.message.trim(), schema.title?.trim() || onlyKey].filter(Boolean).join(" — ");
+					const placeholder = typeof schema.description === "string" ? schema.description : undefined;
+					const text = await raceWithAbort(
+						ui.input(title, placeholder, { ...(signal ? { signal } : {}) }),
+						signal,
+					);
+					if (signal?.aborted || text === undefined) return { action: "cancel" };
+					const trimmed = text.trim();
+					if (!trimmed) {
+						return required.has(onlyKey) ? { action: "cancel" } : { action: "accept", content: {} };
+					}
+					const coerced = coerceScalarValue(schema, text);
+					if (coerced === undefined) return { action: "decline" };
+					return { action: "accept", content: { [onlyKey]: coerced } };
+				}
+			}
+
+			if (typeof ui.askDialog !== "function") return { action: "decline" };
+			const choiceLookup = new Map<string, Map<string, string>>();
+			const questions: ExtensionAskDialogQuestion[] = primaryKeys.map(key => {
+				const schema = properties[key]!;
+				const choices = elicitationChoicesFor(schema);
+				if (choices) {
+					const byLabel = new Map<string, string>();
+					const options: ExtensionAskDialogOption[] = choices.map(choice => {
+						byLabel.set(choice.label, choice.value);
+						return { label: choice.label };
+					});
+					choiceLookup.set(key, byLabel);
+					return {
+						id: key,
+						header: schema.title?.trim() || key,
+						question: schema.description?.trim() || schema.title?.trim() || key,
+						options,
+						...(schema.type === "array" ? { multi: true } : {}),
+					};
+				}
+				return {
+					id: key,
+					header: schema.title?.trim() || key,
+					question: schema.description?.trim() || schema.title?.trim() || key,
+					options: [{ label: "Enter value" }],
+				};
+			});
+
+			const result = await raceWithAbort(
+				ui.askDialog(questions, {
+					...(signal ? { signal } : {}),
+					...(request.message.trim() ? { helpText: request.message.trim() } : {}),
+				}),
+				signal,
+			);
+			if (signal?.aborted || !result || result.kind !== "submit") {
+				return { action: "cancel" };
+			}
+			const content: Record<string, ClientBridgeElicitationValue> = {};
+			for (const item of result.results) {
+				const schema = properties[item.id];
+				if (!schema) continue;
+				const byLabel = choiceLookup.get(item.id);
+				const custom = item.customInput?.trim();
+				if (schema.type === "array") {
+					const mapped = item.selectedOptions.map(label => byLabel?.get(label) ?? label);
+					if (custom) mapped.push(custom);
+					if (mapped.length > 0) content[item.id] = mapped;
+					continue;
+				}
+				if (byLabel) {
+					const selectedLabel = item.selectedOptions[0];
+					if (selectedLabel !== undefined) {
+						const rawVal = byLabel.get(selectedLabel) ?? selectedLabel;
+						const coerced = coerceScalarValue(schema, rawVal);
+						if (coerced !== undefined) content[item.id] = coerced;
+					} else if (custom) {
+						const coerced = coerceScalarValue(schema, custom);
+						if (coerced !== undefined) content[item.id] = coerced;
+					}
+					const companionKey = otherKeys.get(item.id);
+					if (companionKey && custom) {
+						content[companionKey] = custom;
+					}
+					continue;
+				}
+				const text = custom || item.note?.trim() || "";
+				if (text) {
+					const coerced = coerceScalarValue(schema, text);
+					if (coerced === undefined) return { action: "decline" };
+					content[item.id] = coerced;
+				}
+			}
+			for (const reqKey of required) {
+				if (content[reqKey] === undefined) return { action: "cancel" };
+			}
+			return { action: "accept", content };
 		},
 	};
 }

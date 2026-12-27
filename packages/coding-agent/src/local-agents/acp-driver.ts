@@ -23,6 +23,8 @@
 import {
 	type Client,
 	ClientSideConnection,
+	type CreateElicitationRequest,
+	type CreateElicitationResponse,
 	type InitializeResponse,
 	type McpServer,
 	ndJsonStream,
@@ -33,6 +35,7 @@ import {
 } from "@musepi/pi-utils/acp";
 import { planSpawn } from "../connectors/cli";
 import type { ClientBridge } from "../session/client-bridge";
+import { resolveAcpDialect } from "./acp-dialect";
 import type { AcpSharedServerPool, SharedAcpLease } from "./acp-shared-server";
 import { findExecutable } from "./detect";
 import {
@@ -89,6 +92,8 @@ export interface AcpAgentSpec {
 	accountKey?: string;
 	/** Optional login generation counter; bumping forces replacement servers. */
 	loginRevision?: number;
+	/** Optional previously persisted remote ACP session id to resume via `session/load` when supported. */
+	resumeSessionId?: string;
 }
 
 export interface AcpInitializeInfo {
@@ -364,6 +369,8 @@ export class AcpDriver {
 	#stderrTail = "";
 	#stderrDone: Promise<void> | undefined;
 	#instructionsSent = false;
+	#resumed = false;
+	#suppressingLoadReplay = false;
 	/** The raw in-flight prompt request, so dispose() can let an in-flight
 	 *  cancel settle before it kills the child. */
 	#activePrompt: Promise<unknown> | undefined;
@@ -391,6 +398,11 @@ export class AcpDriver {
 
 	get sessionId(): string | undefined {
 		return this.#sessionId;
+	}
+
+	/** True when the active session was restored via `session/load`. */
+	get resumed(): boolean {
+		return this.#resumed;
 	}
 
 	get initializeInfo(): AcpInitializeInfo | undefined {
@@ -498,6 +510,7 @@ export class AcpDriver {
 	): Promise<{
 		sessionId: string;
 		initializeInfo?: AcpInitializeInfo;
+		resumed?: boolean;
 	}> {
 		if (this.#connection) throw new AcpDriverError("unavailable", `ACP agent ${this.#spec.id} is already started`);
 		if (options.signal?.aborted) {
@@ -536,6 +549,7 @@ export class AcpDriver {
 					if (classified) this.#permissionConfirmedMode = classified;
 				}
 			}
+			if (this.#suppressingLoadReplay) return;
 			this.#hooks.onUpdate?.(params);
 		};
 		const handlePermissionRequest = async (params: Parameters<Client["requestPermission"]>[0]) => {
@@ -570,6 +584,12 @@ export class AcpDriver {
 			);
 			if (outcome.outcome === "cancelled") return { outcome: { outcome: "cancelled" } } as never;
 			return { outcome: { outcome: "selected", optionId: outcome.optionId } } as never;
+		};
+		const handleElicitationRequest = async (params: CreateElicitationRequest): Promise<CreateElicitationResponse> => {
+			if (!extract?.requestElicitation) {
+				return { action: "decline" };
+			}
+			return extract.requestElicitation(params, this.#activeTurnAbort?.signal);
 		};
 		const fail = async (error: unknown, codeOverride?: AcpDriverError["code"]): Promise<AcpDriverError> => {
 			if (this.exited || (error instanceof Error && /connection closed/i.test(error.message))) {
@@ -665,6 +685,7 @@ export class AcpDriver {
 			const client: Client = {
 				sessionUpdate: handleSessionUpdate,
 				requestPermission: handlePermissionRequest,
+				unstable_createElicitation: handleElicitationRequest,
 			};
 			connection = new ClientSideConnection(() => client, stream);
 			this.#connection = connection;
@@ -675,6 +696,7 @@ export class AcpDriver {
 						clientCapabilities: {
 							fs: { readTextFile: false, writeTextFile: false },
 							terminal: false,
+							...(extract?.requestElicitation ? { elicitation: { form: {}, url: {} } } : {}),
 						},
 						clientInfo: { name: "musepi-local-agent-driver", version: "1" },
 					} as never),
@@ -708,31 +730,93 @@ export class AcpDriver {
 				meta.systemPrompt = systemPrompt;
 				meta.instructions = systemPrompt;
 			}
-			const session = await withTimeoutAndAbort(
-				connection.newSession({
-					cwd: this.#spec.cwd ?? process.cwd(),
-					mcpServers: toWireMcpServers(this.#spec.mcpServers),
-					...(this.#spec.additionalDirectories && this.#spec.additionalDirectories.length > 0
-						? { additionalDirectories: [...this.#spec.additionalDirectories] }
-						: {}),
-					...(Object.keys(meta).length > 0 ? { _meta: meta } : {}),
-				}),
-				timeoutMs,
-				options.signal,
-				() =>
-					new AcpDriverError(
-						"timeout",
-						`local agent "${this.#spec.id}" session creation timed out after ${timeoutMs}ms`,
-					),
-				() => new AcpDriverError("unavailable", `local agent "${this.#spec.id}" start aborted`),
-			);
-			this.#sessionId = session.sessionId;
-			if (this.#lease) {
-				this.#lease.bindSession(session.sessionId, {
-					onUpdate: handleSessionUpdate,
-					onPermissionRequest: handlePermissionRequest,
-				});
+			const sessionCwd = this.#spec.cwd ?? process.cwd();
+			const wireMcpServers = toWireMcpServers(this.#spec.mcpServers);
+			const extraDirs =
+				this.#spec.additionalDirectories && this.#spec.additionalDirectories.length > 0
+					? { additionalDirectories: [...this.#spec.additionalDirectories] }
+					: {};
+			const sessionMeta = Object.keys(meta).length > 0 ? { _meta: meta } : {};
+			const sessionHandlers = {
+				onUpdate: handleSessionUpdate,
+				onPermissionRequest: handlePermissionRequest,
+				onElicitationRequest: handleElicitationRequest,
+			};
+
+			let session:
+				| {
+						sessionId: string;
+						modes?: SessionModeState | null;
+						configOptions?: SessionConfigOption[] | null;
+				  }
+				| undefined;
+			const resumeId = this.#spec.resumeSessionId?.trim();
+			const supportsLoad = this.#initializeInfo?.agentCapabilities?.loadSession === true;
+			if (resumeId && supportsLoad) {
+				const dialect = resolveAcpDialect(this.#spec.id);
+				this.#suppressingLoadReplay = true;
+				if (this.#lease) this.#lease.bindSession(resumeId, sessionHandlers);
+				try {
+					const loaded = await withTimeoutAndAbort(
+						connection.loadSession({
+							sessionId: resumeId,
+							cwd: sessionCwd,
+							mcpServers: wireMcpServers,
+							...extraDirs,
+							...sessionMeta,
+						}),
+						timeoutMs,
+						options.signal,
+						() =>
+							new AcpDriverError(
+								"timeout",
+								`local agent "${this.#spec.id}" session load timed out after ${timeoutMs}ms`,
+							),
+						() => new AcpDriverError("unavailable", `local agent "${this.#spec.id}" start aborted`),
+					);
+					session = {
+						sessionId: resumeId,
+						modes: loaded?.modes ?? this.#modes ?? null,
+						configOptions: loaded?.configOptions ?? (this.#configOptions.length > 0 ? this.#configOptions : null),
+					};
+					this.#resumed = true;
+					this.#instructionsSent = true;
+				} catch (loadError) {
+					if (this.#lease) this.#lease.unbindSession(resumeId);
+					if (options.signal?.aborted) throw loadError;
+					// Fall back to a fresh session when the remote session is gone,
+					// belongs to another folder, or the CLI refuses `session/load`.
+					void dialect?.isSessionInOtherFolder?.(loadError, resumeId, sessionCwd);
+					this.#resumed = false;
+				} finally {
+					this.#suppressingLoadReplay = false;
+				}
 			}
+
+			if (!session) {
+				const created = await withTimeoutAndAbort(
+					connection.newSession({
+						cwd: sessionCwd,
+						mcpServers: wireMcpServers,
+						...extraDirs,
+						...sessionMeta,
+					}),
+					timeoutMs,
+					options.signal,
+					() =>
+						new AcpDriverError(
+							"timeout",
+							`local agent "${this.#spec.id}" session creation timed out after ${timeoutMs}ms`,
+						),
+					() => new AcpDriverError("unavailable", `local agent "${this.#spec.id}" start aborted`),
+				);
+				session = created;
+				this.#resumed = false;
+				if (this.#lease) {
+					this.#lease.bindSession(created.sessionId, sessionHandlers);
+				}
+			}
+			this.#sessionId = session.sessionId;
 			let configOptions: SessionConfigOption[] = Array.isArray(session.configOptions) ? session.configOptions : [];
 			this.#configOptions = configOptions;
 			if (session.modes) {
@@ -867,7 +951,7 @@ export class AcpDriver {
 					throw err;
 				}
 			}
-			return { sessionId: session.sessionId, initializeInfo: this.#initializeInfo };
+			return { sessionId: session.sessionId, initializeInfo: this.#initializeInfo, resumed: this.#resumed };
 		} catch (error) {
 			const err = error instanceof AcpDriverError ? error : await fail(error);
 			await this.dispose();
@@ -1243,6 +1327,8 @@ export class AcpDriver {
 		this.#currentModelId = undefined;
 		this.#currentModeId = undefined;
 		this.#instructionsSent = false;
+		this.#resumed = false;
+		this.#suppressingLoadReplay = false;
 		this.#activePrompt = undefined;
 		this.#activeTurnAbort = undefined;
 		this.#permissionPickVersion++;
