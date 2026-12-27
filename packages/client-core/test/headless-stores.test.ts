@@ -4,6 +4,13 @@ import { type HubStreamEvent, onDaemonEvent, onStreamKind } from "../src/lib/dae
 import { getLocalAgentsController, LOCAL_AGENTS_CACHE_KEY } from "../src/lib/local-agents-store";
 import { getSessionEngineController, parseSessionEngineEnvelope } from "../src/lib/session-engine-store";
 import { getSessionRequestsController, type SessionRequestStreamEvent } from "../src/lib/session-requests-store";
+import { capSidebarVisualIndent, resolveSessionRowState } from "../src/lib/session-row-state";
+import {
+	applySidebarPendingOverlay,
+	beginSidebarPendingWrite,
+	clearSidebarPendingWrites,
+	settleSidebarPendingWrite,
+} from "../src/lib/sidebar-pending-layer";
 
 describe("local-agents-store (headless, zero React)", () => {
 	it("deduplicates concurrent list loads and ignores stale responses", async () => {
@@ -320,5 +327,49 @@ describe("acp-model-variants (Orca-style family folding)", () => {
 			),
 		).toBe("OpenCode · Gemini 4 Hydrogen (high)");
 		expect(formatLocalAgentModelLabel({ name: "OpenCode" }, "CLI default")).toBe("OpenCode (CLI default)");
+	});
+});
+
+describe("session-row-state & sidebar-pending-layer (headless, zero React)", () => {
+	it("enforces verdict precedence and caps visual indentation at depth 1", () => {
+		expect(resolveSessionRowState({ working: true, failed: true, needsYou: true })).toBe("failed");
+		expect(resolveSessionRowState({ working: true, needsYou: true })).toBe("waiting");
+		expect(resolveSessionRowState({ paused: true, working: true })).toBe("working");
+		expect(resolveSessionRowState({ monitoring: true, unread: true })).toBe("monitoring");
+		expect(resolveSessionRowState({ paused: true, unread: true })).toBe("paused");
+		expect(resolveSessionRowState({ unread: true })).toBe("unread");
+		expect(resolveSessionRowState({})).toBe("idle");
+
+		expect(capSidebarVisualIndent(0, [])).toEqual({ visualIndent: 0, visualContinuations: [] });
+		expect(capSidebarVisualIndent(1, [true])).toEqual({ visualIndent: 1, visualContinuations: [true] });
+		expect(capSidebarVisualIndent(3, [true, false, true])).toEqual({
+			visualIndent: 1,
+			visualContinuations: [true],
+		});
+	});
+
+	it("applies optimistic row patches, settles them, and expires stale writes after TTL", () => {
+		clearSidebarPendingWrites();
+		const op1 = beginSidebarPendingWrite("s1", { label: "Renamed", unread: false }, 1_000);
+		const op2 = beginSidebarPendingWrite("s1", { pinned: true }, 1_000);
+		expect(applySidebarPendingOverlay("s1", { label: "Old", unread: true, pinned: false }, 2_000)).toEqual({
+			label: "Renamed",
+			unread: false,
+			pinned: true,
+		});
+		// Expired past 10s TTL reverts cleanly to server truth.
+		expect(applySidebarPendingOverlay("s1", { label: "Old", unread: true, pinned: false }, 20_000)).toEqual({
+			label: "Old",
+			unread: true,
+			pinned: false,
+		});
+		settleSidebarPendingWrite(op1);
+		expect(applySidebarPendingOverlay("s1", { label: "Old", unread: true, pinned: false }, 2_000)).toEqual({
+			label: "Old",
+			unread: true,
+			pinned: true,
+		});
+		settleSidebarPendingWrite(op2);
+		clearSidebarPendingWrites();
 	});
 });

@@ -1,5 +1,6 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import { clearSidebarPendingWrites } from "@musepi/client-core/src/lib/sidebar-pending-layer";
 import { SessionList, type SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -15,6 +16,7 @@ async function flush(frames = 6): Promise<void> {
 afterEach(async () => {
 	for (const root of mounted) await act(async () => root.unmount());
 	mounted.clear();
+	clearSidebarPendingWrites();
 	document.body.innerHTML = "";
 });
 

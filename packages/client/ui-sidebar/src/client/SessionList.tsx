@@ -2,7 +2,15 @@ import { compactAge, t } from "@musepi/client-core";
 import { animateFlip, captureRectsByKey, type FlipPoint, takeFlipHandoff } from "@musepi/client-core/src/lib/flip";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import type { SessionListNode } from "@musepi/client-core/src/lib/session-list-types";
+import { capSidebarVisualIndent, resolveSessionRowState } from "@musepi/client-core/src/lib/session-row-state";
 import { setActiveSidebarSessionDrag, writeSidebarSessionDragData } from "@musepi/client-core/src/lib/session-tabs";
+import {
+	applySidebarPendingOverlay,
+	beginSidebarPendingWrite,
+	getSidebarPendingLayerVersion,
+	reconcileSidebarPendingLabels,
+	subscribeSidebarPendingLayer,
+} from "@musepi/client-core/src/lib/sidebar-pending-layer";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { CSSProperties, ReactNode } from "react";
 import {
@@ -169,10 +177,11 @@ const WORKING_RAYS = Array.from({ length: 8 }, (_, i) => {
  *  skipped once that ancestor has no following sibling, so a finished
  *  branch never leaks into the next row. */
 function treeGuides(indent: number, continuations: readonly boolean[]): ReactNode {
-	if (indent <= 0) return null;
-	return Array.from({ length: indent }, (_, i) => {
-		const branch = i === indent - 1;
-		const continues = continuations[i] ?? false;
+	const { visualIndent, visualContinuations } = capSidebarVisualIndent(indent, continuations);
+	if (visualIndent <= 0) return null;
+	return Array.from({ length: visualIndent }, (_, i) => {
+		const branch = i === visualIndent - 1;
+		const continues = visualContinuations[i] ?? false;
 		if (!branch && !continues) return null;
 		return (
 			<span
@@ -517,7 +526,10 @@ const SessionRow = memo(function SessionRow({
 			return;
 		}
 		const next = titleDraft.trim();
-		if (next.length > 0 && next !== editableLabel) onRename?.(id, next);
+		if (next.length > 0 && next !== editableLabel) {
+			beginSidebarPendingWrite(id, { label: next });
+			onRename?.(id, next);
+		}
 	};
 	const beginTitleEdit = (): void => {
 		if (!onRename) return;
@@ -704,6 +716,7 @@ const SessionRow = memo(function SessionRow({
 		...(focusReply ? { focusReply: true } : {}),
 		anchor: el.getBoundingClientRect(),
 	});
+	const rowState = resolveSessionRowState({ failed, needsYou, working, paused, unread });
 	return (
 		<li ref={itemRef} data-session-id={id} data-advisor={advisor || undefined}>
 			<div
@@ -712,6 +725,7 @@ const SessionRow = memo(function SessionRow({
 				}${splitGroupHovered && !selected ? " gui-session-row-split-group-hover" : ""}${
 					unread && !failed ? " gui-session-row--unread" : ""
 				}${subtitle ? " gui-session-row--with-subtitle" : ""}${indent > 0 ? " gui-session-row--child" : ""}`}
+				data-row-state={rowState}
 				data-thumb-active={selected ? "" : undefined}
 				data-split-visible={splitVisible ? "true" : undefined}
 				data-split-group-hover={splitGroupHovered ? "true" : undefined}
@@ -915,6 +929,11 @@ function SessionListComponent({
 		() => ageNow,
 		() => ageNow,
 	);
+	const _pendingVersion = useSyncExternalStore(
+		subscribeSidebarPendingLayer,
+		getSidebarPendingLayerVersion,
+		getSidebarPendingLayerVersion,
+	);
 	const [showAll, setShowAll] = useState(false);
 	const ordered = useMemo(
 		() =>
@@ -1008,6 +1027,9 @@ function SessionListComponent({
 	}, [flatIdsKey]);
 	const splitVisibleIds = useContext(SplitVisibleSessionsContext);
 	const splitGroupHover = useContext(SplitGroupHoverContext);
+	useEffect(() => {
+		reconcileSidebarPendingLabels(flat.map(f => ({ id: f.node.entry.id, label: f.node.entry.label ?? "" })));
+	}, [flat]);
 	if (flat.length === 0) return null;
 	const byId = new Map(flat.map(f => [f.node.entry.id, f.node]));
 	return (
@@ -1015,7 +1037,15 @@ function SessionListComponent({
 			{flat.map(({ node, indent, continuations }) => {
 				const parent = node.entry.parentId ? byId.get(node.entry.parentId) : null;
 				const rawLabel = node.entry.label ?? "";
-				const advisorUntitled = node.entry.advisor === true && !rawLabel.trim();
+				const baseUnread = unread?.has(node.entry.id) ?? false;
+				const baseFailed = failed?.has(node.entry.id) ?? false;
+				const overlaid = applySidebarPendingOverlay(node.entry.id, {
+					label: rawLabel || undefined,
+					unread: baseUnread,
+					failed: baseFailed,
+				});
+				const effectiveRawLabel = overlaid.label ?? rawLabel;
+				const advisorUntitled = node.entry.advisor === true && !effectiveRawLabel.trim();
 				const forked = isUserFork(node.entry);
 				const timeLabel = rowTime(node.entry.updatedAt ?? node.entry.timestamp, now);
 				const needsYou = needsYouIds?.has(node.entry.id) ?? false;
@@ -1025,8 +1055,12 @@ function SessionListComponent({
 					<SessionRow
 						key={node.entry.id}
 						id={node.entry.id}
-						label={advisorUntitled ? t("general.advisorSession") : rawLabel || t("transcript.untitledSession")}
-						editableLabel={rawLabel}
+						label={
+							advisorUntitled
+								? t("general.advisorSession")
+								: effectiveRawLabel || t("transcript.untitledSession")
+						}
+						editableLabel={effectiveRawLabel}
 						emoji={emojis?.get(node.entry.id)}
 						subtitle={indent === 0 ? subtitles?.get(node.entry.id) : undefined}
 						parentLabel={parent ? (parent.entry.label ?? t("transcript.untitledSession")) : null}
@@ -1039,12 +1073,12 @@ function SessionListComponent({
 						splitGroupMember={isSplitGroupMember}
 						splitGroupHovered={Boolean(isSplitGroupMember && splitGroupHover?.hovered)}
 						onSplitGroupHover={splitGroupHover?.setHovered}
-						unread={unread?.has(node.entry.id) ?? false}
-						failed={failed?.has(node.entry.id) ?? false}
+						unread={overlaid.unread ?? baseUnread}
+						failed={overlaid.failed ?? baseFailed}
 						paused={pausedIds?.has(node.entry.id) ?? false}
 						working={workingIds?.has(node.entry.id) ?? false}
 						retitling={retitlingId === node.entry.id}
-						untitled={!advisorUntitled && !rawLabel.trim()}
+						untitled={!advisorUntitled && !effectiveRawLabel.trim()}
 						indent={indent}
 						continuations={continuations}
 						searchQuery={searchQuery}
