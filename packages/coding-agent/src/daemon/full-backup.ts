@@ -75,7 +75,7 @@ export const FULL_BACKUP_EXCLUSIONS: string[] = [
 	"Routines restore paused (enabled flags and next-run times are cleared); review them before re-enabling.",
 ];
 
-const EXCLUDED_TOP_LEVEL = new Set([".backups"]);
+const EXCLUDED_TOP_LEVEL = new Set([".backups", ".sync"]);
 const EXCLUDED_SEGMENTS = new Set([
 	"node_modules",
 	".cache",
@@ -98,8 +98,12 @@ const AUTH_BASENAMES = new Set([
 	"webhook-secret",
 	"github-token.json",
 	"git-tokens.dpapi",
+	"sync-config.json",
+	"sync-state.json",
+	"sync-secrets.enc",
+	"sync-device.key",
 ]);
-const AUTH_SEGMENTS = new Set(["auth", "credentials", "secrets", "oauth", "git-tokens.dpapi"]);
+const AUTH_SEGMENTS = new Set(["auth", "credentials", "secrets", "oauth", "git-tokens.dpapi", ".sync"]);
 /** Derived caches that must stay out of a backup wherever they live (their
  *  canonical home is `cache/`, already excluded by segment, but legacy root
  *  copies and pre-migration installs still exist). */

@@ -677,6 +677,9 @@ export interface DaemonOptions {
 	socketPath?: string;
 	/** Optional WebSocket port (browser-reachable JSON-RPC transport). */
 	wsPort?: number;
+	/** Explicit bind address for the WebSocket transport (defaults to loopback,
+	 *  or `0.0.0.0` when `remoteToken` is set). Non-loopback requires `remoteToken`. */
+	wsHost?: string;
 	/** Optional HTTP port serving a renderer bundle (desktop web UI or compat
 	 *  client-core bundle). */
 	webPort?: number;

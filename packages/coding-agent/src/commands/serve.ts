@@ -16,6 +16,9 @@ export default class Serve extends Command {
 	static description = "Start the MusePi daemon (unix socket JSON-RPC)";
 	static flags = {
 		port: Flags.integer({ description: "WebSocket port for browser GUI connections" }),
+		host: Flags.string({
+			description: "Bind host for --port WebSocket transport (non-loopback requires --remote-token)",
+		}),
 		"web-port": Flags.integer({
 			description: "HTTP port serving the renderer bundle (desktop web gateway or compat shell target)",
 		}),
@@ -51,6 +54,7 @@ export default class Serve extends Command {
 		if (wsPort !== undefined && (wsPort < 1 || wsPort > 65535)) {
 			throw new Error(`Invalid --port: ${wsPort}`);
 		}
+		const wsHost = flags.host?.trim() || undefined;
 		const webPort = flags["web-port"];
 		if (webPort !== undefined && (webPort < 0 || webPort > 65535)) {
 			throw new Error(`Invalid --web-port: ${webPort}`);
@@ -60,6 +64,9 @@ export default class Serve extends Command {
 		const remoteToken = flags["remote-token"];
 		if (remoteToken !== undefined && remoteToken.length < 16) {
 			throw new Error("--remote-token must be at least 16 characters");
+		}
+		if (wsHost && wsHost !== "127.0.0.1" && wsHost !== "localhost" && wsHost !== "::1" && !remoteToken) {
+			throw new Error(`--host ${wsHost} requires --remote-token`);
 		}
 		const parentPid = flags["parent-pid"];
 		if (parentPid !== undefined && parentPid <= 0) {
@@ -75,6 +82,7 @@ export default class Serve extends Command {
 			close,
 		} = await startDaemon({
 			wsPort,
+			wsHost,
 			webPort,
 			webSurface,
 			webLan,
@@ -84,10 +92,11 @@ export default class Serve extends Command {
 		trace("daemon.started");
 		process.stdout.write(`musepi daemon listening on ${socketPath}\n`);
 		if (boundWsPort) {
+			const effectiveHost = wsHost ?? (remoteToken ? "0.0.0.0" : "127.0.0.1");
 			process.stdout.write(
 				remoteToken
-					? `browser GUI: ws://0.0.0.0:${boundWsPort} (remote, token required)\n`
-					: `browser GUI: ws://127.0.0.1:${boundWsPort} (token required; see ws.token)\n`,
+					? `browser GUI: ws://${effectiveHost}:${boundWsPort} (token required; health: /health)\n`
+					: `browser GUI: ws://127.0.0.1:${boundWsPort} (token required; see ws.token; health: /health)\n`,
 			);
 		}
 		if (webUrl) {

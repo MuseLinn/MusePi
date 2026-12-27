@@ -63,6 +63,7 @@ import { SessionService } from "./session-service";
 import { SettingsService } from "./settings-service";
 import { SpeechService } from "./speech-service";
 import { SummaryService } from "./summary-service";
+import { SyncService } from "./sync-service";
 import { TerminalService } from "./terminal-service";
 import { UiThemeService } from "./ui-theme-service";
 import { UsageService } from "./usage-service";
@@ -464,6 +465,11 @@ function buildRegistry(): HostServices {
 			agentDir: () => join(mkdtempSync(join(tmpdir(), "musepi-backup-")), "agent"),
 			configRoot: () => join(mkdtempSync(join(tmpdir(), "musepi-backup-root-"))),
 			appVersion: () => "0.0.0",
+		}),
+	);
+	services.register(
+		new SyncService({
+			agentDir: () => join(mkdtempSync(join(tmpdir(), "musepi-sync-")), "agent"),
 		}),
 	);
 	services.register(new DeepseekChatImportService({ hostCwd: () => undefined, accountToken: () => undefined }));

@@ -36,10 +36,24 @@ const OP_CLOSE = 0x8;
 const OP_PING = 0x9;
 const OP_PONG = 0xa;
 
+export interface DaemonWsHealthInfo {
+	service?: string;
+	version?: string;
+	wsPath?: string;
+	authRequired?: boolean;
+}
+
 export interface DaemonWsOptions {
 	port: number;
 	/** Bind host. Defaults to loopback; the mobile pair endpoint passes "0.0.0.0". */
 	host?: string;
+	/**
+	 * Optional plain-HTTP health metadata served on `/health`, `/api/v1/health`,
+	 * and `/__daemon.json` on the same port as the WebSocket transport so local
+	 * Linux runtimes (UML 6.18, PRoot, openEuler) can probe and connect over
+	 * one forwarded port. Never carries bearer tokens or secrets.
+	 */
+	httpHealth?: DaemonWsHealthInfo;
 	/**
 	 * Bearer token. Every connection must present it via the
 	 * `Authorization: Bearer <token>` header (Node/Electron clients) or the
@@ -107,10 +121,75 @@ function closeWithCode(socket: net.Socket, code: number, reason: string): void {
 	socket.end();
 }
 
+function writeJsonResponse(socket: net.Socket, status: number, reason: string, body: unknown): void {
+	const encoded = Buffer.from(JSON.stringify(body), "utf8");
+	socket.end(
+		`HTTP/1.1 ${status} ${reason}\r\n` +
+			"Content-Type: application/json; charset=utf-8\r\n" +
+			"Cache-Control: no-store\r\n" +
+			"Access-Control-Allow-Origin: *\r\n" +
+			"Access-Control-Allow-Methods: GET, OPTIONS\r\n" +
+			`Content-Length: ${encoded.byteLength}\r\n` +
+			"Connection: close\r\n\r\n" +
+			encoded.toString("latin1"),
+	);
+}
+
+function handleHealthHttpRequest(
+	socket: net.Socket,
+	method: string,
+	pathname: string,
+	boundPort: number,
+	health: DaemonWsHealthInfo,
+	authRequired: boolean,
+): boolean {
+	if (pathname !== "/health" && pathname !== "/api/v1/health" && pathname !== "/__daemon.json") {
+		return false;
+	}
+	if (method === "OPTIONS") {
+		socket.end(
+			"HTTP/1.1 204 No Content\r\n" +
+				"Access-Control-Allow-Origin: *\r\n" +
+				"Access-Control-Allow-Methods: GET, OPTIONS\r\n" +
+				"Access-Control-Allow-Headers: Content-Type, Authorization\r\n" +
+				"Connection: close\r\n\r\n",
+		);
+		return true;
+	}
+	if (method !== "GET") {
+		rejectHttp(socket, 405, "method not allowed");
+		return true;
+	}
+	const wsPath = health.wsPath ?? "/ws";
+	if (pathname === "/__daemon.json") {
+		writeJsonResponse(socket, 200, "OK", {
+			surface: "daemon",
+			wsPath,
+			authRequired: health.authRequired ?? authRequired,
+			version: health.version ?? null,
+		});
+		return true;
+	}
+	writeJsonResponse(socket, 200, "OK", {
+		ok: true,
+		service: health.service ?? "musepi-daemon",
+		version: health.version ?? null,
+		arch: process.arch,
+		platform: process.platform,
+		runtime: typeof Bun !== "undefined" ? "bun" : "node",
+		runtimeVersion: typeof Bun !== "undefined" ? Bun.version : process.version,
+		port: boundPort,
+		wsPath,
+		authRequired: health.authRequired ?? authRequired,
+	});
+	return true;
+}
+
 export async function startDaemonWs(options: DaemonWsOptions): Promise<DaemonWsHandle> {
 	const decoder = new TextDecoder();
 	const sockets = new Set<net.Socket>();
 	let connCounter = 0;
+	let actualPort = options.port;
 
 	const server = net.createServer(socket => {
 		sockets.add(socket);
@@ -138,8 +217,8 @@ export async function startDaemonWs(options: DaemonWsOptions): Promise<DaemonWsH
 	function handleRequest(socket: net.Socket, headerText: string): void {
 		const lines = headerText.split("\r\n");
 		const requestLine = lines[0] ?? "";
-		const [method] = requestLine.split(" ");
-		if (method !== "GET") return rejectHttp(socket, 405, "method not allowed");
+		const [method, rawTarget = "/"] = requestLine.split(" ");
+		const pathname = rawTarget.split("?")[0] ?? "/";
 		const headers = new Map<string, string>();
 		for (const line of lines.slice(1)) {
 			const colon = line.indexOf(":");
@@ -147,6 +226,14 @@ export async function startDaemonWs(options: DaemonWsOptions): Promise<DaemonWsH
 			headers.set(line.slice(0, colon).trim().toLowerCase(), line.slice(colon + 1).trim());
 		}
 		const upgrade = headers.get("upgrade");
+		if (
+			options.httpHealth &&
+			upgrade?.toLowerCase() !== "websocket" &&
+			handleHealthHttpRequest(socket, method ?? "", pathname, actualPort, options.httpHealth, Boolean(options.authToken))
+		) {
+			return;
+		}
+		if (method !== "GET") return rejectHttp(socket, 405, "method not allowed");
 		if (upgrade?.toLowerCase() !== "websocket") return rejectHttp(socket, 426, "websocket upgrade required");
 		const key = headers.get("sec-websocket-key");
 		if (!key) return rejectHttp(socket, 400, "missing sec-websocket-key");
@@ -304,6 +391,7 @@ export async function startDaemonWs(options: DaemonWsOptions): Promise<DaemonWsH
 	server.listen(options.port, options.host ?? "127.0.0.1", () => {
 		server.off("error", reject);
 		const port = (server.address() as net.AddressInfo).port;
+		actualPort = port;
 		resolve({
 			port,
 			close: async () => {

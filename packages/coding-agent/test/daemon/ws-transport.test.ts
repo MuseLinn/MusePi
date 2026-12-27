@@ -287,4 +287,34 @@ describe("daemon WebSocket transport", () => {
 			await daemon.close();
 		}
 	});
+
+	test("health and __daemon.json endpoints answer 200 without leaking bearer token", async () => {
+		const dir = await tmpDir();
+		const daemon = await startDaemon({ socketPath: path.join(dir, "d.sock"), wsPort: 0 });
+		try {
+			for (const route of ["/health", "/api/v1/health", "/__daemon.json"]) {
+				const res = await fetch(`http://127.0.0.1:${daemon.wsPort!}${route}`);
+				expect(res.status).toBe(200);
+				const text = await res.text();
+				expect(text).not.toContain(daemon.wsToken!);
+				const json = JSON.parse(text) as Record<string, unknown>;
+				expect(json.wsPath).toBe("/ws");
+				expect(json.authRequired).toBe(true);
+				if (route !== "/__daemon.json") {
+					expect(json.ok).toBe(true);
+					expect(json.service).toBe("musepi-daemon");
+					expect(json.port).toBe(daemon.wsPort);
+				}
+			}
+		} finally {
+			await daemon.close();
+		}
+	});
+
+	test("non-loopback wsHost without remoteToken is refused", async () => {
+		const dir = await tmpDir();
+		await expect(
+			startDaemon({ socketPath: path.join(dir, "d.sock"), wsPort: 0, wsHost: "0.0.0.0" }),
+		).rejects.toThrow(/--remote-token/);
+	});
 });

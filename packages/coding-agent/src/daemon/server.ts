@@ -482,6 +482,7 @@ import { SessionService } from "./services/session-service";
 import { SettingsService } from "./services/settings-service";
 import { SpeechService } from "./services/speech-service";
 import { SummaryService } from "./services/summary-service";
+import { SyncService } from "./services/sync-service";
 import { TerminalService, type TerminalServiceDeps } from "./services/terminal-service";
 import { UiThemeService } from "./services/ui-theme-service";
 import { type UsageLedgerParams, UsageService } from "./services/usage-service";
@@ -957,6 +958,17 @@ export class DaemonServer {
 		// preview 只写 .backups job 目录、commit 只写 pending 标记；真正的
 		// 数据替换在下次启动 applyPendingFullRestore（见 startDaemon）。
 		this.#services.register(new FullBackupService());
+		// SyncService：跨端加密同步（MUSESYNC-1 + GitHub 私有仓库 / WebDAV / Google Drive seam）。
+		this.#services.register(
+			new SyncService({
+				agentDir: () => this.#host.agentDir(),
+				host: {
+					ensureRegistry: () => this.#host.ensureRegistry(),
+					settings: () => this.#host.settings(),
+					broadcastModelsChanged: () => this.#services.get<EventService>("events").broadcastModelsChanged(),
+				},
+			}),
+		);
 		// DeepseekChatImportService：官网导出导入是 daemon 本地文件面（与 import.*
 		// 同命名空间）；账号凭据只从环境读，GUI 不接触令牌。活实例归
 		// `musepi-deepseek-chat-import` host 插件；本注册是其回退（插件未挂载
@@ -9297,6 +9309,30 @@ export class DaemonServer {
 			case "backup.fullCommit": {
 				return this.#services.get<FullBackupService>("backup").fullCommit((params ?? {}) as { id?: unknown });
 			}
+			case "sync.status": {
+				return this.#services.get<SyncService>("sync").status();
+			}
+			case "sync.configure": {
+				return this.#services.get<SyncService>("sync").configure(params);
+			}
+			case "sync.testRemote": {
+				return this.#services.get<SyncService>("sync").testRemote(params);
+			}
+			case "sync.preview": {
+				return this.#services.get<SyncService>("sync").preview(params);
+			}
+			case "sync.apply": {
+				return this.#services.get<SyncService>("sync").apply(params);
+			}
+			case "sync.undo": {
+				return this.#services.get<SyncService>("sync").undo(params);
+			}
+			case "sync.disconnect": {
+				return this.#services.get<SyncService>("sync").disconnect();
+			}
+			case "sync.clearSecrets": {
+				return this.#services.get<SyncService>("sync").clearSecrets();
+			}
 			case "deepseekChat.limits": {
 				return this.#services.get<DeepseekChatImportService>("deepseekChatImport").limits();
 			}
@@ -9924,12 +9960,28 @@ export async function startDaemon(
 	const needsWsToken = options.wsPort !== undefined || (options.webPort !== undefined && webSurface === "desktop");
 	const wsToken = needsWsToken ? (options.remoteToken ?? randomBytes(32).toString("hex")) : undefined;
 	if (options.wsPort !== undefined && wsToken) {
-		const remote = options.remoteToken ? { host: "0.0.0.0" as const } : undefined;
+		const resolvedWsHost = options.wsHost ?? (options.remoteToken ? "0.0.0.0" : undefined);
+		if (
+			resolvedWsHost &&
+			resolvedWsHost !== "127.0.0.1" &&
+			resolvedWsHost !== "localhost" &&
+			resolvedWsHost !== "::1" &&
+			!options.remoteToken
+		) {
+			host.dispose();
+			throw new Error(`Refusing to bind WebSocket listener on non-loopback host ${resolvedWsHost} without --remote-token`);
+		}
 		try {
 			wsHandle = await startDaemonWs({
 				port: options.wsPort,
 				authToken: wsToken,
-				...(remote ?? {}),
+				...(resolvedWsHost ? { host: resolvedWsHost } : {}),
+				httpHealth: {
+					service: "musepi-daemon",
+					version: process.env.MUSEPI_VERSION ?? VERSION,
+					wsPath: "/ws",
+					authRequired: true,
+				},
 				onMessage: (conn, text) => void handleRpcLine(server, text, conn),
 				onClose: connId => {
 					host.disconnect(connId);
