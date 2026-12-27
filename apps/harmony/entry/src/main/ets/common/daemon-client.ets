@@ -59,15 +59,83 @@ export interface RoleModelParts {
 /** Normalized provider entry merged from `providers.list` + `models.listCustom`. */
 export interface DaemonProviderItem {
 	id: string;
+	loginId: string;
 	name: string;
 	kind: string;
 	configured: boolean;
 	available: boolean;
 	loggedIn: boolean;
+	canLogin: boolean;
 	modelCount: number;
 	sampleModels: string[];
 	baseUrl: string;
+	apiProtocol: string;
 	isCustom: boolean;
+}
+
+/** Stored multi-account credential row returned by `providers.credentials`. */
+export interface DaemonCredentialItem {
+	id: number;
+	accountLabel: string;
+	note: string;
+}
+
+/** Streaming OAuth event emitted during `providers.login`. */
+export interface DaemonProviderEvent {
+	kind: string;
+	providerId: string;
+	url: string;
+	launchUrl: string;
+	userCode: string;
+	instructions: string;
+	message: string;
+}
+
+/** Non-secret sync status snapshot returned by `sync.status`. */
+export interface DaemonSyncStatus {
+	configured: boolean;
+	backend: string;
+	target: string;
+	branch: string;
+	prefix: string;
+	username: string;
+	hasToken: boolean;
+	hasPassphrase: boolean;
+	secretBackend: string;
+	includeProviders: boolean;
+	includeApiKeys: boolean;
+	includeOAuth: boolean;
+	includeSettings: boolean;
+	providerSettingsHere: boolean;
+	localOnlyProviders: string[];
+	followServer: boolean;
+	lastSyncedAt: string;
+	hasUndo: boolean;
+}
+
+export interface DaemonSyncPartPlan {
+	part: string;
+	action: string;
+	replaces: boolean;
+	added: number;
+	updated: number;
+	removed: number;
+}
+
+export interface DaemonSyncPlan {
+	token: string;
+	remoteExists: boolean;
+	remoteVersion: string;
+	willApplyLocal: boolean;
+	willWriteRemote: boolean;
+	parts: DaemonSyncPartPlan[];
+	warnings: string[];
+}
+
+export interface DaemonSyncProbeResult {
+	ok: boolean;
+	exists: boolean;
+	message: string;
 }
 
 /** Normalized model option from `models.listAvailable` / `models.list`. */
@@ -194,6 +262,71 @@ interface CustomProviderPayload {
 
 interface AddProviderParams {
 	provider: CustomProviderPayload;
+}
+
+interface ProviderIdParams {
+	providerId: string;
+}
+
+interface ProviderLoginInputParams {
+	providerId: string;
+	value: string;
+}
+
+interface ProviderLogoutParams {
+	providerId: string;
+	credentialId?: number;
+}
+
+interface ProviderNoteParams {
+	providerId: string;
+	credentialId: number;
+	note: string;
+}
+
+interface TestConnectionParams {
+	baseUrl: string;
+	apiKey: string;
+	api: string;
+	modelId: string;
+}
+
+interface RemoveProviderParams {
+	providerName: string;
+}
+
+export interface DaemonSyncConfigureParams {
+	backend: string;
+	target: string;
+	branch?: string;
+	prefix?: string;
+	username?: string;
+	includeProviders: boolean;
+	includeApiKeys: boolean;
+	includeOAuth: boolean;
+	includeSettings: boolean;
+	providerSettingsHere: boolean;
+	localOnlyProviders: string[];
+	followServer: boolean;
+	token?: string;
+	passphrase?: string;
+	rememberPassphrase: boolean;
+}
+
+interface SyncSecretInputParams {
+	token?: string;
+	passphrase?: string;
+	expectedToken?: string;
+	force?: boolean;
+}
+
+interface SyncProbeParams {
+	backend: string;
+	target: string;
+	branch?: string;
+	prefix?: string;
+	username?: string;
+	token?: string;
 }
 
 interface SettingsGetParams {
@@ -539,20 +672,29 @@ export function parseProvidersListResponse(
 			const available = readBool(row, 'available', true);
 			const loggedIn = readBool(row, 'loggedIn', false);
 			const existing = byKey.get(key);
+			const loginKind = readStr(row, 'loginKind', 'oauth');
+			const rowCanLogin = loginKind !== 'api-key';
 			if (existing !== undefined) {
 				existing.loggedIn = existing.loggedIn || loggedIn;
 				existing.available = existing.available || available;
+				if (!existing.canLogin && rowCanLogin) {
+					existing.loginId = id;
+				}
+				existing.canLogin = existing.canLogin || rowCanLogin;
 			} else {
 				byKey.set(key, {
-					id: id,
+					id: key,
+					loginId: id,
 					name: name,
-					kind: readStr(row, 'loginKind', 'oauth'),
+					kind: loginKind,
 					configured: loggedIn,
 					available: available,
 					loggedIn: loggedIn,
+					canLogin: rowCanLogin,
 					modelCount: 0,
 					sampleModels: [],
 					baseUrl: '',
+					apiProtocol: 'openai-completions',
 					isCustom: false,
 				});
 			}
@@ -582,14 +724,17 @@ export function parseProvidersListResponse(
 			} else {
 				byKey.set(key, {
 					id: id,
+					loginId: id,
 					name: name,
 					kind: 'api-key',
 					configured: configured,
 					available: true,
 					loggedIn: false,
+					canLogin: false,
 					modelCount: modelCount,
 					sampleModels: sampleModels,
 					baseUrl: '',
+					apiProtocol: 'openai-completions',
 					isCustom: false,
 				});
 			}
@@ -608,6 +753,7 @@ export function parseProvidersListResponse(
 				}
 				const label = readStr(entry, 'label').trim() || nameKey;
 				const baseUrl = readStr(entry, 'baseUrl').trim();
+				const apiProtocol = readStr(entry, 'api').trim() || 'openai-completions';
 				const rawModels = entry['models'];
 				const modelIds: string[] = [];
 				if (Array.isArray(rawModels)) {
@@ -628,6 +774,7 @@ export function parseProvidersListResponse(
 					if (baseUrl !== '') {
 						existing.baseUrl = baseUrl;
 					}
+					existing.apiProtocol = apiProtocol;
 					if (modelIds.length > existing.modelCount) {
 						existing.modelCount = modelIds.length;
 					}
@@ -637,14 +784,17 @@ export function parseProvidersListResponse(
 				} else {
 					byKey.set(nameKey, {
 						id: nameKey,
+						loginId: nameKey,
 						name: label,
 						kind: 'custom',
 						configured: true,
 						available: true,
 						loggedIn: false,
+						canLogin: false,
 						modelCount: modelIds.length,
 						sampleModels: modelIds.slice(0, 5),
 						baseUrl: baseUrl,
+						apiProtocol: apiProtocol,
 						isCustom: true,
 					});
 				}
@@ -921,6 +1071,11 @@ export class HarmonyDaemonRpcClient {
 	private isOpen: boolean = false;
 	private nextId: number = 1;
 	private pending: Map<number, PendingRpcCall> = new Map<number, PendingRpcCall>();
+	private providerEventHandler: ((ev: DaemonProviderEvent) => void) | null = null;
+
+	setProviderEventHandler(handler: ((ev: DaemonProviderEvent) => void) | null): void {
+		this.providerEventHandler = handler;
+	}
 
 	getActiveUrl(): string {
 		return this.connectedUrl;
@@ -1021,6 +1176,20 @@ export class HarmonyDaemonRpcClient {
 		}
 		const rec = asRecord(parsed);
 		if (rec === null) {
+			return;
+		}
+		const eventKind = readStr(rec, 'kind', readStr(rec, 'event', ''));
+		if (eventKind.startsWith('provider-') && this.providerEventHandler !== null) {
+			const payloadRec = asRecord(rec['payload']) ?? rec;
+			this.providerEventHandler({
+				kind: eventKind,
+				providerId: readStr(payloadRec, 'providerId'),
+				url: readStr(payloadRec, 'url'),
+				launchUrl: readStr(payloadRec, 'launchUrl'),
+				userCode: readStr(payloadRec, 'userCode'),
+				instructions: readStr(payloadRec, 'instructions'),
+				message: readStr(payloadRec, 'message'),
+			});
 			return;
 		}
 		const idVal = rec['id'];
@@ -1145,10 +1314,12 @@ export class HarmonyDaemonRpcClient {
 		baseUrl: string,
 		apiKey: string,
 		modelId: string,
+		apiProtocol: string = 'openai-completions',
 	): Promise<boolean> {
 		const cleanName = providerName.trim();
 		const normalizedUrl = normalizeCustomEndpointUrl(baseUrl);
 		const cleanModel = modelId.trim();
+		const cleanApi = apiProtocol === 'anthropic-messages' ? 'anthropic-messages' : 'openai-completions';
 		if (cleanName === '' || normalizedUrl === null || cleanModel === '') {
 			throw new Error('Provider name, valid endpoint URL, and model ID are required');
 		}
@@ -1162,19 +1333,261 @@ export class HarmonyDaemonRpcClient {
 				name: cleanName,
 				baseUrl: normalizedUrl,
 				apiKey: cleanKey,
-				api: 'openai-completions',
+				api: cleanApi,
 				models: [modelRow],
 			}
 			: {
 				name: cleanName,
 				baseUrl: normalizedUrl,
-				api: 'openai-completions',
+				api: cleanApi,
 				models: [modelRow],
 			};
 		const payload: AddProviderParams = { provider: providerObj };
 		await this.request('models.add', payload);
 		hilog.info(DOMAIN, TAG, 'saved custom provider %{public}s endpoint', cleanName);
 		return true;
+	}
+
+	/** Test connectivity against an OpenAI/Anthropic-compatible endpoint without saving it. */
+	async testProviderConnection(
+		baseUrl: string,
+		apiKey: string,
+		apiProtocol: string,
+		modelId: string,
+	): Promise<boolean> {
+		const payload: TestConnectionParams = {
+			baseUrl: baseUrl.trim(),
+			apiKey: apiKey.trim(),
+			api: apiProtocol === 'anthropic-messages' ? 'anthropic-messages' : 'openai-completions',
+			modelId: modelId.trim(),
+		};
+		await this.request('providers.testConnection', payload, 20000);
+		return true;
+	}
+
+	/** Delete a custom provider definition (`models.remove`). */
+	async removeCustomProvider(providerName: string): Promise<boolean> {
+		const payload: RemoveProviderParams = { providerName: providerName.trim() };
+		await this.request('models.remove', payload);
+		return true;
+	}
+
+	/** List stored multi-account credentials for a provider (`providers.credentials`). */
+	async listProviderCredentials(providerId: string): Promise<DaemonCredentialItem[]> {
+		const payload: ProviderIdParams = { providerId: providerId.trim() };
+		const raw = await this.request('providers.credentials', payload);
+		if (!Array.isArray(raw)) {
+			return [];
+		}
+		const out: DaemonCredentialItem[] = [];
+		for (const item of raw as Object[]) {
+			const rec = asRecord(item);
+			if (rec === null) {
+				continue;
+			}
+			const idVal = readNum(rec, 'id', -1);
+			if (idVal < 0) {
+				continue;
+			}
+			out.push({
+				id: idVal,
+				accountLabel: readStr(rec, 'accountLabel', `#${idVal}`),
+				note: readStr(rec, 'note'),
+			});
+		}
+		return out;
+	}
+
+	/** Update the user label/note on a stored credential (`providers.setCredentialNote`). */
+	async setProviderCredentialNote(providerId: string, credentialId: number, note: string): Promise<boolean> {
+		const payload: ProviderNoteParams = {
+			providerId: providerId.trim(),
+			credentialId: credentialId,
+			note: note,
+		};
+		await this.request('providers.setCredentialNote', payload);
+		return true;
+	}
+
+	/** Remove one credential (when `credentialId >= 0`) or all credentials for a provider. */
+	async logoutProvider(providerId: string, credentialId: number = -1): Promise<boolean> {
+		const payload: ProviderLogoutParams = credentialId >= 0
+			? { providerId: providerId.trim(), credentialId: credentialId }
+			: { providerId: providerId.trim() };
+		await this.request('providers.logout', payload);
+		return true;
+	}
+
+	/** Start interactive OAuth login flow (`providers.login`). */
+	async startProviderLogin(providerId: string): Promise<boolean> {
+		const payload: ProviderIdParams = { providerId: providerId.trim() };
+		await this.request('providers.login', payload, 300000);
+		return true;
+	}
+
+	/** Submit pasted OAuth code or callback URL (`providers.loginInput`). */
+	async submitProviderLoginInput(providerId: string, inputVal: string): Promise<boolean> {
+		const payload: ProviderLoginInputParams = {
+			providerId: providerId.trim(),
+			value: inputVal.trim(),
+		};
+		await this.request('providers.loginInput', payload);
+		return true;
+	}
+
+	/** Cancel an in-flight OAuth login flow (`providers.loginCancel`). */
+	async cancelProviderLogin(providerId: string): Promise<boolean> {
+		const payload: ProviderIdParams = { providerId: providerId.trim() };
+		await this.request('providers.loginCancel', payload);
+		return true;
+	}
+
+	private parseSyncStatus(raw: Object | null): DaemonSyncStatus {
+		const rec = asRecord(raw);
+		if (rec === null) {
+			return {
+				configured: false,
+				backend: 'github',
+				target: '',
+				branch: '',
+				prefix: '',
+				username: '',
+				hasToken: false,
+				hasPassphrase: false,
+				secretBackend: '',
+				includeProviders: true,
+				includeApiKeys: true,
+				includeOAuth: false,
+				includeSettings: true,
+				providerSettingsHere: false,
+				localOnlyProviders: [],
+				followServer: false,
+				lastSyncedAt: '',
+				hasUndo: false,
+			};
+		}
+		return {
+			configured: readBool(rec, 'configured', false),
+			backend: readStr(rec, 'backend', 'github'),
+			target: readStr(rec, 'target'),
+			branch: readStr(rec, 'branch'),
+			prefix: readStr(rec, 'prefix'),
+			username: readStr(rec, 'username'),
+			hasToken: readBool(rec, 'hasToken', false),
+			hasPassphrase: readBool(rec, 'hasPassphrase', false),
+			secretBackend: readStr(rec, 'secretBackend'),
+			includeProviders: readBool(rec, 'includeProviders', true),
+			includeApiKeys: readBool(rec, 'includeApiKeys', true),
+			includeOAuth: readBool(rec, 'includeOAuth', false),
+			includeSettings: readBool(rec, 'includeSettings', true),
+			providerSettingsHere: readBool(rec, 'providerSettingsHere', false),
+			localOnlyProviders: readStrArray(rec, 'localOnlyProviders'),
+			followServer: readBool(rec, 'followServer', false),
+			lastSyncedAt: readStr(rec, 'lastSyncedAt'),
+			hasUndo: readBool(rec, 'hasUndo', false),
+		};
+	}
+
+	async syncStatus(): Promise<DaemonSyncStatus> {
+		const empty: EmptyRpcParams = {};
+		return this.parseSyncStatus(await this.request('sync.status', empty));
+	}
+
+	async syncConfigure(params: DaemonSyncConfigureParams): Promise<DaemonSyncStatus> {
+		return this.parseSyncStatus(await this.request('sync.configure', params));
+	}
+
+	async syncTestRemote(
+		backend: string,
+		target: string,
+		branch: string,
+		prefix: string,
+		username: string,
+		token: string,
+	): Promise<DaemonSyncProbeResult> {
+		const payload: SyncProbeParams = {
+			backend: backend,
+			target: target.trim(),
+			branch: branch.trim() !== '' ? branch.trim() : undefined,
+			prefix: prefix.trim() !== '' ? prefix.trim() : undefined,
+			username: username.trim() !== '' ? username.trim() : undefined,
+			token: token.trim() !== '' ? token.trim() : undefined,
+		};
+		const rec = asRecord(await this.request('sync.testRemote', payload, 20000));
+		return {
+			ok: rec !== null ? readBool(rec, 'ok', false) : false,
+			exists: rec !== null ? readBool(rec, 'exists', false) : false,
+			message: rec !== null ? readStr(rec, 'message', readStr(rec, 'detail')) : '',
+		};
+	}
+
+	async syncPreview(token: string = '', passphrase: string = ''): Promise<DaemonSyncPlan> {
+		const payload: SyncSecretInputParams = {};
+		if (token.trim() !== '') {
+			payload.token = token.trim();
+		}
+		if (passphrase.trim() !== '') {
+			payload.passphrase = passphrase.trim();
+		}
+		const rec = asRecord(await this.request('sync.preview', payload, 30000));
+		const parts: DaemonSyncPartPlan[] = [];
+		const partsObj = rec !== null ? asRecord(rec['parts']) : null;
+		const keys: string[] = ['providers', 'apiKeys', 'oauth', 'settings'];
+		if (partsObj !== null) {
+			for (const k of keys) {
+				const p = asRecord(partsObj[k]);
+				if (p !== null) {
+					parts.push({
+						part: k,
+						action: readStr(p, 'action', 'off'),
+						replaces: readBool(p, 'replaces', false),
+						added: readNum(p, 'added', 0),
+						updated: readNum(p, 'updated', 0),
+						removed: readNum(p, 'removed', 0),
+					});
+				}
+			}
+		}
+		return {
+			token: rec !== null ? readStr(rec, 'token') : '',
+			remoteExists: rec !== null ? readBool(rec, 'remoteExists', false) : false,
+			remoteVersion: rec !== null ? readStr(rec, 'remoteVersion') : '',
+			willApplyLocal: rec !== null ? readBool(rec, 'willApplyLocal', false) : false,
+			willWriteRemote: rec !== null ? readBool(rec, 'willWriteRemote', false) : false,
+			parts: parts,
+			warnings: rec !== null ? readStrArray(rec, 'warnings') : [],
+		};
+	}
+
+	async syncApply(expectedToken: string, token: string = '', passphrase: string = ''): Promise<boolean> {
+		const payload: SyncSecretInputParams = { expectedToken: expectedToken };
+		if (token.trim() !== '') {
+			payload.token = token.trim();
+		}
+		if (passphrase.trim() !== '') {
+			payload.passphrase = passphrase.trim();
+		}
+		await this.request('sync.apply', payload, 45000);
+		return true;
+	}
+
+	async syncUndo(force: boolean = false, passphrase: string = ''): Promise<boolean> {
+		const payload: SyncSecretInputParams = { force: force };
+		if (passphrase.trim() !== '') {
+			payload.passphrase = passphrase.trim();
+		}
+		await this.request('sync.undo', payload, 30000);
+		return true;
+	}
+
+	async syncDisconnect(): Promise<DaemonSyncStatus> {
+		const empty: EmptyRpcParams = {};
+		return this.parseSyncStatus(await this.request('sync.disconnect', empty));
+	}
+
+	async syncClearSecrets(): Promise<DaemonSyncStatus> {
+		const empty: EmptyRpcParams = {};
+		return this.parseSyncStatus(await this.request('sync.clearSecrets', empty));
 	}
 
 	/** 1-tap `更新模型库` (`models.refreshRuntime` + reload providers & models). */

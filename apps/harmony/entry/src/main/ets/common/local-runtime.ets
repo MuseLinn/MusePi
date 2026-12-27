@@ -17,6 +17,9 @@ export const LOCAL_LINUX_HEALTH_PATHS: string[] = ['/health', '/api/v1/health', 
 /** PrefsStore key storing an optional user-configured loopback port. */
 export const LOCAL_LINUX_PORT_PREF_KEY: string = 'localRuntimePort';
 
+/** PrefsStore key storing an optional custom daemon binary URL override (for testing/mirrors). */
+export const LOCAL_LINUX_DAEMON_URL_PREF_KEY: string = 'localRuntimeDaemonUrl';
+
 /** Sandbox subdirectory inside `filesDir` for the built-in Linux runtime. */
 export const LOCAL_RUNTIME_DIR_NAME: string = 'linux-runtime';
 
@@ -190,6 +193,18 @@ export function writeSavedLocalLinuxPort(port: number | null): void {
 	PrefsStore.set(LOCAL_LINUX_PORT_PREF_KEY, `${port}`);
 }
 
+/** Read an optional custom daemon download URL (`http://` / `https://`) from PrefsStore. */
+export function readSavedDaemonDownloadUrl(): string {
+	const raw = PrefsStore.get(LOCAL_LINUX_DAEMON_URL_PREF_KEY, '').trim();
+	return /^https?:\/\/\S+$/i.test(raw) ? raw : '';
+}
+
+/** Persist or clear the optional custom daemon download URL in PrefsStore. */
+export function writeSavedDaemonDownloadUrl(url: string): void {
+	const clean = url.trim();
+	PrefsStore.set(LOCAL_LINUX_DAEMON_URL_PREF_KEY, /^https?:\/\/\S+$/i.test(clean) ? clean : '');
+}
+
 /** Ordered, deduplicated list of loopback ports to probe. */
 export function resolveLocalLinuxPorts(customPort: number | null): number[] {
 	const out: number[] = [];
@@ -210,13 +225,21 @@ export function buildLocalLinuxHttpUrl(port: number): string {
 	return `http://127.0.0.1:${port}`;
 }
 
-/** Direct WebSocket URL consumed by client-core `parseDirectHostLink` without pairing. */
-export function buildLocalLinuxWsUrl(result: LocalLinuxProbeResult): string {
+/** Direct WebSocket URL consumed by client-core `parseDirectHostLink`. */
+export function buildLocalLinuxWsUrl(result: LocalLinuxProbeResult, daemonToken: string = ''): string {
+	let base = '';
 	if (result.wsUrl !== null && result.wsUrl !== '') {
-		return result.wsUrl;
+		base = result.wsUrl;
+	} else {
+		const port = result.port !== null ? result.port : DEFAULT_LOCAL_LINUX_PORTS[0];
+		base = `ws://127.0.0.1:${port}/ws`;
 	}
-	const port = result.port !== null ? result.port : DEFAULT_LOCAL_LINUX_PORTS[0];
-	return `ws://127.0.0.1:${port}/ws`;
+	const cleanToken = daemonToken.trim();
+	if (cleanToken === '' || base.includes('token=')) {
+		return base;
+	}
+	const sep = base.includes('?') ? '&' : '?';
+	return `${base}${sep}token=${encodeURIComponent(cleanToken)}`;
 }
 
 /**
@@ -271,10 +294,11 @@ export function formatSha256Prefix(sha256: string, length: number = 12): string 
 /**
  * Copyable 1-line bootstrap & start command for Huawei's official Fusion
  * Development Engine (openEuler) on HarmonyOS PC / MatePad Edge computer mode.
+ * Launches the real `musepi serve` daemon with a persisted local bearer token.
  */
 export function buildOpenEulerBootstrapCommand(port: number): string {
 	const safePort = port >= 1 && port <= 65535 ? port : DEFAULT_LOCAL_LINUX_PORTS[0];
-	return `dnf install -y git curl unzip bash && curl -fsSL https://bun.sh/install | bash && ~/.bun/bin/bunx musepi daemon --host 127.0.0.1 --port ${safePort}`;
+	return `dnf install -y git curl unzip bash openssl && mkdir -p ~/.musepi ~/.local/bin && (test -s ~/.musepi/local-daemon.token || openssl rand -hex 24 > ~/.musepi/local-daemon.token) && chmod 600 ~/.musepi/local-daemon.token && (test -x ~/.local/bin/musepi || (curl -fsSL https://github.com/MuseLinn/MusePi/releases/latest/download/musepi-linux-arm64 -o ~/.local/bin/musepi && chmod +x ~/.local/bin/musepi)) && TOKEN="$(cat ~/.musepi/local-daemon.token)" && VM_IP="$(hostname -I 2>/dev/null | awk '{print $1}')" && echo "Connect link: musepi-host://\${VM_IP:-127.0.0.1}:${safePort}/ws?token=$TOKEN" && ~/.local/bin/musepi serve --port ${safePort} --host 0.0.0.0 --remote-token "$TOKEN"`;
 }
 
 /**
@@ -703,17 +727,51 @@ export function startBuiltinVm(
 
 /**
  * Build short guest bootstrap steps that preserve HiSH's `udhcpc` DHCP/DNS
- * lease (falling back to static SLiRP settings only when absent) and start a
- * persistent `/health` responder on `port`.
+ * lease (falling back to static SLiRP settings only when absent) and start the
+ * real `musepi serve` daemon when `/usr/local/bin/musepi` is installed (falling
+ * back to the Node `/health` responder or BusyBox `httpd` beforehand).
  */
 export function buildBuiltinVmBootstrapSteps(port: number = LOCAL_RUNTIME_UML_DEFAULT_PORT): string[] {
 	const safePort = port >= 1 && port <= 65535 ? Math.round(port) : LOCAL_RUNTIME_UML_DEFAULT_PORT;
 	const payload = `{"ok":true,"service":"musepi-uml-runtime","arch":"arm64","port":${safePort},"wsPath":"/ws"}`;
 	return [
 		`ip link set lo up 2>/dev/null; ip link set eth0 up 2>/dev/null; if ! ip addr show eth0 2>/dev/null | grep -q 'inet '; then udhcpc -i eth0 -n -q -s /usr/share/udhcpc/default.script 2>/dev/null || (ip addr replace 10.0.2.15/24 dev eth0 2>/dev/null; ip route replace default via 10.0.2.2 dev eth0 2>/dev/null); fi; grep -q nameserver /etc/resolv.conf 2>/dev/null || echo nameserver 10.0.2.3>/etc/resolv.conf`,
-		`mkdir -p /tmp/mw && printf '${payload}\\n'>/tmp/mw/health && printf '#!/bin/sh\\nprintf "HTTP/1.1 200 OK\\\\r\\\\nContent-Type: application/json\\\\r\\\\nConnection: close\\\\r\\\\n\\\\r\\\\n"\\ncat /tmp/mw/health\\n'>/tmp/mw/reply.sh && chmod +x /tmp/mw/reply.sh`,
-		`if command -v node >/dev/null 2>&1 && [ -f /root/musepi-health.js ]; then (pgrep -f musepi-health.js >/dev/null 2>&1 || (node /root/musepi-health.js </dev/null >/tmp/musepi-health.log 2>&1 &)) && echo MUSEPI_HEALTH_OK; elif command -v httpd >/dev/null 2>&1; then killall httpd 2>/dev/null; httpd -p ${safePort} -h /tmp/mw && echo MUSEPI_HEALTH_OK; else pkill -f /tmp/mw/reply.sh 2>/dev/null; killall nc 2>/dev/null; (while true; do nc -l -p ${safePort} -e /tmp/mw/reply.sh >/dev/null 2>&1 || break; done) </dev/null >/dev/null 2>&1 & echo MUSEPI_HEALTH_OK; fi`,
+		`mkdir -p /tmp/mw /root/.musepi/agent /root/workspace && printf '${payload}\\n'>/tmp/mw/health && printf '#!/bin/sh\\nprintf "HTTP/1.1 200 OK\\\\r\\\\nContent-Type: application/json\\\\r\\\\nConnection: close\\\\r\\\\n\\\\r\\\\n"\\ncat /tmp/mw/health\\n'>/tmp/mw/reply.sh && chmod +x /tmp/mw/reply.sh`,
+		`if [ -x /usr/local/bin/musepi ]; then (test -s /root/.musepi/local-daemon.token || head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \\n' > /root/.musepi/local-daemon.token); chmod 600 /root/.musepi/local-daemon.token; T="$(cat /root/.musepi/local-daemon.token)"; (pgrep -f "musepi serve" >/dev/null 2>&1 || (pkill -f musepi-health.js 2>/dev/null; killall nc httpd 2>/dev/null; (cd /root/workspace && HOME=/root PI_CODING_AGENT_DIR=/root/.musepi/agent /usr/local/bin/musepi serve --port ${safePort} --host 0.0.0.0 --remote-token "$T" </dev/null >/tmp/musepi-daemon.log 2>&1 & echo $! > /tmp/musepi-daemon.pid))) && echo MUSEPI_DAEMON_OK; elif command -v node >/dev/null 2>&1 && [ -f /root/musepi-health.js ]; then (pgrep -f musepi-health.js >/dev/null 2>&1 || (node /root/musepi-health.js </dev/null >/tmp/musepi-health.log 2>&1 &)) && echo MUSEPI_HEALTH_OK; elif command -v httpd >/dev/null 2>&1; then killall httpd 2>/dev/null; httpd -p ${safePort} -h /tmp/mw && echo MUSEPI_HEALTH_OK; else pkill -f /tmp/mw/reply.sh 2>/dev/null; killall nc 2>/dev/null; (while true; do nc -l -p ${safePort} -e /tmp/mw/reply.sh >/dev/null 2>&1 || break; done) </dev/null >/dev/null 2>&1 & echo MUSEPI_HEALTH_OK; fi`,
 	];
+}
+
+/** Build Alpine v3.24 `musepi-linux-musl-arm64` daemon install + start steps. */
+export function buildBuiltinVmDaemonSetupSteps(
+	port: number = LOCAL_RUNTIME_UML_DEFAULT_PORT,
+	downloadUrl: string = 'https://github.com/MuseLinn/MusePi/releases/latest/download/musepi-linux-musl-arm64',
+): string[] {
+	const safePort = port >= 1 && port <= 65535 ? Math.round(port) : LOCAL_RUNTIME_UML_DEFAULT_PORT;
+	const safeUrl = downloadUrl.replace(/'/g, '');
+	return [
+		`printf 'https://mirrors.aliyun.com/alpine/v3.24/main\\nhttps://mirrors.aliyun.com/alpine/v3.24/community\\n'>/etc/apk/repositories && apk add --no-cache bash ca-certificates curl git libstdc++ libgcc openssl`,
+		`mkdir -p /root/.musepi/agent /root/workspace /usr/local/bin && if [ ! -x /usr/local/bin/musepi ]; then if [ -f /root/musepi-linux-musl-arm64.gz ]; then gzip -dc /root/musepi-linux-musl-arm64.gz > /usr/local/bin/musepi; elif [ -f /root/musepi-linux-musl-arm64 ]; then cp /root/musepi-linux-musl-arm64 /usr/local/bin/musepi; else curl -fL --retry 2 '${safeUrl}' -o /usr/local/bin/musepi.tmp && mv /usr/local/bin/musepi.tmp /usr/local/bin/musepi; fi; chmod 755 /usr/local/bin/musepi; fi && /usr/local/bin/musepi --version`,
+		`(test -s /root/.musepi/local-daemon.token || openssl rand -hex 24 > /root/.musepi/local-daemon.token) && chmod 600 /root/.musepi/local-daemon.token && T="$(cat /root/.musepi/local-daemon.token)" && pkill -f "musepi serve" 2>/dev/null; pkill -f musepi-health.js 2>/dev/null; pkill -f /tmp/mw/reply.sh 2>/dev/null; killall nc httpd 2>/dev/null; (cd /root/workspace && HOME=/root PI_CODING_AGENT_DIR=/root/.musepi/agent /usr/local/bin/musepi serve --port ${safePort} --host 0.0.0.0 --remote-token "$T" </dev/null >/tmp/musepi-daemon.log 2>&1 & echo $! > /tmp/musepi-daemon.pid) && i=0; while [ $i -lt 30 ]; do curl -fsS http://127.0.0.1:${safePort}/health >/dev/null 2>&1 && echo MUSEPI_DAEMON_OK && break; i=$((i+1)); sleep 1; done`,
+	];
+}
+
+/**
+ * Read the persistent bearer token stored inside the running UML guest over the
+ * private native console (never exposed via HTTP `/health`). Returns `''` when absent.
+ */
+export async function readBuiltinVmDaemonToken(): Promise<string> {
+	const res = await execInBuiltinVm('cat /root/.musepi/local-daemon.token 2>/dev/null || true', 8000);
+	if (!res.ok) {
+		return '';
+	}
+	const lines = res.output.split('\n');
+	for (let i = lines.length - 1; i >= 0; i -= 1) {
+		const candidate = lines[i].trim().toLowerCase();
+		if (/^[0-9a-f]{32,128}$/.test(candidate)) {
+			return candidate;
+		}
+	}
+	return '';
 }
 
 /** Build the fallback `nc` listener step used only when neither Node nor BusyBox `httpd` is present. */
@@ -755,7 +813,7 @@ export async function bootstrapBuiltinVmGuest(
 		}
 		lastOutput = res.output;
 	}
-	if (lastOutput.indexOf('MUSEPI_HEALTH_OK') >= 0) {
+	if (lastOutput.indexOf('MUSEPI_DAEMON_OK') >= 0 || lastOutput.indexOf('MUSEPI_HEALTH_OK') >= 0) {
 		return true;
 	}
 	if (lastOutput.indexOf('MUSEPI_NO_HTTPD') >= 0) {
@@ -763,6 +821,30 @@ export async function bootstrapBuiltinVmGuest(
 		return fb.ok && fb.output.indexOf('MUSEPI_HEALTH_OK') >= 0;
 	}
 	return false;
+}
+
+/**
+ * Install (or reuse pre-staged) real `musepi-linux-musl-arm64` binary inside
+ * the ARM64 UML 6.18 guest and launch `musepi serve --host 0.0.0.0 --port <port>`
+ * with persistent `/root/.musepi` config/sessions and bearer token authentication.
+ */
+export async function installDaemonInBuiltinVm(
+	port: number = LOCAL_RUNTIME_UML_DEFAULT_PORT,
+	downloadUrl?: string,
+): Promise<BuiltinVmExecResult> {
+	const safePort = port >= 1 && port <= 65535 ? Math.round(port) : LOCAL_RUNTIME_UML_DEFAULT_PORT;
+	await bootstrapBuiltinVmGuest(safePort);
+	const steps = buildBuiltinVmDaemonSetupSteps(safePort, downloadUrl);
+	let lastRes: BuiltinVmExecResult = { ok: false, output: '', timedOut: false, error: '' };
+	for (let i = 0; i < steps.length; i += 1) {
+		const timeout = i === 1 ? 180000 : 60000;
+		const res = await execInBuiltinVm(steps[i], timeout);
+		lastRes = res;
+		if (!res.ok) {
+			return res;
+		}
+	}
+	return lastRes;
 }
 
 /**

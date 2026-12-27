@@ -105,12 +105,15 @@ import {
 	extractBundledUmlSeed,
 	formatSha256Prefix,
 	getBuiltinVmInfo,
+	installDaemonInBuiltinVm,
 	installNodeInBuiltinVm,
 	launchOpenEulerTerminal,
 	parseLocalLinuxPort,
 	probeLocalLinuxDaemon,
+	readBuiltinVmDaemonToken,
 	readBuiltinVmLogs,
 	readBuiltinVmMeta,
+	readSavedDaemonDownloadUrl,
 	readSavedLocalLinuxPort,
 	resetBuiltinVmDisk,
 	resolveRuntimeFormFactor,
@@ -288,6 +291,7 @@ export struct MuseSettings {
 	@Local localSavedPort: number | null = null;
 	@Local localPortDraft: string = '';
 	@Local localPortInvalid: boolean = false;
+	@Local localDaemonToken: string = '';
 	@Local openEulerCopied: boolean = false;
 	private localProbeGen: number = 0;
 	private winState: WindowState = windowState();
@@ -1149,9 +1153,16 @@ export struct MuseSettings {
 		this.vmInstallingNode = true;
 		this.vmError = '';
 		const port = this.vmInfo.forwardPort > 0 ? this.vmInfo.forwardPort : LOCAL_RUNTIME_UML_DEFAULT_PORT;
-		const res = await installNodeInBuiltinVm(port);
+		const customUrl = readSavedDaemonDownloadUrl();
+		const res = await installDaemonInBuiltinVm(port, customUrl !== '' ? customUrl : undefined);
 		this.vmInstallingNode = false;
-		const ok = res.ok && !res.timedOut && res.output.indexOf('MUSEPI_NODE_OK') >= 0;
+		const ok = res.ok && !res.timedOut && (res.output.indexOf('MUSEPI_DAEMON_OK') >= 0 || res.output.indexOf('MUSEPI_NODE_OK') >= 0);
+		if (ok) {
+			const token = await readBuiltinVmDaemonToken();
+			if (token !== '') {
+				this.localDaemonToken = token;
+			}
+		}
 		this.vmCheckOk = ok;
 		this.vmCheckOutput = res.output !== '' ? res.output.trim() : (res.error !== '' ? res.error : '—');
 		this.vmLogs = readBuiltinVmLogs(160);
@@ -1253,6 +1264,14 @@ export struct MuseSettings {
 			return;
 		}
 		this.localResult = res;
+		if (res.status === 'running' && res.service === 'musepi-daemon' && this.vmInfo.running) {
+			const token = await readBuiltinVmDaemonToken();
+			if (gen === this.localProbeGen && token !== '') {
+				this.localDaemonToken = token;
+			}
+		} else if (res.status !== 'running') {
+			this.localDaemonToken = '';
+		}
 		this.localProbing = false;
 	}
 
@@ -4875,7 +4894,10 @@ export struct MuseSettings {
 						.enabled(this.localIsRunning())
 						.onClick(() => {
 							if (this.localResult !== null && this.localResult.port !== null) {
-								this.onConnectLocalLinux(buildLocalLinuxWsUrl(this.localResult), this.localResult.port);
+								this.onConnectLocalLinux(
+									buildLocalLinuxWsUrl(this.localResult, this.localDaemonToken),
+									this.localResult.port,
+								);
 							}
 						})
 					}
@@ -7485,7 +7507,7 @@ export struct MuseSettings {
 				topReserve: this.contentTop(),
 				bottomReserve: this.contentBottom(),
 				localRunning: this.localIsRunning(),
-				localWsUrl: this.localResult !== null ? buildLocalLinuxWsUrl(this.localResult) : '',
+				localWsUrl: this.localResult !== null ? buildLocalLinuxWsUrl(this.localResult, this.localDaemonToken) : '',
 				currentHostLabel: this.currentHostLabel,
 				savedHostsJson: this.savedHostsJson,
 				sessionCount: this.sessionCount,

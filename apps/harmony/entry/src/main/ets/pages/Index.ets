@@ -63,7 +63,9 @@ import {
 import {
 	LocalLinuxProbeResult,
 	buildLocalLinuxWsUrl,
+	getBuiltinVmInfo,
 	probeLocalLinuxDaemon,
+	readBuiltinVmDaemonToken,
 	readSavedLocalLinuxPort,
 } from '../common/local-runtime';
 import { PairError, resolvePairCode } from '../common/pair-code';
@@ -783,6 +785,7 @@ struct Index {
 	/** On-device Local Linux Runtime (127.0.0.1) loopback status for Connect & Sessions. */
 	@Local localRuntimeProbing: boolean = false;
 	@Local localRuntimeResult: LocalLinuxProbeResult | null = null;
+	@Local localRuntimeToken: string = '';
 	private localRuntimeGen: number = 0;
 	@Local linkUrl: string = '';
 	@Local linkName: string = '';
@@ -1424,6 +1427,14 @@ struct Index {
 			return;
 		}
 		this.localRuntimeResult = res;
+		if (res.status === 'running' && res.service === 'musepi-daemon' && getBuiltinVmInfo().running) {
+			const token = await readBuiltinVmDaemonToken();
+			if (gen === this.localRuntimeGen && token !== '') {
+				this.localRuntimeToken = token;
+			}
+		} else if (res.status !== 'running') {
+			this.localRuntimeToken = '';
+		}
 		this.localRuntimeProbing = false;
 	}
 
@@ -3163,7 +3174,7 @@ struct Index {
 						triggerHaptic('select');
 						this.sessionHostFilter = '127.0.0.1';
 						if (this.localRuntimeResult !== null && this.localRuntimeResult.port !== null) {
-							this.connectLocalLinux(buildLocalLinuxWsUrl(this.localRuntimeResult),
+							this.connectLocalLinux(buildLocalLinuxWsUrl(this.localRuntimeResult, this.localRuntimeToken),
 								this.localRuntimeResult.port);
 						}
 					})
@@ -3567,7 +3578,7 @@ struct Index {
 						.onClick(() => {
 							if (this.localRuntimeRunning() && this.localRuntimeResult !== null
 								&& this.localRuntimeResult.port !== null) {
-								this.connectLocalLinux(buildLocalLinuxWsUrl(this.localRuntimeResult),
+								this.connectLocalLinux(buildLocalLinuxWsUrl(this.localRuntimeResult, this.localRuntimeToken),
 									this.localRuntimeResult.port);
 							} else {
 								this.openWorkbenchSettings();
@@ -6076,7 +6087,7 @@ struct Index {
 					.hoverEffect(HoverEffect.Highlight)
 					.onClick(() => {
 						if (this.localRuntimeResult !== null && this.localRuntimeResult.port !== null) {
-							this.connectLocalLinux(buildLocalLinuxWsUrl(this.localRuntimeResult),
+							this.connectLocalLinux(buildLocalLinuxWsUrl(this.localRuntimeResult, this.localRuntimeToken),
 								this.localRuntimeResult.port);
 						}
 					})
@@ -6397,7 +6408,7 @@ struct Index {
 				.onClick(() => {
 					if (this.localRuntimeRunning() && this.localRuntimeResult !== null
 						&& this.localRuntimeResult.port !== null) {
-						this.connectLocalLinux(buildLocalLinuxWsUrl(this.localRuntimeResult),
+						this.connectLocalLinux(buildLocalLinuxWsUrl(this.localRuntimeResult, this.localRuntimeToken),
 							this.localRuntimeResult.port);
 					} else {
 						this.openWorkbenchSettings();

@@ -1,4 +1,5 @@
-import { deviceInfo } from '@kit.BasicServicesKit';
+import { deviceInfo, pasteboard } from '@kit.BasicServicesKit';
+import { common } from '@kit.AbilityKit';
 import { accessibility } from '@kit.AccessibilityKit';
 import {
 	CapsuleSegmentButtonV2,
@@ -18,11 +19,16 @@ import {
 import {
 	CORE_MODEL_ROLES,
 	DaemonConnectionTarget,
+	DaemonCredentialItem,
 	DaemonModelOption,
+	DaemonProviderEvent,
 	DaemonProviderItem,
 	DaemonQuotaLimitItem,
 	DaemonQuotaReportItem,
 	DaemonRoleSummary,
+	DaemonSyncPartPlan,
+	DaemonSyncPlan,
+	DaemonSyncStatus,
 	DaemonUsageModelRow,
 	DaemonUsageSnapshot,
 	HarmonyDaemonRpcClient,
@@ -91,11 +97,54 @@ export struct MuseModelsUsage {
 	@Local refreshingCatalog: boolean = false;
 	@Local editorOpen: boolean = false;
 	@Local editorProviderId: string = '';
+	@Local editorLoginId: string = '';
+	@Local editorIsCustom: boolean = false;
+	@Local editorCanLogin: boolean = false;
+	@Local editorApiProtocol: string = 'openai-completions';
 	@Local editorApiKeyDraft: string = '';
 	@Local editorBaseUrlDraft: string = '';
 	@Local editorModelIdDraft: string = '';
 	@Local editorBusy: boolean = false;
 	@Local editorError: string = '';
+	@Local editorTestMsg: string = '';
+	@Local editorTestOk: boolean = false;
+	@Local editorCredentials: DaemonCredentialItem[] = [];
+	@Local editorNoteDrafts: Record<string, string> = {};
+
+	/** OAuth interactive login state */
+	@Local oauthActive: boolean = false;
+	@Local oauthProviderId: string = '';
+	@Local oauthUrl: string = '';
+	@Local oauthLaunchUrl: string = '';
+	@Local oauthUserCode: string = '';
+	@Local oauthInstructions: string = '';
+	@Local oauthMessage: string = '';
+	@Local oauthWaitingInput: boolean = false;
+	@Local oauthInputDraft: string = '';
+
+	/** Cross-device encrypted sync state */
+	@Local syncExpanded: boolean = false;
+	@Local syncBackend: string = 'github';
+	@Local syncTarget: string = '';
+	@Local syncBranch: string = '';
+	@Local syncPrefix: string = '';
+	@Local syncUsername: string = '';
+	@Local syncTokenDraft: string = '';
+	@Local syncPassphraseDraft: string = '';
+	@Local syncRememberPass: boolean = true;
+	@Local syncProvidersOn: boolean = true;
+	@Local syncApiKeysOn: boolean = true;
+	@Local syncOAuthOn: boolean = false;
+	@Local syncSettingsOn: boolean = true;
+	@Local syncKeepHere: boolean = false;
+	@Local syncFollowServer: boolean = false;
+	@Local syncLocalOnly: string = '';
+	@Local syncBusy: boolean = false;
+	@Local syncFeedback: string = '';
+	@Local syncError: string = '';
+	@Local syncStatus: DaemonSyncStatus | null = null;
+	@Local syncPlan: DaemonSyncPlan | null = null;
+	@Local syncNeedsForceUndo: boolean = false;
 
 	/** Default & Role Models tab state */
 	@Local roles: DaemonRoleSummary[] = [];
@@ -124,12 +173,16 @@ export struct MuseModelsUsage {
 
 	aboutToAppear(): void {
 		this.seedEmptyRoles();
+		this.rpcClient.setProviderEventHandler((ev: DaemonProviderEvent): void => {
+			this.handleProviderEvent(ev);
+		});
 		this.startStageMotion();
 		void this.connectAndLoad(false);
 	}
 
 	aboutToDisappear(): void {
 		this.stopStageMotion();
+		this.rpcClient.setProviderEventHandler(null);
 		this.rpcClient.close();
 	}
 
@@ -272,6 +325,7 @@ export struct MuseModelsUsage {
 			if (this.mode === 'providers') {
 				const list = await this.rpcClient.fetchProviders();
 				this.providers = list;
+				void this.loadSyncStatus();
 			} else if (this.mode === 'models') {
 				const bundle = await this.rpcClient.fetchRolesAndModels();
 				this.roles = bundle.roles;
@@ -366,14 +420,434 @@ export struct MuseModelsUsage {
 		}
 	}
 
-	private openProviderEditor(providerId: string, baseUrl: string = '', firstModel: string = ''): void {
+	private openProviderEditor(
+		providerId: string,
+		baseUrl: string = '',
+		firstModel: string = '',
+		isCustom: boolean = false,
+		canLogin: boolean = false,
+		loginId: string = '',
+		apiProtocol: string = 'openai-completions',
+		configured: boolean = false,
+	): void {
 		triggerHaptic('select');
 		this.editorProviderId = providerId;
+		this.editorLoginId = loginId !== '' ? loginId : providerId;
+		this.editorIsCustom = isCustom;
+		this.editorCanLogin = canLogin;
+		this.editorApiProtocol = apiProtocol === 'anthropic-messages' ? 'anthropic-messages' : 'openai-completions';
 		this.editorApiKeyDraft = '';
 		this.editorBaseUrlDraft = baseUrl;
 		this.editorModelIdDraft = firstModel;
 		this.editorError = '';
+		this.editorTestMsg = '';
+		this.editorTestOk = false;
+		this.editorCredentials = [];
+		this.editorNoteDrafts = {};
 		this.editorOpen = true;
+		if (configured && providerId !== '' && this.rpcClient.isConnected()) {
+			void this.loadEditorCredentials(providerId);
+		}
+	}
+
+	private isZhLocale(): boolean {
+		return !this.locale.toLowerCase().startsWith('en');
+	}
+
+	private copyTextToClipboard(text: string): void {
+		try {
+			const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
+			void pasteboard.getSystemPasteboard().setData(data);
+			triggerHaptic('confirm');
+		} catch (_e) {
+			// Ignore pasteboard error
+		}
+	}
+
+	private openExternalUrl(url: string): void {
+		const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+		if (ctx === undefined || url.trim() === '') {
+			return;
+		}
+		try {
+			void ctx.startAbility({ action: 'ohos.want.action.viewData', uri: url.trim() });
+		} catch (_e) {
+			this.copyTextToClipboard(url.trim());
+		}
+	}
+
+	private handleProviderEvent(ev: DaemonProviderEvent): void {
+		if (ev.kind === 'provider-auth') {
+			this.oauthActive = true;
+			if (ev.providerId !== '') {
+				this.oauthProviderId = ev.providerId;
+			}
+			this.oauthUrl = ev.url;
+			this.oauthLaunchUrl = ev.launchUrl !== '' ? ev.launchUrl : ev.url;
+			this.oauthUserCode = ev.userCode;
+			this.oauthInstructions = ev.instructions;
+			if (ev.message !== '') {
+				this.oauthMessage = ev.message;
+			}
+			this.oauthWaitingInput = false;
+		} else if (ev.kind === 'provider-prompt') {
+			this.oauthActive = true;
+			if (ev.providerId !== '') {
+				this.oauthProviderId = ev.providerId;
+			}
+			if (ev.message !== '') {
+				this.oauthMessage = ev.message;
+			}
+			this.oauthWaitingInput = true;
+		} else if (ev.kind === 'provider-progress') {
+			if (ev.message !== '') {
+				this.oauthMessage = ev.message;
+			}
+		}
+	}
+
+	private async startOAuthFlow(loginId: string): Promise<void> {
+		if (!this.rpcClient.isConnected() || loginId.trim() === '') {
+			return;
+		}
+		triggerHaptic('confirm');
+		this.oauthActive = true;
+		this.oauthProviderId = loginId.trim();
+		this.oauthUrl = '';
+		this.oauthLaunchUrl = '';
+		this.oauthUserCode = '';
+		this.oauthInstructions = '';
+		this.oauthMessage = this.isZhLocale() ? '正在等待浏览器授权…' : 'Waiting for browser authorization…';
+		this.oauthWaitingInput = false;
+		this.oauthInputDraft = '';
+		try {
+			await this.rpcClient.startProviderLogin(loginId);
+			this.oauthActive = false;
+			this.providers = await this.rpcClient.fetchProviders();
+			this.emitSummaries();
+		} catch (e) {
+			this.oauthMessage = redactSecretForLog(e instanceof Error ? e.message : 'OAuth failed');
+		}
+	}
+
+	private async submitOAuthInput(): Promise<void> {
+		if (this.oauthInputDraft.trim() === '') {
+			return;
+		}
+		try {
+			await this.rpcClient.submitProviderLoginInput(this.oauthProviderId, this.oauthInputDraft.trim());
+			this.oauthInputDraft = '';
+			this.oauthWaitingInput = false;
+		} catch (e) {
+			this.oauthMessage = redactSecretForLog(e instanceof Error ? e.message : 'Submit failed');
+		}
+	}
+
+	private async cancelOAuthFlow(): Promise<void> {
+		const id = this.oauthProviderId;
+		this.oauthActive = false;
+		try {
+			if (id !== '') {
+				await this.rpcClient.cancelProviderLogin(id);
+			}
+		} catch (_e) {
+			// Best-effort cancel
+		}
+	}
+
+	private async loadEditorCredentials(providerId: string): Promise<void> {
+		try {
+			const rows = await this.rpcClient.listProviderCredentials(providerId);
+			this.editorCredentials = rows;
+			const drafts: Record<string, string> = {};
+			for (const row of rows) {
+				drafts[`${row.id}`] = row.note;
+			}
+			this.editorNoteDrafts = drafts;
+		} catch (_e) {
+			this.editorCredentials = [];
+		}
+	}
+
+	private async saveCredentialNote(providerId: string, credentialId: number): Promise<void> {
+		const key = `${credentialId}`;
+		const note = this.editorNoteDrafts[key] ?? '';
+		try {
+			await this.rpcClient.setProviderCredentialNote(providerId, credentialId, note);
+			await this.loadEditorCredentials(providerId);
+			triggerHaptic('confirm');
+		} catch (e) {
+			this.editorError = redactSecretForLog(e instanceof Error ? e.message : 'Note save failed');
+		}
+	}
+
+	private async logoutCredential(providerId: string, credentialId: number = -1): Promise<void> {
+		try {
+			await this.rpcClient.logoutProvider(providerId, credentialId);
+			await this.loadEditorCredentials(providerId);
+			this.providers = await this.rpcClient.fetchProviders();
+			this.emitSummaries();
+			triggerHaptic('confirm');
+		} catch (e) {
+			this.editorError = redactSecretForLog(e instanceof Error ? e.message : 'Logout failed');
+		}
+	}
+
+	private async testEditorEndpoint(): Promise<void> {
+		const baseUrl = this.editorBaseUrlDraft.trim();
+		const apiKey = this.editorApiKeyDraft.trim();
+		const modelId = this.editorModelIdDraft.trim();
+		if (baseUrl === '' || apiKey === '' || modelId === '') {
+			this.editorTestOk = false;
+			this.editorTestMsg = this.isZhLocale()
+				? '请填写端点 URL、API Key 与模型 ID 后再测试'
+				: 'Enter base URL, API key, and model ID to test';
+			return;
+		}
+		this.editorTestMsg = this.isZhLocale() ? '正在测试连通性…' : 'Testing connection…';
+		try {
+			await this.rpcClient.testProviderConnection(baseUrl, apiKey, this.editorApiProtocol, modelId);
+			this.editorTestOk = true;
+			this.editorTestMsg = this.isZhLocale() ? '连通性正常' : 'Connection OK';
+			triggerHaptic('confirm');
+		} catch (e) {
+			this.editorTestOk = false;
+			this.editorTestMsg = redactSecretForLog(e instanceof Error ? e.message : 'Test failed');
+		}
+	}
+
+	private async deleteEditorCustomProvider(): Promise<void> {
+		const target = this.editorProviderId.trim();
+		if (target === '') {
+			return;
+		}
+		try {
+			await this.rpcClient.removeCustomProvider(target);
+			this.editorOpen = false;
+			this.providers = await this.rpcClient.fetchProviders();
+			this.emitSummaries();
+			triggerHaptic('confirm');
+		} catch (e) {
+			this.editorError = redactSecretForLog(e instanceof Error ? e.message : 'Delete failed');
+		}
+	}
+
+	private parseLocalOnlyList(): string[] {
+		const out: string[] = [];
+		const parts = this.syncLocalOnly.split(/[,\s;]+/);
+		for (const p of parts) {
+			const clean = p.trim();
+			if (clean !== '' && out.indexOf(clean) < 0) {
+				out.push(clean);
+			}
+		}
+		return out;
+	}
+
+	private hydrateSyncStatus(st: DaemonSyncStatus): void {
+		this.syncStatus = st;
+		this.syncBackend = st.backend !== '' ? st.backend : 'github';
+		this.syncTarget = st.target;
+		this.syncBranch = st.branch;
+		this.syncPrefix = st.prefix;
+		this.syncUsername = st.username;
+		this.syncProvidersOn = st.includeProviders;
+		this.syncApiKeysOn = st.includeApiKeys;
+		this.syncOAuthOn = st.includeOAuth;
+		this.syncSettingsOn = st.includeSettings;
+		this.syncKeepHere = st.providerSettingsHere;
+		this.syncFollowServer = st.followServer;
+		this.syncLocalOnly = st.localOnlyProviders.join(', ');
+		if (st.configured) {
+			this.syncExpanded = true;
+		}
+	}
+
+	private async loadSyncStatus(): Promise<void> {
+		if (!this.rpcClient.isConnected()) {
+			return;
+		}
+		try {
+			const st = await this.rpcClient.syncStatus();
+			this.hydrateSyncStatus(st);
+		} catch (_e) {
+			// Older daemon without sync service
+		}
+	}
+
+	private async handleSyncSave(): Promise<void> {
+		if (this.syncBusy || !this.rpcClient.isConnected()) {
+			return;
+		}
+		this.syncBusy = true;
+		this.syncError = '';
+		this.syncFeedback = '';
+		this.syncPlan = null;
+		try {
+			const st = await this.rpcClient.syncConfigure({
+				backend: this.syncBackend,
+				target: this.syncTarget.trim(),
+				branch: this.syncBranch.trim(),
+				prefix: this.syncPrefix.trim(),
+				username: this.syncUsername.trim(),
+				includeProviders: this.syncProvidersOn,
+				includeApiKeys: this.syncApiKeysOn,
+				includeOAuth: this.syncOAuthOn,
+				includeSettings: this.syncSettingsOn,
+				providerSettingsHere: this.syncKeepHere,
+				localOnlyProviders: this.parseLocalOnlyList(),
+				followServer: this.syncFollowServer,
+				token: this.syncTokenDraft.trim() !== '' ? this.syncTokenDraft.trim() : undefined,
+				passphrase: this.syncPassphraseDraft.trim() !== '' ? this.syncPassphraseDraft.trim() : undefined,
+				rememberPassphrase: this.syncRememberPass,
+			});
+			this.syncTokenDraft = '';
+			this.syncPassphraseDraft = '';
+			this.hydrateSyncStatus(st);
+			this.syncFeedback = this.isZhLocale() ? '同步配置已保存' : 'Sync config saved';
+			triggerHaptic('confirm');
+		} catch (e) {
+			this.syncError = redactSecretForLog(e instanceof Error ? e.message : 'Save failed');
+		} finally {
+			this.syncBusy = false;
+		}
+	}
+
+	private async handleSyncTest(): Promise<void> {
+		if (this.syncBusy || !this.rpcClient.isConnected()) {
+			return;
+		}
+		this.syncBusy = true;
+		this.syncError = '';
+		this.syncFeedback = '';
+		try {
+			const res = await this.rpcClient.syncTestRemote(
+				this.syncBackend,
+				this.syncTarget,
+				this.syncBranch,
+				this.syncPrefix,
+				this.syncUsername,
+				this.syncTokenDraft,
+			);
+			if (res.ok) {
+				this.syncFeedback = this.isZhLocale() ? '远端连接正常' : 'Remote reachable';
+				triggerHaptic('confirm');
+			} else {
+				this.syncError = res.message !== '' ? res.message : 'Unreachable';
+			}
+		} catch (e) {
+			this.syncError = redactSecretForLog(e instanceof Error ? e.message : 'Probe failed');
+		} finally {
+			this.syncBusy = false;
+		}
+	}
+
+	private async handleSyncPreview(): Promise<void> {
+		if (this.syncBusy || !this.rpcClient.isConnected()) {
+			return;
+		}
+		this.syncBusy = true;
+		this.syncError = '';
+		this.syncFeedback = '';
+		try {
+			const plan = await this.rpcClient.syncPreview(this.syncTokenDraft, this.syncPassphraseDraft);
+			this.syncPlan = plan;
+			this.syncNeedsForceUndo = false;
+		} catch (e) {
+			this.syncError = redactSecretForLog(e instanceof Error ? e.message : 'Preview failed');
+		} finally {
+			this.syncBusy = false;
+		}
+	}
+
+	private async handleSyncApply(): Promise<void> {
+		if (this.syncBusy || this.syncPlan === null || !this.rpcClient.isConnected()) {
+			return;
+		}
+		this.syncBusy = true;
+		this.syncError = '';
+		this.syncFeedback = '';
+		try {
+			await this.rpcClient.syncApply(this.syncPlan.token, this.syncTokenDraft, this.syncPassphraseDraft);
+			this.syncTokenDraft = '';
+			this.syncPassphraseDraft = '';
+			this.syncPlan = null;
+			this.syncFeedback = this.isZhLocale() ? '同步完成' : 'Sync complete';
+			triggerHaptic('confirm');
+			await this.loadSyncStatus();
+			this.providers = await this.rpcClient.fetchProviders();
+			this.emitSummaries();
+		} catch (e) {
+			this.syncError = redactSecretForLog(e instanceof Error ? e.message : 'Sync failed');
+		} finally {
+			this.syncBusy = false;
+		}
+	}
+
+	private async handleSyncUndo(force: boolean = false): Promise<void> {
+		if (this.syncBusy || !this.rpcClient.isConnected()) {
+			return;
+		}
+		this.syncBusy = true;
+		this.syncError = '';
+		this.syncFeedback = '';
+		try {
+			await this.rpcClient.syncUndo(force, this.syncPassphraseDraft);
+			this.syncNeedsForceUndo = false;
+			this.syncPlan = null;
+			this.syncFeedback = this.isZhLocale() ? '已撤销上次同步' : 'Restored pre-sync snapshot';
+			triggerHaptic('confirm');
+			await this.loadSyncStatus();
+			this.providers = await this.rpcClient.fetchProviders();
+			this.emitSummaries();
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : 'Undo failed';
+			if (!force && msg.toLowerCase().includes('changed since')) {
+				this.syncNeedsForceUndo = true;
+				this.syncError = this.isZhLocale()
+					? '上次同步后本机有新改动，再点一次强制撤销'
+					: 'Local edits detected — tap again to force undo';
+			} else {
+				this.syncError = redactSecretForLog(msg);
+			}
+		} finally {
+			this.syncBusy = false;
+		}
+	}
+
+	private async handleSyncClearSecrets(): Promise<void> {
+		try {
+			const st = await this.rpcClient.syncClearSecrets();
+			this.syncTokenDraft = '';
+			this.syncPassphraseDraft = '';
+			this.hydrateSyncStatus(st);
+			this.syncFeedback = this.isZhLocale() ? '已清除保存的令牌与口令' : 'Saved secrets cleared';
+		} catch (e) {
+			this.syncError = redactSecretForLog(e instanceof Error ? e.message : 'Clear failed');
+		}
+	}
+
+	private async handleSyncDisconnect(): Promise<void> {
+		try {
+			const st = await this.rpcClient.syncDisconnect();
+			this.syncPlan = null;
+			this.hydrateSyncStatus(st);
+		} catch (e) {
+			this.syncError = redactSecretForLog(e instanceof Error ? e.message : 'Disconnect failed');
+		}
+	}
+
+	private syncPartTitle(part: string): string {
+		if (part === 'providers') {
+			return this.isZhLocale() ? '供应商' : 'Providers';
+		}
+		if (part === 'apiKeys') {
+			return this.isZhLocale() ? 'API Key' : 'API Keys';
+		}
+		if (part === 'oauth') {
+			return 'OAuth';
+		}
+		return this.isZhLocale() ? '设置' : 'Settings';
 	}
 
 	private async submitProviderEditor(): Promise<void> {
@@ -414,7 +888,13 @@ export struct MuseModelsUsage {
 		this.editorError = '';
 		try {
 			if (baseUrl !== '') {
-				await this.rpcClient.saveCustomProviderEndpoint(providerId, baseUrl, apiKey, modelId);
+				await this.rpcClient.saveCustomProviderEndpoint(
+					providerId,
+					baseUrl,
+					apiKey,
+					modelId,
+					this.editorApiProtocol,
+				);
 			}
 			if (apiKey !== '' && baseUrl === '') {
 				await this.rpcClient.importProviderApiKey(providerId, apiKey);
@@ -1226,6 +1706,35 @@ export struct MuseModelsUsage {
 				})
 
 			if (this.editorBaseUrlDraft.trim() !== '') {
+				Row({ space: 8 }) {
+					Button({ type: ButtonType.Normal }) {
+						Text('OpenAI')
+							.fontSize(this.fs(12))
+							.fontColor(this.editorApiProtocol === 'openai-completions' ? Color.White : this.textPrimary())
+					}
+					.height(32)
+					.layoutWeight(1)
+					.borderRadius(10)
+					.backgroundColor(this.editorApiProtocol === 'openai-completions' ? '#4F46E5' : this.chipBg())
+					.onClick(() => {
+						this.editorApiProtocol = 'openai-completions';
+					})
+
+					Button({ type: ButtonType.Normal }) {
+						Text('Anthropic')
+							.fontSize(this.fs(12))
+							.fontColor(this.editorApiProtocol === 'anthropic-messages' ? Color.White : this.textPrimary())
+					}
+					.height(32)
+					.layoutWeight(1)
+					.borderRadius(10)
+					.backgroundColor(this.editorApiProtocol === 'anthropic-messages' ? '#4F46E5' : this.chipBg())
+					.onClick(() => {
+						this.editorApiProtocol = 'anthropic-messages';
+					})
+				}
+				.width('100%')
+
 				TextInput({
 					text: this.editorModelIdDraft,
 					placeholder: $r('app.string.providers_editor_model_hint'),
@@ -1243,6 +1752,90 @@ export struct MuseModelsUsage {
 					})
 			}
 
+			if (this.editorCredentials.length > 0) {
+				Column({ space: 6 }) {
+					Row() {
+						Text(this.isZhLocale() ? `已保存账号 (${this.editorCredentials.length})` : `Accounts (${this.editorCredentials.length})`)
+							.fontSize(this.fs(12))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.textSecondary())
+							.layoutWeight(1)
+						Text(this.isZhLocale() ? '退出全部' : 'Sign out all')
+							.fontSize(this.fs(11.5))
+							.fontColor('#EF4444')
+							.onClick(() => {
+								void this.logoutCredential(this.editorProviderId, -1);
+							})
+					}
+					.width('100%')
+
+					ForEach(this.editorCredentials, (cred: DaemonCredentialItem) => {
+						Column({ space: 4 }) {
+							Row({ space: 6 }) {
+								Text(cred.accountLabel)
+									.fontSize(this.fs(12))
+									.fontColor(this.textPrimary())
+									.layoutWeight(1)
+									.maxLines(1)
+									.textOverflow({ overflow: TextOverflow.Ellipsis })
+								Text(this.isZhLocale() ? '移除' : 'Remove')
+									.fontSize(this.fs(11.5))
+									.fontColor('#EF4444')
+									.onClick(() => {
+										void this.logoutCredential(this.editorProviderId, cred.id);
+									})
+							}
+							.width('100%')
+
+							Row({ space: 6 }) {
+								TextInput({
+									text: this.editorNoteDrafts[`${cred.id}`] ?? '',
+									placeholder: this.isZhLocale() ? '账号备注' : 'Note',
+								})
+									.height(32)
+									.layoutWeight(1)
+									.fontSize(this.fs(11.5))
+									.backgroundColor(this.subtlePanelBg())
+									.borderRadius(8)
+									.onChange((val: string): void => {
+										const next: Record<string, string> = {};
+										for (const k of Object.keys(this.editorNoteDrafts)) {
+											next[k] = this.editorNoteDrafts[k];
+										}
+										next[`${cred.id}`] = val;
+										this.editorNoteDrafts = next;
+									})
+								Button({ type: ButtonType.Normal }) {
+									Text(this.isZhLocale() ? '保存' : 'Save')
+										.fontSize(this.fs(11))
+										.fontColor(this.textPrimary())
+								}
+								.height(32)
+								.padding({ left: 8, right: 8 })
+								.borderRadius(8)
+								.backgroundColor(this.chipBg())
+								.onClick(() => {
+									void this.saveCredentialNote(this.editorProviderId, cred.id);
+								})
+							}
+							.width('100%')
+						}
+						.width('100%')
+						.padding(8)
+						.borderRadius(10)
+						.backgroundColor(this.subtlePanelBg())
+					}, (cred: DaemonCredentialItem): string => `cred_${this.editorProviderId}_${cred.id}`)
+				}
+				.width('100%')
+			}
+
+			if (this.editorTestMsg !== '') {
+				Text(this.editorTestMsg)
+					.fontSize(this.fs(12))
+					.fontColor(this.editorTestOk ? '#10B981' : '#EF4444')
+					.width('100%')
+			}
+
 			if (this.editorError !== '') {
 				Text(this.editorError)
 					.fontSize(this.fs(12))
@@ -1250,15 +1843,64 @@ export struct MuseModelsUsage {
 					.width('100%')
 			}
 
-			Row({ space: 10 }) {
+			Flex({ wrap: FlexWrap.Wrap }) {
+				if (this.editorBaseUrlDraft.trim() !== '') {
+					Button({ type: ButtonType.Normal }) {
+						Text(this.isZhLocale() ? '测试连通性' : 'Test')
+							.fontSize(this.fs(12))
+							.fontColor(this.textPrimary())
+					}
+					.height(38)
+					.padding({ left: 12, right: 12 })
+					.margin({ right: 8, bottom: 6 })
+					.borderRadius(12)
+					.backgroundColor(this.chipBg())
+					.onClick(() => {
+						void this.testEditorEndpoint();
+					})
+				}
+
+				if (this.editorCanLogin) {
+					Button({ type: ButtonType.Normal }) {
+						Text(this.isZhLocale() ? '订阅登录' : 'OAuth Sign-in')
+							.fontSize(this.fs(12))
+							.fontColor(this.textPrimary())
+					}
+					.height(38)
+					.padding({ left: 12, right: 12 })
+					.margin({ right: 8, bottom: 6 })
+					.borderRadius(12)
+					.backgroundColor(this.chipBg())
+					.onClick(() => {
+						void this.startOAuthFlow(this.editorLoginId);
+					})
+				}
+
+				if (this.editorIsCustom && this.editorProviderId.trim() !== '') {
+					Button({ type: ButtonType.Normal }) {
+						Text(this.isZhLocale() ? '删除' : 'Delete')
+							.fontSize(this.fs(12))
+							.fontColor('#EF4444')
+					}
+					.height(38)
+					.padding({ left: 12, right: 12 })
+					.margin({ right: 8, bottom: 6 })
+					.borderRadius(12)
+					.backgroundColor(this.tintColor('#EF4444', 0.14))
+					.onClick(() => {
+						void this.deleteEditorCustomProvider();
+					})
+				}
+
 				Button({ type: ButtonType.Normal }) {
 					Text($r('app.string.providers_editor_save'))
 						.fontSize(this.fs(13))
 						.fontWeight(FontWeight.Medium)
 						.fontColor(Color.White)
 				}
-				.height(40)
-				.layoutWeight(1)
+				.height(38)
+				.padding({ left: 18, right: 18 })
+				.margin({ bottom: 6 })
 				.borderRadius(12)
 				.backgroundColor('#4F46E5')
 				.enabled(!this.editorBusy)
@@ -1278,12 +1920,430 @@ export struct MuseModelsUsage {
 	}
 
 	@Builder
+	oauthFlowCard() {
+		Column({ space: 10 }) {
+			Row({ space: 8 }) {
+				Text(this.isZhLocale() ? `订阅登录 · ${this.oauthProviderId}` : `Sign in · ${this.oauthProviderId}`)
+					.fontSize(this.fs(14.5))
+					.fontWeight(FontWeight.Bold)
+					.fontColor(this.textPrimary())
+					.layoutWeight(1)
+				Button({ type: ButtonType.Normal }) {
+					Text(this.isZhLocale() ? '取消' : 'Cancel')
+						.fontSize(this.fs(12))
+						.fontColor(this.textSecondary())
+				}
+				.height(30)
+				.padding({ left: 10, right: 10 })
+				.borderRadius(15)
+				.backgroundColor(this.chipBg())
+				.onClick(() => {
+					void this.cancelOAuthFlow();
+				})
+			}
+			.width('100%')
+
+			if (this.oauthUserCode !== '') {
+				Row({ space: 8 }) {
+					Text(this.oauthUserCode)
+						.fontSize(this.fs(16))
+						.fontFamily('monospace')
+						.fontWeight(FontWeight.Bold)
+						.fontColor(this.textPrimary())
+						.layoutWeight(1)
+					Button({ type: ButtonType.Normal }) {
+						Text(this.isZhLocale() ? '复制码' : 'Copy code')
+							.fontSize(this.fs(11.5))
+							.fontColor(this.textPrimary())
+					}
+					.height(30)
+					.padding({ left: 10, right: 10 })
+					.borderRadius(15)
+					.backgroundColor(this.chipBg())
+					.onClick(() => this.copyTextToClipboard(this.oauthUserCode))
+				}
+				.width('100%')
+				.padding(10)
+				.borderRadius(12)
+				.backgroundColor(this.subtlePanelBg())
+			}
+
+			if (this.oauthInstructions !== '') {
+				Text(this.oauthInstructions)
+					.fontSize(this.fs(12))
+					.fontColor(this.textSecondary())
+					.width('100%')
+			}
+			if (this.oauthMessage !== '') {
+				Text(this.oauthMessage)
+					.fontSize(this.fs(12))
+					.fontColor(this.textSecondary())
+					.width('100%')
+			}
+
+			if (this.oauthWaitingInput) {
+				Row({ space: 8 }) {
+					TextInput({
+						text: this.oauthInputDraft,
+						placeholder: this.isZhLocale() ? '粘贴授权码或回调 URL' : 'Paste code or callback URL',
+					})
+						.height(38)
+						.layoutWeight(1)
+						.fontSize(this.fs(12.5))
+						.backgroundColor(this.subtlePanelBg())
+						.borderRadius(10)
+						.onChange((val: string): void => {
+							this.oauthInputDraft = val;
+						})
+					Button({ type: ButtonType.Normal }) {
+						Text(this.isZhLocale() ? '提交' : 'Submit')
+							.fontSize(this.fs(12))
+							.fontColor(Color.White)
+					}
+					.height(38)
+					.padding({ left: 12, right: 12 })
+					.borderRadius(10)
+					.backgroundColor('#4F46E5')
+					.onClick(() => {
+						void this.submitOAuthInput();
+					})
+				}
+				.width('100%')
+			}
+
+			if (this.oauthUrl !== '') {
+				Row({ space: 8 }) {
+					Button({ type: ButtonType.Normal }) {
+						Text(this.isZhLocale() ? '复制链接' : 'Copy link')
+							.fontSize(this.fs(12))
+							.fontColor(this.textPrimary())
+					}
+					.height(34)
+					.layoutWeight(1)
+					.borderRadius(10)
+					.backgroundColor(this.chipBg())
+					.onClick(() => this.copyTextToClipboard(this.oauthUrl))
+
+					Button({ type: ButtonType.Normal }) {
+						Text(this.isZhLocale() ? '打开授权页' : 'Open link')
+							.fontSize(this.fs(12))
+							.fontColor(Color.White)
+					}
+					.height(34)
+					.layoutWeight(1)
+					.borderRadius(10)
+					.backgroundColor('#4F46E5')
+					.onClick(() => this.openExternalUrl(this.oauthLaunchUrl !== '' ? this.oauthLaunchUrl : this.oauthUrl))
+				}
+				.width('100%')
+			}
+		}
+		.width('100%')
+		.padding(16)
+		.borderRadius(22)
+		.backgroundColor(this.cardBg())
+		.border({ width: 0.75, color: this.tintColor('#4F46E5', 0.45) })
+		.systemMaterial(this.surfaceMaterial())
+	}
+
+	@Builder
+	syncCard() {
+		Column({ space: 10 }) {
+			Row({ space: 10 }) {
+				Column({ space: 2 }) {
+					Text(this.isZhLocale() ? '跨端加密同步' : 'Cross-Device Encrypted Sync')
+						.fontSize(this.fs(14.5))
+						.fontWeight(FontWeight.Bold)
+						.fontColor(this.textPrimary())
+					Text(this.syncStatus !== null && this.syncStatus.configured
+						? (this.isZhLocale() ? '已配置 · AES-256-GCM' : 'Configured · AES-256-GCM')
+						: (this.isZhLocale() ? '未配置 · 独立口令端到端加密' : 'Not configured · E2E encrypted'))
+						.fontSize(this.fs(11.5))
+						.fontColor(this.textSecondary())
+				}
+				.alignItems(HorizontalAlign.Start)
+				.layoutWeight(1)
+
+				Button({ type: ButtonType.Normal }) {
+					Text(this.syncExpanded
+						? (this.isZhLocale() ? '收起' : 'Hide')
+						: (this.isZhLocale() ? '配置' : 'Open'))
+						.fontSize(this.fs(12))
+						.fontColor(this.textPrimary())
+				}
+				.height(32)
+				.padding({ left: 12, right: 12 })
+				.borderRadius(16)
+				.backgroundColor(this.chipBg())
+				.onClick(() => {
+					this.syncExpanded = !this.syncExpanded;
+				})
+			}
+			.width('100%')
+
+			if (this.syncExpanded) {
+				Row({ space: 6 }) {
+					Button({ type: ButtonType.Normal }) {
+						Text('GitHub')
+							.fontSize(this.fs(12))
+							.fontColor(this.syncBackend === 'github' ? Color.White : this.textPrimary())
+					}
+					.height(32)
+					.layoutWeight(1)
+					.borderRadius(10)
+					.backgroundColor(this.syncBackend === 'github' ? '#4F46E5' : this.chipBg())
+					.onClick(() => { this.syncBackend = 'github'; this.syncPlan = null; })
+
+					Button({ type: ButtonType.Normal }) {
+						Text('WebDAV')
+							.fontSize(this.fs(12))
+							.fontColor(this.syncBackend === 'webdav' ? Color.White : this.textPrimary())
+					}
+					.height(32)
+					.layoutWeight(1)
+					.borderRadius(10)
+					.backgroundColor(this.syncBackend === 'webdav' ? '#4F46E5' : this.chipBg())
+					.onClick(() => { this.syncBackend = 'webdav'; this.syncPlan = null; })
+
+					Button({ type: ButtonType.Normal }) {
+						Text('Drive')
+							.fontSize(this.fs(12))
+							.fontColor(this.syncBackend === 'gdrive' ? Color.White : this.textPrimary())
+					}
+					.height(32)
+					.layoutWeight(1)
+					.borderRadius(10)
+					.backgroundColor(this.syncBackend === 'gdrive' ? '#4F46E5' : this.chipBg())
+					.onClick(() => { this.syncBackend = 'gdrive'; this.syncPlan = null; })
+				}
+				.width('100%')
+
+				if (this.syncBackend === 'gdrive') {
+					Text(this.isZhLocale()
+						? 'Google Drive appDataFolder 适配器已预留，当前请优先使用 GitHub 私有仓库或 WebDAV。'
+						: 'Google Drive appDataFolder adapter is reserved. Use GitHub private repo or WebDAV.')
+						.fontSize(this.fs(12))
+						.fontColor(this.textSecondary())
+						.width('100%')
+				} else {
+					TextInput({
+						text: this.syncTarget,
+						placeholder: this.syncBackend === 'github' ? 'owner/private-repo' : 'https://dav.example.com/musepi',
+					})
+						.height(40)
+						.width('100%')
+						.fontSize(this.fs(12.5))
+						.backgroundColor(this.subtlePanelBg())
+						.borderRadius(10)
+						.onChange((val: string): void => { this.syncTarget = val; })
+
+					TextInput({
+						text: this.syncTokenDraft,
+						placeholder: this.syncStatus !== null && this.syncStatus.hasToken
+							? (this.isZhLocale() ? '已保存访问令牌（留空保留）' : 'Token saved (blank keeps)')
+							: (this.isZhLocale() ? 'GitHub PAT / WebDAV 密码' : 'GitHub PAT / WebDAV password'),
+					})
+						.type(InputType.Password)
+						.height(40)
+						.width('100%')
+						.fontSize(this.fs(12.5))
+						.backgroundColor(this.subtlePanelBg())
+						.borderRadius(10)
+						.onChange((val: string): void => { this.syncTokenDraft = val; })
+
+					TextInput({
+						text: this.syncPassphraseDraft,
+						placeholder: this.syncStatus !== null && this.syncStatus.hasPassphrase
+							? (this.isZhLocale() ? '已记住同步口令（留空保留）' : 'Passphrase saved (blank keeps)')
+							: (this.isZhLocale() ? '独立同步口令（至少 10 位）' : 'Sync passphrase (10+ chars)'),
+					})
+						.type(InputType.Password)
+						.height(40)
+						.width('100%')
+						.fontSize(this.fs(12.5))
+						.backgroundColor(this.subtlePanelBg())
+						.borderRadius(10)
+						.onChange((val: string): void => { this.syncPassphraseDraft = val; })
+
+					Flex({ wrap: FlexWrap.Wrap }) {
+						Row({ space: 6 }) {
+							Toggle({ type: ToggleType.Switch, isOn: this.syncProvidersOn })
+								.onChange((on: boolean): void => { this.syncProvidersOn = on; })
+							Text(this.isZhLocale() ? '供应商' : 'Providers').fontSize(this.fs(12)).fontColor(this.textPrimary())
+						}.margin({ right: 12, bottom: 6 })
+
+						Row({ space: 6 }) {
+							Toggle({ type: ToggleType.Switch, isOn: this.syncApiKeysOn })
+								.onChange((on: boolean): void => { this.syncApiKeysOn = on; })
+							Text('API Key').fontSize(this.fs(12)).fontColor(this.textPrimary())
+						}.margin({ right: 12, bottom: 6 })
+
+						Row({ space: 6 }) {
+							Toggle({ type: ToggleType.Switch, isOn: this.syncOAuthOn })
+								.onChange((on: boolean): void => { this.syncOAuthOn = on; })
+							Text('OAuth').fontSize(this.fs(12)).fontColor(this.textPrimary())
+						}.margin({ right: 12, bottom: 6 })
+
+						Row({ space: 6 }) {
+							Toggle({ type: ToggleType.Switch, isOn: this.syncSettingsOn })
+								.onChange((on: boolean): void => { this.syncSettingsOn = on; })
+							Text(this.isZhLocale() ? '设置' : 'Settings').fontSize(this.fs(12)).fontColor(this.textPrimary())
+						}.margin({ bottom: 6 })
+					}
+					.width('100%')
+
+					Flex({ wrap: FlexWrap.Wrap }) {
+						Button({ type: ButtonType.Normal }) {
+							Text(this.isZhLocale() ? '保存' : 'Save').fontSize(this.fs(12)).fontColor(Color.White)
+						}
+						.height(34)
+						.padding({ left: 14, right: 14 })
+						.margin({ right: 8, bottom: 6 })
+						.borderRadius(10)
+						.backgroundColor('#4F46E5')
+						.enabled(!this.syncBusy)
+						.onClick(() => { void this.handleSyncSave(); })
+
+						Button({ type: ButtonType.Normal }) {
+							Text(this.isZhLocale() ? '测试' : 'Test').fontSize(this.fs(12)).fontColor(this.textPrimary())
+						}
+						.height(34)
+						.padding({ left: 12, right: 12 })
+						.margin({ right: 8, bottom: 6 })
+						.borderRadius(10)
+						.backgroundColor(this.chipBg())
+						.enabled(!this.syncBusy && this.syncTarget.trim() !== '')
+						.onClick(() => { void this.handleSyncTest(); })
+
+						Button({ type: ButtonType.Normal }) {
+							Text(this.isZhLocale() ? '预览' : 'Preview').fontSize(this.fs(12)).fontColor(this.textPrimary())
+						}
+						.height(34)
+						.padding({ left: 12, right: 12 })
+						.margin({ right: 8, bottom: 6 })
+						.borderRadius(10)
+						.backgroundColor(this.chipBg())
+						.enabled(!this.syncBusy && this.syncStatus !== null && this.syncStatus.configured)
+						.onClick(() => { void this.handleSyncPreview(); })
+
+						if (this.syncStatus !== null && this.syncStatus.hasUndo) {
+							Button({ type: ButtonType.Normal }) {
+								Text(this.syncNeedsForceUndo
+									? (this.isZhLocale() ? '强制撤销' : 'Force Undo')
+									: (this.isZhLocale() ? '撤销' : 'Undo'))
+									.fontSize(this.fs(12))
+									.fontColor(this.textPrimary())
+							}
+							.height(34)
+							.padding({ left: 12, right: 12 })
+							.margin({ right: 8, bottom: 6 })
+							.borderRadius(10)
+							.backgroundColor(this.chipBg())
+							.onClick(() => { void this.handleSyncUndo(this.syncNeedsForceUndo); })
+						}
+
+						if (this.syncStatus !== null && this.syncStatus.configured) {
+							Button({ type: ButtonType.Normal }) {
+								Text(this.isZhLocale() ? '断开' : 'Disconnect')
+									.fontSize(this.fs(12))
+									.fontColor(this.textSecondary())
+							}
+							.height(34)
+							.padding({ left: 10, right: 10 })
+							.margin({ right: 8, bottom: 6 })
+							.borderRadius(10)
+							.backgroundColor(Color.Transparent)
+							.onClick(() => { void this.handleSyncDisconnect(); })
+						}
+
+						if (this.syncStatus !== null && (this.syncStatus.hasToken || this.syncStatus.hasPassphrase)) {
+							Button({ type: ButtonType.Normal }) {
+								Text(this.isZhLocale() ? '清凭据' : 'Clear secrets')
+									.fontSize(this.fs(12))
+									.fontColor('#EF4444')
+							}
+							.height(34)
+							.padding({ left: 10, right: 10 })
+							.margin({ bottom: 6 })
+							.borderRadius(10)
+							.backgroundColor(Color.Transparent)
+							.onClick(() => { void this.handleSyncClearSecrets(); })
+						}
+					}
+					.width('100%')
+
+					if (this.syncPlan !== null) {
+						Column({ space: 6 }) {
+							Text(this.syncPlan.remoteExists
+								? (this.isZhLocale() ? `远端版本：${this.syncPlan.remoteVersion}` : `Remote: ${this.syncPlan.remoteVersion}`)
+								: (this.isZhLocale() ? '远端暂无备份，将首次加密上传' : 'No remote backup yet — will upload'))
+								.fontSize(this.fs(12))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.textPrimary())
+								.width('100%')
+
+							ForEach(this.syncPlan.parts, (row: DaemonSyncPartPlan) => {
+								Row() {
+									Text(this.syncPartTitle(row.part))
+										.fontSize(this.fs(12))
+										.fontColor(this.textPrimary())
+										.layoutWeight(1)
+									Text(`${row.action} · +${row.added}/~${row.updated}/-${row.removed}`)
+										.fontSize(this.fs(11.5))
+										.fontFamily('monospace')
+										.fontColor(this.textSecondary())
+								}
+								.width('100%')
+							}, (row: DaemonSyncPartPlan): string => `sp_${row.part}`)
+
+							if (this.syncPlan.willApplyLocal || this.syncPlan.willWriteRemote) {
+								Button({ type: ButtonType.Normal }) {
+									Text(this.isZhLocale() ? '应用同步' : 'Apply Sync')
+										.fontSize(this.fs(12.5))
+										.fontColor(Color.White)
+								}
+								.height(34)
+								.padding({ left: 16, right: 16 })
+								.borderRadius(10)
+								.backgroundColor('#10B981')
+								.enabled(!this.syncBusy)
+								.onClick(() => { void this.handleSyncApply(); })
+							}
+						}
+						.width('100%')
+						.padding(10)
+						.borderRadius(12)
+						.backgroundColor(this.subtlePanelBg())
+					}
+				}
+
+				if (this.syncFeedback !== '') {
+					Text(this.syncFeedback).fontSize(this.fs(12)).fontColor('#10B981').width('100%')
+				}
+				if (this.syncError !== '') {
+					Text(this.syncError).fontSize(this.fs(12)).fontColor('#EF4444').width('100%')
+				}
+			}
+		}
+		.width('100%')
+		.padding(16)
+		.borderRadius(22)
+		.backgroundColor(this.cardBg())
+		.border({ width: 0.5, color: this.hairline() })
+		.systemMaterial(this.surfaceMaterial())
+	}
+
+	@Builder
 	providersBody() {
 		Column({ space: 14 }) {
 			this.modeHeroCard($r('app.string.settings_providers'), $r('app.string.providers_hero_desc'))
 
 			if (this.connState === 'disconnected') {
 				this.disconnectedCard()
+			}
+
+			if (this.oauthActive) {
+				this.oauthFlowCard()
 			}
 
 			if (this.editorOpen) {
@@ -1390,6 +2450,11 @@ export struct MuseModelsUsage {
 										item.id,
 										item.baseUrl,
 										item.sampleModels.length > 0 ? item.sampleModels[0] : '',
+										item.isCustom,
+										item.canLogin,
+										item.loginId,
+										item.apiProtocol,
+										item.configured || item.loggedIn,
 									))
 								}
 								.width('100%')
@@ -1406,6 +2471,10 @@ export struct MuseModelsUsage {
 					.border({ width: 0.5, color: this.hairline() })
 					.systemMaterial(this.surfaceMaterial())
 				}
+			}
+
+			if (this.connState === 'connected') {
+				this.syncCard()
 			}
 
 			if (this.lastError !== '') {
