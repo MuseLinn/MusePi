@@ -8734,6 +8734,21 @@ export const settings = {
 	"settings.connectionSshRemoteDaemonStarted": "已发送启动命令（PID {pid}）",
 	"settings.connectionSshRemoteDaemonFailed": "启动远端服务失败：{error}",
 	"settings.connectionSshMusepiMissing": "{env} · 未检测到 MusePi，可按需在远端安装：",
+	"settings.wslMusepiMissing": "WSL「{distro}」尚未检测到 musepi，请先安装后再切换：{cmd}",
+	"settings.wslProbeFailed": "无法检测 WSL「{distro}」中的 musepi：{error}",
+	"settings.wslProbeInstalled": "已检测到 musepi{version}",
+	"settings.wslConnectedToWindows":
+		"目标「{label}」返回的是 Windows 守护进程，已取消切换并保持在当前环境。请确认 WSL 内已运行独立端口的 musepi。",
+	"settings.wslStartFailed": "无法启动 WSL「{distro}」中的守护进程：{error}",
+	"settings.environmentSwitching": "正在检测并连接 {label}…",
+	"settings.botLivesOn": "运行环境",
+	"settings.botLivesOnHint":
+		"此 Bot 位于当前连接的守护进程上；迁移会复制身份、人格、技能和头像，并暂停原环境的 IM 通道。",
+	"settings.botMoveTo": "迁移到",
+	"settings.botMoveAction": "迁移",
+	"settings.botMoving": "正在迁移…",
+	"settings.botMoved": "已将 {name} 迁移到 {target}",
+	"settings.botMoveFailed": "迁移 Bot 失败：{error}",
 	"settings.connectionSshUnreachable": "无法探测远端：{error}",
 	"settings.connectionReverseForwards": "反向端口转发（仅回环，可选）",
 	"settings.connectionReverseForwardsHint":

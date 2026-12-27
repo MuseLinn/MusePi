@@ -936,7 +936,9 @@ async function probeWslMusepi(options = {}) {
 		.split(/\r?\n/)
 		.map(entry => entry.trim())
 		.find(entry => entry.startsWith("musepi="));
-	if (!line || line === "musepi=0") return { ok: true, installed: false };
+	if (!line || line === "musepi=0") {
+		return { ok: true, installed: false, installCommand: buildRemoteInstallCommand() };
+	}
 	const rest = line.slice(9);
 	const sepIdx = rest.indexOf(":");
 	if (sepIdx >= 0) {
@@ -948,6 +950,28 @@ async function probeWslMusepi(options = {}) {
 		};
 	}
 	return { ok: true, installed: true, path: rest };
+}
+
+/** Bind 127.0.0.1:0 to claim a currently free loopback port, avoiding `avoidPorts`. */
+async function findFreeLoopbackPort(avoidPorts = [], attempts = 16) {
+	const avoid = new Set(
+		(Array.isArray(avoidPorts) ? avoidPorts : [])
+			.map(value => Number(value))
+			.filter(port => Number.isInteger(port) && port > 0 && port <= 65535),
+	);
+	for (let i = 0; i < attempts; i++) {
+		const port = await new Promise((resolve, reject) => {
+			const server = net.createServer();
+			server.once("error", reject);
+			server.listen(0, "127.0.0.1", () => {
+				const addr = server.address();
+				const picked = addr && typeof addr === "object" ? addr.port : 0;
+				server.close(err => (err ? reject(err) : resolve(picked)));
+			});
+		});
+		if (port > 0 && !avoid.has(port)) return port;
+	}
+	throw new Error("Could not find a free loopback port");
 }
 
 /** `wsl.exe -d <distro> -- <command…>` argv for the daemon. */
@@ -1117,6 +1141,7 @@ module.exports = {
 	decodeWslOutput,
 	detectDocker,
 	execContainer,
+	findFreeLoopbackPort,
 	isWindowsShellError,
 	listContainers,
 	listTargets,

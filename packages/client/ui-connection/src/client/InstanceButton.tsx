@@ -13,7 +13,8 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
-import { stripToken } from "@musepi/client-core/src/lib/connection/targets";
+import { resolveSwitchActiveHost } from "@musepi/client-core/src/lib/connection/environment-switch";
+import { LOCAL_TARGET_ID, stripToken } from "@musepi/client-core/src/lib/connection/targets";
 import { projectRuntimeVersions } from "@musepi/client-core/src/lib/daemon-version";
 import { checkAppUpdates, getShellVersion, restartDaemon } from "@musepi/client-core/src/lib/electron";
 import { getHostState, subscribeHost } from "@musepi/client-core/src/lib/managed-browser-host";
@@ -50,6 +51,8 @@ export function InstanceButton({
 	connected,
 	daemonUrl,
 	hosts,
+	activeTargetId,
+	switchingTargetId,
 	onSwitchHost,
 	onRemoveHost,
 	onReconnect,
@@ -66,6 +69,8 @@ export function InstanceButton({
 	connected: boolean;
 	daemonUrl: string;
 	hosts: RemoteHost[];
+	activeTargetId?: string | null;
+	switchingTargetId?: string | null;
 	onSwitchHost(host: RemoteHost | null): void;
 	onRemoveHost(id: string): void;
 	onReconnect(): void;
@@ -112,11 +117,10 @@ export function InstanceButton({
 		if (open) refreshMeta();
 	}, [open, refreshMeta]);
 
-	// The current instance, matched token-free: the live `daemonUrl` may carry
-	// `?token=` while the stored row keeps its secret out of its own `url`, so a
-	// raw string compare would leave the connected remote row unmarked — and
-	// the trigger naming a remote daemon 「本地」.
-	const activeHost = hosts.find(host => stripToken(buildWsUrl(host)) === stripToken(daemonUrl)) ?? null;
+	// Match the active host by `activeTargetId` first so legacy WSL/SSH rows
+	// sharing `ws://127.0.0.1:8300` with the local daemon never hijack the pill
+	// or trap "This computer" clicks.
+	const activeHost = resolveSwitchActiveHost(hosts, activeTargetId, daemonUrl);
 	const currentLabel = activeHost?.label ?? t("general.local");
 
 	// Reachability dots for saved remote hosts (probe on open). The probe is
@@ -148,20 +152,48 @@ export function InstanceButton({
 			 * list. */}
 			<div className="gui-instance-section-label">{t("settings.thisComputer")}</div>
 			<div className="gui-instance-local" data-instance-local="">
-				<span className="gui-instance-local-icon">
-					<Icon name="stack" className="h-3.5 w-3.5" />
-				</span>
-				<div className="gui-instance-local-main">
-					<div className="gui-instance-local-name">
-						<span className="gui-instance-local-label">{activeHost?.label ?? t("settings.localDaemon")}</span>
-						{connected && (
-							<span className="gui-instance-current-badge">{t("settings.currentInstanceBadge")}</span>
-						)}
-					</div>
-					<div className="gui-instance-local-status">
-						{connected ? t("transcript.connected") : t("settings.disconnected")}
-					</div>
-				</div>
+				{activeHost ? (
+					<button
+						type="button"
+						data-instance-switch-local=""
+						disabled={switchingTargetId === LOCAL_TARGET_ID}
+						className="gui-instance-host-main"
+						onClick={() => {
+							setOpen(false);
+							onSwitchHost(null);
+						}}
+					>
+						<span className="gui-instance-local-icon">
+							<Icon
+								name={switchingTargetId === LOCAL_TARGET_ID ? "loader-4" : "computer"}
+								className={`h-3.5 w-3.5${switchingTargetId === LOCAL_TARGET_ID ? " animate-spin" : ""}`}
+							/>
+						</span>
+						<span className="gui-instance-local-main">
+							<span className="gui-instance-local-name">
+								<span className="gui-instance-local-label">{t("settings.localDaemon")}</span>
+							</span>
+							<span className="gui-instance-local-status">{t("settings.runOnThisComputer")}</span>
+						</span>
+					</button>
+				) : (
+					<>
+						<span className="gui-instance-local-icon">
+							<Icon name="stack" className="h-3.5 w-3.5" />
+						</span>
+						<div className="gui-instance-local-main">
+							<div className="gui-instance-local-name">
+								<span className="gui-instance-local-label">{t("settings.localDaemon")}</span>
+								{connected && (
+									<span className="gui-instance-current-badge">{t("settings.currentInstanceBadge")}</span>
+								)}
+							</div>
+							<div className="gui-instance-local-status">
+								{connected ? t("transcript.connected") : t("settings.disconnected")}
+							</div>
+						</div>
+					</>
+				)}
 				<button
 					type="button"
 					className="gui-instance-refresh"
@@ -256,7 +288,7 @@ export function InstanceButton({
 								<button
 									type="button"
 									data-instance-host={h.id}
-									disabled={active}
+									disabled={active || switchingTargetId === h.id}
 									aria-current={active || undefined}
 									className="gui-instance-host-main"
 									onClick={() => {
@@ -264,9 +296,13 @@ export function InstanceButton({
 										onSwitchHost(h);
 									}}
 								>
-									<span
-										className={`h-2 w-2 shrink-0 rounded-full ${active ? "bg-[var(--color-success)]" : hostReach[h.id] === true ? "bg-[var(--color-warning)]" : "bg-[var(--color-text-faint)]"}`}
-									/>
+									{switchingTargetId === h.id ? (
+										<Icon name="loader-4" className="h-3 w-3 shrink-0 animate-spin" />
+									) : (
+										<span
+											className={`h-2 w-2 shrink-0 rounded-full ${active ? "bg-[var(--color-success)]" : hostReach[h.id] === true ? "bg-[var(--color-warning)]" : "bg-[var(--color-text-faint)]"}`}
+										/>
+									)}
 									<span className="min-w-0 flex-1">
 										<span className="flex items-center gap-1.5">
 											<span className="truncate text-[12.5px]">{h.label}</span>

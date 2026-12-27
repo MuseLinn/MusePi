@@ -25,6 +25,29 @@ import {
 	randomTint,
 	tintFromText,
 } from "@musepi/client-core/src/lib/bot-tints";
+import { migrateBotBetweenNodes } from "@musepi/client-core/src/lib/connection/bot-migrate";
+import {
+	evaluateConnectedEnvironment,
+	evaluateWslProbeOutcome,
+	isTargetPortCollidingWithLocal,
+} from "@musepi/client-core/src/lib/connection/environment-switch";
+import { NodeConnectionPool } from "@musepi/client-core/src/lib/connection/node-pool";
+import { shellBridge } from "@musepi/client-core/src/lib/connection/remote-lifecycle";
+import {
+	loadChosenTargetId,
+	loadTargets,
+	resolveActiveTargetId,
+	storeTarget,
+} from "@musepi/client-core/src/lib/connection/target-store";
+import {
+	DEFAULT_DAEMON_PORT,
+	daemonPortOf,
+	isLoopbackUrl,
+	LOCAL_TARGET_ID,
+	localTargetUrl,
+	suggestForwardedPort,
+	withReplacedPort,
+} from "@musepi/client-core/src/lib/connection/targets";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { openScheduledTaskNewForBot } from "@musepi/client-core/src/lib/scheduled-task-nav";
 import { BotAppearancePicker } from "@musepi/client-ui-agents/src/client/appearance";
@@ -459,6 +482,121 @@ export function BotSettingsDialog({
 	/** A routine write is in flight. Separate from `busy` (the identity's own
 	 *  save): toggling a switch must not disable the whole dialog's Save. */
 	const [routineBusy, setRoutineBusy] = useState(false);
+	/** OpenMausBot-style environment placement (`LivesOn`): hidden when only one environment exists. */
+	const envTargets = useMemo(() => (open ? loadTargets() : []), [open]);
+	const currentEnvUrl = typeof window !== "undefined" ? (localStorage.getItem("musepi-gui-url") ?? "") : "";
+	const activeEnvId = useMemo(
+		() => resolveActiveTargetId(envTargets, currentEnvUrl, loadChosenTargetId()) ?? LOCAL_TARGET_ID,
+		[envTargets, currentEnvUrl],
+	);
+	const activeEnvTarget = envTargets.find(row => row.id === activeEnvId) ?? null;
+	const otherEnvTargets = useMemo(() => envTargets.filter(row => row.id !== activeEnvId), [envTargets, activeEnvId]);
+	const [moveEnvTargetId, setMoveEnvTargetId] = useState<string>("");
+	const [movingEnv, setMovingEnv] = useState(false);
+	useEffect(() => {
+		if (!open || otherEnvTargets.length === 0) {
+			setMoveEnvTargetId("");
+			return;
+		}
+		setMoveEnvTargetId(prev =>
+			otherEnvTargets.some(row => row.id === prev) ? prev : (otherEnvTargets[0]?.id ?? ""),
+		);
+	}, [open, otherEnvTargets]);
+	const moveBotToSelectedEnv = useCallback(async (): Promise<void> => {
+		if (!rpc || !bot || !moveEnvTargetId || movingEnv) return;
+		const destination = envTargets.find(row => row.id === moveEnvTargetId);
+		if (!destination) return;
+		setMovingEnv(true);
+		const destPool = new NodeConnectionPool({ connectTimeoutMs: 6000 });
+		try {
+			let effectiveDest = destination;
+			const bridge = shellBridge();
+			if (destination.kind === "wsl") {
+				const distro = destination.distro?.trim() ?? "";
+				if (distro && bridge?.probeWslMusepi) {
+					const probe = await bridge.probeWslMusepi({ distro });
+					const verdict = evaluateWslProbeOutcome(probe, distro);
+					if (!verdict.ok) {
+						throw new Error(
+							verdict.installCommand
+								? t("settings.wslMusepiMissing", { distro, cmd: verdict.installCommand })
+								: t("settings.wslProbeFailed", { distro, error: verdict.detail }),
+						);
+					}
+				}
+				const localRow = envTargets.find(row => row.id === LOCAL_TARGET_ID);
+				const localPort = daemonPortOf(localRow?.url ?? localTargetUrl(DEFAULT_DAEMON_PORT));
+				let port = daemonPortOf(destination.url);
+				if (isTargetPortCollidingWithLocal(destination, localPort)) {
+					const avoid = [
+						localPort,
+						...envTargets
+							.filter(row => row.id !== destination.id && isLoopbackUrl(row.url))
+							.map(row => daemonPortOf(row.url)),
+					];
+					const free = await bridge?.findFreeLoopbackPort?.(avoid).catch(() => null);
+					port = typeof free === "number" && free > 0 ? free : suggestForwardedPort(envTargets, localPort);
+					effectiveDest = { ...destination, url: withReplacedPort(destination.url, port) };
+					storeTarget(envTargets, effectiveDest);
+				}
+				if (distro && bridge?.startWslDaemon) {
+					const started = await bridge.startWslDaemon({ id: destination.id, distro, port });
+					if (!started.ok && started.reason !== "already-running") {
+						throw new Error(
+							t("settings.wslStartFailed", {
+								distro,
+								error: started.status?.error || started.error || started.reason,
+							}),
+						);
+					}
+				}
+			}
+			destPool.register(effectiveDest);
+			const meta = await destPool
+				.request<{ platform?: string | null; environmentId?: string | null }>(effectiveDest.id, "system.meta", {})
+				.catch(() => null);
+			if (meta) {
+				const check = evaluateConnectedEnvironment({ target: effectiveDest, meta });
+				if (!check.ok) {
+					throw new Error(
+						check.reason === "wrong-platform"
+							? t("settings.wslConnectedToWindows", { label: effectiveDest.label })
+							: t("settings.environmentIdMismatch", {
+									label: effectiveDest.label,
+									expected: check.expectedId.slice(0, 8),
+									actual: check.actualId.slice(0, 8),
+								}),
+					);
+				}
+			}
+			const sourceWrapper = {
+				request: async <T,>(nodeId: string, method: string, params?: unknown): Promise<T> =>
+					nodeId === activeEnvId
+						? rpc.request<T>(method, params)
+						: destPool.request<T>(effectiveDest.id, method, params),
+			};
+			await migrateBotBetweenNodes(sourceWrapper as unknown as NodeConnectionPool, {
+				botId: bot.id,
+				sourceNodeId: activeEnvId,
+				targetNodeId: effectiveDest.id,
+			});
+			pushActionToast({
+				kind: "info",
+				message: t("settings.botMoved", {
+					name: bot.name || bot.id,
+					target: effectiveDest.label,
+				}),
+			});
+		} catch (error) {
+			pushActionToast({
+				kind: "error",
+				message: t("settings.botMoveFailed", { error: errorText(error) }),
+			});
+		} finally {
+			destPool.dispose();
+			setMovingEnv(false);
+		}
+	}, [rpc, bot, moveEnvTargetId, movingEnv, envTargets, activeEnvId]);
 	/** Not part of `dirty`: both write on their own. */
 	const [hidden, setHidden] = useState(bot?.hidden === true);
 	const [isPrivate, setPrivate] = useState(bot?.private === true);
@@ -1737,6 +1875,40 @@ export function BotSettingsDialog({
 									}}
 								/>
 							</div>
+
+							{envTargets.length > 1 && (
+								<div className="gui-field gui-bot-settings-field" data-bot-lives-on="">
+									<span className="gui-field-label gui-bot-settings-label">{t("settings.botLivesOn")}</span>
+									<div className="flex flex-wrap items-center gap-2">
+										<span className="gui-instance-current-badge">
+											{activeEnvTarget && activeEnvTarget.id !== LOCAL_TARGET_ID
+												? activeEnvTarget.label
+												: t("settings.thisComputer")}
+										</span>
+										<select
+											className="gui-input min-w-0 flex-1"
+											aria-label={t("settings.botMoveTo")}
+											value={moveEnvTargetId}
+											disabled={movingEnv}
+											onChange={event => setMoveEnvTargetId(event.target.value)}
+										>
+											{otherEnvTargets.map(row => (
+												<option key={row.id} value={row.id}>
+													{row.id === LOCAL_TARGET_ID ? t("settings.thisComputer") : row.label}
+												</option>
+											))}
+										</select>
+										<Button
+											data-bot-move-env=""
+											disabled={movingEnv || !moveEnvTargetId || !rpc}
+											onClick={() => void moveBotToSelectedEnv()}
+										>
+											{movingEnv ? t("settings.botMoving") : t("settings.botMoveAction")}
+										</Button>
+									</div>
+									<span className="gui-field-hint gui-bot-settings-hint">{t("settings.botLivesOnHint")}</span>
+								</div>
+							)}
 
 							{/* Code mode's tiers, DS parity: one dropdown, each tier
 							 *  carrying its one-line consequence in the menu itself —

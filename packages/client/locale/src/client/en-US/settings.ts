@@ -9133,6 +9133,21 @@ export const settings = {
 	"settings.connectionSshRemoteDaemonStarted": "Start requested (PID {pid})",
 	"settings.connectionSshRemoteDaemonFailed": "Failed to start remote daemon: {error}",
 	"settings.connectionSshMusepiMissing": "{env} · MusePi not found. Optional install command:",
+	"settings.wslMusepiMissing": 'musepi is not installed in WSL "{distro}". Install it before switching: {cmd}',
+	"settings.wslProbeFailed": 'Could not probe musepi in WSL "{distro}": {error}',
+	"settings.wslProbeInstalled": "musepi detected{version}",
+	"settings.wslConnectedToWindows":
+		'Target "{label}" answered as a Windows daemon; switch aborted and kept your current environment. Ensure musepi runs inside WSL on its own port.',
+	"settings.wslStartFailed": 'Could not start the daemon in WSL "{distro}": {error}',
+	"settings.environmentSwitching": "Probing and connecting to {label}…",
+	"settings.botLivesOn": "Runs on",
+	"settings.botLivesOnHint":
+		"This bot lives on the connected daemon. Moving copies its identity, persona, skills, and avatar, and pauses IM channels on the source environment.",
+	"settings.botMoveTo": "Move to",
+	"settings.botMoveAction": "Move",
+	"settings.botMoving": "Moving…",
+	"settings.botMoved": "Moved {name} to {target}",
+	"settings.botMoveFailed": "Could not move bot: {error}",
 	"settings.connectionSshUnreachable": "Could not probe remote host: {error}",
 	"settings.connectionReverseForwards": "Reverse port forwards (loopback only, optional)",
 	"settings.connectionReverseForwardsHint":

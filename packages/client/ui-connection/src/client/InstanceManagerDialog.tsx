@@ -21,12 +21,13 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { resolveSwitchActiveHost } from "@musepi/client-core/src/lib/connection/environment-switch";
 import { type PairRouteTag, parsePairLink, targetFromPairLink } from "@musepi/client-core/src/lib/connection/pair-link";
 import { connectionPresentation } from "@musepi/client-core/src/lib/connection/presentation";
 import type { CatalogHost } from "@musepi/client-core/src/lib/connection/remote-lifecycle";
 import { type ConnectionTarget, stripToken } from "@musepi/client-core/src/lib/connection/targets";
 import { useHostCatalog } from "@musepi/client-core/src/lib/connection/use-host-catalog";
-import { buildWsUrl, type RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
+import type { RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
 import { Button, DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
@@ -82,6 +83,7 @@ export function InstanceManagerDialog({
 	connected,
 	daemonUrl,
 	hosts,
+	activeTargetId,
 	onSwitchHost,
 	onAddTarget,
 	onRemoveHost,
@@ -94,6 +96,7 @@ export function InstanceManagerDialog({
 	connected: boolean;
 	daemonUrl: string;
 	hosts: RemoteHost[];
+	activeTargetId?: string | null;
 	onSwitchHost(host: RemoteHost | null): void;
 	/** Adds the target the shared form built; `hosts` is derived from it, so
 	 *  the row appears in this list without a second write. */
@@ -181,12 +184,9 @@ export function InstanceManagerDialog({
 		}
 	};
 
-	// Token-free compare: the live endpoint may carry `?token=` while the
-	// stored row's `url` never does — a raw compare would leave the
-	// connected remote row unmarked and switchable-to-itself.
 	const activeHostId = useMemo(
-		() => hosts.find(host => stripToken(buildWsUrl(host)) === stripToken(daemonUrl))?.id ?? null,
-		[hosts, daemonUrl],
+		() => resolveSwitchActiveHost(hosts, activeTargetId, daemonUrl)?.id ?? null,
+		[hosts, activeTargetId, daemonUrl],
 	);
 
 	/**

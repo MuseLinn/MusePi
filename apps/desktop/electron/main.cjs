@@ -4774,6 +4774,16 @@ ipcMain.handle("remote-docker-exec", async (_event, raw) => {
 	});
 });
 
+ipcMain.handle("remote-free-port", async (_event, raw) => {
+	const input = raw && typeof raw === "object" ? raw : {};
+	const avoid = Array.isArray(input.avoid) ? input.avoid : [];
+	try {
+		return await remoteTargets.findFreeLoopbackPort(avoid);
+	} catch {
+		return null;
+	}
+});
+
 ipcMain.handle("remote-wsl-probe-musepi", async (_event, raw) => {
 	const input = raw && typeof raw === "object" ? raw : {};
 	return remoteTargets.probeWslMusepi({ distro: typeof input.distro === "string" ? input.distro : "" });

@@ -223,6 +223,38 @@ export function daemonPortOf(url: string, fallback: number = DEFAULT_DAEMON_PORT
 	}
 }
 
+/** First unused loopback port after `localPort`, skipping every stored target's port. */
+export function suggestForwardedPort(
+	existingTargets: readonly Pick<ConnectionTarget, "url">[],
+	localPort: number = DEFAULT_DAEMON_PORT,
+): number {
+	const used = new Set<number>([localPort]);
+	for (const row of existingTargets) {
+		if (isLoopbackUrl(row.url)) {
+			const port = portOf(row.url);
+			if (port !== null) used.add(port);
+		}
+	}
+	for (let candidate = localPort + 1; candidate <= 65535; candidate++) {
+		if (!used.has(candidate)) return candidate;
+	}
+	for (let candidate = 1024; candidate < localPort; candidate++) {
+		if (!used.has(candidate)) return candidate;
+	}
+	return localPort + 1;
+}
+
+/** Return `url` with its port replaced, preserving protocol, host, path, and query. */
+export function withReplacedPort(url: string, port: number): string {
+	try {
+		const parsed = new URL(url);
+		parsed.port = String(port);
+		return parsed.toString().replace(/\/$/, "");
+	} catch {
+		return localTargetUrl(port);
+	}
+}
+
 /**
  * The port a row's own endpoint names. One rule with {@link daemonPortOf}: a
  * portless loopback endpoint means the daemon on this machine, so a row that

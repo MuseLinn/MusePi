@@ -772,7 +772,13 @@ describe("loopback reverse forwards, failure classification and remote bootstrap
 		expect(await targets.probeWslMusepi({ distro: "Ubuntu-24.04", wslCommand: absent.command("wsl.exe") })).toEqual({
 			ok: true,
 			installed: false,
+			installCommand: targets.buildRemoteInstallCommand(),
 		});
+
+		const picked = await targets.findFreeLoopbackPort([8300]);
+		expect(typeof picked).toBe("number");
+		expect(picked).toBeGreaterThan(0);
+		expect(picked).not.toBe(8300);
 
 		expect(await targets.probeWslMusepi({ distro: "-bad" })).toEqual({ ok: false, reason: "invalid-distro" });
 	});

@@ -547,6 +547,8 @@ export function ChatView({
 	onProject,
 	daemonUrl,
 	remoteHosts,
+	activeTargetId,
+	switchingDeviceId,
 	onSwitchDevice,
 	onAddDevice,
 	onSubmitNewSession,
@@ -652,6 +654,8 @@ export function ChatView({
 	onProject(action: "folder" | "remote" | "none" | string): void;
 	daemonUrl?: string;
 	remoteHosts?: readonly RemoteHost[];
+	activeTargetId?: string | null;
+	switchingDeviceId?: string | null;
 	onSwitchDevice?(host: RemoteHost | null): void;
 	onAddDevice?(): void;
 	onSubmitNewSession(
@@ -5997,6 +6001,8 @@ export function ChatView({
 		onProject,
 		daemonUrl,
 		remoteHosts,
+		activeTargetId,
+		switchingDeviceId,
 		onSwitchDevice,
 		onAddDevice,
 		focused: focusMode,

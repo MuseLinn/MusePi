@@ -127,9 +127,11 @@ export interface ShellBridge {
 		distro: string;
 	}): Promise<
 		| { ok: true; installed: true; path: string; version?: string }
-		| { ok: true; installed: false }
+		| { ok: true; installed: false; installCommand?: string }
 		| { ok: false; reason: string; error?: string }
 	>;
+	/** Allocate a free loopback port, avoiding the shell's local daemon port(s). */
+	findFreeLoopbackPort?(avoid?: readonly number[]): Promise<number | null>;
 	stopTarget?(targetId: string): Promise<{ ok: boolean; stopped: boolean; reason?: string }>;
 	listTargets?(): Promise<ManagedTargetStatus[]>;
 	detectDocker?(input?: { transport?: DockerTransport }): Promise<{

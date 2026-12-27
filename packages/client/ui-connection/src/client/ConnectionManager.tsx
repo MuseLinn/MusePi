@@ -21,6 +21,7 @@
  */
 
 import { t } from "@musepi/client-core";
+import { evaluateWslProbeOutcome } from "@musepi/client-core/src/lib/connection/environment-switch";
 import { connectionPresentation } from "@musepi/client-core/src/lib/connection/presentation";
 import {
 	type CatalogHost,
@@ -46,6 +47,7 @@ import {
 	isForwardedKind,
 	type ReverseForward,
 	stripToken,
+	suggestForwardedPort,
 	type TargetLocation,
 	targetAxes,
 	targetCommand,
@@ -343,6 +345,13 @@ export function ConnectionManager({
 	const [advancedOpen, setAdvancedOpen] = useState(false);
 	const [expanded, setExpanded] = useState<string | null>(null);
 	const [wsl, setWsl] = useState<WslDetection | "checking" | "idle">("idle");
+	const [wslMusepiProbe, setWslMusepiProbe] = useState<
+		| "idle"
+		| "checking"
+		| { ok: true; path: string; version?: string }
+		| { ok: false; reason: string; detail: string; installCommand?: string }
+	>("idle");
+	const wslProbeReqRef = useRef(0);
 	/**
 	 * Docker detection and the containers publishing the daemon port.
 	 *
@@ -618,6 +627,35 @@ export function ConnectionManager({
 		void runDetection();
 	}, [adding, draft.kind, wsl, runDetection]);
 
+	useEffect(() => {
+		if (!adding || draft.kind !== "wsl" || !draft.distro.trim()) {
+			setWslMusepiProbe("idle");
+			return;
+		}
+		const bridge = shellBridge();
+		if (!bridge?.probeWslMusepi) {
+			setWslMusepiProbe("idle");
+			return;
+		}
+		const reqId = ++wslProbeReqRef.current;
+		const distro = draft.distro.trim();
+		setWslMusepiProbe("checking");
+		void bridge
+			.probeWslMusepi({ distro })
+			.then(res => {
+				if (!mountedRef.current || wslProbeReqRef.current !== reqId) return;
+				setWslMusepiProbe(evaluateWslProbeOutcome(res, distro));
+			})
+			.catch(err => {
+				if (!mountedRef.current || wslProbeReqRef.current !== reqId) return;
+				setWslMusepiProbe({
+					ok: false,
+					reason: "probe-failed",
+					detail: err instanceof Error ? err.message : String(err),
+				});
+			});
+	}, [adding, draft.kind, draft.distro]);
+
 	const submit = (): void => {
 		setFormError(null);
 		const label = draft.label.trim();
@@ -631,15 +669,17 @@ export function ConnectionManager({
 				setFormError(t("settings.connectionDistroRequired"));
 				return;
 			}
-			// WSL2 forwards localhost, so the Windows-side endpoint is loopback.
-			url = url || `ws://127.0.0.1:${DEFAULT_DAEMON_PORT}`;
+			// Pick an isolated loopback port so WSL never collides with the
+			// Windows local daemon on 8300 (which caused WSL rows to silently
+			// connect back to Windows).
+			url = url || `ws://127.0.0.1:${suggestForwardedPort(targets, DEFAULT_DAEMON_PORT)}`;
 		}
 		if (draft.kind === "ssh") {
 			if (!draft.sshHost.trim()) {
 				setFormError(t("settings.connectionHostRequired"));
 				return;
 			}
-			url = url || `ws://127.0.0.1:${DEFAULT_DAEMON_PORT}`;
+			url = url || `ws://127.0.0.1:${suggestForwardedPort(targets, DEFAULT_DAEMON_PORT)}`;
 		}
 		if (draft.kind === "docker") {
 			if (!draft.container.trim()) {
@@ -653,7 +693,7 @@ export function ConnectionManager({
 				setFormError(t("settings.connectionHostRequired"));
 				return;
 			}
-			url = url || `ws://127.0.0.1:${DEFAULT_DAEMON_PORT}`;
+			url = url || `ws://127.0.0.1:${suggestForwardedPort(targets, DEFAULT_DAEMON_PORT)}`;
 		}
 		if (!url) {
 			setFormError(t("settings.connectionUrlRequired"));
@@ -1185,6 +1225,32 @@ export function ConnectionManager({
 								<button type="button" className="gui-btn gui-conn-retry" onClick={() => void runDetection()}>
 									{t("settings.retry")}
 								</button>
+							)}
+							{draft.distro.trim() && wslMusepiProbe === "checking" && (
+								<p className="gui-conn-note" role="status">
+									{t("settings.connectionSshProbing")}
+								</p>
+							)}
+							{draft.distro.trim() && wslMusepiProbe !== "idle" && wslMusepiProbe !== "checking" && (
+								<p
+									className={wslMusepiProbe.ok ? "gui-conn-note" : "gui-conn-error"}
+									role="status"
+									data-wsl-musepi-probe={wslMusepiProbe.ok ? "installed" : "missing"}
+								>
+									{wslMusepiProbe.ok
+										? t("settings.wslProbeInstalled", {
+												version: wslMusepiProbe.version ? ` ${wslMusepiProbe.version}` : "",
+											})
+										: wslMusepiProbe.installCommand
+											? t("settings.wslMusepiMissing", {
+													distro: draft.distro.trim(),
+													cmd: wslMusepiProbe.installCommand,
+												})
+											: t("settings.wslProbeFailed", {
+													distro: draft.distro.trim(),
+													error: wslMusepiProbe.detail,
+												})}
+								</p>
 							)}
 						</div>
 					)}

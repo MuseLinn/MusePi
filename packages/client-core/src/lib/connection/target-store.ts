@@ -238,12 +238,23 @@ export function dropTarget(targets: readonly ConnectionTarget[], id: string): Co
 	return next;
 }
 
+/** True when `daemonUrl` (ignoring `?token=`) matches the target's URL or any candidate. */
+export function targetMatchesEndpoint(
+	target: Pick<ConnectionTarget, "url" | "candidates">,
+	daemonUrl: string,
+): boolean {
+	const endpoint = stripToken(daemonUrl);
+	if (!endpoint) return false;
+	return [target.url, ...(target.candidates ?? [])].some(url => stripToken(url) === endpoint);
+}
+
 /**
  * Which row is the shell pointed at right now?
  *
  * The stored endpoint may carry a `?token=` that a row's own `url` does not, so
  * comparing raw strings would leave the active row unhighlighted. Compare the
- * secret-free endpoint instead, and fall back to the chosen id.
+ * secret-free endpoint instead — and prefer `chosenId` first when multiple
+ * rows share the same loopback URL (e.g. local + legacy WSL on port 8300).
  */
 export function resolveActiveTargetId(
 	targets: readonly ConnectionTarget[],
@@ -251,7 +262,13 @@ export function resolveActiveTargetId(
 	chosenId: string | null,
 ): string | null {
 	const endpoint = stripToken(daemonUrl);
-	const match = targets.find(target => target.url === endpoint);
+	if (chosenId) {
+		const chosen = targets.find(target => target.id === chosenId);
+		if (chosen && targetMatchesEndpoint(chosen, endpoint)) return chosen.id;
+	}
+	const local = targets.find(target => target.id === LOCAL_TARGET_ID && targetMatchesEndpoint(target, endpoint));
+	if (local) return local.id;
+	const match = targets.find(target => targetMatchesEndpoint(target, endpoint));
 	if (match) return match.id;
 	if (chosenId && targets.some(target => target.id === chosenId)) return chosenId;
 	return null;

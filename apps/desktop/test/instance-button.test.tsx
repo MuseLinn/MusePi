@@ -96,7 +96,16 @@ function makeCalls(): Calls {
 	return { meta: 0, switchHost: [], remove: [], reconnect: 0, manager: 0, disclaimer: 0, settings: 0 };
 }
 
-function renderPill(overrides: { connected?: boolean; daemonUrl?: string; hosts?: RemoteHost[]; calls?: Calls } = {}): {
+function renderPill(
+	overrides: {
+		connected?: boolean;
+		daemonUrl?: string;
+		hosts?: RemoteHost[];
+		activeTargetId?: string | null;
+		switchingTargetId?: string | null;
+		calls?: Calls;
+	} = {},
+): {
 	host: HTMLElement;
 	calls: Calls;
 	trigger: () => HTMLButtonElement;
@@ -114,6 +123,8 @@ function renderPill(overrides: { connected?: boolean; daemonUrl?: string; hosts?
 				connected={overrides.connected ?? true}
 				daemonUrl={overrides.daemonUrl ?? "ws://127.0.0.1:8300"}
 				hosts={overrides.hosts ?? HOSTS}
+				activeTargetId={overrides.activeTargetId}
+				switchingTargetId={overrides.switchingTargetId}
 				onSwitchHost={h => calls.switchHost.push(h)}
 				onRemoveHost={id => calls.remove.push(id)}
 				onReconnect={() => {
@@ -696,5 +707,34 @@ describe("the manager dialog matches the pill's model", () => {
 		);
 		expect(disconnect === undefined).toBe(false);
 		expect(disconnect?.disabled).toBe(true);
+	});
+});
+
+describe("activeTargetId tie-breaking and switching back to local", () => {
+	test("local activeTargetId stays 本地 even when a legacy WSL row shares ws://127.0.0.1:8300", () => {
+		const wslHosts: RemoteHost[] = [{ id: "wsl-1", label: "WSL-Ubuntu26", url: "ws://127.0.0.1:8300" }];
+		const { trigger } = renderPill({
+			hosts: wslHosts,
+			daemonUrl: "ws://127.0.0.1:8300",
+			activeTargetId: "local",
+		});
+		expect(trigger().textContent).toContain(t("general.local"));
+		expect(trigger().textContent).not.toContain("WSL-Ubuntu26");
+	});
+
+	test("when on WSL/remote, clicking the local row invokes onSwitchHost(null)", async () => {
+		const wslHosts: RemoteHost[] = [{ id: "wsl-1", label: "WSL-Ubuntu26", url: "ws://127.0.0.1:8301" }];
+		const { trigger, calls } = renderPill({
+			hosts: wslHosts,
+			daemonUrl: "ws://127.0.0.1:8301",
+			activeTargetId: "wsl-1",
+		});
+		expect(trigger().textContent).toContain("WSL-Ubuntu26");
+		const menu = await openMenu(trigger);
+		const localBtn = menu.querySelector<HTMLButtonElement>("[data-instance-switch-local]");
+		expect(localBtn).not.toBeNull();
+		await act(async () => localBtn?.click());
+		await settleMenuExit();
+		expect(calls.switchHost).toEqual([null]);
 	});
 });

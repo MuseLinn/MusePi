@@ -11,6 +11,7 @@ import { ANNOTATION_ATTACH_EVENT, type AnnotationAttachDetail } from "@musepi/cl
 import { companionPlacementShowsComposer } from "@musepi/client-core/src/lib/companion";
 import type { ComposerAttachRef } from "@musepi/client-core/src/lib/composer-attach";
 import { ComposerFrame } from "@musepi/client-core/src/lib/composer-frame";
+import { resolveSwitchActiveHost } from "@musepi/client-core/src/lib/connection/environment-switch";
 import { stripToken } from "@musepi/client-core/src/lib/connection/targets";
 import { isContextCommand } from "@musepi/client-core/src/lib/context-command";
 import { templateTabForChip } from "@musepi/client-core/src/lib/creation";
@@ -418,6 +419,8 @@ export function HeroComposer({
 	slotHost,
 	daemonUrl,
 	remoteHosts,
+	activeTargetId,
+	switchingDeviceId,
 	onSwitchDevice,
 	onAddDevice,
 	/** Whether pixel companion pets render above the composer (false in unfocused split panes). */
@@ -509,6 +512,8 @@ export function HeroComposer({
 	/** Active daemon endpoint & saved remote hosts for the Workbench device picker. */
 	daemonUrl?: string;
 	remoteHosts?: readonly RemoteHost[];
+	activeTargetId?: string | null;
+	switchingDeviceId?: string | null;
 	onSwitchDevice?(host: RemoteHost | null): void;
 	onAddDevice?(): void;
 	/** Whether pixel companion pets render above the composer (default true). */
@@ -1756,11 +1761,11 @@ export function HeroComposer({
 		sendText(trimmed);
 	};
 
-	const activeDeviceHost = useMemo(() => {
-		if (!daemonUrl || !remoteHosts?.length) return null;
-		const clean = stripToken(daemonUrl);
-		return remoteHosts.find(h => stripToken(h.url) === clean) ?? null;
-	}, [daemonUrl, remoteHosts]);
+	const activeDeviceHost = useMemo(
+		() => resolveSwitchActiveHost(remoteHosts, activeTargetId, daemonUrl),
+		[remoteHosts, activeTargetId, daemonUrl],
+	);
+	const deviceBusy = Boolean(switchingDeviceId);
 
 	const projectChipsRow = onProject ? (
 		<div className="gui-project-row flex w-full min-w-0 items-center gap-1.5">
@@ -1770,10 +1775,15 @@ export function HeroComposer({
 						type="button"
 						className="gui-project-chip"
 						data-workbench-device-picker=""
+						disabled={deviceBusy}
+						aria-busy={deviceBusy || undefined}
 						onClick={() => setDeviceOpen(v => !v)}
 						aria-label={t("settings.runDevice")}
 					>
-						<Icon name={activeDeviceHost ? "server" : "computer"} className="h-3.5 w-3.5" />
+						<Icon
+							name={deviceBusy ? "loader-4" : activeDeviceHost ? "server" : "computer"}
+							className={`h-3.5 w-3.5${deviceBusy ? " animate-spin" : ""}`}
+						/>
 						<span className="max-w-[140px] truncate">
 							{activeDeviceHost ? activeDeviceHost.label : t("settings.thisComputer")}
 						</span>

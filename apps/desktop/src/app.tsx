@@ -65,6 +65,11 @@ import {
 	verifyEnvironmentIdentity,
 } from "@musepi/client-core/src/lib/connection/environment-identity";
 import {
+	evaluateConnectedEnvironment,
+	evaluateWslProbeOutcome,
+	isTargetPortCollidingWithLocal,
+} from "@musepi/client-core/src/lib/connection/environment-switch";
+import {
 	applyTargetStatus,
 	dockerTransportOf,
 	type ManagedTargetStatus,
@@ -87,6 +92,7 @@ import {
 	statusesAfterTargetEdit,
 	storeTarget,
 	type TargetStatusMap,
+	targetMatchesEndpoint,
 } from "@musepi/client-core/src/lib/connection/target-store";
 import {
 	type ConnectionTarget,
@@ -96,6 +102,8 @@ import {
 	LOCAL_TARGET_ID,
 	localTargetUrl,
 	stripToken,
+	suggestForwardedPort,
+	withReplacedPort,
 } from "@musepi/client-core/src/lib/connection/targets";
 import { useHostCatalog } from "@musepi/client-core/src/lib/connection/use-host-catalog";
 import { defaultWslRunner } from "@musepi/client-core/src/lib/connection/wsl";
@@ -1966,7 +1974,10 @@ function AppInner(): ReactNode {
 	}, [connTargets]);
 	/** The target the last attempt started from — the row the manager is
 	 *  pointed at and the row whose error belongs to the attempt. */
-	const chosenTargetIdRef = useRef<string | null>(loadChosenTargetId());
+	const [chosenTargetId, setChosenTargetId] = useState<string | null>(() => loadChosenTargetId());
+	const chosenTargetIdRef = useRef<string | null>(chosenTargetId);
+	chosenTargetIdRef.current = chosenTargetId;
+	const [switchingTargetId, setSwitchingTargetId] = useState<string | null>(null);
 	const [targetStatuses, setTargetStatuses] = useState<TargetStatusMap>(() => loadTargetStatuses());
 	/**
 	 * Managed-process status per target, pushed by the main process.
@@ -1978,6 +1989,8 @@ function AppInner(): ReactNode {
 	 * into one slot would let each overwrite the other's fact.
 	 */
 	const [managedStatuses, setManagedStatuses] = useState<Record<string, ManagedTargetStatus>>({});
+	const managedStatusesRef = useRef<Record<string, ManagedTargetStatus>>(managedStatuses);
+	managedStatusesRef.current = managedStatuses;
 	/**
 	 * The host catalog, read once for this window.
 	 *
@@ -2028,13 +2041,17 @@ function AppInner(): ReactNode {
 	 * the switcher and vice versa, and there is no second persisted list to
 	 * drift. The local row is the switcher's `null` entry, so it is filtered out.
 	 */
+	/** Active target id, preferring the chosen row when two targets share a loopback URL. */
+	const activeTargetId = useMemo(
+		() => resolveActiveTargetId(connTargets, url, chosenTargetId),
+		[connTargets, url, chosenTargetId],
+	);
+
 	/** The remote machine the daemon runs on, or null when it runs here. */
 	const activeRemoteHost = useMemo(() => {
-		const row = connTargets.find(
-			target => target.id === resolveActiveTargetId(connTargets, url, chosenTargetIdRef.current),
-		);
+		const row = connTargets.find(target => target.id === activeTargetId);
 		return row && row.id !== LOCAL_TARGET_ID ? row.label : null;
-	}, [connTargets, url]);
+	}, [connTargets, activeTargetId]);
 
 	const hosts: RemoteHost[] = useMemo(
 		() =>
@@ -4663,13 +4680,23 @@ function AppInner(): ReactNode {
 
 	const connect = useCallback(
 		/** Connect to the first reachable candidate; resolves with the endpoint that answered. */
-		async (targetUrls: string | readonly string[]): Promise<string> => {
-			setError(null);
-			setConnectError(null);
-			setStatus("connecting");
+		async (
+			targetUrls: string | readonly string[],
+			connectOpts?: { verifyTarget?: ConnectionTarget; preserveOnFailure?: boolean },
+		): Promise<string> => {
+			const preserve = Boolean(connectOpts?.preserveOnFailure);
+			const previousClient = rpcRef.current;
+			if (!preserve) {
+				setError(null);
+				setConnectError(null);
+				setStatus("connecting");
+			}
 			const client = new RpcClient(await withLocalDaemonAuth(targetUrls));
-			rpcRef.current = client;
+			if (!preserve) {
+				rpcRef.current = client;
+			}
 			client.onStatus = phase => {
+				if (rpcRef.current !== client) return;
 				if (phase === "closed") {
 					if (expectedDisconnectsRef.current.consume(client)) return;
 					setStatus("closed");
@@ -4705,6 +4732,7 @@ function AppInner(): ReactNode {
 			// Route subscription envelopes to the active session store; provider
 			// auth/prompt envelopes surface through the settings dialog instead.
 			client.onEvent = (event: StreamEvent) => {
+				if (rpcRef.current !== client) return;
 				// A subagent's own conversation frames ride the parent session's
 				// stream but belong to no store: project them per agent id. Handled
 				// before every session guard because this envelope is not that
@@ -4923,19 +4951,74 @@ function AppInner(): ReactNode {
 			try {
 				await client.connect();
 			} catch (err) {
-				setStatus("idle");
+				if (!preserve) {
+					setStatus("idle");
+					const message = err instanceof Error ? err.message : String(err);
+					setConnectError(message);
+					// A failed attempt is a fact the gate renders: without this the
+					// shell fell back to "no client" and showed the same page it shows
+					// after a deliberate disconnect. Boot() owns its own attempt flag
+					// and settles this at the end, so only non-boot callers set it here.
+					if (!bootingRef.current) setLastAttemptFailed(true);
+					throw new Error(message);
+				}
 				const message = err instanceof Error ? err.message : String(err);
-				setConnectError(message);
-				// A failed attempt is a fact the gate renders: without this the
-				// shell fell back to "no client" and showed the same page it shows
-				// after a deliberate disconnect. Boot() owns its own attempt flag
-				// and settles this at the end, so only non-boot callers set it here.
-				if (!bootingRef.current) setLastAttemptFailed(true);
-				// Re-throw so auto-connect callers can distinguish success from
-				// failure and try the next candidate.
 				throw new Error(message);
 			}
 			client.run();
+			// Verify platform & pinned environmentId BEFORE committing the switch so a
+			// colliding port or wrong daemon never replaces the live session.
+			if (connectOpts?.verifyTarget) {
+				let verifyMeta: {
+					version?: string;
+					musepiVersion?: string | null;
+					environmentId?: string | null;
+					platform?: string | null;
+					arch?: string | null;
+				} | null = null;
+				try {
+					verifyMeta = await client.request("system.meta");
+				} catch (err) {
+					if (preserve) {
+						expectedDisconnectsRef.current.expect(client);
+						client.close();
+						throw err instanceof Error ? err : new Error(String(err));
+					}
+				}
+				if (verifyMeta) {
+					const check = evaluateConnectedEnvironment({ target: connectOpts.verifyTarget, meta: verifyMeta });
+					if (!check.ok) {
+						expectedDisconnectsRef.current.expect(client);
+						client.close();
+						if (check.reason === "wrong-platform") {
+							throw new Error(t("settings.wslConnectedToWindows", { label: connectOpts.verifyTarget.label }));
+						}
+						throw new Error(
+							t("settings.environmentIdMismatch", {
+								label: connectOpts.verifyTarget.label,
+								expected: check.expectedId.slice(0, 8),
+								actual: check.actualId.slice(0, 8),
+							}),
+						);
+					}
+				}
+			}
+			if (preserve) {
+				if (previousClient && previousClient !== client) {
+					expectedDisconnectsRef.current.expect(previousClient);
+					previousClient.close();
+					selectedIdRef.current = null;
+					setSelectedId(null);
+					storeRef.current?.dispose();
+					storeRef.current = null;
+					setStore(null);
+					snapshotCacheRef.current.clear();
+				}
+				rpcRef.current = client;
+				setError(null);
+				setConnectError(null);
+				setStatus("open");
+			}
 			setRpc(client);
 			// Warm the extension registry the moment the socket opens (not when
 			// the first registry consumer's effect runs): the light nav metadata
@@ -5160,6 +5243,7 @@ function AppInner(): ReactNode {
 			const rowId = resolveActiveTargetId(connTargetsRef.current, at, bootFrom);
 			if (!rowId) return;
 			chosenTargetIdRef.current = rowId;
+			setChosenTargetId(rowId);
 			saveChosenTargetId(rowId);
 			setTargetStatuses(current => {
 				// A failure always stores a sentence the row can show. The
@@ -5560,63 +5644,146 @@ function AppInner(): ReactNode {
 		setAttemptTargetId(null);
 	}, []);
 
-	/** Connect from one stored target: the only path the manager uses. */
+	/** Connect from one stored target: the only path the manager and switchers use. */
 	const connectToTarget = useCallback(
 		/**
-		 * Switch the shell to one instance.
-		 *
-		 * Returns whether the socket actually opened: a caller that must run a
-		 * write on that daemon (creating a project in its registry, for one) has
-		 * no way to tell success from a silent failure otherwise, and a swallowed
-		 * failure would send the request to the previous daemon.
+		 * Switch the shell to one instance using probe -> isolate port -> start
+		 * -> verify -> commit semantics (OpenMausBot `switchLocalEnvironment`
+		 * parity). If any step fails while another environment is live, stay on
+		 * the current environment and surface the error instead of mutating `url`
+		 * or `chosenTargetId`.
 		 */
 		async (target: ConnectionTarget): Promise<boolean> => {
-			const candidateUrls = buildCandidateUrls(target);
-			const targetUrl = candidateUrls[0] as string;
-			const endpoint = stripToken(targetUrl);
-			setDisconnectedByUser(false);
-			setLastAttemptFailed(false);
-			setAttempting(true);
-			setAttemptTargetId(target.id);
-			setUrl(targetUrl);
-			chosenTargetIdRef.current = target.id;
-			saveChosenTargetId(target.id);
-			/**
-			 * Record the attempt against the row whose stored endpoint is the one
-			 * that answered. Boot walks discovered ports for the local daemon and
-			 * reconnects after a capability restart, so `connect()` may dial a URL
-			 * other than the one handed to it; a row that was listed and never
-			 * attempted must not inherit the success or the failure.
-			 */
-			const attribute = (reachedUrl: string, error: string | null): void => {
-				const reached = stripToken(reachedUrl);
-				const matchesRow = (row: ConnectionTarget): boolean =>
-					[row.url, ...(row.candidates ?? [])].some(url => stripToken(url) === reached);
-				const reachedId = matchesRow(target)
-					? target.id
-					: (connTargetsRef.current.find(matchesRow)?.id ?? target.id);
+			const hasLiveSession = rpcRef.current !== null && status === "open";
+			const preserve = hasLiveSession && target.id !== activeTargetId;
+			let effectiveTarget = target;
+			setSwitchingTargetId(target.id);
+			if (!preserve) {
+				setDisconnectedByUser(false);
+				setLastAttemptFailed(false);
+				setAttempting(true);
+				setAttemptTargetId(target.id);
+			}
+
+			const recordFailure = (message: string): void => {
 				setTargetStatuses(current => {
-					const next = settledStatuses(current, reachedId, error === null, error);
+					const next = settledStatuses(current, target.id, false, message);
 					saveTargetStatuses(next);
 					return next;
 				});
-				if (reachedId !== target.id) saveChosenTargetId(reachedId);
+				if (!preserve) setLastAttemptFailed(true);
+				pushActionToast({ kind: "error", dedupeKey: `env-switch-err:${target.id}`, message });
 			};
+
+			const bridge = shellBridge();
+			const localRow = connTargetsRef.current.find(row => row.id === LOCAL_TARGET_ID);
+			const localPort = daemonPortOf(localRow?.url ?? localTargetUrl(DEFAULT_PORT));
+
 			try {
-				const reached = await connect(candidateUrls);
-				attribute(reached, null);
+				if (target.kind === "wsl") {
+					const distro = target.distro?.trim() ?? "";
+					// 1) Pre-flight: verify `musepi` exists inside the target WSL distro.
+					if (distro && bridge?.probeWslMusepi) {
+						const probe = await bridge.probeWslMusepi({ distro });
+						const verdict = evaluateWslProbeOutcome(probe, distro);
+						if (!verdict.ok) {
+							const msg = verdict.installCommand
+								? t("settings.wslMusepiMissing", { distro, cmd: verdict.installCommand })
+								: t("settings.wslProbeFailed", { distro, error: verdict.detail });
+							recordFailure(msg);
+							return false;
+						}
+					}
+
+					// 2) Isolate loopback port away from the Windows local daemon (8300).
+					const managed = managedStatusesRef.current[target.id];
+					let port =
+						managed?.status === "running" && managed.listeningPort
+							? managed.listeningPort
+							: daemonPortOf(target.url);
+					if (managed?.status !== "running" && isTargetPortCollidingWithLocal(target, localPort)) {
+						const avoid = [
+							localPort,
+							...connTargetsRef.current
+								.filter(row => row.id !== target.id && isLoopbackUrl(row.url))
+								.map(row => daemonPortOf(row.url)),
+						];
+						const free = await bridge?.findFreeLoopbackPort?.(avoid).catch(() => null);
+						port =
+							typeof free === "number" && free > 0
+								? free
+								: suggestForwardedPort(connTargetsRef.current, localPort);
+					}
+					if (port !== daemonPortOf(target.url)) {
+						effectiveTarget = { ...target, url: withReplacedPort(target.url, port) };
+					}
+
+					// 3) Auto-start the managed WSL daemon when not already running.
+					if (distro && bridge?.startWslDaemon && managed?.status !== "running") {
+						let started = await bridge.startWslDaemon({ id: target.id, distro, port });
+						if (!started.ok && started.reason === "port-in-use") {
+							const avoid = [
+								localPort,
+								port,
+								...connTargetsRef.current
+									.filter(row => row.id !== target.id && isLoopbackUrl(row.url))
+									.map(row => daemonPortOf(row.url)),
+							];
+							const free = await bridge.findFreeLoopbackPort?.(avoid).catch(() => null);
+							const retryPort =
+								typeof free === "number" && free > 0
+									? free
+									: suggestForwardedPort([...connTargetsRef.current, effectiveTarget], localPort);
+							port = retryPort;
+							effectiveTarget = { ...target, url: withReplacedPort(target.url, retryPort) };
+							started = await bridge.startWslDaemon({ id: target.id, distro, port: retryPort });
+						}
+						if (!started.ok && started.reason !== "already-running") {
+							const reason = started.status?.error || started.error || started.reason;
+							recordFailure(t("settings.wslStartFailed", { distro, error: reason }));
+							return false;
+						}
+					}
+				}
+
+				const candidateUrls = buildCandidateUrls(effectiveTarget);
+				const reached = await connect(candidateUrls, {
+					verifyTarget: effectiveTarget,
+					preserveOnFailure: preserve,
+				});
+
+				// 4) Commit chosen target & persisted endpoint ONLY after connect + verify succeeded.
+				if (effectiveTarget.url !== target.url) {
+					setConnTargets(current => storeTarget(current, effectiveTarget));
+				}
+				const reachedMatchesRow = targetMatchesEndpoint(effectiveTarget, reached);
+				const reachedId = reachedMatchesRow
+					? effectiveTarget.id
+					: (connTargetsRef.current.find(row => targetMatchesEndpoint(row, reached))?.id ?? effectiveTarget.id);
+				setDisconnectedByUser(false);
+				setLastAttemptFailed(false);
+				chosenTargetIdRef.current = reachedId;
+				setChosenTargetId(reachedId);
+				saveChosenTargetId(reachedId);
+				setUrl(stripToken(reached));
+				setTargetStatuses(current => {
+					const next = settledStatuses(current, reachedId, true, null);
+					saveTargetStatuses(next);
+					return next;
+				});
 				return true;
 			} catch (err) {
-				// The row keeps its error; the list is never replaced by it.
-				attribute(endpoint, err instanceof Error ? err.message : String(err));
-				setLastAttemptFailed(true);
+				recordFailure(err instanceof Error ? err.message : String(err));
 				return false;
 			} finally {
-				setAttempting(false);
-				setAttemptTargetId(null);
+				setSwitchingTargetId(null);
+				if (!preserve) {
+					setAttempting(false);
+					setAttemptTargetId(null);
+				}
 			}
 		},
-		[connect],
+		[connect, status, activeTargetId],
 	);
 
 	/**
@@ -7699,6 +7866,7 @@ function AppInner(): ReactNode {
 				? connTargets.find(row => row.id === host.id)
 				: connTargets.find(row => row.id === LOCAL_TARGET_ID);
 			if (target) {
+				if (target.id === activeTargetId && status === "open") return;
 				void connectToTarget(target);
 				return;
 			}
@@ -7714,7 +7882,7 @@ function AppInner(): ReactNode {
 				// error already surfaced via connectError
 			});
 		},
-		[connTargets, connectToTarget, connect],
+		[connTargets, connectToTarget, connect, activeTargetId, status],
 	);
 	const addHost = useCallback(
 		(input: { label: string; url: string; token?: string }): void => {
@@ -9105,7 +9273,7 @@ function AppInner(): ReactNode {
 					}}
 					targets={connTargets}
 					statuses={targetStatuses}
-					activeTargetId={resolveActiveTargetId(connTargets, url, chosenTargetIdRef.current)}
+					activeTargetId={activeTargetId}
 					busyId={attempting ? attemptTargetId : null}
 					lastError={connectError}
 					connectError={connectError}
@@ -9938,6 +10106,8 @@ function AppInner(): ReactNode {
 								},
 								daemonUrl: url,
 								remoteHosts: hosts,
+								activeTargetId,
+								switchingDeviceId: switchingTargetId,
 								onSwitchDevice: switchHost,
 								onAddDevice: () => requestRemoteAccess(() => setInstanceManagerOpen(true)),
 								onSubmitNewSession: (text, opts) => void submitNewSession(text, opts),
@@ -10148,6 +10318,8 @@ function AppInner(): ReactNode {
 			connected={status === "open"}
 			daemonUrl={url}
 			hosts={hosts}
+			activeTargetId={activeTargetId}
+			switchingTargetId={switchingTargetId}
 			onSwitchHost={switchHost}
 			onRemoveHost={removeHost}
 			onReconnect={() => void boot()}
@@ -10707,6 +10879,8 @@ function AppInner(): ReactNode {
 													},
 													daemonUrl: url,
 													remoteHosts: hosts,
+													activeTargetId,
+													switchingDeviceId: switchingTargetId,
 													onSwitchDevice: switchHost,
 													onAddDevice: () => requestRemoteAccess(() => setInstanceManagerOpen(true)),
 													onSubmitNewSession: (text, opts) => void submitNewSession(text, opts),
@@ -11586,6 +11760,7 @@ function AppInner(): ReactNode {
 					connected={status === "open"}
 					daemonUrl={url}
 					hosts={hosts}
+					activeTargetId={activeTargetId}
 					onSwitchHost={switchHost}
 					onAddTarget={addTarget}
 					onRemoveHost={removeHost}

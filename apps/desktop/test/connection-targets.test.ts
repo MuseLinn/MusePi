@@ -1,6 +1,12 @@
 import "./happy-dom-shim";
 import { beforeEach, describe, expect, test } from "bun:test";
 import {
+	evaluateConnectedEnvironment,
+	evaluateWslProbeOutcome,
+	isTargetPortCollidingWithLocal,
+	resolveSwitchActiveHost,
+} from "@musepi/client-core/src/lib/connection/environment-switch";
+import {
 	type ConnectionFacts,
 	type ConnectionState,
 	deriveConnectionState,
@@ -15,6 +21,7 @@ import {
 	loadTargetStatuses,
 	loadTargets,
 	recordTargetStatus,
+	resolveActiveTargetId,
 	saveChosenTargetId,
 	saveTargetStatuses,
 	saveTargets,
@@ -31,9 +38,11 @@ import {
 	localTarget,
 	removeTarget,
 	stripToken,
+	suggestForwardedPort,
 	targetCommand,
 	targetPublishHint,
 	upsertTarget,
+	withReplacedPort,
 } from "@musepi/client-core/src/lib/connection/targets";
 import { detectWsl, parseWslDistroList, type WslRunner } from "@musepi/client-core/src/lib/connection/wsl";
 
@@ -419,5 +428,77 @@ describe("alternate endpoint candidates", () => {
 		]);
 		const loaded = loadStoredTargets().find(row => row.id === "t4");
 		expect(loaded?.candidates).toEqual(["wss://tunnel.example.com"]);
+	});
+});
+
+describe("environment switching guards & port isolation", () => {
+	test("suggestForwardedPort skips the local daemon port and every stored loopback port", () => {
+		const targets = [
+			localTarget(8300),
+			createTarget({ id: "wsl1", label: "WSL", url: "ws://127.0.0.1:8301", kind: "wsl", distro: "Ubuntu" }),
+			createTarget({ id: "ssh1", label: "SSH", url: "ws://127.0.0.1:8302", kind: "ssh", sshHost: "box" }),
+		];
+		expect(suggestForwardedPort(targets, 8300)).toBe(8303);
+		expect(withReplacedPort("ws://127.0.0.1:8300?token=abc", 8305)).toBe("ws://127.0.0.1:8305/?token=abc");
+	});
+
+	test("resolveActiveTargetId and resolveSwitchActiveHost prefer activeTargetId over shared URLs", () => {
+		const local = localTarget(8300);
+		const legacyWsl = createTarget({
+			id: "wsl-legacy",
+			label: "WSL-Ubuntu26",
+			url: "ws://127.0.0.1:8300",
+			kind: "wsl",
+			distro: "Ubuntu-26",
+		});
+		const hosts = [{ id: legacyWsl.id, label: legacyWsl.label, url: legacyWsl.url }];
+		expect(resolveActiveTargetId([local, legacyWsl], "ws://127.0.0.1:8300", "local")).toBe("local");
+		expect(resolveActiveTargetId([local, legacyWsl], "ws://127.0.0.1:8300", "wsl-legacy")).toBe("wsl-legacy");
+		expect(resolveSwitchActiveHost(hosts, "local", "ws://127.0.0.1:8300")).toBeNull();
+		expect(resolveSwitchActiveHost(hosts, "wsl-legacy", "ws://127.0.0.1:8300")?.id).toBe("wsl-legacy");
+		expect(isTargetPortCollidingWithLocal(legacyWsl, 8300)).toBe(true);
+		expect(isTargetPortCollidingWithLocal(local, 8300)).toBe(false);
+	});
+
+	test("evaluateWslProbeOutcome and evaluateConnectedEnvironment fail closed", () => {
+		const missing = evaluateWslProbeOutcome(
+			{ ok: true, installed: false, installCommand: "npm install @musepi/coding-agent" },
+			"Ubuntu-26",
+		);
+		expect(missing.ok).toBe(false);
+		if (!missing.ok) {
+			expect(missing.reason).toBe("musepi-not-installed");
+			expect(missing.installCommand).toBe("npm install @musepi/coding-agent");
+		}
+		const wslTarget = createTarget({
+			id: "w1",
+			label: "WSL-Ubuntu26",
+			url: "ws://127.0.0.1:8301",
+			kind: "wsl",
+			distro: "Ubuntu-26",
+			expectedEnvironmentId: "env-linux-1",
+		});
+		expect(evaluateConnectedEnvironment({ target: wslTarget, meta: { platform: "win32" } })).toEqual({
+			ok: false,
+			reason: "wrong-platform",
+			actualPlatform: "win32",
+		});
+		expect(
+			evaluateConnectedEnvironment({
+				target: wslTarget,
+				meta: { platform: "linux", environmentId: "env-other" },
+			}),
+		).toEqual({
+			ok: false,
+			reason: "identity-mismatch",
+			expectedId: "env-linux-1",
+			actualId: "env-other",
+		});
+		expect(
+			evaluateConnectedEnvironment({
+				target: wslTarget,
+				meta: { platform: "linux", environmentId: "env-linux-1" },
+			}),
+		).toEqual({ ok: true, verdict: { kind: "match" } });
 	});
 });
