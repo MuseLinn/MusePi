@@ -11,7 +11,8 @@ import type { ConnectionTarget, ConnectionTargetKind } from "./targets";
  * sidebar and app shell subscribe to snapshots built from these helpers.
  */
 
-export const MULTI_HOST_INDEX_KEY = "musepi-gui-multi-host-index-v1";
+export const MULTI_HOST_INDEX_KEY = "musepi-gui-multi-host-index-v2";
+const LEGACY_MULTI_HOST_INDEX_KEY = "musepi-gui-multi-host-index-v1";
 export const PROJECT_BINDINGS_KEY = "musepi-gui-project-bindings-v1";
 
 const MAX_CACHED_PROJECTS_PER_HOST = 64;
@@ -78,6 +79,9 @@ export function normalizeProjectKey(nameOrRoot: string): string {
 export function loadMultiHostIndex(storage: WorkspaceStorage | undefined): MultiHostIndex {
 	if (!storage) return {};
 	try {
+		// Drop poisoned v1 caches where stale activeTargetId closures could write
+		// local Windows sessions under a WSL host id.
+		storage.removeItem(LEGACY_MULTI_HOST_INDEX_KEY);
 		const raw = storage.getItem(MULTI_HOST_INDEX_KEY);
 		if (!raw) return {};
 		const parsed = JSON.parse(raw) as unknown;
@@ -304,6 +308,36 @@ export function pruneMultiHostIndex(index: MultiHostIndex, targets: readonly Con
 		else changed = true;
 	}
 	return changed ? next : index;
+}
+
+/**
+ * Determine which host id genuinely owns an open RPC connection using both its
+ * endpoint URL and `system.meta.platform`. Prevents a Windows local daemon
+ * (`platform === "win32"`) from ever being recorded under a WSL host id even
+ * when both share or fall back to loopback port 8300.
+ */
+export function resolveVerifiedHostId(input: {
+	targets: readonly ConnectionTarget[];
+	endpointUrl: string;
+	candidateHostId: string | null;
+	platform?: string | null;
+}): string | null {
+	const platform = typeof input.platform === "string" ? input.platform.trim().toLowerCase() : "";
+	const candidate = input.candidateHostId
+		? input.targets.find(target => target.id === input.candidateHostId)
+		: undefined;
+	if (candidate) {
+		if (candidate.kind === "wsl" && platform === "win32") {
+			const local = input.targets.find(target => target.kind === "local");
+			return local?.id ?? null;
+		}
+		return candidate.id;
+	}
+	if (platform === "win32") {
+		const local = input.targets.find(target => target.kind === "local");
+		if (local) return local.id;
+	}
+	return null;
 }
 
 function normalizeHostKind(raw: unknown): ConnectionTargetKind {

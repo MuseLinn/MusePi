@@ -104,6 +104,7 @@ import {
 	type MultiHostIndex,
 	type ProjectLocationBinding,
 	pruneMultiHostIndex,
+	resolveVerifiedHostId,
 	saveMultiHostIndex,
 	saveProjectBindings,
 	upsertHostSnapshot,
@@ -2750,6 +2751,9 @@ function AppInner(): ReactNode {
 	// Unified multi-host sidebar index + per-host project location bindings
 	// (Orca parity): cached projections stay visible across active-host switches.
 	const nodePoolRef = useRef<NodeConnectionPool | null>(null);
+	// Tracks which verified hostId owns each live RpcClient instance so a stale
+	// closure or boot-time fallback URL can never write Windows data under WSL.
+	const rpcHostIdRef = useRef<WeakMap<RpcClient, string>>(new WeakMap());
 	const [multiHostIndex, setMultiHostIndex] = useState<MultiHostIndex>(() => loadMultiHostIndex(localStorage));
 	const [projectBindings, setProjectBindings] = useState<ProjectLocationBinding[]>(() =>
 		loadProjectBindings(localStorage),
@@ -2791,19 +2795,21 @@ function AppInner(): ReactNode {
 		[],
 	);
 	const handleActiveProjectsLoaded = useCallback(
-		(projects: WorkspaceProject[]): void => {
-			const activeRow = connTargetsRef.current.find(row => row.id === activeTargetId);
-			if (!activeRow) return;
+		(projects: WorkspaceProject[], sourceRpc: RpcClient): void => {
+			const ownerId = rpcHostIdRef.current.get(sourceRpc);
+			if (!ownerId) return;
+			const ownerRow = connTargetsRef.current.find(row => row.id === ownerId);
+			if (!ownerRow) return;
 			updateMultiHostIndex(current =>
-				upsertHostSnapshot(current, activeRow, {
-					state: status === "open" ? "online" : current[activeRow.id]?.state ?? "idle",
+				upsertHostSnapshot(current, ownerRow, {
+					state: "online",
 					projects,
 					error: null,
 					updatedAt: Date.now(),
 				}),
 			);
 		},
-		[activeTargetId, status, updateMultiHostIndex],
+		[updateMultiHostIndex],
 	);
 	const applyCreatedProject = useCallback((result: WorkspaceMutationResult): void => {
 		const root = result.workspace.root;
@@ -4629,8 +4635,9 @@ function AppInner(): ReactNode {
 						return next ?? prev;
 					});
 					syncUnread(list);
-					const activeRow = connTargetsRef.current.find(row => row.id === activeTargetId);
-					if (activeRow) {
+					const ownerId = rpcHostIdRef.current.get(rpc);
+					const ownerRow = ownerId ? connTargetsRef.current.find(row => row.id === ownerId) : undefined;
+					if (ownerRow) {
 						const cachedSessions: CachedHostSession[] = list
 							.filter(r => !r.subagent && !r.advisor && r.agentRole?.id !== "bot" && r.agentRole?.id !== "group")
 							.map(r => ({
@@ -4642,7 +4649,7 @@ function AppInner(): ReactNode {
 								...(r.paused ? { paused: true } : {}),
 							}));
 						updateMultiHostIndex(current =>
-							upsertHostSnapshot(current, activeRow, {
+							upsertHostSnapshot(current, ownerRow, {
 								state: "online",
 								sessions: cachedSessions,
 								error: null,
@@ -5109,6 +5116,7 @@ function AppInner(): ReactNode {
 						);
 					}
 				}
+				rpcHostIdRef.current.set(client, connectOpts.verifyTarget.id);
 			}
 			if (preserve) {
 				if (previousClient && previousClient !== client) {
@@ -5211,6 +5219,15 @@ function AppInner(): ReactNode {
 					platform?: string | null;
 					arch?: string | null;
 				}>("system.meta");
+				const verifiedOwnerId = resolveVerifiedHostId({
+					targets: connTargetsRef.current,
+					endpointUrl: reachedUrl,
+					candidateHostId: resolveActiveTargetId(connTargetsRef.current, reachedUrl, chosen),
+					platform: meta.platform,
+				});
+				if (verifiedOwnerId) {
+					rpcHostIdRef.current.set(client, verifiedOwnerId);
+				}
 				const answeredMatchesReached =
 					answered !== undefined &&
 					[answered.url, ...(answered.candidates ?? [])].some(url => stripToken(url) === stripToken(reachedUrl));
@@ -5959,6 +5976,7 @@ function AppInner(): ReactNode {
 				setChosenTargetId(reachedId);
 				saveChosenTargetId(reachedId);
 				setUrl(stripToken(reached));
+				if (rpcRef.current) rpcHostIdRef.current.set(rpcRef.current, reachedId);
 				setTargetStatuses(current => {
 					const next = settledStatuses(current, reachedId, true, null);
 					saveTargetStatuses(next);
@@ -5985,7 +6003,12 @@ function AppInner(): ReactNode {
 	 */
 	const ensureHostRpc = useCallback(
 		async (target: ConnectionTarget): Promise<RpcClient | null> => {
-			if (target.id === activeTargetId && rpcRef.current && status === "open") {
+			if (
+				target.id === activeTargetId &&
+				rpcRef.current &&
+				status === "open" &&
+				rpcHostIdRef.current.get(rpcRef.current) === target.id
+			) {
 				return rpcRef.current;
 			}
 			const pool = nodePoolRef.current;
@@ -6006,8 +6029,34 @@ function AppInner(): ReactNode {
 				}
 			}
 			pool.register(transientTarget);
-			const client = await pool.connect(transientTarget.id);
-			return client as unknown as RpcClient;
+			const client = (await pool.connect(transientTarget.id)) as unknown as RpcClient;
+			if (target.kind !== "local") {
+				const meta = await client
+					.request<{
+						environmentId?: string | null;
+						platform?: string | null;
+					}>("system.meta")
+					.catch(err => {
+						pool.disconnect(transientTarget.id);
+						throw err;
+					});
+				const check = evaluateConnectedEnvironment({ target: transientTarget, meta });
+				if (!check.ok) {
+					pool.disconnect(transientTarget.id);
+					if (check.reason === "wrong-platform") {
+						throw new Error(t("settings.wslConnectedToWindows", { label: target.label }));
+					}
+					throw new Error(
+						t("settings.environmentIdMismatch", {
+							label: target.label,
+							expected: check.expectedId.slice(0, 8),
+							actual: check.actualId.slice(0, 8),
+						}),
+					);
+				}
+			}
+			rpcHostIdRef.current.set(client, target.id);
+			return client;
 		},
 		[activeTargetId, status, prepareWslTarget],
 	);

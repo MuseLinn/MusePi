@@ -293,7 +293,7 @@ export function SessionSidebar({
 	rpc?: RpcClient;
 	/** Called when the active daemon's `workspace.list` settles so the shell can
 	 *  mirror it into the unified multi-host sidebar index without refetching. */
-	onProjectsLoaded?(projects: WorkspaceProject[]): void;
+	onProjectsLoaded?(projects: WorkspaceProject[], sourceRpc: RpcClient): void;
 	/** Optional badge for the active host (e.g. WSL/SSH glyph when active). */
 	activeHostBadge?: { label: string; kind: ConnectionTargetKind } | null;
 	/** Projects and sessions cached/live on all non-active configured hosts. */
@@ -849,7 +849,7 @@ export function SessionSidebar({
 				setProjects(visible);
 				setProjectsError(null);
 				mirrorProjects(localStorage, visible);
-				onProjectsLoaded?.(visible);
+				onProjectsLoaded?.(visible, rpc);
 			} catch (error) {
 				if (cancelled) return;
 				setProjectsError(error instanceof Error ? error.message : String(error));

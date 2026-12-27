@@ -7,6 +7,7 @@ import {
 	loadMultiHostIndex,
 	loadProjectBindings,
 	pruneMultiHostIndex,
+	resolveVerifiedHostId,
 	saveMultiHostIndex,
 	saveProjectBindings,
 	upsertHostSnapshot,
@@ -138,5 +139,32 @@ describe("multi-host sidebar store", () => {
 		const loaded = loadProjectBindings(storage);
 		expect(findProjectBinding(loaded, "MUSEPI", "wsl-u26")?.path).toBe("/mnt/d/Projects/Agents/MusePi");
 		expect(findProjectBinding(loaded, "MusePi", "ssh-dev")).toBeUndefined();
+	});
+
+	it("clears legacy poisoned v1 cache and never attributes a win32 daemon to a WSL host id", () => {
+		const storage = memoryStorage();
+		storage.setItem(
+			"musepi-gui-multi-host-index-v1",
+			JSON.stringify({ "wsl-u26": { hostId: "wsl-u26", label: "WSL", kind: "wsl", projects: [], sessions: [] } }),
+		);
+		expect(loadMultiHostIndex(storage)).toEqual({});
+		expect(storage.getItem("musepi-gui-multi-host-index-v1")).toBeNull();
+
+		expect(
+			resolveVerifiedHostId({
+				targets,
+				endpointUrl: "ws://127.0.0.1:8300",
+				candidateHostId: "wsl-u26",
+				platform: "win32",
+			}),
+		).toBe("local");
+		expect(
+			resolveVerifiedHostId({
+				targets,
+				endpointUrl: "ws://127.0.0.1:57145",
+				candidateHostId: "wsl-u26",
+				platform: "linux",
+			}),
+		).toBe("wsl-u26");
 	});
 });
