@@ -9139,6 +9139,12 @@ export const settings = {
 	"settings.wslConnectedToWindows":
 		'Target "{label}" answered as a Windows daemon; switch aborted and kept your current environment. Ensure musepi runs inside WSL on its own port.',
 	"settings.wslStartFailed": 'Could not start the daemon in WSL "{distro}": {error}',
+	"settings.wslDistroGuidMismatch":
+		'WSL "{distro}" registration GUID changed (expected {expected}, got {actual}); the distribution may have been reinstalled. Switch aborted.',
+	"settings.wslInstallButton": "Install in WSL",
+	"settings.wslInstalling": "Installing in WSL…",
+	"settings.wslInstallDone": 'Installed in WSL "{distro}"; re-probing…',
+	"settings.wslInstallFailed": 'Install in WSL "{distro}" failed: {error}',
 	"settings.environmentSwitching": "Probing and connecting to {label}…",
 	"settings.botLivesOn": "Lives on host",
 	"settings.botLivesOnHint":

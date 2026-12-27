@@ -800,3 +800,187 @@ describe("loopback reverse forwards, failure classification and remote bootstrap
 		expect(res.status.error).toContain("$HOME/.musepi/bin");
 	});
 });
+
+describe("wsl distro GUID pinning, stdio bridge and explicit install (Orca parity)", () => {
+	it("parses Lxss registry output into lowercased GUIDs and WSL versions", () => {
+		const raw = [
+			"HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss\\{11111111-2222-3333-4444-555555555555}",
+			"    State    REG_DWORD    0x1",
+			"    DistributionName    REG_SZ    Ubuntu-24.04",
+			"    Flags    REG_DWORD    0xf",
+			"",
+			"HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss\\{AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE}",
+			"    DistributionName    REG_SZ    Debian",
+			"    Flags    REG_DWORD    0x7",
+			"",
+			"End of search: 2 match(es) found.",
+		].join("\r\n");
+		expect(targets.parseWslDistroRegistrations(raw)).toEqual([
+			{ id: "11111111-2222-3333-4444-555555555555", distro: "Ubuntu-24.04", version: 2 },
+			{ id: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", distro: "Debian", version: 1 },
+		]);
+	});
+
+	it("reads distro registry GUID via reg.exe seam and handles missing/invalid distros", async () => {
+		const regOut = [
+			"HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss\\{AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE}",
+			"    DistributionName    REG_SZ    Ubuntu-24.04",
+			"    Flags    REG_DWORD    0xf",
+		].join("\r\n");
+		const fakes = useFakes({ "reg.exe": `process.stdout.write(${JSON.stringify(regOut)});` });
+		expect(
+			await targets.readWslDistroRegistryId({
+				distro: "ubuntu-24.04",
+				regCommand: fakes.command("reg.exe"),
+			}),
+		).toEqual({
+			ok: true,
+			guid: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+			version: 2,
+		});
+		expect(
+			await targets.readWslDistroRegistryId({
+				distro: "Nope",
+				regCommand: fakes.command("reg.exe"),
+			}),
+		).toEqual({ ok: false, reason: "not-found" });
+		expect(await targets.readWslDistroRegistryId({ distro: "-bad" })).toEqual({
+			ok: false,
+			reason: "invalid-distro",
+		});
+	});
+
+	it("relays loopback TCP bytes bidirectionally over wsl stdio bridge and closes cleanly", async () => {
+		const echoServer = net.createServer(socket => socket.pipe(socket));
+		await new Promise(resolve => echoServer.listen(0, "127.0.0.1", resolve));
+		servers.push(echoServer);
+		const remotePort = echoServer.address().port;
+
+		const relayScript = path.join(tmpDir(), "fake-wsl-relay.js");
+		fs.writeFileSync(
+			relayScript,
+			[
+				'const net = require("node:net");',
+				'const port = Number(process.argv[process.argv.length - 1]);',
+				'const s = net.connect({ host: "127.0.0.1", port });',
+				's.on("connect", () => { process.stdin.pipe(s); s.pipe(process.stdout); });',
+				's.on("end", () => process.exit(0));',
+				's.on("error", () => process.exit(1));',
+				'process.stdin.on("end", () => s.end());',
+			].join("\n"),
+		);
+
+		const bridge = await targets.createWslStdioBridge({
+			distro: "Ubuntu-24.04",
+			localPort: 0,
+			remotePort,
+			wslCommand: "fake-wsl",
+			spawnImpl: (_cmd, args, opts) => spawn(process.execPath, [relayScript, ...args], opts),
+		});
+		expect(bridge.port).toBeGreaterThan(0);
+		expect(bridge.port).not.toBe(remotePort);
+
+		const echoed = await new Promise((resolve, reject) => {
+			const client = net.connect({ host: "127.0.0.1", port: bridge.port });
+			let buf = "";
+			client.on("connect", () => client.write("ping-stdio"));
+			client.on("data", chunk => {
+				buf += chunk.toString("utf8");
+				if (buf.includes("ping-stdio")) {
+					client.end();
+					resolve(buf);
+				}
+			});
+			client.on("error", reject);
+		});
+		expect(echoed).toBe("ping-stdio");
+		await bridge.close();
+		expect(await targets.portOpen(bridge.port)).toBe(false);
+	});
+
+	it("starts a WSL daemon through stdioBridge with distinct remotePort and explicit musepiPath", async () => {
+		const localPort = await freePort();
+		const remotePort = await freePort();
+		const dir = tmpDir();
+		const fakes = useFakes({
+			"wsl.exe": [
+				LOG_ARGV(dir),
+				'const net = require("node:net");',
+				'const args = process.argv.slice(2);',
+				'if (args[3] === "/home/rog/.musepi/bin/musepi") {',
+				'  const port = Number(args[6]);',
+				'  const server = net.createServer(s => s.pipe(s));',
+				'  server.listen(port, "127.0.0.1");',
+				'  process.on("SIGTERM", () => { server.close(); process.exit(0); });',
+				'} else if (args[3] === "sh" && args[5].includes("timeout_ms")) {',
+				'  const port = Number(args[7]);',
+				'  const s = net.connect({ host: "127.0.0.1", port });',
+				'  s.on("connect", () => { s.destroy(); process.exit(0); });',
+				'  s.on("error", () => process.exit(1));',
+				'} else {',
+				'  const port = Number(args[args.length - 1]);',
+				'  const s = net.connect({ host: "127.0.0.1", port });',
+				'  s.on("connect", () => { process.stdin.pipe(s); s.pipe(process.stdout); });',
+				'  s.on("end", () => process.exit(0));',
+				'  s.on("error", () => process.exit(1));',
+				'  process.stdin.on("end", () => s.end());',
+				'}',
+			].join("\n"),
+		});
+		const started = await targets.startWslDaemon({
+			targetId: "wsl-bridge-1",
+			distro: "Ubuntu-24.04",
+			port: localPort,
+			remotePort,
+			musepiPath: "/home/rog/.musepi/bin/musepi",
+			stdioBridge: true,
+			wslCommand: fakes.command("wsl.exe"),
+		});
+		expect(started.ok).toBe(true);
+		expect(started.status.status).toBe("running");
+
+		const echoed = await new Promise((resolve, reject) => {
+			const client = net.connect({ host: "127.0.0.1", port: localPort });
+			client.on("connect", () => client.write("hello-bridge"));
+			client.on("data", chunk => {
+				client.end();
+				resolve(chunk.toString("utf8"));
+			});
+			client.on("error", reject);
+		});
+		expect(echoed).toBe("hello-bridge");
+		const argv = readArgvLog(dir);
+		expect(argv[0]).toBe(`-d Ubuntu-24.04 -- /home/rog/.musepi/bin/musepi serve --port ${remotePort}`);
+
+		await targets.stopTarget("wsl-bridge-1");
+		expect(await targets.portOpen(localPort)).toBe(false);
+	});
+
+	it("runs explicit installWslMusepi against the isolated prefix and rejects invalid distros", async () => {
+		const dir = tmpDir();
+		const okFakes = useFakes({ "wsl.exe": `${LOG_ARGV(dir)} process.stdout.write("added 1 package\\n");` });
+		const ok = await targets.installWslMusepi({
+			distro: "Ubuntu-24.04",
+			version: "0.8.6",
+			wslCommand: okFakes.command("wsl.exe"),
+		});
+		expect(ok.ok).toBe(true);
+		expect(ok.command).toBe(targets.buildRemoteInstallCommand({ version: "0.8.6" }));
+		expect(readArgvLog(dir)[0]).toContain("Ubuntu-24.04");
+		expect(readArgvLog(dir)[0]).toContain("$HOME/.musepi/bin");
+
+		const failFakes = useFakes({ "wsl.exe": 'process.stderr.write("network error\\n"); process.exit(1);' });
+		const fail = await targets.installWslMusepi({
+			distro: "Ubuntu-24.04",
+			wslCommand: failFakes.command("wsl.exe"),
+		});
+		expect(fail.ok).toBe(false);
+		expect(fail.reason).toBe("install-failed");
+		expect(fail.error).toContain("network error");
+
+		expect(await targets.installWslMusepi({ distro: "-bad" })).toEqual({
+			ok: false,
+			reason: "invalid-distro",
+		});
+	});
+});

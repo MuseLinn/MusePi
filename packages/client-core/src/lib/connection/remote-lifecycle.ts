@@ -122,7 +122,14 @@ export interface ShellBridge {
 		proxyJump?: string;
 		keyPath?: string;
 	}): Promise<{ ok: true; pid: number | null; logPath: string } | { ok: false; reason: string; error?: string }>;
-	startWslDaemon?(input: { id: string; distro: string; port: number }): Promise<LifecycleResult>;
+	startWslDaemon?(input: {
+		id: string;
+		distro: string;
+		port: number;
+		remotePort?: number;
+		musepiPath?: string;
+		stdioBridge?: boolean;
+	}): Promise<LifecycleResult>;
 	probeWslMusepi?(input: {
 		distro: string;
 	}): Promise<
@@ -130,6 +137,15 @@ export interface ShellBridge {
 		| { ok: true; installed: false; installCommand?: string }
 		| { ok: false; reason: string; error?: string }
 	>;
+	/** Read a WSL distro's Windows Lxss registration GUID to catch replaced distros. */
+	readWslDistroGuid?(input: {
+		distro: string;
+	}): Promise<{ ok: true; guid: string; version: 1 | 2 | null } | { ok: false; reason: string; error?: string }>;
+	/** Explicit user-triggered install into `$HOME/.musepi/bin` inside WSL. */
+	installWslMusepi?(input: {
+		distro: string;
+		version?: string;
+	}): Promise<{ ok: true; command: string; output: string } | { ok: false; reason: string; error?: string }>;
 	/** Allocate a free loopback port, avoiding the shell's local daemon port(s). */
 	findFreeLoopbackPort?(avoid?: readonly number[]): Promise<number | null>;
 	stopTarget?(targetId: string): Promise<{ ok: boolean; stopped: boolean; reason?: string }>;

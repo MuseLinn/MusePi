@@ -4789,16 +4789,37 @@ ipcMain.handle("remote-wsl-probe-musepi", async (_event, raw) => {
 	return remoteTargets.probeWslMusepi({ distro: typeof input.distro === "string" ? input.distro : "" });
 });
 
+ipcMain.handle("remote-wsl-distro-guid", async (_event, raw) => {
+	const input = raw && typeof raw === "object" ? raw : {};
+	const distro = typeof input.distro === "string" ? input.distro.trim() : "";
+	if (!distro || distro.startsWith("-")) return { ok: false, reason: "invalid-distro" };
+	return remoteTargets.readWslDistroRegistryId({ distro });
+});
+
+ipcMain.handle("remote-wsl-install-musepi", async (_event, raw) => {
+	const input = raw && typeof raw === "object" ? raw : {};
+	const distro = typeof input.distro === "string" ? input.distro.trim() : "";
+	if (!distro || distro.startsWith("-")) return { ok: false, reason: "invalid-distro" };
+	const version = typeof input.version === "string" && input.version.trim() ? input.version.trim() : undefined;
+	return remoteTargets.installWslMusepi({ distro, version });
+});
+
 ipcMain.handle("remote-wsl-start", async (_event, raw) => {
 	const input = raw && typeof raw === "object" ? raw : {};
 	const distro = typeof input.distro === "string" ? input.distro.trim() : "";
 	const targetId = typeof input.id === "string" ? input.id.trim() : "";
 	const port = Number(input.port);
+	const remotePort = input.remotePort !== undefined ? Number(input.remotePort) : undefined;
+	const musepiPath = typeof input.musepiPath === "string" ? input.musepiPath : undefined;
+	const stdioBridge = process.platform === "win32" && input.stdioBridge !== false;
 	// A distribution name is passed to wsl.exe as an argv element, so an empty
 	// or option-looking value is refused rather than forwarded.
 	if (!distro || distro.startsWith("-") || !targetId) return { ok: false, reason: "invalid-input" };
 	if (!Number.isInteger(port) || port <= 0 || port > 65535) return { ok: false, reason: "invalid-input" };
-	return remoteTargets.startWslDaemon({ targetId, distro, port });
+	if (remotePort !== undefined && (!Number.isInteger(remotePort) || remotePort <= 0 || remotePort > 65535)) {
+		return { ok: false, reason: "invalid-input" };
+	}
+	return remoteTargets.startWslDaemon({ targetId, distro, port, remotePort, musepiPath, stdioBridge });
 });
 
 /**

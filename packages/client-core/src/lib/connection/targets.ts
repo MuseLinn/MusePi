@@ -84,6 +84,8 @@ export interface ConnectionTarget {
 	reverseForwards?: ReverseForward[];
 	/** Last confirmed daemon environment UUID (`system.meta.environmentId`). */
 	expectedEnvironmentId?: string;
+	/** Last confirmed WSL Lxss registration GUID (lowercase, unbraced; Orca parity). */
+	expectedWslDistroGuid?: string;
 	/** `docker` — container name. */
 	container?: string;
 }
@@ -324,6 +326,7 @@ export function createTarget(input: {
 	keyPath?: string;
 	reverseForwards?: readonly ReverseForward[];
 	expectedEnvironmentId?: string;
+	expectedWslDistroGuid?: string;
 	container?: string;
 }): ConnectionTarget {
 	const target: ConnectionTarget = {
@@ -350,6 +353,9 @@ export function createTarget(input: {
 	}
 	if (input.kind === "docker" && input.container) target.container = input.container;
 	if (input.expectedEnvironmentId?.trim()) target.expectedEnvironmentId = input.expectedEnvironmentId.trim();
+	if (input.kind === "wsl" && input.expectedWslDistroGuid?.trim()) {
+		target.expectedWslDistroGuid = input.expectedWslDistroGuid.trim().toLowerCase();
+	}
 	return target;
 }
 
@@ -377,6 +383,12 @@ export function asTarget(value: unknown): ConnectionTarget | null {
 	if (typeof row.proxyJump === "string" && row.proxyJump) target.proxyJump = row.proxyJump;
 	if (typeof row.keyPath === "string" && row.keyPath) target.keyPath = row.keyPath;
 	if (typeof row.container === "string" && row.container) target.container = row.container;
+	if (typeof row.expectedEnvironmentId === "string" && row.expectedEnvironmentId.trim()) {
+		target.expectedEnvironmentId = row.expectedEnvironmentId.trim();
+	}
+	if (kind === "wsl" && typeof row.expectedWslDistroGuid === "string" && row.expectedWslDistroGuid.trim()) {
+		target.expectedWslDistroGuid = row.expectedWslDistroGuid.trim().toLowerCase();
+	}
 	return target;
 }
 

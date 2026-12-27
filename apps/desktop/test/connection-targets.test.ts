@@ -5,6 +5,7 @@ import {
 	evaluateWslProbeOutcome,
 	isTargetPortCollidingWithLocal,
 	resolveSwitchActiveHost,
+	verifyWslDistroGuid,
 } from "@musepi/client-core/src/lib/connection/environment-switch";
 import {
 	type ConnectionFacts,
@@ -500,5 +501,52 @@ describe("environment switching guards & port isolation", () => {
 				meta: { platform: "linux", environmentId: "env-linux-1" },
 			}),
 		).toEqual({ ok: true, verdict: { kind: "match" } });
+	});
+
+	test("verifyWslDistroGuid pins, matches, rejects mismatch, and reports missing", () => {
+		expect(verifyWslDistroGuid(undefined, "11111111-2222-3333-4444-555555555555")).toEqual({
+			kind: "pin",
+			guid: "11111111-2222-3333-4444-555555555555",
+		});
+		expect(verifyWslDistroGuid(undefined, null)).toEqual({ kind: "missing" });
+		expect(verifyWslDistroGuid("11111111-2222-3333-4444-555555555555", null)).toEqual({ kind: "missing" });
+		expect(
+			verifyWslDistroGuid("11111111-2222-3333-4444-555555555555", "11111111-2222-3333-4444-555555555555"),
+		).toEqual({ kind: "match" });
+		expect(
+			verifyWslDistroGuid("11111111-2222-3333-4444-555555555555", "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"),
+		).toEqual({
+			kind: "mismatch",
+			expectedGuid: "11111111-2222-3333-4444-555555555555",
+			actualGuid: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+		});
+	});
+
+	test("createTarget and asTarget round-trip expectedWslDistroGuid (lowercased) and expectedEnvironmentId", () => {
+		const wsl = createTarget({
+			id: "wsl-guid",
+			label: "WSL",
+			url: "ws://127.0.0.1:8301",
+			kind: "wsl",
+			distro: "Ubuntu-24.04",
+			expectedEnvironmentId: "env-abc",
+			expectedWslDistroGuid: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
+		});
+		expect(wsl.expectedEnvironmentId).toBe("env-abc");
+		expect(wsl.expectedWslDistroGuid).toBe("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+		expect(asTarget({ ...wsl, expectedWslDistroGuid: "BBBBBBBB-2222-3333-4444-555555555555" })).toMatchObject({
+			expectedEnvironmentId: "env-abc",
+			expectedWslDistroGuid: "bbbbbbbb-2222-3333-4444-555555555555",
+		});
+		const manual = createTarget({
+			id: "man-1",
+			label: "Manual",
+			url: "ws://127.0.0.1:8302",
+			kind: "manual",
+			expectedEnvironmentId: "env-man",
+			expectedWslDistroGuid: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+		});
+		expect(manual.expectedEnvironmentId).toBe("env-man");
+		expect(manual.expectedWslDistroGuid).toBeUndefined();
 	});
 });

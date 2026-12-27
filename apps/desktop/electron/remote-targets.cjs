@@ -28,6 +28,7 @@
 const net = require("node:net");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
+const { buildWslWaitPortArgs, createWslStdioBridge } = require("./wsl-stdio-bridge.cjs");
 
 const SSH_CONNECT_TIMEOUT_MS = 20_000;
 const DAEMON_START_TIMEOUT_MS = 60_000;
@@ -461,6 +462,8 @@ function spawnOwned(record, file, args) {
 		emit(record);
 	});
 	child.on?.("exit", (code, signal) => {
+		void record.stdioBridge?.close?.().catch?.(() => {});
+		record.stdioBridge = null;
 		if (record.stopping) {
 			// A teardown never rewrites a verdict that was already reached. The
 			// timeout path marks `failed` and then terminates the child to release
@@ -921,7 +924,7 @@ async function probeWslMusepi(options = {}) {
 			"--",
 			"sh",
 			"-c",
-			'if command -v musepi >/dev/null 2>&1; then mp=$(command -v musepi); echo "musepi=1:$mp:$(musepi --version 2>/dev/null | head -n1)"; elif [ -x "$HOME/.musepi/bin/musepi" ]; then echo "musepi=1:$HOME/.musepi/bin/musepi:$("$HOME/.musepi/bin/musepi" --version 2>/dev/null | head -n1)"; else echo musepi=0; fi',
+			'if command -v musepi >/dev/null 2>&1; then mp=$(command -v musepi); echo "musepi=1:$mp:$(musepi --version 2>/dev/null | head -n1)"; elif [ -x "$HOME/.musepi/bin/musepi" ]; then echo "musepi=1:$HOME/.musepi/bin/musepi:$("$HOME/.musepi/bin/musepi" --version 2>/dev/null | head -n1)"; elif [ -x "$HOME/.musepi/bin/node_modules/.bin/musepi" ]; then echo "musepi=1:$HOME/.musepi/bin/node_modules/.bin/musepi:$("$HOME/.musepi/bin/node_modules/.bin/musepi" --version 2>/dev/null | head -n1)"; else echo musepi=0; fi',
 		],
 		options.timeoutMs ?? 8_000,
 	);
@@ -974,6 +977,83 @@ async function findFreeLoopbackPort(avoidPorts = [], attempts = 16) {
 	throw new Error("Could not find a free loopback port");
 }
 
+const LXSS_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss";
+const GUID_SUBKEY_RE = /\\\{([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\}\s*$/i;
+const REG_VALUE_LINE_RE = /^\s+(\S+)\s+REG_\w+\s+(.*?)\s*$/;
+const WSL_VM_MODE_FLAG = 0x8;
+
+/** Parse `reg query HKCU\...\Lxss /s` into registered distros (Orca parity). */
+function parseWslDistroRegistrations(output) {
+	const registrations = [];
+	let current = null;
+	const flush = () => {
+		if (current?.distro) registrations.push(current);
+	};
+	for (const line of String(output).split(/\r?\n/)) {
+		if (/^HKEY_/i.test(line)) {
+			flush();
+			const match = GUID_SUBKEY_RE.exec(line);
+			current = match ? { id: match[1].toLowerCase(), distro: null, version: null } : null;
+			continue;
+		}
+		if (!current) continue;
+		const value = REG_VALUE_LINE_RE.exec(line);
+		if (!value) continue;
+		if (value[1] === "DistributionName") {
+			current.distro = value[2];
+		} else if (value[1] === "Flags" && /^0x[0-9a-f]+$/i.test(value[2])) {
+			current.version = Number.parseInt(value[2], 16) & WSL_VM_MODE_FLAG ? 2 : 1;
+		}
+	}
+	flush();
+	return registrations;
+}
+
+/** Read a WSL distro's Windows Lxss registration GUID (survives rename, changes on reinstall). */
+async function readWslDistroRegistryId(options = {}) {
+	const distro = typeof options.distro === "string" ? options.distro.trim() : "";
+	if (!distro || distro.startsWith("-")) return { ok: false, reason: "invalid-distro" };
+	if (process.platform !== "win32" && !options.regCommand) {
+		return { ok: false, reason: "unsupported-platform" };
+	}
+	const result = await runOnce(
+		options.regCommand ?? "reg.exe",
+		["query", LXSS_KEY, "/s"],
+		options.timeoutMs ?? 5_000,
+	);
+	if (!result.ok) {
+		return {
+			ok: false,
+			reason: "reg-failed",
+			error: (result.stderr || result.stdout).trim() || "reg.exe failed",
+		};
+	}
+	const regs = parseWslDistroRegistrations(decodeWslOutput(result.stdout));
+	const hit = regs.find(entry => entry.distro.toLowerCase() === distro.toLowerCase());
+	if (!hit) return { ok: false, reason: "not-found" };
+	return { ok: true, guid: hit.id, version: hit.version };
+}
+
+/** Explicit user-triggered install into the isolated `$HOME/.musepi/bin` prefix inside WSL. */
+async function installWslMusepi(options = {}) {
+	const distro = typeof options.distro === "string" ? options.distro.trim() : "";
+	if (!distro || distro.startsWith("-")) return { ok: false, reason: "invalid-distro" };
+	const cmd = buildRemoteInstallCommand({ version: options.version });
+	const result = await runOnce(
+		options.wslCommand ?? "wsl.exe",
+		["-d", distro, "--", "sh", "-c", cmd],
+		options.timeoutMs ?? 180_000,
+	);
+	if (!result.ok) {
+		return {
+			ok: false,
+			reason: /not installed|not on PATH|ENOENT/.test(result.stderr) ? "wsl-not-found" : "install-failed",
+			error: (result.stderr || result.stdout).trim() || "WSL install failed",
+		};
+	}
+	return { ok: true, command: cmd, output: result.stdout.trim() };
+}
+
 /** `wsl.exe -d <distro> -- <command…>` argv for the daemon. */
 function wslServeArgs(distro, port) {
 	return ["-d", distro, "--", "musepi", "serve", "--port", String(port)];
@@ -982,9 +1062,10 @@ function wslServeArgs(distro, port) {
 /**
  * Start the daemon inside a distribution as an owned child.
  *
- * WSL2 forwards the distribution's loopback to Windows by default, which is
- * why the poll watches `127.0.0.1`; when forwarding is off (`.wslconfig`) the
- * port never answers and the target fails with that fact rather than hanging.
+ * When `input.stdioBridge === true` (default on Windows from `main.cjs`),
+ * listens on `127.0.0.1:<port>` via `wsl-stdio-bridge.cjs` forwarding directly
+ * through `wsl.exe` stdio to `127.0.0.1:<remotePort>` inside WSL — avoiding
+ * WSL2 `localhostForwarding` altogether (Orca parity).
  */
 async function startWslDaemon(input) {
 	const key = input.targetId;
@@ -998,7 +1079,19 @@ async function startWslDaemon(input) {
 			error: `127.0.0.1:${input.port} is already listening — this shell did not start it, so it is left alone.`,
 		};
 	}
-	const args = wslServeArgs(input.distro, input.port);
+	const useStdioBridge = input.stdioBridge === true;
+	const remotePort = useStdioBridge
+		? Number.isInteger(input.remotePort) && input.remotePort > 0 && input.remotePort <= 65535
+			? input.remotePort
+			: await findFreeLoopbackPort([input.port])
+		: input.port;
+	const musepiBin =
+		typeof input.musepiPath === "string" && input.musepiPath.startsWith("/") && !/[\r\n\0]/.test(input.musepiPath)
+			? input.musepiPath
+			: null;
+	const args = musepiBin
+		? ["-d", input.distro, "--", musepiBin, "serve", "--port", String(remotePort)]
+		: wslServeArgs(input.distro, remotePort);
 	const record = {
 		targetId: key,
 		kind: "wsl",
@@ -1006,12 +1099,25 @@ async function startWslDaemon(input) {
 		startedAt: Date.now(),
 		stderr: [],
 		listeningPort: input.port,
+		remotePort,
 		distro: input.distro,
+		stdioBridge: null,
 	};
 	owned.set(key, record);
 	spawnOwned(record, input.wslCommand ?? "wsl.exe", args);
 	emit(record);
-	const outcome = await waitForPort(input.port, timeouts.daemon, () => record.status !== "failed" && stillOwned(record));
+	let ready = false;
+	if (useStdioBridge) {
+		const waited = await runOnce(
+			input.wslCommand ?? "wsl.exe",
+			buildWslWaitPortArgs(input.distro, remotePort, timeouts.daemon),
+			timeouts.daemon + 3_000,
+		);
+		ready = waited.ok && record.status !== "failed" && stillOwned(record);
+	} else {
+		const outcome = await waitForPort(input.port, timeouts.daemon, () => record.status !== "failed" && stillOwned(record));
+		ready = outcome === "open" && record.status !== "failed";
+	}
 	if (record.status === "failed") {
 		if (/musepi.*(not found|No such file|ENOENT|cannot find)|command not found/i.test(`${record.error ?? ""}\n${stderrTail(record)}`)) {
 			record.error = `${stderrTail(record) || record.error} — install inside ${input.distro}: ${buildRemoteInstallCommand()}`;
@@ -1019,14 +1125,33 @@ async function startWslDaemon(input) {
 		}
 		return { ok: false, reason: "failed", status: statusOf(record) };
 	}
-	if (outcome === "open") {
+	if (ready) {
+		if (useStdioBridge) {
+			try {
+				record.stdioBridge = await createWslStdioBridge({
+					distro: input.distro,
+					localPort: input.port,
+					remotePort,
+					wslCommand: input.wslCommand ?? "wsl.exe",
+					spawnImpl,
+				});
+			} catch (err) {
+				record.status = "failed";
+				record.error = `stdio bridge bind failed on 127.0.0.1:${input.port}: ${err instanceof Error ? err.message : String(err)}`;
+				record.stopping = true;
+				terminate(record);
+				return { ok: false, reason: "bridge-failed", status: emit(record) };
+			}
+		}
 		record.status = "running";
 		return { ok: true, status: emit(record) };
 	}
 	record.status = "failed";
 	record.error =
 		stderrTail(record) ||
-		`wsl.exe did not open 127.0.0.1:${input.port} in time — WSL2 localhost forwarding may be off (.wslconfig)`;
+		(useStdioBridge
+			? `WSL daemon did not open 127.0.0.1:${remotePort} inside ${input.distro} in time`
+			: `wsl.exe did not open 127.0.0.1:${input.port} in time — WSL2 localhost forwarding may be off (.wslconfig)`);
 	record.stopping = true;
 	terminate(record);
 	return { ok: false, reason: "timeout", status: emit(record) };
@@ -1060,9 +1185,13 @@ async function stopTarget(targetId, options = {}) {
 		return { ok: result.ok, stopped: result.ok, status: emit(record) };
 	}
 	if (!stillOwned(record)) {
+		await record.stdioBridge?.close?.().catch?.(() => {});
+		record.stdioBridge = null;
 		owned.delete(targetId);
 		return { ok: true, stopped: false, reason: "already-exited", status: statusOf(record) };
 	}
+	await record.stdioBridge?.close?.().catch?.(() => {});
+	record.stdioBridge = null;
 	terminate(record);
 	owned.delete(targetId);
 	record.status = "stopped";
@@ -1138,10 +1267,12 @@ module.exports = {
 	classifyDockerError,
 	classifySshFailure,
 	containersPublishing,
+	createWslStdioBridge,
 	decodeWslOutput,
 	detectDocker,
 	execContainer,
 	findFreeLoopbackPort,
+	installWslMusepi,
 	isWindowsShellError,
 	listContainers,
 	listTargets,
@@ -1150,9 +1281,11 @@ module.exports = {
 	onStatus,
 	parseDockerPs,
 	parsePublishedPorts,
+	parseWslDistroRegistrations,
 	portOpen,
 	probeRemoteCapabilities,
 	probeWslMusepi,
+	readWslDistroRegistryId,
 	resetForTests,
 	resumeDesiredTargets,
 	runContainer,

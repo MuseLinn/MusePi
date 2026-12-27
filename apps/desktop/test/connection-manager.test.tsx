@@ -1277,3 +1277,117 @@ describe("P0 SSH bootstrap UI and reverse forwards", () => {
 		expect(added[0].reverseForwards).toEqual([{ remotePort: 14000, localPort: 4000 }]);
 	});
 });
+
+describe("connection manager WSL install and GUID pin", () => {
+	test("explicitly installs musepi in WSL on click and re-probes to installed", async () => {
+		let installed = false;
+		const installCalls: Array<{ distro: string }> = [];
+		let probeCalls = 0;
+		(globalThis as { musepiShell?: unknown }).musepiShell = {
+			probeWslMusepi: async () => {
+				probeCalls += 1;
+				if (!installed) {
+					return {
+						ok: true,
+						installed: false,
+						installCommand: 'mkdir -p "$HOME/.musepi/bin"',
+					};
+				}
+				return {
+					ok: true,
+					installed: true,
+					path: "/home/u/.musepi/bin/node_modules/.bin/musepi",
+					version: "0.8.6",
+				};
+			},
+			installWslMusepi: async (input: { distro: string }) => {
+				installCalls.push(input);
+				installed = true;
+				return { ok: true, command: 'mkdir -p "$HOME/.musepi/bin"', output: "added 1 package" };
+			},
+		};
+		try {
+			const host = render({ detect: async () => "Ubuntu-24.04\r\n" });
+			const addBtn = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(button =>
+				(button.textContent ?? "").includes(t("settings.addInstance")),
+			);
+			await act(async () => addBtn?.click());
+			await chooseTransport(host, "wsl");
+			await act(async () => {
+				await Bun.sleep(20);
+			});
+			expect(host.querySelector('[data-wsl-musepi-probe="missing"]')).not.toBeNull();
+			const installBtn = host.querySelector<HTMLButtonElement>("[data-wsl-install-btn]");
+			expect(installBtn).not.toBeNull();
+			await act(async () => installBtn?.click());
+			await act(async () => {
+				await Bun.sleep(20);
+			});
+			expect(installCalls).toEqual([{ distro: "Ubuntu-24.04" }]);
+			expect(probeCalls).toBeGreaterThanOrEqual(2);
+			expect(host.querySelector('[data-wsl-musepi-probe="installed"]')).not.toBeNull();
+			expect(host.textContent).toContain("0.8.6");
+			expect(host.querySelector("[data-wsl-install-btn]")).toBeNull();
+		} finally {
+			delete (globalThis as { musepiShell?: unknown }).musepiShell;
+		}
+	});
+
+	test("preserves expectedWslDistroGuid when renaming a WSL row and clears it when distro changes", async () => {
+		const added: ConnectionTarget[] = [];
+		const target = createTarget({
+			id: "wsl-pin",
+			label: "Ubuntu",
+			url: "ws://127.0.0.1:8301",
+			kind: "wsl",
+			distro: "Ubuntu-24.04",
+			expectedWslDistroGuid: "11111111-2222-3333-4444-555555555555",
+		});
+		const host = render({
+			targets: [localTarget(), target],
+			detect: async () => "Ubuntu-24.04\r\nDebian\r\n",
+			onAdd: next => added.push(next),
+		});
+		const editBtn = host.querySelector<HTMLButtonElement>(
+			`[data-kind="wsl"] button[aria-label="${t("settings.edit")}"]`,
+		);
+		await act(async () => editBtn?.click());
+		const form = host.querySelector<HTMLElement>(".gui-conn-form")!;
+		const labelInput = Array.from(form.querySelectorAll<HTMLElement>(".gui-field"))
+			.find(node => node.querySelector(".gui-field-label")?.textContent === t("settings.instanceLabel"))
+			?.querySelector<HTMLInputElement>("input");
+		setInput(labelInput!, "Ubuntu Work");
+		const saveBtn = Array.from(host.querySelectorAll<HTMLButtonElement>(".gui-conn-form-actions button")).find(
+			button =>
+				(button.textContent ?? "").includes(t("settings.connectionAddTarget")) ||
+				(button.textContent ?? "").includes(t("general.save")),
+		);
+		await act(async () => saveBtn?.click());
+		expect(added).toHaveLength(1);
+		expect(added[0].expectedWslDistroGuid).toBe("11111111-2222-3333-4444-555555555555");
+
+		const host2 = render({
+			targets: [localTarget(), target],
+			detect: async () => "Ubuntu-24.04\r\nDebian\r\n",
+			onAdd: next => added.push(next),
+		});
+		const editBtn2 = host2.querySelector<HTMLButtonElement>(
+			`[data-kind="wsl"] button[aria-label="${t("settings.edit")}"]`,
+		);
+		await act(async () => editBtn2?.click());
+		const select = host2.querySelector<HTMLSelectElement>("select")!;
+		const nativeSelectSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+		await act(async () => {
+			nativeSelectSetter?.call(select, "Debian");
+			select.dispatchEvent(new Event("change", { bubbles: true }));
+		});
+		const saveBtn2 = Array.from(host2.querySelectorAll<HTMLButtonElement>(".gui-conn-form-actions button")).find(
+			button =>
+				(button.textContent ?? "").includes(t("settings.connectionAddTarget")) ||
+				(button.textContent ?? "").includes(t("general.save")),
+		);
+		await act(async () => saveBtn2?.click());
+		expect(added).toHaveLength(2);
+		expect(added[1].expectedWslDistroGuid).toBeUndefined();
+	});
+});

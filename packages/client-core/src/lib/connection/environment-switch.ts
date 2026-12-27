@@ -120,3 +120,22 @@ export function evaluateConnectedEnvironment(input: {
 	}
 	return { ok: true, verdict };
 }
+
+export type WslDistroGuidVerdict =
+	| { kind: "match" }
+	| { kind: "pin"; guid: string }
+	| { kind: "missing" }
+	| { kind: "mismatch"; expectedGuid: string; actualGuid: string };
+
+/** Verify a WSL distro's Lxss registration GUID against the pinned value (Orca parity). */
+export function verifyWslDistroGuid(
+	expectedGuid: string | undefined,
+	observedGuid: string | null | undefined,
+): WslDistroGuidVerdict {
+	const actual = typeof observedGuid === "string" ? observedGuid.trim().toLowerCase() : "";
+	const pinned = typeof expectedGuid === "string" ? expectedGuid.trim().toLowerCase() : "";
+	if (!pinned) return actual ? { kind: "pin", guid: actual } : { kind: "missing" };
+	if (!actual) return { kind: "missing" };
+	if (actual !== pinned) return { kind: "mismatch", expectedGuid: pinned, actualGuid: actual };
+	return { kind: "match" };
+}

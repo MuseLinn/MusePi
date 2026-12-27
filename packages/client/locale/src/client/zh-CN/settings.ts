@@ -8740,6 +8740,12 @@ export const settings = {
 	"settings.wslConnectedToWindows":
 		"目标「{label}」返回的是 Windows 守护进程，已取消切换并保持在当前环境。请确认 WSL 内已运行独立端口的 musepi。",
 	"settings.wslStartFailed": "无法启动 WSL「{distro}」中的守护进程：{error}",
+	"settings.wslDistroGuidMismatch":
+		"WSL「{distro}」的注册 GUID 已变化（预期 {expected}，实际 {actual}），发行版可能已被卸载重装。已取消切换以防串台。",
+	"settings.wslInstallButton": "在 WSL 中安装",
+	"settings.wslInstalling": "正在安装到 WSL…",
+	"settings.wslInstallDone": "已在 WSL「{distro}」中完成安装，正在重新检测…",
+	"settings.wslInstallFailed": "安装到 WSL「{distro}」失败：{error}",
 	"settings.environmentSwitching": "正在检测并连接 {label}…",
 	"settings.botLivesOn": "所在主机",
 	"settings.botLivesOnHint":

@@ -68,6 +68,7 @@ import {
 	evaluateConnectedEnvironment,
 	evaluateWslProbeOutcome,
 	isTargetPortCollidingWithLocal,
+	verifyWslDistroGuid,
 } from "@musepi/client-core/src/lib/connection/environment-switch";
 import {
 	applyTargetStatus,
@@ -5682,6 +5683,27 @@ function AppInner(): ReactNode {
 			try {
 				if (target.kind === "wsl") {
 					const distro = target.distro?.trim() ?? "";
+					let wslMusepiPath: string | undefined;
+					// 0) Pin/verify Windows Lxss registration GUID to catch replaced distros.
+					if (distro && bridge?.readWslDistroGuid) {
+						const guidRes = await bridge.readWslDistroGuid({ distro }).catch(() => null);
+						if (guidRes?.ok) {
+							const guidVerdict = verifyWslDistroGuid(target.expectedWslDistroGuid, guidRes.guid);
+							if (guidVerdict.kind === "mismatch") {
+								recordFailure(
+									t("settings.wslDistroGuidMismatch", {
+										distro,
+										expected: guidVerdict.expectedGuid.slice(0, 8),
+										actual: guidVerdict.actualGuid.slice(0, 8),
+									}),
+								);
+								return false;
+							}
+							if (guidVerdict.kind === "pin") {
+								effectiveTarget = { ...effectiveTarget, expectedWslDistroGuid: guidVerdict.guid };
+							}
+						}
+					}
 					// 1) Pre-flight: verify `musepi` exists inside the target WSL distro.
 					if (distro && bridge?.probeWslMusepi) {
 						const probe = await bridge.probeWslMusepi({ distro });
@@ -5693,6 +5715,7 @@ function AppInner(): ReactNode {
 							recordFailure(msg);
 							return false;
 						}
+						wslMusepiPath = verdict.path;
 					}
 
 					// 2) Isolate loopback port away from the Windows local daemon (8300).
@@ -5700,8 +5723,8 @@ function AppInner(): ReactNode {
 					let port =
 						managed?.status === "running" && managed.listeningPort
 							? managed.listeningPort
-							: daemonPortOf(target.url);
-					if (managed?.status !== "running" && isTargetPortCollidingWithLocal(target, localPort)) {
+							: daemonPortOf(effectiveTarget.url);
+					if (managed?.status !== "running" && isTargetPortCollidingWithLocal(effectiveTarget, localPort)) {
 						const avoid = [
 							localPort,
 							...connTargetsRef.current
@@ -5714,13 +5737,18 @@ function AppInner(): ReactNode {
 								? free
 								: suggestForwardedPort(connTargetsRef.current, localPort);
 					}
-					if (port !== daemonPortOf(target.url)) {
-						effectiveTarget = { ...target, url: withReplacedPort(target.url, port) };
+					if (port !== daemonPortOf(effectiveTarget.url)) {
+						effectiveTarget = { ...effectiveTarget, url: withReplacedPort(effectiveTarget.url, port) };
 					}
 
 					// 3) Auto-start the managed WSL daemon when not already running.
 					if (distro && bridge?.startWslDaemon && managed?.status !== "running") {
-						let started = await bridge.startWslDaemon({ id: target.id, distro, port });
+						let started = await bridge.startWslDaemon({
+							id: target.id,
+							distro,
+							port,
+							...(wslMusepiPath ? { musepiPath: wslMusepiPath } : {}),
+						});
 						if (!started.ok && started.reason === "port-in-use") {
 							const avoid = [
 								localPort,
@@ -5735,8 +5763,13 @@ function AppInner(): ReactNode {
 									? free
 									: suggestForwardedPort([...connTargetsRef.current, effectiveTarget], localPort);
 							port = retryPort;
-							effectiveTarget = { ...target, url: withReplacedPort(target.url, retryPort) };
-							started = await bridge.startWslDaemon({ id: target.id, distro, port: retryPort });
+							effectiveTarget = { ...effectiveTarget, url: withReplacedPort(effectiveTarget.url, retryPort) };
+							started = await bridge.startWslDaemon({
+								id: target.id,
+								distro,
+								port: retryPort,
+								...(wslMusepiPath ? { musepiPath: wslMusepiPath } : {}),
+							});
 						}
 						if (!started.ok && started.reason !== "already-running") {
 							const reason = started.status?.error || started.error || started.reason;
@@ -5752,8 +5785,11 @@ function AppInner(): ReactNode {
 					preserveOnFailure: preserve,
 				});
 
-				// 4) Commit chosen target & persisted endpoint ONLY after connect + verify succeeded.
-				if (effectiveTarget.url !== target.url) {
+				// 4) Commit chosen target & persisted endpoint/GUID ONLY after connect + verify succeeded.
+				if (
+					effectiveTarget.url !== target.url ||
+					effectiveTarget.expectedWslDistroGuid !== target.expectedWslDistroGuid
+				) {
 					setConnTargets(current => storeTarget(current, effectiveTarget));
 				}
 				const reachedMatchesRow = targetMatchesEndpoint(effectiveTarget, reached);

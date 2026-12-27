@@ -30,6 +30,7 @@ import {
 	evaluateConnectedEnvironment,
 	evaluateWslProbeOutcome,
 	isTargetPortCollidingWithLocal,
+	verifyWslDistroGuid,
 } from "@musepi/client-core/src/lib/connection/environment-switch";
 import { NodeConnectionPool } from "@musepi/client-core/src/lib/connection/node-pool";
 import { shellBridge } from "@musepi/client-core/src/lib/connection/remote-lifecycle";
@@ -519,6 +520,25 @@ export function BotSettingsDialog({
 			const bridge = shellBridge();
 			if (destination.kind === "wsl") {
 				const distro = destination.distro?.trim() ?? "";
+				let wslMusepiPath: string | undefined;
+				if (distro && bridge?.readWslDistroGuid) {
+					const guidRes = await bridge.readWslDistroGuid({ distro }).catch(() => null);
+					if (guidRes?.ok) {
+						const guidVerdict = verifyWslDistroGuid(destination.expectedWslDistroGuid, guidRes.guid);
+						if (guidVerdict.kind === "mismatch") {
+							throw new Error(
+								t("settings.wslDistroGuidMismatch", {
+									distro,
+									expected: guidVerdict.expectedGuid.slice(0, 8),
+									actual: guidVerdict.actualGuid.slice(0, 8),
+								}),
+							);
+						}
+						if (guidVerdict.kind === "pin") {
+							effectiveDest = { ...effectiveDest, expectedWslDistroGuid: guidVerdict.guid };
+						}
+					}
+				}
 				if (distro && bridge?.probeWslMusepi) {
 					const probe = await bridge.probeWslMusepi({ distro });
 					const verdict = evaluateWslProbeOutcome(probe, distro);
@@ -529,11 +549,12 @@ export function BotSettingsDialog({
 								: t("settings.wslProbeFailed", { distro, error: verdict.detail }),
 						);
 					}
+					wslMusepiPath = verdict.path;
 				}
 				const localRow = envTargets.find(row => row.id === LOCAL_TARGET_ID);
 				const localPort = daemonPortOf(localRow?.url ?? localTargetUrl(DEFAULT_DAEMON_PORT));
-				let port = daemonPortOf(destination.url);
-				if (isTargetPortCollidingWithLocal(destination, localPort)) {
+				let port = daemonPortOf(effectiveDest.url);
+				if (isTargetPortCollidingWithLocal(effectiveDest, localPort)) {
 					const avoid = [
 						localPort,
 						...envTargets
@@ -542,11 +563,15 @@ export function BotSettingsDialog({
 					];
 					const free = await bridge?.findFreeLoopbackPort?.(avoid).catch(() => null);
 					port = typeof free === "number" && free > 0 ? free : suggestForwardedPort(envTargets, localPort);
-					effectiveDest = { ...destination, url: withReplacedPort(destination.url, port) };
-					storeTarget(envTargets, effectiveDest);
+					effectiveDest = { ...effectiveDest, url: withReplacedPort(effectiveDest.url, port) };
 				}
 				if (distro && bridge?.startWslDaemon) {
-					const started = await bridge.startWslDaemon({ id: destination.id, distro, port });
+					const started = await bridge.startWslDaemon({
+						id: destination.id,
+						distro,
+						port,
+						...(wslMusepiPath ? { musepiPath: wslMusepiPath } : {}),
+					});
 					if (!started.ok && started.reason !== "already-running") {
 						throw new Error(
 							t("settings.wslStartFailed", {
@@ -574,6 +599,12 @@ export function BotSettingsDialog({
 								}),
 					);
 				}
+			}
+			if (
+				effectiveDest.url !== destination.url ||
+				effectiveDest.expectedWslDistroGuid !== destination.expectedWslDistroGuid
+			) {
+				storeTarget(envTargets, effectiveDest);
 			}
 			const sourceWrapper = {
 				request: async <T,>(nodeId: string, method: string, params?: unknown): Promise<T> =>
