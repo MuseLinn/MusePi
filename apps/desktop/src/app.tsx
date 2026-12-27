@@ -4166,6 +4166,7 @@ function AppInner(): ReactNode {
 	const [presetThinkingLevel, setPresetThinkingLevel] = useState<ThinkingLevel | null | undefined>(undefined);
 	const bootRef = useRef(false);
 	const rpcRef = useRef<RpcClient | null>(null);
+	const connectAttemptRef = useRef(0);
 	const expectedDisconnectsRef = useRef(new ExpectedDisconnects());
 	const storeRef = useRef<GuiSessionStore | null>(null);
 	// (Warm-retention pool is declared further below, after the tab refs it
@@ -4398,8 +4399,10 @@ function AppInner(): ReactNode {
 		if (next.previewTabId !== previewTabIdRef.current) updatePreviewTabId(next.previewTabId);
 	}, [tabsEnabled, selectedId, updatePreviewTabId]);
 
-	// Keep refs for event handlers that must not re-subscribe per render.
-	rpcRef.current = rpc;
+	// `rpcRef` is updated exclusively by connection lifecycle transitions
+	// (connect / commit / drop-recover / disconnect) — overwriting it during
+	// render resets an in-flight socket back to the stale `rpc` state and
+	// drops its `onStatus("open")` event.
 	storeRef.current = store;
 	welcomeModeIdRef.current = welcomeModeId;
 
@@ -4817,12 +4820,28 @@ function AppInner(): ReactNode {
 		): Promise<string> => {
 			const preserve = Boolean(connectOpts?.preserveOnFailure);
 			const previousClient = rpcRef.current;
+			const attempt = preserve ? connectAttemptRef.current : ++connectAttemptRef.current;
 			if (!preserve) {
 				setError(null);
 				setConnectError(null);
 				setStatus("connecting");
 			}
-			const client = new RpcClient(await withLocalDaemonAuth(targetUrls));
+			let authedUrls: string | readonly string[];
+			try {
+				authedUrls = await withLocalDaemonAuth(targetUrls);
+			} catch (err) {
+				const message = err instanceof Error ? err.message : String(err);
+				if (!preserve && attempt === connectAttemptRef.current) {
+					setStatus("idle");
+					setConnectError(message);
+					if (!bootingRef.current) setLastAttemptFailed(true);
+				}
+				throw new Error(message);
+			}
+			if (!preserve && attempt !== connectAttemptRef.current) {
+				throw new Error("connection superseded");
+			}
+			const client = new RpcClient(authedUrls);
 			if (!preserve) {
 				rpcRef.current = client;
 			}
@@ -5082,19 +5101,23 @@ function AppInner(): ReactNode {
 			try {
 				await client.connect();
 			} catch (err) {
-				if (!preserve) {
+				const message = err instanceof Error ? err.message : String(err);
+				if (!preserve && attempt === connectAttemptRef.current && rpcRef.current === client) {
+					rpcRef.current = null;
 					setStatus("idle");
-					const message = err instanceof Error ? err.message : String(err);
 					setConnectError(message);
 					// A failed attempt is a fact the gate renders: without this the
 					// shell fell back to "no client" and showed the same page it shows
 					// after a deliberate disconnect. Boot() owns its own attempt flag
 					// and settles this at the end, so only non-boot callers set it here.
 					if (!bootingRef.current) setLastAttemptFailed(true);
-					throw new Error(message);
 				}
-				const message = err instanceof Error ? err.message : String(err);
 				throw new Error(message);
+			}
+			if (!preserve && (attempt !== connectAttemptRef.current || rpcRef.current !== client)) {
+				expectedDisconnectsRef.current.expect(client);
+				client.close();
+				throw new Error("connection superseded");
 			}
 			client.run();
 			// Verify platform & pinned environmentId BEFORE committing the switch so a
@@ -5159,9 +5182,17 @@ function AppInner(): ReactNode {
 					setStore(null);
 					snapshotCacheRef.current.clear();
 				}
+				connectAttemptRef.current += 1;
 				rpcRef.current = client;
 				setError(null);
 				setConnectError(null);
+				setStatus("open");
+			} else {
+				if (attempt !== connectAttemptRef.current || rpcRef.current !== client) {
+					expectedDisconnectsRef.current.expect(client);
+					client.close();
+					throw new Error("connection superseded");
+				}
 				setStatus("open");
 			}
 			setRpc(client);
@@ -5729,6 +5760,7 @@ function AppInner(): ReactNode {
 		recoveringRef.current = true;
 		setBooting(true); // splash first — the main UI never flashes the error page
 		const currentRpc = rpcRef.current;
+		connectAttemptRef.current += 1;
 		currentRpc?.close(); // stop the stale client's backoff retry loop
 		if (shellRpcRef.current && shellRpcRef.current !== currentRpc) {
 			expectedDisconnectsRef.current.expect(shellRpcRef.current);
@@ -5807,6 +5839,7 @@ function AppInner(): ReactNode {
 		selectedIdRef.current = null;
 		setPauseInfo({ sessionId: null, paused: false, pausedAt: null });
 		const currentRpc = rpcRef.current;
+		connectAttemptRef.current += 1;
 		currentRpc?.close();
 		if (shellRpcRef.current && shellRpcRef.current !== currentRpc) {
 			expectedDisconnectsRef.current.expect(shellRpcRef.current);
