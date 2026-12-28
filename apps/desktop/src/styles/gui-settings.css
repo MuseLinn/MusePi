@@ -702,13 +702,16 @@
 	/* Never wider than the window it floats in (the popup clamps its position,
 	 * not its content width). */
 	max-width: min(480px, calc(100vw - 24px));
-	/* Fixed height, not max-height: with max-height the flex content (search
-	 * + list) re-measures on scrollbar state and list-loading, and because
-	 * the popup is bottom-anchored the search box visibly jumps when the
-	 * menu shrinks/grows. A constant height keeps the search pinned. */
-	height: 420px;
+	/* Fixed viewport-clamped height, not max-height: with max-height the flex
+	 * content re-measures on scrollbar state and list-loading, causing the
+	 * bottom-anchored popup's search box to jump. Clamping to 500px / 100vh-140px
+	 * keeps the search pinned while giving the model list 6+ visible rows. */
+	height: min(500px, calc(100vh - 140px));
+	max-height: 100%;
+	min-height: 0;
+	box-sizing: border-box;
 	overflow: hidden;
-	padding: 4px;
+	padding: 5px;
 	/* Frosted surface lives on .gui-menu-popup (single glass recipe). */
 }
 
@@ -1001,9 +1004,9 @@
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: 10px;
-	margin: 6px 0 4px;
-	padding: 9px 11px;
+	gap: 8px;
+	margin: 5px 0 3px;
+	padding: 6px 10px;
 	border-radius: var(--radius-lg);
 	background: color-mix(in oklab, var(--bg-inset) 44%, transparent);
 	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 8%, transparent);
@@ -1019,6 +1022,22 @@
 
 .gui-model-menu-orchestrator:active {
 	transform: scale(0.992);
+}
+
+.gui-model-menu-orchestrator--disabled,
+.gui-model-menu-orchestrator--disabled:hover,
+.gui-model-menu-orchestrator--disabled:active {
+	opacity: 0.62;
+	cursor: not-allowed;
+	transform: none;
+	background: color-mix(in oklab, var(--bg-inset) 38%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 7%, transparent);
+}
+
+.gui-model-menu-orchestrator-route--muted {
+	white-space: normal;
+	line-height: 1.35;
+	color: var(--fg-muted);
 }
 
 .gui-model-menu-orchestrator--on {
@@ -1082,7 +1101,7 @@
 	flex: 1 1 auto;
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
+	gap: 2px;
 }
 
 .gui-model-menu-orchestrator-title {
@@ -1237,8 +1256,8 @@
 
 .gui-model-menu-think {
 	flex-shrink: 0;
-	margin-top: 4px;
-	padding: 7px 10px 8px;
+	margin-top: 3px;
+	padding: 5px 9px 6px;
 	border-radius: var(--radius-lg);
 	background: color-mix(in oklab, var(--bg-inset) 42%, transparent);
 	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 8%, transparent);

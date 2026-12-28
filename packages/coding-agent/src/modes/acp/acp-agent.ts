@@ -44,6 +44,12 @@ import {
 	type Usage,
 } from "@musepi/pi-utils/acp";
 import { disableProvider, enableProvider, reset as resetCapabilities } from "../../capability";
+import {
+	DEFAULT_PREWALK_TARGET,
+	expandRoleAlias,
+	getModelMatchPreferences,
+	resolveCliModel,
+} from "../../config/model-resolver";
 import { Settings } from "../../config/settings";
 import { clearPluginRootsAndCaches, resolveActiveProjectRegistryPath } from "../../discovery/helpers";
 import {
@@ -97,6 +103,7 @@ const REFINE_OPTION = "Refine plan";
 const MODE_CONFIG_ID = "mode";
 const MODEL_CONFIG_ID = "model";
 const THINKING_CONFIG_ID = "thinking";
+const ORCHESTRATOR_CONFIG_ID = "orchestrator";
 const THINKING_OFF = "off";
 const SESSION_PAGE_SIZE = 50;
 const SPEECH_MODELS_LIST_METHOD = "speech.models.list";
@@ -635,6 +642,26 @@ export class AcpAgent implements Agent {
 
 	async setSessionConfigOption(params: SetSessionConfigOptionRequest): Promise<SetSessionConfigOptionResponse> {
 		const record = this.#getSessionRecord(params.sessionId);
+		if (params.configId === ORCHESTRATOR_CONFIG_ID) {
+			const enabled =
+				typeof params.value === "boolean"
+					? params.value
+					: params.value === "on" || params.value === "true"
+						? true
+						: params.value === "off" || params.value === "false"
+							? false
+							: undefined;
+			if (enabled === undefined) {
+				throw new Error(`Invalid ACP orchestrator value: ${String(params.value)}`);
+			}
+			if (enabled) {
+				this.#armOrchestratorFromSettings(record.session, true);
+			} else {
+				record.session.disarmPrewalk?.();
+			}
+			await this.#pushConfigOptionUpdate(record);
+			return { configOptions: this.#buildConfigOptions(record.session) };
+		}
 		if (typeof params.value === "boolean") {
 			throw new Error(`Unsupported boolean ACP config option: ${params.configId}`);
 		}
@@ -1061,7 +1088,34 @@ export class AcpAgent implements Agent {
 			await this.#disposeStandaloneSession(session);
 			throw error;
 		}
+		if (!session.getPrewalkState?.() && session.settings?.get?.("prewalk.enabled")) {
+			this.#armOrchestratorFromSettings(session, false);
+		}
 		return await this.#registerPreparedSession(session, mcpServers);
+	}
+
+	#armOrchestratorFromSettings(session: AgentSession, strict: boolean): boolean {
+		const settings = session.settings;
+		const modelRegistry = session.modelRegistry;
+		if (!settings || !modelRegistry || typeof session.armPrewalk !== "function") {
+			if (strict) throw new Error("Orchestrator mode is unavailable for this ACP session.");
+			return false;
+		}
+		const rolePattern = expandRoleAlias(DEFAULT_PREWALK_TARGET, settings);
+		const resolved = resolveCliModel({
+			cliModel: rolePattern,
+			modelRegistry,
+			preferences: getModelMatchPreferences(settings),
+		});
+		if (resolved.error || !resolved.model) {
+			if (strict) throw new Error(resolved.error ?? "Orchestrator execution model (@smol) is not configured.");
+			return false;
+		}
+		if (!modelRegistry.hasConfiguredAuth(resolved.model)) {
+			if (strict) throw new Error(`No API key for ${resolved.model.provider}/${resolved.model.id}`);
+			return false;
+		}
+		return session.armPrewalk(resolved.model, resolved.thinkingLevel, "orchestrator");
 	}
 
 	async #loadManagedSession(sessionId: string, cwd: string, mcpServers: McpServer[]): Promise<ManagedSessionRecord> {
@@ -1587,6 +1641,27 @@ export class AcpAgent implements Agent {
 			),
 			options: this.#buildThinkingOptions(session),
 		});
+
+		if (typeof session.getPrewalkState === "function") {
+			const prewalkState = session.getPrewalkState();
+			const execTarget = prewalkState?.target
+				? `${prewalkState.target.provider}/${prewalkState.target.id}`
+				: DEFAULT_PREWALK_TARGET;
+			configOptions.push({
+				id: ORCHESTRATOR_CONFIG_ID,
+				name: "Orchestrator",
+				type: "select",
+				currentValue: prewalkState ? "on" : "off",
+				options: [
+					{ value: "off", name: "Off", description: "Single-model session" },
+					{
+						value: "on",
+						name: "On",
+						description: `Read-only Planner -> ${execTarget} Executor -> Final Review`,
+					},
+				],
+			});
+		}
 		return configOptions;
 	}
 

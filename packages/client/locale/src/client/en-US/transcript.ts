@@ -92,6 +92,7 @@ export const transcript = {
 	"transcript.usageGroupOutput": "Output",
 	"transcript.usageGroupSpeed": "Time & speed",
 	"transcript.usageGroupModel": "Model & provider",
+	"transcript.usageOrchestratorModels": "Orchestrator · {count}",
 	"transcript.usageDuration": "Duration",
 	"transcript.usageFirstToken": "First token",
 	"transcript.usageSpeedLabel": "Throughput",

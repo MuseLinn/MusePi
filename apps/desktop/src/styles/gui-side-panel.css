@@ -62,10 +62,10 @@
 		visibility 220ms;
 }
 
-.gui-side-keeper[data-panel="home"] > .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot):not(.gui-contributed-slot),
-.gui-side-keeper[data-panel="scheduled"] > .gui-scheduled-slot,
-.gui-side-keeper[data-panel="capability"] > .gui-capability-slot,
-.gui-side-keeper[data-panel] > [data-contributed-panel][data-promoted="true"] {
+.gui-side-keeper:not([data-peek="true"])[data-panel="home"] > .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot):not(.gui-contributed-slot),
+.gui-side-keeper:not([data-peek="true"])[data-panel="scheduled"] > .gui-scheduled-slot,
+.gui-side-keeper:not([data-peek="true"])[data-panel="capability"] > .gui-capability-slot,
+.gui-side-keeper:not([data-peek="true"])[data-panel] > [data-contributed-panel][data-promoted="true"] {
 	position: relative;
 	width: var(--gui-side-w) !important;
 	/* The chat card starts ONE gutter below the header (gui-chat.css folds the
@@ -599,7 +599,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	z-index: var(--z-dropdown);
 }
 
-.gui-side-keeper[data-peek="true"] > .gui-pane-side {
+.gui-side-keeper[data-peek="true"] > .gui-pane-side,
+.gui-side-keeper[data-peek="true"] > [data-contributed-panel][data-promoted="true"] {
 	/* The docked active-pane selector is more specific; these geometry
 	 * overrides must win or the floating card keeps its in-flow box. */
 	position: absolute !important;
@@ -624,6 +625,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	opacity: 0;
 	transform: translateX(-8px);
 	pointer-events: none;
+	content-visibility: hidden;
 	transition:
 		opacity 140ms ease-out,
 		transform 140ms var(--spring);
@@ -633,27 +635,6 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	> .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot):not(.gui-contributed-slot),
 .gui-side-keeper[data-peek="true"][data-peek-open="true"][data-panel="scheduled"] > .gui-scheduled-slot,
 .gui-side-keeper[data-peek="true"][data-peek-open="true"][data-panel="capability"] > .gui-capability-slot,
-.gui-side-keeper[data-peek="true"] > [data-contributed-panel][data-promoted="true"] {
-	position: absolute !important;
-	top: calc(var(--gui-header-h) + var(--gui-card-gutter));
-	bottom: calc(var(--gui-card-gutter) * 2);
-	left: var(--gui-card-gutter);
-	right: auto;
-	z-index: 1;
-	height: auto !important;
-	margin: 0 !important;
-	width: var(--gui-side-w) !important;
-	min-width: 0;
-	visibility: visible;
-	opacity: 0;
-	transform: translateX(-8px);
-	pointer-events: none;
-	content-visibility: hidden;
-	transition:
-		opacity 140ms ease-out,
-		transform 140ms var(--spring);
-}
-
 .gui-side-keeper[data-peek="true"][data-peek-open="true"] > [data-contributed-panel][data-promoted="true"] {
 	opacity: 1;
 	transform: translateX(0);

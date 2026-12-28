@@ -49,6 +49,8 @@ declare const React: {
 declare const window: {
 	addEventListener(type: string, cb: (ev?: unknown) => void): void;
 	removeEventListener(type: string, cb: (ev?: unknown) => void): void;
+	matchMedia?(query: string): { readonly matches: boolean };
+	readonly innerWidth?: number;
 	readonly innerHeight: number;
 };
 declare const localStorage: {
@@ -56,10 +58,13 @@ declare const localStorage: {
 };
 declare const document: {
 	readonly body: unknown;
+	readonly documentElement?: { readonly classList?: { contains(token: string): boolean } };
 	readonly hidden?: boolean;
 	addEventListener(type: string, cb: (ev?: unknown) => void): void;
 	removeEventListener(type: string, cb: (ev?: unknown) => void): void;
 };
+declare function requestAnimationFrame(cb: (time: number) => void): number;
+declare function cancelAnimationFrame(id: number): void;
 
 interface RectLike {
 	readonly left: number;
@@ -67,8 +72,21 @@ interface RectLike {
 	readonly width: number;
 	readonly height: number;
 }
+interface StyleLike {
+	left: string;
+	top: string;
+	width: string;
+	height: string;
+	borderRadius: string;
+	opacity: string;
+	transform: string;
+}
 export interface ElemLike {
 	getBoundingClientRect(): RectLike;
+	contains?(node: unknown): boolean;
+	readonly offsetWidth?: number;
+	readonly offsetHeight?: number;
+	readonly style?: StyleLike;
 }
 
 export type ReactNode = unknown;
@@ -497,46 +515,176 @@ function DatabaseIcon(): ReactNode {
 	);
 }
 
+// ── 共享玻璃壳体双向弹簧形变 ────────────────────────────────────────────
+
+interface MorphBox {
+	left: number;
+	top: number;
+	width: number;
+	height: number;
+	radius: number;
+}
+
+const POP_EXPANDED_RADIUS = 16;
+const POP_FALLBACK_WIDTH = 220;
+const POP_FALLBACK_HEIGHT = 116;
+const POP_GAP_PX = 8;
+const POP_VIEWPORT_PAD = 8;
+const SPRING_STIFFNESS = 380;
+const SPRING_DAMPING = 30;
+const SPRING_MAX_MS = 520;
+
+function isMotionReduced(): boolean {
+	if (document.documentElement?.classList?.contains("gui-motion-off")) return true;
+	return window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
+}
+
+function readAnchorBox(el: ElemLike | null): MorphBox {
+	const rect = el?.getBoundingClientRect();
+	const width = rect && rect.width > 0 ? rect.width : 120;
+	const height = rect && rect.height > 0 ? rect.height : 24;
+	return {
+		left: rect ? rect.left : 0,
+		top: rect ? rect.top : 0,
+		width,
+		height,
+		radius: Math.min(height / 2, 12),
+	};
+}
+
+function computeExpandedBox(anchor: MorphBox, contentWidth: number, contentHeight: number): MorphBox {
+	const width = Math.max(contentWidth || POP_FALLBACK_WIDTH, 210);
+	const height = Math.max(contentHeight || POP_FALLBACK_HEIGHT, 64);
+	const rawLeft = anchor.left + anchor.width / 2 - width / 2;
+	const vw = typeof window.innerWidth === "number" && window.innerWidth > 0 ? window.innerWidth : 0;
+	const left =
+		vw > width + POP_VIEWPORT_PAD * 2
+			? Math.min(Math.max(rawLeft, POP_VIEWPORT_PAD), vw - width - POP_VIEWPORT_PAD)
+			: rawLeft;
+	const top = anchor.top - POP_GAP_PX - height;
+	return { left, top, width, height, radius: POP_EXPANDED_RADIUS };
+}
+
+function lerp(a: number, b: number, t: number): number {
+	return a + (b - a) * t;
+}
+
+function lerpBox(from: MorphBox, to: MorphBox, t: number): MorphBox {
+	return {
+		left: lerp(from.left, to.left, t),
+		top: lerp(from.top, to.top, t),
+		width: Math.max(24, lerp(from.width, to.width, t)),
+		height: Math.max(24, lerp(from.height, to.height, t)),
+		radius: Math.max(0, lerp(from.radius, to.radius, t)),
+	};
+}
+
+function applyBoxStyle(el: ElemLike | null, box: MorphBox, pinSize: boolean): void {
+	const style = el?.style;
+	if (!style) return;
+	style.left = `${box.left.toFixed(2)}px`;
+	style.top = `${box.top.toFixed(2)}px`;
+	style.borderRadius = `${box.radius.toFixed(2)}px`;
+	style.transform = "";
+	if (pinSize) {
+		style.width = `${box.width.toFixed(2)}px`;
+		style.height = `${box.height.toFixed(2)}px`;
+	} else {
+		style.width = "";
+		style.height = "";
+	}
+}
+
+/** Semi-implicit Euler spring from 0 -> 1, interruptible on cleanup. */
+function startMorphSpring(onFrame: (progress: number) => void, onComplete: () => void): () => void {
+	if (isMotionReduced() || typeof requestAnimationFrame !== "function") {
+		onFrame(1);
+		onComplete();
+		return () => {};
+	}
+	let cancelled = false;
+	let rafId = 0;
+	let position = 0;
+	let velocity = 0;
+	let startTime: number | null = null;
+	let lastTime: number | null = null;
+
+	const step = (now: number): void => {
+		if (cancelled) return;
+		if (startTime === null) startTime = now;
+		if (lastTime === null) lastTime = now;
+		const dt = Math.min(Math.max((now - lastTime) / 1000, 0.001), 1 / 30);
+		lastTime = now;
+		const force = (1 - position) * SPRING_STIFFNESS;
+		const damping = -velocity * SPRING_DAMPING;
+		velocity += (force + damping) * dt;
+		position += velocity * dt;
+
+		const elapsed = now - startTime;
+		if ((Math.abs(1 - position) < 0.002 && Math.abs(velocity) < 0.002) || elapsed >= SPRING_MAX_MS) {
+			onFrame(1);
+			onComplete();
+			return;
+		}
+		onFrame(position);
+		rafId = requestAnimationFrame(step);
+	};
+
+	rafId = requestAnimationFrame(step);
+	return () => {
+		cancelled = true;
+		if (rafId && typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
+	};
+}
+
 // ── 弹窗骨架 ────────────────────────────────────────────────────────────
 
 /**
- * 门户到 body 的玻璃弹窗：锚点量位（中对其上），Escape 或外部点按关闭。
- * 打开时往 document 挂一次性监听，关闭即摘。
+ * 门户到 body 的共享玻璃浮窗：展开时从原位胶囊几何弹簧生长至浮窗，
+ * 收起时从当前实时几何反向弹簧缩回原位胶囊（支持中途打断）；
+ * 外部点按按实例判断，点另一枚胶囊时自动互斥收起。
  */
 function Popover(props: {
 	open: boolean;
 	onClose(): void;
+	onMountedChange?(mounted: boolean): void;
 	anchorRef: { current: ElemLike | null };
+	pillLabel: ReactNode;
 	title: string;
 	titleValue?: string;
 	icon: ReactNode;
 	children: ReactNode;
 }): ReactNode {
-	const { open, onClose, anchorRef, title, titleValue, icon, children } = props;
-	const [pos, setPos] = React.useState<{ left: number; top: number } | null>(null);
+	const { open, onClose, onMountedChange, anchorRef, pillLabel, title, titleValue, icon, children } = props;
 	const [mounted, setMounted] = React.useState(open);
+	const [morphState, setMorphState] = React.useState<"opening" | "open" | "closing">(open ? "opening" : "closing");
+	const popRef = React.useRef<ElemLike | null>(null);
+	const bodyRef = React.useRef<ElemLike | null>(null);
+	const echoRef = React.useRef<ElemLike | null>(null);
+	const currentBoxRef = React.useRef<MorphBox | null>(null);
+
+	React.useLayoutEffect(() => {
+		if (open) {
+			setMounted(true);
+			setMorphState("opening");
+		}
+	}, [open]);
+
+	React.useLayoutEffect(() => {
+		onMountedChange?.(mounted);
+	}, [mounted, onMountedChange]);
 
 	React.useLayoutEffect(() => {
 		if (!open) return;
-		const rect = anchorRef.current?.getBoundingClientRect();
-		if (rect) {
-			// 中对其上：left 取锚点中心，top 取锚点上沿上方 8px；
-			// 翻转留给宿主视口（弹窗矮，输入区在底部，向上不会出界）。
-			setPos({ left: rect.left + rect.width / 2, top: rect.top - 8 });
-		}
 		const onKey = (ev?: unknown): void => {
 			const key = (ev as { key?: string } | undefined)?.key;
 			if (key === "Escape") onClose();
 		};
 		const onPointer = (ev?: unknown): void => {
-			const target = (ev as { target?: unknown } | undefined)?.target as
-				| { closest?: (sel: string) => unknown }
-				| null
-				| undefined;
-			const inside =
-				(target?.closest?.(".mpstats-anchor") ?? null) !== null ||
-				(target?.closest?.(".mpstats-pop") ?? null) !== null;
-			if (!inside) onClose();
+			const target = (ev as { target?: unknown } | undefined)?.target;
+			const insideAnchor = anchorRef.current?.contains?.(target) === true;
+			const insidePop = popRef.current?.contains?.(target) === true;
+			if (!insideAnchor && !insidePop) onClose();
 		};
 		document.addEventListener("keydown", onKey);
 		document.addEventListener("pointerdown", onPointer);
@@ -546,32 +694,104 @@ function Popover(props: {
 		};
 	}, [open, onClose, anchorRef]);
 
-	React.useEffect(() => {
-		if (open) {
-			setMounted(true);
-			return;
-		}
+	React.useLayoutEffect(() => {
 		if (!mounted) return;
-		const timer = setTimeout(() => setMounted(false), 140);
-		return () => clearTimeout(timer);
-	}, [open, mounted]);
+		const popEl = popRef.current;
+		const bodyEl = bodyRef.current;
+		const echoEl = echoRef.current;
+		if (!popEl) return;
+
+		const anchorBox = readAnchorBox(anchorRef.current);
+
+		if (open) {
+			const bodyW = bodyEl?.offsetWidth ?? 0;
+			const bodyH = bodyEl?.offsetHeight ?? 0;
+			const targetBox = computeExpandedBox(anchorBox, bodyW, bodyH);
+			const startBox = currentBoxRef.current ?? anchorBox;
+
+			const paint = (t: number): void => {
+				const box = lerpBox(startBox, targetBox, t);
+				currentBoxRef.current = box;
+				applyBoxStyle(popEl, box, t < 1);
+				if (bodyEl?.style) {
+					const bodyOpacity = t >= 1 ? 1 : Math.min(1, Math.max(0, (t - 0.14) / 0.68));
+					bodyEl.style.opacity = bodyOpacity.toFixed(3);
+				}
+				if (echoEl?.style) {
+					const echoOpacity = t >= 1 ? 0 : Math.min(1, Math.max(0, 1 - t * 3.2));
+					echoEl.style.opacity = echoOpacity.toFixed(3);
+				}
+			};
+
+			setMorphState("opening");
+			paint(0);
+			return startMorphSpring(paint, () => {
+				currentBoxRef.current = targetBox;
+				applyBoxStyle(popEl, targetBox, false);
+				if (bodyEl?.style) bodyEl.style.opacity = "1";
+				if (echoEl?.style) echoEl.style.opacity = "0";
+				setMorphState("open");
+			});
+		}
+
+		// Closing: morph smoothly back from current live geometry to the pill's real-time rect.
+		const liveRect = popEl.getBoundingClientRect();
+		const startBox: MorphBox = currentBoxRef.current ?? {
+			left: liveRect.left,
+			top: liveRect.top,
+			width: liveRect.width > 0 ? liveRect.width : POP_FALLBACK_WIDTH,
+			height: liveRect.height > 0 ? liveRect.height : POP_FALLBACK_HEIGHT,
+			radius: POP_EXPANDED_RADIUS,
+		};
+
+		const paintClose = (t: number): void => {
+			const box = lerpBox(startBox, anchorBox, t);
+			currentBoxRef.current = box;
+			applyBoxStyle(popEl, box, true);
+			if (bodyEl?.style) {
+				const bodyOpacity = Math.min(1, Math.max(0, 1 - t * 2.2));
+				bodyEl.style.opacity = bodyOpacity.toFixed(3);
+			}
+			if (echoEl?.style) {
+				const echoOpacity = Math.min(1, Math.max(0, (t - 0.45) / 0.45));
+				echoEl.style.opacity = echoOpacity.toFixed(3);
+			}
+		};
+
+		setMorphState("closing");
+		paintClose(0);
+		return startMorphSpring(paintClose, () => {
+			currentBoxRef.current = null;
+			setMounted(false);
+		});
+	}, [open, mounted, anchorRef]);
 
 	if (!mounted) return null;
-	const style: Record<string, unknown> = pos
-		? { left: pos.left, top: pos.top, transform: "translate(-50%, -100%)" }
-		: { left: -9999, top: -9999, transform: "translate(-50%, -100%)" };
+	const isClosing = !open || morphState === "closing";
+	const popClassName = isClosing
+		? "mpstats-pop mpstats-pop--closing"
+		: morphState === "opening"
+			? "mpstats-pop mpstats-pop--morphing"
+			: "mpstats-pop";
 	return React.createPortal(
 		React.createElement(
 			"div",
 			{
-				className: open ? "mpstats-pop" : "mpstats-pop mpstats-pop--closing",
+				ref: popRef,
+				className: popClassName,
+				"data-morph-state": isClosing ? "closing" : morphState,
 				role: "dialog",
 				"aria-label": title,
-				style,
 			},
 			React.createElement(
 				"div",
-				{ className: "mpstats-pop-motion" },
+				{ className: "mpstats-pop-echo", ref: echoRef, "aria-hidden": true },
+				icon,
+				React.createElement("span", { className: "mpstats-pill-label" }, pillLabel),
+			),
+			React.createElement(
+				"div",
+				{ className: "mpstats-pop-motion", ref: bodyRef },
 				React.createElement(
 					"div",
 					{ className: "mpstats-pop-title" },
@@ -606,6 +826,7 @@ interface PillShellProps {
 	label: ReactNode;
 	ariaLabel: string;
 	open: boolean;
+	ghost?: boolean;
 	onToggle(): void;
 	/** false → 纯读数（span），true → 可点击（button + 弹窗）。 */
 	clickable: boolean;
@@ -631,9 +852,10 @@ function useOneShotPillMorph(stat: StatId): { morphing: boolean; clearMorph: () 
 
 /** 一枚胶囊：可点击时是 button + 弹窗，否则只是静态读数。 */
 function PillShell(props: PillShellProps): ReactNode {
-	const { stat, icon, label, ariaLabel, open, onToggle, clickable, anchorRef, dialog } = props;
+	const { stat, icon, label, ariaLabel, open, ghost, onToggle, clickable, anchorRef, dialog } = props;
 	const { morphing, clearMorph } = useOneShotPillMorph(stat);
 	const morphCls = morphing ? " mpstats-pill--morph-in" : "";
+	const ghostCls = ghost ? " mpstats-pill--ghost" : "";
 	const inner = [icon, React.createElement("span", { className: "mpstats-pill-label", key: "l" }, label)];
 	if (!clickable) {
 		return React.createElement(
@@ -655,8 +877,9 @@ function PillShell(props: PillShellProps): ReactNode {
 			"button",
 			{
 				type: "button",
-				className: `${open ? "mpstats-pill mpstats-pill--open" : "mpstats-pill"}${morphCls}`,
+				className: `${open ? "mpstats-pill mpstats-pill--open" : "mpstats-pill"}${morphCls}${ghostCls}`,
 				"data-pill-morph": morphing ? "enter" : undefined,
+				"data-pill-ghost": ghost ? "true" : undefined,
 				"aria-haspopup": "dialog",
 				"aria-expanded": open,
 				"aria-label": ariaLabel,
@@ -678,6 +901,7 @@ export function ActivityPill(props: {
 	anchorRef: { current: ElemLike | null };
 }): ReactNode {
 	const { stats, compact, open, onToggle, anchorRef } = props;
+	const [popMounted, setPopMounted] = React.useState(open);
 	const speed = formatSpeed(stats);
 	const icon = React.createElement(GaugeIcon);
 	if (compact) {
@@ -723,11 +947,24 @@ export function ActivityPill(props: {
 		label,
 		ariaLabel: speed === null ? counts : `${counts} · ${speed}`,
 		open,
+		ghost: clickable && (open || popMounted),
 		onToggle,
 		clickable,
 		anchorRef,
 		dialog: clickable
-			? React.createElement(Popover, { open, onClose: onToggle, anchorRef, title: counts, icon }, ...rows)
+			? React.createElement(
+					Popover,
+					{
+						open,
+						onClose: onToggle,
+						onMountedChange: setPopMounted,
+						anchorRef,
+						pillLabel: label,
+						title: counts,
+						icon,
+					},
+					...rows,
+				)
 			: null,
 	});
 }
@@ -741,6 +978,7 @@ export function UsagePill(props: {
 	anchorRef: { current: ElemLike | null };
 }): ReactNode {
 	const { usage, compact, open, onToggle, anchorRef } = props;
+	const [popMounted, setPopMounted] = React.useState(open);
 	const icon = React.createElement(DatabaseIcon);
 	const hit = usage.cacheHitRate;
 	const hitText = hit !== null ? `缓存命中 ${formatHitRate(hit)}%` : null;
@@ -789,12 +1027,22 @@ export function UsagePill(props: {
 		label,
 		ariaLabel: hitText === null ? totalText : `${totalText} · ${hitText}`,
 		open,
+		ghost: open || popMounted,
 		onToggle,
 		clickable: true,
 		anchorRef,
 		dialog: React.createElement(
 			Popover,
-			{ open, onClose: onToggle, anchorRef, title: totalText, titleValue: String(total), icon },
+			{
+				open,
+				onClose: onToggle,
+				onMountedChange: setPopMounted,
+				anchorRef,
+				pillLabel: label,
+				title: totalText,
+				titleValue: String(total),
+				icon,
+			},
 			...rows,
 		),
 	});

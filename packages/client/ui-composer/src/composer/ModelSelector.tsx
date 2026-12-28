@@ -15,6 +15,8 @@ import { Icon, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { Switch, useScrollShadow } from "@musepi/client-ui-primitives/client";
 import type { ThinkingLevel } from "@musepi/client-ui-settings-form";
 import { type ModelRef, modelRef } from "@musepi/pi-catalog/identity/ref";
+import { CirclePlus as CirclePlusIconData, Plus as PlusIconData } from "lucide";
+import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -613,6 +615,7 @@ export function ModelSelector({
 	orchestrator?: {
 		armed: boolean;
 		targetLabel?: string | null;
+		disabledReason?: string | null;
 		onToggle(next: boolean): void;
 	};
 	/** Cascading `Agent >` submenu seated at the foot of the model popover. */
@@ -663,7 +666,7 @@ export function ModelSelector({
 	useEffect(() => {
 		setRowBudget(MODEL_LIST_INITIAL_ROWS);
 	}, [query]);
-	const { anchorRef, renderMenu } = useFloatingMenu(open, handleOpenChange);
+	const { anchorRef, renderMenu } = useFloatingMenu(open, handleOpenChange, { scroll: "inner" });
 	const { anchorRef: agentAnchorRef, renderMenu: renderAgentSubmenu } = useFloatingMenu(
 		agentSubOpen && open,
 		setAgentSubOpen,
@@ -738,6 +741,7 @@ export function ModelSelector({
 		if (el.scrollTop + el.clientHeight < el.scrollHeight - LIST_GROW_AT_PX) return;
 		setRowBudget(budget => budget + MODEL_LIST_GROWTH_ROWS);
 	}, []);
+	const [addProviderHovered, setAddProviderHovered] = useState(false);
 	// The inline disclosure focuses this field on open, so the keyboard can
 	// search and step the rows without a pointer detour.
 	const searchRef = useRef<HTMLInputElement | null>(null);
@@ -1398,39 +1402,66 @@ export function ModelSelector({
 			style={inline ? undefined : { overflow: "visible" }}
 			onKeyDown={onMenuKeyDown}
 		>
-			{onAddProvider && (
-				<button type="button" className="gui-model-add" onClick={onAddProvider}>
-					<Icon name="add" className="h-3.5 w-3.5" />
-					<span>{t("settings.addProvider")}</span>
-				</button>
-			)}
-			<div className="gui-model-menu-search">
-				<Icon name="search" className="h-3.5 w-3.5 text-[var(--color-text-faint)]" />
-				<input
-					ref={searchRef}
-					value={query}
-					onChange={e => setQuery(e.target.value)}
-					placeholder={t("settings.searchModels")}
-					className="gui-model-menu-input"
-					aria-label={t("settings.searchModels")}
-					/* The popup focuses on open so ↑↓/Enter navigation works
-					 * without a pointing-device detour. An inline list is focused
-					 * by the disclosure that reveals it (`active`). */
-					autoFocus={!inline}
-				/>
+			<div className="gui-model-menu-top">
+				<div className="gui-model-menu-search">
+					<Icon name="search" className="h-3.5 w-3.5 flex-shrink-0 text-[var(--color-text-faint)]" />
+					<input
+						ref={searchRef}
+						value={query}
+						onChange={e => setQuery(e.target.value)}
+						placeholder={t("settings.searchModels")}
+						className="gui-model-menu-input"
+						aria-label={t("settings.searchModels")}
+						/* The popup focuses on open so ↑↓/Enter navigation works
+						 * without a pointing-device detour. An inline list is focused
+						 * by the disclosure that reveals it (`active`). */
+						autoFocus={!inline}
+					/>
+				</div>
+				{onAddProvider && (
+					<button
+						type="button"
+						className="gui-model-add-btn"
+						title={t("settings.addProvider")}
+						aria-label={t("settings.addProvider")}
+						onMouseEnter={() => setAddProviderHovered(true)}
+						onMouseLeave={() => setAddProviderHovered(false)}
+						onFocus={() => setAddProviderHovered(true)}
+						onBlur={() => setAddProviderHovered(false)}
+						onClick={onAddProvider}
+					>
+						<MorphIcon
+							icon={addProviderHovered ? CirclePlusIconData : PlusIconData}
+							size={14}
+							spring="snappy"
+							reducedMotion="user"
+						/>
+					</button>
+				)}
 			</div>
 			{orchestrator &&
 				(() => {
+					const isLocalAcp = current?.provider === "local" || Boolean(modelId?.startsWith("local/"));
+					const disabledReason =
+						orchestrator.disabledReason ??
+						(isLocalAcp ? "本地 ACP 运行时由外部引擎接管模型，暂不支持编排模式" : null);
+					const isDisabled = Boolean(disabledReason);
+					const isOn = !isDisabled && orchestrator.armed;
 					const plannerName = current?.name || label || "当前模型";
 					const rawTarget = (orchestrator.targetLabel || smolRoleModel || "").trim();
 					const hasConcreteExec = Boolean(rawTarget && rawTarget !== "@smol");
 					const execDisplay = hasConcreteExec ? `@smol · ${rawTarget}` : "@smol";
-					const routeTitle = `规划：${plannerName} → 动文件自动交接至执行模型 ${execDisplay}`;
+					const routeTitle = isDisabled
+						? disabledReason!
+						: `规划：${plannerName} → 动文件自动交接至执行模型 ${execDisplay}`;
 					return (
 						<div
-							className={`gui-model-menu-orchestrator${orchestrator.armed ? " gui-model-menu-orchestrator--on" : ""}`}
+							className={`gui-model-menu-orchestrator${isOn ? " gui-model-menu-orchestrator--on" : ""}${isDisabled ? " gui-model-menu-orchestrator--disabled" : ""}`}
 							data-orchestrator-toggle=""
+							aria-disabled={isDisabled || undefined}
+							title={routeTitle}
 							onClick={() => {
+								if (isDisabled) return;
 								tapFeedback(1);
 								orchestrator.onToggle(!orchestrator.armed);
 							}}
@@ -1439,36 +1470,44 @@ export function ModelSelector({
 								<div className="gui-model-menu-orchestrator-title">
 									<Icon name="git-branch" className="gui-model-menu-orchestrator-icon h-3.5 w-3.5" />
 									<span>编排模式</span>
-									{orchestrator.armed && (
+									{isOn && (
 										<span className="gui-model-menu-orchestrator-pill">
 											<span className="gui-model-menu-orchestrator-dot" aria-hidden="true" />
 											<span>已开启</span>
 										</span>
 									)}
 								</div>
-								<div className="gui-model-menu-orchestrator-route" title={routeTitle}>
-									<span className="gui-model-menu-orchestrator-node">
-										<span className="gui-model-menu-orchestrator-tag">规划</span>
-										<span className="gui-model-menu-orchestrator-model">{plannerName}</span>
-									</span>
-									<span className="gui-model-menu-orchestrator-arrow" aria-hidden="true">
-										→
-									</span>
-									<span className="gui-model-menu-orchestrator-node">
-										<span className="gui-model-menu-orchestrator-tag">执行</span>
-										<code className="gui-model-menu-orchestrator-role">@smol</code>
-										{hasConcreteExec ? (
-											<span className="gui-model-menu-orchestrator-model">· {rawTarget}</span>
-										) : null}
-									</span>
-								</div>
+								{isDisabled ? (
+									<div className="gui-model-menu-orchestrator-route gui-model-menu-orchestrator-route--muted">
+										{disabledReason}
+									</div>
+								) : (
+									<div className="gui-model-menu-orchestrator-route" title={routeTitle}>
+										<span className="gui-model-menu-orchestrator-node">
+											<span className="gui-model-menu-orchestrator-tag">规划</span>
+											<span className="gui-model-menu-orchestrator-model">{plannerName}</span>
+										</span>
+										<span className="gui-model-menu-orchestrator-arrow" aria-hidden="true">
+											→
+										</span>
+										<span className="gui-model-menu-orchestrator-node">
+											<span className="gui-model-menu-orchestrator-tag">执行</span>
+											<code className="gui-model-menu-orchestrator-role">@smol</code>
+											{hasConcreteExec ? (
+												<span className="gui-model-menu-orchestrator-model">· {rawTarget}</span>
+											) : null}
+										</span>
+									</div>
+								)}
 							</div>
 							<Switch
 								size="sm"
-								checked={orchestrator.armed}
+								checked={isOn}
+								disabled={isDisabled}
 								ariaLabel="编排模式"
 								stopPropagation
 								onChange={next => {
+									if (isDisabled) return;
 									tapFeedback(1);
 									orchestrator.onToggle(next);
 								}}
@@ -1721,12 +1760,7 @@ export function ModelSelector({
 			)}
 			{agentPicker && !inline && (
 				<div
-					className="flex-shrink-0"
-					style={{
-						marginTop: "4px",
-						paddingTop: "4px",
-						borderTop: "1px solid color-mix(in oklab, var(--border) 60%, transparent)",
-					}}
+					className="gui-model-menu-agent"
 					onMouseEnter={() => {
 						if (agentPicker.disabledReason) return;
 						clearAgentSubTimer();
@@ -1743,9 +1777,8 @@ export function ModelSelector({
 						aria-expanded={agentSubOpen}
 						aria-disabled={Boolean(agentPicker.disabledReason) || undefined}
 						title={agentPicker.disabledReason ?? activeAgentTooltip}
-						className={`gui-view-opt w-full${agentSubOpen ? " gui-view-opt--active" : ""}`}
+						className={`gui-view-opt gui-model-menu-agent-btn w-full${agentSubOpen ? " gui-view-opt--active" : ""}`}
 						style={{
-							borderRadius: "var(--radius-md)",
 							opacity: agentPicker.disabledReason ? 0.58 : undefined,
 							cursor: agentPicker.disabledReason ? "not-allowed" : "pointer",
 						}}

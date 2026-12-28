@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { isInlineCodeFilePath, scanPathRefs, scanUrlRefs } from "./path-refs";
+import { isInlineCodeFilePath, parseFileTarget, scanPathRefs, scanUrlRefs } from "./path-refs";
 
 describe("inline-code file paths (#W375)", () => {
 	it("chipifies bare filenames with known extensions and explicit paths", () => {
@@ -71,6 +71,22 @@ describe("prose path scan (#W375)", () => {
 	it("Windows drive paths parse with backslash normalization", () => {
 		const refs = scanPathRefs("edit C:\\repo\\src\\app.ts:9 please");
 		expect(refs[0]?.target).toMatchObject({ path: "C:/repo/src/app.ts", line: 9 });
+	});
+
+	it("strips a URL-style leading slash before Windows drive letters", () => {
+		expect(
+			parseFileTarget(
+				"/D:/Projects/Agents/MusePi/apps/desktop/scripts/gui-probe-scenarios/model-menu-thinking-ladder.tsx",
+			),
+		).toMatchObject({
+			path: "D:/Projects/Agents/MusePi/apps/desktop/scripts/gui-probe-scenarios/model-menu-thinking-ladder.tsx",
+			isDir: false,
+		});
+		expect(parseFileTarget("/C:/Users/universe/.musepi/agent/models.yml:18-24")).toMatchObject({
+			path: "C:/Users/universe/.musepi/agent/models.yml",
+			line: 18,
+			endLine: 24,
+		});
 	});
 });
 

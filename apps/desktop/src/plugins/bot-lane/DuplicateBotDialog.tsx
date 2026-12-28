@@ -99,10 +99,13 @@ export function DuplicateBotDialog({
 	if (source) lastSourceRef.current = source;
 	const shown = source ?? lastSourceRef.current;
 
+	const sourceId = source?.id ?? null;
 	const suggestedName = useMemo(
 		() => (source ? nextDuplicateBotName(source.name, existingNames) : ""),
 		[source, existingNames],
 	);
+	const suggestedNameRef = useRef(suggestedName);
+	suggestedNameRef.current = suggestedName;
 
 	const [name, setName] = useState("");
 	const [copyMemory, setCopyMemory] = useState(false);
@@ -117,11 +120,12 @@ export function DuplicateBotDialog({
 		setScrollFlags(prev => (prev.top === top && prev.bottom === bottom ? prev : { top, bottom }));
 	}, []);
 
-	// Re-seed every time the dialog opens for a bot, then focus + select the
-	// pre-filled name so the person can type a custom name or hit Enter at once.
+	// Re-seed only when the dialog opens or targets a different bot, not when
+	// parent polling re-renders with fresh object/array references for the same
+	// bot — otherwise typing a custom name or toggling scopes gets wiped mid-edit.
 	useEffect(() => {
-		if (!open || !source) return;
-		setName(suggestedName);
+		if (!open || !sourceId) return;
+		setName(suggestedNameRef.current);
 		setCopyMemory(false);
 		setCopyKnowledge(false);
 		setCopyRoutines(false);
@@ -135,7 +139,7 @@ export function DuplicateBotDialog({
 		focusAndSelect();
 		const raf = requestAnimationFrame(focusAndSelect);
 		return () => cancelAnimationFrame(raf);
-	}, [open, source, suggestedName, measureScroll]);
+	}, [open, sourceId, measureScroll]);
 
 	useEffect(() => {
 		if (!open) return;

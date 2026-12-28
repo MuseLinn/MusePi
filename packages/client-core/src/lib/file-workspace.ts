@@ -52,17 +52,22 @@ export interface FilePreviewBufferStore {
 	discard(cwd: string, path: string): void;
 }
 
+/** Strip a URL-style leading slash before a Windows drive letter (`/D:/...` → `D:/...`). */
+function stripLeadingWindowsDriveSlash(path: string): string {
+	return /^\/[A-Za-z]:[\\/]/.test(path) ? path.slice(1) : path;
+}
+
 /** Monaco and file tabs can spell the same Windows path with different slash
  * directions and drive-letter casing. Cache identity must not depend on either. */
 function filePreviewBufferKey(path: string): string {
-	const normalized = path.replace(/\\/g, "/");
+	const normalized = stripLeadingWindowsDriveSlash(path).replace(/\\/g, "/");
 	return /^[A-Za-z]:\//.test(normalized) ? `${normalized.charAt(0).toLowerCase()}${normalized.slice(1)}` : normalized;
 }
 
 /** Resolve tree-relative paths without treating Windows or UNC absolute paths
  * as workspace children. Preview state and the unsaved cache use this form. */
 export function resolveFilePreviewPath(cwd: string, path: string): string {
-	const trimmed = path.trim();
+	const trimmed = stripLeadingWindowsDriveSlash(path.trim());
 	if (isInlineImagePreviewPath(trimmed)) return trimmed;
 	if (trimmed.startsWith("/") || trimmed.startsWith("\\\\") || /^[A-Za-z]:[\\/]/.test(trimmed)) return trimmed;
 	const rel = trimmed.replace(/^(?:\.[\\/])+/, "");
@@ -102,11 +107,11 @@ export function panelBrowserPreviewUrl(absolutePath: string): string {
 export function filePreviewWorkspacePath(cwd: string, path: string): string {
 	if (isInlineImagePreviewPath(path)) return path;
 	const root = cwd.replace(/\\/g, "/").replace(/\/+$/, "");
-	const candidate = path.replace(/\\/g, "/");
+	const candidate = stripLeadingWindowsDriveSlash(path).replace(/\\/g, "/");
 	const prefix = `${root}/`;
 	const windows = /^[A-Za-z]:[\\/]/.test(cwd) || cwd.startsWith("\\\\");
 	const inside = windows ? candidate.toLowerCase().startsWith(prefix.toLowerCase()) : candidate.startsWith(prefix);
-	return inside ? candidate.slice(prefix.length) : path;
+	return inside ? candidate.slice(prefix.length) : stripLeadingWindowsDriveSlash(path);
 }
 
 /** Compare canonical workspace-relative paths, including Windows drive case. */

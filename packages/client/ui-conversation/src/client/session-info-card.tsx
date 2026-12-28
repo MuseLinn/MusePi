@@ -472,7 +472,37 @@ export function SessionInfoCard({
 		? [localAgent.route, contextUsage?.model].filter(Boolean).join(" · ")
 		: (model ?? undefined);
 	const usageState: UsageState = contextUsage ? "ready" : "loading";
+	const [prewalkInfo, setPrewalkInfo] = useState<{ enabled: boolean; targetLabel: string | null } | null>(null);
 	const [pr, setPr] = useState<PrView | null>(null);
+	useEffect(() => {
+		if (!rpc || !sessionId || localAgent) {
+			setPrewalkInfo(null);
+			return;
+		}
+		let alive = true;
+		void rpc
+			.request<{
+				prewalk?: {
+					enabled?: boolean;
+					target?: { id?: string; name?: string } | null;
+				};
+			}>("session.modes", { sessionId })
+			.then(res => {
+				if (!alive) return;
+				const pw = res?.prewalk;
+				const enabled = pw?.enabled === true || Boolean(pw?.target?.id);
+				setPrewalkInfo({
+					enabled,
+					targetLabel: pw?.target?.name || pw?.target?.id || null,
+				});
+			})
+			.catch(() => {
+				if (alive) setPrewalkInfo(null);
+			});
+		return () => {
+			alive = false;
+		};
+	}, [rpc, sessionId, localAgent, working]);
 	const [directories, setDirectories] = useState<DirectoryRow[]>([]);
 	// Per-root disclosure. The primary root starts open (it is the session's
 	// own tree); additional roots start folded so a many-root project stays
@@ -966,7 +996,32 @@ export function SessionInfoCard({
 				<span className="gui-session-info-model-value">
 					{model ?? (usageState === "loading" ? t("sessionInfo.loading") : t("sessionInfo.unavailable"))}
 				</span>
+				{prewalkInfo?.enabled && !localAgent ? (
+					<span
+						className="gui-session-info-orchestrator-pill"
+						title={
+							prewalkInfo.targetLabel
+								? `编排模式：规划当前模型 → 执行 @smol · ${prewalkInfo.targetLabel}`
+								: "编排模式已开启"
+						}
+					>
+						<Icon name="git-branch" className="gui-session-info-orchestrator-icon" />
+						<span>编排</span>
+					</span>
+				) : null}
 			</div>
+			{prewalkInfo?.enabled && !localAgent ? (
+				<div
+					className="gui-session-info-orchestrator-route"
+					title={prewalkInfo.targetLabel ? `执行模型：@smol · ${prewalkInfo.targetLabel}` : "执行模型：@smol"}
+				>
+					<span className="gui-session-info-row-label">执行</span>
+					<code className="gui-session-info-orchestrator-role">@smol</code>
+					{prewalkInfo.targetLabel ? (
+						<span className="gui-session-info-model-value">· {prewalkInfo.targetLabel}</span>
+					) : null}
+				</div>
+			) : null}
 
 			<section className="gui-session-info-changes">
 				<div className="gui-session-info-section-label">{t("sessionInfo.projectDirectories")}</div>

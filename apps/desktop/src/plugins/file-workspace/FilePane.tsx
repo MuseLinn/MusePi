@@ -541,22 +541,6 @@ function editingIndex(rows: Array<{ node: TreeNode; depth: number }>, editing: E
 	return last + 1;
 }
 
-/** An absolute path (POSIX, UNC, or Windows drive) rather than a
- *  workspace-relative tree path. */
-function isAbsolutePath(path: string): boolean {
-	return path.startsWith("/") || path.startsWith("\\\\") || /^[A-Za-z]:[\\/]/.test(path);
-}
-
-/** Whether a pane path belongs to `root`. Workspace-relative paths always do;
- *  absolute paths must sit inside it (Windows/UNC compare case-insensitively). */
-function pathInsideRoot(root: string, path: string): boolean {
-	if (!isAbsolutePath(path)) return true;
-	const base = root.replace(/\\/g, "/").replace(/\/+$/, "");
-	const candidate = path.replace(/\\/g, "/");
-	const windows = /^[A-Za-z]:[\\/]/.test(root) || root.startsWith("\\\\");
-	return windows ? candidate.toLowerCase().startsWith(`${base.toLowerCase()}/`) : candidate.startsWith(`${base}/`);
-}
-
 export function FilePane({
 	rpc,
 	cwd: primaryCwd,
@@ -1154,11 +1138,6 @@ export function FilePane({
 			setPreview(null);
 			setEdit(null);
 			setSelectedPath(null);
-			return;
-		}
-		// A tab from another root cannot be resolved against this one.
-		if (!pathInsideRoot(cwd, activeFile)) {
-			lastLoadedRef.current = null;
 			return;
 		}
 		if (activeFile === lastLoadedRef.current) return;

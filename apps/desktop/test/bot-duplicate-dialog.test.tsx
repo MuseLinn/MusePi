@@ -179,6 +179,58 @@ describe("DuplicateBotDialog", () => {
 		await flush(2);
 		expect(closed).toBe(1);
 	});
+
+	it("preserves custom name and scope toggles across parent re-renders with fresh props for the same bot, and re-seeds on reopen", async () => {
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const root = createRoot(container);
+		mounted.add(root);
+
+		const renderDialog = async (open: boolean, existingNames: readonly string[]) => {
+			await act(async () => {
+				root.render(
+					<PromptProvider>
+						<DuplicateBotDialog
+							open={open}
+							source={open ? { id: "xiaozi", name: "小紫 copy copy" } : null}
+							existingNames={[...existingNames]}
+							busy={false}
+							onClose={() => {}}
+							onConfirm={() => {}}
+						/>
+					</PromptProvider>,
+				);
+			});
+			await flush(4);
+		};
+
+		await renderDialog(true, ["小紫 copy copy"]);
+		const input = document.querySelector<HTMLInputElement>("[data-duplicate-name-input='true']");
+		const memSwitch = document.querySelector<HTMLButtonElement>("[data-duplicate-toggle='memory']");
+		expect(input?.value).toBe("小紫 2");
+
+		// User edits the name and toggles memory on.
+		await act(async () => {
+			if (input) setNativeInputValue(input, "小紫定制版");
+			memSwitch?.click();
+		});
+		await flush(2);
+		expect(input?.value).toBe("小紫定制版");
+		expect(memSwitch?.getAttribute("aria-checked")).toBe("true");
+
+		// Simulate parent polling re-renders passing new source/existingNames references for the same bot.
+		await renderDialog(true, ["小紫 copy copy", "小紫 2"]);
+		expect(input?.value).toBe("小紫定制版");
+		expect(memSwitch?.getAttribute("aria-checked")).toBe("true");
+
+		// Closing and reopening should re-seed the fresh suggested name and reset toggles.
+		await renderDialog(false, ["小紫 copy copy", "小紫 2"]);
+		await renderDialog(true, ["小紫 copy copy", "小紫 2"]);
+		const reopenedInput = document.querySelector<HTMLInputElement>("[data-duplicate-name-input='true']");
+		const reopenedMemSwitch = document.querySelector<HTMLButtonElement>("[data-duplicate-toggle='memory']");
+		expect(reopenedInput?.value).toBe("小紫 3");
+		expect(reopenedMemSwitch?.getAttribute("aria-checked")).toBe("false");
+	});
 });
 
 describe("BotLanePanel duplicate confirmation flow", () => {

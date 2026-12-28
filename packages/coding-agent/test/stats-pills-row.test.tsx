@@ -33,12 +33,16 @@ afterEach(() => {
 
 interface TestElement {
 	textContent: string | null;
-	style: { transform: string; left: string; top: string };
+	style: { transform: string; left: string; top: string; width: string; height: string; borderRadius: string };
+	classList: { contains(token: string): boolean; add(token: string): void; remove(token: string): void };
 	click(): void;
+	dispatchEvent(ev: unknown): boolean;
+	getAttribute(name: string): string | null;
 	querySelector(selector: string): TestElement | null;
 }
 
 interface TestDocument {
+	documentElement: { classList: { add(token: string): void; remove(token: string): void } };
 	body: TestElement & {
 		appendChild(child: unknown): void;
 		contains(element: unknown): boolean;
@@ -46,6 +50,7 @@ interface TestDocument {
 	head: { appendChild(child: unknown): void };
 	createElement(tag: string): TestElement & { appendChild(child: unknown): void };
 	querySelector(selector: string): TestElement | null;
+	querySelectorAll(selector: string): Iterable<TestElement>;
 }
 
 const doc = (globalThis as unknown as { document: TestDocument }).document;
@@ -234,40 +239,122 @@ describe("stats row session data", () => {
 	});
 });
 
-describe("stats popover geometry and motion", () => {
-	it("keeps one anchored frame from entry through stability and plays exit before unmounting", async () => {
-		vi.useFakeTimers();
+describe("stats popover bidirectional spring morph and mutual exclusion", () => {
+	it("morphs one shared glass shell from pill to popover and back while keeping an in-place ghost slot", async () => {
 		const { container, root } = await mountStats([{ kind: "value", value: validResponse }]);
 		try {
+			const anchor = container.querySelector('[data-composer-stat="usage"]');
 			const button = container.querySelector('[data-composer-stat="usage"] button');
+			expect(anchor).not.toBeNull();
 			expect(button).not.toBeNull();
+
+			Object.defineProperty(anchor!, "getBoundingClientRect", {
+				configurable: true,
+				value: () => ({ left: 420, top: 680, width: 150, height: 24, right: 570, bottom: 704, x: 420, y: 680 }),
+			});
+
 			let dialog: TestElement | null = null;
-			let firstFrame = { left: "", top: "", transform: "" };
 			await act(async () => {
 				flushSync(() => button!.click());
 				dialog = doc.querySelector(".mpstats-pop");
-				expect(dialog).not.toBeNull();
-				expect(dialog!.style.transform).toBe("translate(-50%, -100%)");
-				expect(dialog!.style.left).not.toBe("-9999px");
-				expect(dialog!.style.top).not.toBe("-9999px");
-				expect(dialog!.querySelector(".mpstats-pop-motion")).not.toBeNull();
-				firstFrame = { left: dialog!.style.left, top: dialog!.style.top, transform: dialog!.style.transform };
 			});
 
-			await act(async () => {
-				vi.advanceTimersByTime(200);
-			});
-			expect({ left: dialog!.style.left, top: dialog!.style.top, transform: dialog!.style.transform }).toEqual(
-				firstFrame,
-			);
+			// In-place pill stays in layout as an invisible ghost while the shared portal shell morphs open.
+			expect(button!.getAttribute("data-pill-ghost")).toBe("true");
+			expect(dialog).not.toBeNull();
+			expect(dialog!.getAttribute("data-morph-state")).toBe("opening");
+			const openingWidth = Number.parseFloat(dialog!.style.width);
+			const openingHeight = Number.parseFloat(dialog!.style.height);
+			expect(openingWidth).toBeGreaterThanOrEqual(150);
+			expect(openingWidth).toBeLessThan(210);
+			expect(openingHeight).toBeGreaterThanOrEqual(24);
+			expect(openingHeight).toBeLessThan(64);
+			expect(dialog!.querySelector(".mpstats-pop-echo")).not.toBeNull();
+			expect(dialog!.querySelector(".mpstats-pop-motion")).not.toBeNull();
 
-			await act(async () => button!.click());
-			expect(doc.querySelector(".mpstats-pop--closing")).not.toBeNull();
+			// Wait for the opening spring to settle into the expanded popover.
 			await act(async () => {
-				vi.advanceTimersByTime(160);
+				await new Promise(resolve => setTimeout(resolve, 480));
+			});
+			expect(dialog!.getAttribute("data-morph-state")).toBe("open");
+			expect(Number.parseFloat(dialog!.style.borderRadius)).toBe(16);
+			expect(dialog!.style.width).toBe("");
+			expect(dialog!.style.height).toBe("");
+			expect(Number.parseFloat(dialog!.style.top)).toBeLessThan(680);
+
+			// Clicking the trigger starts the reverse spring morph back to the pill rect.
+			await act(async () => {
+				flushSync(() => button!.click());
+			});
+			expect(dialog!.classList.contains("mpstats-pop--closing")).toBe(true);
+			expect(dialog!.getAttribute("data-morph-state")).toBe("closing");
+			expect(button!.getAttribute("data-pill-ghost")).toBe("true");
+
+			// Once the closing spring lands on the pill, the portal unmounts and the in-place pill reappears.
+			await act(async () => {
+				await new Promise(resolve => setTimeout(resolve, 480));
 			});
 			expect(doc.querySelector(".mpstats-pop")).toBeNull();
+			expect(button!.getAttribute("data-pill-ghost")).toBeNull();
 		} finally {
+			await unmount(root);
+		}
+	});
+
+	it("auto-closes an open popover when the user clicks the other pill (mutual exclusion)", async () => {
+		const { container, root } = await mountStats([{ kind: "value", value: validResponse }]);
+		try {
+			const activityBtn = container.querySelector('[data-composer-stat="activity"] button');
+			const usageBtn = container.querySelector('[data-composer-stat="usage"] button');
+			expect(activityBtn).not.toBeNull();
+			expect(usageBtn).not.toBeNull();
+
+			// Open usage popover first.
+			await act(async () => {
+				flushSync(() => usageBtn!.click());
+			});
+			expect(usageBtn!.getAttribute("aria-expanded")).toBe("true");
+			expect(activityBtn!.getAttribute("aria-expanded")).toBe("false");
+
+			// Simulate real user interaction on activity pill: pointerdown followed by click.
+			await act(async () => {
+				activityBtn!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+				flushSync(() => activityBtn!.click());
+			});
+			expect(usageBtn!.getAttribute("aria-expanded")).toBe("false");
+			expect(activityBtn!.getAttribute("aria-expanded")).toBe("true");
+
+			await act(async () => {
+				await new Promise(resolve => setTimeout(resolve, 480));
+			});
+			const openDialogs = Array.from(doc.querySelectorAll(".mpstats-pop"));
+			expect(openDialogs).toHaveLength(1);
+			expect(openDialogs[0]?.getAttribute("aria-label")).toContain("1 轮 · 2 步");
+		} finally {
+			await unmount(root);
+		}
+	});
+
+	it("skips spring frames cleanly when gui-motion-off is active", async () => {
+		const htmlEl = doc.documentElement;
+		htmlEl.classList.add("gui-motion-off");
+		const { container, root } = await mountStats([{ kind: "value", value: validResponse }]);
+		try {
+			const button = container.querySelector('[data-composer-stat="usage"] button');
+			await act(async () => {
+				flushSync(() => button!.click());
+			});
+			const dialog = doc.querySelector(".mpstats-pop");
+			expect(dialog).not.toBeNull();
+			expect(dialog!.getAttribute("data-morph-state")).toBe("open");
+
+			await act(async () => {
+				flushSync(() => button!.click());
+			});
+			expect(doc.querySelector(".mpstats-pop")).toBeNull();
+			expect(button!.getAttribute("data-pill-ghost")).toBeNull();
+		} finally {
+			htmlEl.classList.remove("gui-motion-off");
 			await unmount(root);
 		}
 	});

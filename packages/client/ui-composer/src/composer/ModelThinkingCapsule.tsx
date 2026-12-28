@@ -89,7 +89,9 @@ export function ModelThinkingCapsule({
 					onToggle: (next: boolean) => modes.setPrewalk(next),
 				}
 			: orchestratorDraft;
-	const orchestratorArmed = Boolean(orchestratorControl?.armed);
+	const activeModelRef = currentModelId ?? presetModelId ?? null;
+	const isLocalAcpModel = Boolean(activeModelRef?.startsWith("local/"));
+	const orchestratorArmed = !isLocalAcpModel && Boolean(orchestratorControl?.armed);
 	const orchestratorTarget = orchestratorControl?.targetLabel ?? null;
 	const trailing =
 		orchestratorArmed || onSetThinking ? (

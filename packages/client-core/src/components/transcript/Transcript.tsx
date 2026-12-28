@@ -138,6 +138,7 @@ import {
 	ToolRunLine,
 	type TranscriptNodeInjection,
 	TtsrBlock,
+	type TurnModelUsageBreakdown,
 	transcriptNodeKind,
 	UserMsgContent,
 } from "./transcript-content";
@@ -1486,6 +1487,8 @@ interface EntryRowProps {
 	errorAttempt?: number;
 	/** Session thinking level — work-timer `model · level` badge. */
 	thinkingLevel?: string;
+	/** Multi-model breakdown when an orchestrated round ran >= 2 distinct models. */
+	roundModels?: readonly TurnModelUsageBreakdown[];
 	onQuote?(text: string, messageId?: string): void;
 	onJumpToMessage?(messageId: string): void;
 	onEdit?(messageId: string, text: string): void;
@@ -2213,6 +2216,7 @@ const EntryRow = memo(function EntryRow({
 	presented,
 	sources,
 	thinkingLevel,
+	roundModels,
 	onQuote,
 	onJumpToMessage,
 	onEdit,
@@ -2425,6 +2429,7 @@ const EntryRow = memo(function EntryRow({
 									presented={presented}
 									sources={sources}
 									thinkingLevel={thinkingLevel}
+									roundModels={roundModels}
 									onPreviewImage={onPreviewImage}
 									renderMcpApp={renderMcpApp}
 									errorAttempt={errorAttempt}
@@ -4858,6 +4863,33 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			entry.message.stopReason === "toolUse";
 		const usageHere =
 			isAssistantMessage && !inFlightToolStep && (usageAnchorRows.has(absIdx) || absIdx === lastAssistantIdx);
+		// Aggregate per-model steps & tokens across the round when >= 2 models
+		// participated (Orchestrator Planner ⇄ Executor relay).
+		let roundModels: TurnModelUsageBreakdown[] | undefined;
+		if (usageHere) {
+			const byModel = new Map<string, TurnModelUsageBreakdown>();
+			const scanStart = turnStartIdx ?? 0;
+			for (let scanIdx = scanStart; scanIdx <= absIdx; scanIdx++) {
+				const candidate = entries[scanIdx];
+				if (candidate?.type !== "message" || candidate.message.role !== "assistant") continue;
+				const modelName = candidate.message.model?.trim();
+				if (!modelName) continue;
+				const providerName = candidate.message.provider?.trim() || undefined;
+				const key = `${providerName ?? ""}\0${modelName}`;
+				const u = candidate.message.usage;
+				const stepTokens = (u?.input ?? 0) + (u?.cacheRead ?? 0) + (u?.cacheWrite ?? 0) + (u?.output ?? 0);
+				const existing = byModel.get(key);
+				if (existing) {
+					existing.steps += 1;
+					existing.totalTokens += stepTokens;
+				} else {
+					byModel.set(key, { provider: providerName, model: modelName, steps: 1, totalTokens: stepTokens });
+				}
+			}
+			if (byModel.size > 1) {
+				roundModels = [...byModel.values()];
+			}
+		}
 		// A folded turn's avatar lives on its fold row (see renderRows); entries
 		// never carry it, so the header row and the orb cannot drift apart.
 		const rowOwnsOrb =
@@ -5026,6 +5058,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 							roomChainPrev={roomChainPrev}
 							roomChainNext={roomChainNext}
 							thinkingLevel={thinkingLevel}
+							roundModels={roundModels}
 							streamingLast={streamingLast}
 							disableReplyGuide={disableReplyGuide}
 							working={working}

@@ -92,6 +92,7 @@ export const transcript = {
 	"transcript.usageGroupOutput": "输出",
 	"transcript.usageGroupSpeed": "耗时与速度",
 	"transcript.usageGroupModel": "模型与提供方",
+	"transcript.usageOrchestratorModels": "编排 · {count}",
 	"transcript.usageDuration": "耗时",
 	"transcript.usageFirstToken": "首 token",
 	"transcript.usageSpeedLabel": "生成速度",

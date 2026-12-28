@@ -42,6 +42,12 @@ function rpcStub(options: {
 					return { entries: [], truncated: false } as T;
 				case "artifact.list":
 					return { artifacts: [] } as T;
+				case "fs.readBytes":
+					return {
+						base64: btoa("hello preview\n"),
+						size: 14,
+						mime: "text/plain",
+					} as T;
 				default:
 					throw new Error(`unexpected RPC: ${method}`);
 			}
@@ -68,16 +74,17 @@ function page(
 	rpc: { request<T = unknown>(method: string, params?: unknown): Promise<T> },
 	sessionId: string,
 	cwd: string,
+	target: string | null = null,
 ) {
 	return createElement(FileWorkspacePage, {
 		rpc: rpc as never,
 		cwd,
 		sessionId,
 		panelTab: {
-			id: "files::",
+			id: target ? `files::${target}` : "files::",
 			surface: "files",
-			target: null,
-			label: "Files",
+			target,
+			label: target ? (target.split(/[\\/]/).pop() ?? target) : "Files",
 			readOnly: false,
 		},
 		fileWorkspace: host(),
@@ -158,5 +165,39 @@ describe("file workspace roots", () => {
 		});
 		const { container } = await mount(page(rpc, "s1", "/work/only"));
 		expect(container.querySelector<HTMLButtonElement>("button.gui-filepane-path-root") === null).toBe(true);
+	});
+
+	it("previews absolute paths outside cwd and strips leading slash before Windows drive letters", async () => {
+		const win = window as unknown as { happyDOM?: { setURL(url: string): void } };
+		win.happyDOM?.setURL("http://localhost:5173/");
+		const calls: Recorded[] = [];
+		const rpc = rpcStub({
+			directories: { s1: [{ path: "D:\\Projects", primary: true, exists: true }] },
+			calls,
+		});
+		const { container, root } = await mount(
+			page(
+				rpc,
+				"s1",
+				"D:\\Projects",
+				"/D:/Projects/Agents/MusePi/apps/desktop/scripts/gui-probe-scenarios/model-menu-thinking-ladder.tsx",
+			),
+		);
+		const firstRead = calls.find(call => call.method === "fs.readBytes");
+		expect((firstRead?.params as { path?: string } | undefined)?.path).toBe(
+			"D:/Projects/Agents/MusePi/apps/desktop/scripts/gui-probe-scenarios/model-menu-thinking-ladder.tsx",
+		);
+		expect(container.querySelector(".gui-filepane-preview")).not.toBeNull();
+
+		calls.length = 0;
+		await act(async () =>
+			root.render(page(rpc, "s1", "D:\\Projects", "/C:/Users/universe/.musepi/agent/models.yml")),
+		);
+		await flush();
+		const externalRead = calls.find(call => call.method === "fs.readBytes");
+		expect((externalRead?.params as { path?: string } | undefined)?.path).toBe(
+			"C:/Users/universe/.musepi/agent/models.yml",
+		);
+		expect(container.querySelector(".gui-filepane-preview")).not.toBeNull();
 	});
 });

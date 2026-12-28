@@ -15,11 +15,29 @@
 
 /* ============================================================================
    1. AMBIENT RECEDING — peripheral chrome gracefully yields during deep focus
-   ============================================================================ */
+   ============================================================================
+   Scope strictly to ACTIVE, DOCKED, VISIBLE panes. Collapsed left panels stay
+   mounted under `.gui-side-keeper[data-peek="true"]` with full card geometry
+   and `opacity: 0` (and inactive sibling panes also hide via `opacity: 0`);
+   a broad `.gui-side-keeper > .gui-pane-side` selector here outranks
+   `gui-side-panel.css` and would force `opacity: 0.52/0.68` onto the hidden
+   pane, resurfacing a ghost card over the chat while typing or streaming. */
 :root[data-ambient-receding="on"] .gui-rail,
-:root[data-ambient-receding="on"] .gui-side-keeper > .gui-pane-side,
-:root[data-ambient-receding="on"] [data-contributed-panel] > .gui-pane-side,
-:root[data-ambient-receding="on"] .gui-pane-right--inner:not(.gui-pane-right--maximized),
+:root[data-ambient-receding="on"]
+	.gui-side-keeper:not([data-peek="true"])[data-panel="home"]
+	> .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot):not(.gui-contributed-slot):not(.gui-pane-side--collapsed),
+:root[data-ambient-receding="on"]
+	.gui-side-keeper:not([data-peek="true"])[data-panel="scheduled"]
+	> .gui-scheduled-slot:not(.gui-pane-side--collapsed),
+:root[data-ambient-receding="on"]
+	.gui-side-keeper:not([data-peek="true"])[data-panel="capability"]
+	> .gui-capability-slot:not(.gui-pane-side--collapsed),
+:root[data-ambient-receding="on"]
+	.gui-side-keeper:not([data-peek="true"])[data-panel]
+	> [data-contributed-panel][data-promoted="true"]
+	> .gui-pane-side:not(.gui-pane-side--collapsed),
+:root[data-ambient-receding="on"]
+	.gui-pane-right--inner:not(.gui-pane-right--maximized):not(.gui-pane-right--inner--closed):not(.gui-pane-right--collapsed),
 :root[data-ambient-receding="on"] .gui-right-rail {
 	transition:
 		opacity 520ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -28,18 +46,42 @@
 }
 
 :root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-rail,
-:root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-side-keeper > .gui-pane-side,
-:root[data-ambient-receding="on"][data-focus-mode="typing"] [data-contributed-panel] > .gui-pane-side,
-:root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-pane-right--inner:not(.gui-pane-right--maximized),
+:root[data-ambient-receding="on"][data-focus-mode="typing"]
+	.gui-side-keeper:not([data-peek="true"])[data-panel="home"]
+	> .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot):not(.gui-contributed-slot):not(.gui-pane-side--collapsed),
+:root[data-ambient-receding="on"][data-focus-mode="typing"]
+	.gui-side-keeper:not([data-peek="true"])[data-panel="scheduled"]
+	> .gui-scheduled-slot:not(.gui-pane-side--collapsed),
+:root[data-ambient-receding="on"][data-focus-mode="typing"]
+	.gui-side-keeper:not([data-peek="true"])[data-panel="capability"]
+	> .gui-capability-slot:not(.gui-pane-side--collapsed),
+:root[data-ambient-receding="on"][data-focus-mode="typing"]
+	.gui-side-keeper:not([data-peek="true"])[data-panel]
+	> [data-contributed-panel][data-promoted="true"]
+	> .gui-pane-side:not(.gui-pane-side--collapsed),
+:root[data-ambient-receding="on"][data-focus-mode="typing"]
+	.gui-pane-right--inner:not(.gui-pane-right--maximized):not(.gui-pane-right--inner--closed):not(.gui-pane-right--collapsed),
 :root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-right-rail {
 	opacity: 0.52;
 	filter: saturate(0.45);
 }
 
 :root[data-ambient-receding="on"][data-focus-mode="streaming"] .gui-rail,
-:root[data-ambient-receding="on"][data-focus-mode="streaming"] .gui-side-keeper > .gui-pane-side,
-:root[data-ambient-receding="on"][data-focus-mode="streaming"] [data-contributed-panel] > .gui-pane-side,
-:root[data-ambient-receding="on"][data-focus-mode="streaming"] .gui-pane-right--inner:not(.gui-pane-right--maximized),
+:root[data-ambient-receding="on"][data-focus-mode="streaming"]
+	.gui-side-keeper:not([data-peek="true"])[data-panel="home"]
+	> .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot):not(.gui-contributed-slot):not(.gui-pane-side--collapsed),
+:root[data-ambient-receding="on"][data-focus-mode="streaming"]
+	.gui-side-keeper:not([data-peek="true"])[data-panel="scheduled"]
+	> .gui-scheduled-slot:not(.gui-pane-side--collapsed),
+:root[data-ambient-receding="on"][data-focus-mode="streaming"]
+	.gui-side-keeper:not([data-peek="true"])[data-panel="capability"]
+	> .gui-capability-slot:not(.gui-pane-side--collapsed),
+:root[data-ambient-receding="on"][data-focus-mode="streaming"]
+	.gui-side-keeper:not([data-peek="true"])[data-panel]
+	> [data-contributed-panel][data-promoted="true"]
+	> .gui-pane-side:not(.gui-pane-side--collapsed),
+:root[data-ambient-receding="on"][data-focus-mode="streaming"]
+	.gui-pane-right--inner:not(.gui-pane-right--maximized):not(.gui-pane-right--inner--closed):not(.gui-pane-right--collapsed),
 :root[data-ambient-receding="on"][data-focus-mode="streaming"] .gui-right-rail {
 	opacity: 0.68;
 	filter: saturate(0.65);
@@ -56,16 +98,53 @@
 /* Instant wake on hover or keyboard focus inside any receded pane */
 :root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-rail:hover,
 :root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-rail:focus-within,
-:root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-side-keeper > .gui-pane-side:hover,
-:root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-side-keeper > .gui-pane-side:focus-within,
-:root[data-ambient-receding="on"][data-focus-mode="typing"] [data-contributed-panel] > .gui-pane-side:hover,
-:root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-pane-right--inner:not(.gui-pane-right--maximized):hover,
-:root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-pane-right--inner:not(.gui-pane-right--maximized):focus-within,
+:root[data-ambient-receding="on"][data-focus-mode="typing"]
+	.gui-side-keeper:not([data-peek="true"])[data-panel="home"]
+	> .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot):not(.gui-contributed-slot):not(.gui-pane-side--collapsed):hover,
+:root[data-ambient-receding="on"][data-focus-mode="typing"]
+	.gui-side-keeper:not([data-peek="true"])[data-panel="home"]
+	> .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot):not(.gui-contributed-slot):not(.gui-pane-side--collapsed):focus-within,
+:root[data-ambient-receding="on"][data-focus-mode="typing"]
+	.gui-side-keeper:not([data-peek="true"])[data-panel="scheduled"]
+	> .gui-scheduled-slot:not(.gui-pane-side--collapsed):hover,
+:root[data-ambient-receding="on"][data-focus-mode="typing"]
+	.gui-side-keeper:not([data-peek="true"])[data-panel="scheduled"]
+	> .gui-scheduled-slot:not(.gui-pane-side--collapsed):focus-within,
+:root[data-ambient-receding="on"][data-focus-mode="typing"]
+	.gui-side-keeper:not([data-peek="true"])[data-panel="capability"]
+	> .gui-capability-slot:not(.gui-pane-side--collapsed):hover,
+:root[data-ambient-receding="on"][data-focus-mode="typing"]
+	.gui-side-keeper:not([data-peek="true"])[data-panel="capability"]
+	> .gui-capability-slot:not(.gui-pane-side--collapsed):focus-within,
+:root[data-ambient-receding="on"][data-focus-mode="typing"]
+	.gui-side-keeper:not([data-peek="true"])[data-panel]
+	> [data-contributed-panel][data-promoted="true"]
+	> .gui-pane-side:not(.gui-pane-side--collapsed):hover,
+:root[data-ambient-receding="on"][data-focus-mode="typing"]
+	.gui-side-keeper:not([data-peek="true"])[data-panel]
+	> [data-contributed-panel][data-promoted="true"]
+	> .gui-pane-side:not(.gui-pane-side--collapsed):focus-within,
+:root[data-ambient-receding="on"][data-focus-mode="typing"]
+	.gui-pane-right--inner:not(.gui-pane-right--maximized):not(.gui-pane-right--inner--closed):not(.gui-pane-right--collapsed):hover,
+:root[data-ambient-receding="on"][data-focus-mode="typing"]
+	.gui-pane-right--inner:not(.gui-pane-right--maximized):not(.gui-pane-right--inner--closed):not(.gui-pane-right--collapsed):focus-within,
 :root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-right-rail:hover,
 :root[data-ambient-receding="on"][data-focus-mode="streaming"] .gui-rail:hover,
-:root[data-ambient-receding="on"][data-focus-mode="streaming"] .gui-side-keeper > .gui-pane-side:hover,
-:root[data-ambient-receding="on"][data-focus-mode="streaming"] [data-contributed-panel] > .gui-pane-side:hover,
-:root[data-ambient-receding="on"][data-focus-mode="streaming"] .gui-pane-right--inner:not(.gui-pane-right--maximized):hover,
+:root[data-ambient-receding="on"][data-focus-mode="streaming"]
+	.gui-side-keeper:not([data-peek="true"])[data-panel="home"]
+	> .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot):not(.gui-contributed-slot):not(.gui-pane-side--collapsed):hover,
+:root[data-ambient-receding="on"][data-focus-mode="streaming"]
+	.gui-side-keeper:not([data-peek="true"])[data-panel="scheduled"]
+	> .gui-scheduled-slot:not(.gui-pane-side--collapsed):hover,
+:root[data-ambient-receding="on"][data-focus-mode="streaming"]
+	.gui-side-keeper:not([data-peek="true"])[data-panel="capability"]
+	> .gui-capability-slot:not(.gui-pane-side--collapsed):hover,
+:root[data-ambient-receding="on"][data-focus-mode="streaming"]
+	.gui-side-keeper:not([data-peek="true"])[data-panel]
+	> [data-contributed-panel][data-promoted="true"]
+	> .gui-pane-side:not(.gui-pane-side--collapsed):hover,
+:root[data-ambient-receding="on"][data-focus-mode="streaming"]
+	.gui-pane-right--inner:not(.gui-pane-right--maximized):not(.gui-pane-right--inner--closed):not(.gui-pane-right--collapsed):hover,
 :root[data-ambient-receding="on"][data-focus-mode="streaming"] .gui-right-rail:hover {
 	opacity: 1;
 	filter: none;
@@ -284,16 +363,44 @@
 		animation: none !important;
 	}
 	:root[data-ambient-receding="on"] .gui-rail,
-	:root[data-ambient-receding="on"] .gui-side-keeper > .gui-pane-side,
-	:root[data-ambient-receding="on"] .gui-pane-right--inner:not(.gui-pane-right--maximized) {
+	:root[data-ambient-receding="on"]
+		.gui-side-keeper:not([data-peek="true"])[data-panel="home"]
+		> .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot):not(.gui-contributed-slot):not(.gui-pane-side--collapsed),
+	:root[data-ambient-receding="on"]
+		.gui-side-keeper:not([data-peek="true"])[data-panel="scheduled"]
+		> .gui-scheduled-slot:not(.gui-pane-side--collapsed),
+	:root[data-ambient-receding="on"]
+		.gui-side-keeper:not([data-peek="true"])[data-panel="capability"]
+		> .gui-capability-slot:not(.gui-pane-side--collapsed),
+	:root[data-ambient-receding="on"]
+		.gui-side-keeper:not([data-peek="true"])[data-panel]
+		> [data-contributed-panel][data-promoted="true"]
+		> .gui-pane-side:not(.gui-pane-side--collapsed),
+	:root[data-ambient-receding="on"]
+		.gui-pane-right--inner:not(.gui-pane-right--maximized):not(.gui-pane-right--inner--closed):not(.gui-pane-right--collapsed),
+	:root[data-ambient-receding="on"] .gui-right-rail {
 		transition: none !important;
 	}
 }
 
 @media (prefers-contrast: more) {
 	:root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-rail,
-	:root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-side-keeper > .gui-pane-side,
-	:root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-pane-right--inner:not(.gui-pane-right--maximized) {
+	:root[data-ambient-receding="on"][data-focus-mode="typing"]
+		.gui-side-keeper:not([data-peek="true"])[data-panel="home"]
+		> .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot):not(.gui-contributed-slot):not(.gui-pane-side--collapsed),
+	:root[data-ambient-receding="on"][data-focus-mode="typing"]
+		.gui-side-keeper:not([data-peek="true"])[data-panel="scheduled"]
+		> .gui-scheduled-slot:not(.gui-pane-side--collapsed),
+	:root[data-ambient-receding="on"][data-focus-mode="typing"]
+		.gui-side-keeper:not([data-peek="true"])[data-panel="capability"]
+		> .gui-capability-slot:not(.gui-pane-side--collapsed),
+	:root[data-ambient-receding="on"][data-focus-mode="typing"]
+		.gui-side-keeper:not([data-peek="true"])[data-panel]
+		> [data-contributed-panel][data-promoted="true"]
+		> .gui-pane-side:not(.gui-pane-side--collapsed),
+	:root[data-ambient-receding="on"][data-focus-mode="typing"]
+		.gui-pane-right--inner:not(.gui-pane-right--maximized):not(.gui-pane-right--inner--closed):not(.gui-pane-right--collapsed),
+	:root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-right-rail {
 		opacity: 0.85;
 		filter: none;
 	}

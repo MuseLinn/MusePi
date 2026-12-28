@@ -124,6 +124,11 @@ button.mpstats-pill:active {
 	transform: scale(0.97);
 }
 
+button.mpstats-pill--ghost {
+	opacity: 0;
+	transition: none;
+}
+
 .mpstats-pill-label {
 	display: inline-flex;
 	align-items: center;
@@ -134,45 +139,54 @@ button.mpstats-pill:active {
 	opacity: 0.45;
 }
 
-/* ── 弹窗（Detailed 模式点击胶囊后展开）────────────────────────────
- * 固定定位，JS 量出锚点后写 inline left/top；玻璃浮层与药丸同材质族。 */
+/* ── 弹窗（Detailed 模式点击胶囊后双向弹簧形变）──────────────────────
+ * 固定定位，由 JS 弹簧插值 left/top/width/height/border-radius，
+ * 从原位胶囊平滑生长为浮窗并可反向缩回；原位胶囊切为 ghost 占位。 */
 .mpstats-pop {
 	position: fixed;
-	min-width: 210px;
-	padding: 10px 12px;
-	border-radius: var(--radius-lg, 12px);
+	min-width: 24px;
+	box-sizing: border-box;
+	overflow: hidden;
+	border-radius: var(--radius-2xl);
 	background: var(--glass-bg-strong, var(--glass-bg));
 	-webkit-backdrop-filter: blur(calc(var(--gui-glass-blur) * 1.6)) saturate(var(--gui-glass-saturate));
 	backdrop-filter: blur(calc(var(--gui-glass-blur) * 1.6)) saturate(var(--gui-glass-saturate));
 	box-shadow:
 		inset 0 1px 0 var(--glass-edge-hi),
+		inset 0 -1px 0 var(--glass-edge-lo),
 		0 12px 32px oklch(0 0 0 / 30%);
 	color: var(--color-text);
 	font-size: 12px;
 	line-height: 1.5;
 	z-index: 90;
+	will-change: left, top, width, height, border-radius;
+}
+
+.mpstats-pop--closing {
+	pointer-events: none;
+}
+
+.mpstats-pop-echo {
+	position: absolute;
+	inset: 0;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 5px;
+	padding: 0 10px;
+	font-size: clamp(10px, var(--ui-font-size-2xs, 11px), 13px);
+	line-height: 1;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text-muted);
+	pointer-events: none;
 }
 
 .mpstats-pop-motion {
-	animation: mpstats-pop-in 140ms var(--spring-liquid, ease-out);
-}
-
-.mpstats-pop--closing .mpstats-pop-motion {
-	animation: mpstats-pop-out 140ms ease-in forwards;
-}
-
-@keyframes mpstats-pop-in {
-	from {
-		opacity: 0;
-		transform: translateY(4px) scale(0.98);
-	}
-}
-
-@keyframes mpstats-pop-out {
-	to {
-		opacity: 0;
-		transform: translateY(4px) scale(0.98);
-	}
+	min-width: 210px;
+	width: max-content;
+	padding: 10px 12px;
+	box-sizing: border-box;
 }
 
 .mpstats-pop-title {

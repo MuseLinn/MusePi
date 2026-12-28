@@ -270,6 +270,8 @@ function stripLocation(raw: string): { path: string; line: number | null; endLin
 
 function normalizeSlashPath(path: string): { path: string; isDir: boolean } {
 	let normalized = path.replace(/\\/g, "/");
+	// Strip a URL-style leading slash before a Windows drive letter (`/D:/...` → `D:/...`).
+	if (/^\/[A-Za-z]:\//.test(normalized)) normalized = normalized.slice(1);
 	const isDir = normalized.endsWith("/") && normalized !== "/" && !/^[A-Za-z]:\/$/.test(normalized);
 	if (isDir) normalized = normalized.replace(/\/+$/, "");
 	return { path: normalized, isDir };

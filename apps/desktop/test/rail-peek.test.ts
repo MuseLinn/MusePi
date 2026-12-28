@@ -241,4 +241,21 @@ describe("peek card geometry", () => {
 		// An absolute card needs its own layer to paint over the chat column.
 		expect(rule).toContain("z-index:");
 	});
+
+	test("peek-open reveals built-in panes (home/scheduled/capability) as well as promoted contributed panes", () => {
+		const start = sheet.indexOf('.gui-side-keeper[data-peek="true"][data-peek-open="true"][data-panel="home"]');
+		expect(start).toBeGreaterThan(-1);
+		const open = sheet.indexOf("{", start);
+		const close = sheet.indexOf("}", open);
+		const header = sheet.slice(start, open);
+		const body = sheet.slice(open, close);
+		expect(header).toContain('[data-panel="home"]');
+		expect(header).toContain('[data-panel="scheduled"] > .gui-scheduled-slot');
+		expect(header).toContain('[data-panel="capability"] > .gui-capability-slot');
+		expect(header).toContain('[data-peek-open="true"] > [data-contributed-panel][data-promoted="true"]');
+		expect(body).toContain("opacity: 1;");
+		expect(body).toContain("transform: translateX(0);");
+		expect(body).toContain("pointer-events: auto;");
+		expect(body).toContain("content-visibility: visible;");
+	});
 });

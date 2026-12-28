@@ -911,8 +911,14 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 				</div>
 			</div>
 
-			{/* Sticky floating mini live-preview: stays compact by default, auto-peeks on visual changes. */}
-			{heroOutOfView && (
+			{/* Zero-height sticky overlay dock: keeps scrollHeight invariant across
+			 * appear/disappear and expand/collapse while Reveal drives the body. */}
+			<div
+				className={`gui-appearance-sticky-dock${heroOutOfView ? " gui-appearance-sticky-dock--visible" : ""}`}
+				data-visible={heroOutOfView ? "true" : "false"}
+				aria-hidden={!heroOutOfView}
+				inert={!heroOutOfView}
+			>
 				<div
 					className={`gui-appearance-sticky-preview gui-liquid-glass gui-pane-thick${stickyCollapsed ? " gui-appearance-sticky-preview--collapsed" : ""}${stickyPeeking ? " gui-appearance-sticky-preview--peeking" : ""}`}
 					onMouseEnter={() => {
@@ -966,7 +972,7 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 							</button>
 						</div>
 					</div>
-					{!stickyCollapsed && (
+					<Reveal open={!stickyCollapsed} className="gui-appearance-sticky-reveal">
 						<div className="gui-appearance-sticky-canvas" inert>
 							<MockConversationPreview
 								showAvatars={showAvatars}
@@ -975,9 +981,9 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 								inputStyle={composerInputStyle}
 							/>
 						</div>
-					)}
+					</Reveal>
 				</div>
-			)}
+			</div>
 
 			{/* ── 主题 — the palette first: scheme, preset and accent. ── */}
 			<div className="gui-settings-section">
