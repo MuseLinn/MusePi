@@ -200,6 +200,7 @@ export interface LocalSessionDriver {
 	/** Fail-closed host guard mode reported by the driver (`null` = pending/unanswered). */
 	readonly permissionGuardMode?: NormalizedApprovalMode | null | undefined;
 	readonly availableModels?: Array<{ id: string; label: string }>;
+	readonly initialModelId?: string;
 	readonly currentModelId?: string;
 	readonly availableModes?: Array<{ id: string; label: string; description?: string }>;
 	readonly currentModeId?: string;
@@ -1117,13 +1118,16 @@ function liveDriversForSession(sessionId: string): LiveDriver[] {
 	return out;
 }
 
-/** Push a changed model to an already-running local session driver. */
-export async function updateLocalSessionModel(sessionId: string, modelId: string): Promise<boolean> {
+/** Push a changed model (or reset to the session's initial CLI default when
+ *  `modelId` is undefined) to an already-running local session driver. */
+export async function updateLocalSessionModel(sessionId: string, modelId: string | undefined): Promise<boolean> {
 	let applied = false;
 	for (const live of liveDriversForSession(sessionId)) {
 		if (typeof live.driver.setModel !== "function") continue;
+		const targetModel = modelId?.trim() || live.driver.initialModelId?.trim();
+		if (!targetModel) continue;
 		try {
-			if (await live.driver.setModel(modelId)) applied = true;
+			if (await live.driver.setModel(targetModel)) applied = true;
 		} catch {
 			// Best-effort live update
 		}

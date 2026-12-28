@@ -48,6 +48,8 @@ export interface BotChoiceOption {
 	/** Exactly what choosing this row writes into the identity. */
 	value: string;
 	label: string;
+	/** Optional closed-trigger text override (e.g. engine + detected default model). */
+	triggerLabel?: string;
 	/** One-line consequence under the label (fixed-enum pickers only). */
 	description?: string;
 	/** Section header above the row, e.g. a provider's display name. */
@@ -383,26 +385,35 @@ export function BotChoicePicker({
 	const storedLabel = useMemo(() => {
 		if (railMode && categories) {
 			for (const item of categories) {
-				// A local CLI-default binding keeps showing the engine name on the
-				// trigger (the category label), not the long "Engine default" copy.
-				if (item.kind === "local" && item.id === value) return item.label;
+				// A local CLI-default binding shows `Engine · DefaultModel` when
+				// the default model is known, else the engine name (category label).
+				if (item.kind === "local" && item.id === value) {
+					const matched = item.options.find(opt => opt.value === value);
+					return matched?.triggerLabel ?? item.label;
+				}
 				for (const option of item.options) {
-					if (option.value === value) return option.label;
+					if (option.value === value) return option.triggerLabel ?? option.label;
 					const child = option.children?.find(candidate => candidate.value === value);
-					if (child) return child.value === `local:${option.value}` ? option.label : child.label;
+					if (child) {
+						if (child.triggerLabel) return child.triggerLabel;
+						return child.value === `local:${option.value}` ? option.label : child.label;
+					}
 				}
 			}
 			return value;
 		}
 		const direct = options.find(option => option.value === value);
-		if (direct) return direct.label;
+		if (direct) return direct.triggerLabel ?? direct.label;
 		// An enumerated model child (`local:<engine>/<model>`) names the trigger
 		// by the model's own label, not the raw stored route. The CLI-default
 		// fallback child (`local:<engine>` with no model) names it by the
-		// engine instead — "CLI default" alone hides which CLI is bound.
+		// engine (plus detected default model when known).
 		for (const option of options) {
 			const child = option.children?.find(candidate => candidate.value === value);
-			if (child) return child.value === `local:${option.value}` ? option.label : child.label;
+			if (child) {
+				if (child.triggerLabel) return child.triggerLabel;
+				return child.value === `local:${option.value}` ? option.label : child.label;
+			}
 		}
 		return value;
 	}, [categories, options, railMode, value]);
@@ -977,6 +988,8 @@ export interface LocalEngineRowView {
 	 *  for codex routing groups); plain strings from older daemons read
 	 *  as id==label. */
 	models?: Array<string | { id: string; label?: string }>;
+	/** Default model configured or advertised by this CLI, when detectable. */
+	defaultModel?: { id: string; label?: string };
 	modelsSource?: string;
 	/** The engine declares a listing source (command or config) whose probe
 	 *  may still be retried when a cached row arrived with no models. */
@@ -1108,11 +1121,17 @@ export function localEngineOptions(rows: readonly LocalEngineRowView[], labels: 
 						: labels.loginUnknown,
 		};
 	};
-	const defaultChild = (row: LocalEngineRowView, hasModels: boolean): BotChoiceOption => ({
-		value: `local:${row.id}`,
-		label: labels.defaultModel ?? "Engine default (CLI default)",
-		...(hasModels ? {} : { description: labels.defaultSource }),
-	});
+	const defaultChild = (row: LocalEngineRowView, hasModels: boolean): BotChoiceOption => {
+		const baseLabel = labels.defaultModel ?? "Engine default (CLI default)";
+		const resolvedDefault = localEngineDefaultModelLabel(row);
+		const engineLabel = row.profileName ?? row.name;
+		return {
+			value: `local:${row.id}`,
+			label: inheritLabel(baseLabel, resolvedDefault),
+			...(resolvedDefault ? { triggerLabel: `${engineLabel} · ${resolvedDefault}` } : {}),
+			...(hasModels ? {} : { description: labels.defaultSource }),
+		};
+	};
 	const modelChildren = (row: LocalEngineRowView, includeDefault: boolean): BotChoiceOption[] => {
 		const models = row.models ?? [];
 		const children: BotChoiceOption[] = [];
@@ -1444,6 +1463,33 @@ export function localEngineEffortSelector(route: string | undefined): string {
 	return parts.model ? `local:${parts.engineId}/${parts.model}` : `local:${parts.engineId}`;
 }
 
+/** Display label for a local engine's detected default model, if any. */
+export function localEngineDefaultModelLabel(row: LocalEngineRowView | undefined): string | null {
+	const label = row?.defaultModel?.label?.trim() || row?.defaultModel?.id?.trim() || "";
+	return label || null;
+}
+
+/**
+ * Whether changing a bot's `engine` route requires the engine-switch
+ * confirmation dialog and rolling a fresh conversation part.
+ *
+ * Switching between concrete models inside the SAME local runtime
+ * (`local:opencode/A` -> `local:opencode/B` or `local:opencode` ->
+ * `local:opencode/A`) hot-swaps in place via `updateLocalSessionModel` on the
+ * running session without restarting the process or rolling the part.
+ */
+export function requiresBotEngineSwitch(currentRoute: string | undefined, nextRoute: string | undefined): boolean {
+	const cur = currentRoute?.trim() ?? "";
+	const next = nextRoute?.trim() ?? "";
+	if (cur === next) return false;
+	const curParts = localEngineRouteParts(cur);
+	const nextParts = localEngineRouteParts(next);
+	if (curParts && nextParts && curParts.engineId === nextParts.engineId) {
+		return false;
+	}
+	return true;
+}
+
 function effortLabel(effort: string | undefined): string {
 	const raw = effort?.trim() ?? "";
 	if (!raw) return "";
@@ -1467,7 +1513,8 @@ export function engineSwitchNotes(
 	let modelText: string | undefined;
 	if (local) {
 		const engineName = targetRow?.name?.trim() || local.engineId;
-		const model = local.model ?? labels.localDefault?.trim() ?? "Engine default (CLI default)";
+		const defaultBase = labels.localDefault?.trim() ?? "Engine default (CLI default)";
+		const model = local.model ?? inheritLabel(defaultBase, localEngineDefaultModelLabel(targetRow));
 		const effort = effortLabel(nextEffort);
 		modelText = `${engineName} · ${model}${effort ? ` · ${effort}` : ""}`;
 	} else {
@@ -1534,7 +1581,8 @@ export function engineSwitchSummary(
 	if (local) {
 		const targetRow = rows.find(row => row.id === local.engineId);
 		const engine = cleanSwitchText(targetRow?.name) || local.engineId;
-		const model = local.model ?? (cleanSwitchText(labels.localDefault) || ENGINE_SWITCH_FALLBACKS.localDefault);
+		const defaultBase = cleanSwitchText(labels.localDefault) || ENGINE_SWITCH_FALLBACKS.localDefault;
+		const model = local.model ?? inheritLabel(defaultBase, localEngineDefaultModelLabel(targetRow));
 		const warnings: EngineSwitchSummary["warnings"] = [];
 		const localMcp = cleanSwitchText(labels.localMcp);
 		const signIn = cleanSwitchText(labels.signIn);

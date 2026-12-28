@@ -67,6 +67,7 @@ import {
 	LocalAgentSettingsFooter,
 	localEngineEffortSelector,
 	modelCategoryForRoute,
+	requiresBotEngineSwitch,
 	resolvedDefaultOption,
 	rollPartForEngineSwitch,
 	useLocalEngineRows,
@@ -1345,7 +1346,12 @@ export function BotManagePane({
 				onChange={value => {
 					if (engineTab === "local") {
 						const route = value ? `local:${value.replace(/^local:/, "")}` : "";
-						if (route !== (bot.engine ?? "")) void applyEngineSwitch(route, undefined);
+						if (route === (bot.engine ?? "")) return;
+						if (!requiresBotEngineSwitch(bot.engine, route)) {
+							void writeField({ engine: route || undefined });
+							return;
+						}
+						void applyEngineSwitch(route, undefined);
 						return;
 					}
 					if (bot.engine) {

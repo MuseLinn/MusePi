@@ -122,7 +122,7 @@ export class LocalAgentsService implements DaemonService {
 	#cache: { at: number; rows: LocalAgentRow[] } | null = null;
 	#inflight: Promise<LocalAgentRow[]> | null = null;
 	#detectGen = 0;
-	#effortCache = new Map<string, { at: number; efforts: string[] }>();
+	#effortCache = new Map<string, { at: number; efforts: string[]; defaultModel?: { id: string; label?: string } }>();
 
 	constructor(options: LocalAgentsServiceOptions) {
 		this.#settings = options.settings;
@@ -564,6 +564,13 @@ export class LocalAgentsService implements DaemonService {
 	 * option — callers hide the ladder rather than inventing levels.
 	 */
 	async modelEfforts(selector: string): Promise<string[] | null> {
+		const details = await this.modelDetails(selector);
+		return details ? details.efforts : null;
+	}
+
+	async modelDetails(
+		selector: string,
+	): Promise<{ efforts: string[]; defaultModel?: { id: string; label?: string } } | null> {
 		const raw = selector.trim();
 		if (!raw.startsWith("local:")) return null;
 		const rest = raw.slice("local:".length);
@@ -575,7 +582,12 @@ export class LocalAgentsService implements DaemonService {
 		const cacheKey = `${engineId}\0${model ?? ""}`;
 		const cached = this.#effortCache.get(cacheKey);
 		const now = this.#now();
-		if (cached && now - cached.at < MODEL_EFFORT_CACHE_MS) return cached.efforts;
+		if (cached && now - cached.at < MODEL_EFFORT_CACHE_MS) {
+			return {
+				efforts: cached.efforts,
+				...(cached.defaultModel ? { defaultModel: cached.defaultModel } : {}),
+			};
+		}
 
 		const custom = await this.customList();
 		const customEntry = custom.find(entry => entry.id === engineId);
@@ -620,7 +632,7 @@ export class LocalAgentsService implements DaemonService {
 		// effort protocol yet) — hidden, never fabricated.
 		if (kind !== "acp") return null;
 		const timeoutMs = this.#detectDeps.modelProbeTimeoutMs ?? 15_000;
-		let probed: { efforts: string[] } | null = null;
+		let probed: { efforts: string[]; defaultModel?: { id: string; label?: string } } | null = null;
 		try {
 			const probe = this.#detectDeps.acpCatalogProbe ?? probeAcpCatalog;
 			probed = await probe(spec, { timeoutMs });
@@ -628,8 +640,20 @@ export class LocalAgentsService implements DaemonService {
 			probed = null;
 		}
 		if (!probed) return null;
-		this.#effortCache.set(cacheKey, { at: this.#now(), efforts: probed.efforts });
-		return probed.efforts;
+		const defaultModel = !model ? probed.defaultModel : undefined;
+		this.#effortCache.set(cacheKey, {
+			at: this.#now(),
+			efforts: probed.efforts,
+			...(defaultModel ? { defaultModel } : {}),
+		});
+		if (defaultModel && this.#cache) {
+			const cachedRow = this.#cache.rows.find(row => row.id === engineId);
+			if (cachedRow && !cachedRow.defaultModel) cachedRow.defaultModel = defaultModel;
+		}
+		return {
+			efforts: probed.efforts,
+			...(defaultModel ? { defaultModel } : {}),
+		};
 	}
 }
 

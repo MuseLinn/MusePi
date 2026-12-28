@@ -1637,6 +1637,7 @@ export class DaemonServer {
 				ensureRegistry: () => this.#host.ensureRegistry(),
 				broadcastModelsChanged: () => this.#services.get<EventService>("events").broadcastModelsChanged(),
 				localModelEfforts: selector => this.#services.get<LocalAgentsService>("localAgents").modelEfforts(selector),
+				localModelDetails: selector => this.#services.get<LocalAgentsService>("localAgents").modelDetails(selector),
 			}),
 		);
 		// Provider catalog, OAuth login flow, and credential rows.

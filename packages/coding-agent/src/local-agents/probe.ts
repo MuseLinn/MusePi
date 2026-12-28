@@ -23,6 +23,8 @@ export interface AcpCatalogProbe {
 	models: Array<{ id: string; label: string }>;
 	/** Supported thinking levels, weakest first. Empty = engine offers none. */
 	efforts: string[];
+	/** Default model reported by the engine's initial ACP session, when known. */
+	defaultModel?: { id: string; label?: string };
 }
 
 export interface LocalAgentProbeCapabilities {
@@ -104,6 +106,18 @@ export function acpModelOptions(
 	return models;
 }
 
+function acpDefaultModelId(options: readonly SessionConfigOption[] | null | undefined): string | undefined {
+	const selects = (options ?? []).filter(
+		(option): option is Extract<SessionConfigOption, { type: "select" }> => option.type === "select",
+	);
+	const modelOption =
+		selects.find(option => option.id.toLowerCase() === "model") ??
+		selects.find(option => option.category?.toLowerCase() === "model") ??
+		selects.find(option => option.id.toLowerCase().includes("model"));
+	const current = modelOption?.currentValue?.trim();
+	return current || undefined;
+}
+
 export interface ProbeDriverLike {
 	start(options?: { timeoutMs?: number; skipNewSession?: boolean }): Promise<{
 		sessionId: string;
@@ -114,6 +128,7 @@ export interface ProbeDriverLike {
 	readonly configOptions?: readonly SessionConfigOption[];
 	readonly effortLevels?: string[];
 	readonly availableModels?: Array<{ id: string; label: string }>;
+	readonly currentModelId?: string;
 	readonly availableModes?: Array<{ id: string; label: string; description?: string }>;
 }
 
@@ -151,9 +166,15 @@ export async function probeAcpCatalog(spec: AcpAgentSpec, options: ProbeOptions 
 		const configOptions = driver.configOptions ?? [];
 		const rawEfforts = driver.effortLevels ?? acpEffortLevels(configOptions);
 		const models = driver.availableModels?.length ? driver.availableModels : acpModelOptions(configOptions);
+		const defaultModelId = driver.currentModelId?.trim() || acpDefaultModelId(configOptions);
+		const defaultModelMatch = defaultModelId ? models.find(m => m.id === defaultModelId) : undefined;
+		const defaultModel = defaultModelId
+			? { id: defaultModelId, ...(defaultModelMatch?.label ? { label: defaultModelMatch.label } : {}) }
+			: undefined;
 		return {
 			models,
 			efforts: sortEffortLevels(rawEfforts),
+			...(defaultModel ? { defaultModel } : {}),
 		};
 	} catch {
 		return null;

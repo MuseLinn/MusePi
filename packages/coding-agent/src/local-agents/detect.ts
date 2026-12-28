@@ -106,6 +106,8 @@ export interface LocalAgentDetection {
 	 *  is the picker display (catalog display names, else the id). Absent =
 	 *  nothing enumerable — the picker falls back to a CLI-default row. */
 	models?: Array<{ id: string; label: string }>;
+	/** Default model configured or advertised by this CLI, when detectable. */
+	defaultModel?: { id: string; label?: string };
 	/** Where `models` came from ("config" | "command" | "session"), for the fallback
 	 *  row's source label. Absent with `models`. */
 	modelsSource?: "config" | "command" | "session";
@@ -142,7 +144,11 @@ export interface DetectDeps {
 	acpCatalogProbe?: (
 		spec: { id: string; command: string; args?: readonly string[]; env?: Record<string, string>; model?: string },
 		options: { timeoutMs: number },
-	) => Promise<{ models: Array<{ id: string; label: string }>; efforts: string[] } | null>;
+	) => Promise<{
+		models: Array<{ id: string; label: string }>;
+		efforts: string[];
+		defaultModel?: { id: string; label?: string };
+	} | null>;
 	/** Extra environment merged over the inherited env for spaws in this
 	 *  detection (profile isolation, W338). Absent = inherited env only. */
 	env?: Record<string, string>;
@@ -921,14 +927,51 @@ export function parseModelListing(stdout: string): Array<{ id: string; label: st
  *    (e.g. antigravity's `agy models`); one id per line, deduped.
  *  Anything unreadable yields undefined (the picker falls back to its
  *  CLI-default row and labels the source) — enumeration never throws. */
+function readOpenCodeDefaultModel(
+	home: string,
+	platform: NodeJS.Platform,
+	env: Record<string, string | undefined> | undefined,
+): string | undefined {
+	const dirs: string[] = [];
+	const xdg = env ? envValue(env, "XDG_CONFIG_HOME", platform).trim() : "";
+	if (xdg && isAbsoluteFor(xdg, platform)) dirs.push(path.join(xdg, "opencode"));
+	dirs.push(path.join(home, ".config", "opencode"));
+	const seen = new Set<string>();
+	for (const dir of dirs) {
+		if (seen.has(dir)) continue;
+		seen.add(dir);
+		for (const name of ["opencode.json", "opencode.jsonc"]) {
+			try {
+				const raw = fs.readFileSync(path.join(dir, name), "utf8");
+				const clean = name.endsWith(".jsonc")
+					? raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "")
+					: raw;
+				const parsed = JSON.parse(clean) as Record<string, unknown>;
+				if (typeof parsed.model === "string" && parsed.model.trim()) return parsed.model.trim();
+			} catch {
+				// File missing or unreadable: continue to next candidate.
+			}
+		}
+	}
+	return undefined;
+}
+
 export async function detectEngineModels(
 	engine: LocalAgentEngine,
 	executable: string,
 	deps: DetectDeps & { homeDir?: string } = {},
-): Promise<{ models: Array<{ id: string; label: string }>; source: "config" | "command" | "session" } | undefined> {
+): Promise<
+	| {
+			models: Array<{ id: string; label: string }>;
+			source: "config" | "command" | "session";
+			defaultModel?: { id: string; label?: string };
+	  }
+	| undefined
+> {
 	try {
+		const home = deps.homeDir ?? os.homedir();
+		const platform = deps.platform ?? process.platform;
 		if (engine.kind === "codex") {
-			const home = deps.homeDir ?? os.homedir();
 			// Profile rows carry CODEX_HOME in deps.env: their config lives
 			// in the profile dir, not the global ~/.codex (W338).
 			const codexHome = deps.env?.CODEX_HOME ?? path.join(home, ".codex");
@@ -939,9 +982,10 @@ export async function detectEngineModels(
 			if (providers !== null && typeof providers === "object" && !Array.isArray(providers)) {
 				for (const name of Object.keys(providers)) byId.set(name, name);
 			}
-			if (typeof parsed.model === "string" && parsed.model.trim()) {
-				const id = parsed.model.trim();
-				byId.set(id, id);
+			const configuredDefault =
+				typeof parsed.model === "string" && parsed.model.trim() ? parsed.model.trim() : undefined;
+			if (configuredDefault) {
+				byId.set(configuredDefault, configuredDefault);
 			}
 			const catalogRel = typeof parsed.model_catalog_json === "string" ? parsed.model_catalog_json.trim() : "";
 			if (catalogRel) {
@@ -965,7 +1009,14 @@ export async function detectEngineModels(
 				}
 			}
 			if (byId.size > 0) {
-				return { models: [...byId].map(([id, label]) => ({ id, label })), source: "config" };
+				const defaultModel = configuredDefault
+					? { id: configuredDefault, label: byId.get(configuredDefault) ?? configuredDefault }
+					: undefined;
+				return {
+					models: [...byId].map(([id, label]) => ({ id, label })),
+					source: "config",
+					...(defaultModel ? { defaultModel } : {}),
+				};
 			}
 			return undefined;
 		}
@@ -986,7 +1037,21 @@ export async function detectEngineModels(
 				timeoutMs + 500,
 			);
 			const models = parseModelListing(result?.stdout ?? "");
-			if (models.length > 0) return { models, source: "command" };
+			if (models.length > 0) {
+				const configDefaultId =
+					engine.openCodeAuth === true || engine.id === "opencode"
+						? readOpenCodeDefaultModel(home, platform, deps.env)
+						: undefined;
+				const matched = configDefaultId ? models.find(m => m.id === configDefaultId) : undefined;
+				const defaultModel = configDefaultId
+					? { id: configDefaultId, ...(matched?.label ? { label: matched.label } : {}) }
+					: undefined;
+				return {
+					models,
+					source: "command",
+					...(defaultModel ? { defaultModel } : {}),
+				};
+			}
 			// The listing command failed/timed out/was empty: ask the engine's
 			// own ACP session for the model config option. This works for
 			// OpenCode 2.x and never waits for a bot turn to warm anything up.
@@ -997,7 +1062,11 @@ export async function detectEngineModels(
 				...(engine.args ? { args: engine.args } : {}),
 				...(deps.env ? { env: deps.env } : {}),
 			};
-			let probed: { models: Array<{ id: string; label: string }>; efforts: string[] } | null = null;
+			let probed: {
+				models: Array<{ id: string; label: string }>;
+				efforts: string[];
+				defaultModel?: { id: string; label?: string };
+			} | null = null;
 			try {
 				if (deps.acpCatalogProbe) {
 					probed = await deps.acpCatalogProbe(spec, { timeoutMs: probeTimeoutMs });
@@ -1008,7 +1077,13 @@ export async function detectEngineModels(
 			} catch {
 				probed = null;
 			}
-			if (probed && probed.models.length > 0) return { models: probed.models, source: "session" };
+			if (probed && probed.models.length > 0) {
+				return {
+					models: probed.models,
+					source: "session",
+					...(probed.defaultModel ? { defaultModel: probed.defaultModel } : {}),
+				};
+			}
 		}
 	} catch {
 		return undefined;
@@ -1099,7 +1174,13 @@ export async function detectLocalAgent(engine: LocalAgentEngine, deps: DetectDep
 		...(signIn !== undefined ? { signIn } : {}),
 		...(accountLabel !== "" ? { accountLabel } : {}),
 		...(versionUnknown ? { versionUnknown: true } : {}),
-		...(enumerated ? { models: enumerated.models, modelsSource: enumerated.source } : {}),
+		...(enumerated
+			? {
+					models: enumerated.models,
+					modelsSource: enumerated.source,
+					...(enumerated.defaultModel ? { defaultModel: enumerated.defaultModel } : {}),
+				}
+			: {}),
 		modelsCapable: engine.kind === "codex" || Boolean(engine.modelsArgs?.length),
 	};
 }

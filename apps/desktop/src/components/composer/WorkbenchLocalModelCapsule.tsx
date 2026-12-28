@@ -14,15 +14,32 @@ import { t } from "@musepi/client-core";
 import { foldAcpModelFamilies, splitAcpModelVariant } from "@musepi/client-core/src/lib/acp-model-variants";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import {
+	inheritLabel,
+	localEngineDefaultModelLabel,
+	localEngineEffortSelector,
 	localEngineRouteParts,
 	openLocalAgentSettings,
 	useLocalEngineRows,
 } from "@musepi/client-ui-agents/src/client/model-picker";
+import { useModelLadder } from "@musepi/client-ui-agents/src/client/use-model-ladder";
+import { type ThinkingLevel, ThinkingSection } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
+import { thinkingLabel } from "@musepi/client-ui-settings-form";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SessionEngineResponse } from "./WorkbenchEngineSwitcher";
 import { AcpCheckSvg, AcpChevronSvg, AcpLockSvg, useSessionEngineState } from "./workbench-engine-shared";
 import "../../styles/gui-acp-switcher.css";
+
+const WELCOME_THINKING_STORAGE_KEY = "musepi-gui-welcome-thinking";
+
+function readWelcomeThinking(): string | null {
+	try {
+		const raw = localStorage.getItem(WELCOME_THINKING_STORAGE_KEY)?.trim();
+		return raw && raw !== "auto" ? raw : null;
+	} catch {
+		return null;
+	}
+}
 
 interface ModelOption {
 	id: string;
@@ -57,6 +74,7 @@ export function WorkbenchLocalModelCapsule({
 	const [open, setOpen] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [query, setQuery] = useState("");
+	const [thinkingLevel, setThinkingLevel] = useState<string | null>(() => (sessionId ? null : readWelcomeThinking()));
 	const { activeEngine, localAgent, setInternalEngine, setLocalAgent } = useSessionEngineState(
 		rpc,
 		sessionId,
@@ -91,7 +109,59 @@ export function WorkbenchLocalModelCapsule({
 		if (!open) setQuery("");
 	}, [open]);
 
+	const effortSelector = useMemo(() => localEngineEffortSelector(activeEngine), [activeEngine]);
+	const modelLadder = useModelLadder(isLocal ? rpc : null, effortSelector);
+
+	useEffect(() => {
+		if (!isLocal) return;
+		if (!sessionId) {
+			setThinkingLevel(readWelcomeThinking());
+			return;
+		}
+		let alive = true;
+		void rpc
+			.request<{ level?: string | null }>("session.thinkingInfo", { sessionId })
+			.then(info => {
+				if (!alive) return;
+				const raw = typeof info?.level === "string" ? info.level.trim() : "";
+				setThinkingLevel(raw && raw !== "auto" ? raw : null);
+			})
+			.catch(() => {});
+		return () => {
+			alive = false;
+		};
+	}, [isLocal, rpc, sessionId, activeEngine]);
+
+	const handleThinkingCommit = useCallback(
+		(level: ThinkingLevel | null): void => {
+			const next = level && level !== "auto" ? level : null;
+			setThinkingLevel(next);
+			if (!sessionId) {
+				try {
+					if (next) localStorage.setItem(WELCOME_THINKING_STORAGE_KEY, next);
+					else localStorage.removeItem(WELCOME_THINKING_STORAGE_KEY);
+				} catch {
+					// storage unavailable
+				}
+				return;
+			}
+			void rpc.request("session.setThinkingLevel", { sessionId, thinkingLevel: next }).catch(error => {
+				pushActionToast({
+					kind: "error",
+					message: t("agents.workbenchEngineSwitchFailed"),
+					details: error instanceof Error ? error.message : String(error),
+				});
+			});
+		},
+		[rpc, sessionId],
+	);
+
 	const activeRow = useMemo(() => (parts ? rows.find(row => row.id === parts.engineId) : undefined), [parts, rows]);
+	const defaultModelLabel = useMemo(() => {
+		const fromRow = localEngineDefaultModelLabel(activeRow);
+		if (fromRow) return fromRow;
+		return modelLadder?.defaultModel?.label?.trim() || modelLadder?.defaultModel?.id?.trim() || null;
+	}, [activeRow, modelLadder?.defaultModel]);
 
 	const models = useMemo<ModelOption[]>(() => {
 		if (!parts) return [];
@@ -134,14 +204,35 @@ export function WorkbenchLocalModelCapsule({
 
 	const selectedModelId = parts?.model ?? localAgent?.currentModelId ?? localAgent?.modelId;
 	const activeVariant = useMemo(() => splitAcpModelVariant(selectedModelId, families), [selectedModelId, families]);
-	const triggerLabel = useMemo(() => {
-		if (!selectedModelId) return t("agents.botEngineCliDefault");
+	const sliderEfforts = useMemo(() => {
 		if (activeVariant?.family.folded) {
-			return `${activeVariant.family.label} · ${activeVariant.effort}`;
+			return activeVariant.family.variants.map(v => v.effort);
 		}
-		const found = models.find(m => m.id === selectedModelId);
-		return found?.label ?? selectedModelId;
-	}, [selectedModelId, activeVariant, models]);
+		return modelLadder?.efforts ?? [];
+	}, [activeVariant, modelLadder?.efforts]);
+	const sliderValue = useMemo(() => {
+		if (activeVariant?.family.folded) return activeVariant.effort;
+		if (thinkingLevel && sliderEfforts.includes(thinkingLevel)) return thinkingLevel;
+		return null;
+	}, [activeVariant, thinkingLevel, sliderEfforts]);
+	const sliderCeiling = activeVariant?.family.folded
+		? (sliderEfforts[sliderEfforts.length - 1] ?? null)
+		: (modelLadder?.ceiling ?? null);
+	const showThinkingSlider = sliderEfforts.length > 0;
+	const triggerLabel = useMemo(() => {
+		const base = !selectedModelId
+			? inheritLabel(t("agents.botEngineCliDefault"), defaultModelLabel)
+			: activeVariant?.family.folded
+				? `${activeVariant.family.label} · ${activeVariant.effort}`
+				: (models.find(m => m.id === selectedModelId)?.label ?? selectedModelId);
+		if (!activeVariant?.family.folded && showThinkingSlider && sliderValue) {
+			const levelText = ["minimal", "low", "medium", "high", "xhigh", "max"].includes(sliderValue)
+				? thinkingLabel(sliderValue)
+				: sliderValue;
+			return `${base} · ${levelText}`;
+		}
+		return base;
+	}, [selectedModelId, defaultModelLabel, activeVariant, models, showThinkingSlider, sliderValue]);
 
 	const handleOpenSettings = useCallback((): void => {
 		setOpen(false);
@@ -286,7 +377,9 @@ export function WorkbenchLocalModelCapsule({
 							>
 								<span className="gui-acp-option-body">
 									<span className="gui-acp-option-name">{t("agents.botEngineCliDefault")}</span>
-									{models.length === 0 ? (
+									{defaultModelLabel ? (
+										<span className="gui-acp-option-desc">{defaultModelLabel}</span>
+									) : models.length === 0 ? (
 										<span className="gui-acp-option-desc">{t("agents.botEngineDefaultSource")}</span>
 									) : defaultLocked && !isDefaultSelected ? (
 										<span className="gui-acp-option-desc">{t("sessions.runtimeLockedHint")}</span>
@@ -378,6 +471,29 @@ export function WorkbenchLocalModelCapsule({
 							);
 						})}
 					</div>
+
+					{showThinkingSlider ? (
+						<div className="gui-model-menu-think" data-workbench-local-thinking="">
+							<ThinkingSection
+								value={sliderValue}
+								efforts={sliderEfforts}
+								ceiling={sliderCeiling}
+								offLabel={t("agents.botEngineEffortDefault")}
+								showAuto={false}
+								modelHint={selectedModelId ?? parts.engineId}
+								onCommit={next => {
+									if (activeVariant?.family.folded && parts) {
+										const target =
+											activeVariant.family.variants.find(v => v.effort === next) ??
+											activeVariant.family.variants[0];
+										if (target) void selectModel(`local:${parts.engineId}/${target.modelId}`, target.modelId);
+										return;
+									}
+									handleThinkingCommit(next);
+								}}
+							/>
+						</div>
+					) : null}
 
 					<div className="gui-acp-popover-foot">
 						<button type="button" className="gui-acp-popover-manage" onClick={handleOpenSettings}>

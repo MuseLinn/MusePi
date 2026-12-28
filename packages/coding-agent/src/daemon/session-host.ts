@@ -5666,7 +5666,7 @@ export class DaemonSessionHost {
 			}
 			const currentBindingId = localEngineIdOf(live.engine);
 			if (currentBindingId && currentBindingId === boundEngineId) {
-				if (wantedModel && wantedModel !== localEngineModelOf(live.engine)) {
+				if (wantedModel !== localEngineModelOf(live.engine)) {
 					await updateLocalSessionModel(sessionId, wantedModel);
 				}
 				await updateLocalSessionEffort(sessionId, wantedEffort);

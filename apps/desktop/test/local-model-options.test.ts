@@ -4,9 +4,11 @@ import {
 	engineSwitchNotes,
 	engineSwitchSummary,
 	type LocalEngineRowView,
+	localEngineDefaultModelLabel,
 	localEngineEffortSelector,
 	localEngineOptions,
 	localEngineRouteParts,
+	requiresBotEngineSwitch,
 } from "@musepi/client-ui-agents/src/client/model-picker";
 
 /**
@@ -241,5 +243,42 @@ describe("engineSwitchSummary (W530 structured dialog data)", () => {
 		expect(otherBuiltin.target.local).toBe(false);
 		expect(otherBuiltin.warnings).toEqual([]);
 		expect(otherBuiltin.target.model).toBe("mock/model");
+	});
+
+	it("surfaces detected local defaultModel on default rows and engineSwitchSummary", () => {
+		const withDefault: LocalEngineRowView = {
+			...opencode,
+			defaultModel: { id: "magpie/opencode-go/muse-ember-1.1", label: "Muse Ember 1.1" },
+		};
+		expect(localEngineDefaultModelLabel(withDefault)).toBe("Muse Ember 1.1");
+		const [group] = localEngineOptions([withDefault], {
+			notDetected: "Not detected",
+			signedIn: "Signed in",
+			signInNeeded: "Sign-in needed",
+			loginUnknown: "Unknown",
+			noDriver: "No driver",
+			defaultSource: "CLI default source",
+			defaultModel: "CLI default",
+		});
+		expect(group?.children?.[0]?.label).toBe("CLI default · Muse Ember 1.1");
+		expect(group?.children?.[0]?.triggerLabel).toBe("OpenCode · Muse Ember 1.1");
+		const summary = engineSwitchSummary(labels, [withDefault], "local:opencode");
+		expect(summary.target.defaultModel).toBe(true);
+		expect(summary.target.model).toBe(`${labels.localDefault} · Muse Ember 1.1`);
+	});
+});
+
+describe("requiresBotEngineSwitch", () => {
+	it("skips engine switch confirmation/part-roll when switching models or reverting to CLI default within the same local runtime", () => {
+		expect(requiresBotEngineSwitch("local:opencode/magpie/a", "local:opencode/magpie/b")).toBe(false);
+		expect(requiresBotEngineSwitch("local:opencode", "local:opencode/magpie/a")).toBe(false);
+		expect(requiresBotEngineSwitch("local:opencode/magpie/a", "local:opencode")).toBe(false);
+		expect(requiresBotEngineSwitch("local:opencode/magpie/a", "local:opencode/magpie/a")).toBe(false);
+	});
+
+	it("still requires engine switch for cross-engine switches", () => {
+		expect(requiresBotEngineSwitch("local:opencode/magpie/a", "local:codex/gpt-5")).toBe(true);
+		expect(requiresBotEngineSwitch("", "local:opencode/magpie/a")).toBe(true);
+		expect(requiresBotEngineSwitch("local:opencode/magpie/a", "")).toBe(true);
 	});
 });

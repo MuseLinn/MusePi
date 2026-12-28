@@ -7,6 +7,8 @@ export interface ModelLadder {
 	efforts: string[];
 	/** Rungs above this one are unreachable (the model's own cap). */
 	ceiling: string | null;
+	/** Default model reported by a local ACP runtime probe, when available. */
+	defaultModel?: { id: string; label?: string } | null;
 }
 
 /**
@@ -33,11 +35,21 @@ export function useModelLadder(rpc: RpcClient | null, model: string): ModelLadde
 		}
 		let alive = true;
 		void rpc
-			.request<{ efforts?: string[] } | null>("models.detail", { id: selector })
+			.request<{ efforts?: string[]; defaultModel?: { id: string; label?: string } | null } | null>(
+				"models.detail",
+				{
+					id: selector,
+				},
+			)
 			.then(detail => {
 				if (!alive) return;
 				const efforts = detail?.efforts ?? [];
-				setLadder(efforts.length > 0 ? { efforts, ceiling: efforts[efforts.length - 1] ?? null } : null);
+				const defaultModel = detail?.defaultModel ?? null;
+				setLadder(
+					efforts.length > 0 || defaultModel
+						? { efforts, ceiling: efforts[efforts.length - 1] ?? null, ...(defaultModel ? { defaultModel } : {}) }
+						: null,
+				);
 			})
 			.catch(() => {
 				if (alive) setLadder(null);

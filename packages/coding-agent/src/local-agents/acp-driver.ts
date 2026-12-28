@@ -446,6 +446,7 @@ export class AcpDriver {
 	#configGeneration = 0;
 	#modes: SessionModeState | undefined;
 	#sessionModels: Array<{ id: string; label: string }> = [];
+	#initialModelId: string | undefined;
 	#currentModelId: string | undefined;
 	#currentModeId: string | undefined;
 	#stderrTail = "";
@@ -537,6 +538,10 @@ export class AcpDriver {
 			if (out.length > 0) return out;
 		}
 		return [...this.#sessionModels];
+	}
+
+	get initialModelId(): string | undefined {
+		return this.#initialModelId;
 	}
 
 	get currentModelId(): string | undefined {
@@ -942,7 +947,8 @@ export class AcpDriver {
 			const legacyModels = modelsFromSessionField((session as unknown as { models?: unknown }).models);
 			this.#sessionModels = legacyModels.availableModels;
 			const modelOpt = findAcpModelOption(configOptions);
-			this.#currentModelId = modelOpt?.currentValue ?? legacyModels.currentModelId;
+			this.#initialModelId = modelOpt?.currentValue ?? legacyModels.currentModelId;
+			this.#currentModelId = this.#initialModelId;
 
 			// Enumerated selection (W339): apply via session config option or
 			// legacy `session/set_model`. Absent option = refuse visibly, never
@@ -1539,6 +1545,7 @@ export class AcpDriver {
 		this.#configOptions = [];
 		this.#modes = undefined;
 		this.#sessionModels = [];
+		this.#initialModelId = undefined;
 		this.#currentModelId = undefined;
 		this.#currentModeId = undefined;
 		this.#instructionsSent = false;

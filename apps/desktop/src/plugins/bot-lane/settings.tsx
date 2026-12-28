@@ -75,6 +75,7 @@ import {
 	localEngineRouteParts,
 	modelCategoryForRoute,
 	openLocalAgentSettings,
+	requiresBotEngineSwitch,
 	resolvedDefaultOption,
 	rollPartForEngineSwitch,
 	useLocalEngineRows,
@@ -1043,7 +1044,7 @@ export function BotSettingsDialog({
 		// an existing bot (a draft has nothing to switch). The card names the
 		// target, the new-session effect, and the local caveats; cancelling
 		// aborts the whole save.
-		if (!isDraft && engineRoute !== (bot.engine ?? "")) {
+		if (!isDraft && requiresBotEngineSwitch(bot.engine, engineRoute)) {
 			const summary = engineSwitchSummary(
 				engineSwitchLocaleLabels(),
 				localEngineRows,
@@ -1172,7 +1173,7 @@ export function BotSettingsDialog({
 			// their next manual part picks the engine up (see the confirm
 			// card's room sentence).
 			let rolledSessionId: string | undefined;
-			if (!isDraft && engineRoute !== (bot.engine ?? "")) {
+			if (!isDraft && requiresBotEngineSwitch(bot.engine, engineRoute)) {
 				const rolled = await rollPartForEngineSwitch(rpc, bot.id);
 				if (!rolled.ok) {
 					pushActionToast({

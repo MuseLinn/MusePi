@@ -37,6 +37,7 @@ export interface RawLocalAgentRow {
 	profileId?: string;
 	profileName?: string;
 	models?: Array<string | { id: string; label?: string }>;
+	defaultModel?: { id: string; label?: string };
 	modelsSource?: string;
 	modelsCapable?: boolean;
 }
@@ -63,6 +64,7 @@ export interface LocalAgentRow {
 	profileId?: string;
 	profileName?: string;
 	models?: Array<string | { id: string; label?: string }>;
+	defaultModel?: { id: string; label?: string };
 	modelsSource?: string;
 	modelsCapable?: boolean;
 }
@@ -150,6 +152,7 @@ export function normalizeLocalAgentRow(row: RawLocalAgentRow): LocalAgentRow {
 		profileId: row.profileId,
 		profileName: row.profileName,
 		models: row.models,
+		defaultModel: row.defaultModel,
 		modelsSource: row.modelsSource,
 		modelsCapable: row.modelsCapable,
 	};

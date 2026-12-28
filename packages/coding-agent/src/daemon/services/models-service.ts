@@ -43,6 +43,10 @@ export class ModelsService implements DaemonService {
 			broadcastModelsChanged(): void;
 			/** Local engine effort ladder (`local:<engine>[/<model>]`), lazy. */
 			localModelEfforts?(selector: string): Promise<string[] | null>;
+			/** Local engine effort ladder + detected default model, lazy. */
+			localModelDetails?(
+				selector: string,
+			): Promise<{ efforts: string[]; defaultModel?: { id: string; label?: string } } | null>;
 		},
 	) {}
 
@@ -214,6 +218,15 @@ export class ModelsService implements DaemonService {
 		// probed lazily by LocalAgentsService. Unsupported engines answer an
 		// empty ladder so the picker hides the row instead of inventing levels.
 		if (p.id.startsWith("local:")) {
+			if (this.host.localModelDetails) {
+				const details = await this.host.localModelDetails(p.id);
+				return {
+					id: p.id,
+					provider: "local",
+					efforts: details?.efforts ?? [],
+					...(details?.defaultModel ? { defaultModel: details.defaultModel } : {}),
+				};
+			}
 			const efforts = this.host.localModelEfforts ? await this.host.localModelEfforts(p.id) : null;
 			return { id: p.id, provider: "local", efforts: efforts ?? [] };
 		}

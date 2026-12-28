@@ -1017,4 +1017,123 @@ describe("WorkbenchLocalModelCapsule", () => {
 		expect(text).toContain("Engine default (CLI default)");
 		expect(text).toContain("No model list found");
 	});
+
+	it("renders thinking ladder slider and detected defaultModel in WorkbenchLocalModelCapsule", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params?: unknown) => {
+				calls.push({ method, params });
+				if (method === "localAgents.list") {
+					return [
+						{
+							id: "opencode",
+							name: "OpenCode",
+							kind: "acp",
+							detected: true,
+							loginState: true,
+							drivable: true,
+							models: [{ id: "anthropic/claude-sonnet-4", label: "Claude Sonnet 4" }],
+							defaultModel: { id: "anthropic/claude-sonnet-4", label: "Claude Sonnet 4" },
+						},
+					];
+				}
+				if (method === "session.getEngine") {
+					return {
+						ok: true,
+						sessionId: "sess-think-1",
+						engine: "local:opencode",
+						localAgent: {
+							route: "local:opencode",
+							engineId: "opencode",
+							bindingId: "opencode",
+							name: "OpenCode",
+							kind: "acp",
+							driver: "acp",
+							capabilities: { streaming: true, tools: true, mcp: true, models: true, modes: true, effort: true },
+							connected: true,
+						},
+					} satisfies SessionEngineResponse;
+				}
+				if (method === "models.detail") {
+					return { efforts: ["low", "medium", "high"], ceiling: "high" };
+				}
+				if (method === "session.thinkingInfo") {
+					return { level: "medium" };
+				}
+				if (method === "session.setThinkingLevel") {
+					return { ok: true };
+				}
+				return {};
+			},
+			addEventListener: () => () => {},
+		} as unknown as RpcClient;
+
+		const host = await mount(<WorkbenchLocalModelCapsule rpc={rpc} sessionId="sess-think-1" />);
+		await flush(4);
+		const triggerText = host.querySelector("[data-workbench-local-model-trigger]")?.textContent ?? "";
+		expect(triggerText).toContain("Claude Sonnet 4");
+
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>("[data-workbench-local-model-trigger]")?.click();
+		});
+		await flush(3);
+
+		const popover = document.body.querySelector("[data-workbench-local-model-popover]");
+		expect(popover?.querySelector("[data-workbench-local-thinking]") !== null).toBe(true);
+		const defaultOptionText =
+			popover?.querySelector("[data-workbench-local-model-option='local:opencode']")?.textContent ?? "";
+		expect(defaultOptionText).toContain("Claude Sonnet 4");
+	});
+
+	it("keeps the thinking slider visible for folded variant models and falls back to models.detail defaultModel", async () => {
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "localAgents.list") {
+					return [
+						{
+							id: "agy",
+							name: "Antigravity",
+							kind: "acp",
+							detected: true,
+							loginState: true,
+							drivable: true,
+							models: [
+								{ id: "gemini-helium-low", label: "Gemini Helium (low)" },
+								{ id: "gemini-helium-high", label: "Gemini Helium (high)" },
+								{ id: "gemini-helium-xhigh", label: "Gemini Helium (xhigh)" },
+							],
+						},
+					];
+				}
+				if (method === "models.detail") {
+					return {
+						efforts: [],
+						defaultModel: { id: "gemini-helium-high", label: "Gemini Helium (high)" },
+					};
+				}
+				return {};
+			},
+			addEventListener: () => () => {},
+		} as unknown as RpcClient;
+
+		const defaultHost = await mount(<WorkbenchLocalModelCapsule rpc={rpc} sessionId={null} engine="local:agy" />);
+		await flush(4);
+		expect(defaultHost.querySelector("[data-workbench-local-model-trigger]")?.textContent ?? "").toContain(
+			"Gemini Helium (high)",
+		);
+
+		for (const root of roots) await act(async () => root.unmount());
+		roots.clear();
+
+		const foldedHost = await mount(
+			<WorkbenchLocalModelCapsule rpc={rpc} sessionId={null} engine="local:agy/gemini-helium-xhigh" />,
+		);
+		await flush(4);
+		await act(async () => {
+			foldedHost.querySelector<HTMLButtonElement>("[data-workbench-local-model-trigger]")?.click();
+		});
+		await flush(3);
+		const popover = document.body.querySelector("[data-workbench-local-model-popover]");
+		expect(popover?.querySelector("[data-workbench-local-thinking]") !== null).toBe(true);
+	});
 });
