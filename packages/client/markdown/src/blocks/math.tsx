@@ -20,6 +20,7 @@ import { Check, Copy } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type CSSProperties, createElement, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { MarkdownBlockProps } from "../registry";
+import { sanitizeMarkdownHtml } from "../sanitize";
 
 /** One `style` attribute → React's style object. KaTeX emits plain kebab-case
  *  declarations only, so camel-casing each property is the whole mapping. */
@@ -62,7 +63,7 @@ function createElementFor(tag: string, props: Record<string, unknown>, children:
  */
 export function katexMarkupToReact(html: string): ReactNode[] | null {
 	if (typeof DOMParser === "undefined") return null;
-	const parsed = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
+	const parsed = new DOMParser().parseFromString(`<body>${sanitizeMarkdownHtml(html)}</body>`, "text/html");
 	return Array.from(parsed.body.childNodes).map((child, index) => nodeToReact(child, index));
 }
 
@@ -104,7 +105,7 @@ function MathBlock({ rendered, latex, labels }: MarkdownBlockProps & { rendered:
 
 	return (
 		<span className="tr-math">
-			{nodes ?? <span dangerouslySetInnerHTML={{ __html: rendered }} />}
+			{nodes ?? <span dangerouslySetInnerHTML={{ __html: sanitizeMarkdownHtml(rendered) }} />}
 			<button
 				type="button"
 				className="tr-code-btn tr-math-copy"

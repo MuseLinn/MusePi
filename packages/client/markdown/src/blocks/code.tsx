@@ -16,6 +16,7 @@ import { AlignJustify, Check, Copy, ListOrdered, StretchHorizontal, WrapText } f
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { MarkdownBlockProps } from "../registry";
+import { sanitizeMarkdownHtml } from "../sanitize";
 
 export interface MarkdownCodeBlockProps extends MarkdownBlockProps {
 	/** Raw source, before any escaping or highlighting. */
@@ -112,7 +113,7 @@ function CodeBlock({ code, lang, label, highlighted, labels }: MarkdownBlockProp
 				{highlighted != null ? (
 					<code
 						className={lang ? `language-${lang}` : undefined}
-						dangerouslySetInnerHTML={{ __html: highlighted }}
+						dangerouslySetInnerHTML={{ __html: sanitizeMarkdownHtml(highlighted) }}
 					/>
 				) : (
 					<code className={lang ? `language-${lang}` : undefined}>

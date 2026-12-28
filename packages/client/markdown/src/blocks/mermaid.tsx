@@ -14,8 +14,9 @@
 
 import { Check, Copy, Download, Maximize2, ZoomIn, ZoomOut } from "lucide";
 import { MorphIcon } from "morphicons/react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { MarkdownBlockProps } from "../registry";
+import { sanitizeMarkdownHtml, sanitizeMermaidSvg } from "../sanitize";
 
 export interface MarkdownMermaidBlockProps extends MarkdownBlockProps {
 	/** Source of the diagram, as it was fenced. */
@@ -90,9 +91,11 @@ function MermaidBlock({
 		});
 	};
 
+	const safeResolved = useMemo(() => (resolved === null ? null : sanitizeMermaidSvg(resolved)), [resolved]);
+
 	if (failed && fallback) {
 		// Every renderer gave up: show the source, as a plain fence would.
-		return <span dangerouslySetInnerHTML={{ __html: fallback(diagram) }} />;
+		return <span dangerouslySetInnerHTML={{ __html: sanitizeMarkdownHtml(fallback(diagram)) }} />;
 	}
 
 	const zoomBy = (factor: number): void => setZoom(value => Math.min(4, Math.max(0.5, value * factor)));
@@ -156,7 +159,7 @@ function MermaidBlock({
 					<MorphIcon icon={Download} size={14} spring="snappy" />
 				</button>
 			</div>
-			{resolved === null ? (
+			{safeResolved === null ? (
 				<div className="tr-mermaid-loading">{labels.renderingDiagram}</div>
 			) : (
 				<div
@@ -165,10 +168,10 @@ function MermaidBlock({
 					// The SVG is the renderer's; the wrapper is React's. Zoom is a
 					// layout scale on the wrapper so the diagram scrolls when enlarged.
 					style={zoom === 1 ? undefined : { zoom }}
-					dangerouslySetInnerHTML={{ __html: resolved }}
+					dangerouslySetInnerHTML={{ __html: safeResolved }}
 				/>
 			)}
-			{full && resolved !== null && (
+			{full && safeResolved !== null && (
 				// Fullscreen keeps the same markup with its own zoom, on the shared
 				// frosted overlay chrome.
 				<div
@@ -187,7 +190,7 @@ function MermaidBlock({
 					</button>
 					<div className="tr-mm-lb-body">
 						<div className="tr-mm-lb-scroll">
-							<div className="tr-mm-lb-svg" dangerouslySetInnerHTML={{ __html: resolved }} />
+							<div className="tr-mm-lb-svg" dangerouslySetInnerHTML={{ __html: safeResolved }} />
 						</div>
 					</div>
 				</div>

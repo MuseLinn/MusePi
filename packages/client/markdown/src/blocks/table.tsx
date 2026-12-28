@@ -26,6 +26,7 @@ import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { MarkdownBlockProps, MarkdownTableCellPayload, MarkdownTablePayload } from "../registry";
+import { sanitizeMarkdownHtml } from "../sanitize";
 import { publishTableRegionEvent } from "../table-region";
 
 /** Closes whichever format menu is open. A menu belongs to one table block,
@@ -583,7 +584,10 @@ function TableBlock({
 				 * around it survive a stream tick. The markup goes on the cell
 				 * directly — an extra wrapper turns into its own layout box, which
 				 * collapses the column to the wrapper's width. */}
-				<span style={{ display: "contents" }} dangerouslySetInnerHTML={{ __html: payload.html }} />
+				<span
+					style={{ display: "contents" }}
+					dangerouslySetInnerHTML={{ __html: sanitizeMarkdownHtml(payload.html) }}
+				/>
 			</Tag>
 		);
 	};
@@ -710,10 +714,13 @@ function TableBlock({
 						<article key={rowIndex} className="tr-table-card" role="listitem">
 							{table.header.map((headerCell, column) => (
 								<div key={column} className="tr-table-card-row">
-									<span className="tr-table-card-key" dangerouslySetInnerHTML={{ __html: headerCell.html }} />
+									<span
+										className="tr-table-card-key"
+										dangerouslySetInnerHTML={{ __html: sanitizeMarkdownHtml(headerCell.html) }}
+									/>
 									<span
 										className="tr-table-card-val"
-										dangerouslySetInnerHTML={{ __html: row[column]?.html ?? "" }}
+										dangerouslySetInnerHTML={{ __html: sanitizeMarkdownHtml(row[column]?.html ?? "") }}
 									/>
 								</div>
 							))}
@@ -879,7 +886,7 @@ function ExpandDialog({
 								<th
 									key={column}
 									align={payload.align[column] ?? undefined}
-									dangerouslySetInnerHTML={{ __html: cell.html }}
+									dangerouslySetInnerHTML={{ __html: sanitizeMarkdownHtml(cell.html) }}
 								/>
 							))}
 						</tr>
@@ -891,7 +898,7 @@ function ExpandDialog({
 									<td
 										key={column}
 										align={payload.align[column] ?? undefined}
-										dangerouslySetInnerHTML={{ __html: cell.html }}
+										dangerouslySetInnerHTML={{ __html: sanitizeMarkdownHtml(cell.html) }}
 									/>
 								))}
 							</tr>

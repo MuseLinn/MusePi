@@ -15,6 +15,12 @@ export {
 	subscribeMarkdownBlocks,
 } from "./registry";
 export {
+	MARKDOWN_HTML_SANITIZE_CONFIG,
+	MERMAID_SVG_SANITIZE_CONFIG,
+	sanitizeMarkdownHtml,
+	sanitizeMermaidSvg,
+} from "./sanitize";
+export {
 	type FrozenPrefix,
 	type LexicalRenderer,
 	lexedText,
