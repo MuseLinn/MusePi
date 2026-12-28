@@ -54,6 +54,7 @@ export function InstanceButton({
 	hosts,
 	activeTargetId,
 	switchingTargetId,
+	summaryLabel,
 	onSwitchHost,
 	onRemoveHost,
 	onReconnect,
@@ -75,6 +76,8 @@ export function InstanceButton({
 	hosts: RemoteHost[];
 	activeTargetId?: string | null;
 	switchingTargetId?: string | null;
+	/** Optional pill label override (e.g. multi-host overview "2/2 online" in empty state). */
+	summaryLabel?: string | null;
 	onSwitchHost(host: RemoteHost | null): void;
 	onRemoveHost(id: string): void;
 	onReconnect(): void;
@@ -139,7 +142,7 @@ export function InstanceButton({
 	// sharing `ws://127.0.0.1:8300` with the local daemon never hijack the pill
 	// or trap "This computer" clicks.
 	const activeHost = resolveSwitchActiveHost(hosts, activeTargetId, daemonUrl);
-	const currentLabel = activeHost?.label ?? t("general.local");
+	const currentLabel = summaryLabel?.trim() || activeHost?.label || t("general.local");
 
 	// Reachability dots for saved remote hosts (probe on open). The probe is
 	// a real WebSocket handshake against the stored endpoint (token included

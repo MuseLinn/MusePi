@@ -849,9 +849,12 @@ export function HeroComposer({
 	// settings 变更 + 窗口重新聚焦（OAuth 浏览器跳转回来）。RPC 不可达时
 	// fail-open（不显示卡片，不拦输入）——就绪态是引导，不是门禁。
 	const [modelMissing, setModelMissing] = useState<boolean | null>(null);
+	const isNonLocalTarget = Boolean(activeTargetId && activeTargetId !== "local");
 	useEffect(() => {
-		if (!rpc) {
-			setModelMissing(null);
+		// Local onboarding card applies only to the local daemon; remote/WSL hosts
+		// surface their own key-sync banner without shifting the welcome composer.
+		if (!rpc || isNonLocalTarget) {
+			setModelMissing(false);
 			return;
 		}
 		let cancelled = false;
@@ -879,7 +882,7 @@ export function HeroComposer({
 			offSettings();
 			window.removeEventListener("focus", reload);
 		};
-	}, [rpc]);
+	}, [rpc, isNonLocalTarget]);
 	// Thinking preselect: the boot snapshot (modelRoles.default suffix →
 	// defaultThinkingLevel) may arrive after first paint — apply it until the
 	// user touches the selector. undefined = no snapshot yet.
@@ -2182,7 +2185,7 @@ export function HeroComposer({
 				 * right above the input — current project, open folder, remote. */}
 				<div className="gui-brand mb-2 flex items-center gap-2">
 					<SlotHost
-						rpc={rpc}
+						rpc={uiSettingsRpc}
 						slot={HERO_BRAND_MARK_SLOT}
 						cwd={project ?? undefined}
 						fallback={<span className="gui-brand-mark">π</span>}
@@ -2192,7 +2195,7 @@ export function HeroComposer({
 				<p className="gui-welcome-greet pointer-events-none mb-4">
 					<BlurText text={resolveWelcomeGreeting(welcomeGreeting, greeting(hour))} stepMs={38} />
 				</p>
-				{!focused && <WelcomeStatsCard rpc={rpc} scene="workbench" />}
+				{!focused && <WelcomeStatsCard rpc={uiSettingsRpc} scene="workbench" />}
 				<div className="gui-welcome-dock">
 					{/* 恢复引导卡（就绪态 P0）：模型未配置时在输入框上方提示，
 					 * 一键跳引导的服务商配置步（musepi-open-onboarding detail.step，
@@ -2316,7 +2319,9 @@ export function HeroComposer({
 							voiceDock={
 								<VoiceOverlays dictation={dictation} modelKey={sttModelKey} dialog={voiceSetup.dialog} />
 							}
-							aboveRow={<SlotHost rpc={rpc} slot={COMPOSER_INPUT_DOCK_SLOT} cwd={project ?? undefined} />}
+							aboveRow={
+								<SlotHost rpc={uiSettingsRpc} slot={COMPOSER_INPUT_DOCK_SLOT} cwd={project ?? undefined} />
+							}
 							{...attachmentChipActions({
 								attachments,
 								setAttachments,
@@ -2762,7 +2767,7 @@ export function HeroComposer({
 								);
 							})}
 							{/* conversation.hero.options 座位槽：快捷选项行追加的 list 席位。 */}
-							<SlotHost rpc={rpc} slot={HERO_OPTIONS_SLOT} cwd={project ?? undefined} />
+							<SlotHost rpc={uiSettingsRpc} slot={HERO_OPTIONS_SLOT} cwd={project ?? undefined} />
 							{showMore && (
 								<button
 									type="button"

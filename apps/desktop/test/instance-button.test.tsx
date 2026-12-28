@@ -104,6 +104,7 @@ function renderPill(
 		hosts?: RemoteHost[];
 		activeTargetId?: string | null;
 		switchingTargetId?: string | null;
+		summaryLabel?: string | null;
 		calls?: Calls;
 	} = {},
 ): {
@@ -127,6 +128,7 @@ function renderPill(
 				hosts={overrides.hosts ?? HOSTS}
 				activeTargetId={overrides.activeTargetId}
 				switchingTargetId={overrides.switchingTargetId}
+				summaryLabel={overrides.summaryLabel}
 				onSwitchHost={h => calls.switchHost.push(h)}
 				onRemoveHost={id => calls.remove.push(id)}
 				onReconnect={() => {
@@ -778,5 +780,18 @@ describe("activeTargetId tie-breaking and switching back to local", () => {
 		const activeRow = menu.querySelector<HTMLButtonElement>('[data-instance-host="wsl-1"]');
 		expect(activeRow?.innerHTML).toContain("--color-danger");
 		expect(activeRow?.innerHTML).not.toContain("--color-success");
+	});
+
+	test("summaryLabel overrides the pill label for multi-host empty-state overview without affecting menu rows", async () => {
+		const wslHosts: RemoteHost[] = [{ id: "wsl-1", label: "WSL", url: "ws://127.0.0.1:63527" }];
+		const { trigger } = renderPill({
+			hosts: wslHosts,
+			daemonUrl: "ws://127.0.0.1:8300",
+			activeTargetId: "local",
+			summaryLabel: "2/2 已连接",
+		});
+		expect(trigger().textContent).toContain("2/2 已连接");
+		const menu = await openMenu(trigger);
+		expect(menu.textContent ?? "").toContain("WSL");
 	});
 });

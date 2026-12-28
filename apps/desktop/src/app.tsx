@@ -2807,6 +2807,9 @@ function AppInner(): ReactNode {
 	const preparedTargetConnRef = useRef<Map<string, { url: string; token?: string }>>(new Map());
 	const inFlightHostRpcRef = useRef<Map<string, Promise<RpcClient | null>>>(new Map());
 	const targetHostProbeSeqRef = useRef(0);
+	const targetHostModelsCacheRef = useRef<Map<string, { status: "ready" | "no-models"; modelCount: number }>>(
+		new Map(),
+	);
 	const [targetHostProbe, setTargetHostProbe] = useState<{
 		hostId: string;
 		status: "checking" | "ready" | "no-models" | "error";
@@ -6261,6 +6264,18 @@ function AppInner(): ReactNode {
 			) {
 				return rpcRef.current;
 			}
+			// Fast path: reuse an already-open pooled connection immediately so
+			// switching between local and WSL never re-runs wsl.exe probes.
+			const pooledOpenClient =
+				nodePoolRef.current?.status(target.id) === "open"
+					? (nodePoolRef.current.getClient(target.id) as unknown as RpcClient | null)
+					: null;
+			if (pooledOpenClient) {
+				if (rpcHostIdRef.current.get(pooledOpenClient) !== target.id) {
+					rpcHostIdRef.current.set(pooledOpenClient, target.id);
+				}
+				return pooledOpenClient;
+			}
 			const existingFlight = inFlightHostRpcRef.current.get(target.id);
 			if (existingFlight) return existingFlight;
 			const pending = (async (): Promise<RpcClient | null> => {
@@ -6419,7 +6434,12 @@ function AppInner(): ReactNode {
 						},
 					);
 				});
-			setTargetHostProbe({ hostId, status: "checking" });
+			const cached = targetHostModelsCacheRef.current.get(hostId);
+			if (cached && nodePoolRef.current?.status(hostId) === "open") {
+				setTargetHostProbe({ hostId, status: cached.status, modelCount: cached.modelCount });
+			} else {
+				setTargetHostProbe({ hostId, status: "checking" });
+			}
 			try {
 				const client = await withTimeout(ensureHostRpc(target), 25_000, `connect ${target.label}`);
 				if (targetHostProbeSeqRef.current !== seq) return;
@@ -6443,8 +6463,10 @@ function AppInner(): ReactNode {
 						? (available as { models: unknown[] }).models
 						: [];
 				if (list.length === 0) {
+					targetHostModelsCacheRef.current.set(hostId, { status: "no-models", modelCount: 0 });
 					setTargetHostProbe({ hostId, status: "no-models", modelCount: 0 });
 				} else {
+					targetHostModelsCacheRef.current.set(hostId, { status: "ready", modelCount: list.length });
 					setTargetHostProbe({ hostId, status: "ready", modelCount: list.length });
 				}
 			} catch (err) {
@@ -11247,8 +11269,12 @@ function AppInner(): ReactNode {
 	const targetHostRow = activeRemoteProbeHostId
 		? (connTargets.find(row => row.id === activeRemoteProbeHostId) ?? null)
 		: null;
+	// Only surface the floating banner when user action is needed (missing models or
+	// connection error); routine checking/ready states stay silent to avoid welcome clutter.
 	const showTargetHostBanner =
-		targetHostRow && targetHostProbe?.hostId === targetHostRow.id && (!store || targetHostProbe.status !== "ready");
+		targetHostRow &&
+		targetHostProbe?.hostId === targetHostRow.id &&
+		(targetHostProbe.status === "no-models" || targetHostProbe.status === "error");
 	const targetHostBanner = showTargetHostBanner ? (
 		<div
 			className="gui-target-host-banner"
@@ -11613,14 +11639,10 @@ function AppInner(): ReactNode {
 			disconnectLabel={webGateway?.authRequired ? t("shell.webGatewaySignOut") : undefined}
 		/>
 	);
-	// The instance seat: ONE mount, in GuiHeader's leading row. It now owns
-	// both outbound remote devices and inbound remote access / phone pairing.
-	const effectiveHostId =
-		selectedId && sessionHostMap[selectedId]
-			? sessionHostMap[selectedId]!
-			: !store && pendingTargetHostId
-				? pendingTargetHostId
-				: activeTargetId;
+	// The instance seat: ONE mount, in GuiHeader's leading row. In empty multi-host
+	// state it reports overall host pool health instead of mirroring the composer's
+	// pending target dropdown; inside an open remote session it names that session's host.
+	const effectiveHostId = selectedId && sessionHostMap[selectedId] ? sessionHostMap[selectedId]! : activeTargetId;
 	const effectiveHostConnected =
 		effectiveHostId === activeTargetId
 			? status === "open"
@@ -11635,6 +11657,24 @@ function AppInner(): ReactNode {
 						(poolStates[effectiveHostId] === "connecting" ||
 							(targetHostProbe?.hostId === effectiveHostId && targetHostProbe.status === "checking")),
 				);
+	const multiHostSummaryLabel = (() => {
+		if (store || connTargets.length <= 1) return undefined;
+		let online = 0;
+		for (const target of connTargets) {
+			if (target.id === activeTargetId) {
+				if (status === "open") online += 1;
+				continue;
+			}
+			if (
+				poolStates[target.id] === "open" ||
+				managedStatuses[target.id]?.status === "running" ||
+				multiHostIndex[target.id]?.state === "online"
+			) {
+				online += 1;
+			}
+		}
+		return `${online}/${connTargets.length} ${t("transcript.connected")}`;
+	})();
 	const effectiveHostUrl =
 		effectiveHostId === activeTargetId
 			? url
@@ -11643,6 +11683,7 @@ function AppInner(): ReactNode {
 				url);
 	const handleReconnectActiveHost = (): void => {
 		if (effectiveHostId && effectiveHostId !== activeTargetId) {
+			targetHostModelsCacheRef.current.delete(effectiveHostId);
 			nodePoolRef.current?.disconnect(effectiveHostId);
 			void probeTargetHostModels(effectiveHostId);
 			void refreshSecondaryHost(effectiveHostId);
@@ -11652,9 +11693,10 @@ function AppInner(): ReactNode {
 	};
 	const instanceControl = (
 		<InstanceButton
-			rpc={effectiveSessionRpc ?? null}
+			rpc={effectiveHostId === activeTargetId ? (rpc ?? null) : (effectiveSessionRpc ?? null)}
 			connected={effectiveHostConnected}
 			connecting={effectiveHostConnecting}
+			summaryLabel={multiHostSummaryLabel}
 			daemonUrl={effectiveHostUrl}
 			hosts={hosts}
 			activeTargetId={effectiveHostId}
