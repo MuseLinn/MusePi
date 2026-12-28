@@ -9,11 +9,9 @@
  * information; the travel is decoration).
  */
 
-export const FLIP_DURATION_MS = 220;
+import { motionDisabled } from "@musepi/client-motion/client";
 
-function prefersReducedMotion(): boolean {
-	return typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
+export const FLIP_DURATION_MS = 220;
 
 export interface FlipPoint {
 	x: number;
@@ -76,7 +74,10 @@ export function animateFlip(
 	prev: ReadonlyMap<string, FlipPoint>,
 	durationMs: number = FLIP_DURATION_MS,
 ): void {
-	if (prefersReducedMotion()) return;
+	if (motionDisabled() || prev.size === 0) return;
+
+	// Phase 1 (Batched Read): measure all moved items before issuing any WAAPI writes.
+	const moves: Array<{ el: HTMLElement; dx: number; dy: number }> = [];
 	for (const el of root.querySelectorAll<HTMLElement>(selector)) {
 		const key = el.getAttribute(keyAttr);
 		if (!key) continue;
@@ -86,7 +87,12 @@ export function animateFlip(
 		const dx = prevPoint.x - rect.left;
 		const dy = prevPoint.y - rect.top;
 		if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) continue;
-		el.animate([{ transform: `translate(${dx}px, ${dy}px)` }], {
+		moves.push({ el, dx, dy });
+	}
+
+	// Phase 2 (Batched Write): animate each moved element from its old offset to settled (none).
+	for (const { el, dx, dy } of moves) {
+		el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], {
 			duration: durationMs,
 			easing: "cubic-bezier(0.22, 1, 0.36, 1)",
 		});

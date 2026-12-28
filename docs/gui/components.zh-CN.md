@@ -85,11 +85,23 @@ scope:
 | `@musepi/client-ui-settings` | settings extension、section 与 item 插槽 | 契约已落地 |
 | `@musepi/client-ui-sidebar` | sidebar-panel 插槽 | 契约已落地 |
 | `@musepi/client-locale` | 类型化词表、locale 偏好、编译期 en parity | 已落地 |
-| `@musepi/client-ui-primitives` | `Checkbox`、`FoldRegion`、`Reveal`（含 `useCollapse`）、`SearchField` 与滚动边缘羽化（`useScrollShadow` / `useDeepScrollShadow`） | 已落地 |
+| `@musepi/client-ui-primitives` | 共享控件与动效套件：`Button`、`Card`、`Checkbox`、`Switch`、`GuiSelect`、`PresetCombobox`、`SearchField`、`DialogFrame`、`MenuPopup`、`Disclosure`、`Reveal`（含 `useCollapse`）、`FoldRegion`、`HeightMorph`、`SlidingIndicator`、`IconSwap`、`StateIcon`、`StatTile`、`StackedMeter`、`InspectorCard`、`FadeScroll`、`SplitterGrip`、`LiquidPrismGauge`、`ChannelBrandIcon`、`useFlipList`、`useFloatingMenu` 与滚动边缘羽化（`useScrollShadow` / `useDeepScrollShadow`） | 已落地 |
 | `@musepi/client-ui-charts` | 零依赖响应式图表 | 已落地 |
 | `@musepi/client-ui-status` | `StatusText` 与交叉淡化样式 | 已落地 |
 | `@musepi/client-ui-plugin-market` | `MarketplaceGrid`、`MarketplaceCard`、`MarketplaceVersionChoice`、条目类型与市场偏好 | 已落地 |
 | `@musepi/client-ui-chat`、`client-ui-panel`、`client-ui-agents` | 各自的组件与 CSS | 待迁 |
+
+### 动效原语快速选型
+
+| 场景 | 选用 | 所属包 | 说明 |
+| --- | --- | --- | --- |
+| `0 ↔ auto` 零重排折叠 | `FoldRegion` | `@musepi/client-ui-primitives` | CSS `grid-template-rows: 0fr ↔ 1fr`；收起默认卸载子节点 |
+| `0 ↔ auto` 条件区块（保留内部状态） | `Reveal` / `useCollapse` | `@musepi/client-ui-primitives` | 单次重排 CSS 高度过渡，支持中途打断，收起态带 `inert` |
+| `预览行数 ↔ auto` 对话/工具体（`--h`） | `useCollapseHeight` | `@musepi/client-core` | 驱动 `--h` 并支持自定义 `closedHeight` 预览高度与 `motionDisabled()` 快路径 |
+| `A ↔ B` 任意高度形变（Tab、胶囊 ↔ 卡片、异步增长） | `HeightMorph` | `@musepi/client-ui-primitives` | 预编译弹簧（展开轻过冲、收起临界阻尼防裁切）+ `ResizeObserver` 零每帧重排追目标 |
+| 纵向单选轨滑动洗色（侧栏、设置导航、命令面板） | `useSlidingThumb` | `@musepi/client-core` | 共享 `.gui-slide-thumb`，随滚动跟踪 `[data-active]` 项 |
+| 变宽横向 Tab / 胶囊条指示器 | `SlidingIndicator` | `@musepi/client-ui-primitives` | 自包含 GPU 合成药丸/下划线，内置 rAF 合并的 `ResizeObserver` |
+| 列表重排 vs 堆叠通知卡片 | `useFlipList` / `useDeckFlip` | `ui-primitives` / `client-core` | 读写分批的纯 GPU FLIP；`useDeckFlip` 专门处理流式 ↔ 绝对定位卡堆切换 |
 
 **命名。** `client-ui-plugin-market` 对应 dsh 的 `ui-plugin-market`，持有插件目录网格；peer 绑定（`MarketplacePanel` → `SessionClient`）留在 `client-core` 作为宿主适配器。`client-ui-charts` 是软件自己的图表（设置 → 用量）。模型写的 ```ui 回答块属于独立的 `client-ui-answer-blocks` 包：块目录里的 `BarChart`/`LineChart` 是模型可见的块类型，不是这些 React 组件。若把设置里的用量页抽出来，它是 `client-ui-usage`，不是 Cordis 插件。
 
@@ -99,9 +111,9 @@ scope:
 
 | 组件 | 用途 | 何时该用 |
 | --- | --- | --- |
-| `GuiSelect` | 磨砂下拉选择 | 任何枚举选择；两选项时自动渲染成分段控件 |
-| `FeedbackActionButton` | 带 `idle → loading → success / error` 状态机与 `MorphIcon` 过渡的动作按钮 | 任何可验证或短暂性的动作（连接测试、复制、校验、同步）；不要让动作按钮缺少触感反馈 |
-| `PresetCombobox` | 预设选项片 + 可编辑文本输入的组合框 | 端点、模型、模板或任何既有常见预设又允许自定义覆盖的设置 |
+| `GuiSelect` | 磨砂下拉选择（`@musepi/client-ui-primitives`） | 任何枚举选择；两选项时自动渲染成分段控件 |
+| `FeedbackActionButton` | 带 `idle → loading → success / error` 状态机与 `MorphIcon` 过渡的动作按钮 | 任何可验证或短暂性的动作（连接测试、复制、校验、同步）；因绑定桌面感官反馈留在桌面壳 |
+| `PresetCombobox` | 预设选项片 + 可编辑文本输入的组合框（已提升至 `@musepi/client-ui-primitives`，桌面侧保留再导出） | 端点、模型、模板或任何既有常见预设又允许自定义覆盖的设置 |
 | `ContextMenu` | 统一右键/浮层菜单 | **所有**浮动菜单；不要另发明菜单样式 |
 | `SplitterGrip` | 可调接缝的胶囊握柄 | 任何新分栏；**不要手写 `<span className="gui-split-grip">`** |
 | `WorkspacePageHeader` | 页面级标题头（图标/标题/描述/动作） | 看板、任务中心、能力中心等页面 |

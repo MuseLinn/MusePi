@@ -1,8 +1,8 @@
+import { motionDisabled } from "@musepi/client-core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import "./FoldRegion.css";
 
-/** Matches the CSS transition on `.fold-region`; children unmount just after
- *  the track finishes closing (Kimi Code客户端 uses the same 200ms contract). */
+/** Matches the collapse CSS transition on `.fold-region` (190ms + small buffer). */
 const UNMOUNT_AFTER_MS = 200;
 
 /**
@@ -23,8 +23,8 @@ const UNMOUNT_AFTER_MS = 200;
  *
  * Closed regions are `inert` (not tabbable, not announced); the header that
  * owns the toggle keeps `aria-expanded` and points `aria-controls` at `id`.
- * `prefers-reduced-motion` removes the transition in CSS, which also makes the
- * unmount timer the only visible effect.
+ * `motionDisabled()` (`gui-motion-off` / `prefers-reduced-motion`) skips the
+ * rAF and unmount delay so state flips land immediately.
  */
 export function FoldRegion({
 	open,
@@ -50,6 +50,16 @@ export function FoldRegion({
 		const was = wasOpen.current;
 		wasOpen.current = open;
 		if (was === open) return;
+		if (motionDisabled()) {
+			if (open) {
+				setMounted(true);
+				setExpanded(true);
+			} else {
+				setExpanded(false);
+				if (!keepMounted) setMounted(false);
+			}
+			return;
+		}
 		if (open) {
 			setMounted(true);
 			let inner = 0;

@@ -74,22 +74,31 @@ export function useFlipList(
 		void container.offsetHeight;
 
 		const timers: ReturnType<typeof setTimeout>[] = [];
+		const cleanups: Array<() => void> = [];
 		for (const el of animated) {
+			const prevWillChange = el.style.willChange;
+			el.style.willChange = "transform";
 			el.style.transition = `transform ${durationMs}ms cubic-bezier(0.22, 1, 0.36, 1)`;
 			el.style.transform = "";
+			let done = false;
 			const cleanup = (): void => {
+				if (done) return;
+				done = true;
 				el.style.transition = "";
+				el.style.willChange = prevWillChange;
 				el.removeEventListener("transitionend", onEnd);
 			};
 			const onEnd = (e: TransitionEvent): void => {
-				if (e.propertyName === "transform") cleanup();
+				if (e.target === el && e.propertyName === "transform") cleanup();
 			};
 			el.addEventListener("transitionend", onEnd);
+			cleanups.push(cleanup);
 			timers.push(setTimeout(cleanup, durationMs + 80));
 		}
 
 		return () => {
 			for (const t of timers) clearTimeout(t);
+			for (const fn of cleanups) fn();
 		};
 	}, [containerRef, keySignature, selector, durationMs, thresholdPx]);
 }

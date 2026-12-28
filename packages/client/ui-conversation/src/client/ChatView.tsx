@@ -1659,8 +1659,8 @@ export function ChatView({
 		botManageTabNonceRef.current += 1;
 		setBotManageTabRequest({ tab: "activity", nonce: botManageTabNonceRef.current });
 		setActiveView("session-agent");
-		if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
-	}, [rightPanelOpen, focusMode, onExpandRightPanel]);
+		if (!rightPanelOpen) onExpandRightPanel?.();
+	}, [rightPanelOpen, onExpandRightPanel]);
 	const runningHelpers = useMemo(() => helperCards.filter(helper => helper.status === "running"), [helperCards]);
 	const activeSubagentCount = useMemo(
 		() => (snap ? activeSubagentsOf(snap.agents, snap.lifecycle).length : 0),
@@ -1730,7 +1730,7 @@ export function ChatView({
 					store?.markAgentViewed(id);
 					setPanelAgentId(id);
 					setActiveView("agents");
-					if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+					if (!rightPanelOpen) onExpandRightPanel?.();
 				}}
 				onOpenTrace={openTurnTrace}
 			/>
@@ -1745,7 +1745,6 @@ export function ChatView({
 		openBotActivityPane,
 		store,
 		rightPanelOpen,
-		focusMode,
 		onExpandRightPanel,
 		openTurnTrace,
 	]);
@@ -2203,9 +2202,9 @@ export function ChatView({
 			takenOverTabsRef.current.set(request.requestId, target.id);
 			managedBrowser.selectTab(target.id);
 			openBrowserPanel();
-			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+			if (!rightPanelOpen) onExpandRightPanel?.();
 		},
-		[openBrowserPanel, store?.sessionId, rightPanelOpen, focusMode, onExpandRightPanel],
+		[openBrowserPanel, store?.sessionId, rightPanelOpen, onExpandRightPanel],
 	);
 	// Session-list "Open to the Side": the row cannot reach the chat surface's
 	// panel-tab state, so it posts an address and this surface owns the tab.
@@ -2225,11 +2224,11 @@ export function ChatView({
 				label,
 				readOnly: detail?.readOnly === true,
 			});
-			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+			if (!rightPanelOpen) onExpandRightPanel?.();
 		};
 		window.addEventListener("musepi-gui-open-session-side", onOpenSide);
 		return () => window.removeEventListener("musepi-gui-open-session-side", onOpenSide);
-	}, [panelTabs.open, store?.sessionId, rightPanelOpen, focusMode, onExpandRightPanel]);
+	}, [panelTabs.open, store?.sessionId, rightPanelOpen, onExpandRightPanel]);
 
 	// The right panel's shell is one large compiled module. Keeping it mounted
 	// while the panel is closed (only so the collapse animates) makes every
@@ -2255,7 +2254,7 @@ export function ChatView({
 	// ~100ms of the right-panel clip animation). While closed, `.gui-pane-right--inner--closed`
 	// keeps width: 0 and content-visibility: hidden so idle mount has zero paint cost.
 	useEffect(() => {
-		if (mini || focusMode || panelShellMounted) return;
+		if (mini || panelShellMounted) return;
 		const warm = () => setPanelShellMounted(true);
 		const win = typeof window !== "undefined" ? window : null;
 		const ric =
@@ -2273,8 +2272,8 @@ export function ChatView({
 		}
 		const timer = setTimeout(warm, 600);
 		return () => clearTimeout(timer);
-	}, [mini, focusMode, panelShellMounted]);
-	if (rightPanelOpen && !focusMode && !panelShellMounted) setPanelShellMounted(true);
+	}, [mini, panelShellMounted]);
+	if (rightPanelOpen && !panelShellMounted) setPanelShellMounted(true);
 
 	const setActiveView = useCallback(
 		(view: string | null): void => {
@@ -2300,7 +2299,7 @@ export function ChatView({
 	// of leaving the user on a tab they just asked to close.
 	const agentInfoTabOpen =
 		activePanelTab?.surface === AGENT_INFO_SURFACE && activePanelTab.target === (store?.sessionId ?? null);
-	const agentInfoExpanded = agentInfoTabOpen && rightPanelOpen && !focusMode;
+	const agentInfoExpanded = agentInfoTabOpen && rightPanelOpen;
 	/* The AVATAR is the morph's shared element — not the island.
 	 *
 	 * Naming the whole 40px pill made the transition read as a rectangle
@@ -2405,7 +2404,7 @@ export function ChatView({
 		}
 		const open = (): void => {
 			panelTabs.open(sessionAgentTabDescriptor(sessionId, tabLabelFor(AGENT_INFO_SURFACE)));
-			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+			if (!rightPanelOpen) onExpandRightPanel?.();
 		};
 		// Without the avatar (avatars switched off, or the island unmounted in
 		// focus mode) the click is a plain state change.
@@ -2423,7 +2422,6 @@ export function ChatView({
 		panelTabs.open,
 		tabLabelFor,
 		rightPanelOpen,
-		focusMode,
 		onExpandRightPanel,
 	]);
 	// The agent info tab's approvals row is a jump, not a second decision
@@ -2464,14 +2462,14 @@ export function ChatView({
 			const existing = panelTabs.tabs.find(
 				tab => tab.surface === descriptor.surface && tab.dedupeKey === descriptor.dedupeKey,
 			);
-			if (existing && panelTabs.activeId === existing.id && rightPanelOpen && !focusMode) {
+			if (existing && panelTabs.activeId === existing.id && rightPanelOpen) {
 				panelTabs.close(existing.id);
 				return;
 			}
 			panelTabs.open(descriptor);
-			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+			if (!rightPanelOpen) onExpandRightPanel?.();
 		},
-		[panelTabs, tabLabelFor, rightPanelOpen, focusMode, onExpandRightPanel],
+		[panelTabs, tabLabelFor, rightPanelOpen, onExpandRightPanel],
 	);
 	const toolPanelRequests = useRef<{
 		store: GuiSessionStore | null;
@@ -2511,7 +2509,7 @@ export function ChatView({
 			if (!extTabsRef.current.some(item => `ext:${item.slot}` === request.descriptor.surface)) continue;
 			state.seen.add(request.id);
 			panelTabs.open(request.descriptor);
-			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+			if (!rightPanelOpen) onExpandRightPanel?.();
 		}
 		for (const request of knowledgeShows) {
 			if (state.knowledgeSeen.has(request.id)) continue;
@@ -2520,7 +2518,7 @@ export function ChatView({
 			if (shown.kind === "plan") openPlanFromChat(shown.directory, shown.id, shown.title);
 			else openNoteFromChat(shown.directory, shown.id, shown.title);
 		}
-	}, [store, snap?.entries, panelTabs.open, rightPanelOpen, focusMode, onExpandRightPanel]);
+	}, [store, snap?.entries, panelTabs.open, rightPanelOpen, onExpandRightPanel]);
 	// conversation.chat.node seat dispatch: extensions register renderers for specific
 	// node kinds (transcriptNodeKind). A matched renderer OWNS the entry's
 	// rendering (may include the built-in children base or render fully custom);
@@ -2609,11 +2607,11 @@ export function ChatView({
 			const url = detail?.url;
 			if (typeof url !== "string" || !url) return;
 			setOpenBrowserReq(prev => ({ url, nonce: (prev?.nonce ?? 0) + 1 }));
-			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+			if (!rightPanelOpen) onExpandRightPanel?.();
 		};
 		window.addEventListener("musepi-open-url", onOpenUrl);
 		return () => window.removeEventListener("musepi-open-url", onOpenUrl);
-	}, [rightPanelOpen, focusMode, onExpandRightPanel]);
+	}, [rightPanelOpen, onExpandRightPanel]);
 	// MCP App side-pane promotion (InlineMcpAppCard "Open in sidebar" → right panel).
 	useEffect(() => {
 		const onOpenMcpApp = (ev: Event): void => {
@@ -2621,18 +2619,18 @@ export function ChatView({
 			const appKey = detail?.appKey;
 			if (typeof appKey !== "string" || !appKey) return;
 			setActiveView(`mcp-app:${appKey}`);
-			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+			if (!rightPanelOpen) onExpandRightPanel?.();
 		};
 		window.addEventListener("musepi-open-mcp-app", onOpenMcpApp);
 		return () => window.removeEventListener("musepi-open-mcp-app", onOpenMcpApp);
-	}, [setActiveView, rightPanelOpen, focusMode, onExpandRightPanel]);
+	}, [setActiveView, rightPanelOpen, onExpandRightPanel]);
 	// ⌘1..8 surface jump: App turns the digit into a select request; the
 	// nonce bump re-fires even when the same surface is requested twice.
 	// Selecting while collapsed expands the panel (rail-click parity).
 	useEffect(() => {
 		if (!panelSelectRequest?.id) return;
 		setActiveView(panelSelectRequest.id);
-		if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+		if (!rightPanelOpen) onExpandRightPanel?.();
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [panelSelectRequest?.nonce]);
 	// `knowledge` show: the tool asked to put a plan in front of the user. The
@@ -2660,11 +2658,11 @@ export function ChatView({
 			// The panel only renders the project-knowledge surface, so opening a
 			// plan always means opening that surface first.
 			setActiveView("notes");
-			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+			if (!rightPanelOpen) onExpandRightPanel?.();
 		};
 		window.addEventListener("musepi-open-plan", onOpenPlan);
 		return () => window.removeEventListener("musepi-open-plan", onOpenPlan);
-	}, [setActiveView, rightPanelOpen, focusMode, onExpandRightPanel]);
+	}, [setActiveView, rightPanelOpen, onExpandRightPanel]);
 	// `knowledge` show on a note: same bridge, expanding the note in its list
 	// instead of opening an editor (there is no separate note view).
 	const [noteShowRequest, setNoteShowRequest] = useState<{
@@ -2686,11 +2684,11 @@ export function ChatView({
 				nonce: (prev?.nonce ?? 0) + 1,
 			}));
 			setActiveView("notes");
-			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+			if (!rightPanelOpen) onExpandRightPanel?.();
 		};
 		window.addEventListener("musepi-open-note", onOpenNote);
 		return () => window.removeEventListener("musepi-open-note", onOpenNote);
-	}, [setActiveView, rightPanelOpen, focusMode, onExpandRightPanel]);
+	}, [setActiveView, rightPanelOpen, onExpandRightPanel]);
 	// Turn-review open (turn-files card click): stash the named file, open the
 	// review surface. Also publishes the host capability flag the transcript
 	// card checks before routing row clicks to the review instead of the file.
@@ -2702,14 +2700,14 @@ export function ChatView({
 			if (typeof detail?.path !== "string" || !detail.path) return;
 			setReviewRequest(prev => ({ path: detail.path as string, nonce: (prev?.nonce ?? 0) + 1 }));
 			setActiveView("review");
-			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+			if (!rightPanelOpen) onExpandRightPanel?.();
 		};
 		window.addEventListener("musepi-open-review", onOpenReview);
 		return () => {
 			window.removeEventListener("musepi-open-review", onOpenReview);
 			(window as unknown as { __musepiReviewHost?: boolean }).__musepiReviewHost = false;
 		};
-	}, [setActiveView, rightPanelOpen, focusMode, onExpandRightPanel]);
+	}, [setActiveView, rightPanelOpen, onExpandRightPanel]);
 	// Generic content channel (openContentFromChat): open-or-focus the kind's
 	// tab, then deliver the payload on the next frame so the body has mounted
 	// its subscription. Unknown kinds are dropped — a kind nothing registered
@@ -2723,7 +2721,7 @@ export function ChatView({
 			if (!known) return;
 			const descriptor = { surface: kind, target: detail.key ?? null, label: tabLabelFor(kind) };
 			panelTabs.open(descriptor);
-			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+			if (!rightPanelOpen) onExpandRightPanel?.();
 			const tabId = panelTabId(descriptor);
 			const content = detail.content;
 			requestAnimationFrame(() => {
@@ -2732,7 +2730,7 @@ export function ChatView({
 		};
 		window.addEventListener("musepi-open-content", onOpenContent);
 		return () => window.removeEventListener("musepi-open-content", onOpenContent);
-	}, [panelTabs.open, rightPanelOpen, focusMode, onExpandRightPanel, tabLabelFor]);
+	}, [panelTabs.open, rightPanelOpen, onExpandRightPanel, tabLabelFor]);
 	// Auto-open-Git preference: a finished turn that changed files opens the
 	// Git surface (once per turn, announced by the session store). Default
 	// off; the toggle lives in Settings → Chat.
@@ -2740,11 +2738,11 @@ export function ChatView({
 		const onFilesChanged = (): void => {
 			if (!readAutoOpenGit()) return;
 			setActiveView("git");
-			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+			if (!rightPanelOpen) onExpandRightPanel?.();
 		};
 		window.addEventListener("musepi-session-files-changed", onFilesChanged);
 		return () => window.removeEventListener("musepi-session-files-changed", onFilesChanged);
-	}, [setActiveView, rightPanelOpen, focusMode, onExpandRightPanel]);
+	}, [setActiveView, rightPanelOpen, onExpandRightPanel]);
 	// Tree-path transcript pulse (TUI parity): branchAt / revertTo /
 	// forkAt / btwBranch all mutate the CURRENT session's message flow
 	// without a sessionId change, so the session-switch effect below (keyed
@@ -3820,7 +3818,7 @@ export function ChatView({
 			onCancel: jobId => void cancelIslandJob(jobId),
 			onDetails: () => {
 				setActiveView("jobs");
-				if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+				if (!rightPanelOpen) onExpandRightPanel?.();
 			},
 		}),
 	].filter((pod): pod is IslandPodModel => pod !== null);
@@ -4713,7 +4711,7 @@ export function ChatView({
 			if (snap?.agents.some(a => a.id === id) !== true) return;
 			selectAgent(id);
 			setActiveView("agents");
-			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+			if (!rightPanelOpen) onExpandRightPanel?.();
 		},
 		// The message_bot marker's other end is THIS conversation's bot; the
 		// peer's face comes from the same bot.list the DM picker reads.
@@ -5169,6 +5167,10 @@ export function ChatView({
 	useLayoutEffect(() => {
 		const el = composerWrapRef.current;
 		if (!el) return;
+		if (!store) {
+			el.style.height = "";
+			return;
+		}
 		const from = el.getBoundingClientRect().height;
 		let target: number;
 		if (focusMode) {
@@ -5183,34 +5185,27 @@ export function ChatView({
 			el.style.height = prev;
 		}
 		if (Math.abs(from - target) < 1) {
-			// No size change — release any pinned height so autosize flows.
-			if (!focusMode) el.style.height = "";
+			// No size change — release any pinned height so flex/autosize flows.
+			el.style.height = "";
 			return;
 		}
 		// A View Transition owns the focus toggle when the browser has it: the
 		// composer wrap carries `composer-surface`, so the browser morphs its
 		// rect on one composited group. Running the WAAPI height animation on
 		// top would double-drive height and read as two competing motions —
-		// settle the final layout inside the transition instead.
+		// settle the final layout inside the transition instead (CSS `flex-1`
+		// owns the focused height so window/terminal resizes reflow live).
 		if (typeof document !== "undefined" && document.documentElement.classList.contains("gui-view-transition")) {
-			// Freeze the CSS height transition for the same window: the browser
-			// owns geometry now, and a 280ms transition running underneath the
-			// transition snapshots is a second motion the user never asked for.
-			el.style.transition = "none";
-			el.style.height = focusMode ? `${target}px` : "";
+			el.style.height = "";
 			publishComposerInsetRef.current?.();
 			wrapAnimRef.current = null;
-			window.setTimeout(() => {
-				el.style.transition = "";
-				publishComposerInsetRef.current?.();
-			}, 420);
 			return;
 		}
 		// Reduced motion: land on the target immediately. WAAPI animations
 		// are NOT covered by CSS @media rules, so without this early return
 		// the user who asked for less motion still gets the full morph.
 		if (motionDisabled()) {
-			el.style.height = focusMode ? `${target}px` : "";
+			el.style.height = "";
 			return;
 		}
 		// Pin the TARGET height first: the layout then seats the wrap at
@@ -5245,13 +5240,13 @@ export function ChatView({
 		wrapAnimRef.current = anim;
 		// Release the pinned height once the morph settles (finish event is
 		// unreliable — cancelled animations never fire it, headless never
-		// advances — so a versioned timer backs it up). Open must stay
-		// pinned (the fill); closed releases so autosize growth flows.
+		// advances — so a versioned timer backs it up). Both open (`flex-1`)
+		// and closed (autosize) are owned by CSS once settled so resizes reflow.
 		const ver = ++wrapMorphVer.current;
 		const release = (): void => {
 			if (wrapMorphVer.current !== ver) return;
 			el.classList.remove("gui-composer-wrap--morphing");
-			if (!focusMode) el.style.height = "";
+			el.style.height = "";
 			if (wrapAnimRef.current === anim) wrapAnimRef.current = null;
 			// The observer skipped every frame of the morph; publish the settled
 			// height once so the tail spacer and the rail catch up.
@@ -5268,7 +5263,7 @@ export function ChatView({
 			anim.cancel();
 			if (wrapAnimRef.current === anim) wrapAnimRef.current = null;
 		};
-	}, [focusMode]);
+	}, [focusMode, store]);
 
 	// Session info seat: the card's own preference (app.tsx) decides WHETHER it
 	// shows; this decides WHERE. The dock is a flex sibling of the chat column,
@@ -5852,7 +5847,7 @@ export function ChatView({
 		lane: toolLaneOf(agentRole),
 		rowWidth: chatRowWidth,
 		panelRowWidth: sessionInfoPanelRowWidth,
-		panelOpen: rightPanelOpen && !focusMode,
+		panelOpen: rightPanelOpen,
 		open: sessionInfoOpen,
 		focusMode,
 		floatRequested: sessionInfoFloatRequested,
@@ -5964,11 +5959,11 @@ export function ChatView({
 		working: snap?.working ?? false,
 		onSelectTab: (id: string): void => {
 			panelTabs.activate(id);
-			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+			if (!rightPanelOpen) onExpandRightPanel?.();
 		},
 		onOpenSurface: (id: string): void => {
 			setActiveView(id);
-			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+			if (!rightPanelOpen) onExpandRightPanel?.();
 		},
 		onOpenSettings: (section?: string): void => {
 			onOpenSettings?.(section);
@@ -6047,7 +6042,7 @@ export function ChatView({
 				onStop: () => void handleStop(),
 				onOpenBackgroundJobs: () => {
 					setActiveView("jobs");
-					if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+					if (!rightPanelOpen) onExpandRightPanel?.();
 				},
 				rpc,
 				sessionId: store.sessionId,
@@ -7436,11 +7431,11 @@ export function ChatView({
 							<div
 								ref={composerWrapRef}
 								className={
-									focusMode
-										? "gui-composer-wrap gui-composer-wrap--bottom-anchor flex min-h-0 flex-col px-5 pb-3"
-										: store
-											? "gui-composer-wrap gui-composer-wrap--floating flex flex-col px-5 pb-1"
-											: "gui-composer-wrap gui-composer-wrap--hero flex min-h-0 flex-1 flex-col justify-center"
+									store
+										? focusMode
+											? "gui-composer-wrap gui-composer-wrap--bottom-anchor flex min-h-0 flex-1 flex-col px-5 py-4"
+											: "gui-composer-wrap gui-composer-wrap--floating flex flex-col px-5 pb-1"
+										: "gui-composer-wrap gui-composer-wrap--hero flex min-h-0 flex-1 flex-col justify-center"
 								}
 							>
 								{/* Background helpers converge to top Agent Island, TailPresence popover,
@@ -7764,7 +7759,7 @@ export function ChatView({
 								onOpenBotChat: botId => void openBotChat(botId),
 								bot: sessionBotId ? sessionBot : undefined,
 								onBotSaved: setSessionBot,
-								open: rightPanelOpen && !focusMode,
+								open: rightPanelOpen,
 								openRequest: openFileReq,
 								browserOpenRequest: openBrowserReq,
 								// Takeover is an ownership handoff: the managed-browser side
@@ -7841,19 +7836,19 @@ export function ChatView({
 							cwd={store?.cwd ?? project ?? ""}
 							rpc={rpc}
 							openSurfaces={openSurfaces}
-							rightPanelOpen={rightPanelOpen && !focusMode}
+							rightPanelOpen={rightPanelOpen}
 							terminalOpen={terminalOpen}
 							onToggleTerminal={onToggleTerminal}
 							extTabs={extTabs}
 							onSelect={id => {
 								// Same view while open → collapse (Chrome side-panel
 								// semantics); otherwise select and expand.
-								if (id === activeView && rightPanelOpen && !focusMode) {
+								if (id === activeView && rightPanelOpen) {
 									onToggleRightPanel?.();
 									return;
 								}
 								setActiveView(id);
-								if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+								if (!rightPanelOpen) onExpandRightPanel?.();
 							}}
 							onSelectNew={id => {
 								// M1.12: middle-click / ⌘-click means "another one of
@@ -7862,7 +7857,7 @@ export function ChatView({
 								// reachable, so this expands rather than folds.
 								if (id === "browser") openBrowserPanel(true);
 								else panelTabs.open({ surface: id, label: tabLabelFor(id) }, { forceNew: true });
-								if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+								if (!rightPanelOpen) onExpandRightPanel?.();
 							}}
 							onToggleRightPanel={onToggleRightPanel}
 						/>
@@ -7910,7 +7905,7 @@ export function ChatView({
 								surface: "ext:panel.tab.side-question",
 								label: t("transcript.sideQuestionPanelTitle"),
 							});
-							if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+							if (!rightPanelOpen) onExpandRightPanel?.();
 						}}
 						onClose={() => closeBtw(btwSessionId)}
 					/>

@@ -15,6 +15,7 @@ export * from "./InspectorCard";
 export * from "./LiquidPrismGauge";
 export * from "./MenuPopup";
 export * from "./oc-icons";
+export * from "./PresetCombobox";
 export * from "./Reveal";
 export * from "./SearchField";
 export * from "./SlidingIndicator";

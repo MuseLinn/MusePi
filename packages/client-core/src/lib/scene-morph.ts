@@ -220,12 +220,14 @@ export function useMorphWidth<T extends HTMLElement>(
 		const measured = Math.min(el.offsetWidth, cap ?? Number.POSITIVE_INFINITY);
 		prevTarget.current = measured;
 
+		const prevWillChange = el.style.willChange;
 		const release = (): void => {
 			active.current = false;
 			liveWidth.current = null;
 			liveVelocity.current = 0;
 			el.style.width = "";
 			el.style.maxWidth = "";
+			el.style.willChange = prevWillChange;
 		};
 
 		// A View Transition (such as BotMessageMarker -> BotDmCapsule) captures
@@ -245,6 +247,7 @@ export function useMorphWidth<T extends HTMLElement>(
 		active.current = true;
 		liveWidth.current = from;
 		el.style.width = `${from}px`;
+		el.style.willChange = "width";
 		if (cap !== undefined) el.style.maxWidth = `${cap}px`;
 		void el.offsetWidth;
 
@@ -258,14 +261,18 @@ export function useMorphWidth<T extends HTMLElement>(
 		};
 
 		const delta = Math.abs(measured - from);
+		const expanding = measured > from;
+		const settleS = expanding ? MORPH_WIDTH_SETTLE_S : Math.min(0.24, MORPH_WIDTH_SETTLE_S);
 		stopSpring.current = animateSpring(
 			{
 				from,
 				to: measured,
 				velocity: initialVelocity,
-				visualDuration: MORPH_WIDTH_SETTLE_S,
-				bounce: morphWidthBounce(delta),
-				maxDuration: MORPH_WIDTH_SETTLE_S * 3,
+				visualDuration: settleS,
+				// Critically damped on shrink with a brisker settle so narrow capsules
+				// never squeeze past their resting width or drag at the tail.
+				bounce: expanding ? morphWidthBounce(delta) : 0,
+				maxDuration: settleS * 3,
 			},
 			(value, _elapsed, velocity) => {
 				liveWidth.current = value;

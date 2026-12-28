@@ -62,6 +62,9 @@ export function SlidingIndicator({
 			return;
 		}
 
+		let armFrame = 0;
+		let resizeFrame = 0;
+
 		const measure = (): void => {
 			const activeEl = container.querySelector<HTMLElement>(selector);
 			if (!activeEl) {
@@ -86,19 +89,37 @@ export function SlidingIndicator({
 			if (!hadBoxRef.current) {
 				hadBoxRef.current = true;
 				if (!motionDisabled() && typeof requestAnimationFrame === "function") {
-					requestAnimationFrame(() => setArmed(true));
+					armFrame = requestAnimationFrame(() => setArmed(true));
 				}
 			}
 		};
 
 		measure();
 
-		if (typeof ResizeObserver === "undefined") return;
-		const ro = new ResizeObserver(measure);
-		ro.observe(container);
-		const activeEl = container.querySelector<HTMLElement>(selector);
-		if (activeEl) ro.observe(activeEl);
-		return () => ro.disconnect();
+		const scheduleMeasure = (): void => {
+			if (typeof requestAnimationFrame !== "function") {
+				measure();
+				return;
+			}
+			if (resizeFrame) return;
+			resizeFrame = requestAnimationFrame(() => {
+				resizeFrame = 0;
+				measure();
+			});
+		};
+
+		let ro: ResizeObserver | undefined;
+		if (typeof ResizeObserver !== "undefined") {
+			ro = new ResizeObserver(scheduleMeasure);
+			ro.observe(container);
+			const activeEl = container.querySelector<HTMLElement>(selector);
+			if (activeEl) ro.observe(activeEl);
+		}
+		return () => {
+			ro?.disconnect();
+			if (armFrame && typeof cancelAnimationFrame === "function") cancelAnimationFrame(armFrame);
+			if (resizeFrame && typeof cancelAnimationFrame === "function") cancelAnimationFrame(resizeFrame);
+		};
 	}, [containerRef, activeKey, selector]);
 
 	if (!box) return null;

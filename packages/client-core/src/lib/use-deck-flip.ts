@@ -1,3 +1,4 @@
+import { motionDisabled } from "@musepi/client-motion/client";
 import { useLayoutEffect, useRef } from "react";
 
 /**
@@ -63,46 +64,20 @@ export function useDeckFlip(options: {
 	};
 
 	const animateDeckChange = (from: Map<number, DOMRect>): void => {
-		if (typeof window === "undefined") return;
-		const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
-		if (reduce || document.documentElement.classList.contains("gui-motion-off")) return;
+		if (typeof window === "undefined" || motionDisabled()) return;
+
+		const arrivals: HTMLElement[] = [];
+		const moveCandidates: Array<{ element: HTMLElement; origin: DOMRect }> = [];
+
+		// Phase 1 (Read + cancel running WAAPI): capture each moving card's live
+		// visual origin BEFORE cancelling its running WAAPI animation, so we
+		// don't interleave layout reads and animation writes across cards.
 		for (const [id, element] of cardRefs.current) {
 			const before = from.get(id);
 			if (!before) {
-				if (!seenIds.current.has(id)) {
-					// `composite: "add"`: the arrival slides ON TOP of the card's
-					// deck transform instead of replacing it. With replace, a
-					// folded card rendered at the head's slot unscaled for the
-					// whole arrival — and the mount capture stored exactly
-					// those rects, so the first fold FLIP for the oldest card
-					// measured dy=0 and snapped (probe deck-motion).
-					// Transform ONLY, never opacity: the animated element wraps a
-					// backdrop-filter pane, and an opacity below 1 on (or under)
-					// that pane makes it a backdrop root — the frost has nothing
-					// to sample and the glass vanishes for the whole arrival,
-					// then snaps back at rest. The slide alone reads as the
-					// entrance (the reference banner enters the same way).
-					const arrival = element.animate(
-						[
-							{ transform: enterFrom, transformOrigin },
-							{ transform: "none", transformOrigin },
-						],
-						{ duration: 220, easing: "ease-out", composite: "add" },
-					);
-					arrival.onfinish = () => captureRects();
-				}
+				if (!seenIds.current.has(id)) arrivals.push(element);
 				continue;
 			}
-			// Interruption continuity: a card whose FLIP (or arrival) is still
-			// running sits VISUALLY between its settled box and its
-			// destination. Measuring that visual box and cancelling the
-			// running WAAPI animation gives the reversed travel its true
-			// origin; the settled capture alone would compute dy from where
-			// the card used to be and snap it the rest of the way (the
-			// reference centre's layout animations continue from the visual
-			// position for the same reason). Only WAAPI animations created
-			// here are cancelled — they carry no animationName; a named CSS
-			// animation (the fly-to-bell exit) is never touched.
 			let origin = before;
 			if (typeof element.getAnimations === "function") {
 				const runningWaapi = element
@@ -117,17 +92,32 @@ export function useDeckFlip(options: {
 					for (const animation of runningWaapi) animation.cancel();
 				}
 			}
+			moveCandidates.push({ element, origin });
+		}
+
+		// Phase 2 (Batched Read): measure settled destination rects and computed
+		// transforms for all moving cards in one shared layout pass.
+		const moves: Array<{ element: HTMLElement; dy: number; scaleBy: number; destination: string }> = [];
+		for (const { element, origin } of moveCandidates) {
 			const after = element.getBoundingClientRect();
 			const dy = origin.top - after.top;
 			const scaleBy = origin.width > 0 && after.width > 0 ? origin.width / after.width : 1;
 			if (Math.abs(dy) < 0.5 && Math.abs(scaleBy - 1) < 0.005) continue;
-			// Land on the card's COMPUTED transform, not `none`: in the folded
-			// state the destination is the deck's own translate+scale, and
-			// ending at `none` made the CSS transition replay that move a
-			// second time when the WAAPI effect released — cards below the
-			// head visibly travelled twice (the head, whose destination is
-			// `none` either way, never showed it).
-			const destination = getComputedStyle(element).transform;
+			moves.push({ element, dy, scaleBy, destination: getComputedStyle(element).transform });
+		}
+
+		// Phase 3 (Batched Write): launch WAAPI animations without forcing further reflows.
+		for (const element of arrivals) {
+			const arrival = element.animate(
+				[
+					{ transform: enterFrom, transformOrigin },
+					{ transform: "none", transformOrigin },
+				],
+				{ duration: 220, easing: "ease-out", composite: "add" },
+			);
+			arrival.onfinish = () => captureRects();
+		}
+		for (const { element, dy, scaleBy, destination } of moves) {
 			element.animate(
 				[
 					{ transform: `translateY(${dy}px) scale(${scaleBy})`, transformOrigin },
@@ -136,6 +126,7 @@ export function useDeckFlip(options: {
 				{ duration: 200, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
 			);
 		}
+
 		// A dismissed card's id is forgotten once it has left, so a later toast
 		// can never be mistaken for an old arrival (or vice versa).
 		for (const id of seenIds.current) {

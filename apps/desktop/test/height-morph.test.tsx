@@ -287,5 +287,106 @@ describe("height morph motion", () => {
 		// keeps its scrollbar.
 		expect(node.style.height).toBe("");
 		expect(node.style.overflow).toBe("");
+		expect(heights.every(h => h === 0)).toBe(true);
+	});
+
+	it("pins flexShrink=0 while morphing and restores it on settle", async () => {
+		stubLayout();
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const root = createRoot(container);
+		mounted.add(root);
+		const body = (height: number): React.ReactNode => <div data-morph-body style={{ height: `${height}px` }} />;
+
+		await act(async () =>
+			root.render(
+				<HeightMorph morphKey="compact" fade={false}>
+					{body(28)}
+				</HeightMorph>,
+			),
+		);
+		const node = container.firstElementChild as HTMLDivElement;
+		node.style.flexShrink = "1";
+
+		await act(async () =>
+			root.render(
+				<HeightMorph morphKey="expanded" fade={false}>
+					{body(380)}
+				</HeightMorph>,
+			),
+		);
+		// Immediately after layout effect kicks off, flexShrink is pinned to 0
+		// so flex-column ancestors cannot crush the overflow:hidden surface.
+		expect(node.dataset.morphing).toBe("true");
+		expect(node.style.flexShrink).toBe("0");
+
+		for (let index = 0; index < 140; index++) {
+			await Bun.sleep(10);
+			if (node.dataset.morphing !== "true") break;
+		}
+		expect(node.dataset.morphing).toBeUndefined();
+		expect(node.style.height).toBe("");
+		expect(node.style.overflow).toBe("");
+		expect(node.style.flexShrink).toBe("1");
+	});
+
+	it("avoids per-frame offsetHeight layout thrashing when content height is steady", async () => {
+		let offsetHeightReads = 0;
+		const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+		Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+			configurable: true,
+			get(this: HTMLElement) {
+				offsetHeightReads += 1;
+				const body = this.querySelector<HTMLElement>("[data-morph-body]");
+				return body ? Number.parseFloat(body.style.height || "0") : 0;
+			},
+		});
+		restoreLayout = (): void => {
+			if (descriptor) Object.defineProperty(HTMLElement.prototype, "offsetHeight", descriptor);
+		};
+		vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+			const body = this.querySelector<HTMLElement>("[data-morph-body]");
+			const height = body ? Number.parseFloat(body.style.height || "0") : 0;
+			return new DOMRect(0, 0, 320, height);
+		});
+
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const root = createRoot(container);
+		mounted.add(root);
+		const body = (height: number): React.ReactNode => <div data-morph-body style={{ height: `${height}px` }} />;
+
+		await act(async () =>
+			root.render(
+				<HeightMorph morphKey="a" fade={false}>
+					{body(40)}
+				</HeightMorph>,
+			),
+		);
+		offsetHeightReads = 0;
+		await act(async () =>
+			root.render(
+				<HeightMorph morphKey="b" fade={false}>
+					{body(240)}
+				</HeightMorph>,
+			),
+		);
+		const readsAfterStart = offsetHeightReads;
+		for (let index = 0; index < 80; index++) {
+			await Bun.sleep(10);
+		}
+		// Only initial setup reads offsetHeight (<= 3); steady frames must not trigger extra reflows.
+		expect(readsAfterStart).toBeLessThanOrEqual(3);
+		expect(offsetHeightReads).toBe(readsAfterStart);
+	});
+
+	it("collapses monotonically without undershooting below the target surface height", async () => {
+		const { heights, node } = await sampleMorph(380, 28, { frames: 120 });
+		const pinned = heights.filter(h => h > 0);
+		expect(pinned.length).toBeGreaterThan(2);
+		// Every in-flight height must stay >= target (28px) so a compact pill is never clipped.
+		expect(Math.min(...pinned)).toBeGreaterThanOrEqual(27.5);
+		expect(node.style.height).toBe("");
+		expect(node.style.overflow).toBe("");
 	});
 });

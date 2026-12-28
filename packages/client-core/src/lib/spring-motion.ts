@@ -108,6 +108,79 @@ export function springPhysics(config: SpringConfig): { stiffness: number; dampin
 }
 
 /**
+ * Precompute the closed-form damped harmonic oscillator constants once so
+ * `animateSpring` and `springEasing` evaluate each frame/sample in O(1)
+ * without repeating `Math.log` / `Math.sqrt` / physics derivations.
+ */
+function compileSpring(options: SpringOptions): (elapsed: number) => { value: number; velocity: number } {
+	const { from, to, velocity: initialVelocity = 0, maxDuration = 4 } = options;
+	const displacement = from - to;
+	if (displacement === 0 && initialVelocity === 0) {
+		return () => ({ value: to, velocity: 0 });
+	}
+	const { stiffness, damping, mass } = springPhysics(options);
+	const omega0 = Math.sqrt(stiffness / mass);
+	const zeta = damping / (2 * Math.sqrt(stiffness * mass));
+
+	if (zeta < 1) {
+		// Under-damped: the spring rings around the target.
+		const omegaD = omega0 * Math.sqrt(1 - zeta * zeta);
+		const zetaOmega = zeta * omega0;
+		const a = displacement;
+		const b = (initialVelocity + zetaOmega * displacement) / omegaD;
+		const velCos = b * omegaD - a * zetaOmega;
+		const velSin = -(a * omegaD + b * zetaOmega);
+		return (elapsed: number) => {
+			if (elapsed >= maxDuration) return { value: to, velocity: 0 };
+			const t = elapsed > 0 ? elapsed : 0;
+			const decay = Math.exp(-zetaOmega * t);
+			const angle = omegaD * t;
+			const cosA = Math.cos(angle);
+			const sinA = Math.sin(angle);
+			return {
+				value: to + decay * (a * cosA + b * sinA),
+				velocity: decay * (velCos * cosA + velSin * sinA),
+			};
+		};
+	}
+
+	if (zeta === 1) {
+		// Critically damped: fastest approach without overshoot.
+		const a = displacement;
+		const b = initialVelocity + omega0 * displacement;
+		return (elapsed: number) => {
+			if (elapsed >= maxDuration) return { value: to, velocity: 0 };
+			const t = elapsed > 0 ? elapsed : 0;
+			const decay = Math.exp(-omega0 * t);
+			const linear = a + b * t;
+			return {
+				value: to + decay * linear,
+				velocity: decay * (b - omega0 * linear),
+			};
+		};
+	}
+
+	// Over-damped: two real exponentials, no ringing at all.
+	const r = omega0 * Math.sqrt(zeta * zeta - 1);
+	const r1 = -zeta * omega0 + r;
+	const r2 = -zeta * omega0 - r;
+	const c2 = (initialVelocity - r1 * displacement) / (r2 - r1);
+	const c1 = displacement - c2;
+	const c1r1 = c1 * r1;
+	const c2r2 = c2 * r2;
+	return (elapsed: number) => {
+		if (elapsed >= maxDuration) return { value: to, velocity: 0 };
+		const t = elapsed > 0 ? elapsed : 0;
+		const e1 = Math.exp(r1 * t);
+		const e2 = Math.exp(r2 * t);
+		return {
+			value: to + c1 * e1 + c2 * e2,
+			velocity: c1r1 * e1 + c2r2 * e2,
+		};
+	};
+}
+
+/**
  * Sample a spring at `elapsed` seconds.
  *
  * Returns the value AND the velocity, because a caller that chains springs
@@ -115,48 +188,7 @@ export function springPhysics(config: SpringConfig): { stiffness: number; dampin
  * velocity to the next one.
  */
 export function sampleSpring(options: SpringOptions, elapsed: number): { value: number; velocity: number } {
-	const { from, to, velocity: initialVelocity = 0, maxDuration = 4 } = options;
-	const { stiffness, damping, mass } = springPhysics(options);
-	const displacement = from - to;
-	if (displacement === 0 && initialVelocity === 0) return { value: to, velocity: 0 };
-
-	// Closed-form solution of a damped harmonic oscillator, which is exact
-	// at any time — no integration error, and no fixed timestep to drift.
-	const t = Math.min(Math.max(elapsed, 0), maxDuration);
-	const omega0 = Math.sqrt(stiffness / mass);
-	const zeta = damping / (2 * Math.sqrt(stiffness * mass));
-	let value: number;
-	let velocity: number;
-	if (zeta < 1) {
-		// Under-damped: the spring rings around the target.
-		const omegaD = omega0 * Math.sqrt(1 - zeta * zeta);
-		const a = displacement;
-		const b = (initialVelocity + zeta * omega0 * displacement) / omegaD;
-		const decay = Math.exp(-zeta * omega0 * t);
-		value = to + decay * (a * Math.cos(omegaD * t) + b * Math.sin(omegaD * t));
-		velocity =
-			decay *
-			(-a * (zeta * omega0 * Math.cos(omegaD * t) + omegaD * Math.sin(omegaD * t)) +
-				b * (omegaD * Math.cos(omegaD * t) - zeta * omega0 * Math.sin(omegaD * t)));
-	} else if (zeta === 1) {
-		// Critically damped: fastest approach without overshoot.
-		const decay = Math.exp(-omega0 * t);
-		const a = displacement;
-		const b = initialVelocity + omega0 * displacement;
-		value = to + decay * (a + b * t);
-		velocity = decay * (b - omega0 * (a + b * t));
-	} else {
-		// Over-damped: two real exponentials, no ringing at all.
-		const r = omega0 * Math.sqrt(zeta * zeta - 1);
-		const r1 = -zeta * omega0 + r;
-		const r2 = -zeta * omega0 - r;
-		const c2 = (initialVelocity - r1 * displacement) / (r2 - r1);
-		const c1 = displacement - c2;
-		value = to + c1 * Math.exp(r1 * t) + c2 * Math.exp(r2 * t);
-		velocity = c1 * r1 * Math.exp(r1 * t) + c2 * r2 * Math.exp(r2 * t);
-	}
-	if (elapsed >= maxDuration) return { value: to, velocity: 0 };
-	return { value, velocity };
+	return compileSpring(options)(elapsed);
 }
 
 /**
@@ -192,15 +224,17 @@ export function animateSpring(
 	onFrame: (value: number, elapsed: number, velocity: number) => void,
 	onDone?: () => void,
 ): () => void {
+	const evaluate = compileSpring(options);
+	const maxDuration = options.maxDuration ?? 4;
 	const started = performance.now();
 	let frame = 0;
 	let stopped = false;
 	const step = (): void => {
 		if (stopped) return;
 		const elapsed = (performance.now() - started) / 1000;
-		const { value, velocity } = sampleSpring(options, elapsed);
+		const { value, velocity } = evaluate(elapsed);
 		onFrame(value, elapsed, velocity);
-		if (elapsed >= (options.maxDuration ?? 4)) {
+		if (elapsed >= maxDuration) {
 			stopped = true;
 			onDone?.();
 			return;
@@ -260,11 +294,12 @@ export function springEasing(
 	durationMs?: number,
 ): string {
 	const duration = durationMs ?? config.maxDuration ?? Math.max(0.4, (config.visualDuration ?? 0.44) * 2);
-	const options: SpringOptions = { from: 0, to: 1, ...config, maxDuration: duration / 1000 };
+	const durationSec = duration / 1000;
+	const evaluate = compileSpring({ from: 0, to: 1, ...config, maxDuration: durationSec });
 	const stops: string[] = [];
 	for (let index = 0; index <= samples; index++) {
 		const fraction = index / samples;
-		const { value } = sampleSpring(options, fraction * (duration / 1000));
+		const { value } = evaluate(fraction * durationSec);
 		// The last stop must be 1 exactly, or the element settles a pixel
 		// short of its target. Intermediate stops keep the spring's raw
 		// value, including any overshoot past 1.

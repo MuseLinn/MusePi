@@ -4,10 +4,11 @@ import { useLayoutEffect, useRef } from "react";
 
 /** The fade that rides along with the morph — unchanged from the CSS
  *  version, and still the container's own `gui-morph-fade` animation. */
-const FADE_ANIM = "gui-morph-fade-in 160ms ease";
+const FADE_ANIM = "gui-morph-fade-in 180ms cubic-bezier(0.22, 1, 0.36, 1)";
 
-/** The spring's settle time, in seconds. */
-const MORPH_SETTLE_S = 0.32;
+/** Asymmetric settle times: expanding breathes softly, collapsing lands briskly without dragging. */
+const EXPAND_SETTLE_S = 0.32;
+const COLLAPSE_SETTLE_S = 0.24;
 
 /**
  * Overshoot, as a fraction of the height the morph travels.
@@ -56,6 +57,8 @@ export function HeightMorph({
 	onSettledRef.current = onSettled;
 	/** True while a morph is in flight. */
 	const morphing = useRef(false);
+	/** Set when children re-render or resize mid-flight so the next frame re-measures once. */
+	const dirty = useRef(false);
 	const el = ref.current;
 	// Capture the current visual height during render (before DOM commit).
 	// When interrupted mid-flight, prefer the exact live spring height so
@@ -68,6 +71,11 @@ export function HeightMorph({
 			prevHeight.current = el.getBoundingClientRect().height;
 		}
 	}
+	// Mark target height dirty when React commits updated children mid-flight
+	// without changing `morphKey` (e.g. async data arriving during expansion).
+	useLayoutEffect(() => {
+		if (morphing.current) dirty.current = true;
+	});
 	useLayoutEffect(() => {
 		const node = ref.current;
 		if (!node || prevKey.current === morphKey) return;
@@ -78,9 +86,15 @@ export function HeightMorph({
 			node.style.animation = FADE_ANIM;
 		}
 		// Release any prior inline pin before measuring the new natural target.
+		// Pin flexShrink=0 while measuring and morphing so flex-column ancestors
+		// never crush an overflow:hidden morph container (whose automatic
+		// min-height drops to 0) below its true content height.
+		const prevFlexShrink = node.style.flexShrink;
+		const prevWillChange = node.style.willChange;
 		node.style.transition = "none";
 		node.style.height = "";
 		node.style.overflow = "";
+		node.style.flexShrink = "0";
 		void node.offsetHeight;
 		const target = node.offsetHeight;
 		const from = prevHeight.current;
@@ -88,6 +102,7 @@ export function HeightMorph({
 		if (delta < 1) {
 			liveHeight.current = null;
 			liveVelocity.current = 0;
+			node.style.flexShrink = prevFlexShrink;
 			return;
 		}
 		if (motionDisabled()) {
@@ -95,6 +110,7 @@ export function HeightMorph({
 			liveVelocity.current = 0;
 			node.style.height = "";
 			node.style.overflow = "";
+			node.style.flexShrink = prevFlexShrink;
 			return;
 		}
 		// Inherit physical velocity from an interrupted spring (clamped so an
@@ -103,29 +119,51 @@ export function HeightMorph({
 		const initialVelocity = Number.isFinite(rawNormVel) ? Math.max(-8, Math.min(8, rawNormVel)) : 0;
 
 		morphing.current = true;
+		dirty.current = false;
 		liveHeight.current = from;
 		node.dataset.morphing = "true";
 		node.style.transition = "none";
 		node.style.height = `${from}px`;
 		node.style.overflow = "hidden";
+		node.style.willChange = "height";
 		void node.offsetHeight;
+
+		// Observe direct children for async content resizes (images, fonts,
+		// lazy panels) instead of forcing a synchronous `height="auto"` reflow
+		// on every animation frame.
+		let ro: ResizeObserver | undefined;
+		if (typeof ResizeObserver !== "undefined") {
+			ro = new ResizeObserver(() => {
+				if (morphing.current) dirty.current = true;
+			});
+			for (const child of node.children) ro.observe(child);
+		}
 
 		let targetHeight = target;
 		let fromHeight = from;
+		const expanding = target > from;
+		const settleS = expanding ? EXPAND_SETTLE_S : COLLAPSE_SETTLE_S;
 		const spring: SpringOptions = {
 			from: 0,
 			to: 1,
 			velocity: initialVelocity,
-			visualDuration: MORPH_SETTLE_S,
-			bounce: morphBounce(delta),
-			maxDuration: MORPH_SETTLE_S * 3,
+			visualDuration: settleS,
+			// Overshooting an expand breathes softly past the card bottom, whereas
+			// overshooting a shrink dips BELOW the target height and clips the
+			// resting surface (e.g. a 28px pill) under `overflow: hidden`. Use a
+			// critically damped spring (bounce = 0) on collapse with a brisker
+			// settle time for a smooth, decisive landing with zero clipping.
+			bounce: expanding ? morphBounce(delta) : 0,
+			maxDuration: settleS * 3,
 		};
 		let settled = false;
 		const settle = (notify = true, interrupted = false): void => {
 			if (settled) return;
 			settled = true;
 			stop?.();
+			ro?.disconnect();
 			morphing.current = false;
+			dirty.current = false;
 			if (!interrupted) {
 				liveHeight.current = null;
 				liveVelocity.current = 0;
@@ -134,20 +172,25 @@ export function HeightMorph({
 			node.style.height = "";
 			node.style.transition = "";
 			node.style.overflow = "";
+			node.style.flexShrink = prevFlexShrink;
+			node.style.willChange = prevWillChange;
 			if (notify) onSettledRef.current?.();
 		};
 		let stop: (() => void) | undefined;
 		stop = animateSpring(
 			spring,
 			(progress: number, _elapsed: number, velocity: number) => {
-				const pinnedHeight = node.style.height;
-				node.style.height = "auto";
-				const natural = node.offsetHeight;
-				node.style.height = pinnedHeight;
-				if (natural > 0 && Math.abs(natural - targetHeight) > 1 && progress < 1) {
-					const current = fromHeight + (targetHeight - fromHeight) * progress;
-					targetHeight = natural;
-					fromHeight = (current - targetHeight * progress) / Math.max(0.05, 1 - progress);
+				if (dirty.current && progress < 1) {
+					dirty.current = false;
+					const pinnedHeight = node.style.height;
+					node.style.height = "auto";
+					const natural = node.offsetHeight;
+					node.style.height = pinnedHeight;
+					if (natural > 0 && Math.abs(natural - targetHeight) > 1) {
+						const current = fromHeight + (targetHeight - fromHeight) * progress;
+						targetHeight = natural;
+						fromHeight = (current - targetHeight * progress) / Math.max(0.05, 1 - progress);
+					}
 				}
 				const nextPx = Math.max(0, fromHeight + (targetHeight - fromHeight) * progress);
 				liveHeight.current = nextPx;

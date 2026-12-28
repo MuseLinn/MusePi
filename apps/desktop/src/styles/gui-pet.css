@@ -575,8 +575,7 @@
 .gui-composer--focused .gui-composer-pet,
 .gui-welcome[data-focused] .gui-composer-pet
 {
-	top:6px;
-	bottom:auto;
+	display:none;
 }
 /* Narrow column: the chip row directly above the composer runs to the same
  * right edge the orb is perched on, so a 46px orb lands ON the last chip

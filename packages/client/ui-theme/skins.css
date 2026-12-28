@@ -93,3 +93,16 @@ html[data-scrollbar-skin="builtin-gummy-rainbow"] ::-webkit-scrollbar-thumb:hori
 		linear-gradient(90deg, rgb(255 255 255 / 55%) 0 34%, rgb(255 255 255 / 4%) 34% 100%),
 		linear-gradient(95deg, #ff8a5c 0%, #ffd94d 30%, #7ad97a 60%, #5cb8ff 85%, #b28dff 100%);
 }
+
+/* Quiet at rest on desktop mouse/trackpad surfaces: suppress the gradient
+ * recipes until the scroller itself is hovered, keyboard-focused, scrolling,
+ * or opted into always-visible. Touch and forced-colors keep them visible. */
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+	html[data-scrollbar-skin="builtin-snake"]
+		:not(:hover, :focus-visible, [data-scrolling], [data-scrollbar-visibility="always"])::-webkit-scrollbar-thumb,
+	html[data-scrollbar-skin="builtin-gummy-rainbow"]
+		:not(:hover, :focus-visible, [data-scrolling], [data-scrollbar-visibility="always"])::-webkit-scrollbar-thumb {
+		background-color: transparent;
+		background-image: none;
+	}
+}

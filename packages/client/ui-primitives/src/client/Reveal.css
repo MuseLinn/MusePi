@@ -22,12 +22,14 @@
 	min-width: 0;
 	overflow: hidden;
 	opacity: 0;
-	transition: opacity 160ms ease;
+	/* Dissolve content slightly ahead of the collapsing clip edge so lines never look crushed. */
+	transition: opacity 120ms cubic-bezier(0.4, 0, 1, 1);
 }
 
 .gui-collapse--open {
 	opacity: 1;
 	overflow: visible;
+	transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1) 20ms;
 }
 
 .gui-collapse-inner {

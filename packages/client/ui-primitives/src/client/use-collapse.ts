@@ -1,8 +1,25 @@
+import { motionDisabled } from "@musepi/client-core";
 import { useEffect, useRef } from "react";
 
-const DURATION = 240;
-const MIN_INTERRUPT_DURATION = 120;
-const EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
+const EXPAND_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
+const COLLAPSE_EASING = "cubic-bezier(0.4, 0, 0.2, 1)";
+const MIN_INTERRUPT_DURATION = 110;
+
+/**
+ * Distance-adaptive duration with asymmetric open/close pacing:
+ * expanding breathes slightly longer with a lively ease-out, while collapsing
+ * uses a gentler departure (`0.4, 0, 0.2, 1`) and settles briskly so tall
+ * blocks don't snap shut or drag.
+ */
+function collapseDuration(open: boolean, delta: number, fullHeight: number): number {
+	const base = open
+		? Math.min(300, Math.max(200, Math.round(175 + Math.sqrt(Math.max(0, fullHeight)) * 6)))
+		: Math.min(230, Math.max(160, Math.round(140 + Math.sqrt(Math.max(0, fullHeight)) * 4.5)));
+	if (fullHeight > 0 && delta < fullHeight) {
+		return Math.max(MIN_INTERRUPT_DURATION, Math.round(base * (delta / fullHeight)));
+	}
+	return base;
+}
 
 /**
  * Reliable, mid-flight interruptible collapse/expand animation for `.gui-collapse` blocks.
@@ -18,10 +35,7 @@ export function useCollapse(open: boolean): (el: HTMLDivElement | null) => void 
 		const inner = innerRef.current;
 		if (!inner) return;
 
-		const motionOff =
-			document.documentElement.classList.contains("gui-motion-off") ||
-			window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-		if (motionOff) {
+		if (motionDisabled()) {
 			inner.style.transition = "none";
 			inner.style.height = open ? "auto" : "0px";
 			inner.style.overflow = "";
@@ -38,8 +52,12 @@ export function useCollapse(open: boolean): (el: HTMLDivElement | null) => void 
 		if (open && (current === "" || current === "auto")) return;
 		if (!open && current === "0px" && liveHeight < 0.5) return;
 
+		const prevFlexShrink = inner.style.flexShrink;
+		const prevWillChange = inner.style.willChange;
 		inner.style.transition = "none";
 		inner.style.overflow = "hidden";
+		inner.style.flexShrink = "0";
+		inner.style.willChange = "height";
 		const fromHeight = open
 			? current === "auto" || current === ""
 				? 0
@@ -52,17 +70,21 @@ export function useCollapse(open: boolean): (el: HTMLDivElement | null) => void 
 		const fullHeight = inner.scrollHeight;
 		const targetHeight = open ? fullHeight : 0;
 		const delta = Math.abs(targetHeight - fromHeight);
-		const duration =
-			fullHeight > 0 && delta < fullHeight
-				? Math.max(MIN_INTERRUPT_DURATION, Math.round(DURATION * (delta / fullHeight)))
-				: DURATION;
+		const duration = collapseDuration(open, delta, fullHeight);
+		const easing = open ? EXPAND_EASING : COLLAPSE_EASING;
 
-		inner.style.transition = `height ${duration}ms ${EASING}`;
+		inner.style.transition = `height ${duration}ms ${easing}`;
 		inner.style.height = `${targetHeight}px`;
 
+		let settled = false;
 		const settle = (): void => {
+			if (settled) return;
+			settled = true;
 			if (open) inner.style.height = "auto";
+			inner.style.transition = "";
 			inner.style.overflow = "";
+			inner.style.flexShrink = prevFlexShrink;
+			inner.style.willChange = prevWillChange;
 		};
 		const timer = setTimeout(settle, duration + 60);
 		const onEnd = (ev: TransitionEvent): void => {
@@ -74,6 +96,8 @@ export function useCollapse(open: boolean): (el: HTMLDivElement | null) => void 
 		return () => {
 			clearTimeout(timer);
 			inner.removeEventListener("transitionend", onEnd);
+			inner.style.flexShrink = prevFlexShrink;
+			inner.style.willChange = prevWillChange;
 		};
 	}, [open]);
 

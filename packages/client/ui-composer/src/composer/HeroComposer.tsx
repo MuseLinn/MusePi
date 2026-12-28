@@ -3,6 +3,8 @@ import {
 	BlurText,
 	type ComposerEditorHandle,
 	composerPlaceholder,
+	motionDisabled,
+	springEasing,
 	ThemeWallpaperLayer,
 	t,
 	useLocale,
@@ -1521,6 +1523,18 @@ export function HeroComposer({
 			form.style.height = "";
 			return;
 		}
+		// When a View Transition owns the focus toggle (`.gui-welcome-form`
+		// carries `view-transition-name: composer-surface` under `.gui-vt-focus`),
+		// or when reduced motion is active, let CSS settle the final layout
+		// directly without stacking a second WAAPI morph on top.
+		if (
+			(typeof document !== "undefined" && document.documentElement.classList.contains("gui-view-transition")) ||
+			motionDisabled()
+		) {
+			form.style.width = "";
+			form.style.height = "";
+			return;
+		}
 		form.style.height = `${targetH}px`;
 		form.style.width = `${targetW}px`;
 		form.classList.add("gui-morphing");
@@ -1540,20 +1554,21 @@ export function HeroComposer({
 				{ height: `${fromH}px`, width: `${fromW}px`, transform: fromTx },
 				{ height: `${targetH}px`, width: `${targetW}px`, transform: "none" },
 			],
-			{ duration: 280, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+			{ duration: 280, easing: springEasing({ visualDuration: 0.28, bounce: 0 }, 280) },
 		);
 		// Release the pinned sizes once the morph settles. The finish event
 		// is unreliable (headless Chromium never dispatches it, and a
 		// cancelled animation won't fire it), so a versioned timer backs it
 		// up — a newer morph bumps the version and supersedes the cleanup.
-		// Width is always safe to release (w-full matches both targets);
-		// height only when closed (open must stay pinned to keep the fill).
+		// Both width (`w-full`) and height (`.gui-welcome[data-focused] .gui-welcome-form { flex: 1 1 auto }`)
+		// are owned by CSS once settled so window resizes and right-panel
+		// toggles reflow cleanly without a stale inline pixel height.
 		const ver = ++morphVer.current;
 		const release = (): void => {
 			if (morphVer.current !== ver) return;
 			form.classList.remove("gui-morphing");
 			form.style.width = "";
-			if (!focused) form.style.height = "";
+			form.style.height = "";
 		};
 		anim.addEventListener("finish", release);
 		setTimeout(release, 320);

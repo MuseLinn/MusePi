@@ -1115,7 +1115,8 @@
  * node in the persistent host and moves with its own translate FLIP, so the
  * cards only cross-fade around it and no second composer is ever captured. */
 
-html.gui-vt-focus .gui-composer-wrap {
+html.gui-vt-focus .gui-composer-wrap:not(.gui-composer-wrap--hero),
+html.gui-vt-focus .gui-composer-wrap--hero .gui-welcome-form {
 	view-transition-name: composer-surface;
 }
 
@@ -1159,7 +1160,6 @@ html.gui-vt-surface-only::view-transition-new(root),
 }
 
 .gui-composer-wrap {
-	transition: height 280ms var(--spring);
 	/* Anchor for the absolutely-positioned AskCard float layer (the ask card
 	 * must float over the transcript's bottom edge, never resize it). */
 	position: relative;
@@ -1407,10 +1407,8 @@ body.gui-window-resizing .gui-chat-column .gui-transcript {
 .gui-composer-wrap--morphing {
 	transition: none !important;
 }
-/* The textarea's own autosize transition (critically damped spring, 180ms)
- * chases the wrap's per-frame layout during the morph and adds a second
- * layout pass per frame — suppress it for the window too. */
-.gui-composer-wrap--morphing textarea,
+/* Suppress shell/frame transitions during the WAAPI focus morph window so
+ * they do not fight the per-frame layout pass. */
 .gui-composer-wrap--morphing .gui-composer-shell,
 .gui-composer-wrap--morphing .gui-composer-frame {
 	transition: none !important;
@@ -1449,13 +1447,6 @@ body.gui-window-resizing .gui-chat-column .gui-transcript {
 	flex-direction: column;
 }
 
-.gui-composer--focused .gui-composer-frame textarea {
-	flex: 1;
-	min-height: 0;
-	/* The compact composer caps autosized height at 176px; focus mode
-	 * overrides that so the input fills the expanded frame. */
-	max-height: none;
-}
 
 .gui-composer--focused .musepi-composer-editor {
 	flex: 1 1 auto;
@@ -4342,7 +4333,7 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 }
 /* ── AGY Bottom-Anchored Empty Home & Knowledge Layout ── */
 .gui-welcome:not([data-focused]) { justify-content: flex-start; padding-top: clamp(20px, 6vh, 52px); padding-bottom: clamp(16px, 3vh, 28px); }
-.gui-welcome:not([data-focused]) .gui-welcome-inner { min-height: 100%; }
+.gui-welcome:not([data-focused]) .gui-welcome-inner { min-height: 100%; flex-shrink: 0; }
 .gui-welcome-dock { width: 100%; display: flex; flex-direction: column; align-items: center; }
 .gui-welcome:not([data-focused]) .gui-welcome-dock { margin-top: auto; }
 .gui-welcome:not([data-focused]):has(.gui-pet-stage, .gui-composer-pet) .gui-welcome-dock { padding-top: 52px; }
@@ -4408,7 +4399,8 @@ html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has
 	container-type: inline-size;
 }
 
-.gui-composer-wrap--hero .gui-composer-session-drop-host {
+.gui-composer-wrap--hero .gui-composer-session-drop-host,
+.gui-composer-wrap--bottom-anchor .gui-composer-session-drop-host {
 	flex: 1 1 auto;
 	min-height: 0;
 }

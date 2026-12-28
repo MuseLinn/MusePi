@@ -2410,7 +2410,10 @@ export function SessionSidebar({
 																										.includes(q) ||
 																									item.hostLabel.toLowerCase().includes(q),
 																							);
-																							if (list.length === 0 && inlineItems.length === 0) {
+																							if (
+																								list.length === 0 &&
+																								inlineItems.length === 0
+																							) {
 																								return (
 																									<p className="gui-project-empty">
 																										{t("settings.noSessions")}
@@ -2452,35 +2455,54 @@ export function SessionSidebar({
 																				</div>
 																			);
 																		})}
-																		{noFolder.length > 0 && (
-																			<div className="mb-1.5">
-																				<div className="gui-group-label flex items-center gap-1 px-2 pb-1 pt-2.5">
-																					<Icon name="folder" className="h-3 w-3" />
-																					<span className="min-w-0 flex-1 truncate">
-																						{t("transcript.noFolder")}
-																					</span>
-																					<span className="text-[12px] text-[var(--color-text-faint)]">
-																						{noFolder.length}
-																					</span>
-																				</div>
-																				<SessionList
-																					nodes={noFolder}
-																					selectedId={selectedId}
-																					onSelect={onSelect}
-																					onContextMenu={openSessionCtx}
-																					unread={unread}
-																					failed={failed}
-																					pausedIds={pausedIds}
-																					workingIds={workingIds}
-																					needsYouIds={needsYouIds}
-																					statuses={statuses}
-																					emojis={sessionEmoji}
-																					onRenameSession={onRenameSession}
-																					searchQuery={sessionQuery}
-																					retitlingId={retitlingId}
-																				/>
-																			</div>
-																		)}
+																		{noFolder.length > 0 &&
+																			(() => {
+																				const noProjectKey = "__no_project__";
+																				const isCollapsed =
+																					collapsedProjects.includes(noProjectKey);
+																				return (
+																					<div className="mb-1.5">
+																						<div className="gui-project-block">
+																							<button
+																								type="button"
+																								className="gui-project-head"
+																								aria-expanded={!isCollapsed}
+																								onClick={() => toggleProject(noProjectKey)}
+																							>
+																								<Icon name="chat-1" className="h-3 w-3" />
+																								<span className="min-w-0 flex-1 truncate">
+																									{t("transcript.noFolder")}
+																								</span>
+																								<span className="gui-project-count">
+																									{noFolder.length}
+																								</span>
+																								<Icon
+																									name="arrow-down-s"
+																									className={`gui-project-chevron${isCollapsed ? " gui-project-chevron--closed" : ""}`}
+																								/>
+																							</button>
+																						</div>
+																						<ProjectCollapse collapsed={isCollapsed}>
+																							<SessionList
+																								nodes={noFolder}
+																								selectedId={selectedId}
+																								onSelect={onSelect}
+																								onContextMenu={openSessionCtx}
+																								unread={unread}
+																								failed={failed}
+																								pausedIds={pausedIds}
+																								workingIds={workingIds}
+																								needsYouIds={needsYouIds}
+																								statuses={statuses}
+																								emojis={sessionEmoji}
+																								onRenameSession={onRenameSession}
+																								searchQuery={sessionQuery}
+																								retitlingId={retitlingId}
+																							/>
+																						</ProjectCollapse>
+																					</div>
+																				);
+																			})()}
 																		{visibleRemainingSections.length > 0 && (
 																			<div
 																				className="gui-multi-host-sections"
@@ -2510,29 +2532,23 @@ export function SessionSidebar({
 																						}
 																					};
 																					const q = sessionQuery.trim().toLowerCase();
-																					const filteredGroups = section.groups.map(
-																						group => ({
-																							...group,
-																							sessions: q
-																								? group.sessions.filter(
-																										s =>
-																											s.label
-																												.toLowerCase()
-																												.includes(q) ||
-																											group.project.name
-																												.toLowerCase()
-																												.includes(q),
-																									)
-																								: group.sessions,
-																						}),
-																					);
+																					const filteredGroups = section.groups.map(group => ({
+																						...group,
+																						sessions: q
+																							? group.sessions.filter(
+																									s =>
+																										s.label.toLowerCase().includes(q) ||
+																										group.project.name
+																											.toLowerCase()
+																											.includes(q),
+																								)
+																							: group.sessions,
+																					}));
 																					const visibleGroups = q
 																						? filteredGroups.filter(
 																								g =>
 																									g.sessions.length > 0 ||
-																									g.project.name
-																										.toLowerCase()
-																										.includes(q),
+																									g.project.name.toLowerCase().includes(q),
 																							)
 																						: filteredGroups;
 																					const visibleOrphans = q
@@ -2558,15 +2574,11 @@ export function SessionSidebar({
 																									aria-expanded={!hostCollapsed}
 																									title={`${section.label} · ${stateLabel(section.state)}${section.error ? ` — ${section.error}` : ""}`}
 																									onClick={() =>
-																										toggleHostSection(
-																											section.hostId,
-																										)
+																										toggleHostSection(section.hostId)
 																									}
 																								>
 																									<Icon
-																										name={hostIconName(
-																											section.kind,
-																										)}
+																										name={hostIconName(section.kind)}
 																										className="h-3.5 w-3.5 flex-none"
 																									/>
 																									<span
@@ -2589,10 +2601,7 @@ export function SessionSidebar({
 																									<button
 																										type="button"
 																										className="gui-host-refresh-btn"
-																										disabled={
-																											section.state ===
-																											"connecting"
-																										}
+																										disabled={section.state === "connecting"}
 																										title={t(
 																											section.state === "online"
 																												? "multiHost.refresh"
@@ -2603,14 +2612,10 @@ export function SessionSidebar({
 																												? "multiHost.refresh"
 																												: "multiHost.connect",
 																										)}
-																										data-host-refresh={
-																											section.hostId
-																										}
+																										data-host-refresh={section.hostId}
 																										onClick={e => {
 																											e.stopPropagation();
-																											onRefreshHost(
-																												section.hostId,
-																											);
+																											onRefreshHost(section.hostId);
 																										}}
 																									>
 																										<Icon
@@ -2620,13 +2625,11 @@ export function SessionSidebar({
 																									</button>
 																								)}
 																							</div>
-																							<ProjectCollapse
-																								collapsed={hostCollapsed}
-																							>
+																							<ProjectCollapse collapsed={hostCollapsed}>
 																								{visibleGroups.length === 0 &&
 																								visibleOrphans.length === 0 ? (
-																									(mergedHostCounts.get(section.hostId) ??
-																										0) > 0 && !section.error ? null : (
+																									(mergedHostCounts.get(section.hostId) ?? 0) >
+																										0 && !section.error ? null : (
 																										<p className="gui-project-empty">
 																											{section.error ||
 																												(section.state === "online"
@@ -2636,151 +2639,128 @@ export function SessionSidebar({
 																									)
 																								) : (
 																									<>
-																										{visibleGroups.map(
-																											group => {
-																												const projKey = `${section.hostId}::${group.project.root}`;
-																												const projCollapsed =
-																													collapsedProjects.includes(
-																														projKey,
-																													);
-																												return (
-																													<div
-																														key={projKey}
-																														className="mb-1"
-																														data-host-project={
-																															projKey
-																														}
-																													>
-																														<div className="gui-project-block">
-																															<button
-																																type="button"
-																																className="gui-project-head"
-																																title={`${section.label}: ${group.project.root}`}
-																																aria-expanded={
-																																	!projCollapsed
-																																}
-																																onClick={() =>
-																																	toggleProject(
-																																		projKey,
-																																	)
-																																}
-																															>
-																																<Icon
-																																	name="folder"
-																																	className="h-3 w-3"
-																																/>
-																																<span className="min-w-0 flex-1 truncate">
-																																	{
-																																		group
-																																			.project
-																																			.name
-																																	}
-																																</span>
-																																<span className="gui-project-count">
-																																	{
-																																		group
-																																			.sessions
-																																			.length
-																																	}
-																																</span>
-																																<Icon
-																																	name="arrow-down-s"
-																																	className={`gui-project-chevron${projCollapsed ? " gui-project-chevron--closed" : ""}`}
-																																/>
-																															</button>
-																															{onNewSessionOnHost && (
-																																<span className="gui-project-actions">
-																																	<button
-																																		type="button"
-																																		className="gui-project-action gui-project-action--new"
-																																		title={t(
-																																			"settings.newSession",
-																																		)}
-																																		aria-label={t(
-																																			"settings.newSession",
-																																		)}
-																																		onClick={e => {
-																																			e.stopPropagation();
-																																			onNewSessionOnHost(
-																																				section.hostId,
-																																				group
-																																					.project
-																																					.root,
-																																			);
-																																		}}
-																																	>
-																																		<Icon
-																																			name="add"
-																																			className="h-3 w-3"
-																																		/>
-																																	</button>
-																																</span>
-																															)}
-																														</div>
-																														<ProjectCollapse
-																															collapsed={
-																																projCollapsed
+																										{visibleGroups.map(group => {
+																											const projKey = `${section.hostId}::${group.project.root}`;
+																											const projCollapsed =
+																												collapsedProjects.includes(projKey);
+																											return (
+																												<div
+																													key={projKey}
+																													className="mb-1"
+																													data-host-project={projKey}
+																												>
+																													<div className="gui-project-block">
+																														<button
+																															type="button"
+																															className="gui-project-head"
+																															title={`${section.label}: ${group.project.root}`}
+																															aria-expanded={
+																																!projCollapsed
+																															}
+																															onClick={() =>
+																																toggleProject(projKey)
 																															}
 																														>
-																															{group.sessions
-																																.length ===
-																															0 ? (
-																																<p className="gui-project-empty">
-																																	{t(
-																																		"settings.noSessions",
+																															<Icon
+																																name="folder"
+																																className="h-3 w-3"
+																															/>
+																															<span className="min-w-0 flex-1 truncate">
+																																{group.project.name}
+																															</span>
+																															<span className="gui-project-count">
+																																{group.sessions.length}
+																															</span>
+																															<Icon
+																																name="arrow-down-s"
+																																className={`gui-project-chevron${projCollapsed ? " gui-project-chevron--closed" : ""}`}
+																															/>
+																														</button>
+																														{onNewSessionOnHost && (
+																															<span className="gui-project-actions">
+																																<button
+																																	type="button"
+																																	className="gui-project-action gui-project-action--new"
+																																	title={t(
+																																		"settings.newSession",
 																																	)}
-																																</p>
-																															) : (
-																																group.sessions.map(
-																																	s => (
-																																		<button
-																																			key={
-																																				s.id
-																																			}
-																																			type="button"
-																																			className="gui-host-session-row"
-																																			data-host-session={`${section.hostId}:${s.id}`}
-																																			title={`${section.label} · ${s.label}`}
-																																			onClick={() =>
-																																				onOpenRemoteSession?.(
-																																					section.hostId,
-																																					s.id,
-																																				)
-																																			}
-																																			onContextMenu={e => {
-																																				e.preventDefault();
-																																				setRemoteSessionCtx({
-																																					hostId: section.hostId,
-																																					hostLabel: section.label,
-																																					id: s.id,
-																																					label: s.label,
-																																					x: e.clientX,
-																																					y: e.clientY,
-																																				});
-																																			}}
-																																		>
-																																			<Icon
-																																				name={hostIconName(
-																																					section.kind,
-																																				)}
-																																				className="h-3 w-3 flex-none opacity-60"
-																																			/>
-																																			<span className="min-w-0 flex-1 truncate">
-																																				{
-																																					s.label
-																																				}
-																																			</span>
-																																		</button>
-																																	),
-																																)
-																															)}
-																														</ProjectCollapse>
+																																	aria-label={t(
+																																		"settings.newSession",
+																																	)}
+																																	onClick={e => {
+																																		e.stopPropagation();
+																																		onNewSessionOnHost(
+																																			section.hostId,
+																																			group.project
+																																				.root,
+																																		);
+																																	}}
+																																>
+																																	<Icon
+																																		name="add"
+																																		className="h-3 w-3"
+																																	/>
+																																</button>
+																															</span>
+																														)}
 																													</div>
-																												);
-																											},
-																										)}
-																										{visibleOrphans.length >
-																											0 && (
+																													<ProjectCollapse
+																														collapsed={projCollapsed}
+																													>
+																														{group.sessions.length ===
+																														0 ? (
+																															<p className="gui-project-empty">
+																																{t(
+																																	"settings.noSessions",
+																																)}
+																															</p>
+																														) : (
+																															group.sessions.map(s => (
+																																<button
+																																	key={s.id}
+																																	type="button"
+																																	className="gui-host-session-row"
+																																	data-host-session={`${section.hostId}:${s.id}`}
+																																	title={`${section.label} · ${s.label}`}
+																																	onClick={() =>
+																																		onOpenRemoteSession?.(
+																																			section.hostId,
+																																			s.id,
+																																		)
+																																	}
+																																	onContextMenu={e => {
+																																		e.preventDefault();
+																																		setRemoteSessionCtx(
+																																			{
+																																				hostId:
+																																					section.hostId,
+																																				hostLabel:
+																																					section.label,
+																																				id: s.id,
+																																				label: s.label,
+																																				x: e.clientX,
+																																				y: e.clientY,
+																																			},
+																																		);
+																																	}}
+																																>
+																																	<Icon
+																																		name={hostIconName(
+																																			section.kind,
+																																		)}
+																																		className="h-3 w-3 flex-none opacity-60"
+																																	/>
+																																	<span className="min-w-0 flex-1 truncate">
+																																		{s.label}
+																																	</span>
+																																</button>
+																															))
+																														)}
+																													</ProjectCollapse>
+																												</div>
+																											);
+																										})}
+																										{visibleOrphans.length > 0 && (
 																											<div className="mb-1">
 																												<div className="gui-group-label flex items-center gap-1 px-2 pb-0.5 pt-1.5">
 																													<Icon
@@ -2793,44 +2773,43 @@ export function SessionSidebar({
 																														)}
 																													</span>
 																												</div>
-																												{visibleOrphans.map(
-																													s => (
-																														<button
-																															key={s.id}
-																															type="button"
-																															className="gui-host-session-row"
-																															data-host-session={`${section.hostId}:${s.id}`}
-																															title={`${section.label} · ${s.label}`}
-																															onClick={() =>
-																																onOpenRemoteSession?.(
-																																	section.hostId,
-																																	s.id,
-																																)
-																															}
-																															onContextMenu={e => {
-																																e.preventDefault();
-																																setRemoteSessionCtx({
-																																	hostId: section.hostId,
-																																	hostLabel: section.label,
-																																	id: s.id,
-																																	label: s.label,
-																																	x: e.clientX,
-																																	y: e.clientY,
-																																});
-																															}}
-																														>
-																															<Icon
-																																name={hostIconName(
-																																	section.kind,
-																																)}
-																																className="h-3 w-3 flex-none opacity-60"
-																															/>
-																															<span className="min-w-0 flex-1 truncate">
-																																{s.label}
-																															</span>
-																														</button>
-																													),
-																												)}
+																												{visibleOrphans.map(s => (
+																													<button
+																														key={s.id}
+																														type="button"
+																														className="gui-host-session-row"
+																														data-host-session={`${section.hostId}:${s.id}`}
+																														title={`${section.label} · ${s.label}`}
+																														onClick={() =>
+																															onOpenRemoteSession?.(
+																																section.hostId,
+																																s.id,
+																															)
+																														}
+																														onContextMenu={e => {
+																															e.preventDefault();
+																															setRemoteSessionCtx({
+																																hostId: section.hostId,
+																																hostLabel:
+																																	section.label,
+																																id: s.id,
+																																label: s.label,
+																																x: e.clientX,
+																																y: e.clientY,
+																															});
+																														}}
+																													>
+																														<Icon
+																															name={hostIconName(
+																																section.kind,
+																															)}
+																															className="h-3 w-3 flex-none opacity-60"
+																														/>
+																														<span className="min-w-0 flex-1 truncate">
+																															{s.label}
+																														</span>
+																													</button>
+																												))}
 																											</div>
 																										)}
 																									</>

@@ -75,8 +75,10 @@ import {
 	shouldRefreshSecondaryHostOnEvent,
 } from "@musepi/client-core/src/lib/connection/multi-host-routing";
 import {
+	buildCachedHostSessionsFromTree,
 	buildSecondaryHostSections,
 	type CachedHostSession,
+	findCachedSessionInMultiHostIndex,
 	findProjectBinding,
 	hostIconName,
 	loadMultiHostIndex,
@@ -2251,34 +2253,7 @@ function AppInner(): ReactNode {
 			// storage unavailable — restore is best-effort
 		}
 	}, [selectedId]);
-	/** 当前会话的父会话（「父级」返回按钮数据源）：侧栏树中
-	 *  选中节点的父节点。fork 与子代理会话均可返回;无父 = null。 */
-	const activeParentSession = useMemo(() => {
-		if (!selectedId) return null;
-		const stack: SessionListNode[] = [...tree];
-		while (stack.length > 0) {
-			const node = stack.pop()!;
-			for (const child of node.children) {
-				if (child.entry.id === selectedId) {
-					return { id: node.entry.id, label: node.entry.label ?? null };
-				}
-			}
-			stack.push(...node.children);
-		}
-		return null;
-	}, [tree, selectedId]);
-	/** 选中会话是否为顾问 transcript（session.tree 行的 advisor 标记）
-	 *  —— ChatView 据此把输入区换成只读说明条。 */
-	const selectedIsAdvisor = useMemo(() => {
-		if (!selectedId) return false;
-		const stack: SessionListNode[] = [...tree];
-		while (stack.length > 0) {
-			const node = stack.pop()!;
-			if (node.entry.id === selectedId) return node.entry.advisor === true;
-			stack.push(...node.children);
-		}
-		return false;
-	}, [tree, selectedId]);
+
 	/** Process-global freeze (TUI `/pause` parity, daemon-wide): every session's
 	 *  agents park until released. Drives the fullscreen frosted-glass overlay.
 	 *  Orthogonal to per-session pauseInfo — releasing the global pause never
@@ -2792,6 +2767,38 @@ function AppInner(): ReactNode {
 	// socket's verified hostId during initial boot.
 	const pendingProjectsMirrorRef = useRef<{ rpc: RpcClient; projects: WorkspaceProject[] } | null>(null);
 	const [multiHostIndex, setMultiHostIndex] = useState<MultiHostIndex>(() => loadMultiHostIndex(localStorage));
+	/** 当前会话的父会话（「父级」返回按钮数据源）：侧栏树（含远程/WSL 子会话）中
+	 *  选中节点的父节点。fork、顾问与子代理会话均可返回;无父 = null。 */
+	const activeParentSession = useMemo(() => {
+		if (!selectedId) return null;
+		const stack: SessionListNode[] = [...tree];
+		while (stack.length > 0) {
+			const node = stack.pop()!;
+			for (const child of node.children) {
+				if (child.entry.id === selectedId) {
+					return { id: node.entry.id, label: node.entry.label ?? null };
+				}
+			}
+			stack.push(...node.children);
+		}
+		const remoteMatch = findCachedSessionInMultiHostIndex(multiHostIndex, selectedId);
+		if (remoteMatch?.parent) {
+			return { id: remoteMatch.parent.id, label: remoteMatch.parent.label || null };
+		}
+		return null;
+	}, [tree, multiHostIndex, selectedId]);
+	/** 选中会话是否为顾问 transcript（本地或远程 session.tree 行的 advisor 标记）
+	 *  —— ChatView 据此把输入区换成只读说明条。 */
+	const selectedIsAdvisor = useMemo(() => {
+		if (!selectedId) return false;
+		const stack: SessionListNode[] = [...tree];
+		while (stack.length > 0) {
+			const node = stack.pop()!;
+			if (node.entry.id === selectedId) return node.entry.advisor === true;
+			stack.push(...node.children);
+		}
+		return findCachedSessionInMultiHostIndex(multiHostIndex, selectedId)?.session.advisor === true;
+	}, [tree, multiHostIndex, selectedId]);
 	const [projectBindings, setProjectBindings] = useState<ProjectLocationBinding[]>(() =>
 		loadProjectHostSetups(localStorage),
 	);
@@ -4169,7 +4176,7 @@ function AppInner(): ReactNode {
 		let rafId = 0;
 		const compute = (): void => {
 			rafId = 0;
-			const next = window.innerWidth < sidebarDrawerThreshold(sideWidth, !rightCollapsed && !focusMode);
+			const next = window.innerWidth < sidebarDrawerThreshold(sideWidth, !rightCollapsed);
 			setSidebarDrawer(prev => (prev === next ? prev : next));
 		};
 		const schedule = (): void => {
@@ -4182,7 +4189,7 @@ function AppInner(): ReactNode {
 			if (rafId) cancelAnimationFrame(rafId);
 			window.removeEventListener("resize", schedule);
 		};
-	}, [sideWidth, rightCollapsed, focusMode]);
+	}, [sideWidth, rightCollapsed]);
 	useEffect(() => {
 		if (!sidebarDrawer) setNarrowSidebarOpen(false);
 	}, [sidebarDrawer]);
@@ -4807,16 +4814,7 @@ function AppInner(): ReactNode {
 					const ownerId = rpcHostIdRef.current.get(rpc);
 					const ownerRow = ownerId ? connTargetsRef.current.find(row => row.id === ownerId) : undefined;
 					if (ownerRow) {
-						const cachedSessions: CachedHostSession[] = list
-							.filter(r => !r.subagent && !r.advisor && r.agentRole?.id !== "bot" && r.agentRole?.id !== "group")
-							.map(r => ({
-								id: r.id,
-								label: r.title?.trim() || r.id.slice(0, 8),
-								cwd: r.cwd ?? "",
-								updatedAt: typeof r.updatedAt === "number" ? r.updatedAt : Date.parse(r.timestamp ?? "") || 0,
-								...(r.working ? { working: true } : {}),
-								...(r.paused ? { paused: true } : {}),
-							}));
+						const cachedSessions: CachedHostSession[] = buildCachedHostSessionsFromTree(treeRef.current, list);
 						updateMultiHostIndex(current =>
 							upsertHostSnapshot(current, ownerRow, {
 								state: "online",
@@ -6380,9 +6378,10 @@ function AppInner(): ReactNode {
 			try {
 				const client = await ensureHostRpc(target);
 				if (!client) throw new Error(t("locationGuide.connectFailed", { host: target.label }));
-				const [rows, sessionRows, availableModels] = await Promise.all([
+				const [rows, sessionRows, sessionTree, availableModels] = await Promise.all([
 					listProjects(client),
 					client.request<Array<SessionMetaRow & { id: string }>>("session.list"),
+					client.request<SessionListNode[]>("session.tree").catch(() => null),
 					client.request<unknown>("models.listAvailable", {}).catch(() => null),
 				]);
 				if (availableModels !== null) {
@@ -6397,16 +6396,7 @@ function AppInner(): ReactNode {
 					});
 				}
 				const projects = visibleSidebarProjects(rows);
-				const sessions: CachedHostSession[] = (sessionRows ?? [])
-					.filter(r => !r.subagent && !r.advisor && r.agentRole?.id !== "bot" && r.agentRole?.id !== "group")
-					.map(r => ({
-						id: r.id,
-						label: r.title?.trim() || r.id.slice(0, 8),
-						cwd: r.cwd ?? "",
-						updatedAt: typeof r.updatedAt === "number" ? r.updatedAt : Date.parse(r.timestamp ?? "") || 0,
-						...(r.working ? { working: true } : {}),
-						...(r.paused ? { paused: true } : {}),
-					}));
+				const sessions: CachedHostSession[] = buildCachedHostSessionsFromTree(sessionTree, sessionRows);
 				updateMultiHostIndex(current =>
 					upsertHostSnapshot(current, target, {
 						state: "online",
@@ -12547,11 +12537,7 @@ function AppInner(): ReactNode {
 																				"--gui-side-w-visible": sidebarDockedNow
 																					? "var(--gui-side-w)"
 																					: "0px",
-																				"--gui-right-dock-w": focusMode
-																					? "0px"
-																					: rightCollapsed
-																						? "44px"
-																						: "332px",
+																				"--gui-right-dock-w": rightCollapsed ? "44px" : "332px",
 																			} as CSSProperties)
 																		: undefined;
 																	return (
@@ -12931,7 +12917,7 @@ function AppInner(): ReactNode {
 																					);
 																				})}
 																			</div>
-																			{isSplitActive && !focusMode ? (
+																			{isSplitActive ? (
 																				<WorkbenchRightDock
 																					rpc={effectiveSessionRpc}
 																					focusedSessionId={focusedDockSessionId}

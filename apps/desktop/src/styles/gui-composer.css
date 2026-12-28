@@ -5042,10 +5042,8 @@ textarea.gui-input,
 	max-height: none;
 }
 
-.gui-composer--focused .gui-composer-frame[data-pet] .gui-ta-stack,
-.gui-welcome[data-focused] .gui-composer-frame[data-pet] .gui-ta-stack {
-	margin-top: 64px;
-}
+/* Pets are hidden in focus mode, so the editor claims the full top area
+ * without reserving a 64px band for the companion stage. */
 
 .gui-composer-frame.gui-composer-spotlight {
 	overflow: hidden;
@@ -5061,8 +5059,7 @@ textarea.gui-input,
 	overflow: visible;
 }
 
-/* Focus mode moves the companion into the frame's 64px head band
- * (`top: 6px`), so containment clips again. */
+/* Pets are hidden in focus mode, so restore overflow clipping on the frame. */
 .gui-composer--focused .gui-composer-frame.gui-composer-spotlight[data-pet],
 .gui-composer--focused .gui-composer-frame.gui-composer-frame--pill[data-pet],
 .gui-welcome[data-focused] .gui-composer-frame.gui-composer-spotlight[data-pet],

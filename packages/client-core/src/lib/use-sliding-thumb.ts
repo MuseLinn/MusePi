@@ -38,6 +38,7 @@ export function useSlidingThumb(activeKey: string | null): SlidingThumb {
 	const thumbRef = useRef<HTMLSpanElement | null>(null);
 	const observerRef = useRef<ResizeObserver | null>(null);
 	const placedRef = useRef(false);
+	const rafRef = useRef(0);
 
 	const place = useCallback((): void => {
 		const root = rootRef.current;
@@ -63,35 +64,50 @@ export function useSlidingThumb(activeKey: string | null): SlidingThumb {
 		}
 	}, []);
 
+	/** Coalesce high-frequency ResizeObserver / resize / scroll events into one rAF. */
+	const schedulePlace = useCallback((): void => {
+		if (rafRef.current) return;
+		rafRef.current = requestAnimationFrame(() => {
+			rafRef.current = 0;
+			place();
+		});
+	}, [place]);
+
 	const setRoot = useCallback(
 		(el: HTMLElement | null): void => {
 			observerRef.current?.disconnect();
 			observerRef.current = null;
+			if (rafRef.current) {
+				cancelAnimationFrame(rafRef.current);
+				rafRef.current = 0;
+			}
 			rootRef.current = el;
 			placedRef.current = false;
 			if (!el) return;
 			if (typeof ResizeObserver !== "undefined") {
-				const observer = new ResizeObserver(() => place());
+				const observer = new ResizeObserver(schedulePlace);
 				observer.observe(el);
 				observerRef.current = observer;
 			}
 			place();
 		},
-		[place],
+		[place, schedulePlace],
 	);
 
 	useLayoutEffect(place, [activeKey, place]);
 
 	useEffect(() => {
-		const onResize = (): void => place();
-		window.addEventListener("resize", onResize);
+		window.addEventListener("resize", schedulePlace);
 		return () => {
-			window.removeEventListener("resize", onResize);
+			window.removeEventListener("resize", schedulePlace);
 			observerRef.current?.disconnect();
 			observerRef.current = null;
+			if (rafRef.current) {
+				cancelAnimationFrame(rafRef.current);
+				rafRef.current = 0;
+			}
 		};
-	}, [place]);
+	}, [schedulePlace]);
 
-	const onScroll = useCallback((): void => place(), [place]);
-	return { setRoot, thumbRef, place, onScroll };
+	return { setRoot, thumbRef, place, onScroll: schedulePlace };
 }

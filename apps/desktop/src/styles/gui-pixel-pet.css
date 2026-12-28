@@ -607,8 +607,7 @@
 
 .gui-composer--focused .gui-pet-stage,
 .gui-welcome[data-focused] .gui-pet-stage {
-	top: 8px;
-	bottom: auto;
+	display: none;
 }
 
 .gui-pet-stage__actor {

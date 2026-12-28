@@ -1,3 +1,4 @@
+import { motionDisabled } from "@musepi/client-motion/client";
 import { type CSSProperties, type RefObject, useEffect, useRef } from "react";
 
 /**
@@ -55,6 +56,8 @@ export function useCollapseHeight(
 		const el = ref.current;
 		if (!el) return;
 		const closed = optsRef.current.closedHeight;
+		const collapseDurationMs = Math.max(140, Math.round(durationMs * 0.85));
+		const activeDurationMs = open ? durationMs : collapseDurationMs;
 		const setH = (v: string): void => el.style.setProperty("--h", v);
 		// Claim this run's version immediately: `settle` below ignores a call
 		// from a superseded run, so a stale `transitionend` (from the animation
@@ -65,6 +68,8 @@ export function useCollapseHeight(
 		const settle = (isOpen: boolean): void => {
 			if (done || animVer.current !== ver) return;
 			done = true;
+			el.style.transitionDuration = "";
+			el.style.transitionTimingFunction = "";
 			// Expand settles to auto so streamed content keeps its natural
 			// height; a collapse keeps its target (0px, or the preview px —
 			// the caller's re-applied clamp bounds height via CSS, and an
@@ -86,19 +91,41 @@ export function useCollapseHeight(
 		}
 		previous.current = open;
 		const to = closed ? `${closed()}px` : "0px";
+		if (motionDisabled()) {
+			setH(open ? "auto" : to);
+			settle(open);
+			return;
+		}
+		const liveHeight = el.getBoundingClientRect().height;
 		if (open) {
-			setH(to);
+			el.style.transitionDuration = "";
+			el.style.transitionTimingFunction = "";
+			setH(liveHeight > 0 ? `${liveHeight}px` : to);
 			void el.offsetHeight;
 			setH(`${el.scrollHeight}px`);
 		} else {
-			// Collapse: pin the current rendered height, then shrink to the
-			// closed height.
-			setH(`${el.scrollHeight}px`);
+			// Collapse: pin the live rendered height (or scrollHeight when unlaid out),
+			// then shrink with a gentler ease-in-out curve so closing never yanks shut.
+			el.style.transitionDuration = `${collapseDurationMs}ms`;
+			el.style.transitionTimingFunction = "cubic-bezier(0.4, 0, 0.2, 1)";
+			setH(`${liveHeight > 0 ? liveHeight : el.scrollHeight}px`);
 			void el.offsetHeight;
 			setH(to);
 		}
-		el.addEventListener("transitionend", () => settle(open), { once: true });
-		setTimeout(() => settle(open), durationMs + 30);
+		const onEnd = (ev: TransitionEvent): void => {
+			if (ev.target !== el || ev.propertyName !== "height") return;
+			clearTimeout(timer);
+			settle(open);
+		};
+		const timer = setTimeout(() => {
+			el.removeEventListener("transitionend", onEnd);
+			settle(open);
+		}, activeDurationMs + 30);
+		el.addEventListener("transitionend", onEnd);
+		return () => {
+			clearTimeout(timer);
+			el.removeEventListener("transitionend", onEnd);
+		};
 	}, [open, ref, durationMs]);
 }
 

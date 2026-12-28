@@ -163,6 +163,19 @@ body * {
 		scrollbar-width: thin;
 		scrollbar-color: var(--mp-scrollbar-tint) transparent;
 	}
+
+	/* Quiet at rest on desktop mouse/trackpad surfaces; touch and forced-colors
+	 * keep a discoverable native thumb. */
+	@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+		body,
+		body * {
+			scrollbar-color: transparent transparent;
+		}
+
+		:where(body, body *):where(:hover, :focus-visible, [data-scrolling], [data-scrollbar-visibility="always"]) {
+			scrollbar-color: var(--mp-scrollbar-tint) transparent;
+		}
+	}
 }
 
 /* Not gated in turn: an engine without these pseudo-elements drops the rules as
@@ -187,6 +200,24 @@ body * {
 
 @media (hover: hover) {
 	::-webkit-scrollbar-thumb:hover {
+		background-color: var(--mp-scrollbar-tint-hover);
+	}
+}
+
+/* Quiet at rest on desktop mouse/trackpad surfaces: only paint changes on
+ * interaction, so layout width and virtualized lists never shift. Low-specificity
+ * :where(*) lets per-surface rules (e.g. scroll-only feeds) keep precedence. */
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+	:where(*)::-webkit-scrollbar-thumb {
+		background-color: transparent;
+	}
+
+	:where(*):where(:hover, :focus-visible, [data-scrolling], [data-scrollbar-visibility="always"])::-webkit-scrollbar-thumb {
+		background-color: var(--mp-scrollbar-tint);
+	}
+
+	:where(*):where(:hover, :focus-visible, [data-scrolling], [data-scrollbar-visibility="always"])::-webkit-scrollbar-thumb:hover,
+	:where(*):where(:hover, :focus-visible, [data-scrolling], [data-scrollbar-visibility="always"])::-webkit-scrollbar-thumb:active {
 		background-color: var(--mp-scrollbar-tint-hover);
 	}
 }

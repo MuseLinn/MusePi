@@ -187,7 +187,7 @@ export const transcript = {
 	"transcript.forward": "前进",
 	"transcript.openLoginPage": "打开登录页",
 	"transcript.waitingLogin": "等待登录…",
-	"transcript.noFolder": "无文件夹",
+	"transcript.noFolder": "无项目",
 	"transcript.copySessionId": "复制会话 ID",
 	"transcript.renameGroup": "重命名分组",
 	"transcript.deleteGroup": "删除分组",

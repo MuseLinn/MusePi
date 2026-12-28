@@ -161,4 +161,76 @@ describe("ChatView composer host", () => {
 		host.remove();
 		store.dispose();
 	});
+
+	it("keeps gui-composer-wrap--hero and rightPanelOpen in empty-home focus mode", async () => {
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+
+		await act(async () =>
+			root.render(
+				<ChatView
+					store={null}
+					rpc={rpc}
+					onSend={() => {}}
+					onStop={() => {}}
+					onDecideApproval={() => {}}
+					busy={false}
+					project="C:/workspace"
+					onProject={() => {}}
+					onSubmitNewSession={() => {}}
+					rightPanelOpen
+					terminalOpen={false}
+					focusMode
+					onToggleFocus={() => {}}
+					sessionInfoOpen
+					onToggleSessionInfo={() => {}}
+				/>,
+			),
+		);
+
+		const wrap = host.querySelector<HTMLElement>(".gui-composer-wrap");
+		expect(wrap?.className).toContain("gui-composer-wrap--hero");
+		expect(wrap?.className).not.toContain("gui-composer-wrap--bottom-anchor");
+		expect(host.querySelector(".gui-welcome")?.getAttribute("data-focused")).toBe("1");
+		const rail = host.querySelector<HTMLElement>(".gui-right-rail");
+		expect(rail?.className).not.toContain("gui-right-rail--closed");
+		const railCollapseBtn = host.querySelector<HTMLButtonElement>(".gui-right-rail-collapse");
+		expect(railCollapseBtn?.getAttribute("data-collapsed")).toBe("false");
+
+		const store = new GuiSessionStore("session-focus-1", { entries: [], cursor: 0 }, "C:/workspace");
+		await act(async () =>
+			root.render(
+				<ChatView
+					store={store}
+					rpc={rpc}
+					onSend={() => {}}
+					onStop={() => {}}
+					onDecideApproval={() => {}}
+					busy={false}
+					project="C:/workspace"
+					onProject={() => {}}
+					onSubmitNewSession={() => {}}
+					rightPanelOpen
+					terminalOpen={false}
+					focusMode
+					onToggleFocus={() => {}}
+					sessionInfoOpen
+					onToggleSessionInfo={() => {}}
+				/>,
+			),
+		);
+
+		const sessionWrap = host.querySelector<HTMLElement>(".gui-composer-wrap");
+		expect(sessionWrap?.className).toContain("gui-composer-wrap--bottom-anchor");
+		expect(host.querySelector(".gui-composer--focused") !== null).toBe(true);
+		const sessionRail = host.querySelector<HTMLElement>(".gui-right-rail");
+		expect(sessionRail?.className).not.toContain("gui-right-rail--closed");
+		const railCollapseBtnSession = host.querySelector<HTMLButtonElement>(".gui-right-rail-collapse");
+		expect(railCollapseBtnSession?.getAttribute("data-collapsed")).toBe("false");
+
+		await act(async () => root.unmount());
+		host.remove();
+		store.dispose();
+	});
 });

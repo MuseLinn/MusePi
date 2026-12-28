@@ -2787,21 +2787,39 @@
 	justify-content: safe center;
 	overflow-x: hidden;
 	overflow-y: auto;
+	/* Empty-state canvas keeps wheel/trackpad scrolling when cards expand,
+	 * without showing a full-height scrollbar beside the right rail. */
+	scrollbar-width: none;
+}
+
+.gui-welcome::-webkit-scrollbar {
+	display: none;
 }
 
 .gui-welcome[data-focused] {
 	justify-content: flex-start;
-	padding-top: 28px;
+	padding: 16px 20px;
 }
 
 .gui-welcome[data-focused] .gui-welcome-mark,
 .gui-welcome[data-focused] .gui-welcome-greet,
 .gui-welcome[data-focused] .gui-brand,
-.gui-welcome[data-focused] .gui-composer-shell-head,
-.gui-welcome[data-focused] .gui-project-row,
 .gui-welcome[data-focused] .gui-suggest-reveal,
 .gui-welcome[data-focused] .gui-tip {
 	display: none;
+}
+
+/* Keep the target project/device row visible in empty-home focus mode so users
+ * can verify or switch destinations while drafting a long prompt, toned down
+ * until hovered or focused. */
+.gui-welcome[data-focused] .gui-composer-shell-head {
+	opacity: 0.78;
+	transition: opacity 150ms ease;
+}
+
+.gui-welcome[data-focused] .gui-composer-shell-head:hover,
+.gui-welcome[data-focused] .gui-composer-shell-head:focus-within {
+	opacity: 1;
 }
 
 .gui-welcome[data-focused] .gui-welcome-inner {
@@ -2810,9 +2828,7 @@
 	/* The column is now a fill container: its form takes the remaining height,
 	 * so it must be allowed to shrink instead of keeping its content floor. */
 	min-height: 0;
-	/* Match the session composer's bottom gutter (pb-3 = 12px) so the
-	 * focused input card doesn't sit flush against the surface edge. */
-	padding-bottom: 12px;
+	padding-bottom: 0;
 }
 
 /* The form is what fills the surface. Stretching only the inner column left
@@ -2821,19 +2837,12 @@
  * card at the top of an empty surface instead of a maximized input. */
 .gui-welcome[data-focused] .gui-welcome-form {
 	flex: 1 1 auto;
+	min-height: 0;
 }
 
 .gui-welcome-form {
-	/* Focus-mode height morph: the JS animates height px↔target. display
-	 * must stay flex in BOTH states — Chromium drops the transition's
-	 * starting value when display changes, so the morph would snap. */
 	display: flex;
 	flex-direction: column;
-	transition: height 280ms var(--spring);
-}
-
-.gui-welcome[data-focused] form {
-	min-height: 0;
 }
 
 .gui-welcome-input {
@@ -2842,24 +2851,8 @@
 		box-shadow 160ms ease-out;
 }
 
-.gui-welcome-input textarea {
-	/* Height must keep the autosize transition from the base rule above —
-	 * a lone min-height shorthand here would REPLACE it and make autosize
-	 * growth snap. */
-	transition:
-		min-height 280ms var(--spring),
-		height 160ms ease;
-}
-
-/* During the focus-mode morph, the form's height animation drives the
- * layout every frame; letting the textarea's own min-height/height
- * transition chase it doubles the layout work and reads as stutter. The
- * JS marks the form .gui-morphing for the animation window and the
- * textarea rides the morph synchronously instead. The form's own
- * `transition: height` (declared on .gui-welcome-form) is suppressed for
- * the same reason — it double-drove the WAAPI morph on the same
- * property, two competing 280ms curves fighting every frame. */
-.gui-welcome-form.gui-morphing textarea,
+/* During the WAAPI focus-mode morph fallback, suppress child transitions so
+ * they do not fight the per-frame layout pass. */
 .gui-welcome-form.gui-morphing .gui-composer-shell,
 .gui-welcome-form.gui-morphing .gui-welcome-input,
 .gui-welcome-form.gui-morphing {

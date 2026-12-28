@@ -86,11 +86,23 @@ The default UI is itself a contribution to the slot, not a hardcoded copy beside
 | `@musepi/client-ui-settings` | settings extension, section and item slots | contract landed |
 | `@musepi/client-ui-sidebar` | sidebar-panel slots | contract landed |
 | `@musepi/client-locale` | typed dictionaries, locale preference, compile-time en parity | landed |
-| `@musepi/client-ui-primitives` | `Checkbox`, `FoldRegion`, `Reveal` (with `useCollapse`), `SearchField`, and scroll-edge feathering (`useScrollShadow` / `useDeepScrollShadow`) | landed |
+| `@musepi/client-ui-primitives` | Shared controls & motion kit: `Button`, `Card`, `Checkbox`, `Switch`, `GuiSelect`, `PresetCombobox`, `SearchField`, `DialogFrame`, `MenuPopup`, `Disclosure`, `Reveal` (`useCollapse`), `FoldRegion`, `HeightMorph`, `SlidingIndicator`, `IconSwap`, `StateIcon`, `StatTile`, `StackedMeter`, `InspectorCard`, `FadeScroll`, `SplitterGrip`, `LiquidPrismGauge`, `ChannelBrandIcon`, `useFlipList`, `useFloatingMenu`, and scroll-edge feathering (`useScrollShadow` / `useDeepScrollShadow`) | landed |
 | `@musepi/client-ui-charts` | zero-dependency responsive charts | landed |
 | `@musepi/client-ui-status` | `StatusText` and its cross-fade stylesheet | landed |
 | `@musepi/client-ui-plugin-market` | `MarketplaceGrid`, `MarketplaceCard`, `MarketplaceVersionChoice`, entry types and market preferences | landed |
 | `@musepi/client-ui-chat`, `client-ui-panel`, `client-ui-agents` | their components and CSS | pending |
+
+### Motion primitives quick chooser
+
+| Need | Use | Package | Why |
+| --- | --- | --- | --- |
+| `0 ↔ auto` collapse with zero reflow | `FoldRegion` | `@musepi/client-ui-primitives` | CSS `grid-template-rows: 0fr ↔ 1fr`; unmounts closed children by default |
+| `0 ↔ auto` conditional block keeping state mounted | `Reveal` / `useCollapse` | `@musepi/client-ui-primitives` | Single-reflow CSS height transition, interruptible mid-flight, `inert` when closed |
+| `preview-clamp ↔ auto` transcript/tool bodies (`--h`) | `useCollapseHeight` | `@musepi/client-core` | Drives `--h` with custom `closedHeight` preview and `motionDisabled()` fast path |
+| `A ↔ B` surface morph (tabs, pill ↔ card, async growth) | `HeightMorph` | `@musepi/client-ui-primitives` | Precompiled spring (overshoot on expand, critically damped on shrink to prevent clipping) + `ResizeObserver` zero-thrash retargeting |
+| Single-select vertical rail wash (sidebar, settings nav, palette) | `useSlidingThumb` | `@musepi/client-core` | Shared `.gui-slide-thumb` wash tracking `[data-active]` rows across scroll |
+| Variable-width horizontal tabs / pill bar indicator | `SlidingIndicator` | `@musepi/client-ui-primitives` | Self-contained GPU-composited pill/underline with rAF-coalesced `ResizeObserver` |
+| Reordered list rows vs stacked notification deck | `useFlipList` / `useDeckFlip` | `ui-primitives` / `client-core` | Batched read/write GPU-only FLIP; `useDeckFlip` handles in-flow ↔ absolute deck slots |
 
 **Naming.** `client-ui-plugin-market` is dsh's `ui-plugin-market` and holds the plugin catalog grid; the peer binding (`MarketplacePanel` → `SessionClient`) stays in `client-core` as the host adapter. `client-ui-charts` holds the app's own charts (settings → usage). Model-authored ```ui answer blocks belong to a separate `client-ui-answer-blocks` package: the block catalog's `BarChart`/`LineChart` are model-visible block types, not these React components. A settings usage page, if extracted, is `client-ui-usage`, not a Cordis plugin.
 
@@ -100,9 +112,9 @@ The desktop host re-exports the moved slot constants from `slot-host.tsx` during
 
 | Component | Purpose | When to use |
 | --- | --- | --- |
-| `GuiSelect` | Frosted dropdown | Any enum choice; renders as the segmented control when there are two options |
-| `FeedbackActionButton` | Action button with `idle → loading → success / error` state machine and `MorphIcon` transitions | Any verifiable or transient action (connection test, copy, verify, sync); never leave action buttons without tactile feedback |
-| `PresetCombobox` | Curated preset chips paired with an editable text input | Endpoints, models, templates, or any setting with common presets plus custom overrides |
+| `GuiSelect` | Frosted dropdown (`@musepi/client-ui-primitives`) | Any enum choice; renders as the segmented control when there are two options |
+| `FeedbackActionButton` | Action button with `idle → loading → success / error` state machine and `MorphIcon` transitions | Any verifiable or transient action (connection test, copy, verify, sync); stays in desktop shell because it binds desktop sensory feedback |
+| `PresetCombobox` | Curated preset chips paired with an editable text input (promoted to `@musepi/client-ui-primitives`; desktop shim re-exports) | Endpoints, models, templates, or any setting with common presets plus custom overrides |
 | `ContextMenu` | The unified floating menu | **Every** floating menu; never invent another menu style |
 | `DevServersSection` | Running dev servers, browser start page | `ManagedBrowserPane.tsx`; merges the port scan with terminal announcements |
 | `SplitterGrip` | The pill for a resizable seam | Any new splitter; **never hand-write `<span className="gui-split-grip">`** |

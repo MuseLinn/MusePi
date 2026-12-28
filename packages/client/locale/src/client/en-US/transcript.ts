@@ -187,7 +187,7 @@ export const transcript = {
 	"transcript.forward": "Forward",
 	"transcript.openLoginPage": "Open login page",
 	"transcript.waitingLogin": "Waiting for login…",
-	"transcript.noFolder": "No folder",
+	"transcript.noFolder": "No project",
 	"transcript.copySessionId": "Copy session ID",
 	"transcript.renameGroup": "Rename group",
 	"transcript.deleteGroup": "Delete group",
