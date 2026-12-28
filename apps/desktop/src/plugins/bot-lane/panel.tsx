@@ -55,6 +55,16 @@ function botAcpRuntimeIndicator(engine: string | undefined | null, working: bool
  *  depends on what it uses, not on the host's whole slot interface. */
 interface SlotProps {
 	rpc?: RpcClient | null;
+	/** Open non-local hosts from NodeConnectionPool for multi-host bot aggregation. */
+	multiHost?: {
+		readonly hosts: ReadonlyArray<{
+			readonly id: string;
+			readonly label: string;
+			readonly kind: string;
+			readonly rpc: RpcClient;
+		}>;
+		readonly onOpenRemoteSession: (hostId: string, sessionId: string) => void;
+	};
 	/** The host's open session id (sidebar.panel contributions receive it).
 	 *  The tile/row current mark follows this, not a local landing guess. */
 	sessionId?: string | null;
@@ -196,6 +206,10 @@ export interface BotRow extends BotIdentity {
 	 *  a row that has nothing to report: a bot that has never spoken should say
 	 *  what it does, not that it has said nothing. */
 	purpose?: string;
+	/** Stage 3 multi-host aggregation metadata (absent for local bots). */
+	livesOnHostId?: string;
+	livesOnHostLabel?: string;
+	livesOnRpc?: RpcClient;
 }
 
 /**
@@ -854,6 +868,7 @@ function useTileFlip(rootRef: RefObject<HTMLElement | null>): void {
 
 export default function BotLanePanel({
 	rpc,
+	multiHost,
 	sessionId,
 	onOpenSession,
 	onCloseSession,
@@ -1035,11 +1050,28 @@ export default function BotLanePanel({
 				.catch(() => {
 					// An older daemon without the route leaves the lane unsectioned.
 				});
-			void rpc
-				.request<BotRow[]>("bot.list", {})
-				.then(list => {
+			const remoteHosts = multiHost?.hosts ?? [];
+			const remoteLists = Promise.all(
+				remoteHosts.map(host =>
+					host.rpc
+						.request<BotRow[]>("bot.list", {})
+						.then(rows =>
+							(Array.isArray(rows) ? rows : []).map(row => ({
+								...row,
+								livesOnHostId: host.id,
+								livesOnHostLabel: host.label,
+								livesOnRpc: host.rpc,
+							})),
+						)
+						.catch(() => [] as BotRow[]),
+				),
+			);
+			void Promise.all([rpc.request<BotRow[]>("bot.list", {}), remoteLists])
+				.then(([localList, remoteBatches]) => {
 					if (!alive || ticket !== listTicketRef.current) return;
-					setBots(Array.isArray(list) ? list : []);
+					const merged: BotRow[] = [...(Array.isArray(localList) ? localList : [])];
+					for (const batch of remoteBatches) merged.push(...batch);
+					setBots(merged);
 					setLoadError(null);
 				})
 				.catch(error => {
@@ -1054,13 +1086,19 @@ export default function BotLanePanel({
 		const timer = setInterval(load, BOT_LIST_POLL_MS);
 		// `bots.activity` is the daemon's turn/delegation push (working ↔
 		// waiting ↔ idle); `bots.changed` stays the identity/flag write.
-		const off = onDaemonEvents(rpc, ["bots.changed", "bots.activity"], load);
+		const offs: Array<() => void> = [];
+		const offLocal = onDaemonEvents(rpc, ["bots.changed", "bots.activity"], load);
+		if (offLocal) offs.push(offLocal);
+		for (const host of multiHost?.hosts ?? []) {
+			const offRemote = onDaemonEvents(host.rpc, ["bots.changed", "bots.activity"], load);
+			if (offRemote) offs.push(offRemote);
+		}
 		return () => {
 			alive = false;
 			clearInterval(timer);
-			off?.();
+			for (const off of offs) off();
 		};
-	}, [rpc, reloadToken]);
+	}, [rpc, multiHost, reloadToken]);
 
 	// A selection never survives the row it pointed at: a bot deleted in
 	// another window must not keep the primary action armed. This only has
@@ -1161,11 +1199,12 @@ export default function BotLanePanel({
 	 */
 	const openBot = useCallback(
 		async (target: BotRow): Promise<void> => {
-			if (!rpc || busy) return;
+			const targetRpc = target.livesOnRpc ?? rpc;
+			if (!targetRpc || busy) return;
 			setBusy(true);
 			setStartedId(null);
 			try {
-				const sessionId = await startBotChat(rpc, target.id);
+				const sessionId = await startBotChat(targetRpc, target.id);
 				// Read only once the conversation is actually open. Marking before
 				// the await would clear the dot on a failed open, losing the one
 				// fact the dot carried: there is a reply you have not seen.
@@ -1174,15 +1213,20 @@ export default function BotLanePanel({
 				// Bridge the highlight until the bot roster publishes the new
 				// currentSessionId (the host sessionId prop is already this id).
 				setOpenedHint({ botId: target.id, sessionId });
-				if (onOpenSession) onOpenSession(sessionId);
-				else setStartedId({ kind: "bot", id: target.id });
+				if (target.livesOnHostId && multiHost?.onOpenRemoteSession) {
+					multiHost.onOpenRemoteSession(target.livesOnHostId, sessionId);
+				} else if (onOpenSession) {
+					onOpenSession(sessionId);
+				} else {
+					setStartedId({ kind: "bot", id: target.id });
+				}
 			} catch (error) {
 				pushActionToast({ kind: "error", message: t("agents.botsStartFailed"), details: errorText(error) });
 			} finally {
 				setBusy(false);
 			}
 		},
-		[rpc, busy, onOpenSession],
+		[rpc, multiHost, busy, onOpenSession],
 	);
 
 	/** Mark one bot read without opening it (the menu's self-read verb). The
@@ -2873,7 +2917,7 @@ export default function BotLanePanel({
 						const waitingParts = botWaitingParts(bot.activity, Date.now());
 						return (
 							<div
-								key={bot.id}
+								key={bot.livesOnHostId ? `${bot.livesOnHostId}:${bot.id}` : bot.id}
 								role="tab"
 								tabIndex={0}
 								data-bot-id={bot.id}
@@ -2939,6 +2983,11 @@ export default function BotLanePanel({
 										<span className="gui-bot-row-name-text">{bot.name}</span>
 										<BotEngineBadge engine={bot.engine} />
 										{botAcpRuntimeIndicator(bot.engine, bot.activity?.working === true)}
+										{bot.livesOnHostLabel ? (
+											<span className="gui-bot-row-title" data-bot-lives-on={bot.livesOnHostId}>
+												{bot.livesOnHostLabel}
+											</span>
+										) : null}
 										{bot.title ? <span className="gui-bot-row-title">{bot.title}</span> : null}
 										{bot.private === true ? (
 											<span className="gui-bot-row-private">{t("agents.botsPrivate")}</span>

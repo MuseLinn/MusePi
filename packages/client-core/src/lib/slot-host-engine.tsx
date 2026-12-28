@@ -465,6 +465,18 @@ export interface PrBoardPageNavigation {
  *  from entry timestamps; the trajectory surface only reads them. */
 export type RoundDurationMap = ReadonlyMap<number, number> | readonly (readonly [number, number])[];
 
+export interface SlotRemoteHostEntry {
+	readonly id: string;
+	readonly label: string;
+	readonly kind: string;
+	readonly rpc: RpcClient;
+}
+
+export interface SlotMultiHostContract {
+	readonly hosts: readonly SlotRemoteHostEntry[];
+	readonly onOpenRemoteSession: (hostId: string, sessionId: string) => void;
+}
+
 export interface SlotComponentBaseProps {
 	/** Host content the entry wraps (hoc slots only). A contribution must
 	 *  render it as-is; a fragment adds no box, so the owner's layout is
@@ -475,6 +487,8 @@ export interface SlotComponentBaseProps {
 	matched?: unknown;
 	/** Daemon RPC bridge (models.list / session.setModel / …). */
 	rpc?: RpcClient | null;
+	/** Open non-local hosts from NodeConnectionPool for multi-host aggregation (e.g. bot-lane). */
+	multiHost?: SlotMultiHostContract;
 	/** Second-tier panel fold state: true renders the capsule (icon strip)
 	 *  form instead of the full panel. Only sidebar.panel.* mounts receive
 	 *  it; absent means expanded, as everywhere else. */
@@ -1104,11 +1118,13 @@ export function SlotComponentMount({
 	collapsed,
 	width,
 	onExpandPanel,
+	multiHost,
 	children,
 }: {
 	item: SlotComponent;
 	rpc?: RpcClient | null;
 	registryRpc?: RpcClient | null;
+	multiHost?: SlotMultiHostContract;
 	sessionId?: string | null;
 	cwd?: string;
 	onOpenSession?: SlotComponentBaseProps["onOpenSession"];
@@ -1385,6 +1401,7 @@ export function SlotComponentMount({
 		collapsed,
 		width,
 		onExpandPanel,
+		multiHost,
 		// 扩展 RPC 桥(registerRpc):绑定当前
 		// 组件的 extensionId,组件直接调自己扩展的 daemon 侧方法。
 		extensionCall:

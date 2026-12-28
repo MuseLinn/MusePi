@@ -3732,3 +3732,53 @@ describe("group actions", () => {
 		expect(container.querySelector("[data-group-id='design']") === null).toBe(true);
 	});
 });
+
+describe("multi-host bot aggregation", () => {
+	it("merges remote bots with LivesOn badge and routes clicks to onOpenRemoteSession", async () => {
+		const localCalls: string[] = [];
+		const remoteCalls: Array<{ method: string; params: unknown }> = [];
+		const openedRemote: Array<{ hostId: string; sessionId: string }> = [];
+		const openedLocal: string[] = [];
+		const localRpc = {
+			request: async (method: string) => {
+				localCalls.push(method);
+				if (method === "bot.list") return [fullIdentity({ id: "local-bot", name: "WinBot" })];
+				if (method === "group.list") return [];
+				if (method === "bot.sections") return [];
+				return {};
+			},
+		};
+		const wslRpc = {
+			request: async (method: string, params: unknown) => {
+				remoteCalls.push({ method, params });
+				if (method === "bot.list") return [fullIdentity({ id: "wsl-bot", name: "LinuxBot" })];
+				if (method === "session.create") return { sessionId: "sess-wsl-bot-1" };
+				return {};
+			},
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotLanePanel
+					rpc={localRpc as never}
+					multiHost={{
+						hosts: [{ id: "wsl-1", label: "WSL-Ubuntu", kind: "wsl", rpc: wslRpc as never }],
+						onOpenRemoteSession: (hostId, sessionId) => openedRemote.push({ hostId, sessionId }),
+					}}
+					onOpenSession={sid => openedLocal.push(sid)}
+				/>
+			</PromptProvider>,
+		);
+		await flush(6);
+		expect(container.textContent).toContain("WinBot");
+		expect(container.textContent).toContain("LinuxBot");
+		const badge = container.querySelector<HTMLElement>("[data-bot-lives-on='wsl-1']");
+		expect(badge?.textContent?.trim()).toBe("WSL-Ubuntu");
+		const remoteRow = container.querySelector<HTMLElement>("[data-bot-id='wsl-bot']");
+		expect(remoteRow !== null).toBe(true);
+		await click(remoteRow!);
+		await flush(6);
+		expect(remoteCalls.some(c => c.method === "session.create")).toBe(true);
+		expect(openedRemote).toEqual([{ hostId: "wsl-1", sessionId: "sess-wsl-bot-1" }]);
+		expect(openedLocal).toEqual([]);
+	});
+});

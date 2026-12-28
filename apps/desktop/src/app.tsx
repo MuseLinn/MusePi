@@ -291,6 +291,7 @@ const RemoteAccessDialog = lazy(() =>
 	})),
 );
 
+import type { SlotMultiHostContract, SlotRemoteHostEntry } from "@musepi/client-core/src/lib/slot-host-engine";
 import { GettingStartedCapsule } from "@musepi/client-ui-conversation/src/client/GettingStartedCapsule";
 import {
 	applyGettingStartedSeeds,
@@ -10448,6 +10449,21 @@ function AppInner(): ReactNode {
 			if (target) void ensureHostRpc(target).catch(() => {});
 		}
 	}, [splitState, sessionHostMap, activeTargetId, poolStates, connTargets, ensureHostRpc]);
+	// Stage 3: expose open remote pooled hosts to contributed sidebar panels (e.g. bot-lane)
+	// so bots living on WSL/SSH/VPS appear alongside local bots with a LivesOn badge.
+	const multiHostSlotContract = useMemo<SlotMultiHostContract | undefined>(() => {
+		const hosts: SlotRemoteHostEntry[] = [];
+		for (const target of connTargets) {
+			if (target.id === activeTargetId) continue;
+			if (poolStates[target.id] !== "open") continue;
+			const client = nodePoolRef.current?.getClient(target.id) as unknown as RpcClient | null;
+			if (client) {
+				hosts.push({ id: target.id, label: target.label, kind: target.kind, rpc: client });
+			}
+		}
+		if (hosts.length === 0) return undefined;
+		return { hosts, onOpenRemoteSession: openRemoteSession };
+	}, [connTargets, activeTargetId, poolStates, openRemoteSession]);
 	// Stabilize workbench context callbacks behind a ref + useMemo so unrelated
 	// App re-renders (5s session.list polls, timers, etc.) never recreate
 	// callback identities or `workbenchContextValue`, which previously forced
@@ -12104,6 +12120,7 @@ function AppInner(): ReactNode {
 									<SlotComponentMount
 										item={panel}
 										rpc={uiRpc}
+										multiHost={multiHostSlotContract}
 										// The host's open session: the bot lane uses it to mark
 										// the bot whose conversation is actually open, instead of
 										// lighting a tile on a landing page with no chat behind it.
