@@ -378,21 +378,6 @@
 }
 
 /* ── Workspace-changes diff view (right-pane tool) ───────────────────── */
-.gui-diff-status {
-	margin: 0 0 8px;
-	padding: 6px 10px;
-	border-radius: var(--radius-lg);
-	border: 1px solid var(--border);
-	background: var(--color-surface-sunken);
-	font-size: 11.5px;
-	line-height: 1.5;
-	color: var(--color-text-muted);
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
-	max-height: 110px;
-	overflow-y: auto;
-	overflow-x: hidden;
-}
 
 .gui-diff-file {
 	margin-top: 6px;
@@ -498,12 +483,6 @@
 .gui-changes-badge--untracked {
 	background: color-mix(in oklab, var(--color-warning) 18%, transparent);
 	color: var(--color-warning);
-}
-
-.gui-changes-badge--ignored {
-	background: color-mix(in oklab, var(--color-text) 8%, transparent);
-	color: var(--color-text-faint);
-	font-style: italic;
 }
 
 /* Stage/unstage action (hover reveal on a row — openchamber parity). */
@@ -626,27 +605,11 @@
 	color: var(--color-text-muted);
 }
 
-.gui-diff-hunk {
-	padding: 1px 6px;
-	color: var(--color-text-faint);
-	background: color-mix(in oklab, var(--color-accent) 6%, transparent);
-}
-
 .gui-diff-line {
 	padding: 0 6px;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 	color: var(--color-text-muted);
-}
-
-.gui-diff-line--add {
-	color: var(--color-success, oklch(0.72 0.19 150));
-	background: color-mix(in oklab, oklch(0.72 0.19 150) 10%, transparent);
-}
-
-.gui-diff-line--del {
-	color: var(--color-danger, oklch(0.64 0.2 25));
-	background: color-mix(in oklab, oklch(0.64 0.2 25) 10%, transparent);
 }
 
 .gui-todo-bar {
@@ -895,32 +858,6 @@
 	white-space: nowrap;
 }
 
-.gui-project-remove {
-	/* In-flow slot right of the head (flex row) — no negative margin
-	 * overlap; invisible until the block is hovered. */
-	margin-left: 2px;
-	flex-shrink: 0;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	padding: 3px;
-	border-radius: var(--radius-md);
-	color: var(--color-text-faint);
-	cursor: pointer;
-	opacity: 0;
-	transition: opacity 120ms ease-out, color 120ms ease-out, background 120ms ease-out;
-}
-
-.gui-project-block:hover .gui-project-remove {
-	opacity: 1;
-}
-
-.gui-project-remove:hover {
-	color: var(--color-danger);
-	background: color-mix(in oklab, var(--color-danger) 12%, transparent);
-}
-
-
 /* Agents section group headers (TUI /agents parity: kind + count). */
 .gui-settings-group-h {
 	margin: 14px 0 6px;
@@ -949,43 +886,7 @@
 /* ── Skill manager (settings 技能 tab + sidebar entry) ─────────────────────
  * BitFun/ZCode/OpenCode 整合: search + filter chips with counts, sectioned
  * rows with badges, per-entry toggle/delete, expandable SKILL.md detail. */
-.gui-skill-toolbar {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	margin-bottom: 10px;
-}
-.gui-skill-search {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	flex: 1;
-	min-width: 0;
-	padding: 6px 10px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-md);
-	background: color-mix(in oklab, var(--color-surface-raised) 60%, transparent);
-}
-.gui-skill-chips {
-	display: flex;
-	gap: 4px;
-	flex-shrink: 0;
-}
-.gui-skill-chip {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	padding: 4px 10px;
-	border-radius: 999px;
-	font-size: var(--ui-font-size-xs);
-	color: var(--color-text-muted);
-	border: 1px solid var(--border);
-	background: transparent;
-	transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
-}
-.gui-skill-chip:hover {
-	color: var(--color-text);
-}
+
 .gui-skill-chip--active {
 	color: var(--color-accent);
 	border-color: color-mix(in oklab, var(--color-accent) 45%, transparent);
@@ -1001,16 +902,10 @@
 	padding: 5px 8px;
 	flex-shrink: 0;
 }
-.gui-skill-spin {
-	animation: gui-skill-spin 800ms linear infinite;
-}
 @keyframes gui-skill-spin {
 	to {
 		transform: rotate(360deg);
 	}
-}
-.gui-skill-section {
-	margin-bottom: 4px;
 }
 .gui-skill-section-h {
 	display: flex;
@@ -1031,12 +926,6 @@
 	font-weight: 400;
 	color: var(--color-text-faint);
 }
-.gui-skill-card {
-	transition: opacity 160ms ease;
-}
-.gui-skill-card--off {
-	opacity: 0.45;
-}
 .gui-skill-icon {
 	display: grid;
 	place-items: center;
@@ -1046,18 +935,6 @@
 	border-radius: var(--radius-md);
 	color: var(--color-text-muted);
 	background: color-mix(in oklab, var(--color-text-faint) 10%, transparent);
-}
-.gui-skill-badge {
-	padding: 1px 7px;
-	border-radius: 999px;
-	font-size: 10.5px;
-	flex-shrink: 0;
-	color: var(--color-text-muted);
-	border: 1px solid var(--border);
-}
-.gui-skill-badge--warn {
-	color: var(--color-warning);
-	border-color: color-mix(in oklab, var(--color-warning) 40%, transparent);
 }
 .gui-icon-btn {
 	display: grid;
@@ -1073,30 +950,12 @@
 	color: var(--color-text);
 	background: color-mix(in oklab, var(--color-text-faint) 12%, transparent);
 }
-.gui-skill-detail {
-	margin-top: 8px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-md);
-	overflow: hidden;
-}
 .gui-skill-detail-path {
 	padding: 5px 10px;
 	font-size: 11px;
 	color: var(--color-text-faint);
 	border-bottom: 1px solid var(--border);
 	background: color-mix(in oklab, var(--color-text-faint) 6%, transparent);
-}
-.gui-skill-detail-pre {
-	margin: 0;
-	padding: 10px;
-	max-height: 320px;
-	overflow: auto;
-	font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-	font-size: 11.5px;
-	line-height: 1.55;
-	white-space: pre-wrap;
-	word-break: break-word;
-	color: var(--color-text-muted);
 }
 
 /* ── 扩展控制中心 (CCEC 形态: provider tabs + 分类列表 + 详情面板) ── */
@@ -1204,18 +1063,6 @@
 	gap: 8px;
 	padding: 2px 2px 8px;
 	flex-shrink: 0;
-}
-
-.gui-cap-search {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	flex: 1;
-	min-width: 0;
-	padding: 7px 10px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-lg);
-	background: var(--color-surface);
 }
 
 .gui-cap-acquire-btn {
@@ -2781,14 +2628,6 @@
 	padding-top: 4px;
 }
 
-/* Composer frame morph (welcome ⇄ session): the incoming frame is
- * transformed onto the outgoing rect in the layout phase, then eased back
- * to identity — one continuous shape/position animation, no cross-fade. */
-.gui-flip-morph {
-	transition: transform 420ms var(--spring);
-	will-change: transform;
-}
-
 /* `.gui-collapse` now ships with the primitive: see
  * `packages/client/ui-primitives/src/client/Reveal.css`. */
 
@@ -2855,33 +2694,6 @@
 	flex-direction: column;
 	gap: 10px;
 	padding: 10px 10px 16px;
-}
-
-.gui-ctx-card {
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
-	padding: 12px;
-	border-radius: var(--radius-xl);
-	background: color-mix(in oklab, var(--color-surface-raised) 76%, transparent);
-	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--border) 82%, transparent);
-}
-
-.gui-ctx-hero {
-	background:
-		radial-gradient(
-			220px 110px at 96% 0%,
-			color-mix(in oklab, var(--color-accent) 10%, transparent),
-			transparent 70%
-		),
-		color-mix(in oklab, var(--color-surface-raised) 82%, transparent);
-}
-
-.gui-ctx-card-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
 }
 
 .gui-ctx-card-title {
@@ -3242,7 +3054,6 @@
 	color: var(--color-text);
 }
 
-
 /* ── 会话轨迹视图(DSH Trajectory 参考吸收) ─────────────────────────── */
 .traj-row:focus-visible,
 .traj-ov-segment:focus-visible,
@@ -3268,13 +3079,6 @@
 	grid-template-columns: minmax(0, 1fr) auto;
 	align-items: flex-start;
 	gap: 2px;
-}
-
-.traj-turn {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	padding: 6px 2px 4px;
 }
 
 .traj-turn-tag {
@@ -3392,12 +3196,6 @@
 	color: var(--color-text-muted);
 	white-space: pre-wrap;
 	word-break: break-word;
-}
-
-.traj-turn-gap {
-	height: 8px;
-	border-bottom: 1px dashed var(--border);
-	margin: 4px 0 2px;
 }
 
 /* ── 轨迹树形化(2026-08-17:turn 折叠节点 + 事件行跳转) ──────────── */
@@ -4159,46 +3957,6 @@
 		opacity: 1;
 	}
 }
-
-/* Trajectory branch lane grid */
-.traj-tree-lanes {
-	display: flex;
-	flex-direction: row;
-	gap: 8px;
-	min-width: 0;
-}
-.traj-tree-lane {
-	display: flex;
-	flex-direction: column;
-	gap: 1px;
-	flex: 1;
-	min-width: 180px;
-	max-width: 280px;
-}
-.traj-tree-lane-head {
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	padding: 4px 6px 6px;
-	font-size: 10px;
-	font-weight: 600;
-	text-transform: uppercase;
-	letter-spacing: 0.06em;
-	color: var(--color-text-muted);
-	border-bottom: 1px solid var(--border);
-	margin-bottom: 2px;
-}
-.traj-lane-branch-marker {
-	display: inline-flex;
-	align-items: center;
-	gap: 3px;
-	font-size: 9px;
-	color: var(--color-text-muted);
-	padding: 2px 6px 4px 8px;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
 /* Branch event chip in timeline */
 .traj-branch-chip {
 	display: inline-flex;
@@ -4217,9 +3975,6 @@
 @keyframes gui-flash-highlight {
 	0% { background: color-mix(in oklab, var(--color-accent) 18%, transparent); }
 	100% { background: transparent; }
-}
-.gui-flash-highlight {
-	animation: gui-flash-highlight 1.2s ease-out;
 }
 
 /* Trajectory inspector = floating overlay anchored to the panel's bottom
@@ -4347,10 +4102,6 @@
 	gap: 6px;
 	margin-top: 2px;
 }
-.gui-ext-plugins-version {
-	font-size: 11px;
-	color: var(--color-text-faint);
-}
 .gui-ext-plugins-desc {
 	font-size: 11.5px;
 	line-height: 1.5;
@@ -4382,14 +4133,6 @@
 	outline: 2px solid var(--color-accent, var(--color-text));
 	outline-offset: 1px;
 }
-.gui-ext-plugins-detail {
-	margin-top: 6px;
-	padding: 8px 10px 2px;
-	border-top: 1px solid var(--border);
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-}
 /* dsh 插件列表面板 parity：顶栏（计数 + 「+ 添加插件」）与官方/已安装分组。 */
 .gui-ext-plugins-toolbar {
 	display: flex;
@@ -4418,50 +4161,9 @@
 	font-size: 11.5px;
 	line-height: 16px;
 }
-
-.gui-bundle-layer {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	padding: 4px 2px;
-	font-size: 11.5px;
-	color: var(--color-text-muted);
-}
 .gui-bundle-layer-name {
 	font-family: var(--font-mono);
 	font-size: 11px;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-/* 三态状态点：条件启停用强调色而不是「看起来像关闭」——该行的启停是未知
- * 的，不是关着的；画成灰色会与 disabled 读成同一件事。 */
-.gui-bundle-dot {
-	flex: none;
-	width: 8px;
-	height: 8px;
-	border-radius: 50%;
-	background: var(--color-text-faint);
-	opacity: 0.5;
-}
-.gui-bundle-dot[data-state="enabled"] {
-	background: color-mix(in oklab, #34d399 80%, transparent);
-	opacity: 1;
-}
-.gui-bundle-dot[data-state="disabled"] {
-	background: var(--color-text-faint);
-	opacity: 0.5;
-}
-.gui-bundle-dot[data-state="conditional"] {
-	background: var(--color-accent);
-	opacity: 1;
-}
-
-.gui-bundle-package {
-	font-family: var(--font-mono);
-	font-size: 10.5px;
-	color: var(--color-text-faint);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -4525,7 +4227,6 @@
 	font-size: 11px;
 	gap: 4px;
 }
-
 
 /* ── Layer-1 session-tree nav chrome: composer breadcrumb + fork hint ──
  * Breadcrumb path above the composer (root > … > leaf). Click a segment
@@ -4739,13 +4440,6 @@
 	flex-direction: column;
 	gap: 10px;
 	padding-top: 2px;
-}
-
-.gui-art-list-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
 }
 
 /* Kind filter for the design-output gallery: one quiet row, only when the
@@ -5834,33 +5528,6 @@
 	min-width: 160px;
 }
 
-.gui-skill-market-seg {
-	display: inline-flex;
-	gap: 2px;
-	padding: 2px;
-	border: 1px solid color-mix(in oklab, var(--color-text-faint) 18%, transparent);
-	border-radius: var(--radius-md);
-	background: var(--color-surface-raised);
-}
-
-.gui-skill-market-segbtn {
-	padding: 5px 10px;
-	border: 0;
-	border-radius: var(--radius-sm);
-	background: transparent;
-	font-size: 11.5px;
-	color: var(--color-text-muted);
-	cursor: pointer;
-	transition:
-		color 120ms var(--spring),
-		background 120ms var(--spring);
-}
-
-.gui-skill-market-segbtn--on {
-	background: color-mix(in oklab, var(--color-text-faint) 14%, transparent);
-	color: var(--color-text);
-}
-
 .gui-skill-market-warn {
 	padding: 8px 10px;
 	border: 1px solid color-mix(in oklab, var(--color-warning, #d9a441) 40%, transparent);
@@ -5952,16 +5619,6 @@
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-}
-
-.gui-skill-market-open {
-	margin-left: auto;
-	color: var(--color-text-faint);
-	transition: color 120ms var(--spring);
-}
-
-.gui-skill-market-open:hover {
-	color: var(--color-accent);
 }
 
 /* 认证徽章与已安装卡片的「启用」tag 同一种胶囊（描边 + 淡金底 + 10px

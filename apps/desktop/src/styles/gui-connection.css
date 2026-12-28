@@ -612,29 +612,6 @@
 	overflow-wrap: anywhere;
 }
 
-/* Avatar-menu entrance: the manager keeps its own composition inside a
- * bounded dialog, so the host page never scrolls under it. */
-.gui-conn-overlay {
-	display: flex;
-	max-height: min(78vh, 720px);
-	overflow-x: clip;
-	overflow-y: auto;
-	overscroll-behavior: contain;
-}
-
-.gui-conn-overlay .gui-conn {
-	padding: 20px 22px 18px;
-}
-
-/* Avatar-menu entrance frame: wide enough for a command line, never wider
- * than the instance manager beside it. */
-.gui-dialog.gui-dialog--connection-manager {
-	width: min(680px, 94vw);
-	height: auto;
-	max-height: min(88vh, 820px);
-	overflow: hidden;
-}
-
 /* A row is name + endpoint + status + three actions. Below ~560px the status
  * word is the first thing to go: the dot and the row's own detail keep the
  * meaning, where dropping an action would hide it. */

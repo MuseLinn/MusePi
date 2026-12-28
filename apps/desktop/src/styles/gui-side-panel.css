@@ -193,11 +193,6 @@
 	flex-shrink: 0;
 }
 
-.gui-side-capsule-face {
-	border-radius: 9999px;
-	overflow: hidden;
-}
-
 /* The bot capsule's resting pill: the current bot's face in a hairline pill
  * with a chevron. Hovering morphs it into the floating list card below —
  * the pill itself never moves, the card grows from its edge. */
@@ -1496,14 +1491,6 @@ html.gui-vt-bot-pin .gui-bot-list {
 	color: var(--color-text);
 }
 
-/* The search mark is a text glyph: a compiled plugin cannot resolve an icon
- * library, so the row carries a character at the same size a 13px icon takes. */
-.gui-side-panel-search-mark {
-	flex-shrink: 0;
-	font-size: 13px;
-	line-height: 1;
-}
-
 .gui-side-panel-search input {
 	flex: 1;
 	min-width: 0;
@@ -1956,14 +1943,6 @@ html.gui-vt-bot-pin .gui-bot-list {
 	border-radius: var(--radius-md);
 	background: color-mix(in oklab, var(--color-text-muted) 8%, transparent);
 	color: var(--color-text-muted);
-}
-
-/* The search mark is a text glyph: a compiled plugin cannot resolve an icon
- * library, so the row carries a character at the same size a 13px icon takes. */
-.gui-side-panel-search-mark {
-	flex-shrink: 0;
-	font-size: 13px;
-	line-height: 1;
 }
 
 .gui-side-panel-search input {
@@ -2522,14 +2501,6 @@ html.gui-vt-bot-pin .gui-bot-list {
  * a bot IS, the primary action, then quieter secondary routes. Centred rather
  * than left-aligned — in a 260px column a left-aligned paragraph reads as
  * something that failed to load, while a centred block reads as a door. */
-.gui-bot-first {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 0;
-	padding: 32px 16px 24px;
-	text-align: center;
-}
 
 /* ── The lane's first run, in the column ───────────────────────────────
  * The reference's first-run screen is a page: a mark, one sentence about what
@@ -2697,56 +2668,12 @@ html.gui-vt-bot-pin .gui-bot-list {
 	line-height: 18px;
 }
 
-.gui-bot-first-mark {
-	display: flex;
-	width: 64px;
-	height: 64px;
-	align-items: center;
-	justify-content: center;
-	margin-bottom: 14px;
-	border-radius: 999px;
-	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
-	overflow: hidden;
-}
-
-.gui-bot-first-mark img {
-	width: 44px;
-	height: 44px;
-}
-
 .gui-bot-first-title {
 	margin-bottom: 8px;
 	color: var(--color-text);
 	font-size: var(--ui-font-size-md);
 	font-weight: 600;
 	line-height: 22px;
-}
-
-.gui-bot-first-body {
-	max-width: 230px;
-	color: var(--color-text-muted);
-	font-size: var(--ui-font-size-sm);
-	line-height: 20px;
-}
-
-/* The one action: full-width within the block so it reads as the door, and
- * centred with the rest rather than pinned to a column edge. */
-.gui-bot-first-action {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 6px;
-	min-width: 148px;
-	margin-top: 18px;
-}
-
-/* Secondary routes stay text: giving them button chrome would make three
- * primary actions where there is one. */
-.gui-bot-first-links {
-	display: flex;
-	align-items: center;
-	gap: 14px;
-	margin-top: 12px;
 }
 
 .gui-bot-first-link {
@@ -2765,14 +2692,6 @@ html.gui-vt-bot-pin .gui-bot-list {
  * invisible to tab navigation — the outline is the shared focus ring. */
 .gui-bot-first-link:focus-visible {
 	color: var(--color-text);
-}
-
-.gui-bot-first-hint {
-	margin-top: 16px;
-	max-width: 230px;
-	color: color-mix(in oklab, var(--color-accent) 80%, transparent);
-	font-size: var(--ui-font-size-xs);
-	line-height: 17px;
 }
 
 /* ── Rooms in the lane ──────────────────────────────────────────────────
@@ -2822,7 +2741,6 @@ html.gui-vt-bot-pin .gui-bot-list {
 
 /* Overlap rather than gap: three 20px faces in a 44px slot only read as a
  * group when they touch. */
-
 
 /* Row verbs carry the sprite's glyph where the character form is ambiguous: a
  * `⌫` reads as backspace, while the bin is the reference's own delete mark. */
@@ -2956,30 +2874,6 @@ html.gui-vt-bot-pin .gui-bot-list {
 	height: 100%;
 }
 
-/* Face + tint editor: one row, because they answer one question — how this bot
-   is told apart. The swatch is a native colour input, so it keeps the platform
-   picker instead of inventing a second palette to maintain. */
-/* The face grid: the same preset cards 设置 → 外观 draws, restated narrower.
-   The bot dialog is ~460px at its widest, so six cards need two rows rather
-   than one, and the art stage shrinks to keep the name legible. */
-.gui-bot-settings-faces {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
-	gap: 6px;
-	margin: 2px 0 4px;
-}
-
-.gui-bot-settings-faces .gui-avatar-card {
-	gap: 4px;
-	padding: 8px 4px;
-	border-radius: var(--radius-lg);
-}
-
-.gui-bot-settings-faces .gui-avatar-card__stage {
-	width: 34px;
-	height: 30px;
-}
-
 .gui-bot-settings-face-row {
 	display: flex;
 	min-width: 0;
@@ -3003,30 +2897,6 @@ html.gui-vt-bot-pin .gui-bot-list {
 	border-radius: var(--radius-md);
 	background: transparent;
 	cursor: pointer;
-}
-
-.gui-bot-settings-clear {
-	flex-shrink: 0;
-	padding: 4px 8px;
-	border: 0;
-	border-radius: var(--radius-sm);
-	background: transparent;
-	color: var(--text-tertiary);
-	font-size: var(--ui-font-size-sm);
-	cursor: pointer;
-}
-
-.gui-bot-settings-clear:hover,
-.gui-bot-settings-clear:focus-visible {
-	background: var(--surface-hover);
-	color: var(--text-secondary);
-}
-
-.gui-bot-settings-who {
-	display: flex;
-	min-width: 0;
-	flex-direction: column;
-	gap: 2px;
 }
 
 .gui-bot-settings-name {
@@ -5104,13 +4974,6 @@ html.gui-vt-bot-pin .gui-bot-list {
 	justify-content: center;
 }
 
-.gui-bot-manage-actions {
-	display: flex;
-	justify-content: flex-end;
-	gap: 8px;
-	padding: 12px 4px 8px;
-}
-
 .gui-bot-manage .gui-agent-info-head > .gui-agent-avatar {
 	/* The face stands on the surface with no coloured frame. */
 }
@@ -5993,7 +5856,6 @@ button.gui-group-detail-member:hover {
 	filter: url(#bot-look-selection-outline);
 }
 
-
 /* Keyboard focus keeps its own, separate language: a plain ring on the
  * cell (the global :focus-visible reset removes every ring), so focus and
  * selection never collapse into one signal. */
@@ -6330,12 +6192,6 @@ button.gui-group-detail-member:hover {
 .gui-bot-photo-card .gui-bot-look-photo-thumb--active {
 	border-color: var(--color-accent);
 	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 22%, transparent);
-}
-
-.gui-bot-photo-card-hint {
-	font-size: var(--ui-font-size-xs);
-	color: var(--color-text-muted);
-	text-align: center;
 }
 
 .gui-bot-photo-card-actions {
@@ -6784,25 +6640,6 @@ button.gui-group-detail-member:hover {
 	align-items: center;
 }
 
-.gui-bot-manage-actions {
-	justify-content: center;
-}
-
-.gui-bot-manage-library {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	padding: 4px 16px 8px;
-}
-
-.gui-bot-manage-library-head {
-	color: var(--color-text-muted);
-	font-size: var(--ui-font-size-xs);
-	font-weight: 500;
-	letter-spacing: 0.04em;
-	line-height: 16px;
-}
-
 .gui-bot-manage-library-list {
 	margin: 0;
 	padding: 0 0 0 28px;
@@ -6810,20 +6647,6 @@ button.gui-group-detail-member:hover {
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
-}
-
-.gui-bot-manage-library-item {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	color: var(--color-text);
-	font-size: var(--ui-font-size-sm);
-	line-height: 18px;
-}
-
-.gui-bot-manage-library .gui-btn {
-	align-self: flex-start;
 }
 
 .bm-pane-back {

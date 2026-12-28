@@ -275,7 +275,6 @@
 	--chart-4: oklch(0.6 0.19 320);
 	--chart-5: var(--fg-faint);
 
-
 	/* frosted-glass ladder (iOS 26 / HarmonyOS 6.1 floating-card language) —
 	 * exact aliases of the values already in use, so swapping literals for
 	 * tokens is a zero-visual-change refactor; --blur-3xl is the elevated
@@ -1319,11 +1318,6 @@
  * family) trails the accent change via a color transition. */
 .gui-theme-overlay morph-icon {
 	transition: color 340ms ease;
-}
-
-/* Picking the already-active theme: jiggle the active button's icon. */
-.gui-seg-btn--shake {
-	animation: gui-theme-shake 400ms var(--spring);
 }
 
 @keyframes gui-theme-shake {

@@ -136,18 +136,10 @@ body {
 	}
 }
 
-.hud-icon--spin {
-	animation: hud-spin 1s linear infinite;
-}
-
 @keyframes hud-spin {
 	to {
 		transform: rotate(360deg);
 	}
-}
-
-.hud-dotlevel {
-	--dotlevel-color: var(--color-accent);
 }
 
 .hud-copy {

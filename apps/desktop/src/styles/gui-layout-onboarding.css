@@ -324,18 +324,6 @@ button.gui-onboarding-dot.gui-onboarding-dot--active {
 	gap: 7px;
 }
 
-.gui-obo-tool-card {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	padding: 8px 10px;
-	border-radius: var(--radius-lg);
-	border: 1px solid var(--obo-b);
-	background: color-mix(in oklab, var(--bg) 54%, transparent);
-	font: 500 11px var(--font-mono);
-	animation: gui-obo-stagger-in 220ms var(--obo-ease) both;
-}
-
 .gui-obo-tool-ico,
 .gui-obo-pillar-ico {
 	display: inline-flex;
@@ -344,12 +332,6 @@ button.gui-onboarding-dot.gui-onboarding-dot--active {
 	flex: none;
 	background: var(--obo-ac);
 	color: var(--color-accent);
-}
-
-.gui-obo-tool-ico {
-	width: 20px;
-	height: 20px;
-	border-radius: var(--radius-sm);
 }
 
 .gui-obo-pillar-ico {
@@ -365,18 +347,6 @@ button.gui-onboarding-dot.gui-onboarding-dot--active {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	color: var(--fg);
-}
-
-.gui-obo-tool-diff {
-	flex: none;
-	color: var(--ok);
-	font-weight: 600;
-}
-
-.gui-obo-tool-del {
-	font-style: normal;
-	color: var(--fg-muted);
-	margin-left: 3px;
 }
 
 .gui-obo-chat-reply {
@@ -766,11 +736,6 @@ button.gui-onboarding-dot.gui-onboarding-dot--active {
 .gui-obo-pillar-card,
 .gui-obo-summary-chip { animation: gui-obo-stagger-in 240ms var(--obo-ease) both; }
 .gui-obo-pillar-card { padding: 10px 11px; border-radius: var(--radius-lg); }
-.gui-obo-pillar-card--lead {
-	grid-column: 1 / -1;
-	border-color: color-mix(in oklab, var(--color-accent) 34%, var(--border));
-	background: color-mix(in oklab, var(--color-accent) 7%, var(--obo-s));
-}
 .gui-obo-section-lbl { font-size: 11.5px; font-weight: 600; color: var(--color-text-muted); }
 .gui-obo-toggle-row {
 	display: flex;

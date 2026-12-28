@@ -42,18 +42,6 @@
 	background-position: 0 0, 0 6px, 6px -6px, -6px 0;
 }
 
-.gui-pixel-editor__preview-lg {
-	width: 56px;
-	height: 56px;
-	object-fit: contain;
-}
-
-.gui-pixel-editor__preview-sm {
-	width: 24px;
-	height: 24px;
-	object-fit: contain;
-}
-
 .gui-pixel-editor__bar {
 	display: flex;
 	align-items: center;

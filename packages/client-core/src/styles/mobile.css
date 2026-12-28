@@ -209,10 +209,6 @@ svg {
 	animation: gui-menu-in 160ms var(--spring, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-.gui-menu-popup--pending {
-	opacity: 0;
-}
-
 .gui-menu-popup--closing {
 	opacity: 1;
 	animation: gui-menu-out 120ms ease-in forwards;

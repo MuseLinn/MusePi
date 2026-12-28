@@ -42,10 +42,6 @@
 	background: linear-gradient(90deg, var(--gui-think-a), var(--gui-think-b) 55%, var(--gui-think-c));
 }
 
-.gui-slider--thinking:not([data-brand-tone="default"]) .gui-slider-thumb {
-	border-color: color-mix(in oklab, var(--gui-think-b) 72%, var(--border));
-}
-
 .gui-slider--thinking .gui-slider-track[data-energy-on="1"] .gui-slider-groove {
 	box-shadow:
 		0 0 calc(var(--gui-slider-energy, 0) * 14px) var(--gui-think-glow),

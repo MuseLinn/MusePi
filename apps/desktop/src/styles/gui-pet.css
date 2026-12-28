@@ -695,11 +695,6 @@
 	box-shadow:none;
 	background:0 0;
 }
-.gui-pane-right--collapsed>*
-{
-	opacity:0;
-	transition:opacity .12s ease-out;
-}
 .gui-pet-market
 {
 	border-top:1px solid var(--border);

@@ -1582,7 +1582,6 @@
 	background: var(--color-surface);
 }
 
-
 @container (max-width: 480px) {
 	/* Narrow composer: the approval pill keeps its shield (tap target and
 	 * state colour) but drops the text label, and the two toolbar groups
@@ -2737,7 +2736,6 @@
 	margin: 0 10px 8px;
 }
 
-
 .gui-composer-above .gui-composer-dock {
 	padding: 0;
 }
@@ -3636,45 +3634,6 @@ textarea.gui-input,
 	font-weight: 700;
 }
 
-.gui-connect-sub {
-	font-size: var(--ui-font-size-sm);
-	color: var(--color-text-muted);
-	margin: 0;
-}
-
-.gui-connect-form {
-	display: flex;
-	gap: 8px;
-	width: 100%;
-}
-
-.gui-connect-form .gui-input {
-	flex: 1;
-}
-
-.gui-connect-launch {
-	width: 100%;
-	justify-content: center;
-	font-size: var(--ui-font-size);
-	padding: 10px 16px;
-}
-
-.gui-connect-advanced {
-	width: 100%;
-	font-size: var(--ui-font-size-sm);
-	color: var(--color-text-muted);
-}
-
-.gui-connect-advanced summary {
-	cursor: pointer;
-	user-select: none;
-	padding: 2px 0;
-}
-
-.gui-connect-advanced .gui-connect-form {
-	margin-top: 8px;
-}
-
 .gui-note {
 	font-size: var(--ui-font-size-xs);
 	color: var(--color-text-muted);
@@ -3736,12 +3695,6 @@ textarea.gui-input,
  * .gui-pane-side/.gui-pane-right background:transparent rules below
  * (the old sunken color-mix backgrounds here were dead code, overridden
  * by those later blocks). */
-
-.gui-topbar {
-	background: color-mix(in oklab, var(--color-surface) 78%, transparent);
-	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
-	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
-}
 
 /* Center-pane ambient glow — gives the frosted side panes something to
  * refract (ZCode-style depth instead of flat black). */
@@ -3819,18 +3772,6 @@ textarea.gui-input,
 	color: var(--color-text-muted);
 }
 
-/* 能力中心枢纽（悬停菜单式单入口）：容器沿用 gui-menu-item 的行几何,
- * 整行一个可点击子区（主按钮占满），悬停高亮落在子区上。 */
-.gui-menu-item--hub {
-	gap: 0;
-	padding: 0;
-}
-
-.gui-menu-item--hub:hover {
-	background: transparent;
-	color: var(--color-text-muted);
-}
-
 .gui-menu-item-hub-main {
 	display: flex;
 	align-items: center;
@@ -3853,19 +3794,6 @@ textarea.gui-input,
 .gui-menu-item-hub-main:hover {
 	background: var(--color-surface-raised);
 	color: var(--color-text);
-}
-
-/* 枢纽悬停下拉的行几何复用全局 gui-view-opt;这里只补面板内边距。 */
-.gui-cap-hub-menu {
-	padding: 4px;
-	min-width: 148px;
-}
-
-.gui-menu-kbd {
-	margin-left: auto;
-	font-size: var(--ui-font-size-sm);
-	color: var(--color-text-faint);
-	font-family: var(--font-mono);
 }
 
 .gui-tab-pill {
@@ -3892,42 +3820,7 @@ textarea.gui-input,
 
 /* ── Collapsed pane strips (ZCode-style reopen buttons) ─────────────── */
 
-.gui-pane-toggle {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 28px;
-	flex-shrink: 0;
-	border: none;
-	border-right: 1px solid var(--border);
-	/* Transparent over the workspace glass layer (.gui-main). */
-	background: transparent;
-	color: var(--color-text-muted);
-	cursor: pointer;
-}
-
-.gui-pane-toggle:hover {
-	color: var(--color-text);
-	background: var(--color-surface-raised);
-}
-
-.gui-pane-toggle--right {
-	border-right: none;
-	border-left: 1px solid var(--border);
-}
-
 /* ── Session toolbar (rides the immersive top edge, ZCode-style) ────── */
-
-.gui-session-toolbar {
-	position: relative;
-	z-index: 5;
-	margin: 0 8px;
-	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--color-surface-raised) 55%, transparent);
-	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
-	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
-	border: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
-}
 
 .gui-tool-btn {
 	display: inline-flex;
@@ -4200,7 +4093,6 @@ textarea.gui-input,
 	margin-left: auto;
 }
 
-
 .gui-dialog--confirm h3,
 .gui-dialog--prompt h3 {
 	font-size: 17px;
@@ -4278,21 +4170,6 @@ textarea.gui-input,
 	color: var(--color-text-muted);
 }
 
-.gui-field-input {
-	padding: 7px 10px;
-	border-radius: var(--radius-lg);
-	border: 1px solid var(--border);
-	background: var(--color-bg);
-	color: var(--color-text);
-	font-size: var(--ui-font-size-sm);
-	outline: none;
-}
-
-.gui-field-input:focus {
-	border-color: var(--color-accent);
-	box-shadow: 0 0 0 2px var(--color-accent-muted);
-}
-
 /* Collapsed panes: width animates to 0 (DOM stays mounted for the
  * transition), contents clip. Toggle buttons live in the session
  * toolbar, which is always visible. The SIDE pane fades per-region via
@@ -4304,11 +4181,6 @@ textarea.gui-input,
 	min-width: 0;
 	border-color: transparent;
 	overflow: hidden;
-}
-
-.gui-pane-right--collapsed > * {
-	opacity: 0;
-	transition: opacity 120ms ease-out;
 }
 
 /* ── Sidebar collapse cascade (Open Design entry-rail parity) ──────────
@@ -4954,38 +4826,12 @@ textarea.gui-input,
 	min-width: 0;
 }
 
-.gui-ta-highlight {
-	position: absolute;
-	inset: 0;
-	overflow: hidden;
-	pointer-events: none;
-	white-space: pre-wrap;
-	word-break: break-word;
-	color: var(--color-text);
-	/* Must match the textarea's rule exactly: the overlay paints the same text
-	 * over the textarea, so a different bidi resolution would put the
-	 * highlights at the wrong offsets. */
-	unicode-bidi: plaintext;
-}
-
 /* Session composer variant — MUST equal `.gui-composer textarea`
  * (font-size sm, 20px line-height, 6px 2px padding). */
 .gui-ta-highlight--session {
 	font-size: var(--ui-font-size-sm);
 	line-height: 20px;
 	padding: 6px 2px;
-}
-
-/* Welcome composer variant — MUST equal `.gui-ta-welcome` below (single
- * source: the textarea consumes the same metrics from a real CSS class,
- * NOT Tailwind utilities — the precompiled tailwind.out.css has been
- * missing the arbitrary-value classes (py-3.5, caret-*, placeholder:*),
- * which offset the textarea against this overlay and ghost-doubled the
- * typed text). */
-.gui-ta-highlight--welcome {
-	font-size: 14px;
-	line-height: 1.625;
-	padding: 8px 4px;
 }
 
 /* Welcome textarea: the same box metrics as the overlay variant above,

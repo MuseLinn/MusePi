@@ -2317,15 +2317,6 @@
 	box-shadow: 0 4px 16px color-mix(in oklab, var(--color-accent) 40%, transparent);
 }
 
-.gui-cgp-dot {
-	width: 6px;
-	height: 6px;
-	border-radius: 50%;
-	background: var(--color-accent);
-	box-shadow: 0 0 8px var(--color-accent);
-	animation: gui-glow-breathe 1.6s ease-in-out infinite;
-}
-
 /* Identity bar in the glow preview (#W329): holder name + app + level at
  * the preview's top-left; muted idle line when nobody holds the machine. */
 .gui-cgp-idbar {
@@ -2396,20 +2387,10 @@
 	font-weight: 600;
 }
 
-.gui-cgp-idbar-idle {
-	color: color-mix(in oklab, #fff 55%, transparent);
-}
-
 .gui-cgp-idbar:not([data-holder]) {
 	background: color-mix(in oklab, var(--color-surface) 72%, transparent);
 	border-color: var(--border);
 	color: var(--color-text-muted);
-}
-
-.gui-cgp-idbar:not([data-holder]) .gui-cgp-dot {
-	background: var(--color-text-faint);
-	box-shadow: none;
-	animation: none;
 }
 
 /* Demo badge (#W342): dashed outline reads as "not a live lock" at a glance. */
@@ -2438,7 +2419,6 @@
 	box-shadow: 0 2px 8px color-mix(in oklab, var(--cgp-accent, rgb(42 102 217)) 40%, transparent);
 	white-space: nowrap;
 }
-
 
 .gui-cgp-ring {
 	position: absolute;
@@ -2509,78 +2489,12 @@
 	letter-spacing: 0.01em;
 }
 
-.gui-cgp-finder-body {
-	display: flex;
-	gap: 8px;
-	padding: 7px 9px;
-}
-
-.gui-cgp-finder-side {
-	width: 44px;
-	border-radius: var(--radius-md);
-	background: color-mix(in oklab, var(--color-text) 7%, transparent);
-}
-
-.gui-cgp-finder-files {
-	flex: 1;
-	display: grid;
-	grid-template-columns: repeat(3, 1fr);
-	gap: 5px;
-}
-
-.gui-cgp-finder-files i {
-	height: 20px;
-	border-radius: var(--radius-sm);
-	background: color-mix(in oklab, var(--color-text) 10%, transparent);
-}
-
-.gui-cgp-light {
-	width: 11px;
-	height: 11px;
-	border-radius: 50%;
-	box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.25);
-}
-
-.gui-cgp-light--close {
-	background: #ff5f57;
-}
-
-.gui-cgp-light--min {
-	background: #febc2e;
-}
-
 .gui-cgp-light--max {
 	background: #28c840;
 }
 
-/* Personalization demo (onboarding step 6): mini chat window — traffic
- * lights, user bubble, assistant rows with the live AgentAvatar, typing
- * dots, and the composer mock with the desktop pet. */
-
-
-
-
-
-
-.gui-obo-pers-light--close {
-	background: #ff5f57;
-}
-
-.gui-obo-pers-light--min {
-	background: #febc2e;
-}
-
 .gui-obo-pers-light--max {
 	background: #28c840;
-}
-
-.gui-obo-pers-chat {
-	flex: 1;
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	gap: 9px;
-	padding: 10px 14px;
 }
 
 .gui-obo-pers-row {
@@ -3242,19 +3156,6 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 	text-transform: uppercase;
 	letter-spacing: 0.03em;
 	padding-right: 24px;
-}
-
-.gui-quota-provider {
-	font-weight: 550;
-	color: var(--fg-muted);
-	text-transform: none;
-	letter-spacing: 0;
-}
-
-.gui-quota-limits {
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
 }
 
 .gui-usage-cols {
@@ -4019,8 +3920,6 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 	word-break: break-word;
 }
 
-
-
 /* ── Subagent trajectory drawer (ag-drawer) — desktop shell parity ──────
  * The shared collab chrome anchors it to the window top edge (fixed
  * top:0), which overlaps the GUI header (`--gui-header-h`) and the floating
@@ -4291,44 +4190,6 @@ html.gui-motion-off .gui-btw-card {
 	overflow-x: clip;
 }
 
-.gui-btw-transcript-wrap {
-	flex: 1 1 auto;
-	min-height: 0;
-	min-width: 0;
-	max-width: 100%;
-	display: flex;
-	flex-direction: column;
-	overflow: hidden;
-}
-
-.gui-btw-transcript-wrap > .gui-transcript {
-	flex: 1 1 auto;
-	min-height: 0;
-	min-width: 0;
-	max-width: 100%;
-	height: 100%;
-	overflow-x: clip;
-	overflow-y: auto;
-	padding: 10px 10px 12px;
-	box-sizing: border-box;
-}
-
-.gui-btw-panel-status {
-	display: inline-flex;
-	align-items: center;
-	gap: 8px;
-	padding: 4px 14px 6px;
-	font-size: 12px;
-	color: var(--color-text-muted);
-}
-
-.gui-btw-panel-actions {
-	display: flex;
-	align-items: center;
-	justify-content: flex-end;
-	padding: 2px 12px 6px;
-}
-
 .gui-btw-composer-dock {
 	flex: none;
 	min-width: 0;
@@ -4415,13 +4276,6 @@ html.gui-motion-off .gui-btw-card {
 	padding: 0 2px;
 }
 
-.gui-btw-a .md-body > *:first-child {
-	margin-top: 0;
-}
-.gui-btw-a .md-body > *:last-child {
-	margin-bottom: 0;
-}
-
 .gui-btw-actions {
 	display: flex;
 	align-items: center;
@@ -4464,11 +4318,6 @@ html.gui-motion-off .gui-btw-card {
 	padding: 9px 12px 11px;
 	border-top: 1px solid color-mix(in oklab, var(--border) 50%, transparent);
 	background: color-mix(in oklab, var(--color-text) 2%, transparent);
-}
-
-.gui-btw-foot--panel {
-	background: transparent;
-	padding: 10px 12px 12px;
 }
 
 .gui-btw-quote {

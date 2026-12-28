@@ -1364,7 +1364,6 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	background: color-mix(in oklab, var(--bg-overlay) 60%, transparent);
 }
 
-
 /* Title as a session-switcher trigger (button reset keeps it identical to the
  * plain span; tap target ≥44px on mobile). */
 .sh-title-btn {
@@ -3238,12 +3237,6 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	object-fit: contain;
 }
 
-.sh-connect-sub {
-	font-size: var(--ui-font-size-xs);
-	color: var(--fg-muted);
-	margin-top: -2px;
-}
-
 .sh-connect-recent {
 	display: flex;
 	flex-direction: column;
@@ -3783,12 +3776,6 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 }
 .sh-connect-hero--compact {
 	padding-top: 4px;
-}
-.sh-connect-eyebrow {
-	color: var(--color-accent);
-	font: 500 var(--ui-font-size-xs) / 1.4 var(--font-mono);
-	letter-spacing: 0.12em;
-	text-transform: uppercase;
 }
 .sh-connect-hero h1 {
 	max-width: 420px;
@@ -4466,7 +4453,6 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
  
  
  /* ---- responsive mobile styles ---- */
-
 
 /* ---- responsive mobile styles ---- */
 @media (max-width: 839px) {
@@ -5957,11 +5943,6 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	transform: rotate(90deg);
 }
 
-.sh-tree-spacer {
-	flex: none;
-	width: 16px;
-}
-
 .sh-tree-name {
 	flex: 1;
 	min-width: 0;
@@ -6999,7 +6980,6 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	display: none;
 }
 
-
 /* ---- Connect card brand backdrop (DotMatrixMark absorbed from gui) ---- */
 .sh-connect-matrix {
 	/* Retired: the 132px wash sat on the headline at every width once the
@@ -7484,11 +7464,6 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	font-weight: 600;
 }
 
-/* disabled tabs stay visible but inert — honest UI, no fake buttons */
-.sh-wspanel-tab--off {
-	opacity: 0.45;
-}
-
 .sh-wspanel-body {
 	display: flex;
 	flex-direction: column;
@@ -7508,10 +7483,6 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	padding: 48px 24px;
 	color: var(--fg-muted);
 	text-align: center;
-}
-
-.sh-wspanel-guide--off {
-	opacity: 0.55;
 }
 
 .sh-wspanel-guide-sub {
@@ -8211,13 +8182,6 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	width: min(100%, 720px);
 	margin: 0 auto;
 	padding: 22px 16px calc(32px + var(--safe-bottom, 0px) + var(--mp-keyboard-inset, 0px));
-}
-
-.sh-mobile-setting-description {
-	margin: 0;
-	color: var(--fg-muted);
-	font-size: var(--ui-font-size-sm);
-	line-height: 1.6;
 }
 
 .sh-mobile-settings-section {
@@ -8941,7 +8905,6 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	color: color-mix(in oklab, var(--err) 78%, var(--fg-muted));
 }
 
-
 /* ---- accent swatches ----------------------------------------------------
  * Five presets, each painted from its own `data-accent` scope so the dot is
  * the real token value (the light scheme derives different lightness per
@@ -9191,20 +9154,6 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	width: 8px;
 	height: 8px;
 	margin-left: auto;
-}
-
-.sh-mobile-settings-voice {
-	padding: 0;
-	background: transparent;
-	box-shadow: none;
-}
-
-.sh-mobile-settings-voice .sh-vp {
-	padding: 0;
-}
-
-.sh-mobile-settings-voice .sh-panel-head {
-	padding: 0 0 16px;
 }
 
 .sh-mobile-disconnect {
@@ -10471,7 +10420,6 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	}
 }
 
-
 /* ---- desktop header grouping (2026-11-15, round 2) ---------------------
  * Twelve ungrouped controls made the top bar read as a toolbar dump: six
  * panel icons, an appearance trio, a host switcher and two trailing icon
@@ -11568,21 +11516,9 @@ button.bm-row:focus-visible {
 	text-align: right;
 }
 
-.bm-row-manage {
-	flex: none;
-	font-size: 13px;
-	color: var(--color-text-muted);
-}
-
-
 .bm-row--field {
 	align-items: center;
 	gap: 8px;
-}
-
-.bm-row--field .bm-row-control {
-	flex: 1 1 auto;
-	min-width: 0;
 }
 
 .bm-row--field .gui-bot-picker {
@@ -12083,14 +12019,6 @@ button.bm-activity-group-head:not(:disabled):focus-visible {
 	color: var(--color-text-muted);
 }
 
-.bm-teaser {
-	display: -webkit-box;
-	-webkit-line-clamp: 4;
-	-webkit-box-orient: vertical;
-	overflow: hidden;
-	color: var(--color-text);
-}
-
 .bm-teaser-btn {
 	border: 0;
 	background: none;
@@ -12334,10 +12262,6 @@ button.bm-activity-group-head:not(:disabled):focus-visible {
 	min-width: 0;
 }
 
-
-
-
-
 /* Inline hero identity editor (#W457): the editing box must occupy the VIEW
  * text's own position and box. The invisible sizer gives the wrapper the same
  * width and line height as the displayed name/role; the input is absolutely
@@ -12430,20 +12354,6 @@ button.bm-activity-group-head:not(:disabled):focus-visible {
 	color: var(--color-danger);
 	font-size: var(--ui-font-size-xs);
 	line-height: 1.45;
-}
-
-.bm-inline-edit-area {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-}
-
-
-
-
-
-.bm-about-display {
-	align-items: flex-start;
 }
 
 .bm-about-text {
@@ -12803,40 +12713,6 @@ button.bm-activity-group-head:not(:disabled):focus-visible {
  * rows. The text block is a quiet inset: it is quoted material, not a card,
  * so it carries no shadow and no border of its own — only a tint that
  * separates it from the panel behind it. */
-.bm-text-block {
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-}
-
-.bm-text-pre {
-	margin: 0;
-	padding: 9px 10px;
-	border-radius: var(--radius);
-	background: color-mix(in oklab, var(--color-text) 4%, transparent);
-	color: var(--color-text-muted);
-	font-family: var(--font-mono, ui-monospace, monospace);
-	font-size: var(--ui-font-size-xs);
-	line-height: 1.55;
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
-}
-
-.bm-text-more {
-	align-self: flex-start;
-	margin-left: 2px;
-	padding: 0;
-	border: 0;
-	background: transparent;
-	color: var(--color-accent);
-	font: inherit;
-	font-size: var(--ui-font-size-xs);
-	cursor: pointer;
-}
-
-.bm-text-more:hover {
-	text-decoration: underline;
-}
 
 /* ── Bot computer pane ─────────────────────────────────────────────────
  * Capability rows: what this machine lets the bot do. The state dot is the

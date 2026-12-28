@@ -38,15 +38,6 @@
 	background: var(--glass-pane-tint);
 	box-shadow: var(--glass-pane-shadow);
 }
-/* Thickness steps: the class a host adds to pick its rung. Both tokens are
- * set so a hue modifier below can mix into `--glass-pane-tint-step` (the
- * host's own plain step) while replacing `--glass-pane-tint` — a property
- * reads a sibling token, never itself. `thin` is the pre-ladder default. */
-.gui-pane-ultrathin {
-	--glass-pane-tint-step: var(--glass-pane-tint-ultrathin);
-	--glass-pane-tint: var(--glass-pane-tint-ultrathin);
-	--gui-liquid-glass-blur: var(--glass-blur-ultrathin);
-}
 .gui-pane-thin {
 	--glass-pane-tint-step: var(--glass-pane-tint-thin);
 	--glass-pane-tint: var(--glass-pane-tint-thin);
@@ -75,18 +66,9 @@
 	--glass-pane-tint: color-mix(in srgb, var(--color-accent) 14%, var(--glass-pane-tint-step));
 	--glass-pane-band: color-mix(in srgb, var(--color-accent) 14%, var(--glass-pane-band-plain));
 }
-.gui-pane-warn {
-	--glass-pane-tint: color-mix(in srgb, var(--color-warning) 12%, var(--glass-pane-tint-step));
-	--glass-pane-band: color-mix(in srgb, var(--color-warning) 12%, var(--glass-pane-band-plain));
-}
 .gui-pane-danger {
 	--glass-pane-tint: color-mix(in srgb, var(--color-danger) 12%, var(--glass-pane-tint-step));
 	--glass-pane-band: color-mix(in srgb, var(--color-danger) 12%, var(--glass-pane-band-plain));
-}
-/* Recession is a tint step, never opacity on the host (an opacity ancestor
- * is a backdrop root and the frost would have nothing to sample). */
-.gui-pane-faded {
-	--glass-pane-tint: color-mix(in srgb, var(--glass-pane-tint-step) 55%, transparent);
 }
 /* Containing block for the warp, at ZERO specificity.
  *
@@ -240,9 +222,6 @@ body.gui-window-resizing .gui-liquid-glass .gui-liquid-glass-frost {
 	}
 	.gui-liquid-glass.gui-pane-accent {
 		background: color-mix(in srgb, var(--color-accent) 14%, var(--glass-card-bg)) !important;
-	}
-	.gui-liquid-glass.gui-pane-warn {
-		background: color-mix(in srgb, var(--color-warning) 12%, var(--glass-card-bg)) !important;
 	}
 	.gui-liquid-glass.gui-pane-danger {
 		background: color-mix(in srgb, var(--color-danger) 12%, var(--glass-card-bg)) !important;

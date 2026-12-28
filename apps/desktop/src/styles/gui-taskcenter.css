@@ -572,20 +572,6 @@
 	gap: 8px;
 }
 
-.gui-taskcal-legend {
-	display: inline-flex;
-	align-items: center;
-	gap: 12px;
-	font-size: 11.5px;
-	color: var(--color-text-faint);
-}
-
-.gui-taskcal-legend-item {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-}
-
 .gui-taskcal-legend-dot {
 	width: 6px;
 	height: 6px;
@@ -1765,16 +1751,6 @@
 	overflow: hidden;
 }
 
-.gui-ctx-usage-tick {
-	position: absolute;
-	top: 0;
-	bottom: 0;
-	left: 85%;
-	width: 1.5px;
-	background: color-mix(in oklab, var(--color-text) 35%, transparent);
-	pointer-events: none;
-}
-
 .gui-ctx-usage-bar {
 	height: 100%;
 	border-radius: 999px;
@@ -1810,13 +1786,6 @@
 .gui-cron-idle-sep {
 	opacity: 0.6;
 	font-size: 13px;
-}
-
-.gui-cron-idle-hint {
-	font-size: 11px;
-	opacity: 0.55;
-	margin-top: 2px;
-	line-height: 1.4;
 }
 .gui-taskcal-empty {
 	margin: 0;

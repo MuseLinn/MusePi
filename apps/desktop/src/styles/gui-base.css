@@ -193,7 +193,6 @@ code,
 	--gui-glass-overlay: clamp(22%, calc(58% * (1 - var(--gui-glass-alpha, 0.55))), 58%);
 }
 
-
 /* Adaptive text on glass panes at high transparency. Blended from the raw
  * --fg tokens (never from --color-text: a custom property referencing
  * itself is guaranteed-invalid at computed-value time and would nuke every
@@ -220,17 +219,6 @@ html.gui-glass-adaptive {
  * the palette and the thumb recipe. Surfaces that must not show a bar (nav
  * rails, tab strips) opt out locally with `scrollbar-width: none` plus
  * `::-webkit-scrollbar { display: none }`. */
-
-/* Center column: toolbar on top, chat surface below. */
-.gui-center {
-	display: flex;
-	flex-direction: column;
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	position: relative;
-}
-
 
 /* ── Icon morph (StateIcon.tsx): spring cross-morph for state-paired sprite
  *    icons — the sprite-world equivalent of the onboarding step icon's
