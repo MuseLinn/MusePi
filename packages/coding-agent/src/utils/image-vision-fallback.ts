@@ -96,26 +96,38 @@ function formatImageBlock(localUrl: string, description: string): string {
 }
 
 /**
+ * Resolve the first image-capable model matching `preferredPatterns` in order,
+ * falling back to the first image-capable available model. Never returns a
+ * text-only model.
+ */
+export function resolveVisionCapableModel(args: {
+	modelRegistry: Pick<ModelRegistry, "getAvailable">;
+	settings: Settings;
+	preferredPatterns: ReadonlyArray<string | undefined>;
+}): Model<Api> | undefined {
+	const available = args.modelRegistry.getAvailable();
+	if (available.length === 0) return undefined;
+	const preferences = getModelMatchPreferences(args.settings);
+	for (const pattern of args.preferredPatterns) {
+		if (!pattern?.trim()) continue;
+		const expanded = expandRoleAlias(pattern, args.settings);
+		const model = resolveModelFromString(expanded, available, preferences);
+		if (model?.input.includes("image")) return model;
+	}
+	return available.find(model => model.input.includes("image"));
+}
+
+/**
  * Resolve a vision-capable model, mirroring the inspect_image priority
  * (`@vision` → `@default` → active → first image-capable available), but
  * never returning a text-only model.
  */
 function resolveVisionModel(deps: DescribeAttachedImagesDeps): Model<Api> | undefined {
-	const available = deps.modelRegistry.getAvailable();
-	if (available.length === 0) return undefined;
-	const preferences = getModelMatchPreferences(deps.settings);
-	const resolvePattern = (pattern: string | undefined): Model<Api> | undefined => {
-		if (!pattern) return undefined;
-		const expanded = expandRoleAlias(pattern, deps.settings);
-		const model = resolveModelFromString(expanded, available, preferences);
-		return model?.input.includes("image") ? model : undefined;
-	};
-	return (
-		resolvePattern("@vision") ??
-		resolvePattern("@default") ??
-		resolvePattern(deps.activeModelString) ??
-		available.find(model => model.input.includes("image"))
-	);
+	return resolveVisionCapableModel({
+		modelRegistry: deps.modelRegistry,
+		settings: deps.settings,
+		preferredPatterns: ["@vision", "@default", deps.activeModelString],
+	});
 }
 
 /** Run one vision-description round-trip; returns trimmed text or `null` on any failure. */

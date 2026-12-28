@@ -60,6 +60,7 @@ import { normalizeSchema } from "../tools/jtd-to-json-schema";
 import { buildOutputValidator, summarizeValidationFailure } from "../tools/output-schema-validator";
 import { ToolAbortError } from "../tools/tool-errors";
 import type { EventBus } from "../utils/event-bus";
+import { resolveVisionCapableModel } from "../utils/image-vision-fallback";
 import { trackLateCleanup } from "../utils/late-cleanup";
 import { buildNamedToolChoice } from "../utils/tool-choice";
 import type { WorkspaceTree } from "../workspace-tree";
@@ -242,14 +243,13 @@ export function resolveBrowserVisionFallbackModel(
 	settings: Settings,
 ): Model<Api> | undefined {
 	if (!resolvedModel || resolvedModel.input.includes("image")) return resolvedModel;
-	const candidatePatterns = ["@vision", parentActiveModelPattern, "@default"].filter(
-		(pattern): pattern is string => typeof pattern === "string" && pattern.trim().length > 0,
+	return (
+		resolveVisionCapableModel({
+			modelRegistry,
+			settings,
+			preferredPatterns: ["@vision", parentActiveModelPattern, "@default"],
+		}) ?? resolvedModel
 	);
-	for (const pattern of candidatePatterns) {
-		const candidate = resolveModelOverride([pattern], modelRegistry, settings).model;
-		if (candidate?.input.includes("image")) return candidate;
-	}
-	return modelRegistry.getAvailable().find(candidate => candidate.input.includes("image")) ?? resolvedModel;
 }
 
 function installSubagentRetryFallbackChain(args: {

@@ -409,7 +409,7 @@ export async function createTools(session: ToolSession, toolNames?: string[]): P
 		if (name === "browser" || name === "browser_handoff" || name === "request_one_time_code") {
 			if (!session.settings.get("browser.enabled")) return false;
 			const mainSessionMode = session.settings.get("browser.mainSessionMode") ?? "subagent-only";
-			if (mainSessionMode === "subagent-only" && (session.taskDepth ?? 0) === 0 && requestedTools === undefined) {
+			if (mainSessionMode === "subagent-only" && requestedTools === undefined) {
 				return false;
 			}
 			return true;

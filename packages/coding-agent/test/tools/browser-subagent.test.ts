@@ -57,6 +57,14 @@ describe("bundled browser subagent", () => {
 		expect(mainNames).not.toContain("request_one_time_code");
 		expect(mainSession.toolRegistry?.has("browser")).toBe(false);
 
+		const genericSubagentSession = createTestSession({ settings, taskDepth: 1 });
+		const genericSubagentTools = await createTools(genericSubagentSession);
+		const genericSubagentNames = genericSubagentTools.map(tool => tool.name);
+		expect(genericSubagentNames).not.toContain("browser");
+		expect(genericSubagentNames).not.toContain("browser_handoff");
+		expect(genericSubagentNames).not.toContain("request_one_time_code");
+		expect(genericSubagentSession.toolRegistry?.has("browser")).toBe(false);
+
 		const subagentTools = await createTools(createTestSession({ settings, taskDepth: 1 }), [
 			"browser",
 			"browser_handoff",

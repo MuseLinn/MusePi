@@ -157,6 +157,9 @@ Work longer than a few steps runs silently while the user waits — `{{toolRefs.
   - **Experiment/investigation** → run; output is proof; no tests.
   - **UI change** → verify against the actual surface:
     - **TUI/CLI** → launch the actual program and verify terminal interaction, output, or state.
+{{#ifAny (includes tools "browser") (includes tools "task")}}
+    - **Web/Browser UI** → verify in a live browser{{#has tools "browser"}}{{else}} by delegating to the `browser` subagent via `task`{{/has}}.
+{{/ifAny}}
 {{#ifAny (not (includes tools "browser")) (not (includes tools "computer"))}}
     - No suitable runtime tool for the changed surface → verify with a behavioral test or smoke test; explicitly report when visual verification cannot be performed.
 {{/ifAny}}
