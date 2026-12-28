@@ -58,9 +58,9 @@ describe("SharedComposerEditorHost", () => {
 		const stackBefore = host.querySelector<HTMLElement>(".gui-ta-stack");
 		const editorBefore = host.querySelector<HTMLElement>(".musepi-composer-editor");
 		const cmBefore = host.querySelector<HTMLElement>(".cm-editor");
-		expect(stackBefore).not.toBeNull();
-		expect(editorBefore).not.toBeNull();
-		expect(cmBefore).not.toBeNull();
+		expect(stackBefore !== null).toBe(true);
+		expect(editorBefore !== null).toBe(true);
+		expect(cmBefore !== null).toBe(true);
 		expect(editorBefore?.className).toContain("gui-composer-editor--welcome");
 		expect(host.querySelectorAll(".gui-ta-stack")).toHaveLength(1);
 		expect(host.querySelectorAll(".cm-editor")).toHaveLength(1);
@@ -108,12 +108,12 @@ describe("SharedComposerEditorHost", () => {
 		const store = new GuiSessionStore("defer-info-s1", { entries: [], cursor: 0 }, "C:/workspace");
 		try {
 			await act(async () => root.render(renderChat(null)));
-			expect(host.querySelector(".gui-session-info--dock")).toBeNull();
+			expect(host.querySelector(".gui-session-info--dock") === null).toBe(true);
 
 			await act(async () => root.render(renderChat(store)));
 			// Frame 0: seat exists to preserve flex layout, heavy card body waits 1 frame.
-			expect(host.querySelector(".gui-session-info-seat")).not.toBeNull();
-			expect(host.querySelector(".gui-session-info--dock")).toBeNull();
+			expect(host.querySelector(".gui-session-info-seat") !== null).toBe(true);
+			expect(host.querySelector(".gui-session-info--dock") === null).toBe(true);
 
 			// Flush rAF: docked card mounts cleanly on Frame 1.
 			await act(async () => {
@@ -122,7 +122,7 @@ describe("SharedComposerEditorHost", () => {
 					cb(16);
 				}
 			});
-			expect(host.querySelector(".gui-session-info--dock")).not.toBeNull();
+			expect(host.querySelector(".gui-session-info--dock") !== null).toBe(true);
 		} finally {
 			globalThis.requestAnimationFrame = origRaf;
 			globalThis.cancelAnimationFrame = origCancel;

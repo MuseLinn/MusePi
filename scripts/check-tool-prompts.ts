@@ -37,6 +37,7 @@ const INLINE_PROSE: Readonly<Record<string, string>> = {
 	"think.ts": "scratchpad: described by the system prompt, not a tool prompt",
 	"yield.ts": "control-flow tool: `yield` is described by the task contract",
 	"vibe.ts": "five `vibe_*` tools share one schema and result contract; no prose section",
+	"workflow.ts": "list_workflows and run_workflow share WORKFLOW_TOOL_GUIDANCE inline contract",
 };
 
 /** Prompt file for a name whose prose is shared under another name. */

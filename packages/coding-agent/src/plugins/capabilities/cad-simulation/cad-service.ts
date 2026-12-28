@@ -127,7 +127,8 @@ const HEADLESS_ENV: Record<string, string> = {
 };
 
 const REMEDIATIONS: Record<string, string> = {
-	python: "Configure `pythonPath` to an isolated venv Python with build123d/cadquery/ezdxf (avoid the Windows Store stub).",
+	python:
+		"Configure `pythonPath` to an isolated venv Python with build123d/cadquery/ezdxf (avoid the Windows Store stub).",
 	freecadcmd: "Install FreeCAD (GPL) or set `freecadPath` to the full path of `freecadcmd`.",
 	openscad: "Install OpenSCAD (GPL) or set `openscadPath` to the full path of `openscad`.",
 	"kicad-cli": "Install KiCad 8+ (GPL) or set `kicadCliPath` to the full path of `kicad-cli`.",
@@ -340,7 +341,8 @@ function unavailable(tool: string, configuredPath: string, customHint?: string):
 		strictRealSolve: STRICT_REAL_SOLVE,
 		tool,
 		configuredPath,
-		remediation: customHint ?? REMEDIATIONS[tool] ?? `Install ${tool} or configure its executable path in plugin settings.`,
+		remediation:
+			customHint ?? REMEDIATIONS[tool] ?? `Install ${tool} or configure its executable path in plugin settings.`,
 	};
 }
 
@@ -425,9 +427,7 @@ export class CadSimulationService {
 		const root = await realpath(cwd);
 		const engine = (params.engine ?? "build123d").toLowerCase();
 		const isFreecad = engine === "freecad" || extname(scriptPath).toLowerCase() === ".fcmacro";
-		const command = isFreecad
-			? this.#options.freecadPath || "freecadcmd"
-			: this.#resolvePythonCommand();
+		const command = isFreecad ? this.#options.freecadPath || "freecadcmd" : this.#resolvePythonCommand();
 		const toolName = isFreecad ? "freecadcmd" : "python";
 		const startedAt = Date.now();
 		const result = await this.#runner.run(command, [scriptPath], {
@@ -584,10 +584,7 @@ export class CadSimulationService {
 		};
 	}
 
-	async calculixFea(
-		cwd: string,
-		params: { filePath: string; timeoutMs?: number },
-	): Promise<CadActionResult> {
+	async calculixFea(cwd: string, params: { filePath: string; timeoutMs?: number }): Promise<CadActionResult> {
 		this.#assertActive();
 		const inpPath = await resolveWorkspaceFile(cwd, params.filePath, [".inp"]);
 		const root = await realpath(cwd);
@@ -645,7 +642,8 @@ export class CadSimulationService {
 		}
 		// Some CLIs (e.g. `ccx -v`, `openscad --version`) exit 0 or print version to stderr.
 		const version = firstVersionLine(result);
-		const available = result.exitCode === 0 || (name === "ccx" && Boolean(version?.toLowerCase().includes("calculix")));
+		const available =
+			result.exitCode === 0 || (name === "ccx" && Boolean(version?.toLowerCase().includes("calculix")));
 		return {
 			name,
 			command,

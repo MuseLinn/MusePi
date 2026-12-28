@@ -80,7 +80,8 @@ const DICTIONARIES: Record<string, Record<string, string>> = {
 		connectedCli: "已连接 · CLI",
 		notConnected: "未连接",
 		setupTitle: "尚未连接到 Blender",
-		setupBody: "请打开 Blender（或从 blender.org/download 安装），并启用官方 Blender Lab MCP 插件（blender.org/lab/mcp-server），或在插件设置中配置 blenderPath。",
+		setupBody:
+			"请打开 Blender（或从 blender.org/download 安装），并启用官方 Blender Lab MCP 插件（blender.org/lab/mcp-server），或在插件设置中配置 blenderPath。",
 		openDownload: "下载 Blender",
 		openMcpDocs: "Blender Lab MCP 说明",
 		blendPathLabel: ".blend 文件路径",
@@ -122,7 +123,8 @@ const DICTIONARIES: Record<string, Record<string, string>> = {
 		connectedCli: "Connected · CLI",
 		notConnected: "Not connected",
 		setupTitle: "Blender is not connected",
-		setupBody: "Open Blender (or install it from blender.org/download/) and enable the official Blender Lab MCP add-on (blender.org/lab/mcp-server/), or configure blenderPath in plugin settings.",
+		setupBody:
+			"Open Blender (or install it from blender.org/download/) and enable the official Blender Lab MCP add-on (blender.org/lab/mcp-server/), or configure blenderPath in plugin settings.",
 		openDownload: "Download Blender",
 		openMcpDocs: "Blender Lab MCP guide",
 		blendPathLabel: ".blend file path",
@@ -286,11 +288,7 @@ export function BlenderPanel({ extensionCall, panelTab }: PanelProps): ReactNode
 					pill.label,
 				),
 			),
-			h(
-				"button",
-				{ type: "button", onClick: () => void refreshStatus(), disabled: busy },
-				t("refresh"),
-			),
+			h("button", { type: "button", onClick: () => void refreshStatus(), disabled: busy }, t("refresh")),
 		),
 		status?.state === "not_connected" &&
 			h(

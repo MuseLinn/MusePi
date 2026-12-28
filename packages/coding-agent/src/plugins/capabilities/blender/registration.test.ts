@@ -11,7 +11,7 @@ import type {
 	ToolDefinition,
 } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import { parseConfigFields } from "@musepi/pi-wire";
-import { BlenderService, type BlenderProcessRunner } from "./blender-service";
+import { type BlenderProcessRunner, BlenderService } from "./blender-service";
 import { Config } from "./config";
 import { apply } from "./index";
 import { createBlenderTool } from "./tools";
@@ -97,11 +97,7 @@ describe("Cordis plugin registration", () => {
 		};
 		const parsed = parseConfigFields(manifest.fields);
 		expect(parsed.errors).toEqual([]);
-		expect(parsed.fields.map(field => field.key)).toEqual([
-			"blenderPath",
-			"mcpEndpoint",
-			"defaultRenderEngine",
-		]);
+		expect(parsed.fields.map(field => field.key)).toEqual(["blenderPath", "mcpEndpoint", "defaultRenderEngine"]);
 		expect(Config.parse({})).toEqual({
 			blenderPath: "",
 			mcpEndpoint: "",
@@ -160,12 +156,7 @@ describe("Cordis plugin registration", () => {
 		});
 
 		apply(pi);
-		expect(Array.from(rpcs.keys()).sort()).toEqual([
-			"executePython",
-			"inspectBlend",
-			"renderPreview",
-			"status",
-		]);
+		expect(Array.from(rpcs.keys()).sort()).toEqual(["executePython", "inspectBlend", "renderPreview", "status"]);
 		expect(tools.map(tool => tool.name)).toEqual(["blender"]);
 		expect(tools[0]!.loadMode).toBe("discoverable");
 		expect(tools[0]!.approval).toBe("exec");

@@ -210,7 +210,7 @@ describe("AndroidDeviceService", () => {
 		const fallbackRunner = new FakeRunner();
 		fallbackRunner.onRun = ({ command, args }) => {
 			if (command === "android") return result("", 1, "missing");
-			if (args.includes("cat")) return result("<hierarchy rotation=\"0\" />");
+			if (args.includes("cat")) return result('<hierarchy rotation="0" />');
 			return result("UI hierchary dumped");
 		};
 		const fallbackService = new AndroidDeviceService({
@@ -266,7 +266,11 @@ describe("AndroidDeviceService", () => {
 			await writeFile(join(outDir, "HomeScreenPreview_0.png"), PNG);
 			await writeFile(
 				join(outDir, "HomeScreenPreview_0.json"),
-				JSON.stringify({ width: 100, height: 200, components: [{ name: "Text", bounds: { left: 0, top: 0, right: 50, bottom: 20 } }] }),
+				JSON.stringify({
+					width: 100,
+					height: 200,
+					components: [{ name: "Text", bounds: { left: 0, top: 0, right: 50, bottom: 20 } }],
+				}),
 			);
 
 			const runner = new FakeRunner();
@@ -294,9 +298,7 @@ describe("AndroidDeviceService", () => {
 			expect(renderRes.images[0]!.name).toBe("HomeScreenPreview_0.png");
 			expect(renderRes.images[0]!.bounds?.components?.[0]?.name).toBe("Text");
 
-			await expect(
-				service.runProject(root, { apks: ["../escape.apk"] }),
-			).rejects.toThrow("workspace");
+			await expect(service.runProject(root, { apks: ["../escape.apk"] })).rejects.toThrow("workspace");
 		} finally {
 			await rm(root, { recursive: true, force: true });
 		}

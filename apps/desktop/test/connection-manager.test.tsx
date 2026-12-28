@@ -1147,13 +1147,13 @@ describe("P0 SSH bootstrap UI and reverse forwards", () => {
 				await Bun.sleep(450);
 			});
 			const btn = host.querySelector<HTMLButtonElement>("[data-ssh-install-btn]");
-			expect(btn).not.toBeNull();
+			expect(btn !== null).toBe(true);
 			await act(async () => btn?.click());
 			await act(async () => {
 				await Bun.sleep(450);
 			});
 			expect(installCalls).toEqual([{ destination: "new-box", platform: "linux", arch: "x86_64" }]);
-			expect(host.querySelector("[data-ssh-install-btn]")).toBeNull();
+			expect(host.querySelector("[data-ssh-install-btn]") === null).toBe(true);
 			expect(host.textContent).toContain("0.8.6");
 		} finally {
 			delete (globalThis as { musepiShell?: unknown }).musepiShell;
@@ -1385,18 +1385,18 @@ describe("connection manager WSL install and GUID pin", () => {
 			await act(async () => {
 				await Bun.sleep(20);
 			});
-			expect(host.querySelector('[data-wsl-musepi-probe="missing"]')).not.toBeNull();
+			expect(host.querySelector('[data-wsl-musepi-probe="missing"]') !== null).toBe(true);
 			const installBtn = host.querySelector<HTMLButtonElement>("[data-wsl-install-btn]");
-			expect(installBtn).not.toBeNull();
+			expect(installBtn !== null).toBe(true);
 			await act(async () => installBtn?.click());
 			await act(async () => {
 				await Bun.sleep(20);
 			});
 			expect(installCalls).toEqual([{ distro: "Ubuntu-24.04" }]);
 			expect(probeCalls).toBeGreaterThanOrEqual(2);
-			expect(host.querySelector('[data-wsl-musepi-probe="installed"]')).not.toBeNull();
+			expect(host.querySelector('[data-wsl-musepi-probe="installed"]') !== null).toBe(true);
 			expect(host.textContent).toContain("0.8.6");
-			expect(host.querySelector("[data-wsl-install-btn]")).toBeNull();
+			expect(host.querySelector("[data-wsl-install-btn]") === null).toBe(true);
 		} finally {
 			delete (globalThis as { musepiShell?: unknown }).musepiShell;
 		}
@@ -1506,15 +1506,15 @@ describe("connection manager WSL install and GUID pin", () => {
 				await Bun.sleep(20);
 			});
 			const deployBtn = host.querySelector<HTMLButtonElement>('[data-wsl-install-btn="bundled"]');
-			expect(deployBtn).not.toBeNull();
+			expect(deployBtn !== null).toBe(true);
 			expect(deployBtn?.textContent).toContain(t("settings.wslDeployButton"));
 			await act(async () => deployBtn?.click());
 			await act(async () => {
 				await Bun.sleep(20);
 			});
 			expect(deployCalls).toEqual([{ distro: "Ubuntu-26.04" }]);
-			expect(host.querySelector('[data-wsl-musepi-probe="installed"]')).not.toBeNull();
-			expect(host.querySelector("[data-wsl-install-btn]")).toBeNull();
+			expect(host.querySelector('[data-wsl-musepi-probe="installed"]') !== null).toBe(true);
+			expect(host.querySelector("[data-wsl-install-btn]") === null).toBe(true);
 		} finally {
 			delete (globalThis as { musepiShell?: unknown }).musepiShell;
 		}

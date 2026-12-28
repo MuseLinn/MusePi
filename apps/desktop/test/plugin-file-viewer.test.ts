@@ -69,8 +69,24 @@ describe("registerPluginFileViewers", () => {
 		expect(resolvePanelTabForPath("scenes/hero.blend")).toBe("files");
 
 		const viewers = listFileViewers();
-		const cany = viewers.find(v => v.matches({ name: "app.cany", path: "captures/app.cany", size: 0, bytes: new Uint8Array(new ArrayBuffer(0)), ext: "cany" }));
-		const recraftJson = viewers.find(v => v.matches({ name: "demo.recraft.json", path: "out/demo.recraft.json", size: 0, bytes: new Uint8Array(new ArrayBuffer(0)), ext: "json" }));
+		const cany = viewers.find(v =>
+			v.matches({
+				name: "app.cany",
+				path: "captures/app.cany",
+				size: 0,
+				bytes: new Uint8Array(new ArrayBuffer(0)),
+				ext: "cany",
+			}),
+		);
+		const recraftJson = viewers.find(v =>
+			v.matches({
+				name: "demo.recraft.json",
+				path: "out/demo.recraft.json",
+				size: 0,
+				bytes: new Uint8Array(new ArrayBuffer(0)),
+				ext: "json",
+			}),
+		);
 		expect(cany?.priority).toBe(VIEWER_PRIORITY.override);
 		expect(recraftJson?.priority).toBe(VIEWER_PRIORITY.fallback);
 

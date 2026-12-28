@@ -211,7 +211,9 @@ describe("Wave-20A agent-first settings search lifecycle", () => {
 		const listeners = new Set<(event: { kind: string; seq: number; sessionId?: string; payload: unknown }) => void>();
 		let resolveSend!: () => void;
 		const rpc = {
-			addEventListener: (fn: (event: { kind: string; seq: number; sessionId?: string; payload: unknown }) => void) => {
+			addEventListener: (
+				fn: (event: { kind: string; seq: number; sessionId?: string; payload: unknown }) => void,
+			) => {
 				listeners.add(fn);
 				return () => listeners.delete(fn);
 			},
@@ -301,7 +303,9 @@ describe("Wave-20A agent-first settings search lifecycle", () => {
 		setLocale("zh-CN");
 		const listeners = new Set<(event: { kind: string; seq: number; sessionId?: string; payload: unknown }) => void>();
 		const rpc = {
-			addEventListener: (fn: (event: { kind: string; seq: number; sessionId?: string; payload: unknown }) => void) => {
+			addEventListener: (
+				fn: (event: { kind: string; seq: number; sessionId?: string; payload: unknown }) => void,
+			) => {
 				listeners.add(fn);
 				return () => listeners.delete(fn);
 			},
@@ -323,7 +327,10 @@ describe("Wave-20A agent-first settings search lifecycle", () => {
 									type: "message_end",
 									message: {
 										role: "assistant",
-										content: JSON.stringify({ kind: "answer", reply: "这里可以搜索命令、会话或让 AI 修改设置。" }),
+										content: JSON.stringify({
+											kind: "answer",
+											reply: "这里可以搜索命令、会话或让 AI 修改设置。",
+										}),
 									},
 								},
 							});

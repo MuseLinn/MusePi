@@ -106,7 +106,7 @@
 	bottom: -1px;
 	width: 5px;
 	height: 5px;
-	box-shadow: 0 0 0 1.5px var(--color-surface-elevated);
+	box-shadow: 0 0 0 1.5px var(--color-surface-raised);
 }
 
 .gui-acp-bare-lock {
@@ -119,7 +119,7 @@
 	width: 10px;
 	height: 10px;
 	border-radius: var(--radius-full);
-	background: var(--color-surface-elevated);
+	background: var(--color-surface-raised);
 	color: var(--color-text-faint);
 	pointer-events: none;
 }
@@ -151,7 +151,7 @@
 
 .gui-acp-effort-pill:hover:not(:disabled) {
 	color: var(--color-text);
-	border-color: var(--color-border-strong);
+	border-color: var(--border-strong);
 }
 
 .gui-acp-effort-pill[data-active="true"] {

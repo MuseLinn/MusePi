@@ -130,10 +130,7 @@ export function resolvePluginDetailTabs(input: PluginDetailTabInput): PluginDeta
 	const r = input.runtimeInventory;
 	const tabs: PluginDetailTab[] = [{ id: "overview" }];
 
-	const skillsCount = Math.max(
-		countForSurface(d?.items.skills, d?.counts.skills),
-		input.marketplaceSkillsCount ?? 0,
-	);
+	const skillsCount = Math.max(countForSurface(d?.items.skills, d?.counts.skills), input.marketplaceSkillsCount ?? 0);
 	if (skillsCount > 0) tabs.push({ id: "skills", count: skillsCount });
 
 	const mcpCount = countForSurface(d?.items.mcpServers, d?.counts.mcpServers);

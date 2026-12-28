@@ -262,9 +262,27 @@ describe("RightPanelEmptyHome quick search, URL bar, live sections & customizati
 	test("clicking Plugins quick-action opens launchable plugin panel list and routes Manage plugins to plugins tab", async () => {
 		const { shell, openedTabs } = makePanelShell({
 			extTabs: [
-				{ slot: "panel.tab.re-craft", extensionId: "musepi-re-craft-studio", label: "逆向复现", code: "", availability: "always" },
-				{ slot: "panel.tab.hidden", extensionId: "hidden-plugin", label: "隐藏面板", code: "", availability: "on-demand" },
-				{ slot: "panel.tab.side-question", extensionId: "panel-side-question", label: "分支提问", code: "", availability: "always" },
+				{
+					slot: "panel.tab.re-craft",
+					extensionId: "musepi-re-craft-studio",
+					label: "逆向复现",
+					code: "",
+					availability: "always",
+				},
+				{
+					slot: "panel.tab.hidden",
+					extensionId: "hidden-plugin",
+					label: "隐藏面板",
+					code: "",
+					availability: "on-demand",
+				},
+				{
+					slot: "panel.tab.side-question",
+					extensionId: "panel-side-question",
+					label: "分支提问",
+					code: "",
+					availability: "always",
+				},
 			],
 		});
 		const baseRpc = shell.rpc;
@@ -278,7 +296,10 @@ describe("RightPanelEmptyHome quick search, URL bar, live sections & customizati
 								serverName: "demo-mcp",
 								toolName: "open_view",
 								title: "Demo MCP",
-								ui: { resourceUri: "ui://demo/view.html", entrypoints: [{ type: "aux_pane", title: "Demo View" }] },
+								ui: {
+									resourceUri: "ui://demo/view.html",
+									entrypoints: [{ type: "aux_pane", title: "Demo View" }],
+								},
 							},
 						],
 					};

@@ -991,8 +991,8 @@ export function classifyFoldEntry(
 		const keepAllFailuresOutside = opts.botChat || opts.lane === "bot" || opts.hideTools;
 		if (keepAllFailuresOutside) return "error-exempt";
 		if (opts.isLiveFold) return "process";
-		// OpenChamber / AGY / Craft Agents parity: in Workbench with tool cards
-		// visible, recovered mid-turn errors stay chronologically inside the
+		// In Workbench with tool cards visible, recovered mid-turn errors stay
+		// chronologically inside the unified activity viewport (surfaced on the
 		// unified activity viewport (surfaced on the header via failedCount).
 		// Only terminal/unrecovered errors escape outside the fold.
 		const finalEntry = entries[fold.finalIdx];

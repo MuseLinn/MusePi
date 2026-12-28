@@ -53,16 +53,16 @@ import * as path from "node:path";
 import { getActiveHome } from "@musepi/pi-utils";
 import { PluginManager } from "../../extensibility/plugins/management/manager";
 import {
-	checkInstalledPluginUpdates,
-	type InstalledPluginUpdate,
-	upgradeInstalledPlugin,
-} from "../../extensibility/plugins/management/plugin-updates";
-import {
 	PluginInstallMachine,
 	type PluginInstallOutputLine,
 	type PluginInstallStartParams,
 	type PluginInstallView,
 } from "../../extensibility/plugins/management/plugin-install-machine";
+import {
+	checkInstalledPluginUpdates,
+	type InstalledPluginUpdate,
+	upgradeInstalledPlugin,
+} from "../../extensibility/plugins/management/plugin-updates";
 import {
 	profileDirFor,
 	readProfileComposition,

@@ -89,7 +89,10 @@ describe("PluginManager local copy install", () => {
 		const targetDir = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-local-symlink-src-"));
 		const v2Dir = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-local-v2-src-"));
 		extraDirs.push(targetDir, v2Dir);
-		await Bun.write(path.join(targetDir, "package.json"), JSON.stringify({ name: "demo-swap-plugin", version: "1.0.0" }));
+		await Bun.write(
+			path.join(targetDir, "package.json"),
+			JSON.stringify({ name: "demo-swap-plugin", version: "1.0.0" }),
+		);
 		await Bun.write(path.join(targetDir, "old.txt"), "keep-me");
 		await Bun.write(path.join(v2Dir, "package.json"), JSON.stringify({ name: "demo-swap-plugin", version: "2.0.0" }));
 		await Bun.write(path.join(v2Dir, "new.txt"), "v2");
@@ -114,12 +117,18 @@ describe("PluginManager local copy install", () => {
 	it("preserves existing files and cleans up staging dir when rename throws EBUSY", async () => {
 		const sourceDir = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-local-busy-src-"));
 		extraDirs.push(sourceDir);
-		await Bun.write(path.join(sourceDir, "package.json"), JSON.stringify({ name: "demo-busy-plugin", version: "1.0.0" }));
+		await Bun.write(
+			path.join(sourceDir, "package.json"),
+			JSON.stringify({ name: "demo-busy-plugin", version: "1.0.0" }),
+		);
 		await Bun.write(path.join(sourceDir, "keep.txt"), "intact");
 
 		const manager = new PluginManager(sourceDir);
 		const initial = await manager.installLocal(sourceDir);
-		await Bun.write(path.join(sourceDir, "package.json"), JSON.stringify({ name: "demo-busy-plugin", version: "1.1.0" }));
+		await Bun.write(
+			path.join(sourceDir, "package.json"),
+			JSON.stringify({ name: "demo-busy-plugin", version: "1.1.0" }),
+		);
 
 		const busyErr = Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" });
 		const renameSpy = spyOn(nodeFs.promises, "rename").mockRejectedValueOnce(busyErr);
@@ -139,12 +148,18 @@ describe("PluginManager local copy install", () => {
 	it("rolls back backup when moving staged directory into place fails", async () => {
 		const sourceDir = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-local-rollback-src-"));
 		extraDirs.push(sourceDir);
-		await Bun.write(path.join(sourceDir, "package.json"), JSON.stringify({ name: "demo-rollback-plugin", version: "1.0.0" }));
+		await Bun.write(
+			path.join(sourceDir, "package.json"),
+			JSON.stringify({ name: "demo-rollback-plugin", version: "1.0.0" }),
+		);
 		await Bun.write(path.join(sourceDir, "orig.txt"), "original");
 
 		const manager = new PluginManager(sourceDir);
 		const initial = await manager.installLocal(sourceDir);
-		await Bun.write(path.join(sourceDir, "package.json"), JSON.stringify({ name: "demo-rollback-plugin", version: "2.0.0" }));
+		await Bun.write(
+			path.join(sourceDir, "package.json"),
+			JSON.stringify({ name: "demo-rollback-plugin", version: "2.0.0" }),
+		);
 
 		const realRename = nodeFs.promises.rename.bind(nodeFs.promises);
 		let calls = 0;

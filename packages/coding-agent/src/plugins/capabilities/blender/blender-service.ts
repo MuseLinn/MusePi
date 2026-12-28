@@ -260,12 +260,7 @@ function assertValidPng(bytes: Uint8Array, source: string): void {
 
 function assertInsideWorkspace(root: string, candidate: string): void {
 	const rel = relative(root, candidate);
-	if (
-		!rel ||
-		rel === ".." ||
-		rel.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`) ||
-		isAbsolute(rel)
-	) {
+	if (!rel || rel === ".." || rel.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`) || isAbsolute(rel)) {
 		throw new Error("Blender .blend path must be inside the current workspace.");
 	}
 }
@@ -326,9 +321,7 @@ function extractBase64PngFromMcpPayload(payload: unknown): Uint8Array | null {
 }
 
 function parseInspectOutput(stdout: string, blendPath: string): BlenderInspectResult {
-	const line = stdout
-		.split(/\r?\n/)
-		.findLast(entry => entry.startsWith(INSPECT_SENTINEL));
+	const line = stdout.split(/\r?\n/).findLast(entry => entry.startsWith(INSPECT_SENTINEL));
 	if (!line) {
 		throw new Error("Blender inspection produced no structured JSON output.");
 	}
@@ -417,7 +410,10 @@ export class BlenderService {
 		const engine = validateRenderEngine(options.engine, this.#defaultRenderEngine);
 		const width = validateDimension(options.width, 640, "width");
 		const height = validateDimension(options.height, 360, "height");
-		if (options.samples !== undefined && (!Number.isInteger(options.samples) || options.samples < 1 || options.samples > 256)) {
+		if (
+			options.samples !== undefined &&
+			(!Number.isInteger(options.samples) || options.samples < 1 || options.samples > 256)
+		) {
 			throw new Error("samples must be an integer between 1 and 256.");
 		}
 		if (options.frame !== undefined && !Number.isInteger(options.frame)) {
@@ -429,7 +425,14 @@ export class BlenderService {
 				"tools/call",
 				{
 					name: "render_preview",
-					arguments: { blendPath: resolvedPath, engine, width, height, samples: options.samples, frame: options.frame },
+					arguments: {
+						blendPath: resolvedPath,
+						engine,
+						width,
+						height,
+						samples: options.samples,
+						frame: options.frame,
+					},
 				},
 				60_000,
 			).catch(() => null);
@@ -482,11 +485,7 @@ export class BlenderService {
 		const resolvedPath = blendPath ? await this.#resolveBlendPath(cwd, blendPath) : null;
 
 		if (this.#mcpEndpoint && !resolvedPath) {
-			const response = await this.#callMcp(
-				"tools/call",
-				{ name: "execute_python", arguments: { code } },
-				60_000,
-			);
+			const response = await this.#callMcp("tools/call", { name: "execute_python", arguments: { code } }, 60_000);
 			if (response && typeof response === "object" && "error" in response && response.error) {
 				const err = response.error as { message?: string };
 				throw new Error(`Blender MCP execute_python failed: ${err.message ?? JSON.stringify(response.error)}`);

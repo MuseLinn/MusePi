@@ -138,8 +138,7 @@ export function apply(ctx: PluginAPI, config?: Config): void {
 		return { device: input.device, logs: await android.logcat(input.device, input) };
 	});
 	register("previewList", async (android, value, cwd) => {
-		const input =
-			value && typeof value === "object" ? (value as { reference?: string; all?: boolean }) : {};
+		const input = value && typeof value === "object" ? (value as { reference?: string; all?: boolean }) : {};
 		return android.previewList(cwd, input);
 	});
 	register("previewRender", async (android, value, cwd) => {

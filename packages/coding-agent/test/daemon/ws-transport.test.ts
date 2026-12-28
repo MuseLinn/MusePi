@@ -313,8 +313,8 @@ describe("daemon WebSocket transport", () => {
 
 	test("non-loopback wsHost without remoteToken is refused", async () => {
 		const dir = await tmpDir();
-		await expect(
-			startDaemon({ socketPath: path.join(dir, "d.sock"), wsPort: 0, wsHost: "0.0.0.0" }),
-		).rejects.toThrow(/--remote-token/);
+		await expect(startDaemon({ socketPath: path.join(dir, "d.sock"), wsPort: 0, wsHost: "0.0.0.0" })).rejects.toThrow(
+			/--remote-token/,
+		);
 	});
 });

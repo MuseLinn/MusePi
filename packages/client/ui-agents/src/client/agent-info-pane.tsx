@@ -181,8 +181,7 @@ export function AgentInfoPane({
 	const modelRef = info?.model
 		? `${info.model.provider ? `${info.model.provider}/` : ""}${info.model.id}`
 		: (usage?.model ?? stateModelRef ?? null);
-	const modelName =
-		info?.model?.name ?? info?.model?.id ?? stateModel?.name ?? stateModel?.id ?? null;
+	const modelName = info?.model?.name ?? info?.model?.id ?? stateModel?.name ?? stateModel?.id ?? null;
 	// The model catalogue is the one heavy subtree here: the inline list builds
 	// a row per model (a real catalog is hundreds) and it used to be mounted
 	// behind the folded disclosure from the first frame, so the click that

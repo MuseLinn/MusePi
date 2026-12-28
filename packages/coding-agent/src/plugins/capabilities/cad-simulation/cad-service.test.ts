@@ -2,12 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import {
-	type CadProcessRunner,
-	type CadRunResult,
-	CadSimulationService,
-	STRICT_REAL_SOLVE,
-} from "./cad-service";
+import { type CadProcessRunner, type CadRunResult, CadSimulationService, STRICT_REAL_SOLVE } from "./cad-service";
 
 function encode(text: string): Uint8Array {
 	return new TextEncoder().encode(text);
@@ -49,9 +44,7 @@ describe("CadSimulationService", () => {
 				}
 				if (args[0] === "-c") {
 					return {
-						stdout: encode(
-							JSON.stringify({ version: "3.11.9", build123d: true, cadquery: false, ezdxf: true }),
-						),
+						stdout: encode(JSON.stringify({ version: "3.11.9", build123d: true, cadquery: false, ezdxf: true })),
 						stderr: "",
 						exitCode: 0,
 					};
@@ -164,10 +157,7 @@ describe("CadSimulationService", () => {
 				if (command === "kicad-cli") {
 					const outIdx = args.indexOf("--output");
 					const outPath = args[outIdx + 1]!;
-					await writeFile(
-						outPath,
-						JSON.stringify({ violations: [{ type: "clearance" }], unconnected_items: [] }),
-					);
+					await writeFile(outPath, JSON.stringify({ violations: [{ type: "clearance" }], unconnected_items: [] }));
 					return { stdout: encode("DRC complete"), stderr: "", exitCode: 0 };
 				}
 				if (command === "ccx") {

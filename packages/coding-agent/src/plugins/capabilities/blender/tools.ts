@@ -1,7 +1,7 @@
 import { basename } from "node:path";
+import type { type as arktype } from "@musepi/musepi-type";
 import type { AgentToolResult } from "@musepi/pi-agent-core";
 import type { ToolDefinition } from "@musepi/pi-coding-agent/extensibility/extensions/types";
-import type { type as arktype } from "@musepi/musepi-type";
 import { BlenderSafetyError, type BlenderService } from "./blender-service";
 import type { BlenderRenderEngine } from "./config";
 
@@ -114,11 +114,7 @@ export function createBlenderTool(
 						};
 					}
 					case "execute_python": {
-						const result = await blender.executePython(
-							ctx.cwd,
-							required(params.code, "code"),
-							params.blendPath,
-						);
+						const result = await blender.executePython(ctx.cwd, required(params.code, "code"), params.blendPath);
 						const summary = result.stdout.trim() || result.stderr.trim() || "Blender script completed.";
 						return {
 							content: [{ type: "text", text: summary }],

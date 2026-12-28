@@ -549,8 +549,12 @@ export function ProjectDialog({
 							projectKey: trimmedName.toLowerCase(),
 							displayName: trimmedName,
 							path: row.path.trim(),
-							...(row.defaultEngine?.trim() ? { defaultEngine: row.defaultEngine.trim() } : { defaultEngine: undefined }),
-							...(row.defaultModel?.trim() ? { defaultModel: row.defaultModel.trim() } : { defaultModel: undefined }),
+							...(row.defaultEngine?.trim()
+								? { defaultEngine: row.defaultEngine.trim() }
+								: { defaultEngine: undefined }),
+							...(row.defaultModel?.trim()
+								? { defaultModel: row.defaultModel.trim() }
+								: { defaultModel: undefined }),
 							updatedAt: Date.now(),
 						}));
 					onSaveHostSetups(trimmedName, cleanSetups);
@@ -575,8 +579,12 @@ export function ProjectDialog({
 						projectKey: trimmedName.toLowerCase(),
 						displayName: trimmedName,
 						path: row.path.trim(),
-						...(row.defaultEngine?.trim() ? { defaultEngine: row.defaultEngine.trim() } : { defaultEngine: undefined }),
-						...(row.defaultModel?.trim() ? { defaultModel: row.defaultModel.trim() } : { defaultModel: undefined }),
+						...(row.defaultEngine?.trim()
+							? { defaultEngine: row.defaultEngine.trim() }
+							: { defaultEngine: undefined }),
+						...(row.defaultModel?.trim()
+							? { defaultModel: row.defaultModel.trim() }
+							: { defaultModel: undefined }),
 						updatedAt: Date.now(),
 					}));
 				onSaveHostSetups(trimmedName, cleanSetups);
@@ -1086,9 +1094,7 @@ export function ProjectDialog({
 												aria-label={t("projectDialog.hostSetups")}
 												onChange={e =>
 													setDraftSetups(prev =>
-														prev.map((row, i) =>
-															i === idx ? { ...row, hostId: e.target.value } : row,
-														),
+														prev.map((row, i) => (i === idx ? { ...row, hostId: e.target.value } : row)),
 													)
 												}
 											>

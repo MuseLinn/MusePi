@@ -59,7 +59,7 @@ function actionSummary(args: Record<string, unknown>): string {
 					: action === "preview_list" || action === "preview_render"
 						? stringValue(args.reference)
 						: action === "run"
-							? stringValue(args.activity) ?? stringValue(args.device)
+							? (stringValue(args.activity) ?? stringValue(args.device))
 							: action === "key"
 								? [stringValue(args.key), stringValue(args.device)].filter(Boolean).join(" · ")
 								: stringValue(args.device);

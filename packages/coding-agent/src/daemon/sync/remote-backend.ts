@@ -92,7 +92,14 @@ export function parseGitHubSyncTarget(raw: string, prefixOverride?: string): Par
 	}
 	const owner = parts[0]!;
 	const repo = parts[1]!;
-	if (!REPO_SEGMENT_RE.test(owner) || !REPO_SEGMENT_RE.test(repo) || owner === "." || owner === ".." || repo === "." || repo === "..") {
+	if (
+		!REPO_SEGMENT_RE.test(owner) ||
+		!REPO_SEGMENT_RE.test(repo) ||
+		owner === "." ||
+		owner === ".." ||
+		repo === "." ||
+		repo === ".."
+	) {
 		throw new Error("Invalid GitHub owner or repository name.");
 	}
 	const rawPrefix = prefixOverride !== undefined ? prefixOverride.trim() : parts.slice(2).join("/");
@@ -209,7 +216,9 @@ export class GitHubSyncBackend implements RemoteSyncBackend {
 				throw new Error(`GitHub branch check conflict (HTTP 409): ${text.slice(0, 160)}`);
 			}
 		} else if (refRes.status === 404) {
-			throw new Error(`GitHub branch "${targetBranch}" does not exist in ${this.#parsed.owner}/${this.#parsed.repo}.`);
+			throw new Error(
+				`GitHub branch "${targetBranch}" does not exist in ${this.#parsed.owner}/${this.#parsed.repo}.`,
+			);
 		} else if (!refRes.ok) {
 			throw new Error(`GitHub branch check failed (HTTP ${refRes.status}).`);
 		}
@@ -281,9 +290,10 @@ export class GitHubSyncBackend implements RemoteSyncBackend {
 	}
 
 	async read(): Promise<RemoteSyncObject | null> {
-		const repoInfo = this.#repoVerified && this.#resolvedBranch
-			? { targetBranch: this.#resolvedBranch, emptyRepo: false }
-			: await this.#verifyPrivateRepo();
+		const repoInfo =
+			this.#repoVerified && this.#resolvedBranch
+				? { targetBranch: this.#resolvedBranch, emptyRepo: false }
+				: await this.#verifyPrivateRepo();
 		if (repoInfo.emptyRepo) return null;
 		const entry = await this.#readContentsEntry(repoInfo.targetBranch);
 		if (!entry) return null;
@@ -293,7 +303,9 @@ export class GitHubSyncBackend implements RemoteSyncBackend {
 	async write(bytes: Uint8Array, expectedVersion: string | null): Promise<{ version: string }> {
 		const repoInfo = await this.#verifyPrivateRepo();
 		const payload: Record<string, unknown> = {
-			message: expectedVersion ? "chore(sync): update encrypted MusePi sync bundle" : "chore(sync): initialize encrypted MusePi sync bundle",
+			message: expectedVersion
+				? "chore(sync): update encrypted MusePi sync bundle"
+				: "chore(sync): initialize encrypted MusePi sync bundle",
 			content: Buffer.from(bytes).toString("base64"),
 		};
 		// Omit `branch` only on initial commit to an empty repository so GitHub initializes its default branch.
@@ -313,7 +325,7 @@ export class GitHubSyncBackend implements RemoteSyncBackend {
 		}
 		if (res.status === 422) {
 			const text = await res.text();
-			if (/sha/i.test(text) && (/match|expected|supplied|missing|invalid/i.test(text))) {
+			if (/sha/i.test(text) && /match|expected|supplied|missing|invalid/i.test(text)) {
 				throw new SyncConflictError("GitHub sync bundle SHA mismatch (422).");
 			}
 			throw new Error(`GitHub write rejected (HTTP 422): ${text.slice(0, 200)}`);

@@ -246,9 +246,9 @@ describe("upgradeInstalledPlugin", () => {
 
 		expect(installedSpecs).toEqual(["npm-pkg@1.2.4", "github:MuseLinn/git-pkg#main"]);
 
-		await expect(
-			upgradeInstalledPlugin(manager, "sha-pkg", { ...env, marketplaceNames: new Set() }),
-		).rejects.toThrow("pinned to commit");
+		await expect(upgradeInstalledPlugin(manager, "sha-pkg", { ...env, marketplaceNames: new Set() })).rejects.toThrow(
+			"pinned to commit",
+		);
 		await expect(
 			upgradeInstalledPlugin(manager, "local-pkg", { ...env, marketplaceNames: new Set() }),
 		).rejects.toThrow("cannot be upgraded automatically");

@@ -100,5 +100,5 @@ it("renders safely while a pending remote target rpc is temporarily null", async
 	await act(async () =>
 		root.render(<HeroComposer onSubmit={() => {}} rpc={null as unknown as RpcClient} activeTargetId="wsl-u26" />),
 	);
-	expect(container.querySelector(".gui-welcome")).not.toBeNull();
+	expect(container.querySelector(".gui-welcome") !== null).toBe(true);
 });

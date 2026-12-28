@@ -3822,6 +3822,14 @@ export const settings = {
 	"Hard wall-clock limit per subagent (ms). 0 disables it. Defense-in-depth against provider-side stream hangs that escape the inference-layer watchdog; triggers a normal subagent abort with a 'timed out' reason.":
 		"每个子代理的硬墙钟上限（毫秒）。0 关闭。对逃过推理层看门狗的供应商侧流挂起做纵深防御；触发常规子代理中止，原因为「超时」。",
 	"Headless Browser": "无头浏览器",
+	"Main Session Browser Mode": "主会话浏览器模式",
+	'Control whether live browser tools are delegated to the isolated browser subagent ("subagent-only") or also exposed directly in the main session ("allow-all").':
+		'控制实时浏览器工具是委托给隔离的 browser 子代理（"subagent-only"），还是也在主会话中直接暴露（"allow-all"）。',
+	"Subagent only": "仅子代理",
+	"Hide browser tools in the main session and delegate web interaction to the browser subagent":
+		"在主会话中隐藏浏览器工具，将网页交互委托给 browser 子代理",
+	"Allow in main session": "允许主会话直接使用",
+	"Expose browser tools directly in the main session as well as subagents": "在主会话和子代理中均直接暴露浏览器工具",
 	Hidden: "隐藏",
 	"Hide Secrets": "隐藏密钥",
 	"Hide Thinking Blocks": "隐藏思考块",

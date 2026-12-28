@@ -95,7 +95,10 @@ function summarizeArtifact(artifact: ArtifactInspection): Record<string, unknown
 	return { ...artifact };
 }
 
-function formatActionResult(action: CadToolParams["action"], result: CadActionResult): AgentToolResult<Record<string, unknown>> {
+function formatActionResult(
+	action: CadToolParams["action"],
+	result: CadActionResult,
+): AgentToolResult<Record<string, unknown>> {
 	if (result.status === "tool_unavailable") {
 		return {
 			content: [

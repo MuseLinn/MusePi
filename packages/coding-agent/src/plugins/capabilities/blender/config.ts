@@ -13,7 +13,10 @@ export interface Config {
 }
 
 export const Config = z.object({
-	blenderPath: z.string().default("").describe("Optional absolute path to the Blender executable. Uses PATH when empty."),
+	blenderPath: z
+		.string()
+		.default("")
+		.describe("Optional absolute path to the Blender executable. Uses PATH when empty."),
 	mcpEndpoint: z
 		.string()
 		.default("")

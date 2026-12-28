@@ -139,15 +139,7 @@ describe("Cordis plugin registration", () => {
 			moduleUrl: "./ui/tool-view.tsx",
 			label: "Android 模拟器",
 		});
-		for (const method of [
-			"sdkStatus",
-			"stop",
-			"layout",
-			"annotatedScreen",
-			"run",
-			"previewList",
-			"previewRender",
-		]) {
+		for (const method of ["sdkStatus", "stop", "layout", "annotatedScreen", "run", "previewList", "previewRender"]) {
 			expect(rpcs.has(method)).toBe(true);
 		}
 		const handler = rpcs.get("frame");

@@ -202,7 +202,11 @@ export function ComposePreviewPanel({ extensionCall, panelTab }: PanelProps): Re
 			h(
 				"div",
 				{ className: "compose-preview-actions" },
-				h("button", { type: "button", disabled: busy || !reference.trim(), onClick: () => void discover() }, t("discover")),
+				h(
+					"button",
+					{ type: "button", disabled: busy || !reference.trim(), onClick: () => void discover() },
+					t("discover"),
+				),
 				h(
 					"button",
 					{ type: "button", disabled: busy || !selected.length, onClick: () => void renderPreviews() },
@@ -336,8 +340,7 @@ export function ComposePreviewPanel({ extensionCall, panelTab }: PanelProps): Re
 						null,
 						`[${activeComponent.bounds.left}, ${activeComponent.bounds.top}, ${activeComponent.bounds.right}, ${activeComponent.bounds.bottom}]`,
 					),
-				activeComponent.semantics &&
-					h("pre", null, JSON.stringify(activeComponent.semantics, null, 2)),
+				activeComponent.semantics && h("pre", null, JSON.stringify(activeComponent.semantics, null, 2)),
 			),
 		output &&
 			h(

@@ -52,21 +52,13 @@ describe("plugin enablement", () => {
 		expect(DEFAULT_DISABLED_PLUGINS.has("musepi-cad-simulation")).toBe(true);
 
 		const effective = resolveEffectiveDisabledExtensions(["other", "other"], []);
-		expect(effective).toEqual([
-			"other",
-			"musepi-android-emulator",
-			"musepi-blender",
-			"musepi-cad-simulation",
-		]);
+		expect(effective).toEqual(["other", "musepi-android-emulator", "musepi-blender", "musepi-cad-simulation"]);
 
 		const optedIn = resolveEffectiveDisabledExtensions(["other"], ["musepi-android-emulator"]);
 		expect(optedIn).toEqual(["other", "musepi-blender", "musepi-cad-simulation"]);
 
 		// Explicit disabled entry overrides opt-in until removed.
-		const explicitOff = resolveEffectiveDisabledExtensions(
-			["musepi-android-emulator"],
-			["musepi-android-emulator"],
-		);
+		const explicitOff = resolveEffectiveDisabledExtensions(["musepi-android-emulator"], ["musepi-android-emulator"]);
 		expect(explicitOff).toEqual(["musepi-android-emulator", "musepi-blender", "musepi-cad-simulation"]);
 	});
 });

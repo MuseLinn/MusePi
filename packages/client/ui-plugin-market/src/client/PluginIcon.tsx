@@ -178,11 +178,13 @@ export function PluginIcon({
 	const lucideId = trimmedIcon.startsWith("lucide:") ? trimmedIcon.slice("lucide:".length).trim().toLowerCase() : null;
 	const LucideGlyph = lucideId ? LUCIDE_PLUGIN_ICONS[lucideId] : undefined;
 	const brandMark =
-		brandId && (brandId === "feishu" || hasPluginBrandGlyph(brandId))
-			? brandId === "feishu"
-				? <ChannelBrandIcon kind="feishu" size={size < 22 ? "xs" : "sm"} />
-				: <PluginBrandGlyph brand={brandId} size={Math.round(size * 0.78)} />
-			: null;
+		brandId && (brandId === "feishu" || hasPluginBrandGlyph(brandId)) ? (
+			brandId === "feishu" ? (
+				<ChannelBrandIcon kind="feishu" size={size < 22 ? "xs" : "sm"} />
+			) : (
+				<PluginBrandGlyph brand={brandId} size={Math.round(size * 0.78)} />
+			)
+		) : null;
 	const hasVisualGlyph = Boolean(brandMark || LucideGlyph);
 	const mark = (() => {
 		if (showImage) {

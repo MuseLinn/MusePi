@@ -97,10 +97,14 @@ export function registerPluginFileViewers(sources: readonly PluginFileViewerSour
 				else binaryExts.push(ext);
 			}
 			if (binaryExts.length > 0) {
-				disposers.push(registerFileViewer(createPluginFileViewer(source.name, fv, binaryExts, VIEWER_PRIORITY.override)));
+				disposers.push(
+					registerFileViewer(createPluginFileViewer(source.name, fv, binaryExts, VIEWER_PRIORITY.override)),
+				);
 			}
 			if (textExts.length > 0) {
-				disposers.push(registerFileViewer(createPluginFileViewer(source.name, fv, textExts, VIEWER_PRIORITY.fallback)));
+				disposers.push(
+					registerFileViewer(createPluginFileViewer(source.name, fv, textExts, VIEWER_PRIORITY.fallback)),
+				);
 			}
 		}
 	}

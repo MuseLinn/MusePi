@@ -76,11 +76,7 @@ const EXTRA_PLUGIN_BRANDS: Readonly<Record<string, SourceBrand>> = {
 
 export function hasPluginBrandGlyph(brand: string): boolean {
 	const key = brand.trim().toLowerCase();
-	return (
-		key in SIMPLE_PLUGIN_BRANDS ||
-		key in EXTRA_PLUGIN_BRANDS ||
-		key in SOURCE_BRANDS
-	);
+	return key in SIMPLE_PLUGIN_BRANDS || key in EXTRA_PLUGIN_BRANDS || key in SOURCE_BRANDS;
 }
 
 /**
@@ -106,8 +102,7 @@ export function PluginBrandGlyph({ brand: id, size }: { brand: string; size: num
 			</svg>
 		);
 	}
-	const entry =
-		EXTRA_PLUGIN_BRANDS[key] ?? SOURCE_BRANDS[key as keyof typeof SOURCE_BRANDS];
+	const entry = EXTRA_PLUGIN_BRANDS[key] ?? SOURCE_BRANDS[key as keyof typeof SOURCE_BRANDS];
 	const Brand = style === "color" ? (entry?.color ?? entry?.mono) : entry?.mono;
 	if (!Brand) return null;
 	return <Brand size={size} />;

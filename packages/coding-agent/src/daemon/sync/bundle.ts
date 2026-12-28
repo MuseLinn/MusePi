@@ -1,7 +1,7 @@
 /**
  * Sync bundle schema, part inclusion switches, and device-local `KeepOwn` rules.
  *
- * Mirrors Magpie's `docs/subsystems/sync-backup.md` separation:
+ * Separates syncable payload into four independent parts:
  *   - `providers`: custom provider definitions from `models.yml` (keys stripped
  *     unless `syncApiKeys` is on).
  *   - `apiKeys`: provider API keys from `auth_credentials` and `models.yml`.
@@ -271,12 +271,14 @@ export function splitModelsConfigForSync(
 }
 
 /** Deterministic SHA-256 hash of a part (optionally blanking provider settings when `providerSettingsHere`). */
-export function hashSyncPart(
-	part: SyncPartKey,
-	data: unknown,
-	options?: { providerSettingsHere?: boolean },
-): string {
-	if (part === "providers" && options?.providerSettingsHere && data && typeof data === "object" && !Array.isArray(data)) {
+export function hashSyncPart(part: SyncPartKey, data: unknown, options?: { providerSettingsHere?: boolean }): string {
+	if (
+		part === "providers" &&
+		options?.providerSettingsHere &&
+		data &&
+		typeof data === "object" &&
+		!Array.isArray(data)
+	) {
 		const stripped: Record<string, unknown> = {};
 		for (const [name, raw] of Object.entries(data as Record<string, SyncProviderDef>)) {
 			stripped[name] = {

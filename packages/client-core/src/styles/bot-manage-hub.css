@@ -221,7 +221,7 @@
 	transition: transform 150ms ease;
 }
 
-.bm-hub-avatar-btn:hover,
+.bm-hub-avatar-btn:hover:not(:disabled),
 .bm-hub-avatar-btn:focus-visible {
 	transform: scale(1.03);
 	outline: none;

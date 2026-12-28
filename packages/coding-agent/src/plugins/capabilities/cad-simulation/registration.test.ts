@@ -82,9 +82,7 @@ describe("cad-simulation manifest & registration", () => {
 			},
 		} as unknown as PluginAPI;
 
-		vi.spyOn(CadSimulationService.prototype, "audit").mockImplementation(async function (
-			this: CadSimulationService,
-		) {
+		vi.spyOn(CadSimulationService.prototype, "audit").mockImplementation(async function (this: CadSimulationService) {
 			capturedService = this;
 			return {
 				strictRealSolve: true,
@@ -172,13 +170,9 @@ describe("cad-simulation manifest & registration", () => {
 				},
 			});
 
-			const missing = await tool.execute(
-				"call-2",
-				{ action: "inspect_artifact" },
-				undefined,
-				undefined,
-				{ cwd: dir } as ExtensionContext,
-			);
+			const missing = await tool.execute("call-2", { action: "inspect_artifact" }, undefined, undefined, {
+				cwd: dir,
+			} as ExtensionContext);
 			expect(missing.isError).toBe(true);
 		} finally {
 			await rm(dir, { recursive: true, force: true });

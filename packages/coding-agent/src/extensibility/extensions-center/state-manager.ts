@@ -212,7 +212,9 @@ export async function loadAllExtensions(
 	enabledOptionalIds?: readonly string[],
 ): Promise<Extension[]> {
 	const extensions: Extension[] = [];
-	const disabledExtensions = new Set<string>(resolveEffectiveDisabledExtensions(disabledIds ?? [], enabledOptionalIds));
+	const disabledExtensions = new Set<string>(
+		resolveEffectiveDisabledExtensions(disabledIds ?? [], enabledOptionalIds),
+	);
 
 	// Helper to convert capability items to extensions
 	function addItems<T extends { name: string; path: string; _source: SourceMeta }>(

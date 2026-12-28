@@ -364,6 +364,7 @@ export {
 	setFollowDesktopTheme,
 	setPluginThemes,
 	setStrongContrast,
+	setThemePreference,
 	setWallpapersEnabled,
 	setWallpaperVeilMode,
 	type ThemeCatalogItem,

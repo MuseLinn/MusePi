@@ -278,6 +278,7 @@
       "version": "0.8.6",
       "dependencies": {
         "@musepi/pi-utils": "workspace:*",
+        "dompurify": "^3.4.16",
         "lucide": "^1.29.0",
         "morphicons": "^1.7.1",
         "react": "catalog:",

@@ -175,10 +175,7 @@ function collectAssets(
 
 const MAX_SUGGESTED_PROMPTS = 8;
 
-function collectSuggestedPrompts(
-	pkg?: Record<string, unknown>,
-	pluginJson?: Record<string, unknown>,
-): string[] {
+function collectSuggestedPrompts(pkg?: Record<string, unknown>, pluginJson?: Record<string, unknown>): string[] {
 	const seen = new Set<string>();
 	const candidates: unknown[] = [
 		pluginJson?.suggestedPrompts,
@@ -218,7 +215,14 @@ function collectFileViewers(pkg?: Record<string, unknown>): PluginStaticFileView
 		const label = typeof rec.label === "string" ? rec.label.trim() : "";
 		const panelSlot = typeof rec.panelSlot === "string" ? rec.panelSlot.trim() : "";
 		if (!label || !panelSlot.startsWith("panel.tab.") || !Array.isArray(rec.extensions)) continue;
-		const exts = [...new Set(rec.extensions.filter((v): v is string => typeof v === "string").map(normalizeFileViewerExtension).filter((v): v is string => v !== null))];
+		const exts = [
+			...new Set(
+				rec.extensions
+					.filter((v): v is string => typeof v === "string")
+					.map(normalizeFileViewerExtension)
+					.filter((v): v is string => v !== null),
+			),
+		];
 		if (exts.length === 0) continue;
 		const key = `${panelSlot}:${exts.join(",")}`;
 		if (seen.has(key)) continue;

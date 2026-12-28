@@ -1,7 +1,7 @@
 /**
  * Cross-device encrypted sync engine (`SyncEngine`).
  *
- * Implements Magpie's `docs/subsystems/sync-backup.md` guarantees:
+ * Enforces end-to-end encrypted sync guarantees:
  *   - Separate sync passphrase (never equal to GitHub PAT) seals `MUSESYNC-1`.
  *   - Per-part inclusion switches (`providers`, `apiKeys`, `oauth`, `settings`).
  *   - `KeepOwn` device-local settings and `localOnlyProviders` stay on each device.
@@ -175,7 +175,11 @@ function isPartUnset(part: SyncPartKey, data: unknown): boolean {
 	return true;
 }
 
-function countDiffItems(part: SyncPartKey, current: unknown, target: unknown): { added: number; updated: number; removed: number } {
+function countDiffItems(
+	part: SyncPartKey,
+	current: unknown,
+	target: unknown,
+): { added: number; updated: number; removed: number } {
 	if (part === "providers" || part === "settings") {
 		const cur = isObjectRecord(current) ? current : {};
 		const tgt = isObjectRecord(target) ? target : {};
@@ -388,7 +392,9 @@ export class SyncEngine {
 		};
 	}
 
-	saveConfig(patch: Partial<SyncConfig> & { token?: string; passphrase?: string; rememberPassphrase?: boolean }): SyncConfig {
+	saveConfig(
+		patch: Partial<SyncConfig> & { token?: string; passphrase?: string; rememberPassphrase?: boolean },
+	): SyncConfig {
 		const prev = this.loadConfig();
 		const next: SyncConfig = {
 			backend: patch.backend ?? prev.backend,
@@ -428,8 +434,7 @@ export class SyncEngine {
 		const existingToken = this.#secrets.get(SYNC_REMOTE_TOKEN_REF) ?? "";
 		const effectiveToken = patch.token !== undefined && patch.token.trim() ? patch.token.trim() : existingToken;
 		const existingPass = this.#secrets.get(SYNC_PASSPHRASE_REF) ?? "";
-		const effectivePass =
-			patch.passphrase !== undefined && patch.passphrase !== "" ? patch.passphrase : existingPass;
+		const effectivePass = patch.passphrase !== undefined && patch.passphrase !== "" ? patch.passphrase : existingPass;
 
 		if (effectivePass && effectiveToken && effectivePass === effectiveToken) {
 			throw new Error("The sync encryption passphrase must be different from your GitHub/WebDAV access token.");
@@ -506,7 +511,11 @@ export class SyncEngine {
 		const prev = this.loadConfig();
 		writeFileAtomic(
 			this.#configPath(),
-			JSON.stringify({ ...DEFAULT_SYNC_CONFIG, backend: prev.backend, localOnlyProviders: prev.localOnlyProviders }, null, 2),
+			JSON.stringify(
+				{ ...DEFAULT_SYNC_CONFIG, backend: prev.backend, localOnlyProviders: prev.localOnlyProviders },
+				null,
+				2,
+			),
 			0o600,
 		);
 		this.#saveState(emptySyncState(""));
@@ -611,7 +620,12 @@ export class SyncEngine {
 		let remoteBundle: SyncBundle | null = null;
 		if (remoteObj) {
 			const unsealed = await unsealSyncPayload<SyncBundle>(remoteObj.bytes, passphrase, this.#scryptCost);
-			if (!unsealed || unsealed.format !== "musepi.sync-bundle" || unsealed.version !== 1 || !isObjectRecord(unsealed.parts)) {
+			if (
+				!unsealed ||
+				unsealed.format !== "musepi.sync-bundle" ||
+				unsealed.version !== 1 ||
+				!isObjectRecord(unsealed.parts)
+			) {
 				throw new Error("Remote sync bundle has an unsupported format or version.");
 			}
 			remoteBundle = unsealed;
@@ -712,8 +726,7 @@ export class SyncEngine {
 		}
 
 		const willApplyLocal = incomingParts.length > 0;
-		const willWriteRemote =
-			!config.followServer && ALL_SYNC_PARTS.some(part => partsPlan[part].action === "up");
+		const willWriteRemote = !config.followServer && ALL_SYNC_PARTS.some(part => partsPlan[part].action === "up");
 		const token = stableHashJson({
 			remoteVersion: remoteObj?.version ?? null,
 			partsPlan,
@@ -783,11 +796,7 @@ export class SyncEngine {
 		};
 	}
 
-	async #applyIncomingParts(
-		bundle: SyncBundle,
-		parts: readonly SyncPartKey[],
-		config: SyncConfig,
-	): Promise<void> {
+	async #applyIncomingParts(bundle: SyncBundle, parts: readonly SyncPartKey[], config: SyncConfig): Promise<void> {
 		const localOnly = new Set(config.localOnlyProviders);
 		const partSet = new Set(parts);
 
@@ -820,7 +829,13 @@ export class SyncEngine {
 					}
 					if (config.providerSettingsHere) {
 						for (const [field, val] of Object.entries(existing)) {
-							if (field === "label" || field === "baseUrl" || field === "api" || field === "apiKey" || field === "models") {
+							if (
+								field === "label" ||
+								field === "baseUrl" ||
+								field === "api" ||
+								field === "apiKey" ||
+								field === "models"
+							) {
 								continue;
 							}
 							entry[field] = val;
@@ -888,7 +903,11 @@ export class SyncEngine {
 			}
 			const providersToUpdate = new Set<string>([...incomingByProvider.keys()]);
 			for (const row of existingRows) {
-				if (row.credential.type === "oauth" && isEligibleOAuthProvider(row.provider) && !localOnly.has(row.provider)) {
+				if (
+					row.credential.type === "oauth" &&
+					isEligibleOAuthProvider(row.provider) &&
+					!localOnly.has(row.provider)
+				) {
 					providersToUpdate.add(row.provider);
 				}
 			}
@@ -1026,7 +1045,10 @@ export class SyncEngine {
 		}
 	}
 
-	async undo(options?: { force?: boolean; passphrase?: string }): Promise<{ status: SyncStatus; restoredParts: SyncPartKey[] }> {
+	async undo(options?: {
+		force?: boolean;
+		passphrase?: string;
+	}): Promise<{ status: SyncStatus; restoredParts: SyncPartKey[] }> {
 		const config = this.loadConfig();
 		const state = this.#loadState(config);
 		if (!state.hasUndo || !fs.existsSync(this.#undoPath())) {

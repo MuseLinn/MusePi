@@ -294,9 +294,7 @@ export function createAndroidEmulatorTool(
 						const content: AgentToolResult<Record<string, unknown>>["content"] = [
 							{
 								type: "text",
-								text:
-									result.output ||
-									`Rendered ${result.images.length} preview image(s) for ${reference}.`,
+								text: result.output || `Rendered ${result.images.length} preview image(s) for ${reference}.`,
 							},
 						];
 						for (const img of result.images.slice(0, 4)) {

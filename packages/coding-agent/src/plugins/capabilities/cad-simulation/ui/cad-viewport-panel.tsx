@@ -165,11 +165,7 @@ function readThemeColor(el: unknown, name: string, fallback: string): string {
 	}
 }
 
-function drawStlWireframe(
-	canvas: CanvasElementLike,
-	artifact: StlInspection,
-	view: ViewState,
-): void {
+function drawStlWireframe(canvas: CanvasElementLike, artifact: StlInspection, view: ViewState): void {
 	const rect = canvas.getBoundingClientRect();
 	const w = Math.max(120, Math.round(rect.width));
 	const h = Math.max(120, Math.round(rect.height));
@@ -255,11 +251,7 @@ function drawStlWireframe(
 	}
 }
 
-function drawDxfWireframe(
-	canvas: CanvasElementLike,
-	artifact: DxfInspection,
-	view: ViewState,
-): void {
+function drawDxfWireframe(canvas: CanvasElementLike, artifact: DxfInspection, view: ViewState): void {
 	const rect = canvas.getBoundingClientRect();
 	const w = Math.max(120, Math.round(rect.width));
 	const h = Math.max(120, Math.round(rect.height));
@@ -302,10 +294,7 @@ function drawDxfWireframe(
 	ctx.stroke();
 }
 
-function drawWaveform(
-	canvas: CanvasElementLike,
-	artifact: TouchstoneInspection | NgspiceRawInspection,
-): void {
+function drawWaveform(canvas: CanvasElementLike, artifact: TouchstoneInspection | NgspiceRawInspection): void {
 	const rect = canvas.getBoundingClientRect();
 	const w = Math.max(160, Math.round(rect.width));
 	const h = Math.max(120, Math.round(rect.height));
@@ -418,7 +407,14 @@ export function CadViewportPanel({ extensionCall, panelTab }: PanelProps): React
 			const next = (await extensionCall("inspectArtifact", { filePath: targetPath.trim() })) as ArtifactInspection;
 			setArtifact(next);
 			setView(DEFAULT_VIEW);
-			setLogOutput(JSON.stringify(next, (k, v) => (k === "segments3d" || k === "segments2d" ? `[${Array.isArray(v) ? v.length : 0} segments]` : v), 2));
+			setLogOutput(
+				JSON.stringify(
+					next,
+					(k, v) =>
+						k === "segments3d" || k === "segments2d" ? `[${Array.isArray(v) ? v.length : 0} segments]` : v,
+					2,
+				),
+			);
 		} catch (cause) {
 			setError(cause instanceof Error ? cause.message : String(cause));
 		} finally {
@@ -511,7 +507,10 @@ export function CadViewportPanel({ extensionCall, panelTab }: PanelProps): React
 			rows.push(["Format", `STL (${item.format})`]);
 			rows.push(["Triangles", String(item.triangleCount)]);
 			if (item.bounds) {
-				rows.push(["Size (X×Y×Z)", `${fmt(item.bounds.size[0])} × ${fmt(item.bounds.size[1])} × ${fmt(item.bounds.size[2])}`]);
+				rows.push([
+					"Size (X×Y×Z)",
+					`${fmt(item.bounds.size[0])} × ${fmt(item.bounds.size[1])} × ${fmt(item.bounds.size[2])}`,
+				]);
 			}
 			rows.push(["Volume", fmt(item.volume)]);
 			rows.push(["Surface Area", fmt(item.surfaceArea)]);
@@ -548,12 +547,7 @@ export function CadViewportPanel({ extensionCall, panelTab }: PanelProps): React
 			"dl",
 			{ className: "cad-vp-metrics" },
 			rows.map(([label, value]) =>
-				h(
-					"div",
-					{ key: label, className: "cad-vp-metric" },
-					h("dt", null, label),
-					h("dd", null, value),
-				),
+				h("div", { key: label, className: "cad-vp-metric" }, h("dt", null, label), h("dd", null, value)),
 			),
 		);
 	};

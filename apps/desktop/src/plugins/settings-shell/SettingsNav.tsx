@@ -72,7 +72,10 @@ export function SearchAgentCard({
 		return (
 			<div className="gui-search-agent-card" role="status" data-search-agent-state="thinking">
 				<div className="flex items-center gap-2">
-					<Loader2 className="gui-search-agent-spin h-3.5 w-3.5 flex-none text-[var(--color-accent)]" aria-hidden="true" />
+					<Loader2
+						className="gui-search-agent-spin h-3.5 w-3.5 flex-none text-[var(--color-accent)]"
+						aria-hidden="true"
+					/>
 					<span className="min-w-0 flex-1 truncate text-[11.5px] text-[var(--color-text-muted)]">
 						{t("settings.searchAgentThinking", { model })}
 					</span>
@@ -135,7 +138,9 @@ export function SearchAgentCard({
 									</span>
 								</div>
 								{item.reason && (
-									<div className="text-[10.5px] leading-[1.35] text-[var(--color-text-muted)]">{item.reason}</div>
+									<div className="text-[10.5px] leading-[1.35] text-[var(--color-text-muted)]">
+										{item.reason}
+									</div>
 								)}
 								{def.control === "select" ? (
 									<GuiSelect
@@ -1407,7 +1412,12 @@ export function SettingsNav({
 									e.preventDefault();
 									e.stopPropagation();
 									cancelAgent();
-								} else if (e.key === "Enter" && !e.defaultPrevented && !e.nativeEvent.isComposing && queryTrimmed) {
+								} else if (
+									e.key === "Enter" &&
+									!e.defaultPrevented &&
+									!e.nativeEvent.isComposing &&
+									queryTrimmed
+								) {
 									e.preventDefault();
 									void runAgentFromNav();
 								}

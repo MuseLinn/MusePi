@@ -2,10 +2,10 @@ import type { RpcClient } from "@musepi/client-core";
 import { t, useArchivedSessions } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import {
-	hostIconName,
 	type HostPresenceState,
-	partitionRemoteSessionsByProject,
+	hostIconName,
 	type ProjectLocationBinding,
+	partitionRemoteSessionsByProject,
 	type SecondaryHostSection,
 } from "@musepi/client-core/src/lib/connection/multi-host-sidebar";
 import type { ConnectionTargetKind } from "@musepi/client-core/src/lib/connection/targets";

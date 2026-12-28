@@ -2,12 +2,7 @@ import "./happy-dom-shim";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import {
-	setLocale,
-	setPluginThemes,
-	setWallpapersEnabled,
-	useUiThemePreferences,
-} from "@musepi/client-core";
+import { setLocale, setPluginThemes, setWallpapersEnabled, useUiThemePreferences } from "@musepi/client-core";
 import { setNativeColorMode } from "@musepi/client-core/src/lib/theme";
 import { MockConversationPreview } from "@musepi/client-ui-conversation/src/client/MockConversationPreview";
 import { writeSeasonalEnabled, writeSeasonalMode } from "@musepi/client-ui-primitives";

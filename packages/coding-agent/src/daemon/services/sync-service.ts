@@ -15,6 +15,8 @@
  *   inspection  : `packages/coding-agent/test/daemon/sync-engine.test.ts` ·
  *                 `packages/coding-agent/src/daemon/services/route-coverage.test.ts`
  */
+
+import * as path from "node:path";
 import { getAgentDir, VERSION } from "@musepi/pi-utils";
 import { ModelsConfigFile } from "../../config/models-config";
 import type { DaemonSessionHost } from "../session-host";
@@ -22,8 +24,6 @@ import type { SyncConfig } from "../sync/bundle";
 import { createFilesystemSyncDataPort, SyncEngine } from "../sync/engine";
 import type { RemoteBackendKind } from "../sync/remote-backend";
 import type { DaemonService } from "./types";
-
-import * as path from "node:path";
 
 export interface SyncServiceDeps {
 	agentDir?: () => string;
@@ -75,7 +75,12 @@ export class SyncService implements DaemonService {
 			getLiveSettings: () => this.#deps.host?.settings() ?? null,
 			getAuthStorage: () => registry?.authStorage ?? null,
 			onApplied: async changedParts => {
-				if (registry && (changedParts.includes("providers") || changedParts.includes("apiKeys") || changedParts.includes("oauth"))) {
+				if (
+					registry &&
+					(changedParts.includes("providers") ||
+						changedParts.includes("apiKeys") ||
+						changedParts.includes("oauth"))
+				) {
 					await registry.refresh();
 					this.#deps.host?.broadcastModelsChanged?.();
 				}
@@ -83,7 +88,7 @@ export class SyncService implements DaemonService {
 		});
 		return new SyncEngine({
 			agentDir,
-			appVersion: this.#deps.appVersion?.() ?? (process.env.MUSEPI_VERSION ?? VERSION),
+			appVersion: this.#deps.appVersion?.() ?? process.env.MUSEPI_VERSION ?? VERSION,
 			dataPort,
 		});
 	}

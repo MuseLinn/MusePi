@@ -4,12 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	assertSafeBlenderPython,
-	BlenderSafetyError,
-	BlenderService,
 	type BlenderMcpFetcher,
 	type BlenderMcpResponse,
 	type BlenderProcessRunner,
 	type BlenderRunResult,
+	BlenderSafetyError,
+	BlenderService,
 	parseBlenderVersion,
 } from "./blender-service";
 
@@ -34,9 +34,7 @@ function mcpResponse(body: unknown, ok = true, status = 200): BlenderMcpResponse
 
 class FakeRunner implements BlenderProcessRunner {
 	calls: Array<{ command: string; args: string[] }> = [];
-	onRun:
-		| ((call: { command: string; args: string[] }) => BlenderRunResult | Promise<BlenderRunResult>)
-		| undefined;
+	onRun: ((call: { command: string; args: string[] }) => BlenderRunResult | Promise<BlenderRunResult>) | undefined;
 
 	async run(command: string, args: string[]): Promise<BlenderRunResult> {
 		const call = { command, args };

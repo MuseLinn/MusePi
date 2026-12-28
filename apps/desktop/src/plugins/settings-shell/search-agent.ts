@@ -4,12 +4,12 @@ import {
 	type RpcClient,
 	setAccentPreference,
 	setLocale,
+	setThemePreference,
 	type TranslationKey,
 	t,
 } from "@musepi/client-core";
 import { readInterfaceLayout, setInterfaceLayout } from "@musepi/client-core/src/lib/interface-layout";
 import { setSessionTabsEnabled } from "@musepi/client-core/src/lib/session-tabs";
-import { setThemePreference } from "@musepi/client-core/src/lib/theme";
 import { STATS_MODE_EVENT, STATS_MODE_KEY } from "@musepi/client-ui-composer/src/composer/stats-pills";
 import { useCallback, useEffect, useMemo, useState } from "react";
 

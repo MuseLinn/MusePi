@@ -14,11 +14,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { readMasterKey } from "@musepi/pi-utils/unified-master-key";
-import {
-	getGitTokenVault,
-	type GitTokenVault,
-	GitTokenVaultError,
-} from "../git-token-vault";
+import { type GitTokenVault, GitTokenVaultError, getGitTokenVault } from "../git-token-vault";
 
 export const SYNC_REMOTE_TOKEN_REF = "musepi.sync.remote-token";
 export const SYNC_PASSPHRASE_REF = "musepi.sync.passphrase";

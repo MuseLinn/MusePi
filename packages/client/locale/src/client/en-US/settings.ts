@@ -3989,6 +3989,15 @@ export const settings = {
 	"Hard wall-clock limit per subagent (ms). 0 disables it. Defense-in-depth against provider-side stream hangs that escape the inference-layer watchdog; triggers a normal subagent abort with a 'timed out' reason.":
 		"Hard wall-clock limit per subagent (ms). 0 disables it. Defense-in-depth against provider-side stream hangs that escape the inference-layer watchdog; triggers a normal subagent abort with a 'timed out' reason.",
 	"Headless Browser": "Headless Browser",
+	"Main Session Browser Mode": "Main Session Browser Mode",
+	'Control whether live browser tools are delegated to the isolated browser subagent ("subagent-only") or also exposed directly in the main session ("allow-all").':
+		'Control whether live browser tools are delegated to the isolated browser subagent ("subagent-only") or also exposed directly in the main session ("allow-all").',
+	"Subagent only": "Subagent only",
+	"Hide browser tools in the main session and delegate web interaction to the browser subagent":
+		"Hide browser tools in the main session and delegate web interaction to the browser subagent",
+	"Allow in main session": "Allow in main session",
+	"Expose browser tools directly in the main session as well as subagents":
+		"Expose browser tools directly in the main session as well as subagents",
 	Hidden: "Hidden",
 	"Hide Secrets": "Hide Secrets",
 	"Hide Thinking Blocks": "Hide Thinking Blocks",

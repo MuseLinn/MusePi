@@ -700,14 +700,14 @@ describe("WorkbenchEngineSwitcher cold load and inner scroll contract", () => {
 		expect(popover?.classList.contains("gui-picker-body")).toBe(true);
 		expect(popover?.querySelector(".gui-picker-list.gui-acp-popover-list") !== null).toBe(true);
 		expect(popover?.querySelector("[data-workbench-engine-loading]")?.textContent ?? "").toContain("Detecting");
-		expect(popover?.querySelector("[data-workbench-engine-empty]")).toBeNull();
+		expect(popover?.querySelector("[data-workbench-engine-empty]") === null).toBe(true);
 
 		await act(async () => {
 			resolveList?.([]);
 		});
 		await flush(3);
 
-		expect(popover?.querySelector("[data-workbench-engine-loading]")).toBeNull();
+		expect(popover?.querySelector("[data-workbench-engine-loading]") === null).toBe(true);
 		expect(popover?.querySelector("[data-workbench-engine-empty]")?.textContent ?? "").toContain(
 			"No local or ACP runtimes detected yet",
 		);
@@ -752,7 +752,7 @@ describe("WorkbenchEngineSwitcher cold load and inner scroll contract", () => {
 
 		const popover = document.body.querySelector("[data-workbench-engine-popover]");
 		expect(popover?.querySelector("[data-workbench-engine-card='claude']") !== null).toBe(true);
-		expect(popover?.querySelector("[data-workbench-engine-loading]")).toBeNull();
+		expect(popover?.querySelector("[data-workbench-engine-loading]") === null).toBe(true);
 
 		await act(async () => {
 			resolveList?.([
@@ -770,7 +770,7 @@ describe("WorkbenchEngineSwitcher cold load and inner scroll contract", () => {
 		await flush(3);
 
 		expect(popover?.querySelector("[data-workbench-engine-card='codex']") !== null).toBe(true);
-		expect(popover?.querySelector("[data-workbench-engine-card='claude']")).toBeNull();
+		expect(popover?.querySelector("[data-workbench-engine-card='claude']") === null).toBe(true);
 	});
 
 	it("prefetches localAgents.list on pointer enter before clicking", async () => {
@@ -840,11 +840,11 @@ describe("WorkbenchLocalModelCapsule", () => {
 		await flush(2);
 
 		const popover = document.body.querySelector("[data-workbench-local-model-popover]");
-		expect(popover).not.toBeNull();
+		expect(popover !== null).toBe(true);
 		const sonnetBtn = popover?.querySelector<HTMLButtonElement>(
 			"[data-workbench-local-model-option='local:opencode/anthropic/claude-sonnet-4']",
 		);
-		expect(sonnetBtn).not.toBeNull();
+		expect(sonnetBtn !== null).toBe(true);
 		await act(async () => {
 			sonnetBtn?.click();
 		});
@@ -1005,7 +1005,7 @@ describe("WorkbenchLocalModelCapsule", () => {
 		} as unknown as RpcClient;
 
 		const nativeHost = await mount(<WorkbenchLocalModelCapsule rpc={rpc} sessionId={null} engine="native" />);
-		expect(nativeHost.querySelector("[data-workbench-local-model-capsule]")).toBeNull();
+		expect(nativeHost.querySelector("[data-workbench-local-model-capsule]") === null).toBe(true);
 
 		const emptyHost = await mount(<WorkbenchLocalModelCapsule rpc={rpc} sessionId={null} engine="local:goose" />);
 		await flush(3);

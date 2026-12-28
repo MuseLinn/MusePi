@@ -324,7 +324,9 @@ function renderNamedChips(
 		);
 	}
 	if ((declaredCount ?? 0) > 0) {
-		return <div className="gui-ext-plugins-desc">{t("tools.pluginGroupDeclaredCount", { count: declaredCount! })}</div>;
+		return (
+			<div className="gui-ext-plugins-desc">{t("tools.pluginGroupDeclaredCount", { count: declaredCount! })}</div>
+		);
 	}
 	return null;
 }
@@ -334,7 +336,11 @@ function renderNamedGroups(groups: readonly NamedGroup[]): ReactNode {
 		<div key={group.id} className="gui-ext-detail-section">
 			<div className="gui-ext-detail-label">
 				{t(group.labelKey)}
-				{group.items.length > 0 ? ` · ${group.items.length}` : group.declaredCount ? ` · ${group.declaredCount}` : ""}
+				{group.items.length > 0
+					? ` · ${group.items.length}`
+					: group.declaredCount
+						? ` · ${group.declaredCount}`
+						: ""}
 			</div>
 			{group.items.length > 0 ? (
 				<div className="gui-plugin-named-list">

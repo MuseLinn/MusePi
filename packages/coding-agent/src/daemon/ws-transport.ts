@@ -229,7 +229,14 @@ export async function startDaemonWs(options: DaemonWsOptions): Promise<DaemonWsH
 		if (
 			options.httpHealth &&
 			upgrade?.toLowerCase() !== "websocket" &&
-			handleHealthHttpRequest(socket, method ?? "", pathname, actualPort, options.httpHealth, Boolean(options.authToken))
+			handleHealthHttpRequest(
+				socket,
+				method ?? "",
+				pathname,
+				actualPort,
+				options.httpHealth,
+				Boolean(options.authToken),
+			)
 		) {
 			return;
 		}

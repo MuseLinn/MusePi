@@ -114,8 +114,8 @@ export function parseLocalOnlyProviders(raw: string): string[] {
 /** Redact accidental secret-shaped substrings before surfacing error messages in UI. */
 export function redactSyncError(raw: string): string {
 	return raw
-		.replace(/Bearer\s+[A-Za-z0-9._\-]+/gi, "Bearer [REDACTED]")
+		.replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [REDACTED]")
 		.replace(/\b(ghp|gho|ghu|ghs|ghr|github_pat)_[A-Za-z0-9_]+/g, "$1_[REDACTED]")
-		.replace(/\bsk-[A-Za-z0-9_\-]{6,}/g, "sk-[REDACTED]")
+		.replace(/\bsk-[A-Za-z0-9_-]{6,}/g, "sk-[REDACTED]")
 		.replace(/(passphrase|token|apiKey)=([^&\s]+)/gi, "$1=[REDACTED]");
 }

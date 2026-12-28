@@ -1,10 +1,12 @@
-import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { beforeAll, describe, expect, test } from "bun:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { ExtensionItem } from "@musepi/client-core/src/lib/slot-registry";
 import type { PluginRuntimeInventory, PluginStaticInventory } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MarketplaceDetailDialog } from "./MarketplaceDetailDialog";
+import { PluginDetailDialog } from "./PluginDetailDialog";
+import { PluginPackageDialog } from "./PluginPackageDialog";
 import {
 	buildPluginRulesGroups,
 	buildPluginUiGroups,
@@ -13,8 +15,6 @@ import {
 	resolveActiveTab,
 	resolvePluginDetailTabs,
 } from "./plugin-detail-tabs";
-import { PluginDetailDialog } from "./PluginDetailDialog";
-import { PluginPackageDialog } from "./PluginPackageDialog";
 
 const emptyCounts: PluginStaticInventory["counts"] = {
 	skills: 0,
@@ -284,7 +284,12 @@ describe("plugin detail dialog segmented tabs rendering", () => {
 					open
 					onClose={() => {}}
 					pkg={pkg}
-					modules={[makeExtItem("mod-a", { declared: undefined, runtimeInventory: makeRuntime({ widgets: ["demo-widget"] }) })]}
+					modules={[
+						makeExtItem("mod-a", {
+							declared: undefined,
+							runtimeInventory: makeRuntime({ widgets: ["demo-widget"] }),
+						}),
+					]}
 					components={[]}
 					busy={false}
 					uninstalling={false}
@@ -507,8 +512,8 @@ describe("plugin detail dialog segmented tabs rendering", () => {
 
 		expect(document.body.textContent).toContain("npm");
 		expect(document.body.textContent).toContain("1.2.3 → 1.2.4");
-		const upgradeBtn = Array.from(document.body.querySelectorAll<HTMLButtonElement>("button")).find(btn =>
-			btn.textContent?.includes("升级") || btn.textContent?.includes("Upgrade"),
+		const upgradeBtn = Array.from(document.body.querySelectorAll<HTMLButtonElement>("button")).find(
+			btn => btn.textContent?.includes("升级") || btn.textContent?.includes("Upgrade"),
 		);
 		expect(upgradeBtn).toBeDefined();
 		act(() => {

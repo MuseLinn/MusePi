@@ -161,7 +161,9 @@ describe("runLiveSearchAgent", () => {
 		const calls: Array<{ method: string; params: unknown }> = [];
 		const listeners = new Set<(event: { kind: string; seq: number; sessionId?: string; payload: unknown }) => void>();
 		const rpc = {
-			addEventListener: (fn: (event: { kind: string; seq: number; sessionId?: string; payload: unknown }) => void) => {
+			addEventListener: (
+				fn: (event: { kind: string; seq: number; sessionId?: string; payload: unknown }) => void,
+			) => {
 				listeners.add(fn);
 				return () => listeners.delete(fn);
 			},
@@ -226,7 +228,9 @@ describe("runLiveSearchAgent", () => {
 						{ role: "user", content: "prompt" },
 						{
 							role: "assistant",
-							content: [{ type: "text", text: '{"kind":"answer","reply":"这里可以搜索设置或让 AI 修改配置。"}' }],
+							content: [
+								{ type: "text", text: '{"kind":"answer","reply":"这里可以搜索设置或让 AI 修改配置。"}' },
+							],
 						},
 					]);
 				}

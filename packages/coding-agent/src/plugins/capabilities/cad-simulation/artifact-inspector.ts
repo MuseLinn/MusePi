@@ -282,11 +282,7 @@ class MeshAccumulator {
 	}
 }
 
-export function inspectStlBuffer(
-	filePath: string,
-	bytes: Uint8Array,
-	options: InspectOptions = {},
-): StlInspection {
+export function inspectStlBuffer(filePath: string, bytes: Uint8Array, options: InspectOptions = {}): StlInspection {
 	const maxSegments = options.maxSegments ?? DEFAULT_MAX_SEGMENTS;
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
@@ -304,11 +300,23 @@ export function inspectStlBuffer(
 			for (let i = 0; i < triangleCount; i += 1) {
 				// Skip facet normal (12 bytes) and compute geometry strictly from vertices.
 				offset += 12;
-				const v0: Vec3 = [view.getFloat32(offset, true), view.getFloat32(offset + 4, true), view.getFloat32(offset + 8, true)];
+				const v0: Vec3 = [
+					view.getFloat32(offset, true),
+					view.getFloat32(offset + 4, true),
+					view.getFloat32(offset + 8, true),
+				];
 				offset += 12;
-				const v1: Vec3 = [view.getFloat32(offset, true), view.getFloat32(offset + 4, true), view.getFloat32(offset + 8, true)];
+				const v1: Vec3 = [
+					view.getFloat32(offset, true),
+					view.getFloat32(offset + 4, true),
+					view.getFloat32(offset + 8, true),
+				];
 				offset += 12;
-				const v2: Vec3 = [view.getFloat32(offset, true), view.getFloat32(offset + 4, true), view.getFloat32(offset + 8, true)];
+				const v2: Vec3 = [
+					view.getFloat32(offset, true),
+					view.getFloat32(offset + 4, true),
+					view.getFloat32(offset + 8, true),
+				];
 				offset += 14; // 12 bytes vertex + 2 bytes attribute byte count
 				if (![...v0, ...v1, ...v2].every(Number.isFinite)) {
 					throw new Error(`Invalid non-finite vertex in binary STL at triangle ${i}`);
@@ -325,7 +333,8 @@ export function inspectStlBuffer(
 		const headerMatch = trimmedStart.match(/^solid[ \t]*([^\r\n]*)/i);
 		const solidName = headerMatch?.[1]?.trim() ?? "";
 		const acc = new MeshAccumulator(maxSegments);
-		const vertexPattern = /vertex\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)/gi;
+		const vertexPattern =
+			/vertex\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)/gi;
 		const tri: Vec3[] = [];
 		for (const match of text.matchAll(vertexPattern)) {
 			const v: Vec3 = [Number(match[1]), Number(match[2]), Number(match[3])];
@@ -639,7 +648,9 @@ export function inspectDxfText(filePath: string, text: string, options: InspectO
 }
 
 export function inspectTouchstoneText(filePath: string, text: string): TouchstoneInspection {
-	const extMatch = extname(filePath).toLowerCase().match(/^\.s(\d+)p$/);
+	const extMatch = extname(filePath)
+		.toLowerCase()
+		.match(/^\.s(\d+)p$/);
 	if (!extMatch) {
 		throw new Error(`Unsupported Touchstone extension for ${filePath}`);
 	}
@@ -714,8 +725,7 @@ export function inspectTouchstoneText(filePath: string, text: string): Touchston
 		if (frequencyMin === null || freq < frequencyMin) frequencyMin = freq;
 		if (frequencyMax === null || freq > frequencyMax) frequencyMax = freq;
 		const s11: readonly [number, number] = [values[base + 1]!, values[base + 2]!];
-		const s21: readonly [number, number] | null =
-			ports >= 2 ? [values[base + 5]!, values[base + 6]!] : null;
+		const s21: readonly [number, number] | null = ports >= 2 ? [values[base + 5]!, values[base + 6]!] : null;
 		rawPoints.push({ frequency: freq, s11, s21 });
 	}
 
@@ -916,11 +926,7 @@ export function inspectArtifactBuffer(
 	return inspectArtifactText(filePath, text, options);
 }
 
-export function inspectArtifactText(
-	filePath: string,
-	text: string,
-	options: InspectOptions = {},
-): ArtifactInspection {
+export function inspectArtifactText(filePath: string, text: string, options: InspectOptions = {}): ArtifactInspection {
 	const ext = extname(filePath).toLowerCase();
 	if (ext === ".step" || ext === ".stp") {
 		return inspectStepText(filePath, text);

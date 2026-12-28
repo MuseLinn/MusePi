@@ -603,9 +603,7 @@ function PackagePluginCard({
 					)}
 					{detail && <span className="gui-ext-item-tag">{sourceLevelLabel("omp-plugins", pkg.scope)}</span>}
 					<span className="gui-ext-item-tag">{`v${pkg.version}`}</span>
-					{update?.pinned && (
-						<span className="gui-ext-item-tag">{t("tools.pluginUpdatePinned")}</span>
-					)}
+					{update?.pinned && <span className="gui-ext-item-tag">{t("tools.pluginUpdatePinned")}</span>}
 					{update?.updateAvailable && (
 						<span className="gui-ext-item-tag gui-ext-item-tag--gui">
 							{t("tools.pluginUpdateAvailable", formatUpdateRange(update))}

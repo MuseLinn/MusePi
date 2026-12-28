@@ -143,11 +143,7 @@ export interface AndroidProcess {
 }
 
 export interface AndroidProcessRunner {
-	run(
-		command: string,
-		args: string[],
-		options?: { timeoutMs?: number; cwd?: string },
-	): Promise<AndroidRunResult>;
+	run(command: string, args: string[], options?: { timeoutMs?: number; cwd?: string }): Promise<AndroidRunResult>;
 	start(command: string, args: string[]): AndroidProcess;
 }
 
@@ -268,7 +264,8 @@ function parsePreviewListOutput(raw: string): AndroidPreviewEntry[] {
 				if (typeof entry === "string" && entry.trim()) return [{ fqn: entry.trim() }];
 				if (entry && typeof entry === "object") {
 					const obj = entry as Record<string, unknown>;
-					const fqn = typeof obj.fqn === "string" ? obj.fqn : typeof obj.methodFQN === "string" ? obj.methodFQN : "";
+					const fqn =
+						typeof obj.fqn === "string" ? obj.fqn : typeof obj.methodFQN === "string" ? obj.methodFQN : "";
 					if (!fqn) return [];
 					return [
 						{
@@ -691,10 +688,7 @@ export class AndroidDeviceService {
 		return (await this.#probeRaw(command, args)).availability;
 	}
 
-	async #probeRaw(
-		command: string,
-		args: string[],
-	): Promise<{ availability: ToolAvailability; stdout: string }> {
+	async #probeRaw(command: string, args: string[]): Promise<{ availability: ToolAvailability; stdout: string }> {
 		try {
 			const result = await this.#runner.run(command, args, { timeoutMs: 5_000 });
 			const stdout = new TextDecoder().decode(result.stdout).trim();

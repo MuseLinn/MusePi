@@ -22,8 +22,8 @@ import { readInstalledPluginsRegistry } from "../marketplace/registry";
 import { isNewerVersion } from "../marketplace/version";
 import { resolveRegistryConfig } from "../profile/registry-config";
 import { OFFICIAL_NPM_REGISTRY, registryPlan } from "../profile/registry-fallback";
-import { type GitSource, parseGitUrl } from "../shared/git-url";
 import type { InstalledPlugin } from "../runtime/types";
+import { type GitSource, parseGitUrl } from "../shared/git-url";
 import type { PluginManager } from "./manager";
 
 export interface InstalledPluginUpdate {
@@ -81,7 +81,7 @@ function isTarballSpec(spec: string): boolean {
 	const lower = spec.trim().toLowerCase();
 	return (
 		/^https?:\/\/.+\.(?:tgz|tar\.gz)(?:\?|#|$)/.test(lower) ||
-		lower.startsWith("file:") && (lower.endsWith(".tgz") || lower.endsWith(".tar.gz"))
+		(lower.startsWith("file:") && (lower.endsWith(".tgz") || lower.endsWith(".tar.gz")))
 	);
 }
 
@@ -160,9 +160,7 @@ async function fetchLatestNpmVersion(
 	fetchImpl: typeof fetch,
 	timeoutMs: number,
 ): Promise<{ version: string | null; error?: string }> {
-	const encoded = name.startsWith("@")
-		? `@${encodeURIComponent(name.slice(1))}`
-		: encodeURIComponent(name);
+	const encoded = name.startsWith("@") ? `@${encodeURIComponent(name.slice(1))}` : encodeURIComponent(name);
 	let lastError: string | undefined;
 	for (const base of registries) {
 		const normalized = base.endsWith("/") ? base : `${base}/`;
@@ -262,7 +260,8 @@ export async function checkInstalledPluginUpdates(
 	const fetchImpl = options.fetchImpl ?? fetch;
 	const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 	const registries = options.registries ?? defaultRegistries();
-	const gitLsRemote = options.gitLsRemote ?? ((repo: string, ref?: string) => defaultGitLsRemote(repo, ref, timeoutMs));
+	const gitLsRemote =
+		options.gitLsRemote ?? ((repo: string, ref?: string) => defaultGitLsRemote(repo, ref, timeoutMs));
 	const marketplaceNames = options.marketplaceNames ?? (await defaultMarketplaceNames(pluginsDir));
 
 	const rootPkg = readJsonObject(pkgJsonPath);
@@ -330,7 +329,12 @@ export async function checkInstalledPluginUpdates(
 		tasks.push(
 			(async (): Promise<InstalledPluginUpdate> => {
 				const pinned = isPinnedNpmSpec(spec);
-				const { version: latestVersion, error } = await fetchLatestNpmVersion(name, registries, fetchImpl, timeoutMs);
+				const { version: latestVersion, error } = await fetchLatestNpmVersion(
+					name,
+					registries,
+					fetchImpl,
+					timeoutMs,
+				);
 				if (!latestVersion) {
 					return {
 						name,
@@ -361,7 +365,9 @@ export async function checkInstalledPluginUpdates(
 	const settled = await Promise.all(tasks);
 	return {
 		checkedAt: new Date().toISOString(),
-		updates: settled.filter((row): row is InstalledPluginUpdate => row !== null).sort((a, b) => a.name.localeCompare(b.name)),
+		updates: settled
+			.filter((row): row is InstalledPluginUpdate => row !== null)
+			.sort((a, b) => a.name.localeCompare(b.name)),
 	};
 }
 

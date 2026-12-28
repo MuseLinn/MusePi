@@ -377,13 +377,13 @@ describe("SessionSidebar unified multi-host sections", () => {
 		expect(mergedRow?.textContent).toContain("WSL MusePi chat");
 		expect(mergedRow?.textContent).toContain("WSL-Ubuntu26");
 		// Unified single-list sort: newer WSL session (updatedAt: 20) renders above older local row (10).
-		const renderedIds = [...(projectBlock?.querySelectorAll(".gui-session-list > li[data-session-id]") ?? [])].map(el =>
-			el.getAttribute("data-session-id"),
+		const renderedIds = [...(projectBlock?.querySelectorAll(".gui-session-list > li[data-session-id]") ?? [])].map(
+			el => el.getAttribute("data-session-id"),
 		);
 		expect(renderedIds).toEqual(["wsl-m1", "win-old"]);
 		// No duplicate MusePi project block or empty online host section in the footer.
-		expect(document.querySelector("[data-host-project='wsl-u26::/mnt/d/Projects/MusePi']")).toBeNull();
-		expect(document.querySelector("[data-host-section='wsl-u26']")).toBeNull();
+		expect(document.querySelector("[data-host-project='wsl-u26::/mnt/d/Projects/MusePi']") === null).toBe(true);
+		expect(document.querySelector("[data-host-section='wsl-u26']") === null).toBe(true);
 		// Total count reflects local + merged remote sessions.
 		expect(projectBlock?.querySelector(".gui-project-count")?.textContent?.trim()).toBe("2");
 
@@ -479,7 +479,9 @@ describe("SessionSidebar unified multi-host sections", () => {
 
 		const row = document.querySelector("[data-host-session='wsl-u26:wsl-m2']") as HTMLButtonElement;
 		await act(async () => {
-			row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+			row.dispatchEvent(
+				new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }),
+			);
 		});
 		await flush();
 		const menuButtons = [...document.querySelectorAll("[role='menuitem']")];
@@ -559,19 +561,19 @@ describe("SessionSidebar unified multi-host sections", () => {
 
 		const { root } = await mount(renderWith("idle"));
 		expect(document.querySelector("[data-host-session='wsl-u26:wsl-m3']")).toBeTruthy();
-		expect(document.querySelector("[data-host-section='wsl-u26']")).toBeNull();
+		expect(document.querySelector("[data-host-section='wsl-u26']") === null).toBe(true);
 
 		await act(async () => root.render(renderWith("offline")));
 		await flush();
-		expect(document.querySelector("[data-host-section='wsl-u26']")).toBeNull();
+		expect(document.querySelector("[data-host-section='wsl-u26']") === null).toBe(true);
 
 		await act(async () => root.render(renderWith("connecting")));
 		await flush();
-		expect(document.querySelector("[data-host-section='wsl-u26']")).toBeNull();
+		expect(document.querySelector("[data-host-section='wsl-u26']") === null).toBe(true);
 
 		await act(async () => root.render(renderWith("online")));
 		await flush();
-		expect(document.querySelector("[data-host-section='wsl-u26']")).toBeNull();
+		expect(document.querySelector("[data-host-section='wsl-u26']") === null).toBe(true);
 
 		await act(async () => root.render(renderWith("error")));
 		await flush();

@@ -3787,8 +3787,8 @@ describe("multi-host bot aggregation", () => {
 			new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }),
 		);
 		await flush(4);
-		expect(document.querySelector("[data-bot-action='menu-settings']")).toBeNull();
-		expect(document.querySelector("[data-bot-action='menu-move-new-section']")).toBeNull();
+		expect(document.querySelector("[data-bot-action='menu-settings']") === null).toBe(true);
+		expect(document.querySelector("[data-bot-action='menu-move-new-section']") === null).toBe(true);
 		const pinBtn = document.querySelector<HTMLElement>("[data-bot-action='menu-pin']");
 		expect(pinBtn !== null).toBe(true);
 		await click(pinBtn!);

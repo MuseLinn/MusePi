@@ -736,7 +736,7 @@ describe("activeTargetId tie-breaking and switching back to local", () => {
 		expect(trigger().textContent).toContain("WSL-Ubuntu26");
 		const menu = await openMenu(trigger);
 		const localBtn = menu.querySelector<HTMLButtonElement>("[data-instance-switch-local]");
-		expect(localBtn).not.toBeNull();
+		expect(localBtn !== null).toBe(true);
 		await act(async () => localBtn?.click());
 		await settleMenuExit();
 		expect(calls.switchHost).toEqual([null]);
@@ -756,13 +756,13 @@ describe("activeTargetId tie-breaking and switching back to local", () => {
 		expect(trigger().innerHTML).toContain("--color-warning");
 		const menu = await openMenu(trigger);
 		// Local daemon row has no refresh button/spinner while viewing WSL.
-		expect(menu.querySelector(".gui-instance-local .gui-instance-refresh")).toBeNull();
+		expect(menu.querySelector(".gui-instance-local .gui-instance-refresh") === null).toBe(true);
 		// Active remote row shows a spinner instead of a misleading green dot.
 		const activeRow = menu.querySelector<HTMLButtonElement>('[data-instance-host="wsl-1"]');
 		expect(activeRow?.innerHTML).toContain("animate-spin");
 		expect(activeRow?.innerHTML).not.toContain("--color-success");
 		// Local restart-daemon action is hidden when viewing a remote instance.
-		expect(menu.querySelector('[data-instance-process-action="restart-daemon"]')).toBeNull();
+		expect(menu.querySelector('[data-instance-process-action="restart-daemon"]') === null).toBe(true);
 	});
 
 	test("offline active remote target shows danger dot in both header and dropdown row", async () => {

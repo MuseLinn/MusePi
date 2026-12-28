@@ -61,8 +61,7 @@ import { Arrow, Ellipse, Image as KonvaImage, Layer, Line, Rect, Stage, Text } f
  * perfect-freehand for pressure-simulated ink strokes. Both MIT, both
  * actively maintained; paper.js was rejected (stalled upstream), tldraw
  * (license/watermark) and Excalidraw (opinionated full editor UI, heavy)
- * were the other candidates. openchamber has no freehand board to copy —
- * its react-drawio is a diagrams.net embed.
+ * were the other candidates, and diagrams.net embeds are not freehand boards.
  *
  * Codex-parity pass (2026-09-19): text tool, the full shape flyout
  * (line/arrow/rect/ellipse/diamond/triangle/star/heart), a 10-swatch

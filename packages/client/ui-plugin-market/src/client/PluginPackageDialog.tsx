@@ -57,7 +57,9 @@ function renderPkgChips(
 		);
 	}
 	if ((declaredCount ?? 0) > 0) {
-		return <div className="gui-ext-plugins-desc">{t("tools.pluginGroupDeclaredCount", { count: declaredCount! })}</div>;
+		return (
+			<div className="gui-ext-plugins-desc">{t("tools.pluginGroupDeclaredCount", { count: declaredCount! })}</div>
+		);
 	}
 	return null;
 }
@@ -67,7 +69,11 @@ function renderPkgGroups(groups: readonly NamedGroup[]): ReactNode {
 		<div key={group.id} className="gui-ext-detail-section">
 			<div className="gui-ext-detail-label">
 				{t(group.labelKey)}
-				{group.items.length > 0 ? ` · ${group.items.length}` : group.declaredCount ? ` · ${group.declaredCount}` : ""}
+				{group.items.length > 0
+					? ` · ${group.items.length}`
+					: group.declaredCount
+						? ` · ${group.declaredCount}`
+						: ""}
 			</div>
 			{group.items.length > 0 ? (
 				<div className="gui-plugin-named-list">
@@ -257,7 +263,9 @@ export function PluginPackageDialog({
 						{activeTab === "overview" && (
 							<>
 								<div className="gui-ext-detail-section">
-									<div className={`gui-ext-detail-status${pkg.enabled ? " gui-ext-detail-status--active" : ""}`}>
+									<div
+										className={`gui-ext-detail-status${pkg.enabled ? " gui-ext-detail-status--active" : ""}`}
+									>
 										<span className={`gui-ext-dot${pkg.enabled ? "" : " gui-ext-dot--off"}`} />
 										{pkg.enabled ? t("tools.pluginStateEnabled") : t("tools.pluginStateDisabled")}
 										<span className="gui-ext-item-tag">{sourceLevelLabel("omp-plugins", pkg.scope)}</span>

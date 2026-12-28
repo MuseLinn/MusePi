@@ -14,14 +14,19 @@ describe("buildPluginStaticInventory suggestedPrompts and fileViewers", () => {
 			["cad-simulation", ".step", "panel.tab.cad-viewport"],
 		] as const) {
 			const pluginPath = path.join(CAPABILITIES_ROOT, dirName);
-			const pkg = JSON.parse(fs.readFileSync(path.join(pluginPath, "package.json"), "utf8")) as Record<string, unknown>;
+			const pkg = JSON.parse(fs.readFileSync(path.join(pluginPath, "package.json"), "utf8")) as Record<
+				string,
+				unknown
+			>;
 			const inv = buildPluginStaticInventory({
 				pluginPath,
 				packageJson: pkg,
 				isHostedSlot: () => true,
 			});
 			expect(inv.suggestedPrompts?.length ?? 0).toBeGreaterThanOrEqual(3);
-			expect(inv.fileViewers?.some(fv => fv.panelSlot === expectedSlot && fv.extensions.includes(expectedExt))).toBe(true);
+			expect(inv.fileViewers?.some(fv => fv.panelSlot === expectedSlot && fv.extensions.includes(expectedExt))).toBe(
+				true,
+			);
 		}
 	});
 
@@ -39,7 +44,11 @@ describe("buildPluginStaticInventory suggestedPrompts and fileViewers", () => {
 					musepi: {
 						suggestedPrompts: ["Prompt B", "Prompt C"],
 						fileViewers: [
-							{ extensions: ["RECRAFT.JSON", ".cany", "bad/ext"], label: "RE & Craft", panelSlot: "panel.tab.re-craft" },
+							{
+								extensions: ["RECRAFT.JSON", ".cany", "bad/ext"],
+								label: "RE & Craft",
+								panelSlot: "panel.tab.re-craft",
+							},
 							{ extensions: [".bad"], label: "Wrong slot", panelSlot: "sidebar.footer" },
 							{ extensions: [], label: "Empty", panelSlot: "panel.tab.empty" },
 						],
