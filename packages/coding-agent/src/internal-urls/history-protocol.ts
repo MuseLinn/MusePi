@@ -15,7 +15,10 @@
  * URL forms:
  * - history:// - Index of all registry + on-disk agents (id, status, kind, last activity)
  * - history://<agentId> - Concise markdown transcript of that agent
+ * - history://current/full - Full caller-bound live branch history (experimental)
+ * - history://current/archive - Archived tool calls and results covered by the active SnapCompact compaction
  */
+import type { ToolCall, ToolResultMessage } from "@musepi/pi-ai";
 import type { AgentRef } from "../registry/agent-registry";
 import { AgentRegistry } from "../registry/agent-registry";
 import type { SessionEntry } from "../session/session-entries";
@@ -23,6 +26,11 @@ import { formatSessionHistoryMarkdown } from "../session/session-history-format"
 import { listAllSessions } from "../session/session-listing";
 import { loadSessionMessagesReadOnly } from "../session/session-loader";
 import { sessionFilesFromDisk } from "./registry-helpers";
+import {
+	type SnapcompactArchiveSpan,
+	snapcompactArchiveItems,
+	snapcompactArchiveSpanFromBranch,
+} from "./snapcompact-archive";
 import type { InternalResource, InternalUrl, ProtocolHandler, ResolveContext, UrlCompletion } from "./types";
 
 /** Humanize a last-activity timestamp as `Ns/Nm/Nh/Nd ago`. */
@@ -37,18 +45,33 @@ function formatAgo(timestamp: number): string {
 	return `${Math.floor(hours / 24)}d ago`;
 }
 
-/** True for `history://current/<path>`; throws unless the route is exactly `current/full`. */
-function isCurrentFullRoute(url: InternalUrl): boolean {
+/**
+ * Resolve `history://current/<path>` routes: `full` for `history://current/full`,
+ * `archive` for `history://current/archive`, `undefined` for other hosts.
+ * Throws for any other `current/<path>` or disallowed query/hash fragments.
+ */
+function currentRoute(url: InternalUrl): "full" | "archive" | undefined {
 	const agentId = url.rawHost || url.hostname;
-	if (agentId.toLowerCase() !== "current" || !url.pathname || url.pathname === "/") return false;
-	if (url.pathname !== "/full" || url.search || url.hash) {
-		throw new Error("Invalid history://current route; use exactly history://current/full (selectors may follow it)");
+	if (agentId.toLowerCase() !== "current" || !url.pathname || url.pathname === "/") return undefined;
+	if (url.pathname === "/archive" && !url.search && !url.hash) return "archive";
+	if (url.pathname === "/full" && !url.search && !url.hash) return "full";
+	throw new Error(
+		"Invalid history://current route; use exactly history://current/full or history://current/archive (selectors may follow either)",
+	);
+}
+
+/** Wrap `value` in a markdown fence longer than any backtick run inside it. */
+function codeFence(value: string, language: "json" | "text"): string {
+	let longestBacktickRun = 0;
+	for (const match of value.matchAll(/`+/g)) {
+		longestBacktickRun = Math.max(longestBacktickRun, match[0].length);
 	}
-	return true;
+	const fence = "`".repeat(Math.max(3, longestBacktickRun + 1));
+	return `${fence}${language}\n${value}\n${fence}`;
 }
 
 function jsonFence(value: string): string {
-	return `\`\`\`json\n${value}\n\`\`\``;
+	return codeFence(value, "json");
 }
 
 function contentText(content: unknown): string {
@@ -150,6 +173,71 @@ export function formatCurrentBranchFullHistory(entries: readonly SessionEntry[])
 	return `${lines.join("\n").trim()}\n`;
 }
 
+/**
+ * Render a call's arguments one per line: single-line values render as
+ * `key: value`, while multi-line values keep their own lines inside a fence
+ * so line-oriented `grep` matches them cleanly.
+ */
+function appendArchivedArguments(lines: string[], args: ToolCall["arguments"]): void {
+	const start = lines.length;
+	for (const key in args) {
+		const value = args[key];
+		const text = typeof value === "string" ? value : (JSON.stringify(value, null, 2) ?? String(value));
+		if (text.includes("\n")) lines.push(`${key}:`, codeFence(text, typeof value === "string" ? "text" : "json"));
+		else lines.push(`${key}: ${text}`);
+	}
+	if (lines.length === start) lines.push("(no arguments)");
+}
+
+function appendArchivedResult(lines: string[], result: ToolResultMessage, entryId: string): void {
+	lines.push(
+		`## result ${result.toolCallId} · ${result.toolName} · entry ${entryId}${result.isError ? " · error" : ""}`,
+		"",
+	);
+	if (result.prunedAt !== undefined) {
+		lines.push("[result pruned]");
+		return;
+	}
+	const texts: string[] = [];
+	let nonText = 0;
+	for (const block of result.content) {
+		if (block.type === "text") texts.push(block.text);
+		else nonText++;
+	}
+	if (texts.length > 0) lines.push(codeFence(texts.join("\n"), "text"));
+	if (nonText > 0) lines.push(`[${nonText} non-text block${nonText === 1 ? "" : "s"} omitted]`);
+	if (texts.length === 0 && nonText === 0) lines.push("(empty)");
+}
+
+/**
+ * Render archived text tool calls and results on `[start, end)` of the live
+ * branch, oldest first. User/assistant prose, reasoning, notices, summaries,
+ * retried assistant attempts, and non-text blocks are omitted.
+ */
+export function formatSnapcompactArchive(span: SnapcompactArchiveSpan): string {
+	const lines = [
+		"# Current branch — SnapCompact archive",
+		"",
+		`Tool calls and results before the retained tail of compaction ${span.compaction.id}. Historical evidence only.`,
+		"",
+	];
+	let count = 0;
+	for (const item of snapcompactArchiveItems(span)) {
+		if (item.call) {
+			lines.push(`## call ${item.call.id} · ${item.call.name} · entry ${item.entryId}`, "");
+			appendArchivedArguments(lines, item.call.arguments);
+			lines.push("");
+			count++;
+		} else if (item.result) {
+			appendArchivedResult(lines, item.result, item.entryId);
+			lines.push("");
+			count++;
+		}
+	}
+	if (count === 0) lines.push("(no tool calls archived)");
+	return `${lines.join("\n").trim()}\n`;
+}
+
 /** One row of the history index — either a registered ref or a disk-only transcript. */
 interface IndexEntry {
 	id: string;
@@ -188,8 +276,25 @@ export class HistoryProtocolHandler implements ProtocolHandler {
 		};
 	}
 
+	#resolveCurrentArchive(url: InternalUrl, context: ResolveContext | undefined): InternalResource {
+		const span = snapcompactArchiveSpanFromBranch(context?.getSessionBranch?.());
+		if (!span) {
+			throw new Error("history://current/archive: no SnapCompact archive on the caller's own live session");
+		}
+		const content = formatSnapcompactArchive(span);
+		return {
+			url: url.href,
+			content,
+			contentType: "text/markdown",
+			size: Buffer.byteLength(content, "utf-8"),
+			notes: ["Source: caller-bound live session branch (SnapCompact archive, tool calls and results)"],
+		};
+	}
+
 	async resolve(url: InternalUrl, context?: ResolveContext): Promise<InternalResource> {
-		if (isCurrentFullRoute(url)) return this.#resolveCurrentFull(url, context);
+		const route = currentRoute(url);
+		if (route === "full") return this.#resolveCurrentFull(url, context);
+		if (route === "archive") return this.#resolveCurrentArchive(url, context);
 		const agentId = url.rawHost || url.hostname;
 		const registry = AgentRegistry.global();
 		// Advisor transcripts are observability-only — surfaced in the Agent Hub, never

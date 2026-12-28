@@ -94,7 +94,7 @@ export interface ResolveContext {
 	settings?: unknown;
 	/** Experimental notes-backed context windows: enables `history://current/full`. */
 	experimentalContextManagement?: boolean;
-	/** Live branch provider for `history://current/full`, bound to the calling session. */
+	/** Live branch provider for `history://current/full` and `history://current/archive`, bound to the calling session. */
 	getSessionBranch?: () => readonly SessionEntry[] | undefined;
 	/** Caller's abort signal. */
 	signal?: AbortSignal;

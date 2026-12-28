@@ -40,6 +40,7 @@ import {
 	splitPathAndSelPreferringLiteral,
 } from "../render/path-utils";
 import { formatBytes, shortenPath } from "../render/render-utils";
+import { snapcompactRecoveryHint } from "../session/snapcompact-recovery";
 import {
 	DEFAULT_MAX_BYTES,
 	DEFAULT_MAX_LINES,
@@ -1089,7 +1090,8 @@ export class ReadTool implements AgentTool<typeof readSchema, ReadToolDetails> {
 				if (!recoveredApprovedPlan && !suffixResolution) {
 					const delimitedResult = await this.#tryReadDelimitedPaths(readPath, signal);
 					if (delimitedResult) return delimitedResult;
-					throw new ToolError(`Path '${localReadPath}' not found`);
+					const recoveryHint = snapcompactRecoveryHint(this.session, [localReadPath]);
+					throw new ToolError(`Path '${localReadPath}' not found${recoveryHint}`);
 				}
 			} else {
 				throw error;

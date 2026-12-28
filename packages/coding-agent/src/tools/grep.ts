@@ -53,6 +53,7 @@ import {
 	replaceTabs,
 } from "../render/render-utils";
 import type { Theme } from "../render/theme/theme";
+import { snapcompactRecoveryHint } from "../session/snapcompact-recovery";
 import { DEFAULT_MAX_COLUMN, type TruncationResult, truncateHead, truncateLine } from "../session/streaming-output";
 import { isScoutSpawnable } from "../task/spawn-policy";
 import {
@@ -774,6 +775,8 @@ async function resolveInternalSearchInputs(opts: {
 	archiveDisplayMap: ReadonlyMap<string, string>;
 	localProtocolOptions?: LocalProtocolOptions;
 	skills?: ResolveContext["skills"];
+	experimentalContextManagement?: boolean;
+	getSessionBranch?: ResolveContext["getSessionBranch"];
 }): Promise<InternalSearchInputResolution> {
 	const internalRouter = InternalUrlRouter.instance();
 	const paths = opts.resolvedPaths.slice();
@@ -788,6 +791,8 @@ async function resolveInternalSearchInputs(opts: {
 		signal: opts.signal,
 		localProtocolOptions: opts.localProtocolOptions,
 		skills: opts.skills,
+		experimentalContextManagement: opts.experimentalContextManagement,
+		getSessionBranch: opts.getSessionBranch,
 		skipDirectoryListing: true,
 		// Try path-only first so large artifacts (and any other handler that
 		// separates path from content) resolve without materializing bytes.
@@ -998,6 +1003,9 @@ export class GrepTool implements AgentTool<typeof searchSchema, GrepToolDetails>
 					archiveDisplayMap,
 					localProtocolOptions: this.session.localProtocolOptions,
 					skills: this.session.skills,
+					experimentalContextManagement:
+						this.session.settings.get("compaction.experimentalContextManagement") === true,
+					getSessionBranch: () => this.session.sessionManager?.getBranch(),
 				});
 				const searchablePaths = internalResolution.paths;
 				const { virtualResources, virtualPathSet, virtualInputIndexes } = internalResolution;
@@ -1040,6 +1048,7 @@ export class GrepTool implements AgentTool<typeof searchSchema, GrepToolDetails>
 						surfaceExactFilePaths: true,
 						fanOutFileTargets: true,
 						multipathStatHint: " (`path` list entries must each exist relative to cwd)",
+						missingPathHint: () => snapcompactRecoveryHint(this.session),
 						settings: this.session.settings,
 						signal,
 						localProtocolOptions: this.session.localProtocolOptions,
@@ -1074,7 +1083,8 @@ export class GrepTool implements AgentTool<typeof searchSchema, GrepToolDetails>
 							const absKey = path.resolve(resolveReadPath(resolved, this.session.cwd));
 							const stats = await stat(absKey).catch(() => null);
 							if (!stats) {
-								throw new ToolError(`Path not found for line-range selector: ${spec.original}`);
+								const hint = snapcompactRecoveryHint(this.session, [spec.clean]);
+								throw new ToolError(`Path not found for line-range selector: ${spec.original}${hint}`);
 							}
 							if (!stats.isFile()) {
 								throw new ToolError(

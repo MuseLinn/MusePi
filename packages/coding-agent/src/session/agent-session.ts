@@ -383,6 +383,7 @@ import { SessionProviderBoundary, type SessionProviderBoundaryHost } from "./ses
 import { SessionStatsTracker, type SessionStatsTrackerHost } from "./session-stats";
 import { SessionTools, type SessionToolsHost } from "./session-tools";
 import type { ShakeMode, ShakeResult } from "./shake-types";
+import { buildSnapcompactRecoveryNotice, SNAPCOMPACT_RECOVERY_NOTICE } from "./snapcompact-recovery";
 import { resolveSessionSummaryModel } from "./summary-model";
 import type { Turn } from "./summary-transcript";
 import { ToolChoiceQueue } from "./tool-choice-queue";
@@ -2807,7 +2808,11 @@ export class AgentSession {
 			// resurrect the consumed prompt on resume, fork, or any context rebuild.
 			// A sender-marked message is already on disk (see
 			// #emitIdleCustomMessage); only the ttsr bookkeeping below reruns.
-			if (!hasPersistedMessageEndMark(message) && !isPrewalkPlanNudge(message)) {
+			if (
+				!hasPersistedMessageEndMark(message) &&
+				!isPrewalkPlanNudge(message) &&
+				!(message.role === "custom" && message.customType === SNAPCOMPACT_RECOVERY_NOTICE)
+			) {
 				this.sessionManager.appendCustomMessageEntry(
 					message.customType,
 					message.content,
@@ -7009,8 +7014,21 @@ export class AgentSession {
 			const xdevMountNotice = isUserQueuedMessage(message)
 				? this.#tools.takePendingXdevMountNotice(baseXdevCatalogDelivered)
 				: undefined;
-			if (xdevMountNotice) {
-				messages.splice(xdevMountNoticeIndex, 0, xdevMountNotice);
+			const snapcompactRecoveryNotice = isUserQueuedMessage(message)
+				? buildSnapcompactRecoveryNotice({
+						messages: this.messages,
+						cwd: this.sessionManager.getCwd(),
+						sessionManager: this.sessionManager,
+						isToolActive: name => this.getActiveToolNames().includes(name),
+					})
+				: undefined;
+			if (xdevMountNotice || snapcompactRecoveryNotice) {
+				messages.splice(
+					xdevMountNoticeIndex,
+					0,
+					...(xdevMountNotice ? [xdevMountNotice] : []),
+					...(snapcompactRecoveryNotice ? [snapcompactRecoveryNotice] : []),
+				);
 			}
 
 			await this.#maintenance.runPrePromptCompactionIfNeeded(messages);

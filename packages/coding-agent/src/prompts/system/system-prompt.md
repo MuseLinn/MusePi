@@ -57,7 +57,7 @@ Most FS/bash tools auto-resolve these to FS paths.
 - `memory://root`: project-memory summary
   {{/if}}
 - `agent://<id>`: output artifact; `/<child>`: nested-subagent output; otherwise `/<path>`: JSON field
-- `history://<id>`: read-only agent transcript (live|parked|released); bare `history://`: all agents. Registered process-wide agents and persisted subagents discoverable from artifact trees; unregistered top-level sessions are not discovered solely from persisted session files.
+- `history://<id>`: read-only agent transcript (live|parked|released); bare `history://`: all agents; `history://current/archive`: tool calls and results archived by SnapCompact on the current live branch. Registered process-wide agents and persisted subagents discoverable from artifact trees; unregistered top-level sessions are not discovered solely from persisted session files.
 - `artifact://<id>`: content
 {{#if securityEnabled}}
 - `security://scans[/<id>/…]`: read-only security scans, findings, coverage, reports, SARIF, and provenance

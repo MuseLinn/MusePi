@@ -23,6 +23,7 @@ export * from "./router";
 export * from "./rule-protocol";
 export * from "./security-protocol";
 export * from "./skill-protocol";
+export * from "./snapcompact-archive";
 export * from "./ssh-protocol";
 export type * from "./types";
 export * from "./vault-protocol";

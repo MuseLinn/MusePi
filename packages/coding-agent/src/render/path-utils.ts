@@ -1425,6 +1425,8 @@ export interface ToolScopeOptions {
 	fanOutFileTargets?: boolean;
 	/** Extra hint appended to "Path not found" when stat fails and the user supplied multiple paths. */
 	multipathStatHint?: string;
+	/** Optional recovery hint appended when local path resolution fails (e.g. SnapCompact archive). */
+	missingPathHint?: () => string;
 	/** Calling session's settings — forwarded to the internal-URL router so caller-aware handlers (issue://, pr://) honor it. */
 	settings?: unknown;
 	/** Caller's abort signal — forwarded to the internal-URL router. */
@@ -1541,7 +1543,7 @@ export async function resolveToolSearchScope(opts: ToolScopeOptions): Promise<To
 	if (resolvedPathInputs.length > 1) {
 		const partition = await partitionExistingPaths(resolvedPathInputs, cwd, parseSearchPath);
 		if (partition.valid.length === 0) {
-			throw new ToolError(`Path not found: ${partition.missing.join(", ")}`);
+			throw new ToolError(`Path not found: ${partition.missing.join(", ")}${opts.missingPathHint?.() ?? ""}`);
 		}
 		effectivePaths = partition.valid;
 		missingPaths = partition.missing;
@@ -1584,7 +1586,7 @@ export async function resolveToolSearchScope(opts: ToolScopeOptions): Promise<To
 		isDirectory = stat.isDirectory();
 	} catch {
 		const hint = opts.multipathStatHint && rawPaths.length > 1 ? opts.multipathStatHint : "";
-		throw new ToolError(`Path not found: ${scopePath}${hint}`);
+		throw new ToolError(`Path not found: ${scopePath}${hint}${opts.missingPathHint?.() ?? ""}`);
 	}
 
 	return {
