@@ -1585,6 +1585,19 @@ export const SETTINGS_SCHEMA = {
 		},
 	},
 
+	"terminal.programStatus": {
+		type: "boolean",
+		default: true,
+		ui: {
+			tab: "appearance",
+			tuiOnly: true,
+			group: "Display",
+			label: "Terminal Program Status (OSC 7501)",
+			description:
+				"Report agent run state, current activity, blocked prompts, and running background jobs to terminals that support the OSC 7501 Program Status Protocol",
+		},
+	},
+
 	"tui.hyperlinks": {
 		type: "enum",
 		values: ["off", "auto", "always"] as const,

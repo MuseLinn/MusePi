@@ -30,8 +30,8 @@ import { resolveApprovalMode, resolveApprovalPolicies } from "../../tools/approv
 import { PROPOSE_DEVICE_NAME, writeDeviceDispatch } from "../../tools/resolve";
 import { SpeechEnhancer } from "../../tts/speech-enhancer";
 import { vocalizer } from "../../tts/vocalizer";
+import { holdBlockedStatus, setRunActivity, setRunStatus } from "../../utils/run-status";
 import { canonicalizeMessage } from "../../utils/thinking-display";
-import { setTerminalTitleState } from "../../utils/title-generator";
 import { interruptHint } from "../shared";
 import { createAssistantMessageComponent } from "../utils/interactive-context-helpers";
 import {
@@ -90,7 +90,7 @@ export class EventController {
 	#backgroundTaskCallIds = new Set<string>();
 	/** Tool calls whose approval prompt drove the title into `attention`; cleared
 	 *  at their tool_execution_end so the title returns to `working`. */
-	#approvalAttentionToolCallIds = new Set<string>();
+	#blockedStatusReleases = new Map<string, () => void>();
 	#approvalPreviewGates = new Map<string, ApprovalPreviewGate>();
 	#detachToolApprovalPreviewWaiter: (() => void) | undefined;
 	#readToolCallArgs = new Map<string, Record<string, unknown>>();
@@ -697,7 +697,8 @@ export class EventController {
 		this.#orphanedToolCompletions.clear();
 		this.#postToolAssistantComponents.clear();
 		this.#backgroundTaskCallIds.clear();
-		this.#approvalAttentionToolCallIds.clear();
+		for (const release of this.#blockedStatusReleases.values()) release();
+		this.#blockedStatusReleases.clear();
 		this.#readToolCallArgs.clear();
 		this.#readToolCallAssistantComponents.clear();
 		this.#lastAssistantComponent = undefined;
@@ -811,7 +812,7 @@ export class EventController {
 		this.ctx.statusLine.markActivityStart();
 		this.#setTerminalProgress(true);
 		this.ctx.ensureLoadingAnimation();
-		setTerminalTitleState("working");
+		setRunStatus({ state: "working" });
 		this.ctx.ui.requestRender();
 	}
 
@@ -1398,9 +1399,17 @@ export class EventController {
 		if (this.#retractedToolCallIds.has(event.toolCallId)) return;
 		this.#ensureWorkingLoaderWhileStreaming();
 		this.#updateWorkingMessageFromIntent(event.intent);
+		setRunActivity(event.intent ?? event.toolName);
 		if (event.toolName === "ask" || this.#toolWillPromptForApproval(event.toolName, event.args)) {
-			this.#approvalAttentionToolCallIds.add(event.toolCallId);
-			setTerminalTitleState("attention");
+			const existing = this.#blockedStatusReleases.get(event.toolCallId);
+			if (!existing) {
+				const release = holdBlockedStatus({
+					state: "blocked",
+					kind: event.toolName === "ask" ? "question" : "permission",
+					msg: event.intent ?? event.toolName,
+				});
+				this.#blockedStatusReleases.set(event.toolCallId, release);
+			}
 		}
 		this.#resolveDisplaceablePoll(event.toolName);
 		if (!this.ctx.pendingTools.has(event.toolCallId)) {
@@ -1581,11 +1590,10 @@ export class EventController {
 		// to finish must not clear the attention signal while another prompt still
 		// waits. `ask` ids are in the set too (added at tool_execution_start), so
 		// the delete also covers them without leaking ids until turn end.
-		if (
-			this.#approvalAttentionToolCallIds.delete(event.toolCallId) &&
-			this.#approvalAttentionToolCallIds.size === 0
-		) {
-			setTerminalTitleState("working");
+		const releaseBlocked = this.#blockedStatusReleases.get(event.toolCallId);
+		if (releaseBlocked) {
+			this.#blockedStatusReleases.delete(event.toolCallId);
+			releaseBlocked();
 		}
 		if (event.toolName === "read") {
 			if (this.#inlineReadToolImages(event.toolCallId, event.result)) {
@@ -1769,7 +1777,9 @@ export class EventController {
 			this.ctx.flushPendingCommandOutput();
 			return;
 		}
-		setTerminalTitleState("idle");
+		for (const release of this.#blockedStatusReleases.values()) release();
+		this.#blockedStatusReleases.clear();
+		setRunStatus({ state: "idle" });
 
 		await this.#finishAgentEnd(event);
 	}
@@ -1808,7 +1818,8 @@ export class EventController {
 		this.#backgroundTaskCallIds = new Set(
 			Array.from(this.#backgroundTaskCallIds).filter(toolCallId => this.ctx.pendingTools.has(toolCallId)),
 		);
-		this.#approvalAttentionToolCallIds.clear();
+		for (const release of this.#blockedStatusReleases.values()) release();
+		this.#blockedStatusReleases.clear();
 		this.#readToolCallArgs.clear();
 		this.#readToolCallAssistantComponents.clear();
 		this.#toolTimelineComponents.clear();

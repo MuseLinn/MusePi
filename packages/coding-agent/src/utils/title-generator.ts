@@ -502,6 +502,8 @@ const terminalTitleRuntime: {
 	state: TerminalTitleState;
 	frame: number;
 	enabled: boolean;
+	/** True when a confirmed OSC 7501 terminal renders the run state natively. */
+	shownByTerminal: boolean;
 	timer: NodeJS.Timeout | undefined;
 	/** A title an extension set via `setTitle()`. While set, it owns the terminal
 	 *  title verbatim: the run-state separator never rewrites it. Cleared when the
@@ -513,6 +515,7 @@ const terminalTitleRuntime: {
 	state: "idle",
 	frame: 0,
 	enabled: true,
+	shownByTerminal: false,
 	timer: undefined,
 	extensionOverride: undefined,
 };
@@ -545,6 +548,10 @@ export function buildTerminalTitleWithState(
 	return label ? `${DEFAULT_TERMINAL_TITLE} ${separator} ${label}` : `${DEFAULT_TERMINAL_TITLE} ${separator}`;
 }
 
+function effectiveTitleStateEnabled(): boolean {
+	return terminalTitleRuntime.enabled && !terminalTitleRuntime.shownByTerminal;
+}
+
 function emitTerminalTitle(): void {
 	// An extension override owns the terminal verbatim; the terminal sink
 	// deduplicates repeated state updates.
@@ -554,7 +561,7 @@ function emitTerminalTitle(): void {
 			terminalTitleRuntime.label,
 			terminalTitleRuntime.state,
 			terminalTitleRuntime.frame,
-			terminalTitleRuntime.enabled,
+			effectiveTitleStateEnabled(),
 			isConPTYHosted() ? "win32" : process.platform,
 		);
 	setTerminalTitle(next);
@@ -579,11 +586,11 @@ function startTerminalTitleSpinner(): void {
  * Reflect the agent run state in the terminal title's separator: `working`
  * animates outside Windows and stays `:` on Windows, `idle` shows `>` (your
  * turn), and `attention` shows `!` (agent blocked on you). Gated off by
- * `tui.titleState`.
+ * `tui.titleState` or when a confirmed OSC 7501 terminal renders the state natively.
  */
 export function setTerminalTitleState(state: TerminalTitleState): void {
 	terminalTitleRuntime.state = state;
-	if (state === "working" && terminalTitleRuntime.enabled) startTerminalTitleSpinner();
+	if (state === "working" && effectiveTitleStateEnabled()) startTerminalTitleSpinner();
 	else stopTerminalTitleSpinner();
 	emitTerminalTitle();
 }
@@ -591,7 +598,15 @@ export function setTerminalTitleState(state: TerminalTitleState): void {
 /** Enable/disable the run-state separator (driven by the `tui.titleState` setting). */
 export function setTerminalTitleStateEnabled(enabled: boolean): void {
 	terminalTitleRuntime.enabled = enabled;
-	if (enabled && terminalTitleRuntime.state === "working") startTerminalTitleSpinner();
+	if (effectiveTitleStateEnabled() && terminalTitleRuntime.state === "working") startTerminalTitleSpinner();
+	else stopTerminalTitleSpinner();
+	emitTerminalTitle();
+}
+
+/** Suppress the redundant title separator while a confirmed OSC 7501 terminal displays run state. */
+export function setTerminalTitleStateShownByTerminal(shown: boolean): void {
+	terminalTitleRuntime.shownByTerminal = shown;
+	if (effectiveTitleStateEnabled() && terminalTitleRuntime.state === "working") startTerminalTitleSpinner();
 	else stopTerminalTitleSpinner();
 	emitTerminalTitle();
 }
@@ -599,6 +614,7 @@ export function setTerminalTitleStateEnabled(enabled: boolean): void {
 /** Release terminal-title runtime resources. */
 export function disposeTerminalTitleState(): void {
 	stopTerminalTitleSpinner();
+	terminalTitleRuntime.shownByTerminal = false;
 	disposeWindowsConsoleTitleApi();
 	lastTerminalTitle = undefined;
 }
