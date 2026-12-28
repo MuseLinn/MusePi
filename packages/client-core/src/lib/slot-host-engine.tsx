@@ -476,6 +476,12 @@ export interface SlotMultiHostContract {
 	readonly localHostId?: string;
 	readonly localHostLabel?: string;
 	readonly hosts: readonly SlotRemoteHostEntry[];
+	/** All configured non-local hosts (including currently disconnected ones) eligible as migration targets. */
+	readonly migrationTargets?: ReadonlyArray<{
+		readonly id: string;
+		readonly label: string;
+		readonly kind: string;
+	}>;
 	readonly onOpenRemoteSession: (hostId: string, sessionId: string) => void;
 	readonly onMigrateBot?: (params: {
 		readonly botId: string;

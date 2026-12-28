@@ -570,6 +570,8 @@ export const settings = {
 	"multiHost.syncKeysPartial": "Synced {ok}, failed {failed}: {error}",
 	"multiHost.syncKeysRetry": "Retry",
 	"multiHost.defaultTargetSet": "New sessions will default to {host}",
+	"multiHost.poolSummary": "{online}/{total} connected",
+	"multiHost.poolNotReady": "Node connection pool is not ready",
 	"settings.removeDirectoryFailed": "Failed to remove directory",
 	"settings.projectMigrationFailed": "Could not import the local project list; the data was kept and can be retried",
 	"settings.workspaceRootHint": "Switch the root the file pane browses",

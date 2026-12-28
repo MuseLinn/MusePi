@@ -65,6 +65,11 @@ interface SlotProps {
 			readonly kind: string;
 			readonly rpc: RpcClient;
 		}>;
+		readonly migrationTargets?: ReadonlyArray<{
+			readonly id: string;
+			readonly label: string;
+			readonly kind: string;
+		}>;
 		readonly onOpenRemoteSession: (hostId: string, sessionId: string) => void;
 		readonly onMigrateBot?: (params: {
 			readonly botId: string;
@@ -1833,6 +1838,7 @@ export default function BotLanePanel({
 						title: bot.name?.trim() || bot.id,
 						isBot: true,
 						botId: bot.id,
+						hostId: bot.livesOnHostId,
 					});
 					// The cursor carries the FACE, not the whole row: the row's own
 					// snapshot is as wide as the panel and lands on top of the ghost
@@ -2164,15 +2170,21 @@ export default function BotLanePanel({
 	const migrateBot = useCallback(
 		async (target: BotRow, dest: { readonly id: string; readonly label: string }): Promise<void> => {
 			if (!multiHost?.onMigrateBot || busy) return;
-			const sourceHostId = target.livesOnHostId ?? multiHost.localHostId ?? "local";
-			if (sourceHostId === dest.id) return;
+			const sourceHostId = target.livesOnHostId ?? multiHost.localHostId;
+			if (!sourceHostId || sourceHostId === dest.id) return;
 			const ok = await confirm(
 				t("agents.botsMoveConfirmTitle", { name: target.name, host: dest.label }),
 				t("agents.botsMoveAction"),
 				{ body: t("agents.botsMoveConfirmBody") },
 			);
 			if (!ok) return;
+			const dedupeKey = `bot-migrate:${sourceHostId}:${target.id}`;
 			setBusy(true);
+			pushActionToast({
+				kind: "info",
+				message: t("agents.botsMoveInProgress", { name: target.name, host: dest.label }),
+				dedupeKey,
+			});
 			try {
 				const result = await multiHost.onMigrateBot({
 					botId: target.id,
@@ -2186,10 +2198,16 @@ export default function BotLanePanel({
 					kind: "success",
 					message: t("agents.botsMoveSucceeded", { name: target.name, host: dest.label }),
 					details,
+					dedupeKey,
 				});
 				setReloadToken(token => token + 1);
 			} catch (error) {
-				pushActionToast({ kind: "error", message: t("agents.botsMoveFailed"), details: errorText(error) });
+				pushActionToast({
+					kind: "error",
+					message: t("agents.botsMoveFailed"),
+					details: errorText(error),
+					dedupeKey,
+				});
 			} finally {
 				setBusy(false);
 			}
@@ -3053,7 +3071,7 @@ export default function BotLanePanel({
 										<BotEngineBadge engine={bot.engine} />
 										{botAcpRuntimeIndicator(bot.engine, bot.activity?.working === true)}
 										{bot.livesOnHostLabel ? (
-											<span className="gui-bot-row-title" data-bot-lives-on={bot.livesOnHostId}>
+											<span className="gui-bot-row-host" data-bot-lives-on={bot.livesOnHostId}>
 												{bot.livesOnHostLabel}
 											</span>
 										) : null}
@@ -3842,34 +3860,40 @@ export default function BotLanePanel({
 								{/* The mirror of 从文件导入: a bot could come in and never go
 								 *  out. It sits with the other identity facts, above settings. */}
 								{(() => {
-									if (!multiHost?.onMigrateBot) return null;
-									const localId = multiHost.localHostId ?? "local";
+									if (!multiHost?.onMigrateBot || !multiHost.localHostId) return null;
+									const localId = multiHost.localHostId;
 									const localLabel = multiHost.localHostLabel ?? t("general.local");
+									const candidateRemotes = multiHost.migrationTargets ?? multiHost.hosts;
 									const dests: Array<{ id: string; label: string }> = menuBot.livesOnHostId
 										? [
 												{ id: localId, label: localLabel },
-												...multiHost.hosts
+												...candidateRemotes
 													.filter(h => h.id !== menuBot.livesOnHostId)
 													.map(h => ({ id: h.id, label: h.label })),
 											]
-										: multiHost.hosts.map(h => ({ id: h.id, label: h.label }));
+										: candidateRemotes.map(h => ({ id: h.id, label: h.label }));
 									if (dests.length === 0) return null;
-									return dests.map(dest => (
-										<button
-											key={`migrate:${dest.id}`}
-											type="button"
-											className="gui-menu-item"
-											data-bot-action="menu-migrate"
-											data-bot-migrate-target={dest.id}
-											onClick={() => {
-												const target = menuBot;
-												setMenu(null);
-												void migrateBot(target, dest);
-											}}
-										>
-											{t("agents.botsMoveToHost", { host: dest.label })}
-										</button>
-									));
+									return (
+										<>
+											<div className="gui-bot-menu-sep" />
+											{dests.map(dest => (
+												<button
+													key={`migrate:${dest.id}`}
+													type="button"
+													className="gui-menu-item"
+													data-bot-action="menu-migrate"
+													data-bot-migrate-target={dest.id}
+													onClick={() => {
+														const target = menuBot;
+														setMenu(null);
+														void migrateBot(target, dest);
+													}}
+												>
+													{t("agents.botsMoveToHost", { host: dest.label })}
+												</button>
+											))}
+										</>
+									);
 								})()}
 								<button
 									type="button"

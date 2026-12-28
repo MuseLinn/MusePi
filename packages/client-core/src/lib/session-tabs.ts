@@ -51,6 +51,7 @@ export interface SidebarSessionDragPayload {
 	readonly title: string;
 	readonly isBot: boolean;
 	readonly botId?: string;
+	readonly hostId?: string;
 }
 
 export interface SessionTabsWorkbenchContextValue {

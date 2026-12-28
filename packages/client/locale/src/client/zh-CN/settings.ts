@@ -549,6 +549,8 @@ export const settings = {
 	"multiHost.syncKeysPartial": "已同步 {ok} 个，失败 {failed} 个：{error}",
 	"multiHost.syncKeysRetry": "重试",
 	"multiHost.defaultTargetSet": "已将新会话默认执行环境设为 {host}",
+	"multiHost.poolSummary": "{online}/{total} 已连接",
+	"multiHost.poolNotReady": "节点连接池尚未就绪",
 	"settings.projectMigrationFailed": "本地项目列表迁移失败，已保留原数据，可稍后重试",
 	"settings.workspaceRootHint": "切换文件面板浏览的根目录",
 	"settings.remoteConnection": "远程连接",

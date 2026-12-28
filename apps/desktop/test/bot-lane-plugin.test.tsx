@@ -3773,6 +3773,7 @@ describe("multi-host bot aggregation", () => {
 		expect(container.textContent).toContain("LinuxBot");
 		const badge = container.querySelector<HTMLElement>("[data-bot-lives-on='wsl-1']");
 		expect(badge?.textContent?.trim()).toBe("WSL-Ubuntu");
+		expect(badge?.classList.contains("gui-bot-row-host")).toBe(true);
 		const remoteRow = container.querySelector<HTMLElement>("[data-bot-id='wsl-bot']");
 		expect(remoteRow !== null).toBe(true);
 		await click(remoteRow!);
@@ -3820,6 +3821,10 @@ describe("multi-host bot aggregation", () => {
 						localHostId: "local",
 						localHostLabel: "本机",
 						hosts: [{ id: "wsl-1", label: "WSL-Ubuntu", kind: "wsl", rpc: wslRpc as never }],
+						migrationTargets: [
+							{ id: "wsl-1", label: "WSL-Ubuntu", kind: "wsl" },
+							{ id: "ssh-standby", label: "VPS-Tokyo", kind: "ssh" },
+						],
 						onOpenRemoteSession: () => {},
 						onMigrateBot: async params => {
 							migrated.push({
@@ -3845,6 +3850,10 @@ describe("multi-host bot aggregation", () => {
 		);
 		expect(moveBtn !== null).toBe(true);
 		expect(moveBtn?.textContent).toContain("WSL-Ubuntu");
+		const standbyMoveBtn = document.querySelector<HTMLElement>(
+			"[data-bot-action='menu-migrate'][data-bot-migrate-target='ssh-standby']",
+		);
+		expect(standbyMoveBtn?.textContent).toContain("VPS-Tokyo");
 		await click(moveBtn!);
 		await flush(4);
 		const confirmBtn = [...document.querySelectorAll<HTMLElement>(".gui-dialog button")].find(

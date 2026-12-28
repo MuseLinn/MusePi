@@ -10449,7 +10449,7 @@ function AppInner(): ReactNode {
 			readonly targetHostLabel: string;
 		}) => {
 			const pool = nodePoolRef.current;
-			if (!pool) throw new Error("Node connection pool is not ready");
+			if (!pool) throw new Error(t("multiHost.poolNotReady"));
 			for (const hostId of [params.sourceHostId, params.targetHostId]) {
 				if (hostId === LOCAL_TARGET_ID) continue;
 				const row = connTargetsRef.current.find(tRow => tRow.id === hostId);
@@ -10469,25 +10469,28 @@ function AppInner(): ReactNode {
 		},
 		[ensureHostRpc],
 	);
-	// Stage 3: expose open remote pooled hosts to contributed sidebar panels (e.g. bot-lane)
-	// so bots living on WSL/SSH/VPS appear alongside local bots with a LivesOn badge.
+	// Stage 3: expose open remote pooled hosts (plus all configured migration targets)
+	// to contributed sidebar panels (e.g. bot-lane) for LivesOn aggregation & Move to.
 	const multiHostSlotContract = useMemo<SlotMultiHostContract | undefined>(() => {
 		const hosts: SlotRemoteHostEntry[] = [];
+		const migrationTargets: Array<{ readonly id: string; readonly label: string; readonly kind: string }> = [];
 		for (const target of connTargets) {
 			if (target.id === activeTargetId) continue;
+			migrationTargets.push({ id: target.id, label: target.label, kind: target.kind });
 			if (poolStates[target.id] !== "open") continue;
 			const client = nodePoolRef.current?.getClient(target.id) as unknown as RpcClient | null;
 			if (client) {
 				hosts.push({ id: target.id, label: target.label, kind: target.kind, rpc: client });
 			}
 		}
-		if (hosts.length === 0) return undefined;
+		if (hosts.length === 0 && migrationTargets.length === 0) return undefined;
 		const localId = activeTargetId ?? LOCAL_TARGET_ID;
 		const localLabel = connTargets.find(row => row.id === localId)?.label ?? t("general.local");
 		return {
 			localHostId: localId,
 			localHostLabel: localLabel,
 			hosts,
+			migrationTargets,
 			onOpenRemoteSession: openRemoteSession,
 			onMigrateBot: handleMigrateBot,
 		};
@@ -11293,11 +11296,23 @@ function AppInner(): ReactNode {
 			commitDrop(payload.sessionId);
 			return;
 		}
-		if (payload.botId && rpcRef.current) {
-			void rpcRef.current
-				.request<{ sessionId: string }>("session.create", { botId: payload.botId })
-				.then(res => {
+		if (payload.botId) {
+			const remoteHostId = payload.hostId && payload.hostId !== activeTargetId ? payload.hostId : null;
+			const resolveRpc = async (): Promise<RpcClient | null> => {
+				if (!remoteHostId) return rpcRef.current;
+				const row = connTargetsRef.current.find(target => target.id === remoteHostId);
+				return row ? await ensureHostRpc(row) : null;
+			};
+			void resolveRpc()
+				.then(async targetRpc => {
+					if (!targetRpc) return;
+					const res = await targetRpc.request<{ sessionId: string }>("session.create", { botId: payload.botId });
 					if (res?.sessionId) {
+						if (remoteHostId) {
+							setSessionHostMap(prev =>
+								prev[res.sessionId] === remoteHostId ? prev : { ...prev, [res.sessionId]: remoteHostId },
+							);
+						}
 						seedAgentRole(res.sessionId, { id: "bot", ownerId: payload.botId! });
 						commitDrop(res.sessionId);
 					}
@@ -11390,19 +11405,12 @@ function AppInner(): ReactNode {
 		>
 			<Icon name={hostIconName(targetHostRow.kind)} className="h-3.5 w-3.5 flex-none opacity-80" />
 			<span className="min-w-0 flex-1 truncate">
-				{targetHostProbe.status === "checking"
-					? t("multiHost.targetCheckingModels", { host: targetHostRow.label })
-					: targetHostProbe.status === "ready"
-						? t("multiHost.targetReadyModels", {
-								host: targetHostRow.label,
-								count: targetHostProbe.modelCount ?? 0,
-							})
-						: targetHostProbe.status === "no-models"
-							? t("multiHost.targetNoModels", { host: targetHostRow.label })
-							: t("multiHost.targetProbeFailed", {
-									host: targetHostRow.label,
-									error: targetHostProbe.error ?? "",
-								})}
+				{targetHostProbe.status === "no-models"
+					? t("multiHost.targetNoModels", { host: targetHostRow.label })
+					: t("multiHost.targetProbeFailed", {
+							host: targetHostRow.label,
+							error: targetHostProbe.error ?? "",
+						})}
 			</span>
 			{targetHostProbe.status === "no-models" && (
 				<button
@@ -11777,7 +11785,7 @@ function AppInner(): ReactNode {
 				online += 1;
 			}
 		}
-		return `${online}/${connTargets.length} ${t("transcript.connected")}`;
+		return t("multiHost.poolSummary", { online, total: connTargets.length });
 	})();
 	const effectiveHostUrl =
 		effectiveHostId === activeTargetId

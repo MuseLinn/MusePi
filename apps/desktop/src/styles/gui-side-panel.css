@@ -1855,7 +1855,8 @@ html.gui-vt-bot-pin .gui-bot-list {
 
 /* A trailing state badge is a state, not an error: muted ink, no alarm colour. */
 .gui-bot-row-main,
-.gui-bot-row-private {
+.gui-bot-row-private,
+.gui-bot-row-host {
 	flex-shrink: 0;
 	padding: 0 6px;
 	border: 0.5px solid var(--color-border);
