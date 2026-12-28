@@ -1,8 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import type { WorkspaceProject } from "@musepi/pi-wire";
 import {
+	buildCachedHostSessionsFromTree,
 	buildLogicalProjects,
 	buildSecondaryHostSections,
+	findCachedSessionInMultiHostIndex,
 	findProjectBinding,
 	findProjectHostSetup,
 	hostIconName,
@@ -10,8 +12,8 @@ import {
 	loadProjectBindings,
 	loadProjectHostSetups,
 	loadSessionHostMap,
-	partitionRemoteSessionsByProject,
 	PROJECT_BINDINGS_KEY,
+	partitionRemoteSessionsByProject,
 	pruneMultiHostIndex,
 	removeProjectHostSetup,
 	resolveVerifiedHostId,
@@ -229,7 +231,13 @@ describe("multi-host sidebar store", () => {
 		storage.setItem(
 			PROJECT_BINDINGS_KEY,
 			JSON.stringify([
-				{ projectKey: "musepi", displayName: "MusePi", hostId: "wsl-u26", path: "/mnt/d/Projects/MusePi", updatedAt: 10 },
+				{
+					projectKey: "musepi",
+					displayName: "MusePi",
+					hostId: "wsl-u26",
+					path: "/mnt/d/Projects/MusePi",
+					updatedAt: 10,
+				},
 			]),
 		);
 		const migrated = loadProjectHostSetups(storage);
@@ -255,5 +263,112 @@ describe("multi-host sidebar store", () => {
 		const logical = buildLogicalProjects([project("win-1", "MusePi", "D:\\Projects\\MusePi")], reloaded);
 		expect(logical[0]?.setups).toHaveLength(1);
 		expect(removeProjectHostSetup(reloaded, "MusePi", "wsl-u26")).toEqual([]);
+	});
+
+	it("preserves nested advisor, subagent, and forked child sessions across tree build, persistence, and project merge", () => {
+		const storage = memoryStorage();
+		const sessions = buildCachedHostSessionsFromTree(
+			[
+				{
+					entry: {
+						type: "session",
+						id: "wsl-root",
+						parentId: null,
+						label: "What environment are you running in",
+						timestamp: "2026-12-28T10:00:00.000Z",
+					},
+					children: [
+						{
+							entry: {
+								type: "session",
+								id: "wsl-advisor",
+								parentId: "wsl-root",
+								advisor: true,
+								timestamp: "2026-12-28T10:05:00.000Z",
+							},
+							children: [],
+						},
+						{
+							entry: {
+								type: "session",
+								id: "wsl-subagent",
+								parentId: "wsl-root",
+								subagent: true,
+								agentName: "scout",
+								label: "Inspect repo",
+								timestamp: "2026-12-28T10:06:00.000Z",
+							},
+							children: [],
+						},
+					],
+				},
+				{
+					entry: {
+						type: "session",
+						id: "wsl-bot",
+						parentId: null,
+						label: "Bot",
+						timestamp: "2026-12-28T10:00:00.000Z",
+					},
+					children: [],
+				},
+			],
+			[
+				{ id: "wsl-root", cwd: "/mnt/d/Projects/Agents/MusePi", updatedAt: 100, working: true },
+				{ id: "wsl-advisor", advisor: true, updatedAt: 110 },
+				{ id: "wsl-subagent", subagent: true, working: true, updatedAt: 120 },
+				{ id: "wsl-bot", cwd: "/mnt/d/Projects/Agents/MusePi", agentRole: { id: "bot" }, updatedAt: 130 },
+			],
+		);
+
+		expect(sessions).toHaveLength(1);
+		expect(sessions[0]?.children?.map(c => c.id)).toEqual(["wsl-advisor", "wsl-subagent"]);
+		expect(sessions[0]?.children?.[0]).toMatchObject({
+			id: "wsl-advisor",
+			label: "",
+			parentId: "wsl-root",
+			advisor: true,
+			cwd: "/mnt/d/Projects/Agents/MusePi",
+		});
+		expect(sessions[0]?.children?.[1]).toMatchObject({
+			id: "wsl-subagent",
+			label: "Inspect repo",
+			parentId: "wsl-root",
+			subagent: true,
+			agentName: "scout",
+			working: true,
+		});
+
+		const index = upsertHostSnapshot({}, targets[1]!, {
+			state: "online",
+			projects: [project("wsl-musepi", "MusePi", "/mnt/d/Projects/Agents/MusePi")],
+			sessions,
+		});
+		saveMultiHostIndex(storage, index);
+		const reloaded = loadMultiHostIndex(storage);
+		const foundAdvisor = findCachedSessionInMultiHostIndex(reloaded, "wsl-advisor");
+		expect(foundAdvisor?.hostId).toBe("wsl-u26");
+		expect(foundAdvisor?.session.advisor).toBe(true);
+		expect(foundAdvisor?.parent?.id).toBe("wsl-root");
+		expect(reloaded["wsl-u26"]?.sessions[0]?.children?.[1]?.working).toBeUndefined();
+
+		const sections = buildSecondaryHostSections("local", targets, reloaded);
+		const partitioned = partitionRemoteSessionsByProject(
+			[project("win-musepi", "MusePi", "D:\\Projects\\Agents\\MusePi")],
+			sections,
+			[],
+		);
+		const inline = partitioned.inlineByProjectRoot["D:\\Projects\\Agents\\MusePi"];
+		expect(inline).toHaveLength(1);
+		expect(inline?.[0]?.session.children?.map(c => c.id)).toEqual(["wsl-advisor", "wsl-subagent"]);
+	});
+
+	it("falls back to flat session.list roots when remote session.tree is unavailable", () => {
+		const sessions = buildCachedHostSessionsFromTree(null, [
+			{ id: "r1", title: "Root", cwd: "/home/linn/app", updatedAt: 50 },
+			{ id: "r2", title: "Sub", cwd: "/home/linn/app", subagent: true, updatedAt: 60 },
+			{ id: "r3", title: "Adv", cwd: "/home/linn/app", advisor: true, updatedAt: 70 },
+		]);
+		expect(sessions.map(s => s.id)).toEqual(["r1"]);
 	});
 });

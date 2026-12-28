@@ -1,4 +1,5 @@
 import type { WorkspaceProject } from "@musepi/pi-wire";
+import type { SessionListNode } from "../session-list-types";
 import { directoriesEqual, type WorkspaceStorage } from "../workspace-projects";
 import type { ConnectionTarget, ConnectionTargetKind } from "./targets";
 
@@ -19,6 +20,8 @@ export const SESSION_HOST_MAP_KEY = "musepi-gui-session-hosts-v1";
 
 const MAX_CACHED_PROJECTS_PER_HOST = 64;
 const MAX_CACHED_SESSIONS_PER_HOST = 120;
+const MAX_CACHED_CHILDREN_PER_NODE = 64;
+const MAX_CACHED_SESSION_DEPTH = 8;
 const MAX_BINDINGS = 200;
 const MAX_SESSION_HOSTS = 500;
 
@@ -32,6 +35,31 @@ export interface CachedHostSession {
 	working?: boolean;
 	paused?: boolean;
 	status?: "complete" | "interrupted" | "aborted" | "error" | "pending" | "unknown";
+	/** Parent session id for nested child sessions (advisor, subagent, fork). */
+	parentId?: string | null;
+	/** True when this session is a subagent transcript under a parent session. */
+	subagent?: boolean;
+	/** True when this session is a read-only advisor transcript under a parent session. */
+	advisor?: boolean;
+	/** Subagent definition name (e.g. `sonic`). */
+	agentName?: string;
+	/** Nested child sessions (advisor transcripts, subagent runs, forked branches). */
+	children?: CachedHostSession[];
+}
+
+/** Minimal `session.list` row shape needed to enrich a remote `session.tree`. */
+export interface RemoteSessionListMeta {
+	id: string;
+	title?: string;
+	cwd?: string;
+	timestamp?: string;
+	updatedAt?: number | string;
+	working?: boolean;
+	paused?: boolean;
+	status?: CachedHostSession["status"];
+	subagent?: boolean;
+	advisor?: boolean;
+	agentRole?: { id?: string } | null;
 }
 
 export interface HostSidebarSnapshot {
@@ -98,6 +126,170 @@ export function normalizeProjectKey(nameOrRoot: string): string {
 	return nameOrRoot.trim().toLowerCase();
 }
 
+function normalizeCachedSession(raw: unknown, depth: number): CachedHostSession | null {
+	if (depth > MAX_CACHED_SESSION_DEPTH || !raw || typeof raw !== "object") return null;
+	const s = raw as Partial<CachedHostSession>;
+	if (typeof s.id !== "string" || !s.id || typeof s.cwd !== "string") return null;
+	const children = Array.isArray(s.children)
+		? s.children
+				.map(child => normalizeCachedSession(child, depth + 1))
+				.filter((child): child is CachedHostSession => child !== null)
+				.slice(0, MAX_CACHED_CHILDREN_PER_NODE)
+		: [];
+	return {
+		id: s.id,
+		label: typeof s.label === "string" ? s.label : s.advisor ? "" : s.id,
+		cwd: s.cwd,
+		updatedAt: typeof s.updatedAt === "number" ? s.updatedAt : 0,
+		...(s.working ? { working: true } : {}),
+		...(s.paused ? { paused: true } : {}),
+		...(s.status ? { status: s.status } : {}),
+		...(typeof s.parentId === "string" && s.parentId ? { parentId: s.parentId } : {}),
+		...(s.subagent ? { subagent: true } : {}),
+		...(s.advisor ? { advisor: true } : {}),
+		...(typeof s.agentName === "string" && s.agentName ? { agentName: s.agentName } : {}),
+		...(children.length > 0 ? { children } : {}),
+	};
+}
+
+function serializeCachedSession(s: CachedHostSession, depth: number): CachedHostSession {
+	const children =
+		depth < MAX_CACHED_SESSION_DEPTH && Array.isArray(s.children) && s.children.length > 0
+			? s.children.slice(0, MAX_CACHED_CHILDREN_PER_NODE).map(child => serializeCachedSession(child, depth + 1))
+			: [];
+	return {
+		id: s.id,
+		label: s.label,
+		cwd: s.cwd,
+		updatedAt: s.updatedAt,
+		...(s.paused ? { paused: true } : {}),
+		...(s.status ? { status: s.status } : {}),
+		...(typeof s.parentId === "string" && s.parentId ? { parentId: s.parentId } : {}),
+		...(s.subagent ? { subagent: true } : {}),
+		...(s.advisor ? { advisor: true } : {}),
+		...(typeof s.agentName === "string" && s.agentName ? { agentName: s.agentName } : {}),
+		...(children.length > 0 ? { children } : {}),
+	};
+}
+
+function isBotOrGroupRole(role: { id?: string } | null | undefined): boolean {
+	return role?.id === "bot" || role?.id === "group";
+}
+
+/**
+ * Build multi-host sidebar `CachedHostSession[]` from a daemon's `session.tree`
+ * enriched with `session.list` metadata so remote/WSL workbench sessions keep
+ * their nested advisor, subagent, and forked child sessions. Falls back to flat
+ * `session.list` roots when `session.tree` is unavailable or empty.
+ */
+export function buildCachedHostSessionsFromTree(
+	tree: readonly SessionListNode[] | null | undefined,
+	rows: readonly RemoteSessionListMeta[] | null | undefined,
+): CachedHostSession[] {
+	const metaById = new Map<string, RemoteSessionListMeta>();
+	for (const row of rows ?? []) {
+		if (row?.id) metaById.set(row.id, row);
+	}
+	if (tree && tree.length > 0) {
+		const mapNode = (
+			node: SessionListNode,
+			parentId: string | null,
+			parentCwd: string,
+			depth: number,
+		): CachedHostSession | null => {
+			const id = node.entry.id;
+			const meta = metaById.get(id);
+			if (isBotOrGroupRole(meta?.agentRole)) return null;
+			const advisor = node.entry.advisor === true || meta?.advisor === true;
+			const subagent = node.entry.subagent === true || meta?.subagent === true;
+			const cwd = meta?.cwd ?? parentCwd;
+			const rawLabel = meta?.title?.trim() || node.entry.label?.trim() || node.label?.trim() || "";
+			const label = rawLabel || (advisor ? "" : id.slice(0, 8));
+			const updatedAt =
+				typeof meta?.updatedAt === "number"
+					? meta.updatedAt
+					: Date.parse(
+							(typeof meta?.updatedAt === "string" ? meta.updatedAt : undefined) ??
+								meta?.timestamp ??
+								node.entry.updatedAt ??
+								node.entry.timestamp ??
+								"",
+						) || 0;
+			const resolvedParentId = node.entry.parentId ?? parentId;
+			const children =
+				depth < MAX_CACHED_SESSION_DEPTH && Array.isArray(node.children) && node.children.length > 0
+					? node.children
+							.map(child => mapNode(child, id, cwd, depth + 1))
+							.filter((child): child is CachedHostSession => child !== null)
+							.slice(0, MAX_CACHED_CHILDREN_PER_NODE)
+					: [];
+			return {
+				id,
+				label,
+				cwd,
+				updatedAt,
+				...(meta?.working ? { working: true } : {}),
+				...(meta?.paused ? { paused: true } : {}),
+				...(meta?.status ? { status: meta.status } : {}),
+				...(resolvedParentId ? { parentId: resolvedParentId } : {}),
+				...(subagent ? { subagent: true } : {}),
+				...(advisor ? { advisor: true } : {}),
+				...(node.entry.agentName ? { agentName: node.entry.agentName } : {}),
+				...(children.length > 0 ? { children } : {}),
+			};
+		};
+		const out: CachedHostSession[] = [];
+		for (const root of tree) {
+			if (out.length >= MAX_CACHED_SESSIONS_PER_HOST) break;
+			const mapped = mapNode(root, null, "", 0);
+			if (mapped) out.push(mapped);
+		}
+		return out;
+	}
+	return (rows ?? [])
+		.filter(r => !r.subagent && !r.advisor && !isBotOrGroupRole(r.agentRole))
+		.slice(0, MAX_CACHED_SESSIONS_PER_HOST)
+		.map(r => ({
+			id: r.id,
+			label: r.title?.trim() || r.id.slice(0, 8),
+			cwd: r.cwd ?? "",
+			updatedAt:
+				typeof r.updatedAt === "number"
+					? r.updatedAt
+					: Date.parse((typeof r.updatedAt === "string" ? r.updatedAt : undefined) ?? r.timestamp ?? "") || 0,
+			...(r.working ? { working: true } : {}),
+			...(r.paused ? { paused: true } : {}),
+			...(r.status ? { status: r.status } : {}),
+		}));
+}
+
+/** Find a session (root or nested child) across all cached host snapshots. */
+export function findCachedSessionInMultiHostIndex(
+	index: MultiHostIndex,
+	sessionId: string,
+): { hostId: string; session: CachedHostSession; parent: CachedHostSession | null } | null {
+	if (!sessionId) return null;
+	const walk = (
+		list: readonly CachedHostSession[],
+		parent: CachedHostSession | null,
+		hostId: string,
+	): { hostId: string; session: CachedHostSession; parent: CachedHostSession | null } | null => {
+		for (const session of list) {
+			if (session.id === sessionId) return { hostId, session, parent };
+			if (session.children && session.children.length > 0) {
+				const found = walk(session.children, session, hostId);
+				if (found) return found;
+			}
+		}
+		return null;
+	};
+	for (const [hostId, snap] of Object.entries(index)) {
+		const found = walk(snap.sessions, null, hostId);
+		if (found) return found;
+	}
+	return null;
+}
+
 export function loadMultiHostIndex(storage: WorkspaceStorage | undefined): MultiHostIndex {
 	if (!storage) return {};
 	try {
@@ -123,19 +315,8 @@ export function loadMultiHostIndex(storage: WorkspaceStorage | undefined): Multi
 				: [];
 			const sessions = Array.isArray(row.sessions)
 				? row.sessions
-						.filter(
-							(s): s is CachedHostSession =>
-								Boolean(s) && typeof s === "object" && typeof s.id === "string" && typeof s.cwd === "string",
-						)
-						.map(s => ({
-							id: s.id,
-							label: typeof s.label === "string" ? s.label : s.id,
-							cwd: s.cwd,
-							updatedAt: typeof s.updatedAt === "number" ? s.updatedAt : 0,
-							...(s.working ? { working: true } : {}),
-							...(s.paused ? { paused: true } : {}),
-							...(s.status ? { status: s.status } : {}),
-						}))
+						.map(s => normalizeCachedSession(s, 0))
+						.filter((s): s is CachedHostSession => s !== null)
 						.slice(0, MAX_CACHED_SESSIONS_PER_HOST)
 				: [];
 			// Cached entries always start `idle` on reload until live RPC confirms status.
@@ -166,14 +347,7 @@ export function saveMultiHostIndex(storage: WorkspaceStorage | undefined, index:
 				label: entry.label,
 				kind: entry.kind,
 				projects: entry.projects.slice(0, MAX_CACHED_PROJECTS_PER_HOST),
-				sessions: entry.sessions.slice(0, MAX_CACHED_SESSIONS_PER_HOST).map(s => ({
-					id: s.id,
-					label: s.label,
-					cwd: s.cwd,
-					updatedAt: s.updatedAt,
-					...(s.paused ? { paused: true } : {}),
-					...(s.status ? { status: s.status } : {}),
-				})),
+				sessions: entry.sessions.slice(0, MAX_CACHED_SESSIONS_PER_HOST).map(s => serializeCachedSession(s, 0)),
 				updatedAt: entry.updatedAt,
 			};
 		}

@@ -957,27 +957,43 @@ function SessionListComponent({
 	const [showAll, setShowAll] = useState(false);
 	const remoteById = useMemo(() => {
 		const map = new Map<string, InlineRemoteSessionItem>();
-		for (const item of inlineRemoteItems ?? []) map.set(item.session.id, item);
+		const walk = (item: InlineRemoteSessionItem, session: InlineRemoteSessionItem["session"]): void => {
+			map.set(session.id, {
+				hostId: item.hostId,
+				hostLabel: item.hostLabel,
+				hostKind: item.hostKind,
+				session,
+			});
+			for (const child of session.children ?? []) {
+				walk(item, child);
+			}
+		};
+		for (const item of inlineRemoteItems ?? []) {
+			walk(item, item.session);
+		}
 		return map;
 	}, [inlineRemoteItems]);
 	const mergedNodes = useMemo<SessionListNode[]>(() => {
 		if (!inlineRemoteItems || inlineRemoteItems.length === 0) return nodes;
-		const synthetic: SessionListNode[] = inlineRemoteItems.map(item => {
-			const iso = new Date(item.session.updatedAt || Date.now()).toISOString();
+		const toNode = (session: InlineRemoteSessionItem["session"], parentId: string | null): SessionListNode => {
+			const iso = new Date(session.updatedAt || Date.now()).toISOString();
 			return {
 				entry: {
 					type: "session",
-					parentId: null,
-					id: item.session.id,
-					label: item.session.label,
-					cwd: item.session.cwd,
+					parentId: session.parentId ?? parentId,
+					id: session.id,
+					label: session.label,
 					timestamp: iso,
 					updatedAt: iso,
+					...(session.subagent ? { subagent: true } : {}),
+					...(session.advisor ? { advisor: true } : {}),
+					...(session.agentName ? { agentName: session.agentName } : {}),
 				},
-				label: item.session.label,
-				children: [],
+				label: session.label,
+				children: (session.children ?? []).map(child => toNode(child, session.id)),
 			};
-		});
+		};
+		const synthetic: SessionListNode[] = inlineRemoteItems.map(item => toNode(item.session, null));
 		return [...nodes, ...synthetic];
 	}, [nodes, inlineRemoteItems]);
 	const ordered = useMemo(
@@ -1109,7 +1125,7 @@ function SessionListComponent({
 						editableLabel={effectiveRawLabel}
 						emoji={emojis?.get(node.entry.id)}
 						subtitle={indent === 0 ? subtitles?.get(node.entry.id) : undefined}
-						hostBadge={remoteItem?.hostLabel}
+						hostBadge={indent === 0 ? remoteItem?.hostLabel : undefined}
 						hostSessionAttr={remoteItem ? `${remoteItem.hostId}:${remoteItem.session.id}` : undefined}
 						parentLabel={parent ? (parent.entry.label ?? t("transcript.untitledSession")) : null}
 						forked={forked}
