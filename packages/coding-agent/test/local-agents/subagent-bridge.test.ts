@@ -6,6 +6,7 @@ import type { SessionUpdate } from "@musepi/pi-utils/acp";
 import { readTranscriptSessionId, sessionProductDir } from "../../src/daemon/subagent-transcripts";
 import { extractAcpSubagentUpdates, resolveAcpDialect } from "../../src/local-agents/acp-dialect";
 import { ClaudeDriver } from "../../src/local-agents/claude-driver";
+import { CodexDriver } from "../../src/local-agents/codex-driver";
 import { ExternalSubagentBridge, type LocalSubagentUpdate } from "../../src/local-agents/subagent-bridge";
 import { subagentParentIdOf } from "../../src/session/session-listing";
 import { readSubagentAgentName } from "../../src/session/subagent-agent-name";
@@ -18,9 +19,11 @@ import {
 import { EventBus } from "../../src/utils/event-bus";
 
 const CLAUDE_FIXTURE = path.join(import.meta.dir, "fixtures", "mock-claude-stream-json.mjs");
+const CODEX_FIXTURE = path.join(import.meta.dir, "fixtures", "mock-codex-app-server.mjs");
 
 let tempDir: string | undefined;
 let driver: ClaudeDriver | undefined;
+let codexDriver: CodexDriver | undefined;
 
 function makeTempParentSessionFile(): { dir: string; parentFile: string; parentSessionId: string } {
 	tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "musepi-ext-subagent-"));
@@ -37,6 +40,8 @@ function makeTempParentSessionFile(): { dir: string; parentFile: string; parentS
 afterEach(async () => {
 	await driver?.dispose().catch(() => {});
 	driver = undefined;
+	await codexDriver?.dispose().catch(() => {});
+	codexDriver = undefined;
 	if (tempDir) {
 		fs.rmSync(tempDir, { recursive: true, force: true });
 		tempDir = undefined;
@@ -311,5 +316,70 @@ describe("ACP dialect subagent extraction", () => {
 			rawInput: { command: "ls" },
 		} as unknown as SessionUpdate);
 		expect(ordinary).toEqual([]);
+	});
+});
+
+describe("CodexDriver subagent routing", () => {
+	it("tracks collabAgentToolCall spawns and isolates child-thread notifications from parent stream", async () => {
+		const { dir, parentFile, parentSessionId } = makeTempParentSessionFile();
+		const eventBus = new EventBus();
+		const lifecycles: SubagentLifecyclePayload[] = [];
+		eventBus.on(TASK_SUBAGENT_LIFECYCLE_CHANNEL, data => lifecycles.push(data as SubagentLifecyclePayload));
+
+		const bridge = new ExternalSubagentBridge({
+			eventBus,
+			sessionId: parentSessionId,
+			parentSessionFile: parentFile,
+			cwd: dir,
+			engineId: "codex",
+			textEmitThrottleMs: 0,
+		});
+		const parentUpdates: Array<Record<string, unknown>> = [];
+		const subagentUpdates: LocalSubagentUpdate[] = [];
+
+		codexDriver = new CodexDriver(
+			{ id: "codex", command: process.execPath, args: [CODEX_FIXTURE], env: { MOCK_CODEX_SUBAGENT: "1" } },
+			{
+				onUpdate: update => parentUpdates.push(update as Record<string, unknown>),
+				onSubagentUpdate: update => {
+					subagentUpdates.push(update);
+					bridge.apply(update);
+				},
+			},
+		);
+
+		await codexDriver.start();
+		const result = await codexDriver.prompt("audit");
+		expect(result.stopReason).toBe("stop");
+
+		// Parent stream must only contain parent answer, never the child thread's message.
+		const parentTexts = parentUpdates
+			.map(u =>
+				(u.update as { sessionUpdate?: string; content?: { text?: string } })?.sessionUpdate ===
+				"agent_message_chunk"
+					? (u.update as { content?: { text?: string } })?.content?.text
+					: undefined,
+			)
+			.filter(Boolean);
+		expect(parentTexts).toEqual(["mock answer"]);
+
+		expect(subagentUpdates[0]).toMatchObject({
+			kind: "spawn",
+			externalId: "thread-child-99",
+			agent: "codex-subagent",
+			model: "gpt-5.4-mini",
+		});
+		expect(subagentUpdates.some(u => u.kind === "progress" && u.completedTool?.tool === "bash")).toBe(true);
+		expect(subagentUpdates.some(u => u.kind === "progress" && u.textDelta === "Child found 2 issues.")).toBe(true);
+		expect(
+			subagentUpdates.some(
+				u => u.kind === "finish" && u.externalId === "thread-child-99" && u.status === "completed",
+			),
+		).toBe(true);
+
+		expect(lifecycles.map(item => item.status)).toEqual(["started", "completed"]);
+		const childTranscript = bridge.getSessionFile("thread-child-99");
+		expect(childTranscript).toBeDefined();
+		expect(await readSubagentAgentName(childTranscript!)).toBe("codex-subagent");
 	});
 });

@@ -54,11 +54,14 @@ import type { ClientBridge } from "../session/client-bridge";
 import { type AcpAgentSpec, AcpDriverError } from "./acp-driver";
 import { findExecutable } from "./detect";
 import { expandHome } from "./service";
+import type { LocalSubagentUpdate } from "./subagent-bridge";
 import { type LocalTurnUsage, readCodexTokenUsage, subtractCodexUsage } from "./usage";
 
 export interface CodexDriverHooks {
 	/** ACP-shaped session updates (translated wire notifications). */
 	onUpdate?(update: never): void;
+	/** Normalized external subagent lifecycle/progress updates. */
+	onSubagentUpdate?(update: LocalSubagentUpdate): void;
 	/** Session ClientBridge for approval requests. Absent = every
 	 *  approval is declined/cancelled explicitly. */
 	permissionBridge?: ClientBridge;
@@ -89,6 +92,23 @@ function decisionFor(available: unknown): "cancel" | "decline" {
 		if (available.includes("decline")) return "decline";
 	}
 	return "decline";
+}
+
+function mapCodexSubagentStatus(status: unknown): "completed" | "failed" | "aborted" | undefined {
+	const normalized = typeof status === "string" ? status.trim().toLowerCase() : "";
+	if (normalized === "completed" || normalized === "success" || normalized === "done") return "completed";
+	if (normalized === "failed" || normalized === "errored" || normalized === "error") return "failed";
+	if (
+		normalized === "interrupted" ||
+		normalized === "cancelled" ||
+		normalized === "canceled" ||
+		normalized === "aborted" ||
+		normalized === "shutdown" ||
+		normalized === "closed"
+	) {
+		return "aborted";
+	}
+	return undefined;
 }
 
 export class CodexDriver {
@@ -529,11 +549,29 @@ export class CodexDriver {
 	}
 
 	#handleNotification(method: string, params: Record<string, unknown>): void {
+		const threadId =
+			typeof params.threadId === "string"
+				? params.threadId
+				: typeof params.thread_id === "string"
+					? params.thread_id
+					: undefined;
+		if (threadId && this.#threadId && threadId !== this.#threadId) {
+			this.#handleChildThreadNotification(threadId, method, params);
+			return;
+		}
 		if (method === "turn/started") {
 			const turn = asRecord(params.turn);
 			if (typeof turn?.id === "string" && this.#turnDone && this.#turnId === undefined) {
 				this.#pendingTurnId = turn.id;
 			}
+			return;
+		}
+		if (method === "item/started") {
+			const item = asRecord(params.item);
+			if (!item) return;
+			const turnId = typeof params.turnId === "string" ? params.turnId : undefined;
+			if (this.#turnId !== undefined && turnId !== undefined && turnId !== this.#turnId) return;
+			this.#handleSubagentItem(item);
 			return;
 		}
 		if (method === "item/completed") {
@@ -582,7 +620,148 @@ export class CodexDriver {
 		}
 	}
 
+	#handleChildThreadNotification(childThreadId: string, method: string, params: Record<string, unknown>): void {
+		if (method === "item/completed") {
+			const item = asRecord(params.item);
+			if (!item) return;
+			const type = typeof item.type === "string" ? item.type : "";
+			if (type === "agentMessage") {
+				const text = typeof item.text === "string" ? item.text : "";
+				if (!text) return;
+				if (item.phase === "commentary") {
+					this.#hooks.onSubagentUpdate?.({
+						kind: "progress",
+						externalId: childThreadId,
+						thinkingDelta: text,
+					});
+				} else {
+					this.#hooks.onSubagentUpdate?.({
+						kind: "progress",
+						externalId: childThreadId,
+						textDelta: text,
+					});
+				}
+				return;
+			}
+			if (type === "commandExecution" || type === "fileChange") {
+				const command = Array.isArray(item.command)
+					? item.command.join(" ")
+					: typeof item.command === "string"
+						? item.command
+						: undefined;
+				const status = typeof item.status === "string" ? item.status : "";
+				this.#hooks.onSubagentUpdate?.({
+					kind: "progress",
+					externalId: childThreadId,
+					completedTool: {
+						tool: type === "commandExecution" ? "bash" : "edit",
+						...(command ? { args: command } : {}),
+						isError: status === "failed" || status === "declined",
+					},
+				});
+			}
+			return;
+		}
+		if (method === "turn/completed") {
+			const turn = asRecord(params.turn);
+			const status = mapCodexSubagentStatus(turn?.status);
+			if (status) {
+				this.#hooks.onSubagentUpdate?.({
+					kind: "finish",
+					externalId: childThreadId,
+					status,
+				});
+			}
+		}
+	}
+
+	#handleSubagentItem(item: Record<string, unknown>): boolean {
+		const type = typeof item.type === "string" ? item.type : "";
+		if (type === "subAgentActivity") {
+			const agentThreadId = typeof item.agentThreadId === "string" ? item.agentThreadId.trim() : "";
+			if (!agentThreadId || agentThreadId === this.#threadId) return true;
+			const rawPath = typeof item.agentPath === "string" ? item.agentPath.trim() : "";
+			if (rawPath === "root" || rawPath === "/root") return true;
+			const pathLabel = rawPath ? rawPath.split("/").filter(Boolean).at(-1) : undefined;
+			const kind = typeof item.kind === "string" ? item.kind.trim().toLowerCase() : "";
+			const model = typeof item.model === "string" && item.model.trim() ? item.model.trim() : undefined;
+			if (kind === "started") {
+				this.#hooks.onSubagentUpdate?.({
+					kind: "spawn",
+					externalId: agentThreadId,
+					agent: pathLabel || "codex-subagent",
+					task: pathLabel || "codex-subagent",
+					...(model ? { model } : {}),
+				});
+			} else {
+				const terminal = mapCodexSubagentStatus(kind);
+				if (terminal) {
+					this.#hooks.onSubagentUpdate?.({
+						kind: "finish",
+						externalId: agentThreadId,
+						status: terminal,
+					});
+				}
+			}
+			return true;
+		}
+		if (type === "collabAgentToolCall" || type === "collab_agent_tool_call") {
+			const tool = typeof item.tool === "string" ? item.tool.trim() : "";
+			const callId = typeof item.id === "string" && item.id.trim() ? item.id.trim() : undefined;
+			const prompt = typeof item.prompt === "string" && item.prompt.trim() ? item.prompt.trim() : undefined;
+			const model = typeof item.model === "string" && item.model.trim() ? item.model.trim() : undefined;
+			const receiverIds = Array.isArray(item.receiverThreadIds)
+				? item.receiverThreadIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+				: [];
+			const states = asRecord(item.agentsStates) ?? {};
+
+			if (tool === "spawnAgent") {
+				for (const receiverId of receiverIds) {
+					if (receiverId === this.#threadId) continue;
+					const snap = asRecord(states[receiverId]);
+					if (snap?.status === "notFound") continue;
+					this.#hooks.onSubagentUpdate?.({
+						kind: "spawn",
+						externalId: receiverId,
+						agent: "codex-subagent",
+						task: prompt ?? "codex-subagent",
+						...(prompt ? { description: prompt.split("\n")[0]?.trim() } : {}),
+						...(callId ? { parentToolCallId: callId } : {}),
+						...(model ? { model } : {}),
+					});
+				}
+			}
+
+			const stateIds = new Set<string>([...receiverIds, ...Object.keys(states)]);
+			for (const receiverId of stateIds) {
+				if (!receiverId || receiverId === this.#threadId) continue;
+				const snap = asRecord(states[receiverId]);
+				if (!snap) continue;
+				const msg = typeof snap.message === "string" && snap.message.trim() ? snap.message.trim() : undefined;
+				const terminal = mapCodexSubagentStatus(snap.status);
+				if (terminal) {
+					this.#hooks.onSubagentUpdate?.({
+						kind: "finish",
+						externalId: receiverId,
+						status: terminal,
+						...(terminal === "completed" && msg ? { output: msg } : {}),
+						...(terminal !== "completed" && msg ? { error: msg } : {}),
+					});
+				} else if (msg) {
+					this.#hooks.onSubagentUpdate?.({
+						kind: "progress",
+						externalId: receiverId,
+						lastIntent: msg,
+					});
+				}
+			}
+			return true;
+		}
+		return false;
+	}
+
 	#handleItem(item: Record<string, unknown>): void {
+		if (this.#handleSubagentItem(item)) return;
 		const type = typeof item.type === "string" ? item.type : "";
 		if (type === "agentMessage") {
 			const text = typeof item.text === "string" ? item.text : "";

@@ -56,6 +56,70 @@ createInterface({ input: process.stdin }).on("line", line => {
 			});
 		}
 		setTimeout(() => {
+			if (process.env.MOCK_CODEX_SUBAGENT === "1") {
+				emit({
+					jsonrpc: "2.0",
+					method: "item/started",
+					params: {
+						threadId,
+						turnId,
+						item: {
+							id: "collab-1",
+							type: "collabAgentToolCall",
+							tool: "spawnAgent",
+							status: "inProgress",
+							prompt: "Audit sidebar rendering in packages/client-core",
+							model: "gpt-5.4-mini",
+							receiverThreadIds: ["thread-child-99"],
+						},
+					},
+				});
+				// Child thread notifications must not pollute the parent stream or settle the parent turn.
+				emit({
+					jsonrpc: "2.0",
+					method: "item/completed",
+					params: {
+						threadId: "thread-child-99",
+						turnId: "child-turn-1",
+						item: { id: "child-cmd-1", type: "commandExecution", command: ["rg", "sidebar"], status: "completed" },
+					},
+				});
+				emit({
+					jsonrpc: "2.0",
+					method: "item/completed",
+					params: {
+						threadId: "thread-child-99",
+						turnId: "child-turn-1",
+						item: { id: "child-msg-1", type: "agentMessage", phase: "final_answer", text: "Child found 2 issues." },
+					},
+				});
+				emit({
+					jsonrpc: "2.0",
+					method: "turn/completed",
+					params: {
+						threadId: "thread-child-99",
+						turn: { id: "child-turn-1", status: "completed" },
+					},
+				});
+				emit({
+					jsonrpc: "2.0",
+					method: "item/completed",
+					params: {
+						threadId,
+						turnId,
+						item: {
+							id: "collab-wait-1",
+							type: "collabAgentToolCall",
+							tool: "wait",
+							status: "completed",
+							receiverThreadIds: ["thread-child-99"],
+							agentsStates: {
+								"thread-child-99": { status: "completed", message: "Child found 2 issues." },
+							},
+						},
+					},
+				});
+			}
 			emit({
 				jsonrpc: "2.0",
 				method: "item/completed",
