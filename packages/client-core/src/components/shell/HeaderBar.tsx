@@ -23,7 +23,7 @@ import {
 	Wrench,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type TranslationKey, t } from "../../i18n/index.js";
 import { pushActionToast } from "../../lib/action-toast";
 import { useBackLayer } from "../../lib/back-stack";
@@ -421,33 +421,47 @@ export function HeaderBar({
 	// feeds it rows and receives the chosen id back. Other shells keep the web
 	// sheet, so the native path is opt-in on the bridge being present.
 	const nativeSessions = isHarmonyShell() && typeof window.harmonyNative?.openSessionsSheet === "function";
+	const connectionPhase = usePeerSelector(client, s => s.phase);
+	const sessionIdsKey = useMemo(() => (sessions ?? []).map(row => row.id).join("\0"), [sessions]);
 	const [nativeReadMarks, setNativeReadMarks] = useState<ReadonlyMap<string, NativeSessionReadMark>>(() => new Map());
+	const readMarkSeqRef = useRef(0);
+	const refreshReadMarks = useCallback((): void => {
+		if (!nativeSessions) return;
+		const seq = ++readMarkSeqRef.current;
+		void client
+			.rpc<{ states?: Array<{ sessionId?: unknown; unread?: unknown; failed?: unknown }> }>("sessionStatus.list")
+			.then(res => {
+				if (seq !== readMarkSeqRef.current) return;
+				const next = new Map<string, NativeSessionReadMark>();
+				for (const state of res?.states ?? []) {
+					if (typeof state?.sessionId !== "string") continue;
+					next.set(state.sessionId, { unread: state.unread === true, failed: state.failed === true });
+				}
+				setNativeReadMarks(next);
+			})
+			.catch(() => {
+				// Older daemon without sessionStatus.list: omit dots quietly.
+			});
+	}, [nativeSessions, client]);
+	// Reset cached read marks whenever switching daemon/client instances so old
+	// session IDs never bleed across reconnects.
+	useEffect(() => {
+		readMarkSeqRef.current += 1;
+		setNativeReadMarks(new Map());
+	}, [client]);
+	// Fetch immediately once the client finishes its handshake (not before,
+	// when a connecting HostClient socket rejects immediately), and refresh
+	// whenever the session list changes plus on the polling interval.
 	useEffect(() => {
 		if (!nativeSessions) return;
-		let alive = true;
-		const refresh = (): void => {
-			void client
-				.rpc<{ states?: Array<{ sessionId?: unknown; unread?: unknown; failed?: unknown }> }>("sessionStatus.list")
-				.then(res => {
-					if (!alive) return;
-					const next = new Map<string, NativeSessionReadMark>();
-					for (const state of res?.states ?? []) {
-						if (typeof state?.sessionId !== "string") continue;
-						next.set(state.sessionId, { unread: state.unread === true, failed: state.failed === true });
-					}
-					setNativeReadMarks(next);
-				})
-				.catch(() => {
-					// Older daemon without sessionStatus.list: omit dots quietly.
-				});
-		};
-		refresh();
-		const timer = setInterval(refresh, 5_000);
+		if (connectionPhase !== "live" && connectionPhase !== "workspace") return;
+		void sessionIdsKey;
+		refreshReadMarks();
+		const timer = setInterval(refreshReadMarks, 5_000);
 		return () => {
-			alive = false;
 			clearInterval(timer);
 		};
-	}, [nativeSessions, client]);
+	}, [nativeSessions, connectionPhase, sessionIdsKey, refreshReadMarks]);
 	const botPhotos = useBotPhotos(nativeSessions || sheetOpen || nativeSheetOpen ? rpc : null, photoBotIds);
 	/** Payload extras both pushes share: session-less identities + the room gate. */
 	const nativePayloadExtras = useCallback(
@@ -673,36 +687,46 @@ export function HeaderBar({
 			const detail = (event as CustomEvent<SessionActionDetail>).detail;
 			setNativeSheetOpen(false);
 			if (detail.type === "pick") {
-				void client.rpc("sessionStatus.mark", { sessionId: detail.id, read: true }).catch(() => {});
+				readMarkSeqRef.current += 1;
 				setNativeReadMarks(prev => {
 					if (!prev.has(detail.id)) return prev;
 					const next = new Map(prev);
 					next.set(detail.id, { unread: false, failed: false });
 					return next;
 				});
+				void client
+					.rpc("sessionStatus.mark", { sessionId: detail.id, read: true })
+					.finally(() => refreshReadMarks());
 				onSelectSession(detail.id);
 			} else if (detail.type === "markRead") {
-				void client.rpc("sessionStatus.mark", { sessionId: detail.id, read: true }).catch(() => {});
+				readMarkSeqRef.current += 1;
 				setNativeReadMarks(prev => {
 					const next = new Map(prev);
 					next.set(detail.id, { unread: false, failed: false });
 					return next;
 				});
+				void client
+					.rpc("sessionStatus.mark", { sessionId: detail.id, read: true })
+					.finally(() => refreshReadMarks());
 			} else if (detail.type === "markUnread") {
-				void client.rpc("sessionStatus.mark", { sessionId: detail.id, unread: true }).catch(() => {});
+				readMarkSeqRef.current += 1;
 				setNativeReadMarks(prev => {
 					const next = new Map(prev);
 					next.set(detail.id, { unread: true, failed: false });
 					return next;
 				});
+				void client
+					.rpc("sessionStatus.mark", { sessionId: detail.id, unread: true })
+					.finally(() => refreshReadMarks());
 			} else if (detail.type === "markAllRead") {
+				readMarkSeqRef.current += 1;
 				const sessionIds = (sessions ?? []).map(row => row.id);
-				void client.rpc("sessionStatus.markAll", { sessionIds }).catch(() => {});
 				setNativeReadMarks(prev => {
 					const next = new Map(prev);
 					for (const id of sessionIds) next.set(id, { unread: false, failed: false });
 					return next;
 				});
+				void client.rpc("sessionStatus.markAll", { sessionIds }).finally(() => refreshReadMarks());
 			} else if (detail.type === "new") onNewSession();
 			else if (detail.type === "settings") onSelectPanel("settings");
 			else if (detail.type === "hosts") {
@@ -724,7 +748,14 @@ export function HeaderBar({
 			}
 		};
 		window.addEventListener(SESSION_ACTION_EVENT, onAction);
-		return () => window.removeEventListener(SESSION_ACTION_EVENT, onAction);
+		const onOpenSessions = (): void => {
+			if (sessions != null) setSheetOpen(true);
+		};
+		window.addEventListener("musepi:open-sessions", onOpenSessions);
+		return () => {
+			window.removeEventListener(SESSION_ACTION_EVENT, onAction);
+			window.removeEventListener("musepi:open-sessions", onOpenSessions);
+		};
 	}, [
 		client,
 		createBotIdentity,
@@ -739,6 +770,7 @@ export function HeaderBar({
 		onSelectSession,
 		openBotIdentity,
 		openGroupIdentity,
+		refreshReadMarks,
 		sessions,
 	]);
 	const [hostManagerOpen, setHostManagerOpen] = useState(false);

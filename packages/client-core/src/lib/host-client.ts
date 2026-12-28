@@ -493,6 +493,10 @@ export class HostClient implements SessionClient {
 		return mapped;
 	}
 
+	async refreshWorkspace(): Promise<WorkspaceSessionInfo[]> {
+		return this.#refreshWorkspace();
+	}
+
 	async #refreshWorkspace(): Promise<WorkspaceSessionInfo[]> {
 		const rows = await this.#rpc("session.list", {});
 		return this.#applyWorkspaceRows(rows);
@@ -939,6 +943,10 @@ export class HostClient implements SessionClient {
 
 	#rpc(method: string, params: unknown, opts?: { timeoutMs?: number }): Promise<unknown> {
 		return new Promise<unknown>((resolve, reject) => {
+			if (!this.#ws || (typeof this.#ws.readyState === "number" && this.#ws.readyState !== 1)) {
+				reject(new Error(`RPC socket not open: ${method}`));
+				return;
+			}
 			const id = ++this.#rpcSeq;
 			this.#pending.set(id, {
 				resolve,
@@ -948,7 +956,7 @@ export class HostClient implements SessionClient {
 					reject(new Error(`RPC timeout: ${method}`));
 				}, opts?.timeoutMs ?? RPC_TIMEOUT_MS),
 			});
-			this.#ws?.send(JSON.stringify({ jsonrpc: "2.0", id, method, params }));
+			this.#ws.send(JSON.stringify({ jsonrpc: "2.0", id, method, params }));
 		});
 	}
 

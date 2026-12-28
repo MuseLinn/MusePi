@@ -348,7 +348,7 @@ function dispatchHarmonyIntent(raw: string): void {
 
 	const action = parsed.searchParams.get("action");
 	if (action) {
-		window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: { action } }));
+		dispatchShortcutAction(action);
 	}
 }
 
@@ -406,12 +406,31 @@ const SESSION_ACTION_TYPES: ReadonlySet<string> = new Set([
  * through DEEP_LINK_EVENT.
  */
 let pendingDeepLink: string | null = null;
+let pendingShortcut: string | null = null;
+
+function dispatchShortcutAction(action: string): void {
+	pendingShortcut = action;
+	window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: { action } }));
+}
 
 /** Drain the pre-mount deep link (returns it at most once). */
 export function consumePendingDeepLink(): string | null {
 	const link = pendingDeepLink;
 	pendingDeepLink = null;
 	return link;
+}
+
+/**
+ * Drain a pre-mount launcher shortcut or Android home-widget action.
+ * When `match` is provided, leaves non-matching actions buffered so a deeper
+ * layer (e.g. Session mounting after auto-restore) can claim them.
+ */
+export function consumePendingShortcut(match?: readonly string[]): string | null {
+	if (!pendingShortcut) return null;
+	if (match && !match.includes(pendingShortcut)) return null;
+	const action = pendingShortcut;
+	pendingShortcut = null;
+	return action;
 }
 
 /**
@@ -436,7 +455,15 @@ export async function setupDeepLinkHandler(): Promise<void> {
 				const host = parsed.hostname.toLowerCase();
 				if (host === "shortcut") {
 					const action = parsed.searchParams.get("action");
-					if (action) window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: { action } }));
+					if (action) dispatchShortcutAction(action);
+					return;
+				}
+				if (host === "new") {
+					dispatchShortcutAction("new-session");
+					return;
+				}
+				if (host === "sessions") {
+					dispatchShortcutAction("sessions");
 					return;
 				}
 				if (host === "chat") {

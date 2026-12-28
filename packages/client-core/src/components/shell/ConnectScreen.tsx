@@ -51,6 +51,7 @@ import {
 	readSavedLocalRuntimePort,
 } from "../../lib/local-runtime";
 import { secureGet, secureSet } from "../../lib/secure-store";
+import { onNativeConnectIntent } from "../../lib/shell-bridge";
 import { canScanQr } from "../../lib/surface";
 import { useCollapseHeight } from "../../lib/use-collapse";
 import { AccentToggle } from "./AccentToggle";
@@ -99,10 +100,10 @@ export interface ConnectScreenProps {
 	localRuntimeTimeoutMs?: number;
 }
 
-const PAIR_HOST_KEY = "musepi.collab.pairHost";
-const SKIP_KEY = "musepi.collab.skipped";
+export const PAIR_HOST_KEY = "musepi.collab.pairHost";
+export const SKIP_KEY = "musepi.collab.skipped";
 /** Pre-rename spelling; read so a device that skipped earlier stays skipped. */
-const LEGACY_SKIP_KEY = "omp-collab-skipped";
+export const LEGACY_SKIP_KEY = "omp-collab-skipped";
 
 /** Pair endpoint port (daemon server.ts PAIR_PORT). */
 const PAIR_PORT = 8301;
@@ -266,7 +267,7 @@ export function candidateHostname(address: string): string | null {
 
 /** Resolve a 6-digit pair code against the daemon's LAN pair endpoint
  *  (pair.resolve) to obtain the full collab webLink. */
-function resolvePairCodeOnLan(code: string, host: string): Promise<string> {
+export function resolvePairCodeOnLan(code: string, host: string): Promise<string> {
 	const origin = normalizePairHost(host);
 	if (!origin) return Promise.reject(new Error(t("settings.cannotReachComputerSame")));
 	const url = `ws://${origin}`;
@@ -483,7 +484,7 @@ function SavedComputers({
 	);
 }
 
-function isLoopbackConnectTarget(target: string): boolean {
+export function isLoopbackConnectTarget(target: string): boolean {
 	try {
 		const host = new URL(target).hostname.toLowerCase();
 		return host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]";
@@ -803,24 +804,47 @@ export function ConnectScreen({
 		runLink(link, name);
 	};
 
-	// HarmonyOS renders the form as a native sheet; it pushes the values back
-	// here. The handlers stay in a ref so the bridge registers once and still
-	// closes over the latest connect/name.
-	const sheetHandlers = useRef({ runPair, runLink });
-	sheetHandlers.current = { runPair, runLink };
+	// HarmonyOS renders the connect form natively; push this mounted screen's
+	// UI-aware handlers onto the shared bridge stack so App's fallback stays
+	// intact once this screen unmounts (e.g. while disconnected on the chat
+	// tab's welcome overlay).
+	const intentHandlersRef = useRef<{
+		runPair: (code: string, host: string) => Promise<void>;
+		runLink: (url: string, deviceName: string) => void;
+		connectHost: (id: string) => void;
+		skip: () => void;
+		returnToGuide: () => void;
+		scanQr: () => void;
+		scanResult: (raw: string) => void;
+		onCancelConnect?: () => void;
+	} | null>(null);
 	useEffect(() => {
-		if (!isHarmonyShell()) return;
-		const w = window as unknown as Record<string, unknown>;
-		w.__musepiPair = (code: string, host: string): void => {
-			void sheetHandlers.current.runPair(code, host);
-		};
-		w.__musepiConnectLink = (url: string, deviceName: string): void => {
-			sheetHandlers.current.runLink(url, deviceName);
-		};
-		return () => {
-			delete w.__musepiPair;
-			delete w.__musepiConnectLink;
-		};
+		return onNativeConnectIntent({
+			pair: (code: string, host: string): void => {
+				void intentHandlersRef.current?.runPair(code, host);
+			},
+			connectLink: (url: string, deviceName: string): void => {
+				intentHandlersRef.current?.runLink(url, deviceName);
+			},
+			connectHost: (id: string): void => {
+				intentHandlersRef.current?.connectHost(id);
+			},
+			skip: (): void => {
+				intentHandlersRef.current?.skip();
+			},
+			returnToGuide: (): void => {
+				intentHandlersRef.current?.returnToGuide();
+			},
+			openScanner: (): void => {
+				intentHandlersRef.current?.scanQr();
+			},
+			scanResult: (link: string): void => {
+				intentHandlersRef.current?.scanResult(link);
+			},
+			cancelConnect: (): void => {
+				intentHandlersRef.current?.onCancelConnect?.();
+			},
+		});
 	}, []);
 
 	const skip = (): void => {
@@ -877,44 +901,16 @@ export function ConnectScreen({
 		[connect, name],
 	);
 
-	// The native connect page also hands every action back to this guide:
-	// connecting to a saved computer, opening the QR scanner, and toggling
-	// the skip state. Same ref pattern — registered once, latest closures,
-	// torn down with the rest.
-	const guideHandlers = useRef({ connectHost, skip, returnToGuide, scanQr, scanResult, onCancelConnect });
-	guideHandlers.current = { connectHost, skip, returnToGuide, scanQr, scanResult, onCancelConnect };
-	useEffect(() => {
-		if (!isHarmonyShell()) return;
-		const w = window as unknown as Record<string, unknown>;
-		w.__musepiConnectHost = (id: string): void => {
-			guideHandlers.current.connectHost(id);
-		};
-		w.__musepiSkipConnect = (): void => {
-			guideHandlers.current.skip();
-		};
-		w.__musepiReturnToConnect = (): void => {
-			guideHandlers.current.returnToGuide();
-		};
-		w.__musepiOpenScanner = (): void => {
-			guideHandlers.current.scanQr();
-		};
-		w.__musepiScanResult = (link: string): void => {
-			if (typeof link === "string" && link !== "") {
-				guideHandlers.current.scanResult(link);
-			}
-		};
-		w.__musepiCancelConnect = (): void => {
-			guideHandlers.current.onCancelConnect?.();
-		};
-		return () => {
-			delete w.__musepiConnectHost;
-			delete w.__musepiSkipConnect;
-			delete w.__musepiReturnToConnect;
-			delete w.__musepiOpenScanner;
-			delete w.__musepiScanResult;
-			delete w.__musepiCancelConnect;
-		};
-	}, []);
+	intentHandlersRef.current = {
+		runPair,
+		runLink,
+		connectHost,
+		skip,
+		returnToGuide,
+		scanQr,
+		scanResult,
+		onCancelConnect,
+	};
 
 	// Android back key while scanning: close the scanner overlay instead of
 	// exiting the app (scanner priority 95 — ConnectScreen has no Session

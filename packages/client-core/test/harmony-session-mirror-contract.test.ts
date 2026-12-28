@@ -100,4 +100,12 @@ describe("the composer live mirror ends with the session", () => {
 		expect(block).toContain("this.cLive = false");
 		expect(block).toContain("this.connectSettled = false");
 	});
+
+	test("pushSessionAction preserves camelCase action types like markRead and markAllRead", () => {
+		const at = INDEX.indexOf("private pushSessionAction(");
+		expect(at).toBeGreaterThan(-1);
+		const block = INDEX.slice(at, at + 420);
+		expect(block).toContain("[^a-zA-Z]");
+		expect(block).not.toContain("replace(/[^a-z]/g");
+	});
 });

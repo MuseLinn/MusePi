@@ -3410,11 +3410,22 @@ struct Index {
 		return true;
 	}
 
-	private toggleSessionRead(row: HarmonySessionRow): void {
+	/** Resolve the latest version of a row from `this.sessionRows` so cached
+	 *  `@Builder` closures (such as `bindContextMenu`) always read live flags. */
+	private liveSessionRow(row: HarmonySessionRow): HarmonySessionRow {
 		if (row.orphan) {
+			return row;
+		}
+		const live = this.sessionRows.find((item: HarmonySessionRow): boolean => item.id === row.id);
+		return live !== undefined ? live : row;
+	}
+
+	private toggleSessionRead(row: HarmonySessionRow): void {
+		const current = this.liveSessionRow(row);
+		if (current.orphan) {
 			return;
 		}
-		const nextRead = row.unread === true;
+		const nextRead = current.unread === true;
 		triggerHaptic('tick');
 		this.sessionRows = this.sessionRows.map((item: HarmonySessionRow): HarmonySessionRow => {
 			if (item.id !== row.id) {
@@ -3504,47 +3515,109 @@ struct Index {
 		return $r('app.string.sessions_group_earlier');
 	}
 
-	@Builder
-	sessionStatusChip(key: string, label: ResourceStr, count: number) {
-		Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
-			Row({ space: 4 }) {
-				Text(label)
-					.fontSize(this.nativeFontSize(11))
-					.fontWeight(FontWeight.Medium)
-					.fontColor(this.sessionStatusFilter === key ? this.primaryTextColor() : this.secondaryTextColor())
-				if (count > 0) {
-					Text(`${count}`)
-						.fontSize(this.nativeFontSize(10.5))
-						.fontFamily('monospace')
-						.fontColor(this.sessionStatusFilter === key ? this.tabSelectedColor() : this.secondaryTextColor())
-				}
-			}
-			.alignItems(VerticalAlign.Center)
+	private sessionStatusCountFor(key: string): number {
+		const counts = this.sessionStatusCounts();
+		if (key === 'working') {
+			return counts[0];
 		}
-		.height(26)
-		.padding({ left: 9, right: 9 })
-		.backgroundColor(this.sessionStatusFilter === key
-			? this.accentTint(this.window.themeDark ? 0.26 : 0.16)
-			: (this.window.themeDark ? '#18FFFFFF' : '#0A000000'))
-		.border({
-			width: 0.5,
-			color: this.sessionStatusFilter === key ? this.accentTint(0.45) : this.dividerColor(),
-		})
-		.hoverEffect(HoverEffect.Highlight)
-		.onClick(() => {
-			triggerHaptic('tick');
-			this.sessionStatusFilter = (this.sessionStatusFilter === key && key !== 'all') ? 'all' : key;
-		})
+		if (key === 'unread') {
+			return counts[1];
+		}
+		return 0;
 	}
 
 	@Builder
 	sessionStatusFilterBar() {
+		// Read counts directly here (never pass primitive counts into a multi-arg
+		// @Builder, which ArkUI passes by value and skips updating when
+		// `sessionRows` changes — leaving stale chip badges while `全部已读` updates).
 		Row({ space: 6 }) {
-			this.sessionStatusChip('all', $r('app.string.sessions_status_all'), 0)
-			this.sessionStatusChip('working', $r('app.string.sessions_status_running'), this.sessionStatusCounts()[0])
-			this.sessionStatusChip('unread', $r('app.string.sessions_status_unread'), this.sessionStatusCounts()[1])
+			Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
+				Row({ space: 4 }) {
+					Text($r('app.string.sessions_status_all'))
+						.fontSize(this.nativeFontSize(11))
+						.fontWeight(FontWeight.Medium)
+						.fontColor(this.sessionStatusFilter === 'all' ? this.primaryTextColor() : this.secondaryTextColor())
+				}
+				.alignItems(VerticalAlign.Center)
+			}
+			.height(26)
+			.padding({ left: 9, right: 9 })
+			.backgroundColor(this.sessionStatusFilter === 'all'
+				? this.accentTint(this.window.themeDark ? 0.26 : 0.16)
+				: (this.window.themeDark ? '#18FFFFFF' : '#0A000000'))
+			.border({
+				width: 0.5,
+				color: this.sessionStatusFilter === 'all' ? this.accentTint(0.45) : this.dividerColor(),
+			})
+			.hoverEffect(HoverEffect.Highlight)
+			.onClick(() => {
+				triggerHaptic('tick');
+				this.sessionStatusFilter = 'all';
+			})
+
+			Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
+				Row({ space: 4 }) {
+					Text($r('app.string.sessions_status_running'))
+						.fontSize(this.nativeFontSize(11))
+						.fontWeight(FontWeight.Medium)
+						.fontColor(this.sessionStatusFilter === 'working' ? this.primaryTextColor() : this.secondaryTextColor())
+					if (this.sessionStatusCountFor('working') > 0) {
+						Text(`${this.sessionStatusCountFor('working')}`)
+							.fontSize(this.nativeFontSize(10.5))
+							.fontFamily('monospace')
+							.fontColor(this.sessionStatusFilter === 'working' ? this.tabSelectedColor() : this.secondaryTextColor())
+					}
+				}
+				.alignItems(VerticalAlign.Center)
+			}
+			.height(26)
+			.padding({ left: 9, right: 9 })
+			.backgroundColor(this.sessionStatusFilter === 'working'
+				? this.accentTint(this.window.themeDark ? 0.26 : 0.16)
+				: (this.window.themeDark ? '#18FFFFFF' : '#0A000000'))
+			.border({
+				width: 0.5,
+				color: this.sessionStatusFilter === 'working' ? this.accentTint(0.45) : this.dividerColor(),
+			})
+			.hoverEffect(HoverEffect.Highlight)
+			.onClick(() => {
+				triggerHaptic('tick');
+				this.sessionStatusFilter = this.sessionStatusFilter === 'working' ? 'all' : 'working';
+			})
+
+			Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
+				Row({ space: 4 }) {
+					Text($r('app.string.sessions_status_unread'))
+						.fontSize(this.nativeFontSize(11))
+						.fontWeight(FontWeight.Medium)
+						.fontColor(this.sessionStatusFilter === 'unread' ? this.primaryTextColor() : this.secondaryTextColor())
+					if (this.sessionStatusCountFor('unread') > 0) {
+						Text(`${this.sessionStatusCountFor('unread')}`)
+							.fontSize(this.nativeFontSize(10.5))
+							.fontFamily('monospace')
+							.fontColor(this.sessionStatusFilter === 'unread' ? this.tabSelectedColor() : this.secondaryTextColor())
+					}
+				}
+				.alignItems(VerticalAlign.Center)
+			}
+			.height(26)
+			.padding({ left: 9, right: 9 })
+			.backgroundColor(this.sessionStatusFilter === 'unread'
+				? this.accentTint(this.window.themeDark ? 0.26 : 0.16)
+				: (this.window.themeDark ? '#18FFFFFF' : '#0A000000'))
+			.border({
+				width: 0.5,
+				color: this.sessionStatusFilter === 'unread' ? this.accentTint(0.45) : this.dividerColor(),
+			})
+			.hoverEffect(HoverEffect.Highlight)
+			.onClick(() => {
+				triggerHaptic('tick');
+				this.sessionStatusFilter = this.sessionStatusFilter === 'unread' ? 'all' : 'unread';
+			})
+
 			Blank()
-			if (this.sessionStatusCounts()[1] > 0) {
+			if (this.sessionStatusCountFor('unread') > 0) {
 				Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.TEXTUAL }) {
 					Text($r('app.string.sessions_mark_all_read'))
 						.fontSize(this.nativeFontSize(11))
@@ -3581,15 +3654,15 @@ struct Index {
 
 			if (!row.orphan) {
 				MenuItem({
-					content: row.unread === true
+					content: this.liveSessionRow(row).unread === true
 						? $r('app.string.sessions_action_mark_read')
 						: $r('app.string.sessions_action_mark_unread'),
 					symbolStartIcon: new SymbolGlyphModifier(
-						row.unread === true ? $r('sys.symbol.envelope_open') : $r('sys.symbol.envelope'),
+						this.liveSessionRow(row).unread === true ? $r('sys.symbol.envelope_open') : $r('sys.symbol.envelope'),
 					).fontColor([this.tabSelectedColor()]),
 				})
 					.onClick(() => {
-						this.toggleSessionRead(row);
+						this.toggleSessionRead(this.liveSessionRow(row));
 					})
 			}
 
@@ -3701,39 +3774,45 @@ struct Index {
 		.zIndex(35)
 	}
 
+	private sessionGroupKey(group: HarmonySessionGroup): string {
+		const sig = group.rows.map((row: HarmonySessionRow): string =>
+			`${row.id}:${this.isSessionPinned(row) ? 'p' : ''}${row.unread === true ? 'u' : ''}${row.failed === true ? 'f' : ''}${row.current ? 'c' : ''}${row.working ? 'w' : ''}${row.title}`).join(',');
+		return `${group.key}|${sig}`;
+	}
+
 	@Builder
 	paneRowBody(row: HarmonySessionRow) {
 		Row({ space: 10 }) {
-			this.sessionAvatarBadge(row)
+			this.sessionAvatarBadge(this.liveSessionRow(row))
 			Column({ space: 2 }) {
 				Row({ space: 5 }) {
-					if (this.isSessionPinned(row)) {
+					if (this.isSessionPinned(this.liveSessionRow(row))) {
 						SymbolGlyph($r('sys.symbol.pin_fill'))
 							.fontSize(this.nativeFontSize(11))
 							.fontColor(['#D9A441'])
 					}
-					if (row.failed === true) {
+					if (this.liveSessionRow(row).failed === true) {
 						Row()
 							.width(7)
 							.height(7)
 							.borderRadius(4)
 							.backgroundColor('#EF4444')
-					} else if (row.unread === true) {
+					} else if (this.liveSessionRow(row).unread === true) {
 						Row()
 							.width(7)
 							.height(7)
 							.borderRadius(4)
 							.backgroundColor(this.tabSelectedColor())
 					}
-					Text(this.displaySessionTitle(row))
+					Text(this.displaySessionTitle(this.liveSessionRow(row)))
 						.fontSize(this.nativeFontSize(13.5))
-						.fontWeight((row.current || row.unread === true) ? FontWeight.Medium : FontWeight.Normal)
-						.fontColor((row.current || row.unread === true) ? this.primaryTextColor() : this.secondaryTextColor())
+						.fontWeight((this.liveSessionRow(row).current || this.liveSessionRow(row).unread === true) ? FontWeight.Medium : FontWeight.Normal)
+						.fontColor((this.liveSessionRow(row).current || this.liveSessionRow(row).unread === true) ? this.primaryTextColor() : this.secondaryTextColor())
 						.maxLines(1)
 						.textOverflow({ overflow: TextOverflow.Ellipsis })
 						.layoutWeight(1)
-					if (row.when !== '') {
-						Text(row.when)
+					if (this.liveSessionRow(row).when !== '') {
+						Text(this.liveSessionRow(row).when)
 							.fontSize(this.nativeFontSize(10.5))
 							.fontColor(this.secondaryTextColor())
 							.maxLines(1)
@@ -3997,7 +4076,7 @@ struct Index {
 											.systemMaterial(this.surfaceMaterial())
 										}
 										.width('100%')
-									}, (group: HarmonySessionGroup) => group.key)
+									}, (group: HarmonySessionGroup) => this.sessionGroupKey(group))
 								}
 								.width('100%')
 							}
@@ -6659,7 +6738,9 @@ struct Index {
 
 	/** Native → page: one intent, never a row snapshot. */
 	private pushSessionAction(type: string, id: string): void {
-		const safeType = type.replace(/[^a-z]/g, '');
+		// Preserve camelCase action names (`markRead`, `markUnread`, `markAllRead`,
+		// `openBot`, `deleteSession`, etc.); stripping uppercase silently dropped them.
+		const safeType = type.replace(/[^a-zA-Z]/g, '');
 		const safeId = id.replace(/["\\]/g, '');
 		this.controller
 			.runJavaScript(`window.__musepiSessionAction && window.__musepiSessionAction("${safeType}", "${safeId}")`)
@@ -6847,7 +6928,7 @@ struct Index {
 							}, (row: HarmonySessionRow) =>
 								`${row.id}|${this.isSessionPinned(row)}|${this.displaySessionTitle(row)}|${row.current}|${row.working}|${row.lane ?? ''}|${row.color ?? ''}|${row.avatar ?? ''}|${row.photoUrl ? '1' : '0'}|${row.meta}|${row.when}`)
 						}
-					}, (group: HarmonySessionGroup) => group.key)
+					}, (group: HarmonySessionGroup) => this.sessionGroupKey(group))
 				}
 				.width('100%')
 				.layoutWeight(1)

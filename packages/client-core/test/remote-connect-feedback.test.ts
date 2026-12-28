@@ -24,6 +24,7 @@ import {
 	rememberHost,
 } from "../src/lib/hosts";
 import * as localRuntime from "../src/lib/local-runtime";
+import { onNativeConnectIntent } from "../src/lib/shell-bridge";
 import { bindHostClientOnReady } from "../src/lib/use-connection";
 
 GlobalRegistrator.register();
@@ -365,6 +366,91 @@ describe("handshake-gated tab handover and connect diagnostics", () => {
 		expect(typeof w.__musepiCancelConnect).toBe("function");
 		w.__musepiCancelConnect?.();
 		expect(cancelSpy).toHaveBeenCalledTimes(1);
+	});
+
+	it("keeps App-level native connect intents active after ConnectScreen unmounts", async () => {
+		localStorage.setItem(MOBILE_ONBOARDING_DONE_KEY, "1");
+		const appLink = vi.fn();
+		const appPair = vi.fn();
+		const appHost = vi.fn();
+		const appScan = vi.fn();
+		const appCancel = vi.fn();
+		const screenCancel = vi.fn();
+		(
+			window as unknown as {
+				harmonyNative?: { setConnectInfo: (payload: string) => void; closeConnectSheet: () => void };
+			}
+		).harmonyNative = {
+			setConnectInfo: () => {},
+			closeConnectSheet: () => {},
+		};
+
+		const detachApp = onNativeConnectIntent({
+			pair: appPair,
+			connectLink: appLink,
+			connectHost: appHost,
+			skip: () => {},
+			returnToGuide: () => {},
+			openScanner: () => {},
+			scanResult: appScan,
+			cancelConnect: appCancel,
+		});
+
+		try {
+			const host = await mountNode(
+				createElement(ConnectScreen, {
+					defaultName: "MatePad Edge",
+					error: null,
+					onCancelConnect: screenCancel,
+					onConnect: () => {},
+					localRuntimeAutoProbe: false,
+				}),
+			);
+			const w = window as unknown as {
+				__musepiConnectLink?: (url: string, name: string) => void;
+				__musepiPair?: (code: string, host: string) => void;
+				__musepiConnectHost?: (id: string) => void;
+				__musepiScanResult?: (link: string) => void;
+				__musepiCancelConnect?: () => void;
+			};
+
+			// While ConnectScreen is mounted, it handles cancel directly.
+			w.__musepiCancelConnect?.();
+			expect(screenCancel).toHaveBeenCalledTimes(1);
+			expect(appCancel).toHaveBeenCalledTimes(0);
+
+			// After ConnectScreen unmounts (e.g. user is on disconnected chat welcome overlay),
+			// App's handlers remain registered and callable.
+			await act(async () => {
+				mountedRoot?.unmount();
+			});
+			mountedRoot = null;
+			host.remove();
+
+			expect(typeof w.__musepiConnectLink).toBe("function");
+			expect(typeof w.__musepiPair).toBe("function");
+			expect(typeof w.__musepiConnectHost).toBe("function");
+			expect(typeof w.__musepiScanResult).toBe("function");
+			expect(typeof w.__musepiCancelConnect).toBe("function");
+
+			w.__musepiConnectLink?.("ws://127.0.0.1:18778?token=t1", "MatePad");
+			w.__musepiPair?.("123456", "192.168.1.5");
+			w.__musepiConnectHost?.("host-1");
+			w.__musepiScanResult?.("ws://127.0.0.1:18778?token=t2");
+			w.__musepiCancelConnect?.();
+
+			expect(appLink).toHaveBeenCalledWith("ws://127.0.0.1:18778?token=t1", "MatePad");
+			expect(appPair).toHaveBeenCalledWith("123456", "192.168.1.5");
+			expect(appHost).toHaveBeenCalledWith("host-1");
+			expect(appScan).toHaveBeenCalledWith("ws://127.0.0.1:18778?token=t2");
+			expect(appCancel).toHaveBeenCalledTimes(1);
+		} finally {
+			detachApp();
+		}
+
+		const wAfter = window as unknown as Record<string, unknown>;
+		expect(wAfter.__musepiConnectLink).toBeUndefined();
+		expect(wAfter.__musepiPair).toBeUndefined();
 	});
 });
 

@@ -20,7 +20,16 @@ import { ApprovalCard } from "./components/shell/ApprovalCard";
 import { Banners } from "./components/shell/Banners";
 import { Composer } from "./components/shell/Composer";
 import { ComputerViewerPip } from "./components/shell/ComputerViewerPip";
-import { ConnectScreen } from "./components/shell/ConnectScreen";
+import {
+	ConnectScreen,
+	formatActionableConnectError,
+	isLoopbackConnectTarget,
+	LEGACY_SKIP_KEY,
+	linkFromScannedCode,
+	PAIR_HOST_KEY,
+	resolvePairCodeOnLan,
+	SKIP_KEY,
+} from "./components/shell/ConnectScreen";
 import { DevicesSheet } from "./components/shell/DevicesSheet";
 import { FindSheet, findEntryIdForHit } from "./components/shell/FindSheet";
 import { HeaderBar, type PeerPanel } from "./components/shell/HeaderBar";
@@ -41,12 +50,15 @@ import { TreeOutlineNav } from "./components/transcript/tree-outline-nav";
 import { t } from "./i18n/index.js";
 import { pushActionToast } from "./lib/action-toast";
 import { useBackLayer } from "./lib/back-stack";
+import { readRequireAuthPref, requireSystemAuthIfEnabled } from "./lib/biometric-auth";
 import {
 	clearBadge,
 	consumePendingDeepLink,
+	consumePendingShortcut,
 	DEEP_LINK_EVENT,
 	DISMISS_TRANSIENT_EVENT,
 	incrementBadge,
+	isHarmonyShell,
 	isMobileShell,
 	isNativeShell,
 	MOBILE_NOTIFICATION_ID,
@@ -58,6 +70,7 @@ import { isCompatShell } from "./lib/compat-shell";
 import { CompatSlotHost } from "./lib/compat-slot-host";
 import { useConnectionHealth } from "./lib/connection-health";
 import { electronBridge } from "./lib/electron-bridge";
+import { hapticSemantic } from "./lib/haptics";
 import { HostClient } from "./lib/host-client";
 import { hostIdForLink, hostOf, loadHosts, loadResolvedHosts } from "./lib/hosts";
 import { SHELL_MEDIUM_MAX_PX } from "./lib/layout-metrics";
@@ -66,6 +79,7 @@ import { enableNativeGlass } from "./lib/native-glass";
 import { mountHostExtensions } from "./lib/peer-artifacts";
 import { useShellLayout } from "./lib/responsive-shell";
 import { cacheMorphRects, stageLeavingScene } from "./lib/scene-morph";
+import { secureSet } from "./lib/secure-store";
 import { hasPendingShare, SHARE_RECEIVED_EVENT } from "./lib/share-target";
 import {
 	chromeProfile,
@@ -73,6 +87,7 @@ import {
 	mirrorActiveTab,
 	mirrorLiveActivity,
 	mirrorTurnFinished,
+	onNativeConnectIntent,
 } from "./lib/shell-bridge";
 import { loadSlotSnapshot, resetSlotSnapshot } from "./lib/slot-snapshot";
 import { isMobileSurface, setReportedDesktopCapability } from "./lib/surface";
@@ -691,13 +706,17 @@ export function App(): ReactNode {
 	// listener deliberately ignores it and the event is handled there.
 	useEffect(() => {
 		if (!isMobileShell()) return;
-		const onShortcut = (event: Event): void => {
-			const action = (event as CustomEvent<{ action: string }>).detail?.action;
+		const applyShortcut = (action: string | null | undefined): void => {
 			if (action === "scan-connect") {
 				selectTab("connect");
-			} else if (action === "new-session" && clientRef.current === null) {
+			} else if ((action === "new-session" || action === "sessions") && clientRef.current === null) {
 				selectTab("connect");
 			}
+		};
+		const pending = consumePendingShortcut(["scan-connect"]);
+		if (pending) applyShortcut(pending);
+		const onShortcut = (event: Event): void => {
+			applyShortcut((event as CustomEvent<{ action: string }>).detail?.action);
 		};
 		window.addEventListener(SHORTCUT_EVENT, onShortcut);
 		return () => window.removeEventListener(SHORTCUT_EVENT, onShortcut);
@@ -769,6 +788,145 @@ export function App(): ReactNode {
 		},
 		[connect, clientRef, hostRef, connectionGenerationRef],
 	);
+
+	// Keep HarmonyOS native connect intents (`__musepiConnectLink`, `__musepiPair`,
+	// `__musepiConnectHost`, `__musepiScanResult`, `__musepiCancelConnect`, etc.)
+	// registered at App level so submitting a remote link or pair code from the
+	// wide-window disconnected welcome overlay works even when ConnectScreen is
+	// not mounted. ConnectScreen pushes its own UI-aware handler on top while
+	// mounted and leaves this fallback alive on unmount.
+	const nativeBridgeRefs = useRef({
+		connectTarget,
+		leave,
+		selectTab,
+		connectionPhase,
+		connectionTarget,
+	});
+	nativeBridgeRefs.current = {
+		connectTarget,
+		leave,
+		selectTab,
+		connectionPhase,
+		connectionTarget,
+	};
+	useEffect(() => {
+		const reportConnectError = (rawMessage: string): void => {
+			const { connectionPhase: phase, connectionTarget: target } = nativeBridgeRefs.current;
+			window.harmonyNative?.setConnectInfo?.(
+				JSON.stringify({
+					skipped: false,
+					offline: typeof navigator !== "undefined" && !navigator.onLine,
+					error: formatActionableConnectError(rawMessage),
+					phase: phase ?? "",
+					target: target ?? "",
+				}),
+			);
+		};
+		const connectWithGuard = (target: string, who: string): void => {
+			const finalize = (): void => {
+				nativeBridgeRefs.current.connectTarget(target, who);
+				hapticSemantic("confirm");
+				if (isHarmonyShell()) window.harmonyNative?.closeConnectSheet?.();
+			};
+			if (isLoopbackConnectTarget(target) || !readRequireAuthPref()) {
+				finalize();
+				return;
+			}
+			void requireSystemAuthIfEnabled({
+				title: t("shell.security.authPromptTitle"),
+				subtitle: t("shell.security.authPromptSubtitle"),
+			}).then(result => {
+				if (!result.authenticated) {
+					reportConnectError(t("shell.security.authFailed"));
+					hapticSemantic("error");
+					return;
+				}
+				finalize();
+			});
+		};
+		return onNativeConnectIntent({
+			pair: (code: string, host: string): void => {
+				const trimmedCode = code.trim();
+				const trimmedHost = host.trim();
+				if (!trimmedCode || !trimmedHost) {
+					reportConnectError(t("settings.enterPairCodeComputer"));
+					return;
+				}
+				void resolvePairCodeOnLan(trimmedCode, trimmedHost)
+					.then(webLink => {
+						try {
+							localStorage.setItem(PAIR_HOST_KEY, trimmedHost);
+						} catch {
+							// storage unavailable
+						}
+						void secureSet(PAIR_HOST_KEY, trimmedHost);
+						connectWithGuard(webLink, storedName() || t("settings.myPhone"));
+					})
+					.catch(err => {
+						reportConnectError(err instanceof Error ? err.message : String(err));
+						hapticSemantic("error");
+					});
+			},
+			connectLink: (url: string, deviceName: string): void => {
+				const trimmed = url.trim();
+				if (!trimmed) {
+					reportConnectError(t("shell.pasteJoinLinkFirst"));
+					return;
+				}
+				connectWithGuard(trimmed, deviceName.trim() || storedName() || t("settings.myPhone"));
+			},
+			connectHost: (id: string): void => {
+				void loadResolvedHosts().then(hosts => {
+					const host = hosts.find(item => item.id === id);
+					if (host) connectWithGuard(host.link, host.deviceName);
+				});
+			},
+			skip: (): void => {
+				try {
+					localStorage.setItem(SKIP_KEY, "1");
+					localStorage.removeItem(LEGACY_SKIP_KEY);
+				} catch {
+					// storage unavailable
+				}
+				nativeBridgeRefs.current.selectTab("chat");
+			},
+			returnToGuide: (): void => {
+				try {
+					localStorage.removeItem(SKIP_KEY);
+				} catch {
+					// storage unavailable
+				}
+				nativeBridgeRefs.current.selectTab("connect");
+			},
+			openScanner: (): void => {
+				nativeBridgeRefs.current.selectTab("connect");
+			},
+			scanResult: (raw: string): void => {
+				const link = linkFromScannedCode(raw);
+				if (!link) {
+					reportConnectError(t("settings.scanNotPairCode"));
+					hapticSemantic("error");
+					return;
+				}
+				connectWithGuard(link, storedName() || t("settings.myPhone"));
+			},
+			cancelConnect: (): void => {
+				nativeBridgeRefs.current.leave();
+			},
+		});
+	}, []);
+
+	// Ensure the native session mirror never retains stale rows after leaving,
+	// disconnecting, or switching to a fresh HostClient whose session list has
+	// not arrived yet (e.g. reconnecting to a new daemon on the same port).
+	useEffect(() => {
+		if (!isHarmonyShell()) return;
+		if (client === null || (client instanceof HostClient && client.getSnapshot().workspace === null)) {
+			window.harmonyNative?.setSessions?.(
+				JSON.stringify({ current: "", sessions: [], orphans: [], canCreateGroup: false }),
+			);
+		}
+	}, [client]);
 
 	const showSession = client !== null && mobileTab !== "connect";
 	const screen = showSession ? (
@@ -1813,18 +1971,6 @@ function Session({
 		onMobileTabChange?.("chat");
 	}, [client, onMobileTabChange]);
 
-	// The LIVE half of the launcher shortcut. App handles the idle case (both
-	// shortcuts land on the connect screen there); creating a session needs the
-	// panel and rail state this component owns, so it is done here.
-	useEffect(() => {
-		if (!isMobileShell()) return;
-		const onShortcut = (event: Event): void => {
-			const action = (event as CustomEvent<{ action: string }>).detail?.action;
-			if (action === "new-session") newSession();
-		};
-		window.addEventListener(SHORTCUT_EVENT, onShortcut);
-		return () => window.removeEventListener(SHORTCUT_EVENT, onShortcut);
-	}, [newSession]);
 	const sessionCwd = state?.cwd ?? null;
 	/** The panel body, shared by the outer full page and the inner screen's
 	 *  centred modal so the two surfaces can never drift apart. */
@@ -1920,6 +2066,34 @@ function Session({
 	const splitMode = splitViewport && workspace !== null;
 	const [splitSidebarOpen, setSplitSidebarOpen] = useState(true);
 	const [splitDraft, setSplitDraft] = useState(false);
+
+	// The LIVE half of the launcher shortcut & Android home-widget deep links.
+	// Placed after splitMode so "sessions" can open the split sidebar on tablets
+	// or the phone SessionsSheet via musepi:open-sessions.
+	useEffect(() => {
+		if (!isMobileShell()) return;
+		const applyShortcut = (action: string | null | undefined): void => {
+			if (action === "new-session") {
+				newSession();
+			} else if (action === "sessions") {
+				setActivePanel(null);
+				setRailOpen(false);
+				onMobileTabChange?.("chat");
+				if (splitMode) {
+					setSplitSidebarOpen(true);
+				} else {
+					window.dispatchEvent(new CustomEvent("musepi:open-sessions"));
+				}
+			}
+		};
+		const pending = consumePendingShortcut(["new-session", "sessions"]);
+		if (pending) applyShortcut(pending);
+		const onShortcut = (event: Event): void => {
+			applyShortcut((event as CustomEvent<{ action: string }>).detail?.action);
+		};
+		window.addEventListener(SHORTCUT_EVENT, onShortcut);
+		return () => window.removeEventListener(SHORTCUT_EVENT, onShortcut);
+	}, [newSession, onMobileTabChange, splitMode]);
 	const [inspectorTab, setInspectorTab] = useState<InspectorTab | null>(null);
 	const [devicesOpen, setDevicesOpen] = useState(false);
 	const [selectedHostId, setSelectedHostId] = useState<string | null>(null);

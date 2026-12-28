@@ -441,4 +441,38 @@ describe("HostClient", () => {
 		expect(entries.some(e => e.type === "message" && e.message.role === "bashExecution")).toBe(true);
 		client.close();
 	});
+
+	it("rejects rpc cleanly when socket is still connecting instead of throwing", async () => {
+		class ConnectingWebSocket extends FakeWebSocket {
+			readyState = 0;
+		}
+		globalThis.WebSocket = ConnectingWebSocket as unknown as typeof WebSocket;
+		const client = new HostClient("ws://127.0.0.1:1234/");
+		client.connect();
+
+		await expect(client.rpc("sessionStatus.list")).rejects.toThrow("RPC socket not open: sessionStatus.list");
+		client.close();
+	});
+
+	it("refreshWorkspace replaces cached rows with the latest session.list snapshot", async () => {
+		globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
+		let rows = [{ id: "old-s1", title: "old daemon" }];
+		const client = new HostClient("ws://127.0.0.1:18778/");
+		client.connect();
+		connectToDaemon("ws://127.0.0.1:18778/", method => {
+			if (method === "session.list") return rows;
+			if (method === "session.subscribe") return INITIAL_SNAPSHOT;
+			return { ok: true };
+		});
+		await onceSnapshot(client, s => s.phase === "live");
+		expect(client.getSnapshot().workspace?.map(s => s.id)).toEqual(["old-s1"]);
+
+		rows = [
+			{ id: "new-s1", title: "new daemon unread" },
+			{ id: "new-s2", title: "new daemon read" },
+		];
+		await client.refreshWorkspace();
+		expect(client.getSnapshot().workspace?.map(s => s.id)).toEqual(["new-s1", "new-s2"]);
+		client.close();
+	});
 });

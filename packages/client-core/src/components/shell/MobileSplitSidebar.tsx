@@ -1,7 +1,19 @@
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
-import { ChevronDown, ListFilter, Monitor, Pin, PinOff, Plus, Search, Settings, Trash2, X } from "lucide-react";
+import {
+	CheckCheck,
+	ChevronDown,
+	ListFilter,
+	Monitor,
+	Pin,
+	PinOff,
+	Plus,
+	Search,
+	Settings,
+	Trash2,
+	X,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
@@ -37,7 +49,9 @@ const SPLIT_SWIPE_DELETE_PX = 84;
  *  foldable master-detail split layout. */
 export const MOBILE_SPLIT_MIN_WIDTH_PX = 720;
 
-export type SplitSessionFilter = "all" | "working" | "idle";
+export type SplitSessionFilter = "all" | "working" | "idle" | "unread" | "failed";
+
+type SessionReadMark = { unread: boolean; failed: boolean };
 
 /**
  * True when the mobile shell should render the master-detail split layout:
@@ -113,6 +127,7 @@ function SplitSwipeableRow({
 	session,
 	active,
 	pinned,
+	read,
 	rowLane,
 	isBotOrGroup,
 	displayTitle,
@@ -131,6 +146,7 @@ function SplitSwipeableRow({
 	session: WorkspaceSessionInfo;
 	active: boolean;
 	pinned: boolean;
+	read?: SessionReadMark;
 	rowLane: string;
 	isBotOrGroup: boolean;
 	displayTitle: string;
@@ -404,7 +420,14 @@ function SplitSwipeableRow({
 				>
 					<span className="ms-session-avatar" aria-hidden="true">
 						{avatarNode}
-						{session.working === true && <span className="ms-session-working-dot" />}
+						{session.working === true ? (
+							<span className="ms-session-working-dot" />
+						) : read?.unread === true ? (
+							<span
+								className={`ms-session-unread-dot${read.failed ? " ms-session-unread-dot--failed" : ""}`}
+								data-split-unread-dot={read.failed ? "failed" : "unread"}
+							/>
+						) : null}
 					</span>
 					<span className="ms-session-copy">
 						<span className="ms-session-row-head">
@@ -460,6 +483,87 @@ export function MobileSplitSidebar({
 	const [swipedId, setSwipedId] = useState<string | null>(null);
 	const [contextSession, setContextSession] = useState<WorkspaceSessionInfo | null>(null);
 	const [renamingId, setRenamingId] = useState<string | null>(null);
+	const [readMarks, setReadMarks] = useState<ReadonlyMap<string, SessionReadMark>>(() => new Map());
+	const aliveRef = useRef(false);
+
+	const refreshReadMarks = useCallback(async (): Promise<void> => {
+		if (!client) return;
+		try {
+			const result = await client.rpc<{
+				states?: Array<{ sessionId?: unknown; unread?: unknown; failed?: unknown }>;
+			}>("sessionStatus.list");
+			if (!aliveRef.current) return;
+			const next = new Map<string, SessionReadMark>();
+			for (const state of result?.states ?? []) {
+				if (typeof state?.sessionId !== "string") continue;
+				next.set(state.sessionId, { unread: state.unread === true, failed: state.failed === true });
+			}
+			setReadMarks(prev => {
+				if (prev.size === next.size) {
+					let same = true;
+					for (const [id, mark] of next) {
+						const old = prev.get(id);
+						if (old?.unread !== mark.unread || old?.failed !== mark.failed) {
+							same = false;
+							break;
+						}
+					}
+					if (same) return prev;
+				}
+				return next;
+			});
+		} catch {
+			// Older daemon without sessionStatus.list: degrade silently.
+		}
+	}, [client]);
+
+	const handleRefresh = useCallback(async (): Promise<void> => {
+		await Promise.all([Promise.resolve(onRefresh()), refreshReadMarks()]);
+	}, [onRefresh, refreshReadMarks]);
+
+	useEffect(() => {
+		if (!open || !client) {
+			aliveRef.current = false;
+			return;
+		}
+		aliveRef.current = true;
+		void refreshReadMarks();
+		const timer = setInterval(() => {
+			void refreshReadMarks();
+		}, 5_000);
+		return () => {
+			aliveRef.current = false;
+			clearInterval(timer);
+		};
+	}, [open, client, refreshReadMarks]);
+
+	const statusCounts = useMemo(() => {
+		let working = 0;
+		let unread = 0;
+		let failed = 0;
+		for (const session of sessions) {
+			if (session.working === true) working += 1;
+			const mark = readMarks.get(session.id);
+			if (mark?.unread === true) {
+				unread += 1;
+				if (mark.failed === true) failed += 1;
+			}
+		}
+		return { working, unread, failed };
+	}, [readMarks, sessions]);
+
+	const markAllRead = useCallback((): void => {
+		const sessionIds = sessions.map(item => item.id);
+		if (sessionIds.length === 0) return;
+		hapticSemantic("confirm");
+		void client?.rpc("sessionStatus.markAll", { sessionIds }).catch(() => {});
+		setReadMarks(prev => {
+			const next = new Map(prev);
+			for (const id of sessionIds) next.set(id, { unread: false, failed: false });
+			return next;
+		});
+		if (filter === "unread" || filter === "failed") setFilter("all");
+	}, [client, filter, sessions]);
 
 	useEffect(() => {
 		if (searchOpen) searchInputRef.current?.focus();
@@ -507,6 +611,11 @@ export function MobileSplitSidebar({
 					if (!matchesLane(session)) return false;
 					if (filter === "working" && session.working !== true) return false;
 					if (filter === "idle" && session.working === true) return false;
+					if (filter === "unread" && readMarks.get(session.id)?.unread !== true) return false;
+					if (filter === "failed") {
+						const mark = readMarks.get(session.id);
+						if (mark?.unread !== true || mark?.failed !== true) return false;
+					}
 					if (!q) return true;
 					const title = (session.title ?? "").toLowerCase();
 					const ownerName = (session.ownerName ?? "").toLowerCase();
@@ -544,7 +653,8 @@ export function MobileSplitSidebar({
 				}
 			}
 
-			const includeOrphans = laneFilter !== "workbench" && filter !== "working";
+			const includeOrphans =
+				laneFilter !== "workbench" && filter !== "working" && filter !== "unread" && filter !== "failed";
 			const orphans = includeOrphans
 				? orphanIdentities(laneIdentities, sessions).filter(
 						identity => !q || identity.name.toLowerCase().includes(q),
@@ -568,7 +678,7 @@ export function MobileSplitSidebar({
 					unstartedBots.length +
 					unstartedGroups.length,
 			};
-		}, [sessions, laneIdentities, laneFilter, filter, query, hostRowName, pinnedIds]);
+		}, [sessions, laneIdentities, laneFilter, filter, query, hostRowName, pinnedIds, readMarks]);
 
 	const toggleSearch = (): void => {
 		setSearchOpen(prev => {
@@ -630,6 +740,7 @@ export function MobileSplitSidebar({
 				session={session}
 				active={active}
 				pinned={isPinned(session.id)}
+				read={readMarks.get(session.id)}
 				rowLane={rowLane}
 				isBotOrGroup={isBotOrGroup}
 				displayTitle={displayTitle}
@@ -639,7 +750,16 @@ export function MobileSplitSidebar({
 				forceRenaming={renamingId === session.id}
 				onRenameDone={() => setRenamingId(prev => (prev === session.id ? null : prev))}
 				onSwiped={setSwipedId}
-				onSelect={() => onSelectSession(session.id)}
+				onSelect={() => {
+					void client?.rpc("sessionStatus.mark", { sessionId: session.id, read: true }).catch(() => {});
+					setReadMarks(prev => {
+						if (!prev.get(session.id)?.unread) return prev;
+						const next = new Map(prev);
+						next.set(session.id, { unread: false, failed: false });
+						return next;
+					});
+					onSelectSession(session.id);
+				}}
 				onTogglePin={() => {
 					togglePin(session.id);
 					hapticSemantic("confirm");
@@ -730,6 +850,7 @@ export function MobileSplitSidebar({
 							aria-expanded={filterOpen}
 						>
 							<ListFilter size={15} aria-hidden="true" />
+							{statusCounts.unread > 0 && <span className="ms-top-btn-badge" aria-hidden="true" />}
 						</button>
 						<button
 							type="button"
@@ -762,8 +883,15 @@ export function MobileSplitSidebar({
 						{(
 							[
 								{ id: "all", label: t("shell.splitFilterAll") },
-								{ id: "working", label: t("shell.splitWorkingGroup") },
+								{
+									id: "working",
+									label: `${t("shell.splitWorkingGroup")}${statusCounts.working > 0 ? ` ${statusCounts.working}` : ""}`,
+								},
 								{ id: "idle", label: t("shell.splitIdleGroup") },
+								{
+									id: "unread",
+									label: `${t("shell.sessionStatusUnread")}${statusCounts.unread > 0 ? ` ${statusCounts.unread}` : ""}`,
+								},
 							] as const
 						).map(item => (
 							<button
@@ -772,11 +900,33 @@ export function MobileSplitSidebar({
 								className={filter === item.id ? "ms-filter-chip ms-filter-chip--active" : "ms-filter-chip"}
 								data-split-filter={item.id}
 								aria-pressed={filter === item.id}
-								onClick={() => setFilter(item.id)}
+								onClick={() => setFilter(filter === item.id && item.id !== "all" ? "all" : item.id)}
 							>
 								{item.label}
 							</button>
 						))}
+						{statusCounts.failed > 0 && (
+							<button
+								type="button"
+								className={`ms-filter-chip ms-filter-chip--danger${filter === "failed" ? " ms-filter-chip--active" : ""}`}
+								data-split-filter="failed"
+								aria-pressed={filter === "failed"}
+								onClick={() => setFilter(filter === "failed" ? "all" : "failed")}
+							>
+								{t("shell.sessionStatusFailed")} {statusCounts.failed}
+							</button>
+						)}
+						{statusCounts.unread > 0 && (
+							<button
+								type="button"
+								className="ms-filter-chip ms-filter-chip--mark-all"
+								data-split-mark-all-read=""
+								onClick={markAllRead}
+							>
+								<CheckCheck size={13} aria-hidden="true" />
+								<span>{t("shell.sessionMarkAllRead")}</span>
+							</button>
+						)}
 					</div>
 				)}
 
@@ -812,7 +962,7 @@ export function MobileSplitSidebar({
 				)}
 
 				<div className="ms-session-scroll">
-					<PullToRefresh variant="list" onRefresh={onRefresh}>
+					<PullToRefresh variant="list" onRefresh={handleRefresh}>
 						<div className="ms-session-list">
 							{workingSessions.length > 0 && (
 								<div className="ms-group" data-split-group="working">
@@ -872,9 +1022,27 @@ export function MobileSplitSidebar({
 			<SessionContextMenu
 				session={contextSession}
 				pinned={contextSession ? isPinned(contextSession.id) : false}
+				unread={contextSession ? readMarks.get(contextSession.id)?.unread === true : false}
 				onClose={() => setContextSession(null)}
 				onTogglePin={() => {
 					if (contextSession) togglePin(contextSession.id);
+				}}
+				onToggleRead={() => {
+					if (!contextSession) return;
+					const nextRead = readMarks.get(contextSession.id)?.unread === true;
+					void client
+						?.rpc(
+							"sessionStatus.mark",
+							nextRead
+								? { sessionId: contextSession.id, read: true }
+								: { sessionId: contextSession.id, unread: true },
+						)
+						.catch(() => {});
+					setReadMarks(prev => {
+						const next = new Map(prev);
+						next.set(contextSession.id, { unread: !nextRead, failed: false });
+						return next;
+					});
 				}}
 				onRename={() => {
 					if (contextSession) setRenamingId(contextSession.id);

@@ -109,41 +109,67 @@ export interface ConnectIntentHandlers {
 	openScanner(): void;
 	/** A decoded scan result. */
 	scanResult(link: string): void;
+	/** Cancel an in-flight connection attempt. */
+	cancelConnect?(): void;
+}
+
+const connectIntentNames = [
+	"__musepiPair",
+	"__musepiConnectLink",
+	"__musepiConnectHost",
+	"__musepiSkipConnect",
+	"__musepiReturnToConnect",
+	"__musepiOpenScanner",
+	"__musepiScanResult",
+	"__musepiCancelConnect",
+] as const;
+
+const connectIntentStack: ConnectIntentHandlers[] = [];
+
+function activeConnectIntent(): ConnectIntentHandlers | undefined {
+	return connectIntentStack[connectIntentStack.length - 1];
+}
+
+function installConnectIntentGlobals(): void {
+	const w = window as unknown as Record<string, unknown>;
+	w.__musepiPair = (code: string, host: string): void => activeConnectIntent()?.pair(code, host);
+	w.__musepiConnectLink = (url: string, deviceName: string): void =>
+		activeConnectIntent()?.connectLink(url, deviceName);
+	w.__musepiConnectHost = (id: string): void => activeConnectIntent()?.connectHost(id);
+	w.__musepiSkipConnect = (): void => activeConnectIntent()?.skip();
+	w.__musepiReturnToConnect = (): void => activeConnectIntent()?.returnToGuide();
+	w.__musepiOpenScanner = (): void => activeConnectIntent()?.openScanner();
+	w.__musepiScanResult = (link: string): void => {
+		// A shell can hand back an empty scan; that is a cancelled scan, not a
+		// link to connect to.
+		if (typeof link === "string" && link !== "") activeConnectIntent()?.scanResult(link);
+	};
+	w.__musepiCancelConnect = (): void => activeConnectIntent()?.cancelConnect?.();
+}
+
+function clearConnectIntentGlobals(): void {
+	const w = window as unknown as Record<string, unknown>;
+	for (const name of connectIntentNames) {
+		delete w[name];
+	}
 }
 
 /**
  * Register the shell → page connect intents. Returns the teardown.
  *
- * A shell drives the connect screen from its own native forms, so the handlers
- * are installed on `window` for it to call. Registering them here rather than
- * at each call site keeps one list of names, one teardown, and one capability
- * check — a shell without a connect guide installs nothing.
+ * Uses a handler stack so `App` can hold a persistent fallback handler across
+ * every tab (including the disconnected wide-window welcome overlay where
+ * `ConnectScreen` is not mounted), while `ConnectScreen` pushes its UI-aware
+ * handler on top while mounted. Removing `ConnectScreen`'s handler leaves
+ * `App`'s handler installed instead of deleting the window globals.
  */
 export function onNativeConnectIntent(handlers: ConnectIntentHandlers): () => void {
 	if (!hasConnectGuide()) return () => {};
-	const w = window as unknown as Record<string, unknown>;
-	w.__musepiPair = (code: string, host: string): void => handlers.pair(code, host);
-	w.__musepiConnectLink = (url: string, deviceName: string): void => handlers.connectLink(url, deviceName);
-	w.__musepiConnectHost = (id: string): void => handlers.connectHost(id);
-	w.__musepiSkipConnect = (): void => handlers.skip();
-	w.__musepiReturnToConnect = (): void => handlers.returnToGuide();
-	w.__musepiOpenScanner = (): void => handlers.openScanner();
-	w.__musepiScanResult = (link: string): void => {
-		// A shell can hand back an empty scan; that is a cancelled scan, not a
-		// link to connect to.
-		if (typeof link === "string" && link !== "") handlers.scanResult(link);
-	};
+	if (connectIntentStack.length === 0) installConnectIntentGlobals();
+	connectIntentStack.push(handlers);
 	return () => {
-		for (const name of [
-			"__musepiPair",
-			"__musepiConnectLink",
-			"__musepiConnectHost",
-			"__musepiSkipConnect",
-			"__musepiReturnToConnect",
-			"__musepiOpenScanner",
-			"__musepiScanResult",
-		]) {
-			delete w[name];
-		}
+		const index = connectIntentStack.lastIndexOf(handlers);
+		if (index >= 0) connectIntentStack.splice(index, 1);
+		if (connectIntentStack.length === 0) clearConnectIntentGlobals();
 	};
 }

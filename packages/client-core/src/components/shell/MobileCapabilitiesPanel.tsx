@@ -402,10 +402,17 @@ export function MobileCapabilitiesPanel({
 											: "transparent",
 								}}
 								onClick={() => {
-									void client.rpc("presets.setDefault", { id: preset.id }).then(() => {
-										setDefaultPresetId(preset.id);
-										hapticSemantic("confirm");
-									});
+									setError(null);
+									void client
+										.rpc("presets.setDefault", { id: preset.id })
+										.then(() => {
+											setDefaultPresetId(preset.id);
+											hapticSemantic("confirm");
+										})
+										.catch(err => {
+											setError(err instanceof Error ? err.message : String(err));
+											hapticSemantic("error");
+										});
 								}}
 							>
 								<Wand2 size={15} aria-hidden="true" />
@@ -430,7 +437,17 @@ export function MobileCapabilitiesPanel({
 									type="button"
 									className="ms-action-pill"
 									onClick={() => {
-										void client.rpc("memory.clear", {}).then(() => setMemoryEntries([]));
+										setError(null);
+										void client
+											.rpc("memory.clear", {})
+											.then(() => {
+												setMemoryEntries([]);
+												hapticSemantic("confirm");
+											})
+											.catch(err => {
+												setError(err instanceof Error ? err.message : String(err));
+												hapticSemantic("error");
+											});
 									}}
 								>
 									{t("shell.capClearMemory")}
@@ -448,9 +465,17 @@ export function MobileCapabilitiesPanel({
 										className="ms-action-pill"
 										aria-label={entry.pinned ? t("shell.capUnpin") : t("shell.capPin")}
 										onClick={() => {
+											setError(null);
 											void client
 												.rpc("memory.entryEdit", { op: entry.pinned ? "unpin" : "pin", id: entry.id })
-												.then(() => void loadMode());
+												.then(() => {
+													hapticSemantic("tick");
+													void loadMode();
+												})
+												.catch(err => {
+													setError(err instanceof Error ? err.message : String(err));
+													hapticSemantic("error");
+												});
 										}}
 									>
 										{entry.pinned ? (
@@ -464,9 +489,17 @@ export function MobileCapabilitiesPanel({
 										className="ms-action-pill"
 										aria-label={t("shell.capForget")}
 										onClick={() => {
+											setError(null);
 											void client
 												.rpc("memory.entryEdit", { op: "forget", id: entry.id })
-												.then(() => void loadMode());
+												.then(() => {
+													hapticSemantic("tick");
+													void loadMode();
+												})
+												.catch(err => {
+													setError(err instanceof Error ? err.message : String(err));
+													hapticSemantic("error");
+												});
 										}}
 									>
 										<Trash2 size={13} aria-hidden="true" />
@@ -498,9 +531,17 @@ export function MobileCapabilitiesPanel({
 										type="checkbox"
 										checked={plug.enabled}
 										onChange={e => {
+											setError(null);
 											void client
 												.rpc("plugins.setEnabled", { name: plug.name, enabled: e.target.checked })
-												.then(() => void loadMode());
+												.then(() => {
+													hapticSemantic("confirm");
+													void loadMode();
+												})
+												.catch(err => {
+													setError(err instanceof Error ? err.message : String(err));
+													hapticSemantic("error");
+												});
 										}}
 									/>
 								</label>
@@ -528,9 +569,17 @@ export function MobileCapabilitiesPanel({
 										type="button"
 										className={`ss-status-chip${conn.readOnly ? " ss-status-chip--on" : ""}`}
 										onClick={() => {
+											setError(null);
 											void client
 												.rpc("connectors.setReadOnly", { id: conn.id, readOnly: !conn.readOnly })
-												.then(() => void loadMode());
+												.then(() => {
+													hapticSemantic("tick");
+													void loadMode();
+												})
+												.catch(err => {
+													setError(err instanceof Error ? err.message : String(err));
+													hapticSemantic("error");
+												});
 										}}
 									>
 										{t("shell.capReadOnly")}
@@ -582,6 +631,7 @@ export function MobileCapabilitiesPanel({
 											type="button"
 											className="ms-action-pill"
 											onClick={() => {
+												setError(null);
 												void client
 													.rpc<{ ok?: boolean; error?: string; toolNames?: string[]; tools?: unknown[] }>(
 														"mcp.servers.probe",
@@ -593,6 +643,13 @@ export function MobileCapabilitiesPanel({
 															...prev,
 															[srv.name]: res?.ok ? `OK (${count} tools)` : String(res?.error ?? "ERR"),
 														}));
+														hapticSemantic(res?.ok ? "confirm" : "error");
+													})
+													.catch(err => {
+														const msg = err instanceof Error ? err.message : String(err);
+														setProbeResults(prev => ({ ...prev, [srv.name]: msg }));
+														setError(msg);
+														hapticSemantic("error");
 													});
 											}}
 										>
