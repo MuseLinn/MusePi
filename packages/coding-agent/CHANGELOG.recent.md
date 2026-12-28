@@ -3,22 +3,79 @@
 Generated from `packages/coding-agent/CHANGELOG.musepi.md` (latest 10 releases) by `bun run gen:recent-changelog`.
 Full history: https://muselinn.github.io/MusePi/changelog.html
 
+## [0.9.0] - 2026-12-28
+
+### 新功能
+
+- **多宿主机统一工作台，远程会话与机器人跨主机协作**：侧栏统一管理本机与远程实例，在线实例合并展示、离线实例收起，远程工作区子会话树完整保留；会话、模型与 Bot 操作按所属宿主路由，分屏窗格跟随宿主打开，Bot 列表跨主机聚合并标注所在实例，右键菜单新增「移动到」跨主机转移，分屏拖放与聚焦窗格操作不再错投到本机。
+  - EN: Unified multi-host workbench with cross-host sessions and bots: the sidebar now manages local and remote instances together (online merged, offline collapsed) while preserving remote workspace child-session trees; session, model, and Bot operations route to their owning host, split panes open on the correct host, the Bot list aggregates remote bots with a LivesOn badge, a cross-host Move to menu transfers bots between hosts, and split drop/focus routing no longer lands on the wrong host.
+- **WSL、Docker 与 SSH 远程实例一键部署**：新增 Windows 侧 WSL 隐藏入口与离线部署器、Linux 守护进程打包与分发、SSH 一键安装与部署复用、Docker 权限诊断与反向转发预设，连接探测失败分类更明确，发行版与容器可自动选中，手动启动与自动拉起行为对齐，非 Windows 环境自动隐藏 WSL 入口。
+  - EN: One-click remote deployment for WSL, Docker, and SSH: added the Windows WSL surface with an offline artifact deployer, Linux daemon tarball staging and distribution, one-click SSH install/deploy reuse, Docker permission diagnostics with reverse-forward presets, clearer probe failure labels, automatic default distro/container selection, aligned manual vs automatic start behavior, and automatic hiding of WSL UI off Windows.
+- **本地智能体与内置浏览器子代理接入工作台**：Claude、Codex、OpenCode、Grok 等外部运行时经统一桥接接入工作台与 Bot，工具调用与执行计划实时转发，运行中可转向并逐个取消，桌面端可直接切换外部运行时模型与审批档位，并可调节推理强度、设定默认模型与热切换；新增沙箱内置浏览器子代理，浏览动作带能力边界与受限页面跳转。
+  - EN: Local agents and a built-in browser subagent join the workbench: Claude, Codex, OpenCode, Grok, and other external runtimes connect through one bridge with live tool/plan forwarding, mid-run steering, and per-subagent cancel; the desktop can switch external runtime models and approval modes live, tune reasoning effort, set a default model, and hot-swap models, and a sandboxed built-in browser subagent runs browsing with capability boundaries and restricted navigation.
+- **双模型编排器：规划、执行与审查三段协作**：新增只读规划 + 执行 + 审查的双模型编排闭环，桌面端呈现三段进度与结果，日常任务可一键交给编排器分工完成。
+  - EN: Dual-model orchestrator with planner/executor/reviewer: added a read-only planner + executor + reviewer dual-model loop, with the desktop surfacing all three stages and their results so everyday tasks can be handed to the orchestrator in one click.
+- **会话历史恢复入口**：新增 `history://current` 与归档恢复入口，压缩后的会话可回到原始历史继续工作。
+  - EN: Session history recovery entry points: added `history://current` and archive recovery so compacted sessions can return to their original history and continue.
+- **[移动端] Android 本地 Linux 运行时、OAuth 多账号与同步**：内置 PRoot + Ubuntu 24.04 本地运行时镜像，WebView 启动更快；新增 OAuth 登录、本地多账号与连接测试，加密同步界面与已读标记、连接意图跨端同步，底部导航形态动画与设置转场更顺滑，发布包签名加固并补齐分享入口。
+  - EN: Android local Linux runtime, OAuth multi-account, and sync: bundled a PRoot + Ubuntu 24.04 local runtime with faster WebView startup, OAuth sign-in with local multi-account and connection tests, encrypted Sync UI with read marks and connect intents synced across devices, smoother morph navigation and settings transitions, a hardened signed release build (R8), and share-intent support.
+- **[鸿蒙] 鸿蒙本地运行时与沉浸式玻璃界面**：内置 Linux 虚拟运行时提供本机执行环境，OAuth 登录、多账号与加密同步界面齐备；界面升级为沉浸材质玻璃表头、悬浮输入区与模型/思考选择器、会话状态与已读对齐、Agent 能力中心与独立同步页，与桌面 exact-origin 桥接和项目安全门对齐，原生控件与转场过渡到最新系统规范。
+  - EN: HarmonyOS local runtime and immersive glass UI: a built-in Linux VM provides on-device execution, with OAuth sign-in, multi-account, and encrypted Sync UI; the interface moves to immersive-material glass headers, a floating composer with model/thinking pickers, session status and read-state parity, an Agent Capabilities hub with a dedicated Sync page, an exact-origin bridge aligned with the desktop project security gate, and native controls/transitions upgraded to the latest system guidance.
+- **Bot 工作面与本地引擎绑定，复制对话框保留编辑内容**：新增与归属正交的「在何处工作」工作面并按宿主自动默认，创建 Bot 时可绑定本地引擎；复制 Bot 对话框在父级轮询刷新时不再清空自定义名称与拷贝范围勾选，关闭重开才重新播种。
+  - EN: Bot work surface, local engine binding, and a duplicate dialog that preserves edits: added an orthogonal Works-on placement with host-aware defaults and local-engine binding at creation, and the duplicate dialog no longer wipes a custom name or copy-scope toggles when the parent polls with fresh references — it re-seeds only on reopen or target change.
+- **插件更新检测与同源一键升级**：插件列表可检测 npm 与 Git 来源的新版本并就地同源升级，详情页签展示变化，更新器支持双通道提示；本地目录安装改为复制而非链接，插件图标改用官方品牌矢量渲染。
+  - EN: Plugin update detection with same-source one-click upgrade: the plugin list detects newer npm/Git releases and upgrades in place from the same source, detail tabs summarize changes, and the updater surfaces dual-feed hints; local directory installs now copy instead of link, and plugin icons render official brand vectors.
+- **智能体选择器、技能与侧问分叉**：工作台新增智能体选择器与面包屑分屏，技能侧边栏可视化管理，侧问与会话分叉进入对话流，模型中心统一入口，欢迎页引导与 Agent 下拉体验重整。
+  - EN: Agent picker, skills, side questions, and fork: the workbench gains an agent picker with breadcrumb split, a visual skills rail, side questions and session fork in the transcript, a unified models hub, and reworked welcome guidance and agent dropdowns.
+- **工作台分屏视图恢复与窗格拖拽**：分屏组可恢复并支持拖拽预览，样式与右侧停靠同步，分屏中展示图片栈；右栏面板间距与锚点整理，忙碌编辑器跨欢迎页与会话页复用，输入区不再随场景切换重建。
+  - EN: Split-view restore and pane drag preview: split groups restore with drag previews, synced styling and right-dock behavior, and an image stack in split view; right-rail panel spacing/anchors are tidied, and the busy editor is shared across welcome and session skins instead of rebuilding per scene.
+- **守护进程单端口健康检查与加密同步服务**：守护进程提供单端口 `/health` 与绑定守卫，端到端加密同步服务落盘，远程连接凭据与令牌脱敏，版本偏差在连接时显式提示。
+  - EN: Single-port daemon health endpoint and encrypted sync: the daemon serves a single-port `/health` with a bind guard, an end-to-end encrypted SyncService persists locally, remote credentials and tokens are redacted, and version skew is surfaced explicitly on connect.
+
+### 改进
+
+- **长会话更流畅：转录增量刷新与按需加载**：转录映射按结构版本复用、工具输出帧合并为窗口最新快照、会话路径查找缓存，xterm 与 OpenTelemetry 延迟加载，关闭的活动区间延迟挂载，Monaco 样式与宠物资源压缩，CSS 按需加载，重复绑定不再重复挂载。
+  - EN: Smoother long sessions with incremental refresh and on-demand loading: transcript topology maps reuse the structure revision, tool-output frames coalesce to the latest snapshot, session path lookups are cached, xterm and OpenTelemetry load lazily, closed activity spans mount lazily, Monaco CSS and pets are compressed, stylesheets load on demand, and duplicate bindings no longer double-mount.
+- **对话呈现更清晰：回合轨迹与统一折叠分类**：意图优先的工具行与瀑布式回合轨迹，工作台与 Bot 模式统一折叠分类，隐藏已完成折叠的同级项，图片成为可点击胶囊并可全屏预览，标注面板全屏不透明，图谱与代码卡片边框阴影精修。
+  - EN: Clearer transcripts with turn traces and unified folding: intent-first tool rows with a waterfall turn trace, one fold classification across workbench and Bot modes, hidden succeeded fold siblings, clickable image chips with fullscreen preview, an opaque maximized annotation panel, and refined graph/code-card borders and shadows.
+- **侧栏会话与写入状态更可信**：远程子会话树完整保留，待写覆盖层与行状态优先级明确，列表深度封顶，欢迎页与工程选择引导补齐，本机与远程界面偏好互不串扰。
+  - EN: More trustworthy sidebar sessions and write states: remote child-session trees are preserved, the pending-write overlay and row-state precedence are explicit, list depth is capped, welcome/project guidance is completed, and local vs remote UI preferences no longer cross-contaminate.
+- **全端搜索统一，欢迎页更紧凑**：桌面、移动与鸿蒙共用智能体优先搜索，欢迎页以紧凑构图呈现，Hero 与卡片几何统一，壁纸与桌宠加载零闪烁。
+  - EN: Unified cross-device search and a tighter welcome screen: desktop, mobile, and HarmonyOS share agent-first search, the welcome screen uses a compact composition with unified hero/card geometry, and wallpaper/pet loading is zero-flash.
+- **动效跟手，发送动画更连续**：弹簧动效原语完善，发送与图片飞行改用 WAAPI FLIP 连续动画，稠密行跳过 SVG 玻璃滤镜，下拉选择器与形态切换过渡统一。
+  - EN: Snappier motion with continuous send animation: spring-motion primitives refined, send/image flights use WAAPI FLIP for continuous motion, dense rows skip SVG glass filters, and combobox/morph transitions are unified.
+- **启动更快、包体更轻**：移除数百条无引用样式与孤儿模块，回收数十个无消费者客户端导出，移动端剔除桌面专属资源进一步裁剪启动块，本地代理与会话请求流与 React 解耦。
+  - EN: Faster startup and a lighter bundle: pruned hundreds of unreferenced CSS rules and orphan modules, retired dozens of consumer-less client exports, trimmed desktop-only assets from the mobile boot chunk, and decoupled local-agent/session/request streams from React.
+- **会话切换记住位置**：切换会话或项目时保留转录滚动锚点，用量页脚保持单行，温暖切换保留上一个实时存储，过期状态不再回写覆盖。
+  - EN: Session switching remembers your place: transcript scroll anchors survive session/project switches, the usage footer stays on one line, warm switches retain the previous live store, and stale statuses no longer overwrite fresh ones.
+- **Bot 头像选择器更快**：头像按家族分签展示、静态 SVG 缩略与乐观更新，选择与预览不再卡顿。
+  - EN: Faster Bot avatar picker: avatars are grouped by family tabs with static SVG thumbnails and optimistic updates, so picking and previewing no longer stutters.
+- **官方品牌图标与插件文件查看器**：插件图标改用官方版本矢量，插件可声明建议提示与文件查看器，左栏插件在轻量轮询后不再消失。
+  - EN: Official brand icons and plugin file viewers: plugin icons use official brand vectors, plugins can declare suggested prompts and file viewers, and left-rail plugins no longer vanish after lightweight polls.
+
+### 修复
+
+- **远程连接与多宿主机细节修复**：修复实例徽章与备用迁移目标、分屏投递错宿主、空模型守卫误关连接、本地外壳状态与远程状态串扰、主持就绪误报，模型探测限时收紧，空状态池切换即时生效。
+  - EN: Remote connection and multi-host polish fixes: corrected host badges and standby migration targets, split deliveries landing on the wrong host, empty-model guards closing connections, local-shell vs remote state crosstalk, and premature host-ready signals, with tighter model-probe timeouts and instant empty-pool switching.
+- **WSL 启动、令牌与部署修复**：守护进程启动改单飞防并发，WSL 令牌从内存读取不落盘日志，登录 shell 参数不再被吞，发行版改名自动跟随，手动启动与自动拉起一致，远程插件产物转发补齐。
+  - EN: WSL startup, token, and deployment fixes: daemon start is single-flight, the WSL token is read in memory instead of logged, login-shell arguments survive, renamed distros are followed automatically, manual vs automatic start paths agree, and remapped plugin artifacts forward correctly.
+- **对话不中断：泄漏、滚动与陈旧状态**：修复 ChatView 卸载泄漏与滚动恢复漂移、远程会话误关空模型横幅、专注分屏与远程菜单路由错位、已暂停状态被陈旧快照覆盖。
+  - EN: Uninterrupted conversations: fixed ChatView unmount leaks and scroll-restore drift, empty-model banners wrongly closing in remote sessions, focused-split and remote-menu routing to the wrong host, and stale snapshots overwriting paused status.
+- **本地代理命令与浏览器能力边界修复**：公网页面限制在标签跳转时生效，主世界执行受限，Bot 通道浏览器工具保持受限，命令发送点击处理器修复，行内代码转义不再吞字符。
+  - EN: Local-agent command and browser capability-boundary fixes: the public-page restriction is enforced in tab navigation, main-world execution is restricted, browser tools stay restricted in Bot lanes, the shell send click handler is fixed, and inline-code escaping no longer swallows characters.
+- **Markdown 与图表渲染安全净化**：对话 Markdown 的 HTML 与 Mermaid SVG 输出经净化后才渲染，脚本与危险 URL 不再进入 DOM。
+  - EN: Markdown and diagram rendering sanitization: dialogue Markdown HTML and Mermaid SVG output are sanitized before rendering so scripts and dangerous URLs never reach the DOM.
+- **[移动端] 移动端守护进程契约与连接修复**：移动端与守护进程的会话契约对齐，实时镜像按能力门控，openEuler 直连改用 ws 与凭据持久化，启动引导与同步卡片落位修复。
+  - EN: Mobile daemon contract and connection fixes: mobile session contracts align with the daemon, the composer live mirror is capability-gated, openEuler links use ws with persisted credentials, and boot/sync card placement is corrected.
+- **界面细节修复：输入区、转录与文件工作区**：修复输入框、转录、文件工作区与统计胶囊的细节问题，顾问建议揭示与欢迎统计胶囊变形统一，高级设置展开改用平滑揭示动画，Bot 表情、开场统计与默认思考档位表现回归修正。
+  - EN: Interface detail fixes across composer, transcript, and file workspace: polished composer, transcript, file-workspace, and stats-pill details, unified the advisor reveal and welcome stats pill morph, switched the advanced-settings disclosure to smooth Reveal motion, and corrected Bot reactions, opening stats, and default thinking level behavior.
+
 ## [0.8.6] - 2026-12-25
 
 ### 修复
 
 - **Bot 会话归属持久化与防泄漏，修复 npm 发布插件编译冲突，正式版更新日志按正式版区间汇总**：将 Bot/群聊的 `kind` 与 `owner` 写入会话 JSONL 头并在重建缓存后从身份指针与工作目录自动恢复（含冷启动激活自愈），杜绝会话泄漏为工作台隐式项目或误触发重复开场白，并补充 Bot 开场白防复读指令提示；修复 `npm-publish` 打包 `@musepi/pi-coding-agent` 时的 `TS5055` 声明文件覆写冲突；正式版发布页、OTA 摘要与软件内「新功能」面板自动汇总上一个正式版以来的全部测试版变更（去重并保留最新措辞），测试版继续保持增量展示。
   - EN: Persist Bot/group session ownership in JSONL headers with cold-activation recovery, fix npm publish `TS5055` plugin build collision, and roll up stable release notes & in-app changelogs across preceding betas: write `kind`/`owner` into JSONL session headers, recover legacy sessions from bot/group identity pointers and workspaces (including cold activation self-healing) to prevent Workbench implicit-project leaks and duplicate opening greetings, and add anti-echo guidance to `botOpeningKickoff()`; run `build:plugins` prior to declaration emission and skip rebuilding inside `bun pm pack` via `MUSEPI_PUBLISH_PACK=1` to eliminate `TS5055`; and roll up preceding `-beta.N` sections into stable release notes, OTA summaries, contributor base tags, and startup What's New while keeping betas incremental.
-
-## [0.8.5] - 2026-12-24
-
-### 修复
-
-- **图像与视频生成设置页卡片与控件修复**：修复 `<Card>` 样式加载顺序导致卡片内边距归零、顶部横幅追光边框与装饰光斑伪元素冲突错位、工具栏添加/收起按钮图标缺失、筛选分段控件文字被截断等问题；同时为 API Key 输入框补充显隐切换、将未配置供应商从默认回退顺序列表中折叠，并收紧 `Button` 图标属性类型以在编译期拦截无效图标名。
-  - EN: Fix media provider settings cards and controls: fix `<Card>` padding cascade collisions, separate hero banner decorative orbs from `.gui-edge-glow` pointer-light border pseudo-elements, fix missing add/collapse button icons and `Segmented` filter label truncation, add API key visibility toggles, collapse unconfigured providers in the fallback order by default, and tighten `Button` icon prop types to reject invalid icon names at compile time.
-
-- **实例管理弹窗布局修复与连接体验升级**：修复 WSL 探测状态文本挤压卡片导致单字竖排的布局崩溃，新增「直连地址」传输卡片并改为 2×2 卡片网格，修复 SSH 主机能力探测在解析后无限重触发的问题，缩短本地 WSL 与 Docker 探测超时并支持默认发行版/容器自动选中；非直连方式将高级连接字段收进可折叠区，避免提交按钮被挤出弹窗，并弱化本机实例下页脚的断开按钮视觉警告。
-  - EN: Fix instance manager layout and upgrade connection UX: fix WSL status text crushing transport cards into vertical single-character wrapping, add a Direct URL transport card in a balanced 2×2 grid, fix an infinite SSH capability-probe loop, shorten local WSL and Docker probe timeouts with automatic default distro/container selection, move secondary fields behind a progressive disclosure for forwarded transports so submit actions stay in view, and keep the local disconnect footer button visually quiet.
 
 ## [0.8.5-beta.5] - 2026-12-24
 
@@ -146,6 +203,15 @@ Full history: https://muselinn.github.io/MusePi/changelog.html
 - **发布说明、更新弹窗与新功能面板渲染优化**：`localizeUpdateNotes` 与 `localizeChangelogMarkdown` 统一处理 CRLF 换行、HTML 注释、多余空行与历史英文小节标题（双向中英文投影），并支持多行 `- EN:` 条目提升；更新提示、更新弹窗与「新功能」面板去除重复的 `## [version]` 标题，展开当前版本详情时不再重复渲染旧版本历史。
   - EN: Release notes, update dialog, and What's New polish: unified CRLF normalization, HTML comment stripping, blank-line collapsing, bidirectional English/Chinese category headings, and multi-line `- EN:` promotion across `localizeUpdateNotes` and `localizeChangelogMarkdown`; stripped duplicate `## [version]` headers from update toasts, dialogs, and What's New panels, and stopped duplicating older versions inside the current version's expanded log.
 
+## [0.8.5] - 2026-12-24
+
+### 修复
+
+- **图像与视频生成设置页卡片与控件修复**：修复 `<Card>` 样式加载顺序导致卡片内边距归零、顶部横幅追光边框与装饰光斑伪元素冲突错位、工具栏添加/收起按钮图标缺失、筛选分段控件文字被截断等问题；同时为 API Key 输入框补充显隐切换、将未配置供应商从默认回退顺序列表中折叠，并收紧 `Button` 图标属性类型以在编译期拦截无效图标名。
+  - EN: Fix media provider settings cards and controls: fix `<Card>` padding cascade collisions, separate hero banner decorative orbs from `.gui-edge-glow` pointer-light border pseudo-elements, fix missing add/collapse button icons and `Segmented` filter label truncation, add API key visibility toggles, collapse unconfigured providers in the fallback order by default, and tighten `Button` icon prop types to reject invalid icon names at compile time.
+- **实例管理弹窗布局修复与连接体验升级**：修复 WSL 探测状态文本挤压卡片导致单字竖排的布局崩溃，新增「直连地址」传输卡片并改为 2×2 卡片网格，修复 SSH 主机能力探测在解析后无限重触发的问题，缩短本地 WSL 与 Docker 探测超时并支持默认发行版/容器自动选中；非直连方式将高级连接字段收进可折叠区，避免提交按钮被挤出弹窗，并弱化本机实例下页脚的断开按钮视觉警告。
+  - EN: Fix instance manager layout and upgrade connection UX: fix WSL status text crushing transport cards into vertical single-character wrapping, add a Direct URL transport card in a balanced 2×2 grid, fix an infinite SSH capability-probe loop, shorten local WSL and Docker probe timeouts with automatic default distro/container selection, move secondary fields behind a progressive disclosure for forwarded transports so submit actions stay in view, and keep the local disconnect footer button visually quiet.
+
 ## [0.8.4-beta.1] - 2026-12-23
 
 ### 新功能
@@ -180,17 +246,3 @@ Full history: https://muselinn.github.io/MusePi/changelog.html
 
 - **伙伴动画、CI 门禁、插件多语言与官网静态文案**：补齐伙伴 bob 顶点守恒拉伸与受 `obsidian-prism` 启发的 3 阶段眨眼/双击眨眼辅助函数 `blinkStageAt`；修复 `DaemonServer` 可选 host hook 空指针防护、`ui-settings-project` 多语言 `meta` 与类型、`bun.lock` catalog 同步，更新 `agent-island-pods` 与 `appearance-hero` 陈旧断言；同步清理官网 `faq.a3` 静态 HTML 回退文案并移除 `#faq-q4` 下载统计说明。
   - EN: Companion motion, CI gates, plugin locales, and static landing copy: added volume-conserving top-of-bob stretch and an `obsidian-prism`-inspired 3-stage `blinkStageAt` helper with periodic double-blinks; fixed `DaemonServer` optional host-hook guards, `ui-settings-project` locale `meta` and typing, and `bun.lock` catalog sync; updated drifted `agent-island-pods` and `appearance-hero` assertions; aligned static `faq.a3` fallback copy and removed `#faq-q4`.
-
-## [0.8.3-beta.4] - 2026-12-22
-
-### 新功能
-
-- **项目级扩展管理、Token 预算与双向深链**：新增项目设置页（多工作区目录、分层扩展覆写开关 `builtin < global < repo < local`、确定性 Token 预算仪表盘与超限降级/排除）、`client_introspect` 只读自省工具、受控 `app://` / `file://` 深链注册表与聊天内 `<action-card>` / `<plugin-card>` 卡片；变更会原地热刷新对应项目活跃会话的系统提示词且项目间隔离，写操作经 HITL 交由用户在 UI 确认。
-  - EN: Project-scoped extension management, token budgets, and bidirectional deep links: added the Project Settings page (multi-root folders, layered `builtin < global < repo < local` overrides, deterministic token budget dashboard with over-budget demotion/exclusion), the read-only `client_introspect` tool, a validated `app://` / `file://` deep-link registry, and inline `<action-card>` / `<plugin-card>` transcript cards; changes hot-refresh only the matching project's active sessions, and state changes remain user-confirmed in the UI.
-- **GitHub Actions Runner 与 OIDC App Broker**：新增 `musepi github run/install/broker` 与 `.github/workflows/musepi.yml`，支持在 Issue / PR 评论中通过 `@musepi` / `/musepi` 触发自动化任务，默认 GitHub App slug 对齐 `musepibot` 并直接从仓库检出执行。
-  - EN: GitHub Actions runner and OIDC App broker: added `musepi github run/install/broker` and `.github/workflows/musepi.yml` to trigger runs via `@musepi` / `/musepi` in Issue / PR comments, aligned the default GitHub App slug to `musepibot`, and ran the repository workflow directly from checkout.
-
-### 修复
-
-- **Windows 安装包冒烟与 beta.3 回归修复**：合入 PR #64（`fix/windows-installer-smoke-and-ci`），修复 Windows 安装器冒烟、桌面/客户端回归测试、文档配对与安装锁文件约束。
-  - EN: Windows installer smoke and beta.3 regression fixes: merged PR #64 (`fix/windows-installer-smoke-and-ci`), fixing the Windows installer smoke test, desktop/client regression tests, docs pairing, and install lockfile pins.

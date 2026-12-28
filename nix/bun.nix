@@ -5352,9 +5352,11 @@
     hash = "sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==";
   };
   "musepi-android-emulator" = copyPathToStore ../packages/coding-agent/src/plugins/capabilities/android-emulator;
+  "musepi-blender" = copyPathToStore ../packages/coding-agent/src/plugins/capabilities/blender;
   "musepi-board" = copyPathToStore ../packages/coding-agent/src/plugins/media/board;
   "musepi-browser" = copyPathToStore ../packages/coding-agent/src/plugins/web/browser;
   "musepi-builtin-themes" = copyPathToStore ../packages/coding-agent/src/plugins/style/builtin-themes;
+  "musepi-cad-simulation" = copyPathToStore ../packages/coding-agent/src/plugins/capabilities/cad-simulation;
   "musepi-collab-devices" = copyPathToStore ../packages/coding-agent/src/plugins/runtime/collab-devices;
   "musepi-compaction-summary" = copyPathToStore ../packages/coding-agent/src/plugins/workspace/compaction-summary;
   "musepi-compaction-tiers" = copyPathToStore ../packages/coding-agent/src/plugins/workspace/compaction-tiers;
