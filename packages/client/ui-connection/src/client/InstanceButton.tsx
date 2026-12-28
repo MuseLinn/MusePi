@@ -49,6 +49,7 @@ function probeHostReachable(url: string): Promise<boolean> {
 export function InstanceButton({
 	rpc,
 	connected,
+	connecting = false,
 	daemonUrl,
 	hosts,
 	activeTargetId,
@@ -56,6 +57,7 @@ export function InstanceButton({
 	onSwitchHost,
 	onRemoveHost,
 	onReconnect,
+	onRestartDaemon,
 	onOpenManager,
 	onOpenRemoteAccess,
 	onOpenDisclaimer,
@@ -67,6 +69,8 @@ export function InstanceButton({
 }: {
 	rpc: RpcClient | null;
 	connected: boolean;
+	/** True while the active instance (local or remote target) is handshaking/probing. */
+	connecting?: boolean;
 	daemonUrl: string;
 	hosts: RemoteHost[];
 	activeTargetId?: string | null;
@@ -74,6 +78,8 @@ export function InstanceButton({
 	onSwitchHost(host: RemoteHost | null): void;
 	onRemoveHost(id: string): void;
 	onReconnect(): void;
+	/** Optional override for restarting the currently active daemon. */
+	onRestartDaemon?(): void;
 	onOpenManager(): void;
 	onOpenRemoteAccess?(): void;
 	onOpenDisclaimer(): void;
@@ -92,16 +98,25 @@ export function InstanceButton({
 	const [appUpdateAvailable, setAppUpdateAvailable] = useState(false);
 	const [daemonLatency, setDaemonLatency] = useState<number | null>(null);
 	const [metaLoading, setMetaLoading] = useState(false);
+	const metaSeqRef = useRef(0);
 	const refreshMeta = useCallback((): void => {
-		if (!rpc) return;
+		const seq = ++metaSeqRef.current;
+		if (!rpc) {
+			setMetaLoading(false);
+			setDaemonLatency(null);
+			return;
+		}
 		setMetaLoading(true);
 		const t0 = performance.now();
-		void Promise.all([
+		const boundedMeta = Promise.race([
 			rpc.request<{ version?: string; musepiVersion?: string | null }>("system.meta"),
-			getShellVersion(),
-			checkAppUpdates().catch(() => null),
-		])
+			new Promise<never>((_, reject) => {
+				setTimeout(() => reject(new Error("system.meta timed out")), 5000);
+			}),
+		]);
+		void Promise.all([boundedMeta, getShellVersion(), checkAppUpdates().catch(() => null)])
 			.then(([meta, appVersion, update]) => {
+				if (metaSeqRef.current !== seq) return;
 				const projected = projectRuntimeVersions({ appVersion, meta, update });
 				setDisplayVersion(projected.displayVersion);
 				setLatestVersion(projected.latestVersion);
@@ -109,9 +124,12 @@ export function InstanceButton({
 				setDaemonLatency(Math.max(0, Math.round(performance.now() - t0)));
 			})
 			.catch(() => {
+				if (metaSeqRef.current !== seq) return;
 				setDaemonLatency(null);
 			})
-			.finally(() => setMetaLoading(false));
+			.finally(() => {
+				if (metaSeqRef.current === seq) setMetaLoading(false);
+			});
 	}, [rpc]);
 	useEffect(() => {
 		if (open) refreshMeta();
@@ -194,18 +212,23 @@ export function InstanceButton({
 						</div>
 					</>
 				)}
-				<button
-					type="button"
-					className="gui-instance-refresh"
-					aria-label={t("settings.refresh")}
-					title={t("settings.refresh")}
-					onClick={refreshMeta}
-				>
-					<Icon
-						name={metaLoading ? "loader-4" : "refresh"}
-						className={`h-3.5 w-3.5${metaLoading ? " animate-spin" : ""}`}
-					/>
-				</button>
+				{/* Only bind the local-row refresh spinner when Local IS the active
+				 *  instance; when inspecting a remote/WSL target, spinning on the
+				 *  local row falsely makes the local daemon look stuck/disconnected. */}
+				{!activeHost && (
+					<button
+						type="button"
+						className="gui-instance-refresh"
+						aria-label={t("settings.refresh")}
+						title={t("settings.refresh")}
+						onClick={refreshMeta}
+					>
+						<Icon
+							name={metaLoading ? "loader-4" : "refresh"}
+							className={`h-3.5 w-3.5${metaLoading ? " animate-spin" : ""}`}
+						/>
+					</button>
+				)}
 			</div>
 			<Disclosure
 				className="gui-instance-diag"
@@ -296,11 +319,11 @@ export function InstanceButton({
 										onSwitchHost(h);
 									}}
 								>
-									{switchingTargetId === h.id ? (
+									{switchingTargetId === h.id || (active && connecting && !connected) ? (
 										<Icon name="loader-4" className="h-3 w-3 shrink-0 animate-spin" />
 									) : (
 										<span
-											className={`h-2 w-2 shrink-0 rounded-full ${active ? "bg-[var(--color-success)]" : hostReach[h.id] === true ? "bg-[var(--color-warning)]" : "bg-[var(--color-text-faint)]"}`}
+											className={`h-2 w-2 shrink-0 rounded-full ${active ? (connected ? "bg-[var(--color-success)]" : "bg-[var(--color-danger)]") : hostReach[h.id] === true ? "bg-[var(--color-warning)]" : "bg-[var(--color-text-faint)]"}`}
 										/>
 									)}
 									<span className="min-w-0 flex-1">
@@ -408,23 +431,28 @@ export function InstanceButton({
 			 * or quitting the app must never sit one slip away from a host row. */}
 			<div className="gui-instance-danger" data-instance-danger="">
 				<div className="gui-instance-section-label">{t("settings.instanceProcessActions")}</div>
-				<button
-					type="button"
-					className="gui-view-opt"
-					data-instance-process-action="restart-daemon"
-					title={t("general.restartDaemonDescription")}
-					onClick={() => {
-						setOpen(false);
-						// Kill + respawn the daemon on the same port: sessions persist
-						// and reconnect. Recovery affordance when the daemon is stuck
-						// or predates this GUI — the version gate only fires at boot.
-						const port = Number.parseInt(new URL(daemonUrl).port, 10);
-						if (Number.isFinite(port) && port > 0) void restartDaemon(port).catch(() => {});
-					}}
-				>
-					<Icon name="refresh" className="h-3.5 w-3.5" />
-					<span>{t("general.restartDaemon")}</span>
-				</button>
+				{(!activeHost || onRestartDaemon) && (
+					<button
+						type="button"
+						className="gui-view-opt"
+						data-instance-process-action="restart-daemon"
+						title={t("general.restartDaemonDescription")}
+						onClick={() => {
+							setOpen(false);
+							if (onRestartDaemon) {
+								onRestartDaemon();
+								return;
+							}
+							// Kill + respawn the local daemon on the same port: sessions persist
+							// and reconnect. Never run local port-kill against a remote/WSL endpoint.
+							const port = Number.parseInt(new URL(daemonUrl).port, 10);
+							if (Number.isFinite(port) && port > 0) void restartDaemon(port).catch(() => {});
+						}}
+					>
+						<Icon name="refresh" className="h-3.5 w-3.5" />
+						<span>{t("general.restartDaemon")}</span>
+					</button>
+				)}
 				<button
 					type="button"
 					className="gui-view-opt"
@@ -448,7 +476,7 @@ export function InstanceButton({
 				type="button"
 				ref={btnRef}
 				data-header-trigger={compact ? undefined : "instance"}
-				className={`${compact ? "gui-instance-btn gui-rail-btn" : "gui-instance-btn"}${connected ? "" : " gui-instance-btn--offline"}`}
+				className={`${compact ? "gui-instance-btn gui-rail-btn" : "gui-instance-btn"}${connected || connecting ? "" : " gui-instance-btn--offline"}`}
 				title={`${t("general.instanceInfo")} · ${currentLabel}`}
 				aria-label={`${t("general.instanceInfo")} · ${currentLabel}`}
 				aria-haspopup="menu"
@@ -456,7 +484,7 @@ export function InstanceButton({
 				onClick={() => setOpen(v => !v)}
 			>
 				<span
-					className={`h-2 w-2 shrink-0 rounded-full ${connected ? "bg-[var(--color-success)]" : "bg-[var(--color-danger)]"}`}
+					className={`h-2 w-2 shrink-0 rounded-full ${connected ? "bg-[var(--color-success)]" : connecting ? "bg-[var(--color-warning)] animate-pulse" : "bg-[var(--color-danger)]"}`}
 				/>
 				{/* The instance the shell is talking to, by name — 「本地」only when
 				 * no stored row matches the live endpoint. Compact (rail) keeps

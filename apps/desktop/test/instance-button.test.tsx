@@ -99,6 +99,7 @@ function makeCalls(): Calls {
 function renderPill(
 	overrides: {
 		connected?: boolean;
+		connecting?: boolean;
 		daemonUrl?: string;
 		hosts?: RemoteHost[];
 		activeTargetId?: string | null;
@@ -121,6 +122,7 @@ function renderPill(
 			<InstanceButton
 				rpc={rpc}
 				connected={overrides.connected ?? true}
+				connecting={overrides.connecting}
 				daemonUrl={overrides.daemonUrl ?? "ws://127.0.0.1:8300"}
 				hosts={overrides.hosts ?? HOSTS}
 				activeTargetId={overrides.activeTargetId}
@@ -736,5 +738,45 @@ describe("activeTargetId tie-breaking and switching back to local", () => {
 		await act(async () => localBtn?.click());
 		await settleMenuExit();
 		expect(calls.switchHost).toEqual([null]);
+	});
+
+	test("connecting remote target shows amber pulse in header, spinner in row, no local refresh spinner, and hides local restart", async () => {
+		const wslHosts: RemoteHost[] = [{ id: "wsl-1", label: "WSL", url: "ws://127.0.0.1:63527" }];
+		const { trigger } = renderPill({
+			hosts: wslHosts,
+			daemonUrl: "ws://127.0.0.1:63527",
+			activeTargetId: "wsl-1",
+			connected: false,
+			connecting: true,
+		});
+		// Header pill is NOT marked offline red while connecting.
+		expect(trigger().className).not.toContain("gui-instance-btn--offline");
+		expect(trigger().innerHTML).toContain("--color-warning");
+		const menu = await openMenu(trigger);
+		// Local daemon row has no refresh button/spinner while viewing WSL.
+		expect(menu.querySelector(".gui-instance-local .gui-instance-refresh")).toBeNull();
+		// Active remote row shows a spinner instead of a misleading green dot.
+		const activeRow = menu.querySelector<HTMLButtonElement>('[data-instance-host="wsl-1"]');
+		expect(activeRow?.innerHTML).toContain("animate-spin");
+		expect(activeRow?.innerHTML).not.toContain("--color-success");
+		// Local restart-daemon action is hidden when viewing a remote instance.
+		expect(menu.querySelector('[data-instance-process-action="restart-daemon"]')).toBeNull();
+	});
+
+	test("offline active remote target shows danger dot in both header and dropdown row", async () => {
+		const wslHosts: RemoteHost[] = [{ id: "wsl-1", label: "WSL", url: "ws://127.0.0.1:63527" }];
+		const { trigger } = renderPill({
+			hosts: wslHosts,
+			daemonUrl: "ws://127.0.0.1:63527",
+			activeTargetId: "wsl-1",
+			connected: false,
+			connecting: false,
+		});
+		expect(trigger().className).toContain("gui-instance-btn--offline");
+		expect(trigger().innerHTML).toContain("--color-danger");
+		const menu = await openMenu(trigger);
+		const activeRow = menu.querySelector<HTMLButtonElement>('[data-instance-host="wsl-1"]');
+		expect(activeRow?.innerHTML).toContain("--color-danger");
+		expect(activeRow?.innerHTML).not.toContain("--color-success");
 	});
 });

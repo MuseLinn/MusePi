@@ -71,6 +71,29 @@ import {
 	verifyWslDistroGuid,
 } from "@musepi/client-core/src/lib/connection/environment-switch";
 import {
+	buildSecondaryHostSections,
+	type CachedHostSession,
+	findProjectBinding,
+	hostIconName,
+	loadMultiHostIndex,
+	loadProjectHostSetups,
+	loadSessionHostMap,
+	type MultiHostIndex,
+	type ProjectHostSetup,
+	type ProjectLocationBinding,
+	pruneMultiHostIndex,
+	resolveVerifiedHostId,
+	type SessionHostMap,
+	saveMultiHostIndex,
+	saveProjectBindings,
+	saveProjectHostSetups,
+	saveSessionHostMap,
+	setSessionHost,
+	upsertHostSnapshot,
+	upsertProjectBinding,
+} from "@musepi/client-core/src/lib/connection/multi-host-sidebar";
+import { NodeConnectionPool, type NodeRpcLike } from "@musepi/client-core/src/lib/connection/node-pool";
+import {
 	applyTargetStatus,
 	dockerTransportOf,
 	type ManagedTargetStatus,
@@ -95,29 +118,6 @@ import {
 	type TargetStatusMap,
 	targetMatchesEndpoint,
 } from "@musepi/client-core/src/lib/connection/target-store";
-import {
-	buildSecondaryHostSections,
-	type CachedHostSession,
-	findProjectBinding,
-	hostIconName,
-	loadMultiHostIndex,
-	loadProjectHostSetups,
-	loadSessionHostMap,
-	type MultiHostIndex,
-	type ProjectHostSetup,
-	type ProjectLocationBinding,
-	pruneMultiHostIndex,
-	resolveVerifiedHostId,
-	saveMultiHostIndex,
-	saveProjectBindings,
-	saveProjectHostSetups,
-	saveSessionHostMap,
-	type SessionHostMap,
-	setSessionHost,
-	upsertHostSnapshot,
-	upsertProjectBinding,
-} from "@musepi/client-core/src/lib/connection/multi-host-sidebar";
-import { NodeConnectionPool, type NodeRpcLike } from "@musepi/client-core/src/lib/connection/node-pool";
 import {
 	type ConnectionTarget,
 	createTarget,
@@ -146,12 +146,12 @@ import {
 } from "@musepi/client-core/src/lib/daemon-version";
 import { deepLinkRegistry, subscribeDeepLink } from "@musepi/client-core/src/lib/deep-link/registry";
 import { invalidateGitStatuses } from "@musepi/client-core/src/lib/git-status-cache";
-import { setLocalAgentsCacheScope } from "@musepi/client-core/src/lib/local-agents-store";
 import {
 	SIDEBAR_WIDTH_DEFAULT_PX,
 	SIDEBAR_WIDTH_MAX_PX,
 	SIDEBAR_WIDTH_MIN_PX,
 } from "@musepi/client-core/src/lib/layout-metrics";
+import { setLocalAgentsCacheScope } from "@musepi/client-core/src/lib/local-agents-store";
 import { watchManagedBrowserBridge } from "@musepi/client-core/src/lib/managed-browser-bridge";
 import {
 	findNotificationHistoryBySource,
@@ -2806,6 +2806,7 @@ function AppInner(): ReactNode {
 	const handleStreamEventRef = useRef<(sourceClient: RpcClient, event: StreamEvent) => void>(() => {});
 	const preparedTargetConnRef = useRef<Map<string, { url: string; token?: string }>>(new Map());
 	const inFlightHostRpcRef = useRef<Map<string, Promise<RpcClient | null>>>(new Map());
+	const targetHostProbeSeqRef = useRef(0);
 	const [targetHostProbe, setTargetHostProbe] = useState<{
 		hostId: string;
 		status: "checking" | "ready" | "no-models" | "error";
@@ -2879,16 +2880,13 @@ function AppInner(): ReactNode {
 			return next;
 		});
 	}, [connTargets]);
-	const updateMultiHostIndex = useCallback(
-		(updater: (current: MultiHostIndex) => MultiHostIndex): void => {
-			setMultiHostIndex(current => {
-				const next = updater(current);
-				if (next !== current) saveMultiHostIndex(localStorage, next);
-				return next;
-			});
-		},
-		[],
-	);
+	const updateMultiHostIndex = useCallback((updater: (current: MultiHostIndex) => MultiHostIndex): void => {
+		setMultiHostIndex(current => {
+			const next = updater(current);
+			if (next !== current) saveMultiHostIndex(localStorage, next);
+			return next;
+		});
+	}, []);
 	const handleActiveProjectsLoaded = useCallback(
 		(projects: WorkspaceProject[], sourceRpc: RpcClient): void => {
 			const ownerId = rpcHostIdRef.current.get(sourceRpc);
@@ -5019,9 +5017,7 @@ function AppInner(): ReactNode {
 					? (nodePoolRef.current?.getClient(activeRemoteHostIdRef.current) as unknown as RpcClient | null)
 					: null;
 				if (sourceClient !== rpcRef.current && sourceClient !== remoteClient) return;
-				const activeHost = selectedIdRef.current
-					? sessionHostMapRef.current[selectedIdRef.current]
-					: undefined;
+				const activeHost = selectedIdRef.current ? sessionHostMapRef.current[selectedIdRef.current] : undefined;
 				const isRemoteActive = Boolean(activeHost && activeHost !== activeTargetIdRef.current);
 				const isForActiveSessionClient = isRemoteActive
 					? sourceClient === remoteClient
@@ -6019,7 +6015,9 @@ function AppInner(): ReactNode {
 		async (
 			target: ConnectionTarget,
 			opts: { onInfo?: (dedupeKey: string, message: string) => void } = {},
-		): Promise<{ ok: true; effectiveTarget: ConnectionTarget; wslToken?: string } | { ok: false; message: string }> => {
+		): Promise<
+			{ ok: true; effectiveTarget: ConnectionTarget; wslToken?: string } | { ok: false; message: string }
+		> => {
 			const bridge = shellBridge();
 			const localRow = connTargetsRef.current.find(row => row.id === LOCAL_TARGET_ID);
 			const localPort = daemonPortOf(localRow?.url ?? localTargetUrl(DEFAULT_PORT));
@@ -6051,7 +6049,10 @@ function AppInner(): ReactNode {
 						const prevDistro = distro;
 						distro = guidRes.distro;
 						effectiveTarget = { ...effectiveTarget, distro };
-						opts.onInfo?.(`wsl-renamed:${target.id}`, t("settings.wslDistroRenamed", { from: prevDistro, to: distro }));
+						opts.onInfo?.(
+							`wsl-renamed:${target.id}`,
+							t("settings.wslDistroRenamed", { from: prevDistro, to: distro }),
+						);
 					}
 				}
 			}
@@ -6060,7 +6061,11 @@ function AppInner(): ReactNode {
 				const probe = await bridge.probeWslMusepi({ distro });
 				const verdict = evaluateWslProbeOutcome(probe, distro);
 				if (!verdict.ok) {
-					if (verdict.reason === "musepi-not-installed" && bridge.getWslArtifactStatus && bridge.deployWslArtifact) {
+					if (
+						verdict.reason === "musepi-not-installed" &&
+						bridge.getWslArtifactStatus &&
+						bridge.deployWslArtifact
+					) {
 						const artifact = await bridge.getWslArtifactStatus({ distro }).catch(() => null);
 						if (artifact?.available) {
 							opts.onInfo?.(`wsl-deploy:${target.id}`, t("settings.wslDeploying"));
@@ -6099,9 +6104,7 @@ function AppInner(): ReactNode {
 				];
 				const free = await bridge?.findFreeLoopbackPort?.(avoid).catch(() => null);
 				port =
-					typeof free === "number" && free > 0
-						? free
-						: suggestForwardedPort(connTargetsRef.current, localPort);
+					typeof free === "number" && free > 0 ? free : suggestForwardedPort(connTargetsRef.current, localPort);
 			}
 			if (port !== daemonPortOf(effectiveTarget.url)) {
 				effectiveTarget = { ...effectiveTarget, url: withReplacedPort(effectiveTarget.url, port) };
@@ -6364,9 +6367,7 @@ function AppInner(): ReactNode {
 				);
 			} catch (failure) {
 				const message = scrubTokenFromText(failure instanceof Error ? failure.message : String(failure));
-				updateMultiHostIndex(current =>
-					upsertHostSnapshot(current, target, { state: "error", error: message }),
-				);
+				updateMultiHostIndex(current => upsertHostSnapshot(current, target, { state: "error", error: message }));
 				pushActionToast({ kind: "error", dedupeKey: `host-sync:${hostId}`, message });
 			}
 		},
@@ -6403,9 +6404,25 @@ function AppInner(): ReactNode {
 		async (hostId: string): Promise<void> => {
 			const target = connTargetsRef.current.find(row => row.id === hostId);
 			if (!target) return;
+			const seq = ++targetHostProbeSeqRef.current;
+			const withTimeout = <T,>(promise: Promise<T>, ms: number, label: string): Promise<T> =>
+				new Promise<T>((resolve, reject) => {
+					const timer = setTimeout(() => reject(new Error(`${label} timed out (${Math.round(ms / 1000)}s)`)), ms);
+					promise.then(
+						value => {
+							clearTimeout(timer);
+							resolve(value);
+						},
+						err => {
+							clearTimeout(timer);
+							reject(err);
+						},
+					);
+				});
 			setTargetHostProbe({ hostId, status: "checking" });
 			try {
-				const client = await ensureHostRpc(target);
+				const client = await withTimeout(ensureHostRpc(target), 25_000, `connect ${target.label}`);
+				if (targetHostProbeSeqRef.current !== seq) return;
 				if (!client) {
 					setTargetHostProbe({
 						hostId,
@@ -6414,11 +6431,16 @@ function AppInner(): ReactNode {
 					});
 					return;
 				}
-				const available = await client.request<unknown>("models.listAvailable", {}).catch(() => []);
+				const available = await withTimeout(
+					client.request<unknown>("models.listAvailable", {}),
+					10_000,
+					"models.listAvailable",
+				);
+				if (targetHostProbeSeqRef.current !== seq) return;
 				const list = Array.isArray(available)
 					? available
 					: Array.isArray((available as { models?: unknown[] } | null)?.models)
-						? ((available as { models: unknown[] }).models)
+						? (available as { models: unknown[] }).models
 						: [];
 				if (list.length === 0) {
 					setTargetHostProbe({ hostId, status: "no-models", modelCount: 0 });
@@ -6426,6 +6448,7 @@ function AppInner(): ReactNode {
 					setTargetHostProbe({ hostId, status: "ready", modelCount: list.length });
 				}
 			} catch (err) {
+				if (targetHostProbeSeqRef.current !== seq) return;
 				setTargetHostProbe({
 					hostId,
 					status: "error",
@@ -6534,11 +6557,7 @@ function AppInner(): ReactNode {
 
 	const resolveTargetRpcForProject = useCallback(
 		async (location: ProjectLocationChoice): Promise<{ rpc: RpcClient; label: string } | null> => {
-			const choice = projectDaemonChoice(
-				location,
-				connTargetsRef.current,
-				chosenTargetIdRef.current,
-			);
+			const choice = projectDaemonChoice(location, connTargetsRef.current, chosenTargetIdRef.current);
 			if (choice.kind === "missing-host" || choice.kind === "unreachable") return null;
 			const target =
 				choice.kind === "switch"
@@ -11211,8 +11230,7 @@ function AppInner(): ReactNode {
 		handleTabDragSplitMove,
 		handleTabDragSplitEnd,
 	};
-	const isPendingRemoteTarget =
-		!store && Boolean(pendingTargetHostId && pendingTargetHostId !== activeTargetId);
+	const isPendingRemoteTarget = !store && Boolean(pendingTargetHostId && pendingTargetHostId !== activeTargetId);
 	const pendingRemoteTargetRpc =
 		isPendingRemoteTarget && pendingTargetHostId && poolStates[pendingTargetHostId] === "open"
 			? ((nodePoolRef.current?.getClient(pendingTargetHostId) as unknown as RpcClient | null) ?? null)
@@ -11230,9 +11248,7 @@ function AppInner(): ReactNode {
 		? (connTargets.find(row => row.id === activeRemoteProbeHostId) ?? null)
 		: null;
 	const showTargetHostBanner =
-		targetHostRow &&
-		targetHostProbe?.hostId === targetHostRow.id &&
-		(!store || targetHostProbe.status !== "ready");
+		targetHostRow && targetHostProbe?.hostId === targetHostRow.id && (!store || targetHostProbe.status !== "ready");
 	const targetHostBanner = showTargetHostBanner ? (
 		<div
 			className="gui-target-host-banner"
@@ -11278,11 +11294,7 @@ function AppInner(): ReactNode {
 				</button>
 			)}
 			{!store && (
-				<button
-					type="button"
-					className="gui-target-host-banner-btn"
-					onClick={() => setPendingTargetHostId(null)}
-				>
+				<button type="button" className="gui-target-host-banner-btn" onClick={() => setPendingTargetHostId(null)}>
 					{t("settings.thisComputer")}
 				</button>
 			)}
@@ -11615,17 +11627,41 @@ function AppInner(): ReactNode {
 			: (effectiveHostId !== null && poolStates[effectiveHostId] === "open") ||
 				(targetHostProbe?.hostId === effectiveHostId &&
 					(targetHostProbe.status === "ready" || targetHostProbe.status === "no-models"));
+	const effectiveHostConnecting =
+		effectiveHostId === activeTargetId
+			? status === "connecting"
+			: Boolean(
+					effectiveHostId &&
+						(poolStates[effectiveHostId] === "connecting" ||
+							(targetHostProbe?.hostId === effectiveHostId && targetHostProbe.status === "checking")),
+				);
+	const effectiveHostUrl =
+		effectiveHostId === activeTargetId
+			? url
+			: (preparedTargetConnRef.current.get(effectiveHostId ?? "")?.url ??
+				connTargets.find(row => row.id === effectiveHostId)?.url ??
+				url);
+	const handleReconnectActiveHost = (): void => {
+		if (effectiveHostId && effectiveHostId !== activeTargetId) {
+			nodePoolRef.current?.disconnect(effectiveHostId);
+			void probeTargetHostModels(effectiveHostId);
+			void refreshSecondaryHost(effectiveHostId);
+			return;
+		}
+		void boot();
+	};
 	const instanceControl = (
 		<InstanceButton
 			rpc={effectiveSessionRpc ?? null}
 			connected={effectiveHostConnected}
-			daemonUrl={url}
+			connecting={effectiveHostConnecting}
+			daemonUrl={effectiveHostUrl}
 			hosts={hosts}
 			activeTargetId={effectiveHostId}
 			switchingTargetId={switchingTargetId}
 			onSwitchHost={switchHost}
 			onRemoveHost={removeHost}
-			onReconnect={() => void boot()}
+			onReconnect={handleReconnectActiveHost}
 			onOpenManager={() => requestRemoteAccess(() => setInstanceManagerOpen(true))}
 			onOpenRemoteAccess={() => openRemoteAccess("workspace")}
 			onOpenDisclaimer={viewRemoteDisclaimer}
@@ -12217,7 +12253,8 @@ function AppInner(): ReactNode {
 													},
 													daemonUrl: url,
 													remoteHosts: hosts,
-													activeTargetId: !store && pendingTargetHostId ? pendingTargetHostId : activeTargetId,
+													activeTargetId:
+														!store && pendingTargetHostId ? pendingTargetHostId : activeTargetId,
 													switchingDeviceId: switchingTargetId,
 													onSwitchDevice: selectComposerDevice,
 													onAddDevice: () => requestRemoteAccess(() => setInstanceManagerOpen(true)),
@@ -13210,11 +13247,7 @@ function AppInner(): ReactNode {
 					onAdoptContainer={adoptContainerForProject}
 					resolveTargetRpc={resolveTargetRpcForProject}
 					onOpenLocationGuide={({ name, location, path: initialPath }) => {
-						const choice = projectDaemonChoice(
-							location,
-							connTargetsRef.current,
-							chosenTargetIdRef.current,
-						);
+						const choice = projectDaemonChoice(location, connTargetsRef.current, chosenTargetIdRef.current);
 						if (choice.kind === "missing-host" || choice.kind === "unreachable") return;
 						const target =
 							choice.kind === "switch"
