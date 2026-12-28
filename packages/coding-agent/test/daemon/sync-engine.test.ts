@@ -13,19 +13,19 @@ import {
 	isSyncEnvelope,
 	parseGitHubSyncTarget,
 	type ScryptCost,
-	sealSyncPayload,
 	SYNC_PASSPHRASE_REF,
 	SYNC_REMOTE_TOKEN_REF,
 	SyncChangedSinceUndoError,
 	SyncConflictError,
+	type SyncDataPort,
 	SyncEngine,
+	type SyncFetch,
 	SyncPlanChangedError,
 	SyncPublicRepoError,
 	SyncSecretStore,
+	sealSyncPayload,
 	unsealSyncPayload,
 	WebDavSyncBackend,
-	type SyncDataPort,
-	type SyncFetch,
 } from "../../src/daemon/sync";
 
 /** Fast scrypt parameters strictly for unit tests (production uses N=131072). */
@@ -113,14 +113,20 @@ function createFakeGitHubServer(opts: { isPrivate?: boolean; emptyRepo?: boolean
 			if (emptyRepo) {
 				return new Response(JSON.stringify({ message: "Git Repository is empty." }), { status: 409 });
 			}
-			return new Response(JSON.stringify({ ref: "refs/heads/main", object: { sha: "commit-head" } }), { status: 200 });
+			return new Response(JSON.stringify({ ref: "refs/heads/main", object: { sha: "commit-head" } }), {
+				status: 200,
+			});
 		}
 		if (url.pathname.startsWith("/repos/alice/musepi-sync/git/blobs/")) {
 			const wantSha = url.pathname.split("/").pop()!;
 			for (const entry of files.values()) {
 				if (entry.sha === wantSha) {
 					return new Response(
-						JSON.stringify({ sha: entry.sha, encoding: "base64", content: Buffer.from(entry.bytes).toString("base64") }),
+						JSON.stringify({
+							sha: entry.sha,
+							encoding: "base64",
+							content: Buffer.from(entry.bytes).toString("base64"),
+						}),
 						{ status: 200 },
 					);
 				}
@@ -130,7 +136,8 @@ function createFakeGitHubServer(opts: { isPrivate?: boolean; emptyRepo?: boolean
 		if (url.pathname.startsWith("/repos/alice/musepi-sync/contents/")) {
 			const relPath = decodeURIComponent(url.pathname.slice("/repos/alice/musepi-sync/contents/".length));
 			if (method === "GET") {
-				if (emptyRepo) return new Response(JSON.stringify({ message: "Git Repository is empty." }), { status: 409 });
+				if (emptyRepo)
+					return new Response(JSON.stringify({ message: "Git Repository is empty." }), { status: 409 });
 				const entry = files.get(relPath);
 				if (!entry) return new Response("Not Found", { status: 404 });
 				if (opts.omitInlineContent) {
@@ -218,11 +225,15 @@ describe("MUSESYNC-1 encryption container", () => {
 		const opened = await unsealSyncPayload<{ hello: string; apiKey: string }>(sealed, PASS_A, TEST_SCRYPT);
 		expect(opened).toEqual({ hello: "world", apiKey: "sk-FAKE-SECRET-123456" });
 
-		await expect(unsealSyncPayload(sealed, PASS_B, TEST_SCRYPT)).rejects.toThrow(/passphrase is incorrect|corrupted/i);
+		await expect(unsealSyncPayload(sealed, PASS_B, TEST_SCRYPT)).rejects.toThrow(
+			/passphrase is incorrect|corrupted/i,
+		);
 
 		const tampered = new Uint8Array(sealed);
 		tampered[15]! ^= 0x01; // flip a salt byte in AAD header
-		await expect(unsealSyncPayload(tampered, PASS_A, TEST_SCRYPT)).rejects.toThrow(/passphrase is incorrect|corrupted/i);
+		await expect(unsealSyncPayload(tampered, PASS_A, TEST_SCRYPT)).rejects.toThrow(
+			/passphrase is incorrect|corrupted/i,
+		);
 	});
 });
 
@@ -277,7 +288,7 @@ describe("RemoteSyncBackend adapters", () => {
 		let stored: { etag: string; bytes: Uint8Array } | null = null;
 		const davFetch: SyncFetch = async (_input, init) => {
 			const method = (init?.method ?? "GET").toUpperCase();
-			const headers = new Headers(init?.headers as HeadersInit);
+			const headers = new Headers(init?.headers as ConstructorParameters<typeof Headers>[0]);
 			if (method === "PUT") {
 				if (headers.get("If-None-Match") === "*" && stored) return new Response("", { status: 412 });
 				if (headers.get("If-Match") && stored && headers.get("If-Match") !== stored.etag) {
@@ -434,11 +445,9 @@ describe("SyncEngine end-to-end multi-device workflows", () => {
 		const remoteText = Buffer.from(storedObj.bytes).toString("utf8");
 		expect(remoteText).not.toContain("sk-or-FAKE-DESKTOP-KEY");
 		expect(remoteText).not.toContain("sk-ds-FAKE-KEY");
-		const opened = await unsealSyncPayload<{ parts: { providers: { data: Record<string, unknown> }; oauth?: { data: unknown[] } } }>(
-			storedObj.bytes,
-			PASS_A,
-			TEST_SCRYPT,
-		);
+		const opened = await unsealSyncPayload<{
+			parts: { providers: { data: Record<string, unknown> }; oauth?: { data: unknown[] } };
+		}>(storedObj.bytes, PASS_A, TEST_SCRYPT);
 		expect(opened.parts.providers.data.local_ollama).toBeUndefined();
 		expect(opened.parts.oauth).toBeUndefined(); // OAuth part omitted when includeOAuth=false
 
@@ -494,10 +503,24 @@ describe("SyncEngine end-to-end multi-device workflows", () => {
 			{ type: "oauth", access: "rot", refresh: "rot", expires: 1000, authorizedAt: 5000 } as AuthCredential,
 		]);
 		dataA.creds.set("openai-codex", [
-			{ type: "oauth", email: "alice@example.com", access: "new-acc", refresh: "new-ref", expires: 9000, authorizedAt: 9000 } as AuthCredential,
+			{
+				type: "oauth",
+				email: "alice@example.com",
+				access: "new-acc",
+				refresh: "new-ref",
+				expires: 9000,
+				authorizedAt: 9000,
+			} as AuthCredential,
 		]);
 		dataB.creds.set("openai-codex", [
-			{ type: "oauth", email: "alice@example.com", access: "old-acc", refresh: "old-ref", expires: 2000, authorizedAt: 2000 } as AuthCredential,
+			{
+				type: "oauth",
+				email: "alice@example.com",
+				access: "old-acc",
+				refresh: "old-ref",
+				expires: 2000,
+				authorizedAt: 2000,
+			} as AuthCredential,
 		]);
 
 		const engineA = new SyncEngine({
@@ -544,7 +567,7 @@ describe("SyncEngine end-to-end multi-device workflows", () => {
 		const previewB = await engineB.preview();
 		expect(previewB.warnings.some(w => /refresh tokens/i.test(w))).toBe(true);
 		await engineB.apply({ expectedToken: previewB.token });
-		expect((dataB.creds.get("openai-codex")?.[0] as { access?: string }).access).toBe("new-acc");
+		expect((dataB.creds.get("openai-codex")?.[0] as { access?: string } | undefined)?.access).toBe("new-acc");
 		expect(dataB.creds.get("minimax-code")).toBeUndefined();
 	});
 });

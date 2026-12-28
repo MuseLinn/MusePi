@@ -24,7 +24,6 @@ describe("ModelRegistry offline discovery backoff", () => {
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "musepi-llama-backoff-"));
 		tempDirs.push(dir);
 		const modelsPath = path.join(dir, "models.yml");
-		const cacheDbPath = path.join(dir, "models.db");
 		fs.writeFileSync(
 			modelsPath,
 			[
@@ -40,7 +39,7 @@ describe("ModelRegistry offline discovery backoff", () => {
 		);
 		let online = false;
 		let hits = 0;
-		const fakeFetch: typeof fetch = (async (input: RequestInfo | URL) => {
+		const fakeFetch: typeof fetch = (async (input: Parameters<typeof fetch>[0]) => {
 			const url = String(input);
 			if (url.includes("127.0.0.1:18080")) {
 				hits += 1;
@@ -63,7 +62,6 @@ describe("ModelRegistry offline discovery backoff", () => {
 
 		const auth = await AuthStorage.create(path.join(dir, "auth.json"));
 		const registry = new ModelRegistry(auth, modelsPath, {
-			cacheDbPath,
 			fetch: fakeFetch,
 		});
 
@@ -75,9 +73,8 @@ describe("ModelRegistry offline discovery backoff", () => {
 		await registry.refresh("online-if-uncached");
 		expect(hits).toBe(firstHits);
 
-		// A fresh ModelRegistry sharing the same cacheDbPath also honors the backoff.
+		// A fresh ModelRegistry sharing the same derived models.db cache also honors the backoff.
 		const registry2 = new ModelRegistry(auth, modelsPath, {
-			cacheDbPath,
 			fetch: fakeFetch,
 		});
 		await registry2.refresh("online-if-uncached");
