@@ -605,20 +605,8 @@
 	font-variant-numeric: tabular-nums;
 }
 
-.gui-settings-nav-disclosure-panel {
-	display: grid;
-	grid-template-rows: 0fr;
-	transition: grid-template-rows 180ms ease-out;
-}
-
-.gui-settings-nav-disclosure-panel--open {
-	grid-template-rows: 1fr;
-	margin-top: 5px;
-}
-
-.gui-settings-nav-disclosure-inner {
-	overflow: hidden;
-	min-height: 0;
+.gui-settings-nav-disclosure-body {
+	padding-top: 5px;
 }
 
 /* Compact docked footer strip: onboarding, getting started, what's new. */
@@ -663,14 +651,12 @@
 }
 
 .gui-motion-off .gui-settings-nav-disclosure-chevron,
-.gui-motion-off .gui-settings-nav-disclosure-panel,
 .gui-motion-off .gui-palette-drawer {
 	transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
 	.gui-settings-nav-disclosure-chevron,
-	.gui-settings-nav-disclosure-panel,
 	.gui-palette-drawer {
 		transition: none;
 	}

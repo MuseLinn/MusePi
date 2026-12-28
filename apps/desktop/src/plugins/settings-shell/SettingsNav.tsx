@@ -4,7 +4,7 @@ import { matchSettingRows, type SettingSearchRow } from "@musepi/client-core/src
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
 import { GuiSelect, Icon, type IconName, iconSpriteData } from "@musepi/client-ui-primitives";
-import { MenuPopup } from "@musepi/client-ui-primitives/client";
+import { MenuPopup, Reveal } from "@musepi/client-ui-primitives/client";
 import { ArrowUp, Check, ChevronRight, Loader2, Sparkles, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -1567,16 +1567,15 @@ export function SettingsNav({
 							</button>
 							<div
 								id="gui-settings-advanced-list"
-								className={`gui-settings-nav-disclosure-panel${isAdvancedExpanded ? " gui-settings-nav-disclosure-panel--open" : ""}`}
-								onTransitionEnd={() => {
-									if (!isSearching) thumb.place();
+								onTransitionEnd={e => {
+									if (e.propertyName === "height" && !isSearching) thumb.place();
 								}}
 							>
-								<div className="gui-settings-nav-disclosure-inner">
-									{isAdvancedExpanded && (
+								<Reveal open={isAdvancedExpanded}>
+									<div className="gui-settings-nav-disclosure-body">
 										<div className="gui-settings-nav-card">{advancedItems.map(renderNavItem)}</div>
-									)}
-								</div>
+									</div>
+								</Reveal>
 							</div>
 						</div>
 					)}

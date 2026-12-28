@@ -85,19 +85,26 @@ describe("Wave-15 Stream 15C: 4-group consolidated SettingsNav", () => {
 
 		const groupSections = host.querySelectorAll("[data-settings-nav-group]");
 		expect(groupSections.length).toBe(4);
-		expect(host.querySelectorAll(".gui-settings-nav-card").length).toBe(4);
-		expect(host.querySelectorAll(".gui-settings-nav").length).toBe(21);
+		expect(host.querySelectorAll("[data-settings-nav-group] .gui-settings-nav-card").length).toBe(4);
+		expect(host.querySelectorAll("[data-settings-nav-group] .gui-settings-nav").length).toBe(21);
 
 		const disclosureBtn = host.querySelector<HTMLButtonElement>(".gui-settings-nav-disclosure-btn");
 		expect(disclosureBtn !== null).toBe(true);
 		expect(disclosureBtn?.getAttribute("aria-expanded")).toBe("false");
 		expect(disclosureBtn?.textContent).toContain("更多高级设置");
 		expect(disclosureBtn?.textContent).toContain("8");
-		expect(host.querySelector('[data-settings-nav-id="hooks"]') === null).toBe(true);
+		const reveal = host.querySelector<HTMLDivElement>("#gui-settings-advanced-list > .gui-collapse");
+		expect(reveal !== null).toBe(true);
+		expect(reveal?.classList.contains("gui-collapse--open")).toBe(false);
+		expect(reveal?.getAttribute("aria-hidden")).toBe("true");
+		expect(reveal?.hasAttribute("inert")).toBe(true);
 
-		// Expand disclosure -> reveals all 8 advanced routes.
+		// Expand disclosure -> opens the shared Reveal track and exposes all 8 advanced routes.
 		act(() => disclosureBtn?.click());
 		expect(disclosureBtn?.getAttribute("aria-expanded")).toBe("true");
+		expect(reveal?.classList.contains("gui-collapse--open")).toBe(true);
+		expect(reveal?.getAttribute("aria-hidden")).toBe("false");
+		expect(reveal?.hasAttribute("inert")).toBe(false);
 		const hooksBtn = host.querySelector<HTMLButtonElement>('[data-settings-nav-id="hooks"]');
 		expect(hooksBtn !== null).toBe(true);
 		act(() => hooksBtn?.click());
@@ -106,6 +113,8 @@ describe("Wave-15 Stream 15C: 4-group consolidated SettingsNav", () => {
 		// Collapse again and deep-link directly to an advanced section (`migration`): auto-expands & highlights!
 		act(() => disclosureBtn?.click());
 		expect(disclosureBtn?.getAttribute("aria-expanded")).toBe("false");
+		expect(reveal?.classList.contains("gui-collapse--open")).toBe(false);
+		expect(reveal?.getAttribute("aria-hidden")).toBe("true");
 		act(() => {
 			root.render(
 				<SettingsNav
@@ -237,6 +246,7 @@ describe("Wave-15 Stream 15C: 4-group consolidated SettingsNav", () => {
 		expect(css).toContain(".gui-settings-nav-card");
 		expect(css).toContain(".gui-settings-ai-trigger:focus-visible");
 		expect(css).toContain(".gui-settings-footer-strip");
-		expect(css).toContain(".gui-settings-nav-disclosure-panel");
+		expect(css).toContain(".gui-settings-nav-disclosure-body");
+		expect(css).not.toContain(".gui-settings-nav-disclosure-panel");
 	});
 });
