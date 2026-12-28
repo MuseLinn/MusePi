@@ -10,7 +10,7 @@ export const BOARDS_KEY = "musepi-gui-board:boards";
 export const ACTIVE_KEY = "musepi-gui-board:active";
 /** Pixel snap — resize/drag adjustments land on multiples of 8 (fine
  *  enough for "a few pixels" while keeping cards grid-aligned). */
-export const SNAP = 8;
+const SNAP = 8;
 /** Board canvas base width: 12 columns × 92px grid, minus one 12px
  *  gutter = 1092px (kimi's measured canvas: 2×540+12 or 3×356+2×12 both
  *  land exactly on 1092). Cards position on the 92px grid; the surface
@@ -27,8 +27,8 @@ export const MIN_W = 2 * SNAP_W - GAP;
 export const MIN_H = 2 * SNAP_H - GAP;
 export const MAX_H = 33 * SNAP_H - GAP;
 /** Default card size for new widgets. */
-export const DEF_W = 340;
-export const DEF_H = 200;
+const DEF_W = 340;
+const DEF_H = 200;
 
 export interface BoardData {
 	id: string;
@@ -49,7 +49,7 @@ export function nextId(prefix: string): string {
 	return `${prefix}${Date.now().toString(36)}-${boardSeq}`;
 }
 
-export function makeWidget(type: string, title?: string, w = DEF_W, h = DEF_H): BoardWidget {
+function makeWidget(type: string, title?: string, w = DEF_W, h = DEF_H): BoardWidget {
 	const def = widgetDef(type);
 	return {
 		id: nextId("w"),
@@ -62,11 +62,7 @@ export function makeWidget(type: string, title?: string, w = DEF_W, h = DEF_H): 
 
 /** Place a widget below the tallest card (left-aligned), with a
  *  left-to-right scan that reuses horizontal gaps when possible. */
-export function placeWidget(
-	widgets: BoardWidget[],
-	w: number,
-	h: number,
-): { x: number; y: number; w: number; h: number } {
+function placeWidget(widgets: BoardWidget[], w: number, h: number): { x: number; y: number; w: number; h: number } {
 	if (widgets.length === 0) return { x: 0, y: 0, w, h };
 	const maxY = Math.max(...widgets.map(wg => wg.pos.y + wg.pos.h));
 	const maxX = Math.max(...widgets.map(wg => wg.pos.x + wg.pos.w));
@@ -1435,7 +1431,7 @@ export function seedBoards(): BoardData[] {
 /** Legacy cell layout (12-col grid, 150px rows) → pixels. Column width is
  *  estimated at 96px (a 1152px canvas) since load runs before the canvas
  *  is measured; cards keep their proportions. */
-export function migrateCellPos(w: BoardWidget): BoardWidget {
+function migrateCellPos(w: BoardWidget): BoardWidget {
 	const p = w.pos as unknown as { c?: number; r?: number; w?: number; h?: number };
 	if (p.c === undefined || p.r === undefined) return w;
 	const colW = 96;

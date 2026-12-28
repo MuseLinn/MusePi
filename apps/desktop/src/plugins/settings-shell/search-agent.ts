@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 /** Persisted search helper model key (`provider/id` format; empty = follow `smol` role). */
 export const SEARCH_AGENT_MODEL_KEY = "musepi-gui-search-agent-model";
-export const SEARCH_AGENT_MODEL_EVENT = "musepi-search-agent-model-changed";
+const SEARCH_AGENT_MODEL_EVENT = "musepi-search-agent-model-changed";
 export const SEARCH_AGENT_AUTO_VALUE = "__auto__";
 
 export interface SearchModelOption {
@@ -80,7 +80,7 @@ export function writeSearchAgentModel(model: string | null): void {
 }
 
 /** Resolve the daemon's configured fast/smol role model (`provider/id`). */
-export function extractSmolRoleModel(roleModels: unknown): string | null {
+function extractSmolRoleModel(roleModels: unknown): string | null {
 	if (!roleModels || typeof roleModels !== "object") return null;
 	const map = roleModels as Record<string, unknown>;
 	for (const key of ["smol", "fast", "default"] as const) {
@@ -524,7 +524,7 @@ export function searchBilingualSettings(
 	return scored.sort((a, b) => b.score - a.score).slice(0, limit);
 }
 
-export type LocalSettingsAction =
+type LocalSettingsAction =
 	| { kind: "theme"; value: "dark" | "light" | "system"; label: string }
 	| { kind: "fontSize"; value: 14 | 15 | 17; label: string }
 	| { kind: "locale"; value: "en-US" | "zh-CN"; label: string }
@@ -671,25 +671,6 @@ export function resolveNaturalSettingsIntent(query: string): ResolvedSettingsInt
 		hasLocalActions,
 		preferLiveAgent,
 	};
-}
-
-/** Decide whether a query should surface the AI assistant action card. */
-export function isNaturalLanguageQuery(query: string): boolean {
-	const trimmed = query.trim();
-	if (trimmed.length < 2) return false;
-	const intent = resolveNaturalSettingsIntent(trimmed);
-	if (intent.hasLocalActions) return true;
-	// Multi-word sentence or CJK phrase (>= 3 chars) or explicit action verbs.
-	if (trimmed.split(/\s+/).length >= 2) return true;
-	if (/[\u4e00-\u9fff]{3,}/.test(trimmed)) return true;
-	if (
-		/(配置|设置|开启|关闭|切换|修改|调大|调小|定位|怎么|如何|set|enable|disable|change|configure|turn|open)/i.test(
-			trimmed,
-		)
-	) {
-		return true;
-	}
-	return false;
 }
 
 export interface SearchAgentExecutionResult {
@@ -872,10 +853,10 @@ export async function executeSearchAgentIntent({
 
 // ── Agent-First Actionable Settings Catalog & Live LLM Lifecycle (Wave 20A) ──
 
-export type SettingControlKind = "segmented" | "toggle" | "select";
+type SettingControlKind = "segmented" | "toggle" | "select";
 export type ActionableSettingValue = string | boolean | number;
 
-export interface ActionableSettingOption {
+interface ActionableSettingOption {
 	value: ActionableSettingValue;
 	label: () => string;
 }
@@ -1200,7 +1181,7 @@ export async function applyCatalogProposal(
 	return true;
 }
 
-export interface SearchAgentProposalItem {
+interface SearchAgentProposalItem {
 	key: string;
 	value: ActionableSettingValue;
 	reason?: string;
@@ -1261,7 +1242,11 @@ function coerceOptionValue(def: ActionableSettingDef, raw: unknown): ActionableS
 			const num = Number(raw);
 			if (Number.isFinite(num) && num === opt.value) return opt.value;
 		}
-		if (typeof opt.value === "string" && typeof raw === "string" && raw.trim().toLowerCase() === opt.value.toLowerCase()) {
+		if (
+			typeof opt.value === "string" &&
+			typeof raw === "string" &&
+			raw.trim().toLowerCase() === opt.value.toLowerCase()
+		) {
 			return opt.value;
 		}
 	}
@@ -1278,12 +1263,12 @@ function extractFirstJsonObject(raw: string): string | null {
 	if (start < 0) return null;
 	let depth = 0;
 	let inString = false;
-	let escape = false;
+	let escaped = false;
 	for (let i = start; i < raw.length; i++) {
 		const ch = raw[i];
 		if (inString) {
-			if (escape) escape = false;
-			else if (ch === "\\") escape = true;
+			if (escaped) escaped = false;
+			else if (ch === "\\") escaped = true;
 			else if (ch === '"') inString = false;
 			continue;
 		}
@@ -1550,9 +1535,7 @@ export async function runLiveSearchAgent({
 							done(() => resolve(text));
 						}
 					} else if (payload.type === "agent_end") {
-						const tailAssistant = [...(payload.messages ?? [])]
-							.reverse()
-							.find(m => m?.role === "assistant");
+						const tailAssistant = [...(payload.messages ?? [])].reverse().find(m => m?.role === "assistant");
 						const text = extractAssistantText(tailAssistant?.content) || lastStreamText;
 						finished = true;
 						if (text) done(() => resolve(text));
@@ -1646,7 +1629,8 @@ export async function runLiveSearchAgent({
 				...(fallback ? { localFallback: fallback } : {}),
 			};
 		}
-		const msg = err instanceof Error && err.message.trim() ? err.message.trim() : t("settings.searchAgentUnresponsive");
+		const msg =
+			err instanceof Error && err.message.trim() ? err.message.trim() : t("settings.searchAgentUnresponsive");
 		return {
 			status: "error",
 			query: trimmed,

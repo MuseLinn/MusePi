@@ -60,7 +60,7 @@ export const PROJECT_ALL = "*";
 /** Sessions with no cwd: one bucket, distinct from "all". */
 export const PROJECT_NONE = "";
 
-export const PAGE_SIZE = 20;
+const PAGE_SIZE = 20;
 
 const DAY_MS = 86_400_000;
 

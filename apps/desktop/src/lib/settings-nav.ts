@@ -93,7 +93,7 @@ export const DEFAULT_SECTION: SectionId = "overview";
 
 /** Extension-contributed tabs mount under this prefix; their ids are dynamic,
  *  so they are accepted on the prefix rather than looked up in the id set. */
-export const EXT_SECTION_PREFIX = "ext:";
+const EXT_SECTION_PREFIX = "ext:";
 
 /**
  * Resolve a REQUESTED section into the id the pane should render.

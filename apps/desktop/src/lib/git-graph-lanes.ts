@@ -16,13 +16,13 @@ export interface GraphCommitInput {
 /** One connector drawn in a row's band. `pass` continues straight down,
  *  `merge`/`join` are diagonals (branch out to a new lane / into an
  *  existing lane, or a stale column converging into this row's node). */
-export interface GraphSegment {
+interface GraphSegment {
 	from: number;
 	to: number;
 	kind: "pass" | "merge" | "join";
 }
 
-export interface GraphRow {
+interface GraphRow {
 	/** Column of this row's node dot. */
 	lane: number;
 	segments: GraphSegment[];

@@ -425,7 +425,7 @@ function formatDuration(ms: number): string {
 }
 
 /** Decode speed reading; null when no decode-timed step exists. */
-export function formatSpeed(stats: WindowStatsView): string | null {
+function formatSpeed(stats: WindowStatsView): string | null {
 	return stats.decodeMs > 0 ? `${((stats.decodeTokens / stats.decodeMs) * 1000).toFixed(1)} tok/s` : null;
 }
 

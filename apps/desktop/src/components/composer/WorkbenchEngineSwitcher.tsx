@@ -29,9 +29,9 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useS
 import { AcpCheckSvg, AcpLockSvg, useSessionEngineState } from "./workbench-engine-shared";
 import "../../styles/gui-acp-switcher.css";
 
-export type { LocalAgentKind, SessionEngineResponse, SessionLocalAgentInfo };
+export type { SessionEngineResponse };
 
-export interface LocalAgentCapabilities {
+interface LocalAgentCapabilities {
 	streaming: boolean;
 	tools: boolean;
 	mcp: boolean;
@@ -68,7 +68,7 @@ export function runtimeKindLabel(kind: string): string {
 	return t("agents.workbenchEngineKindAcp");
 }
 
-export function inferCapabilitiesForRow(row: Pick<SwitcherEngineRow, "kind" | "models">): {
+function inferCapabilitiesForRow(row: Pick<SwitcherEngineRow, "kind" | "models">): {
 	tools: boolean;
 	mcp: boolean;
 	models: boolean;

@@ -1,16 +1,6 @@
 /**
- * GUI i18n — re-export the peer-client i18n surface (same locale registry,
- * same runtime switching; the GUI and peer-client stay in sync on one locale).
+ * GUI i18n — re-export `t` from the peer-client i18n surface so remaining
+ * desktop entry points stay in sync on one locale registry.
  */
 
-export type { TranslationMap } from "@musepi/client-core/src/i18n/index.js";
-export {
-	getLocaleSnapshot,
-	registerTranslations,
-	setLocale,
-	subscribeLocale,
-	t,
-	tLoose,
-} from "@musepi/client-core/src/i18n/index.js";
-/** The locale hook lives in its own subpath (the main barrel stays React-free). */
-export { useLocale } from "@musepi/client-locale/use-locale";
+export { t } from "@musepi/client-core/src/i18n/index.js";

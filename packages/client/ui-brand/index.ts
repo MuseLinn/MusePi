@@ -14,8 +14,7 @@
  * - Fallback: disabling this plugin (or a compile failure) leaves the built-in
  *   `WelcomeBackdrop` in place — the host keeps the same backdrop as its
  *   fallback, so the welcome never loses its background.
- * - Inspection: this directory, `hero-frame.tsx`, and
- *   `apps/desktop/src/lib/welcome-backdrop.tsx`.
+ * - Inspection: this directory, `hero-frame.tsx`, and `welcome-backdrop.tsx`.
  */
 interface UiBrandPluginApi {
 	readonly slots: {

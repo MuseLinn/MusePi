@@ -18,7 +18,7 @@ export type ChangesView = "flat" | "tree";
 
 /** Fired after any git pref changes; live consumers re-read on it. `omp-` is
  *  the pre-rename alias, still dispatched for out-of-tree listeners. */
-export const GIT_PREFS_EVENT = "musepi-git-prefs-changed";
+const GIT_PREFS_EVENT = "musepi-git-prefs-changed";
 /** @deprecated Pre-rename alias. Dispatched for compatibility only. */
 const LEGACY_GIT_PREFS_EVENT = "omp-git-prefs-changed";
 

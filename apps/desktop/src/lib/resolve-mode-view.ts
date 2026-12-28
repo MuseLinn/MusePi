@@ -39,7 +39,7 @@ export interface ModeDefLike {
 }
 
 /** 继承展开结果（与 daemon ResolvedMode 同语义，GUI 只读呈现用）。 */
-export interface ResolvedModeView {
+interface ResolvedModeView {
 	label: string;
 	description?: string;
 	modelRole?: string;

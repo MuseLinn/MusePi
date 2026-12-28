@@ -18,7 +18,7 @@ const GLASS_ALPHA = { dark: 0.55, light: 0.38 } as const;
 /** Resolve the native window material for the current UI theme: the light
  *  scheme needs the bright vibrancy material — under-window dims the
  *  backdrop, which turns a light translucent glass grey. */
-export function glassMaterialStyle(): "light" | "dark" {
+function glassMaterialStyle(): "light" | "dark" {
 	const theme = document.documentElement.dataset.theme;
 	return theme === "light" ? "light" : "dark";
 }
@@ -33,7 +33,7 @@ export function applyGlass(): void {
 	root.classList.add("gui-glass-adaptive");
 }
 
-export type GlassMaterialStyle = "light" | "dark";
+type GlassMaterialStyle = "light" | "dark";
 
 export interface TitleBarOverlayColors {
 	/** Native titleBarOverlay background (`#00000000` when transparent/glass so

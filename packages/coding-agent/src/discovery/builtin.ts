@@ -695,9 +695,6 @@ async function readBundledPluginPackages(): Promise<BundledPluginPackage[]> {
 					// and the generated slot catalog all learn the new root together.
 					// Each entry used to be hard-coded here.
 					...FIRST_PARTY_PLUGIN_ROOTS.map(root => path.resolve(import.meta.dir, "..", "..", "..", "..", root)),
-					// Keep the pre-move location as a fallback for older checkouts — an
-					// absent root reads as empty.
-					path.resolve(import.meta.dir, "../../../desktop-app/src/plugins"),
 					path.resolve(process.cwd(), "plugins"),
 				];
 	const seen = new Set<string>();

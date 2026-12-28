@@ -1,34 +1,10 @@
 /**
- * Renderer-side bridge for installed saved-app launchers and independent app
- * windows. Every helper is a guarded no-op outside Electron / before the
- * preload bridge exists, so library surfaces can import this without W473.
+ * Renderer-side bridge for launching installed saved-app windows from
+ * `library.read`. Library CRUD helpers live in `@musepi/client-ui-agents`;
+ * every helper here is a guarded no-op outside Electron / before preload.
  */
-import { useCallback, useEffect, useState } from "react";
 
-export interface AppInstallEntry {
-	id: string;
-	name: string;
-	path: string;
-	desktop: boolean;
-}
-
-export interface AppInstallList {
-	available: boolean;
-	canDesktop: boolean;
-	apps: AppInstallEntry[];
-}
-
-export interface AppInstallMutationResult {
-	ok: boolean;
-	error?: string;
-	path?: string;
-	name?: string;
-	already?: boolean;
-	removed?: string[];
-	app?: AppInstallEntry;
-}
-
-export interface OpenAppWindowInput {
+interface OpenAppWindowInput {
 	appId: string;
 	name: string;
 	title?: string;
@@ -39,7 +15,7 @@ export interface OpenAppWindowInput {
 	versionCount?: number;
 }
 
-export interface OpenWindowResult {
+interface OpenWindowResult {
 	ok: boolean;
 	error?: string;
 	windowId?: number;
@@ -48,18 +24,9 @@ export interface OpenWindowResult {
 }
 
 export interface AppInstallApi {
-	list(): Promise<AppInstallList>;
-	install(input: { id: string; name: string; iconPng?: Uint8Array }): Promise<AppInstallMutationResult>;
-	uninstall(id: string): Promise<AppInstallMutationResult>;
-	addToDesktop(id: string): Promise<AppInstallMutationResult>;
-	removeFromDesktop(id: string): Promise<AppInstallMutationResult>;
-	cleanup(ids: string[]): Promise<AppInstallMutationResult>;
 	openWindow(input: OpenAppWindowInput): Promise<OpenWindowResult>;
 	onOpenApp?(cb: (payload: { id: string; window?: boolean }) => void): () => void;
 }
-
-const EMPTY_STATE: AppInstallList = { available: false, canDesktop: false, apps: [] };
-export const APP_INSTALL_CHANGED_EVENT = "musepi-app-install-changed";
 
 function bridge(): AppInstallApi | null {
 	if (typeof window === "undefined") return null;
@@ -67,121 +34,7 @@ function bridge(): AppInstallApi | null {
 	return api?.appInstall ?? null;
 }
 
-export async function listAppInstall(): Promise<AppInstallList> {
-	const api = bridge();
-	if (!api) return EMPTY_STATE;
-	try {
-		const res = await api.list();
-		if (!res || typeof res !== "object") return EMPTY_STATE;
-		return {
-			available: res.available === true,
-			canDesktop: res.canDesktop === true,
-			apps: Array.isArray(res.apps) ? res.apps : [],
-		};
-	} catch {
-		return EMPTY_STATE;
-	}
-}
-
-async function mutation(
-	run: (api: AppInstallApi) => Promise<AppInstallMutationResult>,
-	fallback: AppInstallMutationResult = { ok: false, error: "unavailable" },
-): Promise<AppInstallMutationResult> {
-	const api = bridge();
-	if (!api) return fallback;
-	try {
-		const res = await run(api);
-		return res && typeof res === "object" ? res : fallback;
-	} catch (error) {
-		return { ok: false, error: error instanceof Error ? error.message : String(error) };
-	}
-}
-
-export function installApp(id: string, name: string, iconPng?: Uint8Array): Promise<AppInstallMutationResult> {
-	return mutation(api => api.install({ id, name, ...(iconPng ? { iconPng } : {}) }));
-}
-
-export function uninstallApp(id: string): Promise<AppInstallMutationResult> {
-	return mutation(api => api.uninstall(id));
-}
-
-export function addAppToDesktop(id: string): Promise<AppInstallMutationResult> {
-	return mutation(api => api.addToDesktop(id));
-}
-
-export function removeAppFromDesktop(id: string): Promise<AppInstallMutationResult> {
-	return mutation(api => api.removeFromDesktop(id));
-}
-
-export function cleanupAppInstall(ids: string[]): Promise<AppInstallMutationResult> {
-	return mutation(api => api.cleanup(ids));
-}
-
-export async function openAppWindow(input: OpenAppWindowInput): Promise<OpenWindowResult> {
-	const api = bridge();
-	if (!api) return { ok: false, error: "unavailable" };
-	try {
-		return await api.openWindow(input);
-	} catch (error) {
-		return { ok: false, error: error instanceof Error ? error.message : String(error) };
-	}
-}
-
-export interface AppInstallState extends AppInstallList {
-	refresh(): Promise<AppInstallList>;
-	install(id: string, name: string): Promise<AppInstallMutationResult>;
-	uninstall(id: string): Promise<AppInstallMutationResult>;
-	addToDesktop(id: string): Promise<AppInstallMutationResult>;
-	removeFromDesktop(id: string): Promise<AppInstallMutationResult>;
-	cleanup(ids: string[]): Promise<AppInstallMutationResult>;
-}
-
-/** Subscribable installed-app state: fetches on mount, refreshes after every
- *  mutation and when another surface dispatches APP_INSTALL_CHANGED_EVENT. */
-export function useAppInstallState(): AppInstallState {
-	const [state, setState] = useState<AppInstallList>(EMPTY_STATE);
-	const refresh = useCallback(async (): Promise<AppInstallList> => {
-		const next = await listAppInstall();
-		setState(next);
-		return next;
-	}, []);
-	useEffect(() => {
-		let alive = true;
-		void listAppInstall().then(next => {
-			if (alive) setState(next);
-		});
-		const onChange = (): void => {
-			void refresh();
-		};
-		window.addEventListener(APP_INSTALL_CHANGED_EVENT, onChange);
-		return () => {
-			alive = false;
-			window.removeEventListener(APP_INSTALL_CHANGED_EVENT, onChange);
-		};
-	}, [refresh]);
-	const notify = useCallback(
-		async (run: () => Promise<AppInstallMutationResult>): Promise<AppInstallMutationResult> => {
-			const result = await run();
-			if (result.ok) {
-				window.dispatchEvent(new Event(APP_INSTALL_CHANGED_EVENT));
-				await refresh();
-			}
-			return result;
-		},
-		[refresh],
-	);
-	return {
-		...state,
-		refresh,
-		install: (id, name) => notify(() => installApp(id, name)),
-		uninstall: id => notify(() => uninstallApp(id)),
-		addToDesktop: id => notify(() => addAppToDesktop(id)),
-		removeFromDesktop: id => notify(() => removeAppFromDesktop(id)),
-		cleanup: ids => notify(() => cleanupAppInstall(ids)),
-	};
-}
-
-/** RPC surface needed by library.read; keeps this module independent of W473's daemon types. */
+/** RPC surface needed by library.read; keeps this module independent of daemon types. */
 export interface AppLibraryRpc {
 	request<T = unknown>(method: string, params?: Record<string, unknown>): Promise<T>;
 }

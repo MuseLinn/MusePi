@@ -25,8 +25,8 @@ import { registerSideSessionStore, unregisterSideSessionStore } from "@musepi/cl
  * A store whose resync guard already fired is spent (it only answers
  * skips) and is disposed, never retained.
  */
-export const MAX_RETAINED_INACTIVE_SESSIONS = 4;
-export const RETAINED_SESSION_IDLE_TTL_MS = 5 * 60 * 1000;
+const MAX_RETAINED_INACTIVE_SESSIONS = 4;
+const RETAINED_SESSION_IDLE_TTL_MS = 5 * 60 * 1000;
 
 interface RetainedEntry {
 	store: GuiSessionStore;
