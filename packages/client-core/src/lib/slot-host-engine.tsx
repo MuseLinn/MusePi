@@ -473,8 +473,21 @@ export interface SlotRemoteHostEntry {
 }
 
 export interface SlotMultiHostContract {
+	readonly localHostId?: string;
+	readonly localHostLabel?: string;
 	readonly hosts: readonly SlotRemoteHostEntry[];
 	readonly onOpenRemoteSession: (hostId: string, sessionId: string) => void;
+	readonly onMigrateBot?: (params: {
+		readonly botId: string;
+		readonly botName: string;
+		readonly sourceHostId: string;
+		readonly targetHostId: string;
+		readonly targetHostLabel: string;
+	}) => Promise<{
+		readonly migratedSkills: number;
+		readonly pausedSourceChannels: readonly string[];
+		readonly warnings: readonly string[];
+	}>;
 }
 
 export interface SlotComponentBaseProps {

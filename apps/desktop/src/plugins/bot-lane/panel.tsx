@@ -57,6 +57,8 @@ interface SlotProps {
 	rpc?: RpcClient | null;
 	/** Open non-local hosts from NodeConnectionPool for multi-host bot aggregation. */
 	multiHost?: {
+		readonly localHostId?: string;
+		readonly localHostLabel?: string;
 		readonly hosts: ReadonlyArray<{
 			readonly id: string;
 			readonly label: string;
@@ -64,6 +66,17 @@ interface SlotProps {
 			readonly rpc: RpcClient;
 		}>;
 		readonly onOpenRemoteSession: (hostId: string, sessionId: string) => void;
+		readonly onMigrateBot?: (params: {
+			readonly botId: string;
+			readonly botName: string;
+			readonly sourceHostId: string;
+			readonly targetHostId: string;
+			readonly targetHostLabel: string;
+		}) => Promise<{
+			readonly migratedSkills: number;
+			readonly pausedSourceChannels: readonly string[];
+			readonly warnings: readonly string[];
+		}>;
 	};
 	/** The host's open session id (sidebar.panel contributions receive it).
 	 *  The tile/row current mark follows this, not a local landing guess. */
@@ -2148,6 +2161,42 @@ export default function BotLanePanel({
 		[rpc],
 	);
 
+	const migrateBot = useCallback(
+		async (target: BotRow, dest: { readonly id: string; readonly label: string }): Promise<void> => {
+			if (!multiHost?.onMigrateBot || busy) return;
+			const sourceHostId = target.livesOnHostId ?? multiHost.localHostId ?? "local";
+			if (sourceHostId === dest.id) return;
+			const ok = await confirm(
+				t("agents.botsMoveConfirmTitle", { name: target.name, host: dest.label }),
+				t("agents.botsMoveAction"),
+				{ body: t("agents.botsMoveConfirmBody") },
+			);
+			if (!ok) return;
+			setBusy(true);
+			try {
+				const result = await multiHost.onMigrateBot({
+					botId: target.id,
+					botName: target.name,
+					sourceHostId,
+					targetHostId: dest.id,
+					targetHostLabel: dest.label,
+				});
+				const details = result.warnings.length > 0 ? result.warnings.join(" · ") : undefined;
+				pushActionToast({
+					kind: "success",
+					message: t("agents.botsMoveSucceeded", { name: target.name, host: dest.label }),
+					details,
+				});
+				setReloadToken(token => token + 1);
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsMoveFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[multiHost, busy, confirm],
+	);
+
 	/**
 	 * Create a room over every bot the lane currently shows, named after them.
 	 *
@@ -3792,6 +3841,36 @@ export default function BotLanePanel({
 								) : null}
 								{/* The mirror of 从文件导入: a bot could come in and never go
 								 *  out. It sits with the other identity facts, above settings. */}
+								{(() => {
+									if (!multiHost?.onMigrateBot) return null;
+									const localId = multiHost.localHostId ?? "local";
+									const localLabel = multiHost.localHostLabel ?? t("general.local");
+									const dests: Array<{ id: string; label: string }> = menuBot.livesOnHostId
+										? [
+												{ id: localId, label: localLabel },
+												...multiHost.hosts
+													.filter(h => h.id !== menuBot.livesOnHostId)
+													.map(h => ({ id: h.id, label: h.label })),
+											]
+										: multiHost.hosts.map(h => ({ id: h.id, label: h.label }));
+									if (dests.length === 0) return null;
+									return dests.map(dest => (
+										<button
+											key={`migrate:${dest.id}`}
+											type="button"
+											className="gui-menu-item"
+											data-bot-action="menu-migrate"
+											data-bot-migrate-target={dest.id}
+											onClick={() => {
+												const target = menuBot;
+												setMenu(null);
+												void migrateBot(target, dest);
+											}}
+										>
+											{t("agents.botsMoveToHost", { host: dest.label })}
+										</button>
+									));
+								})()}
 								<button
 									type="button"
 									className="gui-menu-item"

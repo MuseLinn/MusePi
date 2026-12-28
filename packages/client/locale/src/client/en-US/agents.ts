@@ -628,6 +628,13 @@ export const agents = {
 	"agents.botsExported": "Exported",
 	"agents.botsExportFailed": "Could not export the bot",
 	"agents.botsExportMissing": "That bot is gone",
+	"agents.botsMoveToHost": "Move to {host}",
+	"agents.botsMoveConfirmTitle": 'Move "{name}" to {host}?',
+	"agents.botsMoveConfirmBody":
+		"Copies identity, persona, approved skills, and avatar. Local workspace paths, API keys, and secrets stay on the source machine, and bound IM channels on the source host will be paused to prevent double replies.",
+	"agents.botsMoveAction": "Move bot",
+	"agents.botsMoveSucceeded": 'Moved "{name}" to {host}',
+	"agents.botsMoveFailed": "Could not move the bot",
 	"agents.botsImportFailed": "Could not import the bot",
 	"agents.botsImportUnreadable": "That file could not be read",
 	"agents.botsImportNotJson": "That file is not a bot in JSON",

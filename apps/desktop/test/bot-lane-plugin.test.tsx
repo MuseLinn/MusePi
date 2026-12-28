@@ -3795,4 +3795,65 @@ describe("multi-host bot aggregation", () => {
 		expect(remoteCalls.some(c => c.method === "bot.flags")).toBe(true);
 		expect(localCalls.includes("bot.flags")).toBe(false);
 	});
+
+	it("offers Move to <host> in bot context menu and invokes onMigrateBot after confirmation", async () => {
+		const migrated: Array<{ botId: string; sourceHostId: string; targetHostId: string }> = [];
+		const localRpc = {
+			request: async (method: string) => {
+				if (method === "bot.list") return [fullIdentity({ id: "local-bot", name: "WinBot" })];
+				if (method === "group.list") return [];
+				if (method === "bot.sections") return [];
+				return {};
+			},
+		};
+		const wslRpc = {
+			request: async (method: string) => {
+				if (method === "bot.list") return [fullIdentity({ id: "wsl-bot", name: "LinuxBot" })];
+				return {};
+			},
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotLanePanel
+					rpc={localRpc as never}
+					multiHost={{
+						localHostId: "local",
+						localHostLabel: "本机",
+						hosts: [{ id: "wsl-1", label: "WSL-Ubuntu", kind: "wsl", rpc: wslRpc as never }],
+						onOpenRemoteSession: () => {},
+						onMigrateBot: async params => {
+							migrated.push({
+								botId: params.botId,
+								sourceHostId: params.sourceHostId,
+								targetHostId: params.targetHostId,
+							});
+							return { migratedSkills: 2, pausedSourceChannels: [], warnings: [] };
+						},
+					}}
+				/>
+			</PromptProvider>,
+		);
+		await flush(6);
+		const localRow = container.querySelector<HTMLElement>("[data-bot-id='local-bot']");
+		expect(localRow !== null).toBe(true);
+		localRow!.dispatchEvent(
+			new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }),
+		);
+		await flush(4);
+		const moveBtn = document.querySelector<HTMLElement>(
+			"[data-bot-action='menu-migrate'][data-bot-migrate-target='wsl-1']",
+		);
+		expect(moveBtn !== null).toBe(true);
+		expect(moveBtn?.textContent).toContain("WSL-Ubuntu");
+		await click(moveBtn!);
+		await flush(4);
+		const confirmBtn = [...document.querySelectorAll<HTMLElement>(".gui-dialog button")].find(
+			button => button.textContent?.trim() === t("agents.botsMoveAction"),
+		);
+		expect(confirmBtn !== undefined).toBe(true);
+		await click(confirmBtn!);
+		// The confirm dialog closes over 180ms before settling the promise.
+		await flush(30);
+		expect(migrated).toEqual([{ botId: "local-bot", sourceHostId: "local", targetHostId: "wsl-1" }]);
+	});
 });

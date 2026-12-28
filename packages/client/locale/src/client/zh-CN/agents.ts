@@ -615,6 +615,13 @@ export const agents = {
 	"agents.botsExported": "已导出",
 	"agents.botsExportFailed": "无法导出 bot",
 	"agents.botsExportMissing": "这个 bot 已经不在了",
+	"agents.botsMoveToHost": "迁移到 {host}",
+	"agents.botsMoveConfirmTitle": "将「{name}」迁移到 {host}？",
+	"agents.botsMoveConfirmBody":
+		"会复制身份、人设、已批准的技能和头像；本机工作区路径、API Key 与密钥留在原机，源端已绑定的 IM 通道将自动暂停以避免重复回复。",
+	"agents.botsMoveAction": "开始迁移",
+	"agents.botsMoveSucceeded": "已将「{name}」迁移到 {host}",
+	"agents.botsMoveFailed": "迁移 bot 失败",
 	"agents.botsImportFailed": "无法导入 bot",
 	"agents.botsImportUnreadable": "这个文件读不出来",
 	"agents.botsImportNotJson": "这个文件不是 bot 的 JSON",

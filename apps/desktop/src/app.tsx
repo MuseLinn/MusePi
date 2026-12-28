@@ -60,6 +60,7 @@ import {
 	PET_CHANGED_EVENT,
 } from "@musepi/client-core/src/lib/companion-events";
 import { applyCompanionPalette, resolvedAccent } from "@musepi/client-core/src/lib/companion-palette";
+import { migrateBotBetweenNodes } from "@musepi/client-core/src/lib/connection/bot-migrate";
 import {
 	compareVersionSkew,
 	verifyEnvironmentIdentity,
@@ -10439,6 +10440,35 @@ function AppInner(): ReactNode {
 			if (target) void ensureHostRpc(target).catch(() => {});
 		}
 	}, [splitState, sessionHostMap, activeTargetId, poolStates, connTargets, ensureHostRpc]);
+	const handleMigrateBot = useCallback(
+		async (params: {
+			readonly botId: string;
+			readonly botName: string;
+			readonly sourceHostId: string;
+			readonly targetHostId: string;
+			readonly targetHostLabel: string;
+		}) => {
+			const pool = nodePoolRef.current;
+			if (!pool) throw new Error("Node connection pool is not ready");
+			for (const hostId of [params.sourceHostId, params.targetHostId]) {
+				if (hostId === LOCAL_TARGET_ID) continue;
+				const row = connTargetsRef.current.find(tRow => tRow.id === hostId);
+				if (row) await ensureHostRpc(row);
+			}
+			const result = await migrateBotBetweenNodes(pool, {
+				botId: params.botId,
+				sourceNodeId: params.sourceHostId,
+				targetNodeId: params.targetHostId,
+				pauseSourceChannels: true,
+			});
+			return {
+				migratedSkills: result.migratedSkills,
+				pausedSourceChannels: result.pausedSourceChannels,
+				warnings: result.warnings,
+			};
+		},
+		[ensureHostRpc],
+	);
 	// Stage 3: expose open remote pooled hosts to contributed sidebar panels (e.g. bot-lane)
 	// so bots living on WSL/SSH/VPS appear alongside local bots with a LivesOn badge.
 	const multiHostSlotContract = useMemo<SlotMultiHostContract | undefined>(() => {
@@ -10452,8 +10482,16 @@ function AppInner(): ReactNode {
 			}
 		}
 		if (hosts.length === 0) return undefined;
-		return { hosts, onOpenRemoteSession: openRemoteSession };
-	}, [connTargets, activeTargetId, poolStates, openRemoteSession]);
+		const localId = activeTargetId ?? LOCAL_TARGET_ID;
+		const localLabel = connTargets.find(row => row.id === localId)?.label ?? t("general.local");
+		return {
+			localHostId: localId,
+			localHostLabel: localLabel,
+			hosts,
+			onOpenRemoteSession: openRemoteSession,
+			onMigrateBot: handleMigrateBot,
+		};
+	}, [connTargets, activeTargetId, poolStates, openRemoteSession, handleMigrateBot]);
 	// Stabilize workbench context callbacks behind a ref + useMemo so unrelated
 	// App re-renders (5s session.list polls, timers, etc.) never recreate
 	// callback identities or `workbenchContextValue`, which previously forced
