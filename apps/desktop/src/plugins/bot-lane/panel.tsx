@@ -212,6 +212,12 @@ export interface BotRow extends BotIdentity {
 	livesOnRpc?: RpcClient;
 }
 
+/** Identity + host match so optimistic updates on a remote bot never collide
+ *  with a local bot that shares the same id (e.g. `main`). */
+function sameBotRow(a: BotRow, b: BotRow): boolean {
+	return a.id === b.id && (a.livesOnHostId ?? null) === (b.livesOnHostId ?? null);
+}
+
 /**
  * Which face a bot draws.
  *
@@ -1246,7 +1252,8 @@ export default function BotLanePanel({
 
 	const rename = useCallback(
 		async (target: BotRow): Promise<void> => {
-			if (!rpc || busy) return;
+			const targetRpc = target.livesOnRpc ?? rpc;
+			if (!targetRpc || busy) return;
 			// Arm the guard BEFORE the dialog: a second click while the prompt is
 			// open would otherwise stack a second dialog on the same identity.
 			setBusy(true);
@@ -1254,8 +1261,10 @@ export default function BotLanePanel({
 				const name = await prompt({ title: t("settings.rename"), defaultValue: target.name });
 				const trimmed = name?.trim();
 				if (!trimmed || trimmed === target.name) return;
-				await renameBot(rpc, target.id, trimmed);
-				setBots(previous => previous?.map(bot => (bot.id === target.id ? { ...bot, name: trimmed } : bot)) ?? null);
+				await renameBot(targetRpc, target.id, trimmed);
+				setBots(
+					previous => previous?.map(bot => (sameBotRow(bot, target) ? { ...bot, name: trimmed } : bot)) ?? null,
+				);
 			} catch (error) {
 				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
 			} finally {
@@ -1283,9 +1292,10 @@ export default function BotLanePanel({
 
 	const setPinned = useCallback(
 		async (target: BotRow, pinned: boolean): Promise<void> => {
+			const targetRpc = target.livesOnRpc ?? rpc;
 			// Every early return still settles the preview a drop opened: leaving
 			// it set would pin the ghost (or the unpin hint) on screen forever.
-			if (!rpc || busy) {
+			if (!targetRpc || busy) {
 				clearPendingPin(target.id, pinned);
 				return;
 			}
@@ -1295,7 +1305,7 @@ export default function BotLanePanel({
 			}
 			setBusy(true);
 			try {
-				await pinBot(rpc, target.id, pinned);
+				await pinBot(targetRpc, target.id, pinned);
 				// `surfaceOnly`: without it the transition cross-fades the ROOT
 				// snapshots and the whole window flashes for one face's move
 				// (the shared helper's named-surface contract). `gui-vt-bot-pin`
@@ -1304,7 +1314,9 @@ export default function BotLanePanel({
 				// transition elsewhere never captures the zones.
 				withViewTransition(
 					() => {
-						setBots(previous => previous?.map(bot => (bot.id === target.id ? { ...bot, pinned } : bot)) ?? null);
+						setBots(
+							previous => previous?.map(bot => (sameBotRow(bot, target) ? { ...bot, pinned } : bot)) ?? null,
+						);
 					},
 					{ surfaceOnly: true, extraClass: "gui-vt-bot-pin" },
 				);
@@ -1379,11 +1391,12 @@ export default function BotLanePanel({
 	 */
 	const setMain = useCallback(
 		async (target: BotRow, main: boolean): Promise<void> => {
-			if (!rpc || busy) return;
+			const targetRpc = target.livesOnRpc ?? rpc;
+			if (!targetRpc || busy) return;
 			if ((target.main === true) === main) return;
 			setBusy(true);
 			try {
-				await setMainBot(rpc, target.id, main);
+				await setMainBot(targetRpc, target.id, main);
 				// The face moves between the tile row and the list, exactly as a pin
 				// does, so it morphs the same way — the mark changing is not the only
 				// thing that happens.
@@ -1392,11 +1405,13 @@ export default function BotLanePanel({
 						setBots(
 							previous =>
 								previous?.map(bot =>
-									bot.id === target.id
+									sameBotRow(bot, target)
 										? // Promoting unhides in the same write: the daemon refuses a
 											// hidden main bot, so the two facts always move together.
 											{ ...bot, main, hidden: main ? undefined : bot.hidden }
-										: { ...bot, main: undefined },
+										: (bot.livesOnHostId ?? null) === (target.livesOnHostId ?? null)
+											? { ...bot, main: undefined }
+											: bot,
 								) ?? null,
 						);
 					},
@@ -1425,12 +1440,13 @@ export default function BotLanePanel({
 	 */
 	const hide = useCallback(
 		async (target: BotRow, hidden: boolean): Promise<void> => {
-			if (!rpc || busy) return;
+			const targetRpc = target.livesOnRpc ?? rpc;
+			if (!targetRpc || busy) return;
 			if ((target.hidden === true) === hidden) return;
 			setBusy(true);
 			try {
-				await hideBot(rpc, target.id, hidden);
-				setBots(previous => previous?.map(bot => (bot.id === target.id ? { ...bot, hidden } : bot)) ?? null);
+				await hideBot(targetRpc, target.id, hidden);
+				setBots(previous => previous?.map(bot => (sameBotRow(bot, target) ? { ...bot, hidden } : bot)) ?? null);
 			} catch (error) {
 				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
 			} finally {
@@ -1648,7 +1664,8 @@ export default function BotLanePanel({
 	 */
 	const remove = useCallback(
 		async (target: BotRow): Promise<void> => {
-			if (!rpc || busy) return;
+			const targetRpc = target.livesOnRpc ?? rpc;
+			if (!targetRpc || busy) return;
 			if (target.main === true) {
 				pushActionToast({ kind: "error", message: t("agents.botsDeleteMain") });
 				return;
@@ -1665,7 +1682,7 @@ export default function BotLanePanel({
 			}> = [];
 			let sessionCount: number | null = null;
 			try {
-				const rows = await rpc.request<typeof sessionRows>("session.list");
+				const rows = await targetRpc.request<typeof sessionRows>("session.list");
 				sessionRows = Array.isArray(rows) ? rows : [];
 				sessionCount = sessionRows.filter(row => botSessionRowBelongs(row, target.id)).length;
 			} catch {
@@ -1686,19 +1703,21 @@ export default function BotLanePanel({
 			if (!ok) return;
 			setBusy(true);
 			try {
-				await deleteBot(rpc, target.id);
+				await deleteBot(targetRpc, target.id);
 				// Invalidate any list/poll reply already in flight (it may
 				// carry the deleted row), apply the removal immediately, and
 				// kick a fresh read so bot.list is the authority again as soon
 				// as the daemon answers.
 				listTicketRef.current += 1;
-				setBots(previous => previous?.filter(bot => bot.id !== target.id) ?? null);
-				setSections(previous =>
-					previous.map(section => ({
-						...section,
-						botIds: section.botIds.filter(id => id !== target.id),
-					})),
-				);
+				setBots(previous => previous?.filter(bot => !sameBotRow(bot, target)) ?? null);
+				if (!target.livesOnHostId) {
+					setSections(previous =>
+						previous.map(section => ({
+							...section,
+							botIds: section.botIds.filter(id => id !== target.id),
+						})),
+					);
+				}
 				if (selectedId === target.id) setSelectedId(null);
 				setReloadToken(token => token + 1);
 				// Close EVERY session the daemon just tore down (see
@@ -2091,9 +2110,10 @@ export default function BotLanePanel({
 	 *  to be exactly what an import will accept. */
 	const exportBot = useCallback(
 		async (bot: BotRow): Promise<void> => {
-			if (rpc === null || rpc === undefined) return;
+			const targetRpc = bot.livesOnRpc ?? rpc;
+			if (targetRpc === null || targetRpc === undefined) return;
 			try {
-				const packed = await rpc.request<{
+				const packed = await targetRpc.request<{
 					identity: BotIdentity;
 					persona: { identity: string; soul: string; user: string };
 					skills: BotExportSections["skills"];
@@ -3564,10 +3584,9 @@ export default function BotLanePanel({
 								{menuBot.main === true ? (
 									/* Replace, not unset: the floor keeps one main bot, so the
 									 *  current main hands the mark to another bot in one dialog
-									 *  pick (the same single promotion the store used to run
-									 *  from flat per-candidate menu items; pins on both sides
-									 *  are untouched — main and pin are independent). */
-									(bots ?? []).filter(bot => bot.main !== true).length > 0 ? (
+									 *  pick (local home only — remote homes manage main on their own host). */
+									!menuBot.livesOnHostId &&
+									(bots ?? []).filter(bot => !bot.livesOnHostId && bot.main !== true).length > 0 ? (
 										<>
 											<div className="gui-bot-menu-sep" />
 											<button
@@ -3691,82 +3710,86 @@ export default function BotLanePanel({
 								 *  section…" entry — the only entry when no section exists —
 								 *  and an explicit remove when the bot currently sits in one. */}
 								<div className="gui-bot-menu-sep" />
-								{sections.length > 0 ? (
+								{!menuBot.livesOnHostId ? (
 									<>
-										<div className="gui-bot-menu-label" role="presentation">
-											{t("agents.botsMoveToSectionLabel")}
-										</div>
-										{sections.map(section => {
-											const mine = section.botIds.includes(menuBot.id);
-											return (
-												<button
-													key={section.id}
-													type="button"
-													role="menuitemcheckbox"
-													aria-checked={mine}
-													className="gui-menu-item gui-bot-menu-section"
-													data-bot-action="menu-move-section"
-													data-bot-section-target={section.id}
-													onClick={() => {
-														const target = menuBot;
-														setMenu(null);
-														void moveBotToSection(target.id, mine ? null : section.id);
-													}}
-												>
-													<span
-														className="gui-menu-check"
-														data-checked={mine ? "true" : undefined}
-														aria-hidden="true"
+										{sections.length > 0 ? (
+											<>
+												<div className="gui-bot-menu-label" role="presentation">
+													{t("agents.botsMoveToSectionLabel")}
+												</div>
+												{sections.map(section => {
+													const mine = section.botIds.includes(menuBot.id);
+													return (
+														<button
+															key={section.id}
+															type="button"
+															role="menuitemcheckbox"
+															aria-checked={mine}
+															className="gui-menu-item gui-bot-menu-section"
+															data-bot-action="menu-move-section"
+															data-bot-section-target={section.id}
+															onClick={() => {
+																const target = menuBot;
+																setMenu(null);
+																void moveBotToSection(target.id, mine ? null : section.id);
+															}}
+														>
+															<span
+																className="gui-menu-check"
+																data-checked={mine ? "true" : undefined}
+																aria-hidden="true"
+															>
+																{mine ? (
+																	<svg viewBox="0 0 24 24" width="13" height="13">
+																		<path
+																			d="M5 12.5l4.2 4.2L19 7"
+																			fill="none"
+																			stroke="currentColor"
+																			strokeWidth="2.2"
+																			strokeLinecap="round"
+																			strokeLinejoin="round"
+																		/>
+																	</svg>
+																) : null}
+															</span>
+															<span className="gui-menu-label">{section.name}</span>
+														</button>
+													);
+												})}
+												<div className="gui-bot-menu-sep" />
+												{menuBotSection !== null ? (
+													<button
+														type="button"
+														className="gui-menu-item"
+														data-bot-action="menu-unsection"
+														onClick={() => {
+															const target = menuBot;
+															setMenu(null);
+															void moveBotToSection(target.id, null);
+														}}
 													>
-														{mine ? (
-															<svg viewBox="0 0 24 24" width="13" height="13">
-																<path
-																	d="M5 12.5l4.2 4.2L19 7"
-																	fill="none"
-																	stroke="currentColor"
-																	strokeWidth="2.2"
-																	strokeLinecap="round"
-																	strokeLinejoin="round"
-																/>
-															</svg>
-														) : null}
-													</span>
-													<span className="gui-menu-label">{section.name}</span>
-												</button>
-											);
-										})}
-										<div className="gui-bot-menu-sep" />
-										{menuBotSection !== null ? (
-											<button
-												type="button"
-												className="gui-menu-item"
-												data-bot-action="menu-unsection"
-												onClick={() => {
-													const target = menuBot;
-													setMenu(null);
-													void moveBotToSection(target.id, null);
-												}}
-											>
-												<span className="gui-menu-label">{t("agents.botsUnsection")}</span>
-											</button>
+														<span className="gui-menu-label">{t("agents.botsUnsection")}</span>
+													</button>
+												) : null}
+											</>
 										) : null}
+										<button
+											type="button"
+											className="gui-menu-item"
+											data-bot-action="menu-move-new-section"
+											onClick={() => {
+												const target = menuBot;
+												setMenu(null);
+												void moveBotToNewSection(target.id);
+											}}
+										>
+											<span className="gui-menu-plus" aria-hidden="true">
+												＋
+											</span>
+											<span className="gui-menu-label">{t("agents.botsMoveToNewSection")}</span>
+										</button>
 									</>
 								) : null}
-								<button
-									type="button"
-									className="gui-menu-item"
-									data-bot-action="menu-move-new-section"
-									onClick={() => {
-										const target = menuBot;
-										setMenu(null);
-										void moveBotToNewSection(target.id);
-									}}
-								>
-									<span className="gui-menu-plus" aria-hidden="true">
-										＋
-									</span>
-									<span className="gui-menu-label">{t("agents.botsMoveToNewSection")}</span>
-								</button>
 								{/* The mirror of 从文件导入: a bot could come in and never go
 								 *  out. It sits with the other identity facts, above settings. */}
 								<button
@@ -3781,43 +3804,47 @@ export default function BotLanePanel({
 								>
 									{t("agents.botsExport")}
 								</button>
-								<button
-									type="button"
-									className="gui-menu-item"
-									data-bot-action="menu-settings"
-									onClick={() => {
-										const target = menuBot;
-										setMenu(null);
-										// Existing bots are edited in Settings → Bot
-										// (the shared manage pane), never this modal:
-										// one management surface, three entries.
-										openBotSettingsSection(target.id);
-									}}
-								>
-									{t("agents.botsSettings")}
-								</button>
-								<button
-									type="button"
-									className="gui-menu-item"
-									data-bot-action="menu-duplicate"
-									disabled={menuBot.private === true}
-									title={
-										menuBot.private === true
-											? t("agents.botsDuplicatePrivate")
-											: t("agents.botsDuplicateHint")
-									}
-									onClick={() => {
-										const target = menuBot;
-										setMenu(null);
-										if (target.private === true) {
-											pushActionToast({ kind: "error", message: t("agents.botsDuplicatePrivate") });
-											return;
-										}
-										setDuplicatingBot(target);
-									}}
-								>
-									{t("agents.botsDuplicate")}
-								</button>
+								{!menuBot.livesOnHostId ? (
+									<>
+										<button
+											type="button"
+											className="gui-menu-item"
+											data-bot-action="menu-settings"
+											onClick={() => {
+												const target = menuBot;
+												setMenu(null);
+												// Existing bots are edited in Settings → Bot
+												// (the shared manage pane), never this modal:
+												// one management surface, three entries.
+												openBotSettingsSection(target.id);
+											}}
+										>
+											{t("agents.botsSettings")}
+										</button>
+										<button
+											type="button"
+											className="gui-menu-item"
+											data-bot-action="menu-duplicate"
+											disabled={menuBot.private === true}
+											title={
+												menuBot.private === true
+													? t("agents.botsDuplicatePrivate")
+													: t("agents.botsDuplicateHint")
+											}
+											onClick={() => {
+												const target = menuBot;
+												setMenu(null);
+												if (target.private === true) {
+													pushActionToast({ kind: "error", message: t("agents.botsDuplicatePrivate") });
+													return;
+												}
+												setDuplicatingBot(target);
+											}}
+										>
+											{t("agents.botsDuplicate")}
+										</button>
+									</>
+								) : null}
 								<button
 									type="button"
 									className="gui-menu-item"

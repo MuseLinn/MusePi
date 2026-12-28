@@ -3780,5 +3780,19 @@ describe("multi-host bot aggregation", () => {
 		expect(remoteCalls.some(c => c.method === "session.create")).toBe(true);
 		expect(openedRemote).toEqual([{ hostId: "wsl-1", sessionId: "sess-wsl-bot-1" }]);
 		expect(openedLocal).toEqual([]);
+
+		// Context menu on a remote bot routes pin to its own host RPC and omits local-only actions.
+		remoteRow!.dispatchEvent(
+			new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }),
+		);
+		await flush(4);
+		expect(document.querySelector("[data-bot-action='menu-settings']")).toBeNull();
+		expect(document.querySelector("[data-bot-action='menu-move-new-section']")).toBeNull();
+		const pinBtn = document.querySelector<HTMLElement>("[data-bot-action='menu-pin']");
+		expect(pinBtn !== null).toBe(true);
+		await click(pinBtn!);
+		await flush(6);
+		expect(remoteCalls.some(c => c.method === "bot.flags")).toBe(true);
+		expect(localCalls.includes("bot.flags")).toBe(false);
 	});
 });

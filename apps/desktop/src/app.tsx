@@ -12509,13 +12509,35 @@ function AppInner(): ReactNode {
 																					?.label ??
 																				activeSessionLabel ??
 																				t("settings.session2"));
+																	const focusedDockHostId = focusedDockSessionId
+																		? (sessionHostMap[focusedDockSessionId] ?? null)
+																		: null;
+																	const focusedDockRemoteCwd =
+																		focusedDockSessionId && focusedDockHostId
+																			? multiHostIndex[focusedDockHostId]?.sessions.find(
+																					s => s.id === focusedDockSessionId,
+																				)?.cwd
+																			: undefined;
 																	const focusedDockCwd =
 																		(focusedDockSessionId
 																			? sessionMeta.get(focusedDockSessionId)?.cwd
 																			: undefined) ??
+																		focusedDockRemoteCwd ??
 																		store?.cwd ??
 																		project ??
 																		"";
+																	const focusedDockRpc =
+																		resolveSessionOwnerRpc({
+																			sessionId: focusedDockSessionId,
+																			activeTargetId,
+																			sessionHostMap,
+																			poolStates,
+																			getPooledClient: hostId =>
+																				(nodePoolRef.current?.getClient(
+																					hostId,
+																				) as unknown as RpcClient | null) ?? null,
+																			fallbackRpc: effectiveSessionRpc,
+																		}) ?? effectiveSessionRpc;
 																	const openPaneSessionIds = new Set<string>();
 																	if (store?.sessionId) openPaneSessionIds.add(store.sessionId);
 																	for (const item of splitSideLeaves) {
@@ -12919,7 +12941,7 @@ function AppInner(): ReactNode {
 																			</div>
 																			{isSplitActive ? (
 																				<WorkbenchRightDock
-																					rpc={effectiveSessionRpc}
+																					rpc={focusedDockRpc}
 																					focusedSessionId={focusedDockSessionId}
 																					primaryStore={store}
 																					sessionTitle={focusedDockLabel}
