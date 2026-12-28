@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import type { SessionUpdate } from "@musepi/pi-utils/acp";
 import { readTranscriptSessionId, sessionProductDir } from "../../src/daemon/subagent-transcripts";
+import { extractAcpSubagentUpdates, resolveAcpDialect } from "../../src/local-agents/acp-dialect";
 import { ClaudeDriver } from "../../src/local-agents/claude-driver";
 import { ExternalSubagentBridge, type LocalSubagentUpdate } from "../../src/local-agents/subagent-bridge";
 import { subagentParentIdOf } from "../../src/session/session-listing";
@@ -207,5 +209,107 @@ describe("ClaudeDriver subagent routing", () => {
 		const childTranscript = bridge.getSessionFile("task-call-1");
 		expect(childTranscript).toBeDefined();
 		expect(await readSubagentAgentName(childTranscript!)).toBe("Explore");
+	});
+});
+
+describe("ACP dialect subagent extraction", () => {
+	it("extracts Grok subagent_spawned / subagent_progress / subagent_finished and strips machine blocks", () => {
+		const dialect = resolveAcpDialect("grok");
+		expect(dialect).toBeDefined();
+
+		const spawned = extractAcpSubagentUpdates(dialect, {
+			sessionUpdate: "subagent_spawned",
+			subagent_id: "grok-sub-1",
+			subagent_type: "researcher",
+			description: "Audit ACP protocol",
+			parent_prompt_id: "prompt-9",
+		} as unknown as SessionUpdate);
+		expect(spawned).toEqual([
+			{
+				kind: "spawn",
+				externalId: "grok-sub-1",
+				agent: "researcher",
+				task: "Audit ACP protocol",
+				description: "Audit ACP protocol",
+				parentToolCallId: "prompt-9",
+			},
+		]);
+
+		const progress = extractAcpSubagentUpdates(dialect, {
+			sessionUpdate: "subagent_progress",
+			subagent_id: "grok-sub-1",
+			tokens_used: 4200,
+		} as unknown as SessionUpdate);
+		expect(progress).toEqual([{ kind: "progress", externalId: "grok-sub-1", tokens: 4200 }]);
+
+		const finished = extractAcpSubagentUpdates(dialect, {
+			sessionUpdate: "subagent_finished",
+			subagent_id: "grok-sub-1",
+			status: "completed",
+			tokens_used: 5100,
+			output: "<subagent_meta>ok</subagent_meta>\nAll checks green.",
+		} as unknown as SessionUpdate);
+		expect(finished).toEqual([
+			{
+				kind: "finish",
+				externalId: "grok-sub-1",
+				status: "completed",
+				output: "All checks green.",
+				tokens: 5100,
+			},
+		]);
+	});
+
+	it("extracts OpenCode / generic ACP subagent tool_call and tool_call_update lifecycle", () => {
+		const dialect = resolveAcpDialect("opencode");
+
+		const started = extractAcpSubagentUpdates(dialect, {
+			sessionUpdate: "tool_call",
+			toolCallId: "oc-task-1",
+			title: "Task",
+			status: "in_progress",
+			rawInput: {
+				subagent_type: "explore",
+				description: "Map sidebar tree",
+				prompt: "Inspect multi-host-sidebar.ts",
+			},
+		} as unknown as SessionUpdate);
+		expect(started).toEqual([
+			{
+				kind: "spawn",
+				externalId: "oc-task-1",
+				agent: "explore",
+				task: "Inspect multi-host-sidebar.ts",
+				description: "Map sidebar tree",
+				parentToolCallId: "oc-task-1",
+			},
+		]);
+
+		const completed = extractAcpSubagentUpdates(dialect, {
+			sessionUpdate: "tool_call_update",
+			toolCallId: "oc-task-1",
+			title: "Task",
+			status: "completed",
+			rawInput: { subagent_type: "explore" },
+			rawOutput: { output: "Sidebar tree verified." },
+		} as unknown as SessionUpdate);
+		expect(completed).toEqual([
+			{
+				kind: "finish",
+				externalId: "oc-task-1",
+				status: "completed",
+				output: "Sidebar tree verified.",
+			},
+		]);
+
+		// Ordinary non-subagent tool calls must not trigger subagent extraction.
+		const ordinary = extractAcpSubagentUpdates(dialect, {
+			sessionUpdate: "tool_call",
+			toolCallId: "bash-1",
+			title: "bash",
+			status: "in_progress",
+			rawInput: { command: "ls" },
+		} as unknown as SessionUpdate);
+		expect(ordinary).toEqual([]);
 	});
 });

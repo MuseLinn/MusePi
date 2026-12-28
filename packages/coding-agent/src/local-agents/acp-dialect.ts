@@ -10,6 +10,7 @@
 
 import type { SessionUpdate, ToolCall, ToolCallUpdate } from "@musepi/pi-utils/acp";
 import { parseProfileEngineRef } from "./profiles";
+import type { LocalSubagentUpdate } from "./subagent-bridge";
 
 export const ACP_AUTH_REQUIRED_CODE = -32000;
 
@@ -51,6 +52,8 @@ export interface AcpDialect {
 	classifyPromptError?(error: unknown, atMs?: number): AcpClassifiedError | undefined;
 	/** Extract background retry or compaction status notices from `session_info_update._meta`. */
 	parseSessionInfoUpdate?(update: SessionUpdate): AcpSessionStatusNotice | undefined;
+	/** Extract normalized external subagent lifecycle/progress updates from vendor-specific ACP updates. */
+	extractSubagentUpdates?(update: SessionUpdate): LocalSubagentUpdate[] | undefined;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -244,8 +247,201 @@ const OPENCODE_DIALECT: AcpDialect = {
 	},
 };
 
+const GROK_MACHINE_BLOCKS = /<subagent_(meta|result)>[\s\S]*?<\/subagent_\1>/g;
+const ACP_INTERRUPTED_RE = /^(?:Tool execution (?:cancelled by user|was interrupted)|cancelled|aborted)$/i;
+const SUBAGENT_TOOL_TITLE_RE = /^(?:task|agent|subagent|delegate)\b/i;
+
+function mapGrokSubagentStatus(status: unknown): "completed" | "failed" | "aborted" {
+	const normalized = typeof status === "string" ? status.trim().toLowerCase() : "";
+	if (normalized === "completed" || normalized === "success") return "completed";
+	if (normalized === "cancelled" || normalized === "killed" || normalized === "stopped") return "aborted";
+	return "failed";
+}
+
+function extractAcpToolOutputText(update: Record<string, unknown>): string | undefined {
+	const rawOutput = update.rawOutput;
+	if (typeof rawOutput === "string" && rawOutput.trim()) return rawOutput.trim();
+	const outRec = asRecord(rawOutput);
+	if (outRec) {
+		for (const key of ["output", "text", "stdout", "result", "output_for_prompt"]) {
+			const val = outRec[key];
+			if (typeof val === "string" && val.trim()) return val.trim();
+		}
+		const meta = asRecord(outRec.metadata);
+		if (typeof meta?.output === "string" && meta.output.trim()) return meta.output.trim();
+	}
+	if (Array.isArray(update.content)) {
+		const parts: string[] = [];
+		for (const item of update.content) {
+			const rec = asRecord(item);
+			const inner = asRecord(rec?.content);
+			if (rec?.type === "content" && inner?.type === "text" && typeof inner.text === "string" && inner.text.trim()) {
+				parts.push(inner.text.trim());
+			}
+		}
+		if (parts.length > 0) return parts.join("\n");
+	}
+	return undefined;
+}
+
+/**
+ * Generic ACP subagent extractor for OpenCode, Droid, and other ACP engines
+ * that report subagents on `tool_call` / `tool_call_update` payloads.
+ */
+export function extractGenericAcpSubagentUpdates(update: SessionUpdate): LocalSubagentUpdate[] | undefined {
+	const rec = asRecord(update);
+	if (!rec) return undefined;
+	const kind = typeof rec.sessionUpdate === "string" ? rec.sessionUpdate : "";
+	if (kind !== "tool_call" && kind !== "tool_call_update") return undefined;
+
+	const rawOutput = asRecord(rec.rawOutput);
+	if (
+		rawOutput?.type === "SubagentCompleted" &&
+		typeof rawOutput.subagent_id === "string" &&
+		rawOutput.subagent_id.trim()
+	) {
+		const output =
+			typeof rawOutput.output === "string"
+				? rawOutput.output.replace(GROK_MACHINE_BLOCKS, "").trim() || undefined
+				: undefined;
+		return [
+			{
+				kind: "finish",
+				externalId: rawOutput.subagent_id.trim(),
+				status: "completed",
+				...(output ? { output } : {}),
+			},
+		];
+	}
+
+	const toolCallId = typeof rec.toolCallId === "string" ? rec.toolCallId.trim() : "";
+	if (!toolCallId) return undefined;
+	const rawInput = asRecord(rec.rawInput);
+	const meta = asRecord(rec._meta);
+	const title = typeof rec.title === "string" ? rec.title.trim() : "";
+	const subagentType =
+		(typeof rawInput?.subagent_type === "string" && rawInput.subagent_type.trim()) ||
+		(typeof rawInput?.agent === "string" && rawInput.agent.trim()) ||
+		undefined;
+	const hasSubagentMeta = Boolean(asRecord(meta?.subagent_session_info) || asRecord(meta?.subagent));
+	const looksLikeSubagentTool =
+		Boolean(subagentType) ||
+		hasSubagentMeta ||
+		(SUBAGENT_TOOL_TITLE_RE.test(title) &&
+			Boolean(
+				(typeof rawInput?.prompt === "string" && rawInput.prompt.trim()) ||
+					(typeof rawInput?.description === "string" && rawInput.description.trim()) ||
+					(typeof rawInput?.task === "string" && rawInput.task.trim()),
+			));
+	if (!looksLikeSubagentTool) return undefined;
+
+	const status = typeof rec.status === "string" ? rec.status.trim().toLowerCase() : "";
+	const agent = subagentType || "subagent";
+	const description =
+		(typeof rawInput?.description === "string" && rawInput.description.trim()) ||
+		(title && !SUBAGENT_TOOL_TITLE_RE.test(title) ? title : undefined);
+	const task =
+		(typeof rawInput?.prompt === "string" && rawInput.prompt.trim()) ||
+		(typeof rawInput?.task === "string" && rawInput.task.trim()) ||
+		description ||
+		agent;
+	const output = extractAcpToolOutputText(rec);
+
+	if (status === "completed") {
+		return [
+			{
+				kind: "finish",
+				externalId: toolCallId,
+				status: "completed",
+				...(output ? { output } : {}),
+			},
+		];
+	}
+	if (status === "failed") {
+		const aborted = Boolean(output && ACP_INTERRUPTED_RE.test(output));
+		return [
+			{
+				kind: "finish",
+				externalId: toolCallId,
+				status: aborted ? "aborted" : "failed",
+				...(output ? { error: output } : {}),
+			},
+		];
+	}
+	if (status === "pending" || status === "in_progress" || status === "") {
+		return [
+			{
+				kind: "spawn",
+				externalId: toolCallId,
+				agent,
+				task,
+				...(description ? { description } : {}),
+				parentToolCallId: toolCallId,
+			},
+		];
+	}
+	return undefined;
+}
+
+const GROK_DIALECT: AcpDialect = {
+	extractSubagentUpdates(update: SessionUpdate): LocalSubagentUpdate[] | undefined {
+		const rec = asRecord(update);
+		if (!rec) return undefined;
+		const kind = typeof rec.sessionUpdate === "string" ? rec.sessionUpdate : "";
+		const subagentId = typeof rec.subagent_id === "string" ? rec.subagent_id.trim() : "";
+		if (kind === "subagent_spawned" && subagentId) {
+			const agent = (typeof rec.subagent_type === "string" && rec.subagent_type.trim()) || "subagent";
+			const description =
+				typeof rec.description === "string" && rec.description.trim() ? rec.description.trim() : undefined;
+			const parentToolCallId =
+				typeof rec.parent_prompt_id === "string" && rec.parent_prompt_id.trim()
+					? rec.parent_prompt_id.trim()
+					: undefined;
+			return [
+				{
+					kind: "spawn",
+					externalId: subagentId,
+					agent,
+					task: description ?? agent,
+					...(description ? { description } : {}),
+					...(parentToolCallId ? { parentToolCallId } : {}),
+				},
+			];
+		}
+		if (kind === "subagent_progress" && subagentId) {
+			const tokens =
+				typeof rec.tokens_used === "number" && Number.isFinite(rec.tokens_used) ? rec.tokens_used : undefined;
+			return [
+				{
+					kind: "progress",
+					externalId: subagentId,
+					...(tokens !== undefined ? { tokens } : {}),
+				},
+			];
+		}
+		if (kind === "subagent_finished" && subagentId) {
+			const status = mapGrokSubagentStatus(rec.status);
+			const rawOut = typeof rec.output === "string" ? rec.output.replace(GROK_MACHINE_BLOCKS, "").trim() : "";
+			const tokens =
+				typeof rec.tokens_used === "number" && Number.isFinite(rec.tokens_used) ? rec.tokens_used : undefined;
+			return [
+				{
+					kind: "finish",
+					externalId: subagentId,
+					status,
+					...(status === "completed" && rawOut ? { output: rawOut } : {}),
+					...(status !== "completed" && rawOut ? { error: rawOut } : {}),
+					...(tokens !== undefined ? { tokens } : {}),
+				},
+			];
+		}
+		return extractGenericAcpSubagentUpdates(update);
+	},
+};
+
 const DIALECTS: Readonly<Record<string, AcpDialect>> = {
 	opencode: OPENCODE_DIALECT,
+	grok: GROK_DIALECT,
 };
 
 /** Resolve the dialect for a base engine id or `engine@profile` reference. */
@@ -253,6 +449,14 @@ export function resolveAcpDialect(engineId: string | undefined): AcpDialect | un
 	if (!engineId) return undefined;
 	const baseId = parseProfileEngineRef(engineId.trim()).engineId;
 	return DIALECTS[baseId];
+}
+
+/** Extract normalized external subagent updates via the engine dialect or generic ACP tool heuristics. */
+export function extractAcpSubagentUpdates(
+	dialect: AcpDialect | undefined,
+	update: SessionUpdate,
+): LocalSubagentUpdate[] {
+	return dialect?.extractSubagentUpdates?.(update) ?? extractGenericAcpSubagentUpdates(update) ?? [];
 }
 
 /** Classify a prompt/session RPC error using the engine dialect first, then generic ACP `-32000` auth handling. */

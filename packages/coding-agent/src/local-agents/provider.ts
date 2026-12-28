@@ -27,7 +27,12 @@ import type { PlanEntry, SessionNotification, ToolCall, ToolCallContent, ToolCal
 import type { ClientBridge } from "../session/client-bridge";
 import type { ToolSession } from "../tools";
 import type { EventBus } from "../utils/event-bus";
-import { type AcpDialect, type AcpSessionStatusNotice, resolveAcpDialect } from "./acp-dialect";
+import {
+	type AcpDialect,
+	type AcpSessionStatusNotice,
+	extractAcpSubagentUpdates,
+	resolveAcpDialect,
+} from "./acp-dialect";
 import {
 	type AcpAgentSpec,
 	AcpDriver,
@@ -906,6 +911,16 @@ function applyUpdate(
 		  }
 		| undefined;
 	const kind = value?.sessionUpdate;
+	if (accounting.subagentBridge && update.update) {
+		const extracted = extractAcpSubagentUpdates(accounting.dialect, update.update);
+		if (extracted.length > 0) {
+			for (const item of extracted) accounting.subagentBridge.apply(item);
+			if (kind === "subagent_spawned" || kind === "subagent_progress" || kind === "subagent_finished") {
+				if (accounting.firstContentAt === undefined) accounting.firstContentAt = performance.now();
+				return;
+			}
+		}
+	}
 	if (kind === "usage_update") {
 		applyUsageUpdate(assistant, value ?? {}, model);
 		return;
