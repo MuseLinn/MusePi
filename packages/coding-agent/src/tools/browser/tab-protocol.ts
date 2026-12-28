@@ -110,6 +110,8 @@ export interface SessionSnapshot {
 	excludeWebP?: boolean;
 	/** Strip host filesystem/env/tool/agent prelude helpers from `action: "run"` JsRuntime. */
 	restrictHostAccess?: boolean;
+	/** Enforce `browser.policy.restrictToPublic` inside `tab.goto()` during `action: "run"`. */
+	restrictToPublic?: boolean;
 }
 
 export type WorkerInitPayload =

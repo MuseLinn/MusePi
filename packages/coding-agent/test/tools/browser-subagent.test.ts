@@ -6,6 +6,7 @@ import { JsRuntime } from "@musepi/pi-coding-agent/eval/js/shared/runtime";
 import { loadBundledAgents } from "@musepi/pi-coding-agent/task/agents";
 import { resolveBrowserVisionFallbackModel } from "@musepi/pi-coding-agent/task/executor";
 import { createTools, type ToolSession } from "@musepi/pi-coding-agent/tools";
+import { CmuxTab } from "@musepi/pi-coding-agent/tools/browser/cmux/cmux-tab";
 import { shouldRestrictBrowserHostAccess } from "@musepi/pi-coding-agent/tools/browser/tab-supervisor";
 
 function createTestSession(overrides: Partial<ToolSession> = {}): ToolSession {
@@ -220,5 +221,32 @@ describe("bundled browser subagent", () => {
 			visionParent,
 		);
 		expect(resolveBrowserVisionFallbackModel(textSmol, "test/parent-vision", registry, settings)).toBe(visionParent);
+	});
+
+	it("enforces restrictToPublic inside tab.goto() when enabled in SessionSnapshot", async () => {
+		let requested = 0;
+		const loopbackUrl = ["http:", "", "127.0.0.1:3000", "secret"].join("/");
+		const fakeClient = {
+			request: async () => {
+				requested += 1;
+				return { url: loopbackUrl };
+			},
+		} as unknown as ConstructorParameters<typeof CmuxTab>[0]["client"];
+		const tab = new CmuxTab({ client: fakeClient, surfaceId: "surface-1" });
+		tab.setRunContext({
+			session: { cwd: "/tmp/test", restrictToPublic: true },
+			output: { print: () => {}, display: () => {} } as unknown as Parameters<CmuxTab["setRunContext"]>[0]["output"],
+			screenshots: [],
+			signal: new AbortController().signal,
+			timeoutMs: 5_000,
+			operations: {
+				start: () => "op-1",
+				complete: () => {},
+				fail: () => {},
+				cancel: () => {},
+			} as unknown as Parameters<CmuxTab["setRunContext"]>[0]["operations"],
+		});
+		await expect(tab.goto(loopbackUrl)).rejects.toThrow(/private|loopback|public/i);
+		expect(requested).toBe(0);
 	});
 });

@@ -22,6 +22,7 @@ import { ToolAbortError, ToolError, throwIfAborted } from "../../tool-errors";
 import { type AriaSnapshotOptions, assertSelectorString, buildAriaSnapshotScript } from "../aria/aria-snapshot";
 import { DEFAULT_VIEWPORT } from "../launch";
 import { BrowserOperationTracker, operationResultDetails, redactBrowserUrl } from "../operation-activity";
+import { assertSafeBrowserDestination } from "../policy";
 import { extractReadableFromHtml, type ReadableFormat } from "../readable";
 import { cloneSafe, RunOutput } from "../run-output";
 import type {
@@ -416,10 +417,12 @@ export class CmuxTab {
 
 	async goto(url: string, opts?: { waitUntil?: WaitUntil; timeoutMs?: number }): Promise<void> {
 		await this.#track("goto", redactBrowserUrl(url), async () => {
+			const targetUrl =
+				this.#runContext?.session.restrictToPublic === true ? await assertSafeBrowserDestination(url) : url;
 			const timeoutMs = opts?.timeoutMs ?? this.#runContext?.timeoutMs ?? 30_000;
-			const result = await this.#request("browser.navigate", { url }, timeoutMs);
+			const result = await this.#request("browser.navigate", { url: targetUrl }, timeoutMs);
 			const navigatedUrl = result.url;
-			this.#lastUrl = typeof navigatedUrl === "string" && navigatedUrl.length > 0 ? navigatedUrl : url;
+			this.#lastUrl = typeof navigatedUrl === "string" && navigatedUrl.length > 0 ? navigatedUrl : targetUrl;
 			if (opts?.waitUntil) {
 				await this.#request(
 					"browser.wait",

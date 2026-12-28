@@ -816,6 +816,11 @@ export const settings = {
 	"settings.browserAgentControl": "允许 Agent 操控内置浏览器",
 	"settings.browserAgentControlDescription":
 		"允许 Agent 使用内置浏览器。关闭后 Agent 的浏览器工具会直接拒绝，你仍可正常浏览。",
+	"settings.browserMainSessionMode": "工作台浏览器调用模式",
+	"settings.browserMainSessionModeDescription":
+		"仅子代理模式将浏览器工具隔离在专用 browser 子代理中（Bot 车道仍保留直接浏览器能力）。",
+	"settings.browserMainSessionModeSubagentOnly": "仅子代理（推荐）",
+	"settings.browserMainSessionModeAllowAll": "允许主会话直连",
 	"settings.browserSearchEngine": "默认搜索引擎",
 	"settings.browserSearchEngineDescription": "内置浏览器地址栏使用的搜索引擎。",
 	"settings.browserSearchGoogle": "Google",

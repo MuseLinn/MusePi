@@ -49,6 +49,7 @@ import {
 	loadPuppeteerInWorker,
 } from "./launch";
 import { BrowserOperationTracker, operationResultDetails, redactBrowserUrl } from "./operation-activity";
+import { assertSafeBrowserDestination } from "./policy";
 import { extractReadableFromHtml, type ReadableFormat } from "./readable";
 import { cloneSafe, RunOutput } from "./run-output";
 import type {
@@ -2105,13 +2106,14 @@ export class WorkerCore {
 			title: () => op("tab.title()", INF, sig => untilAborted(sig, () => page.title())),
 			goto: (url, opts) =>
 				op(`tab.goto(${JSON.stringify(url)})`, INF, async sig => {
+					const targetUrl = session.restrictToPublic === true ? await assertSafeBrowserDestination(url) : url;
 					this.#clearElementCache();
 					try {
 						// Default to "load" because dev servers with HMR/WS never reach networkidle.
 						// budgetBound (not the full cell) so a hung navigation fails named and
 						// catchable inside the run instead of dying with the whole cell.
 						await untilAborted(sig, () =>
-							page.goto(url, { waitUntil: opts?.waitUntil ?? "load", timeout: budgetBound }),
+							page.goto(targetUrl, { waitUntil: opts?.waitUntil ?? "load", timeout: budgetBound }),
 						);
 					} catch (err) {
 						if (err instanceof Error && err.name === "TimeoutError") {

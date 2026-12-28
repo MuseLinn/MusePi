@@ -46,6 +46,7 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	const [gui, setGui] = useState<boolean | null>(null);
 	const [restrictToPublic, setRestrictToPublic] = useState<boolean | null>(null);
 	const [agentControl, setAgentControl] = useState<boolean | null>(null);
+	const [mainSessionMode, setMainSessionMode] = useState<"subagent-only" | "allow-all">("subagent-only");
 	const [cmux, setCmux] = useState<boolean | null>(null);
 	const [searchEngine, setSearchEngine] = useState("google");
 	const [zoom, setZoom] = useState("1");
@@ -104,6 +105,7 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 					"browser.cmux",
 					"browser.policy.restrictToPublic",
 					"browser.agentControl",
+					"browser.mainSessionMode",
 					"browser.searchEngine",
 					"browser.zoom",
 					"browser.userAgent",
@@ -122,6 +124,9 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 				if (typeof res["browser.guiUrl"] === "string") setGuiUrl(res["browser.guiUrl"]);
 				setRestrictToPublic(res["browser.policy.restrictToPublic"] === true);
 				setAgentControl(res["browser.agentControl"] !== false);
+				if (res["browser.mainSessionMode"] === "allow-all" || res["browser.mainSessionMode"] === "subagent-only") {
+					setMainSessionMode(res["browser.mainSessionMode"]);
+				}
 				if (typeof res["browser.searchEngine"] === "string") setSearchEngine(res["browser.searchEngine"]);
 				if (typeof res["browser.zoom"] === "number") setZoom(String(res["browser.zoom"]));
 				if (typeof res["browser.userAgent"] === "string") setUserAgent(res["browser.userAgent"]);
@@ -372,6 +377,24 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 									checked={agentControl === true}
 									onChange={next => setBool("browser.agentControl", next)}
 									ariaLabel={t("settings.browserAgentControl")}
+								/>
+							</div>
+							<div className="gui-settings-row">
+								<div>
+									<div className="gui-settings-row-label">{t("settings.browserMainSessionMode")}</div>
+									<div className="gui-settings-row-desc">
+										{t("settings.browserMainSessionModeDescription")}
+									</div>
+								</div>
+								<GuiSelect
+									className="gui-input max-w-[200px]"
+									value={mainSessionMode}
+									onChange={v => setValue("browser.mainSessionMode", v)}
+									ariaLabel={t("settings.browserMainSessionMode")}
+									options={[
+										{ value: "subagent-only", label: t("settings.browserMainSessionModeSubagentOnly") },
+										{ value: "allow-all", label: t("settings.browserMainSessionModeAllowAll") },
+									]}
 								/>
 							</div>
 							<div className="gui-settings-row">

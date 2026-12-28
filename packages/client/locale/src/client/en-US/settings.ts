@@ -847,6 +847,11 @@ export const settings = {
 	"settings.browserAgentControl": "Allow agent control of the built-in browser",
 	"settings.browserAgentControlDescription":
 		"Let the agent drive this browser. When off, the agent's browser tool refuses; you can still browse normally.",
+	"settings.browserMainSessionMode": "Workbench browser access",
+	"settings.browserMainSessionModeDescription":
+		"Subagent only keeps browser tools isolated in the dedicated browser subagent (bot chats still keep direct browser tools).",
+	"settings.browserMainSessionModeSubagentOnly": "Subagent only (recommended)",
+	"settings.browserMainSessionModeAllowAll": "Allow in main session",
 	"settings.browserSearchEngine": "Default search engine",
 	"settings.browserSearchEngineDescription": "Search engine used by the built-in browser's address bar.",
 	"settings.browserSearchGoogle": "Google",

@@ -652,6 +652,7 @@ export async function runInTab(name: string, opts: RunInTabOptions): Promise<Run
 			browserScreenshotDir: expandBrowserScreenshotDir(opts.session),
 			excludeWebP: webpExclusionForModel(opts.session.getActiveModel?.()),
 			restrictHostAccess: shouldRestrictBrowserHostAccess(opts.session),
+			restrictToPublic: opts.session.settings.get("browser.policy.restrictToPublic") === true,
 		},
 	);
 }
