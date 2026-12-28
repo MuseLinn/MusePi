@@ -590,21 +590,12 @@ button.tr-display-context-source:hover {
 	font-size: 11px;
 }
 
-/* collapse: header stays mounted; body animates via useCollapseHeight --h */
+/* collapse: header stays mounted; body rides the shared Reveal track. */
 .tr-advisor-body {
-	height: var(--h, 0px);
-	overflow: hidden;
-	box-sizing: content-box;
 	display: flex;
 	flex-direction: column;
 	gap: 7px;
 	padding: 0 10px 7px;
-	transition: height 220ms var(--spring), padding 220ms var(--spring);
-}
-
-.tr-advisor-body--closed {
-	padding-top: 0;
-	padding-bottom: 0;
 }
 
 .tr-advisor-note {

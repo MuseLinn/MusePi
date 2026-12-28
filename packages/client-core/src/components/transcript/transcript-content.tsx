@@ -6,7 +6,7 @@
  * EntryRow dispatch stay there; they import from this module.
  */
 
-import { ChannelBrandIcon, FoldRegion, useFloatingMenu } from "@musepi/client-ui-primitives/client";
+import { ChannelBrandIcon, FoldRegion, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives/client";
 import type {
 	AssistantMessage,
 	ImageContent,
@@ -557,14 +557,36 @@ export function showsTurnUsage(message: Pick<AssistantMessage, "usage" | "durati
  * message clock is the single chronology, and in bot chat that clock rides the
  * same footer line (`.tr-bot-time--inline`) instead of opening another line.
  */
+export interface TurnModelUsageBreakdown {
+	provider?: string;
+	model: string;
+	steps: number;
+	totalTokens: number;
+}
+
+export function formatRoundModelsMeta(
+	roundModels: readonly TurnModelUsageBreakdown[] | undefined,
+	fallbackModel: string | undefined,
+	thinkingLevel: string | undefined,
+): string | undefined {
+	if (roundModels && roundModels.length > 1) {
+		const chain = roundModels.map(entry => entry.model).join(" ⇄ ");
+		return thinkingLevel ? `${chain} · ${thinkingLevel}` : chain;
+	}
+	return modelLevelMeta(fallbackModel, thinkingLevel);
+}
+
 function TurnUsage({
 	message,
 	botTime,
+	roundModels,
 }: {
 	message: AssistantMessage;
 	/** Bot-chat clock shown inline at the end of this footer line (same
 	 *  element/format as the row's own permanent clock slot). */
 	botTime?: { text: string; iso?: string };
+	/** Multi-model breakdown when an orchestrated round ran >= 2 distinct models. */
+	roundModels?: readonly TurnModelUsageBreakdown[];
 }): ReactNode {
 	const [open, setOpen] = useState(false);
 	// Shared floating layer: portal (no transcript-column clipping), flip +
@@ -726,24 +748,47 @@ function TurnUsage({
 							)}
 						</div>
 					)}
-					{(provider !== undefined || model !== undefined) && (
+					{roundModels && roundModels.length > 1 ? (
 						<div className="tr-usage-pop-group" data-usage-group="model">
 							<div className="tr-usage-pop-group-head">
 								<span className="tr-usage-pop-group-label">{t("transcript.usageGroupModel")}</span>
+								<span className="tr-usage-pop-badge tabular-nums">
+									{t("transcript.usageOrchestratorModels", { count: roundModels.length })}
+								</span>
 							</div>
-							{provider !== undefined && (
-								<div className="tr-usage-pop-row">
-									<span className="tr-usage-pop-label">{t("transcript.usageProvider")}</span>
-									<span className="tr-usage-pop-value tr-usage-pop-value--wrap tabular-nums">{provider}</span>
+							{roundModels.map(entry => (
+								<div key={`${entry.provider ?? ""}:${entry.model}`} className="tr-usage-pop-row">
+									<span className="tr-usage-pop-label tr-usage-pop-value--wrap">
+										{entry.provider ? `${entry.provider}/${entry.model}` : entry.model}
+									</span>
+									<span className="tr-usage-pop-value tabular-nums">
+										{entry.steps}× · {fmtCompact(entry.totalTokens)}
+									</span>
 								</div>
-							)}
-							{model !== undefined && (
-								<div className="tr-usage-pop-row">
-									<span className="tr-usage-pop-label">{t("transcript.usageModel")}</span>
-									<span className="tr-usage-pop-value tr-usage-pop-value--wrap tabular-nums">{model}</span>
-								</div>
-							)}
+							))}
 						</div>
+					) : (
+						(provider !== undefined || model !== undefined) && (
+							<div className="tr-usage-pop-group" data-usage-group="model">
+								<div className="tr-usage-pop-group-head">
+									<span className="tr-usage-pop-group-label">{t("transcript.usageGroupModel")}</span>
+								</div>
+								{provider !== undefined && (
+									<div className="tr-usage-pop-row">
+										<span className="tr-usage-pop-label">{t("transcript.usageProvider")}</span>
+										<span className="tr-usage-pop-value tr-usage-pop-value--wrap tabular-nums">
+											{provider}
+										</span>
+									</div>
+								)}
+								{model !== undefined && (
+									<div className="tr-usage-pop-row">
+										<span className="tr-usage-pop-label">{t("transcript.usageModel")}</span>
+										<span className="tr-usage-pop-value tr-usage-pop-value--wrap tabular-nums">{model}</span>
+									</div>
+								)}
+							</div>
+						)
 					)}
 				</div>,
 			)}
@@ -1942,8 +1987,6 @@ export function AdvisorBlock({
 	open: boolean;
 	onToggle(): void;
 }): ReactNode {
-	const bodyRef = useRef<HTMLDivElement | null>(null);
-	useCollapseHeight(open, bodyRef);
 	const blockers = notes.filter(n => n.severity === "blocker").length;
 	const shown = open ? notes : notes.slice(0, 3);
 	const hidden = notes.length - shown.length;
@@ -1957,27 +2000,30 @@ export function AdvisorBlock({
 				</span>
 				<ChevronRight size={11} className={`tr-chev${open ? " tr-chev--open" : ""}`} />
 			</button>
-			<div
-				ref={bodyRef}
-				className={`tr-advisor-body${open ? "" : " tr-advisor-body--closed"}`}
-				style={collapseStyle(open)}
-			>
-				{shown.map((note, i) => (
-					<div key={i} className={`tr-advisor-note${note.severity ? ` tr-advisor-note--${note.severity}` : ""}`}>
-						<span className="tr-advisor-rail" aria-hidden />
-						<div className="tr-advisor-main">
-							<div className="tr-advisor-notehead">
-								{note.severity ? <span className="tr-advisor-badge">{note.severity}</span> : null}
-								{note.advisor && note.advisor !== "default" ? (
-									<span className="tr-advisor-who">[{note.advisor}]</span>
-								) : null}
+			<Reveal open={open} className="tr-advisor-reveal">
+				<div className="tr-advisor-body">
+					{shown.map((note, i) => (
+						<div
+							key={i}
+							className={`tr-advisor-note${note.severity ? ` tr-advisor-note--${note.severity}` : ""}`}
+						>
+							<span className="tr-advisor-rail" aria-hidden />
+							<div className="tr-advisor-main">
+								<div className="tr-advisor-notehead">
+									{note.severity ? <span className="tr-advisor-badge">{note.severity}</span> : null}
+									{note.advisor && note.advisor !== "default" ? (
+										<span className="tr-advisor-who">[{note.advisor}]</span>
+									) : null}
+								</div>
+								<div className="tr-advisor-notebody">{note.note}</div>
 							</div>
-							<div className="tr-advisor-notebody">{note.note}</div>
 						</div>
-					</div>
-				))}
-				{hidden > 0 ? <div className="tr-advisor-more">{t("general.advisorMore", { count: hidden })}</div> : null}
-			</div>
+					))}
+					{hidden > 0 ? (
+						<div className="tr-advisor-more">{t("general.advisorMore", { count: hidden })}</div>
+					) : null}
+				</div>
+			</Reveal>
 		</div>
 	);
 }
@@ -2087,6 +2133,7 @@ export function AssistantBody({
 	errorAttempt,
 	/** Open the bot an assistant-prose `@mention` names; absent = inert. */
 	onOpenBot,
+	roundModels,
 }: {
 	message: AssistantMessage;
 	results: ReadonlyMap<string, ToolResultMessage>;
@@ -2100,6 +2147,8 @@ export function AssistantBody({
 	 *  completed round's total under its final message. The LIVE count is the
 	 *  tail presence row's job now, so this is the only timer left here. */
 	roundDuration?: number;
+	/** Multi-model breakdown when an orchestrated round ran >= 2 distinct models. */
+	roundModels?: readonly TurnModelUsageBreakdown[];
 	host?: ToolRenderHost;
 	/** The resolved tool-activity answer for this row's lane. One decision for
 	 *  cards, the summary and the failure exception — see `toolActivityPolicy`. */
@@ -2461,10 +2510,14 @@ export function AssistantBody({
 			 *  COMPLETED round keeps its frozen total here, under its final
 			 *  message (每轮单独计时). */}
 			{!pending && roundDuration !== undefined && (
-				<WorkingLine start={0} freezeMs={roundDuration} meta={modelLevelMeta(message.model, thinkingLevel)} />
+				<WorkingLine
+					start={0}
+					freezeMs={roundDuration}
+					meta={formatRoundModelsMeta(roundModels, message.model, thinkingLevel)}
+				/>
 			)}
 			{showTokenUsage && usageHere && !pending && !failed && showsTurnUsage(message) && (
-				<TurnUsage message={message} botTime={botTime} />
+				<TurnUsage message={message} botTime={botTime} roundModels={roundModels} />
 			)}
 		</>
 	);

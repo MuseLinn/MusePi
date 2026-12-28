@@ -224,13 +224,21 @@ describe("advisor-card manual expansion survives row remounts", () => {
 		const { container, root } = await mount(transcriptEl(entries));
 
 		const head = (): HTMLElement | null => container.querySelector<HTMLElement>(".tr-advisor-head");
+		const reveal = (): HTMLElement | null => container.querySelector<HTMLElement>(".tr-advisor-reveal.gui-collapse");
 		expect(head()?.getAttribute("aria-expanded")).toBe("false");
+		expect(reveal()).not.toBeNull();
+		expect(reveal()?.classList.contains("gui-collapse--open")).toBe(false);
+		expect(reveal()?.getAttribute("aria-hidden")).toBe("true");
+		expect(reveal()?.hasAttribute("inert")).toBe(true);
 		expect(container.querySelectorAll(".tr-advisor-note").length).toBe(3);
 
 		await act(async () => {
 			head()?.click();
 		});
 		expect(head()?.getAttribute("aria-expanded")).toBe("true");
+		expect(reveal()?.classList.contains("gui-collapse--open")).toBe(true);
+		expect(reveal()?.getAttribute("aria-hidden")).toBe("false");
+		expect(reveal()?.hasAttribute("inert")).toBe(false);
 		expect(container.querySelectorAll(".tr-advisor-note").length).toBe(5);
 
 		// Simulate the virtualizer dropping the row (scrolled out) and
@@ -245,6 +253,7 @@ describe("advisor-card manual expansion survives row remounts", () => {
 
 		// The remounted card must still be expanded — all 5 notes visible.
 		expect(head()?.getAttribute("aria-expanded")).toBe("true");
+		expect(reveal()?.classList.contains("gui-collapse--open")).toBe(true);
 		expect(container.querySelectorAll(".tr-advisor-note").length).toBe(5);
 		await act(async () => root.unmount());
 	});

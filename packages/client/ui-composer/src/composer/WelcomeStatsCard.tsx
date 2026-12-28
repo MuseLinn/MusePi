@@ -1,5 +1,5 @@
-import type { RpcClient } from "@musepi/client-core";
-import { Segmented, SlidingNumber, useLocale } from "@musepi/client-core";
+import type { RpcClient, SpringOptions } from "@musepi/client-core";
+import { animateSpring, motionDisabled, Segmented, SlidingNumber, useLocale } from "@musepi/client-core";
 import {
 	billableTokensOf,
 	type CachedUsageDashboard,
@@ -22,9 +22,18 @@ import {
 	type WelcomeStatsMode,
 } from "@musepi/client-core/src/lib/usage-insights";
 import { usePointerLight } from "@musepi/client-core/src/lib/use-pointer-light";
-import { HeightMorph } from "@musepi/client-ui-primitives";
+import { morphBounce } from "@musepi/client-ui-primitives";
 import { Bot, ChevronDown, ChevronUp, Sparkles } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type ReactNode,
+	type RefObject,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import type { UsageLimitView, UsageReportsData, UsageReportView } from "./usage-panel";
 
 export type WelcomeStatsScene = "workbench" | "bot";
@@ -119,6 +128,206 @@ function paceLabel(status: "idle" | "ok" | "tight" | "exhaust", isZh: boolean): 
 	return isZh ? "待命" : "Standby";
 }
 
+interface SurfaceBox {
+	width: number;
+	height: number;
+	radius: number;
+}
+
+const SURFACE_EXPAND_SETTLE_S = 0.34;
+const SURFACE_COLLAPSE_SETTLE_S = 0.28;
+
+function measureSurfaceBox(node: HTMLElement): SurfaceBox {
+	const rect = node.getBoundingClientRect();
+	const computed = typeof getComputedStyle === "function" ? getComputedStyle(node) : null;
+	const rawRadius = computed ? Number.parseFloat(computed.borderTopLeftRadius) : Number.NaN;
+	const fallbackRadius = rect.height > 0 ? Math.min(18, rect.height / 2) : 14;
+	const radius = Number.isFinite(rawRadius)
+		? rect.height > 0
+			? Math.min(rawRadius, rect.height / 2)
+			: rawRadius
+		: fallbackRadius;
+	return { width: rect.width, height: rect.height, radius };
+}
+
+/**
+ * Shared-surface bidirectional spring morph for the welcome stats pill <-> card.
+ * Animates width, height, and effective border-radius simultaneously on ONE
+ * liquid-glass container so collapsing contracts smoothly into the pill instead
+ * of unmounting the card and shrinking an invisible wrapper.
+ */
+function useWelcomeStatsSurfaceMorph(ref: RefObject<HTMLDivElement | null>, morphKey: string): void {
+	const prevKey = useRef(morphKey);
+	const prevBox = useRef<SurfaceBox | null>(null);
+	const liveBox = useRef<SurfaceBox | null>(null);
+	const liveVelocity = useRef({ width: 0, height: 0 });
+	const morphing = useRef(false);
+	const dirty = useRef(false);
+
+	const el = ref.current;
+	if (el) {
+		if (morphing.current && liveBox.current) {
+			prevBox.current = liveBox.current;
+		} else {
+			prevBox.current = measureSurfaceBox(el);
+		}
+	}
+
+	useLayoutEffect(() => {
+		if (morphing.current) dirty.current = true;
+	});
+
+	useLayoutEffect(() => {
+		const node = ref.current;
+		if (!node || prevKey.current === morphKey) return;
+		prevKey.current = morphKey;
+		const from = prevBox.current;
+		if (!from) return;
+
+		const prevWillChange = node.style.willChange;
+		node.style.transition = "none";
+		node.style.width = "";
+		node.style.height = "";
+		node.style.borderRadius = "";
+		node.style.overflow = "";
+		void node.offsetHeight;
+		const target = measureSurfaceBox(node);
+
+		const dw = target.width - from.width;
+		const dh = target.height - from.height;
+		if (Math.abs(dw) < 1 && Math.abs(dh) < 1) {
+			liveBox.current = null;
+			liveVelocity.current = { width: 0, height: 0 };
+			node.style.transition = "";
+			return;
+		}
+		if (motionDisabled()) {
+			liveBox.current = null;
+			liveVelocity.current = { width: 0, height: 0 };
+			node.style.transition = "";
+			return;
+		}
+
+		const rawNormVel =
+			Math.abs(dh) >= Math.abs(dw)
+				? dh !== 0
+					? liveVelocity.current.height / dh
+					: 0
+				: dw !== 0
+					? liveVelocity.current.width / dw
+					: 0;
+		const initialVelocity = Number.isFinite(rawNormVel) ? Math.max(-6, Math.min(6, rawNormVel)) : 0;
+
+		morphing.current = true;
+		dirty.current = false;
+		liveBox.current = from;
+		node.dataset.morphing = "true";
+		node.style.width = `${from.width}px`;
+		node.style.height = `${from.height}px`;
+		node.style.borderRadius = `${from.radius}px`;
+		node.style.overflow = "hidden";
+		node.style.willChange = "width, height, border-radius";
+		void node.offsetHeight;
+
+		let ro: ResizeObserver | undefined;
+		if (typeof ResizeObserver !== "undefined") {
+			ro = new ResizeObserver(() => {
+				if (morphing.current) dirty.current = true;
+			});
+			for (const child of node.children) ro.observe(child);
+		}
+
+		let fromBox = { ...from };
+		let targetBox = { ...target };
+		const expanding = dh > 0 || (Math.abs(dh) < 1 && dw > 0);
+		const settleS = expanding ? SURFACE_EXPAND_SETTLE_S : SURFACE_COLLAPSE_SETTLE_S;
+		const travel = Math.max(Math.abs(dw), Math.abs(dh));
+		const spring: SpringOptions = {
+			from: 0,
+			to: 1,
+			velocity: initialVelocity,
+			visualDuration: settleS,
+			bounce: expanding ? morphBounce(travel) : 0,
+			maxDuration: settleS * 3,
+		};
+
+		let settled = false;
+		const settle = (interrupted = false): void => {
+			if (settled) return;
+			settled = true;
+			stop?.();
+			ro?.disconnect();
+			morphing.current = false;
+			dirty.current = false;
+			if (!interrupted) {
+				liveBox.current = null;
+				liveVelocity.current = { width: 0, height: 0 };
+			}
+			delete node.dataset.morphing;
+			node.style.width = "";
+			node.style.height = "";
+			node.style.borderRadius = "";
+			node.style.transition = "";
+			node.style.overflow = "";
+			node.style.willChange = prevWillChange;
+		};
+
+		let stop: (() => void) | undefined;
+		stop = animateSpring(
+			spring,
+			(progress: number, _elapsed: number, velocity: number) => {
+				if (dirty.current && progress < 1) {
+					dirty.current = false;
+					const pinnedW = node.style.width;
+					const pinnedH = node.style.height;
+					const pinnedR = node.style.borderRadius;
+					node.style.width = "";
+					node.style.height = "";
+					node.style.borderRadius = "";
+					const natural = measureSurfaceBox(node);
+					node.style.width = pinnedW;
+					node.style.height = pinnedH;
+					node.style.borderRadius = pinnedR;
+					if (
+						natural.height > 0 &&
+						(Math.abs(natural.height - targetBox.height) > 1 || Math.abs(natural.width - targetBox.width) > 1)
+					) {
+						const denom = Math.max(0.05, 1 - progress);
+						const curW = fromBox.width + (targetBox.width - fromBox.width) * progress;
+						const curH = fromBox.height + (targetBox.height - fromBox.height) * progress;
+						const curR = fromBox.radius + (targetBox.radius - fromBox.radius) * progress;
+						targetBox = natural;
+						fromBox = {
+							width: (curW - targetBox.width * progress) / denom,
+							height: (curH - targetBox.height * progress) / denom,
+							radius: (curR - targetBox.radius * progress) / denom,
+						};
+					}
+				}
+				const nextW = Math.max(0, fromBox.width + (targetBox.width - fromBox.width) * progress);
+				const nextH = Math.max(0, fromBox.height + (targetBox.height - fromBox.height) * progress);
+				const rawR = Math.max(0, fromBox.radius + (targetBox.radius - fromBox.radius) * progress);
+				const nextR = nextH > 0 ? Math.min(rawR, nextH / 2) : rawR;
+				liveBox.current = { width: nextW, height: nextH, radius: nextR };
+				liveVelocity.current = {
+					width: (targetBox.width - fromBox.width) * velocity,
+					height: (targetBox.height - fromBox.height) * velocity,
+				};
+				node.style.width = `${nextW}px`;
+				node.style.height = `${nextH}px`;
+				node.style.borderRadius = `${nextR}px`;
+				const remW = Math.abs(targetBox.width - fromBox.width) * Math.abs(progress - 1);
+				const remH = Math.abs(targetBox.height - fromBox.height) * Math.abs(progress - 1);
+				const moving = Math.max(Math.abs(liveVelocity.current.width), Math.abs(liveVelocity.current.height));
+				if (remW < 0.5 && remH < 0.5 && moving < 4) settle(false);
+			},
+			() => settle(false),
+		);
+
+		return () => settle(true);
+	}, [morphKey, ref]);
+}
+
 /**
  * Restrained, collapsible empty-state statistics summary card.
  *
@@ -149,10 +358,13 @@ export function WelcomeStatsCard({
 	const [quotaLoading, setQuotaLoading] = useState(false);
 	const [liveBotOwners, setLiveBotOwners] = useState<LedgerOwnerWire[] | null>(null);
 	const bookSeedRef = useRef(0.37 + Math.random() * 0.55);
-	const surfaceRef = useRef<HTMLElement | null>(null);
-	const pillRef = useRef<HTMLButtonElement | null>(null);
-	usePointerLight(surfaceRef, { glowSize: 280, nearDistance: 180, restingOpacity: 0 });
-	usePointerLight(pillRef, { glowSize: 180, nearDistance: 140, restingOpacity: 0 });
+	const surfaceRef = useRef<HTMLDivElement | null>(null);
+	usePointerLight(surfaceRef, {
+		glowSize: mode === "expanded" ? 280 : 180,
+		nearDistance: mode === "expanded" ? 180 : 140,
+		restingOpacity: 0,
+	});
+	useWelcomeStatsSurfaceMorph(surfaceRef, `${mode}:${tab}`);
 
 	useEffect(() => {
 		const syncMode = (): void => setMode(readWelcomeStatsMode());
@@ -407,119 +619,94 @@ export function WelcomeStatsCard({
 	const content =
 		mode === "compact" ? (
 			!hasOverviewData ? (
-				<div className="gui-welcome-stats-strip">
-					<button
-						ref={pillRef}
-						type="button"
-						className="gui-welcome-stats-pill gui-liquid-glass gui-edge-glow"
-						onClick={toggleExpanded}
-						aria-expanded={false}
-					>
-						{isBotScene ? <Bot size={12} aria-hidden="true" /> : <Sparkles size={12} aria-hidden="true" />}
-						<span>
-							{isBotScene
-								? bots.length > 0
-									? isZh
-										? `${bots.length} 个 Bot 就绪 · 查看用量统计`
-										: `${bots.length} bots ready · View usage`
-									: isZh
-										? "查看 Bot 用量统计"
-										: "View bot usage"
+				<button type="button" className="gui-welcome-stats-pill" onClick={toggleExpanded} aria-expanded={false}>
+					{isBotScene ? <Bot size={12} aria-hidden="true" /> : <Sparkles size={12} aria-hidden="true" />}
+					<span>
+						{isBotScene
+							? bots.length > 0
+								? isZh
+									? `${bots.length} 个 Bot 就绪 · 查看用量统计`
+									: `${bots.length} bots ready · View usage`
 								: isZh
-									? "查看本地用量统计"
-									: "View usage stats"}
-						</span>
-						<ChevronDown size={13} className="gui-welcome-stats-pill__chev" aria-hidden="true" />
-					</button>
-				</div>
+									? "查看 Bot 用量统计"
+									: "View bot usage"
+							: isZh
+								? "查看本地用量统计"
+								: "View usage stats"}
+					</span>
+					<ChevronDown size={13} className="gui-welcome-stats-pill__chev" aria-hidden="true" />
+				</button>
 			) : isBotScene ? (
-				<div className="gui-welcome-stats-strip">
-					<button
-						ref={pillRef}
-						type="button"
-						className="gui-welcome-stats-pill gui-liquid-glass gui-edge-glow"
-						onClick={toggleExpanded}
-						aria-expanded={false}
-					>
-						<Bot size={12} className="gui-welcome-stats-pill__muted" aria-hidden="true" />
-						<span className="gui-welcome-stats-pill__item">
-							<span className="tabular-nums font-semibold">
-								<SlidingNumber value={displayTokens} format={formatCompactCount} />
-							</span>
-							<span className="gui-welcome-stats-pill__muted">
-								{metricMode === "billable" ? (isZh ? "计费" : "billable") : "tok"}
-							</span>
+				<button type="button" className="gui-welcome-stats-pill" onClick={toggleExpanded} aria-expanded={false}>
+					<Bot size={12} className="gui-welcome-stats-pill__muted" aria-hidden="true" />
+					<span className="gui-welcome-stats-pill__item">
+						<span className="tabular-nums font-semibold">
+							<SlidingNumber value={displayTokens} format={formatCompactCount} />
 						</span>
+						<span className="gui-welcome-stats-pill__muted">
+							{metricMode === "billable" ? (isZh ? "计费" : "billable") : "tok"}
+						</span>
+					</span>
+					<span className="gui-welcome-stats-pill__sep" aria-hidden="true">
+						·
+					</span>
+					<span className="gui-welcome-stats-pill__item">
+						<span className="tabular-nums font-semibold">
+							<SlidingNumber value={botTotals.activeBots} />
+						</span>
+						<span className="gui-welcome-stats-pill__muted">{isZh ? "个活跃 Bot" : "active bots"}</span>
+					</span>
+					{botTotals.topBot ? (
+						<>
+							<span className="gui-welcome-stats-pill__sep gui-welcome-stats-pill__book" aria-hidden="true">
+								·
+							</span>
+							<span className="gui-welcome-stats-pill__bot-name gui-welcome-stats-pill__muted">
+								{isZh ? "主力" : "Top"} {botTotals.topBot.name}
+							</span>
+						</>
+					) : null}
+					<ChevronDown size={13} className="gui-welcome-stats-pill__chev" aria-hidden="true" />
+				</button>
+			) : (
+				<button type="button" className="gui-welcome-stats-pill" onClick={toggleExpanded} aria-expanded={false}>
+					<span className="gui-welcome-stats-pill__item">
+						<span className="tabular-nums font-semibold">
+							<SlidingNumber value={displayTokens} format={formatCompactCount} />
+						</span>
+						<span className="gui-welcome-stats-pill__muted">
+							{metricMode === "billable" ? (isZh ? "计费 Token" : "billable") : "tok"}
+						</span>
+					</span>
+					{cacheHit !== null ? (
 						<span className="gui-welcome-stats-pill__sep" aria-hidden="true">
 							·
 						</span>
+					) : null}
+					{cacheHit !== null ? (
 						<span className="gui-welcome-stats-pill__item">
+							<span className="gui-welcome-stats-pill__muted">{isZh ? "缓存" : "Cache"}</span>
 							<span className="tabular-nums font-semibold">
-								<SlidingNumber value={botTotals.activeBots} />
-							</span>
-							<span className="gui-welcome-stats-pill__muted">{isZh ? "个活跃 Bot" : "active bots"}</span>
-						</span>
-						{botTotals.topBot ? (
-							<>
-								<span className="gui-welcome-stats-pill__sep gui-welcome-stats-pill__book" aria-hidden="true">
-									·
-								</span>
-								<span className="gui-welcome-stats-pill__bot-name gui-welcome-stats-pill__muted">
-									{isZh ? "主力" : "Top"} {botTotals.topBot.name}
-								</span>
-							</>
-						) : null}
-						<ChevronDown size={13} className="gui-welcome-stats-pill__chev" aria-hidden="true" />
-					</button>
-				</div>
-			) : (
-				<div className="gui-welcome-stats-strip">
-					<button
-						ref={pillRef}
-						type="button"
-						className="gui-welcome-stats-pill gui-liquid-glass gui-edge-glow"
-						onClick={toggleExpanded}
-						aria-expanded={false}
-					>
-						<span className="gui-welcome-stats-pill__item">
-							<span className="tabular-nums font-semibold">
-								<SlidingNumber value={displayTokens} format={formatCompactCount} />
-							</span>
-							<span className="gui-welcome-stats-pill__muted">
-								{metricMode === "billable" ? (isZh ? "计费 Token" : "billable") : "tok"}
+								<SlidingNumber value={cacheHit * 100} decimals={1} />%
 							</span>
 						</span>
-						{cacheHit !== null ? (
-							<span className="gui-welcome-stats-pill__sep" aria-hidden="true">
+					) : null}
+					{bookEq ? (
+						<>
+							<span className="gui-welcome-stats-pill__sep gui-welcome-stats-pill__book" aria-hidden="true">
 								·
 							</span>
-						) : null}
-						{cacheHit !== null ? (
-							<span className="gui-welcome-stats-pill__item">
-								<span className="gui-welcome-stats-pill__muted">{isZh ? "缓存" : "Cache"}</span>
-								<span className="tabular-nums font-semibold">
-									<SlidingNumber value={cacheHit * 100} decimals={1} />%
-								</span>
+							<span className="gui-welcome-stats-pill__book gui-welcome-stats-pill__muted">
+								≈ {bookEq.copies.toLocaleString("en-US")}× {isZh ? bookEq.book.zh : bookEq.book.en}
 							</span>
-						) : null}
-						{bookEq ? (
-							<>
-								<span className="gui-welcome-stats-pill__sep gui-welcome-stats-pill__book" aria-hidden="true">
-									·
-								</span>
-								<span className="gui-welcome-stats-pill__book gui-welcome-stats-pill__muted">
-									≈ {bookEq.copies.toLocaleString("en-US")}× {isZh ? bookEq.book.zh : bookEq.book.en}
-								</span>
-							</>
-						) : null}
-						<ChevronDown size={13} className="gui-welcome-stats-pill__chev" aria-hidden="true" />
-					</button>
-				</div>
+						</>
+					) : null}
+					<ChevronDown size={13} className="gui-welcome-stats-pill__chev" aria-hidden="true" />
+				</button>
 			)
 		) : (
 			<section
-				ref={surfaceRef}
-				className="gui-welcome-stats gui-liquid-glass gui-edge-glow"
+				className="gui-welcome-stats"
 				data-scene={scene}
 				aria-label={
 					isBotScene
@@ -922,8 +1109,16 @@ export function WelcomeStatsCard({
 		);
 
 	return (
-		<HeightMorph morphKey={`${mode}:${tab}`} className="gui-welcome-stats-morph" fade={false}>
-			{content}
-		</HeightMorph>
+		<div className="gui-welcome-stats-morph">
+			<div
+				ref={surfaceRef}
+				className={`gui-welcome-stats-surface gui-liquid-glass gui-edge-glow${
+					mode === "expanded" ? " gui-welcome-stats-surface--expanded" : " gui-welcome-stats-surface--compact"
+				}`}
+				data-mode={mode}
+			>
+				{content}
+			</div>
+		</div>
 	);
 }
