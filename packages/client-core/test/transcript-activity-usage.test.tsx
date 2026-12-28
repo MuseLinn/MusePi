@@ -596,6 +596,20 @@ describe("W525 usage footer touch target", () => {
 		const base = /\.tr-usage \{([^}]*)\}/.exec(css)?.[1] ?? "";
 		expect(base).not.toContain("min-height: 44px");
 	});
+
+	it("keeps workbench usage footer single-line despite negative left margin", () => {
+		const css = fs
+			.readFileSync(path.resolve(import.meta.dir, "../src/components/transcript/transcript.css"), "utf8")
+			.replace(/\/\*[\s\S]*?\*\//g, "");
+		const wrap = /\.tr-usage-wrap \{([^}]*)\}/.exec(css)?.[1] ?? "";
+		const base = /\.tr-usage \{([^}]*)\}/.exec(css)?.[1] ?? "";
+		// Without align-self: stretch on .tr-usage-wrap, .tr-body's flex-start
+		// shrink-wraps .tr-usage-wrap to W - 8px (from .tr-usage's -8px left margin),
+		// causing max-width: 100% on .tr-usage to force the trailing tok/s onto a second line
+		// whenever no .tr-bot-time sibling widens the wrapper (workbench mode).
+		expect(wrap).toContain("align-self: stretch");
+		expect(base).toContain("max-width: calc(100% + 8px)");
+	});
 });
 
 describe("per-turn usage footer anchors", () => {
