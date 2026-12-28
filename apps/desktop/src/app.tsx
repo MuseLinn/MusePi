@@ -71,6 +71,10 @@ import {
 	verifyWslDistroGuid,
 } from "@musepi/client-core/src/lib/connection/environment-switch";
 import {
+	resolveSessionOwnerRpc,
+	shouldRefreshSecondaryHostOnEvent,
+} from "@musepi/client-core/src/lib/connection/multi-host-routing";
+import {
 	buildSecondaryHostSections,
 	type CachedHostSession,
 	findProjectBinding,
@@ -2863,12 +2867,31 @@ function AppInner(): ReactNode {
 			for (const entry of entries) next[entry.id] = entry.state;
 			setPoolStates(next);
 		});
+		const bgRefreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
+		const scheduleBgHostRefresh = (nodeId: string): void => {
+			const existing = bgRefreshTimers.get(nodeId);
+			if (existing) clearTimeout(existing);
+			bgRefreshTimers.set(
+				nodeId,
+				setTimeout(() => {
+					bgRefreshTimers.delete(nodeId);
+					void refreshSecondaryHostRef.current(nodeId);
+				}, 800),
+			);
+		};
 		const offEvents = pool.onNodeEvent((nodeId, event) => {
-			if (nodeId !== activeRemoteHostIdRef.current) return;
-			const client = pool.getClient(nodeId) as unknown as RpcClient | null;
-			if (client) handleStreamEventRef.current(client, event);
+			if (nodeId === activeRemoteHostIdRef.current) {
+				const client = pool.getClient(nodeId) as unknown as RpcClient | null;
+				if (client) handleStreamEventRef.current(client, event);
+				return;
+			}
+			if (shouldRefreshSecondaryHostOnEvent(event)) {
+				scheduleBgHostRefresh(nodeId);
+			}
 		});
 		return () => {
+			for (const timer of bgRefreshTimers.values()) clearTimeout(timer);
+			bgRefreshTimers.clear();
 			offSnap();
 			offEvents();
 			pool.dispose();
@@ -6356,10 +6379,22 @@ function AppInner(): ReactNode {
 			try {
 				const client = await ensureHostRpc(target);
 				if (!client) throw new Error(t("locationGuide.connectFailed", { host: target.label }));
-				const [rows, sessionRows] = await Promise.all([
+				const [rows, sessionRows, availableModels] = await Promise.all([
 					listProjects(client),
 					client.request<Array<SessionMetaRow & { id: string }>>("session.list"),
+					client.request<unknown>("models.listAvailable", {}).catch(() => null),
 				]);
+				if (availableModels !== null) {
+					const modelList = Array.isArray(availableModels)
+						? availableModels
+						: Array.isArray((availableModels as { models?: unknown[] } | null)?.models)
+							? (availableModels as { models: unknown[] }).models
+							: [];
+					targetHostModelsCacheRef.current.set(target.id, {
+						status: modelList.length === 0 ? "no-models" : "ready",
+						modelCount: modelList.length,
+					});
+				}
 				const projects = visibleSidebarProjects(rows);
 				const sessions: CachedHostSession[] = (sessionRows ?? [])
 					.filter(r => !r.subagent && !r.advisor && r.agentRole?.id !== "bot" && r.agentRole?.id !== "group")
@@ -10387,7 +10422,32 @@ function AppInner(): ReactNode {
 
 	// Hooks that depend on connection/workbench state MUST stay above the
 	// `if (booting)` / `if (!rpc)` early returns so hook order is invariant.
-	const sideSessionRpc = useMemo(() => (rpc ? wrapSideSessionRpc(rpc) : null), [rpc]);
+	const wrappedSideRpcCacheRef = useRef<WeakMap<RpcClient, RpcClient>>(new WeakMap());
+	const getWrappedSideSessionRpc = useCallback((client: RpcClient | null): RpcClient | null => {
+		if (!client) return null;
+		const cached = wrappedSideRpcCacheRef.current.get(client);
+		if (cached) return cached;
+		const wrapped = wrapSideSessionRpc(client);
+		wrappedSideRpcCacheRef.current.set(client, wrapped);
+		return wrapped;
+	}, []);
+	// Auto-connect any remote host referenced by an open split side pane so
+	// Windows + WSL/SSH sessions can hydrate side-by-side without manual clicks.
+	useEffect(() => {
+		if (!splitState || countLeafPanes(splitState.root) <= 1) return;
+		const neededHosts = new Set<string>();
+		for (const leaf of collectLeafPanes(splitState.root)) {
+			if (leaf.id === "primary" || !leaf.sessionId) continue;
+			const ownedHostId = sessionHostMap[leaf.sessionId];
+			if (!ownedHostId || ownedHostId === activeTargetId) continue;
+			if (poolStates[ownedHostId] === "open" || poolStates[ownedHostId] === "connecting") continue;
+			neededHosts.add(ownedHostId);
+		}
+		for (const hostId of neededHosts) {
+			const target = connTargets.find(row => row.id === hostId);
+			if (target) void ensureHostRpc(target).catch(() => {});
+		}
+	}, [splitState, sessionHostMap, activeTargetId, poolStates, connTargets, ensureHostRpc]);
 	// Stabilize workbench context callbacks behind a ref + useMemo so unrelated
 	// App re-renders (5s session.list polls, timers, etc.) never recreate
 	// callback identities or `workbenchContextValue`, which previously forced
@@ -12792,7 +12852,20 @@ function AppInner(): ReactNode {
 																								sessionId={item.sessionId}
 																								label={item.label}
 																								hideHeader
-																								rpc={sideSessionRpc}
+																								rpc={getWrappedSideSessionRpc(
+																									resolveSessionOwnerRpc({
+																										sessionId: item.sessionId,
+																										activeTargetId,
+																										sessionHostMap,
+																										poolStates,
+																										getPooledClient: hostId =>
+																											(nodePoolRef.current?.getClient(
+																												hostId,
+																											) as unknown as RpcClient | null) ??
+																											null,
+																										fallbackRpc: rpc,
+																									}),
+																								)}
 																								activeSessionId={null}
 																								onOpenSession={id => {
 																									const prevPrimaryId =
