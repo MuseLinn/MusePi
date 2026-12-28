@@ -26,6 +26,7 @@ import {
 import type { PlanEntry, SessionNotification, ToolCall, ToolCallContent, ToolCallUpdate } from "@musepi/pi-utils/acp";
 import type { ClientBridge } from "../session/client-bridge";
 import type { ToolSession } from "../tools";
+import type { EventBus } from "../utils/event-bus";
 import { type AcpDialect, type AcpSessionStatusNotice, resolveAcpDialect } from "./acp-dialect";
 import {
 	type AcpAgentSpec,
@@ -42,6 +43,7 @@ import { findExecutable } from "./detect";
 import { LOCAL_ACP_API, LOCAL_ENGINE_PREFIX, LOCAL_PROVIDER_ID } from "./identity";
 import { bridgeToolSpecs, type McpBridgeHandle, startMcpBridge } from "./mcp-bridge";
 import { clampApprovalModeForDriver, type NormalizedApprovalMode, normalizeApprovalMode } from "./permission-bridge";
+import { ExternalSubagentBridge, type LocalSubagentUpdate } from "./subagent-bridge";
 import { type LocalPromptOutcome, parseUsageUpdate } from "./usage";
 
 export { LOCAL_ACP_API, LOCAL_ENGINE_PREFIX, LOCAL_PROVIDER_ID };
@@ -135,6 +137,12 @@ export interface LocalDriverDeps {
 	 *  entry. Matches `SimpleStreamOptions.sessionId` (AgentSession sets it
 	 *  to the manager's session id); absent falls back to `session`. */
 	sessionId?: string;
+	/** Owning daemon EventBus for forwarding external-provider subagent lifecycle/progress. */
+	eventBus?: EventBus;
+	/** Parent session JSONL file path for persisting external subagent child transcripts. */
+	sessionFile?: string;
+	/** Working directory for child transcript headers. */
+	cwd?: string;
 	/** Session ClientBridge for permission/elicitation requests (approval pipeline). */
 	permissionBridge?: ClientBridge;
 	/** Forward read-only remote tool/plan updates to the host wire/journal stream. */
@@ -150,7 +158,11 @@ export interface LocalDriverDeps {
 	/** Driver factory override (tests). */
 	createDriver?: (
 		spec: AcpAgentSpec,
-		hooks: { onUpdate(u: SessionNotification): void; permissionBridge?: ClientBridge },
+		hooks: {
+			onUpdate(u: SessionNotification): void;
+			onSubagentUpdate?(u: LocalSubagentUpdate): void;
+			permissionBridge?: ClientBridge;
+		},
 	) => AcpDriver;
 }
 
@@ -199,6 +211,7 @@ export interface LiveLocalSessionState {
 interface LiveDriver {
 	driver: LocalSessionDriver;
 	bridge?: McpBridgeHandle;
+	subagentBridge?: ExternalSubagentBridge;
 	/** Bind the current turn's stream sink; the driver is reused across turns
 	 *  but its `onUpdate` hook was created once, so a second prompt must route
 	 *  its updates to the new assistant stream instead of the settled first one. */
@@ -478,10 +491,23 @@ function streamLocalAcp(
 					...(spec.systemPrompt || systemPrompt ? { systemPrompt: spec.systemPrompt ?? systemPrompt } : {}),
 					...(resumeSessionId ? { resumeSessionId } : {}),
 				};
+				const subagentBridge =
+					deps.eventBus || deps.sessionFile
+						? new ExternalSubagentBridge({
+								eventBus: deps.eventBus,
+								sessionId: sessionId ?? depsSessionId(deps),
+								parentSessionFile: deps.sessionFile,
+								cwd: deps.cwd ?? effectiveCwd,
+								engineId,
+							})
+						: undefined;
 				const sink: { current?: (update: SessionNotification) => void } = {};
 				const driverHooks = {
 					onUpdate: (update: SessionNotification) => {
 						sink.current?.(update);
+					},
+					onSubagentUpdate: (update: LocalSubagentUpdate) => {
+						subagentBridge?.apply(update);
 					},
 					permissionBridge: deps.permissionBridge,
 					...(fullSpec.sharedServer ? { sharedPool: defaultAcpSharedServerPool } : {}),
@@ -499,6 +525,7 @@ function streamLocalAcp(
 				live = {
 					driver,
 					bridge: pendingBridge,
+					subagentBridge,
 					setSink: next => {
 						sink.current = next;
 					},
@@ -544,6 +571,7 @@ function streamLocalAcp(
 				planStarted: false,
 				onRemoteEvent: deps.onRemoteEvent,
 				dialect: turnDialect,
+				subagentBridge: live.subagentBridge,
 			};
 			const startedAt = performance.now();
 			live.setSink?.(update => applyUpdate(assistant, stream, update, accounting, model));
@@ -632,6 +660,7 @@ interface TurnAccounting {
 	lastPlanDetails?: Record<string, unknown>;
 	onRemoteEvent?: (event: RemoteLocalAgentEvent) => void;
 	dialect?: AcpDialect;
+	subagentBridge?: ExternalSubagentBridge;
 }
 
 function formatRemoteToolName(kind: string | null | undefined, title: string | null | undefined): string {
@@ -824,6 +853,7 @@ function forwardRemotePlan(entries: readonly PlanEntry[], accounting: TurnAccoun
 }
 
 function settleOpenRemoteToolCalls(accounting: TurnAccounting, isAborted: boolean): void {
+	accounting.subagentBridge?.settleActive(isAborted ? "aborted" : "completed");
 	const emit = accounting.onRemoteEvent;
 	if (!emit) return;
 	if (accounting.toolCalls) {

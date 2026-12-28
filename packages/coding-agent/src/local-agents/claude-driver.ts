@@ -53,11 +53,14 @@ import type { ClientBridge } from "../session/client-bridge";
 import { type AcpAgentSpec, AcpDriverError } from "./acp-driver";
 import { findExecutable } from "./detect";
 import { expandHome } from "./service";
+import type { LocalSubagentUpdate } from "./subagent-bridge";
 import { type ClaudeResultMetrics, type LocalTurnUsage, normalizeClaudeResult } from "./usage";
 
 export interface ClaudeDriverHooks {
 	/** ACP-shaped session updates (translated wire events). */
 	onUpdate?(update: never): void;
+	/** Normalized external subagent lifecycle/progress updates. */
+	onSubagentUpdate?(update: LocalSubagentUpdate): void;
 	/** Session ClientBridge for can_use_tool approvals. Absent = deny. */
 	permissionBridge?: ClientBridge;
 }
@@ -81,6 +84,38 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
 		: undefined;
 }
 
+function isClaudeSubagentToolName(name: string): boolean {
+	const normalized = name.trim().toLowerCase();
+	return normalized === "task" || normalized === "agent";
+}
+
+function extractToolResultText(content: unknown): string {
+	if (typeof content === "string") return content.trim();
+	if (!Array.isArray(content)) return "";
+	const parts: string[] = [];
+	for (const item of content) {
+		if (typeof item === "string") {
+			if (item.trim()) parts.push(item.trim());
+			continue;
+		}
+		const rec = asRecord(item);
+		if (rec?.type === "text" && typeof rec.text === "string" && rec.text.trim()) {
+			parts.push(rec.text.trim());
+		}
+	}
+	return parts.join("\n");
+}
+
+function summarizeClaudeToolInput(input: unknown): string | undefined {
+	const rec = asRecord(input);
+	if (!rec) return typeof input === "string" && input.trim() ? input.trim() : undefined;
+	for (const key of ["command", "file_path", "path", "pattern", "query", "url", "description"]) {
+		const val = rec[key];
+		if (typeof val === "string" && val.trim()) return val.trim();
+	}
+	return undefined;
+}
+
 export class ClaudeDriver {
 	readonly #spec: AcpAgentSpec;
 	readonly #hooks: ClaudeDriverHooks;
@@ -98,6 +133,15 @@ export class ClaudeDriver {
 	#turnMetrics: ClaudeResultMetrics | undefined;
 	/** Text/thinking already streamed per content-block index this turn. */
 	readonly #streamed = new Map<number, { text: number; thinking: number }>();
+	/** Active Claude Task/Agent subagent invocations keyed by their parent `tool_use.id`. */
+	readonly #subagents = new Map<
+		string,
+		{
+			agent: string;
+			streamed: Map<number, { text: number; thinking: number }>;
+			tools: Map<string, { name: string; args?: string }>;
+		}
+	>();
 
 	constructor(spec: AcpAgentSpec, hooks: ClaudeDriverHooks = {}) {
 		this.#spec = spec;
@@ -250,6 +294,7 @@ export class ClaudeDriver {
 		this.#assertAlive();
 		this.#cancelled = false;
 		this.#streamed.clear();
+		this.#subagents.clear();
 		this.#turnMetrics = undefined;
 		const done = new Promise<Record<string, unknown>>((resolve, reject) => {
 			this.#turn = { resolve, reject };
@@ -376,16 +421,32 @@ export class ClaudeDriver {
 			void this.#handleControl(frame);
 			return;
 		}
+		const parentToolUseId =
+			typeof frame.parent_tool_use_id === "string" && frame.parent_tool_use_id.trim()
+				? frame.parent_tool_use_id.trim()
+				: undefined;
 		if (type === "stream_event") {
-			this.#handleStreamEvent(asRecord(frame.event) ?? {});
+			if (parentToolUseId) {
+				this.#handleSubagentStreamEvent(parentToolUseId, asRecord(frame.event) ?? {});
+			} else {
+				this.#handleStreamEvent(asRecord(frame.event) ?? {});
+			}
 			return;
 		}
 		if (type === "assistant") {
-			this.#handleAssistant(asRecord(frame.message) ?? {});
+			if (parentToolUseId) {
+				this.#handleSubagentAssistant(parentToolUseId, asRecord(frame.message) ?? {});
+			} else {
+				this.#handleAssistant(asRecord(frame.message) ?? {});
+			}
 			return;
 		}
 		if (type === "user") {
-			this.#handleUserEcho(asRecord(frame.message) ?? {});
+			if (parentToolUseId) {
+				this.#handleSubagentUserEcho(parentToolUseId, asRecord(frame.message) ?? {});
+			} else {
+				this.#handleUserEcho(asRecord(frame.message) ?? {});
+			}
 			return;
 		}
 		if (type === "result") {
@@ -431,13 +492,41 @@ export class ClaudeDriver {
 					this.#emitUpdate({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: fresh } });
 				}
 			} else if (block.type === "tool_use") {
+				const toolCallId = typeof block.id === "string" ? block.id : `tool-${position}`;
+				const toolName = typeof block.name === "string" ? block.name : "Tool";
+				const input = asRecord(block.input);
 				this.#emitUpdate({
 					sessionUpdate: "tool_call",
-					toolCallId: typeof block.id === "string" ? block.id : `tool-${position}`,
-					title: typeof block.name === "string" ? block.name : "Tool",
+					toolCallId,
+					title: toolName,
 					kind: "other",
 					status: "pending",
+					...(input ? { rawInput: input } : {}),
 				});
+				if (isClaudeSubagentToolName(toolName)) {
+					const agent =
+						(typeof input?.subagent_type === "string" && input.subagent_type.trim()) ||
+						(typeof input?.name === "string" && input.name.trim()) ||
+						"subagent";
+					const description =
+						typeof input?.description === "string" && input.description.trim()
+							? input.description.trim()
+							: undefined;
+					const task = (typeof input?.prompt === "string" && input.prompt.trim()) || description || agent;
+					const model = typeof input?.model === "string" && input.model.trim() ? input.model.trim() : undefined;
+					const detached = input?.run_in_background === true;
+					this.#ensureSubagentState(toolCallId, agent);
+					this.#hooks.onSubagentUpdate?.({
+						kind: "spawn",
+						externalId: toolCallId,
+						agent,
+						task,
+						...(description ? { description } : {}),
+						parentToolCallId: toolCallId,
+						...(model ? { model } : {}),
+						...(detached ? { detached: true } : {}),
+					});
+				}
 			}
 		});
 	}
@@ -447,10 +536,128 @@ export class ClaudeDriver {
 		for (const raw of content) {
 			const block = asRecord(raw);
 			if (block?.type !== "tool_result") continue;
+			const toolCallId = typeof block.tool_use_id === "string" ? block.tool_use_id : "tool";
+			const isError = block.is_error === true;
+			const resultText = extractToolResultText(block.content);
 			this.#emitUpdate({
 				sessionUpdate: "tool_call_update",
-				toolCallId: typeof block.tool_use_id === "string" ? block.tool_use_id : "tool",
-				status: block.is_error === true ? "failed" : "completed",
+				toolCallId,
+				status: isError ? "failed" : "completed",
+				...(resultText ? { rawOutput: resultText } : {}),
+			});
+			if (this.#subagents.has(toolCallId)) {
+				this.#subagents.delete(toolCallId);
+				this.#hooks.onSubagentUpdate?.({
+					kind: "finish",
+					externalId: toolCallId,
+					status: isError ? "failed" : "completed",
+					...(isError ? { error: resultText || "Subagent failed" } : resultText ? { output: resultText } : {}),
+				});
+			}
+		}
+	}
+
+	#ensureSubagentState(parentToolUseId: string, agent = "subagent") {
+		let state = this.#subagents.get(parentToolUseId);
+		if (!state) {
+			state = { agent, streamed: new Map(), tools: new Map() };
+			this.#subagents.set(parentToolUseId, state);
+		}
+		return state;
+	}
+
+	#subagentSlot(parentToolUseId: string, index: number): { text: number; thinking: number } {
+		const state = this.#ensureSubagentState(parentToolUseId);
+		let slot = state.streamed.get(index);
+		if (!slot) {
+			slot = { text: 0, thinking: 0 };
+			state.streamed.set(index, slot);
+		}
+		return slot;
+	}
+
+	#handleSubagentStreamEvent(parentToolUseId: string, event: Record<string, unknown>): void {
+		if (event.type !== "content_block_delta") return;
+		const index = typeof event.index === "number" ? event.index : 0;
+		const delta = asRecord(event.delta) ?? {};
+		if (delta.type === "text_delta" && typeof delta.text === "string" && delta.text) {
+			this.#subagentSlot(parentToolUseId, index).text += delta.text.length;
+			this.#hooks.onSubagentUpdate?.({
+				kind: "progress",
+				externalId: parentToolUseId,
+				textDelta: delta.text,
+			});
+		} else if (delta.type === "thinking_delta" && typeof delta.thinking === "string" && delta.thinking) {
+			this.#subagentSlot(parentToolUseId, index).thinking += delta.thinking.length;
+			this.#hooks.onSubagentUpdate?.({
+				kind: "progress",
+				externalId: parentToolUseId,
+				thinkingDelta: delta.thinking,
+			});
+		}
+	}
+
+	#handleSubagentAssistant(parentToolUseId: string, message: Record<string, unknown>): void {
+		const state = this.#ensureSubagentState(parentToolUseId);
+		const content = Array.isArray(message.content) ? message.content : [];
+		content.forEach((raw, position) => {
+			const block = asRecord(raw);
+			if (!block) return;
+			const slot = this.#subagentSlot(parentToolUseId, position);
+			if (block.type === "text" && typeof block.text === "string") {
+				const fresh = block.text.slice(slot.text);
+				if (fresh) {
+					slot.text = block.text.length;
+					this.#hooks.onSubagentUpdate?.({
+						kind: "progress",
+						externalId: parentToolUseId,
+						textDelta: fresh,
+					});
+				}
+			} else if (block.type === "thinking" && typeof block.thinking === "string") {
+				const fresh = block.thinking.slice(slot.thinking);
+				if (fresh) {
+					slot.thinking = block.thinking.length;
+					this.#hooks.onSubagentUpdate?.({
+						kind: "progress",
+						externalId: parentToolUseId,
+						thinkingDelta: fresh,
+					});
+				}
+			} else if (block.type === "tool_use") {
+				const toolCallId = typeof block.id === "string" ? block.id : `tool-${position}`;
+				const toolName = typeof block.name === "string" ? block.name : "Tool";
+				const toolArgs = summarizeClaudeToolInput(block.input);
+				state.tools.set(toolCallId, { name: toolName, ...(toolArgs ? { args: toolArgs } : {}) });
+				this.#hooks.onSubagentUpdate?.({
+					kind: "progress",
+					externalId: parentToolUseId,
+					currentTool: toolName,
+					...(toolArgs ? { currentToolArgs: toolArgs } : {}),
+				});
+			}
+		});
+	}
+
+	#handleSubagentUserEcho(parentToolUseId: string, message: Record<string, unknown>): void {
+		const state = this.#ensureSubagentState(parentToolUseId);
+		const content = Array.isArray(message.content) ? message.content : [];
+		for (const raw of content) {
+			const block = asRecord(raw);
+			if (block?.type !== "tool_result") continue;
+			const toolCallId = typeof block.tool_use_id === "string" ? block.tool_use_id : "tool";
+			const tracked = state.tools.get(toolCallId);
+			state.tools.delete(toolCallId);
+			const resultText = extractToolResultText(block.content);
+			this.#hooks.onSubagentUpdate?.({
+				kind: "progress",
+				externalId: parentToolUseId,
+				completedTool: {
+					tool: tracked?.name ?? "tool",
+					...(tracked?.args ? { args: tracked.args } : {}),
+					isError: block.is_error === true,
+					...(resultText ? { output: resultText } : {}),
+				},
 			});
 		}
 	}

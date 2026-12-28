@@ -5802,6 +5802,9 @@ export class DaemonSessionHost {
 			},
 			session: opts.session as never,
 			sessionId: opts.session.sessionId,
+			eventBus: this.#eventBus,
+			sessionFile: opts.session.sessionManager?.getSessionFile?.(),
+			cwd: opts.cwd,
 			permissionBridge,
 			onRemoteEvent: event => {
 				this.#sessions.get(opts.session.sessionId)?.publishWireEvent(event as never);

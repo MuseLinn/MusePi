@@ -72,6 +72,73 @@ async function runTurn() {
 			},
 		});
 	}
+	if (process.env.MOCK_CLAUDE_SUBAGENT === "1") {
+		emit({
+			type: "assistant",
+			session_id: sessionId,
+			parent_tool_use_id: null,
+			message: {
+				role: "assistant",
+				model: "mock-model",
+				content: [
+					{
+						type: "tool_use",
+						id: "task-call-1",
+						name: "Task",
+						input: {
+							subagent_type: "Explore",
+							description: "Inspect routing code",
+							prompt: "Find all subagent routing files in local-agents",
+						},
+					},
+				],
+			},
+		});
+		emit({
+			type: "stream_event",
+			session_id: sessionId,
+			parent_tool_use_id: "task-call-1",
+			event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Scanning " } },
+		});
+		emit({
+			type: "assistant",
+			session_id: sessionId,
+			parent_tool_use_id: "task-call-1",
+			message: {
+				role: "assistant",
+				model: "mock-model",
+				content: [
+					{ type: "text", text: "Scanning local-agents" },
+					{ type: "tool_use", id: "child-tool-1", name: "Grep", input: { pattern: "subagent" } },
+				],
+			},
+		});
+		emit({
+			type: "user",
+			session_id: sessionId,
+			parent_tool_use_id: "task-call-1",
+			message: {
+				role: "user",
+				content: [{ type: "tool_result", tool_use_id: "child-tool-1", content: "3 matches", is_error: false }],
+			},
+		});
+		emit({
+			type: "user",
+			session_id: sessionId,
+			parent_tool_use_id: null,
+			message: {
+				role: "user",
+				content: [
+					{
+						type: "tool_result",
+						tool_use_id: "task-call-1",
+						content: [{ type: "text", text: "Found 3 subagent files." }],
+						is_error: false,
+					},
+				],
+			},
+		});
+	}
 	const usageExtra =
 		process.env.MOCK_CLAUDE_USAGE === "1"
 			? {
