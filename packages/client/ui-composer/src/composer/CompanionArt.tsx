@@ -580,10 +580,53 @@ function scaledBodyPoints(name: string): Array<[number, number]> {
 	return poly.map(([x, y]) => [ORB_C + x * scale, ORB_C + y * scale]);
 }
 
-/** Fit an r22 outline into the authored sphere radius and emit an SVG path. */
+const SHELL_PATH_CACHE = new Map<string, string>();
+
+/** Fit an r22 outline into the authored sphere radius and emit an SVG path (cached per body). */
 function shellPathFor(name: string): string {
+	const cached = SHELL_PATH_CACHE.get(name);
+	if (cached !== undefined) return cached;
 	const parts = scaledBodyPoints(name).map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(2)} ${y.toFixed(2)}`);
-	return `${parts.join(" ")} Z`;
+	const path = `${parts.join(" ")} Z`;
+	SHELL_PATH_CACHE.set(name, path);
+	return path;
+}
+
+interface StaticFacePaths {
+	eye0: string;
+	eye1: string;
+	mouth: string;
+	mouthWidth: string;
+}
+
+const STATIC_FACE_CACHE = new Map<string, StaticFacePaths>();
+const STATIC_BEAD_CACHE = new Map<string, ReturnType<typeof buildBeadGrid>>();
+
+function staticFaceFor(mood: SpriteMood, state?: CompanionState | null): StaticFacePaths {
+	const key = `${mood}:${state ?? ""}`;
+	const cached = STATIC_FACE_CACHE.get(key);
+	if (cached) return cached;
+	const dir = state ? companionStateDirection(state) : moodDirection(mood);
+	const rings = faceFor(dir.eyes);
+	const spec = mouthSpecFor(dir.eyes);
+	const frame = mouthFrame(rings, spec);
+	const out: StaticFacePaths = {
+		eye0: toPath(rings[0]),
+		eye1: toPath(rings[1]),
+		mouth: toOpenPath(mouthQuadPoints(frame, spec)),
+		mouthWidth: mouthStroke(spec).toFixed(2),
+	};
+	STATIC_FACE_CACHE.set(key, out);
+	return out;
+}
+
+function staticBeadGridFor(bodyName: string, beadSize?: number): ReturnType<typeof buildBeadGrid> {
+	const key = `${bodyName}:${beadSize ?? ""}`;
+	const cached = STATIC_BEAD_CACHE.get(key);
+	if (cached) return cached;
+	const grid = buildBeadGrid(scaledBodyPoints(bodyName), REST_EYE_HOLES, beadSize);
+	STATIC_BEAD_CACHE.set(key, grid);
+	return grid;
 }
 
 /** Rest-pose eye rings, in orb-local face units — only the bead grid's
@@ -867,25 +910,206 @@ function Mascot({
 	still?: boolean;
 }): ReactNode {
 	const bodyName = resolveBodyName(body);
-	const gradientSeed = useId().replace(/[^a-zA-Z0-9]/g, "");
-	const gradients = useMemo(() => petGradientIds(gradientSeed), [gradientSeed]);
-	const refs = useMascotEngine(mood, gazeRef, interaction, state, tier, gestureRef, bodyName, still);
-	// The shared body unit — ring, shell, gloss, face and wearables — that
-	// the effects layer drives DIRECTLY per frame (the dots dissolve it, the
-	// glyph steps it aside). A DOM ref, not engine state: writing it through
-	// React would re-render the rig 60× a second.
-	const bodyRef = useRef<SVGGElement | null>(null);
-	// Three classes ride the svg: `--<mood>` carries the MATERIAL state (the
-	// error face's red eye, hover's brightened glow, waiting's dimmed light —
-	// all pure-CSS), `--<state>` lets a stylesheet tune one state's material
-	// without a mood-wide rule, and `--<interaction>` carries the reaction.
-	// Dropping the mood class during a reaction would silently reset those
-	// materials, so the reaction is additive rather than a replacement.
 	const glossOn = finish ? finish === "metallic" || finish === "fluffy" : gloss;
 	const flat = finish ? finish === "plane" : !gloss;
+	if (still) {
+		return (
+			<StillCompanionArt
+				mood={mood}
+				state={state}
+				bodyName={bodyName}
+				gloss={glossOn}
+				flat={flat}
+				finish={finish}
+				bead={bead}
+				beadSize={beadSize}
+			/>
+		);
+	}
+	return (
+		<LiveCompanionArt
+			mood={mood}
+			state={state}
+			tier={tier}
+			gazeRef={gazeRef}
+			interaction={interaction}
+			gestureRef={gestureRef}
+			gloss={glossOn}
+			flat={flat}
+			finish={finish}
+			accessory={accessory}
+			bodyName={bodyName}
+			bead={bead}
+			beadSize={beadSize}
+		/>
+	);
+}
+
+/** Ultra-lightweight pure-SVG preview for static thumbnails (avatar picker
+ *  tiles, mood swatches): zero engine hooks, zero refs, zero effects, and
+ *  module-cached silhouette/face paths. */
+function StillCompanionArt({
+	mood,
+	state,
+	bodyName,
+	gloss,
+	flat,
+	finish,
+	bead,
+	beadSize,
+}: {
+	mood: SpriteMood;
+	state?: CompanionState | null;
+	bodyName: string;
+	gloss: boolean;
+	flat: boolean;
+	finish?: CompanionFinish;
+	bead?: boolean;
+	beadSize?: number;
+}): ReactNode {
+	const seed = useId().replace(/[^a-zA-Z0-9]/g, "");
+	const shellId = `${seed}-s`;
+	const eyeId = `${seed}-e`;
+	const ringId = `${seed}-r`;
+	const beadGlassId = `${seed}-b`;
+	const isSphere = bodyName === "sphere";
+	const beadOn = bead === true;
+	const face = staticFaceFor(mood, state);
+	const beadGrid = beadOn ? staticBeadGridFor(bodyName, beadSize) : null;
 	return (
 		<svg
-			className={`gui-pet-svg gui-pet-svg--${mood}${state ? ` gui-pet-svg--${state}` : ""}${flat ? " gui-pet-svg--flat" : ""}${finish ? ` gui-pet-svg--finish-${finish}` : ""}${interaction ? ` gui-pet-svg--${interaction}` : ""}${still ? " gui-pet-svg--still" : ""}`}
+			className={`gui-pet-svg gui-pet-svg--${mood}${state ? ` gui-pet-svg--${state}` : ""}${flat ? " gui-pet-svg--flat" : ""}${finish ? ` gui-pet-svg--finish-${finish}` : ""} gui-pet-svg--still`}
+			viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
+			xmlns="http://www.w3.org/2000/svg"
+			style={
+				{
+					"--gui-pet-paint-shell": paintUrl(shellId),
+					"--gui-pet-paint-ring": paintUrl(ringId),
+					"--gui-pet-paint-eye": paintUrl(eyeId),
+				} as CSSProperties
+			}
+			aria-hidden
+		>
+			<defs>
+				<radialGradient id={shellId} cx="0.34" cy="0.26" r="0.92">
+					<stop offset="0" stopColor="var(--gui-pet-shell-a, oklch(89.07% 0.0798 79.84deg))" />
+					<stop offset="0.5" stopColor="var(--gui-pet-shell-b, oklch(75.07% 0.1036 79.84deg))" />
+					<stop offset="1" stopColor="var(--gui-pet-shell-c, oklch(41.29% 0.0907 79.84deg))" />
+				</radialGradient>
+				{isSphere ? (
+					<linearGradient id={ringId} x1="0" y1="0" x2="1" y2="1">
+						<stop offset="0" stopColor="var(--gui-pet-gold-a, oklch(93.07% 0.0518 79.85deg))" />
+						<stop offset="0.5" stopColor="var(--gui-pet-gold-b, oklch(81.07% 0.1101 79.85deg))" />
+						<stop offset="1" stopColor="var(--gui-pet-gold-c, oklch(45.04% 0.0777 79.85deg))" />
+					</linearGradient>
+				) : null}
+				<radialGradient id={eyeId} cx="0.5" cy="0.3" r="0.78">
+					<stop offset="0" stopColor="#ffffff" />
+					<stop offset="0.45" stopColor="var(--gui-pet-face, #f4f6f9)" />
+					<stop offset="1" stopColor="color-mix(in oklab, var(--gui-pet-face, #f4f6f9) 82%, #8f96a3)" />
+				</radialGradient>
+				{beadOn ? (
+					<radialGradient id={beadGlassId} cx="0.32" cy="0.28" r="0.72">
+						<stop offset="0" stopColor="#ffffff" stopOpacity="0.55" />
+						<stop offset="1" stopColor="#ffffff" stopOpacity="0" />
+					</radialGradient>
+				) : null}
+			</defs>
+			<g transform={`translate(${SIDE} ${TOP})`}>
+				{isSphere ? (
+					<ellipse
+						className="gui-pet-svg__ring gui-pet-svg__ring--back"
+						cx={ORB_C}
+						cy={ORB_C + 3}
+						rx="104"
+						ry="34"
+						transform={`rotate(-18 ${ORB_C} ${ORB_C + 3})`}
+					/>
+				) : null}
+				{isSphere ? (
+					<circle
+						className="gui-pet-svg__shell"
+						cx={ORB_C}
+						cy={ORB_C}
+						r={ORB_R}
+						style={beadOn ? { fill: "none", stroke: "none" } : undefined}
+					/>
+				) : (
+					<path
+						className="gui-pet-svg__shell"
+						d={shellPathFor(bodyName)}
+						style={beadOn ? { fill: "none", stroke: "none" } : undefined}
+					/>
+				)}
+				{beadGrid ? (
+					<g className="gui-pet-svg__beads">
+						{beadGrid.beads.map((cell, i) => (
+							<circle key={i} cx={cell.x} cy={cell.y} r={cell.r} style={{ fill: beadFill(cell) }} />
+						))}
+					</g>
+				) : null}
+				{gloss && !beadOn ? (
+					<ellipse
+						className="gui-pet-svg__gloss"
+						cx={ORB_C - 26}
+						cy={ORB_C - 48}
+						rx="42"
+						ry="24"
+						transform={`rotate(-26 ${ORB_C - 26} ${ORB_C - 48})`}
+					/>
+				) : null}
+				<g className="gui-pet-svg__face">
+					<path className="gui-pet-svg__eye" d={face.eye0} />
+					<path className="gui-pet-svg__eye" d={face.eye1} />
+					<path className="gui-pet-svg__mouth" d={face.mouth} strokeWidth={face.mouthWidth} />
+				</g>
+				{isSphere ? (
+					<path
+						className="gui-pet-svg__ring gui-pet-svg__ring--front"
+						d={`M ${ORB_C - 98.9} ${ORB_C + 35.1} A 104 34 -18 0 0 ${ORB_C + 98.9} ${ORB_C - 29.1}`}
+					/>
+				) : null}
+			</g>
+		</svg>
+	);
+}
+
+function LiveCompanionArt({
+	mood,
+	state,
+	tier,
+	gazeRef,
+	interaction,
+	gestureRef,
+	gloss,
+	flat,
+	finish,
+	accessory,
+	bodyName,
+	bead,
+	beadSize,
+}: {
+	mood: SpriteMood;
+	state?: CompanionState | null;
+	tier?: CompanionEffectTier;
+	gazeRef?: RefObject<GazeVec | null>;
+	interaction?: CompanionInteraction | null;
+	gestureRef?: RefObject<CompanionGestureInput>;
+	gloss: boolean;
+	flat: boolean;
+	finish?: CompanionFinish;
+	accessory: CompanionAccessory;
+	bodyName: string;
+	bead?: boolean;
+	beadSize?: number;
+}): ReactNode {
+	const gradientSeed = useId().replace(/[^a-zA-Z0-9]/g, "");
+	const gradients = useMemo(() => petGradientIds(gradientSeed), [gradientSeed]);
+	const refs = useMascotEngine(mood, gazeRef, interaction, state, tier, gestureRef, bodyName, false);
+	const bodyRef = useRef<SVGGElement | null>(null);
+	return (
+		<svg
+			className={`gui-pet-svg gui-pet-svg--${mood}${state ? ` gui-pet-svg--${state}` : ""}${flat ? " gui-pet-svg--flat" : ""}${finish ? ` gui-pet-svg--finish-${finish}` : ""}${interaction ? ` gui-pet-svg--${interaction}` : ""}`}
 			viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
 			xmlns="http://www.w3.org/2000/svg"
 			style={
@@ -901,7 +1125,7 @@ function Mascot({
 			<Silhouette
 				{...refs}
 				bodyRef={bodyRef}
-				gloss={glossOn}
+				gloss={gloss}
 				accessory={accessory}
 				state={state}
 				tier={tier}
@@ -909,7 +1133,7 @@ function Mascot({
 				bead={bead}
 				beadSize={beadSize}
 				gradients={gradients}
-				still={still}
+				still={false}
 			/>
 		</svg>
 	);

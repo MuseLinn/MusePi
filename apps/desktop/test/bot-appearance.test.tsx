@@ -77,7 +77,7 @@ describe("BotAppearancePicker", () => {
 		expect(picked.length).toBe(1);
 	});
 
-	it("flattens every family into one grid — styled tiles are always offered", async () => {
+	it("mounts only the active family tab at a time and reaches all 106 looks across tabs", async () => {
 		const container = await mount(
 			<BotAppearancePicker
 				preset="orbs"
@@ -88,13 +88,20 @@ describe("BotAppearancePicker", () => {
 				onRandom={() => {}}
 			/>,
 		);
-		// No second step: a non-Aora selection still shows every styled tile.
-		expect(container.querySelectorAll("[data-bot-aora-shape]").length).toBe(71);
-		expect(container.querySelectorAll("[data-bot-pet-body]").length).toBe(25);
-		expect(container.querySelectorAll("[data-bot-pixel-pet]").length).toBe(6);
-		// 4 style-less faces (orbs/hex/spark/punk) + 25 pet bodies + 6 pixel pets + 71 aora shapes.
+		// Starts on the "other" family tab (orbs/hex/spark/punk = 4) without mounting Aora/Pet/Pixel.
 		expect(container.querySelectorAll("[data-bot-face-id]").length).toBe(4);
-		expect(container.querySelectorAll(".gui-bot-look-flat [role='radio']").length).toBe(106);
+		expect(container.querySelectorAll("[data-bot-aora-shape]").length).toBe(0);
+		expect(container.querySelectorAll("[data-bot-pet-body]").length).toBe(0);
+
+		await act(async () => container.querySelector<HTMLButtonElement>('[data-bot-family-tab="pet"]')?.click());
+		expect(container.querySelectorAll("[data-bot-pet-body]").length).toBe(25);
+		expect(container.querySelectorAll("[data-bot-aora-shape]").length).toBe(0);
+
+		await act(async () => container.querySelector<HTMLButtonElement>('[data-bot-family-tab="pixel"]')?.click());
+		expect(container.querySelectorAll("[data-bot-pixel-pet]").length).toBe(6);
+
+		await act(async () => container.querySelector<HTMLButtonElement>('[data-bot-family-tab="aora"]')?.click());
+		expect(container.querySelectorAll("[data-bot-aora-shape]").length).toBe(71);
 	});
 
 	it("offers the built-in pixel pets in the flat grid", async () => {
@@ -170,7 +177,9 @@ describe("BotAppearancePicker", () => {
 				onRandom={() => {}}
 			/>,
 		);
+		await act(async () => container.querySelector<HTMLButtonElement>('[data-bot-family-tab="aora"]')?.click());
 		await act(async () => container.querySelector<HTMLButtonElement>("[data-bot-aora-shape='circle']")?.click());
+		await act(async () => container.querySelector<HTMLButtonElement>('[data-bot-family-tab="other"]')?.click());
 		await act(async () => container.querySelector<HTMLButtonElement>('[data-bot-face-id="orbs"]')?.click());
 		await act(async () => container.querySelector<HTMLButtonElement>('[data-bot-face-id="orbs"]')?.click());
 		expect(looks).toEqual([
@@ -380,7 +389,13 @@ describe("BotAppearancePicker", () => {
 		const row = pet.querySelector(".gui-bot-look-material");
 		expect(row).toBeTruthy();
 		const buttons = [...(row?.querySelectorAll("button") ?? [])];
-		expect(buttons.map(button => button.textContent?.trim())).toEqual(["Plane", "Matte", "Metallic", "Fluffy"]);
+		expect(buttons.map(button => button.textContent?.trim())).toEqual([
+			"Plane",
+			"Matte",
+			"Metallic",
+			"Fluffy",
+			"Bead",
+		]);
 		const fluffy = buttons.find(button => button.textContent?.trim() === "Fluffy");
 		await act(async () => fluffy?.click());
 		await flush(2);

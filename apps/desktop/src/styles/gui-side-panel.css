@@ -5790,13 +5790,47 @@ button.gui-group-detail-member:hover {
 
 /* Every shipped look in one fixed-height scroll view, grouped under its
  * family caption: the dialog keeps its height, the grid scrolls inside. */
+.gui-bot-look-families {
+	display: flex;
+	align-items: center;
+	gap: var(--gui-space-1);
+	padding-bottom: 2px;
+}
+
+.gui-bot-look-family-tab {
+	flex: 0 0 auto;
+	padding: 4px 10px;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	line-height: 1.25;
+	cursor: pointer;
+	transition:
+		background-color var(--duration-quick) var(--ease-appear-snappy),
+		color var(--duration-quick) var(--ease-appear-snappy);
+}
+
+.gui-bot-look-family-tab:hover {
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	color: var(--color-text);
+}
+
+.gui-bot-look-family-tab--active {
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	color: var(--color-accent);
+	font-weight: 600;
+}
+
 .gui-bot-look-flat-scroll {
-	height: 220px;
+	height: 204px;
 	overflow-y: auto;
 	overflow-x: clip;
 	overscroll-behavior: contain;
 	scrollbar-width: thin;
-	padding: 6px 6px 8px 6px;
+	padding: 4px 4px 6px 4px;
 	contain: layout paint;
 }
 

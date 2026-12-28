@@ -465,16 +465,18 @@ function PixelPetAvatar({
 	signals,
 	size,
 	style,
+	still,
 }: {
 	state: OrbState;
 	signals?: AgentSignals;
 	size: number;
 	style?: string;
+	still?: boolean;
 }): ReactNode {
 	const targetId = `${PIXEL_PET_PREFIX}${style?.trim() || "musepi"}`;
 	const pet = findPixelPetById(targetId) ?? BUILTIN_PIXEL_PETS[0]!;
 	const frame = signals ? pixelFrameForSignals(signals) : pixelFrameForOrb(state);
-	return <AnimatedPixelPet pet={pet} state={frame} size={size} className="gui-avatar-pixel" />;
+	return <AnimatedPixelPet pet={pet} state={frame} size={size} paused={still} className="gui-avatar-pixel" />;
 }
 
 export const AVATAR_PRESETS: readonly AvatarPresetDef[] = [
@@ -518,9 +520,17 @@ export const AVATAR_PRESETS: readonly AvatarPresetDef[] = [
 	{
 		id: "pixel",
 		labelKey: "avatar pixel",
-		render: (state, size, _seed, look) => <PixelPetAvatar state={state} size={size} style={look?.style} />,
+		render: (state, size, _seed, look) => (
+			<PixelPetAvatar state={state} size={size} style={look?.style} still={look?.still} />
+		),
 		renderSignals: (signals, size, _seed, look) => (
-			<PixelPetAvatar state={orbStateFromSignals(signals)} signals={signals} size={size} style={look?.style} />
+			<PixelPetAvatar
+				state={orbStateFromSignals(signals)}
+				signals={signals}
+				size={size}
+				style={look?.style}
+				still={look?.still}
+			/>
 		),
 	},
 	{

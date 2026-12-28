@@ -144,6 +144,27 @@ const FACE_COLOR_PRESETS = new Set<string>(["pet", "hex", "spark"]);
  *  the picker never offers dead controls. */
 const MOOD_PRESETS = new Set<string>(["pet", "aora", "orbs"]);
 
+/** Presets that do not consume `tint` (pixel sprites and deterministic punks). */
+const UNCOLORED_PRESETS = new Set<string>(["pixel", "punk"]);
+
+type FamilyTab = "pet" | "aora" | "pixel" | "other";
+
+const FAMILY_TABS: readonly { id: FamilyTab; labelKey: string; presets: readonly string[] }[] = [
+	{ id: "pet", labelKey: "avatar pet", presets: ["pet"] },
+	{ id: "aora", labelKey: "avatar aora", presets: ["aora"] },
+	{ id: "pixel", labelKey: "avatar pixel", presets: ["pixel"] },
+	{ id: "other", labelKey: "agents.botsFamilyOther", presets: ["orbs", "hex", "spark", "punk"] },
+];
+
+function familyTabForPreset(preset?: string): FamilyTab {
+	if (preset === "aora") return "aora";
+	if (preset === "pixel") return "pixel";
+	if (preset === "orbs" || preset === "hex" || preset === "spark" || preset === "punk") return "other";
+	return "pet";
+}
+
+const PRESET_BY_ID = new Map(AVATAR_PRESETS.map(option => [option.id, option] as const));
+
 export function BotAppearancePicker({
 	preset,
 	style,
@@ -169,9 +190,8 @@ export function BotAppearancePicker({
 	onDone,
 	deferTiles = false,
 }: {
-	/** Defer non-active family sections to the next animation frame so a modal
-	 *  hosting this picker paints immediately instead of blocking on all 82
-	 *  mascot SVG trees during its opening frame. */
+	/** Defer the tail of large families (Aora's 71 shapes) to the next animation
+	 *  frame so switching to Aora paints immediately without blocking frame 1. */
 	deferTiles?: boolean;
 	preset?: string;
 	/** Concrete style (Aora body or r22 companion body), when that family has a grid. */
@@ -215,42 +235,64 @@ export function BotAppearancePicker({
 	onDone?(): void;
 }): ReactNode {
 	const photoInputRef = useRef<HTMLInputElement | null>(null);
-	// The grid's tint trails the picked colour through a transition: the
-	// dots and ring follow the click immediately, while repainting all 82
-	// tiles is interruptible background work instead of one long task
-	// blocking the click frame. The CSS fill transition covers the visual
-	// cross-fade once the new tint lands.
-	const [settledTint, setSettledTint] = useState(color);
-	useEffect(() => {
-		if (settledTint === color) return;
-		startTransition(() => setSettledTint(color));
-	}, [color, settledTint]);
+	// Optimistic local state: clicks reflect on the exact click frame without
+	// waiting for the daemon `bot.upsert` round-trip, then re-sync whenever
+	// authoritative props arrive from the host.
+	const [optPreset, setOptPreset] = useState(preset);
+	const [optStyle, setOptStyle] = useState(style);
+	const [optColor, setOptColor] = useState(color);
+	const [optFaceColor, setOptFaceColor] = useState(faceColor);
+	const [optMaterial, setOptMaterial] = useState(material);
+	const [optMood, setOptMood] = useState(mood);
+	useEffect(() => setOptPreset(preset), [preset]);
+	useEffect(() => setOptStyle(style), [style]);
+	useEffect(() => setOptColor(color), [color]);
+	useEffect(() => setOptFaceColor(faceColor), [faceColor]);
+	useEffect(() => setOptMaterial(material), [material]);
+	useEffect(() => setOptMood(mood), [mood]);
 
-	const [allSectionsReady, setAllSectionsReady] = useState(!deferTiles);
+	const [activeFamily, setActiveFamily] = useState<FamilyTab>(() => familyTabForPreset(preset));
 	useEffect(() => {
-		if (!deferTiles || allSectionsReady) return;
+		if (preset && preset !== "photo") setActiveFamily(familyTabForPreset(preset));
+	}, [preset]);
+
+	// For Aora (71 tiles), paint the first 25 tiles immediately on frame 1 and
+	// reveal the rest via startTransition on the next frame when `deferTiles`
+	// is enabled, keeping tab switches snappy.
+	const [aoraTailReady, setAoraTailReady] = useState(!deferTiles);
+	useEffect(() => {
+		if (!deferTiles || activeFamily !== "aora" || aoraTailReady) return;
 		let cancelled = false;
 		const frame = requestAnimationFrame(() => {
-			if (!cancelled) startTransition(() => setAllSectionsReady(true));
+			if (!cancelled) startTransition(() => setAoraTailReady(true));
 		});
 		return () => {
 			cancelled = true;
 			cancelAnimationFrame(frame);
 		};
-	}, [deferTiles, allSectionsReady]);
+	}, [deferTiles, activeFamily, aoraTailReady]);
 
-	const customSelected = matchingTint(color) === undefined;
+	// The grid's tint trails the picked colour through a transition so the dot
+	// ring responds immediately while repainting tiles stays interruptible.
+	const [settledTint, setSettledTint] = useState(optColor);
+	useEffect(() => {
+		if (settledTint === optColor) return;
+		startTransition(() => setSettledTint(optColor));
+	}, [optColor, settledTint]);
+
+	const customSelected = matchingTint(optColor) === undefined;
 	const [pickerOpen, setPickerOpen] = useState(false);
 	const { anchorRef: paletteRef, renderMenu: renderPalette } = useFloatingMenu(pickerOpen, setPickerOpen, {
 		flip: false,
 	});
 	// Keep callbacks in a ref so `pickTile` has a permanently stable identity:
 	// callers often pass inline arrow props (e.g. `onPickLook`), which would
-	// otherwise defeat `LookTile`'s `React.memo` and reconcile all 80+ tiles on
-	// every parent re-render.
-	const pickHandlersRef = useRef({ onPickLook, onPickPreset, onPickStyle, preset });
-	pickHandlersRef.current = { onPickLook, onPickPreset, onPickStyle, preset };
+	// otherwise defeat `LookTile`'s `React.memo`.
+	const pickHandlersRef = useRef({ onPickLook, onPickPreset, onPickStyle, preset: optPreset });
+	pickHandlersRef.current = { onPickLook, onPickPreset, onPickStyle, preset: optPreset };
 	const pickTile = useCallback((tilePreset: string, tileStyle?: string): void => {
+		setOptPreset(tilePreset);
+		setOptStyle(tileStyle);
 		const current = pickHandlersRef.current;
 		if (current.onPickLook) {
 			current.onPickLook(tilePreset, tileStyle);
@@ -264,41 +306,94 @@ export function BotAppearancePicker({
 		}
 	}, []);
 	const tileSelected = (tilePreset: string, tileStyle?: string): boolean => {
-		if (preset !== tilePreset) return false;
+		if (optPreset !== tilePreset) return false;
 		if (!tileStyle) return true;
-		return (style ?? (tilePreset === "pet" ? "sphere" : tilePreset === "pixel" ? "musepi" : "")) === tileStyle;
+		return (optStyle ?? (tilePreset === "pet" ? "sphere" : tilePreset === "pixel" ? "musepi" : "")) === tileStyle;
 	};
+	const currentTab = FAMILY_TABS.find(tab => tab.id === activeFamily) ?? FAMILY_TABS[0]!;
+	const activeOptions = currentTab.presets
+		.map(id => PRESET_BY_ID.get(id))
+		.filter((option): option is (typeof AVATAR_PRESETS)[number] => option !== undefined);
+
 	return (
 		<div className="gui-bot-look" data-bot-look="">
-			{/* Every look in one fixed-height scroll view, grouped under its
-			    family caption: all 82 faces stay reachable by scrolling (no
-			    second-level family pick), and the dialog keeps its height. */}
+			{/* Compact family pill bar (Option B): mounts ONLY the active family's
+			    tiles (25 pure-SVG MusePi tiles on open instead of all 106 live trees)
+			    and avoids scrolling past unrelated families. */}
+			<div className="gui-bot-look-families" role="tablist" aria-label={t("agents.botsLookEdit")}>
+				{FAMILY_TABS.map(tab => {
+					const active = tab.id === activeFamily;
+					return (
+						<button
+							key={tab.id}
+							type="button"
+							role="tab"
+							aria-selected={active}
+							data-bot-family-tab={tab.id}
+							className={`gui-bot-look-family-tab${active ? " gui-bot-look-family-tab--active" : ""}`}
+							onClick={() => setActiveFamily(tab.id)}
+						>
+							{tLoose(tab.labelKey)}
+						</button>
+					);
+				})}
+			</div>
 			<div className="gui-bot-look-flat-scroll">
-				{(allSectionsReady
-					? AVATAR_PRESETS
-					: AVATAR_PRESETS.filter((option, idx) => idx === 0 || option.id === preset)
-				).map(option => (
-					<section key={option.id} className="gui-bot-look-section" aria-label={tLoose(option.labelKey)}>
-						<span className="gui-bot-look-caption">{tLoose(option.labelKey)}</span>
-						<div className="gui-bot-look-flat" role="radiogroup" aria-label={tLoose(option.labelKey)}>
-							{(TILES_BY_PRESET.get(option.id) ?? []).map(tile => (
+				{activeFamily === "other" ? (
+					<div className="gui-bot-look-flat" role="radiogroup" aria-label={tLoose(currentTab.labelKey)}>
+						{activeOptions.map(option => {
+							const tile = (TILES_BY_PRESET.get(option.id) ?? [])[0];
+							if (!tile) return null;
+							return (
 								<LookTile
-									key={`${tile.preset}/${tile.style ?? ""}`}
+									key={option.id}
 									presetId={tile.preset}
 									styleId={tile.style}
 									label={tLoose(option.labelKey)}
 									seed={seed}
-									tint={settledTint}
-									ink={faceColor}
-									material={material}
+									tint={UNCOLORED_PRESETS.has(option.id) ? "" : settledTint}
+									ink={FACE_COLOR_PRESETS.has(option.id) ? optFaceColor : undefined}
+									material={undefined}
 									selected={tileSelected(tile.preset, tile.style)}
 									render={option.render}
 									onPick={pickTile}
 								/>
-							))}
-						</div>
-					</section>
-				))}
+							);
+						})}
+					</div>
+				) : (
+					activeOptions.map(option => {
+						const allTiles = TILES_BY_PRESET.get(option.id) ?? [];
+						const tiles = option.id === "aora" && !aoraTailReady ? allTiles.slice(0, 25) : allTiles;
+						const tileTint = UNCOLORED_PRESETS.has(option.id) ? "" : settledTint;
+						const tileInk = FACE_COLOR_PRESETS.has(option.id) ? optFaceColor : undefined;
+						const tileMaterial = option.id === "pet" ? optMaterial : undefined;
+						return (
+							<div
+								key={option.id}
+								className="gui-bot-look-flat"
+								role="radiogroup"
+								aria-label={tLoose(option.labelKey)}
+							>
+								{tiles.map(tile => (
+									<LookTile
+										key={`${tile.preset}/${tile.style ?? ""}`}
+										presetId={tile.preset}
+										styleId={tile.style}
+										label={tLoose(option.labelKey)}
+										seed={seed}
+										tint={tileTint}
+										ink={tileInk}
+										material={tileMaterial}
+										selected={tileSelected(tile.preset, tile.style)}
+										render={option.render}
+										onPick={pickTile}
+									/>
+								))}
+							</div>
+						);
+					})
+				)}
 			</div>
 			{photoSrc ? (
 				<div className="gui-bot-look-photo">
@@ -307,12 +402,15 @@ export function BotAppearancePicker({
 						<button
 							type="button"
 							role="radio"
-							aria-checked={preset === "photo"}
+							aria-checked={optPreset === "photo"}
 							aria-label={t("agents.botsPhoto")}
 							title={t("agents.botsPhoto")}
 							data-bot-photo-current=""
-							className={`gui-bot-look-photo-thumb${preset === "photo" ? " gui-bot-look-photo-thumb--active" : ""}`}
-							onClick={() => onPickPreset("photo")}
+							className={`gui-bot-look-photo-thumb${optPreset === "photo" ? " gui-bot-look-photo-thumb--active" : ""}`}
+							onClick={() => {
+								setOptPreset("photo");
+								onPickPreset("photo");
+							}}
 						>
 							<img src={photoSrc} alt="" draggable={false} />
 						</button>
@@ -334,7 +432,7 @@ export function BotAppearancePicker({
 				<div className="gui-bot-colors">
 					<div className="gui-bot-colors-dots" role="radiogroup" aria-label={t("agents.botsColor")}>
 						{BOT_TINTS.map(tint => {
-							const selected = sameTint(color, tint);
+							const selected = sameTint(optColor, tint);
 							return (
 								<button
 									key={tint}
@@ -345,7 +443,10 @@ export function BotAppearancePicker({
 									aria-label={tint}
 									data-bot-tint={tint}
 									className={`gui-bot-color${selected ? " gui-bot-color--active" : ""}`}
-									onClick={() => onPickColor(tint)}
+									onClick={() => {
+										setOptColor(tint);
+										onPickColor(tint);
+									}}
 								>
 									<span style={{ background: tint }} />
 								</button>
@@ -381,7 +482,7 @@ export function BotAppearancePicker({
 						>
 							<span
 								className="gui-bot-color-tool-fill gui-bot-color-tool-fill--palette"
-								style={{ "--bot-palette-tint": color } as CSSProperties}
+								style={{ "--bot-palette-tint": optColor } as CSSProperties}
 							/>
 						</button>
 					</div>
@@ -414,33 +515,38 @@ export function BotAppearancePicker({
 					) : null}
 					{renderPalette(
 						<ColorPickerPanel
-							value={color}
+							value={optColor}
 							onChange={hex => {
+								setOptColor(hex);
 								onPickColor(hex);
 							}}
 						/>,
 					)}
 				</div>
-				{onPickFaceColor && preset && FACE_COLOR_PRESETS.has(preset) ? (
+				{onPickFaceColor && optPreset && FACE_COLOR_PRESETS.has(optPreset) ? (
 					<div className="gui-bot-look-facecolor">
 						<span className="gui-bot-look-caption">{t("agents.botsFaceColor")}</span>
 						<Segmented<"auto" | BotFaceColor>
-							value={faceColor ?? "auto"}
+							value={optFaceColor ?? "auto"}
 							options={[
 								{ value: "auto", label: t("agents.botsFaceColorAuto") },
 								{ value: "white", label: t("agents.botsFaceColorWhite") },
 								{ value: "black", label: t("agents.botsFaceColorBlack") },
 							]}
-							onChange={value => onPickFaceColor(value === "auto" ? undefined : value)}
+							onChange={value => {
+								const next = value === "auto" ? undefined : value;
+								setOptFaceColor(next);
+								onPickFaceColor(next);
+							}}
 							ariaLabel={t("agents.botsFaceColor")}
 						/>
 					</div>
 				) : null}
-				{preset === "pet" && onPickMaterial ? (
+				{optPreset === "pet" && onPickMaterial ? (
 					<div className="gui-bot-look-material">
 						<span className="gui-bot-look-caption">{t("agents.botsMaterial")}</span>
 						<Segmented<"plane" | BotMaterial>
-							value={material ?? "plane"}
+							value={optMaterial ?? "plane"}
 							options={[
 								{ value: "plane", label: t("agents.botsMaterialPlane") },
 								{ value: "matte", label: t("agents.botsMaterialMatte") },
@@ -448,27 +554,34 @@ export function BotAppearancePicker({
 								{ value: "fluffy", label: t("agents.botsMaterialFluffy") },
 								{ value: "bead", label: t("agents.botsMaterialBead") },
 							]}
-							onChange={value => onPickMaterial(value === "plane" ? undefined : value)}
+							onChange={value => {
+								const next = value === "plane" ? undefined : value;
+								setOptMaterial(next);
+								onPickMaterial(next);
+							}}
 							ariaLabel={t("agents.botsMaterial")}
 						/>
 					</div>
 				) : null}
-				{onPickMood && (!preset || MOOD_PRESETS.has(preset)) ? (
+				{onPickMood && (!optPreset || MOOD_PRESETS.has(optPreset)) ? (
 					<div className="gui-bot-look-mood">
 						<span className="gui-bot-look-caption">{t("agents.botsDefaultMood")}</span>
 						<div className="gui-bot-look-mood-row" role="radiogroup" aria-label={t("agents.botsDefaultMood")}>
 							<button
 								type="button"
 								role="radio"
-								aria-checked={!mood}
+								aria-checked={!optMood}
 								data-bot-mood-auto=""
-								className={`gui-btn gui-btn--small${!mood ? " gui-bot-look-mood-auto--active" : ""}`}
-								onClick={() => onPickMood(undefined)}
+								className={`gui-btn gui-btn--small${!optMood ? " gui-bot-look-mood-auto--active" : ""}`}
+								onClick={() => {
+									setOptMood(undefined);
+									onPickMood(undefined);
+								}}
 							>
 								{t("agents.botsMoodAuto")}
 							</button>
 							{MOOD_OPTIONS.map(option => {
-								const selected = mood === option;
+								const selected = optMood === option;
 								return (
 									<button
 										key={option}
@@ -479,18 +592,21 @@ export function BotAppearancePicker({
 										title={option}
 										data-bot-mood={option}
 										className={`gui-bot-look-mood-btn${selected ? " gui-bot-look-mood-btn--active" : ""}`}
-										onClick={() => onPickMood(option)}
+										onClick={() => {
+											setOptMood(option);
+											onPickMood(option);
+										}}
 									>
 										<AgentAvatar
 											state={option}
 											pinnedMood={option}
 											size={28}
 											seed={seed}
-											preset={preset}
-											style={style}
-											tint={color}
-											ink={faceColor}
-											material={material}
+											preset={optPreset}
+											style={optStyle}
+											tint={optColor}
+											ink={optFaceColor}
+											material={optMaterial}
 											still
 										/>
 									</button>
