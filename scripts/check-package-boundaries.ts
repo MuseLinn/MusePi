@@ -18,7 +18,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
 const DEFAULT_ROOT = join(import.meta.dir, "..");
-const WORKSPACE_DIRS = ["packages", "apps", "tools"];
+const WORKSPACE_DIRS = ["packages", "packages/client", "apps", "tools"];
 const SOURCE_FILE = /\.(ts|tsx|mts|cts|js|jsx)$/;
 const SKIP_DIRS = new Set(["node_modules", "dist", "build", "coverage", "target", ".next", ".turbo", "vendor", ".git"]);
 /**
@@ -201,7 +201,10 @@ function classifyImport(
 	if (!target) return null;
 	if (target.name === owner.name) return null;
 	if (
-		(owner.name === "@musepi/client-core" || owner.name === "@musepi/client-ui-conversation") &&
+		(owner.dir === "packages/client-core" ||
+			owner.dir.startsWith("packages/client/") ||
+			owner.name === "@musepi/client-core" ||
+			owner.name.startsWith("@musepi/client-")) &&
 		target.name === "@musepi/pi-coding-agent"
 	) {
 		return {

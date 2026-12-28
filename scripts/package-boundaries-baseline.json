@@ -1,0 +1,7 @@
+{
+	"forbidden-client-agent-import": {
+		"packages/client/ui-agents/src/client/BotLaneLanding.tsx": 1,
+		"packages/client/ui-agents/src/client/BotManagePane.tsx": 1,
+		"packages/client/ui-agents/src/client/BotPermissionPane.tsx": 1
+	}
+}

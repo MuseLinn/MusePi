@@ -171,4 +171,22 @@ describe("check-package-boundaries", () => {
 		expect(result.code).toBe(1);
 		expect(result.stderr).toContain("forbidden-client-agent-import");
 	});
+
+	test("discovers nested packages/client/* workspaces and guards them", () => {
+		const root = workspace({
+			packages: {
+				"coding-agent": { name: "@musepi/pi-coding-agent" },
+				"client/ui-demo": { name: "@musepi/client-ui-demo", deps: ["@musepi/pi-coding-agent"] },
+				"client/ui-other": { name: "@musepi/client-ui-other" },
+			},
+		});
+		writeFile(
+			path.join(root, "packages/client/ui-demo/src/index.ts"),
+			'import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";\nimport { x } from "@musepi/client-ui-other";',
+		);
+		const result = runGate(root);
+		expect(result.code).toBe(1);
+		expect(result.stderr).toContain("forbidden-client-agent-import");
+		expect(result.stderr).toContain("undeclared-workspace-import");
+	});
 });
