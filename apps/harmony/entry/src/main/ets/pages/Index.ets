@@ -70,6 +70,7 @@ import {
 	readSavedLocalLinuxPort,
 } from '../common/local-runtime';
 import { PairError, resolvePairCode } from '../common/pair-code';
+import { WebBridgeController } from '../common/web-bridge-controller';
 import { WindowState, windowState } from '../common/window-state';
 import { triggerHaptic } from '../common/haptics';
 import { applyAppLanguage } from '../common/locale';
@@ -659,6 +660,7 @@ interface MuseBridgeObject {	getSystemBars: () => string;
 @ComponentV2
 struct Index {
 	controller: webview.WebviewController = new webview.WebviewController();
+	private webBridge: WebBridgeController | null = null;
 	/**
 	 * Window/config events from the ability, as ONE V2 singleton.
 	 *
@@ -1464,6 +1466,7 @@ struct Index {
 	}
 
 	aboutToDisappear(): void {
+		this.webBridge?.detach();
 		this.composerAsr.shutdown();
 		this.clearSettingsAgentTimer();
 		this.stopLanPulse();
@@ -8953,8 +8956,22 @@ struct Index {
 						}
 						this.grantWebCapture(request, resources, needsCamera, needsMic);
 					})
+					.onPageBegin(() => {
+						this.webBridge?.detach();
+					})
 					.onPageEnd(() => {
 						this.webReady = true;
+						if (!this.webBridge) {
+							this.webBridge = new WebBridgeController(this.controller, {
+								setClipboard: (text: string): Promise<boolean> => this.setClipboard(text),
+								putCredential: (key: string, secret: string): Promise<boolean> => putCredential(key, secret),
+								getCredential: (key: string): Promise<string | null> => getCredential(key),
+								deleteCredential: (key: string): Promise<boolean> => deleteCredential(key),
+								authenticate: (title?: string): Promise<boolean> => authenticateUser(title),
+								reportSettingsAgentResult: (json: string, requestId: string): void => this.onSettingsAgentResult(json, requestId),
+							});
+						}
+						this.webBridge.attach(this.origin);
 						// Arm the disconnected layer's settle beat: boot restore
 						// and the welcome handshake get this long before the
 						// shell may call the device disconnected (the page's

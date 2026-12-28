@@ -1,0 +1,40 @@
+name: HarmonyOS Contract
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "apps/harmony/**"
+      - "scripts/check-harmony-project.ts"
+      - "scripts/check-harmony-project.test.ts"
+      - "packages/client-core/test/harmony-web-message-port-contract.test.ts"
+      - ".github/workflows/harmony-contract.yml"
+  pull_request:
+    paths:
+      - "apps/harmony/**"
+      - "scripts/check-harmony-project.ts"
+      - "scripts/check-harmony-project.test.ts"
+      - "packages/client-core/test/harmony-web-message-port-contract.test.ts"
+      - ".github/workflows/harmony-contract.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  harmony-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Run HarmonyOS project & bridge security gate
+        run: bun scripts/check-harmony-project.ts
+      - name: Run HarmonyOS gate and WebMessagePort contract tests
+        run: |
+          bun test scripts/check-harmony-project.test.ts
+          bun test packages/client-core/test/harmony-web-message-port-contract.test.ts
