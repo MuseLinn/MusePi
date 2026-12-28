@@ -408,6 +408,7 @@ function useSubagentRoster(rpc: RpcClient, sessionId: string | null, enabled: bo
 						activity?: string | null;
 						lastActivity?: number | null;
 						hasSessionFile?: boolean;
+						capabilities?: AgentSnapshot["capabilities"];
 					}[];
 				}>("session.agents", { sessionId })
 				.then(d => {
@@ -431,6 +432,7 @@ function useSubagentRoster(rpc: RpcClient, sessionId: string | null, enabled: bo
 							lastActivity: row.lastActivity ?? 0,
 							sessionId: row.sessionId,
 							...(row.activity ? { activity: row.activity } : undefined),
+							...(row.capabilities ? { capabilities: row.capabilities } : undefined),
 						})),
 					);
 				})
@@ -479,6 +481,9 @@ function mergeSubagentRoster(
 			sessionId: agent.sessionId ?? disk.sessionId,
 			activity: agent.activity ?? disk.activity,
 			hasSessionFile: agent.hasSessionFile || disk.hasSessionFile,
+			...(agent.capabilities || disk.capabilities
+				? { capabilities: agent.capabilities ?? disk.capabilities }
+				: undefined),
 		};
 	});
 	if (persisted.size === 0) return merged;

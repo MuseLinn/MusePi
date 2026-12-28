@@ -40,6 +40,30 @@ createInterface({ input: process.stdin }).on("line", line => {
 		const turnId = `turn-mock-${turnSeq}`;
 		emit({ jsonrpc: "2.0", id, result: { turn: { id: turnId } } });
 		const threadId = params?.threadId ?? "thread-mock-1";
+		if (threadId !== "thread-mock-1") {
+			const inputText = Array.isArray(params?.input) ? (params.input[0]?.text ?? "") : "";
+			emit({ jsonrpc: "2.0", method: "turn/started", params: { threadId, turn: { id: turnId } } });
+			emit({
+				jsonrpc: "2.0",
+				method: "item/completed",
+				params: {
+					threadId,
+					turnId,
+					item: {
+						id: `child-followup-${turnSeq}`,
+						type: "agentMessage",
+						phase: "final_answer",
+						text: `child-followup:${inputText}`,
+					},
+				},
+			});
+			emit({
+				jsonrpc: "2.0",
+				method: "turn/completed",
+				params: { threadId, turn: { id: turnId, status: "completed" } },
+			});
+			return;
+		}
 		if (mode === "hang") return;
 		emit({ jsonrpc: "2.0", method: "turn/started", params: { threadId, turn: { id: turnId } } });
 		if (process.env.MOCK_APPROVAL === "1") {

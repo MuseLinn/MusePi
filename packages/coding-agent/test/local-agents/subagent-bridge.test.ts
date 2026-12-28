@@ -594,4 +594,177 @@ describe("External subagent single-agent cancellation", () => {
 		const afterList = await agentsService.list();
 		expect(afterList.agents.some(a => a.id === liveAgentId)).toBe(false);
 	});
+
+	it("Grok dialect builds _x.ai/subagent/cancel request and parses cancelled / already_finished / not_found", () => {
+		const dialect = resolveAcpDialect("grok");
+		expect(dialect?.subagentStop).toBeDefined();
+		expect(dialect!.subagentStop!.request("parent-s1", "grok-sub-7")).toEqual({
+			method: "_x.ai/subagent/cancel",
+			params: { sessionId: "parent-s1", subagentId: "grok-sub-7" },
+		});
+		expect(
+			dialect!.subagentStop!.parseResponse(
+				{ result: { subagentId: "grok-sub-7", cancelled: true, outcome: { kind: "cancelled" } } },
+				"grok-sub-7",
+			),
+		).toEqual({ cancelled: true });
+		expect(
+			dialect!.subagentStop!.parseResponse(
+				{
+					result: {
+						subagentId: "grok-sub-7",
+						cancelled: false,
+						outcome: { kind: "already_finished", status: "completed" },
+					},
+				},
+				"grok-sub-7",
+			),
+		).toEqual({ cancelled: false, alreadyFinished: true });
+		expect(
+			dialect!.subagentStop!.parseResponse(
+				{ result: { subagentId: "grok-sub-7", cancelled: false, outcome: { kind: "not_found" } } },
+				"grok-sub-7",
+			),
+		).toEqual({ cancelled: false });
+	});
+
+	it("CodexDriver.sendSubagentMessage sends turn/start to child thread without polluting parent stream", async () => {
+		const parentUpdates: Array<Record<string, unknown>> = [];
+		const subagentUpdates: LocalSubagentUpdate[] = [];
+
+		codexDriver = new CodexDriver(
+			{ id: "codex", command: process.execPath, args: [CODEX_FIXTURE], env: { MOCK_CODEX_SUBAGENT: "1" } },
+			{
+				onUpdate: update => parentUpdates.push(update as Record<string, unknown>),
+				onSubagentUpdate: update => subagentUpdates.push(update),
+			},
+		);
+
+		await codexDriver.start();
+		const initial = await codexDriver.prompt("audit");
+		expect(initial.stopReason).toBe("stop");
+
+		const sent = await codexDriver.sendSubagentMessage("thread-child-99", "recheck edge cases");
+		expect(sent).toBe(true);
+		await Bun.sleep(40);
+
+		expect(
+			subagentUpdates.some(
+				u =>
+					u.kind === "progress" &&
+					u.externalId === "thread-child-99" &&
+					u.textDelta === "child-followup:recheck edge cases",
+			),
+		).toBe(true);
+		const parentTexts = parentUpdates
+			.map(u =>
+				(u.update as { sessionUpdate?: string; content?: { text?: string } })?.sessionUpdate ===
+				"agent_message_chunk"
+					? (u.update as { content?: { text?: string } })?.content?.text
+					: undefined,
+			)
+			.filter(Boolean);
+		expect(parentTexts).toEqual(["mock answer"]);
+	});
+
+	it("AgentsService exposes per-subagent capabilities, routes Codex chat, rejects revive, and refuses parent-aborting kill", async () => {
+		const { dir, parentFile, parentSessionId } = makeTempParentSessionFile();
+		const eventBus = new EventBus();
+		const sentMessages: Array<{ externalId: string; text: string }> = [];
+		let parentCancelled = false;
+		let releasePrompt!: () => void;
+		const promptGate = new Promise<void>(resolve => {
+			releasePrompt = resolve;
+		});
+
+		registerLocalAcpDriver({
+			sessionId: parentSessionId,
+			session: {} as never,
+			eventBus,
+			sessionFile: parentFile,
+			cwd: dir,
+			resolveKind: () => "acp",
+			resolveSpec: id => ({ id, command: "bun", args: [], cwd: dir }),
+			createDriver: (_spec, hooks) =>
+				({
+					sessionId: "acp-parent-1",
+					async start() {
+						return { sessionId: "acp-parent-1" };
+					},
+					async prompt() {
+						hooks.onSubagentUpdate?.({
+							kind: "spawn",
+							externalId: "ext-codex-1",
+							agent: "codex-subagent",
+							description: "Follow-up capable child",
+						});
+						hooks.onSubagentUpdate?.({
+							kind: "spawn",
+							externalId: "ext-no-stop-2",
+							agent: "Explore",
+							description: "No child session id",
+						});
+						await promptGate;
+						return { stopReason: "end_turn" };
+					},
+					async cancel() {
+						parentCancelled = true;
+						releasePrompt();
+					},
+					canCancelSubagent(externalId: string) {
+						return externalId === "ext-codex-1";
+					},
+					async cancelSubagent(externalId: string) {
+						return externalId === "ext-codex-1";
+					},
+					async sendSubagentMessage(externalId: string, text: string) {
+						sentMessages.push({ externalId, text });
+						return true;
+					},
+					async dispose() {},
+				}) as never,
+		});
+
+		const api = getCustomApi(LOCAL_ACP_API);
+		const stream = api!.streamSimple(
+			localAgentModel("codex"),
+			{ messages: [{ role: "user", content: "go", timestamp: Date.now() }] },
+			{ sessionId: parentSessionId },
+		);
+
+		const agentsService = new AgentsService({
+			get: () => undefined,
+			knownSessions: async () => [],
+		});
+
+		let codexRow: Record<string, unknown> | undefined;
+		let noStopRow: Record<string, unknown> | undefined;
+		for (let i = 0; i < 60; i++) {
+			const listed = await agentsService.list();
+			codexRow = listed.agents.find(a => a.displayName === "Follow-up capable child");
+			noStopRow = listed.agents.find(a => a.displayName === "No child session id");
+			if (codexRow && noStopRow) break;
+			await Bun.sleep(10);
+		}
+		expect(codexRow?.capabilities).toEqual({ canKill: true, canRevive: false, canChat: true });
+		expect(noStopRow?.capabilities).toEqual({ canKill: false, canRevive: false, canChat: true });
+
+		// Refusing to cancel an ACP subagent without an independent stop target must NOT abort the parent.
+		const refusedKill = await agentsService.kill({ agentId: noStopRow!.id });
+		expect(refusedKill.ok).toBe(false);
+		expect(parentCancelled).toBe(false);
+
+		// Follow-up chat routes to sendSubagentMessage.
+		const chatRes = await agentsService.chat({ agentId: codexRow!.id, text: "check tests too" });
+		expect(chatRes.ok).toBe(true);
+		expect(sentMessages).toEqual([{ externalId: "ext-codex-1", text: "check tests too" }]);
+
+		// Revive on external subagent throws a clear error instead of opaque registry miss.
+		await expect(agentsService.revive({ agentId: codexRow!.id })).rejects.toThrow("does not support revive");
+
+		releasePrompt();
+		for await (const _ of stream) {
+			// drain
+		}
+	});
 });

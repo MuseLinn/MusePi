@@ -505,6 +505,12 @@ export class AcpDriver {
 		return Boolean(caps && typeof caps === "object" && (caps as { image?: unknown }).image === true);
 	}
 
+	/** True when the agent advertised `agentCapabilities.sessionCapabilities.close` (e.g. OpenCode child session stop). */
+	get supportsChildSessionClose(): boolean {
+		const caps = this.#initializeInfo?.agentCapabilities?.sessionCapabilities;
+		return Boolean(caps && typeof caps === "object" && (caps as { close?: unknown }).close != null);
+	}
+
 	/** Latest config options the engine reported for this session (models,
 	 *  efforts, mode), used by effort discovery and live updates. */
 	get configOptions(): readonly SessionConfigOption[] {
@@ -1216,17 +1222,50 @@ export class AcpDriver {
 		await this.#connection.cancel({ sessionId: this.#sessionId }).catch(() => {});
 	}
 
-	/** Cancel a single external subagent: targets its child ACP session when known,
-	 *  otherwise falls back to cancelling the owning ACP session's active turn. */
-	async cancelSubagent(_externalId: string, options?: { childSessionId?: string }): Promise<boolean> {
-		if (!this.#connection) return false;
+	/** True when this ACP subagent has an independent stop target (either a dialect
+	 *  subagentStop RPC such as Grok's `_x.ai/subagent/cancel` or a distinct child session id).
+	 *  When false, `cancelSubagent` refuses to cancel so the parent turn is never aborted by mistake. */
+	canCancelSubagent(externalId: string, options?: { childSessionId?: string }): boolean {
+		const dialect = resolveAcpDialect(this.#spec.id);
+		if (dialect?.subagentStop && externalId.trim()) return true;
 		const childId = options?.childSessionId?.trim();
-		if (childId && childId !== this.#sessionId) {
-			await this.#connection.cancel({ sessionId: childId }).catch(() => {});
-			return true;
+		return Boolean(childId && childId !== this.#sessionId);
+	}
+
+	/** Cancel a single external ACP subagent without cancelling the parent session:
+	 *  1. Dialect-specific subagentStop RPC (e.g. Grok `_x.ai/subagent/cancel`),
+	 *  2. Distinct child session via `session/close` (when advertised, e.g. OpenCode) or `session/cancel`.
+	 *  Never falls back to cancelling the parent session. */
+	async cancelSubagent(externalId: string, options?: { childSessionId?: string }): Promise<boolean> {
+		const connection = this.#connection;
+		if (!connection || this.exited) return false;
+		const subagentId = externalId.trim();
+		const dialect = resolveAcpDialect(this.#spec.id);
+		if (dialect?.subagentStop && this.#sessionId && subagentId) {
+			const req = dialect.subagentStop.request(this.#sessionId, subagentId);
+			try {
+				const response = await connection.extMethod(req.method, req.params);
+				const parsed = dialect.subagentStop.parseResponse(response, subagentId);
+				return parsed.cancelled || parsed.alreadyFinished === true;
+			} catch {
+				return false;
+			}
 		}
-		if (!this.#sessionId) return false;
-		await this.cancel();
+		const childId = options?.childSessionId?.trim();
+		if (!childId || childId === this.#sessionId) return false;
+		if (this.supportsChildSessionClose) {
+			try {
+				await connection.extMethod("session/close", { sessionId: childId });
+				return true;
+			} catch (error) {
+				const code =
+					error && typeof error === "object" && typeof (error as { code?: unknown }).code === "number"
+						? (error as { code: number }).code
+						: undefined;
+				if (code !== -32601) return false;
+			}
+		}
+		await connection.cancel({ sessionId: childId }).catch(() => {});
 		return true;
 	}
 

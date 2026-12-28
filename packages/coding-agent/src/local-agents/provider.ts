@@ -182,8 +182,12 @@ export interface LocalSessionDriver {
 	/** Inject a live steering message into an active turn (`_session/steering`). */
 	steer?(text: string, options?: { images?: readonly AcpPromptImage[] }): Promise<AcpSteerResult>;
 	cancel(): Promise<void>;
+	/** Whether this driver can cancel a specific external subagent without aborting its parent session. */
+	canCancelSubagent?(externalId: string, options?: { childSessionId?: string }): boolean;
 	/** Cancel a single external subagent without tearing down the parent session when supported. */
 	cancelSubagent?(externalId: string, options?: { childSessionId?: string }): Promise<boolean>;
+	/** Send a follow-up user turn directly to an external subagent when supported (e.g. Codex child thread). */
+	sendSubagentMessage?(externalId: string, text: string, options?: { childSessionId?: string }): Promise<boolean>;
 	dispose(): Promise<void>;
 	/** ACP engines let a started session change its model live. */
 	setModel?(modelId: string): Promise<boolean>;
@@ -233,8 +237,24 @@ export async function cancelExternalSubagent(
 ): Promise<{ ok: boolean; handled: boolean; error?: string }> {
 	for (const live of liveBySession.values()) {
 		if (!live.subagentBridge?.hasAgent(agentId)) continue;
+		const info = live.subagentBridge.getInfo(agentId);
+		if (info && !info.capabilities.canKill) {
+			return { ok: false, handled: true, error: "external subagent does not support individual cancellation" };
+		}
 		const ok = await live.subagentBridge.cancelById(agentId);
 		return { ok, handled: true };
+	}
+	return { ok: false, handled: false };
+}
+
+/** Send a follow-up message directly to a tracked external subagent when supported (e.g. Codex child thread). */
+export async function sendExternalSubagentMessage(
+	agentId: string,
+	text: string,
+): Promise<{ ok: boolean; handled: boolean; sessionId?: string; error?: string }> {
+	for (const live of liveBySession.values()) {
+		if (!live.subagentBridge?.hasAgent(agentId)) continue;
+		return live.subagentBridge.sendMessageById(agentId, text);
 	}
 	return { ok: false, handled: false };
 }
@@ -244,6 +264,15 @@ export function getExternalSubagentStatus(agentId: string): LiveExternalSubagent
 	for (const live of liveBySession.values()) {
 		const summary = live.subagentBridge?.getSummary(agentId);
 		if (summary) return summary;
+	}
+	return undefined;
+}
+
+/** Look up status and control capabilities for any tracked external subagent (running or finished). */
+export function getExternalSubagentInfo(agentId: string): LiveExternalSubagentSummary | undefined {
+	for (const live of liveBySession.values()) {
+		const info = live.subagentBridge?.getInfo(agentId);
+		if (info) return info;
 	}
 	return undefined;
 }
@@ -540,6 +569,19 @@ function streamLocalAcp(
 								engineId,
 								onCancelSubagent: async (externalId, cancelOpts) =>
 									(await driverRef.current?.cancelSubagent?.(externalId, cancelOpts)) ?? false,
+								onSendSubagentMessage: async (externalId, text, sendOpts) =>
+									(await driverRef.current?.sendSubagentMessage?.(externalId, text, sendOpts)) ?? false,
+								resolveCapabilities: (externalId, capOpts) => {
+									const d = driverRef.current;
+									const canKill = d?.canCancelSubagent
+										? d.canCancelSubagent(externalId, capOpts)
+										: Boolean(d?.cancelSubagent);
+									return {
+										canKill,
+										canRevive: false,
+										canChat: Boolean(d?.sendSubagentMessage),
+									};
+								},
 							})
 						: undefined;
 				const sink: { current?: (update: SessionNotification) => void } = {};

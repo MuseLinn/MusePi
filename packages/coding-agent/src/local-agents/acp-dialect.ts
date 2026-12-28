@@ -41,6 +41,13 @@ export type AcpSessionStatusNotice =
 			error?: string;
 	  };
 
+export interface AcpSubagentStopDialect {
+	/** Build the vendor extension RPC used to cancel a single subagent without cancelling the parent turn. */
+	request(sessionId: string, subagentId: string): { method: string; params: Record<string, unknown> };
+	/** Interpret the vendor extension response. */
+	parseResponse(value: unknown, subagentId: string): { cancelled: boolean; alreadyFinished?: boolean };
+}
+
 export interface AcpDialect {
 	/** Default launch env applied before profile/user overrides. */
 	readonly defaultEnv?: Readonly<Record<string, string>>;
@@ -54,6 +61,8 @@ export interface AcpDialect {
 	parseSessionInfoUpdate?(update: SessionUpdate): AcpSessionStatusNotice | undefined;
 	/** Extract normalized external subagent lifecycle/progress updates from vendor-specific ACP updates. */
 	extractSubagentUpdates?(update: SessionUpdate): LocalSubagentUpdate[] | undefined;
+	/** Vendor-specific RPC to stop a single subagent without cancelling the parent session (e.g. Grok `_x.ai/subagent/cancel`). */
+	subagentStop?: AcpSubagentStopDialect;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -450,6 +459,27 @@ const GROK_DIALECT: AcpDialect = {
 			];
 		}
 		return extractGenericAcpSubagentUpdates(update);
+	},
+	subagentStop: {
+		request(sessionId: string, subagentId: string) {
+			return {
+				method: "_x.ai/subagent/cancel",
+				params: { sessionId, subagentId },
+			};
+		},
+		parseResponse(value: unknown, subagentId: string) {
+			const top = asRecord(value);
+			const payload = asRecord(top?.result) ?? top;
+			if (!payload) return { cancelled: false };
+			if (typeof payload.subagentId === "string" && payload.subagentId !== subagentId) {
+				return { cancelled: false };
+			}
+			const outcome = asRecord(payload.outcome);
+			const kind = typeof outcome?.kind === "string" ? outcome.kind : undefined;
+			if (kind === "not_found") return { cancelled: false };
+			if (kind === "already_finished") return { cancelled: false, alreadyFinished: true };
+			return { cancelled: kind === "cancelled" || payload.cancelled === true };
+		},
 	},
 };
 

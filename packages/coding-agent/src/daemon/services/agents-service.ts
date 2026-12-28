@@ -14,8 +14,9 @@
 import * as fs from "node:fs";
 import {
 	cancelExternalSubagent,
-	getExternalSubagentStatus,
+	getExternalSubagentInfo,
 	listRunningExternalSubagents,
+	sendExternalSubagentMessage,
 } from "../../local-agents/provider";
 import { USER_INTERRUPT_LABEL } from "../../session/messages";
 import type { DaemonSessionHost } from "../session-host";
@@ -72,7 +73,7 @@ export class AgentsService implements DaemonService {
 	 *  roster, trimmed to display-safe fields. */
 	async list(): Promise<{ agents: Record<string, unknown>[] }> {
 		const { AgentRegistry } = await import("../../registry/agent-registry");
-		const registryAgents = AgentRegistry.global()
+		const registryAgents: Record<string, unknown>[] = AgentRegistry.global()
 			.list()
 			.map(ref => ({
 				id: ref.id,
@@ -92,6 +93,7 @@ export class AgentsService implements DaemonService {
 				parentId: ext.parentSessionId ?? null,
 				status: ext.status,
 				activity: ext.activity ?? null,
+				capabilities: ext.capabilities,
 			});
 		}
 		return { agents: registryAgents };
@@ -122,7 +124,7 @@ export class AgentsService implements DaemonService {
 			const file = row.sessionFile as string;
 			const id = transcriptAgentId(file);
 			const ref = registry.get(id);
-			const ext = ref ? undefined : getExternalSubagentStatus(id);
+			const ext = ref ? undefined : getExternalSubagentInfo(id);
 			// 三个 id 各有用途:agent id 寻址实时会话,子会话 id 打开会话,
 			// agent 定义名(`session_init.agent`)只做类型标签。主名必须是实例:
 			// 同类型的多个 spawn 共用定义名,拿它当 displayName 会让整列撞名。
@@ -134,7 +136,7 @@ export class AgentsService implements DaemonService {
 				displayName,
 				agentName: agentName ?? null,
 				kind: "sub" as const,
-				/** 注册表有 ref 或外部子代理仍在运行时呈真实状态;没有(一次性子代理已结束、daemon
+				/** 注册表有 ref 或外部子代理有跟踪记录时呈真实状态;没有(一次性子代理已结束、daemon
 				 *  重启)按 idle 呈现——磁盘行不可 revive,不能画成 parked 让
 				 *  用户点一个必然失败的按钮。 */
 				status: ref?.status ?? ext?.status ?? ("idle" as const),
@@ -142,6 +144,7 @@ export class AgentsService implements DaemonService {
 				activity: ref?.activity ?? ext?.activity ?? row.title ?? null,
 				lastActivity: ref?.lastActivity ?? ext?.lastActivity ?? row.updatedAt,
 				hasSessionFile: true,
+				...(ext ? { capabilities: ext.capabilities } : undefined),
 			};
 		});
 		return { agents };
@@ -175,27 +178,44 @@ export class AgentsService implements DaemonService {
 		const { requestAgentDetach } = await import("../../task/detach-registry");
 		const id = typeof params.agentId === "string" ? params.agentId : "";
 		if (!id) throw new Error("agents.detach: missing agentId");
+		const { AgentRegistry } = await import("../../registry/agent-registry");
+		if (!AgentRegistry.global().get(id) && getExternalSubagentInfo(id)) {
+			throw new Error("agents.detach: external subagent does not support detach");
+		}
 		return await requestAgentDetach(id);
 	}
 
 	/** Bring a parked subagent back to a live session (idempotent when already
 	 *  running; TUI Agent Hub's r key parity). */
 	async revive(params: { agentId?: unknown }): Promise<{ ok: true; sessionId: string }> {
+		const { AgentRegistry } = await import("../../registry/agent-registry");
 		const { AgentLifecycleManager } = await import("../../registry/agent-lifecycle");
 		const id = typeof params.agentId === "string" ? params.agentId : "";
 		if (!id) throw new Error("agents.revive: missing agentId");
+		if (!AgentRegistry.global().get(id) && getExternalSubagentInfo(id)) {
+			throw new Error("agents.revive: external subagent does not support revive");
+		}
 		const session = await AgentLifecycleManager.global().ensureLive(id);
 		return { ok: true, sessionId: session.sessionId };
 	}
 
 	/** Revive if parked, steer if mid-turn (same semantics as the hub's
-	 *  submitChatMessage). */
+	 *  submitChatMessage). Falls back to external subagent follow-up messaging
+	 *  when supported (e.g. Codex child thread `turn/start`). */
 	async chat(params: { agentId?: unknown; text?: unknown }): Promise<{ ok: true; sessionId: string }> {
+		const { AgentRegistry } = await import("../../registry/agent-registry");
 		const { AgentLifecycleManager } = await import("../../registry/agent-lifecycle");
 		const id = typeof params.agentId === "string" ? params.agentId : "";
 		const text = typeof params.text === "string" ? params.text.trim() : "";
 		if (!id) throw new Error("agents.chat: missing agentId");
 		if (!text) throw new Error("agents.chat: empty message");
+		if (!AgentRegistry.global().get(id)) {
+			const external = await sendExternalSubagentMessage(id, text);
+			if (external.handled) {
+				if (external.ok) return { ok: true, sessionId: external.sessionId ?? id };
+				throw new Error(external.error ?? `agents.chat: external subagent ${id} cannot accept messages`);
+			}
+		}
 		const session = await AgentLifecycleManager.global().ensureLive(id);
 		await session.prompt(text, { streamingBehavior: "steer" });
 		return { ok: true, sessionId: session.sessionId };

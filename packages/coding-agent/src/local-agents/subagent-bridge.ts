@@ -75,6 +75,12 @@ export type LocalSubagentUpdate =
 			cost?: number;
 	  };
 
+export interface ExternalSubagentCapabilities {
+	canKill: boolean;
+	canRevive: boolean;
+	canChat: boolean;
+}
+
 export interface ExternalSubagentBridgeOptions {
 	eventBus?: EventBus;
 	sessionId?: string;
@@ -85,6 +91,14 @@ export interface ExternalSubagentBridgeOptions {
 	textEmitThrottleMs?: number;
 	/** Driver-level cancellation callback for stopping a single external subagent. */
 	onCancelSubagent?: (externalId: string, options?: { childSessionId?: string }) => Promise<boolean>;
+	/** Driver-level follow-up message callback for continuing a single external subagent (e.g. Codex child thread). */
+	onSendSubagentMessage?: (
+		externalId: string,
+		text: string,
+		options?: { childSessionId?: string },
+	) => Promise<boolean>;
+	/** Compute per-subagent UI control capabilities. */
+	resolveCapabilities?: (externalId: string, options?: { childSessionId?: string }) => ExternalSubagentCapabilities;
 }
 
 export interface LiveExternalSubagentSummary {
@@ -93,9 +107,10 @@ export interface LiveExternalSubagentSummary {
 	displayName: string;
 	agent: string;
 	parentSessionId?: string;
-	status: "running" | "idle";
+	status: "running" | "idle" | "aborted";
 	activity?: string;
 	lastActivity: number;
+	capabilities: ExternalSubagentCapabilities;
 }
 
 const MAX_RECENT_TOOLS = 8;
@@ -176,6 +191,15 @@ export class ExternalSubagentBridge {
 	readonly #engineId?: string;
 	readonly #textEmitThrottleMs: number;
 	readonly #onCancelSubagent?: (externalId: string, options?: { childSessionId?: string }) => Promise<boolean>;
+	readonly #onSendSubagentMessage?: (
+		externalId: string,
+		text: string,
+		options?: { childSessionId?: string },
+	) => Promise<boolean>;
+	readonly #resolveCapabilities?: (
+		externalId: string,
+		options?: { childSessionId?: string },
+	) => ExternalSubagentCapabilities;
 	readonly #byExternalId = new Map<string, TrackedSubagent>();
 	readonly #byAgentId = new Map<string, TrackedSubagent>();
 	readonly #usedIds = new Set<string>();
@@ -189,6 +213,8 @@ export class ExternalSubagentBridge {
 		this.#engineId = options.engineId;
 		this.#textEmitThrottleMs = options.textEmitThrottleMs ?? DEFAULT_TEXT_EMIT_THROTTLE_MS;
 		this.#onCancelSubagent = options.onCancelSubagent;
+		this.#onSendSubagentMessage = options.onSendSubagentMessage;
+		this.#resolveCapabilities = options.resolveCapabilities;
 	}
 
 	/** Number of currently active (non-finished) subagents tracked by this bridge. */
@@ -215,43 +241,56 @@ export class ExternalSubagentBridge {
 		return this.#byAgentId.has(idOrExternalId) || this.#byExternalId.has(idOrExternalId);
 	}
 
-	/** Snapshot of all currently running external subagents for daemon roster/list RPCs. */
-	listRunning(): LiveExternalSubagentSummary[] {
-		const out: LiveExternalSubagentSummary[] = [];
-		for (const item of this.#byExternalId.values()) {
-			if (item.finished) continue;
-			out.push({
-				id: item.id,
-				externalId: item.externalId,
-				displayName: item.description || item.id,
-				agent: item.agent,
-				...(this.#sessionId ? { parentSessionId: this.#sessionId } : {}),
-				status: "running",
-				activity: item.currentTool
-					? `${item.currentTool}${item.currentToolArgs ? `: ${item.currentToolArgs}` : ""}`
-					: (item.lastIntent ?? item.description),
-				lastActivity: item.lastActivityMs,
-			});
+	#capabilitiesFor(item: TrackedSubagent): ExternalSubagentCapabilities {
+		const opts = item.providerChildSessionId ? { childSessionId: item.providerChildSessionId } : undefined;
+		if (this.#resolveCapabilities) {
+			return this.#resolveCapabilities(item.externalId, opts);
 		}
-		return out;
+		return {
+			canKill: Boolean(this.#onCancelSubagent),
+			canRevive: false,
+			canChat: Boolean(this.#onSendSubagentMessage),
+		};
 	}
 
-	/** Look up a single tracked agent's live summary by MusePi agentId or externalId. */
-	getSummary(idOrExternalId: string): LiveExternalSubagentSummary | undefined {
-		const item = this.#byAgentId.get(idOrExternalId) ?? this.#byExternalId.get(idOrExternalId);
-		if (!item || item.finished) return undefined;
+	#summaryFor(item: TrackedSubagent): LiveExternalSubagentSummary {
 		return {
 			id: item.id,
 			externalId: item.externalId,
 			displayName: item.description || item.id,
 			agent: item.agent,
 			...(this.#sessionId ? { parentSessionId: this.#sessionId } : {}),
-			status: "running",
+			status: item.finished ? (item.status === "aborted" ? "aborted" : "idle") : "running",
 			activity: item.currentTool
 				? `${item.currentTool}${item.currentToolArgs ? `: ${item.currentToolArgs}` : ""}`
 				: (item.lastIntent ?? item.description),
 			lastActivity: item.lastActivityMs,
+			capabilities: this.#capabilitiesFor(item),
 		};
+	}
+
+	/** Snapshot of all currently running external subagents for daemon roster/list RPCs. */
+	listRunning(): LiveExternalSubagentSummary[] {
+		const out: LiveExternalSubagentSummary[] = [];
+		for (const item of this.#byExternalId.values()) {
+			if (item.finished) continue;
+			out.push(this.#summaryFor(item));
+		}
+		return out;
+	}
+
+	/** Look up a single tracked agent's live summary by MusePi agentId or externalId (running only). */
+	getSummary(idOrExternalId: string): LiveExternalSubagentSummary | undefined {
+		const item = this.#byAgentId.get(idOrExternalId) ?? this.#byExternalId.get(idOrExternalId);
+		if (!item || item.finished) return undefined;
+		return this.#summaryFor(item);
+	}
+
+	/** Look up any tracked external subagent's status and control capabilities (running or finished). */
+	getInfo(idOrExternalId: string): LiveExternalSubagentSummary | undefined {
+		const item = this.#byAgentId.get(idOrExternalId) ?? this.#byExternalId.get(idOrExternalId);
+		if (!item) return undefined;
+		return this.#summaryFor(item);
 	}
 
 	/** Request driver-level cancellation for one external subagent and mark it aborted. */
@@ -259,13 +298,16 @@ export class ExternalSubagentBridge {
 		const tracked = this.#byAgentId.get(idOrExternalId) ?? this.#byExternalId.get(idOrExternalId);
 		if (!tracked) return false;
 		if (tracked.finished) return true;
+		if (!this.#capabilitiesFor(tracked).canKill || !this.#onCancelSubagent) return false;
+		let cancelled = false;
 		try {
-			await this.#onCancelSubagent?.(tracked.externalId, {
+			cancelled = await this.#onCancelSubagent(tracked.externalId, {
 				...(tracked.providerChildSessionId ? { childSessionId: tracked.providerChildSessionId } : {}),
 			});
 		} catch {
-			// Best-effort wire cancel; still transition local state to aborted.
+			return false;
 		}
+		if (!cancelled) return false;
 		this.#handleFinish({
 			kind: "finish",
 			externalId: tracked.externalId,
@@ -273,6 +315,66 @@ export class ExternalSubagentBridge {
 			error: "Cancelled by user",
 		});
 		return true;
+	}
+
+	/** Send a follow-up user message to a tracked external subagent when the provider supports it (e.g. Codex child thread). */
+	async sendMessageById(
+		idOrExternalId: string,
+		text: string,
+	): Promise<{ ok: boolean; handled: boolean; sessionId?: string; error?: string }> {
+		const tracked = this.#byAgentId.get(idOrExternalId) ?? this.#byExternalId.get(idOrExternalId);
+		if (!tracked) return { ok: false, handled: false };
+		const trimmed = text.trim();
+		if (!trimmed) return { ok: false, handled: true, error: "empty message" };
+		if (!this.#capabilitiesFor(tracked).canChat || !this.#onSendSubagentMessage) {
+			return { ok: false, handled: true, error: "external subagent does not support follow-up chat" };
+		}
+		let sent = false;
+		try {
+			sent = await this.#onSendSubagentMessage(tracked.externalId, trimmed, {
+				...(tracked.providerChildSessionId ? { childSessionId: tracked.providerChildSessionId } : {}),
+			});
+		} catch (error) {
+			return {
+				ok: false,
+				handled: true,
+				error: error instanceof Error ? error.message : String(error),
+			};
+		}
+		if (!sent) {
+			return { ok: false, handled: true, error: `failed to message external subagent ${tracked.id}` };
+		}
+		const nowMs = Date.now();
+		tracked.finished = false;
+		tracked.status = "running";
+		tracked.lastActivityMs = nowMs;
+		tracked.lastIntent = oneLineLabel(trimmed, 120);
+		if (tracked.sessionFile) {
+			const msgId = shortId();
+			try {
+				fs.appendFileSync(
+					tracked.sessionFile,
+					`${JSON.stringify({
+						type: "message",
+						id: msgId,
+						parentId: tracked.lastEntryId,
+						timestamp: new Date(nowMs).toISOString(),
+						message: {
+							role: "user",
+							content: [{ type: "text", text: trimmed }],
+							timestamp: nowMs,
+						},
+					})}\n`,
+					"utf-8",
+				);
+				tracked.lastEntryId = msgId;
+			} catch {
+				// Best-effort transcript append.
+			}
+		}
+		this.#emitLifecycle(tracked, "started");
+		this.#emitProgress(tracked, true);
+		return { ok: true, handled: true, sessionId: tracked.transcriptSessionId };
 	}
 
 	/** Apply one normalized external subagent update. */

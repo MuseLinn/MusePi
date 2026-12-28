@@ -405,6 +405,33 @@ export class CodexDriver {
 		}
 	}
 
+	/** Send a follow-up turn directly to a Codex child subagent thread via `turn/start`. */
+	async sendSubagentMessage(externalId: string, text: string): Promise<boolean> {
+		const childThreadId = externalId.trim();
+		const trimmed = text.trim();
+		if (!childThreadId || childThreadId === this.#threadId || !trimmed || this.#closed || this.exited) {
+			return false;
+		}
+		try {
+			const started = asRecord(
+				await this.#withTimeout(
+					this.#request("turn/start", {
+						threadId: childThreadId,
+						input: [{ type: "text", text: trimmed, text_elements: [] }],
+					}),
+					HANDSHAKE_TIMEOUT_MS,
+					() => this.#fail("protocol", "child turn/start timed out"),
+				),
+			);
+			const turn = asRecord(started?.turn);
+			const turnId = typeof turn?.id === "string" ? turn.id : undefined;
+			if (turnId) this.#childTurns.set(childThreadId, turnId);
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
 	/** Terminate the process and settle everything pending. Never throws. */
 	async dispose(): Promise<void> {
 		const proc = this.#proc;

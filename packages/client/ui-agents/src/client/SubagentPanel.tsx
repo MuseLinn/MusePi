@@ -229,7 +229,7 @@ export function SubagentSessionView(props: {
 					) : null}
 				</div>
 				<div className="ag-drawer-actions">
-					{agent.status === "running" ? (
+					{agent.status === "running" && (agent.capabilities?.canKill ?? true) ? (
 						<button
 							type="button"
 							className="ag-btn ag-btn--danger"
@@ -239,7 +239,7 @@ export function SubagentSessionView(props: {
 							{t("settings.kill")}
 						</button>
 					) : null}
-					{agent.status === "parked" || agent.status === "aborted" ? (
+					{(agent.status === "parked" || agent.status === "aborted") && (agent.capabilities?.canRevive ?? true) ? (
 						<button
 							type="button"
 							className="ag-btn"
@@ -345,28 +345,30 @@ export function SubagentSessionView(props: {
 					<div className="ag-empty">{t("agents.noTranscriptAvailable")}</div>
 				)}
 			</div>
-			<form
-				className="ag-chat"
-				onSubmit={e => {
-					e.preventDefault();
-					sendChat();
-				}}
-			>
-				<input
-					className="ag-chat-input"
-					value={draft}
-					placeholder={t("agents.messageWithName", { name: agent.displayName })}
-					onChange={e => setDraft(e.target.value)}
-				/>
-				<button
-					type="submit"
-					className="ag-iconbtn"
-					aria-label={t("settings.send2")}
-					disabled={draft.trim().length === 0}
+			{(agent.capabilities?.canChat ?? true) ? (
+				<form
+					className="ag-chat"
+					onSubmit={e => {
+						e.preventDefault();
+						sendChat();
+					}}
 				>
-					<SendHorizontal size={15} aria-hidden />
-				</button>
-			</form>
+					<input
+						className="ag-chat-input"
+						value={draft}
+						placeholder={t("agents.messageWithName", { name: agent.displayName })}
+						onChange={e => setDraft(e.target.value)}
+					/>
+					<button
+						type="submit"
+						className="ag-iconbtn"
+						aria-label={t("settings.send2")}
+						disabled={draft.trim().length === 0}
+					>
+						<SendHorizontal size={15} aria-hidden />
+					</button>
+				</form>
+			) : null}
 		</>
 	);
 }

@@ -1089,6 +1089,15 @@ export interface SessionSummary {
 	constraints: string[];
 }
 
+export interface AgentCapabilities {
+	/** Whether `agents.kill` can cancel this individual agent without aborting its parent. */
+	canKill?: boolean;
+	/** Whether `agents.revive` can restore this agent when parked/aborted. */
+	canRevive?: boolean;
+	/** Whether `agents.chat` can send follow-up turns directly to this agent. */
+	canChat?: boolean;
+}
+
 export interface AgentSnapshot {
 	id: string;
 	/** Instance label — the name the user sees for this run. Never the
@@ -1112,6 +1121,8 @@ export interface AgentSnapshot {
 	/** Last known activity gist (assignment summary for a persisted child);
 	 *  the roster's second line when no live progress frame exists. */
 	activity?: string;
+	/** Control capabilities for this agent. Omitted fields default to true for native MusePi agents. */
+	capabilities?: AgentCapabilities;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
