@@ -21,6 +21,7 @@ import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
 import type { GuiSessionState } from "@musepi/client-core/src/lib/session-store";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { ModelSelector } from "@musepi/client-ui-composer/src/composer/ModelSelector";
+import { useModeToggles } from "@musepi/client-ui-composer/src/composer/use-mode-toggles";
 import { Icon, type IconName, Reveal } from "@musepi/client-ui-primitives";
 import { clampLadderValue, ThinkingLadderSlider as LadderSlider, thinkingLabel } from "@musepi/client-ui-settings-form";
 import type { ContextUsageProjection } from "@musepi/pi-wire";
@@ -138,6 +139,9 @@ export function AgentInfoPane({
 	// same whole value the composer ring and the Context tab read, pushed per
 	// committed event. The pane never polls.
 	const usage = snap?.projections?.get("contextUsage") as ContextUsageProjection | undefined;
+	const modes = useModeToggles(rpc, sessionId);
+	const orchestratorArmed = Boolean(modes.state.prewalk.enabled);
+	const orchestratorTarget = modes.state.prewalk.target?.name || modes.state.prewalk.target?.id || null;
 
 	/** Read the thinking ladder. The returned message is the thinking failure
 	 *  so a write followed by a failed re-read can say so — the pane must never
@@ -349,6 +353,17 @@ export function AgentInfoPane({
 								modelRef ??
 								(info === null && !infoError ? t("sessionInfo.loading") : t("sessionInfo.unavailable"))}
 						</span>
+						{orchestratorArmed && (
+							<span
+								className="gui-model-capsule-orchestrator"
+								title={
+									orchestratorTarget ? `编排模式已开启 → 执行模型 ${orchestratorTarget}` : "编排模式已开启"
+								}
+							>
+								<Icon name="git-branch" className="h-3 w-3" />
+								<span>编排</span>
+							</span>
+						)}
 						<span className="gui-agent-model-card-level" title={t("general.agentInfoThinking")}>
 							{info
 								? thinkingLabel(configured)
@@ -374,6 +389,11 @@ export function AgentInfoPane({
 								rpc={rpc}
 								sessionId={sessionId}
 								currentModelId={modelRef}
+								orchestrator={{
+									armed: orchestratorArmed,
+									targetLabel: orchestratorTarget,
+									onToggle: next => modes.setPrewalk(next),
+								}}
 								onSelect={() => afterSwitch()}
 								onSwitchError={onSwitchError}
 								onAddProvider={onAddProvider}

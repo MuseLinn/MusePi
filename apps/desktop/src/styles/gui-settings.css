@@ -918,23 +918,139 @@
  *
  * The tint and hairline are the composer inner frame's own values, so the two
  * surfaces are the same material rather than two similar greys. */
+@keyframes gui-orchestrator-sheen {
+	0% {
+		transform: translateX(-120%) skewX(-18deg);
+		opacity: 0;
+	}
+	25% {
+		opacity: 1;
+	}
+	100% {
+		transform: translateX(220%) skewX(-18deg);
+		opacity: 0;
+	}
+}
+
+@keyframes gui-orchestrator-pill-in {
+	0% {
+		opacity: 0;
+		transform: scale(0.84) translateY(1px);
+	}
+	100% {
+		opacity: 1;
+		transform: scale(1) translateY(0);
+	}
+}
+
+@keyframes gui-orchestrator-icon-pop {
+	0% {
+		transform: scale(0.82) rotate(-10deg);
+	}
+	60% {
+		transform: scale(1.12) rotate(4deg);
+	}
+	100% {
+		transform: scale(1) rotate(0deg);
+	}
+}
+
+@keyframes gui-orchestrator-dot-pulse {
+	0%,
+	100% {
+		opacity: 0.95;
+		box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent);
+	}
+	50% {
+		opacity: 0.6;
+		box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--accent) 0%, transparent);
+	}
+}
+
+@keyframes gui-orchestrator-arrow-flow {
+	0%,
+	100% {
+		transform: translateX(0);
+		opacity: 0.6;
+	}
+	50% {
+		transform: translateX(2.5px);
+		opacity: 1;
+	}
+}
+
+@keyframes gui-orchestrator-capsule-sheen {
+	0%,
+	78% {
+		transform: translateX(-140%) skewX(-20deg);
+		opacity: 0;
+	}
+	84% {
+		opacity: 0.85;
+	}
+	100% {
+		transform: translateX(220%) skewX(-20deg);
+		opacity: 0;
+	}
+}
+
 .gui-model-menu-orchestrator {
+	position: relative;
+	overflow: hidden;
 	flex-shrink: 0;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: 10px;
-	margin-top: 4px;
-	padding: 8px 10px;
+	margin: 6px 0 4px;
+	padding: 9px 11px;
 	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--bg-inset) 42%, transparent);
+	background: color-mix(in oklab, var(--bg-inset) 44%, transparent);
 	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 8%, transparent);
-	transition: background 180ms var(--ease-out), box-shadow 180ms var(--ease-out);
+	cursor: pointer;
+	user-select: none;
+	transition: background 180ms var(--ease-out), box-shadow 180ms var(--ease-out), transform 140ms var(--ease-out);
+}
+
+.gui-model-menu-orchestrator:hover {
+	background: color-mix(in oklab, var(--bg-inset) 62%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 14%, transparent);
+}
+
+.gui-model-menu-orchestrator:active {
+	transform: scale(0.992);
 }
 
 .gui-model-menu-orchestrator--on {
-	background: color-mix(in oklab, var(--accent) 10%, var(--bg-inset) 46%);
-	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
+	background: linear-gradient(
+		135deg,
+		color-mix(in oklab, var(--accent) 13%, var(--bg-inset) 44%),
+		color-mix(in oklab, var(--accent) 6%, var(--bg-inset) 48%)
+	);
+	box-shadow:
+		inset 0 0 0 1px color-mix(in srgb, var(--accent) 34%, transparent),
+		0 2px 10px color-mix(in oklab, var(--accent) 10%, transparent);
+}
+
+.gui-model-menu-orchestrator--on::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	width: 48%;
+	pointer-events: none;
+	background: linear-gradient(
+		90deg,
+		transparent 0%,
+		color-mix(in srgb, var(--accent) 22%, white 18%) 50%,
+		transparent 100%
+	);
+	animation: gui-orchestrator-sheen 760ms var(--ease-out) 1 both;
+}
+
+.gui-model-menu-orchestrator--on:hover {
+	box-shadow:
+		inset 0 0 0 1px color-mix(in srgb, var(--accent) 44%, transparent),
+		0 2px 12px color-mix(in oklab, var(--accent) 14%, transparent);
 }
 
 [data-theme="light"] .gui-model-menu-orchestrator,
@@ -943,17 +1059,30 @@
 	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 7%, transparent);
 }
 
+[data-theme="light"] .gui-model-menu-orchestrator:hover,
+[data-color-scheme="light"] .gui-model-menu-orchestrator:hover {
+	background: color-mix(in oklab, var(--bg-raised) 96%, var(--fg) 3%);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 12%, transparent);
+}
+
 [data-theme="light"] .gui-model-menu-orchestrator--on,
 [data-color-scheme="light"] .gui-model-menu-orchestrator--on {
-	background: color-mix(in oklab, var(--accent) 8%, var(--bg-raised) 90%);
-	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
+	background: linear-gradient(
+		135deg,
+		color-mix(in oklab, var(--accent) 10%, var(--bg-raised) 90%),
+		color-mix(in oklab, var(--accent) 4%, var(--bg-raised) 94%)
+	);
+	box-shadow:
+		inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent),
+		0 2px 8px color-mix(in oklab, var(--accent) 8%, transparent);
 }
 
 .gui-model-menu-orchestrator-info {
 	min-width: 0;
+	flex: 1 1 auto;
 	display: flex;
 	flex-direction: column;
-	gap: 2px;
+	gap: 4px;
 }
 
 .gui-model-menu-orchestrator-title {
@@ -969,38 +1098,141 @@
 	color: var(--accent);
 }
 
+.gui-model-menu-orchestrator--on .gui-model-menu-orchestrator-icon {
+	animation: gui-orchestrator-icon-pop 340ms var(--spring-liquid, var(--ease-out)) 1;
+}
+
 .gui-model-menu-orchestrator-pill {
 	display: inline-flex;
 	align-items: center;
-	padding: 1px 6px;
+	gap: 4px;
+	padding: 1px 7px 1px 5px;
 	border-radius: 999px;
 	font-size: 10px;
 	font-weight: 600;
 	background: color-mix(in srgb, var(--accent) 16%, transparent);
 	color: var(--accent);
+	animation: gui-orchestrator-pill-in 240ms var(--spring-liquid, var(--ease-out)) both;
 }
 
-.gui-model-menu-orchestrator-sub {
+.gui-model-menu-orchestrator-dot {
+	width: 5px;
+	height: 5px;
+	border-radius: 999px;
+	background: var(--accent);
+	animation: gui-orchestrator-dot-pulse 2.2s ease-in-out infinite;
+}
+
+.gui-model-menu-orchestrator-route {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
 	font-size: 11px;
+	line-height: 1.35;
 	color: var(--color-text-faint);
-	white-space: nowrap;
+}
+
+.gui-model-menu-orchestrator-node {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	min-width: 0;
+	flex: 0 1 auto;
+	overflow: hidden;
+}
+
+.gui-model-menu-orchestrator-tag {
+	flex: none;
+	font-size: 10px;
+	font-weight: 500;
+	color: var(--color-text-muted);
+}
+
+.gui-model-menu-orchestrator-role {
+	flex: none;
+	padding: 0 4px;
+	border-radius: var(--radius-sm);
+	font-family: var(--font-mono);
+	font-size: 10px;
+	font-weight: 500;
+	color: var(--color-text-muted);
+	background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+
+.gui-model-menu-orchestrator--on .gui-model-menu-orchestrator-role {
+	color: var(--accent);
+	background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.gui-model-menu-orchestrator-model {
+	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--color-text-muted);
+}
+
+.gui-model-menu-orchestrator-arrow {
+	flex: none;
+	font-size: 11px;
+	color: var(--color-text-faint);
+}
+
+.gui-model-menu-orchestrator--on .gui-model-menu-orchestrator-arrow {
+	color: var(--accent);
+	animation: gui-orchestrator-arrow-flow 1.8s ease-in-out infinite;
+}
+
+.gui-model-capsule:has(.gui-model-capsule-orchestrator) {
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
+	transition: box-shadow 220ms var(--ease-out);
 }
 
 .gui-model-capsule-orchestrator {
+	position: relative;
+	overflow: hidden;
 	flex: none;
 	display: inline-flex;
 	align-items: center;
-	padding: 1px 6px;
+	gap: 3px;
+	padding: 1px 7px 1px 5px;
 	border-radius: 999px;
-	font-size: 10px;
+	font-size: 10.5px;
 	font-weight: 600;
 	line-height: 1.35;
 	color: var(--accent);
 	background: color-mix(in srgb, var(--accent) 14%, transparent);
 	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
 	white-space: nowrap;
+	animation: gui-orchestrator-pill-in 240ms var(--spring-liquid, var(--ease-out)) both;
+}
+
+.gui-model-capsule-orchestrator::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	width: 55%;
+	pointer-events: none;
+	background: linear-gradient(
+		90deg,
+		transparent 0%,
+		color-mix(in srgb, var(--accent) 26%, white 30%) 50%,
+		transparent 100%
+	);
+	animation: gui-orchestrator-capsule-sheen 4.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-model-menu-orchestrator--on::before,
+	.gui-model-menu-orchestrator--on .gui-model-menu-orchestrator-icon,
+	.gui-model-menu-orchestrator-pill,
+	.gui-model-menu-orchestrator-dot,
+	.gui-model-menu-orchestrator--on .gui-model-menu-orchestrator-arrow,
+	.gui-model-capsule-orchestrator,
+	.gui-model-capsule-orchestrator::after {
+		animation: none;
+	}
 }
 
 .gui-model-menu-think {
@@ -1117,7 +1349,7 @@
 
 .gui-orchestrator-row {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) minmax(168px, 232px);
+	grid-template-columns: minmax(0, 1fr) minmax(244px, 344px);
 	align-items: center;
 	gap: 14px;
 	min-width: 0;
@@ -1171,6 +1403,21 @@
 	color: var(--color-text-faint);
 }
 
+.gui-orchestrator-row-controls {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 108px;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+
+.gui-orchestrator-row-controls:not(:has(.gui-orchestrator-row-thinking)) {
+	grid-template-columns: minmax(0, 1fr);
+}
+
 .gui-orchestrator-row-picker {
 	width: 100%;
 	min-width: 0;
@@ -1210,6 +1457,31 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	text-align: left;
+}
+
+.gui-orchestrator-row-thinking,
+.gui-orchestrator-row-thinking.gui-select-trigger {
+	width: 100%;
+	min-width: 0;
+	max-width: 100%;
+	height: var(--control-height-field);
+	padding: 0 8px;
+	border-radius: var(--radius-lg);
+	font-size: var(--ui-font-size-sm);
+	box-sizing: border-box;
+}
+
+.gui-orchestrator-hint {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 7px 10px;
+	border-radius: var(--radius-md);
+	font-size: 11.5px;
+	line-height: 1.4;
+	color: var(--color-text-muted);
+	background: color-mix(in oklab, var(--bg-inset) 64%, transparent);
+	border: 1px solid color-mix(in srgb, var(--fg) 8%, transparent);
 }
 
 /* The level on a closed trigger: a quiet suffix after the model name. It is a

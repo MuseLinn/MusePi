@@ -156,7 +156,13 @@ import type { WorkspaceSessionInfo } from "../collab/protocol";
 import { isWireAgentEvent, toWireAgentEvent } from "../collab/wire-guard";
 import { findConfigFile } from "../config";
 import type { ModelRegistry } from "../config/model-registry";
-import { parseModelPattern } from "../config/model-resolver";
+import {
+	DEFAULT_PREWALK_TARGET,
+	expandRoleAlias,
+	getModelMatchPreferences,
+	parseModelPattern,
+	resolveCliModel,
+} from "../config/model-resolver";
 import type { PromptTemplate } from "../config/prompt-templates";
 import type { Settings } from "../config/settings";
 import type { CustomTool } from "../extensibility/custom-tools/types";
@@ -4787,6 +4793,8 @@ export class DaemonSessionHost {
 		additionalDirectories?: unknown;
 		/** Optional workbench runtime binding (`"native"` or `"local:<engineId>[/<modelId>]"`). */
 		engine?: string;
+		/** Explicit orchestrator / prewalk handoff override for this new session. */
+		prewalk?: boolean;
 	}): Promise<{ sessionId: string }> {
 		if (params.botId !== undefined && params.groupId !== undefined) {
 			throw new Error("A session belongs to one lane: pass botId or groupId, not both");
@@ -4987,6 +4995,40 @@ export class DaemonSessionHost {
 		// bootstrap so model resolution/metadata refresh already sees it; the
 		// per-session deps are registered right after adoption.
 		if (boundLocalModel) ensureLocalAcpApiRegistered();
+		// Orchestrator / Prewalk: workbench sessions inherit `prewalk.enabled` by
+		// default (and respect an explicit per-session override from welcome);
+		// bot and group sessions keep their own model/effort identity unless
+		// explicitly opted in.
+		const shouldArmPrewalk =
+			!boundLocalModel &&
+			!group &&
+			(bot ? params.prewalk === true : (params.prewalk ?? Boolean(discovery.settings.get("prewalk.enabled"))));
+		let initialPrewalk:
+			| {
+					target: NonNullable<ReturnType<typeof resolveCliModel>["model"]>;
+					thinkingLevel?: ConfiguredThinkingLevel;
+					mode: "orchestrator";
+			  }
+			| undefined;
+		if (shouldArmPrewalk) {
+			const rolePattern = expandRoleAlias(DEFAULT_PREWALK_TARGET, discovery.settings);
+			const resolvedPrewalk = resolveCliModel({
+				cliModel: rolePattern,
+				modelRegistry: discovery.modelRegistry,
+				preferences: getModelMatchPreferences(discovery.settings),
+			});
+			if (
+				!resolvedPrewalk.error &&
+				resolvedPrewalk.model &&
+				discovery.modelRegistry.hasConfiguredAuth(resolvedPrewalk.model)
+			) {
+				initialPrewalk = {
+					target: resolvedPrewalk.model,
+					thinkingLevel: resolvedPrewalk.thinkingLevel,
+					mode: "orchestrator",
+				};
+			}
+		}
 
 		const result = await this.#withSessionBootstrapLock(async () =>
 			createAgentSession({
@@ -5044,6 +5086,7 @@ export class DaemonSessionHost {
 					: !boundLocalModel && bot && !bot.model?.trim() && bot.effort?.trim()
 						? { thinkingLevel: bot.effort.trim() as NonNullable<typeof params.thinkingLevel> }
 						: {}),
+				...(initialPrewalk ? { prewalk: initialPrewalk } : {}),
 				...(agentPreset ? { modeId: agentPreset } : {}),
 				presetRegistry: this.presetRegistry,
 				...(params.memoryMode ? { memoryMode: params.memoryMode } : {}),

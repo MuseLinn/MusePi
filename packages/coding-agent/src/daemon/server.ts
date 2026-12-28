@@ -3742,6 +3742,8 @@ export class DaemonServer {
 					botId?: string;
 					/** Optional workbench local-agent runtime (`"native"` or `"local:<engineId>[/<modelId>]"`). */
 					engine?: string;
+					/** Explicit orchestrator / prewalk handoff override for this new session. */
+					prewalk?: boolean;
 				};
 				p.agentPreset ??= p.modeId;
 				if (p.additionalDirectories !== undefined && !Array.isArray(p.additionalDirectories)) {
@@ -8258,9 +8260,12 @@ export class DaemonServer {
 					isFastModeEnabled?(): boolean;
 					isFastModeActive?(): boolean;
 					inspectImageState?(): { mode: string; active: boolean; model?: string };
-					getPrewalkState?(): { enabled: boolean; target?: { id: string }; thinkingLevel?: string } | undefined;
+					getPrewalkState?():
+						| { target?: { id: string; name?: string; provider?: string }; thinkingLevel?: string }
+						| undefined;
 					getEnabledToolNames?(): string[];
 				};
+				const prewalkState = mc.getPrewalkState?.();
 				const computerEnabled =
 					(mc.getEnabledToolNames?.() ?? []).includes("computer") ||
 					this.#host.settings()?.getRaw("computer.enabled") === true;
@@ -8271,7 +8276,17 @@ export class DaemonServer {
 					fastModeActive: mc.isFastModeActive?.() ?? false,
 					computerEnabled,
 					vision: mc.inspectImageState?.() ?? { mode: "auto", active: false },
-					prewalk: mc.getPrewalkState?.() ?? { enabled: false },
+					prewalk: prewalkState?.target
+						? {
+								enabled: true,
+								target: {
+									id: prewalkState.target.id,
+									...(prewalkState.target.name ? { name: prewalkState.target.name } : {}),
+									...(prewalkState.target.provider ? { provider: prewalkState.target.provider } : {}),
+								},
+								thinkingLevel: prewalkState.thinkingLevel ?? null,
+							}
+						: { enabled: false, target: null, thinkingLevel: null },
 				};
 			}
 			case "session.jobs": {
@@ -8461,7 +8476,7 @@ export class DaemonServer {
 					live.agentSession.disarmPrewalk?.();
 					return {
 						armed: false,
-						prewalk: live.agentSession.getPrewalkState?.() ?? { enabled: false },
+						prewalk: { enabled: false, target: null, thinkingLevel: null },
 					};
 				}
 				const settings = this.#host.settings();
@@ -8481,11 +8496,23 @@ export class DaemonServer {
 				if (!live.agentSession.modelRegistry.hasConfiguredAuth(resolved.model)) {
 					throw new Error(`No API key for ${resolved.model.provider}/${resolved.model.id}`);
 				}
-				const armed = live.agentSession.armPrewalk(resolved.model, p.thinkingLevel as never);
+				const effectiveThinkingLevel = p.thinkingLevel ?? resolved.thinkingLevel;
+				const armed = live.agentSession.armPrewalk(resolved.model, effectiveThinkingLevel as never, "orchestrator");
+				const nextState = live.agentSession.getPrewalkState?.();
 				return {
 					armed,
 					model: `${resolved.model.provider}/${resolved.model.id}`,
-					prewalk: live.agentSession.getPrewalkState?.() ?? { enabled: armed },
+					prewalk: nextState?.target
+						? {
+								enabled: true,
+								target: {
+									id: nextState.target.id,
+									...(nextState.target.name ? { name: nextState.target.name } : {}),
+									...(nextState.target.provider ? { provider: nextState.target.provider } : {}),
+								},
+								thinkingLevel: nextState.thinkingLevel ?? null,
+							}
+						: { enabled: false, target: null, thinkingLevel: null },
 				};
 			}
 			case "session.advisor": {

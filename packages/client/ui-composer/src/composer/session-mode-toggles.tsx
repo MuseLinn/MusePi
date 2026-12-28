@@ -25,12 +25,11 @@ export function SessionModeTogglesContent({
 	/** Optional back button when embedded inside the `+` attach sub-picker. */
 	onBack?(): void;
 }): ReactNode {
-	const { state, toggleFast, toggleComputer, setVision, armPrewalk } = useModeToggles(rpc, sessionId);
+	const { state, toggleFast, toggleComputer, setVision } = useModeToggles(rpc, sessionId);
 	const fastOn = state.fastModeEnabled;
 	const fastInactive = fastOn && !state.fastModeActive;
 	const computerOn = state.computerEnabled;
 	const visionMode = state.vision.mode;
-	const prewalkArmed = state.prewalk.enabled;
 	// Built in render (not module scope) so a locale switch re-labels them.
 	const visionSegments: SegmentedOption<typeof visionMode>[] = [
 		{ value: "auto", label: t("tools.visionAuto") },
@@ -85,22 +84,6 @@ export function SessionModeTogglesContent({
 				<Switch checked={fastOn} onChange={() => toggleFast()} ariaLabel={t("tools.fastMode")} size="sm" />
 			</div>
 			{fastInactive ? <div className="gui-mode-toggle-note">{t("tools.fastModeUnavailable")}</div> : null}
-			{/* Prewalk: one-shot arm (strong model plans → switches to @smol on first edit). */}
-			<div className="gui-mode-toggle-row">
-				<span className="gui-mode-toggle-label">
-					<Icon name="brain-ai-3" className="h-3.5 w-3.5" />
-					{t("tools.prewalk")}
-				</span>
-				<button
-					type="button"
-					className={`gui-mode-toggle-arm${prewalkArmed ? " gui-mode-toggle-arm--armed" : ""}`}
-					onClick={armPrewalk}
-					aria-pressed={prewalkArmed}
-				>
-					{prewalkArmed ? <Icon name="check" className="h-3 w-3" /> : null}
-					{t(prewalkArmed ? "tools.prewalkArmed" : "tools.prewalk")}
-				</button>
-			</div>
 		</div>
 	);
 }

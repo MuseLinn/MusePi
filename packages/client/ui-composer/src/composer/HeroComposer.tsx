@@ -460,6 +460,8 @@ export function HeroComposer({
 			 *  session and fires `session.goal op:"guided"` instead of sending
 			 *  the text as a first message; `text` is the rough objective. */
 			guidedGoal?: boolean;
+			/** Explicit orchestrator / prewalk handoff toggle chosen before the first send. */
+			prewalk?: boolean;
 		},
 	): Promise<void> | void;
 	busy?: boolean;
@@ -711,6 +713,26 @@ export function HeroComposer({
 	const [planArmed, setPlanArmed] = useState(false);
 	const [goalArmed, setGoalArmed] = useState(false);
 	const [guidedArmed, setGuidedArmed] = useState(false);
+	const [prewalkArmed, setPrewalkArmed] = useState<boolean | null>(null);
+	const [prewalkTargetLabel, setPrewalkTargetLabel] = useState<string | null>(null);
+	useEffect(() => {
+		let alive = true;
+		void rpc
+			.request<{
+				"prewalk.enabled"?: boolean;
+				resolvedRoleModels?: { smol?: { id?: string; name?: string } | null };
+			}>("settings.get", { keys: ["prewalk.enabled", "resolvedRoleModels"] })
+			.then(res => {
+				if (!alive) return;
+				setPrewalkArmed(prev => (prev === null ? Boolean(res?.["prewalk.enabled"]) : prev));
+				const smol = res?.resolvedRoleModels?.smol;
+				setPrewalkTargetLabel(smol?.name || smol?.id || null);
+			})
+			.catch(() => {});
+		return () => {
+			alive = false;
+		};
+	}, [rpc]);
 	const [pluginHomeWallpaperLoaded, setPluginHomeWallpaperLoaded] = useState(false);
 	useEffect(() => {
 		if (memoryMode === "persistent") return;
@@ -885,13 +907,22 @@ export function HeroComposer({
 			window.removeEventListener("focus", reload);
 		};
 	}, [rpc, isNonLocalTarget]);
-	// Thinking preselect: the boot snapshot (modelRoles.default suffix →
-	// defaultThinkingLevel) may arrive after first paint — apply it until the
-	// user touches the selector. undefined = no snapshot yet.
-	const thinkingTouched = useRef(false);
+	// Thinking preselect: persist the user's welcome choice in localStorage so
+	// returning to an empty workbench tab remembers their chosen effort instead
+	// of snapping back to the model's default rung. Clamping to the active
+	// model's supported ladder still runs below.
+	const persistedThinking = (() => {
+		try {
+			const raw = localStorage.getItem("musepi-gui-welcome-thinking");
+			return raw ? (raw as ThinkingLevel) : null;
+		} catch {
+			return null;
+		}
+	})();
+	const thinkingTouched = useRef(persistedThinking !== null);
 	// 占位起点:模型的真实 ladder 到达后由 reconcile effect 落到支持的档位,
 	// 而不是把这个值直接当作「中」显示。
-	const [thinking, setThinking] = useState<ThinkingLevel | null>("medium");
+	const [thinking, setThinking] = useState<ThinkingLevel | null>(persistedThinking ?? "medium");
 	useEffect(() => {
 		if (presetThinkingLevel !== undefined && !thinkingTouched.current) setThinking(presetThinkingLevel);
 	}, [presetThinkingLevel]);
@@ -933,12 +964,16 @@ export function HeroComposer({
 	// precedence as session.create's modelId below. The ref is set before
 	// setModelId re-renders, so reading it here tracks the pick.
 	const ladderModelId = modelTouched.current ? modelId : effectiveModelId;
+	const prevLadderModelIdRef = useRef<string | null>(null);
 	useEffect(() => {
-		// 换模型 = 换 ladder + 换默认:上一个模型的 ladder 不能拿来收紧新模型,
-		// 用户在上一个模型上的显式选择也不代表新模型(默认值重新接管)。
+		// 换模型 = 换 ladder + 换默认:仅当真正切换到不同模型时重置显式选择,
+		// 首次挂载加载初始模型时保留用户在空态持久化的思考等级。
 		setThinkingEfforts(null);
 		setThinkingModelDefault(null);
-		thinkingTouched.current = false;
+		if (prevLadderModelIdRef.current !== null && prevLadderModelIdRef.current !== ladderModelId) {
+			thinkingTouched.current = false;
+		}
+		if (ladderModelId) prevLadderModelIdRef.current = ladderModelId;
 		if (!rpc || !ladderModelId) return;
 		let cancelled = false;
 		void rpc
@@ -958,15 +993,14 @@ export function HeroComposer({
 			cancelled = true;
 		};
 	}, [rpc, ladderModelId]);
-	// 胶囊绝不该显示当前模型没有的档位;新模型先落到它自己的默认档位
-	// (catalog defaultLevel → 全局默认 → 第一档)。ladder 未到时不动,避免首帧
-	// 闪一下兜底值。
+	// 胶囊绝不该显示当前模型没有的档位;优先保留用户显式选择，其次落到全局
+	// 角色默认(DEFAULT 思考强度) → 模型自身默认档位 → 第一档。
 	useEffect(() => {
 		if (thinkingEfforts === null) return;
 		setThinking(prev => {
 			const preferred = thinkingTouched.current
 				? prev
-				: ((thinkingModelDefault ?? presetThinkingLevel ?? prev) as ThinkingLevel | null);
+				: ((presetThinkingLevel ?? thinkingModelDefault ?? prev) as ThinkingLevel | null);
 			const next = clampThinkingChipLevel(preferred, thinkingEfforts) as ThinkingLevel | null;
 			return next === prev ? prev : next;
 		});
@@ -1741,6 +1775,7 @@ export function HeroComposer({
 			planMode: planArmed,
 			goalMode: applyGoal,
 			guidedGoal: applyGuided,
+			...(prewalkArmed !== null ? { prewalk: prewalkArmed } : {}),
 			...(isDefaultAgentPreset(selectedAgentPreset) ? {} : { agentPreset: selectedAgentPreset }),
 		} as ComposerSendPayload);
 	};
@@ -2416,6 +2451,17 @@ export function HeroComposer({
 											onSetThinking={v => {
 												thinkingTouched.current = true;
 												setThinking(v);
+												try {
+													if (v) localStorage.setItem("musepi-gui-welcome-thinking", v);
+													else localStorage.removeItem("musepi-gui-welcome-thinking");
+												} catch {
+													// storage unavailable
+												}
+											}}
+											orchestratorDraft={{
+												armed: Boolean(prewalkArmed),
+												targetLabel: prewalkTargetLabel,
+												onToggle: next => setPrewalkArmed(next),
 											}}
 											agentPicker={{
 												value: selectedAgentPreset,

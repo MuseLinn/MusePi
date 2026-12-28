@@ -1664,9 +1664,16 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 														const plannerRaw = roleModels.default ?? "";
 														const { model: plannerModel, level: plannerLevel } =
 															splitRoleValue(plannerRaw);
+														const plannerResolved = resolvedRoleModels.default;
 														const smolRaw = roleModels.smol ?? "";
 														const { model: smolModel, level: smolLevel } = splitRoleValue(smolRaw);
 														const smolResolved = resolvedRoleModels.smol;
+														const effectivePlannerId = plannerModel || plannerResolved?.id || "";
+														const effectiveSmolId = smolModel || smolResolved?.id || "";
+														const sameModelAndLevel =
+															Boolean(effectivePlannerId && effectiveSmolId) &&
+															effectivePlannerId === effectiveSmolId &&
+															(plannerLevel ?? "inherit") === (smolLevel ?? "inherit");
 														return (
 															<SpotlightCard
 																className={`gui-orchestrator-card gui-edge-glow${prewalkEnabled ? " gui-orchestrator-card--on" : ""}`}
@@ -1679,12 +1686,8 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																			<span>{isZh ? "编排器设置" : "Orchestrator"}</span>
 																			<span className="gui-orchestrator-badge">
 																				{prewalkEnabled
-																					? isZh
-																						? "新会话默认开启"
-																						: "On by default"
-																					: isZh
-																						? "按需在模型菜单开启"
-																						: "Toggle in model menu"}
+																					? t("settings.orchestratorOnByDefault")
+																					: t("settings.orchestratorToggleInMenu")}
 																			</span>
 																		</div>
 																		<p className="gui-orchestrator-desc">
@@ -1709,7 +1712,8 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																	<div className="gui-orchestrator-row">
 																		<div className="gui-orchestrator-row-copy">
 																			<div className="gui-orchestrator-row-title">
-																				{isZh ? "编排模型" : "Planner model"}
+																				<span>{isZh ? "编排模型" : "Planner model"}</span>
+																				<span className="gui-orchestrator-role-chip">@default</span>
 																			</div>
 																			<div className="gui-orchestrator-row-desc">
 																				{isZh
@@ -1717,38 +1721,68 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																					: "Handles architecture, planning, and step breakdown. Also switchable per session from the model menu."}
 																			</div>
 																		</div>
-																		<div className="gui-orchestrator-row-picker">
-																			<ModelSelector
-																				rpc={rpc}
-																				sessionId={null}
-																				presetId={plannerModel || undefined}
-																				maxLabelWidth="100%"
-																				onSelect={pick => {
-																					if (!pick) return;
-																					try {
-																						localStorage.setItem(
-																							"musepi-gui-default-model",
-																							pick,
+																		<div className="gui-orchestrator-row-controls">
+																			<div className="gui-orchestrator-row-picker">
+																				<ModelSelector
+																					rpc={rpc}
+																					sessionId={null}
+																					presetId={plannerModel || undefined}
+																					maxLabelWidth="100%"
+																					onSelect={pick => {
+																						if (!pick) return;
+																						try {
+																							localStorage.setItem(
+																								"musepi-gui-default-model",
+																								pick,
+																							);
+																						} catch {
+																							// storage unavailable
+																						}
+																						window.dispatchEvent(
+																							new CustomEvent(
+																								"musepi-gui-default-model-changed",
+																								{
+																									detail: pick,
+																								},
+																							),
 																						);
-																					} catch {
-																						// storage unavailable
-																					}
-																					window.dispatchEvent(
-																						new CustomEvent("musepi-gui-default-model-changed", {
-																							detail: pick,
-																						}),
-																					);
-																					applyRoleModels(
-																						{
-																							...roleModels,
-																							default: joinRoleValue(pick, plannerLevel),
-																						},
-																						roleStorage === "project"
-																							? (roleScope.default ?? "project")
-																							: undefined,
-																					);
-																				}}
-																			/>
+																						applyRoleModels(
+																							{
+																								...roleModels,
+																								default: joinRoleValue(pick, plannerLevel),
+																							},
+																							roleStorage === "project"
+																								? (roleScope.default ?? "project")
+																								: undefined,
+																						);
+																					}}
+																				/>
+																			</div>
+																			{effectivePlannerId ? (
+																				<GuiSelect
+																					className="gui-orchestrator-row-thinking"
+																					value={plannerLevel ?? "inherit"}
+																					ariaLabel={`${isZh ? "编排模型" : "Planner model"} · ${t("general.roleThinkingLevel")}`}
+																					options={roleLevelOptions(
+																						plannerResolved?.efforts ?? [],
+																					)}
+																					onChange={nextLevel => {
+																						if (!effectivePlannerId) return;
+																						applyRoleModels(
+																							{
+																								...roleModels,
+																								default: joinRoleValue(
+																									plannerModel || effectivePlannerId,
+																									nextLevel,
+																								),
+																							},
+																							roleStorage === "project"
+																								? (roleScope.default ?? "project")
+																								: undefined,
+																						);
+																					}}
+																				/>
+																			) : null}
 																		</div>
 																	</div>
 																	<div className="gui-orchestrator-row">
@@ -1768,28 +1802,59 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																					: ""}
 																			</div>
 																		</div>
-																		<div className="gui-orchestrator-row-picker">
-																			<ModelSelector
-																				rpc={rpc}
-																				sessionId={null}
-																				presetId={smolModel || undefined}
-																				maxLabelWidth="100%"
-																				onSelect={pick => {
-																					if (!pick) return;
-																					applyRoleModels(
-																						{
-																							...roleModels,
-																							smol: joinRoleValue(pick, smolLevel),
-																						},
-																						roleStorage === "project"
-																							? (roleScope.smol ?? "project")
-																							: undefined,
-																					);
-																				}}
-																			/>
+																		<div className="gui-orchestrator-row-controls">
+																			<div className="gui-orchestrator-row-picker">
+																				<ModelSelector
+																					rpc={rpc}
+																					sessionId={null}
+																					presetId={smolModel || undefined}
+																					maxLabelWidth="100%"
+																					onSelect={pick => {
+																						if (!pick) return;
+																						applyRoleModels(
+																							{
+																								...roleModels,
+																								smol: joinRoleValue(pick, smolLevel),
+																							},
+																							roleStorage === "project"
+																								? (roleScope.smol ?? "project")
+																								: undefined,
+																						);
+																					}}
+																				/>
+																			</div>
+																			{effectiveSmolId ? (
+																				<GuiSelect
+																					className="gui-orchestrator-row-thinking"
+																					value={smolLevel ?? "inherit"}
+																					ariaLabel={`${isZh ? "执行模型" : "Execution model"} · ${t("general.roleThinkingLevel")}`}
+																					options={roleLevelOptions(smolResolved?.efforts ?? [])}
+																					onChange={nextLevel => {
+																						if (!effectiveSmolId) return;
+																						applyRoleModels(
+																							{
+																								...roleModels,
+																								smol: joinRoleValue(
+																									smolModel || effectiveSmolId,
+																									nextLevel,
+																								),
+																							},
+																							roleStorage === "project"
+																								? (roleScope.smol ?? "project")
+																								: undefined,
+																						);
+																					}}
+																				/>
+																			) : null}
 																		</div>
 																	</div>
 																</div>
+																{sameModelAndLevel ? (
+																	<div className="gui-orchestrator-hint" role="note">
+																		<Icon name="information" className="h-3.5 w-3.5 shrink-0" />
+																		<span>{t("settings.orchestratorSameModelHint")}</span>
+																	</div>
+																) : null}
 															</SpotlightCard>
 														);
 													})()}

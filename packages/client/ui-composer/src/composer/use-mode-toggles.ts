@@ -14,7 +14,11 @@ export interface ModeToggleState {
 	fastModeActive: boolean;
 	computerEnabled: boolean;
 	vision: { mode: VisionMode; active: boolean; model?: string | null };
-	prewalk: { enabled: boolean; target?: { id: string } | null; thinkingLevel?: string | null };
+	prewalk: {
+		enabled: boolean;
+		target?: { id: string; name?: string; provider?: string } | null;
+		thinkingLevel?: string | null;
+	};
 }
 
 const EMPTY: ModeToggleState = {
@@ -38,7 +42,7 @@ function parseModes(res: unknown): ModeToggleState {
 	const vision = (r.vision ?? {}) as { mode?: string; active?: boolean; model?: string | null };
 	const prewalk = (r.prewalk ?? {}) as {
 		enabled?: boolean;
-		target?: { id: string } | null;
+		target?: { id: string; name?: string; provider?: string } | null;
 		thinkingLevel?: string | null;
 	};
 	return {
@@ -51,7 +55,7 @@ function parseModes(res: unknown): ModeToggleState {
 			model: vision.model ?? null,
 		},
 		prewalk: {
-			enabled: prewalk.enabled === true,
+			enabled: prewalk.enabled === true || Boolean(prewalk.target?.id),
 			target: prewalk.target ?? null,
 			thinkingLevel: prewalk.thinkingLevel ?? null,
 		},
@@ -170,7 +174,11 @@ export function useModeToggles(
 			void rpc
 				.request<{
 					armed: boolean;
-					prewalk?: { enabled: boolean; target?: { id: string } | null; thinkingLevel?: string | null };
+					prewalk?: {
+						enabled: boolean;
+						target?: { id: string; name?: string; provider?: string } | null;
+						thinkingLevel?: string | null;
+					};
 				}>("session.armPrewalk", { sessionId, model: "@smol", enabled })
 				.then(res => {
 					if (!res) return;

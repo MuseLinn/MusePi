@@ -2964,6 +2964,10 @@ export const settings = {
 	"settings.preferred": "Preferred",
 	"settings.presencePenalty": "Presence Penalty",
 	"settings.prewalk": "Prewalk",
+	"settings.orchestratorOnByDefault": "On for new workbench chats",
+	"settings.orchestratorToggleInMenu": "Toggle in model menu",
+	"settings.orchestratorSameModelHint":
+		"Planner and execution models share the same model and thinking level, so handoff will be a no-op.",
 	"settings.priority": "Priority",
 	"settings.privacy": "Privacy",
 	"settings.prompt": "Prompt",

@@ -45,6 +45,8 @@ export function ModelThinkingCapsule({
 	allowSetDefault = false,
 	onAddProvider,
 	agentPicker,
+	orchestratorDraft,
+	hideOrchestrator = false,
 }: {
 	rpc: RpcClient;
 	sessionId: string | null;
@@ -66,12 +68,29 @@ export function ModelThinkingCapsule({
 	onAddProvider?(): void;
 	/** Cascading `Agent >` submenu seated at the bottom of the model popover. */
 	agentPicker?: ModelSelectorAgentPicker;
+	/** Draft orchestrator / prewalk state for empty-home (sessionId === null) composers. */
+	orchestratorDraft?: {
+		armed: boolean;
+		targetLabel?: string | null;
+		onToggle(next: boolean): void;
+	};
+	/** Hide the orchestrator toggle (e.g. pure chat bot sessions without file edits). */
+	hideOrchestrator?: boolean;
 }): ReactNode {
 	const configured = thinkingConfigLevel ?? thinkingLevel ?? null;
 	const label = thinkingValueLabel(configured, thinkingResolved ?? null);
-	const modes = useModeToggles(sessionId ? rpc : null, sessionId ?? "");
-	const orchestratorArmed = Boolean(sessionId && modes.state.prewalk.enabled);
-	const orchestratorTarget = modes.state.prewalk.target?.id ?? null;
+	const modes = useModeToggles(sessionId && !hideOrchestrator ? rpc : null, sessionId ?? "");
+	const orchestratorControl = hideOrchestrator
+		? undefined
+		: sessionId
+			? {
+					armed: Boolean(modes.state.prewalk.enabled),
+					targetLabel: modes.state.prewalk.target?.name || modes.state.prewalk.target?.id || null,
+					onToggle: (next: boolean) => modes.setPrewalk(next),
+				}
+			: orchestratorDraft;
+	const orchestratorArmed = Boolean(orchestratorControl?.armed);
+	const orchestratorTarget = orchestratorControl?.targetLabel ?? null;
 	const trailing =
 		orchestratorArmed || onSetThinking ? (
 			<>
@@ -80,7 +99,8 @@ export function ModelThinkingCapsule({
 						className="gui-model-capsule-orchestrator"
 						title={orchestratorTarget ? `编排模式已开启 → 执行模型 ${orchestratorTarget}` : "编排模式已开启"}
 					>
-						编排
+						<Icon name="git-branch" className="h-3 w-3" />
+						<span>编排</span>
 					</span>
 				)}
 				{onSetThinking && (
@@ -106,15 +126,7 @@ export function ModelThinkingCapsule({
 				onSelect={onModelSelect}
 				capsule
 				trailing={trailing}
-				orchestrator={
-					sessionId
-						? {
-								armed: orchestratorArmed,
-								targetLabel: orchestratorTarget,
-								onToggle: next => modes.setPrewalk(next),
-							}
-						: undefined
-				}
+				orchestrator={orchestratorControl}
 				thinking={
 					onSetThinking
 						? {

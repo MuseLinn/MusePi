@@ -7797,6 +7797,7 @@ function AppInner(): ReactNode {
 			cwd?: string | null;
 			planMode?: boolean;
 			goalMode?: string | null;
+			prewalk?: boolean;
 			memoryMode?: SessionMemoryMode;
 			/** Explicit agentPreset override (creation flows pass "creator"); falls
 			 * back to the welcome chip selection. */
@@ -7860,6 +7861,7 @@ function AppInner(): ReactNode {
 						return {
 							...(opts?.thinkingLevel ? { thinkingLevel: opts.thinkingLevel } : {}),
 							...(opts?.modelId ? { modelPattern: opts.modelId } : {}),
+							...(opts?.prewalk !== undefined ? { prewalk: opts.prewalk } : {}),
 						};
 					})(),
 					// Welcome 预设 chip 选择 / 创作流覆盖:agentPreset 随 create 一次应用
@@ -8537,6 +8539,7 @@ function AppInner(): ReactNode {
 				 *  kickoff (hidden synthetic prompt); `text` rides along as the
 				 *  rough objective when present. */
 				guidedGoal?: boolean;
+				prewalk?: boolean;
 			},
 		): Promise<void> => {
 			const isSlash = text.startsWith("/") && !text.startsWith("//");
@@ -8621,6 +8624,7 @@ function AppInner(): ReactNode {
 				planMode: opts?.planMode === true,
 				// Slash/bash commands never become goals (the command runs instead).
 				goalMode: opts?.goalMode === true && !isSlash && !isBang ? text : null,
+				...(opts?.prewalk !== undefined ? { prewalk: opts.prewalk } : {}),
 				optimisticLabel: text.trim().slice(0, 60),
 				...(targetRpcOverride ? { targetRpc: targetRpcOverride, targetHostId: targetHostOverride } : {}),
 			});

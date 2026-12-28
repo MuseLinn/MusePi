@@ -18,6 +18,7 @@ export interface ComposerSendPayload {
 	planMode?: boolean;
 	goalMode?: boolean;
 	guidedGoal?: boolean;
+	prewalk?: boolean;
 	deliverAs?: "prompt" | "steer" | "followUp" | "continue";
 	/** Send identity minted by the host BEFORE the DOM changes (a send flight
 	 *  has to know which row it is aiming at before the echo exists). Threaded

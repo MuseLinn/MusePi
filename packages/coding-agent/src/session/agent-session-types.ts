@@ -81,12 +81,15 @@ export interface AsyncJobSnapshot {
 export type { ShakeMode, ShakeResult } from "./shake-types";
 
 /**
- * Prewalk switches an active session one-way from its starting model to a
- * fast/cheap target after implementation begins.
+ * Prewalk / Orchestrator configuration for dual-model sessions.
+ * - `"orchestrator"`: Antigravity-style full Planner ⇄ Executor ⇄ Review cycle
+ *   (read-only planning, explicit handoff/re-plan signals, and final review).
+ * - `"legacy"` (default when omitted): one-way switch after the first edit/write.
  */
 export interface Prewalk {
 	target: Model;
 	thinkingLevel?: ConfiguredThinkingLevel;
+	mode?: "orchestrator" | "legacy";
 }
 
 /**

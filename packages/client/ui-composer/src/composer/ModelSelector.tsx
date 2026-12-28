@@ -1419,6 +1419,63 @@ export function ModelSelector({
 					autoFocus={!inline}
 				/>
 			</div>
+			{orchestrator &&
+				(() => {
+					const plannerName = current?.name || label || "当前模型";
+					const rawTarget = (orchestrator.targetLabel || smolRoleModel || "").trim();
+					const hasConcreteExec = Boolean(rawTarget && rawTarget !== "@smol");
+					const execDisplay = hasConcreteExec ? `@smol · ${rawTarget}` : "@smol";
+					const routeTitle = `规划：${plannerName} → 动文件自动交接至执行模型 ${execDisplay}`;
+					return (
+						<div
+							className={`gui-model-menu-orchestrator${orchestrator.armed ? " gui-model-menu-orchestrator--on" : ""}`}
+							data-orchestrator-toggle=""
+							onClick={() => {
+								tapFeedback(1);
+								orchestrator.onToggle(!orchestrator.armed);
+							}}
+						>
+							<div className="gui-model-menu-orchestrator-info">
+								<div className="gui-model-menu-orchestrator-title">
+									<Icon name="git-branch" className="gui-model-menu-orchestrator-icon h-3.5 w-3.5" />
+									<span>编排模式</span>
+									{orchestrator.armed && (
+										<span className="gui-model-menu-orchestrator-pill">
+											<span className="gui-model-menu-orchestrator-dot" aria-hidden="true" />
+											<span>已开启</span>
+										</span>
+									)}
+								</div>
+								<div className="gui-model-menu-orchestrator-route" title={routeTitle}>
+									<span className="gui-model-menu-orchestrator-node">
+										<span className="gui-model-menu-orchestrator-tag">规划</span>
+										<span className="gui-model-menu-orchestrator-model">{plannerName}</span>
+									</span>
+									<span className="gui-model-menu-orchestrator-arrow" aria-hidden="true">
+										→
+									</span>
+									<span className="gui-model-menu-orchestrator-node">
+										<span className="gui-model-menu-orchestrator-tag">执行</span>
+										<code className="gui-model-menu-orchestrator-role">@smol</code>
+										{hasConcreteExec ? (
+											<span className="gui-model-menu-orchestrator-model">· {rawTarget}</span>
+										) : null}
+									</span>
+								</div>
+							</div>
+							<Switch
+								size="sm"
+								checked={orchestrator.armed}
+								ariaLabel="编排模式"
+								stopPropagation
+								onChange={next => {
+									tapFeedback(1);
+									orchestrator.onToggle(next);
+								}}
+							/>
+						</div>
+					);
+				})()}
 			{railTip &&
 				createPortal(
 					<span
@@ -1645,41 +1702,6 @@ export function ModelSelector({
 					})}
 				</div>
 			</div>
-			{orchestrator &&
-				(() => {
-					const targetName = orchestrator.targetLabel || smolRoleModel || "@smol";
-					return (
-						<div
-							className={`gui-model-menu-orchestrator${orchestrator.armed ? " gui-model-menu-orchestrator--on" : ""}`}
-						>
-							<div className="gui-model-menu-orchestrator-info">
-								<div className="gui-model-menu-orchestrator-title">
-									<Icon name="git-branch" className="h-3.5 w-3.5" />
-									<span>编排模式</span>
-									{orchestrator.armed && <span className="gui-model-menu-orchestrator-pill">已开启</span>}
-								</div>
-								<div
-									className="gui-model-menu-orchestrator-sub"
-									title={`当前主模型规划 → 动文件自动交接至 ${targetName}`}
-								>
-									{orchestrator.armed
-										? `规划完成后自动交接 → ${targetName}`
-										: `强模型规划，执行阶段切 ${targetName}`}
-								</div>
-							</div>
-							<Switch
-								size="sm"
-								checked={orchestrator.armed}
-								ariaLabel="编排模式"
-								stopPropagation
-								onChange={next => {
-									tapFeedback(1);
-									orchestrator.onToggle(next);
-								}}
-							/>
-						</div>
-					);
-				})()}
 			{/* The ladder closes the menu: the rows choose WHAT runs, this chooses
 			 * how hard. It sits before the keybind hint so the hint still owns
 			 * the bottom edge, and it keeps its own row so the list's budget

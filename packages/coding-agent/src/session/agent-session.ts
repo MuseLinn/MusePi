@@ -345,7 +345,7 @@ import {
 	USER_INTERRUPT_LABEL,
 } from "./messages";
 import { ModelControls, type ModelControlsHost } from "./model-controls";
-import { isPrewalkPlanNudge, PrewalkCoordinator, type PrewalkCoordinatorHost } from "./prewalk";
+import { isPrewalkInternalMessage, PrewalkCoordinator, type PrewalkCoordinatorHost } from "./prewalk";
 import {
 	MESSAGE_QUEUE_STATE_TYPE,
 	type PersistedMessageQueueState,
@@ -1179,8 +1179,8 @@ export class AgentSession {
 	/**
 	 * Arm prewalk outside the normal startup path so an explicit slash command starts immediately.
 	 */
-	armPrewalk(target: Model, thinkingLevel?: ConfiguredThinkingLevel): boolean {
-		return this.#prewalk.arm(target, thinkingLevel);
+	armPrewalk(target: Model, thinkingLevel?: ConfiguredThinkingLevel, mode?: "orchestrator" | "legacy"): boolean {
+		return this.#prewalk.arm(target, thinkingLevel, mode);
 	}
 
 	/** Disarm a pending prewalk handoff so the session stays on the active model. */
@@ -2810,7 +2810,7 @@ export class AgentSession {
 			// #emitIdleCustomMessage); only the ttsr bookkeeping below reruns.
 			if (
 				!hasPersistedMessageEndMark(message) &&
-				!isPrewalkPlanNudge(message) &&
+				!isPrewalkInternalMessage(message) &&
 				!(message.role === "custom" && message.customType === SNAPCOMPACT_RECOVERY_NOTICE)
 			) {
 				this.sessionManager.appendCustomMessageEntry(
@@ -6580,6 +6580,11 @@ export class AgentSession {
 			// A user turn owns the next decision; drop a queued forced choice from
 			// a reminder continuation this prompt just preempted.
 			this.#toolChoiceQueue.removeByLabel("plan-mode-decision");
+			if (this.isStreaming) {
+				this.#prewalk.onUserSteer();
+			} else {
+				await this.#prewalk.onUserPrompt();
+			}
 		}
 
 		// If streaming, queue via steer() or followUp() based on option
@@ -6840,6 +6845,10 @@ export class AgentSession {
 
 			// Build messages array (session context, eager todo prelude, then active prompt message)
 			const messages: AgentMessage[] = [];
+			const orchestratorContextMessage = await this.#prewalk.prepareTurnForPrompt();
+			if (orchestratorContextMessage) {
+				messages.push(orchestratorContextMessage);
+			}
 			const planReferenceMessage = await this.#buildPlanReferenceMessage?.();
 			if (planReferenceMessage) {
 				messages.push(planReferenceMessage);
@@ -7296,6 +7305,7 @@ export class AgentSession {
 			this.#throwIfExtensionCommand(text);
 		}
 
+		this.#prewalk.onUserSteer();
 		const expandedText = expandPromptTemplate(text, [...this.#promptTemplates]);
 		await this.#queueUserMessage(expandedText, images, "steer", { displayContext });
 	}
@@ -8417,6 +8427,9 @@ export class AgentSession {
 		// must not auto-resume via the stranded drain after the user stopped
 		// the run. Follow-ups (incl. bot queue-lane deliveries) stay queued.
 		const droppedBotSteers = userInterrupt ? this.#extractQueuedBotSteers() : [];
+		// Drop queued internal Orchestrator steers synchronously so abort never
+		// resurrects a run via a stale handoff/replan/review steering message.
+		this.#prewalk.dropQueuedPrewalkSteers();
 		// Session switch/compact paths disconnect first; explicit aborts should
 		// leave any queued steer/follow-up visible for the user rather than
 		// auto-starting a fresh turn during cleanup.
@@ -8450,6 +8463,7 @@ export class AgentSession {
 			await advisorPause;
 			await this.#drainAutolearnCapture();
 			await this.#goalRuntime.onTaskAborted({ reason: options?.goalReason ?? "interrupted" });
+			await this.#prewalk.onAbort();
 			// Clear prompt-in-flight state: waitForIdle resolves when the agent loop's finally
 			// block runs, but nested prompt setup/finalizers may still be unwinding. Without this,
 			// a subsequent prompt() can incorrectly observe the session as busy after an abort.
@@ -8730,7 +8744,11 @@ export class AgentSession {
 			persist?: boolean;
 		},
 	): Promise<{ switched: boolean }> {
-		return this.#models.setModel(model, role, options);
+		const result = await this.#models.setModel(model, role, options);
+		if (result.switched) {
+			await this.#prewalk.onManualModelChange(this.model, this.configuredThinkingLevel());
+		}
+		return result;
 	}
 
 	/** Selects a model for this session without updating persisted model settings. */
@@ -8743,8 +8761,12 @@ export class AgentSession {
 	}
 
 	/** Cycles the scoped model set, or all available models when no scope exists. */
-	cycleModel(direction: "forward" | "backward" = "forward"): Promise<ModelCycleResult | undefined> {
-		return this.#models.cycleModel(direction);
+	async cycleModel(direction: "forward" | "backward" = "forward"): Promise<ModelCycleResult | undefined> {
+		const result = await this.#models.cycleModel(direction);
+		if (result) {
+			await this.#prewalk.onManualModelChange(this.model, this.configuredThinkingLevel());
+		}
+		return result;
 	}
 
 	/** Resolves configured role models and the currently active role index. */
@@ -8753,16 +8775,21 @@ export class AgentSession {
 	}
 
 	/** Applies a resolved role model without changing global settings. */
-	applyRoleModel(entry: ResolvedRoleModel): Promise<void> {
-		return this.#models.applyRoleModel(entry);
+	async applyRoleModel(entry: ResolvedRoleModel): Promise<void> {
+		await this.#models.applyRoleModel(entry);
+		await this.#prewalk.onManualModelChange(this.model, this.configuredThinkingLevel());
 	}
 
 	/** Cycles the configured role models in the supplied order. */
-	cycleRoleModels(
+	async cycleRoleModels(
 		roleOrder: readonly string[],
 		direction: "forward" | "backward" = "forward",
 	): Promise<RoleModelCycleResult | undefined> {
-		return this.#models.cycleRoleModels(roleOrder, direction);
+		const result = await this.#models.cycleRoleModels(roleOrder, direction);
+		if (result) {
+			await this.#prewalk.onManualModelChange(this.model, this.configuredThinkingLevel());
+		}
+		return result;
 	}
 
 	/** Lists available models after applying the configured enabled-model filter. */
@@ -8773,11 +8800,14 @@ export class AgentSession {
 	/** Selects the session thinking level and optionally persists it as the default. */
 	setThinkingLevel(level: ConfiguredThinkingLevel | undefined, persist: boolean = false): void {
 		this.#models.setThinkingLevel(level, persist);
+		this.#prewalk.onManualThinkingLevelChange(this.configuredThinkingLevel());
 	}
 
 	/** Advances through the thinking selectors supported by the active model. */
 	cycleThinkingLevel(): ConfiguredThinkingLevel | undefined {
-		return this.#models.cycleThinkingLevel();
+		const next = this.#models.cycleThinkingLevel();
+		this.#prewalk.onManualThinkingLevelChange(this.configuredThinkingLevel());
+		return next;
 	}
 
 	/** Reports whether `/fast` is enabled for the active model family. */
