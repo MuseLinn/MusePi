@@ -270,28 +270,6 @@ export function BotAppearancePicker({
 	};
 	return (
 		<div className="gui-bot-look" data-bot-look="">
-			{/* Selection outline def (see .gui-bot-look-family--active in
-			    gui-side-panel.css): dilate(alpha,3) minus dilate(alpha,1.5) is
-			    a fine 1.5px accent band floating 1.5px OFF the glyph contour —
-			    a hairline selection mark, not a halo. The flood color is the
-			    accent token explicitly: currentColor here resolved against
-			    the STAGE's inherited color (pane text / bot tint), which made
-			    the ring read white or tinted instead of accent. */}
-			<svg aria-hidden="true" style={{ position: "absolute", width: 0, height: 0 }}>
-				<defs>
-					<filter id="bot-look-selection-outline" x="-40%" y="-40%" width="180%" height="180%">
-						<feMorphology in="SourceAlpha" operator="dilate" radius="3" result="far" />
-						<feMorphology in="SourceAlpha" operator="dilate" radius="1.5" result="near" />
-						<feComposite in="far" in2="near" operator="out" result="ring" />
-						<feFlood style={{ floodColor: "var(--color-accent)" }} result="flood" />
-						<feComposite in="flood" in2="ring" operator="in" result="ringColored" />
-						<feMerge>
-							<feMergeNode in="ringColored" />
-							<feMergeNode in="SourceGraphic" />
-						</feMerge>
-					</filter>
-				</defs>
-			</svg>
 			{/* Every look in one fixed-height scroll view, grouped under its
 			    family caption: all 82 faces stay reachable by scrolling (no
 			    second-level family pick), and the dialog keeps its height. */}

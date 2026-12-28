@@ -5796,11 +5796,8 @@ button.gui-group-detail-member:hover {
 	overflow-x: clip;
 	overscroll-behavior: contain;
 	scrollbar-width: thin;
-	/* Safety inset: the selected tile's contour glow (and first-row top)
-	 * must stay inside the scrollport — with flush edges the glow clipped
-	 * against the container at the first/last columns. */
-	padding: 8px 6px 10px 6px;
-	mask-image: linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 12px), transparent 100%);
+	padding: 6px 6px 8px 6px;
+	contain: layout paint;
 }
 
 .gui-dialog--bot-create .gui-bot-look-flat {
@@ -5847,14 +5844,13 @@ button.gui-group-detail-member:hover {
 	background: color-mix(in oklab, var(--color-text) 6%, transparent);
 }
 
-/* Selected: a fine accent band floating OFF the glyph contour (the SVG
- * morphology ring defined in BotAppearancePicker: dilate 3 minus dilate
- * 1.5, flood in the accent token), so the outline reads with breathing
- * room like the colour dots' ring instead of hugging the shape. Not
- * animatable as a filter swap — it lands. */
-.gui-bot-look-family--active .gui-bot-look-family-stage,
-.gui-bot-look-family[aria-checked="true"] .gui-bot-look-family-stage {
-	filter: url(#bot-look-selection-outline);
+/* Selected: clean CSS accent ring + soft surface tint on the cell instead
+ * of an SVG feMorphology filter, avoiding 60fps filter re-rasterization on
+ * the live-animating selected tile. */
+.gui-bot-look-family--active,
+.gui-bot-look-family[aria-checked="true"] {
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+	box-shadow: inset 0 0 0 1.5px var(--color-accent);
 }
 
 /* Keyboard focus keeps its own, separate language: a plain ring on the
@@ -5871,14 +5867,6 @@ button.gui-group-detail-member:hover {
 	width: 28px;
 	height: 28px;
 	pointer-events: none;
-}
-
-/* Tint switches cross-fade instead of snapping: the art's painted fills
- * and strokes transition over 200ms when the colour dot changes. */
-.gui-bot-look-family-stage svg :is(path, circle, polygon, rect, ellipse) {
-	transition:
-		fill 200ms ease,
-		stroke 200ms ease;
 }
 
 /* The uploaded photo: its thumbnail is a seventh face cell, ringed like the

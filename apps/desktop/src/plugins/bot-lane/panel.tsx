@@ -244,7 +244,7 @@ function sameBotRow(a: BotRow, b: BotRow): boolean {
  * selectable exactly as it looked. {@link botFace} owns the grammar so the lane,
  * the room island and the settings preview cannot read it three ways.
  */
-export function faceOf(bot: { id: string; avatar?: string }): BotFace {
+export function faceOf(bot: { id: string; avatar?: string; mascotFaceColor?: unknown; material?: unknown }): BotFace {
 	return botFace(bot, FACE_IDS);
 }
 
@@ -2696,6 +2696,8 @@ export default function BotLanePanel({
 											preset={faceOf(bot).preset}
 											seed={faceOf(bot).seed}
 											style={faceOf(bot).style}
+											ink={faceOf(bot).faceColor}
+											material={faceOf(bot).material}
 											tint={bot.color}
 											photoSrc={botPhotos[bot.id]}
 										/>
@@ -2761,6 +2763,8 @@ export default function BotLanePanel({
 														preset={faceOf(member).preset}
 														seed={faceOf(member).seed}
 														style={faceOf(member).style}
+														ink={faceOf(member).faceColor}
+														material={faceOf(member).material}
 														tint={member.color}
 														photoSrc={botPhotos[member.id]}
 													/>
@@ -2796,6 +2800,8 @@ export default function BotLanePanel({
 											preset={faceOf(drag).preset}
 											seed={faceOf(drag).seed}
 											style={faceOf(drag).style}
+											ink={faceOf(drag).faceColor}
+											material={faceOf(drag).material}
 											tint={drag.color}
 											photoSrc={botPhotos[drag.id]}
 										/>
@@ -2826,6 +2832,8 @@ export default function BotLanePanel({
 													preset={faceOf(member).preset}
 													seed={faceOf(member).seed}
 													style={faceOf(member).style}
+													ink={faceOf(member).faceColor}
+													material={faceOf(member).material}
 													tint={member.color}
 													photoSrc={botPhotos[member.id]}
 												/>
@@ -2885,6 +2893,8 @@ export default function BotLanePanel({
 													preset={faceOf(member).preset}
 													seed={faceOf(member).seed}
 													style={faceOf(member).style}
+													ink={faceOf(member).faceColor}
+													material={faceOf(member).material}
 													tint={member.color}
 													photoSrc={botPhotos[member.id]}
 												/>
@@ -3057,6 +3067,8 @@ export default function BotLanePanel({
 										preset={faceOf(bot).preset}
 										seed={faceOf(bot).seed}
 										style={faceOf(bot).style}
+										ink={faceOf(bot).faceColor}
+										material={faceOf(bot).material}
 										tint={bot.color}
 										photoSrc={botPhotos[bot.id]}
 									/>
@@ -3205,6 +3217,8 @@ export default function BotLanePanel({
 								preset={faceOf(pillBot).preset}
 								seed={faceOf(pillBot).seed}
 								style={faceOf(pillBot).style}
+								ink={faceOf(pillBot).faceColor}
+								material={faceOf(pillBot).material}
 								tint={pillBot.color}
 								photoSrc={botPhotos[pillBot.id]}
 							/>
@@ -3277,6 +3291,8 @@ export default function BotLanePanel({
 											preset={faceOf(bot).preset}
 											seed={faceOf(bot).seed}
 											style={faceOf(bot).style}
+											ink={faceOf(bot).faceColor}
+											material={faceOf(bot).material}
 											tint={bot.color}
 											photoSrc={botPhotos[bot.id]}
 										/>

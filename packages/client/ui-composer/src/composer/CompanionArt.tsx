@@ -885,7 +885,7 @@ function Mascot({
 	const flat = finish ? finish === "plane" : !gloss;
 	return (
 		<svg
-			className={`gui-pet-svg gui-pet-svg--${mood}${state ? ` gui-pet-svg--${state}` : ""}${flat ? " gui-pet-svg--flat" : ""}${finish ? ` gui-pet-svg--finish-${finish}` : ""}${interaction ? ` gui-pet-svg--${interaction}` : ""}`}
+			className={`gui-pet-svg gui-pet-svg--${mood}${state ? ` gui-pet-svg--${state}` : ""}${flat ? " gui-pet-svg--flat" : ""}${finish ? ` gui-pet-svg--finish-${finish}` : ""}${interaction ? ` gui-pet-svg--${interaction}` : ""}${still ? " gui-pet-svg--still" : ""}`}
 			viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
 			xmlns="http://www.w3.org/2000/svg"
 			style={
@@ -1027,89 +1027,65 @@ function Silhouette({
 				 * it crosses the light (top-left) and dimmest at the far side.
 				 * This is the surface that carries the theme, now that the face
 				 * is white. */}
-				<linearGradient id={gradients.ring} x1="0" y1="0" x2="1" y2="1">
-					{/* A METAL falloff, not a tint ramp (2026-09-20 user: 「这个
-					 * 黄感觉不是很有高级细腻质感」). Three evenly-placed stops on
-					 * three flat ladder colours is why the old ring read as
-					 * coloured plastic: brightness changed, material didn't.
-					 * This holds the specular for a beat, crashes to the body
-					 * through the terminator, then lifts a hair at the far edge
-					 * — the bounce every polished surface steals back from its
-					 * environment, and the single cheapest cue that separates
-					 * metal from paint. The lift is a color-mix of the two end
-					 * tokens so no fourth palette variable has to exist. */}
-					<stop offset="0" stopColor="var(--gui-pet-gold-a, oklch(93.07% 0.0518 79.85deg))" />
-					<stop offset="0.15" stopColor="var(--gui-pet-gold-a, oklch(93.07% 0.0518 79.85deg))" />
-					<stop offset="0.5" stopColor="var(--gui-pet-gold-b, oklch(81.07% 0.1101 79.85deg))" />
-					<stop offset="0.86" stopColor="var(--gui-pet-gold-c, oklch(45.04% 0.0777 79.85deg))" />
-					<stop
-						offset="1"
-						stopColor="color-mix(in oklab, var(--gui-pet-gold-c, oklch(45.04% 0.0777 79.85deg)) 70%, var(--gui-pet-gold-b, oklch(81.07% 0.1101 79.85deg)))"
-					/>
-				</linearGradient>
-				{/* Wearable (headphones): AirPods Max white + rose gold — a
-				 * FIXED identity, deliberately NOT derived from the accent.
-				 * History: a ring-gradient wear sat tone-on-tone on the accent
-				 * ball and read as a same-colour growth (2026-09-20 user:
-				 * 「耳机应该有单独的配色吧」), so the wear went neutral
-				 * charcoal; the charcoal then read as 「秃头」 and the user
-				 * pinned the target: 「耳机是白色的吧，不是现在这种灰黑色的，
-				 * 那种 AirPods Max 一样的白色和玫瑰金色」. Warm anodized-white
-				 * body, rose-gold hardware, fixed by construction (the palette
-				 * never emits these hooks — the fallback literals ARE the
-				 * values; 20% white-on-gold would dissolve, which is also why
-				 * the cup keeps a warm-grey OUTLINE). */}
-				<linearGradient id={gradients.wear} x1="0" y1="0" x2="0" y2="1">
-					<stop offset="0" stopColor="var(--gui-pet-wear-a, #fffdf9)" />
-					<stop offset="0.58" stopColor="var(--gui-pet-wear-b, #e8dfd2)" />
-					<stop offset="1" stopColor="var(--gui-pet-wear-shade, #bdb2a0)" />
-				</linearGradient>
-				<linearGradient id={gradients.wearPad} x1="0" y1="0" x2="0" y2="1">
-					<stop offset="0" stopColor="#ece5d9" />
-					<stop offset="0.5" stopColor="#d8cebe" />
-					<stop offset="1" stopColor="#a59a88" />
-				</linearGradient>
-				<linearGradient id={gradients.wearPlate} x1="0" y1="0" x2="0" y2="1">
-					<stop offset="0" stopColor="#fffdf9" />
-					<stop offset="0.65" stopColor="#e6ddd0" />
-					<stop offset="1" stopColor="#c6bba8" />
-				</linearGradient>
-				<radialGradient id={gradients.wearShadow} cx="0.5" cy="0.5" r="0.5">
-					<stop offset="0" stopColor="rgba(48, 30, 8, 0.46)" />
-					<stop offset="1" stopColor="rgba(48, 30, 8, 0)" />
-				</radialGradient>
-				{/* The rose-gold hardware ramp (arms, canopy frame, Digital
-				 * Crown): highlight → body → shade. Mirrors the gold ring's
-				 * metal logic at a pink-copper hue, but it is a fixed literal
-				 * ramp, not accent-derived. */}
-				<linearGradient id={gradients.rose} x1="0" y1="0" x2="0" y2="1">
-					<stop offset="0" stopColor="var(--gui-pet-rose-a, oklch(83% 0.05 40))" />
-					<stop offset="0.55" stopColor="var(--gui-pet-rose-b, oklch(72% 0.075 35))" />
-					<stop offset="1" stopColor="var(--gui-pet-rose-c, oklch(58% 0.07 32))" />
-				</linearGradient>
-				{/* Eye light: white with a hot core. A flat fill reads as paint;
-				 * a gradient reads as something emitting. The face is white in
-				 * every theme (companion-palette.ts `--gui-pet-face`): the ring is
-				 * what carries the accent, and keeping the face neutral means
-				 * the brightest thing on the orb is always readable, whatever
-				 * the accent hue does to the shell. */}
+				{isSphere ? (
+					<linearGradient id={gradients.ring} x1="0" y1="0" x2="1" y2="1">
+						<stop offset="0" stopColor="var(--gui-pet-gold-a, oklch(93.07% 0.0518 79.85deg))" />
+						<stop offset="0.15" stopColor="var(--gui-pet-gold-a, oklch(93.07% 0.0518 79.85deg))" />
+						<stop offset="0.5" stopColor="var(--gui-pet-gold-b, oklch(81.07% 0.1101 79.85deg))" />
+						<stop offset="0.86" stopColor="var(--gui-pet-gold-c, oklch(45.04% 0.0777 79.85deg))" />
+						<stop
+							offset="1"
+							stopColor="color-mix(in oklab, var(--gui-pet-gold-c, oklch(45.04% 0.0777 79.85deg)) 70%, var(--gui-pet-gold-b, oklch(81.07% 0.1101 79.85deg)))"
+						/>
+					</linearGradient>
+				) : null}
+				{showHeadphones ? (
+					<>
+						<linearGradient id={gradients.wear} x1="0" y1="0" x2="0" y2="1">
+							<stop offset="0" stopColor="var(--gui-pet-wear-a, #fffdf9)" />
+							<stop offset="0.58" stopColor="var(--gui-pet-wear-b, #e8dfd2)" />
+							<stop offset="1" stopColor="var(--gui-pet-wear-shade, #bdb2a0)" />
+						</linearGradient>
+						<linearGradient id={gradients.wearPad} x1="0" y1="0" x2="0" y2="1">
+							<stop offset="0" stopColor="#ece5d9" />
+							<stop offset="0.5" stopColor="#d8cebe" />
+							<stop offset="1" stopColor="#a59a88" />
+						</linearGradient>
+						<linearGradient id={gradients.wearPlate} x1="0" y1="0" x2="0" y2="1">
+							<stop offset="0" stopColor="#fffdf9" />
+							<stop offset="0.65" stopColor="#e6ddd0" />
+							<stop offset="1" stopColor="#c6bba8" />
+						</linearGradient>
+						<radialGradient id={gradients.wearShadow} cx="0.5" cy="0.5" r="0.5">
+							<stop offset="0" stopColor="rgba(48, 30, 8, 0.46)" />
+							<stop offset="1" stopColor="rgba(48, 30, 8, 0)" />
+						</radialGradient>
+						<linearGradient id={gradients.rose} x1="0" y1="0" x2="0" y2="1">
+							<stop offset="0" stopColor="var(--gui-pet-rose-a, oklch(83% 0.05 40))" />
+							<stop offset="0.55" stopColor="var(--gui-pet-rose-b, oklch(72% 0.075 35))" />
+							<stop offset="1" stopColor="var(--gui-pet-rose-c, oklch(58% 0.07 32))" />
+						</linearGradient>
+					</>
+				) : null}
 				<radialGradient id={gradients.eye} cx="0.5" cy="0.3" r="0.78">
 					<stop offset="0" stopColor="#ffffff" />
 					<stop offset="0.45" stopColor="var(--gui-pet-face, #f4f6f9)" />
 					<stop offset="1" stopColor="color-mix(in oklab, var(--gui-pet-face, #f4f6f9) 82%, #8f96a3)" />
 				</radialGradient>
-				<radialGradient id={gradients.eyeErr} cx="0.5" cy="0.3" r="0.78">
-					<stop offset="0" stopColor="#ffd9d5" />
-					<stop offset="0.45" stopColor="var(--color-danger)" />
-					<stop offset="1" stopColor="color-mix(in oklab, var(--color-danger) 60%, #000)" />
-				</radialGradient>
-				{/* Bead glass (拼豆 mode): the preview's shared per-bead highlight —
-				 * liquid glass as bead material, not a second glass sheet. */}
-				<radialGradient id={gradients.beadGlass} cx="0.32" cy="0.28" r="0.72">
-					<stop offset="0" stopColor="#ffffff" stopOpacity="0.55" />
-					<stop offset="0.35" stopColor="#ffffff" stopOpacity="0.14" />
-					<stop offset="1" stopColor="#ffffff" stopOpacity="0" />
-				</radialGradient>
+				{still ? null : (
+					<radialGradient id={gradients.eyeErr} cx="0.5" cy="0.3" r="0.78">
+						<stop offset="0" stopColor="#ffd9d5" />
+						<stop offset="0.45" stopColor="var(--color-danger)" />
+						<stop offset="1" stopColor="color-mix(in oklab, var(--color-danger) 60%, #000)" />
+					</radialGradient>
+				)}
+				{beadOn ? (
+					<radialGradient id={gradients.beadGlass} cx="0.32" cy="0.28" r="0.72">
+						<stop offset="0" stopColor="#ffffff" stopOpacity="0.55" />
+						<stop offset="0.35" stopColor="#ffffff" stopOpacity="0.14" />
+						<stop offset="1" stopColor="#ffffff" stopOpacity="0" />
+					</radialGradient>
+				) : null}
 			</defs>
 			<g className="gui-pet-svg__body">
 				{/* The rig. Orb-local coordinates; shifted into the padded view

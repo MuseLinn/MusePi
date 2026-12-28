@@ -4916,19 +4916,17 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		const isTail = isAssistantMessage && absIdx === lastAssistantIdx;
 		const streamingLast = working && isTail && lastAssistantInRound;
 		const roundTimerKey = isAssistantMessage ? roundTimerKeys.get(absIdx) : undefined;
-		const firstTurnStart = turnUnits[0]?.startIdx ?? entries.length;
-		const preTurnDuration =
+		const persistedDuration =
 			entry.type === "message" &&
 			entry.message.role === "assistant" &&
 			usageHere &&
-			absIdx < firstTurnStart &&
 			typeof entry.message.duration === "number"
 				? entry.message.duration
 				: undefined;
 		const roundDuration =
 			(roundTimerKey !== undefined ? roundDurations?.get(roundTimerKey) : undefined) ??
 			(isAssistantMessage ? roundDurations?.get(entry.message.timestamp) : undefined) ??
-			preTurnDuration;
+			persistedDuration;
 		// 隐藏工具活动 hides the process EXCEPT (a) behind an expanded
 		// 活动 row — asking to expand it outranks the setting — and
 		// (b) during the live round, where the activity is the point.
