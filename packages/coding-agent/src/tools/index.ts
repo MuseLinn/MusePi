@@ -409,7 +409,9 @@ export async function createTools(session: ToolSession, toolNames?: string[]): P
 		if (name === "browser" || name === "browser_handoff" || name === "request_one_time_code") {
 			if (!session.settings.get("browser.enabled")) return false;
 			const mainSessionMode = session.settings.get("browser.mainSessionMode") ?? "subagent-only";
-			if (mainSessionMode === "subagent-only" && requestedTools === undefined) {
+			// Bot-lane sessions (including background helpers) disable `task` via BOT_DENIED_TOOL_NAMES
+			// and cannot delegate to the workbench `browser` subagent, so keep direct browser tools available.
+			if (mainSessionMode === "subagent-only" && requestedTools === undefined && session.botLane !== true) {
 				return false;
 			}
 			return true;

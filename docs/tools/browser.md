@@ -94,7 +94,7 @@ The tool returns one result per call; no streaming partial output is emitted fro
 ## Settings
 Browser runtime preferences live in the daemon settings and are pushed to the desktop shell by the pane:
 
-- `browser.mainSessionMode` — `"subagent-only"` (default, hides `browser`, `browser_handoff`, and `request_one_time_code` in the main session so web tasks delegate to the isolated `browser` subagent) | `"allow-all"` (exposes browser tools directly in the main session too). Sandboxed subagents without host shell/file/eval tools run `action: "run"` in a restricted `JsRuntime` with host filesystem, env, module, and tool prelude helpers disabled.
+- `browser.mainSessionMode` — `"subagent-only"` (default, hides `browser`, `browser_handoff`, and `request_one_time_code` in workbench sessions and generic subagents without an explicit tool list so web tasks delegate to the isolated `browser` subagent; bot-lane sessions and their background helpers keep direct browser tools because `task` is disabled there) | `"allow-all"` (exposes browser tools directly in workbench sessions too). Sandboxed subagents without host shell/file/eval tools and bot-lane sessions run `action: "run"` in a restricted `JsRuntime` with host filesystem, env, module, and tool prelude helpers disabled.
 - `browser.agentControl` — allow the agent to drive the built-in browser at all.
 - `browser.searchEngine` — `google` | `bing` | `duckduckgo` | `baidu`, used when address-bar input is not a URL.
 - `browser.zoom` — default page zoom for tabs without an explicit per-tab override.

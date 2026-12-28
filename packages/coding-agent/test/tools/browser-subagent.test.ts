@@ -106,7 +106,32 @@ describe("bundled browser subagent", () => {
 		expect(subagentTools.map(tool => tool.name)).toEqual([]);
 	});
 
-	it("restricts host access only for sandboxed subagents without shell/file/eval tools", () => {
+	it("keeps direct browser tools available in bot-lane chats and background helpers under subagent-only", async () => {
+		const settings = Settings.isolated({ "autolearn.enabled": false, "browser.enabled": true });
+		expect(settings.get("browser.mainSessionMode")).toBe("subagent-only");
+
+		const botSession = createTestSession({ settings, taskDepth: 0, botLane: true, botId: "bot-1" });
+		const botTools = await createTools(botSession);
+		const botNames = botTools.map(tool => tool.name);
+		expect(botSession.toolRegistry?.has("browser")).toBe(true);
+		expect(botNames).toContain("browser_handoff");
+		expect(botNames).toContain("request_one_time_code");
+
+		const helperSession = createTestSession({
+			settings,
+			taskDepth: 0,
+			botLane: true,
+			botId: "bot-1",
+			helperSession: true,
+		});
+		const helperTools = await createTools(helperSession);
+		const helperNames = helperTools.map(tool => tool.name);
+		expect(helperSession.toolRegistry?.has("browser")).toBe(true);
+		expect(helperNames).toContain("browser_handoff");
+		expect(helperNames).toContain("request_one_time_code");
+	});
+
+	it("restricts host access for sandboxed browser subagents and bot-lane sessions", () => {
 		const mainSession = createTestSession({
 			taskDepth: 0,
 			isToolActive: name => name === "browser",
@@ -125,6 +150,23 @@ describe("bundled browser subagent", () => {
 				name === "browser" || name === "browser_handoff" || name === "request_one_time_code" || name === "yield",
 		});
 		expect(shouldRestrictBrowserHostAccess(browserSubagent)).toBe(true);
+
+		const botSession = createTestSession({
+			taskDepth: 0,
+			botLane: true,
+			botId: "bot-1",
+			isToolActive: name => name === "browser" || name === "bash",
+		});
+		expect(shouldRestrictBrowserHostAccess(botSession)).toBe(true);
+
+		const botHelperSession = createTestSession({
+			taskDepth: 0,
+			botLane: true,
+			botId: "bot-1",
+			helperSession: true,
+			isToolActive: name => name === "browser" || name === "bash",
+		});
+		expect(shouldRestrictBrowserHostAccess(botHelperSession)).toBe(true);
 	});
 
 	it("blocks host filesystem, env, module, and tool prelude helpers in restricted JsRuntime", async () => {

@@ -617,12 +617,15 @@ async function acquireCmuxTab(
 
 /**
  * Subagents without host shell/file/eval tools (such as the bundled `browser`
- * subagent) run `browser(action: "run")` in a restricted `JsRuntime` so
+ * subagent) and bot-lane sessions (whose host tools are governed by per-bot
+ * approval presets) run `browser(action: "run")` in a restricted `JsRuntime` so
  * untrusted webpage content cannot pivot into host filesystem, env, or tool
  * prelude helpers.
  */
 export function shouldRestrictBrowserHostAccess(session: ToolSession | undefined): boolean {
-	if (!session || (session.taskDepth ?? 0) <= 0) return false;
+	if (!session) return false;
+	if (session.botLane === true) return true;
+	if ((session.taskDepth ?? 0) <= 0) return false;
 	if (typeof session.isToolActive !== "function") return false;
 	return (
 		!session.isToolActive("bash") &&
