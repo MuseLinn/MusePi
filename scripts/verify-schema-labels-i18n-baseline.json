@@ -1,6 +1,6 @@
 {
 	"note": "Schema label/description strings that have no translation YET. Only shrink this list: a new entry means a new setting shipped untranslated.",
-	"count": 198,
+	"count": 200,
 	"pairs": [
 		"client-locale (GUI)\u00000",
 		"client-locale (GUI)\u00000 KB",
@@ -185,10 +185,12 @@
 		"coding-agent (TUI)\u0000Pi",
 		"coding-agent (TUI)\u0000Powerline",
 		"coding-agent (TUI)\u0000Qwen3",
+		"coding-agent (TUI)\u0000Report agent run state, current activity, blocked prompts, and running background jobs to terminals that support the OSC 7501 Program Status Protocol",
 		"coding-agent (TUI)\u0000Shell",
 		"coding-agent (TUI)\u0000Silver 16, CJK",
 		"coding-agent (TUI)\u0000TTSR",
 		"coding-agent (TUI)\u0000Tailscale Serve",
+		"coding-agent (TUI)\u0000Terminal Program Status (OSC 7501)",
 		"coding-agent (TUI)\u0000Top K",
 		"coding-agent (TUI)\u0000Top P",
 		"coding-agent (TUI)\u0000Trafilatura",

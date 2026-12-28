@@ -412,19 +412,20 @@ describe("session-row-state & sidebar-pending-layer (headless, zero React)", () 
 		clearSidebarPendingWrites();
 		const op1 = beginSidebarPendingWrite("s1", { label: "Renamed", unread: false }, 1_000);
 		const op2 = beginSidebarPendingWrite("s1", { pinned: true }, 1_000);
-		expect(applySidebarPendingOverlay("s1", { label: "Old", unread: true, pinned: false }, 2_000)).toEqual({
+		const oldRow: { label: string; unread: boolean; pinned: boolean } = { label: "Old", unread: true, pinned: false };
+		expect(applySidebarPendingOverlay("s1", oldRow, 2_000)).toEqual({
 			label: "Renamed",
 			unread: false,
 			pinned: true,
 		});
 		// Expired past 10s TTL reverts cleanly to server truth.
-		expect(applySidebarPendingOverlay("s1", { label: "Old", unread: true, pinned: false }, 20_000)).toEqual({
+		expect(applySidebarPendingOverlay("s1", oldRow, 20_000)).toEqual({
 			label: "Old",
 			unread: true,
 			pinned: false,
 		});
 		settleSidebarPendingWrite(op1);
-		expect(applySidebarPendingOverlay("s1", { label: "Old", unread: true, pinned: false }, 2_000)).toEqual({
+		expect(applySidebarPendingOverlay("s1", oldRow, 2_000)).toEqual({
 			label: "Old",
 			unread: true,
 			pinned: true,

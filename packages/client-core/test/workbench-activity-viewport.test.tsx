@@ -402,7 +402,10 @@ describe("Workbench chronological thinking and activity viewport", () => {
 		];
 		terminalEntries[3] = {
 			...terminalEntries[3]!,
-			message: { ...(terminalEntries[3] as { message: Record<string, unknown> }).message, stopReason: "error" },
+			message: {
+				...(terminalEntries[3] as unknown as { message: Record<string, unknown> }).message,
+				stopReason: "error",
+			},
 		} as unknown as SessionEntry;
 		const terminalFolds = buildRoundFolds(terminalEntries, false);
 

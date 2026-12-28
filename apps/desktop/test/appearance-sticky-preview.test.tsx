@@ -83,7 +83,7 @@ describe("AppearanceSettingsPage floating sticky preview", () => {
 
 		// Always mounted in DOM so appearing/disappearing never mutates scrollHeight.
 		const dock = host.querySelector<HTMLDivElement>(".gui-appearance-sticky-dock");
-		expect(dock).not.toBeNull();
+		expect(dock !== null).toBe(true);
 		expect(dock?.dataset.visible).toBe("false");
 		expect(dock?.classList.contains("gui-appearance-sticky-dock--visible")).toBe(false);
 		expect(dock?.getAttribute("aria-hidden")).toBe("true");
@@ -97,26 +97,26 @@ describe("AppearanceSettingsPage floating sticky preview", () => {
 
 		// Body is wrapped in @musepi/client-ui-primitives Reveal (.gui-collapse) instead of bare conditional mount.
 		const reveal = dock?.querySelector<HTMLDivElement>(".gui-appearance-sticky-reveal.gui-collapse");
-		expect(reveal).not.toBeNull();
+		expect(reveal !== null).toBe(true);
 		expect(reveal?.classList.contains("gui-collapse--open")).toBe(false);
-		expect(reveal?.querySelector(".gui-appearance-sticky-canvas")).not.toBeNull();
+		expect(reveal?.querySelector(".gui-appearance-sticky-canvas") != null).toBe(true);
 
 		// Clicking expand toggles Reveal open on the same node.
 		const toggleBtn = dock?.querySelector<HTMLButtonElement>("button[aria-expanded]");
-		expect(toggleBtn).not.toBeNull();
+		expect(toggleBtn !== null).toBe(true);
 		expect(toggleBtn?.getAttribute("aria-expanded")).toBe("false");
 
 		act(() => toggleBtn?.click());
 		expect(toggleBtn?.getAttribute("aria-expanded")).toBe("true");
 		expect(reveal?.classList.contains("gui-collapse--open")).toBe(true);
-		expect(dock?.querySelector(".gui-appearance-sticky-preview--collapsed")).toBeNull();
+		expect(dock?.querySelector(".gui-appearance-sticky-preview--collapsed") == null).toBe(true);
 
 		// Clicking collapse folds Reveal back while keeping the canvas node mounted for smooth exit animation.
 		act(() => toggleBtn?.click());
 		expect(toggleBtn?.getAttribute("aria-expanded")).toBe("false");
 		expect(reveal?.classList.contains("gui-collapse--open")).toBe(false);
-		expect(reveal?.querySelector(".gui-appearance-sticky-canvas")).not.toBeNull();
-		expect(dock?.querySelector(".gui-appearance-sticky-preview--collapsed")).not.toBeNull();
+		expect(reveal?.querySelector(".gui-appearance-sticky-canvas") != null).toBe(true);
+		expect(dock?.querySelector(".gui-appearance-sticky-preview--collapsed") != null).toBe(true);
 
 		// Scrolling hero back into view hides the dock without unmounting it.
 		fireHeroIntersection(true);
@@ -131,7 +131,7 @@ describe("AppearanceSettingsPage floating sticky preview", () => {
 		const css = fs.readFileSync(cssPath, "utf8");
 
 		const dockMatch = css.match(/\.gui-appearance-sticky-dock\s*\{([^}]*)\}/);
-		expect(dockMatch).not.toBeNull();
+		expect(dockMatch !== null).toBe(true);
 		const dockBody = dockMatch?.[1] ?? "";
 		expect(dockBody).toContain("position: sticky;");
 		expect(dockBody).toContain("height: 0;");
@@ -145,7 +145,7 @@ describe("AppearanceSettingsPage floating sticky preview", () => {
 		// Collapsed radius must stay bounded (--radius-3xl) instead of --radius-full (9999px)
 		// so mid-collapse height does not clip the card into a giant oval.
 		const collapsedMatch = css.match(/\.gui-appearance-sticky-preview--collapsed\s*\{([^}]*)\}/);
-		expect(collapsedMatch).not.toBeNull();
+		expect(collapsedMatch !== null).toBe(true);
 		const collapsedBody = collapsedMatch?.[1] ?? "";
 		expect(collapsedBody).toContain("border-radius: var(--radius-3xl);");
 		expect(collapsedBody).not.toContain("--radius-full");

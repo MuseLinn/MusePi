@@ -187,7 +187,7 @@ describe("file workspace roots", () => {
 		expect((firstRead?.params as { path?: string } | undefined)?.path).toBe(
 			"D:/Projects/Agents/MusePi/apps/desktop/scripts/gui-probe-scenarios/model-menu-thinking-ladder.tsx",
 		);
-		expect(container.querySelector(".gui-filepane-preview")).not.toBeNull();
+		expect(container.querySelector(".gui-filepane-preview") !== null).toBe(true);
 
 		calls.length = 0;
 		await act(async () =>
@@ -198,6 +198,6 @@ describe("file workspace roots", () => {
 		expect((externalRead?.params as { path?: string } | undefined)?.path).toBe(
 			"C:/Users/universe/.musepi/agent/models.yml",
 		);
-		expect(container.querySelector(".gui-filepane-preview")).not.toBeNull();
+		expect(container.querySelector(".gui-filepane-preview") !== null).toBe(true);
 	});
 });

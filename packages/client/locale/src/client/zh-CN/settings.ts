@@ -4335,6 +4335,8 @@ export const settings = {
 	"Show terminal cursor for IME support": "显示终端光标以支持 IME",
 	"Show the agent run state in the terminal title's separator — an animated spinner while working (a static ':' on Windows), '>' when it's your turn, '!' when the agent is waiting on you":
 		"在终端标题分隔符中显示代理运行状态——工作中为动画旋转（Windows 为静态 ':'），轮到你是 '>'，代理在等你时是 '!'",
+	"Report agent run state, current activity, blocked prompts, and running background jobs to terminals that support the OSC 7501 Program Status Protocol":
+		"向支持 OSC 7501 程序状态协议的终端报告运行状态、当前活动、阻塞提示与正在运行的后台任务",
 	"Show the full animated setup splash on normal interactive startup without rerunning setup. Quiet Startup still suppresses it.":
 		"常规交互启动时播放完整动画启动页而不重跑引导。安静启动仍会跳过它。",
 	"Show the recent release notes in full": "完整显示最近的版本说明",
@@ -4485,6 +4487,7 @@ export const settings = {
 	"TTSR Repeat Mode": "TTSR 重复模式",
 	Temperature: "温度",
 	"Terminal Hyperlinks": "终端超链接",
+	"Terminal Program Status (OSC 7501)": "终端程序状态（OSC 7501）",
 	"Terminal Title Run State": "终端标题运行状态",
 	"Terse, evidence-first engineer; dense, action-oriented replies": "简洁、证据优先的工程师；紧凑、面向行动的回复",
 	"Text Verbosity": "文字详细程度",

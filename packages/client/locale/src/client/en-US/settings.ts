@@ -4536,6 +4536,8 @@ export const settings = {
 	"Show per-turn token usage on assistant messages": "Show per-turn token usage on assistant messages",
 	"Show release and change counts with a /changelog hint": "Show release and change counts with a /changelog hint",
 	"Show terminal cursor for IME support": "Show terminal cursor for IME support",
+	"Report agent run state, current activity, blocked prompts, and running background jobs to terminals that support the OSC 7501 Program Status Protocol":
+		"Report agent run state, current activity, blocked prompts, and running background jobs to terminals that support the OSC 7501 Program Status Protocol",
 	"Show the agent run state in the terminal title's separator — an animated spinner while working (a static ':' on Windows), '>' when it's your turn, '!' when the agent is waiting on you":
 		"Show the agent run state in the terminal title's separator — an animated spinner while working (a static ':' on Windows), '>' when it's your turn, '!' when the agent is waiting on you",
 	"Show the full animated setup splash on normal interactive startup without rerunning setup. Quiet Startup still suppresses it.":
@@ -4698,6 +4700,7 @@ export const settings = {
 	"TTSR Repeat Mode": "TTSR Repeat Mode",
 	Temperature: "Temperature",
 	"Terminal Hyperlinks": "Terminal Hyperlinks",
+	"Terminal Program Status (OSC 7501)": "Terminal Program Status (OSC 7501)",
 	"Terminal Title Run State": "Terminal Title Run State",
 	"Terse, evidence-first engineer; dense, action-oriented replies":
 		"Terse, evidence-first engineer; dense, action-oriented replies",

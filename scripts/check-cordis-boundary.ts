@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Cordis boundary & Context isolation gate (ADR 0001 + dsh isolation pattern):
+ * Cordis boundary & Context isolation gate (ADR 0001):
  *
  * 1. Core domain & wire packages (`agent`, `ai`, `wire`, `collab-proto`, `sdk`,
  *    `catalog`) and all client packages (`client-core`, `packages/client/*`)
@@ -135,7 +135,7 @@ export function extractCordisViolations(file: string, source: string): CordisVio
 }
 
 /** Scan every guarded package under `root`. */
-export function findCordisViolations(root: string = DEFAULT_ROOT): {
+function findCordisViolations(root: string = DEFAULT_ROOT): {
 	guardedCount: number;
 	violations: CordisViolation[];
 } {

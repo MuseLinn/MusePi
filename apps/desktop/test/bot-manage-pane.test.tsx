@@ -207,7 +207,7 @@ describe("BotManagePane", () => {
 		expect(avatar === null).toBe(false);
 		await act(async () => avatar?.click());
 		await flush(4);
-		expect(document.querySelector("[data-bot-look]")).toBeNull();
+		expect(document.querySelector("[data-bot-look]") === null).toBe(true);
 		// The dedicated edit pencil button opens the appearance popover.
 		const editBtn = container.querySelector<HTMLButtonElement>("[data-bot-look-edit]");
 		expect(editBtn === null).toBe(false);

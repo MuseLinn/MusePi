@@ -282,7 +282,7 @@ describe("Wave-27: ARM64 UML 6.18 runtime constants & NAPI bridge contract", () 
 		const startRes = mod.startBuiltinVm("/sandbox/files", 3113, 1024, 2);
 		expect(startRes.ok).toBe(true);
 		expect(startRes.running).toBe(true);
-		expect(startedConfig).toEqual({
+		expect(startedConfig as unknown as Record<string, unknown>).toEqual({
 			diskPath,
 			cacheDir: `${umlDir}/cache`,
 			managementDir: `${umlDir}/mgmt`,
@@ -338,7 +338,7 @@ describe("Wave-27: ARM64 UML 6.18 runtime constants & NAPI bridge contract", () 
 			},
 		});
 		expect(okLaunch).toBe(true);
-		expect(launchedWant).toEqual({
+		expect(launchedWant as unknown as Record<string, unknown>).toEqual({
 			bundleName: "com.huawei.hmos.hishell",
 			abilityName: "EntryAbility",
 		});

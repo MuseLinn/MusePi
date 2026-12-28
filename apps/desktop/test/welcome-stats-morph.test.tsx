@@ -69,14 +69,14 @@ describe("WelcomeStatsCard shared-surface bidirectional pill <-> card morph", ()
 			);
 
 			const surface = host.querySelector<HTMLDivElement>(".gui-welcome-stats-surface");
-			expect(surface).not.toBeNull();
+			expect(surface !== null).toBe(true);
 			expect(surface?.classList.contains("gui-liquid-glass")).toBe(true);
 			expect(surface?.dataset.mode).toBe("compact");
 			stubSurfaceGeometry(surface!);
 
 			// Expand: pill -> card on the SAME surface node, pinning initial width/height/radius for spring morph.
 			const pillBtn = host.querySelector<HTMLButtonElement>(".gui-welcome-stats-pill");
-			expect(pillBtn).not.toBeNull();
+			expect(pillBtn !== null).toBe(true);
 			act(() => pillBtn?.click());
 
 			const surfaceAfterExpand = host.querySelector<HTMLDivElement>(".gui-welcome-stats-surface");
@@ -92,7 +92,7 @@ describe("WelcomeStatsCard shared-surface bidirectional pill <-> card morph", ()
 
 			// Collapse: card -> pill on the SAME surface node, contracting smoothly instead of unmounting the card shell.
 			const collapseBtn = host.querySelector<HTMLButtonElement>(".gui-welcome-stats__collapse");
-			expect(collapseBtn).not.toBeNull();
+			expect(collapseBtn !== null).toBe(true);
 			act(() => collapseBtn?.click());
 
 			const surfaceAfterCollapse = host.querySelector<HTMLDivElement>(".gui-welcome-stats-surface");

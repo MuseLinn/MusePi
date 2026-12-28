@@ -1,11 +1,12 @@
 import { describe, expect, it } from "bun:test";
-import type { Agent, AgentMessage, AgentTurnEndContext } from "@musepi/pi-agent-core";
+import { type Agent, type AgentMessage, type AgentTurnEndContext, ThinkingLevel } from "@musepi/pi-agent-core";
 import type { AssistantMessage, Model, StopReason, ToolResultMessage } from "@musepi/pi-ai";
+import { buildModel } from "@musepi/pi-catalog/build";
 import { isPrewalkInternalMessage, PrewalkCoordinator, type PrewalkCoordinatorHost } from "../src/session/prewalk";
 import type { ConfiguredThinkingLevel } from "../src/thinking";
 
 function makeModel(provider: string, id: string, name: string): Model {
-	return {
+	return buildModel({
 		id,
 		name,
 		provider,
@@ -16,7 +17,7 @@ function makeModel(provider: string, id: string, name: string): Model {
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 		contextWindow: 128_000,
 		maxTokens: 8_192,
-	};
+	});
 }
 
 function makeAssistantMessage(options: { text?: string; stopReason?: StopReason } = {}): AssistantMessage {
@@ -54,7 +55,11 @@ function makeToolResult(
 	};
 }
 
-function createHarness(initialPlanner: Model, executor: Model, plannerLevel: ConfiguredThinkingLevel = "high") {
+function createHarness(
+	initialPlanner: Model,
+	executor: Model,
+	plannerLevel: ConfiguredThinkingLevel = ThinkingLevel.High,
+) {
 	let activeModel: Model = initialPlanner;
 	let activeLevel: ConfiguredThinkingLevel | undefined = plannerLevel;
 	let activeTools = ["read", "grep", "bash", "edit", "write", "ast_edit", "todo"];
@@ -63,8 +68,9 @@ function createHarness(initialPlanner: Model, executor: Model, plannerLevel: Con
 	const notices: string[] = [];
 	const switches: Array<{ model: string; level?: ConfiguredThinkingLevel }> = [];
 
+	const agentState = { messages: [] as AgentMessage[] };
 	const agent = {
-		state: { messages: [] as AgentMessage[] },
+		state: agentState,
 		steer(msg: AgentMessage) {
 			steered.push(msg);
 			steeringQueue.push(msg);
@@ -79,7 +85,7 @@ function createHarness(initialPlanner: Model, executor: Model, plannerLevel: Con
 			steeringQueue = [...nextSteering];
 		},
 		replaceMessages(next: AgentMessage[]) {
-			this.state.messages = next;
+			agentState.messages = next;
 		},
 	} as unknown as Agent;
 
@@ -109,7 +115,7 @@ function createHarness(initialPlanner: Model, executor: Model, plannerLevel: Con
 	};
 
 	const coordinator = new PrewalkCoordinator(host, {
-		prewalk: { target: executor, thinkingLevel: "low", mode: "orchestrator" },
+		prewalk: { target: executor, thinkingLevel: ThinkingLevel.Low, mode: "orchestrator" },
 	});
 
 	const turn = (
@@ -118,6 +124,7 @@ function createHarness(initialPlanner: Model, executor: Model, plannerLevel: Con
 	): AgentTurnEndContext => ({
 		message: makeAssistantMessage(options),
 		toolResults,
+		willContinue: false,
 	});
 
 	return {
@@ -191,7 +198,7 @@ describe("PrewalkCoordinator Antigravity Orchestrator & recovery", () => {
 		);
 		expect(h.coordinator.phase).toBe("executor");
 		expect(h.getActiveModel().id).toBe("deepseek-flash");
-		expect(h.getActiveLevel()).toBe("low");
+		expect(h.getActiveLevel()).toBe(ThinkingLevel.Low);
 		expect(h.coordinator.isReadOnlyLocked).toBe(false);
 		expect(h.getActiveTools()).toContain("edit");
 		expect(h.steered.some(m => "customType" in m && m.customType === "prewalk-executor-handoff")).toBe(true);
@@ -205,7 +212,7 @@ describe("PrewalkCoordinator Antigravity Orchestrator & recovery", () => {
 		);
 		expect(h.coordinator.phase).toBe("planner");
 		expect(h.getActiveModel().id).toBe("claude-opus");
-		expect(h.getActiveLevel()).toBe("high");
+		expect(h.getActiveLevel()).toBe(ThinkingLevel.High);
 		expect(h.coordinator.isReadOnlyLocked).toBe(true);
 		expect(h.getActiveTools()).not.toContain("edit");
 		expect(h.steered.some(m => "customType" in m && m.customType === "prewalk-replan")).toBe(true);
@@ -278,7 +285,7 @@ describe("PrewalkCoordinator Antigravity Orchestrator & recovery", () => {
 		await h.coordinator.onAbort();
 		expect(h.coordinator.phase).toBe("planner");
 		expect(h.getActiveModel().id).toBe("claude-opus");
-		expect(h.getActiveLevel()).toBe("high");
+		expect(h.getActiveLevel()).toBe(ThinkingLevel.High);
 		expect(h.coordinator.isReadOnlyLocked).toBe(false);
 		expect(h.getActiveTools()).toContain("edit");
 		expect(h.coordinator.state).toBeDefined();
@@ -311,8 +318,8 @@ describe("PrewalkCoordinator Antigravity Orchestrator & recovery", () => {
 		expect(h.coordinator.phase).toBe("executor");
 
 		// User manually switches model mid-execution (mirrors AgentSession.setModel)
-		h.setActiveModel(manualModel, "medium");
-		await h.coordinator.onManualModelChange(manualModel, "medium");
+		h.setActiveModel(manualModel, ThinkingLevel.Medium);
+		await h.coordinator.onManualModelChange(manualModel, ThinkingLevel.Medium);
 		expect(h.coordinator.phase).toBe("planner");
 		expect(h.coordinator.isReadOnlyLocked).toBe(false);
 
@@ -321,8 +328,8 @@ describe("PrewalkCoordinator Antigravity Orchestrator & recovery", () => {
 		expect(h.getActiveModel().id).toBe("gemini-pro");
 
 		// Manual thinking change updates saved Planner level
-		h.setActiveModel(manualModel, "max");
-		h.coordinator.onManualThinkingLevelChange("max");
+		h.setActiveModel(manualModel, ThinkingLevel.Max);
+		h.coordinator.onManualThinkingLevelChange(ThinkingLevel.Max);
 		// Disarm while read-only locked restores full tools cleanly
 		await h.coordinator.prepareTurnForPrompt();
 		expect(h.coordinator.isReadOnlyLocked).toBe(true);

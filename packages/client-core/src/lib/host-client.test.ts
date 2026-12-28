@@ -409,7 +409,7 @@ describe("HostClient", () => {
 			if (method === "session.bashCommand") {
 				return { command: "uname -a", exitCode: 0, output: "Linux openEuler 6.6.0 aarch64" };
 			}
-			return defaultHandler()(method);
+			return defaultHandler()(method, params);
 		});
 		await onceSnapshot(client, s => s.phase === "live");
 
