@@ -118,6 +118,8 @@ export class CodexDriver {
 	#threadId: string | undefined;
 	#turnId: string | undefined;
 	#pendingTurnId: string | undefined;
+	/** Active turn id per child subagent thread so `cancelSubagent` can target `turn/interrupt`. */
+	readonly #childTurns = new Map<string, string>();
 	#stderrTail = "";
 	#nextId = 1;
 	#buffer = "";
@@ -386,6 +388,23 @@ export class CodexDriver {
 		}
 	}
 
+	/** Interrupt a single Codex child subagent thread via `turn/interrupt` without stopping the parent thread. */
+	async cancelSubagent(externalId: string): Promise<boolean> {
+		const childThreadId = externalId.trim();
+		if (!childThreadId || childThreadId === this.#threadId || this.#closed) return false;
+		const turnId = this.#childTurns.get(childThreadId);
+		try {
+			await this.#request("turn/interrupt", {
+				threadId: childThreadId,
+				...(turnId ? { turnId } : {}),
+			});
+			this.#childTurns.delete(childThreadId);
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
 	/** Terminate the process and settle everything pending. Never throws. */
 	async dispose(): Promise<void> {
 		const proc = this.#proc;
@@ -621,6 +640,17 @@ export class CodexDriver {
 	}
 
 	#handleChildThreadNotification(childThreadId: string, method: string, params: Record<string, unknown>): void {
+		if (method === "turn/started") {
+			const turn = asRecord(params.turn);
+			if (typeof turn?.id === "string" && turn.id) {
+				this.#childTurns.set(childThreadId, turn.id);
+			}
+			return;
+		}
+		if (method === "item/started" || method === "item/completed") {
+			const turnId = typeof params.turnId === "string" ? params.turnId : undefined;
+			if (turnId) this.#childTurns.set(childThreadId, turnId);
+		}
 		if (method === "item/completed") {
 			const item = asRecord(params.item);
 			if (!item) return;
@@ -663,6 +693,7 @@ export class CodexDriver {
 			return;
 		}
 		if (method === "turn/completed") {
+			this.#childTurns.delete(childThreadId);
 			const turn = asRecord(params.turn);
 			const status = mapCodexSubagentStatus(turn?.status);
 			if (status) {

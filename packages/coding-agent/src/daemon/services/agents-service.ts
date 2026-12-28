@@ -12,6 +12,11 @@
  */
 
 import * as fs from "node:fs";
+import {
+	cancelExternalSubagent,
+	getExternalSubagentStatus,
+	listRunningExternalSubagents,
+} from "../../local-agents/provider";
 import { USER_INTERRUPT_LABEL } from "../../session/messages";
 import type { DaemonSessionHost } from "../session-host";
 import { isSubagentTranscriptOf, resolveSubagentTranscript, transcriptAgentId } from "../subagent-transcripts";
@@ -67,18 +72,29 @@ export class AgentsService implements DaemonService {
 	 *  roster, trimmed to display-safe fields. */
 	async list(): Promise<{ agents: Record<string, unknown>[] }> {
 		const { AgentRegistry } = await import("../../registry/agent-registry");
-		return {
-			agents: AgentRegistry.global()
-				.list()
-				.map(ref => ({
-					id: ref.id,
-					displayName: ref.displayName,
-					kind: ref.kind,
-					parentId: ref.parentId ?? null,
-					status: ref.status,
-					activity: ref.activity ?? null,
-				})),
-		};
+		const registryAgents = AgentRegistry.global()
+			.list()
+			.map(ref => ({
+				id: ref.id,
+				displayName: ref.displayName,
+				kind: ref.kind,
+				parentId: ref.parentId ?? null,
+				status: ref.status,
+				activity: ref.activity ?? null,
+			}));
+		const seen = new Set(registryAgents.map(agent => agent.id));
+		for (const ext of listRunningExternalSubagents()) {
+			if (seen.has(ext.id)) continue;
+			registryAgents.push({
+				id: ext.id,
+				displayName: ext.displayName,
+				kind: "sub",
+				parentId: ext.parentSessionId ?? null,
+				status: ext.status,
+				activity: ext.activity ?? null,
+			});
+		}
+		return { agents: registryAgents };
 	}
 
 	/** One session's subagent roster, derived from the disk rows that live in
@@ -106,24 +122,25 @@ export class AgentsService implements DaemonService {
 			const file = row.sessionFile as string;
 			const id = transcriptAgentId(file);
 			const ref = registry.get(id);
+			const ext = ref ? undefined : getExternalSubagentStatus(id);
 			// 三个 id 各有用途:agent id 寻址实时会话,子会话 id 打开会话,
 			// agent 定义名(`session_init.agent`)只做类型标签。主名必须是实例:
 			// 同类型的多个 spawn 共用定义名,拿它当 displayName 会让整列撞名。
-			const agentName = ref?.history?.agent ?? row.agentName;
-			const displayName = ref?.displayName ?? row.title ?? id;
+			const agentName = ref?.history?.agent ?? ext?.agent ?? row.agentName;
+			const displayName = ref?.displayName ?? ext?.displayName ?? row.title ?? id;
 			return {
 				id,
 				sessionId: row.sessionId,
 				displayName,
 				agentName: agentName ?? null,
 				kind: "sub" as const,
-				/** 注册表有 ref 时用实时状态;没有(一次性子代理已结束、daemon
+				/** 注册表有 ref 或外部子代理仍在运行时呈真实状态;没有(一次性子代理已结束、daemon
 				 *  重启)按 idle 呈现——磁盘行不可 revive,不能画成 parked 让
 				 *  用户点一个必然失败的按钮。 */
-				status: ref?.status ?? ("idle" as const),
+				status: ref?.status ?? ext?.status ?? ("idle" as const),
 				/** 名册第二行:实时 activity,否则子会话标题(即分配任务)。 */
-				activity: ref?.activity ?? row.title ?? null,
-				lastActivity: ref?.lastActivity ?? row.updatedAt,
+				activity: ref?.activity ?? ext?.activity ?? row.title ?? null,
+				lastActivity: ref?.lastActivity ?? ext?.lastActivity ?? row.updatedAt,
 				hasSessionFile: true,
 			};
 		});
@@ -138,7 +155,13 @@ export class AgentsService implements DaemonService {
 		const id = typeof params.agentId === "string" ? params.agentId : "";
 		if (!id) throw new Error("agents.kill: missing agentId");
 		const ref = AgentRegistry.global().get(id);
-		if (!ref) return { ok: false, error: `agent ${id} not found` };
+		if (!ref) {
+			const external = await cancelExternalSubagent(id);
+			if (external.handled) {
+				return external.ok ? { ok: true } : { ok: false, error: external.error ?? `failed to stop agent ${id}` };
+			}
+			return { ok: false, error: `agent ${id} not found` };
+		}
 		if (ref.status === "running" && ref.session) {
 			await ref.session.abort({ reason: USER_INTERRUPT_LABEL });
 		}

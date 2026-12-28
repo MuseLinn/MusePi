@@ -11,6 +11,7 @@ const mode = process.env.MOCK_CLAUDE_MODE || "normal";
 const sessionId = "session-mock-1";
 let greeted = false;
 let approvalWaiter = null;
+let stopTaskWaiter = null;
 
 // 真 claude 启动即发 system/init（不等首条输入）。
 emit({ type: "system", subtype: "init", session_id: sessionId, tools: [] });
@@ -139,6 +140,44 @@ async function runTurn() {
 			},
 		});
 	}
+	if (process.env.MOCK_CLAUDE_SUBAGENT_HANG === "1") {
+		emit({
+			type: "assistant",
+			session_id: sessionId,
+			parent_tool_use_id: null,
+			message: {
+				role: "assistant",
+				model: "mock-model",
+				content: [
+					{
+						type: "tool_use",
+						id: "task-call-hang",
+						name: "Task",
+						input: { subagent_type: "Explore", description: "Long scan", prompt: "Wait for stop_task" },
+					},
+				],
+			},
+		});
+		const stoppedTaskId = await new Promise(resolve => {
+			stopTaskWaiter = resolve;
+		});
+		emit({
+			type: "user",
+			session_id: sessionId,
+			parent_tool_use_id: null,
+			message: {
+				role: "user",
+				content: [
+					{
+						type: "tool_result",
+						tool_use_id: "task-call-hang",
+						content: `stopped:${stoppedTaskId}`,
+						is_error: true,
+					},
+				],
+			},
+		});
+	}
 	const usageExtra =
 		process.env.MOCK_CLAUDE_USAGE === "1"
 			? {
@@ -183,6 +222,10 @@ createInterface({ input: process.stdin }).on("line", line => {
 		const behavior = frame.response?.response?.behavior ?? "deny";
 		approvalWaiter?.(behavior);
 		approvalWaiter = null;
+	}
+	if (frame.type === "control_request" && frame.request?.subtype === "stop_task") {
+		stopTaskWaiter?.(frame.request?.task_id ?? "");
+		stopTaskWaiter = null;
 	}
 	if (frame.type === "control_request" && frame.request?.subtype === "interrupt") {
 		emit({ type: "result", subtype: "error_during_execution", session_id: sessionId, result: "", is_error: true });

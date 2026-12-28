@@ -2,11 +2,19 @@ import { afterEach, describe, expect, it } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { getCustomApi } from "@musepi/pi-ai/api-registry";
 import type { SessionUpdate } from "@musepi/pi-utils/acp";
+import { AgentsService } from "../../src/daemon/services/agents-service";
 import { readTranscriptSessionId, sessionProductDir } from "../../src/daemon/subagent-transcripts";
 import { extractAcpSubagentUpdates, resolveAcpDialect } from "../../src/local-agents/acp-dialect";
 import { ClaudeDriver } from "../../src/local-agents/claude-driver";
 import { CodexDriver } from "../../src/local-agents/codex-driver";
+import {
+	disposeLocalDrivers,
+	LOCAL_ACP_API,
+	localAgentModel,
+	registerLocalAcpDriver,
+} from "../../src/local-agents/provider";
 import { ExternalSubagentBridge, type LocalSubagentUpdate } from "../../src/local-agents/subagent-bridge";
 import { subagentParentIdOf } from "../../src/session/session-listing";
 import { readSubagentAgentName } from "../../src/session/subagent-agent-name";
@@ -38,6 +46,7 @@ function makeTempParentSessionFile(): { dir: string; parentFile: string; parentS
 }
 
 afterEach(async () => {
+	await disposeLocalDrivers().catch(() => {});
 	await driver?.dispose().catch(() => {});
 	driver = undefined;
 	await codexDriver?.dispose().catch(() => {});
@@ -233,6 +242,7 @@ describe("ACP dialect subagent extraction", () => {
 			{
 				kind: "spawn",
 				externalId: "grok-sub-1",
+				childSessionId: "grok-sub-1",
 				agent: "researcher",
 				task: "Audit ACP protocol",
 				description: "Audit ACP protocol",
@@ -381,5 +391,207 @@ describe("CodexDriver subagent routing", () => {
 		const childTranscript = bridge.getSessionFile("thread-child-99");
 		expect(childTranscript).toBeDefined();
 		expect(await readSubagentAgentName(childTranscript!)).toBe("codex-subagent");
+	});
+});
+
+describe("External subagent single-agent cancellation", () => {
+	it("ExternalSubagentBridge.cancelById forwards externalId and childSessionId and transitions state to aborted", async () => {
+		const { dir, parentFile, parentSessionId } = makeTempParentSessionFile();
+		const eventBus = new EventBus();
+		const lifecycles: SubagentLifecyclePayload[] = [];
+		eventBus.on(TASK_SUBAGENT_LIFECYCLE_CHANNEL, data => lifecycles.push(data as SubagentLifecyclePayload));
+
+		const canceled: Array<{ externalId: string; childSessionId?: string }> = [];
+		const bridge = new ExternalSubagentBridge({
+			eventBus,
+			sessionId: parentSessionId,
+			parentSessionFile: parentFile,
+			cwd: dir,
+			engineId: "grok",
+			textEmitThrottleMs: 0,
+			onCancelSubagent: async (externalId, options) => {
+				canceled.push({ externalId, childSessionId: options?.childSessionId });
+				return true;
+			},
+		});
+
+		bridge.apply({
+			kind: "spawn",
+			externalId: "grok-sub-42",
+			childSessionId: "grok-child-sess-42",
+			agent: "researcher",
+			description: "Inspect protocol",
+		});
+
+		const agentId = bridge.getAgentId("grok-sub-42");
+		expect(agentId).toBeDefined();
+		expect(bridge.hasAgent(agentId!)).toBe(true);
+		expect(bridge.listRunning().map(item => item.id)).toEqual([agentId!]);
+		expect(bridge.getSummary(agentId!)?.status).toBe("running");
+
+		const ok = await bridge.cancelById(agentId!);
+		expect(ok).toBe(true);
+		expect(canceled).toEqual([{ externalId: "grok-sub-42", childSessionId: "grok-child-sess-42" }]);
+		expect(bridge.listRunning()).toEqual([]);
+		expect(bridge.getSummary(agentId!)).toBeUndefined();
+		expect(lifecycles.map(item => item.status)).toEqual(["started", "aborted"]);
+	});
+
+	it("ClaudeDriver.cancelSubagent sends stop_task control_request without aborting the parent turn", async () => {
+		const subagentUpdates: LocalSubagentUpdate[] = [];
+		let resolveSpawned!: () => void;
+		const spawned = new Promise<void>(resolve => {
+			resolveSpawned = resolve;
+		});
+
+		driver = new ClaudeDriver(
+			{ id: "claude", command: process.execPath, args: [CLAUDE_FIXTURE], env: { MOCK_CLAUDE_SUBAGENT_HANG: "1" } },
+			{
+				onSubagentUpdate: update => {
+					subagentUpdates.push(update);
+					if (update.kind === "spawn" && update.externalId === "task-call-hang") resolveSpawned();
+				},
+			},
+		);
+
+		await driver.start();
+		const promptPromise = driver.prompt("run hang task");
+		await spawned;
+
+		const cancelled = await driver.cancelSubagent("task-call-hang");
+		expect(cancelled).toBe(true);
+
+		const result = await promptPromise;
+		expect(result.stopReason).toBe("stop");
+		expect(
+			subagentUpdates.some(u => u.kind === "finish" && u.externalId === "task-call-hang" && u.status === "failed"),
+		).toBe(true);
+	});
+
+	it("CodexDriver.cancelSubagent sends turn/interrupt for child thread without aborting the parent turn", async () => {
+		const parentUpdates: Array<Record<string, unknown>> = [];
+		const subagentUpdates: LocalSubagentUpdate[] = [];
+		let resolveSpawned!: () => void;
+		const spawned = new Promise<void>(resolve => {
+			resolveSpawned = resolve;
+		});
+
+		codexDriver = new CodexDriver(
+			{ id: "codex", command: process.execPath, args: [CODEX_FIXTURE], env: { MOCK_CODEX_SUBAGENT_HANG: "1" } },
+			{
+				onUpdate: update => parentUpdates.push(update as Record<string, unknown>),
+				onSubagentUpdate: update => {
+					subagentUpdates.push(update);
+					if (update.kind === "spawn" && update.externalId === "thread-child-hang") resolveSpawned();
+				},
+			},
+		);
+
+		await codexDriver.start();
+		const promptPromise = codexDriver.prompt("run hang child");
+		await spawned;
+		// Give the child turn/started notification a tick to populate #childTurns.
+		await Bun.sleep(25);
+
+		const cancelled = await codexDriver.cancelSubagent("thread-child-hang");
+		expect(cancelled).toBe(true);
+
+		const result = await promptPromise;
+		expect(result.stopReason).toBe("stop");
+		const parentTexts = parentUpdates
+			.map(u =>
+				(u.update as { sessionUpdate?: string; content?: { text?: string } })?.sessionUpdate ===
+				"agent_message_chunk"
+					? (u.update as { content?: { text?: string } })?.content?.text
+					: undefined,
+			)
+			.filter(Boolean)
+			.join("");
+		expect(parentTexts).toBe("parent-continued:thread-child-hang:child-turn-77");
+	});
+
+	it("AgentsService.kill and AgentsService.list route external subagent cancellation through provider.ts", async () => {
+		const { dir, parentFile, parentSessionId } = makeTempParentSessionFile();
+		const eventBus = new EventBus();
+		const canceled: Array<{ externalId: string; childSessionId?: string }> = [];
+		let releasePrompt!: () => void;
+		const promptGate = new Promise<void>(resolve => {
+			releasePrompt = resolve;
+		});
+
+		registerLocalAcpDriver({
+			sessionId: parentSessionId,
+			session: {} as never,
+			eventBus,
+			sessionFile: parentFile,
+			cwd: dir,
+			resolveKind: () => "acp",
+			resolveSpec: id => ({ id, command: "bun", args: [], cwd: dir }),
+			createDriver: (_spec, hooks) =>
+				({
+					sessionId: "acp-parent-1",
+					async start() {
+						return { sessionId: "acp-parent-1" };
+					},
+					async prompt() {
+						hooks.onSubagentUpdate?.({
+							kind: "spawn",
+							externalId: "ext-sub-9",
+							childSessionId: "acp-child-9",
+							agent: "Explore",
+							description: "Long search",
+						});
+						await promptGate;
+						return { stopReason: "end_turn" };
+					},
+					async cancel() {
+						releasePrompt();
+					},
+					async cancelSubagent(externalId: string, options?: { childSessionId?: string }) {
+						canceled.push({ externalId, childSessionId: options?.childSessionId });
+						releasePrompt();
+						return true;
+					},
+					async dispose() {},
+				}) as never,
+		});
+
+		const api = getCustomApi(LOCAL_ACP_API);
+		expect(api).toBeDefined();
+		const stream = api!.streamSimple(
+			localAgentModel("grok"),
+			{
+				messages: [{ role: "user", content: "start", timestamp: Date.now() }],
+			},
+			{ sessionId: parentSessionId },
+		);
+
+		const agentsService = new AgentsService({
+			get: () => undefined,
+			knownSessions: async () => [],
+		});
+
+		let liveAgentId: string | undefined;
+		for (let i = 0; i < 60; i++) {
+			const listed = await agentsService.list();
+			const match = listed.agents.find(a => a.parentId === parentSessionId);
+			if (match && typeof match.id === "string") {
+				liveAgentId = match.id;
+				break;
+			}
+			await Bun.sleep(10);
+		}
+		expect(liveAgentId).toBeDefined();
+
+		const killRes = await agentsService.kill({ agentId: liveAgentId! });
+		expect(killRes).toEqual({ ok: true });
+		expect(canceled).toEqual([{ externalId: "ext-sub-9", childSessionId: "acp-child-9" }]);
+
+		// Wait for stream completion so cleanup is tidy.
+		for await (const _ of stream) {
+			// drain
+		}
+		const afterList = await agentsService.list();
+		expect(afterList.agents.some(a => a.id === liveAgentId)).toBe(false);
 	});
 });

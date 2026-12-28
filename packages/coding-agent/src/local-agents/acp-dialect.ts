@@ -323,7 +323,15 @@ export function extractGenericAcpSubagentUpdates(update: SessionUpdate): LocalSu
 		(typeof rawInput?.subagent_type === "string" && rawInput.subagent_type.trim()) ||
 		(typeof rawInput?.agent === "string" && rawInput.agent.trim()) ||
 		undefined;
-	const hasSubagentMeta = Boolean(asRecord(meta?.subagent_session_info) || asRecord(meta?.subagent));
+	const subagentSessionInfo = asRecord(meta?.subagent_session_info);
+	const subagentMeta = asRecord(meta?.subagent);
+	const childSessionId =
+		(typeof subagentSessionInfo?.sessionId === "string" && subagentSessionInfo.sessionId.trim()) ||
+		(typeof subagentSessionInfo?.session_id === "string" && subagentSessionInfo.session_id.trim()) ||
+		(typeof subagentMeta?.sessionId === "string" && subagentMeta.sessionId.trim()) ||
+		(typeof subagentMeta?.session_id === "string" && subagentMeta.session_id.trim()) ||
+		undefined;
+	const hasSubagentMeta = Boolean(subagentSessionInfo || subagentMeta);
 	const looksLikeSubagentTool =
 		Boolean(subagentType) ||
 		hasSubagentMeta ||
@@ -377,6 +385,7 @@ export function extractGenericAcpSubagentUpdates(update: SessionUpdate): LocalSu
 				task,
 				...(description ? { description } : {}),
 				parentToolCallId: toolCallId,
+				...(childSessionId ? { childSessionId } : {}),
 			},
 		];
 	}
@@ -397,6 +406,10 @@ const GROK_DIALECT: AcpDialect = {
 				typeof rec.parent_prompt_id === "string" && rec.parent_prompt_id.trim()
 					? rec.parent_prompt_id.trim()
 					: undefined;
+			const childSessionId =
+				typeof rec.child_session_id === "string" && rec.child_session_id.trim()
+					? rec.child_session_id.trim()
+					: subagentId;
 			return [
 				{
 					kind: "spawn",
@@ -405,6 +418,7 @@ const GROK_DIALECT: AcpDialect = {
 					task: description ?? agent,
 					...(description ? { description } : {}),
 					...(parentToolCallId ? { parentToolCallId } : {}),
+					childSessionId,
 				},
 			];
 		}

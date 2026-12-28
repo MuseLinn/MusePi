@@ -1216,6 +1216,20 @@ export class AcpDriver {
 		await this.#connection.cancel({ sessionId: this.#sessionId }).catch(() => {});
 	}
 
+	/** Cancel a single external subagent: targets its child ACP session when known,
+	 *  otherwise falls back to cancelling the owning ACP session's active turn. */
+	async cancelSubagent(_externalId: string, options?: { childSessionId?: string }): Promise<boolean> {
+		if (!this.#connection) return false;
+		const childId = options?.childSessionId?.trim();
+		if (childId && childId !== this.#sessionId) {
+			await this.#connection.cancel({ sessionId: childId }).catch(() => {});
+			return true;
+		}
+		if (!this.#sessionId) return false;
+		await this.cancel();
+		return true;
+	}
+
 	/** Change the live session's model via `session/set_config_option` or `session/set_model`. */
 	async setModel(modelId: string, options: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<boolean> {
 		const connection = this.#connection;

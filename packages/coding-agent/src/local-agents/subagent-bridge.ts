@@ -42,6 +42,8 @@ export type LocalSubagentUpdate =
 			/** Short human-readable description shown in progress cards & sidebar. */
 			description?: string;
 			parentToolCallId?: string;
+			/** Provider-side child session id when distinct from parent (e.g. Grok/Droid ACP child session). */
+			childSessionId?: string;
 			model?: string;
 			detached?: boolean;
 	  }
@@ -51,6 +53,7 @@ export type LocalSubagentUpdate =
 			agent?: string;
 			task?: string;
 			description?: string;
+			childSessionId?: string;
 			textDelta?: string;
 			thinkingDelta?: string;
 			currentTool?: string;
@@ -80,6 +83,19 @@ export interface ExternalSubagentBridgeOptions {
 	engineId?: string;
 	/** Minimum interval (ms) between pure text/thinking progress broadcasts. */
 	textEmitThrottleMs?: number;
+	/** Driver-level cancellation callback for stopping a single external subagent. */
+	onCancelSubagent?: (externalId: string, options?: { childSessionId?: string }) => Promise<boolean>;
+}
+
+export interface LiveExternalSubagentSummary {
+	id: string;
+	externalId: string;
+	displayName: string;
+	agent: string;
+	parentSessionId?: string;
+	status: "running" | "idle";
+	activity?: string;
+	lastActivity: number;
 }
 
 const MAX_RECENT_TOOLS = 8;
@@ -89,7 +105,8 @@ const DEFAULT_TEXT_EMIT_THROTTLE_MS = 120;
 interface TrackedSubagent {
 	externalId: string;
 	id: string;
-	childSessionId: string;
+	transcriptSessionId: string;
+	providerChildSessionId?: string;
 	index: number;
 	agent: string;
 	task: string;
@@ -97,6 +114,7 @@ interface TrackedSubagent {
 	parentToolCallId?: string;
 	detached?: boolean;
 	startedAtMs: number;
+	lastActivityMs: number;
 	finished: boolean;
 	status: AgentProgress["status"];
 	sessionFile?: string;
@@ -157,7 +175,9 @@ export class ExternalSubagentBridge {
 	readonly #cwd: string;
 	readonly #engineId?: string;
 	readonly #textEmitThrottleMs: number;
+	readonly #onCancelSubagent?: (externalId: string, options?: { childSessionId?: string }) => Promise<boolean>;
 	readonly #byExternalId = new Map<string, TrackedSubagent>();
+	readonly #byAgentId = new Map<string, TrackedSubagent>();
 	readonly #usedIds = new Set<string>();
 	#nextIndex = 0;
 
@@ -168,6 +188,7 @@ export class ExternalSubagentBridge {
 		this.#cwd = options.cwd ?? process.cwd();
 		this.#engineId = options.engineId;
 		this.#textEmitThrottleMs = options.textEmitThrottleMs ?? DEFAULT_TEXT_EMIT_THROTTLE_MS;
+		this.#onCancelSubagent = options.onCancelSubagent;
 	}
 
 	/** Number of currently active (non-finished) subagents tracked by this bridge. */
@@ -182,6 +203,76 @@ export class ExternalSubagentBridge {
 	/** Return the persisted transcript path for a tracked external subagent id, if any. */
 	getSessionFile(externalId: string): string | undefined {
 		return this.#byExternalId.get(externalId)?.sessionFile;
+	}
+
+	/** Return the MusePi agent id allocated for an external id, if tracked. */
+	getAgentId(externalId: string): string | undefined {
+		return this.#byExternalId.get(externalId)?.id;
+	}
+
+	/** Whether this bridge tracks an agent by either its MusePi agentId or raw externalId. */
+	hasAgent(idOrExternalId: string): boolean {
+		return this.#byAgentId.has(idOrExternalId) || this.#byExternalId.has(idOrExternalId);
+	}
+
+	/** Snapshot of all currently running external subagents for daemon roster/list RPCs. */
+	listRunning(): LiveExternalSubagentSummary[] {
+		const out: LiveExternalSubagentSummary[] = [];
+		for (const item of this.#byExternalId.values()) {
+			if (item.finished) continue;
+			out.push({
+				id: item.id,
+				externalId: item.externalId,
+				displayName: item.description || item.id,
+				agent: item.agent,
+				...(this.#sessionId ? { parentSessionId: this.#sessionId } : {}),
+				status: "running",
+				activity: item.currentTool
+					? `${item.currentTool}${item.currentToolArgs ? `: ${item.currentToolArgs}` : ""}`
+					: (item.lastIntent ?? item.description),
+				lastActivity: item.lastActivityMs,
+			});
+		}
+		return out;
+	}
+
+	/** Look up a single tracked agent's live summary by MusePi agentId or externalId. */
+	getSummary(idOrExternalId: string): LiveExternalSubagentSummary | undefined {
+		const item = this.#byAgentId.get(idOrExternalId) ?? this.#byExternalId.get(idOrExternalId);
+		if (!item || item.finished) return undefined;
+		return {
+			id: item.id,
+			externalId: item.externalId,
+			displayName: item.description || item.id,
+			agent: item.agent,
+			...(this.#sessionId ? { parentSessionId: this.#sessionId } : {}),
+			status: "running",
+			activity: item.currentTool
+				? `${item.currentTool}${item.currentToolArgs ? `: ${item.currentToolArgs}` : ""}`
+				: (item.lastIntent ?? item.description),
+			lastActivity: item.lastActivityMs,
+		};
+	}
+
+	/** Request driver-level cancellation for one external subagent and mark it aborted. */
+	async cancelById(idOrExternalId: string): Promise<boolean> {
+		const tracked = this.#byAgentId.get(idOrExternalId) ?? this.#byExternalId.get(idOrExternalId);
+		if (!tracked) return false;
+		if (tracked.finished) return true;
+		try {
+			await this.#onCancelSubagent?.(tracked.externalId, {
+				...(tracked.providerChildSessionId ? { childSessionId: tracked.providerChildSessionId } : {}),
+			});
+		} catch {
+			// Best-effort wire cancel; still transition local state to aborted.
+		}
+		this.#handleFinish({
+			kind: "finish",
+			externalId: tracked.externalId,
+			status: "aborted",
+			error: "Cancelled by user",
+		});
+		return true;
 	}
 
 	/** Apply one normalized external subagent update. */
@@ -237,7 +328,7 @@ export class ExternalSubagentBridge {
 			JSON.stringify({
 				type: "session",
 				version: 3,
-				id: tracked.childSessionId,
+				id: tracked.transcriptSessionId,
 				timestamp: nowIso,
 				cwd: this.#cwd,
 				parentSession: this.#parentSessionFile,
@@ -350,6 +441,7 @@ export class ExternalSubagentBridge {
 			task?: string;
 			description?: string;
 			parentToolCallId?: string;
+			childSessionId?: string;
 			model?: string;
 			detached?: boolean;
 		},
@@ -361,17 +453,20 @@ export class ExternalSubagentBridge {
 		const task = defaults.task?.trim() || defaults.description?.trim() || agent;
 		const description = defaults.description?.trim() || oneLineLabel(task, 80);
 		const id = this.#allocateId(agent, externalId, index);
+		const nowMs = Date.now();
 		const tracked: TrackedSubagent = {
 			externalId,
 			id,
-			childSessionId: crypto.randomUUID(),
+			transcriptSessionId: crypto.randomUUID(),
+			providerChildSessionId: defaults.childSessionId?.trim() || undefined,
 			index,
 			agent,
 			task,
 			description,
 			parentToolCallId: defaults.parentToolCallId,
 			detached: defaults.detached,
-			startedAtMs: Date.now(),
+			startedAtMs: nowMs,
+			lastActivityMs: nowMs,
 			finished: false,
 			status: "running",
 			lastEntryId: null,
@@ -388,6 +483,7 @@ export class ExternalSubagentBridge {
 			lastProgressEmitMs: 0,
 		};
 		this.#byExternalId.set(externalId, tracked);
+		this.#byAgentId.set(id, tracked);
 		this.#initTranscript(tracked);
 		this.#emitLifecycle(tracked, "started");
 		this.#emitProgress(tracked, true);
@@ -397,12 +493,14 @@ export class ExternalSubagentBridge {
 	#handleSpawn(update: Extract<LocalSubagentUpdate, { kind: "spawn" }>): void {
 		const { tracked, created } = this.#ensureTracked(update.externalId, update);
 		if (created) return;
+		tracked.lastActivityMs = Date.now();
 		// Refresh metadata if a follow-up spawn carries richer task/description/model.
 		if (update.agent.trim()) tracked.agent = update.agent.trim();
 		if (update.task?.trim()) tracked.task = update.task.trim();
 		if (update.description?.trim()) tracked.description = update.description.trim();
 		if (update.model?.trim()) tracked.resolvedModel = update.model.trim();
 		if (update.parentToolCallId) tracked.parentToolCallId = update.parentToolCallId;
+		if (update.childSessionId?.trim()) tracked.providerChildSessionId = update.childSessionId.trim();
 		this.#emitProgress(tracked, true);
 	}
 
@@ -411,9 +509,12 @@ export class ExternalSubagentBridge {
 			agent: update.agent,
 			task: update.task,
 			description: update.description,
+			childSessionId: update.childSessionId,
 			model: update.resolvedModel,
 		});
 		if (tracked.finished) return;
+		tracked.lastActivityMs = Date.now();
+		if (update.childSessionId?.trim()) tracked.providerChildSessionId = update.childSessionId.trim();
 
 		let significant = false;
 		if (update.agent?.trim() && update.agent.trim() !== tracked.agent) {

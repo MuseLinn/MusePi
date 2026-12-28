@@ -374,6 +374,24 @@ export class ClaudeDriver {
 		this.#cancelTimer.unref?.();
 	}
 
+	/** Stop a single Claude Task/Agent subagent via Claude Code's `stop_task` control request. */
+	async cancelSubagent(externalId: string): Promise<boolean> {
+		const taskId = externalId.trim();
+		if (!taskId || this.#closed || !this.#proc) return false;
+		try {
+			this.#write(
+				JSON.stringify({
+					type: "control_request",
+					request_id: `stop-task-${Date.now()}`,
+					request: { subtype: "stop_task", task_id: taskId },
+				}),
+			);
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
 	/** Terminate the process and settle everything pending. Never throws. */
 	async dispose(): Promise<void> {
 		const proc = this.#proc;

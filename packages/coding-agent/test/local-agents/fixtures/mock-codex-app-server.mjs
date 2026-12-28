@@ -10,6 +10,7 @@ const emit = value => process.stdout.write(`${JSON.stringify(value)}\n`);
 const mode = process.env.MOCK_CODEX_MODE || "normal";
 let turnSeq = 0;
 let threadModel;
+let childInterruptWaiter = null;
 
 createInterface({ input: process.stdin }).on("line", line => {
 	let request;
@@ -54,6 +55,51 @@ createInterface({ input: process.stdin }).on("line", line => {
 					availableDecisions: ["accept", "decline"],
 				},
 			});
+		}
+		if (process.env.MOCK_CODEX_SUBAGENT_HANG === "1") {
+			emit({
+				jsonrpc: "2.0",
+				method: "item/started",
+				params: {
+					threadId,
+					turnId,
+					item: {
+						id: "collab-hang-1",
+						type: "collabAgentToolCall",
+						tool: "spawnAgent",
+						status: "inProgress",
+						prompt: "Wait for child interrupt",
+						receiverThreadIds: ["thread-child-hang"],
+					},
+				},
+			});
+			emit({
+				jsonrpc: "2.0",
+				method: "turn/started",
+				params: { threadId: "thread-child-hang", turn: { id: "child-turn-77" } },
+			});
+			childInterruptWaiter = interrupted => {
+				emit({
+					jsonrpc: "2.0",
+					method: "item/completed",
+					params: {
+						threadId,
+						turnId,
+						item: {
+							id: "msg-parent-ok",
+							type: "agentMessage",
+							phase: "final_answer",
+							text: `parent-continued:${interrupted.threadId}:${interrupted.turnId}`,
+						},
+					},
+				});
+				emit({
+					jsonrpc: "2.0",
+					method: "turn/completed",
+					params: { threadId, turn: { id: turnId, status: "completed" } },
+				});
+			};
+			return;
 		}
 		setTimeout(() => {
 			if (process.env.MOCK_CODEX_SUBAGENT === "1") {
@@ -209,6 +255,11 @@ createInterface({ input: process.stdin }).on("line", line => {
 			method: "turn/completed",
 			params: { threadId: params?.threadId ?? "thread-mock-1", turn: { id: params?.turnId, status: "interrupted" } },
 		});
+		if (params?.threadId === "thread-child-hang" && childInterruptWaiter) {
+			const resolve = childInterruptWaiter;
+			childInterruptWaiter = null;
+			resolve({ threadId: params.threadId, turnId: params.turnId });
+		}
 		return;
 	}
 	emit({ jsonrpc: "2.0", id, error: { code: -32601, message: `mock: unknown method ${method}` } });

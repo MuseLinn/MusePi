@@ -48,7 +48,7 @@ import { findExecutable } from "./detect";
 import { LOCAL_ACP_API, LOCAL_ENGINE_PREFIX, LOCAL_PROVIDER_ID } from "./identity";
 import { bridgeToolSpecs, type McpBridgeHandle, startMcpBridge } from "./mcp-bridge";
 import { clampApprovalModeForDriver, type NormalizedApprovalMode, normalizeApprovalMode } from "./permission-bridge";
-import { ExternalSubagentBridge, type LocalSubagentUpdate } from "./subagent-bridge";
+import { ExternalSubagentBridge, type LiveExternalSubagentSummary, type LocalSubagentUpdate } from "./subagent-bridge";
 import { type LocalPromptOutcome, parseUsageUpdate } from "./usage";
 
 export { LOCAL_ACP_API, LOCAL_ENGINE_PREFIX, LOCAL_PROVIDER_ID };
@@ -182,6 +182,8 @@ export interface LocalSessionDriver {
 	/** Inject a live steering message into an active turn (`_session/steering`). */
 	steer?(text: string, options?: { images?: readonly AcpPromptImage[] }): Promise<AcpSteerResult>;
 	cancel(): Promise<void>;
+	/** Cancel a single external subagent without tearing down the parent session when supported. */
+	cancelSubagent?(externalId: string, options?: { childSessionId?: string }): Promise<boolean>;
 	dispose(): Promise<void>;
 	/** ACP engines let a started session change its model live. */
 	setModel?(modelId: string): Promise<boolean>;
@@ -224,6 +226,37 @@ interface LiveDriver {
 }
 
 const liveBySession = new Map<string, LiveDriver>();
+
+/** Cancel a single external-provider subagent by MusePi agentId or raw externalId. */
+export async function cancelExternalSubagent(
+	agentId: string,
+): Promise<{ ok: boolean; handled: boolean; error?: string }> {
+	for (const live of liveBySession.values()) {
+		if (!live.subagentBridge?.hasAgent(agentId)) continue;
+		const ok = await live.subagentBridge.cancelById(agentId);
+		return { ok, handled: true };
+	}
+	return { ok: false, handled: false };
+}
+
+/** Look up live status for a running external-provider subagent (for `session.agents` roster). */
+export function getExternalSubagentStatus(agentId: string): LiveExternalSubagentSummary | undefined {
+	for (const live of liveBySession.values()) {
+		const summary = live.subagentBridge?.getSummary(agentId);
+		if (summary) return summary;
+	}
+	return undefined;
+}
+
+/** List all currently running external-provider subagents across active sessions (for `agents.list`). */
+export function listRunningExternalSubagents(): LiveExternalSubagentSummary[] {
+	const out: LiveExternalSubagentSummary[] = [];
+	for (const live of liveBySession.values()) {
+		if (!live.subagentBridge) continue;
+		out.push(...live.subagentBridge.listRunning());
+	}
+	return out;
+}
 /** Per-session driver wiring. The custom API id is process-global, so the
  *  stream resolves its session from `SimpleStreamOptions.sessionId` here
  *  instead of a single captured deps closure (which sent every bound bot to
@@ -496,6 +529,7 @@ function streamLocalAcp(
 					...(spec.systemPrompt || systemPrompt ? { systemPrompt: spec.systemPrompt ?? systemPrompt } : {}),
 					...(resumeSessionId ? { resumeSessionId } : {}),
 				};
+				const driverRef: { current?: LocalSessionDriver } = {};
 				const subagentBridge =
 					deps.eventBus || deps.sessionFile
 						? new ExternalSubagentBridge({
@@ -504,6 +538,8 @@ function streamLocalAcp(
 								parentSessionFile: deps.sessionFile,
 								cwd: deps.cwd ?? effectiveCwd,
 								engineId,
+								onCancelSubagent: async (externalId, cancelOpts) =>
+									(await driverRef.current?.cancelSubagent?.(externalId, cancelOpts)) ?? false,
 							})
 						: undefined;
 				const sink: { current?: (update: SessionNotification) => void } = {};
@@ -527,6 +563,7 @@ function streamLocalAcp(
 						: kind === "claude"
 							? new ClaudeDriver(fullSpec, driverHooks)
 							: new AcpDriver(fullSpec, driverHooks));
+				driverRef.current = driver;
 				live = {
 					driver,
 					bridge: pendingBridge,
