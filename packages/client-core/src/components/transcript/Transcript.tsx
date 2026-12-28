@@ -3245,6 +3245,22 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// assistant row, matching the round-timer anchor.
 	const usageAnchorRows = useMemo(() => {
 		const rows = new Set<number>();
+		// Proactive bot opening turns sit before the first user turn-start
+		// (their kickoff is a hidden developer message). Anchor the final
+		// pre-turn assistant reply so it keeps its model/duration/usage footer
+		// even after later user turns arrive.
+		const firstTurnStart = turnUnits[0]?.startIdx ?? entries.length;
+		let preTurnReply = -1;
+		let preTurnAssistant = -1;
+		for (let i = 0; i < firstTurnStart; i++) {
+			const e = entries[i];
+			if (e?.type === "message" && e.message.role === "assistant") {
+				preTurnAssistant = i;
+				if (hasTextBlock(e.message.content)) preTurnReply = i;
+			}
+		}
+		if (preTurnReply >= 0) rows.add(preTurnReply);
+		else if (preTurnAssistant >= 0) rows.add(preTurnAssistant);
 		for (const unit of turnUnits) {
 			if (unit.replyIdx >= 0) {
 				rows.add(unit.replyIdx);
@@ -4900,9 +4916,19 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		const isTail = isAssistantMessage && absIdx === lastAssistantIdx;
 		const streamingLast = working && isTail && lastAssistantInRound;
 		const roundTimerKey = isAssistantMessage ? roundTimerKeys.get(absIdx) : undefined;
+		const firstTurnStart = turnUnits[0]?.startIdx ?? entries.length;
+		const preTurnDuration =
+			entry.type === "message" &&
+			entry.message.role === "assistant" &&
+			usageHere &&
+			absIdx < firstTurnStart &&
+			typeof entry.message.duration === "number"
+				? entry.message.duration
+				: undefined;
 		const roundDuration =
 			(roundTimerKey !== undefined ? roundDurations?.get(roundTimerKey) : undefined) ??
-			(isAssistantMessage ? roundDurations?.get(entry.message.timestamp) : undefined);
+			(isAssistantMessage ? roundDurations?.get(entry.message.timestamp) : undefined) ??
+			preTurnDuration;
 		// 隐藏工具活动 hides the process EXCEPT (a) behind an expanded
 		// 活动 row — asking to expand it outranks the setting — and
 		// (b) during the live round, where the activity is the point.

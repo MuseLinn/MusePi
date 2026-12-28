@@ -85,6 +85,7 @@ export function AgentAvatar({
 	ink,
 	material,
 	photoSrc,
+	still = false,
 	className,
 }: {
 	state?: OrbState;
@@ -135,7 +136,10 @@ export function AgentAvatar({
 	 *  the single `AvatarLook.ink` parameter to every preset branch. */
 	ink?: "white" | "black";
 	/** Surface material (`BotIdentity.material`), companion branch only. */
-	material?: "fluffy" | "matte" | "metallic";
+	material?: "fluffy" | "matte" | "metallic" | "bead";
+	/** Static thumbnail mode (e.g. avatar picker swatches): skips observers,
+	 *  window listeners, idle cycling, and rAF loops. */
+	still?: boolean;
 	/** Extra class on the root face element (e.g. the pick-pop animation). */
 	className?: string;
 }): ReactNode {
@@ -148,6 +152,7 @@ export function AgentAvatar({
 	});
 	// Live preset switch (设置 → 常规): every mounted avatar re-renders.
 	useEffect(() => {
+		if (still) return;
 		const on = (): void => {
 			try {
 				setPresetId(localStorage.getItem(AVATAR_STORAGE_KEY) ?? "orbs");
@@ -161,7 +166,7 @@ export function AgentAvatar({
 			window.removeEventListener(USER_AVATAR_EVENT, on);
 			window.removeEventListener("storage", on);
 		};
-	}, []);
+	}, [still]);
 	// Hover/poke are transient gestures, not session facts: they live in local
 	// state for the hold window and then fall back to the live signals. Aora's
 	// engine reads them as interaction signals (hover → emphasis + curious,
@@ -195,13 +200,14 @@ export function AgentAvatar({
 	 *  all. `MutationObserver` on the root attribute is what makes it live. */
 	const [motionOff, setMotionOff] = useState(false);
 	useEffect(() => {
+		if (still) return;
 		const root = document.documentElement;
 		const read = (): void => setMotionOff(root.classList.contains("gui-motion-off"));
 		read();
 		const observer = new MutationObserver(read);
 		observer.observe(root, { attributes: true, attributeFilter: ["class"] });
 		return () => observer.disconnect();
-	}, []);
+	}, [still]);
 	// An explicit face wins only when this build ships it; otherwise the global
 	// choice stands, so an identity written by a newer build still renders.
 	const resolvedPresetId = pinnedPreset && AVATAR_PRESETS.some(p => p.id === pinnedPreset) ? pinnedPreset : presetId;
@@ -217,6 +223,7 @@ export function AgentAvatar({
 			? (pinnedMood as OrbState)
 			: undefined;
 	const cycling =
+		!still &&
 		pinnedState === undefined &&
 		state === "listening" &&
 		!motionOff &&
@@ -243,7 +250,9 @@ export function AgentAvatar({
 	// site has it; every other preset, and every legacy call site, keeps the
 	// compact OrbState path.
 	const look: AvatarLook | undefined =
-		tint || aoraStyle || ink || material ? { tint, style: aoraStyle, ink, material } : undefined;
+		tint || aoraStyle || ink || material || still
+			? { tint, style: aoraStyle, ink, material, ...(still ? { still: true } : {}) }
+			: undefined;
 	const draw = (s: OrbState): ReactNode => {
 		if (!preset.renderSignals) return preset.render(s, size, seed, look);
 		// No live signals (toolbar, previews) still renders honestly: the compact

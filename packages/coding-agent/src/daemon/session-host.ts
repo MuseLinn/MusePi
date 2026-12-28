@@ -5039,7 +5039,11 @@ export class DaemonSessionHost {
 				...(projectMetadata ? { projectMetadata } : {}),
 				...(boundLocalModel ? { model: boundLocalModel } : modelPattern ? { modelPattern } : {}),
 				...(memoryScope ? { memoryScope } : {}),
-				...(params.thinkingLevel ? { thinkingLevel: params.thinkingLevel } : {}),
+				...(params.thinkingLevel
+					? { thinkingLevel: params.thinkingLevel }
+					: !boundLocalModel && bot && !bot.model?.trim() && bot.effort?.trim()
+						? { thinkingLevel: bot.effort.trim() as NonNullable<typeof params.thinkingLevel> }
+						: {}),
 				...(agentPreset ? { modeId: agentPreset } : {}),
 				presetRegistry: this.presetRegistry,
 				...(params.memoryMode ? { memoryMode: params.memoryMode } : {}),
@@ -5679,11 +5683,13 @@ export class DaemonSessionHost {
 			logger.warn("bot model not resolvable, keeping session model", { bot: bot.id, pattern: effective });
 			return;
 		}
+		const targetThinkingLevel =
+			!pattern && bot.effort?.trim() ? (bot.effort.trim() as typeof parsed.thinkingLevel) : parsed.thinkingLevel;
 		const current = live.agentSession.model;
 		const sameModel = current?.provider === parsed.model.provider && current?.id === parsed.model.id;
-		const sameLevel = parsed.thinkingLevel === undefined || live.agentSession.thinkingLevel === parsed.thinkingLevel;
+		const sameLevel = targetThinkingLevel === undefined || live.agentSession.thinkingLevel === targetThinkingLevel;
 		if (!sameModel || !sameLevel) {
-			await live.agentSession.setModelTemporary(parsed.model, parsed.thinkingLevel);
+			await live.agentSession.setModelTemporary(parsed.model, targetThinkingLevel);
 		}
 		if (pattern) this.persistHeaderPatch(sessionId, { model: pattern });
 	}
@@ -9602,6 +9608,13 @@ export class DaemonSessionHost {
 					: bot.model?.trim()
 						? { modelPattern: bot.model.trim() }
 						: {}),
+				...(!boundLocalModel && !bot.model?.trim() && bot.effort?.trim()
+					? {
+							thinkingLevel: bot.effort.trim() as NonNullable<
+								Parameters<typeof createAgentSession>[0]
+							>["thinkingLevel"],
+						}
+					: {}),
 				memoryScope: `bot:${botId}`,
 				...(agentPreset ? { modeId: agentPreset } : {}),
 				presetRegistry: this.presetRegistry,

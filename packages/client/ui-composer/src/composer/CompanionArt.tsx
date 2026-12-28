@@ -160,9 +160,10 @@ export function useCompanionArt(): {
 /** Decoration sub-state for renderers that are NOT the settings page (chat
  *  avatar, desktop pet window): resolves once and follows the same events,
  *  so a settings toggle lands everywhere without threading props. */
-export function useCompanionDecor(): CompanionDecor {
+export function useCompanionDecor(still = false): CompanionDecor {
 	const [decor, setDecor] = useState<CompanionDecor>(() => companionDecor());
 	useEffect(() => {
+		if (still) return;
 		const refresh = (): void => setDecor(companionDecor());
 		window.addEventListener(PET_CHANGED_EVENT, refresh);
 		window.addEventListener("storage", refresh);
@@ -170,7 +171,7 @@ export function useCompanionDecor(): CompanionDecor {
 			window.removeEventListener(PET_CHANGED_EVENT, refresh);
 			window.removeEventListener("storage", refresh);
 		};
-	}, []);
+	}, [still]);
 	return decor;
 }
 
@@ -267,6 +268,7 @@ function useMascotEngine(
 	tier: CompanionEffectTier = "full",
 	gestureRef?: RefObject<CompanionGestureInput>,
 	bodyName = "sphere",
+	still = false,
 ): MascotRefs {
 	const eye0 = useRef<SVGPathElement | null>(null);
 	const eye1 = useRef<SVGPathElement | null>(null);
@@ -327,6 +329,17 @@ function useMascotEngine(
 	}, [mood, interaction, state, tier]);
 
 	useEffect(() => {
+		if (still) {
+			// Static preview (e.g. avatar picker tiles): paint the rest pose
+			// once without starting a 60fps rAF loop.
+			eye0.current?.setAttribute("d", toPath(prepped.base[0]));
+			eye1.current?.setAttribute("d", toPath(prepped.base[1]));
+			const frame = mouthFrame(prepped.base, prepped.mouth);
+			mouthRef.current?.setAttribute("d", toOpenPath(mouthQuadPoints(frame, prepped.mouth)));
+			mouthRef.current?.setAttribute("stroke-width", mouthStroke(prepped.mouth).toFixed(2));
+			shellRef.current?.setAttribute("transform", `translate(${SIDE} ${TOP})`);
+			return;
+		}
 		let raf = 0;
 		let last = performance.now();
 		// One-shot entrance clock: a new direction replays its arrival.
@@ -436,10 +449,12 @@ function useMascotEngine(
 			// (the r22 preview resamples every frame; so do we). Stored even
 			// while bead mode is off so a later mount paints the current
 			// face, never the rest pose.
-			const beadHoles = beadHolesFromFace(face0, face1, mouthPts, mouthStroke(spec) / 2);
-			beadHolesRef.current = beadHoles;
 			const beadLive = beadRef.current;
-			if (beadLive) applyBeadHoles(beadLive, beadHoles);
+			if (beadLive) {
+				const beadHoles = beadHolesFromFace(face0, face1, mouthPts, mouthStroke(spec) / 2);
+				beadHolesRef.current = beadHoles;
+				applyBeadHoles(beadLive, beadHoles);
+			}
 
 			// ── body. The slower head channel rolls the rig toward the pointer;
 			// the faster eye channel stays on the sphere's projected face.
@@ -475,7 +490,7 @@ function useMascotEngine(
 		};
 		raf = requestAnimationFrame(tick);
 		return () => cancelAnimationFrame(raf);
-	}, [prepped, bodyName]);
+	}, [prepped, bodyName, still]);
 	return {
 		eyeRefs: [eye0, eye1],
 		mouthRef,
@@ -826,6 +841,7 @@ function Mascot({
 	body,
 	bead,
 	beadSize,
+	still = false,
 }: {
 	mood: SpriteMood;
 	/** Session state (companion.ts CompanionState). Optional — without it the sprite
@@ -847,11 +863,13 @@ function Mascot({
 	bead?: boolean;
 	/** Bead cell size in face units (clamped 6–28 inside the grid builder). */
 	beadSize?: number;
+	/** Static thumbnail mode: paints rest pose once with no rAF loop or effects. */
+	still?: boolean;
 }): ReactNode {
 	const bodyName = resolveBodyName(body);
 	const gradientSeed = useId().replace(/[^a-zA-Z0-9]/g, "");
 	const gradients = useMemo(() => petGradientIds(gradientSeed), [gradientSeed]);
-	const refs = useMascotEngine(mood, gazeRef, interaction, state, tier, gestureRef, bodyName);
+	const refs = useMascotEngine(mood, gazeRef, interaction, state, tier, gestureRef, bodyName, still);
 	// The shared body unit — ring, shell, gloss, face and wearables — that
 	// the effects layer drives DIRECTLY per frame (the dots dissolve it, the
 	// glyph steps it aside). A DOM ref, not engine state: writing it through
@@ -891,6 +909,7 @@ function Mascot({
 				bead={bead}
 				beadSize={beadSize}
 				gradients={gradients}
+				still={still}
 			/>
 		</svg>
 	);
@@ -922,6 +941,7 @@ function Silhouette({
 	bead,
 	beadSize,
 	gradients,
+	still = false,
 }: MascotRefs & {
 	/** The shared body unit the effects layer drives (see Mascot). */
 	bodyRef: RefObject<SVGGElement | null>;
@@ -933,6 +953,7 @@ function Silhouette({
 	bead?: boolean;
 	beadSize?: number;
 	gradients: PetGradientIds;
+	still?: boolean;
 }): ReactNode {
 	const isSphere = bodyName === "sphere";
 	const showHeadphones = accessory === "headphones" && headphonesAllowedForBody(bodyName);
@@ -1108,14 +1129,16 @@ function Silhouette({
 					 * the old hardcoded three-dot CSS spinner (2026-09-20) —
 					 * three static lights on a spun circle could say "busy" and
 					 * nothing else, while the session has 31 things to say. */}
-					<CompanionEffects
-						state={state}
-						layer="behind"
-						tier={tier}
-						clockRef={entryClockRef}
-						bodyRef={bodyRef}
-						bodyPaint={paintUrl(gradients.shell)}
-					/>
+					{still ? null : (
+						<CompanionEffects
+							state={state}
+							layer="behind"
+							tier={tier}
+							clockRef={entryClockRef}
+							bodyRef={bodyRef}
+							bodyPaint={paintUrl(gradients.shell)}
+						/>
+					)}
 				</g>
 				<g ref={gestureTransformRef} className="gui-pet-svg__gesture">
 					<g ref={shellRef} transform={`translate(${SIDE} ${TOP})`}>
@@ -1398,6 +1421,7 @@ export function BuiltinCompanionArt({
 	body,
 	bead,
 	beadSize,
+	still = false,
 }: {
 	mood: SpriteMood;
 	/** Session state — see Mascot. Omit for legacy 7-mood rendering. */
@@ -1416,6 +1440,8 @@ export function BuiltinCompanionArt({
 	/** Bead (拼豆) paint mode — see Mascot. Default off. */
 	bead?: boolean;
 	beadSize?: number;
+	/** Static thumbnail mode: paints rest pose once with no rAF loop. */
+	still?: boolean;
 }): ReactNode {
 	return (
 		<Mascot
@@ -1431,6 +1457,7 @@ export function BuiltinCompanionArt({
 			body={body}
 			bead={bead}
 			beadSize={beadSize}
+			still={still}
 		/>
 	);
 }

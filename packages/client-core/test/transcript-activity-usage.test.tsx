@@ -582,6 +582,41 @@ describe("W533 local engine usage footer", () => {
 		} as unknown as AssistantMessage;
 		expect(showsTurnUsage(zero)).toBe(false);
 	});
+
+	it("renders duration, model meta and usage footer on a proactive bot opening message even after user turns follow", async () => {
+		setLocale("zh-CN");
+		const openingReply = {
+			...replyEntry({
+				model: "opencode-go/muse-ember-1.1",
+				duration: 2400,
+				timestamp: T - 10_000,
+				content: [{ type: "text", text: "主人好，我是小紫，你希望我先专注做哪件事？" }],
+			}),
+			id: "opening-1",
+		} as unknown as SessionEntry;
+		const laterReply = {
+			...replyEntry({
+				model: "opencode-go/muse-ember-1.1",
+				duration: 3200,
+				timestamp: T + 5000,
+			}),
+			id: "reply-2",
+		} as unknown as SessionEntry;
+		const { container } = await mount(
+			createElement(
+				Tx,
+				transcriptProps([openingReply, userEntry("自我介绍一下吧"), laterReply], {
+					showTokenUsage: true,
+					thinkingLevel: "high",
+				}),
+			),
+		);
+		const assistantRows = [...container.querySelectorAll<HTMLElement>(".tr-row--assistant")];
+		expect(assistantRows).toHaveLength(2);
+		const openingRow = assistantRows[0]!;
+		expect(openingRow.querySelector(".tr-working")?.textContent ?? "").toContain("opencode-go/muse-ember-1.1");
+		expect(openingRow.querySelector(".tr-usage")?.textContent ?? "").toContain("本轮用量");
+	});
 });
 
 describe("W525 usage footer touch target", () => {

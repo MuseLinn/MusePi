@@ -11,7 +11,7 @@ export const BOT_FACE_COLORS = ["white", "black"] as const;
 export type BotFaceColor = (typeof BOT_FACE_COLORS)[number];
 
 /** Surface materials for the built-in mascot path (`BotIdentity.material`). */
-export const BOT_MATERIALS = ["fluffy", "matte", "metallic"] as const;
+export const BOT_MATERIALS = ["fluffy", "matte", "metallic", "bead"] as const;
 
 export type BotMaterial = (typeof BOT_MATERIALS)[number];
 

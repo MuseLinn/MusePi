@@ -62,6 +62,9 @@ export interface AvatarLook {
 	/** Surface material for the companion (pet) branch; absent = plane.
 	 *  Other branches ignore it. */
 	material?: BotMaterial;
+	/** Static thumbnail mode (e.g. avatar picker grid): disables rAF loops,
+	 *  window pointermove gaze listeners, and ambient animations. */
+	still?: boolean;
 }
 
 /** Paint values for the two face inks. White mirrors the companion
@@ -72,20 +75,28 @@ export const FACE_INK_COLORS: Record<BotFaceColor, string> = {
 	black: "oklch(0.24 0.008 80)",
 };
 
-/** Derive the companion shell/ring CSS vars from a bot colour, so the sphere
- *  follows the colour dots instead of staying on the app's champagne gold. */
+const EMPTY_STYLE: CSSProperties = {};
+const TINT_STYLE_CACHE = new Map<string, CSSProperties>();
+
+/** Derive the companion shell/ring CSS vars from a bot colour, cached by
+ *  (theme, tint) so 60+ picker tiles share one OKLCH derivation. */
 function companionTintStyle(tint: string | undefined): CSSProperties {
-	if (!tint) return {};
+	if (!tint) return EMPTY_STYLE;
 	try {
 		const theme = typeof document !== "undefined" ? resolvedTheme(document.documentElement) : "dark";
+		const key = `${theme}:${tint}`;
+		const cached = TINT_STYLE_CACHE.get(key);
+		if (cached) return cached;
 		const vars = companionPaletteVars(tint, theme);
 		const style: Record<string, string> = {};
 		for (const [name, value] of Object.entries(vars)) {
 			style[`--${name}`] = value;
 		}
+		if (TINT_STYLE_CACHE.size >= 64) TINT_STYLE_CACHE.clear();
+		TINT_STYLE_CACHE.set(key, style as CSSProperties);
 		return style as CSSProperties;
 	} catch {
-		return {};
+		return EMPTY_STYLE;
 	}
 }
 
@@ -316,6 +327,7 @@ function CompanionAvatar({
 	style: body,
 	ink,
 	material,
+	still = false,
 }: {
 	/** The 31-state session reading (companion.ts). Absent only in previews
 	 *  that fabricate a compact orb state; the orb mapping below is then the
@@ -329,12 +341,14 @@ function CompanionAvatar({
 	ink?: BotFaceColor;
 	/** Per-bot surface material; absent = plane (gloss off) for bot faces. */
 	material?: BotMaterial;
+	/** Static thumbnail mode: skips pointermove listeners, timers, and rAF loop. */
+	still?: boolean;
 }): ReactNode {
 	const boxRef = useRef<HTMLSpanElement | null>(null);
 	const gazeRef = useRef<GazeVec | null>(null);
 	// Live decoration prefs — the avatar must match the floating pet and
 	// the composer orb (gloss off / a wearable shows up here too).
-	const decor = useCompanionDecor();
+	const decor = useCompanionDecor(still);
 	// The transient click reaction (see the component doc above).
 	const [reaction, setReaction] = useState<CompanionInteraction | null>(null);
 	const lastReaction = useRef<CompanionInteraction | null>(null);
@@ -346,6 +360,7 @@ function CompanionAvatar({
 		[],
 	);
 	const poke = (): void => {
+		if (still) return;
 		const pick = randomCompanionInteraction(lastReaction.current);
 		lastReaction.current = pick;
 		setReaction(pick);
@@ -353,6 +368,7 @@ function CompanionAvatar({
 		reactionTimer.current = window.setTimeout(() => setReaction(null), AVATAR_REACTION_HOLD_MS);
 	};
 	useEffect(() => {
+		if (still) return;
 		const GAZE_RANGE_PX = 150;
 		const onMove = (e: PointerEvent): void => {
 			const el = boxRef.current;
@@ -370,7 +386,7 @@ function CompanionAvatar({
 		};
 		window.addEventListener("pointermove", onMove);
 		return () => window.removeEventListener("pointermove", onMove);
-	}, []);
+	}, [still]);
 	return (
 		<span
 			ref={boxRef}
@@ -383,7 +399,7 @@ function CompanionAvatar({
 				} as CSSProperties
 			}
 			role="img"
-			onClick={poke}
+			onClick={still ? undefined : poke}
 		>
 			{/* CompanionArtBox, not a bare svg: `.gui-pet-svg` has no size rule of its own
 			 * (gui-pet.css sizes `.gui-pet svg`, a descendant) — without the box
@@ -394,12 +410,15 @@ function CompanionAvatar({
 					mood={companionState ? spriteMoodOfState(companionState) : THINKING_ORB_TO_SPRITE_MOOD[state]}
 					state={companionState ?? THINKING_ORB_TO_COMPANION_STATE[state]}
 					tier={tierForSize(size)}
-					gazeRef={gazeRef}
-					interaction={reaction}
+					gazeRef={still ? undefined : gazeRef}
+					interaction={still ? null : reaction}
 					gloss={decor.gloss}
-					finish={material ?? "plane"}
+					finish={material && material !== "bead" ? material : "plane"}
+					bead={material === "bead"}
+					beadSize={material === "bead" ? (size <= 36 ? 16 : size <= 64 ? 12 : undefined) : undefined}
 					accessory={decor.accessory}
 					body={body}
+					still={still}
 				/>
 			</CompanionArtBox>
 		</span>
@@ -477,6 +496,7 @@ export const AVATAR_PRESETS: readonly AvatarPresetDef[] = [
 				style={look?.style}
 				ink={look?.ink}
 				material={look?.material}
+				still={look?.still}
 			/>
 		),
 		// The r22 set has faces the seven-state orb cannot name. Reading the
@@ -491,6 +511,7 @@ export const AVATAR_PRESETS: readonly AvatarPresetDef[] = [
 				style={look?.style}
 				ink={look?.ink}
 				material={look?.material}
+				still={look?.still}
 			/>
 		),
 	},
@@ -531,10 +552,24 @@ export const AVATAR_PRESETS: readonly AvatarPresetDef[] = [
 		id: "aora",
 		labelKey: "avatar aora",
 		render: (state, size, seed, look) => (
-			<AoraAvatar signals={ORB_TO_SIGNALS[state]} size={size} seed={seed} tint={look?.tint} shape={look?.style} />
+			<AoraAvatar
+				signals={ORB_TO_SIGNALS[state]}
+				size={size}
+				seed={seed}
+				tint={look?.tint}
+				shape={look?.style}
+				still={look?.still}
+			/>
 		),
 		renderSignals: (signals, size, seed, look) => (
-			<AoraAvatar signals={signals} size={size} seed={seed} tint={look?.tint} shape={look?.style} />
+			<AoraAvatar
+				signals={signals}
+				size={size}
+				seed={seed}
+				tint={look?.tint}
+				shape={look?.style}
+				still={look?.still}
+			/>
 		),
 	},
 ];

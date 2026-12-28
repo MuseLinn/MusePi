@@ -71,7 +71,7 @@ interface TrayBot {
 	avatar?: string;
 	color?: string;
 	mascotFaceColor?: "white" | "black";
-	material?: "fluffy" | "matte" | "metallic";
+	material?: "fluffy" | "matte" | "metallic" | "bead";
 	defaultMood?: string;
 	photoSrc?: string;
 	updatedAt?: string;

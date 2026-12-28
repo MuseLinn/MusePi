@@ -176,6 +176,7 @@ export const agents = {
 	"agents.botsMaterialMatte": "Matte",
 	"agents.botsMaterialMetallic": "Metallic",
 	"agents.botsMaterialFluffy": "Fluffy",
+	"agents.botsMaterialBead": "Bead",
 	"agents.botsLookApplyToOthers": "Use this look on other bots ({count})",
 	"agents.botsLookDone": "Done",
 	"agents.botsLookEdit": "Change appearance",

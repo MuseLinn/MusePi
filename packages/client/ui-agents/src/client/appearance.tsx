@@ -87,7 +87,7 @@ const LookTile = memo(function LookTile({
 		state: "listening",
 		size: number,
 		seed: string,
-		look: { tint?: string; style?: string; ink?: BotFaceColor; material?: BotMaterial },
+		look: { tint?: string; style?: string; ink?: BotFaceColor; material?: BotMaterial; still?: boolean },
 	) => ReactNode;
 	onPick(preset: string, style?: string): void;
 }): ReactNode {
@@ -110,6 +110,7 @@ const LookTile = memo(function LookTile({
 		>
 			<span className="gui-bot-look-family-stage" aria-hidden="true">
 				{render("listening", 28, seed, {
+					still: !selected,
 					...(tint ? { tint } : {}),
 					...(ink ? { ink } : {}),
 					...(material ? { material } : {}),
@@ -243,24 +244,25 @@ export function BotAppearancePicker({
 	const { anchorRef: paletteRef, renderMenu: renderPalette } = useFloatingMenu(pickerOpen, setPickerOpen, {
 		flip: false,
 	});
-	// Stable identity for the memoized tiles: a fresh closure per render
-	// would defeat LookTile's memo and re-render the whole grid on every
-	// dialog state change.
-	const pickTile = useCallback(
-		(tilePreset: string, tileStyle?: string): void => {
-			if (onPickLook) {
-				onPickLook(tilePreset, tileStyle);
-				return;
-			}
-			if (tileStyle) {
-				if (tilePreset !== preset) onPickPreset(tilePreset);
-				onPickStyle?.(tileStyle);
-			} else {
-				onPickPreset(tilePreset);
-			}
-		},
-		[onPickLook, onPickPreset, onPickStyle, preset],
-	);
+	// Keep callbacks in a ref so `pickTile` has a permanently stable identity:
+	// callers often pass inline arrow props (e.g. `onPickLook`), which would
+	// otherwise defeat `LookTile`'s `React.memo` and reconcile all 80+ tiles on
+	// every parent re-render.
+	const pickHandlersRef = useRef({ onPickLook, onPickPreset, onPickStyle, preset });
+	pickHandlersRef.current = { onPickLook, onPickPreset, onPickStyle, preset };
+	const pickTile = useCallback((tilePreset: string, tileStyle?: string): void => {
+		const current = pickHandlersRef.current;
+		if (current.onPickLook) {
+			current.onPickLook(tilePreset, tileStyle);
+			return;
+		}
+		if (tileStyle) {
+			if (tilePreset !== current.preset) current.onPickPreset(tilePreset);
+			current.onPickStyle?.(tileStyle);
+		} else {
+			current.onPickPreset(tilePreset);
+		}
+	}, []);
 	const tileSelected = (tilePreset: string, tileStyle?: string): boolean => {
 		if (preset !== tilePreset) return false;
 		if (!tileStyle) return true;
@@ -466,6 +468,7 @@ export function BotAppearancePicker({
 								{ value: "matte", label: t("agents.botsMaterialMatte") },
 								{ value: "metallic", label: t("agents.botsMaterialMetallic") },
 								{ value: "fluffy", label: t("agents.botsMaterialFluffy") },
+								{ value: "bead", label: t("agents.botsMaterialBead") },
 							]}
 							onChange={value => onPickMaterial(value === "plane" ? undefined : value)}
 							ariaLabel={t("agents.botsMaterial")}
@@ -510,6 +513,7 @@ export function BotAppearancePicker({
 											tint={color}
 											ink={faceColor}
 											material={material}
+											still
 										/>
 									</button>
 								);

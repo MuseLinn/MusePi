@@ -6880,11 +6880,20 @@ button.presence-pop-row:focus-visible {
 	gap: 5px;
 	max-width: calc(100% + 10px);
 	/* Cancel the body gap plus the straddle so line one sits 12px on the
-	 * bubble / 12px below it; the body height then carries the full dock
-	 * (including wrapped lines) into the flow below the bubble. */
+	 * bubble / 12px below it, and cancel the 12px overhang at the bottom so a
+	 * single-row reaction pill adds zero vertical height above the footer
+	 * (clock / timer / usage). Wrapped extra rows still grow downward in flow. */
 	margin-top: calc(-1 * (var(--tr-reaction-dock-overhang, 12px) + var(--tr-reaction-flow-gap, 6px)));
+	margin-bottom: calc(-1 * var(--tr-reaction-dock-overhang, 12px));
 	margin-right: -5px;
 	pointer-events: none;
+}
+
+.tr-row--botchat.tr-row--user > .tr-body > .tr-bot-reaction-dock {
+	align-self: flex-start;
+	justify-content: flex-start;
+	margin-right: 0;
+	margin-left: -5px;
 }
 
 .tr-bot-reaction-dock > * {

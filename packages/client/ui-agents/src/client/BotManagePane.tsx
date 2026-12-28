@@ -394,10 +394,14 @@ export function BotManagePane({
 		}
 	};
 	/** The identity's model selector, split into the model and its `:level`
-	 *  suffix. The suffix is what the thinking ladder edits, and the bare model
-	 *  is what the catalog rows match — one stored string, two readings. */
+	 *  suffix. When the bot follows the default model (`modelState.model === ""`),
+	 *  the ladder resolves against the default model and stores any thinking-level
+	 *  override on `bot.effort` so the bot still tracks global default-model changes. */
 	const modelState = splitBotModel(bot.model);
-	const ladderSelector = engineTab === "local" ? localEngineEffortSelector(bot.engine) : modelState.model;
+	const defaultModelBare = splitBotModel(resolvedDefault?.value).model;
+	const activeModelLevel = modelState.model ? modelState.level : bot.effort?.trim() || null;
+	const ladderSelector =
+		engineTab === "local" ? localEngineEffortSelector(bot.engine) : modelState.model || defaultModelBare;
 	const modelLadder = useModelLadder(rpc, ladderSelector);
 	const badges = [
 		bot.main === true ? t("agents.botsMain") : null,
@@ -765,17 +769,7 @@ export function BotManagePane({
 			className="gui-agent-info-head gui-bot-manage-head"
 			data-agent-role="bot"
 			data-bot-face={face.preset ?? ""}
-			data-bot-appear-toggle=""
 			style={tint}
-			onClick={event => {
-				// Clicking the face itself keeps opening the look editor; the
-				// dedicated pencil button below is the explicit, keyboard and
-				// touch reachable affordance (#W457). Name/title text goes to
-				// inline editing and the rest of the head is inert.
-				if (!(event.target as HTMLElement).closest(".gui-agent-avatar")) return;
-				if (appearOpen) setAppearOpen(false);
-				else openAppear();
-			}}
 		>
 			{/* Remount on every look change so the preview pops on pick (the
 			 * create dialog's hero does the same); steady until then. The face
@@ -1358,7 +1352,7 @@ export function BotManagePane({
 						void applyEngineSwitch("", value || undefined);
 						return;
 					}
-					void writeField({ model: value || undefined });
+					void writeField({ model: value || undefined, effort: undefined });
 				}}
 				inheritLabel={inheritLabel(t("agents.botsModelInherit"), defaultModelLabel)}
 				placeholder={
@@ -1378,9 +1372,9 @@ export function BotManagePane({
 					engineTab === "local" ? <LocalAgentSettingsFooter label={t("agents.botEngineManageLocal")} /> : null
 				}
 				trailing={
-					engineTab === "model" && modelState.level ? (
-						<span className="gui-bot-picker-level" data-bot-picker-level={modelState.level}>
-							{thinkingLabel(modelState.level)}
+					engineTab === "model" && activeModelLevel ? (
+						<span className="gui-bot-picker-level" data-bot-picker-level={activeModelLevel}>
+							{thinkingLabel(activeModelLevel)}
 						</span>
 					) : engineTab === "local" && bot.effort?.trim() ? (
 						<span className="gui-bot-picker-level" data-bot-picker-effort={bot.effort}>
@@ -1393,14 +1387,14 @@ export function BotManagePane({
 			/>
 			{modelLadder ? (
 				<BotThinkingRow
-					level={engineTab === "local" ? (bot.effort ?? null) : modelState.level}
+					level={engineTab === "local" ? (bot.effort ?? null) : activeModelLevel}
 					ladder={modelLadder}
 					offLabel={engineTab === "local" ? t("agents.botEngineEffortDefault") : undefined}
 					showAuto={engineTab !== "local"}
 					onCommit={level => {
-						if (engineTab === "local") {
-							// Stored on the identity; session-host pushes it to a live
-							// ACP session or the next part picks it up at creation.
+						if (engineTab === "local" || !modelState.model) {
+							// Local engine or default built-in model: store effort on the
+							// identity so default-model bots still follow global default changes.
 							void writeField({ effort: level ?? undefined });
 							return;
 						}

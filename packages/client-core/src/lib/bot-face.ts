@@ -28,7 +28,7 @@ export type BotFaceColor = "white" | "black";
 
 /** Surface material (`BotIdentity.material`), pet/companion path only:
  *  absent = plane. Mirrors `BOT_MATERIALS` in `bots/look.ts`. */
-export type BotMaterial = "fluffy" | "matte" | "metallic";
+export type BotMaterial = "fluffy" | "matte" | "metallic" | "bead";
 
 /** The two facts a face needs: which shape, and which individual of it. */
 export interface BotFace {
@@ -54,7 +54,10 @@ export function botFace(
 			? identity.mascotFaceColor
 			: undefined;
 	const material: BotMaterial | undefined =
-		identity.material === "fluffy" || identity.material === "matte" || identity.material === "metallic"
+		identity.material === "fluffy" ||
+		identity.material === "matte" ||
+		identity.material === "metallic" ||
+		identity.material === "bead"
 			? identity.material
 			: undefined;
 	const look = {

@@ -171,6 +171,7 @@ export const agents = {
 	"agents.botsMaterialMatte": "哑光",
 	"agents.botsMaterialMetallic": "金属",
 	"agents.botsMaterialFluffy": "蓬松",
+	"agents.botsMaterialBead": "拼豆",
 	"agents.botsLookApplyToOthers": "把这个形象也用在其他机器人上 ({count})",
 	"agents.botsLookDone": "完成",
 	"agents.botsLookEdit": "更改形象",

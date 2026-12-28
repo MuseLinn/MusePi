@@ -12438,8 +12438,8 @@ button.bm-activity-group-head:not(:disabled):focus-visible {
 	top: 0;
 	z-index: 3;
 	margin: 2px -12px 0;
-	padding: 0 12px 8px;
-	background: var(--color-surface);
+	padding: 0 12px 4px;
+	background: transparent;
 }
 
 .bm-permission-hint {

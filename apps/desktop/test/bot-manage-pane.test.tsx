@@ -192,7 +192,7 @@ describe("BotManagePane", () => {
 		expect(container.querySelectorAll(".gui-agent-avatar-badge").length).toBe(0);
 	});
 
-	it("opens the appearance editor popover when the avatar is clicked", async () => {
+	it("opens the appearance editor popover only from the edit button, not by clicking the avatar", async () => {
 		const calls: Array<{ method: string; params: unknown }> = [];
 		const rpc = {
 			request: async (method: string, params: unknown) => {
@@ -202,12 +202,16 @@ describe("BotManagePane", () => {
 			},
 		};
 		const container = await mount(<BotManagePane rpc={rpc as never} bot={bot} />);
-		const toggle = container.querySelector<HTMLElement>("[data-bot-appear-toggle]");
-		expect(toggle === null).toBe(false);
-		// Only the avatar itself opens the popover (name/title text edits inline).
+		// Clicking the avatar itself only plays its interactive poke animation.
 		const avatar = container.querySelector<HTMLElement>(".gui-agent-info-head > .gui-agent-avatar");
 		expect(avatar === null).toBe(false);
 		await act(async () => avatar?.click());
+		await flush(4);
+		expect(document.querySelector("[data-bot-look]")).toBeNull();
+		// The dedicated edit pencil button opens the appearance popover.
+		const editBtn = container.querySelector<HTMLButtonElement>("[data-bot-look-edit]");
+		expect(editBtn === null).toBe(false);
+		await act(async () => editBtn?.click());
 		await until(() => document.querySelector("[data-bot-look]") !== null, "look popover");
 		// The editor is a popover portal (not an inline block): its surface
 		// mounts on document.body, so queries run against the document.
@@ -219,6 +223,38 @@ describe("BotManagePane", () => {
 		await flush(8);
 		const upsert = calls.find(call => call.method === "bot.upsert");
 		expect(upsert?.params).toMatchObject({ id: "hagen", name: "Hagen", color: BOT_TINTS[0] });
+	});
+
+	it("exposes thinking ladder for the default model and persists effort on the bot", async () => {
+		const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
+		const rpc = {
+			request: async (method: string, params: Record<string, unknown> = {}) => {
+				calls.push({ method, params });
+				if (method === "bot.get") return { ...bot, model: undefined };
+				if (method === "models.listAvailable") {
+					return [{ id: "muse-ember-1.1", provider: "opencode-go", name: "Muse Ember 1.1" }];
+				}
+				if (method === "settings.get") {
+					return { modelRoles: { default: "opencode-go/muse-ember-1.1" } };
+				}
+				if (method === "models.detail") {
+					return { efforts: ["low", "medium", "high"] };
+				}
+				return { ...bot, model: undefined, ...params };
+			},
+		};
+		const container = await mount(<BotManagePane rpc={rpc as never} bot={{ ...bot, model: undefined }} />);
+		await until(() => container.querySelector("[data-bot-thinking]") !== null, "default model thinking row");
+		expect(
+			calls.some(call => call.method === "models.detail" && call.params.id === "opencode-go/muse-ember-1.1"),
+		).toBe(true);
+		const highStop = container.querySelector<HTMLButtonElement>("[data-bot-thinking] [data-thinking-stop='high']");
+		if (highStop) {
+			await act(async () => highStop.click());
+			await flush(8);
+			const upsert = calls.find(call => call.method === "bot.upsert");
+			expect(upsert?.params).toMatchObject({ id: "hagen", effort: "high" });
+		}
 	});
 
 	it("avatar library tab applies a saved face and saves a generated candidate", async () => {
@@ -240,8 +276,8 @@ describe("BotManagePane", () => {
 			},
 		};
 		const container = await mount(<BotManagePane rpc={rpc as never} bot={bot} />);
-		const avatar = container.querySelector<HTMLElement>(".gui-agent-info-head > .gui-agent-avatar");
-		await act(async () => avatar?.click());
+		const editBtn = container.querySelector<HTMLButtonElement>("[data-bot-look-edit]");
+		await act(async () => editBtn?.click());
 		await flush();
 		const tabBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
 			button => button.textContent === t("agents.botsAvatarLibraryTab"),

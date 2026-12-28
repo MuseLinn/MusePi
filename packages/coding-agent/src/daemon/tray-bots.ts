@@ -37,7 +37,7 @@ export interface TrayBotRow {
 	/** Look overrides carried through so the tray draws the exact same face
 	 *  as the bot lane (ink colour, companion material, pinned mood, photo). */
 	mascotFaceColor?: "white" | "black";
-	material?: "fluffy" | "matte" | "metallic";
+	material?: "fluffy" | "matte" | "metallic" | "bead";
 	defaultMood?: string;
 	photoSrc?: string;
 	/** Most recent activity across the bot's sessions, ISO. */
@@ -52,7 +52,7 @@ export interface TrayBotIdentityFact {
 	avatar?: string;
 	color?: string;
 	mascotFaceColor?: "white" | "black";
-	material?: "fluffy" | "matte" | "metallic";
+	material?: "fluffy" | "matte" | "metallic" | "bead";
 	defaultMood?: string;
 	photoSrc?: string;
 	main?: boolean;

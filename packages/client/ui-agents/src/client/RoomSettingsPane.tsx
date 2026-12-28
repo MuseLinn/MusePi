@@ -72,7 +72,7 @@ function faceFor(bot: {
 	style?: string;
 	tint: string;
 	faceColor?: "white" | "black";
-	material?: "fluffy" | "matte" | "metallic";
+	material?: "fluffy" | "matte" | "metallic" | "bead";
 } {
 	const face = botFace(
 		{ id: bot.id, avatar: bot.avatar, mascotFaceColor: bot.mascotFaceColor, material: bot.material },

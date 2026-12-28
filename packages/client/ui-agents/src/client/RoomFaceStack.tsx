@@ -58,7 +58,7 @@ export function faceForRoomMember(member: RoomFace): {
 	style?: string;
 	tint: string;
 	faceColor?: "white" | "black";
-	material?: "fluffy" | "matte" | "metallic";
+	material?: "fluffy" | "matte" | "metallic" | "bead";
 } {
 	const face = botFace(
 		{ id: member.id, avatar: member.avatar, mascotFaceColor: member.mascotFaceColor, material: member.material },
