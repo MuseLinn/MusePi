@@ -406,9 +406,14 @@ export async function createTools(session: ToolSession, toolNames?: string[]): P
 		if (name === "security_scan") return session.settings.get("security.enabled");
 		if (name === "think") return externalThinkingActive;
 		if (name === "ask") return session.settings.get("ask.enabled");
-		if (name === "browser") return session.settings.get("browser.enabled");
-		if (name === "browser_handoff" || name === "request_one_time_code")
-			return session.settings.get("browser.enabled");
+		if (name === "browser" || name === "browser_handoff" || name === "request_one_time_code") {
+			if (!session.settings.get("browser.enabled")) return false;
+			const mainSessionMode = session.settings.get("browser.mainSessionMode") ?? "subagent-only";
+			if (mainSessionMode === "subagent-only" && (session.taskDepth ?? 0) === 0 && requestedTools === undefined) {
+				return false;
+			}
+			return true;
+		}
 		if (name === "computer" || name === "computer_handoff")
 			return (
 				(isCapabilityActive("tool", "computer") || pluginProvidesTool("computer", session.pluginScope)) &&

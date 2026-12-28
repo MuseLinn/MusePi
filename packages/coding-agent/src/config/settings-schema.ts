@@ -5404,6 +5404,33 @@ export const SETTINGS_SCHEMA = {
 		},
 	},
 
+	"browser.mainSessionMode": {
+		type: "enum",
+		values: ["subagent-only", "allow-all"] as const,
+		default: "subagent-only",
+		ui: {
+			tab: "tools",
+			group: "Grep & Browser",
+			label: "Main Session Browser Mode",
+			description:
+				'Control whether live browser tools are delegated to the isolated browser subagent ("subagent-only") or also exposed directly in the main session ("allow-all").',
+			condition: "browserPluginEnabled",
+			options: [
+				{
+					value: "subagent-only",
+					label: "Subagent only",
+					description:
+						"Hide browser tools in the main session and delegate web interaction to the browser subagent",
+				},
+				{
+					value: "allow-all",
+					label: "Allow in main session",
+					description: "Expose browser tools directly in the main session as well as subagents",
+				},
+			],
+		},
+	},
+
 	"browser.cdpUrl": {
 		type: "string",
 		default: undefined,

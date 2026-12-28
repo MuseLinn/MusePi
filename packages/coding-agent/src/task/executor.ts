@@ -230,6 +230,28 @@ function resolveSubagentInheritedRetryFallbackChain(
 	});
 }
 
+/**
+ * Browser subagents inspect screenshots; when their resolved model (often
+ * `@smol`) lacks image input, fall back to the first image-capable model from
+ * `@vision` → parent active model → `@default` → any available vision model.
+ */
+export function resolveBrowserVisionFallbackModel(
+	resolvedModel: Model<Api> | undefined,
+	parentActiveModelPattern: string | undefined,
+	modelRegistry: ModelRegistry,
+	settings: Settings,
+): Model<Api> | undefined {
+	if (!resolvedModel || resolvedModel.input.includes("image")) return resolvedModel;
+	const candidatePatterns = ["@vision", parentActiveModelPattern, "@default"].filter(
+		(pattern): pattern is string => typeof pattern === "string" && pattern.trim().length > 0,
+	);
+	for (const pattern of candidatePatterns) {
+		const candidate = resolveModelOverride([pattern], modelRegistry, settings).model;
+		if (candidate?.input.includes("image")) return candidate;
+	}
+	return modelRegistry.getAvailable().find(candidate => candidate.input.includes("image")) ?? resolvedModel;
+}
+
 function installSubagentRetryFallbackChain(args: {
 	settings: Settings;
 	id: string;
@@ -3034,7 +3056,7 @@ export async function runSubprocess(options: ExecutorOptions): Promise<SingleRes
 						)
 					: undefined;
 			const {
-				model,
+				model: initialResolvedModel,
 				thinkingLevel: resolvedThinkingLevel,
 				explicitThinkingLevel,
 				authFallbackUsed,
@@ -3048,6 +3070,24 @@ export async function runSubprocess(options: ExecutorOptions): Promise<SingleRes
 					id,
 				),
 			);
+			const model =
+				agent.name === "browser"
+					? resolveBrowserVisionFallbackModel(
+							initialResolvedModel,
+							options.parentActiveModelPattern,
+							modelRegistry,
+							settings,
+						)
+					: initialResolvedModel;
+			if (agent.name === "browser" && initialResolvedModel && model && model !== initialResolvedModel) {
+				logger.warn("Browser subagent model lacks image input; falling back to vision-capable model", {
+					requested: modelPatterns,
+					initialProvider: initialResolvedModel.provider,
+					initialModel: initialResolvedModel.id,
+					fallbackProvider: model.provider,
+					fallbackModel: model.id,
+				});
+			}
 			if (modelResolutionWarning) {
 				logger.warn("Subagent model resolution warning", {
 					warning: modelResolutionWarning,

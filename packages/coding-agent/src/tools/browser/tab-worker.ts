@@ -1044,6 +1044,7 @@ export class WorkerCore {
 	#elementCounter = 0;
 	#active: ActiveRun | null = null;
 	#runtime: JsRuntime | null = null;
+	#runtimeRestricted: boolean | null = null;
 	#unsub: () => void;
 	#isolated: boolean;
 	#uninstallRejectionGuard: () => void;
@@ -1729,11 +1730,18 @@ export class WorkerCore {
 	}
 
 	#ensureRuntime(session: SessionSnapshot): JsRuntime {
-		if (this.#runtime) return this.#runtime;
+		const restrictHostAccess = session.restrictHostAccess === true;
+		if (this.#runtime && this.#runtimeRestricted === restrictHostAccess) return this.#runtime;
+		if (this.#runtime) {
+			this.#runtime.dispose();
+			this.#runtime = null;
+		}
 		this.#runtime = new JsRuntime({
 			initialCwd: session.cwd,
 			sessionId: `browser-tab-${this.#targetId ?? "unknown"}`,
+			restrictHostAccess,
 		});
+		this.#runtimeRestricted = restrictHostAccess;
 		return this.#runtime;
 	}
 

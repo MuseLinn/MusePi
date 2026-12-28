@@ -108,6 +108,8 @@ export interface SessionSnapshot {
 	browserScreenshotDir?: string;
 	/** Force non-WebP screenshot encoding (e.g. for Ollama). Unset honors `MUSEPI_NO_WEBP`. */
 	excludeWebP?: boolean;
+	/** Strip host filesystem/env/tool/agent prelude helpers from `action: "run"` JsRuntime. */
+	restrictHostAccess?: boolean;
 }
 
 export type WorkerInitPayload =

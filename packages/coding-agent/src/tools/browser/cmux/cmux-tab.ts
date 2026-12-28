@@ -341,6 +341,7 @@ export class CmuxTab {
 	#lastViewport: ReadyInfo["viewport"] = DEFAULT_VIEWPORT;
 	#runContext: RunContext | undefined;
 	#runtime: JsRuntime | undefined;
+	#runtimeRestricted: boolean | null = null;
 	readonly #elementRefs = new Map<number, CachedElementRef>();
 	#pageFacade: CmuxPageFacade | undefined;
 	#browserFacade: CmuxBrowserFacade | undefined;
@@ -781,12 +782,18 @@ export class CmuxTab {
 	}
 
 	ensureRuntime(session: SessionSnapshot): JsRuntime {
-		if (!this.#runtime) {
-			this.#runtime = new JsRuntime({
-				initialCwd: session.cwd,
-				sessionId: `cmux-tab-${this.#surfaceId}`,
-			});
+		const restrictHostAccess = session.restrictHostAccess === true;
+		if (this.#runtime && this.#runtimeRestricted === restrictHostAccess) return this.#runtime;
+		if (this.#runtime) {
+			this.#runtime.dispose();
+			this.#runtime = undefined;
 		}
+		this.#runtime = new JsRuntime({
+			initialCwd: session.cwd,
+			sessionId: `cmux-tab-${this.#surfaceId}`,
+			restrictHostAccess,
+		});
+		this.#runtimeRestricted = restrictHostAccess;
 		return this.#runtime;
 	}
 

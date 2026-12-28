@@ -615,6 +615,23 @@ async function acquireCmuxTab(
 	}
 }
 
+/**
+ * Subagents without host shell/file/eval tools (such as the bundled `browser`
+ * subagent) run `browser(action: "run")` in a restricted `JsRuntime` so
+ * untrusted webpage content cannot pivot into host filesystem, env, or tool
+ * prelude helpers.
+ */
+export function shouldRestrictBrowserHostAccess(session: ToolSession | undefined): boolean {
+	if (!session || (session.taskDepth ?? 0) <= 0) return false;
+	if (typeof session.isToolActive !== "function") return false;
+	return (
+		!session.isToolActive("bash") &&
+		!session.isToolActive("write") &&
+		!session.isToolActive("edit") &&
+		!session.isToolActive("eval")
+	);
+}
+
 export async function runInTab(name: string, opts: RunInTabOptions): Promise<RunResultOk> {
 	return await runInTabWithSnapshot(
 		name,
@@ -631,6 +648,7 @@ export async function runInTab(name: string, opts: RunInTabOptions): Promise<Run
 			cwd: opts.session.cwd,
 			browserScreenshotDir: expandBrowserScreenshotDir(opts.session),
 			excludeWebP: webpExclusionForModel(opts.session.getActiveModel?.()),
+			restrictHostAccess: shouldRestrictBrowserHostAccess(opts.session),
 		},
 	);
 }

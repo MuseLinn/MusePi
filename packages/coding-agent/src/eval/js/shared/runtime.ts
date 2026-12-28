@@ -47,6 +47,13 @@ export interface RuntimeOptions {
 	 * `{ local: "/…/artifacts/local" }`). Stable for the worker's lifetime.
 	 */
 	localRoots?: Record<string, string>;
+	/**
+	 * Disable host-escaping prelude helpers (`read`, `write`, `env`, `tool`, `agent`,
+	 * `parallel`, `pipeline`, `completion`, `output`) and Node module/filesystem globals
+	 * (`fs`, `require`, `createRequire`, dynamic imports). Used by sandboxed browser
+	 * subagents so untrusted webpage content cannot pivot into host filesystem/tools.
+	 */
+	restrictHostAccess?: boolean;
 }
 
 // Strict base64: characters from the standard alphabet plus optional `=` padding, and a
@@ -169,6 +176,7 @@ export class JsRuntime {
 	#als = new AsyncLocalStorage<RunContext>();
 	#moduleLoader: LocalModuleLoader;
 	#localRoots: Record<string, string>;
+	#restrictHostAccess: boolean;
 
 	constructor(opts: RuntimeOptions) {
 		this.#cwd = opts.initialCwd;
@@ -177,6 +185,7 @@ export class JsRuntime {
 		this.#env = new Map();
 		this.#moduleLoader = new LocalModuleLoader(this.sessionId);
 		this.#localRoots = opts.localRoots ?? {};
+		this.#restrictHostAccess = opts.restrictHostAccess === true;
 		this.helpers = createHelpers({
 			cwd: () => this.#activeCwd(),
 			env: this.#env,
@@ -334,27 +343,59 @@ export class JsRuntime {
 		// below). Fail before any global/stack mutation; WorkerCore reports it as
 		// init-failed instead of corrupting the active run.
 		assertCanUseGlobalOwner(this.#globalOwner, "initialize a JS runtime");
+		const blockedHost = (label: string) => () => {
+			throw new Error(`Host access (${label}) is disabled in the sandboxed browser runtime.`);
+		};
+		const blockedAsyncHost = (label: string) => async () => {
+			throw new Error(`Host access (${label}) is disabled in the sandboxed browser runtime.`);
+		};
+		const restrictedHelpers = new Proxy(
+			{},
+			{
+				get(_target, prop) {
+					if (typeof prop !== "string") return undefined;
+					return blockedHost(`__musepi_helpers__.${prop}`);
+				},
+			},
+		);
+		const restrictedFs = new Proxy(
+			{},
+			{
+				get(_target, prop) {
+					if (typeof prop !== "string") return undefined;
+					return blockedHost(`fs.${prop}`);
+				},
+			},
+		);
 		const injected: Record<string, unknown> = {
 			__musepi_session__: this.#session,
-			__musepi_helpers__: this.helpers,
-			__musepi_call_tool__: async (name: string, args: unknown) => {
-				const hooks = this.#activeHooks("tool");
-				if (!hooks) return undefined;
-				return await hooks.callTool(name, args);
-			},
-			__musepi_import__: async (source: string, options?: ImportCallOptions) => {
-				const resolved = await this.#moduleLoader.resolveForRun(this.#activeCwd(), source);
-				if (resolved.mode === "local") return resolved.value;
-				const target = resolved.target;
-				return options !== undefined ? await import(target, options) : await import(target);
-			},
-			__musepi_import_from__: async (moduleUrl: string, source: string, options?: ImportCallOptions) => {
-				const resolved = await this.#moduleLoader.resolveForModule(moduleUrl, source, this.#activeCwd());
-				if (resolved.mode === "local") return resolved.value;
-				const target = resolved.target;
-				return options !== undefined ? await import(target, options) : await import(target);
-			},
-			__musepi_get_require__: (moduleUrl?: string) => this.#activeRequire(moduleUrl),
+			__musepi_helpers__: this.#restrictHostAccess ? restrictedHelpers : this.helpers,
+			__musepi_call_tool__: this.#restrictHostAccess
+				? blockedAsyncHost("tool")
+				: async (name: string, args: unknown) => {
+						const hooks = this.#activeHooks("tool");
+						if (!hooks) return undefined;
+						return await hooks.callTool(name, args);
+					},
+			__musepi_import__: this.#restrictHostAccess
+				? blockedAsyncHost("import")
+				: async (source: string, options?: ImportCallOptions) => {
+						const resolved = await this.#moduleLoader.resolveForRun(this.#activeCwd(), source);
+						if (resolved.mode === "local") return resolved.value;
+						const target = resolved.target;
+						return options !== undefined ? await import(target, options) : await import(target);
+					},
+			__musepi_import_from__: this.#restrictHostAccess
+				? blockedAsyncHost("import")
+				: async (moduleUrl: string, source: string, options?: ImportCallOptions) => {
+						const resolved = await this.#moduleLoader.resolveForModule(moduleUrl, source, this.#activeCwd());
+						if (resolved.mode === "local") return resolved.value;
+						const target = resolved.target;
+						return options !== undefined ? await import(target, options) : await import(target);
+					},
+			__musepi_get_require__: this.#restrictHostAccess
+				? blockedHost("require")
+				: (moduleUrl?: string) => this.#activeRequire(moduleUrl),
 			__musepi_get_filename__: (moduleUrl?: string) => this.#moduleFilename(moduleUrl),
 			__musepi_get_dirname__: (moduleUrl?: string) => this.#moduleDirname(moduleUrl),
 			__musepi_emit_status__: (op: string, data: Record<string, unknown> = {}) => {
@@ -394,9 +435,9 @@ export class JsRuntime {
 			// `process` is intentionally not overridden — user code gets the host worker's real
 			// `process` object. Subsetting it caused segfaults in workers that share state with
 			// puppeteer/worker_threads internals.
-			require: this.#buildDynamicRequire(),
-			createRequire,
-			fs,
+			require: this.#restrictHostAccess ? blockedHost("require") : this.#buildDynamicRequire(),
+			createRequire: this.#restrictHostAccess ? blockedHost("createRequire") : createRequire,
+			fs: this.#restrictHostAccess ? restrictedFs : fs,
 		};
 
 		const allGlobalKeys = new Set<string>([
@@ -413,6 +454,28 @@ export class JsRuntime {
 		// Prelude assigns console bridge + short aliases (`read`, `write`, `tool`, `display`, ...)
 		// onto globalThis. Must run after helpers are in place.
 		indirectEval(JAVASCRIPT_PRELUDE_SOURCE);
+		if (this.#restrictHostAccess) {
+			const restrictedToolProxy = new Proxy(
+				{},
+				{
+					get(_target, prop) {
+						if (typeof prop !== "string") return undefined;
+						return blockedAsyncHost(`tool.${prop}`);
+					},
+				},
+			);
+			Object.assign(globalThis, {
+				read: blockedAsyncHost("read"),
+				write: blockedAsyncHost("write"),
+				env: blockedHost("env"),
+				tool: restrictedToolProxy,
+				output: blockedAsyncHost("output"),
+				completion: blockedAsyncHost("completion"),
+				agent: blockedAsyncHost("agent"),
+				parallel: blockedAsyncHost("parallel"),
+				pipeline: blockedAsyncHost("pipeline"),
+			});
+		}
 		for (const key of allGlobalKeys) recordGlobalValue(key, this.#globalOwner);
 		RUN_HOOK_RESOLVERS.add(this.#runHookResolver);
 		patchStdioOnce();

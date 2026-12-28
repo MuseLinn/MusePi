@@ -6,6 +6,7 @@
 import { Effort } from "@musepi/pi-ai";
 import { parseFrontmatter, prompt } from "@musepi/pi-utils";
 import { parseAgentFields } from "../discovery/helpers";
+import browserMd from "../prompts/agents/browser.md" with { type: "text" };
 import designerMd from "../prompts/agents/designer.md" with { type: "text" };
 // Embed agent markdown files at build time
 import agentFrontmatterTemplate from "../prompts/agents/frontmatter.md" with { type: "text" };
@@ -44,6 +45,7 @@ function buildAgentContent(def: EmbeddedAgentDef): string {
 
 const EMBEDDED_AGENT_DEFS: EmbeddedAgentDef[] = [
 	{ fileName: "scout.md", template: scoutMd },
+	{ fileName: "browser.md", template: browserMd },
 	{ fileName: "designer.md", template: designerMd },
 	{ fileName: "reviewer.md", template: reviewerMd },
 	{ fileName: "security-reviewer.md", template: securityReviewerMd },
