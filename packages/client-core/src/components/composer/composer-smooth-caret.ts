@@ -1,6 +1,6 @@
 import { type EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
+import { motionDisabled } from "@musepi/client-motion/client";
 import { dispatchPetInteraction } from "../../lib/companion-events";
-import { motionDisabled } from "../../lib/motion-tokens";
 import { valuePropWrite } from "./composer-editor-code";
 
 export const SMOOTH_CARET_KEY = "musepi-gui-smooth-caret";

@@ -1,10 +1,6 @@
 export const sessions = {
 	// ── Connection & session lifecycle ────────────────────────────────────────
 	"sessions.roomClosed": "电脑已断开连接",
-	"sessions.noSuchRoom": "找不到这台电脑",
-	"sessions.hostAlreadyConnectedRoom": "这台电脑已在其他设备上打开",
-	"sessions.roomFull": "连接人数已满",
-	"sessions.badKeyCorruptedFrame": "密钥错误或帧已损坏",
 	"sessions.connectionLostWithCode": "连接断开（代码 {code}）",
 	"sessions.rpcTimedOut": "{method} 未在限期内得到响应，请检查网络后重试",
 	"sessions.timedOutWaitingHost": "等待电脑响应超时",
@@ -27,12 +23,6 @@ export const sessions = {
 	"sessions.yAgoWithCount": "{count} 年前",
 
 	// ── Lifecycle status (sidebar row's left square tooltip / a11y) ──────────
-	"sessions.sessionStatusComplete": "已完成",
-	"sessions.sessionStatusInterrupted": "已中断",
-	"sessions.sessionStatusAborted": "已中止",
-	"sessions.sessionStatusError": "出错",
-	"sessions.sessionStatusPending": "处理中",
-	"sessions.sessionStatusUnknown": "未知状态",
 	"room closed": "电脑已断开连接",
 	"no such room": "找不到这台电脑",
 	"a host is already connected for this room": "这台电脑已在其他设备上打开",
@@ -66,8 +56,6 @@ export const sessions = {
 	"sessions.unpinTab": "取消固定标签页",
 	"sessions.splitRight": "向右分栏",
 	"sessions.splitDown": "向下分栏",
-	"sessions.splitLeft": "向左分栏",
-	"sessions.splitUp": "向上分栏",
 	"sessions.closeTabsToRight": "关闭右侧标签页",
 	"sessions.newSessionTab": "新建会话",
 	"sessions.swapPanes": "交换分栏",
@@ -81,7 +69,6 @@ export const sessions = {
 	"sessions.runtimeLockedHint": "当前会话已开始，运行时已锁定；切换请新建会话",
 	"sessions.runtimeLockedBadge": "已锁定",
 	"sessions.startNewWithOtherRuntime": "使用其他运行时新建会话",
-	"sessions.startNewWithRuntime": "使用 {name} 新建会话",
 	"sessions.selfSplitBlocked": "当前会话已在此分栏中打开",
 	"sessions.dropToReferenceSession": "松手添加会话引用",
 	"sessions.readingWidthCentered": "居中阅读",
@@ -91,7 +78,6 @@ export const sessions = {
 	"sessions.backToProjectHome": "返回 {project} 首页",
 	"sessions.clickToRename": "点击重命名会话",
 	"sessions.renameInputLabel": "会话标题",
-	"sessions.dragHeaderToSplit": "拖动标题栏可分屏",
 	"sessions.pauseSession": "暂停此会话",
 	"sessions.resumeSession": "恢复此会话",
 	"sessions.openInIde": "在 IDE 中打开",

@@ -1,4 +1,4 @@
-import { motionDisabled } from "./motion-tokens";
+import { motionDisabled } from "@musepi/client-motion/client";
 
 /**
  * Composer → transcript WAAPI FLIP send flight engine (inspired by OpenCode

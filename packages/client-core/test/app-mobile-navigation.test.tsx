@@ -1,11 +1,10 @@
 import { afterAll, afterEach, describe, expect, it, vi } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { COLLAB_PROTO, formatCollabLink } from "@musepi/collab-proto";
+import { COLLAB_PROTO, CollabSocket, formatCollabLink } from "@musepi/collab-proto";
 import type { AgentSnapshot, SessionEntry, SessionHeader, SessionState, WorkspaceSessionInfo } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { PeerClient } from "../src/lib/client";
-import { CollabSocket } from "../src/lib/socket";
 
 GlobalRegistrator.register();
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;

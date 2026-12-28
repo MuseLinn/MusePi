@@ -19,6 +19,8 @@
  * easier to aim at than a next/previous pair, and it shows WHERE in the thread
  * each match lives before committing to a jump.
  */
+
+import { SearchField } from "@musepi/client-ui-primitives/client";
 import { Search, X } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -27,7 +29,6 @@ import { useBackLayer } from "../../lib/back-stack";
 import type { SessionClient } from "../../lib/client";
 import { haptic } from "../../lib/haptics";
 import { useModalFocus } from "../../lib/modal-focus";
-import { SearchField } from "../common/SearchField";
 
 /** One match, already reduced to what the row shows. */
 export interface FindHit {

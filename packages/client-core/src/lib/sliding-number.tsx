@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import "../styles/sliding-number.css";
-import { motionDisabled } from "./motion-tokens";
+import { motionDisabled } from "@musepi/client-motion/client";
 
 /**
  * 30-slot three-band odometer track (`0..9, 0..9, 0..9`).

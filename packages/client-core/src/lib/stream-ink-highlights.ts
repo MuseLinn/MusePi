@@ -1,4 +1,4 @@
-import { motionDisabled } from "./motion-tokens";
+import { motionDisabled } from "@musepi/client-motion/client";
 
 /**
  * Zero-DOM-mutation 5-step ink feathering for streaming text via the CSS

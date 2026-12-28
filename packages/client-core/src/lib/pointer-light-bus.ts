@@ -1,4 +1,4 @@
-import { motionDisabled } from "./motion-tokens";
+import { motionDisabled } from "@musepi/client-motion/client";
 
 export interface PointerLightOptions {
 	/** Radius (px) within which the pointer lights this surface's inner wash. */

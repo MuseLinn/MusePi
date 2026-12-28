@@ -20,10 +20,10 @@
  * clone covers it), and React still owns/removes the original node.
  */
 
+import { dismissEasing, oneTakeMotion } from "@musepi/client-motion/client";
 import type { RefObject } from "react";
 import { useLayoutEffect, useRef } from "react";
 import { computeMorph, type MorphRect, motionDisabled } from "../components/image-morph";
-import { dismissEasing, oneTakeMotion } from "./motion-tokens";
 import { animateSpring } from "./spring-motion";
 
 /** 非共享元素滑出幅度 (§3.3 #2: 高度形变到 0 + 8px 下滑). */

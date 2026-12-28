@@ -11,7 +11,7 @@ GlobalRegistrator.register();
 Object.defineProperty(window, "matchMedia", { value: undefined, configurable: true });
 
 const theme = await import("../src/lib/theme");
-const { motionDisabled } = await import("../src/lib/motion-tokens");
+const { motionDisabled } = await import("@musepi/client-motion/client");
 
 afterAll(() => {
 	void GlobalRegistrator.unregister();

@@ -1,5 +1,6 @@
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
+import { SearchField } from "@musepi/client-ui-primitives/client";
 import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 import {
 	Check,
@@ -32,7 +33,6 @@ import { haptic, hapticSemantic } from "../../lib/haptics";
 import { isTopModal, useModalFocus } from "../../lib/modal-focus";
 import type { RpcClient } from "../../lib/rpc";
 import { useMobileSurface } from "../../lib/use-mobile-surface";
-import { SearchField } from "../common/SearchField.js";
 import { PullToRefresh } from "./PullToRefresh";
 import { Segmented } from "./Segmented";
 import { laneOf, partitionByLane } from "./session-lane";

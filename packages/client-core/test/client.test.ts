@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
-import { COLLAB_PROTO, formatCollabLink } from "@musepi/collab-proto";
+import { COLLAB_PROTO, CollabSocket, formatCollabLink } from "@musepi/collab-proto";
 import type {
 	AgentSnapshot,
 	AssistantMessage,
@@ -13,7 +13,6 @@ import type {
 } from "@musepi/pi-wire";
 import { dismissActionToast, getToasts } from "../src/lib/action-toast";
 import { PeerClient } from "../src/lib/client";
-import { CollabSocket } from "../src/lib/socket";
 
 afterEach(() => {
 	for (const toast of getToasts()) dismissActionToast(toast.id);

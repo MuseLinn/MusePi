@@ -1,10 +1,10 @@
+import { oneTakeMotion } from "@musepi/client-motion/client";
 import { Check, ChevronLeft, ChevronRight, Copy, Download, Minus, PanelRightOpen, Pencil, Plus, X } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n/index.js";
 import { markedImageOrigin, markImageOrigin, unmarkImageOrigin, veilImageOrigin } from "../lib/image-origin.js";
 import { isTopModal, useModalFocus } from "../lib/modal-focus";
-import { oneTakeMotion } from "../lib/motion-tokens.js";
 import {
 	canOpenImageInTab,
 	copyImageItem,

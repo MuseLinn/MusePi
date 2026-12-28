@@ -3,10 +3,6 @@ import type { SessionsKey } from "../zh-CN/sessions.js";
 export const sessions = {
 	// ── Connection & session lifecycle ────────────────────────────────────────
 	"sessions.roomClosed": "The computer disconnected",
-	"sessions.noSuchRoom": "Can't find this computer",
-	"sessions.hostAlreadyConnectedRoom": "This computer is already open on another device",
-	"sessions.roomFull": "The connection is full",
-	"sessions.badKeyCorruptedFrame": "Bad key or corrupted frame",
 	"sessions.connectionLostWithCode": "Connection lost (code {code})",
 	"sessions.rpcTimedOut": "{method} got no reply in time — check the network and try again",
 	"sessions.timedOutWaitingHost": "Your computer didn't respond in time",
@@ -29,12 +25,6 @@ export const sessions = {
 	"sessions.yAgoWithCount": "{count}y ago",
 
 	// ── Lifecycle status (sidebar row's left square tooltip / a11y) ──────────
-	"sessions.sessionStatusComplete": "Complete",
-	"sessions.sessionStatusInterrupted": "Interrupted",
-	"sessions.sessionStatusAborted": "Aborted",
-	"sessions.sessionStatusError": "Error",
-	"sessions.sessionStatusPending": "Pending",
-	"sessions.sessionStatusUnknown": "Unknown",
 	"room closed": "room closed",
 	"no such room": "no such room",
 	"a host is already connected for this room": "a host is already connected for this room",
@@ -68,8 +58,6 @@ export const sessions = {
 	"sessions.unpinTab": "Unpin tab",
 	"sessions.splitRight": "Split right",
 	"sessions.splitDown": "Split down",
-	"sessions.splitLeft": "Split left",
-	"sessions.splitUp": "Split up",
 	"sessions.closeTabsToRight": "Close tabs to the right",
 	"sessions.newSessionTab": "New session",
 	"sessions.swapPanes": "Swap panes",
@@ -83,7 +71,6 @@ export const sessions = {
 	"sessions.runtimeLockedHint": "Runtime is locked once messages are sent; start a new session to switch",
 	"sessions.runtimeLockedBadge": "Locked",
 	"sessions.startNewWithOtherRuntime": "Start new session with another runtime",
-	"sessions.startNewWithRuntime": "Start new session with {name}",
 	"sessions.selfSplitBlocked": "This session is already open in this pane",
 	"sessions.dropToReferenceSession": "Drop to reference session",
 	"sessions.readingWidthCentered": "Centered reading width",
@@ -93,7 +80,6 @@ export const sessions = {
 	"sessions.backToProjectHome": "Return to {project} home",
 	"sessions.clickToRename": "Click to rename session",
 	"sessions.renameInputLabel": "Session title",
-	"sessions.dragHeaderToSplit": "Drag header to split",
 	"sessions.pauseSession": "Pause this session",
 	"sessions.resumeSession": "Resume this session",
 	"sessions.openInIde": "Open in IDE",

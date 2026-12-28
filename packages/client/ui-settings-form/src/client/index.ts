@@ -7,6 +7,7 @@
  * app, keeping a second copy of the settings-event bus alive.
  */
 
+export { Switch } from "@musepi/client-ui-primitives/src/client/Switch";
 export { APPROVAL_RULE_SAMPLE } from "./approval-rule-sample";
 export { CompactionThresholdRowEditor } from "./compaction-threshold-editor";
 // Helpers the app shell calls: the drag-axis restrictors are one-liners, and the
@@ -19,7 +20,6 @@ export { clampLadderValue, LadderSlider as ThinkingLadderSlider } from "./Ladder
 export { sortOrderedOptions } from "./ordered-options";
 export { RollingNumber } from "./RollingNumber";
 export { type SchemaItem, SchemaSettings } from "./SchemaSettings";
-export { Switch } from "./Switch";
 export { SchemaTabSection } from "./schema";
 export { dispatchSettingsChanged, onSettingsChanged } from "./settings-events";
 export { TaskCardStylePreview } from "./task-card-style-preview";

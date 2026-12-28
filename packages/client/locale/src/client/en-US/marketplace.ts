@@ -16,7 +16,6 @@ export const marketplace = {
 	"marketplace.collectionInstallAll": "Install all",
 	"marketplace.collectionInstalling": "Installing…",
 	"marketplace.collectionOpen": "Open collection",
-	"marketplace.collectionMemberMissing": "Not in any source",
 	"marketplace.featured": "Featured",
 	"marketplace.detailLoading": "Loading details…",
 } as const satisfies Record<MarketplaceKey, string>;

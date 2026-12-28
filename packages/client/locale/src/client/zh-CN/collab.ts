@@ -19,10 +19,6 @@ export const collab = {
 	"Collab link is missing the <key> part": "远程访问链接缺少 <key> 部分",
 	"Collab link key must be 32 (view) or 48 (full) base64url bytes":
 		"远程访问链接密钥必须为 32（只读）或 48（完整）个 base64url 字节",
-	"browser crypto unavailable on insecure http: use localhost or the tunnel wss link":
-		"不安全的 http 下浏览器加密不可用：请用 localhost 或隧道的 wss 链接",
-	"plaintext session: not encrypted — anyone on this network can read it":
-		"明文会话：未加密——同一网络上任何人都能读取",
 } as const;
 
 /** Key union for the collab domain (source of truth). */

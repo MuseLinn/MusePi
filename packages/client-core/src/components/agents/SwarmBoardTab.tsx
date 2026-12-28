@@ -1,10 +1,10 @@
+import { motionDisabled } from "@musepi/client-motion/client";
+import { SearchField } from "@musepi/client-ui-primitives/client";
 import type { AgentSnapshot } from "@musepi/pi-wire";
 import { MessageSquare } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
 import { relTime } from "../../lib/format";
-import { motionDisabled } from "../../lib/motion-tokens";
-import { SearchField } from "../common/SearchField";
 import { agentHandle, extractBoardMentions, type SwarmBoardMessage, tokenizeBoardText } from "./status";
 
 export interface SwarmBoardTabProps {

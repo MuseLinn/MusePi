@@ -6,7 +6,7 @@ import { setFieldValue } from "./input-driver";
 
 GlobalRegistrator.register();
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
-const { SearchField } = await import("../src/components/common/SearchField");
+const { SearchField } = await import("@musepi/client-ui-primitives/client");
 
 const roots: Root[] = [];
 

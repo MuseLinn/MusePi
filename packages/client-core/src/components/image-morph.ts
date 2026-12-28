@@ -50,9 +50,9 @@ export function computeMorph(origin: MorphRect, target: MorphRect): MorphTransfo
 	};
 }
 
-import { oneTakeMotion } from "../lib/motion-tokens";
+import { oneTakeMotion } from "@musepi/client-motion/client";
 
-export { motionDisabled } from "../lib/motion-tokens";
+export { motionDisabled } from "@musepi/client-motion/client";
 
 export interface FlyOptions {
 	/** Fly the box HOME into the source rectangle instead of out of it. */

@@ -18,7 +18,6 @@ export const marketplace = {
 	"marketplace.collectionInstallAll": "全部安装",
 	"marketplace.collectionInstalling": "正在安装…",
 	"marketplace.collectionOpen": "查看合集",
-	"marketplace.collectionMemberMissing": "未收录",
 	"marketplace.featured": "精选",
 	"marketplace.detailLoading": "正在加载详情…",
 } as const;

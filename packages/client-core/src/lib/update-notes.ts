@@ -11,7 +11,7 @@ import {
 	localizeReleaseHeading,
 	localizeReleaseSummary,
 	releaseSummaryPrefix,
-} from "@musepi/client-core/src/i18n/release-notes";
+} from "@musepi/client-locale/release-notes";
 
 export interface LocalizeUpdateNotesOptions {
 	/** Drop the leading `## [x.y.z] - date` heading when the host UI already

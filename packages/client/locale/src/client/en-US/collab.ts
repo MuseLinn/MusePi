@@ -21,8 +21,4 @@ export const collab = {
 	"Collab link is missing the <key> part": "Remote access link is missing the <key> part",
 	"Collab link key must be 32 (view) or 48 (full) base64url bytes":
 		"Remote access link key must be 32 (view) or 48 (full) base64url bytes",
-	"browser crypto unavailable on insecure http: use localhost or the tunnel wss link":
-		"browser crypto unavailable on insecure http: use localhost or the tunnel wss link",
-	"plaintext session: not encrypted — anyone on this network can read it":
-		"plaintext session: not encrypted — anyone on this network can read it",
 } as const satisfies Record<CollabKey, string>;

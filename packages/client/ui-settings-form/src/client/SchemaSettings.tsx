@@ -17,12 +17,12 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { setLocale, type TranslationKey, t } from "@musepi/client-core";
 import { GuiSelect, Icon, Reveal } from "@musepi/client-ui-primitives";
+import { Switch } from "@musepi/client-ui-primitives/src/client/Switch";
 import { type ReactNode, useState } from "react";
 import { restrictToYAxis } from "./dnd-axis";
 import { LadderSlider } from "./LadderSlider";
 import { sortOrderedOptions } from "./ordered-options";
 import { RollingNumber } from "./RollingNumber";
-import { Switch } from "./Switch";
 import { dispatchSettingsChanged } from "./settings-events";
 import { JsonListEditor, TextListEditor } from "./ValueLists";
 

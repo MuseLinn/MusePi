@@ -116,14 +116,6 @@ export const settingsCompaction = {
 		"只在最近一次响应的提示缓存仍有效时在后台生成摘要；长时间离开后它会让整个前缀重新计费，并和你的下一条请求抢缓存。关闭后始终预压缩。",
 
 	"settings.compaction.editor.title": "按模型编辑",
-	"settings.compaction.editor.model": "模型",
-	"settings.compaction.editor.pick": "选择模型",
-	"settings.compaction.editor.value": "触发值",
-	"settings.compaction.editor.save": "保存",
-	"settings.compaction.editor.remove": "移除",
-	"settings.compaction.editor.empty": "还没有按模型覆盖。",
-	"settings.compaction.editor.invalid": "使用 `provider/model-id` 或 `provider/*`，值填 token 数、`f90000` 或 `80%`。",
-	"settings.compaction.editor.hint": "在上方填写后保存；`{}` 表示没有任何覆盖。",
 } as const;
 
 /** The `settings.compaction` key union (the zh dictionary is the source). */

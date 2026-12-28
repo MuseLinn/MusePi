@@ -12,7 +12,7 @@
  * exit landing, while on the View Transition path the host unmarks in the
  * transition's `onFinished` (see `ImageLightbox`).
  */
-import { motionDisabled } from "./motion-tokens.js";
+import { motionDisabled } from "@musepi/client-motion/client";
 
 export const IMAGE_ORIGIN_ATTR = "data-image-origin-hidden";
 

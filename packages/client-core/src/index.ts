@@ -15,6 +15,7 @@ export {
 	type TableRegionEvent,
 	type TableRegionQuote,
 } from "@musepi/client-markdown";
+export { motionDisabled } from "@musepi/client-motion/client";
 export type {
 	MarketplaceCardAction,
 	MarketplaceCardEntry,
@@ -33,7 +34,15 @@ export {
 	resolveCollections,
 	saveMarketplaceDetailPreference,
 } from "@musepi/client-ui-plugin-market/client";
-export { attachScrollShadow, useDeepScrollShadow, useScrollShadow } from "@musepi/client-ui-primitives/client";
+/** One search field for every list filter (docs/gui/design.md § capability
+ *  controls; geometry from the `--control-*` tokens). */
+export {
+	attachScrollShadow,
+	SearchField,
+	type SearchFieldProps,
+	useDeepScrollShadow,
+	useScrollShadow,
+} from "@musepi/client-ui-primitives/client";
 export { AgentsPanel } from "./components/agents/AgentsPanel";
 /** The one GUI error-boundary primitive (page/region/inline scopes) plus the
  *  renderer diagnostic-ring writer every shell's uncaught-error path shares. */
@@ -50,9 +59,6 @@ export {
 	type InlineErrorProps,
 	reportGuiError,
 } from "./components/common/error-boundary";
-/** One search field for every list filter (docs/gui/design.md § capability
- *  controls; geometry from the `--control-*` tokens). */
-export { SearchField, type SearchFieldProps } from "./components/common/SearchField";
 export { ComposerEditor, type ComposerEditorProps } from "./components/composer/ComposerEditor";
 export type {
 	ComposerEditorHandle,
@@ -257,7 +263,6 @@ export {
 export { markImageOrigin, unmarkImageOrigin, veilImageOrigin } from "./lib/image-origin";
 export { ensureLiquidGlass } from "./lib/liquid-glass";
 export * from "./lib/modal-focus";
-export { motionDisabled } from "./lib/motion-tokens";
 export {
 	clearNotificationHistory,
 	listNotificationHistory,
@@ -331,6 +336,7 @@ export {
 	springPhysics,
 	springProgress,
 } from "./lib/spring-motion";
+export * from "./lib/sync-client";
 export {
 	ACCENT_PRESETS,
 	type AccentPreference,
@@ -391,7 +397,6 @@ export {
 	type ThemeSwatches,
 	type ThemeSyntaxTokens,
 } from "./lib/theme-plugin";
-export * from "./lib/sync-client";
 export * from "./lib/tooltips";
 export { McpAppFrame, type McpAppFrameProps } from "./mcp-apps/McpAppFrame";
 export {

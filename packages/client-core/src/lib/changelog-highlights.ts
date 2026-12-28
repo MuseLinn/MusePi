@@ -8,7 +8,7 @@
  * Pure line-level state machine: no regex segmentation, no side effects, no
  * React; the only dependency is the release-note i18n projection.
  */
-import { localizeReleaseHeading, releaseHeadingAliases } from "../i18n/release-notes.js";
+import { localizeReleaseHeading, releaseHeadingAliases } from "@musepi/client-locale/release-notes";
 
 /** Highlight kinds. The four categorized sections map to their heading; a
  *  bullet that sits directly under the version heading (this changelog's
