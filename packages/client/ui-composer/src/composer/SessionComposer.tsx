@@ -109,6 +109,7 @@ import {
 } from "@musepi/client-ui-composer/src/composer/mention-token";
 import { PlanChip } from "@musepi/client-ui-composer/src/composer/mode-chips";
 import { PlanPanel } from "@musepi/client-ui-composer/src/composer/plan-panel";
+import { QuotaPillButton } from "@musepi/client-ui-composer/src/composer/QuotaDisplay";
 import { QueuePanel } from "@musepi/client-ui-composer/src/composer/queue-panel";
 import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards";
 import { ScreenshotEditorDialog } from "@musepi/client-ui-composer/src/composer/ScreenshotEditorDialog";
@@ -2332,7 +2333,18 @@ export function SessionComposer({
 			 * (user direction: query results belong near the input, not a
 			 * modal dialog). Portaled + fixed so the surface can't clip it. */}
 			{renderQuotaMenu(
-				<UsagePanelCard data={usagePanel.data} loading={usagePanel.loading} onClose={closeUsagePanel} />,
+				<UsagePanelCard
+					data={usagePanel.data}
+					loading={usagePanel.loading}
+					onRefresh={() => {
+						if (!rpc) return;
+						setUsagePanel(s => ({ ...s, loading: true }));
+						void fetchUsageReports().then(data =>
+							setUsagePanel(s => (s.open ? { open: true, loading: false, data } : s)),
+						);
+					}}
+					onClose={closeUsagePanel}
+				/>,
 			)}
 			{/* GUI-native /context — categorized context-window card above
 			 * the composer (TUI /context panel parity), floating like /usage. */}
@@ -2675,6 +2687,7 @@ export function SessionComposer({
 								fetchQuota={fetchUsageQuota}
 							/>
 						)}
+						<QuotaPillButton rpc={rpc} sessionId={sessionId} />
 						{/* Mic: a state icon only. The clock, the level and the phase
 						 * all live in the in-input dictation strip. */}
 						<VoiceButton

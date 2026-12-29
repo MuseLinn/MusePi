@@ -5,11 +5,8 @@ import {
 	type CachedUsageDashboard,
 	type CachedUsageMap,
 	cacheHitRateFromBuckets,
-	forecastQuotaLimit,
 	formatCompactCount,
-	formatShortEta,
 	formatTokenBookEquivalent,
-	inferQuotaWindowMs,
 	readCachedUsageMap,
 	readUsageMetricMode,
 	readWelcomeStatsMode,
@@ -21,6 +18,7 @@ import {
 	WELCOME_STATS_CHANGED_EVENT,
 	type WelcomeStatsMode,
 } from "@musepi/client-core/src/lib/usage-insights";
+import { getUsageQuotaController, type UsageQuotaSnapshot } from "@musepi/client-core/src/lib/usage-quota-store";
 import { usePointerLight } from "@musepi/client-core/src/lib/use-pointer-light";
 import { morphBounce } from "@musepi/client-ui-primitives";
 import { Bot, ChevronDown, ChevronUp, Sparkles } from "lucide-react";
@@ -33,8 +31,9 @@ import {
 	useMemo,
 	useRef,
 	useState,
+	useSyncExternalStore,
 } from "react";
-import type { UsageLimitView, UsageReportsData, UsageReportView } from "./usage-panel";
+import { QuotaSummaryGrid } from "./QuotaDisplay";
 
 export type WelcomeStatsScene = "workbench" | "bot";
 
@@ -73,15 +72,6 @@ type StatsRange = "7d" | "30d" | "12m";
 
 const MODEL_COLORS = ["#4c8dff", "#34b97c", "#9b7bff", "#f5a742", "#e0688a", "#3ec6c8"];
 
-function usedFractionOf(limit: UsageLimitView): number | null {
-	const amount = limit.amount;
-	if (amount.usedFraction !== undefined) return amount.usedFraction;
-	if (amount.used !== undefined && amount.limit !== undefined && amount.limit > 0) return amount.used / amount.limit;
-	if (amount.unit === "percent" && amount.used !== undefined) return amount.used / 100;
-	if (amount.remainingFraction !== undefined) return Math.max(0, 1 - amount.remainingFraction);
-	return null;
-}
-
 function resolveDashboard(cache: CachedUsageMap, range: StatsRange): CachedUsageDashboard | null {
 	if (cache[range]?.main) return cache[range]!.main;
 	if (range === "12m" && cache["30d"]?.yearly) return cache["30d"]!.yearly!;
@@ -119,13 +109,6 @@ function buildMiniHeatmap(
 		}
 	}
 	return cells;
-}
-
-function paceLabel(status: "idle" | "ok" | "tight" | "exhaust", isZh: boolean): string {
-	if (status === "exhaust") return isZh ? "预计耗尽" : "Depleting";
-	if (status === "tight") return isZh ? "配速偏紧" : "Burning fast";
-	if (status === "ok") return isZh ? "充裕" : "On track";
-	return isZh ? "待命" : "Standby";
 }
 
 interface SurfaceBox {
@@ -354,8 +337,28 @@ export function WelcomeStatsCard({
 	const [range, setRange] = useState<StatsRange>("30d");
 	const [cache, setCache] = useState<CachedUsageMap>(readCachedUsageMap);
 	const [focusedKey, setFocusedKey] = useState<string | null>(null);
-	const [quotaReports, setQuotaReports] = useState<UsageReportView[]>([]);
-	const [quotaLoading, setQuotaLoading] = useState(false);
+	const quotaController = rpc ? getUsageQuotaController(rpc) : null;
+	const subscribeQuota = useCallback(
+		(listener: () => void) => (quotaController ? quotaController.subscribe(listener) : () => {}),
+		[quotaController],
+	);
+	const emptyQuotaSnap: UsageQuotaSnapshot = useMemo(
+		() => ({
+			data: null,
+			routeQuotas: {},
+			routeLoading: {},
+			loading: false,
+			refreshing: false,
+			error: null,
+			fromPersistence: false,
+		}),
+		[],
+	);
+	const getQuotaSnap = useCallback(
+		() => (quotaController ? quotaController.getSnapshot() : emptyQuotaSnap),
+		[quotaController, emptyQuotaSnap],
+	);
+	const quotaSnap = useSyncExternalStore(subscribeQuota, getQuotaSnap, getQuotaSnap);
 	const [liveBotOwners, setLiveBotOwners] = useState<LedgerOwnerWire[] | null>(null);
 	const bookSeedRef = useRef(0.37 + Math.random() * 0.55);
 	const surfaceRef = useRef<HTMLDivElement | null>(null);
@@ -384,24 +387,19 @@ export function WelcomeStatsCard({
 		};
 	}, []);
 
-	const refreshQuotas = useCallback(async (): Promise<void> => {
-		if (!rpc) return;
-		setQuotaLoading(true);
-		try {
-			const res = await rpc.request<UsageReportsData | null>("usage.reports", {});
-			if (res?.reports) setQuotaReports(res.reports);
-		} catch {
-			// Keep previous snapshot silently.
-		} finally {
-			setQuotaLoading(false);
-		}
-	}, [rpc]);
+	const refreshQuotas = useCallback(
+		(refresh = false): void => {
+			if (!quotaController) return;
+			void quotaController.load({ refresh });
+		},
+		[quotaController],
+	);
 
 	useEffect(() => {
-		if (mode === "expanded" && tab === "quotas" && quotaReports.length === 0) {
-			void refreshQuotas();
+		if (mode === "expanded" && tab === "quotas" && quotaController) {
+			void quotaController.load();
 		}
-	}, [mode, tab, quotaReports.length, refreshQuotas]);
+	}, [mode, tab, quotaController]);
 
 	// Bot scene reads live per-bot ledger stats so the Bot landing stays fresh
 	// even before the user visits Settings → Usage. Falls back to cache on error.
@@ -1038,71 +1036,15 @@ export function WelcomeStatsCard({
 					</div>
 				) : (
 					<div key="quotas" className="gui-welcome-stats__body">
-						{quotaLoading && quotaReports.length === 0 ? (
-							<p className="gui-welcome-stats__empty">{isZh ? "正在读取实时配额…" : "Loading live quotas…"}</p>
-						) : quotaReports.length === 0 ? (
-							<div className="gui-welcome-stats__empty-row">
-								<span>{isZh ? "暂未获取到可展示的配额池。" : "No live quota pools reported."}</span>
-								{rpc ? (
-									<button
-										type="button"
-										className="gui-welcome-stats__link"
-										onClick={() => void refreshQuotas()}
-									>
-										{isZh ? "刷新" : "Refresh"}
-									</button>
-								) : null}
-							</div>
-						) : (
-							<div className="gui-welcome-stats__quotas">
-								{quotaReports.map(report => (
-									<div key={report.provider} className="gui-welcome-stats__quota-card">
-										<div className="gui-welcome-stats__quota-head">{report.provider}</div>
-										{report.limits.map(limit => {
-											const used = usedFractionOf(limit);
-											if (used === null) return null;
-											const forecast = forecastQuotaLimit(
-												used,
-												limit.window?.resetsAt ?? null,
-												inferQuotaWindowMs(limit.window?.label ?? limit.label),
-											);
-											const remPct = Math.round(forecast.remainingFraction * 100);
-											const etaText =
-												forecast.willExhaust && forecast.exhaustInMs !== null
-													? isZh
-														? `预计 ${formatShortEta(forecast.exhaustInMs, locale)}耗尽`
-														: `Est. empty in ${formatShortEta(forecast.exhaustInMs, locale)}`
-													: forecast.resetInMs > 0
-														? isZh
-															? `${formatShortEta(forecast.resetInMs, locale)}后重置`
-															: `Resets in ${formatShortEta(forecast.resetInMs, locale)}`
-														: "";
-											return (
-												<div
-													key={limit.id}
-													className="gui-welcome-stats__quota-win"
-													data-pace={forecast.status}
-												>
-													<div className="gui-welcome-stats__quota-row">
-														<span>{limit.label}</span>
-														<span className="gui-welcome-stats__pace" data-pace={forecast.status}>
-															{paceLabel(forecast.status, isZh)}
-														</span>
-													</div>
-													<div className="gui-welcome-stats__quota-track">
-														<span style={{ width: `${Math.max(2, remPct)}%` }} />
-													</div>
-													<div className="gui-welcome-stats__quota-meta tabular-nums">
-														<span>{isZh ? `剩余 ${remPct}%` : `${remPct}% left`}</span>
-														<span>{etaText}</span>
-													</div>
-												</div>
-											);
-										})}
-									</div>
-								))}
-							</div>
-						)}
+						<QuotaSummaryGrid
+							data={quotaSnap.data}
+							loading={quotaSnap.loading}
+							refreshing={quotaSnap.refreshing}
+							compact
+							showHeader={false}
+							showDisplayToggle={false}
+							onRefresh={quotaController ? () => refreshQuotas(true) : undefined}
+						/>
 					</div>
 				)}
 			</section>

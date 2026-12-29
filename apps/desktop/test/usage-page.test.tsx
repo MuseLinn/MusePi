@@ -326,7 +326,8 @@ describe("UsageSettingsPage", () => {
 		await flush(12);
 		const text = container.textContent ?? "";
 		// Quota pool card + countdown.
-		expect(text).toContain("opencode-go");
+		expect(container.querySelector('[data-quota-provider="opencode-go"]') !== null).toBe(true);
+		expect(text).toContain("Opencode Go");
 		expect(text).toContain("5 Hour");
 		// Overview: tweened total cell, cache hit 25%, delta arrow vs previous (1300 vs 1000 = +30%).
 		expect(text).toContain("25%");
@@ -514,7 +515,8 @@ describe("UsageSettingsPage", () => {
 		await flush(12);
 		expect(container.querySelector("[data-usage-bot-row]") === null).toBe(true);
 		expect(container.querySelector("[data-usage-model-row]")).toBeTruthy();
-		expect(container.textContent).toContain("opencode-go");
+		expect(container.querySelector('[data-quota-provider="opencode-go"]') !== null).toBe(true);
+		expect(container.textContent).toContain("Opencode Go");
 	});
 
 	it("hides bot faces when the ledger is empty", async () => {

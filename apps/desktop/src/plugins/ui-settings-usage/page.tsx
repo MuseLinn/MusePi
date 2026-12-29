@@ -5,25 +5,22 @@ import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { workspaceKeyLabels } from "@musepi/client-core/src/lib/project-label";
 import {
 	billableTokensOf,
-	forecastQuotaLimit,
-	formatShortEta,
 	formatTokenBookEquivalent,
-	inferQuotaWindowMs,
 	readUsageMetricMode,
 	setUsageMetricMode,
 	USAGE_METRIC_MODE_CHANGED_EVENT,
 	type UsageMetricMode,
 } from "@musepi/client-core/src/lib/usage-insights";
-import { BarChart, LineChart } from "@musepi/client-ui-charts/client";
 import {
-	fmtQuotaDuration,
-	type UsageLimitView,
-	type UsageReportsData,
+	getUsageQuotaController,
+	type UsageQuotaSnapshot,
 	type UsageReportView,
-} from "@musepi/client-ui-composer/src/composer/usage-panel";
+} from "@musepi/client-core/src/lib/usage-quota-store";
+import { BarChart, LineChart } from "@musepi/client-ui-charts/client";
+import { QuotaSummaryGrid } from "@musepi/client-ui-composer/src/composer/QuotaDisplay";
 import { LoaderCircle as LoaderCircleIconData, RefreshCw as RefreshCwIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { UsageDateRangePicker } from "./date-range-picker";
 
 /** The members this contribution renders with; declared here so the plugin
@@ -639,17 +636,6 @@ function writePersistedUsageSnapshot(snapshot: CompactUsageSnapshot, activeKey?:
  * The CLI `omp stats` dashboard is the parity reference; here the same
  * numbers render natively in the settings surface. */
 
-/** Used fraction 0..1 (or >1 overage) from a wire limit, mirroring pi-ai's
- *  resolveUsedFraction precedence on the plain view shape. */
-function quotaUsedFraction(limit: UsageLimitView): number | null {
-	const amount = limit.amount;
-	if (amount.usedFraction !== undefined) return amount.usedFraction;
-	if (amount.used !== undefined && amount.limit !== undefined && amount.limit > 0) return amount.used / amount.limit;
-	if (amount.unit === "percent" && amount.used !== undefined) return amount.used / 100;
-	if (amount.remainingFraction !== undefined) return Math.max(0, 1 - amount.remainingFraction);
-	return null;
-}
-
 export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 	const locale = useLocale();
 	const isZh = locale.toLowerCase().startsWith("zh");
@@ -695,40 +681,52 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 	const [drillModel, setDrillModel] = useState<string | null>(null);
 	const [modelDetail, setModelDetail] = useState<LedgerModelDetailShape | null>(null);
 	const [modelDetailError, setModelDetailError] = useState<string | null>(null);
-	const [quotaReports, setQuotaReports] = useState<UsageReportView[]>(persisted.initialQuotas);
-	const [quotaNow, setQuotaNow] = useState(() => Date.now());
+	const quotaController = rpc ? getUsageQuotaController(rpc) : null;
+	const subscribeQuota = useCallback(
+		(listener: () => void) => (quotaController ? quotaController.subscribe(listener) : () => {}),
+		[quotaController],
+	);
+	const emptyQuotaSnap: UsageQuotaSnapshot = {
+		data: null,
+		routeQuotas: {},
+		routeLoading: {},
+		loading: false,
+		refreshing: false,
+		error: null,
+		fromPersistence: false,
+	};
+	const getQuotaSnap = useCallback(
+		() => (quotaController ? quotaController.getSnapshot() : emptyQuotaSnap),
+		[quotaController],
+	);
+	const quotaSnap = useSyncExternalStore(subscribeQuota, getQuotaSnap, getQuotaSnap);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	// Quota reports (usage.reports pool): auto-fetch on mount, then only
-	// while the page is visible — hidden means zero polling, and a failed
-	// refresh keeps the last good cards on screen.
-	const loadQuota = useCallback(async (): Promise<void> => {
-		if (!rpc) return;
-		try {
-			const res = await rpc.request<UsageReportsData>("usage.reports", {});
-			if (res?.reports) {
-				setQuotaReports(res.reports);
+	// Unified subscription quota pool (builtin OAuth + local CLI): auto-fetch
+	// on mount, then keep warm while visible with single-flight dedup.
+	const loadQuota = useCallback(
+		async (refresh = false): Promise<void> => {
+			if (!quotaController) return;
+			const next = await quotaController.load({ refresh });
+			if (next?.reports) {
 				const snapshot = readPersistedUsageSnapshot();
-				snapshot.quotaReports = res.reports;
+				snapshot.quotaReports = next.reports;
 				snapshot.updatedAt = Date.now();
 				writePersistedUsageSnapshot(snapshot);
 			}
-		} catch {
-			// Keep last good values; the section simply stays as rendered.
-		}
-	}, [rpc]);
+		},
+		[quotaController],
+	);
 	useEffect(() => {
-		void loadQuota();
+		void loadQuota(false);
 		const tick = window.setInterval(() => {
 			if (document.visibilityState === "visible") {
-				setQuotaNow(Date.now());
-				void loadQuota();
+				void loadQuota(false);
 			}
-		}, 30_000);
+		}, 60_000);
 		const onVisible = (): void => {
 			if (document.visibilityState === "visible") {
-				setQuotaNow(Date.now());
-				void loadQuota();
+				void loadQuota(false);
 			}
 		};
 		document.addEventListener("visibilitychange", onVisible);
@@ -737,6 +735,18 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 			document.removeEventListener("visibilitychange", onVisible);
 		};
 	}, [loadQuota]);
+	const quotaData =
+		quotaSnap.data ??
+		(persisted.initialQuotas.length > 0
+			? {
+					reports: persisted.initialQuotas,
+					activeAccount: null,
+					unreportedAccounts: [],
+					disabledCredentials: [],
+					reloginDeadlines: [],
+					fetchedAt: Date.now(),
+				}
+			: null);
 	const load = useCallback(
 		async (doSync: boolean, rng: UsageRange, manual = false): Promise<void> => {
 			const cacheKey = usageCacheKeyFor(rng, customSpan);
@@ -1301,112 +1311,22 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 					</div>
 				) : (
 					<>
-						{quotaReports.length > 0 ? (
+						{quotaData &&
+						(quotaData.reports.length > 0 ||
+							quotaData.disabledCredentials.length > 0 ||
+							quotaData.reloginDeadlines.length > 0) ? (
 							<div className="gui-usage-panel gui-usage-quota-panel">
-								<div className="gui-usage-panel-head">
-									<span className="gui-usage-panel-title">{t("settings.usageQuotaTitle")}</span>
-									<span className="gui-usage-panel-badge tabular-nums">
-										{quotaReports.length}{" "}
-										{isZh ? "个供应商" : quotaReports.length === 1 ? "provider" : "providers"}
-									</span>
-								</div>
-								<div
-									className="gui-usage-quota-grid"
-									data-single={quotaReports.length === 1 ? "true" : undefined}
-								>
-									{quotaReports.map(report => (
-										<div key={report.provider} className="gui-usage-quota-card">
-											<div className="gui-usage-quota-head">
-												<ModelBrandIcon provider={report.provider} modelId="" size={16} />
-												<span>{report.provider}</span>
-											</div>
-											<div className="gui-usage-quota-limits">
-												{report.limits.map(limit => {
-													const fraction = quotaUsedFraction(limit);
-													const pct =
-														fraction == null
-															? null
-															: Math.min(100, Math.max(0, Math.round(fraction * 100)));
-													const resetsIn = limit.window?.resetsAt
-														? fmtQuotaDuration(limit.window.resetsAt - quotaNow)
-														: null;
-													const forecast =
-														fraction == null
-															? null
-															: forecastQuotaLimit(
-																	fraction,
-																	limit.window?.resetsAt ?? null,
-																	inferQuotaWindowMs(limit.window?.label ?? limit.label),
-																	quotaNow,
-																);
-													const paceText =
-														forecast?.status === "exhaust"
-															? isZh
-																? "预计耗尽"
-																: "Depleting"
-															: forecast?.status === "tight"
-																? isZh
-																	? "配速偏紧"
-																	: "Burning fast"
-																: forecast?.status === "ok"
-																	? isZh
-																		? "充裕"
-																		: "On track"
-																	: null;
-													const exhaustHint =
-														forecast?.willExhaust && forecast.exhaustInMs !== null
-															? isZh
-																? ` · 约 ${formatShortEta(forecast.exhaustInMs, locale)}耗尽`
-																: ` · ~${formatShortEta(forecast.exhaustInMs, locale)} left`
-															: forecast && forecast.resetInMs > 0
-																? isZh
-																	? ` · 结余 ${Math.round(forecast.endRemainingFraction * 100)}%`
-																	: ` · ${Math.round(forecast.endRemainingFraction * 100)}% est. left`
-																: "";
-													return (
-														<div key={limit.id} className="gui-usage-quota-limit">
-															<div className="gui-usage-quota-limit-head">
-																<span>
-																	{limit.label}
-																	{paceText && forecast ? (
-																		<span className="gui-usage-pace-pill" data-pace={forecast.status}>
-																			{paceText}
-																		</span>
-																	) : null}
-																</span>
-																{pct != null ? <span className="tabular-nums">{pct}%</span> : null}
-															</div>
-															{pct != null ? (
-																<div className="gui-usage-share" aria-hidden="true">
-																	<span
-																		style={{
-																			width: `${pct}%`,
-																			...(limit.status === "exhausted" ||
-																			forecast?.status === "exhaust"
-																				? { background: "var(--color-danger)" }
-																				: forecast?.status === "tight"
-																					? { background: "#f59e0b" }
-																					: {}),
-																		}}
-																	/>
-																</div>
-															) : null}
-															{resetsIn ? (
-																<div className="gui-usage-quota-meta">
-																	{t("settings.usageResetsIn", {
-																		label: limit.window?.label ?? limit.label,
-																		value: resetsIn,
-																	})}
-																	{exhaustHint}
-																</div>
-															) : null}
-														</div>
-													);
-												})}
-											</div>
-										</div>
-									))}
-								</div>
+								<QuotaSummaryGrid
+									data={quotaData}
+									loading={quotaSnap.loading}
+									refreshing={quotaSnap.refreshing}
+									onRefresh={() => void loadQuota(true)}
+									onFixCredentials={() =>
+										window.dispatchEvent(
+											new CustomEvent("musepi-gui-open-settings-section", { detail: "model" }),
+										)
+									}
+								/>
 							</div>
 						) : null}
 						{error ? (

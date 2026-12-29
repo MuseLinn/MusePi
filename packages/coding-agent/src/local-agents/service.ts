@@ -21,6 +21,7 @@
  * without a guided flow keep the copy-manual-command path.
  */
 
+import type { UsageReport } from "@musepi/pi-ai";
 import { getConfigRootDir, mapWithConcurrency } from "@musepi/pi-utils";
 import type { DaemonService } from "../daemon/services/types";
 import { DRIVABLE_KINDS } from "./binding";
@@ -51,6 +52,13 @@ import {
 	validateProfileInput,
 } from "./profiles";
 import { localEngineIdOf } from "./provider";
+import {
+	defaultLocalAgentQuotaStore,
+	engineSupportsQuota,
+	type LocalAgentQuotaResult,
+	type LocalAgentQuotaStore,
+	localQuotaToUsageReport,
+} from "./quota";
 import { BUILTIN_LOCAL_AGENTS, builtinLocalAgent, type LocalAgentEngine } from "./registry";
 
 export const DETECT_CACHE_MS = 30_000;
@@ -90,6 +98,8 @@ export interface LocalAgentsServiceOptions {
 	boundBots?: () => readonly BoundBotRef[];
 	/** Config root for default profile dirs (tests inject a temp root). */
 	configRoot?: string;
+	/** Official-CLI quota store override (tests inject a fake prober). */
+	quotaStore?: LocalAgentQuotaStore;
 	now?: () => number;
 }
 
@@ -99,6 +109,8 @@ export class LocalAgentsService implements DaemonService {
 		"localAgents.list": "list",
 		"localAgents.refresh": "refresh",
 		"localAgents.probe": "probe",
+		"localAgents.quotas": "quotas",
+		"localAgents.quota": "quota",
 		"localAgents.customList": "customList",
 		"localAgents.customUpsert": "customUpsert",
 		"localAgents.customRemove": "customRemove",
@@ -118,6 +130,7 @@ export class LocalAgentsService implements DaemonService {
 	#loginRunner: LocalLoginRunner | null = null;
 	readonly #boundBots?: () => readonly BoundBotRef[];
 	readonly #configRoot?: string;
+	readonly #quotaStore: LocalAgentQuotaStore;
 	readonly #now: () => number;
 	#cache: { at: number; rows: LocalAgentRow[] } | null = null;
 	#inflight: Promise<LocalAgentRow[]> | null = null;
@@ -130,6 +143,7 @@ export class LocalAgentsService implements DaemonService {
 		this.#loginRunnerOption = options.loginRunner;
 		this.#boundBots = options.boundBots;
 		this.#configRoot = options.configRoot;
+		this.#quotaStore = options.quotaStore ?? defaultLocalAgentQuotaStore;
 		this.#now = options.now ?? Date.now;
 	}
 
@@ -654,6 +668,112 @@ export class LocalAgentsService implements DaemonService {
 			efforts: probed.efforts,
 			...(defaultModel ? { defaultModel } : {}),
 		};
+	}
+
+	// ── official-CLI subscription quotas ────────────────────────────────────
+
+	async #resolveQuotaEnv(row: LocalAgentRow): Promise<Record<string, string | undefined>> {
+		const platform = this.#detectDeps.platform ?? process.platform;
+		const base: Record<string, string | undefined> = { ...(this.#detectDeps.env ?? {}) };
+		if (!row.profileId) return base;
+		const ref = parseProfileEngineRef(row.id);
+		const profile = (await this.#profiles()).find(
+			candidate => candidate.engineId === ref.engineId && candidate.id === row.profileId,
+		);
+		if (!profile) return base;
+		return { ...base, ...profileEnvFor(ref.engineId, profile.configDir, platform) };
+	}
+
+	async quotas(params: Record<string, unknown> = {}): Promise<{ quotas: Record<string, LocalAgentQuotaResult> }> {
+		const refresh = params.refresh === true;
+		const rows = await this.list();
+		const targets = rows.filter(
+			row =>
+				row.custom !== true && row.detected && row.command && engineSupportsQuota(row.id) && row.signedIn !== false,
+		);
+		if (!refresh && params.cachedOnly === true) {
+			return { quotas: this.#quotaStore.peekAll() };
+		}
+		const quotas: Record<string, LocalAgentQuotaResult> = {};
+		await mapWithConcurrency(targets, 3, async row => {
+			const env = await this.#resolveQuotaEnv(row);
+			quotas[row.id] = await this.#quotaStore.read(row.id, row.command!, {
+				env,
+				version: row.version,
+				refresh,
+			});
+		});
+		return { quotas };
+	}
+
+	async quota(params: Record<string, unknown> = {}): Promise<LocalAgentQuotaResult> {
+		const rawId =
+			typeof params.route === "string" ? params.route.trim() : typeof params.id === "string" ? params.id.trim() : "";
+		if (!rawId) throw new Error("localAgents.quota: id or route is required");
+		const normalizedId = rawId.startsWith("local:") ? (localEngineIdOf(rawId) ?? rawId) : rawId;
+		if (!engineSupportsQuota(normalizedId)) {
+			return {
+				status: "unsupported",
+				fetchedAt: this.#now(),
+				groups: [],
+				unsupportedReason: "unavailable",
+				error: null,
+			};
+		}
+		const rows = await this.list();
+		const row = rows.find(candidate => candidate.id === normalizedId);
+		if (!row?.detected || !row.command) {
+			return {
+				status: "unsupported",
+				fetchedAt: this.#now(),
+				groups: [],
+				unsupportedReason: "unavailable",
+				error: null,
+			};
+		}
+		if (row.signedIn === false) {
+			return {
+				status: "unsupported",
+				fetchedAt: this.#now(),
+				groups: [],
+				unsupportedReason: "not-signed-in",
+				error: null,
+			};
+		}
+		const env = await this.#resolveQuotaEnv(row);
+		return this.#quotaStore.read(row.id, row.command, {
+			env,
+			version: row.version,
+			refresh: params.refresh === true,
+		});
+	}
+
+	/** Convert all detected local-agent quota readings into normalized UsageReports. */
+	async quotaReports(opts: { refresh?: boolean } = {}): Promise<UsageReport[]> {
+		const rows = await this.list();
+		const targets = rows.filter(
+			row =>
+				row.custom !== true && row.detected && row.command && engineSupportsQuota(row.id) && row.signedIn !== false,
+		);
+		const reports: UsageReport[] = [];
+		await mapWithConcurrency(targets, 3, async row => {
+			const env = await this.#resolveQuotaEnv(row);
+			const reading = await this.#quotaStore.read(row.id, row.command!, {
+				env,
+				version: row.version,
+				refresh: opts.refresh === true,
+			});
+			const baseEngineId = parseProfileEngineRef(row.id).engineId;
+			const report = localQuotaToUsageReport(row.id, reading, {
+				engineId: baseEngineId,
+				engineName: row.name,
+				...(row.profileId ? { profileId: row.profileId } : {}),
+				...(row.profileName ? { profileName: row.profileName } : {}),
+				...(row.accountLabel ? { accountLabel: row.accountLabel } : {}),
+			});
+			if (report) reports.push(report);
+		});
+		return reports;
 	}
 }
 

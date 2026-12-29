@@ -53,6 +53,7 @@ import { planSpawn } from "../connectors/cli";
 import type { ClientBridge } from "../session/client-bridge";
 import { type AcpAgentSpec, AcpDriverError } from "./acp-driver";
 import { findExecutable } from "./detect";
+import { defaultLocalAgentQuotaStore } from "./quota";
 import { expandHome } from "./service";
 import type { LocalSubagentUpdate } from "./subagent-bridge";
 import { type LocalTurnUsage, readCodexTokenUsage, subtractCodexUsage } from "./usage";
@@ -640,6 +641,14 @@ export class CodexDriver {
 						? params.turn_id
 						: undefined;
 			this.#ingestCodexUsage(record, turnId);
+			return;
+		}
+		if (method === "account/rateLimits/updated") {
+			try {
+				defaultLocalAgentQuotaStore.ingestCodexLiveEvent(this.#spec.id, params);
+			} catch {
+				// Passive quota refresh must never disrupt an active turn.
+			}
 			return;
 		}
 		if (method === "turn/completed") {

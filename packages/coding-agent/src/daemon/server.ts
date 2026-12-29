@@ -883,6 +883,7 @@ export class DaemonServer {
 				get: sessionId => this.#host.get(sessionId),
 				ensureRegistry: () => this.#host.ensureRegistry(),
 				ensureOwnerUsageBackfilled: ledgerPath => this.#host.ensureOwnerUsageBackfilled(ledgerPath),
+				localQuotaReports: opts => this.#services.get<LocalAgentsService>("localAgents").quotaReports(opts),
 			}),
 		);
 		this.#services.register(
@@ -9221,7 +9222,7 @@ export class DaemonServer {
 				// 委托 UsageService（P1 服务抽取；原实现整体搬移至
 				// services/usage-service.ts，行为不变，TUI /usage parity 语义
 				// 与注释全部保留在服务内）。
-				const p = (params ?? {}) as { sessionId?: string };
+				const p = (params ?? {}) as { sessionId?: string; refresh?: boolean };
 				return this.#services.get<UsageService>("usage").reports(p);
 			}
 			case "usage.overview": {
@@ -9445,6 +9446,16 @@ export class DaemonServer {
 				return this.#services
 					.get<LocalAgentsService>("localAgents")
 					.probe((params ?? {}) as Record<string, unknown>);
+			}
+			case "localAgents.quotas": {
+				return this.#services
+					.get<LocalAgentsService>("localAgents")
+					.quotas((params ?? {}) as Record<string, unknown>);
+			}
+			case "localAgents.quota": {
+				return this.#services
+					.get<LocalAgentsService>("localAgents")
+					.quota((params ?? {}) as Record<string, unknown>);
 			}
 			case "localAgents.customList": {
 				return this.#services.get<LocalAgentsService>("localAgents").customList();

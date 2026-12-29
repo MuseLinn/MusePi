@@ -60,7 +60,6 @@ import { AttachMenu } from "@musepi/client-ui-composer/src/composer/AttachMenu";
 import { FocusButton, VoiceButton } from "@musepi/client-ui-composer/src/composer/action-buttons";
 import { ApprovalModeButton } from "@musepi/client-ui-composer/src/composer/approval-mode-button";
 import { CompanionArt, useCompanionArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
-import { ContextRing, fetchUsageQuotaView } from "@musepi/client-ui-composer/src/composer/ContextRing";
 import {
 	type CreationMessage,
 	CreationModeRow,
@@ -94,6 +93,7 @@ import {
 	expandMentionTokens,
 	resolveMentionChip,
 } from "@musepi/client-ui-composer/src/composer/mention-token";
+import { QuotaPillButton } from "@musepi/client-ui-composer/src/composer/QuotaDisplay";
 import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards";
 import { type ReminderRow, RemindersPanel } from "@musepi/client-ui-composer/src/composer/RemindersPanel";
 import { ScreenshotEditorDialog } from "@musepi/client-ui-composer/src/composer/ScreenshotEditorDialog";
@@ -561,7 +561,6 @@ export function HeroComposer({
 	// provider, so the panel fetches the same global view the session
 	// composer shows (usage.reports is session-optional on the daemon).
 	// /context IS session-bound, so it stays a "start a conversation" note.
-	const fetchHeroQuota = useCallback(() => fetchUsageQuotaView(rpc), [rpc]);
 	const [usagePanel, setUsagePanel] = useState<{
 		open: boolean;
 		loading: boolean;
@@ -2532,17 +2531,9 @@ export function HeroComposer({
 								<>
 									{/* Approval mode — a global setting, so it works session-less. */}
 									<ApprovalModeButton rpc={rpc} />
-									{/* Provider subscription quota ring — keeps /usage quota accessible on
+									{/* Unified subscription quota pill — keeps /usage quota accessible on
 									 * the empty home composer before a session starts. */}
-									{rpc && (
-										<ContextRing
-											mode="quota"
-											percent={null}
-											tokens={null}
-											contextWindow={null}
-											fetchQuota={fetchHeroQuota}
-										/>
-									)}
+									{rpc && <QuotaPillButton rpc={rpc} />}
 									{/* Mic: a state icon only. The clock, the level and the phase
 									 * all live in the in-input dictation strip. */}
 									<VoiceButton

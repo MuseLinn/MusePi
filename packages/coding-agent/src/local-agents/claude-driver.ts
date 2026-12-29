@@ -52,6 +52,7 @@ import { planSpawn } from "../connectors/cli";
 import type { ClientBridge } from "../session/client-bridge";
 import { type AcpAgentSpec, AcpDriverError } from "./acp-driver";
 import { findExecutable } from "./detect";
+import { defaultLocalAgentQuotaStore } from "./quota";
 import { expandHome } from "./service";
 import type { LocalSubagentUpdate } from "./subagent-bridge";
 import { type ClaudeResultMetrics, type LocalTurnUsage, normalizeClaudeResult } from "./usage";
@@ -437,6 +438,17 @@ export class ClaudeDriver {
 		}
 		if (type === "control_request") {
 			void this.#handleControl(frame);
+			return;
+		}
+		if (type === "rate_limit_event") {
+			try {
+				defaultLocalAgentQuotaStore.ingestClaudeLiveEvent(
+					this.#spec.id,
+					asRecord(frame.rate_limit_info) ?? asRecord(frame.rateLimitInfo) ?? frame,
+				);
+			} catch {
+				// Passive quota refresh must never disrupt an active turn.
+			}
 			return;
 		}
 		const parentToolUseId =

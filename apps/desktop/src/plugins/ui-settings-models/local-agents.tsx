@@ -15,10 +15,12 @@ import {
 	getLocalAgentsController,
 	type LocalAgentsSnapshot,
 } from "@musepi/client-core/src/lib/local-agents-store";
+import { getUsageQuotaController, type UsageQuotaSnapshot } from "@musepi/client-core/src/lib/usage-quota-store";
 import { GuidedLoginPanel, useLocalAgentLogin } from "@musepi/client-ui-agents/src/client/model-picker";
-import { Button, GuiSelect } from "@musepi/client-ui-primitives";
+import { LocalAgentQuotaPopoverCard } from "@musepi/client-ui-composer/src/composer/QuotaDisplay";
+import { Button, GuiSelect, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { Plug as PlugIconData } from "lucide";
-import { type ReactNode, useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type LocalAgentProbeResult, ProbeResultStrip } from "../../components/composer/WorkbenchEngineSwitcher";
 import { FeedbackActionButton } from "../../components/FeedbackActionButton";
 import "../../styles/gui-acp-switcher.css";
@@ -34,7 +36,107 @@ const EMPTY_CATALOG_SNAPSHOT: LocalAgentsSnapshot = {
 
 const NOOP_CATALOG_SUBSCRIBE = (): (() => void) => () => {};
 
+const EMPTY_QUOTA_SNAPSHOT: UsageQuotaSnapshot = {
+	data: null,
+	routeQuotas: {},
+	routeLoading: {},
+	loading: false,
+	refreshing: false,
+	error: null,
+	fromPersistence: false,
+};
+
 const PROFILE_ENGINE_IDS = ["claude", "codex", "devin", "cursor", "grok", "antigravity"] as const;
+
+function LocalAgentQuotaRow({
+	rpc,
+	row,
+	children,
+}: {
+	rpc: RpcClient | null;
+	row: DetectedRow;
+	children: ReactNode;
+}): ReactNode {
+	const controller = rpc ? getUsageQuotaController(rpc) : null;
+	const subscribe = useCallback(
+		(listener: () => void) => (controller ? controller.subscribe(listener) : NOOP_CATALOG_SUBSCRIBE()),
+		[controller],
+	);
+	const getSnap = useCallback(() => (controller ? controller.getSnapshot() : EMPTY_QUOTA_SNAPSHOT), [controller]);
+	const snap = useSyncExternalStore(subscribe, getSnap, getSnap);
+	const canQuota = Boolean(row.command) && row.supportsQuota === true && row.signedIn !== false;
+	const paths = [row.command].filter((p): p is string => Boolean(p));
+	const [open, setOpen] = useState(false);
+	const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const clearTimer = useCallback((): void => {
+		if (timerRef.current !== null) {
+			clearTimeout(timerRef.current);
+			timerRef.current = null;
+		}
+	}, []);
+	useEffect(() => () => clearTimer(), [clearTimer]);
+	const { anchorRef, renderMenu } = useFloatingMenu(open, next => {
+		if (!next) {
+			clearTimer();
+			setOpen(false);
+		}
+	});
+	useEffect(() => {
+		if (!open || !canQuota || !controller) return;
+		void controller.loadRoute(row.id);
+	}, [open, canQuota, controller, row.id]);
+
+	if (!canQuota && paths.length === 0) return children;
+	const quota = canQuota ? (snap.routeQuotas[row.id] ?? null) : null;
+	const loading = canQuota ? snap.routeLoading[row.id] === true : false;
+	return (
+		<>
+			<div
+				ref={anchorRef}
+				className="local-agent-quota-anchor"
+				onMouseEnter={() => {
+					clearTimer();
+					if (open) return;
+					timerRef.current = setTimeout(() => {
+						timerRef.current = null;
+						setOpen(true);
+					}, 260);
+				}}
+				onMouseLeave={() => {
+					clearTimer();
+					timerRef.current = setTimeout(() => {
+						timerRef.current = null;
+						setOpen(false);
+					}, 200);
+				}}
+			>
+				{children}
+			</div>
+			{renderMenu(
+				<div
+					onMouseEnter={() => clearTimer()}
+					onMouseLeave={() => {
+						clearTimer();
+						timerRef.current = setTimeout(() => {
+							timerRef.current = null;
+							setOpen(false);
+						}, 200);
+					}}
+				>
+					<LocalAgentQuotaPopoverCard
+						name={row.profileId ? `${row.name} (${row.profileName ?? row.profileId})` : row.name}
+						quota={quota}
+						loading={loading}
+						onRefresh={
+							canQuota && controller ? () => void controller.loadRoute(row.id, { refresh: true }) : undefined
+						}
+						paths={paths}
+					/>
+				</div>,
+			)}
+		</>
+	);
+}
 
 function BadgeChip({ badge }: { badge?: { glyph: string; ink: string } }): ReactNode {
 	if (!badge) return null;
@@ -342,134 +444,138 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 				data-state={rowState(row)}
 				data-custom={isCustom ? "true" : undefined}
 			>
-				<span className="local-agent-dot" data-state={rowState(row)} aria-hidden="true" />
-				<BadgeChip badge={row.badge} />
-				<div className="local-agent-main">
-					<span className="local-agent-name">{name}</span>
-					<span className="local-agent-meta">
-						<span>{kindLabel(row.kind)}</span>
-						<span>{version}</span>
-						<span className={row.drivable === false ? "is-muted" : undefined}>
-							{row.drivable === false ? t("agents.botEngineNoDriver") : t("agents.localAgentsDrivable")}
-						</span>
-						{models > 0 ? <span>{t("agents.localAgentsModels", { count: models })}</span> : null}
-						{row.accountLabel ? <span className="local-agent-account">{row.accountLabel}</span> : null}
-					</span>
-					{probe ? <ProbeResultStrip probe={probe} dataAttrId={row.id} /> : null}
-				</div>
-				<div className="local-agent-side">
-					<span className="local-agent-state" data-state={rowState(row)}>
+				<LocalAgentQuotaRow rpc={rpc} row={row}>
+					<div className="local-agent-row-inner">
 						<span className="local-agent-dot" data-state={rowState(row)} aria-hidden="true" />
-						{signInLabel(row)}
-					</span>
-					<div className="local-agent-actions">
-						<FeedbackActionButton
-							size="xs"
-							variant="secondary"
-							idleLabel={t("agents.localAgentsProbeTest")}
-							loadingLabel={t("agents.localAgentsProbeTesting")}
-							successLabel={t("agents.localAgentsProbeOk")}
-							errorLabel={t("agents.localAgentsProbeFailed")}
-							idleIcon={PlugIconData}
-							disabled={busy || !canProbe}
-							title={probeDisabledReason ?? t("agents.localAgentsProbeTest")}
-							dataAttrs={{ "data-local-agent-probe": row.id }}
-							onAction={() => runHandshakeProbe(row)}
-						/>
-						{row.signedIn === true && row.loginFlow ? (
-							<Button
-								size="xs"
-								data-local-agent-guided-relogin={row.id}
-								disabled={busy}
-								onClick={() => guidedLogin.begin(row.id)}
-							>
-								{t("agents.localLoginAgain")}
-							</Button>
-						) : null}
-						{row.signedIn !== true && row.loginFlow ? (
-							<Button
-								size="xs"
-								data-local-agent-guided-signin={row.id}
-								disabled={busy}
-								onClick={() => guidedLogin.begin(row.id)}
-							>
-								{t("agents.localLoginGuided")}
-							</Button>
-						) : null}
-						{row.signedIn === true && row.logoutGuided ? (
-							<Button
-								size="xs"
-								data-local-agent-guided-logout={row.id}
-								disabled={busy}
-								onClick={() =>
-									void guidedLogin.logout(row.id).then(ok => {
-										if (ok) void load(true);
-									})
-								}
-							>
-								{t("agents.localLoginLogout")}
-							</Button>
-						) : null}
-						{row.signedIn !== true && row.signIn ? (
-							<Button
-								size="xs"
-								data-local-agent-signin-copy={row.id}
-								onClick={() => {
-									if (row.signIn) void navigator.clipboard?.writeText(row.signIn).catch(() => {});
-								}}
-							>
-								{t("agents.botEngineSignIn")}
-							</Button>
-						) : null}
-						{row.profileId ? (
-							<Button
-								size="xs"
-								variant={armedProfile === row.id ? "danger" : "secondary"}
-								data-local-agent-profile-remove={row.id}
-								disabled={busy}
-								onClick={() => {
-									if (armedProfile === row.id) {
-										void removeProfile(row.id.split("@")[0] ?? row.id, row.profileId as string);
-									} else {
-										setArmedProfile(row.id);
-									}
-								}}
-							>
-								{armedProfile === row.id
-									? t("agents.localAgentProfileDeleteArmed")
-									: t("agents.localAgentProfileDelete")}
-							</Button>
-						) : null}
-						{customEntry ? (
-							<>
-								<Button
+						<BadgeChip badge={row.badge} />
+						<div className="local-agent-main">
+							<span className="local-agent-name">{name}</span>
+							<span className="local-agent-meta">
+								<span>{kindLabel(row.kind)}</span>
+								<span>{version}</span>
+								<span className={row.drivable === false ? "is-muted" : undefined}>
+									{row.drivable === false ? t("agents.botEngineNoDriver") : t("agents.localAgentsDrivable")}
+								</span>
+								{models > 0 ? <span>{t("agents.localAgentsModels", { count: models })}</span> : null}
+								{row.accountLabel ? <span className="local-agent-account">{row.accountLabel}</span> : null}
+							</span>
+							{probe ? <ProbeResultStrip probe={probe} dataAttrId={row.id} /> : null}
+						</div>
+						<div className="local-agent-side">
+							<span className="local-agent-state" data-state={rowState(row)}>
+								<span className="local-agent-dot" data-state={rowState(row)} aria-hidden="true" />
+								{signInLabel(row)}
+							</span>
+							<div className="local-agent-actions">
+								<FeedbackActionButton
 									size="xs"
-									disabled={busy}
-									onClick={() =>
-										setForm({
-											id: customEntry.id,
-											name: customEntry.name,
-											command: customEntry.command,
-											argsText: customEntry.args.join(" "),
-											kind: customEntry.kind,
-										})
-									}
-									data-local-agent-edit={customEntry.id}
-								>
-									{t("agents.localAgentsEdit")}
-								</Button>
-								<Button
-									size="xs"
-									disabled={busy}
-									onClick={() => void removeCustom(customEntry.id)}
-									data-local-agent-delete={customEntry.id}
-								>
-									{t("agents.localAgentsDelete")}
-								</Button>
-							</>
-						) : null}
+									variant="secondary"
+									idleLabel={t("agents.localAgentsProbeTest")}
+									loadingLabel={t("agents.localAgentsProbeTesting")}
+									successLabel={t("agents.localAgentsProbeOk")}
+									errorLabel={t("agents.localAgentsProbeFailed")}
+									idleIcon={PlugIconData}
+									disabled={busy || !canProbe}
+									title={probeDisabledReason ?? t("agents.localAgentsProbeTest")}
+									dataAttrs={{ "data-local-agent-probe": row.id }}
+									onAction={() => runHandshakeProbe(row)}
+								/>
+								{row.signedIn === true && row.loginFlow ? (
+									<Button
+										size="xs"
+										data-local-agent-guided-relogin={row.id}
+										disabled={busy}
+										onClick={() => guidedLogin.begin(row.id)}
+									>
+										{t("agents.localLoginAgain")}
+									</Button>
+								) : null}
+								{row.signedIn !== true && row.loginFlow ? (
+									<Button
+										size="xs"
+										data-local-agent-guided-signin={row.id}
+										disabled={busy}
+										onClick={() => guidedLogin.begin(row.id)}
+									>
+										{t("agents.localLoginGuided")}
+									</Button>
+								) : null}
+								{row.signedIn === true && row.logoutGuided ? (
+									<Button
+										size="xs"
+										data-local-agent-guided-logout={row.id}
+										disabled={busy}
+										onClick={() =>
+											void guidedLogin.logout(row.id).then(ok => {
+												if (ok) void load(true);
+											})
+										}
+									>
+										{t("agents.localLoginLogout")}
+									</Button>
+								) : null}
+								{row.signedIn !== true && row.signIn ? (
+									<Button
+										size="xs"
+										data-local-agent-signin-copy={row.id}
+										onClick={() => {
+											if (row.signIn) void navigator.clipboard?.writeText(row.signIn).catch(() => {});
+										}}
+									>
+										{t("agents.botEngineSignIn")}
+									</Button>
+								) : null}
+								{row.profileId ? (
+									<Button
+										size="xs"
+										variant={armedProfile === row.id ? "danger" : "secondary"}
+										data-local-agent-profile-remove={row.id}
+										disabled={busy}
+										onClick={() => {
+											if (armedProfile === row.id) {
+												void removeProfile(row.id.split("@")[0] ?? row.id, row.profileId as string);
+											} else {
+												setArmedProfile(row.id);
+											}
+										}}
+									>
+										{armedProfile === row.id
+											? t("agents.localAgentProfileDeleteArmed")
+											: t("agents.localAgentProfileDelete")}
+									</Button>
+								) : null}
+								{customEntry ? (
+									<>
+										<Button
+											size="xs"
+											disabled={busy}
+											onClick={() =>
+												setForm({
+													id: customEntry.id,
+													name: customEntry.name,
+													command: customEntry.command,
+													argsText: customEntry.args.join(" "),
+													kind: customEntry.kind,
+												})
+											}
+											data-local-agent-edit={customEntry.id}
+										>
+											{t("agents.localAgentsEdit")}
+										</Button>
+										<Button
+											size="xs"
+											disabled={busy}
+											onClick={() => void removeCustom(customEntry.id)}
+											data-local-agent-delete={customEntry.id}
+										>
+											{t("agents.localAgentsDelete")}
+										</Button>
+									</>
+								) : null}
+							</div>
+						</div>
 					</div>
-				</div>
+				</LocalAgentQuotaRow>
 			</li>
 		);
 	};

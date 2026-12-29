@@ -1,95 +1,27 @@
 import { t } from "@musepi/client-core/src/i18n/index.js";
+import {
+	fmtQuotaDuration,
+	type UsageActiveAccountView,
+	type UsageLimitView,
+	type UsageReportsData,
+	type UsageReportView,
+} from "@musepi/client-core/src/lib/usage-quota-store";
 import { Icon, Reveal } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
-import { Fragment, useState } from "react";
+import { useState } from "react";
+import { QuotaRosterCard } from "./QuotaDisplay";
 
-/** Compact "resets in …" label from a duration in ms (TUI formatDuration
- *  parity): 2h, 3d5h, 12m — coarse but stable for popover width. */
-export function fmtQuotaDuration(ms: number): string {
-	const mins = Math.max(0, Math.round(ms / 60000));
-	if (mins < 60) return `${mins}m`;
-	const hours = Math.floor(mins / 60);
-	if (hours < 24) return `${hours}h${mins % 60 ? `${mins % 60}m` : ""}`;
-	const days = Math.floor(hours / 24);
-	return `${days}d${hours % 24 ? `${hours % 24}h` : ""}`;
-}
-
-/** /usage wire shape — mirror of @musepi/pi-ai UsageReport served by the
- *  daemon's usage.reports RPC (TUI /usage parity). Shared with the
- *  empty-state composer, which fetches the same global view session-less. */
-export interface UsageAmountView {
-	used?: number;
-	limit?: number;
-	unit?: string;
-	usedFraction?: number;
-	remainingFraction?: number;
-}
-export interface UsageLimitView {
-	id: string;
-	label: string;
-	scope?: { accountId?: string; projectId?: string; tier?: string; windowId?: string };
-	window?: { id?: string; label?: string; resetsAt?: number; resetLabel?: string };
-	amount: UsageAmountView;
-	status?: string;
-	notes?: string[];
-}
-export interface UsageReportView {
-	provider: string;
-	fetchedAt?: number;
-	limits: UsageLimitView[];
-	resetCredits?: { availableCount: number; credits?: Array<{ expiresAt?: string; status?: string }> };
-	notes?: string[];
-	metadata?: Record<string, unknown>;
-}
-/** The credential the live session is actually using (daemon resolves it). */
-export interface UsageActiveAccountView {
-	provider: string;
-	accountId?: string;
-	email?: string;
-}
-
-/** A stored credential with no usage report attributed to it (TUI ○ row). */
-export interface UsageUnreportedAccountView {
-	provider: string;
-	email?: string;
-	accountId?: string;
-	projectId?: string;
-	enterpriseUrl?: string;
-	orgId?: string;
-	orgName?: string;
-}
-
-/** An auto-disabled OAuth credential tombstone (TUI ✗ row). */
-export interface UsageDisabledCredentialView {
-	provider: string;
-	email?: string;
-	accountId?: string;
-	orgId?: string;
-	orgName?: string;
-	cause: string;
-	disabledAtMs?: number;
-}
-
-/** An OAuth grant inside its re-login warning window (TUI ⚠ row). */
-export interface UsageReloginDeadlineView {
-	provider: string;
-	email?: string;
-	accountId?: string;
-	orgId?: string;
-	orgName?: string;
-	/** Epoch ms of grant expiry minus now — negative once past its lifetime. */
-	remainingMs: number;
-}
-
-/** Full `/usage` panel payload from the daemon `usage.reports` RPC. */
-export interface UsageReportsData {
-	reports: UsageReportView[];
-	activeAccount: UsageActiveAccountView | null;
-	unreportedAccounts: UsageUnreportedAccountView[];
-	disabledCredentials: UsageDisabledCredentialView[];
-	reloginDeadlines: UsageReloginDeadlineView[];
-	fetchedAt: number;
-}
+export {
+	fmtQuotaDuration,
+	type UsageActiveAccountView,
+	type UsageAmountView,
+	type UsageDisabledCredentialView,
+	type UsageLimitView,
+	type UsageReloginDeadlineView,
+	type UsageReportsData,
+	type UsageReportView,
+	type UsageUnreportedAccountView,
+} from "@musepi/client-core/src/lib/usage-quota-store";
 
 /** Title-case a provider id ("openai-codex" → "Openai Codex", TUI parity). */
 function usageProviderTitle(provider: string): string {
@@ -528,72 +460,21 @@ export function UsageGapLines({ provider, data }: { provider: string; data: Usag
 	);
 }
 
-/** Floating /usage card body (TUI /usage panel parity): rendered inside
- *  the composer's portaled quota menu. */
+/** Floating /usage card body: delegates to the unified liquid-glass QuotaRosterCard. */
 export function UsagePanelCard({
 	data,
 	loading,
+	refreshing,
+	onRefresh,
 	onClose,
 }: {
 	data: UsageReportsData | null;
 	loading: boolean;
+	refreshing?: boolean;
+	onRefresh?: () => void;
 	onClose(): void;
 }): ReactNode {
 	return (
-		<div className="gui-quota-panel" role="dialog" aria-label={t("general.subscriptionUsage")}>
-			<button type="button" className="gui-quota-close" onClick={onClose} aria-label={t("settings.close")}>
-				<Icon name="close" className="h-3.5 w-3.5" />
-			</button>
-			<div className="gui-quota-title">
-				{t("general.subscriptionUsage")}
-				{data?.fetchedAt
-					? ` · ${t("general.usageAgoWithTime", { time: fmtQuotaDuration(Date.now() - data.fetchedAt) })}`
-					: null}
-			</div>
-			{loading ? (
-				<div className="gui-quota-note">…</div>
-			) : data &&
-				(data.reports.length > 0 ||
-					data.unreportedAccounts.length > 0 ||
-					data.disabledCredentials.length > 0 ||
-					data.reloginDeadlines.length > 0) ? (
-				<div className="gui-usage-reports">
-					{(() => {
-						// Union of every provider with reports or gap rows so
-						// the ○/✗/⚠ lines land under their own provider (TUI
-						// /usage groups them per provider section). When every
-						// fetch failed, reports is empty and all accounts land
-						// in unreportedAccounts — the group still renders.
-						const reportsByProvider = new Map<string, UsageReportView[]>();
-						for (const report of data!.reports) {
-							const list = reportsByProvider.get(report.provider) ?? [];
-							list.push(report);
-							reportsByProvider.set(report.provider, list);
-						}
-						const providers = [
-							...new Set([
-								...data!.reports.map(report => report.provider),
-								...data!.unreportedAccounts.map(account => account.provider),
-								...data!.disabledCredentials.map(credential => credential.provider),
-								...data!.reloginDeadlines.map(deadline => deadline.provider),
-							]),
-						];
-						return providers.map(provider => {
-							const reports = reportsByProvider.get(provider);
-							return (
-								<Fragment key={provider}>
-									{reports && reports.length > 0 && (
-										<UsageProviderSection reports={reports} activeAccount={data!.activeAccount} />
-									)}
-									<UsageGapLines provider={provider} data={data!} />
-								</Fragment>
-							);
-						});
-					})()}
-				</div>
-			) : (
-				<div className="gui-quota-note">{t("general.noSubscriptionUsageReported")}</div>
-			)}
-		</div>
+		<QuotaRosterCard data={data} loading={loading} refreshing={refreshing} onRefresh={onRefresh} onClose={onClose} />
 	);
 }

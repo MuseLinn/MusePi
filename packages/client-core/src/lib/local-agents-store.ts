@@ -40,6 +40,7 @@ export interface RawLocalAgentRow {
 	defaultModel?: { id: string; label?: string };
 	modelsSource?: string;
 	modelsCapable?: boolean;
+	supportsQuota?: boolean;
 }
 
 /** Normalized local-agent row shared by all Workbench, Bot, and Settings views. */
@@ -67,6 +68,7 @@ export interface LocalAgentRow {
 	defaultModel?: { id: string; label?: string };
 	modelsSource?: string;
 	modelsCapable?: boolean;
+	supportsQuota?: boolean;
 }
 
 export interface LocalAgentsSnapshot {
@@ -155,6 +157,7 @@ export function normalizeLocalAgentRow(row: RawLocalAgentRow): LocalAgentRow {
 		defaultModel: row.defaultModel,
 		modelsSource: row.modelsSource,
 		modelsCapable: row.modelsCapable,
+		supportsQuota: row.supportsQuota,
 	};
 }
 

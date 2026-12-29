@@ -33,6 +33,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { planSpawn } from "../connectors/cli";
+import { engineSupportsQuota } from "./quota";
 import type { LocalAgentEngine } from "./registry";
 
 /** ACP session fallback budget when the CLI listing command already failed:
@@ -118,6 +119,8 @@ export interface LocalAgentDetection {
 	driver?: string;
 	/** Monogram badge from the registry entry, for picker/pane rows. */
 	badge?: { glyph: string; ink: string };
+	/** True when this engine ships an official read-only quota probe. */
+	supportsQuota?: boolean;
 }
 
 export interface DetectDeps {
@@ -1129,6 +1132,7 @@ export async function detectLocalAgent(engine: LocalAgentEngine, deps: DetectDep
 			loginState: signedIn,
 			driver: engine.driver,
 			badge: engine.badge,
+			supportsQuota: engineSupportsQuota(engine.id),
 		};
 	}
 	const runVersion = deps.runVersion ?? defaultRunVersion;
@@ -1182,5 +1186,6 @@ export async function detectLocalAgent(engine: LocalAgentEngine, deps: DetectDep
 				}
 			: {}),
 		modelsCapable: engine.kind === "codex" || Boolean(engine.modelsArgs?.length),
+		supportsQuota: engineSupportsQuota(engine.id),
 	};
 }

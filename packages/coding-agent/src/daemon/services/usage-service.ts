@@ -56,10 +56,13 @@ export interface UsageServiceHostAccess {
 	get(sessionId: string): UsageLiveSession | undefined;
 	ensureRegistry(): Promise<UsageRegistryAccess | null>;
 	ensureOwnerUsageBackfilled?(ledgerPath?: string): Promise<void>;
+	/** Optional official-CLI subscription quota reports from LocalAgentsService. */
+	localQuotaReports?(opts?: { refresh?: boolean }): Promise<UsageReport[]>;
 }
 
 export interface UsageReportsParams {
 	sessionId?: string;
+	refresh?: boolean;
 }
 
 export interface UsageReportsResult {
@@ -92,6 +95,42 @@ function resolveUsageRange(params: UsageLedgerParams): { range: UsageRange; now:
 	const preset = presetRange(params.range ?? "30d");
 	if (!preset) throw new Error(`usage range: unknown range "${params.range}"`);
 	return { range: preset, now };
+}
+
+function tagReportSource(report: UsageReport, source: "builtin" | "local-cli"): UsageReport {
+	const meta = report.metadata ?? {};
+	if (meta.source === "builtin" || meta.source === "local-cli") return report;
+	return { ...report, metadata: { ...meta, source } };
+}
+
+function reportDedupeKey(report: UsageReport): string {
+	const meta = report.metadata ?? {};
+	const source = typeof meta.source === "string" ? meta.source : "builtin";
+	const route = typeof meta.route === "string" ? meta.route : "";
+	const accountId = typeof meta.accountId === "string" ? meta.accountId : "";
+	const email = typeof meta.email === "string" ? meta.email : "";
+	const profileId = typeof meta.profileId === "string" ? meta.profileId : "";
+	return `${source}\0${report.provider}\0${route}\0${profileId}\0${accountId}\0${email}`;
+}
+
+function mergeUsageReports(builtin: UsageReport[], local: UsageReport[]): UsageReport[] {
+	const merged: UsageReport[] = [];
+	const seen = new Set<string>();
+	for (const report of builtin) {
+		const tagged = tagReportSource(report, "builtin");
+		const key = reportDedupeKey(tagged);
+		if (seen.has(key)) continue;
+		seen.add(key);
+		merged.push(tagged);
+	}
+	for (const report of local) {
+		const tagged = tagReportSource(report, "local-cli");
+		const key = reportDedupeKey(tagged);
+		if (seen.has(key)) continue;
+		seen.add(key);
+		merged.push(tagged);
+	}
+	return merged;
 }
 
 export class UsageService implements DaemonService {
@@ -243,22 +282,44 @@ export class UsageService implements DaemonService {
 				reloginDeadlines: computeReloginDeadlines(accounts, Date.now()),
 			};
 		};
+		const loadLocal = async (): Promise<UsageReport[]> => {
+			if (!this.#host.localQuotaReports) return [];
+			try {
+				return (await this.#host.localQuotaReports({ refresh: params.refresh })) ?? [];
+			} catch {
+				// Local CLI quota probes are best-effort; never block built-in reports.
+				return [];
+			}
+		};
 		if (!live) {
 			// Session-less path (empty-state composer): bootstrap the
 			// daemon-level registry like models.list / auth.list do and fetch
 			// from its auth storage. The antigravity sandbox special-case is
 			// session-settings-driven, so it stays on the session path.
 			const registry = await this.#host.ensureRegistry();
-			if (!registry) throw new Error("No model registry yet");
-			const reports =
-				(await registry.authStorage.fetchUsageReports({
+			if (!registry) {
+				const localOnly = await loadLocal();
+				if (localOnly.length === 0) throw new Error("No model registry yet");
+				return {
+					reports: mergeUsageReports([], localOnly),
+					unreportedAccounts: [],
+					disabledCredentials: [],
+					reloginDeadlines: [],
+				};
+			}
+			const [builtinReports, localReports] = await Promise.all([
+				registry.authStorage.fetchUsageReports({
 					baseUrlResolver: provider => registry.getProviderBaseUrl?.(provider),
-				})) ?? [];
-			const gaps = await gapContext(registry.authStorage, reports);
-			return { reports, ...gaps };
+				}),
+				loadLocal(),
+			]);
+			const builtin = builtinReports ?? [];
+			const gaps = await gapContext(registry.authStorage, builtin);
+			return { reports: mergeUsageReports(builtin, localReports), ...gaps };
 		}
-		const reports = (await live.agentSession.fetchUsageReports()) ?? [];
-		const gaps = await gapContext(live.agentSession.modelRegistry.authStorage, reports);
+		const [builtinReports, localReports] = await Promise.all([live.agentSession.fetchUsageReports(), loadLocal()]);
+		const builtin = builtinReports ?? [];
+		const gaps = await gapContext(live.agentSession.modelRegistry.authStorage, builtin);
 		// TUI /usage parity: resolve the credential this session is actually
 		// using so the GUI can mark the active account (●) the way the TUI
 		// panel does.
@@ -277,6 +338,10 @@ export class UsageService implements DaemonService {
 				};
 			}
 		}
-		return { reports, ...gaps, ...(activeAccount ? { activeAccount } : {}) };
+		return {
+			reports: mergeUsageReports(builtin, localReports),
+			...gaps,
+			...(activeAccount ? { activeAccount } : {}),
+		};
 	}
 }

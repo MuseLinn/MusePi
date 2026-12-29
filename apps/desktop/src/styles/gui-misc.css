@@ -3155,7 +3155,519 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 	color: var(--fg);
 	text-transform: uppercase;
 	letter-spacing: 0.03em;
-	padding-right: 24px;
+	padding-right: 0;
+}
+
+/* ── Unified dual-ring subscription quota primitives ── */
+.gui-quota-summary {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.gui-quota-head-left {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.gui-quota-head-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+}
+
+.gui-quota-age {
+	font-size: 11px;
+	color: var(--color-text-faint);
+	white-space: nowrap;
+}
+
+.gui-quota-icon-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+	transition: background-color 140ms ease, color 140ms ease;
+}
+
+.gui-quota-icon-btn:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--fg) 8%, transparent);
+	color: var(--fg);
+}
+
+.gui-quota-icon-btn:focus-visible {
+	outline: none;
+	box-shadow: var(--control-focus-ring);
+}
+
+.gui-quota-icon-btn:disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+
+.gui-quota-ring {
+	display: block;
+	flex: none;
+}
+
+.gui-quota-ring-layer[data-tone="ok"] {
+	color: var(--color-success);
+}
+
+.gui-quota-ring-layer[data-tone="warn"] {
+	color: var(--color-warning);
+}
+
+.gui-quota-ring-layer[data-tone="danger"] {
+	color: var(--color-danger);
+}
+
+.gui-quota-ring-layer[data-tone="muted"] {
+	color: var(--color-text-faint);
+}
+
+.gui-quota-ring-track {
+	stroke: currentColor;
+	opacity: 0.16;
+}
+
+.gui-quota-ring-arc {
+	stroke: currentColor;
+	stroke-linecap: round;
+	transition: stroke-dasharray 280ms var(--ease-out, ease-out);
+}
+
+.gui-quota-card-name {
+	font-size: 12.5px;
+	font-weight: 600;
+	color: var(--color-text);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-quota-card-account {
+	font-size: 11px;
+	color: var(--color-text-faint);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	margin-top: -2px;
+}
+
+.gui-quota-plan-chip,
+.gui-quota-source-chip,
+.gui-quota-stale-chip {
+	display: inline-flex;
+	align-items: center;
+	padding: 1px 6px;
+	border-radius: var(--radius-full);
+	font-size: 10px;
+	font-weight: 600;
+	line-height: 1.45;
+	white-space: nowrap;
+	flex: none;
+}
+
+.gui-quota-plan-chip {
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+	color: var(--color-accent);
+}
+
+.gui-quota-source-chip {
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	color: var(--color-text-muted);
+}
+
+.gui-quota-source-chip[data-source="local-cli"] {
+	background: color-mix(in oklab, var(--color-success) 12%, transparent);
+	color: var(--color-success);
+}
+
+.gui-quota-stale-chip {
+	background: color-mix(in oklab, var(--color-warning) 14%, transparent);
+	color: var(--color-warning);
+}
+
+.gui-quota-card-body {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-top: 8px;
+}
+
+.gui-quota-card-body .gui-usage-quota-limits {
+	flex: 1 1 auto;
+	min-width: 0;
+	margin-top: 0;
+	gap: 8px;
+}
+
+.gui-quota-meter-row {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+
+.gui-quota-meter-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	font-size: 11.5px;
+}
+
+.gui-quota-meter-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	color: var(--color-text-muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-quota-meter-val {
+	font-size: 11.5px;
+	font-weight: 600;
+	color: var(--color-text);
+	flex: none;
+}
+
+.gui-quota-meter-track {
+	height: 5px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 9%, transparent);
+	overflow: hidden;
+}
+
+.gui-quota-meter-fill {
+	display: block;
+	height: 100%;
+	border-radius: inherit;
+	background: var(--color-success);
+	transition: width 260ms var(--ease-out, ease-out);
+}
+
+.gui-quota-meter-fill[data-tone="warn"] {
+	background: var(--color-warning);
+}
+
+.gui-quota-meter-fill[data-tone="danger"] {
+	background: var(--color-danger);
+}
+
+.gui-quota-meter-fill[data-tone="muted"] {
+	background: var(--color-text-faint);
+}
+
+.gui-quota-meter-meta {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	font-size: 10.5px;
+	color: var(--color-text-faint);
+}
+
+.gui-quota-meter-eta {
+	color: var(--color-danger);
+	font-weight: 500;
+}
+
+.gui-quota-more-hint {
+	font-size: 10.5px;
+	color: var(--color-text-faint);
+}
+
+.gui-quota-empty {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 12px;
+	color: var(--color-text-muted);
+	padding: 6px 0;
+}
+
+.gui-quota-inline-link {
+	border: 0;
+	background: transparent;
+	padding: 0 2px;
+	font: inherit;
+	font-size: 11.5px;
+	font-weight: 600;
+	color: var(--color-accent);
+	cursor: pointer;
+}
+
+.gui-quota-inline-link:hover {
+	text-decoration: underline;
+}
+
+.gui-quota-roster-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+}
+
+.gui-quota-roster-list {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	max-height: min(360px, 56vh);
+	overflow-y: auto;
+	overflow-x: clip;
+}
+
+.gui-quota-roster-row {
+	border-radius: var(--radius-lg);
+	transition: background-color 140ms ease;
+}
+
+.gui-quota-roster-row:hover,
+.gui-quota-roster-row[data-open="true"] {
+	background: color-mix(in oklab, var(--fg) 4%, transparent);
+}
+
+.gui-quota-roster-trigger {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	width: 100%;
+	padding: 7px 8px;
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-quota-roster-trigger:focus-visible {
+	outline: none;
+	box-shadow: var(--control-focus-ring);
+}
+
+.gui-quota-roster-id {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+	flex: 1 1 auto;
+}
+
+.gui-quota-roster-title-line {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+}
+
+.gui-quota-roster-metrics {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.gui-quota-roster-metric {
+	color: var(--color-text-muted);
+}
+
+.gui-quota-roster-metric small {
+	font-weight: 500;
+	opacity: 0.72;
+}
+
+.gui-quota-roster-metric[data-tone="warn"] {
+	color: var(--color-warning);
+}
+
+.gui-quota-roster-metric[data-tone="danger"] {
+	color: var(--color-danger);
+}
+
+.gui-quota-roster-detail {
+	display: flex;
+	flex-direction: column;
+	gap: 9px;
+	padding: 4px 10px 10px 42px;
+}
+
+.gui-quota-roster-foot {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding-top: 8px;
+	border-top: 1px solid color-mix(in oklab, var(--fg) 8%, transparent);
+}
+
+.gui-quota-foot-link {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
+	padding: 5px 8px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 500;
+	cursor: pointer;
+	transition: background-color 140ms ease, color 140ms ease;
+}
+
+.gui-quota-foot-link:hover {
+	background: color-mix(in oklab, var(--fg) 6%, transparent);
+	color: var(--color-text);
+}
+
+.gui-quota-foot-link:focus-visible {
+	outline: none;
+	box-shadow: var(--control-focus-ring);
+}
+
+/* Composer QuotaPillButton — restrained monochrome at rest */
+.gui-quota-pill-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 26px;
+	min-width: 26px;
+	padding: 0 6px;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: 11px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background-color 140ms ease, color 140ms ease;
+}
+
+.gui-quota-pill-btn:hover,
+.gui-quota-pill-btn[data-open="true"] {
+	background: color-mix(in oklab, var(--fg) 7%, transparent);
+	color: var(--color-text);
+}
+
+.gui-quota-pill-btn[data-tone="warn"] {
+	color: var(--color-warning);
+	background: color-mix(in oklab, var(--color-warning) 10%, transparent);
+}
+
+.gui-quota-pill-btn[data-tone="danger"] {
+	color: var(--color-danger);
+	background: color-mix(in oklab, var(--color-danger) 12%, transparent);
+}
+
+.gui-quota-pill-btn:focus-visible {
+	outline: none;
+	box-shadow: var(--control-focus-ring);
+}
+
+.gui-quota-pill-pct {
+	line-height: 1;
+}
+
+/* LocalAgentsPane hover/pin quota popover card */
+.local-agent-quota-anchor {
+	width: 100%;
+	min-width: 0;
+}
+
+.local-agent-row-inner {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	min-width: 0;
+}
+
+.gui-la-quota-card {
+	width: min(320px, calc(100vw - 48px));
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 10px 12px;
+	pointer-events: auto;
+}
+
+.gui-la-quota-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.gui-la-quota-title {
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--color-text);
+	flex: 1 1 auto;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-la-quota-body {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.gui-la-quota-body .gui-usage-quota-limits {
+	flex: 1 1 auto;
+	min-width: 0;
+	margin-top: 0;
+	gap: 6px;
+}
+
+.gui-la-quota-paths {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	padding-top: 6px;
+	border-top: 1px solid color-mix(in oklab, var(--fg) 8%, transparent);
+}
+
+.gui-la-quota-path {
+	font-family: var(--font-mono, monospace);
+	font-size: 10.5px;
+	color: var(--color-text-faint);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-quota-ring-arc,
+	.gui-quota-meter-fill {
+		transition: none;
+	}
+}
+
+.gui-motion-off .gui-quota-ring-arc,
+.gui-motion-off .gui-quota-meter-fill {
+	transition: none;
 }
 
 .gui-usage-cols {
