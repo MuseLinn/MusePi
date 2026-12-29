@@ -471,7 +471,7 @@ describe("CI merge gate", () => {
 
 	it("gates every heavy job on a surface the changes detector reports", () => {
 		const alwaysRuns = new Set(["changes", "ci_required", "check", "check_lint", "docs_spec"]);
-		const surfaces = ["engine", "gui", "mobile", "tui", "native", "rust", "code"];
+		const surfaces = ["engine", "gui", "desktop_pet", "mobile", "tui", "native", "rust", "code"];
 		for (const [name, job] of Object.entries(jobs)) {
 			if (alwaysRuns.has(name) || name.startsWith("release_")) continue;
 			const condition = job.if ?? "";

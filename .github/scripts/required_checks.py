@@ -37,7 +37,7 @@ SURFACE = {
     "test_coding_agent_runtime": "engine",
     "test_coding_agent_native": "engine",
     "test_smoke": "engine",
-    "test_desktop_smoke": "gui",
+    "test_desktop_smoke": "desktop_pet",
     "install_methods": "engine",
 }
 

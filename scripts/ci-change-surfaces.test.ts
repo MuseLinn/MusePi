@@ -61,8 +61,14 @@ describe("surface classification", () => {
 
 	test("an unrecognized path runs every surface", () => {
 		for (const path of ["package.json", "bun.lock", ".github/workflows/ci.yml", "patches/x.patch", "AGENTS.md"]) {
-			expect(classify(path).length, path).toBe(6);
+			expect(classify(path).length, path).toBe(7);
 		}
+	});
+
+	test("desktop pet and Electron window paths trigger the desktop_pet surface alongside gui", () => {
+		expect(classify("apps/desktop/src/companion-bubbles.tsx")).toEqual(["gui", "desktop_pet"]);
+		expect(classify("apps/desktop/electron/main.cjs")).toEqual(["gui", "desktop_pet"]);
+		expect(classify("apps/desktop/scripts/verify-desktop-companion-electron.mjs")).toEqual(["gui", "desktop_pet"]);
 	});
 });
 
@@ -82,9 +88,10 @@ describe("surfacesFor", () => {
 		expect(Object.values(result).every(value => value === true)).toBe(true);
 	});
 
-	test("never skips the engine when only the GUI changed, but does skip mobile", () => {
+	test("never skips the engine when only the GUI changed, but does skip mobile and desktop_pet", () => {
 		const result = surfacesFor(["apps/desktop/src/app.tsx"]);
 		expect(result.gui).toBe(true);
+		expect(result.desktop_pet).toBe(false);
 		expect(result.mobile).toBe(false);
 		expect(result.engine).toBe(false);
 	});

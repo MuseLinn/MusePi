@@ -15,7 +15,7 @@
  */
 
 /** A surface whose own tests and builds can run independently of the others. */
-export type Surface = "engine" | "gui" | "mobile" | "tui" | "native" | "rust";
+export type Surface = "engine" | "gui" | "desktop_pet" | "mobile" | "tui" | "native" | "rust";
 
 export interface Surfaces {
 	/** True when any path is not documentation, matching the historical `code` flag. */
@@ -23,7 +23,7 @@ export interface Surfaces {
 	[key: string]: boolean;
 }
 
-const ALL_SURFACES: readonly Surface[] = ["engine", "gui", "mobile", "tui", "native", "rust"];
+const ALL_SURFACES: readonly Surface[] = ["engine", "gui", "desktop_pet", "mobile", "tui", "native", "rust"];
 
 /** Paths that are documentation only; a push of just these runs no matrix. */
 export function isDocumentation(path: string): boolean {
@@ -44,6 +44,7 @@ export function isDocumentation(path: string): boolean {
 export function classify(path: string): readonly Surface[] {
 	if (isDocumentation(path)) return [];
 	if (path.startsWith("apps/mobile/")) return ["mobile"];
+	if (isDesktopPetPath(path)) return ["gui", "desktop_pet"];
 	if (path.startsWith("apps/desktop/") || path.startsWith("packages/client/")) return ["gui"];
 	// The shared renderer is bundled into both the desktop and the mobile shell
 	// (the Capacitor build copies its `dist`), so a change here needs both.
@@ -56,6 +57,25 @@ export function classify(path: string): readonly Surface[] {
 	// Anything unrecognized (root manifests, the lockfile, CI itself, patches)
 	// can affect every surface; running too much is the safe failure.
 	return [...ALL_SURFACES];
+}
+
+/** Whether a path affects the Electron desktop pet windows or their smoke script. */
+function isDesktopPetPath(path: string): boolean {
+	return (
+		path.startsWith("apps/desktop/electron/") ||
+		path === "apps/desktop/src/companion-bubbles.tsx" ||
+		path === "apps/desktop/src/bubbles-main.tsx" ||
+		path.startsWith("apps/desktop/src/pet-") ||
+		path.startsWith("apps/desktop/src/lib/pet-") ||
+		path.startsWith("apps/desktop/src/lib/companion") ||
+		path === "apps/desktop/src/styles/pet-window.css" ||
+		path === "apps/desktop/src/styles/gui-pet.css" ||
+		path === "apps/desktop/src/styles/gui-pixel-pet.css" ||
+		path === "apps/desktop/pet.html" ||
+		path === "apps/desktop/bubbles.html" ||
+		path === "apps/desktop/scripts/verify-desktop-companion-electron.mjs" ||
+		path === "apps/desktop/package.json"
+	);
 }
 
 /** Whether a path takes part in the Rust or native build. */

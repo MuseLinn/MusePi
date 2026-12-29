@@ -156,6 +156,7 @@ jobs:
          code: ${{ steps.diff.outputs.code }}
          engine: ${{ steps.diff.outputs.engine }}
          gui: ${{ steps.diff.outputs.gui }}
+         desktop_pet: ${{ steps.diff.outputs.desktop_pet }}
          mobile: ${{ steps.diff.outputs.mobile }}
          tui: ${{ steps.diff.outputs.tui }}
          native: ${{ steps.diff.outputs.native }}
@@ -188,7 +189,7 @@ jobs:
               # One writer for the whole surface set, so a path that cannot be
               # compared cannot half-fill it.
               run_everything() {
-                 printf '%s\n' "code=true" "engine=true" "gui=true" "mobile=true" \
+                 printf '%s\n' "code=true" "engine=true" "gui=true" "desktop_pet=true" "mobile=true" \
                    "tui=true" "native=true" "rust=true" >> "$GITHUB_OUTPUT"
               }
               # A run that publishes is never narrowed by the changed paths:
@@ -832,7 +833,7 @@ jobs:
       name: Test desktop pet smoke (Electron)
       runs-on: ubuntu-22.04
       needs: [changes, native_addons_x64]
-      if: ${{ needs.changes.outputs.gui == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' }}
+      if: ${{ needs.changes.outputs.desktop_pet == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' }}
       timeout-minutes: 15
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3

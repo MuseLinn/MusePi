@@ -7,6 +7,16 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const desktopDir = path.resolve(scriptDir, "..");
+const allowGui =
+	process.env.CI === "true" ||
+	process.env.MUSEPI_ALLOW_PET_GUI_SMOKE === "1" ||
+	process.argv.includes("--allow-gui");
+if (!allowGui) {
+	console.error(
+		"[smoke:companion] Refusing to launch always-on-top Electron pet windows and synthetic pointer events on a local desktop (this hijacks the cursor). Set MUSEPI_ALLOW_PET_GUI_SMOKE=1 or pass --allow-gui to run interactively, or run headless unit tests via `bun run test:desktop test/companion-bubbles.test.tsx`.",
+	);
+	process.exit(2);
+}
 const outDir = process.env.MUSEPI_PET_SMOKE_OUT
 	? path.resolve(process.env.MUSEPI_PET_SMOKE_OUT)
 	: fs.mkdtempSync(path.join(os.tmpdir(), "musepi-pet-smoke-"));
