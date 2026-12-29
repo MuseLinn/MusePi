@@ -88,6 +88,7 @@ export function useDictation(opts: {
 	editor?: {
 		current: {
 			readonly dom?: HTMLElement;
+			focus?(): void;
 			writeDictation(committed: string, hypothesis: string, restart: boolean): void;
 			commitDictation(): void;
 			cancelDictation(): void;
@@ -140,6 +141,25 @@ export function useDictation(opts: {
 		errorTimer.current = window.setTimeout(() => setError(null), 4500);
 	}, []);
 
+	// After clicking the mic button to start or stop dictation, focus stays on
+	// that <button> — pressing Enter to send the dictated sentence re-triggers
+	// dictation instead. Return focus to the composer editor when the button
+	// (or body) still holds focus, never stealing focus from another panel.
+	const restoreComposerFocus = useCallback((): void => {
+		if (typeof document === "undefined" || typeof window === "undefined") return;
+		const active = document.activeElement;
+		const isMicButton = active instanceof HTMLElement && active.matches(".gui-composer-ico[data-state]");
+		const editor = optsRef.current.editor?.current;
+		if (!editor) return;
+		if (!isMicButton && active !== document.body && active !== null) return;
+		window.requestAnimationFrame(() => {
+			const current = optsRef.current.editor?.current;
+			if (!current) return;
+			if (current.focus) current.focus();
+			else current.dom?.focus();
+		});
+	}, []);
+
 	// Settle: drop the live handle and return to idle (idempotent — voice.ts
 	// may report both onError and an error onState for the same failure).
 	// The words stay: dictation wrote them into the draft, and both the finished
@@ -148,7 +168,8 @@ export function useDictation(opts: {
 		stopRef.current = null;
 		setLiveText("");
 		setPhase("idle");
-	}, []);
+		restoreComposerFocus();
+	}, [restoreComposerFocus]);
 
 	// Discard: the user withdrew the utterance, so the draft must go back to
 	// what it was before dictation wrote anything.
@@ -159,7 +180,8 @@ export function useDictation(opts: {
 		optsRef.current.editor?.current?.cancelDictation();
 		setLiveText("");
 		setPhase("idle");
-	}, []);
+		restoreComposerFocus();
+	}, [restoreComposerFocus]);
 
 	const toggle = useCallback((): void => {
 		// stt.enabled gate (TUI parity): a disabled setting never starts a
@@ -344,10 +366,11 @@ export function useDictation(opts: {
 			optsRef.current.editor?.current?.cancelDictation();
 			setLiveText("");
 			setPhase("idle");
+			restoreComposerFocus();
 		};
 		window.addEventListener("keydown", onKey, true);
 		return () => window.removeEventListener("keydown", onKey, true);
-	}, [phase]);
+	}, [phase, restoreComposerFocus]);
 
 	// Switching scenes unmounts the composer mid-dictation: drop the session
 	// so a finished transcript can never land in a dead component's draft.

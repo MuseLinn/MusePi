@@ -1631,6 +1631,14 @@ export function stopAllTtsAndResume(): void {
 export const STT_SUBMIT_TRIGGERS = ["never", "release", "release-complete", "say-submit"] as const;
 export type SttSubmitTrigger = (typeof STT_SUBMIT_TRIGGERS)[number];
 
+const CJK_WORD_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
+
+function countSpokenWords(trimmed: string): number {
+	const cjk = trimmed.match(CJK_WORD_RE)?.length ?? 0;
+	const nonCjk = trimmed.replace(CJK_WORD_RE, " ").split(/\s+/).filter(Boolean).length;
+	return cjk + nonCjk;
+}
+
 export function evaluateSubmitTrigger(
 	utterance: string,
 	trigger: SttSubmitTrigger,
@@ -1638,7 +1646,7 @@ export function evaluateSubmitTrigger(
 	const trimmed = utterance.trim();
 	if (!trimmed || trigger === "never") return { submit: false, trimTrailing: 0 };
 	if (trigger === "release") {
-		return { submit: trimmed.split(/\s+/).filter(Boolean).length >= 2, trimTrailing: 0 };
+		return { submit: countSpokenWords(trimmed) >= 2, trimTrailing: 0 };
 	}
 	if (trigger === "release-complete") {
 		return { submit: /[.?!…。？！]\s*$/.test(trimmed), trimTrailing: 0 };

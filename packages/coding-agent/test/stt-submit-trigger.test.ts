@@ -46,6 +46,22 @@ describe("STT Submit Trigger Evaluation", () => {
 				submit: true,
 				trimTrailing: 0,
 			});
+			expect(evaluateSubmitTrigger("帮我改一下这个配置", "release")).toEqual({
+				submit: true,
+				trimTrailing: 0,
+			});
+			expect(evaluateSubmitTrigger("好的", "release")).toEqual({
+				submit: true,
+				trimTrailing: 0,
+			});
+			expect(evaluateSubmitTrigger("看readme", "release")).toEqual({
+				submit: true,
+				trimTrailing: 0,
+			});
+			expect(evaluateSubmitTrigger("嗯", "release")).toEqual({
+				submit: false,
+				trimTrailing: 0,
+			});
 			expect(evaluateSubmitTrigger("", "release")).toEqual({
 				submit: false,
 				trimTrailing: 0,

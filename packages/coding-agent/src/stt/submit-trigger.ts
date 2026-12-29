@@ -29,6 +29,14 @@ export const STT_SUBMIT_TRIGGER_OPTIONS = [
 	},
 ] satisfies ReadonlyArray<{ value: SttSubmitTrigger; label: string; description: string }>;
 
+const CJK_WORD_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
+
+function countSpokenWords(trimmed: string): number {
+	const cjk = trimmed.match(CJK_WORD_RE)?.length ?? 0;
+	const nonCjk = trimmed.replace(CJK_WORD_RE, " ").split(/\s+/).filter(Boolean).length;
+	return cjk + nonCjk;
+}
+
 /**
  * Evaluate the submit trigger against a transcribed utterance.
  * Returns whether to submit, and the number of characters to trim from the end of the utterance.
@@ -47,9 +55,9 @@ export function evaluateSubmitTrigger(
 	}
 
 	if (trigger === "release") {
-		// Split by whitespace and count words
-		const words = trimmed.split(/\s+/).filter(Boolean);
-		const submit = words.length >= 2;
+		// Count CJK characters alongside whitespace-delimited non-CJK words so
+		// unspaced Chinese utterances are not stuck at word count 1.
+		const submit = countSpokenWords(trimmed) >= 2;
 		return { submit, trimTrailing: 0 };
 	}
 
