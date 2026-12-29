@@ -412,6 +412,12 @@ import type { PluginEntryRow, PluginManagementHandle } from "../tools/plugin-man
 import { openPath } from "../utils/open";
 import { installWindowsSpawnGuard } from "../utils/windows-spawn-guard";
 import { isMethodAllowedForScope, RemoteAccessGrantStore } from "./access-grants";
+import {
+	approvalRequestPayload,
+	askRequestPayload,
+	browserHandoffRequestPayload,
+	computerHandoffRequestPayload,
+} from "./approval-bridge";
 import { type ArtifactServerHandle, startArtifactServer, tryStartArtifactServer } from "./artifact-server";
 import type { InboundEventLike } from "./crons";
 import { applyPendingFullRestore } from "./full-backup";
@@ -638,7 +644,15 @@ export class DaemonServer {
 		this.#webSurface = surface;
 	}
 
+	#ensureGatewayGrantsPersistence(): void {
+		const agentDir = this.#host.agentDir?.();
+		if (typeof agentDir === "string" && agentDir.trim()) {
+			this.#gatewayGrants.attachPersistence(path.join(agentDir, "remote-access-grants.json"));
+		}
+	}
+
 	gatewayGrants(): RemoteAccessGrantStore {
+		this.#ensureGatewayGrantsPersistence();
 		return this.#gatewayGrants;
 	}
 
@@ -2130,9 +2144,13 @@ export class DaemonServer {
 			.get<ExtensionService>("extensions")
 			.getExtensionRuntimeLoad()
 			.catch(() => {});
-		return (
-			getHostService<{ directory: CollabDeviceDirectory }>("collabDevices")?.directory ?? this.#ownDeviceDirectory
-		);
+		const directory =
+			getHostService<{ directory: CollabDeviceDirectory }>("collabDevices")?.directory ?? this.#ownDeviceDirectory;
+		const agentDir = this.#host.agentDir?.();
+		if (typeof agentDir === "string" && agentDir.trim()) {
+			directory.attachPersistence(path.join(agentDir, "collab-devices.json"));
+		}
+		return directory;
 	}
 
 	/** Why the last share ended. Clearing the live record is what makes
@@ -2327,6 +2345,7 @@ export class DaemonServer {
 				const ws = await startDaemonWs({
 					port: PAIR_PORT,
 					host: "0.0.0.0",
+					restrictToPrivateLan: true,
 					onMessage: (conn, text) => {
 						let req: { method?: unknown; params?: { code?: unknown } };
 						try {
@@ -4383,20 +4402,40 @@ export class DaemonServer {
 			case "session.subscribe": {
 				const p = (params ?? {}) as { sessionId: string };
 				await this.#host.subscribe(p.sessionId, conn);
-				// Hydrate the stream-only visuals on (re)subscribe: running tool
-				// calls + owned subagent progress never replay from the
-				// snapshot, so a client switching back to a working session
-				// would render a blank composer dock / swarm card until the
-				// next live frame happens to arrive.
+				// Hydrate stream-only visuals and active interaction cards on
+				// (re)subscribe so a client switching or reconnecting immediately
+				// sees running tools, subagent progress, pending approvals/asks/
+				// handoffs, compaction state, and round durations.
 				const live = this.#host.get(p.sessionId);
+				const baseSnapshot = (await this.#host.snapshot(p.sessionId, { tailEntries: TAIL_ENTRIES })) as Record<
+					string,
+					unknown
+				>;
+				const approvals = live?.approvals;
 				return {
 					stream: conn.id,
 					initial: {
-						...(await this.#host.snapshot(p.sessionId, { tailEntries: TAIL_ENTRIES })),
+						...baseSnapshot,
 						...(live
 							? {
-									activeTools: [...live.activeToolCalls.values()],
-									agentsProgress: [...live.subagentProgress.values()],
+									activeTools: [...(live.activeToolCalls?.values() ?? [])],
+									agentsProgress: [...(live.subagentProgress?.values() ?? [])],
+									pendingApprovals: [...(approvals?.pending?.values() ?? [])].map(approvalRequestPayload),
+									pendingAsks: [...(approvals?.pendingAsks?.values() ?? [])].map(askRequestPayload),
+									pendingHandoffs: [
+										...[...(approvals?.pendingComputerHandoffs?.values() ?? [])].map(record => ({
+											kind: "computer" as const,
+											...computerHandoffRequestPayload(record),
+										})),
+										...[...(approvals?.pendingBrowserHandoffs?.values() ?? [])].map(record => ({
+											kind: "browser" as const,
+											...browserHandoffRequestPayload(record),
+										})),
+									],
+									compacting: live.agentSession?.isCompacting === true,
+									roundDurations: Array.isArray(baseSnapshot.roundDurations)
+										? baseSnapshot.roundDurations
+										: [],
 								}
 							: {}),
 					},
@@ -6712,6 +6751,131 @@ export class DaemonServer {
 							if (!service) throw new Error("extensions.slots: extension service unavailable");
 							return service.slotSnapshots();
 						},
+						tree: async (params: Record<string, unknown>) => {
+							const service = this.#services.get<FileService>("files");
+							if (!service) throw new Error("workspace.tree: file service unavailable");
+							const result = await service.tree(params);
+							return {
+								rootPath: result.rootPath,
+								truncated: result.truncated,
+								entries: result.entries.map(entry => ({
+									name: entry.name,
+									path: entry.path,
+									isDir: entry.isDir,
+									size: entry.size,
+									mtime: Math.round(entry.mtime),
+									depth: entry.depth,
+								})),
+							};
+						},
+						sendGroup: async (params: Record<string, unknown>) => {
+							const service = this.#services.get<GroupService>("groups");
+							if (!service) throw new Error("group.send: group service unavailable");
+							return await service.send(params);
+						},
+						getFocusedSessionOwner: () => {
+							const header = focus?.agentSession?.sessionManager?.getHeader?.() as
+								| { owner?: { kind?: string; id?: string } }
+								| undefined;
+							if (header?.owner?.kind && header.owner.id) return header.owner;
+							return null;
+						},
+						resolveApproval: async (
+							requestId: string,
+							approved: boolean,
+							options?: { scope?: "once" | "session" | "always"; note?: string },
+						) => {
+							if (!focus) return false;
+							const approvalsService = this.#services.get<ApprovalService>("approvals");
+							if (options?.scope === "session" && approved && approvalsService) {
+								const pending = focus.approvals.pending.get(requestId);
+								await approvalsService.allowForSession({
+									sessionId: focus.sessionId,
+									requestId,
+									tool: pending?.tool,
+									note: options.note,
+								});
+								return true;
+							}
+							if (options?.scope === "always" && approved && approvalsService) {
+								await approvalsService.alwaysAllow({
+									sessionId: focus.sessionId,
+									requestId,
+								});
+								return true;
+							}
+							return focus.approvals.resolve(requestId, approved, options?.note);
+						},
+						resolveAsk: (requestId: string, answer: unknown) =>
+							focus?.approvals?.resolveAsk?.(requestId, answer as never) ?? false,
+						resolveHandoff: (requestId: string, decision: "done" | "decline") =>
+							(focus?.approvals?.resolveComputerHandoff?.(requestId, decision) ||
+								focus?.approvals?.resolveBrowserHandoff?.(requestId, decision)) ??
+							false,
+						invokeRpc: async (method: string, params: Record<string, unknown>) => {
+							const allowed = new Set([
+								"session.branchAt",
+								"session.regenerateAt",
+								"session.forkAt",
+								"session.fork",
+								"session.entryPayload",
+								"session.history",
+								"session.jobs",
+								"sessionStatus.list",
+								"sessionStatus.mark",
+								"sessionStatus.markAll",
+								"bot.activity.list",
+								"bot.grants",
+								"bot.grantRevoke",
+								"bot.avatarRead",
+								"bot.templates",
+								"bot.opening",
+								"bot.pinOrder",
+								"bot.newPart",
+								"group.get",
+								"group.todo",
+								"group.newPart",
+								"session.reactions",
+								"session.reactions.toggle",
+								"approval.audit",
+								"approval.rules.list",
+								"tool.allowForSession",
+								"tool.alwaysAllow",
+								"channels.list",
+								"connectors.list",
+								"connectors.setBotOff",
+								"git.status",
+								"git.diff",
+								"git.stage",
+								"git.unstage",
+								"git.commit",
+								"git.branches",
+								"terminal.list",
+								"terminal.open",
+								"terminal.attach",
+								"terminal.detach",
+								"terminal.input",
+								"terminal.resize",
+								"terminal.close",
+								"terminal.handBack",
+								"notes.create",
+								"notes.delete",
+								"mcp.servers.list",
+								"widget.answer",
+								"attachment.put",
+								"attachment.begin",
+								"attachment.chunk",
+								"attachment.commit",
+								"workspace.list",
+								"index.search",
+							]);
+							if (!allowed.has(method)) {
+								throw new Error(`unknown rpc method "${method}"`);
+							}
+							const target = method === "session.reactions.toggle" ? "session.reactionToggle" : method;
+							const collabConn: DaemonConnection = { id: "collab-peer", send: () => {} };
+							return await this.handle(target, params, collabConn);
+						},
 					},
 				};
 				// The transport reports health so a dead tunnel cannot keep a
@@ -6925,6 +7089,7 @@ export class DaemonServer {
 				};
 			}
 			case "remote-access.gateway.status": {
+				this.#ensureGatewayGrantsPersistence();
 				return {
 					enabled: this.#webUrl !== null && this.#webSurface === "desktop",
 					url: this.#webUrl,
@@ -6933,6 +7098,7 @@ export class DaemonServer {
 				};
 			}
 			case "remote-access.grant.create": {
+				this.#ensureGatewayGrantsPersistence();
 				const p = (params ?? {}) as { name?: string; scope?: "owner" | "viewer"; ttlMinutes?: number };
 				if (typeof p.name !== "string" || !p.name.trim()) throw new Error("device name required");
 				return this.#gatewayGrants.createGrant({
@@ -6942,26 +7108,28 @@ export class DaemonServer {
 				});
 			}
 			case "remote-access.grant.list": {
+				this.#ensureGatewayGrantsPersistence();
 				return { grants: this.#gatewayGrants.list() };
 			}
 			case "remote-access.grant.revoke": {
+				this.#ensureGatewayGrantsPersistence();
 				const p = (params ?? {}) as { grantId?: string };
 				if (!p.grantId) throw new Error("grantId required");
 				const disconnected = this.#gatewayGrants.revoke(p.grantId);
 				return { ok: true, disconnected, grants: this.#gatewayGrants.list() };
 			}
 			case "remote-access.devices": {
+				this.#ensureGatewayGrantsPersistence();
 				const legacy = (await this.#resolveDeviceDirectory()).list();
 				return { devices: [...this.#gatewayGrants.list(), ...legacy] };
 			}
 			case "remote-access.revokeDevice": {
+				this.#ensureGatewayGrantsPersistence();
 				const p = (params ?? {}) as { deviceId?: string };
 				if (!p.deviceId) throw new Error("deviceId required");
 				if (p.deviceId.startsWith("gw_") || this.#gatewayGrants.has(p.deviceId)) {
 					const disconnected = this.#gatewayGrants.revoke(p.deviceId);
-					const legacy =
-						getHostService<{ directory: CollabDeviceDirectory }>("collabDevices")?.directory ??
-						this.#ownDeviceDirectory;
+					const legacy = await this.#resolveDeviceDirectory();
 					return { ok: true, disconnected, devices: [...this.#gatewayGrants.list(), ...legacy.list()] };
 				}
 				const directory = await this.#resolveDeviceDirectory();
@@ -9563,6 +9731,11 @@ export class DaemonServer {
 			case "bot.get": {
 				return this.#services.get<BotService>("bots").get((params ?? {}) as { id?: unknown });
 			}
+			case "bot.open": {
+				return await this.#services
+					.get<BotService>("bots")
+					.open((params ?? {}) as { botId?: unknown; id?: unknown });
+			}
 			case "bot.newPart": {
 				return this.#services.get<BotService>("bots").newPart((params ?? {}) as { id?: unknown });
 			}
@@ -9833,6 +10006,11 @@ export class DaemonServer {
 			}
 			case "group.get": {
 				return this.#services.get<GroupService>("groups").get((params ?? {}) as { id?: unknown });
+			}
+			case "group.open": {
+				return await this.#services
+					.get<GroupService>("groups")
+					.open((params ?? {}) as { groupId?: unknown; id?: unknown });
 			}
 			case "group.upsert": {
 				return this.#services.get<GroupService>("groups").upsert((params ?? {}) as Record<string, unknown>);
@@ -10128,6 +10306,7 @@ export async function startDaemon(
 							token: wsToken,
 							requireAuth: true,
 							grantStore: server.gatewayGrants(),
+							cookieKey: server.gatewayGrants().getOrCreateCookieKey(),
 							ws: {
 								onMessage: (conn, text) => void handleRpcLine(server, text, conn),
 								onClose: connId => {
