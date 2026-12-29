@@ -42,7 +42,7 @@ export interface RawLocalAgentRow {
 	modelsCapable?: boolean;
 	supportsQuota?: boolean;
 	installOrigin?: "system" | "managed";
-	installSpec?: { canManagedInstall: boolean; command?: string; docsUrl?: string };
+	installSpec?: { canManagedInstall: boolean; command?: string; unixCommand?: string; docsUrl?: string };
 }
 
 /** Normalized local-agent row shared by all Workbench, Bot, and Settings views. */
@@ -72,7 +72,7 @@ export interface LocalAgentRow {
 	modelsCapable?: boolean;
 	supportsQuota?: boolean;
 	installOrigin?: "system" | "managed";
-	installSpec?: { canManagedInstall: boolean; command?: string; docsUrl?: string };
+	installSpec?: { canManagedInstall: boolean; command?: string; unixCommand?: string; docsUrl?: string };
 }
 
 export interface LocalAgentsSnapshot {

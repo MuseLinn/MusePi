@@ -1378,6 +1378,10 @@
 
 .gui-dialog--local-agent {
 	width: min(460px, calc(100vw - 32px));
+	height: auto;
+	max-height: 84vh;
+	overflow-y: auto;
+	overflow-x: clip;
 }
 
 .local-agent-dialog-form {
@@ -1385,11 +1389,130 @@
 	flex-direction: column;
 }
 
+.local-agent-dialog-title-row {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
 .local-agent-dialog-body {
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
 	padding: 16px;
+}
+
+.local-agent-dialog-desc {
+	margin: 0;
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
+	line-height: 1.5;
+}
+
+.local-agent-advanced-disclosure {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.local-agent-advanced-summary {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
+	font-weight: 500;
+}
+
+.local-agent-advanced-summary:hover {
+	color: var(--color-text);
+}
+
+.local-agent-advanced-summary:focus-visible {
+	outline: none;
+	border-radius: var(--radius-sm);
+	box-shadow: var(--control-focus-ring);
+}
+
+.local-agent-disclosure-chev {
+	transition: transform var(--duration-quick) ease-out;
+}
+
+.local-agent-advanced-disclosure[data-open="true"] .local-agent-disclosure-chev {
+	transform: rotate(90deg);
+}
+
+.local-agent-advanced-body {
+	padding-top: 4px;
+}
+
+.local-agent-cmd-strip {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 5px 6px 5px 9px;
+	border: 1px solid color-mix(in oklab, var(--color-border) 78%, transparent);
+	border-radius: var(--radius-md);
+	background: var(--color-surface-sunken);
+	min-width: 0;
+}
+
+.local-agent-cmd-strip--modal {
+	padding: 8px 8px 8px 11px;
+}
+
+.local-agent-cmd-code {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-family: var(--font-mono);
+	font-size: 11px;
+	line-height: 1.4;
+	color: var(--color-text-muted);
+	white-space: nowrap;
+	overflow-x: auto;
+	overflow-y: hidden;
+	scrollbar-width: none;
+}
+
+.local-agent-cmd-strip--modal .local-agent-cmd-code {
+	white-space: pre-wrap;
+	word-break: break-all;
+	color: var(--color-text);
+	overflow-x: hidden;
+	overflow-y: auto;
+}
+
+.local-agent-cmd-code::-webkit-scrollbar {
+	display: none;
+}
+
+.local-agent-cmd-copy {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+	transition:
+		background-color var(--duration-quick) ease-out,
+		color var(--duration-quick) ease-out;
+}
+
+.local-agent-cmd-copy:hover {
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	color: var(--color-text);
+}
+
+.local-agent-cmd-copy:focus-visible {
+	outline: none;
+	box-shadow: var(--control-focus-ring);
 }
 
 .local-agent-dialog-engine {
@@ -1430,7 +1553,9 @@
 	.gui-acp-profile-pill,
 	.gui-acp-popover-manage,
 	.gui-acp-start-new-btn,
-	.local-agent-preset-chip {
+	.local-agent-preset-chip,
+	.local-agent-disclosure-chev,
+	.local-agent-cmd-copy {
 		transition: none !important;
 	}
 }
@@ -1442,6 +1567,8 @@
 .gui-motion-off .gui-acp-profile-pill,
 .gui-motion-off .gui-acp-popover-manage,
 .gui-motion-off .gui-acp-start-new-btn,
-.gui-motion-off .local-agent-preset-chip {
+.gui-motion-off .local-agent-preset-chip,
+.gui-motion-off .local-agent-disclosure-chev,
+.gui-motion-off .local-agent-cmd-copy {
 	transition: none !important;
 }

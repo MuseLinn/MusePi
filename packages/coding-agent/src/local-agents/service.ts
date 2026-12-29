@@ -21,6 +21,7 @@
  * without a guided flow keep the copy-manual-command path.
  */
 
+import { createHash } from "node:crypto";
 import type { UsageReport } from "@musepi/pi-ai";
 import { getConfigRootDir, mapWithConcurrency } from "@musepi/pi-utils";
 import type { DaemonService } from "../daemon/services/types";
@@ -246,13 +247,25 @@ export class LocalAgentsService implements DaemonService {
 	): Promise<{ entry: LocalAgentProfile; list: LocalAgentProfile[] }> {
 		const input = (params.entry ?? params) as Record<string, unknown>;
 		const current = await this.#profiles();
-		const wantedId =
-			typeof input.id === "string" && input.id.trim()
-				? input.id.trim().toLowerCase()
-				: slugifyProfileId(typeof input.name === "string" ? input.name : "");
+		const rawName = typeof input.name === "string" ? input.name.trim() : "";
 		const wantedEngine = typeof input.engineId === "string" ? input.engineId.trim() : "";
+		const explicitId = typeof input.id === "string" && input.id.trim() ? input.id.trim().toLowerCase() : "";
+		let wantedId = explicitId || slugifyProfileId(rawName);
+		if (!explicitId && wantedId === "account" && /[^\x00-\x7f]/.test(rawName)) {
+			const base = `account-${createHash("sha256").update(rawName).digest("hex").slice(0, 6)}`;
+			let candidate = base;
+			let suffix = 2;
+			while (
+				current.some(
+					profile => profile.engineId === wantedEngine && profile.id === candidate && profile.name !== rawName,
+				)
+			) {
+				candidate = `${base}-${suffix++}`;
+			}
+			wantedId = candidate;
+		}
 		const existing = current.filter(profile => !(profile.engineId === wantedEngine && profile.id === wantedId));
-		const entry = validateProfileInput(input, existing, {
+		const entry = validateProfileInput(explicitId ? input : { ...input, id: wantedId }, existing, {
 			configRoot: this.#root(),
 			homeDir: this.#detectDeps.homeDir,
 			platform: this.#detectDeps.platform ?? process.platform,

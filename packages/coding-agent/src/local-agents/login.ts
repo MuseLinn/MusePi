@@ -40,6 +40,8 @@ const CREDENTIAL_PARAM_KEYS = new Set([
 const USER_CODE_PATTERNS = [
 	/enter (?:the|this)(?:\s+(?:one-time|verification|device))?\s+code:?\s*([A-Z0-9][A-Z0-9-]{2,23})\s*$/i,
 	/enter code:?\s*([A-Z0-9][A-Z0-9-]{2,23})\s*$/i,
+	/and enter code ([A-Z0-9][A-Z0-9-]{2,23})/i,
+	/^code:\s*([A-Za-z0-9][A-Za-z0-9-]{2,23})/i,
 	/\bcode:\s*([A-Z0-9][A-Z0-9-]{2,23})\s*$/i,
 ];
 const EXPECT_CODE_PROMPT_RE = /\benter\s+(?:the|this)(?:\s+(?:one-time|verification|device))?\s+code\b/i;
@@ -202,8 +204,36 @@ export const LOGIN_FLOWS: Readonly<Record<string, LoginFlowDef>> = {
 		flow: "device",
 		args: ["login", "--device-auth"],
 		acceptsCode: false,
-		authHosts: ["accounts.x.ai"],
+		authHosts: ["accounts.x.ai", "auth.x.ai", "x.ai", "grok.com"],
 		logoutArgs: ["logout"],
+	},
+	copilot: {
+		flow: "device",
+		args: ["login", "--device-code"],
+		acceptsCode: false,
+		authHosts: ["github.com", "ghe.com"],
+		logoutArgs: ["logout"],
+	},
+	kimi: {
+		flow: "device",
+		args: ["login"],
+		acceptsCode: false,
+		authHosts: ["kimi.com", "kimi.ai"],
+		logoutArgs: null,
+	},
+	minimax: {
+		flow: "device",
+		args: ["login"],
+		acceptsCode: false,
+		authHosts: ["minimax.io", "minimax.cn", "minimaxi.com"],
+		logoutArgs: null,
+	},
+	kiro: {
+		flow: "device",
+		args: ["login", "--use-device-flow"],
+		acceptsCode: false,
+		authHosts: ["awsapps.com", "amazonaws.com", "kiro.dev"],
+		logoutArgs: null,
 	},
 	devin: {
 		flow: "browser",

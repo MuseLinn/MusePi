@@ -558,6 +558,23 @@ export const agents = {
 	"agents.localAgentsTabsLabel": "Local agent views",
 	"agents.localAgentsManagedInstallHint": "One-click managed install",
 	"agents.localAgentsManualInstallHint": "Install via terminal command",
+	"agents.localAgentsCommandCopied": "Command copied",
+	"agents.localAgentsCommandCopiedToast": "Command copied — run it in a terminal",
+	"agents.localAgentsTerminalLoginTitle": "Sign in to {name} in terminal",
+	"agents.localAgentsTerminalLoginDesc":
+		"This CLI signs in interactively via terminal. Copy and run the command below, then refresh status.",
+	"agents.localAgentsTerminalLoginDone": "Done signing in, refresh",
+	"agents.localAgentsCopyCommand": "Copy command",
+	"agents.localAgentsUnixOnlyHint": "macOS / Linux / WSL only",
+	"agents.localAgentsDocsOnlyHint": "See official installation docs",
+	"agents.localAgentsOpenInstallGuide": "Install guide",
+	"agents.localAgentsProfileOAuthDesc":
+		"Creates an isolated config directory and starts official OAuth sign-in without affecting the default account.",
+	"agents.localAgentsProfileManualDesc":
+		"Creates an isolated config directory; follow the sign-in command after saving to authenticate.",
+	"agents.localAgentsProfileNamePlaceholder": "e.g. Work, Personal",
+	"agents.localAgentsProfileAdvancedDir": "Advanced: custom config directory",
+	"agents.localAgentsCreateAndSignIn": "Create & sign in",
 	"agents.localAgentsProbeOk": "Handshake OK",
 	"agents.localAgentsProbeFailed": "Handshake failed",
 	"agents.localAgentsProbeLatency": "{ms} ms",

@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { detectLocalAgent, findExecutable } from "../../src/local-agents/detect";
 import { ensureManagedPrefix, LocalAgentInstallManager } from "../../src/local-agents/installer";
-import { builtinLocalAgent } from "../../src/local-agents/registry";
+import { BUILTIN_LOCAL_AGENTS, builtinLocalAgent } from "../../src/local-agents/registry";
 
 describe("system-first detection & managed origin", () => {
 	test("system executable beats managed prefix; managed wins when system is absent", async () => {
@@ -87,6 +87,29 @@ describe("system-first detection & managed origin", () => {
 		});
 		expect(gooseMissing.installSpec?.canManagedInstall).toBe(false);
 		expect(gooseMissing.installSpec?.command).toContain("download_cli.sh");
+	});
+
+	test("every built-in engine exposes command, unixCommand, or docsUrl on win32 and linux", async () => {
+		for (const platform of ["win32", "linux"] as const) {
+			for (const engine of BUILTIN_LOCAL_AGENTS) {
+				const missing = await detectLocalAgent(engine, {
+					platform,
+					pathEnv: "",
+					homeDir: "/home/u",
+					fileExists: () => false,
+					managedBinDirs: ["/managed/.bin"],
+				});
+				const spec = missing.installSpec;
+				expect(Boolean(spec?.command || spec?.unixCommand || spec?.docsUrl), `${platform}:${engine.id}`).toBe(true);
+				if (platform === "win32" && (engine.id === "cursor" || engine.id === "grok")) {
+					expect(spec?.command, engine.id).toBeUndefined();
+					expect(spec?.unixCommand, engine.id).toContain("curl");
+				}
+				if (platform === "win32" && ["qoder", "kiro", "factory-droid", "mistral-vibe"].includes(engine.id)) {
+					expect(Boolean(spec?.command), `win32:${engine.id}`).toBe(true);
+				}
+			}
+		}
 	});
 });
 

@@ -125,7 +125,7 @@ export interface LocalAgentDetection {
 	/** Origin of the detected binary: system PATH/common dirs or MusePi's isolated prefix. */
 	installOrigin?: "system" | "managed";
 	/** Install options surfaced for undetected built-in engines. */
-	installSpec?: { canManagedInstall: boolean; command?: string; docsUrl?: string };
+	installSpec?: { canManagedInstall: boolean; command?: string; unixCommand?: string; docsUrl?: string };
 }
 
 export interface DetectDeps {
@@ -1136,11 +1136,16 @@ export async function detectLocalAgent(engine: LocalAgentEngine, deps: DetectDep
 	const signedIn = detectSignIn(engine, home, fileExists);
 	if (!executable) {
 		const command = engine.install?.commands?.[platform as "win32" | "darwin" | "linux"];
+		const unixCommand =
+			platform === "win32" && !command
+				? (engine.install?.commands?.linux ?? engine.install?.commands?.darwin)
+				: undefined;
 		const docsUrl = engine.install?.docsUrl;
 		const installSpec = engine.install
 			? {
 					canManagedInstall: engine.install.managed?.kind === "npm",
 					...(command ? { command } : {}),
+					...(unixCommand ? { unixCommand } : {}),
 					...(docsUrl ? { docsUrl } : {}),
 				}
 			: undefined;

@@ -100,7 +100,11 @@ function makeFakeRpc(): RpcClient {
 						detected: false,
 						signedIn: null,
 						drivable: true,
-						installSpec: { canManagedInstall: true, command: "npm install -g @openai/codex", docsUrl: "https://chatgpt.com/codex" },
+						installSpec: {
+							canManagedInstall: true,
+							command: "npm install -g @openai/codex",
+							docsUrl: "https://github.com/openai/codex",
+						},
 					},
 					{
 						id: "cline",
@@ -109,7 +113,11 @@ function makeFakeRpc(): RpcClient {
 						detected: false,
 						signedIn: null,
 						drivable: true,
-						installSpec: { canManagedInstall: true, command: "npm install -g cline" },
+						installSpec: {
+							canManagedInstall: true,
+							command: "npm install -g cline",
+							docsUrl: "https://docs.cline.bot/usage/acp",
+						},
 					},
 					{
 						id: "goose",
@@ -121,6 +129,7 @@ function makeFakeRpc(): RpcClient {
 						installSpec: {
 							canManagedInstall: false,
 							command: "curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | bash",
+							docsUrl: "https://github.com/aaif-goose/goose",
 						},
 					},
 					{
@@ -132,7 +141,33 @@ function makeFakeRpc(): RpcClient {
 						drivable: true,
 						installSpec: {
 							canManagedInstall: false,
-							command: "curl https://cursor.com/install -fsS | bash",
+							unixCommand: "curl https://cursor.com/install -fsS | bash",
+							docsUrl: "https://cursor.com/docs/cli/overview",
+						},
+					},
+					{
+						id: "grok",
+						name: "Grok CLI",
+						kind: "acp",
+						detected: false,
+						signedIn: null,
+						drivable: true,
+						installSpec: {
+							canManagedInstall: false,
+							unixCommand: "curl -fsSL https://x.ai/cli/install.sh | bash",
+							docsUrl: "https://x.ai/cli",
+						},
+					},
+					{
+						id: "junie",
+						name: "Junie",
+						kind: "acp",
+						detected: false,
+						signedIn: null,
+						drivable: true,
+						installSpec: {
+							canManagedInstall: false,
+							docsUrl: "https://www.jetbrains.com/junie/",
 						},
 					},
 				];
@@ -162,6 +197,8 @@ export default {
 				oldLetterChips: body.querySelectorAll("[data-local-agent-badge]").length,
 				nestedSubrows: body.querySelectorAll(".local-agent-subrow").length,
 				exploreCards: body.querySelectorAll(".local-agent-explore-card").length,
+				commandStrips: body.querySelectorAll("[data-local-agent-cmd-strip] code").length,
+				docsLinks: body.querySelectorAll("[data-local-agent-docs]").length,
 				deadProbeButtonsInExplore: body.querySelectorAll("[data-local-agent-explore-rows] [data-local-agent-probe]")
 					.length,
 				segmentedTruncated: [...body.querySelectorAll<HTMLElement>(".gui-seg-item")].filter(
@@ -172,9 +209,43 @@ export default {
 		expect: {
 			oldLetterChips: 0,
 			nestedSubrows: 1,
-			exploreCards: 4,
+			exploreCards: 6,
+			commandStrips: 5,
+			docsLinks: 6,
 			deadProbeButtonsInExplore: 0,
 			segmentedTruncated: 0,
+		},
+	},
+	"local-agent-add-account-modal": {
+		async render(root) {
+			const rpc = makeFakeRpc();
+			await mount(
+				<div style={{ padding: 12 }}>
+					<LocalAgentsPane rpc={rpc} initialView="installed" />
+				</div>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 60));
+			root.querySelector<HTMLButtonElement>('[data-local-agent-more="antigravity"]')?.click();
+			await new Promise(resolve => setTimeout(resolve, 60));
+			document.body.querySelector<HTMLButtonElement>('[data-local-agent-add-profile-for="antigravity"]')?.click();
+			await new Promise(resolve => setTimeout(resolve, 120));
+		},
+		async measure(body) {
+			const dialog = body.querySelector<HTMLElement>(".gui-dialog--local-agent");
+			const rect = dialog?.getBoundingClientRect();
+			return {
+				dialogOpen: dialog ? 1 : 0,
+				dialogHeight: Math.round(rect?.height ?? 0),
+				descVisible: body.querySelectorAll(".local-agent-dialog-desc").length,
+				disclosureOpen: body.querySelectorAll('.local-agent-advanced-disclosure[data-open="true"]').length,
+			};
+		},
+		expect: {
+			dialogOpen: 1,
+			dialogHeight: { max: 360 },
+			descVisible: 1,
+			disclosureOpen: 0,
 		},
 	},
 } satisfies Record<string, GuiScenario>;

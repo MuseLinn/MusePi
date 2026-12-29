@@ -139,6 +139,8 @@ describe("challenge parsing", () => {
 		expect(parseUserCode("Enter the code: ABCD-1234")).toBe("ABCD-1234");
 		expect(parseUserCode("To continue, enter code: WXYZ-9")).toBe("WXYZ-9");
 		expect(parseUserCode("Your code: QWER-42")).toBe("QWER-42");
+		expect(parseUserCode("Please visit https://github.com/login/device and enter code GHAB-1234")).toBe("GHAB-1234");
+		expect(parseUserCode("Code: mmxy-9876")).toBe("MMXY-9876");
 		expect(parseUserCode("no code here at all")).toBeUndefined();
 	});
 });
@@ -367,5 +369,34 @@ describe("LocalLoginRunner", () => {
 		expect(spawns[1].argv).toContain("/p/side");
 		expect(spawns[1].env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe("1");
 		await runner.cancelLogin("antigravity", agyProfile);
+	});
+
+	it("supports device-code OAuth flows for copilot, kimi, minimax, and kiro", async () => {
+		const { runner, spawns } = runnerWith([bin("copilot"), bin("kimi"), bin("mcode"), bin("kiro-cli")]);
+		await runner.beginLogin("copilot");
+		expect([...spawns[0].argv].slice(1)).toEqual(["login", "--device-code"]);
+		spawns[0].emit("Please visit https://github.com/login/device and enter code GHAB-1234");
+		expect(runner.status("copilot").url).toBe("https://github.com/login/device");
+		expect(runner.status("copilot").userCode).toBe("GHAB-1234");
+		await runner.cancelLogin("copilot");
+
+		await runner.beginLogin("kimi");
+		expect([...spawns[1].argv].slice(1)).toEqual(["login"]);
+		spawns[1].emit("Open https://www.kimi.com/oauth/device");
+		expect(runner.status("kimi").url).toBe("https://www.kimi.com/oauth/device");
+		await runner.cancelLogin("kimi");
+
+		await runner.beginLogin("minimax");
+		expect([...spawns[2].argv].slice(1)).toEqual(["login"]);
+		spawns[2].emit("Open https://platform.minimax.io/device");
+		spawns[2].emit("Code: mmxy-9876");
+		expect(runner.status("minimax").userCode).toBe("MMXY-9876");
+		await runner.cancelLogin("minimax");
+
+		await runner.beginLogin("kiro");
+		expect([...spawns[3].argv].slice(1)).toEqual(["login", "--use-device-flow"]);
+		spawns[3].emit("Open https://kiro.dev/login");
+		expect(runner.status("kiro").url).toBe("https://kiro.dev/login");
+		await runner.cancelLogin("kiro");
 	});
 });

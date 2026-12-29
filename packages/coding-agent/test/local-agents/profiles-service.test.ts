@@ -66,6 +66,20 @@ describe("profile CRUD + bound-bot guard", () => {
 		expect(existsSync(join(realDir, "sentinel.txt"))).toBe(true);
 		expect((await service.profileList()).map(p => p.id)).toEqual(["work"]);
 	});
+
+	it("disambiguates distinct non-ASCII account names into unique ASCII profile ids", async () => {
+		const service = new LocalAgentsService({
+			settings: memorySettings(),
+			configRoot: "/cfg-root",
+			detectDeps: { platform: "linux" },
+		});
+		const first = await service.profileUpsert({ entry: { engineId: "claude", name: "工作账号" } });
+		const second = await service.profileUpsert({ entry: { engineId: "claude", name: "个人账号" } });
+		expect(first.entry.id).not.toBe(second.entry.id);
+		expect(first.entry.id).toMatch(/^account-[0-9a-f]{6}$/);
+		expect(second.entry.id).toMatch(/^account-[0-9a-f]{6}$/);
+		expect((await service.profileList()).map(p => p.name)).toEqual(["工作账号", "个人账号"]);
+	});
 });
 
 describe("per-profile detect isolation", () => {
