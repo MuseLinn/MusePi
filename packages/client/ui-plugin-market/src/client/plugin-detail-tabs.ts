@@ -4,13 +4,36 @@
  * Zero React/DOM dependencies so unit tests and all dialog surfaces share one source of truth.
  */
 
-import type { PluginRuntimeInventory, PluginStaticInventory, PluginStaticSlotItem } from "@musepi/pi-wire";
+import type { ResolvedPluginTheme } from "@musepi/client-core";
+import type {
+	ConfigFieldDesc,
+	PluginRuntimeCommandSummary,
+	PluginRuntimeInventory,
+	PluginRuntimePromptSectionSummary,
+	PluginRuntimeSlotSummary,
+	PluginRuntimeToolSummary,
+	PluginRuntimeToolViewSummary,
+	PluginRuntimeWidgetSummary,
+	PluginStaticInventory,
+	PluginStaticMcpSummary,
+	PluginStaticSlotItem,
+} from "@musepi/pi-wire";
 
-export type PluginDetailTabId = "overview" | "skills" | "mcp" | "ui" | "rules" | "components" | "config";
+export type PluginDetailTabId =
+	| "overview"
+	| "skills"
+	| "mcp"
+	| "ui"
+	| "agents"
+	| "hooks"
+	| "rules"
+	| "components"
+	| "config";
 
 export interface PluginDetailTab {
 	readonly id: PluginDetailTabId;
 	readonly count?: number;
+	readonly alert?: boolean;
 }
 
 export interface PluginDetailTabInput {
@@ -19,6 +42,7 @@ export interface PluginDetailTabInput {
 	readonly componentsCount?: number;
 	readonly hasConfig?: boolean;
 	readonly marketplaceSkillsCount?: number;
+	readonly mcpHasError?: boolean;
 }
 
 export interface NamedChipItem {
@@ -57,6 +81,8 @@ export const PLUGIN_TAB_LABEL_KEYS = {
 	skills: "tools.pluginTabSkills",
 	mcp: "tools.pluginTabMcp",
 	ui: "tools.pluginTabUi",
+	agents: "marketplace.pluginTabAgents",
+	hooks: "marketplace.pluginTabHooks",
 	rules: "tools.pluginTabRules",
 	components: "tools.pluginTabComponents",
 	config: "tools.pluginTabConfig",
@@ -80,7 +106,7 @@ function countForSurface(items: readonly unknown[] | undefined, count: number | 
 	return Math.max(items?.length ?? 0, count ?? 0);
 }
 
-/** Merge live runtime inventories from multiple extension modules belonging to one package. */
+/** Merge live runtime inventories (including rich detail records) across multiple extension modules. */
 export function mergeRuntimeInventories(
 	modules: readonly { readonly runtimeInventory?: PluginRuntimeInventory }[],
 ): PluginRuntimeInventory | null {
@@ -98,6 +124,83 @@ export function mergeRuntimeInventories(
 	const subagents = uniq(i => i.subagents);
 	const widgets = uniq(i => i.widgets);
 	const services = uniq(i => i.services);
+
+	const toolDetailMap = new Map<string, PluginRuntimeToolSummary>();
+	const slotDetailMap = new Map<string, PluginRuntimeSlotSummary>();
+	const toolViewDetailMap = new Map<string, PluginRuntimeToolViewSummary>();
+	const widgetDetailMap = new Map<string, PluginRuntimeWidgetSummary>();
+	const commandDetailMap = new Map<string, PluginRuntimeCommandSummary>();
+	const promptDetailMap = new Map<string, PluginRuntimePromptSectionSummary>();
+
+	for (const inv of active) {
+		for (const item of inv.toolDetails ?? []) {
+			const prev = toolDetailMap.get(item.name);
+			if (!prev) {
+				toolDetailMap.set(item.name, item);
+			} else {
+				const label = prev.label ?? item.label;
+				const description = prev.description ?? item.description;
+				const tokens =
+					typeof prev.tokens === "number" && prev.tokens > 0
+						? prev.tokens
+						: typeof item.tokens === "number" && item.tokens > 0
+							? item.tokens
+							: undefined;
+				toolDetailMap.set(item.name, {
+					name: item.name,
+					...(label ? { label } : {}),
+					...(description ? { description } : {}),
+					...(tokens !== undefined ? { tokens } : {}),
+				});
+			}
+		}
+		for (const item of inv.slotDetails ?? []) {
+			const prev = slotDetailMap.get(item.slot);
+			if (!prev) {
+				slotDetailMap.set(item.slot, item);
+			} else {
+				const label = prev.label ?? item.label;
+				const availability = prev.availability ?? item.availability;
+				slotDetailMap.set(item.slot, {
+					slot: item.slot,
+					...(label ? { label } : {}),
+					...(availability ? { availability } : {}),
+				});
+			}
+		}
+		for (const item of inv.toolViewDetails ?? []) {
+			const prev = toolViewDetailMap.get(item.tool);
+			if (!prev || (!prev.label && item.label)) toolViewDetailMap.set(item.tool, item);
+		}
+		for (const item of inv.widgetDetails ?? []) {
+			const prev = widgetDetailMap.get(item.type);
+			if (!prev || (!prev.label && item.label)) widgetDetailMap.set(item.type, item);
+		}
+		for (const item of inv.commandDetails ?? []) {
+			const prev = commandDetailMap.get(item.name);
+			if (!prev || (!prev.description && item.description)) commandDetailMap.set(item.name, item);
+		}
+		for (const item of inv.promptSectionDetails ?? []) {
+			const prev = promptDetailMap.get(item.name);
+			if (!prev) {
+				promptDetailMap.set(item.name, item);
+			} else {
+				const tokens = (prev.tokens ?? 0) + (item.tokens ?? 0);
+				promptDetailMap.set(item.name, {
+					name: item.name,
+					...(tokens > 0 ? { tokens } : {}),
+				});
+			}
+		}
+	}
+
+	const toolDetails = [...toolDetailMap.values()].sort((a, b) => a.name.localeCompare(b.name));
+	const slotDetails = [...slotDetailMap.values()].sort((a, b) => a.slot.localeCompare(b.slot));
+	const toolViewDetails = [...toolViewDetailMap.values()].sort((a, b) => a.tool.localeCompare(b.tool));
+	const widgetDetails = [...widgetDetailMap.values()].sort((a, b) => a.type.localeCompare(b.type));
+	const commandDetails = [...commandDetailMap.values()].sort((a, b) => a.name.localeCompare(b.name));
+	const promptSectionDetails = [...promptDetailMap.values()].sort((a, b) => a.name.localeCompare(b.name));
+
 	return {
 		tools,
 		toolViews,
@@ -121,6 +224,12 @@ export function mergeRuntimeInventories(
 			widgets: widgets.length,
 			services: services.length,
 		},
+		...(toolDetails.length > 0 ? { toolDetails } : {}),
+		...(slotDetails.length > 0 ? { slotDetails } : {}),
+		...(toolViewDetails.length > 0 ? { toolViewDetails } : {}),
+		...(widgetDetails.length > 0 ? { widgetDetails } : {}),
+		...(commandDetails.length > 0 ? { commandDetails } : {}),
+		...(promptSectionDetails.length > 0 ? { promptSectionDetails } : {}),
 	};
 }
 
@@ -134,7 +243,7 @@ export function resolvePluginDetailTabs(input: PluginDetailTabInput): PluginDeta
 	if (skillsCount > 0) tabs.push({ id: "skills", count: skillsCount });
 
 	const mcpCount = countForSurface(d?.items.mcpServers, d?.counts.mcpServers);
-	if (mcpCount > 0) tabs.push({ id: "mcp", count: mcpCount });
+	if (mcpCount > 0) tabs.push({ id: "mcp", count: mcpCount, ...(input.mcpHasError ? { alert: true } : {}) });
 
 	const uiCount =
 		countForSurface(d?.items.slots, d?.counts.slots) +
@@ -145,17 +254,20 @@ export function resolvePluginDetailTabs(input: PluginDetailTabInput): PluginDeta
 		(r?.widgets.length ?? 0);
 	if (uiCount > 0) tabs.push({ id: "ui", count: uiCount });
 
+	const agentsCount = countForSurface(d?.items.agents, d?.counts.agents) + (r?.subagents.length ?? 0);
+	if (agentsCount > 0) tabs.push({ id: "agents", count: agentsCount });
+
+	const hooksCount = countForSurface(d?.items.hooks, d?.counts.hooks);
+	if (hooksCount > 0) tabs.push({ id: "hooks", count: hooksCount });
+
 	const rulesCount =
 		countForSurface(d?.items.rules, d?.counts.rules) +
-		countForSurface(d?.items.agents, d?.counts.agents) +
 		countForSurface(d?.items.commands, d?.counts.commands) +
-		countForSurface(d?.items.hooks, d?.counts.hooks) +
 		countForSurface(d?.items.extensions, d?.counts.extensions) +
 		countForSurface(d?.items.assets, d?.counts.assets) +
 		(r?.tools.length ?? 0) +
 		(r?.commands.length ?? 0) +
 		(r?.rpc.length ?? 0) +
-		(r?.subagents.length ?? 0) +
 		(r?.services.length ?? 0) +
 		(r?.systemPromptSections.length ?? 0);
 	if (rulesCount > 0) tabs.push({ id: "rules", count: rulesCount });
@@ -414,6 +526,7 @@ export interface RichCapabilityItem {
 	readonly badge?: "on-demand" | "always" | "unhosted";
 	readonly warn?: boolean;
 	readonly tokens?: number;
+	readonly filePath?: string;
 }
 
 export interface RichCapabilityGroup {
@@ -606,30 +719,10 @@ export function buildRichRulesGroups(
 				name,
 				...(meta?.description ? { description: meta.description } : {}),
 				...(meta?.tokens ? { tokens: meta.tokens } : {}),
+				...(meta?.filePath ? { filePath: meta.filePath } : {}),
 			};
 		}),
 		declaredCount: declared?.counts.rules,
-	});
-
-	push({
-		id: "declared-agents",
-		labelKey: "tools.pluginGroupAgents",
-		items: (declared?.items.agents ?? []).map((name, i) => ({ key: `agent:${name}:${i}`, name })),
-		declaredCount: declared?.counts.agents,
-	});
-
-	push({
-		id: "declared-hooks",
-		labelKey: "tools.pluginGroupHooks",
-		items: (declared?.items.hooks ?? []).map((name, i) => ({ key: `hook:${name}:${i}`, name })),
-		declaredCount: declared?.counts.hooks,
-	});
-
-	push({
-		id: "runtime-subagents",
-		labelKey: "tools.pluginGroupSubagents",
-		items: (runtimeInventory?.subagents ?? []).map((name, i) => ({ key: `rt-sub:${name}:${i}`, name })),
-		runtime: true,
 	});
 
 	push({
@@ -692,4 +785,135 @@ export function stripMarkdownFrontmatter(markdown: string): string {
 /** Detect lightweight Markdown structure so plain marketplace prose keeps pre-wrap typography. */
 export function looksLikeMarkdown(text: string): boolean {
 	return /(?:^|\n)(?:#{1,6}\s|[-*]\s|\d+\.\s|```|\|.+\|)|`[^`]+`|\*\*[^*]+\*\*/.test(text);
+}
+
+/** True when a plugin declares at least one required config field (no default) that is currently unset. */
+export function hasMissingRequiredConfig(item: {
+	readonly config?: readonly ConfigFieldDesc[];
+	readonly configValues?: Readonly<Record<string, unknown>>;
+}): boolean {
+	const fields = item.config;
+	if (!fields || fields.length === 0) return false;
+	const values = item.configValues ?? {};
+	for (const field of fields) {
+		if (field.default !== undefined) continue;
+		const val = values[field.key];
+		if (val === undefined || val === null) return true;
+		if (typeof val === "string" && val.trim() === "") return true;
+		if (field.type === "list" && Array.isArray(val) && val.length === 0) return true;
+	}
+	return false;
+}
+
+function normalizeThemeMatchKey(raw: string): string {
+	return raw
+		.trim()
+		.toLowerCase()
+		.replace(/^(?:plugin-module|extension-module):/, "")
+		.replace(/^@[^/]+\//, "")
+		.replace(/[^a-z0-9]+/g, "");
+}
+
+/** Match resolved declarative themes belonging to a given plugin package/module. */
+export function matchPluginThemes(
+	pluginThemes: readonly ResolvedPluginTheme[],
+	identifiers: readonly (string | null | undefined)[],
+): ResolvedPluginTheme[] {
+	if (pluginThemes.length === 0) return [];
+	const keys = new Set<string>();
+	for (const id of identifiers) {
+		if (!id) continue;
+		const raw = id.trim().toLowerCase();
+		if (raw) keys.add(raw);
+		const norm = normalizeThemeMatchKey(id);
+		if (norm) keys.add(norm);
+	}
+	if (keys.size === 0) return [];
+	return pluginThemes.filter(theme => {
+		const idRaw = theme.pluginId.trim().toLowerCase();
+		const nameRaw = theme.pluginName.trim().toLowerCase();
+		const idNorm = normalizeThemeMatchKey(theme.pluginId);
+		const nameNorm = normalizeThemeMatchKey(theme.pluginName);
+		return (
+			keys.has(idRaw) ||
+			keys.has(nameRaw) ||
+			(idNorm !== "" && keys.has(idNorm)) ||
+			(nameNorm !== "" && keys.has(nameNorm))
+		);
+	});
+}
+
+export interface LiveMcpServerInfo {
+	readonly name: string;
+	readonly transport?: "stdio" | "http" | "sse";
+	readonly status?: "connected" | "connecting" | "disconnected";
+	readonly url?: string;
+	readonly command?: string;
+	readonly enabled?: boolean;
+}
+
+export interface PluginMcpServerRow {
+	readonly name: string;
+	readonly transport?: "stdio" | "http" | "sse";
+	readonly status: "connected" | "connecting" | "disconnected" | "unknown";
+	readonly command?: string;
+	readonly url?: string;
+	readonly isError: boolean;
+}
+
+export interface PluginMcpMatchResult {
+	readonly servers: readonly PluginMcpServerRow[];
+	readonly errorCount: number;
+	readonly hasError: boolean;
+}
+
+/**
+ * Join static MCP declarations from a plugin with live daemon server status.
+ * Only reports `isError` when live status was actually retrieved (`liveServers !== null`)
+ * and the plugin itself is enabled/active.
+ */
+export function matchPluginMcpServers(
+	declaredNames: readonly string[] | undefined,
+	declaredDetails: readonly PluginStaticMcpSummary[] | undefined,
+	liveServers: readonly LiveMcpServerInfo[] | null,
+	pluginActive = true,
+): PluginMcpMatchResult {
+	const detailMap = new Map((declaredDetails ?? []).map(d => [d.name, d]));
+	const names = [...new Set([...(declaredNames ?? []), ...(declaredDetails ?? []).map(d => d.name)])].sort();
+	const liveMap = new Map<string, LiveMcpServerInfo>();
+	for (const srv of liveServers ?? []) {
+		liveMap.set(srv.name, srv);
+		const lower = srv.name.toLowerCase();
+		if (!liveMap.has(lower)) liveMap.set(lower, srv);
+	}
+	const servers: PluginMcpServerRow[] = names.map(name => {
+		const detail = detailMap.get(name);
+		const live = liveMap.get(name) ?? liveMap.get(name.toLowerCase());
+		const status: PluginMcpServerRow["status"] =
+			live?.status === "connected" || live?.status === "connecting" || live?.status === "disconnected"
+				? live.status
+				: "unknown";
+		const isError = pluginActive && liveServers !== null && live?.enabled !== false && status === "disconnected";
+		const transport = live?.transport ?? detail?.transport;
+		const command = live?.command ?? detail?.command;
+		const url = live?.url ?? detail?.url;
+		return {
+			name,
+			...(transport ? { transport } : {}),
+			status,
+			...(command ? { command } : {}),
+			...(url ? { url } : {}),
+			isError,
+		};
+	});
+	const errorCount = servers.filter(s => s.isError).length;
+	return { servers, errorCount, hasError: errorCount > 0 };
+}
+
+/** Resolve whether a slot name corresponds to an openable right-panel tab (`panel.tab.*`). */
+export function resolvePanelOpenTarget(slotName: string): { kind: "panel"; panelId: string } | null {
+	if (!slotName.startsWith("panel.tab.")) return null;
+	const panelId = slotName.slice("panel.tab.".length).trim();
+	if (!panelId) return null;
+	return { kind: "panel", panelId };
 }

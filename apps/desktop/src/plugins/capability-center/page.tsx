@@ -313,7 +313,7 @@ export function CapabilityCenterPage({
 					</div>
 					<div className={`gui-capability-pane${tab === "marketplace" ? " gui-capability-pane--on" : ""}`}>
 						<ScrollHeaderScope active={tab === "marketplace"}>
-							<MarketplaceView rpc={rpc} />
+							<MarketplaceView rpc={rpc} onApplyPrompt={applyPrompt} />
 						</ScrollHeaderScope>
 					</div>
 				</div>

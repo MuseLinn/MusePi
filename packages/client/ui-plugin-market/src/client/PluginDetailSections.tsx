@@ -1,40 +1,28 @@
 import type { RpcClient } from "@musepi/client-core";
 import { Markdown, t, useLocale } from "@musepi/client-core";
+import { dispatchDeepLink } from "@musepi/client-core/src/lib/deep-link/registry";
 import { openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import { Disclosure, StackedMeter, type StackedMeterSegment } from "@musepi/client-ui-primitives";
 import type { PluginStaticInventory, PluginStaticMetadata, PluginStaticSkillSummary } from "@musepi/pi-wire";
 import { ChevronDown as ChevronDownIconData, ChevronRight as ChevronRightIconData } from "lucide";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, PanelRightOpen } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useEffect, useState } from "react";
-import { type PluginContextUsage, type RichCapabilityGroup, stripMarkdownFrontmatter } from "./plugin-detail-tabs";
-
-const MARKDOWN_CACHE_LIMIT = 48;
-const markdownFileCache = new Map<string, string | null>();
-
-function cacheGet(key: string): string | null | undefined {
-	if (!markdownFileCache.has(key)) return undefined;
-	const value = markdownFileCache.get(key) ?? null;
-	markdownFileCache.delete(key);
-	markdownFileCache.set(key, value);
-	return value;
-}
-
-function cacheSet(key: string, value: string | null): void {
-	markdownFileCache.set(key, value);
-	if (markdownFileCache.size > MARKDOWN_CACHE_LIMIT) {
-		const oldest = markdownFileCache.keys().next().value;
-		if (oldest !== undefined) markdownFileCache.delete(oldest);
-	}
-}
+import {
+	markdownCacheGet as cacheGet,
+	markdownCacheSet as cacheSet,
+	PluginMarkdownInspectorRow,
+	parentDirOf,
+} from "./PluginCapabilityInspectors";
+import {
+	type PluginContextUsage,
+	type RichCapabilityGroup,
+	resolvePanelOpenTarget,
+	stripMarkdownFrontmatter,
+} from "./plugin-detail-tabs";
 
 function formatNumber(n: number): string {
 	return n.toLocaleString("en-US");
-}
-
-function parentDirOf(filePath: string): string | undefined {
-	const idx = Math.max(filePath.lastIndexOf("/"), filePath.lastIndexOf("\\"));
-	return idx > 0 ? filePath.slice(0, idx) : undefined;
 }
 
 function DisclosureChevron({ open }: { open: boolean }): ReactNode {
@@ -212,69 +200,18 @@ export function PluginReadmeSection({
 }
 
 function SkillRow({ skill, rpc }: { skill: PluginStaticSkillSummary; rpc: RpcClient | null }): ReactNode {
-	const [open, setOpen] = useState(false);
-	const [body, setBody] = useState<string | null>(() => (skill.filePath ? (cacheGet(skill.filePath) ?? null) : null));
-	const [loading, setLoading] = useState(false);
-
-	useEffect(() => {
-		if (!open || !rpc) return;
-		const key = skill.filePath ?? `skill:${skill.name}`;
-		const cached = cacheGet(key);
-		if (cached !== undefined) {
-			setBody(cached);
-			return;
-		}
-		let alive = true;
-		setLoading(true);
-		const req = skill.filePath
-			? rpc.request<{ content: string | null }>("fs.read", { path: skill.filePath })
-			: rpc.request<{ content: string | null }>("skills.read", { name: skill.name });
-		void req
-			.then(res => {
-				const text = res?.content ? stripMarkdownFrontmatter(res.content) : null;
-				cacheSet(key, text);
-				if (alive) setBody(text);
-			})
-			.catch(() => {
-				if (alive) setBody(null);
-			})
-			.finally(() => {
-				if (alive) setLoading(false);
-			});
-		return () => {
-			alive = false;
-		};
-	}, [open, rpc, skill.filePath, skill.name]);
-
 	return (
-		<Disclosure
-			open={open}
-			onOpenChange={setOpen}
-			className="gui-plugin-skill-item"
-			summaryClassName="gui-plugin-skill-summary"
-			summary={
-				<>
-					<DisclosureChevron open={open} />
-					<span className="gui-plugin-skill-main">
-						<code className="gui-plugin-cap-name">/{skill.name}</code>
-						{skill.description ? <span className="gui-plugin-cap-desc">{skill.description}</span> : null}
-					</span>
-					{typeof skill.indexTokens === "number" && skill.indexTokens > 0 && (
-						<span className="gui-plugin-cap-tokens">~{skill.indexTokens} tok</span>
-					)}
-				</>
+		<PluginMarkdownInspectorRow
+			name={skill.name}
+			displayPrefix="/"
+			description={skill.description}
+			filePath={skill.filePath}
+			tokens={skill.indexTokens}
+			rpc={rpc}
+			fallbackRead={
+				rpc ? () => rpc.request<{ content: string | null }>("skills.read", { name: skill.name }) : undefined
 			}
-		>
-			<div className="gui-plugin-skill-body">
-				{loading ? (
-					<div className="gui-plugin-cap-desc">{t("tools.pluginSkillLoading")}</div>
-				) : body ? (
-					<Markdown text={body} basePath={skill.filePath ? parentDirOf(skill.filePath) : undefined} />
-				) : (
-					<div className="gui-plugin-cap-desc">{skill.description ?? t("tools.noContent")}</div>
-				)}
-			</div>
-		</Disclosure>
+		/>
 	);
 }
 
@@ -315,15 +252,19 @@ export function PluginSkillsList({
 export function PluginRichGroupList({
 	groups,
 	defaultCollapseTechnical = true,
+	rpc = null,
+	onClose,
 }: {
 	groups: readonly RichCapabilityGroup[];
 	defaultCollapseTechnical?: boolean;
+	rpc?: RpcClient | null;
+	onClose?: () => void;
 }): ReactNode {
 	return (
 		<>
 			{groups.map(group => {
 				const count = group.items.length > 0 ? group.items.length : (group.declaredCount ?? 0);
-				const hasDescriptions = group.items.some(item => item.description || item.label);
+				const hasDescriptions = group.items.some(item => item.description || item.label || item.filePath);
 				const shouldCollapse =
 					defaultCollapseTechnical && group.technical === true && group.items.length > 4 && !hasDescriptions;
 				return (
@@ -333,6 +274,8 @@ export function PluginRichGroupList({
 						count={count}
 						hasDescriptions={hasDescriptions}
 						defaultOpen={!shouldCollapse}
+						rpc={rpc}
+						onClose={onClose}
 					/>
 				);
 			})}
@@ -345,11 +288,15 @@ function PluginCapabilityGroup({
 	count,
 	hasDescriptions,
 	defaultOpen,
+	rpc,
+	onClose,
 }: {
 	group: RichCapabilityGroup;
 	count: number;
 	hasDescriptions: boolean;
 	defaultOpen: boolean;
+	rpc: RpcClient | null;
+	onClose?: () => void;
 }): ReactNode {
 	const [open, setOpen] = useState(defaultOpen);
 	return (
@@ -369,42 +316,92 @@ function PluginCapabilityGroup({
 				{group.items.length > 0 ? (
 					hasDescriptions ? (
 						<div className="gui-plugin-cap-list">
-							{group.items.map(item => (
-								<div key={item.key} className="gui-plugin-cap-row">
-									<div className="gui-plugin-cap-row-head">
-										<span className={`gui-plugin-cap-name${item.warn ? " gui-plugin-cap-name--warn" : ""}`}>
-											{item.label ? item.label : <code>{item.name}</code>}
-										</span>
-										{item.label && <code className="gui-plugin-cap-code">{item.name}</code>}
-										{item.badge === "unhosted" && (
-											<span className="gui-ext-item-tag gui-ext-item-tag--err">
-												{t("tools.pluginGroupUnhosted")}
+							{group.items.map(item => {
+								if (item.filePath) {
+									return (
+										<PluginMarkdownInspectorRow
+											key={item.key}
+											name={item.name}
+											description={item.description}
+											filePath={item.filePath}
+											tokens={item.tokens}
+											rpc={rpc}
+										/>
+									);
+								}
+								const openTarget = resolvePanelOpenTarget(item.name);
+								return (
+									<div key={item.key} className="gui-plugin-cap-row">
+										<div className="gui-plugin-cap-row-head">
+											<span
+												className={`gui-plugin-cap-name${item.warn ? " gui-plugin-cap-name--warn" : ""}`}
+											>
+												{item.label ? item.label : <code>{item.name}</code>}
 											</span>
-										)}
-										{item.badge === "on-demand" && (
-											<span className="gui-ext-item-tag">{t("tools.pluginAvailabilityOnDemand")}</span>
-										)}
-										{item.badge === "always" && (
-											<span className="gui-ext-item-tag">{t("tools.pluginAvailabilityAlways")}</span>
-										)}
-										{typeof item.tokens === "number" && item.tokens > 0 && (
-											<span className="gui-plugin-cap-tokens">~{item.tokens} tok</span>
-										)}
+											{item.label && <code className="gui-plugin-cap-code">{item.name}</code>}
+											{item.badge === "unhosted" && (
+												<span className="gui-ext-item-tag gui-ext-item-tag--err">
+													{t("tools.pluginGroupUnhosted")}
+												</span>
+											)}
+											{item.badge === "on-demand" && (
+												<span className="gui-ext-item-tag">{t("tools.pluginAvailabilityOnDemand")}</span>
+											)}
+											{item.badge === "always" && (
+												<span className="gui-ext-item-tag">{t("tools.pluginAvailabilityAlways")}</span>
+											)}
+											{typeof item.tokens === "number" && item.tokens > 0 && (
+												<span className="gui-plugin-cap-tokens">~{item.tokens} tok</span>
+											)}
+											{openTarget && !item.warn && (
+												<button
+													type="button"
+													className="gui-btn gui-btn--sm gui-plugin-ui-open-btn"
+													onClick={() => {
+														dispatchDeepLink(`app://panel/${openTarget.panelId}?focus=1`);
+														onClose?.();
+													}}
+												>
+													<PanelRightOpen size={12} aria-hidden="true" />
+													<span>{t("marketplace.pluginOpenInSidebar")}</span>
+												</button>
+											)}
+										</div>
+										{item.description ? <div className="gui-plugin-cap-desc">{item.description}</div> : null}
 									</div>
-									{item.description ? <div className="gui-plugin-cap-desc">{item.description}</div> : null}
-								</div>
-							))}
+								);
+							})}
 						</div>
 					) : (
 						<div className="gui-plugin-named-list">
-							{group.items.map(item => (
-								<span
-									key={item.key}
-									className={`gui-plugin-named-chip${item.warn ? " gui-plugin-named-chip--warn" : ""}`}
-								>
-									{item.warn ? `${item.name} (${t("tools.pluginGroupUnhosted")})` : item.name}
-								</span>
-							))}
+							{group.items.map(item => {
+								const openTarget = resolvePanelOpenTarget(item.name);
+								if (openTarget && !item.warn) {
+									return (
+										<button
+											key={item.key}
+											type="button"
+											className="gui-plugin-named-chip gui-plugin-named-chip--action"
+											title={t("marketplace.pluginOpenInSidebar")}
+											onClick={() => {
+												dispatchDeepLink(`app://panel/${openTarget.panelId}?focus=1`);
+												onClose?.();
+											}}
+										>
+											<span>{item.name}</span>
+											<PanelRightOpen size={11} aria-hidden="true" />
+										</button>
+									);
+								}
+								return (
+									<span
+										key={item.key}
+										className={`gui-plugin-named-chip${item.warn ? " gui-plugin-named-chip--warn" : ""}`}
+									>
+										{item.warn ? `${item.name} (${t("tools.pluginGroupUnhosted")})` : item.name}
+									</span>
+								);
+							})}
 						</div>
 					)
 				) : group.declaredCount ? (
@@ -417,7 +414,7 @@ function PluginCapabilityGroup({
 	);
 }
 
-/** Compact overview preview disclosures for skills, UI plugins, and tools. */
+/** Compact overview preview disclosures for skills, UI plugins, agents, hooks, and tools. */
 export function PluginOverviewCapabilities({
 	declared,
 	uiGroups,
@@ -427,12 +424,20 @@ export function PluginOverviewCapabilities({
 	declared?: PluginStaticInventory | null;
 	uiGroups: readonly RichCapabilityGroup[];
 	rulesGroups: readonly RichCapabilityGroup[];
-	onJumpTab(tab: "skills" | "ui" | "rules"): void;
+	onJumpTab(tab: "skills" | "ui" | "agents" | "hooks" | "rules"): void;
 }): ReactNode {
 	const skills: readonly PluginStaticSkillSummary[] =
 		declared?.skillDetails && declared.skillDetails.length > 0
 			? declared.skillDetails
 			: (declared?.items.skills ?? []).map(name => ({ name }));
+	const agents =
+		declared?.agentDetails && declared.agentDetails.length > 0
+			? declared.agentDetails
+			: (declared?.items.agents ?? []).map(name => ({ name, description: undefined }));
+	const hooks =
+		declared?.hookDetails && declared.hookDetails.length > 0
+			? declared.hookDetails
+			: (declared?.items.hooks ?? []).map(name => ({ name, command: undefined }));
 	const primaryUi = uiGroups.filter(g => !g.technical).flatMap(g => g.items);
 	const primaryRules = rulesGroups
 		.filter(
@@ -444,7 +449,15 @@ export function PluginOverviewCapabilities({
 		)
 		.flatMap(g => g.items);
 
-	if (skills.length === 0 && primaryUi.length === 0 && primaryRules.length === 0) return null;
+	if (
+		skills.length === 0 &&
+		primaryUi.length === 0 &&
+		agents.length === 0 &&
+		hooks.length === 0 &&
+		primaryRules.length === 0
+	) {
+		return null;
+	}
 
 	return (
 		<div className="gui-plugin-overview-caps">
@@ -462,6 +475,22 @@ export function PluginOverviewCapabilities({
 					count={primaryUi.length}
 					rows={primaryUi.slice(0, 4).map(i => ({ key: i.key, name: i.label ?? i.name, desc: i.description }))}
 					onViewAll={() => onJumpTab("ui")}
+				/>
+			)}
+			{agents.length > 0 && (
+				<OverviewPreviewBlock
+					title={t("marketplace.pluginTabAgents")}
+					count={agents.length}
+					rows={agents.slice(0, 4).map(a => ({ key: a.name, name: a.name, desc: a.description }))}
+					onViewAll={() => onJumpTab("agents")}
+				/>
+			)}
+			{hooks.length > 0 && (
+				<OverviewPreviewBlock
+					title={t("marketplace.pluginTabHooks")}
+					count={hooks.length}
+					rows={hooks.slice(0, 4).map((h, i) => ({ key: `${h.name}:${i}`, name: h.name, desc: h.command }))}
+					onViewAll={() => onJumpTab("hooks")}
 				/>
 			)}
 			{primaryRules.length > 0 && (
@@ -538,6 +567,7 @@ function OverviewPreviewBlock({
 /** Clean AGY-style metadata footer with collapsible technical details. */
 export function PluginMetadataFooter({
 	developer,
+	authorUrl,
 	version,
 	license,
 	runtimeText,
@@ -547,6 +577,7 @@ export function PluginMetadataFooter({
 	technicalRows,
 }: {
 	developer: string;
+	authorUrl?: string;
 	version?: string;
 	license?: string;
 	runtimeText?: string;
@@ -562,7 +593,20 @@ export function PluginMetadataFooter({
 			<dl className="gui-plugin-meta-grid">
 				<div>
 					<dt>{t("tools.pluginDeveloper")}</dt>
-					<dd>{developer}</dd>
+					<dd>
+						{authorUrl ? (
+							<button
+								type="button"
+								className="gui-plugin-meta-link"
+								onClick={() => void openExternalUrl(authorUrl)}
+							>
+								<span>{developer}</span>
+								<ExternalLink size={11} aria-hidden="true" />
+							</button>
+						) : (
+							developer
+						)}
+					</dd>
 				</div>
 				{version ? (
 					<div>

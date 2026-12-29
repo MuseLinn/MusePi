@@ -1,5 +1,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { getLocaleSnapshot, SearchField, t } from "@musepi/client-core";
+import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
+import { copyToClipboard, openPathInFileManager } from "@musepi/client-core/src/lib/electron";
 import {
 	type ExternalExecutableProbeResult,
 	externalAgentBinary,
@@ -21,6 +23,7 @@ import { coerceConfigValues, type PluginStaticInventory, resolveLocalizedText } 
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PluginDetailDialog } from "./PluginDetailDialog";
 import { PluginPackageDialog } from "./PluginPackageDialog";
+import { hasMissingRequiredConfig, matchPluginMcpServers } from "./plugin-detail-tabs";
 import {
 	checkPluginUpdates,
 	formatUpdateRange,
@@ -28,6 +31,7 @@ import {
 	readPluginPackages,
 	upgradePlugin,
 } from "./plugin-management";
+import { usePluginMcpStatus } from "./use-plugin-mcp-status";
 
 /**
  * 插件清单（能力中心插件页 manage/inventory 两模式共用）：插件包
@@ -463,6 +467,7 @@ interface ModuleCardProps {
 	e: ExtensionItem;
 	rpc: RpcClient | null;
 	busy: boolean;
+	mcpError?: boolean;
 	onOpen(item: ExtensionItem): void;
 	onToggle(item: ExtensionItem): void;
 	/** 设置里的完整库存：带上技术身份（id、只读/预设专用、配置/组件数）。
@@ -470,6 +475,94 @@ interface ModuleCardProps {
 	detail?: boolean;
 	/** 只读库存面（设置）：启用状态是能力中心的管理动作，这里不给开关。 */
 	readOnly?: boolean;
+}
+
+function PluginCardOverflowMenu({
+	idToCopy,
+	folderPath,
+	onOpen,
+	onCheckUpdates,
+	onUninstall,
+}: {
+	idToCopy: string;
+	folderPath?: string;
+	onOpen(): void;
+	onCheckUpdates?: () => void;
+	onUninstall?: () => void;
+}): ReactNode {
+	const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
+	const items: ContextMenuItem[] = [
+		{
+			label: t("marketplace.pluginViewDetails"),
+			icon: "eye",
+			onSelect: onOpen,
+		},
+		...(folderPath
+			? [
+					{
+						label: t("marketplace.pluginRevealInFolder"),
+						icon: "folder" as const,
+						onSelect: () => {
+							void openPathInFileManager(folderPath);
+						},
+					},
+				]
+			: []),
+		{
+			label: t("marketplace.pluginCopyId"),
+			icon: "file-copy",
+			onSelect: () => {
+				void copyToClipboard(idToCopy).then(ok => {
+					if (ok) pushActionToast({ kind: "success", message: t("settings.copied"), dedupeKey: "plugin:id" });
+				});
+			},
+		},
+		...(onCheckUpdates
+			? [
+					{
+						label: t("tools.pluginCheckUpdates"),
+						icon: "refresh" as const,
+						onSelect: onCheckUpdates,
+					},
+				]
+			: []),
+		...(onUninstall
+			? [
+					{
+						label: t("tools.uninstall"),
+						icon: "delete-bin" as const,
+						danger: true,
+						onSelect: onUninstall,
+					},
+				]
+			: []),
+	];
+	return (
+		<>
+			<button
+				type="button"
+				className="gui-plugin-inline-icon-btn"
+				title={t("marketplace.pluginMoreActions")}
+				aria-label={t("marketplace.pluginMoreActions")}
+				aria-haspopup="menu"
+				aria-expanded={menuPos !== null}
+				onClick={event => {
+					event.stopPropagation();
+					const rect = event.currentTarget.getBoundingClientRect();
+					setMenuPos({ x: rect.right, y: rect.bottom + 4 });
+				}}
+			>
+				<Icon name="more" className="h-3.5 w-3.5" />
+			</button>
+			<ContextMenu
+				open={menuPos !== null}
+				x={menuPos?.x ?? 0}
+				y={menuPos?.y ?? 0}
+				onClose={() => setMenuPos(null)}
+				items={items}
+			/>
+		</>
+	);
 }
 
 function removeBlockedLabel(reason?: string): string {
@@ -489,6 +582,7 @@ function ModulePluginCard({
 	e,
 	rpc,
 	busy,
+	mcpError = false,
 	onOpen,
 	onToggle,
 	detail = false,
@@ -497,6 +591,7 @@ function ModulePluginCard({
 	const name = builtinDisplayName(e);
 	const configCount = e.config?.length ?? 0;
 	const componentCount = e.components?.length ?? 0;
+	const needsSetup = e.state === "active" && !e.loadError && hasMissingRequiredConfig(e);
 	// The manifest banner (`musepi.banner`) renders only in the detail
 	// dialog (PluginDetailDialog). List rows and inventory cards are
 	// icon + name + status only — a banner strip here stretched every
@@ -511,7 +606,13 @@ function ModulePluginCard({
 					icon={e.icon ?? kindGlyph(e.kind)}
 					size={26}
 					status={
-						e.loadError ? "error" : e.state === "active" ? "active" : e.state === "shadowed" ? "shadowed" : "off"
+						e.loadError || mcpError
+							? "error"
+							: e.state === "active"
+								? "active"
+								: e.state === "shadowed"
+									? "shadowed"
+									: "off"
 					}
 				/>
 			}
@@ -519,6 +620,12 @@ function ModulePluginCard({
 				<>
 					{e.experimental && (
 						<span className="gui-ext-item-tag gui-ext-item-tag--experimental">{t("tools.extExperimental")}</span>
+					)}
+					{mcpError && (
+						<span className="gui-ext-item-tag gui-ext-item-tag--err">{t("marketplace.pluginMcpError")}</span>
+					)}
+					{needsSetup && (
+						<span className="gui-ext-item-tag gui-ext-item-tag--warn">{t("marketplace.pluginNeedsSetup")}</span>
 					)}
 					{detail && e.presetOnly && <span className="gui-ext-item-tag">{t("tools.extPresetOnlyTag")}</span>}
 					{detail && e.readonly && <span className="gui-ext-item-tag">{t("tools.extReadonlyTag")}</span>}
@@ -544,16 +651,19 @@ function ModulePluginCard({
 				</>
 			}
 			actions={
-				!e.readonly && !readOnly ? (
-					<Switch
-						checked={e.state === "active"}
-						ariaLabel={`${e.state === "active" ? t("tools.disableSkill") : t("tools.enableSkill")} ${e.name}`}
-						size="sm"
-						disabled={!rpc || busy}
-						stopPropagation
-						onChange={() => onToggle(e)}
-					/>
-				) : undefined
+				<>
+					{!e.readonly && !readOnly && (
+						<Switch
+							checked={e.state === "active"}
+							ariaLabel={`${e.state === "active" ? t("tools.disableSkill") : t("tools.enableSkill")} ${e.name}`}
+							size="sm"
+							disabled={!rpc || busy}
+							stopPropagation
+							onChange={() => onToggle(e)}
+						/>
+					)}
+					<PluginCardOverflowMenu idToCopy={e.id} folderPath={e.path || undefined} onOpen={() => onOpen(e)} />
+				</>
 			}
 			onOpen={() => onOpen(e)}
 		/>
@@ -572,19 +682,23 @@ export function ModuleCard(props: ModuleCardProps): ReactNode {
 function PackagePluginCard({
 	pkg,
 	update,
+	mcpError = false,
 	uninstallBusy,
 	onOpen,
 	onToggle,
 	onUninstall,
+	onCheckUpdates,
 	detail = false,
 	readOnly = false,
 }: {
 	pkg: PluginPackageEntry;
 	update?: InstalledPluginUpdate;
+	mcpError?: boolean;
 	uninstallBusy: boolean;
 	onOpen(): void;
 	onToggle(): void;
 	onUninstall(): void;
+	onCheckUpdates?: () => void;
 	detail?: boolean;
 	/** Inventory browsing: no switch/uninstall on the card — management
 	 *  actions live in the manage view and the package detail dialog. */
@@ -594,11 +708,21 @@ function PackagePluginCard({
 		<PluginHorizontalCard
 			name={pkg.name}
 			description={pkg.description}
-			icon={<PluginIcon name={pkg.name} icon={pkg.icon} size={26} status={pkg.enabled ? "active" : "off"} />}
+			icon={
+				<PluginIcon
+					name={pkg.name}
+					icon={pkg.icon}
+					size={26}
+					status={mcpError ? "error" : pkg.enabled ? "active" : "off"}
+				/>
+			}
 			tags={
 				<>
 					{pkg.experimental && (
 						<span className="gui-ext-item-tag gui-ext-item-tag--experimental">{t("tools.extExperimental")}</span>
+					)}
+					{mcpError && (
+						<span className="gui-ext-item-tag gui-ext-item-tag--err">{t("marketplace.pluginMcpError")}</span>
 					)}
 					<span className="gui-ext-item-tag">{t("tools.pluginPackageTag")}</span>
 					{detail && pkg.readable === false && (
@@ -615,7 +739,9 @@ function PackagePluginCard({
 				</>
 			}
 			actions={
-				readOnly ? undefined : (
+				readOnly ? (
+					<PluginCardOverflowMenu idToCopy={pkg.name} folderPath={pkg.path || undefined} onOpen={onOpen} />
+				) : (
 					<>
 						{pkg.removable !== false ? (
 							<button
@@ -648,6 +774,13 @@ function PackagePluginCard({
 							size="sm"
 							stopPropagation
 							onChange={() => onToggle()}
+						/>
+						<PluginCardOverflowMenu
+							idToCopy={pkg.name}
+							folderPath={pkg.path || undefined}
+							onOpen={onOpen}
+							onCheckUpdates={onCheckUpdates}
+							onUninstall={pkg.removable !== false ? onUninstall : undefined}
 						/>
 					</>
 				)
@@ -845,6 +978,22 @@ export function UnifiedPluginsView({
 	// 与 ExtensionsCenter tab 计数同口径）。其余 kind（skill/tool/mcp/…）
 	// 在能力清单 tab 有完整 provider→kind→item 树，这里不重复。
 	const modules = useMemo(() => (data?.extensions ?? []).filter(isPluginLaneEntry), [data]);
+	const hasAnyDeclaredMcp = useMemo(
+		() =>
+			plugins.some(p => (p.declared?.items.mcpServers.length ?? 0) > 0) ||
+			modules.some(e => (e.declared?.items.mcpServers.length ?? 0) > 0),
+		[plugins, modules],
+	);
+	const { servers: liveMcpServers } = usePluginMcpStatus(rpc, hasAnyDeclaredMcp);
+	const moduleHasMcpError = (e: ExtensionItem): boolean =>
+		matchPluginMcpServers(
+			e.declared?.items.mcpServers,
+			e.declared?.mcpDetails,
+			liveMcpServers,
+			e.state === "active" && !e.loadError,
+		).hasError;
+	const packageHasMcpError = (p: PluginPackageEntry): boolean =>
+		matchPluginMcpServers(p.declared?.items.mcpServers, p.declared?.mcpDetails, liveMcpServers, p.enabled).hasError;
 	// 分组：官方 = 内置插件单元；已安装 = 插件包 + 用户级模块。
 	const normalizedQuery = query.trim().toLocaleLowerCase();
 	// 两个模式的官方清单不同层：list（manage）只收可启停/可配置项，
@@ -1057,6 +1206,7 @@ export function UnifiedPluginsView({
 						e={e}
 						rpc={rpc}
 						busy={busyId !== null}
+						mcpError={moduleHasMcpError(e)}
 						onToggle={toggleModule}
 						onOpen={item => setDetailId(item.id)}
 					/>,
@@ -1221,6 +1371,7 @@ export function UnifiedPluginsView({
 										e={e}
 										rpc={rpc}
 										busy={busyId !== null}
+										mcpError={moduleHasMcpError(e)}
 										detail
 										readOnly
 										onOpen={item => setDetailId(item.id)}
@@ -1242,6 +1393,7 @@ export function UnifiedPluginsView({
 										e={e}
 										rpc={rpc}
 										busy={busyId !== null}
+										mcpError={moduleHasMcpError(e)}
 										detail
 										readOnly
 										onOpen={item => setDetailId(item.id)}
@@ -1263,6 +1415,7 @@ export function UnifiedPluginsView({
 											key={p.path}
 											pkg={p}
 											update={updatesByName.get(p.name)}
+											mcpError={packageHasMcpError(p)}
 											uninstallBusy={uninstallBusy}
 											detail
 											readOnly
@@ -1280,6 +1433,7 @@ export function UnifiedPluginsView({
 										e={e}
 										rpc={rpc}
 										busy={busyId !== null}
+										mcpError={moduleHasMcpError(e)}
 										detail
 										readOnly
 										onOpen={item => setDetailId(item.id)}
@@ -1335,6 +1489,7 @@ export function UnifiedPluginsView({
 									e={e}
 									rpc={rpc}
 									busy={busyId !== null}
+									mcpError={moduleHasMcpError(e)}
 									onToggle={toggleModule}
 									onOpen={item => setDetailId(item.id)}
 								/>
@@ -1352,10 +1507,12 @@ export function UnifiedPluginsView({
 									key={p.path}
 									pkg={p}
 									update={updatesByName.get(p.name)}
+									mcpError={packageHasMcpError(p)}
 									uninstallBusy={uninstallBusy}
 									onOpen={() => setPackageDetail(p)}
 									onToggle={() => onTogglePackage(p)}
 									onUninstall={() => uninstallWithConfirm(p)}
+									onCheckUpdates={rpc && !checkingUpdates ? runCheckUpdates : undefined}
 								/>
 							))}
 							{grouped.installed.map(e => (
@@ -1364,6 +1521,7 @@ export function UnifiedPluginsView({
 									e={e}
 									rpc={rpc}
 									busy={busyId !== null}
+									mcpError={moduleHasMcpError(e)}
 									onToggle={toggleModule}
 									onOpen={item => setDetailId(item.id)}
 								/>
@@ -1374,6 +1532,7 @@ export function UnifiedPluginsView({
 									e={e}
 									rpc={rpc}
 									busy={busyId !== null}
+									mcpError={moduleHasMcpError(e)}
 									onToggle={toggleModule}
 									onOpen={item => setDetailId(item.id)}
 								/>

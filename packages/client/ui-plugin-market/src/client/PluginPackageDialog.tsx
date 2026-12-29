@@ -26,6 +26,14 @@ import { SETTINGS_EXTENSION_SLOT, SETTINGS_ITEM_SLOT_PREFIX } from "@musepi/clie
 import { Switch } from "@musepi/client-ui-settings-form";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
+	PluginAgentsList,
+	PluginHooksPanel,
+	PluginMcpAppsList,
+	PluginMcpErrorBanner,
+	PluginMcpPanel,
+	PluginThemesSection,
+} from "./PluginCapabilityInspectors";
+import {
 	PluginContextUsageCard,
 	PluginMetadataFooter,
 	PluginOverviewCapabilities,
@@ -38,6 +46,7 @@ import {
 	buildRichRulesGroups,
 	buildRichUiGroups,
 	computePluginContextUsage,
+	matchPluginMcpServers,
 	mergeRuntimeInventories,
 	type PluginDetailTabId,
 	resolveActiveTab,
@@ -46,6 +55,7 @@ import {
 import { formatUpdateRange, type InstalledPluginUpdate } from "./plugin-management";
 import { SuggestedPromptsList } from "./SuggestedPromptsList";
 import { type PluginPackageEntry, sourceLevelLabel } from "./UnifiedPluginsView";
+import { usePluginMcpStatus } from "./use-plugin-mcp-status";
 
 function renderPkgChips(
 	list: readonly string[] | undefined,
@@ -131,6 +141,11 @@ export function PluginPackageDialog({
 	useScrollShadow(bodyRef);
 	const mergedRuntime = mergeRuntimeInventories(modules);
 	const activeRuntime = pkg?.enabled ? mergedRuntime : null;
+	const hasDeclaredMcp = (pkg?.declared?.items.mcpServers.length ?? 0) > 0;
+	const { servers: liveMcpServers } = usePluginMcpStatus(rpc, open && hasDeclaredMcp);
+	const mcpMatch = pkg
+		? matchPluginMcpServers(pkg.declared?.items.mcpServers, pkg.declared?.mcpDetails, liveMcpServers, pkg.enabled)
+		: { servers: [], errorCount: 0, hasError: false };
 	const fiberStates = [...new Set(modules.map(m => m.runtime?.fiberState).filter(Boolean))];
 	const tabs = pkg
 		? resolvePluginDetailTabs({
@@ -138,6 +153,7 @@ export function PluginPackageDialog({
 				runtimeInventory: mergedRuntime,
 				componentsCount: modules.length,
 				hasConfig: settingsComponents.length > 0,
+				mcpHasError: mcpMatch.hasError,
 			})
 		: [];
 	const activeTab = resolveActiveTab(tabs, tabState.id === pkgId ? tabState.tab : "overview");
@@ -193,6 +209,11 @@ export function PluginPackageDialog({
 								{pkg.experimental && (
 									<span className="gui-ext-item-tag gui-ext-item-tag--experimental">
 										{t("tools.extExperimental")}
+									</span>
+								)}
+								{mcpMatch.hasError && (
+									<span className="gui-ext-item-tag gui-ext-item-tag--err">
+										{t("marketplace.pluginMcpError")}
 									</span>
 								)}
 							</span>
@@ -301,11 +322,18 @@ export function PluginPackageDialog({
 											)}
 										</div>
 									)}
+									<PluginMcpErrorBanner
+										errorCount={mcpMatch.errorCount}
+										onViewServers={() => selectTab("mcp")}
+									/>
 									<SuggestedPromptsList
 										prompts={pkg.declared?.suggestedPrompts}
+										icon={pkg.icon}
+										pluginName={pkg.name}
 										onApplyPrompt={onApplyPrompt}
 										onApplied={onClose}
 									/>
+									<PluginThemesSection identifiers={[pkg.name]} onClose={onClose} />
 									<PluginReadmeSection metadata={metadata} rpc={rpc} />
 									<PluginOverviewCapabilities
 										declared={pkg.declared}
@@ -321,6 +349,7 @@ export function PluginPackageDialog({
 											metadata?.author ??
 											(pkg.marketplace ? pkg.marketplace : sourceLevelLabel("omp-plugins", pkg.scope))
 										}
+										authorUrl={metadata?.authorUrl}
 										version={`v${pkg.version}`}
 										license={metadata?.license}
 										runtimeText={
@@ -343,9 +372,19 @@ export function PluginPackageDialog({
 								</div>
 							)}
 							{activeTab === "mcp" && (
-								<div className="gui-ext-detail-section">
-									<div className="gui-ext-detail-label">{t("tools.pluginTabMcp")}</div>
-									{renderPkgChips(pkg.declared?.items.mcpServers, pkg.declared?.counts.mcpServers, "mcp")}
+								<div className="gui-plugin-tab-stack">
+									{mcpMatch.servers.length > 0 ? (
+										<PluginMcpPanel
+											declaredNames={pkg.declared?.items.mcpServers}
+											declaredDetails={pkg.declared?.mcpDetails}
+											liveServers={liveMcpServers}
+											pluginActive={pkg.enabled}
+											rpc={rpc}
+											onClose={onClose}
+										/>
+									) : (
+										renderPkgChips(pkg.declared?.items.mcpServers, pkg.declared?.counts.mcpServers, "mcp")
+									)}
 								</div>
 							)}
 							{activeTab === "ui" && (
@@ -353,15 +392,29 @@ export function PluginPackageDialog({
 									{!pkg.enabled && mergedRuntime && (
 										<div className="gui-ext-plugins-desc">{t("tools.extNotActiveRuntime")}</div>
 									)}
-									<PluginRichGroupList groups={uiGroups} />
+									<PluginMcpAppsList
+										serverNames={pkg.declared?.items.mcpServers}
+										rpc={rpc}
+										enabled={open && pkg.enabled}
+										onClose={onClose}
+									/>
+									<PluginRichGroupList groups={uiGroups} rpc={rpc} onClose={onClose} />
 								</div>
 							)}
+							{activeTab === "agents" && (
+								<PluginAgentsList
+									declared={pkg.declared}
+									runtimeSubagents={activeRuntime?.subagents}
+									rpc={rpc}
+								/>
+							)}
+							{activeTab === "hooks" && <PluginHooksPanel declared={pkg.declared} rpc={rpc} />}
 							{activeTab === "rules" && (
 								<div className="gui-plugin-tab-stack">
 									{!pkg.enabled && mergedRuntime && (
 										<div className="gui-ext-plugins-desc">{t("tools.extNotActiveRuntime")}</div>
 									)}
-									<PluginRichGroupList groups={rulesGroups} />
+									<PluginRichGroupList groups={rulesGroups} rpc={rpc} onClose={onClose} />
 								</div>
 							)}
 							{activeTab === "components" && (

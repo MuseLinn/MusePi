@@ -61,7 +61,13 @@ async function installViaPluginRpc(rpc: RpcClient, spec: string): Promise<{ vers
 /** Browse, install and inspect marketplace plugins. The detail dialog reads
  * complete metadata through marketplace.detail; only its plugin id is persisted
  * in the renderer, while the daemon owns the persistent source clone. */
-export function MarketplaceView({ rpc }: { rpc: RpcClient | null }): ReactNode {
+export function MarketplaceView({
+	rpc,
+	onApplyPrompt,
+}: {
+	rpc: RpcClient | null;
+	onApplyPrompt?: (text: string) => void;
+}): ReactNode {
 	const [detail, setDetail] = useState<MarketplaceDetailEntry | null>(() => loadMarketplaceDetailPreference());
 	const [detailError, setDetailError] = useState<string | null>(null);
 	const [detailLoading, setDetailLoading] = useState(false);
@@ -368,6 +374,7 @@ export function MarketplaceView({ rpc }: { rpc: RpcClient | null }): ReactNode {
 				onClose={closeDetail}
 				onAction={handleAction}
 				onToggleEnabled={handleToggleEnabled}
+				onApplyPrompt={onApplyPrompt}
 			/>
 		</div>
 	);

@@ -187,6 +187,8 @@ export function MarketplaceDetailDialog({
 								)}
 								<SuggestedPromptsList
 									prompts={entry.suggestedPrompts}
+									icon={entry.icon}
+									pluginName={name}
 									onApplyPrompt={onApplyPrompt}
 									onApplied={onClose}
 								/>
@@ -198,7 +200,9 @@ export function MarketplaceDetailDialog({
 								<div className="gui-marketplace-skill-list">
 									{entry.skills.map(skill => (
 										<article key={skill.name} className="gui-marketplace-skill">
-											<h4>{skill.name}</h4>
+											<h4>
+												<code>/{skill.name}</code>
+											</h4>
 											<p>{skill.description}</p>
 										</article>
 									))}

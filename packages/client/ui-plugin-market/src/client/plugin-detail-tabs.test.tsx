@@ -11,12 +11,17 @@ import {
 	buildPluginRulesGroups,
 	buildPluginUiGroups,
 	computePluginContextUsage,
+	hasMissingRequiredConfig,
+	matchPluginMcpServers,
+	matchPluginThemes,
 	mergeRuntimeInventories,
 	nextTabIndex,
 	resolveActiveTab,
+	resolvePanelOpenTarget,
 	resolvePluginDetailTabs,
 	stripMarkdownFrontmatter,
 } from "./plugin-detail-tabs";
+import { SuggestedPromptsList } from "./SuggestedPromptsList";
 
 const emptyCounts: PluginStaticInventory["counts"] = {
 	skills: 0,
@@ -160,14 +165,120 @@ describe("plugin-detail-tabs pure helpers", () => {
 		]);
 	});
 
-	test("mergeRuntimeInventories deduplicates and sorts across modules", () => {
+	test("mergeRuntimeInventories deduplicates and sorts across modules while preserving rich detail arrays", () => {
 		const merged = mergeRuntimeInventories([
-			{ runtimeInventory: makeRuntime({ tools: ["b", "a"], rpc: ["r2"] }) },
-			{ runtimeInventory: makeRuntime({ tools: ["a", "c"], rpc: ["r1"] }) },
+			{
+				runtimeInventory: {
+					...makeRuntime({ tools: ["b", "a"], rpc: ["r2"], slots: ["panel.tab.x"] }),
+					toolDetails: [{ name: "a", description: "Tool A desc", tokens: 120 }],
+					slotDetails: [{ slot: "panel.tab.x", label: "Panel X", availability: "on-demand" }],
+					promptSectionDetails: [{ name: "sec", tokens: 80 }],
+				},
+			},
+			{
+				runtimeInventory: {
+					...makeRuntime({ tools: ["a", "c"], rpc: ["r1"], widgets: ["w1"] }),
+					toolDetails: [
+						{ name: "a", label: "Tool A" },
+						{ name: "c", description: "Tool C desc", tokens: 90 },
+					],
+					widgetDetails: [{ type: "w1", label: "Widget 1" }],
+					promptSectionDetails: [{ name: "sec", tokens: 40 }],
+				},
+			},
 		]);
 		expect(merged?.tools).toEqual(["a", "b", "c"]);
 		expect(merged?.rpc).toEqual(["r1", "r2"]);
 		expect(merged?.counts.tools).toBe(3);
+		expect(merged?.toolDetails).toEqual([
+			{ name: "a", label: "Tool A", description: "Tool A desc", tokens: 120 },
+			{ name: "c", description: "Tool C desc", tokens: 90 },
+		]);
+		expect(merged?.slotDetails).toEqual([{ slot: "panel.tab.x", label: "Panel X", availability: "on-demand" }]);
+		expect(merged?.widgetDetails).toEqual([{ type: "w1", label: "Widget 1" }]);
+		expect(merged?.promptSectionDetails).toEqual([{ name: "sec", tokens: 120 }]);
+	});
+
+	test("resolves dedicated agents and hooks tabs without double-counting in rules", () => {
+		const tabs = resolvePluginDetailTabs({
+			declared: makeDeclared({
+				agents: ["auditor"],
+				hooks: ["pre-guard"],
+				rules: ["safety"],
+			}),
+			runtimeInventory: makeRuntime({ subagents: ["helper"] }),
+		});
+		expect(tabs.map(t => [t.id, t.count])).toEqual([
+			["overview", undefined],
+			["agents", 2],
+			["hooks", 1],
+			["rules", 1],
+		]);
+	});
+
+	test("hasMissingRequiredConfig, matchPluginThemes, matchPluginMcpServers, and resolvePanelOpenTarget", () => {
+		expect(
+			hasMissingRequiredConfig({
+				config: [{ key: "apiKey", type: "string" }],
+				configValues: {},
+			}),
+		).toBe(true);
+		expect(
+			hasMissingRequiredConfig({
+				config: [{ key: "apiKey", type: "string", default: "" }],
+				configValues: {},
+			}),
+		).toBe(false);
+		expect(
+			hasMissingRequiredConfig({
+				config: [{ key: "items", type: "list" }],
+				configValues: { items: [] },
+			}),
+		).toBe(true);
+		expect(
+			hasMissingRequiredConfig({
+				config: [{ key: "apiKey", type: "string" }],
+				configValues: { apiKey: "configured" },
+			}),
+		).toBe(false);
+
+		const matchedThemes = matchPluginThemes(
+			[
+				{
+					id: "plugin:chiikawa-theme:usagi-dark",
+					rawId: "usagi-dark",
+					label: "Usagi",
+					mode: "dark",
+					source: "plugin",
+					pluginId: "chiikawa-theme",
+					pluginName: "Chiikawa Theme",
+					seeds: {},
+					swatches: { bg: "#111111", card: "#222222", fg: "#ffffff", accent: "#f5c451" },
+				},
+			],
+			["plugin-module:chiikawa-theme"],
+		);
+		expect(matchedThemes.length).toBe(1);
+
+		const mcpMatched = matchPluginMcpServers(
+			["srv-a", "srv-b"],
+			[{ name: "srv-a", transport: "stdio", command: "node a.js" }],
+			[
+				{ name: "srv-a", status: "disconnected" },
+				{ name: "srv-b", status: "connected" },
+			],
+			true,
+		);
+		expect(mcpMatched.hasError).toBe(true);
+		expect(mcpMatched.errorCount).toBe(1);
+		expect(mcpMatched.servers.find(s => s.name === "srv-a")?.command).toBe("node a.js");
+		expect(matchPluginMcpServers(["srv-a"], undefined, null, true).hasError).toBe(false);
+		expect(
+			matchPluginMcpServers(["srv-a"], undefined, [{ name: "srv-a", status: "disconnected" }], false).hasError,
+		).toBe(false);
+
+		expect(resolvePanelOpenTarget("panel.tab.cad-viewport")).toEqual({ kind: "panel", panelId: "cad-viewport" });
+		expect(resolvePanelOpenTarget("sidebar.footer")).toBeNull();
 	});
 
 	test("nextTabIndex handles ArrowLeft, ArrowRight, Home, End, and wrapping", () => {
@@ -616,6 +727,158 @@ describe("plugin detail dialog segmented tabs rendering", () => {
 		expect(document.body.textContent).toContain("Step 1.");
 		expect(readCalls).toContain("/plugins/android-demo/README.md");
 		expect(readCalls).toContain("/plugins/android-demo/skills/android-cli/SKILL.md");
+
+		act(() => root.unmount());
+		container.remove();
+	});
+
+	test("renders dedicated agents/hooks tabs, MCP error banner + alert dot + probe, rule markdown, and panel launch button", async () => {
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const root = createRoot(container);
+		const probed: string[] = [];
+		const fakeRpc = {
+			request: async (method: string, params: Record<string, unknown>) => {
+				if (method === "mcp.servers.list") {
+					return { servers: [{ name: "re-mcp", transport: "stdio", command: "node mcp.js" }] };
+				}
+				if (method === "connectors.list") {
+					return { servers: [{ name: "re-mcp", transport: "stdio", status: "disconnected" }], selected: null };
+				}
+				if (method === "mcp.servers.probe") {
+					probed.push(String(params.name));
+					return { ok: true };
+				}
+				if (method === "mcp.apps.list") {
+					return { apps: [] };
+				}
+				if (method === "fs.read") {
+					if (String(params.path).endsWith("auditor.md")) return { content: "# Auditor Spec\nChecks parity." };
+					if (String(params.path).endsWith("AGENTS.md")) return { content: "# Rules Doc\nAlways verify." };
+				}
+				return {};
+			},
+			addEventListener: () => () => {},
+		} as unknown as import("@musepi/client-core").RpcClient;
+
+		const item = makeExtItem("re-studio", {
+			declared: {
+				...makeDeclared({
+					mcpServers: ["re-mcp"],
+					slots: [{ name: "panel.tab.re-craft", hosted: true }],
+					agents: ["auditor"],
+					hooks: ["safety-guard"],
+					rules: ["AGENTS"],
+				}),
+				agentDetails: [
+					{ name: "auditor", description: "Checks output", filePath: "/plugins/re/agents/auditor.md" },
+				],
+				hookDetails: [
+					{
+						name: "safety-guard",
+						event: "PreToolUse",
+						matcher: "run_command",
+						command: "node guard.mjs",
+						timeout: 5,
+						rawDefinition: '{\n  "safety-guard": {}\n}',
+					},
+				],
+				ruleDetails: [{ name: "AGENTS", description: "Core rule", filePath: "/plugins/re/rules/AGENTS.md" }],
+				mcpDetails: [{ name: "re-mcp", transport: "stdio", command: "node mcp.js" }],
+			},
+		});
+
+		await act(async () => {
+			root.render(<PluginDetailDialog open item={item} onClose={() => {}} rpc={fakeRpc} onError={() => {}} />);
+		});
+		// Wait for async MCP status fetch to flush.
+		await act(async () => {
+			await new Promise(resolve => setTimeout(resolve, 0));
+		});
+
+		expect(document.body.querySelector(".gui-plugin-alert-banner--error")).not.toBeNull();
+		expect(document.body.querySelector("#gui-ext-tab-mcp .gui-plugin-tab-alert")).not.toBeNull();
+
+		// Click jump CTA inside error banner -> lands on MCP tab and probe works.
+		const viewServersBtn = document.body.querySelector<HTMLButtonElement>(".gui-plugin-alert-banner--error button")!;
+		await act(async () => {
+			viewServersBtn.click();
+		});
+		expect(document.body.querySelector("#gui-ext-tab-mcp")?.getAttribute("aria-selected")).toBe("true");
+		const probeBtn = Array.from(
+			document.body.querySelectorAll<HTMLButtonElement>(".gui-plugin-mcp-actions button"),
+		)[0]!;
+		await act(async () => {
+			probeBtn.click();
+		});
+		expect(probed).toEqual(["re-mcp"]);
+
+		// Agents tab renders lazy markdown + path bar.
+		await act(async () => {
+			document.body.querySelector<HTMLButtonElement>("#gui-ext-tab-agents")!.click();
+		});
+		await act(async () => {
+			document.body.querySelector<HTMLButtonElement>(".gui-plugin-skill-summary")!.click();
+		});
+		expect(document.body.textContent).toContain("Checks parity.");
+		expect(document.body.textContent).toContain("/plugins/re/agents/auditor.md");
+
+		// Hooks tab renders security banner + structured command/timeout/matcher/JSON.
+		await act(async () => {
+			document.body.querySelector<HTMLButtonElement>("#gui-ext-tab-hooks")!.click();
+		});
+		expect(document.body.querySelector(".gui-plugin-alert-banner--warn")).not.toBeNull();
+		await act(async () => {
+			document.body.querySelector<HTMLButtonElement>(".gui-plugin-skill-summary")!.click();
+		});
+		expect(document.body.textContent).toContain("run_command");
+		expect(document.body.textContent).toContain("node guard.mjs");
+		expect(document.body.textContent).toContain("5s");
+
+		// UI tab renders Open in sidebar action for panel.tab.* slot.
+		await act(async () => {
+			document.body.querySelector<HTMLButtonElement>("#gui-ext-tab-ui")!.click();
+		});
+		expect(document.body.querySelector(".gui-plugin-named-chip--action")).not.toBeNull();
+
+		// Rules tab expands AGENTS.md.
+		await act(async () => {
+			document.body.querySelector<HTMLButtonElement>("#gui-ext-tab-rules")!.click();
+		});
+		await act(async () => {
+			document.body.querySelector<HTMLButtonElement>(".gui-plugin-skill-summary")!.click();
+		});
+		expect(document.body.textContent).toContain("Always verify.");
+
+		act(() => root.unmount());
+		container.remove();
+	});
+
+	test("SuggestedPromptsList applies prompt when clicking the row itself", () => {
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const root = createRoot(container);
+		const applied: string[] = [];
+		let closed = 0;
+
+		act(() => {
+			root.render(
+				<SuggestedPromptsList
+					prompts={["Run full audit"]}
+					pluginName="RE & Craft"
+					onApplyPrompt={text => applied.push(text)}
+					onApplied={() => {
+						closed += 1;
+					}}
+				/>,
+			);
+		});
+		const row = document.body.querySelector<HTMLElement>(".gui-plugin-prompt-row--clickable")!;
+		act(() => {
+			row.click();
+		});
+		expect(applied).toEqual(["Run full audit"]);
+		expect(closed).toBe(1);
 
 		act(() => root.unmount());
 		container.remove();
