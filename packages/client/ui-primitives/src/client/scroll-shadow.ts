@@ -121,6 +121,8 @@ function effectiveScrollOptions(subs: Set<ScrollShadowSubscriber>): ScrollEdgeOp
 	return hasAny ? { topInset: maxInset } : undefined;
 }
 
+import { observeResize } from "./shared-resize";
+
 /**
  * 监听单个滚动容器,维护四方向 data 属性(见模块头)。scroll / resize /
  * 子树内容变化(流式输出、列表更新不改 scrollTop 但改 scrollHeight)
@@ -149,8 +151,7 @@ export function attachScrollShadow(
 			});
 		};
 		el.addEventListener("scroll", measure, { passive: true });
-		const ro = new ResizeObserver(schedule);
-		ro.observe(el);
+		const unobserveResize = observeResize(el, schedule);
 		// 内容增长(流式 / 列表更新)不改 scrollTop 也触不到 ResizeObserver
 		// (容器尺寸没变)——子树变更 RAF 节流补测。只看 childList,不观察
 		// attribute:我们自己写 data 属性,观察 attribute 会自激循环。
@@ -165,7 +166,7 @@ export function attachScrollShadow(
 			measure,
 			destroy: () => {
 				el.removeEventListener("scroll", measure);
-				ro.disconnect();
+				unobserveResize();
 				mo.disconnect();
 				cancelAnimationFrame(raf);
 				document.removeEventListener("visibilitychange", onVis);

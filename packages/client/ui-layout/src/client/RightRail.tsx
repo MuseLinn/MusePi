@@ -31,6 +31,7 @@ import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMe
 import { RIGHT_RAIL_SLOT } from "@musepi/client-ui-layout/client";
 import { bindingKeys, Icon, type IconName, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { RailTooltip } from "@musepi/client-ui-primitives/src/client/RailTooltip";
+import { observeResize } from "@musepi/client-ui-primitives/src/client/shared-resize";
 import { restrictToYAxis } from "@musepi/client-ui-settings-form";
 import {
 	PanelRightClose as PanelRightCloseIconData,
@@ -369,12 +370,10 @@ export function RightRail({
 	const [feathered, setFeathered] = useState(false);
 	useEffect(() => {
 		const el = scrollRef.current;
-		if (!el || typeof ResizeObserver === "undefined") return;
+		if (!el) return;
 		const update = (): void => setFeathered(el.scrollHeight > el.clientHeight + 1);
 		update();
-		const ro = new ResizeObserver(update);
-		ro.observe(el);
-		return () => ro.disconnect();
+		return observeResize(el, update);
 	}, [items.length, extItems.length, railFits]);
 
 	// Does the whole surface stack fit the rail height? Drives the fold
@@ -382,7 +381,7 @@ export function RightRail({
 	// oscillates from the render it controls.
 	useEffect(() => {
 		const el = railRef.current;
-		if (!el || typeof ResizeObserver === "undefined") return;
+		if (!el) return;
 		const ITEM_H = 34; // 32px button + 2px column gap
 		const TOP_CONTROLS_H = 82; // collapse + terminal + divider + padding
 		const PAD = 12; // group vertical padding (6+6)
@@ -391,9 +390,7 @@ export function RightRail({
 			setRailFits(TOP_CONTROLS_H + PAD + count * ITEM_H <= el.clientHeight);
 		};
 		update();
-		const ro = new ResizeObserver(update);
-		ro.observe(el);
-		return () => ro.disconnect();
+		return observeResize(el, update);
 	}, [items.length, extItems.length]);
 
 	// 折叠菜单（"…"）：走全局唯一的浮层实现（useFloatingMenu —— portal 到

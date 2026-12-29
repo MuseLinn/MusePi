@@ -5,5 +5,6 @@ export * from "./FloatingNoticeCard";
 export * from "./InspectorCard";
 export * from "./RailTooltip";
 export * from "./ScrollEdgeBlur";
+export * from "./shared-resize";
 export * from "./SplitterGrip";
 export * from "./scroll-shadow";

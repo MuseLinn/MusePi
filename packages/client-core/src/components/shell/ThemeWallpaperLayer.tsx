@@ -14,6 +14,7 @@
  *   layer + readability veil driven by `--theme-wallpaper-veil` (`55%` in
  *   Strong Contrast).
  */
+import { observeResize } from "@musepi/client-ui-primitives/src/client/shared-resize";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { useActiveThemeWallpapers } from "../../lib/theme";
 
@@ -121,8 +122,7 @@ export function ThemeWallpaperLayer({ surface, onPluginHomeLoadedChange }: Theme
 		const markRectDirty = (): void => {
 			rectDirty = true;
 		};
-		const resizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(markRectDirty) : null;
-		resizeObserver?.observe(host);
+		const unobserveResize = observeResize(host, markRectDirty);
 		window.addEventListener("resize", markRectDirty, { passive: true });
 		window.addEventListener("scroll", markRectDirty, { capture: true, passive: true });
 
@@ -242,7 +242,7 @@ export function ThemeWallpaperLayer({ surface, onPluginHomeLoadedChange }: Theme
 			host.removeEventListener("pointerdown", onPointerDown);
 			window.removeEventListener("resize", markRectDirty);
 			window.removeEventListener("scroll", markRectDirty, true);
-			resizeObserver?.disconnect();
+			unobserveResize();
 			for (const timer of timers) window.clearTimeout(timer);
 			timers.clear();
 			sparks.length = 0;

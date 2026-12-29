@@ -92,6 +92,7 @@ function sessionMarkdownLabels(): MarkdownLabels {
 import { AppMenu } from "@musepi/client-ui-layout/src/client/AppMenu";
 import { ProjectActionsDialog } from "@musepi/client-ui-layout/src/client/ProjectActionsDialog";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
+import { observeResize } from "@musepi/client-ui-primitives/src/client/shared-resize";
 
 /** "mm:ss" hold time for the paused-state hint (matches the composer's
  *  pause banner formatting). */
@@ -326,25 +327,29 @@ export function GuiHeader({
 	useEffect(() => {
 		const el = floatRef.current;
 		if (!el) return;
+		let last = "";
 		const publish = () => {
-			document.documentElement.style.setProperty("--gui-float-controls-width", `${el.offsetWidth}px`);
+			const next = `${el.offsetWidth}px`;
+			if (next === last) return;
+			last = next;
+			document.documentElement.style.setProperty("--gui-float-controls-width", next);
 		};
 		publish();
-		const ro = new ResizeObserver(publish);
-		ro.observe(el);
-		return () => ro.disconnect();
+		return observeResize(el, publish);
 	}, []);
 	useEffect(() => {
 		const el = globalControlsRef.current;
 		if (!el) return;
+		let last = "";
 		const publish = () => {
 			const total = el.offsetWidth + (hasOverlay ? 150 : 16) + 8;
-			document.documentElement.style.setProperty("--gui-global-controls-width", `${total}px`);
+			const next = `${total}px`;
+			if (next === last) return;
+			last = next;
+			document.documentElement.style.setProperty("--gui-global-controls-width", next);
 		};
 		publish();
-		const ro = new ResizeObserver(publish);
-		ro.observe(el);
-		return () => ro.disconnect();
+		return observeResize(el, publish);
 	}, [hasOverlay]);
 	const menuBtnRef = useRef<HTMLButtonElement | null>(null);
 	const [appMenuOpen, setAppMenuOpen] = useState(false);

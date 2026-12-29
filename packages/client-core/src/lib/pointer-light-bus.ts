@@ -1,4 +1,5 @@
 import { motionDisabled } from "@musepi/client-motion/client";
+import { observeResize } from "@musepi/client-ui-primitives/src/client/shared-resize";
 
 export interface PointerLightOptions {
 	/** Radius (px) within which the pointer lights this surface's inner wash. */
@@ -101,7 +102,7 @@ class PointerLightBus {
 	#autoDisposers = new Map<HTMLElement, () => void>();
 	#autoObserver: MutationObserver | null = null;
 	#autoScanRaf = 0;
-	#resizeObserver: ResizeObserver | null = null;
+	#unobservers = new Map<HTMLElement, () => void>();
 	#pointerX = -9999;
 	#pointerY = -9999;
 	#rafId = 0;
@@ -139,8 +140,10 @@ class PointerLightBus {
 			const nextCount = (this.#elementCounts.get(element) ?? 1) - 1;
 			if (nextCount <= 0) {
 				this.#elementCounts.delete(element);
-				if (typeof this.#resizeObserver?.unobserve === "function") {
-					this.#resizeObserver.unobserve(element);
+				const unobserve = this.#unobservers.get(element);
+				if (unobserve) {
+					this.#unobservers.delete(element);
+					unobserve();
 				}
 				this.#clearStyle(entry);
 			} else {
@@ -220,19 +223,16 @@ class PointerLightBus {
 	}
 
 	#observe(element: HTMLElement): void {
-		if (typeof ResizeObserver === "undefined") return;
-		if (!this.#resizeObserver) {
-			this.#resizeObserver = new ResizeObserver(records => {
-				const targets = new Set(records.map(r => r.target));
-				for (const entry of this.#entries) {
-					if (targets.has(entry.element)) {
-						entry.dirty = true;
-					}
+		if (this.#unobservers.has(element)) return;
+		const unobserve = observeResize(element, () => {
+			for (const entry of this.#entries) {
+				if (entry.element === element) {
+					entry.dirty = true;
 				}
-				if (this.#pointerX > -9000) this.#schedule();
-			});
-		}
-		this.#resizeObserver.observe(element);
+			}
+			if (this.#pointerX > -9000) this.#schedule();
+		});
+		this.#unobservers.set(element, unobserve);
 	}
 
 	#ensureBound(): void {
@@ -265,8 +265,8 @@ class PointerLightBus {
 		}
 		this.#pointerX = -9999;
 		this.#pointerY = -9999;
-		this.#resizeObserver?.disconnect();
-		this.#resizeObserver = null;
+		for (const unobserve of this.#unobservers.values()) unobserve();
+		this.#unobservers.clear();
 		this.#activeTransitionTargets.clear();
 		if (!this.#bound || typeof window === "undefined") return;
 		this.#bound = false;

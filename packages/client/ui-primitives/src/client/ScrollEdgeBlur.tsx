@@ -1,6 +1,7 @@
 import "./ScrollEdgeBlur.css";
 import { createContext, type HTMLAttributes, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import { observeResize } from "./shared-resize";
 
 export interface ScrollEdgeBlurProps {
 	/** Which edge of the scroll frame the band anchors to. */
@@ -65,10 +66,7 @@ export function ScrollHeaderHost({
 			onHeaderHeightChange?.(h);
 		};
 		measure();
-		if (typeof ResizeObserver === "undefined") return;
-		const ro = new ResizeObserver(measure);
-		ro.observe(headerEl);
-		return () => ro.disconnect();
+		return observeResize(headerEl, measure);
 	}, [hostEl, headerEl, onHeaderHeightChange]);
 
 	return (

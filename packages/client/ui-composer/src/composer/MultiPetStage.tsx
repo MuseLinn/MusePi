@@ -55,6 +55,7 @@ import {
 } from "@musepi/client-core/src/lib/pixel-pets";
 import { ContextMenu, type ContextMenuItem } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { useSeasonalTouches } from "@musepi/client-ui-primitives";
+import { observeResize } from "@musepi/client-ui-primitives/src/client/shared-resize";
 import {
 	type CSSProperties,
 	type ReactNode,
@@ -436,10 +437,8 @@ export function MultiPetStage({
 
 	useEffect(() => {
 		const el = stageRef.current;
-		if (!el || typeof ResizeObserver === "undefined") return;
-		let resizeRaf = 0;
+		if (!el) return;
 		const update = (): void => {
-			resizeRaf = 0;
 			if (el.clientWidth === 0 && !forceAnimate) {
 				// Hidden inside a `display: none` keeper — pause pet rAF loop.
 				visibleRef.current = false;
@@ -456,15 +455,7 @@ export function MultiPetStage({
 			if (wasHidden) wakeLoopRef.current();
 		};
 		update();
-		const ro = new ResizeObserver(() => {
-			if (resizeRaf) return;
-			resizeRaf = window.requestAnimationFrame(update);
-		});
-		ro.observe(el);
-		return () => {
-			if (resizeRaf) window.cancelAnimationFrame(resizeRaf);
-			ro.disconnect();
-		};
+		return observeResize(el, update);
 	}, [resolvedHabitat, forceAnimate]);
 
 	// Mirror composer/transcript micro-reactions as subtle emotes on the lead companion.

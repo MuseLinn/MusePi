@@ -37,6 +37,8 @@
 //     feImage in this path, and a filter that starts with an undecoded map
 //     never repaints — either one leaves the pane perfectly flat.
 
+import { observeResize } from "@musepi/client-ui-primitives/src/client/shared-resize";
+
 const FILTER_PREFIX = "musepi-lg-";
 const PANE_SELECTOR = ".gui-liquid-glass";
 /** Repeating dense surfaces keep pure CSS frosted glass without allocating
@@ -88,6 +90,13 @@ function bandFor(width: number, height: number): number {
 
 const mapCache = new Map<string, string>();
 const mapPending = new Map<string, Promise<string | null>>();
+let scratchCanvas: HTMLCanvasElement | null = null;
+let scratchCtx: CanvasRenderingContext2D | null = null;
+let scratchImage: ImageData | null = null;
+
+function quantizeMapDim(value: number): number {
+	return Math.max(4, Math.round(value / 4) * 4);
+}
 
 /**
  * Render the displacement map for one pane shape to a data URL. Neutral grey
@@ -95,15 +104,17 @@ const mapPending = new Map<string, Promise<string | null>>();
  * the true surface normal of the box's rounded outline (feDisplacementMap maps
  * R/B − 128 onto ±scale).
  *
- * Built in PIXEL space for the pane's real width, height and radius, so the
- * band is the same thickness on every edge and the corner follows the actual
- * radius. A single normalized map was stretched onto the pane instead, which
- * made a wide composer's horizontal band many times thicker than its vertical
- * one. Maps are cached per shape: a row of equal chips rasterises once.
+ * Built in PIXEL space for the pane's real width, height and radius (quantized
+ * to 4px steps so live resizes reuse cached soft-rim maps instead of rebuilding
+ * on every pixel), so the band stays uniform across every edge. Maps are cached
+ * per shape: a row of equal chips rasterises once.
  */
 function mapFor(width: number, height: number, radius: number, inset: number): Promise<string | null> {
 	if (typeof document === "undefined") return Promise.resolve(null);
-	const key = `${width}x${height}r${radius}i${inset}`;
+	const qw = quantizeMapDim(width);
+	const qh = quantizeMapDim(height);
+	const qr = Math.round(radius / 2) * 2;
+	const key = `${qw}x${qh}r${qr}i${inset}`;
 	const hit = mapCache.get(key);
 	if (hit !== undefined) return Promise.resolve(hit);
 	const pending = mapPending.get(key);
@@ -112,7 +123,7 @@ function mapFor(width: number, height: number, radius: number, inset: number): P
 	// filter that starts with an undecoded map renders one empty frame and
 	// Chromium does not repaint it when the image arrives, so the pane stayed
 	// perfectly flat.
-	const task = buildMapUrl(width, height, radius, inset, key).then(async url => {
+	const task = buildMapUrl(qw, qh, qr, inset, key).then(async url => {
 		if (!url) return null;
 		const image = new Image();
 		image.src = url;
@@ -159,12 +170,17 @@ function buildMapUrl(
 	const r = Math.max(0, Math.min(radius, Math.min(width, height) / 2));
 	const band = bandFor(width, height);
 
-	const canvas = document.createElement("canvas");
-	canvas.width = w;
-	canvas.height = h;
-	const ctx = canvas.getContext("2d");
-	if (!ctx) return Promise.resolve(null);
-	const img = ctx.createImageData(w, h);
+	if (!scratchCanvas || !scratchCtx || !scratchImage) {
+		scratchCanvas = document.createElement("canvas");
+		scratchCanvas.width = w;
+		scratchCanvas.height = h;
+		scratchCtx = scratchCanvas.getContext("2d");
+		if (!scratchCtx) return Promise.resolve(null);
+		scratchImage = scratchCtx.createImageData(w, h);
+	}
+	const canvas = scratchCanvas;
+	const ctx = scratchCtx;
+	const img = scratchImage;
 	const halfW = width / 2;
 	const halfH = height / 2;
 	const boxHalfW = boxW / 2;
@@ -221,11 +237,41 @@ interface PaneEntry {
 	displace: SVGFEDisplacementMapElement | null;
 	warp: HTMLElement | null;
 	frost: HTMLElement | null;
-	observer: ResizeObserver | null;
+	unobserve: (() => void) | null;
+	sync?: () => void;
 	cancelRetry?: () => void;
 }
 
 const panes = new Map<HTMLElement, PaneEntry>();
+const dirtyPanes = new Set<HTMLElement>();
+let drainRaf = 0;
+const MAX_DRAIN_PER_FRAME = 2;
+
+function isGlobalResizing(): boolean {
+	if (typeof document === "undefined") return false;
+	const cl = document.body?.classList;
+	return Boolean(cl && (cl.contains("gui-resizing") || cl.contains("gui-window-resizing")));
+}
+
+function scheduleDirtyDrain(): void {
+	if (drainRaf || dirtyPanes.size === 0 || isGlobalResizing()) return;
+	if (typeof requestAnimationFrame !== "function") return;
+	drainRaf = requestAnimationFrame(() => {
+		drainRaf = 0;
+		if (isGlobalResizing()) return;
+		let count = 0;
+		for (const pane of Array.from(dirtyPanes)) {
+			dirtyPanes.delete(pane);
+			if (!pane.isConnected) continue;
+			const entry = panes.get(pane);
+			if (!entry?.sync) continue;
+			entry.sync();
+			count++;
+			if (count >= MAX_DRAIN_PER_FRAME) break;
+		}
+		if (dirtyPanes.size > 0) scheduleDirtyDrain();
+	});
+}
 
 /**
  * Give one pane its own filter, sized to the pane's padding box (the box its
@@ -254,7 +300,7 @@ function watchPane(pane: HTMLElement, root: SVGElement | null): PaneEntry {
 		displace: null,
 		warp: null,
 		frost: null,
-		observer: null,
+		unobserve: null,
 	};
 	// Mobile/WebView fast-path, dense repeating stack rows, and software/low-end
 	// performance tier: mount only the lightweight CSS frost layer without
@@ -341,21 +387,20 @@ function watchPane(pane: HTMLElement, root: SVGElement | null): PaneEntry {
 		image.setAttribute("height", String(height + inset * 2));
 
 		const isInitial = lastW === 0;
-		const isDragging =
-			typeof document !== "undefined" &&
-			Boolean(
-				document.body?.classList.contains("gui-resizing") ||
-					document.body?.classList.contains("gui-window-resizing"),
-			);
+		const isDragging = isGlobalResizing();
 		const now = performance.now();
 		if (!isInitial && (isDragging || now - lastSyncAt < MAP_MIN_INTERVAL_MS)) {
-			if (retryTimer) window.clearTimeout(retryTimer);
-			retryTimer = window.setTimeout(() => {
-				retryTimer = 0;
-				sync();
-			}, MAP_MIN_INTERVAL_MS);
+			dirtyPanes.add(pane);
+			if (!isDragging) {
+				if (retryTimer) window.clearTimeout(retryTimer);
+				retryTimer = window.setTimeout(() => {
+					retryTimer = 0;
+					scheduleDirtyDrain();
+				}, MAP_MIN_INTERVAL_MS);
+			}
 			return;
 		}
+		dirtyPanes.delete(pane);
 		if (retryTimer) {
 			window.clearTimeout(retryTimer);
 			retryTimer = 0;
@@ -377,21 +422,10 @@ function watchPane(pane: HTMLElement, root: SVGElement | null): PaneEntry {
 		});
 	};
 
-	let frame = 0;
-	const observer = new ResizeObserver(() => {
-		if (frame) return;
-		frame = requestAnimationFrame(() => {
-			frame = 0;
-			sync();
-		});
-	});
-	observer.observe(pane);
-	entry.observer = observer;
+	entry.sync = sync;
+	entry.unobserve = observeResize(pane, () => sync());
 	entry.cancelRetry = () => {
-		if (frame) {
-			cancelAnimationFrame(frame);
-			frame = 0;
-		}
+		dirtyPanes.delete(pane);
 		if (retryTimer) {
 			window.clearTimeout(retryTimer);
 			retryTimer = 0;
@@ -403,7 +437,7 @@ function watchPane(pane: HTMLElement, root: SVGElement | null): PaneEntry {
 
 function detachPane(pane: HTMLElement, entry: PaneEntry): void {
 	entry.cancelRetry?.();
-	entry.observer?.disconnect();
+	entry.unobserve?.();
 	entry.filter?.remove();
 	entry.warp?.remove();
 	pane.style.removeProperty("--gui-liquid-glass-filter");
@@ -429,6 +463,9 @@ function watch(root: SVGElement | null): void {
 		for (const record of records) {
 			if (record.type === "attributes") {
 				const target = record.target;
+				if (target === document.body && !isGlobalResizing() && dirtyPanes.size > 0) {
+					scheduleDirtyDrain();
+				}
 				if (target instanceof HTMLElement && target.matches(PANE_SELECTOR) && !panes.has(target)) {
 					panes.set(target, watchPane(target, root));
 				}

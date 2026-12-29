@@ -281,6 +281,7 @@ import { RightRail } from "@musepi/client-ui-layout/src/client/RightRail";
 import { DialogFrame, Icon, Reveal, StatusText } from "@musepi/client-ui-primitives";
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
 import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
+import { observeResize } from "@musepi/client-ui-primitives/src/client/shared-resize";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import {
 	type AttachmentGetResult,
@@ -1895,12 +1896,11 @@ export function ChatView({
 			});
 		};
 		write();
-		const observer = new ResizeObserver(schedule);
-		observer.observe(dock);
+		const unobserveDock = observeResize(dock, write);
 		window.addEventListener("resize", schedule, { passive: true });
 		return () => {
 			if (rafId) cancelAnimationFrame(rafId);
-			observer.disconnect();
+			unobserveDock();
 			window.removeEventListener("resize", schedule);
 		};
 	}, [terminalOpen, terminalPlacement, dockHeight]);
@@ -4050,12 +4050,10 @@ export function ChatView({
 		};
 		syncDeckHeightRef.current = write;
 		write();
-		if (typeof ResizeObserver !== "function") return undefined;
-		const observer = new ResizeObserver(write);
-		observer.observe(deck);
+		const unobserveDeck = observeResize(deck, write);
 		return () => {
 			if (syncDeckHeightRef.current === write) syncDeckHeightRef.current = null;
-			observer.disconnect();
+			unobserveDeck();
 		};
 	}, [openIslandPod, islandPodIds]);
 	// 「对话在视」id 集,交给地图/轨迹/消息树判离路径。
@@ -4705,20 +4703,15 @@ export function ChatView({
 				host.style.setProperty("--gui-find-inset-end", nextValue);
 			}
 		};
-		const schedule = () => {
-			if (rafId) return;
-			rafId = requestAnimationFrame(sync);
-		};
 		sync();
-		const ro = new ResizeObserver(schedule);
-		ro.observe(host);
+		const unobserveHost = observeResize(host, sync);
 		// The rail's extent tracks its own style and the turn count, so observe
 		// it too for as long as it is mounted.
 		const rail = host.querySelector(".gui-turn-nav");
-		if (rail instanceof HTMLElement) ro.observe(rail);
+		const unobserveRail = rail instanceof HTMLElement ? observeResize(rail, sync) : () => {};
 		return () => {
-			if (rafId) cancelAnimationFrame(rafId);
-			ro.disconnect();
+			unobserveHost();
+			unobserveRail();
 			host.style.removeProperty("--gui-find-inset-end");
 		};
 	}, [findRailMounted]);
@@ -5065,16 +5058,8 @@ export function ChatView({
 			const tier = classifyChatRowTier(width, sessionInfoPanelRowWidthRef.current);
 			setChatRowTier(prev => (prev === tier ? prev : tier));
 		};
-		const schedule = (): void => {
-			if (!frame) frame = requestAnimationFrame(flush);
-		};
 		flush();
-		const observer = new ResizeObserver(schedule);
-		observer.observe(el);
-		return () => {
-			if (frame) cancelAnimationFrame(frame);
-			observer.disconnect();
-		};
+		return observeResize(el, flush);
 	}, [showChat, classifyChatRowTier]);
 
 	/**
@@ -5118,7 +5103,7 @@ export function ChatView({
 			publish();
 		};
 		publish();
-		const observer = new ResizeObserver(() => {
+		const unobserveWrap = observeResize(wrap, () => {
 			// The ⌘⇧E morph rewrites the wrap height every frame. Publishing each
 			// frame re-renders this whole view (inset state) and re-measures the
 			// virtual transcript while the morph is already laying out — the
@@ -5126,14 +5111,11 @@ export function ChatView({
 			// One write at release is enough: nothing below the composer reads
 			// the inset mid-morph.
 			if (wrap.classList.contains("gui-composer-wrap--morphing")) return;
-			if (rafId) return;
-			rafId = requestAnimationFrame(publish);
+			publish();
 		});
-		observer.observe(wrap);
 		return () => {
-			if (rafId) cancelAnimationFrame(rafId);
 			publishComposerInsetRef.current = null;
-			observer.disconnect();
+			unobserveWrap();
 			forgetComposerSlot(body);
 			withdrawComposerInsets(body);
 		};
@@ -5174,15 +5156,15 @@ export function ChatView({
 	useLayoutEffect(() => {
 		const card = store ? chatColumnRef.current : welcomeCardRef.current;
 		const scenes = scenesRef.current;
-		if (!card || !scenes || typeof ResizeObserver === "undefined") return;
+		if (!card || !scenes) return;
 		// `composerHost` is `position: absolute`, so syncing it directly inside
-		// ResizeObserver cannot resize `card`/`scenes` and eliminates the 1-frame
-		// rubber-band lag behind the chat column during live window/panel resizes.
-		const observer = new ResizeObserver(measureComposerHost);
-		observer.observe(card);
-		observer.observe(scenes);
+		// the shared ResizeObserver (`sync: true`) cannot resize `card`/`scenes`
+		// and eliminates the 1-frame rubber-band lag during live resizes.
+		const unobserveCard = observeResize(card, measureComposerHost, { sync: true });
+		const unobserveScenes = observeResize(scenes, measureComposerHost, { sync: true });
 		return () => {
-			observer.disconnect();
+			unobserveCard();
+			unobserveScenes();
 		};
 	}, [measureComposerHost, store, showWelcome, showChat]);
 	// A ResizeObserver only reports size changes; a late banner or status row

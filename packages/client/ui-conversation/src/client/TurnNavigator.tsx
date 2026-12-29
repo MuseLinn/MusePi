@@ -1,4 +1,5 @@
 import { getLocaleSnapshot, nearBottomTolerancePx, type TurnIndexItem, t } from "@musepi/client-core";
+import { observeResize } from "@musepi/client-ui-primitives/src/client/shared-resize";
 import { ArrowUp as ArrowUpIconData, LoaderCircle as LoaderCircleIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { FocusEvent as ReactFocusEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from "react";
@@ -524,13 +525,12 @@ export function TurnNavigator({
 		window.addEventListener("resize", onScroll, { passive: true });
 		const mutation = new MutationObserver(onScroll);
 		mutation.observe(root, { subtree: true, childList: true });
-		const resize = new ResizeObserver(onScroll);
-		resize.observe(root);
+		const unobserveResize = observeResize(root, onScroll);
 		return () => {
 			root.removeEventListener("scroll", onScroll);
 			window.removeEventListener("resize", onScroll);
 			mutation.disconnect();
-			resize.disconnect();
+			unobserveResize();
 			if (raf !== 0) cancelAnimationFrame(raf);
 		};
 	}, [computeActive, rootRef]);
@@ -541,10 +541,7 @@ export function TurnNavigator({
 		if (!frame) return;
 		const sync = (): void => setFrameHeight(frame.clientHeight);
 		sync();
-		if (typeof ResizeObserver !== "function") return;
-		const observer = new ResizeObserver(sync);
-		observer.observe(frame);
-		return () => observer.disconnect();
+		return observeResize(frame, sync);
 	}, [nodes.length, style]);
 
 	// Keep the active node inside the fade-free band while the pointer is outside.

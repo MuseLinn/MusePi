@@ -130,6 +130,7 @@ import {
 } from "@musepi/client-ui-primitives";
 import { FadeScroll } from "@musepi/client-ui-primitives/client";
 import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
+import { observeResize } from "@musepi/client-ui-primitives/src/client/shared-resize";
 import { restrictToXAxis } from "@musepi/client-ui-settings-form";
 import type { AgentSnapshot, ContextUsageProjection, WireMessage } from "@musepi/pi-wire";
 import {
@@ -1401,13 +1402,12 @@ export function ContextPanel({
 			rafId = requestAnimationFrame(measure);
 		};
 		measure();
-		const observer = new ResizeObserver(schedule);
 		const row = panelRef.current?.parentElement;
-		if (row) observer.observe(row);
+		const unobserveRow = row ? observeResize(row, schedule) : () => {};
 		window.addEventListener("resize", schedule, { passive: true });
 		return () => {
 			if (rafId) cancelAnimationFrame(rafId);
-			observer.disconnect();
+			unobserveRow();
 			window.removeEventListener("resize", schedule);
 		};
 	}, [measureCap, open]);
@@ -1440,13 +1440,12 @@ export function ContextPanel({
 		if (!maximized || !open || !panel || !column) return;
 		const measure = (): void => measurePanelMaximizedGeometry(panel);
 		measure();
-		const observer = new ResizeObserver(measure);
-		observer.observe(column, { box: "border-box" });
+		const unobserveColumn = observeResize(column, measure, { box: "border-box" });
 		const scene = column.closest<HTMLElement>(".gui-scene");
 		scene?.addEventListener("animationend", measure);
 		return () => {
 			scene?.removeEventListener("animationend", measure);
-			observer.disconnect();
+			unobserveColumn();
 			clearPanelMaximizedGeometry(panel);
 		};
 	}, [maximized, open, snap?.sessionId]);
