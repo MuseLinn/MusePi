@@ -12,7 +12,11 @@
  */
 
 import { motionDisabled, playSpark, t } from "@musepi/client-core";
-import { ONBOARDING_SPOTLIGHT_EVENT, type OnboardingSpotlightDetail } from "@musepi/client-core/src/lib/onboarding";
+import {
+	ONBOARDING_SPOTLIGHT_EVENT,
+	ONBOARDING_TOUR_EVENT,
+	type OnboardingSpotlightDetail,
+} from "@musepi/client-core/src/lib/onboarding";
 import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 const FIRST_SEND_SELECTOR = ".gui-composer-shell, .gui-composer-wrap";
@@ -88,9 +92,11 @@ function computeCardPosition(rect: AnchorRect): { left: number; top: number } {
 
 export function OnboardingSpotlight(): ReactNode {
 	const maskId = useId();
-	const [cue, setCue] = useState<OnboardingSpotlightDetail | null>(null);
+	const [tourSteps, setTourSteps] = useState<readonly OnboardingSpotlightDetail[]>([]);
+	const [tourIndex, setTourIndex] = useState(0);
 	const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
 	const [rect, setRect] = useState<AnchorRect | null>(null);
+	const cue = tourSteps[tourIndex] ?? null;
 	const anchorRef = useRef<HTMLElement | null>(null);
 	const cueRef = useRef<OnboardingSpotlightDetail | null>(null);
 	const handoffTimerRef = useRef<number | null>(null);
@@ -111,12 +117,21 @@ export function OnboardingSpotlight(): ReactNode {
 		if (celebrate && activeCue?.celebrate && activeAnchor && !motionDisabled()) {
 			playSpark(activeAnchor, { durationMs: 420, zIndex: 1290 });
 		}
-		setCue(null);
+		setTourSteps([]);
+		setTourIndex(0);
 		setAnchorEl(null);
 		setRect(null);
 	}, []);
 
-	// Listen for explicit contextual cues and first-run onboarding hand-off.
+	const advanceTour = useCallback((): void => {
+		if (tourIndex + 1 < tourSteps.length) {
+			setTourIndex(tourIndex + 1);
+		} else {
+			clearCue(true);
+		}
+	}, [tourIndex, tourSteps.length, clearCue]);
+
+	// Listen for explicit contextual cues, multi-step tours, and first-run hand-off.
 	useEffect(() => {
 		const onCue = (event: Event): void => {
 			const detail = (event as CustomEvent<OnboardingSpotlightDetail>).detail;
@@ -125,7 +140,19 @@ export function OnboardingSpotlight(): ReactNode {
 				window.clearTimeout(autoHideTimerRef.current);
 				autoHideTimerRef.current = null;
 			}
-			setCue(detail);
+			setTourSteps([detail]);
+			setTourIndex(0);
+		};
+
+		const onTour = (event: Event): void => {
+			const steps = (event as CustomEvent<readonly OnboardingSpotlightDetail[]>).detail;
+			if (!Array.isArray(steps) || steps.length === 0) return;
+			if (autoHideTimerRef.current !== null) {
+				window.clearTimeout(autoHideTimerRef.current);
+				autoHideTimerRef.current = null;
+			}
+			setTourSteps(steps.filter(s => Boolean(s?.selector && s.title)));
+			setTourIndex(0);
 		};
 
 		const onOnboardingFinished = (event: Event): void => {
@@ -134,20 +161,25 @@ export function OnboardingSpotlight(): ReactNode {
 			if (handoffTimerRef.current !== null) window.clearTimeout(handoffTimerRef.current);
 			handoffTimerRef.current = window.setTimeout(() => {
 				handoffTimerRef.current = null;
-				setCue({
-					selector: FIRST_SEND_SELECTOR,
-					title: t("settings.onboardingCueFirstSendTitle"),
-					body: t("settings.onboardingCueFirstSendBody"),
-					autoDismissOn: "send",
-					celebrate: true,
-				});
+				setTourSteps([
+					{
+						selector: FIRST_SEND_SELECTOR,
+						title: t("settings.onboardingCueFirstSendTitle"),
+						body: t("settings.onboardingCueFirstSendBody"),
+						autoDismissOn: "send",
+						celebrate: true,
+					},
+				]);
+				setTourIndex(0);
 			}, FIRST_RUN_HANDOFF_DELAY_MS);
 		};
 
 		window.addEventListener(ONBOARDING_SPOTLIGHT_EVENT, onCue);
+		window.addEventListener(ONBOARDING_TOUR_EVENT, onTour);
 		window.addEventListener("musepi-onboarding-finished", onOnboardingFinished);
 		return () => {
 			window.removeEventListener(ONBOARDING_SPOTLIGHT_EVENT, onCue);
+			window.removeEventListener(ONBOARDING_TOUR_EVENT, onTour);
 			window.removeEventListener("musepi-onboarding-finished", onOnboardingFinished);
 			if (handoffTimerRef.current !== null) window.clearTimeout(handoffTimerRef.current);
 			if (autoHideTimerRef.current !== null) window.clearTimeout(autoHideTimerRef.current);
@@ -275,8 +307,10 @@ export function OnboardingSpotlight(): ReactNode {
 	if (!cue || !rect) return null;
 
 	const cardPos = computeCardPosition(rect);
+	const isMultiStep = tourSteps.length > 1;
+	const isLastStep = tourIndex + 1 >= tourSteps.length;
 	const dismissLabel =
-		cue.autoDismissOn === "send" ? t("settings.onboardingCueSkip") : t("settings.onboardingCueGotIt");
+		isMultiStep || cue.autoDismissOn === "send" ? t("settings.onboardingCueSkip") : t("settings.onboardingCueGotIt");
 
 	return (
 		<div className="mp-spotlight-layer" data-onboarding-spotlight="true" role="status" aria-live="polite">
@@ -313,9 +347,21 @@ export function OnboardingSpotlight(): ReactNode {
 				</div>
 				<p className="mp-spotlight-body">{cue.body}</p>
 				<div className="mp-spotlight-foot">
-					<button type="button" className="mp-spotlight-dismiss" onClick={() => clearCue(false)}>
-						{dismissLabel}
-					</button>
+					{isMultiStep && (
+						<span className="mp-spotlight-step">
+							{tourIndex + 1} / {tourSteps.length}
+						</span>
+					)}
+					<div className="mp-spotlight-actions">
+						<button type="button" className="mp-spotlight-dismiss" onClick={() => clearCue(false)}>
+							{dismissLabel}
+						</button>
+						{isMultiStep && (
+							<button type="button" className="mp-spotlight-next" onClick={advanceTour}>
+								{isLastStep ? t("settings.onboardingCueDone") : t("settings.onboardingCueNext")}
+							</button>
+						)}
+					</div>
 				</div>
 			</div>
 		</div>

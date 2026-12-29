@@ -173,7 +173,11 @@ import {
 } from "@musepi/client-core/src/lib/notification-nav";
 import { mcpAuthRequests } from "@musepi/client-core/src/lib/notification-requests";
 import { dispatchNotification, dispatchScheduledRun } from "@musepi/client-core/src/lib/notify";
-import { showOnboardingSpotlight } from "@musepi/client-core/src/lib/onboarding";
+import {
+	SETTINGS_TOUR_EVENT,
+	showOnboardingSpotlight,
+	showOnboardingTour,
+} from "@musepi/client-core/src/lib/onboarding";
 import { installPanelMaximizeController } from "@musepi/client-core/src/lib/panel-maximize";
 import { PromptProvider, useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { buildCandidateUrls, buildWsUrl, newHostId, type RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
@@ -10495,16 +10499,18 @@ function AppInner(): ReactNode {
 			if (id === "appearance") {
 				openSettings("appearance");
 				showOnboardingSpotlight({
-					selector: ".gui-settings-content",
+					selector:
+						".gui-theme-card-grid, [data-settings-page-active='true'] .gui-settings-page-title, .gui-settings-content",
 					title: t("settings.onboardingCueAppearanceTitle"),
 					body: t("settings.onboardingCueAppearanceBody"),
 					autoDismissOn: "manual",
-					autoHideMs: 5000,
+					autoHideMs: 5500,
 				});
 			} else if (id === "provider") {
 				openSettings("providers");
 				showOnboardingSpotlight({
-					selector: ".gui-settings-content",
+					selector:
+						"[data-settings-page-active='true'] .gui-settings-section, [data-settings-page-active='true'] .gui-settings-page-title, .gui-settings-content",
 					title: t("settings.onboardingCueProviderTitle"),
 					body: t("settings.onboardingCueProviderBody"),
 					autoDismissOn: "manual",
@@ -10513,7 +10519,8 @@ function AppInner(): ReactNode {
 			} else if (id === "voice") {
 				openSettings("voice");
 				showOnboardingSpotlight({
-					selector: ".gui-settings-content",
+					selector:
+						"[data-settings-page-active='true'] .gui-settings-section, [data-settings-page-active='true'] .gui-settings-page-title, .gui-settings-content",
 					title: t("settings.onboardingCueVoiceTitle"),
 					body: t("settings.onboardingCueVoiceBody"),
 					autoDismissOn: "manual",
@@ -10568,9 +10575,33 @@ function AppInner(): ReactNode {
 			refreshGettingStarted();
 			setGettingStartedOpen(true);
 		};
+		const onSettingsTour = (): void => {
+			showOnboardingTour([
+				{
+					selector: ".gui-settings-search-row, .gui-settings-search-slot, .gui-settings-nav-col",
+					title: t("settings.onboardingTourSearchTitle"),
+					body: t("settings.onboardingTourSearchBody"),
+					autoDismissOn: "manual",
+				},
+				{
+					selector: "[data-settings-page-active='true'] .gui-settings-page-title, .gui-settings-content",
+					title: t("settings.onboardingTourPageTitle"),
+					body: t("settings.onboardingTourPageBody"),
+					autoDismissOn: "manual",
+				},
+				{
+					selector: "[data-settings-footer-strip]",
+					title: t("settings.onboardingTourFooterTitle"),
+					body: t("settings.onboardingTourFooterBody"),
+					autoDismissOn: "manual",
+					celebrate: true,
+				},
+			]);
+		};
 		probeSeeds();
 		window.addEventListener(GETTING_STARTED_OPEN_EVENT, onOpenStep);
 		window.addEventListener(GETTING_STARTED_SHOW_EVENT, onShowEntry);
+		window.addEventListener(SETTINGS_TOUR_EVENT, onSettingsTour);
 		window.addEventListener(GETTING_STARTED_CHANGED_EVENT, refreshGettingStarted);
 		window.addEventListener("storage", refreshGettingStarted);
 		window.addEventListener("musepi-gui-providers-changed", probeSeeds);
@@ -10579,6 +10610,7 @@ function AppInner(): ReactNode {
 		return () => {
 			window.removeEventListener(GETTING_STARTED_OPEN_EVENT, onOpenStep);
 			window.removeEventListener(GETTING_STARTED_SHOW_EVENT, onShowEntry);
+			window.removeEventListener(SETTINGS_TOUR_EVENT, onSettingsTour);
 			window.removeEventListener(GETTING_STARTED_CHANGED_EVENT, refreshGettingStarted);
 			window.removeEventListener("storage", refreshGettingStarted);
 			window.removeEventListener("musepi-gui-providers-changed", probeSeeds);

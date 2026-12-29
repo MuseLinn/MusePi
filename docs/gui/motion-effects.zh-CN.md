@@ -83,8 +83,8 @@ MusePi 设计系统与动效体系按职责分为 5 类资产：
 - **`speedline`**：命令面板快捷执行（`CommandPalette.tsx`）。
 - **`disintegrate`**：零依赖 WAAPI `playDisintegrate` 接入待办任务删除（`todo-panel.tsx`）与已归档会话确认删除（`SessionSidebar.tsx`）；通知中心批量清空继续使用 `packages/client-core/src/lib/disintegrate.ts`。
 - **`invisible-ink`**：以 `<InvisibleInk>` 复用原语导出于 `@musepi/client-ui-primitives/motion`（`InvisibleInk.tsx`）；密钥库（`ui-secrets/page.tsx`）严格保持只写安全契约，绝不拉取或显示明文密钥，普通已展开的思考块也不强加多余点击门槛。
-- **`splash-curtain`（方案 C 漫画分镜噗烟开屏）**：`SplashCurtain.tsx` 直接复用 `playSpeedline` 与 `playPoof`（`mode: "vanish"`、`variant: "poof-dense"`）实现零视频冷启动揭幕（约 880ms，每个 `SPLASH_VERSION` 自动播一次，可通过 `musepi-play-splash` 重播，点击或 `Escape` 立即跳过）。
-- **`onboarding-spotlight`（混合链式局部聚光提示）**：`OnboardingSpotlight.tsx` 与 `OnboardingOverlay` 的「先跳过，直接开始」入口及既有左侧栏 `GettingStartedCapsule` 清单协同。首次完成引导（`firstRun: true`）后仅在真实输入框弹出单步非阻塞 SVG 挖孔提示，真实发送时触发 `playSpark` 自动收起；点击「开始使用」清单步骤时按需触发单步上下文提示。
+- **`splash-curtain` 与 `StartupSplash`（方案 C 漫画分镜噗烟揭幕）**：每次冷启动加载就绪（`ready` 变为 `true`）时，`StartupSplash.tsx` 直接以真实的 MusePi `BrandMark` / 用户所选伙伴球体为圆心触发 `playSpeedline` 与 `playPoof`（`mode: "vanish"`、`variant: "poof-dense"`），在不增加 `SPLASH_HANDOFF_MS` 等待的前提下让白烟飘散于新揭幕的工作台之上；`SplashCurtain.tsx` 使用同一套真实图标，仅响应 `musepi-play-splash` 显式重播（避免双开屏叠加）。
+- **`onboarding-spotlight`（混合链式局部聚光与设置导览）**：`OnboardingSpotlight.tsx` 同时支持单步提示与多步非阻塞 SVG 挖孔导览（`showOnboardingTour`）。首次完成引导（`firstRun: true`）后在真实输入框弹出单步提示并于真实发送时 `playSpark` 收起；「开始使用」清单定位至设置内具体控件；设置左栏顶部 `?` 按钮（`musepi-settings-tour`）可启动「搜索/分类 → 当前页实时生效 → 底栏快速入口」3 步透明导览。
 
 ## 插件扩展能力缝
 

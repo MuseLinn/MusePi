@@ -1,17 +1,21 @@
 /**
- * Zero-video procedural cold-start splash curtain (Variant C: comic poof reveal).
+ * Zero-video procedural comic-poof splash replay curtain (Variant C).
  *
- * Reuses `@musepi/client-core`'s `playSpeedline` and `playPoof` primitives so
- * the opening reveal shares the exact visual vocabulary as message landing:
- * - Plays once per `SPLASH_VERSION` (returning launches skip straight to work).
- * - Replayable anytime via `window.dispatchEvent(new CustomEvent(PLAY_SPLASH_EVENT))`.
+ * Cold startup loading exit now plays the poof reveal directly inside
+ * `StartupSplash` when `ready` flips true (so there is never a double splash).
+ * This curtain renders the real MusePi `BrandMark` (or the user's configured
+ * splash mascot) and stays available on demand via `PLAY_SPLASH_EVENT`
+ * (`musepi-play-splash`).
  * - Click / pointerdown or Escape skips immediately without blocking boot/RPC.
  * - Under `motionDisabled()` collapses to a short fade with zero particle nodes.
  */
 
 import { motionDisabled, playPoof, playSpeedline, t } from "@musepi/client-core";
-import { markSplashSeen, PLAY_SPLASH_EVENT, splashPending } from "@musepi/client-core/src/lib/onboarding";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { markSplashSeen, PLAY_SPLASH_EVENT } from "@musepi/client-core/src/lib/onboarding";
+import { readSplashMascot, resolveSplashMascotArt } from "@musepi/client-core/src/lib/splash-mascot";
+import { BrandMark } from "@musepi/client-ui-brand/BrandMark";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CompanionArt } from "./CompanionArt";
 
 type SplashPhase = "intro" | "parting" | "leaving";
 
@@ -20,13 +24,18 @@ const POOF_PART_AT_MS = 340;
 const AUTO_DONE_AT_MS = 880;
 const SKIP_FADE_MS = 140;
 
-export function SplashCurtain({ autoPlay }: { autoPlay?: boolean } = {}): ReactNode {
-	const [active, setActive] = useState<boolean>(() => autoPlay ?? splashPending());
+export function SplashCurtain({ autoPlay = false }: { autoPlay?: boolean } = {}): ReactNode {
+	const [active, setActive] = useState<boolean>(autoPlay);
 	const [phase, setPhase] = useState<SplashPhase>("intro");
 	const [runId, setRunId] = useState(0);
 	const markRef = useRef<HTMLDivElement | null>(null);
 	const timersRef = useRef<number[]>([]);
 	const handlesRef = useRef<Array<{ cancel(): void }>>([]);
+
+	const resolvedMascot = useMemo(
+		() => (active ? resolveSplashMascotArt(readSplashMascot()) : { kind: "brand" as const }),
+		[active],
+	);
 
 	const clearScheduled = useCallback((): void => {
 		for (const id of timersRef.current) window.clearTimeout(id);
@@ -89,7 +98,7 @@ export function SplashCurtain({ autoPlay }: { autoPlay?: boolean } = {}): ReactN
 					playSpeedline(mark, {
 						scale: 1.55,
 						durationMs: 360,
-						borderRadiusPx: 22,
+						borderRadiusPx: 42,
 						zIndex: 1318,
 					}),
 				);
@@ -140,6 +149,12 @@ export function SplashCurtain({ autoPlay }: { autoPlay?: boolean } = {}): ReactN
 
 	if (!active) return null;
 
+	const isBuiltinSphere =
+		resolvedMascot.kind === "companion" &&
+		resolvedMascot.descriptor.mode === "vector" &&
+		resolvedMascot.descriptor.kind === "builtin" &&
+		resolvedMascot.descriptor.renderer !== "aora";
+
 	return (
 		<div
 			className="mp-splash-curtain"
@@ -150,7 +165,20 @@ export function SplashCurtain({ autoPlay }: { autoPlay?: boolean } = {}): ReactN
 		>
 			<div className="mp-splash-emblem">
 				<div ref={markRef} className="mp-splash-mark" aria-hidden="true">
-					π
+					{resolvedMascot.kind === "brand" ? (
+						<BrandMark />
+					) : (
+						<CompanionArt
+							mood="working"
+							state="working"
+							art={resolvedMascot.descriptor}
+							size={80}
+							scale={resolvedMascot.descriptor.mode === "sprite" ? 84 / 118 : undefined}
+							gloss={isBuiltinSphere ? true : undefined}
+							accessory={isBuiltinSphere ? "headphones" : undefined}
+							tier="full"
+						/>
+					)}
 				</div>
 				<span className="mp-splash-wordmark">MusePi</span>
 			</div>

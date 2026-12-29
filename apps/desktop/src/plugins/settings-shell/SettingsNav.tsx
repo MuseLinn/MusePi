@@ -1,5 +1,6 @@
 import { getLocaleSnapshot, type RpcClient, SearchField, t, tLoose } from "@musepi/client-core";
 import { Segmented } from "@musepi/client-core/src/components/shell/Segmented";
+import { SETTINGS_TOUR_EVENT } from "@musepi/client-core/src/lib/onboarding";
 import { matchSettingRows, type SettingSearchRow } from "@musepi/client-core/src/lib/settings-search";
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
@@ -1277,6 +1278,15 @@ export function SettingsNav({
 				<button type="button" className="gui-settings-back" onClick={onBack}>
 					<Icon name="arrow-left-s" className="h-4 w-4" />
 					<span className="gui-settings-back-label">{t("settings.backWorkspace")}</span>
+				</button>
+				<button
+					type="button"
+					className="gui-settings-tour-btn"
+					title={t("settings.settingsTour")}
+					aria-label={t("settings.settingsTour")}
+					onClick={() => window.dispatchEvent(new CustomEvent(SETTINGS_TOUR_EVENT))}
+				>
+					<Icon name="question" className="h-4 w-4" />
 				</button>
 			</div>
 			{collapsedNav ? (

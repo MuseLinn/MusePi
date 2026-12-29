@@ -3,6 +3,8 @@ export const SPLASH_SEEN_KEY = "musepi-gui-splash-seen";
 export const SPLASH_VERSION = "1";
 export const PLAY_SPLASH_EVENT = "musepi-play-splash";
 export const ONBOARDING_SPOTLIGHT_EVENT = "musepi-onboarding-spotlight";
+export const ONBOARDING_TOUR_EVENT = "musepi-onboarding-tour";
+export const SETTINGS_TOUR_EVENT = "musepi-settings-tour";
 
 export type OnboardingSpotlightDismissMode = "send" | "click" | "manual";
 
@@ -52,4 +54,12 @@ export function markSplashSeen(): void {
 export function showOnboardingSpotlight(detail: OnboardingSpotlightDetail): void {
 	if (typeof window === "undefined") return;
 	window.dispatchEvent(new CustomEvent<OnboardingSpotlightDetail>(ONBOARDING_SPOTLIGHT_EVENT, { detail }));
+}
+
+/** Dispatch a multi-step non-blocking transparent guided tour across live UI elements. */
+export function showOnboardingTour(steps: readonly OnboardingSpotlightDetail[]): void {
+	if (typeof window === "undefined" || steps.length === 0) return;
+	window.dispatchEvent(
+		new CustomEvent<readonly OnboardingSpotlightDetail[]>(ONBOARDING_TOUR_EVENT, { detail: steps }),
+	);
 }

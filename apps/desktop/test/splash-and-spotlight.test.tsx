@@ -6,9 +6,11 @@ import {
 	SPLASH_SEEN_KEY,
 	SPLASH_VERSION,
 	showOnboardingSpotlight,
+	showOnboardingTour,
 } from "@musepi/client-core/src/lib/onboarding";
 import { OnboardingSpotlight } from "@musepi/client-ui-composer/src/composer/OnboardingSpotlight";
 import { SplashCurtain } from "@musepi/client-ui-composer/src/composer/SplashCurtain";
+import { StartupSplash } from "@musepi/client-ui-layout/src/client/StartupSplash";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
@@ -56,8 +58,8 @@ afterEach(() => {
 	setLocale(previousLocale);
 });
 
-describe("SplashCurtain (Variant C comic-poof reveal)", () => {
-	test("auto-plays once when unseen, skips on Escape without leaking to listeners, and stays hidden afterwards", async () => {
+describe("SplashCurtain (replay curtain using real MusePi BrandMark)", () => {
+	test("stays dormant by default (no double splash), replays with BrandMark, and skips cleanly on Escape", async () => {
 		let leaked = false;
 		const afterListener = (): void => {
 			leaked = true;
@@ -66,10 +68,17 @@ describe("SplashCurtain (Variant C comic-poof reveal)", () => {
 			act(() => {
 				root.render(<SplashCurtain />);
 			});
+			expect(host.querySelector("[data-splash-curtain]") === null).toBe(true);
+
+			act(() => {
+				window.dispatchEvent(new CustomEvent(PLAY_SPLASH_EVENT));
+			});
+			expect(host.querySelector("[data-splash-curtain]") === null).toBe(false);
+			expect(host.querySelector(".gui-brand-mark-svg") === null).toBe(false);
+			expect(host.querySelector(".mp-splash-mark")?.textContent?.trim()).toBe("");
+
 			// Register after SplashCurtain mounts so capture order checks stopImmediatePropagation().
 			document.addEventListener("keydown", afterListener, true);
-			expect(host.querySelector("[data-splash-curtain]") === null).toBe(false);
-
 			act(() => {
 				document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
 			});
@@ -82,26 +91,12 @@ describe("SplashCurtain (Variant C comic-poof reveal)", () => {
 		} finally {
 			document.removeEventListener("keydown", afterListener, true);
 		}
-
-		// Second mount with SPLASH_SEEN_KEY already recorded renders nothing.
-		act(() => root.unmount());
-		root = createRoot(host);
-		act(() => {
-			root.render(<SplashCurtain />);
-		});
-		expect(host.querySelector("[data-splash-curtain]") === null).toBe(true);
-
-		// Explicit replay event re-opens the curtain.
-		act(() => {
-			window.dispatchEvent(new CustomEvent(PLAY_SPLASH_EVENT));
-		});
-		expect(host.querySelector("[data-splash-curtain]") === null).toBe(false);
 	});
 
 	test("honors gui-motion-off by fading without spawning particle overlays", async () => {
 		document.documentElement.classList.add("gui-motion-off");
 		act(() => {
-			root.render(<SplashCurtain />);
+			root.render(<SplashCurtain autoPlay />);
 		});
 		expect(localStorage.getItem(SPLASH_SEEN_KEY)).toBe(SPLASH_VERSION);
 		expect(document.querySelectorAll(".mp-fx-layer").length).toBe(0);
@@ -110,7 +105,33 @@ describe("SplashCurtain (Variant C comic-poof reveal)", () => {
 	});
 });
 
-describe("OnboardingSpotlight (non-blocking contextual live cue)", () => {
+describe("StartupSplash (comic-poof transition on every cold-boot completion)", () => {
+	test("fires speedline + poof overlays when ready flips true, and skips them under gui-motion-off", () => {
+		act(() => {
+			root.render(<StartupSplash phase="connect" ready={false} />);
+		});
+		expect(document.querySelectorAll(".mp-fx-layer").length).toBe(0);
+		const orb = host.querySelector<HTMLElement>(".gui-splash-orb-sphere");
+		if (orb) stubRect(orb, { left: 400, top: 240, width: 84, height: 84 });
+
+		act(() => {
+			root.render(<StartupSplash phase="compose" ready />);
+		});
+		expect(document.querySelectorAll(".mp-fx-layer").length).toBeGreaterThanOrEqual(2);
+
+		document.querySelectorAll(".mp-fx-layer").forEach(node => node.remove());
+		document.documentElement.classList.add("gui-motion-off");
+		act(() => {
+			root.render(<StartupSplash phase="connect" ready={false} />);
+		});
+		act(() => {
+			root.render(<StartupSplash phase="compose" ready />);
+		});
+		expect(document.querySelectorAll(".mp-fx-layer").length).toBe(0);
+	});
+});
+
+describe("OnboardingSpotlight (single cue & multi-step transparent Settings tour)", () => {
 	test("hands off on firstRun only and clears on real composer submit rather than empty or Shift+Enter", async () => {
 		const composer = document.createElement("div");
 		composer.className = "gui-composer-shell";
@@ -163,7 +184,7 @@ describe("OnboardingSpotlight (non-blocking contextual live cue)", () => {
 		}
 	});
 
-	test("renders explicit contextual cue and clears on Escape or click-dismiss", async () => {
+	test("renders explicit contextual cue and clears on Escape", async () => {
 		const target = document.createElement("div");
 		target.className = "gui-settings-content";
 		document.body.appendChild(target);
@@ -185,6 +206,7 @@ describe("OnboardingSpotlight (non-blocking contextual live cue)", () => {
 			await wait(40);
 			expect(host.querySelector("[data-onboarding-spotlight]") === null).toBe(false);
 			expect(host.textContent).toContain("Connect a model provider");
+			expect(host.querySelector(".mp-spotlight-step") === null).toBe(true);
 
 			act(() => {
 				document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
@@ -192,6 +214,62 @@ describe("OnboardingSpotlight (non-blocking contextual live cue)", () => {
 			expect(host.querySelector("[data-onboarding-spotlight]") === null).toBe(true);
 		} finally {
 			target.remove();
+		}
+	});
+
+	test("walks through multi-step transparent Settings tour via Next and Done", async () => {
+		const searchEl = document.createElement("div");
+		searchEl.className = "gui-settings-search-row";
+		const titleEl = document.createElement("h2");
+		titleEl.className = "gui-settings-page-title";
+		const footerEl = document.createElement("div");
+		footerEl.setAttribute("data-settings-footer-strip", "");
+		document.body.append(searchEl, titleEl, footerEl);
+		stubRect(searchEl, { left: 16, top: 64, width: 220, height: 36 });
+		stubRect(titleEl, { left: 260, top: 64, width: 180, height: 36 });
+		stubRect(footerEl, { left: 16, top: 640, width: 220, height: 42 });
+
+		try {
+			act(() => {
+				root.render(<OnboardingSpotlight />);
+			});
+			act(() => {
+				showOnboardingTour([
+					{ selector: ".gui-settings-search-row", title: "Search or browse sections", body: "Find options fast." },
+					{ selector: ".gui-settings-page-title", title: "Changes apply live", body: "No save button needed." },
+					{
+						selector: "[data-settings-footer-strip]",
+						title: "Revisit guides anytime",
+						body: "Reopen setup here.",
+					},
+				]);
+			});
+			await wait(40);
+			expect(host.querySelector(".mp-spotlight-step")?.textContent).toBe("1 / 3");
+			expect(host.textContent).toContain("Search or browse sections");
+
+			act(() => {
+				host.querySelector<HTMLButtonElement>(".mp-spotlight-next")?.click();
+			});
+			await wait(20);
+			expect(host.querySelector(".mp-spotlight-step")?.textContent).toBe("2 / 3");
+			expect(host.textContent).toContain("Changes apply live");
+
+			act(() => {
+				host.querySelector<HTMLButtonElement>(".mp-spotlight-next")?.click();
+			});
+			await wait(20);
+			expect(host.querySelector(".mp-spotlight-step")?.textContent).toBe("3 / 3");
+			expect(host.querySelector(".mp-spotlight-next")?.textContent).toBe("Done");
+
+			act(() => {
+				host.querySelector<HTMLButtonElement>(".mp-spotlight-next")?.click();
+			});
+			expect(host.querySelector("[data-onboarding-spotlight]") === null).toBe(true);
+		} finally {
+			searchEl.remove();
+			titleEl.remove();
+			footerEl.remove();
 		}
 	});
 });

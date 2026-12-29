@@ -1,4 +1,4 @@
-import { BlurText, ThemeWallpaperLayer, t } from "@musepi/client-core";
+import { BlurText, motionDisabled, playPoof, playSpeedline, ThemeWallpaperLayer, t } from "@musepi/client-core";
 import { PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
 import {
 	readSplashMascot,
@@ -10,7 +10,7 @@ import { BrandMark } from "@musepi/client-ui-brand/BrandMark";
 import { CompanionArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import { StatusText } from "@musepi/client-ui-status/client";
 import type { CSSProperties, ReactNode } from "react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 /** Boot stage the shell is currently in. Owned by app.tsx boot(); the splash
  *  only names it so a slow start shows WHERE it is stuck rather than a
@@ -356,6 +356,45 @@ export function StartupSplash({
 	useEffect(() => {
 		setStage(previous => advanceSplashStage(previous, targetStage));
 	}, [targetStage]);
+	const orbSphereRef = useRef<HTMLDivElement | null>(null);
+	const poofHandlesRef = useRef<Array<{ cancel(): void }>>([]);
+	const poofFiredRef = useRef(false);
+	useEffect(() => {
+		if (!ready) {
+			poofFiredRef.current = false;
+			for (const handle of poofHandlesRef.current) {
+				try {
+					handle.cancel();
+				} catch {
+					// already settled
+				}
+			}
+			poofHandlesRef.current = [];
+			return;
+		}
+		if (poofFiredRef.current || motionDisabled()) return;
+		const orb = orbSphereRef.current;
+		if (!orb) return;
+		poofFiredRef.current = true;
+		// Billow over the revealed workbench on every cold startup hand-off:
+		// do NOT cancel on unmount so the cloud completes naturally after the
+		// splash cross-fades out at SPLASH_HANDOFF_MS.
+		poofHandlesRef.current = [
+			playSpeedline(orb, {
+				scale: 1.5,
+				durationMs: 300,
+				borderRadiusPx: 40,
+				zIndex: 1318,
+			}),
+			playPoof(orb, {
+				mode: "vanish",
+				variant: "poof-dense",
+				scale: 1.65,
+				durationMs: 440,
+				zIndex: 1320,
+			}),
+		];
+	}, [ready]);
 	const notice =
 		level === "slow" ? t("general.bootPhaseSlow") : level === "stalled" ? t("general.bootTakingLongerThan") : null;
 	const state = ready ? "ready" : level === "stalled" ? "stalled" : level === "slow" ? "slow" : "booting";
@@ -375,7 +414,7 @@ export function StartupSplash({
 				<div className={`gui-splash-orb${ready ? " gui-splash-orb--ready" : ""}`}>
 					<div className="gui-splash-orb-halo" aria-hidden="true" />
 					<div className="gui-splash-orb-ring" aria-hidden="true" />
-					<div className="gui-splash-orb-sphere">
+					<div ref={orbSphereRef} className="gui-splash-orb-sphere">
 						<SplashMascotView mascot={mascot} size={80} paused={level === "stalled"} />
 					</div>
 				</div>
