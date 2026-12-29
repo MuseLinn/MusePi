@@ -1,4 +1,5 @@
 import type { MobileTab } from "../components/shell/MobileTabBar";
+import type { LiveActivitySnapshot } from "./live-activity";
 
 /**
  * What the page tells the shell, expressed as intent.
@@ -52,15 +53,124 @@ export function mirrorActiveTab(tab: MobileTab): void {
 	}
 }
 
-/** Publish the live activity of the current turn (system Live View). */
-export function mirrorLiveActivity(active: boolean, title: string, detail: string): void {
-	const native = withMethod("setLiveView");
-	if (native === null) return;
-	try {
-		native.setLiveView?.(active, title, detail);
-	} catch {
-		// Entitlement-gated on the shell side; a no-op there is expected.
+interface CapacitorLiveActivityPlugin {
+	update?: (options: Record<string, unknown>) => Promise<unknown> | void;
+	consumePendingAction?: () => Promise<{ action?: { requestId?: unknown; approve?: unknown } | null }>;
+}
+
+interface CapacitorLiveActivityBridge {
+	isNativePlatform?: () => boolean;
+	nativePromise?: <T = unknown>(
+		pluginName: string,
+		methodName: string,
+		options?: Record<string, unknown>,
+	) => Promise<T>;
+	Plugins?: {
+		MuseLiveActivity?: CapacitorLiveActivityPlugin;
+	};
+}
+
+function capacitorLiveActivityBridge(): CapacitorLiveActivityBridge | undefined {
+	if (typeof window === "undefined") return undefined;
+	return (window as unknown as { Capacitor?: CapacitorLiveActivityBridge }).Capacitor;
+}
+
+function computeProgressPercent(snap: LiveActivitySnapshot): number {
+	if (snap.phase === "done") return 100;
+	if (!snap.active) return 0;
+	if (snap.phase === "tool") {
+		return Math.min(94, 18 + Math.max(1, snap.stepCount) * 14);
 	}
+	return 0;
+}
+
+/** Publish the live activity of the current turn (HarmonyOS Live View + Android Live Updates). */
+export function mirrorLiveActivity(snap: LiveActivitySnapshot): void {
+	const native = withMethod("setLiveView");
+	if (native !== null) {
+		try {
+			native.setLiveView?.(snap.active, snap.title, snap.detail, snap.phase);
+		} catch {
+			// Entitlement-gated on the shell side; a no-op there is expected.
+		}
+	}
+
+	const cap = capacitorLiveActivityBridge();
+	if (!cap) return;
+	const payload: Record<string, unknown> = {
+		active: snap.active,
+		phase: snap.phase,
+		title: snap.title,
+		detail: snap.detail,
+		progress: computeProgressPercent(snap),
+		approvalRequestId: snap.approval?.requestId ?? "",
+		approveLabel: snap.approval?.approveLabel ?? "",
+		denyLabel: snap.approval?.denyLabel ?? "",
+	};
+	try {
+		const directUpdate = cap.Plugins?.MuseLiveActivity?.update;
+		if (typeof directUpdate === "function") {
+			void Promise.resolve(directUpdate(payload)).catch(() => {});
+			return;
+		}
+		if (cap.isNativePlatform?.() === true && typeof cap.nativePromise === "function") {
+			void Promise.resolve(cap.nativePromise("MuseLiveActivity", "update", payload)).catch(() => {});
+		}
+	} catch {
+		// Best-effort bridge update.
+	}
+}
+
+/**
+ * Subscribe to Approve / Deny actions triggered from Android live-activity
+ * notifications (warm JS event + cold/resume queue drain).
+ */
+export function onNativeApprovalAction(handler: (requestId: string, approve: boolean) => void): () => void {
+	if (typeof window === "undefined") return () => {};
+	const cap = capacitorLiveActivityBridge();
+	const hasDirect = typeof cap?.Plugins?.MuseLiveActivity?.consumePendingAction === "function";
+	const hasNativePromise = cap?.isNativePlatform?.() === true && typeof cap.nativePromise === "function";
+	if (!hasDirect && !hasNativePromise) return () => {};
+
+	let disposed = false;
+	const drain = async (): Promise<void> => {
+		for (let i = 0; i < 16; i++) {
+			if (disposed) return;
+			try {
+				const direct = cap?.Plugins?.MuseLiveActivity?.consumePendingAction;
+				const res =
+					typeof direct === "function"
+						? await direct()
+						: await cap?.nativePromise?.<{ action?: { requestId?: unknown; approve?: unknown } | null }>(
+								"MuseLiveActivity",
+								"consumePendingAction",
+							);
+				const action = res?.action;
+				if (!action || typeof action.requestId !== "string" || action.requestId.trim() === "") {
+					break;
+				}
+				handler(action.requestId, action.approve === true);
+			} catch {
+				break;
+			}
+		}
+	};
+
+	const onEvent = (): void => {
+		void drain();
+	};
+	const onVisibility = (): void => {
+		if (!document.hidden) void drain();
+	};
+
+	window.addEventListener("musepi:approval-action", onEvent);
+	document.addEventListener("visibilitychange", onVisibility);
+	void drain();
+	return () => {
+		disposed = true;
+		window.removeEventListener("musepi:approval-action", onEvent);
+		document.removeEventListener("visibilitychange", onVisibility);
+	};
 }
 
 /** Report a finished turn, for shells that can reach the user out of app. */

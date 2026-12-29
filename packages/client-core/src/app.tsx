@@ -74,6 +74,7 @@ import { hapticSemantic } from "./lib/haptics";
 import { HostClient } from "./lib/host-client";
 import { hostIdForLink, hostOf, loadHosts, loadResolvedHosts } from "./lib/hosts";
 import { SHELL_MEDIUM_MAX_PX } from "./lib/layout-metrics";
+import { liveActivitySignature, projectLiveActivity } from "./lib/live-activity";
 import { writeSavedLocalRuntimePort } from "./lib/local-runtime";
 import { enableNativeGlass } from "./lib/native-glass";
 import { mountHostExtensions } from "./lib/peer-artifacts";
@@ -87,6 +88,7 @@ import {
 	mirrorActiveTab,
 	mirrorLiveActivity,
 	mirrorTurnFinished,
+	onNativeApprovalAction,
 	onNativeConnectIntent,
 } from "./lib/shell-bridge";
 import { loadSlotSnapshot, resetSlotSnapshot } from "./lib/slot-snapshot";
@@ -1677,17 +1679,48 @@ function Session({
 	const readOnly = usePeerSelector(client, s => s.readOnly);
 	const working = usePeerSelector(client, s => s.working);
 
-	// Live activity: a running turn stays visible in the status bar / control
-	// centre while the app is backgrounded. A shell without the capability
-	// ignores the call, and one without the platform entitlement no-ops it, so
-	// this costs nothing anywhere else.
+	// Live activity: subscribe directly to the client store so streaming tokens
+	// never re-render the shell; deduplicate native pushes by snapshot signature.
+	const liveWasActiveRef = useRef(false);
+	const liveLastSigRef = useRef("");
 	useEffect(() => {
-		mirrorLiveActivity(
-			working,
-			header?.title?.trim() || t("shell.musepiCollab"),
-			working ? t("agents.agentStatusRunning") : "",
-		);
-	}, [working, header]);
+		const publish = (): void => {
+			const snap = client.getSnapshot();
+			const activity = projectLiveActivity({
+				working: snap.working,
+				streaming: snap.stream !== null,
+				activeTools: snap.activeTools,
+				approvalRequest: snap.approvalRequest,
+				uiRequest: snap.uiRequest,
+				title: snap.header?.title?.trim() || t("shell.musepiCollab"),
+				wasActive: liveWasActiveRef.current,
+				labels: {
+					running: t("agents.agentStatusRunning"),
+					done: t("agents.agentStatusIdle"),
+					approvalNeeded: t("shell.approvalNeeded"),
+					approve: t("shell.approveTool"),
+					deny: t("shell.denyTool"),
+					formatTool: tool => t("general.agentIslandRunningTool", { tool }),
+				},
+			});
+			liveWasActiveRef.current = activity.active;
+			const sig = liveActivitySignature(activity);
+			if (sig === liveLastSigRef.current) return;
+			liveLastSigRef.current = sig;
+			mirrorLiveActivity(activity);
+		};
+		publish();
+		return client.subscribe(publish);
+	}, [client]);
+
+	// Lock-screen Approve / Deny intents from Android live-activity notifications.
+	// Guard against stale actions by checking the active approvalRequest id.
+	useEffect(() => {
+		return onNativeApprovalAction((requestId, approve) => {
+			if (client.approvalRequest?.requestId !== requestId) return;
+			client.respondApproval(requestId, approve);
+		});
+	}, [client]);
 
 	// A system notification for a turn that ended while the app was away. The
 	// session socket does not survive the background (the platform cuts TCP

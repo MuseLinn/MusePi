@@ -10,7 +10,9 @@ import type { AgentSignals } from "../../lib/agent-signals";
 import { useBackLayer } from "../../lib/back-stack";
 import { isPhotoAvatar, useBotPhoto } from "../../lib/bot-photo";
 import type { SessionClient } from "../../lib/client";
+import { hapticSemantic } from "../../lib/haptics";
 import { useIslandNotice } from "../../lib/island-notice";
+import type { LiveActivityPhase } from "../../lib/live-activity";
 import type { RpcClient } from "../../lib/rpc";
 import type { GuiSessionState } from "../../lib/session-store";
 import { usePeerSelector } from "../../lib/use-peer";
@@ -99,6 +101,33 @@ export function MobileAgentIsland({
 
 	const waitingApproval = approvalRequest ?? uiRequest;
 	const firstTool = activeTools.size > 0 ? [...activeTools.values()][0] : undefined;
+	const livePhase: LiveActivityPhase = waitingApproval
+		? "approval"
+		: activeTools.size > 0
+			? "tool"
+			: working || streaming
+				? "thinking"
+				: "idle";
+
+	// Tactile cues on phase transitions: alert once per new approval request,
+	// confirm once when an active turn settles back to idle (skip first mount).
+	const prevApprovalIdRef = useRef<string | null>(null);
+	useEffect(() => {
+		const currentId = approvalRequest?.requestId ?? null;
+		if (currentId !== null && currentId !== prevApprovalIdRef.current) {
+			hapticSemantic("warning");
+		}
+		prevApprovalIdRef.current = currentId;
+	}, [approvalRequest?.requestId]);
+
+	const prevActiveRef = useRef<boolean | null>(null);
+	useEffect(() => {
+		const isActive = livePhase === "thinking" || livePhase === "tool" || livePhase === "approval";
+		if (prevActiveRef.current === true && !isActive) {
+			hapticSemantic("success");
+		}
+		prevActiveRef.current = isActive;
+	}, [livePhase]);
 
 	const signals: AgentSignals = {
 		working,
@@ -167,7 +196,37 @@ export function MobileAgentIsland({
 				dotTone: "warn",
 				label: approvalRequest.tool || identity.status.label,
 				panelLabel: identity.status.label,
-				panel: <div className="sh-mobile-island-pod-panel">{approvalRequest.prompt || identity.status.label}</div>,
+				panel: (
+					<div className="sh-mobile-island-pod-panel">
+						<div className="sh-mobile-island-pod-prompt">{approvalRequest.prompt || identity.status.label}</div>
+						<div className="sh-mobile-island-pod-actions">
+							<button
+								type="button"
+								className="sh-mobile-island-pod-btn sh-mobile-island-pod-btn--deny"
+								onClick={() => {
+									hapticSemantic("warning");
+									client.respondApproval(approvalRequest.requestId, false);
+									setOpenPodId(null);
+									setExpanded(false);
+								}}
+							>
+								{t("shell.denyTool")}
+							</button>
+							<button
+								type="button"
+								className="sh-mobile-island-pod-btn sh-mobile-island-pod-btn--approve"
+								onClick={() => {
+									hapticSemantic("confirm");
+									client.respondApproval(approvalRequest.requestId, true);
+									setOpenPodId(null);
+									setExpanded(false);
+								}}
+							>
+								{t("shell.approveTool")}
+							</button>
+						</div>
+					</div>
+				),
 			});
 		} else if (uiRequest) {
 			out.push({
@@ -188,7 +247,7 @@ export function MobileAgentIsland({
 			});
 		}
 		return out;
-	}, [approvalRequest, uiRequest, firstTool, identity.status.label]);
+	}, [approvalRequest, uiRequest, firstTool, identity.status.label, client]);
 
 	const botHubActive = Boolean(bot && onOpenBotManage);
 	const botName = bot?.name.trim() || "";
@@ -216,6 +275,7 @@ export function MobileAgentIsland({
 			<span
 				className={`gui-agent-island gui-agent-island--compact${botHubActive ? " gui-agent-island--bot" : ""}${identity.status.key === "working" ? " gui-agent-island--working" : ""}`}
 				data-agent-status={identity.status.key}
+				data-live-phase={livePhase}
 				data-agent-role={identity.role.id}
 				data-notice={notice ? notice.kind : undefined}
 			>

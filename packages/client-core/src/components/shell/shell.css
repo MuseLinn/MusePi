@@ -1081,8 +1081,25 @@
 	animation: sh-island-pulse 1.6s ease-in-out infinite;
 }
 
-.sh-mobile-island .gui-agent-island[data-agent-status="waiting"] .gui-agent-island-dot {
+.sh-mobile-island .gui-agent-island[data-live-phase="thinking"] .gui-agent-island-dot {
+	background: var(--fg-muted);
+	animation: sh-island-pulse 2.2s ease-in-out infinite;
+}
+
+.sh-mobile-island .gui-agent-island[data-live-phase="tool"] .gui-agent-island-dot {
+	background: var(--color-accent);
+	animation: sh-island-pulse 1.2s ease-in-out infinite;
+}
+
+.sh-mobile-island .gui-agent-island[data-agent-status="waiting"] .gui-agent-island-dot,
+.sh-mobile-island .gui-agent-island[data-live-phase="approval"] .gui-agent-island-dot {
 	background: var(--err);
+	animation: sh-island-alert-pulse 1.1s ease-in-out infinite;
+}
+
+.sh-mobile-island .gui-agent-island[data-live-phase="approval"] .gui-agent-island-badge {
+	background: var(--err);
+	animation: sh-island-alert-pulse 1.1s ease-in-out infinite;
 }
 
 @keyframes sh-island-pulse {
@@ -1091,10 +1108,29 @@
 	}
 }
 
+@keyframes sh-island-alert-pulse {
+	50% {
+		opacity: 0.55;
+		transform: scale(1.12);
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
-	.sh-mobile-island .gui-agent-island[data-agent-status="working"] .gui-agent-island-dot {
+	.sh-mobile-island .gui-agent-island[data-agent-status="working"] .gui-agent-island-dot,
+	.sh-mobile-island .gui-agent-island[data-live-phase="thinking"] .gui-agent-island-dot,
+	.sh-mobile-island .gui-agent-island[data-live-phase="tool"] .gui-agent-island-dot,
+	.sh-mobile-island .gui-agent-island[data-live-phase="approval"] .gui-agent-island-dot,
+	.sh-mobile-island .gui-agent-island[data-live-phase="approval"] .gui-agent-island-badge {
 		animation: none;
 	}
+}
+
+:root.gui-motion-off .sh-mobile-island .gui-agent-island[data-agent-status="working"] .gui-agent-island-dot,
+:root.gui-motion-off .sh-mobile-island .gui-agent-island[data-live-phase="thinking"] .gui-agent-island-dot,
+:root.gui-motion-off .sh-mobile-island .gui-agent-island[data-live-phase="tool"] .gui-agent-island-dot,
+:root.gui-motion-off .sh-mobile-island .gui-agent-island[data-live-phase="approval"] .gui-agent-island-dot,
+:root.gui-motion-off .sh-mobile-island .gui-agent-island[data-live-phase="approval"] .gui-agent-island-badge {
+	animation: none;
 }
 
 .sh-mobile-island .gui-agent-island-notice {
@@ -1284,6 +1320,53 @@
 	font-size: 12.5px;
 	line-height: 1.55;
 	overflow-wrap: anywhere;
+}
+
+.sh-mobile-island-pod-prompt {
+	margin-bottom: 8px;
+}
+
+.sh-mobile-island-pod-actions {
+	display: flex;
+	gap: 8px;
+}
+
+.sh-mobile-island-pod-btn {
+	flex: 1 1 0;
+	min-height: 44px;
+	padding: 0 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	font: inherit;
+	font-size: 13px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.sh-mobile-island-pod-btn--deny {
+	background: transparent;
+	color: var(--fg);
+}
+
+.sh-mobile-island-pod-btn--approve {
+	border-color: transparent;
+	background: var(--color-accent);
+	color: var(--accent-fg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sh-mobile-island-pod-btn {
+		transition: none;
+	}
+}
+
+:root.gui-motion-off .sh-mobile-island .gui-agent-island,
+:root.gui-motion-off .sh-mobile-island .gui-agent-island-notice,
+:root.gui-motion-off .sh-mobile-island-backdrop,
+:root.gui-motion-off .sh-mobile-island-deckwrap,
+:root.gui-motion-off .sh-mobile-island-pod-btn {
+	transition: none;
+	animation: none;
 }
 
 /* Collapsed panels menu (≤520px): the menu button wraps the popover, so the
