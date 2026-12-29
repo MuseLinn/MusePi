@@ -1319,6 +1319,13 @@ try {
 
 		await bubblesPage.click(".pet-bubbles--stacked > .pet-bubble");
 		await bubblesPage.waitForFunction(() => Boolean(document.querySelector(".pet-bubbles--expanded")), { timeout: 3000 });
+		// Wait for the expand morph (overflow: hidden) to settle before clicking
+		// .pet-bubbles__clear, matching the earlier expanded-list checks.
+		await bubblesPage.waitForFunction(() => {
+			const stack = document.querySelector(".pet-bubbles");
+			if (!stack || stack.classList.contains("pet-bubbles--morphing")) return false;
+			return stack.getAnimations({ subtree: true }).every(animation => animation.playState !== "running");
+		}, { timeout: 2000 });
 		const commandsBeforeClear = await mainPage.evaluate(`//!world=main\nwindow.__petPhase2.commands`);
 		await bubblesPage.click(".pet-bubbles__clear");
 		await bubblesPage.waitForFunction(() => !document.querySelector(".pet-bubbles"), { timeout: 3000 });
@@ -1349,6 +1356,11 @@ try {
 		await bubblesPage.waitForFunction(() => Boolean(document.querySelector(".pet-bubbles--stacked")), { timeout: 3000 });
 		await bubblesPage.click(".pet-bubbles--stacked > .pet-bubble");
 		await bubblesPage.waitForFunction(() => document.querySelectorAll(".pet-bubbles--expanded .pet-bubble").length === 2, { timeout: 3000 });
+		await bubblesPage.waitForFunction(() => {
+			const stack = document.querySelector(".pet-bubbles");
+			if (!stack || stack.classList.contains("pet-bubbles--morphing")) return false;
+			return stack.getAnimations({ subtree: true }).every(animation => animation.playState !== "running");
+		}, { timeout: 2000 });
 		check("real new activity revision and request id can notify again", true);
 		await bubblesPage.click(".pet-bubbles__clear");
 		await bubblesPage.waitForFunction(() => !document.querySelector(".pet-bubbles"), { timeout: 3000 });
