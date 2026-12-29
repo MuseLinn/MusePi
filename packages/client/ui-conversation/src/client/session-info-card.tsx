@@ -88,9 +88,10 @@ const SESSION_INFO_STORAGE_PREFIX = "musepi-gui-session-info-";
  */
 export const SESSION_INFO_DOCK_WIDTH_PX = PANEL_WIDTH_METRIC;
 
-/** Chat column width the dock must leave free; under this the transcript
- *  stops reading as a conversation and the float seat is the better trade. */
-const DOCK_MIN_CHAT_COLUMN_PX = 560;
+/** Chat column width the dock must leave free so the overview card always
+ *  yields BEFORE narrowing the fixed 820px centered reading column (820px
+ *  content + 20px left/right px-5 gutters). */
+const DOCK_MIN_CHAT_COLUMN_PX = 860;
 
 /** Workspace card gutter, right rail and panel card width: the same numbers the
  *  stylesheets read from `styles/generated/layout-tokens.css`. */

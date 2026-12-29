@@ -902,6 +902,19 @@ describe("sessionInfoSeat 三层宽度判定", () => {
 		expect(sessionInfoSeat(base).visible).toBe(true);
 	});
 
+	it("窄行不挤压 820px 固定阅读宽度：阈值减 1px 时概览优先收起", () => {
+		expect(SESSION_INFO_DOCK_MIN_ROW_PX).toBeGreaterThanOrEqual(1232);
+		const tight = sessionInfoSeat({ ...base, rowWidth: SESSION_INFO_DOCK_MIN_ROW_PX - 1 });
+		expect(tight.roomy).toBe(false);
+		expect(tight.dock).toBe(false);
+		expect(tight.visible).toBe(false);
+		expect(tight.narrow).toBe(true);
+		const exact = sessionInfoSeat({ ...base, rowWidth: SESSION_INFO_DOCK_MIN_ROW_PX });
+		expect(exact.roomy).toBe(true);
+		expect(exact.dock).toBe(true);
+		expect(exact.visible).toBe(true);
+	});
+
 	it("面板收起且行够宽：停靠列就是座位", () => {
 		const seat = sessionInfoSeat(base);
 		expect(seat.roomy).toBe(true);
@@ -990,7 +1003,7 @@ describe("ChatView 会话信息卡座位", () => {
 	}
 
 	it("面板收起：宽行下渲染独立停靠列，位于会话列与右面板/rail 之间", async () => {
-		mockLayout({ rowWidth: 1200 });
+		mockLayout({ rowWidth: 1400 });
 		const view = await mount(renderChat({ sessionInfoOpen: true, rightPanelOpen: false }));
 		const column = view.host.querySelector<HTMLElement>(".gui-chat-column")!;
 		const card = view.host.querySelector<HTMLElement>(".gui-session-info--dock");
@@ -1005,9 +1018,9 @@ describe("ChatView 会话信息卡座位", () => {
 	});
 
 	it("面板展开且整行放得下两者：信息卡留在原位，与聊天列、面板并排", async () => {
-		// 1400 leaves the dock (288 + gutters), the rail and the open panel
-		// (288 + gutters) room while the transcript keeps its minimum.
-		mockLayout({ rowWidth: 1400 });
+		// 1700 leaves the dock (288 + gutters), the rail, the open panel
+		// (288 + gutters), and the full 820px centered column (+ gutters).
+		mockLayout({ rowWidth: 1700 });
 		const view = await mount(renderChat({ sessionInfoOpen: true, rightPanelOpen: true }));
 		const card = view.host.querySelector<HTMLElement>(".gui-session-info--dock");
 		expect(card === null).toBe(false);
@@ -1020,8 +1033,8 @@ describe("ChatView 会话信息卡座位", () => {
 	});
 
 	it("面板展开但整行放不下两者：停靠列折叠让位，不自动浮出", async () => {
-		// 1200 fits the dock beside the chat but not the open panel as well.
-		mockLayout({ rowWidth: 1200 });
+		// 1400 fits the dock beside the full 820px chat column, not the open panel as well.
+		mockLayout({ rowWidth: 1400 });
 		const view = await mount(
 			renderChat({ sessionInfoOpen: true, rightPanelOpen: true, onToggleSessionInfo: () => {} }),
 		);
@@ -1131,7 +1144,7 @@ describe("ChatView 会话信息卡座位", () => {
 	});
 
 	it("头部按钮切换座位，收起时不渲染任何座位", async () => {
-		mockLayout({ rowWidth: 1200 });
+		mockLayout({ rowWidth: 1400 });
 		let toggles = 0;
 		const shown = await mount(
 			renderChat({ sessionInfoOpen: true, rightPanelOpen: false, onToggleSessionInfo: () => toggles++ }),
@@ -1157,7 +1170,7 @@ describe("ChatView 会话信息卡座位", () => {
 	});
 
 	it("连接器与插件入口只留在信息卡：输入框与旧状态卡不再有第二套", async () => {
-		mockLayout({ rowWidth: 1200 });
+		mockLayout({ rowWidth: 1400 });
 		const rpc = makeRpc({
 			"git.numstat": () => ({ files: [] }),
 			"connectors.list": () => ({

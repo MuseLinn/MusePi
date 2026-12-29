@@ -88,7 +88,7 @@ describe("SharedComposerEditorHost", () => {
 	});
 
 	it("defers docked SessionInfoCard mount across welcome -> session flip until next frame", async () => {
-		vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 0, 1200, 600));
+		vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 0, 1400, 600));
 		const origRaf = globalThis.requestAnimationFrame;
 		const origCancel = globalThis.cancelAnimationFrame;
 		const rafQueue = new Map<number, FrameRequestCallback>();

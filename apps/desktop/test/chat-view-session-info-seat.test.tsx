@@ -87,7 +87,7 @@ describe("ChatView 会话卡窄行座位", () => {
 describe("ChatView 会话卡顶部行与停靠座", () => {
 	it("对话/地图与信息卡开关在 transcript 之外的布局行里", async () => {
 		vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-			return new DOMRect(0, 0, 1200, 700);
+			return new DOMRect(0, 0, 1400, 700);
 		});
 		const host = document.createElement("div");
 		document.body.appendChild(host);
@@ -112,7 +112,7 @@ describe("ChatView 会话卡顶部行与停靠座", () => {
 
 	it("关闭信息卡时停靠座留在行内折叠，卡片走出场窗口后才卸载", async () => {
 		vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-			return new DOMRect(0, 0, 1200, 700);
+			return new DOMRect(0, 0, 1400, 700);
 		});
 		const host = document.createElement("div");
 		document.body.appendChild(host);
