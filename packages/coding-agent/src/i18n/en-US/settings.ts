@@ -317,7 +317,7 @@ export const settings: TranslationMap = {
 	"settings.availableTools": "Available Tools",
 	"settings.baaiBgeBase.info": "BAAI/bge-base-en-v1.5 (768d), English-only",
 	"settings.backendTtsTool.info":
-		"Backend for the tts tool: local on-device neural TTS (Kokoro-82M) or xAI Grok Voice",
+		"Backend for the tts tool: local on-device neural TTS (Kokoro-82M), Gemini 3.8 Flash TTS, or xAI Grok Voice",
 	"settings.backgroundJobs": "Background Jobs",
 	"settings.balanceBrevityDetail": "Balance brevity and detail (default)",
 	"settings.balanced": "Balanced",

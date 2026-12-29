@@ -6665,13 +6665,14 @@ export const SETTINGS_SCHEMA = {
 	},
 	"providers.tts": {
 		type: "enum",
-		values: ["auto", "local", "xai"] as const,
+		values: ["auto", "local", "gemini", "xai"] as const,
 		default: "auto",
 		ui: {
 			tab: "voice",
 			group: "Speech",
 			label: "Text-to-Speech Provider",
-			description: "Backend for the tts tool: local on-device neural TTS (Kokoro-82M) or xAI Grok Voice",
+			description:
+				"Backend for the tts tool: local on-device neural TTS (Kokoro-82M), Gemini 3.8 Flash TTS, or xAI Grok Voice",
 			options: [
 				{
 					value: "auto",
@@ -6682,6 +6683,12 @@ export const SETTINGS_SCHEMA = {
 					value: "local",
 					label: "Local",
 					description: "On-device neural TTS (Kokoro-82M / MeloTTS 中文); output is WAV/PCM16",
+				},
+				{
+					value: "gemini",
+					label: "Gemini 3.8 Flash TTS",
+					description:
+						"Requires GEMINI_API_KEY (Free tier available); WAV output, style directions & multi-speaker",
 				},
 				{
 					value: "xai",

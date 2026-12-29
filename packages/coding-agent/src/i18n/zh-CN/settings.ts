@@ -1640,7 +1640,8 @@ export const settings = {
 	"settings.prioritizedProvidersImage.info": "图像生成的优先提供商；未列出的提供商遵循当前会话提供商和内建顺序",
 	"settings.priorityServingPath.info": "优先服务路径：更高可靠性，按令牌计价的溢价定价",
 	"settings.voiceUsedCodexBacked": "Codex 支持的实时语音会话所使用的语音",
-	"settings.backendTtsTool.info": "tts 工具的后端：本地设备端神经 TTS（Kokoro-82M）或 xAI Grok Voice",
+	"settings.backendTtsTool.info":
+		"tts 工具的后端：本地设备端神经 TTS（Kokoro-82M）、Gemini 3.8 Flash TTS 或 xAI Grok Voice",
 	"settings.preferLocalDevice.info": "优先使用本地设备端 TTS；当存在凭证时将 .mp3 输出路由到 xAI",
 	"settings.deviceNeuralTts.info": "设备端神经 TTS（Kokoro-82M）；输出为 WAV/PCM16",
 	"settings.requiresXaiGrok.info": "需要 xAI Grok OAuth 或 XAI_API_KEY；支持 MP3 或 WAV",
@@ -2578,8 +2579,11 @@ export const settings = {
 	"BAAI/bge-base-en-v1.5 (768d), English-only": "BAAI/bge-base-en-v1.5（768d），仅英文",
 	"BFS-unfold elidable spans until the summary is at least this many visible lines. 0 keeps only the outermost elisions.":
 		"按广度优先展开可省略片段，直到摘要至少有这么多可见行。0 表示只保留最外层的省略。",
-	"Backend for the tts tool: local on-device neural TTS (Kokoro-82M) or xAI Grok Voice":
-		"tts 工具的后端：本地端侧神经网络 TTS（Kokoro-82M）或 xAI Grok Voice",
+	"Backend for the tts tool: local on-device neural TTS (Kokoro-82M), Gemini 3.8 Flash TTS, or xAI Grok Voice":
+		"tts 工具的后端：本地端侧神经网络 TTS（Kokoro-82M）、Gemini 3.8 Flash TTS 或 xAI Grok Voice",
+	"Gemini 3.8 Flash TTS": "Gemini 3.8 Flash TTS",
+	"Requires GEMINI_API_KEY (Free tier available); WAV output, style directions & multi-speaker":
+		"需要 GEMINI_API_KEY（支持免费额度）；输出 WAV，支持语气风格与多角色对话",
 	"Balance brevity and detail (default)": "平衡简洁与详细（默认）",
 	"Balanced safety margin": "平衡安全边距",
 	"Base URL of a self-hosted SearXNG instance used for web search": "用于网络搜索的自托管 SearXNG 实例的基准 URL",

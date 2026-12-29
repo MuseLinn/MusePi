@@ -17,6 +17,14 @@ import { ttsClient } from "../tts/tts-client";
 import { encodeWav } from "../tts/wav";
 import { resolveApprovalMode } from "./approval-mode";
 import { assertWritableUnder, sandboxModeForSettings } from "./execution/workspace-boundary";
+import {
+	DEFAULT_GEMINI_TTS_MODEL,
+	DEFAULT_GEMINI_TTS_VOICE,
+	GEMINI_TTS_PRESET_VOICES,
+	GEMINI_TTS_TIMEOUT_MS,
+	synthesizeGeminiAudio,
+} from "./gemini-tts";
+import { hasGeminiVideoCredentials, resolveGeminiVideoApiKey } from "./gemini-video-gen";
 
 // Hermes tts_tool.py L167-171
 const DEFAULT_XAI_VOICE_ID = "eve" as const;
@@ -32,13 +40,24 @@ const formatVoiceList = (): string =>
 	XAI_BUILTIN_VOICES.map(v => (v === DEFAULT_XAI_VOICE_ID ? `${v} (default)` : v)).join(", ");
 
 type TtsCodec = "mp3" | "wav";
-type TtsBackend = "local" | "xai";
+type TtsBackend = "local" | "gemini" | "xai";
+
+const ttsDialogueTurnSchema = type({
+	speaker: "string",
+	text: "string",
+	"style?": "string",
+});
 
 const ttsSchema = type({
-	text: "1 <= string <= 15000",
-	voice_id: "string = 'eve'",
+	"text?": "string",
+	"voice_id?": "string",
 	language: "string = 'en'",
 	output_path: "string",
+	"provider?": type.enumerated("auto", "local", "gemini", "xai"),
+	"model?": "string",
+	"style?": "string",
+	"dialogue?": ttsDialogueTurnSchema.array(),
+	"speakers?": type("Record<string, string>"),
 	sample_rate: "number.integer?",
 	bit_rate: "number.integer?",
 });
@@ -50,20 +69,31 @@ interface TtsToolDetails {
 	voiceId: string;
 	codec: TtsCodec;
 	backend: TtsBackend;
+	model?: string;
+	interactionId?: string;
 }
 
 /**
  * Pick the synthesis backend. Pure for testability.
  *
- * - `xai` / `local` are honored verbatim (the xAI path still surfaces its own
- *   "no credentials" error when creds are missing).
- * - `auto` prefers the local on-device backend, except when the caller asked for
- *   an `.mp3` and xAI credentials exist — only the cloud path can emit MP3, so we
- *   route there to satisfy the requested container rather than substituting WAV.
+ * - Explicit `gemini` / `xai` / `local` preferences are honored verbatim (each
+ *   cloud path surfaces its own "no credentials" error when creds are missing).
+ * - `auto` routes to Gemini when the caller uses Gemini-specific features
+ *   (`dialogue`, `style`, or a `gemini-*` model) and Gemini creds exist;
+ *   otherwise keeps the existing rule: prefer local on-device, except route
+ *   `.mp3` to xAI when xAI credentials exist.
  */
-export function resolveTtsBackend(opts: { preference: string; wantsMp3: boolean; hasXaiCreds: boolean }): TtsBackend {
+export function resolveTtsBackend(opts: {
+	preference: string;
+	wantsMp3: boolean;
+	hasXaiCreds: boolean;
+	hasGeminiCreds?: boolean;
+	prefersGeminiFeatures?: boolean;
+}): TtsBackend {
+	if (opts.preference === "gemini") return "gemini";
 	if (opts.preference === "xai") return "xai";
 	if (opts.preference === "local") return "local";
+	if (opts.prefersGeminiFeatures && opts.hasGeminiCreds) return "gemini";
 	if (opts.wantsMp3 && opts.hasXaiCreds) return "xai";
 	return "local";
 }
@@ -112,13 +142,13 @@ async function synthesizeXai(
 		};
 	}
 
-	const voiceId = params.voice_id;
+	const voiceId = params.voice_id || DEFAULT_XAI_VOICE_ID;
 	const language = params.language;
 	const sampleRate = params.sample_rate ?? DEFAULT_XAI_SAMPLE_RATE;
 	const bitRate = params.bit_rate ?? DEFAULT_XAI_BIT_RATE;
 
 	const payload: Record<string, unknown> = {
-		text: params.text,
+		text: params.text ?? "",
 		voice_id: voiceId,
 		language,
 	};
@@ -201,7 +231,7 @@ async function synthesizeLocal(
 	const modelKey = modelSetting && isTtsLocalModelKey(modelSetting) ? modelSetting : DEFAULT_TTS_LOCAL_MODEL_KEY;
 	const voice = readStringSetting("tts.localVoice") || DEFAULT_TTS_VOICE;
 
-	const audio = await ttsClient.synthesize(modelKey, params.text, { voice, signal });
+	const audio = await ttsClient.synthesize(modelKey, params.text ?? "", { voice, signal });
 	if (!audio) {
 		return {
 			isError: true,
@@ -232,18 +262,93 @@ async function synthesizeLocal(
 	};
 }
 
+async function synthesizeGemini(
+	params: TtsSchemaType,
+	ctx: CustomToolContext,
+	cwd: string,
+	outputPath: string,
+	signal: AbortSignal | undefined,
+): Promise<AgentToolResult<TtsToolDetails, TtsSchemaType>> {
+	const sessionId = ctx.sessionManager.getSessionId();
+	const apiKey = await resolveGeminiVideoApiKey(ctx, sessionId);
+	if (!apiKey) {
+		return {
+			isError: true,
+			content: [
+				{
+					type: "text",
+					text: "No Gemini credentials. Set GEMINI_API_KEY (Free tier available) or GOOGLE_API_KEY, or configure google in Providers.",
+				},
+			],
+		};
+	}
+
+	const timeoutSignal = AbortSignal.timeout(GEMINI_TTS_TIMEOUT_MS);
+	const combinedSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+
+	let result: { bytes: Uint8Array; mimeType: string; model: string; voiceLabel: string; interactionId?: string };
+	try {
+		result = await synthesizeGeminiAudio({
+			apiKey,
+			params: {
+				model: params.model,
+				text: params.text,
+				voice: params.voice_id,
+				style: params.style,
+				dialogue: params.dialogue,
+				speakers: params.speakers,
+			},
+			fetchImpl: ctx.fetch ?? fetch,
+			signal: combinedSignal,
+		});
+	} catch (error) {
+		const status = (error as { status?: unknown }).status;
+		if (error instanceof Error && typeof status === "number") {
+			return {
+				isError: true,
+				content: [{ type: "text", text: error.message }],
+			};
+		}
+		throw error;
+	}
+
+	const { wavPath, substituted } = resolveLocalWavPath(outputPath);
+	await Bun.write(wavPath, result.bytes);
+	const displayPath = formatPathRelativeToCwd(wavPath, cwd);
+	const note = substituted
+		? " Gemini 3.8 TTS emits RIFF WAV (audio/wav), so WAV was written instead of the requested container."
+		: "";
+	const idFragment = result.interactionId ? `, interaction=${result.interactionId}` : "";
+	return {
+		content: [
+			{
+				type: "text",
+				text: `Saved ${result.bytes.length} bytes to ${displayPath} (voice=${result.voiceLabel}, codec=wav, backend=gemini, model=${result.model}${idFragment}).${note}`,
+			},
+		],
+		details: {
+			bytes: result.bytes.length,
+			voiceId: result.voiceLabel,
+			codec: "wav",
+			backend: "gemini",
+			model: result.model,
+			...(result.interactionId ? { interactionId: result.interactionId } : {}),
+		},
+	};
+}
+
 export const ttsTool: CustomTool<typeof ttsSchema, TtsToolDetails> = {
 	name: "tts",
 	label: "Speech Generation",
 	strict: false,
 	approval: "write",
 	description:
-		"Generate a speech audio file from text and write it to output_path. Two backends, selected by the providers.tts setting (auto|local|xai): " +
+		"Generate a speech audio file from text (or multi-speaker dialogue on Gemini) and write it to output_path. Three backends, selected by provider arg or providers.tts setting (auto|local|gemini|xai): " +
 		`local = on-device neural TTS (Kokoro-82M via the bundled ONNX runtime, no network, output is always WAV/PCM16; voice set by the tts.localVoice setting — ${KOKORO_VOICES.map(v => (v.id === DEFAULT_TTS_VOICE ? `${v.id} (default)` : v.id)).join(", ")}); ` +
+		`gemini = Gemini 3.8 Flash TTS cloud (${DEFAULT_GEMINI_TTS_MODEL} / gemini-3.8-flash-lite-tts; Free tier available; RIFF WAV output; preset voices include ${GEMINI_TTS_PRESET_VOICES.map(v => (v === DEFAULT_GEMINI_TTS_VOICE ? `${v} (default)` : v)).join(", ")}; supports style directions, inline vocal tags like <short pause>/<laugh>, and multi-speaker dialogue + speakers map); ` +
 		`xai = xAI Grok Voice cloud (built-in voices: ${formatVoiceList()}; custom voice IDs accepted; MP3 or WAV). ` +
-		"auto prefers local, but routes an .mp3 request to xAI when credentials exist (only the cloud path emits MP3); " +
-		"otherwise an .mp3 path is written as a sibling .wav. xAI codec is inferred from the output_path suffix. " +
-		`Max ${XAI_MAX_TEXT_LENGTH.toLocaleString("en-US")} characters.`,
+		"auto routes Gemini-specific requests (dialogue, style, or gemini-* model) to gemini when credentials exist, routes .mp3 to xAI when credentials exist, and otherwise uses local. " +
+		`Max ${XAI_MAX_TEXT_LENGTH.toLocaleString("en-US")} characters for text.`,
 	parameters: ttsSchema,
 	async execute(
 		_toolCallId: string,
@@ -264,11 +369,53 @@ export const ttsTool: CustomTool<typeof ttsSchema, TtsToolDetails> = {
 		const displayPath = formatPathRelativeToCwd(outputPath, cwd);
 		const codec: TtsCodec = outputPath.toLowerCase().endsWith(".wav") ? "wav" : "mp3";
 
-		const preference = readStringSetting("providers.tts") ?? "auto";
-		// Only resolve xAI creds when they can affect routing (skip for an explicit local preference).
+		const ctxSetting = (() => {
+			try {
+				const value = ctx.settings?.get?.("providers.tts");
+				return typeof value === "string" ? value : undefined;
+			} catch {
+				return undefined;
+			}
+		})();
+		const configuredPreference = ctxSetting ?? readStringSetting("providers.tts") ?? "auto";
+		const preference = params.provider && params.provider !== "auto" ? params.provider : configuredPreference;
+		const sessionId = ctx.sessionManager.getSessionId();
+		const prefersGeminiFeatures = Boolean(
+			params.dialogue?.length || params.style?.trim() || params.model?.trim().toLowerCase().startsWith("gemini-"),
+		);
+
+		const hasGeminiCreds =
+			preference === "local" || preference === "xai"
+				? false
+				: preference === "gemini"
+					? true
+					: await hasGeminiVideoCredentials(ctx, sessionId);
 		const hasXaiCreds =
-			preference === "local" ? false : (await resolveXAIHttpCredentials(ctx.modelRegistry)) !== null;
-		const backend = resolveTtsBackend({ preference, wantsMp3: codec === "mp3", hasXaiCreds });
+			preference === "local" || preference === "gemini" || (prefersGeminiFeatures && hasGeminiCreds)
+				? false
+				: (await resolveXAIHttpCredentials(ctx.modelRegistry)) !== null;
+		const backend = resolveTtsBackend({
+			preference,
+			wantsMp3: codec === "mp3",
+			hasXaiCreds,
+			hasGeminiCreds,
+			prefersGeminiFeatures,
+		});
+
+		if (backend === "gemini") return synthesizeGemini(params, ctx, cwd, outputPath, signal);
+
+		const text = params.text ?? "";
+		if (text.length < 1 || text.length > XAI_MAX_TEXT_LENGTH) {
+			return {
+				isError: true,
+				content: [
+					{
+						type: "text",
+						text: `text must be between 1 and ${XAI_MAX_TEXT_LENGTH.toLocaleString("en-US")} characters for the ${backend} TTS backend.`,
+					},
+				],
+			};
+		}
 
 		if (backend === "local") return synthesizeLocal(params, cwd, outputPath, signal);
 		return synthesizeXai(params, ctx, outputPath, displayPath, codec, signal);

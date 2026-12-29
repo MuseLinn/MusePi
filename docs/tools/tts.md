@@ -12,8 +12,13 @@
 
 | Field | Type | Required | Description |
 |---|---|---:|---|
-| `text` | `string` | Yes | Text to synthesize. Must be `1..15000` chars. |
-| `voice_id` | `string` | No | Voice id. Defaults to `eve`; local backend uses `tts.localVoice` instead. |
+| `text` | `string` | Conditional | Text to synthesize (`1..15000` chars). Optional on Gemini when `dialogue` is provided. |
+| `voice_id` | `string` | No | Voice id. Defaults to `eve` on xAI and `Kore` on Gemini; local backend uses `tts.localVoice`. |
+| `provider` | `"auto" \| "local" \| "gemini" \| "xai"` | No | Per-call backend override (defaults to `providers.tts` setting). |
+| `model` | `string` | No | Optional Gemini TTS model (`gemini-3.8-flash-tts` default, or `gemini-3.8-flash-lite-tts`). |
+| `style` | `string` | No | Delivery direction placed in Gemini `speech_metadata.style` (keeps `text` verbatim). |
+| `dialogue` | `Array<{ speaker: string; text: string; style?: string }>` | No | Multi-speaker dialogue turns for Gemini 3.8 TTS. |
+| `speakers` | `Record<string, string>` | No | Speaker-to-voice mapping for Gemini multi-speaker dialogue. |
 | `language` | `string` | No | Language hint for xAI. Defaults to `en`. |
 | `output_path` | `string` | Yes | Destination path resolved relative to session cwd. |
 | `sample_rate` | `number.integer` | No | xAI sample rate override. |
@@ -30,10 +35,11 @@
 1. The SDK injects `tts` only when `speechgen.enabled` is set.
 2. `output_path` is resolved relative to the session cwd.
 3. The requested codec is inferred from the destination suffix: `.wav` means WAV, anything else means MP3.
-4. `providers.tts` selects routing:
+4. `provider` arg or `providers.tts` selects routing:
    - `local` always uses the local on-device backend.
+   - `gemini` always uses Gemini 3.8 Flash TTS (`v1beta/interactions`, RIFF WAV output, Free tier available).
    - `xai` always uses xAI Grok Voice.
-   - `auto` prefers local, but routes an MP3 request to xAI when xAI credentials exist because only the cloud path emits MP3.
+   - `auto` routes Gemini-specific features (`dialogue`, `style`, or `gemini-*` `model`) to Gemini when credentials exist, routes an MP3 request to xAI when xAI credentials exist, and otherwise uses local.
 5. Local synthesis calls Kokoro-82M through the shared ONNX tiny-model worker, encodes PCM16 WAV, and writes the WAV file.
 6. xAI synthesis resolves Grok Voice credentials, calls `<baseURL>/tts`, and writes the provider bytes directly.
 
