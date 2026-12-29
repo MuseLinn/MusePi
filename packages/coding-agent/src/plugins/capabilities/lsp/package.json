@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"license": "Apache-2.0",
+	"author": "MusePi",
 	"description": "Definitions, references, diagnostics and rename through language servers.",
 	"main": "./lib/index.js",
 	"types": "./lib/types/index.d.ts",
@@ -40,6 +41,11 @@
 		],
 		"host": {
 			"configStorage": "settings"
-		}
+		},
+		"suggestedPrompts": [
+			"查找当前符号的定义位置与所有引用",
+			"检查当前文件与工作区的 LSP 诊断错误",
+			"使用语言服务器安全重命名指定符号"
+		]
 	}
 }

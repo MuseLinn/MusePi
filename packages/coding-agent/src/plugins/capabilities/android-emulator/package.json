@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"license": "Apache-2.0",
+	"author": "MusePi",
 	"description": "Android CLI, Device Hub and Compose Preview: manage emulators and devices, capture annotated screens, inspect layouts, run apps, read logcat, and render Jetpack Compose @Preview functions.",
 	"main": "./lib/index.js",
 	"types": "./lib/types/index.d.ts",

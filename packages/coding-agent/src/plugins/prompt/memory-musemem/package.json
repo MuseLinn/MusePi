@@ -3,6 +3,7 @@
 	"version": "0.9.0",
 	"type": "module",
 	"license": "Apache-2.0",
+	"author": "MusePi",
 	"description": "Host-half adapter that registers the MuseMem rollout-summary backend as a provider.",
 	"homepage": "https://github.com/MuseLinn/MusePi",
 	"repository": {
@@ -45,6 +46,10 @@
 		],
 		"host": {
 			"configStorage": "settings"
-		}
+		},
+		"suggestedPrompts": [
+			"查看当前 MuseMem 记忆后端状态与摘要范围",
+			"检查跨项目经验汇总（globalScope）配置"
+		]
 	}
 }

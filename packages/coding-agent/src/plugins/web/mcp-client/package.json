@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"license": "Apache-2.0",
+	"author": "MusePi",
 	"description": "Declare an MCP server as one line of a preset: stdio or HTTP/SSE; its tools join this session's tool surface and disconnect with the fiber when the preset unloads.",
 	"main": "./lib/index.js",
 	"types": "./lib/types/index.d.ts",
@@ -37,6 +38,10 @@
 		"presetOnly": true,
 		"extensions": [
 			"./index.ts"
+		],
+		"suggestedPrompts": [
+			"检查当前预设已挂载的 MCP 服务与可用工具",
+			"说明如何在当前预设行配置 stdio 或 HTTP/SSE MCP 服务"
 		]
 	}
 }

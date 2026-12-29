@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"license": "Apache-2.0",
+	"author": "MusePi",
 	"description": "Operate the host desktop through screenshots, input and the accessibility tree.",
 	"main": "./lib/index.js",
 	"types": "./lib/types/index.d.ts",
@@ -71,6 +72,11 @@
 		],
 		"host": {
 			"configStorage": "settings"
-		}
+		},
+		"suggestedPrompts": [
+			"截取当前桌面画面并读取窗口无障碍树",
+			"协助检查某个桌面应用当前的界面状态",
+			"在确认安全边界后执行一次桌面操作流程"
+		]
 	}
 }

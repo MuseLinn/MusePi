@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"license": "Apache-2.0",
+	"author": "MusePi",
 	"description": "Parametric 3D CAD, PCB/ECAD, SPICE, and FEA workflows backed by real local open-source kernels or commercial desktop suites, with an interactive right-panel viewport.",
 	"main": "./lib/index.js",
 	"types": "./lib/types/index.d.ts",

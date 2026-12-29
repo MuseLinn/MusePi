@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"license": "Apache-2.0",
+	"author": "MusePi",
 	"description": "Scripted Chromium automation and the in-app browser bridge.",
 	"main": "./lib/index.js",
 	"types": "./lib/types/index.d.ts",
@@ -57,6 +58,11 @@
 		],
 		"host": {
 			"configStorage": "settings"
-		}
+		},
+		"suggestedPrompts": [
+			"打开并检查指定网页的页面结构与显示效果",
+			"测试本地开发服务器的前端界面交互流程",
+			"抓取当前页面 DOM 状态或截图进行排查"
+		]
 	}
 }

@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"license": "Apache-2.0",
+	"author": "MusePi",
 	"description": "Feishu through the official lark-cli: the managed CLI connector's account guide.",
 	"main": "./lib/index.js",
 	"types": "./lib/types/index.d.ts",
@@ -36,6 +37,11 @@
 		"extensions": [
 			"./index.ts"
 		],
-		"icon": "brand:feishu"
+		"icon": "brand:feishu",
+		"suggestedPrompts": [
+			"检查飞书 CLI 连接器账号当前登录状态",
+			"搜索并读取飞书文档或知识库页面",
+			"查看近期飞书日程或消息摘要"
+		]
 	}
 }

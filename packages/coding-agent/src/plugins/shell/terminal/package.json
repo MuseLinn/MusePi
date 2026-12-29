@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"license": "Apache-2.0",
+	"author": "MusePi",
 	"description": "bun-pty and node-pty backends with automatic fallback, for the TUI and the GUI terminal.",
 	"main": "./lib/index.js",
 	"types": "./lib/types/index.d.ts",
@@ -57,6 +58,10 @@
 		"host": {
 			"readonly": true,
 			"configStorage": "settings"
-		}
+		},
+		"suggestedPrompts": [
+			"查看当前终端使用的 PTY 后端与显示设置",
+			"切换终端图片或进度指示显示选项"
+		]
 	}
 }

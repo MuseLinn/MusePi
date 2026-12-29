@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"license": "Apache-2.0",
+	"author": "MusePi",
 	"description": "Workspace security scanning.",
 	"main": "./lib/index.js",
 	"types": "./lib/types/index.d.ts",
@@ -39,6 +40,10 @@
 		],
 		"host": {
 			"readonly": true
-		}
+		},
+		"suggestedPrompts": [
+			"扫描当前工作区是否存在潜在安全漏洞或敏感信息泄漏",
+			"汇总最近一次安全扫描发现的问题并给出修复建议"
+		]
 	}
 }

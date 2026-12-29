@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"license": "Apache-2.0",
+	"author": "MusePi",
 	"description": "Local Whisper, SenseVoice and Parakeet transcription; models download on first use.",
 	"main": "./lib/index.js",
 	"types": "./lib/types/index.d.ts",
@@ -56,6 +57,10 @@
 		],
 		"host": {
 			"configStorage": "settings"
-		}
+		},
+		"suggestedPrompts": [
+			"检查当前本地语音识别模型与 VAD 停顿配置",
+			"切换语音输入语言或识别模型设置"
+		]
 	}
 }

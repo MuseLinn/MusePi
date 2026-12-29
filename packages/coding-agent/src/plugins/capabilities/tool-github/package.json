@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"license": "Apache-2.0",
+	"author": "MusePi",
 	"description": "Issues, PRs and search via the gh CLI.",
 	"main": "./lib/index.js",
 	"types": "./lib/types/index.d.ts",
@@ -39,6 +40,11 @@
 		],
 		"host": {
 			"readonly": true
-		}
+		},
+		"suggestedPrompts": [
+			"列出当前仓库未关闭的 Issues 和 Pull Requests",
+			"查看指定 Pull Request 的变更差异与评审状态",
+			"在 GitHub 中搜索相关仓库或 Issue"
+		]
 	}
 }

@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"license": "Apache-2.0",
+	"author": "MusePi",
 	"description": "Read and write the desktop board's card wall: list boards, edit cards, and query the widget schema.",
 	"main": "./lib/index.js",
 	"types": "./lib/types/index.d.ts",
@@ -40,6 +41,11 @@
 		"description": "Read and write the desktop board's card wall: list boards, edit cards, and query the widget schema.",
 		"extensions": [
 			"./index.ts"
+		],
+		"suggestedPrompts": [
+			"列出桌面看板中的所有看板与卡片",
+			"在指定看板中新增或更新一张卡片",
+			"查询桌面看板可用的组件 schema"
 		]
 	}
 }

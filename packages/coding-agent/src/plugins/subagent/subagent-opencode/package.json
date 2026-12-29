@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"license": "Apache-2.0",
+	"author": "MusePi",
 	"description": "Run the native OpenCode CLI through the existing task tool without relaxing permissions.",
 	"main": "./lib/index.js",
 	"types": "./lib/types/index.d.ts",
@@ -39,6 +40,10 @@
 		"listedByDefault": false,
 		"extensions": [
 			"./index.ts"
+		],
+		"suggestedPrompts": [
+			"检查本地 opencode CLI 可用性",
+			"通过 task 工具将编码子任务委派给 opencode"
 		]
 	}
 }

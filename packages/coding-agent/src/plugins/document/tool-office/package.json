@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"license": "Apache-2.0",
+	"author": "MusePi",
 	"description": "Read and convert Word, Excel and PowerPoint files.",
 	"main": "./lib/index.js",
 	"types": "./lib/types/index.d.ts",
@@ -38,6 +39,11 @@
 		],
 		"host": {
 			"readonly": true
-		}
+		},
+		"suggestedPrompts": [
+			"提取 Word 或 PowerPoint 文档中的文本与结构",
+			"将演示文稿页面渲染为图片以便检查排版",
+			"重新计算 Excel 电子表格中的公式结果"
+		]
 	}
 }

@@ -28,6 +28,11 @@ describe("buildPluginStaticInventory suggestedPrompts and fileViewers", () => {
 				true,
 			);
 			expect(inv.metadata?.license).toBe("Apache-2.0");
+			expect(inv.metadata?.author).toBe("MusePi");
+			expect(inv.metadata?.readmePath?.endsWith("README.md")).toBe(true);
+			expect(inv.metadata?.readmePathZh?.endsWith("README.zh-CN.md")).toBe(true);
+			expect(fs.existsSync(inv.metadata!.readmePath!)).toBe(true);
+			expect(fs.existsSync(inv.metadata!.readmePathZh!)).toBe(true);
 			expect(inv.skillDetails?.length ?? 0).toBeGreaterThanOrEqual(1);
 			for (const skill of inv.skillDetails ?? []) {
 				expect(skill.description?.length ?? 0).toBeGreaterThan(0);
@@ -35,6 +40,34 @@ describe("buildPluginStaticInventory suggestedPrompts and fileViewers", () => {
 				expect(skill.indexTokens ?? 0).toBeGreaterThan(0);
 				expect(skill.fullTokens ?? 0).toBeGreaterThanOrEqual(skill.indexTokens ?? 0);
 			}
+		}
+	});
+
+	test("verifies author, bilingual READMEs, and suggestedPrompts on core builtin plugins", () => {
+		const pluginsRoot = path.resolve(import.meta.dir, "../src/plugins");
+		for (const rel of [
+			"capabilities/android-emulator",
+			"capabilities/blender",
+			"capabilities/cad-simulation",
+			"io/computer",
+			"web/browser",
+		]) {
+			const pluginPath = path.join(pluginsRoot, rel);
+			const pkg = JSON.parse(fs.readFileSync(path.join(pluginPath, "package.json"), "utf8")) as Record<
+				string,
+				unknown
+			>;
+			const inv = buildPluginStaticInventory({
+				pluginPath,
+				packageJson: pkg,
+				isHostedSlot: () => true,
+			});
+			expect(inv.metadata?.author).toBe("MusePi");
+			expect(inv.metadata?.readmePath?.endsWith("README.md")).toBe(true);
+			expect(inv.metadata?.readmePathZh?.endsWith("README.zh-CN.md")).toBe(true);
+			expect(fs.existsSync(inv.metadata!.readmePath!)).toBe(true);
+			expect(fs.existsSync(inv.metadata!.readmePathZh!)).toBe(true);
+			expect(inv.suggestedPrompts?.length ?? 0).toBeGreaterThanOrEqual(2);
 		}
 	});
 

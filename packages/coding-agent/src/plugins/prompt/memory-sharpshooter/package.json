@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"license": "Apache-2.0",
+	"author": "MusePi",
 	"description": "Host-half adapter that registers the Sharpshooter engine as a memory backend provider.",
 	"main": "./lib/index.js",
 	"types": "./lib/types/index.d.ts",
@@ -37,6 +38,10 @@
 		"scope": "host",
 		"extensions": [
 			"./index.ts"
+		],
+		"suggestedPrompts": [
+			"查看 Sharpshooter 记忆后端状态",
+			"检索当前项目记录的决策记忆文件"
 		]
 	}
 }
