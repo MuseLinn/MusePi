@@ -1,12 +1,10 @@
 /**
  * Settings usage statistics page at the 840px settings content width.
- * Run with `--height 2100`: the page is ~1834px tall, and the default 1100px
- * probe viewport clips the element screenshot at the fold (the region below
- * paints as empty page background, which reads as a black band).
- * Pins the refactored shape: shared Segmented range switch (not a hand-rolled
- * button pair), a hero strip with the range token total + daily bars, glass
- * summary/panel faces (inset edge, never a flat border), the token
- * composition bar, and per-model share bars.
+ * Run with `--height 2650`: the full page is taller than the default 1100px
+ * probe viewport, which clips below the fold.
+ * Pins the current shape: shared Segmented switches (range, metric scope,
+ * trend dimension), the hero card with inset edge and 4-KPI footer strip,
+ * glass panels, token composition bar, and grouped model/bot/project boards.
  */
 import type { RpcClient } from "@musepi/client-core";
 import UsageSettingsPage from "../../src/plugins/ui-settings-usage/page";
@@ -211,8 +209,6 @@ export default {
 		},
 		async measure(body) {
 			const hero = body.querySelector<HTMLElement>(".gui-usage-hero");
-			const card = body.querySelector<HTMLElement>(".gui-usage-metrics");
-			const cells = [...body.querySelectorAll<HTMLElement>(".gui-usage-metrics .gui-stats-card")];
 			return {
 				elements: measure(body, {
 					hero: ".gui-usage-hero",
@@ -223,13 +219,9 @@ export default {
 				shareBarCount: countAll(body, ".gui-usage-share"),
 				heroText: hero?.textContent ?? "",
 				// Glass faces carry the inset edge stack, never a flat border.
-				// The metrics row is ONE spliced card now: the container carries
-				// the edge, cells divide by inset vertical hairlines.
-				cardHasInsetEdge: card && getComputedStyle(card).boxShadow.includes("inset") ? 1 : 0,
-				metricsSpliced: card?.classList.contains("gui-settings-group-card--spliced") ? 1 : 0,
-				metricsCellCount: cells.length,
-				metricsDivider: cells[1] ? getComputedStyle(cells[1], "::before").content !== "none" : false,
-				cardBorderTopWidth: card ? getComputedStyle(card).borderTopWidth : "",
+				heroHasInsetEdge: hero && getComputedStyle(hero).boxShadow.includes("inset") ? 1 : 0,
+				heroKpiCount: countAll(body, ".gui-usage-hero-kpi"),
+				heroBorderTopWidth: hero ? getComputedStyle(hero).borderTopWidth : "",
 				// Panels must stay inside the content column: delta of the first
 				// panel's right edge from the page root's right edge (0 = flush).
 				panelRightDelta: (() => {
@@ -247,15 +239,13 @@ export default {
 			};
 		},
 		expect: {
-			// Range segmented + trend-dimension segmented (model/bot).
-			segCount: 2,
+			// Range + total/billable scope + trend-dimension (model/bot) segmenteds.
+			segCount: 3,
 			panelCount: { min: 4 },
 			shareBarCount: 2,
-			cardHasInsetEdge: 1,
-			metricsSpliced: 1,
-			metricsCellCount: 4,
-			metricsDivider: true,
-			cardBorderTopWidth: "0px",
+			heroHasInsetEdge: 1,
+			heroKpiCount: 4,
+			heroBorderTopWidth: "0px",
 			panelRightDelta: { max: 0 },
 			hero: { "box.h": { min: 72 } },
 			root: { "box.w": { min: 800 } },
@@ -388,6 +378,12 @@ export default {
 				detailPresent: detail ? 1 : 0,
 				detailModel: detail?.getAttribute("data-usage-model-detail") ?? "",
 				homeHeroPresent: body.querySelector(".gui-usage-hero") ? 1 : 0,
+				metricsCellCount: countAll(body, ".gui-usage-metrics .gui-stats-card"),
+				metricsSpliced: body
+					.querySelector(".gui-usage-metrics")
+					?.classList.contains("gui-settings-group-card--spliced")
+					? 1
+					: 0,
 				ownerRows: countAll(body, "[data-usage-detail-owner]"),
 				tableRows: countAll(body, "[data-usage-detail-table] .gui-usage-detail-row"),
 				backButton: body.querySelectorAll("button").length > 0 ? 1 : 0,
@@ -397,6 +393,8 @@ export default {
 			detailPresent: 1,
 			detailModel: "DeepSeek/deepseek-v4",
 			homeHeroPresent: 0,
+			metricsCellCount: 4,
+			metricsSpliced: 1,
 			ownerRows: 2,
 			tableRows: 8,
 		},

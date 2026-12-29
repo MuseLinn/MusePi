@@ -8,6 +8,7 @@ import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { workspaceKeyLabels } from "@musepi/client-core/src/lib/project-label";
 import {
 	billableTokensOf,
+	DASHBOARD_CACHE_KEY,
 	formatTokenBookEquivalent,
 	readUsageMetricMode,
 	setUsageMetricMode,
@@ -438,41 +439,20 @@ export function buildTrendSeries(
 	return series;
 }
 
-/** Number tween for the overview total (dsbot useTween parity): ease-out
- *  450ms toward the target, snap under reduced motion. */
-function useTweenNumber(target: number): number {
-	const [value, setValue] = useState(target);
-	const currentRef = useRef(target);
-	useEffect(() => {
-		const from = currentRef.current;
-		if (from === target || !Number.isFinite(target)) return;
-		if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-			currentRef.current = target;
-			setValue(target);
-			return;
-		}
-		let raf = 0;
-		const t0 = performance.now();
-		const step = (now: number): void => {
-			const p = Math.min(1, (now - t0) / 450);
-			const eased = 1 - (1 - p) ** 3;
-			const next = from + (target - from) * eased;
-			currentRef.current = next;
-			setValue(next);
-			if (p < 1) raf = requestAnimationFrame(step);
-		};
-		raf = requestAnimationFrame(step);
-		return () => cancelAnimationFrame(raf);
-	}, [target]);
-	return value;
-}
-
 /** localStorage key for the persisted compact usage snapshot (v2 stores
  *  yearly heatSeries once instead of duplicating full yearly payloads across
  *  every range, preventing silent QuotaExceededError drops). */
 export const USAGE_SNAPSHOT_CACHE_KEY = "musepi-gui-usage-stats.v2";
-/** Legacy localStorage key retained as a read-only migration fallback. */
-const LEGACY_DASHBOARD_CACHE_KEY = "musepi-gui-usage-stats";
+
+const EMPTY_QUOTA_SNAPSHOT: UsageQuotaSnapshot = {
+	data: null,
+	routeQuotas: {},
+	routeLoading: {},
+	loading: false,
+	refreshing: false,
+	error: null,
+	fromPersistence: false,
+};
 
 /** localStorage key for the 7d/30d range preference (survives restarts). */
 const RANGE_PREF_KEY = "musepi-gui-usage-range";
@@ -613,7 +593,7 @@ function readPersistedUsageSnapshot(): CompactUsageSnapshot {
 				};
 			}
 		}
-		const legacyRaw = localStorage.getItem(LEGACY_DASHBOARD_CACHE_KEY);
+		const legacyRaw = localStorage.getItem(DASHBOARD_CACHE_KEY);
 		if (legacyRaw) {
 			const legacy = JSON.parse(legacyRaw) as Partial<
 				Record<UsageRange, { main?: UsageDashboard; yearly?: UsageDashboard }>
@@ -722,17 +702,8 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 		(listener: () => void) => (quotaController ? quotaController.subscribe(listener) : () => {}),
 		[quotaController],
 	);
-	const emptyQuotaSnap: UsageQuotaSnapshot = {
-		data: null,
-		routeQuotas: {},
-		routeLoading: {},
-		loading: false,
-		refreshing: false,
-		error: null,
-		fromPersistence: false,
-	};
 	const getQuotaSnap = useCallback(
-		() => (quotaController ? quotaController.getSnapshot() : emptyQuotaSnap),
+		() => (quotaController ? quotaController.getSnapshot() : EMPTY_QUOTA_SNAPSHOT),
 		[quotaController],
 	);
 	const quotaSnap = useSyncExternalStore(subscribeQuota, getQuotaSnap, getQuotaSnap);
@@ -1088,7 +1059,6 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 					: range === "12m"
 						? "settings.usageRange12m"
 						: "settings.last7Days";
-	const tweenedTotal = useTweenNumber(displayTokens);
 	const prevTokensTotal =
 		stats?.previousTotalTokens ??
 		(stats?.previousOverall
