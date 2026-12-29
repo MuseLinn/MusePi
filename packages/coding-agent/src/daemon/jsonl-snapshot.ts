@@ -127,6 +127,85 @@ export async function readSdkNewestTimestamp(file: string): Promise<number | nul
 }
 
 /**
+ * Parse a `provider/id` model reference on the first `/` into the wire
+ * `SessionState.model` (`WireModel`) shape.
+ */
+function parseWireModelRef(ref: string): { id: string; name: string; provider: string; contextWindow: number | null } {
+	const trimmed = ref.trim();
+	const slash = trimmed.indexOf("/");
+	if (slash > 0 && slash < trimmed.length - 1) {
+		const provider = trimmed.slice(0, slash);
+		const id = trimmed.slice(slash + 1);
+		return { id, name: id, provider, contextWindow: null };
+	}
+	return { id: trimmed, name: trimmed, provider: "", contextWindow: null };
+}
+
+/**
+ * Derive the latest default model and configured thinking selector from a
+ * history transcript's entries, letting explicit `header.model` and
+ * `header.thinkingLevel` overrides win (matching `session-context.ts`).
+ */
+export function deriveHistoryModelAndThinking(
+	entries: readonly Record<string, unknown>[],
+	header?: { model?: unknown; thinkingLevel?: unknown },
+): {
+	model?: { id: string; name: string; provider: string; contextWindow: number | null };
+	thinkingLevel?: string;
+	hasExplicitThinking: boolean;
+} {
+	let hasExplicitDefaultModel = false;
+	let modelRef: string | undefined;
+	let hasExplicitThinking = false;
+	let thinkingLevel: string | undefined;
+
+	for (const rec of entries) {
+		if (rec.type === "thinking_level_change") {
+			hasExplicitThinking = true;
+			const configured = typeof rec.configured === "string" ? rec.configured.trim() : "";
+			const concrete = typeof rec.thinkingLevel === "string" ? rec.thinkingLevel.trim() : "";
+			thinkingLevel = configured || concrete || "off";
+		} else if (rec.type === "model_change") {
+			const role = typeof rec.role === "string" && rec.role.trim() ? rec.role.trim() : "default";
+			if (role === "default") {
+				const rawModel = typeof rec.model === "string" ? rec.model.trim() : "";
+				const legacyModelId = typeof rec.modelId === "string" ? rec.modelId.trim() : "";
+				const legacyProvider = typeof rec.provider === "string" ? rec.provider.trim() : "";
+				const next =
+					rawModel ||
+					(legacyModelId ? (legacyProvider ? `${legacyProvider}/${legacyModelId}` : legacyModelId) : "");
+				if (next) {
+					modelRef = next;
+					hasExplicitDefaultModel = true;
+				}
+			}
+		} else if (rec.type === "message" && isRecord(rec.message) && rec.message.role === "assistant") {
+			if (!hasExplicitDefaultModel) {
+				const model = typeof rec.message.model === "string" ? rec.message.model.trim() : "";
+				if (model) {
+					const provider = typeof rec.message.provider === "string" ? rec.message.provider.trim() : "";
+					modelRef = provider ? `${provider}/${model}` : model;
+				}
+			}
+		}
+	}
+
+	if (typeof header?.model === "string" && header.model.trim()) {
+		modelRef = header.model.trim();
+	}
+	if (typeof header?.thinkingLevel === "string" && header.thinkingLevel.trim()) {
+		thinkingLevel = header.thinkingLevel.trim();
+		hasExplicitThinking = true;
+	}
+
+	return {
+		...(modelRef ? { model: parseWireModelRef(modelRef) } : {}),
+		...(thinkingLevel && thinkingLevel !== "off" ? { thinkingLevel } : {}),
+		hasExplicitThinking,
+	};
+}
+
+/**
  * Project an SDK transcript (jsonl of final entries, `session` header line,
  * optional leading `title` slot line) into the session-snapshot shape.
  *
@@ -181,13 +260,16 @@ export async function snapshotFromJsonl(
 	const viewEntries = rekeyEntriesToViewSpace(entries);
 
 	const cwd = header && typeof header.cwd === "string" ? header.cwd : "";
+	const baseHeader = header ?? { type: "session" as const, id: sessionId, timestamp: "", cwd };
+	const derived = deriveHistoryModelAndThinking(records, baseHeader);
 	const state: SessionState = {
 		isStreaming: false,
 		queuedMessageCount: readPersistedMessageQueueCount(entries),
 		cwd,
 		participants: [],
+		...(derived.model ? { model: derived.model } : {}),
+		...(derived.thinkingLevel ? { thinkingLevel: derived.thinkingLevel } : {}),
 	};
-	const baseHeader = header ?? { type: "session" as const, id: sessionId, timestamp: "", cwd };
 	return {
 		header:
 			titleFromSlot && typeof (baseHeader as { title?: unknown }).title !== "string"

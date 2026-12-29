@@ -314,4 +314,141 @@ describe("readSdkNewestTimestamp", () => {
 		expect(await readSdkNewestTimestamp(file)).toBeNull();
 	});
 });
+
+describe("snapshotFromJsonl model and thinking derivation", () => {
+	test("explicit default model_change wins over assistant message and non-default roles", async () => {
+		const t0 = Date.parse("2026-11-10T10:00:00.000Z");
+		const file = writeTranscript([
+			JSON.stringify({ type: "session", id: "sess-m1", timestamp: new Date(t0).toISOString(), cwd: "C:\\proj" }),
+			JSON.stringify({
+				type: "model_change",
+				id: "m-default",
+				parentId: null,
+				timestamp: new Date(t0).toISOString(),
+				model: "agnes-global/agnes-3.0-flash",
+				role: "default",
+			}),
+			JSON.stringify({
+				type: "model_change",
+				id: "m-smol",
+				parentId: "m-default",
+				timestamp: new Date(t0 + 100).toISOString(),
+				model: "magpie/deepseek-v4.1-flash",
+				role: "smol",
+			}),
+			JSON.stringify({
+				type: "message",
+				id: "a1",
+				parentId: "m-smol",
+				timestamp: new Date(t0 + 200).toISOString(),
+				message: {
+					role: "assistant",
+					provider: "commandcode",
+					model: "deepseek-v4.1-flash",
+					content: [{ type: "text", text: "hi" }],
+					timestamp: t0 + 200,
+				},
+			}),
+		]);
+		const snap = await snapshotFromJsonl(file, "sess-m1", 0);
+		expect((snap.state as { model?: unknown }).model).toEqual({
+			provider: "agnes-global",
+			id: "agnes-3.0-flash",
+			name: "agnes-3.0-flash",
+			contextWindow: null,
+		});
+	});
+
+	test("falls back to assistant message provider/model when no default model_change exists", async () => {
+		const t0 = Date.parse("2026-11-10T10:05:00.000Z");
+		const file = writeTranscript([
+			JSON.stringify({ type: "session", id: "sess-m2", timestamp: new Date(t0).toISOString(), cwd: "C:\\proj" }),
+			JSON.stringify({
+				type: "message",
+				id: "a1",
+				parentId: null,
+				timestamp: new Date(t0 + 100).toISOString(),
+				message: {
+					role: "assistant",
+					provider: "anthropic",
+					model: "claude-sonnet-4-5",
+					content: [{ type: "text", text: "ok" }],
+					timestamp: t0 + 100,
+				},
+			}),
+		]);
+		const snap = await snapshotFromJsonl(file, "sess-m2", 0);
+		expect((snap.state as { model?: unknown }).model).toEqual({
+			provider: "anthropic",
+			id: "claude-sonnet-4-5",
+			name: "claude-sonnet-4-5",
+			contextWindow: null,
+		});
+	});
+
+	test("extracts thinkingLevel from configured auto, concrete level, and omits explicit off/null", async () => {
+		const t0 = Date.parse("2026-11-10T10:10:00.000Z");
+		const baseHeader = JSON.stringify({
+			type: "session",
+			id: "sess-t",
+			timestamp: new Date(t0).toISOString(),
+			cwd: "C:\\proj",
+		});
+		const autoSnap = await snapshotFromJsonl(
+			writeTranscript([
+				baseHeader,
+				JSON.stringify({
+					type: "thinking_level_change",
+					id: "tlc1",
+					parentId: null,
+					timestamp: new Date(t0).toISOString(),
+					thinkingLevel: "medium",
+					configured: "auto",
+				}),
+			]),
+			"sess-t",
+			0,
+		);
+		expect((autoSnap.state as { thinkingLevel?: string }).thinkingLevel).toBe("auto");
+
+		const highSnap = await snapshotFromJsonl(
+			writeTranscript([
+				baseHeader,
+				JSON.stringify({
+					type: "thinking_level_change",
+					id: "tlc1",
+					parentId: null,
+					timestamp: new Date(t0).toISOString(),
+					thinkingLevel: "high",
+				}),
+			]),
+			"sess-t",
+			0,
+		);
+		expect((highSnap.state as { thinkingLevel?: string }).thinkingLevel).toBe("high");
+
+		const offSnap = await snapshotFromJsonl(
+			writeTranscript([
+				baseHeader,
+				JSON.stringify({
+					type: "thinking_level_change",
+					id: "tlc1",
+					parentId: null,
+					timestamp: new Date(t0).toISOString(),
+					thinkingLevel: "high",
+				}),
+				JSON.stringify({
+					type: "thinking_level_change",
+					id: "tlc2",
+					parentId: "tlc1",
+					timestamp: new Date(t0 + 100).toISOString(),
+					thinkingLevel: null,
+				}),
+			]),
+			"sess-t",
+			0,
+		);
+		expect((offSnap.state as { thinkingLevel?: string }).thinkingLevel).toBeUndefined();
+	});
+});
 // probe-marker-12345

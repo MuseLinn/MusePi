@@ -15,9 +15,11 @@
 import { effectiveReserveTokens } from "@musepi/pi-agent-core/compaction";
 import { getSupportedEfforts } from "@musepi/pi-catalog/model-thinking";
 import { type ContextUsageProjection, deriveWindowStats, type SessionEntry, type WindowStats } from "@musepi/pi-wire";
+import { resolveProviderModelReference } from "../../config/model-resolver";
 import { cacheHitRate } from "../../modes/utils/cache-hit";
 import { projectCompactionThreshold } from "../../session/compaction-threshold-view";
 import { contextUsageProjectionDefinition } from "../../session/session-projections";
+import { deriveHistoryModelAndThinking } from "../jsonl-snapshot";
 import type { DaemonSessionHost } from "../session-host";
 import { estimateSnapcompactSavings } from "../session-host";
 import type { DaemonService } from "./types";
@@ -44,7 +46,10 @@ export class SessionInspectionService implements DaemonService {
 		"session.thinkingInfo": "thinkingInfo",
 	} as const;
 
-	constructor(private readonly host: Pick<DaemonSessionHost, "get" | "snapshot" | "projectionsSnapshot">) {}
+	constructor(
+		private readonly host: Pick<DaemonSessionHost, "get" | "snapshot" | "projectionsSnapshot"> &
+			Partial<Pick<DaemonSessionHost, "ensureRegistry" | "settings">>,
+	) {}
 
 	async contextUsage(params: unknown): Promise<unknown> {
 		// Live context-window usage (TUI status-line parity): the
@@ -232,26 +237,91 @@ export class SessionInspectionService implements DaemonService {
 				model?: { id?: string; provider?: string; name?: string; api?: string };
 				thinkingLevel?: string;
 			};
+			const entries = Array.isArray(snap.entries) ? (snap.entries as unknown as Record<string, unknown>[]) : [];
+			const derived = deriveHistoryModelAndThinking(entries, header);
 			const rawHeaderModel = typeof header.model === "string" && header.model.trim() ? header.model.trim() : null;
-			const slashIdx = rawHeaderModel ? rawHeaderModel.indexOf("/") : -1;
-			const resolvedModel = state.model?.id
-				? { id: state.model.id, name: state.model.name ?? state.model.id, provider: state.model.provider }
-				: rawHeaderModel
+			const rawStateModel = state.model?.id
+				? `${state.model.provider ? `${state.model.provider}/` : ""}${state.model.id}`
+				: null;
+			const rawDerivedModel = derived.model?.id
+				? `${derived.model.provider ? `${derived.model.provider}/` : ""}${derived.model.id}`
+				: null;
+			const rawModelRef = rawHeaderModel ?? rawStateModel ?? rawDerivedModel;
+			const slashIdx = rawModelRef ? rawModelRef.indexOf("/") : -1;
+			const parsedProvider = rawModelRef && slashIdx > 0 ? rawModelRef.slice(0, slashIdx) : undefined;
+			const parsedId = rawModelRef ? (slashIdx > 0 ? rawModelRef.slice(slashIdx + 1) : rawModelRef) : undefined;
+
+			const available = (await this.host.ensureRegistry?.())?.getAvailable() ?? [];
+			const catalogModel = parsedId
+				? parsedProvider
+					? resolveProviderModelReference(parsedProvider, parsedId, available)
+					: available.find(m => m.id === parsedId)
+				: undefined;
+
+			const resolvedModel = catalogModel
+				? { id: catalogModel.id, name: catalogModel.name ?? catalogModel.id, provider: catalogModel.provider }
+				: parsedId
 					? {
-							id: slashIdx >= 0 ? rawHeaderModel.slice(slashIdx + 1) : rawHeaderModel,
-							name: slashIdx >= 0 ? rawHeaderModel.slice(slashIdx + 1) : rawHeaderModel,
-							provider: slashIdx >= 0 ? rawHeaderModel.slice(0, slashIdx) : undefined,
+							id: parsedId,
+							name:
+								state.model?.id === parsedId && state.model?.provider === parsedProvider && state.model?.name
+									? state.model.name
+									: parsedId,
+							provider: parsedProvider,
 						}
 					: null;
-			const resolvedLevel = state.thinkingLevel ?? header.thinkingLevel;
+
 			let efforts: string[] = [];
-			if (state.model?.id) {
+			if (catalogModel) {
+				try {
+					efforts = getSupportedEfforts(catalogModel as never).map(e => String(e));
+				} catch {
+					efforts = [];
+				}
+			} else if (state.model?.id) {
 				try {
 					efforts = getSupportedEfforts(state.model as never).map(e => String(e));
 				} catch {
 					efforts = [];
 				}
 			}
+
+			let resolvedLevel: string | undefined;
+			const rawHeaderThinking =
+				typeof header.thinkingLevel === "string" && header.thinkingLevel.trim()
+					? header.thinkingLevel.trim()
+					: null;
+			const rawStateThinking =
+				typeof state.thinkingLevel === "string" && state.thinkingLevel.trim() ? state.thinkingLevel.trim() : null;
+			let foundTranscriptThinking = false;
+			let transcriptThinking: string | undefined;
+			for (let i = entries.length - 1; i >= 0; i--) {
+				const entry = entries[i];
+				if (entry?.type === "thinking_level_change") {
+					foundTranscriptThinking = true;
+					const configured = typeof entry.configured === "string" ? entry.configured.trim() : "";
+					const concrete = typeof entry.thinkingLevel === "string" ? entry.thinkingLevel.trim() : "";
+					const raw = configured || concrete;
+					transcriptThinking = raw && raw !== "off" ? raw : undefined;
+					break;
+				}
+			}
+
+			if (rawHeaderThinking !== null) {
+				resolvedLevel = rawHeaderThinking === "off" ? undefined : rawHeaderThinking;
+			} else if (rawStateThinking !== null) {
+				resolvedLevel = rawStateThinking === "off" ? undefined : rawStateThinking;
+			} else if (foundTranscriptThinking) {
+				resolvedLevel = transcriptThinking;
+			} else if (efforts.length > 0) {
+				const candidate =
+					catalogModel?.thinking?.defaultLevel ??
+					(this.host.settings?.()?.get as ((k: string) => unknown) | undefined)?.("defaultThinkingLevel");
+				if (typeof candidate === "string" && (candidate === "auto" || efforts.includes(candidate))) {
+					resolvedLevel = candidate;
+				}
+			}
+
 			return {
 				ceiling: undefined,
 				level: resolvedLevel,

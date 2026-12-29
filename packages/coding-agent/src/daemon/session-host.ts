@@ -162,6 +162,7 @@ import {
 	getModelMatchPreferences,
 	parseModelPattern,
 	resolveCliModel,
+	resolveProviderModelReference,
 } from "../config/model-resolver";
 import type { PromptTemplate } from "../config/prompt-templates";
 import type { Settings } from "../config/settings";
@@ -243,7 +244,7 @@ import {
 } from "../session/session-projections";
 import type { SnapcompactSavingsEstimate } from "../session/snapcompact-inline";
 import { resolvePromptInput } from "../system-prompt";
-import type { ConfiguredThinkingLevel } from "../thinking";
+import { type ConfiguredThinkingLevel, parseConfiguredThinkingLevel } from "../thinking";
 import { createBotHistoryTool } from "../tools/bot-history";
 import {
 	type BotTeamHandle,
@@ -615,7 +616,12 @@ function extractSnapshotText(content: unknown): string {
  * families preserved + view-key rekeying — one copy, two call sites).
  */
 import { readPersistedMessageQueueCount } from "../session/queued-message-store";
-import { readSdkNewestTimestamp, rekeyEntriesToViewSpace, snapshotFromJsonl } from "./jsonl-snapshot";
+import {
+	deriveHistoryModelAndThinking,
+	readSdkNewestTimestamp,
+	rekeyEntriesToViewSpace,
+	snapshotFromJsonl,
+} from "./jsonl-snapshot";
 
 export { snapshotFromJsonl };
 
@@ -7152,6 +7158,24 @@ export class DaemonSessionHost {
 			resumedLocalModel = resolved.model;
 			ensureLocalAcpApiRegistered();
 		}
+		// Apply persisted history-session model/thinking overrides (written by
+		// session.setModel / session.setThinkingLevel while inactive) on resume.
+		const persistedModelRaw = (persisted?.header as { model?: unknown } | undefined)?.model;
+		let resumedNativeModel: ReturnType<typeof discovery.modelRegistry.getAvailable>[number] | undefined;
+		if (!resumedLocalModel && typeof persistedModelRaw === "string" && persistedModelRaw.trim()) {
+			const available = discovery.modelRegistry.getAvailable();
+			const trimmed = persistedModelRaw.trim();
+			const slashIdx = trimmed.indexOf("/");
+			resumedNativeModel =
+				slashIdx > 0 && slashIdx < trimmed.length - 1
+					? resolveProviderModelReference(trimmed.slice(0, slashIdx), trimmed.slice(slashIdx + 1), available)
+					: available.find(m => m.id === trimmed);
+		}
+		const persistedThinkingRaw = (persisted?.header as { thinkingLevel?: unknown } | undefined)?.thinkingLevel;
+		const resumedThinkingLevel =
+			typeof persistedThinkingRaw === "string" && persistedThinkingRaw.trim()
+				? parseConfiguredThinkingLevel(persistedThinkingRaw.trim())
+				: undefined;
 		// The template bridge applies on resume too: a resumed ptc session
 		// keeps code-only assembly instead of falling back to identity/global.
 		const resumePresetSettings = resumeModeId ? await this.#presetSettingsFor(resumeModeId, resumeCwd) : undefined;
@@ -7211,7 +7235,12 @@ export class DaemonSessionHost {
 				...(await (persistedOwner?.kind === "bot"
 					? botSessionPromptInputs(resumeCwd, persistedOwner.id, this.agentDir(), resumedCodeModeOn)
 					: desktopSessionPromptInputs(resumeCwd))),
-				...(resumedLocalModel ? { model: resumedLocalModel } : {}),
+				...(resumedLocalModel
+					? { model: resumedLocalModel }
+					: resumedNativeModel
+						? { model: resumedNativeModel }
+						: {}),
+				...(resumedThinkingLevel !== undefined ? { thinkingLevel: resumedThinkingLevel } : {}),
 				...(projectMetadata ? { projectMetadata } : {}),
 				...(resumeModeId ? { modeId: resumeModeId } : {}),
 				presetRegistry: this.presetRegistry,
@@ -8655,7 +8684,10 @@ export class DaemonSessionHost {
 		sessionId: string,
 		patch: {
 			model?: string;
-			thinkingLevel?: string;
+			/** Optional wire metadata paired with `model` so history `state.model` stays accurate. */
+			modelMeta?: { id: string; name?: string; provider?: string; contextWindow?: number };
+			/** Explicit effort selector, or `"off"` / `null` to turn thinking off without falling back. */
+			thinkingLevel?: string | null;
 			memoryMode?: SessionMemoryMode;
 			/** Local-agent engine route (`local:<bindingId>[/<modelId>]`), or null to clear back to native. */
 			engine?: string | null;
@@ -8676,8 +8708,39 @@ export class DaemonSessionHost {
 	): boolean {
 		const persisted = this.#store.load(sessionId);
 		if (!persisted) return false;
-		const { projectMetadata, mcpServers, engine, previousNativeModel, ...rest } = patch;
+		const { projectMetadata, mcpServers, engine, previousNativeModel, thinkingLevel, model, modelMeta, ...rest } =
+			patch;
 		persisted.header = { ...persisted.header, ...rest };
+		const stateRec = (persisted.state ?? {}) as unknown as Record<string, unknown>;
+		persisted.state = stateRec as unknown as typeof persisted.state;
+		if ("model" in patch && typeof model === "string" && model.trim()) {
+			const trimmed = model.trim();
+			persisted.header.model = trimmed;
+			if (modelMeta) {
+				stateRec.model = {
+					id: modelMeta.id,
+					name: modelMeta.name ?? modelMeta.id,
+					...(modelMeta.provider ? { provider: modelMeta.provider } : {}),
+					...(modelMeta.contextWindow ? { contextWindow: modelMeta.contextWindow } : {}),
+				};
+			} else {
+				const slashIdx = trimmed.indexOf("/");
+				stateRec.model =
+					slashIdx > 0 && slashIdx < trimmed.length - 1
+						? {
+								id: trimmed.slice(slashIdx + 1),
+								name: trimmed.slice(slashIdx + 1),
+								provider: trimmed.slice(0, slashIdx),
+							}
+						: { id: trimmed, name: trimmed };
+			}
+		}
+		if ("thinkingLevel" in patch) {
+			const normalized = typeof thinkingLevel === "string" && thinkingLevel.trim() ? thinkingLevel.trim() : "off";
+			persisted.header.thinkingLevel = normalized;
+			if (normalized !== "off") stateRec.thinkingLevel = normalized;
+			else delete stateRec.thinkingLevel;
+		}
 		if (engine !== undefined) {
 			const headerRec = persisted.header as unknown as Record<string, unknown>;
 			if (engine === null) delete headerRec.engine;
@@ -8710,6 +8773,27 @@ export class DaemonSessionHost {
 			this.#partOwners.set(sessionId, { kind: patch.owner.kind, id: patch.owner.id });
 		}
 		return true;
+	}
+
+	/**
+	 * Patch a history session's header even when the session has not yet been
+	 * materialized into `#store` (e.g. CLI JSONL-only or journal-only sessions).
+	 */
+	async ensurePersistedHeaderPatch(
+		sessionId: string,
+		patch: Parameters<DaemonSessionHost["persistHeaderPatch"]>[1],
+	): Promise<boolean> {
+		if (this.persistHeaderPatch(sessionId, patch)) return true;
+		let hydrated: Static<typeof sessionSnapshot>;
+		try {
+			hydrated = await this.snapshot(sessionId);
+		} catch {
+			return false;
+		}
+		this.#store.upsert(sessionId, hydrated as unknown as Parameters<ViewStore["upsert"]>[1], null, {
+			force: true,
+		});
+		return this.persistHeaderPatch(sessionId, patch);
 	}
 
 	/**
@@ -10075,12 +10159,46 @@ export class DaemonSessionHost {
 		]);
 		const idleHistory = (
 			view: MaterializedView,
-			opts?: { seedProjections?: boolean },
+			opts?: {
+				seedProjections?: boolean;
+				persistedState?: {
+					model?: { id?: string; name?: string; provider?: string; contextWindow?: number };
+					thinkingLevel?: string;
+				};
+			},
 		): Static<typeof sessionSnapshot> => {
 			const snap = view.snapshot();
 			snap.cursor = tail;
 			snap.state.isStreaming = false;
 			snap.state.queuedMessageCount = readPersistedMessageQueueCount(snap.entries);
+			const derived = deriveHistoryModelAndThinking(
+				snap.entries as unknown as Record<string, unknown>[],
+				snap.header,
+			);
+			const persistedState = opts?.persistedState;
+			const stateRec = snap.state as unknown as Record<string, unknown>;
+			if (derived.model) {
+				const prev = persistedState?.model;
+				const sameModel =
+					prev?.id === derived.model.id && (prev.provider ?? undefined) === (derived.model.provider ?? undefined);
+				stateRec.model = sameModel
+					? {
+							...derived.model,
+							...(typeof prev?.name === "string" && prev.name ? { name: prev.name } : {}),
+							...(typeof prev?.contextWindow === "number" && prev.contextWindow > 0
+								? { contextWindow: prev.contextWindow }
+								: {}),
+						}
+					: derived.model;
+			} else if (persistedState?.model?.id) {
+				stateRec.model = persistedState.model;
+			}
+			if (derived.hasExplicitThinking) {
+				if (derived.thinkingLevel) stateRec.thinkingLevel = derived.thinkingLevel;
+				else delete stateRec.thinkingLevel;
+			} else if (persistedState?.thinkingLevel && persistedState.thinkingLevel !== "off") {
+				stateRec.thinkingLevel = persistedState.thinkingLevel;
+			}
 			// Paused state survives the archive via the sidecar: the GUI/TUI
 			// keep showing the paused badge on archived sessions.
 			snap.state.paused = archivedPause.paused;
@@ -10090,8 +10208,8 @@ export class DaemonSessionHost {
 				undefined,
 				snap.header as unknown as Record<string, unknown>,
 			);
-			(snap.state as unknown as Record<string, unknown>).engine = archivedEngine.engine;
-			(snap.state as unknown as Record<string, unknown>).localAgent = archivedEngine.localAgent;
+			stateRec.engine = archivedEngine.engine;
+			stateRec.localAgent = archivedEngine.localAgent;
 			// Archived open: fold the persisted transcript once so the client
 			// still gets a baseline before the session activates. Capacity is
 			// unknown without a live model, so the first live sample corrects it.
@@ -10126,7 +10244,13 @@ export class DaemonSessionHost {
 					);
 					if (!(await this.#sdkSupersedesCachedHistory(sessionId, newestPersistedTs, cachedStreaming))) {
 						const complete = tailed.totalEntries <= tailLimit;
-						const snap = idleHistory(view, { seedProjections: complete });
+						const snap = idleHistory(view, {
+							seedProjections: complete,
+							persistedState: tailed.snapshot.state as {
+								model?: { id?: string; name?: string; provider?: string; contextWindow?: number };
+								thinkingLevel?: string;
+							},
+						});
 						const firstKept = snap.entries[0] as { id?: unknown } | undefined;
 						return {
 							...snap,
@@ -10155,7 +10279,14 @@ export class DaemonSessionHost {
 					persisted.entries.findLast(entry => typeof entry.timestamp === "string")?.timestamp ?? null;
 				const cachedStreaming = Boolean((persisted.state as { isStreaming?: boolean } | undefined)?.isStreaming);
 				preferSdkTranscript = await this.#sdkSupersedesCachedHistory(sessionId, newestPersistedTs, cachedStreaming);
-				if (!preferSdkTranscript) return idleHistory(view);
+				if (!preferSdkTranscript) {
+					return idleHistory(view, {
+						persistedState: persisted.state as {
+							model?: { id?: string; name?: string; provider?: string; contextWindow?: number };
+							thinkingLevel?: string;
+						},
+					});
+				}
 			}
 		}
 		const journal = new AppendJournal(JOURNAL_DIR, sessionId);
@@ -10190,6 +10321,64 @@ export class DaemonSessionHost {
 		const match = await resolveResumableSession(sessionId, this.#options.cwd ?? "");
 		if (!match) throw new Error(`Unknown session: ${sessionId}`);
 		const fallback = await snapshotFromJsonl(match.session.path, sessionId, tail);
+		// Preserve explicit user-patched header overrides (e.g. session.setModel /
+		// session.setThinkingLevel) when the SDK transcript supersedes the cached
+		// view-store snapshot.
+		if (persisted?.header && typeof persisted.header === "object") {
+			const overrideKeys = [
+				"model",
+				"thinkingLevel",
+				"agentPreset",
+				"modeId",
+				"engine",
+				"previousNativeModel",
+				"projectMetadata",
+				"mcpServers",
+				"kind",
+				"owner",
+			] as const;
+			const srcHeader = persisted.header as unknown as Record<string, unknown>;
+			const dstHeader = fallback.header as unknown as Record<string, unknown>;
+			let mergedModelOrThinking = false;
+			for (const key of overrideKeys) {
+				if (key in srcHeader && srcHeader[key] !== undefined) {
+					dstHeader[key] = srcHeader[key];
+					if (key === "model" || key === "thinkingLevel") mergedModelOrThinking = true;
+				}
+			}
+			if (mergedModelOrThinking) {
+				const derived = deriveHistoryModelAndThinking(
+					fallback.entries as unknown as Record<string, unknown>[],
+					dstHeader,
+				);
+				const stateRec = fallback.state as unknown as Record<string, unknown>;
+				const persistedModel = (
+					persisted.state as
+						| { model?: { id?: string; name?: string; provider?: string; contextWindow?: number } }
+						| undefined
+				)?.model;
+				if (derived.model) {
+					const sameModel =
+						persistedModel?.id === derived.model.id &&
+						(persistedModel.provider ?? undefined) === (derived.model.provider ?? undefined);
+					stateRec.model = sameModel
+						? {
+								...derived.model,
+								...(typeof persistedModel?.name === "string" && persistedModel.name
+									? { name: persistedModel.name }
+									: {}),
+								...(typeof persistedModel?.contextWindow === "number" && persistedModel.contextWindow > 0
+									? { contextWindow: persistedModel.contextWindow }
+									: {}),
+							}
+						: derived.model;
+				}
+				if (derived.hasExplicitThinking) {
+					if (derived.thinkingLevel) stateRec.thinkingLevel = derived.thinkingLevel;
+					else delete stateRec.thinkingLevel;
+				}
+			}
+		}
 		const withHelpers = fallback as unknown as { helpers?: HelperCardPayload[] };
 		withHelpers.helpers = helpersForParent(sessionId, this.agentDir()).map(helperCardPayload);
 		const fallbackSnap = withHelpers as unknown as typeof fallback;

@@ -7386,16 +7386,27 @@ export class DaemonServer {
 						`Model ${model.id} is a ${caps.imageGen ? "image" : "video"} generation endpoint, not a chat model`,
 					);
 				}
-				if (!this.#host.persistHeaderPatch(p.sessionId, { model: `${model.provider}/${model.id}` })) {
+				if (
+					!(await this.#host.ensurePersistedHeaderPatch(p.sessionId, {
+						model: `${model.provider}/${model.id}`,
+						modelMeta: {
+							id: model.id,
+							name: model.name,
+							provider: model.provider,
+							contextWindow: model.contextWindow ?? undefined,
+						},
+					}))
+				) {
 					throw new Error(`Unknown session: ${p.sessionId}`);
 				}
 				return { ok: true, persisted: true };
 			}
 			case "session.setThinkingLevel": {
-				// Switch the session's thinking effort (minimal…max; undefined =
+				// Switch the session's thinking effort (minimal…max; undefined/off =
 				// off). Mirrors the TUI /model thinking binding.
 				const p = (params ?? {}) as { sessionId: string; thinkingLevel?: string | null };
-				const level = p.thinkingLevel ?? undefined;
+				const rawLevel = typeof p.thinkingLevel === "string" ? p.thinkingLevel.trim() : "";
+				const level = !rawLevel || rawLevel === "off" ? undefined : rawLevel;
 				if (level !== undefined && !["minimal", "low", "medium", "high", "xhigh", "max", "auto"].includes(level)) {
 					throw new Error(`Unknown thinking level: ${level}`);
 				}
@@ -7409,8 +7420,9 @@ export class DaemonServer {
 					}
 					return { ok: true };
 				}
-				// History session: persist alongside the model choice.
-				if (!this.#host.persistHeaderPatch(p.sessionId, { thinkingLevel: level })) {
+				// History session: persist `"off"` explicitly when cleared so reads do
+				// not fall back to model/global defaults.
+				if (!(await this.#host.ensurePersistedHeaderPatch(p.sessionId, { thinkingLevel: level ?? "off" }))) {
 					throw new Error(`Unknown session: ${p.sessionId}`);
 				}
 				return { ok: true, persisted: true };
