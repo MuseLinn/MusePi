@@ -45,6 +45,7 @@ import { SpeakableStream } from "./speakable";
 import { BlockAccumulator, type SpeechEnhancer } from "./speech-enhancer";
 import { createStreamingPlayer, DUCK_GAIN } from "./streaming-player";
 import { type TtsStreamHandle, ttsClient } from "./tts-client";
+import { resampleLinearPcm } from "./wav";
 
 /** Quiet time on the delta stream before the buffered partial is spoken. */
 const IDLE_FLUSH_MS = 1000;
@@ -357,7 +358,14 @@ export class Vocalizer {
 		// never loads a denied engine even if the setting still points at one.
 		const modelKey = resolveEnabledTtsModel(settings.get("tts.localModel") as string | undefined).key;
 		const voice = settings.get("tts.localVoice") || DEFAULT_TTS_VOICE;
-		const handle = ttsClient.synthesizeStream(modelKey, { voice, signal: abort.signal });
+		const rawRate = settings.get("tts.rate");
+		const speed =
+			typeof rawRate === "number" && Number.isFinite(rawRate) ? Math.min(2, Math.max(0.5, rawRate)) : undefined;
+		const handle = ttsClient.synthesizeStream(modelKey, {
+			voice,
+			...(speed !== undefined ? { speed } : {}),
+			signal: abort.signal,
+		});
 		const player = this.#createPlayer();
 		player.setGain(this.#ducked ? DUCK_GAIN : 1);
 		this.#liveAborts.add(abort);
@@ -394,17 +402,22 @@ export class Vocalizer {
 		this.#idleTimer = null;
 	}
 
-	/** Feed each synthesized segment into the player in arrival order; abort stops it. */
+	/** Feed each synthesized segment into the player in arrival order; resample if a mixed-script stream changes rate. */
 	async #play(handle: TtsStreamHandle, player: VocalizerPlayer, signal: AbortSignal): Promise<void> {
 		let started = false;
+		let streamSampleRate = 0;
 		try {
 			for await (const chunk of handle.chunks) {
 				if (signal.aborted) break;
+				const chunkRate = chunk.sampleRate > 0 ? chunk.sampleRate : streamSampleRate || 24_000;
 				if (!started) {
-					player.start(chunk.sampleRate);
+					streamSampleRate = chunkRate;
+					player.start(streamSampleRate);
 					started = true;
 				}
-				player.write(chunk.pcm);
+				const samples =
+					chunkRate !== streamSampleRate ? resampleLinearPcm(chunk.pcm, chunkRate, streamSampleRate) : chunk.pcm;
+				player.write(samples);
 			}
 			if (started && !signal.aborted) {
 				await player.end();

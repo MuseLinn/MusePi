@@ -26,6 +26,8 @@
  * session lifecycle, so this class stays trivially unit-testable.
  */
 
+import { isPredominantlyCjkText } from "./models";
+
 /** Minimum length before the very first segment may cut at a sentence boundary. */
 const FIRST_SEGMENT_MIN = 12;
 /** Buffer length past which the first segment may cut at a clause boundary instead. */
@@ -41,11 +43,15 @@ const MIN_SEGMENT = 24;
  * 280-char segment costs ~6s of synthesis — enough to drain the player dry).
  */
 const SOFT_CLAUSE_LEN = 160;
+/** CJK chars expand into ~2× more phonemes than Latin chars; tighten budgets to keep TTFA crisp. */
+const SOFT_CLAUSE_LEN_CJK = 70;
 /**
  * Hard cap per segment. Kokoro's `generate()` truncates past ~510 phoneme
  * tokens rather than splitting, so every emission path must stay well under it.
  */
 const MAX_SEGMENT = 280;
+/** CJK hard cap so Mandarin segments stay inside Kokoro's optimal 100–200 phoneme window. */
+const MAX_SEGMENT_CJK = 110;
 
 /**
  * Sentence-ending punctuation, optional closers, then whitespace. Full-width
@@ -349,11 +355,14 @@ export class SpeakableStream {
 	#extract(out: string[]): void {
 		for (;;) {
 			const buf = this.#buf;
+			const cjk = isPredominantlyCjkText(buf);
+			const softLen = cjk ? SOFT_CLAUSE_LEN_CJK : SOFT_CLAUSE_LEN;
+			const maxLen = cjk ? MAX_SEGMENT_CJK : MAX_SEGMENT;
 			const min = this.#spoke ? MIN_SEGMENT : FIRST_SEGMENT_MIN;
-			// Bounded: a sentence past MAX_SEGMENT risks Kokoro's ~510-phoneme
+			// Bounded: a sentence past maxLen risks Kokoro's ~510-phoneme
 			// truncation — fall through to clause/word cuts instead.
 			const sentence = findSentenceCut(buf, min);
-			if (sentence !== -1 && sentence <= MAX_SEGMENT) {
+			if (sentence !== -1 && sentence <= maxLen) {
 				this.#cut(sentence, out);
 				continue;
 			}
@@ -362,25 +371,26 @@ export class SpeakableStream {
 				// clause can lie far past the cap; per-char streaming would have
 				// force-cut at FIRST_FORCED_MAX long before seeing it.
 				const clause = findClauseCut(buf, FIRST_SEGMENT_MIN);
-				if (clause !== -1 && clause <= FIRST_FORCED_MAX) {
+				if (clause !== -1 && clause <= Math.min(FIRST_FORCED_MAX, maxLen)) {
 					this.#cut(clause, out);
 					continue;
 				}
-				if (buf.length >= FIRST_FORCED_MAX) {
-					this.#cut(findForcedCut(buf, FIRST_FORCED_MAX), out);
+				const forcedFirstCap = Math.min(FIRST_FORCED_MAX, maxLen);
+				if (buf.length >= forcedFirstCap) {
+					this.#cut(findForcedCut(buf, forcedFirstCap), out);
 					continue;
 				}
 			}
-			if (this.#spoke && buf.length >= SOFT_CLAUSE_LEN) {
-				const clause = findLastClauseCut(buf, MIN_SEGMENT, SOFT_CLAUSE_LEN);
+			if (this.#spoke && buf.length >= softLen) {
+				const clause = findLastClauseCut(buf, MIN_SEGMENT, softLen);
 				if (clause !== -1) {
 					this.#cut(clause, out);
 					continue;
 				}
 			}
-			if (buf.length > MAX_SEGMENT) {
-				const clause = findLastClauseCut(buf, MIN_SEGMENT, MAX_SEGMENT);
-				this.#cut(clause !== -1 ? clause : findForcedCut(buf, MAX_SEGMENT), out);
+			if (buf.length > maxLen) {
+				const clause = findLastClauseCut(buf, MIN_SEGMENT, maxLen);
+				this.#cut(clause !== -1 ? clause : findForcedCut(buf, maxLen), out);
 				continue;
 			}
 			return;

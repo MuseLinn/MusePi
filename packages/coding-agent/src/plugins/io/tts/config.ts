@@ -7,8 +7,18 @@ import { z } from "@musepi/pi-coding-agent/plugin-config";
  * parallel field table.
  */
 export interface Config {
-	"tts.localModel": "kokoro" | "melotts-zh";
+	"tts.localModel": "kokoro-zh" | "kokoro" | "melotts-zh";
 	"tts.localVoice":
+		| "zf_001"
+		| "zf_002"
+		| "zf_004"
+		| "zf_008"
+		| "zf_019"
+		| "zm_009"
+		| "zm_010"
+		| "zm_014"
+		| "af_maple"
+		| "bf_vale"
 		| "af_heart"
 		| "af_bella"
 		| "af_nicole"
@@ -28,9 +38,22 @@ export interface Config {
 }
 
 export const Config = z.object({
-	"tts.localModel": z.enum(["kokoro", "melotts-zh"]).default("kokoro").describe("选择默认的本地语音合成模型。"),
+	"tts.localModel": z
+		.enum(["kokoro-zh", "kokoro", "melotts-zh"])
+		.default("kokoro")
+		.describe("选择默认的本地语音合成模型。"),
 	"tts.localVoice": z
 		.enum([
+			"zf_001",
+			"zf_002",
+			"zf_004",
+			"zf_008",
+			"zf_019",
+			"zm_009",
+			"zm_010",
+			"zm_014",
+			"af_maple",
+			"bf_vale",
 			"af_heart",
 			"af_bella",
 			"af_nicole",

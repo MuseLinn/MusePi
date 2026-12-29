@@ -173,7 +173,9 @@ export interface DictateOptions {
 }
 
 export interface SpeakOptions {
-	/** Kokoro voice，如 af_heart（打通 voice 参数） */
+	/** Explicit local TTS model key (e.g. kokoro-zh / kokoro / melotts-zh) for tier-scoped auditions. */
+	modelKey?: string;
+	/** Kokoro / local voice id，如 zf_001 / af_heart（打通 voice 参数） */
 	voice?: string;
 	/** 语速 0.5–2.0 */
 	rate?: number;
@@ -183,6 +185,53 @@ export interface SpeakOptions {
 	enhanced?: boolean;
 	/** Session whose model registry/credentials the rewrite runs under. */
 	sessionId?: string;
+}
+
+/** Compact or legacy `tts.synthesize` wire payload. */
+export interface TtsAudioPayload {
+	audioBase64?: string | null;
+	encoding?: "pcm16le";
+	audio?: number[] | null;
+	sampleRate: number;
+	rateApplied?: boolean;
+	error?: string;
+}
+
+/** Decode either base64 PCM16LE (compact wire) or legacy float arrays into Float32 PCM. */
+export function decodeTtsAudioSamples(res: {
+	audioBase64?: string | null;
+	audio?: number[] | null;
+}): Float32Array | null {
+	if (typeof res.audioBase64 === "string" && res.audioBase64.length > 0) {
+		const binary = atob(res.audioBase64);
+		const len = binary.length;
+		const sampleCount = len >> 1;
+		if (sampleCount === 0) return null;
+		const bytes = new Uint8Array(len);
+		for (let i = 0; i < len; i += 1) bytes[i] = binary.charCodeAt(i);
+		const view = new DataView(bytes.buffer);
+		const pcm = new Float32Array(sampleCount);
+		for (let i = 0; i < sampleCount; i += 1) pcm[i] = view.getInt16(i * 2, true) / 32_768;
+		return pcm;
+	}
+	if (Array.isArray(res.audio) && res.audio.length > 0) {
+		return Float32Array.from(res.audio);
+	}
+	return null;
+}
+
+async function pcmToAudioBuffer(ctx: AudioContext, pcm: Float32Array, sampleRate: number): Promise<AudioBuffer> {
+	if (typeof ctx.createBuffer === "function") {
+		const buffer = ctx.createBuffer(1, pcm.length, sampleRate);
+		if (typeof buffer.copyToChannel === "function") {
+			buffer.copyToChannel(pcm as Float32Array<ArrayBuffer>, 0);
+		} else {
+			buffer.getChannelData(0).set(pcm);
+		}
+		return buffer;
+	}
+	const wav = pcmToWav(pcm, sampleRate);
+	return await ctx.decodeAudioData(wav.buffer as ArrayBuffer);
 }
 
 /* ── 设备枚举 ─────────────────────────────────────────────────── */
@@ -786,6 +835,10 @@ const ASCII_CLOSER_RE = /[)\]"'»”’]/;
 const ABBREVIATION_TAIL_RE = /(?:e\.g|i\.e|etc|vs|Mr|Mrs|Ms|Dr|St|No)\.$/i;
 /** Clause punctuation for the oversize-segment fallback split. */
 const CLAUSE_CHAR_RE = /[,，、;；:：]/;
+const CJK_CHAR_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af]/;
+const FIRST_CLAUSE_MIN_CHARS = 16;
+const FIRST_SEGMENT_SOFT_MAX_ZH = 60;
+const FIRST_SEGMENT_SOFT_MAX_EN = 80;
 
 /**
  * Cut sanitized text into synthesis-sized segments. Contract: every sentence
@@ -839,8 +892,26 @@ export function splitSpeakableSentences(text: string): string[] {
 	if (start < n) segments.push(text.slice(start));
 	// Oversize fallback: split at the last clause punctuation before the cap.
 	const out: string[] = [];
-	for (const segment of segments) {
-		let rest = segment.trim();
+	for (let segIdx = 0; segIdx < segments.length; segIdx += 1) {
+		let rest = segments[segIdx]!.trim();
+		// Fast time-to-first-audio: when the very first sentence is long, peel off
+		// its opening clause so playback starts quickly without waiting on the whole sentence.
+		if (segIdx === 0) {
+			const softCap = CJK_CHAR_RE.test(rest) ? FIRST_SEGMENT_SOFT_MAX_ZH : FIRST_SEGMENT_SOFT_MAX_EN;
+			if (rest.length > softCap) {
+				let firstClause = -1;
+				for (let j = FIRST_CLAUSE_MIN_CHARS; j < softCap && j < rest.length; j += 1) {
+					if (CLAUSE_CHAR_RE.test(rest[j]!)) {
+						firstClause = j + 1;
+						break;
+					}
+				}
+				if (firstClause > 0) {
+					out.push(rest.slice(0, firstClause).trimEnd());
+					rest = rest.slice(firstClause).trimStart();
+				}
+			}
+		}
 		while (rest.length > SEGMENT_MAX_CHARS) {
 			const window = rest.slice(0, SEGMENT_MAX_CHARS + 1);
 			let cut = -1;
@@ -862,12 +933,14 @@ export function splitSpeakableSentences(text: string): string[] {
 /** Shared playback graph — one AudioContext for the app's whole read-aloud. */
 let speakCtx: AudioContext | null = null;
 let speakGain: GainNode | null = null;
+let speakCtxCtor: typeof AudioContext | null = null;
 
 function speakGraph(): { ctx: AudioContext; gain: GainNode } {
-	if (!speakCtx || !speakGain) {
+	if (!speakCtx || !speakGain || speakCtxCtor !== AudioContext) {
 		speakCtx = new AudioContext();
 		speakGain = speakCtx.createGain();
 		speakGain.connect(speakCtx.destination);
+		speakCtxCtor = AudioContext;
 	}
 	return { ctx: speakCtx, gain: speakGain };
 }
@@ -933,42 +1006,54 @@ async function rewriteBlock(rpc: RpcClient, sessionId: string, block: string): P
 	}
 }
 
-/** Rewrite each block through tts.rewrite, falling back to mechanical
- *  sanitization per block when the model is unavailable, times out, fails, or
- *  judges the block unspeakable (empty string = skip the block entirely). */
-async function rewriteForSpeech(
+/** Build a bounded-concurrency ordered stream of rewritten blocks so block 0
+ *  starts synthesizing while later blocks are still rewriting. */
+function startBlockRewriteStream(
 	raw: string,
 	rpc: RpcClient,
 	sessionId: string,
 	isStopped: () => boolean,
 	mode: "raw" | "sanitize" | "summarize" = "sanitize",
-): Promise<string> {
+): { count: number; read: (index: number) => Promise<string | null> } {
 	const blocks = splitRewriteBlocks(raw);
-	if (blocks.length === 0) return sanitizeForSpeech(raw, mode);
+	if (blocks.length === 0) {
+		const single = sanitizeForSpeech(raw, mode);
+		return { count: single ? 1 : 0, read: async () => single || null };
+	}
 	const head = blocks.slice(0, REWRITE_MAX_BLOCKS);
-	const tail = blocks
-		.slice(REWRITE_MAX_BLOCKS)
-		.map(block => sanitizeForSpeech(block, mode))
-		.join(" ");
-	const out: string[] = new Array(head.length);
+	const tail = blocks.slice(REWRITE_MAX_BLOCKS).map(block => sanitizeForSpeech(block, mode));
+	const promises: Array<Promise<string | null>> = new Array(head.length);
+	const resolvers: Array<(value: string | null) => void> = new Array(head.length);
+	for (let i = 0; i < head.length; i += 1) {
+		const { promise, resolve } = Promise.withResolvers<string | null>();
+		promises[i] = promise;
+		resolvers[i] = resolve;
+	}
 	let next = 0;
 	const worker = async (): Promise<void> => {
 		while (next < head.length && !isStopped()) {
 			const i = next++;
 			const block = head[i]!;
 			const rewritten = await rewriteBlock(rpc, sessionId, block);
-			if (rewritten === "") continue;
-			out[i] = rewritten ? rewritten.trim() : sanitizeForSpeech(block, mode);
+			if (rewritten === "") resolvers[i]!(null);
+			else {
+				const text = rewritten ? rewritten.trim() : sanitizeForSpeech(block, mode);
+				resolvers[i]!(text ? sanitizeForSpeech(text, mode === "summarize" ? "sanitize" : mode) : null);
+			}
+		}
+		while (next < head.length) {
+			const i = next++;
+			resolvers[i]!(null);
 		}
 	};
-	await Promise.all(Array.from({ length: Math.min(REWRITE_MAX_CONCURRENCY, head.length) }, () => worker()));
-	// An empty result means every block was judged unspeakable (pure code or
-	// markup) — stay silent, matching the rewrite prompt's contract, instead
-	// of falling back to the mechanical placeholder text. Otherwise the
-	// content-mode setting still applies AFTER rewriting, so 精简/原文 are
-	// never silently ignored when 增强语音速写 is on.
-	const joined = [...out.filter(Boolean), tail].filter(Boolean).join(" ").trim();
-	return joined ? sanitizeForSpeech(joined, mode) : "";
+	for (let w = 0; w < Math.min(REWRITE_MAX_CONCURRENCY, head.length); w += 1) void worker();
+	return {
+		count: head.length + tail.length,
+		read: async index => {
+			if (index < head.length) return await promises[index]!;
+			return tail[index - head.length] || null;
+		},
+	};
 }
 
 export function speak(
@@ -977,90 +1062,136 @@ export function speak(
 	options?: SpeakOptions,
 	onState?: (activity: VoiceActivity) => void,
 ): () => void {
-	const clean = sanitizeForSpeech(text, options?.mode ?? "sanitize");
+	const mode = options?.mode ?? "sanitize";
+	const clean = sanitizeForSpeech(text, mode);
 	if (rpc) {
 		let stopped = false;
 		let graph: { ctx: AudioContext; gain: GainNode } | null = null;
 		let cursor = 0;
 		const liveSources = new Set<AudioBufferSourceNode>();
-		const synthesize = (
-			segmentText: string,
-		): Promise<{ audio: number[] | null; sampleRate: number; error?: string }> =>
+		const rate = options?.rate && options.rate > 0 ? options.rate : 1;
+		const synthesize = (segmentText: string): Promise<TtsAudioPayload> =>
 			rpc
-				.request<{ audio: number[] | null; sampleRate: number; error?: string }>(
+				.request<TtsAudioPayload>(
 					"tts.synthesize",
 					{
 						text: segmentText,
+						...(options?.modelKey ? { modelKey: options.modelKey } : {}),
 						...(options?.voice ? { voice: options.voice } : {}),
+						...(options?.rate && options.rate > 0 ? { rate: options.rate } : {}),
 					},
 					// First use warms the model inside the call — same class as stt.transcribe.
 					{ timeoutMs: SPEECH_RPC_TIMEOUT_MS },
 				)
 				.catch((err: unknown) => ({
 					audio: null,
+					audioBase64: null,
 					sampleRate: 0,
 					error: err instanceof Error ? err.message : String(err),
 				}));
+		const playSegment = async (res: TtsAudioPayload): Promise<boolean> => {
+			const pcm = decodeTtsAudioSamples(res);
+			if (!pcm || pcm.length === 0) {
+				onState?.({ phase: "error", message: friendlySpeakError(res?.error) });
+				return false;
+			}
+			if (!graph) {
+				graph = speakGraph();
+				cursor = graph.ctx.currentTime;
+				void graph.ctx.resume().catch(() => {});
+				onState?.({ phase: "speaking" });
+				activeTts = {
+					duck: () => {
+						if (speakGain) speakGain.gain.value = 0.25;
+					},
+					pause: () => {
+						void speakCtx?.suspend().catch(() => {});
+					},
+					resume: () => {
+						if (speakGain) speakGain.gain.value = 1;
+						void speakCtx?.resume().catch(() => {});
+					},
+				};
+			}
+			const buffer = await pcmToAudioBuffer(graph.ctx, pcm, res.sampleRate || 24_000);
+			if (stopped) return false;
+			const source = graph.ctx.createBufferSource();
+			source.buffer = buffer;
+			const playbackRate = rate !== 1 && res.rateApplied !== true ? rate : 1;
+			if (playbackRate !== 1) source.playbackRate.value = playbackRate;
+			source.connect(graph.gain);
+			source.onended = () => liveSources.delete(source);
+			liveSources.add(source);
+			const startAt = Math.max(cursor, graph.ctx.currentTime + SEGMENT_GAP_SEC);
+			source.start(startAt);
+			cursor = startAt + buffer.duration / playbackRate;
+			return true;
+		};
 		void (async (): Promise<void> => {
 			try {
-				const prepared =
-					options?.enhanced && options.sessionId
-						? await rewriteForSpeech(text, rpc, options.sessionId, () => stopped, options.mode ?? "sanitize")
-						: clean;
-				if (stopped) return;
-				const segments = splitSpeakableSentences(prepared);
-				if (segments.length === 0) {
-					// Enhanced mode intentionally stays silent when the rewrite
-					// judged every block unspeakable; that is not an error.
-					if (!options?.enhanced) onState?.({ phase: "error", message: t("settings.voiceErrorTtsEmpty") });
-					return;
-				}
-				let pending = synthesize(segments[0]!);
-				for (let i = 0; i < segments.length; i += 1) {
-					const res = await pending;
-					if (stopped) return;
-					if (!res?.audio || res.audio.length === 0) {
-						onState?.({ phase: "error", message: friendlySpeakError(res?.error) });
+				const segments: string[] = [];
+				let rewriteFailedOut = false;
+				const playQueue = async (list: string[]): Promise<boolean> => {
+					if (list.length === 0) return true;
+					let pending = synthesize(list[0]!);
+					for (let i = 0; i < list.length; i += 1) {
+						const res = await pending;
+						if (stopped) return false;
+						if (!decodeTtsAudioSamples(res)) {
+							onState?.({ phase: "error", message: friendlySpeakError(res?.error) });
+							rewriteFailedOut = true;
+							return false;
+						}
+						// Segment N+1 synthesizes while segment N plays.
+						if (i + 1 < list.length) pending = synthesize(list[i + 1]!);
+						if (!(await playSegment(res))) {
+							rewriteFailedOut = true;
+							return false;
+						}
+					}
+					return true;
+				};
+				if (options?.enhanced && options.sessionId) {
+					const stream = startBlockRewriteStream(text, rpc, options.sessionId, () => stopped, mode);
+					let emittedSentences = 0;
+					let pendingSynth: Promise<TtsAudioPayload> | null = null;
+					for (let b = 0; b < stream.count && !stopped; b += 1) {
+						const rewritten = await stream.read(b);
+						if (stopped) return;
+						if (!rewritten) continue;
+						let blockSegments = splitSpeakableSentences(rewritten);
+						if (mode === "summarize") {
+							const remaining = Math.max(0, 2 - emittedSentences);
+							if (remaining === 0) break;
+							blockSegments = blockSegments.slice(0, remaining);
+						}
+						if (blockSegments.length === 0) continue;
+						emittedSentences += blockSegments.length;
+						segments.push(...blockSegments);
+						for (let i = 0; i < blockSegments.length; i += 1) {
+							const synthPromise = pendingSynth ?? synthesize(blockSegments[i]!);
+							pendingSynth = i + 1 < blockSegments.length ? synthesize(blockSegments[i + 1]!) : null;
+							const res = await synthPromise;
+							if (stopped) return;
+							if (!(await playSegment(res))) {
+								rewriteFailedOut = true;
+								return;
+							}
+						}
+						if (mode === "summarize" && emittedSentences >= 2) break;
+					}
+					if (rewriteFailedOut) return;
+					if (segments.length === 0) return;
+				} else {
+					const list = splitSpeakableSentences(clean);
+					if (list.length === 0) {
+						onState?.({ phase: "error", message: t("settings.voiceErrorTtsEmpty") });
 						return;
 					}
-					// Segment N+1 synthesizes while segment N plays.
-					if (i + 1 < segments.length) pending = synthesize(segments[i + 1]!);
-					if (!graph) {
-						graph = speakGraph();
-						cursor = graph.ctx.currentTime;
-						void graph.ctx.resume().catch(() => {});
-						onState?.({ phase: "speaking" });
-						activeTts = {
-							duck: () => {
-								if (speakGain) speakGain.gain.value = 0.25;
-							},
-							pause: () => {
-								void speakCtx?.suspend().catch(() => {});
-							},
-							resume: () => {
-								if (speakGain) speakGain.gain.value = 1;
-								void speakCtx?.resume().catch(() => {});
-							},
-						};
-					}
-					const wav = pcmToWav(res.audio, res.sampleRate || 24_000);
-					const buffer = await graph.ctx.decodeAudioData(wav.buffer as ArrayBuffer);
-					if (stopped) return;
-					const source = graph.ctx.createBufferSource();
-					source.buffer = buffer;
-					const rate = options?.rate && options.rate > 0 ? options.rate : 1;
-					if (rate !== 1) source.playbackRate.value = rate;
-					source.connect(graph.gain);
-					source.onended = () => liveSources.delete(source);
-					liveSources.add(source);
-					const startAt = Math.max(cursor, graph.ctx.currentTime + SEGMENT_GAP_SEC);
-					source.start(startAt);
-					cursor = startAt + buffer.duration / rate;
+					if (!(await playQueue(list))) return;
 				}
 				// Drain: wait until the last scheduled sample has played out.
-				// `graph` is non-null whenever a segment played (segments.length
-				// > 0 guarantees at least one loop iteration).
-				const played = graph;
+				const played = graph as { ctx: AudioContext; gain: GainNode } | null;
 				if (played) {
 					const drainMs = Math.max(0, (cursor - played.ctx.currentTime) * 1000) + 80;
 					await new Promise<void>(resolve => setTimeout(resolve, drainMs));
@@ -1173,7 +1304,15 @@ export function createIncrementalSpeaker(
 	const queue: string[] = [];
 	let graph: { ctx: AudioContext; gain: GainNode } | null = null;
 	let cursor = 0;
+	let idleTimer: ReturnType<typeof setTimeout> | null = null;
 	const liveSources = new Set<AudioBufferSourceNode>();
+	const clearIdleTimer = (): void => {
+		if (idleTimer !== null) {
+			clearTimeout(idleTimer);
+			idleTimer = null;
+		}
+	};
+	const rate = options.rate && options.rate > 0 ? options.rate : 1;
 
 	const reportDone = (): void => {
 		if (stopped || !finished || draining || queue.length > 0 || carry || doneReported) return;
@@ -1193,19 +1332,32 @@ export function createIncrementalSpeaker(
 		return sanitizeForSpeech(rewritten, mode);
 	};
 
-	const synthesizeAndPlay = async (text: string): Promise<boolean> => {
-		let res: { audio: number[] | null; sampleRate: number; error?: string };
+	const requestSynth = async (text: string): Promise<TtsAudioPayload> => {
 		try {
-			res = await rpc.request<{ audio: number[] | null; sampleRate: number; error?: string }>(
+			return await rpc.request<TtsAudioPayload>(
 				"tts.synthesize",
-				{ text, ...(options.voice ? { voice: options.voice } : {}) },
+				{
+					text,
+					...(options.modelKey ? { modelKey: options.modelKey } : {}),
+					...(options.voice ? { voice: options.voice } : {}),
+					...(options.rate && options.rate > 0 ? { rate: options.rate } : {}),
+				},
 				{ timeoutMs: SPEECH_RPC_TIMEOUT_MS },
 			);
 		} catch (err) {
-			res = { audio: null, sampleRate: 0, error: err instanceof Error ? err.message : String(err) };
+			return {
+				audio: null,
+				audioBase64: null,
+				sampleRate: 0,
+				error: err instanceof Error ? err.message : String(err),
+			};
 		}
+	};
+
+	const scheduleAudio = async (res: TtsAudioPayload): Promise<boolean> => {
 		if (stopped) return false;
-		if (!res?.audio || res.audio.length === 0) {
+		const pcm = decodeTtsAudioSamples(res);
+		if (!pcm || pcm.length === 0) {
 			// A dead backend must not emit one error toast per remaining sentence.
 			if (!errored) {
 				errored = true;
@@ -1231,19 +1383,18 @@ export function createIncrementalSpeaker(
 			};
 			ownsActive = true;
 		}
-		const wav = pcmToWav(res.audio, res.sampleRate || 24_000);
-		const buffer = await graph.ctx.decodeAudioData(wav.buffer as ArrayBuffer);
+		const buffer = await pcmToAudioBuffer(graph.ctx, pcm, res.sampleRate || 24_000);
 		if (stopped) return false;
 		const source = graph.ctx.createBufferSource();
 		source.buffer = buffer;
-		const rate = options.rate && options.rate > 0 ? options.rate : 1;
-		if (rate !== 1) source.playbackRate.value = rate;
+		const playbackRate = rate !== 1 && res.rateApplied !== true ? rate : 1;
+		if (playbackRate !== 1) source.playbackRate.value = playbackRate;
 		source.connect(graph.gain);
 		source.onended = () => liveSources.delete(source);
 		liveSources.add(source);
 		const startAt = Math.max(cursor, graph.ctx.currentTime + SEGMENT_GAP_SEC);
 		source.start(startAt);
-		cursor = startAt + buffer.duration / rate;
+		cursor = startAt + buffer.duration / playbackRate;
 		if (!started) {
 			started = true;
 			onState?.({ phase: "speaking" });
@@ -1251,20 +1402,50 @@ export function createIncrementalSpeaker(
 		return true;
 	};
 
+	const prepareAndSynth = async (segment: string): Promise<TtsAudioPayload | null> => {
+		const text = await prepare(segment);
+		if (stopped || !text.trim()) return null;
+		return await requestSynth(text);
+	};
+
 	const drain = (): void => {
 		if (draining) return;
 		draining = true;
 		void (async (): Promise<void> => {
 			try {
-				while (!stopped && queue.length > 0) {
-					const segment = queue.shift()!;
-					const text = await prepare(segment);
-					if (stopped) return;
-					if (!text.trim()) continue;
+				let pending: Promise<TtsAudioPayload | null> | null = null;
+				while (!stopped && (pending !== null || queue.length > 0)) {
+					const currentPromise = pending ?? prepareAndSynth(queue.shift()!);
+					pending = null;
+					let res: TtsAudioPayload | null;
 					try {
+						res = await currentPromise;
+					} catch (err) {
+						if (!errored) {
+							errored = true;
+							onState?.({
+								phase: "error",
+								message: friendlySpeakError(err instanceof Error ? err.message : String(err)),
+							});
+						}
+						return;
+					}
+					if (stopped) return;
+					if (res === null) continue;
+					if (!decodeTtsAudioSamples(res)) {
 						// A failed synthesis means the backend is gone; stop
 						// queueing RPCs for the rest of the reply.
-						if (!(await synthesizeAndPlay(text))) return;
+						if (!errored) {
+							errored = true;
+							onState?.({ phase: "error", message: friendlySpeakError(res?.error) });
+						}
+						return;
+					}
+					// Prefetch segment N+1 only AFTER segment N succeeds so a dead
+					// backend stops after one failed synthesis request.
+					if (queue.length > 0 && !stopped) pending = prepareAndSynth(queue.shift()!);
+					try {
+						if (!(await scheduleAudio(res))) return;
 					} catch (err) {
 						if (!errored) {
 							errored = true;
@@ -1286,10 +1467,24 @@ export function createIncrementalSpeaker(
 		queue.push(segment);
 		drain();
 	};
+	const armIdleFlush = (): void => {
+		clearIdleTimer();
+		idleTimer = setTimeout(() => {
+			idleTimer = null;
+			if (stopped || finished || !carry.trim()) return;
+			if (unclosedFenceStart(carry) !== null) return;
+			const trimmed = carry.trim();
+			if (CLAUSE_CHAR_RE.test(trimmed) || trimmed.length >= 24) {
+				carry = "";
+				enqueue(trimmed);
+			}
+		}, 1_200);
+	};
 
 	const controller: IncrementalSpeaker = {
 		feed(fullText) {
 			if (stopped || finished) return;
+			clearIdleTimer();
 			// Prefix check tolerates a snapshot that re-sends the same text; a
 			// changed prefix means the caller handed us a different reply and
 			// the ChatView key guard should have rebuilt the controller.
@@ -1308,9 +1503,11 @@ export function createIncrementalSpeaker(
 			const complete = ended ? segments : segments.slice(0, -1);
 			carry = (ended ? "" : (segments.at(-1) ?? "")) + (fenceStart === null ? "" : pending.slice(fenceStart));
 			for (const segment of complete) enqueue(segment);
+			if (carry.trim()) armIdleFlush();
 		},
 		finish() {
 			if (stopped || finished) return;
+			clearIdleTimer();
 			finished = true;
 			if (carry.trim()) {
 				const tail = carry;
@@ -1321,6 +1518,7 @@ export function createIncrementalSpeaker(
 		},
 		stop() {
 			if (stopped) return;
+			clearIdleTimer();
 			stopped = true;
 			finished = true;
 			queue.length = 0;
@@ -1396,7 +1594,7 @@ export function evaluateSubmitTrigger(
 export function sanitizeForSpeech(text: string, mode: "raw" | "sanitize" | "summarize"): string {
 	const codeBlock = t("settings.speechPlaceholderCodeBlock");
 	let s = text.replace(/```[\s\S]*?(?:```|$)/g, ` ${codeBlock} `).replace(/~~~[\s\S]*?(?:~~~|$)/g, ` ${codeBlock} `);
-	if (mode === "raw") return s.replace(/\s+/g, " ").trim().slice(0, 600);
+	if (mode === "raw") return s.replace(/\s+/g, " ").trim().slice(0, 20_000);
 	s = s
 		.split("\n")
 		.map(line => {
@@ -1446,7 +1644,7 @@ export function sanitizeForSpeech(text: string, mode: "raw" | "sanitize" | "summ
 		const sentences = s.match(/[^。！？.!?]+[。！？.!?]?/g) ?? [s];
 		s = sentences.slice(0, 2).join("") + (sentences.length > 2 ? "…" : "");
 	}
-	return s.slice(0, 600);
+	return s.slice(0, 20_000);
 }
 
 /* ── Web Speech 兜底 ──────────────────────────────────────────── */
@@ -1501,7 +1699,7 @@ function webSpeechFallback(
 }
 
 /* ── PCM → WAV ────────────────────────────────────────────────── */
-function pcmToWav(pcm: number[], sampleRate: number): Uint8Array {
+function pcmToWav(pcm: ArrayLike<number>, sampleRate: number): Uint8Array {
 	const n = pcm.length;
 	const buf = new ArrayBuffer(44 + n * 2);
 	const view = new DataView(buf);

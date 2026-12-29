@@ -7,6 +7,7 @@
 			"restart": "session",
 			"default": "kokoro",
 			"options": [
+				"kokoro-zh",
 				"kokoro",
 				"melotts-zh"
 			],
@@ -19,6 +20,16 @@
 			"restart": "session",
 			"default": "af_heart",
 			"options": [
+				"zf_001",
+				"zf_002",
+				"zf_004",
+				"zf_008",
+				"zf_019",
+				"zm_009",
+				"zm_010",
+				"zm_014",
+				"af_maple",
+				"bf_vale",
 				"af_heart",
 				"af_bella",
 				"af_nicole",

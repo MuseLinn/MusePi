@@ -6830,7 +6830,7 @@ export const SETTINGS_SCHEMA = {
 			group: "Speech",
 			label: "Local TTS Model",
 			description:
-				"On-device neural TTS model (Kokoro-82M English-first, MeloTTS 中文 for Mandarin/mixed zh-en) used by the local TTS backend",
+				"On-device neural TTS model (Kokoro-82M v1.1 Chinese multi-voice, Kokoro-82M English-first, or legacy MeloTTS 中文) used by the local TTS backend",
 			options: TTS_LOCAL_MODEL_OPTIONS,
 			condition: "ttsPluginEnabled",
 		},
@@ -6844,7 +6844,7 @@ export const SETTINGS_SCHEMA = {
 			group: "Speech",
 			label: "Local TTS Voice",
 			description:
-				"Voice used by the local TTS backend — the voice picker under each tier in Settings → Voice writes this (Kokoro multi-voice, MeloTTS-zh single ZH voice)",
+				"Voice used by the local TTS backend — the voice picker under each tier in Settings → Voice writes this (Kokoro v1.1-zh 10 curated voices, Kokoro EN 12 voices, MeloTTS-zh single ZH voice)",
 			options: TTS_LOCAL_VOICE_OPTIONS,
 			condition: "ttsPluginEnabled",
 		},
@@ -6868,7 +6868,7 @@ export const SETTINGS_SCHEMA = {
 			tab: "voice",
 			group: "Speech",
 			label: "Speech rate (0.5–2)",
-			description: "Playback rate for local TTS — 0.8× is common for reading aloud.",
+			description: "Pitch-preserving native speech rate for local TTS (0.5×–2.0×).",
 			condition: "ttsPluginEnabled",
 			min: 0.5,
 			max: 2,

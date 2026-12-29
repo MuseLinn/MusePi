@@ -5,6 +5,7 @@ import * as path from "node:path";
 import { getTtsLocalModelSpec, sherpaTtsRequiredFiles } from "./models";
 import type { TtsTransport, TtsWorkerInbound, TtsWorkerOutbound } from "./tts-protocol";
 import { ensureSherpaTtsFiles, startTtsWorker } from "./tts-worker";
+import { encodePcm16Base64, resampleLinearPcm } from "./wav";
 
 function createTransport(sent: TtsWorkerOutbound[] = []): TtsTransport {
 	return {
@@ -63,17 +64,83 @@ describe("sherpa TTS file downloads", () => {
 				},
 			});
 			const required = sherpaTtsRequiredFiles(spec);
-			expect(downloaded).toEqual(required);
+			expect([...downloaded].sort()).toEqual([...required].sort());
 			for (const filename of required) {
 				const dest = path.join(cacheDir, ...spec.repo.split("/"), ...filename.split("/"));
 				expect((await fs.stat(dest)).size).toBeGreaterThan(0);
 			}
 			expect(files.ruleFsts?.split(",")).toEqual(
-				spec.ruleFsts?.map(filename => path.join(cacheDir, spec.repo, filename)),
+				spec.ruleFsts?.map(filename => path.join(cacheDir, ...spec.repo.split("/"), filename)),
 			);
 		} finally {
 			await fs.rm(cacheDir, { recursive: true, force: true });
 		}
+	});
+
+	it("downloads kokoro-zh files with bounded parallelism, comma-joined lexicons, and aggregated progress", async () => {
+		const spec = getTtsLocalModelSpec("kokoro-zh");
+		if (spec?.engine !== "sherpa" || spec.modelType !== "kokoro") {
+			throw new Error("expected the Kokoro-zh sherpa manifest");
+		}
+		const cacheDir = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-tts-kokoro-zh-"));
+		const sent: TtsWorkerOutbound[] = [];
+		const downloaded: string[] = [];
+		let active = 0;
+		let maxActive = 0;
+		try {
+			const files = await ensureSherpaTtsFiles(spec, "kokoro-zh", createTransport(sent), "kz1", {
+				cacheDir,
+				concurrency: 3,
+				downloadFile: async (_repo, filename, dest, _key, _transport, _reqId, onBytes) => {
+					active += 1;
+					maxActive = Math.max(maxActive, active);
+					downloaded.push(filename);
+					await Bun.sleep(5);
+					await Bun.write(dest, filename);
+					onBytes?.(100, 100);
+					active -= 1;
+				},
+			});
+			const required = sherpaTtsRequiredFiles(spec);
+			expect([...downloaded].sort()).toEqual([...required].sort());
+			expect(maxActive).toBeGreaterThan(1);
+			expect(maxActive).toBeLessThanOrEqual(3);
+			expect(files.voices).toBe(path.join(cacheDir, ...spec.repo.split("/"), "voices.bin"));
+			expect(files.lexicon.split(",")).toEqual([
+				path.join(cacheDir, ...spec.repo.split("/"), "lexicon-us-en.txt"),
+				path.join(cacheDir, ...spec.repo.split("/"), "lexicon-zh.txt"),
+			]);
+			const progressEvents = sent.filter(m => m.type === "progress");
+			expect(progressEvents.length).toBe(required.length);
+			const last = progressEvents.at(-1);
+			if (last?.type === "progress") {
+				expect(last.event.loaded).toBe(required.length * 100);
+				expect(last.event.total).toBe(required.length * 100);
+			}
+		} finally {
+			await fs.rm(cacheDir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("wav helpers", () => {
+	it("encodes Float32 PCM as clamped little-endian PCM16 base64", () => {
+		const b64 = encodePcm16Base64(new Float32Array([0, 1, -1, 2, -2]));
+		const buf = Buffer.from(b64, "base64");
+		expect(buf.byteLength).toBe(10);
+		expect(buf.readInt16LE(0)).toBe(0);
+		expect(buf.readInt16LE(2)).toBe(32_767);
+		expect(buf.readInt16LE(4)).toBe(-32_768);
+		expect(buf.readInt16LE(6)).toBe(32_767);
+		expect(buf.readInt16LE(8)).toBe(-32_768);
+	});
+
+	it("resamples mono PCM between 24 kHz and 44.1 kHz", () => {
+		const src = new Float32Array(240).fill(0.5);
+		expect(resampleLinearPcm(src, 24_000, 24_000)).toBe(src);
+		const up = resampleLinearPcm(src, 24_000, 44_100);
+		expect(up.length).toBe(441);
+		expect(Math.abs(up[100]! - 0.5)).toBeLessThan(1e-5);
 	});
 });
 

@@ -863,7 +863,19 @@ export interface TtsModelRow {
 	 * chosen id to `tts.localVoice`; shells must not invent ids. Optional so
 	 * older daemons/peers keep interoping (absence → no voice sub-list).
 	 */
-	voices?: { id: string; label: string }[];
+	voices?: { id: string; label: string; gender?: "female" | "male"; lang?: "zh" | "en" }[];
+}
+
+/** `tts.synthesize` payload: compact base64 PCM16LE mono audio (~8× smaller
+ *  than JSON floats) with legacy `audio` float-array fallback. */
+export interface TtsSynthesizeResponse {
+	audioBase64?: string | null;
+	encoding?: "pcm16le";
+	audio?: number[] | null;
+	sampleRate: number;
+	/** True when the daemon applied the requested speech rate natively (pitch-preserved). */
+	rateApplied?: boolean;
+	error?: string;
 }
 
 /** `tts.modelStatus` payload. `downloads` lists model keys mid-fetch so a

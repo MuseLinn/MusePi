@@ -263,8 +263,8 @@ describe("entry components", () => {
 		await service.setComponentEnabled({ id: "tts", component: "melotts-zh", enabled: false });
 		expect(enabledSttModels().map(model => model.key)).toEqual(["parakeet", "sensevoice"]);
 		expect(resolveEnabledSttModel("balanced").key).toBe("parakeet");
-		expect(enabledTtsModels().map(model => model.key)).toEqual(["kokoro"]);
-		expect(resolveEnabledTtsModel("melotts-zh").key).toBe("kokoro");
+		expect(enabledTtsModels().map(model => model.key)).toEqual(["kokoro-zh", "kokoro"]);
+		expect(resolveEnabledTtsModel("melotts-zh").key).toBe("kokoro-zh");
 
 		await service.setComponentEnabled({ id: "stt", component: "whisper", enabled: true });
 		await service.setComponentEnabled({ id: "tts", component: "melotts-zh", enabled: true });

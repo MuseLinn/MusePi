@@ -115,6 +115,45 @@ export function decodeWav(bytes: Uint8Array): { pcm: Float32Array; sampleRate: n
 	return { pcm, sampleRate };
 }
 
+/**
+ * Quantize mono Float32 PCM (`[-1, 1]`) to little-endian signed 16-bit PCM
+ * and return base64 (~8–9× smaller than a JSON float array over RPC).
+ */
+export function encodePcm16Base64(samples: Float32Array): string {
+	const bytes = new Uint8Array(samples.length * 2);
+	const view = new DataView(bytes.buffer);
+	for (let i = 0; i < samples.length; i += 1) {
+		const sample = samples[i]!;
+		const clamped = sample > 1 ? 1 : sample < -1 ? -1 : sample;
+		const quantized =
+			clamped < 0
+				? Math.max(INT16_MIN, Math.round(clamped * -INT16_MIN))
+				: Math.min(INT16_MAX, Math.round(clamped * INT16_MAX));
+		view.setInt16(i * 2, quantized, true);
+	}
+	return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
+}
+
+/**
+ * Linear-interpolation resampler for mono Float32 PCM streams (e.g. when a
+ * streaming session switches between 24 kHz Kokoro and 44.1 kHz MeloTTS).
+ */
+export function resampleLinearPcm(input: Float32Array, fromRate: number, toRate: number): Float32Array {
+	if (input.length === 0 || fromRate <= 0 || toRate <= 0 || fromRate === toRate) return input;
+	const ratio = fromRate / toRate;
+	const outLen = Math.max(1, Math.round(input.length / ratio));
+	const out = new Float32Array(outLen);
+	const last = input.length - 1;
+	for (let i = 0; i < outLen; i += 1) {
+		const pos = i * ratio;
+		const left = Math.min(last, Math.floor(pos));
+		const right = Math.min(last, left + 1);
+		const frac = pos - left;
+		out[i] = input[left]! * (1 - frac) + input[right]! * frac;
+	}
+	return out;
+}
+
 function writeAscii(view: DataView, offset: number, text: string): void {
 	for (let i = 0; i < text.length; i += 1) view.setUint8(offset + i, text.charCodeAt(i));
 }

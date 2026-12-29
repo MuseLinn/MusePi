@@ -56,21 +56,35 @@ export interface SherpaOfflineRecognizer {
 	decodeAsync(stream: SherpaOfflineStream): Promise<SherpaOfflineResult>;
 }
 
-/** Config for a sherpa-onnx offline VITS TTS model (e.g. MeloTTS-zh). */
+/** Config for a sherpa-onnx offline Kokoro TTS model (e.g. kokoro-int8-multi-lang-v1_1). */
+export interface SherpaOfflineTtsKokoroConfig {
+	model: string;
+	voices: string;
+	tokens: string;
+	lexicon?: string;
+	dataDir?: string;
+	lengthScale?: number;
+	lang?: string;
+}
+
+/** Config for a sherpa-onnx offline TTS model (`vits` or `kokoro`). */
 export interface SherpaOfflineTtsConfig {
 	model: {
-		vits: {
+		vits?: {
 			model: string;
 			tokens: string;
 			lexicon: string;
 			/** MeloTTS needs no external dict dir — built-in word segmentation. */
 			dictDir?: string;
 		};
+		kokoro?: SherpaOfflineTtsKokoroConfig;
 		numThreads: number;
 		provider: string;
 		debug: number;
 	};
 	maxNumSentences: number;
+	ruleFsts?: string;
+	silenceScale?: number;
 }
 
 /** Synthesized audio returned by `OfflineTts.generate`. */

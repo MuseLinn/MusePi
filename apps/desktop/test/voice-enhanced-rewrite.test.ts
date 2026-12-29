@@ -123,4 +123,28 @@ describe("speak() enhanced path", () => {
 		// 精简（前两句）still applies after the model rewrite.
 		expect(spoken).not.toContain("第三句");
 	});
+
+	it("starts synthesizing block 0 before block 1 rewrite finishes (pipelined)", async () => {
+		const block1Gate = Promise.withResolvers<{ text: string | null }>();
+		const fake = new FakeRpc();
+		const events: string[] = [];
+		const origRequest = fake.request.bind(fake);
+		fake.request = <T>(method: string, params?: unknown): Promise<T> => {
+			if (method === "tts.rewrite") {
+				const text = String((params as { text: string }).text);
+				events.push(`rewrite:${text}`);
+				fake.calls.push({ method, params: params as Record<string, unknown> });
+				if (text === "第二段。") return block1Gate.promise as Promise<T>;
+				return Promise.resolve({ text: "第一段改写。" } as T);
+			}
+			events.push(`synth:${String((params as { text: string }).text)}`);
+			return origRequest(method, params);
+		};
+		const stop = speak("第一段。\n\n第二段。", asRpc(fake), { enhanced: true, sessionId: "session-1" });
+		await tick();
+		expect(events).toContain("synth:第一段改写。");
+		block1Gate.resolve({ text: "第二段改写。" });
+		await tick();
+		stop();
+	});
 });

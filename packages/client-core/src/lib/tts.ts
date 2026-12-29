@@ -18,6 +18,7 @@ import { useSyncExternalStore } from "react";
 import type { SessionClient } from "./client";
 import { haptic } from "./haptics";
 import { nativeVoiceSupport, speakNative } from "./native-voice";
+import { decodeTtsAudioSamples, type TtsAudioPayload } from "./voice";
 
 export type TtsEngine = "auto" | "daemon" | "native";
 export type SttLang = "" | "zh-CN" | "en-US";
@@ -51,8 +52,8 @@ const PROGRESS_TICK_MS = 250;
 const TTS_TIMEOUT_MS = 20_000;
 /** Native speechSynthesis reports no duration — elapsed-only one-second ticks. */
 const NATIVE_TICK_MS = 1_000;
-/** Bound the RPC payload: Kokoro PCM over JSON is ~100KB per spoken second. */
-const MAX_SPEAK_CHARS = 1200;
+/** Bound the RPC payload for single-shot mobile read-aloud. */
+const MAX_SPEAK_CHARS = 6_000;
 const AUTO_READ_KEY = "omp.collab.tts.autoRead";
 const ENGINE_KEY = "omp.collab.tts.engine";
 const VOICE_KEY = "omp.collab.tts.voice";
@@ -195,14 +196,23 @@ export class TtsController {
 			return;
 		}
 		withTimeout(
-			this.#client.rpc<{ audio: number[]; sampleRate: number }>("tts.synthesize", {
+			this.#client.rpc<TtsAudioPayload>("tts.synthesize", {
 				text: clean,
 				...(voice ? { voice } : {}),
+				...(rate !== 1 ? { rate } : {}),
 			}),
 		)
 			.then(res => {
 				if (gen !== this.#gen) return;
-				this.#play(Float32Array.from(res?.audio ?? []), res?.sampleRate || 24_000, gen, messageId ?? null, rate);
+				const pcm = decodeTtsAudioSamples(res);
+				const playbackRate = rate !== 1 && res?.rateApplied !== true ? rate : 1;
+				this.#play(
+					(pcm ?? new Float32Array(0)) as Float32Array<ArrayBuffer>,
+					res?.sampleRate || 24_000,
+					gen,
+					messageId ?? null,
+					playbackRate,
+				);
 			})
 			.catch((err: unknown) => {
 				if (gen !== this.#gen) return;

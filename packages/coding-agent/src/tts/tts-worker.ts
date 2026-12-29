@@ -25,11 +25,13 @@ import { resolveTinyModelDtypeOverride, type TinyModelDtype } from "../tiny/dtyp
 import { fetchHubFile, preferredHubOrigin } from "../tiny/hub-mirrors";
 import {
 	getTtsLocalModelSpec,
+	hasCjkText,
 	type KokoroTtsLocalModelSpec,
 	resolveSherpaSpeakerId,
 	resolveTtsModelForText,
 	resolveTtsVoice,
 	type SherpaTtsLocalModelSpec,
+	sherpaTtsRequiredFiles,
 	type TtsLocalModelKey,
 	type TtsLocalModelSpec,
 } from "./models";
@@ -46,6 +48,7 @@ const TTS_TASK = "text-to-speech";
 // Coalesce sherpa-onnx raw-file download progress so streaming a multi-hundred-MB
 // model file doesn't flood the IPC channel with one event per chunk.
 const PROGRESS_EMIT_BYTES = 4_000_000;
+const SHERPA_DOWNLOAD_CONCURRENCY = 4;
 // kokoro-js is NEVER a dependency of the main tree: its transformers@3.8.1 +
 // onnxruntime-node@1.21 graph must not pollute it (1.21 segfaults Bun on session
 // creation). It is lazily `bun install`ed into a side runtime dir on first use,
@@ -60,7 +63,7 @@ type KokoroDevice = "cpu" | "wasm" | "webgpu";
 
 /** A loaded Kokoro voice synthesizer (subset of `kokoro-js`'s `KokoroTTS`). */
 interface KokoroTtsInstance {
-	generate(text: string, options: { voice: string }): Promise<RawAudio>;
+	generate(text: string, options: { voice: string; speed?: number }): Promise<RawAudio>;
 }
 
 /** `KokoroTTS` static surface used to load a model from the Hugging Face Hub. */
@@ -118,6 +121,7 @@ const sherpaRuntime = new MemoizedRuntime<SherpaRuntime>();
 interface StreamSession {
 	modelKey: TtsLocalModelKey;
 	voice: string | undefined;
+	speed: number | undefined;
 	/** Speakable segments awaiting synthesis, in arrival order. */
 	queue: string[];
 	/** Resolves the run loop's idle wait when a push/end/cancel arrives. */
@@ -281,6 +285,7 @@ async function downloadSherpaTtsFile(
 	modelKey: TtsLocalModelKey,
 	transport: TtsTransport,
 	requestId: string,
+	onBytes?: (loaded: number, total: number) => void,
 ): Promise<void> {
 	const url = `${repo}/resolve/main/${filename}`;
 	const response = await fetchHubFile(url, { redirect: "follow" });
@@ -307,43 +312,52 @@ async function downloadSherpaTtsFile(
 			loaded += value.byteLength;
 			if (loaded - lastEmitted >= PROGRESS_EMIT_BYTES || (total > 0 && loaded >= total)) {
 				lastEmitted = loaded;
-				transport.send({
-					type: "progress",
-					id: requestId,
-					event: {
-						modelKey,
-						status: "progress",
-						name: `${repo}/${filename}`,
-						file: filename,
-						loaded,
-						total: total || loaded,
-					},
-				});
+				if (onBytes) {
+					onBytes(loaded, total || loaded);
+				} else {
+					transport.send({
+						type: "progress",
+						id: requestId,
+						event: {
+							modelKey,
+							status: "progress",
+							name: `${repo}/${filename}`,
+							file: filename,
+							loaded,
+							total: total || loaded,
+						},
+					});
+				}
 			}
 		}
 	} finally {
 		await handle.close();
 	}
+	if (onBytes) onBytes(loaded, total || loaded);
 	await fs.rename(part, dest);
 }
 
 interface EnsureSherpaTtsFilesOptions {
 	cacheDir?: string;
 	downloadFile?: typeof downloadSherpaTtsFile;
+	concurrency?: number;
+}
+
+export interface ResolvedSherpaTtsFiles {
+	model: string;
+	tokens: string;
+	lexicon: string;
+	voices?: string;
+	dictDir?: string;
+	dataDir?: string;
+	ruleFsts?: string;
 }
 
 /**
- * Ensure all sherpa-onnx TTS files for a tier (flat `model`/`tokens`/`lexicon`
- * plus, when declared, the jieba dict dir and the rule FSTs) are present in the
- * cache, downloading any missing, and return their absolute paths in
- * OfflineTtsConfig shape.
- *
- * @param spec Sherpa model file manifest.
- * @param modelKey Model tier used in progress events.
- * @param transport Worker event transport.
- * @param requestId Request used in progress events.
- * @param options Optional cache and downloader overrides for isolated tests.
- * @returns Absolute paths required by `OfflineTts.createAsync`.
+ * Ensure all sherpa-onnx TTS files for a tier (`vits` or `kokoro`) are present
+ * in the cache, downloading missing files with bounded parallelism and
+ * aggregated byte progress, and return their absolute paths in OfflineTtsConfig
+ * shape.
  */
 export async function ensureSherpaTtsFiles(
 	spec: SherpaTtsLocalModelSpec,
@@ -351,48 +365,80 @@ export async function ensureSherpaTtsFiles(
 	transport: TtsTransport,
 	requestId: string,
 	options: EnsureSherpaTtsFilesOptions = {},
-): Promise<{ model: string; tokens: string; lexicon: string; dictDir?: string; ruleFsts?: string }> {
-	const dir = path.join(options.cacheDir ?? getTinyModelsCacheDir(), spec.repo);
+): Promise<ResolvedSherpaTtsFiles> {
+	const dir = path.join(options.cacheDir ?? getTinyModelsCacheDir(), ...spec.repo.split("/"));
 	const downloadFile = options.downloadFile ?? downloadSherpaTtsFile;
+	const required = sherpaTtsRequiredFiles(spec);
+	const missing: { filename: string; dest: string }[] = [];
+
 	await fs.mkdir(dir, { recursive: true });
-	const resolved: Record<string, string> = {};
-	for (const role in spec.files) {
-		const key = role as keyof typeof spec.files;
-		const filename = spec.files[key];
-		const dest = path.join(dir, filename);
+	for (const filename of required) {
+		const dest = path.join(dir, ...filename.split("/"));
 		const present = await fs
 			.stat(dest)
 			.then(stats => stats.size > 0)
 			.catch(() => false);
-		if (!present) await downloadFile(spec.repo, filename, dest, modelKey, transport, requestId);
-		resolved[key] = dest;
+		if (!present) missing.push({ filename, dest });
 	}
-	let dictDir: string | undefined;
-	if (spec.dict) {
-		dictDir = path.join(dir, spec.dict.dir);
-		await fs.mkdir(dictDir, { recursive: true });
-		for (const filename of spec.dict.files) {
-			const dest = path.join(dictDir, filename);
-			const present = await fs
-				.stat(dest)
-				.then(stats => stats.size > 0)
-				.catch(() => false);
-			if (!present)
-				await downloadFile(spec.repo, `${spec.dict.dir}/${filename}`, dest, modelKey, transport, requestId);
-		}
+
+	if (missing.length > 0) {
+		const fileProgress = new Map<string, { loaded: number; total: number }>();
+		const emitAggregate = (filename: string, loaded: number, total: number): void => {
+			fileProgress.set(filename, { loaded, total });
+			let sumLoaded = 0;
+			let sumTotal = 0;
+			for (const entry of fileProgress.values()) {
+				sumLoaded += entry.loaded;
+				sumTotal += entry.total;
+			}
+			transport.send({
+				type: "progress",
+				id: requestId,
+				event: {
+					modelKey,
+					status: "progress",
+					name: `${spec.repo}/${filename}`,
+					file: filename,
+					loaded: sumLoaded,
+					total: sumTotal || sumLoaded,
+				},
+			});
+		};
+		const concurrency = Math.max(1, Math.min(options.concurrency ?? SHERPA_DOWNLOAD_CONCURRENCY, missing.length));
+		let nextIndex = 0;
+		const runWorker = async (): Promise<void> => {
+			for (;;) {
+				const idx = nextIndex++;
+				if (idx >= missing.length) return;
+				const item = missing[idx]!;
+				await fs.mkdir(path.dirname(item.dest), { recursive: true });
+				await downloadFile(spec.repo, item.filename, item.dest, modelKey, transport, requestId, (loaded, total) =>
+					emitAggregate(item.filename, loaded, total),
+				);
+			}
+		};
+		await Promise.all(Array.from({ length: concurrency }, () => runWorker()));
 	}
-	const ruleFstPaths: string[] = [];
-	for (const filename of spec.ruleFsts ?? []) {
-		const dest = path.join(dir, filename);
-		const present = await fs
-			.stat(dest)
-			.then(stats => stats.size > 0)
-			.catch(() => false);
-		if (!present) await downloadFile(spec.repo, filename, dest, modelKey, transport, requestId);
-		ruleFstPaths.push(dest);
-	}
+
+	const ruleFstPaths = (spec.ruleFsts ?? []).map(filename => path.join(dir, ...filename.split("/")));
 	const ruleFsts = ruleFstPaths.length > 0 ? ruleFstPaths.join(",") : undefined;
-	return { model: resolved.model!, tokens: resolved.tokens!, lexicon: resolved.lexicon!, dictDir, ruleFsts };
+	if (spec.modelType === "kokoro") {
+		return {
+			model: path.join(dir, ...spec.files.model.split("/")),
+			voices: path.join(dir, ...spec.files.voices.split("/")),
+			tokens: path.join(dir, ...spec.files.tokens.split("/")),
+			lexicon: spec.files.lexicons.map(filename => path.join(dir, ...filename.split("/"))).join(","),
+			dataDir: spec.dataDir ? path.join(dir, ...spec.dataDir.dir.split("/")) : undefined,
+			ruleFsts,
+		};
+	}
+	return {
+		model: path.join(dir, ...spec.files.model.split("/")),
+		tokens: path.join(dir, ...spec.files.tokens.split("/")),
+		lexicon: path.join(dir, ...spec.files.lexicon.split("/")),
+		dictDir: spec.dict ? path.join(dir, ...spec.dict.dir.split("/")) : undefined,
+		ruleFsts,
+	};
 }
 
 /** Top-level `OfflineTtsConfig` extras beyond the shared STT-side shape. */
@@ -409,17 +455,31 @@ async function loadSherpaTtsModel(
 	const startedAt = performance.now();
 	const numThreads = Math.max(1, Math.min(4, os.availableParallelism()));
 	const config: SherpaTtsCreateConfig = {
-		model: {
-			vits: {
-				model: files.model,
-				tokens: files.tokens,
-				lexicon: files.lexicon,
-				...(files.dictDir ? { dictDir: files.dictDir } : {}),
-			},
-			numThreads,
-			provider: "cpu",
-			debug: 0,
-		},
+		model:
+			spec.modelType === "kokoro"
+				? {
+						kokoro: {
+							model: files.model,
+							voices: files.voices!,
+							tokens: files.tokens,
+							lexicon: files.lexicon,
+							...(files.dataDir ? { dataDir: files.dataDir } : {}),
+						},
+						numThreads,
+						provider: "cpu",
+						debug: 0,
+					}
+				: {
+						vits: {
+							model: files.model,
+							tokens: files.tokens,
+							lexicon: files.lexicon,
+							...(files.dictDir ? { dictDir: files.dictDir } : {}),
+						},
+						numThreads,
+						provider: "cpu",
+						debug: 0,
+					},
 		maxNumSentences: 1,
 		...(files.ruleFsts ? { ruleFsts: files.ruleFsts } : {}),
 	};
@@ -432,6 +492,7 @@ async function loadSherpaTtsModel(
 		provider: "cpu",
 		numThreads,
 		dictDir: files.dictDir !== undefined,
+		dataDir: files.dataDir !== undefined,
 		ruleFsts: files.ruleFsts !== undefined,
 		elapsedMs: Math.round(performance.now() - startedAt),
 	});
@@ -485,6 +546,29 @@ async function loadModel(
 	return loaded;
 }
 
+function clampSpeed(speed: number | undefined): number {
+	return typeof speed === "number" && Number.isFinite(speed) ? Math.min(2, Math.max(0.5, speed)) : 1;
+}
+
+async function isSherpaModelCachedOnDisk(modelKey: TtsLocalModelKey): Promise<boolean> {
+	const spec = getTtsLocalModelSpec(modelKey);
+	if (spec?.engine !== "sherpa") return false;
+	const repoDir = path.join(getTinyModelsCacheDir(), ...spec.repo.split("/"));
+	try {
+		const entries = await fs.readdir(repoDir, { recursive: true });
+		const normalized = entries.map(entry => (typeof entry === "string" ? entry.replaceAll("\\", "/") : ""));
+		return sherpaTtsRequiredFiles(spec).every(file => normalized.includes(file));
+	} catch {
+		return false;
+	}
+}
+
+async function resolvePreferredZhModelKey(): Promise<TtsLocalModelKey> {
+	if (await isSherpaModelCachedOnDisk("kokoro-zh")) return "kokoro-zh";
+	if (await isSherpaModelCachedOnDisk("melotts-zh")) return "melotts-zh";
+	return "kokoro-zh";
+}
+
 /**
  * Synthesize one text segment with the loaded engine. Kokoro returns a
  * transformers.js `RawAudio` (`audio`/`sampling_rate`); sherpa-onnx returns
@@ -495,19 +579,25 @@ async function synthesizeSegment(
 	spec: TtsLocalModelSpec,
 	text: string,
 	voice: string | undefined,
+	speed: number | undefined,
 ): Promise<{ pcm: Float32Array; sampleRate: number }> {
+	const requestedSpeed = clampSpeed(speed);
 	if (synthesizer.engine === "sherpa") {
 		if (spec.engine !== "sherpa") throw new Error(`Model ${spec.key} is not a sherpa TTS tier`);
 		// sherpa-onnx's node addon validates the request object strictly: a
 		// missing `sid`/`speed` field throws "The argument object should have a
 		// field sid/speed" instead of defaulting (the pre-fix silent-TTS bug).
 		const sid = resolveSherpaSpeakerId(spec, voice);
-		const output = await synthesizer.instance.generateAsync({ text, sid, speed: spec.speed ?? 1 });
+		const effectiveSpeed = clampSpeed((spec.speed ?? 1) * requestedSpeed);
+		const output = await synthesizer.instance.generateAsync({ text, sid, speed: effectiveSpeed });
 		if (!output.samples || output.samples.length === 0)
 			throw new Error("sherpa TTS synthesis returned no audio samples");
 		return { pcm: output.samples, sampleRate: output.sampleRate || spec.sampleRate };
 	}
-	const output = await synthesizer.instance.generate(text, { voice: resolveTtsVoice(spec.key, voice) });
+	const output = await synthesizer.instance.generate(text, {
+		voice: resolveTtsVoice(spec.key, voice),
+		...(requestedSpeed !== 1 ? { speed: requestedSpeed } : {}),
+	});
 	const audio = Array.isArray(output.audio) ? output.audio[0] : output.audio;
 	if (!audio) throw new Error("Kokoro synthesis returned no audio samples");
 	return { pcm: audio, sampleRate: output.sampling_rate || spec.sampleRate };
@@ -519,14 +609,16 @@ async function synthesize(
 	modelKey: TtsLocalModelKey,
 	text: string,
 	voice: string | undefined,
+	speed: number | undefined,
 ): Promise<{ pcm: Float32Array; sampleRate: number }> {
-	// Route CJK text at an English-only model to the registered Chinese tier
-	// (and vice versa) before loading, so a single request never crosses scripts.
-	const routedKey = resolveTtsModelForText(modelKey, text);
+	// Route any text containing CJK at an English-only model to the cached
+	// Chinese tier (preferring kokoro-zh, or melotts-zh if only it is cached).
+	const preferredZhKey = modelKey === "kokoro" && hasCjkText(text) ? await resolvePreferredZhModelKey() : undefined;
+	const routedKey = resolveTtsModelForText(modelKey, text, preferredZhKey ? { preferredZhKey } : undefined);
 	const spec = getTtsLocalModelSpec(routedKey);
 	if (!spec) throw new Error(`Unknown local TTS model: ${routedKey}`);
 	const synthesizer = await loadModel(routedKey, transport, requestId);
-	return synthesizeSegment(synthesizer, spec, text, voice);
+	return synthesizeSegment(synthesizer, spec, text, voice, speed);
 }
 
 function enqueueRequest(
@@ -559,6 +651,7 @@ async function handleQueuedRequest(
 			request.modelKey,
 			request.text,
 			request.voice,
+			request.speed,
 		);
 		transport.send({ type: "audio", id: request.id, pcm, sampleRate });
 	} catch (error) {
@@ -597,12 +690,18 @@ async function runStreamSession(transport: TtsTransport, id: string, session: St
 				await promise;
 				continue;
 			}
-			const routedKey = resolveTtsModelForText(session.modelKey, segment);
+			const preferredZhKey =
+				session.modelKey === "kokoro" && hasCjkText(segment) ? await resolvePreferredZhModelKey() : undefined;
+			const routedKey = resolveTtsModelForText(
+				session.modelKey,
+				segment,
+				preferredZhKey ? { preferredZhKey } : undefined,
+			);
 			const spec = getTtsLocalModelSpec(routedKey);
 			if (!spec) continue;
 			const synthesizer = await loadModel(routedKey, transport, id);
 			if (session.cancelled) break;
-			const { pcm, sampleRate } = await synthesizeSegment(synthesizer, spec, segment, session.voice);
+			const { pcm, sampleRate } = await synthesizeSegment(synthesizer, spec, segment, session.voice, session.speed);
 			if (session.cancelled) break;
 			// Drain the IPC write before the next segment's inference: ONNX
 			// blocks this event loop for seconds at a time, so a fire-and-forget
@@ -633,6 +732,7 @@ function startStreamSession(
 	const session: StreamSession = {
 		modelKey: message.modelKey,
 		voice: message.voice,
+		speed: message.speed,
 		queue: [],
 		wake: null,
 		ended: false,

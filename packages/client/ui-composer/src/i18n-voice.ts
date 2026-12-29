@@ -24,6 +24,17 @@ const zhVoice = {
 	"Chinese-optimized — Mandarin, Cantonese & mixed zh/en": "中文优化：普通话、粤语、中英混说都准",
 	"SoTA English & code narration — no Chinese": "英文/代码朗读天花板，不支持中文",
 	"Mandarin narration with mixed zh/en": "普通话朗读，中英混合",
+	"Chinese SoTA · Multi-voice": "中文首选 · 多音色",
+	"SoTA Mandarin & mixed zh/en — 10 curated Chinese & English voices": "普通话与中英混读首选，精选 10 个中英文音色",
+	"Lightweight English & code narration — 12 voices, no Chinese": "轻量英文与代码朗读，12 个英文音色，不支持中文",
+	"Legacy · Single voice": "兼容 · 单音色",
+	"Classic VITS Mandarin & mixed zh/en — single female voice": "经典 VITS 普通话与中英混合，仅单一女声",
+	"Click a voice to preview": "点击音色即可试听",
+	"Previewing voice…": "正在试听…",
+	"Download model to preview voices": "下载后可点击试听",
+	"ZH female": "中文女",
+	"ZH male": "中文男",
+	EN: "英文",
 	Lightweight: "轻量",
 	"99 languages": "99 语言",
 	"English-first": "英文优先",
@@ -51,12 +62,15 @@ const zhVoice = {
 		"语音听写何时自动提交：手动 / 松开时（2 词以上）/ 完整句子后 / 说「submit」。",
 	"On-device speech model: Whisper small (default, multilingual, Chinese-ready), SenseVoiceSmall (zh/yue-optimized, INT8), Parakeet v3 (English/European top tier, no Chinese).":
 		"端侧语音识别模型：Whisper small（默认，多语言含中文）、SenseVoiceSmall（中文/粤优化，INT8）、Parakeet v3（英文/欧语顶级，不支持中文）。",
-	"Playback rate for local TTS — 0.8x is common for reading aloud.": "本地 TTS 播放速率——朗读常用 0.8x。",
+	"Playback rate for local TTS — 0.8x is common for reading aloud.": "本地 TTS 原生变速（0.5x–2.0x，保调不变音）。",
+	"Pitch-preserving native speech rate for local TTS (0.5×–2.0×).": "本地 TTS 原生变速（0.5×–2.0×，保调不变音）。",
 	"How the reply is prepared before synthesis: raw / sanitized (strip code & markdown) / summarized.":
 		"朗读前如何处理回复：原文 / 净化（去代码与 Markdown）/ 摘要。",
 	"Automatically read aloud new assistant replies.": "新的助手回复自动朗读。",
 	"Local neural TTS model: Kokoro-82M (English-first, multi-voice) or MeloTTS-zh (Mandarin / mixed zh-en).":
-		"本地神经 TTS 模型：Kokoro-82M（英文优先、多音色）或 MeloTTS-zh（普通话 / 中英混合）。",
+		"本地神经 TTS 模型：Kokoro-82M 中文（中英双语、10 音色）、Kokoro-82M（英文优先）或 MeloTTS 中文（单音色）。",
+	"Kokoro-82M v1.1 INT8 on sherpa-onnx — Mandarin + English, 10 curated voices.":
+		"sherpa-onnx 上的 Kokoro-82M v1.1 INT8——中英双语，10 个精选音色。",
 	"Voice id for the local TTS backend (per-model voice list).": "本地 TTS 后端音色（按模型列出可选音色）。",
 	"Submit manually": "手动提交",
 	"On release (2+ words)": "松开时（2 词以上）",
@@ -195,6 +209,12 @@ registerTranslations("en-US", {
 	"Read this phrase aloud": "Read this phrase at your natural pace",
 	"all speech engines disabled hint":
 		"All engines for this unit are disabled in the plugin's component settings — no model to pick; re-enable the component in the capability center.",
+	"ZH female": "ZH F",
+	"ZH male": "ZH M",
+	EN: "EN",
+	"Click a voice to preview": "Click a voice to preview",
+	"Previewing voice…": "Previewing…",
+	"Download model to preview voices": "Download model to preview voices",
 	"dictation-start": "Dictation start",
 	"dictation-stop": "Dictation stop",
 });

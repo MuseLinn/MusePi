@@ -10,6 +10,10 @@ export interface TtsDownloadProgress {
 	stage: string;
 	/** Integer 0–100 download percent when known. */
 	percent?: number;
+	/** Aggregated bytes downloaded across active model files, when known. */
+	loaded?: number;
+	/** Aggregated total bytes across active model files, when known. */
+	total?: number;
 }
 
 /**
@@ -81,13 +85,15 @@ export async function downloadTtsModel(
 				onProgress?.({ stage: t("commands.readyWith0", spec.label), percent: 100 });
 				return;
 			}
+			const loaded = typeof event.loaded === "number" ? event.loaded : undefined;
+			const total = typeof event.total === "number" && event.total > 0 ? event.total : undefined;
 			const percent =
-				typeof event.total === "number" && event.total > 0 && typeof event.loaded === "number"
-					? Math.round((event.loaded / event.total) * 100)
+				total !== undefined && loaded !== undefined
+					? Math.round((loaded / total) * 100)
 					: typeof event.progress === "number"
 						? Math.round(event.progress)
 						: undefined;
-			onProgress?.({ stage: t("commands.downloadingWith0", spec.label), percent });
+			onProgress?.({ stage: t("commands.downloadingWith0", spec.label), percent, loaded, total });
 		},
 	});
 }

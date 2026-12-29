@@ -1,7 +1,12 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
 import { afterAll, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
-import { sanitizeForSpeech, speak, splitSpeakableSentences } from "@musepi/client-core/src/lib/voice";
+import {
+	decodeTtsAudioSamples,
+	sanitizeForSpeech,
+	speak,
+	splitSpeakableSentences,
+} from "@musepi/client-core/src/lib/voice";
 import type { RpcClient, StreamEvent } from "../src/lib/rpc";
 
 /**
@@ -95,6 +100,13 @@ describe("sanitizeForSpeech", () => {
 	test("summarize keeps the first two sentences and marks truncation", () => {
 		const md = "已经改好了。第一点是缓存。第二点是预取。第三点以后再讲。";
 		expect(sanitizeForSpeech(md, "summarize")).toBe("已经改好了。第一点是缓存。…");
+	});
+
+	test("does not truncate replies longer than 600 characters", () => {
+		const long = "这是一段用于验证长回复不会被提前截断的中文内容。".repeat(40);
+		expect(long.length).toBeGreaterThan(900);
+		const sanitized = sanitizeForSpeech(long, "sanitize");
+		expect(sanitized.length).toBe(long.length);
 	});
 });
 
@@ -216,5 +228,85 @@ describe("speak() daemon path", () => {
 		expect(synthCalls.map(c => c.text)).toEqual(["第一句。", "第二句。"]);
 		expect(activities.some(a => a.phase === "speaking")).toBe(true);
 		expect(activities.some(a => a.phase === "done")).toBe(true);
+	});
+
+	test("decodes compact pcm16le audioBase64 via createBuffer without decodeAudioData and honors rateApplied", async () => {
+		const createdBuffers: number[] = [];
+		const decodedCalls: number[] = [];
+		const playbackRates: number[] = [];
+		class BufferAudioContext {
+			currentTime = 10_000;
+			destination = {};
+			async resume(): Promise<void> {}
+			async suspend(): Promise<void> {}
+			createGain() {
+				return { gain: { value: 1 }, connect: () => {} };
+			}
+			createBuffer(_channels: number, length: number, sampleRate: number) {
+				createdBuffers.push(length, sampleRate);
+				return {
+					duration: 0.05,
+					copyToChannel: () => {},
+				};
+			}
+			createBufferSource() {
+				const rateObj = { value: 1 };
+				return {
+					buffer: null,
+					playbackRate: rateObj,
+					onended: null as (() => void) | null,
+					connect: () => {},
+					start: () => {
+						playbackRates.push(rateObj.value);
+					},
+					stop: () => {},
+				};
+			}
+			async decodeAudioData() {
+				decodedCalls.push(1);
+				return { duration: 0.05 } as unknown as AudioBuffer;
+			}
+		}
+		Object.defineProperty(globalThis, "AudioContext", {
+			value: BufferAudioContext,
+			configurable: true,
+			writable: true,
+		});
+		const bytes = new Uint8Array(8);
+		const view = new DataView(bytes.buffer);
+		view.setInt16(0, 0, true);
+		view.setInt16(2, 16_384, true);
+		view.setInt16(4, -16_384, true);
+		view.setInt16(6, 32_767, true);
+		const b64 = Buffer.from(bytes).toString("base64");
+		const decoded = decodeTtsAudioSamples({ audioBase64: b64 });
+		expect(decoded?.length).toBe(4);
+		expect(Math.abs(decoded![1]! - 0.5)).toBeLessThan(1e-3);
+
+		const fake = new FakeRpc();
+		fake.responses.set("tts.synthesize", {
+			audioBase64: b64,
+			encoding: "pcm16le",
+			sampleRate: 24_000,
+			rateApplied: true,
+		});
+		const stop1 = speak("第一句。", asRpc(fake), { rate: 1.4 });
+		await new Promise(resolve => setTimeout(resolve, 40));
+		stop1();
+		expect(decodedCalls).toEqual([]);
+		expect(createdBuffers).toEqual([4, 24_000]);
+		expect(playbackRates).toEqual([1]);
+		expect((fake.calls("tts.synthesize")[0] as { rate?: number }).rate).toBe(1.4);
+
+		fake.responses.set("tts.synthesize", {
+			audioBase64: b64,
+			encoding: "pcm16le",
+			sampleRate: 24_000,
+			rateApplied: false,
+		});
+		const stop2 = speak("第二句。", asRpc(fake), { rate: 1.4 });
+		await new Promise(resolve => setTimeout(resolve, 40));
+		stop2();
+		expect(playbackRates).toEqual([1, 1.4]);
 	});
 });

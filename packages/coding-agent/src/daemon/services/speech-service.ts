@@ -19,6 +19,7 @@ import type {
 	TtsModelRow,
 	TtsModelStatusResponse,
 	TtsRewriteResponse,
+	TtsSynthesizeResponse,
 } from "@musepi/pi-wire";
 import type { ModelRegistry } from "../../config/model-registry";
 import type { DaemonSessionHost } from "../session-host";
@@ -374,9 +375,12 @@ export class SpeechService implements DaemonService {
 		// Speech synthesis: routes to Gemini 3.8 Flash TTS when `providers.tts`
 		// is "gemini" (and no explicit local `modelKey` is passed), otherwise
 		// uses Kokoro-82M / MeloTTS local models via the shared tts-client worker.
-		const p = (params ?? {}) as { text: string; modelKey?: string; voice?: string };
+		const p = (params ?? {}) as { text: string; modelKey?: string; voice?: string; rate?: number };
 		if (!p.text?.trim()) throw new Error("text required");
 		const { settings: appSettings } = await import("../../config/settings");
+		const { encodePcm16Base64 } = await import("../../tts/wav");
+		const rawRate = typeof p.rate === "number" && Number.isFinite(p.rate) ? p.rate : appSettings.get("tts.rate");
+		const rate = typeof rawRate === "number" && Number.isFinite(rawRate) ? Math.min(2, Math.max(0.5, rawRate)) : 1;
 		const ttsProvider = appSettings.get("providers.tts") as string | undefined;
 
 		if (ttsProvider === "gemini" && !p.modelKey) {
@@ -399,9 +403,10 @@ export class SpeechService implements DaemonService {
 				if (!apiKey) {
 					return {
 						audio: null,
+						audioBase64: null,
 						sampleRate: 0,
 						error: "No Gemini API key configured (set GEMINI_API_KEY or configure Gemini in Providers)",
-					};
+					} satisfies TtsSynthesizeResponse;
 				}
 				const model =
 					(appSettings.get("tts.geminiModel") as string | undefined)?.trim() || DEFAULT_GEMINI_TTS_MODEL;
@@ -417,11 +422,26 @@ export class SpeechService implements DaemonService {
 				});
 				const decoded = decodeWav(result.bytes);
 				if (!decoded) {
-					return { audio: null, sampleRate: 0, error: "Invalid WAV audio returned by Gemini TTS" };
+					return {
+						audio: null,
+						audioBase64: null,
+						sampleRate: 0,
+						error: "Invalid WAV audio returned by Gemini TTS",
+					} satisfies TtsSynthesizeResponse;
 				}
-				return { audio: Array.from(decoded.pcm), sampleRate: decoded.sampleRate };
+				return {
+					audioBase64: encodePcm16Base64(decoded.pcm),
+					encoding: "pcm16le",
+					sampleRate: decoded.sampleRate,
+					rateApplied: false,
+				} satisfies TtsSynthesizeResponse;
 			} catch (err) {
-				return { audio: null, sampleRate: 0, error: err instanceof Error ? err.message : String(err) };
+				return {
+					audio: null,
+					audioBase64: null,
+					sampleRate: 0,
+					error: err instanceof Error ? err.message : String(err),
+				} satisfies TtsSynthesizeResponse;
 			}
 		}
 
@@ -440,12 +460,25 @@ export class SpeechService implements DaemonService {
 		let failure: string | undefined;
 		const audio = await ttsClient.synthesize(modelKey as never, p.text, {
 			...(p.voice ? { voice: p.voice } : {}),
+			speed: rate,
 			onError: message => {
 				failure = message;
 			},
 		});
-		if (!audio) return { audio: null, sampleRate: 0, error: failure ?? "synthesis failed" };
-		return { audio: Array.from(audio.pcm), sampleRate: audio.sampleRate };
+		if (!audio) {
+			return {
+				audio: null,
+				audioBase64: null,
+				sampleRate: 0,
+				error: failure ?? "synthesis failed",
+			} satisfies TtsSynthesizeResponse;
+		}
+		return {
+			audioBase64: encodePcm16Base64(audio.pcm),
+			encoding: "pcm16le",
+			sampleRate: audio.sampleRate,
+			rateApplied: true,
+		} satisfies TtsSynthesizeResponse;
 	}
 
 	async ttsModelStatus(params: unknown): Promise<unknown> {
@@ -470,7 +503,12 @@ export class SpeechService implements DaemonService {
 				// The tier's voice catalog drives the picker's per-tier
 				// voice radios (tts.localVoice): catalog order is the
 				// sherpa sid order, so the GUI must never invent ids.
-				voices: m.voices.map(voice => ({ id: voice.id, label: voice.label })),
+				voices: m.voices.map(voice => ({
+					id: voice.id,
+					label: voice.label,
+					...(voice.gender ? { gender: voice.gender } : {}),
+					...(voice.lang ? { lang: voice.lang } : {}),
+				})),
 			})),
 		);
 		// The card's radio seed follows the user's config (`tts.localModel`,
@@ -543,6 +581,8 @@ export class SpeechService implements DaemonService {
 								modelKey,
 								percent: progress.percent ?? 0,
 								label: progress.stage,
+								...(progress.loaded !== undefined ? { loaded: progress.loaded } : {}),
+								...(progress.total !== undefined ? { total: progress.total } : {}),
 							});
 						},
 						undefined,

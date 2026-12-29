@@ -208,6 +208,100 @@ describe("朗读模型卡 (TtsModelPickerCard)", () => {
 		expect(radios[0]!.checked).toBe(true);
 		expect(group!.textContent).toContain("中文女声");
 	});
+
+	test("kokoro-zh groups bilingual voices and auditions a clicked voice when cached", async () => {
+		const prevAudioContext = globalThis.AudioContext;
+		class StubAudioContext {
+			currentTime = 0;
+			destination = {};
+			async resume() {}
+			async suspend() {}
+			createGain() {
+				return { gain: { value: 1 }, connect: () => {} };
+			}
+			createBuffer(_c: number, _l: number, _sr: number) {
+				return { duration: 0.02, copyToChannel: () => {} };
+			}
+			createBufferSource() {
+				return {
+					buffer: null,
+					playbackRate: { value: 1 },
+					onended: null as (() => void) | null,
+					connect: () => {},
+					start: () => {},
+					stop: () => {},
+				};
+			}
+		}
+		Object.defineProperty(globalThis, "AudioContext", {
+			value: StubAudioContext,
+			configurable: true,
+			writable: true,
+		});
+		try {
+			const fake = new FakeRpc();
+			fake.responses.set("tts.modelStatus", {
+				models: [
+					{
+						key: "kokoro-zh",
+						label: "Kokoro-82M 中文",
+						cached: true,
+						voices: [
+							{ id: "zf_001", label: "清音 · 女声 01", gender: "female", lang: "zh" },
+							{ id: "zf_002", label: "温润 · 女声 02", gender: "female", lang: "zh" },
+							{ id: "zm_009", label: "沉稳 · 男声 09", gender: "male", lang: "zh" },
+							{ id: "af_maple", label: "Maple · 美式女声", gender: "female", lang: "en" },
+						],
+					},
+					{ key: "kokoro", label: "Kokoro-82M", cached: false, voices: [{ id: "af_heart", label: "Heart" }] },
+					{
+						key: "melotts-zh",
+						label: "MeloTTS 中文",
+						cached: false,
+						voices: [{ id: "default", label: "中文女声" }],
+					},
+				],
+				defaultKey: "kokoro-zh",
+			});
+			fake.responses.set("settings.get", {
+				"tts.localModel": "kokoro-zh",
+				"tts.localVoice": "zf_001",
+				"tts.rate": 1.1,
+			});
+			fake.responses.set("tts.synthesize", {
+				audioBase64: "AAAA",
+				encoding: "pcm16le",
+				sampleRate: 24_000,
+				rateApplied: true,
+			});
+			mount(fake);
+			await act(async () => {
+				await new Promise(resolve => setTimeout(resolve, 0));
+			});
+			const kokoroZh = host.querySelectorAll(".gui-stt-row")[0]!;
+			const groups = kokoroZh.querySelectorAll(".gui-stt-voices-group");
+			expect(groups.length).toBe(3);
+			expect(kokoroZh.textContent).toContain("点击音色即可试听");
+
+			const radios = kokoroZh.querySelectorAll<HTMLInputElement>(".gui-stt-voices input[type=radio]");
+			act(() => {
+				radios[1]!.click();
+			});
+			await act(async () => {
+				await new Promise(resolve => setTimeout(resolve, 20));
+			});
+			expect(fake.calls("settings.set")).toEqual([{ key: "tts.localVoice", value: "zf_002" }]);
+			expect(fake.calls("tts.synthesize")).toEqual([
+				expect.objectContaining({ modelKey: "kokoro-zh", voice: "zf_002", rate: 1.1 }),
+			]);
+		} finally {
+			Object.defineProperty(globalThis, "AudioContext", {
+				value: prevAudioContext,
+				configurable: true,
+				writable: true,
+			});
+		}
+	});
 });
 
 describe("语音测试共用模拟会话视图", () => {

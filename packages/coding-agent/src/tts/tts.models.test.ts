@@ -1,7 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import {
 	getTtsLocalModelSpec,
+	hasCjkText,
 	isPredominantlyCjkText,
+	KOKORO_ZH_VOICES,
 	resolveSherpaSpeakerId,
 	resolveTtsModelForText,
 	type SherpaTtsLocalModelSpec,
@@ -38,7 +40,8 @@ describe("melotts-zh registry manifest", () => {
 	});
 
 	it("declares the full official file set (weights + jieba dict + rule FSTs)", () => {
-		if (spec?.engine !== "sherpa") throw new Error("melotts-zh must be a sherpa tier");
+		if (spec?.engine !== "sherpa" || spec.modelType !== "vits")
+			throw new Error("melotts-zh must be a sherpa vits tier");
 		const required = sherpaTtsRequiredFiles(spec);
 		// Flat sherpa-onnx VITS inputs.
 		for (const file of ["model.onnx", "tokens.txt", "lexicon.txt"]) {
@@ -101,12 +104,59 @@ describe("resolveSherpaSpeakerId", () => {
  * registered Chinese tier no matter which model is selected; Latin text stays
  * on the requested model.
  */
-describe("resolveTtsModelForText", () => {
-	it("routes Chinese test-voice text to melotts-zh even when kokoro is selected", () => {
-		expect(resolveTtsModelForText("kokoro", "测试语音输出")).toBe("melotts-zh");
+describe("kokoro-zh registry manifest", () => {
+	const spec = getTtsLocalModelSpec("kokoro-zh");
+
+	it("is registered as a sherpa kokoro INT8 tier at the official repo", () => {
+		expect(spec).toBeDefined();
+		expect(spec?.engine).toBe("sherpa");
+		if (spec?.engine !== "sherpa") return;
+		expect(spec.modelType).toBe("kokoro");
+		expect(spec.repo).toBe("csukuangfj/kokoro-int8-multi-lang-v1_1");
+		expect(spec.sampleRate).toBe(24_000);
 	});
 
-	it("keeps Chinese text on melotts-zh when it is the requested model", () => {
+	it("declares the 8 official lexicon-mode files (weights, voices.bin, tokens, lexicons, FSTs)", () => {
+		if (spec?.engine !== "sherpa" || spec.modelType !== "kokoro") {
+			throw new Error("kokoro-zh must be a sherpa kokoro tier");
+		}
+		const required = sherpaTtsRequiredFiles(spec);
+		expect(required).toEqual([
+			"model.int8.onnx",
+			"voices.bin",
+			"tokens.txt",
+			"lexicon-us-en.txt",
+			"lexicon-zh.txt",
+			"date-zh.fst",
+			"number-zh.fst",
+			"phone-zh.fst",
+		]);
+	});
+
+	it("maps curated speakers to their official voices.bin sids", () => {
+		if (spec?.engine !== "sherpa") throw new Error("kokoro-zh must be a sherpa tier");
+		expect(spec.voices.length).toBe(KOKORO_ZH_VOICES.length);
+		expect(spec.voices.length).toBe(10);
+		expect(resolveSherpaSpeakerId(spec, undefined)).toBe(3);
+		expect(resolveSherpaSpeakerId(spec, "zf_001")).toBe(3);
+		expect(resolveSherpaSpeakerId(spec, "zm_009")).toBe(58);
+		expect(resolveSherpaSpeakerId(spec, "af_maple")).toBe(0);
+		expect(resolveSherpaSpeakerId(spec, "bf_vale")).toBe(2);
+		expect(resolveSherpaSpeakerId(spec, "unknown-voice")).toBe(3);
+	});
+});
+
+describe("resolveTtsModelForText", () => {
+	it("routes Chinese test-voice text to kokoro-zh even when kokoro is selected", () => {
+		expect(resolveTtsModelForText("kokoro", "测试语音输出")).toBe("kokoro-zh");
+	});
+
+	it("respects preferredZhKey when routing CJK away from English-only kokoro", () => {
+		expect(resolveTtsModelForText("kokoro", "测试语音输出", { preferredZhKey: "melotts-zh" })).toBe("melotts-zh");
+	});
+
+	it("keeps Chinese text on kokoro-zh or melotts-zh when explicitly requested", () => {
+		expect(resolveTtsModelForText("kokoro-zh", "测试语音输出")).toBe("kokoro-zh");
 		expect(resolveTtsModelForText("melotts-zh", "测试语音输出")).toBe("melotts-zh");
 	});
 
@@ -114,11 +164,14 @@ describe("resolveTtsModelForText", () => {
 		expect(resolveTtsModelForText("kokoro", "Hello world, this is a test.")).toBe("kokoro");
 	});
 
-	it("treats mixed zh/en text as Chinese when CJK outnumbers Latin", () => {
+	it("routes mixed zh/en text containing ANY CJK away from English-only kokoro", () => {
 		expect(isPredominantlyCjkText("中文 voice 测试文字")).toBe(true);
-		expect(resolveTtsModelForText("kokoro", "中文 voice 测试文字")).toBe("melotts-zh");
-		// Latin outnumbers CJK → not predominantly CJK.
+		expect(resolveTtsModelForText("kokoro", "中文 voice 测试文字")).toBe("kokoro-zh");
+		// Latin outnumbers CJK: isPredominantlyCjkText stays false, but hasCjkText
+		// catches mixed technical prose so English-only Kokoro never garbles it.
 		expect(isPredominantlyCjkText("使用 voice 设置")).toBe(false);
+		expect(hasCjkText("修改 OfflineTtsKokoroModelConfig 配置")).toBe(true);
+		expect(resolveTtsModelForText("kokoro", "修改 OfflineTtsKokoroModelConfig 配置")).toBe("kokoro-zh");
 	});
 
 	it("falls back to the default tier for unknown model keys", () => {

@@ -40,6 +40,7 @@ type PendingRequest =
 
 export interface TtsSynthesizeOptions {
 	voice?: string;
+	speed?: number;
 	signal?: AbortSignal;
 	/** Called with the worker's error text when synthesis fails; the promise still resolves null. */
 	onError?: (message: string) => void;
@@ -53,8 +54,16 @@ export interface TtsDownloadOptions {
 
 export interface TtsStreamOptions {
 	voice?: string;
+	speed?: number;
 	signal?: AbortSignal;
 }
+
+export interface TtsClientOptions {
+	/** Automatically terminate an idle worker after this many ms to reclaim ONNX memory (0 disables). */
+	idleTimeoutMs?: number;
+}
+
+const DEFAULT_IDLE_TIMEOUT_MS = 5 * 60_000;
 
 /** One synthesized segment of a streaming session, in emission order. */
 export interface TtsAudioChunk {
@@ -206,10 +215,16 @@ export class TtsClient {
 	#progressListeners = new Set<(event: TtsProgressEvent) => void>();
 	#nextRequestId = 0;
 	#refed = false;
+	#idleTimeoutMs: number;
+	#idleTimer: ReturnType<typeof setTimeout> | null = null;
 	#spawnWorker: () => RefCountedWorkerHandle<TtsWorkerInbound, TtsWorkerOutbound>;
 
-	constructor(spawnWorker: () => RefCountedWorkerHandle<TtsWorkerInbound, TtsWorkerOutbound> = spawnTtsWorker) {
+	constructor(
+		spawnWorker: () => RefCountedWorkerHandle<TtsWorkerInbound, TtsWorkerOutbound> = spawnTtsWorker,
+		options: TtsClientOptions = {},
+	) {
 		this.#spawnWorker = spawnWorker;
+		this.#idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
 	}
 
 	onProgress(listener: (event: TtsProgressEvent) => void): () => void {
@@ -240,6 +255,7 @@ export class TtsClient {
 					modelKey,
 					text,
 					...(options.voice ? { voice: options.voice } : {}),
+					...(typeof options.speed === "number" && Number.isFinite(options.speed) ? { speed: options.speed } : {}),
 				};
 				worker.send(request);
 				return await promise;
@@ -306,6 +322,7 @@ export class TtsClient {
 			id,
 			modelKey,
 			...(options.voice ? { voice: options.voice } : {}),
+			...(typeof options.speed === "number" && Number.isFinite(options.speed) ? { speed: options.speed } : {}),
 		};
 		worker.send(start);
 
@@ -357,6 +374,7 @@ export class TtsClient {
 	}
 
 	async terminate(): Promise<void> {
+		this.#clearIdleTimer();
 		const worker = this.#worker;
 		this.#worker = null;
 		this.#unsubscribeMessage?.();
@@ -404,10 +422,32 @@ export class TtsClient {
 	 * otherwise let the event loop drain and exit before the audio arrives, so we
 	 * `ref` the worker exactly while at least one request is pending.
 	 */
+	#clearIdleTimer(): void {
+		if (this.#idleTimer === null) return;
+		clearTimeout(this.#idleTimer);
+		this.#idleTimer = null;
+	}
+
+	#armIdleTimer(): void {
+		this.#clearIdleTimer();
+		if (this.#idleTimeoutMs <= 0 || !this.#worker || this.#pending.size > 0) return;
+		const timer = setTimeout(() => {
+			this.#idleTimer = null;
+			if (this.#pending.size === 0 && this.#worker) void this.terminate();
+		}, this.#idleTimeoutMs);
+		timer.unref?.();
+		this.#idleTimer = timer;
+	}
+
 	#syncWorkerRef(): void {
 		const worker = this.#worker;
-		if (!worker) return;
+		if (!worker) {
+			this.#clearIdleTimer();
+			return;
+		}
 		const shouldRef = this.#pending.size > 0;
+		if (shouldRef) this.#clearIdleTimer();
+		else this.#armIdleTimer();
 		if (shouldRef === this.#refed) return;
 		this.#refed = shouldRef;
 		if (shouldRef) worker.ref();
@@ -466,7 +506,6 @@ export class TtsClient {
 			pending.onError?.(message.error);
 			pending.resolve(false);
 		} else pending.channel.fail(new Error(message.error));
-		void this.terminate();
 	}
 
 	#emitProgress(event: TtsProgressEvent): void {

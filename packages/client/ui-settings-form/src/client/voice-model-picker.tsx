@@ -21,6 +21,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import "@musepi/client-ui-composer/src/i18n-voice";
 import type { RpcClient } from "@musepi/client-core";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
+import { speak } from "@musepi/client-core/src/lib/voice";
 import { Button, Icon, InspectorCard } from "@musepi/client-ui-primitives";
 
 /** Either wire download-event union — the picker normalizes both STT
@@ -81,20 +82,25 @@ export const TIER_META: Record<string, TierMeta> = {
 	},
 };
 
-/** TTS tiers — sizes mirror `tts/models.ts`: MeloTTS-zh ships model.onnx
- *  ~163 MB (+tokens/lexicon, negligible); Kokoro-82M loads at the default
- *  q8 precision, i.e. the 82M-param weights ≈ 85 MB on disk. Exported: the
- *  plugin detail dialog embeds the same picker card. */
+/** TTS tiers — sizes mirror `tts/models.ts`: Kokoro v1.1-zh INT8 downloads ~175 MB
+ *  across weights + voices.bin + lexicons + FSTs; Kokoro-82M v1.0 loads at q8 ≈ 85 MB;
+ *  MeloTTS-zh ships model.onnx ~163 MB (+dict/FSTs). Exported: the plugin detail
+ *  dialog embeds the same picker card. */
 export const TTS_TIER_META: Record<string, TierMeta> = {
+	"kokoro-zh": {
+		size: "~175 MB",
+		badge: "Chinese SoTA · Multi-voice",
+		desc: "SoTA Mandarin & mixed zh/en — 10 curated Chinese & English voices",
+	},
 	kokoro: {
 		size: "~85 MB",
 		badge: "English-first",
-		desc: "SoTA English & code narration — no Chinese",
+		desc: "Lightweight English & code narration — 12 voices, no Chinese",
 	},
 	"melotts-zh": {
 		size: "~165 MB",
-		badge: "Chinese",
-		desc: "Mandarin narration with mixed zh/en",
+		badge: "Legacy · Single voice",
+		desc: "Classic VITS Mandarin & mixed zh/en — single female voice",
 	},
 };
 
@@ -105,6 +111,7 @@ export const STT_COMPONENT_TIERS: Record<string, readonly string[]> = {
 	parakeet: ["parakeet"],
 };
 export const TTS_COMPONENT_TIERS: Record<string, readonly string[]> = {
+	"kokoro-zh": ["kokoro-zh"],
 	kokoro: ["kokoro"],
 	"melotts-zh": ["melotts-zh"],
 };
@@ -178,14 +185,25 @@ export function SpeechModelPicker({
 	const [models, setModels] = useState<(SttModelRow | TtsModelRow)[] | null>(null);
 	const [selected, setSelected] = useState<string | null>(null);
 	const [voiceSelected, setVoiceSelected] = useState<string | null>(null);
+	const [previewingVoice, setPreviewingVoice] = useState<string | null>(null);
 	const [active, setActive] = useState<ActiveDownload | null>(null);
 	const [error, setError] = useState<{ modelKey: string; message: string } | null>(null);
 	const [deletingKey, setDeletingKey] = useState<string | null>(null);
 	const skipAutoFetch = useRef(false);
+	const previewStopRef = useRef<(() => void) | null>(null);
+	const ttsRateRef = useRef<number>(1);
 	const { confirm } = useConfirm();
 	// Single settlement timer: cleared before rescheduling and on unmount,
 	// so stacked terminal events can never fire stale refreshes.
 	const settleTimer = useRef<number | null>(null);
+
+	const stopPreview = useCallback((): void => {
+		previewStopRef.current?.();
+		previewStopRef.current = null;
+		setPreviewingVoice(null);
+	}, []);
+
+	useEffect(() => () => previewStopRef.current?.(), []);
 
 	const refresh = useCallback(() => {
 		void rpc
@@ -214,12 +232,15 @@ export function SpeechModelPicker({
 		// Seed the radio selection from the live setting (default tier when unset).
 		void rpc
 			?.request<Record<string, unknown>>("settings.get", {
-				keys: voiceSettingsKey ? [settingsKey, voiceSettingsKey] : [settingsKey],
+				keys: voiceSettingsKey ? [settingsKey, voiceSettingsKey, "tts.rate"] : [settingsKey],
 			})
 			.then(v => {
 				if (typeof v?.[settingsKey] === "string") setSelected(v[settingsKey] as string);
 				if (voiceSettingsKey && typeof v?.[voiceSettingsKey] === "string") {
 					setVoiceSelected(v[voiceSettingsKey] as string);
+				}
+				if (voiceSettingsKey && typeof v?.["tts.rate"] === "number" && Number.isFinite(v["tts.rate"])) {
+					ttsRateRef.current = v["tts.rate"];
 				}
 			})
 			.catch(() => {});
@@ -300,6 +321,7 @@ export function SpeechModelPicker({
 			if (!accepted) return;
 			setDeletingKey(modelKey);
 			setError(null);
+			stopPreview();
 			try {
 				await rpc.request(statusMethod === "stt.modelStatus" ? "stt.modelDelete" : "tts.modelDelete", { modelKey });
 				skipAutoFetch.current = true;
@@ -316,6 +338,7 @@ export function SpeechModelPicker({
 
 	const select = (modelKey: string): void => {
 		if (!rpc || modelKey === selected) return;
+		stopPreview();
 		setSelected(modelKey);
 		setError(null);
 		void rpc.request("settings.set", { key: settingsKey, value: modelKey }).catch(err => {
@@ -323,17 +346,56 @@ export function SpeechModelPicker({
 		});
 	};
 
+	const auditionVoice = useCallback(
+		(modelKey: string, voice: { id: string; lang?: "zh" | "en" }, cached: boolean): void => {
+			if (!rpc || !cached || typeof AudioContext === "undefined") return;
+			const token = `${modelKey}:${voice.id}`;
+			if (previewingVoice === token) {
+				stopPreview();
+				return;
+			}
+			stopPreview();
+			setPreviewingVoice(token);
+			const lang = voice.lang ?? (modelKey === "kokoro" ? "en" : "zh");
+			const sample =
+				lang === "en"
+					? "Hello, this is a preview of the selected local voice."
+					: "你好，这是当前选中的本地朗读音色，中英混读也很自然。";
+			previewStopRef.current = speak(
+				sample,
+				rpc,
+				{
+					modelKey,
+					voice: voice.id,
+					rate: ttsRateRef.current,
+				},
+				activity => {
+					if (activity.phase === "done" || activity.phase === "stopped" || activity.phase === "error") {
+						setPreviewingVoice(prev => (prev === token ? null : prev));
+						if (activity.phase === "error") {
+							setError({ modelKey, message: activity.message });
+						}
+					}
+				},
+			);
+		},
+		[rpc, previewingVoice, stopPreview],
+	);
+
 	/** Voice radio (TTS card only): writes the chosen catalog id, which the
 	 *  daemon maps to the model's speaker id (resolveSherpaSpeakerId for
-	 *  sherpa tiers). No auto-download: the tier card's own rules apply. */
-	const selectVoice = (voiceId: string): void => {
-		if (!rpc || !voiceSettingsKey || voiceId === voiceSelected) return;
-		setVoiceSelected(voiceId);
-		void rpc
-			.request("settings.set", { key: voiceSettingsKey, value: voiceId })
-			.catch(err =>
-				setError({ modelKey: selected ?? "", message: err instanceof Error ? err.message : String(err) }),
-			);
+	 *  sherpa tiers). When cached, picking a voice immediately auditions it. */
+	const selectVoice = (modelKey: string, voice: { id: string; lang?: "zh" | "en" }, cached: boolean): void => {
+		if (!rpc || !voiceSettingsKey) return;
+		if (voice.id !== voiceSelected) {
+			setVoiceSelected(voice.id);
+			void rpc
+				.request("settings.set", { key: voiceSettingsKey, value: voice.id })
+				.catch(err =>
+					setError({ modelKey: selected ?? "", message: err instanceof Error ? err.message : String(err) }),
+				);
+		}
+		auditionVoice(modelKey, voice, cached);
 	};
 
 	// Auto-fetch (STT only): selecting an uncached tier starts its download —
@@ -395,13 +457,13 @@ export function SpeechModelPicker({
 							const isActive = active !== null && active.modelKey === m.key;
 							const tierMeta = meta[m.key] ?? { size: "", desc: "" };
 							const badgeTone =
-								m.key === "sensevoice" || m.key === "balanced" || m.key === "melotts-zh"
+								m.key === "kokoro-zh" || m.key === "sensevoice" || m.key === "balanced"
 									? "accent"
 									: m.key === "parakeet" || m.key === "kokoro"
 										? "muted"
 										: "neutral";
 							// The selected tier's voice catalog (wire-reported; sherpa
-							// catalog order = sid order — never invent ids). Only TTS
+							// catalog order / explicit sid — never invent ids). Only TTS
 							// rows carry `voices` — the STT channel's rows don't.
 							const rowVoices = "voices" in m ? m.voices : undefined;
 							const tierVoices = isSelected && voiceSettingsKey ? (rowVoices ?? []) : [];
@@ -409,6 +471,42 @@ export function SpeechModelPicker({
 								voiceSelected && tierVoices.some(v => v.id === voiceSelected)
 									? voiceSelected
 									: (tierVoices[0]?.id ?? null);
+							const isTierPreviewing = previewingVoice?.startsWith(`${m.key}:`) ?? false;
+							const voiceGroups: Array<{ label: string; voices: typeof tierVoices }> = [];
+							const hasZh = tierVoices.some(v => v.lang === "zh");
+							const hasEn = tierVoices.some(v => v.lang === "en");
+							if (hasZh && hasEn) {
+								const zhFemale = tierVoices.filter(v => v.lang === "zh" && v.gender !== "male");
+								const zhMale = tierVoices.filter(v => v.lang === "zh" && v.gender === "male");
+								const enVoices = tierVoices.filter(v => v.lang === "en");
+								if (zhFemale.length > 0) voiceGroups.push({ label: tLoose("ZH female"), voices: zhFemale });
+								if (zhMale.length > 0) voiceGroups.push({ label: tLoose("ZH male"), voices: zhMale });
+								if (enVoices.length > 0) voiceGroups.push({ label: tLoose("EN"), voices: enVoices });
+							}
+							const renderVoiceChip = (voice: (typeof tierVoices)[number]): ReactNode => {
+								const isChecked = voice.id === tierVoiceChecked;
+								const isPreviewing = previewingVoice === `${m.key}:${voice.id}`;
+								return (
+									<label
+										key={voice.id}
+										className={`gui-stt-voice-radio${isChecked ? " is-active" : ""}${isPreviewing ? " is-previewing" : ""}`}
+									>
+										<input
+											type="radio"
+											className="gui-stt-native-radio"
+											name={`${radioName}-voice-${m.key}`}
+											checked={isChecked}
+											disabled={!rpc}
+											onChange={() => selectVoice(m.key, voice, m.cached)}
+											onClick={() => {
+												if (isChecked) auditionVoice(m.key, voice, m.cached);
+											}}
+										/>
+										<span className="gui-stt-voice-dot" aria-hidden="true" />
+										<span>{voice.label}</span>
+									</label>
+								);
+							};
 							return (
 								<div
 									key={m.key}
@@ -503,23 +601,32 @@ export function SpeechModelPicker({
 									 *  buttons stay right-aligned with the tier heading. */}
 									{tierVoices.length > 0 && (
 										<div className="gui-stt-voices" role="radiogroup" aria-label={t("settings.voice")}>
-											{tierVoices.map(voice => (
-												<label
-													key={voice.id}
-													className={`gui-stt-voice-radio${voice.id === tierVoiceChecked ? " is-active" : ""}`}
-												>
-													<input
-														type="radio"
-														className="gui-stt-native-radio"
-														name={`${radioName}-voice-${m.key}`}
-														checked={voice.id === tierVoiceChecked}
-														disabled={!rpc}
-														onChange={() => selectVoice(voice.id)}
-													/>
-													<span className="gui-stt-voice-dot" aria-hidden="true" />
-													<span>{voice.label}</span>
-												</label>
-											))}
+											{tierVoices.length > 1 && (
+												<div className="gui-stt-voices-head">
+													<span className="gui-stt-voices-count">
+														{t("settings.voice")} · {tierVoices.length}
+													</span>
+													<span className="gui-stt-voices-hint" aria-live="polite">
+														{isTierPreviewing
+															? tLoose("Previewing voice…")
+															: m.cached
+																? tLoose("Click a voice to preview")
+																: tLoose("Download model to preview voices")}
+													</span>
+												</div>
+											)}
+											{voiceGroups.length > 0 ? (
+												voiceGroups.map(group => (
+													<div key={group.label} className="gui-stt-voices-group">
+														<span className="gui-stt-voice-group-label" aria-hidden="true">
+															{group.label}
+														</span>
+														<div className="gui-stt-voices-list">{group.voices.map(renderVoiceChip)}</div>
+													</div>
+												))
+											) : (
+												<div className="gui-stt-voices-list">{tierVoices.map(renderVoiceChip)}</div>
+											)}
 										</div>
 									)}
 								</div>

@@ -12,7 +12,13 @@ import { settings } from "../config/settings";
 import type { CustomTool, CustomToolContext } from "../extensibility/custom-tools/types";
 import { resolveXAIHttpCredentials } from "../lib/xai-http";
 import { formatPathRelativeToCwd, resolveToCwd } from "../render/path-utils";
-import { DEFAULT_TTS_LOCAL_MODEL_KEY, DEFAULT_TTS_VOICE, isTtsLocalModelKey, KOKORO_VOICES } from "../tts/models";
+import {
+	DEFAULT_TTS_LOCAL_MODEL_KEY,
+	DEFAULT_TTS_VOICE,
+	isTtsLocalModelKey,
+	KOKORO_VOICES,
+	KOKORO_ZH_VOICES,
+} from "../tts/models";
 import { ttsClient } from "../tts/tts-client";
 import { encodeWav } from "../tts/wav";
 import { resolveApprovalMode } from "./approval-mode";
@@ -118,6 +124,15 @@ function readStringSetting(
 	try {
 		const value = settings.get(key);
 		return typeof value === "string" ? value : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+function readNumberSetting(key: "tts.rate"): number | undefined {
+	try {
+		const value = settings.get(key);
+		return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 	} catch {
 		return undefined;
 	}
@@ -244,9 +259,15 @@ async function synthesizeLocal(
 ): Promise<AgentToolResult<TtsToolDetails, TtsSchemaType>> {
 	const modelSetting = readStringSetting("tts.localModel");
 	const modelKey = modelSetting && isTtsLocalModelKey(modelSetting) ? modelSetting : DEFAULT_TTS_LOCAL_MODEL_KEY;
-	const voice = readStringSetting("tts.localVoice") || DEFAULT_TTS_VOICE;
+	const voice = params.voice_id?.trim() || readStringSetting("tts.localVoice") || DEFAULT_TTS_VOICE;
+	const rate = readNumberSetting("tts.rate");
+	const speed = rate !== undefined ? Math.min(2, Math.max(0.5, rate)) : undefined;
 
-	const audio = await ttsClient.synthesize(modelKey, params.text ?? "", { voice, signal });
+	const audio = await ttsClient.synthesize(modelKey, params.text ?? "", {
+		voice,
+		signal,
+		...(speed !== undefined ? { speed } : {}),
+	});
 	if (!audio) {
 		return {
 			isError: true,
@@ -362,7 +383,7 @@ export const ttsTool: CustomTool<typeof ttsSchema, TtsToolDetails> = {
 	approval: "write",
 	description:
 		"Generate a speech audio file from text (or multi-speaker dialogue on Gemini) and write it to output_path. Three backends, selected by provider arg or providers.tts setting (auto|local|gemini|xai): " +
-		`local = on-device neural TTS (Kokoro-82M via the bundled ONNX runtime, no network, output is always WAV/PCM16; voice set by the tts.localVoice setting — ${KOKORO_VOICES.map(v => (v.id === DEFAULT_TTS_VOICE ? `${v.id} (default)` : v.id)).join(", ")}); ` +
+		`local = on-device neural TTS (no network, output is always WAV/PCM16; Kokoro-82M v1.1 (kokoro-zh, Mandarin + English, 10 voices: ${KOKORO_ZH_VOICES.map(v => v.id).join(", ")}), Kokoro-82M v1.0 (English-first: ${KOKORO_VOICES.map(v => (v.id === DEFAULT_TTS_VOICE ? `${v.id} (default)` : v.id)).join(", ")}), or legacy melotts-zh; voice set by voice_id or tts.localVoice, speed by tts.rate); ` +
 		`gemini = Gemini 3.8 Flash TTS cloud (${DEFAULT_GEMINI_TTS_MODEL} / gemini-3.8-flash-lite-tts; Free tier available; RIFF WAV output; preset voices include ${GEMINI_TTS_PRESET_VOICES.map(v => (v === DEFAULT_GEMINI_TTS_VOICE ? `${v} (default)` : v)).join(", ")}; supports style directions, inline vocal tags like <short pause>/<laugh>, and multi-speaker dialogue + speakers map); ` +
 		`xai = xAI Grok Voice cloud (built-in voices: ${formatVoiceList()}; custom voice IDs accepted; MP3 or WAV). ` +
 		"auto routes Gemini-specific requests (dialogue, style, or gemini-* model) to gemini when credentials exist, routes .mp3 to xAI when credentials exist, and otherwise uses local. " +

@@ -3,7 +3,7 @@ import { discoverBundledPluginPaths } from "../src/discovery/builtin";
 import { readExtensionPluginMeta } from "../src/extensibility/extensions/plugin-manifest";
 import { loadAllExtensions } from "../src/extensibility/extensions-center/state-manager";
 import { STT_MODELS } from "../src/stt/models";
-import { KOKORO_VOICES, TTS_LOCAL_MODELS } from "../src/tts/models";
+import { TTS_LOCAL_MODELS, TTS_LOCAL_VOICE_VALUES } from "../src/tts/models";
 
 const EXPECTED_PLUGINS = [
 	"task-card-style",
@@ -70,12 +70,7 @@ describe("first-party subsystem plugin packages", () => {
 		expect(tts?.fields.find(field => field.key === "tts.localModel")?.options).toEqual(
 			TTS_LOCAL_MODELS.map(model => model.key),
 		);
-		expect(tts?.fields.find(field => field.key === "tts.localVoice")?.options).toEqual([
-			...KOKORO_VOICES.map(voice => voice.id),
-			...TTS_LOCAL_MODELS.filter(model => model.key !== "kokoro").flatMap(model =>
-				model.voices.map(voice => voice.id),
-			),
-		]);
+		expect(tts?.fields.find(field => field.key === "tts.localVoice")?.options).toEqual(TTS_LOCAL_VOICE_VALUES);
 
 		const file = await readExtensionPluginMeta(byName.get("file-tools")!);
 		expect(file?.host?.readonly).toBe(true);

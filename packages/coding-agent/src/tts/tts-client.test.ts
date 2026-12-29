@@ -105,4 +105,107 @@ describe("TtsClient worker-error visibility", () => {
 		await expect(stream.chunks.next()).rejects.toThrow("no audio samples");
 		await client.terminate();
 	});
+
+	it("keeps the worker alive after a recoverable request error and forwards speed", async () => {
+		const received: TtsWorkerInbound[] = [];
+		let terminated = 0;
+		let call = 0;
+		let messageHandler: ((message: TtsWorkerOutbound) => void) | null = null;
+		const client = new TtsClient(() => ({
+			send(message: TtsWorkerInbound) {
+				received.push(message);
+				queueMicrotask(() => {
+					if (message.type !== "synthesize") return;
+					call += 1;
+					if (call === 1) {
+						messageHandler?.({ type: "error", id: message.id, error: "empty segment" });
+					} else {
+						messageHandler?.({
+							type: "audio",
+							id: message.id,
+							pcm: new Float32Array([0.1, 0.2]),
+							sampleRate: 24_000,
+						});
+					}
+				});
+			},
+			onMessage(handler) {
+				messageHandler = handler;
+				return () => {
+					messageHandler = null;
+				};
+			},
+			onError() {
+				return () => {};
+			},
+			async terminate() {
+				terminated += 1;
+			},
+			ref() {},
+			unref() {},
+		}));
+
+		const first = await client.synthesize("kokoro-zh", "bad", { speed: 1.25 });
+		expect(first).toBeNull();
+		expect(terminated).toBe(0);
+
+		const second = await client.synthesize("kokoro-zh", "你好", { voice: "zf_002", speed: 0.85 });
+		expect(second?.sampleRate).toBe(24_000);
+		expect(terminated).toBe(0);
+		expect(received[0]).toMatchObject({ type: "synthesize", modelKey: "kokoro-zh", speed: 1.25 });
+		expect(received[1]).toMatchObject({ type: "synthesize", modelKey: "kokoro-zh", voice: "zf_002", speed: 0.85 });
+
+		const stream = client.synthesizeStream("kokoro-zh", { voice: "zm_009", speed: 1.1 });
+		expect(received[2]).toMatchObject({
+			type: "stream-start",
+			modelKey: "kokoro-zh",
+			voice: "zm_009",
+			speed: 1.1,
+		});
+		stream.end();
+		await client.terminate();
+		expect(terminated).toBe(1);
+	});
+
+	it("terminates an idle worker after idleTimeoutMs", async () => {
+		let terminated = 0;
+		let messageHandler: ((message: TtsWorkerOutbound) => void) | null = null;
+		const client = new TtsClient(
+			() => ({
+				send(message: TtsWorkerInbound) {
+					queueMicrotask(() => {
+						if (message.type === "synthesize") {
+							messageHandler?.({
+								type: "audio",
+								id: message.id,
+								pcm: new Float32Array([0.1]),
+								sampleRate: 24_000,
+							});
+						}
+					});
+				},
+				onMessage(handler) {
+					messageHandler = handler;
+					return () => {
+						messageHandler = null;
+					};
+				},
+				onError() {
+					return () => {};
+				},
+				async terminate() {
+					terminated += 1;
+				},
+				ref() {},
+				unref() {},
+			}),
+			{ idleTimeoutMs: 25 },
+		);
+
+		const audio = await client.synthesize("kokoro-zh", "hi");
+		expect(audio?.sampleRate).toBe(24_000);
+		expect(terminated).toBe(0);
+		await Bun.sleep(60);
+		expect(terminated).toBe(1);
+	});
 });
