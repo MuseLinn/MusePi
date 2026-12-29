@@ -1,5 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { t, useArchivedSessions } from "@musepi/client-core";
+import { playDisintegrate, playStampThud, t, useArchivedSessions } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import {
 	type HostPresenceState,
@@ -812,12 +812,13 @@ export function SessionSidebar({
 	);
 
 	const deleteArchived = useCallback(
-		async (id: string): Promise<void> => {
+		async (id: string, rowEl?: HTMLElement | null): Promise<void> => {
 			// Confirm lives in deleteSession (settings toggle); real cleanup
 			// (journal + index) happens daemon-side — only drop the archive
 			// row when the RPC confirmed the data is gone.
 			const ok = await onDeleteArchived(id);
 			if (ok) {
+				if (rowEl) playDisintegrate(rowEl, { durationMs: 360 });
 				unarchiveSession(id);
 			}
 		},
@@ -1743,7 +1744,12 @@ export function SessionSidebar({
 														className="gui-archive-act gui-archive-act--danger"
 														title={t("settings.delete")}
 														aria-label={t("settings.delete")}
-														onClick={() => void deleteArchived(a.sessionId)}
+														onClick={event =>
+															void deleteArchived(
+																a.sessionId,
+																event.currentTarget.closest<HTMLElement>(".gui-archive-row"),
+															)
+														}
 													>
 														<Icon name="delete-bin" className="h-3.5 w-3.5" />
 													</button>
@@ -3079,6 +3085,12 @@ export function SessionSidebar({
 											// Archiving is a local list edit, so the undo is a
 											// synchronous reverse — no confirm dialog, no RPC.
 											onSelect: () => {
+												const escaped =
+													typeof CSS !== "undefined" && typeof CSS.escape === "function"
+														? CSS.escape(sessionCtx.id)
+														: sessionCtx.id.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+												const row = document.querySelector<HTMLElement>(`[data-session-id="${escaped}"]`);
+												if (row) playStampThud(row, { durationMs: 260 });
 												archiveSession(sessionCtx.id, sessionMeta.get(sessionCtx.id)?.cwd);
 												pushActionToast({
 													kind: "success",

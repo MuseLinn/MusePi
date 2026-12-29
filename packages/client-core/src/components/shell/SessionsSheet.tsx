@@ -1,3 +1,4 @@
+import { playSpark } from "@musepi/client-motion";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { SearchField } from "@musepi/client-ui-primitives/client";
@@ -338,8 +339,9 @@ export function SessionContextMenu({
 						role="menuitem"
 						className="ms-ctx-item"
 						data-context-action="pin"
-						onClick={() => {
+						onClick={event => {
 							hapticSemantic("confirm");
+							if (!pinned) playSpark(event.currentTarget, { durationMs: 380 });
 							onTogglePin();
 							onClose();
 						}}

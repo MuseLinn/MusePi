@@ -99,6 +99,7 @@ import { resolveThemePresetLabel, THEME_PRESET_LABEL } from "@musepi/client-core
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { dispatchUserAvatarChanged } from "@musepi/client-core/src/lib/user-avatar";
 import {
+	attachMagneticSheen,
 	createFlightTimeline,
 	type EffectHandle,
 	getSendFlightCurve,
@@ -2222,6 +2223,50 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 const _BUILTIN_PRESET_COUNT = LIGHT_THEME_PRESETS.length + DARK_THEME_PRESETS.length + UNIFIED_THEME_PRESETS.length;
 void _BUILTIN_PRESET_COUNT;
 
+function ThemePresetCard({
+	item,
+	active,
+	label,
+	onSelect,
+}: {
+	item: ThemeCatalogItem;
+	active: boolean;
+	label: string;
+	onSelect: (id: string) => void;
+}): ReactNode {
+	const ref = useRef<HTMLButtonElement | null>(null);
+	useEffect(() => {
+		const el = ref.current;
+		if (!el) return;
+		return attachMagneticSheen(el, { strengthPx: 2.5 });
+	}, []);
+	return (
+		<button
+			ref={ref}
+			type="button"
+			role="radio"
+			aria-checked={active}
+			className={`gui-theme-card gui-edge-glow${active ? " gui-theme-card--active" : ""}`}
+			title={item.description ?? label}
+			onClick={() => onSelect(item.id)}
+		>
+			<span className="gui-theme-card-swatches" aria-hidden="true">
+				<span style={{ background: item.swatches.bg }} />
+				<span style={{ background: item.swatches.card }} />
+				<span style={{ background: item.swatches.accent }} />
+				<span style={{ background: item.swatches.fg }} />
+			</span>
+			<span className="gui-theme-card-label">
+				<span className="gui-theme-card-name">{label}</span>
+				<span className="gui-theme-card-badges">
+					{item.hasWallpapers && <span className="gui-theme-card-dot" title={t("settings.themeHasWallpaper")} />}
+					{active && <Check size={12} className="gui-theme-card-check" aria-hidden="true" />}
+				</span>
+			</span>
+		</button>
+	);
+}
+
 function ThemeCardGrid({
 	label,
 	items,
@@ -2239,36 +2284,15 @@ function ThemeCardGrid({
 	const plugins = items.filter(item => item.source !== "builtin");
 	const renderCards = (group: readonly ThemeCatalogItem[]) => (
 		<div className="gui-theme-card-grid" role="radiogroup" aria-label={label}>
-			{group.map(item => {
-				const active = selectedId === item.id;
-				return (
-					<button
-						key={item.id}
-						type="button"
-						role="radio"
-						aria-checked={active}
-						className={`gui-theme-card gui-edge-glow${active ? " gui-theme-card--active" : ""}`}
-						title={item.description ?? formatLabel(item)}
-						onClick={() => onSelect(item.id)}
-					>
-						<span className="gui-theme-card-swatches" aria-hidden="true">
-							<span style={{ background: item.swatches.bg }} />
-							<span style={{ background: item.swatches.card }} />
-							<span style={{ background: item.swatches.accent }} />
-							<span style={{ background: item.swatches.fg }} />
-						</span>
-						<span className="gui-theme-card-label">
-							<span className="gui-theme-card-name">{formatLabel(item)}</span>
-							<span className="gui-theme-card-badges">
-								{item.hasWallpapers && (
-									<span className="gui-theme-card-dot" title={t("settings.themeHasWallpaper")} />
-								)}
-								{active && <Check size={12} className="gui-theme-card-check" aria-hidden="true" />}
-							</span>
-						</span>
-					</button>
-				);
-			})}
+			{group.map(item => (
+				<ThemePresetCard
+					key={item.id}
+					item={item}
+					active={selectedId === item.id}
+					label={formatLabel(item)}
+					onSelect={onSelect}
+				/>
+			))}
 		</div>
 	);
 	return (

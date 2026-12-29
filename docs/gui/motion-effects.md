@@ -35,7 +35,11 @@ Defined in `packages/client/motion/src/client/send-flight-curves.ts` (zero DOM, 
 
 ### Zero-style-shift contract
 
-`packages/client-core/src/lib/send-flight.ts` promotes the **real mounted `.tr-md` / `.tr-prose` user bubble** to `position: fixed` at its exact resting viewport rectangle while its parent reserves `minWidth`/`minHeight`. Its `background`, `border`, asymmetric `border-radius`, 3-layer `box-shadow`, typography, and line wrapping never change during flight. Prior visible `.tr-vrow` rows glide upward on the same double-rAF `document.timeline` clock (`t0`), and the landing effect fires at physical touchdown (`resolveLandingMs(curve)`).
+`packages/client-core/src/lib/send-flight.ts` clones the **real mounted `.tr-md` / `.tr-prose` / `.tr-user-plain` user bubble** into a `document.body` fixed portal (`z-index: 1200`, isolated from `.gui-scene-chat` containment/clipping, `.gui-chat-column` stacking, and scroll masks) while keeping the underlying in-flow bubble at `opacity: 0` to reserve exact layout space. It copies computed `background`, `border`, asymmetric `border-radius`, `box-shadow`, `backdrop-filter`, padding, typography, and line wrapping verbatim so the final frame matches rest with zero visual snap. A `trackRaf` loop follows live viewport shifts when tail rows push the bubble upward, syncing both the clone and active Poof cluster via `EffectHandle.setOffset(dx, dy)`. On Welcome → Session launches, `deferStartToPaint: true` holds the animation at `t = 0` until the first painted frame so heavy mount commits cannot consume the flight clock, and `Transcript` gates `TailPresence` until touchdown (`onLanding`).
+
+### Bidirectional Welcome ⇄ Session composer morph
+
+`packages/client/ui-conversation/src/client/composer-morph.ts` pairs a non-reflowing `.gui-composer-morph-shell` layer inside `.gui-scenes` (`z-index: 4`, `contain: strict`, clamped `border-radius <= height / 2`, `settleTransitions: true`) with an un-scaled `translate3d` ride on the persistent `composerWrapRef` (`z-index: 5`) so text and toolbar icons never stretch. On Welcome → Session, non-form welcome chrome is snapshotted right before submit and exits cleanly over 150ms (`captureWelcomeExitChrome`), while `GuiSessionStore.promoteSessionId` promotes provisional `pending:<uuid>` stores in place without a second teardown.
 
 ## Classic effects library and MusePi placement plan
 
@@ -58,18 +62,27 @@ All effects live in `@musepi/client-motion/effects`, require zero external libra
 | `stamp-thud` | Stamp UX | Approval card approve/deny lock-in, verification pass, task archive | `scale(1.32 → 0.95 → 1)` settle + matching border-radius ring | Immediate final badge |
 | `disintegrate` | Particle Erosion | Notification item delete & clear-all, history row removal | Zero-dep WAAPI dust erosion (`playDisintegrate`); existing `animejs` caller remains intact | 160ms short fade |
 
+## Disintegrate engines (`disintegrate.ts` vs `playDisintegrate`)
+
+- **`packages/client-core/src/lib/disintegrate.ts`** (`animejs`): progressive `linear-gradient` `mask-image` erosion front + `blur(1.6px)` plus **batched `disintegrateCards()`** (shared 900-particle viewport budget and 18ms per-card stagger). Used by notification center single/bulk deletes and clear-all (`bell.tsx`, `page.tsx`, `NotificationFeed.tsx`) to avoid jank on large stacks.
+- **`playDisintegrate`** (`@musepi/client-motion/effects`, zero-dep WAAPI): single-element erosion with color sampling and `mask-image` keyframes. Used by lightweight one-item destructive exits (todo item delete, archived session delete).
+
 ## Wired product surfaces
 
 - **`poof-random`**: default message send-flight landing (`packages/client-core/src/lib/send-flight.ts`).
-- **`poof-vanish`**: `GoalChip` disarm (`mode-chips.tsx`), quote & image-annotation removal (`quote-cards.tsx`), queued message delete (`queue-panel.tsx`).
+- **`poof-vanish`**: `GoalChip` disarm (`mode-chips.tsx`), quote & image-annotation removal (`quote-cards.tsx`), queued message delete (`queue-panel.tsx`), and composer attachment chip remove (`composer-frame.tsx`, covering both Hero and Session composers).
+- **`comic-puff`**: optional send-landing preset and `MultiPetStage` double-click petting feedback (`MultiPetStage.tsx`).
+- **`ripple`**: optional send-landing preset and `SendButton` confirm click (`action-buttons.tsx`).
+- **`spark`**: optional send-landing preset and `SessionsSheet` pin-to-top toggle (`SessionsSheet.tsx`).
 - **`genie`**: inline queue collapse into the queue count pill (`queue-panel.tsx`).
 - **`attention-bounce`**: notification bell unread-count increment (`bell.tsx`) and new warn/danger pods (`island-deck.tsx`).
 - **`gooey-morph`**: `IslandDeck` inner non-glass rows box when transitioning between empty and populated (`island-deck.tsx`; never applied to a `backdrop-filter` surface).
-- **`magnetic-sheen`**: `MarketplaceCard` (`packages/client/ui-plugin-market/src/client/MarketplaceCard.tsx`) and `SuggestionChips` (`packages/client-core/src/components/shell/SuggestionChips.tsx`).
-- **`confetti`**: onboarding launch CTA (`OnboardingOverlay.tsx`) and plugin install completion (`PluginInstallDialog.tsx`).
-- **`stamp-thud`**: `ApprovalCard` approve / allow-for-session / always-allow / deny actions (`packages/client-core/src/components/ApprovalCard.tsx`).
+- **`magnetic-sheen`**: `MarketplaceCard` (`packages/client/ui-plugin-market/src/client/MarketplaceCard.tsx`), `SuggestionChips` (`packages/client-core/src/components/shell/SuggestionChips.tsx`), and theme preset cards (`apps/desktop/src/plugins/ui-settings-appearance/page.tsx`).
+- **`confetti`**: onboarding launch CTA (`OnboardingOverlay.tsx`), plugin install completion (`PluginInstallDialog.tsx`), and completing the last remaining task of a todo phase (`todo-panel.tsx`).
+- **`stamp-thud`**: `ApprovalCard` approve / allow-for-session / always-allow / deny actions (`packages/client-core/src/components/ApprovalCard.tsx`) and `SessionSidebar` task archive (`SessionSidebar.tsx`).
 - **`speedline`**: `CommandPalette` execution (`CommandPalette.tsx`).
-- **`invisible-ink`**: shipped as `<InvisibleInk>` in `@musepi/client-ui-primitives/motion` (`InvisibleInk.tsx`). The secret vault (`ui-secrets/page.tsx`) remains intentionally write-only and never loads or reveals plaintext secret values.
+- **`disintegrate`**: zero-dep WAAPI `playDisintegrate` on todo task removal (`todo-panel.tsx`) and confirmed archived session deletion (`SessionSidebar.tsx`); notification center bulk clear-all continues to use `packages/client-core/src/lib/disintegrate.ts`.
+- **`invisible-ink`**: shipped as `<InvisibleInk>` in `@musepi/client-ui-primitives/motion` (`InvisibleInk.tsx`). The secret vault (`ui-secrets/page.tsx`) remains intentionally write-only and never loads or reveals plaintext secret values; ordinary expanded thinking blocks are left unobstructed.
 
 ## Plugin extensibility
 

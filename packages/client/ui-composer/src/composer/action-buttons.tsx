@@ -1,4 +1,4 @@
-import { tLoose } from "@musepi/client-core";
+import { playRipple, tLoose } from "@musepi/client-core";
 import { t } from "@musepi/client-core/src/i18n/index.js";
 import { formatDictationRunMeta } from "@musepi/client-core/src/lib/dictation-postprocess";
 import { Icon } from "@musepi/client-ui-primitives";
@@ -315,7 +315,14 @@ export function SendButton({
 		<button
 			type="button"
 			className="gui-composer-send"
-			onClick={canSend && !busy ? onPress : undefined}
+			onClick={
+				canSend && !busy
+					? event => {
+							playRipple(event.currentTarget, { durationMs: 360 });
+							onPress();
+						}
+					: undefined
+			}
 			disabled={!canSend || busy}
 			title={working ? t("general.steerMessage") : t("settings.sendMessage")}
 			aria-label={working ? t("general.steerMessage") : t("settings.sendMessage")}

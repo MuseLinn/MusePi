@@ -2,7 +2,7 @@ import type { DragEndEvent, DragStartEvent } from "@dnd-kit/core";
 import { closestCenter, DndContext, PointerSensor, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ImageLightbox, SpotlightCard, t, unmarkImageOrigin } from "@musepi/client-core";
+import { ImageLightbox, playPoof, SpotlightCard, t, unmarkImageOrigin } from "@musepi/client-core";
 import {
 	morphSurfaceBack,
 	morphSurfaceFrom,
@@ -220,7 +220,12 @@ function SortableAttachmentChip({
 				type="button"
 				className="gui-attach-x"
 				aria-label={t("composer.removeAttachment")}
-				onClick={() => onRemove(a.id)}
+				onClick={event => {
+					playPoof(event.currentTarget.closest<HTMLElement>(".gui-attach-chip") ?? event.currentTarget, {
+						mode: "vanish",
+					});
+					onRemove(a.id);
+				}}
 			>
 				<Icon name="close" className="h-3 w-3" />
 			</button>

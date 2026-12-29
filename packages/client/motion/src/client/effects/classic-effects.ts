@@ -416,7 +416,14 @@ export function playDisintegrate(
 	const animations: Animation[] = [];
 	const direction = options.direction ?? "right";
 	const cs = getComputedStyle(el);
-	const color = options.particleColor ?? (cs.color || "var(--fg, #d4d4d8)");
+	const opaqueColor = (raw: string): boolean =>
+		Boolean(raw && raw !== "transparent" && !/rgba?\([^)]*,\s*0(\.0+)?\s*\)/.test(raw));
+	const palette = (
+		options.particleColor
+			? [options.particleColor]
+			: [cs.color, cs.backgroundColor, "rgb(190,190,196)", "rgb(224,224,228)"]
+	).filter(opaqueColor);
+	const colors = palette.length > 0 ? palette : ["rgb(200,200,205)"];
 	const columns = Math.max(10, Math.round(rect.width / 10));
 	const count = Math.max(48, Math.min(180, Math.round((rect.width * rect.height) / 140)));
 
@@ -431,7 +438,7 @@ export function playDisintegrate(
 		dust.style.top = `${py.toFixed(1)}px`;
 		dust.style.width = `${size.toFixed(1)}px`;
 		dust.style.height = `${size.toFixed(1)}px`;
-		dust.style.background = i % 3 === 0 ? color : "color-mix(in oklab, var(--fg-muted, #a1a1aa) 78%, transparent)";
+		dust.style.background = colors[i % colors.length]!;
 		layer.appendChild(dust);
 
 		const delay =
@@ -451,11 +458,23 @@ export function playDisintegrate(
 		);
 	}
 
+	const side = direction === "up" ? "to top" : "to right";
+	const maskFrame = (pct: number): string => `linear-gradient(${side}, transparent ${pct}%, #000 ${pct + 12}%)`;
 	animations.push(
 		el.animate(
 			[
-				{ opacity: 1, transform: "translate3d(0, 0, 0)" },
-				{ opacity: 0, transform: direction === "up" ? "translate3d(0, -6px, 0)" : "translate3d(6px, 0, 0)" },
+				{ opacity: 1, transform: "translate3d(0, 0, 0)", maskImage: maskFrame(0) },
+				{
+					opacity: 0.48,
+					transform: direction === "up" ? "translate3d(0, -3px, 0)" : "translate3d(3px, 0, 0)",
+					maskImage: maskFrame(52),
+					offset: 0.55,
+				},
+				{
+					opacity: 0,
+					transform: direction === "up" ? "translate3d(0, -6px, 0)" : "translate3d(6px, 0, 0)",
+					maskImage: maskFrame(100),
+				},
 			],
 			{ duration: Math.round(durationMs * 0.72), easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
 		),

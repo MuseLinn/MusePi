@@ -1,3 +1,4 @@
+import { playConfetti, playDisintegrate } from "@musepi/client-core";
 import { t } from "@musepi/client-core/src/i18n/index.js";
 import { Icon, SlidingNumber, useFlipList } from "@musepi/client-ui-primitives";
 import { type ReactNode, useMemo, useRef } from "react";
@@ -86,7 +87,16 @@ export function TodoPanel({
 										className="gui-todo-act"
 										title={t("general.markDone")}
 										aria-label={t("general.markDone")}
-										onClick={() => onOp("done", task.content)}
+										onClick={event => {
+											if (phase.total > 0 && phase.done + 1 === phase.total) {
+												const head =
+													event.currentTarget
+														.closest(".gui-todo-phase")
+														?.querySelector<HTMLElement>(".gui-todo-phase-head") ?? event.currentTarget;
+												playConfetti(head, { count: 16, durationMs: 540 });
+											}
+											onOp("done", task.content);
+										}}
 									>
 										<Icon name="check" className="h-3 w-3" />
 									</button>
@@ -107,7 +117,11 @@ export function TodoPanel({
 									className="gui-todo-act"
 									title={t("composer.removeTask")}
 									aria-label={t("composer.removeTask")}
-									onClick={() => onOp("rm", task.content)}
+									onClick={event => {
+										const row = event.currentTarget.closest<HTMLElement>(".gui-todo-task");
+										if (row) playDisintegrate(row, { durationMs: 340 });
+										onOp("rm", task.content);
+									}}
 								>
 									<Icon name="delete-bin" className="h-3 w-3" />
 								</button>

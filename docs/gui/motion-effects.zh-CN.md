@@ -35,7 +35,11 @@ MusePi 设计系统与动效体系按职责分为 5 类资产：
 
 ### 零样式跳变契约
 
-`packages/client-core/src/lib/send-flight.ts` 直接驱动**真实挂载的 `.tr-md` / `.tr-prose` 用户气泡节点**：飞行期间以 `position: fixed` 锚定在其最终视口坐标（父容器锁定 `minWidth`/`minHeight` 占位防塌缩），全程保留完全一致的背景混色、1px 边框、非对称圆角（右下角更小）、三层阴影与锁定排版宽度，末帧（`t = 1`）还原为普通文档流时像素差严格为 0。前序可见 `.tr-vrow` 行共享同一双 rAF `document.timeline` 时钟（`t0`）同步上移；落地特效严格在物理触地时刻（`resolveLandingMs(curve)`）于固定视口层触发，避免被滚动容器裁剪。
+`packages/client-core/src/lib/send-flight.ts` 将**真实挂载的 `.tr-md` / `.tr-prose` / `.tr-user-plain` 用户气泡克隆**放入 `document.body` 固定门户（`z-index: 1200`，与 `.gui-scene-chat` 裁剪容器、`.gui-chat-column` 层叠上下文和滚动遮罩彻底隔离），同时让原文档流气泡以 `opacity: 0` 占位防塌缩。克隆节点完整复制计算后的背景、边框、非对称圆角、阴影、`backdrop-filter`、内边距、字体排印与换行宽度，保证落点末帧与静止态零跳变。`trackRaf` 循环在尾部消息上推时同步跟随气泡与 Poof 白烟层偏移（`EffectHandle.setOffset(dx, dy)`）。欢迎态首条消息启用 `deferStartToPaint: true`，先锁定在 `t = 0` 等首帧绘制完成后再正式起飞及倒计时落地特效，并由 `Transcript` 门控 `TailPresence` 至着陆回调（`onLanding`）。
+
+### 空态 ⇄ 会话态双向输入框形变
+
+`packages/client/ui-conversation/src/client/composer-morph.ts` 在 `.gui-scenes` 内放置零回流的 `.gui-composer-morph-shell`（`z-index: 4`、`contain: strict`、钳制圆角 `<= height / 2`、`settleTransitions: true`），同时让常驻 `composerWrapRef`（`z-index: 5`）以无 `scale()` 的纯 `translate3d` 跟随，避免文字与按钮拉伸变形。欢迎态→会话态提交前通过 `captureWelcomeExitChrome` 克隆非表单欢迎元素并做 150ms 轻上浮淡出，配合 `GuiSessionStore.promoteSessionId` 实现单 Store 原地升格。
 
 ## 经典微效库与全产品落点规划
 
@@ -58,18 +62,27 @@ MusePi 设计系统与动效体系按职责分为 5 类资产：
 | `stamp-thud` | 审批盖章 UX | 审批卡批准/拒绝定格、校验通过、任务归档 | `scale(1.32 → 0.95 → 1)` 干脆落定 + 同形圆角冲击环 | 直接显示最终徽章 |
 | `disintegrate` | 粒子化消散 | 通知中心删除/清空、历史条目移除 | 零依赖 WAAPI 化灰消散（`playDisintegrate`）；原有 `animejs` 调用点保留不动 | 160ms 短淡出 |
 
+## 化灰消散双实现说明（`disintegrate.ts` 与 `playDisintegrate`）
+
+- **`packages/client-core/src/lib/disintegrate.ts`**（依赖 `animejs`）：带渐进式 `linear-gradient` `mask-image` 擦除前沿与 `blur(1.6px)`，并提供**批量共享粒子层 `disintegrateCards()`**（单次最多 900 粒子总预算、每卡 18ms 错峰），用于通知中心单条/分组/清空（`bell.tsx`、`page.tsx`、`NotificationFeed.tsx`），防止 25+ 张卡片同时清空卡顿。
+- **`playDisintegrate`**（`@musepi/client-motion/effects`，零依赖 WAAPI）：单元素采样背景/文字色与 `mask-image` 关键帧擦除，用于轻量单条删除（待办任务删除、已归档会话删除）。
+
 ## 已接入的产品表面
 
 - **`poof-random`**：用户消息飞入默认落地特效（`packages/client-core/src/lib/send-flight.ts`）。
-- **`poof-vanish`**：`GoalChip` 解除武装（`mode-chips.tsx`）、引用与图片批注移除（`quote-cards.tsx`）、排队消息删除（`queue-panel.tsx`）。
+- **`poof-vanish`**：`GoalChip` 解除武装（`mode-chips.tsx`）、引用与图片批注移除（`quote-cards.tsx`）、排队消息删除（`queue-panel.tsx`）、输入框附件芯片移除（`composer-frame.tsx`，同时覆盖欢迎态与会话态）。
+- **`comic-puff`**：消息落地可选预设与 `MultiPetStage` 双击互动回馈（`MultiPetStage.tsx`）。
+- **`ripple`**：消息落地可选预设与 `SendButton` 发送确认点击（`action-buttons.tsx`）。
+- **`spark`**：消息落地可选预设与 `SessionsSheet` 置顶切换（`SessionsSheet.tsx`）。
 - **`genie`**：内联排队列表收起吸入计数胶囊（`queue-panel.tsx`）。
 - **`attention-bounce`**：通知铃铛未读数增加（`bell.tsx`）、`IslandDeck` 新增警告/危险状态行（`island-deck.tsx`）。
 - **`gooey-morph`**：`IslandDeck` 状态行在空与非空之间切换时作用于内部非毛玻璃容器 `bodyRef.current`（`island-deck.tsx`，绝不挂在 `backdrop-filter` 宿主上）。
-- **`magnetic-sheen`**：插件市场卡片（`MarketplaceCard.tsx`）与欢迎页建议芯片（`SuggestionChips.tsx`）。
-- **`confetti`**：首次引导完成按钮（`OnboardingOverlay.tsx`）与插件安装成功（`PluginInstallDialog.tsx`）。
-- **`stamp-thud`**：审批卡片批准 / 本会话允许 / 始终允许 / 拒绝定格（`ApprovalCard.tsx`）。
+- **`magnetic-sheen`**：插件市场卡片（`MarketplaceCard.tsx`）、欢迎页建议芯片（`packages/client-core/src/components/shell/SuggestionChips.tsx`）与外观主题预设卡（`apps/desktop/src/plugins/ui-settings-appearance/page.tsx`）。
+- **`confetti`**：首次引导完成按钮（`OnboardingOverlay.tsx`）、插件安装成功（`PluginInstallDialog.tsx`）、待办阶段最后一项任务勾选完成（`todo-panel.tsx`）。
+- **`stamp-thud`**：审批卡片批准 / 本会话允许 / 始终允许 / 拒绝定格（`ApprovalCard.tsx`）与侧边栏任务归档（`SessionSidebar.tsx`）。
 - **`speedline`**：命令面板快捷执行（`CommandPalette.tsx`）。
-- **`invisible-ink`**：以 `<InvisibleInk>` 复用原语导出于 `@musepi/client-ui-primitives/motion`（`InvisibleInk.tsx`）；密钥库（`ui-secrets/page.tsx`）严格保持只写安全契约，绝不拉取或显示明文密钥。
+- **`disintegrate`**：零依赖 WAAPI `playDisintegrate` 接入待办任务删除（`todo-panel.tsx`）与已归档会话确认删除（`SessionSidebar.tsx`）；通知中心批量清空继续使用 `packages/client-core/src/lib/disintegrate.ts`。
+- **`invisible-ink`**：以 `<InvisibleInk>` 复用原语导出于 `@musepi/client-ui-primitives/motion`（`InvisibleInk.tsx`）；密钥库（`ui-secrets/page.tsx`）严格保持只写安全契约，绝不拉取或显示明文密钥，普通已展开的思考块也不强加多余点击门槛。
 
 ## 插件扩展能力缝
 

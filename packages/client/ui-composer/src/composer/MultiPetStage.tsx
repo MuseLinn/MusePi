@@ -10,6 +10,7 @@
  * (`ContextMenu`), and bond XP tracking (`pet-bond.ts`).
  */
 
+import { playComicPuff } from "@musepi/client-core";
 import { PET_INTERACTION_EVENT, type PetInteractionKind } from "@musepi/client-core/src/lib/companion-events";
 import {
 	PET_BOND_UNLOCK_EVENT,
@@ -1074,6 +1075,7 @@ export function MultiPetStage({
 						onDoubleClick={e => {
 							e.stopPropagation();
 							recordPetInteraction("pet");
+							playComicPuff(e.currentTarget, { durationMs: 380 });
 							showEmote(actor.id, "♥");
 						}}
 						onContextMenu={e => {
