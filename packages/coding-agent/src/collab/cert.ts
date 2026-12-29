@@ -21,6 +21,13 @@ import { getConfigRootDir } from "@musepi/pi-utils";
 export interface LanCertificate {
 	keyPem: string;
 	certPem: string;
+	/** SHA-256 fingerprint (uppercase colon-separated hex) for pinned verification. */
+	certFingerprint: string;
+}
+
+/** Compute the SHA-256 fingerprint of a PEM-encoded X.509 certificate. */
+export function certFingerprint(certPem: string): string {
+	return new X509Certificate(certPem).fingerprint256;
 }
 
 const CERT_FILE = "collab-lan-cert.pem";
@@ -180,7 +187,7 @@ export function ensureLanCertificate(ips: string[]): LanCertificate {
 		const parsed = new X509Certificate(certPem);
 		const have = new Set(sanIps(parsed));
 		if (ips.every(ip => have.has(ip)) && new Date(parsed.validTo) > new Date()) {
-			return { keyPem, certPem };
+			return { keyPem, certPem, certFingerprint: parsed.fingerprint256 };
 		}
 	} catch {
 		// missing or unreadable — regenerate below
@@ -195,5 +202,5 @@ export function ensureLanCertificate(ips: string[]): LanCertificate {
 	} catch {
 		// persistence is best-effort; a fresh in-memory cert still works for this run
 	}
-	return { keyPem: freshKey, certPem: freshCert };
+	return { keyPem: freshKey, certPem: freshCert, certFingerprint: certFingerprint(freshCert) };
 }

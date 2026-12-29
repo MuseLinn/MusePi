@@ -218,17 +218,32 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 		this.#sendChain = this.#sendChain
 			.then(async () => {
 				if (this.#closed) return;
+				const openWs = this.#ws;
+				if (openWs && openWs.readyState === WebSocket.OPEN) this.#drainPendingSends(openWs);
 				const payload = this.#opts.plaintext
 					? new TextEncoder().encode(JSON.stringify(frame))
 					: await seal(await this.#opts.key!, frame);
 				const envelope = packEnvelope(targetPeer, payload) as Uint8Array<ArrayBuffer>;
 				const ws = this.#ws;
 				if (ws && ws.readyState === WebSocket.OPEN) {
-					this.#sendEnvelope(ws, envelope);
+					if (this.#pendingSends.length > 0) {
+						this.#enqueuePendingSend(envelope);
+						if (ws.bufferedAmount < WS_BACKPRESSURE_DRAIN_THRESHOLD) {
+							this.#drainPendingSends(ws);
+						} else {
+							this.#scheduleBackpressureDrain(ws);
+						}
+						return;
+					}
+					if (ws.bufferedAmount >= WS_BACKPRESSURE_THRESHOLD) {
+						this.#enqueuePendingSend(envelope);
+						this.#scheduleBackpressureDrain(ws);
+						return;
+					}
+					ws.send(envelope);
 					return;
 				}
-				if (this.#pendingSends.length >= MAX_PENDING_SENDS) return;
-				this.#pendingSends.push(envelope);
+				this.#enqueuePendingSend(envelope);
 			})
 			.catch(() => {
 				// dropped frame; the socket-level close path reports actionable failures
@@ -257,6 +272,7 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 	}
 
 	#openSocket(): void {
+		this.#clearBackpressure();
 		this.#setState("dialing");
 		const index = this.#order[this.#orderPos] ?? 0;
 		const base = this.#candidates[index] as string;
@@ -286,14 +302,17 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 		ws.onopen = () => {
 			if (this.#ws !== ws) return;
 			this.#clearConnectTimer();
+			this.#disarmOnlineRetry();
 			this.#setState("open");
 			this.#openedCurrent = true;
 			this.#preferredIndex = index;
 			this.#attempt = 0;
 			// The relay admitted the room, so any room-closed streak is over.
 			this.#roomClosed = undefined;
-			for (const envelope of this.#pendingSends) ws.send(envelope);
-			this.#pendingSends.length = 0;
+			if (this.#pendingSends.length > 0) {
+				this.#drainPendingSends(ws);
+				if (this.#pendingSends.length > 0) this.#scheduleBackpressureDrain(ws);
+			}
 			this.onOpen?.();
 		};
 		ws.onmessage = (event: MessageEvent) => {
@@ -305,6 +324,7 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 		};
 		ws.onclose = (event: CloseEvent) => {
 			if (this.#ws !== ws) return;
+			this.#clearBackpressure();
 			this.#ws = null;
 			this.#handleClose(event.code, event.reason);
 		};
@@ -442,6 +462,7 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 		const delay = base * (0.75 + Math.random() * 0.5);
 		this.#retryTimer = setTimeout(() => {
 			this.#retryTimer = undefined;
+			this.#disarmOnlineRetry();
 			if (this.#closed) return;
 			this.#openSocket();
 		}, delay);
@@ -497,19 +518,38 @@ export class CollabSocket<TReceive, TSend = TReceive> {
 		}
 	}
 
-	/** Buffered-amount backpressure: stall sends while the socket is backed up. */
-	#sendEnvelope(ws: WebSocket, envelope: Uint8Array<ArrayBuffer>): void {
-		if (ws.bufferedAmount > WS_BACKPRESSURE_THRESHOLD) {
-			this.#backpressureDrainTimer ??= setTimeout(() => {
-				this.#backpressureDrainTimer = undefined;
-				if (this.#ws === ws && this.#ws?.bufferedAmount <= WS_BACKPRESSURE_DRAIN_THRESHOLD) {
-					ws.send(envelope);
-				} else {
-					this.#sendEnvelope(ws, envelope);
-				}
-			}, WS_BACKPRESSURE_DRAIN_RETRY_MS);
-			return;
+	#enqueuePendingSend(envelope: Uint8Array<ArrayBuffer>): void {
+		if (this.#pendingSends.length >= MAX_PENDING_SENDS) return;
+		this.#pendingSends.push(envelope);
+	}
+
+	#drainPendingSends(ws: WebSocket): void {
+		while (
+			this.#pendingSends.length > 0 &&
+			this.#ws === ws &&
+			ws.readyState === WebSocket.OPEN &&
+			ws.bufferedAmount < WS_BACKPRESSURE_DRAIN_THRESHOLD
+		) {
+			const envelope = this.#pendingSends.shift();
+			if (!envelope) return;
+			ws.send(envelope);
 		}
-		ws.send(envelope);
+	}
+
+	/** Buffered-amount backpressure: drain queued envelopes in order once bufferedAmount drops. */
+	#scheduleBackpressureDrain(ws: WebSocket): void {
+		if (this.#backpressureDrainTimer !== undefined) return;
+		this.#backpressureDrainTimer = setTimeout(() => {
+			this.#backpressureDrainTimer = undefined;
+			this.#sendChain = this.#sendChain
+				.then(async () => {
+					if (this.#closed || this.#ws !== ws || ws.readyState !== WebSocket.OPEN) return;
+					this.#drainPendingSends(ws);
+					if (this.#pendingSends.length > 0) this.#scheduleBackpressureDrain(ws);
+				})
+				.catch(() => {
+					// dropped frame; socket-level close handles reconnection
+				});
+		}, WS_BACKPRESSURE_DRAIN_RETRY_MS);
 	}
 }

@@ -14,6 +14,10 @@
  * device the directory has forgotten.
  */
 
+import { createHash, randomBytes } from "node:crypto";
+import * as fs from "node:fs";
+import * as path from "node:path";
+
 /** Display facts a peer claims about itself at hello (all untrusted). */
 export interface ClaimedDevice {
 	readonly id?: unknown;
@@ -21,6 +25,8 @@ export interface ClaimedDevice {
 	readonly kind?: unknown;
 	readonly platform?: unknown;
 	readonly browser?: unknown;
+	/** Optional server-issued per-peer token echoed back on reconnect. */
+	readonly token?: unknown;
 }
 
 /** One directory row, as the owner-facing device list renders it. */
@@ -80,21 +86,106 @@ export class CollabDeviceRevokedError extends Error {
 	}
 }
 
+interface PersistedRevocations {
+	version: 1;
+	revokedDigests: string[];
+	revokedTokenDigests: string[];
+}
+
+function hashDigest(value: string): string {
+	return createHash("sha256").update(value).digest("hex");
+}
+
 export class CollabDeviceDirectory {
 	readonly #devices = new Map<string, DeviceRecord>();
 	readonly #revoked = new Set<string>();
+	readonly #revokedDigests = new Set<string>();
+	readonly #revokedTokenDigests = new Set<string>();
 	readonly #peerDevice = new Map<number, string>();
+	readonly #peerTokens = new Map<number, string>();
 	readonly #now: () => number;
+	#storagePath: string | null = null;
 
-	constructor(now: () => number = () => Date.now()) {
+	constructor(now: () => number = () => Date.now(), storagePath?: string) {
 		this.#now = now;
+		if (storagePath) this.attachPersistence(storagePath);
+	}
+
+	/** Attach a JSON persistence file (mode 0600, SHA-256 digests only). Idempotent for the same path. */
+	attachPersistence(storagePath: string): void {
+		if (this.#storagePath === storagePath) return;
+		this.#storagePath = storagePath;
+		this.#load();
+	}
+
+	#load(): void {
+		if (!this.#storagePath) return;
+		let parsed: Partial<PersistedRevocations>;
+		try {
+			parsed = JSON.parse(fs.readFileSync(this.#storagePath, "utf8")) as Partial<PersistedRevocations>;
+		} catch {
+			return;
+		}
+		if (Array.isArray(parsed.revokedDigests)) {
+			for (const digest of parsed.revokedDigests) {
+				if (typeof digest === "string" && /^[0-9a-f]{64}$/i.test(digest)) {
+					this.#revokedDigests.add(digest.toLowerCase());
+				}
+			}
+		}
+		if (Array.isArray(parsed.revokedTokenDigests)) {
+			for (const digest of parsed.revokedTokenDigests) {
+				if (typeof digest === "string" && /^[0-9a-f]{64}$/i.test(digest)) {
+					this.#revokedTokenDigests.add(digest.toLowerCase());
+				}
+			}
+		}
+	}
+
+	#save(): void {
+		if (!this.#storagePath) return;
+		const payload: PersistedRevocations = {
+			version: 1,
+			revokedDigests: [...this.#revokedDigests],
+			revokedTokenDigests: [...this.#revokedTokenDigests],
+		};
+		const dir = path.dirname(this.#storagePath);
+		const tmp = `${this.#storagePath}.tmp.${process.pid}.${randomBytes(4).toString("hex")}`;
+		try {
+			fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+			fs.writeFileSync(tmp, JSON.stringify(payload, null, 2), { mode: 0o600 });
+			fs.renameSync(tmp, this.#storagePath);
+			fs.chmodSync(this.#storagePath, 0o600);
+		} catch {
+			try {
+				fs.rmSync(tmp, { force: true });
+			} catch {
+				// Best-effort cleanup.
+			}
+		}
+	}
+
+	/** Issue a server-side token bound to `peerId`; stores only its SHA-256 digest. */
+	issueDeviceToken(peerId: number): string {
+		const token = randomBytes(24).toString("base64url");
+		this.#peerTokens.set(peerId, hashDigest(token));
+		return token;
+	}
+
+	/** Whether a server-issued device token has been revoked. */
+	isTokenRevoked(token: string): boolean {
+		return this.#revokedTokenDigests.has(hashDigest(token));
 	}
 
 	/** Bind a peer to its claimed device (or an ephemeral record). Returns the device id. */
 	bind(peerId: number, claim: ClaimedDevice | undefined, fallbackName: string, canWrite: boolean): string {
 		const claimedId = sanitizeClaimedDeviceId(claim?.id);
-		if (claimedId !== undefined && this.#revoked.has(claimedId)) {
+		if (claimedId !== undefined && this.isRevoked(claimedId)) {
 			throw new CollabDeviceRevokedError(claimedId);
+		}
+		const claimedToken = typeof claim?.token === "string" ? claim.token.trim() : "";
+		if (claimedToken && this.isTokenRevoked(claimedToken)) {
+			throw new CollabDeviceRevokedError(claimedId ?? `peer:${peerId}`);
 		}
 		// A re-hello from the same peer moves it off its previous device.
 		this.unbind(peerId);
@@ -138,6 +229,7 @@ export class CollabDeviceDirectory {
 
 	/** Detach a peer; claimed records stay (offline), ephemeral ones are forgotten. */
 	unbind(peerId: number): string | undefined {
+		this.#peerTokens.delete(peerId);
 		const deviceId = this.#peerDevice.get(peerId);
 		if (deviceId === undefined) return undefined;
 		this.#peerDevice.delete(peerId);
@@ -165,24 +257,32 @@ export class CollabDeviceDirectory {
 		return record ? [...record.peerWrite.keys()] : [];
 	}
 
-	/** Whether a claimed device id has been revoked. */
+	/** Whether a claimed device id has been revoked (including persisted digests). */
 	isRevoked(deviceId: string): boolean {
-		return this.#revoked.has(deviceId);
+		return this.#revoked.has(deviceId) || this.#revokedDigests.has(hashDigest(deviceId));
 	}
 
 	/**
-	 * Revoke a device: future hellos are refused and the caller should drop
-	 * the returned live peers. Returns the peer ids to disconnect.
+	 * Revoke a device: future hellos are refused (by device id digest and by
+	 * any server-issued peer token digest) and the caller should drop the
+	 * returned live peers. Returns the peer ids to disconnect.
 	 */
 	revoke(deviceId: string): number[] {
 		const id = sanitizeClaimedDeviceId(deviceId) ?? deviceId;
 		this.#revoked.add(id);
-		return this.peerIdsOf(id);
+		this.#revokedDigests.add(hashDigest(id));
+		const peerIds = this.peerIdsOf(id);
+		for (const peerId of peerIds) {
+			const tokenDigest = this.#peerTokens.get(peerId);
+			if (tokenDigest) this.#revokedTokenDigests.add(tokenDigest);
+		}
+		this.#save();
+		return peerIds;
 	}
 
 	/** Whether the directory knows a device id (claimed record or revocation). */
 	has(deviceId: string): boolean {
-		return this.#devices.has(deviceId) || this.#revoked.has(deviceId);
+		return this.#devices.has(deviceId) || this.isRevoked(deviceId);
 	}
 
 	/** Snapshot rows: online first, then most recently seen. */
@@ -209,7 +309,7 @@ export class CollabDeviceDirectory {
 			online: record.peerWrite.size > 0,
 			firstSeenAt: record.firstSeenAt,
 			lastSeenAt: record.lastSeenAt,
-			revoked: this.#revoked.has(record.id),
+			revoked: this.isRevoked(record.id),
 		};
 	}
 

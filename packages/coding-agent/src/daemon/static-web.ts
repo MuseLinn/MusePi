@@ -61,6 +61,8 @@ export interface DaemonWebOptions {
 	token?: string;
 	/** Optional scoped per-device grant store (`owner` / `viewer` tokens with live revocation). */
 	grantStore?: RemoteAccessGrantStore;
+	/** Optional persisted 32-byte HMAC key for signed gateway session cookies. */
+	cookieKey?: Buffer;
 }
 
 interface GatewayWsData {
@@ -362,7 +364,11 @@ export async function startDaemonWeb(options: DaemonWebOptions): Promise<DaemonW
 	}
 	const authToken = options.token ?? "";
 	const grantStore = options.grantStore;
-	const cookieKey = requireAuth ? randomBytes(32) : Buffer.alloc(0);
+	const cookieKey = requireAuth
+		? options.cookieKey && options.cookieKey.byteLength === 32
+			? options.cookieKey
+			: randomBytes(32)
+		: Buffer.alloc(0);
 	const signSessionCookie = (principalId: string): string =>
 		`${principalId}.${createHmac("sha256", cookieKey).update(principalId).digest("hex")}`;
 	const loginFailures = new Map<string, { count: number; resetAt: number }>();

@@ -137,6 +137,7 @@ describe("LocalShareManager", () => {
 		const urls = await manager.startLan();
 		expect(urls.joinUrl).toBe(`ws://${ip}:${manager.relay?.port}`);
 		expect(urls.webJoinUrl).toBe(`wss://${ip}:${manager.tlsRelay?.port}`);
+		expect(urls.certFingerprint).toMatch(/^[0-9A-F]{2}(?::[0-9A-F]{2}){31}$/);
 		// Every listed extra NIC gets its own reachable URL set (Tailscale etc.).
 		expect(Array.isArray(urls.alt)).toBe(true);
 		for (const a of urls.alt ?? []) {
@@ -193,7 +194,7 @@ function stubRegistry(): ExposureRegistry {
 }
 
 describe("shareCandidateUrls", () => {
-	it("splits alternates by link variant, tailnet on the web set only", () => {
+	it("orders LAN webLink candidates tailnetServeUrl -> wss:// -> ws://", () => {
 		const candidates = shareCandidateUrls({
 			joinUrl: "ws://192.168.1.5:7654",
 			webJoinUrl: "wss://192.168.1.5:7655",
@@ -205,17 +206,28 @@ describe("shareCandidateUrls", () => {
 		});
 		expect(candidates.link).toEqual(["ws://100.64.0.2:7654", "ws://10.0.0.2:7654"]);
 		expect(candidates.webLink).toEqual([
+			"https://box.tailnet.ts.net",
 			"wss://100.64.0.2:7655",
 			"wss://10.0.0.2:7655",
-			"https://box.tailnet.ts.net",
+			"ws://192.168.1.5:7654",
+			"ws://100.64.0.2:7654",
+			"ws://10.0.0.2:7654",
 		]);
 	});
 
-	it("is empty for a single-route tunnel share", () => {
+	it("never adds ws:// candidates to tunnel shares (joinUrl === webJoinUrl)", () => {
 		expect(shareCandidateUrls({ joinUrl: "wss://tunnel.example", webJoinUrl: "wss://tunnel.example" })).toEqual({
 			link: [],
 			webLink: [],
 		});
+		const withAlt = shareCandidateUrls({
+			joinUrl: "wss://tunnel.example",
+			webJoinUrl: "wss://tunnel.example",
+			alt: [{ joinUrl: "ws://192.168.1.5:7654", webJoinUrl: "wss://alt.example" }],
+			tailnetServeUrl: "https://box.tailnet.ts.net",
+		});
+		expect(withAlt.webLink).toEqual(["https://box.tailnet.ts.net", "wss://alt.example"]);
+		expect(withAlt.webLink.some(url => url.startsWith("ws://"))).toBe(false);
 	});
 });
 

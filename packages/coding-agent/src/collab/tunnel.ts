@@ -398,8 +398,6 @@ export async function startNamedCloudflaredTunnel(options: NamedTunnelOptions): 
 	};
 	child.stdout?.setEncoding("utf8");
 	child.stdout?.on("data", scan);
-	child.stdout?.setEncoding("utf8");
-	child.stdout?.on("data", scan);
 	child.stderr?.setEncoding("utf8");
 	child.stderr?.on("data", scan);
 	child.on("error", err => finishError(cloudflaredStartError(binary, err)));

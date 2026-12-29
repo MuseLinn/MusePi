@@ -27,6 +27,7 @@ import { connectionPresentation } from "@musepi/client-core/src/lib/connection/p
 import type { CatalogHost } from "@musepi/client-core/src/lib/connection/remote-lifecycle";
 import { type ConnectionTarget, stripToken } from "@musepi/client-core/src/lib/connection/targets";
 import { useHostCatalog } from "@musepi/client-core/src/lib/connection/use-host-catalog";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import type { RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
 import { Button, DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
@@ -106,10 +107,21 @@ export function InstanceManagerDialog({
 	onOpenDisclaimer(): void;
 }): ReactNode {
 	const { catalog, refresh } = useHostCatalog();
+	const { confirm } = useConfirm();
 	const [formOpen, setFormOpen] = useState(false);
 	const [pairInput, setPairInput] = useState("");
 	const [inboundDevices, setInboundDevices] = useState<
-		Array<{ id: string; name?: string; kind?: string; active?: boolean }>
+		Array<{
+			id: string;
+			name?: string;
+			kind?: string;
+			scope?: string;
+			platform?: string;
+			browser?: string;
+			online?: boolean;
+			active?: boolean;
+			revoked?: boolean;
+		}>
 	>([]);
 	const [revokingId, setRevokingId] = useState<string | null>(null);
 	/** Wizard step, reported by the embedded wizard: advancing it changes the
@@ -125,10 +137,19 @@ export function InstanceManagerDialog({
 		}
 		let alive = true;
 		void rpc
-			.request<{ devices?: Array<{ id: string; name?: string; kind?: string; active?: boolean }> }>(
-				"remote-access.devices",
-				{},
-			)
+			.request<{
+				devices?: Array<{
+					id: string;
+					name?: string;
+					kind?: string;
+					scope?: string;
+					platform?: string;
+					browser?: string;
+					online?: boolean;
+					active?: boolean;
+					revoked?: boolean;
+				}>;
+			}>("remote-access.devices", {})
 			.then(res => {
 				if (alive) setInboundDevices(Array.isArray(res?.devices) ? res.devices : []);
 			})
@@ -171,14 +192,30 @@ export function InstanceManagerDialog({
 		onClose();
 	};
 
-	const revokeInboundDevice = async (deviceId: string): Promise<void> => {
-		if (!rpc || revokingId) return;
-		setRevokingId(deviceId);
+	const revokeInboundDevice = async (dev: { id: string; name?: string; revoked?: boolean }): Promise<void> => {
+		if (!rpc || revokingId || dev.revoked) return;
+		const accepted = await confirm({
+			title: t("settings.revokeDeviceAction"),
+			message: dev.name || dev.id,
+			danger: true,
+		});
+		if (!accepted) return;
+		setRevokingId(dev.id);
 		try {
 			const res = await rpc.request<{
-				devices?: Array<{ id: string; name?: string; kind?: string; active?: boolean }>;
-			}>("remote-access.revokeDevice", { deviceId });
-			setInboundDevices(prev => (Array.isArray(res?.devices) ? res.devices : prev.filter(d => d.id !== deviceId)));
+				devices?: Array<{
+					id: string;
+					name?: string;
+					kind?: string;
+					scope?: string;
+					platform?: string;
+					browser?: string;
+					online?: boolean;
+					active?: boolean;
+					revoked?: boolean;
+				}>;
+			}>("remote-access.revokeDevice", { deviceId: dev.id });
+			setInboundDevices(prev => (Array.isArray(res?.devices) ? res.devices : prev.filter(d => d.id !== dev.id)));
 		} finally {
 			setRevokingId(null);
 		}
@@ -360,22 +397,40 @@ export function InstanceManagerDialog({
 								{t("settings.inboundConnectedDevices")}
 							</div>
 							<ul className="flex flex-col gap-1">
-								{inboundDevices.map(dev => (
-									<li
-										key={dev.id}
-										className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-[12.5px]"
-									>
-										<span className="min-w-0 flex-1 truncate">{dev.name || dev.id}</span>
-										<button
-											type="button"
-											className="gui-btn gui-btn-sm"
-											disabled={revokingId === dev.id}
-											onClick={() => void revokeInboundDevice(dev.id)}
+								{inboundDevices.map(dev => {
+									const isOnline = dev.online ?? dev.active ?? false;
+									const meta = [
+										dev.revoked ? "revoked" : isOnline ? "online" : "offline",
+										dev.platform,
+										dev.browser,
+										dev.scope,
+									]
+										.filter(Boolean)
+										.join(" · ");
+									return (
+										<li
+											key={dev.id}
+											className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-[12.5px]"
 										>
-											{t("settings.revokeDeviceAction")}
-										</button>
-									</li>
-								))}
+											<span className="flex min-w-0 flex-1 flex-col">
+												<span className="truncate">{dev.name || dev.id}</span>
+												<span className="truncate text-[11px] text-[var(--color-text-muted)]">{meta}</span>
+											</span>
+											{!dev.revoked ? (
+												<button
+													type="button"
+													className="gui-btn gui-btn-sm"
+													disabled={revokingId === dev.id}
+													onClick={() => void revokeInboundDevice(dev)}
+												>
+													{t("settings.revokeDeviceAction")}
+												</button>
+											) : (
+												<span className="text-[11px] text-[var(--color-text-muted)]">revoked</span>
+											)}
+										</li>
+									);
+								})}
 							</ul>
 						</div>
 					)}

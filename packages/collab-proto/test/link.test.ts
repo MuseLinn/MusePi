@@ -141,6 +141,18 @@ describe("web deep links", () => {
 		expect(parsed(link).wsUrls).toBeUndefined();
 	});
 
+	it("allows ws:// for .local mDNS hostnames and IPv6 ULA/link-local addresses", () => {
+		for (const origin of ["ws://my-host.local:7654", "ws://[fd00::1]:7654", "ws://[fe80::1]:7654"]) {
+			const link = formatCollabLink(origin, ROOM, KEY, TOKEN);
+			expect(link).toBe(`${origin}/r/${ROOM}#${SECRET_TEXT}`);
+			expect(parsed(link).wsUrl).toBe(`${origin}/r/${ROOM}`);
+		}
+		const publicWs = parseCollabLink(`ws://example.com/r/${ROOM}#${SECRET_TEXT}`);
+		expect("error" in publicWs && publicWs.error).toContain("localhost or private LAN addresses");
+		const invalidMdns = parseCollabLink(`ws://.local:7654/r/${ROOM}#${SECRET_TEXT}`);
+		expect("error" in invalidMdns).toBe(true);
+	});
+
 	it("ignores a garbled candidate token without invalidating the link", () => {
 		const link = `relay.example.com/r/${ROOM}#${SECRET_TEXT}~aGVsbG8`;
 		const result = parsed(link);

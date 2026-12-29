@@ -563,6 +563,7 @@ export class BotService implements DaemonService {
 	readonly routes = {
 		"bot.list": "list",
 		"bot.get": "get",
+		"bot.open": "open",
 		"bot.upsert": "upsert",
 		"bot.flags": "flags",
 		"bot.pinOrder": "pinOrder",
@@ -644,6 +645,15 @@ export class BotService implements DaemonService {
 
 	get(params: { id?: unknown } = {}): BotIdentity | null {
 		return readBot(assertBotId("bot.get", params.id), this.#dir());
+	}
+
+	/** Open (or resume) the bot's conversation idempotently (`bot.open`). */
+	async open(params: { botId?: unknown; id?: unknown } = {}): Promise<{ sessionId: string }> {
+		const botId = assertBotId("bot.open", params.botId ?? params.id);
+		if (!this.#deps.ensureBotSession) {
+			throw new Error("bot.open: session host unavailable");
+		}
+		return { sessionId: await this.#deps.ensureBotSession(botId) };
 	}
 
 	/** Validate a newly-set or changed preset before `upsert` writes `bot.json`

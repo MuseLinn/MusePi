@@ -19,7 +19,8 @@ import {
 	RelayProtocolError,
 	type WsFrame,
 } from "../collab/relay-server";
-import { isAllowedLoopbackHostHeader, isAllowedLoopbackOrigin } from "./loopback-guard";
+import { privateConnection } from "./listen-scope";
+import { isAllowedLoopbackHostHeader, isAllowedLoopbackOrigin, isLoopbackHostname } from "./loopback-guard";
 import { type DaemonConnection, MAX_REQUEST_BYTES } from "./server";
 
 const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
@@ -63,6 +64,12 @@ export interface DaemonWsOptions {
 	 * relies on pair codes instead.
 	 */
 	authToken?: string;
+	/**
+	 * When true on a non-loopback bind (e.g. the LAN pair server on `0.0.0.0`),
+	 * reject connections outside private LAN networks (`listen-scope.ts`) at
+	 * accept time and reject cross-origin browser `Origin` headers.
+	 */
+	restrictToPrivateLan?: boolean;
 	/** One complete text message from a client (a JSON-RPC request line). */
 	onMessage(conn: DaemonConnection, text: string): void;
 	/** Connection closed — drop subscriptions held by this client. */
@@ -185,13 +192,46 @@ function handleHealthHttpRequest(
 	return true;
 }
 
+/**
+ * Browser Origin policy for the LAN pair endpoint.
+ * Allows missing/empty Origin (native clients), `https://localhost`,
+ * `capacitor://localhost`, and loopback origins; rejects cross-origin web pages.
+ */
+export function isAllowedLanPairOrigin(originHeader: string | undefined): boolean {
+	if (originHeader === undefined || originHeader === "") return true;
+	const raw = originHeader.trim();
+	if (raw === "") return true;
+	let parsed: URL;
+	try {
+		parsed = new URL(raw);
+	} catch {
+		return false;
+	}
+	if (parsed.protocol === "capacitor:") {
+		return parsed.hostname.toLowerCase() === "localhost";
+	}
+	if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+	return isLoopbackHostname(parsed.hostname);
+}
+
 export async function startDaemonWs(options: DaemonWsOptions): Promise<DaemonWsHandle> {
 	const decoder = new TextDecoder();
 	const sockets = new Set<net.Socket>();
 	let connCounter = 0;
 	let actualPort = options.port;
+	const loopbackBind =
+		(options.host ?? "127.0.0.1") === "127.0.0.1" || options.host === "localhost" || options.host === "::1";
+	const enforcePrivateLan = !loopbackBind && options.restrictToPrivateLan === true;
 
 	const server = net.createServer(socket => {
+		if (enforcePrivateLan && !privateConnection(socket.localAddress, socket.remoteAddress)) {
+			logger.warn("ws lan connection refused: not a private network", {
+				local: socket.localAddress ?? null,
+				remote: socket.remoteAddress ?? null,
+			});
+			socket.destroy();
+			return;
+		}
 		sockets.add(socket);
 		socket.on("close", () => sockets.delete(socket));
 		socket.on("error", () => socket.destroy());
@@ -244,18 +284,28 @@ export async function startDaemonWs(options: DaemonWsOptions): Promise<DaemonWsH
 		if (upgrade?.toLowerCase() !== "websocket") return rejectHttp(socket, 426, "websocket upgrade required");
 		const key = headers.get("sec-websocket-key");
 		if (!key) return rejectHttp(socket, 400, "missing sec-websocket-key");
-		const loopbackBind =
-			(options.host ?? "127.0.0.1") === "127.0.0.1" || options.host === "localhost" || options.host === "::1";
 		if (loopbackBind) {
 			// Loopback bind is not authentication. Reject DNS-rebinding Host
 			// headers and browser drive-by Origins even when a bearer token is
-			// also required. LAN pair binds 0.0.0.0 and skips this.
+			// also required.
 			if (!isAllowedLoopbackHostHeader(headers.get("host"))) {
 				logger.warn("ws host rejected", { host: headers.get("host") ?? null });
 				return rejectHttp(socket, 403, "forbidden");
 			}
 			if (!isAllowedLoopbackOrigin(headers.get("origin"))) {
 				logger.warn("ws origin rejected", { origin: headers.get("origin") ?? null });
+				return rejectHttp(socket, 403, "forbidden");
+			}
+		} else if (enforcePrivateLan) {
+			if (!privateConnection(socket.localAddress, socket.remoteAddress)) {
+				logger.warn("ws lan request refused: not a private network", {
+					local: socket.localAddress ?? null,
+					remote: socket.remoteAddress ?? null,
+				});
+				return rejectHttp(socket, 403, "forbidden");
+			}
+			if (!isAllowedLanPairOrigin(headers.get("origin"))) {
+				logger.warn("ws lan origin rejected", { origin: headers.get("origin") ?? null });
 				return rejectHttp(socket, 403, "forbidden");
 			}
 		}

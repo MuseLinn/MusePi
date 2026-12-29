@@ -85,9 +85,23 @@ export function generateRoomId(): string {
 	return encodeBase64Url(bytes);
 }
 
+function isPrivateIpv6(hostname: string): boolean {
+	const bare = hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
+	const lower = bare.toLowerCase();
+	// IPv6 ULA (fc00::/7) and link-local (fe80::/10).
+	return /^f[cd][0-9a-f]{0,2}:/.test(lower) || /^fe[89ab][0-9a-f]?:/.test(lower);
+}
+
+function isMdnsHostname(hostname: string): boolean {
+	const lower = hostname.toLowerCase();
+	if (!lower.endsWith(".local") || lower.length <= 6) return false;
+	const label = lower.slice(0, -6);
+	return label.length > 0 && !label.startsWith(".") && !label.endsWith(".") && /^[a-z0-9.-]+$/.test(label);
+}
+
 function isLocalHostname(hostname: string): boolean {
 	if (LOCAL_HOSTNAMES[hostname] === true) return true;
-	return isPrivateIpv4(hostname);
+	return isPrivateIpv4(hostname) || isPrivateIpv6(hostname) || isMdnsHostname(hostname);
 }
 
 /**
@@ -131,7 +145,9 @@ export function normalizeRelayOrigin(relayUrl: string): { origin: string } | { e
 			return { error: `Unsupported relay URL scheme: ${url.protocol}` };
 	}
 	if (scheme === "ws:" && !isLocalHostname(url.hostname)) {
-		return { error: "relay link must be wss:// (plain ws:// is only allowed for localhost)" };
+		return {
+			error: "relay link must be wss:// (plain ws:// is only allowed for localhost or private LAN addresses)",
+		};
 	}
 	const port = url.port ? `:${url.port}` : "";
 	return { origin: `${scheme}//${url.hostname}${port}` };

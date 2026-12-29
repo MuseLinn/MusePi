@@ -18,19 +18,24 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { CollabSocket } from "../src/socket.ts";
 
 class FakeSocket {
+	static readonly OPEN = 1;
 	static opened: FakeSocket[] = [];
 	onopen: (() => void) | null = null;
 	onmessage: ((event: MessageEvent) => void) | null = null;
 	onclose: ((event: CloseEvent) => void) | null = null;
 	onerror: (() => void) | null = null;
 	readyState = 0;
+	bufferedAmount = 0;
 	binaryType = "arraybuffer";
+	sent: unknown[] = [];
 
 	constructor() {
 		FakeSocket.opened.push(this);
 	}
 
-	send(): void {}
+	send(data: unknown): void {
+		this.sent.push(data);
+	}
 	close(): void {
 		this.readyState = 3;
 	}
@@ -110,5 +115,66 @@ describe("retry on network restore", () => {
 		socket.close();
 
 		expect(listeners.get("online")?.size ?? 0).toBe(0);
+	});
+
+	it("disarms the online listener on open and does not leak across retries", () => {
+		install();
+		const socket = makeSocket();
+		socket.connect();
+		drop(socket);
+		expect(listeners.get("online")?.size ?? 0).toBe(1);
+
+		fireOnline();
+		const reopened = FakeSocket.opened.at(-1)!;
+		reopened.readyState = 1;
+		reopened.onopen?.call(reopened);
+
+		expect(listeners.get("online")?.size ?? 0).toBe(0);
+		socket.close();
+	});
+
+	it("queues multiple frames in order under backpressure and only drains when open", async () => {
+		install();
+		const socket = makeSocket();
+		socket.connect();
+		const ws = FakeSocket.opened.at(-1)!;
+		ws.readyState = 1;
+		ws.bufferedAmount = 128 * 1024;
+		ws.onopen?.call(ws);
+
+		socket.send({ seq: 1 });
+		socket.send({ seq: 2 });
+		socket.send({ seq: 3 });
+		await new Promise(resolve => setTimeout(resolve, 10));
+		expect(ws.sent).toHaveLength(0);
+
+		// Draining restores all three envelopes in send order.
+		ws.bufferedAmount = 0;
+		await new Promise(resolve => setTimeout(resolve, 60));
+		expect(ws.sent).toHaveLength(3);
+		const decoded = ws.sent.map(
+			buf => JSON.parse(new TextDecoder().decode((buf as Uint8Array).subarray(4))) as { seq: number },
+		);
+		expect(decoded).toEqual([{ seq: 1 }, { seq: 2 }, { seq: 3 }]);
+		socket.close();
+	});
+
+	it("advances immediately to the next candidate on fast 1006 close", () => {
+		install();
+		const socket = new CollabSocket<unknown>({
+			wsUrl: "wss://192.168.1.5:7655/r/roomkey",
+			wsUrls: ["wss://192.168.1.5:7655/r/roomkey", "ws://192.168.1.5:7654/r/roomkey"],
+			connectTimeoutMs: 6000,
+			role: "peer",
+			plaintext: true,
+		});
+		socket.connect();
+		expect(socket.currentUrl).toBe("wss://192.168.1.5:7655/r/roomkey");
+
+		drop(socket);
+
+		expect(socket.currentUrl).toBe("ws://192.168.1.5:7654/r/roomkey");
+		expect(FakeSocket.opened).toHaveLength(2);
+		socket.close();
 	});
 });

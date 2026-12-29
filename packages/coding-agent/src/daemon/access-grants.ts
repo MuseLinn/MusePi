@@ -10,7 +10,9 @@
  * Revoking a grant immediately invalidates its signed session cookies AND
  * closes every live WebSocket opened with that grant.
  */
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import * as fs from "node:fs";
+import * as path from "node:path";
 
 export type AccessScope = "owner" | "viewer";
 
@@ -71,7 +73,8 @@ interface GrantRecord {
 	readonly id: string;
 	readonly name: string;
 	readonly scope: AccessScope;
-	readonly token: string;
+	/** SHA-256 hex digest of the bearer token; raw secrets are never retained or persisted. */
+	readonly tokenHash: string;
 	readonly firstSeenAt: number;
 	lastSeenAt: number;
 	readonly expiresAt?: number;
@@ -79,6 +82,27 @@ interface GrantRecord {
 	platform?: string;
 	browser?: string;
 	readonly connections: Map<string, () => void>;
+}
+
+interface PersistedGrantState {
+	version: 1;
+	cookieKeyHex?: string;
+	grants: Array<{
+		id: string;
+		name: string;
+		scope: AccessScope;
+		tokenHash: string;
+		firstSeenAt: number;
+		lastSeenAt: number;
+		expiresAt?: number;
+		revoked: boolean;
+		platform?: string;
+		browser?: string;
+	}>;
+}
+
+function hashToken(token: string): string {
+	return createHash("sha256").update(token).digest("hex");
 }
 
 function timingSafeEqualStr(a: string, b: string): boolean {
@@ -92,9 +116,101 @@ export class RemoteAccessGrantStore {
 	readonly #grants = new Map<string, GrantRecord>();
 	readonly #connToGrant = new Map<string, string>();
 	readonly #now: () => number;
+	#storagePath: string | null = null;
+	#cookieKey: Buffer | null = null;
 
-	constructor(now: () => number = () => Date.now()) {
+	constructor(now: () => number = () => Date.now(), storagePath?: string) {
 		this.#now = now;
+		if (storagePath) this.attachPersistence(storagePath);
+	}
+
+	/** Attach a JSON persistence file (mode 0600, hashed token digests only). Idempotent for the same path. */
+	attachPersistence(storagePath: string): void {
+		if (this.#storagePath === storagePath) return;
+		this.#storagePath = storagePath;
+		this.#load();
+	}
+
+	/** Return the persisted 32-byte HMAC session-cookie key (generating and saving on first use). */
+	getOrCreateCookieKey(): Buffer {
+		if (this.#cookieKey) return this.#cookieKey;
+		this.#cookieKey = randomBytes(32);
+		this.#save();
+		return this.#cookieKey;
+	}
+
+	#load(): void {
+		if (!this.#storagePath) return;
+		let parsed: Partial<PersistedGrantState>;
+		try {
+			parsed = JSON.parse(fs.readFileSync(this.#storagePath, "utf8")) as Partial<PersistedGrantState>;
+		} catch {
+			return;
+		}
+		if (typeof parsed.cookieKeyHex === "string" && /^[0-9a-f]{64}$/i.test(parsed.cookieKeyHex)) {
+			this.#cookieKey = Buffer.from(parsed.cookieKeyHex, "hex");
+		}
+		if (!Array.isArray(parsed.grants)) return;
+		for (const row of parsed.grants) {
+			if (
+				!row ||
+				typeof row.id !== "string" ||
+				typeof row.name !== "string" ||
+				typeof row.tokenHash !== "string" ||
+				!/^[0-9a-f]{64}$/i.test(row.tokenHash) ||
+				(row.scope !== "owner" && row.scope !== "viewer")
+			) {
+				continue;
+			}
+			if (this.#grants.has(row.id)) continue;
+			this.#grants.set(row.id, {
+				id: row.id,
+				name: row.name,
+				scope: row.scope,
+				tokenHash: row.tokenHash,
+				firstSeenAt: typeof row.firstSeenAt === "number" ? row.firstSeenAt : this.#now(),
+				lastSeenAt: typeof row.lastSeenAt === "number" ? row.lastSeenAt : this.#now(),
+				...(typeof row.expiresAt === "number" ? { expiresAt: row.expiresAt } : {}),
+				revoked: row.revoked === true,
+				...(typeof row.platform === "string" ? { platform: row.platform } : {}),
+				...(typeof row.browser === "string" ? { browser: row.browser } : {}),
+				connections: new Map(),
+			});
+		}
+	}
+
+	#save(): void {
+		if (!this.#storagePath) return;
+		const payload: PersistedGrantState = {
+			version: 1,
+			...(this.#cookieKey ? { cookieKeyHex: this.#cookieKey.toString("hex") } : {}),
+			grants: [...this.#grants.values()].map(record => ({
+				id: record.id,
+				name: record.name,
+				scope: record.scope,
+				tokenHash: record.tokenHash,
+				firstSeenAt: record.firstSeenAt,
+				lastSeenAt: record.lastSeenAt,
+				...(record.expiresAt !== undefined ? { expiresAt: record.expiresAt } : {}),
+				revoked: record.revoked,
+				...(record.platform ? { platform: record.platform } : {}),
+				...(record.browser ? { browser: record.browser } : {}),
+			})),
+		};
+		const dir = path.dirname(this.#storagePath);
+		const tmp = `${this.#storagePath}.tmp.${process.pid}.${randomBytes(4).toString("hex")}`;
+		try {
+			fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+			fs.writeFileSync(tmp, JSON.stringify(payload, null, 2), { mode: 0o600 });
+			fs.renameSync(tmp, this.#storagePath);
+			fs.chmodSync(this.#storagePath, 0o600);
+		} catch {
+			try {
+				fs.rmSync(tmp, { force: true });
+			} catch {
+				// Best-effort cleanup.
+			}
+		}
 	}
 
 	/** Mint a new scoped device grant and return its one-time secret token. */
@@ -116,7 +232,7 @@ export class RemoteAccessGrantStore {
 			id,
 			name: name.slice(0, 64),
 			scope,
-			token,
+			tokenHash: hashToken(token),
 			firstSeenAt: now,
 			lastSeenAt: now,
 			...(ttlMinutes !== undefined ? { expiresAt: now + Math.round(ttlMinutes * 60_000) } : {}),
@@ -124,17 +240,19 @@ export class RemoteAccessGrantStore {
 			connections: new Map(),
 		};
 		this.#grants.set(id, record);
+		this.#save();
 		return { grant: this.#toInfo(record), token };
 	}
 
 	/** Authenticate a raw bearer/login token against active grants. */
 	authenticateToken(token: string): { id: string; scope: AccessScope } | null {
 		if (!token) return null;
+		const candidateHash = hashToken(token);
 		const now = this.#now();
 		for (const record of this.#grants.values()) {
 			if (record.revoked) continue;
 			if (record.expiresAt !== undefined && now >= record.expiresAt) continue;
-			if (timingSafeEqualStr(record.token, token)) {
+			if (timingSafeEqualStr(record.tokenHash, candidateHash)) {
 				record.lastSeenAt = now;
 				return { id: record.id, scope: record.scope };
 			}
@@ -203,6 +321,7 @@ export class RemoteAccessGrantStore {
 			}
 		}
 		record.lastSeenAt = this.#now();
+		this.#save();
 		return disconnected;
 	}
 

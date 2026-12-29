@@ -207,20 +207,31 @@ export interface LanShareUrls {
 	/** https://<machine>.<tailnet>.ts.net — Tailscale Serve with a real
 	 *  Let's Encrypt cert, so tailnet browsers get a link with NO warning. */
 	tailnetServeUrl?: string;
+	/** SHA-256 fingerprint of the LAN TLS certificate for pinned verification. */
+	certFingerprint?: string;
 }
 
 /**
- * Alternate join origins for one share, split by link variant: the plaintext
- * `link` walks the ws:// set, the browser `webLink` walks the wss:// set —
- * mixing them would send a phone to a TLS port in plaintext or vice versa.
- * The tailnet Serve URL speaks wss to the plaintext relay port, so it rides
- * the web set only.
+ * Alternate join origins for one share:
+ * - Tunnel shares (`joinUrl === webJoinUrl`) keep `webLink` strictly WSS-only.
+ * - LAN shares (`joinUrl !== webJoinUrl`) order `webLink` candidates as:
+ *   `tailnetServeUrl` → alternate `wss://` → primary `ws://<lanIp>:<relayPort>`
+ *   → alternate `ws://` (bounded downstream by `MAX_LINK_CANDIDATES`), keeping
+ *   full E2E AES-256-GCM sealing active in secure WebView contexts.
  */
 export function shareCandidateUrls(urls: LanShareUrls): { link: string[]; webLink: string[] } {
 	const alt = urls.alt ?? [];
+	const isLanSplit = urls.joinUrl !== urls.webJoinUrl;
 	return {
 		link: alt.map(entry => entry.joinUrl),
-		webLink: [...alt.map(entry => entry.webJoinUrl), ...(urls.tailnetServeUrl ? [urls.tailnetServeUrl] : [])],
+		webLink: isLanSplit
+			? [
+					...(urls.tailnetServeUrl ? [urls.tailnetServeUrl] : []),
+					...alt.map(entry => entry.webJoinUrl),
+					urls.joinUrl,
+					...alt.map(entry => entry.joinUrl),
+				]
+			: [...(urls.tailnetServeUrl ? [urls.tailnetServeUrl] : []), ...alt.map(entry => entry.webJoinUrl)],
 	};
 }
 
@@ -352,6 +363,7 @@ export class LocalShareManager {
 			...urlsFor(interfaces[0]!.address),
 			alt: interfaces.slice(1).map(e => urlsFor(e.address)),
 			tailnetServeUrl: this.serve?.baseUrl ?? undefined,
+			certFingerprint: cert.certFingerprint,
 		};
 		this.#setExposureStatus({ id: "lan", health: "ready", url: urls.webJoinUrl, detail: "same network only" });
 		this.#armTtl();

@@ -222,6 +222,7 @@ export class GroupService implements DaemonService {
 	readonly routes = {
 		"group.list": "list",
 		"group.get": "get",
+		"group.open": "open",
 		"group.upsert": "upsert",
 		"group.delete": "delete",
 		"group.route": "route",
@@ -275,6 +276,15 @@ export class GroupService implements DaemonService {
 
 	get(params: { id?: unknown } = {}): GroupIdentity | null {
 		return readGroup(assertGroupId("group.get", params.id), this.#dir());
+	}
+
+	/** Open (or resume) the room's shared conversation idempotently (`group.open`). */
+	async open(params: { groupId?: unknown; id?: unknown } = {}): Promise<{ sessionId: string }> {
+		const groupId = assertGroupId("group.open", params.groupId ?? params.id);
+		if (!this.#deps.roomSession) {
+			throw new Error("group.open: session host unavailable");
+		}
+		return { sessionId: await this.#deps.roomSession(groupId) };
 	}
 
 	upsert(params: Record<string, unknown> = {}): { ok: true } {

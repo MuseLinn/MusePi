@@ -1,6 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
 import { fmtDuration, t } from "@musepi/client-core";
-import { encodePairLink } from "@musepi/client-core/src/lib/connection/pair-link";
 import { openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { QrCode } from "@musepi/client-core/src/lib/qrcode";
@@ -88,6 +87,17 @@ interface ExposuresInfo {
 interface ChannelInfo {
 	kind: string;
 	state: string;
+}
+
+interface GatewayGrantRow {
+	id: string;
+	name: string;
+	scope: "owner" | "viewer";
+	online?: boolean;
+	revoked?: boolean;
+	platform?: string;
+	browser?: string;
+	expiresAt?: number;
 }
 
 const PLATFORM_NAMES: Record<string, string> = {
@@ -185,6 +195,27 @@ export function RemoteAccessDialog({
 	const [ngrokNotice, setNgrokNotice] = useState<string | null>(null);
 	const [installingExposure, setInstallingExposure] = useState<string | null>(null);
 	const [installError, setInstallError] = useState<string | null>(null);
+	const [grants, setGrants] = useState<GatewayGrantRow[]>([]);
+	const [grantName, setGrantName] = useState("");
+	const [grantScope, setGrantScope] = useState<"viewer" | "owner">("viewer");
+	const [grantBusy, setGrantBusy] = useState(false);
+	const [grantError, setGrantError] = useState<string | null>(null);
+	const [newGrantToken, setNewGrantToken] = useState<string | null>(null);
+	const [copiedGrantToken, setCopiedGrantToken] = useState(false);
+
+	const refreshGrants = useCallback(async (): Promise<void> => {
+		if (!rpc) {
+			setGrants([]);
+			return;
+		}
+		try {
+			const res = await rpc.request<{ grants?: GatewayGrantRow[] }>("remote-access.grant.list", {});
+			setGrants(Array.isArray(res?.grants) ? res.grants : []);
+		} catch {
+			// Older daemons / test stubs may omit the grant RPC.
+			setGrants([]);
+		}
+	}, [rpc]);
 
 	const refreshChannelCount = useCallback(async (): Promise<void> => {
 		if (!rpc) return;
@@ -257,11 +288,14 @@ export function RemoteAccessDialog({
 		setNgrokNotice(null);
 		setInstallingExposure(null);
 		setInstallError(null);
+		setGrantError(null);
+		setNewGrantToken(null);
 		setActiveTab("devices");
 		void refresh();
 		void refreshExposures();
 		void refreshChannelCount();
-	}, [open, initialScope, refresh, refreshExposures, refreshChannelCount]);
+		void refreshGrants();
+	}, [open, initialScope, refresh, refreshExposures, refreshChannelCount, refreshGrants]);
 
 	useEffect(() => {
 		if (webLink && qrRef.current) drawQr(qrRef.current, webLink);
@@ -367,23 +401,82 @@ export function RemoteAccessDialog({
 			await navigator.clipboard.writeText(webLink);
 			setCopied(true);
 			setTimeout(() => setCopied(false), 1500);
-		} catch {}
+		} catch (err) {
+			setErrorAction("pair");
+			setError(err instanceof Error ? err.message : String(err));
+		}
 	};
 
 	const copyComputerPairLink = async (): Promise<void> => {
-		const primary = info?.link || webLink;
-		if (!primary) return;
+		// Never feed URLs containing `#<secret>` fragments into `encodePairLink`
+		// (normalizeRemoteHostUrl rejects fragments). Emit a `musepi://connect?link=`
+		// deep link so mobile and desktop scanners decode it cleanly.
+		const target = info?.link || webLink;
+		if (!target) return;
 		try {
-			const candidates = [webLink].filter((u): u is string => Boolean(u && u !== primary));
-			const pairUri = encodePairLink({
-				name: sessionTitle?.trim() || t("settings.thisComputer"),
-				url: primary,
-				candidates,
-			});
-			await navigator.clipboard.writeText(pairUri);
+			const deepLink = `musepi://connect?link=${encodeURIComponent(target)}`;
+			await navigator.clipboard.writeText(deepLink);
 			setCopiedPairLink(true);
 			setTimeout(() => setCopiedPairLink(false), 1800);
-		} catch {}
+		} catch (err) {
+			setErrorAction("pair");
+			setError(err instanceof Error ? err.message : String(err));
+		}
+	};
+
+	const createGatewayGrant = async (): Promise<void> => {
+		const trimmed = grantName.trim();
+		if (!rpc || grantBusy || !trimmed) return;
+		setGrantBusy(true);
+		setGrantError(null);
+		setNewGrantToken(null);
+		try {
+			const res = await rpc.request<{ grant: GatewayGrantRow; token: string }>("remote-access.grant.create", {
+				name: trimmed,
+				scope: grantScope,
+			});
+			setNewGrantToken(res.token);
+			setGrantName("");
+			await refreshGrants();
+		} catch (err) {
+			setGrantError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setGrantBusy(false);
+		}
+	};
+
+	const revokeGatewayGrant = async (grant: GatewayGrantRow): Promise<void> => {
+		if (!rpc || grantBusy || grant.revoked) return;
+		const accepted = await confirm({
+			title: t("settings.revokeDeviceAction"),
+			message: `${grant.name} (${grant.scope})`,
+			danger: true,
+		});
+		if (!accepted) return;
+		setGrantBusy(true);
+		setGrantError(null);
+		try {
+			const res = await rpc.request<{ grants?: GatewayGrantRow[] }>("remote-access.grant.revoke", {
+				grantId: grant.id,
+			});
+			if (Array.isArray(res?.grants)) setGrants(res.grants);
+			else await refreshGrants();
+		} catch (err) {
+			setGrantError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setGrantBusy(false);
+		}
+	};
+
+	const copyGrantToken = async (): Promise<void> => {
+		if (!newGrantToken) return;
+		try {
+			await navigator.clipboard.writeText(newGrantToken);
+			setCopiedGrantToken(true);
+			setTimeout(() => setCopiedGrantToken(false), 1500);
+		} catch (err) {
+			setGrantError(err instanceof Error ? err.message : String(err));
+		}
 	};
 
 	const channelFields: Record<string, { key: string; label: string; secret: boolean; optional?: boolean }[]> = {
@@ -1082,17 +1175,32 @@ export function RemoteAccessDialog({
 															<span>{t("settings.getCode")}</span>
 														</button>
 													</div>
-													<span className="gui-collab-pair-hint">
-														{pairHost
-															? t("settings.pairCodeWithAddress", { host: pairHost })
-															: pairSecondsLeft === null
-																? t("settings.enter6DigitCodeMusepiMobile")
-																: pairSecondsLeft > 0
-																	? t("settings.singleUseExpiresSWithSeconds", {
-																			seconds: String(pairSecondsLeft),
-																		})
-																	: t("settings.codeHasExpiredGet")}
-													</span>
+													<div className="gui-collab-pair-hint flex flex-col gap-0.5">
+														{pairHost ? (
+															<span>{t("settings.pairCodeWithAddress", { host: pairHost })}</span>
+														) : null}
+														<span className="flex items-center gap-2">
+															<span>
+																{pairSecondsLeft === null
+																	? t("settings.enter6DigitCodeMusepiMobile")
+																	: pairSecondsLeft > 0
+																		? t("settings.singleUseExpiresSWithSeconds", {
+																				seconds: String(pairSecondsLeft),
+																			})
+																		: t("settings.codeHasExpiredGet")}
+															</span>
+															{pairSecondsLeft === 0 ? (
+																<button
+																	type="button"
+																	className="gui-btn gui-btn-sm"
+																	onClick={() => void genPairCode(false)}
+																>
+																	<Icon name="refresh" className="h-3 w-3" />
+																	<span>{t("settings.portalRefreshPairCode")}</span>
+																</button>
+															) : null}
+														</span>
+													</div>
 												</div>
 											) : (
 												<div className="gui-collab-pair">
@@ -1117,11 +1225,20 @@ export function RemoteAccessDialog({
 																	<span>{t("settings.portalRefreshPairCode")}</span>
 																</button>
 															</div>
-															{pairHost ? (
-																<span className="gui-collab-pair-hint">
-																	{t("settings.pairCodeWithAddress", { host: pairHost })}
-																</span>
-															) : null}
+															<div className="gui-collab-pair-hint flex flex-col gap-0.5">
+																{pairHost ? (
+																	<span>{t("settings.pairCodeWithAddress", { host: pairHost })}</span>
+																) : null}
+																{pairSecondsLeft !== null ? (
+																	<span>
+																		{pairSecondsLeft > 0
+																			? t("settings.singleUseExpiresSWithSeconds", {
+																					seconds: String(pairSecondsLeft),
+																				})
+																			: t("settings.codeHasExpiredGet")}
+																	</span>
+																) : null}
+															</div>
 														</Disclosure>
 													) : null}
 												</div>
@@ -1511,6 +1628,82 @@ export function RemoteAccessDialog({
 									{error ? errorBlock : null}
 								</div>
 							)}
+							<Disclosure className="gui-collab-technical gui-gateway-grants" summary="Web Gateway Grants">
+								<div className="flex flex-col gap-2 pt-2">
+									<div className="flex items-center gap-1.5">
+										<input
+											type="text"
+											className="gui-input min-w-0 flex-1"
+											value={grantName}
+											onChange={e => setGrantName(e.target.value)}
+											placeholder="Device name"
+											aria-label="Device name"
+										/>
+										<select
+											className="gui-input w-auto"
+											value={grantScope}
+											onChange={e => setGrantScope(e.target.value === "owner" ? "owner" : "viewer")}
+											aria-label="Access scope"
+										>
+											<option value="viewer">viewer</option>
+											<option value="owner">owner</option>
+										</select>
+										<button
+											type="button"
+											className="gui-btn gui-btn-sm gui-btn-primary"
+											disabled={grantBusy || !grantName.trim() || !rpc}
+											onClick={() => void createGatewayGrant()}
+										>
+											{t("general.create")}
+										</button>
+									</div>
+									{newGrantToken ? (
+										<div className="flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--color-surface-raised)] p-2">
+											<code className="min-w-0 flex-1 select-all break-all font-mono text-[11px]">
+												{newGrantToken}
+											</code>
+											<button
+												type="button"
+												className="gui-btn gui-btn-sm"
+												onClick={() => void copyGrantToken()}
+											>
+												<Icon name={copiedGrantToken ? "check" : "file-copy"} className="h-3 w-3" />
+												<span>{copiedGrantToken ? t("settings.copied") : t("general.copy")}</span>
+											</button>
+										</div>
+									) : null}
+									{grantError ? (
+										<p className="text-[11.5px] text-[var(--color-danger)]" role="alert">
+											{grantError}
+										</p>
+									) : null}
+									{grants.length > 0 ? (
+										<ul className="flex flex-col gap-1">
+											{grants.map(grant => (
+												<li
+													key={grant.id}
+													className="flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-[12px]"
+												>
+													<span className="min-w-0 flex-1 truncate">
+														{grant.name} · {grant.scope} ·{" "}
+														{grant.revoked ? "revoked" : grant.online ? "online" : "offline"}
+													</span>
+													{!grant.revoked ? (
+														<button
+															type="button"
+															className="gui-btn gui-btn-sm"
+															disabled={grantBusy}
+															onClick={() => void revokeGatewayGrant(grant)}
+														>
+															{t("settings.revokeDeviceAction")}
+														</button>
+													) : null}
+												</li>
+											))}
+										</ul>
+									) : null}
+								</div>
+							</Disclosure>
 						</section>
 					) : (
 						<section className="gui-collab-col gui-collab-channel-col">

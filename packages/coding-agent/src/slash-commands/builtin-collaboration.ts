@@ -1,7 +1,9 @@
+import * as os from "node:os";
 import { formatCollabWebLink, parseCollabLink } from "@musepi/collab-proto";
 import { Spacer } from "@musepi/pi-tui";
 import { APP_NAME } from "@musepi/pi-utils";
 import { CollabHost } from "../collab/host";
+import { type LanBeaconHandle, startLanBeacon } from "../collab/lan-beacon";
 import {
 	configuredExposure,
 	findLanIpv4,
@@ -10,9 +12,11 @@ import {
 	LocalShareManager,
 	shareCandidateUrls,
 } from "../collab/local-share";
+import { PairCodes, PairResolveLimiter } from "../collab/pair-codes";
 import { CollabPeerLink } from "../collab/peer";
 import type { SettingPath, SettingValue } from "../config/settings";
 import { settings } from "../config/settings";
+import type { DaemonWsHandle } from "../daemon/ws-transport";
 import { parseExportArgs } from "../export/html/args";
 import { shareSession } from "../export/share";
 import {
@@ -40,8 +44,94 @@ function collabWebLinkClickable(webLink: string): string {
 	return urlHyperlinkAlways(webLink, display);
 }
 
+interface TuiPairState {
+	codes: PairCodes;
+	limiter: PairResolveLimiter;
+	ws: DaemonWsHandle | null;
+	beacon: LanBeaconHandle | null;
+}
+
+const tuiPairStates = new WeakMap<CollabHost, TuiPairState>();
+
+async function armTuiLanPairing(ctx: InteractiveModeContext, host: CollabHost): Promise<string | null> {
+	if (!ctx.collabTransport?.relay || !host.webLink) return null;
+	let state = tuiPairStates.get(host);
+	if (!state) {
+		state = {
+			codes: new PairCodes(),
+			limiter: new PairResolveLimiter(),
+			ws: null,
+			beacon: null,
+		};
+		tuiPairStates.set(host, state);
+	}
+	const { code, expiresAt } = state.codes.mint(host.webLink);
+	let pairPort = 8301;
+	if (process.env.MUSEPI_DISABLE_LAN_BEACON !== "1") {
+		const [{ PAIR_PORT }, { startDaemonWs }] = await Promise.all([
+			import("../daemon/session-host"),
+			import("../daemon/ws-transport"),
+		]);
+		pairPort = PAIR_PORT;
+		if (!state.ws) {
+			state.ws = await startDaemonWs({
+				port: pairPort,
+				host: "0.0.0.0",
+				restrictToPrivateLan: true,
+				onMessage: (conn, text) => {
+					let req: { method?: unknown; params?: { code?: unknown } };
+					try {
+						req = JSON.parse(text) as { method?: unknown; params?: { code?: unknown } };
+					} catch {
+						conn.send({ error: { message: "invalid json" } });
+						return;
+					}
+					if (req.method !== "pair.resolve") {
+						conn.send({ error: { message: "unsupported method" } });
+						return;
+					}
+					const presented = typeof req.params?.code === "string" ? req.params.code : "";
+					const peer = conn.remoteAddress ?? "unknown";
+					if (!state!.limiter.allowed(peer)) {
+						conn.send({ error: { message: "too many pair attempts" } });
+						return;
+					}
+					const webLink = state!.codes.spend(presented);
+					if (!webLink) {
+						state!.limiter.fail(peer);
+						conn.send({ error: { message: "invalid or expired pair code" } });
+						return;
+					}
+					conn.send({ result: { webLink } });
+				},
+				onClose: () => {},
+			}).catch(() => null);
+		}
+		if (!state.beacon) {
+			state.beacon = await startLanBeacon({
+				name: os.hostname() || "MusePi",
+				pairPort: state.ws?.port ?? pairPort,
+			}).catch(() => null);
+		}
+	}
+	const lanHost = findLanIpv4();
+	const expiresInSec = Math.max(0, Math.round((expiresAt - Date.now()) / 1000));
+	return `Pair code: ${code}${lanHost ? ` · address ${lanHost}:${state.ws?.port ?? pairPort}` : ""} (single-use, expires in ${expiresInSec}s)`;
+}
+
+async function stopTuiLanPairing(host: CollabHost | undefined): Promise<void> {
+	if (!host) return;
+	const state = tuiPairStates.get(host);
+	if (!state) return;
+	tuiPairStates.delete(host);
+	state.codes.clear();
+	await state.beacon?.close().catch(() => {});
+	await state.ws?.close().catch(() => {});
+}
+
 /** Join hint printed by /collab: compact terminal link + clickable browser deep link. */
 async function stopCollabSharing(ctx: InteractiveModeContext): Promise<void> {
+	await stopTuiLanPairing(ctx.collabHost);
 	await ctx.collabHost?.stop("host stopped");
 	ctx.collabHost = undefined;
 	if (ctx.collabTransport) {
@@ -181,7 +271,8 @@ function presentLanShare(ctx: InteractiveModeContext, started: LocalShareStart, 
 		if (urls.tailnetServeUrl) {
 			const parsed = parseCollabLink(host.link);
 			if (!("error" in parsed)) {
-				const serveHost = new URL(urls.tailnetServeUrl).hostname;
+				// Preserve non-default Serve ports (e.g. :8443 fallback when :443 is busy).
+				const serveHost = new URL(urls.tailnetServeUrl).host;
 				serveWebLink = formatCollabWebLink(
 					`wss://${serveHost}`,
 					parsed.roomId,
@@ -449,7 +540,10 @@ export const BUILTIN_COLLABORATION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpe
 		description: "Share this session live via a relay",
 		inlineHint: "[workspace|lan|tunnel [cloudflared|ngrok|tailscale]|start|view|stop|status] [relayUrl]",
 		subcommands: [
-			{ name: "view", description: "Share a read-only link (peers can watch, not prompt)" },
+			{
+				name: "view",
+				description: "Share a collab link (read-only links are retired; same access as start)",
+			},
 			{ name: "workspace", description: "Share the multi-session workspace (peers pick a session to watch)" },
 			{ name: "lan", description: "Share on the local network (self-hosted relay)" },
 			{ name: "tunnel", description: "Share via the configured tunnel (cloudflared, ngrok, or tailscale)" },
@@ -562,7 +656,12 @@ export const BUILTIN_COLLABORATION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpe
 				}
 				ctx.collabHost = host;
 				ctx.collabTransport = transport;
-				ctx.showStatus(t("Workspace collab started — peers can browse all sessions"));
+				const heading = t("Workspace collab started — peers can browse all sessions");
+				if (isTunnel) {
+					showCollabLink(ctx, host, heading, false);
+				} else {
+					presentLanShare(ctx, { host, transport, urls }, heading);
+				}
 				return;
 			}
 			if (verb === "lan" || verb === "tunnel") {
@@ -586,12 +685,12 @@ export const BUILTIN_COLLABORATION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpe
 			const knownStartVerb = verb === "start" || verb === "view";
 			const view = verb === "view";
 			if (ctx.collabHost) {
-				showCollabLink(
-					ctx,
-					ctx.collabHost,
-					view ? t("commands.readOnlyCollabSession") : t("commands.collabSessionActive"),
-					view,
-				);
+				showCollabLink(ctx, ctx.collabHost, t("commands.collabSessionActive"), false);
+				if (view) {
+					ctx.showStatus("Note: read-only collab links are retired; this link grants full session access.", {
+						dim: true,
+					});
+				}
 				return;
 			}
 			const explicitUrl = knownStartVerb ? rest : args;
@@ -611,7 +710,12 @@ export const BUILTIN_COLLABORATION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpe
 				return;
 			}
 			ctx.collabHost = host;
-			showCollabLink(ctx, host, t("commands.collabSessionStarted3"), view);
+			showCollabLink(ctx, host, t("commands.collabSessionStarted3"), false);
+			if (view) {
+				ctx.showStatus("Note: read-only collab links are retired; this link grants full session access.", {
+					dim: true,
+				});
+			}
 		},
 	},
 	{
@@ -632,10 +736,16 @@ export const BUILTIN_COLLABORATION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpe
 			// one: reuse the running share, otherwise start it.
 			if (ctx.collabHost) {
 				showCollabLink(ctx, ctx.collabHost, t("commands.scanQrMusepiApp"), false);
+				const pairLine = await armTuiLanPairing(ctx, ctx.collabHost);
+				if (pairLine) ctx.showStatus(pairLine, { dim: false });
 				return;
 			}
 			const started = await startLocalShare(ctx, {});
-			if (started) presentLanShare(ctx, started, t("commands.scanQrMusepiApp"));
+			if (started) {
+				presentLanShare(ctx, started, t("commands.scanQrMusepiApp"));
+				const pairLine = await armTuiLanPairing(ctx, started.host);
+				if (pairLine) ctx.showStatus(pairLine, { dim: false });
+			}
 		},
 	},
 	{

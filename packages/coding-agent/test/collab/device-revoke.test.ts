@@ -160,21 +160,23 @@ describe("collab device directory + revoke", () => {
 		const errorFrame = await peer.nextFrame();
 		expect(errorFrame.t).toBe("error");
 		expect(errorFrame.t === "error" && errorFrame.message).toBe("device revoked");
+		expect((errorFrame as { code?: string }).code).toBe("device_revoked");
 
 		// Frames from the revoked device no longer reach the session.
 		peer.socket.send({ t: "prompt", text: "should be dropped" });
 		await new Promise(resolve => setTimeout(resolve, 120));
 		expect(promptCalls).toBe(before);
 
-		// Re-hello is refused at admission: another error, no welcome.
+		// Re-hello on the same revoked connection is refused even with a spoofed device id.
 		peer.socket.send({
 			t: "hello",
 			proto: COLLAB_PROTO,
 			name: "Pixel",
-			device: { id: "phone-12345678" },
+			device: { id: "spoofed-device-999" },
 		});
 		const refused = await peer.nextFrame();
 		expect(refused.t).toBe("error");
+		expect((refused as { code?: string }).code).toBe("device_revoked");
 
 		const device = host.deviceList().find(d => d.id === "phone-12345678");
 		expect(device?.online).toBe(false);

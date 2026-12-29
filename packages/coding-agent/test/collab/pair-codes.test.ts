@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { PAIR_CODE_TTL_MS, PairCodes, PairResolveLimiter } from "@musepi/pi-coding-agent/collab/pair-codes";
+import {
+	PAIR_CODE_MAX_FAILED_ATTEMPTS,
+	PAIR_CODE_TTL_MS,
+	PairCodes,
+	PairResolveLimiter,
+} from "@musepi/pi-coding-agent/collab/pair-codes";
 
 /**
  * Pair codes are the no-camera way into a LAN share: the desktop shows six
@@ -79,5 +84,35 @@ describe("PairCodes", () => {
 		expect(limiter.allowed("10.0.0.8", now)).toBe(false);
 		expect(limiter.allowed("10.0.0.9", now)).toBe(true);
 		expect(limiter.allowed("10.0.0.8", now + 60_000)).toBe(true);
+	});
+
+	test("invalidates a live 6-digit code after 5 failed resolve attempts", () => {
+		const codes = new PairCodes();
+		const now = 1_000_000;
+		const { code } = codes.mint("https://host/#link", now);
+		for (let i = 0; i < PAIR_CODE_MAX_FAILED_ATTEMPTS - 1; i++) {
+			expect(codes.spend("000000", now)).toBe(null);
+			expect(codes.size).toBe(1);
+		}
+		expect(codes.spend("000000", now)).toBe(null);
+		expect(codes.size).toBe(0);
+		expect(codes.spend(code, now)).toBe(null);
+	});
+
+	test("caps tracked IP entries in PairResolveLimiter with LRU eviction", () => {
+		const limiter = new PairResolveLimiter(3);
+		const now = 1_000_000;
+		limiter.fail("10.0.0.1", now);
+		limiter.fail("10.0.0.2", now);
+		limiter.fail("10.0.0.3", now);
+		expect(limiter.size).toBe(3);
+
+		// Touch 10.0.0.1 so 10.0.0.2 becomes least-recently-used.
+		limiter.allowed("10.0.0.1", now);
+		limiter.fail("10.0.0.4", now);
+		expect(limiter.size).toBe(3);
+		// Refreshing 10.0.0.1 keeps it tracked; saturating confirms eviction bounded memory.
+		for (let i = 0; i < 10; i++) limiter.fail(`10.0.1.${i}`, now);
+		expect(limiter.size).toBe(3);
 	});
 });

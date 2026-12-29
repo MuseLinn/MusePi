@@ -10,7 +10,6 @@
  */
 
 import { timingSafeEqual } from "node:crypto";
-import type { Dirent, Stats } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import type { ImageContent, TextContent } from "@musepi/pi-ai";
@@ -41,6 +40,7 @@ import {
 	writeWorkspaceFile,
 } from "../daemon/fs-ops.js";
 import { AttachmentService } from "../daemon/services/attachment-service.js";
+import { FileService } from "../daemon/services/file-service.js";
 import { t } from "../i18n/index.js";
 import type { InteractiveModeContext } from "../modes/types";
 import { AgentLifecycleManager } from "../registry/agent-lifecycle";
@@ -223,6 +223,24 @@ export interface CollabWorkspaceContext {
 	listExtensions?(params: Record<string, unknown>): Promise<unknown>;
 	/** Read-only slot seat snapshot (`extensions.slots`): placement only, no code. */
 	extensionSlots?(): Promise<unknown>;
+	/** Sandboxed workspace tree via FileService.tree (.gitignore-aware, capped). */
+	tree?(params: Record<string, unknown>): Promise<{ rootPath: string; truncated: boolean; entries: WorkspaceEntry[] }>;
+	/** Route a group room message through GroupService.send (runRoomTurn). */
+	sendGroup?(params: Record<string, unknown>): Promise<unknown>;
+	/** Owner of the currently focused session (e.g. `{ kind: "group", id }` for room turns). */
+	getFocusedSessionOwner?(): { kind?: string; id?: string } | null;
+	/** Extended approval resolver honoring `scope` ("once" | "session" | "always") and `note`. */
+	resolveApproval?(
+		requestId: string,
+		approved: boolean,
+		options?: { scope?: "once" | "session" | "always"; note?: string },
+	): Promise<boolean> | boolean;
+	/** Resolve a pending ask prompt on the focused session. */
+	resolveAsk?(requestId: string, answer: unknown): boolean;
+	/** Resolve a pending computer or browser handoff on the focused session. */
+	resolveHandoff?(requestId: string, decision: "done" | "decline"): boolean;
+	/** Forward an explicitly whitelisted RPC to the daemon host. */
+	invokeRpc?(method: string, params: Record<string, unknown>): Promise<unknown>;
 }
 
 export type CollabHostMode = "session" | "workspace";
@@ -409,6 +427,8 @@ export class CollabHost {
 		number,
 		{ name: string; canWrite: boolean; deviceId?: string; deviceKind?: string; devicePlatform?: string }
 	>();
+	/** Relay peer IDs that have been revoked; blocks re-hello with spoofed device IDs on the same connection. */
+	#revokedPeers = new Set<number>();
 	#uiReqSeq = 0;
 	#pendingUi = new Map<number, { request: CollabUiRequest; settle(result: CollabPeerUiResult): void }>();
 	#lastStateJson = "";
@@ -452,15 +472,16 @@ export class CollabHost {
 	}
 
 	/**
-	 * Revoke a device: refuse its future hellos, drop its live peers (an
-	 * error frame each — the relay has no per-peer kick, so the host stops
-	 * admitting and stops answering them), and forget their bindings.
+	 * Revoke a device: refuse its future hellos (by device id digest, server-issued
+	 * peer token digest, and live relay peer id), emit a terminal `device_revoked`
+	 * error frame to each live peer, and forget their active bindings.
 	 * Returns how many live peers were disconnected.
 	 */
 	revokeDevice(deviceId: string): number {
 		const peerIds = this.deviceDirectory.revoke(deviceId);
 		for (const peerId of peerIds) {
-			this.#socket?.send({ t: "error", message: "device revoked" }, peerId);
+			this.#revokedPeers.add(peerId);
+			this.#socket?.send({ t: "error", code: "device_revoked", message: "device revoked" } as CollabFrame, peerId);
 			this.#peers.delete(peerId);
 			this.deviceDirectory.unbind(peerId);
 		}
@@ -657,6 +678,7 @@ export class CollabHost {
 		for (const pending of this.#pendingUi.values()) pending.settle({ kind: "unavailable" });
 		this.#pendingUi.clear();
 		this.deviceDirectory.unbindAll();
+		this.#revokedPeers.clear();
 		this.#peers.clear();
 		this.#socket?.close();
 		this.#socket = null;
@@ -679,9 +701,29 @@ export class CollabHost {
 	}
 
 	#handleFrame(frame: CollabFrame, fromPeer: number): void {
-		// A revoked device's later frames are dropped wholesale (hello alone
-		// re-runs admission, where the revocation refuses it again).
+		// A revoked connection/device is refused outright — including re-hello
+		// attempts that try to switch to a different claimed device id.
+		if (this.#revokedPeers.has(fromPeer)) {
+			if (frame.t === "hello") {
+				this.#socket?.send(
+					{ t: "error", code: "device_revoked", message: "device revoked" } as CollabFrame,
+					fromPeer,
+				);
+			}
+			return;
+		}
 		if (frame.t !== "hello" && this.#isRevokedPeer(fromPeer)) return;
+		const frameType = frame.t as string;
+		if (frameType === "ask-response") {
+			const askFrame = frame as unknown as { reqId?: number; requestId?: string; answer?: unknown; value?: unknown };
+			this.#handleAskResponse(askFrame, fromPeer);
+			return;
+		}
+		if (frameType === "handoff-response") {
+			const handoffFrame = frame as unknown as { requestId?: string; decision?: unknown };
+			this.#handleHandoffResponse(handoffFrame, fromPeer);
+			return;
+		}
 		switch (frame.t) {
 			case "hello":
 				this.#handleHello(frame.name, frame.proto, frame.writeToken, fromPeer, frame.device);
@@ -704,9 +746,19 @@ export class CollabHost {
 			case "ui-response":
 				this.#handleUiResponse(frame.reqId, frame.value, fromPeer);
 				break;
-			case "approval-response":
-				this.#handleApprovalResponse(frame.requestId, frame.approved, fromPeer);
+			case "approval-response": {
+				const extended = frame as {
+					requestId: string;
+					approved: boolean;
+					scope?: "once" | "session" | "always";
+					note?: string;
+				};
+				this.#handleApprovalResponse(extended.requestId, extended.approved, fromPeer, {
+					scope: extended.scope,
+					note: extended.note,
+				});
 				break;
+			}
 			case "fetch-transcript":
 				void this.#handleFetchTranscript(frame.reqId, frame.agentId, frame.fromByte, fromPeer);
 				break;
@@ -754,6 +806,10 @@ export class CollabHost {
 		fromPeer: number,
 		device?: ClaimedDevice,
 	): void {
+		if (this.#revokedPeers.has(fromPeer)) {
+			this.#socket?.send({ t: "error", code: "device_revoked", message: "device revoked" } as CollabFrame, fromPeer);
+			return;
+		}
 		if (proto !== COLLAB_PROTO) {
 			this.#socket?.send(
 				{ t: "error", message: `protocol mismatch: host speaks v${COLLAB_PROTO}, peer sent v${proto}` },
@@ -768,11 +824,16 @@ export class CollabHost {
 			deviceId = this.deviceDirectory.bind(fromPeer, device, cleanName, canWrite);
 		} catch (error) {
 			if (error instanceof CollabDeviceRevokedError) {
-				this.#socket?.send({ t: "error", message: "device revoked" }, fromPeer);
+				this.#revokedPeers.add(fromPeer);
+				this.#socket?.send(
+					{ t: "error", code: "device_revoked", message: "device revoked" } as CollabFrame,
+					fromPeer,
+				);
 				return;
 			}
 			throw error;
 		}
+		const deviceToken = this.deviceDirectory.issueDeviceToken(fromPeer);
 		const deviceKind =
 			typeof device?.kind === "string" && device.kind.trim() ? device.kind.trim().slice(0, 32) : undefined;
 		const devicePlatform =
@@ -794,7 +855,7 @@ export class CollabHost {
 			return;
 		}
 
-		this.#sendWelcome(fromPeer, canWrite);
+		this.#sendWelcome(fromPeer, canWrite, deviceToken);
 		this.#ctx.session.emitNotice(
 			"info",
 			`${cleanName} joined the collab session${canWrite ? "" : " (read-only)"}`,
@@ -811,7 +872,7 @@ export class CollabHost {
 	 * queue behind the snapshot on the same socket and the peer can't
 	 * observe a gap between the snapshot fragment and live traffic.
 	 */
-	#sendWelcome(fromPeer: number, canWrite: boolean): void {
+	#sendWelcome(fromPeer: number, canWrite: boolean, deviceToken?: string): void {
 		const snapshot = this.#ctx.sessionManager.snapshotForReplication();
 		if (JSON.stringify(snapshot).length > WELCOME_IMAGE_STRIP_THRESHOLD) {
 			let stripped = 0;
@@ -837,7 +898,8 @@ export class CollabHost {
 				// Sent here rather than in every `state` broadcast: the catalog
 				// changes when the profile changes, not when a turn runs.
 				models: this.#sessionModelCatalog(),
-			},
+				...(deviceToken ? { deviceToken } : {}),
+			} as CollabFrame,
 			fromPeer,
 		);
 		this.#sendSnapshotChunks(entries, fromPeer);
@@ -875,12 +937,14 @@ export class CollabHost {
 		const provider = this.#ctx.workspace;
 		if (!provider) return;
 		if (sessionId === null) {
-			// Return to the directory: detach the live taps.
+			// Return to the directory: detach live taps and clear focused session id
+			// without touching peer memberships or other peers' directory views.
 			if (this.#unsubscribe) {
 				this.#unsubscribe();
 				this.#unsubscribe = undefined;
 			}
 			this.#ctx.sessionManager.onEntryAppended = undefined;
+			this.#sessionId = "";
 			this.#focusActive = false;
 			this.#syncApprovals();
 			this.#ctx.session.emitNotice("info", "Collab focus returned to the workspace directory", "collab");
@@ -987,13 +1051,60 @@ export class CollabHost {
 		this.#pendingUi.get(reqId)?.settle({ kind: "answered", value });
 	}
 
-	#handleApprovalResponse(requestId: string, approved: boolean, fromPeer: number): void {
+	#handleAskResponse(
+		frame: { reqId?: number; requestId?: string; answer?: unknown; value?: unknown },
+		fromPeer: number,
+	): void {
+		const peer = this.#peers.get(fromPeer);
+		if (!peer?.canWrite) {
+			this.#rejectReadOnly("responding to ask", fromPeer);
+			return;
+		}
+		if (typeof frame.requestId === "string" && frame.requestId) {
+			this.#ctx.workspace?.resolveAsk?.(frame.requestId, frame.answer ?? frame.value ?? null);
+			return;
+		}
+		if (typeof frame.reqId === "number") {
+			this.#pendingUi.get(frame.reqId)?.settle({
+				kind: "answered",
+				value: (frame.value ?? frame.answer) as CollabUiResponseValue,
+			});
+		}
+	}
+
+	#handleHandoffResponse(frame: { requestId?: string; decision?: unknown }, fromPeer: number): void {
+		const peer = this.#peers.get(fromPeer);
+		if (!peer?.canWrite) {
+			this.#rejectReadOnly("responding to handoff", fromPeer);
+			return;
+		}
+		if (typeof frame.requestId !== "string" || !frame.requestId) return;
+		const decision = frame.decision === "done" ? "done" : "decline";
+		this.#ctx.workspace?.resolveHandoff?.(frame.requestId, decision);
+	}
+
+	#handleApprovalResponse(
+		requestId: string,
+		approved: boolean,
+		fromPeer: number,
+		options?: { scope?: "once" | "session" | "always"; note?: string },
+	): void {
 		const peer = this.#peers.get(fromPeer);
 		if (!peer?.canWrite) {
 			this.#rejectReadOnly("responding to tool approval", fromPeer);
 			return;
 		}
 		if (!this.#pendingApprovals.has(requestId)) return;
+		const needsExtended = options?.scope === "session" || options?.scope === "always" || options?.note !== undefined;
+		if (needsExtended && this.#ctx.workspace?.resolveApproval) {
+			void Promise.resolve(this.#ctx.workspace.resolveApproval(requestId, approved, options))
+				.catch(err => {
+					logger.warn("collab approval response failed", { requestId, error: String(err) });
+					this.#socket?.send({ t: "error", message: `approval failed: ${String(err)}` }, fromPeer);
+				})
+				.finally(() => this.#syncApprovals());
+			return;
+		}
 		this.#approvals?.resolve(requestId, approved);
 		// Providers notify through subscribe(); the extra sync also supports a
 		// provider whose resolve() does not emit its own change notification.
@@ -1072,6 +1183,14 @@ export class CollabHost {
 			this.#rejectReadOnly("prompting", fromPeer);
 			return;
 		}
+		const owner = this.#ctx.workspace?.getFocusedSessionOwner?.();
+		if (owner?.kind === "group" && owner.id && this.#ctx.workspace?.sendGroup) {
+			void this.#ctx.workspace.sendGroup({ id: owner.id, text }).catch(err => {
+				logger.warn("collab group prompt failed", { groupId: owner.id, error: String(err) });
+				this.#socket?.send({ t: "error", message: `group prompt failed: ${String(err)}` }, fromPeer);
+			});
+			return;
+		}
 		const name = peer.name;
 		const content: string | (TextContent | ImageContent)[] =
 			images && images.length > 0 ? [{ type: "text", text }, ...images] : text;
@@ -1147,6 +1266,7 @@ export class CollabHost {
 	#handlePeerLeft(peer: number): void {
 		const name = this.#peers.get(peer)?.name;
 		this.#peers.delete(peer);
+		this.#revokedPeers.delete(peer);
 		this.deviceDirectory.unbind(peer);
 		if (name) this.#ctx.session.emitNotice("info", `${name} left the collab session`, "collab");
 		this.#updateStatusSegment();
@@ -1330,6 +1450,68 @@ export class CollabHost {
 		}
 	}
 
+	/** Read-only daemon RPCs forwarded through `workspace.invokeRpc`. */
+	static readonly #RPC_FORWARDED_READ: Record<string, true> = {
+		"session.entryPayload": true,
+		"session.history": true,
+		"session.jobs": true,
+		"sessionStatus.list": true,
+		"bot.activity.list": true,
+		"bot.grants": true,
+		"bot.avatarRead": true,
+		"bot.templates": true,
+		"group.get": true,
+		"session.reactions": true,
+		"approval.audit": true,
+		"approval.rules.list": true,
+		"channels.list": true,
+		"connectors.list": true,
+		"git.status": true,
+		"git.diff": true,
+		"git.branches": true,
+		"terminal.list": true,
+		"mcp.servers.list": true,
+		"workspace.list": true,
+		"index.search": true,
+	};
+
+	/** Mutating daemon RPCs forwarded through `workspace.invokeRpc`. */
+	static readonly #RPC_FORWARDED_WRITE: Record<string, true> = {
+		"session.branchAt": true,
+		"session.regenerateAt": true,
+		"session.forkAt": true,
+		"session.fork": true,
+		"sessionStatus.mark": true,
+		"sessionStatus.markAll": true,
+		"bot.grantRevoke": true,
+		"bot.opening": true,
+		"bot.pinOrder": true,
+		"bot.newPart": true,
+		"group.todo": true,
+		"group.newPart": true,
+		"session.reactions.toggle": true,
+		"tool.allowForSession": true,
+		"tool.alwaysAllow": true,
+		"connectors.setBotOff": true,
+		"git.stage": true,
+		"git.unstage": true,
+		"git.commit": true,
+		"terminal.open": true,
+		"terminal.attach": true,
+		"terminal.detach": true,
+		"terminal.input": true,
+		"terminal.resize": true,
+		"terminal.close": true,
+		"terminal.handBack": true,
+		"notes.create": true,
+		"notes.delete": true,
+		"widget.answer": true,
+		"attachment.put": true,
+		"attachment.begin": true,
+		"attachment.chunk": true,
+		"attachment.commit": true,
+	};
+
 	/** RPC methods that mutate host state; read-only peers get them rejected. */
 	static readonly #RPC_MUTATING: Record<string, true> = {
 		"board.save": true,
@@ -1361,6 +1543,8 @@ export class CollabHost {
 		"group.delete": true,
 		"bot.personaWrite": true,
 		"bot.flags": true,
+		"group.send": true,
+		...CollabHost.#RPC_FORWARDED_WRITE,
 	};
 
 	/**
@@ -1396,8 +1580,10 @@ export class CollabHost {
 			// both directions still work. Mirrors the daemon's `system.ping`
 			// (same `pong` answer, same reason), and is deliberately the cheapest
 			// method here: no disk, no session state, no peer bookkeeping.
-			case "ping":
-				return { pong: Date.now() };
+			case "ping": {
+				const ts = Date.now();
+				return { ok: true, ts, pong: ts };
+			}
 			case "attachment.stat": {
 				const attachments = new AttachmentService();
 				return await attachments.stat(p as { hash?: string });
@@ -1549,13 +1735,13 @@ export class CollabHost {
 			}
 			case "bot.open": {
 				if (!this.#ctx.workspace?.openBotChat) throw new Error("bot.open: workspace mode required");
-				const { botId } = p as { botId?: string };
+				const botId = (p.botId ?? p.id) as string | undefined;
 				if (!botId) throw new Error("bot.open: botId required");
 				return { sessionId: await this.#ctx.workspace.openBotChat(botId) };
 			}
 			case "group.open": {
 				if (!this.#ctx.workspace?.openGroupChat) throw new Error("group.open: workspace mode required");
-				const { groupId } = p as { groupId?: string };
+				const groupId = (p.groupId ?? p.id) as string | undefined;
 				if (!groupId) throw new Error("group.open: groupId required");
 				return { sessionId: await this.#ctx.workspace.openGroupChat(groupId) };
 			}
@@ -1575,15 +1761,21 @@ export class CollabHost {
 			// cannot disagree about what is allowed to go.
 			case "bot.delete": {
 				if (!this.#ctx.workspace?.deleteBot) throw new Error("bot.delete: workspace mode required");
-				const { botId } = p as { botId?: string };
+				const botId = (p.botId ?? p.id) as string | undefined;
 				if (!botId) throw new Error("bot.delete: botId required");
 				return { ok: await this.#ctx.workspace.deleteBot(botId) };
 			}
 			case "group.delete": {
 				if (!this.#ctx.workspace?.deleteGroup) throw new Error("group.delete: workspace mode required");
-				const { groupId } = p as { groupId?: string };
+				const groupId = (p.groupId ?? p.id) as string | undefined;
 				if (!groupId) throw new Error("group.delete: groupId required");
 				return { ok: await this.#ctx.workspace.deleteGroup(groupId) };
+			}
+			case "group.send": {
+				if (!this.#ctx.workspace?.sendGroup) throw new Error("group.send: workspace mode required");
+				const groupId = (p.groupId ?? p.id) as string | undefined;
+				if (!groupId) throw new Error("group.send: groupId required");
+				return await this.#ctx.workspace.sendGroup({ ...p, id: groupId });
 			}
 			// The manage sheet's library and settings: same methods the desktop
 			// pane already uses, so a phone and the desktop cannot disagree.
@@ -1745,75 +1937,62 @@ export class CollabHost {
 				}
 				return this.#ctx.workspace.extensionSlots();
 			}
-			default:
+			default: {
+				if (CollabHost.#RPC_FORWARDED_READ[method] || CollabHost.#RPC_FORWARDED_WRITE[method]) {
+					if (!this.#ctx.workspace?.invokeRpc) {
+						throw new Error(`${method}: workspace mode required`);
+					}
+					return await this.#ctx.workspace.invokeRpc(method, p);
+				}
 				throw new Error(`unknown rpc method "${method}"`);
+			}
 		}
 	}
 
 	/**
-	 * Structured workspace tree for the peer file pane. Same shape as the
-	 * daemon's workspaceTree: paths relative to the root, `/`-separated,
-	 * per-directory caps keep the newest + oldest entries when over limit.
+	 * Structured workspace tree for the peer file pane, backed by `FileService.tree`
+	 * (sandboxed, `.gitignore`-aware, `@musepi/pi-natives`, capped).
 	 */
 	async #workspaceTree(
 		cwd: string | undefined,
 		options: { maxDepth?: number; perDirLimit?: number } = {},
 	): Promise<{ rootPath: string; truncated: boolean; entries: WorkspaceEntry[] }> {
-		const rootPath = path.resolve(cwd && cwd.length > 0 ? cwd : this.#ctx.sessionManager.getCwd());
-		const maxDepth = Math.max(1, options.maxDepth ?? 2);
-		const perDirLimit = options.perDirLimit ?? 50;
-		const entries: WorkspaceEntry[] = [];
-		let truncated = false;
-		const walk = async (dir: string, rel: string, depth: number): Promise<void> => {
-			if (depth > maxDepth) return;
-			let dirents: Dirent[];
-			try {
-				dirents = await fs.readdir(dir, { withFileTypes: true });
-			} catch {
-				return; // unreadable / vanished — skip
+		const sessionCwd = path.resolve(this.#ctx.sessionManager.getCwd());
+		let safeCwd = sessionCwd;
+		if (cwd && cwd.length > 0) {
+			const resolved = path.isAbsolute(cwd) ? path.resolve(cwd) : resolveInCwd(sessionCwd, cwd);
+			if (!resolved || (resolved !== sessionCwd && !resolved.startsWith(sessionCwd + path.sep))) {
+				throw new Error("workspace.tree: path escapes workspace");
 			}
-			let bucket = dirents;
-			if (perDirLimit > 0 && dirents.length > perDirLimit) {
-				const withMtime = await Promise.all(
-					dirents.map(async d => {
-						try {
-							return { dirent: d, mtime: (await fs.stat(path.join(dir, d.name))).mtimeMs };
-						} catch {
-							return { dirent: d, mtime: 0 };
-						}
-					}),
-				);
-				withMtime.sort((a, b) => b.mtime - a.mtime);
-				bucket =
-					perDirLimit <= 1
-						? withMtime.slice(0, perDirLimit).map(w => w.dirent)
-						: [...withMtime.slice(0, perDirLimit - 1), withMtime.at(-1)!].map(w => w.dirent);
-				truncated = true;
-			}
-			bucket.sort((a, b) => a.name.localeCompare(b.name));
-			for (const d of bucket) {
-				const childRel = rel ? `${rel}/${d.name}` : d.name;
-				let stat: Stats;
-				try {
-					stat = await fs.stat(path.join(dir, d.name));
-				} catch {
-					continue; // broken symlink / vanished
-				}
-				const isDir = stat.isDirectory();
-				entries.push({
-					name: d.name,
-					path: childRel,
-					isDir,
-					size: isDir ? 0 : stat.size,
-					mtime: Math.round(stat.mtimeMs),
-					depth,
-				});
-				if (isDir) await walk(path.join(dir, d.name), childRel, depth + 1);
-			}
+			safeCwd = resolved;
+		}
+		const treeParams = {
+			cwd: safeCwd,
+			maxDepth: Math.max(1, options.maxDepth ?? 2),
+			perDirLimit: options.perDirLimit ?? 50,
 		};
-		await walk(rootPath, "", 1);
-		entries.sort((a, b) => a.path.localeCompare(b.path));
-		return { rootPath, truncated, entries };
+		if (this.#ctx.workspace?.tree) {
+			return await this.#ctx.workspace.tree(treeParams);
+		}
+		const files = new FileService({
+			fallbackCwd: () => sessionCwd,
+			ensureFileIndex: () => {
+				throw new Error("index unavailable");
+			},
+		});
+		const result = await files.tree(treeParams);
+		return {
+			rootPath: result.rootPath,
+			truncated: result.truncated,
+			entries: result.entries.map(entry => ({
+				name: entry.name,
+				path: entry.path,
+				isDir: entry.isDir,
+				size: entry.size,
+				mtime: Math.round(entry.mtime),
+				depth: entry.depth,
+			})),
+		};
 	}
 
 	#scheduleStateBroadcast(): void {
