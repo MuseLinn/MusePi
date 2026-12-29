@@ -23,6 +23,19 @@
 	animation: mobo-stage-enter 280ms var(--ease-appear) both;
 }
 
+/* Keep onboarding viewport-fixed above the floating tab bar and free of the
+ * entering tab scene's transform/opacity stacking context. */
+.sh-tab-scene:has(.mobo-stage),
+.sh-content[data-tab-scene]:has(.mobo-stage) {
+	animation: none;
+	transform: none;
+	opacity: 1;
+}
+
+body:has(.mobo-stage) .sh-tabbar {
+	display: none;
+}
+
 @keyframes mobo-stage-enter {
 	from {
 		opacity: 0;
