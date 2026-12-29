@@ -111,9 +111,20 @@ describe("readFilePreview", () => {
 		expect(result).toEqual({ kind: "error", message: "fs.readBytes: path escapes workspace" });
 	});
 
-	it("rejects an empty payload so the panel does not show a blank preview", async () => {
-		const client = fakeClient({ base64: "", size: 0, mime: "text/plain" });
-		const result = await readFilePreview(client, { path: "empty.txt", name: "empty.txt" });
-		expect(result.kind).toBe("error");
+	it("previews 0-byte text files cleanly and rejects empty non-text payloads", async () => {
+		const textClient = fakeClient({ base64: "", size: 0, mime: "text/plain" });
+		const textResult = await readFilePreview(textClient, { path: "empty.txt", name: "empty.txt" });
+		expect(textResult).toEqual({
+			kind: "text",
+			name: "empty.txt",
+			mime: "text/plain",
+			size: 0,
+			text: "",
+			truncated: false,
+		});
+
+		const binaryClient = fakeClient({ base64: "", size: 0, mime: "application/octet-stream" });
+		const binaryResult = await readFilePreview(binaryClient, { path: "empty.bin", name: "empty.bin" });
+		expect(binaryResult).toEqual({ kind: "error", message: "empty file" });
 	});
 });

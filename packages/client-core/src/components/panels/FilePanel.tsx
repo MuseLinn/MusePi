@@ -2,14 +2,30 @@ import { SearchField } from "@musepi/client-ui-primitives/client";
 import type { WorkspaceEntry } from "@musepi/pi-wire";
 import { ChevronLeft, ChevronRight, Eye, FileText, Hash, X } from "lucide-react";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { t } from "../../i18n/index.js";
 import type { SessionClient } from "../../lib/client";
 import { type FilePreviewResult, readFilePreview, releaseFilePreview } from "../../lib/file-preview";
 import { useListWindow } from "../../lib/use-list-window";
-import { usePeerSelector } from "../../lib/use-peer";
 import { ConfirmDialog } from "../shell/ConfirmDialog";
 import { FilePreviewBody } from "./FilePreviewBody";
+
+const noopUnsubscribe = (): void => {};
+
+function useFocusedSessionId(client: SessionClient): string | null {
+	const hasStore =
+		typeof (client as { getSnapshot?: unknown }).getSnapshot === "function" &&
+		typeof (client as { subscribe?: unknown }).subscribe === "function";
+	const subscribe = useCallback(
+		(listener: () => void) => (hasStore ? client.subscribe(listener) : noopUnsubscribe),
+		[client, hasStore],
+	);
+	const getSnapshot = useCallback(
+		() => (hasStore ? client.getSnapshot().focusedSessionId : (client.focusedSessionId ?? null)),
+		[client, hasStore],
+	);
+	return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
 
 /**
  * Peer workspace file panel: workspace.tree rendered as an expandable
@@ -125,7 +141,7 @@ function parseSearchHits(res: unknown, root: string): SearchHit[] {
 }
 
 export function FilePanel({ client, cwd, readOnly, hostKey, initialFile }: FilePanelProps): ReactNode {
-	const focusedSessionId = usePeerSelector(client, s => s.focusedSessionId);
+	const focusedSessionId = useFocusedSessionId(client);
 	const effectiveHostKey = hostTokenFor(client, hostKey);
 	const bindingKey = `${effectiveHostKey}\0${focusedSessionId ?? ""}\0${cwd ?? ""}`;
 
@@ -140,7 +156,7 @@ export function FilePanel({ client, cwd, readOnly, hostKey, initialFile }: FileP
 	const [newFileName, setNewFileName] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [pendingDelete, setPendingDelete] = useState<WorkspaceEntry | null>(null);
-	const [showLineNumbers, setShowLineNumbers] = useState(true);
+	const [showLineNumbers, setShowLineNumbers] = useState(false);
 	const [markdownPreview, setMarkdownPreview] = useState(false);
 	const [searchQuery, setSearchQuery] = useState("");
 	const [searchHits, setSearchHits] = useState<SearchHit[] | null>(null);
@@ -220,7 +236,7 @@ export function FilePanel({ client, cwd, readOnly, hostKey, initialFile }: FileP
 			const seq = ++readSeqRef.current;
 			const targetRoot = cwd ?? workspaceRootRef.current ?? null;
 			setSelected(entry);
-			setMarkdownPreview(isMarkdownPath(entry.path));
+			setMarkdownPreview(false);
 			setPreviewOwned(null);
 			const result = await readFilePreview(client, entry, { cwd: targetRoot || null });
 			// Reject late previews across both rapid clicks and host/session/cwd switches.

@@ -1,15 +1,32 @@
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
 import { ChevronDown, FolderGit2, Minus, Plug, Plus, RefreshCw, StickyNote, Terminal, Trash2, X } from "lucide-react";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { t } from "../../i18n/index.js";
 import { pushActionToast } from "../../lib/action-toast";
 import type { SessionClient } from "../../lib/client";
 import { readFilePreview, releaseFilePreview } from "../../lib/file-preview";
 import { invalidateGitStatus } from "../../lib/git-status-cache";
-import { usePeerSelector } from "../../lib/use-peer";
+import { useListWindow } from "../../lib/use-list-window";
 import { ConfirmDialog } from "../shell/ConfirmDialog";
 import { FilePanel } from "./FilePanel";
+
+const noopUnsubscribe = (): void => {};
+
+function useFocusedSessionId(client: SessionClient): string | null {
+	const hasStore =
+		typeof (client as { getSnapshot?: unknown }).getSnapshot === "function" &&
+		typeof (client as { subscribe?: unknown }).subscribe === "function";
+	const subscribe = useCallback(
+		(listener: () => void) => (hasStore ? client.subscribe(listener) : noopUnsubscribe),
+		[client, hasStore],
+	);
+	const getSnapshot = useCallback(
+		() => (hasStore ? client.getSnapshot().focusedSessionId : (client.focusedSessionId ?? null)),
+		[client, hasStore],
+	);
+	return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
 
 /**
  * Workspace panel: one entry, five live tabs — changes / files / terminal /
@@ -317,6 +334,7 @@ function ChangesTab({
 	const [commitMessage, setCommitMessage] = useState("");
 	const loadGen = useRef(0);
 	const diffGen = useRef(0);
+	const listRef = useRef<HTMLDivElement | null>(null);
 
 	const load = useCallback((): void => {
 		const gen = ++loadGen.current;
@@ -439,6 +457,39 @@ function ChangesTab({
 			});
 	};
 
+	const stagedRows = state?.staged ?? [];
+	const unstagedRows = state?.unstaged ?? [];
+	const untrackedRows = state?.untracked ?? [];
+	const total = stagedRows.length + unstagedRows.length + untrackedRows.length;
+	const unstagedAndUntracked = [...unstagedRows.map(r => r.path), ...untrackedRows.map(r => r.path)];
+
+	const flatChanges = useMemo(() => {
+		const groups: Array<{
+			kind: "staged" | "unstaged" | "untracked";
+			title: string;
+			rows: GitStatusFile[];
+		}> = [
+			{ kind: "staged", title: t("general.staged"), rows: stagedRows },
+			{ kind: "unstaged", title: t("general.unstaged"), rows: unstagedRows },
+			{ kind: "untracked", title: t("general.untracked"), rows: untrackedRows },
+		];
+		const items: Array<
+			| { kind: "header"; groupKind: "staged" | "unstaged" | "untracked"; title: string }
+			| { kind: "file"; groupKind: "staged" | "unstaged" | "untracked"; row: GitStatusFile }
+		> = [];
+		for (const group of groups) {
+			if (group.rows.length === 0) continue;
+			items.push({ kind: "header", groupKind: group.kind, title: group.title });
+			for (const row of group.rows) items.push({ kind: "file", groupKind: group.kind, row });
+		}
+		return items;
+	}, [stagedRows, unstagedRows, untrackedRows]);
+	const changeWindow = useListWindow(listRef, flatChanges.length, 32);
+	const useWindow = openKey === null;
+	const visibleChanges = useWindow ? flatChanges.slice(changeWindow.start, changeWindow.end) : flatChanges;
+	const padTop = useWindow ? changeWindow.padTop : 0;
+	const padBottom = useWindow ? changeWindow.padBottom : 0;
+
 	if (failed) {
 		return (
 			<div className="sh-wspanel-guide">
@@ -448,22 +499,6 @@ function ChangesTab({
 			</div>
 		);
 	}
-
-	const stagedRows = state?.staged ?? [];
-	const unstagedRows = state?.unstaged ?? [];
-	const untrackedRows = state?.untracked ?? [];
-	const total = stagedRows.length + unstagedRows.length + untrackedRows.length;
-	const unstagedAndUntracked = [...unstagedRows.map(r => r.path), ...untrackedRows.map(r => r.path)];
-
-	const groups: Array<{
-		kind: "staged" | "unstaged" | "untracked";
-		title: string;
-		rows: GitStatusFile[];
-	}> = [
-		{ kind: "staged", title: t("general.staged"), rows: stagedRows },
-		{ kind: "unstaged", title: t("general.unstaged"), rows: unstagedRows },
-		{ kind: "untracked", title: t("general.untracked"), rows: untrackedRows },
-	];
 
 	return (
 		<div className="sh-changes" style={{ display: "flex", flexDirection: "column", minHeight: 0, flex: "1 1 auto" }}>
@@ -560,79 +595,77 @@ function ChangesTab({
 			)}
 			{!loading && total === 0 && <p className="sh-changes-empty">{t("settings.noPendingChanges")}</p>}
 			<div
+				ref={listRef}
 				className="sh-changes-list"
 				style={{ overflowY: "auto", overflowX: "clip", flex: "1 1 auto", minHeight: 0 }}
 			>
-				{groups
-					.filter(group => group.rows.length > 0)
-					.map(group => (
-						<div key={group.kind} className="sh-changes-group">
-							<p className="sh-changes-group-title">{group.title}</p>
-							{group.rows.map(row => {
-								const key = `${group.kind}:${row.path}`;
-								const isOpen = openKey === key;
-								return (
-									<div key={key} className="sh-changes-item" data-git-file={row.path}>
-										<div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-											<button
-												type="button"
-												className="sh-changes-file"
-												style={{ flex: 1, minWidth: 0 }}
-												onClick={() => toggleFile(group.kind, row.path)}
-												aria-expanded={isOpen}
-											>
-												<span className={`sh-changes-x sh-changes-x--${row.status[0] ?? "m"}`}>
-													{row.status}
-												</span>
-												<span className="sh-changes-path">{row.path}</span>
-												<ChevronDown
-													size={13}
-													className={`tr-chev${isOpen ? " tr-chev--open" : ""}`}
-													aria-hidden
-												/>
-											</button>
-											{!readOnly && (
-												<button
-													type="button"
-													className="sh-changes-reload"
-													disabled={busy}
-													title={group.kind === "staged" ? t("general.unstage") : t("general.stage")}
-													aria-label={group.kind === "staged" ? t("general.unstage") : t("general.stage")}
-													data-git-toggle-stage={row.path}
-													onClick={() =>
-														void runGitMutation(group.kind === "staged" ? "git.unstage" : "git.stage", {
-															paths: [row.path],
-														})
-													}
-												>
-													{group.kind === "staged" ? <Minus size={13} /> : <Plus size={13} />}
-												</button>
-											)}
+				{padTop > 0 && <div aria-hidden style={{ height: padTop }} />}
+				{visibleChanges.map(item => {
+					if (item.kind === "header") {
+						return (
+							<p key={`h:${item.groupKind}`} className="sh-changes-group-title">
+								{item.title}
+							</p>
+						);
+					}
+					const row = item.row;
+					const key = `${item.groupKind}:${row.path}`;
+					const isOpen = openKey === key;
+					return (
+						<div key={key} className="sh-changes-item" data-git-file={row.path}>
+							<div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+								<button
+									type="button"
+									className="sh-changes-file"
+									style={{ flex: 1, minWidth: 0 }}
+									onClick={() => toggleFile(item.groupKind, row.path)}
+									aria-expanded={isOpen}
+								>
+									<span className={`sh-changes-x sh-changes-x--${row.status[0] ?? "m"}`}>{row.status}</span>
+									<span className="sh-changes-path">{row.path}</span>
+									<ChevronDown size={13} className={`tr-chev${isOpen ? " tr-chev--open" : ""}`} aria-hidden />
+								</button>
+								{!readOnly && (
+									<button
+										type="button"
+										className="sh-changes-reload"
+										disabled={busy}
+										title={item.groupKind === "staged" ? t("general.unstage") : t("general.stage")}
+										aria-label={item.groupKind === "staged" ? t("general.unstage") : t("general.stage")}
+										data-git-toggle-stage={row.path}
+										onClick={() =>
+											void runGitMutation(item.groupKind === "staged" ? "git.unstage" : "git.stage", {
+												paths: [row.path],
+											})
+										}
+									>
+										{item.groupKind === "staged" ? <Minus size={13} /> : <Plus size={13} />}
+									</button>
+								)}
+							</div>
+							{isOpen &&
+								(diffErr ? (
+									<p className="sh-changes-differr">{t("settings.diffUnavailable")}</p>
+								) : item.groupKind === "untracked" ? (
+									untrackedPreview === null ? (
+										<p className="sh-changes-differr">…</p>
+									) : (
+										<div data-untracked-preview="">
+											<p className="sh-panel-muted" style={{ margin: "2px 8px", fontSize: 11 }}>
+												{t("tools.gitUntrackedPreview")}
+											</p>
+											<pre className="sh-changes-diff">{untrackedPreview}</pre>
 										</div>
-										{isOpen &&
-											(diffErr ? (
-												<p className="sh-changes-differr">{t("settings.diffUnavailable")}</p>
-											) : group.kind === "untracked" ? (
-												untrackedPreview === null ? (
-													<p className="sh-changes-differr">…</p>
-												) : (
-													<div data-untracked-preview="">
-														<p className="sh-panel-muted" style={{ margin: "2px 8px", fontSize: 11 }}>
-															{t("tools.gitUntrackedPreview")}
-														</p>
-														<pre className="sh-changes-diff">{untrackedPreview}</pre>
-													</div>
-												)
-											) : diff === null ? (
-												<p className="sh-changes-differr">…</p>
-											) : (
-												<UnifiedDiffView diff={diff} />
-											))}
-									</div>
-								);
-							})}
+									)
+								) : diff === null ? (
+									<p className="sh-changes-differr">…</p>
+								) : (
+									<UnifiedDiffView diff={diff} />
+								))}
 						</div>
-					))}
+					);
+				})}
+				{padBottom > 0 && <div aria-hidden style={{ height: padBottom }} />}
 			</div>
 		</div>
 	);
@@ -677,7 +710,7 @@ function TerminalTab({
 	cwd: string | null;
 	readOnly: boolean;
 }): ReactNode {
-	const focusedSessionId = usePeerSelector(client, s => s.focusedSessionId);
+	const focusedSessionId = useFocusedSessionId(client);
 	const [rows, setRows] = useState<HostTerminalSummary[] | null>(null);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const [output, setOutput] = useState<string>("");

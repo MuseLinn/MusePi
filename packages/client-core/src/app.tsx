@@ -561,12 +561,9 @@ function MobileInteractiveDock({ client, sessionId }: { client: SessionClient; s
 									void openExternal(r.authorizationUrl);
 								}}
 								onCancel={r => {
-									void client
-										.rpc("mcp.authCancel", {
-											requestId: r.requestId,
-											...(r.flowId ? { flowId: r.flowId } : {}),
-										})
-										.catch(() => {});
+									if (r.flowId) {
+										void client.rpc("mcp.oauth.cancel", { flowId: r.flowId }).catch(() => {});
+									}
 									markSettled(r.requestId);
 								}}
 								onDismiss={r => markSettled(r.requestId)}
@@ -1906,8 +1903,9 @@ function useMobileNotifications(client: SessionClient | null, link: string | nul
 			}
 		};
 		seedWorkspace();
+		const fallbackLink = link;
 		const pushNativeNote = (noteTitle: string, body: string, sessionId?: string | null): void => {
-			const deepLink = sessionId ? `musepi://session/${encodeURIComponent(sessionId)}` : link;
+			const link = sessionId ? `musepi://session/${encodeURIComponent(sessionId)}` : fallbackLink;
 			void (async () => {
 				try {
 					const { LocalNotifications } = await import("@capacitor/local-notifications");
@@ -1919,7 +1917,7 @@ function useMobileNotifications(client: SessionClient | null, link: string | nul
 								body: body.slice(0, 140) || t("settings.sessionUpdate"),
 								smallIcon: "ic_stat_musepi",
 								channelId: "musepi-session",
-								extra: deepLink ? { link: deepLink } : undefined,
+								extra: link ? { link } : undefined,
 							},
 						],
 					});
@@ -2202,7 +2200,7 @@ function TranscriptPane({
 	);
 	const handleToggleReaction = useCallback(
 		(sessionId: string, entryId: string, emoji: string): void => {
-			void client.rpc("session.reactions.toggle", { sessionId, entryId, emoji }).catch(() => {});
+			void client.rpc("session.reactionToggle", { sessionId, entryId, emoji }).catch(() => {});
 		},
 		[client],
 	);
@@ -2702,50 +2700,25 @@ function Session({
 
 	// HarmonyOS Settings Agent bridge: always registered while a session client
 	// is mounted so native asks receive a structured JSON result instead of NO_BRIDGE.
+	// The daemon currently exposes no `settings.agent` RPC route, so report
+	// structured `offline` / `bridge_unavailable` instead of calling a dead route.
 	useEffect(() => {
 		const host = window as unknown as Record<string, unknown>;
-		host.__musepiSettingsAgent = async (prompt: string, model: string, requestId: string): Promise<string> => {
+		host.__musepiSettingsAgent = async (_prompt: string, model: string, _requestId: string): Promise<string> => {
 			const safeModel = model?.trim() || "auto";
-			try {
-				const res = await client.rpc<Record<string, unknown>>("settings.agent", {
-					prompt,
-					model: safeModel,
-					requestId,
-				});
-				if (isObjectRecord(res)) {
-					return JSON.stringify({
-						kind: typeof res.kind === "string" ? res.kind : "answer",
-						reply: typeof res.reply === "string" ? res.reply : "",
-						proposals: Array.isArray(res.proposals) ? res.proposals : [],
-						section: typeof res.section === "string" ? res.section : "",
-						model: typeof res.model === "string" ? res.model : safeModel,
-						...(typeof res.errorCode === "string" ? { errorCode: res.errorCode } : {}),
-					});
-				}
-				return JSON.stringify({
-					kind: "answer",
-					reply: typeof res === "string" ? res : "",
-					proposals: [],
-					section: "",
-					model: safeModel,
-				});
-			} catch (err) {
-				const msg = err instanceof Error ? err.message : String(err);
-				const unavailable = /unknown|not found|unsupported|not implemented/i.test(msg);
-				return JSON.stringify({
-					kind: unavailable ? "offline" : "error",
-					reply: unavailable ? t("tools.settingsAgentUnavailable") : msg,
-					proposals: [],
-					section: "",
-					model: safeModel,
-					errorCode: unavailable ? "bridge_unavailable" : "bridge_error",
-				});
-			}
+			return JSON.stringify({
+				kind: "offline",
+				reply: t("tools.settingsAgentUnavailable"),
+				proposals: [],
+				section: "",
+				model: safeModel,
+				errorCode: "bridge_unavailable",
+			});
 		};
 		return () => {
 			delete host.__musepiSettingsAgent;
 		};
-	}, [client]);
+	}, []);
 
 	// Lock-screen Approve / Deny intents from Android live-activity notifications.
 	// Guard against stale actions by checking the active approvalRequest id.

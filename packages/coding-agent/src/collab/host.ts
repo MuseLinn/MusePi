@@ -1503,6 +1503,7 @@ export class CollabHost {
 		"group.todo": true,
 		"group.newPart": true,
 		"session.reactions.toggle": true,
+		"session.reactionToggle": true,
 		"tool.allowForSession": true,
 		"tool.alwaysAllow": true,
 		"connectors.setBotOff": true,

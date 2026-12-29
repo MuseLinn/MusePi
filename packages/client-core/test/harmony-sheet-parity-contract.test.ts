@@ -9,12 +9,14 @@ import { join } from "node:path";
  * one handler set in HeaderBar, so the two switchers cannot drift:
  * session-less bot/group orphans openable from the sheet, row deletes
  * (session.delete / bot.delete / group.delete) behind a confirm, and
- * create-bot / create-group entries that run the web flows (suggested
- * name minting; the web sheet's member picker, armed on open).
+ * create-bot / create-group entries that run the web flows (CreateBotSheet
+ * with collision-free id minting via freeBotId; the web sheet's member picker,
+ * armed on open).
  */
 const HARMONY = join(import.meta.dir, "../../../apps/harmony");
 const INDEX = readFileSync(join(HARMONY, "entry/src/main/ets/pages/Index.ets"), "utf8");
 const HEADER = readFileSync(join(import.meta.dir, "../src/components/shell/HeaderBar.tsx"), "utf8");
+const CREATE_BOT_SHEET = readFileSync(join(import.meta.dir, "../src/components/bot-manage/CreateBotSheet.tsx"), "utf8");
 const SHEET = readFileSync(join(import.meta.dir, "../src/components/shell/SessionsSheet.tsx"), "utf8");
 const CAPACITOR = readFileSync(join(import.meta.dir, "../src/lib/capacitor.ts"), "utf8");
 const STRINGS_ZH = readFileSync(join(HARMONY, "entry/src/main/resources/base/element/string.json"), "utf8");
@@ -59,9 +61,15 @@ describe("the page ships orphans and accepts the new actions", () => {
 });
 
 describe("the page reuses the web creation flows", () => {
-	test("create-bot mints through the shared suggested-name rule", () => {
-		expect(HEADER).toContain('detail.type === "createBot")');
-		expect(HEADER).toContain("createBotIdentity(suggestedBotName(bodyNames(laneIdentities)))");
+	test("create-bot opens the shared CreateBotSheet with collision-free id minting", () => {
+		expect(HEADER).toContain('detail.type === "createBot") {');
+		expect(HEADER).toContain("setCreateBotOpen(true);");
+		expect(HEADER).toContain("<CreateBotSheet");
+		expect(HEADER).toContain("open={createBotOpen}");
+		expect(HEADER).toContain("onCreateBot={() => {");
+		expect(HEADER).toContain("existingBots={effectiveLaneIdentities");
+		expect(CREATE_BOT_SHEET).toContain('client.rpc<Array<{ id?: unknown }>>("bot.list")');
+		expect(CREATE_BOT_SHEET).toContain("const id = freeBotId(trimmedName, taken);");
 	});
 
 	test("create-group arms the web sheet's member picker", () => {
