@@ -9072,7 +9072,7 @@ struct Index {
 								getCredential: (key: string): Promise<string | null> => getCredential(key),
 								deleteCredential: (key: string): Promise<boolean> => deleteCredential(key),
 								authenticate: (title?: string): Promise<boolean> => authenticateUser(title),
-								reportSettingsAgentResult: (json: string, requestId: string): void => this.onSettingsAgentResult(json, requestId),
+								reportSettingsAgentResult: (json: string, requestId: string): void => this.reportSettingsAgentResult(json, requestId),
 							});
 						}
 						this.webBridge.attach(this.origin);
