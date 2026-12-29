@@ -50,6 +50,21 @@ ctx.slots.register({
 
 可见文案走客户端的本地化表，不要写死在组件里。
 
+## 宿主 UI 原语（`@musepi/client-ui-primitives`）
+
+优先复用宿主组件库原语，不要手写模态框、折叠动画、进度条或自制模糊遮罩：
+
+| 原语 | 用途 |
+| --- | --- |
+| `DialogFrame` | 标准弹窗壳层（入退场缩放、无障碍与焦点管理） |
+| `HeightMorph` | 弹窗或面板切换标签/内容时的平滑高度形变 |
+| `SlidingIndicator` | 标签栏/分段控件的滑动高亮指示器（兼容挂载顺序与祖先缩放） |
+| `ScrollEdgeBlur` | `variant="progressive"` 零着色自遮罩渐进模糊边缘（每层独立 `backdrop-filter` 与 `mask-image`，禁止在父容器上加 `mask-image`） |
+| `ScrollHeaderHost` / `ScrollHeaderScope` / `ScrollFloatingHeader` | 将吸顶工具栏抬升到被遮罩的滚动容器外，并在顶部渐隐滚动内容（`data-scroll-dissolve-target="top"`），消除模糊边界硬切线 |
+| `Disclosure` / `Reveal` | 高级选项等折叠区块与平滑展开/收起过渡 |
+| `StackedMeter` | 分段用量比例条（如插件上下文 token 构成） |
+| `PresetCombobox` / `SearchField` / `GuiSelect` / `Switch` | 带预设下拉、搜索、选择与开关的标准控件 |
+
 ## 不要做
 
 - 替换应用根节点，或往 `document.body` 再挂一个应用。

@@ -57,7 +57,7 @@ export async function apply(ctx: PluginAPI, config?: Record<string, unknown>): P
 
 ## 包身份与配置
 
-`apply` 的第二个参数是清单 `musepi.config` 字段表的钳制后取值。取值、表单与写入共用同一条钳制链路：存储坏值回退声明默认，未声明键读不到。
+插件根目录 `config.ts` 用 `@musepi/pi-coding-agent/plugin-config` 导出 `Config`（Standard Schema），入口再导出 `export { Config } from "./config"`，并由 `bun run --cwd=packages/coding-agent gen:plugin-config` 生成同目录 `config.json` 侧车文件。`apply` 的第二个参数与 `ctx.config` 共用同一条校验和钳制链路：存储坏值回退声明默认，未声明键读不到；标了 `volatile(...)` 的字段在写入时原地更新，无需重挂载插件。详情与 UI 辅助函数（`pathField` / `secretField` / `fieldMeta`）见 `configuration.md`。
 
 解析路径时区分两个目录：`ctx.cwd` 是**装载根**（插件被装载时的目录，`apply` 阶段唯一可用的那个）；`ctx.workingDirectory.get()` 是**当前会话的工作目录**，与 dsh 的 `ctx.workingDirectory` 同名同义。会话可以记录与装载根不同的目录，所以拼接与会话相关的相对路径（技能根、钩子配置、产物路径）要用后者；在 `apply` 阶段还没有会话，它回退到部署默认目录。`ensure()` 是同一目录的校验版本，目录已消失时同样回退。
 
