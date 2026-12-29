@@ -2454,6 +2454,12 @@
 	color: var(--color-danger);
 	font-weight: 600;
 }
+.gui-ext-item-tag--warn {
+	border-color: color-mix(in oklab, var(--color-warning, #d99428) 45%, transparent);
+	background: color-mix(in oklab, var(--color-warning, #d99428) 12%, transparent);
+	color: var(--color-warning, #d99428);
+	font-weight: 600;
+}
 .gui-ext-item-tag--preset {
 	border-color: color-mix(in oklab, var(--color-accent, #7c8cf8) 45%, transparent);
 	background: color-mix(in oklab, var(--color-accent, #7c8cf8) 12%, transparent);

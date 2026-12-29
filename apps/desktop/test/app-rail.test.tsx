@@ -177,4 +177,47 @@ describe("AppRail", () => {
 		expect(rail.button("board").querySelector(".gui-rail-dot") === null).toBe(true);
 		rail.unmount();
 	});
+
+	test("customize-sidebar trigger stays reachable when all destinations are pinned and toggles pins", () => {
+		const pinned = new Set(["home", "board"]);
+		const toggled: string[] = [];
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		const item = (id: string, label: string): RailItem => ({
+			id,
+			label,
+			icon: "chat-1",
+			active: id === "home",
+			onSelect: () => {},
+		});
+		act(() => {
+			root.render(
+				createElement(AppRail, {
+					destinations: [item("home", "general.sessions"), item("board", "settings.board")],
+					panelAvailable: true,
+					onTogglePanel: () => {},
+					customizable: {
+						pinnedIds: pinned,
+						onTogglePin: id => toggled.push(id),
+					},
+				}),
+			);
+		});
+		const trigger = host.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]');
+		expect(trigger === null).toBe(false);
+		expect(trigger?.getAttribute("aria-label")).toBe("自定义边栏");
+		act(() => {
+			trigger?.click();
+		});
+		expect(document.body.textContent).toContain("在边栏中显示");
+		const unpinBtn = document.body.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+		expect(unpinBtn === null).toBe(false);
+		act(() => {
+			unpinBtn?.click();
+		});
+		expect(toggled).toEqual(["board"]);
+		act(() => root.unmount());
+		host.remove();
+	});
 });

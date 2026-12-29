@@ -561,21 +561,23 @@ export function AppRail({
 						onPeekEnd={onPeekEnd}
 					/>
 				))}
-				{customizable && hiddenCount > 0 && (
+				{customizable && destinations.length > 1 && (
 					<>
 						<button
 							type="button"
 							ref={moreBtnRef}
 							className={`gui-rail-btn${expanded ? " gui-rail-btn--wide" : ""}`}
-							title={expanded ? undefined : t("general.moreTools")}
-							aria-label={t("general.moreTools")}
+							title={
+								expanded ? undefined : hiddenCount > 0 ? t("general.moreTools") : t("general.customizeSidebar")
+							}
+							aria-label={hiddenCount > 0 ? t("general.moreTools") : t("general.customizeSidebar")}
 							aria-haspopup="menu"
 							aria-expanded={moreOpen}
 							onClick={() => setMoreOpen(v => !v)}
 						>
 							<Icon name="more" className="gui-rail-icon" />
 							<span className="gui-rail-label" aria-hidden={!expanded || undefined}>
-								{t("general.moreTools")}
+								{hiddenCount > 0 ? t("general.moreTools") : t("general.customizeSidebar")}
 							</span>
 						</button>
 						<MenuPopup
@@ -585,6 +587,9 @@ export function AppRail({
 							align="left"
 							onOpenChange={setMoreOpen}
 						>
+							<div className="gui-account-head">
+								<div className="gui-account-name">{t("general.showInSidebar")}</div>
+							</div>
 							{destinations.map(item => {
 								const pinned = customizable.pinnedIds.has(item.id);
 								return (

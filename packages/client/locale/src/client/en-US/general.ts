@@ -1533,4 +1533,6 @@ export const general = {
 	"general.prTestFilesCollapsed": "{count} test files collapsed",
 	"general.prChecksSummary": "{done}/{total}",
 	"general.prChecksElapsed": "{duration}",
+	"general.showInSidebar": "Show in sidebar",
+	"general.customizeSidebar": "Customize sidebar",
 } as const satisfies Record<GeneralKey, string>;

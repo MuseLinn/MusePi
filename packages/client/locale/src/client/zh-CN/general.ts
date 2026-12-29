@@ -1505,6 +1505,8 @@ export const general = {
 	"general.prTestFilesCollapsed": "已折叠 {count} 个测试文件",
 	"general.prChecksSummary": "{done}/{total}",
 	"general.prChecksElapsed": "耗时 {duration}",
+	"general.showInSidebar": "在边栏中显示",
+	"general.customizeSidebar": "自定义边栏",
 } as const;
 
 /** Key union for the general settings domain (source of truth). */
