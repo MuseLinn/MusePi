@@ -6,15 +6,23 @@
  */
 import type { ReactNode } from "react";
 import { t } from "../../i18n/index.js";
+import { isHighRiskApproval } from "../../lib/approval-risk";
 import { type SessionClient, usePeerSelector } from "../../lib/use-peer";
+import { HoldConfirmButton } from "./HoldConfirmButton";
 
 /** Renders the pending approval card, or null when none. */
 export function ApprovalCard({ client }: { client: SessionClient }): ReactNode {
 	const approval = usePeerSelector(client, s => s.approvalRequest);
 	if (!approval) return null;
+	const highRisk = isHighRiskApproval(approval);
 
 	return (
-		<div className="sh-approval" role="alertdialog" aria-label={t("shell.approvalNeeded")}>
+		<div
+			className="sh-approval"
+			role="alertdialog"
+			aria-label={t("shell.approvalNeeded")}
+			data-risk-high={highRisk ? "true" : undefined}
+		>
 			<div className="sh-approval-title">{t("shell.approvalNeeded")}</div>
 			<div className="sh-approval-tool">{approval.tool}</div>
 			{approval.review ? (
@@ -58,13 +66,12 @@ export function ApprovalCard({ client }: { client: SessionClient }): ReactNode {
 				>
 					{t("shell.denyTool")}
 				</button>
-				<button
-					type="button"
+				<HoldConfirmButton
+					requireHold={highRisk}
 					className="sh-btn sh-btn-approve"
-					onClick={() => client.respondApproval(approval.requestId, true)}
-				>
-					{t("shell.approveTool")}
-				</button>
+					label={t("shell.approveTool")}
+					onConfirm={() => client.respondApproval(approval.requestId, true)}
+				/>
 			</div>
 			{/* Design doc §B2: while the card blocks the run it owns the wait
 			 * feedback — a thin accent shuttle replaces the (now hidden)

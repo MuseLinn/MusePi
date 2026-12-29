@@ -188,4 +188,39 @@ describe("MobileAgentIsland live-activity phases and inline approval", () => {
 			container.remove();
 		}
 	});
+
+	it("marks high-risk approvals inside the island pod as hold-to-confirm", async () => {
+		const fake = makeClient(
+			makeSnapshot({
+				working: true,
+				approvalRequest: {
+					requestId: "req-hi",
+					tool: "bash",
+					prompt: "git push --force",
+					review: { decision: "manual", reasonCode: "crit", reason: "force push", riskLevel: "critical" },
+				},
+			}),
+		);
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const root = createRoot(container);
+
+		try {
+			await act(async () => {
+				root.render(<Island client={fake.client} sessionId="s1" sessionTitle="Chat" />);
+			});
+			await act(async () => {
+				container.querySelector<HTMLButtonElement>("button.gui-agent-island-main")?.click();
+			});
+			await act(async () => {
+				container.querySelector<HTMLButtonElement>(".gui-island-pod")?.click();
+			});
+			const approveBtn = container.querySelector<HTMLButtonElement>(".sh-mobile-island-pod-btn--approve");
+			expect(approveBtn !== null).toBe(true);
+			expect(approveBtn?.dataset.holdRequired).toBe("true");
+		} finally {
+			await act(async () => root.unmount());
+			container.remove();
+		}
+	});
 });

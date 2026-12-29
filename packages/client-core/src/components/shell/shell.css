@@ -148,6 +148,64 @@
 		opacity: 0.6;
 	}
 }
+.sh-approval[data-risk-high="true"] {
+	border-color: color-mix(in oklab, var(--err) 55%, transparent);
+}
+.sh-approval[data-risk-high="true"]::after {
+	box-shadow:
+		inset 0 0 0 1.5px color-mix(in srgb, var(--err) 62%, transparent),
+		inset 0 0 18px color-mix(in srgb, var(--err) 28%, transparent);
+}
+
+/* Risk-graded hold-to-confirm button with SVG charging ring + fill sweep. */
+.sh-hold-btn {
+	position: relative;
+	overflow: hidden;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	user-select: none;
+	-webkit-user-select: none;
+	touch-action: none;
+}
+.sh-hold-btn::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	background: color-mix(in oklab, var(--err) 28%, transparent);
+	transform-origin: left center;
+	transform: scaleX(var(--hold-progress, 0));
+	transition: transform 240ms var(--motion-spatial-release, ease-out);
+}
+.sh-hold-btn[data-holding="true"]::before {
+	transition: none;
+}
+.sh-hold-ring {
+	position: relative;
+	z-index: 1;
+	flex: none;
+	transform: rotate(-90deg);
+}
+.sh-hold-ring-track {
+	stroke: color-mix(in oklab, currentColor 28%, transparent);
+}
+.sh-hold-ring-fill {
+	stroke: currentColor;
+}
+.sh-hold-btn-label {
+	position: relative;
+	z-index: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+	.sh-hold-btn::before {
+		transition: none;
+	}
+}
+:root.gui-motion-off .sh-hold-btn::before {
+	transition: none;
+}
 .sh-approval-title {
 	font-size: 13px;
 	font-weight: 600;

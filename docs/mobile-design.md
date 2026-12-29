@@ -307,6 +307,8 @@ React 侧用 `useMobileSurface()` 取同一判定，折叠、旋转、改窗口�
 例外：`gui-seg-item` 这类分段控件的每一格不是独立目标（手指点的是整条 48px 轨道），按压
 反馈画在轨道上，不画在格子上。
 
+- **触点光源**：移动端在启动时挂载 `initPointerLightAutoBind()`（`lib/pointer-light-bus.ts`），`pointerdown` 即从手指坐标点亮命中的玻璃卡片与呼吸岛，`pointerup`/`pointercancel` 后 220ms 柔和消退；`Pressable` 同步写入 `--press-x`/`--press-y` 局部坐标供按压态微光消费，减少动效与 `.gui-motion-off` 下关闭。
+
 ### 5.3 触觉反馈（haptics）
 
 统一通过 `hapticSemantic(kind)`（`lib/haptics.ts`）路由语义触觉：优先调用鸿蒙预设波形 `harmonyNative.haptic(kind)`，其次 Android Capacitor `MuseHaptics.trigger({ kind })`，最后降级到按语义区分的 `navigator.vibrate()` 脉冲/模式：
@@ -324,6 +326,7 @@ React 侧用 `useMobileSurface()` 取同一判定，折叠、旋转、改窗口�
 | 重触 / 物理撞击 | `impact` |
 
 - **阈值触觉规则**：连续手势跨越提交或关闭阈值时统一使用 `createThresholdHaptic`（`lib/haptic-moments.ts`），默认滞回 `hysteresis = 8px`。仅在向上越过 `threshold` 那一帧触发一次 `tick`，回落至 `threshold - hysteresis` 以下才重新武装，手势开始/结束/取消时调用 `reset()`，防止手指停在阈值附近反复震动。
+- **高危审批长按蓄力环**：`isHighRiskApproval()`（`lib/approval-risk.ts`）依据服务端 `review` 元数据（`high` / `critical` / `decision: "reject"`）判定高风险审批。`ApprovalCard` 与 `MobileAgentIsland` 共用 `HoldConfirmButton`（`components/shell/HoldConfirmButton.tsx`）：低中风险单击即确认；高危审批需按住 650ms 填满 SVG 蓄力环并经 `0.25 / 0.5 / 0.75` 分档 `tick` 触觉后触发 `confirm`，中途松手取消不执行；键盘/辅助技术（`detail === 0`）仍可直接激活。
 - `prefers-reduced-motion` 或非原生壳 → 全部跳过。WebView 无权限 API，包 try/catch 静默。
 
 ### 5.4 触控目标与间距

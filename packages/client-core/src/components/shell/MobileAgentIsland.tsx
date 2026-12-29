@@ -7,6 +7,7 @@ import { t } from "../../i18n/index.js";
 import { useAgentIdentity } from "../../lib/agent-identity";
 import { ADVISOR_AGENT_ROLE, DEFAULT_AGENT_ROLE } from "../../lib/agent-role";
 import type { AgentSignals } from "../../lib/agent-signals";
+import { isHighRiskApproval } from "../../lib/approval-risk";
 import { useBackLayer } from "../../lib/back-stack";
 import { isPhotoAvatar, useBotPhoto } from "../../lib/bot-photo";
 import type { SessionClient } from "../../lib/client";
@@ -16,6 +17,7 @@ import type { LiveActivityPhase } from "../../lib/live-activity";
 import type { RpcClient } from "../../lib/rpc";
 import type { GuiSessionState } from "../../lib/session-store";
 import { usePeerSelector } from "../../lib/use-peer";
+import { HoldConfirmButton } from "./HoldConfirmButton";
 import "../../styles/bot-manage-hub.css";
 
 /**
@@ -190,6 +192,7 @@ export function MobileAgentIsland({
 	const pods = useMemo<IslandPodModel[]>(() => {
 		const out: IslandPodModel[] = [];
 		if (approvalRequest) {
+			const highRisk = isHighRiskApproval(approvalRequest);
 			out.push({
 				id: "approval",
 				tone: "warn",
@@ -212,18 +215,16 @@ export function MobileAgentIsland({
 							>
 								{t("shell.denyTool")}
 							</button>
-							<button
-								type="button"
+							<HoldConfirmButton
+								requireHold={highRisk}
 								className="sh-mobile-island-pod-btn sh-mobile-island-pod-btn--approve"
-								onClick={() => {
-									hapticSemantic("confirm");
+								label={t("shell.approveTool")}
+								onConfirm={() => {
 									client.respondApproval(approvalRequest.requestId, true);
 									setOpenPodId(null);
 									setExpanded(false);
 								}}
-							>
-								{t("shell.approveTool")}
-							</button>
+							/>
 						</div>
 					</div>
 				),
