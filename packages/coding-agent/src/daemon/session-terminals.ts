@@ -558,6 +558,10 @@ export class SessionTerminals {
 		args?: readonly string[];
 		extraEnv?: Readonly<Record<string, string>>;
 	}): Promise<TerminalRecord> {
+		// Load the headless screen before launch so the data subscription below
+		// registers synchronously after spawn: output printed during the import
+		// window would otherwise be dropped before onData is attached.
+		const { Terminal: HeadlessTerminal } = await import("@xterm/headless");
 		const handle = await this.#deps.launch({
 			cwd: spec.cwd,
 			cols: spec.cols,
@@ -567,7 +571,6 @@ export class SessionTerminals {
 			...(spec.extraEnv !== undefined ? { extraEnv: spec.extraEnv } : {}),
 		});
 		const id = `term-${++this.#terminalSeq}`;
-		const { Terminal: HeadlessTerminal } = await import("@xterm/headless");
 		const screen = new HeadlessTerminal({
 			cols: spec.cols,
 			rows: spec.rows,

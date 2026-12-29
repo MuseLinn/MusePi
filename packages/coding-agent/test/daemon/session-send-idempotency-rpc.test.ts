@@ -98,13 +98,13 @@ describe("session.send idempotency", () => {
 		// if the background prompt() then throws before appending (no model /
 		// API key, compaction setup failure) the typed text must come back as
 		// prompt_dropped instead of vanishing silently.
-		const published: Array<{ type?: string; text?: string }> = [];
+		const published: Array<{ type?: string; text?: string; reason?: string }> = [];
 		const failingLive = {
 			sessionId: "s1",
 			autoTitle: false,
 			clientRequests: new Map<string, string>(),
 			clientRequestIndexBuilt: false,
-			publishWireEvent: (event: { type?: string; text?: string }) => {
+			publishWireEvent: (event: { type?: string; text?: string; reason?: string }) => {
 				published.push(event);
 			},
 			agentSession: {
@@ -137,7 +137,7 @@ describe("session.send idempotency", () => {
 		expect(res).toEqual({ accepted: true });
 		// Background catch runs after the ack — let it settle.
 		await new Promise(resolve => setTimeout(resolve, 30));
-		expect(published).toEqual([{ type: "prompt_dropped", text: "hello dropped" }]);
+		expect(published).toEqual([{ type: "prompt_dropped", text: "hello dropped", reason: "No model selected" }]);
 		// The idempotency reservation is released: the entry never persisted.
 		expect(failingLive.clientRequests.has("msg:device-a:request-9")).toBe(false);
 	});

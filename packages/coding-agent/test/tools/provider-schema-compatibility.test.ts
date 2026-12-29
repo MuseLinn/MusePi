@@ -24,7 +24,11 @@ function createTestSession(): ToolSession {
 		hasUI: true,
 		getSessionFile: () => null,
 		getSessionSpawns: () => "*",
-		settings: Settings.isolated({ "tools.xdev": false }),
+		settings: Settings.isolated({
+			"tools.xdev": false,
+			"browser.enabled": true,
+			"browser.mainSessionMode": "allow-all",
+		}),
 	};
 }
 

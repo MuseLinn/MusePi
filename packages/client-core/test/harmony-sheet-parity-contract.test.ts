@@ -99,7 +99,7 @@ describe("the native sheet renders and reports them", () => {
 	test("groups carry stable keys (ResourceStr keys collide on filter)", () => {
 		expect(INDEX).toContain("key: 'bot-head'");
 		expect(INDEX).toContain("key: `${keyPrefix}-running`");
-		expect(INDEX).toContain("(group: HarmonySessionGroup) => group.key");
+		expect(INDEX).toContain("(group: HarmonySessionGroup) => this.sessionGroupKey(group)");
 		expect(INDEX).not.toContain("${group.header}|${group.rows.length}");
 	});
 
