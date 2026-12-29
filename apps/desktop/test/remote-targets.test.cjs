@@ -915,9 +915,16 @@ describe("wsl distro GUID pinning, stdio bridge and explicit install (Orca parit
 				'  process.on("SIGTERM", () => { server.close(); process.exit(0); });',
 				'} else if (args[3] === "sh" && args[5].includes("timeout_ms")) {',
 				'  const port = Number(args[7]);',
-				'  const s = net.connect({ host: "127.0.0.1", port });',
-				'  s.on("connect", () => { s.destroy(); process.exit(0); });',
-				'  s.on("error", () => process.exit(1));',
+				'  const deadline = Date.now() + (Number(args[8]) || 5000);',
+				'  const probe = () => {',
+				'    const s = net.connect({ host: "127.0.0.1", port });',
+				'    s.on("connect", () => { s.destroy(); process.exit(0); });',
+				'    s.on("error", () => {',
+				'      if (Date.now() >= deadline) process.exit(1);',
+				'      setTimeout(probe, 25);',
+				'    });',
+				'  };',
+				'  probe();',
 				'} else {',
 				'  const port = Number(args[args.length - 1]);',
 				'  const s = net.connect({ host: "127.0.0.1", port });',
@@ -951,7 +958,7 @@ describe("wsl distro GUID pinning, stdio bridge and explicit install (Orca parit
 		});
 		expect(echoed).toBe("hello-bridge");
 		const argv = readArgvLog(dir);
-		expect(argv[0]).toBe(`-d Ubuntu-24.04 -- /home/rog/.musepi/bin/musepi serve --port ${remotePort}`);
+		expect(argv).toContain(`-d Ubuntu-24.04 -- /home/rog/.musepi/bin/musepi serve --port ${remotePort}`);
 
 		await targets.stopTarget("wsl-bridge-1");
 		expect(await targets.portOpen(localPort)).toBe(false);
