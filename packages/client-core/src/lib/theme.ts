@@ -587,8 +587,8 @@ function getThemeCatalogSnapshot() {
 }
 
 function readThemeBootCache(): ThemeBootCache | null {
-	if (typeof localStorage === "undefined") return null;
 	try {
+		if (typeof localStorage === "undefined") return null;
 		const raw = localStorage.getItem(THEME_BOOT_CACHE_KEY);
 		if (!raw) return null;
 		const parsed: unknown = JSON.parse(raw);
@@ -619,8 +619,8 @@ function readThemeBootCache(): ThemeBootCache | null {
 }
 
 function writeThemeBootCache(root: HTMLElement): void {
-	if (typeof localStorage === "undefined") return;
 	try {
+		if (typeof localStorage === "undefined") return;
 		const uiTheme = root.dataset.uiTheme?.trim() || "default";
 		const uiThemeId = root.dataset.uiThemeId?.trim() || undefined;
 		const contrast = root.dataset.contrast === "strong" ? "strong" : undefined;

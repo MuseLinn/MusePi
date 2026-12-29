@@ -2043,6 +2043,14 @@ html.gui-motion-off .gui-appearance-sticky-bar {
 	box-shadow: inset 0 1px 0 var(--glass-rim-hi, transparent), var(--gui-card-shadow);
 	overflow: hidden;
 }
+.gui-effect-preview.gui-effect-preview--session {
+	position: relative;
+	height: 100%;
+	padding: calc(64px * var(--gui-density, 1)) calc(18px * var(--gui-density, 1)) 0;
+	border-radius: var(--radius-2xl);
+	background-color: var(--bg);
+	overflow: hidden;
+}
 .gui-appearance-hero-window > .gui-effect-preview--session { flex: 1; min-width: 0; }
 .gui-appearance-hero-window > :is(.gui-rail, .gui-right-rail, .gui-effect-preview--session) {
 	height: 100%;
@@ -2053,14 +2061,6 @@ html.gui-motion-off .gui-appearance-sticky-bar {
 }
 .gui-appearance-hero-window > :is(.gui-rail, .gui-right-rail) {
 	background-color: var(--theme-sidebar-bg, var(--bg));
-}
-.gui-effect-preview.gui-effect-preview--session {
-	position: relative;
-	height: 100%;
-	padding: calc(64px * var(--gui-density, 1)) calc(18px * var(--gui-density, 1)) 0;
-	border-radius: var(--radius-2xl);
-	background-color: var(--bg);
-	overflow: hidden;
 }
 .gui-appearance-hero-window > .gui-effect-preview--session::after,
 .gui-appearance-sticky-canvas > .gui-effect-preview--session::after {

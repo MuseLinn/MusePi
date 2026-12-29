@@ -832,11 +832,11 @@ class GlobalDictation {
 			},
 		});
 		win.setAlwaysOnTop(true, "pop-up-menu");
-		win.on("show", () => {
-			if (!win.isDestroyed()) win.webContents.setBackgroundThrottling(false);
+		win.on?.("show", () => {
+			if (!win.isDestroyed()) win.webContents.setBackgroundThrottling?.(false);
 		});
-		win.on("hide", () => {
-			if (!win.isDestroyed()) win.webContents.setBackgroundThrottling(true);
+		win.on?.("hide", () => {
+			if (!win.isDestroyed()) win.webContents.setBackgroundThrottling?.(true);
 		});
 		win.loadFile(this.path.join(this.distDir, "dictation.html"));
 		win.webContents.on("did-finish-load", () => {
@@ -845,7 +845,7 @@ class GlobalDictation {
 				this.pendingState = null;
 				this.reveal(win);
 			} else if (!win.isDestroyed() && !win.isVisible()) {
-				win.webContents.setBackgroundThrottling(true);
+				win.webContents.setBackgroundThrottling?.(true);
 			}
 		});
 		this.window = win;

@@ -716,6 +716,7 @@ export function HeroComposer({
 	const [prewalkArmed, setPrewalkArmed] = useState<boolean | null>(null);
 	const [prewalkTargetLabel, setPrewalkTargetLabel] = useState<string | null>(null);
 	useEffect(() => {
+		if (!rpc) return;
 		let alive = true;
 		void rpc
 			.request<{

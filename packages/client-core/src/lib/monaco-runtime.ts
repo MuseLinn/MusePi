@@ -15,7 +15,13 @@ function ensureMonacoStyles(): void {
 		monacoStylesLoaded = true;
 		return;
 	}
-	const href = new URL("monaco-workers/editor.main.css", window.location.href).href;
+	let href: string;
+	try {
+		href = new URL("monaco-workers/editor.main.css", window.location.href).href;
+	} catch {
+		// Non-hierarchical locations (e.g. about:blank in DOM tests) cannot resolve relative stylesheet URLs.
+		return;
+	}
 	const existing = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')).some(
 		link => link.getAttribute("href") === "./monaco-workers/editor.main.css" || link.href === href,
 	);
