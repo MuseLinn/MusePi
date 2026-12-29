@@ -556,11 +556,13 @@ html[data-interface-layout="knowledge"] .gui-welcome .gui-welcome-stats-pill__se
 .gui-usage-pace-pill {
 	display: inline-flex;
 	align-items: center;
+	flex: none;
+	white-space: nowrap;
 	padding: 1px 6px;
-	border-radius: 999px;
+	border-radius: var(--radius-full);
 	font-size: 10px;
 	font-weight: 600;
-	margin-left: 6px;
+	line-height: 1.45;
 	background: color-mix(in oklab, var(--color-text) 8%, transparent);
 	color: var(--color-text-muted);
 }

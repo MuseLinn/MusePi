@@ -1,6 +1,9 @@
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented, SlidingNumber, t, useLocale } from "@musepi/client-core";
 import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
+import { botFace } from "@musepi/client-core/src/lib/bot-face";
+import { isPhotoAvatar, useBotPhotos } from "@musepi/client-core/src/lib/bot-photo";
+import { tintFromText } from "@musepi/client-core/src/lib/bot-tints";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { workspaceKeyLabels } from "@musepi/client-core/src/lib/project-label";
 import {
@@ -8,6 +11,7 @@ import {
 	formatTokenBookEquivalent,
 	readUsageMetricMode,
 	setUsageMetricMode,
+	tokensForMode,
 	USAGE_METRIC_MODE_CHANGED_EVENT,
 	type UsageMetricMode,
 } from "@musepi/client-core/src/lib/usage-insights";
@@ -17,11 +21,24 @@ import {
 	type UsageReportView,
 } from "@musepi/client-core/src/lib/usage-quota-store";
 import { BarChart, LineChart } from "@musepi/client-ui-charts/client";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { QuotaSummaryGrid } from "@musepi/client-ui-composer/src/composer/QuotaDisplay";
 import { LoaderCircle as LoaderCircleIconData, RefreshCw as RefreshCwIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
-import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { UsageDateRangePicker } from "./date-range-picker";
+
+const BOT_FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
+
+interface BotRosterMeta {
+	id: string;
+	name: string;
+	avatar?: string;
+	color?: string;
+	mascotFaceColor?: unknown;
+	material?: unknown;
+}
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
@@ -51,6 +68,19 @@ export function fmtCost(n: number): string {
 
 export function fmtMs(n: number | null): string {
 	return n == null ? "—" : `${Math.round(n)}ms`;
+}
+
+function fmtLatency(ms: number | null): string | null {
+	if (ms == null || !Number.isFinite(ms) || ms <= 0) return null;
+	if (ms >= 1000) return `${(ms / 1000).toFixed(ms >= 10_000 ? 0 : 1)}s`;
+	return `${Math.round(ms)}ms`;
+}
+
+function fmtSharePct(value: number, total: number): string {
+	if (total <= 0 || value <= 0) return "0%";
+	const pct = (value / total) * 100;
+	if (pct < 1) return "<1%";
+	return `${Math.round(pct)}%`;
 }
 
 /** Stats wire shapes (subset of @musepi/musepi-stats shared-types). */
@@ -681,6 +711,12 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 	const [drillModel, setDrillModel] = useState<string | null>(null);
 	const [modelDetail, setModelDetail] = useState<LedgerModelDetailShape | null>(null);
 	const [modelDetailError, setModelDetailError] = useState<string | null>(null);
+	const [botRoster, setBotRoster] = useState<ReadonlyMap<string, BotRosterMeta>>(() => new Map());
+	const photoBotIds = useMemo(
+		() => [...botRoster.values()].filter(row => isPhotoAvatar(row.avatar)).map(row => row.id),
+		[botRoster],
+	);
+	const botPhotos = useBotPhotos(rpc ?? null, photoBotIds);
 	const quotaController = rpc ? getUsageQuotaController(rpc) : null;
 	const subscribeQuota = useCallback(
 		(listener: () => void) => (quotaController ? quotaController.subscribe(listener) : () => {}),
@@ -783,14 +819,16 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 					const [ledgerOverview, ledgerByOwner, botList] = await Promise.all([
 						rpc.request<LedgerOverviewShape>("usage.overview", ledgerParams),
 						rpc.request<LedgerByOwnerShape>("usage.byOwner", ledgerParams),
-						rpc.request<Array<{ id: string; name: string }>>("bot.list", {}).catch(() => {
+						rpc.request<BotRosterMeta[]>("bot.list", {}).catch(() => {
 							rosterKnown = false;
-							return [] as Array<{ id: string; name: string }>;
+							return [] as BotRosterMeta[];
 						}),
 					]);
-					const botNames = new Map(
-						(Array.isArray(botList) ? botList : []).map(bot => [bot.id, bot.name] as const),
-					);
+					const rosterRows = Array.isArray(botList) ? botList : [];
+					if (rosterKnown) {
+						setBotRoster(new Map(rosterRows.map(bot => [bot.id, bot] as const)));
+					}
+					const botNames = new Map(rosterRows.map(bot => [bot.id, bot.name] as const));
 					extension = mapLedgerToBotExtension(ledgerOverview, ledgerByOwner, botNames, rosterKnown);
 				} catch {
 					extension = {};
@@ -993,6 +1031,35 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 		range === "24h"
 			? trendBuckets.map(ts => new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))
 			: trendBuckets.map(d => fmtDay(d));
+	const trendColorByKey = new Map<string, string>();
+	for (const serie of trendSeriesAll) {
+		if (serie.key !== "__other") {
+			trendColorByKey.set(serie.key, serie.color);
+			trendColorByKey.set(serie.name, serie.color);
+		}
+	}
+	const rowTokensOf = (row: UsageAggregated): number =>
+		tokensForMode(
+			{
+				input: row.totalInputTokens,
+				output: row.totalOutputTokens,
+				cacheRead: row.totalCacheReadTokens,
+				cacheWrite: row.totalCacheWriteTokens,
+			},
+			metricMode,
+		);
+	const rankedModels = [...(stats?.byModel ?? [])]
+		.map(model => ({ model, tokens: rowTokensOf(model) }))
+		.sort((a, b) => b.tokens - a.tokens || b.model.totalRequests - a.model.totalRequests);
+	const modelTokensSum = rankedModels.reduce((acc, entry) => acc + entry.tokens, 0);
+	const rankedBots = [...(stats?.byBot ?? [])]
+		.map(bot => ({ bot, tokens: rowTokensOf(bot) }))
+		.sort((a, b) => b.tokens - a.tokens || b.bot.totalRequests - a.bot.totalRequests);
+	const botTokensSum = rankedBots.reduce((acc, entry) => acc + entry.tokens, 0);
+	const rankedFolders = [...(stats?.byFolder ?? [])]
+		.map(folder => ({ folder, tokens: rowTokensOf(folder) }))
+		.sort((a, b) => b.tokens - a.tokens || b.folder.totalRequests - a.folder.totalRequests);
+	const folderTokensSum = rankedFolders.reduce((acc, entry) => acc + entry.tokens, 0);
 	const rawHeroBarValues =
 		range === "24h"
 			? series.slice(-24).map(point => point.tokens ?? 0)
@@ -1853,132 +1920,291 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 										)}
 									</div>
 								) : null}
-								{/* Dual leaderboards with share bars; rows drill into the trend above. */}
-								<div className="gui-usage-leaderboards">
-									{(stats.byModel?.length ?? 0) > 0 ? (
-										<div className="gui-settings-section">
-											<div className="gui-settings-section-title">{t("settings.byModel")}</div>
-											{stats.byModel.map(m => {
-												const ledgerKey = resolveLedgerModelKey(stats.byModel ?? [], m.model);
-												const selected = drillModel === ledgerKey;
-												return (
-													<div
-														key={`${m.provider}:${m.model}`}
-														className={`gui-agent-card gui-usage-row${selected ? " gui-usage-row--active" : ""}`}
-														role="button"
-														tabIndex={0}
-														aria-pressed={selected}
-														aria-label={`${t("settings.usageModelOpenDetail")}: ${m.model}`}
-														title={t("settings.usageModelOpenDetail")}
-														data-usage-model-row={m.model}
-														onClick={() => {
-															setTrendBy("model");
-															openModelDetail(m.model);
-														}}
-														onKeyDown={event => {
-															if (event.key === "Enter" || event.key === " ") {
-																event.preventDefault();
-																setTrendBy("model");
-																openModelDetail(m.model);
-															}
-														}}
-													>
-														<div className="min-w-0 flex-1">
-															<div className="truncate text-[13px] font-medium">{m.model}</div>
-															<div className="truncate text-[12px] text-[var(--color-text-muted)]">
-																{m.provider} · {fmtCompact(m.totalRequests)} {t("settings.requests")} ·{" "}
-																{fmtCompact(m.totalInputTokens + m.totalOutputTokens)}{" "}
-																{t("settings.tokensUnit")} · {fmtCost(m.totalCost)}
-															</div>
-															<div className="gui-usage-share" aria-hidden="true">
-																<span
-																	style={{
-																		width: `${overall.totalRequests > 0 ? Math.max(2, (m.totalRequests / overall.totalRequests) * 100) : 0}%`,
-																	}}
-																/>
-															</div>
-														</div>
-														<div className="text-right font-mono text-[12px] text-[var(--color-text-muted)]">
-															{fmtMs(m.avgDuration)}
-														</div>
-													</div>
-												);
-											})}
-										</div>
-									) : null}
-									{(stats.byBot?.length ?? 0) > 0 ? (
-										<div className="gui-settings-section">
-											<div className="gui-settings-section-title">{t("settings.usageLeaderboardBots")}</div>
-											{(stats.byBot ?? []).map(row => {
-												const selected = trendBy === "bot" && trendKey === row.botId;
-												const rowTokens =
-													row.totalInputTokens +
-													row.totalOutputTokens +
-													row.totalCacheReadTokens +
-													row.totalCacheWriteTokens;
-												return (
-													<div
-														key={row.botId}
-														className={`gui-agent-card gui-usage-row${selected ? " gui-usage-row--active" : ""}`}
-														role="button"
-														tabIndex={0}
-														aria-pressed={selected}
-														data-usage-bot-row={row.botId}
-														onClick={() => {
-															setTrendBy("bot");
-															setTrendKey(selected ? null : row.botId);
-														}}
-														onKeyDown={event => {
-															if (event.key === "Enter" || event.key === " ") {
-																event.preventDefault();
-																setTrendBy("bot");
-																setTrendKey(selected ? null : row.botId);
-															}
-														}}
-													>
-														<div className="min-w-0 flex-1">
-															<div className="truncate text-[13px] font-medium">
-																{row.name ?? row.botId}
-															</div>
-															<div className="truncate text-[12px] text-[var(--color-text-muted)]">
-																{/* No cost figure: the ledger has no cost dimension, so the
-													    mapped totalCost is a fabricated $0.0000. Requests, tokens
-													    and the share bar are the row's honest facts. */}
-																{fmtCompact(row.totalRequests)} {t("settings.requests")} ·{" "}
-																{fmtCompact(rowTokens)} {t("settings.tokensUnit")}
-															</div>
-															<div className="gui-usage-share" aria-hidden="true">
-																<span
-																	style={{
-																		width: `${tokensTotal > 0 ? Math.max(2, (rowTokens / tokensTotal) * 100) : 0}%`,
-																	}}
-																/>
-															</div>
-														</div>
-													</div>
-												);
-											})}
-										</div>
-									) : null}
-								</div>
-								{(stats.byFolder?.length ?? 0) > 0 && (
-									<div className="gui-settings-section">
-										<div className="gui-settings-section-title">{t("settings.byFolder")}</div>
-										{stats.byFolder.map(f => (
-											<div key={f.folder} className="gui-agent-card">
-												<div className="min-w-0 flex-1">
-													<div className="truncate text-[13px] font-medium" title={f.folder}>
-														{folderLabels.get(f.folder) ?? f.folder}
-													</div>
-													<div className="truncate text-[12px] text-[var(--color-text-muted)]">
-														{fmtCompact(f.totalRequests)} {t("settings.requests")} ·{" "}
-														{fmtCompact(f.totalInputTokens + f.totalOutputTokens)}{" "}
-														{t("settings.tokensUnit")} · {fmtCost(f.totalCost)}
-													</div>
+								{/* Dual leaderboards (By Model + Bot Leaderboard) + By Project panel. */}
+								{rankedModels.length > 0 || rankedBots.length > 0 ? (
+									<div
+										className="gui-usage-leaderboards"
+										data-single={rankedModels.length > 0 && rankedBots.length > 0 ? undefined : "true"}
+									>
+										{rankedModels.length > 0 ? (
+											<section className="gui-settings-section gui-usage-panel gui-usage-board">
+												<div className="gui-usage-panel-head">
+													<span className="gui-usage-board-head-left">
+														<span className="gui-usage-panel-title">{t("settings.byModel")}</span>
+														<span className="gui-usage-panel-badge tabular-nums">
+															{rankedModels.length}
+														</span>
+													</span>
+													<span className="gui-usage-board-total tabular-nums">
+														{fmtCompact(modelTokensSum)} Token
+													</span>
 												</div>
-											</div>
-										))}
+												<div className="gui-usage-rank-list">
+													{rankedModels.map(({ model: m, tokens: rowTokens }, idx) => {
+														const ledgerKey = resolveLedgerModelKey(stats.byModel ?? [], m.model);
+														const selected = drillModel === ledgerKey;
+														const barPct =
+															modelTokensSum > 0 && rowTokens > 0
+																? Math.max(2, (rowTokens / modelTokensSum) * 100)
+																: 0;
+														const barColor =
+															(trendBy === "model"
+																? (trendColorByKey.get(m.model) ??
+																	trendColorByKey.get(`${m.provider}/${m.model}`))
+																: undefined) ?? MODEL_COLORS[idx % MODEL_COLORS.length];
+														const latency = fmtLatency(m.avgDuration);
+														const tps =
+															m.avgTokensPerSecond != null &&
+															Number.isFinite(m.avgTokensPerSecond) &&
+															m.avgTokensPerSecond > 0
+																? `${fmtCompact(m.avgTokensPerSecond)} tok/s`
+																: null;
+														return (
+															<div
+																key={`${m.provider}:${m.model}`}
+																className={`gui-usage-rank-row gui-usage-row${selected ? " gui-usage-row--active" : ""}`}
+																role="button"
+																tabIndex={0}
+																aria-pressed={selected}
+																aria-label={`${t("settings.usageModelOpenDetail")}: ${m.model}`}
+																title={t("settings.usageModelOpenDetail")}
+																data-usage-model-row={m.model}
+																onMouseEnter={() => {
+																	if (trendBy === "model") setTrendHighlight(m.model);
+																}}
+																onMouseLeave={() => setTrendHighlight(null)}
+																onClick={() => {
+																	setTrendBy("model");
+																	openModelDetail(m.model);
+																}}
+																onKeyDown={event => {
+																	if (event.key === "Enter" || event.key === " ") {
+																		event.preventDefault();
+																		setTrendBy("model");
+																		openModelDetail(m.model);
+																	}
+																}}
+															>
+																<span
+																	className="gui-usage-rank-pos tabular-nums"
+																	data-rank={idx < 3 ? String(idx + 1) : undefined}
+																>
+																	{idx + 1}
+																</span>
+																<span className="gui-usage-rank-avatar" aria-hidden="true">
+																	<ModelBrandIcon provider={m.provider} modelId={m.model} size={17} />
+																</span>
+																<div className="gui-usage-rank-main">
+																	<div className="gui-usage-rank-head">
+																		<span className="gui-usage-rank-name" title={m.model}>
+																			{m.model}
+																		</span>
+																		<span className="gui-usage-rank-tag" title={m.provider}>
+																			{m.provider}
+																		</span>
+																	</div>
+																	<div className="gui-usage-share" aria-hidden="true">
+																		<span style={{ width: `${barPct}%`, background: barColor }} />
+																	</div>
+																	<div className="gui-usage-rank-meta">
+																		{fmtCompact(m.totalRequests)} {t("settings.requests")} ·{" "}
+																		{fmtCost(m.totalCost)}
+																		{latency ? ` · ${latency}` : ""}
+																		{tps ? ` · ${tps}` : ""}
+																	</div>
+																</div>
+																<div className="gui-usage-rank-stat tabular-nums">
+																	<span className="gui-usage-rank-val">{fmtCompact(rowTokens)}</span>
+																	<span className="gui-usage-rank-pct">
+																		{fmtSharePct(rowTokens, modelTokensSum)}
+																	</span>
+																</div>
+																<span className="gui-usage-rank-chevron" aria-hidden="true">
+																	<Icon name="arrow-right-s" className="h-3.5 w-3.5" />
+																</span>
+															</div>
+														);
+													})}
+												</div>
+											</section>
+										) : null}
+										{rankedBots.length > 0 ? (
+											<section className="gui-settings-section gui-usage-panel gui-usage-board">
+												<div className="gui-usage-panel-head">
+													<span className="gui-usage-board-head-left">
+														<span className="gui-usage-panel-title">
+															{t("settings.usageLeaderboardBots")}
+														</span>
+														<span className="gui-usage-panel-badge tabular-nums">
+															{rankedBots.length}
+														</span>
+													</span>
+													<span className="gui-usage-board-total tabular-nums">
+														{fmtCompact(botTokensSum)} Token
+													</span>
+												</div>
+												<div className="gui-usage-rank-list">
+													{rankedBots.map(({ bot: row, tokens: rowTokens }, idx) => {
+														const selected = trendBy === "bot" && trendKey === row.botId;
+														const displayName = row.name ?? row.botId;
+														const rosterEntry = botRoster.get(row.botId);
+														const face = rosterEntry ? botFace(rosterEntry, BOT_FACE_IDS) : null;
+														const botColor =
+															rosterEntry?.color?.trim() ||
+															(trendBy === "bot" ? trendColorByKey.get(row.botId) : undefined) ||
+															tintFromText(displayName);
+														const barPct =
+															botTokensSum > 0 && rowTokens > 0
+																? Math.max(2, (rowTokens / botTokensSum) * 100)
+																: 0;
+														return (
+															<div
+																key={row.botId}
+																className={`gui-usage-rank-row gui-usage-row${selected ? " gui-usage-row--active" : ""}`}
+																role="button"
+																tabIndex={0}
+																aria-pressed={selected}
+																data-usage-bot-row={row.botId}
+																onMouseEnter={() => {
+																	if (trendBy === "bot") setTrendHighlight(displayName);
+																}}
+																onMouseLeave={() => setTrendHighlight(null)}
+																onClick={() => {
+																	setTrendBy("bot");
+																	setTrendKey(selected ? null : row.botId);
+																}}
+																onKeyDown={event => {
+																	if (event.key === "Enter" || event.key === " ") {
+																		event.preventDefault();
+																		setTrendBy("bot");
+																		setTrendKey(selected ? null : row.botId);
+																	}
+																}}
+															>
+																<span
+																	className="gui-usage-rank-pos tabular-nums"
+																	data-rank={idx < 3 ? String(idx + 1) : undefined}
+																>
+																	{idx + 1}
+																</span>
+																<span
+																	className="gui-usage-rank-avatar gui-usage-rank-avatar--bot"
+																	aria-hidden="true"
+																>
+																	{rosterEntry && face ? (
+																		<AgentAvatar
+																			state="listening"
+																			size={32}
+																			preset={face.preset}
+																			seed={face.seed}
+																			style={face.style}
+																			ink={face.faceColor}
+																			material={face.material}
+																			tint={rosterEntry.color}
+																			photoSrc={botPhotos[row.botId]}
+																			still
+																		/>
+																	) : (
+																		<span
+																			className="gui-usage-rank-initial"
+																			style={{ background: botColor }}
+																		>
+																			{displayName.slice(0, 1).toUpperCase()}
+																		</span>
+																	)}
+																</span>
+																<div className="gui-usage-rank-main">
+																	<div className="gui-usage-rank-head">
+																		<span className="gui-usage-rank-name" title={displayName}>
+																			{displayName}
+																		</span>
+																	</div>
+																	<div className="gui-usage-share" aria-hidden="true">
+																		<span style={{ width: `${barPct}%`, background: botColor }} />
+																	</div>
+																	<div className="gui-usage-rank-meta">
+																		{/* No cost figure: the ledger has no cost dimension, so the
+																		    mapped totalCost is a fabricated $0.0000. Requests, tokens
+																		    and the share bar are the row's honest facts. */}
+																		{fmtCompact(row.totalRequests)} {t("settings.requests")}
+																	</div>
+																</div>
+																<div className="gui-usage-rank-stat tabular-nums">
+																	<span className="gui-usage-rank-val">{fmtCompact(rowTokens)}</span>
+																	<span className="gui-usage-rank-pct">
+																		{fmtSharePct(rowTokens, botTokensSum)}
+																	</span>
+																</div>
+															</div>
+														);
+													})}
+												</div>
+											</section>
+										) : null}
 									</div>
+								) : null}
+								{rankedFolders.length > 0 && (
+									<section className="gui-settings-section gui-usage-panel gui-usage-board">
+										<div className="gui-usage-panel-head">
+											<span className="gui-usage-board-head-left">
+												<span className="gui-usage-panel-title">{t("settings.byFolder")}</span>
+												<span className="gui-usage-panel-badge tabular-nums">{rankedFolders.length}</span>
+											</span>
+											<span className="gui-usage-board-total tabular-nums">
+												{fmtCompact(folderTokensSum)} Token
+											</span>
+										</div>
+										<div className="gui-usage-rank-list">
+											{rankedFolders.map(({ folder: f, tokens: rowTokens }, idx) => {
+												const label = folderLabels.get(f.folder) ?? f.folder;
+												const trimmedKey = f.folder.replace(/^-+|-+$/g, "");
+												const showPathHint = trimmedKey !== "" && trimmedKey !== label;
+												const barPct =
+													folderTokensSum > 0 && rowTokens > 0
+														? Math.max(2, (rowTokens / folderTokensSum) * 100)
+														: 0;
+												const barColor = MODEL_COLORS[idx % MODEL_COLORS.length];
+												return (
+													<div key={f.folder} className="gui-usage-rank-row gui-usage-rank-row--static">
+														<span
+															className="gui-usage-rank-pos tabular-nums"
+															data-rank={idx < 3 ? String(idx + 1) : undefined}
+														>
+															{idx + 1}
+														</span>
+														<span className="gui-usage-rank-avatar" aria-hidden="true">
+															<Icon name="folder-3" className="h-4 w-4" />
+														</span>
+														<div className="gui-usage-rank-main">
+															<div className="gui-usage-rank-head">
+																<span className="gui-usage-rank-name" title={f.folder}>
+																	{label}
+																</span>
+																{showPathHint ? (
+																	<span className="gui-usage-rank-path" title={f.folder}>
+																		{trimmedKey}
+																	</span>
+																) : null}
+															</div>
+															<div className="gui-usage-rank-bar" aria-hidden="true">
+																<span style={{ width: `${barPct}%`, background: barColor }} />
+															</div>
+															<div className="gui-usage-rank-meta">
+																{fmtCompact(f.totalRequests)} {t("settings.requests")} ·{" "}
+																{fmtCost(f.totalCost)}
+															</div>
+														</div>
+														<div className="gui-usage-rank-stat tabular-nums">
+															<span className="gui-usage-rank-val">{fmtCompact(rowTokens)}</span>
+															<span className="gui-usage-rank-pct">
+																{fmtSharePct(rowTokens, folderTokensSum)}
+															</span>
+														</div>
+													</div>
+												);
+											})}
+										</div>
+									</section>
 								)}
 							</>
 						)}

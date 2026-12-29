@@ -26,6 +26,7 @@ import {
 	reportPlanLabel,
 	reportPrimaryWindows,
 	reportSourceOf,
+	reportUrgencyFraction,
 	setQuotaDisplayMode,
 	sortReportsByUrgency,
 	type UsageActiveAccountView,
@@ -133,6 +134,36 @@ function shortCause(cause: string): string {
 	return clause.length > 80 ? `${clause.slice(0, 77)}…` : clause;
 }
 
+function groupQuotaLimits(
+	limits: readonly UsageLimitView[],
+): Array<{ groupTitle: string | null; items: Array<{ limit: UsageLimitView; displayLabel: string }> }> {
+	const SEP = " · ";
+	const groups = new Map<string, Array<{ limit: UsageLimitView; displayLabel: string }>>();
+	let prefixedCount = 0;
+	for (const limit of limits) {
+		const idx = limit.label.indexOf(SEP);
+		if (idx > 0 && idx + SEP.length < limit.label.length) {
+			const groupTitle = limit.label.slice(0, idx).trim();
+			const displayLabel = limit.label.slice(idx + SEP.length).trim();
+			if (groupTitle && displayLabel) {
+				prefixedCount += 1;
+				const list = groups.get(groupTitle);
+				if (list) list.push({ limit, displayLabel });
+				else groups.set(groupTitle, [{ limit, displayLabel }]);
+				continue;
+			}
+		}
+		const list = groups.get("");
+		if (list) list.push({ limit, displayLabel: limit.label });
+		else groups.set("", [{ limit, displayLabel: limit.label }]);
+	}
+	const namedGroups = [...groups.keys()].filter(Boolean).length;
+	if (prefixedCount < 2 || namedGroups < 2) {
+		return [{ groupTitle: null, items: limits.map(limit => ({ limit, displayLabel: limit.label })) }];
+	}
+	return [...groups.entries()].map(([key, items]) => ({ groupTitle: key || null, items }));
+}
+
 // ── Dual-concentric SVG ring (outer = weekly/7d, inner = 5h/short) ──────────
 
 export function QuotaConcentricRing({
@@ -207,6 +238,7 @@ export function QuotaConcentricRing({
 
 function QuotaLimitRow({
 	limit,
+	displayLabel,
 	now,
 	locale,
 	isZh,
@@ -214,6 +246,7 @@ function QuotaLimitRow({
 	compact = false,
 }: {
 	limit: UsageLimitView;
+	displayLabel?: string;
 	now: number;
 	locale: string;
 	isZh: boolean;
@@ -239,19 +272,22 @@ function QuotaLimitRow({
 				: `~${formatShortEta(forecast.exhaustInMs, locale)} left`
 			: null;
 	const pctSuffix = displayMode === "remaining" ? (isZh ? " 剩余" : " left") : isZh ? " 已用" : " used";
+	const labelText = displayLabel ?? limit.label;
 	return (
 		<div className="gui-quota-meter-row" data-tone={tone}>
 			<div className="gui-quota-meter-head">
-				<span className="gui-quota-meter-label">
-					{limit.label}
+				<span className="gui-quota-meter-label" title={limit.label}>
+					{labelText}
+				</span>
+				<span className="gui-quota-meter-right">
 					{paceText && forecast ? (
 						<span className="gui-usage-pace-pill" data-pace={forecast.status}>
 							{paceText}
 						</span>
 					) : null}
-				</span>
-				<span className="gui-quota-meter-val tabular-nums">
-					{formatted ? (compact ? formatted.text : `${formatted.text}${pctSuffix}`) : "—"}
+					<span className="gui-quota-meter-val tabular-nums">
+						{formatted ? (compact ? formatted.text : `${formatted.text}${pctSuffix}`) : "—"}
+					</span>
 				</span>
 			</div>
 			{formatted ? (
@@ -419,70 +455,111 @@ export function QuotaSummaryGrid({
 			<div className="gui-usage-quota-grid" data-single={reports.length === 1 ? "true" : undefined}>
 				{reports.map((report, index) => {
 					const source = reportSourceOf(report);
+					const displayName = reportDisplayName(report);
 					const plan = reportPlanLabel(report);
+					const showPlanChip = Boolean(plan && plan.toLowerCase() !== displayName.toLowerCase());
 					const account = reportAccountLabel(report);
 					const isStale = report.metadata?.stale === true;
 					const { weekly, short, extra } = reportPrimaryWindows(report);
 					const weeklyUsed = weekly ? quotaUsedFraction(weekly) : null;
 					const shortUsed = short ? quotaUsedFraction(short) : null;
+					const extraPeakUsed = extra.reduce<number | null>((best, item) => {
+						const frac = quotaUsedFraction(item);
+						if (frac === null || frac <= 0) return best;
+						return best === null || frac > best ? frac : best;
+					}, null);
+					const outerRingUsed =
+						weeklyUsed !== null && weeklyUsed > 0.001 ? weeklyUsed : (extraPeakUsed ?? weeklyUsed);
+					const cardTone = quotaToneOf(reportUrgencyFraction(report));
 					const orderedLimits = [
 						...(weekly ? [weekly] : []),
 						...(short ? [short] : []),
 						...(compact ? [] : extra),
 					];
+					const limitGroups = groupQuotaLimits(orderedLimits);
 					return (
 						<div
 							key={quotaReportKey(report, index)}
-							className="gui-usage-quota-card gui-quota-card"
+							className="gui-usage-quota-card gui-quota-card gui-edge-glow"
 							data-quota-source={source}
 							data-quota-provider={report.provider}
+							data-tone={cardTone}
 							data-stale={isStale ? "true" : undefined}
 						>
 							<div className="gui-usage-quota-head">
-								<ModelBrandIcon provider={report.provider} modelId="" size={16} />
-								<span className="gui-quota-card-name">{reportDisplayName(report)}</span>
-								{plan ? <span className="gui-quota-plan-chip">{plan}</span> : null}
-								<span className="gui-quota-source-chip" data-source={source}>
-									{sourceBadgeLabel(source, isZh)}
+								<span className="gui-quota-brand-tile" aria-hidden="true">
+									<ModelBrandIcon provider={report.provider} modelId="" size={compact ? 14 : 16} />
 								</span>
-								{isStale ? (
-									<span
-										className="gui-quota-stale-chip"
-										title={isZh ? "最近刷新失败，显示缓存结果" : "Showing cached data"}
-									>
-										{isZh ? "缓存" : "Cached"}
-									</span>
-								) : null}
-							</div>
-							{account ? <div className="gui-quota-card-account">{account}</div> : null}
-							<div className="gui-quota-card-body">
-								{weeklyUsed !== null || shortUsed !== null ? (
-									<QuotaConcentricRing
-										weeklyUsed={weeklyUsed}
-										shortUsed={shortUsed}
-										displayMode={displayMode}
-										size={compact ? 38 : 48}
-										ariaLabel={`${reportDisplayName(report)} quota`}
-									/>
-								) : null}
-								<div className="gui-usage-quota-limits">
-									{orderedLimits.map(limit => (
-										<QuotaLimitRow
-											key={limit.id}
-											limit={limit}
-											now={now}
-											locale={locale}
-											isZh={isZh}
-											displayMode={displayMode}
-											compact={compact}
-										/>
-									))}
-									{compact && extra.length > 0 ? (
-										<div className="gui-quota-more-hint">
-											{isZh ? `另有 ${extra.length} 个子窗口` : `+${extra.length} more window(s)`}
+								<div className="gui-quota-card-ident">
+									<div className="gui-quota-card-title-row">
+										<span className="gui-quota-card-name">{displayName}</span>
+										{showPlanChip ? <span className="gui-quota-plan-chip">{plan}</span> : null}
+										<span className="gui-quota-source-chip" data-source={source}>
+											{sourceBadgeLabel(source, isZh)}
+										</span>
+										{isStale ? (
+											<span
+												className="gui-quota-stale-chip"
+												title={isZh ? "最近刷新失败，显示缓存结果" : "Showing cached data"}
+											>
+												{isZh ? "缓存" : "Cached"}
+											</span>
+										) : null}
+									</div>
+									{account ? (
+										<div className="gui-quota-card-account" title={account}>
+											{account}
 										</div>
 									) : null}
 								</div>
+								{outerRingUsed !== null || shortUsed !== null ? (
+									<QuotaConcentricRing
+										weeklyUsed={outerRingUsed}
+										shortUsed={shortUsed}
+										displayMode={displayMode}
+										size={compact ? 28 : 34}
+										ariaLabel={`${displayName} quota`}
+									/>
+								) : null}
+							</div>
+							<div className="gui-usage-quota-limits">
+								{limitGroups.map((group, groupIdx) =>
+									group.groupTitle ? (
+										<div key={`${group.groupTitle}:${groupIdx}`} className="gui-quota-limit-group">
+											<div className="gui-quota-group-title">{group.groupTitle}</div>
+											{group.items.map(({ limit, displayLabel }) => (
+												<QuotaLimitRow
+													key={limit.id}
+													limit={limit}
+													displayLabel={displayLabel}
+													now={now}
+													locale={locale}
+													isZh={isZh}
+													displayMode={displayMode}
+													compact={compact}
+												/>
+											))}
+										</div>
+									) : (
+										group.items.map(({ limit, displayLabel }) => (
+											<QuotaLimitRow
+												key={limit.id}
+												limit={limit}
+												displayLabel={displayLabel}
+												now={now}
+												locale={locale}
+												isZh={isZh}
+												displayMode={displayMode}
+												compact={compact}
+											/>
+										))
+									),
+								)}
+								{compact && extra.length > 0 ? (
+									<div className="gui-quota-more-hint">
+										{isZh ? `另有 ${extra.length} 个子窗口` : `+${extra.length} more window(s)`}
+									</div>
+								) : null}
 							</div>
 						</div>
 					);
@@ -619,7 +696,9 @@ export function QuotaRosterCard({
 												{isActive ? "● " : ""}
 												{reportDisplayName(report)}
 											</span>
-											{plan ? <span className="gui-quota-plan-chip">{plan}</span> : null}
+											{plan && plan.toLowerCase() !== reportDisplayName(report).toLowerCase() ? (
+												<span className="gui-quota-plan-chip">{plan}</span>
+											) : null}
 											<span className="gui-quota-source-chip" data-source={source}>
 												{sourceBadgeLabel(source, isZh)}
 											</span>

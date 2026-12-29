@@ -12,6 +12,7 @@ import {
 	QuotaConcentricRing,
 	QuotaPillButton,
 	QuotaRosterCard,
+	QuotaSummaryGrid,
 } from "@musepi/client-ui-composer/src/composer/QuotaDisplay";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -167,5 +168,106 @@ describe("unified quota store and dual-ring UI", () => {
 		expect(requested).toBe(1);
 		const roster = document.querySelector("[data-quota-roster]");
 		expect(roster !== null).toBe(true);
+	});
+
+	it("groups multi-family limits, separates pace pills from labels, deduplicates plan chips, and falls back outer ring to monthly", async () => {
+		const now = Date.now();
+		const reports: UsageReportView[] = [
+			{
+				provider: "google-antigravity",
+				fetchedAt: now,
+				limits: [
+					{
+						id: "ag-g-w",
+						label: "Gemini Models · Weekly",
+						window: { id: "weekly", label: "Weekly", resetsAt: now + 2 * 3_600_000 },
+						amount: { unit: "percent", usedFraction: 0.4 },
+						status: "ok",
+					},
+					{
+						id: "ag-g-5h",
+						label: "Gemini Models · 5-hour",
+						window: { id: "5h", label: "5-hour", resetsAt: now + 24 * 60_000 },
+						amount: { unit: "percent", usedFraction: 0.89 },
+						status: "warning",
+					},
+					{
+						id: "ag-c-w",
+						label: "Claude and GPT models · Weekly",
+						window: { id: "weekly", label: "Weekly", resetsAt: now + 6 * 86_400_000 },
+						amount: { unit: "percent", usedFraction: 0.26 },
+						status: "ok",
+					},
+					{
+						id: "ag-c-5h",
+						label: "Claude and GPT models · 5-hour",
+						window: { id: "5h", label: "5-hour", resetsAt: now + 5 * 3_600_000 },
+						amount: { unit: "percent", usedFraction: 0.02 },
+						status: "ok",
+					},
+				],
+				metadata: { source: "local-cli", engineName: "Antigravity" },
+			},
+			{
+				provider: "opencode-go",
+				fetchedAt: now,
+				limits: [
+					{
+						id: "weekly",
+						label: "Weekly limit",
+						window: { id: "7d", label: "Weekly", resetsAt: now + 5 * 86_400_000 },
+						amount: { unit: "percent", usedFraction: 0 },
+						status: "ok",
+					},
+					{
+						id: "rolling-5h",
+						label: "5 Hour limit",
+						window: { id: "5h", label: "5 Hour", resetsAt: now + 4 * 3_600_000 },
+						amount: { unit: "percent", usedFraction: 0 },
+						status: "ok",
+					},
+					{
+						id: "monthly",
+						label: "Monthly limit",
+						window: { id: "monthly", label: "Monthly", resetsAt: now + 10 * 86_400_000 },
+						amount: { unit: "percent", usedFraction: 0.74 },
+						status: "ok",
+					},
+				],
+				metadata: { source: "builtin", planType: "OpenCode Go", email: "dev@example.com" },
+			},
+		];
+		const host = await mount(
+			<QuotaSummaryGrid
+				data={{
+					reports: [...reports, { ...sampleReports[1] }],
+					activeAccount: null,
+					unreportedAccounts: [],
+					disabledCredentials: [],
+					reloginDeadlines: [],
+					fetchedAt: now,
+				}}
+			/>,
+		);
+		const agCard = host.querySelector<HTMLElement>('[data-quota-provider="google-antigravity"]');
+		expect(agCard !== null).toBe(true);
+		const groups = [...(agCard?.querySelectorAll(".gui-quota-limit-group") ?? [])];
+		expect(groups.length).toBe(2);
+		expect(groups[0]?.querySelector(".gui-quota-group-title")?.textContent).toBe("Gemini Models");
+		expect(groups[1]?.querySelector(".gui-quota-group-title")?.textContent).toBe("Claude and GPT models");
+		expect(groups[0]?.querySelector(".gui-quota-meter-label")?.textContent).toBe("Weekly");
+		// Pace pill sits in .gui-quota-meter-right, never inside .gui-quota-meter-label.
+		expect(agCard?.querySelectorAll(".gui-quota-meter-label .gui-usage-pace-pill").length).toBe(0);
+		expect((agCard?.querySelectorAll(".gui-quota-meter-right .gui-usage-pace-pill").length ?? 0) > 0).toBe(true);
+
+		// Duplicate plan chip suppressed on opencode-go, distinct plan chip preserved on claude.
+		const ocCard = host.querySelector<HTMLElement>('[data-quota-provider="opencode-go"]');
+		expect(ocCard !== null).toBe(true);
+		expect(ocCard?.querySelectorAll(".gui-quota-plan-chip").length).toBe(0);
+		const ocOuterArc = ocCard?.querySelector('.gui-quota-ring-layer[data-ring="weekly"] .gui-quota-ring-arc');
+		expect(ocOuterArc?.getAttribute("stroke-dasharray")).toContain("74");
+
+		const claudeCard = host.querySelector<HTMLElement>('[data-quota-provider="claude"]');
+		expect(claudeCard?.querySelector(".gui-quota-plan-chip")?.textContent).toBe("Max");
 	});
 });

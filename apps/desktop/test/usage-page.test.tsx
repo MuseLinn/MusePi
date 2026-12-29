@@ -560,4 +560,106 @@ describe("UsageSettingsPage", () => {
 		expect(container.querySelector("[data-usage-model-row]")).toBeTruthy();
 		expect(container.textContent).toContain("25%");
 	});
+
+	it("renders model, bot, and project boards with cache-inclusive totals, billable toggle, and read-only project rows", async () => {
+		const folderDashboard = {
+			...dashboard(true),
+			byModel: [
+				{
+					...dashboard(false).overall,
+					model: "deepseek-v4.1-flash-free",
+					provider: "opencode-zen",
+					totalRequests: 1,
+					totalInputTokens: 0,
+					totalOutputTokens: 0,
+					totalCacheReadTokens: 12000,
+					totalCacheWriteTokens: 0,
+					totalCost: 0,
+					avgDuration: 1548,
+				},
+				{
+					...dashboard(false).overall,
+					model: "muse-ember-1.1",
+					provider: "opencode-go",
+					totalRequests: 4,
+					totalInputTokens: 4000,
+					totalOutputTokens: 2000,
+					totalCacheReadTokens: 2000,
+					totalCacheWriteTokens: 0,
+					totalCost: 0.037,
+					avgDuration: 4453,
+				},
+			],
+			byFolder: [
+				{
+					...dashboard(false).overall,
+					folder: "--D-Projects-demo--",
+					totalRequests: 5,
+					totalInputTokens: 4000,
+					totalOutputTokens: 2000,
+					totalCacheReadTokens: 14000,
+					totalCacheWriteTokens: 0,
+					totalCost: 0.037,
+				},
+			],
+		};
+		const boardRpc = {
+			request: async (method: string, params: Record<string, unknown> = {}) => {
+				if (method === "stats.sync") return {};
+				if (method === "stats.dashboard") return folderDashboard;
+				if (method === "usage.overview") return { previous: 1000, buckets: [], total: {} };
+				if (method === "usage.byOwner") return { owners: LEDGER_OWNERS };
+				if (method === "bot.list") {
+					return [{ id: "hagen", name: "Hagen", avatar: "pet/sphere", color: "#7c3aed" }];
+				}
+				if (method === "usage.reports") {
+					return {
+						reports: [],
+						unreportedAccounts: [],
+						disabledCredentials: [],
+						reloginDeadlines: [],
+						activeAccount: null,
+					};
+				}
+				return params ? null : null;
+			},
+			addEventListener: () => () => {},
+		} as never;
+
+		const container = await mount(<UsageSettingsPage rpc={boardRpc} />);
+		await flush(12);
+		const boards = [...container.querySelectorAll<HTMLElement>(".gui-usage-board.gui-usage-panel")];
+		expect(boards.length).toBe(3);
+
+		// In Total mode, cache-only model counts 12.0K instead of 0.
+		const cacheModelRow = container.querySelector<HTMLElement>('[data-usage-model-row="deepseek-v4.1-flash-free"]');
+		expect(cacheModelRow !== null).toBe(true);
+		expect(cacheModelRow?.querySelector(".gui-usage-rank-val")?.textContent).toBe("12.0K");
+		expect(cacheModelRow?.querySelector(".gui-usage-rank-pct")?.textContent).toBe("60%");
+
+		// Bot row uses honest non-cost facts inside its grouped board.
+		const botRow = container.querySelector<HTMLElement>('[data-usage-bot-row="hagen"]');
+		expect(botRow !== null).toBe(true);
+		expect(botRow?.textContent ?? "").not.toContain("$");
+		expect(botRow?.querySelector(".gui-usage-rank-pct")?.textContent).toBe("100%");
+
+		// Project board renders a share bar and remains read-only (no button role).
+		const projectBoard = boards[2];
+		const projectRows = [...(projectBoard?.querySelectorAll<HTMLElement>(".gui-usage-rank-row") ?? [])];
+		expect(projectRows.length).toBe(1);
+		expect(projectRows[0]?.getAttribute("role") === null).toBe(true);
+		expect(projectRows[0]?.querySelectorAll(".gui-usage-rank-bar").length).toBe(1);
+		expect(projectRows[0]?.querySelector(".gui-usage-rank-val")?.textContent).toBe("20.0K");
+
+		// Switching to Billable mode drops cacheRead tokens on the model row (12.0K -> 0).
+		const billableBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
+			button => button.textContent?.trim() === "Billable" || button.textContent?.trim() === "计费",
+		);
+		expect(billableBtn !== undefined).toBe(true);
+		await act(async () => billableBtn?.click());
+		await flush(8);
+		const cacheModelAfter = container.querySelector<HTMLElement>('[data-usage-model-row="deepseek-v4.1-flash-free"]');
+		expect(cacheModelAfter?.querySelector(".gui-usage-rank-val")?.textContent).toBe("0");
+		localStorage.removeItem("musepi-gui-usage-metric-mode");
+	});
 });

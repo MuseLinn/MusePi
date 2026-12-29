@@ -401,4 +401,317 @@ export default {
 			tableRows: 8,
 		},
 	},
+	// Redesigned provider quota cards + By Model, Bot Leaderboard, and By Project boards.
+	"settings-usage-boards": {
+		capture: ".gui-usage-page",
+		async render(root) {
+			const now = Date.now();
+			const boardsDashboard = {
+				overall: {
+					totalRequests: 86,
+					successfulRequests: 84,
+					failedRequests: 2,
+					errorRate: 0.023,
+					totalInputTokens: 520_000,
+					totalOutputTokens: 38_000,
+					totalCacheReadTokens: 3_500_000,
+					totalCacheWriteTokens: 42_000,
+					totalCost: 0.051,
+					avgDuration: 2360,
+					avgTtft: 420,
+					avgTokensPerSecond: 99,
+					firstTimestamp: now - 20 * 3_600_000,
+					lastTimestamp: now,
+				},
+				byModel: [
+					{
+						...overall,
+						model: "opencode-go/muse-ember-1.1",
+						provider: "magpie",
+						totalRequests: 41,
+						totalInputTokens: 300_000,
+						totalOutputTokens: 21_200,
+						totalCacheReadTokens: 1_900_000,
+						totalCacheWriteTokens: 20_000,
+						totalCost: 0.037,
+						avgDuration: 4453,
+						avgTokensPerSecond: 112,
+					},
+					{
+						...overall,
+						model: "agnes-3.0-flash",
+						provider: "agnes",
+						totalRequests: 40,
+						totalInputTokens: 165_000,
+						totalOutputTokens: 14_700,
+						totalCacheReadTokens: 1_200_000,
+						totalCacheWriteTokens: 18_000,
+						totalCost: 0.0069,
+						avgDuration: 3191,
+						avgTokensPerSecond: 96,
+					},
+					{
+						...overall,
+						model: "opencode",
+						provider: "local",
+						totalRequests: 4,
+						totalInputTokens: 27_300,
+						totalOutputTokens: 2_100,
+						totalCacheReadTokens: 300_000,
+						totalCacheWriteTokens: 4_000,
+						totalCost: 0.0066,
+						avgDuration: 2377,
+						avgTokensPerSecond: 78,
+					},
+					{
+						...overall,
+						model: "deepseek-v4.1-flash-free",
+						provider: "opencode-zen",
+						totalRequests: 1,
+						totalInputTokens: 0,
+						totalOutputTokens: 0,
+						totalCacheReadTokens: 100_000,
+						totalCacheWriteTokens: 0,
+						totalCost: 0,
+						avgDuration: 1548,
+						avgTokensPerSecond: 64,
+					},
+				],
+				byFolder: [
+					{
+						...overall,
+						folder: "--D-Projects-MusePi-projects--",
+						totalRequests: 73,
+						totalInputTokens: 400_000,
+						totalOutputTokens: 23_000,
+						totalCacheReadTokens: 2_800_000,
+						totalCacheWriteTokens: 30_000,
+						totalCost: 0.035,
+					},
+					{
+						...overall,
+						folder: "--D-work-4a93fdea828a--",
+						totalRequests: 9,
+						totalInputTokens: 92_700,
+						totalOutputTokens: 5_100,
+						totalCacheReadTokens: 500_000,
+						totalCacheWriteTokens: 8_000,
+						totalCost: 0.009,
+					},
+					{
+						...overall,
+						folder: "--D-work-29bbe1d7834e--",
+						totalRequests: 4,
+						totalInputTokens: 27_300,
+						totalOutputTokens: 2_100,
+						totalCacheReadTokens: 200_000,
+						totalCacheWriteTokens: 4_000,
+						totalCost: 0.0066,
+					},
+				],
+				byAgentType: [
+					{
+						agentType: "main",
+						totalRequests: 86,
+						totalInputTokens: 520_000,
+						totalOutputTokens: 38_000,
+						totalCacheReadTokens: 3_500_000,
+						totalCacheWriteTokens: 42_000,
+						totalCost: 0.051,
+					},
+				],
+				timeSeries: Array.from({ length: 7 }, (_, i) => ({
+					timestamp: today - (6 - i) * DAY,
+					requests: 8 + i * 3,
+					errors: i === 2 ? 1 : 0,
+					tokens: 200_000 + i * 180_000,
+					cost: 0.006,
+				})),
+				modelSeries: [
+					{ timestamp: today - 2 * DAY, model: "opencode-go/muse-ember-1.1", provider: "magpie", requests: 18, tokens: 900_000 },
+					{ timestamp: today - DAY, model: "opencode-go/muse-ember-1.1", provider: "magpie", requests: 23, tokens: 1_341_200 },
+					{ timestamp: today - DAY, model: "agnes-3.0-flash", provider: "agnes", requests: 22, tokens: 800_000 },
+					{ timestamp: today, model: "agnes-3.0-flash", provider: "agnes", requests: 18, tokens: 597_700 },
+					{ timestamp: today, model: "opencode", provider: "local", requests: 4, tokens: 333_400 },
+					{ timestamp: today, model: "deepseek-v4.1-flash-free", provider: "opencode-zen", requests: 1, tokens: 100_000 },
+				],
+				sessionCount: 9,
+			};
+			const boardsRpc = {
+				request: async (method: string, params?: { range?: string }) => {
+					if (method === "stats.sync") return {};
+					if (method === "stats.dashboard") return params?.range === "1y" ? boardsDashboard : boardsDashboard;
+					if (method === "usage.overview") {
+						return { range: { id: "7d", unit: "day", count: 7, stride: 1 }, buckets: [], total: {}, previous: 1_180_000 };
+					}
+					if (method === "usage.byOwner") {
+						return {
+							owners: [
+								{
+									key: "musepi-xiaozi",
+									ownerKind: "bot",
+									input: 120_000,
+									cacheRead: 680_000,
+									cacheWrite: 15_300,
+									output: 20_000,
+									calls: 9,
+									total: 835_300,
+									buckets: [{ start: ledgerDayStart(0), calls: 9, total: 835_300 }],
+								},
+								{
+									key: "zizi",
+									ownerKind: "bot",
+									input: 10_000,
+									cacheRead: 32_000,
+									cacheWrite: 900,
+									output: 3_000,
+									calls: 4,
+									total: 45_900,
+									buckets: [{ start: ledgerDayStart(0), calls: 4, total: 45_900 }],
+								},
+							],
+						};
+					}
+					if (method === "bot.list") {
+						return [
+							{ id: "musepi-xiaozi", name: "Musepi小紫", avatar: "pet/sphere", color: "#7c3aed" },
+							{ id: "zizi", name: "紫紫", avatar: "aora/blob", color: "#ec4899" },
+						];
+					}
+					if (method === "usage.reports") {
+						return {
+							reports: [
+								{
+									provider: "google-antigravity",
+									fetchedAt: now,
+									limits: [
+										{
+											id: "ag-g-w",
+											label: "Gemini Models · Weekly",
+											window: { id: "weekly", label: "Weekly", resetsAt: now + 75 * 60_000 },
+											amount: { unit: "percent", usedFraction: 0.4 },
+											status: "ok",
+										},
+										{
+											id: "ag-g-5h",
+											label: "Gemini Models · 5-hour",
+											window: { id: "5h", label: "5-hour", resetsAt: now + 24 * 60_000 },
+											amount: { unit: "percent", usedFraction: 0.89 },
+											status: "warning",
+										},
+										{
+											id: "ag-c-w",
+											label: "Claude and GPT models · Weekly",
+											window: { id: "weekly", label: "Weekly", resetsAt: now + 6 * DAY + 15 * 3_600_000 },
+											amount: { unit: "percent", usedFraction: 0.26 },
+											status: "ok",
+										},
+										{
+											id: "ag-c-5h",
+											label: "Claude and GPT models · 5-hour",
+											window: { id: "5h", label: "5-hour", resetsAt: now + 5 * 3_600_000 - 2 * 60_000 },
+											amount: { unit: "percent", usedFraction: 0.02 },
+											status: "ok",
+										},
+									],
+									metadata: { source: "local-cli", engineName: "Antigravity" },
+								},
+								{
+									provider: "opencode-go",
+									fetchedAt: now,
+									limits: [
+										{
+											id: "weekly",
+											label: "Weekly limit",
+											window: { id: "7d", label: "Weekly", resetsAt: now + 5 * DAY + 12 * 3_600_000 },
+											amount: { unit: "percent", usedFraction: 0 },
+											status: "ok",
+										},
+										{
+											id: "rolling-5h",
+											label: "5 Hour limit",
+											window: { id: "5h", label: "5 Hour", resetsAt: now + 4 * 3_600_000 + 5 * 60_000 },
+											amount: { unit: "percent", usedFraction: 0 },
+											status: "ok",
+										},
+										{
+											id: "monthly",
+											label: "Monthly limit",
+											window: { id: "monthly", label: "Monthly", resetsAt: now + 10 * DAY + 18 * 3_600_000 },
+											amount: { unit: "percent", usedFraction: 0.74 },
+											status: "ok",
+										},
+									],
+									metadata: {
+										source: "builtin",
+										planType: "OpenCode Go",
+										email: "universe_yuan@icloud.com",
+									},
+								},
+							],
+							unreportedAccounts: [],
+							disabledCredentials: [],
+							reloginDeadlines: [],
+							activeAccount: null,
+						};
+					}
+					return null;
+				},
+				addEventListener: () => () => {},
+			} as unknown as RpcClient;
+			await mount(
+				<div style={{ width: 840 }}>
+					<UsageSettingsPage rpc={boardsRpc} />
+				</div>,
+				root,
+			);
+			await sleep(500);
+		},
+		async measure(body) {
+			const pills = [...body.querySelectorAll<HTMLElement>(".gui-usage-pace-pill")];
+			const pillsHealthy = pills.every(pill => {
+				const rect = pill.getBoundingClientRect();
+				return rect.width >= 28 && pill.scrollWidth <= pill.clientWidth + 1;
+			});
+			const meterRows = [...body.querySelectorAll<HTMLElement>(".gui-quota-meter-row")];
+			const noMeterOverlap = meterRows.every(row => {
+				const label = row.querySelector<HTMLElement>(".gui-quota-meter-label");
+				const right = row.querySelector<HTMLElement>(".gui-quota-meter-right");
+				if (!label || !right) return true;
+				return label.getBoundingClientRect().right <= right.getBoundingClientRect().left + 1;
+			});
+			const overflowTargets = [
+				...body.querySelectorAll<HTMLElement>(
+					".gui-usage-page, .gui-usage-quota-panel, .gui-usage-quota-card, .gui-usage-leaderboards, .gui-usage-board",
+				),
+			];
+			const noOverflow = overflowTargets.every(el => el.scrollWidth <= el.clientWidth + 1);
+			const agCard = body.querySelector<HTMLElement>('[data-quota-provider="google-antigravity"]');
+			const ocCard = body.querySelector<HTMLElement>('[data-quota-provider="opencode-go"]');
+			return {
+				pacePillCount: pills.length,
+				pillsHealthy: pillsHealthy ? 1 : 0,
+				noMeterOverlap: noMeterOverlap ? 1 : 0,
+				opencodePlanChips: ocCard?.querySelectorAll(".gui-quota-plan-chip").length ?? -1,
+				antigravityGroups: agCard?.querySelectorAll(".gui-quota-limit-group").length ?? 0,
+				boardPanels: countAll(body, ".gui-usage-board.gui-usage-panel"),
+				noOverflow: noOverflow ? 1 : 0,
+				botHasDollar: [...body.querySelectorAll<HTMLElement>("[data-usage-bot-row]")].some(el =>
+					(el.textContent ?? "").includes("$"),
+				)
+					? 1
+					: 0,
+			};
+		},
+		expect: {
+			pacePillCount: { min: 1 },
+			pillsHealthy: 1,
+			noMeterOverlap: 1,
+			opencodePlanChips: 0,
+			antigravityGroups: 2,
+			boardPanels: 3,
+			noOverflow: 1,
+			botHasDollar: 0,
+		},
+	},
 } satisfies Record<string, GuiScenario>;
