@@ -7468,6 +7468,26 @@ struct Index {
 						this.connectMethodGroup()
 						// Live on-device Local Linux Runtime (127.0.0.1) quick-connect card.
 						this.connectLocalRuntimeCard()
+						Row() {
+							Text($r('app.string.connect_skip'))
+								.fontSize(this.nativeFontSize(13.5))
+								.fontColor(this.secondaryTextColor())
+								.padding({ left: 16, right: 16, top: 8, bottom: 8 })
+								.borderRadius(999)
+								.backgroundBlurStyle(this.blurStyleForTier(), { colorMode: this.blurMode() })
+								.backgroundColor(this.chromeFrostBg())
+								.border({ width: 0.5, color: this.dividerColor() })
+								.stateStyles({
+									pressed: { .opacity(0.6) },
+								})
+								.animation({ curve: motionSpatialFast() })
+								.onClick(() => {
+									this.skipConnect();
+								})
+						}
+						.width('100%')
+						.justifyContent(FlexAlign.Center)
+						.margin({ top: 4 })
 					}
 				}
 				.width('100%')
@@ -7476,7 +7496,7 @@ struct Index {
 					left: 20,
 					right: 20,
 					top: this.insets().top + 62,
-					bottom: (this.sideRailOn() ? this.insets().bottom : this.bottomChromeHeight()) + (this.connectSkipped ? 24 : 58),
+					bottom: (this.sideRailOn() ? this.insets().bottom : this.bottomChromeHeight()) + 28,
 				})
 			}
 			.width('100%')
@@ -7549,37 +7569,6 @@ struct Index {
 			.margin({ top: this.insets().top })
 			.alignItems(VerticalAlign.Center)
 			.hitTestBehavior(HitTestMode.Transparent)
-
-			if (!this.connectSkipped) {
-				Row() {
-					Text($r('app.string.connect_skip'))
-						.fontSize(this.nativeFontSize(13.5))
-						.fontColor(this.secondaryTextColor())
-						.padding({ left: 16, right: 16, top: 8, bottom: 8 })
-						.borderRadius(999)
-						.backgroundBlurStyle(this.blurStyleForTier(), { colorMode: this.blurMode() })
-						.backgroundColor(this.chromeFrostBg())
-						.border({ width: 0.5, color: this.dividerColor() })
-						.stateStyles({
-							pressed: { .opacity(0.6) },
-						})
-						.animation({ duration: 150, curve: Curve.FastOutSlowIn })
-						.onClick(() => {
-							this.skipConnect();
-						})
-				}
-				.width('100%')
-				.justifyContent(FlexAlign.Center)
-				.padding({
-					left: this.paneShift(),
-					top: 10,
-					bottom: (this.sideRailOn() ? this.insets().bottom : this.bottomChromeHeight()) + 10,
-				})
-				.linearGradient({ angle: 180, colors: this.bottomScrimStops() })
-				.position({ x: 0, y: '100%' })
-				.markAnchor({ x: 0, y: '100%' })
-				.hitTestBehavior(HitTestMode.Transparent)
-			}
 		}
 		.width('100%')
 		.height('100%')

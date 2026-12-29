@@ -291,7 +291,7 @@ export struct MuseOnboarding {
 	slideOneVisual() {
 		Column({ space: 12 }) {
 			// Card 1: Floating user prompt with glowing brand orb.
-			Row({ space: 12 }) {
+			Row({ space: 10 }) {
 				Row() {
 					Image($r('app.media.brand_42'))
 						.width(28)
@@ -304,13 +304,17 @@ export struct MuseOnboarding {
 				.border({ width: 0.5, color: this.accentTint(this.themeDark ? 0.48 : 0.30) })
 				.justifyContent(FlexAlign.Center)
 				.alignItems(VerticalAlign.Center)
+				.flexShrink(0)
 				.scale({ x: this.orbScale * this.orbBreath, y: this.orbScale * this.orbBreath })
 
 				Text($r('app.string.onboarding_s1_prompt'))
-					.fontSize(this.fs(14))
+					.fontSize(this.fs(13.5))
+					.minFontSize(this.fs(11.5))
+					.maxFontSize(this.fs(13.5))
 					.fontWeight(FontWeight.Medium)
 					.fontColor(this.textPrimary())
 					.maxLines(2)
+					.textOverflow({ overflow: TextOverflow.Ellipsis })
 					.layoutWeight(1)
 
 				Row() {
@@ -324,9 +328,10 @@ export struct MuseOnboarding {
 				.backgroundColor(this.accentHex)
 				.justifyContent(FlexAlign.Center)
 				.alignItems(VerticalAlign.Center)
+				.flexShrink(0)
 			}
 			.width('100%')
-			.padding(14)
+			.padding({ left: 12, right: 12, top: 12, bottom: 12 })
 			.borderRadius(20)
 			.clip(true)
 			.backgroundColor(this.cardBg())
@@ -384,7 +389,7 @@ export struct MuseOnboarding {
 			.opacity(this.cardOpacity)
 
 			// Card 3: Code diff card with +12 / -3 pills.
-			Row({ space: 12 }) {
+			Row({ space: 10 }) {
 				Row() {
 					SymbolGlyph($r('sys.symbol.doc_text_fill'))
 						.fontSize(this.fs(18))
@@ -396,6 +401,7 @@ export struct MuseOnboarding {
 				.backgroundColor(this.themeDark ? '#2410B981' : '#1810B981')
 				.justifyContent(FlexAlign.Center)
 				.alignItems(VerticalAlign.Center)
+				.flexShrink(0)
 
 				Column({ space: 2 }) {
 					Text('login_test.ts')
@@ -404,9 +410,12 @@ export struct MuseOnboarding {
 						.fontWeight(FontWeight.Bold)
 						.fontColor(this.textPrimary())
 					Text($r('app.string.onboarding_s1_diff_sub'))
-						.fontSize(this.fs(12))
+						.fontSize(this.fs(11.5))
+						.minFontSize(this.fs(10.5))
+						.maxFontSize(this.fs(11.5))
 						.fontColor(this.textSecondary())
-						.maxLines(1)
+						.maxLines(2)
+						.textOverflow({ overflow: TextOverflow.Ellipsis })
 				}
 				.alignItems(HorizontalAlign.Start)
 				.layoutWeight(1)
@@ -426,9 +435,10 @@ export struct MuseOnboarding {
 				.padding({ left: 8, right: 8, top: 4, bottom: 4 })
 				.borderRadius(999)
 				.backgroundColor(this.subtlePanelBg())
+				.flexShrink(0)
 			}
 			.width('100%')
-			.padding(14)
+			.padding({ left: 12, right: 12, top: 12, bottom: 12 })
 			.borderRadius(20)
 			.clip(true)
 			.backgroundColor(this.cardBg())
