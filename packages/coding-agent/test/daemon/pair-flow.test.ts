@@ -76,6 +76,9 @@ const host = {
 	setOnBotsChanged: () => {},
 	setMcpAuthFlow: () => {},
 	setConnectorConnectPort: () => {},
+	emitEvent: (target: DaemonConnection, event: unknown) => {
+		target.send?.(event as never);
+	},
 } as unknown as DaemonSessionHost;
 
 const conn = { id: "pair-test" } as unknown as DaemonConnection;
@@ -192,5 +195,237 @@ describe("phone pairing over the LAN pair endpoint", () => {
 		});
 
 		expect(answer.error?.message).toBe("unsupported method");
+	}, 20_000);
+
+	test("push-to-approve broadcasts pending event and delivers webLink on approval", async () => {
+		const startedForEndpoint = (await server.handle("collab.start", { mode: "workspace" }, conn)) as {
+			webLink?: string;
+		};
+		expect(startedForEndpoint.webLink).toBeTruthy();
+		await server.handle("collab.pair.generate", {}, conn);
+
+		const events: Array<{
+			type?: string;
+			action?: string;
+			request?: { requestId?: string };
+			requestId?: string;
+			status?: string;
+		}> = [];
+		const eventConn = {
+			id: "desktop-pair-events",
+			send: (frame: { kind?: string; payload?: Record<string, unknown> }) => {
+				if (frame.kind === "global-event" && frame.payload?.type === "pair.request.changed") {
+					events.push(
+						frame.payload as {
+							type?: string;
+							action?: string;
+							request?: { requestId?: string };
+							requestId?: string;
+							status?: string;
+						},
+					);
+				}
+			},
+		} as unknown as DaemonConnection;
+		await server.handle("events.subscribe", {}, eventConn);
+
+		const ws = new WebSocket(`ws://127.0.0.1:${PAIR_PORT}`);
+		let pendingId = "";
+		let verifyCode = "";
+		const decisionPromise = new Promise<{ event?: string; status?: string; webLink?: string }>((resolve, reject) => {
+			const timer = setTimeout(() => {
+				ws.close();
+				reject(new Error("timed out waiting for pair decision"));
+			}, 10_000);
+			ws.onopen = () =>
+				ws.send(
+					JSON.stringify({ method: "pair.request", params: { deviceName: "Test Phone", platform: "harmonyos" } }),
+				);
+			ws.onmessage = event => {
+				const msg = JSON.parse(String(event.data)) as {
+					result?: { status?: string; requestId?: string; verifyCode?: string };
+					event?: string;
+					status?: string;
+					webLink?: string;
+					error?: { message?: string };
+				};
+				if (msg.error) {
+					clearTimeout(timer);
+					ws.close();
+					reject(new Error(msg.error.message ?? "pair request failed"));
+					return;
+				}
+				if (msg.result?.status === "pending" && msg.result.requestId && msg.result.verifyCode) {
+					pendingId = msg.result.requestId;
+					verifyCode = msg.result.verifyCode;
+				}
+				if (msg.event === "pair.decision") {
+					clearTimeout(timer);
+					ws.close();
+					resolve(msg);
+				}
+			};
+			ws.onerror = () => {
+				clearTimeout(timer);
+				reject(new Error("ws error"));
+			};
+		});
+
+		const deadline = Date.now() + 5_000;
+		while (!pendingId && Date.now() < deadline) {
+			await new Promise(r => setTimeout(r, 25));
+		}
+		expect(pendingId).toBeTruthy();
+		expect(verifyCode).toMatch(/^\d{6}$/);
+
+		const pendingList = (await server.handle("remote-access.pair.pending", {}, conn)) as {
+			requests: Array<{ requestId: string; deviceName: string; platform: string; verifyCode: string }>;
+		};
+		expect(pendingList.requests.some(r => r.requestId === pendingId && r.verifyCode === verifyCode)).toBe(true);
+
+		const decided = (await server.handle(
+			"remote-access.pair.decide",
+			{ requestId: pendingId, approve: true },
+			conn,
+		)) as { ok: boolean; status: string; webLink?: string };
+		expect(decided.ok).toBe(true);
+		expect(decided.status).toBe("approved");
+		expect(decided.webLink).toBeTruthy();
+
+		const pushed = await decisionPromise;
+		expect(pushed.event).toBe("pair.decision");
+		expect(pushed.status).toBe("approved");
+		expect(pushed.webLink).toBe(decided.webLink);
+		expect(events.some(ev => ev.action === "pending" && ev.request?.requestId === pendingId)).toBe(true);
+		expect(
+			events.some(ev => ev.action === "resolved" && ev.requestId === pendingId && ev.status === "approved"),
+		).toBe(true);
+	}, 20_000);
+
+	test("declining a push request rejects the phone and socket close cancels pending request", async () => {
+		await server.handle("collab.start", { mode: "workspace" }, conn);
+		await server.handle("collab.pair.generate", {}, conn);
+
+		// Case 1: Desktop declines
+		const ws1 = new WebSocket(`ws://127.0.0.1:${PAIR_PORT}`);
+		let reqId1 = "";
+		const dec1 = new Promise<{ status?: string }>((resolve, reject) => {
+			const timer = setTimeout(() => reject(new Error("decline timeout")), 8_000);
+			ws1.onopen = () =>
+				ws1.send(
+					JSON.stringify({ method: "pair.request", params: { deviceName: "Guest Phone", platform: "android" } }),
+				);
+			ws1.onmessage = event => {
+				const msg = JSON.parse(String(event.data)) as {
+					result?: { status?: string; requestId?: string };
+					event?: string;
+					status?: string;
+				};
+				if (msg.result?.status === "pending" && msg.result.requestId) reqId1 = msg.result.requestId;
+				if (msg.event === "pair.decision") {
+					clearTimeout(timer);
+					ws1.close();
+					resolve(msg);
+				}
+			};
+		});
+		const d1 = Date.now() + 5_000;
+		while (!reqId1 && Date.now() < d1) await new Promise(r => setTimeout(r, 25));
+		expect(reqId1).toBeTruthy();
+
+		const rejectRes = (await server.handle(
+			"remote-access.pair.decide",
+			{ requestId: reqId1, approve: false },
+			conn,
+		)) as { ok: boolean; status: string };
+		expect(rejectRes).toEqual({ ok: true, status: "rejected" });
+		expect((await dec1).status).toBe("rejected");
+
+		// Case 2: Phone closes socket while pending -> automatically removed
+		const ws2 = new WebSocket(`ws://127.0.0.1:${PAIR_PORT}`);
+		let reqId2 = "";
+		await new Promise<void>((resolve, reject) => {
+			const timer = setTimeout(() => reject(new Error("pending2 timeout")), 8_000);
+			ws2.onopen = () =>
+				ws2.send(
+					JSON.stringify({ method: "pair.request", params: { deviceName: "Leaving Phone", platform: "web" } }),
+				);
+			ws2.onmessage = event => {
+				const msg = JSON.parse(String(event.data)) as { result?: { status?: string; requestId?: string } };
+				if (msg.result?.status === "pending" && msg.result.requestId) {
+					reqId2 = msg.result.requestId;
+					clearTimeout(timer);
+					resolve();
+				}
+			};
+		});
+		ws2.close();
+		const d2 = Date.now() + 5_000;
+		while (Date.now() < d2) {
+			const list = (await server.handle("remote-access.pair.pending", {}, conn)) as {
+				requests: Array<{ requestId: string }>;
+			};
+			if (!list.requests.some(r => r.requestId === reqId2)) break;
+			await new Promise(r => setTimeout(r, 25));
+		}
+		const afterClose = (await server.handle("remote-access.pair.pending", {}, conn)) as {
+			requests: Array<{ requestId: string }>;
+		};
+		expect(afterClose.requests.some(r => r.requestId === reqId2)).toBe(false);
+	}, 20_000);
+
+	test("approving when no share is active auto-starts LAN workspace share", async () => {
+		await server.handle("collab.stop", {}, conn).catch(() => {});
+		const before = (await server.handle("collab.status", {}, conn)) as { hosting: boolean };
+		expect(before.hosting).toBe(false);
+
+		await server.handle("remote-access.pair.pending", { ensureEndpoint: true }, conn);
+		const ws = new WebSocket(`ws://127.0.0.1:${PAIR_PORT}`);
+		let pendingId = "";
+		const decisionPromise = new Promise<{ status?: string; webLink?: string }>((resolve, reject) => {
+			const timer = setTimeout(() => {
+				ws.close();
+				reject(new Error("auto-start decision timeout"));
+			}, 10_000);
+			ws.onopen = () =>
+				ws.send(
+					JSON.stringify({
+						method: "pair.request",
+						params: { deviceName: "ZeroShare Phone", platform: "android" },
+					}),
+				);
+			ws.onmessage = event => {
+				const msg = JSON.parse(String(event.data)) as {
+					result?: { status?: string; requestId?: string };
+					event?: string;
+					status?: string;
+					webLink?: string;
+				};
+				if (msg.result?.status === "pending" && msg.result.requestId) pendingId = msg.result.requestId;
+				if (msg.event === "pair.decision") {
+					clearTimeout(timer);
+					ws.close();
+					resolve(msg);
+				}
+			};
+		});
+		const deadline = Date.now() + 5_000;
+		while (!pendingId && Date.now() < deadline) await new Promise(r => setTimeout(r, 25));
+		expect(pendingId).toBeTruthy();
+
+		const decided = (await server.handle(
+			"remote-access.pair.decide",
+			{ requestId: pendingId, approve: true },
+			conn,
+		)) as { ok: boolean; status: string; webLink?: string };
+		expect(decided.ok).toBe(true);
+		expect(decided.status).toBe("approved");
+		expect(decided.webLink).toBeTruthy();
+
+		const after = (await server.handle("collab.status", {}, conn)) as { hosting: boolean; webLink?: string };
+		expect(after.hosting).toBe(true);
+		const pushed = await decisionPromise;
+		expect(pushed.status).toBe("approved");
+		expect(pushed.webLink).toBe(decided.webLink);
 	}, 20_000);
 });

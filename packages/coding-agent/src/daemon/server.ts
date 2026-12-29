@@ -116,6 +116,7 @@ import {
 } from "../collab/local-share";
 import { configureNgrokAuthtoken } from "../collab/ngrok";
 import { PairCodes, PairResolveLimiter } from "../collab/pair-codes";
+import { PairRequestLimiter, PairRequests } from "../collab/pair-requests";
 import { startTailscaleLogin } from "../collab/tailscale-serve";
 import {
 	deleteCloudflaredTunnelToken,
@@ -809,6 +810,8 @@ export class DaemonServer {
 	 *  服务 stop——回滚后 P1 代码路径不受影响）。 */
 	async disposeHostContext(): Promise<void> {
 		this.#pairDisposed = true;
+		this.#pairRequests.clear();
+		this.#pairRequestByConn.clear();
 		// The HMR plugin owns the watcher; the daemon only releases its
 		// subscription so the process-level service can outlive a daemon instance.
 		this.#hmrUnsubscribe?.();
@@ -2188,7 +2191,11 @@ export class DaemonServer {
 		await current.host.stop(reason).catch(() => {});
 		await current.transport.stop().catch(() => {});
 		this.#pairCodes.clear();
-		await this.#closePairEndpoint();
+		this.#pairRequests.clear();
+		this.#pairRequestByConn.clear();
+		if (!this.#pairAlwaysOn) {
+			await this.#closePairEndpoint();
+		}
 	}
 
 	/** Mobile pair codes: 6-digit code → the shared webLink. The GUI displays
@@ -2196,6 +2203,18 @@ export class DaemonServer {
 	 *  (pair.resolve) to obtain the full collab link without typing it. */
 	#pairCodes = new PairCodes();
 	#pairResolveLimiter = new PairResolveLimiter();
+	#pairRequests = new PairRequests({
+		onExpired: req => {
+			this.#services.get<EventService>("events").broadcastPairRequestChanged({
+				action: "resolved",
+				requestId: req.requestId,
+				status: "expired",
+			});
+		},
+	});
+	#pairRequestLimiter = new PairRequestLimiter();
+	#pairRequestByConn = new Map<string, string>();
+	#pairAlwaysOn = process.env.MUSEPI_DISABLE_LAN_BEACON !== "1" && process.env.NODE_ENV !== "test";
 	/** LAN pair endpoint (ws://0.0.0.0:8301) — resolves pair codes only. */
 	#pairWs: DaemonWsHandle | null = null;
 	/** LAN discovery beacon, armed alongside the pair endpoint (see lan-beacon.ts). */
@@ -2352,33 +2371,135 @@ export class DaemonServer {
 					host: "0.0.0.0",
 					restrictToPrivateLan: true,
 					onMessage: (conn, text) => {
-						let req: { method?: unknown; params?: { code?: unknown } };
+						let req: {
+							method?: unknown;
+							params?: { code?: unknown; deviceName?: unknown; platform?: unknown; requestId?: unknown };
+						};
 						try {
-							req = JSON.parse(text) as { method?: unknown; params?: { code?: unknown } };
+							req = JSON.parse(text) as {
+								method?: unknown;
+								params?: { code?: unknown; deviceName?: unknown; platform?: unknown; requestId?: unknown };
+							};
 						} catch {
 							conn.send({ error: { message: "invalid json" } });
 							return;
 						}
-						if (req.method !== "pair.resolve") {
-							conn.send({ error: { message: "unsupported method" } });
-							return;
-						}
-						const code = typeof req.params?.code === "string" ? req.params.code : "";
 						const peer = conn.remoteAddress ?? "unknown";
-						if (!this.#pairResolveLimiter.allowed(peer)) {
-							conn.send({ error: { message: "too many pair attempts" } });
+						if (req.method === "pair.resolve") {
+							const code = typeof req.params?.code === "string" ? req.params.code : "";
+							if (!this.#pairResolveLimiter.allowed(peer)) {
+								conn.send({ error: { message: "too many pair attempts" } });
+								return;
+							}
+							// Spent, not merely read: a resolved code is gone (see PairCodes).
+							const webLink = this.#pairCodes.spend(code);
+							if (!webLink) {
+								this.#pairResolveLimiter.fail(peer);
+								conn.send({ error: { message: "invalid or expired pair code" } });
+								return;
+							}
+							conn.send({ result: { webLink } });
 							return;
 						}
-						// Spent, not merely read: a resolved code is gone (see PairCodes).
-						const webLink = this.#pairCodes.spend(code);
-						if (!webLink) {
-							this.#pairResolveLimiter.fail(peer);
-							conn.send({ error: { message: "invalid or expired pair code" } });
+						if (req.method === "pair.request") {
+							if (!this.#pairRequestLimiter.allowed(peer)) {
+								conn.send({ error: { message: "too many pair requests" } });
+								return;
+							}
+							const previousId = this.#pairRequestByConn.get(conn.id);
+							if (previousId) {
+								this.#pairRequestByConn.delete(conn.id);
+								const cancelled = this.#pairRequests.cancel(previousId);
+								if (cancelled) {
+									this.#services.get<EventService>("events").broadcastPairRequestChanged({
+										action: "resolved",
+										requestId: previousId,
+										status: "cancelled",
+									});
+								}
+							}
+							let created: ReturnType<PairRequests["create"]>;
+							try {
+								created = this.#pairRequests.create({
+									deviceName: req.params?.deviceName,
+									platform: req.params?.platform,
+									peerAddress: peer,
+								});
+							} catch (err) {
+								conn.send({
+									error: { message: err instanceof Error ? err.message : "too many pending pair requests" },
+								});
+								return;
+							}
+							const { request, wait } = created;
+							this.#pairRequestByConn.set(conn.id, request.requestId);
+							conn.send({
+								result: {
+									status: "pending",
+									requestId: request.requestId,
+									verifyCode: request.verifyCode,
+									expiresAt: request.expiresAt,
+									hostName: os.hostname() || "MusePi",
+								},
+							});
+							this.#services.get<EventService>("events").broadcastPairRequestChanged({
+								action: "pending",
+								request: request as unknown as Record<string, unknown>,
+							});
+							void wait.then(resolution => {
+								if (this.#pairRequestByConn.get(conn.id) === request.requestId) {
+									this.#pairRequestByConn.delete(conn.id);
+								}
+								try {
+									conn.send({
+										event: "pair.decision",
+										requestId: request.requestId,
+										status: resolution.status,
+										...(resolution.status === "approved" ? { webLink: resolution.webLink } : {}),
+										...(resolution.status === "rejected" && resolution.reason
+											? { reason: resolution.reason }
+											: {}),
+									});
+								} catch {
+									// Phone socket may already be closed.
+								}
+							});
 							return;
 						}
-						conn.send({ result: { webLink } });
+						if (req.method === "pair.cancel") {
+							const ownedId = this.#pairRequestByConn.get(conn.id);
+							const requestedId = typeof req.params?.requestId === "string" ? req.params.requestId : ownedId;
+							if (ownedId && (!requestedId || requestedId === ownedId)) {
+								this.#pairRequestByConn.delete(conn.id);
+								const cancelled = this.#pairRequests.cancel(ownedId);
+								if (cancelled) {
+									this.#services.get<EventService>("events").broadcastPairRequestChanged({
+										action: "resolved",
+										requestId: ownedId,
+										status: "cancelled",
+									});
+								}
+								conn.send({ result: { cancelled: true } });
+								return;
+							}
+							conn.send({ result: { cancelled: false } });
+							return;
+						}
+						conn.send({ error: { message: "unsupported method" } });
 					},
-					onClose: () => {},
+					onClose: connId => {
+						const requestId = this.#pairRequestByConn.get(connId);
+						if (!requestId) return;
+						this.#pairRequestByConn.delete(connId);
+						const cancelled = this.#pairRequests.cancel(requestId);
+						if (cancelled) {
+							this.#services.get<EventService>("events").broadcastPairRequestChanged({
+								action: "resolved",
+								requestId,
+								status: "cancelled",
+							});
+						}
+					},
 				});
 				if (this.#pairDisposed) {
 					await ws.close().catch(() => {});
@@ -7225,6 +7346,64 @@ export class DaemonServer {
 					lanPort: PAIR_PORT,
 					lanHost: this.#pairLanHost(),
 				};
+			}
+			case "remote-access.pair.pending": {
+				const p = (params ?? {}) as { ensureEndpoint?: boolean };
+				if (p.ensureEndpoint) {
+					await this.#ensurePairServer();
+				}
+				return { requests: this.#pairRequests.listPending() };
+			}
+			case "remote-access.pair.decide": {
+				const p = (params ?? {}) as { requestId?: unknown; approve?: unknown };
+				const requestId = typeof p.requestId === "string" ? p.requestId.trim() : "";
+				if (!requestId) throw new Error("requestId required");
+				const pending = this.#pairRequests.get(requestId);
+				if (!pending) {
+					this.#services.get<EventService>("events").broadcastPairRequestChanged({
+						action: "resolved",
+						requestId,
+						status: "expired",
+					});
+					return { ok: false, status: "expired" };
+				}
+				if (!p.approve) {
+					this.#pairRequests.resolve(requestId, { status: "rejected" });
+					this.#services.get<EventService>("events").broadcastPairRequestChanged({
+						action: "resolved",
+						requestId,
+						status: "rejected",
+					});
+					return { ok: true, status: "rejected" };
+				}
+				let webLink =
+					this.#collab && !this.#collab.host.stopped && this.#collab.host.webLink
+						? this.#collab.host.webLink
+						: undefined;
+				if (!webLink) {
+					const started = (await this.handle(
+						"remote-access.start",
+						{ mode: "workspace", exposure: "lan" },
+						conn,
+					)) as { webLink?: string };
+					webLink = started?.webLink;
+				}
+				if (!webLink) throw new Error("failed to start LAN share for pairing");
+				const resolved = this.#pairRequests.resolve(requestId, { status: "approved", webLink });
+				if (!resolved) {
+					this.#services.get<EventService>("events").broadcastPairRequestChanged({
+						action: "resolved",
+						requestId,
+						status: "expired",
+					});
+					return { ok: false, status: "expired" };
+				}
+				this.#services.get<EventService>("events").broadcastPairRequestChanged({
+					action: "resolved",
+					requestId,
+					status: "approved",
+				});
+				return { ok: true, status: "approved", webLink };
 			}
 			case "channels.list": {
 				return this.#channels.list();

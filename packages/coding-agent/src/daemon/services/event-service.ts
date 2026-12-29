@@ -163,6 +163,17 @@ export class EventService implements DaemonService {
 		this.broadcast({ type: "agenda.changed", at: Date.now() });
 	}
 
+	/** Broadcast pair.request.changed when a nearby LAN device asks to pair or
+	 *  a pending request resolves (approved, rejected, expired, or cancelled). */
+	broadcastPairRequestChanged(detail: {
+		action: "pending" | "resolved";
+		request?: Record<string, unknown>;
+		requestId?: string;
+		status?: string;
+	}): void {
+		this.broadcast({ type: "pair.request.changed", ...detail, at: Date.now() });
+	}
+
 	/** 全局事件广播原语：全部全局事件（含 STT/TTS 下载进度等任意载荷）共用
 	 *  同一 seq 计数——与原 #globalEventSeq 语义一致。
 	 *
