@@ -40,7 +40,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Foreground service supervising the single built-in PRoot + Alpine Linux process.
+ * Foreground service supervising the single built-in PRoot Linux process.
  *
  * Uses Android's legacy-extracted native library directory ({@code libproot.so} +
  * {@code libproot-loader.so}) so execution remains W^X compliant on Android 10–16
@@ -264,7 +264,7 @@ public class LocalRuntimeService extends Service {
 	}
 
 	/**
-	 * Execute a short bounded command inside the PRoot Alpine rootfs.
+	 * Execute a short bounded command inside the PRoot Linux rootfs.
 	 */
 	public static ExecResult execCommand(
 		Context context,
@@ -737,10 +737,10 @@ public class LocalRuntimeService extends Service {
 		if (nm == null) return;
 		NotificationChannel channel = new NotificationChannel(
 			CHANNEL_ID,
-			"MusePi Local Linux Runtime",
+			getString(R.string.notification_channel_runtime_name),
 			NotificationManager.IMPORTANCE_LOW
 		);
-		channel.setDescription("Keeps the built-in PRoot Alpine Linux runtime active in the background.");
+		channel.setDescription(getString(R.string.notification_channel_runtime_description));
 		channel.setSound(null, null);
 		channel.enableVibration(false);
 		channel.setShowBadge(false);
@@ -757,8 +757,8 @@ public class LocalRuntimeService extends Service {
 		PendingIntent contentIntent = PendingIntent.getActivity(this, 0, launchIntent, pendingFlags);
 
 		return new NotificationCompat.Builder(this, CHANNEL_ID)
-			.setContentTitle("MusePi Local Linux")
-			.setContentText("PRoot Alpine container active on 127.0.0.1:" + port)
+			.setContentTitle(getString(R.string.notification_runtime_title))
+			.setContentText(getString(R.string.notification_runtime_text, port))
 			.setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
 			.setOngoing(true)
 			.setSilent(true)

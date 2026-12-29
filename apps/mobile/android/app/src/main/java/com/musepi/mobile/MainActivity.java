@@ -21,6 +21,9 @@ import android.webkit.WebView;
 import androidx.activity.BackEventCompat;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.pm.ShortcutInfoCompat;
+import androidx.core.content.pm.ShortcutManagerCompat;
+import androidx.core.graphics.drawable.IconCompat;
 import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -61,9 +64,11 @@ public class MainActivity extends BridgeActivity {
 	 */
 	private volatile boolean pageLoaded;
 	private boolean predictiveBackRegistered;
+	private int backDepth;
+	private Boolean syncedSystemBarLight;
 	private String lastBackEdge = "left";
 
-	private final OnBackPressedCallback predictiveBackCallback = new OnBackPressedCallback(true) {
+	private final OnBackPressedCallback predictiveBackCallback = new OnBackPressedCallback(false) {
 		@Override
 		public void handleOnBackStarted(BackEventCompat backEvent) {
 			lastBackEdge = backEvent.getSwipeEdge() == BackEventCompat.EDGE_LEFT ? "left" : "right";
@@ -84,10 +89,30 @@ public class MainActivity extends BridgeActivity {
 		@Override
 		public void handleOnBackPressed() {
 			setEnabled(false);
-			getOnBackPressedDispatcher().onBackPressed();
-			setEnabled(true);
+			try {
+				getOnBackPressedDispatcher().onBackPressed();
+			} finally {
+				setEnabled(backDepth > 0);
+			}
 		}
 	};
+
+	/** Enable in-app predictive back only while a sheet, panel, or drawer is open. */
+	public void setBackDepth(int depth) {
+		int normalized = Math.max(0, depth);
+		runOnUiThread(() -> {
+			backDepth = normalized;
+			predictiveBackCallback.setEnabled(normalized > 0);
+		});
+	}
+
+	/** Persist web-synced system-bar icon polarity across focus and config changes. */
+	public void setSystemBarLight(boolean light) {
+		runOnUiThread(() -> {
+			syncedSystemBarLight = light;
+			applySystemBarAppearance(light);
+		});
+	}
 
 	private void sendBackProgress(String phase, float progress, String edge) {
 		if (bridge == null) return;
@@ -142,8 +167,37 @@ public class MainActivity extends BridgeActivity {
 		if (delivered != null) setIntent(delivered);
 		super.onCreate(savedInstanceState);
 		ensureSessionChannel();
-		applyEdgeToEdge();
+		registerDynamicShortcuts();
+		applyEdgeToEdgeWindow();
+		applySystemBarAppearance(resolveInitialLightBars());
 		attachEdgeToEdgeInsets();
+	}
+
+	/**
+	 * Register launcher long-press shortcuts dynamically so intents always target
+	 * {@code getPackageName()} (works for both release and `.debug` builds).
+	 */
+	private void registerDynamicShortcuts() {
+		try {
+			List<ShortcutInfoCompat> shortcuts = new ArrayList<>(2);
+			shortcuts.add(new ShortcutInfoCompat.Builder(this, "new_session")
+				.setShortLabel(getString(R.string.shortcut_new_session_short))
+				.setLongLabel(getString(R.string.shortcut_new_session_long))
+				.setDisabledMessage(getString(R.string.shortcut_disabled_message))
+				.setIcon(IconCompat.createWithResource(this, R.drawable.ic_shortcut_new_session))
+				.setIntent(new Intent(Intent.ACTION_VIEW, Uri.parse("musepi://shortcut?action=new-session"), this, MainActivity.class))
+				.build());
+			shortcuts.add(new ShortcutInfoCompat.Builder(this, "scan_connect")
+				.setShortLabel(getString(R.string.shortcut_scan_short))
+				.setLongLabel(getString(R.string.shortcut_scan_long))
+				.setDisabledMessage(getString(R.string.shortcut_disabled_message))
+				.setIcon(IconCompat.createWithResource(this, R.drawable.ic_shortcut_scan))
+				.setIntent(new Intent(Intent.ACTION_VIEW, Uri.parse("musepi://shortcut?action=scan-connect"), this, MainActivity.class))
+				.build());
+			ShortcutManagerCompat.setDynamicShortcuts(this, shortcuts);
+		} catch (Exception ignored) {
+			// Best-effort registration; launchers may restrict shortcut updates.
+		}
 	}
 
 	/**
@@ -159,12 +213,14 @@ public class MainActivity extends BridgeActivity {
 		if (content == null) return;
 		ViewCompat.setOnApplyWindowInsetsListener(content, (v, insets) -> {
 			v.setPadding(0, 0, 0, 0);
+			float density = v.getResources().getDisplayMetrics().density;
+			InsetsPlugin.onWindowInsetsApplied(insets, density);
 			return insets;
 		});
 		ViewCompat.requestApplyInsets(content);
 	}
 
-	private void applyEdgeToEdge() {
+	private void applyEdgeToEdgeWindow() {
 		Window window = getWindow();
 		if (window == null) return;
 		WindowCompat.setDecorFitsSystemWindows(window, false);
@@ -174,19 +230,36 @@ public class MainActivity extends BridgeActivity {
 			window.setStatusBarContrastEnforced(false);
 			window.setNavigationBarContrastEnforced(false);
 		}
+	}
+
+	private boolean resolveInitialLightBars() {
+		if (syncedSystemBarLight != null) return syncedSystemBarLight;
 		boolean isNight = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
 			== Configuration.UI_MODE_NIGHT_YES;
+		return !isNight;
+	}
+
+	private void applySystemBarAppearance(boolean lightBars) {
+		Window window = getWindow();
+		if (window == null) return;
 		WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
-		if (controller != null) {
-			controller.setAppearanceLightStatusBars(!isNight);
-			controller.setAppearanceLightNavigationBars(!isNight);
-		}
+		if (controller == null) return;
+		controller.setAppearanceLightStatusBars(lightBars);
+		controller.setAppearanceLightNavigationBars(lightBars);
 	}
 
 	@Override
 	public void onConfigurationChanged(Configuration newConfig) {
 		super.onConfigurationChanged(newConfig);
-		applyEdgeToEdge();
+		registerDynamicShortcuts();
+		applyEdgeToEdgeWindow();
+		if (syncedSystemBarLight != null) {
+			applySystemBarAppearance(syncedSystemBarLight);
+		} else {
+			boolean isNight = (newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK)
+				== Configuration.UI_MODE_NIGHT_YES;
+			applySystemBarAppearance(!isNight);
+		}
 	}
 
 	@Override
@@ -256,13 +329,33 @@ public class MainActivity extends BridgeActivity {
 			}
 			return null;
 		}
+		if ("musepi-host".equalsIgnoreCase(scheme)) {
+			if (uri.isHierarchical() && nonEmpty(uri.getHost())) {
+				return new Intent(Intent.ACTION_VIEW, Uri.parse(CONNECT_URI + Uri.encode(token)));
+			}
+			return null;
+		}
 		if (isTransportScheme(scheme)) {
 			String path = uri.getPath();
 			if (path != null && path.contains("/r/")) {
 				return new Intent(Intent.ACTION_VIEW, Uri.parse(CONNECT_URI + Uri.encode(token)));
 			}
+			if (isDirectDaemonUri(uri, scheme)) {
+				return new Intent(Intent.ACTION_VIEW, Uri.parse(CONNECT_URI + Uri.encode(token)));
+			}
 		}
 		return null;
+	}
+
+	private static boolean isDirectDaemonUri(Uri uri, String scheme) {
+		if (!uri.isHierarchical()) return false;
+		if (!"ws".equalsIgnoreCase(scheme) && !"wss".equalsIgnoreCase(scheme)) return false;
+		if (!nonEmpty(uri.getHost())) return false;
+		return nonEmpty(uri.getQueryParameter("token"));
+	}
+
+	private static boolean nonEmpty(String value) {
+		return value != null && !value.trim().isEmpty();
 	}
 
 	private JSObject buildSharePayload(Intent intent) {
@@ -404,7 +497,18 @@ public class MainActivity extends BridgeActivity {
 	public void onWindowFocusChanged(boolean hasFocus) {
 		super.onWindowFocusChanged(hasFocus);
 		if (hasFocus) {
-			applyEdgeToEdge();
+			applyEdgeToEdgeWindow();
+			if (syncedSystemBarLight != null) {
+				applySystemBarAppearance(syncedSystemBarLight);
+			} else {
+				Window window = getWindow();
+				if (window != null) {
+					WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
+					if (controller != null) {
+						controller.setAppearanceLightNavigationBars(controller.isAppearanceLightStatusBars());
+					}
+				}
+			}
 		}
 	}
 }

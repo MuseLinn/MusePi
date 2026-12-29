@@ -55,12 +55,9 @@
                 <data android:mimeType="image/*" />
             </intent-filter>
 
-            <!-- Launcher long-press shortcuts. Static shortcuts are declared on
-                 the ACTIVITY through this meta-data key; there is no
-                 android:shortcuts attribute. -->
-            <meta-data
-                android:name="android.app.shortcuts"
-                android:resource="@xml/shortcuts" />
+            <!-- Launcher long-press shortcuts are registered dynamically in
+                 MainActivity.registerDynamicShortcuts() so intents always use
+                 context.getPackageName() across release and .debug builds. -->
 
         </activity>
 

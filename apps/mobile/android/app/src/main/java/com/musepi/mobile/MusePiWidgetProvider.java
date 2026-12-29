@@ -39,10 +39,15 @@ public class MusePiWidgetProvider extends AppWidgetProvider {
 	/** Persist active/last host status and refresh every placed MusePi home widget. */
 	public static void updateAllWidgets(Context context, String hostLabel, String statusText) {
 		if (context == null) return;
+		String nextHost = hostLabel != null ? hostLabel.trim() : "";
+		String nextStatus = statusText != null ? statusText.trim() : "";
 		SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+		String prevHost = prefs.getString(KEY_HOST_LABEL, "");
+		String prevStatus = prefs.getString(KEY_STATUS_TEXT, "");
+		if (nextHost.equals(prevHost) && nextStatus.equals(prevStatus)) return;
 		prefs.edit()
-			.putString(KEY_HOST_LABEL, hostLabel != null ? hostLabel.trim() : "")
-			.putString(KEY_STATUS_TEXT, statusText != null ? statusText.trim() : "")
+			.putString(KEY_HOST_LABEL, nextHost)
+			.putString(KEY_STATUS_TEXT, nextStatus)
 			.apply();
 
 		AppWidgetManager manager = AppWidgetManager.getInstance(context);

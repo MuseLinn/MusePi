@@ -3,10 +3,13 @@
     <!-- Dynamic RFC1918 LAN IPs (192.168.x.x / 10.x.x.x / 172.16-31.x.x) used
          by LAN pairing (ws://<lan>:8301) and E2E-encrypted collab sockets
          cannot be enumerated in <domain-config> because Android does not
-         support CIDR wildcards (see apps/mobile/capacitor.config.ts). -->
+         support CIDR wildcards (see apps/mobile/capacitor.config.ts).
+         Trust user-installed CAs alongside system CAs so self-signed or
+         private-LAN CA certificates installed by the user work over wss://. -->
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
+            <certificates src="user" />
         </trust-anchors>
     </base-config>
 

@@ -1,0 +1,33 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">MusePi</string>
+    <string name="title_activity_main">MusePi</string>
+
+    <!-- Notification channels created natively in MainActivity, LiveActivityPlugin,
+         and LocalRuntimeService. -->
+    <string name="notification_channel_session_name">会话更新</string>
+    <string name="notification_channel_session_description">后台会话已完成回复或需要你处理。</string>
+    <string name="notification_channel_live_name">实时活动</string>
+    <string name="notification_channel_live_description">MusePi 正在思考或执行工具时的实时进度通知。</string>
+    <string name="notification_action_approve">允许</string>
+    <string name="notification_action_deny">拒绝</string>
+    <string name="notification_channel_runtime_name">本地 Linux 运行时</string>
+    <string name="notification_channel_runtime_description">在后台保持内置 PRoot Linux 运行时运行。</string>
+    <string name="notification_runtime_title">MusePi 本地 Linux</string>
+    <string name="notification_runtime_text">PRoot 容器正在 127.0.0.1:%1$d 运行</string>
+
+    <!-- Launcher long-press dynamic shortcuts (registered in MainActivity). -->
+    <string name="shortcut_new_session_short">新建对话</string>
+    <string name="shortcut_new_session_long">打开 MusePi 开始新对话</string>
+    <string name="shortcut_scan_short">扫码连接</string>
+    <string name="shortcut_scan_long">打开连接页面扫描二维码</string>
+    <string name="shortcut_disabled_message">快捷方式不可用</string>
+
+    <!-- Home screen AppWidget (MusePiWidgetProvider). -->
+    <string name="widget_musepi_label">MusePi 快捷操作</string>
+    <string name="widget_musepi_title">MusePi</string>
+    <string name="widget_musepi_description">查看当前主机状态，一键新建或继续 MusePi 会话。</string>
+    <string name="widget_status_ready">就绪 · 点击连接</string>
+    <string name="widget_action_new_chat">新建对话</string>
+    <string name="widget_action_resume">继续会话</string>
+</resources>

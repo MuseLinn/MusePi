@@ -40,13 +40,13 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Native Android bridge for the built-in PRoot + Alpine Linux Local Runtime.
+ * Native Android bridge for the built-in PRoot Linux Local Runtime.
  *
- * Downloads and SHA-256 verifies the arch-matched Alpine minirootfs into
- * {@code getFilesDir()/linux-runtime/}, extracts it safely via
- * {@link TarGzExtractor}, provisions DNS/hosts/apk repositories and the startup
- * supervisor script, and supervises execution through
- * {@link LocalRuntimeService}.
+ * Downloads and SHA-256 verifies the arch-matched Ubuntu 24.04.5 LTS base
+ * rootfs (glibc) into {@code getFilesDir()/linux-runtime/}, extracts it safely
+ * via {@link TarGzExtractor}, provisions DNS/hosts/apt (or apk for legacy
+ * Alpine rootfs tarballs) repositories and the startup supervisor script, and
+ * supervises execution through {@link LocalRuntimeService}.
  */
 @CapacitorPlugin(name = "LocalRuntime")
 public class LocalRuntimePlugin extends Plugin {
@@ -76,7 +76,10 @@ public class LocalRuntimePlugin extends Plugin {
 	private static final String RESOLV_CONF_CONTENT =
 		"nameserver 223.5.5.5\nnameserver 1.1.1.1\nnameserver 8.8.8.8\n";
 	private static final String HOSTS_CONTENT = "127.0.0.1 localhost\n";
-	private static final String ALPINE_BRANCH = "v3.21";
+	private static final String DEFAULT_UBUNTU_VERSION = "24.04.5";
+	private static final String UBUNTU_CODENAME = "noble";
+	/** Used only when provisioning a legacy or custom Alpine (/etc/apk) rootfs. */
+	private static final String LEGACY_ALPINE_BRANCH = "v3.21";
 
 	private final AtomicBoolean downloadRunning = new AtomicBoolean(false);
 	private final AtomicBoolean downloadCancelled = new AtomicBoolean(false);
@@ -228,9 +231,9 @@ public class LocalRuntimePlugin extends Plugin {
 		downloadCancelled.set(false);
 
 		final String expectedSha256 = trimToEmpty(call.getString("sha256", "")).toLowerCase(Locale.ROOT);
-		final String version = trimToDefault(call.getString("version", "24.04.5"), "24.04.5");
+		final String version = trimToDefault(call.getString("version", DEFAULT_UBUNTU_VERSION), DEFAULT_UBUNTU_VERSION);
 		final String ubuntuArch = "x86_64".equals(detectDeviceArch()) ? "amd64" : "arm64";
-		final String defaultFileName = "ubuntu-base-24.04.5-base-" + ubuntuArch + ".tar.gz";
+		final String defaultFileName = "ubuntu-base-" + DEFAULT_UBUNTU_VERSION + "-base-" + ubuntuArch + ".tar.gz";
 		final String fileName = sanitizeFileName(call.getString("fileName", defaultFileName), defaultFileName);
 		final long expectedBytes = Math.max(0L, call.getInt("expectedBytes", 0));
 
@@ -646,22 +649,22 @@ public class LocalRuntimePlugin extends Plugin {
 		} else {
 			base = isArm64 ? "http://ports.ubuntu.com/ubuntu-ports" : "http://archive.ubuntu.com/ubuntu";
 		}
-		return "deb " + base + " noble main universe\n"
-			+ "deb " + base + " noble-updates main universe\n"
-			+ "deb " + base + " noble-security main universe\n";
+		return "deb " + base + " " + UBUNTU_CODENAME + " main universe\n"
+			+ "deb " + base + " " + UBUNTU_CODENAME + "-updates main universe\n"
+			+ "deb " + base + " " + UBUNTU_CODENAME + "-security main universe\n";
 	}
 
 	private static String buildApkRepositories(String mirrorId) {
 		String id = trimToEmpty(mirrorId).toLowerCase(Locale.ROOT);
 		String base;
 		if (id.contains("tuna")) {
-			base = "https://mirrors.tuna.tsinghua.edu.cn/alpine/" + ALPINE_BRANCH;
+			base = "https://mirrors.tuna.tsinghua.edu.cn/alpine/" + LEGACY_ALPINE_BRANCH;
 		} else if (id.contains("aliyun")) {
-			base = "https://mirrors.aliyun.com/alpine/" + ALPINE_BRANCH;
+			base = "https://mirrors.aliyun.com/alpine/" + LEGACY_ALPINE_BRANCH;
 		} else if (id.contains("huawei")) {
-			base = "https://mirrors.huaweicloud.com/alpine/" + ALPINE_BRANCH;
+			base = "https://mirrors.huaweicloud.com/alpine/" + LEGACY_ALPINE_BRANCH;
 		} else {
-			base = "https://dl-cdn.alpinelinux.org/alpine/" + ALPINE_BRANCH;
+			base = "https://dl-cdn.alpinelinux.org/alpine/" + LEGACY_ALPINE_BRANCH;
 		}
 		return base + "/main\n" + base + "/community\n";
 	}

@@ -97,6 +97,24 @@ public class LiveActivityPlugin extends Plugin {
 			return;
 		}
 		boolean active = Boolean.TRUE.equals(call.getBoolean("active", false));
+		String phase = call.getString("phase", "thinking");
+		if (phase == null) phase = "thinking";
+		String rawTitle = trimToEmpty(call.getString("title", ""));
+		String rawDetail = trimToEmpty(call.getString("detail", ""));
+		String defaultTitle = ctx.getString(R.string.app_name);
+		String title = rawTitle.isEmpty() ? defaultTitle : rawTitle;
+		String detail = rawDetail.isEmpty() ? title : rawDetail;
+
+		if (active) {
+			String widgetDetail = rawDetail.equals(title) ? "" : rawDetail;
+			MusePiWidgetProvider.updateAllWidgets(ctx, title, widgetDetail);
+		} else if ("done".equals(phase) || !rawTitle.isEmpty()) {
+			String widgetDetail = rawDetail.equals(title) ? "" : rawDetail;
+			MusePiWidgetProvider.updateAllWidgets(ctx, rawTitle.isEmpty() ? defaultTitle : rawTitle, widgetDetail);
+		} else {
+			MusePiWidgetProvider.updateAllWidgets(ctx, "", "");
+		}
+
 		NotificationManagerCompat nm = NotificationManagerCompat.from(ctx);
 		if (!active) {
 			try {
@@ -113,10 +131,6 @@ public class LiveActivityPlugin extends Plugin {
 		}
 
 		ensureLiveChannel(ctx);
-		String phase = call.getString("phase", "thinking");
-		if (phase == null) phase = "thinking";
-		String title = nonEmptyOr(call.getString("title", "MusePi"), "MusePi");
-		String detail = nonEmptyOr(call.getString("detail", ""), title);
 		int rawProgress = call.getInt("progress", 0);
 		int progress = Math.max(0, Math.min(100, rawProgress));
 		boolean isApproval = "approval".equals(phase);
@@ -155,8 +169,12 @@ public class LiveActivityPlugin extends Plugin {
 
 		if (isApproval) {
 			String requestId = call.getString("approvalRequestId", "");
-			String approveLabel = nonEmptyOr(call.getString("approveLabel", "Approve"), "Approve");
-			String denyLabel = nonEmptyOr(call.getString("denyLabel", "Deny"), "Deny");
+			String approveLabel = nonEmptyOr(
+				call.getString("approveLabel"),
+				ctx.getString(R.string.notification_action_approve));
+			String denyLabel = nonEmptyOr(
+				call.getString("denyLabel"),
+				ctx.getString(R.string.notification_action_deny));
 			if (requestId != null && !requestId.trim().isEmpty()) {
 				builder.addAction(
 					0,
@@ -203,15 +221,19 @@ public class LiveActivityPlugin extends Plugin {
 		if (ctx == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
 		NotificationManager manager = ctx.getSystemService(NotificationManager.class);
 		if (manager == null) return;
-		if (manager.getNotificationChannel(CHANNEL_LIVE_ID) != null) return;
 		NotificationChannel channel = new NotificationChannel(
 			CHANNEL_LIVE_ID,
-			"MusePi Live Activity",
+			ctx.getString(R.string.notification_channel_live_name),
 			NotificationManager.IMPORTANCE_LOW);
+		channel.setDescription(ctx.getString(R.string.notification_channel_live_description));
 		channel.setShowBadge(false);
 		channel.setSound(null, null);
 		channel.enableVibration(false);
 		manager.createNotificationChannel(channel);
+	}
+
+	private static String trimToEmpty(String value) {
+		return value == null ? "" : value.trim();
 	}
 
 	private static String nonEmptyOr(String value, String fallback) {

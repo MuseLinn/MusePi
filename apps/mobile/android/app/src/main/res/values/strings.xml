@@ -2,16 +2,23 @@
 <resources>
     <string name="app_name">MusePi</string>
     <string name="title_activity_main">MusePi</string>
-    <string name="package_name">com.musepi.mobile</string>
-    <string name="custom_url_scheme">com.musepi.mobile</string>
+    <string name="package_name" translatable="false">com.musepi.mobile</string>
+    <string name="custom_url_scheme" translatable="false">com.musepi.mobile</string>
 
-    <!-- Notification channel created in MainActivity. The LocalNotifications
-         plugin has no channel configuration of its own, so these are read by
-         the native channel setup rather than by capacitor.config.ts. -->
+    <!-- Notification channels created natively in MainActivity, LiveActivityPlugin,
+         and LocalRuntimeService. -->
     <string name="notification_channel_session_name">Session updates</string>
     <string name="notification_channel_session_description">A background session finished replying or needs your attention.</string>
+    <string name="notification_channel_live_name">Live activity</string>
+    <string name="notification_channel_live_description">Progress updates while MusePi is thinking or running a tool.</string>
+    <string name="notification_action_approve">Approve</string>
+    <string name="notification_action_deny">Deny</string>
+    <string name="notification_channel_runtime_name">Local Linux runtime</string>
+    <string name="notification_channel_runtime_description">Keeps the built-in PRoot Linux runtime active in the background.</string>
+    <string name="notification_runtime_title">MusePi Local Linux</string>
+    <string name="notification_runtime_text">PRoot container active on 127.0.0.1:%1$d</string>
 
-    <!-- Launcher long-press shortcuts (res/xml/shortcuts.xml). -->
+    <!-- Launcher long-press dynamic shortcuts (registered in MainActivity). -->
     <string name="shortcut_new_session_short">New session</string>
     <string name="shortcut_new_session_long">Open MusePi to start a new session</string>
     <string name="shortcut_scan_short">Scan to connect</string>
@@ -23,6 +30,6 @@
     <string name="widget_musepi_title">MusePi</string>
     <string name="widget_musepi_description">View active host status and jump into a new or existing MusePi session.</string>
     <string name="widget_status_ready">Ready · Tap to connect</string>
-    <string name="widget_action_new_chat">新建对话</string>
-    <string name="widget_action_resume">继续会话</string>
+    <string name="widget_action_new_chat">New chat</string>
+    <string name="widget_action_resume">Resume</string>
 </resources>
