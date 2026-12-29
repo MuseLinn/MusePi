@@ -209,4 +209,28 @@ describe("OnboardingOverlay desktop walkthrough (Wave-16 polished real component
 		clickDot(0);
 		expect(host.querySelector('[data-preview-chip="language"]')?.textContent).toContain("中文");
 	});
+
+	test("skip-to-chat completes onboarding from step 0 and emits firstRun finished event", async () => {
+		let receivedFirstRun: boolean | null = null;
+		const onFinished = (e: Event): void => {
+			receivedFirstRun = (e as CustomEvent<{ firstRun?: boolean }>).detail?.firstRun ?? null;
+		};
+		window.addEventListener("musepi-onboarding-finished", onFinished);
+		try {
+			renderOverlay();
+			const skipBtn = host.querySelector<HTMLButtonElement>(".gui-onboarding-skip");
+			expect(skipBtn === null).toBe(false);
+			expect(skipBtn?.textContent).toContain("Skip to chat");
+			act(() => {
+				skipBtn?.click();
+			});
+			expect(localStorage.getItem(DONE_KEY)).toBe("1");
+			await act(async () => {
+				await new Promise(resolve => setTimeout(resolve, 260));
+			});
+			expect(receivedFirstRun === true).toBe(true);
+		} finally {
+			window.removeEventListener("musepi-onboarding-finished", onFinished);
+		}
+	});
 });

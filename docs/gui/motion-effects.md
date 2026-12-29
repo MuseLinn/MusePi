@@ -83,6 +83,8 @@ All effects live in `@musepi/client-motion/effects`, require zero external libra
 - **`speedline`**: `CommandPalette` execution (`CommandPalette.tsx`).
 - **`disintegrate`**: zero-dep WAAPI `playDisintegrate` on todo task removal (`todo-panel.tsx`) and confirmed archived session deletion (`SessionSidebar.tsx`); notification center bulk clear-all continues to use `packages/client-core/src/lib/disintegrate.ts`.
 - **`invisible-ink`**: shipped as `<InvisibleInk>` in `@musepi/client-ui-primitives/motion` (`InvisibleInk.tsx`). The secret vault (`ui-secrets/page.tsx`) remains intentionally write-only and never loads or reveals plaintext secret values; ordinary expanded thinking blocks are left unobstructed.
+- **`splash-curtain` (Variant C comic-poof reveal)**: `SplashCurtain.tsx` reuses `playSpeedline` and `playPoof` (`mode: "vanish"`, `variant: "poof-dense"`) as a zero-video cold-start curtain (~880ms, plays once per `SPLASH_VERSION`, replayable via `musepi-play-splash`, instant skip via pointer or `Escape`).
+- **`onboarding-spotlight` (Lifecycle Chain cue)**: `OnboardingSpotlight.tsx` pairs with `OnboardingOverlay`'s skip-to-chat button and the existing left-rail `GettingStartedCapsule` checklist. First-run hand-off (`musepi-onboarding-finished` with `firstRun: true`) shows one non-blocking SVG-masked cue on the live composer that clears with `playSpark` on real send; `GettingStarted` steps dispatch `showOnboardingSpotlight` for on-demand single-step cues.
 
 ## Plugin extensibility
 

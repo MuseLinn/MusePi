@@ -2068,6 +2068,18 @@ export function OnboardingOverlay({
 									{t("settings.back")}
 								</Button>
 							)}
+							{!last && (
+								<Button
+									variant="ghost"
+									className="gui-onboarding-skip"
+									onClick={() => {
+										tapFeedback();
+										finish();
+									}}
+								>
+									{t("settings.onboardingSkipToChat")}
+								</Button>
+							)}
 							<Button
 								variant="primary"
 								trailingIcon="arrow-right"

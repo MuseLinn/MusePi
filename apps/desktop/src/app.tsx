@@ -173,6 +173,7 @@ import {
 } from "@musepi/client-core/src/lib/notification-nav";
 import { mcpAuthRequests } from "@musepi/client-core/src/lib/notification-requests";
 import { dispatchNotification, dispatchScheduledRun } from "@musepi/client-core/src/lib/notify";
+import { showOnboardingSpotlight } from "@musepi/client-core/src/lib/onboarding";
 import { installPanelMaximizeController } from "@musepi/client-core/src/lib/panel-maximize";
 import { PromptProvider, useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { buildCandidateUrls, buildWsUrl, newHostId, type RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
@@ -280,7 +281,9 @@ import {
 import { ImportSessionsSetup } from "@musepi/client-ui-composer/src/composer/ImportSessionsSetup";
 import type { SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
 import { OnboardingOverlay } from "@musepi/client-ui-composer/src/composer/OnboardingOverlay";
+import { OnboardingSpotlight } from "@musepi/client-ui-composer/src/composer/OnboardingSpotlight";
 import type { ReminderRow } from "@musepi/client-ui-composer/src/composer/RemindersPanel";
+import { SplashCurtain } from "@musepi/client-ui-composer/src/composer/SplashCurtain";
 import type { ThinkingLevel } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import { uploadAttachmentFiles } from "@musepi/client-ui-composer/src/composer/use-attachments";
 import { commitWelcomeLaunch, restoreWelcomeLaunch } from "@musepi/client-ui-composer/src/composer/welcome-draft-store";
@@ -10489,14 +10492,46 @@ function AppInner(): ReactNode {
 		const onOpenStep = (event: Event): void => {
 			const id = (event as CustomEvent<string>).detail as GettingStartedStepId | undefined;
 			let opened = true;
-			if (id === "appearance") openSettings("appearance");
-			else if (id === "provider") openSettings("providers");
-			else if (id === "voice") openSettings("voice");
-			else if (id === "import") setImportOpen(true);
+			if (id === "appearance") {
+				openSettings("appearance");
+				showOnboardingSpotlight({
+					selector: ".gui-settings-content",
+					title: t("settings.onboardingCueAppearanceTitle"),
+					body: t("settings.onboardingCueAppearanceBody"),
+					autoDismissOn: "manual",
+					autoHideMs: 5000,
+				});
+			} else if (id === "provider") {
+				openSettings("providers");
+				showOnboardingSpotlight({
+					selector: ".gui-settings-content",
+					title: t("settings.onboardingCueProviderTitle"),
+					body: t("settings.onboardingCueProviderBody"),
+					autoDismissOn: "manual",
+					autoHideMs: 5500,
+				});
+			} else if (id === "voice") {
+				openSettings("voice");
+				showOnboardingSpotlight({
+					selector: ".gui-settings-content",
+					title: t("settings.onboardingCueVoiceTitle"),
+					body: t("settings.onboardingCueVoiceBody"),
+					autoDismissOn: "manual",
+					autoHideMs: 5500,
+				});
+			} else if (id === "import") setImportOpen(true);
 			else if (id === "task") viewSwapRef.current("scheduled");
 			else if (id === "board") viewSwapRef.current("board");
-			else if (id === "firstChat") startNewTask();
-			else if (id === "prboard") viewSwapRef.current("prboard");
+			else if (id === "firstChat") {
+				startNewTask();
+				showOnboardingSpotlight({
+					selector: ".gui-composer-shell, .gui-composer-wrap",
+					title: t("settings.onboardingCueFirstSendTitle"),
+					body: t("settings.onboardingCueFirstSendBody"),
+					autoDismissOn: "send",
+					celebrate: true,
+				});
+			} else if (id === "prboard") viewSwapRef.current("prboard");
 			else if (id === "bot") {
 				if (contributedDestinations.some(destination => destination.id === "bot")) {
 					selectContributedRef.current("bot");
@@ -13716,8 +13751,12 @@ function AppInner(): ReactNode {
 					pausedAt={globalPause.pausedAt}
 					onResume={() => void toggleGlobalPause()}
 				/>
+				{/* Zero-video procedural comic-poof cold-start splash (plays once per version). */}
+				<SplashCurtain />
 				{/* First-launch primer (settings footer 引导 reopens it via event). */}
 				<OnboardingOverlay rpc={rpc} providerEvent={providerEvent} slotHost={SlotComponentHost} />
+				{/* Single-step non-blocking contextual spotlight cue (first-run hand-off & GettingStarted). */}
+				<OnboardingSpotlight />
 				{/* What's-new release notes (daemon changelog.startup; settings
 				 * footer 新功能 reopens via musepi-open-announcement). */}
 				<AnnouncementOverlay rpc={rpc} />
