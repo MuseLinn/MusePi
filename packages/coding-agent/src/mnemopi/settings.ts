@@ -89,7 +89,7 @@ export const MNEMOPI_SETTING_ROWS: readonly MnemopiSettingRow[] = [
 			group: "Mnemopi",
 			label: "Embedding variant",
 			description:
-				"Local embedding model family. en = stronger English model; multilingual = cross-language model. Changing this rebuilds existing memory embeddings on next start.",
+				"Embedding model family (local ONNX or Gemini Cloud). Changing this rebuilds existing memory embeddings on next start.",
 			options: [
 				{
 					value: "en",
@@ -100,6 +100,17 @@ export const MNEMOPI_SETTING_ROWS: readonly MnemopiSettingRow[] = [
 					value: "multilingual",
 					label: "Multilingual (multilingual-e5-large)",
 					description: "intfloat/multilingual-e5-large (1024d), cross-language recall",
+				},
+				{
+					value: "gemini-2",
+					label: "Gemini Embedding 2 (Cloud)",
+					description:
+						"Google gemini-embedding-2 (1536d MRL, 100+ languages; Free tier: 1,000 req/day via GEMINI_API_KEY)",
+				},
+				{
+					value: "gemini-001",
+					label: "Gemini Embedding 001 (Cloud)",
+					description: "Google gemini-embedding-001 (1536d MRL; Free tier: 1,000 req/day via GEMINI_API_KEY)",
 				},
 			],
 			condition: whenMnemopi,
@@ -199,7 +210,7 @@ export const MNEMOPI_SETTING_ROWS: readonly MnemopiSettingRow[] = [
 			tab: "memory",
 			group: "Mnemopi",
 			label: "Mnemopi Embedding API URL",
-			description: "Optional OpenAI-compatible embedding endpoint passed to Mnemopi",
+			description: "Optional OpenAI-compatible or Gemini API base URL passed to Mnemopi",
 			condition: whenMnemopi,
 		},
 	},
@@ -211,7 +222,8 @@ export const MNEMOPI_SETTING_ROWS: readonly MnemopiSettingRow[] = [
 			tab: "memory",
 			group: "Mnemopi",
 			label: "Mnemopi Embedding API Key",
-			description: "Optional embedding API key passed to Mnemopi",
+			description:
+				"Optional embedding API key passed to Mnemopi (Gemini variants inherit Providers / GEMINI_API_KEY automatically)",
 			condition: whenMnemopi,
 		},
 	},

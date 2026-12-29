@@ -19,6 +19,17 @@ describe("loadMnemopiConfig embedding variant resolution", () => {
 		expect(embeddingModelFor({ "mnemopi.embeddingVariant": "multilingual" })).toBe("intfloat/multilingual-e5-large");
 	});
 
+	it("maps gemini-2 and gemini-001 variants to Gemini cloud embedding models", () => {
+		expect(embeddingModelFor({ "mnemopi.embeddingVariant": "gemini-2" })).toBe("gemini-embedding-2");
+		expect(embeddingModelFor({ "mnemopi.embeddingVariant": "gemini-001" })).toBe("gemini-embedding-001");
+		expect(
+			embeddingModelFor({
+				"mnemopi.embeddingVariant": "gemini-2",
+				"mnemopi.embeddingModel": "gemini-embedding-001",
+			}),
+		).toBe("gemini-embedding-001");
+	});
+
 	it("lets an explicit embeddingModel override win over the variant", () => {
 		expect(
 			embeddingModelFor({

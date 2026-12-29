@@ -469,6 +469,29 @@ async function loadMnemopiConfigWithProviders(
 	return config;
 }
 
+const GEMINI_EMBEDDING_MODEL_RE = /^(?:google\/)?gemini-embedding-[0-9a-z.-]+$/i;
+
+/**
+ * When mnemopi targets a Gemini embedding model without a user-pinned key,
+ * resolve `gemini` / `google` credentials from AuthStorage so cloud requests
+ * benefit from key rotation and 401 refresh. Returns undefined otherwise so
+ * `packages/mnemopi` can fall back to `GEMINI_API_KEY` / `GOOGLE_API_KEY` env.
+ */
+async function geminiEmbeddingKeyResolver(
+	modelRegistry: ModelRegistry,
+	sessionId: string,
+	embeddingModel: string | undefined,
+): Promise<ApiKeyResolver | undefined> {
+	if (!embeddingModel || !GEMINI_EMBEDDING_MODEL_RE.test(embeddingModel.trim())) return undefined;
+	for (const provider of ["gemini", "google"] as const) {
+		const key = await modelRegistry.getApiKeyForProvider(provider, sessionId);
+		if (key !== undefined && key !== "") {
+			return modelRegistry.resolver(provider, { sessionId });
+		}
+	}
+	return undefined;
+}
+
 /**
  * When mnemopi targets OpenRouter (its default embedding host) without a
  * user-pinned key, hand it the central {@link ApiKeyResolver} so requests pick
@@ -500,6 +523,7 @@ async function resolveMnemopiProviderOptions(
 		embeddingApiUrl: config.providerOptions.embeddingApiUrl,
 		embeddingApiKey:
 			config.providerOptions.embeddingApiKey ??
+			(await geminiEmbeddingKeyResolver(modelRegistry, sessionId, config.providerOptions.embeddingModel)) ??
 			(await openrouterKeyResolver(modelRegistry, sessionId, config.providerOptions.embeddingApiUrl)),
 		llm: false,
 	};

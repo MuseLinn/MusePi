@@ -69,7 +69,13 @@ export function loadMnemopiConfig(settings: Settings, agentDir: string, memorySc
 	// value (which could resolve an inherited property like `__proto__`); any value
 	// other than the multilingual variant falls back to the English default.
 	const variantModel =
-		embeddingVariant === "multilingual" ? "intfloat/multilingual-e5-large" : "BAAI/bge-base-en-v1.5";
+		embeddingVariant === "multilingual"
+			? "intfloat/multilingual-e5-large"
+			: embeddingVariant === "gemini-2"
+				? "gemini-embedding-2"
+				: embeddingVariant === "gemini-001"
+					? "gemini-embedding-001"
+					: "BAAI/bge-base-en-v1.5";
 	// Precedence: explicit `mnemopi.embeddingModel` setting > `MNEMOPI_EMBEDDING_MODEL`
 	// env (documented model-level override) > variant-derived default. Without the env
 	// term a variant default would silently shadow a user's configured env model.
