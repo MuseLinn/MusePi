@@ -1163,30 +1163,25 @@ export function ContextPanel({
 			handle?.removeAttribute("data-seam");
 		};
 		let frame = 0;
-		const observer = new ResizeObserver(() => schedule());
+		const unobservers: Array<() => void> = [];
 		const observed = new WeakSet<Element>();
 		const surface = panel.closest<HTMLElement>(".gui-chat-surface");
+		const observeNode = (el: Element): void => {
+			if (observed.has(el)) return;
+			observed.add(el);
+			unobservers.push(observeResize(el, schedule));
+		};
 		const observeSeamBoxes = (): void => {
-			if (!observed.has(panel)) {
-				observed.add(panel);
-				observer.observe(panel);
-			}
+			observeNode(panel);
 			if (!surface) return;
-			if (!observed.has(surface)) {
-				observed.add(surface);
-				observer.observe(surface);
-			}
-			surface.querySelectorAll<HTMLElement>(`${SCENE_CARD_SELECTOR}, ${SESSION_INFO_SEAT_SELECTOR}`).forEach(box => {
-				if (observed.has(box)) return;
-				observed.add(box);
-				observer.observe(box);
-			});
+			observeNode(surface);
+			surface.querySelectorAll<HTMLElement>(`${SCENE_CARD_SELECTOR}, ${SESSION_INFO_SEAT_SELECTOR}`).forEach(observeNode);
 		};
 		const schedule = (): void => {
-			observeSeamBoxes();
 			if (frame) return;
 			frame = requestAnimationFrame(() => {
 				frame = 0;
+				observeSeamBoxes();
 				write();
 			});
 		};
@@ -1200,10 +1195,10 @@ export function ContextPanel({
 			if (event.propertyName === "width" || event.propertyName === "transform") schedule();
 		};
 		surface?.addEventListener("transitionend", onTransitionEnd);
-		window.addEventListener("resize", schedule);
+		window.addEventListener("resize", schedule, { passive: true });
 		return () => {
 			if (frame) cancelAnimationFrame(frame);
-			observer.disconnect();
+			for (const off of unobservers) off();
 			mutations.disconnect();
 			surface?.removeEventListener("transitionend", onTransitionEnd);
 			window.removeEventListener("resize", schedule);

@@ -2588,7 +2588,7 @@ function AppInner(): ReactNode {
 			windowResizeTimer = window.setTimeout(() => {
 				windowResizeTimer = 0;
 				document.body.classList.remove("gui-window-resizing");
-			}, 160);
+			}, 240);
 		};
 		window.addEventListener("resize", onWindowResize, { passive: true });
 		window.addEventListener("blur", clearResizing);

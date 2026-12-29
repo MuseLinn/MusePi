@@ -349,12 +349,12 @@ export function installPanelMaximizeController(): () => void {
 	syncSurfaceObserver();
 
 	document.addEventListener("click", onClick, true);
-	window.addEventListener("resize", remeasureMaximized);
+	window.addEventListener("resize", scheduleRemeasure, { passive: true });
 	return () => {
 		if (resizeRaf) cancelAnimationFrame(resizeRaf);
 		surfaceObserver?.disconnect();
 		unsubscribeMax();
 		document.removeEventListener("click", onClick, true);
-		window.removeEventListener("resize", remeasureMaximized);
+		window.removeEventListener("resize", scheduleRemeasure);
 	};
 }

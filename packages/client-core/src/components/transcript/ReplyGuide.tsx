@@ -8,6 +8,7 @@
  * headings the capsule degrades to a single "back to start" pill.
  */
 
+import { observeResize } from "@musepi/client-ui-primitives/src/client/shared-resize";
 import { ArrowUp, ChevronDown } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -226,15 +227,15 @@ export function ReplyGuide({
 		const observer =
 			typeof IntersectionObserver === "function" ? new IntersectionObserver(schedule, { root: found }) : null;
 		observer?.observe(box);
-		const resizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
-		resizeObserver?.observe(found);
-		resizeObserver?.observe(box);
+		const unobserveFound = observeResize(found, schedule);
+		const unobserveBox = observeResize(box, schedule);
 		found.addEventListener("scroll", schedule, { passive: true });
-		window.addEventListener("resize", schedule);
+		window.addEventListener("resize", schedule, { passive: true });
 		return () => {
 			cancelScheduled?.();
 			observer?.disconnect();
-			resizeObserver?.disconnect();
+			unobserveFound();
+			unobserveBox();
 			found.removeEventListener("scroll", schedule);
 			window.removeEventListener("resize", schedule);
 		};
@@ -298,17 +299,17 @@ export function ReplyGuide({
 		};
 		sync();
 		scroller.addEventListener("scroll", schedule, { passive: true });
-		window.addEventListener("resize", schedule);
-		const resizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
-		resizeObserver?.observe(scroller);
-		resizeObserver?.observe(box);
-		const mutation = typeof MutationObserver === "function" ? new MutationObserver(() => sync()) : null;
+		window.addEventListener("resize", schedule, { passive: true });
+		const unobserveScroller = observeResize(scroller, schedule);
+		const unobserveBox = observeResize(box, schedule);
+		const mutation = typeof MutationObserver === "function" ? new MutationObserver(schedule) : null;
 		mutation?.observe(box, { childList: true, subtree: true, characterData: true });
 		return () => {
 			cancelAnimationFrame(raf);
 			scroller.removeEventListener("scroll", schedule);
 			window.removeEventListener("resize", schedule);
-			resizeObserver?.disconnect();
+			unobserveScroller();
+			unobserveBox();
 			mutation?.disconnect();
 		};
 	}, [visible, scroller, boxRef]);

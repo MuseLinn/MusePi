@@ -1,3 +1,4 @@
+import { observeResize } from "@musepi/client-ui-primitives/src/client/shared-resize";
 import { type ReactElement, useEffect, useRef } from "react";
 
 /** MusePi accent palette for the ~2% colored dots (kept small; the flowing
@@ -477,10 +478,15 @@ export function DotMatrixMark({
 		// bitmap keeps its old dimensions, gets stretched by CSS, and the
 		// mouse halo coordinates drift from the drawn dots. The rebuild is
 		// seeded, so the pattern itself never changes.
-		const ro = new ResizeObserver(() => {
-			resize();
-		});
-		ro.observe(canvas);
+		let resizeRaf = 0;
+		const scheduleResize = (): void => {
+			if (resizeRaf) return;
+			resizeRaf = requestAnimationFrame(() => {
+				resizeRaf = 0;
+				resize();
+			});
+		};
+		const unobserveResize = observeResize(canvas, scheduleResize);
 
 		// Hover halo + click ripples listen on WINDOW (capture) instead of
 		// the canvas: the welcome chrome above (brand logo, greeting) is
@@ -536,7 +542,7 @@ export function DotMatrixMark({
 				raf = 0;
 			}
 		};
-		window.addEventListener("resize", resize);
+		window.addEventListener("resize", scheduleResize, { passive: true });
 		window.addEventListener("mousemove", onMove, true);
 		window.addEventListener("pointerdown", onDown, true);
 		reduceMotionQuery?.addEventListener("change", syncMotion);
@@ -548,13 +554,14 @@ export function DotMatrixMark({
 		return () => {
 			disposed = true;
 			if (raf !== 0) cancelAnimationFrame(raf);
+			if (resizeRaf !== 0) cancelAnimationFrame(resizeRaf);
 			raf = 0;
 			io.disconnect();
-			ro.disconnect();
+			unobserveResize();
 			themeObserver.disconnect();
 			motionObserver.disconnect();
 			reduceMotionQuery?.removeEventListener("change", syncMotion);
-			window.removeEventListener("resize", resize);
+			window.removeEventListener("resize", scheduleResize);
 			window.removeEventListener("mousemove", onMove, true);
 			window.removeEventListener("pointerdown", onDown, true);
 		};

@@ -4734,6 +4734,7 @@ html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has
  * so the next reader does not retune a dead declaration. The drag kill-switch
  * below stays: it must outrank whichever owner is in force. */
 body.gui-resizing .gui-pane-side,
+body.gui-resizing .gui-rail,
 body.gui-resizing .gui-pane-right,
 body.gui-resizing .gui-pane-right--inner,
 body.gui-resizing .gui-composer-wrap,
@@ -4744,6 +4745,7 @@ body.gui-resizing .gui-composer-wrap:not(.gui-composer-wrap--hero) .gui-composer
 body.gui-resizing .gui-composer-wrap:not(.gui-composer-wrap--hero) .gui-composer-dock-layer,
 body.gui-resizing .gui-theme-wallpaper-column,
 body.gui-window-resizing .gui-pane-side,
+body.gui-window-resizing .gui-rail,
 body.gui-window-resizing .gui-pane-right,
 body.gui-window-resizing .gui-pane-right--inner,
 body.gui-window-resizing .gui-composer-wrap,

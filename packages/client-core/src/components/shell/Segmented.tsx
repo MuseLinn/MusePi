@@ -1,3 +1,4 @@
+import { observeResize } from "@musepi/client-ui-primitives/src/client/shared-resize";
 import type { LucideIcon } from "lucide-react";
 import {
 	type CSSProperties,
@@ -254,6 +255,7 @@ export function Segmented<T extends string>({
 		// `labelKey` is the only input that changes the measurement (labels,
 		// badges, or the icon-only switch); `options` is a fresh array each
 		// render and would re-measure forever.
+		let lastFit = 0;
 		const measure = (): void => {
 			const root = rootRef.current;
 			if (!root) return;
@@ -276,24 +278,32 @@ export function Segmented<T extends string>({
 				});
 			}
 			const fit = segmentFitWidth(boxes);
-			if (fit > 0) root.style.setProperty("--seg-min", `${fit}px`);
+			if (fit > 0 && fit !== lastFit) {
+				lastFit = fit;
+				root.style.setProperty("--seg-min", `${fit}px`);
+			}
+		};
+		let rafId = 0;
+		const schedule = (): void => {
+			if (rafId) return;
+			rafId = requestAnimationFrame(() => {
+				rafId = 0;
+				measure();
+			});
 		};
 		measure();
 		let disposed = false;
 		void document.fonts?.ready?.then(() => {
-			if (!disposed) measure();
+			if (!disposed) schedule();
 		});
-		window.addEventListener("resize", measure);
-		let observer: ResizeObserver | null = null;
+		window.addEventListener("resize", schedule, { passive: true });
 		const root = rootRef.current;
-		if (root && typeof ResizeObserver !== "undefined") {
-			observer = new ResizeObserver(() => measure());
-			observer.observe(root);
-		}
+		const unobserveResize = root ? observeResize(root, schedule) : () => {};
 		return () => {
 			disposed = true;
-			window.removeEventListener("resize", measure);
-			observer?.disconnect();
+			if (rafId) cancelAnimationFrame(rafId);
+			window.removeEventListener("resize", schedule);
+			unobserveResize();
 		};
 	}, [labelKey]);
 

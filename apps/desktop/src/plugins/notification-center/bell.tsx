@@ -1,4 +1,5 @@
 import { playAttentionBounce, type RpcClient, SearchField, SlidingNumber, t, useLocale } from "@musepi/client-core";
+import { observeResize } from "@musepi/client-ui-primitives/src/client/shared-resize";
 import {
 	disintegrateAllNotificationCards,
 	disintegrateNotificationCards,
@@ -154,7 +155,11 @@ function NotificationCenterBell({ rpc }: { rpc?: RpcClient | null } = {}): React
 	useEffect(() => {
 		const trigger = triggerRef.current;
 		if (!trigger || typeof window === "undefined") return;
+		let lastRight = "";
+		let lastY = "";
+		let rafId = 0;
 		const publish = (): void => {
+			rafId = 0;
 			const rect = trigger.getBoundingClientRect();
 			// The settings shell owns the chat column and keeps the header mounted
 			// with `display: none`, so this box reads 0x0 there and the derived
@@ -163,22 +168,30 @@ function NotificationCenterBell({ rpc }: { rpc?: RpcClient | null } = {}): React
 			// where it sits, so keep the last real numbers instead of dropping
 			// them (the settings bell instance publishes its own while open).
 			if (rect.width <= 0 || rect.height <= 0) return;
-			const inset = Math.max(0, window.innerWidth - rect.right);
-			document.documentElement.style.setProperty("--gui-notification-anchor-right", `${inset}px`);
+			const nextRight = `${Math.round(Math.max(0, window.innerWidth - rect.right))}px`;
+			const nextY = `${Math.round(rect.top + rect.height / 2)}px`;
+			if (nextRight !== lastRight) {
+				lastRight = nextRight;
+				document.documentElement.style.setProperty("--gui-notification-anchor-right", nextRight);
+			}
 			// The bell's centre, in viewport coordinates: a dismissing card flies
 			// HERE. Both halves are published together and stay one source.
-			document.documentElement.style.setProperty(
-				"--gui-notification-anchor-y",
-				`${Math.round(rect.top + rect.height / 2)}px`,
-			);
+			if (nextY !== lastY) {
+				lastY = nextY;
+				document.documentElement.style.setProperty("--gui-notification-anchor-y", nextY);
+			}
+		};
+		const schedule = (): void => {
+			if (rafId) return;
+			rafId = requestAnimationFrame(publish);
 		};
 		publish();
-		window.addEventListener("resize", publish);
-		const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(publish);
-		observer?.observe(trigger);
+		window.addEventListener("resize", schedule, { passive: true });
+		const unobserveResize = observeResize(trigger, schedule);
 		return () => {
-			window.removeEventListener("resize", publish);
-			observer?.disconnect();
+			if (rafId) cancelAnimationFrame(rafId);
+			window.removeEventListener("resize", schedule);
+			unobserveResize();
 			document.documentElement.style.removeProperty("--gui-notification-anchor-right");
 			document.documentElement.style.removeProperty("--gui-notification-anchor-y");
 		};
