@@ -29,6 +29,7 @@ import {
 import { cssColorToHex } from "./lib/color";
 import { ensureLiquidGlass } from "./lib/liquid-glass";
 import { installNativePrefBridge, pushAccentPalette, syncNativePrefs } from "./lib/native-prefs";
+import { initPointerLightAutoBind } from "./lib/pointer-light-bus";
 import { setupShareTargetHandler } from "./lib/share-target";
 import { applyTextScale } from "./lib/text-scale";
 import { getActiveThemeSurfacePalette } from "./lib/theme";
@@ -368,6 +369,7 @@ if (typeof window !== "undefined" && window.matchMedia?.("(hover: hover) and (po
 	window.addEventListener("pointerover", armOnFinePointer, { passive: true });
 }
 ensureLiquidGlass({ frostOnly: true });
+initPointerLightAutoBind();
 const root = document.getElementById("root");
 if (!root) throw new Error("missing #root element");
 createRoot(root).render(<Root />);

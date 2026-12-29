@@ -89,6 +89,10 @@ export const DEFAULT_AUTO_POINTER_LIGHT_SELECTOR = [
 	".gui-btw-card",
 	".gui-suggest-chip",
 	".gui-agent-island-body",
+	// Mobile touch surfaces sharing the same optical bus.
+	".sh-connect-method",
+	".sh-approval",
+	".sh-mobile-island .gui-agent-island",
 ].join(", ");
 
 class PointerLightBus {
@@ -101,6 +105,7 @@ class PointerLightBus {
 	#pointerX = -9999;
 	#pointerY = -9999;
 	#rafId = 0;
+	#touchDecayTimer: ReturnType<typeof setTimeout> | null = null;
 	#bound = false;
 	#blurred = false;
 
@@ -234,6 +239,9 @@ class PointerLightBus {
 		if (this.#bound || typeof window === "undefined") return;
 		this.#bound = true;
 		window.addEventListener("pointermove", this.#onPointerMove, { passive: true });
+		window.addEventListener("pointerdown", this.#onPointerDown, { passive: true });
+		window.addEventListener("pointerup", this.#onPointerUpOrCancel, { passive: true });
+		window.addEventListener("pointercancel", this.#onPointerUpOrCancel, { passive: true });
 		window.addEventListener("contextmenu", this.#onContextMenu, { passive: true, capture: true });
 		window.addEventListener("pointerleave", this.#onPointerLeave, { passive: true });
 		window.addEventListener("scroll", this.#onInvalidateAll, { capture: true, passive: true });
@@ -251,6 +259,10 @@ class PointerLightBus {
 			cancelAnimationFrame(this.#rafId);
 			this.#rafId = 0;
 		}
+		if (this.#touchDecayTimer !== null) {
+			clearTimeout(this.#touchDecayTimer);
+			this.#touchDecayTimer = null;
+		}
 		this.#pointerX = -9999;
 		this.#pointerY = -9999;
 		this.#resizeObserver?.disconnect();
@@ -259,6 +271,9 @@ class PointerLightBus {
 		if (!this.#bound || typeof window === "undefined") return;
 		this.#bound = false;
 		window.removeEventListener("pointermove", this.#onPointerMove);
+		window.removeEventListener("pointerdown", this.#onPointerDown);
+		window.removeEventListener("pointerup", this.#onPointerUpOrCancel);
+		window.removeEventListener("pointercancel", this.#onPointerUpOrCancel);
 		window.removeEventListener("contextmenu", this.#onContextMenu, { capture: true });
 		window.removeEventListener("pointerleave", this.#onPointerLeave);
 		window.removeEventListener("scroll", this.#onInvalidateAll, true);
@@ -299,6 +314,10 @@ class PointerLightBus {
 	};
 
 	#resetAll(): void {
+		if (this.#touchDecayTimer !== null) {
+			clearTimeout(this.#touchDecayTimer);
+			this.#touchDecayTimer = null;
+		}
 		this.#pointerX = -9999;
 		this.#pointerY = -9999;
 		for (const entry of this.#entries) {
@@ -324,6 +343,26 @@ class PointerLightBus {
 		this.#pointerX = event.clientX;
 		this.#pointerY = event.clientY;
 		this.#schedule();
+	};
+
+	#onPointerDown = (event: PointerEvent): void => {
+		if (this.#blurred || document.hidden || motionDisabled() || this.#isResizing()) return;
+		if (this.#touchDecayTimer !== null) {
+			clearTimeout(this.#touchDecayTimer);
+			this.#touchDecayTimer = null;
+		}
+		this.#pointerX = event.clientX;
+		this.#pointerY = event.clientY;
+		this.#schedule();
+	};
+
+	#onPointerUpOrCancel = (event: PointerEvent): void => {
+		if (event.pointerType !== "touch") return;
+		if (this.#touchDecayTimer !== null) clearTimeout(this.#touchDecayTimer);
+		this.#touchDecayTimer = setTimeout(() => {
+			this.#touchDecayTimer = null;
+			this.#resetAll();
+		}, 220);
 	};
 
 	#onContextMenu = (event: MouseEvent): void => {

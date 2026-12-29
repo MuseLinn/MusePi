@@ -3455,6 +3455,25 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	}
 }
 
+/* Touch-contact spotlight radiating from the finger origin (--press-x / --press-y). */
+.sh-connect-method[data-pressable]:active:not(:disabled) {
+	background-image: radial-gradient(
+		120px circle at var(--press-x, 50%) var(--press-y, 50%),
+		color-mix(in oklab, var(--fg) 10%, transparent),
+		transparent 72%
+	);
+}
+
+.gui-motion-off .sh-connect-method[data-pressable]:active:not(:disabled) {
+	background-image: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sh-connect-method[data-pressable]:active:not(:disabled) {
+		background-image: none;
+	}
+}
+
 .sh-connect-method--scan {
 	background: linear-gradient(
 		135deg,

@@ -1,5 +1,14 @@
-import { describe, expect, test } from "bun:test";
-import { computePointerLight } from "./pointer-light-bus";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { computePointerLight, registerPointerLightSurface } from "./pointer-light-bus";
+
+beforeAll(() => {
+	GlobalRegistrator.register();
+});
+
+afterAll(() => {
+	GlobalRegistrator.unregister();
+});
 
 describe("pointer-light-bus", () => {
 	const rect = { left: 100, top: 100, width: 200, height: 100 };
@@ -22,5 +31,39 @@ describe("pointer-light-bus", () => {
 		const far = computePointerLight(600, 150, rect, 160, 0.2);
 		expect(far.inside).toBe(false);
 		expect(far.edgeAlpha).toBe(0);
+	});
+
+	test("lights surface on touch pointerdown and decays back to resting state after pointerup", async () => {
+		const card = document.createElement("div");
+		card.getBoundingClientRect = () =>
+			({
+				left: 100,
+				top: 100,
+				width: 200,
+				height: 100,
+				right: 300,
+				bottom: 200,
+				x: 100,
+				y: 100,
+				toJSON() {},
+			}) as DOMRect;
+		document.body.appendChild(card);
+		const dispose = registerPointerLightSurface(card, { glowSize: 160, nearDistance: 160, restingOpacity: 0 });
+		try {
+			window.dispatchEvent(new PointerEvent("pointerdown", { clientX: 150, clientY: 140, pointerType: "touch" }));
+			await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
+			expect(card.style.getPropertyValue("--gui-ptr-strength")).toBe("1");
+			expect(card.style.getPropertyValue("--gui-ptr-edge-a")).toBe("1");
+			expect(card.style.getPropertyValue("--gui-ptr-x")).toBe("50px");
+			expect(card.style.getPropertyValue("--gui-ptr-y")).toBe("40px");
+
+			window.dispatchEvent(new PointerEvent("pointerup", { pointerType: "touch" }));
+			await new Promise(resolve => setTimeout(resolve, 260));
+			expect(card.style.getPropertyValue("--gui-ptr-strength")).toBe("0");
+			expect(card.style.getPropertyValue("--gui-ptr-edge-a")).toBe("0");
+		} finally {
+			dispose();
+			card.remove();
+		}
 	});
 });

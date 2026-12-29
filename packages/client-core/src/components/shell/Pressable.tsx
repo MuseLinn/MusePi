@@ -1,3 +1,4 @@
+import { motionDisabled } from "@musepi/client-motion";
 import type { ReactNode } from "react";
 import { hapticSemantic } from "../../lib/haptics";
 
@@ -49,6 +50,14 @@ export function pressableProps({
 		[PRESSABLE_ATTR]: tone,
 		onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
 			if (!disabled) hapticSemantic("tap");
+			if (!disabled && !motionDisabled()) {
+				const el = event.currentTarget;
+				const rect = el.getBoundingClientRect();
+				if (rect.width > 0 && rect.height > 0) {
+					el.style.setProperty("--press-x", `${Math.round(event.clientX - rect.left)}px`);
+					el.style.setProperty("--press-y", `${Math.round(event.clientY - rect.top)}px`);
+				}
+			}
 			onPointerDown?.(event);
 		},
 	};
