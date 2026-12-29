@@ -310,6 +310,16 @@ export async function listPluginManagementPackages(
 	for (const bundle of orderedBundles) {
 		const existing = rows.get(bundle.name);
 		const marketplace = marketplaceByName.get(bundle.name);
+		const bundleDeclared =
+			existing?.declared ??
+			(bundle.path
+				? await readCachedDeclared({
+						name: bundle.name,
+						version: bundle.version || existing?.version || "",
+						path: bundle.path,
+						enabled: bundle.selected,
+					})
+				: undefined);
 		rows.set(bundle.name, {
 			name: bundle.name,
 			version: bundle.version || existing?.version || "",
@@ -325,6 +335,7 @@ export async function listPluginManagementPackages(
 			management: "bundle",
 			track: "cordis",
 			readable: bundle.readable,
+			...(bundleDeclared ? { declared: bundleDeclared } : {}),
 			// A selected bundle is removable by deselecting it; an installed but
 			// unselected one by uninstalling the package. A selected name with
 			// neither files nor a package still has a removal (deselect).

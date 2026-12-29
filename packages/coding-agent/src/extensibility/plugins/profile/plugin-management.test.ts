@@ -134,6 +134,26 @@ describe("plugin management inventory", () => {
 			["@demo/bundle-string", undefined],
 		]);
 	});
+
+	it("preserves static declared inventory on Cordis bundle rows", async () => {
+		const bundleDir = path.join(profileDir, "node_modules", "@demo", "rich-bundle");
+		write(path.join(bundleDir, "package.json"), packageJson("@demo/rich-bundle", true));
+		write(path.join(bundleDir, "cordis.patch.yml"), "[]\n");
+		write(
+			path.join(bundleDir, "skills", "inspect", "SKILL.md"),
+			"---\nname: inspect\ndescription: Inspect bundle skill\n---\n\n# Inspect\n",
+		);
+		write(
+			path.join(profileDir, "package.json"),
+			JSON.stringify({ musepi: { profile: { bundles: ["@demo/rich-bundle"] } } }),
+		);
+
+		const rows = await listPluginManagementPackages(cwd, home, "desktop");
+		const row = rows.find(r => r.name === "@demo/rich-bundle");
+		expect(row?.management).toBe("bundle");
+		expect(row?.declared?.items.skills).toEqual(["inspect"]);
+		expect(row?.declared?.skillDetails?.[0]?.description).toBe("Inspect bundle skill");
+	});
 });
 
 describe("merged two-track plugin list", () => {

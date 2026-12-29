@@ -31,10 +31,35 @@ export interface PluginStaticRuleSummary {
 	readonly name: string;
 	readonly description?: string;
 	readonly tokens?: number;
+	readonly filePath?: string;
+}
+
+export interface PluginStaticAgentSummary {
+	readonly name: string;
+	readonly description?: string;
+	readonly filePath?: string;
+}
+
+export interface PluginStaticHookSummary {
+	readonly name: string;
+	readonly event?: string;
+	readonly matcher?: string;
+	readonly command?: string;
+	readonly timeout?: number;
+	readonly filePath?: string;
+	readonly rawDefinition?: string;
+}
+
+export interface PluginStaticMcpSummary {
+	readonly name: string;
+	readonly transport?: "stdio" | "http" | "sse";
+	readonly command?: string;
+	readonly url?: string;
 }
 
 export interface PluginStaticMetadata {
 	readonly author?: string;
+	readonly authorUrl?: string;
 	readonly license?: string;
 	readonly homepage?: string;
 	readonly repository?: string;
@@ -80,6 +105,9 @@ export interface PluginStaticInventory {
 	readonly skillDetails?: readonly PluginStaticSkillSummary[];
 	readonly commandDetails?: readonly PluginStaticCommandSummary[];
 	readonly ruleDetails?: readonly PluginStaticRuleSummary[];
+	readonly agentDetails?: readonly PluginStaticAgentSummary[];
+	readonly hookDetails?: readonly PluginStaticHookSummary[];
+	readonly mcpDetails?: readonly PluginStaticMcpSummary[];
 	readonly metadata?: PluginStaticMetadata;
 }
 

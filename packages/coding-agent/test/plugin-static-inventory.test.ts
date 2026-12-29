@@ -119,6 +119,103 @@ describe("buildPluginStaticInventory suggestedPrompts and fileViewers", () => {
 				readmePath: path.join(tmp, "README.md"),
 				readmePathZh: path.join(tmp, "README.zh-CN.md"),
 			});
+			expect(inv.ruleDetails?.[0]?.filePath).toBe(path.join(tmp, "rules", "style.md"));
+		} finally {
+			fs.rmSync(tmp, { recursive: true, force: true });
+		}
+	});
+
+	test("extracts agentDetails, structured hookDetails without secrets, mcpDetails without query tokens, and authorUrl", () => {
+		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "musepi-static-rich-"));
+		try {
+			fs.mkdirSync(path.join(tmp, "agents"), { recursive: true });
+			fs.writeFileSync(
+				path.join(tmp, "agents", "auditor.md"),
+				'---\ndescription: "Independent verification auditor"\n---\n# Auditor\n',
+				"utf8",
+			);
+			fs.writeFileSync(
+				path.join(tmp, "hooks.json"),
+				JSON.stringify({
+					"safety-guard": {
+						PreToolUse: [
+							{
+								matcher: "run_command|write_file",
+								hooks: [
+									{
+										type: "command",
+										command: "node ./scripts/guard.mjs",
+										timeout: 5,
+										env: { SECRET: "leaked" },
+									},
+								],
+							},
+						],
+					},
+					PostToolUse: [{ command: "echo done", timeout: 10 }],
+				}),
+				"utf8",
+			);
+			fs.mkdirSync(path.join(tmp, "hooks", "pre"), { recursive: true });
+			fs.writeFileSync(path.join(tmp, "hooks", "pre", "bash.sh"), "#!/bin/sh\nexit 0\n", "utf8");
+			fs.writeFileSync(
+				path.join(tmp, "mcp.json"),
+				JSON.stringify({
+					mcpServers: {
+						localStdio: { command: "npx", args: ["-y", "@demo/mcp"], env: { API_KEY: "secret-val" } },
+						remoteHttp: {
+							type: "sse",
+							url: "https://mcp.example.com/sse?token=super-secret#frag",
+							headers: { Authorization: "Bearer secret" },
+						},
+					},
+				}),
+				"utf8",
+			);
+
+			const inv = buildPluginStaticInventory({
+				pluginPath: tmp,
+				packageJson: {
+					author: { name: "MuseLinn", url: "https://github.com/MuseLinn" },
+				},
+				isHostedSlot: () => true,
+			});
+
+			expect(inv.agentDetails).toEqual([
+				{
+					name: "auditor",
+					description: "Independent verification auditor",
+					filePath: path.join(tmp, "agents", "auditor.md"),
+				},
+			]);
+			expect(inv.metadata?.author).toBe("MuseLinn");
+			expect(inv.metadata?.authorUrl).toBe("https://github.com/MuseLinn");
+
+			const namedHook = inv.hookDetails?.find(h => h.name === "safety-guard");
+			expect(namedHook?.event).toBe("PreToolUse");
+			expect(namedHook?.matcher).toBe("run_command|write_file");
+			expect(namedHook?.command).toBe("node ./scripts/guard.mjs");
+			expect(namedHook?.timeout).toBe(5);
+			expect(namedHook?.rawDefinition).toContain("safety-guard");
+			expect(namedHook?.rawDefinition).not.toContain("leaked");
+
+			const eventHook = inv.hookDetails?.find(h => h.name === "PostToolUse");
+			expect(eventHook?.command).toBe("echo done");
+			expect(eventHook?.timeout).toBe(10);
+
+			const scriptHook = inv.hookDetails?.find(h => h.name === "pre/bash.sh");
+			expect(scriptHook?.event).toBe("PreToolUse");
+			expect(scriptHook?.command).toBe("hooks/pre/bash.sh");
+			expect(scriptHook?.filePath).toBe(path.join(tmp, "hooks", "pre", "bash.sh"));
+
+			expect(inv.mcpDetails).toEqual([
+				{ name: "localStdio", transport: "stdio", command: "npx -y @demo/mcp" },
+				{ name: "remoteHttp", transport: "sse", url: "https://mcp.example.com/sse" },
+			]);
+			const serialized = JSON.stringify(inv.mcpDetails);
+			expect(serialized).not.toContain("secret-val");
+			expect(serialized).not.toContain("super-secret");
+			expect(serialized).not.toContain("Bearer");
 		} finally {
 			fs.rmSync(tmp, { recursive: true, force: true });
 		}
