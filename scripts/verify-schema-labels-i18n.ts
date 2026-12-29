@@ -91,6 +91,31 @@ interface StringSite {
 const VERBATIM_GROUPS = new Set(["Bash", "Fireworks", "Git", "GitHub", "LSP", "Hindsight", "Mnemopi"]);
 
 /**
+ * Option and preset labels that stay verbatim in every locale: model-role
+ * tokens, vendor/brand names, and voice/model proper nouns. Only applies to
+ * labels inside `options` or `presets` arrays — never setting titles or prose.
+ */
+const VERBATIM_OPTION_LABELS = new Set([
+	"@smol",
+	"@tiny",
+	"@task",
+	"Groq",
+	"Google",
+	"Bing",
+	"DuckDuckGo",
+	"Flash",
+	"Flash Lite",
+	"Kore",
+	"Puck",
+	"Charon",
+	"Fenrir",
+	"Aoede",
+	"Leda",
+	"Orus",
+	"Zephyr",
+]);
+
+/**
  * Modules that declare `ui.group` outside the core schema. A section heading
  * is rendered through `t()` wherever it is declared, so these join the scan —
  * otherwise a plugin lane ships an English heading with no gate noticing.
@@ -197,7 +222,9 @@ function collectSites(): StringSite[] {
 			// `options`; otherwise its label/description belong to the setting
 			// itself. Matching any ancestor named "ui" misclassified every option
 			// nested under ui.options as a plain setting label.
-			const option = ownerName(path) === "options";
+			const owner = ownerName(path);
+			const option = owner === "options";
+			const preset = owner === "presets";
 			const key = settingKey(path);
 			for (const prop of node.properties) {
 				if (prop.type !== "ObjectProperty" || !prop.key) continue;
@@ -206,6 +233,7 @@ function collectSites(): StringSite[] {
 				if (name !== "label" && name !== "description") continue;
 				const text = literal(prop.value);
 				if (text === null || text.length === 0) continue;
+				if ((option || preset) && name === "label" && VERBATIM_OPTION_LABELS.has(text)) continue;
 				const kind: StringSite["kind"] = option
 					? name === "label"
 						? "option-label"

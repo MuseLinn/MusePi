@@ -71,8 +71,10 @@ describe("bot sections through the real host and BotService", () => {
 		// created at the end and the bot's identity is untouched by the grouping.
 		const created = await run(createCreateBotTool(chief), { name: "Coder", section: "Engineering" });
 		expect(created.ok).toBe(true);
-		expect(readBot("coder", agentDir)?.name).toBe("Coder");
-		const expectedOne = [{ id: "engineering", name: "Engineering", botIds: ["coder"] }];
+		const coderId = (created.bot as { botId: string }).botId;
+		expect(coderId).toMatch(/^bot-/);
+		expect(readBot(coderId, agentDir)?.name).toBe("Coder");
+		const expectedOne = [{ id: "engineering", name: "Engineering", botIds: [coderId] }];
 		expect(readBotSections(agentDir)).toEqual(expectedOne);
 		// UI read path (bot.sections RPC → BotService.sections) reads the same
 		// on-disk document; a fresh instance proves it was persisted, not cached.
@@ -82,13 +84,13 @@ describe("bot sections through the real host and BotService", () => {
 
 		const listed = await run(createListBotsTool(chief), {});
 		expect(listed.sections).toEqual(expectedOne);
-		expect((listed.bots as Array<{ id: string }>).map(bot => bot.id)).toContain("coder");
+		expect((listed.bots as Array<{ id: string }>).map(bot => bot.id)).toContain(coderId);
 
 		// Moving an existing bot into the section appends it; identity file
 		// fields stay what they were.
 		const moved = await run(createUpdateBotTool(chief), { bot: "Writer", section: "Engineering" });
 		expect(moved.ok).toBe(true);
-		const expectedTwo = [{ id: "engineering", name: "Engineering", botIds: ["coder", "writer"] }];
+		const expectedTwo = [{ id: "engineering", name: "Engineering", botIds: [coderId, "writer"] }];
 		expect(service.sections()).toEqual(expectedTwo);
 		expect(readBot("writer", agentDir)).toMatchObject({ id: "writer", name: "Writer" });
 		expect(changes.length).toBeGreaterThanOrEqual(2);
@@ -102,7 +104,7 @@ describe("bot sections through the real host and BotService", () => {
 		// non-empty) section; repeating it is a stable no-op.
 		const ungrouped = await run(createUpdateBotTool(chief), { bot: "Writer", section: "" });
 		expect(ungrouped.ok).toBe(true);
-		const expectedThree = [{ id: "engineering", name: "Engineering", botIds: ["coder"] }];
+		const expectedThree = [{ id: "engineering", name: "Engineering", botIds: [coderId] }];
 		expect(service.sections()).toEqual(expectedThree);
 		const again = await run(createUpdateBotTool(chief), { bot: "Writer", section: "" });
 		expect(again.ok).toBe(true);
@@ -112,7 +114,9 @@ describe("bot sections through the real host and BotService", () => {
 	it("a UI write through bot.sectionsSave is what list_bots reports and update_bot moves within", async () => {
 		const { host, agentDir, service } = await hostForTest();
 		const chief = host.botMcpToolHandles("chief").team;
-		expect((await run(createCreateBotTool(chief), { name: "Coder" })).ok).toBe(true);
+		const createdCoder = await run(createCreateBotTool(chief), { name: "Coder" });
+		expect(createdCoder.ok).toBe(true);
+		const coderId = (createdCoder.bot as { botId: string }).botId;
 
 		// The user's bot-lane panel saves the whole document (rename, order,
 		// memberships; an id-less row gets a slug id). Do that through the exact
@@ -136,7 +140,7 @@ describe("bot sections through the real host and BotService", () => {
 		const moved = await run(createUpdateBotTool(chief), { bot: "Coder", section: "Engineering" });
 		expect(moved.ok).toBe(true);
 		expect(service.sections()).toEqual([
-			{ id: "engineering", name: "Engineering", botIds: ["writer", "coder"] },
+			{ id: "engineering", name: "Engineering", botIds: ["writer", coderId] },
 			{ id: "empty", name: "Empty", botIds: [] },
 		]);
 		// Moving into the empty section by its ID works and leaves Engineering
@@ -145,7 +149,7 @@ describe("bot sections through the real host and BotService", () => {
 		expect(movedToId.ok).toBe(true);
 		expect(service.sections()).toEqual([
 			{ id: "engineering", name: "Engineering", botIds: ["writer"] },
-			{ id: "empty", name: "Empty", botIds: ["coder"] },
+			{ id: "empty", name: "Empty", botIds: [coderId] },
 		]);
 		const listedAfter = await run(createListBotsTool(chief), {});
 		expect(listedAfter.sections).toEqual(service.sections());
@@ -155,7 +159,8 @@ describe("bot sections through the real host and BotService", () => {
 		// tool-created new section gets the same slug id the RPC would mint.
 		const created = await run(createCreateBotTool(chief), { name: "Designer", section: "New Team" });
 		expect(created.ok).toBe(true);
-		expect(service.sections().at(-1)).toEqual({ id: "new-team", name: "New Team", botIds: ["designer"] });
+		const designerId = (created.bot as { botId: string }).botId;
+		expect(service.sections().at(-1)).toEqual({ id: "new-team", name: "New Team", botIds: [designerId] });
 		const renamed = service.sectionsSave({
 			sections: service
 				.sections()
@@ -173,9 +178,11 @@ describe("bot sections through the real host and BotService", () => {
 		const chief = host.botMcpToolHandles("chief").team;
 		const writer = host.botMcpToolHandles("writer").team;
 
-		expect((await run(createCreateBotTool(chief), { name: "Coder", section: "Engineering" })).ok).toBe(true);
+		const createdCoder = await run(createCreateBotTool(chief), { name: "Coder", section: "Engineering" });
+		expect(createdCoder.ok).toBe(true);
+		const coderId = (createdCoder.bot as { botId: string }).botId;
 		const baseline = service.sections();
-		expect(baseline).toEqual([{ id: "engineering", name: "Engineering", botIds: ["coder"] }]);
+		expect(baseline).toEqual([{ id: "engineering", name: "Engineering", botIds: [coderId] }]);
 
 		// Tool layer: writer is redirected to the main bot, nothing written.
 		const refusedCreate = await run(createCreateBotTool(writer), { name: "Rogue", section: "Other" });
@@ -187,7 +194,7 @@ describe("bot sections through the real host and BotService", () => {
 
 		// Host boundary (what MCP/other callers use) re-checks main on the
 		// stored identity for both write entry points: a direct call refuses too.
-		const directUpdate = await writer.updateBot({ botId: "coder", section: "Other" });
+		const directUpdate = await writer.updateBot({ botId: coderId, section: "Other" });
 		expect("error" in directUpdate && directUpdate.error).toContain("only the main bot");
 		const directCreate = await writer.createBot({ name: "Rogue", section: "Other" });
 		expect("error" in directCreate && directCreate.error).toContain("only the main bot");

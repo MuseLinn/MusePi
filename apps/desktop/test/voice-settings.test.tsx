@@ -482,7 +482,7 @@ describe("voice settings schema", () => {
 		const readAloudTab = [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(button =>
 			button.textContent?.includes("语音朗读"),
 		);
-		expect(readAloudTab).toBeDefined();
+		expect(readAloudTab !== undefined).toBe(true);
 		act(() => readAloudTab?.click());
 		await act(async () => {
 			await new Promise(resolve => setTimeout(resolve, 20));
@@ -543,19 +543,19 @@ describe("voice settings schema", () => {
 		const readAloudTab = [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(button =>
 			button.textContent?.includes("语音朗读"),
 		);
-		expect(readAloudTab).toBeDefined();
+		expect(readAloudTab !== undefined).toBe(true);
 		act(() => readAloudTab?.click());
 		await act(async () => {
 			await new Promise(resolve => setTimeout(resolve, 20));
 		});
-		expect(host.querySelector('[data-setting-key="tts.autoRead"]')).not.toBeNull();
+		expect(host.querySelector('[data-setting-key="tts.autoRead"]') !== null).toBe(true);
 		const readModeCollapse = host
 			.querySelector('[data-setting-key="tts.readMode"]')
 			?.closest<HTMLElement>(".gui-collapse");
 		expect(readModeCollapse?.getAttribute("aria-hidden")).toBe("true");
 
 		const autoReadSwitch = host.querySelector<HTMLButtonElement>('[data-setting-key="tts.autoRead"] [role="switch"]');
-		expect(autoReadSwitch).not.toBeNull();
+		expect(autoReadSwitch !== null).toBe(true);
 		await act(async () => {
 			autoReadSwitch?.click();
 			await new Promise(resolve => setTimeout(resolve, 20));

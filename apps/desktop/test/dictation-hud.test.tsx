@@ -31,7 +31,7 @@ describe("global dictation HUD", () => {
 		);
 		expect(detail()?.textContent).toContain(transcript);
 		expect(host.querySelector(".hud-title")?.textContent).not.toContain(transcript);
-		expect(host.querySelector(".hud-spinner")).not.toBeNull();
+		expect(host.querySelector(".hud-spinner") !== null).toBe(true);
 		await act(async () => root.unmount());
 		host.remove();
 	});
@@ -49,7 +49,7 @@ describe("global dictation HUD", () => {
 					}),
 				),
 			);
-			expect(host.querySelector(".gui-dotlevel")).not.toBeNull();
+			expect(host.querySelector(".gui-dotlevel") !== null).toBe(true);
 			expect(host.querySelector(".hud-model")?.textContent).toBe("sensevoice");
 			expect(host.querySelector(".hud-time")?.textContent).toBe("4s");
 			expect(host.querySelector(".hud-sub")?.textContent?.replace(/\u00a0/g, " ")).toBe("松开快捷键结束，Esc 取消");

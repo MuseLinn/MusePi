@@ -194,10 +194,9 @@ export function InstanceManagerDialog({
 
 	const revokeInboundDevice = async (dev: { id: string; name?: string; revoked?: boolean }): Promise<void> => {
 		if (!rpc || revokingId || dev.revoked) return;
-		const accepted = await confirm({
-			title: t("settings.revokeDeviceAction"),
-			message: dev.name || dev.id,
-			danger: true,
+		const accepted = await confirm(t("settings.revokeDeviceAction"), t("settings.revokeDeviceAction"), {
+			body: dev.name || dev.id,
+			destructive: true,
 		});
 		if (!accepted) return;
 		setRevokingId(dev.id);

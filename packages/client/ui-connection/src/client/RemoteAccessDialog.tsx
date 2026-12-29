@@ -447,10 +447,9 @@ export function RemoteAccessDialog({
 
 	const revokeGatewayGrant = async (grant: GatewayGrantRow): Promise<void> => {
 		if (!rpc || grantBusy || grant.revoked) return;
-		const accepted = await confirm({
-			title: t("settings.revokeDeviceAction"),
-			message: `${grant.name} (${grant.scope})`,
-			danger: true,
+		const accepted = await confirm(t("settings.revokeDeviceAction"), t("settings.revokeDeviceAction"), {
+			body: `${grant.name} (${grant.scope})`,
+			destructive: true,
 		});
 		if (!accepted) return;
 		setGrantBusy(true);
@@ -1671,7 +1670,7 @@ export function RemoteAccessDialog({
 												onClick={() => void copyGrantToken()}
 											>
 												<Icon name={copiedGrantToken ? "check" : "file-copy"} className="h-3 w-3" />
-												<span>{copiedGrantToken ? t("settings.copied") : t("general.copy")}</span>
+												<span>{copiedGrantToken ? t("settings.copied") : t("settings.copy")}</span>
 											</button>
 										</div>
 									) : null}
