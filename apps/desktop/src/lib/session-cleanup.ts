@@ -58,18 +58,27 @@ export async function cleanupCandidates(
 		.map(s => ({ id: s.id }));
 }
 
-/** Archive (session.close → history snapshot) or delete each candidate. */
+/** Archive (session.close + in-place zstd compression) or delete each
+ *  candidate (session.delete + orphan blob/WAL sweep). */
 export async function runCleanupOnce(
 	rpc: RpcClient,
 	ids: Array<string | CleanupCandidate>,
 	action: "archive" | "delete",
 ): Promise<void> {
+	const resolvedIds: string[] = [];
 	for (const entry of ids) {
 		const id = typeof entry === "string" ? entry : entry.id;
 		try {
 			await rpc.request(action === "archive" ? "session.close" : "session.delete", { sessionId: id });
+			resolvedIds.push(id);
 		} catch {
 			// keep going — one failing session must not block the rest
 		}
+	}
+	if (resolvedIds.length === 0) return;
+	if (action === "archive") {
+		await rpc.request("session.compress", { sessionIds: resolvedIds }).catch(() => null);
+	} else {
+		await rpc.request("storage.gc", { apply: true, blobs: true, wal: true }).catch(() => null);
 	}
 }

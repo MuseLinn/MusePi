@@ -6,6 +6,7 @@ import { Switch } from "@musepi/client-ui-settings-form";
 import { hitText } from "@musepi/client-ui-settings-form/src/client/shared";
 import type { ReactNode } from "react";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { SessionStorageSection } from "../../components/SessionStorageSection";
 import {
 	CLEANUP_ACTION_KEY,
 	CLEANUP_DAYS_KEY,
@@ -1122,6 +1123,8 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 					</Button>
 				</div>
 			</div>
+
+			<SessionStorageSection rpc={rpc ?? null} />
 		</>
 	);
 }

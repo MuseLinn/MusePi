@@ -251,10 +251,20 @@ fork 后的 blob 影响：
 
 这两套系统仅有间接交集：两者都减少 session JSONL 膨胀，但它们的身份、生命周期和检索路径不同。
 
+## 冷压缩、spill 过期清理与 fork 硬链接
+
+- **透明 Zstandard 压缩（`session-compression.ts`）**：空闲会话转录（`.jsonl` → `.jsonl.zst`）与不可变产物（`.log` → `.log.zst`、`.md` → `.md.zst`）通过 Bun 原生 Zstandard 就地压缩，并保持原始 `atime`/`mtime` 不变。`FileSessionStorage`、`session-loader`、`session-listing`、`subagent-transcripts`、`packages/stats` 与内部 URL 处理器均透明读取 `.zst`；追加写入、标题槽位改写及需要文件路径的 `artifact://` 调用会在需要时原子物化回明文文件。
+- **Blob 引用安全**：`gc-cli.ts` 的 `collectReferencedBlobHashes` 同时扫描 `.jsonl`、`.jsonl.zst`、`.jsonl.gz` 与 `.bak` 文件，避免冷压缩会话引用的媒体块被误判为孤立块删除。
+- **工具 spill 独立 TTL（`--spills`）**：数字编号的工具溢写日志（`<id>.<tool>.log[.zst]`）按 `gc.spillRetentionDays`（默认 30 天，`0` 为永久保留）独立过期清理；子代理输出（`.md[.zst]`）和转录（`.jsonl[.zst]`）不会被 spill 清理删除。
+- **Fork 硬链接**：`AgentSession.fork()` 使用 `copyArtifactsDirPreferHardlink()` 对不可变 `.log`/`.md`（及 `.zst` 变体）优先创建硬链接以减少磁盘翻倍占用（跨文件系统等情况自动回退复制），而嵌套转录文件始终独立复制，防止父子共享可写 inode。
+- **后台维护**：Daemon `StorageMaintenanceService` 提供 `storage.usage`、`storage.gc` 与 `session.compress` RPC，并按 `gc.autoRun` 与 `gc.autoIntervalHours`（默认 24 小时）在后台执行带锁、节流、非破坏性的自动 GC（`archive: false`）。
+
 ## 实现文件
 
+- [`src/session/session-compression.ts`](../packages/coding-agent/src/session/session-compression.ts) — 共享 Zstandard 就地压缩、保留 mtime 的物化及竞态安全的透明读取器。
 - [`src/session/blob-store.ts`](../packages/coding-agent/src/session/blob-store.ts) — blob 引用格式、哈希、put/get、externalize/resolve 辅助函数。
-- [`src/session/artifacts.ts`](../packages/coding-agent/src/session/artifacts.ts) — session artifact 目录模型以及数字 artifact ID/path 分配。
+- [`src/session/artifacts.ts`](../packages/coding-agent/src/session/artifacts.ts) — session artifact 目录模型、数字 ID/path 分配（兼容 `.log` 与 `.log.zst`）以及 `copyArtifactsDirPreferHardlink()`。
+- [`src/daemon/services/storage-maintenance-service.ts`](../packages/coding-agent/src/daemon/services/storage-maintenance-service.ts) — 存储占用统计、按需 GC、定向会话压缩与节流后台自动 GC。
 - [`src/session/streaming-output.ts`](../packages/coding-agent/src/session/streaming-output.ts) — `OutputSink` 截断/溢写文件行为及摘要元数据。
 - [`src/session/session-manager.ts`](../packages/coding-agent/src/session/session-manager.ts) — `BlobStore`/`ArtifactManager` 构造、persistence-transform 和 blob-rehydration 调用点、session fork/move 交互。
 - [`src/session/session-persistence.ts`](../packages/coding-agent/src/session/session-persistence.ts) — `prepareEntryForPersistence()`：大字符串截断、瞬态字段剥离以及同步图片 blob 外部化。

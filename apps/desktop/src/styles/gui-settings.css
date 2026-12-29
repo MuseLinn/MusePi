@@ -14132,30 +14132,6 @@ body.gui-resizing {
 	gap: 14px 22px;
 }
 
-.gui-usage-quota-limit {
-	min-width: 0;
-}
-
-.gui-usage-quota-limit-head {
-	display: flex;
-	align-items: baseline;
-	justify-content: space-between;
-	gap: 8px;
-	font-size: 12px;
-	font-weight: 500;
-	color: var(--color-text);
-}
-
-.gui-usage-quota-meta {
-	margin-top: 5px;
-	font-size: 11px;
-	line-height: 1.4;
-	color: var(--color-text-faint);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
 /* Custom-range skeleton row (backend from/to pending): dimmed inputs keep
  * the shape visible without implying they filter anything today. */
 .gui-usage-custom-range {
@@ -20540,5 +20516,79 @@ html[data-interface-layout="knowledge"] :is([data-panel-tab="terminal"], [data-p
 	.gui-usage-rank-chevron {
 		transition: none;
 	}
+}
+
+.gui-storage-card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	margin-top: var(--space-2);
+	padding: var(--space-3) var(--space-4);
+}
+
+.gui-storage-summary {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+}
+
+.gui-storage-total-label {
+	font-size: 11.5px;
+	color: var(--color-text-muted);
+}
+
+.gui-storage-total-value {
+	font-size: 20px;
+	font-weight: 600;
+	line-height: 1.25;
+	color: var(--color-text);
+}
+
+.gui-storage-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+.gui-storage-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+	gap: var(--space-2);
+}
+
+.gui-storage-metric {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+	padding: var(--space-2) var(--space-3);
+	border: 1px solid var(--border-subtle);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-text) 2.5%, transparent);
+}
+
+.gui-storage-metric-label {
+	font-size: 11.5px;
+	color: var(--color-text-muted);
+}
+
+.gui-storage-metric-value {
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--color-text);
+}
+
+.gui-storage-metric-hint {
+	font-size: 11px;
+	color: var(--color-text-faint);
+}
+
+.gui-storage-footer {
+	min-height: 16px;
+	font-size: 11.5px;
+	color: var(--color-text-faint);
 }
 

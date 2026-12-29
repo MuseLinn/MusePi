@@ -4,6 +4,7 @@ import { Button, Icon } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { SessionStorageSection } from "../../components/SessionStorageSection";
 import {
 	cleanupAction as cleanupActionPref,
 	cleanupCandidates,
@@ -213,6 +214,8 @@ export function SessionsSection({
 					</div>
 				</div>
 			</div>
+
+			<SessionStorageSection rpc={rpc} />
 		</>
 	);
 }

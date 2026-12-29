@@ -251,10 +251,20 @@ Blob implications after fork:
 
 The two systems intersect only indirectly: both reduce session JSONL bloat, but they have different identity, lifetime, and retrieval paths.
 
+## Cold compression, spill TTL, and fork hardlinking
+
+- **Transparent Zstandard compression (`session-compression.ts`)**: Inactive session transcripts (`.jsonl` → `.jsonl.zst`) and immutable artifacts (`.log` → `.log.zst`, `.md` → `.md.zst`) are compressed in place via Bun's native Zstandard API while preserving original `atime`/`mtime`. `FileSessionStorage`, `session-loader`, `session-listing`, `subagent-transcripts`, `packages/stats`, and internal URL handlers read `.zst` transparently, and append/title-rewrite/path-only artifact callers materialize the plain file atomically on demand.
+- **Blob reference safety**: `collectReferencedBlobHashes` in `gc-cli.ts` scans `.jsonl`, `.jsonl.zst`, `.jsonl.gz`, and `.bak` files so media blobs referenced by cold-compressed sessions are never swept as orphans.
+- **Tool spill TTL (`--spills`)**: Numeric tool spill logs (`<id>.<tool>.log[.zst]`) expire independently after `gc.spillRetentionDays` (default 30 days; `0` keeps all), while subagent outputs (`.md[.zst]`) and transcripts (`.jsonl[.zst]`) are never removed by the spill pass.
+- **Fork hardlinking**: `copyArtifactsDirPreferHardlink()` hardlinks immutable `.log`/`.md` artifacts (and `.zst` variants) during `AgentSession.fork()` to avoid duplicating bytes, falling back to copy across filesystems, while always copying nested transcripts so parent and child never share mutable inodes.
+- **Background maintenance**: Daemon `StorageMaintenanceService` exposes `storage.usage`, `storage.gc`, and `session.compress` and runs a throttled, lock-serialized, non-destructive GC pass (`gc.autoRun`, default every `gc.autoIntervalHours = 24` hours; `archive: false`).
+
 ## Implementation files
 
+- [`src/session/session-compression.ts`](../packages/coding-agent/src/session/session-compression.ts) — shared Zstandard in-place compression, mtime-preserving materialization, and race-safe readers.
 - [`src/session/blob-store.ts`](../packages/coding-agent/src/session/blob-store.ts) — blob reference format, hashing, put/get, externalize/resolve helpers.
-- [`src/session/artifacts.ts`](../packages/coding-agent/src/session/artifacts.ts) — session artifact directory model and numeric artifact ID/path allocation.
+- [`src/session/artifacts.ts`](../packages/coding-agent/src/session/artifacts.ts) — session artifact directory model, numeric ID/path allocation (`.log` and `.log.zst`), and `copyArtifactsDirPreferHardlink()`.
+- [`src/daemon/services/storage-maintenance-service.ts`](../packages/coding-agent/src/daemon/services/storage-maintenance-service.ts) — usage breakdown, on-demand GC, targeted session compression, and throttled background auto-GC.
 - [`src/session/streaming-output.ts`](../packages/coding-agent/src/session/streaming-output.ts) — `OutputSink` truncation/spill-to-file behavior and summary metadata.
 - [`src/session/session-manager.ts`](../packages/coding-agent/src/session/session-manager.ts) — `BlobStore`/`ArtifactManager` construction, persistence-transform and blob-rehydration call sites, session fork/move interactions.
 - [`src/session/session-persistence.ts`](../packages/coding-agent/src/session/session-persistence.ts) — `prepareEntryForPersistence()`: large-string truncation, transient-field stripping, and synchronous image-blob externalization.

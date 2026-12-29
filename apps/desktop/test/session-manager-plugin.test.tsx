@@ -86,6 +86,45 @@ function serve(options: Served): FakeRpc {
 			return { ok: true };
 		}
 		if (method === "session.close") return { ok: true };
+		if (method === "session.compress")
+			return { result: { compressedSessions: 0, compressedArtifacts: 0 }, errors: [] };
+		if (method === "storage.usage") {
+			return {
+				agentDir: "D:/tmp/agent",
+				scannedAt: Date.now(),
+				totalBytes: 3 * 1024 * 1024,
+				sessions: { bytes: 1024 * 1024, files: 5, compressedFiles: 2, plainFiles: 3 },
+				artifacts: { bytes: 512 * 1024, files: 3, spillFiles: 1, compressedFiles: 1 },
+				blobs: { bytes: 1024 * 1024, files: 4 },
+				databases: { bytes: 256 * 1024, files: 2, walBytes: 0 },
+				archives: { bytes: 128 * 1024, files: 1 },
+				logsAndReports: { bytes: 128 * 1024, files: 2 },
+				lastAutoGcAt: null,
+			};
+		}
+		if (method === "storage.gc") {
+			return {
+				result: {
+					compress: { compressedSessions: 1, compressedArtifacts: 1, savedBytes: 512 * 1024 },
+					spills: { deleted: 1, bytes: 128 * 1024 },
+					blobs: { deleted: 0, bytes: 0 },
+					wal: { databases: [] },
+				},
+				errors: [],
+				usage: {
+					agentDir: "D:/tmp/agent",
+					scannedAt: Date.now(),
+					totalBytes: 2 * 1024 * 1024,
+					sessions: { bytes: 512 * 1024, files: 5, compressedFiles: 3, plainFiles: 2 },
+					artifacts: { bytes: 256 * 1024, files: 2, spillFiles: 0, compressedFiles: 1 },
+					blobs: { bytes: 1024 * 1024, files: 4 },
+					databases: { bytes: 128 * 1024, files: 2, walBytes: 0 },
+					archives: { bytes: 64 * 1024, files: 1 },
+					logsAndReports: { bytes: 64 * 1024, files: 2 },
+					lastAutoGcAt: Date.now(),
+				},
+			};
+		}
 		throw new Error(`unexpected RPC: ${method}`);
 	};
 	return { request, calls };
@@ -457,5 +496,18 @@ describe("session-manager Cordis plugin", () => {
 		await act(async () => Bun.sleep(20));
 		expect(container.querySelector("[role=alert]") === null).toBe(true);
 		expect(container.textContent).toContain("Session s1");
+	});
+
+	it("shows storage usage breakdown and triggers storage.gc on optimize", async () => {
+		const rpc = serve({ sessions: [session("s1")] });
+		const container = await mount(rpc);
+		expect(container.textContent).toContain(t("general.storageSection"));
+		expect(container.textContent).toContain("3.0 MiB");
+		expect(container.textContent).toContain(t("general.storageCompressedHint", { count: "2" }));
+
+		await clickButton(buttonByText(container, t("general.storageOptimize")));
+		await act(async () => Bun.sleep(40));
+		expect(rpc.calls.some(call => call.method === "storage.gc")).toBe(true);
+		expect(container.textContent).toContain("2.0 MiB");
 	});
 });
