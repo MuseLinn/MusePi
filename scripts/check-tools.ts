@@ -28,6 +28,7 @@ export const TOOL_CHECKS: readonly ToolCheck[] = [
 	{ name: "check-catalog-refs", cmd: ["bun", "scripts/check-catalog-refs.ts"] },
 	{ name: "verify-generated", cmd: ["bun", "scripts/verify-generated.ts"] },
 	{ name: "check-no-module-mocking", cmd: ["bun", "scripts/check-no-module-mocking.ts"] },
+	{ name: "check-session-fs-boundary", cmd: ["bun", "scripts/check-session-fs-boundary.ts"] },
 	{ name: "check-changelog-i18n", cmd: ["bun", "scripts/check-changelog-i18n.ts"] },
 	{ name: "check-changelog-voice", cmd: ["bun", "scripts/check-changelog-voice.ts"] },
 	{ name: "check-changelog-categories", cmd: ["bun", "scripts/check-changelog-categories.ts"] },
