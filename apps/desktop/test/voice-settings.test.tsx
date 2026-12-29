@@ -108,9 +108,9 @@ describe("朗读模型卡 (TtsModelPickerCard)", () => {
 		const melotts = rows[1]!;
 		// Cached tier → ready marker + delete action, never a download button.
 		expect(kokoro.querySelector(".gui-stt-row-ready") === null).toBe(false);
-		expect(kokoro.querySelector("button.gui-btn")?.textContent).toContain("删除模型");
+		expect(kokoro.querySelector("button.gui-pbtn")?.textContent).toContain("删除模型");
 		// Uncached tier → an enabled download button.
-		const downloadBtn = melotts.querySelector<HTMLButtonElement>("button.gui-btn");
+		const downloadBtn = melotts.querySelector<HTMLButtonElement>("button.gui-pbtn");
 		expect(downloadBtn === null).toBe(false);
 		expect(downloadBtn!.disabled).toBe(false);
 		// Real registry values surface as the row labels.
@@ -148,7 +148,7 @@ describe("朗读模型卡 (TtsModelPickerCard)", () => {
 		});
 		const melotts = host.querySelectorAll(".gui-stt-row")[1]!;
 		act(() => {
-			melotts.querySelector<HTMLButtonElement>("button.gui-btn")!.click();
+			melotts.querySelector<HTMLButtonElement>("button.gui-pbtn")!.click();
 		});
 		expect(fake.calls("tts.modelDownload")).toEqual([{ modelKey: "melotts-zh" }]);
 		// The row immediately switches to its progress presentation.
@@ -419,7 +419,7 @@ describe("local model management", () => {
 			await new Promise(resolve => setTimeout(resolve, 20));
 		});
 		const row = host.querySelectorAll(".gui-stt-row")[0]!;
-		act(() => row.querySelector<HTMLButtonElement>("button.gui-btn")!.click());
+		act(() => row.querySelector<HTMLButtonElement>("button.gui-pbtn")!.click());
 		await act(async () => {
 			await new Promise(resolve => setTimeout(resolve, 0));
 		});

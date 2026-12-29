@@ -21,7 +21,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import "@musepi/client-ui-composer/src/i18n-voice";
 import type { RpcClient } from "@musepi/client-core";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
-import { Icon } from "@musepi/client-ui-primitives";
+import { Button, Icon, InspectorCard } from "@musepi/client-ui-primitives";
 
 /** Either wire download-event union — the picker normalizes both STT
  *  (percent + bytes + file label) and TTS (percent + stage label) ticks
@@ -356,138 +356,196 @@ export function SpeechModelPicker({
 	}, [selectedRow, active, download, autoFetchOnSelect]);
 
 	const errorLabel = error ? models?.find(m => m.key === error.modelKey)?.label : undefined;
+	const cachedCount = visibleModels ? visibleModels.filter(m => m.cached).length : 0;
+	const totalCount = visibleModels?.length ?? 0;
 
 	return (
 		<div className="gui-settings-section">
-			<div className="gui-settings-section-title">{tLoose(titleKey)}</div>
-			{visibleModels === null ? (
-				<div className="gui-settings-row">
-					<div className="gui-settings-row-desc">…</div>
-				</div>
-			) : visibleModels.length === 0 ? (
-				<div className="gui-settings-row">
-					<div className="gui-settings-row-desc">{tLoose("all speech engines disabled hint")}</div>
-				</div>
-			) : (
-				<div className="gui-stt-picker" role="radiogroup" aria-label={tLoose(titleKey)}>
-					{visibleModels.map(m => {
-						const isSelected = selected === m.key;
-						// Narrowing shape matters: `active !== null && …` lets tsgo
-						// narrow `active` through this alias inside the branch below.
-						const isActive = active !== null && active.modelKey === m.key;
-						const tierMeta = meta[m.key] ?? { size: "", desc: "" };
-						// The selected tier's voice catalog (wire-reported; sherpa
-						// catalog order = sid order — never invent ids). Only TTS
-						// rows carry `voices` — the STT channel's rows don't.
-						const rowVoices = "voices" in m ? m.voices : undefined;
-						const tierVoices = isSelected && voiceSettingsKey ? (rowVoices ?? []) : [];
-						const tierVoiceChecked =
-							voiceSelected && tierVoices.some(v => v.id === voiceSelected)
-								? voiceSelected
-								: (tierVoices[0]?.id ?? null);
-						return (
-							<div key={m.key} className={`gui-stt-row${isSelected ? " gui-stt-row--selected" : ""}`}>
-								<label className="gui-stt-row-radio">
-									<input
-										type="radio"
-										name={radioName}
-										checked={isSelected}
-										disabled={!rpc}
-										onChange={() => {
-											select(m.key);
-											// Auto-fetch on pick (STT only): a selected
-											// tier you cannot use (weights missing, no
-											// download running) is a broken default —
-											// mirror the effect above for the click path.
-											if (autoFetchOnSelect && !m.cached && active === null) download(m.key);
-										}}
-									/>
-									<span className="gui-stt-row-main">
-										<span className="gui-stt-row-head">
-											<span className="gui-stt-row-label">{m.label}</span>
-											{tierMeta.badge && <span className="gui-stt-badge">{tLoose(tierMeta.badge)}</span>}
-											<span className="gui-stt-row-size">{tierMeta.size}</span>
-										</span>
-										<span className="gui-stt-row-desc">{tLoose(tierMeta.desc)}</span>
-										{isActive ? (
-											<span className="gui-stt-row-progress" aria-live="polite">
-												<progress
-													max={100}
-													value={active.percent}
-													aria-label={`${m.label} ${active.percent}%`}
-												/>
-												<span>
-													{active.percent}% · {active.label}
-													{active.loaded > 0
-														? ` · ${formatBytes(active.loaded)}${active.total > 0 ? ` / ${formatBytes(active.total)}` : ""}`
-														: ""}
-												</span>
-											</span>
-										) : null}
-									</span>
-								</label>
-								{/* Per-tier voice picker (TTS card only): rendered for the
-								 *  SELECTED tier from the wire-reported catalog — catalog
-								 *  order is the sherpa sid order, so what the GUI offers
-								 *  is exactly what the model speaks with. */}
-								{tierVoices.length > 0 && (
-									<div className="gui-stt-voices" role="radiogroup" aria-label={t("settings.voice")}>
-										{tierVoices.map(voice => (
-											<label key={voice.id} className="gui-stt-voice-radio">
-												<input
-													type="radio"
-													name={`${radioName}-voice-${m.key}`}
-													checked={voice.id === tierVoiceChecked}
-													disabled={!rpc}
-													onChange={() => selectVoice(voice.id)}
-												/>
-												<span>{voice.label}</span>
-											</label>
-										))}
-									</div>
-								)}
-								{m.cached ? (
-									<span className="gui-stt-row-actions">
-										<span className="gui-stt-row-ready">✓ {t("settings.modelReadyOffline")}</span>
-										<button
-											type="button"
-											className="gui-btn"
-											disabled={!rpc || deletingKey !== null || active !== null}
-											onClick={() => void remove(m.key)}
-										>
-											{deletingKey === m.key ? "…" : tLoose("Delete model")}
-										</button>
-									</span>
-								) : !isActive ? (
-									<button
-										type="button"
-										className="gui-btn"
-										disabled={!rpc || active !== null}
-										onClick={() => download(m.key)}
-									>
-										<Icon name="download" className="h-3.5 w-3.5" />
-										{t("settings.download")}
-									</button>
-								) : null}
-							</div>
-						);
-					})}
-				</div>
-			)}
-			{autoFetchOnSelect && selectedRow && !selectedRow.cached && (
-				<div className="gui-settings-row-desc">{tLoose("downloads automatically when selected")}</div>
-			)}
-			{error && (
-				<div className="gui-settings-row">
-					<div className="gui-settings-row-desc" role="alert">
-						{errorLabel ? `${errorLabel}: ` : ""}
-						{error.message}
+			<InspectorCard
+				className="gui-stt-card"
+				glowSize={240}
+				nearDistance={150}
+				icon={<Icon name={statusMethod === "stt.modelStatus" ? "mic" : "volume-up"} className="h-3.5 w-3.5" />}
+				title={tLoose(titleKey)}
+				meta={
+					visibleModels && visibleModels.length > 0 ? (
+						<span className={`gui-stt-card-meta${cachedCount > 0 ? " gui-stt-card-meta--ready" : ""}`}>
+							<span className="gui-stt-card-meta-dot" aria-hidden="true" />
+							<span>
+								{cachedCount}/{totalCount}
+							</span>
+						</span>
+					) : null
+				}
+			>
+				{visibleModels === null ? (
+					<div className="gui-stt-empty">
+						<div className="gui-settings-row-desc">…</div>
 					</div>
-					<button type="button" className="gui-btn" aria-label="settings.dismiss" onClick={() => setError(null)}>
-						✕
-					</button>
-				</div>
-			)}
+				) : visibleModels.length === 0 ? (
+					<div className="gui-stt-empty">
+						<div className="gui-settings-row-desc">{tLoose("all speech engines disabled hint")}</div>
+					</div>
+				) : (
+					<div className="gui-stt-picker" role="radiogroup" aria-label={tLoose(titleKey)}>
+						{visibleModels.map(m => {
+							const isSelected = selected === m.key;
+							// Narrowing shape matters: `active !== null && …` lets tsgo
+							// narrow `active` through this alias inside the branch below.
+							const isActive = active !== null && active.modelKey === m.key;
+							const tierMeta = meta[m.key] ?? { size: "", desc: "" };
+							const badgeTone =
+								m.key === "sensevoice" || m.key === "balanced" || m.key === "melotts-zh"
+									? "accent"
+									: m.key === "parakeet" || m.key === "kokoro"
+										? "muted"
+										: "neutral";
+							// The selected tier's voice catalog (wire-reported; sherpa
+							// catalog order = sid order — never invent ids). Only TTS
+							// rows carry `voices` — the STT channel's rows don't.
+							const rowVoices = "voices" in m ? m.voices : undefined;
+							const tierVoices = isSelected && voiceSettingsKey ? (rowVoices ?? []) : [];
+							const tierVoiceChecked =
+								voiceSelected && tierVoices.some(v => v.id === voiceSelected)
+									? voiceSelected
+									: (tierVoices[0]?.id ?? null);
+							return (
+								<div
+									key={m.key}
+									className={`gui-stt-row${isSelected ? " gui-stt-row--selected" : ""}${m.cached ? " gui-stt-row--cached" : ""}`}
+								>
+									<label className="gui-stt-row-radio">
+										<input
+											type="radio"
+											className="gui-stt-native-radio"
+											name={radioName}
+											checked={isSelected}
+											disabled={!rpc}
+											onChange={() => {
+												select(m.key);
+												// Auto-fetch on pick (STT only): a selected
+												// tier you cannot use (weights missing, no
+												// download running) is a broken default —
+												// mirror the effect above for the click path.
+												if (autoFetchOnSelect && !m.cached && active === null) download(m.key);
+											}}
+										/>
+										<span className="gui-stt-radio-dot" aria-hidden="true" />
+										<span className="gui-stt-row-main">
+											<span className="gui-stt-row-head">
+												<span className="gui-stt-row-label">{m.label}</span>
+												{tierMeta.badge && (
+													<span className="gui-stt-badge" data-tone={badgeTone}>
+														{tLoose(tierMeta.badge)}
+													</span>
+												)}
+												<span className="gui-stt-row-size">{tierMeta.size}</span>
+											</span>
+											<span className="gui-stt-row-desc">{tLoose(tierMeta.desc)}</span>
+											{isActive ? (
+												<span className="gui-stt-row-progress" aria-live="polite">
+													<span
+														className="gui-stt-progress-track"
+														role="progressbar"
+														aria-valuemin={0}
+														aria-valuemax={100}
+														aria-valuenow={Math.round(active.percent)}
+														aria-label={`${m.label} ${active.percent}%`}
+													>
+														<span
+															className="gui-stt-progress-fill"
+															style={{ width: `${Math.max(0, Math.min(100, active.percent))}%` }}
+														/>
+													</span>
+													<span className="gui-stt-progress-text">
+														{active.percent}%{active.label ? ` · ${active.label}` : ""}
+														{active.loaded > 0
+															? ` · ${formatBytes(active.loaded)}${active.total > 0 ? ` / ${formatBytes(active.total)}` : ""}`
+															: ""}
+													</span>
+												</span>
+											) : null}
+										</span>
+									</label>
+									{m.cached ? (
+										<span className="gui-stt-row-actions">
+											<span className="gui-stt-row-ready">
+												<span className="gui-stt-ready-dot" aria-hidden="true" />
+												{t("settings.modelReadyOffline")}
+											</span>
+											<Button
+												variant="ghost"
+												size="xs"
+												leadingIcon="delete-bin"
+												className="gui-stt-delete-btn"
+												disabled={!rpc || deletingKey !== null || active !== null}
+												onClick={() => void remove(m.key)}
+											>
+												{deletingKey === m.key ? "…" : tLoose("Delete model")}
+											</Button>
+										</span>
+									) : !isActive ? (
+										<span className="gui-stt-row-actions">
+											<Button
+												variant="secondary"
+												size="sm"
+												leadingIcon="download"
+												className="gui-stt-download-btn"
+												disabled={!rpc || active !== null}
+												onClick={() => download(m.key)}
+											>
+												{t("settings.download")}
+											</Button>
+										</span>
+									) : null}
+									{/* Per-tier voice picker (TTS card only): rendered on its own
+									 *  row below the title/actions bar so cached badges and delete
+									 *  buttons stay right-aligned with the tier heading. */}
+									{tierVoices.length > 0 && (
+										<div className="gui-stt-voices" role="radiogroup" aria-label={t("settings.voice")}>
+											{tierVoices.map(voice => (
+												<label
+													key={voice.id}
+													className={`gui-stt-voice-radio${voice.id === tierVoiceChecked ? " is-active" : ""}`}
+												>
+													<input
+														type="radio"
+														className="gui-stt-native-radio"
+														name={`${radioName}-voice-${m.key}`}
+														checked={voice.id === tierVoiceChecked}
+														disabled={!rpc}
+														onChange={() => selectVoice(voice.id)}
+													/>
+													<span className="gui-stt-voice-dot" aria-hidden="true" />
+													<span>{voice.label}</span>
+												</label>
+											))}
+										</div>
+									)}
+								</div>
+							);
+						})}
+					</div>
+				)}
+				{autoFetchOnSelect && selectedRow && !selectedRow.cached && (
+					<div className="gui-stt-card-foot">{tLoose("downloads automatically when selected")}</div>
+				)}
+				{error && (
+					<div className="gui-stt-error" role="alert">
+						<span className="gui-stt-error__text">
+							{errorLabel ? `${errorLabel}: ` : ""}
+							{error.message}
+						</span>
+						<Button
+							variant="ghost"
+							size="icon"
+							leadingIcon="close"
+							aria-label="settings.dismiss"
+							onClick={() => setError(null)}
+						/>
+					</div>
+				)}
+			</InspectorCard>
 		</div>
 	);
 }

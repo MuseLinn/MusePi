@@ -6,11 +6,13 @@
  * `--width 390` (narrow) both measure true responsive behavior.
  */
 import type { RpcClient } from "@musepi/client-core";
-import { setLocale } from "@musepi/client-core";
+import { setLocale, t } from "@musepi/client-core";
+import { Disclosure, Icon } from "@musepi/client-ui-primitives";
+import { SttModelPickerCard } from "@musepi/client-ui-settings-form/src/client/voice-model-picker";
 import type { ReactNode } from "react";
 import MemorySettingsPage from "../../src/plugins/memory/page";
 import { CloudSttConfigCard } from "../../src/plugins/settings-voice/cloud-stt-card";
-import { VoiceSection } from "../../src/plugins/settings-voice/page";
+import { TtsModelPickerCard, VoiceSection } from "../../src/plugins/settings-voice/page";
 import MediaSettingsPage from "../../src/plugins/ui-settings-media/page";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readBox, sleep } from "../gui-probe-helpers";
@@ -458,6 +460,61 @@ const memoryRpc = {
 	addEventListener: () => () => {},
 } as unknown as RpcClient;
 
+const localModelsValues: Record<string, unknown> = {
+	"stt.modelName": "sensevoice",
+	"tts.localModel": "kokoro",
+	"tts.localVoice": "af_heart",
+};
+
+const localModelsRpc = {
+	request: async (method: string, params?: { keys?: string[] }) => {
+		if (method === "settings.get") {
+			const keys = params?.keys;
+			if (!Array.isArray(keys)) return localModelsValues;
+			return Object.fromEntries(keys.filter(k => k in localModelsValues).map(k => [k, localModelsValues[k]]));
+		}
+		if (method === "stt.modelStatus") {
+			return {
+				models: [
+					{ key: "fast", label: "Fast (Whisper base)", cached: false },
+					{ key: "balanced", label: "Balanced (Whisper small)", cached: false },
+					{ key: "turbo", label: "Turbo (Whisper large-v3)", cached: false },
+					{ key: "parakeet", label: "Parakeet TDT v3 (SoTA)", cached: false },
+					{ key: "sensevoice", label: "SenseVoiceSmall (INT8)", cached: true },
+				],
+				downloads: [],
+				defaultKey: "sensevoice",
+				defaultCached: true,
+			};
+		}
+		if (method === "tts.modelStatus") {
+			return {
+				models: [
+					{
+						key: "kokoro",
+						label: "Kokoro-82M",
+						cached: true,
+						voices: [
+							{ id: "af_heart", label: "Heart" },
+							{ id: "am_michael", label: "Michael" },
+						],
+					},
+					{
+						key: "melotts-zh",
+						label: "MeloTTS 中文",
+						cached: false,
+						voices: [{ id: "0", label: "中文女声" }],
+					},
+				],
+				downloads: [],
+				defaultKey: "kokoro",
+			};
+		}
+		return {};
+	},
+	addEventListener: () => () => {},
+} as unknown as RpcClient;
+
 export default {
 	"voice-gemini-tts-stt": {
 		capture: ".gui-gemini-probe-shell",
@@ -656,6 +713,69 @@ export default {
 				hasGeminiEmbeddingLabel: true,
 				resetBtnHuggingLabel: true,
 				apiKeyMasked: true,
+			},
+		},
+	},
+
+	"voice-local-models-and-hint": {
+		capture: ".gui-gemini-probe-shell",
+		async render(root: HTMLElement) {
+			setLocale("zh-CN");
+			await mount(
+				<Shell>
+					<div className="gui-voice-settings-page">
+						<Disclosure
+							defaultOpen
+							className="gui-voice-readaloud-guide"
+							summaryClassName="gui-voice-readaloud-guide__summary"
+							summary={
+								<>
+									<Icon name="information" className="h-3.5 w-3.5 gui-voice-readaloud-guide__info" />
+									<span>{t("How the read-aloud settings fit together")}</span>
+									<Icon name="arrow-right-s" className="h-3.5 w-3.5 gui-voice-readaloud-guide__chevron" />
+								</>
+							}
+						>
+							<div className="gui-voice-readaloud-guide__body">{t("read aloud dependency hint")}</div>
+						</Disclosure>
+						<SttModelPickerCard rpc={localModelsRpc} />
+						<TtsModelPickerCard rpc={localModelsRpc} />
+					</div>
+				</Shell>,
+				root,
+			);
+			await sleep(250);
+		},
+		measure(body: ParentNode) {
+			const pageText = body.textContent ?? "";
+			const nativeRadios = Array.from(body.querySelectorAll<HTMLInputElement>('.gui-stt-picker input[type="radio"]'));
+			const noRawNativeRadios =
+				nativeRadios.length > 0 && nativeRadios.every(el => getComputedStyle(el).opacity === "0");
+			return {
+				elements: {
+					check: {
+						box: readBox(body.querySelector<HTMLElement>(".gui-gemini-probe-shell")),
+						docOverflow: checkDocOverflow(),
+						inspectorCardCount: body.querySelectorAll(".gui-inspector-card").length,
+						primitiveButtonCount: body.querySelectorAll(".gui-stt-card button.gui-pbtn").length,
+						noRawNativeRadios,
+						hintNotPlaceholder:
+							!pageText.includes("朗读依赖提示") &&
+							!pageText.includes("read aloud dependency hint") &&
+							pageText.includes("朗读范围"),
+						voiceChipsRendered: body.querySelectorAll(".gui-stt-voice-radio").length,
+					},
+				},
+			};
+		},
+		expect: {
+			check: {
+				docOverflow: false,
+				inspectorCardCount: { min: 2 },
+				primitiveButtonCount: { min: 4 },
+				noRawNativeRadios: true,
+				hintNotPlaceholder: true,
+				voiceChipsRendered: { min: 2 },
 			},
 		},
 	},

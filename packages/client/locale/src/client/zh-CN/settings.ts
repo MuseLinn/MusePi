@@ -63,10 +63,11 @@ export const settings = {
 	"Um, put it on Tuesday, no, Wednesday": "嗯，改到周二，不，周三",
 	"Stop streaming preview": "停止流式预览",
 	"Streaming preview": "流式预览",
-	"voice plugin disabled hint": "语音插件未启用时显示的提示",
+	"voice plugin disabled hint": "重新启用后即可恢复本区块的设置项与语音测试功能，原有偏好配置不会被清除。",
 	"voice plugin enable": "启用语音插件",
 	"How the read-aloud settings fit together": "朗读设置的配合方式",
-	"read aloud dependency hint": "朗读依赖提示",
+	"read aloud dependency hint":
+		"「朗读范围」只控制自动朗读的播报内容，点击消息旁的朗读按钮始终朗读当前回复；开启口语增强时会先改写再应用正文净化/摘要；切换「文字转语音提供商」为 Gemini 时，桌面朗读与 tts 工具会同步走云端音色，选自动或本地时则使用下方离线模型。",
 	"Your voice": "你的声音",
 	"Only your voiceprint is stored on this device.": "声纹只保存在本机。",
 	"Re-enroll": "重新录入",

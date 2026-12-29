@@ -67,10 +67,12 @@ export const settings = {
 	"Um, put it on Tuesday, no, Wednesday": "Um, put it on Tuesday, no, Wednesday",
 	"Stop streaming preview": "Stop streaming preview",
 	"Streaming preview": "Streaming preview",
-	"voice plugin disabled hint": "voice plugin disabled hint",
+	"voice plugin disabled hint":
+		"Re-enable this plugin to restore its settings and voice preview controls; your saved preferences are preserved.",
 	"voice plugin enable": "Enable voice plugin",
 	"How the read-aloud settings fit together": "How the read-aloud settings fit together",
-	"read aloud dependency hint": "read aloud dependency hint",
+	"read aloud dependency hint":
+		"Read-aloud scope only governs auto-read; clicking Speak on a message always reads that reply. Enhanced rewriting runs before content sanitization or summarization. Selecting Gemini as Text-to-Speech Provider routes both desktop read-aloud and the tts tool to cloud voices; Auto/Local uses the offline models below.",
 	"Your voice": "Your voice",
 	"Only your voiceprint is stored on this device.": "Only your voiceprint is stored on this device.",
 	"Re-enroll": "Re-enroll",

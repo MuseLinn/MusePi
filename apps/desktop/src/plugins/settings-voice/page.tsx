@@ -46,7 +46,7 @@ import {
 	MockConversationPreview,
 	MockUserRow,
 } from "@musepi/client-ui-conversation/src/client/MockConversationPreview";
-import { Button, Reveal } from "@musepi/client-ui-primitives";
+import { Button, Disclosure, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import {
 	hiddenTiersFromComponents,
@@ -641,15 +641,24 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 					}
 				}}
 			/>
+			{ttsOn && (
+				<Disclosure
+					className="gui-voice-readaloud-guide"
+					summaryClassName="gui-voice-readaloud-guide__summary"
+					summary={
+						<>
+							<Icon name="information" className="h-3.5 w-3.5 gui-voice-readaloud-guide__info" />
+							<span>{t("How the read-aloud settings fit together")}</span>
+							<Icon name="arrow-right-s" className="h-3.5 w-3.5 gui-voice-readaloud-guide__chevron" />
+						</>
+					}
+				>
+					<div className="gui-voice-readaloud-guide__body">{t("read aloud dependency hint")}</div>
+				</Disclosure>
+			)}
 			<GlobalDictationSettings rpc={rpc} />
 			{sttOn && <DictationPipelineSettings rpc={rpc} />}
 			{sttOn && <DictationHistorySettings rpc={rpc} />}
-			{ttsOn && (
-				<div className="gui-settings-section">
-					<div className="gui-settings-section-title">{t("How the read-aloud settings fit together")}</div>
-					<div className="gui-settings-section-desc">{t("read aloud dependency hint")}</div>
-				</div>
-			)}
 			{sttOn && (
 				<div className="gui-settings-section">
 					<div className="gui-settings-group-card">
