@@ -9470,6 +9470,21 @@ export class DaemonServer {
 			case "localAgents.updateAll": {
 				return this.#services.get<LocalAgentsService>("localAgents").updateAll();
 			}
+			case "localAgents.install": {
+				return this.#services
+					.get<LocalAgentsService>("localAgents")
+					.install((params ?? {}) as Record<string, unknown>);
+			}
+			case "localAgents.installStatus": {
+				return this.#services
+					.get<LocalAgentsService>("localAgents")
+					.installStatus((params ?? {}) as Record<string, unknown>);
+			}
+			case "localAgents.uninstallManaged": {
+				return this.#services
+					.get<LocalAgentsService>("localAgents")
+					.uninstallManaged((params ?? {}) as Record<string, unknown>);
+			}
 			case "localAgents.customList": {
 				return this.#services.get<LocalAgentsService>("localAgents").customList();
 			}

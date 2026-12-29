@@ -41,6 +41,8 @@ export interface RawLocalAgentRow {
 	modelsSource?: string;
 	modelsCapable?: boolean;
 	supportsQuota?: boolean;
+	installOrigin?: "system" | "managed";
+	installSpec?: { canManagedInstall: boolean; command?: string; docsUrl?: string };
 }
 
 /** Normalized local-agent row shared by all Workbench, Bot, and Settings views. */
@@ -69,6 +71,8 @@ export interface LocalAgentRow {
 	modelsSource?: string;
 	modelsCapable?: boolean;
 	supportsQuota?: boolean;
+	installOrigin?: "system" | "managed";
+	installSpec?: { canManagedInstall: boolean; command?: string; docsUrl?: string };
 }
 
 export interface LocalAgentsSnapshot {
@@ -158,6 +162,8 @@ export function normalizeLocalAgentRow(row: RawLocalAgentRow): LocalAgentRow {
 		modelsSource: row.modelsSource,
 		modelsCapable: row.modelsCapable,
 		supportsQuota: row.supportsQuota,
+		installOrigin: row.installOrigin,
+		installSpec: row.installSpec,
 	};
 }
 

@@ -39,6 +39,7 @@ import {
 	type LocalAgentDetection,
 	signInCommandFor,
 } from "./detect";
+import { LocalAgentInstallManager, type LocalAgentInstallStatus } from "./installer";
 import { guidedRowFields, LocalLoginRunner, LoginFlowError, type LoginRunSnapshot } from "./login";
 import { type LocalAgentProbeResult, probeAcpCatalog, probeLocalAgentHandshake } from "./probe";
 import {
@@ -103,6 +104,8 @@ export interface LocalAgentsServiceOptions {
 	quotaStore?: LocalAgentQuotaStore;
 	/** CLI update manager override (tests inject fake registry/runner). */
 	updateManager?: LocalAgentUpdateManager;
+	/** Managed CLI install manager override (tests inject fake runner). */
+	installManager?: LocalAgentInstallManager;
 	now?: () => number;
 }
 
@@ -117,6 +120,9 @@ export class LocalAgentsService implements DaemonService {
 		"localAgents.updatesList": "updatesList",
 		"localAgents.updateStart": "updateStart",
 		"localAgents.updateAll": "updateAll",
+		"localAgents.install": "install",
+		"localAgents.installStatus": "installStatus",
+		"localAgents.uninstallManaged": "uninstallManaged",
 		"localAgents.customList": "customList",
 		"localAgents.customUpsert": "customUpsert",
 		"localAgents.customRemove": "customRemove",
@@ -139,6 +145,8 @@ export class LocalAgentsService implements DaemonService {
 	readonly #quotaStore: LocalAgentQuotaStore;
 	readonly #updateManagerOption?: LocalAgentUpdateManager;
 	#updateManager: LocalAgentUpdateManager | null = null;
+	readonly #installManagerOption?: LocalAgentInstallManager;
+	#installManager: LocalAgentInstallManager | null = null;
 	readonly #now: () => number;
 	#cache: { at: number; rows: LocalAgentRow[] } | null = null;
 	#inflight: Promise<LocalAgentRow[]> | null = null;
@@ -153,6 +161,7 @@ export class LocalAgentsService implements DaemonService {
 		this.#configRoot = options.configRoot;
 		this.#quotaStore = options.quotaStore ?? defaultLocalAgentQuotaStore;
 		this.#updateManagerOption = options.updateManager;
+		this.#installManagerOption = options.installManager;
 		this.#now = options.now ?? Date.now;
 	}
 
@@ -834,6 +843,57 @@ export class LocalAgentsService implements DaemonService {
 	async updateAll(): Promise<{ rows: CliUpdateRow[] }> {
 		const rows = await this.#updates().startAll();
 		return { rows };
+	}
+
+	// ── managed one-click CLI installer ─────────────────────────────────────
+
+	#installer(): LocalAgentInstallManager {
+		this.#installManager ??=
+			this.#installManagerOption ??
+			new LocalAgentInstallManager({
+				platform: this.#detectDeps.platform ?? process.platform,
+				onChanged: () => {
+					this.#invalidateCache();
+				},
+			});
+		return this.#installManager;
+	}
+
+	async install(params: Record<string, unknown> = {}): Promise<LocalAgentInstallStatus> {
+		const engineId =
+			typeof params.engineId === "string"
+				? params.engineId.trim()
+				: typeof params.id === "string"
+					? params.id.trim()
+					: "";
+		if (!engineId) throw new Error("localAgents.install: engineId or id is required");
+		return this.#installer().startInstall(engineId);
+	}
+
+	async installStatus(
+		params: Record<string, unknown> = {},
+	): Promise<LocalAgentInstallStatus | { statuses: Record<string, LocalAgentInstallStatus> }> {
+		const engineId =
+			typeof params.engineId === "string"
+				? params.engineId.trim()
+				: typeof params.id === "string"
+					? params.id.trim()
+					: "";
+		if (engineId) return this.#installer().status(engineId);
+		return { statuses: this.#installer().allStatuses() };
+	}
+
+	async uninstallManaged(
+		params: Record<string, unknown> = {},
+	): Promise<{ ok: boolean; engineId: string; error?: string }> {
+		const engineId =
+			typeof params.engineId === "string"
+				? params.engineId.trim()
+				: typeof params.id === "string"
+					? params.id.trim()
+					: "";
+		if (!engineId) throw new Error("localAgents.uninstallManaged: engineId or id is required");
+		return this.#installer().uninstallManaged(engineId);
 	}
 }
 

@@ -23,8 +23,8 @@ import {
 import { getUsageQuotaController, type UsageQuotaSnapshot } from "@musepi/client-core/src/lib/usage-quota-store";
 import { GuidedLoginPanel, useLocalAgentLogin } from "@musepi/client-ui-agents/src/client/model-picker";
 import { LocalAgentQuotaPopoverCard } from "@musepi/client-ui-composer/src/composer/QuotaDisplay";
-import { Button, GuiSelect, useFloatingMenu } from "@musepi/client-ui-primitives";
-import { Download as DownloadIconData, Plug as PlugIconData } from "lucide";
+import { Button, Disclosure, GuiSelect, useFloatingMenu } from "@musepi/client-ui-primitives";
+import { Download as DownloadIconData, Plug as PlugIconData, Trash2 as TrashIconData } from "lucide";
 import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type LocalAgentProbeResult, ProbeResultStrip } from "../../components/composer/WorkbenchEngineSwitcher";
 import { FeedbackActionButton } from "../../components/FeedbackActionButton";
@@ -252,6 +252,14 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	const [profileForm, setProfileForm] = useState<{ engineId: string; name: string; configDir: string } | null>(null);
 	const [armedProfile, setArmedProfile] = useState<string | null>(null);
 	const [probeResults, setProbeResults] = useState<Record<string, LocalAgentProbeResult>>({});
+	const [exploreOverride, setExploreOverride] = useState<boolean | null>(null);
+	const aliveRef = useRef(true);
+	useEffect(() => {
+		aliveRef.current = true;
+		return () => {
+			aliveRef.current = false;
+		};
+	}, []);
 
 	const runHandshakeProbe = useCallback(
 		async (row: DetectedRow): Promise<{ ok: boolean; message?: string }> => {
@@ -345,6 +353,53 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 			return { ok: false, message: t("agents.localAgentsUpdateFailed") };
 		},
 		[updatesCtrl],
+	);
+
+	const installAgent = useCallback(
+		async (engineId: string): Promise<{ ok: boolean; message?: string }> => {
+			if (!rpc) return { ok: false, message: t("agents.localAgentsInstallFailed") };
+			try {
+				let st = await rpc.request<{ state?: string; error?: string }>("localAgents.install", { engineId });
+				let attempts = 0;
+				while (st?.state === "installing" && attempts < 180) {
+					await new Promise(resolve => setTimeout(resolve, 1_000));
+					if (!aliveRef.current) return { ok: false };
+					attempts += 1;
+					st = await rpc.request<{ state?: string; error?: string }>("localAgents.installStatus", { engineId });
+				}
+				if (st?.state === "installed") {
+					await load(true);
+					return { ok: true };
+				}
+				const message = st?.error ?? t("agents.localAgentsInstallFailed");
+				pushActionToast({ kind: "error", message: t("agents.localAgentsInstallFailed"), details: message });
+				return { ok: false, message };
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error);
+				pushActionToast({ kind: "error", message: t("agents.localAgentsInstallFailed"), details: message });
+				return { ok: false, message };
+			}
+		},
+		[rpc, load],
+	);
+
+	const uninstallAgent = useCallback(
+		async (engineId: string): Promise<{ ok: boolean; message?: string }> => {
+			if (!rpc) return { ok: false };
+			try {
+				const res = await rpc.request<{ ok?: boolean; error?: string }>("localAgents.uninstallManaged", {
+					engineId,
+				});
+				if (res?.ok) {
+					await load(true);
+					return { ok: true };
+				}
+				return { ok: false, message: res?.error };
+			} catch (error) {
+				return { ok: false, message: error instanceof Error ? error.message : String(error) };
+			}
+		},
+		[rpc, load],
 	);
 
 	const saveCustom = useCallback(async (): Promise<void> => {
@@ -454,6 +509,8 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	}
 
 	const builtinRows = rows.filter(row => row.custom !== true);
+	const installedBuiltinRows = builtinRows.filter(row => Boolean(row.command));
+	const exploreBuiltinRows = builtinRows.filter(row => !row.command);
 	const customRows = rows.filter(row => row.custom === true);
 	const profileEngines = PROFILE_ENGINE_IDS.filter(id => builtinRows.some(row => row.id === id));
 	const updateByEngine = new Map<string, CliUpdateRowView>();
@@ -496,7 +553,14 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 						<span className="local-agent-dot" data-state={rowState(row)} aria-hidden="true" />
 						<BadgeChip badge={row.badge} />
 						<div className="local-agent-main">
-							<span className="local-agent-name">{name}</span>
+							<span className="local-agent-name">
+								{name}
+								{row.installOrigin === "managed" ? (
+									<span className="local-agent-origin-badge" data-local-agent-origin="managed">
+										{t("agents.localAgentsOriginManaged")}
+									</span>
+								) : null}
+							</span>
 							<span className="local-agent-meta">
 								<span>{kindLabel(row.kind)}</span>
 								<span>{version}</span>
@@ -572,6 +636,59 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 									dataAttrs={{ "data-local-agent-probe": row.id }}
 									onAction={() => runHandshakeProbe(row)}
 								/>
+								{!row.command && !isCustom && row.installSpec?.canManagedInstall ? (
+									<FeedbackActionButton
+										size="xs"
+										variant="primary"
+										idleLabel={t("agents.localAgentsInstall")}
+										loadingLabel={t("agents.localAgentsInstalling")}
+										successLabel={t("agents.localAgentsInstalled")}
+										errorLabel={t("agents.localAgentsInstallFailed")}
+										idleIcon={DownloadIconData}
+										disabled={busy}
+										dataAttrs={{ "data-local-agent-install": row.id }}
+										onAction={() => installAgent(row.id)}
+									/>
+								) : null}
+								{!row.command && !isCustom && row.installSpec?.command ? (
+									<Button
+										size="xs"
+										variant="secondary"
+										data-local-agent-install-copy={row.id}
+										onClick={() => {
+											if (row.installSpec?.command) {
+												void navigator.clipboard?.writeText(row.installSpec.command).catch(() => {});
+											}
+										}}
+									>
+										{t("agents.localAgentsCopyInstallCmd")}
+									</Button>
+								) : null}
+								{!row.command && !isCustom && row.installSpec?.docsUrl ? (
+									<a
+										className="gui-btn gui-btn--xs gui-btn--ghost"
+										href={row.installSpec.docsUrl}
+										target="_blank"
+										rel="noopener noreferrer"
+										data-local-agent-docs={row.id}
+									>
+										{t("agents.localAgentsOpenDocs")}
+									</a>
+								) : null}
+								{row.installOrigin === "managed" && !isCustom && !row.profileId ? (
+									<FeedbackActionButton
+										size="xs"
+										variant="ghost"
+										idleLabel={t("agents.localAgentsUninstall")}
+										loadingLabel={t("agents.localAgentsUninstalling")}
+										successLabel={t("agents.localAgentsUninstall")}
+										errorLabel={t("agents.localAgentsSaveFailed")}
+										idleIcon={TrashIconData}
+										disabled={busy}
+										dataAttrs={{ "data-local-agent-uninstall": row.id }}
+										onAction={() => uninstallAgent(row.id)}
+									/>
+								) : null}
 								{row.signedIn === true && row.loginFlow ? (
 									<Button
 										size="xs"
@@ -724,9 +841,34 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 				</div>
 			</div>
 
-			<ul className="local-agent-list" data-local-agent-rows="">
-				{builtinRows.map(row => renderRow(row))}
-			</ul>
+			<div className="local-agents-section-head">
+				<h3 className="local-agents-section-title">
+					{t("agents.localAgentsSectionInstalled", { count: installedBuiltinRows.length })}
+				</h3>
+			</div>
+			{installedBuiltinRows.length > 0 ? (
+				<ul className="local-agent-list" data-local-agent-rows="">
+					{installedBuiltinRows.map(row => renderRow(row))}
+				</ul>
+			) : (
+				<div className="local-agents-empty" data-local-agent-empty="">
+					{t("agents.localAgentsNoneInstalled")}
+				</div>
+			)}
+
+			{exploreBuiltinRows.length > 0 ? (
+				<Disclosure
+					className="local-agents-explore"
+					summaryClassName="local-agents-explore-summary"
+					open={exploreOverride ?? installedBuiltinRows.length === 0}
+					onOpenChange={setExploreOverride}
+					summary={<span>{t("agents.localAgentsSectionExplore", { count: exploreBuiltinRows.length })}</span>}
+				>
+					<ul className="local-agent-list" data-local-agent-explore-rows="">
+						{exploreBuiltinRows.map(row => renderRow(row))}
+					</ul>
+				</Disclosure>
+			) : null}
 
 			{profileForm ? (
 				<form

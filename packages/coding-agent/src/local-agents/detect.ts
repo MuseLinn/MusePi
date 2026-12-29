@@ -35,6 +35,7 @@ import * as path from "node:path";
 import { planSpawn } from "../connectors/cli";
 import { engineSupportsQuota } from "./quota";
 import type { LocalAgentEngine } from "./registry";
+import { managedLocalAgentsBinDirs, managedLocalAgentsPrefix } from "./updates";
 
 /** ACP session fallback budget when the CLI listing command already failed:
  *  bounded on its own so a hung handshake cannot stall the engine row. */
@@ -121,6 +122,10 @@ export interface LocalAgentDetection {
 	badge?: { glyph: string; ink: string };
 	/** True when this engine ships an official read-only quota probe. */
 	supportsQuota?: boolean;
+	/** Origin of the detected binary: system PATH/common dirs or MusePi's isolated prefix. */
+	installOrigin?: "system" | "managed";
+	/** Install options surfaced for undetected built-in engines. */
+	installSpec?: { canManagedInstall: boolean; command?: string; docsUrl?: string };
 }
 
 export interface DetectDeps {
@@ -161,6 +166,10 @@ export interface DetectDeps {
 	readOpenCodeCredentials?: (file: string) => number | "no-table" | undefined;
 	/** File text reader override for credential JSON probes (tests). */
 	readFileText?: (file: string) => string | undefined;
+	/** Managed local-agents bin dirs override (tests). Appended LAST so system always wins. */
+	managedBinDirs?: readonly string[];
+	/** Managed local-agents prefix override (tests) for `installOrigin` classification. */
+	managedPrefix?: string;
 }
 
 /** Split a PATH value into directories, dropping empties and duplicates. */
@@ -231,6 +240,8 @@ export function findExecutable(command: string, deps: DetectDeps = {}): string |
 	];
 	const home = deps.homeDir ?? os.homedir();
 	dirs.push(...commonInstallDirs(home, platform));
+	// Managed prefix always goes LAST so a system install takes precedence.
+	dirs.push(...(deps.managedBinDirs ?? managedLocalAgentsBinDirs(undefined, platform)));
 	const seen = new Set<string>();
 	for (const dir of dirs) {
 		if (seen.has(dir)) continue;
@@ -1119,10 +1130,20 @@ export function signInCommandFor(
  *  `versionUnknown` / unknown sign-in rather than failing the whole scan. */
 export async function detectLocalAgent(engine: LocalAgentEngine, deps: DetectDeps = {}): Promise<LocalAgentDetection> {
 	const home = deps.homeDir ?? os.homedir();
+	const platform = deps.platform ?? process.platform;
 	const fileExists = deps.fileExists ?? defaultFileExists;
 	const executable = findExecutable(engine.command, deps);
 	const signedIn = detectSignIn(engine, home, fileExists);
 	if (!executable) {
+		const command = engine.install?.commands?.[platform as "win32" | "darwin" | "linux"];
+		const docsUrl = engine.install?.docsUrl;
+		const installSpec = engine.install
+			? {
+					canManagedInstall: engine.install.managed?.kind === "npm",
+					...(command ? { command } : {}),
+					...(docsUrl ? { docsUrl } : {}),
+				}
+			: undefined;
 		return {
 			id: engine.id,
 			name: engine.name,
@@ -1133,6 +1154,7 @@ export async function detectLocalAgent(engine: LocalAgentEngine, deps: DetectDep
 			driver: engine.driver,
 			badge: engine.badge,
 			supportsQuota: engineSupportsQuota(engine.id),
+			...(installSpec ? { installSpec } : {}),
 		};
 	}
 	const runVersion = deps.runVersion ?? defaultRunVersion;
@@ -1164,6 +1186,18 @@ export async function detectLocalAgent(engine: LocalAgentEngine, deps: DetectDep
 						: readFileAccountIdentity(engine, home),
 				)
 			: "";
+	const normalizedExec = executable.replaceAll("\\", "/").toLowerCase();
+	const managedPrefixNorm = (deps.managedPrefix ?? managedLocalAgentsPrefix())
+		.replaceAll("\\", "/")
+		.replace(/\/+$/, "")
+		.toLowerCase();
+	const managedBinsNorm = (deps.managedBinDirs ?? managedLocalAgentsBinDirs(undefined, platform)).map(dir =>
+		dir.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase(),
+	);
+	const isManaged =
+		normalizedExec.startsWith(`${managedPrefixNorm}/`) ||
+		managedBinsNorm.some(dir => normalizedExec.startsWith(`${dir}/`));
+	const installOrigin: "system" | "managed" = isManaged ? "managed" : "system";
 	return {
 		id: engine.id,
 		name: engine.name,
@@ -1187,5 +1221,6 @@ export async function detectLocalAgent(engine: LocalAgentEngine, deps: DetectDep
 			: {}),
 		modelsCapable: engine.kind === "codex" || Boolean(engine.modelsArgs?.length),
 		supportsQuota: engineSupportsQuota(engine.id),
+		installOrigin,
 	};
 }
