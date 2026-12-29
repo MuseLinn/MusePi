@@ -96,8 +96,8 @@ describe("every tappable control on the connect screen presses", () => {
 		// feel attached to the finger.
 		const pressable = fs.readFileSync(path.resolve(import.meta.dir, "../src/components/shell/Pressable.tsx"), "utf8");
 		expect(pressable).toMatch(/onPointerDown/);
-		expect(pressable).toMatch(/haptic\(/);
+		expect(pressable).toMatch(/hapticSemantic\("tap"\)/);
 		// A disabled control must stay silent.
-		expect(pressable).toMatch(/if\s*\(!disabled\)\s*haptic/);
+		expect(pressable).toMatch(/if\s*\(!disabled\)\s*hapticSemantic\("tap"\)/);
 	});
 });

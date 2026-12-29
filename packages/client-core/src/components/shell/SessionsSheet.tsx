@@ -29,6 +29,7 @@ import { tintFromText } from "../../lib/bot-tints";
 import type { SessionClient } from "../../lib/client";
 import { type DragSample, isFlick, settleMs, velocityFrom } from "../../lib/drag-settle";
 import { formatWhen, shortenPath } from "../../lib/format";
+import { createThresholdHaptic } from "../../lib/haptic-moments";
 import { haptic, hapticSemantic } from "../../lib/haptics";
 import { isTopModal, useModalFocus } from "../../lib/modal-focus";
 import type { RpcClient } from "../../lib/rpc";
@@ -444,6 +445,7 @@ export function SessionsSheet({
 	const dragYRef = useRef(0);
 	const lastSample = useRef<DragSample | null>(null);
 	const velocity = useRef(0);
+	const dismissHaptic = useRef(createThresholdHaptic({ threshold: DRAG_DISMISS_PX }));
 	const [query, setQuery] = useState("");
 	const [laneFilter, setLaneFilter] = useState<MobileLaneFilter>("all");
 	const [statusFilter, setStatusFilter] = useState<MobileStatusFilter>("all");
@@ -620,6 +622,7 @@ export function SessionsSheet({
 			startY.current = e.clientY;
 			dragYRef.current = 0;
 			velocity.current = 0;
+			dismissHaptic.current.reset();
 			lastSample.current = { pos: e.clientY, t: e.timeStamp };
 		},
 		[prefersReduced],
@@ -630,6 +633,7 @@ export function SessionsSheet({
 		const dy = Math.max(0, e.clientY - startY.current);
 		dragYRef.current = dy;
 		setDragY(dy);
+		dismissHaptic.current.update(dy);
 		// Keep the raw (unclamped) value: an upward wiggle mid-drag is a
 		// negative velocity, and the release decision needs its sign.
 		velocity.current = velocityFrom(lastSample.current, { pos: e.clientY, t: e.timeStamp });
@@ -640,6 +644,7 @@ export function SessionsSheet({
 		if (!dragging.current) return;
 		dragging.current = false;
 		setDraggingState(false);
+		dismissHaptic.current.reset();
 		const dy = dragYRef.current;
 		// Velocity decides first, position second (comma §6.1 handoff): a
 		// downward flick dismisses even when the finger stopped short.

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { haptic } from "../../lib/haptics";
+import { hapticSemantic } from "../../lib/haptics";
 
 /**
  * The one press response on the phone surface.
@@ -26,10 +26,6 @@ import { haptic } from "../../lib/haptics";
 /** Marker attribute the shell stylesheet keys its press rules off. */
 export const PRESSABLE_ATTR = "data-pressable";
 
-/** Light pulse that rides with the press itself, not with the action it
- *  triggers. 8ms matches the composer's own press pulses (see haptics.ts). */
-const PRESS_HAPTIC_MS = 8;
-
 export interface PressableProps {
 	/** `strong` deepens the scale for a full-bleed row or card. */
 	tone?: "default" | "strong";
@@ -52,7 +48,7 @@ export function pressableProps({
 	return {
 		[PRESSABLE_ATTR]: tone,
 		onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
-			if (!disabled) haptic(PRESS_HAPTIC_MS);
+			if (!disabled) hapticSemantic("tap");
 			onPointerDown?.(event);
 		},
 	};

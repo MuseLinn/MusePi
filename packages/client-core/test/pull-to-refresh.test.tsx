@@ -163,9 +163,9 @@ describe("PullToRefresh touch gesture contract", () => {
 		}
 	});
 
-	it("fires haptic(10) once per threshold crossing, resets below threshold, and triggers refresh on release", async () => {
+	it("fires hapticSemantic('tick') once per threshold crossing, resets below threshold, and triggers refresh on release", async () => {
 		mockMatchMedia({ coarse: true });
-		const hapticSpy = vi.spyOn(haptics, "haptic").mockImplementation(() => {});
+		const hapticSpy = vi.spyOn(haptics, "hapticSemantic").mockImplementation(() => {});
 		const pending = Promise.withResolvers<void>();
 		const onRefresh = vi.fn(() => pending.promise);
 
@@ -202,14 +202,14 @@ describe("PullToRefresh touch gesture contract", () => {
 			const partialPx = Number.parseFloat(pullHost.style.getPropertyValue("--pull-px"));
 			expect(partialPx).toBeCloseTo(rubberBandPull(60), 1);
 
-			// Cross threshold (dy = 160 -> ~65.4px >= 56px): armed + single haptic(10).
+			// Cross threshold (dy = 160 -> ~65.4px >= 56px): armed + single hapticSemantic("tick").
 			await act(async () => {
 				row.dispatchEvent(makeTouchEvent("touchmove", 260));
 				row.dispatchEvent(makeTouchEvent("touchmove", 320));
 			});
 			expect(pullHost.dataset.armed).toBe("true");
 			expect(hapticSpy).toHaveBeenCalledTimes(1);
-			expect(hapticSpy).toHaveBeenLastCalledWith(10);
+			expect(hapticSpy).toHaveBeenLastCalledWith("tick");
 
 			// Drag back below threshold (dy = 40 -> ~23.9px < 56px): latch resets.
 			await act(async () => {
@@ -217,13 +217,13 @@ describe("PullToRefresh touch gesture contract", () => {
 			});
 			expect(pullHost.dataset.armed).toBe("false");
 
-			// Cross threshold again (dy = 180 -> ~69.5px >= 56px): fires haptic(10) a second time.
+			// Cross threshold again (dy = 180 -> ~69.5px >= 56px): fires hapticSemantic("tick") a second time.
 			await act(async () => {
 				row.dispatchEvent(makeTouchEvent("touchmove", 280));
 			});
 			expect(pullHost.dataset.armed).toBe("true");
 			expect(hapticSpy).toHaveBeenCalledTimes(2);
-			expect(hapticSpy).toHaveBeenLastCalledWith(10);
+			expect(hapticSpy).toHaveBeenLastCalledWith("tick");
 
 			// Release past threshold -> enters busy state, snaps to threshold height, triggers onRefresh.
 			await act(async () => {

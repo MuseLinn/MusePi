@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import { haptic } from "../../lib/haptics";
+import { createThresholdHaptic } from "../../lib/haptic-moments";
 import { MuseBrandMark } from "./MuseBrandMark";
 import "../../styles/pull-to-refresh.css";
 
@@ -126,7 +126,7 @@ export function PullToRefresh({
 	const activeRef = useRef(false);
 	const engagedRef = useRef(false);
 	const draggingRef = useRef(false);
-	const crossedRef = useRef(false);
+	const thresholdHapticRef = useRef(createThresholdHaptic({ threshold: PULL_THRESHOLD }));
 	const busyRef = useRef(false);
 	const mountedRef = useRef(true);
 	const onRefreshRef = useRef(onRefresh);
@@ -144,7 +144,7 @@ export function PullToRefresh({
 		activeRef.current = false;
 		engagedRef.current = false;
 		draggingRef.current = false;
-		crossedRef.current = false;
+		thresholdHapticRef.current.reset();
 		pullRef.current = 0;
 		setDragging(false);
 		setArmed(false);
@@ -157,7 +157,7 @@ export function PullToRefresh({
 
 		const reset = (): void => {
 			pullRef.current = 0;
-			crossedRef.current = false;
+			thresholdHapticRef.current.reset();
 			setArmed(false);
 			setPull(0);
 		};
@@ -169,7 +169,7 @@ export function PullToRefresh({
 				draggingRef.current = false;
 				setDragging(false);
 			}
-			crossedRef.current = false;
+			thresholdHapticRef.current.reset();
 			setArmed(false);
 		};
 
@@ -211,12 +211,9 @@ export function PullToRefresh({
 			}
 			pullRef.current = damped;
 			setPull(damped);
-			if (damped >= PULL_THRESHOLD && !crossedRef.current) {
-				crossedRef.current = true;
+			if (thresholdHapticRef.current.update(damped)) {
 				setArmed(true);
-				haptic(10);
-			} else if (damped < PULL_THRESHOLD && crossedRef.current) {
-				crossedRef.current = false;
+			} else if (damped < PULL_THRESHOLD) {
 				setArmed(false);
 			}
 			if (damped > 6) {
