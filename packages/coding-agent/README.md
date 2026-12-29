@@ -4,17 +4,33 @@ Core implementation package for the `musepi` coding agent in the MusePi monorepo
 
 ## Install & Update
 
-Install globally from npm (requires Bun 1.5.0 or newer on `PATH`):
+Recommended (npm channel):
 
 ```sh
-npm install -g @musepi/pi-coding-agent
-# or
 bun install -g @musepi/pi-coding-agent
 ```
 
-Update in place with `musepi update` (prioritizes npm for stable releases; set `PI_NPM_REGISTRY` to override the registry). When npm is unavailable or a standalone binary is preferred, use `install.sh --binary` / `$env:PI_BINARY=1` with `install.ps1`.
+Or use the one-line auto-installer (installs Bun if missing, pulls from npm first, and falls back to the standalone GitHub binary when unavailable or unsupported):
 
-For installation, setup, provider configuration, model roles, slash commands, and full CLI reference, see:
+```sh
+# macOS, Linux, and WSL
+curl -fsSL https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.sh | sh
+
+# Windows PowerShell
+irm https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.ps1 | iex
+```
+
+Alternative package manager (requires Bun 1.5.0 or newer on `PATH`):
+
+```sh
+npm install -g @musepi/pi-coding-agent
+```
+
+Fallback standalone binary (no Bun runtime required / Linux musl): use `install.sh --binary` / `$env:PI_BINARY=1` with `install.ps1`, or download from GitHub Releases.
+
+Update in place with `musepi update` (prioritizes npm for stable releases; set `PI_NPM_REGISTRY` to override the registry).
+
+For from-source setup, provider configuration, model roles, slash commands, and full CLI reference, see:
 - [Monorepo README (local)](../../README.md)
 - [Monorepo README (GitHub)](https://github.com/MuseLinn/MusePi#readme)
 

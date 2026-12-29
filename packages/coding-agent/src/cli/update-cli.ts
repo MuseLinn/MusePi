@@ -1487,7 +1487,7 @@ async function printVerification(expectedVersion: string): Promise<void> {
 	console.log(chalk.yellow(`\nWarning: ${formatVerificationFailure(result, expectedVersion)}`));
 	console.log(
 		chalk.yellow(
-			`You may need to reinstall: npm install -g ${PACKAGE} (or bun install -g ${PACKAGE}; requires Bun >= 1.5.0)`,
+			`You may need to reinstall: bun install -g ${PACKAGE} (or npm install -g ${PACKAGE}; requires Bun >= 1.5.0)`,
 		),
 	);
 }
@@ -1792,7 +1792,7 @@ export async function migrateRenamedInstall(release: ReleaseInfo, steps: RenameM
 	}
 	if (!verification.ok) {
 		throw new Error(
-			`${formatVerificationFailure(verification, release.version)}; reinstall with: npm install -g ${release.packages.pkg} (or bun install -g ${release.packages.pkg}; requires Bun >= 1.5.0)`,
+			`${formatVerificationFailure(verification, release.version)}; reinstall with: bun install -g ${release.packages.pkg} (or npm install -g ${release.packages.pkg}; requires Bun >= 1.5.0)`,
 		);
 	}
 	printVerifiedVersion(release.version);
@@ -2091,7 +2091,7 @@ export async function updateViaShimTakeover(
  * Recovery install command pointing users at npm first (with Bun as the runtime).
  */
 function installerHint(): string {
-	return `npm install -g ${PACKAGE} (or bun install -g ${PACKAGE})`;
+	return `bun install -g ${PACKAGE} (or npm install -g ${PACKAGE})`;
 }
 
 /**
@@ -2176,7 +2176,7 @@ export async function runUpdateCommand(opts: { force: boolean; check: boolean })
 			} catch (err) {
 				console.error(
 					chalk.yellow(
-						`Tip: to avoid GitHub download limits, install via npm instead: npm install -g ${PACKAGE} (or bun install -g ${PACKAGE}; requires Bun >= 1.5.0)`,
+						`Tip: to avoid GitHub download limits, install via npm instead: bun install -g ${PACKAGE} (or npm install -g ${PACKAGE}; requires Bun >= 1.5.0)`,
 					),
 				);
 				throw err;

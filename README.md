@@ -43,17 +43,16 @@ Download version-matched desktop installers and Android packages from the [relea
 - **Desktop:** macOS `.dmg`, Windows per-user `setup.exe`, Linux `.AppImage` / `.deb`. An AppImage needs `libfuse.so.2` (FUSE 2) to mount. On a system with only FUSE 3, run `APPIMAGE_EXTRACT_AND_RUN=1 ./MusePi-*.AppImage`, or install the `.deb`.
 - **Android:** install the arm64 APK from the `mobile-v*` release and pair with a host on the local network.
 - **HarmonyOS:** the NEXT WebView shell in `apps/harmony` builds with DevEco Studio; no prebuilt package is published yet.
-- **Terminal:** install and update `musepi` via npm first (requires Bun 1.5.0 or newer on `PATH`), or use the npm-first installer script with standalone GitHub binary fallback.
+- **Terminal:** install and update `musepi` from the npm channel using `bun install -g` or the one-line auto-installer (which installs Bun if missing and falls back to the standalone GitHub binary only when needed).
+
+Recommended (npm channel):
 
 ```sh
-npm install -g @musepi/pi-coding-agent
-# or with Bun
+# Directly with Bun (recommended when Bun >= 1.5.0 is already installed)
 bun install -g @musepi/pi-coding-agent
 ```
 
-`musepi update` also prioritizes npm for stable releases (override the registry with `PI_NPM_REGISTRY`). Install the first publishable host plugin with `musepi plugin install musepi-memory-musemem`. Pre-releases and beta channel builds never go to npm, and a publish run skips every version already on the registry.
-
-Auto-installer (npm-first, falls back to the prebuilt GitHub binary when npm is unavailable or unsupported):
+Or use the one-line auto-installer (sets up Bun automatically, installs from npm first, and falls back to the standalone GitHub binary when npm is unavailable or unsupported):
 
 macOS, Linux, and WSL:
 
@@ -67,7 +66,17 @@ Windows PowerShell:
 irm https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.ps1 | iex
 ```
 
-From source:
+Alternative package manager (`npm`; requires Bun 1.5.0 or newer on `PATH`):
+
+```sh
+npm install -g @musepi/pi-coding-agent
+```
+
+Fallback standalone binary (no Bun runtime required / Linux musl): download the prebuilt `musepi-<os>-<arch>` asset from the [releases page](https://github.com/MuseLinn/MusePi/releases), or force binary mode via `install.sh --binary` / `$env:PI_BINARY=1` with `install.ps1`.
+
+`musepi update` also prioritizes npm for stable releases (override the registry with `PI_NPM_REGISTRY`). Install the first publishable host plugin with `musepi plugin install musepi-memory-musemem`. Pre-releases and beta channel builds never go to npm, and a publish run skips every version already on the registry.
+
+From source (developers; requires Bun 1.5.0 or newer):
 
 ```sh
 git clone https://github.com/MuseLinn/MusePi.git
@@ -78,7 +87,7 @@ bun run musepi
 
 The `sh` installer accepts `--npm` (require npm without binary fallback), `--binary` (force the standalone GitHub binary), `--ref <tag|commit|branch>`, and `--source`. The PowerShell installer runs through `irm | iex`, which passes no arguments: set `$env:PI_NPM=1`, `$env:PI_BINARY=1`, `$env:PI_REF`, `$env:PI_SOURCE=1`, or `$env:PI_NPM_REGISTRY` before running it.
 
-Prebuilt standalone binaries carry their own runtime; npm and from-source installs need Bun 1.5.0 or newer.
+Prebuilt standalone binaries carry their own runtime; npm/Bun and from-source installs need Bun 1.5.0 or newer.
 
 ### GitHub `@musepi` Runner & local worktree handoff
 

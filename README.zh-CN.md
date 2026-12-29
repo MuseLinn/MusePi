@@ -43,17 +43,16 @@ MusePi 集编程智能体、Electron 工作台、终端界面和远程客户端�
 - **桌面端：** macOS `.dmg`、Windows 逐用户 `setup.exe`、Linux `.AppImage` / `.deb`。AppImage 需要 `libfuse.so.2`（FUSE 2）才能挂载。系统只有 FUSE 3 时，用 `APPIMAGE_EXTRACT_AND_RUN=1 ./MusePi-*.AppImage` 启动，或安装 `.deb`。
 - **Android：** 安装 `mobile-v*` 发行中的 arm64 APK，再与局域网内的主机配对。
 - **鸿蒙：** `apps/harmony` 中的 NEXT WebView 壳用 DevEco Studio 构建，暂未发布预编译安装包。
-- **终端：** 优先通过 npm 安装与更新 `musepi`（要求 `PATH` 里有 Bun 1.5.0 或更新版本），也可用默认 npm 优先、失败回退 GitHub 预编译二进制的安装脚本。
+- **终端：** 优先通过 `bun install -g` 或一键安装脚本从 npm 渠道安装与更新 `musepi`（一键脚本会在缺少 Bun 时自动安装，仅在不可用或不支持时回退至 GitHub 独立二进制）。
+
+推荐（npm 渠道）：
 
 ```sh
-npm install -g @musepi/pi-coding-agent
-# 或使用 Bun
+# 已安装 Bun >= 1.5.0 时直接安装（推荐）
 bun install -g @musepi/pi-coding-agent
 ```
 
-`musepi update` 对稳定版同样优先走 npm（可通过 `PI_NPM_REGISTRY` 覆盖 registry）。第一个可发布宿主插件通过 `musepi plugin install musepi-memory-musemem` 安装。预发布与 beta 通道构建不会进入 npm，发布运行会跳过 registry 上已存在的版本。
-
-自动安装脚本（npm 优先，不可用或当前平台不支持时回退至 GitHub 预编译二进制）：
+或使用一键安装脚本（自动配置 Bun，优先走 npm，不可用或当前平台不支持时回退至 GitHub 独立二进制）：
 
 macOS、Linux 和 WSL：
 
@@ -67,7 +66,17 @@ Windows PowerShell：
 irm https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.ps1 | iex
 ```
 
-从源码安装：
+备选包管理器（`npm`；要求 `PATH` 里已安装 Bun 1.5.0 或更新版本）：
+
+```sh
+npm install -g @musepi/pi-coding-agent
+```
+
+兜底独立单文件二进制（无需 Bun 运行时 / 适合 Linux musl）：从 [Releases 页面](https://github.com/MuseLinn/MusePi/releases)下载预编译 `musepi-<os>-<arch>`，或通过 `install.sh --binary` / `$env:PI_BINARY=1` 搭配 `install.ps1` 强制走二进制模式。
+
+`musepi update` 对稳定版同样优先走 npm（可通过 `PI_NPM_REGISTRY` 覆盖 registry）。第一个可发布宿主插件通过 `musepi plugin install musepi-memory-musemem` 安装。预发布与 beta 通道构建不会进入 npm，发布运行会跳过 registry 上已存在的版本。
+
+从源码安装（开发者；需要 Bun 1.5.0 或更新版本）：
 
 ```sh
 git clone https://github.com/MuseLinn/MusePi.git
@@ -78,7 +87,7 @@ bun run musepi
 
 `sh` 安装脚本支持 `--npm`（强制走 npm、不回退二进制）、`--binary`（强制下载 GitHub 独立二进制）、`--ref <tag|commit|branch>` 和 `--source`。Windows 的 PowerShell 脚本通过 `irm | iex` 运行、没有命令行参数：运行前设置 `$env:PI_NPM=1`、`$env:PI_BINARY=1`、`$env:PI_REF`、`$env:PI_SOURCE=1` 或 `$env:PI_NPM_REGISTRY`。
 
-预编译独立二进制自带运行时；npm 安装与源码安装需要 Bun 1.5.0 或更新版本。
+预编译独立二进制自带运行时；npm/Bun 安装与源码安装需要 Bun 1.5.0 或更新版本。
 
 ### GitHub `@musepi` Runner 与本地 Worktree 接力
 

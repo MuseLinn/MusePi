@@ -673,7 +673,7 @@ export function buildDownloadTable(
 	const androidRow = `| Android | ${androidLink(`MusePi-${version}-android-arm64.apk`)} (signed release APK) |`;
 	const harmonyRow = `| HarmonyOS (Phone / Tablet / 2in1) | ${harmonyLink(`MusePi-${version}-harmony-universal-unsigned.hap`)} (unsigned universal HAP — developer self-sign sideload via \`deploy-harmony.mjs\`; AppGallery invite-test available) |`;
 	const tuiNpmRow = !version.includes("-")
-		? `| Terminal (TUI / CLI · npm) | \`npm install -g @musepi/pi-coding-agent@${version}\` · [npm](https://www.npmjs.com/package/@musepi/pi-coding-agent) (recommended, Bun ≥ 1.5) |`
+		? `| Terminal (TUI / CLI · npm) | \`bun install -g @musepi/pi-coding-agent@${version}\` · \`npm install -g @musepi/pi-coding-agent@${version}\` (Bun ≥ 1.5) · [npm](https://www.npmjs.com/package/@musepi/pi-coding-agent) |`
 		: null;
 
 	const rows: string[] = ["| Platform | Download |", "| --- | --- |"];

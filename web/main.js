@@ -754,19 +754,19 @@
     mac: {
       zh: ["下载 macOS 桌面版", "Apple Silicon · .dmg"],
       en: ["Download for macOS", "Apple Silicon · .dmg"],
-      cmd: "npm install -g @musepi/pi-coding-agent",
+      cmd: "curl -fsSL https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.sh | sh",
       assetKey: "mac-arm64",
     },
     win: {
       zh: ["下载 Windows 安装包", "x64 · .exe（支持 ARM64）"],
       en: ["Download for Windows", "x64 · .exe (ARM64 available)"],
-      cmd: "npm install -g @musepi/pi-coding-agent",
+      cmd: "irm https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.ps1 | iex",
       assetKey: "win-x64",
     },
     linux: {
       zh: ["下载 Linux 桌面版", "x64 · .AppImage"],
       en: ["Download for Linux", "x64 · .AppImage"],
-      cmd: "npm install -g @musepi/pi-coding-agent",
+      cmd: "curl -fsSL https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.sh | sh",
       assetKey: "linux-appimage",
     },
     android: {
@@ -776,9 +776,9 @@
       assetKey: "android",
     },
     cli: {
-      zh: ["终端 TUI / CLI", "npm 全局安装 · 需要 Bun ≥ 1.5"],
-      en: ["Terminal TUI / CLI", "Global npm install · requires Bun ≥ 1.5"],
-      cmd: "npm install -g @musepi/pi-coding-agent",
+      zh: ["终端 TUI / CLI", "Bun 全局安装（npm 源）· 备选 npm"],
+      en: ["Terminal TUI / CLI", "Global Bun install (npm) · npm alt"],
+      cmd: "bun install -g @musepi/pi-coding-agent",
       assetKey: "npm",
     },
   };

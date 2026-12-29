@@ -21,20 +21,29 @@ are not a description of how anything currently works.
 
 ## Install (one command)
 
-Recommended (npm-first, requires Bun 1.5.0 or newer; `musepi update` also prioritizes npm):
+Recommended (npm channel; `musepi update` also prioritizes npm):
+
+```sh
+bun install -g @musepi/pi-coding-agent
+```
+
+Or use the one-line auto-installer (installs Bun if missing, pulls from npm first, and falls back to the prebuilt GitHub release binary when unavailable or unsupported):
+
+```sh
+# macOS, Linux, and WSL
+curl -fsSL https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.sh | sh
+
+# Windows PowerShell
+irm https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.ps1 | iex
+```
+
+Alternative package manager (requires Bun 1.5.0 or newer on `PATH`):
 
 ```sh
 npm install -g @musepi/pi-coding-agent
-# or: bun install -g @musepi/pi-coding-agent
 ```
 
-Installer script (npm-first, falls back to the prebuilt GitHub release binary):
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.sh | sh
-```
-
-Use `--npm` to require npm, `--binary` to force the standalone GitHub binary (`musepi-<os>-<arch>` + `SHA256SUMS.txt`), `--source` to build from a clone, or `--ref <tag>` to pin a version.
+Fallback standalone binary (no Bun required / Linux musl): pass `--binary` (or `$env:PI_BINARY=1` on Windows) to download `musepi-<os>-<arch>` + `SHA256SUMS.txt`. Other flags: `--npm` (require npm), `--source` (build from a clone), and `--ref <tag>` (pin a version).
 
 ## GUI & Desktop
 

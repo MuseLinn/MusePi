@@ -325,14 +325,22 @@ describe("building blocks", () => {
 
 		const tui = buildDownloadTable("0.5.0", "tui-v0.5.0", DEFAULT_REPO, "tui");
 		expect(tui).toContain("| Terminal (TUI / CLI · npm) |");
+		expect(tui).toContain("bun install -g @musepi/pi-coding-agent@0.5.0");
 		expect(tui).toContain("npm install -g @musepi/pi-coding-agent@0.5.0");
+		expect(tui.indexOf("bun install -g @musepi/pi-coding-agent@0.5.0")).toBeLessThan(
+			tui.indexOf("npm install -g @musepi/pi-coding-agent@0.5.0"),
+		);
 		expect(tui.indexOf("Terminal (TUI / CLI · npm)")).toBeLessThan(tui.indexOf("musepi-darwin-arm64"));
 		expect(tui).toContain("/releases/download/tui-v0.5.0/musepi-darwin-arm64");
 		expect(tui).toContain("/releases/download/tui-v0.5.0/SHA256SUMS.txt");
 		expect(tui).not.toContain("arm64.dmg");
 
 		const stableAll = buildDownloadTable("1.2.0", "v1.2.0", DEFAULT_REPO, "all");
+		expect(stableAll).toContain("bun install -g @musepi/pi-coding-agent@1.2.0");
 		expect(stableAll).toContain("npm install -g @musepi/pi-coding-agent@1.2.0");
+		expect(stableAll.indexOf("bun install -g @musepi/pi-coding-agent@1.2.0")).toBeLessThan(
+			stableAll.indexOf("npm install -g @musepi/pi-coding-agent@1.2.0"),
+		);
 
 		const betaAll = buildDownloadTable("1.2.0-beta.1", "channel-beta", DEFAULT_REPO, "all");
 		expect(betaAll).not.toContain("Terminal (TUI / CLI · npm)");

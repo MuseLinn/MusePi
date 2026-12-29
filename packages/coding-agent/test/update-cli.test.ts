@@ -521,7 +521,7 @@ describe("migrateRenamedInstall transaction", () => {
 		const { steps, calls } = scriptedSteps({ install: [0, 0], verify: [false, false] });
 
 		await expect(migrateRenamedInstall(release, steps)).rejects.toThrow(
-			"npm install -g @new/musepi (or bun install -g @new/musepi; requires Bun >= 1.5.0)",
+			"bun install -g @new/musepi (or npm install -g @new/musepi; requires Bun >= 1.5.0)",
 		);
 		expect(calls).toEqual(["install", "removeOld", "verify", "install", "verify"]);
 	});

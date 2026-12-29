@@ -19,20 +19,29 @@ lang: zh-CN
 
 ## 一键安装
 
-推荐（npm 优先，需要 Bun 1.5.0 或更新版本；`musepi update` 同样优先走 npm）：
+推荐（npm 渠道；`musepi update` 同样优先走 npm）：
+
+```sh
+bun install -g @musepi/pi-coding-agent
+```
+
+或使用一键安装脚本（缺少 Bun 时自动安装，优先走 npm，不可用或不支持时回退至 GitHub 预编译二进制）：
+
+```sh
+# macOS、Linux 和 WSL
+curl -fsSL https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.sh | sh
+
+# Windows PowerShell
+irm https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.ps1 | iex
+```
+
+备选包管理器（要求 `PATH` 里已安装 Bun 1.5.0 或更新版本）：
 
 ```sh
 npm install -g @musepi/pi-coding-agent
-# 或：bun install -g @musepi/pi-coding-agent
 ```
 
-安装脚本（npm 优先，不可用或不支持时回退至 GitHub 预编译二进制）：
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.sh | sh
-```
-
-可用 `--npm` 强制走 npm、`--binary` 强制下载 GitHub 独立二进制（`musepi-<os>-<arch>` + `SHA256SUMS.txt`）、`--source` 从源码克隆构建，或 `--ref <tag>` 固定版本。
+兜底独立二进制（无需 Bun / 适合 Linux musl）：传 `--binary`（Windows 上设 `$env:PI_BINARY=1`）下载 `musepi-<os>-<arch>` + `SHA256SUMS.txt`。其他参数：`--npm`（强制走 npm）、`--source`（从源码克隆构建）、`--ref <tag>`（固定版本）。
 
 
 ## GUI 与桌面
