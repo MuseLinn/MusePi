@@ -161,6 +161,10 @@ export const TTS_LOCAL_MODELS = [
 			tokens: "tokens.txt",
 			lexicons: ["lexicon-us-en.txt", "lexicon-zh.txt"],
 		},
+		dataDir: {
+			dir: "espeak-ng-data",
+			files: ["phontab", "phonindex", "phondata", "intonations", "en_dict", "lang/gmw/en", "lang/gmw/en-US"],
+		},
 		ruleFsts: ["date-zh.fst", "number-zh.fst", "phone-zh.fst"],
 		sampleRate: 24_000,
 		label: "Kokoro-82M 中文",

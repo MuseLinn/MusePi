@@ -106,6 +106,7 @@ describe("sherpa TTS file downloads", () => {
 			expect(maxActive).toBeGreaterThan(1);
 			expect(maxActive).toBeLessThanOrEqual(3);
 			expect(files.voices).toBe(path.join(cacheDir, ...spec.repo.split("/"), "voices.bin"));
+			expect(files.dataDir).toBe(path.join(cacheDir, ...spec.repo.split("/"), "espeak-ng-data"));
 			expect(files.lexicon.split(",")).toEqual([
 				path.join(cacheDir, ...spec.repo.split("/"), "lexicon-us-en.txt"),
 				path.join(cacheDir, ...spec.repo.split("/"), "lexicon-zh.txt"),

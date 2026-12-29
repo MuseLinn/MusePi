@@ -116,10 +116,11 @@ describe("kokoro-zh registry manifest", () => {
 		expect(spec.sampleRate).toBe(24_000);
 	});
 
-	it("declares the 8 official lexicon-mode files (weights, voices.bin, tokens, lexicons, FSTs)", () => {
+	it("declares the 15 official sherpa-onnx kokoro-zh files (weights, voices.bin, tokens, lexicons, espeak-ng-data, FSTs)", () => {
 		if (spec?.engine !== "sherpa" || spec.modelType !== "kokoro") {
 			throw new Error("kokoro-zh must be a sherpa kokoro tier");
 		}
+		expect(spec.dataDir?.dir).toBe("espeak-ng-data");
 		const required = sherpaTtsRequiredFiles(spec);
 		expect(required).toEqual([
 			"model.int8.onnx",
@@ -127,6 +128,13 @@ describe("kokoro-zh registry manifest", () => {
 			"tokens.txt",
 			"lexicon-us-en.txt",
 			"lexicon-zh.txt",
+			"espeak-ng-data/phontab",
+			"espeak-ng-data/phonindex",
+			"espeak-ng-data/phondata",
+			"espeak-ng-data/intonations",
+			"espeak-ng-data/en_dict",
+			"espeak-ng-data/lang/gmw/en",
+			"espeak-ng-data/lang/gmw/en-US",
 			"date-zh.fst",
 			"number-zh.fst",
 			"phone-zh.fst",
