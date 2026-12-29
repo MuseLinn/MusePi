@@ -173,7 +173,7 @@ declare global {
 			 * working state. No-ops when the Live View entitlement is closed, so
 			 * callers never need to probe for support.
 			 */
-			setLiveView?: (active: boolean, title: string, detail: string) => void;
+			setLiveView?: (active: boolean, title: string, detail: string, phase?: string) => void;
 			/**
 			 * System notification. The session socket does not survive the app
 			 * going to the background (the platform cuts TCP without a working

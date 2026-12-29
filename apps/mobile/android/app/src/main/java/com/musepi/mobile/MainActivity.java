@@ -128,6 +128,7 @@ public class MainActivity extends BridgeActivity {
 		registerPlugin(HapticsPlugin.class);
 		registerPlugin(InsetsPlugin.class);
 		registerPlugin(LanDiscoveryPlugin.class);
+		registerPlugin(LiveActivityPlugin.class);
 		registerPlugin(LocalRuntimePlugin.class);
 		registerPlugin(NativeSpeechPlugin.class);
 		registerPlugin(ShareTargetPlugin.class);

@@ -56,6 +56,10 @@ interface Wave13IndexHelpers {
 	computeLiveViewProgress(stepCount: number, stopped: boolean): number;
 	formatLiveViewElapsed(elapsedMs: number): string;
 	truncateLiveViewText(text: string, maxLen: number): string;
+	resolveLiveViewPhaseVisual(
+		phase: string,
+		stopped: boolean,
+	): { phase: string; progressColor: string; capsuleBg: string; isMute: boolean; deepLinkUri: string };
 }
 
 function loadIndexWave13Helpers(): Wave13IndexHelpers {
@@ -67,7 +71,7 @@ function loadIndexWave13Helpers(): Wave13IndexHelpers {
 	const transpiler = new Bun.Transpiler({ loader: "ts" });
 	const js = transpiler.transformSync(snippet);
 	const factory = new Function(
-		`${js}\nreturn { parseIdListPref, toggleIdInList, parseAliasMapPref, matchesHostFilter, computeLiveViewProgress, formatLiveViewElapsed, truncateLiveViewText };`,
+		`${js}\nreturn { parseIdListPref, toggleIdInList, parseAliasMapPref, matchesHostFilter, computeLiveViewProgress, formatLiveViewElapsed, truncateLiveViewText, resolveLiveViewPhaseVisual };`,
 	) as () => Wave13IndexHelpers;
 	return factory();
 }
@@ -275,10 +279,44 @@ describe("Wave-13 Stream 13C: Upgraded Desktop Form Widget & LiveViewKit Lifecyc
 		expect(INDEX).toContain("liveViewManager.CapsuleType.CAPSULE_TYPE_TEXT");
 		expect(INDEX).toContain("liveViewManager.ExtensionType.EXTENSION_TYPE_CAPSULE_TEXT");
 		expect(INDEX).toContain("liveViewManager.LifeCycleMode.AUTO_STOP_WHEN_APP_TERMINATE");
-		expect(INDEX).toContain("buildLiveViewWantAgent()");
+		expect(INDEX).toContain("buildLiveViewWantAgent(");
 		expect(INDEX).toContain("liveViewManager.startLiveView(");
 		expect(INDEX).toContain("liveViewManager.updateLiveView(");
 		expect(INDEX).toContain("liveViewManager.stopLiveView(");
+	});
+
+	test("LiveView phase visual resolver maps thinking, tool, approval, and done with haptics", () => {
+		expect(indexHelpers.resolveLiveViewPhaseVisual("thinking", false)).toEqual({
+			phase: "thinking",
+			progressColor: "#FF9EA3B0",
+			capsuleBg: "#FF1B191F",
+			isMute: true,
+			deepLinkUri: "musepi://sessions",
+		});
+		expect(indexHelpers.resolveLiveViewPhaseVisual("tool", false)).toEqual({
+			phase: "tool",
+			progressColor: "#FFD9A441",
+			capsuleBg: "#FF1B191F",
+			isMute: true,
+			deepLinkUri: "musepi://sessions",
+		});
+		expect(indexHelpers.resolveLiveViewPhaseVisual("approval", false)).toEqual({
+			phase: "approval",
+			progressColor: "#FFE05A4F",
+			capsuleBg: "#FF3B1A18",
+			isMute: false,
+			deepLinkUri: "musepi://sessions?focus=approval",
+		});
+		expect(indexHelpers.resolveLiveViewPhaseVisual("tool", true)).toEqual({
+			phase: "done",
+			progressColor: "#FF3DBE8A",
+			capsuleBg: "#FF142820",
+			isMute: true,
+			deepLinkUri: "musepi://sessions",
+		});
+		expect(indexHelpers.resolveLiveViewPhaseVisual("unknown", false).phase).toBe("thinking");
+		expect(INDEX).toContain("triggerHaptic('warning');");
+		expect(INDEX).toContain("triggerHaptic('success');");
 	});
 });
 

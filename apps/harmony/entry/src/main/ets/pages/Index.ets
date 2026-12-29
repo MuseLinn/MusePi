@@ -408,6 +408,53 @@ function truncateLiveViewText(text: string, maxLen: number): string {
 	return `${cleaned.slice(0, Math.max(1, maxLen - 1))}…`;
 }
 
+/** Visual and notification semantics for one HarmonyOS Live View phase. */
+interface LiveViewPhaseVisual {
+	phase: string;
+	progressColor: string;
+	capsuleBg: string;
+	isMute: boolean;
+	deepLinkUri: string;
+}
+
+/** Map a live-activity phase string into Live View visual/alert semantics. */
+function resolveLiveViewPhaseVisual(phase: string, stopped: boolean): LiveViewPhaseVisual {
+	if (stopped || phase === 'done') {
+		return {
+			phase: 'done',
+			progressColor: '#FF3DBE8A',
+			capsuleBg: '#FF142820',
+			isMute: true,
+			deepLinkUri: 'musepi://sessions',
+		};
+	}
+	if (phase === 'approval') {
+		return {
+			phase: 'approval',
+			progressColor: '#FFE05A4F',
+			capsuleBg: '#FF3B1A18',
+			isMute: false,
+			deepLinkUri: 'musepi://sessions?focus=approval',
+		};
+	}
+	if (phase === 'tool') {
+		return {
+			phase: 'tool',
+			progressColor: '#FFD9A441',
+			capsuleBg: '#FF1B191F',
+			isMute: true,
+			deepLinkUri: 'musepi://sessions',
+		};
+	}
+	return {
+		phase: 'thinking',
+		progressColor: '#FF9EA3B0',
+		capsuleBg: '#FF1B191F',
+		isMute: true,
+		deepLinkUri: 'musepi://sessions',
+	};
+}
+
 /**
  * One section of the session list.
  *
@@ -612,7 +659,7 @@ interface MuseBridgeObject {	getSystemBars: () => string;
 	setSessions: (payload: string) => void;
 	setConnectInfo: (payload: string) => void;
 	setHosts: (payload: string) => void;
-	setLiveView: (active: boolean, title: string, detail: string) => void;
+	setLiveView: (active: boolean, title: string, detail: string, phase?: string) => void;
 	/**
 	 * System notification, for what has to reach the user while the app is
 	 * away. The websocket does not survive the background (the platform cuts
@@ -694,6 +741,7 @@ struct Index {
 	private liveViewStepCount: number = 0;
 	private liveViewLastTitle: string = '';
 	private liveViewLastDetail: string = '';
+	private liveViewPhase: string = 'idle';
 	/**
 	 * One notification id for the whole shell: a later turn replaces the
 	 * previous card instead of stacking a card per turn, which is what a
@@ -1927,31 +1975,41 @@ struct Index {
 	 * either gate is closed, calls settle cleanly as no-ops while keeping the full
 	 * start / update / stop lifecycle and payload contract ready.
 	 */
-	private syncLiveView(active: boolean, title: string, detail: string): void {
+	private syncLiveView(active: boolean, title: string, detail: string, phase: string = 'thinking'): void {
 		const safeTitle = title.trim() !== '' ? title.trim() : (this.activeHostLabel() !== '' ? this.activeHostLabel() : 'MusePi');
 		const safeDetail = detail.trim() !== '' ? detail.trim() : (active ? '智能体正在处理任务…' : '已完成');
+		const nextPhase = active ? (phase.trim() !== '' ? phase.trim() : 'thinking') : 'done';
+		const prevPhase = this.liveViewPhase;
+		const wasRunning = this.liveViewRunning;
 		this.liveViewLastTitle = safeTitle;
 		this.liveViewLastDetail = safeDetail;
+		this.liveViewPhase = nextPhase;
 		if (active) {
+			if (nextPhase === 'approval' && prevPhase !== 'approval') {
+				triggerHaptic('warning');
+			}
 			if (!this.liveViewRunning) {
 				this.liveViewRunning = true;
 				this.liveViewStartedAtMs = Date.now();
 				this.liveViewStepCount = 1;
-				void this.pushLiveView(safeTitle, safeDetail, false);
+				void this.pushLiveView(safeTitle, safeDetail, false, nextPhase);
 			} else {
 				this.liveViewStepCount += 1;
-				void this.pushLiveView(safeTitle, safeDetail, false);
+				void this.pushLiveView(safeTitle, safeDetail, false, nextPhase);
 			}
 			return;
 		}
-		if (!this.liveViewRunning && !this.liveViewStarted) {
+		if (!wasRunning && !this.liveViewStarted) {
 			return;
 		}
 		this.liveViewRunning = false;
-		void this.pushLiveView(safeTitle, safeDetail, true);
+		if (wasRunning && nextPhase === 'done') {
+			triggerHaptic('success');
+		}
+		void this.pushLiveView(safeTitle, safeDetail, true, nextPhase);
 	}
 
-	private async buildLiveViewWantAgent(): Promise<WantAgent | undefined> {
+	private async buildLiveViewWantAgent(deepLinkUri: string = 'musepi://sessions'): Promise<WantAgent | undefined> {
 		const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
 		if (ctx === undefined) {
 			return undefined;
@@ -1962,7 +2020,7 @@ struct Index {
 					{
 						bundleName: ctx.abilityInfo.bundleName,
 						abilityName: ctx.abilityInfo.name,
-						uri: 'musepi://sessions',
+						uri: deepLinkUri,
 					},
 				],
 				actionType: wantAgent.OperationType.START_ABILITY,
@@ -1975,11 +2033,12 @@ struct Index {
 		}
 	}
 
-	private async pushLiveView(title: string, detail: string, stop: boolean): Promise<void> {
+	private async pushLiveView(title: string, detail: string, stop: boolean, phase: string = 'thinking'): Promise<void> {
 		const elapsedMs = this.liveViewStartedAtMs > 0 ? Math.max(0, Date.now() - this.liveViewStartedAtMs) : 0;
 		const elapsedLabel = formatLiveViewElapsed(elapsedMs);
 		const progress = computeLiveViewProgress(this.liveViewStepCount, stop);
-		const clickAgent = await this.buildLiveViewWantAgent();
+		const visual = resolveLiveViewPhaseVisual(phase, stop);
+		const clickAgent = await this.buildLiveViewWantAgent(visual.deepLinkUri);
 		const nextSeq = ++this.liveViewSequence;
 		const statusLine = stop
 			? `${truncateLiveViewText(detail, 48)} · ${elapsedLabel}`
@@ -1988,14 +2047,14 @@ struct Index {
 		const progressLayout: liveViewManager.ProgressLayout = {
 			layoutType: liveViewManager.LayoutType.LAYOUT_TYPE_PROGRESS,
 			progress: progress,
-			color: '#FFD9A441',
+			color: visual.progressColor,
 			backgroundColor: '#26FFFFFF',
 			lineType: liveViewManager.LineType.LINE_TYPE_NORMAL_SOLID_LINE,
 		};
 		const capsule: liveViewManager.TextCapsule = {
 			type: liveViewManager.CapsuleType.CAPSULE_TYPE_TEXT,
 			status: stop ? -1 : 1,
-			backgroundColor: '#FF1B191F',
+			backgroundColor: visual.capsuleBg,
 			title: truncateLiveViewText(title, 20),
 			content: stop ? '已完成' : truncateLiveViewText(detail, 18),
 			isContentDisplayed: true,
@@ -2004,7 +2063,7 @@ struct Index {
 			id: this.liveViewId,
 			event: MUSEPI_LIVE_VIEW_EVENT,
 			sequence: nextSeq,
-			isMute: true,
+			isMute: visual.isMute,
 			timer: {
 				time: elapsedMs,
 				isCountdown: false,
@@ -8776,7 +8835,7 @@ struct Index {
 			setSessions: (payload: string): void => this.setSessions(payload),
 			setConnectInfo: (payload: string): void => this.setConnectInfo(payload),
 			setHosts: (payload: string): void => this.setHosts(payload),
-			setLiveView: (active: boolean, title: string, detail: string): void => this.syncLiveView(active, title, detail),
+			setLiveView: (active: boolean, title: string, detail: string, phase?: string): void => this.syncLiveView(active, title, detail, phase),
 			notify: (title: string, text: string): void => this.notify(title, text),
 			vibrate: (ms: number): void => this.vibrate(ms),
 			haptic: (kind: string): void => triggerHaptic(kind),

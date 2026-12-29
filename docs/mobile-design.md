@@ -380,6 +380,7 @@ React 侧用 `useMobileSurface()` 取同一判定，折叠、旋转、改窗口�
 - 权限：**Android 13+ 必须先 requestPermissions，否则 schedule 静默丢弃** —— 首次连接成功即请求
   （原生壳内），拒绝后不再打扰；浏览器/桌面静默跳过；
 - 前台抑制：`!document.hidden` 直接 return（转写本身即通知）；等价 openchamber presence 抑制的本地实现；
+- **Android 实况活动与锁屏审批（`LiveActivityPlugin` / `LiveActivityActionReceiver`）**：运行中的回合经 `shell-bridge.ts` 的 `mirrorLiveActivity(snap)` 推送至静默常驻通道 `musepi-live-activity`；Android 16（API 36+）声明 `POST_PROMOTED_NOTIFICATIONS` 并调用 `setRequestPromotedOngoing(true)` 与 `setShortCriticalText`（最多 12 字符）请求提升为 Live Updates。待审批态切换至高优先级通道 `musepi-session` 并附带「允许 / 拒绝」广播动作，用户点击后立即撤下通知并经冷/热队列（`musepi:approval-action` + `consumePendingAction()`）回传页面，页面仅在当前 `approvalRequest.requestId` 匹配时执行 `respondApproval`；
 - 边界：`@capacitor/local-notifications` 懒加载（`import()`），非原生 bundle 不含插件代码。
 
 ### 6.5 QR 配对
@@ -445,6 +446,7 @@ React 侧用 `useMobileSurface()` 取同一判定，折叠、旋转、改窗口�
 - **调试**：debug 构建开 `setWebDebuggingAccess`，`hdc fport` 后按 CDP 读 DOM/console；
   release 不开。
 - **返回手势限制**：鸿蒙 `onBackPress()` 仅在提交时刻同步触发，不提供侧滑过程进度回调，因此预测性返回预览仅在 Android 壳生效；鸿蒙继续通过镜像层栈深度执行同步分层返回。
+- **实况窗四态映射**：`setLiveView(active, title, detail, phase?)` 经纯函数 `resolveLiveViewPhaseVisual(phase, stopped)` 将 `thinking`（中性灰、静音）、`tool`（暖金、静音）、`approval`（告警红、非静音、深链 `musepi://sessions?focus=approval` 并触发 `warning` 触觉）与 `done`（翡翠绿、静音、从运行态落定时触发 `success` 触觉）映射至 `ProgressLayout` / `TextCapsule`；实际系统展示仍受 AGC 场景权限与用户实况窗开关门控。
 
 ## 7. 无障碍
 

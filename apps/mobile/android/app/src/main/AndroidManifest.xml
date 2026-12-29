@@ -76,6 +76,10 @@
                 android:resource="@xml/musepi_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".LiveActivityActionReceiver"
+            android:exported="false" />
+
         <service
             android:name=".LocalRuntimeService"
             android:exported="false"
@@ -123,5 +127,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 </manifest>
