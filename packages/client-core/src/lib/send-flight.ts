@@ -1,23 +1,37 @@
-import { motionDisabled } from "@musepi/client-motion/client";
+import {
+	createFlightTimeline,
+	type EffectHandle,
+	getSendFlightCurve,
+	motionDisabled,
+	playSendLandingEffect,
+	readSendFlightCurve,
+	readSendFlightEffect,
+} from "@musepi/client-motion";
 
 /**
- * Composer → transcript WAAPI FLIP send flight engine (inspired by OpenCode
- * Rune's `launch_queued` + `thumb_flight` matched transitions).
+ * Composer → transcript zero-style-shift send-flight engine.
  *
- * Captures the composer editor box and up to four visible image thumbnails
- * right before send clears the editor, then flies GPU-only `transform` +
- * `opacity` ghost clones directly into the newly mounted user message bubble
- * and image stack. Zero React re-renders, zero layout thrash, auto-expiring
- * and safely canceled on session switches, rapid re-sends, or reduced motion.
+ * The real mounted user bubble (`.tr-md` / `.tr-prose`) flies in its exact
+ * resting visual appearance — same computed background, border, asymmetric
+ * `border-radius`, 3-layer `box-shadow`, typography, and locked final line
+ * wrapping — so there is ZERO style snap between the final flight frame and
+ * rest.
+ *
+ * While flying, the bubble is briefly promoted to `position: fixed` at its
+ * resting viewport rect (with its parent slot reserving the exact box size)
+ * so travel out of the composer is never clipped by `.tr-root`'s scrollport.
+ * Prior visible rows glide upward on the exact same `document.timeline` clock
+ * (`t0`), and the selected landing effect (`poof-random` by default) fires at
+ * physical touchdown (`timeline.landingMs`).
  */
 
 const FLIGHT_TTL_MS = 1400;
 const MAX_IMAGE_GHOSTS = 4;
-const TEXT_FLIGHT_MS = 320;
 const IMAGE_FLIGHT_MS = 360;
 const IMAGE_STAGGER_MS = 24;
 const SPRING_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
-const GHOST_Z_INDEX = "1200";
+const FLIGHT_Z_INDEX = "1200";
+const MAX_PRIOR_GLIDE_ROWS = 14;
 
 interface RectLike {
 	left: number;
@@ -32,30 +46,31 @@ interface ImageOrigin {
 	borderRadius: string;
 }
 
-interface TextStyleSnapshot {
-	color: string;
-	fontFamily: string;
-	fontSize: string;
-	fontWeight: string;
-	lineHeight: string;
-	background: string;
-	borderRadius: string;
-}
-
 interface PendingFlight {
 	scopeKey: string | null;
 	capturedAt: number;
-	text: string;
+	hasText: boolean;
 	textRect: RectLike;
-	textStyle: TextStyleSnapshot;
 	images: ImageOrigin[];
+}
+
+interface RestorableStyle {
+	el: HTMLElement;
+	cssText: string;
+	prevFlyingAttr: string | undefined;
 }
 
 interface ActiveFlight {
 	ghosts: HTMLElement[];
 	animations: Animation[];
+	effectHandles: EffectHandle[];
 	landingNodes: Array<{ el: HTMLElement; prevAttr: string | undefined }>;
+	restorables: RestorableStyle[];
+	raf1: number;
+	raf2: number;
+	effectTimer: number;
 	cleanupTimer: number;
+	cleanup(): void;
 }
 
 let pendingFlight: PendingFlight | null = null;
@@ -81,45 +96,19 @@ function validFlightImageSrc(raw: string): boolean {
 	return /^(?:data:image\/|blob:|file:|https?:\/\/)/i.test(raw);
 }
 
-function readTextSnapshot(el: Element): TextStyleSnapshot {
-	const cs = getComputedStyle(el);
-	return {
-		color: cs.color || "#e5e5e7",
-		fontFamily: cs.fontFamily || "inherit",
-		fontSize: cs.fontSize || "14px",
-		fontWeight: cs.fontWeight || "400",
-		lineHeight: cs.lineHeight || "1.45",
-		background: "color-mix(in oklab, var(--color-surface-raised, var(--bg-raised, #242428)) 92%, transparent)",
-		borderRadius: "var(--radius-xl, 12px)",
-	};
-}
-
 /**
- * Cancel all in-flight ghosts and restore landing nodes immediately.
- * Called on rapid consecutive sends, session teardown, or unmount.
+ * Cancel all in-flight bubble transitions, landing effects, and image ghosts,
+ * immediately restoring inline styles and `data-flight-landing` attributes.
  */
 export function cancelActiveSendFlights(): void {
-	for (const flight of activeFlights) {
-		window.clearTimeout(flight.cleanupTimer);
-		for (const anim of flight.animations) {
-			try {
-				anim.cancel();
-			} catch {
-				// already finished
-			}
-		}
-		for (const ghost of flight.ghosts) ghost.remove();
-		for (const { el, prevAttr } of flight.landingNodes) {
-			if (prevAttr === undefined) delete el.dataset.flightLanding;
-			else el.dataset.flightLanding = prevAttr;
-		}
+	for (const flight of [...activeFlights]) {
+		flight.cleanup();
 	}
-	activeFlights.clear();
 }
 
 /**
- * Snapshot composer text and visible image thumbnails immediately before the
- * send path clears the input.
+ * Snapshot composer coordinates and up to four visible image thumbnails
+ * immediately before the send path clears the input.
  */
 export function captureSendFlight(
 	composerRoot: Element | null | undefined,
@@ -170,9 +159,8 @@ export function captureSendFlight(
 	pendingFlight = {
 		scopeKey: options?.scopeKey ?? null,
 		capturedAt: performance.now(),
-		text: trimmed.slice(0, 180),
+		hasText: trimmed.length > 0,
 		textRect,
-		textStyle: readTextSnapshot(editor),
 		images,
 	};
 	return true;
@@ -189,38 +177,6 @@ export function hasPendingSendFlight(scopeKey?: string | null): boolean {
 	return pendingFlight.scopeKey === (scopeKey ?? null);
 }
 
-function buildTextGhost(flight: PendingFlight, targetRect: RectLike): HTMLElement {
-	const node = document.createElement("div");
-	node.className = "tr-send-flight-ghost tr-send-flight-ghost--text";
-	node.setAttribute("aria-hidden", "true");
-	node.textContent = flight.text;
-	node.style.position = "fixed";
-	node.style.top = "0";
-	node.style.left = "0";
-	node.style.margin = "0";
-	node.style.width = `${Math.max(24, targetRect.width)}px`;
-	node.style.maxHeight = `${Math.max(28, Math.min(targetRect.height, 140))}px`;
-	node.style.overflow = "hidden";
-	node.style.padding = "8px 12px";
-	node.style.boxSizing = "border-box";
-	node.style.pointerEvents = "none";
-	node.style.zIndex = GHOST_Z_INDEX;
-	node.style.transformOrigin = "top left";
-	node.style.willChange = "transform, opacity";
-	node.style.whiteSpace = "pre-wrap";
-	node.style.wordBreak = "break-word";
-	node.style.color = flight.textStyle.color;
-	node.style.fontFamily = flight.textStyle.fontFamily;
-	node.style.fontSize = flight.textStyle.fontSize;
-	node.style.fontWeight = flight.textStyle.fontWeight;
-	node.style.lineHeight = flight.textStyle.lineHeight;
-	node.style.background = flight.textStyle.background;
-	node.style.borderRadius = flight.textStyle.borderRadius;
-	node.style.border = "1px solid color-mix(in oklab, var(--border, rgba(255,255,255,0.14)) 90%, transparent)";
-	node.style.boxShadow = "0 10px 28px -10px rgba(0, 0, 0, 0.36)";
-	return node;
-}
-
 function buildImageGhost(origin: ImageOrigin, targetRect: RectLike): HTMLElement {
 	const img = document.createElement("img");
 	img.className = "tr-send-flight-ghost tr-send-flight-ghost--img";
@@ -235,7 +191,7 @@ function buildImageGhost(origin: ImageOrigin, targetRect: RectLike): HTMLElement
 	img.style.height = `${Math.max(20, targetRect.height)}px`;
 	img.style.objectFit = "cover";
 	img.style.pointerEvents = "none";
-	img.style.zIndex = GHOST_Z_INDEX;
+	img.style.zIndex = FLIGHT_Z_INDEX;
 	img.style.transformOrigin = "top left";
 	img.style.willChange = "transform, opacity";
 	img.style.borderRadius = origin.borderRadius;
@@ -243,11 +199,57 @@ function buildImageGhost(origin: ImageOrigin, targetRect: RectLike): HTMLElement
 	return img;
 }
 
+function collectPriorRows(targetRow: HTMLElement): HTMLElement[] {
+	const vrow = targetRow.closest<HTMLElement>(".tr-vrow");
+	if (!vrow) return [];
+	const rows: HTMLElement[] = [];
+	let cursor = vrow.previousElementSibling;
+	while (cursor && rows.length < MAX_PRIOR_GLIDE_ROWS) {
+		if (cursor instanceof HTMLElement && cursor.classList.contains("tr-vrow")) {
+			const rect = cursor.getBoundingClientRect();
+			if (rect.bottom > -40) rows.push(cursor);
+		}
+		cursor = cursor.previousElementSibling;
+	}
+	return rows;
+}
+
+function syncStartTime(animations: Animation[]): void {
+	let now: CSSNumberish | number | null = null;
+	try {
+		now = document.timeline?.currentTime ?? null;
+	} catch {
+		now = null;
+	}
+	for (const anim of animations) {
+		try {
+			if (now !== null) anim.startTime = now;
+			else anim.play();
+		} catch {
+			try {
+				anim.play();
+			} catch {
+				// ignore unsupported animation playback APIs
+			}
+		}
+	}
+}
+
+export interface PlaySendFlightOptions {
+	scopeKey?: string | null;
+	/** Override the active curve preset (used by live settings previews & probes). */
+	curveId?: string;
+	/** Override the active landing effect preset. */
+	effectId?: string;
+	/** Playback speed multiplier (`1` normal, `0.3` slow motion). */
+	playbackRate?: number;
+}
+
 /**
- * Consume the pending flight and animate GPU ghost clones from the captured
- * composer coordinates directly into the newly rendered user message row.
+ * Consume the pending flight and animate the real mounted user bubble from the
+ * captured composer coordinates into its resting slot with zero style shift.
  */
-export function playSendFlight(targetRow: HTMLElement | null, options?: { scopeKey?: string | null }): boolean {
+export function playSendFlight(targetRow: HTMLElement | null, options?: PlaySendFlightOptions): boolean {
 	if (!targetRow || !flightAllowed() || !hasPendingSendFlight(options?.scopeKey)) return false;
 	const flight = pendingFlight!;
 	pendingFlight = null;
@@ -261,53 +263,127 @@ export function playSendFlight(targetRow: HTMLElement | null, options?: { scopeK
 
 	cancelActiveSendFlights();
 
+	const playbackRate = Math.max(0.15, Math.min(4, options?.playbackRate ?? 1));
+	const curve = getSendFlightCurve(options?.curveId ?? readSendFlightCurve());
+	const effectId = options?.effectId ?? readSendFlightEffect();
+
 	const ghosts: HTMLElement[] = [];
 	const animations: Animation[] = [];
+	const effectHandles: EffectHandle[] = [];
 	const landingNodes: Array<{ el: HTMLElement; prevAttr: string | undefined }> = [];
+	const restorables: RestorableStyle[] = [];
+
 	const markLanding = (el: HTMLElement): void => {
 		landingNodes.push({ el, prevAttr: el.dataset.flightLanding });
 		el.dataset.flightLanding = "1";
+	};
+	const saveStyle = (el: HTMLElement): void => {
+		restorables.push({ el, cssText: el.style.cssText, prevFlyingAttr: el.dataset.flying });
 	};
 
 	const rowRoot = targetRow.closest<HTMLElement>(".tr-row--user") ?? targetRow;
 	markLanding(rowRoot);
 
-	// 1. Text message FLIP flight.
-	if (flight.text) {
-		const startDx = flight.textRect.left;
-		const startDy = flight.textRect.top;
-		const scaleX = Math.max(0.45, Math.min(1.6, flight.textRect.width / Math.max(24, bodyRect.width)));
-		const scaleY = Math.max(
-			0.55,
-			Math.min(1.5, flight.textRect.height / Math.max(24, Math.min(bodyRect.height, 140))),
-		);
-		const ghost = buildTextGhost(flight, bodyRect);
-		document.body.appendChild(ghost);
-		ghosts.push(ghost);
+	let timelineDurationMs = 0;
+	let landingMs = 0;
 
-		const textAnim = ghost.animate(
-			[
-				{ transform: `translate3d(${startDx}px, ${startDy}px, 0) scale(${scaleX}, ${scaleY})`, opacity: 0.94 },
-				{
-					transform: `translate3d(${bodyRect.left}px, ${bodyRect.top}px, 0) scale(1, 1)`,
-					opacity: 0.98,
-					offset: 0.78,
-				},
-				{ transform: `translate3d(${bodyRect.left}px, ${bodyRect.top}px, 0) scale(1, 1)`, opacity: 0 },
-			],
-			{ duration: TEXT_FLIGHT_MS, easing: SPRING_EASE, fill: "forwards" },
-		);
-		animations.push(textAnim);
+	// 1. Real-bubble zero-style-shift spring flight.
+	if (flight.hasText) {
+		const startDx = flight.textRect.left + flight.textRect.width - (bodyRect.left + bodyRect.width);
+		const startDy = flight.textRect.top + flight.textRect.height - (bodyRect.top + bodyRect.height);
+		const travelY = Math.max(Math.abs(startDy), Math.hypot(startDx, startDy), 48);
+		const clampedDx = Math.max(-420, Math.min(420, startDx));
+		const clampedDy = Math.max(-220, Math.min(360, startDy));
+		const startScale = Math.max(0.84, Math.min(1.06, flight.textRect.width / Math.max(48, bodyRect.width)));
 
-		const revealAnim = bodyTarget.animate([{ opacity: 0 }, { opacity: 0, offset: 0.42 }, { opacity: 1 }], {
-			duration: TEXT_FLIGHT_MS,
-			easing: SPRING_EASE,
-			fill: "none",
+		const timeline = createFlightTimeline(curve, travelY);
+		timelineDurationMs = timeline.durationMs;
+		landingMs = timeline.landingMs;
+
+		// Preserve parent slot geometry while promoting the real bubble to fixed
+		// coordinates — never altering its background, border, radius, or shadow.
+		const slotParent = bodyTarget.parentElement;
+		if (slotParent && typeof window !== "undefined" && bodyRect.bottom > 0 && bodyRect.top < window.innerHeight) {
+			const parentRect = slotParent.getBoundingClientRect();
+			saveStyle(slotParent);
+			slotParent.style.minWidth = `${parentRect.width}px`;
+			slotParent.style.minHeight = `${parentRect.height}px`;
+
+			saveStyle(bodyTarget);
+			bodyTarget.dataset.flying = "true";
+			bodyTarget.style.position = "fixed";
+			bodyTarget.style.left = `${bodyRect.left}px`;
+			bodyTarget.style.top = `${bodyRect.top}px`;
+			bodyTarget.style.width = `${bodyRect.width}px`;
+			bodyTarget.style.height = `${bodyRect.height}px`;
+			bodyTarget.style.margin = "0";
+			bodyTarget.style.boxSizing = "border-box";
+			bodyTarget.style.zIndex = FLIGHT_Z_INDEX;
+			bodyTarget.style.pointerEvents = "none";
+			bodyTarget.style.transformOrigin = "right bottom";
+			bodyTarget.style.willChange = "transform";
+		} else {
+			saveStyle(bodyTarget);
+			bodyTarget.dataset.flying = "true";
+			bodyTarget.style.transformOrigin = "right bottom";
+			bodyTarget.style.willChange = "transform";
+		}
+
+		const bubbleFrames: Keyframe[] = timeline.frames.map((frame, idx) => {
+			if (idx === timeline.frames.length - 1) {
+				return { transform: "translate3d(0px, 0px, 0) scale(1)", offset: 1 };
+			}
+			const x = clampedDx * (1 - frame.position) + frame.arcX;
+			const y = clampedDy * (1 - frame.position) + frame.arcY;
+			const baseScale = startScale + (1 - startScale) * frame.scale;
+			const s = baseScale * frame.surfaceScale;
+			return {
+				transform: `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) scale(${s.toFixed(4)})`,
+				offset: frame.offset,
+			};
 		});
-		animations.push(revealAnim);
+
+		const bubbleAnim = bodyTarget.animate(bubbleFrames, {
+			duration: timeline.durationMs,
+			easing: "linear",
+			fill: "both",
+		});
+		bubbleAnim.playbackRate = playbackRate;
+		bubbleAnim.pause();
+		bubbleAnim.currentTime = 0;
+		animations.push(bubbleAnim);
+
+		// Glide prior visible rows upward in lockstep on the `height` spring.
+		const priorRows = collectPriorRows(targetRow);
+		const rowShift = Math.min(
+			180,
+			Math.max(24, (targetRow.closest(".tr-vrow") ?? targetRow).getBoundingClientRect().height),
+		);
+		if (priorRows.length > 0 && rowShift > 0) {
+			const rowFrames: Keyframe[] = timeline.frames.map((frame, idx) => ({
+				transform:
+					idx === timeline.frames.length - 1
+						? "translate3d(0px, 0px, 0)"
+						: `translate3d(0px, ${(rowShift * (1 - frame.height)).toFixed(2)}px, 0)`,
+				offset: idx === timeline.frames.length - 1 ? 1 : frame.offset,
+			}));
+			for (const row of priorRows) {
+				saveStyle(row);
+				row.style.willChange = "transform";
+				const rowAnim = row.animate(rowFrames, {
+					duration: timeline.durationMs,
+					easing: "linear",
+					fill: "both",
+				});
+				rowAnim.playbackRate = playbackRate;
+				rowAnim.pause();
+				rowAnim.currentTime = 0;
+				animations.push(rowAnim);
+			}
+		}
 	}
 
-	// 2. Attached image thumbnail FLIP flights (OpenCode thumb_flight parity).
+	// 2. Attached image thumbnail FLIP flights.
 	if (flight.images.length > 0) {
 		const destImgs = Array.from(targetRow.querySelectorAll<HTMLElement>(".tr-img-stack-card img, img"));
 		const stackFallback = targetRow.querySelector<HTMLElement>(".tr-img-stack");
@@ -338,20 +414,25 @@ export function playSendFlight(targetRow: HTMLElement | null, options?: { scopeK
 				],
 				{ duration: IMAGE_FLIGHT_MS, delay, easing: SPRING_EASE, fill: "forwards" },
 			);
+			imgAnim.playbackRate = playbackRate;
+			imgAnim.pause();
+			imgAnim.currentTime = 0;
 			animations.push(imgAnim);
 			if (destEl && idx === 0) {
-				animations.push(
-					destEl.animate([{ opacity: 0 }, { opacity: 0, offset: 0.45 }, { opacity: 1 }], {
-						duration: IMAGE_FLIGHT_MS + delay,
-						easing: SPRING_EASE,
-						fill: "none",
-					}),
-				);
+				const revealAnim = destEl.animate([{ opacity: 0 }, { opacity: 0, offset: 0.45 }, { opacity: 1 }], {
+					duration: IMAGE_FLIGHT_MS + delay,
+					easing: SPRING_EASE,
+					fill: "none",
+				});
+				revealAnim.playbackRate = playbackRate;
+				revealAnim.pause();
+				revealAnim.currentTime = 0;
+				animations.push(revealAnim);
 			}
 		});
 	}
 
-	if (ghosts.length === 0) {
+	if (animations.length === 0) {
 		for (const { el, prevAttr } of landingNodes) {
 			if (prevAttr === undefined) delete el.dataset.flightLanding;
 			else el.dataset.flightLanding = prevAttr;
@@ -359,26 +440,94 @@ export function playSendFlight(targetRow: HTMLElement | null, options?: { scopeK
 		return false;
 	}
 
-	const maxMs = Math.max(TEXT_FLIGHT_MS, IMAGE_FLIGHT_MS + flight.images.length * IMAGE_STAGGER_MS) + 120;
+	const maxMs =
+		Math.ceil(
+			Math.max(timelineDurationMs, IMAGE_FLIGHT_MS + flight.images.length * IMAGE_STAGGER_MS) / playbackRate,
+		) + 180;
 	let finished = false;
-	const cleanup = (): void => {
-		if (finished) return;
-		finished = true;
-		window.clearTimeout(active.cleanupTimer);
-		for (const ghost of ghosts) ghost.remove();
-		for (const { el, prevAttr } of landingNodes) {
-			if (prevAttr === undefined) delete el.dataset.flightLanding;
-			else el.dataset.flightLanding = prevAttr;
-		}
-		activeFlights.delete(active);
-	};
 	const active: ActiveFlight = {
 		ghosts,
 		animations,
+		effectHandles,
 		landingNodes,
-		cleanupTimer: window.setTimeout(cleanup, maxMs),
+		restorables,
+		raf1: 0,
+		raf2: 0,
+		effectTimer: 0,
+		cleanupTimer: 0,
+		cleanup(): void {
+			if (finished) return;
+			finished = true;
+			if (active.raf1) window.cancelAnimationFrame(active.raf1);
+			if (active.raf2) window.cancelAnimationFrame(active.raf2);
+			window.clearTimeout(active.effectTimer);
+			window.clearTimeout(active.cleanupTimer);
+			for (const anim of animations) {
+				try {
+					anim.cancel();
+				} catch {
+					// already finished
+				}
+			}
+			for (const ghost of ghosts) ghost.remove();
+			for (const handle of effectHandles) handle.cancel();
+			for (let i = restorables.length - 1; i >= 0; i -= 1) {
+				const item = restorables[i]!;
+				item.el.style.cssText = item.cssText;
+				if (item.prevFlyingAttr === undefined) delete item.el.dataset.flying;
+				else item.el.dataset.flying = item.prevFlyingAttr;
+			}
+			for (const { el, prevAttr } of landingNodes) {
+				if (prevAttr === undefined) delete el.dataset.flightLanding;
+				else el.dataset.flightLanding = prevAttr;
+			}
+			activeFlights.delete(active);
+		},
 	};
 	activeFlights.add(active);
-	Promise.allSettled(animations.map(a => a.finished)).then(cleanup, cleanup);
+
+	const triggerLandingEffect = (): void => {
+		if (finished || effectId === "none") return;
+		const parsedRadius = Number.parseFloat(getComputedStyle(bodyTarget).borderTopLeftRadius || "16");
+		const handle = playSendLandingEffect(effectId, bodyTarget, {
+			playbackRate,
+			borderRadiusPx: Number.isFinite(parsedRadius) ? parsedRadius : 16,
+			// Render surround smoke beneath the z-index: 1200 flying bubble so text stays crisp.
+			zIndex: 1199,
+		});
+		effectHandles.push(handle);
+	};
+
+	const launch = (): void => {
+		if (finished) return;
+		syncStartTime(animations);
+		if (flight.hasText && effectId !== "none") {
+			active.effectTimer = window.setTimeout(
+				triggerLandingEffect,
+				Math.max(0, Math.round(landingMs / playbackRate)),
+			);
+		}
+	};
+
+	// Double-rAF start aligns WAAPI `document.timeline.currentTime` after paint
+	// so frame 0 never drops when the transcript row just mounted.
+	active.raf1 = window.requestAnimationFrame(() => {
+		active.raf1 = 0;
+		active.raf2 = window.requestAnimationFrame(() => {
+			active.raf2 = 0;
+			launch();
+		});
+	});
+	active.cleanupTimer = window.setTimeout(() => active.cleanup(), maxMs);
+	Promise.allSettled(animations.map(a => a.finished)).then(() => {
+		// Wait for any landing smoke spawned near touchdown to finish fading.
+		const effectWait = effectHandles.map(h => h.finished);
+		if (effectWait.length === 0) active.cleanup();
+		else
+			Promise.allSettled(effectWait).then(
+				() => active.cleanup(),
+				() => active.cleanup(),
+			);
+	});
 	return true;
 }

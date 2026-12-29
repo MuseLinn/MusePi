@@ -1593,6 +1593,12 @@ export interface PluginContextNamespaces {
 	/** Floating-rail skins (registerScrollbarSkin): a theme bundle owns the
 	 *  catalog without shipping renderer code. */
 	readonly skins: { register: ExtensionAPI["registerScrollbarSkin"] };
+	/** Send-flight curves and landing effects (registerSendFlightCurve /
+	 *  registerMotionEffect): declarative motion presets merged ahead of built-ins. */
+	readonly motion: {
+		registerCurve: ExtensionAPI["registerSendFlightCurve"];
+		registerEffect: ExtensionAPI["registerMotionEffect"];
+	};
 	/** Rail destinations (registerDestination): the plugin contributes the
 	 *  data, the host's rail renders it. */
 	readonly destinations: { register: ExtensionAPI["registerDestination"] };
@@ -2284,6 +2290,10 @@ export interface ExtensionAPI extends PluginContextNamespaces {
 	 *  without shipping a component. Dropped on unload so a re-added extension
 	 *  re-registers it. */
 	registerScrollbarSkin(skin: ExtensionScrollbarSkin): void;
+	/** Contribute a declarative send-flight spring curve preset. Dropped on unload. */
+	registerSendFlightCurve(curve: ExtensionSendFlightCurve): void;
+	/** Contribute a declarative message-landing effect preset. Dropped on unload. */
+	registerMotionEffect(effect: ExtensionMotionEffect): void;
 	/** Contribute a rail destination on the left destination column.
 	 *
 	 *  A destination is data (label, icon, the pair it morphs between, the
@@ -2873,6 +2883,43 @@ export interface ExtensionScrollbarSkin {
 	pacGlyph?: string | null;
 }
 
+export interface ExtensionSendFlightChannel {
+	response: number;
+	dampingFraction: number;
+	initialVelocity?: number;
+	delayMs?: number;
+	maxOvershootPx?: number;
+}
+
+/** One send-flight curve preset contributed by an extension. */
+export interface ExtensionSendFlightCurve {
+	id: string;
+	displayName: string;
+	position: ExtensionSendFlightChannel;
+	scale: ExtensionSendFlightChannel;
+	height: ExtensionSendFlightChannel;
+	surfacePulse?: {
+		response: number;
+		dampingFraction: number;
+		delayMs?: number;
+		amount: number;
+	};
+	arcLiftPx: number;
+}
+
+/** One message-landing effect preset contributed by an extension. */
+export interface ExtensionMotionEffect {
+	id: string;
+	displayName: string;
+	base: "poof" | "comic-puff" | "ripple" | "spark" | "speedline";
+	colors?: {
+		primary?: string;
+		secondary?: string;
+	};
+	scale?: number;
+	durationMs?: number;
+}
+
 type HandlerFn = (...args: unknown[]) => Promise<unknown>;
 
 export type SendMessageHandler = <T = unknown>(
@@ -3274,6 +3321,10 @@ export interface Extension {
 	/** Scrollbar skins contributed by the extension (registerScrollbarSkin),
 	 *  merged over the built-in catalog by id; dropped on unload. */
 	scrollbarSkins: ExtensionScrollbarSkin[];
+	/** Send-flight curves contributed by the extension (registerSendFlightCurve). */
+	sendFlightCurves: ExtensionSendFlightCurve[];
+	/** Landing effects contributed by the extension (registerMotionEffect). */
+	motionEffects: ExtensionMotionEffect[];
 	/** Declarative GUI themes contributed by the extension (`ctx.ui.theme` /
 	 *  `registerUiTheme`); wallpaper paths resolve against the plugin directory. */
 	uiThemes: ExtensionUiTheme[];

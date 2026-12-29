@@ -20592,3 +20592,40 @@ html[data-interface-layout="knowledge"] :is([data-panel-tab="terminal"], [data-p
 	color: var(--color-text-faint);
 }
 
+.gui-send-flight-preview {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	min-height: 68px;
+	padding: var(--space-2) var(--space-3);
+	border: 1px solid var(--border-subtle);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-surface-sunken, var(--bg-sunken)) 72%, transparent);
+	overflow: visible;
+}
+
+.gui-send-flight-preview-lane {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	justify-content: flex-end;
+	align-items: center;
+}
+
+.gui-send-flight-preview-bubble {
+	max-width: 100%;
+	padding: 8px 13px;
+	border-radius: var(--radius-2xl) var(--radius-2xl) var(--radius-sm) var(--radius-2xl);
+	background: color-mix(in oklab, var(--accent) 13%, var(--bg-raised));
+	border: 1px solid color-mix(in oklab, var(--accent) 16%, transparent);
+	box-shadow: var(--tr-u-sh, 0 1px 2px rgb(0 0 0/.24), 0 6px 16px -6px rgb(0 0 0/.32), inset 0 1px 0 rgb(255 255 255/.14));
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.45;
+	color: var(--fg);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+

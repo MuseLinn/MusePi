@@ -392,6 +392,27 @@ export function peerSafeExtensionsList(answer: unknown): unknown {
 			"pacGlyph",
 		]);
 	}
+	if (Array.isArray(a.sendFlightCurves)) {
+		out.sendFlightCurves = peerSafeProjectList(a.sendFlightCurves, [
+			"id",
+			"displayName",
+			"position",
+			"scale",
+			"height",
+			"surfacePulse",
+			"arcLiftPx",
+		]);
+	}
+	if (Array.isArray(a.motionEffects)) {
+		out.motionEffects = peerSafeProjectList(a.motionEffects, [
+			"id",
+			"displayName",
+			"base",
+			"colors",
+			"scale",
+			"durationMs",
+		]);
+	}
 	if (Array.isArray(a.destinations)) {
 		out.destinations = peerSafeProjectList(a.destinations, [
 			"id",

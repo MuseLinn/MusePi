@@ -281,6 +281,45 @@ export interface ScrollbarSkinItem {
 	/** Extension entry path that contributed it (identity). */
 	extensionPath: string;
 }
+
+export interface SendFlightCurveItem {
+	id: string;
+	displayName: string;
+	position: {
+		response: number;
+		dampingFraction: number;
+		initialVelocity?: number;
+		delayMs?: number;
+		maxOvershootPx?: number;
+	};
+	scale: {
+		response: number;
+		dampingFraction: number;
+		initialVelocity?: number;
+		delayMs?: number;
+		maxOvershootPx?: number;
+	};
+	height: {
+		response: number;
+		dampingFraction: number;
+		initialVelocity?: number;
+		delayMs?: number;
+		maxOvershootPx?: number;
+	};
+	surfacePulse?: { response: number; dampingFraction: number; delayMs?: number; amount: number };
+	arcLiftPx: number;
+	extensionPath: string;
+}
+
+export interface MotionEffectItem {
+	id: string;
+	displayName: string;
+	base: "poof" | "comic-puff" | "ripple" | "spark" | "speedline";
+	colors?: { primary?: string; secondary?: string };
+	scale?: number;
+	durationMs?: number;
+	extensionPath: string;
+}
 /** One rail destination contributed by an active extension
  *  (registerDestination), in the extensions.list wire shape. The GUI merges it
  *  over its built-in left column by id. `label` is literal display text (the
@@ -777,6 +816,8 @@ type ContributionExtension = Pick<
 	| "markdownBlocks"
 	| "statusBarSegments"
 	| "scrollbarSkins"
+	| "sendFlightCurves"
+	| "motionEffects"
 	| "uiThemes"
 	| "destinations"
 >;
@@ -802,6 +843,8 @@ interface ContributionCacheRecord {
 	markdownBlocks: Extension["markdownBlocks"];
 	statusBarSegments: Extension["statusBarSegments"];
 	scrollbarSkins: Extension["scrollbarSkins"];
+	sendFlightCurves?: Extension["sendFlightCurves"];
+	motionEffects?: Extension["motionEffects"];
 	uiThemes?: Extension["uiThemes"];
 	destinations: Extension["destinations"];
 }
@@ -844,6 +887,8 @@ async function readContributionCache(
 			markdownBlocks: record.markdownBlocks,
 			statusBarSegments: record.statusBarSegments,
 			scrollbarSkins: record.scrollbarSkins,
+			sendFlightCurves: Array.isArray(record.sendFlightCurves) ? record.sendFlightCurves : [],
+			motionEffects: Array.isArray(record.motionEffects) ? record.motionEffects : [],
 			uiThemes: Array.isArray(record.uiThemes) ? record.uiThemes : [],
 			destinations: record.destinations,
 		};
@@ -873,6 +918,8 @@ async function writeContributionCache(
 		markdownBlocks: extension.markdownBlocks ?? [],
 		statusBarSegments: extension.statusBarSegments ?? [],
 		scrollbarSkins: extension.scrollbarSkins ?? [],
+		sendFlightCurves: extension.sendFlightCurves ?? [],
+		motionEffects: extension.motionEffects ?? [],
 		uiThemes: extension.uiThemes ?? [],
 		destinations: extension.destinations ?? [],
 	};
@@ -1055,7 +1102,7 @@ function declaredComponents(entryPath: string):
  */
 function declaredSurface(
 	entryPath: string,
-	kind: "toolViews" | "widgets" | "markdownBlocks" | "statusBar" | "skins" | "uiThemes" | "destinations",
+	kind: "toolViews" | "widgets" | "markdownBlocks" | "statusBar" | "skins" | "motion" | "uiThemes" | "destinations",
 ): boolean | undefined {
 	const dir = process.env.MUSEPI_PLUGIN_ARTIFACTS;
 	if (!dir) return undefined;
@@ -1180,6 +1227,7 @@ interface PrebuiltManifest {
 			markdownBlocks?: boolean;
 			statusBar?: boolean;
 			skins?: boolean;
+			motion?: boolean;
 			uiThemes?: boolean;
 			destinations?: boolean;
 		}
@@ -1784,6 +1832,52 @@ export async function collectScrollbarSkins(
 				} catch (err) {
 					console.warn(`extension scrollbar skin skipped (${skin?.id ?? "<unknown>"}):`, err);
 				}
+			}
+			return out;
+		}),
+	);
+	return perEntry.flat();
+}
+
+/** Collect send-flight curves declared by active extensions (`registerSendFlightCurve`). */
+export async function collectSendFlightCurves(
+	extensions: ReadonlyArray<{ kind: string; state: string; path: string }>,
+	cwd: string,
+): Promise<SendFlightCurveItem[]> {
+	const perEntry = await Promise.all(
+		extensions.map(async (entry): Promise<SendFlightCurveItem[]> => {
+			if (!isActiveModuleEntry(entry)) return [];
+			if (declaredSurface(entry.path, "motion") === false) return [];
+			const extension = await loadContributionExtension(entry.path, cwd);
+			if (!extension) return [];
+			const out: SendFlightCurveItem[] = [];
+			for (const curve of extension.sendFlightCurves ?? []) {
+				if (!curve || typeof curve.id !== "string" || !curve.id.trim()) continue;
+				if (typeof curve.displayName !== "string" || !curve.displayName.trim()) continue;
+				out.push({ ...curve, extensionPath: entry.path });
+			}
+			return out;
+		}),
+	);
+	return perEntry.flat();
+}
+
+/** Collect landing effects declared by active extensions (`registerMotionEffect`). */
+export async function collectMotionEffects(
+	extensions: ReadonlyArray<{ kind: string; state: string; path: string }>,
+	cwd: string,
+): Promise<MotionEffectItem[]> {
+	const perEntry = await Promise.all(
+		extensions.map(async (entry): Promise<MotionEffectItem[]> => {
+			if (!isActiveModuleEntry(entry)) return [];
+			if (declaredSurface(entry.path, "motion") === false) return [];
+			const extension = await loadContributionExtension(entry.path, cwd);
+			if (!extension) return [];
+			const out: MotionEffectItem[] = [];
+			for (const effect of extension.motionEffects ?? []) {
+				if (!effect || typeof effect.id !== "string" || !effect.id.trim()) continue;
+				if (typeof effect.displayName !== "string" || !effect.displayName.trim()) continue;
+				out.push({ ...effect, extensionPath: entry.path });
 			}
 			return out;
 		}),

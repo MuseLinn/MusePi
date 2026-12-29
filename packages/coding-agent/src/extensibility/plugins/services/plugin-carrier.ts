@@ -103,6 +103,7 @@ export const PLUGIN_SERVICE_NAMES = [
 	"slots",
 	"rpc",
 	"skins",
+	"motion",
 	"destinations",
 	"magicKeywords",
 	"sessionActions",

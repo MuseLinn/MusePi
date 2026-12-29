@@ -1,4 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
+import { setContributedFlightCurves, setContributedMotionEffects } from "@musepi/client-motion";
 import { useEffect } from "react";
 import { useExtensionRegistry } from "./slot-host";
 
@@ -21,6 +22,16 @@ const STYLE_ATTR = "data-ext-motion";
 
 export function useMotionExtensions(rpc: RpcClient | null): void {
 	const data = useExtensionRegistry(rpc);
+	const contributedCurves = data?.sendFlightCurves;
+	const contributedEffects = data?.motionEffects;
+
+	useEffect(() => {
+		setContributedFlightCurves((contributedCurves ?? []).map(({ extensionPath: _extensionPath, ...curve }) => curve));
+		setContributedMotionEffects(
+			(contributedEffects ?? []).map(({ extensionPath: _extensionPath, ...effect }) => effect),
+		);
+	}, [contributedCurves, contributedEffects]);
+
 	// 数据变化 → 重放注入(data 变更时保留旧样式直到新内容就绪,避免
 	// 异步 fs.read 期间的闪烁间隙;卸载/rpc 切换才整体移除)。
 	useEffect(() => {

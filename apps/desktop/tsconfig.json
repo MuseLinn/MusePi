@@ -25,6 +25,18 @@
 			"@musepi/client-core/src/*": [
 				"./../../packages/client-core/src/*"
 			],
+			"@musepi/client-motion": [
+				"./../../packages/client/motion/src/index.ts"
+			],
+			"@musepi/client-motion/client": [
+				"./../../packages/client/motion/src/client/index.ts"
+			],
+			"@musepi/client-motion/effects": [
+				"./../../packages/client/motion/src/client/effects/index.ts"
+			],
+			"@musepi/client-motion/src/*": [
+				"./../../packages/client/motion/src/*"
+			],
 			"@musepi/client-ui-composer/src/*": [
 				"./../../packages/client/ui-composer/src/*"
 			],

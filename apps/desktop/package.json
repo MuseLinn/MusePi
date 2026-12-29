@@ -206,6 +206,7 @@
 		"@milkdown/crepe": "7.21.3",
 		"@milkdown/kit": "7.21.3",
 		"@musepi/client-locale": "workspace:*",
+		"@musepi/client-motion": "workspace:*",
 		"@musepi/client-session-info": "workspace:*",
 		"@musepi/client-ui-agents": "workspace:*",
 		"@musepi/client-ui-brand": "workspace:*",

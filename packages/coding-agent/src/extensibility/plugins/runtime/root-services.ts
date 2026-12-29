@@ -39,6 +39,7 @@ import { MagicKeywordsService } from "../services/magic-keywords-service";
 import { MediaProvidersService } from "../services/media-providers-service";
 import { MemoryService } from "../services/memory-service";
 import { ModesService } from "../services/modes-service";
+import { MotionService } from "../services/motion-service";
 import { ProvidersService } from "../services/providers-service";
 import { RpcService } from "../services/rpc-service";
 import { SearchService } from "../services/search-service";
@@ -71,6 +72,7 @@ const ROOT_SERVICES = [
 	SlotsService,
 	RpcService,
 	SkinsService,
+	MotionService,
 	DestinationsService,
 	MagicKeywordsService,
 	SessionActionsService,

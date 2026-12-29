@@ -1,6 +1,6 @@
 # `@musepi/client-motion`
 
-The shared one-take motion layer for every client surface: View Transitions morph helpers (`morphSurfaceFrom` / `morphSurfaceBack` / `morphSurfaceClip` / `withViewTransition`), the motion kill-switch read (`motionDisabled`, app toggle + OS preference), and the CSS-token motion pair (`oneTakeMotion` / `dismissEasing`).
+The shared motion layer for every client surface: the closed-form spring solver (`spring-motion.ts`), five built-in send-flight spring curves with a plugin registry (`send-flight-curves.ts`), zero-dependency classic OS/game micro-effects (`@musepi/client-motion/effects` + `effects.css`, including perimeter-adaptive macOS Dock Poof white smoke, Comic Puff, Glass Ripple, Starburst Spark, Speedline Pop, Genie Suck-in, Attention Bounce, Invisible Ink, Gooey Pill Morph, Magnetic Sheen, Micro Confetti, Stamp Thud, and WAAPI Disintegrate), View Transitions morph helpers (`morphSurfaceFrom` / `morphSurfaceBack` / `morphSurfaceClip` / `withViewTransition`), the motion kill-switch read (`motionDisabled`, app toggle + OS preference), and the CSS-token motion pair (`oneTakeMotion` / `dismissEasing`).
 
 It sits at the bottom of the client stack on purpose: `client-core`, lower UI packages (`ui-plugin-market`) and `client-locale` all consume it, and none of them may depend upward. One capability, one package — the same granularity the daemon-side Cordis services use, applied to the rendering layer: morphs are named whole surfaces (shared container transitions), never hand-rolled FLIP.
 

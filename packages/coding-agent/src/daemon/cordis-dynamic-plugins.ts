@@ -595,6 +595,20 @@ function undoRegistration(verb: string, api: ExtensionAPI, extension: Extension,
 				if (index >= 0) extension.scrollbarSkins.splice(index, 1);
 			};
 		}
+		case "registerSendFlightCurve": {
+			const [curve] = args as [{ id: string }];
+			return () => {
+				const index = extension.sendFlightCurves.findIndex(entry => entry.id === curve.id);
+				if (index >= 0) extension.sendFlightCurves.splice(index, 1);
+			};
+		}
+		case "registerMotionEffect": {
+			const [effect] = args as [{ id: string }];
+			return () => {
+				const index = extension.motionEffects.findIndex(entry => entry.id === effect.id);
+				if (index >= 0) extension.motionEffects.splice(index, 1);
+			};
+		}
 		case "registerUiTheme": {
 			const [theme] = args as [{ id: string }];
 			const normalizedId = theme.id.trim().toLowerCase();

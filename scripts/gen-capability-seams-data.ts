@@ -413,6 +413,17 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 		],
 	},
 	{
+		kind: "seam",
+		domain: "消息飞入曲线与落地特效贡献（daemon 插件）",
+		anchor: [
+			{ pkg: "@musepi/pi-coding-agent", path: "src/extensibility/plugins/services/motion-service.ts" },
+			"（`registerSendFlightCurve` / `registerMotionEffect` / `ctx.motion`）",
+		],
+		declaration: [
+			"声明式数据经 `extensions.list.{sendFlightCurves,motionEffects}` 下发，与 `@musepi/client-motion` 内置目录按 id 合并（contributed → built-in）；参数范围钳制并拦截 `url()`/`image*()`/`expression()`",
+		],
+	},
+	{
 		// A destination is DATA, not a rendered position: the row answers "who
 		// contributes this capability" (a descriptor the host rail draws), which
 		// is what `seam` means here — the `slot` rows are the panes it opens.

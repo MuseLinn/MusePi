@@ -99,6 +99,22 @@ import { resolveThemePresetLabel, THEME_PRESET_LABEL } from "@musepi/client-core
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { dispatchUserAvatarChanged } from "@musepi/client-core/src/lib/user-avatar";
 import {
+	createFlightTimeline,
+	type EffectHandle,
+	getSendFlightCurve,
+	getSendFlightCurves,
+	getSendLandingEffects,
+	MOTION_PRESETS_CHANGED_EVENT,
+	type MotionEffectSpec,
+	playSendLandingEffect,
+	readSendFlightCurve,
+	readSendFlightEffect,
+	SEND_FLIGHT_PREFS_CHANGED_EVENT,
+	type SendFlightCurveSpec,
+	writeSendFlightCurve,
+	writeSendFlightEffect,
+} from "@musepi/client-motion";
+import {
 	AVATAR_PRESETS,
 	avatarPresetId,
 	PunkAvatar,
@@ -276,6 +292,161 @@ export function arrayBufferToBase64(buffer: ArrayBuffer): string {
 		binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
 	}
 	return btoa(binary);
+}
+
+function sendFlightCurveLabel(curve: SendFlightCurveSpec): string {
+	switch (curve.id) {
+		case "fluid":
+			return t("settings.sendCurveFluid");
+		case "crisp":
+			return t("settings.sendCurveCrisp");
+		case "arc":
+			return t("settings.sendCurveArc");
+		case "slingshot":
+			return t("settings.sendCurveSlingshot");
+		case "pillow":
+			return t("settings.sendCurvePillow");
+		default:
+			return curve.displayName;
+	}
+}
+
+function sendFlightEffectLabel(effect: MotionEffectSpec): string {
+	switch (effect.id) {
+		case "poof-random":
+			return t("settings.sendEffectPoofRandom");
+		case "comic-puff":
+			return t("settings.sendEffectComicPuff");
+		case "ripple":
+			return t("settings.sendEffectRipple");
+		case "spark":
+			return t("settings.sendEffectSpark");
+		case "speedline":
+			return t("settings.sendEffectSpeedline");
+		case "none":
+			return t("settings.sendEffectNone");
+		default:
+			return effect.displayName;
+	}
+}
+
+function SendFlightSettingsRows(): ReactNode {
+	const [curveId, setCurveId] = useState<string>(readSendFlightCurve);
+	const [effectId, setEffectId] = useState<string>(readSendFlightEffect);
+	const [curves, setCurves] = useState<SendFlightCurveSpec[]>(() => getSendFlightCurves());
+	const [effects, setEffects] = useState<MotionEffectSpec[]>(() => getSendLandingEffects());
+	const bubbleRef = useRef<HTMLDivElement | null>(null);
+	const previewCleanupRef = useRef<(() => void) | null>(null);
+
+	useEffect(() => {
+		const syncPrefs = (): void => {
+			setCurveId(readSendFlightCurve());
+			setEffectId(readSendFlightEffect());
+		};
+		const syncCatalog = (): void => {
+			setCurves(getSendFlightCurves());
+			setEffects(getSendLandingEffects());
+		};
+		window.addEventListener(SEND_FLIGHT_PREFS_CHANGED_EVENT, syncPrefs);
+		window.addEventListener(MOTION_PRESETS_CHANGED_EVENT, syncCatalog);
+		return () => {
+			previewCleanupRef.current?.();
+			window.removeEventListener(SEND_FLIGHT_PREFS_CHANGED_EVENT, syncPrefs);
+			window.removeEventListener(MOTION_PRESETS_CHANGED_EVENT, syncCatalog);
+		};
+	}, []);
+
+	const playPreview = (nextCurveId = curveId, nextEffectId = effectId): void => {
+		previewCleanupRef.current?.();
+		const bubble = bubbleRef.current;
+		if (!bubble || typeof bubble.animate !== "function") return;
+		const curve = getSendFlightCurve(nextCurveId);
+		const timeline = createFlightTimeline(curve, 68);
+		const frames: Keyframe[] = timeline.frames.map((frame, idx) => {
+			if (idx === timeline.frames.length - 1) return { transform: "translate3d(0px, 0px, 0) scale(1)", offset: 1 };
+			const x = -46 * (1 - frame.position) + frame.arcX * 0.55;
+			const y = 32 * (1 - frame.position) + frame.arcY * 0.55;
+			const scale = (0.9 + 0.1 * frame.scale) * frame.surfaceScale;
+			return {
+				transform: `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`,
+				offset: frame.offset,
+			};
+		});
+		const prevPos = bubble.style.position;
+		const prevZ = bubble.style.zIndex;
+		bubble.style.position = "relative";
+		bubble.style.zIndex = "1200";
+		const anim = bubble.animate(frames, { duration: timeline.durationMs, easing: "linear", fill: "none" });
+		let effectHandle: EffectHandle | null = null;
+		const timer = window.setTimeout(
+			() => {
+				if (nextEffectId === "none") return;
+				effectHandle = playSendLandingEffect(nextEffectId, bubble, { borderRadiusPx: 16, zIndex: 1199 });
+			},
+			Math.max(0, timeline.landingMs),
+		);
+		previewCleanupRef.current = () => {
+			window.clearTimeout(timer);
+			try {
+				anim.cancel();
+			} catch {
+				// already finished
+			}
+			effectHandle?.cancel();
+			bubble.style.position = prevPos;
+			bubble.style.zIndex = prevZ;
+		};
+	};
+
+	return (
+		<>
+			<div className="gui-settings-row">
+				<div className="min-w-0 flex-1">
+					<div className="gui-settings-row-label">{t("settings.sendFlightCurve")}</div>
+					<div className="gui-settings-row-desc">{t("settings.sendFlightCurveDescription")}</div>
+				</div>
+				<GuiSelect
+					className="gui-settings-select"
+					value={curveId}
+					options={curves.map(curve => ({ value: curve.id, label: sendFlightCurveLabel(curve) }))}
+					onChange={next => {
+						setCurveId(next);
+						writeSendFlightCurve(next);
+						playPreview(next, effectId);
+					}}
+				/>
+			</div>
+			<div className="gui-settings-row">
+				<div className="min-w-0 flex-1">
+					<div className="gui-settings-row-label">{t("settings.sendFlightEffect")}</div>
+					<div className="gui-settings-row-desc">{t("settings.sendFlightEffectDescription")}</div>
+				</div>
+				<GuiSelect
+					className="gui-settings-select"
+					value={effectId}
+					options={effects.map(effect => ({ value: effect.id, label: sendFlightEffectLabel(effect) }))}
+					onChange={next => {
+						setEffectId(next);
+						writeSendFlightEffect(next);
+						playPreview(curveId, next);
+					}}
+				/>
+			</div>
+			<div className="gui-settings-row gui-settings-row--stack">
+				<div className="gui-send-flight-preview">
+					<Button variant="secondary" size="sm" onClick={() => playPreview()}>
+						<Play size={12} aria-hidden="true" />
+						{t("settings.sendFlightPreview")}
+					</Button>
+					<div className="gui-send-flight-preview-lane">
+						<div ref={bubbleRef} className="gui-send-flight-preview-bubble">
+							{t("settings.sendFlightPreviewSample")}
+						</div>
+					</div>
+				</div>
+			</div>
+		</>
+	);
 }
 
 /** Build the 5-stop segmented labels in the active locale without editing shared locale barrels. */
@@ -1544,6 +1715,9 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 							}}
 						/>
 					</div>
+					<Reveal open={motion === "full"}>
+						<SendFlightSettingsRows />
+					</Reveal>
 					<div className="gui-settings-row">
 						<div className="min-w-0 flex-1">
 							<div className="gui-settings-row-label">{t("settings.prismRim")}</div>

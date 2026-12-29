@@ -26,6 +26,7 @@ import type { MagicKeywordsService } from "./magic-keywords-service";
 import type { MediaProvidersService } from "./media-providers-service";
 import type { MemoryService } from "./memory-service";
 import type { ModesService } from "./modes-service";
+import type { MotionService } from "./motion-service";
 import type { ProvidersService } from "./providers-service";
 import type { RpcService } from "./rpc-service";
 import type { SearchService } from "./search-service";
@@ -57,6 +58,7 @@ declare module "@deepseek-ai/cordis" {
 		readonly slots: SlotsService;
 		readonly rpc: RpcService;
 		readonly skins: SkinsService;
+		readonly motion: MotionService;
 		readonly destinations: DestinationsService;
 		readonly magicKeywords: MagicKeywordsService;
 		readonly sessionActions: SessionActionsService;

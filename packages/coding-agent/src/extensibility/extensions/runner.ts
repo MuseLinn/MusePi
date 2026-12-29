@@ -72,10 +72,12 @@ import type {
 	ExtensionFlag,
 	ExtensionMode,
 	ExtensionModeDefinition,
+	ExtensionMotionEffect,
 	ExtensionNotificationChannel,
 	ExtensionNotificationMessage,
 	ExtensionRuntime,
 	ExtensionScrollbarSkin,
+	ExtensionSendFlightCurve,
 	ExtensionSessionScope,
 	ExtensionShortcut,
 	ExtensionStatusBarSegment,
@@ -1224,6 +1226,16 @@ export class ExtensionRunner {
 	 *  in load order; the GUI merges them over its built-in catalog by id. */
 	getAllScrollbarSkins(): ExtensionScrollbarSkin[] {
 		return this.extensions.flatMap(ext => ext.scrollbarSkins);
+	}
+
+	/** Send-flight curves declared by loaded extensions (registerSendFlightCurve). */
+	getAllSendFlightCurves(): ExtensionSendFlightCurve[] {
+		return this.extensions.flatMap(ext => ext.sendFlightCurves);
+	}
+
+	/** Landing effects declared by loaded extensions (registerMotionEffect). */
+	getAllMotionEffects(): ExtensionMotionEffect[] {
+		return this.extensions.flatMap(ext => ext.motionEffects);
 	}
 
 	/** Declarative GUI themes registered by loaded Cordis plugins (`ctx.ui.theme`). */

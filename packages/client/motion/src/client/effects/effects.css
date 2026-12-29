@@ -1,0 +1,229 @@
+/* Shared overlay & classic micro-effect stylesheet (`@musepi/client-motion/effects.css`).
+ *
+ * Uses semantic radius tokens (`var(--radius-*)`, `50%`, `var(--radius-full)`),
+ * explicit overflow handling, and honors both `.gui-motion-off` and
+ * `@media (prefers-reduced-motion: reduce)`.
+ */
+
+.mp-fx-layer {
+	position: fixed;
+	inset: 0;
+	pointer-events: none;
+	overflow: hidden;
+	z-index: var(--z-flight, 1200);
+}
+
+/* Classic macOS Dock Poof: opaque borderless white circles fused by one parent
+ * drop-shadow so internal seams melt into a single scalloped cartoon cloud. */
+.mp-poof-cluster {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	filter: drop-shadow(0 2px 5px rgba(24, 30, 44, 0.2)) drop-shadow(0 0 1px rgba(148, 163, 184, 0.42));
+}
+
+.mp-poof-lobe {
+	position: absolute;
+	border-radius: 50%;
+	background: var(--mp-poof-color, #ffffff);
+	pointer-events: none;
+	will-change: transform, opacity;
+}
+
+.mp-poof-speck {
+	position: absolute;
+	border-radius: 50%;
+	background: var(--mp-poof-speck, #cbd5e1);
+	pointer-events: none;
+	will-change: transform, opacity;
+}
+
+/* Comic Puff (Q弹漫画噗烟) */
+.mp-comic-puff-dot {
+	position: absolute;
+	border-radius: 50%;
+	background: var(--mp-poof-color, #ffffff);
+	border: 2px solid color-mix(in oklab, var(--fg, #18181b) 72%, transparent);
+	box-shadow: inset -2px -2px 0 color-mix(in oklab, var(--fg, #18181b) 10%, transparent);
+	pointer-events: none;
+	will-change: transform, opacity;
+}
+
+.mp-comic-puff-ring {
+	position: absolute;
+	border: 2px solid color-mix(in oklab, var(--accent, #6366f1) 62%, transparent);
+	pointer-events: none;
+	will-change: transform, opacity;
+}
+
+/* Glass Ripple (液态玻璃涟漪) */
+.mp-ripple-ring {
+	position: absolute;
+	border: 1.5px solid color-mix(in oklab, var(--accent, #6366f1) 58%, transparent);
+	box-shadow:
+		0 0 16px color-mix(in oklab, var(--accent, #6366f1) 24%, transparent),
+		inset 0 0 10px color-mix(in oklab, #ffffff 18%, transparent);
+	pointer-events: none;
+	will-change: transform, opacity;
+}
+
+.mp-ripple-sheen {
+	position: absolute;
+	pointer-events: none;
+	overflow: hidden;
+}
+
+.mp-ripple-sheen::before {
+	content: "";
+	position: absolute;
+	inset: -20% auto -20% -60%;
+	width: 48%;
+	transform: skewX(-20deg);
+	background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.36), transparent);
+	animation: mp-sheen-pass 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes mp-sheen-pass {
+	from {
+		transform: translateX(0) skewX(-20deg);
+	}
+	to {
+		transform: translateX(460%) skewX(-20deg);
+	}
+}
+
+/* Starburst spark & comic speedlines */
+.mp-spark-star {
+	position: absolute;
+	width: 14px;
+	height: 14px;
+	pointer-events: none;
+	will-change: transform, opacity;
+}
+
+.mp-speedline {
+	position: absolute;
+	height: 2.5px;
+	border-radius: var(--radius-full);
+	background: var(--mp-speedline-color, var(--accent, #6366f1));
+	transform-origin: 0% 50%;
+	pointer-events: none;
+	will-change: transform, opacity;
+}
+
+/* Micro confetti */
+.mp-confetti-piece {
+	position: absolute;
+	border-radius: var(--radius-xs, 3px);
+	pointer-events: none;
+	will-change: transform, opacity;
+}
+
+/* Stamp ring */
+.mp-stamp-ring {
+	position: absolute;
+	border: 2px solid var(--mp-stamp-color, var(--accent, #6366f1));
+	pointer-events: none;
+	will-change: transform, opacity;
+}
+
+/* Invisible Ink overlay */
+.mp-ink-host {
+	position: relative;
+}
+
+.mp-ink-veil {
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	overflow: hidden;
+	cursor: pointer;
+	background: color-mix(in oklab, var(--bg-raised, #1f1f24) 84%, transparent);
+	backdrop-filter: blur(8px);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	z-index: 2;
+	border: 0;
+	padding: 0;
+	color: inherit;
+	transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mp-ink-veil[data-revealed="true"] {
+	opacity: 0;
+	pointer-events: none;
+}
+
+.mp-ink-speck {
+	position: absolute;
+	border-radius: 50%;
+	background: color-mix(in oklab, var(--fg, #e4e4e7) 68%, transparent);
+	pointer-events: none;
+	will-change: transform, opacity;
+	animation: mp-ink-twinkle var(--mp-ink-dur, 1600ms) ease-in-out var(--mp-ink-delay, 0ms) infinite alternate;
+}
+
+@keyframes mp-ink-twinkle {
+	0% {
+		opacity: 0.22;
+		transform: translate3d(0, 0, 0) scale(0.75);
+	}
+	100% {
+		opacity: 0.88;
+		transform: translate3d(var(--mp-ink-dx, 2px), var(--mp-ink-dy, -2px), 0) scale(1.15);
+	}
+}
+
+/* Magnetic sheen sweep (hover + :focus-visible only, never :focus-within) */
+.mp-magnetic-host {
+	position: relative;
+	overflow: hidden;
+}
+
+.mp-magnetic-sheen {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	border-radius: inherit;
+	opacity: 0;
+	background: radial-gradient(
+		180px circle at var(--mp-sheen-x, 50%) var(--mp-sheen-y, 50%),
+		color-mix(in oklab, #ffffff 22%, transparent),
+		transparent 68%
+	);
+	transition: opacity 180ms ease;
+	z-index: 1;
+}
+
+.mp-magnetic-host:hover > .mp-magnetic-sheen,
+.mp-magnetic-host:focus-visible > .mp-magnetic-sheen {
+	opacity: 1;
+}
+
+/* Disintegrate dust particle (zero-dep WAAPI variant) */
+.mp-disintegrate-dust {
+	position: absolute;
+	border-radius: 50%;
+	pointer-events: none;
+	will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.mp-ink-speck,
+	.mp-ripple-sheen::before {
+		animation: none;
+	}
+	.mp-magnetic-sheen {
+		transition: none;
+	}
+}
+
+.gui-motion-off .mp-ink-speck,
+.gui-motion-off .mp-ripple-sheen::before {
+	animation: none;
+}
+
+.gui-motion-off .mp-magnetic-sheen {
+	transition: none;
+}

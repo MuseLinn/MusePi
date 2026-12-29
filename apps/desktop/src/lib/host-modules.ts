@@ -33,7 +33,9 @@ import * as viewTransition from "@musepi/client-core/src/lib/view-transition";
 import * as voice from "@musepi/client-core/src/lib/voice";
 import * as toolView from "@musepi/client-core/src/tool-render/ToolView";
 import * as toolTask from "@musepi/client-core/src/tool-render/tools/task";
-import * as i18nUseLocale from "@musepi/client-locale/use-locale";
+import * as clientLocale from "@musepi/client-locale/use-locale";
+import * as clientMotion from "@musepi/client-motion";
+import * as motionPresets from "@musepi/client-motion/effects";
 import * as agentAvatar from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import * as aoraAvatar from "@musepi/client-ui-composer/src/composer/AoraAvatar";
 import * as avatars from "@musepi/client-ui-composer/src/composer/avatar-presets";
@@ -94,6 +96,8 @@ const hostModules = {
 	"panel-maximize": panelMaximize,
 	suggestions: suggestions,
 	"scrollbar-skins": scrollbarSkins,
+	"motion-presets": motionPresets,
+	"client-motion": clientMotion,
 	"seasonal-touches": seasonalTouches,
 	"task-nav": scheduledTaskNav,
 	"capability-nav": capabilityNav,
@@ -107,7 +111,7 @@ const hostModules = {
 	"source-glyph": sourceGlyph,
 	"composer-agent-avatar": agentAvatar,
 	"composer-avatars": avatars,
-	"i18n-use-locale": i18nUseLocale,
+	"i18n-use-locale": clientLocale,
 	i18n: clientCoreI18n,
 	"notification-history": notificationHistory,
 	"image-annotations": imageAnnotations,

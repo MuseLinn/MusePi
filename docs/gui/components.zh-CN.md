@@ -14,6 +14,10 @@ scope:
 
 > 这是**索引**，不是新契约：每个组件的规则仍以 `docs/gui/design.md`（意图与标准）、`docs/gui/widgets.md`、`docs/gui/dialogs.md` 和代码本身为准。本文只回答「有没有现成的、在哪、什么时候该用」。
 
+## 设计系统 5 类资产
+
+现有「组件库」按职责分为 5 类：**视觉基础与材质**（`tokens.css`、`gui-liquid-glass`、`ui-theme`、季节皮肤）、**交互控件**（`@musepi/client-ui-primitives/controls`）、**信息与状态**（`@musepi/client-ui-primitives/data`、`ui-charts`、`ui-status`）、**动效与结构原语**（`@musepi/client-motion`、`@musepi/client-ui-primitives/motion`）与**感官与反馈特效**（`@musepi/client-motion/effects`）。消息飞入曲线、经典微效库、插件扩展缝与全产品落点规划见 [motion-effects.zh-CN.md](motion-effects.zh-CN.md)。
+
 ## 怎么用这份目录
 
 1. **先查这里，再写新组件。** `AGENTS.md` 的收敛要求是：同一交互出现第二处是信号，第三处是缺陷，第四次复制前必须抽具名原语。目录里已有的，就用已有的。

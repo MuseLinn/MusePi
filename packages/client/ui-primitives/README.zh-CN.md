@@ -1,8 +1,10 @@
 # `@musepi/client-ui-primitives`
 
-不依赖词表或产品状态的共享交互原语：
+按角色分为 4 个子入口的共享 UI 原语包（根入口保持全量再导出，既有 `./src/client/*` 深路径不受影响）：
 
-- `FoldRegion`：所有可折叠表面共用的 grid-track 折叠。
-- `Checkbox`：唯一的 token 化复选框（`button[role="checkbox"]`，支持 checked / indeterminate / disabled、可见 label 或 `ariaLabel`、≥32px 命中区，粗指针下 44px）。
-- `useScrollShadow` / `attachScrollShadow` / `useDeepScrollShadow`：通过共享 data 属性实现滚动边缘羽化。
-- `ScrollEdgeBlur`（`ScrollEdgeBlur.css`）：面向 `.gui-scroll-frame` 与 `overlay` 宿主的滚动边缘模糊带；开启 `progressive` 后在无 mask 的外层内渲染 5 层自遮罩渐变模糊（`1 → 2.5 → 5 → 9 → 14px`），零 tint 叠加（通过 `--edge-blur-top-solid` / `--edge-blur-end-solid` / `--edge-blur-tail` 控制，`--edge-blur-solid` 仅作顶边兼容回退），确保半透明玻璃卡片无色差（`ΔRGB = 0`）。
+- **`./controls`（交互控件）**：`Button`、`Checkbox`、`Switch`、`GuiSelect`、`PresetCombobox`、`SearchField`、`Disclosure`、`MenuPopup`、`useFloatingMenu`、`shortcuts`、`shortcut-registry`。
+- **`./surfaces`（表面与滚动容器）**：`Card`、`DialogFrame`、`InspectorCard`、`FloatingNoticeCard`、`RailTooltip`、`SplitterGrip`、`FadeScroll`、`ScrollEdgeBlur`（`ScrollEdgeBlur.css`）、`scroll-shadow`。
+- **`./data`（信息与状态）**：`StatTile`、`StackedMeter`、`LiquidPrismGauge`、`SlidingNumber`、`StatusText`、`ChannelBrandIcon`、`oc-icons`。
+- **`./motion`（结构动效原语）**：`FoldRegion`、`Reveal`、`HeightMorph`、`SlidingIndicator`、`IconSwap`、`FillWipeIcon`、`StateIcon`、`useCollapse`、`useFlipList`。
+
+弹簧物理求解器、消息飞入曲线与经典微效库（macOS Dock「Poof」白烟噗、神奇吸入、重力弹跳、隐形墨水、液态融合、磁吸扫光、微型纸屑、印章落定、化灰消散）归属底层 `@musepi/client-motion`。`seasonal-touches.ts` 仅作为兼容再导出留在根入口。

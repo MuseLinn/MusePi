@@ -963,6 +963,8 @@ export class ExtensionService implements DaemonService {
 			collectWidgetViews,
 			collectMarkdownBlockViews,
 			collectScrollbarSkins,
+			collectSendFlightCurves,
+			collectMotionEffects,
 			collectUiThemes,
 			collectDestinations,
 			collectDeclaredSlotKeys,
@@ -991,6 +993,8 @@ export class ExtensionService implements DaemonService {
 			markdownBlocks,
 			statusBarSegments,
 			scrollbarSkins,
+			sendFlightCurves,
+			motionEffects,
 			uiThemesResult,
 			destinations,
 		] = await Promise.all([
@@ -1005,6 +1009,9 @@ export class ExtensionService implements DaemonService {
 			timed("statusBar", () => collectStatusBarSegments(collectRows, cwd)),
 			// Scrollbar skins (registerScrollbarSkin): merged by id over built-ins.
 			timed("skins", () => collectScrollbarSkins(collectRows, cwd)),
+			// Send-flight curves & landing effects (registerSendFlightCurve / registerMotionEffect).
+			timed("motionCurves", () => collectSendFlightCurves(collectRows, cwd)),
+			timed("motionEffects", () => collectMotionEffects(collectRows, cwd)),
 			// Declarative GUI themes (`ctx.ui.theme` / `registerUiTheme`).
 			timed("uiThemes", () => collectUiThemes(collectRows, cwd)),
 			// Rail destinations (registerDestination): merged by id over built-ins.
@@ -1054,6 +1061,8 @@ export class ExtensionService implements DaemonService {
 			markdownBlocks: delivered.markdownBlocks,
 			statusBarSegments,
 			scrollbarSkins,
+			sendFlightCurves,
+			motionEffects,
 			uiThemes: uiThemesResult.themes,
 			destinations,
 			slotKeys,

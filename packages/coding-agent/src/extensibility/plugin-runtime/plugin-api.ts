@@ -44,10 +44,12 @@ import type {
 	ExtensionMagicKeyword,
 	ExtensionMarkdownBlock,
 	ExtensionModeDefinition,
+	ExtensionMotionEffect,
 	ExtensionNotificationMessage,
 	ExtensionPromptSection,
 	ExtensionRpcHandler,
 	ExtensionScrollbarSkin,
+	ExtensionSendFlightCurve,
 	ExtensionService,
 	ExtensionSetting,
 	ExtensionSkillDeclaration,
@@ -370,6 +372,7 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	readonly magicKeywords: ExtensionAPI["magicKeywords"];
 	readonly memory: ExtensionAPI["memory"];
 	readonly skins: ExtensionAPI["skins"];
+	readonly motion: ExtensionAPI["motion"];
 	readonly destinations: ExtensionAPI["destinations"];
 	readonly hmr: ExtensionAPI["hmr"];
 	readonly sessionActions: ExtensionAPI["sessionActions"];
@@ -475,6 +478,7 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 		this.magicKeywords = serviceOf(services, "magicKeywords");
 		this.memory = serviceOf(services, "memory");
 		this.skins = serviceOf(services, "skins");
+		this.motion = serviceOf(services, "motion");
 		this.destinations = serviceOf(services, "destinations");
 		this.sessionActions = serviceOf(services, "sessionActions");
 		this.toolManagement = serviceOf(services, "toolManagement");
@@ -920,6 +924,14 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 		this.skins.register(skin);
 	}
 
+	registerSendFlightCurve(curve: ExtensionSendFlightCurve): void {
+		this.motion.registerCurve(curve);
+	}
+
+	registerMotionEffect(effect: ExtensionMotionEffect): void {
+		this.motion.registerEffect(effect);
+	}
+
 	registerDestination(destination: ExtensionDestination): void {
 		this.destinations.register(destination);
 	}
@@ -1086,6 +1098,8 @@ export function createPluginRecord(extensionPath: string, resolvedPath: string):
 		designSystems: [],
 		statusBarSegments: [],
 		scrollbarSkins: [],
+		sendFlightCurves: [],
+		motionEffects: [],
 		uiThemes: [],
 		destinations: [],
 		magicKeywords: [],

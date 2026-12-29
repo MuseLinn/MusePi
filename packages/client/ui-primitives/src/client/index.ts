@@ -1,33 +1,11 @@
-export { SlidingNumber, type SlidingNumberProps } from "@musepi/client-core";
-export { StatusText, type StatusTextProps } from "@musepi/client-ui-status/client";
-export * from "./Button";
-export * from "./Card";
-export * from "./ChannelBrandIcon";
-export * from "./Checkbox";
-export * from "./DialogFrame";
-export * from "./Disclosure";
-export * from "./FadeScroll";
-export * from "./FloatingNoticeCard";
-export * from "./FoldRegion";
-export * from "./GuiSelect";
-export * from "./HeightMorph";
-export * from "./IconSwap";
-export * from "./InspectorCard";
-export * from "./LiquidPrismGauge";
-export * from "./MenuPopup";
-export * from "./oc-icons";
-export * from "./PresetCombobox";
-export * from "./Reveal";
-export * from "./ScrollEdgeBlur";
-export * from "./SearchField";
-export * from "./SlidingIndicator";
-export * from "./StackedMeter";
-export * from "./StatTile";
-export * from "./Switch";
-export * from "./scroll-shadow";
+// Categorized re-exports (all existing deep `./src/client/*` paths stay intact).
+// 1. Controls
+export * from "./controls";
+// 2. Data & Status
+export * from "./data";
+// 3. Motion & Structural Primitives (physics & classic effects live in @musepi/client-motion)
+export * from "./motion";
+// Legacy compatibility export for seasonal touch preferences
 export * from "./seasonal-touches";
-export * from "./shortcut-registry";
-export * from "./shortcuts";
-export * from "./use-collapse";
-export * from "./use-flip-list";
-export * from "./use-floating-menu";
+// 4. Surfaces & Layout Chrome
+export * from "./surfaces";

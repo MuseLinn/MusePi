@@ -117,6 +117,47 @@ export interface ScrollbarSkinItem {
 	extensionPath: string;
 }
 
+/** One send-flight curve preset from extensions.list (`registerSendFlightCurve`). */
+export interface SendFlightCurveItem {
+	id: string;
+	displayName: string;
+	position: {
+		response: number;
+		dampingFraction: number;
+		initialVelocity?: number;
+		delayMs?: number;
+		maxOvershootPx?: number;
+	};
+	scale: {
+		response: number;
+		dampingFraction: number;
+		initialVelocity?: number;
+		delayMs?: number;
+		maxOvershootPx?: number;
+	};
+	height: {
+		response: number;
+		dampingFraction: number;
+		initialVelocity?: number;
+		delayMs?: number;
+		maxOvershootPx?: number;
+	};
+	surfacePulse?: { response: number; dampingFraction: number; delayMs?: number; amount: number };
+	arcLiftPx: number;
+	extensionPath: string;
+}
+
+/** One landing effect preset from extensions.list (`registerMotionEffect`). */
+export interface MotionEffectItem {
+	id: string;
+	displayName: string;
+	base: "poof" | "comic-puff" | "ripple" | "spark" | "speedline";
+	colors?: { primary?: string; secondary?: string };
+	scale?: number;
+	durationMs?: number;
+	extensionPath: string;
+}
+
 /** One rail destination contributed by an active extension
  *  (registerDestination), in the `extensions.list` wire shape. The GUI merges
  *  it over its built-in left column by id. `label` is literal display text
@@ -272,6 +313,10 @@ export interface ExtensionRegistryData {
 	/** Scrollbar skins contributed by active extensions (registerScrollbarSkin),
 	 *  merged over the built-in catalog by id (old daemons omit the field). */
 	scrollbarSkins?: ScrollbarSkinItem[];
+	/** Send-flight curves contributed by active extensions (`registerSendFlightCurve`). */
+	sendFlightCurves?: SendFlightCurveItem[];
+	/** Message-landing effects contributed by active extensions (`registerMotionEffect`). */
+	motionEffects?: MotionEffectItem[];
 	/** Declarative GUI themes registered by active Cordis plugins (`ctx.ui.theme`). */
 	uiThemes?: ResolvedPluginTheme[];
 	/** Rail destinations contributed by active extensions

@@ -14,6 +14,10 @@ English | [中文](components.zh-CN.md)
 
 > This is an **index**, not a new contract: each component's rules still live in `docs/gui/design.md` (intent and standards), `docs/gui/widgets.md`, `docs/gui/dialogs.md`, and the code itself. This file only answers "does it already exist, where, and when should I use it".
 
+## Design system categories
+
+The library covers five roles: **Foundations & Materials** (`tokens.css`, `gui-liquid-glass`, `ui-theme`), **Controls** (`@musepi/client-ui-primitives/controls`), **Data & Status** (`@musepi/client-ui-primitives/data`, `ui-charts`, `ui-status`), **Motion & Primitives** (`@musepi/client-motion`, `@musepi/client-ui-primitives/motion`), and **Effects & Sensory** (`@musepi/client-motion/effects`). For send-flight curves, classic effects, plugin seams, and placements, see [motion-effects.md](motion-effects.md).
+
 ## How to use this catalog
 
 1. **Check here before writing a component.** Convergence is required: a second appearance is a signal, a third is a defect; extract a named primitive before a fourth. If it is listed, use it.

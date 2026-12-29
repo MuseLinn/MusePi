@@ -197,6 +197,7 @@ function getExtraStylesheetPaths(): string[] {
 		join(STYLES, "gui-acp-switcher.css"),
 		...entrySheets,
 		join(REPO_ROOT, "packages/client-core/src/styles/overlay-fallback.css"),
+		join(REPO_ROOT, "packages/client/motion/src/client/effects/effects.css"),
 	];
 }
 
