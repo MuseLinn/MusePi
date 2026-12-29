@@ -141,6 +141,7 @@ svg {
 	border-top: none;
 	border-radius: 0;
 	box-shadow: var(--rail-mobile-shadow);
+	animation: sh-mobile-rail-in 300ms var(--motion-spatial-default, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 
 .sh-app[data-surface="mobile"] .sh-rail-backdrop {
@@ -149,6 +150,37 @@ svg {
 	inset: 0;
 	z-index: 25;
 	background: var(--backdrop);
+	animation: sh-mobile-rail-backdrop-in 200ms var(--motion-effects-fast, ease-out) both;
+}
+
+@keyframes sh-mobile-rail-in {
+	from {
+		transform: translate3d(100%, 0, 0);
+	}
+	to {
+		transform: none;
+	}
+}
+
+@keyframes sh-mobile-rail-backdrop-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sh-app[data-surface="mobile"] .sh-rail,
+	.sh-app[data-surface="mobile"] .sh-rail-backdrop {
+		animation: none;
+	}
+}
+
+:root.gui-motion-off .sh-app[data-surface="mobile"] .sh-rail,
+:root.gui-motion-off .sh-app[data-surface="mobile"] .sh-rail-backdrop {
+	animation: none;
 }
 
 .sh-app[data-surface="mobile"] .sh-transcript {

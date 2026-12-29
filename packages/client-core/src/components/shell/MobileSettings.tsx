@@ -75,6 +75,7 @@ import {
 	stopNativeDictation,
 	stopNativeSpeaking,
 } from "../../lib/native-speech";
+import { stageLeavingScene } from "../../lib/scene-morph";
 import { TextSearchIndex } from "../../lib/text-search";
 import {
 	ACCENT_PRESETS,
@@ -3320,7 +3321,22 @@ export function MobileSettings({
 	onConnectHost?(link: string, name: string): void;
 	onLeave?(): void;
 }): ReactNode {
-	const [page, setPage] = useState<SettingsPage | null>(null);
+	const isWide = useIsWideSettingsViewport();
+	const [page, setPageState] = useState<SettingsPage | null>(null);
+	const setPage = useCallback(
+		(next: SettingsPage | null): void => {
+			if (!isWide && next !== page) {
+				const currentView = document.querySelector<HTMLElement>(".sh-settings-subpage, .sh-mobile-settings");
+				const container = currentView?.closest<HTMLElement>(".sh-tab-page, .sh-panel") ?? currentView;
+				if (container) {
+					stageLeavingScene(container, { direction: next !== null ? "forward" : "backward" });
+					if (next !== null) container.scrollTop = 0;
+				}
+			}
+			setPageState(next);
+		},
+		[isWide, page],
+	);
 	const prevPageRef = useRef<SettingsPage | null>(null);
 	const isPoppingToHub = prevPageRef.current !== null && page === null;
 	useEffect(() => {
@@ -3334,7 +3350,7 @@ export function MobileSettings({
 	const closePage = useCallback((): boolean => {
 		setPage(null);
 		return true;
-	}, []);
+	}, [setPage]);
 	const closeOnboarding = useCallback((): boolean => {
 		setOnboardingOpen(false);
 		return true;
@@ -3363,7 +3379,6 @@ export function MobileSettings({
 	const version = useAppVersion();
 	const localRuntimeLabel = useLocalRuntimeRowLabel();
 	const modelsSummary = useMobileModelsSummary(client);
-	const isWide = useIsWideSettingsViewport();
 	const providersBadge = !modelsSummary.connected
 		? t("shell.modelsUsage.offlineBadge")
 		: modelsSummary.configuredProviders !== null
@@ -3408,13 +3423,13 @@ export function MobileSettings({
 
 	const openLocalLinux = useCallback((): void => {
 		setPage("local-linux");
-	}, []);
+	}, [setPage]);
 
 	const openComputers = useCallback((): void => {
 		if (!isWide) setPage(null);
 		const sectionEl = document.getElementById("mobile-settings-computers");
 		sectionEl?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
-	}, [isWide]);
+	}, [isWide, setPage]);
 
 	const navigateFromSearch = useCallback(
 		(target: SettingsDestinationId): void => {
@@ -3449,7 +3464,7 @@ export function MobileSettings({
 			const sectionEl = document.getElementById(elementId);
 			sectionEl?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
 		},
-		[isWide],
+		[isWide, setPage],
 	);
 
 	if (!isWide) {

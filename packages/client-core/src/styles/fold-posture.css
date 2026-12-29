@@ -150,23 +150,23 @@
 
 [data-harmony-fold] .sh-app .sh-main {
 	transition:
-		transform var(--motion-spatial-default),
-		opacity var(--motion-spatial-default);
+		transform var(--motion-spatial-default-duration, 360ms) var(--motion-spatial-default),
+		opacity var(--motion-spatial-default-duration, 360ms) var(--motion-spatial-default);
 }
 
 [data-harmony-fold] .sh-app .sh-composer {
 	transition:
-		border-radius var(--motion-spatial-default),
-		transform var(--motion-spatial-default),
-		opacity var(--motion-spatial-default);
+		border-radius var(--motion-spatial-default-duration, 360ms) var(--motion-spatial-default),
+		transform var(--motion-spatial-default-duration, 360ms) var(--motion-spatial-default),
+		opacity var(--motion-spatial-default-duration, 360ms) var(--motion-spatial-default);
 }
 
 [data-harmony-fold] .sh-app .sh-transcript {
 	transition:
-		max-width var(--motion-spatial-default),
-		padding-bottom var(--motion-spatial-default),
-		transform var(--motion-spatial-default),
-		opacity var(--motion-spatial-default);
+		max-width var(--motion-spatial-default-duration, 360ms) var(--motion-spatial-default),
+		padding-bottom var(--motion-spatial-default-duration, 360ms) var(--motion-spatial-default),
+		transform var(--motion-spatial-default-duration, 360ms) var(--motion-spatial-default),
+		opacity var(--motion-spatial-default-duration, 360ms) var(--motion-spatial-default);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -2119,8 +2119,8 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 .sh-voice--recording {
 	touch-action: pan-x;
 	transition:
-		border-color var(--motion-effects-fast),
-		background-color var(--motion-effects-fast);
+		border-color var(--motion-effects-fast-duration, 240ms) var(--motion-effects-fast, ease),
+		background-color var(--motion-effects-fast-duration, 240ms) var(--motion-effects-fast, ease);
 }
 
 .sh-voice--recording[data-cancel-armed="true"] {
@@ -2152,8 +2152,8 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	contain: layout style paint;
 	transform: translateY(calc(var(--voice-cancel-p, 0) * -6px)) scale(calc(1 - var(--voice-cancel-p, 0) * 0.12));
 	transition:
-		background-color var(--motion-effects-fast),
-		color var(--motion-effects-fast);
+		background-color var(--motion-effects-fast-duration, 240ms) var(--motion-effects-fast, ease),
+		color var(--motion-effects-fast-duration, 240ms) var(--motion-effects-fast, ease);
 	animation: sh-voice-orb-breathe 1.8s ease-in-out infinite;
 }
 
@@ -6221,15 +6221,19 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
  * transitions are frozen so the clone paints as a still frame. */
 .sh-scene-leaving {
 	position: fixed;
-	z-index: 500;
+	z-index: 40;
 	overflow: hidden;
 	pointer-events: none;
+	contain: layout style paint;
+	will-change: transform, opacity;
 }
 
 .sh-scene-leaving,
 .sh-scene-leaving * {
 	animation: none !important;
 	transition: none !important;
+	backdrop-filter: none !important;
+	-webkit-backdrop-filter: none !important;
 }
 
 /* ── SessionsSheet — iOS 26 / HarmonyOS 6.1 floating frosted-glass card ────── */
@@ -8723,18 +8727,18 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
-	padding: 18px 16px calc(32px + var(--safe-bottom, 0px) + var(--mp-keyboard-inset, 0px));
-	animation: sh-settings-subpage-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	padding: 18px 16px calc(32px + var(--safe-bottom, 0px) + var(--mp-keyboard-inset, 0px) + var(--sh-tabbar-space, 0px));
+	animation: sh-settings-subpage-in 380ms var(--motion-spatial-default, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 
 .sh-mobile-settings[data-nav-dir="pop"] {
-	animation: sh-settings-hub-pop 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	animation: sh-settings-hub-pop 360ms var(--motion-spatial-default, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 
 @keyframes sh-settings-subpage-in {
 	from {
 		opacity: 0;
-		transform: translateX(20px);
+		transform: translate3d(72px, 0, 0);
 	}
 	to {
 		opacity: 1;
@@ -8744,8 +8748,8 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 
 @keyframes sh-settings-hub-pop {
 	from {
-		opacity: 0.72;
-		transform: translateX(-14px);
+		opacity: 0.55;
+		transform: translate3d(-44px, 0, 0);
 	}
 	to {
 		opacity: 1;
@@ -9866,7 +9870,10 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	color: var(--fg-muted);
 	font-size: var(--ui-font-size-xs);
 	line-height: 1.2;
-	transition: background 160ms var(--spring), color 160ms var(--spring), transform 160ms var(--spring);
+	transition:
+		background 180ms var(--motion-effects-fast, ease),
+		color 220ms var(--motion-effects-fast, ease),
+		transform 180ms var(--spring-snappy, ease);
 }
 
 /* Press response: `[data-pressable]` (docs/mobile-design.md §5.2), not a
@@ -9909,7 +9916,7 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	z-index: 1;
 }
 
-.sh-tabbar-item:disabled {
+.sh-tabbar-item:disabled:not(.sh-tabbar-item--active) {
 	opacity: 0.38;
 }
 
@@ -10157,17 +10164,32 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
  * against. */
 .sh-tab-scene,
 .sh-content[data-tab-scene] {
-	animation: sh-tab-scene-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	--tab-enter-x: 0px;
+	--tab-enter-y: 10px;
+	animation: sh-tab-scene-in 420ms var(--motion-spatial-default, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.sh-tab-scene[data-tab-dir="forward"],
+.sh-content[data-tab-scene][data-tab-dir="forward"] {
+	--tab-enter-x: 72px;
+	--tab-enter-y: 0px;
+}
+
+.sh-tab-scene[data-tab-dir="backward"],
+.sh-content[data-tab-scene][data-tab-dir="backward"] {
+	--tab-enter-x: -72px;
+	--tab-enter-y: 0px;
 }
 
 .sh-tab-scene {
 	height: var(--viewport-height, 100%);
+	overflow-x: clip;
 }
 
 @keyframes sh-tab-scene-in {
 	from {
 		opacity: 0;
-		transform: translateY(10px) scale(0.995);
+		transform: translate3d(var(--tab-enter-x, 0px), var(--tab-enter-y, 10px), 0) scale(0.985);
 	}
 	to {
 		opacity: 1;

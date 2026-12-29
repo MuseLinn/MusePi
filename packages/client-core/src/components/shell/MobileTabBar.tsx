@@ -48,6 +48,22 @@ export const MOBILE_TAB_ICONS: Readonly<Record<MobileTab, MobileTabIconPair>> = 
 const LABELS = { connect: "shell.tabConnect", chat: "shell.tabChat", settings: "shell.tabSettings" } as const;
 const ORDER: readonly MobileTab[] = ["connect", "chat", "settings"];
 
+/** Directional travel between top-level mobile tabs (matches `ORDER`). */
+export function mobileTabDirection(from: MobileTab, to: MobileTab): "forward" | "backward" | "none" {
+	const fromIdx = ORDER.indexOf(from);
+	const toIdx = ORDER.indexOf(to);
+	if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0) return "none";
+	return toIdx > fromIdx ? "forward" : "backward";
+}
+
+const TAB_INDICATOR_FALLBACK_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
+
+function readTabIndicatorEasing(): string {
+	if (typeof document === "undefined") return TAB_INDICATOR_FALLBACK_EASING;
+	const value = getComputedStyle(document.documentElement).getPropertyValue("--motion-spatial-default").trim();
+	return value || TAB_INDICATOR_FALLBACK_EASING;
+}
+
 /** Fallback duration (ms) for clearing the one-shot same-tab bounce if animationend does not fire. */
 const TAB_NUDGE_TIMEOUT_MS = 340;
 
@@ -99,6 +115,8 @@ export function MobileTabBar({
 	const navRef = useRef<HTMLElement | null>(null);
 	const indicatorRef = useRef<HTMLSpanElement | null>(null);
 	const prevIndicatorRectRef = useRef<{ left: number; top: number; width: number; height: number } | null>(null);
+	const lastNavSizeRef = useRef<{ width: number; height: number } | null>(null);
+	const lastSideRailRef = useRef<boolean>(readSideRail());
 	const indicatorAnimRef = useRef<Animation | null>(null);
 	const nudgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const [pressedTab, setPressedTab] = useState<MobileTab | null>(null);
@@ -165,6 +183,8 @@ export function MobileTabBar({
 
 			const n = nav.getBoundingClientRect();
 			const s = slot.getBoundingClientRect();
+			lastNavSizeRef.current = { width: n.width, height: n.height };
+			lastSideRailRef.current = readSideRail();
 			// Slots are the same size in a fixed bar, but a disabled item still
 			// shares the layout; placing from the measured box keeps this honest if
 			// a future item differs.
@@ -175,7 +195,13 @@ export function MobileTabBar({
 				prevIndicatorRectRef.current = { left: s.left, top: s.top, width: s.width, height: s.height };
 			}
 			if (fly && origin) {
-				indicatorAnimRef.current = flyElement(indicator, origin);
+				const travel = Math.hypot(s.left - origin.left, s.top - origin.top);
+				const durationMs = travel > 110 ? 520 : 420;
+				indicatorAnimRef.current = flyElement(indicator, origin, {
+					durationMs,
+					easing: readTabIndicatorEasing(),
+					twoStop: true,
+				});
 			}
 		};
 		place(true);
@@ -183,24 +209,37 @@ export function MobileTabBar({
 		// tile must re-seat on the new geometry without re-flying. The window
 		// resize listener alone races the shell's rail-class toggle (it can
 		// measure the pre-rotation geometry and strand the tile outside the
-		// rail), so also observe the bar's own box: a mode flip changes its
-		// size (239×60 ↔ 60×viewport) after the class lands, and RO callbacks run
-		// before paint.
+		// rail), so also observe the bar's own box — but ignore no-op initial
+		// ResizeObserver deliveries that fire with unchanged `nav` dimensions,
+		// otherwise every tab switch cancels its own flight before Frame 1.
 		const onResize = (): void => place(false);
 		window.addEventListener("resize", onResize);
 		window.addEventListener("orientationchange", onResize);
 		const nav = navRef.current;
-		const activeSlot = nav?.querySelector<HTMLElement>(`[data-tab-slot="${active}"]`) ?? null;
-		const ro = nav && typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => place(false)) : null;
+		const ro =
+			nav && typeof ResizeObserver !== "undefined"
+				? new ResizeObserver(() => {
+						const rect = nav.getBoundingClientRect();
+						const prev = lastNavSizeRef.current;
+						if (prev && Math.abs(rect.width - prev.width) < 0.5 && Math.abs(rect.height - prev.height) < 0.5) {
+							return;
+						}
+						place(false);
+					})
+				: null;
 		if (nav && ro) {
 			ro.observe(nav);
-			if (activeSlot) ro.observe(activeSlot);
 		}
-		// Re-seat the indicator immediately if `.sh-side-rail` toggles on <html>
-		// (moving Settings to the bottom of the vertical rail via margin-top: auto).
+		// Re-seat the indicator immediately only when `.sh-side-rail` actually
+		// flips on <html> (moving Settings to the bottom of the vertical rail).
 		const mo =
 			typeof document !== "undefined" && typeof MutationObserver !== "undefined"
-				? new MutationObserver(() => place(false))
+				? new MutationObserver(() => {
+						const nextRail = readSideRail();
+						if (nextRail === lastSideRailRef.current) return;
+						lastSideRailRef.current = nextRail;
+						place(false);
+					})
 				: null;
 		mo?.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
 		return () => {

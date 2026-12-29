@@ -35,7 +35,7 @@ import { FindSheet, findEntryIdForHit } from "./components/shell/FindSheet";
 import { HeaderBar, type PeerPanel } from "./components/shell/HeaderBar";
 import { type InspectorTab, MobileInspectorPane } from "./components/shell/MobileInspectorPane";
 import { MobileSplitSidebar, projectBasename, useMobileSplitMode } from "./components/shell/MobileSplitSidebar";
-import { type MobileTab, MobileTabBar } from "./components/shell/MobileTabBar";
+import { type MobileTab, MobileTabBar, mobileTabDirection } from "./components/shell/MobileTabBar";
 import { PullToRefresh } from "./components/shell/PullToRefresh";
 import { type LaneIdentity, parseLaneIdentities } from "./components/shell/SessionsSheet";
 import { laneOf, toolLaneOfLane } from "./components/shell/session-lane";
@@ -582,6 +582,16 @@ export function App(): ReactNode {
 	const desktopSurface = useDesktopSurface();
 	const tabSurface = desktopSurface ? "desktop" : mobileSurface ? "mobile" : undefined;
 	const [mobileTab, setMobileTab] = useState<MobileTab>(initialMobileTab);
+	const [tabDir, setTabDir] = useState<"forward" | "backward" | "none">("none");
+	// Preload MobileSettings on Android/mobile PWA once idle so the first tap
+	// into Settings slides in immediately instead of flashing an empty Suspense fallback.
+	useEffect(() => {
+		if (!mobileSurface || isHarmonyShell()) return;
+		const timer = window.setTimeout(() => {
+			void import("./components/shell/MobileSettings");
+		}, 400);
+		return () => window.clearTimeout(timer);
+	}, [mobileSurface]);
 	// Set when the USER picks a tab (selectTab). Automatic arrivals — the
 	// first-run handover below, Session's own chat requests — do not set it,
 	// which is how the handover tells a chosen destination from a default.
@@ -675,6 +685,8 @@ export function App(): ReactNode {
 			// on a phone reads as a page reload rather than a move. Same mechanism
 			// the workspace ↔ session switch already uses.
 			if (tab !== mobileTab) {
+				const dir = mobileTabDirection(mobileTab, tab);
+				setTabDir(dir);
 				// Either the disconnected wrapper (.sh-tab-scene) or the connected
 				// destination element ([data-tab-scene]) — the connected screens
 				// carry the marker instead of being wrapped, so this must match
@@ -683,7 +695,7 @@ export function App(): ReactNode {
 				const leaving = document.querySelector<HTMLElement>(".sh-tab-scene, .sh-content[data-tab-scene]");
 				if (leaving) {
 					cacheMorphRects(document);
-					stageLeavingScene(leaving);
+					stageLeavingScene(leaving, { direction: dir === "none" ? "vertical" : dir });
 				}
 			}
 			setMobileTab(tab);
@@ -940,6 +952,7 @@ export function App(): ReactNode {
 			currentLink={credsRef.current?.link ?? ""}
 			onSwitchTo={connectTarget}
 			mobileTab={mobileTab}
+			mobileTabDir={tabDir}
 			onMobileTabChange={setMobileTab}
 		/>
 	) : (
@@ -951,7 +964,7 @@ export function App(): ReactNode {
 		 * `.sh-app[data-surface="mobile"]` — the whole mobile surface ladder —
 		 * silently skipped the connect screen. Measured on a HarmonyOS device:
 		 * `.sh-app` count was 0 while the connect card was on screen. */
-		<div className="sh-tab-scene" key={mobileTab} data-surface={tabSurface}>
+		<div className="sh-tab-scene" key={mobileTab} data-surface={tabSurface} data-tab-dir={tabDir}>
 			{mobileTab === "settings" ? (
 				<div className="sh-tab-page">
 					{/* Saved computers and Local Linux work offline: `connectTarget`
@@ -1193,6 +1206,8 @@ interface SessionProps {
 	onSwitchTo(link: string, name: string): void;
 	/** Selected bottom tab, owned by App so it survives connect/disconnect. */
 	mobileTab: MobileTab;
+	/** Travel direction of the most recent tab switch (for directional slide-in). */
+	mobileTabDir?: "forward" | "backward" | "none";
 	/** Report a destination change back to App.
 	 *
 	 * The panel stack lives here while the tab lives in App, and the back stack
@@ -1635,6 +1650,7 @@ function Session({
 	currentLink,
 	onSwitchTo,
 	mobileTab,
+	mobileTabDir = "none",
 	onMobileTabChange,
 }: SessionProps): ReactNode {
 	const layout = useShellLayout();
@@ -2378,16 +2394,24 @@ function Session({
 					</section>
 				) : inlinePanelOpen && (!innerScreen || splitMode || activePanel === "settings") ? (
 					// Full-page destination panel (Settings on mobile, or desktop panels).
-					<section className="sh-content" data-rail="false" data-tab-scene={mobileTab}>
+					<section
+						key={`tab-panel-${activePanel}`}
+						className="sh-content"
+						data-rail="false"
+						data-tab-scene={mobileTab}
+						data-tab-dir={mobileTabDir}
+					>
 						<div ref={panelRef} className="sh-panel">
 							{renderActivePanel()}
 						</div>
 					</section>
 				) : (
 					<section
+						key="tab-chat"
 						className="sh-content"
 						data-rail={railOpen ? "true" : "false"}
 						data-tab-scene={!inlinePanelOpen ? mobileTab : undefined}
+						data-tab-dir={!inlinePanelOpen ? mobileTabDir : undefined}
 					>
 						<div className="sh-transcript">
 							{mobile && <ThemeWallpaperLayer surface="chat" />}

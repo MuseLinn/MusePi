@@ -13,10 +13,16 @@ import * as path from "node:path";
  */
 
 const SHELL = path.resolve(import.meta.dir, "../src/components/shell/shell.css");
+const MOBILE_CSS = path.resolve(import.meta.dir, "../src/styles/mobile.css");
+const MOBILE_HTML = path.resolve(import.meta.dir, "../mobile.html");
+const MOBILE_PKG = path.resolve(import.meta.dir, "../../../apps/mobile/package.json");
 const APP = path.resolve(import.meta.dir, "../src/app.tsx");
 const MORPH = path.resolve(import.meta.dir, "../src/lib/scene-morph.ts");
 
 const CSS = fs.readFileSync(SHELL, "utf8");
+const MOBILE_CSS_SRC = fs.readFileSync(MOBILE_CSS, "utf8");
+const MOBILE_HTML_SRC = fs.readFileSync(MOBILE_HTML, "utf8");
+const MOBILE_PKG_SRC = fs.readFileSync(MOBILE_PKG, "utf8");
 const APP_SRC = fs.readFileSync(APP, "utf8");
 const MORPH_SRC = fs.readFileSync(MORPH, "utf8");
 
@@ -152,5 +158,63 @@ describe("the settings destination feathers like the transcript", () => {
 		const css = stripComments(CSS);
 		const panelBlock = /\.sh-panel\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
 		expect(panelBlock).not.toContain("backdrop-filter");
+	});
+});
+
+describe("tab transitions stay layered below the floating bar and directional", () => {
+	test("the leaving scene clone sits below the floating tab bar (z-index < 60)", () => {
+		const css = stripComments(CSS);
+		const body = /\.sh-scene-leaving\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+		const z = Number(/z-index:\s*(\d+)/.exec(body)?.[1]);
+		expect(Number.isFinite(z)).toBe(true);
+		expect(z).toBeLessThan(60);
+	});
+
+	test("forward and backward tab directions map to horizontal enter offsets", () => {
+		const css = stripComments(CSS);
+		expect(css).toContain('[data-tab-dir="forward"]');
+		expect(css).toContain('[data-tab-dir="backward"]');
+		expect(css).toContain("--tab-enter-x: 72px;");
+		expect(css).toContain("--tab-enter-x: -72px;");
+	});
+
+	test("disabled tab dimming never fades the active tab capsule", () => {
+		const css = stripComments(CSS);
+		expect(css).toContain(".sh-tabbar-item:disabled:not(.sh-tabbar-item--active)");
+	});
+
+	test("leaving scene clone budget covers Connect/Settings and flyElement holds frame 0", () => {
+		const limit = Number(/const MAX_LEAVE_CLONE_NODES\s*=\s*(\d+)/.exec(MORPH_SRC)?.[1]);
+		expect(Number.isFinite(limit)).toBe(true);
+		expect(limit).toBeGreaterThanOrEqual(600);
+		expect(MORPH_SRC).toContain('fill: "backwards"');
+		const pruneFn = /function pruneOffscreenCloneBlocks\([^)]*\)[^{]*\{([\s\S]*?)\n\}/.exec(MORPH_SRC)?.[1] ?? "";
+		expect(pruneFn).toContain('style.visibility = "hidden"');
+		expect(pruneFn).not.toContain(".remove()");
+	});
+
+	test("mobile.html disables ServiceWorker registration on native shells and cleans stale caches", () => {
+		expect(MOBILE_HTML_SRC).toContain("isNativePlatform");
+		expect(MOBILE_HTML_SRC).toContain("harmonyNative");
+		expect(MOBILE_HTML_SRC).toContain("getRegistrations()");
+		expect(MOBILE_HTML_SRC).toContain("reg.unregister()");
+		expect(MOBILE_HTML_SRC).toContain("musepi-collab-");
+	});
+
+	test("mobile android:launch script targets the debug applicationId", () => {
+		const pkg = JSON.parse(MOBILE_PKG_SRC) as { scripts?: Record<string, string> };
+		expect(pkg.scripts?.["android:launch"]).toContain("com.musepi.mobile.debug/com.musepi.mobile.MainActivity");
+	});
+
+	test("mobile drawer slide-in animates and respects reduced motion", () => {
+		const css = stripComments(MOBILE_CSS_SRC);
+		expect(css).toContain("sh-mobile-rail-in");
+		expect(css).toContain("sh-mobile-rail-backdrop-in");
+		expect(css).toMatch(
+			/@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.sh-app\[data-surface="mobile"\]\s+\.sh-rail[\s\S]*?animation:\s*none/,
+		);
+		expect(css).toMatch(
+			/:root\.gui-motion-off\s+\.sh-app\[data-surface="mobile"\]\s+\.sh-rail[\s\S]*?animation:\s*none/,
+		);
 	});
 });

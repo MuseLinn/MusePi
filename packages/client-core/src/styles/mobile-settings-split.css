@@ -95,6 +95,11 @@
 	margin-bottom: 20px;
 }
 
+.sh-mobile-settings[data-layout="single"] .ms-settings-category {
+	content-visibility: auto;
+	contain-intrinsic-size: auto 320px;
+}
+
 .ms-settings-category-head {
 	display: flex;
 	align-items: center;

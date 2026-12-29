@@ -18,7 +18,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statS
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const WEB_ONLY_ROOT_FILES = ["mobile.html", "og-image.png", "robots.txt", "sitemap.xml"];
+const WEB_ONLY_ROOT_FILES = ["mobile.html", "og-image.png", "robots.txt", "sitemap.xml", "sw.js"];
 
 function extractRootRefs(html) {
 	const refs = new Set();

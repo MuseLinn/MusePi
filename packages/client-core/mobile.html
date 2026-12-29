@@ -24,7 +24,25 @@
 		<script type="module" src="./src/mobile.tsx"></script>
 		<script>
 			if ("serviceWorker" in navigator) {
-				navigator.serviceWorker.register("./sw.js").catch(() => {});
+				var isNativeMobileShell = Boolean(
+					(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform()) ||
+					window.harmonyNative
+				);
+				if (isNativeMobileShell) {
+					navigator.serviceWorker.getRegistrations().then(function (regs) {
+						regs.forEach(function (reg) {
+							reg.unregister().catch(function () {});
+						});
+					}).catch(function () {});
+					if ("caches" in window) {
+						caches.keys().then(function (keys) {
+							keys.filter(function (k) { return k.indexOf("musepi-collab-") === 0; })
+								.forEach(function (k) { caches.delete(k).catch(function () {}); });
+						}).catch(function () {});
+					}
+				} else {
+					navigator.serviceWorker.register("./sw.js").catch(function () {});
+				}
 			}
 		</script>
 	</body>

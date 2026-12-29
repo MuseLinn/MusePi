@@ -53,6 +53,13 @@ export function tabMorphId(_tab: string): string {
 	return TAB_DESTINATION_MORPH_ID;
 }
 
+export interface FlyElementOptions {
+	durationMs?: number;
+	easing?: string;
+	/** Use clean 2-stop endpoints instead of 5-stop pre-warped frames (for spring curves like linear()). */
+	twoStop?: boolean;
+}
+
 /**
  * Fly an element from the rect cached for it, generalised over the key.
  *
@@ -62,7 +69,11 @@ export function tabMorphId(_tab: string): string {
  * hook on — the caller passes the destination rect itself. Same keyframes and
  * same motion pair, so the two paths cannot drift.
  */
-export function flyElement(el: HTMLElement | null, origin: MorphRect | null): Animation | null {
+export function flyElement(
+	el: HTMLElement | null,
+	origin: MorphRect | null,
+	options?: FlyElementOptions,
+): Animation | null {
 	if (!el || !origin || motionDisabled() || typeof el.animate !== "function") return null;
 	const r = el.getBoundingClientRect();
 	if (
@@ -81,10 +92,22 @@ export function flyElement(el: HTMLElement | null, origin: MorphRect | null): An
 	// flight and snap back on finish.
 	const baseTransform = el.style.transform && el.style.transform !== "none" ? `${el.style.transform} ` : "";
 	const motion = oneTakeMotion();
-	return el.animate(
-		frames.map(transform => ({ transform: `${baseTransform}${transform}`, transformOrigin: "top left" })),
-		{ duration: motion.durationMs, easing: motion.easing },
-	);
+	const duration = options?.durationMs ?? motion.durationMs;
+	const easing = options?.easing ?? motion.easing;
+	const stops = options?.twoStop ? [frames[0], frames[frames.length - 1]] : frames;
+	const keyframes = stops.map(transform => ({
+		transform: `${baseTransform}${transform}`,
+		transformOrigin: "top left",
+	}));
+	try {
+		return el.animate(keyframes, { duration, easing, fill: "backwards" });
+	} catch {
+		return el.animate(keyframes, {
+			duration,
+			easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+			fill: "backwards",
+		});
+	}
 }
 
 /**
@@ -331,6 +354,40 @@ function copyCanvases(source: HTMLElement, clone: HTMLElement): void {
 	}
 }
 
+const SCROLLER_SELECTOR = ".sh-tab-page, .sh-connect, .sh-panel, .ms-settings-master, .ms-settings-detail";
+
+/** Preserve inner scroll positions after the clone is attached to the DOM
+ *  (detached elements silently clamp scrollTop/scrollLeft to 0). */
+function copyScrollOffsets(source: HTMLElement, clone: HTMLElement): void {
+	if (source.scrollTop > 0 || source.scrollLeft > 0) {
+		clone.scrollTop = source.scrollTop;
+		clone.scrollLeft = source.scrollLeft;
+	}
+	const from = source.querySelectorAll<HTMLElement>(SCROLLER_SELECTOR);
+	const to = clone.querySelectorAll<HTMLElement>(SCROLLER_SELECTOR);
+	for (let i = 0; i < from.length && i < to.length; i++) {
+		const s = from[i];
+		if (s.scrollTop > 0 || s.scrollLeft > 0) {
+			to[i].scrollTop = s.scrollTop;
+			to[i].scrollLeft = s.scrollLeft;
+		}
+	}
+}
+
+/** Hide completely offscreen settings category blocks inside the leaving clone
+ *  so mobile WebViews skip painting them without collapsing scrollHeight (which
+ *  would clamp scrollTop back to 0 and flash the top of the page). */
+function pruneOffscreenCloneBlocks(source: HTMLElement, clone: HTMLElement, viewportRect: DOMRect): void {
+	const srcBlocks = source.querySelectorAll<HTMLElement>(".ms-settings-category");
+	const cloneBlocks = clone.querySelectorAll<HTMLElement>(".ms-settings-category");
+	for (let i = 0; i < srcBlocks.length && i < cloneBlocks.length; i++) {
+		const r = srcBlocks[i].getBoundingClientRect();
+		if (r.bottom < viewportRect.top - 40 || r.top > viewportRect.bottom + 40) {
+			cloneBlocks[i].style.visibility = "hidden";
+		}
+	}
+}
+
 /**
  * Freeze the outgoing scene and collapse it in place (§3.3 #2).
  * Call from the interaction handler that flips the scene, BEFORE the state
@@ -344,7 +401,7 @@ function copyCanvases(source: HTMLElement, clone: HTMLElement): void {
  *  main-thread jank spike (e.g. a long chat transcript). Above this limit,
  *  skip the DOM clone and let the incoming scene's GPU enter beat carry the
  *  transition cleanly. */
-const MAX_LEAVE_CLONE_NODES = 180;
+const MAX_LEAVE_CLONE_NODES = 650;
 
 function exceedsLeaveCloneBudget(root: HTMLElement): boolean {
 	if (typeof document === "undefined" || typeof document.createTreeWalker !== "function") return false;
@@ -356,7 +413,9 @@ function exceedsLeaveCloneBudget(root: HTMLElement): boolean {
 	return false;
 }
 
-export function stageLeavingScene(root: HTMLElement | null): void {
+export type SceneLeaveDirection = "forward" | "backward" | "vertical";
+
+export function stageLeavingScene(root: HTMLElement | null, options?: { direction?: SceneLeaveDirection }): void {
 	if (!root || typeof document === "undefined" || !document.body) return;
 	if (motionDisabled() || !root.isConnected) return;
 	if (exceedsLeaveCloneBudget(root)) return;
@@ -364,6 +423,7 @@ export function stageLeavingScene(root: HTMLElement | null): void {
 	if (rect.width <= 0 || rect.height <= 0) return;
 	const clone = root.cloneNode(true) as HTMLElement;
 	copyCanvases(root, clone);
+	pruneOffscreenCloneBlocks(root, clone, rect);
 	// The shared elements keep flying on the incoming side — drop the
 	// frozen copies so nothing double-paints during the collapse.
 	for (const shared of clone.querySelectorAll<HTMLElement>("[data-morph-id]")) {
@@ -379,13 +439,21 @@ export function stageLeavingScene(root: HTMLElement | null): void {
 	wrap.style.height = `${rect.height}px`;
 	wrap.appendChild(clone);
 	document.body.appendChild(wrap);
+	copyScrollOffsets(root, clone);
 	// Animate compositor-only properties (opacity + transform) instead of
 	// layout-triggering `height`, preventing per-frame reflow on mobile WebViews.
-	const duration = Math.min(200, heightMorphMs(rect.height));
+	const direction = options?.direction;
+	const endTransform =
+		direction === "forward"
+			? "translate3d(-72px, 0, 0)"
+			: direction === "backward"
+				? "translate3d(72px, 0, 0)"
+				: `translate3d(0, ${SCENE_COLLAPSE_SLIDE_PX}px, 0)`;
+	const duration = direction && direction !== "vertical" ? 280 : Math.min(200, heightMorphMs(rect.height));
 	const anim = wrap.animate(
 		[
 			{ opacity: 1, transform: "translate3d(0, 0, 0)" },
-			{ opacity: 0, transform: `translate3d(0, ${SCENE_COLLAPSE_SLIDE_PX}px, 0)` },
+			{ opacity: 0, transform: endTransform },
 		],
 		{ duration, easing: dismissEasing(), fill: "forwards" },
 	);
