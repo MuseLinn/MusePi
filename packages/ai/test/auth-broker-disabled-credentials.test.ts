@@ -83,6 +83,24 @@ describe("disabled credential tombstones", () => {
 		const client = new AuthBrokerClient({ url: "http://127.0.0.1:9", token: "unused", fetchImpl });
 		expect(await client.listDisabledCredentials()).toEqual([]);
 	});
+
+	test("re-saving an MCP OAuth credential purges prior disabled tombstones for the same server", async () => {
+		const mcpProvider = "mcp_oauth:profile:default:https://mcp.notion.com/mcp";
+		const anonymousOAuth = (access: string): OAuthCredential => ({
+			type: "oauth",
+			access,
+			refresh: `refresh-${access}`,
+			expires: Date.now() + 60_000,
+		});
+		store!.saveOAuth(mcpProvider, anonymousOAuth("old"));
+		const row = store!.listAuthCredentials(mcpProvider)[0];
+		store!.deleteAuthCredential(row.id, 'oauth refresh failed: 400 {"error":"invalid_grant"}');
+
+		expect(await storage!.listDisabledCredentials(mcpProvider)).toHaveLength(1);
+
+		store!.saveOAuth(mcpProvider, anonymousOAuth("new"));
+		expect(await storage!.listDisabledCredentials(mcpProvider)).toEqual([]);
+	});
 });
 
 describe("broker /v1/credentials/disabled round-trip", () => {

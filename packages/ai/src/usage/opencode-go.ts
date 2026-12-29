@@ -50,7 +50,11 @@ function resolveStatus(windowStatus: unknown, usedFraction: number): UsageStatus
 	return "ok";
 }
 
-function buildWindowLimit(descriptor: (typeof OPENCODE_GO_WINDOWS)[number], payload: unknown): UsageLimit | undefined {
+function buildWindowLimit(
+	descriptor: (typeof OPENCODE_GO_WINDOWS)[number],
+	payload: unknown,
+	credential: UsageFetchParams["credential"],
+): UsageLimit | undefined {
 	if (!isRecord(payload)) return undefined;
 	const percent = payload.percent;
 	const status = payload.status;
@@ -73,6 +77,8 @@ function buildWindowLimit(descriptor: (typeof OPENCODE_GO_WINDOWS)[number], payl
 		label: `${descriptor.label} limit`,
 		scope: {
 			provider: OPENCODE_GO_PROVIDER,
+			...(credential.accountId ? { accountId: credential.accountId } : {}),
+			...(credential.orgId ? { orgId: credential.orgId } : {}),
 			windowId: descriptor.windowId,
 			shared: true,
 		},
@@ -165,7 +171,7 @@ async function fetchOpenCodeGoUsage(params: UsageFetchParams, ctx: UsageFetchCon
 	const usage = payload.usage;
 	const limits: UsageLimit[] = [];
 	for (const descriptor of OPENCODE_GO_WINDOWS) {
-		const limit = buildWindowLimit(descriptor, usage[descriptor.key]);
+		const limit = buildWindowLimit(descriptor, usage[descriptor.key], params.credential);
 		if (limit) limits.push(limit);
 	}
 	// All-or-nothing: a partial report would overwrite the complete last-good
@@ -186,6 +192,10 @@ async function fetchOpenCodeGoUsage(params: UsageFetchParams, ctx: UsageFetchCon
 		metadata: {
 			planType: "OpenCode Go",
 			endpoint: url,
+			...(params.credential.accountId ? { accountId: params.credential.accountId } : {}),
+			...(params.credential.email ? { email: params.credential.email } : {}),
+			...(params.credential.orgId ? { orgId: params.credential.orgId } : {}),
+			...(params.credential.orgName ? { orgName: params.credential.orgName } : {}),
 		},
 		raw: payload,
 	};

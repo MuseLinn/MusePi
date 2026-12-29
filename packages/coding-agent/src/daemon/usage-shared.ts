@@ -15,6 +15,7 @@ import {
 	type DisabledCredentialSummary,
 	type UsageReport,
 } from "@musepi/pi-ai";
+import { isManagedMCPOAuthCredentialId } from "../mcp/oauth-flow";
 
 /** Identity slice of a stored credential, for "every account" coverage. */
 export interface UsageAccountIdentity {
@@ -191,12 +192,15 @@ export function collectUnreportedAccounts(
  * Tombstones worth a row in `musepi usage`: OAuth credentials torn down
  * automatically (refresh failure, upstream invalidation). Rows the user
  * replaced or deleted deliberately are lifecycle noise, not lost capacity.
+ * MCP connector OAuth credentials (`mcp_oauth:` / `mcp_oauth_`) are excluded
+ * because they are not model/subscription providers.
  */
 export function isActionableDisable(
 	summary: DisabledCredentialSummary,
 	activeAccounts: UsageAccountIdentity[] = [],
 ): boolean {
 	if (summary.type !== "oauth") return false;
+	if (isManagedMCPOAuthCredentialId(summary.provider)) return false;
 	if (/^(replaced by|deleted by user)/i.test(summary.cause)) return false;
 
 	// Do not display tombstone if there is an active account for the same provider

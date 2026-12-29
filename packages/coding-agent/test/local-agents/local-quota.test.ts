@@ -310,4 +310,68 @@ describe("UsageService merges builtin and local-cli reports cleanly", () => {
 		expect(res2.reports.length).toBe(1);
 		expect(res2.reports[0]?.metadata?.source).toBe("builtin");
 	});
+
+	it("excludes disabled MCP OAuth rows while keeping model disables and matching attributed opencode-go accounts", async () => {
+		const opencodeReport: UsageReport = {
+			provider: "opencode-go",
+			fetchedAt: 300,
+			limits: [
+				{
+					id: "rolling-5h",
+					label: "5 Hour limit",
+					scope: { provider: "opencode-go", accountId: "usr_123", orgId: "wrk_456", windowId: "5h", shared: true },
+					amount: { unit: "percent", used: 0, usedFraction: 0, remainingFraction: 1 },
+					status: "ok",
+				},
+			],
+			metadata: {
+				planType: "OpenCode Go",
+				email: "user@example.test",
+				accountId: "usr_123",
+				orgId: "wrk_456",
+				orgName: "Default",
+			},
+		};
+		const fakeStorage = {
+			usageProviderFor: (provider: string) => (provider === "opencode-go" ? { id: "opencode-go" } : undefined),
+			getAll: () => ({
+				"opencode-go": {
+					type: "oauth",
+					access: "oc-access",
+					refresh: "oc-refresh",
+					expires: Date.now() + 60_000,
+					email: "user@example.test",
+					accountId: "usr_123",
+					orgId: "wrk_456",
+					orgName: "Default",
+				},
+			}),
+			listStoredCredentials: () => [],
+			revalidateCredentials: async () => {},
+			listDisabledCredentials: async () => [
+				{
+					id: 10,
+					provider: "mcp_oauth:profile:default:https://mcp.notion.com/mcp",
+					type: "oauth" as const,
+					cause: 'oauth refresh failed: MCP OAuth refresh failed: 400 {"error":"invalid_grant"}',
+				},
+				{
+					id: 11,
+					provider: "anthropic",
+					type: "oauth" as const,
+					email: "dead@example.test",
+					cause: "oauth refresh failed: Refresh token expired",
+				},
+			],
+			fetchUsageReports: async () => [opencodeReport],
+		} as unknown as AuthStorage;
+
+		const service = new UsageService({
+			get: () => undefined,
+			ensureRegistry: async () => ({ authStorage: fakeStorage }),
+		});
+		const res = await service.reports({});
+		expect(res.unreportedAccounts).toEqual([]);
+		expect(res.disabledCredentials.map(entry => entry.provider)).toEqual(["anthropic"]);
+	});
 });

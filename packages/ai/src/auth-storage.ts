@@ -705,8 +705,10 @@ const USAGE_REPORT_CACHE_KEY_VERSION_OVERRIDES: Partial<Record<Provider, number>
 	zai: 2,
 	// v2: retires cached reports from the MusePi-observed spend estimator (dollar
 	// units) now that limits come from the upstream percent-based `/usage`
-	// endpoint; the 24h last-good retention would otherwise keep serving them.
-	"opencode-go": 2,
+	// endpoint; v3 retires cached reports written before OAuth identity metadata
+	// (`email`/`accountId`) was attached, which the 24h last-good retention would
+	// otherwise keep serving.
+	"opencode-go": 3,
 	// v2: cache identity gained an `org:` component so two subscriptions on one
 	// account email stop sharing a slot. v3 retires parsed reports created before
 	// Anthropic extra-usage rows existed; header ingestion can otherwise keep

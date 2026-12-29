@@ -129,6 +129,37 @@ describe("opencode-go usage provider", () => {
 		).rejects.toThrow(/403.*subscription required/);
 	});
 
+	it("attributes oauth account and workspace identity on report metadata and limit scopes", async () => {
+		const report = await opencodeGoUsageProvider.fetchUsage(
+			{
+				provider: "opencode-go",
+				credential: {
+					type: "oauth",
+					accessToken: "oc-access-token",
+					expiresAt: Date.now() + 60_000,
+					email: "user@example.test",
+					accountId: "usr_123",
+					orgId: "wrk_456",
+					orgName: "Default",
+				},
+			},
+			{ fetch: fakeFetch(usagePayload()) },
+		);
+		expect(report).not.toBeNull();
+		expect(report?.metadata).toEqual({
+			planType: "OpenCode Go",
+			endpoint: DEFAULT_USAGE_URL,
+			email: "user@example.test",
+			accountId: "usr_123",
+			orgId: "wrk_456",
+			orgName: "Default",
+		});
+		for (const limit of report?.limits ?? []) {
+			expect(limit.scope.accountId).toBe("usr_123");
+			expect(limit.scope.orgId).toBe("wrk_456");
+		}
+	});
+
 	it("returns null on a transient non-auth HTTP failure (500)", async () => {
 		const report = await opencodeGoUsageProvider.fetchUsage(
 			{ provider: "opencode-go", credential: { type: "api_key", apiKey: "sk-test" } },

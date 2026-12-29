@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { stripVTControlCharacters } from "node:util";
-import type { UsageReport } from "@musepi/pi-ai";
+import { opencodeGoUsageProvider, type UsageReport } from "@musepi/pi-ai";
 import {
 	buildRedactionMap,
 	collectUnreportedAccounts,
@@ -221,6 +221,45 @@ describe("collectUnreportedAccounts", () => {
 		// The org-attributed sibling alone still does NOT cover the legacy row.
 		expect(collectUnreportedAccounts([freshReport], [legacy, fresh])).toEqual([legacy]);
 	});
+
+	it("matches an org-scoped opencode-go OAuth account to the report fetched by opencodeGoUsageProvider", async () => {
+		const account: UsageAccountIdentity = {
+			provider: "opencode-go",
+			type: "oauth",
+			email: "user@example.test",
+			accountId: "usr_123",
+			orgId: "wrk_456",
+			orgName: "Default",
+		};
+		const stubFetch = (async () =>
+			new Response(
+				JSON.stringify({
+					usage: {
+						rolling: { status: "ok", percent: 0, resetsAt: "2026-12-30T00:00:00.000Z" },
+						weekly: { status: "ok", percent: 0, resetsAt: "2027-01-05T00:00:00.000Z" },
+						monthly: { status: "ok", percent: 74, resetsAt: "2027-01-09T00:00:00.000Z" },
+					},
+				}),
+				{ status: 200, headers: { "content-type": "application/json" } },
+			)) as unknown as typeof fetch;
+		const report = await opencodeGoUsageProvider.fetchUsage(
+			{
+				provider: "opencode-go",
+				credential: {
+					type: "oauth",
+					accessToken: "oc-access-token",
+					expiresAt: Date.now() + HOUR,
+					email: account.email,
+					accountId: account.accountId,
+					orgId: account.orgId,
+					orgName: account.orgName,
+				},
+			},
+			{ fetch: stubFetch },
+		);
+		expect(report).not.toBeNull();
+		expect(collectUnreportedAccounts([report!], [account])).toEqual([]);
+	});
 });
 
 describe("formatUsageBreakdown", () => {
@@ -416,6 +455,34 @@ describe("formatUsageBreakdown", () => {
 		const text = stripVTControlCharacters(formatUsageBreakdown([], activeAccounts, now, undefined, disabled));
 		expect(text).not.toContain("active@example.test — disabled");
 		expect(text).toContain("✗ truly-dead@example.test — disabled");
+	});
+
+	it("excludes disabled MCP OAuth tombstones while keeping model provider tombstones", () => {
+		const disabled = [
+			{
+				id: 40,
+				provider: "mcp_oauth:profile:default:https://mcp.notion.com/mcp",
+				type: "oauth" as const,
+				cause: 'oauth refresh failed: MCP OAuth refresh failed: 400 {"error":"invalid_grant"}',
+			},
+			{
+				id: 41,
+				provider: "mcp_oauth_1234_abc",
+				type: "oauth" as const,
+				cause: "oauth refresh failed: token revoked",
+			},
+			{
+				id: 42,
+				provider: "anthropic",
+				type: "oauth" as const,
+				email: "model-dead@example.test",
+				cause: "oauth refresh failed: Refresh token expired",
+			},
+		];
+		const text = stripVTControlCharacters(formatUsageBreakdown([], [], Date.now(), undefined, disabled));
+		expect(text).not.toContain("mcp.notion.com");
+		expect(text).not.toContain("mcp_oauth_1234_abc");
+		expect(text).toContain("✗ model-dead@example.test — disabled");
 	});
 
 	it("renders a tombstone-only provider section even when no active credential remains", () => {

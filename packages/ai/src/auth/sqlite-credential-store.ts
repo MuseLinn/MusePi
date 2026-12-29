@@ -1497,11 +1497,16 @@ export class SqliteAuthCredentialStore implements AuthCredentialStore {
 				const identityKey = resolveCredentialIdentityKey(provider, row.credential);
 				if (identityKey) activeIdentityKeys.add(identityKey);
 			}
-			if (!hasActiveApiKey && activeIdentityKeys.size === 0) return;
+			const hasActiveMcpOAuth = isMcpOAuthProvider(provider) && activeOAuthCredentials.length > 0;
+			if (!hasActiveApiKey && !hasActiveMcpOAuth && activeIdentityKeys.size === 0) return;
 
 			const disabledRows = this.#listDisabledByProviderStmt.all(provider) as AuthRow[];
 			for (const row of disabledRows) {
 				if (hasActiveApiKey && row.credential_type === "api_key") {
+					this.#hardDeleteStmt.run(row.id);
+					continue;
+				}
+				if (hasActiveMcpOAuth && row.credential_type === "oauth") {
 					this.#hardDeleteStmt.run(row.id);
 					continue;
 				}
