@@ -1401,6 +1401,54 @@
       "value": "%d found"
     },
     {
+      "name": "connect_lan_pair_btn",
+      "value": "Pair"
+    },
+    {
+      "name": "connect_lan_pair_requesting",
+      "value": "Sending pair request to computer…"
+    },
+    {
+      "name": "connect_lan_pair_awaiting",
+      "value": "Waiting for computer approval"
+    },
+    {
+      "name": "connect_lan_pair_verify_hint",
+      "value": "Confirm this code matches on your computer and click Allow"
+    },
+    {
+      "name": "connect_lan_pair_countdown",
+      "value": "Expires in %ds"
+    },
+    {
+      "name": "connect_lan_pair_approved",
+      "value": "Approved! Connecting securely…"
+    },
+    {
+      "name": "connect_lan_pair_rejected",
+      "value": "Pairing request was declined"
+    },
+    {
+      "name": "connect_lan_pair_expired",
+      "value": "Confirmation timed out — try again"
+    },
+    {
+      "name": "connect_lan_pair_unsupported",
+      "value": "This computer requires a 6-digit pair code"
+    },
+    {
+      "name": "connect_lan_pair_cancel",
+      "value": "Cancel"
+    },
+    {
+      "name": "connect_lan_pair_retry",
+      "value": "Try again"
+    },
+    {
+      "name": "connect_lan_pair_use_code",
+      "value": "Use 6-digit code"
+    },
+    {
       "name": "connect_hosts_manager_title",
       "value": "Multi-Instance & Saved Hosts"
     },

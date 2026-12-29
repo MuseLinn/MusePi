@@ -68,7 +68,14 @@ import {
 	readBuiltinVmDaemonToken,
 	readSavedLocalLinuxPort,
 } from '../common/local-runtime';
-import { PairError, normalizePairHost, resolvePairCode } from '../common/pair-code';
+import {
+	PairError,
+	PairPushPendingInfo,
+	PairPushSession,
+	normalizePairHost,
+	resolvePairCode,
+	startPushPairRequest,
+} from '../common/pair-code';
 import { WebBridgeController } from '../common/web-bridge-controller';
 import { WindowState, windowState } from '../common/window-state';
 import { triggerHaptic } from '../common/haptics';
@@ -978,6 +985,16 @@ struct Index {
 	@Local nearbyHosts: NearbyLanHost[] = [];
 	@Local lanScanning: boolean = false;
 	@Local lanPulse: boolean = false;
+	@Local lanPulseRingB: boolean = false;
+	@Local pushPairPhase: string = 'idle';
+	@Local pushPairHost: NearbyLanHost | null = null;
+	@Local pushPairCode: string = '';
+	@Local pushPairExpiresAt: number = 0;
+	@Local pushPairRemainingSec: number = 60;
+	@Local pushPairError: string = '';
+	private pushPairSession: PairPushSession | null = null;
+	private pushPairTimer: number = -1;
+	private pushPairApproveTimer: number = -1;
 	private lanPulseGen: number = 0;
 	private lanScanner: LanDiscoveryScanner = new LanDiscoveryScanner();
 	/** On-device Local Linux Runtime (127.0.0.1) loopback status for Connect & Sessions. */
@@ -1604,6 +1621,7 @@ struct Index {
 		this.bridgeTts.shutdown();
 		this.clearSettingsAgentTimer();
 		this.stopLanPulse();
+		this.cancelPushPair();
 		void this.lanScanner.stop();
 		if (this.liveViewRunning || this.liveViewStarted) {
 			this.syncLiveView(false, this.liveViewLastTitle || 'MusePi', this.liveViewLastDetail || '');
@@ -1620,15 +1638,17 @@ struct Index {
 		try {
 			this.getUIContext().animateTo({ duration: 0 }, () => {
 				this.lanPulse = false;
+				this.lanPulseRingB = false;
 			});
 		} catch (_e) {
 			this.lanPulse = false;
+			this.lanPulseRingB = false;
 		}
 	}
 
 	private syncLanPulse(): void {
 		this.stopLanPulse();
-		if (this.activeTab !== 0 || this.settingsOpen) {
+		if (this.activeTab !== 0 || this.settingsOpen || this.isReducedMotionEnabled()) {
 			return;
 		}
 		const gen = this.lanPulseGen;
@@ -1638,10 +1658,10 @@ struct Index {
 			}
 			try {
 				this.getUIContext().animateTo({
-					duration: 1500,
-					curve: Curve.EaseInOut,
+					duration: 1900,
+					curve: Curve.EaseOut,
 					iterations: -1,
-					playMode: PlayMode.Alternate,
+					playMode: PlayMode.Normal,
 				}, () => {
 					this.lanPulse = true;
 				});
@@ -1649,6 +1669,23 @@ struct Index {
 				// Ignore when page is tearing down
 			}
 		}, 60);
+		setTimeout(() => {
+			if (gen !== this.lanPulseGen || this.activeTab !== 0 || this.settingsOpen) {
+				return;
+			}
+			try {
+				this.getUIContext().animateTo({
+					duration: 1900,
+					curve: Curve.EaseOut,
+					iterations: -1,
+					playMode: PlayMode.Normal,
+				}, () => {
+					this.lanPulseRingB = true;
+				});
+			} catch (_e) {
+				// Ignore when page is tearing down
+			}
+		}, 980);
 	}
 
 	/** Probe `127.0.0.1` for a local Linux MusePi daemon without blocking UI paint. */
@@ -1724,6 +1761,125 @@ struct Index {
 	private openPairSheetForHost(host: NearbyLanHost): void {
 		this.rememberLastPairHost(formatLanHostEndpoint(host));
 		this.openPairSheet();
+	}
+
+	private stopPushPairTimers(): void {
+		if (this.pushPairTimer >= 0) {
+			clearInterval(this.pushPairTimer);
+			this.pushPairTimer = -1;
+		}
+		if (this.pushPairApproveTimer >= 0) {
+			clearTimeout(this.pushPairApproveTimer);
+			this.pushPairApproveTimer = -1;
+		}
+	}
+
+	private cancelPushPair(): void {
+		if (this.pushPairSession !== null) {
+			const active = this.pushPairSession;
+			this.pushPairSession = null;
+			active.cancel();
+		}
+		this.stopPushPairTimers();
+		this.pushPairPhase = 'idle';
+		this.pushPairHost = null;
+		this.pushPairCode = '';
+		this.pushPairExpiresAt = 0;
+		this.pushPairRemainingSec = 60;
+		this.pushPairError = '';
+	}
+
+	private fallbackPushPairToCode(host: NearbyLanHost, notice: string = ''): void {
+		this.cancelPushPair();
+		if (notice !== '') {
+			try {
+				this.getUIContext().getPromptAction().showToast({ message: notice });
+			} catch (_e) {
+				// Ignore toast failure when page is detaching
+			}
+		}
+		this.openPairSheetForHost(host);
+	}
+
+	private formatPushPairCode(code: string): string {
+		if (code.length === 6) {
+			return `${code.slice(0, 3)} ${code.slice(3)}`;
+		}
+		return code;
+	}
+
+	private startPushPairForHost(host: NearbyLanHost): void {
+		this.cancelPushPair();
+		const endpoint = formatLanHostEndpoint(host);
+		this.rememberLastPairHost(endpoint);
+		this.pushPairHost = host;
+		this.pushPairPhase = 'requesting';
+		this.pushPairCode = '';
+		this.pushPairError = '';
+		const isZh = PrefsStore.get('locale', 'zh-CN').startsWith('zh');
+		const deviceLabel = deviceInfo.marketName !== '' ? deviceInfo.marketName : (isZh ? 'HarmonyOS 设备' : 'HarmonyOS device');
+		this.pushPairSession = startPushPairRequest(endpoint, deviceLabel, {
+			onPending: (info: PairPushPendingInfo): void => {
+				this.pushPairCode = info.verifyCode;
+				this.pushPairExpiresAt = info.expiresAt;
+				this.pushPairRemainingSec = Math.max(0, Math.ceil((info.expiresAt - Date.now()) / 1000));
+				this.pushPairPhase = 'pending';
+				this.stopPushPairTimers();
+				this.pushPairTimer = setInterval(() => {
+					const rem = Math.max(0, Math.ceil((this.pushPairExpiresAt - Date.now()) / 1000));
+					this.pushPairRemainingSec = rem;
+					if (rem <= 0) {
+						this.stopPushPairTimers();
+					}
+				}, 1000);
+			},
+			onApproved: (webLink: string): void => {
+				this.pushPairSession = null;
+				this.stopPushPairTimers();
+				triggerHaptic('confirm');
+				this.pushPairPhase = 'approved';
+				void (async (): Promise<void> => {
+					const authOk = await this.verifyConnectionAuth();
+					if (!authOk) {
+						this.cancelPushPair();
+						return;
+					}
+					this.pushPairApproveTimer = setTimeout(() => {
+						this.pushPairApproveTimer = -1;
+						this.pushPairPhase = 'idle';
+						this.pushPairHost = null;
+						const js = `window.__musepiConnectLink && window.__musepiConnectLink(${JSON.stringify(webLink)}, "")`;
+						this.runPageJs(js, 'push pair link');
+					}, 380);
+				})();
+			},
+			onRejected: (reason: string): void => {
+				this.pushPairSession = null;
+				this.stopPushPairTimers();
+				triggerHaptic('error');
+				this.pushPairError = reason;
+				this.pushPairPhase = 'rejected';
+			},
+			onExpired: (): void => {
+				this.pushPairSession = null;
+				this.stopPushPairTimers();
+				triggerHaptic('error');
+				this.pushPairPhase = 'expired';
+			},
+			onUnsupported: (): void => {
+				this.pushPairSession = null;
+				this.stopPushPairTimers();
+				const msg = isZh ? '该电脑版本暂不支持一键弹窗，已切回 6 位配对码' : 'This computer requires a 6-digit pair code';
+				this.fallbackPushPairToCode(host, msg);
+			},
+			onError: (message: string): void => {
+				this.pushPairSession = null;
+				this.stopPushPairTimers();
+				triggerHaptic('error');
+				this.pushPairError = message;
+				this.pushPairPhase = 'error';
+			},
+		}, isZh);
 	}
 
 	/**
@@ -8316,34 +8472,57 @@ struct Index {
 	connectNearbyLanCard() {
 		Column({ space: 0 }) {
 			Row({ space: 10 }) {
-				// Animated near-field radar orb
+				// Multi-ring animated near-field radar beacon
 				Stack({ alignContent: Alignment.Center }) {
 					Row()
-						.width(38)
-						.height(38)
-						.borderRadius(19)
-						.backgroundColor(this.nearbyHosts.length > 0
-							? (this.window.themeDark ? '#2E10B981' : '#1E10B981')
-							: this.accentTint(this.window.themeDark ? 0.22 : 0.16))
-						.scale(this.lanPulse ? { x: 1.18, y: 1.18 } : { x: 0.90, y: 0.90 })
-						.opacity(this.lanPulse ? 0.28 : 0.78)
+						.width(42)
+						.height(42)
+						.borderRadius(21)
+						.border({
+							width: 1,
+							color: this.nearbyHosts.length > 0 || this.pushPairPhase === 'approved'
+								? '#7010B981'
+								: this.accentTint(0.45),
+						})
+						.backgroundColor(this.nearbyHosts.length > 0 || this.pushPairPhase === 'approved'
+							? (this.window.themeDark ? '#2010B981' : '#1410B981')
+							: this.accentTint(0.10))
+						.scale(this.lanPulse ? { x: 1.38, y: 1.38 } : { x: 0.78, y: 0.78 })
+						.opacity(this.lanPulse ? 0 : 0.65)
+
+					Row()
+						.width(42)
+						.height(42)
+						.borderRadius(21)
+						.border({
+							width: 1,
+							color: this.nearbyHosts.length > 0 || this.pushPairPhase === 'approved'
+								? '#5510B981'
+								: this.accentTint(0.36),
+						})
+						.scale(this.lanPulseRingB ? { x: 1.38, y: 1.38 } : { x: 0.78, y: 0.78 })
+						.opacity(this.lanPulseRingB ? 0 : 0.55)
 
 					Row() {
-						SymbolGlyph($r('sys.symbol.wifi_router_fill'))
-							.fontSize(this.nativeFontSize(17))
-							.fontColor([this.nearbyHosts.length > 0 ? '#10B981' : this.tabSelectedColor()])
+						SymbolGlyph(this.nearbyHosts.length > 0 || this.pushPairPhase === 'approved'
+							? $r('sys.symbol.desktop_fill')
+							: $r('sys.symbol.wifi_router_fill'))
+							.fontSize(this.nativeFontSize(16))
+							.fontColor([this.nearbyHosts.length > 0 || this.pushPairPhase === 'approved'
+								? '#10B981'
+								: this.tabSelectedColor()])
 					}
 					.width(34)
 					.height(34)
-					.borderRadius(11)
-					.backgroundColor(this.nearbyHosts.length > 0
+					.borderRadius(17)
+					.backgroundColor(this.nearbyHosts.length > 0 || this.pushPairPhase === 'approved'
 						? (this.window.themeDark ? '#2810B981' : '#1A10B981')
-						: this.accentTint(this.window.themeDark ? 0.20 : 0.14))
+						: this.accentTint(this.window.themeDark ? 0.22 : 0.14))
 					.justifyContent(FlexAlign.Center)
 					.alignItems(VerticalAlign.Center)
 				}
-				.width(40)
-				.height(40)
+				.width(44)
+				.height(44)
 
 				Column({ space: 3 }) {
 					Text($r('app.string.connect_lan_title'))
@@ -8357,15 +8536,32 @@ struct Index {
 							.width(6)
 							.height(6)
 							.borderRadius(3)
-							.backgroundColor(this.nearbyHosts.length > 0 ? '#10B981' : this.tabSelectedColor())
-							.opacity(this.lanPulse ? 1 : 0.45)
-						Text(this.nearbyHosts.length > 0
-							? $r('app.string.connect_lan_found_count', this.nearbyHosts.length)
-							: $r('app.string.connect_lan_scanning'))
+							.backgroundColor(this.nearbyHosts.length > 0 || this.pushPairPhase === 'approved'
+								? '#10B981'
+								: this.tabSelectedColor())
+							.opacity(this.lanPulse ? 0.95 : 0.55)
+						Text(this.pushPairPhase === 'requesting'
+							? $r('app.string.connect_lan_pair_requesting')
+							: this.pushPairPhase === 'pending'
+								? $r('app.string.connect_lan_pair_awaiting')
+								: this.pushPairPhase === 'approved'
+									? $r('app.string.connect_lan_pair_approved')
+									: this.pushPairPhase === 'rejected'
+										? $r('app.string.connect_lan_pair_rejected')
+										: this.pushPairPhase === 'expired'
+											? $r('app.string.connect_lan_pair_expired')
+											: this.nearbyHosts.length > 0
+												? $r('app.string.connect_lan_found_count', this.nearbyHosts.length)
+												: $r('app.string.connect_lan_scanning'))
 							.fontSize(this.nativeFontSize(11.5))
 							.fontWeight(FontWeight.Medium)
-							.fontColor(this.nearbyHosts.length > 0 ? '#10B981' : this.secondaryTextColor())
+							.fontColor(this.pushPairPhase === 'approved' || (this.pushPairPhase === 'idle' && this.nearbyHosts.length > 0)
+								? '#10B981'
+								: (this.pushPairPhase === 'rejected' || this.pushPairPhase === 'expired' || this.pushPairPhase === 'error'
+									? '#EF4444'
+									: this.secondaryTextColor()))
 							.maxLines(1)
+							.textOverflow({ overflow: TextOverflow.Ellipsis })
 					}
 					.alignItems(VerticalAlign.Center)
 				}
@@ -8387,16 +8583,171 @@ struct Index {
 				})
 			}
 			.width('100%')
-			.padding({ left: 14, right: 12, top: 12, bottom: 10 })
+			.padding({ left: 14, right: 12, top: 10, bottom: 10 })
 			.alignItems(VerticalAlign.Center)
 
-			if (this.nearbyHosts.length === 0) {
+			if (this.pushPairPhase !== 'idle' && this.pushPairHost !== null) {
+				Divider().color(this.hairline()).margin({ left: 14, right: 14 })
+				Column({ space: 10 }) {
+					// Visual phone ↔ desktop pairing bridge
+					Row({ space: 10 }) {
+						Row() {
+							SymbolGlyph($r('sys.symbol.wifi_router_fill'))
+								.fontSize(this.nativeFontSize(14))
+								.fontColor([this.tabSelectedColor()])
+						}
+						.width(28)
+						.height(28)
+						.borderRadius(14)
+						.backgroundColor(this.accentTint(0.16))
+						.justifyContent(FlexAlign.Center)
+						.alignItems(VerticalAlign.Center)
+
+						Row({ space: 5 }) {
+							Circle({ width: 5, height: 5 })
+								.fill(this.tabSelectedColor())
+								.opacity(this.lanPulse ? 1 : 0.3)
+							Circle({ width: 5, height: 5 })
+								.fill(this.tabSelectedColor())
+								.opacity(this.lanPulseRingB ? 1 : 0.3)
+							Circle({ width: 5, height: 5 })
+								.fill(this.tabSelectedColor())
+								.opacity(this.lanPulse ? 0.85 : 0.35)
+						}
+
+						Row() {
+							SymbolGlyph($r('sys.symbol.desktop_fill'))
+								.fontSize(this.nativeFontSize(14))
+								.fontColor(['#10B981'])
+						}
+						.width(28)
+						.height(28)
+						.borderRadius(14)
+						.backgroundColor(this.window.themeDark ? '#2610B981' : '#1810B981')
+						.justifyContent(FlexAlign.Center)
+						.alignItems(VerticalAlign.Center)
+					}
+					.padding({ left: 12, right: 12, top: 6, bottom: 6 })
+					.borderRadius(999)
+					.backgroundColor(this.chipBg())
+
+					if (this.pushPairPhase === 'pending' && this.pushPairCode !== '') {
+						Column({ space: 6 }) {
+							Text(this.formatPushPairCode(this.pushPairCode))
+								.fontSize(this.nativeFontSize(28))
+								.fontWeight(FontWeight.Bold)
+								.fontFamily('monospace')
+								.letterSpacing(4)
+								.fontColor(this.primaryTextColor())
+							Text($r('app.string.connect_lan_pair_verify_hint'))
+								.fontSize(this.nativeFontSize(12))
+								.lineHeight(17)
+								.textAlign(TextAlign.Center)
+								.fontColor(this.secondaryTextColor())
+							Row({ space: 8 }) {
+								Progress({ value: this.pushPairRemainingSec, total: 60, type: ProgressType.Linear })
+									.layoutWeight(1)
+									.color(this.pushPairRemainingSec <= 12 ? '#F59E0B' : this.tabSelectedColor())
+									.height(4)
+								Text($r('app.string.connect_lan_pair_countdown', this.pushPairRemainingSec))
+									.fontSize(this.nativeFontSize(11))
+									.fontColor(this.secondaryTextColor())
+							}
+							.width('100%')
+							.alignItems(VerticalAlign.Center)
+						}
+						.width('100%')
+						.padding({ left: 14, right: 14, top: 12, bottom: 12 })
+						.borderRadius(16)
+						.backgroundColor(this.chipBg())
+						.border({ width: 0.5, color: this.accentTint(0.32) })
+					} else if (this.pushPairPhase === 'approved') {
+						Row({ space: 6 }) {
+							SymbolGlyph($r('sys.symbol.checkmark'))
+								.fontSize(this.nativeFontSize(15))
+								.fontColor(['#10B981'])
+							Text($r('app.string.connect_lan_pair_approved'))
+								.fontSize(this.nativeFontSize(13))
+								.fontWeight(FontWeight.Medium)
+								.fontColor('#10B981')
+						}
+					} else if (this.pushPairPhase === 'requesting') {
+						Text($r('app.string.connect_lan_pair_requesting'))
+							.fontSize(this.nativeFontSize(12.5))
+							.fontColor(this.secondaryTextColor())
+					} else {
+						Text(this.pushPairPhase === 'rejected'
+							? $r('app.string.connect_lan_pair_rejected')
+							: this.pushPairPhase === 'expired'
+								? $r('app.string.connect_lan_pair_expired')
+								: (this.pushPairError !== '' ? this.pushPairError : $r('app.string.connect_lan_pair_expired')))
+							.fontSize(this.nativeFontSize(12.5))
+							.fontColor('#EF4444')
+							.textAlign(TextAlign.Center)
+					}
+
+					if (this.pushPairPhase !== 'approved') {
+						Row({ space: 10 }) {
+							if (this.pushPairPhase === 'requesting' || this.pushPairPhase === 'pending') {
+								Button({ type: ButtonType.Capsule }) {
+									Text($r('app.string.connect_lan_pair_cancel'))
+										.fontSize(this.nativeFontSize(12.5))
+										.fontWeight(FontWeight.Medium)
+										.fontColor(this.primaryTextColor())
+								}
+								.height(40)
+								.padding({ left: 16, right: 16 })
+								.backgroundColor(this.chipBg())
+								.onClick(() => {
+									triggerHaptic('tap');
+									this.cancelPushPair();
+								})
+							} else {
+								Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED }) {
+									Text($r('app.string.connect_lan_pair_retry'))
+										.fontSize(this.nativeFontSize(12.5))
+										.fontWeight(FontWeight.Medium)
+										.fontColor(this.sheetActionFg())
+								}
+								.height(40)
+								.padding({ left: 16, right: 16 })
+								.backgroundColor(this.tabSelectedColor())
+								.onClick(() => {
+									if (this.pushPairHost !== null) {
+										triggerHaptic('select');
+										this.startPushPairForHost(this.pushPairHost);
+									}
+								})
+							}
+							Button({ type: ButtonType.Capsule }) {
+								Text($r('app.string.connect_lan_pair_use_code'))
+									.fontSize(this.nativeFontSize(12))
+									.fontColor(this.secondaryTextColor())
+							}
+							.height(40)
+							.padding({ left: 12, right: 12 })
+							.backgroundColor(Color.Transparent)
+							.onClick(() => {
+								if (this.pushPairHost !== null) {
+									triggerHaptic('tap');
+									this.fallbackPushPairToCode(this.pushPairHost);
+								}
+							})
+						}
+						.justifyContent(FlexAlign.Center)
+						.width('100%')
+					}
+				}
+				.width('100%')
+				.padding({ left: 14, right: 14, top: 12, bottom: 14 })
+				.alignItems(HorizontalAlign.Center)
+			} else if (this.nearbyHosts.length === 0) {
 				Text($r('app.string.connect_lan_empty_hint'))
 					.fontSize(this.nativeFontSize(12))
 					.lineHeight(18)
 					.fontColor(this.secondaryTextColor())
 					.width('100%')
-					.padding({ left: 14, right: 14, bottom: 14 })
+					.padding({ left: 14, right: 14, bottom: 12 })
 			} else {
 				Divider().color(this.hairline()).margin({ left: 14, right: 14 })
 				ForEach(this.nearbyHosts, (host: NearbyLanHost, idx: number) => {
@@ -8431,7 +8782,7 @@ struct Index {
 							.layoutWeight(1)
 
 							Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED }) {
-								Text($r('app.string.connect_lan_connect_btn'))
+								Text($r('app.string.connect_lan_pair_btn'))
 									.fontSize(this.nativeFontSize(13))
 									.fontWeight(FontWeight.Medium)
 									.fontColor(this.sheetActionFg())
@@ -8443,7 +8794,7 @@ struct Index {
 							.hoverEffect(HoverEffect.Highlight)
 							.onClick(() => {
 								triggerHaptic('select');
-								this.openPairSheetForHost(host);
+								this.startPushPairForHost(host);
 							})
 						}
 						.width('100%')
@@ -8453,7 +8804,7 @@ struct Index {
 						.hoverEffect(HoverEffect.Highlight)
 						.onClick(() => {
 							triggerHaptic('select');
-							this.openPairSheetForHost(host);
+							this.startPushPairForHost(host);
 						})
 						if (idx < this.nearbyHosts.length - 1) {
 							Divider().color(this.hairline()).margin({ left: 64, right: 14 })
@@ -8471,7 +8822,9 @@ struct Index {
 		.systemMaterial(this.surfaceMaterial())
 		.border({
 			width: 0.5,
-			color: this.nearbyHosts.length > 0 ? '#6610B981' : this.dividerColor(),
+			color: this.pushPairPhase !== 'idle'
+				? this.accentTint(0.5)
+				: (this.nearbyHosts.length > 0 ? '#6610B981' : this.dividerColor()),
 		})
 	}
 

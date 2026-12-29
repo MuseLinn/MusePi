@@ -46,6 +46,66 @@ interface PairResult {
 	webLink?: string;
 }
 
+interface PairPushRequestParams {
+	deviceName: string;
+	platform: string;
+}
+
+interface PairPushRequestFrame {
+	method: string;
+	params: PairPushRequestParams;
+}
+
+interface PairCancelParams {
+	requestId: string;
+}
+
+interface PairCancelFrame {
+	method: string;
+	params: PairCancelParams;
+}
+
+interface PairPushResultBody {
+	status?: string;
+	requestId?: string;
+	verifyCode?: string;
+	expiresAt?: number;
+	hostName?: string;
+	webLink?: string;
+}
+
+interface PairPushWireFrame {
+	result?: PairPushResultBody;
+	event?: string;
+	requestId?: string;
+	status?: string;
+	webLink?: string;
+	reason?: string;
+	error?: PairErrorBody;
+}
+
+export interface PairPushPendingInfo {
+	requestId: string;
+	verifyCode: string;
+	expiresAt: number;
+	hostName: string;
+}
+
+export interface PairPushCallbacks {
+	onPending: (info: PairPushPendingInfo) => void;
+	onApproved: (webLink: string) => void;
+	onRejected: (reason: string) => void;
+	onExpired: () => void;
+	onUnsupported: () => void;
+	onError: (message: string) => void;
+}
+
+export interface PairPushSession {
+	cancel: () => void;
+}
+
+const PUSH_CONNECT_TIMEOUT_MS = 10000;
+
 function localizedPairText(kind: string, isZh: boolean, detail: string = ''): string {
 	switch (kind) {
 		case 'unreachable':
@@ -194,4 +254,196 @@ export function resolvePairCode(code: string, host: string, isZh: boolean = true
 			}
 		});
 	});
+}
+
+/**
+ * Start a push-to-approve LAN pairing handshake over `ws://<host>:<port>`.
+ * Sends `pair.request`, streams the 6-digit verification code via `onPending`,
+ * and delivers the approved room link when the desktop user clicks Allow.
+ */
+export function startPushPairRequest(
+	host: string,
+	deviceName: string,
+	callbacks: PairPushCallbacks,
+	isZh: boolean = true,
+): PairPushSession {
+	const origin = normalizePairHost(host);
+	if (origin === null) {
+		setTimeout(() => {
+			callbacks.onError(localizedPairText('unreachable', isZh));
+		}, 0);
+		return {
+			cancel: (): void => {},
+		};
+	}
+
+	const socket = webSocket.createWebSocket();
+	let settled = false;
+	let socketOpen = false;
+	let pendingReceived = false;
+	let activeRequestId = '';
+	let connectTimer: number = -1;
+	let expireTimer: number = -1;
+
+	const clearTimers = (): void => {
+		if (connectTimer >= 0) {
+			clearTimeout(connectTimer);
+			connectTimer = -1;
+		}
+		if (expireTimer >= 0) {
+			clearTimeout(expireTimer);
+			expireTimer = -1;
+		}
+	};
+
+	const finish = (fn: () => void): void => {
+		if (settled) {
+			return;
+		}
+		settled = true;
+		clearTimers();
+		socket.close().catch(() => {});
+		fn();
+	};
+
+	connectTimer = setTimeout(() => {
+		if (!pendingReceived) {
+			finish(() => callbacks.onError(localizedPairText('timeout', isZh)));
+		}
+	}, PUSH_CONNECT_TIMEOUT_MS);
+
+	socket.on('open', () => {
+		socketOpen = true;
+		if (settled) {
+			return;
+		}
+		const trimmedName = deviceName.trim();
+		const params: PairPushRequestParams = {
+			deviceName: trimmedName !== '' ? trimmedName : (isZh ? 'HarmonyOS 设备' : 'HarmonyOS device'),
+			platform: 'harmonyos',
+		};
+		const frame: PairPushRequestFrame = {
+			method: 'pair.request',
+			params,
+		};
+		socket.send(JSON.stringify(frame)).catch((e: BusinessError) => {
+			finish(() => callbacks.onError(localizedPairText('send_failed', isZh, `${e.code}`)));
+		});
+	});
+
+	socket.on('message', (err: BusinessError, data: string | ArrayBuffer) => {
+		if (settled) {
+			return;
+		}
+		if (err) {
+			finish(() => callbacks.onError(localizedPairText('invalid_response', isZh)));
+			return;
+		}
+		const raw = typeof data === 'string' ? data : '';
+		let parsed: PairPushWireFrame;
+		try {
+			parsed = JSON.parse(raw) as PairPushWireFrame;
+		} catch {
+			finish(() => callbacks.onError(localizedPairText('invalid_response', isZh)));
+			return;
+		}
+		const errBody = parsed.error;
+		if (errBody !== undefined) {
+			const msg = typeof errBody.message === 'string' ? errBody.message.trim() : '';
+			if (msg.toLowerCase().indexOf('unsupported method') >= 0) {
+				finish(() => callbacks.onUnsupported());
+				return;
+			}
+			const cleaned = msg !== '' ? (msg.length > 160 ? `${msg.slice(0, 159)}…` : msg) : localizedPairText('invalid_response', isZh);
+			finish(() => callbacks.onError(cleaned));
+			return;
+		}
+		const resBody = parsed.result;
+		if (resBody !== undefined && resBody.status === 'pending') {
+			const reqId = typeof resBody.requestId === 'string' ? resBody.requestId : '';
+			const verifyCode = typeof resBody.verifyCode === 'string' ? resBody.verifyCode : '';
+			if (reqId === '' || verifyCode === '') {
+				finish(() => callbacks.onError(localizedPairText('invalid_response', isZh)));
+				return;
+			}
+			pendingReceived = true;
+			if (connectTimer >= 0) {
+				clearTimeout(connectTimer);
+				connectTimer = -1;
+			}
+			activeRequestId = reqId;
+			const expiresAt: number = typeof resBody.expiresAt === 'number' ? resBody.expiresAt : (Date.now() + 60000);
+			const hostName: string = typeof resBody.hostName === 'string' ? resBody.hostName.trim() : '';
+			const ttlMs: number = Math.max(1000, expiresAt - Date.now() + 2000);
+			expireTimer = setTimeout(() => {
+				finish(() => callbacks.onExpired());
+			}, ttlMs);
+			const info: PairPushPendingInfo = {
+				requestId: reqId,
+				verifyCode,
+				expiresAt,
+				hostName,
+			};
+			callbacks.onPending(info);
+			return;
+		}
+		if (parsed.event === 'pair.decision') {
+			const status = parsed.status;
+			if (status === 'approved' && typeof parsed.webLink === 'string' && parsed.webLink !== '') {
+				const acceptedLink: string = parsed.webLink;
+				finish(() => callbacks.onApproved(acceptedLink));
+				return;
+			}
+			if (status === 'rejected') {
+				const reason: string = typeof parsed.reason === 'string' ? parsed.reason : '';
+				finish(() => callbacks.onRejected(reason));
+				return;
+			}
+			if (status === 'expired' || status === 'cancelled') {
+				finish(() => callbacks.onExpired());
+			}
+		}
+	});
+
+	socket.on('error', (e: BusinessError) => {
+		hilog.warn(DOMAIN, TAG, 'push pair socket error: %{public}s', JSON.stringify(e));
+		if (!settled) {
+			finish(() => callbacks.onError(localizedPairText('unreachable', isZh)));
+		}
+	});
+
+	socket.on('close', () => {
+		socketOpen = false;
+		if (!settled) {
+			finish(() => {
+				if (pendingReceived) {
+					callbacks.onExpired();
+				} else {
+					callbacks.onError(localizedPairText('unreachable', isZh));
+				}
+			});
+		}
+	});
+
+	socket.connect(`ws://${origin}`, (err: BusinessError) => {
+		if (err && !settled) {
+			finish(() => callbacks.onError(localizedPairText('unreachable', isZh)));
+		}
+	});
+
+	return {
+		cancel: (): void => {
+			if (settled) {
+				return;
+			}
+			settled = true;
+			clearTimers();
+			if (socketOpen && activeRequestId !== '') {
+				const cancelParams: PairCancelParams = { requestId: activeRequestId };
+				const cancelFrame: PairCancelFrame = { method: 'pair.cancel', params: cancelParams };
+				socket.send(JSON.stringify(cancelFrame)).catch(() => {});
+			}
+			socket.close().catch(() => {});
+		},
+	};
 }
