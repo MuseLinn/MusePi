@@ -785,6 +785,11 @@ export function ChatView({
 		store ? store.subscribe.bind(store) : noopSubscribe,
 		store ? store.getSnapshot.bind(store) : () => null,
 	);
+	// Reactive session id so in-place provisional (`pending:*`) → realId promotion
+	// updates UI, Transcript, and daemon queries without swapping the `store` instance.
+	const activeSessionId = snap?.sessionId ?? store?.sessionId ?? undefined;
+	const isPendingSession = Boolean(activeSessionId?.startsWith("pending:"));
+	const liveSessionId = isPendingSession ? null : (activeSessionId ?? null);
 	const slotRegistryRpc = registryRpc ?? rpc;
 	// 扩展 per-tool 渲染器(registerToolView):
 	// 注册进 peer-client tool-render 外部表,transcript 按工具名分派。
@@ -798,19 +803,18 @@ export function ChatView({
 	// Presentation switches (widget/board) must apply without a restart: after
 	// any settings write, ask the daemon to drop tools that are now disabled.
 	useEffect(() => {
-		const sessionId = store?.sessionId;
+		const sessionId = liveSessionId;
 		if (!rpc || !sessionId) return;
 		const sync = (): void => {
 			void rpc.request("session.toolGates", { sessionId }).catch(() => {});
 		};
 		return onSettingsChanged(sync);
-	}, [rpc, store?.sessionId]);
+	}, [rpc, liveSessionId]);
 	// Interactive session request/card streams live in the headless
 	// `session-requests-store` (one multiplexed `rpc.addEventListener` per
 	// `(rpc, sessionId)`). ChatView only attaches notification/registry/browser
 	// side effects and forwards card actions through `requestsController.settle`.
 	const takenOverTabsRef = useRef<Map<string, string>>(new Map());
-	const activeSessionId = store?.sessionId;
 	const requestSideEffects = useMemo(
 		() => ({
 			onSecretRequest: (next: SecretRequest) => {
@@ -1570,7 +1574,7 @@ export function ChatView({
 	// never relabeled as the session's coder.
 	const agentIdentity = useAgentIdentity(
 		rpc,
-		store?.sessionId ?? null,
+		liveSessionId,
 		snap,
 		readOnly ? ADVISOR_AGENT_ROLE : DEFAULT_AGENT_ROLE,
 		agentSignals,
@@ -1588,7 +1592,7 @@ export function ChatView({
 	const roomId = agentRole.id === "group" ? (agentRole.ownerId ?? null) : null;
 	const [recoveredBotId, setRecoveredBotId] = useState<string | null>(null);
 	useEffect(() => {
-		if (agentRole.id !== "bot" || agentRole.ownerId || !rpc || !store?.sessionId) {
+		if (agentRole.id !== "bot" || agentRole.ownerId || !rpc || !liveSessionId) {
 			setRecoveredBotId(null);
 			return;
 		}
@@ -1596,7 +1600,7 @@ export function ChatView({
 		void rpc
 			.request<Array<{ owner?: { kind?: string; id?: string }; agentRole?: { ownerId?: string } }> | null>(
 				"session.list",
-				{ sessionId: store.sessionId },
+				{ sessionId: liveSessionId },
 			)
 			.then(rows => {
 				if (!alive) return;
@@ -1611,7 +1615,7 @@ export function ChatView({
 		return () => {
 			alive = false;
 		};
-	}, [agentRole.id, agentRole.ownerId, rpc, store?.sessionId]);
+	}, [agentRole.id, agentRole.ownerId, rpc, liveSessionId]);
 	const sessionBotId = agentRole.id === "bot" ? (agentRole.ownerId ?? recoveredBotId ?? null) : null;
 	/** Which bot's chat this surface last showed. Entering a DM room from a
 	 *  bot lane (that bot's DM button, a member jump, the lane's own room
@@ -2553,7 +2557,7 @@ export function ChatView({
 							key={`${item.extensionId}:${item.slot}`}
 							item={item}
 							rpc={rpc}
-							sessionId={store?.sessionId ?? null}
+							sessionId={activeSessionId ?? null}
 							cwd={store?.cwd ?? undefined}
 							node={node}
 						/>
@@ -3033,7 +3037,7 @@ export function ChatView({
 					leafId: string | null;
 					path?: string[];
 				}>("session.branchAt", {
-					sessionId: store.sessionId,
+					sessionId: activeSessionId ?? store.sessionId,
 					messageId,
 				}),
 			);
@@ -3094,7 +3098,7 @@ export function ChatView({
 					leafId: string | null;
 					path?: string[];
 				}>("session.branchAt", {
-					sessionId: store.sessionId,
+					sessionId: activeSessionId ?? store.sessionId,
 					messageId: target,
 				}),
 			);
@@ -3270,7 +3274,7 @@ export function ChatView({
 			try {
 				const res = await store.trackBranchOp(
 					rpc.request<{ ok: boolean; leafId: string | null; path?: string[] }>("session.regenerateAt", {
-						sessionId: store.sessionId,
+						sessionId: activeSessionId ?? store.sessionId,
 						messageId,
 					}),
 				);
@@ -3418,7 +3422,7 @@ export function ChatView({
 			if (!(await confirmForkWhileWorking())) return;
 			try {
 				const res = await rpc.request<{ sessionId: string; parentId: string }>("session.forkAt", {
-					sessionId: store.sessionId,
+					sessionId: activeSessionId ?? store.sessionId,
 					messageId,
 					includeTarget,
 					snapshot: true,
@@ -3574,12 +3578,8 @@ export function ChatView({
 	// the background-job HUD). It lives in the island now: one compact row per
 	// piece of status, one panel open at a time, and the island morphs to host
 	// it on MusePi's own height-morph spring (see agent-island/island-deck).
-	const todoBoard = useSessionTodos(rpc, store?.sessionId ?? null, visibleEntries);
-	const {
-		snapshot: jobsSnapshot,
-		running: runningJobs,
-		cancel: cancelIslandJob,
-	} = useAsyncJobs(rpc, store?.sessionId ?? null);
+	const todoBoard = useSessionTodos(rpc, liveSessionId, visibleEntries);
+	const { snapshot: jobsSnapshot, running: runningJobs, cancel: cancelIslandJob } = useAsyncJobs(rpc, liveSessionId);
 	// A background job finishing while this chat is open still earns its
 	// centre note (the transcript delivery is the detail; the note is the
 	// "done — come look" signal, like the subtask twin). First snapshot for
@@ -3628,12 +3628,12 @@ export function ChatView({
 	// approvals, tasks, jobs, learning, and memory review pods.
 	const [sessionGoalDetail, setSessionGoalDetail] = useState<GoalDetail | null>(null);
 	const refreshSessionGoal = useCallback((): void => {
-		if (!rpc || !store?.sessionId) return;
+		if (!rpc || !liveSessionId) return;
 		void rpc
-			.request<GoalDetail>("session.goal", { sessionId: store.sessionId, op: "show" })
+			.request<GoalDetail>("session.goal", { sessionId: liveSessionId, op: "show" })
 			.then(d => setSessionGoalDetail(d ?? null))
 			.catch(() => setSessionGoalDetail(null));
-	}, [rpc, store?.sessionId]);
+	}, [rpc, liveSessionId]);
 	useEffect(() => {
 		if (agentRole.id === "coder") refreshSessionGoal();
 		else setSessionGoalDetail(null);
@@ -3671,11 +3671,11 @@ export function ChatView({
 	// the touched entry from the RPC response.
 	const [serverReactions, setServerReactions] = useState<ReadonlyMap<string, ReactionEntryView[]>>(new Map());
 	useEffect(() => {
-		if (!rpc || !store?.sessionId || toolLaneOf(agentRole) !== "bot") {
+		if (!rpc || !liveSessionId || toolLaneOf(agentRole) !== "bot") {
 			setServerReactions(new Map());
 			return;
 		}
-		const currentSessionId = store.sessionId;
+		const currentSessionId = liveSessionId;
 		let alive = true;
 		void rpc
 			.request<{ reactions?: Record<string, ReactionEntryView[]> }>("session.reactions", {
@@ -5754,7 +5754,7 @@ export function ChatView({
 	const openingFiredFor = useRef<string | null>(null);
 	const [openingHint, setOpeningHint] = useState<string | null>(null);
 	useEffect(() => {
-		if (!rpc || !sessionBotId || !store?.sessionId) return;
+		if (!rpc || !sessionBotId || !liveSessionId) return;
 		if (agentRole.id !== "bot") return;
 		// Only a never-spoken transcript gets an opening: a resumed chat must
 		// not greet again. Match the daemon's freshness rule, not raw entry count.
@@ -5762,8 +5762,8 @@ export function ChatView({
 			setOpeningHint(null);
 			return;
 		}
-		if (openingFiredFor.current === store.sessionId) return;
-		const sessionId = store.sessionId;
+		if (openingFiredFor.current === liveSessionId) return;
+		const sessionId = liveSessionId;
 		openingFiredFor.current = sessionId;
 		setOpeningHint(null);
 		void rpc
@@ -6009,7 +6009,7 @@ export function ChatView({
 	// welcome composer owned it; that composer unmounts the moment the first
 	// message creates a session, so the write-back is driven here instead.
 	const connectorFlushedSessionRef = useRef<string | null>(null);
-	const connectorSessionId = store?.sessionId ?? null;
+	const connectorSessionId = liveSessionId;
 	const connectorCwd = store?.cwd ?? null;
 	useEffect(() => {
 		if (!rpc || !connectorSessionId) return;
@@ -6020,7 +6020,7 @@ export function ChatView({
 	// One props object, two seats: the dock is a SIBLING of the chat column (it
 	// must never overlay the transcript), the float card lives inside it.
 	const sessionInfoCardProps = {
-		sessionId: store?.sessionId ?? null,
+		sessionId: activeSessionId ?? null,
 		rpc,
 		cwd: store?.cwd ?? null,
 		title: sessionTitle ?? null,
@@ -6131,7 +6131,7 @@ export function ChatView({
 					if (!rightPanelOpen) onExpandRightPanel?.();
 				},
 				rpc,
-				sessionId: store.sessionId,
+				sessionId: activeSessionId ?? store.sessionId,
 				slotHost: SlotComponentHost,
 				cwd: store.cwd,
 				// Only a bot's own chat or a room can address other bots. A
@@ -6203,12 +6203,12 @@ export function ChatView({
 
 	return (
 		<main
-			id={`session-panel-${store?.sessionId ?? "welcome"}`}
+			id={`session-panel-${activeSessionId ?? "welcome"}`}
 			role="tabpanel"
 			className="gui-pane-center relative flex min-h-0 min-w-0 flex-1 flex-col"
 		>
 			{/* Selection→ask popover (session-scoped throwaway turns). */}
-			<AskPopover rpc={rpc} sessionId={store?.sessionId ?? null} />
+			<AskPopover rpc={rpc} sessionId={activeSessionId ?? null} />
 			{/* The memory dialog, portalled to the body by its own fixed backdrop.
 			 * Mounted here rather than in the panel so it survives the panel
 			 * closing — opening it from a notice must not require the side panel
@@ -6218,7 +6218,7 @@ export function ChatView({
 				onClose={closeMemoryDialog}
 				rpc={rpc}
 				{...(sessionBotId ? { botId: sessionBotId } : {})}
-				{...(store?.sessionId ? { sessionId: store.sessionId } : {})}
+				{...(activeSessionId ? { sessionId: activeSessionId } : {})}
 				{...(agentIdentity.displayName ? { name: agentIdentity.displayName } : {})}
 			/>
 			{/* OS file drops: one anchor for the active scene's card, staging the
@@ -6908,10 +6908,10 @@ export function ChatView({
 																	>
 																		<CodeHighlightProvider highlight={chatHighlight}>
 																			<Transcript
-																				key={store?.mountKey ?? store?.sessionId ?? ""}
+																				key={store?.mountKey ?? activeSessionId ?? ""}
 																				entries={visibleEntries}
 																				structureRev={snap?.structureRev}
-																				sessionKey={store?.sessionId ?? ""}
+																				sessionKey={activeSessionId ?? ""}
 																				registerComposerInsetReader={registerComposerInsetReader}
 																				/* The branch bar lists siblings that are OFF the
 																				 * active path, so it needs the full tree while the
@@ -7447,7 +7447,7 @@ export function ChatView({
 										{dmOverlay ? (
 											<BotDmOverlay
 												sessionId={dmOverlay.sessionId}
-												activeSessionId={store?.sessionId ?? null}
+												activeSessionId={activeSessionId ?? null}
 												rpc={rpc}
 												messageLayout={messageLayout}
 												messageWidth={messageLayout === "bubble" ? bubbleWidth : flatWidth}
@@ -7895,7 +7895,7 @@ export function ChatView({
 					{!mini && (
 						<RightRail
 							lane={toolLaneOf(agentRole)}
-							sessionId={store?.sessionId ?? null}
+							sessionId={activeSessionId ?? null}
 							cwd={store?.cwd ?? project ?? ""}
 							rpc={rpc}
 							openSurfaces={openSurfaces}
@@ -8006,10 +8006,10 @@ export function ChatView({
 						const maxTranscriptNode = (
 							<CodeHighlightProvider highlight={chatHighlight}>
 								<Transcript
-									key={`max-${store.sessionId}`}
+									key={`max-${store.mountKey ?? activeSessionId ?? store.sessionId}`}
 									entries={visibleEntries}
 									structureRev={snap?.structureRev}
-									sessionKey={store.sessionId}
+									sessionKey={activeSessionId ?? store.sessionId}
 									branchEntries={snap?.entries ?? []}
 									stream={null}
 									streamDone={true}

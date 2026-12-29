@@ -283,6 +283,7 @@ import { OnboardingOverlay } from "@musepi/client-ui-composer/src/composer/Onboa
 import type { ReminderRow } from "@musepi/client-ui-composer/src/composer/RemindersPanel";
 import type { ThinkingLevel } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import { uploadAttachmentFiles } from "@musepi/client-ui-composer/src/composer/use-attachments";
+import { commitWelcomeLaunch, restoreWelcomeLaunch } from "@musepi/client-ui-composer/src/composer/welcome-draft-store";
 import { ConnectDialog } from "@musepi/client-ui-connection/src/client/ConnectDialog";
 import { ConnectionGate } from "@musepi/client-ui-connection/src/client/ConnectionGate";
 import { InstanceButton } from "@musepi/client-ui-connection/src/client/InstanceButton";
@@ -8303,6 +8304,16 @@ function AppInner(): ReactNode {
 	const stop = useCallback(async (): Promise<void> => {
 		const id = selectedId;
 		if (id?.startsWith("pending:")) {
+			let followUp = "";
+			try {
+				const draftKey = `musepi-gui-draft:${id}`;
+				followUp = localStorage.getItem(draftKey) ?? "";
+				localStorage.removeItem(draftKey);
+				localStorage.removeItem(`musepi-gui-draft-attachments:${id}`);
+			} catch {
+				followUp = "";
+			}
+			restoreWelcomeLaunch(followUp);
 			startNewTask();
 			return;
 		}
@@ -8618,16 +8629,29 @@ function AppInner(): ReactNode {
 				setPendingTargetHostId(null);
 			}
 			const client = targetRpcOverride ?? rpcRef.current;
-			// Instant provisional launch (OpenCode parity): for normal prompts on
-			// the current host, mount a provisional session store synchronously at
-			// t = 0ms so Welcome → Chat switches immediately with the 340ms composer
-			// FLIP and first-message spring flight before `session.create` resolves.
-			const canProvisionalLaunch =
-				!isSlash && !isBang && !guidedMatch && !opts?.guidedGoal && Boolean(client) && !targetRpcOverride;
+			// Instant provisional launch (OpenCode parity): mount a provisional
+			// session store synchronously at t = 0ms (local and remote/WSL hosts)
+			// so Welcome → Chat switches immediately with the bidirectional morph
+			// and paint-synced flight before `session.create` resolves.
+			const canProvisionalLaunch = !isSlash && !isBang && !guidedMatch && !opts?.guidedGoal && Boolean(client);
 			const pendingSessionId = canProvisionalLaunch ? `pending:${crypto.randomUUID()}` : null;
 			const sendCorrelation = canProvisionalLaunch ? createSendCorrelation(guiClientId()) : undefined;
 			let provisionalStore: GuiSessionStore | null = null;
+			const consumePendingFollowUpDraft = (): string => {
+				if (!pendingSessionId) return "";
+				try {
+					const draftKey = `musepi-gui-draft:${pendingSessionId}`;
+					const followUp = localStorage.getItem(draftKey) ?? "";
+					localStorage.removeItem(draftKey);
+					localStorage.removeItem(`musepi-gui-draft-attachments:${pendingSessionId}`);
+					return followUp;
+				} catch {
+					return "";
+				}
+			};
 			const rollbackProvisional = (): void => {
+				const followUp = consumePendingFollowUpDraft();
+				restoreWelcomeLaunch(followUp);
 				if (!provisionalStore || !pendingSessionId) return;
 				if (selectedIdRef.current === pendingSessionId && storeRef.current === provisionalStore) {
 					provisionalStore.dispose();
@@ -8692,78 +8716,74 @@ function AppInner(): ReactNode {
 				const stillViewingPending =
 					selectedIdRef.current === pendingSessionId && storeRef.current === provisionalStore;
 				if (stillViewingPending) {
-					const realStore = new GuiSessionStore(
-						id,
-						{
-							entries: [],
-							cursor: 0,
-							state: {
-								isStreaming: true,
-								queuedMessageCount: 0,
-								cwd: sessionCwd ?? "",
-								participants: [],
-							},
+					// Promote in place (OpenCode single-id parity): keeps ONE store
+					// instance, ONE Transcript mountKey, and ZERO second [store] teardown.
+					provisionalStore.promoteSessionId(id, {
+						notifySender: () => {
+							const role = sessionMetaRef.current.get(id)?.agentRole;
+							if (!role?.ownerId || (role.id !== "bot" && role.id !== "group")) return undefined;
+							return {
+								member: role.ownerId,
+								...(role.name?.trim() ? { memberLabel: role.name.trim() } : {}),
+							};
 						},
-						sessionCwd ?? "",
-						{
-							mountKey: provisionalStore.mountKey,
-							notifySender: () => {
-								const role = sessionMetaRef.current.get(id)?.agentRole;
-								if (!role?.ownerId || (role.id !== "bot" && role.id !== "group")) return undefined;
-								return {
-									member: role.ownerId,
-									...(role.name?.trim() ? { memberLabel: role.name.trim() } : {}),
-								};
-							},
-							onGapDetected: async (afterSeq: number) => {
-								const r = await client.request<{ ok?: boolean; resyncRequired?: boolean }>("session.catchup", {
-									sessionId: id,
-									afterSeq,
-								});
-								return { resyncRequired: r?.resyncRequired === true };
-							},
-							onResyncRequired: () => {
-								restoreSessionRef.current(id);
-							},
-							onLeafMoved: async () => {
-								try {
-									const res = await client.request<{
-										snapshot: {
-											entries: unknown[];
-											state?: unknown;
-											cursor: number;
-											roundDurations?: [number, number][];
-											tail?: { hasMore: boolean; beforeId: string | null };
-										};
-									}>("session.resume", { sessionId: id });
-									storeRef.current?.reloadFromSnapshot(
-										{
-											entries: res.snapshot.entries as never,
-											state: res.snapshot.state as never,
-											cursor: res.snapshot.cursor,
-											roundDurations: res.snapshot.roundDurations,
-											tail: res.snapshot.tail,
-										},
-										{ allowStaleCursor: true },
-									);
-								} catch {
-									// History session gone / daemon restarting / older daemon
-								}
-							},
+						onGapDetected: async (afterSeq: number) => {
+							const r = await client.request<{ ok?: boolean; resyncRequired?: boolean }>("session.catchup", {
+								sessionId: id,
+								afterSeq,
+							});
+							return { resyncRequired: r?.resyncRequired === true };
 						},
-					);
-					realStore.carryOptimisticFrom(provisionalStore, { allowSessionIdChange: true });
-					storeRef.current = realStore;
-					setStore(realStore);
+						onResyncRequired: () => {
+							restoreSessionRef.current(id);
+						},
+						onLeafMoved: async () => {
+							try {
+								const res = await client.request<{
+									snapshot: {
+										entries: unknown[];
+										state?: unknown;
+										cursor: number;
+										roundDurations?: [number, number][];
+										tail?: { hasMore: boolean; beforeId: string | null };
+									};
+								}>("session.resume", { sessionId: id });
+								storeRef.current?.reloadFromSnapshot(
+									{
+										entries: res.snapshot.entries as never,
+										state: res.snapshot.state as never,
+										cursor: res.snapshot.cursor,
+										roundDurations: res.snapshot.roundDurations,
+										tail: res.snapshot.tail,
+									},
+									{ allowStaleCursor: true },
+								);
+							} catch {
+								// History session gone / daemon restarting / older daemon
+							}
+						},
+					});
+					const followUp = consumePendingFollowUpDraft();
+					if (followUp.trim().length > 0) {
+						try {
+							localStorage.setItem(`musepi-gui-draft:${id}`, followUp);
+						} catch {
+							// best-effort carry
+						}
+					}
 					setSelectedId(id);
 					selectedIdRef.current = id;
-					provisionalStore.dispose();
-					void refreshSessions(client);
+					if (targetHostOverride) {
+						recordSessionHost(id, targetHostOverride);
+						void refreshSecondaryHostRef.current(targetHostOverride);
+					} else {
+						void refreshSessions(client);
+					}
 					await client
 						.request("session.resume", { sessionId: id })
 						.catch(() => client.request("session.subscribe", { sessionId: id }).catch(() => {}));
 				}
-				await sendPrompt(
+				const sent = await sendPrompt(
 					prompt,
 					opts?.images,
 					id,
@@ -8773,8 +8793,10 @@ function AppInner(): ReactNode {
 					null,
 					sendCorrelation,
 				);
+				if (sent) commitWelcomeLaunch();
 				return;
 			}
+			commitWelcomeLaunch();
 			if (isBang) {
 				// "!cmd" / "!!cmd" (TUI parity): run the shell command on the
 				// fresh session; the daemon appends the result to its

@@ -30,6 +30,13 @@ import {
 	createSurfaceSend,
 } from "@musepi/client-ui-composer/src/composer/surface";
 import { useAttachments } from "@musepi/client-ui-composer/src/composer/use-attachments";
+import {
+	clearWelcomeDraft,
+	readWelcomeDraft,
+	stageWelcomeLaunch,
+	subscribeWelcomeDraftRestore,
+	writeWelcomeDraft,
+} from "@musepi/client-ui-composer/src/composer/welcome-draft-store";
 import { HERO_AGENT_PRESET_SLOT } from "@musepi/client-ui-conversation/client";
 import {
 	type ComponentProps,
@@ -39,6 +46,7 @@ import {
 	useCallback,
 	useContext,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -73,26 +81,68 @@ export function appendSessionReferenceToken(currentText: string, sessionId: stri
 }
 
 export function Composer(props: ComposerProps): ReactNode {
+	const hero = props.mode === "hero";
 	// The draft lives HERE: this entry keeps its identity across a welcome ⇄
 	// session flip (ChatView mounts it once in the composer host), so the text
 	// survives the skin change. `carry` is the one-shot handoff the session skin
 	// may adopt when that session has no stored draft of its own — without it
 	// `useDraftPersistence` restores "" and the carried text disappears.
-	const [draft, setDraft] = useState("");
+	const [draft, setDraft] = useState(() => (hero ? readWelcomeDraft().text : ""));
 	const draftRef = useRef(draft);
 	draftRef.current = draft;
 	const [carry, setCarry] = useState("");
 	const [carryChips, setCarryChips] = useState(false);
+	const [welcomeRestoreEpoch, setWelcomeRestoreEpoch] = useState(0);
+	const prevHeroRef = useRef(hero);
+	const welcomeHydratedRef = useRef(false);
 	const [localPendingEdit, setLocalPendingEdit] = useState<{ text: string; replace?: boolean } | null>(null);
 	const [sessionDropTarget, setSessionDropTarget] = useState<{ title: string } | null>(null);
 	const dropHostRef = useRef<HTMLDivElement | null>(null);
 	const dropDepthRef = useRef(0);
 	const workbench = useContext(SessionTabsWorkbenchContext);
-	const hero = props.mode === "hero";
+	// Attachment intake lives here too: chips added on the welcome surface are
+	// the same array the session skin sends, so a pre-session chip is not lost
+	// on the flip. Staging stays mode-aware — the draft surface has no session
+	// to upload into yet (`stageFiles: false`), the session surface does.
+	const intake = useAttachments(props.rpc, { stageFiles: !hero });
+	const intakeRef = useRef(intake);
+	intakeRef.current = intake;
+	const heroInitialDraft = hero && !prevHeroRef.current ? readWelcomeDraft().text : draft;
+	useLayoutEffect(() => {
+		const enteringHero = hero && (!prevHeroRef.current || !welcomeHydratedRef.current);
+		prevHeroRef.current = hero;
+		if (!hero) {
+			welcomeHydratedRef.current = false;
+			return;
+		}
+		if (enteringHero) {
+			const snap = readWelcomeDraft();
+			setDraft(snap.text);
+			draftRef.current = snap.text;
+			if (snap.attachments.length > 0 || intakeRef.current.attachments.length > 0) {
+				intakeRef.current.setAttachments(snap.attachments);
+			}
+			welcomeHydratedRef.current = true;
+		}
+	}, [hero]);
+	useEffect(() => {
+		if (!hero || !welcomeHydratedRef.current) return;
+		writeWelcomeDraft(draftRef.current, intake.attachments);
+	}, [hero, intake.attachments]);
+	useEffect(() => {
+		return subscribeWelcomeDraftRestore(restored => {
+			setDraft(restored.text);
+			draftRef.current = restored.text;
+			intakeRef.current.setAttachments(restored.attachments);
+			setWelcomeRestoreEpoch(v => v + 1);
+		});
+	}, []);
 	const onDraftChange = useCallback(
 		(text: string) => {
 			setDraft(text);
+			draftRef.current = text;
 			if (hero) {
+				writeWelcomeDraft(text, intakeRef.current.attachments);
 				// The welcome surface may also hold chips; they ride the same flip.
 				setCarryChips(true);
 				setCarry(text);
@@ -103,20 +153,28 @@ export function Composer(props: ComposerProps): ReactNode {
 		},
 		[hero],
 	);
-	// Attachment intake lives here too: chips added on the welcome surface are
-	// the same array the session skin sends, so a pre-session chip is not lost
-	// on the flip. Staging stays mode-aware — the draft surface has no session
-	// to upload into yet (`stageFiles: false`), the session surface does.
-	const intake = useAttachments(props.rpc, { stageFiles: !hero });
+	const heroOnSubmitProp = props.mode === "hero" ? props.onSubmit : undefined;
+	const handleHeroSubmit = useCallback(
+		(text: string, payload?: unknown) => {
+			stageWelcomeLaunch({ text, attachments: intakeRef.current.attachments });
+			clearWelcomeDraft();
+			setDraft("");
+			draftRef.current = "";
+			setCarry("");
+			setCarryChips(false);
+			heroOnSubmitProp?.(text, payload as never);
+		},
+		[heroOnSubmitProp],
+	);
 	const handoff = {
-		initialDraft: draft,
+		initialDraft: hero ? heroInitialDraft : draft,
 		onDraftChange,
 		attachmentsApi: intake,
 		...(hero ? {} : { carryDraft: carry, carryChips }),
 	};
 	const send =
 		props.mode === "hero"
-			? createSurfaceSend({ variant: "hero", onSubmit: (text, payload) => props.onSubmit(text, payload as never) })
+			? createSurfaceSend({ variant: "hero", onSubmit: (text, payload) => handleHeroSubmit(text, payload) })
 			: createSurfaceSend({
 					variant: "session",
 					onSend: (text, images, deliverAs, displayContext, videos, correlation) =>
@@ -125,7 +183,7 @@ export function Composer(props: ComposerProps): ReactNode {
 	const surface: ComposerSurface = {
 		variant: hero ? "hero" : "session",
 		intake,
-		initialDraft: draft,
+		initialDraft: hero ? heroInitialDraft : draft,
 		onDraftChange,
 		send,
 		...(hero ? {} : { carryDraft: carry, carryChips }),
@@ -336,8 +394,10 @@ export function Composer(props: ComposerProps): ReactNode {
 				<SharedComposerEditorHost>
 					{hero ? (
 						<HeroComposer
+							key={`hero-${welcomeRestoreEpoch}`}
 							{...(innerProps as HeroComposerProps)}
 							{...handoff}
+							onSubmit={handleHeroSubmit}
 							externalEngine={externalEngine}
 							externalModelSlot={
 								externalEngine ? (

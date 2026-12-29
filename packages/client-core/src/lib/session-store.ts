@@ -277,11 +277,11 @@ export function clearRoundDurations(sessionId: string): void {
 }
 
 export class GuiSessionStore {
-	readonly #sessionId: string;
+	#sessionId: string;
 	/** Stable mount key preserved when promoting a provisional store to a real session id. */
 	readonly mountKey: string;
 	readonly #cwd: string;
-	readonly #hooks: SessionGapHooks;
+	#hooks: SessionGapHooks;
 	#pendingBranchOp: Promise<unknown> | null = null;
 	#view: MaterializedView;
 	#streaming = false;
@@ -817,6 +817,31 @@ export class GuiSessionStore {
 
 	get sessionId(): string {
 		return this.#sessionId;
+	}
+
+	/**
+	 * Promote a provisional (`pending:<uuid>`) store to its authoritative daemon
+	 * `sessionId` in place so callers keep one store instance, one `mountKey`,
+	 * and one optimistic user bubble without firing a second `[store]` teardown
+	 * and remount wave.
+	 */
+	promoteSessionId(realSessionId: string, hooks?: SessionGapHooks): boolean {
+		if (!realSessionId || this.#sessionId === realSessionId || this.#resyncTriggered) return false;
+		const existingEntries = [...this.#view.snapshot().entries];
+		this.#sessionId = realSessionId;
+		if (hooks) this.#hooks = { ...this.#hooks, ...hooks };
+		this.#view =
+			MaterializedView.fromSnapshot(realSessionId, this.#cwd, { entries: existingEntries, cursor: 0 }) ??
+			MaterializedView.replay(realSessionId, this.#cwd, []);
+		this.#roundDurations = roundDurationsFor(realSessionId);
+		this.#watermark = 0;
+		this.#pending = [];
+		this.#reorder.clear();
+		this.#catchupInFlight = false;
+		this.#clearGapTimer();
+		this.#snapshot = this.#buildSnapshot();
+		this.#emit();
+		return true;
 	}
 
 	/** True once the gap guard gave up on this instance (#triggerResync): the
