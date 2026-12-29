@@ -137,6 +137,32 @@ export function takeMorphRect(id: string): MorphRect | null {
 	return rect ?? null;
 }
 
+/**
+ * Seed the shared morph rect cache from an external source (such as a native
+ * HarmonyOS session row tapped before handing control back to the WebView).
+ * Clears previous entries and ignores malformed or degenerate rects.
+ */
+export function seedMorphRect(id: string, rect: MorphRect): void {
+	if (!id || id.trim() === "") return;
+	if (
+		!Number.isFinite(rect.left) ||
+		!Number.isFinite(rect.top) ||
+		!Number.isFinite(rect.width) ||
+		!Number.isFinite(rect.height) ||
+		rect.width <= 0 ||
+		rect.height <= 0
+	) {
+		return;
+	}
+	rectCache.clear();
+	rectCache.set(id, {
+		left: rect.left,
+		top: rect.top,
+		width: rect.width,
+		height: rect.height,
+	});
+}
+
 /** Fly `el` from the cached rect of `id`, if one was staged this switch. */
 export function flyFromCache(id: string, el: HTMLElement): void {
 	if (motionDisabled()) return;

@@ -367,6 +367,43 @@ function dispatchHarmonyIntent(raw: string): void {
  */
 export const SESSION_ACTION_EVENT = "musepi:session-action";
 
+/** Geometry rect (WebView viewport coordinates) passed across the native bridge. */
+export interface MorphRectPayload {
+	left: number;
+	top: number;
+	width: number;
+	height: number;
+}
+
+/** Safely parse a JSON-encoded source rect from the HarmonyOS session sheet. */
+export function parseMorphRectJson(raw: string | undefined): MorphRectPayload | undefined {
+	if (typeof raw !== "string" || raw.trim() === "") return undefined;
+	try {
+		const parsed = JSON.parse(raw) as Record<string, unknown>;
+		const left = parsed.left;
+		const top = parsed.top;
+		const width = parsed.width;
+		const height = parsed.height;
+		if (
+			typeof left !== "number" ||
+			typeof top !== "number" ||
+			typeof width !== "number" ||
+			typeof height !== "number" ||
+			!Number.isFinite(left) ||
+			!Number.isFinite(top) ||
+			!Number.isFinite(width) ||
+			!Number.isFinite(height) ||
+			width <= 0 ||
+			height <= 0
+		) {
+			return undefined;
+		}
+		return { left, top, width, height };
+	} catch {
+		return undefined;
+	}
+}
+
 /** Detail carried by `SESSION_ACTION_EVENT`. */
 export interface SessionActionDetail {
 	type:
@@ -386,6 +423,8 @@ export interface SessionActionDetail {
 		| "markAllRead"
 		| "closed";
 	id: string;
+	/** Optional viewport-space source rect for bridged shared-element flights. */
+	originRect?: MorphRectPayload;
 }
 
 /** The native sheet actions the page accepts; anything else reads as dismissed. */
@@ -549,13 +588,29 @@ export async function setupDeepLinkHandler(): Promise<void> {
 		// `dispatchBack()` the Capacitor `backButton` listener uses.
 		(window as unknown as Record<string, unknown>).__harmonyBack = (): boolean => dispatchBack();
 		// Native session sheet gestures. The sheet renders localized strings the
-		// page handed it, so the reply is just the intent plus the chosen id.
-		(window as unknown as Record<string, unknown>).__musepiSessionAction = (type: string, id: string): void => {
+		// page handed it, so the reply is just the intent plus the chosen id
+		// (and an optional JSON-encoded source rect for bridged FLIP flights).
+		(window as unknown as Record<string, unknown>).__musepiSessionAction = (
+			type: string,
+			id: string,
+			rectJson?: string,
+		): void => {
+			const originRect = parseMorphRectJson(rectJson);
 			const detail: SessionActionDetail = {
 				type: SESSION_ACTION_TYPES.has(type) ? (type as SessionActionDetail["type"]) : "closed",
 				id: id,
+				...(originRect ? { originRect } : {}),
 			};
 			window.dispatchEvent(new CustomEvent(SESSION_ACTION_EVENT, { detail: detail }));
+		};
+		// Single-layer live blur discipline: suspend underlying WebView
+		// backdrop-filter while a native ArkUI half-sheet owns the top glass.
+		(window as unknown as Record<string, unknown>).__musepiNativeModal = (open: boolean): void => {
+			if (open === true) {
+				document.documentElement.dataset.nativeModalOpen = "true";
+			} else {
+				delete document.documentElement.dataset.nativeModalOpen;
+			}
 		};
 		// Keep the shell's copy of the depth current. HarmonyOS `onBackPress()`
 		// consults it synchronously (see the interface note above); the first

@@ -455,6 +455,26 @@ function resolveLiveViewPhaseVisual(phase: string, stopped: boolean): LiveViewPh
 	};
 }
 
+/** Serialize a tapped native session row rect into WebView viewport coords JSON. */
+function formatMorphRectJson(gx: number, gy: number, w: number, h: number, webOffsetX: number): string {
+	if (
+		!Number.isFinite(gx) ||
+		!Number.isFinite(gy) ||
+		!Number.isFinite(w) ||
+		!Number.isFinite(h) ||
+		!Number.isFinite(webOffsetX) ||
+		w <= 0 ||
+		h <= 0
+	) {
+		return '';
+	}
+	const left = Math.round((gx - webOffsetX) * 10) / 10;
+	const top = Math.round(gy * 10) / 10;
+	const width = Math.round(w * 10) / 10;
+	const height = Math.round(h * 10) / 10;
+	return JSON.stringify({ left, top, width, height });
+}
+
 /**
  * One section of the session list.
  *
@@ -4116,12 +4136,12 @@ struct Index {
 													.stateStyles({
 														pressed: { .backgroundColor(this.accentTint(this.window.themeDark ? 0.26 : 0.20)) },
 													})
-													.onClick(() => {
+													.onClick((event: ClickEvent) => {
 														triggerHaptic('select');
 														if (row.orphan) {
 															this.pushSessionAction(row.lane === 'group' ? 'openGroup' : 'openBot', row.id);
 														} else {
-															this.pushSessionAction('pick', row.id);
+															this.pushSessionAction('pick', row.id, this.clickAreaRectJson(event));
 														}
 													})
 												}, (row: HarmonySessionRow) =>
@@ -6788,19 +6808,49 @@ struct Index {
 		}
 	}
 
-	private sessionAction(type: string, id: string): void {
+	private clickAreaRectJson(event: ClickEvent): string {
+		const area = event.target?.area;
+		if (area === undefined) {
+			return '';
+		}
+		const gx = area.globalPosition.x;
+		const gy = area.globalPosition.y;
+		const w = area.width;
+		const h = area.height;
+		if (typeof gx !== 'number' || typeof gy !== 'number' || typeof w !== 'number' || typeof h !== 'number') {
+			return '';
+		}
+		return formatMorphRectJson(gx, gy, w, h, this.paneShift());
+	}
+
+	@Monitor('sessionSheetOpen', 'sheetVisible', 'modelSheetOpen')
+	onNativeModalStateChanged(): void {
+		this.syncNativeModalBackdrop();
+	}
+
+	private syncNativeModalBackdrop(): void {
+		const open = this.sessionSheetOpen || this.sheetVisible || this.modelSheetOpen;
+		this.controller
+			.runJavaScript(`window.__musepiNativeModal && window.__musepiNativeModal(${open ? 'true' : 'false'})`)
+			.catch(() => {
+				// Page not ready yet — onPageEnd re-syncs once loaded.
+			});
+	}
+
+	private sessionAction(type: string, id: string, rectJson: string = ''): void {
 		this.sessionSheetOpen = false;
-		this.pushSessionAction(type, id);
+		this.pushSessionAction(type, id, rectJson);
 	}
 
 	/** Native → page: one intent, never a row snapshot. */
-	private pushSessionAction(type: string, id: string): void {
+	private pushSessionAction(type: string, id: string, rectJson: string = ''): void {
 		// Preserve camelCase action names (`markRead`, `markUnread`, `markAllRead`,
 		// `openBot`, `deleteSession`, etc.); stripping uppercase silently dropped them.
 		const safeType = type.replace(/[^a-zA-Z]/g, '');
 		const safeId = id.replace(/["\\]/g, '');
+		const args = rectJson !== '' ? `"${safeType}", "${safeId}", ${JSON.stringify(rectJson)}` : `"${safeType}", "${safeId}"`;
 		this.controller
-			.runJavaScript(`window.__musepiSessionAction && window.__musepiSessionAction("${safeType}", "${safeId}")`)
+			.runJavaScript(`window.__musepiSessionAction && window.__musepiSessionAction(${args})`)
 			.catch((e: BusinessError) => {
 				console.warn(`[musepi] session action failed: ${JSON.stringify(e)}`);
 			});
@@ -6974,12 +7024,12 @@ struct Index {
 										triggerHaptic('impact');
 									},
 								})
-								.onClick(() => {
+								.onClick((event: ClickEvent) => {
 									triggerHaptic('select');
 									if (row.orphan) {
 										this.sessionAction(row.lane === 'group' ? 'openGroup' : 'openBot', row.id);
 									} else {
-										this.sessionAction('pick', row.id);
+										this.sessionAction('pick', row.id, this.clickAreaRectJson(event));
 									}
 								})
 							}, (row: HarmonySessionRow) =>
@@ -9026,6 +9076,7 @@ struct Index {
 							});
 						}
 						this.webBridge.attach(this.origin);
+						this.syncNativeModalBackdrop();
 						// Arm the disconnected layer's settle beat: boot restore
 						// and the welcome handshake get this long before the
 						// shell may call the device disconnected (the page's

@@ -639,3 +639,14 @@ html[data-harmony-native-header="1"] .sh-panel {
 	transform: none;
 	border-radius: inherit;
 }
+
+/* Single-layer live blur: pause underlying WebView backdrop-filter while a
+ * native ArkUI sheet owns the top glass material. */
+html[data-native-modal-open="true"] .sh-header,
+html[data-native-modal-open="true"] .sh-composer-bar,
+html[data-native-modal-open="true"] .sh-tabbar,
+html[data-native-modal-open="true"] .sh-mobile-island .gui-agent-island,
+html[data-native-modal-open="true"] .gui-liquid-glass {
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
+}

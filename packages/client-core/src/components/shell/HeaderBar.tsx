@@ -34,7 +34,7 @@ import type { SessionClient } from "../../lib/client";
 import { fmtPercent, formatWhen, shortenPath } from "../../lib/format";
 import { useShellLayout } from "../../lib/responsive-shell";
 import type { RpcClient } from "../../lib/rpc";
-import { sessionTitleMorphId, useMorphTarget } from "../../lib/scene-morph";
+import { seedMorphRect, sessionTitleMorphId, useMorphTarget } from "../../lib/scene-morph";
 import { useFoldScreen } from "../../lib/use-fold-screen";
 import { useMobileSurface } from "../../lib/use-mobile-surface";
 import { usePeerSelector } from "../../lib/use-peer";
@@ -697,6 +697,9 @@ export function HeaderBar({
 				void client
 					.rpc("sessionStatus.mark", { sessionId: detail.id, read: true })
 					.finally(() => refreshReadMarks());
+				if (detail.originRect) {
+					seedMorphRect(sessionTitleMorphId(detail.id), detail.originRect);
+				}
 				onSelectSession(detail.id);
 			} else if (detail.type === "markRead") {
 				readMarkSeqRef.current += 1;
