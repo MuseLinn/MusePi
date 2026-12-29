@@ -2,59 +2,80 @@
 	"fields": [
 		{
 			"key": "pythonPath",
-			"type": "string",
+			"type": "path",
 			"label": "pythonPath",
 			"restart": "session",
 			"default": "",
-			"description": "Optional absolute path to a Python executable with build123d/cadquery/ezdxf. Uses PATH when empty."
+			"description": "Optional absolute path to a Python executable with build123d/cadquery/ezdxf. Uses PATH when empty.",
+			"placeholder": "自动从 PATH 检测",
+			"advanced": true,
+			"pathKind": "executable"
 		},
 		{
 			"key": "freecadPath",
-			"type": "string",
+			"type": "path",
 			"label": "freecadPath",
 			"restart": "session",
 			"default": "",
-			"description": "Optional absolute path to freecadcmd. Uses PATH when empty."
+			"description": "Optional absolute path to freecadcmd. Uses PATH when empty.",
+			"placeholder": "自动从 PATH 检测",
+			"advanced": true,
+			"pathKind": "executable"
 		},
 		{
 			"key": "openscadPath",
-			"type": "string",
+			"type": "path",
 			"label": "openscadPath",
 			"restart": "session",
 			"default": "",
-			"description": "Optional absolute path to openscad. Uses PATH when empty."
+			"description": "Optional absolute path to openscad. Uses PATH when empty.",
+			"placeholder": "自动从 PATH 检测",
+			"advanced": true,
+			"pathKind": "executable"
 		},
 		{
 			"key": "kicadCliPath",
-			"type": "string",
+			"type": "path",
 			"label": "kicadCliPath",
 			"restart": "session",
 			"default": "",
-			"description": "Optional absolute path to kicad-cli. Uses PATH when empty."
+			"description": "Optional absolute path to kicad-cli. Uses PATH when empty.",
+			"placeholder": "自动从 PATH 检测",
+			"advanced": true,
+			"pathKind": "executable"
 		},
 		{
 			"key": "ngspicePath",
-			"type": "string",
+			"type": "path",
 			"label": "ngspicePath",
 			"restart": "session",
 			"default": "",
-			"description": "Optional absolute path to ngspice. Uses PATH when empty."
+			"description": "Optional absolute path to ngspice. Uses PATH when empty.",
+			"placeholder": "自动从 PATH 检测",
+			"advanced": true,
+			"pathKind": "executable"
 		},
 		{
 			"key": "calculixPath",
-			"type": "string",
+			"type": "path",
 			"label": "calculixPath",
 			"restart": "session",
 			"default": "",
-			"description": "Optional absolute path to CalculiX (ccx). Uses PATH when empty."
+			"description": "Optional absolute path to CalculiX (ccx). Uses PATH when empty.",
+			"placeholder": "自动从 PATH 检测",
+			"advanced": true,
+			"pathKind": "executable"
 		},
 		{
 			"key": "gmshPath",
-			"type": "string",
+			"type": "path",
 			"label": "gmshPath",
 			"restart": "session",
 			"default": "",
-			"description": "Optional absolute path to gmsh CLI. Uses PATH when empty."
+			"description": "Optional absolute path to gmsh CLI. Uses PATH when empty.",
+			"placeholder": "自动从 PATH 检测",
+			"advanced": true,
+			"pathKind": "executable"
 		},
 		{
 			"key": "preferCommercial",

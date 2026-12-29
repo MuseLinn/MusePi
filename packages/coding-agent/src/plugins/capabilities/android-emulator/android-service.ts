@@ -1,6 +1,50 @@
+import { existsSync } from "node:fs";
 import { mkdtemp, readdir, readFile, realpath, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
+
+export type AndroidBinaryName = "adb" | "emulator" | "android";
+
+/**
+ * Resolve an Android CLI/SDK executable from explicit config, PATH, or
+ * standard OS SDK roots (`ANDROID_HOME`, `ANDROID_SDK_ROOT`, platform defaults).
+ * Falls back to the bare binary name so errors still name the missing tool.
+ */
+export function resolveAndroidBinary(explicitPath: string | undefined, binary: AndroidBinaryName): string {
+	const trimmed = explicitPath?.trim();
+	if (trimmed) return trimmed;
+	const onPath = typeof Bun !== "undefined" && typeof Bun.which === "function" ? Bun.which(binary) : null;
+	if (onPath) return onPath;
+	const isWin = process.platform === "win32";
+	const home = homedir();
+	const roots = [
+		process.env.ANDROID_HOME,
+		process.env.ANDROID_SDK_ROOT,
+		isWin && process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, "Android", "Sdk") : undefined,
+		process.platform === "darwin" ? join(home, "Library", "Android", "sdk") : undefined,
+		join(home, "Android", "Sdk"),
+	].filter((value): value is string => typeof value === "string" && value.trim().length > 0);
+	const candidates: string[] = [];
+	if (binary === "android") {
+		candidates.push(join(home, ".android-cli", "bin", isWin ? "android.exe" : "android"));
+		for (const root of roots) {
+			candidates.push(join(root, "cmdline-tools", "latest", "bin", isWin ? "android.bat" : "android"));
+			candidates.push(join(root, "cmdline-tools", "latest", "bin", isWin ? "android.exe" : "android"));
+		}
+	} else if (binary === "adb") {
+		for (const root of roots) {
+			candidates.push(join(root, "platform-tools", isWin ? "adb.exe" : "adb"));
+		}
+	} else {
+		for (const root of roots) {
+			candidates.push(join(root, "emulator", isWin ? "emulator.exe" : "emulator"));
+		}
+	}
+	for (const candidate of candidates) {
+		if (existsSync(candidate)) return candidate;
+	}
+	return binary;
+}
 
 export { mapPoint } from "./geometry";
 
@@ -315,10 +359,40 @@ export class AndroidDeviceService {
 	#disposed = false;
 
 	constructor(options: AndroidServiceOptions = {}) {
-		this.#adbPath = options.adbPath || "adb";
-		this.#emulatorPath = options.emulatorPath || "emulator";
-		this.#androidCliPath = options.androidCliPath || "android";
+		const pick = options.runner
+			? (p: string | undefined, name: AndroidBinaryName) => p?.trim() || name
+			: resolveAndroidBinary;
+		this.#adbPath = pick(options.adbPath, "adb");
+		this.#emulatorPath = pick(options.emulatorPath, "emulator");
+		this.#androidCliPath = pick(options.androidCliPath, "android");
 		this.#runner = options.runner ?? new BunAndroidProcessRunner();
+	}
+
+	async probeExecutable(
+		executable: string,
+		fallbackName: AndroidBinaryName = "adb",
+	): Promise<
+		| { available: true; path: string; version: string }
+		| { available: false; reason: "not-found" | "failed"; error: string }
+	> {
+		this.#assertActive();
+		const resolved = resolveAndroidBinary(executable, fallbackName);
+		const args = fallbackName === "emulator" ? ["-list-avds"] : fallbackName === "adb" ? ["version"] : ["--version"];
+		const probed = await this.#probeRaw(resolved, args);
+		if (probed.availability.available) {
+			const avdCount =
+				fallbackName === "emulator"
+					? probed.stdout
+							.split(/\r?\n/)
+							.map(line => line.trim())
+							.filter(Boolean).length
+					: 0;
+			const version = fallbackName === "emulator" ? `${avdCount} AVD(s)` : (probed.availability.version ?? "");
+			return { available: true, path: resolved, version };
+		}
+		const err = probed.availability.error ?? "";
+		const notFound = /ENOENT|not found|cannot find|no such file/i.test(err);
+		return { available: false, reason: notFound ? "not-found" : "failed", error: err };
 	}
 
 	get subscribers(): number {

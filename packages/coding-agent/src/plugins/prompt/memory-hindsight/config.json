@@ -6,26 +6,38 @@
 			"label": "Hindsight API URL",
 			"description": "Hindsight server URL (Cloud or self-hosted)",
 			"default": "http://localhost:8888",
-			"restart": "session"
+			"restart": "session",
+			"placeholder": "http://localhost:8888",
+			"presets": [
+				{
+					"value": "http://localhost:8888",
+					"label": "本机默认"
+				}
+			]
 		},
 		{
 			"key": "hindsight.apiToken",
 			"type": "string",
 			"label": "Hindsight API Token",
 			"description": "Bearer token for authenticated Hindsight servers",
-			"restart": "session"
+			"restart": "session",
+			"secret": true,
+			"placeholder": "Bearer token（留空使用无认证端点）"
 		},
 		{
 			"key": "hindsight.bankId",
 			"type": "string",
 			"label": "Hindsight Bank ID",
 			"description": "Memory bank identifier (default: project name)",
-			"restart": "session"
+			"restart": "session",
+			"placeholder": "留空使用当前项目名"
 		},
 		{
 			"key": "hindsight.bankIdPrefix",
 			"type": "string",
-			"restart": "session"
+			"restart": "session",
+			"placeholder": "可选前缀",
+			"advanced": true
 		},
 		{
 			"key": "hindsight.scoping",
@@ -56,12 +68,16 @@
 		{
 			"key": "hindsight.bankMission",
 			"type": "string",
-			"restart": "session"
+			"restart": "session",
+			"advanced": true,
+			"placeholder": "可选说明"
 		},
 		{
 			"key": "hindsight.retainMission",
 			"type": "string",
-			"restart": "session"
+			"restart": "session",
+			"advanced": true,
+			"placeholder": "可选说明"
 		},
 		{
 			"key": "hindsight.autoRecall",
@@ -105,13 +121,16 @@
 			"key": "hindsight.retainOverlapTurns",
 			"type": "number",
 			"default": 2,
-			"restart": "session"
+			"restart": "session",
+			"advanced": true
 		},
 		{
 			"key": "hindsight.retainContext",
 			"type": "string",
 			"default": "musepi",
-			"restart": "session"
+			"restart": "session",
+			"advanced": true,
+			"placeholder": "musepi"
 		},
 		{
 			"key": "hindsight.recallBudget",
@@ -145,7 +164,8 @@
 			"key": "hindsight.recallMaxQueryChars",
 			"type": "number",
 			"default": 800,
-			"restart": "session"
+			"restart": "session",
+			"advanced": true
 		},
 		{
 			"key": "hindsight.recallTypes",
@@ -160,31 +180,36 @@
 			"key": "hindsight.debug",
 			"type": "boolean",
 			"default": false,
-			"restart": "session"
+			"restart": "session",
+			"advanced": true
 		},
 		{
 			"key": "hindsight.requestTimeoutMs",
 			"type": "number",
 			"default": 30000,
-			"restart": "session"
+			"restart": "session",
+			"advanced": true
 		},
 		{
 			"key": "hindsight.reflectTimeoutMs",
 			"type": "number",
 			"default": 120000,
-			"restart": "session"
+			"restart": "session",
+			"advanced": true
 		},
 		{
 			"key": "hindsight.recallTimeoutMs",
 			"type": "number",
 			"default": 30000,
-			"restart": "session"
+			"restart": "session",
+			"advanced": true
 		},
 		{
 			"key": "hindsight.retainTimeoutMs",
 			"type": "number",
 			"default": 60000,
-			"restart": "session"
+			"restart": "session",
+			"advanced": true
 		},
 		{
 			"key": "hindsight.mentalModelsEnabled",
@@ -206,13 +231,15 @@
 			"key": "hindsight.mentalModelRefreshIntervalMs",
 			"type": "number",
 			"default": 300000,
-			"restart": "session"
+			"restart": "session",
+			"advanced": true
 		},
 		{
 			"key": "hindsight.mentalModelMaxRenderChars",
 			"type": "number",
 			"default": 16000,
-			"restart": "session"
+			"restart": "session",
+			"advanced": true
 		}
 	]
 }

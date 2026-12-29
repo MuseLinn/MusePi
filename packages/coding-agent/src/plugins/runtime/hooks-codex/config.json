@@ -2,11 +2,13 @@
 	"fields": [
 		{
 			"key": "configPath",
-			"type": "string",
+			"type": "path",
 			"label": "configPath",
 			"restart": "session",
 			"default": "",
-			"description": "Codex 的 hooks.json；相对路径按会话工作目录解析。"
+			"description": "Codex 的 hooks.json；相对路径按会话工作目录解析。",
+			"placeholder": "~/.codex/hooks.json",
+			"pathKind": "file"
 		},
 		{
 			"key": "defaultTimeoutMs",

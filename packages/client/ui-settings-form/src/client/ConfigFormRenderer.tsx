@@ -4,24 +4,28 @@ import {
 	type ExternalExecutableProbeResult,
 	externalEnvironmentIssue,
 } from "@musepi/client-core/src/lib/external-agent-config";
-import { GuiSelect } from "@musepi/client-ui-primitives";
+import { Disclosure, GuiSelect, Icon, PresetCombobox } from "@musepi/client-ui-primitives";
 import { Switch, TextListEditor } from "@musepi/client-ui-settings-form";
-import { ExecutablePathInput } from "@musepi/client-ui-settings-form/src/client/ExecutablePathInput";
 import type { ConfigFieldDesc } from "@musepi/pi-wire";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useCallback, useId, useState } from "react";
+import { PathFieldInput } from "./PathFieldInput";
+import { SecretFieldInput } from "./SecretFieldInput";
 import { NumberStepper } from "./shared";
 
 /**
  * ConfigFormRenderer — dsh 式插件配置表单(dsh 插件管理页五段式契约的
- * GUI  half)。输入是 `@musepi/pi-wire` 的 `ConfigFieldDesc[]`(daemon 从
- * 扩展 package.json 的 omp/pi 清单 fail-soft 校验后下发),输出受控的
+ * GUI half)。输入是 `@musepi/pi-wire` 的 `ConfigFieldDesc[]`(daemon 从
+ * 扩展 `config.ts` / `config.json` fail-soft 校验后下发),输出受控的
  * `onChange(key, value)`。取值一律经 `coerceConfigValue` 钳制,存储坏值
  * 不会原样透出(契约见 lib/plugin-config-values.ts)。
  *
  * 类型映射:boolean → 开关行;number → NumberStepper(min/max/step);
  * select → ≤4 项走 Segmented 滑块、更多走 GuiSelect 下拉;
- * string/path → 文本行;list → 逐行值列表(不按逗号拼接)。
- * restart 声明渲染为字段下方的生效时机提示。
+ * path → PathFieldInput(占位文案 + 清空 + 系统选择 + 可选在线探测);
+ * string → secret 走 SecretFieldInput、带 presets 走 PresetCombobox、其余带 placeholder;
+ * list → 逐行值列表(不按逗号拼接)。
+ * 与常用项共存的 `advanced` 字段默认折叠到 Disclosure 内;
+ * 全部为 `advanced` 时展示自动探测提示。
  */
 export function ConfigFormRenderer({
 	fields,
@@ -35,22 +39,48 @@ export function ConfigFormRenderer({
 	values: Record<string, unknown>;
 	onChange(key: string, value: unknown): void;
 	disabled?: boolean;
-	onProbeExecutable?: (value: string) => Promise<ExternalExecutableProbeResult>;
+	onProbeExecutable?: (value: string, key?: string) => Promise<ExternalExecutableProbeResult>;
 	validateEnvironment?: boolean;
 }): ReactNode {
+	const primaryFields = fields.filter(f => !f.advanced);
+	const advancedFields = fields.filter(f => f.advanced);
+	const allAdvanced = primaryFields.length === 0 && advancedFields.length > 0;
+	const hasCustomAdvancedValue = advancedFields.some(f => {
+		const cur = values[f.key];
+		return cur !== undefined && cur !== f.default && !(cur === "" && f.default === undefined);
+	});
+	const renderRow = (desc: ConfigFieldDesc) => (
+		<ConfigFieldRow
+			key={desc.key}
+			desc={desc}
+			value={values[desc.key]}
+			onChange={onChange}
+			disabled={disabled}
+			onProbeExecutable={onProbeExecutable}
+			validateEnvironment={validateEnvironment}
+		/>
+	);
 	return (
 		<div className="gui-plugin-config">
-			{fields.map(desc => (
-				<ConfigFieldRow
-					key={desc.key}
-					desc={desc}
-					value={values[desc.key]}
-					onChange={onChange}
-					disabled={disabled}
-					onProbeExecutable={onProbeExecutable}
-					validateEnvironment={validateEnvironment}
-				/>
-			))}
+			{allAdvanced && <div className="gui-plugin-config-autodetect">{t("tools.extConfigAutoDetectHint")}</div>}
+			{primaryFields.length > 0 && primaryFields.map(renderRow)}
+			{allAdvanced && advancedFields.map(renderRow)}
+			{primaryFields.length > 0 && advancedFields.length > 0 && (
+				<Disclosure
+					className="gui-plugin-config-advanced"
+					summaryClassName="gui-plugin-config-advanced-summary"
+					defaultOpen={hasCustomAdvancedValue}
+					summary={
+						<>
+							<Icon name="arrow-right-s" className="gui-disclosure-chevron h-3.5 w-3.5 shrink-0" />
+							<span>{t("tools.extConfigAdvanced")}</span>
+							<span className="gui-plugin-tab-count">{advancedFields.length}</span>
+						</>
+					}
+				>
+					<div className="gui-plugin-config gui-plugin-config-advanced-body">{advancedFields.map(renderRow)}</div>
+				</Disclosure>
+			)}
 		</div>
 	);
 }
@@ -79,7 +109,7 @@ function ConfigFieldRow({
 	value: unknown;
 	onChange(key: string, value: unknown): void;
 	disabled: boolean;
-	onProbeExecutable?: (value: string) => Promise<ExternalExecutableProbeResult>;
+	onProbeExecutable?: (value: string, key?: string) => Promise<ExternalExecutableProbeResult>;
 	validateEnvironment: boolean;
 }): ReactNode {
 	const inputId = useId();
@@ -95,6 +125,11 @@ function ConfigFieldRow({
 		const issue = externalEnvironmentIssue(stringValue);
 		setEnvironmentValidation(issue ? { issue } : stringValue.trim() ? { valid: true } : null);
 	};
+
+	const probeField = useCallback(
+		(next: string): Promise<ExternalExecutableProbeResult> => onProbeExecutable!(next, desc.key),
+		[onProbeExecutable, desc.key],
+	);
 
 	const control = (() => {
 		switch (desc.type) {
@@ -151,28 +186,19 @@ function ConfigFieldRow({
 				);
 			}
 			case "path":
-				if (onProbeExecutable) {
-					return (
-						<ExecutablePathInput
-							id={inputId}
-							name={desc.key}
-							value={stringValue}
-							disabled={disabled}
-							onChange={next => onChange(desc.key, next)}
-							onProbe={onProbeExecutable}
-						/>
-					);
-				}
 				return (
-					<input
+					<PathFieldInput
 						id={inputId}
 						name={desc.key}
-						type="text"
-						className="gui-plugin-config-input"
 						value={stringValue}
-						aria-label={desc.key}
+						pathKind={desc.pathKind ?? "executable"}
+						placeholder={desc.placeholder ? tLoose(desc.placeholder) : undefined}
 						disabled={disabled}
-						onChange={event => onChange(desc.key, event.target.value)}
+						ariaLabel={tLoose(desc.label ?? desc.key)}
+						onChange={next => onChange(desc.key, next)}
+						onProbe={
+							onProbeExecutable && (desc.pathKind ?? "executable") === "executable" ? probeField : undefined
+						}
 					/>
 				);
 			case "list": {
@@ -194,7 +220,38 @@ function ConfigFieldRow({
 					/>
 				);
 			}
-			case "string":
+			case "string": {
+				const isSecret = desc.secret === true || /api[_-]?key|token|secret/i.test(desc.key);
+				const placeholder = desc.placeholder ? tLoose(desc.placeholder) : undefined;
+				if (isSecret) {
+					return (
+						<SecretFieldInput
+							id={inputId}
+							name={desc.key}
+							value={stringValue}
+							placeholder={placeholder}
+							disabled={disabled}
+							ariaLabel={tLoose(desc.label ?? desc.key)}
+							onChange={next => onChange(desc.key, next)}
+						/>
+					);
+				}
+				if (desc.presets && desc.presets.length > 0) {
+					return (
+						<PresetCombobox
+							value={stringValue}
+							presets={desc.presets.map(p => ({
+								value: p.value,
+								label: tLoose(p.label),
+								...(p.badge ? { badge: tLoose(p.badge) } : {}),
+							}))}
+							placeholder={placeholder}
+							disabled={disabled}
+							ariaLabel={tLoose(desc.label ?? desc.key)}
+							onChange={next => onChange(desc.key, next)}
+						/>
+					);
+				}
 				return (
 					<div className="gui-plugin-config-control">
 						<input
@@ -203,6 +260,7 @@ function ConfigFieldRow({
 							type="text"
 							className="gui-plugin-config-input"
 							value={stringValue}
+							placeholder={placeholder}
 							aria-label={desc.key}
 							aria-describedby={environmentValidation ? environmentFeedbackId : undefined}
 							aria-invalid={environmentInvalid || undefined}
@@ -226,6 +284,7 @@ function ConfigFieldRow({
 						)}
 					</div>
 				);
+			}
 		}
 	})();
 

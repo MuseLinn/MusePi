@@ -2,11 +2,14 @@
 	"fields": [
 		{
 			"key": "blenderPath",
-			"type": "string",
+			"type": "path",
 			"label": "blenderPath",
 			"restart": "session",
 			"default": "",
-			"description": "Optional absolute path to the Blender executable. Uses PATH when empty."
+			"description": "Optional absolute path to the Blender executable. Uses PATH when empty.",
+			"placeholder": "自动从 PATH 查找 blender",
+			"advanced": true,
+			"pathKind": "executable"
 		},
 		{
 			"key": "mcpEndpoint",
@@ -14,7 +17,19 @@
 			"label": "mcpEndpoint",
 			"restart": "session",
 			"default": "",
-			"description": "Optional HTTP/HTTPS endpoint for the official Blender Lab MCP add-on."
+			"description": "Optional HTTP/HTTPS endpoint for the official Blender Lab MCP add-on.",
+			"placeholder": "http://127.0.0.1:9876",
+			"advanced": true,
+			"presets": [
+				{
+					"value": "",
+					"label": "自动"
+				},
+				{
+					"value": "http://127.0.0.1:9876",
+					"label": "本机默认"
+				}
+			]
 		},
 		{
 			"key": "defaultRenderEngine",

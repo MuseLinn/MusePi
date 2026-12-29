@@ -2,27 +2,35 @@
 	"fields": [
 		{
 			"key": "configPath",
-			"type": "string",
+			"type": "path",
 			"label": "configPath",
 			"restart": "session",
 			"default": "",
-			"description": "Claude Code 的 hooks.json，或含 hooks 键的 settings 文件；相对路径按会话工作目录解析。"
+			"description": "Claude Code 的 hooks.json，或含 hooks 键的 settings 文件；相对路径按会话工作目录解析。",
+			"placeholder": "~/.claude/settings.json",
+			"pathKind": "file"
 		},
 		{
 			"key": "projectDir",
-			"type": "string",
+			"type": "path",
 			"label": "projectDir",
 			"restart": "session",
 			"default": "",
-			"description": "替换 ${CLAUDE_PROJECT_DIR}；留空时使用会话工作目录。"
+			"description": "替换 ${CLAUDE_PROJECT_DIR}；留空时使用会话工作目录。",
+			"placeholder": "默认使用会话工作目录",
+			"advanced": true,
+			"pathKind": "directory"
 		},
 		{
 			"key": "pluginRoot",
-			"type": "string",
+			"type": "path",
 			"label": "pluginRoot",
 			"restart": "session",
 			"default": "",
-			"description": "替换 ${CLAUDE_PLUGIN_ROOT}。"
+			"description": "替换 ${CLAUDE_PLUGIN_ROOT}。",
+			"placeholder": "可选插件根目录",
+			"advanced": true,
+			"pathKind": "directory"
 		},
 		{
 			"key": "defaultTimeoutMs",

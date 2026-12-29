@@ -10,7 +10,7 @@ import {
 	validateDeclaredPluginConfig,
 	wrapVolatileConfig,
 } from "../src/extensibility/plugins/runtime/declared-config";
-import { isVolatileRef, volatile, z } from "../src/plugin-config";
+import { fieldMeta, getFieldMeta, isVolatileRef, pathField, secretField, volatile, z } from "../src/plugin-config";
 
 const ENTRY = path.resolve(import.meta.dir, "../src/plugins/workspace/compaction-tiers/index.ts");
 
@@ -63,5 +63,24 @@ describe("generated config sidecar", () => {
 			default: 70,
 			restart: "none",
 		});
+	});
+
+	test("fieldMeta, pathField, and secretField attach non-enumerable UI hints projected into android-emulator config.json", async () => {
+		const s = pathField(z.string().default(""), {
+			kind: "executable",
+			placeholder: "auto",
+			advanced: true,
+		});
+		expect(getFieldMeta(s)).toEqual({ type: "path", pathKind: "executable", placeholder: "auto", advanced: true });
+		const sec = secretField(z.string().default(""), { placeholder: "sk-..." });
+		expect(getFieldMeta(sec)).toEqual({ secret: true, placeholder: "sk-..." });
+		const preset = fieldMeta(z.string().default(""), { presets: [{ value: "a", label: "A" }] });
+		expect(getFieldMeta(preset)).toEqual({ presets: [{ value: "a", label: "A" }] });
+
+		const androidEntry = path.resolve(import.meta.dir, "../src/plugins/capabilities/android-emulator/index.ts");
+		const androidMeta = await readExtensionPluginMeta(androidEntry);
+		expect(
+			androidMeta?.fields.every(f => f.type === "path" && f.pathKind === "executable" && f.advanced === true),
+		).toBe(true);
 	});
 });

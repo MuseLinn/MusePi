@@ -9,6 +9,7 @@ import {
 	type AndroidRunResult,
 	mapPoint,
 	parseAdbDevices,
+	resolveAndroidBinary,
 } from "./android-service";
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
@@ -68,6 +69,11 @@ describe("ADB parsing and coordinates", () => {
 		expect(mapPoint(rect, natural, { x: 150, y: 150 })).toEqual({ x: 270, y: 540 });
 		expect(mapPoint(rect, natural, { x: 99, y: 150 })).toBeNull();
 		expect(mapPoint(rect, { width: 0, height: 2160 }, { x: 150, y: 150 })).toBeNull();
+	});
+
+	test("resolveAndroidBinary preserves explicit override and falls back safely", () => {
+		expect(resolveAndroidBinary(" /custom/adb ", "adb")).toBe("/custom/adb");
+		expect(typeof resolveAndroidBinary("", "adb")).toBe("string");
 	});
 });
 

@@ -727,6 +727,11 @@ export const SETTINGS_SCHEMA = {
 			label: "Room decision model",
 			description:
 				"Model that picks which bot answers in a room set to 'auto'. Leave it empty to let the room decide with its own model; set a decision endpoint instead if you run one, and a model named here wins over both.",
+			placeholder: "@smol",
+			presets: [
+				{ value: "", label: "使用房间默认" },
+				{ value: "@smol", label: "@smol" },
+			],
 		},
 	},
 	"groups.deciderEndpoint": {
@@ -931,6 +936,8 @@ export const SETTINGS_SCHEMA = {
 			label: "Custom Plugin Registry URL",
 			description:
 				"Registry URL used when the install source is set to Custom. Takes effect on the next plugin install.",
+			inputKind: "url",
+			placeholder: "https://registry.npmjs.org",
 		},
 	},
 
@@ -2889,6 +2896,8 @@ export const SETTINGS_SCHEMA = {
 			label: "Relay URL",
 			description:
 				"Relay a share connects through (wss://host[:port]). Empty by default: this build ships no relay. Point it at a self-hosted relay, a LAN address, or a tunnel origin you control",
+			inputKind: "url",
+			placeholder: "wss://relay.example.com",
 		},
 	},
 
@@ -2901,6 +2910,8 @@ export const SETTINGS_SCHEMA = {
 			label: "Web UI URL",
 			description:
 				"Browser UI used by /collab links; empty derives from collab.relayUrl; explicit http:// is allowed only for localhost or a private address",
+			inputKind: "url",
+			placeholder: "https://collab.example.com",
 		},
 	},
 
@@ -2985,6 +2996,8 @@ export const SETTINGS_SCHEMA = {
 			label: "Share Server",
 			description:
 				"Share viewer/upload base used by /share (encrypted blob upload + viewer; links are <base>/<id>#<key>). Empty by default: this build ships no share server, so set your own or use the gist store",
+			inputKind: "url",
+			placeholder: "https://share.example.com",
 		},
 	},
 
@@ -3120,6 +3133,13 @@ export const SETTINGS_SCHEMA = {
 			description:
 				"BCP-47 hint passed to the speech model (e.g. zh, yue, en, ja). Empty = auto-detect — the shipped models are multilingual and usually need no hint.",
 			condition: "sttPluginEnabled",
+			placeholder: "自动检测",
+			presets: [
+				{ value: "", label: "自动检测" },
+				{ value: "zh", label: "中文" },
+				{ value: "en", label: "English" },
+				{ value: "ja", label: "日本語" },
+			],
 		},
 	},
 	"stt.vadEndMs": {
@@ -3183,6 +3203,13 @@ export const SETTINGS_SCHEMA = {
 			description:
 				"OpenAI-compatible API base URL (empty = https://api.openai.com/v1 or OPENAI_BASE_URL; e.g. https://api.groq.com/openai/v1).",
 			condition: { key: "stt.provider", equals: "cloud" },
+			inputKind: "url",
+			placeholder: "https://api.openai.com/v1",
+			presets: [
+				{ value: "", label: "默认" },
+				{ value: "https://api.openai.com/v1", label: "OpenAI" },
+				{ value: "https://api.groq.com/openai/v1", label: "Groq" },
+			],
 		},
 	},
 	"stt.cloudApiKey": {
@@ -4547,6 +4574,8 @@ export const SETTINGS_SCHEMA = {
 			group: "Bash Advanced",
 			label: "Custom Minimizer TOML",
 			description: "Optional TOML file with user-defined minimizer filters and overrides",
+			inputKind: "file",
+			placeholder: "~/.musepi/minimizer.toml",
 		},
 	},
 	"shellMinimizer.only": {
@@ -4675,6 +4704,8 @@ export const SETTINGS_SCHEMA = {
 			label: "Python Interpreter",
 			description:
 				"Optional path to an exact Python executable. When set, automatic Python runtime discovery is skipped.",
+			inputKind: "executable",
+			placeholder: "自动探测 python",
 		},
 	},
 	"ruby.interpreter": {
@@ -4686,6 +4717,8 @@ export const SETTINGS_SCHEMA = {
 			label: "Ruby Interpreter",
 			description:
 				"Optional path to an exact Ruby executable. When set, automatic Ruby runtime discovery is skipped.",
+			inputKind: "executable",
+			placeholder: "自动探测 ruby",
 		},
 	},
 	"julia.interpreter": {
@@ -4697,6 +4730,8 @@ export const SETTINGS_SCHEMA = {
 			label: "Julia Interpreter",
 			description:
 				"Optional path to an exact Julia executable. When set, automatic Julia runtime discovery is skipped.",
+			inputKind: "executable",
+			placeholder: "自动探测 julia",
 		},
 	},
 
@@ -4811,6 +4846,12 @@ export const SETTINGS_SCHEMA = {
 			label: "Approval model",
 			description:
 				"The model that reviews exec calls under 'Review for me'. Name a model or a model role ('@smol'); leave it empty to review with the session's own model, or set 'none' to always ask. The review is one read-only call: it grades risk and your authorization, and the host decides.",
+			placeholder: "留空使用当前会话模型",
+			presets: [
+				{ value: "", label: "会话模型" },
+				{ value: "@smol", label: "@smol" },
+				{ value: "none", label: "始终询问" },
+			],
 		},
 	},
 
@@ -5118,6 +5159,11 @@ export const SETTINGS_SCHEMA = {
 			label: "Computer Display",
 			description: "Composite all displays or select a native display id",
 			condition: "computerPluginEnabled",
+			placeholder: "all",
+			presets: [
+				{ value: "all", label: "全部显示器" },
+				{ value: "primary", label: "主显示器" },
+			],
 		},
 	},
 
@@ -5454,6 +5500,12 @@ export const SETTINGS_SCHEMA = {
 			description:
 				"Default HTTP CDP discovery endpoint (for example http://127.0.0.1:9222) to attach to instead of launching a browser. Explicit app.cdp_url or app.path on the tool call take precedence.",
 			condition: "browserPluginEnabled",
+			inputKind: "url",
+			placeholder: "http://127.0.0.1:9222",
+			presets: [
+				{ value: "", label: "自动启动" },
+				{ value: "http://127.0.0.1:9222", label: "本机 9222" },
+			],
 		},
 	},
 
@@ -5545,6 +5597,8 @@ export const SETTINGS_SCHEMA = {
 			label: "Screenshot Directory",
 			description:
 				"Directory to save screenshots. If unset, screenshots go to a temp file. Supports ~. Examples: ~/Downloads, ~/Desktop, /sdcard/Download (Android)",
+			inputKind: "directory",
+			placeholder: "默认使用临时目录",
 		},
 	},
 	"browser.agentControl": {
@@ -5566,6 +5620,13 @@ export const SETTINGS_SCHEMA = {
 			group: "Grep & Browser",
 			label: "Default Search Engine",
 			description: "Search engine for the built-in browser's address bar: google, bing, duckduckgo or baidu.",
+			placeholder: "google",
+			presets: [
+				{ value: "google", label: "Google" },
+				{ value: "bing", label: "Bing" },
+				{ value: "duckduckgo", label: "DuckDuckGo" },
+				{ value: "baidu", label: "百度" },
+			],
 		},
 	},
 	"browser.zoom": {
@@ -5610,6 +5671,8 @@ export const SETTINGS_SCHEMA = {
 			label: "Download Directory",
 			description:
 				"Download folder for the built-in browser. Empty uses the system Downloads folder; agent downloads default here.",
+			inputKind: "directory",
+			placeholder: "默认使用系统下载目录",
 		},
 	},
 	"browser.download.agentMaxBytes": {
@@ -5956,6 +6019,12 @@ export const SETTINGS_SCHEMA = {
 			label: "Summary Model",
 			description:
 				"Empty uses @smol then @tiny then the session model. Accepts a role alias (@smol) or provider/model-id",
+			placeholder: "@smol",
+			presets: [
+				{ value: "", label: "自动" },
+				{ value: "@smol", label: "@smol" },
+				{ value: "@tiny", label: "@tiny" },
+			],
 		},
 	},
 
@@ -6061,6 +6130,8 @@ export const SETTINGS_SCHEMA = {
 			label: "Worktree Base Directory",
 			description:
 				"Base directory for agent-managed worktrees — task-isolation copies, `github` PR checkouts, and `musepi worktree` cleanup all live here. Unset uses ~/.musepi/wt. Must be an absolute or ~-relative path; relative paths are ignored. The MUSEPI_WORKTREE_DIR env var overrides this.",
+			inputKind: "directory",
+			placeholder: "~/.musepi/wt",
 		},
 	},
 
@@ -6073,6 +6144,12 @@ export const SETTINGS_SCHEMA = {
 			label: "Subagent Model",
 			description:
 				"Default model for subagents. Precedence: a model passed by the parent, then a per-agent override, then this value, then the agent definition's own role. Empty keeps each agent's role — specialized agents stay on their role chain, and the general task agent follows the session model. Use @task to make every subagent follow the session's active model; other role aliases such as @smol keep that role's retry fallback chain, while a concrete model runs without one.",
+			placeholder: "留空沿用角色默认",
+			presets: [
+				{ value: "", label: "沿用角色" },
+				{ value: "@task", label: "@task" },
+				{ value: "@smol", label: "@smol" },
+			],
 		},
 	},
 
@@ -7322,6 +7399,8 @@ export const SETTINGS_SCHEMA = {
 			group: "Services",
 			label: "SearXNG Endpoint",
 			description: "Base URL of a self-hosted SearXNG instance used for web search",
+			inputKind: "url",
+			placeholder: "http://127.0.0.1:8080",
 		},
 	},
 

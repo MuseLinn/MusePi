@@ -21,7 +21,26 @@
 			"label": "stt.language",
 			"restart": "session",
 			"default": "",
-			"description": "留空时自动检测语言。"
+			"description": "留空时自动检测语言。",
+			"placeholder": "留空自动检测",
+			"presets": [
+				{
+					"value": "",
+					"label": "自动检测"
+				},
+				{
+					"value": "zh",
+					"label": "中文"
+				},
+				{
+					"value": "en",
+					"label": "English"
+				},
+				{
+					"value": "ja",
+					"label": "日本語"
+				}
+			]
 		},
 		{
 			"key": "stt.vadEndMs",

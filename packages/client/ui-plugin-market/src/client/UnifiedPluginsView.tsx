@@ -307,16 +307,19 @@ export function PluginManifestSections({ item, rpc }: { item: ExtensionItem; rpc
 	const [notice, setNotice] = useState<{ kind: "saved" | "error"; text: string } | null>(null);
 	const resources = item.resources;
 	const supportsExternalAgentProbe = externalAgentBinary(item.name) !== undefined;
+	const supportsAndroidProbe =
+		item.name === "musepi-android-emulator" || item.id === "plugin-module:musepi-android-emulator";
+	const supportsProbe = supportsExternalAgentProbe || supportsAndroidProbe;
 	const probeExecutable = useCallback(
-		async (executable: string): Promise<ExternalExecutableProbeResult> => {
+		async (executable: string, key?: string): Promise<ExternalExecutableProbeResult> => {
 			if (!rpc) throw new Error("Daemon unavailable");
 			return (await rpc.request("ext.call", {
 				extensionId: item.path,
 				method: "probeExecutable",
-				params: { executable },
+				params: supportsAndroidProbe && key ? { executable, key } : { executable },
 			})) as ExternalExecutableProbeResult;
 		},
-		[rpc, item.path],
+		[rpc, item.path, supportsAndroidProbe],
 	);
 
 	const handleChange = (key: string, value: unknown): void => {
@@ -359,7 +362,7 @@ export function PluginManifestSections({ item, rpc }: { item: ExtensionItem; rpc
 						values={values}
 						onChange={handleChange}
 						disabled={!rpc}
-						onProbeExecutable={rpc && supportsExternalAgentProbe ? probeExecutable : undefined}
+						onProbeExecutable={rpc && supportsProbe ? probeExecutable : undefined}
 						validateEnvironment={supportsExternalAgentProbe}
 					/>
 					{notice && (

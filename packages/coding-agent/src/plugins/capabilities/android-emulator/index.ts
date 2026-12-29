@@ -63,6 +63,13 @@ export function apply(ctx: PluginAPI, config?: Config): void {
 	};
 
 	register("sdkStatus", android => android.sdkStatus());
+	register("probeExecutable", (android, value) => {
+		const input = value && typeof value === "object" ? (value as { executable?: unknown; key?: unknown }) : {};
+		const executable = typeof input.executable === "string" ? input.executable : "";
+		const key = typeof input.key === "string" ? input.key : "";
+		const fallback = key === "emulatorPath" ? "emulator" : key === "androidCliPath" ? "android" : "adb";
+		return android.probeExecutable(executable, fallback);
+	});
 	register("devices", async android => {
 		const [devices, avds] = await Promise.all([android.devices(), android.avds().catch(() => [])]);
 		return { devices, avds };

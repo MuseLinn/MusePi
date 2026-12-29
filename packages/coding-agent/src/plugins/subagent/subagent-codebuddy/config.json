@@ -6,15 +6,19 @@
 			"label": "providerName",
 			"restart": "session",
 			"default": "",
-			"description": "注册名；留空使用默认名 codebuddy。"
+			"description": "注册名；留空使用默认名 codebuddy。",
+			"placeholder": "codebuddy",
+			"advanced": true
 		},
 		{
 			"key": "executable",
-			"type": "string",
+			"type": "path",
 			"label": "executable",
 			"restart": "session",
 			"default": "",
-			"description": "留空时从 PATH 查找 codebuddy。"
+			"description": "留空时从 PATH 查找 codebuddy。",
+			"placeholder": "自动从 PATH 查找 codebuddy",
+			"pathKind": "executable"
 		},
 		{
 			"key": "model",
@@ -22,7 +26,8 @@
 			"label": "model",
 			"restart": "session",
 			"default": "",
-			"description": "可选的 CodeBuddy 原生模型标识。"
+			"description": "可选的 CodeBuddy 原生模型标识。",
+			"placeholder": "留空使用默认模型"
 		},
 		{
 			"key": "permissionMode",
@@ -44,7 +49,9 @@
 			"label": "env",
 			"restart": "session",
 			"default": "",
-			"description": "可选的字符串键值 JSON 对象。"
+			"description": "可选的字符串键值 JSON 对象。",
+			"placeholder": "{\"KEY\": \"value\"}",
+			"advanced": true
 		},
 		{
 			"key": "disposeGraceMs",
@@ -54,7 +61,8 @@
 			"default": 3000,
 			"min": 0,
 			"max": 2147483647,
-			"description": "退出宽限（毫秒）"
+			"description": "退出宽限（毫秒）",
+			"advanced": true
 		}
 	]
 }

@@ -10,7 +10,7 @@
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ConfigFieldDesc } from "@musepi/pi-wire";
-import { isVolatileSchema } from "../src/plugin-config";
+import { getFieldMeta, isVolatileSchema } from "../src/plugin-config";
 
 const ROOT = path.resolve(import.meta.dir, "..");
 
@@ -31,7 +31,8 @@ export function projectConfigFields(schema: JsonSchemaNode, shape?: Record<strin
 		const options = Array.isArray(property.enum)
 			? property.enum.filter((option): option is string => typeof option === "string")
 			: undefined;
-		const type: ConfigFieldDesc["type"] =
+		const meta = getFieldMeta(shape?.[key]);
+		const inferredType: ConfigFieldDesc["type"] =
 			options && options.length > 0
 				? "select"
 				: property.type === "boolean"
@@ -41,10 +42,11 @@ export function projectConfigFields(schema: JsonSchemaNode, shape?: Record<strin
 						: property.type === "array"
 							? "list"
 							: "string";
+		const type: ConfigFieldDesc["type"] = meta?.type ?? inferredType;
 		fields.push({
 			key,
 			type,
-			label: key,
+			label: meta?.label ?? key,
 			// A volatile field is live; ordinary config is read when the plugin mounts.
 			restart: isVolatileSchema(shape?.[key]) ? "none" : "session",
 			...(property.default !== undefined ? { default: property.default } : {}),
@@ -52,6 +54,11 @@ export function projectConfigFields(schema: JsonSchemaNode, shape?: Record<strin
 			...(typeof property.maximum === "number" ? { max: property.maximum } : {}),
 			...(options ? { options } : {}),
 			...(typeof property.description === "string" ? { description: property.description } : {}),
+			...(meta?.placeholder ? { placeholder: meta.placeholder } : {}),
+			...(meta?.secret ? { secret: true } : {}),
+			...(meta?.advanced ? { advanced: true } : {}),
+			...(meta?.pathKind ? { pathKind: meta.pathKind } : {}),
+			...(meta?.presets && meta.presets.length > 0 ? { presets: meta.presets } : {}),
 		});
 	}
 	return fields;

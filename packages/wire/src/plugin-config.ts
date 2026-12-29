@@ -8,6 +8,13 @@
  * 坏字段丢弃并给结构化原因,绝不让一个坏字段拖垮整个扩展的登记。
  */
 
+/** One quick-pick preset shown beside an editable text field. */
+export interface ConfigFieldPreset {
+	value: string;
+	label: string;
+	badge?: string;
+}
+
 /** 单个配置字段的声明式描述(渲染器的输入)。 */
 export interface ConfigFieldDesc {
 	key: string;
@@ -25,6 +32,16 @@ export interface ConfigFieldDesc {
 	optionLabels?: Record<string, string>;
 	/** 进管理页表单行 desc(i18n 键或原文)。 */
 	description?: string;
+	/** 输入框占位文案(i18n 键或原文)。 */
+	placeholder?: string;
+	/** 是否为密钥字段（掩码显示 + 显隐切换）。 */
+	secret?: boolean;
+	/** 是否为低频高级覆盖项（与常用字段共存时默认折叠）。 */
+	advanced?: boolean;
+	/** `path` 字段的目标类型（驱动系统文件/目录选择器与可执行文件探测）。 */
+	pathKind?: "executable" | "file" | "directory";
+	/** 字符串字段的可选快捷预设片（保留自由输入能力）。 */
+	presets?: readonly ConfigFieldPreset[];
 	/** 变更生效域:none = 立即;session = 重启会话;daemon = 重启 daemon。 */
 	restart?: "none" | "session" | "daemon";
 }
@@ -189,6 +206,7 @@ export interface ParsedConfigFields {
 
 const FIELD_TYPES = new Set(["boolean", "number", "string", "select", "path", "list"]);
 const RESTARTS = new Set(["none", "session", "daemon"]);
+const PATH_KINDS = new Set(["executable", "file", "directory"]);
 
 function isRecord(v: unknown): v is Record<string, unknown> {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -249,6 +267,25 @@ export function parseConfigFields(raw: unknown): ParsedConfigFields {
 			if (Object.keys(labels).length > 0) desc.optionLabels = labels;
 		}
 		if (typeof item.description === "string") desc.description = item.description;
+		if (typeof item.placeholder === "string" && item.placeholder.trim() !== "") desc.placeholder = item.placeholder;
+		if (item.secret === true) desc.secret = true;
+		if (item.advanced === true) desc.advanced = true;
+		if (typeof item.pathKind === "string" && PATH_KINDS.has(item.pathKind)) {
+			desc.pathKind = item.pathKind as ConfigFieldDesc["pathKind"];
+		}
+		if (Array.isArray(item.presets)) {
+			const presets: ConfigFieldPreset[] = [];
+			for (const entry of item.presets) {
+				if (!isRecord(entry) || typeof entry.value !== "string" || typeof entry.label !== "string") continue;
+				if (entry.label.trim() === "") continue;
+				presets.push({
+					value: entry.value,
+					label: entry.label,
+					...(typeof entry.badge === "string" && entry.badge.trim() !== "" ? { badge: entry.badge } : {}),
+				});
+			}
+			if (presets.length > 0) desc.presets = presets;
+		}
 		if (typeof item.restart === "string" && RESTARTS.has(item.restart)) {
 			desc.restart = item.restart as ConfigFieldDesc["restart"];
 		}

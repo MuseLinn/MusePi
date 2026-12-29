@@ -1,4 +1,4 @@
-import { z } from "@musepi/pi-coding-agent/plugin-config";
+import { pathField, z } from "@musepi/pi-coding-agent/plugin-config";
 
 /**
  * The plugin's declared config (the declared config): the host validates the
@@ -14,7 +14,14 @@ export interface Config {
 }
 
 export const Config = z.object({
-	base: z.string().default("").describe("Base directory for relative root entries. Defaults to the host process cwd."),
+	base: pathField(
+		z.string().default("").describe("Base directory for relative root entries. Defaults to the host process cwd."),
+		{
+			kind: "directory",
+			advanced: true,
+			placeholder: "默认使用宿主工作目录",
+		},
+	),
 	root: z
 		.array(z.string())
 		.default(() => [])

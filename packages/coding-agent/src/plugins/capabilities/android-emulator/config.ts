@@ -1,4 +1,4 @@
-import { z } from "@musepi/pi-coding-agent/plugin-config";
+import { pathField, z } from "@musepi/pi-coding-agent/plugin-config";
 
 /**
  * The plugin's declared config (the declared config): the host validates the
@@ -13,7 +13,16 @@ export interface Config {
 }
 
 export const Config = z.object({
-	adbPath: z.string().default("").describe("Optional absolute path to adb. Uses PATH when empty."),
-	emulatorPath: z.string().default("").describe("Optional absolute path to emulator. Uses PATH when empty."),
-	androidCliPath: z.string().default("").describe("Optional absolute path to android CLI. Uses PATH when empty."),
+	adbPath: pathField(
+		z.string().default("").describe("Optional absolute path to adb. Uses PATH and ANDROID_HOME when empty."),
+		{ kind: "executable", advanced: true, placeholder: "自动从 PATH / ANDROID_HOME 检测" },
+	),
+	emulatorPath: pathField(
+		z.string().default("").describe("Optional absolute path to emulator. Uses PATH and ANDROID_HOME when empty."),
+		{ kind: "executable", advanced: true, placeholder: "自动从 PATH / ANDROID_HOME 检测" },
+	),
+	androidCliPath: pathField(
+		z.string().default("").describe("Optional absolute path to android CLI. Uses PATH and ANDROID_HOME when empty."),
+		{ kind: "executable", advanced: true, placeholder: "自动从 PATH / ANDROID_HOME 检测" },
+	),
 });

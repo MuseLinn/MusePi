@@ -6,7 +6,8 @@
 			"label": "serverName",
 			"restart": "session",
 			"default": "",
-			"description": "工具命名空间 mcp__<serverName>__<tool>；同一会话内唯一。"
+			"description": "工具命名空间 mcp__<serverName>__<tool>；同一会话内唯一。",
+			"placeholder": "github"
 		},
 		{
 			"key": "transport",
@@ -23,11 +24,13 @@
 		},
 		{
 			"key": "command",
-			"type": "string",
+			"type": "path",
 			"label": "command",
 			"restart": "session",
 			"default": "",
-			"description": "仅 transport=stdio：可执行文件。"
+			"description": "仅 transport=stdio：可执行文件。",
+			"placeholder": "npx / uvx / 可执行文件路径",
+			"pathKind": "executable"
 		},
 		{
 			"key": "args",
@@ -35,7 +38,8 @@
 			"label": "args",
 			"restart": "session",
 			"default": "",
-			"description": "例如 [\"-y\",\"@modelcontextprotocol/server-github\"]"
+			"description": "例如 [\"-y\",\"@modelcontextprotocol/server-github\"]",
+			"placeholder": "[\"-y\", \"@modelcontextprotocol/server-github\"]"
 		},
 		{
 			"key": "env",
@@ -43,15 +47,21 @@
 			"label": "env",
 			"restart": "session",
 			"default": "",
-			"description": "例如 {\"GITHUB_TOKEN\":\"...\"}；与进程环境合并。"
+			"description": "例如 {\"GITHUB_TOKEN\":\"...\"}；与进程环境合并。",
+			"placeholder": "{\"GITHUB_TOKEN\": \"...\"}",
+			"secret": true,
+			"advanced": true
 		},
 		{
 			"key": "cwd",
-			"type": "string",
+			"type": "path",
 			"label": "cwd",
 			"restart": "session",
 			"default": "",
-			"description": "留空时使用会话工作目录。"
+			"description": "留空时使用会话工作目录。",
+			"placeholder": "默认使用会话工作目录",
+			"advanced": true,
+			"pathKind": "directory"
 		},
 		{
 			"key": "url",
@@ -59,7 +69,8 @@
 			"label": "url",
 			"restart": "session",
 			"default": "",
-			"description": "仅 transport=http 或 sse。"
+			"description": "仅 transport=http 或 sse。",
+			"placeholder": "https://example.com/mcp"
 		},
 		{
 			"key": "headers",
@@ -67,7 +78,10 @@
 			"label": "headers",
 			"restart": "session",
 			"default": "",
-			"description": "例如 {\"Authorization\":\"Bearer ...\"}"
+			"description": "例如 {\"Authorization\":\"Bearer ...\"}",
+			"placeholder": "{\"Authorization\": \"Bearer ...\"}",
+			"secret": true,
+			"advanced": true
 		},
 		{
 			"key": "timeout",
@@ -75,7 +89,8 @@
 			"label": "timeout",
 			"restart": "session",
 			"default": 30000,
-			"description": "请求超时（毫秒）"
+			"description": "请求超时（毫秒）",
+			"advanced": true
 		},
 		{
 			"key": "enabled",

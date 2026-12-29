@@ -8,6 +8,7 @@
  */
 
 import type { ZodLikeSchema } from "@musepi/musepi-type/zod";
+import type { ConfigFieldDesc, ConfigFieldPreset } from "@musepi/pi-wire";
 
 export type { ZodLikeSchema } from "@musepi/musepi-type/zod";
 export { z } from "@musepi/musepi-type/zod";
@@ -17,8 +18,20 @@ export interface Volatile<T> {
 	get(): T;
 }
 
+/** Optional UI presentation metadata attached to a `Config` field schema. */
+export interface ConfigFieldUiMeta {
+	type?: ConfigFieldDesc["type"];
+	label?: string;
+	placeholder?: string;
+	secret?: boolean;
+	advanced?: boolean;
+	pathKind?: ConfigFieldDesc["pathKind"];
+	presets?: readonly ConfigFieldPreset[];
+}
+
 const VOLATILE_SCHEMA = Symbol.for("musepi.pluginConfig.volatileSchema");
 const VOLATILE_REF = Symbol.for("musepi.pluginConfig.volatileRef");
+const FIELD_META_SCHEMA = Symbol.for("musepi.pluginConfig.fieldMeta");
 
 /**
  * Mark one `Config` field volatile: the host returns a
@@ -29,6 +42,57 @@ const VOLATILE_REF = Symbol.for("musepi.pluginConfig.volatileRef");
 export function volatile<T>(schema: ZodLikeSchema<T>): ZodLikeSchema<Volatile<T>> {
 	Object.defineProperty(schema, VOLATILE_SCHEMA, { value: true, enumerable: false });
 	return schema as unknown as ZodLikeSchema<Volatile<T>>;
+}
+
+/** Attach non-enumerable UI form hints onto a `Config` field schema (projected into `config.json`). */
+export function fieldMeta<T>(schema: ZodLikeSchema<T>, meta: ConfigFieldUiMeta): ZodLikeSchema<T> {
+	const existing = getFieldMeta(schema);
+	const merged: ConfigFieldUiMeta = existing ? { ...existing, ...meta } : { ...meta };
+	Object.defineProperty(schema, FIELD_META_SCHEMA, { value: merged, enumerable: false, configurable: true });
+	return schema;
+}
+
+/** Read UI form metadata previously attached via {@link fieldMeta}, {@link pathField}, or {@link secretField}. */
+export function getFieldMeta(schema: unknown): ConfigFieldUiMeta | undefined {
+	if ((typeof schema !== "object" && typeof schema !== "function") || schema === null) return undefined;
+	const value = (schema as Record<PropertyKey, unknown>)[FIELD_META_SCHEMA];
+	return typeof value === "object" && value !== null ? (value as ConfigFieldUiMeta) : undefined;
+}
+
+/** Declare a string config field as a path picker (`executable` / `file` / `directory`). */
+export function pathField<T>(
+	schema: ZodLikeSchema<T>,
+	opts: {
+		kind: NonNullable<ConfigFieldDesc["pathKind"]>;
+		label?: string;
+		placeholder?: string;
+		advanced?: boolean;
+	},
+): ZodLikeSchema<T> {
+	return fieldMeta(schema, {
+		type: "path",
+		pathKind: opts.kind,
+		...(opts.label ? { label: opts.label } : {}),
+		...(opts.placeholder ? { placeholder: opts.placeholder } : {}),
+		...(opts.advanced !== undefined ? { advanced: opts.advanced } : {}),
+	});
+}
+
+/** Declare a string config field as a masked secret input. */
+export function secretField<T>(
+	schema: ZodLikeSchema<T>,
+	opts: {
+		label?: string;
+		placeholder?: string;
+		advanced?: boolean;
+	} = {},
+): ZodLikeSchema<T> {
+	return fieldMeta(schema, {
+		secret: true,
+		...(opts.label ? { label: opts.label } : {}),
+		...(opts.placeholder ? { placeholder: opts.placeholder } : {}),
+		...(opts.advanced !== undefined ? { advanced: opts.advanced } : {}),
+	});
 }
 
 /** Whether a `Config` field schema was marked through {@link volatile}. */

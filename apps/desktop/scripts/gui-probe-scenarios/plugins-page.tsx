@@ -131,9 +131,36 @@ const RICH_ANDROID_EXTENSION = builtin({
 	packageName: "musepi-android-emulator",
 	packagePath: "/pkg/musepi-android-emulator",
 	config: [
-		{ key: "adbPath", type: "string", label: "adbPath", description: "Optional absolute path to adb. Uses PATH when empty.", restart: "session" },
-		{ key: "emulatorPath", type: "string", label: "emulatorPath", description: "Optional absolute path to emulator. Uses PATH when empty.", restart: "session" },
-		{ key: "androidCliPath", type: "string", label: "androidCliPath", description: "Optional absolute path to android CLI. Uses PATH when empty.", restart: "session" },
+		{
+			key: "adbPath",
+			type: "path",
+			pathKind: "executable",
+			advanced: true,
+			placeholder: "自动从 PATH / ANDROID_HOME 检测",
+			label: "adbPath",
+			description: "Optional absolute path to adb. Uses PATH and ANDROID_HOME when empty.",
+			restart: "session",
+		},
+		{
+			key: "emulatorPath",
+			type: "path",
+			pathKind: "executable",
+			advanced: true,
+			placeholder: "自动从 PATH / ANDROID_HOME 检测",
+			label: "emulatorPath",
+			description: "Optional absolute path to emulator. Uses PATH and ANDROID_HOME when empty.",
+			restart: "session",
+		},
+		{
+			key: "androidCliPath",
+			type: "path",
+			pathKind: "executable",
+			advanced: true,
+			placeholder: "自动从 PATH / ANDROID_HOME 检测",
+			label: "androidCliPath",
+			description: "Optional absolute path to android CLI. Uses PATH and ANDROID_HOME when empty.",
+			restart: "session",
+		},
 	],
 	declared: {
 		manifests: ["musepi-cordis"],
@@ -221,8 +248,22 @@ function fakePageRpc(extensions: Record<string, unknown>[] = EXTENSIONS): RpcCli
 		presets: [],
 	};
 	return {
-		request: async (method: string) => {
+		request: async (method: string, params?: unknown) => {
 			if (method === "extensions.list") return registry;
+			if (method === "ext.call") {
+				const key = (params as { params?: { key?: string } } | undefined)?.params?.key;
+				if (key === "emulatorPath") {
+					return { available: true, path: "C:/Android/Sdk/emulator/emulator.exe", version: "2 AVD(s)" };
+				}
+				if (key === "androidCliPath") {
+					return { available: true, path: "C:/Android/Sdk/cmdline-tools/latest/bin/android.bat", version: "android 1.0" };
+				}
+				return {
+					available: true,
+					path: "C:/Android/Sdk/platform-tools/adb.exe",
+					version: "Android Debug Bridge 1.0.41",
+				};
+			}
 			if (method === "fs.read") {
 				return {
 					content:

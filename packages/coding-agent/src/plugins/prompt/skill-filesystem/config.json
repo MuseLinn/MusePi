@@ -6,7 +6,8 @@
 			"label": "roots",
 			"restart": "session",
 			"default": "",
-			"description": "相对路径按会话工作目录解析，例如 [\"./skills\",\"~/.agents/skills/pack\"]"
+			"description": "相对路径按会话工作目录解析，例如 [\"./skills\",\"~/.agents/skills/pack\"]",
+			"placeholder": "[\"./skills\", \"~/.agents/skills/pack\"]"
 		}
 	]
 }

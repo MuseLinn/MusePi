@@ -6,15 +6,19 @@
 			"label": "roots",
 			"restart": "session",
 			"default": "",
-			"description": "每个根包含 pre/ 与 post/ 子目录；相对路径按会话工作目录解析。"
+			"description": "每个根包含 pre/ 与 post/ 子目录；相对路径按会话工作目录解析。",
+			"placeholder": "[\"./hooks\", \"~/.musepi/hooks\"]"
 		},
 		{
 			"key": "python",
-			"type": "string",
+			"type": "path",
 			"label": "python",
 			"restart": "session",
 			"default": "",
-			"description": "用于 .py 钩子；留空时不运行 Python 脚本。"
+			"description": "用于 .py 钩子；留空时不运行 Python 脚本。",
+			"placeholder": "可选 Python 解释器路径",
+			"advanced": true,
+			"pathKind": "executable"
 		},
 		{
 			"key": "defaultTimeoutMs",

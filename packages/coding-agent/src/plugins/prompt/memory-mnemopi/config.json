@@ -2,13 +2,17 @@
 	"fields": [
 		{
 			"key": "mnemopi.dbPath",
-			"type": "string",
-			"restart": "session"
+			"type": "path",
+			"restart": "session",
+			"pathKind": "file",
+			"advanced": true,
+			"placeholder": "默认使用内置存储路径"
 		},
 		{
 			"key": "mnemopi.bank",
 			"type": "string",
-			"restart": "session"
+			"restart": "session",
+			"placeholder": "留空使用当前项目名"
 		},
 		{
 			"key": "mnemopi.scoping",
@@ -72,17 +76,24 @@
 		{
 			"key": "mnemopi.embeddingModel",
 			"type": "string",
-			"restart": "session"
+			"restart": "session",
+			"advanced": true,
+			"placeholder": "留空使用默认模型"
 		},
 		{
 			"key": "mnemopi.embeddingApiUrl",
 			"type": "string",
-			"restart": "session"
+			"restart": "session",
+			"advanced": true,
+			"placeholder": "https://api.openai.com/v1"
 		},
 		{
 			"key": "mnemopi.embeddingApiKey",
 			"type": "string",
-			"restart": "session"
+			"restart": "session",
+			"secret": true,
+			"advanced": true,
+			"placeholder": "留空复用环境变量或跳过"
 		},
 		{
 			"key": "mnemopi.llmMode",
@@ -98,17 +109,24 @@
 		{
 			"key": "mnemopi.llmBaseUrl",
 			"type": "string",
-			"restart": "session"
+			"restart": "session",
+			"advanced": true,
+			"placeholder": "https://api.openai.com/v1"
 		},
 		{
 			"key": "mnemopi.llmApiKey",
 			"type": "string",
-			"restart": "session"
+			"restart": "session",
+			"secret": true,
+			"advanced": true,
+			"placeholder": "留空复用环境变量或跳过"
 		},
 		{
 			"key": "mnemopi.llmModel",
 			"type": "string",
-			"restart": "session"
+			"restart": "session",
+			"advanced": true,
+			"placeholder": "留空使用默认模型"
 		},
 		{
 			"key": "mnemopi.retainEveryNTurns",
@@ -126,25 +144,29 @@
 			"key": "mnemopi.recallContextTurns",
 			"type": "number",
 			"default": 3,
-			"restart": "session"
+			"restart": "session",
+			"advanced": true
 		},
 		{
 			"key": "mnemopi.recallMaxQueryChars",
 			"type": "number",
 			"default": 4000,
-			"restart": "session"
+			"restart": "session",
+			"advanced": true
 		},
 		{
 			"key": "mnemopi.injectionTokenLimit",
 			"type": "number",
 			"default": 5000,
-			"restart": "session"
+			"restart": "session",
+			"advanced": true
 		},
 		{
 			"key": "mnemopi.debug",
 			"type": "boolean",
 			"default": false,
-			"restart": "session"
+			"restart": "session",
+			"advanced": true
 		}
 	]
 }

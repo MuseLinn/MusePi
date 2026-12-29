@@ -2,27 +2,36 @@
 	"fields": [
 		{
 			"key": "adbPath",
-			"type": "string",
+			"type": "path",
 			"label": "adbPath",
 			"restart": "session",
 			"default": "",
-			"description": "Optional absolute path to adb. Uses PATH when empty."
+			"description": "Optional absolute path to adb. Uses PATH and ANDROID_HOME when empty.",
+			"placeholder": "自动从 PATH / ANDROID_HOME 检测",
+			"advanced": true,
+			"pathKind": "executable"
 		},
 		{
 			"key": "emulatorPath",
-			"type": "string",
+			"type": "path",
 			"label": "emulatorPath",
 			"restart": "session",
 			"default": "",
-			"description": "Optional absolute path to emulator. Uses PATH when empty."
+			"description": "Optional absolute path to emulator. Uses PATH and ANDROID_HOME when empty.",
+			"placeholder": "自动从 PATH / ANDROID_HOME 检测",
+			"advanced": true,
+			"pathKind": "executable"
 		},
 		{
 			"key": "androidCliPath",
-			"type": "string",
+			"type": "path",
 			"label": "androidCliPath",
 			"restart": "session",
 			"default": "",
-			"description": "Optional absolute path to android CLI. Uses PATH when empty."
+			"description": "Optional absolute path to android CLI. Uses PATH and ANDROID_HOME when empty.",
+			"placeholder": "自动从 PATH / ANDROID_HOME 检测",
+			"advanced": true,
+			"pathKind": "executable"
 		}
 	]
 }

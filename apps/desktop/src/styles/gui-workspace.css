@@ -2259,7 +2259,7 @@
 	flex-direction: column;
 	gap: 4px;
 	min-width: 0;
-	max-width: 280px;
+	max-width: 340px;
 }
 .gui-plugin-config-path-controls {
 	display: flex;
@@ -2289,6 +2289,75 @@
 .gui-plugin-config-probe:disabled {
 	opacity: 0.6;
 	cursor: default;
+}
+.gui-path-input-wrap,
+.gui-secret-input-wrap {
+	position: relative;
+	display: flex;
+	align-items: center;
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.gui-path-input,
+.gui-secret-input {
+	width: 100%;
+	max-width: none;
+	padding-right: 26px;
+}
+.gui-path-input-clear,
+.gui-secret-input-toggle {
+	position: absolute;
+	right: 4px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-faint);
+	cursor: pointer;
+}
+.gui-path-input-clear:hover,
+.gui-secret-input-toggle:hover {
+	color: var(--color-text);
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+}
+.gui-plugin-config-autodetect {
+	padding: 8px 11px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-accent) 6%, transparent);
+	color: var(--color-text-muted);
+	font-size: 11.5px;
+	line-height: 1.5;
+}
+.gui-plugin-config-advanced {
+	margin-top: 4px;
+	border-top: 1px solid var(--border);
+	padding-top: 8px;
+}
+.gui-plugin-config-advanced-summary {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 0;
+	border: 0;
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: 12px;
+	font-weight: 500;
+	cursor: pointer;
+}
+.gui-plugin-config-advanced-summary:hover {
+	color: var(--color-text);
+}
+.gui-plugin-config-advanced[data-open="true"] .gui-disclosure-chevron {
+	transform: rotate(90deg);
+}
+.gui-plugin-config-advanced-body {
+	padding-top: 6px;
 }
 .gui-plugin-config-feedback {
 	display: flex;

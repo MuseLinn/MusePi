@@ -1,4 +1,4 @@
-import { z } from "@musepi/pi-coding-agent/plugin-config";
+import { fieldMeta, z } from "@musepi/pi-coding-agent/plugin-config";
 
 /**
  * The plugin's declared config (the declared config): the host validates the
@@ -13,5 +13,15 @@ export interface Config {
 
 export const Config = z.object({
 	"browser.headless": z.boolean().default(true).describe("无桌面内置浏览器时以无头 Chromium 兜底。"),
-	"browser.cdpUrl": z.string().default("").describe("连接已有 Chromium 调试端点；留空时使用默认启动方式。"),
+	"browser.cdpUrl": fieldMeta(
+		z.string().default("").describe("连接已有 Chromium 调试端点；留空时使用默认启动方式。"),
+		{
+			advanced: true,
+			placeholder: "http://127.0.0.1:9222",
+			presets: [
+				{ value: "", label: "自动启动" },
+				{ value: "http://127.0.0.1:9222", label: "本机 9222" },
+			],
+		},
+	),
 });

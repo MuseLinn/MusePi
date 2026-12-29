@@ -568,6 +568,12 @@ export const tools = {
 	"tools.extConfigProbeAvailable": "Available",
 	"tools.extConfigProbeNotFound": "Executable not found in PATH or at the given path",
 	"tools.extConfigProbeFailed": "Executable check failed",
+	"tools.extConfigAdvanced": "Advanced options",
+	"tools.extConfigAutoDetectHint":
+		"These paths are auto-detected from PATH or environment variables by default; override only if needed.",
+	"tools.extConfigBrowse": "Browse",
+	"tools.extConfigClear": "Clear",
+	"tools.extConfigToggleSecret": "Toggle secret visibility",
 	"tools.extConfigEnvValid": "Valid JSON",
 	"tools.extConfigEnvInvalidJson": "Invalid JSON",
 	"tools.extConfigEnvNotObject": "Expected a JSON object",

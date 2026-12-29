@@ -57,6 +57,9 @@ export interface SettingUiDescriptor {
 	ordered?: boolean;
 	item?: "record";
 	secret?: boolean;
+	placeholder?: string;
+	inputKind?: "file" | "directory" | "executable" | "url";
+	presets?: readonly { value: string; label: string; badge?: string }[];
 	[key: string]: unknown;
 }
 

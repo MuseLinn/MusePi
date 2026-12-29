@@ -6,7 +6,18 @@
 			"label": "computer.display",
 			"restart": "session",
 			"default": "all",
-			"description": "选择截图与操作使用的显示器。"
+			"description": "选择截图与操作使用的显示器。",
+			"placeholder": "all",
+			"presets": [
+				{
+					"value": "all",
+					"label": "全部显示器"
+				},
+				{
+					"value": "primary",
+					"label": "主显示器"
+				}
+			]
 		},
 		{
 			"key": "computer.maxWidth",

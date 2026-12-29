@@ -14,7 +14,19 @@
 			"label": "browser.cdpUrl",
 			"restart": "session",
 			"default": "",
-			"description": "连接已有 Chromium 调试端点；留空时使用默认启动方式。"
+			"description": "连接已有 Chromium 调试端点；留空时使用默认启动方式。",
+			"placeholder": "http://127.0.0.1:9222",
+			"advanced": true,
+			"presets": [
+				{
+					"value": "",
+					"label": "自动启动"
+				},
+				{
+					"value": "http://127.0.0.1:9222",
+					"label": "本机 9222"
+				}
+			]
 		}
 	]
 }

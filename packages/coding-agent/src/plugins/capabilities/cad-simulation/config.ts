@@ -1,4 +1,4 @@
-import { z } from "@musepi/pi-coding-agent/plugin-config";
+import { pathField, z } from "@musepi/pi-coding-agent/plugin-config";
 
 /**
  * Declared config for `musepi-cad-simulation`.
@@ -17,16 +17,41 @@ export interface Config {
 }
 
 export const Config = z.object({
-	pythonPath: z
-		.string()
-		.default("")
-		.describe("Optional absolute path to a Python executable with build123d/cadquery/ezdxf. Uses PATH when empty."),
-	freecadPath: z.string().default("").describe("Optional absolute path to freecadcmd. Uses PATH when empty."),
-	openscadPath: z.string().default("").describe("Optional absolute path to openscad. Uses PATH when empty."),
-	kicadCliPath: z.string().default("").describe("Optional absolute path to kicad-cli. Uses PATH when empty."),
-	ngspicePath: z.string().default("").describe("Optional absolute path to ngspice. Uses PATH when empty."),
-	calculixPath: z.string().default("").describe("Optional absolute path to CalculiX (ccx). Uses PATH when empty."),
-	gmshPath: z.string().default("").describe("Optional absolute path to gmsh CLI. Uses PATH when empty."),
+	pythonPath: pathField(
+		z
+			.string()
+			.default("")
+			.describe(
+				"Optional absolute path to a Python executable with build123d/cadquery/ezdxf. Uses PATH when empty.",
+			),
+		{ kind: "executable", advanced: true, placeholder: "自动从 PATH 检测" },
+	),
+	freecadPath: pathField(
+		z.string().default("").describe("Optional absolute path to freecadcmd. Uses PATH when empty."),
+		{ kind: "executable", advanced: true, placeholder: "自动从 PATH 检测" },
+	),
+	openscadPath: pathField(
+		z.string().default("").describe("Optional absolute path to openscad. Uses PATH when empty."),
+		{ kind: "executable", advanced: true, placeholder: "自动从 PATH 检测" },
+	),
+	kicadCliPath: pathField(
+		z.string().default("").describe("Optional absolute path to kicad-cli. Uses PATH when empty."),
+		{ kind: "executable", advanced: true, placeholder: "自动从 PATH 检测" },
+	),
+	ngspicePath: pathField(z.string().default("").describe("Optional absolute path to ngspice. Uses PATH when empty."), {
+		kind: "executable",
+		advanced: true,
+		placeholder: "自动从 PATH 检测",
+	}),
+	calculixPath: pathField(
+		z.string().default("").describe("Optional absolute path to CalculiX (ccx). Uses PATH when empty."),
+		{ kind: "executable", advanced: true, placeholder: "自动从 PATH 检测" },
+	),
+	gmshPath: pathField(z.string().default("").describe("Optional absolute path to gmsh CLI. Uses PATH when empty."), {
+		kind: "executable",
+		advanced: true,
+		placeholder: "自动从 PATH 检测",
+	}),
 	preferCommercial: z
 		.boolean()
 		.default(true)

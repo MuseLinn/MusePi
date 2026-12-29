@@ -6,15 +6,19 @@
 			"label": "providerName",
 			"restart": "session",
 			"default": "",
-			"description": "注册名；留空使用默认名 kimi-code。"
+			"description": "注册名；留空使用默认名 kimi-code。",
+			"placeholder": "kimi-code",
+			"advanced": true
 		},
 		{
 			"key": "executable",
-			"type": "string",
+			"type": "path",
 			"label": "executable",
 			"restart": "session",
 			"default": "",
-			"description": "留空时从 PATH 查找 kimi。"
+			"description": "留空时从 PATH 查找 kimi。",
+			"placeholder": "自动从 PATH 查找 kimi",
+			"pathKind": "executable"
 		},
 		{
 			"key": "model",
@@ -22,7 +26,8 @@
 			"label": "model",
 			"restart": "session",
 			"default": "",
-			"description": "可选的 Kimi Code 原生模型标识。"
+			"description": "可选的 Kimi Code 原生模型标识。",
+			"placeholder": "留空使用默认模型"
 		},
 		{
 			"key": "env",
@@ -30,7 +35,9 @@
 			"label": "env",
 			"restart": "session",
 			"default": "",
-			"description": "可选的字符串键值 JSON 对象。"
+			"description": "可选的字符串键值 JSON 对象。",
+			"placeholder": "{\"KEY\": \"value\"}",
+			"advanced": true
 		},
 		{
 			"key": "disposeGraceMs",
@@ -40,7 +47,8 @@
 			"default": 3000,
 			"min": 0,
 			"max": 2147483647,
-			"description": "退出宽限（毫秒）"
+			"description": "退出宽限（毫秒）",
+			"advanced": true
 		}
 	]
 }

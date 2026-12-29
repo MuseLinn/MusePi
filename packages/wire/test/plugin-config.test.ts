@@ -83,6 +83,36 @@ describe("parseConfigFields", () => {
 		expect(r.errors).toEqual([]);
 		expect(r.fields[0]?.restart).toBeUndefined();
 	});
+
+	it("parses placeholder, secret, advanced, pathKind, and presets fail-soft", () => {
+		const r = parseConfigFields([
+			{
+				key: "adbPath",
+				type: "path",
+				pathKind: "executable",
+				advanced: true,
+				placeholder: "auto-detect",
+			},
+			{
+				key: "apiKey",
+				type: "string",
+				secret: true,
+				presets: [
+					{ value: "", label: "Env" },
+					{ value: "bad" }, // dropped
+				],
+			},
+			{
+				key: "badPath",
+				type: "path",
+				pathKind: "nonsense",
+			},
+		]);
+		expect(r.errors).toEqual([]);
+		expect(r.fields[0]).toMatchObject({ pathKind: "executable", advanced: true, placeholder: "auto-detect" });
+		expect(r.fields[1]).toMatchObject({ secret: true, presets: [{ value: "", label: "Env" }] });
+		expect(r.fields[2]?.pathKind).toBeUndefined();
+	});
 });
 
 describe("parsePluginExperimental", () => {

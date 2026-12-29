@@ -15,13 +15,14 @@ import {
 	verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { setLocale, type TranslationKey, t } from "@musepi/client-core";
-import { GuiSelect, Icon, Reveal } from "@musepi/client-ui-primitives";
+import { setLocale, type TranslationKey, t, tLoose } from "@musepi/client-core";
+import { GuiSelect, Icon, PresetCombobox, Reveal } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-primitives/src/client/Switch";
 import { type ReactNode, useState } from "react";
 import { restrictToYAxis } from "./dnd-axis";
 import { LadderSlider } from "./LadderSlider";
 import { sortOrderedOptions } from "./ordered-options";
+import { PathFieldInput } from "./PathFieldInput";
 import { RollingNumber } from "./RollingNumber";
 import { dispatchSettingsChanged } from "./settings-events";
 import { JsonListEditor, TextListEditor } from "./ValueLists";
@@ -61,6 +62,12 @@ export interface SchemaUi {
 	min?: number;
 	max?: number;
 	step?: number;
+	/** Optional placeholder text for free-text / path inputs. */
+	placeholder?: string;
+	/** Optional semantic input hint (renders PathFieldInput for file/directory/executable). */
+	inputKind?: "file" | "directory" | "executable" | "url";
+	/** Optional quick-pick presets rendered via PresetCombobox. */
+	presets?: readonly { value: string; label: string; badge?: string }[];
 }
 
 export interface SchemaItem {
@@ -166,6 +173,65 @@ function defaultForReset(value: unknown): unknown {
 	if (Array.isArray(value)) return [...value];
 	if (value && typeof value === "object") return { ...(value as Record<string, unknown>) };
 	return value;
+}
+
+function CommittedPathField({
+	name,
+	value,
+	pathKind,
+	placeholder,
+	ariaLabel,
+	onCommit,
+}: {
+	name: string;
+	value: string;
+	pathKind: "file" | "directory" | "executable";
+	placeholder?: string;
+	ariaLabel: string;
+	onCommit(value: string): void;
+}): ReactNode {
+	const [draft, setDraft] = useState(value);
+	return (
+		<PathFieldInput
+			name={name}
+			value={draft}
+			pathKind={pathKind}
+			placeholder={placeholder}
+			ariaLabel={ariaLabel}
+			onChange={setDraft}
+			onCommit={next => {
+				if (next !== value) onCommit(next);
+			}}
+		/>
+	);
+}
+
+function CommittedPresetField({
+	value,
+	presets,
+	placeholder,
+	ariaLabel,
+	onCommit,
+}: {
+	value: string;
+	presets: readonly { value: string; label: string; badge?: string }[];
+	placeholder?: string;
+	ariaLabel: string;
+	onCommit(value: string): void;
+}): ReactNode {
+	const [draft, setDraft] = useState(value);
+	return (
+		<PresetCombobox
+			value={draft}
+			presets={presets}
+			placeholder={placeholder}
+			ariaLabel={ariaLabel}
+			onChange={setDraft}
+			onCommit={next => {
+				if (next !== value) onCommit(next);
+			}}
+		/>
+	);
 }
 
 /**
@@ -764,6 +830,31 @@ export function SchemaSettings({
 														/>
 													) : control === "record" ? (
 														<RecordInput item={item} value={value} onChange={commit} />
+													) : item.ui?.inputKind === "directory" ||
+														item.ui?.inputKind === "file" ||
+														item.ui?.inputKind === "executable" ? (
+														<CommittedPathField
+															key={`${item.key}:${String(value)}`}
+															name={item.key}
+															value={typeof value === "string" ? value : ""}
+															pathKind={item.ui.inputKind}
+															placeholder={item.ui.placeholder ? tLoose(item.ui.placeholder) : undefined}
+															ariaLabel={t(label as TranslationKey)}
+															onCommit={next => commit(item.key, next)}
+														/>
+													) : item.ui?.presets && item.ui.presets.length > 0 ? (
+														<CommittedPresetField
+															key={`${item.key}:${String(value)}`}
+															value={typeof value === "string" ? value : ""}
+															presets={item.ui.presets.map(p => ({
+																value: p.value,
+																label: tLoose(p.label),
+																...(p.badge ? { badge: tLoose(p.badge) } : {}),
+															}))}
+															placeholder={item.ui.placeholder ? tLoose(item.ui.placeholder) : undefined}
+															ariaLabel={t(label as TranslationKey)}
+															onCommit={next => commit(item.key, next)}
+														/>
 													) : (
 														<input
 															type={credential ? "password" : "text"}
@@ -771,9 +862,11 @@ export function SchemaSettings({
 															placeholder={
 																credential
 																	? t("settings.keepStoredCredentialUnless")
-																	: typeof item.default === "string"
-																		? item.default
-																		: undefined
+																	: item.ui?.placeholder
+																		? tLoose(item.ui.placeholder)
+																		: typeof item.default === "string"
+																			? item.default
+																			: undefined
 															}
 															defaultValue={credential ? "" : typeof value === "string" ? value : ""}
 															key={`${item.key}:${String(value)}`}

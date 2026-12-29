@@ -1,4 +1,4 @@
-import { z } from "@musepi/pi-coding-agent/plugin-config";
+import { fieldMeta, z } from "@musepi/pi-coding-agent/plugin-config";
 
 /**
  * The plugin's declared config (the declared config): the host validates the
@@ -18,7 +18,15 @@ export const Config = z.object({
 		.enum(["fast", "balanced", "turbo", "parakeet", "sensevoice"])
 		.default("balanced")
 		.describe("选择默认的本地语音转写模型。"),
-	"stt.language": z.string().default("").describe("留空时自动检测语言。"),
+	"stt.language": fieldMeta(z.string().default("").describe("留空时自动检测语言。"), {
+		placeholder: "留空自动检测",
+		presets: [
+			{ value: "", label: "自动检测" },
+			{ value: "zh", label: "中文" },
+			{ value: "en", label: "English" },
+			{ value: "ja", label: "日本語" },
+		],
+	}),
 	"stt.vadEndMs": z.number().default(700).describe("连续静音达到该毫秒数后结束录音。"),
 	"stt.submitTrigger": z
 		.enum(["never", "release", "release-complete", "say-submit"])

@@ -2,11 +2,14 @@
 	"fields": [
 		{
 			"key": "base",
-			"type": "string",
+			"type": "path",
 			"label": "base",
 			"restart": "session",
 			"default": "",
-			"description": "Base directory for relative root entries. Defaults to the host process cwd."
+			"description": "Base directory for relative root entries. Defaults to the host process cwd.",
+			"placeholder": "默认使用宿主工作目录",
+			"advanced": true,
+			"pathKind": "directory"
 		},
 		{
 			"key": "root",

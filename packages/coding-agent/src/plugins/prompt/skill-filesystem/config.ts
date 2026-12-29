@@ -1,4 +1,4 @@
-import { z } from "@musepi/pi-coding-agent/plugin-config";
+import { fieldMeta, z } from "@musepi/pi-coding-agent/plugin-config";
 
 /**
  * The plugin's declared config (the declared config): the host validates the
@@ -11,5 +11,8 @@ export interface Config {
 }
 
 export const Config = z.object({
-	roots: z.string().default("").describe('相对路径按会话工作目录解析，例如 ["./skills","~/.agents/skills/pack"]'),
+	roots: fieldMeta(
+		z.string().default("").describe('相对路径按会话工作目录解析，例如 ["./skills","~/.agents/skills/pack"]'),
+		{ placeholder: '["./skills", "~/.agents/skills/pack"]' },
+	),
 });
