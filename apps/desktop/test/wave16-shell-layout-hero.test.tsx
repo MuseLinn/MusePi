@@ -415,7 +415,7 @@ describe("Wave 16C.3 — Appearance Hero Preview Redesign", () => {
 		expect(geom.identity.top).toBeGreaterThanOrEqual(geom.session.top + 8);
 	});
 
-	it("suppresses seasonal snow/frost clutter inside the framed Appearance Hero preview and exposes refined pill strip", async () => {
+	it("renders seasonal touches faithfully inside the framed Appearance Hero preview and exposes refined pill strip", async () => {
 		writeSeasonalEnabled(true);
 		writeSeasonalMode("winter");
 		const host = await mountReact(<AppearanceSettingsPage showAvatars onToggleAvatars={() => {}} rpc={null} />);
@@ -426,16 +426,26 @@ describe("Wave 16C.3 — Appearance Hero Preview Redesign", () => {
 
 		const framed = host.querySelector(".gui-effect-preview--session");
 		expect(framed?.getAttribute("data-hero-framed")).toBe("true");
-		// Mini composer suppresses snow cap & corner frost to stay crisp without chip overlap.
-		expect(framed?.querySelector(".gui-composer-snow-canvas") === null).toBe(true);
-		expect(framed?.querySelector(".gui-composer-frost") === null).toBe(true);
+		// Framed preview mirrors real seasonal snow cap & corner frost when enabled.
+		expect(framed?.querySelector(".gui-composer-snow-canvas") !== null).toBe(true);
+		expect(framed?.querySelector(".gui-composer-frost") !== null).toBe(true);
 
 		const reel = host.querySelector(".gui-appearance-hero-reel");
 		expect(reel?.getAttribute("data-hero-reel")).toBe("pill-strip");
 		const tabs = host.querySelectorAll<HTMLButtonElement>('.gui-appearance-hero-scenes [role="tab"]');
 		expect(tabs.length).toBe(5);
 
-		// Unframed MockConversationPreview keeps seasonal snow available when enabled.
+		// Turning seasonal touches off clears them from the framed preview immediately.
+		await act(async () => {
+			writeSeasonalEnabled(false);
+		});
+		expect(framed?.querySelector(".gui-composer-snow-canvas") === null).toBe(true);
+		expect(framed?.querySelector(".gui-composer-frost") === null).toBe(true);
+
+		// Unframed MockConversationPreview also mirrors seasonal snow when enabled.
+		await act(async () => {
+			writeSeasonalEnabled(true);
+		});
 		const unframed = await mountReact(<MockConversationPreview showAvatars framed={false} />);
 		expect(unframed.querySelector(".gui-composer-snow-canvas") !== null).toBe(true);
 	});

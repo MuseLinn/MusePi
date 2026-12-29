@@ -141,7 +141,9 @@ describe("transcript bubble elevation & entrance motion", () => {
 		expect(css.includes('[data-theme="light"] .tr-root')).toBe(true);
 
 		// First-appearance entrance gated on [data-enter="true"]
-		expect(css.includes('.tr-vrow[data-enter="true"] .tr-row--user .tr-body')).toBe(true);
+		expect(css.includes('.tr-vrow[data-enter="true"] .tr-row--user:not([data-flight-landing="1"]) .tr-body')).toBe(
+			true,
+		);
 		expect(
 			css.includes('.tr-root[data-message-layout="bubble"] .tr-vrow[data-enter="true"] .tr-row--assistant .tr-body'),
 		).toBe(true);

@@ -107,11 +107,12 @@ describe("both tour cards share one close affordance and one motion switch", () 
 
 describe("the appearance step exposes every theme axis", () => {
 	test("the primer offers the palette axis, not just light/dark", () => {
-		// Scheme (dark/light/system) and palette (the ui-themes) are separate
+		// Scheme (dark/light/system) and palette (the theme catalog) are separate
 		// axes in the product: collapsing them left the primer unable to pick
-		// any of the 18 presets the settings page offers.
+		// any of the presets the settings page offers.
 		const tsx = read(ONBOARDING_TSX);
-		expect(tsx).toContain("UNIFIED_THEME_PRESETS");
+		expect(tsx).toContain("useThemeCatalog()");
+		expect(tsx).toContain("themeCatalog.unifiedPresets");
 		expect(tsx).toContain("setLightTheme");
 		expect(tsx).toContain("setDarkTheme");
 		expect(tsx).toContain('className="gui-obo-palette-select"');
@@ -131,9 +132,9 @@ describe("the appearance step exposes every theme axis", () => {
 		// unified list, so the trigger appends the current pick rather than
 		// showing an untranslated id.
 		const tsx = read(ONBOARDING_TSX);
-		expect(tsx).toContain("const withCurrent =");
-		expect(tsx).toContain("withCurrent(LIGHT_THEME_PRESETS, lightThemeId)");
-		expect(tsx).toContain("withCurrent(DARK_THEME_PRESETS, darkThemeId)");
+		expect(tsx).toContain("function themeSelectOptions(");
+		expect(tsx).toContain("themeSelectOptions(themeCatalog.lightPresets, lightThemeId)");
+		expect(tsx).toContain("themeSelectOptions(themeCatalog.darkPresets, darkThemeId)");
 	});
 });
 
@@ -211,7 +212,7 @@ describe("the provider preview mirrors the real list", () => {
 		expect(tsx).not.toContain("gui-obo-provider-dot");
 		expect(tsx).toContain("<ModelBrandIcon provider={row.id}");
 		expect(tsx).toContain('className="gui-obo-provider-status"');
-		expect(tsx).toContain('className="gui-obo-demo-search"');
+		expect(tsx).toContain('className="gui-obo-provider-slice-list"');
 	});
 });
 
@@ -304,15 +305,15 @@ describe("the appearance step uses the settings page's own controls", () => {
 		for (const aria of ["settings.interfaceTheme", "settings.themeMode", "settings.language"]) {
 			expect(tsx, `${aria} is not a Segmented`).toContain(`ariaLabel={t("${aria}")}`);
 		}
-		expect(tsx).toContain("TYPE_THEME_SEGMENTS");
-		expect(tsx).toContain("THEME_MODE_SEGMENTS");
+		expect(tsx).toContain("const themeSegments:");
+		expect(tsx).toContain("const themeModeSegments:");
 		expect(tsx).toContain("LANGUAGE_SEGMENTS");
 	});
 
 	test("separate mode offers one palette per scheme", () => {
 		const tsx = read(ONBOARDING_TSX);
-		expect(tsx).toContain("LIGHT_THEME_PRESETS");
-		expect(tsx).toContain("DARK_THEME_PRESETS");
+		expect(tsx).toContain("themeCatalog.lightPresets");
+		expect(tsx).toContain("themeCatalog.darkPresets");
 		expect(tsx).toContain("setLightTheme");
 		expect(tsx).toContain("setDarkTheme");
 		expect(tsx).toContain("setUnifiedTheme");

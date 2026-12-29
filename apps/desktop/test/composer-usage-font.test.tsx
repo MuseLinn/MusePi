@@ -404,6 +404,10 @@ describe("Wave-12A Stream 3: Top-left ReplyGuide outline pill clear of top fade 
 
 		try {
 			const host = mountNode(createElement(TestTranscriptWithFade));
+			// ReplyGuide coalesces its initial band measurement onto a rAF frame.
+			await act(async () => {
+				await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+			});
 			const scroller = host.querySelector<HTMLElement>(".gui-transcript")!;
 			const band = readingBand(scroller);
 			// Must clear the 56px top fade gradient (40 + 56 = 96) plus PAD (12) = 108px.

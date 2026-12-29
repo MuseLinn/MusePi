@@ -110,9 +110,13 @@ describe("marketplace detail view", () => {
 		expect(dialog === null).toBe(false);
 		expect(dialog?.textContent).toContain("Modern Web Guidance");
 		expect(dialog?.textContent).toContain("Complete browser compatibility guidance from Google Chrome.");
+		expect(dialog?.querySelector("img")?.getAttribute("src")).toBe("https://example.com/logo.png");
+
+		const skillsTab = dialog?.querySelector<HTMLButtonElement>("#gui-mp-tab-skills");
+		expect(skillsTab === null).toBe(false);
+		await act(async () => skillsTab?.click());
 		expect(dialog?.textContent).toContain("chrome-extensions");
 		expect(dialog?.textContent).toContain("Search modern Web guidance");
-		expect(dialog?.querySelector("img")?.getAttribute("src")).toBe("https://example.com/logo.png");
 
 		const toggle = dialog?.querySelector<HTMLButtonElement>('[role="switch"]');
 		expect(toggle?.getAttribute("aria-checked")).toBe("true");

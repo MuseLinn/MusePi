@@ -14,7 +14,7 @@ afterEach(async () => {
 	document.head.innerHTML = "";
 });
 
-it("keeps the focused pet inside the frame and lays out placeholder and glow correctly", async () => {
+it("hides the docked pet in focus mode so the editor claims the top area and frame clips glow", async () => {
 	const sheet = document.createElement("style");
 	sheet.textContent = [
 		readFileSync(resolve(import.meta.dir, "../src/styles/gui-composer.css"), "utf8"),
@@ -48,16 +48,14 @@ it("keeps the focused pet inside the frame and lays out placeholder and glow cor
 	const stack = host.querySelector<HTMLElement>(".gui-ta-stack");
 	const textarea = host.querySelector<HTMLElement>("textarea");
 	expect(pet === null).toBe(false);
-	expect(getComputedStyle(pet!).top).toBe("6px");
-	expect(getComputedStyle(pet!).bottom).toBe("auto");
-	expect(pet!.getBoundingClientRect().height).toBeLessThanOrEqual(64);
-	expect(getComputedStyle(stack!).marginTop).toBe("64px");
+	// Pets are hidden in focus mode so the editor claims the full top area
+	// without reserving a 64px band for the companion stage.
+	expect(getComputedStyle(pet!).display).toBe("none");
+	expect(getComputedStyle(stack!).marginTop).not.toBe("64px");
 	expect(getComputedStyle(stack!).alignSelf).toBe("stretch");
 	expect(getComputedStyle(textarea!).boxSizing).toBe("border-box");
-	// The focused (spotlight) frame clips its glow and the pet to the card. The
-	// pet is positioned inside the 64px head band, so clipping is containment,
-	// not a pet that escapes the rounded frame. W551's docked-perch overflow
-	// override is scoped off in focus mode (W567).
+	// The focused (spotlight) frame clips its glow to the rounded card;
+	// W551's docked-perch overflow override is scoped off in focus mode (W567).
 	expect(getComputedStyle(host.querySelector<HTMLElement>(".gui-composer-frame")!).overflow).toBe("hidden");
 	expect(host.querySelector(".gui-spotlight-glow") === null).toBe(false);
 });
@@ -96,8 +94,8 @@ it("lets only the docked non-focused companion perch above the frame and keeps f
 	const dockedPet = docked.querySelector<HTMLElement>(".gui-composer-pet")!;
 	expect(getComputedStyle(dockedPet).bottom).toBe("calc(100% - 2px)");
 
-	// The welcome focus mode moves the pet into the head band too; its frame
-	// must clip again despite carrying data-pet.
+	// The welcome focus mode hides the pet too; its frame must clip again
+	// despite carrying data-pet.
 	const welcome = document.createElement("div");
 	welcome.className = "gui-welcome";
 	welcome.dataset.focused = "true";
@@ -122,6 +120,5 @@ it("lets only the docked non-focused companion perch above the frame and keeps f
 	);
 	const welcomeFrame = welcome.querySelector<HTMLElement>(".gui-composer-frame")!;
 	expect(getComputedStyle(welcomeFrame).overflow).toBe("hidden");
-	expect(getComputedStyle(welcome.querySelector<HTMLElement>(".gui-composer-pet")!).top).toBe("6px");
-	expect(getComputedStyle(welcome.querySelector<HTMLElement>(".gui-composer-pet")!).bottom).toBe("auto");
+	expect(getComputedStyle(welcome.querySelector<HTMLElement>(".gui-composer-pet")!).display).toBe("none");
 });

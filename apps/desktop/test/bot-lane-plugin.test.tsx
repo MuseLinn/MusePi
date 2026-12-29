@@ -3783,9 +3783,11 @@ describe("multi-host bot aggregation", () => {
 		expect(openedLocal).toEqual([]);
 
 		// Context menu on a remote bot routes pin to its own host RPC and omits local-only actions.
-		remoteRow!.dispatchEvent(
-			new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }),
-		);
+		await act(async () => {
+			remoteRow!.dispatchEvent(
+				new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }),
+			);
+		});
 		await flush(4);
 		expect(document.querySelector("[data-bot-action='menu-settings']") === null).toBe(true);
 		expect(document.querySelector("[data-bot-action='menu-move-new-section']") === null).toBe(true);
@@ -3841,9 +3843,11 @@ describe("multi-host bot aggregation", () => {
 		await flush(6);
 		const localRow = container.querySelector<HTMLElement>("[data-bot-id='local-bot']");
 		expect(localRow !== null).toBe(true);
-		localRow!.dispatchEvent(
-			new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }),
-		);
+		await act(async () => {
+			localRow!.dispatchEvent(
+				new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }),
+			);
+		});
 		await flush(4);
 		const moveBtn = document.querySelector<HTMLElement>(
 			"[data-bot-action='menu-migrate'][data-bot-migrate-target='wsl-1']",

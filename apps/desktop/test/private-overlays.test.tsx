@@ -109,7 +109,7 @@ describe("private desktop overlays", () => {
 		expect(document.activeElement === opener).toBe(true);
 	});
 
-	test("only the top SketchPad handles Escape", () => {
+	test("only the top SketchPad handles Escape", async () => {
 		const closed: string[] = [];
 		mount(
 			<>
@@ -117,6 +117,14 @@ describe("private desktop overlays", () => {
 				<SketchPad onDone={() => {}} onClose={() => closed.push("top")} />
 			</>,
 		);
+
+		// SketchPad lazy-loads SketchPadImpl behind Suspense; wait for both modals to mount.
+		await act(async () => {
+			for (let i = 0; i < 100 && document.querySelectorAll(".gui-sketch-veil").length < 2; i += 1) {
+				await Bun.sleep(10);
+			}
+		});
+		expect(document.querySelectorAll(".gui-sketch-veil").length).toBe(2);
 
 		act(() => {
 			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));

@@ -38,7 +38,15 @@ describe("global dictation target routing", () => {
 		const win = { webContents, isDestroyed: () => false };
 		let focusedWindow: unknown = win;
 		dictation.BrowserWindow = class FakeBrowserWindow {
-			webContents = { id: 99, send: () => {}, on: () => {}, isDestroyed: () => false, isLoading: () => false };
+			webContents = {
+				id: 99,
+				send: () => {},
+				on: () => {},
+				isDestroyed: () => false,
+				isLoading: () => false,
+				setBackgroundThrottling: () => {},
+			};
+			on(): void {}
 			isDestroyed(): boolean {
 				return false;
 			}

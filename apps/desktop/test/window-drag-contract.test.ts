@@ -53,6 +53,7 @@ const CASCADE = [
 	"gui-pet.css",
 	"gui-board.css",
 	"gui-widgets.css",
+	"gui-pin.css",
 	"gui-misc.css",
 	"gui-side-panel.css",
 	OWNER_STYLE,
@@ -212,6 +213,7 @@ const navMarkup = (): string => {
 	return renderToStaticMarkup(
 		React.createElement(SettingsNav, {
 			extTabs: [],
+			contributionsKnown: false,
 			activeSection: "general",
 			onSelect: () => {},
 			onBack: () => {},

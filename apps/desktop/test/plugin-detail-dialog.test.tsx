@@ -44,9 +44,18 @@ async function renderDialog(
 	};
 }
 
+async function openComponentsTab(): Promise<void> {
+	const tab = document.querySelector<HTMLButtonElement>("#gui-ext-tab-components");
+	expect(tab !== null).toBe(true);
+	await act(async () => {
+		tab?.click();
+	});
+}
+
 describe("PluginDetailDialog component effective state", () => {
 	it("keeps a component selection visible but inactive while its parent is disabled", async () => {
 		const { cleanup } = await renderDialog("disabled");
+		await openComponentsTab();
 		const row = document.querySelector(".gui-plugin-component-row");
 		const toggle = row?.querySelector('[role="switch"]');
 
@@ -58,6 +67,7 @@ describe("PluginDetailDialog component effective state", () => {
 
 	it("allows independent component toggles while the parent is active", async () => {
 		const { cleanup } = await renderDialog("active");
+		await openComponentsTab();
 		const toggle = document.querySelector(".gui-plugin-component-row [role='switch']");
 
 		expect(toggle?.getAttribute("aria-checked")).toBe("true");
@@ -67,6 +77,7 @@ describe("PluginDetailDialog component effective state", () => {
 
 	it("keeps the component list and switches without the redundant description", async () => {
 		const { cleanup } = await renderDialog("active", { experimental: true });
+		await openComponentsTab();
 		expect(document.querySelector(".gui-plugin-components") === null).toBe(false);
 		expect(document.querySelector(".gui-plugin-component-row [role='switch']") === null).toBe(false);
 		expect(document.querySelector(".gui-plugin-config-desc") === null).toBe(true);

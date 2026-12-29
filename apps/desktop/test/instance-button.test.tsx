@@ -2,6 +2,7 @@ import "./happy-dom-shim"; // MUST be first: component module graphs touch DOM g
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { setLocale, t } from "@musepi/client-core";
 import type { RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
+import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { InstanceButton } from "@musepi/client-ui-connection/src/client/InstanceButton";
 import { InstanceManagerDialog } from "@musepi/client-ui-connection/src/client/InstanceManagerDialog";
 import { GuiHeader } from "@musepi/client-ui-layout/src/client/GuiHeader";
@@ -433,6 +434,7 @@ describe("the pill in the header", () => {
 	test("leads the session title row and toggles its menu", async () => {
 		const calls = makeCalls();
 		const rpc = makeRpc(calls);
+		const store = new GuiSessionStore("s1", { entries: [], cursor: 0 }, "/workspace");
 		const host = document.createElement("div");
 		document.body.appendChild(host);
 		const root = createRoot(host);
@@ -440,7 +442,7 @@ describe("the pill in the header", () => {
 		await act(async () => {
 			root.render(
 				<GuiHeader
-					store={null}
+					store={store}
 					rpc={rpc}
 					sideCollapsed={false}
 					onNewSession={() => {}}
@@ -476,8 +478,8 @@ describe("the pill in the header", () => {
 		// The pill seats in the fixed leading cluster (hamburger row), over
 		// the shared 48px band — not in the chat column's flow.
 		expect(host.querySelector(".gui-header-menu")?.contains(pill)).toBe(true);
-		// The pill precedes the session switcher in the header row.
-		const title = host.querySelector<HTMLButtonElement>('[data-header-trigger="switcher"]');
+		// The pill precedes the session breadcrumb in the header row.
+		const title = host.querySelector<HTMLElement>('[data-header-breadcrumb="true"]');
 		expect(title === null).toBe(false);
 		expect(pill && title && (pill.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(
 			true,

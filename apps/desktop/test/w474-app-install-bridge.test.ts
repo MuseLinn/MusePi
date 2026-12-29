@@ -156,7 +156,9 @@ describe("W474 wiring", () => {
 		expect(envSource).toContain("appInstall?:");
 		expect(envSource).toContain("appWindowPayload?(): Promise<unknown>");
 		const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-		expect(pkg.scripts["build:bundle"]).toContain("./app-window.html");
+		expect(pkg.scripts["build:bundle"]).toBe("bun scripts/build-bundle.ts");
+		const buildBundle = readFileSync(new URL("../scripts/build-bundle.ts", import.meta.url), "utf8");
+		expect(buildBundle).toContain('"./app-window.html"');
 		const runner = readFileSync(new URL("../scripts/desktop-run.mjs", import.meta.url), "utf8");
 		expect(runner).toContain('"app-window.html"');
 		const windowMain = readFileSync(new URL("../src/app-window-main.tsx", import.meta.url), "utf8");
