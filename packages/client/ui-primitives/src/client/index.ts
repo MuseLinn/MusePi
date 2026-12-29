@@ -17,6 +17,7 @@ export * from "./MenuPopup";
 export * from "./oc-icons";
 export * from "./PresetCombobox";
 export * from "./Reveal";
+export * from "./ScrollEdgeBlur";
 export * from "./SearchField";
 export * from "./SlidingIndicator";
 export * from "./StackedMeter";

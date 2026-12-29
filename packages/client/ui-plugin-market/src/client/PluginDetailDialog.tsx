@@ -4,8 +4,7 @@ import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import type { ExtensionItem } from "@musepi/client-core/src/lib/slot-registry";
 import { VoiceInputDevicePicker } from "@musepi/client-ui-composer/src/composer/VoiceInputDevicePicker";
 import { kindGlyph, PluginIcon } from "@musepi/client-ui-plugin-market/src/client/PluginIcon";
-import { DialogFrame, HeightMorph, Icon } from "@musepi/client-ui-primitives";
-import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
+import { DialogFrame, HeightMorph, Icon, ScrollEdgeBlur } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import {
 	hiddenTiersFromComponents,

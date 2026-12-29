@@ -86,7 +86,7 @@ The default UI is itself a contribution to the slot, not a hardcoded copy beside
 | `@musepi/client-ui-settings` | settings extension, section and item slots | contract landed |
 | `@musepi/client-ui-sidebar` | sidebar-panel slots | contract landed |
 | `@musepi/client-locale` | typed dictionaries, locale preference, compile-time en parity | landed |
-| `@musepi/client-ui-primitives` | Shared controls & motion kit: `Button`, `Card`, `Checkbox`, `Switch`, `GuiSelect`, `PresetCombobox`, `SearchField`, `DialogFrame`, `MenuPopup`, `Disclosure`, `Reveal` (`useCollapse`), `FoldRegion`, `HeightMorph`, `SlidingIndicator`, `IconSwap`, `StateIcon`, `StatTile`, `StackedMeter`, `InspectorCard`, `FadeScroll`, `SplitterGrip`, `LiquidPrismGauge`, `ChannelBrandIcon`, `useFlipList`, `useFloatingMenu`, and scroll-edge feathering (`useScrollShadow` / `useDeepScrollShadow`) | landed |
+| `@musepi/client-ui-primitives` | Shared controls & motion kit: `Button`, `Card`, `Checkbox`, `Switch`, `GuiSelect`, `PresetCombobox`, `SearchField`, `DialogFrame`, `MenuPopup`, `Disclosure`, `Reveal` (`useCollapse`), `FoldRegion`, `HeightMorph`, `SlidingIndicator`, `ScrollEdgeBlur`, `IconSwap`, `StateIcon`, `StatTile`, `StackedMeter`, `InspectorCard`, `FadeScroll`, `SplitterGrip`, `LiquidPrismGauge`, `ChannelBrandIcon`, `useFlipList`, `useFloatingMenu`, and scroll-edge feathering (`useScrollShadow` / `useDeepScrollShadow`) | landed |
 | `@musepi/client-ui-charts` | zero-dependency responsive charts | landed |
 | `@musepi/client-ui-status` | `StatusText` and its cross-fade stylesheet | landed |
 | `@musepi/client-ui-plugin-market` | `MarketplaceGrid`, `MarketplaceCard`, `MarketplaceVersionChoice`, entry types and market preferences | landed |
@@ -103,6 +103,7 @@ The default UI is itself a contribution to the slot, not a hardcoded copy beside
 | Single-select vertical rail wash (sidebar, settings nav, palette) | `useSlidingThumb` | `@musepi/client-core` | Shared `.gui-slide-thumb` wash tracking `[data-active]` rows across scroll |
 | Variable-width horizontal tabs / pill bar indicator | `SlidingIndicator` | `@musepi/client-ui-primitives` | Self-contained GPU-composited pill/underline with rAF-coalesced `ResizeObserver` |
 | Reordered list rows vs stacked notification deck | `useFlipList` / `useDeckFlip` | `ui-primitives` / `client-core` | Batched read/write GPU-only FLIP; `useDeckFlip` handles in-flow ↔ absolute deck slots |
+| Progressive scroll-edge blur with zero color seam | `ScrollEdgeBlur` (`progressive`) | `@musepi/client-ui-primitives` | 5 self-masked blur layers (`1–14px`) inside an unmasked wrapper with zero tint wash; tune `--edge-blur-solid` / `--edge-blur-tail` |
 
 **Naming.** `client-ui-plugin-market` is dsh's `ui-plugin-market` and holds the plugin catalog grid; the peer binding (`MarketplacePanel` → `SessionClient`) stays in `client-core` as the host adapter. `client-ui-charts` holds the app's own charts (settings → usage). Model-authored ```ui answer blocks belong to a separate `client-ui-answer-blocks` package: the block catalog's `BarChart`/`LineChart` are model-visible block types, not these React components. A settings usage page, if extracted, is `client-ui-usage`, not a Cordis plugin.
 

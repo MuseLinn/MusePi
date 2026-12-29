@@ -467,11 +467,12 @@ html.gui-glass-adaptive {
  *     <ScrollEdgeBlur edge="top" /> <ScrollEdgeBlur edge="end" />
  *   </div>
  *
- * The ramp lives on the BAND, never on a `backdrop-filter` layer: masking a
- * filtered element makes Chromium skip the backdrop sampling entirely and
- * paint only the tint (measured — same layer, blur with no mask, sharp with
- * one). Masking the parent fades the already-blurred stack, so the three
- * strengths (6 / 14 / 22px) blend into one continuous edge. */
+ * The base `.gui-edge-blur` uses a single band mask (`.gui-edge-blur--top` /
+ * `--end`); multi-layer progressive blur lives in `@musepi/client-ui-primitives`
+ * (`ScrollEdgeBlur.css`), which keeps the wrapper unmasked and pairs
+ * `backdrop-filter` + `mask-image` per layer with zero tint wash so
+ * Chromium 145+ / Electron 45+ actually blurs scrolled content with zero color
+ * seam against translucent card surfaces. */
 /* The frame is the band's containing block. `.gui-edge-blur` is absolutely
  * positioned with `inset-inline: 0`, so an unpositioned frame lets the band
  * size to the nearest positioned ancestor (the sidebar card or app shell) and

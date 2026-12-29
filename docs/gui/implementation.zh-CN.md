@@ -369,7 +369,7 @@ daemon RPC:
 
 ### 滚动边缘 progressive blur（2026-11-10）
 
-- **渐进模糊只用于有外框的场景；通用滚动区走羽化（2026-11-11）。** `ScrollEdgeBlur`（`components/ScrollEdgeBlur.tsx`）只服务会话列表（`.gui-scroll-frame`）与能力中心（`overlay`，顶部带落在实测工具行下方）。带子必须是滚动体的**兄弟节点**，不能做 sticky 子节点：sticky 带贴的是滚动体的 padding 边，绝对定位图层又止于内容盒，带内边距的面板会出现标题下方一条清晰窄带、以及贴着侧边空白的垂直硬缝。渐变遮罩要加在**带子整体**上：给 `backdrop-filter` 元素加 mask 会让 Chromium 跳过背景采样、只剩 tint（实测：同一图层无 mask 有模糊，有 mask 变清晰）；遮住父级则是把已经模糊好的 6/14/22px 叠层一起淡出，得到连续边缘。通用滚动区（`FadeScroll`、设置内容/导航、模型列表）继续用 mask 羽化：它在整个滚动口宽度上淡出内容，和侧边空白之间保持柔和。横向 tab 条与代码行仍用 mask——32px 高的窄条上做模糊会把标签糊掉。
+- **渐进模糊只用于有外框的场景，且保持零 tint 无色差；通用滚动区走羽化（2026-11-11，2026-12-29 更新）。** `ScrollEdgeBlur`（`@musepi/client-ui-primitives`，`ScrollEdgeBlur.css`）服务有外框的滚动区（`.gui-scroll-frame`）与能力中心 `overlay` 带。带子保持为滚动体的**兄弟节点**，避免贴住内边距边产生硬缝。在 Chromium 145+ / Electron 45+ 中，父级 `mask-image` 会创建 Backdrop Root 并抑制子级 `backdrop-filter`（实测只剩 tint、文字锐利）。因此 `progressive` 模式保持外层无 mask，由 5 层各自携带 `backdrop-filter` + `mask-image` 的渐变层（`1 → 2.5 → 5 → 9 → 14px`）叠加实现连续模糊，同时 `.gui-edge-blur-tint` 保持 `background-image: none`，避免半透明 `--glass-card-bg` 二次 alpha 叠加与上方标题区产生色差（`ΔRGB = 0`）；范围通过 `--edge-blur-solid` 与 `--edge-blur-tail` 调节。通用滚动区（`FadeScroll`、设置内容/导航、模型列表）继续用 mask 羽化；横向 tab 条与代码行仍用 mask。
 - **已实测：放在滚动容器里完全可行（2026-11-10）。** 并排对照页（sticky 带在容器内 vs 带在容器外，同为 12px 模糊）两边模糊一致。此前"滚动容器内部的 backdrop-filter 采样不到内容、只画得出 tint"的结论，实际是带子的遮罩斜坡太陡、高度又几乎盖不到文字，与放置位置无关。不要因为这个理由再加包装容器。
 
 ### 浮层滚轮归属（2026-11-10）

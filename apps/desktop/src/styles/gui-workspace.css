@@ -5258,124 +5258,13 @@
 	scroll-padding-top: calc(var(--cap-toolbar-h, 56px) + 8px);
 }
 
-/* Capability scroll edges use the shared `.gui-edge-blur` primitive
- * (gui-base.css). The top band tracks the live sticky toolbar height via
- * `--cap-blur-solid` and clears the parent mask so each self-masked layer
- * actually samples live scrolling pixels in Chromium 145+ / Electron 45+. */
+/* Capability scroll edges bind `--edge-blur-solid` to the live sticky toolbar
+ * height; progressive blur layers and the zero-tint color-continuity contract
+ * live in `@musepi/client-ui-primitives`'s `ScrollEdgeBlur.css`. */
 .gui-capability-scroll .gui-edge-blur--top {
-	--cap-blur-tail: 44px;
-	--edge-blur-size: calc(var(--cap-blur-solid, 0px) + var(--cap-blur-tail));
+	--edge-blur-solid: var(--cap-blur-solid, 0px);
+	--edge-blur-tail: 44px;
 	top: 0;
-	height: var(--edge-blur-size);
-	-webkit-mask-image: none;
-	mask-image: none;
-}
-
-.gui-capability-scroll .gui-edge-blur--top.gui-edge-blur--progressive .gui-edge-blur-layer {
-	inset: 0;
-	height: auto;
-}
-
-.gui-capability-scroll .gui-edge-blur--top.gui-edge-blur--progressive .gui-edge-blur-layer--p1 {
-	backdrop-filter: blur(1px);
-	-webkit-backdrop-filter: blur(1px);
-	-webkit-mask-image: linear-gradient(
-		to bottom,
-		rgb(0 0 0 / 1) 0,
-		rgb(0 0 0 / 1) calc(var(--cap-blur-solid, 0px) + 28px),
-		transparent 100%
-	);
-	mask-image: linear-gradient(
-		to bottom,
-		rgb(0 0 0 / 1) 0,
-		rgb(0 0 0 / 1) calc(var(--cap-blur-solid, 0px) + 28px),
-		transparent 100%
-	);
-}
-
-.gui-capability-scroll .gui-edge-blur--top.gui-edge-blur--progressive .gui-edge-blur-layer--p2 {
-	backdrop-filter: blur(2.5px);
-	-webkit-backdrop-filter: blur(2.5px);
-	-webkit-mask-image: linear-gradient(
-		to bottom,
-		rgb(0 0 0 / 1) 0,
-		rgb(0 0 0 / 1) calc(var(--cap-blur-solid, 0px) + 16px),
-		transparent calc(var(--cap-blur-solid, 0px) + 36px)
-	);
-	mask-image: linear-gradient(
-		to bottom,
-		rgb(0 0 0 / 1) 0,
-		rgb(0 0 0 / 1) calc(var(--cap-blur-solid, 0px) + 16px),
-		transparent calc(var(--cap-blur-solid, 0px) + 36px)
-	);
-}
-
-.gui-capability-scroll .gui-edge-blur--top.gui-edge-blur--progressive .gui-edge-blur-layer--p3 {
-	backdrop-filter: blur(5px);
-	-webkit-backdrop-filter: blur(5px);
-	-webkit-mask-image: linear-gradient(
-		to bottom,
-		rgb(0 0 0 / 1) 0,
-		rgb(0 0 0 / 1) calc(var(--cap-blur-solid, 0px) + 6px),
-		transparent calc(var(--cap-blur-solid, 0px) + 26px)
-	);
-	mask-image: linear-gradient(
-		to bottom,
-		rgb(0 0 0 / 1) 0,
-		rgb(0 0 0 / 1) calc(var(--cap-blur-solid, 0px) + 6px),
-		transparent calc(var(--cap-blur-solid, 0px) + 26px)
-	);
-}
-
-.gui-capability-scroll .gui-edge-blur--top.gui-edge-blur--progressive .gui-edge-blur-layer--p4 {
-	backdrop-filter: blur(9px);
-	-webkit-backdrop-filter: blur(9px);
-	-webkit-mask-image: linear-gradient(
-		to bottom,
-		rgb(0 0 0 / 1) 0,
-		rgb(0 0 0 / 1) max(0px, calc(var(--cap-blur-solid, 0px) - 2px)),
-		transparent calc(var(--cap-blur-solid, 0px) + 16px)
-	);
-	mask-image: linear-gradient(
-		to bottom,
-		rgb(0 0 0 / 1) 0,
-		rgb(0 0 0 / 1) max(0px, calc(var(--cap-blur-solid, 0px) - 2px)),
-		transparent calc(var(--cap-blur-solid, 0px) + 16px)
-	);
-}
-
-.gui-capability-scroll .gui-edge-blur--top.gui-edge-blur--progressive .gui-edge-blur-layer--p5 {
-	backdrop-filter: blur(14px);
-	-webkit-backdrop-filter: blur(14px);
-	-webkit-mask-image: linear-gradient(
-		to bottom,
-		rgb(0 0 0 / 1) 0,
-		rgb(0 0 0 / 1) max(0px, calc(var(--cap-blur-solid, 0px) - 10px)),
-		transparent calc(var(--cap-blur-solid, 0px) + 6px)
-	);
-	mask-image: linear-gradient(
-		to bottom,
-		rgb(0 0 0 / 1) 0,
-		rgb(0 0 0 / 1) max(0px, calc(var(--cap-blur-solid, 0px) - 10px)),
-		transparent calc(var(--cap-blur-solid, 0px) + 6px)
-	);
-}
-
-body.gui-resizing .gui-capability-scroll .gui-edge-blur-layer,
-body.gui-window-resizing .gui-capability-scroll .gui-edge-blur-layer {
-	backdrop-filter: none;
-	-webkit-backdrop-filter: none;
-}
-
-.gui-capability-scroll .gui-edge-blur--top .gui-edge-blur-tint {
-	background-image: linear-gradient(
-		to bottom,
-		color-mix(in oklab, var(--glass-card-bg) 90%, transparent) 0,
-		color-mix(in oklab, var(--glass-card-bg) 72%, transparent) max(0px, calc(var(--cap-blur-solid, 0px) - 4px)),
-		color-mix(in oklab, var(--glass-card-bg) 34%, transparent) calc(var(--cap-blur-solid, 0px) + 14px),
-		color-mix(in oklab, var(--glass-card-bg) 8%, transparent) calc(var(--cap-blur-solid, 0px) + 30px),
-		transparent 100%
-	);
 }
 
 .gui-capability-scroll[data-edge-start] .gui-edge-blur--top {

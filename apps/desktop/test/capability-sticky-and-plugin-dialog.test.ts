@@ -5,6 +5,10 @@ import puppeteer, { type Browser, type Page } from "puppeteer-core";
 import { ensureChromiumExecutable } from "../../../packages/coding-agent/src/tools/browser/launch";
 
 const BASE_CSS = fs.readFileSync(path.resolve(import.meta.dir, "../src/styles/gui-base.css"), "utf8");
+const SCROLL_EDGE_BLUR_CSS = fs.readFileSync(
+	path.resolve(import.meta.dir, "../../../packages/client/ui-primitives/src/client/ScrollEdgeBlur.css"),
+	"utf8",
+);
 const WORKSPACE_CSS = fs.readFileSync(path.resolve(import.meta.dir, "../src/styles/gui-workspace.css"), "utf8");
 const COMPOSER_CSS = fs.readFileSync(path.resolve(import.meta.dir, "../src/styles/gui-composer.css"), "utf8");
 const SETTINGS_CSS = fs.readFileSync(path.resolve(import.meta.dir, "../src/styles/gui-settings.css"), "utf8");
@@ -41,9 +45,10 @@ describe("capability sticky toolbar and plugin dialog geometry", () => {
 					--color-accent: #8b3a62;
 				}
 				${BASE_CSS}
+				${SCROLL_EDGE_BLUR_CSS}
 				${WORKSPACE_CSS}
-				body { margin: 0; background: var(--glass-card-bg); }
-				.host { width: 900px; height: 480px; display: flex; flex-direction: column; }
+				body { margin: 0; background: #e8e2d5; }
+				.host { width: 900px; height: 480px; display: flex; flex-direction: column; background: rgba(255, 253, 248, 0.65); }
 				.row { height: 64px; margin-bottom: 8px; background: rgba(0,0,0,0.06); }
 			</style>
 			<div class="host gui-capability-page">
@@ -102,6 +107,7 @@ describe("capability sticky toolbar and plugin dialog geometry", () => {
 				toolbarTop: toolbar.getBoundingClientRect().top,
 				blurDisplay: getComputedStyle(blur).display,
 				blurMaskImage: getComputedStyle(blur).maskImage,
+				tintBgImage: getComputedStyle(blur.querySelector<HTMLElement>(".gui-edge-blur-tint")!).backgroundImage,
 				progressiveLayerCount: blur.querySelectorAll(".gui-edge-blur-layer").length,
 				blurZ: Number(getComputedStyle(blur).zIndex),
 				toolbarZ: Number(getComputedStyle(toolbar).zIndex),
@@ -121,15 +127,34 @@ describe("capability sticky toolbar and plugin dialog geometry", () => {
 		});
 		const withoutBlur = await page.screenshot({ clip: { x: 0, y: 0, width: 900, height: 110 } });
 
+		// Verify zero tint wash: over empty translucent card background, hiding
+		// the entire progressive band must yield byte-for-byte identical pixels (ΔRGB = 0).
+		await page.evaluate(() => {
+			const body = document.querySelector<HTMLElement>("#body")!;
+			const pane = body.querySelector<HTMLElement>(".gui-ext-plugins")!;
+			for (const row of pane.querySelectorAll<HTMLElement>(".row")) row.style.visibility = "hidden";
+			for (const el of document.querySelectorAll<HTMLElement>("#top-blur .gui-edge-blur-layer")) {
+				el.style.display = "";
+			}
+			document.querySelector<HTMLElement>("#top-blur")!.style.display = "block";
+		});
+		const emptyWithBand = await page.screenshot({ clip: { x: 0, y: 0, width: 900, height: 110 } });
+		await page.evaluate(() => {
+			document.querySelector<HTMLElement>("#top-blur")!.style.display = "none";
+		});
+		const emptyWithoutBand = await page.screenshot({ clip: { x: 0, y: 0, width: 900, height: 110 } });
+
 		expect(Math.abs(scrolled.toolbarTop - atTop.toolbarTop)).toBeLessThanOrEqual(0.5);
 		expect(atTop.backdropFilter).toBe("none");
 		expect(scrolled.blurDisplay).toBe("block");
 		expect(scrolled.blurMaskImage).toBe("none");
+		expect(scrolled.tintBgImage).toBe("none");
 		expect(scrolled.progressiveLayerCount).toBe(5);
 		expect(scrolled.blurZ).toBeLessThan(scrolled.toolbarZ);
 		expect(scrolled.scrollWidth).toBeLessThanOrEqual(scrolled.clientWidth + 1);
 		expect(parseFloat(scrolled.bodyScrollPaddingTop)).toBeGreaterThanOrEqual(atTop.toolbarHeight);
 		expect(Buffer.compare(withBlur, withoutBlur)).not.toBe(0);
+		expect(Buffer.compare(emptyWithBand, emptyWithoutBand)).toBe(0);
 	});
 
 	it("keeps plugin dialog flex morph chain bounded with zero horizontal overflow", async () => {

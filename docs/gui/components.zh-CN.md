@@ -85,7 +85,7 @@ scope:
 | `@musepi/client-ui-settings` | settings extension、section 与 item 插槽 | 契约已落地 |
 | `@musepi/client-ui-sidebar` | sidebar-panel 插槽 | 契约已落地 |
 | `@musepi/client-locale` | 类型化词表、locale 偏好、编译期 en parity | 已落地 |
-| `@musepi/client-ui-primitives` | 共享控件与动效套件：`Button`、`Card`、`Checkbox`、`Switch`、`GuiSelect`、`PresetCombobox`、`SearchField`、`DialogFrame`、`MenuPopup`、`Disclosure`、`Reveal`（含 `useCollapse`）、`FoldRegion`、`HeightMorph`、`SlidingIndicator`、`IconSwap`、`StateIcon`、`StatTile`、`StackedMeter`、`InspectorCard`、`FadeScroll`、`SplitterGrip`、`LiquidPrismGauge`、`ChannelBrandIcon`、`useFlipList`、`useFloatingMenu` 与滚动边缘羽化（`useScrollShadow` / `useDeepScrollShadow`） | 已落地 |
+| `@musepi/client-ui-primitives` | 共享控件与动效套件：`Button`、`Card`、`Checkbox`、`Switch`、`GuiSelect`、`PresetCombobox`、`SearchField`、`DialogFrame`、`MenuPopup`、`Disclosure`、`Reveal`（含 `useCollapse`）、`FoldRegion`、`HeightMorph`、`SlidingIndicator`、`ScrollEdgeBlur`、`IconSwap`、`StateIcon`、`StatTile`、`StackedMeter`、`InspectorCard`、`FadeScroll`、`SplitterGrip`、`LiquidPrismGauge`、`ChannelBrandIcon`、`useFlipList`、`useFloatingMenu` 与滚动边缘羽化（`useScrollShadow` / `useDeepScrollShadow`） | 已落地 |
 | `@musepi/client-ui-charts` | 零依赖响应式图表 | 已落地 |
 | `@musepi/client-ui-status` | `StatusText` 与交叉淡化样式 | 已落地 |
 | `@musepi/client-ui-plugin-market` | `MarketplaceGrid`、`MarketplaceCard`、`MarketplaceVersionChoice`、条目类型与市场偏好 | 已落地 |
@@ -102,6 +102,7 @@ scope:
 | 纵向单选轨滑动洗色（侧栏、设置导航、命令面板） | `useSlidingThumb` | `@musepi/client-core` | 共享 `.gui-slide-thumb`，随滚动跟踪 `[data-active]` 项 |
 | 变宽横向 Tab / 胶囊条指示器 | `SlidingIndicator` | `@musepi/client-ui-primitives` | 自包含 GPU 合成药丸/下划线，内置 rAF 合并的 `ResizeObserver` |
 | 列表重排 vs 堆叠通知卡片 | `useFlipList` / `useDeckFlip` | `ui-primitives` / `client-core` | 读写分批的纯 GPU FLIP；`useDeckFlip` 专门处理流式 ↔ 绝对定位卡堆切换 |
+| 无色差渐进滚动边缘模糊 | `ScrollEdgeBlur`（`progressive`） | `@musepi/client-ui-primitives` | 无 mask 外层 + 5 层自遮罩渐变模糊（`1–14px`）+ 零 tint 叠加；通过 `--edge-blur-solid` / `--edge-blur-tail` 调范围 |
 
 **命名。** `client-ui-plugin-market` 对应 dsh 的 `ui-plugin-market`，持有插件目录网格；peer 绑定（`MarketplacePanel` → `SessionClient`）留在 `client-core` 作为宿主适配器。`client-ui-charts` 是软件自己的图表（设置 → 用量）。模型写的 ```ui 回答块属于独立的 `client-ui-answer-blocks` 包：块目录里的 `BarChart`/`LineChart` 是模型可见的块类型，不是这些 React 组件。若把设置里的用量页抽出来，它是 `client-ui-usage`，不是 Cordis 插件。
 

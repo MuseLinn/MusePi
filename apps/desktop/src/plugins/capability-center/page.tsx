@@ -22,7 +22,7 @@ import {
 	type PluginPackageEntry as PluginEntry,
 	UnifiedPluginsView,
 } from "@musepi/client-ui-plugin-market/src/client/UnifiedPluginsView";
-import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
+import { ScrollEdgeBlur } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
