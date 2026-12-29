@@ -308,6 +308,13 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { BotDmOverlay } from "./BotDmOverlay";
+import {
+	type ComposerMorphSnapshot,
+	cancelActiveComposerMorph,
+	captureComposerMorphSnapshot,
+	captureWelcomeExitChrome,
+	playComposerBidirectionalMorph,
+} from "./composer-morph";
 import { useVoiceCall } from "./use-voice-call";
 
 type HeroComposerProps = ComponentProps<typeof HeroComposer>;
@@ -1485,32 +1492,28 @@ export function ChatView({
 	// resolved, so a store is already here — showing the welcome scene
 	// first (even briefly) would flash an empty chat before the session
 	// fades in. Fresh mounts with no store (app start) start on welcome.
-	const [showWelcome, setShowWelcome] = useState(() => !store);
-	const [welcomeLeaving, setWelcomeLeaving] = useState(false);
-	const [showChat, setShowChat] = useState(() => !!store);
-	const [chatLeaving, setChatLeaving] = useState(false);
-	// Which scene's card is on screen. The composer is no longer part of either
-	// card — it lives in the persistent host below the scenes — so a flip only
-	// swaps the card surfaces and the composer travels with its own FLIP.
-	const sceneRef = useRef<"welcome" | "chat">(store ? "chat" : "welcome");
+	const hasStore = Boolean(store);
+	const [leavingScene, setLeavingScene] = useState<"welcome" | "chat" | null>(null);
+	// Derive `showChat` synchronously from `store` so Welcome → Session mounts
+	// `.gui-scene-chat` and `<Transcript>` in the same commit as the composer
+	// morph instead of stalling on a 2-commit useEffect waterfall.
+	const showWelcome = !hasStore || leavingScene === "welcome";
+	const welcomeLeaving = hasStore && leavingScene === "welcome";
+	const showChat = hasStore;
+	const chatLeaving = false;
+	const sceneRef = useRef<"welcome" | "chat">(hasStore ? "chat" : "welcome");
 	useEffect(() => {
-		const next = store ? "chat" : "welcome";
+		const next = hasStore ? "chat" : "welcome";
 		const flip = sceneRef.current !== next;
 		sceneRef.current = next;
 		if (!flip) return;
-		if (store) {
-			setChatLeaving(false);
-			setShowChat(true);
-			setWelcomeLeaving(true);
-			const timer = setTimeout(() => setShowWelcome(false), 220);
+		if (hasStore) {
+			setLeavingScene("welcome");
+			const timer = setTimeout(() => setLeavingScene(null), 180);
 			return () => clearTimeout(timer);
 		}
-		setWelcomeLeaving(false);
-		setShowWelcome(true);
-		setChatLeaving(true);
-		const timer = setTimeout(() => setShowChat(false), 220);
-		return () => clearTimeout(timer);
-	}, [store]);
+		setLeavingScene(null);
+	}, [hasStore]);
 	// Desktop-only tree-sitter highlighting for transcript code blocks.
 	const chatHighlight = useChatHighlight();
 	// Idle lifecycle clock: the avatar's drowsy/bored/sleeping ladder is measured
@@ -4990,7 +4993,8 @@ export function ChatView({
 		height: number;
 	} | null>(null);
 	const composerModeRef = useRef<boolean>(!!store);
-	const composerModeRect = useRef<DOMRect | null>(null);
+	const composerModeSnapshotRef = useRef<ComposerMorphSnapshot | null>(null);
+	const prevFocusModeRef = useRef<boolean>(focusMode);
 	const wrapMorphVer = useRef(0);
 	/** The in-flight morph animation. Held so a rapid toggle can cancel it
 	 *  instead of letting two animations write the same height property. */
@@ -5173,43 +5177,30 @@ export function ChatView({
 		return () => cancelAnimationFrame(id);
 	});
 
-	// Welcome ⇄ session is one node changing place (centered ⇄ docked): a
-	// translate FLIP on the wrap reads as the composer moving, not as a second
-	// card appearing. The pre-flip rect is captured during render (the same
-	// pattern as prevWrapTop below — the DOM still shows the old layout).
-	// Non-empty → non-empty switches (including bot-lane ⇄ workbench) do NOT
-	// flip: `mode` stays true, the bar only swaps props (lane/role) — that is
-	// settled behaviour, not a missing guard.
+	// Welcome ⇄ session is one persistent wrap with a two-layer bidirectional
+	// matched-shell morph (position + width + height + clamped radius on a
+	// non-reflowing shell inside `.gui-scenes`, un-scaled translate3d on the
+	// real composer wrap). Pre-flip snapshot is captured during render before
+	// React mutates the DOM.
 	useLayoutEffect(() => {
 		const wrap = composerWrapRef.current;
-		const mode = !!store;
+		const mode = hasStore;
 		const flipped = composerModeRef.current !== mode;
 		composerModeRef.current = mode;
-		if (!wrap || !flipped || motionDisabled()) return;
-		// Anchor on the input card, not the wrap: the hero seat fills the whole
-		// card and centres the card inside it, so the wrap's own top is the
-		// surface top, not where the composer visually sits. A translation
-		// computed from the card moves the wrap's content identically.
-		const next = (wrap.querySelector<HTMLElement>(".gui-composer-frame") ?? wrap).getBoundingClientRect();
-		const prev = composerModeRect.current;
-		composerModeRect.current = next;
-		if (!prev || typeof wrap.animate !== "function") return;
-		const dx = prev.left - next.left;
-		const dy = prev.top - next.top;
-		const sx = Math.max(0.88, Math.min(1.12, prev.width / Math.max(1, next.width)));
-		if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < 0.01) return;
-		wrap.animate(
-			[
-				{ transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${sx.toFixed(4)}, 1)` },
-				{ transform: "translate3d(0, 0, 0) scale(1, 1)" },
-			],
-			{
-				duration: 340,
-				easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-				composite: "replace",
-			},
-		);
-	}, [store]);
+		if (!wrap || !flipped) return;
+		const prev = composerModeSnapshotRef.current;
+		const started = playComposerBidirectionalMorph({
+			wrap,
+			prev,
+			toSession: mode,
+			scenesEl: scenesRef.current,
+		});
+		composerModeSnapshotRef.current = captureComposerMorphSnapshot(wrap);
+		if (!started) return;
+		return () => {
+			cancelActiveComposerMorph();
+		};
+	}, [hasStore]);
 
 	// The ask card floats ABOVE the composer (`bottom: calc(100% + 4px)` in
 	// gui-misc.css — the 4px gap is part of the clearance). Its box never
@@ -5244,18 +5235,23 @@ export function ChatView({
 	const prevWrapTop = useRef<number | null>(null);
 	const wrapEl = composerWrapRef.current;
 	if (wrapEl) prevWrapTop.current = wrapEl.getBoundingClientRect().top;
-	// Pre-flip rect for the welcome ⇄ session FLIP. Skipped on the render that
-	// flips the mode, so the captured value is still the outgoing layout.
-	if (wrapEl && composerModeRef.current === !!store) {
-		composerModeRect.current = (
-			wrapEl.querySelector<HTMLElement>(".gui-composer-frame") ?? wrapEl
-		).getBoundingClientRect();
+	// Pre-flip snapshot for the welcome ⇄ session bidirectional morph. Skipped
+	// on the render that flips the mode so the saved snapshot is still the
+	// outgoing layout.
+	if (wrapEl && composerModeRef.current === hasStore) {
+		composerModeSnapshotRef.current = captureComposerMorphSnapshot(wrapEl);
 	}
 	useLayoutEffect(() => {
 		const el = composerWrapRef.current;
+		const focusChanged = prevFocusModeRef.current !== focusMode;
+		prevFocusModeRef.current = focusMode;
 		if (!el) return;
 		if (!store) {
 			el.style.height = "";
+			return;
+		}
+		if (!focusChanged) {
+			if (el.style.height) el.style.height = "";
 			return;
 		}
 		const from = el.getBoundingClientRect().height;
@@ -6098,7 +6094,10 @@ export function ChatView({
 		onToggleFocus,
 		presetModelId: defaultModelId,
 		presetThinkingLevel,
-		onSubmit: (text, opts) => onSubmitNewSession(text, opts),
+		onSubmit: (text, opts) => {
+			captureWelcomeExitChrome(composerWrapRef.current);
+			onSubmitNewSession(text, opts);
+		},
 		reminders,
 		onSelectReminder,
 		onMarkAllRead,

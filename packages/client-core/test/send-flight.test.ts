@@ -266,4 +266,134 @@ describe("zero-style-shift send-flight engine", () => {
 		composer.getBoundingClientRect = (() => rect(0, 0, 200, 40)) as never;
 		expect(captureSendFlight(composer as unknown as Element, "hello")).toBe(false);
 	});
+
+	it("holds animation paused until rAF when deferStartToPaint is true and fires onLanding idempotently", async () => {
+		const events: string[] = [];
+		const rafQueue: FrameRequestCallback[] = [];
+		(win as unknown as { requestAnimationFrame: (cb: FrameRequestCallback) => number }).requestAnimationFrame = (
+			cb: FrameRequestCallback,
+		) => {
+			rafQueue.push(cb);
+			return rafQueue.length;
+		};
+		(win as unknown as { cancelAnimationFrame: (id: number) => void }).cancelAnimationFrame = () => {};
+
+		(win.Element.prototype as unknown as { animate: HTMLElement["animate"] }).animate = () =>
+			({
+				playbackRate: 1,
+				startTime: 0,
+				currentTime: 0,
+				finished: new Promise(() => {}),
+				pause() {
+					events.push("pause");
+				},
+				play() {
+					events.push("play");
+				},
+				cancel() {
+					events.push("cancel");
+				},
+			}) as unknown as Animation;
+
+		const composer = win.document.createElement("div");
+		composer.getBoundingClientRect = (() => rect(360, 620, 300, 42)) as never;
+		win.document.body.appendChild(composer);
+
+		const row = win.document.createElement("div");
+		row.className = "tr-row tr-row--user";
+		const bubble = win.document.createElement("div");
+		bubble.className = "tr-md";
+		bubble.textContent = "Welcome first prompt";
+		bubble.getBoundingClientRect = (() => rect(520, 120, 180, 40)) as never;
+		row.appendChild(bubble);
+		win.document.body.appendChild(row);
+
+		let landingCalls = 0;
+		expect(captureSendFlight(composer as unknown as Element, "Welcome first prompt", { scopeKey: "pending:1" })).toBe(
+			true,
+		);
+		expect(
+			playSendFlight(row as unknown as HTMLElement, {
+				scopeKey: "pending:1",
+				curveId: "crisp",
+				effectId: "none",
+				playbackRate: 4,
+				deferStartToPaint: true,
+				onLanding: () => {
+					landingCalls += 1;
+				},
+			}),
+		).toBe(true);
+
+		// Before first paint rAF fires: held paused, landing callback NOT invoked yet.
+		expect(events).toContain("pause");
+		expect(events).not.toContain("play");
+		expect(landingCalls).toBe(0);
+
+		// Flush the first painted frame (trackRaf + startRaf) to start timeline & arm landing timer.
+		const frameBatch = rafQueue.splice(0, rafQueue.length);
+		expect(frameBatch.length).toBeGreaterThanOrEqual(1);
+		for (const cb of frameBatch) cb(16);
+		expect(events).toContain("play");
+
+		// Wait for landing timer (`crisp` ~264ms / 4 ≈ 66ms).
+		await new Promise(resolve => setTimeout(resolve, 130));
+		expect(landingCalls).toBe(1);
+
+		// Cancelling after landing must NOT invoke onLanding a second time.
+		cancelActiveSendFlights();
+		expect(landingCalls).toBe(1);
+	});
+
+	it("invokes onLanding once if a deferred flight is cancelled before first paint", () => {
+		const rafQueue: FrameRequestCallback[] = [];
+		const cancelledIds: number[] = [];
+		(win as unknown as { requestAnimationFrame: (cb: FrameRequestCallback) => number }).requestAnimationFrame = (
+			cb: FrameRequestCallback,
+		) => {
+			rafQueue.push(cb);
+			return rafQueue.length;
+		};
+		(win as unknown as { cancelAnimationFrame: (id: number) => void }).cancelAnimationFrame = id => {
+			cancelledIds.push(id);
+		};
+		(win.Element.prototype as unknown as { animate: HTMLElement["animate"] }).animate = () =>
+			({
+				playbackRate: 1,
+				startTime: 0,
+				currentTime: 0,
+				finished: new Promise(() => {}),
+				pause() {},
+				play() {},
+				cancel() {},
+			}) as unknown as Animation;
+
+		const composer = win.document.createElement("div");
+		composer.getBoundingClientRect = (() => rect(100, 500, 200, 40)) as never;
+		win.document.body.appendChild(composer);
+		const row = win.document.createElement("div");
+		row.className = "tr-row tr-row--user";
+		const bubble = win.document.createElement("div");
+		bubble.className = "tr-md";
+		bubble.textContent = "abort me";
+		bubble.getBoundingClientRect = (() => rect(400, 120, 120, 36)) as never;
+		row.appendChild(bubble);
+		win.document.body.appendChild(row);
+
+		let landingCalls = 0;
+		expect(captureSendFlight(composer as unknown as Element, "abort me", { scopeKey: "pending:2" })).toBe(true);
+		expect(
+			playSendFlight(row as unknown as HTMLElement, {
+				scopeKey: "pending:2",
+				deferStartToPaint: true,
+				onLanding: () => {
+					landingCalls += 1;
+				},
+			}),
+		).toBe(true);
+		expect(landingCalls).toBe(0);
+		cancelActiveSendFlights();
+		expect(landingCalls).toBe(1);
+		expect(cancelledIds.length).toBeGreaterThanOrEqual(1);
+	});
 });

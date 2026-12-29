@@ -3866,12 +3866,25 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	const pendingFlightRef = useRef<{ sessionKey: string | undefined; keys: string[]; welcomeInit: boolean } | null>(
 		null,
 	);
+	const [workingGateActive, setWorkingGateActive] = useState(false);
+	const workingGateTimerRef = useRef<number>(0);
+	const releaseWorkingGate = useCallback((): void => {
+		if (workingGateTimerRef.current) {
+			window.clearTimeout(workingGateTimerRef.current);
+			workingGateTimerRef.current = 0;
+		}
+		setWorkingGateActive(false);
+	}, []);
 	const flightRetryRafRef = useRef(0);
 	useEffect(() => {
 		return () => {
 			if (flightRetryRafRef.current) {
 				cancelAnimationFrame(flightRetryRafRef.current);
 				flightRetryRafRef.current = 0;
+			}
+			if (workingGateTimerRef.current) {
+				window.clearTimeout(workingGateTimerRef.current);
+				workingGateTimerRef.current = 0;
 			}
 		};
 	}, []);
@@ -3891,6 +3904,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 				flightRetryRafRef.current = 0;
 			}
 			pendingFlightRef.current = null;
+			releaseWorkingGate();
 			cancelActiveSendFlights();
 		}
 		if (previous === null) {
@@ -4726,10 +4740,27 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			return enteringUsers[enteringUsers.length - 1] ?? null;
 		};
 
+		const launchFlight = (target: HTMLElement): void => {
+			const isWelcome = pending.welcomeInit;
+			const started = playSendFlight(target, {
+				scopeKey: sessionKey,
+				deferStartToPaint: isWelcome,
+				...(isWelcome ? { onLanding: releaseWorkingGate } : {}),
+			});
+			if (isWelcome && started) {
+				setWorkingGateActive(true);
+				if (workingGateTimerRef.current) window.clearTimeout(workingGateTimerRef.current);
+				workingGateTimerRef.current = window.setTimeout(() => {
+					workingGateTimerRef.current = 0;
+					setWorkingGateActive(false);
+				}, 750);
+			}
+		};
+
 		const rootEl = scrollerRef.current;
 		const immediateTarget = rootEl ? findTargetUserRow(rootEl) : null;
 		if (immediateTarget) {
-			playSendFlight(immediateTarget, { scopeKey: sessionKey });
+			launchFlight(immediateTarget);
 			return;
 		}
 		if (flightRetryRafRef.current) cancelAnimationFrame(flightRetryRafRef.current);
@@ -4738,9 +4769,9 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			const retryRoot = scrollerRef.current;
 			if (!retryRoot || !hasPendingSendFlight(sessionKey)) return;
 			const retryTarget = findTargetUserRow(retryRoot);
-			if (retryTarget) playSendFlight(retryTarget, { scopeKey: sessionKey });
+			if (retryTarget) launchFlight(retryTarget);
 		});
-	}, [renderRows, sessionKey]);
+	}, [renderRows, sessionKey, releaseWorkingGate]);
 
 	// While following, ANY tail-ward content growth re-pins the bottom:
 	// streaming deltas, images finishing decode, deferred code highlighting.
@@ -5550,38 +5581,42 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 					 * rule). One live timer per session: an in-message ticker would
 					 * duplicate it, so a streaming reply no longer carries one; each
 					 * COMPLETED round keeps its frozen total under its final message. */}
-					{working && lastUserTs !== undefined && (
-						<Row
-							kind="assistant"
-							gutter={tailOwnsOrb && stream === null ? (agentGutter ?? t("settings.agent")) : ""}
-							rail={tailRail}
-						>
-							<div className="tr-ghost-working">
-								<TailPresence
-									visible={working}
-									phrase={livePhraseFor({
-										working,
-										streaming: stream !== null,
-										approvals,
-										paused,
-										toolName: newestActiveTool?.toolName ?? null,
-										partialResult: newestActiveTool?.partialResult,
-									})}
-									seed={sessionKey ?? ""}
-									since={lastUserTs}
-									/* A quiet count only means "nothing is arriving": while a
-									 * tool or the stream is live, the turn is working and
-									 * `entries` simply has not been appended to. Reporting it
-									 * then is the bug that made a 5:55 tool run read as
-									 * 「暂无新输出」. */
-									quietMs={stream === null && newestActiveTool === undefined ? quietSince(entries) : undefined}
-									avatar={tailAvatar}
-									badge={tailBadge}
-									detail={tailDetail}
-								/>
-							</div>
-						</Row>
-					)}
+					{working &&
+						lastUserTs !== undefined &&
+						(!workingGateActive || stream !== null || newestActiveTool !== undefined) && (
+							<Row
+								kind="assistant"
+								gutter={tailOwnsOrb && stream === null ? (agentGutter ?? t("settings.agent")) : ""}
+								rail={tailRail}
+							>
+								<div className="tr-ghost-working">
+									<TailPresence
+										visible={working}
+										phrase={livePhraseFor({
+											working,
+											streaming: stream !== null,
+											approvals,
+											paused,
+											toolName: newestActiveTool?.toolName ?? null,
+											partialResult: newestActiveTool?.partialResult,
+										})}
+										seed={sessionKey ?? ""}
+										since={lastUserTs}
+										/* A quiet count only means "nothing is arriving": while a
+										 * tool or the stream is live, the turn is working and
+										 * `entries` simply has not been appended to. Reporting it
+										 * then is the bug that made a 5:55 tool run read as
+										 * 「暂无新输出」. */
+										quietMs={
+											stream === null && newestActiveTool === undefined ? quietSince(entries) : undefined
+										}
+										avatar={tailAvatar}
+										badge={tailBadge}
+										detail={tailDetail}
+									/>
+								</div>
+							</Row>
+						)}
 					{/* Back to bottom — sticky LAST child of .tr-root: its natural
 			    position is the content tail, so while the tail is below the
 			    viewport the sticky constraint pins the button to the pane

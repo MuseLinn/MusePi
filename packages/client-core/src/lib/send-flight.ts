@@ -75,6 +75,7 @@ interface ActiveFlight {
 	restorables: RestorableStyle[];
 	scrollHost: HTMLElement | null;
 	onScroll: (() => void) | null;
+	startRaf: number;
 	trackRaf: number;
 	effectTimer: number;
 	cleanupTimer: number;
@@ -355,6 +356,11 @@ export interface PlaySendFlightOptions {
 	effectId?: string;
 	/** Playback speed multiplier (`1` normal, `0.3` slow motion). */
 	playbackRate?: number;
+	/** Hold animation paused at `t = 0` until the next painted frame so heavy
+	 *  route-mount commits cannot consume the flight timeline before Frame 1. */
+	deferStartToPaint?: boolean;
+	/** Idempotent callback fired at touchdown (or cleanup if cancelled early). */
+	onLanding?: () => void;
 }
 
 /**
@@ -527,7 +533,12 @@ export function playSendFlight(targetRow: HTMLElement | null, options?: PlaySend
 		return false;
 	}
 
-	syncPlayback(animations, playbackRate);
+	let landingNotified = false;
+	const notifyLanding = (): void => {
+		if (landingNotified) return;
+		landingNotified = true;
+		options?.onLanding?.();
+	};
 
 	const maxMs =
 		Math.ceil(
@@ -542,12 +553,18 @@ export function playSendFlight(targetRow: HTMLElement | null, options?: PlaySend
 		restorables,
 		scrollHost: null,
 		onScroll: null,
+		startRaf: 0,
 		trackRaf: 0,
 		effectTimer: 0,
 		cleanupTimer: 0,
 		cleanup(): void {
 			if (finished) return;
 			finished = true;
+			notifyLanding();
+			if (active.startRaf && typeof window.cancelAnimationFrame === "function") {
+				window.cancelAnimationFrame(active.startRaf);
+				active.startRaf = 0;
+			}
 			if (active.trackRaf && typeof window.cancelAnimationFrame === "function") {
 				window.cancelAnimationFrame(active.trackRaf);
 				active.trackRaf = 0;
@@ -679,7 +696,9 @@ export function playSendFlight(targetRow: HTMLElement | null, options?: PlaySend
 	}
 
 	const triggerLandingEffect = (): void => {
-		if (finished || effectId === "none") return;
+		if (finished) return;
+		notifyLanding();
+		if (effectId === "none") return;
 		syncLivePosition();
 		const currentTarget = resolveLiveTarget();
 		let liveRect = currentTarget
@@ -708,11 +727,52 @@ export function playSendFlight(targetRow: HTMLElement | null, options?: PlaySend
 		trackedEffects.push({ handle, originLeft: liveRect.left, originTop: liveRect.top });
 	};
 
-	if (flight.hasText && effectId !== "none") {
-		active.effectTimer = window.setTimeout(triggerLandingEffect, Math.max(0, Math.round(landingMs / playbackRate)));
+	const armTimers = (): void => {
+		if (finished) return;
+		if (flight.hasText) {
+			active.effectTimer = window.setTimeout(
+				triggerLandingEffect,
+				Math.max(0, Math.round(landingMs / playbackRate)),
+			);
+		} else {
+			notifyLanding();
+		}
+		active.cleanupTimer = window.setTimeout(() => active.cleanup(), maxMs);
+	};
+
+	const canDeferStart =
+		options?.deferStartToPaint === true &&
+		typeof window.requestAnimationFrame === "function" &&
+		animations.every(a => typeof a.pause === "function" && typeof a.play === "function");
+
+	if (canDeferStart) {
+		for (const anim of animations) {
+			try {
+				anim.pause();
+				anim.currentTime = 0;
+			} catch {
+				// ignore unsupported pause/currentTime
+			}
+		}
+		active.startRaf = window.requestAnimationFrame(() => {
+			active.startRaf = 0;
+			if (finished) return;
+			syncLivePosition();
+			for (const anim of animations) {
+				try {
+					anim.play();
+				} catch {
+					// ignore unsupported play
+				}
+			}
+			syncPlayback(animations, playbackRate);
+			armTimers();
+		});
+	} else {
+		syncPlayback(animations, playbackRate);
+		armTimers();
 	}
 
-	active.cleanupTimer = window.setTimeout(() => active.cleanup(), maxMs);
 	Promise.allSettled(animations.map(a => a.finished)).then(() => {
 		const effectWait = effectHandles.map(h => h.finished);
 		if (effectWait.length === 0) active.cleanup();

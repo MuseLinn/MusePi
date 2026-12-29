@@ -78,10 +78,52 @@ describe("ChatView composer host", () => {
 		expect(host.querySelectorAll(".gui-composer-wrap")).toHaveLength(1);
 		expect(composerHostAfter?.getAttribute("data-mode")).toBe("session");
 		expect(wrapAfter?.className).toContain("gui-composer-wrap--floating");
+		// Synchronous scene mount: `.gui-scene-chat` must appear on the SAME commit
+		// as `store` flipping null -> store (no 2-commit useEffect waterfall).
+		expect(host.querySelector(".gui-scene-chat")).not.toBeNull();
 
 		await act(async () => root.unmount());
 		host.remove();
 		store.dispose();
+	});
+
+	it("does not trigger focus-mode height animation on Welcome -> Session flip", async () => {
+		const animateCalls: Array<{ keyframes: Keyframe[]; el: Element }> = [];
+		const origAnimate = Element.prototype.animate;
+		Element.prototype.animate = function (
+			this: Element,
+			keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
+		): Animation {
+			animateCalls.push({ el: this, keyframes: Array.isArray(keyframes) ? keyframes : [] });
+			return {
+				playbackRate: 1,
+				startTime: 0,
+				currentTime: 0,
+				finished: new Promise(() => {}),
+				pause() {},
+				play() {},
+				cancel() {},
+			} as unknown as Animation;
+		};
+		try {
+			const host = document.createElement("div");
+			document.body.appendChild(host);
+			const root = createRoot(host);
+			await act(async () => root.render(view(null)));
+			animateCalls.length = 0;
+
+			const store = new GuiSessionStore("session-no-height-morph", { entries: [], cursor: 0 }, "C:/workspace");
+			await act(async () => root.render(view(store)));
+
+			const hasHeightKeyframe = animateCalls.some(c => c.keyframes.some(frame => Object.hasOwn(frame, "height")));
+			expect(hasHeightKeyframe).toBe(false);
+
+			await act(async () => root.unmount());
+			host.remove();
+			store.dispose();
+		} finally {
+			Element.prototype.animate = origAnimate;
+		}
 	});
 
 	/**
