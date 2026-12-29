@@ -116,6 +116,9 @@ export const EXTENSION_HOST_MODULES = [
 	/** Shared motion preset & classic effect registries (curves + landing effects). */
 	{ key: "client-motion", specifier: "@musepi/client-motion" },
 	{ key: "motion-presets", specifier: "@musepi/client-motion/effects" },
+	/** Shared send-flight pending handoff & active flight registry across
+	 *  HeroComposer, SessionComposer, ChatView, and Transcript. */
+	{ key: "send-flight", path: "lib/send-flight" },
 	{ key: "seasonal-touches", path: "lib/seasonal-touches" },
 	/** Shared task-center nav store: a compiled sidebar panel must read the
 	 *  SAME snapshot the page publishes, not a bundled copy of the store. */

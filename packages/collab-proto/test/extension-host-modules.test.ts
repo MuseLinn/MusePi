@@ -143,5 +143,13 @@ describe("extension host module table", () => {
 		expect(matchExtensionHostModule("../lib/file-preview-loaders")).toBe("file-preview-loaders");
 		expect(matchExtensionHostModule("@musepi/client-core/src/tool-render/ToolView.tsx")).toBe("tool-view");
 		expect(matchExtensionHostModule("@musepi/client-core/src/tool-render/tools/task.tsx")).toBe("tool-task");
+		expect(matchExtensionHostModule("@musepi/client-core/src/lib/send-flight")).toBe("send-flight");
+		expect(
+			matchExtensionHostModule(
+				"../../lib/send-flight",
+				"D:/app/packages/client-core/src/components/transcript/Transcript.tsx",
+			),
+		).toBe("send-flight");
+		expect(matchExtensionHostModule("@musepi/client-core/src/lib/send-flight-extra")).toBeUndefined();
 	});
 });

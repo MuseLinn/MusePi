@@ -11,17 +11,24 @@ import {
 /**
  * Composer → transcript zero-style-shift send-flight engine.
  *
- * The real mounted user bubble (`.tr-md` / `.tr-prose`) flies in its exact
- * resting visual appearance — same computed background, border, asymmetric
- * `border-radius`, 3-layer `box-shadow`, typography, and locked final line
- * wrapping — so there is ZERO style snap between the final flight frame and
- * rest.
+ * Clones the real mounted user bubble (`.tr-md` / `.tr-prose` / `.tr-user-plain`)
+ * into a `document.body` fixed portal while copying its exact computed surface
+ * and typography styles verbatim — same background, border, asymmetric
+ * `border-radius`, `box-shadow`, backdrop filter, padding, font metrics, and
+ * locked line wrapping — so there is ZERO style snap between the final flight
+ * frame and rest.
  *
- * While flying, the bubble is briefly promoted to `position: fixed` at its
- * resting viewport rect (with its parent slot reserving the exact box size)
- * so travel out of the composer is never clipped by `.tr-root`'s scrollport.
- * Prior visible rows glide upward on the exact same `document.timeline` clock
- * (`t0`), and the selected landing effect (`poof-random` by default) fires at
+ * Keeping the flying clone under `document.body` isolates it from:
+ * - `.gui-scene-chat` (`contain: layout style; overflow: clip`),
+ * - `.gui-chat-column` (`z-index: 0` stacking context trap),
+ * - `.gui-transcript[data-top-scroll="true"]` (`mask-image`), and
+ * - macOS `.gui-main` (`backdrop-filter` containing block).
+ *
+ * Meanwhile the real mounted bubble stays in flow at `opacity: 0` to reserve
+ * exact layout space with zero reflow, and a passive scroll listener tracks the
+ * live viewport rect during streaming updates. Prior visible rows glide upward
+ * on the same `document.timeline` clock, and the selected landing effect
+ * (`poof-random` by default) fires directly around the live bubble rect at
  * physical touchdown (`timeline.landingMs`).
  */
 
@@ -66,8 +73,8 @@ interface ActiveFlight {
 	effectHandles: EffectHandle[];
 	landingNodes: Array<{ el: HTMLElement; prevAttr: string | undefined }>;
 	restorables: RestorableStyle[];
-	raf1: number;
-	raf2: number;
+	scrollHost: HTMLElement | null;
+	onScroll: (() => void) | null;
 	effectTimer: number;
 	cleanupTimer: number;
 	cleanup(): void;
@@ -88,7 +95,7 @@ function flightAllowed(): boolean {
 	return typeof Element !== "undefined" && typeof Element.prototype.animate === "function";
 }
 
-function toRectLike(rect: DOMRect): RectLike {
+function toRectLike(rect: RectLike): RectLike {
 	return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
 }
 
@@ -97,7 +104,7 @@ function validFlightImageSrc(raw: string): boolean {
 }
 
 /**
- * Cancel all in-flight bubble transitions, landing effects, and image ghosts,
+ * Cancel all in-flight bubble clones, landing effects, and image ghosts,
  * immediately restoring inline styles and `data-flight-landing` attributes.
  */
 export function cancelActiveSendFlights(): void {
@@ -177,6 +184,105 @@ export function hasPendingSendFlight(scopeKey?: string | null): boolean {
 	return pendingFlight.scopeKey === (scopeKey ?? null);
 }
 
+function buildBubbleClone(bodyTarget: HTMLElement, bodyRect: RectLike): HTMLElement {
+	const clone = bodyTarget.cloneNode(true) as HTMLElement;
+	clone.removeAttribute("id");
+	for (const node of clone.querySelectorAll("[id]")) {
+		node.removeAttribute("id");
+	}
+	clone.classList.add("tr-send-flight-ghost", "tr-send-flight-ghost--text");
+	clone.setAttribute("aria-hidden", "true");
+	clone.dataset.flying = "true";
+
+	const cs = getComputedStyle(bodyTarget);
+	const s = clone.style;
+
+	// `.tr-user-plain` is a `<span>` blockified by flex `.tr-body`; preserve box display under `document.body`.
+	s.display = cs.display === "inline" || !cs.display ? "block" : cs.display;
+
+	const bgColor = cs.backgroundColor;
+	const hasComputedBg =
+		Boolean(bgColor && bgColor !== "transparent" && bgColor !== "rgba(0, 0, 0, 0)") ||
+		Boolean(cs.backgroundImage && cs.backgroundImage !== "none");
+	if (hasComputedBg) {
+		s.backgroundColor = cs.backgroundColor;
+		s.backgroundImage = cs.backgroundImage;
+		s.backgroundClip = cs.backgroundClip;
+		s.backgroundOrigin = cs.backgroundOrigin;
+		s.backgroundPosition = cs.backgroundPosition;
+		s.backgroundRepeat = cs.backgroundRepeat;
+		s.backgroundSize = cs.backgroundSize;
+	} else if (bodyTarget.style.background) {
+		s.background = bodyTarget.style.background;
+	}
+
+	if ((!cs.borderTopStyle || cs.borderTopStyle === "none") && bodyTarget.style.border) {
+		s.border = bodyTarget.style.border;
+	} else {
+		s.borderTopWidth = cs.borderTopWidth;
+		s.borderTopStyle = cs.borderTopStyle;
+		s.borderTopColor = cs.borderTopColor;
+		s.borderRightWidth = cs.borderRightWidth;
+		s.borderRightStyle = cs.borderRightStyle;
+		s.borderRightColor = cs.borderRightColor;
+		s.borderBottomWidth = cs.borderBottomWidth;
+		s.borderBottomStyle = cs.borderBottomStyle;
+		s.borderBottomColor = cs.borderBottomColor;
+		s.borderLeftWidth = cs.borderLeftWidth;
+		s.borderLeftStyle = cs.borderLeftStyle;
+		s.borderLeftColor = cs.borderLeftColor;
+	}
+
+	if (cs.borderTopLeftRadius && cs.borderTopRightRadius && cs.borderBottomRightRadius && cs.borderBottomLeftRadius) {
+		s.borderTopLeftRadius = cs.borderTopLeftRadius;
+		s.borderTopRightRadius = cs.borderTopRightRadius;
+		s.borderBottomRightRadius = cs.borderBottomRightRadius;
+		s.borderBottomLeftRadius = cs.borderBottomLeftRadius;
+	} else if (cs.borderRadius || bodyTarget.style.borderRadius) {
+		s.borderRadius = cs.borderRadius || bodyTarget.style.borderRadius;
+	}
+
+	s.boxShadow = cs.boxShadow;
+	s.backdropFilter = cs.backdropFilter;
+	const webkitBackdrop = cs.getPropertyValue("-webkit-backdrop-filter");
+	if (webkitBackdrop) s.setProperty("-webkit-backdrop-filter", webkitBackdrop);
+
+	s.paddingTop = cs.paddingTop;
+	s.paddingRight = cs.paddingRight;
+	s.paddingBottom = cs.paddingBottom;
+	s.paddingLeft = cs.paddingLeft;
+	s.color = cs.color;
+	s.fontFamily = cs.fontFamily;
+	s.fontSize = cs.fontSize;
+	s.fontWeight = cs.fontWeight;
+	s.fontStyle = cs.fontStyle;
+	s.lineHeight = cs.lineHeight;
+	s.letterSpacing = cs.letterSpacing;
+	s.wordSpacing = cs.wordSpacing;
+	s.textAlign = cs.textAlign;
+	s.whiteSpace = cs.whiteSpace;
+	s.overflowWrap = cs.overflowWrap;
+	s.wordBreak = cs.wordBreak;
+	s.fontVariantNumeric = cs.fontVariantNumeric;
+
+	s.position = "fixed";
+	s.left = `${bodyRect.left}px`;
+	s.top = `${bodyRect.top}px`;
+	s.width = `${bodyRect.width}px`;
+	s.height = `${bodyRect.height}px`;
+	s.margin = "0";
+	s.boxSizing = "border-box";
+	s.maxWidth = "none";
+	s.maxHeight = "none";
+	s.zIndex = FLIGHT_Z_INDEX;
+	s.pointerEvents = "none";
+	s.transformOrigin = "right bottom";
+	s.willChange = "transform";
+	s.animation = "none";
+	s.transition = "none";
+	return clone;
+}
+
 function buildImageGhost(origin: ImageOrigin, targetRect: RectLike): HTMLElement {
 	const img = document.createElement("img");
 	img.className = "tr-send-flight-ghost tr-send-flight-ghost--img";
@@ -214,22 +320,27 @@ function collectPriorRows(targetRow: HTMLElement): HTMLElement[] {
 	return rows;
 }
 
-function syncStartTime(animations: Animation[]): void {
-	let now: CSSNumberish | number | null = null;
+function syncPlayback(animations: Animation[], playbackRate: number): void {
+	let now: number | null = null;
 	try {
-		now = document.timeline?.currentTime ?? null;
+		const raw = document.timeline?.currentTime;
+		if (typeof raw === "number") now = raw;
 	} catch {
 		now = null;
 	}
 	for (const anim of animations) {
-		try {
-			if (now !== null) anim.startTime = now;
-			else anim.play();
-		} catch {
+		if (playbackRate !== 1) {
 			try {
-				anim.play();
+				anim.playbackRate = playbackRate;
 			} catch {
-				// ignore unsupported animation playback APIs
+				// ignore unsupported playbackRate in mock environments
+			}
+		}
+		if (now !== null) {
+			try {
+				anim.startTime = now;
+			} catch {
+				// leave animation running on its default clock
 			}
 		}
 	}
@@ -246,8 +357,8 @@ export interface PlaySendFlightOptions {
 }
 
 /**
- * Consume the pending flight and animate the real mounted user bubble from the
- * captured composer coordinates into its resting slot with zero style shift.
+ * Consume the pending flight and animate a pixel-identical `document.body`
+ * portal clone of the mounted user bubble into its resting slot.
  */
 export function playSendFlight(targetRow: HTMLElement | null, options?: PlaySendFlightOptions): boolean {
 	if (!targetRow || !flightAllowed() || !hasPendingSendFlight(options?.scopeKey)) return false;
@@ -255,11 +366,22 @@ export function playSendFlight(targetRow: HTMLElement | null, options?: PlaySend
 	pendingFlight = null;
 
 	const bodyTarget =
-		targetRow.querySelector<HTMLElement>(".tr-md, .tr-prose") ??
+		targetRow.querySelector<HTMLElement>(".tr-md, .tr-prose, .tr-user-plain") ??
 		targetRow.querySelector<HTMLElement>(".tr-body") ??
 		targetRow;
-	const bodyRect = bodyTarget.getBoundingClientRect();
-	if (bodyRect.width < 2 || bodyRect.height < 2) return false;
+	const rowRoot = targetRow.closest<HTMLElement>(".tr-row--user") ?? targetRow;
+
+	// Cancel any CSS `tr-row-enter` transform/opacity animation BEFORE measuring
+	// the resting viewport rect so the clone matches the final settled slot.
+	const prevLandingAttr = rowRoot.dataset.flightLanding;
+	rowRoot.dataset.flightLanding = "1";
+
+	const bodyRect = toRectLike(bodyTarget.getBoundingClientRect());
+	if (bodyRect.width < 2 || bodyRect.height < 2) {
+		if (prevLandingAttr === undefined) delete rowRoot.dataset.flightLanding;
+		else rowRoot.dataset.flightLanding = prevLandingAttr;
+		return false;
+	}
 
 	cancelActiveSendFlights();
 
@@ -270,64 +392,40 @@ export function playSendFlight(targetRow: HTMLElement | null, options?: PlaySend
 	const ghosts: HTMLElement[] = [];
 	const animations: Animation[] = [];
 	const effectHandles: EffectHandle[] = [];
-	const landingNodes: Array<{ el: HTMLElement; prevAttr: string | undefined }> = [];
+	const landingNodes: Array<{ el: HTMLElement; prevAttr: string | undefined }> = [
+		{ el: rowRoot, prevAttr: prevLandingAttr },
+	];
 	const restorables: RestorableStyle[] = [];
 
-	const markLanding = (el: HTMLElement): void => {
-		landingNodes.push({ el, prevAttr: el.dataset.flightLanding });
-		el.dataset.flightLanding = "1";
-	};
 	const saveStyle = (el: HTMLElement): void => {
 		restorables.push({ el, cssText: el.style.cssText, prevFlyingAttr: el.dataset.flying });
 	};
 
-	const rowRoot = targetRow.closest<HTMLElement>(".tr-row--user") ?? targetRow;
-	markLanding(rowRoot);
-
+	let clone: HTMLElement | null = null;
 	let timelineDurationMs = 0;
 	let landingMs = 0;
 
-	// 1. Real-bubble zero-style-shift spring flight.
+	// 1. Pixel-identical portal clone spring flight.
 	if (flight.hasText) {
 		const startDx = flight.textRect.left + flight.textRect.width - (bodyRect.left + bodyRect.width);
 		const startDy = flight.textRect.top + flight.textRect.height - (bodyRect.top + bodyRect.height);
-		const travelY = Math.max(Math.abs(startDy), Math.hypot(startDx, startDy), 48);
 		const clampedDx = Math.max(-420, Math.min(420, startDx));
-		const clampedDy = Math.max(-220, Math.min(360, startDy));
-		const startScale = Math.max(0.84, Math.min(1.06, flight.textRect.width / Math.max(48, bodyRect.width)));
+		const clampedDy = Math.max(-220, Math.min(520, startDy));
+		const travelY = Math.max(Math.abs(clampedDy), Math.hypot(clampedDx, clampedDy), 48);
+		const startScale = Math.max(0.86, Math.min(1.04, flight.textRect.width / Math.max(48, bodyRect.width)));
 
 		const timeline = createFlightTimeline(curve, travelY);
 		timelineDurationMs = timeline.durationMs;
 		landingMs = timeline.landingMs;
 
-		// Preserve parent slot geometry while promoting the real bubble to fixed
-		// coordinates — never altering its background, border, radius, or shadow.
-		const slotParent = bodyTarget.parentElement;
-		if (slotParent && typeof window !== "undefined" && bodyRect.bottom > 0 && bodyRect.top < window.innerHeight) {
-			const parentRect = slotParent.getBoundingClientRect();
-			saveStyle(slotParent);
-			slotParent.style.minWidth = `${parentRect.width}px`;
-			slotParent.style.minHeight = `${parentRect.height}px`;
+		clone = buildBubbleClone(bodyTarget, bodyRect);
+		document.body.appendChild(clone);
+		ghosts.push(clone);
 
-			saveStyle(bodyTarget);
-			bodyTarget.dataset.flying = "true";
-			bodyTarget.style.position = "fixed";
-			bodyTarget.style.left = `${bodyRect.left}px`;
-			bodyTarget.style.top = `${bodyRect.top}px`;
-			bodyTarget.style.width = `${bodyRect.width}px`;
-			bodyTarget.style.height = `${bodyRect.height}px`;
-			bodyTarget.style.margin = "0";
-			bodyTarget.style.boxSizing = "border-box";
-			bodyTarget.style.zIndex = FLIGHT_Z_INDEX;
-			bodyTarget.style.pointerEvents = "none";
-			bodyTarget.style.transformOrigin = "right bottom";
-			bodyTarget.style.willChange = "transform";
-		} else {
-			saveStyle(bodyTarget);
-			bodyTarget.dataset.flying = "true";
-			bodyTarget.style.transformOrigin = "right bottom";
-			bodyTarget.style.willChange = "transform";
-		}
+		// Reserve 100% exact layout space in-flow with zero reflow or clipping.
+		saveStyle(bodyTarget);
+		bodyTarget.dataset.flying = "true";
+		bodyTarget.style.opacity = "0";
 
 		const bubbleFrames: Keyframe[] = timeline.frames.map((frame, idx) => {
 			if (idx === timeline.frames.length - 1) {
@@ -343,14 +441,11 @@ export function playSendFlight(targetRow: HTMLElement | null, options?: PlaySend
 			};
 		});
 
-		const bubbleAnim = bodyTarget.animate(bubbleFrames, {
+		const bubbleAnim = clone.animate(bubbleFrames, {
 			duration: timeline.durationMs,
 			easing: "linear",
 			fill: "both",
 		});
-		bubbleAnim.playbackRate = playbackRate;
-		bubbleAnim.pause();
-		bubbleAnim.currentTime = 0;
 		animations.push(bubbleAnim);
 
 		// Glide prior visible rows upward in lockstep on the `height` spring.
@@ -375,9 +470,6 @@ export function playSendFlight(targetRow: HTMLElement | null, options?: PlaySend
 					easing: "linear",
 					fill: "both",
 				});
-				rowAnim.playbackRate = playbackRate;
-				rowAnim.pause();
-				rowAnim.currentTime = 0;
 				animations.push(rowAnim);
 			}
 		}
@@ -414,9 +506,6 @@ export function playSendFlight(targetRow: HTMLElement | null, options?: PlaySend
 				],
 				{ duration: IMAGE_FLIGHT_MS, delay, easing: SPRING_EASE, fill: "forwards" },
 			);
-			imgAnim.playbackRate = playbackRate;
-			imgAnim.pause();
-			imgAnim.currentTime = 0;
 			animations.push(imgAnim);
 			if (destEl && idx === 0) {
 				const revealAnim = destEl.animate([{ opacity: 0 }, { opacity: 0, offset: 0.45 }, { opacity: 1 }], {
@@ -424,9 +513,6 @@ export function playSendFlight(targetRow: HTMLElement | null, options?: PlaySend
 					easing: SPRING_EASE,
 					fill: "none",
 				});
-				revealAnim.playbackRate = playbackRate;
-				revealAnim.pause();
-				revealAnim.currentTime = 0;
 				animations.push(revealAnim);
 			}
 		});
@@ -440,6 +526,8 @@ export function playSendFlight(targetRow: HTMLElement | null, options?: PlaySend
 		return false;
 	}
 
+	syncPlayback(animations, playbackRate);
+
 	const maxMs =
 		Math.ceil(
 			Math.max(timelineDurationMs, IMAGE_FLIGHT_MS + flight.images.length * IMAGE_STAGGER_MS) / playbackRate,
@@ -451,15 +539,16 @@ export function playSendFlight(targetRow: HTMLElement | null, options?: PlaySend
 		effectHandles,
 		landingNodes,
 		restorables,
-		raf1: 0,
-		raf2: 0,
+		scrollHost: null,
+		onScroll: null,
 		effectTimer: 0,
 		cleanupTimer: 0,
 		cleanup(): void {
 			if (finished) return;
 			finished = true;
-			if (active.raf1) window.cancelAnimationFrame(active.raf1);
-			if (active.raf2) window.cancelAnimationFrame(active.raf2);
+			if (active.scrollHost && active.onScroll) {
+				active.scrollHost.removeEventListener("scroll", active.onScroll);
+			}
 			window.clearTimeout(active.effectTimer);
 			window.clearTimeout(active.cleanupTimer);
 			for (const anim of animations) {
@@ -486,41 +575,53 @@ export function playSendFlight(targetRow: HTMLElement | null, options?: PlaySend
 	};
 	activeFlights.add(active);
 
+	const scrollHost = targetRow.closest<HTMLElement>(".gui-transcript, .tr-root");
+	if (clone && scrollHost) {
+		const flyingClone = clone;
+		const onScroll = (): void => {
+			if (finished) return;
+			if (!bodyTarget.isConnected) {
+				active.cleanup();
+				return;
+			}
+			const hostRect = scrollHost.getBoundingClientRect();
+			const cur = bodyTarget.getBoundingClientRect();
+			if (cur.bottom < hostRect.top - 40 || cur.top > hostRect.bottom + 40) {
+				active.cleanup();
+				return;
+			}
+			flyingClone.style.left = `${cur.left}px`;
+			flyingClone.style.top = `${cur.top}px`;
+		};
+		active.scrollHost = scrollHost;
+		active.onScroll = onScroll;
+		scrollHost.addEventListener("scroll", onScroll, { passive: true });
+	}
+
 	const triggerLandingEffect = (): void => {
 		if (finished || effectId === "none") return;
+		const liveRect = toRectLike(bodyTarget.getBoundingClientRect());
+		if (liveRect.width < 2 || liveRect.height < 2) return;
+		if (clone) {
+			clone.style.left = `${liveRect.left}px`;
+			clone.style.top = `${liveRect.top}px`;
+		}
 		const parsedRadius = Number.parseFloat(getComputedStyle(bodyTarget).borderTopLeftRadius || "16");
 		const handle = playSendLandingEffect(effectId, bodyTarget, {
 			playbackRate,
 			borderRadiusPx: Number.isFinite(parsedRadius) ? parsedRadius : 16,
-			// Render surround smoke beneath the z-index: 1200 flying bubble so text stays crisp.
+			// Render surround smoke beneath the z-index: 1200 portal clone in document.body.
 			zIndex: 1199,
 		});
 		effectHandles.push(handle);
 	};
 
-	const launch = (): void => {
-		if (finished) return;
-		syncStartTime(animations);
-		if (flight.hasText && effectId !== "none") {
-			active.effectTimer = window.setTimeout(
-				triggerLandingEffect,
-				Math.max(0, Math.round(landingMs / playbackRate)),
-			);
-		}
-	};
+	if (flight.hasText && effectId !== "none") {
+		active.effectTimer = window.setTimeout(triggerLandingEffect, Math.max(0, Math.round(landingMs / playbackRate)));
+	}
 
-	// Double-rAF start aligns WAAPI `document.timeline.currentTime` after paint
-	// so frame 0 never drops when the transcript row just mounted.
-	active.raf1 = window.requestAnimationFrame(() => {
-		active.raf1 = 0;
-		active.raf2 = window.requestAnimationFrame(() => {
-			active.raf2 = 0;
-			launch();
-		});
-	});
 	active.cleanupTimer = window.setTimeout(() => active.cleanup(), maxMs);
 	Promise.allSettled(animations.map(a => a.finished)).then(() => {
-		// Wait for any landing smoke spawned near touchdown to finish fading.
 		const effectWait = effectHandles.map(h => h.finished);
 		if (effectWait.length === 0) active.cleanup();
 		else

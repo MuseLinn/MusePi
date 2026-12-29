@@ -3863,6 +3863,18 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	const [enteringKeys, setEnteringKeys] = useState<ReadonlySet<string>>(() => new Set());
 	const knownRowKeysRef = useRef<Set<string> | null>(null);
 	const knownSessionRef = useRef(sessionKey);
+	const pendingFlightRef = useRef<{ sessionKey: string | undefined; keys: string[]; welcomeInit: boolean } | null>(
+		null,
+	);
+	const flightRetryRafRef = useRef(0);
+	useEffect(() => {
+		return () => {
+			if (flightRetryRafRef.current) {
+				cancelAnimationFrame(flightRetryRafRef.current);
+				flightRetryRafRef.current = 0;
+			}
+		};
+	}, []);
 	useEffect(() => {
 		const keys = new Set(renderRows.map(row => row.key));
 		const sessionChanged = knownSessionRef.current !== sessionKey;
@@ -3870,17 +3882,18 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		knownSessionRef.current = sessionKey;
 		knownRowKeysRef.current = keys;
 		if (sessionChanged) {
+			if (flightRetryRafRef.current) {
+				cancelAnimationFrame(flightRetryRafRef.current);
+				flightRetryRafRef.current = 0;
+			}
+			pendingFlightRef.current = null;
 			cancelActiveSendFlights();
 		}
 		if (previous === null) {
 			// Welcome -> newly created session: fly the hero prompt straight into
 			// the opening user bubble when the fresh session holds <= 2 rows.
 			if (sessionChanged && renderRows.length > 0 && renderRows.length <= 2 && hasPendingSendFlight(sessionKey)) {
-				const raf = requestAnimationFrame(() => {
-					const userRow = scrollerRef.current?.querySelector<HTMLElement>(".tr-row--user");
-					if (userRow) playSendFlight(userRow, { scopeKey: sessionKey });
-				});
-				return () => cancelAnimationFrame(raf);
+				pendingFlightRef.current = { sessionKey, keys: [], welcomeInit: true };
 			}
 			return;
 		}
@@ -3888,20 +3901,11 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		for (const key of keys) if (!previous.has(key)) fresh.add(key);
 		if (fresh.size === 0) return;
 		setEnteringKeys(fresh);
-		let flightRaf = 0;
 		if (hasPendingSendFlight(sessionKey)) {
-			flightRaf = requestAnimationFrame(() => {
-				flightRaf = 0;
-				const rootEl = scrollerRef.current;
-				if (!rootEl) return;
-				const enteringUsers = rootEl.querySelectorAll<HTMLElement>('.tr-vrow[data-enter="true"] .tr-row--user');
-				const target = enteringUsers[enteringUsers.length - 1] ?? null;
-				if (target) playSendFlight(target, { scopeKey: sessionKey });
-			});
+			pendingFlightRef.current = { sessionKey, keys: [...fresh], welcomeInit: false };
 		}
 		const timer = window.setTimeout(() => setEnteringKeys(current => (current === fresh ? new Set() : current)), 320);
 		return () => {
-			if (flightRaf) cancelAnimationFrame(flightRaf);
 			window.clearTimeout(timer);
 		};
 	}, [renderRows, sessionKey]);
@@ -4690,6 +4694,49 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			syncScrolledAwayFromDom();
 		}
 	}, [followKey, entries, setFollowing]);
+
+	// Launch pending send-flight AFTER scroll-to-bottom has settled (effect
+	// declaration order) so the portal clone measures the final resting slot.
+	// Kept outside the `enteringKeys` effect so subsequent non-user row churn
+	// cannot cancel an in-flight RAF before the user bubble mounts.
+	useEffect(() => {
+		const pending = pendingFlightRef.current;
+		if (!pending || pending.sessionKey !== sessionKey || !hasPendingSendFlight(sessionKey)) return;
+		pendingFlightRef.current = null;
+
+		const findTargetUserRow = (rootEl: HTMLElement): HTMLElement | null => {
+			for (let i = pending.keys.length - 1; i >= 0; i -= 1) {
+				const rawKey = pending.keys[i]!;
+				const escaped =
+					typeof CSS !== "undefined" && typeof CSS.escape === "function"
+						? CSS.escape(rawKey)
+						: rawKey.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+				const match = rootEl.querySelector<HTMLElement>(`.tr-vrow[data-entry-key="${escaped}"] .tr-row--user`);
+				if (match) return match;
+			}
+			if (pending.welcomeInit) {
+				const users = rootEl.querySelectorAll<HTMLElement>(".tr-row--user");
+				return users[users.length - 1] ?? null;
+			}
+			const enteringUsers = rootEl.querySelectorAll<HTMLElement>('.tr-vrow[data-enter="true"] .tr-row--user');
+			return enteringUsers[enteringUsers.length - 1] ?? null;
+		};
+
+		const rootEl = scrollerRef.current;
+		const immediateTarget = rootEl ? findTargetUserRow(rootEl) : null;
+		if (immediateTarget) {
+			playSendFlight(immediateTarget, { scopeKey: sessionKey });
+			return;
+		}
+		if (flightRetryRafRef.current) cancelAnimationFrame(flightRetryRafRef.current);
+		flightRetryRafRef.current = requestAnimationFrame(() => {
+			flightRetryRafRef.current = 0;
+			const retryRoot = scrollerRef.current;
+			if (!retryRoot || !hasPendingSendFlight(sessionKey)) return;
+			const retryTarget = findTargetUserRow(retryRoot);
+			if (retryTarget) playSendFlight(retryTarget, { scopeKey: sessionKey });
+		});
+	}, [renderRows, sessionKey]);
 
 	// While following, ANY tail-ward content growth re-pins the bottom:
 	// streaming deltas, images finishing decode, deferred code highlighting.

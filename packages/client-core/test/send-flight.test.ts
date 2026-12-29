@@ -8,133 +8,107 @@ import {
 } from "../src/lib/send-flight";
 
 let win: Window;
-let origWindow: typeof globalThis.window;
-let origDocument: typeof globalThis.document;
-let origElement: typeof globalThis.Element;
-let origHTMLElement: typeof globalThis.HTMLElement;
-let origGetComputedStyle: typeof globalThis.getComputedStyle;
-let origLocalStorage: typeof globalThis.localStorage;
+let savedDescriptors: Array<{ key: string; desc: PropertyDescriptor | undefined }> = [];
+
+const GLOBALS = ["window", "document", "Element", "HTMLElement", "getComputedStyle", "localStorage"] as const;
 
 beforeEach(() => {
 	win = new Window({ url: "http://localhost" });
-	origWindow = globalThis.window;
-	origDocument = globalThis.document;
-	origElement = globalThis.Element;
-	origHTMLElement = globalThis.HTMLElement;
-	origGetComputedStyle = globalThis.getComputedStyle;
-	origLocalStorage = globalThis.localStorage;
+	savedDescriptors = GLOBALS.map(key => ({ key, desc: Object.getOwnPropertyDescriptor(globalThis, key) }));
 
-	globalThis.window = win as unknown as typeof globalThis.window;
-	globalThis.document = win.document as unknown as typeof globalThis.document;
-	globalThis.Element = win.Element as unknown as typeof globalThis.Element;
-	globalThis.HTMLElement = win.HTMLElement as unknown as typeof globalThis.HTMLElement;
-	globalThis.getComputedStyle = win.getComputedStyle.bind(win) as unknown as typeof globalThis.getComputedStyle;
-	globalThis.localStorage = win.localStorage as unknown as typeof globalThis.localStorage;
+	const values: Record<(typeof GLOBALS)[number], unknown> = {
+		window: win,
+		document: win.document,
+		Element: win.Element,
+		HTMLElement: win.HTMLElement,
+		getComputedStyle: win.getComputedStyle.bind(win),
+		localStorage: win.localStorage,
+	};
+	for (const key of GLOBALS) {
+		Object.defineProperty(globalThis, key, {
+			value: values[key],
+			writable: true,
+			configurable: true,
+		});
+	}
 	win.document.documentElement.classList.remove("gui-motion-off");
 });
 
 afterEach(() => {
 	cancelActiveSendFlights();
-	globalThis.window = origWindow;
-	globalThis.document = origDocument;
-	globalThis.Element = origElement;
-	globalThis.HTMLElement = origHTMLElement;
-	globalThis.getComputedStyle = origGetComputedStyle;
-	globalThis.localStorage = origLocalStorage;
+	for (const { key, desc } of savedDescriptors) {
+		if (desc) Object.defineProperty(globalThis, key, desc);
+		else Reflect.deleteProperty(globalThis, key);
+	}
+	savedDescriptors = [];
 	win.happyDOM.close();
 });
 
-function installAnimateMock(
-	el: HTMLElement,
-	calls: Array<{ keyframes: Keyframe[]; options: KeyframeAnimationOptions }>,
-): void {
-	(el as unknown as { animate: HTMLElement["animate"] }).animate = ((
-		keyframes: Keyframe[],
-		options?: KeyframeAnimationOptions,
-	) => {
-		calls.push({ keyframes, options: options ?? {} });
-		const anim = {
-			playbackRate: 1,
-			startTime: 0,
-			currentTime: 0,
-			finished: Promise.resolve({} as Animation),
-			pause() {},
-			play() {},
-			cancel() {},
-		};
-		return anim as unknown as Animation;
-	}) as HTMLElement["animate"];
-}
+const rect = (left: number, top: number, width: number, height: number): DOMRect => ({
+	left,
+	top,
+	width,
+	height,
+	right: left + width,
+	bottom: top + height,
+	x: left,
+	y: top,
+	toJSON() {},
+});
 
 describe("zero-style-shift send-flight engine", () => {
-	it("captures and animates the real mounted .tr-md bubble without stripping its surface styles", () => {
-		const calls: Array<{ keyframes: Keyframe[]; options: KeyframeAnimationOptions }> = [];
+	it("flies a pixel-identical document.body portal clone immune to ancestor containment/clipping", () => {
+		const calls: Array<{ el: Element; keyframes: Keyframe[]; options: KeyframeAnimationOptions }> = [];
+		(win.Element.prototype as unknown as { animate: HTMLElement["animate"] }).animate = function (
+			this: Element,
+			keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
+			options?: number | KeyframeAnimationOptions,
+		): Animation {
+			calls.push({
+				el: this,
+				keyframes: Array.isArray(keyframes) ? keyframes : [],
+				options: typeof options === "number" ? { duration: options } : (options ?? {}),
+			});
+			return {
+				playbackRate: 1,
+				startTime: 0,
+				currentTime: 0,
+				finished: new Promise(() => {}),
+				pause() {},
+				play() {},
+				cancel() {},
+			} as unknown as Animation;
+		};
+
 		const composer = win.document.createElement("div");
 		composer.className = "gui-composer-shell";
 		const editor = win.document.createElement("div");
 		editor.className = "musepi-composer-editor";
-		editor.getBoundingClientRect = (() => ({
-			left: 100,
-			top: 640,
-			width: 320,
-			height: 42,
-			right: 420,
-			bottom: 682,
-			x: 100,
-			y: 640,
-			toJSON() {},
-		})) as never;
+		editor.getBoundingClientRect = (() => rect(360, 640, 320, 42)) as never;
 		composer.appendChild(editor);
 		win.document.body.appendChild(composer);
 
+		// Simulate .gui-scene-chat containing block + clip + .gui-chat-column stacking context.
+		const scene = win.document.createElement("div");
+		scene.className = "gui-scene-chat";
+		scene.style.contain = "layout style";
+		scene.style.overflow = "clip";
 		const row = win.document.createElement("div");
 		row.className = "tr-row tr-row--user";
 		const body = win.document.createElement("div");
 		body.className = "tr-body";
-		body.getBoundingClientRect = (() => ({
-			left: 260,
-			top: 500,
-			width: 220,
-			height: 44,
-			right: 480,
-			bottom: 544,
-			x: 260,
-			y: 500,
-			toJSON() {},
-		})) as never;
 		const bubble = win.document.createElement("div");
 		bubble.className = "tr-md";
+		bubble.id = "msg-1";
 		bubble.textContent = "你好，世界";
 		bubble.style.background = "rgb(20, 30, 50)";
 		bubble.style.border = "1px solid rgb(80, 120, 180)";
 		bubble.style.borderRadius = "16px 16px 4px 16px";
-		const initialRadius = bubble.style.borderRadius;
-		bubble.getBoundingClientRect = (() => ({
-			left: 260,
-			top: 500,
-			width: 220,
-			height: 44,
-			right: 480,
-			bottom: 544,
-			x: 260,
-			y: 500,
-			toJSON() {},
-		})) as never;
-		installAnimateMock(bubble as unknown as HTMLElement, calls);
+		bubble.getBoundingClientRect = (() => rect(520, 500, 220, 44)) as never;
 		body.appendChild(bubble);
 		row.appendChild(body);
-		win.document.body.appendChild(row);
-
-		// Provide animate mock on prototype so flightAllowed() passes.
-		(win.Element.prototype as unknown as { animate: () => unknown }).animate = () => ({
-			playbackRate: 1,
-			startTime: 0,
-			currentTime: 0,
-			finished: Promise.resolve({}),
-			pause() {},
-			play() {},
-			cancel() {},
-		});
+		scene.appendChild(row);
+		win.document.body.appendChild(scene);
 
 		expect(captureSendFlight(composer as unknown as Element, "你好，世界", { scopeKey: "s1" })).toBe(true);
 		expect(hasPendingSendFlight("s1")).toBe(true);
@@ -146,10 +120,23 @@ describe("zero-style-shift send-flight engine", () => {
 		expect(hasPendingSendFlight("s1")).toBe(false);
 		expect(calls.length).toBe(1);
 
-		// Surface styles remain identical during flight (no border/radius/bg stripping).
-		expect(bubble.style.background).toBe("rgb(20, 30, 50)");
-		expect(bubble.style.border).toBe("1px solid rgb(80, 120, 180)");
-		expect(bubble.style.borderRadius).toBe(initialRadius);
+		const clone = win.document.querySelector(".tr-send-flight-ghost--text") as unknown as HTMLElement | null;
+		expect(clone).not.toBeNull();
+		expect(clone!.parentElement).toBe(win.document.body as unknown as HTMLElement);
+		expect(clone!.id).toBe("");
+		expect(clone!.textContent).toBe("你好，世界");
+		expect(clone!.style.position).toBe("fixed");
+		expect(clone!.style.left).toBe("520px");
+		expect(clone!.style.top).toBe("500px");
+		expect(clone!.style.zIndex).toBe("1200");
+		expect(clone!.style.background).toBe("rgb(20, 30, 50)");
+		expect(clone!.style.border).toBe("1px solid rgb(80, 120, 180)");
+		expect(clone!.style.borderRadius).toBe(bubble.style.borderRadius);
+		expect(calls[0]!.el).toBe(clone as unknown as Element);
+
+		// Underlying bubble stays in-flow (zero layout shift / zero ancestor clipping).
+		expect(bubble.style.position).toBe("");
+		expect(bubble.style.opacity).toBe("0");
 		expect(bubble.dataset.flying).toBe("true");
 		expect(row.dataset.flightLanding).toBe("1");
 
@@ -158,25 +145,43 @@ describe("zero-style-shift send-flight engine", () => {
 		expect(lastFrame.transform).toBe("translate3d(0px, 0px, 0) scale(1)");
 
 		cancelActiveSendFlights();
+		expect(win.document.querySelector(".tr-send-flight-ghost--text")).toBeNull();
 		expect(bubble.dataset.flying).toBeUndefined();
 		expect(row.dataset.flightLanding).toBeUndefined();
-		expect(bubble.style.position).toBe("");
+		expect(bubble.style.opacity).toBe("");
+	});
+
+	it("works cleanly with minimal WAAPI mocks lacking pause() and play()", () => {
+		(win.Element.prototype as unknown as { animate: () => unknown }).animate = () => ({
+			finished: new Promise(() => {}),
+			cancel() {},
+		});
+
+		const composer = win.document.createElement("div");
+		composer.getBoundingClientRect = (() => rect(100, 600, 260, 40)) as never;
+		win.document.body.appendChild(composer);
+
+		const row = win.document.createElement("div");
+		row.className = "tr-row tr-row--user";
+		const bubble = win.document.createElement("div");
+		bubble.className = "tr-md";
+		bubble.textContent = "Minimal mock";
+		bubble.getBoundingClientRect = (() => rect(220, 480, 140, 36)) as never;
+		row.appendChild(bubble);
+		win.document.body.appendChild(row);
+
+		expect(captureSendFlight(composer as unknown as Element, "Minimal mock", { scopeKey: "s-min" })).toBe(true);
+		expect(() =>
+			playSendFlight(row as unknown as HTMLElement, { scopeKey: "s-min", effectId: "none" }),
+		).not.toThrow();
+		expect(win.document.querySelectorAll(".tr-send-flight-ghost--text").length).toBe(1);
+		cancelActiveSendFlights();
 	});
 
 	it("skips capture when motion is disabled", () => {
 		win.document.documentElement.classList.add("gui-motion-off");
 		const composer = win.document.createElement("div");
-		composer.getBoundingClientRect = (() => ({
-			left: 0,
-			top: 0,
-			width: 200,
-			height: 40,
-			right: 200,
-			bottom: 40,
-			x: 0,
-			y: 0,
-			toJSON() {},
-		})) as never;
+		composer.getBoundingClientRect = (() => rect(0, 0, 200, 40)) as never;
 		expect(captureSendFlight(composer as unknown as Element, "hello")).toBe(false);
 	});
 });

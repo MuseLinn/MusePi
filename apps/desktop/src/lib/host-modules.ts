@@ -23,6 +23,7 @@ import * as notificationRequests from "@musepi/client-core/src/lib/notification-
 import * as panelMaximize from "@musepi/client-core/src/lib/panel-maximize";
 import * as promptDialog from "@musepi/client-core/src/lib/prompt-dialog";
 import * as scheduledTaskNav from "@musepi/client-core/src/lib/scheduled-task-nav";
+import * as sendFlight from "@musepi/client-core/src/lib/send-flight";
 import * as slotCore from "@musepi/client-core/src/lib/slot-core";
 import * as slotHostEngine from "@musepi/client-core/src/lib/slot-host-engine";
 import * as slotRegistry from "@musepi/client-core/src/lib/slot-registry";
@@ -98,6 +99,7 @@ const hostModules = {
 	"scrollbar-skins": scrollbarSkins,
 	"motion-presets": motionPresets,
 	"client-motion": clientMotion,
+	"send-flight": sendFlight,
 	"seasonal-touches": seasonalTouches,
 	"task-nav": scheduledTaskNav,
 	"capability-nav": capabilityNav,
