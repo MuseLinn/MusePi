@@ -1528,10 +1528,19 @@ export class DaemonServer {
 		this.#services.register(projectionService);
 		// goal / plan 各自成服务：它们拥有自己
 		// 的会话状态，因此在自己的 start 里向 sessionProjections 注册投影单元——
-		// 注册点跟着状态走，注册表本身不认识任何具体域。
+		// 注册点跟着状态走，注册表本身不认识任何具体域。历史会话以 snapshot-only
+		// 打开（session.resume 不激活），写入类操作按需 activate 并补订当前连接。
+		const ensureModeSubscribed = async (sessionId: string, conn: unknown): Promise<void> => {
+			const daemonConn = conn as DaemonConnection | undefined;
+			if (!daemonConn?.id) return;
+			if (this.#host.get(sessionId)?.subscribers?.has(daemonConn.id)) return;
+			await this.#host.subscribe(sessionId, daemonConn);
+		};
 		this.#services.register(
 			new GoalService({
 				get: sessionId => this.#host.get(sessionId) as never,
+				activate: sessionId => this.#host.activate(sessionId) as never,
+				subscribe: ensureModeSubscribed,
 				publishSessionModeProjection: sessionId => this.#host.publishSessionModeProjection(sessionId),
 				modesOf: session => modesOf(session),
 				renderGuidedKickoff: input => prompt.render(guidedGoalInterviewPrompt, { initial: input.objective }),
@@ -1544,6 +1553,8 @@ export class DaemonServer {
 		this.#services.register(
 			new PlanModeService({
 				get: sessionId => this.#host.get(sessionId) as never,
+				activate: sessionId => this.#host.activate(sessionId) as never,
+				subscribe: ensureModeSubscribed,
 				publishSessionModeProjection: sessionId => this.#host.publishSessionModeProjection(sessionId),
 				modesOf: session => modesOf(session),
 				files: {
@@ -9103,18 +9114,18 @@ export class DaemonServer {
 			case "session.setGoal": {
 				// 实现归 GoalService（key `goals`）：goal 状态只存在于 live
 				// AgentSession，无 journal 记录，写入后由该服务通知投影采样。
-				return this.#services.get<GoalService>("goals").setGoal(params);
+				return this.#services.get<GoalService>("goals").setGoal(params, conn);
 			}
 			case "session.goal": {
-				return this.#services.get<GoalService>("goals").goal(params);
+				return this.#services.get<GoalService>("goals").goal(params, conn);
 			}
 			case "session.setPlan": {
 				// 实现归 PlanModeService（key `planMode`）：开关在 live
 				// AgentSession 上，写入后由该服务通知投影采样。
-				return this.#services.get<PlanModeService>("planMode").setPlan(params);
+				return this.#services.get<PlanModeService>("planMode").setPlan(params, conn);
 			}
 			case "session.plan": {
-				return this.#services.get<PlanModeService>("planMode").plan(params);
+				return this.#services.get<PlanModeService>("planMode").plan(params, conn);
 			}
 			case "session.roles": {
 				// Per-role model presets (TUI /model parity): the modelRoles

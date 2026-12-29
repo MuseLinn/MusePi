@@ -57,6 +57,12 @@ export interface GoalModeState {
 
 export interface GoalServiceDeps {
 	get(sessionId: string): GoalLiveSession | undefined;
+	/** Activate a cold history session on demand so mutating goal RPCs work
+	 *  on sessions opened snapshot-only via `session.resume`. */
+	activate?(sessionId: string): Promise<GoalLiveSession>;
+	/** Subscribe the calling connection before mutating or starting the guided
+	 *  interview turn so projection updates and stream events reach the client. */
+	subscribe?(sessionId: string, conn: unknown): Promise<unknown>;
 	/** Host-side projection publish — the goal/plan switches have no journal
 	 *  record, so the write path must tell the projection to sample. */
 	publishSessionModeProjection(sessionId: string): void;
@@ -108,10 +114,10 @@ export class GoalService implements DaemonService {
 	 *  active goal when none is given. Opening goal mode without an objective is
 	 *  unsupported — the GUI's one-tap "armed" path sends the next message's text
 	 *  as the objective instead of toggling an empty goal. */
-	setGoal(params: unknown): unknown {
+	async setGoal(params: unknown, conn?: unknown): Promise<unknown> {
 		const p = (params ?? {}) as { sessionId?: unknown; objective?: unknown };
 		if (typeof p.sessionId !== "string") throw new Error("sessionId required");
-		const live = this.#require(p.sessionId);
+		const live = await this.#ensureLive(p.sessionId, conn);
 		const agent = live.agentSession;
 		const current = agent.getGoalModeState();
 		const objective = typeof p.objective === "string" ? p.objective.trim() : "";
@@ -146,7 +152,7 @@ export class GoalService implements DaemonService {
 	}
 
 	/** RPC session.goal: full lifecycle (show/pause/resume/drop/budget/guided). */
-	async goal(params: unknown): Promise<unknown> {
+	async goal(params: unknown, conn?: unknown): Promise<unknown> {
 		const p = (params ?? {}) as {
 			sessionId?: unknown;
 			op?: unknown;
@@ -157,7 +163,16 @@ export class GoalService implements DaemonService {
 		};
 		if (typeof p.sessionId !== "string") throw new Error("sessionId required");
 		const sessionId = p.sessionId;
-		const live = this.#require(sessionId);
+		const op = typeof p.op === "string" ? p.op : "";
+		if (op === "show") {
+			const live = this.#require(sessionId);
+			const state = live.agentSession.getGoalModeState();
+			return state?.goal ? { enabled: state.enabled === true, ...state.goal } : null;
+		}
+		if (op !== "pause" && op !== "resume" && op !== "drop" && op !== "budget" && op !== "guided") {
+			throw new Error(`session.goal: unknown op ${String(p.op)}`);
+		}
+		const live = await this.#ensureLive(sessionId, conn);
 		const g = live.agentSession;
 		// The goal tool is only active while goal mode is: entering (incl. the
 		// guided interview) adds it to the toolset, leaving restores the pre-goal
@@ -167,11 +182,7 @@ export class GoalService implements DaemonService {
 			await g.setActiveToolsByName(enabled ? [...new Set([...previous, "goal"])] : previous);
 		};
 		const publish = (): void => this.#deps.publishSessionModeProjection(sessionId);
-		switch (typeof p.op === "string" ? p.op : "") {
-			case "show": {
-				const state = g.getGoalModeState();
-				return state?.goal ? { enabled: state.enabled === true, ...state.goal } : null;
-			}
+		switch (op) {
 			case "pause": {
 				if (!g.getGoalModeState()?.enabled) throw new Error("No active goal to pause.");
 				await g.goalRuntime.pauseGoal();
@@ -253,6 +264,15 @@ export class GoalService implements DaemonService {
 			default:
 				throw new Error(`session.goal: unknown op ${String(p.op)}`);
 		}
+	}
+
+	async #ensureLive(sessionId: string, conn?: unknown): Promise<GoalLiveSession> {
+		const live = this.#deps.get(sessionId) ?? (await this.#deps.activate?.(sessionId));
+		if (!live) throw new Error(`Unknown session: ${sessionId}`);
+		if (conn && this.#deps.subscribe) {
+			await this.#deps.subscribe(sessionId, conn);
+		}
+		return live;
 	}
 
 	#require(sessionId: string): GoalLiveSession {

@@ -811,10 +811,12 @@ export function SessionComposer({
 	// ── Goal / plan mode + todo progress (TUI /goal /plan parity) ─────────
 	// Extracted to composer/use-modes; destructured names match the
 	// inlined originals exactly.
+	const modeErrorRef = useRef<((mode: "plan" | "goal", err: unknown) => void) | null>(null);
 	const { modes, setModes, goalArmed, setGoalArmed, toggleGoalMode, togglePlanMode, refreshModes } = useModes(
 		rpc,
 		sessionId,
 		sessionMode,
+		(mode, err) => modeErrorRef.current?.(mode, err),
 	);
 	const activeAgentPreset = modes?.agentPreset ?? agentPreset ?? null;
 	const agentPresets = useAgentPresets(rpc, cwd ?? null, Boolean(rpc));
@@ -1573,6 +1575,11 @@ export function SessionComposer({
 		if (slashNoticeTimerRef.current) clearTimeout(slashNoticeTimerRef.current);
 		slashNoticeTimerRef.current = setTimeout(() => setSlashNotice(null), 6000);
 	}, []);
+	modeErrorRef.current = (mode, err): void => {
+		const label = mode === "plan" ? t("general.planMode") : t("general.goalMode");
+		const detail = err instanceof Error && err.message ? err.message : t("general.requestFailed");
+		showSlashNotice("error", `${label}: ${detail}`);
+	};
 	const runSlash = useCallback(
 		(command: string): void => {
 			if (!rpc || !sessionId) return;
@@ -1690,6 +1697,7 @@ export function SessionComposer({
 					);
 					return;
 				}
+				setGoalArmed(false);
 				handledQuoteCountRef.current = 0;
 				onQuotesChange([]);
 				setText("");
@@ -1699,7 +1707,7 @@ export function SessionComposer({
 				tapFeedback();
 			})();
 		},
-		[rpc, sessionId, attachments, quotes, cwd, onQuotesChange, setText, showSlashNotice],
+		[rpc, sessionId, attachments, quotes, cwd, onQuotesChange, setGoalArmed, setText, showSlashNotice],
 	);
 
 	const send = useCallback(
@@ -1862,7 +1870,7 @@ export function SessionComposer({
 				void rpc
 					.request("session.setGoal", { sessionId, objective: payload })
 					.then(res => setModes(res as typeof modes))
-					.catch(() => {});
+					.catch(err => modeErrorRef.current?.("goal", err));
 				setGoalArmed(false);
 			}
 			// Attachment mentions (Kimi parity): `@名` tokens become explicit

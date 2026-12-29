@@ -84,6 +84,12 @@ export interface PlanLocalPort {
 
 export interface PlanModeServiceDeps {
 	get(sessionId: string): PlanLiveSession | undefined;
+	/** Activate a cold history session on demand so mutating plan RPCs work
+	 *  on sessions opened snapshot-only via `session.resume`. */
+	activate?(sessionId: string): Promise<PlanLiveSession>;
+	/** Subscribe the calling connection before mutating or starting an approved
+	 *  execution turn so projection updates and stream events reach the client. */
+	subscribe?(sessionId: string, conn: unknown): Promise<unknown>;
 	publishSessionModeProjection(sessionId: string): void;
 	modesOf(session: unknown): unknown;
 	files: PlanFilesPort;
@@ -134,10 +140,10 @@ export class PlanModeService implements DaemonService {
 
 	/** RPC session.setPlan: toggle plan mode and install the proposal handler the
 	 *  agent's `propose` path calls when it submits a plan for review. */
-	setPlan(params: unknown): unknown {
+	async setPlan(params: unknown, conn?: unknown): Promise<unknown> {
 		const p = (params ?? {}) as { sessionId?: unknown; enabled?: unknown };
 		if (typeof p.sessionId !== "string") throw new Error("sessionId required");
-		const live = this.#require(p.sessionId);
+		const live = await this.#ensureLive(p.sessionId, conn);
 		const g = live.agentSession;
 		const on = typeof p.enabled === "boolean" ? p.enabled : !(g.getPlanModeState()?.enabled === true);
 		if (on) {
@@ -191,7 +197,7 @@ export class PlanModeService implements DaemonService {
 	}
 
 	/** RPC session.plan: plan review lifecycle over the plan file. */
-	async plan(params: unknown): Promise<unknown> {
+	async plan(params: unknown, conn?: unknown): Promise<unknown> {
 		const p = (params ?? {}) as {
 			sessionId?: unknown;
 			op?: unknown;
@@ -202,7 +208,11 @@ export class PlanModeService implements DaemonService {
 			executionModel?: { id: string; provider?: string };
 		};
 		if (typeof p.sessionId !== "string") throw new Error("sessionId required");
-		const live = this.#require(p.sessionId);
+		const op = typeof p.op === "string" ? p.op : "";
+		if (op !== "show" && op !== "approve" && op !== "refine" && op !== "save") {
+			throw new Error(`session.plan: unknown op ${String(p.op)}`);
+		}
+		const live = op === "show" ? this.#require(p.sessionId) : await this.#ensureLive(p.sessionId, conn);
 		const g = live.agentSession;
 		const sessionManager = g.sessionManager;
 		const cwd = sessionManager.getCwd();
@@ -215,7 +225,7 @@ export class PlanModeService implements DaemonService {
 			if (state?.planFilePath) return state.planFilePath;
 			return (await this.#deps.files.list({ localProtocolOptions }))[0];
 		};
-		switch (p.op) {
+		switch (op) {
 			case "show": {
 				const enabled = g.getPlanModeState()?.enabled === true;
 				const planFilePath = enabled ? await currentPlanPath() : undefined;
@@ -326,6 +336,15 @@ export class PlanModeService implements DaemonService {
 			default:
 				throw new Error(`session.plan: unknown op ${String(p.op)}`);
 		}
+	}
+
+	async #ensureLive(sessionId: string, conn?: unknown): Promise<PlanLiveSession> {
+		const live = this.#deps.get(sessionId) ?? (await this.#deps.activate?.(sessionId));
+		if (!live) throw new Error(`Unknown session: ${sessionId}`);
+		if (conn && this.#deps.subscribe) {
+			await this.#deps.subscribe(sessionId, conn);
+		}
+		return live;
 	}
 
 	#require(sessionId: string): PlanLiveSession {

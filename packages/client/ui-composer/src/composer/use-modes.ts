@@ -33,6 +33,7 @@ export function useModes(
 	rpc: RpcClient | null,
 	sessionId: string,
 	sessionMode: SessionModeProjection | null = null,
+	onError?: (mode: "plan" | "goal", error: unknown) => void,
 ): {
 	modes: ComposerModes | null;
 	setModes(next: ComposerModes | null | ((prev: ComposerModes | null) => ComposerModes | null)): void;
@@ -92,7 +93,7 @@ export function useModes(
 			void rpc
 				.request("session.setGoal", { sessionId })
 				.then(res => setModes(res as typeof modes))
-				.catch(() => {});
+				.catch(err => onError?.("goal", err));
 			return;
 		}
 		setGoalArmed(v => !v);
@@ -102,7 +103,7 @@ export function useModes(
 		void rpc
 			.request("session.setPlan", { sessionId })
 			.then(res => setModes(res as typeof modes))
-			.catch(() => {});
+			.catch(err => onError?.("plan", err));
 	};
 
 	return {

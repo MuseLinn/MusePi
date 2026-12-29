@@ -149,7 +149,7 @@ describe("goal and plan own their projection unit", () => {
 		expect(() => planService([]).start(ctxWith(undefined))).toThrow(/sessionProjections/);
 	});
 
-	test("a goal write records a journal entry, so a reload keeps it", () => {
+	test("a goal write records a journal entry, so a reload keeps it", async () => {
 		const modeLog: [string, unknown][] = [];
 		const live = liveWith(modeLog);
 		const service = new GoalService({
@@ -160,13 +160,13 @@ describe("goal and plan own their projection unit", () => {
 			resolveMedia: async () => ({}),
 		});
 
-		service.setGoal({ sessionId: "s1", objective: "ship it" });
+		await service.setGoal({ sessionId: "s1", objective: "ship it" });
 		// The TUI has always written this; without it a GUI-driven goal vanished
 		// on the next activate.
 		expect(modeLog).toHaveLength(1);
 		expect(modeLog[0]![0]).toBe("goal");
 
-		service.setGoal({ sessionId: "s1" });
+		await service.setGoal({ sessionId: "s1" });
 		expect(modeLog[1]![0]).toBe("none");
 	});
 
@@ -182,13 +182,15 @@ describe("goal and plan own their projection unit", () => {
 				resolveMedia: async () => ({}),
 			});
 
-			expect(() => service.setGoal({ sessionId: "s1", objective: "ship it" })).toThrow(/Goal mode is unavailable/);
+			await expect(service.setGoal({ sessionId: "s1", objective: "ship it" })).rejects.toThrow(
+				/Goal mode is unavailable/,
+			);
 			await expect(service.goal({ sessionId: "s1", op: "guided" })).rejects.toThrow(/Goal mode is unavailable/);
 			expect(modeLog).toHaveLength(0);
 		}
 	});
 
-	test("a plan write records a journal entry", () => {
+	test("a plan write records a journal entry", async () => {
 		const modeLog: [string, unknown][] = [];
 		const live = liveWith(modeLog);
 		const recording = new PlanModeService({
@@ -211,9 +213,116 @@ describe("goal and plan own their projection unit", () => {
 			mkdir: async () => {},
 			writePlanViaLocal: async () => {},
 		});
-		recording.setPlan({ sessionId: "s1", enabled: true });
+		await recording.setPlan({ sessionId: "s1", enabled: true });
 		expect(modeLog[0]![0]).toBe("plan");
-		recording.setPlan({ sessionId: "s1", enabled: false });
+		await recording.setPlan({ sessionId: "s1", enabled: false });
 		expect(modeLog[1]![0]).toBe("none");
+	});
+
+	test("mutating goal/plan RPCs activate a cold session and subscribe the caller before acting", async () => {
+		const events: string[] = [];
+		const modeLog: [string, unknown][] = [];
+		const live = liveWith(modeLog);
+		live.agentSession.prompt = async () => {
+			events.push("prompt");
+			return {};
+		};
+		let active = false;
+		const goals = new GoalService({
+			get: () => (active ? (live as never) : undefined),
+			activate: async () => {
+				events.push("activate");
+				active = true;
+				return live as never;
+			},
+			subscribe: async () => {
+				events.push("subscribe");
+			},
+			publishSessionModeProjection: () => {
+				events.push("publish");
+			},
+			modesOf: () => ({}),
+			renderGuidedKickoff: () => "interview",
+			resolveMedia: async () => ({}),
+		});
+
+		const conn = { id: "c1" };
+		await expect(goals.goal({ sessionId: "s1", op: "show" }, conn)).rejects.toThrow("Unknown session: s1");
+		await expect(goals.goal({ sessionId: "s1", op: "bogus" }, conn)).rejects.toThrow("unknown op bogus");
+		expect(events).toEqual([]);
+
+		await goals.goal({ sessionId: "s1", op: "guided" }, conn);
+		expect(events).toEqual(["activate", "subscribe", "prompt"]);
+
+		events.length = 0;
+		active = false;
+		await goals.setGoal({ sessionId: "s1", objective: "ship cold" }, conn);
+		expect(events).toEqual(["activate", "subscribe", "publish"]);
+		expect(modeLog.at(-1)?.[0]).toBe("goal");
+
+		events.length = 0;
+		active = false;
+		const savedPlans: string[] = [];
+		const plans = new PlanModeService({
+			get: () => (active ? (live as never) : undefined),
+			activate: async () => {
+				events.push("activate");
+				active = true;
+				return live as never;
+			},
+			subscribe: async () => {
+				events.push("subscribe");
+			},
+			publishSessionModeProjection: () => {
+				events.push("publish");
+			},
+			modesOf: () => ({}),
+			files: {
+				read: async () => null,
+				list: async () => ["local:plan.md"],
+				write: async path => {
+					savedPlans.push(path);
+				},
+				resolveTitle: () => ({ title: "" }),
+				resolveApproved: async () => ({ planFilePath: "", title: "" }),
+			},
+			local: { root: () => "", copy: async () => {}, urlToPath: () => "" },
+			renderApprovedPrompt: () => "",
+			renderCompactNote: () => "",
+			resolveExecutionModel: () => undefined,
+			writeFile: async () => {},
+			readFile: async () => "",
+			mkdir: async () => {},
+			writePlanViaLocal: async () => {},
+		});
+
+		await expect(plans.plan({ sessionId: "s1", op: "show" }, conn)).rejects.toThrow("Unknown session: s1");
+		await expect(plans.plan({ sessionId: "s1", op: "bogus" }, conn)).rejects.toThrow("unknown op bogus");
+		expect(events).toEqual([]);
+
+		await plans.setPlan({ sessionId: "s1", enabled: true }, conn);
+		expect(events).toEqual(["activate", "subscribe", "publish"]);
+		expect(modeLog.at(-1)?.[0]).toBe("plan");
+
+		events.length = 0;
+		active = false;
+		await plans.plan({ sessionId: "s1", op: "save", content: "# plan" }, conn);
+		expect(events).toEqual(["activate", "subscribe"]);
+		expect(savedPlans).toEqual(["local:plan.md"]);
+	});
+
+	test("genuinely unknown sessions still fail with Unknown session", async () => {
+		const goals = new GoalService({
+			get: () => undefined,
+			activate: async () => {
+				throw new Error("Unknown session: missing");
+			},
+			publishSessionModeProjection: () => {},
+			modesOf: () => ({}),
+			renderGuidedKickoff: () => "",
+			resolveMedia: async () => ({}),
+		});
+		await expect(goals.setGoal({ sessionId: "missing", objective: "x" })).rejects.toThrow("Unknown session: missing");
+		await expect(goals.goal({ sessionId: "missing", op: "guided" })).rejects.toThrow("Unknown session: missing");
 	});
 });
