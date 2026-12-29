@@ -16,9 +16,14 @@
  * fixed assistant sample carries the read-aloud action, so testing voice I/O
  * previews exactly what chat will look and sound like.
  */
-import { t, tLoose } from "@musepi/client-core";
+import { Segmented, t, tLoose } from "@musepi/client-core";
 import { isTtsDownloadEvent } from "@musepi/pi-wire";
-import { TriangleAlert as TriangleAlertIconData, Volume2 as Volume2IconData } from "lucide";
+import {
+	MessageSquare as MessageSquareIconData,
+	SlidersHorizontal as SlidersHorizontalIconData,
+	TriangleAlert as TriangleAlertIconData,
+	Volume2 as Volume2IconData,
+} from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "@musepi/client-ui-composer/src/i18n-voice";
@@ -46,7 +51,7 @@ import {
 	MockConversationPreview,
 	MockUserRow,
 } from "@musepi/client-ui-conversation/src/client/MockConversationPreview";
-import { Button, Disclosure, Icon, Reveal } from "@musepi/client-ui-primitives";
+import { Button, Disclosure, HeightMorph, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import {
 	hiddenTiersFromComponents,
@@ -118,19 +123,42 @@ const TTS_SAMPLE_MARKDOWN = [
 	"上面的代码块在 sanitize 模式下会被整段跳过，不会被朗读；inline terms like *neural TTS* and `sampleRate` stay in the stream. 语速可以在「朗读速率」里调整。",
 ].join("\n");
 
+const VOICE_TABS = ["voice"];
+const VOICE_GROUPS = ["Speech"] as const;
+const DICTATION_ADVANCED_KEYS = [
+	"stt.enabled",
+	"stt.language",
+	"stt.vadEndMs",
+	"stt.enhanceAudio",
+	"stt.submitTrigger",
+	"stt.speakerMode",
+] as const;
+const READALOUD_PRIMARY_KEYS = [
+	"providers.tts",
+	"tts.geminiModel",
+	"tts.geminiVoice",
+	"tts.autoRead",
+	"tts.readMode",
+] as const;
+const READALOUD_ADVANCED_KEYS = ["tts.rate", "tts.inputMode", "tts.enhanced", "live.voice"] as const;
+const LIVE_VOICE_ONLY_KEYS = ["live.voice"] as const;
+type VoiceSubTab = "dictation" | "readaloud" | "history";
+
 /** 测试语音输出 — the read-aloud entry (the transcript's .tr-action slot)
- *  mounted on the preview's assistant row. Synthesis uses the CURRENT schema
- *  values (read live from settings.get, so the test always matches what
- *  chat playback will use). State machine carried over from the former
- *  TtsTestCard, unchanged. Exported for the voice-settings contract tests. */
+ *  mounted on the preview's assistant row or the read-aloud section header.
+ *  Synthesis uses the CURRENT schema values (read live from settings.get, so
+ *  the test always matches what chat playback will use). Exported for the
+ *  voice-settings contract tests. */
 export function SpeakAction({
 	rpc,
 	markdown,
 	sessionId,
+	showLabel = false,
 }: {
 	rpc: RpcClient | null;
 	markdown: string;
 	sessionId?: string | null;
+	showLabel?: boolean;
 }): ReactNode {
 	const [state, setState] = useState<"idle" | "loading" | "speaking" | "error">("idle");
 	const [err, setErr] = useState("");
@@ -193,7 +221,7 @@ export function SpeakAction({
 	return (
 		<button
 			type="button"
-			className={`tr-action${speaking ? " tr-action--speaking" : ""}${state === "error" ? " tr-action--error" : ""}`}
+			className={`${showLabel ? "gui-voice-audition-btn" : "tr-action"}${speaking ? " tr-action--speaking" : ""}${state === "error" ? " tr-action--error" : ""}`}
 			title={state === "error" ? err : speaking ? t("settings.readAloudStop") : t("settings.readAloud")}
 			aria-label={speaking ? t("settings.readAloudStop") : t("settings.readAloud")}
 			disabled={!rpc}
@@ -206,6 +234,7 @@ export function SpeakAction({
 				reducedMotion="user"
 				className="h-3.5 w-3.5"
 			/>
+			{showLabel && <span>{speaking ? t("settings.readAloudStop") : t("settings.voiceAudition")}</span>}
 		</button>
 	);
 }
@@ -219,10 +248,12 @@ export function StreamPreviewAction({
 	rpc,
 	markdown,
 	sessionId,
+	showLabel = false,
 }: {
 	rpc: RpcClient | null;
 	markdown: string;
 	sessionId?: string | null;
+	showLabel?: boolean;
 }): ReactNode {
 	const [running, setRunning] = useState(false);
 	const speakerRef = useRef<IncrementalSpeaker | null>(null);
@@ -292,13 +323,14 @@ export function StreamPreviewAction({
 	return (
 		<button
 			type="button"
-			className={`tr-action${running ? " tr-action--speaking" : ""}`}
+			className={`${showLabel ? "gui-voice-audition-btn" : "tr-action"}${running ? " tr-action--speaking" : ""}`}
 			title={label}
 			aria-label={label}
 			disabled={!rpc}
 			onClick={toggle}
 		>
 			<MorphIcon icon={Volume2IconData} size={14} spring="snappy" reducedMotion="user" className="h-3.5 w-3.5" />
+			{showLabel && <span>{running ? t("Stop streaming preview") : t("settings.voiceStreamAudition")}</span>}
 		</button>
 	);
 }
@@ -344,14 +376,20 @@ function DisabledVoicePluginNote({
 }
 
 /** Settings → 语音。 */
-export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessionId?: string | null }): ReactNode {
-	// Schema keys render via SchemaTabSection below — minus stt.modelName and
-	// tts.localModel, which the two picker cards render as radio rows (bare
-	// enum dropdowns made the tiers unreadable). The shared device picker owns
-	// enumeration and preview capture; local state covers only dictation.
-	// Dictation test state machine: idle → recording (live level meter) →
-	// transcribing → result / error. Phase drives the shared VoiceButton
-	// and VoiceOverlays strip, exactly as in the real composer.
+export function VoiceSection({
+	rpc,
+	sessionId,
+	settingsSection,
+}: {
+	rpc: RpcClient | null;
+	sessionId?: string | null;
+	settingsSection?: { id: string; close(): void; group?: string; groupNonce?: number };
+}): ReactNode {
+	// Schema keys render via SchemaTabSection with stable module-level
+	// includeKeys filters across three sub-tabs: 语音输入 / 语音朗读 / 听写历史.
+	// stt.modelName and tts.localModel remain owned by the liquid-glass picker
+	// cards directly below their engine selectors.
+	const [voiceTab, setVoiceTab] = useState<VoiceSubTab>("dictation");
 	const [dictating, setDictating] = useState(false);
 	const [dictationPhase, setDictationPhase] = useState<"settings.idle" | "recording" | "transcribing">(
 		"settings.idle",
@@ -373,7 +411,11 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 	const [previewModelKey, setPreviewModelKey] = useState("");
 	const [sttProvider, setSttProvider] = useState<"local" | "cloud">("local");
 	const [sttFallbackLocal, setSttFallbackLocal] = useState(true);
+	const [cleanupFillers, setCleanupFillers] = useState(true);
 	const [ttsProvider, setTtsProvider] = useState<string>("auto");
+	const [ttsRate, setTtsRate] = useState(1);
+	const [ttsInputMode, setTtsInputMode] = useState<string>("sanitize");
+	const [ttsEnhanced, setTtsEnhanced] = useState(false);
 	const stopRef = useRef<(() => void) | null>(null);
 	const [enrollmentOpen, setEnrollmentOpen] = useState(false);
 	const [hasVoiceProfile, setHasVoiceProfile] = useState(false);
@@ -391,9 +433,16 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 		() => ({
 			sttPluginEnabled: () => sttOn,
 			ttsPluginEnabled: () => ttsOn,
+			ttsAutoReadActive: (values: Record<string, unknown>) => ttsOn && values["tts.autoRead"] === true,
 		}),
 		[sttOn, ttsOn],
 	);
+	useEffect(() => {
+		const requested = settingsSection?.group;
+		if (requested === "dictation" || requested === "readaloud" || requested === "history") {
+			setVoiceTab(requested);
+		}
+	}, [settingsSection?.group, settingsSection?.groupNonce]);
 	// Entry-component state and the daemon model catalog share the same fiber registry.
 	const sttHiddenTiers = useMemo(() => hiddenTiersFromComponents(sttItem?.components, STT_COMPONENT_TIERS), [sttItem]);
 	const ttsHiddenTiers = useMemo(() => hiddenTiersFromComponents(ttsItem?.components, TTS_COMPONENT_TIERS), [ttsItem]);
@@ -421,17 +470,34 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 		if (!rpc) return;
 		void rpc
 			.request<Record<string, unknown> | null>("settings.get", {
-				keys: ["stt.wordReplacements", "stt.cleanupFillers", "stt.modelName", "providers.tts"],
+				keys: [
+					"stt.wordReplacements",
+					"stt.cleanupFillers",
+					"stt.modelName",
+					"providers.tts",
+					"tts.rate",
+					"tts.inputMode",
+					"tts.enhanced",
+				],
 			})
 			.then(values => {
+				const nextCleanup = values?.["stt.cleanupFillers"] !== false;
 				pipelineRef.current = {
 					replacements: typeof values?.["stt.wordReplacements"] === "string" ? values["stt.wordReplacements"] : "",
-					cleanup: values?.["stt.cleanupFillers"] !== false,
+					cleanup: nextCleanup,
 				};
+				setCleanupFillers(nextCleanup);
 				setPreviewModelKey(typeof values?.["stt.modelName"] === "string" ? values["stt.modelName"] : "");
 				if (typeof values?.["providers.tts"] === "string" && values["providers.tts"]) {
 					setTtsProvider(values["providers.tts"]);
 				}
+				if (typeof values?.["tts.rate"] === "number" && Number.isFinite(values["tts.rate"])) {
+					setTtsRate(values["tts.rate"]);
+				}
+				if (typeof values?.["tts.inputMode"] === "string" && values["tts.inputMode"]) {
+					setTtsInputMode(values["tts.inputMode"]);
+				}
+				setTtsEnhanced(values?.["tts.enhanced"] === true);
 			})
 			.catch(() => {});
 	}, [rpc]);
@@ -529,6 +595,16 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 
 	const voiceHeroRef = useRef<HTMLDivElement | null>(null);
 	usePointerLight(voiceHeroRef, { glowSize: 300, nearDistance: 190, restingOpacity: 0 });
+	const dictationMeta = `${t(cleanupFillers ? "settings.voiceFillerCleanupOn" : "settings.voiceFillerCleanupOff")} · ${t(
+		hasVoiceProfile ? "settings.voiceProfileReady" : "settings.voiceProfileNone",
+	)}`;
+	const inputModeLabel =
+		ttsInputMode === "raw"
+			? tLoose("Raw text")
+			: ttsInputMode === "summarize"
+				? tLoose("Summarized")
+				: tLoose("Sanitized (no code/markdown)");
+	const readAloudMeta = `${ttsRate}× · ${inputModeLabel}${ttsEnhanced ? ` · ${tLoose("Enhanced Speech Rewriting")}` : ""}`;
 
 	return (
 		<div className="gui-voice-settings-page">
@@ -541,9 +617,7 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 					</span>
 					<div className="gui-media-banner-copy">
 						<div className="gui-media-banner-title">语音听写 · 语音朗读</div>
-						<p className="gui-media-banner-sub">
-							配置麦克风输入、本地/云端识别引擎与朗读音色，支持应用内与全局快捷键听写。
-						</p>
+						<p className="gui-media-banner-sub">管理语音输入、朗读音色与快捷键听写。</p>
 						<div className="gui-media-banner-metrics">
 							<span className="gui-media-banner-pill">
 								<span
@@ -603,79 +677,265 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 					</span>
 				</div>
 			</div>
-			{/* All voice schema rows share one tab and group with the TUI.
-			 * stt.modelName and tts.localModel are excluded: the picker cards
-			 * own them (a bare enum dropdown buried in the list made the four
-			 * STT tiers unreadable, and left zh users no way at all to pick
-			 * the Mandarin TTS tier). Disabled packages hide their dependent
-			 * rows without changing the persisted domain switches. */}
-			<SchemaTabSection
-				rpc={rpc}
-				tabs={["voice"]}
-				groups={["Speech"]}
-				excludeKeys={[
-					"stt.modelName",
-					"stt.provider",
-					"stt.cloudBaseUrl",
-					"stt.cloudApiKey",
-					"stt.cloudModel",
-					"stt.cloudPrompt",
-					"stt.cloudFallbackLocal",
-					"tts.localModel",
-					"tts.localVoice",
-					"dictation.globalEnabled",
-					"dictation.globalShortcut",
-					"dictation.globalTrigger",
-					"stt.cleanupFillers",
-					"stt.wordReplacements",
-					"stt.autoEnhance",
-					"stt.historyEnabled",
-					"stt.historyRetentionDays",
-					...(ttsOn ? [] : (["providers.tts"] as const)),
-				]}
-				excludePrefixes={[...(sttOn ? [] : (["stt."] as const)), ...(ttsOn ? [] : (["tts.", "speech."] as const))]}
-				conditions={schemaConditions}
-				onChanged={(key, value) => {
-					if (key === "providers.tts" && typeof value === "string") {
-						setTtsProvider(value);
-					}
-				}}
-			/>
-			{ttsOn && (
-				<Disclosure
-					className="gui-voice-readaloud-guide"
-					summaryClassName="gui-voice-readaloud-guide__summary"
-					summary={
+
+			<div className="gui-settings-subnav gui-voice-subnav">
+				<Segmented
+					value={voiceTab}
+					options={[
+						{ value: "dictation", label: t("settings.voiceTab.dictation") },
+						{ value: "readaloud", label: t("settings.voiceTab.readAloud") },
+						{ value: "history", label: t("settings.voiceTab.history") },
+					]}
+					onChange={next => setVoiceTab(next as VoiceSubTab)}
+					ariaLabel="语音设置分类"
+				/>
+			</div>
+
+			<HeightMorph morphKey={voiceTab}>
+				{voiceTab === "dictation" ? (
+					sttOn ? (
 						<>
-							<Icon name="information" className="h-3.5 w-3.5 gui-voice-readaloud-guide__info" />
-							<span>{t("How the read-aloud settings fit together")}</span>
-							<Icon name="arrow-right-s" className="h-3.5 w-3.5 gui-voice-readaloud-guide__chevron" />
-						</>
-					}
-				>
-					<div className="gui-voice-readaloud-guide__body">{t("read aloud dependency hint")}</div>
-				</Disclosure>
-			)}
-			<GlobalDictationSettings rpc={rpc} />
-			{sttOn && <DictationPipelineSettings rpc={rpc} />}
-			{sttOn && <DictationHistorySettings rpc={rpc} />}
-			{sttOn && (
-				<div className="gui-settings-section">
-					<div className="gui-settings-group-card">
-						<div className="gui-settings-row">
-							<div className="min-w-0 flex-1">
-								<div className="gui-settings-row-label">{t("Your voice")}</div>
-								<div className="gui-settings-row-desc">
-									{t("Only your voiceprint is stored on this device.")}
+							<CloudSttConfigCard
+								rpc={rpc}
+								onStateChange={({ provider, fallbackLocal }) => {
+									setSttProvider(provider);
+									setSttFallbackLocal(fallbackLocal);
+								}}
+							/>
+							<Reveal open={sttProvider === "local" || sttFallbackLocal}>
+								<SttModelPickerCard rpc={rpc} hiddenTiers={sttHiddenTiers} />
+							</Reveal>
+							<GlobalDictationSettings rpc={rpc} />
+							<Disclosure
+								className="gui-voice-advanced"
+								summaryClassName="gui-voice-advanced__summary"
+								summary={
+									<>
+										<MorphIcon
+											icon={SlidersHorizontalIconData}
+											size={14}
+											spring="snappy"
+											reducedMotion="user"
+											className="h-3.5 w-3.5 gui-voice-advanced__icon"
+										/>
+										<span className="gui-voice-advanced__title">{t("settings.voiceAdvancedDictation")}</span>
+										<span className="gui-voice-advanced__meta">{dictationMeta}</span>
+										<Icon name="arrow-right-s" className="h-3.5 w-3.5 gui-voice-advanced__chevron" />
+									</>
+								}
+							>
+								<div className="gui-voice-advanced__body">
+									<SchemaTabSection
+										rpc={rpc}
+										tabs={VOICE_TABS}
+										groups={VOICE_GROUPS}
+										includeKeys={DICTATION_ADVANCED_KEYS}
+										conditions={schemaConditions}
+										groupLabels={false}
+									/>
+									<DictationPipelineSettings rpc={rpc} />
+									<div className="gui-settings-section">
+										<div className="gui-settings-group-card">
+											<div className="gui-settings-row">
+												<div className="min-w-0 flex-1">
+													<div className="gui-settings-row-label">{t("Your voice")}</div>
+													<div className="gui-settings-row-desc">
+														{t("Only your voiceprint is stored on this device.")}
+													</div>
+												</div>
+												<Button leadingIcon="mic" disabled={!rpc} onClick={() => setEnrollmentOpen(true)}>
+													{hasVoiceProfile ? t("Re-enroll") : t("Enroll voice")}
+												</Button>
+											</div>
+										</div>
+									</div>
 								</div>
+							</Disclosure>
+						</>
+					) : (
+						<DisabledVoicePluginNote rpc={rpc} unitId="stt" copyKey="voice stt plugin disabled" />
+					)
+				) : voiceTab === "readaloud" ? (
+					ttsOn ? (
+						<>
+							<div className="gui-settings-section gui-voice-readaloud-primary">
+								<div className="gui-voice-readaloud-head">
+									<div className="min-w-0 flex-1">
+										<div className="gui-settings-section-title">{t("settings.voiceReadAloudTitle")}</div>
+										<div className="gui-settings-section-desc">{t("settings.voiceReadAloudDesc")}</div>
+									</div>
+									<div className="gui-voice-readaloud-actions">
+										<SpeakAction rpc={rpc} markdown={TTS_SAMPLE_MARKDOWN} sessionId={sessionId} showLabel />
+										<StreamPreviewAction
+											rpc={rpc}
+											markdown={TTS_SAMPLE_MARKDOWN}
+											sessionId={sessionId}
+											showLabel
+										/>
+									</div>
+								</div>
+								<SchemaTabSection
+									rpc={rpc}
+									tabs={VOICE_TABS}
+									groups={VOICE_GROUPS}
+									includeKeys={READALOUD_PRIMARY_KEYS}
+									conditions={schemaConditions}
+									groupLabels={false}
+									onChanged={(key, value) => {
+										if (key === "providers.tts" && typeof value === "string") {
+											setTtsProvider(value);
+										}
+									}}
+								/>
 							</div>
-							<Button leadingIcon="mic" disabled={!rpc} onClick={() => setEnrollmentOpen(true)}>
-								{hasVoiceProfile ? t("Re-enroll") : t("Enroll voice")}
-							</Button>
-						</div>
-					</div>
-				</div>
-			)}
+							<Reveal open={ttsProvider === "auto" || ttsProvider === "local"}>
+								<TtsModelPickerCard rpc={rpc} hiddenTiers={ttsHiddenTiers} />
+							</Reveal>
+							<Disclosure
+								className="gui-voice-advanced"
+								summaryClassName="gui-voice-advanced__summary"
+								summary={
+									<>
+										<MorphIcon
+											icon={SlidersHorizontalIconData}
+											size={14}
+											spring="snappy"
+											reducedMotion="user"
+											className="h-3.5 w-3.5 gui-voice-advanced__icon"
+										/>
+										<span className="gui-voice-advanced__title">{t("settings.voiceAdvancedReadAloud")}</span>
+										<span className="gui-voice-advanced__meta">{readAloudMeta}</span>
+										<Icon name="arrow-right-s" className="h-3.5 w-3.5 gui-voice-advanced__chevron" />
+									</>
+								}
+							>
+								<div className="gui-voice-advanced__body">
+									<SchemaTabSection
+										rpc={rpc}
+										tabs={VOICE_TABS}
+										groups={VOICE_GROUPS}
+										includeKeys={READALOUD_ADVANCED_KEYS}
+										conditions={schemaConditions}
+										groupLabels={false}
+										onChanged={(key, value) => {
+											if (key === "tts.rate" && typeof value === "number" && Number.isFinite(value)) {
+												setTtsRate(value);
+											} else if (key === "tts.inputMode" && typeof value === "string") {
+												setTtsInputMode(value);
+											} else if (key === "tts.enhanced") {
+												setTtsEnhanced(value === true);
+											}
+										}}
+									/>
+								</div>
+							</Disclosure>
+							<Disclosure
+								className="gui-voice-advanced"
+								summaryClassName="gui-voice-advanced__summary"
+								summary={
+									<>
+										<MorphIcon
+											icon={MessageSquareIconData}
+											size={14}
+											spring="snappy"
+											reducedMotion="user"
+											className="h-3.5 w-3.5 gui-voice-advanced__icon"
+										/>
+										<span className="gui-voice-advanced__title">{t("settings.voiceTestDisclosure")}</span>
+										<span className="gui-voice-advanced__meta">{t("settings.voiceTestDisclosureMeta")}</span>
+										<Icon name="arrow-right-s" className="h-3.5 w-3.5 gui-voice-advanced__chevron" />
+									</>
+								}
+							>
+								<div className="gui-voice-advanced__body">
+									<MockConversationPreview
+										showAvatars={showAvatars}
+										assistantMarkdown={TTS_SAMPLE_MARKDOWN}
+										assistantActions={
+											<>
+												<SpeakAction rpc={rpc} markdown={TTS_SAMPLE_MARKDOWN} sessionId={sessionId} />
+												<StreamPreviewAction
+													rpc={rpc}
+													markdown={TTS_SAMPLE_MARKDOWN}
+													sessionId={sessionId}
+												/>
+											</>
+										}
+										extraMessages={dictatedMessages.map((text, i) => (
+											<MockUserRow key={`${i}:${text}`} markdown={text} showAvatar={showAvatars} />
+										))}
+										composer={
+											<MockComposer
+												inputStyle={composerInputStyle}
+												voiceActive={
+													dictationPhase === "recording" || dictationPhase === "transcribing"
+														? dictationPhase
+														: undefined
+												}
+												onVoiceHoldStart={() => {
+													if (!dictating && sttOn && rpc) toggleDictation();
+												}}
+												overlays={
+													<VoiceOverlays
+														dictation={{
+															phase:
+																dictationPhase === "recording" || dictationPhase === "transcribing"
+																	? dictationPhase
+																	: "idle",
+															secondsRef: recordSecondsRef,
+															levelRef: recordLevelRef,
+															liveText: liveDictationText,
+															error: dictationError,
+														}}
+														modelKey={previewModelKey}
+													/>
+												}
+												input={
+													liveDictationText ? (
+														<span aria-live="polite">{liveDictationText}</span>
+													) : (
+														<span>{t("settings.voiceInputTestDescription")}</span>
+													)
+												}
+												mic={
+													sttOn ? (
+														<VoiceButton
+															state={
+																dictationPhase === "recording" || dictationPhase === "transcribing"
+																	? dictationPhase
+																	: "idle"
+															}
+															disabled={!rpc}
+															onToggle={toggleDictation}
+														/>
+													) : null
+												}
+											/>
+										}
+									/>
+								</div>
+							</Disclosure>
+						</>
+					) : (
+						<>
+							<DisabledVoicePluginNote rpc={rpc} unitId="tts" copyKey="voice tts plugin disabled" />
+							<SchemaTabSection
+								rpc={rpc}
+								tabs={VOICE_TABS}
+								groups={VOICE_GROUPS}
+								includeKeys={LIVE_VOICE_ONLY_KEYS}
+								conditions={schemaConditions}
+								groupLabels={false}
+							/>
+						</>
+					)
+				) : sttOn ? (
+					<DictationHistorySettings rpc={rpc} />
+				) : (
+					<DisabledVoicePluginNote rpc={rpc} unitId="stt" copyKey="voice stt plugin disabled" />
+				)}
+			</HeightMorph>
+
 			<SpeakerEnrollment
 				open={enrollmentOpen}
 				onClose={() => setEnrollmentOpen(false)}
@@ -683,111 +943,6 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 				hasProfile={hasVoiceProfile}
 				onChanged={() => void refreshSpeaker()}
 			/>
-			{sttOn ? (
-				<>
-					<CloudSttConfigCard
-						rpc={rpc}
-						onStateChange={({ provider, fallbackLocal }) => {
-							setSttProvider(provider);
-							setSttFallbackLocal(fallbackLocal);
-						}}
-					/>
-					<Reveal open={sttProvider === "local" || sttFallbackLocal}>
-						<SttModelPickerCard rpc={rpc} hiddenTiers={sttHiddenTiers} />
-					</Reveal>
-				</>
-			) : (
-				<DisabledVoicePluginNote rpc={rpc} unitId="stt" copyKey="voice stt plugin disabled" />
-			)}
-			{ttsOn ? (
-				<Reveal open={ttsProvider === "auto" || ttsProvider === "local"}>
-					<TtsModelPickerCard rpc={rpc} hiddenTiers={ttsHiddenTiers} />
-				</Reveal>
-			) : (
-				<DisabledVoicePluginNote rpc={rpc} unitId="tts" copyKey="voice tts plugin disabled" />
-			)}
-
-			{/* Live voice I/O test: not expressible in schema. Hosted by the
-			 * SHARED simulated conversation view — dictation starts from the
-			 * preview composer's real mic button (re-record = press the mic
-			 * again) and every transcript lands as a user message in the
-			 * preview (multi-turn accumulation), while the fixed assistant
-			 * sample carries the read-aloud action — exactly how chat will
-			 * look and sound. */}
-			<div className="gui-settings-section">
-				<div className="gui-settings-section-title">{t("voice test preview")}</div>
-				<div className="gui-settings-section-desc">{t("voice test preview description")}</div>
-				<div className="gui-settings-group-card">
-					<div className="gui-settings-row">
-						<div>
-							<div className="gui-settings-row-label">{t("settings.voiceInputDevice")}</div>
-							<div className="gui-settings-row-desc">{t("settings.voiceInputDeviceHint")}</div>
-						</div>
-						<VoiceInputDevicePicker active={sttOn && !dictating} />
-					</div>
-				</div>
-				<MockConversationPreview
-					showAvatars={showAvatars}
-					assistantMarkdown={TTS_SAMPLE_MARKDOWN}
-					assistantActions={
-						ttsOn ? (
-							<>
-								<SpeakAction rpc={rpc} markdown={TTS_SAMPLE_MARKDOWN} sessionId={sessionId} />
-								<StreamPreviewAction rpc={rpc} markdown={TTS_SAMPLE_MARKDOWN} sessionId={sessionId} />
-							</>
-						) : undefined
-					}
-					extraMessages={dictatedMessages.map((text, i) => (
-						<MockUserRow key={`${i}:${text}`} markdown={text} showAvatar={showAvatars} />
-					))}
-					composer={
-						<MockComposer
-							inputStyle={composerInputStyle}
-							voiceActive={
-								dictationPhase === "recording" || dictationPhase === "transcribing" ? dictationPhase : undefined
-							}
-							onVoiceHoldStart={() => {
-								if (!dictating && sttOn && rpc) toggleDictation();
-							}}
-							overlays={
-								<VoiceOverlays
-									dictation={{
-										phase:
-											dictationPhase === "recording" || dictationPhase === "transcribing"
-												? dictationPhase
-												: "idle",
-										secondsRef: recordSecondsRef,
-										levelRef: recordLevelRef,
-										liveText: liveDictationText,
-										error: dictationError,
-									}}
-									modelKey={previewModelKey}
-								/>
-							}
-							input={
-								liveDictationText ? (
-									<span aria-live="polite">{liveDictationText}</span>
-								) : (
-									<span>{t("settings.voiceInputTestDescription")}</span>
-								)
-							}
-							mic={
-								sttOn ? (
-									<VoiceButton
-										state={
-											dictationPhase === "recording" || dictationPhase === "transcribing"
-												? dictationPhase
-												: "idle"
-										}
-										disabled={!rpc}
-										onToggle={toggleDictation}
-									/>
-								) : null
-							}
-						/>
-					}
-				/>
-			</div>
 		</div>
 	);
 }

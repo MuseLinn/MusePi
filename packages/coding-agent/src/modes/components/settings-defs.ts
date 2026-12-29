@@ -196,6 +196,7 @@ const CONDITIONS: Record<string, () => boolean> = {
 	},
 	sttPluginEnabled: () => pluginSettingsVisible("stt"),
 	ttsPluginEnabled: () => pluginSettingsVisible("tts"),
+	ttsAutoReadActive: () => pluginSettingsVisible("tts") && Settings.instance.getSettingValue("tts.autoRead") === true,
 	browserPluginEnabled: () => pluginSettingsVisible("browser"),
 	computerPluginEnabled: () => pluginSettingsVisible("computer"),
 	summarizeActive: () => {

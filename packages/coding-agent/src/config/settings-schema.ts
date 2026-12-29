@@ -6861,7 +6861,7 @@ export const SETTINGS_SCHEMA = {
 				{ value: "assistant", label: "Assistant messages" },
 				{ value: "yield", label: "Final message only" },
 			],
-			condition: "ttsPluginEnabled",
+			condition: "ttsAutoReadActive",
 		},
 	},
 	"tts.enhanced": {

@@ -375,16 +375,99 @@ describe("voice settings schema", () => {
 		await act(async () => {
 			await new Promise(resolve => setTimeout(resolve, 20));
 		});
+		// Default tab (语音输入): STT rows hidden, single STT enable action.
+		expect(host.textContent).not.toContain("语音转文字");
+		const sttButtons = [...host.querySelectorAll<HTMLButtonElement>("button")].filter(button =>
+			button.textContent?.includes("启用语音插件"),
+		);
+		expect(sttButtons).toHaveLength(1);
+		act(() => sttButtons[0]?.click());
+		expect(fake.calls("extensions.setEnabled")).toEqual([{ id: "stt", enabled: true }]);
+
+		// Switch to 语音朗读 tab: live.voice stays visible, TTS rows hidden, single TTS enable action.
+		const readAloudTab = [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(button =>
+			button.textContent?.includes("语音朗读"),
+		);
+		expect(readAloudTab).toBeDefined();
+		act(() => readAloudTab?.click());
+		await act(async () => {
+			await new Promise(resolve => setTimeout(resolve, 20));
+		});
 		expect(host.textContent).toContain("实时语音");
 		expect(host.textContent).not.toContain("TTS Provider");
 		expect(host.textContent).not.toContain("Vocalization");
-		expect(host.textContent).not.toContain("语音转文字");
-		const enableButtons = [...host.querySelectorAll<HTMLButtonElement>("button")].filter(button =>
+		const ttsButtons = [...host.querySelectorAll<HTMLButtonElement>("button")].filter(button =>
 			button.textContent?.includes("启用语音插件"),
 		);
-		expect(enableButtons).toHaveLength(2);
-		act(() => enableButtons[0]?.click());
-		expect(fake.calls("extensions.setEnabled")).toEqual([{ id: "stt", enabled: true }]);
+		expect(ttsButtons).toHaveLength(1);
+		act(() => ttsButtons[0]?.click());
+		expect(fake.calls("extensions.setEnabled")).toEqual([
+			{ id: "stt", enabled: true },
+			{ id: "tts", enabled: true },
+		]);
+		act(() => root.unmount());
+		host.remove();
+	});
+
+	test("tts.readMode appears only when tts.autoRead is enabled", async () => {
+		const fake = new FakeRpc();
+		fake.responses.set("settings.schema", {
+			voice: [
+				{
+					key: "tts.autoRead",
+					type: "boolean",
+					default: false,
+					ui: { group: "Speech", label: "Auto-read new replies" },
+				},
+				{
+					key: "tts.readMode",
+					type: "enum",
+					default: "assistant",
+					ui: {
+						group: "Speech",
+						label: "Speech Vocalization Mode",
+						condition: "ttsAutoReadActive",
+						options: [
+							{ value: "all", label: "All (messages + thinking)" },
+							{ value: "assistant", label: "Assistant messages" },
+							{ value: "yield", label: "Final message only" },
+						],
+					},
+				},
+			],
+		});
+		fake.responses.set("settings.get", { "tts.autoRead": false, "tts.readMode": "assistant" });
+		fake.responses.set("voice.speakerStatus", { hasProfile: false });
+		fake.responses.set("tts.modelStatus", { models: [], downloads: [], defaultKey: "kokoro" });
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		act(() => root.render(createElement(VoiceSection, { rpc: asRpc(fake) })));
+		await act(async () => {
+			await new Promise(resolve => setTimeout(resolve, 20));
+		});
+		const readAloudTab = [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(button =>
+			button.textContent?.includes("语音朗读"),
+		);
+		expect(readAloudTab).toBeDefined();
+		act(() => readAloudTab?.click());
+		await act(async () => {
+			await new Promise(resolve => setTimeout(resolve, 20));
+		});
+		expect(host.querySelector('[data-setting-key="tts.autoRead"]')).not.toBeNull();
+		const readModeCollapse = host
+			.querySelector('[data-setting-key="tts.readMode"]')
+			?.closest<HTMLElement>(".gui-collapse");
+		expect(readModeCollapse?.getAttribute("aria-hidden")).toBe("true");
+
+		const autoReadSwitch = host.querySelector<HTMLButtonElement>('[data-setting-key="tts.autoRead"] [role="switch"]');
+		expect(autoReadSwitch).not.toBeNull();
+		await act(async () => {
+			autoReadSwitch?.click();
+			await new Promise(resolve => setTimeout(resolve, 20));
+		});
+		expect(fake.calls("settings.set")).toContainEqual({ key: "tts.autoRead", value: true });
+		expect(readModeCollapse?.getAttribute("aria-hidden")).toBe("false");
 		act(() => root.unmount());
 		host.remove();
 	});

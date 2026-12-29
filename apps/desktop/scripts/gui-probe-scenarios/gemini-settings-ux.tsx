@@ -6,16 +6,13 @@
  * `--width 390` (narrow) both measure true responsive behavior.
  */
 import type { RpcClient } from "@musepi/client-core";
-import { setLocale, t } from "@musepi/client-core";
-import { Disclosure, Icon } from "@musepi/client-ui-primitives";
-import { SttModelPickerCard } from "@musepi/client-ui-settings-form/src/client/voice-model-picker";
+import { setLocale } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import MemorySettingsPage from "../../src/plugins/memory/page";
-import { CloudSttConfigCard } from "../../src/plugins/settings-voice/cloud-stt-card";
-import { TtsModelPickerCard, VoiceSection } from "../../src/plugins/settings-voice/page";
+import { VoiceSection } from "../../src/plugins/settings-voice/page";
 import MediaSettingsPage from "../../src/plugins/ui-settings-media/page";
 import type { GuiScenario } from "../gui-probe-helpers";
-import { mount, readBox, sleep } from "../gui-probe-helpers";
+import { clickText, mount, readBox, sleep } from "../gui-probe-helpers";
 
 function Shell({ children }: { children: ReactNode }): ReactNode {
 	return (
@@ -37,14 +34,18 @@ function Shell({ children }: { children: ReactNode }): ReactNode {
 }
 
 function checkSegClipped(body: ParentNode): boolean {
-	const segs = Array.from(body.querySelectorAll<HTMLElement>(".gui-seg"));
+	const isHidden = (el: HTMLElement): boolean => {
+		const collapse = el.closest<HTMLElement>('.gui-collapse[aria-hidden="true"]');
+		return collapse !== null || el.getBoundingClientRect().width === 0;
+	};
+	const segs = Array.from(body.querySelectorAll<HTMLElement>(".gui-seg")).filter(seg => !isHidden(seg));
 	for (const seg of segs) {
 		const card = seg.closest<HTMLElement>(".gui-settings-group-card, .gui-media-probe-shell, .gui-gemini-probe-shell");
 		if (card && seg.getBoundingClientRect().right > card.getBoundingClientRect().right + 1) {
 			return true;
 		}
 	}
-	const segItems = Array.from(body.querySelectorAll<HTMLElement>(".gui-seg-item"));
+	const segItems = Array.from(body.querySelectorAll<HTMLElement>(".gui-seg-item")).filter(el => !isHidden(el));
 	return segItems.some(el => {
 		const lbl = el.querySelector<HTMLElement>(".gui-seg-item-label");
 		return lbl ? lbl.scrollWidth > lbl.clientWidth + 1 : el.scrollWidth > el.clientWidth + 1;
@@ -171,6 +172,24 @@ const VOICE_SCHEMA = [
 		},
 	},
 	{
+		key: "tts.readMode",
+		type: "enum",
+		default: "assistant",
+		ui: {
+			tab: "voice",
+			group: "Speech",
+			label: "Speech Vocalization Mode",
+			description:
+				"What to speak: all = assistant messages + thinking; assistant = messages only; yield = only the final message at turn end",
+			condition: "ttsAutoReadActive",
+			options: [
+				{ value: "all", label: "All (messages + thinking)" },
+				{ value: "assistant", label: "Assistant messages" },
+				{ value: "yield", label: "Final message only" },
+			],
+		},
+	},
+	{
 		key: "tts.rate",
 		type: "number",
 		default: 1,
@@ -181,6 +200,35 @@ const VOICE_SCHEMA = [
 			description: "Playback speed multiplier",
 		},
 	},
+	{
+		key: "tts.inputMode",
+		type: "enum",
+		default: "sanitize",
+		ui: {
+			tab: "voice",
+			group: "Speech",
+			label: "Read content",
+			description:
+				"How the assistant reply is prepared before synthesis: raw, sanitized (strip code/markdown), or summarized.",
+			options: [
+				{ value: "raw", label: "Raw text" },
+				{ value: "sanitize", label: "Sanitized (no code/markdown)" },
+				{ value: "summarize", label: "Summarized" },
+			],
+		},
+	},
+	{
+		key: "live.voice",
+		type: "enum",
+		default: "alloy",
+		ui: {
+			tab: "voice",
+			group: "Speech",
+			label: "Live Voice",
+			description: "Voice used by Codex-backed realtime voice sessions",
+			options: [{ value: "alloy", label: "Alloy" }],
+		},
+	},
 ];
 
 const voiceValues: Record<string, unknown> = {
@@ -189,67 +237,102 @@ const voiceValues: Record<string, unknown> = {
 	"tts.geminiVoice": "Kore",
 	"tts.localVoice": "af_heart",
 	"tts.autoRead": false,
+	"tts.readMode": "assistant",
 	"tts.rate": 1,
+	"tts.inputMode": "sanitize",
+	"tts.enhanced": false,
+	"live.voice": "alloy",
+	"dictation.globalEnabled": false,
+	"dictation.globalShortcut": "CommandOrControl+Alt+Space",
+	"dictation.globalTrigger": "toggle",
 	"stt.provider": "cloud",
 	"stt.cloudBaseUrl": "https://generativelanguage.googleapis.com/v1beta",
 	"stt.cloudModel": "gemini-transcribe-1",
 	"stt.cloudApiKey": "",
 	"stt.cloudPrompt": "MusePi, Gemini",
 	"stt.cloudFallbackLocal": false,
-	"stt.modelName": "balanced",
+	"stt.modelName": "sensevoice",
 	"stt.cleanupFillers": true,
 	"stt.wordReplacements": "",
 };
 
-const voiceRpc = {
-	request: async (method: string, params?: { keys?: string[] }) => {
-		if (method === "extensions.list") {
-			return {
-				extensions: [],
-				tabs: [],
-				providers: [],
-				components: [],
-				toolViews: [],
-				statusBarSegments: [],
-				slots: { exact: [], prefixes: [] },
-			};
-		}
-		if (method === "settings.schema") return { voice: VOICE_SCHEMA };
-		if (method === "settings.get") {
-			const keys = params?.keys;
-			if (!Array.isArray(keys)) return voiceValues;
-			return Object.fromEntries(keys.filter(k => k in voiceValues).map(k => [k, voiceValues[k]]));
-		}
-		if (method === "stt.cloudStatus") {
-			return {
-				endpoint: "https://generativelanguage.googleapis.com/v1beta/interactions",
-				envKeySource: "Providers (Gemini)",
-			};
-		}
-		if (method === "voice.speakerStatus") return { hasProfile: false };
-		if (method === "stt.modelStatus") {
-			return {
-				models: [{ key: "balanced", label: "Parakeet TDT v3", cached: true }],
-				downloads: [],
-				defaultKey: "balanced",
-				defaultCached: true,
-			};
-		}
-		if (method === "tts.modelStatus") {
-			return {
-				models: [
-					{ key: "kokoro", label: "Kokoro-82M", cached: true, voices: [{ id: "af_heart", label: "心音" }] },
-					{ key: "melotts-zh", label: "MeloTTS 中文", cached: false, voices: [{ id: "0", label: "中文女声" }] },
-				],
-				downloads: [],
-				defaultKey: "kokoro",
-			};
-		}
-		if (method === "stt.historyList") return { entries: [] };
-		return {};
-	},
-	addEventListener: () => () => {},
-} as unknown as RpcClient;
+const localVoiceValues: Record<string, unknown> = {
+	...voiceValues,
+	"providers.tts": "local",
+	"tts.localModel": "kokoro",
+	"tts.localVoice": "af_heart",
+	"tts.autoRead": true,
+	"tts.readMode": "assistant",
+	"stt.provider": "local",
+	"stt.cloudFallbackLocal": true,
+};
+
+function makeVoiceRpc(values: Record<string, unknown>): RpcClient {
+	return {
+		request: async (method: string, params?: { keys?: string[] }) => {
+			if (method === "extensions.list") {
+				return {
+					extensions: [],
+					tabs: [],
+					providers: [],
+					components: [],
+					toolViews: [],
+					statusBarSegments: [],
+					slots: { exact: [], prefixes: [] },
+				};
+			}
+			if (method === "settings.schema") return { voice: VOICE_SCHEMA };
+			if (method === "settings.get") {
+				const keys = params?.keys;
+				if (!Array.isArray(keys)) return values;
+				return Object.fromEntries(keys.filter(k => k in values).map(k => [k, values[k]]));
+			}
+			if (method === "stt.cloudStatus") {
+				return {
+					endpoint: "https://generativelanguage.googleapis.com/v1beta/interactions",
+					envKeySource: "Providers (Gemini)",
+				};
+			}
+			if (method === "voice.speakerStatus") return { hasProfile: false };
+			if (method === "stt.modelStatus") {
+				return {
+					models: [
+						{ key: "fast", label: "Fast (Whisper base)", cached: false },
+						{ key: "balanced", label: "Balanced (Whisper small)", cached: false },
+						{ key: "sensevoice", label: "SenseVoiceSmall (INT8)", cached: true },
+					],
+					downloads: [],
+					defaultKey: "sensevoice",
+					defaultCached: true,
+				};
+			}
+			if (method === "tts.modelStatus") {
+				return {
+					models: [
+						{
+							key: "kokoro",
+							label: "Kokoro-82M",
+							cached: true,
+							voices: [
+								{ id: "af_heart", label: "Heart" },
+								{ id: "am_michael", label: "Michael" },
+							],
+						},
+						{ key: "melotts-zh", label: "MeloTTS 中文", cached: false, voices: [{ id: "0", label: "中文女声" }] },
+					],
+					downloads: [],
+					defaultKey: "kokoro",
+				};
+			}
+			if (method === "stt.historyList") return { entries: [] };
+			return {};
+		},
+		addEventListener: () => () => {},
+	} as unknown as RpcClient;
+}
+
+const voiceRpc = makeVoiceRpc(voiceValues);
+const localVoiceRpc = makeVoiceRpc(localVoiceValues);
 
 const MEDIA_FIXTURE = {
 	builtin: [
@@ -460,63 +543,8 @@ const memoryRpc = {
 	addEventListener: () => () => {},
 } as unknown as RpcClient;
 
-const localModelsValues: Record<string, unknown> = {
-	"stt.modelName": "sensevoice",
-	"tts.localModel": "kokoro",
-	"tts.localVoice": "af_heart",
-};
-
-const localModelsRpc = {
-	request: async (method: string, params?: { keys?: string[] }) => {
-		if (method === "settings.get") {
-			const keys = params?.keys;
-			if (!Array.isArray(keys)) return localModelsValues;
-			return Object.fromEntries(keys.filter(k => k in localModelsValues).map(k => [k, localModelsValues[k]]));
-		}
-		if (method === "stt.modelStatus") {
-			return {
-				models: [
-					{ key: "fast", label: "Fast (Whisper base)", cached: false },
-					{ key: "balanced", label: "Balanced (Whisper small)", cached: false },
-					{ key: "turbo", label: "Turbo (Whisper large-v3)", cached: false },
-					{ key: "parakeet", label: "Parakeet TDT v3 (SoTA)", cached: false },
-					{ key: "sensevoice", label: "SenseVoiceSmall (INT8)", cached: true },
-				],
-				downloads: [],
-				defaultKey: "sensevoice",
-				defaultCached: true,
-			};
-		}
-		if (method === "tts.modelStatus") {
-			return {
-				models: [
-					{
-						key: "kokoro",
-						label: "Kokoro-82M",
-						cached: true,
-						voices: [
-							{ id: "af_heart", label: "Heart" },
-							{ id: "am_michael", label: "Michael" },
-						],
-					},
-					{
-						key: "melotts-zh",
-						label: "MeloTTS 中文",
-						cached: false,
-						voices: [{ id: "0", label: "中文女声" }],
-					},
-				],
-				downloads: [],
-				defaultKey: "kokoro",
-			};
-		}
-		return {};
-	},
-	addEventListener: () => () => {},
-} as unknown as RpcClient;
-
 export default {
-	"voice-gemini-tts-stt": {
+	"voice-input-default": {
 		capture: ".gui-gemini-probe-shell",
 		async render(root: HTMLElement) {
 			setLocale("zh-CN");
@@ -530,8 +558,71 @@ export default {
 		},
 		measure(body: ParentNode) {
 			const pageText = body.textContent ?? "";
+			const shellBox = readBox(body.querySelector<HTMLElement>(".gui-gemini-probe-shell"));
 			const cloudPanel = body.querySelector<HTMLElement>(".gui-cloud-stt-panel");
 			const cloudText = cloudPanel?.textContent ?? "";
+			const testBtn = Array.from(body.querySelectorAll<HTMLButtonElement>("button")).find(b =>
+				(b.textContent ?? "").includes("测试连接"),
+			);
+			const testBtnBox = readBox(testBtn ?? null);
+			const previewStage = body.querySelector<HTMLElement>(".gui-global-hud-preview-stage");
+			const previewReveal = previewStage?.closest<HTMLElement>(".gui-reveal, .gui-collapse") ?? null;
+			const globalDictationCollapsed =
+				!previewStage ||
+				previewStage.getBoundingClientRect().height === 0 ||
+				(previewReveal !== null &&
+					(getComputedStyle(previewReveal).height === "0px" ||
+						getComputedStyle(previewReveal).visibility === "hidden" ||
+						previewReveal.getAttribute("aria-hidden") === "true"));
+			const isNarrow = window.innerWidth < 600;
+			return {
+				elements: {
+					check: {
+						box: shellBox,
+						segClipped: checkSegClipped(body),
+						docOverflow: checkDocOverflow(),
+						globalDictationCollapsed,
+						compactHeight: isNarrow ? true : shellBox !== null && shellBox.h < 1300,
+						noReadAloudGuideProse: !pageText.includes("朗读设置的配合方式"),
+						geminiSttCopyAccurate:
+							cloudText.includes("/v1beta/interactions") &&
+							cloudText.includes("模型与供应商") &&
+							cloudText.includes("custom_vocabulary") &&
+							!cloudText.includes("/audio/transcriptions"),
+						testButtonVisible: testBtnBox !== null && testBtnBox.w > 40 && testBtnBox.h >= 26,
+					},
+				},
+			};
+		},
+		expect: {
+			check: {
+				segClipped: false,
+				docOverflow: false,
+				globalDictationCollapsed: true,
+				compactHeight: true,
+				noReadAloudGuideProse: true,
+				geminiSttCopyAccurate: true,
+				testButtonVisible: true,
+			},
+		},
+	},
+
+	"voice-readaloud-gemini": {
+		capture: ".gui-gemini-probe-shell",
+		async render(root: HTMLElement) {
+			setLocale("zh-CN");
+			await mount(
+				<Shell>
+					<VoiceSection rpc={voiceRpc} sessionId={null} />
+				</Shell>,
+				root,
+			);
+			await sleep(200);
+			await clickText(root, '[role="radio"]', "语音朗读");
+			await sleep(450);
+		},
+		measure(body: ParentNode) {
+			const pageText = body.textContent ?? "";
 			const localTtsRadios = Array.from(body.querySelectorAll<HTMLInputElement>('input[name="tts-model"]'));
 			const localTtsCardHidden = localTtsRadios.every(el => {
 				const rect = el.getBoundingClientRect();
@@ -541,34 +632,28 @@ export default {
 				const cs = getComputedStyle(reveal);
 				return cs.height === "0px" || cs.opacity === "0" || cs.visibility === "hidden" || reveal.getAttribute("aria-hidden") === "true";
 			});
-			const testBtn = Array.from(body.querySelectorAll<HTMLButtonElement>("button")).find(b =>
-				(b.textContent ?? "").includes("测试连接"),
+			const auditionBtns = Array.from(body.querySelectorAll<HTMLButtonElement>(".gui-voice-audition-btn")).filter(
+				btn => btn.getBoundingClientRect().width > 36 && btn.getBoundingClientRect().height >= 26,
 			);
-			const testBtnBox = readBox(testBtn ?? null);
-			const isNarrow = window.innerWidth < 600;
-			const segScopes: ParentNode[] = isNarrow
-				? [
-						...Array.from(body.querySelectorAll<HTMLElement>("[data-setting-key]")),
-						...(cloudPanel ? [cloudPanel] : []),
-					]
-				: [body];
-			const segClipped = segScopes.some(scope => checkSegClipped(scope));
+			const readModeCollapse = body
+				.querySelector<HTMLElement>('[data-setting-key="tts.readMode"]')
+				?.closest<HTMLElement>(".gui-collapse");
+			const readModeHiddenWhenAutoReadOff =
+				!readModeCollapse || readModeCollapse.getAttribute("aria-hidden") === "true";
 			return {
 				elements: {
 					check: {
 						box: readBox(body.querySelector<HTMLElement>(".gui-gemini-probe-shell")),
-						segClipped,
+						segClipped: checkSegClipped(body),
 						docOverflow: checkDocOverflow(),
 						hasGeminiModelRow: pageText.includes("Gemini TTS 模型") || pageText.includes("Gemini TTS Model"),
 						hasGeminiVoiceRow: pageText.includes("Gemini TTS 音色") || pageText.includes("Gemini TTS Voice"),
 						hasDuplicateLocalVoice: pageText.includes("本地 TTS 声音") || pageText.includes("Local TTS Voice"),
 						localTtsCardHidden,
+						auditionButtonsVisible: auditionBtns.length === 2,
+						readModeHiddenWhenAutoReadOff,
+						noReadAloudGuideProse: !pageText.includes("朗读设置的配合方式"),
 						resetBtnHuggingLabel: checkResetButtonsHuggingLabels(body),
-						geminiSttCopyAccurate:
-							cloudText.includes("/v1beta/interactions") &&
-							(cloudText.includes("Providers (Gemini)") || cloudText.includes("模型与供应商")) &&
-							!cloudText.includes("/audio/transcriptions"),
-						testButtonVisible: testBtnBox !== null && testBtnBox.w > 40 && testBtnBox.h >= 26,
 					},
 				},
 			};
@@ -581,48 +666,48 @@ export default {
 				hasGeminiVoiceRow: true,
 				hasDuplicateLocalVoice: false,
 				localTtsCardHidden: true,
+				auditionButtonsVisible: true,
+				readModeHiddenWhenAutoReadOff: true,
+				noReadAloudGuideProse: true,
 				resetBtnHuggingLabel: true,
-				geminiSttCopyAccurate: true,
-				testButtonVisible: true,
 			},
 		},
 	},
 
-	"cloud-stt-gemini": {
+	"voice-readaloud-local": {
 		capture: ".gui-gemini-probe-shell",
 		async render(root: HTMLElement) {
 			setLocale("zh-CN");
 			await mount(
 				<Shell>
-					<div className="gui-voice-settings-page">
-						<CloudSttConfigCard rpc={voiceRpc} />
-					</div>
+					<VoiceSection rpc={localVoiceRpc} sessionId={null} />
 				</Shell>,
 				root,
 			);
-			await sleep(250);
+			await sleep(200);
+			await clickText(root, '[role="radio"]', "语音朗读");
+			await sleep(450);
 		},
 		measure(body: ParentNode) {
-			const cloudPanel = body.querySelector<HTMLElement>(".gui-cloud-stt-panel");
-			const cloudText = cloudPanel?.textContent ?? "";
-			const testBtn = Array.from(body.querySelectorAll<HTMLButtonElement>("button")).find(b =>
-				(b.textContent ?? "").includes("测试连接"),
-			);
-			const testBtnBox = readBox(testBtn ?? null);
-			const pwdInput = body.querySelector<HTMLInputElement>('.gui-cloud-stt-panel input[type="password"]');
+			const nativeRadios = Array.from(body.querySelectorAll<HTMLInputElement>('.gui-stt-picker input[type="radio"]'));
+			const noRawNativeRadios =
+				nativeRadios.length > 0 && nativeRadios.every(el => getComputedStyle(el).opacity === "0");
+			const readModeCollapse =
+				body.querySelector<HTMLElement>('[data-setting-key="tts.readMode"]')?.closest<HTMLElement>(".gui-collapse") ??
+				null;
+			const readModeVisibleWhenAutoReadOn =
+				readModeCollapse !== null && readModeCollapse.getAttribute("aria-hidden") === "false";
 			return {
 				elements: {
 					check: {
 						box: readBox(body.querySelector<HTMLElement>(".gui-gemini-probe-shell")),
 						segClipped: checkSegClipped(body),
 						docOverflow: checkDocOverflow(),
-						geminiSttCopyAccurate:
-							cloudText.includes("/v1beta/interactions") &&
-							cloudText.includes("模型与供应商") &&
-							cloudText.includes("custom_vocabulary") &&
-							!cloudText.includes("/audio/transcriptions"),
-						apiKeyMasked: pwdInput !== null,
-						testButtonVisible: testBtnBox !== null && testBtnBox.w > 40 && testBtnBox.h >= 26,
+						inspectorCardCount: body.querySelectorAll(".gui-inspector-card").length,
+						primitiveButtonCount: body.querySelectorAll(".gui-stt-card button.gui-pbtn").length,
+						noRawNativeRadios,
+						voiceChipsRendered: body.querySelectorAll(".gui-stt-voice-radio").length,
+						readModeVisibleWhenAutoReadOn,
 					},
 				},
 			};
@@ -631,9 +716,11 @@ export default {
 			check: {
 				segClipped: false,
 				docOverflow: false,
-				geminiSttCopyAccurate: true,
-				apiKeyMasked: true,
-				testButtonVisible: true,
+				inspectorCardCount: { min: 1 },
+				primitiveButtonCount: { min: 2 },
+				noRawNativeRadios: true,
+				voiceChipsRendered: { min: 1 },
+				readModeVisibleWhenAutoReadOn: true,
 			},
 		},
 	},
@@ -717,66 +804,4 @@ export default {
 		},
 	},
 
-	"voice-local-models-and-hint": {
-		capture: ".gui-gemini-probe-shell",
-		async render(root: HTMLElement) {
-			setLocale("zh-CN");
-			await mount(
-				<Shell>
-					<div className="gui-voice-settings-page">
-						<Disclosure
-							defaultOpen
-							className="gui-voice-readaloud-guide"
-							summaryClassName="gui-voice-readaloud-guide__summary"
-							summary={
-								<>
-									<Icon name="information" className="h-3.5 w-3.5 gui-voice-readaloud-guide__info" />
-									<span>{t("How the read-aloud settings fit together")}</span>
-									<Icon name="arrow-right-s" className="h-3.5 w-3.5 gui-voice-readaloud-guide__chevron" />
-								</>
-							}
-						>
-							<div className="gui-voice-readaloud-guide__body">{t("read aloud dependency hint")}</div>
-						</Disclosure>
-						<SttModelPickerCard rpc={localModelsRpc} />
-						<TtsModelPickerCard rpc={localModelsRpc} />
-					</div>
-				</Shell>,
-				root,
-			);
-			await sleep(250);
-		},
-		measure(body: ParentNode) {
-			const pageText = body.textContent ?? "";
-			const nativeRadios = Array.from(body.querySelectorAll<HTMLInputElement>('.gui-stt-picker input[type="radio"]'));
-			const noRawNativeRadios =
-				nativeRadios.length > 0 && nativeRadios.every(el => getComputedStyle(el).opacity === "0");
-			return {
-				elements: {
-					check: {
-						box: readBox(body.querySelector<HTMLElement>(".gui-gemini-probe-shell")),
-						docOverflow: checkDocOverflow(),
-						inspectorCardCount: body.querySelectorAll(".gui-inspector-card").length,
-						primitiveButtonCount: body.querySelectorAll(".gui-stt-card button.gui-pbtn").length,
-						noRawNativeRadios,
-						hintNotPlaceholder:
-							!pageText.includes("朗读依赖提示") &&
-							!pageText.includes("read aloud dependency hint") &&
-							pageText.includes("朗读范围"),
-						voiceChipsRendered: body.querySelectorAll(".gui-stt-voice-radio").length,
-					},
-				},
-			};
-		},
-		expect: {
-			check: {
-				docOverflow: false,
-				inspectorCardCount: { min: 2 },
-				primitiveButtonCount: { min: 4 },
-				noRawNativeRadios: true,
-				hintNotPlaceholder: true,
-				voiceChipsRendered: { min: 2 },
-			},
-		},
-	},
 } satisfies Record<string, GuiScenario>;

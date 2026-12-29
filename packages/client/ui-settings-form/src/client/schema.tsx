@@ -14,6 +14,7 @@ export function SchemaTabSection({
 	tabs,
 	groups,
 	excludeGroups,
+	includeKeys,
 	excludeKeys,
 	excludePrefixes,
 	conditions,
@@ -30,6 +31,9 @@ export function SchemaTabSection({
 	 * when no `groups` include filter is set, so a page can suppress a
 	 * group owned by another settings surface. */
 	excludeGroups?: readonly string[];
+	/** Optional key whitelist: when set, only these keys from the resolved
+	 * tabs/groups set render. Applied before `excludeKeys` and `excludePrefixes`. */
+	includeKeys?: readonly string[];
 	/** Optional key exclude: individual settings keys are skipped even when
 	 * their group renders (e.g. the tools tab excludes `computer.glow` —
 	 * the browser & desktop tab owns a live-apply custom row for it). */
@@ -84,7 +88,8 @@ export function SchemaTabSection({
 					: excludeGroups
 						? all.filter(i => i.ui?.group === undefined || !excludeGroups.includes(i.ui.group))
 						: all;
-				const filtered = excludeKeys ? items.filter(i => !excludeKeys.includes(i.key)) : items;
+				const byInclude = includeKeys ? items.filter(i => includeKeys.includes(i.key)) : items;
+				const filtered = excludeKeys ? byInclude.filter(i => !excludeKeys.includes(i.key)) : byInclude;
 				const byPrefix = excludePrefixes
 					? filtered.filter(i => !excludePrefixes.some(p => i.key.startsWith(p)))
 					: filtered;
@@ -99,7 +104,7 @@ export function SchemaTabSection({
 		return () => {
 			alive = false;
 		};
-	}, [rpc, tabs, groups, excludeGroups, excludeKeys, excludePrefixes]);
+	}, [rpc, tabs, groups, excludeGroups, includeKeys, excludeKeys, excludePrefixes]);
 	const onChange = (key: string, value: unknown): void => {
 		if (!rpc) return;
 		// Optimistic flip; revert on failure.

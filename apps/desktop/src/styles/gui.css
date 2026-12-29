@@ -20,6 +20,7 @@
 @import "./dot-level-meter.css";
 @import "./gui-connection.css";
 @import "./gui-settings.css";
+@import "./gui-voice-settings.css";
 /* Settings overview page rows; after gui-settings.css so its card faces win
  * ties against the shared settings recipes they build on. */
 @import "./gui-overview.css";

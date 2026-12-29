@@ -1,0 +1,286 @@
+/*
+ * Settings → 语音: 3-tab subnav, inline read-aloud audition pills,
+ * collapsible advanced disclosures, and compact global-dictation keycap preview.
+ * Loaded after gui-settings.css so it stays isolated from shared settings edits.
+ */
+
+.gui-voice-subnav {
+	margin: 2px 0 14px;
+}
+
+.gui-voice-readaloud-head {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 10px 14px;
+	margin-bottom: 10px;
+}
+
+.gui-voice-readaloud-head .gui-settings-section-title,
+.gui-voice-readaloud-head .gui-settings-section-desc {
+	margin: 0;
+}
+
+.gui-voice-readaloud-head .gui-settings-section-desc {
+	margin-top: 2px;
+}
+
+.gui-voice-readaloud-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex-shrink: 0;
+}
+
+.gui-voice-readaloud-primary > .gui-settings-section {
+	margin-top: 0;
+}
+
+.gui-voice-audition-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	height: 30px;
+	padding: 0 11px;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-surface) 84%, transparent);
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, #fff 12%, transparent),
+		inset 0 0 0 1px color-mix(in oklab, var(--border) 74%, transparent);
+	color: var(--color-text);
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 1;
+	white-space: nowrap;
+	cursor: pointer;
+	transition:
+		background 140ms ease,
+		box-shadow 140ms ease,
+		color 140ms ease;
+}
+
+.gui-voice-audition-btn:hover:not(:disabled),
+.gui-voice-audition-btn:focus-visible {
+	background: color-mix(in oklab, var(--color-text) 6%, var(--color-surface));
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, #fff 16%, transparent),
+		inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 42%, var(--border));
+}
+
+.gui-voice-audition-btn:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}
+
+.gui-voice-audition-btn:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.gui-voice-audition-btn.tr-action--speaking {
+	background: color-mix(in oklab, var(--color-accent) 14%, var(--color-surface));
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, #fff 14%, transparent),
+		inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 54%, transparent);
+	color: var(--color-accent);
+}
+
+.gui-voice-audition-btn.tr-action--error {
+	background: color-mix(in oklab, var(--color-danger) 12%, var(--color-surface));
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-danger) 48%, transparent);
+	color: var(--color-danger);
+}
+
+/* ── Collapsible advanced disclosures ── */
+.gui-voice-advanced {
+	margin-top: 14px;
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-surface) 76%, transparent);
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, #fff 9%, transparent),
+		inset 0 0 0 1px color-mix(in oklab, var(--border) 62%, transparent);
+	overflow: hidden;
+}
+
+.gui-voice-advanced > .gui-disclosure-summary.gui-voice-advanced__summary {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	min-height: 44px;
+	padding: 11px 16px;
+	border: 0;
+	background: transparent;
+	color: var(--color-text);
+	font-size: 13px;
+	font-weight: 550;
+	text-align: left;
+	cursor: pointer;
+	transition:
+		background 140ms ease,
+		color 140ms ease;
+}
+
+.gui-voice-advanced > .gui-disclosure-summary.gui-voice-advanced__summary:hover,
+.gui-voice-advanced > .gui-disclosure-summary.gui-voice-advanced__summary:focus-visible {
+	background: color-mix(in oklab, var(--color-text) 3.5%, transparent);
+}
+
+.gui-voice-advanced > .gui-disclosure-summary.gui-voice-advanced__summary:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: -2px;
+}
+
+.gui-voice-advanced__icon {
+	color: var(--color-accent);
+	flex: none;
+}
+
+.gui-voice-advanced__title {
+	min-width: 0;
+	white-space: nowrap;
+}
+
+.gui-voice-advanced__meta {
+	margin-left: auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	padding: 2px 8px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+	color: var(--color-text-muted);
+	font-size: 11.5px;
+	font-weight: 450;
+}
+
+.gui-voice-advanced__chevron {
+	flex: none;
+	color: var(--color-text-muted);
+	opacity: 0.78;
+	transition: transform 180ms ease;
+}
+
+.gui-voice-advanced__meta + .gui-voice-advanced__chevron {
+	margin-left: 2px;
+}
+
+.gui-voice-advanced__summary > .gui-voice-advanced__chevron:last-child:first-child,
+.gui-voice-advanced__title + .gui-voice-advanced__chevron {
+	margin-left: auto;
+}
+
+.gui-voice-advanced[data-open="true"] .gui-voice-advanced__chevron {
+	transform: rotate(90deg);
+}
+
+.gui-voice-advanced__body {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	padding: 12px 16px 16px;
+	border-top: 1px solid color-mix(in oklab, var(--border) 42%, transparent);
+}
+
+.gui-voice-advanced__body > .gui-settings-section {
+	margin-top: 0;
+	margin-bottom: 0;
+}
+
+/* ── Global dictation progressive disclosure ── */
+.gui-dictation-shortcut-preview {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	margin-right: 10px;
+	opacity: 0.72;
+	flex-shrink: 0;
+}
+
+.gui-dictation-details {
+	border-top: 1px solid color-mix(in oklab, var(--border) 42%, transparent);
+}
+
+/* Keep the Hero mic picker and permission error strictly inside the card on narrow screens. */
+.gui-voice-banner .gui-media-banner-copy {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.gui-voice-banner .gui-voice-banner-device {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.gui-voice-banner .gui-voice-device-control {
+	min-width: 0;
+	max-width: 100%;
+}
+
+@media (max-width: 600px) {
+	.gui-voice-banner .gui-media-banner-main {
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 10px;
+		width: 100%;
+		min-width: 0;
+	}
+
+	.gui-voice-banner .gui-media-banner-copy,
+	.gui-voice-banner .gui-media-banner-metrics,
+	.gui-voice-banner .gui-voice-banner-device,
+	.gui-voice-banner .gui-voice-device-control {
+		width: 100%;
+		min-width: 0;
+		max-width: 100%;
+	}
+
+	.gui-voice-banner .gui-voice-device-label {
+		max-width: 100%;
+	}
+
+	.gui-voice-banner .gui-voice-input-error {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+
+	.gui-voice-readaloud-head {
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 10px;
+	}
+
+	.gui-voice-readaloud-head > div:first-child {
+		width: 100%;
+	}
+
+	.gui-voice-advanced__meta {
+		display: none;
+	}
+
+	.gui-voice-advanced__title {
+		flex: 1;
+	}
+
+	.gui-dictation-shortcut-preview {
+		margin-right: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-voice-audition-btn,
+	.gui-voice-advanced__summary,
+	.gui-voice-advanced__chevron {
+		transition: none;
+	}
+}
+
+html.gui-motion-off .gui-voice-audition-btn,
+html.gui-motion-off .gui-voice-advanced__summary,
+html.gui-motion-off .gui-voice-advanced__chevron {
+	transition: none;
+}

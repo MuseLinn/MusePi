@@ -220,18 +220,15 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 	return (
 		<div className="gui-settings-section">
 			<div className="gui-settings-section-title">语音识别引擎</div>
-			<div className="gui-settings-section-desc">
-				选择离线本地识别（零费用、隐私不出本机），或接入 Gemini Transcribe 1 / OpenAI 兼容的云端语音识别
-				API（中英混说与专有名词精度更高）。
-			</div>
+			<div className="gui-settings-section-desc">本机离线转录，或接入 Gemini / OpenAI 兼容云端识别。</div>
 			<div className="gui-settings-group-card">
 				<div className="gui-settings-row">
 					<div className="min-w-0 flex-1">
 						<div className="gui-settings-row-label">识别方式</div>
 						<div className="gui-settings-row-desc">
 							{provider === "cloud"
-								? "当前使用云端 API 转录，支持在下方选择主流服务商或自定义网关。"
-								: "当前使用本机模型离线转录，无需配置 API Key。"}
+								? "通过云端接口转录，支持主流预设与自定义网关。"
+								: "本机模型离线转录，无需配置 API Key。"}
 						</div>
 					</div>
 					<Segmented
@@ -249,9 +246,7 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 						<div className="gui-settings-row">
 							<div className="min-w-0 flex-1">
 								<div className="gui-settings-row-label">服务商预设</div>
-								<div className="gui-settings-row-desc">
-									一键填充接口地址与推荐模型，或切换到自定义兼容网关。
-								</div>
+								<div className="gui-settings-row-desc">一键填充接口地址与推荐模型。</div>
 							</div>
 							<GuiSelect
 								className="gui-settings-select !w-auto max-w-[240px]"
@@ -270,9 +265,7 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 						<div className="gui-settings-row gui-settings-row--stack">
 							<div className="min-w-0 flex-1">
 								<div className="gui-settings-row-label">识别模型</div>
-								<div className="gui-settings-row-desc">
-									可直接点选推荐模型，也可在下方输入框填写任意兼容模型 ID。
-								</div>
+								<div className="gui-settings-row-desc">点选推荐模型，或输入任意兼容模型 ID。</div>
 							</div>
 							<PresetCombobox
 								value={model}
@@ -294,8 +287,8 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 								<div className="gui-settings-row-label">接口地址（Base URL）</div>
 								<div className="gui-settings-row-desc">
 									{isGemini
-										? "自动拼接 /v1beta/interactions；默认使用 Google Gemini 官方地址。"
-										: "自动拼接 /audio/transcriptions；留空默认 OpenAI 官方地址。"}
+										? "自动拼接 /v1beta/interactions，默认 Google 官方地址。"
+										: "自动拼接 /audio/transcriptions，留空默认 OpenAI 地址。"}
 								</div>
 							</div>
 							<input
@@ -322,11 +315,11 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 									<div className="gui-settings-row-desc">
 										{envKeySource && !apiKey.trim()
 											? envKeySource === "Providers (Gemini)"
-												? "已自动复用「模型与供应商」中的 Gemini 凭据，留空即可直接使用。"
-												: `已自动检测到环境变量 ${envKeySource}，留空即可直接使用。`
+												? "已自动复用「模型与供应商」中的 Gemini 凭据。"
+												: `已检测到环境变量 ${envKeySource}，留空即可使用。`
 											: isGemini
-												? "留空时自动复用「模型与供应商」中的 Gemini 凭据，或读取环境变量 GEMINI_API_KEY / GOOGLE_API_KEY。"
-												: "留空时自动尝试读取 OPENAI_API_KEY / GROQ_API_KEY / SILICONFLOW_API_KEY / GEMINI_API_KEY。"}
+												? "留空时复用「模型与供应商」中的 Gemini 凭据或环境变量。"
+												: "留空时自动读取对应服务商的环境变量密钥。"}
 									</div>
 								</div>
 								<FeedbackActionButton
@@ -386,8 +379,8 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 								<div className="gui-settings-row-label">领域词表提示（可选）</div>
 								<div className="gui-settings-row-desc">
 									{isGemini
-										? "填写常见术语或英文缩写，将映射为 Gemini custom_vocabulary（最多 1,000 条），并自动合并「听写处理步骤 → 常用词替换」目标词。"
-										: "填写常见术语或英文缩写，会自动与“听写处理步骤 → 常用词替换”中的目标词合并发送。"}
+										? "填入术语或英文缩写，自动映射为 Gemini custom_vocabulary 并合并常用词替换。"
+										: "填入术语或英文缩写，自动合并常用词替换中的目标词。"}
 								</div>
 							</div>
 							<input
@@ -408,9 +401,7 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 						<div className="gui-settings-row">
 							<div className="min-w-0 flex-1">
 								<div className="gui-settings-row-label">云端异常时自动回退到本地模型</div>
-								<div className="gui-settings-row-desc">
-									网络波动、超时或配额不足时，自动改用下方选定的本地模型完成本次听写。
-								</div>
+								<div className="gui-settings-row-desc">云端异常或超限时，自动切回下方本地模型。</div>
 							</div>
 							<Switch
 								checked={fallbackLocal}

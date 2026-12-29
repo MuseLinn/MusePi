@@ -88,6 +88,7 @@ const CONDITIONS: Record<string, (values: Record<string, unknown>) => boolean> =
 	autoThinkingActive: v => v.defaultThinkingLevel === "auto",
 	usageAwareFallbackEnabled: v => v["retry.usageAwareFallback"] === true,
 	planModeEnabled: v => v["plan.enabled"] === true,
+	ttsAutoReadActive: v => v["tts.autoRead"] === true,
 	lspActive: v => v["lsp.enabled"] === true,
 	summarizeActive: v => v["read.summarize.enabled"] === true,
 	// TUI semantics: `hasImageProtocol` is a terminal-capability probe
