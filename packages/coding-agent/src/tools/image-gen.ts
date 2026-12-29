@@ -39,6 +39,17 @@ import { resolveXAIHttpCredentials } from "../lib/xai-http";
 import imageGenDescription from "../prompts/tools/image-gen.md" with { type: "text" };
 import { resolveReadPath } from "../render/path-utils";
 import {
+	DEFAULT_GEMINI_IMAGE_MODEL,
+	GEMINI_IMAGE_BACKGROUNDS,
+	GEMINI_IMAGE_MIME_TYPES,
+	GEMINI_IMAGE_REFERENCE_TYPES,
+	GEMINI_IMAGE_TASKS,
+	GEMINI_IMAGE_THINKING_LEVELS,
+	GEMINI_IMAGE_TIMEOUT_MS,
+	type GeminiImageReferenceType,
+	generateGeminiInteractionImages,
+} from "./gemini-image-gen";
+import {
 	AUTO_IMAGE_PROVIDER_ORDER,
 	buildOpenAICompatMediaUrl,
 	type CustomMediaProviderEntry,
@@ -51,7 +62,7 @@ import {
 	parseCustomMediaProviders,
 } from "./image-providers";
 
-const DEFAULT_MODEL = "gemini-3-pro-image-preview";
+const DEFAULT_MODEL = DEFAULT_GEMINI_IMAGE_MODEL;
 const DEFAULT_OPENROUTER_MODEL = "google/gemini-3-pro-image-preview";
 const DEFAULT_ANTIGRAVITY_MODEL = "gemini-3-pro-image";
 const DEFAULT_XAI_IMAGE_MODEL = "grok-imagine-image";
@@ -94,7 +105,7 @@ const XAI_IMAGE_ASPECT_RATIOS = [...COMMON_IMAGE_ASPECT_RATIOS, "3:2", "2:3"] as
 const AGNES_IMAGE_ASPECT_RATIOS = [...COMMON_IMAGE_ASPECT_RATIOS, "2:3", "3:2", "21:9"] as const;
 const ALL_IMAGE_ASPECT_RATIOS = [...COMMON_IMAGE_ASPECT_RATIOS, "3:2", "2:3", "21:9"] as const;
 // Agnes tier sizes (1K-4K) per docs; other providers map them to the nearest exact pixel size.
-const AGNES_TIER_IMAGE_SIZES = ["1K", "2K", "3K", "4K"] as const;
+const AGNES_TIER_IMAGE_SIZES = ["1K", "2K", "3K", "4K", "8K"] as const;
 const ALL_IMAGE_SIZES = ["1024x1024", "1536x1024", "1024x1536", ...AGNES_TIER_IMAGE_SIZES] as const;
 const IMAGE_PROVIDER_REQUEST_CHOICES = ["auto", ...AUTO_IMAGE_PROVIDER_ORDER] as const;
 const IMAGE_PROVIDER_PREFERENCES = new Set<string>(IMAGE_PROVIDER_REQUEST_CHOICES);
@@ -110,6 +121,9 @@ const inputImageSchema = type({
 	"path?": type("string").describe("input image path"),
 	"data?": type("string").describe("base64 image data"),
 	"mime_type?": type("string").describe("mime type"),
+	"reference_type?": type
+		.enumerated(...GEMINI_IMAGE_REFERENCE_TYPES)
+		.describe("hard mask editing role for Gemini Nano Banana 3: base_image or lossless PNG mask"),
 });
 
 const imageProviderSchema = type
@@ -129,6 +143,23 @@ export const imageGenSchema = type({
 	"image_size?": imageSizeSchema,
 	"input?": inputImageSchema.array().describe("input images"),
 	"provider?": imageProviderSchema,
+	"background?": type
+		.enumerated(...GEMINI_IMAGE_BACKGROUNDS)
+		.describe("output background mode for Gemini Nano Banana 3: auto, transparent (RGBA PNG), or opaque"),
+	"mime_type?": type
+		.enumerated(...GEMINI_IMAGE_MIME_TYPES)
+		.describe("output MIME type for Gemini Nano Banana 3: image/png or image/jpeg"),
+	"task?": type
+		.enumerated(...GEMINI_IMAGE_TASKS)
+		.describe(
+			"specialized Gemini Nano Banana 3 task: upscale (image-only input, 2K/4K/8K) or svg_layering (single-turn)",
+		),
+	"thinking_level?": type
+		.enumerated(...GEMINI_IMAGE_THINKING_LEVELS)
+		.describe("reasoning level for Gemini Nano Banana 3: minimal, medium (default), or high"),
+	"previous_interaction_id?": type("string").describe(
+		"prior Gemini interactionId for multi-turn image editing without re-uploading assets",
+	),
 });
 export type ImageGenParams = typeof imageGenSchema.infer;
 export type GeminiResponseModality = typeof responseModalitySchema.infer;
@@ -384,12 +415,14 @@ interface ImageGenToolDetails {
 	promptFeedback?: GeminiPromptFeedback;
 	revisedPrompt?: string;
 	usage?: ImageUsageMetadata;
+	interactionId?: string;
 }
 
 interface ImageInput {
 	path?: string;
 	data?: string;
 	mime_type?: string;
+	reference_type?: GeminiImageReferenceType;
 }
 
 interface InlineImageData {
@@ -496,7 +529,7 @@ const BUILTIN_ASPECT_RATIOS_BY_PROVIDER: Record<Exclude<ImageProvider, string & 
 	agnes: AGNES_IMAGE_ASPECT_RATIOS,
 	"agnes-global": AGNES_IMAGE_ASPECT_RATIOS,
 	antigravity: COMMON_IMAGE_ASPECT_RATIOS,
-	gemini: COMMON_IMAGE_ASPECT_RATIOS,
+	gemini: ALL_IMAGE_ASPECT_RATIOS,
 	openai: COMMON_IMAGE_ASPECT_RATIOS,
 	"openai-codex": COMMON_IMAGE_ASPECT_RATIOS,
 	openrouter: COMMON_IMAGE_ASPECT_RATIOS,
@@ -585,6 +618,8 @@ async function findGeminiImageCredentials(
 	sessionId?: string,
 ): Promise<ImageApiKey | null> {
 	if (modelRegistry) {
+		const geminiKey = await modelRegistry.getApiKeyForProvider("gemini", sessionId);
+		if (geminiKey) return { provider: "gemini", apiKey: modelRegistry.resolver("gemini", { sessionId }) };
 		// AuthStorage.getApiKey already falls back to env keys (GEMINI_API_KEY), so only
 		// GOOGLE_API_KEY needs the explicit check below.
 		const apiKey = await modelRegistry.getApiKeyForProvider("google", sessionId);
@@ -835,6 +870,7 @@ function getExtensionForMime(mimeType: string): string {
 		"image/jpeg": "jpg",
 		"image/gif": "gif",
 		"image/webp": "webp",
+		"image/svg+xml": "svg",
 	};
 	return map[mimeType] ?? "png";
 }
@@ -873,8 +909,14 @@ function buildResponseSummary(
 	model: string,
 	saved: SavedImage[],
 	responseText: string | undefined,
+	interactionId?: string,
 ): string {
-	const lines = [`Provider: ${provider}`, `Model: ${model}`, `Generated ${saved.length} image(s):`];
+	const lines = [
+		`Provider: ${provider}`,
+		`Model: ${model}`,
+		...(interactionId ? [`Interaction ID: ${interactionId}`] : []),
+		`Generated ${saved.length} image(s):`,
+	];
 	for (const image of saved) {
 		lines.push(`  ${image.path}`);
 	}
@@ -936,6 +978,7 @@ function resolvePixelImageSize(imageSize: string | undefined): string | undefine
 		case "2K":
 		case "3K":
 		case "4K":
+		case "8K":
 			return "2048x2048";
 		default:
 			return imageSize;
@@ -2136,79 +2179,40 @@ export const imageGenTool: CustomTool<typeof imageGenSchema, ImageGenToolDetails
 						};
 					}
 
-					const parts = [] as Array<{ text?: string; inlineData?: InlineImageData }>;
-					for (const image of resolvedImages) {
-						parts.push({ inlineData: image });
-					}
-					parts.push({ text: assemblePrompt(params) });
-
-					const generationConfig: {
-						responseModalities: GeminiResponseModality[];
-						imageConfig?: { aspectRatio?: string; imageSize?: string };
-					} = {
-						responseModalities: ["IMAGE"],
-					};
-
-					if (params.aspect_ratio || params.image_size) {
-						generationConfig.imageConfig = {
+					const geminiSignal = ptree.combineSignals(signal, GEMINI_IMAGE_TIMEOUT_MS);
+					const geminiResult = await generateGeminiInteractionImages({
+						apiKey: apiKey.apiKey,
+						params: {
+							model,
+							promptText: assemblePrompt(params),
+							images: resolvedImages.map((img, i) => ({
+								data: img.data,
+								mimeType: img.mimeType,
+								referenceType: params.input?.[i]?.reference_type,
+							})),
 							aspectRatio: params.aspect_ratio,
-							imageSize: resolvePixelImageSize(params.image_size),
-						};
-					}
-
-					const requestBody = {
-						contents: [{ role: "user" as const, parts }],
-						generationConfig,
-					};
-
-					const rawText = await withAuth(
-						apiKey.apiKey,
-						async key => {
-							const resp = await fetchImpl(
-								`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-								{
-									method: "POST",
-									headers: {
-										"Content-Type": "application/json",
-										"x-goog-api-key": key,
-									},
-									body: JSON.stringify(requestBody),
-									signal: requestSignal,
-								},
-							);
-							const text = await resp.text();
-							if (!resp.ok) {
-								let message = text;
-								try {
-									const parsed = JSON.parse(text) as { error?: { message?: string } };
-									message = parsed.error?.message ?? message;
-								} catch {
-									// Keep raw text.
-								}
-								throw new ProviderHttpError(
-									`Gemini image request failed (${resp.status}): ${message}`,
-									resp.status,
-									{
-										headers: resp.headers,
-									},
-								);
-							}
-							return text;
+							imageSize: params.image_size,
+							background: params.background,
+							mimeType: params.mime_type,
+							task: params.task,
+							thinkingLevel: params.thinking_level,
+							previousInteractionId: params.previous_interaction_id,
 						},
-						{ signal: requestSignal },
-					);
+						fetchImpl,
+						signal: geminiSignal,
+					});
 
-					const data = JSON.parse(rawText) as GeminiGenerateContentResponse;
-					const responseParts = combineParts(data);
-					const responseText = collectResponseText(responseParts);
-					const inlineImages = collectInlineImages(responseParts);
+					const inlineImages: InlineImageData[] = geminiResult.images;
+					const responseText = geminiResult.responseText;
 
 					if (inlineImages.length === 0) {
-						const blocked = data.promptFeedback?.blockReason
-							? `Blocked: ${data.promptFeedback.blockReason}`
-							: "No image data returned.";
 						return {
-							content: [{ type: "text", text: `${blocked}${responseText ? `\n\n${responseText}` : ""}` }],
+							content: [
+								{
+									type: "text",
+									text: `No image data returned.${responseText ? `\n\n${responseText}` : ""}`,
+								},
+							],
 							details: {
 								provider,
 								model,
@@ -2216,8 +2220,8 @@ export const imageGenTool: CustomTool<typeof imageGenSchema, ImageGenToolDetails
 								imagePaths: [],
 								images: [],
 								responseText,
-								promptFeedback: data.promptFeedback,
-								usage: data.usageMetadata,
+								usage: geminiResult.usage,
+								...(geminiResult.interactionId ? { interactionId: geminiResult.interactionId } : {}),
 							},
 						};
 					}
@@ -2226,7 +2230,12 @@ export const imageGenTool: CustomTool<typeof imageGenSchema, ImageGenToolDetails
 					const imagePaths = saved.map(image => image.path);
 
 					return {
-						content: [{ type: "text", text: buildResponseSummary(provider, model, saved, responseText) }],
+						content: [
+							{
+								type: "text",
+								text: buildResponseSummary(provider, model, saved, responseText, geminiResult.interactionId),
+							},
+						],
 						details: {
 							provider,
 							model,
@@ -2234,8 +2243,8 @@ export const imageGenTool: CustomTool<typeof imageGenSchema, ImageGenToolDetails
 							imagePaths,
 							images: inlineImages,
 							responseText,
-							promptFeedback: data.promptFeedback,
-							usage: data.usageMetadata,
+							usage: geminiResult.usage,
+							...(geminiResult.interactionId ? { interactionId: geminiResult.interactionId } : {}),
 						},
 					};
 				} catch (error) {

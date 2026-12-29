@@ -42,6 +42,8 @@ const IMAGE_GEN_ID_PATTERNS = [
 	/(^|[/:._-])dall-e(?:\.|[/:._-]|$)/,
 	/(^|[/:._-])dalle(?:\.|[/:._-]|$)/,
 	/(^|[/:._-])agnes-image[/:._-]/,
+	/(^|[/:._-])gemini-nano-banana(?:\.|[/:._-]|$)/,
+	/(^|[/:._-])gemini-\d+(?:\.\d+)?-(?:pro|flash(?:-lite)?)-image(?:\.|[/:._-]|$)/,
 	/(^|[/:._-])(?:flux|imagen)[/:._-]/,
 ] as const;
 

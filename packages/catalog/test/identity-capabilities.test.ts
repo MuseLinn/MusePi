@@ -29,9 +29,11 @@ describe("resolveModelCapabilities", () => {
 		expect(caps.imageGen).toBe(false);
 	});
 
-	test("hosted image-generation ids surface imageGen (gpt-image, agnes-image, DALL-E, flux)", () => {
+	test("hosted image-generation ids surface imageGen (gpt-image, agnes-image, gemini-nano-banana, DALL-E, flux)", () => {
 		expect(resolveModelCapabilities("openai/gpt-image-2", ["text"]).imageGen).toBe(true);
 		expect(resolveModelCapabilities("agnes-image-3.0-flash", ["text", "image"]).imageGen).toBe(true);
+		expect(resolveModelCapabilities("gemini-nano-banana-3", ["text", "image"]).imageGen).toBe(true);
+		expect(resolveModelCapabilities("gemini-nano-banana-2.1", ["text", "image"]).imageGen).toBe(true);
 		expect(resolveModelCapabilities("dall-e-3", ["text"]).imageGen).toBe(true);
 		expect(resolveModelCapabilities("flux-1-dev", ["text"]).imageGen).toBe(true);
 		// Plain chat ids never light the generation flags.

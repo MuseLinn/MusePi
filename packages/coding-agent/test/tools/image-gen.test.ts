@@ -798,11 +798,11 @@ describe("imageGenTool", () => {
 			);
 		}) as unknown as typeof fetch;
 		const model = {
-			api: "google-generative-ai",
-			provider: "google",
-			id: "gemini-3-pro-image-preview",
+			api: "google-gemini-cli",
+			provider: "google-antigravity",
+			id: "gemini-3-pro-image",
 			name: "Gemini 3 Pro Image",
-			baseUrl: "https://generativelanguage.googleapis.com",
+			baseUrl: "https://daily-cloudcode-pa.googleapis.com",
 		} as Model;
 		const ctx: CustomToolContext = {
 			fetch: fetchMock,
@@ -813,7 +813,9 @@ describe("imageGenTool", () => {
 			modelRegistry: {
 				getApiKey: async () => undefined,
 				getApiKeyForProvider: async (provider: string) => {
-					if (provider === "google") return "test-gemini-token";
+					if (provider === "google-antigravity") {
+						return JSON.stringify({ token: "test-antigravity-token", projectId: "test-project" });
+					}
 					if (provider === "xai-oauth") return "test-xai-token";
 					return undefined;
 				},
@@ -824,7 +826,9 @@ describe("imageGenTool", () => {
 					rotateSessionCredential: async () => false,
 				},
 				resolver: (provider: string) => async () =>
-					provider === "google" ? "test-gemini-token" : "test-xai-token",
+					provider === "google-antigravity"
+						? JSON.stringify({ token: "test-antigravity-token", projectId: "test-project" })
+						: "test-xai-token",
 			} as unknown as ModelRegistry,
 			model,
 			isIdle: () => true,

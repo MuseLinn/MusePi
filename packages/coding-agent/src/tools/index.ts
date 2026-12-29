@@ -100,6 +100,7 @@ export * from "./debug";
 export * from "./essential-tools";
 export * from "./eval";
 export * from "./eval-backends";
+export * from "./gemini-image-gen";
 export * from "./gemini-video-gen";
 export * from "./generate-video";
 export * from "./gh";

@@ -19,9 +19,14 @@
 | `style` | `string` | No | Artistic style. |
 | `text` | `string` | No | Text to render in the image. Keep short and specify legibility when needed. |
 | `changes` | `string[]` | No | Edit instructions for input images. |
-| `aspect_ratio` | `"1:1" \| "3:4" \| "4:3" \| "9:16" \| "16:9" \| "3:2" \| "2:3"` | No | Requested output aspect ratio. |
-| `image_size` | `"1024x1024" \| "1536x1024" \| "1024x1536"` | No | Requested output size where the selected provider supports it. |
-| `input` | `Array<{ path?: string; data?: string; mime_type?: string }>` | No | Input images by local path or inline base64 data. |
+| `aspect_ratio` | `"1:1" \| "3:4" \| "4:3" \| "9:16" \| "16:9" \| "3:2" \| "2:3" \| "21:9"` | No | Requested output aspect ratio. |
+| `image_size` | `"1024x1024" \| "1536x1024" \| "1024x1536" \| "1K" \| "2K" \| "3K" \| "4K" \| "8K"` | No | Requested output size (`1K`–`8K` native to Gemini Nano Banana 3; `1K`–`4K` native to Agnes). |
+| `input` | `Array<{ path?: string; data?: string; mime_type?: string; reference_type?: "base_image" \| "mask" }>` | No | Input images by local path or inline base64 data; `reference_type` marks Gemini hard-mask base/mask roles. |
+| `background` | `"auto" \| "transparent" \| "opaque"` | No | Gemini Nano Banana 3 output background mode (`transparent` requires `image/png` or omitted `mime_type`). |
+| `mime_type` | `"image/png" \| "image/jpeg"` | No | Gemini Nano Banana 3 output MIME type. |
+| `task` | `"upscale" \| "svg_layering"` | No | Gemini Nano Banana 3 specialized task (`upscale` for `2K`/`4K`/`8K` image-only input; single-turn `svg_layering`). |
+| `thinking_level` | `"minimal" \| "medium" \| "high"` | No | Gemini Nano Banana 3 reasoning level (`svg_layering` requires `medium` or `high`). |
+| `previous_interaction_id` | `string` | No | Prior Gemini `interactionId` for multi-turn image editing. |
 
 ## Outputs
 - Success with image data:
@@ -40,7 +45,7 @@
    - Antigravity: Google Antigravity SSE endpoint.
    - OpenRouter: OpenRouter image-capable chat completion path.
    - xAI: Grok image endpoint.
-   - Gemini: Gemini `generateContent` with `responseModalities: ["IMAGE"]`.
+   - Gemini: Gemini Interactions API (`v1beta/interactions`) with `gemini-nano-banana-3` (Nano Banana 3: native alpha transparency, `1K`–`8K`, `upscale`, `svg_layering`, hard-mask `image_metadata`, and multi-turn `previous_interaction_id`).
 6. Inline images from the provider response are saved to temporary files; paths and inline image metadata are returned.
 
 ## Modes / Variants

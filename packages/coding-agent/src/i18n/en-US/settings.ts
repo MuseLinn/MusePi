@@ -1120,7 +1120,7 @@ export const settings: TranslationMap = {
 	"settings.modelDecidesDelegate": "Model decides when to delegate",
 	"settings.modelDecidesNo.info": "Model decides; no automatic todo list",
 	"settings.modelGitCostContext": "Model, git, cost, context",
-	"settings.modelIdGemini.info": "Model ID for Gemini Google Search grounding. Defaults to gemini-2.5-flash.",
+	"settings.modelIdGemini.info": "Model ID for Gemini Google Search grounding. Defaults to gemini-helium.",
 	"settings.modelModelUsed.info":
 		"Model (tasks) — the model used when the agent tool dispatches sub-agents for coding tasks",
 	"settings.modelOverrides": "Model overrides",

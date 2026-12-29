@@ -1634,7 +1634,7 @@ export const settings = {
 		"每个进程中 Ollama Cloud 子代理运行的最大并发数；设为 0 则禁用提供商特定限制",
 	"settings.prioritizedProvidersWeb.info": "web_search 工具的优先提供商；未列出的提供商在此之后保持其默认顺序",
 	"settings.providersWebSearch.info": "web_search 不应使用的提供商，即使作为后备也不行",
-	"settings.modelIdGemini.info": "Gemini Google Search grounding 的模型 ID。默认为 gemini-2.5-flash。",
+	"settings.modelIdGemini.info": "Gemini Google Search grounding 的模型 ID。默认为 gemini-helium。",
 	"settings.endpointRoutingStrategy.info": "google-antigravity 提供商的端点路由策略（chat、search、image、discovery）",
 	"settings.tryProductionEndpoint.info": "尝试生产端点，在 5xx/429 时故障转移到沙箱",
 	"settings.prioritizedProvidersImage.info": "图像生成的优先提供商；未列出的提供商遵循当前会话提供商和内建顺序",
@@ -3108,8 +3108,8 @@ export const settings = {
 	"Mnemopi Proactive Linking": "Mnemopi 主动链接",
 	"Mnemopi Scoping": "Mnemopi 范围",
 	Model: "模型",
-	"Model ID for Gemini Google Search grounding. Defaults to gemini-2.5-flash.":
-		"Gemini Google 搜索接地使用的模型 ID。默认 gemini-2.5-flash。",
+	"Model ID for Gemini Google Search grounding. Defaults to gemini-helium.":
+		"Gemini Google 搜索接地使用的模型 ID。默认 gemini-helium。",
 	"Model Role Storage": "模型角色存储",
 	"Model decides when to delegate": "由模型决定何时委派",
 	"Model decides; no automatic todo list": "由模型决定；不自动创建待办列表",

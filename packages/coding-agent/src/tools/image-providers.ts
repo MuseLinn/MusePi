@@ -90,7 +90,7 @@ export const DEFAULT_IMAGE_MODELS: Readonly<Record<string, string>> = {
 	agnes: "agnes-image-2.1-flash",
 	"agnes-global": "agnes-image-2.1-flash",
 	antigravity: "gemini-3-pro-image",
-	gemini: "gemini-3-pro-image-preview",
+	gemini: "gemini-nano-banana-3",
 	openai: "gpt-image-2",
 	"openai-codex": "gpt-image-2",
 	openrouter: "google/gemini-3-pro-image-preview",
