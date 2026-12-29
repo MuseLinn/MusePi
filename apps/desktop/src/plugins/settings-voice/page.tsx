@@ -118,10 +118,10 @@ const TTS_SAMPLE_MARKDOWN = [
 	"已经帮你把这段配置改好了，简单说两个要点：",
 	"",
 	"```ts",
-	'const model = await downloadTtsModel("melotts-zh");',
+	'const model = await downloadTtsModel("matcha-zh");',
 	"```",
 	"",
-	"上面的代码块在 sanitize 模式下会被整段跳过，不会被朗读；inline terms like *neural TTS* and `sampleRate` stay in the stream. 语速可以在「朗读速率」里调整。",
+	"上面的代码块在 sanitize 模式下会被整段跳过，不会被朗读。行内术语如 *neural TTS* 和 `sampleRate` 会保留在朗读中。语速可以在「朗读速率」里调整。",
 ].join("\n");
 
 const VOICE_TABS = ["voice"];

@@ -651,6 +651,16 @@ function clampSpeed(speed: number | undefined): number {
 	return typeof speed === "number" && Number.isFinite(speed) ? Math.min(2, Math.max(0.5, speed)) : 1;
 }
 
+/**
+ * Normalize punctuation that sherpa-onnx TTS lexicons (e.g. Matcha-TTS) do not
+ * split or pause on. In Matcha's `matcha-tts-lexicon.cc`, `;` is emitted as a
+ * non-splitting token so clauses run straight across it — converting `；` / `;`
+ * to a comma produces a clean pause without changing meaning. Exported for tests.
+ */
+export function normalizeSherpaTtsText(text: string): string {
+	return text.replace(/[；;]/g, "，");
+}
+
 async function isSherpaModelCachedOnDisk(modelKey: TtsLocalModelKey): Promise<boolean> {
 	const spec = getTtsLocalModelSpec(modelKey);
 	if (spec?.engine !== "sherpa") return false;
@@ -691,7 +701,8 @@ async function synthesizeSegment(
 		// field sid/speed" instead of defaulting (the pre-fix silent-TTS bug).
 		const sid = resolveSherpaSpeakerId(spec, voice);
 		const effectiveSpeed = clampSpeed((spec.speed ?? 1) * requestedSpeed);
-		const output = await synthesizer.instance.generateAsync({ text, sid, speed: effectiveSpeed });
+		const normalizedText = normalizeSherpaTtsText(text);
+		const output = await synthesizer.instance.generateAsync({ text: normalizedText, sid, speed: effectiveSpeed });
 		if (!output.samples || output.samples.length === 0)
 			throw new Error("sherpa TTS synthesis returned no audio samples");
 		return { pcm: output.samples, sampleRate: output.sampleRate || spec.sampleRate };

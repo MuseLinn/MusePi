@@ -168,6 +168,34 @@ describe("createIncrementalSpeaker", () => {
 		expect(fake.synthTexts().join(" ")).toContain("第二句。");
 	});
 
+	it("preserves fence boundaries when chunked across a colon line and never emits duplicate placeholders", async () => {
+		const fake = new FakeRpc();
+		const speaker = make(fake);
+		const markdown = [
+			"已经帮你把这段配置改好了，简单说两个要点：",
+			"",
+			"```ts",
+			'const model = await downloadTtsModel("matcha-zh");',
+			"```",
+			"",
+			"上面的代码块会被跳过。语速可以调整。",
+		].join("\n");
+		for (let cursor = 14; cursor < markdown.length; cursor += 14) {
+			speaker.feed(markdown.slice(0, cursor));
+			await tick();
+		}
+		speaker.feed(markdown);
+		speaker.finish();
+		await tick();
+		await tick();
+		const combined = fake.synthTexts().join(" ");
+		// Exactly one code-block placeholder (plus the literal word "代码块" in the prose).
+		expect(combined.match(/代码块/g)?.length ?? 0).toBe(2);
+		expect(combined).toContain("上面的代码块会被跳过。");
+		expect(combined).toContain("语速可以调整。");
+		expect(combined).not.toContain("downloadTtsModel");
+	});
+
 	it("caps per-reply rewrite calls at 12 sentences", async () => {
 		const fake = new FakeRpc();
 		const speaker = make(fake, { enhanced: true, sessionId: "session-1" });

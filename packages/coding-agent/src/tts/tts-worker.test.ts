@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { getTtsLocalModelSpec, sherpaTtsRequiredFiles } from "./models";
 import type { TtsTransport, TtsWorkerInbound, TtsWorkerOutbound } from "./tts-protocol";
-import { buildSherpaTtsConfig, ensureSherpaTtsFiles, startTtsWorker } from "./tts-worker";
+import { buildSherpaTtsConfig, ensureSherpaTtsFiles, normalizeSherpaTtsText, startTtsWorker } from "./tts-worker";
 import { encodePcm16Base64, resampleLinearPcm } from "./wav";
 
 function createTransport(sent: TtsWorkerOutbound[] = []): TtsTransport {
@@ -193,6 +193,11 @@ describe("tts worker error channel", () => {
 		if (error?.type !== "error") throw new Error("expected error message");
 		expect(error.error).toContain("Unknown local TTS model");
 		expect(sent.some(m => m.type === "downloaded" && m.id === "r2")).toBe(false);
+	});
+
+	it("normalizes Chinese and ASCII semicolons to commas for natural Sherpa pauses", () => {
+		expect(normalizeSherpaTtsText("不会被朗读；下一句")).toBe("不会被朗读，下一句");
+		expect(normalizeSherpaTtsText("first clause; second clause")).toBe("first clause， second clause");
 	});
 
 	it("pongs pings (worker liveness contract)", async () => {

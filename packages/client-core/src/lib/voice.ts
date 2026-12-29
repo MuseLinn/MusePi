@@ -872,12 +872,47 @@ const FIRST_SEGMENT_SOFT_MAX_EN = 80;
  * than {@link SEGMENT_MAX_CHARS} split at the last clause punctuation before
  * the cap. Pure, exported for contract tests.
  */
+/** Track fenced-code-block (` ``` ` / `~~~`) ranges so sentence splitters never cut inside code. */
+function fencedCodeRanges(text: string): Array<[number, number]> {
+	const ranges: Array<[number, number]> = [];
+	let fence: "`" | "~" | null = null;
+	let start = 0;
+	let offset = 0;
+	for (const line of text.split("\n")) {
+		const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1]?.[0];
+		if (marker === "`" || marker === "~") {
+			if (fence === null) {
+				fence = marker;
+				start = offset;
+			} else if (fence === marker) {
+				ranges.push([start, offset + line.length]);
+				fence = null;
+			}
+		}
+		offset += line.length + 1;
+	}
+	if (fence !== null) ranges.push([start, text.length]);
+	return ranges;
+}
+
+function insideRanges(index: number, ranges: readonly (readonly [number, number])[]): boolean {
+	for (const [start, end] of ranges) {
+		if (index >= start && index < end) return true;
+	}
+	return false;
+}
+
 export function splitSpeakableSentences(text: string): string[] {
 	const segments: string[] = [];
 	const n = text.length;
+	const codeRanges = fencedCodeRanges(text);
 	let start = 0;
 	let i = 0;
 	while (i < n) {
+		if (insideRanges(i, codeRanges)) {
+			i += 1;
+			continue;
+		}
 		const ch = text[i]!;
 		let end = -1;
 		if (ch === "。" || ch === "！" || ch === "？") {
@@ -912,13 +947,15 @@ export function splitSpeakableSentences(text: string): string[] {
 		i += 1;
 	}
 	if (start < n) segments.push(text.slice(start));
-	// Oversize fallback: split at the last clause punctuation before the cap.
+	// Oversize fallback: split at the last clause punctuation before the cap,
+	// avoiding cuts inside fenced code blocks.
 	const out: string[] = [];
 	for (let segIdx = 0; segIdx < segments.length; segIdx += 1) {
 		let rest = segments[segIdx]!.trim();
+		const segHasFence = rest.includes("```") || rest.includes("~~~");
 		// Fast time-to-first-audio: when the very first sentence is long, peel off
 		// its opening clause so playback starts quickly without waiting on the whole sentence.
-		if (segIdx === 0) {
+		if (segIdx === 0 && !segHasFence) {
 			const softCap = CJK_CHAR_RE.test(rest) ? FIRST_SEGMENT_SOFT_MAX_ZH : FIRST_SEGMENT_SOFT_MAX_EN;
 			if (rest.length > softCap) {
 				let firstClause = -1;
@@ -934,7 +971,7 @@ export function splitSpeakableSentences(text: string): string[] {
 				}
 			}
 		}
-		while (rest.length > SEGMENT_MAX_CHARS) {
+		while (!segHasFence && rest.length > SEGMENT_MAX_CHARS) {
 			const window = rest.slice(0, SEGMENT_MAX_CHARS + 1);
 			let cut = -1;
 			for (let j = window.length - 1; j > 0; j--) {
@@ -1526,13 +1563,22 @@ export function createIncrementalSpeaker(
 			// A fence that is still open means the model is mid-code-block.
 			// Speak everything BEFORE it now, hold the fence (and any trailing
 			// text) until it closes — half a code block must never be cut into
-			// sentences or sent to the rewriter.
+			// sentences or sent to the rewriter. Preserve trailing newlines in
+			// `before` so the opening fence stays at line start across chunks.
 			const fenceStart = unclosedFenceStart(pending);
-			const before = fenceStart === null ? pending : pending.slice(0, fenceStart);
+			const rawBefore = fenceStart === null ? pending : pending.slice(0, fenceStart);
+			const codeBlock = t("settings.speechPlaceholderCodeBlock");
+			const before =
+				options.enhanced && options.sessionId
+					? rawBefore
+					: rawBefore.replace(/```[\s\S]*?```/g, ` ${codeBlock} `).replace(/~~~[\s\S]*?~~~/g, ` ${codeBlock} `);
 			const segments = splitSpeakableSentences(before);
 			const ended = SENTENCE_END_RE.test(before);
 			const complete = ended ? segments : segments.slice(0, -1);
-			carry = (ended ? "" : (segments.at(-1) ?? "")) + (fenceStart === null ? "" : pending.slice(fenceStart));
+			const trailingWs = fenceStart !== null ? (/\s*$/.exec(before)?.[0] ?? "") : "";
+			carry =
+				(ended ? "" : `${segments.at(-1) ?? ""}${trailingWs}`) +
+				(fenceStart === null ? "" : pending.slice(fenceStart));
 			for (const segment of complete) enqueue(segment);
 			if (carry.trim()) armIdleFlush();
 		},
