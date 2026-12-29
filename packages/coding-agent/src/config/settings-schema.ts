@@ -7537,6 +7537,10 @@ export const SETTINGS_SCHEMA = {
 
 	"gc.blobs": { type: "boolean", default: true },
 
+	"gc.compress": { type: "boolean", default: true },
+
+	"gc.spills": { type: "boolean", default: true },
+
 	"gc.archive": { type: "boolean", default: true },
 
 	"gc.wal": { type: "boolean", default: true },
@@ -7546,6 +7550,16 @@ export const SETTINGS_SCHEMA = {
 	"gc.logs": { type: "boolean", default: true },
 
 	"gc.tmpSessions": { type: "boolean", default: true },
+
+	"gc.autoRun": { type: "boolean", default: true },
+
+	"gc.autoIntervalHours": { type: "number", default: 24 },
+
+	"gc.compressAfterDays": { type: "number", default: 7 },
+
+	"gc.compressMinBytes": { type: "number", default: 4096 },
+
+	"gc.spillRetentionDays": { type: "number", default: 30 },
 
 	"gc.coldArchiveAfterDays": { type: "number", default: 30 },
 
@@ -7892,8 +7906,15 @@ export interface CodexResetsSettings {
 
 export interface GcSettings {
 	blobs: boolean;
+	compress: boolean;
+	spills: boolean;
 	archive: boolean;
 	wal: boolean;
+	autoRun: boolean;
+	autoIntervalHours: number;
+	compressAfterDays: number;
+	compressMinBytes: number;
+	spillRetentionDays: number;
 	coldArchiveAfterDays: number;
 	retainNewestGlobal: number;
 	retainNewestPerCwd: number;

@@ -62,6 +62,7 @@ import { SessionReadStateService } from "./session-read-state-service";
 import { SessionService } from "./session-service";
 import { SettingsService } from "./settings-service";
 import { SpeechService } from "./speech-service";
+import { StorageMaintenanceService } from "./storage-maintenance-service";
 import { SummaryService } from "./summary-service";
 import { SyncService } from "./sync-service";
 import { TerminalService } from "./terminal-service";
@@ -459,6 +460,12 @@ function buildRegistry(): HostServices {
 	);
 	// ArchiveService：无宿主依赖（本测试不发起归档），仅需认领路由参与闭包。
 	services.register(new ArchiveService({ archivesDir: () => join(mkdtempSync(join(tmpdir(), "musepi-arch-")), "z") }));
+	services.register(
+		new StorageMaintenanceService({
+			agentDir: () => join(mkdtempSync(join(tmpdir(), "musepi-storage-")), "agent"),
+			autoRun: false,
+		}),
+	);
 	// FullBackupService：仅认领路由（本测试不触备份流程），目录指向隔离 temp。
 	services.register(
 		new FullBackupService({

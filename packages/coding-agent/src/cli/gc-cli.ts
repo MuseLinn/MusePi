@@ -28,19 +28,30 @@ import { getDefault } from "../config/settings-schema";
 import { hasLiveSessionOwner, sessionLocksDir } from "../daemon/session-owner-lock";
 import { hasLiveDaemonProjectPresence } from "../launch/presence";
 import { BLOB_HASH_RE } from "../session/blob-store";
+import {
+	compressFileToZst,
+	isCompressedPath,
+	plainPathOf,
+	readMaybeCompressedBytes,
+	resolveExistingPhysicalPathSync,
+} from "../session/session-compression";
 import { listSessionsReadOnly, type SessionInfo, type SessionStatus } from "../session/session-listing";
 import { FileSessionStorage } from "../session/session-storage";
 
 const BLOB_FILE_RE = /^([a-f0-9]{64})(?:\.[A-Za-z0-9][A-Za-z0-9._-]{0,31})?$/;
 const BLOB_REF_RE = /\bblob:sha256:([a-f0-9]{64})\b/gi;
 const JSONL_GLOB = new Bun.Glob("**/*.jsonl");
+const JSONL_ZST_GLOB = new Bun.Glob("**/*.jsonl.zst");
 const JSONL_GZ_GLOB = new Bun.Glob("**/*.jsonl.gz");
 const JSONL_BACKUP_GLOB = new Bun.Glob("**/*.jsonl.*.bak");
+const SPILL_LOG_RE = /^\d+\..*\.log(?:\.zst)?$/;
+const IMMUTABLE_PLAIN_ARTIFACT_RE = /\.(?:log|md)$/i;
 const ACTIVE_STATUSES: ReadonlySet<SessionStatus> = new Set(["pending", "interrupted", "unknown"]);
 const DAY_MS = 86_400_000;
 const GC_WRITE_GRACE_MS = 5 * 60_000;
 const SESSION_SUFFIX = ".jsonl";
 const COMPRESSED_SESSION_SUFFIX = ".jsonl.gz";
+const ZSTD_SESSION_SUFFIX = ".jsonl.zst";
 const GC_LOCK_BREAKER_SUFFIX = ".break";
 
 export interface GcCommandFlags {
@@ -48,11 +59,16 @@ export interface GcCommandFlags {
 	json?: boolean;
 	agentDir?: string;
 	blobs?: boolean;
+	compress?: boolean;
+	spills?: boolean;
 	archive?: boolean;
 	wal?: boolean;
 	reports?: boolean;
 	logs?: boolean;
 	tmpSessions?: boolean;
+	compressAfterDays?: number;
+	compressMinBytes?: number;
+	spillRetentionDays?: number;
 	coldArchiveAfterDays?: number;
 	retainNewestGlobal?: number;
 	retainNewestPerCwd?: number;
@@ -71,6 +87,29 @@ export interface BlobGcResult {
 	wouldDelete: number;
 	deleted: number;
 	bytes: number;
+	errors: string[];
+}
+
+export interface CompressGcResult {
+	scannedSessions: number;
+	compressedSessions: number;
+	wouldCompressSessions: number;
+	compressedArtifacts: number;
+	wouldCompressArtifacts: number;
+	skippedActive: number;
+	skippedSmall: number;
+	savedBytes: number;
+	errors: string[];
+}
+
+export interface SpillsGcResult {
+	retentionDays: number;
+	scanned: number;
+	kept: number;
+	wouldDelete: number;
+	deleted: number;
+	bytes: number;
+	skippedActive: number;
 	errors: string[];
 }
 
@@ -95,6 +134,8 @@ export interface WalCheckpointResult {
 	busy: number;
 	log: number;
 	checkpointedFrames: number;
+	freelistPages?: number;
+	reclaimedBytes?: number;
 }
 
 export interface WalGcResult {
@@ -144,6 +185,8 @@ export interface GcResult {
 	agentDir: string;
 	apply: boolean;
 	blobs?: BlobGcResult;
+	compress?: CompressGcResult;
+	spills?: SpillsGcResult;
 	archive?: ArchiveGcResult;
 	wal?: WalGcResult;
 	reports?: ReportsGcResult;
@@ -170,11 +213,16 @@ interface ResolvedGcOptions {
 	json: boolean;
 	agentDir: string;
 	runBlobs: boolean;
+	runCompress: boolean;
+	runSpills: boolean;
 	runArchive: boolean;
 	runWal: boolean;
 	runReports: boolean;
 	runLogs: boolean;
 	runTmpSessions: boolean;
+	compressAfterDays: number;
+	compressMinBytes: number;
+	spillRetentionDays: number;
 	coldArchiveAfterDays: number;
 	retainNewestGlobal: number;
 	retainNewestPerCwd: number;
@@ -217,12 +265,19 @@ async function resolveOptions(flags: GcCommandFlags): Promise<ResolvedGcOptions>
 	const activeAgentDir = path.resolve(getAgentDir());
 	const selected =
 		flags.blobs === true ||
+		flags.compress === true ||
+		flags.spills === true ||
 		flags.archive === true ||
 		flags.wal === true ||
 		flags.reports === true ||
 		flags.logs === true ||
 		flags.tmpSessions === true;
 	const archiveSelected = selected && flags.archive === true;
+	const needsCompressSettings =
+		selected &&
+		flags.compress === true &&
+		(flags.compressAfterDays === undefined || flags.compressMinBytes === undefined);
+	const needsSpillsSettings = selected && flags.spills === true && flags.spillRetentionDays === undefined;
 	const needsArchiveSettings =
 		archiveSelected &&
 		(flags.coldArchiveAfterDays === undefined ||
@@ -232,15 +287,33 @@ async function resolveOptions(flags: GcCommandFlags): Promise<ResolvedGcOptions>
 	const needsLogsSettings = selected && flags.logs === true && flags.logRetentionDays === undefined;
 	const needsTmpSettings = selected && flags.tmpSessions === true && flags.tmpSessionRetentionHours === undefined;
 	const settings =
-		!selected || needsArchiveSettings || needsReportsSettings || needsLogsSettings || needsTmpSettings
+		!selected ||
+		needsCompressSettings ||
+		needsSpillsSettings ||
+		needsArchiveSettings ||
+		needsReportsSettings ||
+		needsLogsSettings ||
+		needsTmpSettings
 			? flags.apply === true
 				? await Settings.loadIsolated({ agentDir })
 				: await Settings.loadReadOnly({ agentDir })
 			: undefined;
-	const getBoolean = (pathKey: "gc.blobs" | "gc.archive" | "gc.wal" | "gc.reports" | "gc.logs" | "gc.tmpSessions") =>
-		settings?.get(pathKey) ?? getDefault(pathKey);
+	const getBoolean = (
+		pathKey:
+			| "gc.blobs"
+			| "gc.compress"
+			| "gc.spills"
+			| "gc.archive"
+			| "gc.wal"
+			| "gc.reports"
+			| "gc.logs"
+			| "gc.tmpSessions",
+	) => settings?.get(pathKey) ?? getDefault(pathKey);
 	const getNumber = (
 		pathKey:
+			| "gc.compressAfterDays"
+			| "gc.compressMinBytes"
+			| "gc.spillRetentionDays"
 			| "gc.coldArchiveAfterDays"
 			| "gc.retainNewestGlobal"
 			| "gc.retainNewestPerCwd"
@@ -256,11 +329,28 @@ async function resolveOptions(flags: GcCommandFlags): Promise<ResolvedGcOptions>
 		json: flags.json === true,
 		agentDir,
 		runBlobs: selected ? flags.blobs === true : getBoolean("gc.blobs"),
+		runCompress: selected ? flags.compress === true : getBoolean("gc.compress"),
+		runSpills: selected ? flags.spills === true : getBoolean("gc.spills"),
 		runArchive: selected ? flags.archive === true : getBoolean("gc.archive"),
 		runWal: selected ? flags.wal === true : getBoolean("gc.wal"),
 		runReports: (selected ? flags.reports === true : getBoolean("gc.reports")) && activeProfileDirs,
 		runLogs: (selected ? flags.logs === true : getBoolean("gc.logs")) && activeProfileDirs,
 		runTmpSessions: selected ? flags.tmpSessions === true : getBoolean("gc.tmpSessions"),
+		compressAfterDays: numberSetting(
+			flags.compressAfterDays,
+			getNumber("gc.compressAfterDays"),
+			getDefault("gc.compressAfterDays"),
+		),
+		compressMinBytes: numberSetting(
+			flags.compressMinBytes,
+			getNumber("gc.compressMinBytes"),
+			getDefault("gc.compressMinBytes"),
+		),
+		spillRetentionDays: numberSetting(
+			flags.spillRetentionDays,
+			getNumber("gc.spillRetentionDays"),
+			getDefault("gc.spillRetentionDays"),
+		),
 		coldArchiveAfterDays: numberSetting(
 			flags.coldArchiveAfterDays,
 			getNumber("gc.coldArchiveAfterDays"),
@@ -297,6 +387,8 @@ async function resolveOptions(flags: GcCommandFlags): Promise<ResolvedGcOptions>
 export function collectGcErrors(result: GcResult): string[] {
 	return [
 		...(result.blobs?.errors ?? []).map(error => `blobs: ${error}`),
+		...(result.compress?.errors ?? []).map(error => `compress: ${error}`),
+		...(result.spills?.errors ?? []).map(error => `spills: ${error}`),
 		...(result.archive?.errors ?? []).map(error => `archive: ${error}`),
 		...(result.reports?.errors ?? []).map(error => `reports: ${error}`),
 		...(result.logs?.errors ?? []).map(error => `logs: ${error}`),
@@ -338,6 +430,9 @@ async function readTextIfPresent(file: string): Promise<string> {
 		if (file.endsWith(COMPRESSED_SESSION_SUFFIX)) {
 			return new TextDecoder().decode(gunzipSync(await Bun.file(file).bytes()));
 		}
+		if (isCompressedPath(file)) {
+			return new TextDecoder().decode(await Bun.zstdDecompress(await fs.readFile(file)));
+		}
 		return await Bun.file(file).text();
 	} catch (error) {
 		if (codeOf(error) === "ENOENT") return "";
@@ -348,6 +443,17 @@ async function readTextIfPresent(file: string): Promise<string> {
 async function collectJsonlFiles(root: string): Promise<string[]> {
 	try {
 		const files = await Array.fromAsync(JSONL_GLOB.scan(root), name => path.join(root, name));
+		files.sort();
+		return files;
+	} catch (error) {
+		if (codeOf(error) === "ENOENT") return [];
+		throw error;
+	}
+}
+
+async function collectZstJsonlFiles(root: string): Promise<string[]> {
+	try {
+		const files = await Array.fromAsync(JSONL_ZST_GLOB.scan(root), name => path.join(root, name));
 		files.sort();
 		return files;
 	} catch (error) {
@@ -383,6 +489,7 @@ async function collectReferencedBlobHashes(sessionRoots: string[]): Promise<Set<
 	for (const root of sessionRoots) {
 		const files = [
 			...(await collectJsonlFiles(root)),
+			...(await collectZstJsonlFiles(root)),
 			...(await collectCompressedJsonlFiles(root)),
 			...(await collectBackupJsonlFiles(root)),
 		];
@@ -481,7 +588,11 @@ async function listActiveSessions(sessionsRoot: string): Promise<SessionInfo[]> 
 }
 
 async function listNestedSessionsReadOnly(artifactsRoot: string): Promise<SessionInfo[]> {
-	const files = await collectJsonlFiles(artifactsRoot);
+	const seen = new Set([
+		...(await collectJsonlFiles(artifactsRoot)),
+		...(await collectZstJsonlFiles(artifactsRoot)).map(plainPathOf),
+	]);
+	const files = [...seen];
 	const dirs = [...new Set(files.map(file => path.dirname(file)))].sort();
 	const storage = new FileSessionStorage();
 	const sessions: SessionInfo[] = [];
@@ -542,6 +653,9 @@ function sessionArtifactsPath(sessionPath: string): string {
 	if (sessionPath.endsWith(COMPRESSED_SESSION_SUFFIX)) {
 		return sessionPath.slice(0, -COMPRESSED_SESSION_SUFFIX.length);
 	}
+	if (sessionPath.endsWith(ZSTD_SESSION_SUFFIX)) {
+		return sessionPath.slice(0, -ZSTD_SESSION_SUFFIX.length);
+	}
 	return sessionPath.slice(0, -SESSION_SUFFIX.length);
 }
 
@@ -586,9 +700,18 @@ function sessionLineageHeaderFromText(text: string): SessionLineageHeader | unde
 }
 
 async function readSessionLineageHeader(file: string): Promise<SessionLineageHeader | undefined> {
+	const physical = resolveExistingPhysicalPathSync(file);
+	if (physical?.compressed) {
+		try {
+			const text = new TextDecoder().decode(await readMaybeCompressedBytes(physical.path));
+			return sessionLineageHeaderFromText(text);
+		} catch {
+			return undefined;
+		}
+	}
 	const decoder = new TextDecoder();
 	const lines: string[] = [];
-	for await (const line of readLines(Bun.file(file).stream())) {
+	for await (const line of readLines(Bun.file(physical?.path ?? file).stream())) {
 		const decoded = decoder.decode(line).trim();
 		if (!decoded) continue;
 		lines.push(decoded);
@@ -598,16 +721,20 @@ async function readSessionLineageHeader(file: string): Promise<SessionLineageHea
 	return undefined;
 }
 
-async function gzipSessionFile(source: string, destination: string): Promise<void> {
+async function gzipSessionFile(source: string, destination: string): Promise<string> {
 	await fs.mkdir(path.dirname(destination), { recursive: true });
+	const physical = resolveExistingPhysicalPathSync(source);
+	const physicalSource = physical?.path ?? source;
 	const tempPath = `${destination}.${process.pid}.${Date.now()}.tmp`;
 	let renamed = false;
 	try {
-		const compressed = gzipSync(await Bun.file(source).bytes(), { level: 9 });
+		const rawBytes = await readMaybeCompressedBytes(physicalSource);
+		const compressed = gzipSync(rawBytes, { level: 9 });
 		await Bun.write(tempPath, compressed);
 		await fs.rename(tempPath, destination);
 		renamed = true;
-		await fs.unlink(source);
+		await fs.unlink(physicalSource);
+		return physicalSource;
 	} catch (error) {
 		await fs.rm(tempPath, { force: true });
 		if (renamed) await fs.rm(destination, { force: true });
@@ -618,7 +745,11 @@ async function gzipSessionFile(source: string, destination: string): Promise<voi
 async function restoreGzipSessionFile(source: string, destination: string): Promise<void> {
 	await fs.mkdir(path.dirname(destination), { recursive: true });
 	const decompressed = gunzipSync(await Bun.file(source).bytes());
-	await Bun.write(destination, decompressed);
+	if (isCompressedPath(destination)) {
+		await Bun.write(destination, await Bun.zstdCompress(decompressed, { level: 9 }));
+	} else {
+		await Bun.write(destination, decompressed);
+	}
 	await fs.unlink(source);
 }
 
@@ -636,8 +767,8 @@ async function moveSessionWithArtifacts(candidate: ArchiveCandidate): Promise<vo
 
 	const moved: Array<{ source: string; destination: string; compressed?: boolean }> = [];
 	try {
-		await gzipSessionFile(sourceSession, destSession);
-		moved.push({ source: sourceSession, destination: destSession, compressed: true });
+		const unlinkedSource = await gzipSessionFile(sourceSession, destSession);
+		moved.push({ source: unlinkedSource, destination: destSession, compressed: true });
 		if (await pathExists(sourceArtifacts)) {
 			await movePath(sourceArtifacts, destArtifacts);
 			moved.push({ source: sourceArtifacts, destination: destArtifacts });
@@ -1407,6 +1538,322 @@ async function runArchiveGc(options: ResolvedGcOptions, archiveRoot: string): Pr
 	return result;
 }
 
+async function compressArtifactTree(
+	artifactsDir: string,
+	cutoffMs: number | null,
+	minBytes: number,
+	apply: boolean,
+	result: CompressGcResult,
+): Promise<void> {
+	const stack = [artifactsDir];
+	while (stack.length > 0) {
+		const current = stack.pop()!;
+		let entries: Dirent[];
+		try {
+			entries = await fs.readdir(current, { withFileTypes: true });
+		} catch (error) {
+			if (codeOf(error) !== "ENOENT") result.errors.push(`${current}: ${errorMessage(error)}`);
+			continue;
+		}
+		for (const entry of entries) {
+			const fullPath = path.join(current, entry.name);
+			let stat: Stats;
+			try {
+				stat = await fs.lstat(fullPath);
+			} catch (error) {
+				if (codeOf(error) !== "ENOENT") result.errors.push(`${fullPath}: ${errorMessage(error)}`);
+				continue;
+			}
+			if (stat.isSymbolicLink()) continue;
+			if (stat.isDirectory()) {
+				stack.push(fullPath);
+				continue;
+			}
+			if (!stat.isFile()) continue;
+			if (!IMMUTABLE_PLAIN_ARTIFACT_RE.test(entry.name)) continue;
+			if (cutoffMs !== null && stat.mtimeMs > cutoffMs) continue;
+			if (stat.size < minBytes) {
+				result.skippedSmall += 1;
+				continue;
+			}
+			result.wouldCompressArtifacts += 1;
+			if (!apply) continue;
+			try {
+				const outcome = await compressFileToZst(fullPath, { level: 9, minBytes });
+				if (!outcome.skipped) {
+					result.compressedArtifacts += 1;
+					result.savedBytes += Math.max(0, outcome.rawBytes - outcome.compressedBytes);
+				} else {
+					result.skippedSmall += 1;
+				}
+			} catch (error) {
+				result.errors.push(`${fullPath}: ${errorMessage(error)}`);
+			}
+		}
+	}
+}
+
+async function compressSingleSessionAndArtifacts(
+	session: SessionInfo,
+	options: {
+		cutoffMs: number | null;
+		graceCutoffMs: number;
+		minBytes: number;
+		apply: boolean;
+		locksDir: string;
+		skipActiveNested: boolean;
+	},
+	result: CompressGcResult,
+): Promise<void> {
+	result.scannedSessions += 1;
+	if (session.status && ACTIVE_STATUSES.has(session.status)) {
+		result.skippedActive += 1;
+		return;
+	}
+	if (await hasLiveSessionOwner(session.id, options.locksDir)) {
+		result.skippedActive += 1;
+		return;
+	}
+	const physical = resolveExistingPhysicalPathSync(session.path);
+	if (physical && !physical.compressed) {
+		let stat: Stats | null = null;
+		try {
+			stat = await fs.lstat(physical.path);
+		} catch (error) {
+			if (codeOf(error) !== "ENOENT") result.errors.push(`${physical.path}: ${errorMessage(error)}`);
+		}
+		if (stat && !stat.isSymbolicLink() && stat.isFile()) {
+			if (stat.mtimeMs > options.graceCutoffMs) {
+				result.skippedActive += 1;
+				return;
+			}
+			if (options.cutoffMs === null || stat.mtimeMs <= options.cutoffMs) {
+				if (stat.size < options.minBytes) {
+					result.skippedSmall += 1;
+				} else {
+					result.wouldCompressSessions += 1;
+					if (options.apply) {
+						try {
+							const outcome = await compressFileToZst(physical.path, { level: 9, minBytes: options.minBytes });
+							if (!outcome.skipped) {
+								result.compressedSessions += 1;
+								result.savedBytes += Math.max(0, outcome.rawBytes - outcome.compressedBytes);
+							} else {
+								result.skippedSmall += 1;
+							}
+						} catch (error) {
+							result.errors.push(`${physical.path}: ${errorMessage(error)}`);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	const artifactsDir = sessionArtifactsPath(session.path);
+	if (!(await pathExists(artifactsDir))) return;
+	if (options.skipActiveNested && (await hasLiveNestedSessions(session, options.graceCutoffMs))) {
+		result.skippedActive += 1;
+		return;
+	}
+	const nestedSessions = await listNestedSessionsReadOnly(artifactsDir);
+	for (const nested of nestedSessions) {
+		if (nested.status && ACTIVE_STATUSES.has(nested.status)) continue;
+		if (await hasLiveSessionOwner(nested.id, options.locksDir)) continue;
+		const nestedPhysical = resolveExistingPhysicalPathSync(nested.path);
+		if (!nestedPhysical || nestedPhysical.compressed) continue;
+		const stat = await statIfPresent(nestedPhysical.path);
+		if (!stat || stat.isSymbolicLink() || !stat.isFile()) continue;
+		if (stat.mtimeMs > options.graceCutoffMs) continue;
+		if (options.cutoffMs !== null && stat.mtimeMs > options.cutoffMs) continue;
+		if (stat.size < options.minBytes) {
+			result.skippedSmall += 1;
+			continue;
+		}
+		result.wouldCompressSessions += 1;
+		if (!options.apply) continue;
+		try {
+			const outcome = await compressFileToZst(nestedPhysical.path, { level: 9, minBytes: options.minBytes });
+			if (!outcome.skipped) {
+				result.compressedSessions += 1;
+				result.savedBytes += Math.max(0, outcome.rawBytes - outcome.compressedBytes);
+			} else {
+				result.skippedSmall += 1;
+			}
+		} catch (error) {
+			result.errors.push(`${nestedPhysical.path}: ${errorMessage(error)}`);
+		}
+	}
+	await compressArtifactTree(artifactsDir, options.cutoffMs, options.minBytes, options.apply, result);
+}
+
+async function runCompressGc(options: ResolvedGcOptions): Promise<CompressGcResult> {
+	const result: CompressGcResult = {
+		scannedSessions: 0,
+		compressedSessions: 0,
+		wouldCompressSessions: 0,
+		compressedArtifacts: 0,
+		wouldCompressArtifacts: 0,
+		skippedActive: 0,
+		skippedSmall: 0,
+		savedBytes: 0,
+		errors: [],
+	};
+	const sessionsRoot = getSessionsDir(options.agentDir);
+	const sessions = await listActiveSessions(sessionsRoot);
+	const now = Date.now();
+	const graceCutoffMs = now - GC_WRITE_GRACE_MS;
+	const cutoffMs =
+		options.compressAfterDays > 0 ? Math.min(graceCutoffMs, now - options.compressAfterDays * DAY_MS) : graceCutoffMs;
+	const locksDir = sessionLocksDir();
+	for (const session of sessions) {
+		await compressSingleSessionAndArtifacts(
+			session,
+			{
+				cutoffMs,
+				graceCutoffMs,
+				minBytes: options.compressMinBytes,
+				apply: options.apply,
+				locksDir,
+				skipActiveNested: true,
+			},
+			result,
+		);
+	}
+	return result;
+}
+
+export async function compressSessionsByIds(
+	agentDir: string,
+	sessionIds: readonly string[],
+	options: { minBytes?: number } = {},
+): Promise<CompressGcResult> {
+	const resolvedAgentDir = path.resolve(agentDir);
+	const wanted = new Set(sessionIds.map(id => id.trim()).filter(Boolean));
+	const result: CompressGcResult = {
+		scannedSessions: 0,
+		compressedSessions: 0,
+		wouldCompressSessions: 0,
+		compressedArtifacts: 0,
+		wouldCompressArtifacts: 0,
+		skippedActive: 0,
+		skippedSmall: 0,
+		savedBytes: 0,
+		errors: [],
+	};
+	if (wanted.size === 0) return result;
+	const minBytes = Math.max(0, Math.floor(options.minBytes ?? getDefault("gc.compressMinBytes")));
+	return await withGcLock(resolvedAgentDir, async () => {
+		const sessionsRoot = getSessionsDir(resolvedAgentDir);
+		const sessions = await listActiveSessions(sessionsRoot);
+		const graceCutoffMs = Date.now() - GC_WRITE_GRACE_MS;
+		const locksDir = sessionLocksDir();
+		for (const session of sessions) {
+			if (!wanted.has(session.id)) continue;
+			await compressSingleSessionAndArtifacts(
+				session,
+				{
+					cutoffMs: null,
+					graceCutoffMs,
+					minBytes,
+					apply: true,
+					locksDir,
+					skipActiveNested: true,
+				},
+				result,
+			);
+		}
+		return result;
+	});
+}
+
+async function pruneEmptyDir(dir: string): Promise<void> {
+	try {
+		await fs.rmdir(dir);
+	} catch {
+		// Non-empty or already removed: expected.
+	}
+}
+
+async function sweepSpillsInArtifactDir(
+	dir: string,
+	cutoffMs: number,
+	apply: boolean,
+	result: SpillsGcResult,
+): Promise<void> {
+	let entries: Dirent[];
+	try {
+		entries = await fs.readdir(dir, { withFileTypes: true });
+	} catch (error) {
+		if (codeOf(error) !== "ENOENT") result.errors.push(`${dir}: ${errorMessage(error)}`);
+		return;
+	}
+	for (const entry of entries) {
+		const fullPath = path.join(dir, entry.name);
+		let stat: Stats;
+		try {
+			stat = await fs.lstat(fullPath);
+		} catch (error) {
+			if (codeOf(error) !== "ENOENT") result.errors.push(`${fullPath}: ${errorMessage(error)}`);
+			continue;
+		}
+		if (stat.isSymbolicLink()) continue;
+		if (stat.isDirectory()) {
+			await sweepSpillsInArtifactDir(fullPath, cutoffMs, apply, result);
+			if (apply) await pruneEmptyDir(fullPath);
+			continue;
+		}
+		if (!stat.isFile()) continue;
+		if (!SPILL_LOG_RE.test(entry.name)) continue;
+		result.scanned += 1;
+		if (stat.mtimeMs > cutoffMs) {
+			result.kept += 1;
+			continue;
+		}
+		result.wouldDelete += 1;
+		result.bytes += stat.size;
+		if (!apply) continue;
+		try {
+			await fs.unlink(fullPath);
+			result.deleted += 1;
+		} catch (error) {
+			if (codeOf(error) === "ENOENT") continue;
+			result.errors.push(`${fullPath}: ${errorMessage(error)}`);
+		}
+	}
+}
+
+async function runSpillsGc(options: ResolvedGcOptions): Promise<SpillsGcResult> {
+	const result: SpillsGcResult = {
+		retentionDays: options.spillRetentionDays,
+		scanned: 0,
+		kept: 0,
+		wouldDelete: 0,
+		deleted: 0,
+		bytes: 0,
+		skippedActive: 0,
+		errors: [],
+	};
+	if (options.spillRetentionDays <= 0) return result;
+	const sessionsRoot = getSessionsDir(options.agentDir);
+	const sessions = await listActiveSessions(sessionsRoot);
+	const now = Date.now();
+	const graceCutoffMs = now - GC_WRITE_GRACE_MS;
+	const cutoffMs = Math.min(graceCutoffMs, now - options.spillRetentionDays * DAY_MS);
+	const locksDir = sessionLocksDir();
+	for (const session of sessions) {
+		const artifactsDir = sessionArtifactsPath(session.path);
+		if (!(await pathExists(artifactsDir))) continue;
+		if (await hasLiveSessionOwner(session.id, locksDir)) {
+			result.skippedActive += 1;
+			continue;
+		}
+		await sweepSpillsInArtifactDir(artifactsDir, cutoffMs, options.apply, result);
+		if (options.apply) await pruneEmptyDir(artifactsDir);
+	}
+	return result;
+}
+
 async function checkpointWal(dbPath: string, apply: boolean): Promise<WalCheckpointResult> {
 	const walPath = `${dbPath}-wal`;
 	let walBytes = 0;
@@ -1436,6 +1883,35 @@ async function checkpointWal(dbPath: string, apply: boolean): Promise<WalCheckpo
 		result.busy = sqliteNumber(row?.busy);
 		result.log = sqliteNumber(row?.log);
 		result.checkpointedFrames = sqliteNumber(row?.checkpointed);
+		if (result.busy === 0) {
+			try {
+				using freelistStmt = db.prepare("PRAGMA freelist_count");
+				using pagesStmt = db.prepare("PRAGMA page_count");
+				using autoVacuumStmt = db.prepare("PRAGMA auto_vacuum");
+				const freelist = freelistStmt.get() as { freelist_count?: number } | null;
+				const pages = pagesStmt.get() as { page_count?: number } | null;
+				const autoVacuum = autoVacuumStmt.get() as { auto_vacuum?: number } | null;
+				const freelistPages = sqliteNumber(freelist?.freelist_count);
+				const pageCount = sqliteNumber(pages?.page_count);
+				result.freelistPages = freelistPages;
+				if (freelistPages > 0 && (freelistPages * 10 >= pageCount || freelistPages >= 256)) {
+					const beforeBytes = (await statIfPresent(dbPath))?.size ?? 0;
+					if (sqliteNumber(autoVacuum?.auto_vacuum) === 2) {
+						db.run("PRAGMA incremental_vacuum");
+					} else {
+						db.run("VACUUM");
+					}
+					const afterRow = checkpointStatement.get() as WalCheckpointRow | null;
+					result.busy = sqliteNumber(afterRow?.busy);
+					result.log = sqliteNumber(afterRow?.log);
+					result.checkpointedFrames = sqliteNumber(afterRow?.checkpointed);
+					const afterBytes = (await statIfPresent(dbPath))?.size ?? beforeBytes;
+					result.reclaimedBytes = Math.max(0, beforeBytes - afterBytes);
+				}
+			} catch {
+				// Best-effort freelist reclamation must not fail a healthy WAL checkpoint.
+			}
+		}
 	} finally {
 		db.close();
 	}
@@ -1458,9 +1934,13 @@ async function runWalGc(options: ResolvedGcOptions): Promise<WalGcResult> {
 		legacyPath: getLegacyModelDbPath(options.agentDir),
 		verify: verifySqliteDatabase,
 	}).path;
-	const databases = await Promise.all(
-		[getHistoryDbPath(options.agentDir), modelDbPath].map(dbPath => checkpointWal(dbPath, options.apply)),
-	);
+	const dbPaths = [getHistoryDbPath(options.agentDir), modelDbPath];
+	const statsDbPath =
+		path.resolve(options.agentDir) === path.resolve(getAgentDir())
+			? getStatsDbPath()
+			: path.join(options.agentDir, "stats.db");
+	if (await pathExists(statsDbPath)) dbPaths.push(statsDbPath);
+	const databases = await Promise.all(dbPaths.map(dbPath => checkpointWal(dbPath, options.apply)));
 	return {
 		databases,
 		walBytes: databases.reduce((total, db) => total + db.walBytes, 0),
@@ -1952,6 +2432,19 @@ function formatBytes(bytes: number): string {
 
 function renderText(result: GcResult): string {
 	const lines = [`GC ${result.apply ? "applied" : "dry-run"} (${result.agentDir})`];
+	if (result.spills) {
+		lines.push(
+			`spills: ${result.spills.deleted}/${result.spills.wouldDelete} deleted, ${formatBytes(result.spills.bytes)}, ${result.spills.skippedActive} active skipped, retention ${result.spills.retentionDays}d`,
+		);
+		if (result.spills.errors.length > 0) lines.push(`spill errors: ${result.spills.errors.length}`);
+	}
+	if (result.compress) {
+		lines.push(
+			`compress: ${result.compress.compressedSessions}/${result.compress.wouldCompressSessions} sessions, ${result.compress.compressedArtifacts}/${result.compress.wouldCompressArtifacts} artifacts, saved ${formatBytes(result.compress.savedBytes)}`,
+		);
+		if (result.compress.skippedActive > 0) lines.push(`compress skipped active: ${result.compress.skippedActive}`);
+		if (result.compress.errors.length > 0) lines.push(`compress errors: ${result.compress.errors.length}`);
+	}
 	if (result.blobs) {
 		lines.push(
 			`blobs: ${result.blobs.deleted}/${result.blobs.wouldDelete} files, ${formatBytes(result.blobs.bytes)}, ${result.blobs.referenced} refs`,
@@ -1967,7 +2460,10 @@ function renderText(result: GcResult): string {
 	}
 	if (result.wal) {
 		const state = result.wal.checkpointed ? "checkpointed" : "checkpoint dry-run";
-		lines.push(`wal: ${state}, ${formatBytes(result.wal.walBytes)} across ${result.wal.databases.length} dbs`);
+		const reclaimed = result.wal.databases.reduce((total, db) => total + (db.reclaimedBytes ?? 0), 0);
+		lines.push(
+			`wal: ${state}, ${formatBytes(result.wal.walBytes)} across ${result.wal.databases.length} dbs${reclaimed > 0 ? `, reclaimed ${formatBytes(reclaimed)}` : ""}`,
+		);
 	}
 	if (result.reports) {
 		lines.push(
@@ -1990,20 +2486,26 @@ function renderText(result: GcResult): string {
 	return `${lines.join("\n")}\n`;
 }
 
-export async function runGcCommand(args: GcCommandArgs): Promise<GcResult> {
-	const options = await resolveOptions(args.flags);
+export async function runGc(flags: GcCommandFlags): Promise<GcResult> {
+	const options = await resolveOptions(flags);
 	const archiveRoot = getArchivedSessionsDir(options.agentDir);
-	const result = await withGcLock(options.agentDir, async lockPath => {
+	return await withGcLock(options.agentDir, async lockPath => {
 		const next: GcResult = { agentDir: options.agentDir, apply: options.apply, lockPath };
-		if (options.runBlobs) next.blobs = await runBlobGc(options, archiveRoot);
+		if (options.runSpills) next.spills = await runSpillsGc(options);
+		if (options.runCompress) next.compress = await runCompressGc(options);
 		if (options.runTmpSessions) next.tmpSessions = await runTmpSessionsGc(options);
 		if (options.runArchive) next.archive = await runArchiveGc(options, archiveRoot);
+		if (options.runBlobs) next.blobs = await runBlobGc(options, archiveRoot);
 		if (options.runWal) next.wal = await runWalGc(options);
 		if (options.runReports) next.reports = await runReportsGc(options);
 		if (options.runLogs) next.logs = await runLogsGc(options);
 		return next;
 	});
+}
 
+export async function runGcCommand(args: GcCommandArgs): Promise<GcResult> {
+	const options = await resolveOptions(args.flags);
+	const result = await runGc(args.flags);
 	const output = options.json ? `${JSON.stringify(result, null, 2)}\n` : renderText(result);
 	process.stdout.write(output);
 	return result;

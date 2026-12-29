@@ -492,6 +492,7 @@ import { SessionReadStateService } from "./services/session-read-state-service";
 import { SessionService } from "./services/session-service";
 import { SettingsService } from "./services/settings-service";
 import { SpeechService } from "./services/speech-service";
+import { type StorageGcParams, StorageMaintenanceService } from "./services/storage-maintenance-service";
 import { SummaryService } from "./services/summary-service";
 import { SyncService } from "./services/sync-service";
 import { TerminalService, type TerminalServiceDeps } from "./services/terminal-service";
@@ -974,6 +975,7 @@ export class DaemonServer {
 		this.#services.register(new WidgetService());
 		// ArchiveService 无宿主依赖：归档落 agent dir 下，随会话隔离走。
 		this.#services.register(new ArchiveService());
+		this.#services.register(new StorageMaintenanceService({ agentDir: () => this.#host.agentDir() }));
 		// FullBackupService：整安装加密备份（#W350）——导出读 agentDir、
 		// preview 只写 .backups job 目录、commit 只写 pending 标记；真正的
 		// 数据替换在下次启动 applyPendingFullRestore（见 startDaemon）。
@@ -9585,6 +9587,21 @@ export class DaemonServer {
 			}
 			case "archive.status": {
 				return this.#services.get<ArchiveService>("archive").status((params ?? {}) as { id?: string });
+			}
+			case "storage.usage": {
+				return this.#services
+					.get<StorageMaintenanceService>("storageMaintenance")
+					.usage((params ?? {}) as { refresh?: boolean });
+			}
+			case "storage.gc": {
+				return this.#services
+					.get<StorageMaintenanceService>("storageMaintenance")
+					.gc((params ?? {}) as StorageGcParams);
+			}
+			case "session.compress": {
+				return this.#services
+					.get<StorageMaintenanceService>("storageMaintenance")
+					.compressSessions((params ?? {}) as { sessionIds?: string[] });
 			}
 			case "backup.fullExport": {
 				// 委托 FullBackupService（整安装加密备份导出；密码不落日志）。

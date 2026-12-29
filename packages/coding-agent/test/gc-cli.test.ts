@@ -5,8 +5,9 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { withStatsSyncLock } from "@musepi/musepi-stats/aggregator";
-import { type GcResult, runGcCommand } from "@musepi/pi-coding-agent/cli/gc-cli";
+import { type GcResult, runGc, runGcCommand } from "@musepi/pi-coding-agent/cli/gc-cli";
 import { Settings } from "@musepi/pi-coding-agent/config/settings";
+import { compressFileToZst } from "@musepi/pi-coding-agent/session/session-compression";
 import {
 	getAgentDir,
 	getBlobsDir,
@@ -1790,5 +1791,139 @@ describe("runGcCommand lock handling", () => {
 		);
 		expect(await Bun.file(lockPath).exists()).toBe(true);
 		expect(await Bun.file(breakerPath).exists()).toBe(true);
+	});
+});
+
+describe("runGc compression, spills, zstd blob safety, and stats WAL", () => {
+	test("compresses cold sessions and immutable artifacts while preserving mtime and skipping recent/active", async () => {
+		const cold = await writeSession(root, "project", "cold-one", "complete", { ageDays: 20 });
+		await Bun.write(cold, `${await Bun.file(cold).text()}${"padding ".repeat(800)}\n`);
+		await agePath(cold, 20);
+		const coldStatBefore = await fs.stat(cold);
+		const coldArtifacts = cold.slice(0, -".jsonl".length);
+		await fs.mkdir(coldArtifacts, { recursive: true });
+		const coldLog = path.join(coldArtifacts, "0.bash.log");
+		await Bun.write(coldLog, "log line\n".repeat(600));
+		await agePath(coldLog, 20);
+
+		const recent = await writeSession(root, "project", "recent-one", "complete", { ageDays: 1 });
+		await Bun.write(recent, `${await Bun.file(recent).text()}${"padding ".repeat(800)}\n`);
+		await agePath(recent, 1);
+
+		const pending = await writeSession(root, "project", "pending-one", "pending", { ageDays: 20 });
+		await Bun.write(pending, `${await Bun.file(pending).text()}${"padding ".repeat(800)}\n`);
+		await agePath(pending, 20);
+
+		const result = await runGc({
+			agentDir: root,
+			compress: true,
+			compressAfterDays: 7,
+			compressMinBytes: 1024,
+			apply: true,
+		});
+
+		expect(result.compress?.compressedSessions).toBe(1);
+		expect(result.compress?.compressedArtifacts).toBe(1);
+		expect(result.compress?.savedBytes).toBeGreaterThan(0);
+		expect(await Bun.file(cold).exists()).toBe(false);
+		expect(await Bun.file(`${cold}.zst`).exists()).toBe(true);
+		expect(await Bun.file(`${coldLog}.zst`).exists()).toBe(true);
+		expect(Math.abs((await fs.stat(`${cold}.zst`)).mtimeMs - coldStatBefore.mtimeMs)).toBeLessThan(1000);
+		expect(await Bun.file(recent).exists()).toBe(true);
+		expect(await Bun.file(pending).exists()).toBe(true);
+	});
+
+	test("blob GC keeps blobs referenced only by .jsonl.zst sessions", async () => {
+		const referencedHash = hashFor("kept-by-zstd");
+		const orphanHash = hashFor("orphan-blob");
+		const referencedBlob = await writeBlob(root, referencedHash, "img-data");
+		const orphanBlob = await writeBlob(root, orphanHash, "orphan-data");
+		await agePath(referencedBlob, 2);
+		await agePath(orphanBlob, 2);
+
+		const session = await writeSession(root, "project", "zstd-ref", "complete", {
+			blobRef: `blob:sha256:${referencedHash}`,
+			ageDays: 20,
+		});
+		await Bun.write(session, `${await Bun.file(session).text()}${"repeat ".repeat(200)}\n`);
+		await agePath(session, 20);
+		await compressFileToZst(session, { minBytes: 64 });
+
+		const result = await runGc({ agentDir: root, blobs: true, apply: true });
+		expect(result.blobs?.deleted).toBe(1);
+		expect(await Bun.file(referencedBlob).exists()).toBe(true);
+		expect(await Bun.file(orphanBlob).exists()).toBe(false);
+	});
+
+	test("spills GC removes only expired numeric tool logs and preserves .md/.jsonl/recent", async () => {
+		const session = await writeSession(root, "project", "spill-host", "complete", { ageDays: 60 });
+		const artDir = session.slice(0, -".jsonl".length);
+		await fs.mkdir(artDir, { recursive: true });
+		const oldLog = path.join(artDir, "0.bash.log");
+		const oldLogZst = path.join(artDir, "1.read.log");
+		const recentLog = path.join(artDir, "2.bash.log");
+		const agentMd = path.join(artDir, "Reviewer.md");
+		await Bun.write(oldLog, "old spill");
+		await agePath(oldLog, 45);
+		await Bun.write(oldLogZst, "old compressed spill\n".repeat(100));
+		await agePath(oldLogZst, 45);
+		await compressFileToZst(oldLogZst, { minBytes: 64 });
+		await Bun.write(recentLog, "recent spill");
+		await agePath(recentLog, 2);
+		await Bun.write(agentMd, "important summary");
+		await agePath(agentMd, 45);
+
+		const result = await runGc({
+			agentDir: root,
+			spills: true,
+			spillRetentionDays: 30,
+			apply: true,
+		});
+
+		expect(result.spills?.deleted).toBe(2);
+		expect(result.spills?.kept).toBe(1);
+		expect(await Bun.file(oldLog).exists()).toBe(false);
+		expect(await Bun.file(`${oldLogZst}.zst`).exists()).toBe(false);
+		expect(await Bun.file(recentLog).exists()).toBe(true);
+		expect(await Bun.file(agentMd).exists()).toBe(true);
+	});
+
+	test("archive handles already-compressed .jsonl.zst sessions cleanly", async () => {
+		const session = await writeSession(root, "project", "cold-arch", "complete", { ageDays: 90 });
+		await Bun.write(session, `${await Bun.file(session).text()}${"payload ".repeat(200)}\n`);
+		await agePath(session, 90);
+		await compressFileToZst(session, { minBytes: 64 });
+
+		const result = await runGc({
+			agentDir: root,
+			archive: true,
+			coldArchiveAfterDays: 30,
+			retainNewestGlobal: 0,
+			retainNewestPerCwd: 0,
+			apply: true,
+		});
+
+		const archived = path.join(root, "archive", "sessions", "project", "cold-arch.jsonl.gz");
+		expect(result.archive?.archived).toBe(1);
+		expect(await Bun.file(`${session}.zst`).exists()).toBe(false);
+		expect(await Bun.file(archived).exists()).toBe(true);
+		expect(new TextDecoder().decode(gunzipSync(await Bun.file(archived).bytes()))).toContain('"cold-arch"');
+	});
+
+	test("wal GC includes stats.db and reclaims freelist pages", async () => {
+		const statsDbPath = path.join(root, "stats.db");
+		const db = openTestDatabase(statsDbPath);
+		db.run("PRAGMA journal_mode=WAL");
+		db.run("CREATE TABLE items (id INTEGER PRIMARY KEY, body TEXT)");
+		const insert = db.prepare("INSERT INTO items (body) VALUES (?)");
+		const big = "x".repeat(4000);
+		for (let i = 0; i < 400; i += 1) insert.run(big);
+		db.run("DELETE FROM items");
+		db.close();
+
+		const result = await runGc({ agentDir: root, wal: true, apply: true });
+		const statsEntry = result.wal?.databases.find(entry => entry.dbPath === statsDbPath);
+		expect(statsEntry?.checkpointed).toBe(true);
+		expect(statsEntry?.reclaimedBytes ?? 0).toBeGreaterThan(0);
 	});
 });
