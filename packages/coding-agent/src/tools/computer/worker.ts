@@ -22,6 +22,7 @@ import { Snowflake } from "@musepi/pi-utils/snowflake";
 import type { ComputerAccessRequest } from "../../computer/access";
 import { JsRuntime, type RuntimeHooks } from "../../eval/js/shared/runtime";
 import { copyToClipboard, readTextFromClipboard } from "../../utils/clipboard";
+import { compressImagePreserveDimensions } from "../../utils/image-resize";
 import { cloneSafe, RunOutput } from "../browser/run-output";
 import {
 	bindRunFacade,
@@ -557,10 +558,11 @@ async function captureScreenshot(
 				? `screenshot ${frame.target} ${frame.width}×${frame.height} (scaled from ${frame.sourceWidth}×${frame.sourceHeight}) → ${destination}`
 				: `screenshot ${frame.target} ${frame.width}×${frame.height} → ${destination}`,
 		});
+		const normalized = await compressImagePreserveDimensions(frame.data, "image/png");
 		context.output.push({
 			type: "image",
-			data: Buffer.from(frame.data.buffer, frame.data.byteOffset, frame.data.byteLength).toString("base64"),
-			mimeType: "image/png",
+			data: normalized.data,
+			mimeType: normalized.mimeType,
 		});
 	}
 	return { path: destination, width: frame.width, height: frame.height };

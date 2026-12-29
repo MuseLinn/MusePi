@@ -257,7 +257,8 @@ fork 后的 blob 影响：
 - **Blob 引用安全**：`gc-cli.ts` 的 `collectReferencedBlobHashes` 同时扫描 `.jsonl`、`.jsonl.zst`、`.jsonl.gz` 与 `.bak` 文件，避免冷压缩会话引用的媒体块被误判为孤立块删除。
 - **工具 spill 独立 TTL（`--spills`）**：数字编号的工具溢写日志（`<id>.<tool>.log[.zst]`）按 `gc.spillRetentionDays`（默认 30 天，`0` 为永久保留）独立过期清理；子代理输出（`.md[.zst]`）和转录（`.jsonl[.zst]`）不会被 spill 清理删除。
 - **Fork 硬链接**：`AgentSession.fork()` 使用 `copyArtifactsDirPreferHardlink()` 对不可变 `.log`/`.md`（及 `.zst` 变体）优先创建硬链接以减少磁盘翻倍占用（跨文件系统等情况自动回退复制），而嵌套转录文件始终独立复制，防止父子共享可写 inode。
-- **后台维护**：Daemon `StorageMaintenanceService` 提供 `storage.usage`、`storage.gc` 与 `session.compress` RPC，并按 `gc.autoRun` 与 `gc.autoIntervalHours`（默认 24 小时）在后台执行带锁、节流、非破坏性的自动 GC（`archive: false`）。
+- **后台维护**：Daemon `StorageMaintenanceService` 提供 `storage.usage`、`storage.gc` 与 `session.compress` RPC，并按 `gc.autoRun` 与 `gc.autoIntervalHours`（默认 24 小时）在后台执行带锁、节流、非破坏性的自动 GC（`archive: false`）。磁盘占用统计按 `dev:ino` 对硬链接去重，避免 Windows NTFS、macOS APFS 与 Linux 上将 `<hash>.<ext>` 侧车及 fork 硬链接产物重复计算。
+- **等分辨率截图/渲染归一化**：`computer` 截图、`office_render` 页面渲染与 `browser` 视觉裁剪产生的超大 PNG（`>= 128 KiB`）在进入会话转录和 blob 存储前经 `compressImagePreserveDimensions()` 做等像素尺寸归一化（仅在体积缩减 ≥15% 时切换为 JPEG/WebP，保持点击坐标不变）；用户通过 `attachment.*` 上传的原始文件与 `image-gen` 生图保持无损，且落盘截图文件本身仍保持原始 PNG。
 
 ## 实现文件
 

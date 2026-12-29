@@ -15,6 +15,7 @@ import {
 import officeConvertDescription from "../prompts/tools/office_convert.md" with { type: "text" };
 import officeRecalculateDescription from "../prompts/tools/office_recalculate.md" with { type: "text" };
 import officeRenderDescription from "../prompts/tools/office_render.md" with { type: "text" };
+import { compressImagePreserveDimensions } from "../utils/image-resize";
 import { resolveApprovalMode } from "./approval-mode";
 import type { ToolSession } from "./contract";
 import { assertWritableUnder, sandboxModeForSettings } from "./execution/workspace-boundary";
@@ -478,15 +479,18 @@ export class OfficeRenderTool implements AgentTool<typeof officeRenderSchema, Of
 		const summary = `Rendered ${result.images.length} of ${result.pageCount} page${
 			result.pageCount === 1 ? "" : "s"
 		} from ${raw} at ${result.dpi} dpi.`;
-		return {
-			content: [
-				{ type: "text", text: summary },
-				...result.images.map(image => ({
+		const renderedImages = await Promise.all(
+			result.images.map(async image => {
+				const normalized = await compressImagePreserveDimensions(image.png, "image/png");
+				return {
 					type: "image" as const,
-					data: Buffer.from(image.png).toString("base64"),
-					mimeType: "image/png",
-				})),
-			],
+					data: normalized.data,
+					mimeType: normalized.mimeType,
+				};
+			}),
+		);
+		return {
+			content: [{ type: "text", text: summary }, ...renderedImages],
 			details: { format: extension, pageCount: result.pageCount, dpi: result.dpi, images },
 		};
 	}

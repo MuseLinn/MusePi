@@ -406,6 +406,87 @@ export async function resizeImage(img: ImageContent, options?: ImageResizeOption
 	}
 }
 
+export interface PreserveDimensionsCompressOptions {
+	quality?: number;
+	minBytes?: number;
+	excludeWebP?: boolean;
+	minSavingsRatio?: number;
+}
+
+export interface PreservedDimensionImage {
+	data: string;
+	mimeType: string;
+	bytes: number;
+	compressed: boolean;
+}
+
+const DEFAULT_PRESERVE_MIN_BYTES = 128 * 1024;
+const DEFAULT_PRESERVE_QUALITY = 85;
+const DEFAULT_PRESERVE_MIN_SAVINGS_RATIO = 0.15;
+
+/**
+ * Compress an oversized screenshot/rendered image (e.g. raw PNG) without
+ * changing its pixel dimensions so click coordinates remain exact. Falls back
+ * to the original bytes on small inputs, animated/vector MIME types,
+ * insufficient savings, or any decode/encode failure.
+ */
+export async function compressImagePreserveDimensions(
+	input: Uint8Array | Buffer,
+	mimeType: string,
+	options?: PreserveDimensionsCompressOptions,
+): Promise<PreservedDimensionImage> {
+	const originalBuffer = Buffer.isBuffer(input)
+		? input
+		: Buffer.from(input.buffer, input.byteOffset, input.byteLength);
+	const minBytes = options?.minBytes ?? DEFAULT_PRESERVE_MIN_BYTES;
+	const quality = options?.quality ?? DEFAULT_PRESERVE_QUALITY;
+	const minSavingsRatio = options?.minSavingsRatio ?? DEFAULT_PRESERVE_MIN_SAVINGS_RATIO;
+	const excludeWebP = options?.excludeWebP ?? isWebPExcluded();
+	const lowerMime = mimeType.toLowerCase();
+
+	if (originalBuffer.byteLength < minBytes || lowerMime === "image/gif" || lowerMime === "image/svg+xml") {
+		return {
+			data: originalBuffer.toString("base64"),
+			mimeType,
+			bytes: originalBuffer.byteLength,
+			compressed: false,
+		};
+	}
+
+	try {
+		const candidates: Array<{ buffer: Uint8Array; mimeType: string }> = [
+			{
+				buffer: await new Bun.Image(originalBuffer).jpeg({ quality }).bytes(),
+				mimeType: "image/jpeg",
+			},
+		];
+		if (!excludeWebP) {
+			candidates.push({
+				buffer: await new Bun.Image(originalBuffer).webp({ quality }).bytes(),
+				mimeType: "image/webp",
+			});
+		}
+		const best = pickSmallest(...candidates);
+		if (best.buffer.byteLength <= originalBuffer.byteLength * (1 - minSavingsRatio)) {
+			return {
+				data: Buffer.from(best.buffer).toString("base64"),
+				mimeType: best.mimeType,
+				bytes: best.buffer.byteLength,
+				compressed: true,
+			};
+		}
+	} catch {
+		// Fall through to original lossless bytes when decoding/encoding fails.
+	}
+
+	return {
+		data: originalBuffer.toString("base64"),
+		mimeType,
+		bytes: originalBuffer.byteLength,
+		compressed: false,
+	};
+}
+
 /**
  * Format a dimension note for resized images.
  * This helps the model understand the coordinate mapping.

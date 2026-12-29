@@ -12,6 +12,7 @@ import { getSecretDirectory, type SecretDirectory } from "../secrets/directory";
 import { getOneTimeCodeVault, OneTimeCodeError, oneTimeCodeOwnerKey } from "../secrets/one-time-code-vault";
 import { ProviderError } from "../secrets/providers/types";
 import { enforceInlineByteCap } from "../session/streaming-output";
+import { compressImagePreserveDimensions } from "../utils/image-resize";
 import { truncateForPrompt } from "./approval";
 import { cardBrandLabel, fillCardIntoPage } from "./browser/card-fill";
 import { resolveCmuxKind } from "./browser/cmux/rpc";
@@ -1226,8 +1227,10 @@ export class BrowserTool implements AgentTool<typeof browserSchema, BrowserToolD
 			() => details.visualCrop,
 		);
 		if (details.visualCrop && data) {
-			await Bun.write(dest, Buffer.from(data, "base64"));
-			result.content.push({ type: "image", data, mimeType: "image/png" });
+			const rawBytes = Buffer.from(data, "base64");
+			await Bun.write(dest, rawBytes);
+			const normalized = await compressImagePreserveDimensions(rawBytes, "image/png");
+			result.content.push({ type: "image", data: normalized.data, mimeType: normalized.mimeType });
 		}
 		return result;
 	}
