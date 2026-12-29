@@ -6,6 +6,8 @@
  * and owns the pending-lock timer.
  *
  * Modes (mirroring the reference four):
+ * - "toggle": clean press-and-release toggles (used when a modifier-only or
+ *   sided-modifier chord runs through the native monitor).
  * - "hold": press starts, release stops.
  * - "doubleTap": two quick taps (each press <300ms, gap <350ms) start
  *   hands-free recording on the second tap; the next press stops.
@@ -33,10 +35,11 @@ class DictationTriggerMachine {
 		this.lastTapReleaseAt = -Infinity;
 	}
 
-	/** Returns "start" | "stop" | "lock" | "pending" | null. */
+	/** Returns "start" | "stop" | "lock" | "pending" | "toggle" | "cancel" | null. */
 	handle(event, now) {
 		if (event === "press") return this.#press(now);
 		if (event === "release") return this.#release(now);
+		if (event === "cancel") return this.#cancel();
 		return null;
 	}
 
@@ -48,8 +51,39 @@ class DictationTriggerMachine {
 		return "stop";
 	}
 
+	#cancel() {
+		switch (this.mode) {
+			case "toggle":
+				this.state = "idle";
+				return null;
+			case "hold": {
+				const wasRecording = this.state === "recording";
+				this.state = "idle";
+				return wasRecording ? "cancel" : null;
+			}
+			case "doubleTap":
+				if (this.state === "pressing") {
+					this.state = "idle";
+					this.lastTapReleaseAt = -Infinity;
+				}
+				return null;
+			case "holdOrDoubleTap":
+				if (this.state === "recording" || this.state === "candidate" || this.state === "pendingLock") {
+					this.state = "idle";
+					this.lastTapReleaseAt = -Infinity;
+					return "cancel";
+				}
+				return null;
+			default:
+				return null;
+		}
+	}
+
 	#press(now) {
 		switch (this.mode) {
+			case "toggle":
+				if (this.state === "idle") this.state = "pressing";
+				return null;
 			case "hold":
 				if (this.state !== "idle") return null;
 				this.state = "recording";
@@ -92,6 +126,10 @@ class DictationTriggerMachine {
 
 	#release(now) {
 		switch (this.mode) {
+			case "toggle":
+				if (this.state !== "pressing") return null;
+				this.state = "idle";
+				return "toggle";
 			case "hold":
 				if (this.state !== "recording") return null;
 				this.state = "idle";

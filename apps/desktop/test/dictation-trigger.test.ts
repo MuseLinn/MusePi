@@ -10,14 +10,14 @@ const { DictationTriggerMachine } = requireCjs("../electron/dictation-trigger.cj
 	DictationTriggerMachine: new (
 		mode: string,
 	) => {
-		handle(event: "press" | "release", now: number): string | null;
+		handle(event: "press" | "release" | "cancel", now: number): string | null;
 		handleTimeout(now: number): string | null;
 		reset(): void;
 	};
 };
 
 function run(machine: InstanceType<typeof DictationTriggerMachine>, steps: [string, number][]): (string | null)[] {
-	return steps.map(([event, now]) => machine.handle(event as "press" | "release", now));
+	return steps.map(([event, now]) => machine.handle(event as "press" | "release" | "cancel", now));
 }
 
 describe("hold mode", () => {
@@ -123,5 +123,81 @@ describe("holdOrDoubleTap mode", () => {
 		]);
 		machine.reset();
 		expect(machine.handle("press", 5000)).toBe("start");
+	});
+});
+
+describe("toggle mode and cancel transitions", () => {
+	test("toggle fires on clean release and ignores cancelled taps", () => {
+		const machine = new DictationTriggerMachine("toggle");
+		expect(
+			run(machine, [
+				["press", 0],
+				["release", 120],
+				["press", 500],
+				["cancel", 560],
+				["release", 620],
+			]),
+		).toEqual([null, "toggle", null, null, null]);
+	});
+
+	test("hold cancels active recording cleanly", () => {
+		const machine = new DictationTriggerMachine("hold");
+		expect(
+			run(machine, [
+				["press", 0],
+				["cancel", 80],
+				["release", 150],
+				["press", 500],
+			]),
+		).toEqual(["start", "cancel", null, "start"]);
+	});
+
+	test("doubleTap clears a cancelled first tap but preserves locked recording", () => {
+		const machine = new DictationTriggerMachine("doubleTap");
+		expect(
+			run(machine, [
+				["press", 0],
+				["cancel", 50],
+				["release", 100],
+				["press", 200],
+				["release", 300],
+				["press", 450], // locks hands-free
+				["cancel", 600], // e.g. Alt+Tab while hands-free stays locked
+				["press", 900], // stops locked session
+			]),
+		).toEqual([null, null, null, null, null, "start", null, "stop"]);
+	});
+
+	test("holdOrDoubleTap cancels transient states and preserves locked recording", () => {
+		const machine = new DictationTriggerMachine("holdOrDoubleTap");
+		expect(
+			run(machine, [
+				["press", 0],
+				["cancel", 50],
+				["release", 100],
+				["press", 300],
+				["release", 380], // pendingLock
+				["cancel", 420], // cancelled pendingLock
+				["press", 1000],
+				["release", 1080],
+				["press", 1200],
+				["release", 1280], // locked
+				["cancel", 1500], // stays locked
+				["press", 2000], // stops locked session
+			]),
+		).toEqual([
+			"start",
+			"cancel",
+			null,
+			"start",
+			"pending",
+			"cancel",
+			"start",
+			"pending",
+			null,
+			"lock",
+			null,
+			"stop",
+		]);
 	});
 });

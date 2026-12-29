@@ -120,7 +120,7 @@ export declare class DesktopSession {
 }
 
 export declare class DictationKeyMonitor {
-  constructor(accelerator: string, callback: (error: Error | null, event: "press" | "release") => void)
+  constructor(accelerator: string, callback: (error: Error | null, event: "press" | "release" | "cancel") => void)
   close(): void
 }
 

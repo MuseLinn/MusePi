@@ -24,6 +24,8 @@ import {
 	useState,
 } from "react";
 
+const DEFAULT_SHORTCUT = "CommandOrControl+Alt+Space";
+
 const SHORTCUT_KEYS = new Set([
 	"Space",
 	"Enter",
@@ -41,29 +43,121 @@ const SHORTCUT_KEYS = new Set([
 	"ArrowRight",
 ]);
 
-function acceleratorKey(key: string): string | null {
-	if (key === "Escape") return null;
-	if (/^F\d{1,2}$/.test(key)) return key;
-	if (SHORTCUT_KEYS.has(key)) return key;
-	if (key.length === 1) return key.toUpperCase();
+const MODIFIER_ORDER: Record<string, number> = {
+	CommandOrControl: 0,
+	LeftControl: 0,
+	RightControl: 0,
+	Alt: 1,
+	LeftAlt: 1,
+	RightAlt: 1,
+	Shift: 2,
+	LeftShift: 2,
+	RightShift: 2,
+	Super: 3,
+	LeftSuper: 3,
+	RightSuper: 3,
+};
+
+export function normalizeDictationAccelerator(raw: string): string {
+	// Older builds stored Spacebar as a literal trailing space ("CommandOrControl+Alt+ ").
+	const repaired = /\+ +$/.test(raw) ? raw.replace(/ +$/, "Space") : raw;
+	const parts = repaired
+		.split("+")
+		.map(part => part.trim())
+		.filter(Boolean);
+	return parts.length > 0 ? parts.join("+") : DEFAULT_SHORTCUT;
+}
+
+function modifierTokenFromEvent(event: Pick<KeyboardEvent, "key" | "code" | "location">): string | null {
+	switch (event.code) {
+		case "AltLeft":
+			return "LeftAlt";
+		case "AltRight":
+			return "RightAlt";
+		case "ControlLeft":
+			return "LeftControl";
+		case "ControlRight":
+			return "RightControl";
+		case "ShiftLeft":
+			return "LeftShift";
+		case "ShiftRight":
+			return "RightShift";
+		case "MetaLeft":
+			return "LeftSuper";
+		case "MetaRight":
+			return "RightSuper";
+	}
+	const loc = event.location;
+	switch (event.key) {
+		case "Alt":
+			return loc === 1 ? "LeftAlt" : loc === 2 ? "RightAlt" : "Alt";
+		case "Control":
+			return loc === 1 ? "LeftControl" : loc === 2 ? "RightControl" : "CommandOrControl";
+		case "Shift":
+			return loc === 1 ? "LeftShift" : loc === 2 ? "RightShift" : "Shift";
+		case "Meta":
+			return loc === 1 ? "LeftSuper" : loc === 2 ? "RightSuper" : "Super";
+		default:
+			return null;
+	}
+}
+
+function acceleratorMainKey(event: Pick<KeyboardEvent, "key" | "code">): string | null {
+	if (event.key === "Escape" || event.code === "Escape") return null;
+	if (event.key === " " || event.code === "Space") return "Space";
+	if (event.code) {
+		if (/^F([1-9]|1\d|2[0-4])$/.test(event.code)) return event.code;
+		const letter = /^Key([A-Z])$/.exec(event.code);
+		if (letter) return letter[1]!;
+		const digit = /^Digit([0-9])$/.exec(event.code);
+		if (digit) return digit[1]!;
+		if (SHORTCUT_KEYS.has(event.code)) return event.code;
+	}
+	if (/^F([1-9]|1\d|2[0-4])$/.test(event.key)) return event.key;
+	if (SHORTCUT_KEYS.has(event.key)) return event.key;
+	if (event.key.length === 1 && event.key.trim().length === 1) return event.key.toUpperCase();
 	return null;
+}
+
+function insertModifierToken(list: string[], token: string): string[] {
+	const order = MODIFIER_ORDER[token] ?? 99;
+	const withoutSameKind = list.filter(existing => (MODIFIER_ORDER[existing] ?? -1) !== order);
+	return [...withoutSameKind, token].sort((a, b) => (MODIFIER_ORDER[a] ?? 99) - (MODIFIER_ORDER[b] ?? 99));
 }
 
 export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	const [enabled, setEnabled] = useState(false);
-	const [shortcut, setShortcut] = useState("CommandOrControl+Alt+Space");
+	const [shortcut, setShortcut] = useState(DEFAULT_SHORTCUT);
 	const [trigger, setTrigger] = useState<"toggle" | "hold" | "doubleTap" | "holdOrDoubleTap">("toggle");
 	const [capturing, setCapturing] = useState(false);
+	const [heldPreview, setHeldPreview] = useState<string[]>([]);
 	const capturingRef = useRef(false);
+	const pendingModifiersRef = useRef<string[]>([]);
+	const sawMainKeyRef = useRef(false);
 	const [error, setError] = useState<string | null>(null);
 	const [registered, setRegistered] = useState<boolean | null>(null);
 
-	const setCaptureMode = useCallback((active: boolean): void => {
-		if (capturingRef.current === active) return;
-		capturingRef.current = active;
-		setCapturing(active);
-		void window.electronAPI?.dictationSetCapturing?.(active)?.catch(() => {});
+	const clearPendingCapture = useCallback((): void => {
+		pendingModifiersRef.current = [];
+		sawMainKeyRef.current = false;
+		setHeldPreview([]);
 	}, []);
+
+	const enterCaptureMode = useCallback((): void => {
+		if (capturingRef.current) return;
+		clearPendingCapture();
+		capturingRef.current = true;
+		setCapturing(true);
+		void window.electronAPI?.dictationSetCapturing?.(true)?.catch(() => {});
+	}, [clearPendingCapture]);
+
+	const exitCaptureMode = useCallback(async (): Promise<void> => {
+		clearPendingCapture();
+		if (!capturingRef.current) return;
+		capturingRef.current = false;
+		setCapturing(false);
+		await window.electronAPI?.dictationSetCapturing?.(false)?.catch(() => {});
+	}, [clearPendingCapture]);
 
 	useEffect(
 		() => () => {
@@ -75,6 +169,13 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 		[],
 	);
 
+	const refreshStatus = useCallback((): void => {
+		void window.electronAPI
+			?.dictationStatus?.()
+			.then(status => setRegistered(status?.registered ?? null))
+			.catch(() => {});
+	}, []);
+
 	const load = useCallback((): void => {
 		if (!rpc) return;
 		void rpc
@@ -84,7 +185,17 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 			.then(values => {
 				setEnabled(values?.["dictation.globalEnabled"] === true);
 				const saved = values?.["dictation.globalShortcut"];
-				if (typeof saved === "string" && saved.trim()) setShortcut(saved.trim());
+				if (typeof saved === "string") {
+					const normalized = normalizeDictationAccelerator(saved);
+					setShortcut(normalized);
+					if (normalized !== saved) {
+						void rpc
+							.request("settings.set", { key: "dictation.globalShortcut", value: normalized })
+							.then(() => window.electronAPI?.dictationSync?.())
+							.then(() => refreshStatus())
+							.catch(() => {});
+					}
+				}
 				const savedTrigger = values?.["dictation.globalTrigger"];
 				setTrigger(
 					savedTrigger === "hold" || savedTrigger === "doubleTap" || savedTrigger === "holdOrDoubleTap"
@@ -93,7 +204,7 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 				);
 			})
 			.catch(() => {});
-	}, [rpc]);
+	}, [rpc, refreshStatus]);
 
 	useEffect(() => {
 		load();
@@ -125,13 +236,6 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 		};
 	}, [enabled, shortcut]);
 
-	const refreshStatus = useCallback((): void => {
-		void window.electronAPI
-			?.dictationStatus?.()
-			.then(status => setRegistered(status?.registered ?? null))
-			.catch(() => {});
-	}, []);
-
 	const commit = useCallback(
 		async (key: string, value: unknown): Promise<void> => {
 			if (!rpc) return;
@@ -147,6 +251,26 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 		[rpc, refreshStatus],
 	);
 
+	const saveShortcut = useCallback(
+		async (next: string): Promise<void> => {
+			if (!rpc) return;
+			setShortcut(next);
+			setError(null);
+			try {
+				await rpc.request("settings.set", { key: "dictation.globalShortcut", value: next });
+			} catch (err) {
+				setError(err instanceof Error ? err.message : String(err));
+			} finally {
+				// Release capture mode BEFORE dictationSync so main registers the new
+				// chord instead of returning early while capturingShortcut is true.
+				await exitCaptureMode();
+				await window.electronAPI?.dictationSync?.()?.catch(() => {});
+				refreshStatus();
+			}
+		},
+		[rpc, exitCaptureMode, refreshStatus],
+	);
+
 	const toggle = (): void => {
 		const next = !enabled;
 		setEnabled(next);
@@ -156,11 +280,21 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 	const onShortcutKey = (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
 		event.preventDefault();
 		event.stopPropagation();
-		if (event.key === "Escape") {
-			setCaptureMode(false);
+		if (!capturingRef.current) return;
+		if (event.key === "Escape" || event.code === "Escape") {
+			void exitCaptureMode();
 			return;
 		}
-		const key = acceleratorKey(event.key);
+		const modifierToken = modifierTokenFromEvent(event);
+		if (modifierToken) {
+			if (!sawMainKeyRef.current) {
+				const nextPending = insertModifierToken(pendingModifiersRef.current, modifierToken);
+				pendingModifiersRef.current = nextPending;
+				setHeldPreview(nextPending);
+			}
+			return;
+		}
+		const key = acceleratorMainKey(event);
 		if (!key) return;
 		const modifiers: string[] = [];
 		if (event.ctrlKey || event.metaKey) modifiers.push("CommandOrControl");
@@ -168,13 +302,23 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 		if (event.shiftKey) modifiers.push("Shift");
 		// A bare letter would take that key from every application; a bare
 		// F-key is the one safe modifier-less accelerator (Hex parity).
-		if (modifiers.length === 0 && !/^F\d{1,2}$/.test(key)) return;
+		if (modifiers.length === 0 && !/^F([1-9]|1\d|2[0-4])$/.test(key)) return;
+		sawMainKeyRef.current = true;
+		clearPendingCapture();
 		const next = [...modifiers, key].join("+");
-		setShortcut(next);
-		void commit("dictation.globalShortcut", next).finally(() => {
-			setCaptureMode(false);
-			refreshStatus();
-		});
+		void saveShortcut(next);
+	};
+
+	const onShortcutKeyUp = (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
+		event.preventDefault();
+		event.stopPropagation();
+		if (!capturingRef.current || sawMainKeyRef.current || pendingModifiersRef.current.length === 0) return;
+		if (event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+		const pending = pendingModifiersRef.current;
+		clearPendingCapture();
+		// Reject bare Shift to avoid colliding with ordinary typing / IME toggle.
+		if (pending.length === 1 && /^(Left|Right)?Shift$/.test(pending[0]!)) return;
+		void saveShortcut(pending.join("+"));
 	};
 
 	return (
@@ -201,12 +345,21 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 						<button
 							type="button"
 							className={`gui-dictation-shortcut${capturing ? " gui-dictation-shortcut--capturing" : ""}`}
-							onClick={() => setCaptureMode(true)}
-							onBlur={() => setCaptureMode(false)}
+							onClick={enterCaptureMode}
+							onBlur={() => void exitCaptureMode()}
 							onKeyDown={onShortcutKey}
+							onKeyUp={onShortcutKeyUp}
 							aria-label={t("settings.globalDictationShortcutLabel")}
 						>
-							{capturing ? t("settings.globalDictationPressKeys") : <ShortcutKeycaps accelerator={shortcut} />}
+							{capturing ? (
+								heldPreview.length > 0 ? (
+									<ShortcutKeycaps accelerator={heldPreview.join("+")} />
+								) : (
+									t("settings.globalDictationPressKeys")
+								)
+							) : (
+								<ShortcutKeycaps accelerator={shortcut} />
+							)}
 						</button>
 					</div>
 					<div className="gui-settings-row">
@@ -367,25 +520,55 @@ function GlobalDictationPreview(): ReactNode {
  *  per chord part, platform glyphs for modifiers, caps for the key. */
 function ShortcutKeycaps({ accelerator }: { accelerator: string }): ReactNode {
 	const mac = navigator.platform.toLowerCase().includes("mac");
+	const left = t("settings.globalDictationKeyLeft");
+	const right = t("settings.globalDictationKeyRight");
+	const ctrl = mac ? "⌘" : "Ctrl";
+	const alt = mac ? "⌥" : "Alt";
+	const shift = mac ? "⇧" : "Shift";
+	const meta = mac ? "⌘" : "Win";
 	const label = (part: string): string => {
 		switch (part) {
 			case "CommandOrControl":
 			case "Command":
 			case "Control":
-				return mac ? "⌘" : "Ctrl";
+				return ctrl;
+			case "LeftControl":
+				return `${left} ${mac ? "⌃" : "Ctrl"}`;
+			case "RightControl":
+				return `${right} ${mac ? "⌃" : "Ctrl"}`;
 			case "Alt":
-				return mac ? "⌥" : "Alt";
+				return alt;
+			case "LeftAlt":
+				return `${left} ${alt}`;
+			case "RightAlt":
+				return `${right} ${alt}`;
 			case "Shift":
-				return mac ? "⇧" : "Shift";
+				return shift;
+			case "LeftShift":
+				return `${left} ${shift}`;
+			case "RightShift":
+				return `${right} ${shift}`;
+			case "Super":
+			case "Meta":
+			case "Win":
+				return meta;
+			case "LeftSuper":
+				return `${left} ${meta}`;
+			case "RightSuper":
+				return `${right} ${meta}`;
 			case "Space":
 				return "Space";
 			default:
 				return part.length === 1 ? part.toUpperCase() : part;
 		}
 	};
+	const parts = accelerator
+		.split("+")
+		.map(part => part.trim())
+		.filter(Boolean);
 	return (
 		<>
-			{accelerator.split("+").map((part, index) => (
+			{parts.map((part, index) => (
 				<span key={`${part}-${index}`} className="gui-dictation-keycap">
 					{label(part)}
 				</span>

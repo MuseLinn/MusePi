@@ -23,6 +23,103 @@ const { DictationTriggerMachine, GAP_MS } = require("./dictation-trigger.cjs");
 const SAMPLE_RATE = 16_000;
 const MAX_SECONDS = 600;
 const MIN_SAMPLES = SAMPLE_RATE / 2;
+const DEFAULT_SHORTCUT = "CommandOrControl+Alt+Space";
+const MODIFIER_TOKENS = new Set([
+	"commandorcontrol",
+	"command",
+	"cmd",
+	"control",
+	"ctrl",
+	"leftcontrol",
+	"leftctrl",
+	"lctrl",
+	"rightcontrol",
+	"rightctrl",
+	"rctrl",
+	"alt",
+	"option",
+	"opt",
+	"leftalt",
+	"leftoption",
+	"lalt",
+	"rightalt",
+	"rightoption",
+	"ralt",
+	"shift",
+	"leftshift",
+	"lshift",
+	"rightshift",
+	"rshift",
+	"super",
+	"meta",
+	"win",
+	"leftsuper",
+	"leftmeta",
+	"leftwin",
+	"lwin",
+	"rightsuper",
+	"rightmeta",
+	"rightwin",
+	"rwin",
+]);
+const SIDED_MODIFIER_TOKENS = new Set([
+	"leftcontrol",
+	"leftctrl",
+	"lctrl",
+	"rightcontrol",
+	"rightctrl",
+	"rctrl",
+	"leftalt",
+	"leftoption",
+	"lalt",
+	"rightalt",
+	"rightoption",
+	"ralt",
+	"leftshift",
+	"lshift",
+	"rightshift",
+	"rshift",
+	"leftsuper",
+	"leftmeta",
+	"leftwin",
+	"lwin",
+	"rightsuper",
+	"rightmeta",
+	"rightwin",
+	"rwin",
+]);
+
+function normalizeDictationAccelerator(raw) {
+	if (typeof raw !== "string") return DEFAULT_SHORTCUT;
+	// Older UI builds persisted Spacebar as literal " " ("CommandOrControl+Alt+ ").
+	// Repair before trimming so the trailing slot recovers to "Space".
+	const repaired = /\+ +$/.test(raw) ? raw.replace(/ +$/, "Space") : raw;
+	const parts = repaired
+		.split("+")
+		.map(part => part.trim())
+		.filter(Boolean);
+	return parts.length > 0 ? parts.join("+") : DEFAULT_SHORTCUT;
+}
+
+function isModifierOnlyAccelerator(accelerator) {
+	const parts = String(accelerator ?? "")
+		.split("+")
+		.map(part => part.trim().toLowerCase())
+		.filter(Boolean);
+	return parts.length > 0 && parts.every(part => MODIFIER_TOKENS.has(part));
+}
+
+function hasSidedModifierAccelerator(accelerator) {
+	const parts = String(accelerator ?? "")
+		.split("+")
+		.map(part => part.trim().toLowerCase())
+		.filter(Boolean);
+	return parts.some(part => SIDED_MODIFIER_TOKENS.has(part));
+}
+
+function requiresNativeMonitor(accelerator, trigger) {
+	return trigger !== "toggle" || isModifierOnlyAccelerator(accelerator) || hasSidedModifierAccelerator(accelerator);
+}
 /** Window size includes the 18px transparent inset around the capsule
  *  (dictation.css body padding) so the shadow never clips while avoiding a
  *  tall click-blocking dead zone above the pill. */
@@ -203,10 +300,7 @@ class GlobalDictation {
 		this.cleanupFillers = values["stt.cleanupFillers"] !== false;
 		if (opts.refreshOnly) return;
 		const enabled = values["dictation.globalEnabled"] === true;
-		const accelerator =
-			typeof values["dictation.globalShortcut"] === "string" && values["dictation.globalShortcut"].trim()
-				? values["dictation.globalShortcut"].trim()
-				: "CommandOrControl+Alt+Space";
+		const accelerator = normalizeDictationAccelerator(values["dictation.globalShortcut"]);
 		const rawTrigger = values["dictation.globalTrigger"];
 		const trigger = ["hold", "doubleTap", "holdOrDoubleTap"].includes(rawTrigger) ? rawTrigger : "toggle";
 		if (this.capturingShortcut) {
@@ -235,7 +329,7 @@ class GlobalDictation {
 			this.registered = null;
 			return;
 		}
-		if (trigger !== "toggle") {
+		if (requiresNativeMonitor(accelerator, trigger)) {
 			try {
 				const monitor = await this.createHoldMonitor(accelerator);
 				if (!this.enabled || this.trigger !== trigger || this.accelerator !== accelerator || this.capturingShortcut) {
@@ -246,10 +340,12 @@ class GlobalDictation {
 				this.triggerMachine = new DictationTriggerMachine(trigger);
 				this.registered = true;
 			} catch (err) {
-				this.toggleFallback = true;
-				this.registered = false;
-				this.log(`global dictation ${trigger} shortcut failed: ${err?.message ?? err}; using toggle fallback`);
-				this.registerToggleShortcut(accelerator);
+				this.log(`global dictation ${trigger} shortcut failed: ${err?.message ?? err}`);
+				if (!isModifierOnlyAccelerator(accelerator) && !hasSidedModifierAccelerator(accelerator)) {
+					this.toggleFallback = true;
+					this.log(`global dictation ${trigger} shortcut using toggle fallback`);
+					this.registerToggleShortcut(accelerator);
+				}
 				this.registered = false;
 			}
 			return;
@@ -286,7 +382,7 @@ class GlobalDictation {
 				return;
 			}
 			const event = typeof first === "string" ? first : second;
-			if (event === "press" || event === "release") {
+			if (event === "press" || event === "release" || event === "cancel") {
 				void this.handleTriggerEvent(event, accelerator);
 			}
 		};
@@ -311,13 +407,31 @@ class GlobalDictation {
 	}
 
 	async handleTriggerEvent(event, accelerator) {
-		if (!this.enabled || this.trigger === "toggle" || this.accelerator !== accelerator || !this.triggerMachine) return;
+		if (!this.enabled || this.accelerator !== accelerator || !this.triggerMachine) return;
 		const action = this.triggerMachine.handle(event, Date.now());
 		await this.applyTriggerAction(action);
 	}
 
 	async applyTriggerAction(action) {
 		if (!action || !this.triggerMachine) return;
+		if (action === "toggle") {
+			this.clearTriggerTimer();
+			await this.toggle();
+			return;
+		}
+		if (action === "cancel") {
+			this.clearTriggerTimer();
+			this.holdActive = false;
+			this.pendingTriggerStop = false;
+			const target = this.triggerTarget;
+			this.triggerTarget = null;
+			if (target) {
+				this.sendInternalTarget(target);
+				return;
+			}
+			this.cancel();
+			return;
+		}
 		if (action === "pending") {
 			// holdOrDoubleTap quick release: give the second tap its gap,
 			// then finish as a plain hold would have.
@@ -444,16 +558,20 @@ class GlobalDictation {
 
 	async begin() {
 		this.pendingTriggerStop = false;
+		const startGen = ++this.generation;
 
 		if (!(await this.ensureDaemon())) {
-			this.fail("globalDictation.noDaemon", { sticky: true });
+			if (this.generation === startGen) this.fail("globalDictation.noDaemon", { sticky: true });
 			return;
 		}
+		if (this.generation !== startGen) return;
 		await this.syncSettings({ refreshOnly: true });
+		if (this.generation !== startGen) return;
 		this.loading = true;
 		try {
 			if (this.sttProvider !== "cloud") {
 				const status = await this.request("stt.modelStatus", {}, 6000);
+				if (this.generation !== startGen) return;
 				const key = status?.defaultKey ?? status?.models?.[0]?.key;
 				this.modelKey = key || this.modelKey;
 				const cached = status?.models?.find(model => model.key === key)?.cached ?? status?.defaultCached ?? false;
@@ -468,23 +586,25 @@ class GlobalDictation {
 					return; // the download event starts the recording
 				}
 			}
-			await this.startCapture();
+			await this.startCapture(startGen);
 		} finally {
-			this.loading = false;
+			if (this.generation === startGen) this.loading = false;
 		}
 	}
 
-	async startCapture() {
+	async startCapture(existingGeneration) {
 		const native = await this.loadNative();
 		if (!native) {
-			this.fail("globalDictation.failed", { sticky: true });
+			if (existingGeneration === undefined || this.generation === existingGeneration) {
+				this.fail("globalDictation.failed", { sticky: true });
+			}
 			return;
 		}
+		if (existingGeneration !== undefined && this.generation !== existingGeneration) return;
 		this.sampleCount = 0;
 		this.lastLevel = 0;
 		this.transcript = "";
-		this.generation += 1;
-		const generation = this.generation;
+		const generation = existingGeneration === undefined ? ++this.generation : existingGeneration;
 		this.streamSegments.clear();
 		this.streamPartial = "";
 		this.streamPartialId = null;
@@ -797,9 +917,10 @@ class GlobalDictation {
 	}
 
 	cancel() {
-		if (!this.capture && this.phase === "hidden") return;
+		if (!this.capture && !this.loading && this.phase === "hidden") return;
 		this.resetTrigger();
 		this.downloadKey = null;
+		this.loading = false;
 		this.generation += 1;
 		this.cancelStream();
 		this.abortCapture();
@@ -989,4 +1110,15 @@ class GlobalDictation {
 	}
 }
 
-module.exports = { GlobalDictation, quantizeSamples, rms, MIN_SAMPLES, MAX_SECONDS, SAMPLE_RATE };
+module.exports = {
+	GlobalDictation,
+	quantizeSamples,
+	rms,
+	normalizeDictationAccelerator,
+	isModifierOnlyAccelerator,
+	hasSidedModifierAccelerator,
+	requiresNativeMonitor,
+	MIN_SAMPLES,
+	MAX_SECONDS,
+	SAMPLE_RATE,
+};

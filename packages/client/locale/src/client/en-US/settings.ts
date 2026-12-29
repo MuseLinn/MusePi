@@ -2137,8 +2137,10 @@ export const settings = {
 	"settings.globalDictationShortcutUnavailable":
 		"Another application already owns this shortcut — choose a different chord.",
 	"settings.globalDictationShortcutNote":
-		"Click, then press the new chord (Ctrl/⌘ or Alt is required). Press it again to finish, Esc cancels.",
-	"settings.globalDictationPressKeys": "Press the shortcut…",
+		"Click, then press a chord (Ctrl/⌘ or Alt + key) or tap a single modifier (e.g. Left/Right Alt or Ctrl). Esc cancels.",
+	"settings.globalDictationPressKeys": "Press a chord or Alt/Ctrl…",
+	"settings.globalDictationKeyLeft": "L",
+	"settings.globalDictationKeyRight": "R",
 	"settings.globalDictationListening": "Listening",
 	"settings.globalDictationListeningHint": "Press the shortcut again to finish — Esc cancels",
 	"settings.globalDictationHoldHint": "Release shortcut to finish, Esc to cancel",

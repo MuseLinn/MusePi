@@ -2044,8 +2044,11 @@ export const settings = {
 	"settings.globalDictationEnable": "启用全局听写",
 	"settings.globalDictationShortcutLabel": "全局快捷键",
 	"settings.globalDictationShortcutUnavailable": "这个快捷键已被其他应用占用，请换一个组合。",
-	"settings.globalDictationShortcutNote": "点击后按下新的组合键；至少包含 Ctrl/⌘ 或 Alt。再次按快捷键结束，Esc 取消。",
-	"settings.globalDictationPressKeys": "按下快捷键组合…",
+	"settings.globalDictationShortcutNote":
+		"点击后按下组合键（Ctrl/⌘ 或 Alt + 按键），或单按左/右 Alt、Ctrl（推荐配合按住或双击）。Esc 取消。",
+	"settings.globalDictationPressKeys": "按下组合键，或单按 Alt / Ctrl…",
+	"settings.globalDictationKeyLeft": "左",
+	"settings.globalDictationKeyRight": "右",
 	"settings.globalDictationListening": "正在聆听",
 	"settings.globalDictationListeningHint": "再次按快捷键结束，Esc 取消",
 	"settings.globalDictationHoldHint": "松开快捷键结束，Esc 取消",

@@ -735,4 +735,101 @@ describe("global dictation trigger setting", () => {
 		host.remove();
 		window.electronAPI = previous;
 	});
+
+	test("captures Space as Space, releases capture mode before sync, supports LeftAlt, and repairs corrupted values", async () => {
+		const previous = window.electronAPI;
+		const order: string[] = [];
+		window.electronAPI = {
+			platform: "win32",
+			dictationStatus: async () => ({ enabled: true, accelerator: "CommandOrControl+Alt+Space", registered: true }),
+			dictationSetCapturing: async (capturing: boolean) => {
+				order.push(`capture:${capturing}`);
+			},
+			dictationSync: async () => {
+				order.push("sync");
+			},
+		} as unknown as Window["electronAPI"];
+		const fake = new FakeRpc();
+		fake.responses.set("settings.get", {
+			"dictation.globalEnabled": true,
+			"dictation.globalShortcut": "CommandOrControl+Alt+ ",
+			"dictation.globalTrigger": "hold",
+		});
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		await act(async () => {
+			root.render(createElement(GlobalDictationSettings, { rpc: asRpc(fake) }));
+			await new Promise(resolve => setTimeout(resolve, 20));
+		});
+		// Corrupted trailing-space value auto-repairs on load.
+		expect(fake.calls("settings.set")).toContainEqual({
+			key: "dictation.globalShortcut",
+			value: "CommandOrControl+Alt+Space",
+		});
+		const shortcutBtn = host.querySelector<HTMLButtonElement>("button.gui-dictation-shortcut")!;
+		expect(shortcutBtn.textContent).toContain("Space");
+
+		// Spacebar captures as "Space" and exits capture BEFORE dictationSync().
+		order.length = 0;
+		await act(async () => shortcutBtn.click());
+		await act(async () => {
+			shortcutBtn.dispatchEvent(
+				new KeyboardEvent("keydown", { key: " ", code: "Space", ctrlKey: true, altKey: true, bubbles: true }),
+			);
+			await new Promise(resolve => setTimeout(resolve, 20));
+		});
+		expect(fake.calls("settings.set").at(-1)).toEqual({
+			key: "dictation.globalShortcut",
+			value: "CommandOrControl+Alt+Space",
+		});
+		expect(order).toEqual(["capture:true", "capture:false", "sync"]);
+
+		// Single modifier tap/release (LeftAlt) saves "LeftAlt" and renders "左 Alt".
+		await act(async () => shortcutBtn.click());
+		await act(async () => {
+			shortcutBtn.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Alt", code: "AltLeft", location: 1, altKey: true, bubbles: true }),
+			);
+			shortcutBtn.dispatchEvent(
+				new KeyboardEvent("keyup", { key: "Alt", code: "AltLeft", location: 1, altKey: false, bubbles: true }),
+			);
+			await new Promise(resolve => setTimeout(resolve, 20));
+		});
+		expect(fake.calls("settings.set").at(-1)).toEqual({
+			key: "dictation.globalShortcut",
+			value: "LeftAlt",
+		});
+		expect(shortcutBtn.textContent).toContain("左 Alt");
+
+		// Bare Shift is rejected.
+		const countBeforeShift = fake.calls("settings.set").length;
+		await act(async () => shortcutBtn.click());
+		await act(async () => {
+			shortcutBtn.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: "Shift",
+					code: "ShiftLeft",
+					location: 1,
+					shiftKey: true,
+					bubbles: true,
+				}),
+			);
+			shortcutBtn.dispatchEvent(
+				new KeyboardEvent("keyup", {
+					key: "Shift",
+					code: "ShiftLeft",
+					location: 1,
+					shiftKey: false,
+					bubbles: true,
+				}),
+			);
+			await new Promise(resolve => setTimeout(resolve, 20));
+		});
+		expect(fake.calls("settings.set").length).toBe(countBeforeShift);
+
+		act(() => root.unmount());
+		host.remove();
+		window.electronAPI = previous;
+	});
 });
