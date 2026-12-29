@@ -103,6 +103,7 @@ import { hashLink, storedName as storedNameFrom, useConnection } from "./lib/use
 import { useFoldScreen } from "./lib/use-fold-screen";
 import { useDesktopSurface, useMobileSurface } from "./lib/use-mobile-surface";
 import { type SessionClient, usePeerSelector } from "./lib/use-peer";
+import { usePredictiveBack } from "./lib/use-predictive-back";
 import type { ToolRenderHost } from "./tool-render";
 import { UI_BLOCK_ANSWER_EVENT } from "./ui-blocks/answers.js";
 import "./components/shell/shell.css";
@@ -2028,6 +2029,8 @@ function Session({
 			return true;
 		}, []),
 	);
+	const panelRef = useRef<HTMLDivElement>(null);
+	const onPanelBackProgress = usePredictiveBack(panelRef);
 	useBackLayer(
 		60,
 		activePanel !== null,
@@ -2039,6 +2042,7 @@ function Session({
 			onMobileTabChange?.("chat");
 			return true;
 		}, [onMobileTabChange]),
+		onPanelBackProgress,
 	);
 	useBackLayer(
 		40,
@@ -2342,7 +2346,9 @@ function Session({
 				) : inlinePanelOpen && (!innerScreen || splitMode || activePanel === "settings") ? (
 					// Full-page destination panel (Settings on mobile, or desktop panels).
 					<section className="sh-content" data-rail="false" data-tab-scene={mobileTab}>
-						<div className="sh-panel">{renderActivePanel()}</div>
+						<div ref={panelRef} className="sh-panel">
+							{renderActivePanel()}
+						</div>
 					</section>
 				) : (
 					<section

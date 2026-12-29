@@ -617,3 +617,25 @@ html[data-harmony-native-header="1"] .sh-panel {
 	transform: none;
 	filter: none;
 }
+
+/* Android predictive-back gesture preview (driven by usePredictiveBack). */
+[data-predictive-back="active"] {
+	--pb-radius: calc(var(--pb-progress, 0) * var(--radius-2xl));
+	transform: translateX(calc(var(--pb-edge, 1) * var(--pb-progress, 0) * 8px))
+		scale(calc(1 - var(--pb-progress, 0) * 0.1));
+	border-radius: var(--pb-radius);
+	transition: none;
+	will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-predictive-back="active"] {
+		transform: none;
+		border-radius: inherit;
+	}
+}
+
+:root.gui-motion-off [data-predictive-back="active"] {
+	transform: none;
+	border-radius: inherit;
+}

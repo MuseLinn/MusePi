@@ -309,16 +309,22 @@ React 侧用 `useMobileSurface()` 取同一判定，折叠、旋转、改窗口�
 
 ### 5.3 触觉反馈（haptics）
 
-原生壳内关键动作轻震（`navigator.vibrate`，Android WebView 支持；桌面/浏览器静默跳过）：
+统一通过 `hapticSemantic(kind)`（`lib/haptics.ts`）路由语义触觉：优先调用鸿蒙预设波形 `harmonyNative.haptic(kind)`，其次 Android Capacitor `MuseHaptics.trigger({ kind })`，最后降级到按语义区分的 `navigator.vibrate()` 脉冲/模式：
 
-| 动作 | 时长 |
+| 动作 | 语义类型 |
 |---|---|
-| 连接成功（QR/配对/链接） | 12ms |
-| 发送消息 | 8ms |
-| 停止 turn | 15ms |
-| 配对失败/连接错误 | 双脉冲 30ms |
+| 按压反馈（`Pressable`） | `tap` |
+| 越过手势阈值（下拉刷新、拖拽关闭等） | `tick` |
+| 切换选项 / 选中项 | `select` |
+| 开关切换 | `toggle` |
+| 确认操作 | `confirm` |
+| 操作成功 / 连接成功 | `success` |
+| 警告提示 | `warning` |
+| 错误 / 失败 | `error` |
+| 重触 / 物理撞击 | `impact` |
 
-`prefers-reduced-motion` 或非原生壳 → 全部跳过。WebView 无权限 API，包 try/catch 静默。
+- **阈值触觉规则**：连续手势跨越提交或关闭阈值时统一使用 `createThresholdHaptic`（`lib/haptic-moments.ts`），默认滞回 `hysteresis = 8px`。仅在向上越过 `threshold` 那一帧触发一次 `tick`，回落至 `threshold - hysteresis` 以下才重新武装，手势开始/结束/取消时调用 `reset()`，防止手指停在阈值附近反复震动。
+- `prefers-reduced-motion` 或非原生壳 → 全部跳过。WebView 无权限 API，包 try/catch 静默。
 
 ### 5.4 触控目标与间距
 
@@ -355,14 +361,15 @@ React 侧用 `useMobileSurface()` 取同一判定，折叠、旋转、改窗口�
 - `mobile.html` 与主入口允许用户页面缩放；移动入口加载共享 `fonts.css`，使用与桌面一致的打包字体。`BootSplash` 在实时应用上方显示启动覆盖层，不阻塞连接和初始状态加载；Android 原生资源同时提供 `values-night` 启动主题；
 - 本轮状态栏、软键盘与原生启动行为尚未在真实 Android 设备复验，沿用旧模拟器记录不代表这些新改动已通过设备验收。
 
-### 6.3 返回键分层导航（Android back）
+### 6.3 返回键分层导航与预测性返回（Android back）
 
 - 壳：`@capacitor/app` 的 `backButton` 事件在原生壳内拦截（`mobile.tsx`）；
 - 分发：`lib/back-stack.ts` 层栈注册表。每个模态覆盖层
   （AgentDrawer / SessionsSheet / HostManager / 窄屏面板菜单 / AgentsRail / 面板或设置 /
-  会话返回）用 `useBackLayer(priority, active, handler)` 注册自己的关闭 handler；
+  会话返回）用 `useBackLayer(priority, active, handler, onProgress?)` 注册自己的关闭与可选进度 handler；
   `setupAndroidBackHandler` 调 `dispatchBack()` 从最高优先级到最低逐个尝试，第一个
   消费的停止——**一次 back 只关一层**，不再广播 CustomEvent；
+- **预测性返回进度**：`MainActivity` 在 `onStart()` 中一次性注册 `OnBackPressedCallback`（位于 Capacitor 回调之上），将 `handleOnBackStarted` / `Progressed` / `Cancelled` 通过 `window.__musepiBackProgress(phase, progress, edge)` 推送给 Web 层；`dispatchBackProgress()` 仅派发给当前栈顶层（不向下穿透）。`SessionsSheet`（90）与全屏面板/设置（60）经 `usePredictiveBack(ref)` 写入 `--pb-progress`、`--pb-edge` 与 `data-predictive-back="active"` 预览位移动画，取消时按 `spatialRelease` 弹簧回弹；`prefers-reduced-motion` 与 `.gui-motion-off` 下禁用变换。提交时禁用自身回调并转发给 Capacitor 的 `onBackPressed()`，进度回调不可用时自动退化为普通返回；
 - 桌面 web 不加载该监听，浏览器历史不受影响；
 - 边界：无任何层打开时 `dispatchBack()` 返回 false，走 history.back() / 系统退出。
 
@@ -437,6 +444,7 @@ React 侧用 `useMobileSurface()` 取同一判定，折叠、旋转、改窗口�
   的已本地化字符串和回传意图，不传快照、不让原生持有业务状态。
 - **调试**：debug 构建开 `setWebDebuggingAccess`，`hdc fport` 后按 CDP 读 DOM/console；
   release 不开。
+- **返回手势限制**：鸿蒙 `onBackPress()` 仅在提交时刻同步触发，不提供侧滑过程进度回调，因此预测性返回预览仅在 Android 壳生效；鸿蒙继续通过镜像层栈深度执行同步分层返回。
 
 ## 7. 无障碍
 

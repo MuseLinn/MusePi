@@ -18,11 +18,12 @@
  * `isMobileShell()` returns true for either shell.
  */
 
-import { dispatchBack, subscribeBackLayers } from "./back-stack";
+import { dispatchBack, dispatchBackProgress, subscribeBackLayers } from "./back-stack";
 import { setNativeColorMode } from "./theme";
 
 declare global {
 	interface Window {
+		__musepiBackProgress?: (phase: string, progress: number, edge: string) => void;
 		Capacitor?: {
 			/** Platform check remains false for Capacitor's browser bridge. */
 			isNativePlatform?: () => boolean;
@@ -292,6 +293,12 @@ export async function setupAndroidBackHandler(): Promise<void> {
 			void App.exitApp();
 		}
 	});
+	window.__musepiBackProgress = (phase: string, progress: number, edge: string): void => {
+		if (phase !== "start" && phase !== "progress" && phase !== "cancel") return;
+		if (edge !== "left" && edge !== "right") return;
+		if (typeof progress !== "number" || !Number.isFinite(progress)) return;
+		dispatchBackProgress({ phase, progress, edge });
+	};
 }
 /**
  * DOM event carrying a native deep link (musepi://connect?link=<collab link>)

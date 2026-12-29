@@ -34,6 +34,7 @@ import { haptic, hapticSemantic } from "../../lib/haptics";
 import { isTopModal, useModalFocus } from "../../lib/modal-focus";
 import type { RpcClient } from "../../lib/rpc";
 import { useMobileSurface } from "../../lib/use-mobile-surface";
+import { usePredictiveBack } from "../../lib/use-predictive-back";
 import { PullToRefresh } from "./PullToRefresh";
 import { Segmented } from "./Segmented";
 import { laneOf, partitionByLane } from "./session-lane";
@@ -582,6 +583,7 @@ export function SessionsSheet({
 	// pops the card off screen instantly (DialogFrame convention).
 	const [stage, setStage] = useState<"hidden" | "open" | "closing">(open ? "open" : "hidden");
 	const sheetRef = useModalFocus<HTMLDivElement>(stage !== "hidden");
+	const onSheetBackProgress = usePredictiveBack(sheetRef);
 	useEffect(() => {
 		setStage(prev => {
 			if (open) return "open";
@@ -596,6 +598,7 @@ export function SessionsSheet({
 			onClose();
 			return true;
 		}, [onClose]),
+		onSheetBackProgress,
 	);
 	// Exit animation is ~280ms (card `ss-card-out`); fall back to a timer so
 	// the card always hides even if animationend is swallowed (hidden tab).

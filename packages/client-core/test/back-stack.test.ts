@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import {
 	backLayerDepth,
 	dispatchBack,
+	dispatchBackProgress,
 	registerBackLayer,
 	resetBackLayers,
 	subscribeBackLayers,
@@ -159,5 +160,56 @@ describe("back-stack depth mirror", () => {
 		resetBackLayers();
 		off();
 		expect(seen).toEqual([1, 0]);
+	});
+});
+
+describe("back-stack predictive progress dispatch", () => {
+	it("returns false when no layers are registered", () => {
+		expect(dispatchBackProgress({ phase: "progress", progress: 0.5, edge: "left" })).toBe(false);
+	});
+
+	it("delivers progress strictly to the topmost layer", () => {
+		const seen: string[] = [];
+		registerBackLayer(
+			60,
+			() => true,
+			() => seen.push("lower"),
+		);
+		registerBackLayer(
+			90,
+			() => true,
+			ev => seen.push(`top:${ev.phase}:${ev.progress}:${ev.edge}`),
+		);
+		expect(dispatchBackProgress({ phase: "progress", progress: 0.4, edge: "left" })).toBe(true);
+		expect(seen).toEqual(["top:progress:0.4:left"]);
+	});
+
+	it("returns false without falling through when the topmost layer has no onProgress handler", () => {
+		const lowerSeen: number[] = [];
+		registerBackLayer(
+			60,
+			() => true,
+			ev => lowerSeen.push(ev.progress),
+		);
+		registerBackLayer(90, () => true);
+		expect(dispatchBackProgress({ phase: "progress", progress: 0.6, edge: "right" })).toBe(false);
+		expect(lowerSeen).toEqual([]);
+	});
+
+	it("delivers progress to the next layer once the topmost is unregistered", () => {
+		const seen: string[] = [];
+		registerBackLayer(
+			60,
+			() => true,
+			() => seen.push("panel"),
+		);
+		const popSheet = registerBackLayer(
+			90,
+			() => true,
+			() => seen.push("sheet"),
+		);
+		popSheet();
+		expect(dispatchBackProgress({ phase: "start", progress: 0, edge: "left" })).toBe(true);
+		expect(seen).toEqual(["panel"]);
 	});
 });

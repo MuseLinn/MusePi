@@ -18,6 +18,8 @@ import android.util.Base64;
 import android.view.View;
 import android.view.Window;
 import android.webkit.WebView;
+import androidx.activity.BackEventCompat;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.content.ContextCompat;
 import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.ViewCompat;
@@ -31,6 +33,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public class MainActivity extends BridgeActivity {
 	/**
@@ -57,6 +60,58 @@ public class MainActivity extends BridgeActivity {
 	 * sit on the splash until the timeout.
 	 */
 	private volatile boolean pageLoaded;
+	private boolean predictiveBackRegistered;
+	private String lastBackEdge = "left";
+
+	private final OnBackPressedCallback predictiveBackCallback = new OnBackPressedCallback(true) {
+		@Override
+		public void handleOnBackStarted(BackEventCompat backEvent) {
+			lastBackEdge = backEvent.getSwipeEdge() == BackEventCompat.EDGE_LEFT ? "left" : "right";
+			sendBackProgress("start", backEvent.getProgress(), lastBackEdge);
+		}
+
+		@Override
+		public void handleOnBackProgressed(BackEventCompat backEvent) {
+			lastBackEdge = backEvent.getSwipeEdge() == BackEventCompat.EDGE_LEFT ? "left" : "right";
+			sendBackProgress("progress", backEvent.getProgress(), lastBackEdge);
+		}
+
+		@Override
+		public void handleOnBackCancelled() {
+			sendBackProgress("cancel", 0f, lastBackEdge);
+		}
+
+		@Override
+		public void handleOnBackPressed() {
+			setEnabled(false);
+			getOnBackPressedDispatcher().onBackPressed();
+			setEnabled(true);
+		}
+	};
+
+	private void sendBackProgress(String phase, float progress, String edge) {
+		if (bridge == null) return;
+		WebView webView = bridge.getWebView();
+		if (webView == null) return;
+		String js = String.format(
+			Locale.ROOT,
+			"window.__musepiBackProgress&&window.__musepiBackProgress('%s',%.4f,'%s')",
+			phase,
+			progress,
+			edge);
+		runOnUiThread(() -> webView.evaluateJavascript(js, null));
+	}
+
+	@Override
+	public void onStart() {
+		super.onStart();
+		if (!predictiveBackRegistered) {
+			// Register in onStart so this sits above Capacitor's App plugin callback
+			// (registered during bridge creation in onCreate) and receives progress.
+			getOnBackPressedDispatcher().addCallback(this, predictiveBackCallback);
+			predictiveBackRegistered = true;
+		}
+	}
 
 	@Override
 	public void onCreate(Bundle savedInstanceState) {

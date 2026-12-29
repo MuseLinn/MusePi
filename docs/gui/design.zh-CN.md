@@ -86,6 +86,10 @@ lang: zh-CN
 - **HeightMorph 铁律**：子节点直接渲染进带 ref 的外层，不包中间 div——调用方传自己的布局 class，包一层会让 grid 只剩一个子节点。morph 由共享 JS 弹簧（`client-core/lib/spring-motion`）驱动，不用 CSS transition：贝塞尔只是时间的函数，无法同时表达过冲与落定。过冲随高度差缩小，以像素封顶（2–12px）。弹簧收敛即释放 pin，不等硬上限。飞行途中内容到达或变高/变矮时，弹簧双向重定目标（重新锚定保持当前高度），框永远不会停在过期高度上再于释放瞬间跳变。
 - **禁止**用 `grid-template-rows: 0fr↔1fr` 折叠（单向动画，见 `useCollapse`）；分区切换是定高容器且页面保活——访问过的分区保持挂载（隐藏 + inert），切换只是瞬间显隐，不淡入、不重挂。**凭据表单这类关闭须销毁的内容改用 `HeightMorph`（key 收敛 `null`）。**- **时长**：高度/morph 240ms `cubic-bezier(0.22,1,0.36,1)`；淡入 160ms ease；KITT 1.7s 同曲线；控件状态 120–140ms `ease`。应用点：条件项、模型 tab、网格、分区切换。
 
+### 统一动效方案（Motion scheme）
+
+7 个弹簧 token（`spatial*` / `effects*`）、`bun run gen:motion-tokens`、`check-motion-tokens` 校验与 `--spring-snappy` 别名归属 [`packages/client/motion/README.zh-CN.md`](../../packages/client/motion/README.zh-CN.md)。
+
 ### 头像岛实时活动与 DM 胶囊动效
 
 - **同一常驻表面，弹簧驱动宽度**：头像岛宽度随状态文案、通知以及药丸 ↔ DM/群聊胶囊切换，经 `useMorphWidth` 由共享 JS 弹簧（`client-core/lib/spring-motion`）驱动，并在飞行途中保留实时宽度与速度以平滑重定目标；它不再覆盖岛体自身的 CSS transition。在 View Transition 手势（`gui-vt-bot-marker`）期间，目标胶囊保持自然几何，避免快照被钉在旧药丸宽度上。

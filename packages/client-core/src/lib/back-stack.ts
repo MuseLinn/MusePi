@@ -25,12 +25,20 @@
 
 import { useEffect, useRef } from "react";
 
+export interface BackProgress {
+	phase: "start" | "progress" | "cancel";
+	progress: number;
+	edge: "left" | "right";
+}
+
 type BackHandler = () => boolean;
+type BackProgressHandler = (event: BackProgress) => void;
 
 interface BackLayer {
 	id: number;
 	priority: number;
 	handler: BackHandler;
+	onProgress?: BackProgressHandler;
 }
 
 const layers: BackLayer[] = [];
@@ -51,8 +59,12 @@ function notifyDepth(): void {
  * (consumed) stops the iteration. When `dispatchBack()` returns `false`,
  * the shell falls through to `history.back()` or `exitApp()`.
  */
-export function registerBackLayer(priority: number, handler: BackHandler): () => void {
-	const layer: BackLayer = { id: nextId++, priority, handler };
+export function registerBackLayer(
+	priority: number,
+	handler: BackHandler,
+	onProgress?: BackProgressHandler,
+): () => void {
+	const layer: BackLayer = { id: nextId++, priority, handler, onProgress };
 	layers.push(layer);
 	notifyDepth();
 	return () => {
@@ -85,14 +97,29 @@ export function subscribeBackLayers(listener: (depth: number) => void): () => vo
 	};
 }
 
+function sortedLayers(): BackLayer[] {
+	// Sort by priority descending; stable within same priority (earlier id first).
+	return [...layers].sort((a, b) => b.priority - a.priority || a.id - b.id);
+}
+
 /** Consume the back press: try handlers from highest priority down. */
 export function dispatchBack(): boolean {
-	// Sort by priority descending; stable within same priority (earlier id first).
-	const sorted = [...layers].sort((a, b) => b.priority - a.priority || a.id - b.id);
-	for (const layer of sorted) {
+	for (const layer of sortedLayers()) {
 		if (layer.handler()) return true;
 	}
 	return false;
+}
+
+/**
+ * Deliver predictive-back gesture progress strictly to the topmost layer.
+ * Returns `true` if that topmost layer has an `onProgress` callback; never
+ * falls through to lower layers.
+ */
+export function dispatchBackProgress(event: BackProgress): boolean {
+	const top = sortedLayers()[0];
+	if (!top?.onProgress) return false;
+	top.onProgress(event);
+	return true;
 }
 
 /** Reset all registered layers. Used in tests between test cases. */
@@ -104,14 +131,27 @@ export function resetBackLayers(): void {
 
 /**
  * React hook: registers a back-layer handler while `active` is true.
- * The handler is kept in a ref so it always reads the latest closure
+ * Both handlers are kept in refs so they always read the latest closure
  * without re-registering on every render.
  */
-export function useBackLayer(priority: number, active: boolean, handler: BackHandler): void {
+export function useBackLayer(
+	priority: number,
+	active: boolean,
+	handler: BackHandler,
+	onProgress?: BackProgressHandler,
+): void {
 	const ref = useRef(handler);
 	ref.current = handler;
+	const progressRef = useRef(onProgress);
+	progressRef.current = onProgress;
 	useEffect(() => {
 		if (!active) return;
-		return registerBackLayer(priority, () => ref.current());
+		return registerBackLayer(
+			priority,
+			() => ref.current(),
+			event => {
+				progressRef.current?.(event);
+			},
+		);
 	}, [priority, active]);
 }

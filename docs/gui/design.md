@@ -86,6 +86,10 @@ English | [中文](design.zh-CN.md)
 - **Forbidden**: collapsing via `grid-template-rows: 0fr↔1fr` (Chromium's one-way animation behavior, documented in `useCollapse`). Settings-section switching is a fixed-height scroll container with keep-alive pages: visited sections stay mounted (hidden + inert) and switching is an instant display toggle — no fade, no remount. (The former HeightMorph fade over an unmount/remount + async module reload read as a flicker on every navigation.)
 - **Timing**: height/morph 240ms `cubic-bezier(0.22,1,0.36,1)`; fades 160ms ease; KITT sweep 1.7s with the same easing, alternate; control states 120–140ms `ease`. Application sites: settings conditional items, model tabs, provider-grid items, settings section switching.
 
+### Motion scheme
+
+The 7-token spring table (`spatial*` / `effects*`), `bun run gen:motion-tokens`, the `check-motion-tokens` gate, and the `--spring-snappy` alias live in [`packages/client/motion/README.md`](../../packages/client/motion/README.md).
+
 ### Agent island live activity and DM capsule motion
 
 - **One persistent surface, spring-driven width**: the island body's width follows status text, notices, and the pill ↔ DM/room capsule swap through `useMorphWidth`, driven by the shared JS spring (`client-core/lib/spring-motion`) with live width and velocity preserved across mid-flight retargets; it never overwrites the body's CSS transitions. During a View Transition gesture (`gui-vt-bot-marker`) the incoming capsule keeps its natural geometry so the snapshot is not pinned to the old pill width.
