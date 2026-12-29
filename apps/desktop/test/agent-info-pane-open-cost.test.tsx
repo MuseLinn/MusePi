@@ -36,7 +36,13 @@ const models = Array.from({ length: CATALOG_SIZE }, (_, i) => ({
 	reasoning: true,
 }));
 
-function makeRpc(options: { failCatalog?: { current: boolean }; catalogDelayMs?: number } = {}) {
+function makeRpc(
+	options: {
+		failCatalog?: { current: boolean };
+		catalogDelayMs?: number;
+		catalogGate?: { current: Promise<void> | null };
+	} = {},
+) {
 	const calls: string[] = [];
 	const rpc = {
 		request: async (method: string) => {
@@ -53,9 +59,10 @@ function makeRpc(options: { failCatalog?: { current: boolean }; catalogDelayMs?:
 			if (method === "session.contextUsage")
 				return { model: "prov/m1", tokens: 1000, contextWindow: 10_000, percent: 10, usage: { cost: 0.25 } };
 			if (method === "models.list") {
-				// A delayed answer is what makes the SEED's first frame
+				// A delayed/gated answer is what makes the SEED's first frame
 				// observable: an instant rejection lands before the frame the
 				// disclosure opens on, so a poisoned cache would look clean.
+				if (options.catalogGate?.current) await options.catalogGate.current;
 				if (options.catalogDelayMs) await new Promise(resolve => setTimeout(resolve, options.catalogDelayMs));
 				if (options.failCatalog?.current) throw new Error("daemon unreachable");
 				return models;
@@ -269,19 +276,26 @@ describe("agent tab open cost", () => {
 		// selectable with no error state.
 		failing.current = true;
 		hostRpc.calls.length = 0;
-		hostRpc.options.catalogDelayMs = 30;
+		const catalogGate: { current: Promise<void> | null } = { current: null };
+		hostRpc.options.catalogGate = catalogGate;
+		let release2!: () => void;
+		catalogGate.current = new Promise<void>(resolve => {
+			release2 = resolve;
+		});
 		const reopened = mountFirstFrame(hostRpc.rpc);
 		await settle();
 		await act(async () => {
 			reopened.querySelector<HTMLButtonElement>(".gui-agent-model-card")!.click();
-			await new Promise(resolve => setTimeout(resolve, 5));
+			await new Promise(resolve => setTimeout(resolve, 0));
 		});
 		expect(hostRpc.calls).toContain("models.list");
 		// The seed painted on the open frame (the cache doing its job)…
 		expect(reopened.querySelectorAll(".gui-model-opt").length).toBe(INITIAL_ROWS);
 		// …and the rejection cleared it.
 		await act(async () => {
-			await new Promise(resolve => setTimeout(resolve, 60));
+			release2();
+			await Promise.resolve();
+			await new Promise(resolve => setTimeout(resolve, 0));
 		});
 		expect(reopened.querySelectorAll(".gui-model-opt").length).toBe(0);
 
@@ -292,9 +306,13 @@ describe("agent tab open cost", () => {
 		// seed on re-read and hide the leak.
 		for (const root of roots) await act(async () => root.unmount());
 		roots.clear();
+		let release3!: () => void;
+		catalogGate.current = new Promise<void>(resolve => {
+			release3 = resolve;
+		});
 		const again = mountFirstFrame(hostRpc.rpc);
 		await settle();
-		// Open and read the frame BEFORE the (delayed) rejecting read settles. With
+		// Open and read the frame BEFORE the (gated) rejecting read settles. With
 		// the cache entry deleted there is no seed to paint; if the delete were
 		// missing, the poisoned snapshot would be on screen right here.
 		await act(async () => {
@@ -304,7 +322,9 @@ describe("agent tab open cost", () => {
 		expect(again.querySelectorAll(".gui-model-opt").length).toBe(0);
 		// And it stays empty once the rejection lands.
 		await act(async () => {
-			await new Promise(resolve => setTimeout(resolve, 60));
+			release3();
+			await Promise.resolve();
+			await new Promise(resolve => setTimeout(resolve, 0));
 		});
 		expect(again.querySelectorAll(".gui-model-opt").length).toBe(0);
 	});
