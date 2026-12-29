@@ -3877,11 +3877,15 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	}, []);
 	useEffect(() => {
 		const keys = new Set(renderRows.map(row => row.key));
-		const sessionChanged = knownSessionRef.current !== sessionKey;
-		const previous = sessionChanged ? null : knownRowKeysRef.current;
+		const prevSession = knownSessionRef.current;
+		const sessionChanged = prevSession !== sessionKey;
+		const promotedProvisional = Boolean(
+			prevSession?.startsWith("pending:") && sessionKey && !sessionKey.startsWith("pending:"),
+		);
+		const previous = sessionChanged && !promotedProvisional ? null : knownRowKeysRef.current;
 		knownSessionRef.current = sessionKey;
 		knownRowKeysRef.current = keys;
-		if (sessionChanged) {
+		if (sessionChanged && !promotedProvisional) {
 			if (flightRetryRafRef.current) {
 				cancelAnimationFrame(flightRetryRafRef.current);
 				flightRetryRafRef.current = 0;
@@ -3891,8 +3895,8 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		}
 		if (previous === null) {
 			// Welcome -> newly created session: fly the hero prompt straight into
-			// the opening user bubble when the fresh session holds <= 2 rows.
-			if (sessionChanged && renderRows.length > 0 && renderRows.length <= 2 && hasPendingSendFlight(sessionKey)) {
+			// the opening user bubble on fresh mount (<= 2 rows).
+			if (renderRows.length > 0 && renderRows.length <= 2 && hasPendingSendFlight(sessionKey)) {
 				pendingFlightRef.current = { sessionKey, keys: [], welcomeInit: true };
 			}
 			return;

@@ -774,4 +774,128 @@ describe("ChatView withdraw", () => {
 		expect(row!.querySelector(`button[aria-label="${t("settings.editResend")}"]`) === null).toBe(true);
 		expect(row!.querySelector(`button[aria-label="${t("general.forkSessionMessage")}"]`) === null).toBe(true);
 	}, 20000);
+
+	it("optimistically drops the turn and hides SessionTreeNav before session.branchAt resolves", async () => {
+		let releaseBranch!: (value: {
+			ok: boolean;
+			leafId: string | null;
+			path: string[];
+			pathEntries: SessionEntry[];
+		}) => void;
+		let branchCalls = 0;
+		const rpc = {
+			request: async (method: string) => {
+				if (method.startsWith("models.list")) return [];
+				if (method === "git.branches") return { error: "not a repository" };
+				if (method === "session.turns") return { turns: [] };
+				if (method === "session.branchAt") {
+					branchCalls += 1;
+					return await new Promise(resolve => {
+						releaseBranch = resolve;
+					});
+				}
+				return {};
+			},
+			addEventListener: () => () => {},
+		} as unknown as RpcClient;
+		const store = new GuiSessionStore("withdraw-optimistic", { entries: TURNS, cursor: 0 }, "C:/workspace");
+		stores.add(store);
+		const host = await mount(rpc, store);
+
+		await act(async () => withdrawButton(host, "u2").click());
+		await act(async () => Bun.sleep(90));
+		await act(async () => document.querySelector<HTMLElement>(".gui-dialog--confirm .gui-btn-primary")!.click());
+		// Wait past PromptProvider's 180ms close animation while session.branchAt remains unresolved.
+		await act(async () => Bun.sleep(240));
+
+		expect(branchCalls).toBe(1);
+		expect(transcriptText(host)).toContain("first question");
+		expect(transcriptText(host)).not.toContain("second question");
+		expect(transcriptText(host)).not.toContain("second answer");
+		expect(dockOffered(host)).toBe(true);
+		expect(host.querySelector('[data-testid="session-tree-nav"]')).toBeNull();
+
+		await act(async () => {
+			releaseBranch({ ok: true, leafId: "a1", path: ["u1", "a1"], pathEntries: TURNS.slice(0, 2) });
+			await Bun.sleep(60);
+		});
+		expect(dockOffered(host)).toBe(true);
+		expect(host.querySelector('[data-testid="session-tree-nav"]')).toBeNull();
+	}, 20000);
+
+	it("keeps the active branch after revert + send + trailing parentless thinking_level_change", async () => {
+		const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
+		const rpc = fakeRpc(calls, () => ({ leafId: "a1", path: ["u1", "a1"], pathEntries: TURNS.slice(0, 2) }));
+		const store = new GuiSessionStore("withdraw-tail-tlc", { entries: TURNS, cursor: 0 }, "C:/workspace");
+		stores.add(store);
+		const sent: string[] = [];
+		const host = await mount(rpc, store, (text: string) => sent.push(text));
+
+		await act(async () => withdrawButton(host, "u2").click());
+		await act(async () => Bun.sleep(90));
+		await act(async () => document.querySelector<HTMLElement>(".gui-dialog--confirm .gui-btn-primary")!.click());
+		await act(async () => Bun.sleep(240));
+
+		// Send through the real composer path so `sendAndCloseJump` clears the
+		// revert pin, then append daemon reply + trailing parentless bookkeeping.
+		const editor = host.querySelector<HTMLElement>("[data-composer-input] .cm-content")!;
+		const view = EditorView.findFromDOM(editor)!;
+		await act(async () => {
+			view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: "new branch prompt" } });
+		});
+		await act(async () => {
+			view.focus();
+			const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+			Object.defineProperty(event, "keyCode", { value: 13 });
+			editor.dispatchEvent(event);
+		});
+		await act(async () => Bun.sleep(240));
+		expect(sent).toEqual(["new branch prompt"]);
+
+		await act(async () => {
+			store.apply({
+				kind: "event",
+				seq: 1,
+				payload: {
+					type: "message_start",
+					message: {
+						role: "user",
+						timestamp: T0 + 4000,
+						parentId: "a1",
+						content: [{ type: "text", text: "new branch prompt" }],
+					},
+				},
+			} as never);
+			store.apply({
+				kind: "event",
+				seq: 2,
+				payload: {
+					type: "message_start",
+					message: {
+						role: "assistant",
+						timestamp: T0 + 5000,
+						parentId: `user:${T0 + 4000}`,
+						stopReason: "stop",
+						content: [{ type: "text", text: "new branch reply" }],
+					},
+				},
+			} as never);
+			store.apply({
+				kind: "event",
+				seq: 3,
+				payload: {
+					type: "thinking_level_changed",
+					thinkingLevel: "high",
+				},
+			} as never);
+			await Bun.sleep(120);
+		});
+
+		const transcript = host.querySelector(".gui-transcript")!;
+		expect(transcript.textContent).toContain("new branch prompt");
+		expect(transcript.textContent).toContain("new branch reply");
+		// Reverted sibling rows stay off the active path (branch divider chip may still name "second question").
+		expect(transcript.querySelector('[data-entry-id="u2"]')).toBeNull();
+		expect(transcript.querySelector('[data-entry-id="a2"]')).toBeNull();
+	}, 20000);
 });

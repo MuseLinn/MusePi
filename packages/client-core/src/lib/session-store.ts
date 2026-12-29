@@ -182,6 +182,10 @@ export interface SessionGapHooks {
 	 *  face the sender instead of filing the note under the app. Resolved per
 	 *  dispatch, never cached — a rename lands with the next session poll. */
 	notifySender?: () => { member: string; memberLabel?: string } | undefined;
+	/** Stable React mount identity carried across provisional (`pending:*`) →
+	 *  authoritative `sessionId` promotion so `<Transcript>` never remounts
+	 *  mid-flight. Defaults to `sessionId`. */
+	mountKey?: string;
 }
 
 /** One approval's centre identity: its session and request, nothing else.
@@ -274,8 +278,11 @@ export function clearRoundDurations(sessionId: string): void {
 
 export class GuiSessionStore {
 	readonly #sessionId: string;
+	/** Stable mount key preserved when promoting a provisional store to a real session id. */
+	readonly mountKey: string;
 	readonly #cwd: string;
 	readonly #hooks: SessionGapHooks;
+	#pendingBranchOp: Promise<unknown> | null = null;
 	#view: MaterializedView;
 	#streaming = false;
 	#activeTools = new Map<string, ActiveTool>();
@@ -387,6 +394,7 @@ export class GuiSessionStore {
 		hooks: SessionGapHooks = {},
 	) {
 		this.#sessionId = sessionId;
+		this.mountKey = hooks.mountKey ?? sessionId;
 		// The daemon's snapshot carries the session cwd in `state`; the separate
 		// argument is the host's own resolution (welcome scene / provider cwd).
 		// Either source may be absent, so take the first non-empty one: an empty
@@ -919,6 +927,24 @@ export class GuiSessionStore {
 		this.#emit();
 	}
 
+	/** Track an optimistic in-flight branch RPC so immediate sends wait for the
+	 *  daemon leaf move before dispatching `session.send`. */
+	trackBranchOp<T>(op: Promise<T>): Promise<T> {
+		const tracked = op.catch(() => {});
+		this.#pendingBranchOp = tracked;
+		void tracked.finally(() => {
+			if (this.#pendingBranchOp === tracked) this.#pendingBranchOp = null;
+		});
+		return op;
+	}
+
+	/** Await any in-flight optimistic branch RPC without propagating its error. */
+	async waitPendingBranchOp(): Promise<void> {
+		const pending = this.#pendingBranchOp;
+		if (!pending) return;
+		await pending.catch(() => {});
+	}
+
 	/**
 	 * 乐观回显:发送后立即把用户消息插入本地视图,不等 daemon 事件流
 	 * 回推(TUI startPendingSubmission parity)。daemon 的 user
@@ -932,6 +958,7 @@ export class GuiSessionStore {
 		parentId?: string | null,
 		requestIdentity?: string,
 	): void {
+		if (requestIdentity && this.#optimisticUser?.requestIdentity === requestIdentity) return;
 		this.#optimisticUser = { text, images, displayContext, parentId, requestIdentity };
 		this.#optimisticSeq += 1;
 		this.#snapshot = this.#buildSnapshot();
@@ -985,12 +1012,17 @@ export class GuiSessionStore {
 	/** Carry an unclaimed optimistic user bubble across a same-session store
 	 *  replacement (e.g. gap resync / reconnect while `session.send` is still
 	 *  in flight), unless the fresh snapshot already contains that message. */
-	carryOptimisticFrom(previous: GuiSessionStore | null | undefined): void {
-		if (!previous || previous === this || previous.#sessionId !== this.#sessionId) return;
+	carryOptimisticFrom(
+		previous: GuiSessionStore | null | undefined,
+		options?: { allowSessionIdChange?: boolean },
+	): void {
+		if (!previous || previous === this) return;
+		if (!options?.allowSessionIdChange && previous.#sessionId !== this.#sessionId) return;
 		const pending = previous.#optimisticUser;
 		if (!pending || this.#optimisticUser) return;
 		if (this.#viewContainsOptimistic(pending)) return;
 		this.#optimisticUser = { ...pending };
+		if (options?.allowSessionIdChange && previous.#working) this.#working = true;
 		this.#optimisticSeq += 1;
 		this.#snapshot = this.#buildSnapshot();
 		this.#emit();

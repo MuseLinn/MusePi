@@ -35,6 +35,26 @@ function isRootUserMessage(entry: { id?: unknown; type?: string; message?: { rol
 	);
 }
 
+/**
+ * Pick the active branch tip when no explicit leaf pin is active.
+ *
+ * Skips trailing parentless non-message bookkeeping entries (such as
+ * `thinking_level_change`, `model_change`, `ttsr`, or `retry-failure`) so a
+ * live setting tweak or terminal retry card behind a branched session cannot
+ * hijack the leaf and make `walkLeafPath` drop `complete` to `false`.
+ */
+export function resolveEffectiveLeaf<T>(entries: readonly T[], currentLeafKey: string | "root" | null): string | null {
+	if (currentLeafKey === "root") return null;
+	if (currentLeafKey !== null) return currentLeafKey;
+	for (let i = entries.length - 1; i >= 0; i -= 1) {
+		const entry = entries[i] as { id?: unknown; type?: unknown; parentId?: unknown } | null | undefined;
+		if (!entry || typeof entry.id !== "string") continue;
+		if (entry.type === "message" || typeof entry.parentId === "string") return entry.id;
+	}
+	const last = entries[entries.length - 1] as { id?: unknown } | null | undefined;
+	return typeof last?.id === "string" ? last.id : null;
+}
+
 export function walkLeafPath<T>(entries: readonly T[], leafId: string | null): LeafWalk {
 	const byId = new Map<string, LeafWalkNode>();
 	const byKey = new Map<string, { id?: unknown; parentId?: unknown; type?: string; message?: { role?: string } }>();
@@ -76,10 +96,20 @@ export function walkLeafPath<T>(entries: readonly T[], leafId: string | null): L
 		const parent = entry?.parentId;
 		if (typeof parent !== "string") {
 			// parentless:真根 = 头部 root 级连续段,或会话真根已在窗内且拓扑有
-			// 父链时的 root-level user 消息(撤回第 1 轮后重发);中段 parentless
-			// 的 assistant/toolResult/custom_message 或未绑定父节点的乐观回显
-			// 仍判链断。
-			complete = rootRunIds.has(cursor) || (hasAnyParentLink && rootRunIds.size > 0 && isRootUserMessage(entry));
+			// 父链时的 root-level user 消息(撤回第 1 轮后重发);撤回至根后立刻
+			// 发出的乐观回显(parentId: null 且本身就是叶)同样按合法根兄弟处理,
+			// 避免刚发出的那一帧闪烁回被撤回的整条旧分支。中段 parentless 的
+			// assistant/toolResult/custom_message 仍判链断。
+			const isOptimisticRootSend =
+				cursor === leafId &&
+				path.length === 1 &&
+				entry?.type === "message" &&
+				entry.message?.role === "user" &&
+				typeof entry.id === "string" &&
+				entry.id.startsWith("user:optimistic-");
+			complete =
+				rootRunIds.has(cursor) ||
+				(hasAnyParentLink && rootRunIds.size > 0 && (isRootUserMessage(entry) || isOptimisticRootSend));
 			break;
 		}
 		if (!byKey.has(parent)) break; // next hop is missing → chain cut

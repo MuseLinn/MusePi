@@ -10240,18 +10240,23 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	color: var(--color-text-faint);
 }
 
-/* Reverted-message dock (openchamber RevertedMessageDock parity): a floating
- * card above the composer — NOT inline in the transcript, so it never scrolls
- * away. Collapsed to a header row by default; expand shows 恢复/重发/丢弃. */
+/* Reverted-message strip (OpenChamber RevertedMessagesStrip parity): a single
+ * calm line floating cleanly above the composer (and clearing any composer
+ * pet stage). No loud warning box or heavy drop shadow. */
 .gui-revert-dock {
 	display: flex;
 	flex-direction: column;
 	overflow: hidden;
 	margin-bottom: 8px;
-	border-radius: var(--radius-xl);
-	border: 1px solid color-mix(in oklab, var(--color-warning) 30%, transparent);
-	background: color-mix(in oklab, var(--color-warning) 8%, var(--color-surface));
-	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+	border-radius: var(--radius-lg);
+	border: 1px solid var(--border);
+	background: color-mix(in oklab, var(--bg-raised, var(--color-surface)) 92%, transparent);
+	box-shadow: 0 2px 8px color-mix(in oklab, #000000 8%, transparent);
+}
+
+.gui-composer-wrap:has(.gui-pet-stage, .gui-composer-pet) .gui-revert-dock,
+.gui-composer-wrap:has(.gui-pet-stage, .gui-composer-pet) .tr-tree-nav {
+	margin-bottom: 44px;
 }
 
 /* 顾问 transcript 只读条：输入区替换为说明条（液态玻璃，居中，不可交互）。 */
@@ -10307,14 +10312,51 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 }
 
 .gui-revert-dock-toggle:hover {
-	background: color-mix(in oklab, var(--color-warning) 14%, transparent);
+	background: color-mix(in oklab, var(--fg, var(--color-text)) 6%, transparent);
 }
 
 .gui-revert-dock-actions {
 	display: flex;
 	align-items: center;
-	gap: 2px;
+	gap: 4px;
 	flex: none;
+}
+
+.gui-revert-dock-restore {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 24px;
+	padding: 0 8px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: color-mix(in oklab, var(--accent, var(--color-accent)) 88%, var(--fg, var(--color-text)));
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	cursor: pointer;
+	white-space: nowrap;
+	transition: background 120ms ease, color 120ms ease;
+}
+
+.gui-revert-dock-restore:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--accent, var(--color-accent)) 12%, transparent);
+	color: var(--accent, var(--color-accent));
+}
+
+.gui-revert-dock-restore:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.gui-revert-dock-sync {
+	width: 6px;
+	height: 6px;
+	flex-shrink: 0;
+	border-radius: var(--radius-full);
+	background: var(--accent, var(--color-accent));
+	opacity: 0.72;
 }
 
 .gui-revert-dock-title {

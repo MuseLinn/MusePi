@@ -178,7 +178,7 @@ import { PromptProvider, useConfirm } from "@musepi/client-core/src/lib/prompt-d
 import { buildCandidateUrls, buildWsUrl, newHostId, type RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
 import { scheduledRunNote } from "@musepi/client-core/src/lib/scheduled-note";
 import { captureSelectionContext, captureSelectionText } from "@musepi/client-core/src/lib/selection-capture";
-import { guiClientId, sendRequestIdentity } from "@musepi/client-core/src/lib/send-identity";
+import { createSendCorrelation, guiClientId, sendRequestIdentity } from "@musepi/client-core/src/lib/send-identity";
 import { buildSessionMarkdown, markdownFileName } from "@musepi/client-core/src/lib/session-markdown";
 import {
 	type CompanionBubbleKind,
@@ -7815,6 +7815,8 @@ function AppInner(): ReactNode {
 			targetHostId?: string;
 			/** Immediate sidebar label before the remote host refreshes titles. */
 			optimisticLabel?: string;
+			/** Skip cold openSession (used by provisional welcome launch fast path). */
+			skipOpen?: boolean;
 		}): Promise<string | null> => {
 			const client = opts?.targetRpc ?? rpcRef.current;
 			if (!client) {
@@ -7922,11 +7924,11 @@ function AppInner(): ReactNode {
 							});
 						});
 					}
-					await openSession(res.sessionId);
+					if (!opts?.skipOpen) await openSession(res.sessionId);
 					void refreshSecondaryHostRef.current(remoteHostId);
 				} else {
 					void refreshSessions(client);
-					await openSession(res.sessionId);
+					if (!opts?.skipOpen) await openSession(res.sessionId);
 				}
 				return res.sessionId;
 			} catch (err) {
@@ -8254,6 +8256,9 @@ function AppInner(): ReactNode {
 			if (store && store.sessionId === id && !deliverAs) {
 				store.optimisticEcho(text, images, resolvedDisplayContext, parentId, requestIdentity);
 			}
+			// Wait for any optimistic branchAt/regenerateAt move before hitting session.send
+			// so the daemon appends the new user message under the reverted parent.
+			await store?.waitPendingBranchOp();
 			try {
 				// Refresh the tree/metadata right after the daemon ACCEPTS the
 				// message — a first message creates the session, and the sidebar
@@ -8297,6 +8302,10 @@ function AppInner(): ReactNode {
 
 	const stop = useCallback(async (): Promise<void> => {
 		const id = selectedId;
+		if (id?.startsWith("pending:")) {
+			startNewTask();
+			return;
+		}
 		const client = sessionRpcFor(id);
 		if (!client || !id) return;
 		sfxFor("stop");
@@ -8609,12 +8618,50 @@ function AppInner(): ReactNode {
 				setPendingTargetHostId(null);
 			}
 			const client = targetRpcOverride ?? rpcRef.current;
-			// The prompt is committed the moment the user hits send — leave
-			// the welcome surface before the create RPC (1–7s) instead of
-			// after openSession resolves, so the session UI is what the
-			// user sees while the daemon spins up. Same-target call is a
-			// no-op that clears stale leave state; the sessionLoading
-			// skeleton still arms inside openSession.
+			// Instant provisional launch (OpenCode parity): for normal prompts on
+			// the current host, mount a provisional session store synchronously at
+			// t = 0ms so Welcome → Chat switches immediately with the 340ms composer
+			// FLIP and first-message spring flight before `session.create` resolves.
+			const canProvisionalLaunch =
+				!isSlash && !isBang && !guidedMatch && !opts?.guidedGoal && Boolean(client) && !targetRpcOverride;
+			const pendingSessionId = canProvisionalLaunch ? `pending:${crypto.randomUUID()}` : null;
+			const sendCorrelation = canProvisionalLaunch ? createSendCorrelation(guiClientId()) : undefined;
+			let provisionalStore: GuiSessionStore | null = null;
+			const rollbackProvisional = (): void => {
+				if (!provisionalStore || !pendingSessionId) return;
+				if (selectedIdRef.current === pendingSessionId && storeRef.current === provisionalStore) {
+					provisionalStore.dispose();
+					storeRef.current = null;
+					setStore(null);
+					setSelectedId(null);
+					selectedIdRef.current = null;
+				}
+			};
+			if (canProvisionalLaunch && pendingSessionId && sendCorrelation) {
+				const requestIdentity = sendRequestIdentity(sendCorrelation);
+				const resolvedDisplayContext = withClientSurfaceContext(opts?.displayContext, detectClientSurface());
+				provisionalStore = new GuiSessionStore(
+					pendingSessionId,
+					{
+						entries: [],
+						cursor: 0,
+						state: {
+							isStreaming: true,
+							queuedMessageCount: 0,
+							cwd: sessionCwd ?? "",
+							participants: [],
+						},
+					},
+					sessionCwd ?? "",
+					{},
+				);
+				provisionalStore.optimisticEcho(text, opts?.images, resolvedDisplayContext, null, requestIdentity);
+				setPresetModelId(opts?.modelId ?? defaultModelId);
+				storeRef.current = provisionalStore;
+				setStore(provisionalStore);
+				setSelectedId(pendingSessionId);
+				selectedIdRef.current = pendingSessionId;
+			}
 			viewSwapRef.current("chat");
 			const id = await createSession({
 				thinkingLevel: opts?.thinkingLevel ?? undefined,
@@ -8628,10 +8675,106 @@ function AppInner(): ReactNode {
 				goalMode: opts?.goalMode === true && !isSlash && !isBang ? text : null,
 				...(opts?.prewalk !== undefined ? { prewalk: opts.prewalk } : {}),
 				optimisticLabel: text.trim().slice(0, 60),
+				...(canProvisionalLaunch ? { skipOpen: true } : {}),
 				...(targetRpcOverride ? { targetRpc: targetRpcOverride, targetHostId: targetHostOverride } : {}),
 			});
-			if (!id) return;
+			if (!id) {
+				rollbackProvisional();
+				return;
+			}
 			if (targetHostOverride) setPendingTargetHostId(null);
+			if (canProvisionalLaunch && provisionalStore && pendingSessionId && client) {
+				const prompt = await uploadFirstMessageFiles(text, opts?.files, sessionCwd ?? null, client);
+				if (prompt === null) {
+					rollbackProvisional();
+					return;
+				}
+				const stillViewingPending =
+					selectedIdRef.current === pendingSessionId && storeRef.current === provisionalStore;
+				if (stillViewingPending) {
+					const realStore = new GuiSessionStore(
+						id,
+						{
+							entries: [],
+							cursor: 0,
+							state: {
+								isStreaming: true,
+								queuedMessageCount: 0,
+								cwd: sessionCwd ?? "",
+								participants: [],
+							},
+						},
+						sessionCwd ?? "",
+						{
+							mountKey: provisionalStore.mountKey,
+							notifySender: () => {
+								const role = sessionMetaRef.current.get(id)?.agentRole;
+								if (!role?.ownerId || (role.id !== "bot" && role.id !== "group")) return undefined;
+								return {
+									member: role.ownerId,
+									...(role.name?.trim() ? { memberLabel: role.name.trim() } : {}),
+								};
+							},
+							onGapDetected: async (afterSeq: number) => {
+								const r = await client.request<{ ok?: boolean; resyncRequired?: boolean }>("session.catchup", {
+									sessionId: id,
+									afterSeq,
+								});
+								return { resyncRequired: r?.resyncRequired === true };
+							},
+							onResyncRequired: () => {
+								restoreSessionRef.current(id);
+							},
+							onLeafMoved: async () => {
+								try {
+									const res = await client.request<{
+										snapshot: {
+											entries: unknown[];
+											state?: unknown;
+											cursor: number;
+											roundDurations?: [number, number][];
+											tail?: { hasMore: boolean; beforeId: string | null };
+										};
+									}>("session.resume", { sessionId: id });
+									storeRef.current?.reloadFromSnapshot(
+										{
+											entries: res.snapshot.entries as never,
+											state: res.snapshot.state as never,
+											cursor: res.snapshot.cursor,
+											roundDurations: res.snapshot.roundDurations,
+											tail: res.snapshot.tail,
+										},
+										{ allowStaleCursor: true },
+									);
+								} catch {
+									// History session gone / daemon restarting / older daemon
+								}
+							},
+						},
+					);
+					realStore.carryOptimisticFrom(provisionalStore, { allowSessionIdChange: true });
+					storeRef.current = realStore;
+					setStore(realStore);
+					setSelectedId(id);
+					selectedIdRef.current = id;
+					provisionalStore.dispose();
+					void refreshSessions(client);
+					await client
+						.request("session.resume", { sessionId: id })
+						.catch(() => client.request("session.subscribe", { sessionId: id }).catch(() => {}));
+				}
+				await sendPrompt(
+					prompt,
+					opts?.images,
+					id,
+					undefined,
+					opts?.displayContext,
+					opts?.videos,
+					null,
+					sendCorrelation,
+				);
+				return;
+			}
 			if (isBang) {
 				// "!cmd" / "!!cmd" (TUI parity): run the shell command on the
 				// fresh session; the daemon appends the result to its

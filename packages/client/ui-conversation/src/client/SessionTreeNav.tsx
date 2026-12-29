@@ -17,6 +17,15 @@ export interface BreadcrumbSegment {
 	kind: "user" | "assistant" | "toolResult";
 }
 
+/** Strip raw inline markdown delimiters from tree/fork labels so chrome stays crisp. */
+function cleanLabel(raw: string): string {
+	return raw
+		.replace(/^\s*(?:#{1,6}|>+)\s+/gm, "")
+		.replace(/\*\*|__|~~|`/g, "")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
 export function SessionTreeNav({
 	segments,
 	activeLeafIsHistorical,
@@ -32,8 +41,9 @@ export function SessionTreeNav({
 	onJump(entryId: string): void;
 }): ReactNode {
 	if (segments.length === 0) return null;
-	// Cap the breadcrumb at 5 segments with an ellipsis (deep chains).
-	const capped = segments.length > 5 ? segments.slice(-5) : segments;
+	// Cap the breadcrumb at 3 segments with an ellipsis so it stays calm and readable.
+	const capped = segments.length > 3 ? segments.slice(-3) : segments;
+	const cleanActiveLabel = cleanLabel(activeLeafLabel);
 	return (
 		<div className="tr-tree-nav" data-testid="session-tree-nav">
 			{activeLeafIsHistorical && (
@@ -41,30 +51,33 @@ export function SessionTreeNav({
 					<GitFork size={12} />
 					<span>
 						{t("transcript.willForkNewBranchWithLabel", {
-							label: activeLeafLabel || t("transcript.thisNode"),
+							label: cleanActiveLabel || t("transcript.thisNode"),
 						})}
 					</span>
 				</div>
 			)}
 			<div className="tr-tree-nav-breadcrumb" aria-label={t("transcript.sessionPath")}>
-				{segments.length > 5 && (
+				{segments.length > 3 && (
 					<span className="tr-tree-nav-more" aria-hidden>
 						…
 					</span>
 				)}
-				{capped.map((seg, i) => (
-					<span key={seg.id} className="tr-tree-nav-crumb">
-						{i > 0 && <ChevronRight size={11} className="tr-tree-nav-sep" aria-hidden />}
-						<button
-							type="button"
-							className={`tr-tree-nav-seg tr-tree-nav-seg--${seg.kind}`}
-							title={seg.label}
-							onClick={() => onJump(seg.id)}
-						>
-							{seg.label || "…"}
-						</button>
-					</span>
-				))}
+				{capped.map((seg, i) => {
+					const label = cleanLabel(seg.label);
+					return (
+						<span key={seg.id} className="tr-tree-nav-crumb">
+							{i > 0 && <ChevronRight size={11} className="tr-tree-nav-sep" aria-hidden />}
+							<button
+								type="button"
+								className={`tr-tree-nav-seg tr-tree-nav-seg--${seg.kind}`}
+								title={label || seg.label}
+								onClick={() => onJump(seg.id)}
+							>
+								{label || "…"}
+							</button>
+						</span>
+					);
+				})}
 			</div>
 		</div>
 	);

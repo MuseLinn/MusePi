@@ -9,7 +9,7 @@
  *  - 真根(最老条目 parentless)链完整时 complete=true,按活跃路径过滤。
  */
 import { describe, expect, test } from "bun:test";
-import { filterVisibleEntries, walkLeafPath } from "@musepi/client-core/src/lib/leaf-walk";
+import { filterVisibleEntries, resolveEffectiveLeaf, walkLeafPath } from "@musepi/client-core/src/lib/leaf-walk";
 
 function user(id: string, parentId: string | null) {
 	return { id, type: "message", parentId, message: { role: "user", content: "q" } };
@@ -114,5 +114,51 @@ describe("filterVisibleEntries", () => {
 			pinnedToRoot: false,
 		});
 		expect(visible).toHaveLength(3);
+	});
+});
+
+describe("resolveEffectiveLeaf", () => {
+	test("ignores trailing parentless non-message bookkeeping so reverted siblings never resurrect", () => {
+		const entries = [
+			user("user:1", null),
+			assistant("assistant:1", "user:1"),
+			// Reverted sibling branch left on the tree.
+			user("user:old-2", "assistant:1"),
+			assistant("assistant:old-2", "user:old-2"),
+			// Active branch after sending post-revert.
+			user("user:new-2", "assistant:1"),
+			assistant("assistant:new-2", "user:new-2"),
+			// Trailing parentless bookkeeping emitted by thinking/model changes or retries.
+			{ id: "tlc-10", type: "thinking_level_change", parentId: null },
+			{ id: "model-11", type: "model_change", parentId: null },
+			{ id: "retry-failure", type: "custom_message", parentId: null, customType: "retry_failure" },
+		];
+		const leaf = resolveEffectiveLeaf(entries, null);
+		expect(leaf).toBe("assistant:new-2");
+		const walk = walkLeafPath(entries, leaf);
+		expect(walk.complete).toBe(true);
+		const visible = filterVisibleEntries(entries, walk, new Set(walk.path.map(n => n.id)), {
+			pinnedToRoot: false,
+		});
+		expect(visible.map(e => e.id)).not.toContain("user:old-2");
+		expect(visible.map(e => e.id)).not.toContain("assistant:old-2");
+		expect(visible.map(e => e.id)).toContain("user:new-2");
+		expect(visible.map(e => e.id)).toContain("assistant:new-2");
+	});
+
+	test("treats a root-level optimistic user echo as a complete branch leaf", () => {
+		const entries = [
+			user("user:old-1", null),
+			assistant("assistant:old-1", "user:old-1"),
+			user("user:optimistic-1", null),
+		];
+		const leaf = resolveEffectiveLeaf(entries, null);
+		expect(leaf).toBe("user:optimistic-1");
+		const walk = walkLeafPath(entries, leaf);
+		expect(walk.complete).toBe(true);
+		const visible = filterVisibleEntries(entries, walk, new Set(walk.path.map(n => n.id)), {
+			pinnedToRoot: false,
+		});
+		expect(visible.map(e => e.id)).toEqual(["user:optimistic-1"]);
 	});
 });

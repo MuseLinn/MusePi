@@ -122,7 +122,12 @@ import { HISTORY_PAGE_MESSAGES } from "@musepi/client-core/src/lib/history-batch
 import { syncImageAnnotations } from "@musepi/client-core/src/lib/image-annotations";
 import { useIslandNotice } from "@musepi/client-core/src/lib/island-notice";
 import { type JumpTarget, resolveJumpEntryId } from "@musepi/client-core/src/lib/jump-target";
-import { EMPTY_TRUSTED_WALK, filterVisibleEntries, walkLeafPath } from "@musepi/client-core/src/lib/leaf-walk";
+import {
+	EMPTY_TRUSTED_WALK,
+	filterVisibleEntries,
+	resolveEffectiveLeaf,
+	walkLeafPath,
+} from "@musepi/client-core/src/lib/leaf-walk";
 import * as managedBrowser from "@musepi/client-core/src/lib/managed-browser-host";
 import { findNotificationHistoryBySource } from "@musepi/client-core/src/lib/notification-history";
 import {
@@ -1974,12 +1979,15 @@ export function ChatView({
 	// Transcript's layout effect; this effect only pulses the switch stagger
 	// reveal, cancels in-flight animations on teardown so Blink's
 	// DocumentTimeline releases unmounted rows, and clears session-scoped UI state.
+	const storeMountKey = store?.mountKey ?? store?.sessionId ?? "";
 	useEffect(() => {
-		if (!store) return;
+		if (!storeMountKey) return;
 		const el = transcriptRef.current;
 		if (el) {
 			el.dataset.switched = "1";
 		}
+		leafOpSeqRef.current += 1;
+		treeOpInFlightRef.current = false;
 		// #12: the revert dock is session state — its undo target (fromLeafKey)
 		// belongs to the PREVIOUS session, and acting on it in the new session
 		// sends a foreign node id to session.branchAt ("branch failed"). Clear
@@ -2009,7 +2017,7 @@ export function ChatView({
 				}
 			}
 		};
-	}, [store?.sessionId, store]);
+	}, [storeMountKey]);
 	// Quote chips retain their source entry so a later card can jump back to it.
 	const [quotes, setQuotes] = useState<DisplayContext[]>([]);
 	const appendQuote = useCallback(
@@ -2768,8 +2776,12 @@ export function ChatView({
 	// single source of truth). The composer gets the message text back for
 	// editing, and the dock card above the composer shows the jump target
 	// with an explicit undo (jump back to the leaf we came from).
-	const [jumpBack, setJumpBack] = useState<{ fromLeafKey: string | null; text: string } | null>(null);
+	const [jumpBack, setJumpBack] = useState<{ fromLeafKey: string | null; text: string; syncing?: boolean } | null>(
+		null,
+	);
 	const [jumpDockOpen, setJumpDockOpen] = useState(false);
+	const leafOpSeqRef = useRef(0);
+	const treeOpInFlightRef = useRef(false);
 	// Any new prompt after a jump-back commits the new branch — the undo
 	// window closes (both branches stay on the tree).
 	/**
@@ -2826,6 +2838,7 @@ export function ChatView({
 			// fresh answer. The daemon will broadcast the new path when the run
 			// starts; until then the walk follows the optimistic echo (which is
 			// parented to `parentId` for exactly this reason).
+			leafOpSeqRef.current += 1;
 			setCurrentLeafKey(null);
 			setPinnedPathIds(null);
 			// Reverse model ↔ right-panel linkage: when the user keeps the
@@ -2967,21 +2980,63 @@ export function ChatView({
 		// started before typing.
 		opts?: { replace?: boolean },
 	): Promise<boolean> => {
-		if (!store) return false;
+		if (!store || treeOpInFlightRef.current) return false;
+		treeOpInFlightRef.current = true;
+		const opSeq = ++leafOpSeqRef.current;
+		const entries = snap?.entries ?? [];
+		const targetEntry = entries.find(entry => entry.id === messageId);
 		// Kimi parity: undo restores the prompt AND its pictures. The entry is
 		// the source; an off-window message still restores the text it carries.
-		const images = userMessageImages(snap?.entries.find(entry => entry.id === messageId));
-		const fromLeafKey = undoLeafTarget(snap?.entries ?? [], currentLeafKey);
+		const images = userMessageImages(targetEntry);
+		const fromLeafKey = undoLeafTarget(entries, currentLeafKey);
+		const prevLeaf = currentLeafKey;
+		const prevPinned = pinnedPathIds;
+		const prevJumpBack = jumpBack;
+
+		// 0ms optimistic leaf move so idle-archived activation never feels frozen.
+		let appliedOptimistic = false;
+		if (targetEntry?.type === "message" && targetEntry.message.role === "user") {
+			const optimisticLeaf: string | "root" =
+				typeof targetEntry.parentId === "string" ? targetEntry.parentId : "root";
+			const optimisticWalk = optimisticLeaf === "root" ? EMPTY_TRUSTED_WALK : walkLeafPath(entries, optimisticLeaf);
+			setCurrentLeafKey(optimisticLeaf);
+			if (optimisticLeaf === "root") {
+				setPinnedPathIds(new Set());
+			} else if (optimisticWalk.complete) {
+				setPinnedPathIds(new Set(optimisticWalk.path.map(node => node.id)));
+			}
+			if (text || images.length > 0) {
+				setPendingEdit({
+					text,
+					...(images.length > 0 ? { images } : {}),
+					...(opts?.replace === true ? { replace: true } : {}),
+				});
+			}
+			setJumpBack({ fromLeafKey, text, syncing: true });
+			appliedOptimistic = true;
+		}
+
+		const rollbackOptimistic = (): void => {
+			if (!appliedOptimistic || opSeq !== leafOpSeqRef.current) return;
+			setCurrentLeafKey(prevLeaf);
+			setPinnedPathIds(prevPinned);
+			setJumpBack(prevJumpBack);
+		};
+
 		try {
-			const res = await rpc.request<{
-				ok: boolean;
-				leafId: string | null;
-				path?: string[];
-			}>("session.branchAt", {
-				sessionId: store.sessionId,
-				messageId,
-			});
+			const res = await store.trackBranchOp(
+				rpc.request<{
+					ok: boolean;
+					leafId: string | null;
+					path?: string[];
+				}>("session.branchAt", {
+					sessionId: store.sessionId,
+					messageId,
+				}),
+			);
+			if (opSeq !== leafOpSeqRef.current) return res?.ok === true;
 			if (res?.ok !== true) {
+				rollbackOptimistic();
 				// Route through the shared in-app banner: an OS notification is
 				// easy to miss and leaves the click looking like a no-op.
 				window.dispatchEvent(new CustomEvent("musepi-gui-toast", { detail: t("general.branchFailed") }));
@@ -2995,7 +3050,7 @@ export function ChatView({
 			// transcript filter even when the walk from the leaf is cut by
 			// the tail window (long-session rewind).
 			if (Array.isArray(res.path)) setPinnedPathIds(new Set(res.path));
-			if (text || images.length > 0) {
+			if (!appliedOptimistic && (text || images.length > 0)) {
 				setPendingEdit({
 					text,
 					...(images.length > 0 ? { images } : {}),
@@ -3004,33 +3059,43 @@ export function ChatView({
 			}
 			// The dock stays even when the previous leaf is not addressable: the
 			// text and close action are still useful, only undo is disabled.
-			setJumpBack({ fromLeafKey, text });
+			setJumpBack({ fromLeafKey, text, syncing: false });
 			pulseSwitch();
 			return true;
 		} catch (err) {
-			window.dispatchEvent(new CustomEvent("musepi-gui-toast", { detail: branchFailureText(err) }));
+			rollbackOptimistic();
+			if (opSeq === leafOpSeqRef.current) {
+				window.dispatchEvent(new CustomEvent("musepi-gui-toast", { detail: branchFailureText(err) }));
+			}
 			return false;
+		} finally {
+			treeOpInFlightRef.current = false;
 		}
 	};
 	// Undo the jump-back: branchAt back to the leaf we came from (the
 	// sibling branch — nothing was ever truncated). Failures are surfaced:
 	// a rejected undo used to be swallowed, so the dock's button read as dead.
 	const undoJumpBack = async (): Promise<void> => {
-		if (!store || !jumpBack) return;
+		if (!store || !jumpBack || treeOpInFlightRef.current) return;
 		const target = jumpBack.fromLeafKey;
 		if (!target) {
 			window.dispatchEvent(new CustomEvent("musepi-gui-toast", { detail: t("general.undoJumpUnavailable") }));
 			return;
 		}
+		treeOpInFlightRef.current = true;
+		const opSeq = ++leafOpSeqRef.current;
 		try {
-			const res = await rpc.request<{
-				ok: boolean;
-				leafId: string | null;
-				path?: string[];
-			}>("session.branchAt", {
-				sessionId: store.sessionId,
-				messageId: target,
-			});
+			const res = await store.trackBranchOp(
+				rpc.request<{
+					ok: boolean;
+					leafId: string | null;
+					path?: string[];
+				}>("session.branchAt", {
+					sessionId: store.sessionId,
+					messageId: target,
+				}),
+			);
+			if (opSeq !== leafOpSeqRef.current) return;
 			if (res?.ok !== true) {
 				window.dispatchEvent(new CustomEvent("musepi-gui-toast", { detail: t("general.branchFailed") }));
 				return;
@@ -3051,7 +3116,11 @@ export function ChatView({
 			setJumpBack(null);
 			pulseSwitch();
 		} catch (err) {
-			window.dispatchEvent(new CustomEvent("musepi-gui-toast", { detail: branchFailureText(err) }));
+			if (opSeq === leafOpSeqRef.current) {
+				window.dispatchEvent(new CustomEvent("musepi-gui-toast", { detail: branchFailureText(err) }));
+			}
+		} finally {
+			treeOpInFlightRef.current = false;
 		}
 	};
 	// Map 重答 (branchTo): branch to the turn's user message and backfill the
@@ -3072,14 +3141,19 @@ export function ChatView({
 			 *  divider — "clicking a sibling made everything disappear". */
 			pinTo?: string,
 		): Promise<{ leafId: string | null; editorText: string | null } | null> => {
-			if (!store) return null;
+			if (!store || treeOpInFlightRef.current) return null;
+			treeOpInFlightRef.current = true;
+			const opSeq = ++leafOpSeqRef.current;
 			try {
-				const res = await rpc.request<{
-					ok: boolean;
-					leafId: string | null;
-					editorText: string | null;
-					path?: string[];
-				}>("session.branchAt", { sessionId: store.sessionId, messageId });
+				const res = await store.trackBranchOp(
+					rpc.request<{
+						ok: boolean;
+						leafId: string | null;
+						editorText: string | null;
+						path?: string[];
+					}>("session.branchAt", { sessionId: store.sessionId, messageId }),
+				);
+				if (opSeq !== leafOpSeqRef.current) return null;
 				if (res?.ok !== true) {
 					// A cancelled navigation (extension session_before_tree) must
 					// say so — silently returning null left map/panel/breadcrumb
@@ -3099,8 +3173,12 @@ export function ChatView({
 				pulseSwitch();
 				return { leafId: res.leafId ?? null, editorText: res.editorText ?? null };
 			} catch (err) {
-				window.dispatchEvent(new CustomEvent("musepi-gui-toast", { detail: branchFailureText(err) }));
+				if (opSeq === leafOpSeqRef.current) {
+					window.dispatchEvent(new CustomEvent("musepi-gui-toast", { detail: branchFailureText(err) }));
+				}
 				return null;
+			} finally {
+				treeOpInFlightRef.current = false;
 			}
 		},
 		[rpc, store, branchFailureText, t],
@@ -3181,13 +3259,19 @@ export function ChatView({
 	// producing USER message and re-sent it, which duplicated the turn in the
 	// model context and bumped the turn count (user report 2026-10-01).
 	const regenerateFromAssistant = async (messageId: string): Promise<void> => {
-		if (!store) return;
+		if (!store || treeOpInFlightRef.current) return;
 		await runTreeOp(async () => {
+			if (treeOpInFlightRef.current) return;
+			treeOpInFlightRef.current = true;
+			const opSeq = ++leafOpSeqRef.current;
 			try {
-				const res = await rpc.request<{ ok: boolean; leafId: string | null; path?: string[] }>(
-					"session.regenerateAt",
-					{ sessionId: store.sessionId, messageId },
+				const res = await store.trackBranchOp(
+					rpc.request<{ ok: boolean; leafId: string | null; path?: string[] }>("session.regenerateAt", {
+						sessionId: store.sessionId,
+						messageId,
+					}),
 				);
+				if (opSeq !== leafOpSeqRef.current) return;
 				if (res?.ok !== true) {
 					window.dispatchEvent(new CustomEvent("musepi-gui-toast", { detail: t("general.branchFailed") }));
 					return;
@@ -3199,7 +3283,11 @@ export function ChatView({
 				setPinnedPathIds(null);
 				pulseSwitch();
 			} catch (err) {
-				window.dispatchEvent(new CustomEvent("musepi-gui-toast", { detail: branchFailureText(err) }));
+				if (opSeq === leafOpSeqRef.current) {
+					window.dispatchEvent(new CustomEvent("musepi-gui-toast", { detail: branchFailureText(err) }));
+				}
+			} finally {
+				treeOpInFlightRef.current = false;
 			}
 		});
 	};
@@ -3258,7 +3346,7 @@ export function ChatView({
 	// RPC, so the leaf cannot move; a running turn is named in the same dialog
 	// (confirmWithdraw) instead of a second interrupt question.
 	const rewindFromUserMessage = async (messageId: string, text: string): Promise<void> => {
-		if (!store) return;
+		if (!store || treeOpInFlightRef.current) return;
 		// Converged path: branchAt AFTER the run actually unwinds (runTreeOp).
 		// Hand the message's own id to branchAt: the daemon's user→parent
 		// mapping covers rewind-to-root natively. The old entry lookup +
@@ -3379,23 +3467,10 @@ export function ChatView({
 	}, [snap?.sessionId, snap?.structureRev]);
 	// Current leaf: explicit branch switch wins; otherwise the LAST entry
 	// (linear tip). Reset the override whenever the session changes.
-	const effectiveLeaf = useMemo(() => {
-		// Pinned to the session root (rewound past the first user message):
-		// the active path is empty, so there is no leaf to walk from.
-		if (currentLeafKey === "root") return null;
-		const entries = snap?.entries ?? [];
-		const last = entries[entries.length - 1];
-		const lastId = typeof last === "object" && last !== null ? (last as { id?: unknown }).id : undefined;
-		return currentLeafKey ?? (typeof lastId === "string" ? lastId : null);
-		// P1-12: structureRev covers the last entry's identity. The store's
-		// optimistic echo appends outside that counter — its row is parentless
-		// and always renders, so a stale leaf id for the sub-second echo
-		// window is invisible (see session-store.structureRev note).
-		// sessionId: the component is reused across sessions and a snapshot-
-		// seeded store starts its counter back at 0, so structureRev alone kept
-		// the PREVIOUS session's leaf here (and its walk below) — the new
-		// transcript was then filtered against the old path, leaving one row.
-	}, [currentLeafKey, snap?.sessionId, snap?.structureRev, snap?.entries.length]);
+	const effectiveLeaf = useMemo(
+		() => resolveEffectiveLeaf(snap?.entries ?? [], currentLeafKey),
+		[currentLeafKey, snap?.sessionId, snap?.structureRev, snap?.entries.length],
+	);
 	// Walk root → leaf via parentId (breadcrumb path). `complete` records WHY the
 	// walk stopped — at a genuine root (an entry with no parentId — the topology
 	// is trustworthy) or on a parentId that is not in the loaded window (the
@@ -3416,7 +3491,8 @@ export function ChatView({
 		// changes (structureRev); a content upsert preserves parentId on the
 		// replacement object. sessionId: a session switch re-seeds the entries
 		// with the counter reset to 0, so the walk must be rebuilt with them.
-	}, [effectiveLeaf, currentLeafKey, snap?.sessionId, snap?.structureRev]);
+		// entries.length: covers optimistic echo appends outside structureRev.
+	}, [effectiveLeaf, currentLeafKey, snap?.sessionId, snap?.structureRev, snap?.entries.length]);
 	const leafPath = leafWalk.path;
 	// Map-mode prompt-rail focus request: the rail is navigation, not a branch
 	// change, so it hands the canvas a node to center + highlight.
@@ -5120,12 +5196,19 @@ export function ChatView({
 		if (!prev || typeof wrap.animate !== "function") return;
 		const dx = prev.left - next.left;
 		const dy = prev.top - next.top;
-		if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
-		wrap.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }], {
-			duration: 240,
-			easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-			composite: "replace",
-		});
+		const sx = Math.max(0.88, Math.min(1.12, prev.width / Math.max(1, next.width)));
+		if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < 0.01) return;
+		wrap.animate(
+			[
+				{ transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${sx.toFixed(4)}, 1)` },
+				{ transform: "translate3d(0, 0, 0) scale(1, 1)" },
+			],
+			{
+				duration: 340,
+				easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+				composite: "replace",
+			},
+		);
 	}, [store]);
 
 	// The ask card floats ABOVE the composer (`bottom: calc(100% + 4px)` in
@@ -6826,7 +6909,7 @@ export function ChatView({
 																	>
 																		<CodeHighlightProvider highlight={chatHighlight}>
 																			<Transcript
-																				key={store?.sessionId ?? ""}
+																				key={store?.mountKey ?? store?.sessionId ?? ""}
 																				entries={visibleEntries}
 																				structureRev={snap?.structureRev}
 																				sessionKey={store?.sessionId ?? ""}
@@ -7455,11 +7538,6 @@ export function ChatView({
 								 * Reveal motion (fade + collapse). */}
 								<Reveal open={jumpBack !== null}>
 									<div className="gui-revert-dock" role="region" aria-label={t("general.jumpedBack")}>
-										{/* The disclosure is its own button; the two actions are
-										 * siblings, never children. Nesting real buttons inside a
-										 * role="button" row gave the dock two conflicting
-										 * activation targets (click toggled the panel while the
-										 * inner control was meant to run). */}
 										<div className="gui-revert-dock-head">
 											<button
 												type="button"
@@ -7467,25 +7545,20 @@ export function ChatView({
 												aria-expanded={jumpDockOpen}
 												onClick={() => setJumpDockOpen(v => !v)}
 											>
-												<Icon
-													name="arrow-go-back"
-													className="h-3.5 w-3.5 flex-shrink-0 text-[var(--color-warning)]"
-												/>
+												<Icon name="arrow-go-back" className="h-3.5 w-3.5 flex-shrink-0" />
 												<span className="gui-revert-dock-title" title={jumpBack?.text}>
 													{jumpBack
 														? t("general.jumpedBack2") + (jumpBack.text ? `: ${jumpBack.text}` : "")
 														: t("general.jumpedBack")}
 												</span>
-												<Icon
-													name="arrow-down-s"
-													className={`gui-revert-dock-chevron${jumpDockOpen ? " gui-revert-dock-chevron--open" : ""}`}
-													aria-hidden="true"
-												/>
+												{jumpBack?.syncing ? (
+													<span className="gui-revert-dock-sync" aria-hidden="true" />
+												) : null}
 											</button>
 											<div className="gui-revert-dock-actions">
 												<button
 													type="button"
-													className="gui-pane-action !w-auto px-1.5"
+													className="gui-revert-dock-restore"
 													title={t("general.undoJump")}
 													disabled={!jumpBack?.fromLeafKey}
 													onClick={() => {
@@ -7493,16 +7566,13 @@ export function ChatView({
 													}}
 												>
 													<Icon name="arrow-go-forward" className="h-3 w-3" />
+													<span>{t("tools.restore")}</span>
 												</button>
 												<button
 													type="button"
 													className="gui-pane-action !w-auto px-1.5"
 													title={t("settings.close")}
 													onClick={() => {
-														// #12: dismiss the dock but STAY at the reverted
-														// position — the sibling branch stays on the tree,
-														// reachable again via the breadcrumb or the row
-														// buttons. The undo button above keeps its role.
 														setJumpBack(null);
 														setJumpDockOpen(false);
 													}}
@@ -7511,17 +7581,6 @@ export function ChatView({
 												</button>
 											</div>
 										</div>
-
-										<Reveal open={jumpDockOpen}>
-											<div className="gui-revert-dock-body">
-												<div className="gui-revert-item">
-													<span className="gui-revert-item-text" title={jumpBack?.text}>
-														{jumpBack?.text ?? ""}
-													</span>
-												</div>
-												<p className="gui-revert-hint">{t("general.jumpBackHint")}</p>
-											</div>
-										</Reveal>
 									</div>
 								</Reveal>
 								{/* Session-level failure dock: a round the runtime gave up on, or one
@@ -7673,7 +7732,7 @@ export function ChatView({
 								)}
 								{/* Layer-1 session-tree nav chrome: breadcrumb path + fork hint
 								 * above the composer (root > … > leaf, click any segment to jump). */}
-								{currentLeafKey !== null && !readOnly && (
+								{currentLeafKey !== null && jumpBack === null && !readOnly && (
 									<SessionTreeNav
 										segments={breadcrumb}
 										activeLeafIsHistorical={leafChildren.length > 0}
