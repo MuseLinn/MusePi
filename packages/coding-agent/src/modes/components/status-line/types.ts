@@ -78,6 +78,8 @@ export interface SegmentContext {
 	} | null;
 	prewalk: {
 		enabled: boolean;
+		phase?: "planner" | "executor" | "review";
+		readOnlyLocked?: boolean;
 	} | null;
 	loopMode: {
 		state: "waiting" | "running" | "paused";

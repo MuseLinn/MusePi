@@ -371,6 +371,13 @@ export const tools = {
 	"tools.visionOff": "Off",
 	"tools.prewalk": "Prewalk",
 	"tools.prewalkArmed": "Prewalk armed",
+	"tools.prewalkMode": "Orchestrator mode",
+	"tools.prewalkModeOrchestrator": "Orchestrator",
+	"tools.prewalkModeLegacy": "Legacy one-way",
+	"tools.prewalkReviewInterval": "Review checkpoint interval",
+	"tools.prewalkReviewIntervalOff": "Off (0)",
+	"tools.prewalkReviewIntervalTurns": "{count} turns",
+	"tools.prewalkFinalReview": "Planner final review",
 	"tools.messageRendering": "Message rendering",
 	"tools.presentationStyle": "Presentation",
 	"tools.previewParagraph":

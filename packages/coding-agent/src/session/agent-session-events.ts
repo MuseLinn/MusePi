@@ -7,6 +7,7 @@ import type { RetryErrorUpdate } from "../extensibility/shared-events";
 import type { Goal, GoalModeState } from "../goals/state";
 import type { ConfiguredThinkingLevel } from "../thinking";
 import type { TodoItem } from "../tools/todo";
+import type { PrewalkSnapshot } from "./agent-session-types";
 import type { CustomMessage } from "./messages";
 
 /** Session-specific events that extend the core AgentEvent. */
@@ -79,6 +80,7 @@ export type AgentSessionEvent =
 			resolved?: Effort;
 	  }
 	| { type: "goal_updated"; goal: Goal | null; state?: GoalModeState }
+	| { type: "orchestrator_phase_changed"; prewalk: PrewalkSnapshot }
 	/**
 	 * Daemon-synthetic — NEVER emitted by the agent loop itself. RPC
 	 * session.branchAt (撤回/编辑/重试/branch switch) moved the session tree

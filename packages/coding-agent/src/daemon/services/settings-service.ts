@@ -11,6 +11,7 @@
 
 import { getSupportedEfforts } from "@musepi/pi-catalog/model-thinking";
 import { logger, resolveReleaseChannel, VERSION } from "@musepi/pi-utils";
+import { MODEL_ROLE_IDS } from "../../config/model-roles";
 import { isSensitiveSettingPath, type Settings } from "../../config/settings";
 import { settingsRegistry } from "../../config/settings-registry";
 import type { ExtensionSetting } from "../../extensibility/extensions/types";
@@ -39,18 +40,7 @@ import { managedBrowserBridgeUrl } from "../../tools/browser/managed-bridge";
 import type { DaemonConnection, DaemonSessionHost } from "../session-host";
 import type { DaemonService } from "./types";
 
-const BUILTIN_MODEL_ROLES = new Set([
-	"default",
-	"smol",
-	"slow",
-	"vision",
-	"plan",
-	"designer",
-	"commit",
-	"tiny",
-	"task",
-	"advisor",
-]);
+const BUILTIN_MODEL_ROLES = new Set<string>(MODEL_ROLE_IDS);
 
 /** True for the canonical built-in role ids (priority patterns exist). */
 function isBuiltinRole(role: string): boolean {
@@ -243,21 +233,9 @@ export class SettingsService implements DaemonService {
 		if (keys.includes("knownRoleIds")) {
 			// TUI /model parity: canonical role list = built-ins +
 			// configured cycleOrder/modelRoles/modelTags extras.
-			const builtins = [
-				"default",
-				"smol",
-				"slow",
-				"vision",
-				"plan",
-				"designer",
-				"commit",
-				"tiny",
-				"task",
-				"advisor",
-			];
 			const roles = (settings.get("modelRoles") as Record<string, string> | undefined) ?? {};
 			const cycle = (settings.get("cycleOrder") as string[] | undefined) ?? [];
-			const known = [...builtins];
+			const known: string[] = [...MODEL_ROLE_IDS];
 			for (const role of [...cycle, ...Object.keys(roles)]) {
 				if (!known.includes(role)) known.push(role);
 			}
@@ -274,20 +252,8 @@ export class SettingsService implements DaemonService {
 			const known =
 				(out.knownRoleIds as string[] | undefined) ??
 				(() => {
-					const builtins = [
-						"default",
-						"smol",
-						"slow",
-						"vision",
-						"plan",
-						"designer",
-						"commit",
-						"tiny",
-						"task",
-						"advisor",
-					];
 					const cycle = (settings.get("cycleOrder") as string[] | undefined) ?? [];
-					const k = [...builtins];
+					const k: string[] = [...MODEL_ROLE_IDS];
 					for (const role of [...cycle, ...Object.keys(roles)]) {
 						if (!k.includes(role)) k.push(role);
 					}

@@ -137,6 +137,7 @@ import {
 	saveEditedPaste,
 	useLongTextPaste,
 } from "@musepi/client-ui-composer/src/composer/use-long-text-paste";
+import { resolveOrchestratorRoleDisplay } from "@musepi/client-ui-composer/src/composer/use-mode-toggles";
 import { VoiceOverlays } from "@musepi/client-ui-composer/src/composer/voice-overlays";
 import { useVoiceSetupGate } from "@musepi/client-ui-composer/src/composer/voice-setup";
 import { WelcomeStatsCard } from "@musepi/client-ui-composer/src/composer/WelcomeStatsCard";
@@ -720,13 +721,16 @@ export function HeroComposer({
 		void rpc
 			.request<{
 				"prewalk.enabled"?: boolean;
-				resolvedRoleModels?: { smol?: { id?: string; name?: string } | null };
-			}>("settings.get", { keys: ["prewalk.enabled", "resolvedRoleModels"] })
+				modelRoles?: Record<string, string>;
+				resolvedRoleModels?: {
+					executor?: { id?: string; name?: string } | null;
+					smol?: { id?: string; name?: string } | null;
+				};
+			}>("settings.get", { keys: ["prewalk.enabled", "modelRoles", "resolvedRoleModels"] })
 			.then(res => {
 				if (!alive) return;
 				setPrewalkArmed(prev => (prev === null ? Boolean(res?.["prewalk.enabled"]) : prev));
-				const smol = res?.resolvedRoleModels?.smol;
-				setPrewalkTargetLabel(smol?.name || smol?.id || null);
+				setPrewalkTargetLabel(resolveOrchestratorRoleDisplay(res?.modelRoles, res?.resolvedRoleModels).targetLabel);
 			})
 			.catch(() => {});
 		return () => {

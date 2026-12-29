@@ -117,6 +117,7 @@ export * from "./memory-edit";
 export * from "./memory-recall";
 export * from "./memory-reflect";
 export * from "./memory-retain";
+export * from "./orchestrator";
 export * from "./read";
 export * from "./report-tool-issue";
 export * from "./request-secret";

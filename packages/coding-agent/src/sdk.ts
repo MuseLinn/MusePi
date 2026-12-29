@@ -251,6 +251,7 @@ import {
 import {
 	BashTool,
 	BUILTIN_TOOLS,
+	createOrchestratorTools,
 	createTools,
 	createVibeTools,
 	type DeferredDiagnosticsEntry,
@@ -2309,6 +2310,8 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			outputSchemaMode: options.outputSchemaMode,
 			requireYieldTool: options.requireYieldTool,
 			prewalkArmed: options.prewalk !== undefined,
+			getOrchestratorState: () => session?.getPrewalkSnapshot(),
+			isOrchestratorReadOnly: () => session?.isOrchestratorReadOnly() ?? false,
 			taskDepth: options.taskDepth ?? 0,
 			getSessionFile: () => sessionManager.getSessionFile() ?? null,
 			sessionManager,
@@ -4979,6 +4982,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				(options.taskDepth ?? 0) === 0 && !options.parentTaskPrefix
 					? () => createVibeTools(toolSession)
 					: undefined,
+			createOrchestratorTools: !restrictToolNames ? () => createOrchestratorTools(toolSession) : undefined,
 			builtInToolNames: builtInRegistryToolNames,
 			mcpManagerToolNames: initialMcpManagerToolNames,
 			transformContext,

@@ -48,6 +48,28 @@ export const SKILL_PROMPT_MESSAGE_TYPE = "skill-prompt";
 export const LSP_LATE_DIAGNOSTIC_MESSAGE_TYPE = "lsp-late-diagnostic";
 export const BACKGROUND_TAN_DISPATCH_MESSAGE_TYPE = "background-tan-dispatch";
 export const PREWALK_PLAN_MESSAGE_TYPE = "prewalk-plan";
+export const PREWALK_CONTINUE_MESSAGE_TYPE = "prewalk-continue";
+export const PREWALK_CHECKLIST_MESSAGE_TYPE = "prewalk-checklist";
+export const PREWALK_REPLAN_MESSAGE_TYPE = "prewalk-replan";
+export const PREWALK_ORCHESTRATOR_CONTEXT_MESSAGE_TYPE = "prewalk-orchestrator-context";
+export const PREWALK_EXECUTOR_HANDOFF_MESSAGE_TYPE = "prewalk-executor-handoff";
+export const PREWALK_FINAL_REVIEW_MESSAGE_TYPE = "prewalk-final-review";
+export const PREWALK_STATE_CUSTOM_TYPE = "prewalk-state";
+
+const PREWALK_INTERNAL_CUSTOM_TYPES: ReadonlySet<string> = new Set([
+	PREWALK_PLAN_MESSAGE_TYPE,
+	PREWALK_CONTINUE_MESSAGE_TYPE,
+	PREWALK_CHECKLIST_MESSAGE_TYPE,
+	PREWALK_REPLAN_MESSAGE_TYPE,
+	PREWALK_ORCHESTRATOR_CONTEXT_MESSAGE_TYPE,
+	PREWALK_EXECUTOR_HANDOFF_MESSAGE_TYPE,
+	PREWALK_FINAL_REVIEW_MESSAGE_TYPE,
+]);
+
+/** Whether a custom message type is an ephemeral internal Prewalk/Orchestrator instruction. */
+export function isPrewalkInternalCustomType(customType: string): boolean {
+	return PREWALK_INTERNAL_CUSTOM_TYPES.has(customType);
+}
 
 /**
  * Logs provider-error turns so their actual cause is available outside the

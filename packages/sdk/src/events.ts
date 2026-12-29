@@ -92,6 +92,7 @@ export const sessionStreamEnvelope = Type.Object({
 		Type.Literal("helper-started"),
 		Type.Literal("helper-updated"),
 		Type.Literal("helper-completed"),
+		Type.Literal("orchestrator_phase_changed"),
 		Type.Literal("mcp-auth-request"),
 		Type.Literal("mcp-auth-request-end"),
 		Type.Literal("agent-lifecycle"),
@@ -256,6 +257,22 @@ export type SessionStreamEvent =
 	| { kind: "helper-started"; seq: number; payload: HelperCardPayload }
 	| { kind: "helper-updated"; seq: number; payload: HelperCardPayload }
 	| { kind: "helper-completed"; seq: number; payload: HelperCardPayload }
+	| {
+			kind: "orchestrator_phase_changed";
+			seq: number;
+			payload: {
+				sessionId: string;
+				prewalk: {
+					enabled: boolean;
+					mode?: "orchestrator" | "legacy";
+					phase?: "planner" | "executor" | "review";
+					readOnlyLocked?: boolean;
+					planner?: { id: string; name?: string; provider?: string } | null;
+					target?: { id: string; name?: string; provider?: string } | null;
+					thinkingLevel?: string | null;
+				};
+			};
+	  }
 	// A tool call hit an MCP server's 401 challenge and is parked on a browser
 	// grant. The URL carries the CSRF state and PKCE challenge, so it rides only
 	// this session's stream — never a broadcast, a log, or the transcript. The

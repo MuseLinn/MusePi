@@ -22,6 +22,7 @@ export function formatModelRoleAlias(role: string): string {
 export type ModelRole =
 	| "default"
 	| "smol"
+	| "executor"
 	| "slow"
 	| "vision"
 	| "plan"
@@ -42,6 +43,7 @@ export interface ModelRoleInfo {
 export const MODEL_ROLES: Record<ModelRole, ModelRoleInfo> = {
 	default: { tag: "DEFAULT", name: "Default", color: "success" },
 	smol: { tag: "SMOL", name: "Fast", color: "warning" },
+	executor: { tag: "EXEC", name: "Executor", color: "warning" },
 	slow: { tag: "SLOW", name: "Thinking", color: "accent" },
 	vision: { tag: "VISION", name: "Vision", color: "error" },
 	plan: { tag: "PLAN", name: "Architect", color: "muted" },
@@ -55,6 +57,7 @@ export const MODEL_ROLES: Record<ModelRole, ModelRoleInfo> = {
 export const MODEL_ROLE_IDS: ModelRole[] = [
 	"default",
 	"smol",
+	"executor",
 	"slow",
 	"vision",
 	"plan",

@@ -93,6 +93,32 @@ describe("StatusLineComponent", () => {
 		const stripped = border.content.replace(/\x1b\[[0-9;]*m/g, "");
 		expect(stripped).toContain("Prewalk");
 	});
+
+	it("renders live Orchestrator phase suffix in status line", () => {
+		const cases = [
+			{
+				snapshot: { enabled: true, mode: "orchestrator", phase: "planner", readOnlyLocked: true },
+				expected: "Prewalk · plan",
+			},
+			{
+				snapshot: { enabled: true, mode: "orchestrator", phase: "executor", readOnlyLocked: false },
+				expected: "Prewalk · exec",
+			},
+			{
+				snapshot: { enabled: true, mode: "orchestrator", phase: "review", readOnlyLocked: true },
+				expected: "Prewalk · review",
+			},
+		] as const;
+		for (const testCase of cases) {
+			const session = {
+				...makeSessionWithLastMessage(null, false),
+				getPrewalkSnapshot: () => ({ ...testCase.snapshot, target: null, thinkingLevel: null }),
+			};
+			const statusLine = new StatusLineComponent(session as unknown as AgentSession);
+			const stripped = statusLine.getTopBorder(120).content.replace(/\x1b\[[0-9;]*m/g, "");
+			expect(stripped).toContain(testCase.expected);
+		}
+	});
 	it("renders primary and advisor costs separately", () => {
 		const statusLine = new StatusLineComponent(
 			makeSessionWithLastMessage(null, false, {

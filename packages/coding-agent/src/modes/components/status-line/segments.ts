@@ -280,8 +280,18 @@ const modeSegment: StatusLineSegment = {
 
 		const prewalk = ctx.prewalk;
 		if (prewalk?.enabled) {
-			const content = withIcon(theme.icon.prewalk, t("settings.prewalk"));
-			return { content: theme.fg("accent", content), visible: true };
+			const base = t("settings.prewalk");
+			const phaseSuffix =
+				prewalk.phase === "executor"
+					? " · exec"
+					: prewalk.phase === "review"
+						? " · review"
+						: prewalk.readOnlyLocked && prewalk.phase === "planner"
+							? " · plan"
+							: "";
+			const content = withIcon(theme.icon.prewalk, `${base}${phaseSuffix}`);
+			const color = prewalk.phase === "executor" ? "warning" : "accent";
+			return { content: theme.fg(color, content), visible: true };
 		}
 
 		const goal = ctx.goalMode;

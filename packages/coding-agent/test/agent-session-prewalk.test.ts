@@ -11,10 +11,12 @@ import type { InteractiveModeContext } from "@musepi/pi-coding-agent/modes/types
 import { AgentSession } from "@musepi/pi-coding-agent/session/agent-session";
 import { AuthStorage } from "@musepi/pi-coding-agent/session/auth-storage";
 import { convertToLlm } from "@musepi/pi-coding-agent/session/messages";
+import { restorePrewalkFromJournal } from "@musepi/pi-coding-agent/session/prewalk";
 import { SessionManager } from "@musepi/pi-coding-agent/session/session-manager";
 import { executeBuiltinSlashCommand } from "@musepi/pi-coding-agent/slash-commands/builtin-registry";
 import type { TuiSlashCommandRuntime } from "@musepi/pi-coding-agent/slash-commands/types";
 import { AUTO_THINKING } from "@musepi/pi-coding-agent/thinking";
+import { createOrchestratorTools } from "@musepi/pi-coding-agent/tools/orchestrator";
 import { TempDir } from "@musepi/pi-utils";
 
 /**
@@ -754,13 +756,21 @@ describe("AgentSession prewalk", () => {
 		expect(await executeBuiltinSlashCommand("/prewalk", runtime)).toBe(true);
 		expect(showStatus).toHaveBeenCalledTimes(1);
 		expect(showStatus).toHaveBeenCalledWith(
-			`Prewalk on: switching to ${target.provider}/${target.id} at the next edit/write (todo-gated).`,
+			`Orchestrator on: Planner runs read-only and calls orchestrator_handoff to dispatch ${target.provider}/${target.id}.`,
 		);
 
 		// A different request cannot report success while the prior target remains armed.
 		settings.setModelRole("smol", `${primary.provider}/${primary.id}:medium`);
 		expect(await executeBuiltinSlashCommand("/prewalk", runtime)).toBe(true);
 		expect(showStatus).toHaveBeenCalledTimes(1);
+
+		// `/prewalk off` disarms cleanly and `/orchestrator` alias arms again.
+		expect(await executeBuiltinSlashCommand("/prewalk off", runtime)).toBe(true);
+		expect(session.getPrewalkState()).toBeUndefined();
+		settings.setModelRole("executor", `${target.provider}/${target.id}:low`);
+		expect(await executeBuiltinSlashCommand("/orchestrator", runtime)).toBe(true);
+		expect(session.getPrewalkState()?.target.id).toBe(target.id);
+		expect(session.getPrewalkState()?.mode).toBe("orchestrator");
 	});
 
 	it("requires a fresh todo before a later explicit prewalk can hand off", async () => {
@@ -990,5 +1000,131 @@ describe("AgentSession prewalk", () => {
 		// The hand-off clears automatic thinking.
 		expect(session.isAutoThinking).toBe(false);
 		expect(notices.some(message => message.includes("nothing to switch"))).toBe(false);
+	});
+
+	it("mounts orchestrator tools, blocks mutating tools with zero extensions, ignores followUp interrupts, and restores from journal", async () => {
+		const planner = modelOrThrow("claude-sonnet-4-5");
+		const executor = modelOrThrow("claude-sonnet-4-6");
+		const modelRegistry = new ModelRegistry(authStorage, path.join(tempDir.path(), "models.yml"));
+		const settings = Settings.isolated({ "compaction.enabled": false, "prewalk.mode": "orchestrator" });
+		const sessionManager = SessionManager.inMemory();
+
+		let mockCall = 0;
+		const streamResponses: MockResponse[] = [
+			// Turn 1 (Planner read-only): tries to call write — MUST be blocked by #beforeToolCall!
+			{ content: [{ type: "toolCall", id: "blocked-write", name: "write", arguments: {} }], stopReason: "toolUse" },
+			// Turn 2 (Planner read-only): calls orchestrator_handoff
+			{
+				content: [
+					{
+						type: "toolCall",
+						id: "handoff-1",
+						name: "orchestrator_handoff",
+						arguments: { plan: "Write file and verify" },
+					},
+				],
+				stopReason: "toolUse",
+			},
+			// Turn 3 (Executor): write now succeeds
+			{ content: [{ type: "toolCall", id: "exec-write", name: "write", arguments: {} }], stopReason: "toolUse" },
+			// Turn 4 (Executor): finishes implementation -> triggers Final Review
+			{ content: [{ type: "text", text: "Implementation finished." }], stopReason: "stop" },
+			// Turn 5 (Planner Final Review): approves and finishes
+			{ content: [{ type: "text", text: "Final review approved." }], stopReason: "stop" },
+			// Turn 6 (Planner): queued followUp re-enters read-only Planner mode, so write MUST be blocked!
+			{
+				content: [{ type: "toolCall", id: "blocked-followup-write", name: "write", arguments: {} }],
+				stopReason: "toolUse",
+			},
+			// Turn 7 (Planner): answers cleanly after blocked write
+			{ content: [{ type: "text", text: "Follow-up answered." }], stopReason: "stop" },
+		];
+		const calls: string[] = [];
+		let writeCount = 0;
+		const countedWriteTool: AgentTool<typeof writeToolSchema, undefined> = {
+			...writeTool,
+			async execute() {
+				writeCount += 1;
+				if (writeCount === 1) {
+					await session?.prompt("queued follow-up question", { streamingBehavior: "followUp" });
+				}
+				return { content: [{ type: "text", text: "wrote" }], details: undefined };
+			},
+		};
+		const mock = createMockModel({ responses: streamResponses });
+		const agent = new Agent({
+			getApiKey: () => "test-key",
+			initialState: {
+				model: planner,
+				systemPrompt: ["Test"],
+				tools: [recordTool as AgentTool, countedWriteTool as AgentTool],
+				messages: [],
+				thinkingLevel: Effort.High,
+			},
+			convertToLlm,
+			streamFn: (model, context, options) => {
+				calls.push(`${model.provider}/${model.id}`);
+				mockCall += 1;
+				return mock.stream(model, context, options);
+			},
+		});
+		const baseRegistry = new Map<string, AgentTool>([
+			[recordTool.name, recordTool as AgentTool],
+			[countedWriteTool.name, countedWriteTool as AgentTool],
+		]);
+		session = new AgentSession({
+			agent,
+			sessionManager,
+			settings,
+			modelRegistry,
+			toolRegistry: baseRegistry,
+			prewalk: { target: executor, thinkingLevel: Effort.Low, mode: "orchestrator" },
+			createOrchestratorTools: () =>
+				createOrchestratorTools({
+					cwd: tempDir.path(),
+					settings,
+					getOrchestratorState: () => session?.getPrewalkSnapshot(),
+				} as never),
+		});
+
+		await session.prompt("implement the feature");
+
+		expect(mockCall).toBe(7);
+		expect(writeCount).toBe(1);
+		expect(calls).toEqual([
+			`${planner.provider}/${planner.id}`,
+			`${planner.provider}/${planner.id}`,
+			`${executor.provider}/${executor.id}`,
+			`${executor.provider}/${executor.id}`,
+			`${planner.provider}/${planner.id}`,
+			`${planner.provider}/${planner.id}`,
+			`${planner.provider}/${planner.id}`,
+		]);
+		expect(session.getActiveToolNames()).toContain("orchestrator_handoff");
+		expect(session.getActiveToolNames()).toContain("orchestrator_replan");
+		expect(session.isOrchestratorReadOnly()).toBe(false);
+
+		// Disarm unmounts orchestrator tools cleanly.
+		expect(await session.disarmPrewalk()).toBe(true);
+		expect(session.getActiveToolNames()).not.toContain("orchestrator_handoff");
+		expect(session.getActiveToolNames()).not.toContain("orchestrator_replan");
+
+		// Persist state round-trips via restorePrewalkFromJournal.
+		expect(session.armPrewalk(executor, Effort.Low, "orchestrator")).toBe(true);
+		const restoredTarget: { id?: string; mode?: string } = {};
+		const restored = restorePrewalkFromJournal(
+			{
+				sessionManager,
+				armPrewalk: (target, _level, mode) => {
+					restoredTarget.id = target.id;
+					restoredTarget.mode = mode;
+					return true;
+				},
+			},
+			settings,
+			modelRegistry,
+		);
+		expect(restored).toBe(true);
+		expect(restoredTarget).toEqual({ id: executor.id, mode: "orchestrator" });
 	});
 });

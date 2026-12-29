@@ -11,6 +11,7 @@ import { reportRequestFailure } from "@musepi/client-core/src/lib/report-request
 import { setSessionModel } from "@musepi/client-core/src/lib/rpc-commands";
 import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
 import { ThinkingSection } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
+import { resolveOrchestratorRoleDisplay } from "@musepi/client-ui-composer/src/composer/use-mode-toggles";
 import { Icon, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { Switch, useScrollShadow } from "@musepi/client-ui-primitives/client";
 import type { ThinkingLevel } from "@musepi/client-ui-settings-form";
@@ -609,12 +610,14 @@ export function ModelSelector({
 		ceiling?: string | null;
 		onCommit?(level: ThinkingLevel | null): void;
 	};
-	/** Orchestrator / Prewalk handoff control: start planning on the active
-	 *  strong model, then hand off to the fast @smol execution model on the
-	 *  first edit/write. Shown above the thinking ladder inside the model menu. */
+	/** Orchestrator / Prewalk handoff control: read-only planning on the active
+	 *  model, explicit handoff tool to the @executor (fallback @smol) model,
+	 *  and optional final review. */
 	orchestrator?: {
 		armed: boolean;
 		targetLabel?: string | null;
+		phase?: "planner" | "executor" | "review";
+		readOnlyLocked?: boolean;
 		disabledReason?: string | null;
 		onToggle(next: boolean): void;
 	};
@@ -776,11 +779,13 @@ export function ModelSelector({
 	// seeding effect: the DEFAULT role is the last fallback in the seed
 	// chain (new-task shows it instead of the list head).
 	const [defaultRoleModel, setDefaultRoleModel] = useState<string | null>(null);
-	const [smolRoleModel, setSmolRoleModel] = useState<string | null>(null);
+	const [executorRoleModel, setExecutorRoleModel] = useState<string | null>(null);
+	const [executorRoleChip, setExecutorRoleChip] = useState<"@executor" | "@smol">("@smol");
 	const needRoleMeta = allowSetDefault || Boolean(orchestrator);
 	useEffect(() => {
 		setDefaultRoleModel(null);
-		setSmolRoleModel(null);
+		setExecutorRoleModel(null);
+		setExecutorRoleChip("@smol");
 		if (!rpc || !needRoleMeta) return;
 		let alive = true;
 		void rpc
@@ -791,11 +796,12 @@ export function ModelSelector({
 			.then(res => {
 				if (!alive) return;
 				setDefaultRoleModel(res?.modelRoles?.default ?? null);
-				const smolResolved = res?.resolvedRoleModels?.smol;
-				setSmolRoleModel(smolResolved?.name || smolResolved?.id || res?.modelRoles?.smol || null);
+				const execDisplay = resolveOrchestratorRoleDisplay(res?.modelRoles, res?.resolvedRoleModels);
+				setExecutorRoleChip(execDisplay.chip);
+				setExecutorRoleModel(execDisplay.targetLabel);
 			})
 			.catch((err: unknown) => {
-				// Only the DEFAULT/SMOL role markers are lost; the list still works.
+				// Only the DEFAULT/EXECUTOR role markers are lost; the list still works.
 				console.warn("[gui] settings.get modelRoles failed", err);
 			});
 		return () => {
@@ -1448,12 +1454,12 @@ export function ModelSelector({
 					const isDisabled = Boolean(disabledReason);
 					const isOn = !isDisabled && orchestrator.armed;
 					const plannerName = current?.name || label || "当前模型";
-					const rawTarget = (orchestrator.targetLabel || smolRoleModel || "").trim();
-					const hasConcreteExec = Boolean(rawTarget && rawTarget !== "@smol");
-					const execDisplay = hasConcreteExec ? `@smol · ${rawTarget}` : "@smol";
+					const rawTarget = (orchestrator.targetLabel || executorRoleModel || "").trim();
+					const hasConcreteExec = Boolean(rawTarget && rawTarget !== "@executor" && rawTarget !== "@smol");
+					const execDisplay = hasConcreteExec ? `${executorRoleChip} · ${rawTarget}` : executorRoleChip;
 					const routeTitle = isDisabled
 						? disabledReason!
-						: `规划：${plannerName} → 动文件自动交接至执行模型 ${execDisplay}`;
+						: `只读规划：${plannerName} → 调用交接切执行模型 ${execDisplay} → 完成后复审`;
 					return (
 						<div
 							className={`gui-model-menu-orchestrator${isOn ? " gui-model-menu-orchestrator--on" : ""}${isDisabled ? " gui-model-menu-orchestrator--disabled" : ""}`}
@@ -1492,7 +1498,7 @@ export function ModelSelector({
 										</span>
 										<span className="gui-model-menu-orchestrator-node">
 											<span className="gui-model-menu-orchestrator-tag">执行</span>
-											<code className="gui-model-menu-orchestrator-role">@smol</code>
+											<code className="gui-model-menu-orchestrator-role">{executorRoleChip}</code>
 											{hasConcreteExec ? (
 												<span className="gui-model-menu-orchestrator-model">· {rawTarget}</span>
 											) : null}

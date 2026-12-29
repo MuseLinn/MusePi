@@ -1,0 +1,1 @@
+Return control from the writable Executor phase back to the read-only Planner model when blocked, when repository state contradicts the plan, when a design decision is missing, or when a `replan_if` trigger fires.

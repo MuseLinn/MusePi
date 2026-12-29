@@ -1,13 +1,44 @@
 import type { RpcClient } from "@musepi/client-core";
+import { onStreamKind } from "@musepi/client-core/src/lib/daemon-events-hub";
 import { useCallback, useEffect, useState } from "react";
 
 export type VisionMode = "auto" | "on" | "off";
+export type OrchestratorMode = "orchestrator" | "legacy";
+export type OrchestratorPhase = "planner" | "executor" | "review";
+
+export interface OrchestratorModelInfo {
+	id: string;
+	name?: string;
+	provider?: string;
+}
+
+/** Shared compact label for active Orchestrator phase badges. */
+export function orchestratorBadgeLabel(phase?: OrchestratorPhase, readOnlyLocked?: boolean): string {
+	if (phase === "executor") return "编排 · 执行";
+	if (phase === "review") return "编排 · 复审";
+	if (readOnlyLocked && phase === "planner") return "编排 · 规划";
+	return "编排";
+}
+
+/** Derive the display chip (`@executor` vs `@smol` fallback) and target label for Orchestrator pickers. */
+export function resolveOrchestratorRoleDisplay(
+	modelRoles?: Readonly<{ executor?: string; smol?: string }> | null,
+	resolvedRoleModels?: Readonly<{
+		executor?: { id?: string; name?: string } | null;
+		smol?: { id?: string; name?: string } | null;
+	}> | null,
+): { chip: "@executor" | "@smol"; targetLabel: string | null } {
+	const explicitExecutor = Boolean(modelRoles?.executor?.trim());
+	const execResolved = resolvedRoleModels?.executor ?? resolvedRoleModels?.smol;
+	const targetLabel = execResolved?.name || execResolved?.id || modelRoles?.executor || modelRoles?.smol || null;
+	return { chip: explicitExecutor ? "@executor" : "@smol", targetLabel };
+}
 
 /**
  * session.modes toggle-relevant subset (TUI /fast /computer /vision
  * /prewalk parity): fast priority tier (enabled intent + whether the
  * active model actually realizes it), computer tool availability, the
- * inspect_image delegation mode, and the one-shot prewalk arm state.
+ * inspect_image delegation mode, and the Orchestrator/Prewalk state.
  */
 export interface ModeToggleState {
 	fastModeEnabled: boolean;
@@ -16,7 +47,11 @@ export interface ModeToggleState {
 	vision: { mode: VisionMode; active: boolean; model?: string | null };
 	prewalk: {
 		enabled: boolean;
-		target?: { id: string; name?: string; provider?: string } | null;
+		mode?: OrchestratorMode;
+		phase?: OrchestratorPhase;
+		readOnlyLocked?: boolean;
+		planner?: OrchestratorModelInfo | null;
+		target?: OrchestratorModelInfo | null;
 		thinkingLevel?: string | null;
 	};
 }
@@ -37,14 +72,36 @@ const MODE_TOGGLES_RECONCILE_MS = 30_000;
  *  response (goal/plan/todo ride along in the wire shape; this UI only
  *  consumes the four session-mode toggles). Defensive against an older
  *  daemon omitting any field. */
+function parsePrewalk(raw: unknown): ModeToggleState["prewalk"] {
+	const prewalk = (raw ?? {}) as {
+		enabled?: boolean;
+		mode?: string;
+		phase?: string;
+		readOnlyLocked?: boolean;
+		planner?: OrchestratorModelInfo | null;
+		target?: OrchestratorModelInfo | null;
+		thinkingLevel?: string | null;
+	};
+	const mode: OrchestratorMode | undefined =
+		prewalk.mode === "orchestrator" || prewalk.mode === "legacy" ? prewalk.mode : undefined;
+	const phase: OrchestratorPhase | undefined =
+		prewalk.phase === "planner" || prewalk.phase === "executor" || prewalk.phase === "review"
+			? prewalk.phase
+			: undefined;
+	return {
+		enabled: prewalk.enabled === true || Boolean(prewalk.target?.id),
+		...(mode ? { mode } : {}),
+		...(phase ? { phase } : {}),
+		...(typeof prewalk.readOnlyLocked === "boolean" ? { readOnlyLocked: prewalk.readOnlyLocked } : {}),
+		...(prewalk.planner !== undefined ? { planner: prewalk.planner } : {}),
+		target: prewalk.target ?? null,
+		thinkingLevel: prewalk.thinkingLevel ?? null,
+	};
+}
+
 function parseModes(res: unknown): ModeToggleState {
 	const r = (res ?? {}) as Record<string, unknown>;
 	const vision = (r.vision ?? {}) as { mode?: string; active?: boolean; model?: string | null };
-	const prewalk = (r.prewalk ?? {}) as {
-		enabled?: boolean;
-		target?: { id: string; name?: string; provider?: string } | null;
-		thinkingLevel?: string | null;
-	};
 	return {
 		fastModeEnabled: r.fastModeEnabled === true,
 		fastModeActive: r.fastModeActive === true,
@@ -54,11 +111,7 @@ function parseModes(res: unknown): ModeToggleState {
 			active: vision.active === true,
 			model: vision.model ?? null,
 		},
-		prewalk: {
-			enabled: prewalk.enabled === true || Boolean(prewalk.target?.id),
-			target: prewalk.target ?? null,
-			thinkingLevel: prewalk.thinkingLevel ?? null,
-		},
+		prewalk: parsePrewalk(r.prewalk),
 	};
 }
 
@@ -118,11 +171,22 @@ export function useModeToggles(
 			}
 		};
 		document.addEventListener("visibilitychange", onVis);
+		const offPhase = onStreamKind(rpc, "orchestrator_phase_changed", event => {
+			if (event.sessionId && event.sessionId !== sessionId) return;
+			const payload = event.payload as { sessionId?: string; prewalk?: unknown } | undefined;
+			if (payload?.sessionId && payload.sessionId !== sessionId) return;
+			if (!payload?.prewalk) return;
+			const nextPrewalk = parsePrewalk(payload.prewalk);
+			setState(prev =>
+				JSON.stringify(prev.prewalk) === JSON.stringify(nextPrewalk) ? prev : { ...prev, prewalk: nextPrewalk },
+			);
+		});
 		return () => {
 			clearInterval(id);
+			offPhase();
 			document.removeEventListener("visibilitychange", onVis);
 		};
-	}, [refresh]);
+	}, [rpc, sessionId, refresh]);
 
 	const toggleFast = useCallback((): void => {
 		if (!rpc || !sessionId) return;
@@ -170,21 +234,19 @@ export function useModeToggles(
 	const setPrewalk = useCallback(
 		(enabled: boolean): void => {
 			if (!rpc || !sessionId) return;
-			// Arm or disarm the strong-model → @smol handoff (Orchestrator / Prewalk).
+			// Arm or disarm Orchestrator/Prewalk; daemon resolves @executor → @smol canonically.
 			void rpc
 				.request<{
 					armed: boolean;
-					prewalk?: {
-						enabled: boolean;
-						target?: { id: string; name?: string; provider?: string } | null;
-						thinkingLevel?: string | null;
-					};
-				}>("session.armPrewalk", { sessionId, model: "@smol", enabled })
+					prewalk?: ModeToggleState["prewalk"];
+				}>("session.armPrewalk", { sessionId, enabled })
 				.then(res => {
 					if (!res) return;
 					setState(prev => ({
 						...prev,
-						prewalk: res.prewalk ?? { enabled: res.armed, target: null, thinkingLevel: null },
+						prewalk: res.prewalk
+							? parsePrewalk(res.prewalk)
+							: { enabled: res.armed, target: null, thinkingLevel: null },
 					}));
 				})
 				.catch(() => {});

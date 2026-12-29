@@ -1093,6 +1093,7 @@ function shouldInheritDefaultBeforePriority(role: ModelRole): boolean {
  */
 const ROLE_PRIORITY_ALIAS: Partial<Record<ModelRole, keyof typeof MODEL_PRIO>> = {
 	advisor: "slow",
+	executor: "smol",
 	tiny: "smol",
 };
 
@@ -1163,11 +1164,16 @@ function resolveConfiguredRolePattern(
 	const configured = settings?.getModelRole(role)?.trim();
 	const configuredDefault = settings?.getModelRole(DEFAULT_MODEL_ROLE)?.trim();
 	const roleDefaults = isModelRole(role) ? rolePriorityDefaults(role) : [];
-	const resolved = configured
-		? normalizeModelPatternList(configured)
-		: isModelRole(role)
-			? resolveDefaultInheritedPatterns(role, configuredDefault, roleDefaults, settings, visited)
-			: roleDefaults;
+	let resolved: string[];
+	if (configured) {
+		resolved = normalizeModelPatternList(configured);
+	} else if (role === "executor" && !visited.has("smol")) {
+		resolved = resolveConfiguredRolePattern("@smol", settings, visited) ?? [];
+	} else if (isModelRole(role)) {
+		resolved = resolveDefaultInheritedPatterns(role, configuredDefault, roleDefaults, settings, visited);
+	} else {
+		resolved = roleDefaults;
+	}
 	if (resolved.length === 0) {
 		resolved.push(...roleDefaults);
 	}
@@ -1298,8 +1304,55 @@ export function resolveAgentModelPatterns(options: AgentModelPatternResolutionOp
 	return resolveEffectiveAgentModelSelection(options).patterns;
 }
 
-/** Default prewalk hand-off target when no explicit target is configured. */
-export const DEFAULT_PREWALK_TARGET = "@smol";
+/** Default prewalk/orchestrator execution target when no explicit target is configured. */
+export const DEFAULT_PREWALK_TARGET = "@executor";
+
+export interface ResolvedPrewalkTarget {
+	model: Model<Api> | undefined;
+	thinkingLevel: ConfiguredThinkingLevel | undefined;
+	pattern: string;
+	error?: string;
+}
+
+/**
+ * Resolve the effective Orchestrator/Prewalk execution model and validate
+ * configured auth through one canonical path across CLI, TUI, ACP, and daemon.
+ */
+export function resolvePrewalkTarget(options: {
+	settings: Settings;
+	modelRegistry: CliModelRegistry & Pick<ModelRegistry, "hasConfiguredAuth">;
+	explicitTarget?: string;
+}): ResolvedPrewalkTarget {
+	const rawTarget = options.explicitTarget?.trim() || DEFAULT_PREWALK_TARGET;
+	const pattern = expandRoleAlias(rawTarget, options.settings);
+	const resolved = resolveCliModel({
+		cliModel: pattern,
+		modelRegistry: options.modelRegistry,
+		settings: options.settings,
+		preferences: getModelMatchPreferences(options.settings),
+	});
+	if (resolved.error || !resolved.model) {
+		return {
+			model: undefined,
+			thinkingLevel: undefined,
+			pattern,
+			error: resolved.error ?? `Model "${rawTarget}" not found`,
+		};
+	}
+	if (!options.modelRegistry.hasConfiguredAuth(resolved.model)) {
+		return {
+			model: undefined,
+			thinkingLevel: undefined,
+			pattern,
+			error: `No API key for ${resolved.model.provider}/${resolved.model.id}`,
+		};
+	}
+	return {
+		model: resolved.model,
+		thinkingLevel: resolved.thinkingLevel,
+		pattern,
+	};
+}
 
 export interface AgentPrewalkResolutionOptions {
 	/** `task.agentPrewalk` settings value for this agent: `"on"`, `"off"`, or a model pattern. */

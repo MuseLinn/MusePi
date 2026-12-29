@@ -225,6 +225,48 @@ describe("runSubprocess per-agent prewalk", () => {
 		expect(forwarded?.prewalk?.target.id).toBe(target.id);
 	});
 
+	it("prefers modelRoles.executor over modelRoles.smol and forwards prewalk.mode", async () => {
+		const settings = Settings.isolated();
+		settings.setModelRole("smol", `${primary.provider}/${primary.id}`);
+		settings.setModelRole("executor", `${target.provider}/${target.id}`);
+		settings.set("prewalk.mode", "orchestrator");
+		const spy = vi
+			.spyOn(sdkModule, "createAgentSession")
+			.mockResolvedValue(createSessionResult(yieldEmittingSession()));
+
+		const result = await runSubprocess({
+			...baseOptions("subagent-prewalk-executor-role", settings),
+			agent: { ...baseAgent, model: [`${primary.provider}/${primary.id}`], prewalk: true },
+		});
+
+		expect(result.exitCode).toBe(0);
+		const forwarded = spy.mock.calls[0]?.[0];
+		expect(forwarded?.prewalk?.target.id).toBe(target.id);
+		expect(forwarded?.prewalk?.mode).toBe("orchestrator");
+	});
+
+	it("skips prewalk for read-only subagents", async () => {
+		const settings = Settings.isolated();
+		settings.setModelRole("smol", `${target.provider}/${target.id}`);
+		const spy = vi
+			.spyOn(sdkModule, "createAgentSession")
+			.mockResolvedValue(createSessionResult(yieldEmittingSession()));
+
+		const result = await runSubprocess({
+			...baseOptions("subagent-prewalk-readonly-skip", settings),
+			agent: {
+				...baseAgent,
+				name: "scout",
+				tools: ["read", "grep", "glob"],
+				model: [`${primary.provider}/${primary.id}`],
+				prewalk: true,
+			},
+		});
+
+		expect(result.exitCode).toBe(0);
+		expect(spy.mock.calls[0]?.[0]?.prewalk).toBeUndefined();
+	});
+
 	it("task.agentPrewalk 'off' disables a frontmatter-enabled prewalk", async () => {
 		const settings = Settings.isolated();
 		settings.set("task.agentPrewalk", { task: "off" });
@@ -373,7 +415,7 @@ describe("task tool plan-mode prewalk guard", () => {
 		AgentRegistry.resetGlobalForTests();
 	});
 
-	function toolSession(planMode: boolean): ToolSession {
+	function toolSession(planMode: boolean, orchestratorReadOnly = false): ToolSession {
 		return {
 			cwd: "/tmp",
 			hasUI: false,
@@ -381,10 +423,14 @@ describe("task tool plan-mode prewalk guard", () => {
 			getSessionFile: () => null,
 			getSessionSpawns: () => "*",
 			getPlanModeState: () => (planMode ? { enabled: true, planFilePath: "local://PLAN.md" } : undefined),
+			isOrchestratorReadOnly: () => orchestratorReadOnly,
 		} as unknown as ToolSession;
 	}
 
-	async function spawnedAgentPrewalk(planMode: boolean): Promise<boolean | string | undefined> {
+	async function spawnedAgentPrewalk(
+		planMode: boolean,
+		orchestratorReadOnly = false,
+	): Promise<boolean | string | undefined> {
 		vi.spyOn(discoveryModule, "discoverAgents").mockResolvedValue({
 			agents: [prewalkAgent],
 			projectAgentsDir: null,
@@ -408,7 +454,7 @@ describe("task tool plan-mode prewalk guard", () => {
 				requests: 1,
 			};
 		});
-		const tool = await TaskTool.create(toolSession(planMode));
+		const tool = await TaskTool.create(toolSession(planMode, orchestratorReadOnly));
 		await tool.execute("tc", { task: "explore the thing" });
 		expect(forwarded).toBeDefined();
 		return forwarded?.prewalk;
@@ -416,6 +462,10 @@ describe("task tool plan-mode prewalk guard", () => {
 
 	it("strips prewalk from the agent definition while plan mode is active", async () => {
 		expect(await spawnedAgentPrewalk(true)).toBeUndefined();
+	});
+
+	it("strips prewalk from the agent definition while Orchestrator is read-only", async () => {
+		expect(await spawnedAgentPrewalk(false, true)).toBeUndefined();
 	});
 
 	it("keeps the agent definition's prewalk outside plan mode", async () => {

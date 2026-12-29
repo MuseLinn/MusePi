@@ -259,6 +259,8 @@ import type {
 	HandoffResult,
 	ModelCycleResult,
 	Prewalk,
+	PrewalkMode,
+	PrewalkSnapshot,
 	PromptOptions,
 	ResetSessionContextResult,
 	ResolvedRoleModel,
@@ -338,6 +340,7 @@ import {
 	isUserInterruptAbort,
 	logProviderTurnError,
 	normalizeCustomMessagePayload,
+	PREWALK_STATE_CUSTOM_TYPE,
 	type PythonExecutionMessage,
 	SILENT_ABORT_MARKER,
 	SKILL_PROMPT_MESSAGE_TYPE,
@@ -345,6 +348,7 @@ import {
 	USER_INTERRUPT_LABEL,
 } from "./messages";
 import { ModelControls, type ModelControlsHost } from "./model-controls";
+import { checkOrchestratorReadOnlyToolCall } from "./orchestrator-guard";
 import { isPrewalkInternalMessage, PrewalkCoordinator, type PrewalkCoordinatorHost } from "./prewalk";
 import {
 	MESSAGE_QUEUE_STATE_TYPE,
@@ -796,6 +800,7 @@ export class AgentSession {
 	#detachUsageBeforeQueueDequeue: (() => void) | undefined;
 	#detachUsageBeforeModelCall: (() => void) | undefined;
 	#detachQuietContextBeforeModelCall: (() => void) | undefined;
+	#detachPrewalkBeforeModelCall: (() => void) | undefined;
 	#detachToolRegistryListener: (() => void) | undefined;
 
 	#transformContext: (messages: AgentMessage[], signal?: AbortSignal) => AgentMessage[] | Promise<AgentMessage[]>;
@@ -1177,15 +1182,20 @@ export class AgentSession {
 	}
 
 	/**
-	 * Arm prewalk outside the normal startup path so an explicit slash command starts immediately.
+	 * Arm prewalk/orchestrator outside the normal startup path so an explicit command or RPC starts immediately.
 	 */
-	armPrewalk(target: Model, thinkingLevel?: ConfiguredThinkingLevel, mode?: "orchestrator" | "legacy"): boolean {
-		return this.#prewalk.arm(target, thinkingLevel, mode);
+	armPrewalk(
+		target: Model,
+		thinkingLevel?: ConfiguredThinkingLevel,
+		mode?: PrewalkMode,
+		options?: { persist?: boolean },
+	): boolean {
+		return this.#prewalk.arm(target, thinkingLevel, mode, options);
 	}
 
-	/** Disarm a pending prewalk handoff so the session stays on the active model. */
-	disarmPrewalk(): boolean {
-		return this.#prewalk.disarm();
+	/** Disarm a pending prewalk/orchestrator handoff and await tool/model restoration. */
+	disarmPrewalk(options?: { persist?: boolean }): Promise<boolean> {
+		return this.#prewalk.disarm(options);
 	}
 
 	/** Validate the active plan artifact and shape an `xd://propose` result for review-mode hosts. */
@@ -1284,6 +1294,19 @@ export class AgentSession {
 			setPlanProposalHandler: handler => this.setPlanProposalHandler(handler),
 			waitForSessionMessagePersistence: message => this.#waitForSessionMessagePersistence(message),
 			localProtocolOptions: () => this.#localProtocolOptions(),
+			mountOrchestratorTools: () => this.#tools.mountOrchestratorTools(),
+			unmountOrchestratorTools: () => this.#tools.unmountOrchestratorTools(),
+			onPhaseChanged: snapshot => {
+				void this.#emitSessionEvent(
+					{ type: "orchestrator_phase_changed", prewalk: snapshot },
+					{ detachExtensions: true },
+				);
+			},
+			persistPrewalkState: state => {
+				this.sessionManager.appendCustomEntry(PREWALK_STATE_CUSTOM_TYPE, state);
+			},
+			getReviewTurnThreshold: () => this.settings.get("prewalk.reviewInterval"),
+			isFinalReviewEnabled: () => this.settings.get("prewalk.finalReview"),
 		};
 		this.#prewalk = new PrewalkCoordinator(prewalkHost, {
 			prewalk: config.prewalk,
@@ -1420,6 +1443,10 @@ export class AgentSession {
 			for (const message of this.#pendingQuietContextMessages) {
 				if (!context.messages.includes(message)) context.messages.push(message);
 			}
+		});
+		this.#detachPrewalkBeforeModelCall = this.agent.addBeforeModelCallHook(async (_signal, context) => {
+			if (!context) return;
+			await this.#prewalk.prepareTurnForQueuedFollowUp(context.messages);
 		});
 		// 工具注册表时间线：热插拔（扩展/插件启停）在两步模型请求之间改变
 		// wire 工具集时，agent-loop 逐请求比对后回调。落 custom_message 条目
@@ -1622,6 +1649,7 @@ export class AgentSession {
 			autoApprove: config.autoApprove,
 			toolRegistry: config.toolRegistry,
 			createVibeTools: config.createVibeTools,
+			createOrchestratorTools: config.createOrchestratorTools,
 			createComputerTool: config.createComputerTool,
 			createThinkTool: config.createThinkTool,
 			createInspectImageTool: config.createInspectImageTool,
@@ -1795,6 +1823,7 @@ export class AgentSession {
 			abortInProgress: () => this.#abortInProgress,
 			allowAgentInitiatedTurns: () => this.#allowAcpAgentInitiatedTurns,
 			planModeState: () => this.#planModeState,
+			isOrchestratorReadOnly: () => this.#prewalk.isReadOnlyLocked,
 			clientBridge: () => this.#clientBridge,
 			emitSessionEvent: (event, options) => this.#emitSessionEvent(event, options),
 			emitNotice: (level, message, source) => this.emitNotice(level, message, source),
@@ -3855,6 +3884,12 @@ export class AgentSession {
 	 * execution still emit there).
 	 */
 	async #beforeToolCall(ctx: BeforeToolCallContext, signal?: AbortSignal): Promise<BeforeToolCallResult | undefined> {
+		if (this.#prewalk.isReadOnlyLocked) {
+			const guard = checkOrchestratorReadOnlyToolCall(ctx.tool, ctx.args);
+			if (!guard.allowed) {
+				return { block: true, reason: guard.reason };
+			}
+		}
 		const runner = this.#extensionRunner;
 		if (!runner?.hasHandlers("tool_call")) return undefined;
 		const metadata = ctx.toolCall.providerMetadata;
@@ -4465,6 +4500,8 @@ export class AgentSession {
 		this.#detachUsageBeforeModelCall = undefined;
 		this.#detachQuietContextBeforeModelCall?.();
 		this.#detachQuietContextBeforeModelCall = undefined;
+		this.#detachPrewalkBeforeModelCall?.();
+		this.#detachPrewalkBeforeModelCall = undefined;
 		this.#pendingQuietContextMessages = [];
 		this.#detachToolRegistryListener?.();
 		this.#detachToolRegistryListener = undefined;
@@ -4871,6 +4908,7 @@ export class AgentSession {
 		// Re-prime the advisors across the conversation boundary and undo any
 		// memory promotion so the next turn rebuilds from the base system prompt.
 		this.#advisors.resetSessionState();
+		await this.#prewalk.resetForSessionChange({ preserveArmed: true });
 		await this.#memory.resetContextForNewTranscript();
 
 		// Record a durable boundary on the persisted branch. The collapsed live
@@ -5972,6 +6010,16 @@ export class AgentSession {
 		return this.#prewalk.state;
 	}
 
+	/** Full read-only Orchestrator/Prewalk snapshot for tools, RPC, and UI clients. */
+	getPrewalkSnapshot(): PrewalkSnapshot {
+		return this.#prewalk.getSnapshot();
+	}
+
+	/** True while Orchestrator mode is enforcing read-only planning or review. */
+	isOrchestratorReadOnly(): boolean {
+		return this.#prewalk.isReadOnlyLocked;
+	}
+
 	setPlanModeState(state: PlanModeState | undefined): void {
 		this.#planModeState = state;
 		if (state?.enabled) {
@@ -6581,7 +6629,9 @@ export class AgentSession {
 			// a reminder continuation this prompt just preempted.
 			this.#toolChoiceQueue.removeByLabel("plan-mode-decision");
 			if (this.isStreaming) {
-				this.#prewalk.onUserSteer();
+				if (options?.streamingBehavior !== "followUp") {
+					this.#prewalk.onUserSteer();
+				}
 			} else {
 				await this.#prewalk.onUserPrompt();
 			}
@@ -8583,6 +8633,7 @@ export class AgentSession {
 			this.#planReferencePath = "local://PLAN.md";
 			this.#advisors.resetSessionState();
 			advisorRecordersDetached = false;
+			await this.#prewalk.resetForSessionChange({ preserveArmed: false });
 			this.#reconnectToAgent();
 			// Drop the process-lifetime context-file cache so the rebuild re-reads
 			// AGENTS.md and friends from disk: the user may have edited them since
@@ -8699,6 +8750,7 @@ export class AgentSession {
 			this.#memory.rekeyForCurrentSessionId();
 			this.#advisors.reattachRecorderFeeds();
 			advisorRecordersDetached = false;
+			await this.#prewalk.resetForSessionChange({ preserveArmed: true });
 			await this.#memory.resetContextForNewTranscript();
 
 			// Emit session_switch event with reason "fork" to hooks
@@ -9851,6 +9903,7 @@ export class AgentSession {
 
 			this.agent.replaceMessages(sessionContext.messages);
 			this.#advisors.resetSessionState({ preserveCost: true });
+			await this.#prewalk.resetForSessionChange({ preserveArmed: false });
 			this.#todo.syncFromBranch();
 			if (switchingToDifferentSession) {
 				this.#closeAllProviderSessions("session switch");

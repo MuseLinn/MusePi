@@ -126,7 +126,7 @@ import {
 	tunnelIdFromToken,
 } from "../collab/tunnel";
 import { findConfigFile } from "../config";
-import { resolveProviderModelReference } from "../config/model-resolver";
+import { resolvePrewalkTarget, resolveProviderModelReference } from "../config/model-resolver";
 import type { Settings } from "../config/settings";
 // TUI /debug selector parity (desktop adaptation): the same pure helpers the
 // TUI debug menu uses, exposed as debug.* RPCs so the GUI can render its own
@@ -157,6 +157,7 @@ import planModeCompactInstructionsPrompt from "../prompts/system/plan-mode-compa
 };
 import { createRemoteApprovalProvider } from "../remote-access/approval-provider";
 import { agentRoleOf, sessionRowTitle } from "../session/agent-role";
+import type { PrewalkSnapshot } from "../session/agent-session-types";
 import { BlobStore, isBlobRef, resolveImageData } from "../session/blob-store";
 import type { CompactMode } from "../session/compact-modes";
 import { collectPendingToolCalls } from "../session/exit-diagnostics";
@@ -257,6 +258,8 @@ export async function sessionPromptInputs(
  *  macOS Screen Recording / Accessibility / Input permissions without
  *  spinning a new worker thread per call. The first call initializes the
  *  backend (worker thread stays resident for the daemon lifetime). */
+const EMPTY_PREWALK_SNAPSHOT: PrewalkSnapshot = { enabled: false, target: null, thinkingLevel: null };
+
 let desktopCapabilitiesSession: DesktopSession | undefined;
 async function getDesktopCapabilities() {
 	if (!desktopCapabilitiesSession) {
@@ -8525,12 +8528,9 @@ export class DaemonServer {
 					isFastModeEnabled?(): boolean;
 					isFastModeActive?(): boolean;
 					inspectImageState?(): { mode: string; active: boolean; model?: string };
-					getPrewalkState?():
-						| { target?: { id: string; name?: string; provider?: string }; thinkingLevel?: string }
-						| undefined;
 					getEnabledToolNames?(): string[];
 				};
-				const prewalkState = mc.getPrewalkState?.();
+				const prewalk = live.agentSession.getPrewalkSnapshot?.() ?? EMPTY_PREWALK_SNAPSHOT;
 				const computerEnabled =
 					(mc.getEnabledToolNames?.() ?? []).includes("computer") ||
 					this.#host.settings()?.getRaw("computer.enabled") === true;
@@ -8541,17 +8541,7 @@ export class DaemonServer {
 					fastModeActive: mc.isFastModeActive?.() ?? false,
 					computerEnabled,
 					vision: mc.inspectImageState?.() ?? { mode: "auto", active: false },
-					prewalk: prewalkState?.target
-						? {
-								enabled: true,
-								target: {
-									id: prewalkState.target.id,
-									...(prewalkState.target.name ? { name: prewalkState.target.name } : {}),
-									...(prewalkState.target.provider ? { provider: prewalkState.target.provider } : {}),
-								},
-								thinkingLevel: prewalkState.thinkingLevel ?? null,
-							}
-						: { enabled: false, target: null, thinkingLevel: null },
+					prewalk,
 				};
 			}
 			case "session.jobs": {
@@ -8728,7 +8718,7 @@ export class DaemonServer {
 				return live.agentSession.inspectImageState();
 			}
 			case "session.armPrewalk": {
-				// TUI /prewalk parity:武装/解除快速模型预检(下次编辑前)。
+				// TUI /prewalk parity: arm/disarm Orchestrator/Prewalk mode.
 				const p = (params ?? {}) as {
 					sessionId: string;
 					model?: string;
@@ -8738,46 +8728,30 @@ export class DaemonServer {
 				const live = this.#host.get(p.sessionId);
 				if (!live) throw new Error(`Unknown session: ${p.sessionId}`);
 				if (p.enabled === false) {
-					live.agentSession.disarmPrewalk?.();
+					await live.agentSession.disarmPrewalk?.();
 					return {
 						armed: false,
-						prewalk: { enabled: false, target: null, thinkingLevel: null },
+						prewalk: live.agentSession.getPrewalkSnapshot?.() ?? EMPTY_PREWALK_SNAPSHOT,
 					};
 				}
 				const settings = this.#host.settings();
 				if (!settings) throw new Error("settings unavailable");
-				const { expandRoleAlias, getModelMatchPreferences, resolveCliModel } = await import(
-					"../config/model-resolver"
-				);
-				const rolePattern = expandRoleAlias(p.model ?? "@smol", settings);
-				const resolved = resolveCliModel({
-					cliModel: rolePattern,
+				const resolved = resolvePrewalkTarget({
+					settings,
 					modelRegistry: live.agentSession.modelRegistry,
-					preferences: getModelMatchPreferences(settings),
+					explicitTarget: p.model,
 				});
-				if (resolved.error || !resolved.model) {
-					throw new Error(resolved.error ?? `Model "${rolePattern}" not found`);
-				}
-				if (!live.agentSession.modelRegistry.hasConfiguredAuth(resolved.model)) {
-					throw new Error(`No API key for ${resolved.model.provider}/${resolved.model.id}`);
+				if (!resolved.model) {
+					throw new Error(resolved.error ?? `Model "${p.model ?? "@executor"}" not found`);
 				}
 				const effectiveThinkingLevel = p.thinkingLevel ?? resolved.thinkingLevel;
-				const armed = live.agentSession.armPrewalk(resolved.model, effectiveThinkingLevel as never, "orchestrator");
-				const nextState = live.agentSession.getPrewalkState?.();
+				const mode = settings.get("prewalk.mode");
+				const armed = live.agentSession.armPrewalk(resolved.model, effectiveThinkingLevel as never, mode);
+				const snapshot = live.agentSession.getPrewalkSnapshot?.();
 				return {
 					armed,
 					model: `${resolved.model.provider}/${resolved.model.id}`,
-					prewalk: nextState?.target
-						? {
-								enabled: true,
-								target: {
-									id: nextState.target.id,
-									...(nextState.target.name ? { name: nextState.target.name } : {}),
-									...(nextState.target.provider ? { provider: nextState.target.provider } : {}),
-								},
-								thinkingLevel: nextState.thinkingLevel ?? null,
-							}
-						: { enabled: false, target: null, thinkingLevel: null },
+					prewalk: snapshot ?? { ...EMPTY_PREWALK_SNAPSHOT, enabled: armed },
 				};
 			}
 			case "session.advisor": {

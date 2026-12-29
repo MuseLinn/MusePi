@@ -729,7 +729,7 @@ export const SETTINGS_SCHEMA = {
 				"Model that picks which bot answers in a room set to 'auto'. Leave it empty to let the room decide with its own model; set a decision endpoint instead if you run one, and a model named here wins over both.",
 			placeholder: "@smol",
 			presets: [
-				{ value: "", label: "使用房间默认" },
+				{ value: "", label: "Room default" },
 				{ value: "@smol", label: "@smol" },
 			],
 		},
@@ -751,9 +751,64 @@ export const SETTINGS_SCHEMA = {
 		ui: {
 			tab: "model",
 			group: "Prewalk",
-			label: "Enable Prewalk",
+			label: "Enable Orchestrator (Prewalk)",
 			description:
-				"Start on the active model, then switch to a fast/cheap model (default the 'smol' role) at the first edit/write after the plan nudge's todo list exists — the strong model plans, commits the todos, and starts the implementation before handing off. Overridable per session with --prewalk / --no-prewalk.",
+				"Pair a read-only Planner (@default) with a faster Execution model (@executor, falling back to @smol) using explicit handoff/re-plan tools and optional final review. Overridable per session with --prewalk / --no-prewalk.",
+		},
+	},
+	"prewalk.mode": {
+		type: "enum",
+		values: ["orchestrator", "legacy"] as const,
+		default: "orchestrator",
+		ui: {
+			tab: "model",
+			group: "Prewalk",
+			label: "Orchestrator Mode",
+			description:
+				"Choose bidirectional Planner ⇄ Executor ⇄ Review orchestration or legacy one-way switching after the first edit/write.",
+			options: [
+				{
+					value: "orchestrator",
+					label: "Orchestrator",
+					description: "Read-only planning, structured handoff/re-plan tools, and final review.",
+				},
+				{
+					value: "legacy",
+					label: "Legacy one-way",
+					description: "Switch one-way after the first edit/write once the todo gate opens.",
+				},
+			],
+			condition: { key: "prewalk.enabled", equals: true },
+		},
+	},
+	"prewalk.reviewInterval": {
+		type: "number",
+		default: 6,
+		ui: {
+			tab: "model",
+			group: "Prewalk",
+			label: "Review Checkpoint Interval",
+			description:
+				"Return to the Planner after this many consecutive Executor turns for a mid-run check. Set to 0 to avoid extra cross-provider switches.",
+			options: [
+				{ value: "0", label: "Off (0)", description: "Only return on re-plan, repeated errors, or user input." },
+				{ value: "4", label: "4 turns" },
+				{ value: "6", label: "6 turns", description: "Default." },
+				{ value: "10", label: "10 turns" },
+			],
+			condition: { key: "prewalk.enabled", equals: true },
+		},
+	},
+	"prewalk.finalReview": {
+		type: "boolean",
+		default: true,
+		ui: {
+			tab: "model",
+			group: "Prewalk",
+			label: "Planner Final Review",
+			description:
+				"Return to the read-only Planner for a final check after the Executor mutates files. Skipped automatically for read-only tasks.",
+			condition: { key: "prewalk.enabled", equals: true },
 		},
 	},
 	"advisor.syncBacklog": {
@@ -3135,10 +3190,10 @@ export const SETTINGS_SCHEMA = {
 			condition: "sttPluginEnabled",
 			placeholder: "自动检测",
 			presets: [
-				{ value: "", label: "自动检测" },
-				{ value: "zh", label: "中文" },
+				{ value: "", label: "Auto-detect" },
+				{ value: "zh", label: "Chinese" },
 				{ value: "en", label: "English" },
-				{ value: "ja", label: "日本語" },
+				{ value: "ja", label: "Japanese" },
 			],
 		},
 	},
@@ -3206,7 +3261,7 @@ export const SETTINGS_SCHEMA = {
 			inputKind: "url",
 			placeholder: "https://api.openai.com/v1",
 			presets: [
-				{ value: "", label: "默认" },
+				{ value: "", label: "Default" },
 				{ value: "https://api.openai.com/v1", label: "OpenAI" },
 				{ value: "https://api.groq.com/openai/v1", label: "Groq" },
 			],
@@ -4848,9 +4903,9 @@ export const SETTINGS_SCHEMA = {
 				"The model that reviews exec calls under 'Review for me'. Name a model or a model role ('@smol'); leave it empty to review with the session's own model, or set 'none' to always ask. The review is one read-only call: it grades risk and your authorization, and the host decides.",
 			placeholder: "留空使用当前会话模型",
 			presets: [
-				{ value: "", label: "会话模型" },
+				{ value: "", label: "Session model" },
 				{ value: "@smol", label: "@smol" },
-				{ value: "none", label: "始终询问" },
+				{ value: "none", label: "Always ask" },
 			],
 		},
 	},
@@ -5161,8 +5216,8 @@ export const SETTINGS_SCHEMA = {
 			condition: "computerPluginEnabled",
 			placeholder: "all",
 			presets: [
-				{ value: "all", label: "全部显示器" },
-				{ value: "primary", label: "主显示器" },
+				{ value: "all", label: "All displays" },
+				{ value: "primary", label: "Primary display" },
 			],
 		},
 	},
@@ -5503,8 +5558,8 @@ export const SETTINGS_SCHEMA = {
 			inputKind: "url",
 			placeholder: "http://127.0.0.1:9222",
 			presets: [
-				{ value: "", label: "自动启动" },
-				{ value: "http://127.0.0.1:9222", label: "本机 9222" },
+				{ value: "", label: "Auto-launch" },
+				{ value: "http://127.0.0.1:9222", label: "Local 9222" },
 			],
 		},
 	},
@@ -5625,7 +5680,7 @@ export const SETTINGS_SCHEMA = {
 				{ value: "google", label: "Google" },
 				{ value: "bing", label: "Bing" },
 				{ value: "duckduckgo", label: "DuckDuckGo" },
-				{ value: "baidu", label: "百度" },
+				{ value: "baidu", label: "Baidu" },
 			],
 		},
 	},
@@ -6021,7 +6076,7 @@ export const SETTINGS_SCHEMA = {
 				"Empty uses @smol then @tiny then the session model. Accepts a role alias (@smol) or provider/model-id",
 			placeholder: "@smol",
 			presets: [
-				{ value: "", label: "自动" },
+				{ value: "", label: "Auto" },
 				{ value: "@smol", label: "@smol" },
 				{ value: "@tiny", label: "@tiny" },
 			],
@@ -6146,7 +6201,7 @@ export const SETTINGS_SCHEMA = {
 				"Default model for subagents. Precedence: a model passed by the parent, then a per-agent override, then this value, then the agent definition's own role. Empty keeps each agent's role — specialized agents stay on their role chain, and the general task agent follows the session model. Use @task to make every subagent follow the session's active model; other role aliases such as @smol keep that role's retry fallback chain, while a concrete model runs without one.",
 			placeholder: "留空沿用角色默认",
 			presets: [
-				{ value: "", label: "沿用角色" },
+				{ value: "", label: "Inherit role" },
 				{ value: "@task", label: "@task" },
 				{ value: "@smol", label: "@smol" },
 			],

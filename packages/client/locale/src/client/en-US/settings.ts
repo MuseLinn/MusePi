@@ -2986,6 +2986,33 @@ export const settings = {
 	"settings.orchestratorToggleInMenu": "Toggle in model menu",
 	"settings.orchestratorSameModelHint":
 		"Planner and execution models share the same model and thinking level, so handoff will be a no-op.",
+	"settings.orchestratorAdvanced": "Advanced orchestration settings",
+	"settings.orchestratorModeDesc": "Bidirectional read-only planning with handoff tools, or legacy one-way switching.",
+	"settings.orchestratorReviewIntervalDesc":
+		"Return to Planner after N Executor turns; set to 0 to minimize cross-provider switches.",
+	"settings.orchestratorFinalReviewDesc": "Run read-only Planner review after mutating execution finishes.",
+	"Enable Orchestrator (Prewalk)": "Enable Orchestrator (Prewalk)",
+	"Pair a read-only Planner (@default) with a faster Execution model (@executor, falling back to @smol) using explicit handoff/re-plan tools and optional final review. Overridable per session with --prewalk / --no-prewalk.":
+		"Pair a read-only Planner (@default) with a faster Execution model (@executor, falling back to @smol) using explicit handoff/re-plan tools and optional final review. Overridable per session with --prewalk / --no-prewalk.",
+	"Orchestrator Mode": "Orchestrator Mode",
+	"Choose bidirectional Planner ⇄ Executor ⇄ Review orchestration or legacy one-way switching after the first edit/write.":
+		"Choose bidirectional Planner ⇄ Executor ⇄ Review orchestration or legacy one-way switching after the first edit/write.",
+	Orchestrator: "Orchestrator",
+	"Read-only planning, structured handoff/re-plan tools, and final review.":
+		"Read-only planning, structured handoff/re-plan tools, and final review.",
+	"Legacy one-way": "Legacy one-way",
+	"Switch one-way after the first edit/write once the todo gate opens.":
+		"Switch one-way after the first edit/write once the todo gate opens.",
+	"Review Checkpoint Interval": "Review Checkpoint Interval",
+	"Return to the Planner after this many consecutive Executor turns for a mid-run check. Set to 0 to avoid extra cross-provider switches.":
+		"Return to the Planner after this many consecutive Executor turns for a mid-run check. Set to 0 to avoid extra cross-provider switches.",
+	"Off (0)": "Off (0)",
+	"Only return on re-plan, repeated errors, or user input.": "Only return on re-plan, repeated errors, or user input.",
+	"6 turns": "6 turns",
+	"10 turns": "10 turns",
+	"Planner Final Review": "Planner Final Review",
+	"Return to the read-only Planner for a final check after the Executor mutates files. Skipped automatically for read-only tasks.":
+		"Return to the read-only Planner for a final check after the Executor mutates files. Skipped automatically for read-only tasks.",
 	"settings.priority": "Priority",
 	"settings.privacy": "Privacy",
 	"settings.prompt": "Prompt",
@@ -6942,4 +6969,21 @@ export const settings = {
 	"settings.followDesktopTheme": "Follow paired desktop theme",
 	"settings.followDesktopThemeHint": "Active: {theme}",
 	"settings.followDesktopThemeHintOff": "Sync color theme, wallpapers, and accent from the paired desktop",
+	"Room default": "Room default",
+	"Auto-detect": "Auto-detect",
+	Chinese: "Chinese",
+	Japanese: "Japanese",
+	"Session model": "Session model",
+	"All displays": "All displays",
+	"Primary display": "Primary display",
+	"Auto-launch": "Auto-launch",
+	"Local 9222": "Local 9222",
+	Baidu: "Baidu",
+	"Inherit role": "Inherit role",
+	"On-device neural TTS model (Kokoro-82M v1.1 Chinese multi-voice, Kokoro-82M English-first, or legacy MeloTTS 中文) used by the local TTS backend":
+		"On-device neural TTS model (Kokoro-82M v1.1 Chinese multi-voice, Kokoro-82M English-first, or legacy MeloTTS 中文) used by the local TTS backend",
+	"Voice used by the local TTS backend — the voice picker under each tier in Settings → Voice writes this (Kokoro v1.1-zh 10 curated voices, Kokoro EN 12 voices, MeloTTS-zh single ZH voice)":
+		"Voice used by the local TTS backend — the voice picker under each tier in Settings → Voice writes this (Kokoro v1.1-zh 10 curated voices, Kokoro EN 12 voices, MeloTTS-zh single ZH voice)",
+	"Pitch-preserving native speech rate for local TTS (0.5×–2.0×).":
+		"Pitch-preserving native speech rate for local TTS (0.5×–2.0×).",
 } as const satisfies Record<SettingsKey, string>;

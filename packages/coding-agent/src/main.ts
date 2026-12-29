@@ -34,12 +34,12 @@ import { getLatestRelease } from "./cli/update-cli";
 import { findConfigFile } from "./config";
 import { ModelRegistry } from "./config/model-registry";
 import {
-	DEFAULT_PREWALK_TARGET,
 	expandRoleAlias,
 	getModelMatchPreferences,
 	resolveCliModel,
 	resolveModelRoleValue,
 	resolveModelScope,
+	resolvePrewalkTarget,
 	type ScopedModel,
 } from "./config/model-resolver";
 import { ModelsConfigFile } from "./config/models-config";
@@ -1128,26 +1128,24 @@ export async function buildSessionOptions(
 			? true
 			: !restoringSession && activeSettings.get("prewalk.enabled");
 	if (prewalkEnabled) {
-		const rolePattern = expandRoleAlias(parsed.prewalkInto ?? DEFAULT_PREWALK_TARGET, activeSettings);
-		const resolved = resolveCliModel({ cliModel: rolePattern, modelRegistry, preferences: modelMatchPreferences });
-		if (resolved.warning) {
-			process.stderr.write(`${chalk.yellow(`Warning: ${resolved.warning}`)}\n`);
-		}
-		// Prewalk is an optional optimization (off by default): switch to a fast
-		// model at the first edit. If its hand-off target can't be resolved or has
-		// no configured auth, warn and leave prewalk unarmed rather than aborting
-		// startup and locking the user out of the app (issue #6064).
-		if (resolved.error || !resolved.model) {
-			const target = parsed.prewalkInto ?? DEFAULT_PREWALK_TARGET;
+		const resolved = resolvePrewalkTarget({
+			settings: activeSettings,
+			modelRegistry,
+			explicitTarget: parsed.prewalkInto,
+		});
+		// Prewalk/Orchestrator is an optional optimization (off by default):
+		// if its target can't be resolved or has no configured auth, warn and
+		// leave unarmed rather than aborting startup (issue #6064).
+		if (!resolved.model) {
 			process.stderr.write(
-				`${chalk.yellow(`Warning: prewalk disabled — ${resolved.error ?? `model "${target}" not found`}`)}\n`,
-			);
-		} else if (!modelRegistry.hasConfiguredAuth(resolved.model)) {
-			process.stderr.write(
-				`${chalk.yellow(`Warning: prewalk disabled — no API key for ${resolved.model.provider}/${resolved.model.id}`)}\n`,
+				`${chalk.yellow(`Warning: prewalk disabled — ${resolved.error ?? "target unavailable"}`)}\n`,
 			);
 		} else {
-			options.prewalk = { target: resolved.model, thinkingLevel: resolved.thinkingLevel };
+			options.prewalk = {
+				target: resolved.model,
+				thinkingLevel: resolved.thinkingLevel,
+				mode: activeSettings.get("prewalk.mode"),
+			};
 		}
 	}
 

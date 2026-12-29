@@ -282,6 +282,9 @@ export class EventController {
 				this.ctx.ui.resetDisplay();
 			},
 			goal_updated: async () => {},
+			orchestrator_phase_changed: async () => {
+				this.ctx.statusLine.invalidate();
+			},
 			// Daemon-synthetic (RPC session.branchAt → publishWireEvent): the
 			// TUI rebuilds its transcript directly after navigateTree (selector
 			// controller), so the live handler needs no projection — listed

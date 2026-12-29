@@ -3160,10 +3160,12 @@ export async function runSubprocess(options: ExecutorOptions): Promise<SingleRes
 			// frontmatter default; the `task.prewalk` toggle (default off) arms it.
 			// Resolution failures skip prewalk instead of failing the spawn.
 			let prewalk: Prewalk | undefined;
-			const prewalkPattern = resolveAgentPrewalkPattern({
-				settingsOverride: settings.get("task.agentPrewalk")[agent.name],
-				agentPrewalk: resolveAgentPrewalkDefault(agent, settings.get("task.prewalk")),
-			});
+			const prewalkPattern = isReadOnlyAgent(agent)
+				? undefined
+				: resolveAgentPrewalkPattern({
+						settingsOverride: settings.get("task.agentPrewalk")[agent.name],
+						agentPrewalk: resolveAgentPrewalkDefault(agent, settings.get("task.prewalk")),
+					});
 			if (prewalkPattern) {
 				await awaitAbortable(modelRegistry.awaitBackgroundRefresh());
 				const resolvedPrewalk = resolveModelOverride([prewalkPattern], modelRegistry, settings);
@@ -3183,7 +3185,11 @@ export async function runSubprocess(options: ExecutorOptions): Promise<SingleRes
 						pattern: prewalkPattern,
 					});
 				} else {
-					prewalk = { target, thinkingLevel: resolvedPrewalk.thinkingLevel };
+					prewalk = {
+						target,
+						thinkingLevel: resolvedPrewalk.thinkingLevel,
+						mode: settings.get("prewalk.mode"),
+					};
 				}
 			}
 

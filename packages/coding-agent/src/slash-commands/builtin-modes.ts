@@ -1,10 +1,5 @@
 import * as path from "node:path";
-import {
-	expandRoleAlias,
-	formatModelString,
-	getModelMatchPreferences,
-	resolveCliModel,
-} from "../config/model-resolver";
+import { formatModelString, resolvePrewalkTarget } from "../config/model-resolver";
 import type { SettingPath, Settings } from "../config/settings";
 import { t } from "../i18n/index.js";
 import { describeLoopLimitRuntime } from "../modes/loop-limit";
@@ -626,26 +621,34 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 	},
 	{
 		name: "prewalk",
+		aliases: ["orchestrator"],
 		icon: "prewalk",
-		description: "Switch to a fast/cheap model at the next action (works even without --prewalk)",
-		acpDescription: "Prewalk at the next action",
-		handle: async (_command, runtime) => {
-			const rolePattern = expandRoleAlias("@smol", runtime.settings);
-			const resolved = resolveCliModel({
-				cliModel: rolePattern,
+		description: "Toggle dual-model Orchestrator/Prewalk mode (pass 'off' to disarm or a model selector)",
+		acpDescription: "Toggle Orchestrator/Prewalk",
+		allowArgs: true,
+		inlineHint: "[off | <model>]",
+		handle: async (command, runtime) => {
+			const arg = command.args.trim();
+			if (arg.toLowerCase() === "off") {
+				const disarmed = await runtime.session.disarmPrewalk();
+				await runtime.output(disarmed ? "Orchestrator/Prewalk disarmed." : "Orchestrator/Prewalk is not active.");
+				return commandConsumed();
+			}
+			const resolved = resolvePrewalkTarget({
+				settings: runtime.settings,
 				modelRegistry: runtime.session.modelRegistry,
-				preferences: getModelMatchPreferences(runtime.settings),
+				explicitTarget: arg || undefined,
 			});
-			if (resolved.error || !resolved.model) {
-				return usage(resolved.error ?? `Model "${rolePattern}" not found`, runtime);
+			if (!resolved.model) {
+				return usage(resolved.error ?? "Execution model unavailable", runtime);
 			}
-			if (!runtime.session.modelRegistry.hasConfiguredAuth(resolved.model)) {
-				return usage(`No API key for ${resolved.model.provider}/${resolved.model.id}`, runtime);
-			}
-			const armed = runtime.session.armPrewalk(resolved.model, resolved.thinkingLevel);
+			const mode = runtime.settings.get("prewalk.mode");
+			const armed = runtime.session.armPrewalk(resolved.model, resolved.thinkingLevel, mode);
 			if (armed) {
 				await runtime.output(
-					`Prewalk on: switching to ${resolved.model.provider}/${resolved.model.id} at the next edit/write (todo-gated).`,
+					mode === "orchestrator"
+						? `Orchestrator on: Planner runs read-only and calls orchestrator_handoff to dispatch ${resolved.model.provider}/${resolved.model.id}.`
+						: `Prewalk on: switching to ${resolved.model.provider}/${resolved.model.id} at the next edit/write (todo-gated).`,
 				);
 			}
 			return commandConsumed();

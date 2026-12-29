@@ -34,6 +34,7 @@ import { globToolRenderer } from "./glob";
 import { grepToolRenderer } from "./grep";
 import { inspectImageToolRenderer } from "./inspect-image-renderer";
 import { recallToolRenderer, reflectToolRenderer, retainToolRenderer } from "./memory-render";
+import { orchestratorToolRenderer } from "./orchestrator";
 import { readToolRenderer } from "./read";
 import { resolveRenderer } from "./resolve";
 import { thinkToolRenderer } from "./think";
@@ -165,6 +166,8 @@ export const toolRenderers: Record<string, ToolRenderer> = {
 	todo: todoToolRenderer as ToolRenderer,
 	github: githubToolRenderer as ToolRenderer,
 	goal: goalToolRenderer as ToolRenderer,
+	orchestrator_handoff: orchestratorToolRenderer as ToolRenderer,
+	orchestrator_replan: orchestratorToolRenderer as ToolRenderer,
 	web_search: webSearchToolRenderer as ToolRenderer,
 	vibe_spawn: createVibeToolRenderer("spawn") as ToolRenderer,
 	vibe_send: createVibeToolRenderer("send") as ToolRenderer,

@@ -32,6 +32,7 @@ export type SessionStreamEnvelope = {
 		| "helper-started"
 		| "helper-updated"
 		| "helper-completed"
+		| "orchestrator_phase_changed"
 		| "agent-lifecycle"
 		| "agent-progress"
 		| "agent-event"

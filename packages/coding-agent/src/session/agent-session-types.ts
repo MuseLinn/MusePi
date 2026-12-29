@@ -80,16 +80,45 @@ export interface AsyncJobSnapshot {
 
 export type { ShakeMode, ShakeResult } from "./shake-types";
 
+export type PrewalkMode = "orchestrator" | "legacy";
+
+export type PrewalkPhase = "planner" | "executor" | "review";
+
+export interface PrewalkModelInfo {
+	id: string;
+	name?: string;
+	provider?: string;
+}
+
+/** Public read-only snapshot of the session's Orchestrator/Prewalk state. */
+export interface PrewalkSnapshot {
+	enabled: boolean;
+	mode?: PrewalkMode;
+	phase?: PrewalkPhase;
+	readOnlyLocked?: boolean;
+	planner?: PrewalkModelInfo | null;
+	target?: PrewalkModelInfo | null;
+	thinkingLevel?: string | null;
+}
+
+/** Persisted journal payload for restoring Orchestrator/Prewalk across resume. */
+export interface PersistedPrewalkState {
+	armed: boolean;
+	mode?: PrewalkMode;
+	target?: string;
+	thinkingLevel?: string;
+}
+
 /**
  * Prewalk / Orchestrator configuration for dual-model sessions.
  * - `"orchestrator"`: Antigravity-style full Planner ⇄ Executor ⇄ Review cycle
- *   (read-only planning, explicit handoff/re-plan signals, and final review).
+ *   (read-only planning, explicit handoff/re-plan tools, and final review).
  * - `"legacy"` (default when omitted): one-way switch after the first edit/write.
  */
 export interface Prewalk {
 	target: Model;
 	thinkingLevel?: ConfiguredThinkingLevel;
-	mode?: "orchestrator" | "legacy";
+	mode?: PrewalkMode;
 }
 
 /**
@@ -202,6 +231,8 @@ export interface AgentSessionConfig {
 	toolRegistry?: Map<string, AgentTool>;
 	/** Creates built-in tools registered only while vibe mode is active. */
 	createVibeTools?: () => AgentTool[];
+	/** Creates built-in Orchestrator control tools mounted while in orchestrator mode. */
+	createOrchestratorTools?: () => AgentTool[];
 	/** Modes v2: hot-switch the session's mode (extensions + prompt + model +
 	 *  settings). Wired by the SDK session factory; the daemon's
 	 *  `session.setMode` routes here. Returns `{ ok, error? }`. */

@@ -2876,6 +2876,32 @@ export const settings = {
 	"settings.orchestratorOnByDefault": "工作区新会话默认开启",
 	"settings.orchestratorToggleInMenu": "按需在模型菜单开启",
 	"settings.orchestratorSameModelHint": "编排模型与执行模型及思考强度完全相同，开启后不会触发模型交接。",
+	"settings.orchestratorAdvanced": "高级编排设置",
+	"settings.orchestratorModeDesc": "选择双向只读规划与工具交接，或旧版首次编辑单向切换。",
+	"settings.orchestratorReviewIntervalDesc": "执行模型连续运行 N 轮后回到规划模型复核；设为 0 可减少跨厂商切换开销。",
+	"settings.orchestratorFinalReviewDesc": "执行模型修改工作区完成后，回到只读规划模型进行最终复审。",
+	"Enable Orchestrator (Prewalk)": "启用编排模式（预检）",
+	"Pair a read-only Planner (@default) with a faster Execution model (@executor, falling back to @smol) using explicit handoff/re-plan tools and optional final review. Overridable per session with --prewalk / --no-prewalk.":
+		"搭配只读规划模型（@default）与更快的执行模型（@executor，未配置时回退至 @smol），通过显式交接/重规划工具与可选最终复审协同工作。可通过 --prewalk / --no-prewalk 按会话覆盖。",
+	"Orchestrator Mode": "编排策略",
+	"Choose bidirectional Planner ⇄ Executor ⇄ Review orchestration or legacy one-way switching after the first edit/write.":
+		"选择双向「规划 ⇄ 执行 ⇄ 复审」编排，或旧版首次编辑/写入后的单向切换。",
+	Orchestrator: "双向编排",
+	"Read-only planning, structured handoff/re-plan tools, and final review.":
+		"只读规划、结构化交接/重规划工具以及最终复审。",
+	"Legacy one-way": "旧版单向",
+	"Switch one-way after the first edit/write once the todo gate opens.":
+		"todo 列表就绪后，在首次编辑/写入时单向切换。",
+	"Review Checkpoint Interval": "中途复核间隔",
+	"Return to the Planner after this many consecutive Executor turns for a mid-run check. Set to 0 to avoid extra cross-provider switches.":
+		"执行模型连续运行指定轮数后返回规划模型复核。设为 0 可避免额外的跨厂商切换开销。",
+	"Off (0)": "关闭 (0)",
+	"Only return on re-plan, repeated errors, or user input.": "仅在显式重规划、连续错误或用户输入时返回规划模型。",
+	"6 turns": "6 轮",
+	"10 turns": "10 轮",
+	"Planner Final Review": "完成后复审",
+	"Return to the read-only Planner for a final check after the Executor mutates files. Skipped automatically for read-only tasks.":
+		"执行模型修改文件完成后返回只读规划模型做最终检查；纯只读任务自动跳过。",
 	"settings.priority": "优先级",
 	"settings.privacy": "隐私",
 	"settings.prompt": "提示",
@@ -6656,6 +6682,22 @@ export const settings = {
 	"settings.followDesktopTheme": "跟随已配对桌面端主题",
 	"settings.followDesktopThemeHint": "当前生效：{theme}",
 	"settings.followDesktopThemeHintOff": "从已配对桌面端同步配色主题、壁纸与强调色",
+	"Room default": "使用房间默认",
+	"Auto-detect": "自动检测",
+	Chinese: "中文",
+	Japanese: "日本語",
+	"Session model": "会话模型",
+	"All displays": "全部显示器",
+	"Primary display": "主显示器",
+	"Auto-launch": "自动启动",
+	"Local 9222": "本机 9222",
+	Baidu: "百度",
+	"Inherit role": "沿用角色",
+	"On-device neural TTS model (Kokoro-82M v1.1 Chinese multi-voice, Kokoro-82M English-first, or legacy MeloTTS 中文) used by the local TTS backend":
+		"本地 TTS 后端使用的端侧神经语音模型（Kokoro-82M v1.1 中文多音色、Kokoro-82M 英文优先，或旧版 MeloTTS 中文）",
+	"Voice used by the local TTS backend — the voice picker under each tier in Settings → Voice writes this (Kokoro v1.1-zh 10 curated voices, Kokoro EN 12 voices, MeloTTS-zh single ZH voice)":
+		"本地 TTS 后端使用的音色——设置 → 语音中各档位下的音色选择器会写入此项（Kokoro v1.1-zh 10 个精选音色、Kokoro EN 12 个音色、MeloTTS-zh 单中文音色）",
+	"Pitch-preserving native speech rate for local TTS (0.5×–2.0×).": "本地 TTS 的保调原生语速（0.5×–2.0×）。",
 } as const;
 
 /** Key union for the settings domain (source of truth). */

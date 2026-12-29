@@ -44,12 +44,7 @@ import {
 	type Usage,
 } from "@musepi/pi-utils/acp";
 import { disableProvider, enableProvider, reset as resetCapabilities } from "../../capability";
-import {
-	DEFAULT_PREWALK_TARGET,
-	expandRoleAlias,
-	getModelMatchPreferences,
-	resolveCliModel,
-} from "../../config/model-resolver";
+import { DEFAULT_PREWALK_TARGET, resolvePrewalkTarget } from "../../config/model-resolver";
 import { Settings } from "../../config/settings";
 import { clearPluginRootsAndCaches, resolveActiveProjectRegistryPath } from "../../discovery/helpers";
 import {
@@ -657,7 +652,7 @@ export class AcpAgent implements Agent {
 			if (enabled) {
 				this.#armOrchestratorFromSettings(record.session, true);
 			} else {
-				record.session.disarmPrewalk?.();
+				await record.session.disarmPrewalk?.();
 			}
 			await this.#pushConfigOptionUpdate(record);
 			return { configOptions: this.#buildConfigOptions(record.session) };
@@ -1101,21 +1096,12 @@ export class AcpAgent implements Agent {
 			if (strict) throw new Error("Orchestrator mode is unavailable for this ACP session.");
 			return false;
 		}
-		const rolePattern = expandRoleAlias(DEFAULT_PREWALK_TARGET, settings);
-		const resolved = resolveCliModel({
-			cliModel: rolePattern,
-			modelRegistry,
-			preferences: getModelMatchPreferences(settings),
-		});
-		if (resolved.error || !resolved.model) {
-			if (strict) throw new Error(resolved.error ?? "Orchestrator execution model (@smol) is not configured.");
+		const resolved = resolvePrewalkTarget({ settings, modelRegistry });
+		if (!resolved.model) {
+			if (strict) throw new Error(resolved.error ?? "Orchestrator execution model (@executor) is not configured.");
 			return false;
 		}
-		if (!modelRegistry.hasConfiguredAuth(resolved.model)) {
-			if (strict) throw new Error(`No API key for ${resolved.model.provider}/${resolved.model.id}`);
-			return false;
-		}
-		return session.armPrewalk(resolved.model, resolved.thinkingLevel, "orchestrator");
+		return session.armPrewalk(resolved.model, resolved.thinkingLevel, settings.get("prewalk.mode"));
 	}
 
 	async #loadManagedSession(sessionId: string, cwd: string, mcpServers: McpServer[]): Promise<ManagedSessionRecord> {

@@ -156,14 +156,7 @@ import type { WorkspaceSessionInfo } from "../collab/protocol";
 import { isWireAgentEvent, toWireAgentEvent } from "../collab/wire-guard";
 import { findConfigFile } from "../config";
 import type { ModelRegistry } from "../config/model-registry";
-import {
-	DEFAULT_PREWALK_TARGET,
-	expandRoleAlias,
-	getModelMatchPreferences,
-	parseModelPattern,
-	resolveCliModel,
-	resolveProviderModelReference,
-} from "../config/model-resolver";
+import { parseModelPattern, resolvePrewalkTarget, resolveProviderModelReference } from "../config/model-resolver";
 import type { PromptTemplate } from "../config/prompt-templates";
 import type { Settings } from "../config/settings";
 import type { CustomTool } from "../extensibility/custom-tools/types";
@@ -233,6 +226,8 @@ import { PresetRegistry } from "../presets/registry";
 import { previewLine, TRUNCATE_LENGTHS } from "../render/render-utils";
 import type { AuthStorage } from "../session/auth-storage";
 import type { SessionMemoryMode } from "../session/memory-mode";
+import { PREWALK_STATE_CUSTOM_TYPE } from "../session/messages";
+import { restorePrewalkFromJournal, toPersistedPrewalkState } from "../session/prewalk";
 import { sessionHeaderPreset } from "../session/session-entries";
 import type { SessionInfo, SessionStatus } from "../session/session-listing";
 import { subagentParentIdOf } from "../session/session-listing";
@@ -638,7 +633,7 @@ import type {
 	ExtensionSetting,
 	ExtensionUIContext,
 } from "../extensibility/extensions/types";
-import type { AgentSession } from "../session/agent-session";
+import type { AgentSession, Prewalk } from "../session/agent-session";
 import { RunRecorder } from "../task/run-record";
 import {
 	type SubagentEventPayload,
@@ -880,8 +875,17 @@ export const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
  *  The session file already holds the intent, so a wedged journal write must
  *  degrade to a warning instead of freezing the run before `execute()`. */
 const DURABLE_INTENT_FLUSH_TIMEOUT_MS = 5_000;
+const DEFAULT_PAIR_PORT = 8301;
+
+function resolvePairPort(raw: string | undefined = process.env.MUSEPI_PAIR_PORT): number {
+	const trimmed = raw?.trim();
+	if (!trimmed || !/^\d+$/.test(trimmed)) return DEFAULT_PAIR_PORT;
+	const parsed = Number(trimmed);
+	return Number.isInteger(parsed) && parsed >= 1 && parsed <= 65535 ? parsed : DEFAULT_PAIR_PORT;
+}
+
 /** Mobile pair endpoint port — resolves pair codes only (LAN). */
-export const PAIR_PORT = 8301;
+export const PAIR_PORT = resolvePairPort();
 /**
  * Live-session budget: the GUI keeps every visited session live (idle-close
  * only after IDLE_TIMEOUT_MS), so a long session-switching pass accumulates
@@ -5009,29 +5013,17 @@ export class DaemonSessionHost {
 			!boundLocalModel &&
 			!group &&
 			(bot ? params.prewalk === true : (params.prewalk ?? Boolean(discovery.settings.get("prewalk.enabled"))));
-		let initialPrewalk:
-			| {
-					target: NonNullable<ReturnType<typeof resolveCliModel>["model"]>;
-					thinkingLevel?: ConfiguredThinkingLevel;
-					mode: "orchestrator";
-			  }
-			| undefined;
+		let initialPrewalk: Prewalk | undefined;
 		if (shouldArmPrewalk) {
-			const rolePattern = expandRoleAlias(DEFAULT_PREWALK_TARGET, discovery.settings);
-			const resolvedPrewalk = resolveCliModel({
-				cliModel: rolePattern,
+			const resolvedPrewalk = resolvePrewalkTarget({
+				settings: discovery.settings,
 				modelRegistry: discovery.modelRegistry,
-				preferences: getModelMatchPreferences(discovery.settings),
 			});
-			if (
-				!resolvedPrewalk.error &&
-				resolvedPrewalk.model &&
-				discovery.modelRegistry.hasConfiguredAuth(resolvedPrewalk.model)
-			) {
+			if (resolvedPrewalk.model) {
 				initialPrewalk = {
 					target: resolvedPrewalk.model,
 					thinkingLevel: resolvedPrewalk.thinkingLevel,
-					mode: "orchestrator",
+					mode: discovery.settings.get("prewalk.mode"),
 				};
 			}
 		}
@@ -5127,6 +5119,12 @@ export class DaemonSessionHost {
 						: {}),
 			}),
 		);
+		if (initialPrewalk) {
+			result.session.sessionManager.appendCustomEntry(
+				PREWALK_STATE_CUSTOM_TYPE,
+				toPersistedPrewalkState(initialPrewalk),
+			);
+		}
 		const live = await this.#adoptAgentSession(
 			result.session,
 			cwd,
@@ -7303,6 +7301,9 @@ export class DaemonSessionHost {
 		// them off, so without this a reload silently dropped a mode that was
 		// recorded (the TUI restores them the same way in its own reconcile).
 		restoreModeFromJournal(result.session);
+		if (!resumedLocalModel && persistedOwner?.kind !== "group") {
+			restorePrewalkFromJournal(result.session, discovery.settings, discovery.modelRegistry);
+		}
 		const live = await this.#adoptAgentSession(
 			result.session,
 			resumeCwd,
@@ -8249,6 +8250,23 @@ export class DaemonSessionHost {
 			// A route switch changes the context window without a wire event of its
 			// own; sample the live model before the wire guard drops it.
 			if (event.type === "model_changed") this.#publishProjectionChanges(live, { type: "model_changed" }, 0);
+			if (event.type === "orchestrator_phase_changed") {
+				for (const send of live.subscribers.values()) {
+					try {
+						send({
+							kind: "orchestrator_phase_changed",
+							seq: 0,
+							payload: {
+								sessionId,
+								prewalk: event.prewalk,
+							},
+						});
+					} catch {
+						// subscriber socket died; removed on close
+					}
+				}
+				return;
+			}
 			// Only wire-compatible events cross the daemon boundary — the
 			// journal, the live stream and the SDK contract share one format.
 			if (!isWireAgentEvent(event)) return;

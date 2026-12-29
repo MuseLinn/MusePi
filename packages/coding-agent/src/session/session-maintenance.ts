@@ -92,8 +92,8 @@ import {
 	convertToLlm,
 	createCustomMessage,
 	isCustomMessageContent,
+	isPrewalkInternalCustomType,
 	normalizeCustomMessagePayload,
-	PREWALK_PLAN_MESSAGE_TYPE,
 	stripImagesFromMessage,
 } from "./messages";
 import { resolveModelCompactionSettings } from "./model-compaction-threshold";
@@ -2692,7 +2692,7 @@ export class SessionMaintenance {
 	#countEntryTokens(entry: SessionEntry): number {
 		if (entry.type === "message") return this.#tokenizer.countMessage(entry.message);
 		if (entry.type !== "custom_message") return 0;
-		if (entry.customType === PREWALK_PLAN_MESSAGE_TYPE || entry.customType === "retry_failure") return 0;
+		if (isPrewalkInternalCustomType(entry.customType) || entry.customType === "retry_failure") return 0;
 		if (!isCustomMessageContent(entry.content)) return 0;
 		const normalized = normalizeCustomMessagePayload(entry);
 		return this.#tokenizer.countMessage(

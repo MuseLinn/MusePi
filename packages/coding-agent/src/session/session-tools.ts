@@ -79,6 +79,7 @@ interface SessionToolsOptions {
 	autoApprove?: boolean;
 	toolRegistry?: Map<string, AgentTool>;
 	createVibeTools?: () => AgentTool[];
+	createOrchestratorTools?: () => AgentTool[];
 	createComputerTool?: () => Promise<AgentTool | null>;
 	/** Creates the private `think` scratchpad tool for runtime setting changes. */
 	createThinkTool?: () => Promise<AgentTool | null>;
@@ -213,10 +214,12 @@ export class SessionTools {
 	#autoApprove: boolean;
 	#toolRegistry: Map<string, AgentTool>;
 	#createVibeTools: (() => AgentTool[]) | undefined;
+	#createOrchestratorTools: (() => AgentTool[]) | undefined;
 	#createComputerTool: SessionToolsOptions["createComputerTool"];
 	#createThinkTool: SessionToolsOptions["createThinkTool"];
 	#createInspectImageTool: SessionToolsOptions["createInspectImageTool"];
 	#installedVibeToolNames = new Set<string>();
+	#installedOrchestratorToolNames = new Set<string>();
 	#builtInToolNames: Set<string>;
 	#rpcHostToolNames = new Set<string>();
 	#mcpManagerToolNames = new Set<string>();
@@ -312,6 +315,7 @@ export class SessionTools {
 		this.#autoApprove = options.autoApprove === true;
 		this.#toolRegistry = options.toolRegistry ?? new Map();
 		this.#createVibeTools = options.createVibeTools;
+		this.#createOrchestratorTools = options.createOrchestratorTools;
 		this.#createComputerTool = options.createComputerTool;
 		this.#createThinkTool = options.createThinkTool;
 		this.#createInspectImageTool = options.createInspectImageTool;
@@ -613,6 +617,43 @@ export class SessionTools {
 		const wrapped = wrapToolWithMetaNotice(tool);
 		const extensionRunner = this.#host.extensionRunner();
 		return extensionRunner ? new ExtensionToolWrapper(wrapped, extensionRunner) : wrapped;
+	}
+
+	/** Installs and activates the ephemeral orchestrator control tools (idempotent). */
+	mountOrchestratorTools(): Promise<void> {
+		return this.runToolRegistryMutation(async () => {
+			const createOrchestratorTools = this.#createOrchestratorTools;
+			if (!createOrchestratorTools) return;
+
+			const tools = createOrchestratorTools();
+			const orchestratorNames = tools.map(tool => tool.name);
+			let added = false;
+			for (const tool of tools) {
+				if (this.#toolRegistry.has(tool.name)) continue;
+				this.#toolRegistry.set(tool.name, this.#wrapRuntimeTool(tool));
+				this.#builtInToolNames.add(tool.name);
+				this.#installedOrchestratorToolNames.add(tool.name);
+				added = true;
+			}
+			const enabled = this.getEnabledToolNames();
+			if (!added && orchestratorNames.every(name => enabled.includes(name))) return;
+			await this.#applyActiveToolsByName([...new Set([...enabled, ...orchestratorNames])]);
+		});
+	}
+
+	/** Uninstalls orchestrator control tools while preserving all other active tools. */
+	unmountOrchestratorTools(): Promise<void> {
+		return this.runToolRegistryMutation(async () => {
+			if (this.#installedOrchestratorToolNames.size === 0) return;
+			const removed = new Set(this.#installedOrchestratorToolNames);
+			for (const name of this.#installedOrchestratorToolNames) {
+				this.#toolRegistry.delete(name);
+				this.#builtInToolNames.delete(name);
+			}
+			this.#installedOrchestratorToolNames.clear();
+			const nextActive = this.getEnabledToolNames().filter(name => !removed.has(name));
+			await this.#applyActiveToolsByName(nextActive);
+		});
 	}
 
 	/** Installs and activates the ephemeral vibe tool set. */

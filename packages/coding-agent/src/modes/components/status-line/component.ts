@@ -1715,10 +1715,15 @@ export class StatusLineComponent implements Component {
 			compactThinkingLevel: this.#resolveSettings().compactThinkingLevel ?? false,
 			planMode: this.#planModeStatus,
 			loopMode: this.#loopModeStatus,
-			prewalk:
-				typeof this.session.getPrewalkState === "function" && this.session.getPrewalkState()
+			prewalk: (() => {
+				if (typeof this.session.getPrewalkSnapshot === "function") {
+					const snap = this.session.getPrewalkSnapshot();
+					return snap.enabled ? { enabled: true, phase: snap.phase, readOnlyLocked: snap.readOnlyLocked } : null;
+				}
+				return typeof this.session.getPrewalkState === "function" && this.session.getPrewalkState()
 					? { enabled: true }
-					: null,
+					: null;
+			})(),
 			goalMode: this.#goalModeStatus,
 			vibeMode: this.#vibeModeStatus,
 			swarmMode: this.#swarmModeStatus,

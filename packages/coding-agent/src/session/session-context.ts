@@ -8,8 +8,8 @@ import {
 	createCustomMessage,
 	INTERRUPTED_THINKING_MESSAGE_TYPE,
 	isCustomMessageContent,
+	isPrewalkInternalCustomType,
 	normalizeCustomMessagePayload,
-	PREWALK_PLAN_MESSAGE_TYPE,
 } from "./messages";
 import { type CompactionEntry, EPHEMERAL_MODEL_CHANGE_ROLE, type SessionEntry } from "./session-entries";
 
@@ -382,7 +382,7 @@ export function buildSessionContext(
 			// 模型依然知晓工具集变化；展示路径仍由 Transcript 渲染注入行。
 			if (
 				!options?.transcript &&
-				(entry.customType === PREWALK_PLAN_MESSAGE_TYPE || entry.customType === "retry_failure")
+				(isPrewalkInternalCustomType(entry.customType) || entry.customType === "retry_failure")
 			) {
 				return;
 			}

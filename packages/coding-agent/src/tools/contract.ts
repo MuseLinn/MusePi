@@ -32,6 +32,7 @@ import type { MnemopiSessionState } from "../mnemopi/state";
 import type { PlanModeState } from "../plan-mode/state";
 import type { AgentLifecycleManager } from "../registry/agent-lifecycle";
 import type { AgentRegistry } from "../registry/agent-registry";
+import type { PrewalkSnapshot } from "../session/agent-session-types";
 import type { ArtifactManager } from "../session/artifacts";
 import type { ClientBridge } from "../session/client-bridge";
 import type { CustomMessage } from "../session/messages";
@@ -360,6 +361,10 @@ export interface ToolSession {
 	settings: Settings;
 	/** Plan mode state (if active) */
 	getPlanModeState?: () => PlanModeState | undefined;
+	/** Snapshot of the session's Orchestrator/Prewalk state, if wired. */
+	getOrchestratorState?: () => PrewalkSnapshot | undefined;
+	/** True while Orchestrator mode is in a read-only Planner or Final Review phase. */
+	isOrchestratorReadOnly?: () => boolean;
 	/** Path of the session's active plan reference (e.g. `local://<title>.md`); defaults to `local://PLAN.md`. */
 	getPlanReferencePath?: () => string;
 	/** Goal mode state (if active or paused) */

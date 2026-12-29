@@ -21,6 +21,7 @@ import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
 import type { GuiSessionState } from "@musepi/client-core/src/lib/session-store";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { ModelSelector } from "@musepi/client-ui-composer/src/composer/ModelSelector";
+import { orchestratorBadgeLabel } from "@musepi/client-ui-composer/src/composer/ModelThinkingCapsule";
 import { useModeToggles } from "@musepi/client-ui-composer/src/composer/use-mode-toggles";
 import { Icon, type IconName, Reveal, ScrollFloatingHeader } from "@musepi/client-ui-primitives";
 import { clampLadderValue, ThinkingLadderSlider as LadderSlider, thinkingLabel } from "@musepi/client-ui-settings-form";
@@ -142,6 +143,9 @@ export function AgentInfoPane({
 	const modes = useModeToggles(rpc, sessionId);
 	const orchestratorArmed = Boolean(modes.state.prewalk.enabled);
 	const orchestratorTarget = modes.state.prewalk.target?.name || modes.state.prewalk.target?.id || null;
+	const orchestratorPhase = modes.state.prewalk.phase;
+	const orchestratorReadOnly = modes.state.prewalk.readOnlyLocked;
+	const orchestratorLabel = orchestratorBadgeLabel(orchestratorPhase, orchestratorReadOnly);
 
 	/** Read the thinking ladder. The returned message is the thinking failure
 	 *  so a write followed by a failed re-read can say so — the pane must never
@@ -363,7 +367,7 @@ export function AgentInfoPane({
 								}
 							>
 								<Icon name="git-branch" className="h-3 w-3" />
-								<span>编排</span>
+								<span>{orchestratorLabel}</span>
 							</span>
 						)}
 						<span className="gui-agent-model-card-level" title={t("general.agentInfoThinking")}>
@@ -394,6 +398,8 @@ export function AgentInfoPane({
 								orchestrator={{
 									armed: orchestratorArmed,
 									targetLabel: orchestratorTarget,
+									phase: orchestratorPhase,
+									readOnlyLocked: orchestratorReadOnly,
 									onToggle: next => modes.setPrewalk(next),
 								}}
 								onSelect={() => afterSwitch()}

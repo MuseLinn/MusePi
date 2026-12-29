@@ -21,7 +21,7 @@ import {
 	StackedMeter,
 	StatTile,
 } from "@musepi/client-ui-primitives";
-import { MenuPopup, Switch } from "@musepi/client-ui-primitives/client";
+import { Disclosure, MenuPopup, Switch } from "@musepi/client-ui-primitives/client";
 import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import { ChevronDown as ChevronDownIconData, ChevronUp as ChevronUpIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
@@ -97,6 +97,7 @@ const PROVIDER_COLLAPSE_LIMIT = 8;
 const BUILTIN_ROLE_TAGS: Record<string, string> = {
 	default: "DEFAULT",
 	smol: "SMOL",
+	executor: "EXEC",
 	slow: "SLOW",
 	vision: "VISION",
 	plan: "PLAN",
@@ -105,6 +106,20 @@ const BUILTIN_ROLE_TAGS: Record<string, string> = {
 	tiny: "TINY",
 	task: "TASK",
 	advisor: "ADVISOR",
+};
+
+interface PrewalkConfig {
+	enabled: boolean;
+	mode: "orchestrator" | "legacy";
+	reviewInterval: number;
+	finalReview: boolean;
+}
+
+const DEFAULT_PREWALK_CONFIG: PrewalkConfig = {
+	enabled: false,
+	mode: "orchestrator",
+	reviewInterval: 6,
+	finalReview: true,
 };
 
 /** Thinking levels storable as a role-selector suffix (TUI
@@ -525,13 +540,18 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 		};
 	}, [rpc, fallbackChains]);
 
-	const [prewalkEnabled, setPrewalkEnabled] = useState(false);
-	const togglePrewalkEnabled = (next: boolean): void => {
-		setPrewalkEnabled(next);
+	const [prewalkConfig, setPrewalkConfig] = useState<PrewalkConfig>(DEFAULT_PREWALK_CONFIG);
+	const updatePrewalkSetting = <K extends keyof PrewalkConfig>(
+		settingKey: string,
+		field: K,
+		next: PrewalkConfig[K],
+	): void => {
+		const prev = prewalkConfig[field];
+		setPrewalkConfig(current => ({ ...current, [field]: next }));
 		if (!rpc) return;
-		void rpc.request("settings.set", { key: "prewalk.enabled", value: next }).catch((err: unknown) => {
-			console.error("[gui] settings.set prewalk.enabled failed", err);
-			setPrewalkEnabled(!next);
+		void rpc.request("settings.set", { key: settingKey, value: next }).catch((err: unknown) => {
+			console.error(`[gui] settings.set ${settingKey} failed`, err);
+			setPrewalkConfig(current => ({ ...current, [field]: prev }));
 		});
 	};
 
@@ -542,7 +562,7 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 			setCycleOrder(null);
 			setKnownRoleIds(null);
 			setFallbackChains({});
-			setPrewalkEnabled(false);
+			setPrewalkConfig(DEFAULT_PREWALK_CONFIG);
 			return;
 		}
 		void rpc
@@ -555,6 +575,9 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 				modelRoleStorage?: "global" | "project";
 				modelRoleSources?: Record<string, "runtime" | "overlay" | "project" | "global" | "default">;
 				"prewalk.enabled"?: boolean;
+				"prewalk.mode"?: "orchestrator" | "legacy";
+				"prewalk.reviewInterval"?: number;
+				"prewalk.finalReview"?: boolean;
 			}>("settings.get", {
 				keys: [
 					"modelRoles",
@@ -565,6 +588,9 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 					"modelRoleStorage",
 					"modelRoleSources",
 					"prewalk.enabled",
+					"prewalk.mode",
+					"prewalk.reviewInterval",
+					"prewalk.finalReview",
 				],
 			})
 			.then(res => {
@@ -575,7 +601,12 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 				setFallbackChains(res?.["retry.fallbackChains"] ?? {});
 				if (res?.modelRoleStorage === "project") setRoleStorage("project");
 				setRoleSources(res?.modelRoleSources ?? {});
-				setPrewalkEnabled(res?.["prewalk.enabled"] === true);
+				setPrewalkConfig({
+					enabled: res?.["prewalk.enabled"] === true,
+					mode: res?.["prewalk.mode"] === "legacy" ? "legacy" : "orchestrator",
+					reviewInterval: typeof res?.["prewalk.reviewInterval"] === "number" ? res["prewalk.reviewInterval"] : 6,
+					finalReview: res?.["prewalk.finalReview"] !== false,
+				});
 			})
 			.catch((err: unknown) => {
 				// Nothing to show, but an empty pane should not masquerade as
@@ -586,7 +617,7 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 				setKnownRoleIds(null);
 				setResolvedRoleModels({});
 				setFallbackChains({});
-				setPrewalkEnabled(false);
+				setPrewalkConfig(DEFAULT_PREWALK_CONFIG);
 			});
 	}, [rpc]);
 
@@ -1665,18 +1696,20 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 														const { model: plannerModel, level: plannerLevel } =
 															splitRoleValue(plannerRaw);
 														const plannerResolved = resolvedRoleModels.default;
-														const smolRaw = roleModels.smol ?? "";
-														const { model: smolModel, level: smolLevel } = splitRoleValue(smolRaw);
-														const smolResolved = resolvedRoleModels.smol;
+														const executorRaw = roleModels.executor ?? "";
+														const { model: executorModel, level: executorLevel } =
+															splitRoleValue(executorRaw);
+														const executorResolved =
+															resolvedRoleModels.executor ?? resolvedRoleModels.smol;
 														const effectivePlannerId = plannerModel || plannerResolved?.id || "";
-														const effectiveSmolId = smolModel || smolResolved?.id || "";
+														const effectiveExecutorId = executorModel || executorResolved?.id || "";
 														const sameModelAndLevel =
-															Boolean(effectivePlannerId && effectiveSmolId) &&
-															effectivePlannerId === effectiveSmolId &&
-															(plannerLevel ?? "inherit") === (smolLevel ?? "inherit");
+															Boolean(effectivePlannerId && effectiveExecutorId) &&
+															effectivePlannerId === effectiveExecutorId &&
+															(plannerLevel ?? "inherit") === (executorLevel ?? "inherit");
 														return (
 															<SpotlightCard
-																className={`gui-orchestrator-card gui-edge-glow${prewalkEnabled ? " gui-orchestrator-card--on" : ""}`}
+																className={`gui-orchestrator-card gui-edge-glow${prewalkConfig.enabled ? " gui-orchestrator-card--on" : ""}`}
 																data-orchestrator-card=""
 															>
 																<div className="gui-orchestrator-head">
@@ -1685,7 +1718,7 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																			<Icon name="git-branch" className="h-3.5 w-3.5" />
 																			<span>{isZh ? "编排器设置" : "Orchestrator"}</span>
 																			<span className="gui-orchestrator-badge">
-																				{prewalkEnabled
+																				{prewalkConfig.enabled
 																					? t("settings.orchestratorOnByDefault")
 																					: t("settings.orchestratorToggleInMenu")}
 																			</span>
@@ -1698,8 +1731,10 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																	</div>
 																	<div className="gui-orchestrator-toggle">
 																		<Switch
-																			checked={prewalkEnabled}
-																			onChange={togglePrewalkEnabled}
+																			checked={prewalkConfig.enabled}
+																			onChange={next =>
+																				updatePrewalkSetting("prewalk.enabled", "enabled", next)
+																			}
 																			ariaLabel={
 																				isZh
 																					? "新会话默认开启编排模式"
@@ -1789,16 +1824,18 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																		<div className="gui-orchestrator-row-copy">
 																			<div className="gui-orchestrator-row-title">
 																				<span>{isZh ? "执行模型" : "Execution model"}</span>
-																				<span className="gui-orchestrator-role-chip">@smol</span>
+																				<span className="gui-orchestrator-role-chip">
+																					@executor
+																				</span>
 																			</div>
 																			<div className="gui-orchestrator-row-desc">
 																				{isZh
-																					? "按计划执行搜索、编辑、构建和测试，建议选择速度更快、成本更低的模型。"
-																					: "Executes search, edits, builds, and tests according to plan; choose a faster, lower-cost model."}
-																				{!smolModel && smolResolved
+																					? "按计划执行搜索、编辑、构建和测试；留空时自动回退至 @smol，不影响标题/摘要等后台轻量任务。"
+																					: "Runs search, edits, builds, and tests per plan. Leave unset to fall back to @smol without affecting sonic/tiny tasks."}
+																				{!executorModel && executorResolved
 																					? isZh
-																						? ` 当前自动解析：${smolResolved.name || smolResolved.id}`
-																						: ` Auto-resolved: ${smolResolved.name || smolResolved.id}`
+																						? ` 当前自动回退：${executorResolved.name || executorResolved.id}`
+																						: ` Auto-fallback: ${executorResolved.name || executorResolved.id}`
 																					: ""}
 																			</div>
 																		</div>
@@ -1807,40 +1844,42 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																				<ModelSelector
 																					rpc={rpc}
 																					sessionId={null}
-																					presetId={smolModel || undefined}
+																					presetId={executorModel || undefined}
 																					maxLabelWidth="100%"
 																					onSelect={pick => {
 																						if (!pick) return;
 																						applyRoleModels(
 																							{
 																								...roleModels,
-																								smol: joinRoleValue(pick, smolLevel),
+																								executor: joinRoleValue(pick, executorLevel),
 																							},
 																							roleStorage === "project"
-																								? (roleScope.smol ?? "project")
+																								? (roleScope.executor ?? "project")
 																								: undefined,
 																						);
 																					}}
 																				/>
 																			</div>
-																			{effectiveSmolId ? (
+																			{effectiveExecutorId ? (
 																				<GuiSelect
 																					className="gui-orchestrator-row-thinking"
-																					value={smolLevel ?? "inherit"}
+																					value={executorLevel ?? "inherit"}
 																					ariaLabel={`${isZh ? "执行模型" : "Execution model"} · ${t("general.roleThinkingLevel")}`}
-																					options={roleLevelOptions(smolResolved?.efforts ?? [])}
+																					options={roleLevelOptions(
+																						executorResolved?.efforts ?? [],
+																					)}
 																					onChange={nextLevel => {
-																						if (!effectiveSmolId) return;
+																						if (!effectiveExecutorId) return;
 																						applyRoleModels(
 																							{
 																								...roleModels,
-																								smol: joinRoleValue(
-																									smolModel || effectiveSmolId,
+																								executor: joinRoleValue(
+																									executorModel || effectiveExecutorId,
 																									nextLevel,
 																								),
 																							},
 																							roleStorage === "project"
-																								? (roleScope.smol ?? "project")
+																								? (roleScope.executor ?? "project")
 																								: undefined,
 																						);
 																					}}
@@ -1849,6 +1888,112 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																		</div>
 																	</div>
 																</div>
+																<Disclosure
+																	className="gui-orchestrator-advanced"
+																	summary={
+																		<span className="gui-orchestrator-row-title">
+																			{t("settings.orchestratorAdvanced")}
+																		</span>
+																	}
+																>
+																	<div className="gui-orchestrator-rows">
+																		<div className="gui-orchestrator-row">
+																			<div className="gui-orchestrator-row-copy">
+																				<div className="gui-orchestrator-row-title">
+																					{t("tools.prewalkMode")}
+																				</div>
+																				<div className="gui-orchestrator-row-desc">
+																					{t("settings.orchestratorModeDesc")}
+																				</div>
+																			</div>
+																			<Segmented
+																				ariaLabel={t("tools.prewalkMode")}
+																				value={prewalkConfig.mode}
+																				options={[
+																					{
+																						value: "orchestrator",
+																						label: t("tools.prewalkModeOrchestrator"),
+																					},
+																					{
+																						value: "legacy",
+																						label: t("tools.prewalkModeLegacy"),
+																					},
+																				]}
+																				onChange={next =>
+																					updatePrewalkSetting("prewalk.mode", "mode", next)
+																				}
+																			/>
+																		</div>
+																		<div className="gui-orchestrator-row">
+																			<div className="gui-orchestrator-row-copy">
+																				<div className="gui-orchestrator-row-title">
+																					{t("tools.prewalkReviewInterval")}
+																				</div>
+																				<div className="gui-orchestrator-row-desc">
+																					{t("settings.orchestratorReviewIntervalDesc")}
+																				</div>
+																			</div>
+																			<GuiSelect
+																				className="gui-orchestrator-row-thinking"
+																				value={String(prewalkConfig.reviewInterval)}
+																				ariaLabel={t("tools.prewalkReviewInterval")}
+																				options={[
+																					{
+																						value: "0",
+																						label: t("tools.prewalkReviewIntervalOff"),
+																					},
+																					{
+																						value: "4",
+																						label: t("tools.prewalkReviewIntervalTurns", {
+																							count: "4",
+																						}),
+																					},
+																					{
+																						value: "6",
+																						label: t("tools.prewalkReviewIntervalTurns", {
+																							count: "6",
+																						}),
+																					},
+																					{
+																						value: "10",
+																						label: t("tools.prewalkReviewIntervalTurns", {
+																							count: "10",
+																						}),
+																					},
+																				]}
+																				onChange={next =>
+																					updatePrewalkSetting(
+																						"prewalk.reviewInterval",
+																						"reviewInterval",
+																						Number.parseInt(next, 10) || 0,
+																					)
+																				}
+																			/>
+																		</div>
+																		<div className="gui-orchestrator-row">
+																			<div className="gui-orchestrator-row-copy">
+																				<div className="gui-orchestrator-row-title">
+																					{t("tools.prewalkFinalReview")}
+																				</div>
+																				<div className="gui-orchestrator-row-desc">
+																					{t("settings.orchestratorFinalReviewDesc")}
+																				</div>
+																			</div>
+																			<Switch
+																				size="sm"
+																				checked={prewalkConfig.finalReview}
+																				ariaLabel={t("tools.prewalkFinalReview")}
+																				onChange={next =>
+																					updatePrewalkSetting(
+																						"prewalk.finalReview",
+																						"finalReview",
+																						next,
+																					)
+																				}
+																			/>
+																		</div>
+																	</div>
+																</Disclosure>
 																{sameModelAndLevel ? (
 																	<div className="gui-orchestrator-hint" role="note">
 																		<Icon name="information" className="h-3.5 w-3.5 shrink-0" />

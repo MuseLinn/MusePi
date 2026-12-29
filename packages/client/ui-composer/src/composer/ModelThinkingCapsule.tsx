@@ -15,7 +15,9 @@ import {
 	type ModelSelectorAgentPicker,
 	useAgentPresets,
 } from "./ModelSelector";
-import { useModeToggles } from "./use-mode-toggles";
+import { orchestratorBadgeLabel, useModeToggles } from "./use-mode-toggles";
+
+export { orchestratorBadgeLabel };
 
 /**
  * The composer's model trigger — ONE pill, one menu.
@@ -86,6 +88,8 @@ export function ModelThinkingCapsule({
 			? {
 					armed: Boolean(modes.state.prewalk.enabled),
 					targetLabel: modes.state.prewalk.target?.name || modes.state.prewalk.target?.id || null,
+					phase: modes.state.prewalk.phase,
+					readOnlyLocked: modes.state.prewalk.readOnlyLocked,
 					onToggle: (next: boolean) => modes.setPrewalk(next),
 				}
 			: orchestratorDraft;
@@ -93,6 +97,10 @@ export function ModelThinkingCapsule({
 	const isLocalAcpModel = Boolean(activeModelRef?.startsWith("local/"));
 	const orchestratorArmed = !isLocalAcpModel && Boolean(orchestratorControl?.armed);
 	const orchestratorTarget = orchestratorControl?.targetLabel ?? null;
+	const orchestratorPhaseLabel = orchestratorBadgeLabel(
+		sessionId ? modes.state.prewalk.phase : undefined,
+		sessionId ? modes.state.prewalk.readOnlyLocked : undefined,
+	);
 	const trailing =
 		orchestratorArmed || onSetThinking ? (
 			<>
@@ -102,7 +110,7 @@ export function ModelThinkingCapsule({
 						title={orchestratorTarget ? `编排模式已开启 → 执行模型 ${orchestratorTarget}` : "编排模式已开启"}
 					>
 						<Icon name="git-branch" className="h-3 w-3" />
-						<span>编排</span>
+						<span>{orchestratorPhaseLabel}</span>
 					</span>
 				)}
 				{onSetThinking && (

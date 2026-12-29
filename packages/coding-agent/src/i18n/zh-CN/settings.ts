@@ -27,6 +27,28 @@ export const settings = {
 
 	// ── Settings — labels ────────────────────────────────────
 	// schema 原文标签的中文译文（与 client-locale 词典保持同一批条目）
+	"Enable Orchestrator (Prewalk)": "启用编排模式（预检）",
+	"Pair a read-only Planner (@default) with a faster Execution model (@executor, falling back to @smol) using explicit handoff/re-plan tools and optional final review. Overridable per session with --prewalk / --no-prewalk.":
+		"搭配只读规划模型（@default）与更快的执行模型（@executor，未配置时回退至 @smol），通过显式交接/重规划工具与可选最终复审协同工作。可通过 --prewalk / --no-prewalk 按会话覆盖。",
+	"Orchestrator Mode": "编排策略",
+	"Choose bidirectional Planner ⇄ Executor ⇄ Review orchestration or legacy one-way switching after the first edit/write.":
+		"选择双向「规划 ⇄ 执行 ⇄ 复审」编排，或旧版首次编辑/写入后的单向切换。",
+	Orchestrator: "双向编排",
+	"Read-only planning, structured handoff/re-plan tools, and final review.":
+		"只读规划、结构化交接/重规划工具以及最终复审。",
+	"Legacy one-way": "旧版单向",
+	"Switch one-way after the first edit/write once the todo gate opens.":
+		"todo 列表就绪后，在首次编辑/写入时单向切换。",
+	"Review Checkpoint Interval": "中途复核间隔",
+	"Return to the Planner after this many consecutive Executor turns for a mid-run check. Set to 0 to avoid extra cross-provider switches.":
+		"执行模型连续运行指定轮数后返回规划模型复核。设为 0 可避免额外的跨厂商切换开销。",
+	"Off (0)": "关闭 (0)",
+	"Only return on re-plan, repeated errors, or user input.": "仅在显式重规划、连续错误或用户输入时返回规划模型。",
+	"6 turns": "6 轮",
+	"10 turns": "10 轮",
+	"Planner Final Review": "完成后复审",
+	"Return to the read-only Planner for a final check after the Executor mutates files. Skipped automatically for read-only tasks.":
+		"执行模型修改文件完成后返回只读规划模型做最终检查；纯只读任务自动跳过。",
 	"Workspace write": "工作区写入",
 	"Processes may write only inside the workspace (and private temp).": "进程只能在工作区（及私有临时目录）内写入。",
 	"Full access": "完全访问",
@@ -4564,6 +4586,22 @@ export const settings = {
 	"Default instructions appended to automated code reviews across repositories.":
 		"跨仓库附加到自动代码审查的默认说明。",
 	"Code Review": "代码审查",
+	"Room default": "使用房间默认",
+	"Auto-detect": "自动检测",
+	Chinese: "中文",
+	Japanese: "日本語",
+	"Session model": "会话模型",
+	"All displays": "全部显示器",
+	"Primary display": "主显示器",
+	"Auto-launch": "自动启动",
+	"Local 9222": "本机 9222",
+	Baidu: "百度",
+	"Inherit role": "沿用角色",
+	"On-device neural TTS model (Kokoro-82M v1.1 Chinese multi-voice, Kokoro-82M English-first, or legacy MeloTTS 中文) used by the local TTS backend":
+		"本地 TTS 后端使用的端侧神经语音模型（Kokoro-82M v1.1 中文多音色、Kokoro-82M 英文优先，或旧版 MeloTTS 中文）",
+	"Voice used by the local TTS backend — the voice picker under each tier in Settings → Voice writes this (Kokoro v1.1-zh 10 curated voices, Kokoro EN 12 voices, MeloTTS-zh single ZH voice)":
+		"本地 TTS 后端使用的音色——设置 → 语音中各档位下的音色选择器会写入此项（Kokoro v1.1-zh 10 个精选音色、Kokoro EN 12 个音色、MeloTTS-zh 单中文音色）",
+	"Pitch-preserving native speech rate for local TTS (0.5×–2.0×).": "本地 TTS 的保调原生语速（0.5×–2.0×）。",
 } as const;
 
 /** Key union for the settings domain (mirrors the peer-client locale split). */

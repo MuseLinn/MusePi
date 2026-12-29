@@ -1,91 +1,53 @@
 import type { Agent, AgentMessage, AgentToolResult, AgentTurnEndContext } from "@musepi/pi-agent-core";
 import { invalidateMessageCache } from "@musepi/pi-agent-core/compaction";
-import type { AssistantMessage, Model, ToolResultMessage } from "@musepi/pi-ai";
-import { prompt } from "@musepi/pi-utils";
+import type { Model, ToolResultMessage } from "@musepi/pi-ai";
+import { logger, prompt } from "@musepi/pi-utils";
+import type { ModelRegistry } from "../config/model-registry";
+import { resolvePrewalkTarget } from "../config/model-resolver";
+import type { Settings } from "../config/settings";
 import type { LocalProtocolOptions } from "../internal-urls";
 import { resolveApprovedPlan } from "../plan-mode/approved-plan";
 import { listPlanFiles, readPlanFile } from "../plan-mode/plan-files";
 import type { PlanModeState } from "../plan-mode/state";
+import orchestratorExecutorPrompt from "../prompts/system/orchestrator-executor.md" with { type: "text" };
+import orchestratorFinalReviewPrompt from "../prompts/system/orchestrator-final-review.md" with { type: "text" };
+import orchestratorPlannerPrompt from "../prompts/system/orchestrator-planner.md" with { type: "text" };
+import orchestratorReplanPrompt from "../prompts/system/orchestrator-replan.md" with { type: "text" };
 import planYoloHandoffPrompt from "../prompts/system/plan-yolo-handoff.md" with { type: "text" };
 import prewalkChecklistPrompt from "../prompts/system/prewalk-checklist.md" with { type: "text" };
 import prewalkContinuePrompt from "../prompts/system/prewalk-continue.md" with { type: "text" };
 import prewalkPlanPrompt from "../prompts/system/prewalk-plan.md" with { type: "text" };
 import { type ConfiguredThinkingLevel, prewalkWouldBeNoop } from "../thinking";
+import { ORCHESTRATOR_HANDOFF_TOOL_NAME, ORCHESTRATOR_REPLAN_TOOL_NAME } from "../tools/orchestrator";
 import type { PlanProposalHandler } from "../tools/resolve";
 import { ToolError } from "../tools/tool-errors";
-import type { PlanYolo, Prewalk } from "./agent-session-types";
-import { PREWALK_PLAN_MESSAGE_TYPE } from "./messages";
-import type { SessionManager } from "./session-manager";
-
-const PREWALK_CONTINUE_MESSAGE_TYPE = "prewalk-continue";
-const PREWALK_CHECKLIST_MESSAGE_TYPE = "prewalk-checklist";
-const PREWALK_REPLAN_MESSAGE_TYPE = "prewalk-replan";
-const PREWALK_ORCHESTRATOR_CONTEXT_MESSAGE_TYPE = "prewalk-orchestrator-context";
-const PREWALK_EXECUTOR_HANDOFF_MESSAGE_TYPE = "prewalk-executor-handoff";
-const PREWALK_FINAL_REVIEW_MESSAGE_TYPE = "prewalk-final-review";
-
-const PREWALK_INTERNAL_CUSTOM_TYPES: ReadonlySet<string> = new Set([
-	PREWALK_PLAN_MESSAGE_TYPE,
-	PREWALK_CONTINUE_MESSAGE_TYPE,
+import type {
+	PersistedPrewalkState,
+	PlanYolo,
+	Prewalk,
+	PrewalkMode,
+	PrewalkModelInfo,
+	PrewalkPhase,
+	PrewalkSnapshot,
+} from "./agent-session-types";
+import {
+	isPrewalkInternalCustomType,
 	PREWALK_CHECKLIST_MESSAGE_TYPE,
-	PREWALK_REPLAN_MESSAGE_TYPE,
-	PREWALK_ORCHESTRATOR_CONTEXT_MESSAGE_TYPE,
+	PREWALK_CONTINUE_MESSAGE_TYPE,
 	PREWALK_EXECUTOR_HANDOFF_MESSAGE_TYPE,
 	PREWALK_FINAL_REVIEW_MESSAGE_TYPE,
-]);
+	PREWALK_ORCHESTRATOR_CONTEXT_MESSAGE_TYPE,
+	PREWALK_PLAN_MESSAGE_TYPE,
+	PREWALK_REPLAN_MESSAGE_TYPE,
+	PREWALK_STATE_CUSTOM_TYPE,
+} from "./messages";
+import { extractXdevResultMeta, isReadOnlyToolResult } from "./orchestrator-guard";
+import type { SessionManager } from "./session-manager";
 
-/** File-mutating tools temporarily disabled during Orchestrator's read-only planning phase. */
-const PLANNER_RESTRICTED_TOOLS: ReadonlySet<string> = new Set(["edit", "write", "ast_edit"]);
-
-/** Consecutive executor tool-error turns before automatically handing back to Planner. */
-const EXECUTOR_CONSECUTIVE_ERROR_THRESHOLD = 2;
-/** Executor turns before triggering a periodic Planner review checkpoint. */
-const EXECUTOR_REVIEW_TURN_THRESHOLD = 6;
-
-const ORCHESTRATOR_HANDOFF_PATTERN = /<orchestrator-handoff\s*\/?>/i;
-const ORCHESTRATOR_REPLAN_PATTERN = /<orchestrator-replan(?:\s+reason=["']([^"']*)["'])?\s*\/?>/i;
-
-const PREWALK_ORCHESTRATOR_PLANNER_PROMPT = [
-	"[Orchestrator — Read-Only Planning Phase]",
-	"You are the Planner model in dual-model Orchestrator mode. File-editing tools (edit, write, ast_edit) are disabled during planning; read-only exploration and read-only commands remain available.",
-	"- Pure Q&A, greetings, explanations, or code review (no file edits or side effects needed): answer directly and finish. Do NOT write an execution plan or emit a handoff tag.",
-	"- Simple, unambiguous edit: state a brief plan (target files, exact change, verification) and end your message with `<orchestrator-handoff/>` on its own line.",
-	"- Complex task: investigate with read-only tools first, finalize design decisions, exact steps, target files/symbols, verification commands, and explicit Re-plan conditions, then end your message with `<orchestrator-handoff/>` on its own line to unlock editing tools and hand off to the Executor.",
-].join("\n");
-
-const PREWALK_EXECUTOR_HANDOFF_PROMPT = [
-	"[Orchestrator — Writable Execution Phase]",
-	"Control has transferred to the Executor model and editing tools are now unlocked.",
-	"Follow the Planner's plan above step by step, apply the edits, and run the specified verification commands.",
-	'- If you hit an unexpected blocker, a mismatch with the plan\'s assumptions, repeated failures, or any Re-plan condition stated in the plan, stop editing, summarize what was completed and what blocked you, and end your response with `<orchestrator-replan reason="..."/>` on its own line to return control to the Planner.',
-	"- When all planned changes and verifications succeed, report a concise execution summary (files modified and verification results) so the Planner can run a final review.",
-].join("\n");
-
-const PREWALK_REPLAN_PROMPT = [
-	"[Orchestrator — Return to Planner for Re-plan]",
-	"Control has returned to the Planner model in read-only mode.",
-	"Inspect what the Executor already accomplished, diagnose the blocker or new user requirement, and either:",
-	"1. Summarize and finish directly (without `<orchestrator-handoff/>`) if all goals are verified, or",
-	"2. Revise the plan with clear remaining steps and Re-plan conditions, then end your message with `<orchestrator-handoff/>` on its own line to resume execution.",
-].join("\n");
-
-const PREWALK_FINAL_REVIEW_PROMPT = [
-	"[Orchestrator — Planner Final Review]",
-	"The Executor reports that implementation is complete. Control has returned to the Planner model in read-only mode.",
-	"Verify the Executor's reported changes and test/check results against the original plan (you may run read-only checks if needed):",
-	"- If everything is complete and verified, present the final user-facing summary directly (do NOT emit `<orchestrator-handoff/>`).",
-	"- If anything is missing, unverified, or requires further edits, specify the remaining fixes and end your message with `<orchestrator-handoff/>` on its own line to send it back to the Executor.",
-].join("\n");
-
-/** Hidden plan steering is consumed within the live run and must not reappear after a context rebuild. */
-export function isPrewalkPlanNudge(message: AgentMessage): boolean {
-	return message.role === "custom" && message.customType === PREWALK_PLAN_MESSAGE_TYPE;
-}
-
-/** Whether a message is an ephemeral internal Orchestrator steering/context message. */
-export function isPrewalkInternalMessage(message: AgentMessage): boolean {
-	return message.role === "custom" && PREWALK_INTERNAL_CUSTOM_TYPES.has(message.customType);
-}
+/** Default consecutive executor tool-error turns before automatically handing back to Planner. */
+const DEFAULT_EXECUTOR_CONSECUTIVE_ERROR_THRESHOLD = 2;
+/** Default executor turns before triggering a periodic Planner review checkpoint. */
+const DEFAULT_EXECUTOR_REVIEW_TURN_THRESHOLD = 6;
 
 const PREWALK_ACTION_TOOLS: Record<string, true> = {
 	edit: true,
@@ -93,40 +55,57 @@ const PREWALK_ACTION_TOOLS: Record<string, true> = {
 };
 const PLAN_YOLO_HANDOFF_MESSAGE_TYPE = "plan-yolo-handoff";
 
-function extractAssistantText(message: AssistantMessage): string {
-	return message.content
-		.filter((part): part is { type: "text"; text: string } => part.type === "text")
-		.map(part => part.text)
-		.join("\n");
+/** Whether a message is an ephemeral internal Orchestrator steering/context message. */
+export function isPrewalkInternalMessage(message: AgentMessage): boolean {
+	return message.role === "custom" && isPrewalkInternalCustomType(message.customType);
 }
 
-function hasOrchestratorHandoffSignal(message: AssistantMessage): boolean {
-	return ORCHESTRATOR_HANDOFF_PATTERN.test(extractAssistantText(message));
+/** Serialize an armed prewalk/orchestrator config into its journal entry shape. */
+export function toPersistedPrewalkState(prewalk: Prewalk): PersistedPrewalkState {
+	return {
+		armed: true,
+		mode: prewalk.mode ?? "orchestrator",
+		target: `${prewalk.target.provider}/${prewalk.target.id}`,
+		...(prewalk.thinkingLevel ? { thinkingLevel: prewalk.thinkingLevel } : {}),
+	};
 }
 
-function extractOrchestratorReplanReason(message: AssistantMessage): string | undefined {
-	const match = ORCHESTRATOR_REPLAN_PATTERN.exec(extractAssistantText(message));
-	if (!match) return undefined;
-	return match[1]?.trim() || "executor requested re-plan";
+function findSuccessfulToolResult(toolResults: ToolResultMessage[], toolName: string): ToolResultMessage | undefined {
+	return toolResults.find(result => result.toolName === toolName && !result.isError);
+}
+
+function extractReplanReason(result: ToolResultMessage): string {
+	const details = result.details;
+	if (details && typeof details === "object" && "reason" in details && typeof details.reason === "string") {
+		const trimmed = details.reason.trim();
+		if (trimmed) return trimmed;
+	}
+	return "executor requested re-plan";
+}
+
+function toModelInfo(model: Model | undefined): PrewalkModelInfo | null {
+	if (!model) return null;
+	return {
+		id: model.id,
+		...(model.name ? { name: model.name } : {}),
+		...(model.provider ? { provider: model.provider } : {}),
+	};
 }
 
 /**
  * Whether a completed tool result is the first workspace-mutating action that
- * arms the prewalk hand-off (fallback when write tools were not read-only locked).
+ * arms the legacy one-way prewalk hand-off.
  */
 function isPrewalkImplementationAction(result: ToolResultMessage): boolean {
 	if (!PREWALK_ACTION_TOOLS[result.toolName]) return false;
-	const details = result.details;
-	if (!details || typeof details !== "object" || !("xdev" in details) || !details.xdev) return true;
-	const xdev = details.xdev;
-	if (typeof xdev !== "object" || !("tier" in xdev)) return false;
+	const xdev = extractXdevResultMeta(result);
+	if (!xdev) return true;
 	return xdev.tier === "write" || xdev.tier === "exec";
 }
 
 /**
  * Whether a tool result reflects real workspace investigation or task work
- * rather than purely reading internal help/memory metadata (e.g. a greeting or
- * self-introduction that only checked `skill://musepi-help` or `memory://`).
+ * rather than purely reading internal help/memory metadata.
  */
 function isWorkspaceExplorationAction(result: ToolResultMessage): boolean {
 	if (result.isError) return false;
@@ -173,29 +152,41 @@ export interface PrewalkCoordinatorHost {
 	setPlanProposalHandler(handler: PlanProposalHandler | null): void;
 	waitForSessionMessagePersistence(message: AgentMessage): Promise<void>;
 	localProtocolOptions(): LocalProtocolOptions;
+	mountOrchestratorTools?(): Promise<void>;
+	unmountOrchestratorTools?(): Promise<void>;
+	onPhaseChanged?(snapshot: PrewalkSnapshot): void;
+	persistPrewalkState?(state: PersistedPrewalkState): void;
+	getReviewTurnThreshold?(): number;
+	isFinalReviewEnabled?(): boolean;
 }
 
-/** Initial state for prewalk and plan-yolo startup flows. */
+/** Initial state and harness thresholds for prewalk/orchestrator flows. */
 export interface PrewalkCoordinatorOptions {
 	prewalk?: Prewalk;
 	planYolo?: PlanYolo;
+	reviewTurnThreshold?: number;
+	finalReviewEnabled?: boolean;
+	consecutiveErrorThreshold?: number;
 }
 
 /** Coordinates bidirectional Planner ⇄ Executor orchestration and automatic plan-yolo handoffs. */
 export class PrewalkCoordinator {
 	readonly #host: PrewalkCoordinatorHost;
 	#prewalk: Prewalk | undefined;
-	#phase: "planner" | "executor" | "review" = "planner";
+	#phase: PrewalkPhase = "planner";
+	#readOnlyActive = false;
 	#plannerModel: Model | undefined;
 	#plannerThinkingLevel: ConfiguredThinkingLevel | undefined;
-	#savedFullTools: string[] | undefined;
 	#planInjected = false;
 	#continuePending = false;
 	#todoSeen = false;
 	#executorTurns = 0;
-	#executorDidWork = false;
+	#executorDidMutate = false;
 	#consecutiveErrors = 0;
 	#userIntervened = false;
+	#reviewTurnThresholdOverride: number | undefined;
+	#finalReviewEnabledOverride: boolean | undefined;
+	#consecutiveErrorThreshold: number;
 	#planYolo: PlanYolo | undefined;
 	#planYoloPreviousTools: string[] | undefined;
 	#planYoloArmed = false;
@@ -204,25 +195,64 @@ export class PrewalkCoordinator {
 		this.#host = host;
 		this.#prewalk = options.prewalk;
 		this.#planYolo = options.planYolo;
+		this.#reviewTurnThresholdOverride = options.reviewTurnThreshold;
+		this.#finalReviewEnabledOverride = options.finalReviewEnabled;
+		this.#consecutiveErrorThreshold =
+			options.consecutiveErrorThreshold ?? DEFAULT_EXECUTOR_CONSECUTIVE_ERROR_THRESHOLD;
 	}
 
-	/** Current prewalk execution target, if orchestrator mode is armed. */
+	get #reviewTurnThreshold(): number {
+		const value =
+			this.#reviewTurnThresholdOverride ??
+			this.#host.getReviewTurnThreshold?.() ??
+			DEFAULT_EXECUTOR_REVIEW_TURN_THRESHOLD;
+		return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : DEFAULT_EXECUTOR_REVIEW_TURN_THRESHOLD;
+	}
+
+	get #finalReviewEnabled(): boolean {
+		return this.#finalReviewEnabledOverride ?? this.#host.isFinalReviewEnabled?.() ?? true;
+	}
+
+	/** Current prewalk execution target, if armed. */
 	get state(): Prewalk | undefined {
 		return this.#prewalk;
 	}
 
 	/** Active phase inside the Planner ⇄ Executor ⇄ Review cycle. */
-	get phase(): "planner" | "executor" | "review" {
+	get phase(): PrewalkPhase {
 		return this.#phase;
 	}
 
-	/** Whether read-only tool gating is currently active for planning or review. */
+	/** Whether read-only enforcement is currently active for planning or review. */
 	get isReadOnlyLocked(): boolean {
-		return this.#savedFullTools !== undefined;
+		return this.#readOnlyActive;
 	}
 
 	get #isOrchestrator(): boolean {
 		return this.#prewalk?.mode === "orchestrator";
+	}
+
+	/** Read-only snapshot exposed to tools, daemon RPC, and UI clients. */
+	getSnapshot(): PrewalkSnapshot {
+		const prewalk = this.#prewalk;
+		if (!prewalk) {
+			return { enabled: false, target: null, thinkingLevel: null };
+		}
+		const mode: PrewalkMode = prewalk.mode ?? "legacy";
+		const plannerModel = this.#phase === "planner" ? (this.#host.model() ?? this.#plannerModel) : this.#plannerModel;
+		return {
+			enabled: true,
+			mode,
+			phase: this.#phase,
+			readOnlyLocked: this.#readOnlyActive,
+			planner: toModelInfo(plannerModel),
+			target: toModelInfo(prewalk.target),
+			thinkingLevel: prewalk.thinkingLevel ?? null,
+		};
+	}
+
+	#emitPhaseChanged(): void {
+		this.#host.onPhaseChanged?.(this.getSnapshot());
 	}
 
 	#isNoop(prewalk: Prewalk): boolean {
@@ -236,11 +266,12 @@ export class PrewalkCoordinator {
 
 	#resetCycleCounters(): void {
 		this.#phase = "planner";
+		this.#readOnlyActive = false;
 		this.#planInjected = false;
 		this.#continuePending = false;
 		this.#todoSeen = false;
 		this.#executorTurns = 0;
-		this.#executorDidWork = false;
+		this.#executorDidMutate = false;
 		this.#consecutiveErrors = 0;
 		this.#userIntervened = false;
 	}
@@ -254,6 +285,8 @@ export class PrewalkCoordinator {
 
 	#disarmNoop(prewalk: Prewalk): void {
 		this.#clearPrewalkState();
+		void this.#host.unmountOrchestratorTools?.().catch(() => {});
+		this.#emitPhaseChanged();
 		this.#host.emitNotice(
 			"info",
 			`Prewalk: target ${prewalk.target.provider}/${prewalk.target.id} already matches the active model and thinking level; nothing to switch.`,
@@ -261,29 +294,10 @@ export class PrewalkCoordinator {
 		);
 	}
 
-	/** Locks out file-mutating tools during Orchestrator's Planner / Final Review phases. */
-	async #lockReadOnlyTools(): Promise<void> {
-		if (this.#savedFullTools !== undefined) return;
-		if (this.#host.getPlanModeState()?.enabled === true) return;
-		const currentTools = this.#host.getActiveToolNames();
-		const hasRestricted = currentTools.some(name => PLANNER_RESTRICTED_TOOLS.has(name));
-		if (!hasRestricted) return;
-		const readOnlyTools = currentTools.filter(name => !PLANNER_RESTRICTED_TOOLS.has(name));
-		this.#savedFullTools = [...currentTools];
-		try {
-			await this.#host.setActiveToolsByName(readOnlyTools);
-		} catch (error) {
-			this.#savedFullTools = undefined;
-			throw error;
-		}
-	}
-
-	/** Restores the full active toolset after exiting read-only planning or review. */
-	async #restoreFullTools(): Promise<void> {
-		const saved = this.#savedFullTools;
-		if (!saved) return;
-		this.#savedFullTools = undefined;
-		await this.#host.setActiveToolsByName(saved);
+	/** Ensures Orchestrator control tools are mounted before the next planning turn. */
+	async ensureToolsMounted(): Promise<void> {
+		if (!this.#isOrchestrator) return;
+		await this.#host.mountOrchestratorTools?.();
 	}
 
 	/**
@@ -309,6 +323,20 @@ export class PrewalkCoordinator {
 		return removed;
 	}
 
+	/** Removes superseded internal Prewalk/Orchestrator instructions from live context. */
+	#scrubInternalMessages(liveMessages: AgentMessage[]): void {
+		for (let index = liveMessages.length - 1; index >= 0; index--) {
+			if (!isPrewalkInternalMessage(liveMessages[index]!)) continue;
+			invalidateMessageCache(liveMessages[index]!);
+			liveMessages.splice(index, 1);
+		}
+		const stateMessages = this.#host.agent.state.messages;
+		const filtered = stateMessages.filter(message => !isPrewalkInternalMessage(message));
+		if (filtered.length !== stateMessages.length) {
+			this.#host.agent.replaceMessages(filtered);
+		}
+	}
+
 	/** Transfers control from Planner/Review into the writable Executor phase. */
 	async #handoffToExecutor(
 		liveMessages: AgentMessage[],
@@ -323,11 +351,10 @@ export class PrewalkCoordinator {
 		for (const toolResult of context.toolResults) {
 			await this.#host.waitForSessionMessagePersistence(toolResult);
 		}
-		this.#scrubPlanNudge(liveMessages);
+		this.#scrubInternalMessages(liveMessages);
 
 		const target = prewalk.target;
 		if (this.#isNoop(prewalk)) {
-			await this.#restoreFullTools();
 			this.#disarmNoop(prewalk);
 			return;
 		}
@@ -338,25 +365,26 @@ export class PrewalkCoordinator {
 		}
 
 		const isOrchestrator = this.#isOrchestrator;
-		await this.#restoreFullTools();
+		this.#readOnlyActive = false;
 		await this.#host.setModelTemporary(target, prewalk.thinkingLevel, { ephemeral: true });
 		if (isOrchestrator) {
 			this.#phase = "executor";
 			this.#planInjected = false;
 			this.#continuePending = false;
 			this.#executorTurns = 0;
-			this.#executorDidWork = false;
+			this.#executorDidMutate = false;
 			this.#consecutiveErrors = 0;
 			this.#userIntervened = false;
 		} else {
 			// Legacy one-way `/prewalk`: stays on target model once handed off.
 			this.#clearPrewalkState();
 		}
+		this.#emitPhaseChanged();
 		this.#host.emitNotice("info", `Prewalk: switched to ${target.provider}/${target.id} (${reason}).`, "prewalk");
 		this.#host.agent.steer({
 			role: "custom",
 			customType: useExplicitProtocol ? PREWALK_EXECUTOR_HANDOFF_MESSAGE_TYPE : PREWALK_CHECKLIST_MESSAGE_TYPE,
-			content: useExplicitProtocol ? PREWALK_EXECUTOR_HANDOFF_PROMPT : prewalkChecklistPrompt,
+			content: useExplicitProtocol ? orchestratorExecutorPrompt : prewalkChecklistPrompt,
 			attribution: "agent",
 			display: false,
 			timestamp: Date.now(),
@@ -365,6 +393,7 @@ export class PrewalkCoordinator {
 
 	/** Returns control from the Executor back to the saved Planner model. */
 	async #returnToPlanner(
+		liveMessages: AgentMessage[] | undefined,
 		reason: string,
 		options: {
 			injectReplan?: boolean;
@@ -373,20 +402,16 @@ export class PrewalkCoordinator {
 			silent?: boolean;
 		} = {},
 	): Promise<void> {
+		if (liveMessages) this.#scrubInternalMessages(liveMessages);
 		const planner = this.#plannerModel;
 		const plannerLevel = this.#plannerThinkingLevel;
 		this.#resetCycleCounters();
-		if (options.injectFinalReview) {
-			this.#phase = "review";
-		}
+		this.#phase = options.injectFinalReview ? "review" : "planner";
+		this.#readOnlyActive = options.lockReadOnly === true;
 		if (planner) {
 			await this.#host.setModelTemporary(planner, plannerLevel, { ephemeral: true });
 		}
-		if (options.lockReadOnly) {
-			await this.#lockReadOnlyTools();
-		} else {
-			await this.#restoreFullTools();
-		}
+		this.#emitPhaseChanged();
 		if (!options.silent && planner) {
 			this.#host.emitNotice(
 				"info",
@@ -398,7 +423,7 @@ export class PrewalkCoordinator {
 			this.#host.agent.steer({
 				role: "custom",
 				customType: PREWALK_REPLAN_MESSAGE_TYPE,
-				content: PREWALK_REPLAN_PROMPT,
+				content: orchestratorReplanPrompt,
 				attribution: "agent",
 				display: false,
 				timestamp: Date.now(),
@@ -407,7 +432,7 @@ export class PrewalkCoordinator {
 			this.#host.agent.steer({
 				role: "custom",
 				customType: PREWALK_FINAL_REVIEW_MESSAGE_TYPE,
-				content: PREWALK_FINAL_REVIEW_PROMPT,
+				content: orchestratorFinalReviewPrompt,
 				attribution: "agent",
 				display: false,
 				timestamp: Date.now(),
@@ -418,19 +443,19 @@ export class PrewalkCoordinator {
 	/**
 	 * Safe cleanup when a turn ends due to manual abort or provider/runtime error:
 	 * never advances the state machine, never injects steering, restores Planner
-	 * model + full tools, and keeps Orchestrator armed for the next user prompt.
+	 * model, unlocks read-only mode, and keeps Orchestrator armed for the next prompt.
 	 */
 	async #recoverFromAbnormalStop(reason: string): Promise<void> {
 		this.dropQueuedPrewalkSteers();
-		const wasExecutingOrReviewing = this.#phase === "executor" || this.#phase === "review";
-		const planner = wasExecutingOrReviewing ? this.#plannerModel : undefined;
+		const wasActive = this.#phase === "executor" || this.#phase === "review" || this.#readOnlyActive;
+		const planner = this.#phase === "executor" || this.#phase === "review" ? this.#plannerModel : undefined;
 		const plannerLevel = this.#plannerThinkingLevel;
 		this.#resetCycleCounters();
 		if (planner) {
 			await this.#host.setModelTemporary(planner, plannerLevel, { ephemeral: true });
 		}
-		await this.#restoreFullTools();
-		if (wasExecutingOrReviewing && planner) {
+		if (wasActive) this.#emitPhaseChanged();
+		if (planner) {
 			this.#host.emitNotice(
 				"info",
 				`Prewalk: restored planner ${planner.provider}/${planner.id} after ${reason}.`,
@@ -447,14 +472,14 @@ export class PrewalkCoordinator {
 	async onUserPrompt(): Promise<void> {
 		if (!this.#prewalk) return;
 		this.dropQueuedPrewalkSteers();
-		if (this.#phase !== "planner") {
-			await this.#returnToPlanner("new user prompt", { silent: false });
+		if (this.#phase !== "planner" || this.#readOnlyActive) {
+			await this.#returnToPlanner(undefined, "new user prompt", { silent: false });
 		}
 	}
 
 	/**
 	 * Called before a user prompt runs to enter Orchestrator's read-only planning
-	 * phase and provide the ephemeral Planner coordination instructions.
+	 * phase, mount control tools, and provide ephemeral Planner instructions.
 	 */
 	async prepareTurnForPrompt(): Promise<AgentMessage | undefined> {
 		const prewalk = this.#prewalk;
@@ -464,11 +489,13 @@ export class PrewalkCoordinator {
 
 		this.#plannerModel = this.#host.model();
 		this.#plannerThinkingLevel = this.#host.configuredThinkingLevel();
-		await this.#lockReadOnlyTools();
+		await this.ensureToolsMounted();
+		this.#readOnlyActive = true;
+		this.#emitPhaseChanged();
 		return {
 			role: "custom",
 			customType: PREWALK_ORCHESTRATOR_CONTEXT_MESSAGE_TYPE,
-			content: PREWALK_ORCHESTRATOR_PLANNER_PROMPT,
+			content: orchestratorPlannerPrompt,
 			attribution: "agent",
 			display: false,
 			timestamp: Date.now(),
@@ -476,8 +503,28 @@ export class PrewalkCoordinator {
 	}
 
 	/**
-	 * Called when the user steers/interrupts mid-run: mark intervention so the
-	 * next turn boundary returns control to the Planner for re-evaluation.
+	 * Re-enter read-only Planner mode when a queued `followUp` user message
+	 * starts a new logical turn inside `agent-loop` (bypassing `prompt()` setup).
+	 */
+	async prepareTurnForQueuedFollowUp(liveMessages: AgentMessage[]): Promise<void> {
+		if (!this.#prewalk || !this.#isOrchestrator || this.#phase !== "planner" || this.#readOnlyActive) return;
+		let firstUserIndex = -1;
+		for (let i = liveMessages.length - 1; i >= 0; i--) {
+			const msg = liveMessages[i]!;
+			if (msg.role === "assistant") break;
+			if (msg.role === "custom" && msg.customType === PREWALK_ORCHESTRATOR_CONTEXT_MESSAGE_TYPE) return;
+			if (msg.role === "user") firstUserIndex = i;
+		}
+		if (firstUserIndex === -1) return;
+		const contextMessage = await this.prepareTurnForPrompt();
+		if (contextMessage) {
+			liveMessages.splice(firstUserIndex, 0, contextMessage);
+		}
+	}
+
+	/**
+	 * Called when the user steers/interrupts mid-run (never for `followUp`):
+	 * mark intervention so the next turn boundary returns control to the Planner.
 	 */
 	onUserSteer(): void {
 		if (!this.#prewalk || this.#phase !== "executor") return;
@@ -485,18 +532,17 @@ export class PrewalkCoordinator {
 	}
 
 	/**
-	 * Called when `AgentSession.abort()` settles: restore Planner model & full
-	 * tools and clear transient cycle state without injecting follow-up steers.
+	 * Called when `AgentSession.abort()` settles: restore Planner model and clear
+	 * transient cycle state without injecting follow-up steers.
 	 */
 	async onAbort(): Promise<void> {
-		if (!this.#prewalk && !this.#savedFullTools) return;
+		if (!this.#prewalk && !this.#readOnlyActive) return;
 		await this.#recoverFromAbnormalStop("abort");
 	}
 
 	/**
-	 * Called when the user manually changes the active model (e.g. via `setModel`,
-	 * `cycleModel`, or role switch): treat the new model as the authoritative
-	 * Planner so returning to Planner never overwrites the user's explicit choice.
+	 * Called when the user manually changes the active model: treat the new model
+	 * as the authoritative Planner so returning never overwrites user choice.
 	 */
 	async onManualModelChange(
 		model: Model | undefined,
@@ -505,20 +551,42 @@ export class PrewalkCoordinator {
 		if (!this.#prewalk) return;
 		this.#plannerModel = model;
 		this.#plannerThinkingLevel = thinkingLevel;
-		if (this.#phase !== "planner") {
+		if (this.#phase !== "planner" || this.#readOnlyActive) {
 			this.dropQueuedPrewalkSteers();
 			this.#resetCycleCounters();
-			await this.#restoreFullTools();
+			this.#emitPhaseChanged();
 		}
 	}
 
-	/**
-	 * Called when the user manually adjusts the thinking level: keep the saved
-	 * Planner thinking snapshot in sync so returning to Planner preserves it.
-	 */
+	/** Keeps saved Planner thinking level synced with manual adjustments. */
 	onManualThinkingLevelChange(thinkingLevel: ConfiguredThinkingLevel | undefined): void {
 		if (!this.#prewalk) return;
 		this.#plannerThinkingLevel = thinkingLevel;
+	}
+
+	/**
+	 * Reset transient cycle state across session transitions (`newSession`,
+	 * `switchSession`, `fork`, `resetSessionContext`).
+	 */
+	async resetForSessionChange(options: { preserveArmed: boolean }): Promise<void> {
+		this.dropQueuedPrewalkSteers();
+		const wasExecuting = this.#phase === "executor" || this.#phase === "review";
+		const restorePlanner = options.preserveArmed && wasExecuting ? this.#plannerModel : undefined;
+		const restoreLevel = this.#plannerThinkingLevel;
+		if (!options.preserveArmed) {
+			const hadPrewalk = this.#prewalk !== undefined || this.#readOnlyActive;
+			this.#clearPrewalkState();
+			await this.#host.unmountOrchestratorTools?.();
+			if (hadPrewalk) this.#emitPhaseChanged();
+			return;
+		}
+		this.#resetCycleCounters();
+		if (restorePlanner) {
+			await this.#host.setModelTemporary(restorePlanner, restoreLevel, { ephemeral: true });
+		}
+		this.#plannerModel = this.#host.model();
+		this.#plannerThinkingLevel = this.#host.configuredThinkingLevel();
+		if (this.#prewalk) this.#emitPhaseChanged();
 	}
 
 	/** Advances the Planner ⇄ Executor ⇄ Review cycle at a completed assistant-turn boundary. */
@@ -532,12 +600,19 @@ export class PrewalkCoordinator {
 			return;
 		}
 
+		// Subagent terminal signal: never steer replan or final-review after `yield`.
+		if (findSuccessfulToolResult(context.toolResults, "yield")) {
+			return;
+		}
+
 		const hasToolResults = context.toolResults.length > 0;
 
 		// ── Phase 2: Executor loop with explicit & heuristic return to Planner ──
 		if (this.#phase === "executor") {
 			this.#executorTurns += 1;
-			if (hasToolResults) this.#executorDidWork = true;
+			if (context.toolResults.some(result => !isReadOnlyToolResult(result))) {
+				this.#executorDidMutate = true;
+			}
 			const turnHadErrors = context.toolResults.some(result => result.isError);
 			if (turnHadErrors) {
 				this.#consecutiveErrors += 1;
@@ -545,80 +620,82 @@ export class PrewalkCoordinator {
 				this.#consecutiveErrors = 0;
 			}
 
-			const explicitReplanReason = extractOrchestratorReplanReason(context.message);
-			if (explicitReplanReason) {
-				await this.#returnToPlanner(`executor re-plan: ${explicitReplanReason}`, {
+			const replanResult = findSuccessfulToolResult(context.toolResults, ORCHESTRATOR_REPLAN_TOOL_NAME);
+			if (replanResult) {
+				await this.#returnToPlanner(liveMessages, `executor re-plan: ${extractReplanReason(replanResult)}`, {
 					injectReplan: true,
 					lockReadOnly: true,
 				});
 				return;
 			}
 			if (this.#userIntervened) {
-				await this.#returnToPlanner("user intervened mid-execution", {
+				await this.#returnToPlanner(liveMessages, "user intervened mid-execution", {
 					injectReplan: true,
 					lockReadOnly: true,
 				});
 				return;
 			}
-			if (this.#consecutiveErrors >= EXECUTOR_CONSECUTIVE_ERROR_THRESHOLD) {
-				await this.#returnToPlanner("repeated execution errors", {
+			if (this.#consecutiveErrors >= this.#consecutiveErrorThreshold) {
+				await this.#returnToPlanner(liveMessages, "repeated execution errors", {
 					injectReplan: true,
 					lockReadOnly: true,
 				});
 				return;
 			}
-			if (hasToolResults && this.#executorTurns >= EXECUTOR_REVIEW_TURN_THRESHOLD) {
-				await this.#returnToPlanner("periodic review checkpoint", {
+			if (this.#reviewTurnThreshold > 0 && hasToolResults && this.#executorTurns >= this.#reviewTurnThreshold) {
+				await this.#returnToPlanner(liveMessages, "periodic review checkpoint", {
 					injectReplan: true,
 					lockReadOnly: true,
 				});
 				return;
 			}
 			if (!hasToolResults) {
-				if (this.#executorDidWork) {
-					// Stage 3: Planner final review of completed implementation.
-					await this.#returnToPlanner("final review", {
+				if (this.#executorDidMutate && this.#finalReviewEnabled) {
+					await this.#returnToPlanner(liveMessages, "final review", {
 						injectFinalReview: true,
 						lockReadOnly: true,
 					});
 				} else {
-					// Executor responded without doing work: silently restore Planner.
-					await this.#returnToPlanner("execution complete", { silent: true });
+					await this.#returnToPlanner(liveMessages, "execution complete", { silent: true });
 				}
 			}
 			return;
 		}
 
-		// ── Phase 3: Planner final review (either finish directly or re-dispatch Executor) ──
+		// ── Phase 3: Planner final review (finish directly or re-dispatch Executor) ──
 		if (this.#phase === "review") {
-			if (hasOrchestratorHandoffSignal(context.message)) {
+			if (findSuccessfulToolResult(context.toolResults, ORCHESTRATOR_HANDOFF_TOOL_NAME)) {
 				await this.#handoffToExecutor(liveMessages, context, "review follow-up handoff", true);
 				return;
 			}
 			if (!hasToolResults) {
+				this.#scrubInternalMessages(liveMessages);
 				this.#resetCycleCounters();
-				await this.#restoreFullTools();
+				this.#emitPhaseChanged();
 			}
 			return;
 		}
 
 		// ── Phase 1: Planner read-only triage & handoff to Executor ──
 		if (this.#isNoop(prewalk)) {
-			this.#scrubPlanNudge(liveMessages);
-			await this.#restoreFullTools();
+			this.#scrubInternalMessages(liveMessages);
 			this.#disarmNoop(prewalk);
 			return;
 		}
 
-		// Primary Antigravity path: Planner explicitly signals handoff after read-only planning.
-		if (this.#isOrchestrator && hasOrchestratorHandoffSignal(context.message)) {
-			await this.#handoffToExecutor(liveMessages, context, "explicit planner handoff", true);
+		// Structured tool handoff in Orchestrator mode.
+		if (this.#isOrchestrator && findSuccessfulToolResult(context.toolResults, ORCHESTRATOR_HANDOFF_TOOL_NAME)) {
+			await this.#handoffToExecutor(liveMessages, context, "orchestrator_handoff tool", true);
 			return;
 		}
 
-		// Pure Q&A / greeting / review in Orchestrator mode finishes directly without injecting a plan.
+		// Pure Q&A / greeting / review in Orchestrator mode finishes cleanly.
 		if (this.#isOrchestrator && !hasToolResults && !this.#continuePending) {
-			await this.#restoreFullTools();
+			this.#scrubInternalMessages(liveMessages);
+			if (this.#readOnlyActive) {
+				this.#readOnlyActive = false;
+				this.#emitPhaseChanged();
+			}
 			return;
 		}
 
@@ -639,14 +716,18 @@ export class PrewalkCoordinator {
 			});
 		}
 
-		// Fallback / legacy path when write tools are active (direct edit after todo).
+		// Legacy fallback path (disabled in Orchestrator mode while read-only locked).
+		if (this.#isOrchestrator && this.#readOnlyActive) {
+			return;
+		}
+
 		const todoGateOpen = this.#todoSeen || !this.#host.getActiveToolNames().includes("todo");
 		const action = todoGateOpen
 			? context.toolResults.find(result => isPrewalkImplementationAction(result))
 			: undefined;
 		if (!action) {
 			const shouldInjectPlanNudge = this.#isOrchestrator
-				? !this.#planInjected && !this.isReadOnlyLocked && hasWorkspaceWork
+				? !this.#planInjected && !this.#readOnlyActive && hasWorkspaceWork
 				: !this.#planInjected;
 			if (shouldInjectPlanNudge) {
 				this.#planInjected = true;
@@ -667,8 +748,13 @@ export class PrewalkCoordinator {
 		await this.#handoffToExecutor(liveMessages, context, `first ${action.toolName} call`, false);
 	}
 
-	/** Arms orchestrator or legacy prewalk mode. */
-	arm(target: Model, thinkingLevel?: ConfiguredThinkingLevel, mode?: "orchestrator" | "legacy"): boolean {
+	/** Arms orchestrator or legacy prewalk mode synchronously; tool mounting finishes before the next prompt. */
+	arm(
+		target: Model,
+		thinkingLevel?: ConfiguredThinkingLevel,
+		mode: PrewalkMode = "legacy",
+		options: { persist?: boolean } = {},
+	): boolean {
 		const active = this.#prewalk;
 		if (active) {
 			this.#host.emitNotice(
@@ -679,10 +765,11 @@ export class PrewalkCoordinator {
 			return (
 				active.target.provider === target.provider &&
 				active.target.id === target.id &&
-				active.thinkingLevel === thinkingLevel
+				active.thinkingLevel === thinkingLevel &&
+				(active.mode ?? "legacy") === mode
 			);
 		}
-		const candidate: Prewalk = { target, thinkingLevel, ...(mode ? { mode } : {}) };
+		const candidate: Prewalk = { target, thinkingLevel, mode };
 		if (this.#isNoop(candidate)) {
 			this.#disarmNoop(candidate);
 			return false;
@@ -691,28 +778,41 @@ export class PrewalkCoordinator {
 		this.#plannerModel = this.#host.model();
 		this.#plannerThinkingLevel = this.#host.configuredThinkingLevel();
 		this.#resetCycleCounters();
+		if (mode === "orchestrator") {
+			void this.#host.mountOrchestratorTools?.().catch(error => {
+				logger.warn("Failed to mount orchestrator tools on arm", {
+					error: error instanceof Error ? error.message : String(error),
+				});
+			});
+		}
+		if (options.persist !== false) {
+			this.#host.persistPrewalkState?.(toPersistedPrewalkState(candidate));
+		}
+		this.#emitPhaseChanged();
 		this.#host.emitNotice(
 			"info",
-			`Prewalk: armed for ${target.provider}/${target.id} — Planner runs read-only and hands off to Executor when ready.`,
+			mode === "orchestrator"
+				? `Orchestrator: armed for ${target.provider}/${target.id} — Planner runs read-only and calls orchestrator_handoff when ready.`
+				: `Prewalk: armed for ${target.provider}/${target.id} — switching at the first edit/write.`,
 			"prewalk",
 		);
 		return true;
 	}
 
-	/** Disarms orchestrator mode, restoring Planner model and full tools if restricted. */
-	disarm(): boolean {
-		if (!this.#prewalk) return false;
+	/** Disarms orchestrator/prewalk mode and cleanly awaits tool unmount and Planner restoration. */
+	async disarm(options: { persist?: boolean } = {}): Promise<boolean> {
+		if (!this.#prewalk && !this.#readOnlyActive) return false;
 		this.dropQueuedPrewalkSteers();
 		const restorePlanner = this.#phase !== "planner" ? this.#plannerModel : undefined;
 		const restoreLevel = this.#plannerThinkingLevel;
-		const restoreTools = this.#savedFullTools;
-		this.#savedFullTools = undefined;
 		this.#clearPrewalkState();
-		if (restoreTools) {
-			void this.#host.setActiveToolsByName(restoreTools).catch(() => {});
+		if (options.persist !== false) {
+			this.#host.persistPrewalkState?.({ armed: false });
 		}
+		this.#emitPhaseChanged();
+		await this.#host.unmountOrchestratorTools?.();
 		if (restorePlanner) {
-			void this.#host.setModelTemporary(restorePlanner, restoreLevel, { ephemeral: true }).catch(() => {});
+			await this.#host.setModelTemporary(restorePlanner, restoreLevel, { ephemeral: true });
 		}
 		this.#host.emitNotice("info", "Prewalk: disarmed; staying on the current model.", "prewalk");
 		return true;
@@ -732,19 +832,6 @@ export class PrewalkCoordinator {
 			workflow: "parallel",
 		});
 		this.#host.setPlanProposalHandler(title => this.#finalizePlanYoloProposal(title));
-	}
-
-	#scrubPlanNudge(liveMessages: AgentMessage[]): void {
-		if (!this.#planInjected) return;
-		const isPlanNudge = isPrewalkPlanNudge;
-		for (let index = liveMessages.length - 1; index >= 0; index--) {
-			if (!isPlanNudge(liveMessages[index])) continue;
-			invalidateMessageCache(liveMessages[index]);
-			liveMessages.splice(index, 1);
-		}
-		const stateMessages = this.#host.agent.state.messages;
-		const filtered = stateMessages.filter(message => !isPlanNudge(message));
-		if (filtered.length !== stateMessages.length) this.#host.agent.replaceMessages(filtered);
 	}
 
 	async #finalizePlanYoloProposal(title: string): Promise<AgentToolResult<unknown>> {
@@ -791,4 +878,59 @@ export class PrewalkCoordinator {
 			details: { planFilePath, title: resolvedTitle, planExists: true },
 		};
 	}
+}
+
+/**
+ * Restore Orchestrator/Prewalk state from the session journal's latest
+ * `prewalk-state` custom entry. Returns `true` if armed.
+ */
+export function restorePrewalkFromJournal(
+	session: {
+		sessionManager: Pick<SessionManager, "getEntries">;
+		armPrewalk(
+			target: Model,
+			thinkingLevel?: ConfiguredThinkingLevel,
+			mode?: PrewalkMode,
+			options?: { persist?: boolean },
+		): boolean;
+	},
+	settings: Settings,
+	modelRegistry: ModelRegistry,
+): boolean {
+	let latest: PersistedPrewalkState | undefined;
+	for (const entry of session.sessionManager.getEntries()) {
+		if (entry.type !== "custom" || entry.customType !== PREWALK_STATE_CUSTOM_TYPE) continue;
+		const data = entry.data;
+		if (!data || typeof data !== "object" || Array.isArray(data)) continue;
+		const record = data as Record<string, unknown>;
+		if (typeof record.armed !== "boolean") continue;
+		const mode = record.mode === "orchestrator" || record.mode === "legacy" ? record.mode : undefined;
+		const target = typeof record.target === "string" && record.target.trim() ? record.target.trim() : undefined;
+		const thinkingLevel =
+			typeof record.thinkingLevel === "string" && record.thinkingLevel.trim()
+				? record.thinkingLevel.trim()
+				: undefined;
+		latest = {
+			armed: record.armed,
+			...(mode ? { mode } : {}),
+			...(target ? { target } : {}),
+			...(thinkingLevel ? { thinkingLevel } : {}),
+		};
+	}
+	if (!latest?.armed) return false;
+	const resolved = resolvePrewalkTarget({
+		settings,
+		modelRegistry,
+		explicitTarget: latest.target,
+	});
+	if (!resolved.model) {
+		logger.warn("Could not restore persisted prewalk target", {
+			target: latest.target,
+			error: resolved.error,
+		});
+		return false;
+	}
+	const effectiveThinking = (latest.thinkingLevel as ConfiguredThinkingLevel | undefined) ?? resolved.thinkingLevel;
+	const mode: PrewalkMode = latest.mode ?? settings.get("prewalk.mode");
+	return session.armPrewalk(resolved.model, effectiveThinking, mode, { persist: false });
 }

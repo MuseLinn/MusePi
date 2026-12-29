@@ -251,8 +251,9 @@ export async function resolveEffectiveSubagentPolicy(
 ): Promise<EffectiveSubagentPolicy> {
 	const spawnPolicy = resolveSpawnPolicy(request.session.getSessionSpawns());
 	const agentName = request.agent?.trim() || spawnPolicy.defaultAgent;
-	const planMode = request.session.getPlanModeState?.()?.enabled === true;
-	assertPlanControlsAllowed(request, planMode);
+	const readOnlyPlanning =
+		request.session.getPlanModeState?.()?.enabled === true || request.session.isOrchestratorReadOnly?.() === true;
+	assertPlanControlsAllowed(request, readOnlyPlanning);
 	assertDepthAndSpawnAllowed(request, agentName);
 
 	const discovery = await discoverAgents(request.session.cwd);
@@ -276,7 +277,7 @@ export async function resolveEffectiveSubagentPolicy(
 		);
 	}
 
-	const effectiveAgent = planMode ? createPlanModeAgent(agent) : agent;
+	const effectiveAgent = readOnlyPlanning ? createPlanModeAgent(agent) : agent;
 	const schema = resolveSchema(request, effectiveAgent);
 	if (schema.source === "caller" || (schema.source !== "none" && schema.mode === "strict")) {
 		const { error } = buildOutputValidator(schema.schema);
@@ -321,7 +322,7 @@ export async function resolveEffectiveSubagentPolicy(
 				`External agent "${agentName}" does not support effort overrides.`,
 			);
 		}
-		if (planMode) {
+		if (readOnlyPlanning) {
 			throw new StructuredSubagentError("preflight", `External agent "${agentName}" is unavailable in plan mode.`);
 		}
 		if (schema.source !== "none") {
@@ -346,17 +347,17 @@ export async function resolveEffectiveSubagentPolicy(
 		modelRole,
 		parentActiveModelPattern,
 		schema,
-		planMode,
+		planMode: readOnlyPlanning,
 		isIsolated,
 		mergeMode: request.isolation?.merge ?? request.session.settings.get("task.isolation.merge"),
 		applyChanges:
 			request.isolation?.apply ??
 			(request.invocationKind === "task" ? request.session.settings.get("task.isolation.apply") : true),
 		enableLsp:
-			!planMode &&
+			!readOnlyPlanning &&
 			(request.enableLsp ?? ((request.session.enableLsp ?? true) && request.session.settings.get("task.enableLsp"))),
 		enableIrc:
-			!planMode &&
+			!readOnlyPlanning &&
 			(request.enableIrc ??
 				(request.session.enableIrc !== false &&
 					isIrcEnabled(request.session.settings, request.session.taskDepth ?? 0))),
