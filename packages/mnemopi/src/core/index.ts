@@ -9,6 +9,7 @@ export {
 	type StandardEmbeddingModel,
 	setLocalModelInitializer,
 } from "./embeddings";
+export * from "./gemini-embeddings";
 export * from "./memory";
 export {
 	addMemory,

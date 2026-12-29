@@ -17,6 +17,13 @@ import type { EmbeddingModel } from "fastembed";
 import { ensureFastembedModelSidecars } from "./fastembed-model-cache";
 import { loadFastembed } from "./fastembed-runtime";
 import {
+	DEFAULT_GEMINI_EMBEDDING_BASE_URL,
+	embedViaGeminiApi,
+	GEMINI_DEFAULT_DIMENSION,
+	type GeminiEmbeddingKind,
+	isGeminiEmbeddingModel,
+} from "./gemini-embeddings";
+import {
 	type EmbeddingOutput,
 	getMnemopiRuntimeOptions,
 	mnemopiDebugEnabled,
@@ -264,6 +271,9 @@ function embeddingApiKey(): ApiKey {
 	if (active?.apiKey !== undefined) {
 		return active.apiKey;
 	}
+	if (isGeminiEmbeddingModel(defaultModel())) {
+		return $env.MNEMOPI_EMBEDDING_API_KEY || $env.GEMINI_API_KEY || $env.GOOGLE_API_KEY || "";
+	}
 	return $env.MNEMOPI_EMBEDDING_API_KEY || $env.OPENROUTER_API_KEY || $env.OPENAI_API_KEY || "";
 }
 
@@ -276,6 +286,9 @@ function embeddingBaseUrl(): string {
 	const active = activeEmbeddingOptions();
 	if (active?.apiUrl !== undefined) {
 		return active.apiUrl;
+	}
+	if (isGeminiEmbeddingModel(defaultModel())) {
+		return $env.MNEMOPI_EMBEDDING_API_URL || $env.GOOGLE_GEMINI_BASE_URL || DEFAULT_GEMINI_EMBEDDING_BASE_URL;
 	}
 	return $env.MNEMOPI_EMBEDDING_API_URL || $env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1";
 }
@@ -302,6 +315,7 @@ export function currentEmbeddingModel(): string {
 
 export function isApiModel(modelName: string): boolean {
 	if (
+		isGeminiEmbeddingModel(modelName) ||
 		modelName.startsWith("openai/") ||
 		modelName.includes("text-embedding") ||
 		modelName.startsWith("text-embedding")
@@ -334,6 +348,10 @@ const MODEL_DIMS: Record<string, number> = {
 	"text-embedding-3-large": 3072,
 	"jina-embeddings-v5-omni-nano": 768,
 	"jina-embeddings-v5-omni-small": 1024,
+	"gemini-embedding-2": GEMINI_DEFAULT_DIMENSION,
+	"google/gemini-embedding-2": GEMINI_DEFAULT_DIMENSION,
+	"gemini-embedding-001": GEMINI_DEFAULT_DIMENSION,
+	"google/gemini-embedding-001": GEMINI_DEFAULT_DIMENSION,
 };
 export function embeddingDimFor(modelName: string): number {
 	const override = Number.parseInt($env.MNEMOPI_EMBEDDING_DIM ?? "", 10);
@@ -403,15 +421,36 @@ async function getLocalModel(): Promise<LocalEmbeddingModel | null> {
 	}
 }
 
-async function embedApi(texts: readonly string[]): Promise<EmbeddingMatrix | null> {
+async function embedApi(texts: readonly string[], kind: GeminiEmbeddingKind): Promise<EmbeddingMatrix | null> {
+	const model = defaultModel();
 	const baseUrl = embeddingBaseUrl();
-	const isCustom = !hostMatchesUrl(baseUrl, "openrouter");
 	const apiKey = embeddingApiKey();
+
+	if (isGeminiEmbeddingModel(model)) {
+		const isCustomHost = !baseUrl.includes("generativelanguage.googleapis.com");
+		if (!isCustomHost && !embeddingKeyConfigured(apiKey)) {
+			return null;
+		}
+		const vectors = await embedViaGeminiApi({
+			model,
+			texts,
+			kind,
+			outputDimensionality: embeddingDimFor(model),
+			apiKey,
+			baseUrl,
+		});
+		if (vectors !== null) {
+			apiCallCount += 1;
+		}
+		return vectors;
+	}
+
+	const isCustom = !hostMatchesUrl(baseUrl, "openrouter");
 	if (!isCustom && !embeddingKeyConfigured(apiKey)) {
 		return null;
 	}
 
-	const body = JSON.stringify({ model: defaultModel(), input: texts });
+	const body = JSON.stringify({ model, input: texts });
 	try {
 		// withAuth re-resolves the key on 401 (force-refresh, then sibling
 		// rotation) when `apiKey` is a resolver. The 429 backoff stays inside
@@ -510,6 +549,13 @@ export async function available(): Promise<boolean> {
 		return providerAvailable(providerOverride);
 	}
 	if (isApiModel(defaultModel())) {
+		if (isGeminiEmbeddingModel(defaultModel())) {
+			const customUrl = active?.apiUrl ?? $env.MNEMOPI_EMBEDDING_API_URL;
+			if (customUrl !== undefined && customUrl !== "" && !customUrl.includes("generativelanguage.googleapis.com")) {
+				return true;
+			}
+			return embeddingKeyConfigured();
+		}
 		const baseUrl = active?.apiUrl ?? ($env.MNEMOPI_EMBEDDING_API_URL || $env.OPENROUTER_BASE_URL);
 		if (baseUrl !== undefined && baseUrl !== "" && !hostMatchesUrl(baseUrl, "openrouter")) {
 			return true;
@@ -535,7 +581,7 @@ export async function embedQuery(text: string): Promise<Vector | null> {
 	if (cached !== undefined) {
 		return cached;
 	}
-	const vectors = await embed([text]);
+	const vectors = await embedInternal([text], "query");
 	const vector = vectors?.[0] ?? null;
 	if (vector !== null) {
 		queryCache.set(key, vector);
@@ -543,7 +589,7 @@ export async function embedQuery(text: string): Promise<Vector | null> {
 	return vector;
 }
 
-export async function embed(texts: readonly string[]): Promise<EmbeddingMatrix | null> {
+async function embedInternal(texts: readonly string[], kind: GeminiEmbeddingKind): Promise<EmbeddingMatrix | null> {
 	if (texts.length === 0 || embeddingsDisabled()) {
 		return null;
 	}
@@ -564,7 +610,7 @@ export async function embed(texts: readonly string[]): Promise<EmbeddingMatrix |
 		}
 	}
 	if (isApiModel(defaultModel())) {
-		return embedApi(texts);
+		return embedApi(texts, kind);
 	}
 	if (texts.length === 1) {
 		const key = queryCacheKey(texts[0] ?? "");
@@ -593,6 +639,10 @@ export async function embed(texts: readonly string[]): Promise<EmbeddingMatrix |
 		});
 		return null;
 	}
+}
+
+export async function embed(texts: readonly string[]): Promise<EmbeddingMatrix | null> {
+	return embedInternal(texts, "document");
 }
 
 export function getEmbeddingApiCallCountForTests(): number {

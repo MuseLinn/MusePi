@@ -2,6 +2,11 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { hostMatchesUrl } from "@musepi/pi-catalog/hosts";
 import {
+	DEFAULT_GEMINI_EMBEDDING_BASE_URL,
+	GEMINI_DEFAULT_DIMENSION,
+	isGeminiEmbeddingModel,
+} from "./core/gemini-embeddings";
+import {
 	type Env,
 	envBool,
 	envDisabled,
@@ -47,6 +52,10 @@ export const EMBEDDING_DIMS: Readonly<Record<string, number>> = {
 	"text-embedding-3-large": 3072,
 	"jina-embeddings-v5-omni-nano": 768,
 	"jina-embeddings-v5-omni-small": 1024,
+	"gemini-embedding-2": GEMINI_DEFAULT_DIMENSION,
+	"google/gemini-embedding-2": GEMINI_DEFAULT_DIMENSION,
+	"gemini-embedding-001": GEMINI_DEFAULT_DIMENSION,
+	"google/gemini-embedding-001": GEMINI_DEFAULT_DIMENSION,
 };
 
 export const VERACITY_WEIGHT_DEFAULTS = {
@@ -80,6 +89,13 @@ export function embeddingDim(env: Env = process.env): number {
 }
 
 export function embeddingApiKey(env: Env = process.env): string {
+	if (isGeminiEmbeddingModel(embeddingModel(env))) {
+		return envString(
+			"MNEMOPI_EMBEDDING_API_KEY",
+			envString("GEMINI_API_KEY", envString("GOOGLE_API_KEY", "", env), env),
+			env,
+		);
+	}
 	return envString(
 		"MNEMOPI_EMBEDDING_API_KEY",
 		envString("OPENROUTER_API_KEY", envString("OPENAI_API_KEY", "", env), env),
@@ -88,6 +104,13 @@ export function embeddingApiKey(env: Env = process.env): string {
 }
 
 export function embeddingApiUrl(env: Env = process.env): string {
+	if (isGeminiEmbeddingModel(embeddingModel(env))) {
+		return envString(
+			"MNEMOPI_EMBEDDING_API_URL",
+			envString("GOOGLE_GEMINI_BASE_URL", DEFAULT_GEMINI_EMBEDDING_BASE_URL, env),
+			env,
+		);
+	}
 	return envString("MNEMOPI_EMBEDDING_API_URL", envString("OPENROUTER_BASE_URL", DEFAULT_EMBEDDING_API_URL, env), env);
 }
 
@@ -120,7 +143,12 @@ export function embeddingMaxInputChars(env: Env = process.env): number {
 }
 
 export function isApiEmbeddingModel(model = embeddingModel(), env: Env = process.env): boolean {
-	if (model.startsWith("openai/") || model.includes("text-embedding") || model.startsWith("text-embedding"))
+	if (
+		isGeminiEmbeddingModel(model) ||
+		model.startsWith("openai/") ||
+		model.includes("text-embedding") ||
+		model.startsWith("text-embedding")
+	)
 		return true;
 	const baseUrl = envString("MNEMOPI_EMBEDDING_API_URL", envString("OPENROUTER_BASE_URL", "", env), env);
 	if (baseUrl && !hostMatchesUrl(baseUrl, "openrouter")) return true;
@@ -129,7 +157,14 @@ export function isApiEmbeddingModel(model = embeddingModel(), env: Env = process
 
 export function apiEmbeddingsAvailable(env: Env = process.env): boolean {
 	if (embeddingsDisabled(env)) return false;
-	if (!isApiEmbeddingModel(embeddingModel(env), env)) return false;
+	const model = embeddingModel(env);
+	if (!isApiEmbeddingModel(model, env)) return false;
+	if (isGeminiEmbeddingModel(model)) {
+		const customUrl = envString("MNEMOPI_EMBEDDING_API_URL", "", env);
+		return (
+			Boolean(customUrl && !customUrl.includes("generativelanguage.googleapis.com")) || Boolean(embeddingApiKey(env))
+		);
+	}
 	const baseUrl = envString("MNEMOPI_EMBEDDING_API_URL", envString("OPENROUTER_BASE_URL", "", env), env);
 	return Boolean(baseUrl && !hostMatchesUrl(baseUrl, "openrouter")) || Boolean(embeddingApiKey(env));
 }
