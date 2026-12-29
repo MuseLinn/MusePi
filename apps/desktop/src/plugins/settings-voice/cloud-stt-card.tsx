@@ -7,7 +7,7 @@
  * FeedbackActionButton.
  */
 import type { RpcClient } from "@musepi/client-core";
-import { Segmented } from "@musepi/client-core";
+import { Segmented, t } from "@musepi/client-core";
 import { GuiSelect, Reveal } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { Eye as EyeIconData, EyeOff as EyeOffIconData, Plug as PlugIconData } from "lucide";
@@ -354,8 +354,8 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 							<button
 								type="button"
 								className="gui-secret-toggle"
-								aria-label={showKey ? "隐藏 API Key" : "显示 API Key"}
-								title={showKey ? "隐藏 API Key" : "显示 API Key"}
+								aria-label={showKey ? t("tools.voiceCloudHideApiKey") : t("tools.voiceCloudShowApiKey")}
+								title={showKey ? t("tools.voiceCloudHideApiKey") : t("tools.voiceCloudShowApiKey")}
 								onClick={() => setShowKey(v => !v)}
 							>
 								<MorphIcon
@@ -375,11 +375,9 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 
 					<div className="gui-settings-row gui-settings-row--stack">
 						<div className="min-w-0 flex-1">
-							<div className="gui-settings-row-label">领域词表提示（可选）</div>
+							<div className="gui-settings-row-label">{t("tools.voiceCloudVocabLabel")}</div>
 							<div className="gui-settings-row-desc">
-								{isGemini
-									? "填入术语或英文缩写，自动映射为 Gemini custom_vocabulary 并合并常用词替换。"
-									: "填入术语或英文缩写，自动合并常用词替换中的目标词。"}
+								{isGemini ? t("tools.voiceCloudVocabDescGemini") : t("tools.voiceCloudVocabDescDefault")}
 							</div>
 						</div>
 						<input
@@ -388,10 +386,10 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 							value={prompt}
 							placeholder={
 								isGemini
-									? "例如：MusePi, Gemini, TypeScript, Electron"
-									: "例如：MusePi, SenseVoice, TypeScript, Electron"
+									? t("tools.voiceCloudVocabPlaceholderGemini")
+									: t("tools.voiceCloudVocabPlaceholderDefault")
 							}
-							aria-label="领域词表提示"
+							aria-label={t("tools.voiceCloudVocabAria")}
 							onChange={e => setPrompt(e.target.value)}
 							onBlur={e => commit("stt.cloudPrompt", e.target.value.trim())}
 						/>
@@ -399,12 +397,12 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 
 					<div className="gui-settings-row">
 						<div className="min-w-0 flex-1">
-							<div className="gui-settings-row-label">云端异常时自动回退到本地模型</div>
-							<div className="gui-settings-row-desc">云端异常或超限时，自动切回下方本地模型。</div>
+							<div className="gui-settings-row-label">{t("tools.voiceCloudFallbackLabel")}</div>
+							<div className="gui-settings-row-desc">{t("tools.voiceCloudFallbackDesc")}</div>
 						</div>
 						<Switch
 							checked={fallbackLocal}
-							ariaLabel="云端异常时自动回退到本地模型"
+							ariaLabel={t("tools.voiceCloudFallbackLabel")}
 							onChange={() => {
 								const next = !fallbackLocal;
 								setFallbackLocal(next);

@@ -55,6 +55,7 @@ import { dispatchPetInteraction } from "../../lib/companion-events";
 import { buildDeepLink, deepLinkRegistry, dispatchDeepLink } from "../../lib/deep-link/registry";
 import { electronBridge } from "../../lib/electron-bridge";
 import { StreamInkFeatherController } from "../../lib/stream-ink-highlights";
+import { isMobileSurface } from "../../lib/surface";
 import {
 	applyAnswers,
 	autoRepairFailedBlocks,
@@ -373,6 +374,77 @@ const SANITIZE_ATTRS: Record<string, string[]> = {
 	q: ["cite"],
 };
 
+const UNBROKEN_RUN_LIMIT = 2000;
+
+/** Insert hair-space (`\u200A`) breaks inside unbroken non-whitespace runs longer
+ *  than `maxRun` so oversized tokens wrap cleanly without layout freezes.
+ *  Skips splitting surrogate pairs and HTML character entities. */
+export function breakUnbrokenLongStrings(text: string, maxRun = UNBROKEN_RUN_LIMIT): string {
+	if (maxRun <= 0 || text.length <= maxRun) return text;
+	let out = "";
+	let run = 0;
+	let i = 0;
+	while (i < text.length) {
+		const code = text.charCodeAt(i);
+		// Whitespace resets the unbroken run counter.
+		if (code === 32 || code === 9 || code === 10 || code === 13 || code === 12 || code === 11) {
+			run = 0;
+			out += text[i];
+			i += 1;
+			continue;
+		}
+		// Keep HTML character entities intact (e.g. `&amp;`, `&#x27;`).
+		if (code === 38) {
+			const semi = text.indexOf(";", i + 1);
+			if (
+				semi > i + 1 &&
+				semi - i <= 12 &&
+				/^&(?:#x[\da-fA-F]+|#\d+|[a-zA-Z][\w]*);$/.test(text.slice(i, semi + 1))
+			) {
+				const entity = text.slice(i, semi + 1);
+				if (run >= maxRun) {
+					out += "\u200A";
+					run = 0;
+				}
+				out += entity;
+				run += 1;
+				i = semi + 1;
+				continue;
+			}
+		}
+		const isSurrogatePair = code >= 0xd800 && code <= 0xdbff && i + 1 < text.length;
+		const charLen = isSurrogatePair ? 2 : 1;
+		if (run >= maxRun) {
+			out += "\u200A";
+			run = 0;
+		}
+		out += text.slice(i, i + charLen);
+		run += 1;
+		i += charLen;
+	}
+	return out;
+}
+
+/** True for external `http(s)` image URLs (excludes localhost, LAN `.local`, `data:`, `blob:`, local paths). */
+export function isExternalMarkdownImageUrl(src: string): boolean {
+	if (!/^https?:\/\//i.test(src)) return false;
+	try {
+		const host = new URL(src).hostname.toLowerCase();
+		if (
+			host === "localhost" ||
+			host === "127.0.0.1" ||
+			host === "::1" ||
+			host === "[::1]" ||
+			host.endsWith(".local")
+		) {
+			return false;
+		}
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 function safeImageSrc(src: string): string | null {
 	const value = unescapeHtml(src).trim();
 	if (/^data:image\/(?:png|gif|jpe?g|webp);base64,/i.test(value)) return value;
@@ -563,7 +635,20 @@ const md = new Marked({
 			return escapeHtml(unescapeHtml(cleaned));
 		},
 		text({ text }) {
-			return dropContentTag ? "" : text;
+			return dropContentTag ? "" : breakUnbrokenLongStrings(text);
+		},
+		image({ href, title, text }) {
+			const safe = safeImageSrc(href ?? "");
+			if (safe === null) return escapeHtml(text ?? "");
+			const alt = text ?? "";
+			const titleAttr = title ? ` title="${escapeHtml(title)}"` : "";
+			if (isMobileSurface() && isExternalMarkdownImageUrl(safe)) {
+				const aria = escapeHtml(t("tools.mdExternalImageAlt", { alt: alt || safe }));
+				const cta = escapeHtml(t("tools.mdExternalImageLoad"));
+				const altSpan = alt ? `<span class="tr-md-ext-img-alt">${escapeHtml(alt)}</span>` : "";
+				return `<button type="button" class="tr-md-ext-img" data-ext-img-src="${escapeHtml(safe)}" data-ext-img-alt="${escapeHtml(alt)}"${titleAttr} aria-label="${aria}"><span class="tr-md-ext-img-cta">${cta}</span>${altSpan}</button>`;
+			}
+			return `<img src="${escapeHtml(safe)}" alt="${escapeHtml(alt)}"${titleAttr} loading="lazy" decoding="async" />`;
 		},
 		// GitHub alert blockquotes (`> [!NOTE]` / `[!TIP]` / `[!IMPORTANT]` /
 		// `[!WARNING]` / `[!CAUTION]`): consume the marker line (and any leading
@@ -1860,6 +1945,23 @@ export const Markdown = memo(function Markdown({
 			// A UI block's controls answer the block, not the transcript.
 			if (handleAnswerClick(target)) {
 				e.preventDefault();
+				return;
+			}
+			// Mobile external markdown image tap-to-load placeholder.
+			const extImgBtn = target.closest<HTMLElement>("[data-ext-img-src]");
+			if (extImgBtn) {
+				e.preventDefault();
+				e.stopPropagation();
+				const safe = safeImageSrc(extImgBtn.dataset.extImgSrc ?? "");
+				if (!safe) return;
+				const img = document.createElement("img");
+				img.src = safe;
+				img.alt = extImgBtn.dataset.extImgAlt ?? "";
+				img.loading = "lazy";
+				img.decoding = "async";
+				img.className = "tr-md-img-loaded";
+				if (extImgBtn.title) img.title = extImgBtn.title;
+				extImgBtn.replaceWith(img);
 				return;
 			}
 			// Prose pictures (markdown or ui-block-governed) open the host's

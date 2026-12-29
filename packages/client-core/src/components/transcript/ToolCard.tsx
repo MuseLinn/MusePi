@@ -380,6 +380,38 @@ function renderRunCodeSubCalls(
 	return nodes;
 }
 
+const TOOL_SUMMARY_MAX_CHARS = 1000;
+const TOOL_IMAGE_GRID_MAX = 12;
+
+function firstNonEmptyLine(text: string): string {
+	for (const rawLine of text.split("\n")) {
+		const trimmed = rawLine.trim();
+		if (trimmed.length > 0) return trimmed;
+	}
+	return "";
+}
+
+function capToolResultSummary(result: ToolResultMessage): {
+	result: ToolResultMessage;
+	capped: boolean;
+} {
+	if (!result.isError || !Array.isArray(result.content)) return { result, capped: false };
+	const line = firstNonEmptyLine(messageText(result));
+	if (line.length <= TOOL_SUMMARY_MAX_CHARS) return { result, capped: false };
+	let replaced = false;
+	const nextContent = result.content.map(block => {
+		if (replaced || block.type !== "text" || typeof block.text !== "string") return block;
+		const idx = block.text.indexOf(line);
+		if (idx < 0) return block;
+		replaced = true;
+		return {
+			...block,
+			text: `${block.text.slice(0, idx)}${line.slice(0, TOOL_SUMMARY_MAX_CHARS)}…${block.text.slice(idx + line.length)}`,
+		};
+	});
+	return replaced ? { result: { ...result, content: nextContent }, capped: true } : { result, capped: false };
+}
+
 /** Wire-type adapter over the shared per-tool renderer stack. Media-carrying
  *  results (read image, generate_image, inspect_image, browser screenshots)
  *  are HOISTED out of the card: the tool card keeps its ZCode fold behavior
@@ -403,6 +435,8 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 		mediaOnly,
 		onPreviewImage,
 	} = props;
+	const [summaryExpanded, setSummaryExpanded] = useState(false);
+	const [showAllMedia, setShowAllMedia] = useState(false);
 	// A progress update is prose, not a tool card; no fold, no "using" chrome.
 	if (name === "notify_user" && !mediaOnly) {
 		return <ProgressUpdate args={args} running={running} timestamp={timestamp} />;
@@ -533,6 +567,33 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 				{runCodeRich.videoUrl && <ResultVideo src={runCodeRich.videoUrl} />}
 			</>
 		) : null;
+	const visibleMediaItems =
+		showAllMedia || mediaItems.length <= TOOL_IMAGE_GRID_MAX ? mediaItems : mediaItems.slice(0, TOOL_IMAGE_GRID_MAX);
+	const overflowMediaCount =
+		mediaItems.length > TOOL_IMAGE_GRID_MAX && !showAllMedia ? mediaItems.length - TOOL_IMAGE_GRID_MAX : 0;
+	const mediaStack =
+		mediaItems.length > 0 ? (
+			<div className="tr-tool-media-wrap">
+				<ImageCardStack
+					items={visibleMediaItems}
+					host={host}
+					onOpen={(idx, list, el) => onPreviewImage?.(list, idx, el)}
+				/>
+				{overflowMediaCount > 0 ? (
+					<button
+						type="button"
+						className="tr-img-overflow-badge"
+						aria-label={t("tools.toolImagesOverflow", { count: String(overflowMediaCount) })}
+						onClick={() => {
+							if (onPreviewImage) onPreviewImage(mediaItems, TOOL_IMAGE_GRID_MAX);
+							else setShowAllMedia(true);
+						}}
+					>
+						+{overflowMediaCount}
+					</button>
+				) : null}
+			</div>
+		) : null;
 	// A closed turn's reply keeps its picture/rich cards without the tool card
 	// chrome (AssistantBody passes `mediaOnly` when the fold is closed).
 	const mcpAppMeta = props.renderMcpApp && result ? mcpAppMetaFromResult(name, args, result) : undefined;
@@ -541,29 +602,29 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 		return (
 			<>
 				{hoistedRunCodeNodes}
-				{mediaItems.length > 0 && (
-					<ImageCardStack
-						items={mediaItems}
-						host={host}
-						onOpen={(idx, list, el) => onPreviewImage?.(list, idx, el)}
-					/>
-				)}
+				{mediaStack}
 				{mcpAppMeta && props.renderMcpApp ? props.renderMcpApp(mcpAppMeta) : null}
 			</>
 		);
 	}
+	const cappedResultInfo = mediaResult ? capToolResultSummary(mediaResult) : null;
+	const displayedResult = summaryExpanded || !cappedResultInfo ? mediaResult : cappedResultInfo.result;
+	const partialCapped = partial.length > TOOL_SUMMARY_MAX_CHARS;
+	const displayedPartial =
+		partial && !summaryExpanded && partialCapped ? `${partial.slice(0, TOOL_SUMMARY_MAX_CHARS)}…` : partial;
+	const hasCappedSummary = Boolean(cappedResultInfo?.capped || partialCapped);
 	return (
 		<>
 			<ToolView
 				toolCallId={toolCallId}
 				name={name}
 				args={args}
-				result={mediaResult}
+				result={displayedResult}
 				running={running}
 				interrupted={interrupted}
 				intent={intent}
 				kind={toolKind(name, intent)}
-				partial={partial || undefined}
+				partial={displayedPartial || undefined}
 				startedAt={startedAt}
 				host={host}
 				taskCardStyle={taskCardStyle}
@@ -573,14 +634,18 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 				defaultOpen={isArtifact ? artifactDefaultOpen : running === true || interrupted === true}
 				collapseWhenDone={!isArtifact}
 			/>
+			{hasCappedSummary ? (
+				<button
+					type="button"
+					className="tr-tool-sum-toggle"
+					aria-expanded={summaryExpanded}
+					onClick={() => setSummaryExpanded(v => !v)}
+				>
+					{t(summaryExpanded ? "tools.toolSummaryShowLess" : "tools.toolSummaryShowMore")}
+				</button>
+			) : null}
 			{hoistedRunCodeNodes}
-			{mediaItems.length > 0 && (
-				<ImageCardStack
-					items={mediaItems}
-					host={host}
-					onOpen={(idx, list, el) => onPreviewImage?.(list, idx, el)}
-				/>
-			)}
+			{mediaStack}
 			{mcpAppMeta && props.renderMcpApp ? props.renderMcpApp(mcpAppMeta) : null}
 		</>
 	);

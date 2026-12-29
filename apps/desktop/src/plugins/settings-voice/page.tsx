@@ -637,12 +637,12 @@ export function VoiceSection({
 									{!ttsOn
 										? "已停用"
 										: ttsProvider === "gemini"
-											? "Gemini TTS"
+											? t("tools.voiceBannerTtsGemini")
 											: ttsProvider === "xai"
-												? "xAI TTS"
+												? t("tools.voiceBannerTtsXai")
 												: ttsProvider === "local"
-													? "本地模型"
-													: "自动"}
+													? t("tools.voiceBannerTtsLocal")
+													: t("tools.voiceBannerTtsAuto")}
 								</strong>
 							</span>
 							<div className="gui-voice-banner-device">
@@ -687,7 +687,7 @@ export function VoiceSection({
 						{ value: "history", label: t("settings.voiceTab.history") },
 					]}
 					onChange={next => setVoiceTab(next as VoiceSubTab)}
-					ariaLabel="语音设置分类"
+					ariaLabel={t("tools.voiceSubnavAria")}
 				/>
 			</div>
 

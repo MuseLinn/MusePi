@@ -977,7 +977,7 @@ export function LocalAgentsPane({
 										data-local-agent-update-badge={row.id}
 										data-state={cliUpdate.state}
 									>
-										→ v{cliUpdate.latest}
+										{t("tools.localAgentUpdateArrow", { version: cliUpdate.latest })}
 									</span>
 								) : null}
 								{cliUpdate?.state === "updated" ? (

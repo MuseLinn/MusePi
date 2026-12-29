@@ -1035,20 +1035,34 @@ describe("bot-chat clock slot (W479)", () => {
 		await act(async () => mounted.root.unmount());
 	});
 
-	it("keeps group-room lines action-less while still drawing the clock/unread slot", async () => {
+	it("enables quote on group-room bot lines without reactions while keeping the clock/unread slot", async () => {
+		const quoted: Array<{ text: string; messageId?: string }> = [];
 		const entries = [
 			roomLine("g-p1", "person", "", 17, 20),
 			roomLine("g-b1", "bot", "Hagen", 17, 21),
 			roomLine("g-p2", "person", "", 17, 22),
 		];
-		const mounted = await mount(transcriptEl(entries, { botChat: true, messageLayout: "bubble", onQuote: () => {} }));
+		const mounted = await mount(
+			transcriptEl(entries, {
+				botChat: true,
+				messageLayout: "bubble",
+				onQuote: (text: string, messageId?: string) => quoted.push({ text, messageId }),
+			}),
+		);
 		const botRow = mounted.container.querySelector<HTMLElement>(".tr-row--custom")!;
 		const botClock = botRow.querySelector<HTMLTimeElement>("time.tr-bot-time");
 		expect(botClock?.parentElement?.classList.contains("tr-body")).toBe(true);
 		expect(botClock?.textContent).toBe("17:21");
-		expect(botRow.querySelector(".tr-actions")).toBeNull();
-		expect(botRow.querySelector(".tr-bot-reaction-dock")).toBeNull();
-		expect(botRow.querySelector("[data-bot-reaction-emoji]")).toBeNull();
+		const quoteBtn = botRow.querySelector<HTMLButtonElement>(`button[aria-label="${t("settings.quoteReply")}"]`);
+		expect(quoteBtn === null).toBe(false);
+		await act(async () => {
+			quoteBtn?.click();
+		});
+		expect(quoted.length).toBe(1);
+		expect(quoted[0]?.messageId).toBe("g-b1");
+		expect(quoted[0]?.text.startsWith("Hagen：")).toBe(true);
+		expect(botRow.querySelector(".tr-bot-reaction-dock") === null).toBe(true);
+		expect(botRow.querySelector("[data-bot-reaction-emoji]") === null).toBe(true);
 		const userRows = [...mounted.container.querySelectorAll<HTMLElement>(".tr-row--user")];
 		expect(userRows).toHaveLength(2);
 		expect(userRows[0]?.querySelector<HTMLTimeElement>("time.tr-bot-time")?.textContent).toBe("17:20");

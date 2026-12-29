@@ -9,6 +9,7 @@
 import type { ReactNode } from "react";
 import { memo } from "react";
 import { t } from "../../i18n/index.js";
+import { copyToClipboard } from "../../lib/electron";
 import { electronBridge } from "../../lib/electron-bridge";
 import { canOpenFileInPanel, openFileInPanel } from "../../lib/open-file-panel.js";
 
@@ -27,11 +28,7 @@ export function openFileExternally(path: string): void {
 }
 
 async function copyPath(path: string): Promise<void> {
-	try {
-		await navigator.clipboard.writeText(path);
-	} catch {
-		// clipboard unavailable (non-secure context) — nothing sensible to do
-	}
+	await copyToClipboard(path);
 }
 
 function baseName(path: string): string {

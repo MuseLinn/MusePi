@@ -971,7 +971,7 @@ function Row({
 	// legacy local store keeps one mine-count per chosen emoji (W440).
 	const reactionChips: ReactionChipView[] =
 		serverChips ?? reactions.map(emoji => ({ emoji, count: 1, mine: true, reactors: [{ by: "user" }] }));
-	const showReactionControls = messageActions && botChat && !directRoom && Boolean(storageKey);
+	const showReactionControls = messageActions && botChat && !directRoom && kind !== "custom" && Boolean(storageKey);
 	const showReactionDock = showReactionControls && reactionChips.length > 0;
 	const handleReactionToggle = (rawEmoji: string): void => {
 		const emoji = canonicalReaction(rawEmoji);
@@ -1135,7 +1135,7 @@ function Row({
 	const swipeDisabledByHost = useContext(SwipeReplyDisabledContext);
 	const swipeSnippet = formatSwipeQuoteSnippet(quoteText);
 	const canSwipeReply =
-		(kind === "user" || kind === "assistant") &&
+		(kind === "user" || kind === "assistant" || (kind === "custom" && Boolean(onQuote))) &&
 		messageActions &&
 		swipeSnippet.length > 0 &&
 		(Boolean(onQuote) || !swipeDisabledByHost);
@@ -1890,7 +1890,13 @@ function renderCustomMessage({
 							speaking,
 							onStopSpeak,
 						}
-					: {})}
+					: isBot && onQuote
+						? {
+								id,
+								onQuote: dmQuote,
+								quoteText: plainText || undefined,
+							}
+						: {})}
 			>
 				{/* Lead column (#W253, dsbot parity): the speaker's face sits
 				    beside the bubble (bottom-aligned), the name row carries
@@ -2468,15 +2474,12 @@ const EntryRow = memo(function EntryRow({
 					onOpenBot,
 					roomChainPrev,
 					roomChainNext,
-					// A DM room's lines keep the row actions (quote primary, more
-					// menu) like a 1v1 lane's — the reaction bar stays gated off by
-					// directRoom inside Row (#W229). Group rooms keep today's
-					// action-less room lines while still carrying the clock/unread
-					// slot (#W479); no id means no reaction storage key there.
+					// Group and DM room bot lines carry quote / swipe-to-reply (reaction
+					// controls stay gated off for `kind="custom"` and `directRoom`).
 					botChat,
 					directRoom,
 					unread,
-					onQuote: directRoom ? onQuote : undefined,
+					onQuote,
 					onSpeak: directRoom ? onSpeak : undefined,
 					onSaveImage: directRoom ? onSaveImage : undefined,
 					speaking: directRoom ? speaking : undefined,

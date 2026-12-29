@@ -243,7 +243,7 @@
 }
 
 .gui-voice-settings-page .gui-global-hud-preview-stage {
-	background: color-mix(in oklab, var(--color-background) 55%, var(--color-surface-raised));
+	background: color-mix(in oklab, var(--color-bg) 55%, var(--color-surface-raised));
 	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--border) 68%, transparent);
 }
 
@@ -252,7 +252,7 @@
 	padding: 4px 10px;
 	border: 1px solid var(--border);
 	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--color-background) 52%, var(--color-surface-raised));
+	background: color-mix(in oklab, var(--color-bg) 52%, var(--color-surface-raised));
 	transition:
 		border-color 140ms ease,
 		background-color 140ms ease,
@@ -261,7 +261,7 @@
 
 .gui-voice-settings-page .gui-dictation-shortcut:hover {
 	border-color: var(--border-strong);
-	background: color-mix(in oklab, var(--color-background) 42%, var(--color-surface-raised));
+	background: color-mix(in oklab, var(--color-bg) 42%, var(--color-surface-raised));
 }
 
 .gui-voice-settings-page .gui-dictation-shortcut:focus-visible {
@@ -281,7 +281,7 @@
 	padding: 0 12px;
 	border: 1px solid var(--border);
 	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--color-background) 52%, var(--color-surface-raised));
+	background: color-mix(in oklab, var(--color-bg) 52%, var(--color-surface-raised));
 	-webkit-backdrop-filter: none;
 	backdrop-filter: none;
 	box-shadow: inset 0 1px 2px oklch(0 0 0 / 4%);
@@ -289,7 +289,7 @@
 
 .gui-voice-settings-page .gui-settings-group-card .gui-input:hover:not(:disabled) {
 	border-color: var(--border-strong);
-	background: color-mix(in oklab, var(--color-background) 42%, var(--color-surface-raised));
+	background: color-mix(in oklab, var(--color-bg) 42%, var(--color-surface-raised));
 }
 
 .gui-voice-settings-page .gui-settings-group-card .gui-input:focus-visible {

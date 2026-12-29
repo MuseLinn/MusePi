@@ -1,5 +1,7 @@
 import { DmCloseCapsule } from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
-import type { AssistantMessage, AttachmentGetResult, AttachmentStatResult } from "@musepi/pi-wire";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
+import type { AssistantMessage, AttachmentGetResult, AttachmentStatResult, SessionEntry } from "@musepi/pi-wire";
 import { PanelLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import {
@@ -13,8 +15,36 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
+import { type AskAnswer, AskCard, type AskDialogQuestion, type AskRequest } from "./components/AskCard";
 import { AgentDrawer } from "./components/agents/AgentDrawer";
 import { AgentsPanel } from "./components/agents/AgentsPanel";
+import {
+	BrowserHandoffCard,
+	type BrowserHandoffDecision,
+	type BrowserHandoffRequest,
+} from "./components/BrowserHandoffCard";
+import {
+	ComputerHandoffCard,
+	type ComputerHandoffDecision,
+	type ComputerHandoffRequest,
+} from "./components/ComputerHandoffCard";
+import { type ConnectorRequest, ConnectorRequestCard } from "./components/ConnectorRequestCard";
+import {
+	CredentialUseCard,
+	type CredentialUseDecision,
+	type CredentialUseRequest,
+} from "./components/CredentialUseCard";
+import {
+	MailConnectCard,
+	type MailConnectOAuthOutcome,
+	type MailConnectPasswordInput,
+	type MailConnectRequest,
+} from "./components/MailConnectCard";
+import { MailSendCard, type MailSendDecision, type MailSendRequest } from "./components/MailSendCard";
+import { McpAuthCard, type McpAuthRequest } from "./components/McpAuthCard";
+import { type OneTimeCodeAnswer, OneTimeCodeCard, type OneTimeCodeRequest } from "./components/OneTimeCodeCard";
+import { ProxyApprovalCard, secretProxyApprovalFromPayload } from "./components/ProxyApprovalCard";
+import { type SecretAnswer, SecretCard, type SecretRequest } from "./components/SecretCard";
 import { AdaptiveModalSheet } from "./components/shell/AdaptiveModalSheet";
 import { ApprovalCard } from "./components/shell/ApprovalCard";
 import { Banners } from "./components/shell/Banners";
@@ -44,13 +74,26 @@ import { Toasts } from "./components/shell/Toasts";
 import { TranscriptSkeleton } from "./components/shell/TranscriptSkeleton";
 import { WelcomeHint, type WelcomeHintProps } from "./components/shell/WelcomeHint";
 import { WorkspaceView } from "./components/shell/WorkspaceView";
-import { msgText, Transcript } from "./components/transcript/Transcript";
+import { msgText, type ReactionEntryView, Transcript } from "./components/transcript/Transcript";
 import { deriveTreeOutline } from "./components/transcript/tree-outline";
 import { TreeOutlineNav } from "./components/transcript/tree-outline-nav";
+import type { TurnTrace, TurnTraceTarget } from "./components/transcript/turn-trace";
 import { t } from "./i18n/index.js";
 import { pushActionToast } from "./lib/action-toast";
 import { useBackLayer } from "./lib/back-stack";
 import { readRequireAuthPref, requireSystemAuthIfEnabled } from "./lib/biometric-auth";
+import { botFace } from "./lib/bot-face";
+import { tintFromText } from "./lib/bot-tints";
+import {
+	askBtwTurn,
+	clearBtwTurns,
+	closeBtw,
+	consumeBtwPendingQuestion,
+	dockBtwToPanel,
+	openBtwFloating,
+	stopBtwTurn,
+	useBtwSessionState,
+} from "./lib/btw-store";
 import {
 	clearBadge,
 	consumePendingDeepLink,
@@ -65,7 +108,7 @@ import {
 	SHORTCUT_EVENT,
 	setNotificationLink,
 } from "./lib/capacitor";
-import { type ConnectionPhase, PeerClient } from "./lib/client";
+import { type ConnectionPhase, type InteractiveRequest, PeerClient, type PendingAskRequest } from "./lib/client";
 import { isCompatShell } from "./lib/compat-shell";
 import { CompatSlotHost } from "./lib/compat-slot-host";
 import { useConnectionHealth } from "./lib/connection-health";
@@ -106,6 +149,7 @@ import { useFoldScreen } from "./lib/use-fold-screen";
 import { useDesktopSurface, useMobileSurface } from "./lib/use-mobile-surface";
 import { type SessionClient, usePeerSelector } from "./lib/use-peer";
 import { usePredictiveBack } from "./lib/use-predictive-back";
+import type { McpAppToolCardMeta } from "./mcp-apps/tool-card-meta";
 import type { ToolRenderHost } from "./tool-render";
 import { UI_BLOCK_ANSWER_EVENT } from "./ui-blocks/answers.js";
 import "./components/shell/shell.css";
@@ -136,6 +180,644 @@ const MobileSettings = lazy(() =>
 enableNativeGlass();
 
 const NAME_KEY = "omp.collab.name";
+const KNOWN_AVATAR_PRESETS = AVATAR_PRESETS.map(preset => preset.id);
+const DOUBLE_BACK_EXIT_MS = 1500;
+
+interface TranscriptPrefs {
+	showThinking?: boolean;
+	toolCallSummary?: boolean;
+	stickyUserPrompt?: boolean;
+	smoothStreaming?: boolean;
+	showTokenUsage?: boolean;
+	collapseCompacted?: boolean;
+	collapseLongUserMessages?: boolean;
+	hideToolActivity?: boolean;
+	hideBotToolActivity?: boolean;
+	taskCardStyle?: "swarm" | "classic";
+	colorBlind?: boolean;
+}
+
+function readBoolPref(key: string): boolean | undefined {
+	try {
+		const raw = localStorage.getItem(key);
+		if (raw === "1" || raw === "true") return true;
+		if (raw === "0" || raw === "false") return false;
+		return undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+function readTranscriptPrefs(): TranscriptPrefs {
+	let taskCardStyle: "swarm" | "classic" | undefined;
+	try {
+		const raw = localStorage.getItem("musepi-gui-task-card-style");
+		if (raw === "swarm" || raw === "classic") taskCardStyle = raw;
+	} catch {
+		// storage unavailable
+	}
+	return {
+		showThinking: readBoolPref("musepi-gui-show-thinking"),
+		toolCallSummary: readBoolPref("musepi-gui-tool-call-summary"),
+		stickyUserPrompt: readBoolPref("musepi-gui-sticky-user-prompt"),
+		smoothStreaming: readBoolPref("musepi-gui-smooth-streaming"),
+		showTokenUsage: readBoolPref("musepi-gui-show-token-usage"),
+		collapseCompacted: readBoolPref("musepi-gui-collapse-compacted"),
+		collapseLongUserMessages: readBoolPref("musepi-gui-collapse-long-user"),
+		hideToolActivity: readBoolPref("musepi-gui-hide-tool-activity"),
+		hideBotToolActivity: readBoolPref("musepi-gui-hide-bot-tool-activity"),
+		taskCardStyle,
+		colorBlind: readBoolPref("musepi-gui-color-blind"),
+	};
+}
+
+function useTranscriptPrefs(): TranscriptPrefs {
+	const [prefs, setPrefs] = useState<TranscriptPrefs>(readTranscriptPrefs);
+	useEffect(() => {
+		const sync = (): void => setPrefs(readTranscriptPrefs());
+		window.addEventListener("storage", sync);
+		return () => window.removeEventListener("storage", sync);
+	}, []);
+	return prefs;
+}
+
+function parseServerReactionsProjection(raw: unknown): ReadonlyMap<string, ReactionEntryView[]> | undefined {
+	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return undefined;
+	const map = new Map<string, ReactionEntryView[]>();
+	for (const [entryId, value] of Object.entries(raw as Record<string, unknown>)) {
+		if (!Array.isArray(value)) continue;
+		const rows: ReactionEntryView[] = [];
+		for (const item of value) {
+			if (typeof item !== "object" || item === null) continue;
+			const rec = item as Record<string, unknown>;
+			const emoji = typeof rec.emoji === "string" ? rec.emoji : "";
+			if (!emoji) continue;
+			rows.push({
+				emoji,
+				by: rec.by === "bot" ? "bot" : "user",
+				...(typeof rec.botId === "string" ? { botId: rec.botId } : {}),
+				...(typeof rec.name === "string" ? { name: rec.name } : {}),
+				...(typeof rec.at === "number" ? { at: rec.at } : {}),
+			});
+		}
+		map.set(entryId, rows);
+	}
+	return map;
+}
+
+function secretAnswerToPayload(answer: SecretAnswer): Record<string, unknown> {
+	return {
+		requestId: answer.requestId,
+		action: answer.action,
+		...(answer.value !== undefined ? { value: answer.value } : {}),
+		...(answer.scope !== undefined ? { scope: answer.scope } : {}),
+		...(answer.delivery !== undefined ? { delivery: answer.delivery } : {}),
+		...(answer.http !== undefined ? { http: answer.http } : {}),
+		...(answer.login !== undefined ? { login: answer.login } : {}),
+		...(answer.card !== undefined ? { card: answer.card } : {}),
+		...(answer.contact !== undefined ? { contact: answer.contact } : {}),
+		...(answer.bots !== undefined ? { bots: answer.bots } : {}),
+		...(answer.picked !== undefined ? { picked: answer.picked } : {}),
+	};
+}
+
+function asAskRequest(raw: PendingAskRequest): AskRequest | null {
+	if (raw.mode === "dialog" && Array.isArray(raw.questions) && raw.questions.length > 0) {
+		return {
+			requestId: raw.requestId,
+			title: raw.title,
+			options: raw.options ?? null,
+			multi: raw.multi === true,
+			mode: "dialog",
+			questions: raw.questions as AskDialogQuestion[],
+		};
+	}
+	return null;
+}
+
+function isObjectRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function MobileMcpAppPreview({ meta }: { meta: McpAppToolCardMeta }): ReactNode {
+	return (
+		<div className="sh-mcp-app-preview" role="region" aria-label={t("tools.mcpAppPreviewLabel")}>
+			<div className="sh-mcp-app-preview-copy">
+				<span className="sh-mcp-app-preview-title">
+					{meta.serverName} · {meta.toolName}
+				</span>
+				<span className="sh-mcp-app-preview-uri">{meta.resourceUri}</span>
+			</div>
+			<span className="sh-dock-stack-badge">{t("tools.mcpAppPreviewLabel")}</span>
+		</div>
+	);
+}
+
+function MobileInteractiveDock({ client, sessionId }: { client: SessionClient; sessionId: string | null }): ReactNode {
+	const pendingAsks = usePeerSelector(client, s => s.pendingAsks);
+	const interactiveRequests = usePeerSelector(client, s => s.interactiveRequests);
+	const pendingHandoffs = usePeerSelector(client, s => s.pendingHandoffs);
+	const [settledIds, setSettledIds] = useState<ReadonlySet<string>>(() => new Set());
+
+	const markSettled = useCallback((requestId: string): void => {
+		setSettledIds(prev => {
+			if (prev.has(requestId)) return prev;
+			const next = new Set(prev);
+			next.add(requestId);
+			return next;
+		});
+	}, []);
+
+	const dialogAsks = useMemo(
+		() =>
+			(pendingAsks ?? [])
+				.filter(req => !settledIds.has(req.requestId))
+				.map(raw => ({ requestId: raw.requestId, ask: asAskRequest(raw) }))
+				.filter((item): item is { requestId: string; ask: AskRequest } => item.ask !== null),
+		[pendingAsks, settledIds],
+	);
+
+	const mergedRequests = useMemo(() => {
+		const out: InteractiveRequest[] = [];
+		const seen = new Set<string>();
+		for (const item of interactiveRequests ?? []) {
+			if (settledIds.has(item.requestId) || seen.has(item.requestId)) continue;
+			seen.add(item.requestId);
+			out.push(item);
+		}
+		for (const handoff of pendingHandoffs ?? []) {
+			if (settledIds.has(handoff.requestId) || seen.has(handoff.requestId)) continue;
+			seen.add(handoff.requestId);
+			out.push({
+				requestId: handoff.requestId,
+				kind: handoff.kind === "browser" ? "browser-handoff" : "computer-handoff-request",
+				payload: {
+					requestId: handoff.requestId,
+					reason: handoff.reason,
+					...(handoff.origin ? { origin: handoff.origin } : {}),
+					...(handoff.botId ? { botId: handoff.botId } : {}),
+				},
+			});
+		}
+		return out;
+	}, [interactiveRequests, pendingHandoffs, settledIds]);
+
+	if (dialogAsks.length === 0 && mergedRequests.length === 0) return null;
+
+	const openExternal = async (url: string): Promise<void> => {
+		const bridge = electronBridge() as { openExternal?: (target: string) => Promise<unknown> } | null;
+		if (bridge?.openExternal) {
+			await bridge.openExternal(url).catch(() => {});
+			return;
+		}
+		window.open(url, "_blank", "noopener,noreferrer");
+	};
+
+	const totalCards = dialogAsks.length + mergedRequests.length;
+	let cardPos = 0;
+
+	return (
+		<div className="sh-dock-stack" data-mobile-interactive-dock="">
+			{dialogAsks.map(({ requestId, ask }) => {
+				cardPos += 1;
+				return (
+					<div key={`ask-${requestId}`} className="sh-dock-stack-item">
+						{totalCards > 1 && (
+							<span className="sh-dock-stack-badge">
+								{t("tools.dockCardCount", { index: String(cardPos), total: String(totalCards) })}
+							</span>
+						)}
+						<AskCard
+							ask={ask}
+							onAnswer={(answer: AskAnswer) => {
+								void client
+									.rpc("session.askAnswer", {
+										...(sessionId ? { sessionId } : {}),
+										requestId,
+										answer,
+									})
+									.then(() => markSettled(requestId))
+									.catch(() => {});
+							}}
+						/>
+					</div>
+				);
+			})}
+			{mergedRequests.map(item => {
+				cardPos += 1;
+				const p = item.payload;
+				const badge =
+					totalCards > 1 ? (
+						<span className="sh-dock-stack-badge">
+							{t("tools.dockCardCount", { index: String(cardPos), total: String(totalCards) })}
+						</span>
+					) : null;
+				if (item.kind === "browser-handoff") {
+					const req: BrowserHandoffRequest = {
+						requestId: item.requestId,
+						reason: typeof p.reason === "string" ? p.reason : "",
+						...(typeof p.origin === "string" ? { origin: p.origin } : {}),
+						...(typeof p.botId === "string" ? { botId: p.botId } : {}),
+					};
+					return (
+						<div key={item.requestId} className="sh-dock-stack-item">
+							{badge}
+							<BrowserHandoffCard
+								request={req}
+								onTakeOver={async () => {
+									if (req.origin && /^https?:\/\//i.test(req.origin)) await openExternal(req.origin);
+								}}
+								onAnswer={async (decision: BrowserHandoffDecision) => {
+									await client.rpc("browser.handoffAnswer", { requestId: item.requestId, decision });
+								}}
+								onSettled={markSettled}
+							/>
+						</div>
+					);
+				}
+				if (item.kind === "computer-handoff-request") {
+					const req: ComputerHandoffRequest = {
+						requestId: item.requestId,
+						reason: typeof p.reason === "string" ? p.reason : "",
+						...(typeof p.botId === "string" ? { botId: p.botId } : {}),
+					};
+					return (
+						<div key={item.requestId} className="sh-dock-stack-item">
+							{badge}
+							<ComputerHandoffCard
+								request={req}
+								onAnswer={async (decision: ComputerHandoffDecision) => {
+									await client.rpc("computer.handoffAnswer", {
+										requestId: item.requestId,
+										decision,
+										...(sessionId ? { sessionId } : {}),
+									});
+								}}
+								onSettled={markSettled}
+							/>
+						</div>
+					);
+				}
+				if (item.kind === "secret-request" && typeof p.name === "string") {
+					const req = { ...p, requestId: item.requestId } as unknown as SecretRequest;
+					return (
+						<div key={item.requestId} className="sh-dock-stack-item">
+							{badge}
+							<SecretCard
+								request={req}
+								onAnswer={async (answer: SecretAnswer) => {
+									await client.rpc("secret.answer", secretAnswerToPayload(answer));
+								}}
+								onSettled={markSettled}
+							/>
+						</div>
+					);
+				}
+				if (item.kind === "secret-proxy-approval") {
+					const req = secretProxyApprovalFromPayload({ ...p, requestId: item.requestId });
+					if (!req) return null;
+					return (
+						<div key={item.requestId} className="sh-dock-stack-item">
+							{badge}
+							<ProxyApprovalCard
+								request={req}
+								onAnswer={decision => {
+									void client
+										.rpc("secret.proxyApprovalAnswer", {
+											requestId: item.requestId,
+											decision,
+											...(sessionId ? { sessionId } : {}),
+										})
+										.then(() => markSettled(item.requestId))
+										.catch(() => {});
+								}}
+								onTimeout={() => markSettled(item.requestId)}
+							/>
+						</div>
+					);
+				}
+				if (
+					item.kind === "credential-use-request" &&
+					(p.kind === "card" || p.kind === "contact") &&
+					typeof p.name === "string"
+				) {
+					const req: CredentialUseRequest = {
+						requestId: item.requestId,
+						kind: p.kind,
+						name: p.name,
+						origin: typeof p.origin === "string" ? p.origin : "",
+						summary: typeof p.summary === "string" ? p.summary : "",
+						fields: Array.isArray(p.fields) ? p.fields.filter((f): f is string => typeof f === "string") : [],
+					};
+					return (
+						<div key={item.requestId} className="sh-dock-stack-item">
+							{badge}
+							<CredentialUseCard
+								request={req}
+								onAnswer={async (decision: CredentialUseDecision) => {
+									await client.rpc("credential.useAnswer", { requestId: item.requestId, decision });
+								}}
+								onSettled={markSettled}
+							/>
+						</div>
+					);
+				}
+				if (item.kind === "code-request") {
+					const req: OneTimeCodeRequest = {
+						requestId: item.requestId,
+						purpose: typeof p.purpose === "string" ? p.purpose : "",
+						origin: typeof p.origin === "string" ? p.origin : "",
+					};
+					return (
+						<div key={item.requestId} className="sh-dock-stack-item">
+							{badge}
+							<OneTimeCodeCard
+								request={req}
+								onAnswer={async (answer: OneTimeCodeAnswer) => {
+									await client.rpc("code.answer", {
+										requestId: item.requestId,
+										action: answer.action,
+										...(answer.action === "save" ? { value: answer.value } : {}),
+									});
+								}}
+								onSettled={markSettled}
+							/>
+						</div>
+					);
+				}
+				if (item.kind === "mcp-auth-request" && typeof p.authorizationUrl === "string") {
+					const req: McpAuthRequest = {
+						requestId: item.requestId,
+						serverName: typeof p.serverName === "string" ? p.serverName : "MCP",
+						flowId: typeof p.flowId === "string" ? p.flowId : "",
+						authorizationUrl: p.authorizationUrl,
+					};
+					return (
+						<div key={item.requestId} className="sh-dock-stack-item">
+							{badge}
+							<McpAuthCard
+								request={req}
+								onAuthorize={r => {
+									void openExternal(r.authorizationUrl);
+								}}
+								onCancel={r => {
+									void client
+										.rpc("mcp.authCancel", {
+											requestId: r.requestId,
+											...(r.flowId ? { flowId: r.flowId } : {}),
+										})
+										.catch(() => {});
+									markSettled(r.requestId);
+								}}
+								onDismiss={r => markSettled(r.requestId)}
+							/>
+						</div>
+					);
+				}
+				if (item.kind === "connector-request" && typeof p.id === "string") {
+					const authMode = p.authMode === "oauth" || p.authMode === "token" ? p.authMode : "none";
+					const req: ConnectorRequest = {
+						requestId: item.requestId,
+						id: p.id,
+						name: typeof p.name === "string" ? p.name : p.id,
+						purpose: typeof p.purpose === "string" ? p.purpose : "",
+						authMode,
+					};
+					return (
+						<div key={item.requestId} className="sh-dock-stack-item">
+							{badge}
+							<ConnectorRequestCard
+								request={req}
+								onAnswer={async decision => {
+									await client.rpc("connector.request.answer", {
+										requestId: item.requestId,
+										decision,
+									});
+								}}
+								onSettled={markSettled}
+							/>
+						</div>
+					);
+				}
+				if (item.kind === "mail-connect-request" && (p.mode === "oauth" || p.mode === "password")) {
+					const req: MailConnectRequest = {
+						requestId: item.requestId,
+						mode: p.mode,
+						...(p.provider === "google" || p.provider === "microsoft" ? { provider: p.provider } : {}),
+						...(p.kind === "user" || p.kind === "bot" ? { kind: p.kind } : {}),
+						...(typeof p.botId === "string" ? { botId: p.botId } : {}),
+						...(typeof p.clientId === "string" ? { clientId: p.clientId } : {}),
+						...(sessionId ? { sessionId } : {}),
+					};
+					return (
+						<div key={item.requestId} className="sh-dock-stack-item">
+							{badge}
+							<MailConnectCard
+								request={req}
+								onBeginOAuth={async () => {
+									const begun = await client.rpc<{ flowId: string; authUrl: string }>("mail.oauthBegin", {
+										provider: req.provider ?? "google",
+										...(req.clientId ? { clientId: req.clientId } : {}),
+									});
+									if (begun.authUrl) await openExternal(begun.authUrl);
+									return { flowId: begun.flowId };
+								}}
+								onPollOAuth={async (flowId): Promise<MailConnectOAuthOutcome> => {
+									const result = await client.rpc<{ status: string; address?: string; error?: string }>(
+										"mail.oauthResult",
+										{ flowId },
+									);
+									if (result.status === "done") {
+										return { status: "done", flowId, address: result.address ?? "" };
+									}
+									if (result.status === "error") {
+										return { status: "error", error: result.error ?? "sign-in failed" };
+									}
+									return { status: "pending" };
+								}}
+								onCompleteOAuth={async input => {
+									const view = await client.rpc<{ id: string; address: string }>("mail.connectOAuth", {
+										flowId: input.flowId,
+										kind: input.kind,
+									});
+									await client.rpc("mail.connectResolve", {
+										requestId: item.requestId,
+										status: "connected",
+										accountId: view.id,
+										address: view.address,
+										...(sessionId ? { sessionId } : {}),
+									});
+								}}
+								onConnectPassword={async (input: MailConnectPasswordInput) => {
+									await client.rpc("mail.connectPassword", {
+										requestId: item.requestId,
+										kind: input.kind,
+										address: input.address,
+										password: input.password,
+										...(input.smtpPassword ? { smtpPassword: input.smtpPassword } : {}),
+										...(sessionId ? { sessionId } : {}),
+									});
+								}}
+								onCancel={async () => {
+									await client.rpc("mail.connectResolve", {
+										requestId: item.requestId,
+										status: "cancelled",
+										...(sessionId ? { sessionId } : {}),
+									});
+								}}
+								onSettled={markSettled}
+							/>
+						</div>
+					);
+				}
+				if (item.kind === "mail-send-request") {
+					const req: MailSendRequest = {
+						requestId: item.requestId,
+						accountKind: p.accountKind === "bot" ? "bot" : "user",
+						from: typeof p.from === "string" ? p.from : "",
+						to: Array.isArray(p.to) ? p.to.filter((s): s is string => typeof s === "string") : [],
+						subject: typeof p.subject === "string" ? p.subject : "",
+						text: typeof p.text === "string" ? p.text : "",
+						...(typeof p.tag === "string" ? { tag: p.tag } : {}),
+						attachmentNames: Array.isArray(p.attachmentNames)
+							? p.attachmentNames.filter((s): s is string => typeof s === "string")
+							: [],
+						...(typeof p.botId === "string" ? { botId: p.botId } : {}),
+					};
+					return (
+						<div key={item.requestId} className="sh-dock-stack-item">
+							{badge}
+							<MailSendCard
+								request={req}
+								onAnswer={async (decision: MailSendDecision) => {
+									await client.rpc("mail.sendAnswer", {
+										requestId: item.requestId,
+										decision,
+										...(sessionId ? { sessionId } : {}),
+									});
+								}}
+								onSettled={markSettled}
+							/>
+						</div>
+					);
+				}
+				return null;
+			})}
+		</div>
+	);
+}
+
+function MobileBtwOverlay({ client, sessionId }: { client: SessionClient; sessionId: string | null }): ReactNode {
+	const btw = useBtwSessionState(sessionId);
+	const [draft, setDraft] = useState("");
+	const btwRpc = useMemo(
+		() => ({
+			request: <T = unknown>(method: string, params?: Record<string, unknown>): Promise<T> =>
+				client.rpc<T>(method, params),
+			subscribe:
+				client instanceof HostClient
+					? (listener: (event: unknown) => void) => client.onDaemonEvent(listener)
+					: undefined,
+		}),
+		[client],
+	);
+
+	// Auto-submit questions handed off by Composer's `/btw <question>`.
+	useEffect(() => {
+		if (!sessionId || !btw.pendingQuestion) return;
+		const question = consumeBtwPendingQuestion(sessionId);
+		if (!question) return;
+		void askBtwTurn(btwRpc, sessionId, question, t("tools.btwUnavailable"), t("tools.btwFailed"));
+	}, [btw.pendingQuestion, btwRpc, sessionId]);
+
+	if (!sessionId) return null;
+	const hasTurns = btw.turns.length > 0;
+	if (btw.viewMode === "closed" && !hasTurns && !btw.asking) return null;
+
+	const submit = (event?: { preventDefault(): void }): void => {
+		event?.preventDefault();
+		const q = draft.trim();
+		if (!q || btw.asking) return;
+		setDraft("");
+		void askBtwTurn(btwRpc, sessionId, q, t("tools.btwUnavailable"), t("tools.btwFailed"));
+	};
+
+	if (btw.viewMode !== "floating") {
+		const latest = btw.turns[btw.turns.length - 1];
+		const label = btw.asking ? t("agents.agentStatusRunning") : latest?.question?.slice(0, 28) || t("tools.btwTitle");
+		return (
+			<button
+				type="button"
+				className="sh-btw-capsule"
+				data-btw-capsule=""
+				aria-label={t("tools.btwTitle")}
+				onClick={() => openBtwFloating(sessionId)}
+			>
+				<span className="sh-btw-capsule-text">{label}</span>
+			</button>
+		);
+	}
+
+	return (
+		<AdaptiveModalSheet
+			open
+			title={t("tools.btwTitle")}
+			titleAlign="left"
+			size="md"
+			backPriority={85}
+			sheetKind="btw"
+			onClose={() => (hasTurns || btw.asking ? dockBtwToPanel(sessionId) : closeBtw(sessionId))}
+			body={
+				<div className="sh-btw-sheet" data-btw-composer="true">
+					<div className="sh-btw-turns">
+						{btw.turns.length === 0 ? (
+							<p className="sh-btw-empty">{t("tools.btwEmptyHint")}</p>
+						) : (
+							btw.turns.map((turn, idx) => (
+								<div key={turn.id ?? `btw-${idx}`} className="sh-btw-turn">
+									<div className="sh-btw-q">{turn.question}</div>
+									<div className="sh-btw-a">
+										{turn.answer || (!turn.error && btw.asking && idx === btw.turns.length - 1 ? "…" : "")}
+									</div>
+									{turn.error && <div className="sh-btw-err">{turn.error}</div>}
+								</div>
+							))
+						)}
+					</div>
+					<form className="sh-btw-form" onSubmit={submit}>
+						<input
+							type="text"
+							className="sh-btw-input"
+							value={draft}
+							placeholder={t("tools.btwPlaceholder")}
+							aria-label={t("tools.btwTitle")}
+							onChange={e => setDraft(e.target.value)}
+						/>
+						{btw.asking ? (
+							<button type="button" className="sh-btn" onClick={() => stopBtwTurn(sessionId)}>
+								{t("tools.dockCancel")}
+							</button>
+						) : (
+							<button type="submit" className="sh-btn sh-btn-primary" disabled={!draft.trim()}>
+								{t("tools.btwAsk")}
+							</button>
+						)}
+					</form>
+					<div className="sh-btw-actions">
+						{hasTurns && (
+							<button type="button" className="sh-btn" onClick={() => clearBtwTurns(sessionId)}>
+								{t("tools.btwClear")}
+							</button>
+						)}
+						<button type="button" className="sh-btn" onClick={() => closeBtw(sessionId)}>
+							{t("tools.dockDismiss")}
+						</button>
+					</div>
+				</div>
+			}
+		/>
+	);
+}
 
 /** Whether a client phase represents a completed initial handshake ready to enter chat. */
 export function isHandshakeReadyPhase(phase: ConnectionPhase | null | undefined): boolean {
@@ -283,8 +965,10 @@ export function App(): ReactNode {
 	const {
 		client,
 		connectError,
+		returnHost,
 		connect,
 		connectHost,
+		returnToPreviousHost,
 		leave,
 		rejoin,
 		refs: connRefs,
@@ -302,7 +986,12 @@ export function App(): ReactNode {
 	const [boundBefore, setBoundBefore] = useState<boolean>(hasSavedHosts);
 	const [hostMissing, setHostMissing] = useState(false);
 	const [bootRestorePending, setBootRestorePending] = useState<boolean>(() => hasSavedHosts() && !hashLink());
+	const [pendingSessionId, setPendingSessionId] = useState<string | null>(null);
+	const [pendingFocusApprovalNonce, setPendingFocusApprovalNonce] = useState(0);
+	const [pendingAskPrompt, setPendingAskPrompt] = useState<{ text: string; nonce: number } | null>(null);
 	const localConnectSeqRef = useRef(0);
+	const deepLinkPromptNonceRef = useRef(0);
+	const deepLinkApprovalNonceRef = useRef(0);
 
 	// Liveness (bitfun useConnectionHealth parity): a socket the OS tore down
 	// during suspension never fires `close`, so the shell would keep claiming
@@ -341,6 +1030,73 @@ export function App(): ReactNode {
 		};
 	}, []);
 
+	const applyDeepLink = useCallback(
+		(raw: string): boolean => {
+			const trimmed = raw.trim();
+			if (!trimmed) return false;
+			if (trimmed === "musepi://chat") {
+				setMobileTab("chat");
+				return true;
+			}
+			try {
+				const parsed = new URL(trimmed);
+				if (parsed.protocol === "musepi:") {
+					const host = parsed.hostname.toLowerCase();
+					if (host === "session") {
+						const sessionId = decodeURIComponent(parsed.pathname.replace(/^\/+/, ""));
+						if (sessionId) setPendingSessionId(sessionId);
+						setMobileTab("chat");
+						return true;
+					}
+					if (host === "sessions") {
+						setMobileTab("chat");
+						if (parsed.searchParams.get("focus") === "approval") {
+							deepLinkApprovalNonceRef.current += 1;
+							setPendingFocusApprovalNonce(deepLinkApprovalNonceRef.current);
+						} else {
+							window.dispatchEvent(new CustomEvent("musepi:open-sessions"));
+						}
+						return true;
+					}
+					if (host === "pair") {
+						const resolved = linkFromScannedCode(trimmed);
+						if (resolved) {
+							connect(resolved, storedName());
+							setMobileTab("chat");
+						} else {
+							setMobileTab("connect");
+						}
+						return true;
+					}
+					if (host === "intent" || host === "shortcut") {
+						const action = parsed.searchParams.get("action");
+						if (action === "ask") {
+							const prompt = parsed.searchParams.get("prompt")?.trim() ?? "";
+							setMobileTab("chat");
+							if (prompt) {
+								deepLinkPromptNonceRef.current += 1;
+								setPendingAskPrompt({ text: prompt, nonce: deepLinkPromptNonceRef.current });
+							}
+							return true;
+						}
+						if (action === "continue") {
+							const sessionId = parsed.searchParams.get("sessionId")?.trim() ?? "";
+							if (sessionId) setPendingSessionId(sessionId);
+							setMobileTab("chat");
+							return true;
+						}
+					}
+				}
+			} catch {
+				// Not a structured URL — fall through to direct connect link handling.
+			}
+			const scanned = linkFromScannedCode(trimmed);
+			connect(scanned ?? trimmed, storedName());
+			return true;
+		},
+		[connect],
+	);
+
 	// Boot precedence: explicit hash / native deep link → local daemon config →
 	// latest saved peer host. Generation checks keep slow probes from winning
 	// over a connection the user started while they were in flight.
@@ -353,10 +1109,13 @@ export function App(): ReactNode {
 			return;
 		}
 		const stashed = isMobileShell() ? consumePendingDeepLink() : null;
-		if (stashed) {
-			connect(stashed, storedName());
-			setBootRestorePending(false);
-			return;
+		if (stashed && applyDeepLink(stashed)) {
+			// If the deep link named a session/approval/intent rather than a peer
+			// address, still allow saved-host restore below so the session opens.
+			if (!/^musepi:\/\/(chat|session\/|sessions|intent|shortcut)/i.test(stashed)) {
+				setBootRestorePending(false);
+				return;
+			}
 		}
 		let cancelled = false;
 		const current = (): boolean =>
@@ -390,49 +1149,73 @@ export function App(): ReactNode {
 		return () => {
 			cancelled = true;
 		};
-	}, [connect, connectHost]);
+	}, [applyDeepLink, connect, connectHost]);
 
 	// Native links arriving after boot replace the current session directly.
 	// Notification taps carry musepi://session/<id> (or the bare chat jump):
-	// the session switcher lives inside Session, so from App level the tap
-	// lands on the chat surface of the connected session — reconnecting is
-	// never the right answer to "your approval is waiting".
+	// route directly to the target session or pending approval without forcing
+	// an unnecessary reconnect.
 	useEffect(() => {
 		if (!isMobileShell()) return;
 		const onLink = (event: Event): void => {
 			const link = (event as CustomEvent<{ link: string }>).detail?.link;
 			if (!link) return;
-			if (link === "musepi://chat" || link.startsWith("musepi://session/")) {
+			applyDeepLink(link);
+		};
+		const onShortcut = (event: Event): void => {
+			const detail = (event as CustomEvent<{ action?: string; prompt?: string; sessionId?: string; focus?: string }>)
+				.detail;
+			if (!detail?.action) return;
+			if (detail.action === "ask") {
+				setMobileTab("chat");
+				const prompt = detail.prompt?.trim() ?? "";
+				if (prompt) {
+					deepLinkPromptNonceRef.current += 1;
+					setPendingAskPrompt({ text: prompt, nonce: deepLinkPromptNonceRef.current });
+				}
+				return;
+			}
+			if (detail.action === "continue") {
+				if (detail.sessionId) setPendingSessionId(detail.sessionId);
 				setMobileTab("chat");
 				return;
 			}
-			if (link.startsWith("musepi://pair")) {
-				setMobileTab("connect");
-				return;
+			if (detail.action === "sessions" && detail.focus === "approval") {
+				setMobileTab("chat");
+				deepLinkApprovalNonceRef.current += 1;
+				setPendingFocusApprovalNonce(deepLinkApprovalNonceRef.current);
 			}
-			connect(link, storedName());
 		};
 		const onShare = (): void => {
 			setMobileTab("chat");
 		};
 		window.addEventListener(DEEP_LINK_EVENT, onLink);
+		window.addEventListener(SHORTCUT_EVENT, onShortcut);
 		window.addEventListener(SHARE_RECEIVED_EVENT, onShare);
 		if (hasPendingShare()) setMobileTab("chat");
 		return () => {
 			window.removeEventListener(DEEP_LINK_EVENT, onLink);
+			window.removeEventListener(SHORTCUT_EVENT, onShortcut);
 			window.removeEventListener(SHARE_RECEIVED_EVENT, onShare);
 		};
-	}, [connect]);
+	}, [applyDeepLink]);
 
 	// CollabSocket owns live reconnect backoff. This application-level path is
-	// only for an ended peer (or the initial empty restore), so foreground and
-	// online events can never create a second socket around a live client.
+	// only for an ended peer/host (or the initial empty restore), so foreground
+	// and online events can never create a second socket around a live client.
 	useEffect(() => {
 		let settling: Timer | null = null;
 		const recover = (): void => {
 			if (document.hidden || !navigator.onLine || settling !== null) return;
 			const active = clientRef.current;
-			if (active instanceof HostClient) return;
+			if (active instanceof HostClient) {
+				if (active.getSnapshot().phase !== "ended") return;
+				settling = setTimeout(() => {
+					settling = null;
+				}, 0);
+				rejoin();
+				return;
+			}
 			if (active instanceof PeerClient && active.getSnapshot().phase !== "ended") return;
 			if (active === null && !autoRestoreRef.current) return;
 			const generation = connectionGenerationRef.current;
@@ -466,7 +1249,7 @@ export function App(): ReactNode {
 			window.removeEventListener("online", recover);
 			document.removeEventListener("visibilitychange", onVisible);
 		};
-	}, [connect]);
+	}, [connect, rejoin]);
 
 	useEffect(() => {
 		if (!client) document.title = t("shell.musepiCollab");
@@ -954,6 +1737,11 @@ export function App(): ReactNode {
 			mobileTab={mobileTab}
 			mobileTabDir={tabDir}
 			onMobileTabChange={setMobileTab}
+			pendingSessionId={pendingSessionId}
+			onClearPendingSession={() => setPendingSessionId(null)}
+			pendingFocusApprovalNonce={pendingFocusApprovalNonce}
+			pendingAskPrompt={pendingAskPrompt}
+			onClearPendingAskPrompt={() => setPendingAskPrompt(null)}
 		/>
 	) : (
 		/* key on the destination so every tab switch replays the enter beat —
@@ -1007,6 +1795,8 @@ export function App(): ReactNode {
 					connectPhase={connectionPhase}
 					connectEndedReason={connectionEndedReason}
 					connectTarget={connectionTarget}
+					returnHostLabel={returnHost ? returnHost.name || hostOf(returnHost.link) : null}
+					onReturnToPreviousHost={returnHost ? returnToPreviousHost : undefined}
 					onCancelConnect={leave}
 					onConnect={connectTarget}
 					destination={client !== null || boundBefore}
@@ -1106,11 +1896,71 @@ function useMobileNotifications(client: SessionClient | null, link: string | nul
 		// FIRST background state frame — a progress/agents update, not a message
 		// at all — re-announced the last old reply.
 		lastNotifiedRef.current = Math.max(lastNotifiedRef.current, latestAssistantTs());
+		const workspaceSignals = new Map<string, string>();
+		const seedWorkspace = (): void => {
+			for (const row of client.getSnapshot().workspace ?? []) {
+				const rec = row as unknown as Record<string, unknown>;
+				const presence = typeof rec.presence === "string" ? rec.presence : "";
+				const read = rec.read === true ? "1" : "0";
+				workspaceSignals.set(row.id, `${presence}|${read}`);
+			}
+		};
+		seedWorkspace();
+		const pushNativeNote = (noteTitle: string, body: string, sessionId?: string | null): void => {
+			const deepLink = sessionId ? `musepi://session/${encodeURIComponent(sessionId)}` : link;
+			void (async () => {
+				try {
+					const { LocalNotifications } = await import("@capacitor/local-notifications");
+					await LocalNotifications.schedule({
+						notifications: [
+							{
+								id: MOBILE_NOTIFICATION_ID,
+								title: noteTitle,
+								body: body.slice(0, 140) || t("settings.sessionUpdate"),
+								smallIcon: "ic_stat_musepi",
+								channelId: "musepi-session",
+								extra: deepLink ? { link: deepLink } : undefined,
+							},
+						],
+					});
+					void incrementBadge();
+				} catch {
+					// notifications unavailable (permission/plugin) — silent
+				}
+			})();
+		};
 		const unsub = client.subscribe(() => {
 			if (disposed) return;
-			// Foreground: the transcript itself is the notification.
-			if (typeof document !== "undefined" && !document.hidden) return;
 			const snap = client.getSnapshot();
+			const focusedId = snap.focusedSessionId;
+			const focusedRow = focusedId ? snap.workspace?.find(row => row.id === focusedId) : undefined;
+			const noteTitle =
+				focusedRow?.ownerName?.trim() || snap.header?.title?.trim() || t("settings.musepiSessionUpdate");
+			// Foreground: the transcript itself is the notification, but still
+			// update workspace baselines so returning to background never replays old turns.
+			if (typeof document !== "undefined" && !document.hidden) {
+				seedWorkspace();
+				return;
+			}
+			// Check background bot/group workspace rows for newly finished or approval-waiting turns.
+			for (const row of snap.workspace ?? []) {
+				const rec = row as unknown as Record<string, unknown>;
+				const presence = typeof rec.presence === "string" ? rec.presence : "";
+				const read = rec.read === true ? "1" : "0";
+				const sig = `${presence}|${read}`;
+				const prevSig = workspaceSignals.get(row.id);
+				workspaceSignals.set(row.id, sig);
+				if (prevSig === undefined || prevSig === sig || row.id === focusedId) continue;
+				const rowTitle = row.ownerName?.trim() || row.title?.trim() || t("settings.musepiSessionUpdate");
+				if (presence === "waiting" || presence === "approval") {
+					pushNativeNote(rowTitle, t("shell.approvalNeeded"), row.id);
+					return;
+				}
+				if (read === "0" && (presence === "idle" || presence === "done" || presence === "unread")) {
+					pushNativeNote(rowTitle, t("agents.notifyTurnDone"), row.id);
+					return;
+				}
+			}
 			let lastAssistant: AssistantMessage | null = null;
 			for (let i = snap.entries.length - 1; i >= 0; i--) {
 				const e = snap.entries[i];
@@ -1123,59 +1973,14 @@ function useMobileNotifications(client: SessionClient | null, link: string | nul
 			const ts = lastAssistant.timestamp;
 			if (ts <= lastNotifiedRef.current) return;
 			lastNotifiedRef.current = ts;
-			// Extract synchronously (TS closure narrowing); the plugin call is
-			// the only async part. msgText mirrors the transcript's own
-			// content extraction (runtime shape check — wire content is
-			// consumed as unknown across the peer layer).
 			const text = msgText(lastAssistant);
-			void (async () => {
-				try {
-					// Platform-specific module: the Capacitor plugin only exists in
-					// the shell — static import would pull it into the desktop web
-					// bundle.
-					const { LocalNotifications } = await import("@capacitor/local-notifications");
-					await LocalNotifications.schedule({
-						notifications: [
-							{
-								// ONE id for the whole session, so a later turn REPLACES
-								// the card instead of stacking one per turn.
-								//
-								// This used to be `ts % 2147483647` — a fresh id every
-								// turn. A phone left in a pocket while an agent works
-								// collected one notification per reply, each naming a
-								// different turn, and the shade became a wall of
-								// "MusePi session update" cards that all had to be
-								// dismissed one by one. The newest state is the only
-								// useful one; the transcript is where history lives.
-								id: MOBILE_NOTIFICATION_ID,
-								title: t("settings.musepiSessionUpdate"),
-								body: text.slice(0, 140) || t("settings.sessionUpdate"),
-								smallIcon: "ic_stat_musepi",
-								// Must match `SESSION_CHANNEL_ID` in the Android
-								// MainActivity, which creates the branded channel.
-								// Without it the plugin falls back to its own generic
-								// "Default" channel and the brand colours are lost.
-								channelId: "musepi-session",
-								// Deep-link payload: tapping the notification routes
-								// back to this session via DEEP_LINK_EVENT (see
-								// setupDeepLinkHandler) even after a cold start.
-								extra: link ? { link } : undefined,
-							},
-						],
-					});
-					// Launcher badge rides the notification (ShortcutBadger —
-					// Samsung/Xiaomi/Huawei/Oppo; no-op on unsupported launchers).
-					void incrementBadge();
-				} catch {
-					// notifications unavailable (permission/plugin) — silent
-				}
-			})();
+			pushNativeNote(noteTitle, text, focusedId);
 		});
 		return () => {
 			disposed = true;
 			unsub();
 		};
-	}, [client]);
+	}, [client, link]);
 
 	// Foreground return: the user has seen the app — clear the badge.
 	useEffect(() => {
@@ -1216,6 +2021,11 @@ interface SessionProps {
 	 * showed Settings as the active tab. Two owners, one visible destination —
 	 * so anything that changes the destination has to say so. */
 	onMobileTabChange?(tab: MobileTab): void;
+	pendingSessionId?: string | null;
+	onClearPendingSession?(): void;
+	pendingFocusApprovalNonce?: number;
+	pendingAskPrompt?: { text: string; nonce: number } | null;
+	onClearPendingAskPrompt?(): void;
 }
 
 /**
@@ -1228,6 +2038,11 @@ function TranscriptPane({
 	host,
 	findTarget,
 	welcomeProps,
+	laneIdentities,
+	onOpenBotIdentity,
+	onOpenTrace,
+	onOpenCompaction,
+	renderMcpApp,
 }: {
 	client: SessionClient;
 	host: ToolRenderHost;
@@ -1235,8 +2050,14 @@ function TranscriptPane({
 	findTarget?: { timestampMs: number; nonce: number } | null;
 	/** Context pills and callbacks for the mobile WelcomeHint hero. */
 	welcomeProps?: WelcomeHintProps;
+	laneIdentities: readonly LaneIdentity[];
+	onOpenBotIdentity(botId: string): void;
+	onOpenTrace(trace: TurnTrace, target?: TurnTraceTarget): void;
+	onOpenCompaction(entry: Extract<SessionEntry, { type: "compaction" }>): void;
+	renderMcpApp?(meta: McpAppToolCardMeta): ReactNode;
 }): ReactNode {
 	const mobileSurface = useMobileSurface();
+	const transcriptPrefs = useTranscriptPrefs();
 	const entries = usePeerSelector(client, s => s.entries);
 	const stream = usePeerSelector(client, s => s.stream);
 	const streamDone = usePeerSelector(client, s => s.streamDone);
@@ -1244,6 +2065,14 @@ function TranscriptPane({
 	const working = usePeerSelector(client, s => s.working);
 	const roundDurations = usePeerSelector(client, s => s.roundDurations);
 	const phase = usePeerSelector(client, s => s.phase);
+	const approvalsCount = usePeerSelector(client, s => s.approvals?.length ?? (s.approvalRequest ? 1 : 0));
+	const paused = usePeerSelector(client, s => s.paused === true);
+	const thinkingLevel = usePeerSelector(client, s => s.state?.thinkingLevel);
+	const projections = usePeerSelector(client, s => s.projections);
+	const serverReactions = useMemo(
+		() => parseServerReactionsProjection(projections?.get("session.reactions")),
+		[projections],
+	);
 	// A one-to-one session (one owner + one agent) does not need "HOST"/"AGENT"
 	// over every message: the bubble side already says who spoke. Labels return
 	// as soon as another participant joins.
@@ -1294,6 +2123,98 @@ function TranscriptPane({
 		return card?.dm === true || (card?.owner?.kind === "group" && card.owner.id.startsWith("dm-"));
 	});
 	const treeActionsOff = readOnly || botChat || directRoom;
+	const [loadingOlder, setLoadingOlder] = useState(false);
+	const [historyBlocked, setHistoryBlocked] = useState(false);
+	const loadingOlderRef = useRef(false);
+	useEffect(() => {
+		loadingOlderRef.current = false;
+		setLoadingOlder(false);
+		setHistoryBlocked(false);
+	}, [focusedSessionId]);
+	const handleLoadOlder = useCallback((): void => {
+		if (!client.loadOlderHistory || loadingOlderRef.current || historyBlocked) return;
+		loadingOlderRef.current = true;
+		setLoadingOlder(true);
+		const reqSessionId = focusedSessionId;
+		void client
+			.loadOlderHistory(entries[0]?.id)
+			.then(page => {
+				if (reqSessionId !== focusedSessionId) return;
+				if (page.stale || !page.hasMore) setHistoryBlocked(true);
+			})
+			.catch(() => {
+				if (reqSessionId === focusedSessionId) setHistoryBlocked(true);
+			})
+			.finally(() => {
+				loadingOlderRef.current = false;
+				setLoadingOlder(false);
+			});
+	}, [client, entries, focusedSessionId, historyBlocked]);
+	const botById = useMemo(() => {
+		const map = new Map<string, LaneIdentity>();
+		for (const item of laneIdentities) {
+			if (item.kind === "bot") map.set(item.id, item);
+		}
+		return map;
+	}, [laneIdentities]);
+	const roomAvatar = useCallback(
+		(botId: string): ReactNode => {
+			const identity = botById.get(botId);
+			const face = botFace(
+				{
+					id: botId,
+					avatar: identity?.avatar,
+					mascotFaceColor: identity?.color,
+				},
+				KNOWN_AVATAR_PRESETS,
+			);
+			return (
+				<AgentAvatar
+					size={24}
+					preset={face.preset}
+					seed={face.seed}
+					style={face.style}
+					ink={face.faceColor}
+					material={face.material}
+				/>
+			);
+		},
+		[botById],
+	);
+	const roomSpeakerTint = useCallback(
+		(botId: string, name: string): string | undefined => {
+			const identity = botById.get(botId);
+			return identity?.color || tintFromText(name || botId);
+		},
+		[botById],
+	);
+	const handleOpenBot = useCallback(
+		(botName: string): void => {
+			const normalized = botName.trim().toLowerCase();
+			const match = laneIdentities.find(
+				item =>
+					item.kind === "bot" &&
+					(item.id.toLowerCase() === normalized || item.name.trim().toLowerCase() === normalized),
+			);
+			if (match) onOpenBotIdentity(match.id);
+		},
+		[laneIdentities, onOpenBotIdentity],
+	);
+	const handleToggleReaction = useCallback(
+		(sessionId: string, entryId: string, emoji: string): void => {
+			void client.rpc("session.reactions.toggle", { sessionId, entryId, emoji }).catch(() => {});
+		},
+		[client],
+	);
+	const handleQuote = useCallback((text: string, messageId?: string): void => {
+		window.dispatchEvent(
+			new CustomEvent("musepi-gui-quote-append", {
+				detail: { text, ...(messageId ? { messageId } : {}) },
+			}),
+		);
+	}, []);
+	const focusedCardOwner = usePeerSelector(client, s => s.workspace?.find(c => c.id === s.focusedSessionId)?.owner);
+	const tailAvatar = botChat && focusedCardOwner?.kind === "bot" ? roomAvatar(focusedCardOwner.id) : undefined;
 	// Read-aloud wiring (design 「语音输出四帧」): the Transcript's onSpeak slot
 	// was always there — this is the shell side that was never connected. The
 	// controller is shared with the composer mini-player/barge-in via the
@@ -1428,13 +2349,13 @@ function TranscriptPane({
 	};
 	/** 把 leaf 移到 `id`。撤回要留撤销入口,面包屑与分支条切换不留(与桌面端
 	 *  显式节点切换会清掉撤销浮层一致)。 */
-	const moveLeaf = (messageId: string, remember = false): void => {
+	const moveLeaf = (messageId: string, remember = false): Promise<boolean> => {
 		const fromLeafId = outline.leafId;
-		void requestBranch(messageId)
+		return requestBranch(messageId)
 			.then(result => {
 				if (result.ok === false) {
 					pushActionToast({ kind: "error", message: t("general.branchFailed") });
-					return;
+					return false;
 				}
 				setLeafPin({
 					sessionId: focusedSessionId,
@@ -1446,12 +2367,14 @@ function TranscriptPane({
 						? { sessionId: focusedSessionId, tipId, fromLeafId, label: messageLabel(messageId) }
 						: null,
 				);
+				return true;
 			})
 			.catch(err => {
 				pushActionToast({
 					kind: "error",
 					message: `${t("general.branchFailed")}: ${err instanceof Error ? err.message : String(err)}`,
 				});
+				return false;
 			});
 	};
 	const branchInfo = useMemo(() => {
@@ -1517,7 +2440,7 @@ function TranscriptPane({
 	};
 	return (
 		<>
-			{mobileSurface && !readOnly && (
+			{mobileSurface && !readOnly && !botChat && !directRoom && (
 				<TreeOutlineNav
 					outline={outline}
 					undo={
@@ -1527,10 +2450,11 @@ function TranscriptPane({
 					}
 					// 面包屑点击 = 把 leaf 移到该节点(旧尾部保留为兄弟分支),与
 					// 桌面端 switchToNode 同一语义;不滚动到该行。
-					onJump={id => moveLeaf(id)}
+					onJump={id => void moveLeaf(id)}
 				/>
 			)}
 			<Transcript
+				sessionKey={focusedSessionId ?? undefined}
 				entries={entries}
 				stream={stream}
 				streamDone={streamDone}
@@ -1538,33 +2462,60 @@ function TranscriptPane({
 				activeTools={activeTools}
 				working={working}
 				roundDurations={roundDurations}
+				thinkingLevel={thinkingLevel}
+				tailAvatar={tailAvatar}
+				roomAvatar={roomAvatar}
+				roomSpeakerTint={roomSpeakerTint}
+				onOpenBot={handleOpenBot}
+				approvals={approvalsCount}
+				paused={paused}
 				lane={lane}
 				botChat={botChat}
 				directRoom={directRoom}
+				serverReactions={serverReactions}
+				onToggleReaction={focusedSessionId ? handleToggleReaction : undefined}
+				messageLayout={botChat || directRoom ? "bubble" : "flat"}
 				host={host}
 				emptySlot={emptySlot}
 				userGutter={singleParty ? "" : undefined}
 				agentGutter={singleParty ? "" : undefined}
+				onLoadOlder={client.loadOlderHistory && !historyBlocked ? handleLoadOlder : undefined}
+				loadingOlder={loadingOlder}
+				historyBlocked={historyBlocked}
+				onQuote={handleQuote}
+				onOpenTrace={onOpenTrace}
+				onOpenCompaction={onOpenCompaction}
+				renderMcpApp={renderMcpApp}
+				showThinking={transcriptPrefs.showThinking}
+				toolCallSummary={transcriptPrefs.toolCallSummary}
+				stickyUserPrompt={transcriptPrefs.stickyUserPrompt}
+				smoothStreaming={transcriptPrefs.smoothStreaming}
+				showTokenUsage={transcriptPrefs.showTokenUsage}
+				collapseCompacted={transcriptPrefs.collapseCompacted}
+				collapseLongUserMessages={transcriptPrefs.collapseLongUserMessages}
+				hideToolActivity={transcriptPrefs.hideToolActivity}
+				hideBotToolActivity={transcriptPrefs.hideBotToolActivity}
+				taskCardStyle={transcriptPrefs.taskCardStyle}
+				colorBlind={transcriptPrefs.colorBlind}
 				onRevert={
 					treeActionsOff
 						? undefined
 						: (id, text) => {
-								// Kimi parity: the reverted prompt — text and pictures — goes
-								// back into the composer through the shared restore event
-								// (empty-draft only, TUI /tree parity); the leaf still moves,
-								// so undo/continue semantics are unchanged.
-								restorePromptToComposer(id, text);
-								moveLeaf(id, true);
+								// Await branchAt success before restoring text so a refused
+								// tree move never clobbers the composer draft.
+								void moveLeaf(id, true).then(ok => {
+									if (ok) restorePromptToComposer(id, text);
+								});
 							}
 				}
-				// 编辑并重发: same leaf move as 撤回, but the message text always
-				// lands in the composer (explicit per-message intent).
+				// 编辑并重发: same leaf move as 撤回, restoring only after branchAt succeeds.
 				onEdit={
 					treeActionsOff
 						? undefined
 						: (id, text) => {
-								restorePromptToComposer(id, text, "replace");
-								moveLeaf(id, true);
+								void moveLeaf(id, true).then(ok => {
+									if (ok) restorePromptToComposer(id, text, "replace");
+								});
 							}
 				}
 				onRetry={treeActionsOff ? undefined : (id, _text) => regenerateAt(id)}
@@ -1652,6 +2603,11 @@ function Session({
 	mobileTab,
 	mobileTabDir = "none",
 	onMobileTabChange,
+	pendingSessionId = null,
+	onClearPendingSession,
+	pendingFocusApprovalNonce = 0,
+	pendingAskPrompt = null,
+	onClearPendingAskPrompt,
 }: SessionProps): ReactNode {
 	const layout = useShellLayout();
 	const [railOpen, setRailOpen] = useState(false);
@@ -1699,16 +2655,31 @@ function Session({
 	// never re-render the shell; deduplicate native pushes by snapshot signature.
 	const liveWasActiveRef = useRef(false);
 	const liveLastSigRef = useRef("");
+	const focusedCard = focusedSessionId ? workspace?.find(card => card.id === focusedSessionId) : undefined;
+	// Bot and group chats are named by their ownerName, not a stored/generated title.
+	const focusedBotName =
+		focusedCard &&
+		(focusedCard.kind === "bot" ||
+			focusedCard.owner?.kind === "bot" ||
+			focusedCard.kind === "group" ||
+			focusedCard.owner?.kind === "group")
+			? focusedCard.ownerName?.trim() || focusedCard.title?.trim() || t("rail bots")
+			: null;
 	useEffect(() => {
 		const publish = (): void => {
 			const snap = client.getSnapshot();
+			const activeRow = snap.focusedSessionId
+				? snap.workspace?.find(card => card.id === snap.focusedSessionId)
+				: undefined;
+			const liveTitle =
+				activeRow?.ownerName?.trim() || focusedBotName || snap.header?.title?.trim() || t("shell.musepiCollab");
 			const activity = projectLiveActivity({
 				working: snap.working,
 				streaming: snap.stream !== null,
 				activeTools: snap.activeTools,
 				approvalRequest: snap.approvalRequest,
 				uiRequest: snap.uiRequest,
-				title: snap.header?.title?.trim() || t("shell.musepiCollab"),
+				title: liveTitle,
 				wasActive: liveWasActiveRef.current,
 				labels: {
 					running: t("agents.agentStatusRunning"),
@@ -1727,6 +2698,53 @@ function Session({
 		};
 		publish();
 		return client.subscribe(publish);
+	}, [client, focusedBotName]);
+
+	// HarmonyOS Settings Agent bridge: always registered while a session client
+	// is mounted so native asks receive a structured JSON result instead of NO_BRIDGE.
+	useEffect(() => {
+		const host = window as unknown as Record<string, unknown>;
+		host.__musepiSettingsAgent = async (prompt: string, model: string, requestId: string): Promise<string> => {
+			const safeModel = model?.trim() || "auto";
+			try {
+				const res = await client.rpc<Record<string, unknown>>("settings.agent", {
+					prompt,
+					model: safeModel,
+					requestId,
+				});
+				if (isObjectRecord(res)) {
+					return JSON.stringify({
+						kind: typeof res.kind === "string" ? res.kind : "answer",
+						reply: typeof res.reply === "string" ? res.reply : "",
+						proposals: Array.isArray(res.proposals) ? res.proposals : [],
+						section: typeof res.section === "string" ? res.section : "",
+						model: typeof res.model === "string" ? res.model : safeModel,
+						...(typeof res.errorCode === "string" ? { errorCode: res.errorCode } : {}),
+					});
+				}
+				return JSON.stringify({
+					kind: "answer",
+					reply: typeof res === "string" ? res : "",
+					proposals: [],
+					section: "",
+					model: safeModel,
+				});
+			} catch (err) {
+				const msg = err instanceof Error ? err.message : String(err);
+				const unavailable = /unknown|not found|unsupported|not implemented/i.test(msg);
+				return JSON.stringify({
+					kind: unavailable ? "offline" : "error",
+					reply: unavailable ? t("tools.settingsAgentUnavailable") : msg,
+					proposals: [],
+					section: "",
+					model: safeModel,
+					errorCode: unavailable ? "bridge_unavailable" : "bridge_error",
+				});
+			}
+		};
+		return () => {
+			delete host.__musepiSettingsAgent;
+		};
 	}, [client]);
 
 	// Lock-screen Approve / Deny intents from Android live-activity notifications.
@@ -1751,8 +2769,11 @@ function Session({
 		const settled = wasWorking.current && !working;
 		wasWorking.current = working;
 		if (!settled || !document.hidden) return;
-		mirrorTurnFinished(header?.title?.trim() || t("shell.musepiCollab"), t("agents.notifyTurnDone"));
-	}, [working, header]);
+		mirrorTurnFinished(
+			focusedBotName || focusedCard?.ownerName?.trim() || header?.title?.trim() || t("shell.musepiCollab"),
+			t("agents.notifyTurnDone"),
+		);
+	}, [working, focusedBotName, focusedCard, header]);
 
 	// The shell pushes its window FORM, not the device name: the chrome layout
 	// (`rail` on a tablet / unfolded foldable / landscape, `bottom` on a phone),
@@ -1839,9 +2860,9 @@ function Session({
 		const syncFromShell = (): void => {
 			const native = window.harmonyNative;
 			if (!native) return;
-			// Chrome first, then the form: the form carries the breakpoint-exact
-			// rail width and only overrides it once the layout is already `rail`.
-			applyChrome(native.getChromeLayout?.() ?? "bottom", 84);
+			// Chrome first, then the form: pass 0 for the page-side gutter (the
+			// native Row already places the WebView past the painted rail).
+			applyChrome(native.getChromeLayout?.() ?? "bottom", 0);
 			const form = native.getWindowForm?.();
 			if (form) applyForm(form);
 		};
@@ -1897,6 +2918,22 @@ function Session({
 							return bridge.openPath!(index > 0 ? path.slice(0, index) : path);
 						},
 					}
+				: {
+						openFile: (path: string) => {
+							window.dispatchEvent(new CustomEvent("musepi-open-file", { detail: { path } }));
+							return Promise.resolve({ ok: true });
+						},
+						revealFile: (path: string) => {
+							const index = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+							const target = index > 0 ? path.slice(0, index) : path;
+							window.dispatchEvent(new CustomEvent("musepi-open-file", { detail: { path: target } }));
+							return Promise.resolve({ ok: true });
+						},
+					}),
+			...(client.restoreEntryPayload
+				? {
+						restoreEntryPayload: (entryId: string) => client.restoreEntryPayload!(entryId),
+					}
 				: {}),
 			sendPrompt: text => {
 				void client.sendPrompt(text).catch(error => {
@@ -1949,12 +2986,6 @@ function Session({
 	const foldScreen = useFoldScreen();
 	const innerScreen = mobile && foldScreen === "inner";
 	const draftSession = mobile && workspace !== null && focusedSessionId === null;
-	const focusedCard = focusedSessionId ? workspace?.find(card => card.id === focusedSessionId) : undefined;
-	// Bot chats are named by their bot (ownerName), not a stored/generated title.
-	const focusedBotName =
-		focusedCard && (focusedCard.kind === "bot" || focusedCard.owner?.kind === "bot")
-			? focusedCard.ownerName?.trim() || t("rail bots")
-			: null;
 	const title = draftSession
 		? t("settings.newSession")
 		: (focusedBotName ?? header?.title ?? state?.sessionName ?? t("settings.session2"));
@@ -2093,32 +3124,41 @@ function Session({
 		}, [onMobileTabChange]),
 		onPanelBackProgress,
 	);
-	useBackLayer(
-		40,
-		workspace !== null && focusedSessionId !== null,
-		useCallback(() => {
-			backToWorkspace();
-			return true;
-		}, [backToWorkspace]),
-	);
-
-	const hostMode = client instanceof HostClient;
-	/**
-	 * Surface label for the CSS ladder.
-	 *
-	 * A shell that reports a desktop window with a fine pointer gets `"desktop"`,
-	 * so the existing desktop rules apply as they are — the 840px cut stays
-	 * where it is (it is deliberately aligned with `shellLayoutForViewport`, and
-	 * `mobile.css` records the 72px dead zone a second, lower breakpoint
-	 * caused). Only the label changes, so the stylesheet keeps reading one
-	 * attribute and the decision has one source.
-	 */
 	const desktop = useDesktopSurface();
 	const mobileTouch = mobile && !desktop;
 	const splitViewport = useMobileSplitMode(mobile, desktop);
 	const splitMode = splitViewport && workspace !== null;
 	const [splitSidebarOpen, setSplitSidebarOpen] = useState(true);
 	const [splitDraft, setSplitDraft] = useState(false);
+	const lastBackPressRef = useRef(0);
+	useBackLayer(
+		40,
+		workspace !== null && focusedSessionId !== null,
+		useCallback(() => {
+			if (mobileTouch && !splitMode) {
+				// On phone, Back inside a session opens SessionsSheet instead of
+				// dumping the user onto a blank New Session draft.
+				window.dispatchEvent(new CustomEvent("musepi:open-sessions"));
+				return true;
+			}
+			backToWorkspace();
+			return true;
+		}, [backToWorkspace, mobileTouch, splitMode]),
+	);
+	useBackLayer(
+		10,
+		mobileTouch && !splitMode && (workspace === null || focusedSessionId === null),
+		useCallback(() => {
+			const now = Date.now();
+			if (now - lastBackPressRef.current < DOUBLE_BACK_EXIT_MS) {
+				lastBackPressRef.current = 0;
+				return false;
+			}
+			lastBackPressRef.current = now;
+			pushActionToast({ kind: "info", message: t("tools.backPressAgainExit") });
+			return true;
+		}, []),
+	);
 
 	// The LIVE half of the launcher shortcut & Android home-widget deep links.
 	// Placed after splitMode so "sessions" can open the split sidebar on tablets
@@ -2151,18 +3191,66 @@ function Session({
 	const [devicesOpen, setDevicesOpen] = useState(false);
 	const [selectedHostId, setSelectedHostId] = useState<string | null>(null);
 	const [laneIdentities, setLaneIdentities] = useState<LaneIdentity[]>([]);
-	useEffect(() => {
-		let alive = true;
+	const refreshLaneIdentities = useCallback((): void => {
 		void Promise.all([client.rpc("bot.list").catch(() => []), client.rpc("group.list").catch(() => [])]).then(
 			([bots, groups]) => {
-				if (!alive) return;
 				setLaneIdentities([...parseLaneIdentities(bots, "bot"), ...parseLaneIdentities(groups, "group")]);
 			},
 		);
-		return () => {
-			alive = false;
-		};
-	}, [client, workspace?.length]);
+	}, [client]);
+	useEffect(() => {
+		refreshLaneIdentities();
+	}, [refreshLaneIdentities, workspace?.length]);
+	useEffect(() => {
+		if (!(client instanceof HostClient)) return;
+		return client.onDaemonEvent(payload => {
+			if (payload.type === "bots.changed") refreshLaneIdentities();
+		});
+	}, [client, refreshLaneIdentities]);
+	const hostMode = client instanceof HostClient;
+	const [openTrace, setOpenTrace] = useState<{ trace: TurnTrace; target?: TurnTraceTarget } | null>(null);
+	const [openCompaction, setOpenCompaction] = useState<Extract<SessionEntry, { type: "compaction" }> | null>(null);
+	const replayingOpenFileRef = useRef(false);
+	const pendingOpenFileRef = useRef<{ path: string; line?: number } | null>(null);
+	useEffect(() => {
+		if (!pendingSessionId) return;
+		if (workspace?.some(row => row.id === pendingSessionId)) {
+			selectSession(pendingSessionId);
+			onClearPendingSession?.();
+		} else if (phase === "live" || phase === "workspace") {
+			selectSession(pendingSessionId);
+			onClearPendingSession?.();
+		}
+	}, [onClearPendingSession, pendingSessionId, phase, selectSession, workspace]);
+	const handledApprovalNonceRef = useRef(0);
+	useEffect(() => {
+		if (pendingFocusApprovalNonce <= 0 || pendingFocusApprovalNonce === handledApprovalNonceRef.current) return;
+		if (workspace === null && phase !== "live") return;
+		handledApprovalNonceRef.current = pendingFocusApprovalNonce;
+		const awaiting = workspace?.find(row => {
+			const rec = row as unknown as Record<string, unknown>;
+			return rec.presence === "waiting" || rec.presence === "approval";
+		});
+		if (awaiting && awaiting.id !== focusedSessionId) {
+			selectSession(awaiting.id);
+		}
+		const timer = window.setTimeout(() => {
+			document.querySelector(".sh-approval")?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+		}, 120);
+		return () => window.clearTimeout(timer);
+	}, [focusedSessionId, pendingFocusApprovalNonce, phase, selectSession, workspace]);
+	useEffect(() => {
+		if (!pendingAskPrompt?.text) return;
+		const timer = window.setTimeout(() => {
+			window.dispatchEvent(
+				new CustomEvent("musepi-gui-restore-prompt", {
+					detail: { text: pendingAskPrompt.text, mode: "replace" },
+				}),
+			);
+			onClearPendingAskPrompt?.();
+		}, 80);
+		return () => window.clearTimeout(timer);
+	}, [onClearPendingAskPrompt, pendingAskPrompt]);
 	const openBotIdentity = useCallback(
 		(botId: string): void => {
 			void client
@@ -2212,9 +3300,36 @@ function Session({
 			const detail = (event as CustomEvent<{ tab?: InspectorTab }>).detail;
 			openInspector(detail?.tab === "changes" ? "changes" : "files");
 		};
+		const onOpenFile = (event: Event): void => {
+			if (replayingOpenFileRef.current) return;
+			const detail = (event as CustomEvent<{ path?: unknown; line?: unknown }>).detail;
+			const filePath = typeof detail?.path === "string" ? detail.path.trim() : "";
+			if (!filePath) return;
+			const line = typeof detail?.line === "number" && Number.isFinite(detail.line) ? detail.line : undefined;
+			pendingOpenFileRef.current = { path: filePath, ...(line !== undefined ? { line } : {}) };
+			openInspector("files");
+		};
 		window.addEventListener("musepi:open-inspector", onOpenInspector);
-		return () => window.removeEventListener("musepi:open-inspector", onOpenInspector);
+		window.addEventListener("musepi-open-file", onOpenFile);
+		return () => {
+			window.removeEventListener("musepi:open-inspector", onOpenInspector);
+			window.removeEventListener("musepi-open-file", onOpenFile);
+		};
 	}, [mobileTouch, openInspector]);
+	useEffect(() => {
+		if (!mobileTouch || inspectorTab !== "files" || !pendingOpenFileRef.current) return;
+		const target = pendingOpenFileRef.current;
+		pendingOpenFileRef.current = null;
+		const timer = window.setTimeout(() => {
+			replayingOpenFileRef.current = true;
+			try {
+				window.dispatchEvent(new CustomEvent("musepi-open-file", { detail: target }));
+			} finally {
+				replayingOpenFileRef.current = false;
+			}
+		}, 120);
+		return () => window.clearTimeout(timer);
+	}, [inspectorTab, mobileTouch]);
 	const toggleSplitSidebar = useCallback((): void => {
 		setSplitSidebarOpen(open => {
 			const next = !open;
@@ -2421,6 +3536,11 @@ function Session({
 									host={toolHost}
 									findTarget={findTarget}
 									welcomeProps={mobile ? welcomeProps : undefined}
+									laneIdentities={laneIdentities}
+									onOpenBotIdentity={openBotIdentity}
+									onOpenTrace={(trace, target) => setOpenTrace({ trace, target })}
+									onOpenCompaction={entry => setOpenCompaction(entry)}
+									renderMcpApp={mobile ? meta => <MobileMcpAppPreview meta={meta} /> : undefined}
 								/>
 							</PullToRefresh>
 							<ComputerViewerPip client={client} />
@@ -2472,7 +3592,39 @@ function Session({
 				</>
 			)}
 			{!inWorkspace && directRoom && <DmCloseCapsule onClose={closeDirectRoom} />}
-			{!inWorkspace && !splitQuietEmpty && !inlinePanelOpen && <ApprovalCard client={client} />}
+			{!inWorkspace && !splitQuietEmpty && !inlinePanelOpen && (
+				<>
+					<MobileInteractiveDock client={client} sessionId={focusedSessionId} />
+					<ApprovalCard client={client} />
+				</>
+			)}
+			{mobileTouch && !inWorkspace && !inlinePanelOpen && (
+				<MobileBtwOverlay client={client} sessionId={focusedSessionId} />
+			)}
+			{openCompaction && (
+				<AdaptiveModalSheet
+					open
+					title={t("tools.compactionSummaryTitle")}
+					titleAlign="left"
+					size="md"
+					backPriority={90}
+					sheetKind="compaction"
+					onClose={() => setOpenCompaction(null)}
+					body={<div className="sh-meta-sheet-body">{openCompaction.summary}</div>}
+				/>
+			)}
+			{openTrace && (
+				<AdaptiveModalSheet
+					open
+					title={t("tools.turnTraceTitle")}
+					titleAlign="left"
+					size="md"
+					backPriority={90}
+					sheetKind="trace"
+					onClose={() => setOpenTrace(null)}
+					body={<pre className="sh-meta-sheet-body">{JSON.stringify(openTrace.trace, null, 2)}</pre>}
+				/>
+			)}
 			{/* Find sits above the transcript and below the sheets that own a
 			 * destructive decision: a search result must never cover an approval
 			 * card or a confirm. */}
@@ -2573,6 +3725,7 @@ function Session({
 				endedReason={endedReason}
 				onRejoin={onRejoin}
 				onNewLink={onLeave}
+				onPairAgain={openConnectFlow}
 				// On a phone the ended card belongs to the chat destination; over
 				// 连接/设置 it was a modal with no dismiss covering live controls.
 				blocking={!mobile || mobileTab === "chat"}
