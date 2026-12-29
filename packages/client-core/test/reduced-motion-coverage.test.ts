@@ -119,6 +119,7 @@ function lineAt(css: string, offset: number): number {
 const FILES = {
 	"shell.css": path.resolve(import.meta.dir, "../src/components/shell/shell.css"),
 	"transcript.css": path.resolve(import.meta.dir, "../src/components/transcript/transcript.css"),
+	"mobile-connect-polish.css": path.resolve(import.meta.dir, "../src/styles/mobile-connect-polish.css"),
 } as const;
 
 const CASES = Object.entries(FILES).map(([name, file]) => ({

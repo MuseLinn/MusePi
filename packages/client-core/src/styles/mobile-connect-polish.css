@@ -204,15 +204,153 @@
 	align-items: center;
 	justify-content: space-between;
 	gap: 10px;
-	padding: 12px 14px;
+	padding: 10px 14px;
 }
 
 .sh-connect-lan-lead {
 	display: flex;
 	align-items: center;
-	gap: 11px;
+	gap: 12px;
 	min-width: 0;
 	flex: 1 1 auto;
+}
+
+/* ── Compact interactive proximity radar beacon ─────────────────────────── */
+.sh-radar-beacon {
+	position: relative;
+	flex: none;
+	width: 44px;
+	height: 44px;
+	display: grid;
+	place-items: center;
+	border-radius: var(--radius-full);
+	overflow: visible;
+}
+
+.sh-radar-ring {
+	position: absolute;
+	inset: 0;
+	border-radius: var(--radius-full);
+	border: 1px solid color-mix(in oklab, var(--accent) 42%, transparent);
+	background: color-mix(in oklab, var(--accent) 7%, transparent);
+	opacity: 0;
+	transform: scale(0.76);
+	pointer-events: none;
+}
+
+.sh-radar-beacon--active .sh-radar-ring-1 {
+	animation: sh-radar-wave 2800ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.sh-radar-beacon--active .sh-radar-ring-2 {
+	animation: sh-radar-wave 2800ms cubic-bezier(0.22, 1, 0.36, 1) 930ms infinite;
+}
+
+.sh-radar-beacon--active .sh-radar-ring-3 {
+	animation: sh-radar-wave 2800ms cubic-bezier(0.22, 1, 0.36, 1) 1860ms infinite;
+}
+
+.sh-radar-beacon--found .sh-radar-ring {
+	border-color: color-mix(in oklab, var(--ok) 46%, transparent);
+	background: color-mix(in oklab, var(--ok) 8%, transparent);
+}
+
+.sh-radar-beacon--found .sh-radar-ring-1 {
+	opacity: 0.45;
+	transform: scale(1.06);
+	animation: sh-radar-wave-ok 3200ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.sh-connect-lan--pinging .sh-radar-ring-1 {
+	animation: sh-radar-ping 640ms cubic-bezier(0.16, 1, 0.3, 1) 1;
+}
+
+.sh-radar-sweep {
+	position: absolute;
+	inset: -2px;
+	border-radius: var(--radius-full);
+	background: conic-gradient(
+		from 0deg,
+		color-mix(in oklab, var(--accent) 34%, transparent) 0deg,
+		transparent 68deg,
+		transparent 360deg
+	);
+	opacity: 0;
+	pointer-events: none;
+}
+
+.sh-radar-beacon--active .sh-radar-sweep {
+	opacity: 0.9;
+	animation: sh-radar-spin 3400ms linear infinite;
+}
+
+.sh-radar-core {
+	position: relative;
+	z-index: 1;
+	width: 34px;
+	height: 34px;
+	border-radius: var(--radius-full);
+	display: grid;
+	place-items: center;
+	color: var(--accent);
+	background:
+		radial-gradient(
+			115% 115% at 28% 18%,
+			color-mix(in oklab, var(--accent) 26%, transparent) 0%,
+			color-mix(in oklab, var(--bg-overlay) 90%, transparent) 78%
+		);
+	border: 0.5px solid color-mix(in oklab, var(--accent) 38%, transparent);
+	box-shadow: inset 0 1px 0 color-mix(in oklab, var(--fg) 14%, transparent);
+}
+
+.sh-radar-beacon--found .sh-radar-core {
+	color: var(--ok);
+	background:
+		radial-gradient(
+			115% 115% at 28% 18%,
+			color-mix(in oklab, var(--ok) 26%, transparent) 0%,
+			color-mix(in oklab, var(--bg-overlay) 90%, transparent) 78%
+		);
+	border-color: color-mix(in oklab, var(--ok) 44%, transparent);
+}
+
+@keyframes sh-radar-wave {
+	0% {
+		opacity: 0.68;
+		transform: scale(0.76);
+	}
+	100% {
+		opacity: 0;
+		transform: scale(1.48);
+	}
+}
+
+@keyframes sh-radar-wave-ok {
+	0% {
+		opacity: 0.58;
+		transform: scale(0.84);
+	}
+	100% {
+		opacity: 0;
+		transform: scale(1.38);
+	}
+}
+
+@keyframes sh-radar-ping {
+	0% {
+		opacity: 0.9;
+		transform: scale(0.8);
+	}
+	100% {
+		opacity: 0;
+		transform: scale(1.75);
+	}
+}
+
+@keyframes sh-radar-spin {
+	to {
+		transform: rotate(360deg);
+	}
 }
 
 .sh-connect-lan-ico {
@@ -324,7 +462,7 @@
 	justify-content: space-between;
 	gap: 10px;
 	width: 100%;
-	min-height: 52px;
+	min-height: 54px;
 	padding: 10px 14px;
 	border: 0;
 	background: transparent;
@@ -332,6 +470,34 @@
 	text-align: left;
 	cursor: pointer;
 	transition: background 140ms ease;
+}
+
+.sh-lan-host-enter {
+	animation: sh-lan-host-in 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+	animation-delay: calc(var(--host-idx, 0) * 45ms);
+}
+
+@keyframes sh-lan-host-in {
+	from {
+		opacity: 0;
+		transform: translateY(6px) scale(0.985);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
+}
+
+.sh-connect-lan-row-ico {
+	flex: none;
+	width: 34px;
+	height: 34px;
+	border-radius: var(--radius-xl);
+	display: grid;
+	place-items: center;
+	color: var(--ok);
+	background: color-mix(in oklab, var(--ok) 15%, var(--bg-overlay));
+	border: 0.5px solid color-mix(in oklab, var(--ok) 32%, transparent);
 }
 
 .sh-connect-lan-row + .sh-connect-lan-row {
@@ -343,6 +509,7 @@
 }
 
 .sh-connect-lan-row-copy {
+	flex: 1 1 auto;
 	min-width: 0;
 	display: flex;
 	flex-direction: column;
@@ -369,13 +536,222 @@
 	display: inline-flex;
 	align-items: center;
 	min-height: 32px;
-	padding: 0 12px;
+	padding: 0 13px;
 	border-radius: var(--radius-full);
 	background: color-mix(in oklab, var(--accent) 16%, var(--bg-overlay));
 	border: 0.5px solid color-mix(in oklab, var(--accent) 34%, transparent);
 	color: var(--accent);
 	font-size: 12px;
 	font-weight: 600;
+}
+
+/* ── Inline Push-to-Approve Handshake Stage ────────────────────────────── */
+.sh-connect-lan--handshake {
+	border-color: color-mix(in oklab, var(--accent) 44%, var(--border));
+}
+
+.sh-pair-handshake {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	padding: 12px 14px 14px;
+	border-top: 0.5px solid var(--border);
+	background: color-mix(in oklab, var(--bg-inset) 46%, transparent);
+}
+
+.sh-pair-bridge {
+	display: inline-flex;
+	align-items: center;
+	gap: 9px;
+	padding: 6px 12px;
+	border-radius: var(--radius-full);
+	border: 0.5px solid color-mix(in oklab, var(--accent) 30%, var(--border));
+	background: color-mix(in oklab, var(--bg-raised) 82%, transparent);
+}
+
+.sh-pair-bridge-node {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--accent) 16%, var(--bg-overlay));
+	color: var(--accent);
+}
+
+.sh-pair-bridge-node--host {
+	background: color-mix(in oklab, var(--ok) 16%, var(--bg-overlay));
+	color: var(--ok);
+}
+
+.sh-pair-bridge-dots {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.sh-pair-bridge-dot {
+	width: 5px;
+	height: 5px;
+	border-radius: var(--radius-full);
+	background: var(--accent);
+	opacity: 0.3;
+	animation: sh-pair-bridge-pulse 1300ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.sh-pair-bridge-dot:nth-child(2) {
+	animation-delay: 200ms;
+}
+
+.sh-pair-bridge-dot:nth-child(3) {
+	animation-delay: 400ms;
+}
+
+@keyframes sh-pair-bridge-pulse {
+	0%,
+	100% {
+		opacity: 0.25;
+		transform: scale(0.82);
+	}
+	45% {
+		opacity: 1;
+		transform: scale(1.22);
+	}
+}
+
+.sh-pair-sas-panel {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	padding: 12px 14px;
+	border-radius: var(--radius-xl);
+	border: 0.5px solid color-mix(in oklab, var(--accent) 32%, var(--border));
+	background: color-mix(in oklab, var(--bg-raised) 82%, transparent);
+}
+
+.sh-pair-sas-code {
+	font-family: var(--font-mono);
+	font-size: 28px;
+	font-weight: 700;
+	letter-spacing: 0.16em;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.15;
+	color: var(--fg);
+}
+
+.sh-pair-sas-caption {
+	margin: 0;
+	font-size: 12px;
+	line-height: 1.4;
+	text-align: center;
+	color: var(--fg-muted);
+}
+
+.sh-pair-timer {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	margin-top: 2px;
+}
+
+.sh-pair-track {
+	flex: 1 1 auto;
+	height: 4px;
+	overflow: hidden;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--fg) 10%, transparent);
+}
+
+.sh-pair-fill {
+	display: block;
+	width: 100%;
+	height: 100%;
+	transform-origin: left center;
+	border-radius: var(--radius-full);
+	background: var(--accent);
+	transition: transform 950ms linear, background-color 200ms ease;
+}
+
+.sh-pair-fill.is-urgent {
+	background: var(--warn);
+}
+
+.sh-pair-countdown {
+	flex: none;
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	color: var(--fg-muted);
+}
+
+.sh-pair-outcome {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0;
+	font-size: 12.5px;
+	font-weight: 600;
+}
+
+.sh-pair-outcome--ok {
+	color: var(--ok);
+}
+
+.sh-pair-outcome--err {
+	color: var(--err);
+	text-align: center;
+}
+
+.sh-pair-handshake-actions {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	width: 100%;
+	flex-wrap: wrap;
+}
+
+.sh-pair-act-btn {
+	min-height: 40px;
+	padding: 0 16px;
+	border-radius: var(--radius-full);
+	border: 0.5px solid var(--border-strong);
+	background: color-mix(in oklab, var(--bg-raised) 88%, transparent);
+	color: var(--fg);
+	font: inherit;
+	font-size: 12.5px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.sh-pair-act-btn--primary {
+	border-color: color-mix(in oklab, var(--accent) 46%, transparent);
+	background: color-mix(in oklab, var(--accent) 18%, var(--bg-raised));
+	color: var(--accent);
+}
+
+.sh-pair-act-link {
+	min-height: 40px;
+	padding: 0 12px;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--fg-muted);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 500;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+	cursor: pointer;
+}
+
+.sh-pair-act-btn:focus-visible,
+.sh-pair-act-link:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
 }
 
 .sh-connect-lan-empty {
@@ -1305,6 +1681,14 @@
 @media (prefers-reduced-motion: reduce) {
 	.sh-connect-local-spin,
 	.sh-connect-lan-dot--scanning,
+	.sh-radar-beacon--active .sh-radar-ring-1,
+	.sh-radar-beacon--active .sh-radar-ring-2,
+	.sh-radar-beacon--active .sh-radar-ring-3,
+	.sh-radar-beacon--found .sh-radar-ring-1,
+	.sh-connect-lan--pinging .sh-radar-ring-1,
+	.sh-radar-beacon--active .sh-radar-sweep,
+	.sh-lan-host-enter,
+	.sh-pair-bridge-dot,
 	.sh-connect-deck-panel--open .sh-connect-deck-form {
 		animation: none;
 	}
@@ -1316,6 +1700,7 @@
 	.sh-connect-local-guide-chev,
 	.sh-connect-lan-refresh,
 	.sh-connect-lan-row,
+	.sh-pair-fill,
 	.sh-connect-manage-btn,
 	.sh-connect-add-instance,
 	.sh-connect .sh-connect-methods.sh-connect-deck > .sh-connect-hero-card,
@@ -1398,6 +1783,14 @@
 
 :root.gui-motion-off .sh-connect-local-spin,
 :root.gui-motion-off .sh-connect-lan-dot--scanning,
+:root.gui-motion-off .sh-radar-beacon--active .sh-radar-ring-1,
+:root.gui-motion-off .sh-radar-beacon--active .sh-radar-ring-2,
+:root.gui-motion-off .sh-radar-beacon--active .sh-radar-ring-3,
+:root.gui-motion-off .sh-radar-beacon--found .sh-radar-ring-1,
+:root.gui-motion-off .sh-connect-lan--pinging .sh-radar-ring-1,
+:root.gui-motion-off .sh-radar-beacon--active .sh-radar-sweep,
+:root.gui-motion-off .sh-lan-host-enter,
+:root.gui-motion-off .sh-pair-bridge-dot,
 :root.gui-motion-off .sh-connect-deck-panel--open .sh-connect-deck-form {
 	animation: none;
 }
@@ -1409,6 +1802,7 @@
 :root.gui-motion-off .sh-connect-local-guide-chev,
 :root.gui-motion-off .sh-connect-lan-refresh,
 :root.gui-motion-off .sh-connect-lan-row,
+:root.gui-motion-off .sh-pair-fill,
 :root.gui-motion-off .sh-connect-manage-btn,
 :root.gui-motion-off .sh-connect-add-instance,
 :root.gui-motion-off .sh-connect .sh-connect-methods.sh-connect-deck > .sh-connect-hero-card,

@@ -42,6 +42,7 @@ import {
 	startLanDiscovery,
 	upsertDiscovered,
 } from "../../lib/lan-discovery";
+import { type LanPairRequestHandle, startLanPairRequest } from "../../lib/lan-pair-request";
 import {
 	DEFAULT_LOCAL_RUNTIME_PORTS,
 	isLocalRuntimeLink,
@@ -66,6 +67,14 @@ import { MuseBrandMark } from "./MuseBrandMark";
 import { pressableProps } from "./Pressable";
 import { QrScanner } from "./QrScanner";
 import { ThemeToggle } from "./ThemeToggle";
+
+export interface PushPairState {
+	phase: "requesting" | "pending" | "approved" | "rejected" | "expired" | "error";
+	host: DiscoveredHost;
+	verifyCode?: string;
+	expiresAt?: number;
+	message?: string;
+}
 
 export interface ConnectScreenProps {
 	defaultName: string;
@@ -104,6 +113,9 @@ export interface ConnectScreenProps {
 	localRuntimeFetch?: LocalRuntimeFetch;
 	localRuntimeAutoProbe?: boolean;
 	localRuntimeTimeoutMs?: number;
+	/** Deterministic previews for gui-probe visual tests. */
+	previewDiscoveredHosts?: readonly DiscoveredHost[];
+	previewPushPair?: PushPairState | null;
 }
 
 export const PAIR_HOST_KEY = "musepi.collab.pairHost";
@@ -574,6 +586,8 @@ export function ConnectScreen({
 	localRuntimeFetch,
 	localRuntimeAutoProbe = true,
 	localRuntimeTimeoutMs,
+	previewDiscoveredHosts,
+	previewPushPair,
 }: ConnectScreenProps): ReactNode {
 	const [link, setLink] = useState(defaultLink ?? "");
 	const [name, setName] = useState(defaultName);
@@ -586,6 +600,8 @@ export function ConnectScreen({
 	const [discoveryLive, setDiscoveryLive] = useState(false);
 	const [lanScanNonce, setLanScanNonce] = useState(0);
 	const [lanRefreshing, setLanRefreshing] = useState(false);
+	const [pushPair, setPushPair] = useState<PushPairState | null>(null);
+	const [pushPairNow, setPushPairNow] = useState(() => Date.now());
 	const [hostManagerOpen, setHostManagerOpen] = useState(false);
 	const [openMethod, setOpenMethod] = useState<"pair" | "link" | null>(null);
 	const [scanning, setScanning] = useState(false);
@@ -606,6 +622,8 @@ export function ConnectScreen({
 	const [localRuntime, setLocalRuntime] = useState<LocalRuntimeProbeResult | null>(null);
 	const [localGuideOpen, setLocalGuideOpen] = useState(false);
 	const localProbeAbortRef = useRef<AbortController | null>(null);
+	const pushPairHandleRef = useRef<LanPairRequestHandle | null>(null);
+	const pushPairApproveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const authInFlightRef = useRef(false);
 	const mountedRef = useRef(true);
 
@@ -614,6 +632,9 @@ export function ConnectScreen({
 		return () => {
 			mountedRef.current = false;
 			localProbeAbortRef.current?.abort();
+			pushPairHandleRef.current?.cancel();
+			pushPairHandleRef.current = null;
+			if (pushPairApproveTimerRef.current) clearTimeout(pushPairApproveTimerRef.current);
 		};
 	}, []);
 
@@ -1075,6 +1096,111 @@ export function ConnectScreen({
 	// points at the pair code, which is a better outcome than a missing entry.
 	const canScan = canScanQr();
 
+	const shownDiscovered = previewDiscoveredHosts ?? discovered;
+	const shownPushPair = previewPushPair !== undefined ? previewPushPair : pushPair;
+
+	useEffect(() => {
+		if (shownPushPair?.phase !== "pending") return;
+		setPushPairNow(Date.now());
+		const timer = setInterval(() => setPushPairNow(Date.now()), 1000);
+		return () => clearInterval(timer);
+	}, [shownPushPair?.phase]);
+
+	const cancelPushPair = useCallback((): void => {
+		pushPairHandleRef.current?.cancel();
+		pushPairHandleRef.current = null;
+		if (pushPairApproveTimerRef.current) {
+			clearTimeout(pushPairApproveTimerRef.current);
+			pushPairApproveTimerRef.current = null;
+		}
+		setPushPair(null);
+	}, []);
+
+	const fallbackToManualPair = useCallback(
+		(host: DiscoveredHost, notice?: string): void => {
+			cancelPushPair();
+			setPairHost(host.pairPort === PAIR_PORT ? host.address : `${host.address}:${host.pairPort}`);
+			setOpenMethod("pair");
+			if (notice) setLocalError(notice);
+		},
+		[cancelPushPair],
+	);
+
+	const beginPushPair = useCallback(
+		(host: DiscoveredHost): void => {
+			cancelPushPair();
+			setLocalError(null);
+			const endpoint = host.pairPort === PAIR_PORT ? host.address : `${host.address}:${host.pairPort}`;
+			setPairHost(endpoint);
+			setPushPair({ phase: "requesting", host });
+			const handle = startLanPairRequest({
+				host: endpoint,
+				deviceName: name.trim() || t("settings.myPhone"),
+				onPending: info => {
+					if (!mountedRef.current) return;
+					setPushPairNow(Date.now());
+					setPushPair({
+						phase: "pending",
+						host: info.hostName && !host.name ? { ...host, name: info.hostName } : host,
+						verifyCode: info.verifyCode,
+						expiresAt: info.expiresAt,
+					});
+				},
+				onApproved: webLink => {
+					if (!mountedRef.current) return;
+					pushPairHandleRef.current = null;
+					hapticSemantic("confirm");
+					localStorage.setItem(PAIR_HOST_KEY, endpoint);
+					void secureSet(PAIR_HOST_KEY, endpoint);
+					setPushPair(current => (current ? { ...current, phase: "approved" } : { phase: "approved", host }));
+					if (pushPairApproveTimerRef.current) clearTimeout(pushPairApproveTimerRef.current);
+					pushPairApproveTimerRef.current = setTimeout(() => {
+						if (!mountedRef.current) return;
+						setPushPair(null);
+						connect(webLink, name.trim() || t("settings.myPhone"));
+					}, 380);
+				},
+				onRejected: reason => {
+					if (!mountedRef.current) return;
+					pushPairHandleRef.current = null;
+					hapticSemantic("error");
+					setPushPair({
+						phase: "rejected",
+						host,
+						message: reason || t("shell.lanPairRejected"),
+					});
+				},
+				onExpired: () => {
+					if (!mountedRef.current) return;
+					pushPairHandleRef.current = null;
+					hapticSemantic("error");
+					setPushPair({
+						phase: "expired",
+						host,
+						message: t("shell.lanPairExpired"),
+					});
+				},
+				onUnsupported: () => {
+					if (!mountedRef.current) return;
+					pushPairHandleRef.current = null;
+					fallbackToManualPair(host, t("shell.lanPairUnsupported"));
+				},
+				onError: message => {
+					if (!mountedRef.current) return;
+					pushPairHandleRef.current = null;
+					hapticSemantic("error");
+					setPushPair({
+						phase: "error",
+						host,
+						message,
+					});
+				},
+			});
+			pushPairHandleRef.current = handle;
+		},
+		[cancelPushPair, connect, fallbackToManualPair, name],
+	);
+
 	const currentHostId = currentLink ? hostIdForLink(currentLink) : null;
 	const selectDiscoveredHost = useCallback(
 		(host: DiscoveredHost): void => {
@@ -1086,10 +1212,9 @@ export function ConnectScreen({
 				connect(matchingSaved.link, matchingSaved.deviceName);
 				return;
 			}
-			setPairHost(host.pairPort === PAIR_PORT ? host.address : `${host.address}:${host.pairPort}`);
-			setOpenMethod("pair");
+			beginPushPair(host);
 		},
-		[recent, connect],
+		[recent, connect, beginPushPair],
 	);
 
 	const savedComputers = (
@@ -1207,12 +1332,46 @@ export function ConnectScreen({
 		</div>
 	);
 
-	const lanStatusText =
-		discovered.length > 0
-			? t("shell.lanDiscoveryFoundCount", { count: String(discovered.length) })
+	const lanState = shownPushPair
+		? shownPushPair.phase === "approved"
+			? "found"
+			: shownPushPair.phase === "rejected" || shownPushPair.phase === "expired" || shownPushPair.phase === "error"
+				? "ready"
+				: "pairing"
+		: shownDiscovered.length > 0
+			? "found"
+			: discoveryLive || lanRefreshing
+				? "scanning"
+				: "ready";
+
+	const lanStatusText = shownPushPair
+		? shownPushPair.phase === "approved"
+			? t("shell.lanPairApproved")
+			: shownPushPair.phase === "requesting"
+				? t("shell.lanPairRequesting", { host: shownPushPair.host.name ?? shownPushPair.host.address })
+				: shownPushPair.phase === "pending"
+					? t("shell.lanPairAwaitingTitle", { host: shownPushPair.host.name ?? shownPushPair.host.address })
+					: shownPushPair.phase === "rejected"
+						? t("shell.lanPairRejected")
+						: shownPushPair.phase === "expired"
+							? t("shell.lanPairExpired")
+							: (shownPushPair.message ?? t("settings.cannotReachComputerSame"))
+		: shownDiscovered.length > 0
+			? t("shell.lanDiscoveryFoundCount", { count: String(shownDiscovered.length) })
 			: discoveryLive || lanRefreshing
 				? t("shell.lanDiscoveryScanning")
 				: t("shell.lanDiscoveryReady");
+
+	const formattedPushCode =
+		shownPushPair?.verifyCode && shownPushPair.verifyCode.length === 6
+			? `${shownPushPair.verifyCode.slice(0, 3)} ${shownPushPair.verifyCode.slice(3)}`
+			: (shownPushPair?.verifyCode ?? "");
+	const pushRemainingSec =
+		shownPushPair?.expiresAt !== undefined
+			? Math.max(0, Math.ceil((shownPushPair.expiresAt - pushPairNow) / 1000))
+			: 60;
+	const pushProgressRatio =
+		shownPushPair?.expiresAt !== undefined ? Math.max(0, Math.min(1, pushRemainingSec / 60)) : 1;
 
 	return (
 		<div className="sh-connect">
@@ -1230,26 +1389,39 @@ export function ConnectScreen({
 					</div>
 				)}
 
-				{/* Always-visible Near-Field LAN Auto-Discovery card */}
+				{/* Always-visible Interactive Near-Field LAN Radar & Push-to-Approve card */}
 				<section
-					className="sh-connect-lan"
+					className={`sh-connect-lan${lanRefreshing ? " sh-connect-lan--pinging" : ""}${shownPushPair ? " sh-connect-lan--handshake" : ""}`}
 					data-lan-discovery-card="true"
-					data-lan-state={discovered.length > 0 ? "found" : discoveryLive || lanRefreshing ? "scanning" : "ready"}
+					data-lan-state={lanState}
 					aria-label={t("shell.lanDiscoveryTitle")}
 				>
 					<div className="sh-connect-lan-head">
 						<div className="sh-connect-lan-lead">
-							<span className="sh-connect-lan-ico" aria-hidden="true">
-								<Wifi size={18} strokeWidth={2.1} />
+							<span
+								className={`sh-radar-beacon${lanState === "found" ? " sh-radar-beacon--found" : ""}${lanState === "scanning" || lanState === "pairing" ? " sh-radar-beacon--active" : ""}`}
+								aria-hidden="true"
+							>
+								<span className="sh-radar-ring sh-radar-ring-1" />
+								<span className="sh-radar-ring sh-radar-ring-2" />
+								<span className="sh-radar-ring sh-radar-ring-3" />
+								<span className="sh-radar-sweep" />
+								<span className="sh-radar-core">
+									{lanState === "found" ? (
+										<Monitor size={16} strokeWidth={2.2} />
+									) : (
+										<Wifi size={16} strokeWidth={2.2} />
+									)}
+								</span>
 							</span>
 							<div className="sh-connect-lan-copy">
 								<span className="sh-connect-lan-title">{t("shell.lanDiscoveryTitle")}</span>
 								<span className="sh-connect-lan-status" role="status" aria-live="polite">
 									<span
 										className={`sh-connect-lan-dot${
-											discovered.length > 0
+											lanState === "found"
 												? " sh-connect-lan-dot--found"
-												: discoveryLive || lanRefreshing
+												: lanState === "scanning" || lanState === "pairing"
 													? " sh-connect-lan-dot--scanning"
 													: ""
 										}`}
@@ -1276,30 +1448,142 @@ export function ConnectScreen({
 						</button>
 					</div>
 
-					{discovered.length > 0 ? (
-						<div className="sh-connect-lan-list">
-							{discovered.map(host => (
-								<button
-									key={host.id}
-									type="button"
-									className="sh-connect-lan-row"
-									data-lan-host={host.id}
-									onClick={() => selectDiscoveredHost(host)}
-									{...pressableProps({ tone: "strong" })}
-								>
-									<span className="sh-connect-lan-row-copy">
-										<span className="sh-connect-lan-row-name">{host.name ?? host.address}</span>
-										<span className="sh-connect-lan-row-addr">
-											{host.address}:{host.pairPort}
+					{shownPushPair ? (
+						<div className="sh-pair-handshake" data-pair-handshake={shownPushPair.phase}>
+							<div className="sh-pair-bridge" aria-hidden="true">
+								<span className="sh-pair-bridge-node">
+									<Smartphone size={15} strokeWidth={2} />
+								</span>
+								<span className="sh-pair-bridge-dots">
+									<span className="sh-pair-bridge-dot" />
+									<span className="sh-pair-bridge-dot" />
+									<span className="sh-pair-bridge-dot" />
+								</span>
+								<span className="sh-pair-bridge-node sh-pair-bridge-node--host">
+									<Monitor size={15} strokeWidth={2} />
+								</span>
+							</div>
+
+							{shownPushPair.phase === "pending" && formattedPushCode ? (
+								<div className="sh-pair-sas-panel">
+									<div className="sh-pair-sas-code" data-pair-verify-code="true">
+										{formattedPushCode}
+									</div>
+									<p className="sh-pair-sas-caption">{t("shell.lanPairVerifyCaption")}</p>
+									<div className="sh-pair-timer">
+										<span className="sh-pair-track" aria-hidden="true">
+											<span
+												className={`sh-pair-fill${pushRemainingSec <= 12 ? " is-urgent" : ""}`}
+												style={{ transform: `scaleX(${pushProgressRatio})` }}
+											/>
 										</span>
+										<span className="sh-pair-countdown">
+											{t("shell.lanPairCountdown", { seconds: String(pushRemainingSec) })}
+										</span>
+									</div>
+								</div>
+							) : shownPushPair.phase === "approved" ? (
+								<p className="sh-pair-outcome sh-pair-outcome--ok">
+									<Check size={15} strokeWidth={2.4} aria-hidden="true" />
+									<span>{t("shell.lanPairApproved")}</span>
+								</p>
+							) : shownPushPair.phase === "requesting" ? (
+								<p className="sh-pair-sas-caption">
+									{t("shell.lanPairRequesting", {
+										host: shownPushPair.host.name ?? shownPushPair.host.address,
+									})}
+								</p>
+							) : (
+								<p className="sh-pair-outcome sh-pair-outcome--err">
+									<span>
+										{shownPushPair.phase === "rejected"
+											? t("shell.lanPairRejected")
+											: shownPushPair.phase === "expired"
+												? t("shell.lanPairExpired")
+												: (shownPushPair.message ?? t("settings.cannotReachComputerSame"))}
 									</span>
-									<span className="sh-connect-lan-row-cta">{t("shell.lanDiscoveryOneTap")}</span>
-								</button>
-							))}
+								</p>
+							)}
+
+							{shownPushPair.phase !== "approved" && (
+								<div className="sh-pair-handshake-actions">
+									{shownPushPair.phase === "requesting" || shownPushPair.phase === "pending" ? (
+										<button
+											type="button"
+											className="sh-pair-act-btn"
+											data-pair-cancel="true"
+											onClick={() => {
+												hapticSemantic("tap");
+												cancelPushPair();
+											}}
+											{...pressableProps()}
+										>
+											{t("shell.lanPairCancel")}
+										</button>
+									) : (
+										<button
+											type="button"
+											className="sh-pair-act-btn sh-pair-act-btn--primary"
+											data-pair-retry="true"
+											onClick={() => {
+												hapticSemantic("select");
+												beginPushPair(shownPushPair.host);
+											}}
+											{...pressableProps()}
+										>
+											{t("shell.lanPairRetry")}
+										</button>
+									)}
+									<button
+										type="button"
+										className="sh-pair-act-link"
+										data-pair-use-code="true"
+										onClick={() => {
+											hapticSemantic("tap");
+											fallbackToManualPair(shownPushPair.host);
+										}}
+										{...pressableProps()}
+									>
+										{t("shell.lanPairUseCode")}
+									</button>
+								</div>
+							)}
+						</div>
+					) : shownDiscovered.length > 0 ? (
+						<div className="sh-connect-lan-list">
+							{shownDiscovered.map((host, idx) => {
+								const isSaved = recent.some(saved =>
+									saved.candidates.some(candidate => candidateHostname(candidate.address) === host.address),
+								);
+								return (
+									<button
+										key={host.id}
+										type="button"
+										className="sh-connect-lan-row sh-lan-host-enter"
+										style={{ "--host-idx": idx } as CSSProperties}
+										data-lan-host={host.id}
+										onClick={() => selectDiscoveredHost(host)}
+										{...pressableProps({ tone: "strong" })}
+									>
+										<span className="sh-connect-lan-row-ico" aria-hidden="true">
+											<Monitor size={16} strokeWidth={2} />
+										</span>
+										<span className="sh-connect-lan-row-copy">
+											<span className="sh-connect-lan-row-name">{host.name ?? host.address}</span>
+											<span className="sh-connect-lan-row-addr">
+												{host.address}:{host.pairPort}
+											</span>
+										</span>
+										<span className="sh-connect-lan-row-cta">
+											{isSaved ? t("shell.lanDiscoveryOneTapSaved") : t("shell.lanDiscoveryOneTapPair")}
+										</span>
+									</button>
+								);
+							})}
 						</div>
 					) : (
 						<div className="sh-connect-lan-empty">
-							<span className="sh-connect-lan-empty-text">{t("shell.lanDiscoveryHint")}</span>
+							<span className="sh-connect-lan-empty-text">{t("shell.lanDiscoveryPairHint")}</span>
 							{originLanHost && (
 								<button
 									type="button"

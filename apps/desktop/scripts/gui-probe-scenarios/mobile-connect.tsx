@@ -121,4 +121,82 @@ export default {
 			missingPress: 0,
 		},
 	},
+	"mobile-connect-found": {
+		async render(root: HTMLElement) {
+			localStorage.setItem("musepi.mobile.onboarding.done.v1", "1");
+			await mount(
+				<ConnectScreen
+					defaultName="我的手机"
+					error={null}
+					onConnect={() => {}}
+					localRuntimeAutoProbe={false}
+					previewDiscoveredHosts={[
+						{ id: "192.168.31.12:8301", name: "Studio-PC", address: "192.168.31.12", pairPort: 8301, lastSeenAt: Date.now() },
+						{ id: "192.168.31.48:8301", name: "MacBook-Pro", address: "192.168.31.48", pairPort: 8301, lastSeenAt: Date.now() },
+					]}
+				/>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 250));
+		},
+		async measure(body: ParentNode) {
+			const screen = body.querySelector<HTMLElement>(".sh-connect");
+			const rows = [...body.querySelectorAll<HTMLElement>("[data-lan-host]")];
+			const tappables = [...body.querySelectorAll<HTMLElement>("button, [role='button'], a[href]")].filter(el => {
+				const box = el.getBoundingClientRect();
+				return box.width > 0 && box.height > 0 && !el.classList.contains("gui-seg-item");
+			});
+			return {
+				noHorizontalOverflow: (screen?.scrollWidth ?? 0) <= (screen?.clientWidth ?? 0) + 1,
+				discoveredRows: rows.length,
+				missingPress: tappables.filter(el => !el.hasAttribute("data-pressable")).length,
+			};
+		},
+		expect: {
+			noHorizontalOverflow: true,
+			discoveredRows: 2,
+			missingPress: 0,
+		},
+	},
+	"mobile-connect-handshake": {
+		async render(root: HTMLElement) {
+			localStorage.setItem("musepi.mobile.onboarding.done.v1", "1");
+			const host = { id: "192.168.31.12:8301", name: "Studio-PC", address: "192.168.31.12", pairPort: 8301, lastSeenAt: Date.now() };
+			await mount(
+				<ConnectScreen
+					defaultName="我的手机"
+					error={null}
+					onConnect={() => {}}
+					localRuntimeAutoProbe={false}
+					previewDiscoveredHosts={[host]}
+					previewPushPair={{
+						phase: "pending",
+						host,
+						verifyCode: "482917",
+						expiresAt: Date.now() + 47_000,
+					}}
+				/>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 250));
+		},
+		async measure(body: ParentNode) {
+			const screen = body.querySelector<HTMLElement>(".sh-connect");
+			const code = body.querySelector("[data-pair-verify-code='true']")?.textContent?.trim() ?? "";
+			const tappables = [...body.querySelectorAll<HTMLElement>("button, [role='button'], a[href]")].filter(el => {
+				const box = el.getBoundingClientRect();
+				return box.width > 0 && box.height > 0 && !el.classList.contains("gui-seg-item");
+			});
+			return {
+				noHorizontalOverflow: (screen?.scrollWidth ?? 0) <= (screen?.clientWidth ?? 0) + 1,
+				verifyCode: code,
+				missingPress: tappables.filter(el => !el.hasAttribute("data-pressable")).length,
+			};
+		},
+		expect: {
+			noHorizontalOverflow: true,
+			verifyCode: "482 917",
+			missingPress: 0,
+		},
+	},
 } satisfies Record<string, GuiScenario>;
