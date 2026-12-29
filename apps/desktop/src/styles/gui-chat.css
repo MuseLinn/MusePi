@@ -1383,20 +1383,8 @@ html.gui-vt-surface-only::view-transition-new(root),
 	height: calc(var(--chat-composer-inset, 32px) + var(--chat-floating-panel-clearance, 0px) + 8px);
 }
 
-/* Suppress the fade blur bands during live panel drags so Chromium stops
- * re-blurring full-width strips on every pointer frame. The gradient masks
- * stay intact and full frost restores on pointer release. */
-body.gui-resizing .gui-chat-fade-layer,
-body.gui-window-resizing .gui-chat-fade-layer {
-	backdrop-filter: none;
-	-webkit-backdrop-filter: none;
-}
-
-body.gui-resizing .gui-chat-column .gui-transcript,
-body.gui-window-resizing .gui-chat-column .gui-transcript {
-	-webkit-mask-image: none;
-	mask-image: none;
-}
+/* Keep fade blur bands and gradient masks live during panel drags and OS
+ * window resizes so visuals stay continuous without layer-tree churn. */
 
 /* Immersive content feather (W435): the rows themselves fade to transparent at
  * the scroll edges — a mask, not an overlay — so the stream dissolves into the

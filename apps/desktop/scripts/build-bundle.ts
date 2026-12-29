@@ -48,6 +48,18 @@ const stripOnboardingCssPlugin: Bun.BunPlugin = {
 	},
 };
 
+// Desktop never mounts the mobile connect/radar screen, so keep its 42 KB /
+// 143 color-mix() sheet out of the cold-boot desktop CSS bundle.
+const stripMobileConnectCssPlugin: Bun.BunPlugin = {
+	name: "strip-mobile-connect-css",
+	setup(build) {
+		build.onLoad({ filter: /[\\/]mobile-connect-polish\.css$/ }, () => ({
+			contents: "",
+			loader: "css",
+		}));
+	},
+};
+
 fs.rmSync(outDir, { recursive: true, force: true });
 
 const result = await Bun.build({
@@ -64,7 +76,7 @@ const result = await Bun.build({
 		chunk: "[hash].[ext]",
 		asset: "[hash].[ext]",
 	},
-	plugins: [stripMonacoCssPlugin, stripOnboardingCssPlugin],
+	plugins: [stripMonacoCssPlugin, stripOnboardingCssPlugin, stripMobileConnectCssPlugin],
 });
 
 if (!result.success) {

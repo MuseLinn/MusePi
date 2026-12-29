@@ -10220,12 +10220,6 @@ html.gui-view-transition .gui-palette--vt-leaving {
 		box-shadow var(--gui-grip-transition);
 }
 
-body.gui-resizing .gui-split-grip,
-body.gui-window-resizing .gui-split-grip {
-	backdrop-filter: none;
-	-webkit-backdrop-filter: none;
-}
-
 /* Horizontal seam (terminal dock): the pill lies along the seam. */
 .gui-split-grip--row {
 	width: var(--gui-grip-length);

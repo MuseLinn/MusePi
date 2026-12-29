@@ -1,4 +1,5 @@
 // Glass pipeline (settings → 外观).
+import { refreshFlattenedRootColorTokens } from "@musepi/client-core/src/lib/theme";
 //
 // One fixed alpha per scheme, written to --gui-glass-alpha; CSS derives
 // the scrim strength and the adaptive text colours from it. There is no
@@ -31,6 +32,7 @@ export function applyGlass(): void {
 	const root = document.documentElement;
 	root.style.setProperty("--gui-glass-alpha", String(alpha));
 	root.classList.add("gui-glass-adaptive");
+	refreshFlattenedRootColorTokens();
 }
 
 type GlassMaterialStyle = "light" | "dark";

@@ -740,6 +740,97 @@ function applyThemeSurfaceTokens(root: HTMLElement): boolean {
  *  scheme (light/dark stores). Plugin themes materialize concrete OKLCH/hex
  *  inline tokens on `:root` so `data-accent="theme"` and JS consumers work
  *  identically to built-in presets. */
+// Derived `:root` color tokens whose stylesheet definitions wrap `var(--fg)`,
+// `var(--bg-*)`, or `var(--accent)` in nested `color-mix(in oklab/srgb, ...)`.
+// Resolving them once per theme/accent/glass change avoids re-evaluating those
+// chains on every descendant style recalc during window resize.
+const FLATTENABLE_ROOT_COLOR_VARS = [
+	"--color-text",
+	"--color-text-muted",
+	"--color-text-faint",
+	"--gui-card-surface",
+	"--gui-card-surface-fade",
+	"--glass-card-bg",
+	"--glass-float-bg",
+	"--glass-hairline",
+	"--glass-hairline-strong",
+	"--glass-rim-hi",
+	"--glass-pane-tint-plain",
+	"--glass-pane-tint-ultrathin",
+	"--glass-pane-tint-thin",
+	"--glass-pane-tint-regular",
+	"--glass-pane-tint-thick",
+	"--glass-pane-tint-ultrathick",
+	"--glass-pane-tint-step",
+	"--glass-pane-tint",
+	"--glass-pane-band-plain",
+	"--glass-pane-band-bottom",
+	"--glass-pane-band",
+	"--glass-pane-side",
+	"--glass-on-pane-tint",
+	"--glass-on-pane-tint-hover",
+	"--glass-on-pane-tint-warn",
+	"--glass-hover",
+	"--glass-hover-strong",
+	"--glass-active",
+	"--gui-grip-rest",
+	"--gui-grip-hover",
+	"--gui-grip-drag",
+	"--control-fill",
+	"--control-fill-hover",
+	"--control-focus-border",
+	"--color-warning-soft",
+	"--color-danger-soft",
+	"--color-danger-bd",
+] as const;
+
+const flattenedInlineVars = new Set<string>();
+let colorResolveProbe: HTMLDivElement | null = null;
+
+function resolveCssColorOnce(raw: string): string | null {
+	if (!raw || (!raw.includes("color-mix(") && !raw.includes("oklch("))) return null;
+	if (!document.body) return null;
+	if (!colorResolveProbe || !colorResolveProbe.isConnected) {
+		colorResolveProbe = document.createElement("div");
+		colorResolveProbe.setAttribute("aria-hidden", "true");
+		colorResolveProbe.style.cssText = "position:fixed;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;contain:strict";
+		document.body.appendChild(colorResolveProbe);
+	}
+	colorResolveProbe.style.color = "";
+	colorResolveProbe.style.color = raw;
+	const resolvedColor = getComputedStyle(colorResolveProbe).color;
+	if (!resolvedColor || (!resolvedColor.startsWith("rgb") && !resolvedColor.startsWith("oklab(") && !resolvedColor.startsWith("oklch(") && !resolvedColor.startsWith("color("))) {
+		return null;
+	}
+	return resolvedColor;
+}
+
+/** Resolve hot derived `:root` `color-mix()` / `oklch()` color tokens to flat
+ *  computed colors. Always clears previously flattened inline overrides first
+ *  so theme, scheme, accent, contrast, and glass-alpha changes re-cascade. */
+export function refreshFlattenedRootColorTokens(): void {
+	if (typeof document === "undefined") return;
+	const root = document.documentElement;
+	for (const name of flattenedInlineVars) {
+		root.style.removeProperty(name);
+	}
+	flattenedInlineVars.clear();
+	if (!document.body) return;
+	const cs = getComputedStyle(root);
+	const resolvedEntries: Array<[string, string]> = [];
+	for (const name of FLATTENABLE_ROOT_COLOR_VARS) {
+		// Never clobber an explicit inline override owned by another path.
+		if (root.style.getPropertyValue(name)) continue;
+		const val = cs.getPropertyValue(name).trim();
+		const flat = resolveCssColorOnce(val);
+		if (flat) resolvedEntries.push([name, flat]);
+	}
+	for (const [name, flat] of resolvedEntries) {
+		root.style.setProperty(name, flat);
+		flattenedInlineVars.add(name);
+	}
+}
+
 function applyUiTheme(): void {
 	if (typeof document === "undefined") return;
 	const root = document.documentElement;
@@ -748,11 +839,12 @@ function applyUiTheme(): void {
 	const pendingPlugin = applyThemeSurfaceTokens(root);
 	// Avoid clobbering cached plugin accent vars with fallback gold before stylesheets/catalog hydrate.
 	if (!pendingPlugin || accent !== "theme" || !root.style.getPropertyValue("--accent").trim()) {
-		applyAccent();
+		applyAccent(true);
 	}
 	if (!pendingPlugin) {
 		writeThemeBootCache(root);
 	}
+	refreshFlattenedRootColorTokens();
 	if (typeof window !== "undefined") window.dispatchEvent(new Event("musepi-ui-theme-changed"));
 }
 
@@ -1340,7 +1432,7 @@ function emitAccent(): void {
 	for (const listener of accentListeners) listener();
 }
 
-function applyAccent(): void {
+function applyAccent(skipFlatten = false): void {
 	if (typeof document === "undefined") return;
 	const root = document.documentElement;
 	if (accent === "custom") {
@@ -1363,6 +1455,7 @@ function applyAccent(): void {
 			}
 		}
 	}
+	if (!skipFlatten) refreshFlattenedRootColorTokens();
 }
 
 export function setAccentPreference(next: AccentPreference): void {

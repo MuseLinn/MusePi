@@ -137,15 +137,9 @@
 	-webkit-backdrop-filter: blur(var(--gui-liquid-glass-blur, var(--gui-glass-blur)))
 		saturate(var(--gui-glass-saturate)) var(--gui-liquid-glass-filter);
 }
-/* Drop the GPU-heavy SVG feDisplacementMap + backdrop blur during active panel
- * drags and OS window resizes so Chromium stops re-sampling every glass pane
- * on every pointer frame; the pane's translucent tint stays intact and full
- * liquid-glass refraction restores as soon as the resize settles. */
-body.gui-resizing .gui-liquid-glass .gui-liquid-glass-frost,
-body.gui-window-resizing .gui-liquid-glass .gui-liquid-glass-frost {
-	backdrop-filter: none;
-	-webkit-backdrop-filter: none;
-}
+/* Plain/stretched CSS backdrop blur stays live during panel drags and OS
+ * window resizes so glass panes never flash flat; lib/liquid-glass.ts defers
+ * only the 256×256 SVG feDisplacementMap SDF canvas rebuilds until settle. */
 .gui-liquid-glass::after {
 	content: "";
 	position: absolute;
