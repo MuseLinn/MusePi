@@ -499,7 +499,7 @@ describe("gemini-video-gen", () => {
 				id: "v1_empty",
 				status: "completed",
 				steps: [{ type: "model_output", content: [{ type: "text", text: "" }] }],
-			})) as typeof fetch;
+			})) as unknown as typeof fetch;
 
 		await expect(
 			executeGeminiVideoGen(
@@ -558,7 +558,7 @@ describe("gemini-video-gen", () => {
 						],
 					},
 				],
-			})) as typeof fetch;
+			})) as unknown as typeof fetch;
 
 		const result = await generateVideoTool.execute(
 			"call-1",

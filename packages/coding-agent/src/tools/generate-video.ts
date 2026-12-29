@@ -303,11 +303,18 @@ export const generateVideoTool: CustomTool<typeof generateVideoSchema, VideoGene
 					if (!requested && !(await hasGeminiVideoCredentials(ctx, sessionId))) {
 						continue;
 					}
-					return executeGeminiVideoGen(params, ctx, {
-						model: resolvedModel,
-						onUpdate,
-						signal,
-					});
+					return executeGeminiVideoGen(
+						{
+							...params,
+							frame_rate: typeof params.frame_rate === "number" ? params.frame_rate : undefined,
+						},
+						ctx,
+						{
+							model: resolvedModel,
+							onUpdate,
+							signal,
+						},
+					);
 				}
 
 				if (providerId === "agnes" || providerId === "agnes-global") {
