@@ -677,20 +677,21 @@ export function CompanionBubbles(): ReactNode {
 		};
 	}, []);
 
-	// Cards that are PLAYING THEIR EXIT are gone as far as the count is
-	// concerned: the user dismissed them, so the stack must not keep the
-	// window open for them, and the "more than one item" check must not
-	// expand the list to protect a card that is on its way out. They stay
-	// in the DOM only long enough to finish their animation.
-	const liveItemCount =
-		bubbles.length + cards.length - [...exiting].filter(key => key.startsWith("b:") || key.startsWith("c:")).length;
-	const itemCount = Math.max(0, liveItemCount);
+	// Cards that are PLAYING THEIR EXIT are excluded from the pet-side badge
+	// count immediately, while `totalItems` keeps the native window visible
+	// until the BUBBLE_EXIT_MS animation finishes and unmounts them — hiding
+	// mid-exit both clips the animation and triggers hidden-window throttling
+	// that stalls the exit cleanup timer.
+	const totalItems = bubbles.length + cards.length;
+	const itemCount =
+		cards.filter(c => !exiting.has(`c:${c.sessionId}`)).length +
+		bubbles.filter(b => !exiting.has(`b:${b.id}`)).length;
 	useEffect(() => {
 		// Mirror the mode before hiding the native window. The reverse order can
 		// leave the pet showing the previous mode when the hidden renderer stalls.
 		void bridge?.bubblesSetMode?.(stackMode, itemCount);
-		void bridge?.setBubblesVisible?.(itemCount > 0 && stackMode !== "hidden");
-	}, [itemCount, stackMode]);
+		void bridge?.setBubblesVisible?.(totalItems > 0 && stackMode !== "hidden");
+	}, [itemCount, totalItems, stackMode]);
 
 	// Include overhanging dismiss buttons and the clear-all capsule. Re-report
 	// after transitions so their delayed hover reveal never remains click-through.
@@ -970,10 +971,8 @@ export function CompanionBubbles(): ReactNode {
 		setStackMode("stacked");
 	};
 
-	// The stack renders while a card is PLAYING ITS EXIT, so the animation
-	// has a surface to play on. `liveItemCount` (the count that excludes
-	// exiting cards) is what decides whether the window should stay open.
-	const totalItems = bubbles.length + cards.length;
+	// The stack renders while a card is playing its exit so the animation has a
+	// surface to play on; the window hides once `totalItems` reaches zero.
 	if (totalItems === 0) return null;
 
 	// A stacked stack with multiple cards expands before an action runs. This

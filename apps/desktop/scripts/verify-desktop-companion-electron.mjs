@@ -1254,11 +1254,17 @@ try {
 				document.querySelector(".pet-bubble--session:not([data-exiting]) .pet-bubble__dismiss")?.click(),
 			);
 			await bubblesPage
-				.waitForFunction(() => document.querySelectorAll(".pet-bubble").length === 0, { timeout: 700 })
+				.waitForFunction(() => document.querySelectorAll(".pet-bubble").length === 0, {
+					timeout: 700,
+					polling: "mutation",
+				})
 				.catch(() => undefined);
 			if ((await bubblesPage.evaluate(() => document.querySelectorAll(".pet-bubble").length)) === 0) break;
 		}
-		await bubblesPage.waitForFunction(() => document.querySelectorAll(".pet-bubble").length === 0, { timeout: 3000 });
+		await bubblesPage.waitForFunction(() => document.querySelectorAll(".pet-bubble").length === 0, {
+			timeout: 3000,
+			polling: "mutation",
+		});
 		check("real working card dismiss clears the remaining card", true);
 
 		await mainPage.evaluate(`//!world=main
@@ -1328,7 +1334,13 @@ try {
 		}, { timeout: 2000 });
 		const commandsBeforeClear = await mainPage.evaluate(`//!world=main\nwindow.__petPhase2.commands`);
 		await bubblesPage.click(".pet-bubbles__clear");
-		await bubblesPage.waitForFunction(() => !document.querySelector(".pet-bubbles"), { timeout: 3000 });
+		// Clearing the last item unmounts .pet-bubbles and immediately hides +
+		// background-throttles the native bubbles window, which pauses rAF.
+		// Poll on DOM mutations so the wait resolves synchronously on unmount.
+		await bubblesPage.waitForFunction(() => !document.querySelector(".pet-bubbles"), {
+			timeout: 3000,
+			polling: "mutation",
+		});
 		const commandsAfterClear = await mainPage.evaluate(`//!world=main\nwindow.__petPhase2.commands`);
 		check(
 			"real clear-all has no read or approval side effects",
@@ -1363,7 +1375,10 @@ try {
 		}, { timeout: 2000 });
 		check("real new activity revision and request id can notify again", true);
 		await bubblesPage.click(".pet-bubbles__clear");
-		await bubblesPage.waitForFunction(() => !document.querySelector(".pet-bubbles"), { timeout: 3000 });
+		await bubblesPage.waitForFunction(() => !document.querySelector(".pet-bubbles"), {
+			timeout: 3000,
+			polling: "mutation",
+		});
 
 		await mainPage.evaluate(`//!world=main
 			window.electronAPI.petActivity({
@@ -1372,7 +1387,10 @@ try {
 		`);
 		await bubblesPage.waitForFunction(() => Boolean(document.querySelector(".pet-bubble--done")), { timeout: 3000 });
 		await bubblesPage.click(".pet-bubble--done .pet-bubble__action--primary");
-		await bubblesPage.waitForFunction(() => !document.querySelector(".pet-bubbles"), { timeout: 3000 });
+		await bubblesPage.waitForFunction(() => !document.querySelector(".pet-bubbles"), {
+			timeout: 3000,
+			polling: "mutation",
+		});
 		const acknowledgeCommands = await mainPage.evaluate(`//!world=main\nwindow.__petPhase2.commands`);
 		check(
 			"real acknowledge marks the session read through the main window",

@@ -64,6 +64,7 @@ function mountBubbles(): {
 	advance(): void;
 	opens: string[];
 	visibility: boolean[];
+	modes: Array<{ mode: string; count: number }>;
 	reads: string[];
 	allReads: number[];
 	approvals: Array<{ requestId: string; approved: boolean }>;
@@ -72,6 +73,7 @@ function mountBubbles(): {
 	const advanceListeners: Array<() => void> = [];
 	const opens: string[] = [];
 	const visibility: boolean[] = [];
+	const modes: Array<{ mode: string; count: number }> = [];
 	const reads: string[] = [];
 	const allReads: number[] = [];
 	const approvals: Array<{ requestId: string; approved: boolean }> = [];
@@ -110,7 +112,8 @@ function mountBubbles(): {
 		setBubblesHitbox() {
 			return Promise.resolve();
 		},
-		bubblesSetMode() {
+		bubblesSetMode(mode: string, count: number) {
+			modes.push({ mode, count });
 			return Promise.resolve();
 		},
 		requestPetState() {
@@ -135,6 +138,7 @@ function mountBubbles(): {
 		},
 		opens,
 		visibility,
+		modes,
 		reads,
 		allReads,
 		approvals,
@@ -304,6 +308,29 @@ describe("desktop pet bubble state transitions", () => {
 		expect(bridge.reads).toEqual([]);
 		expect(bridge.allReads).toEqual([]);
 		expect(bridge.approvals).toEqual([]);
+	});
+
+	test("clear all keeps the native window visible until exiting cards unmount", async () => {
+		const bridge = mountBubbles();
+		const firstTurn = { ...firstCard, activityKey: "turn-1" };
+		const approval = { requestId: "request-exit-1", tool: "bash" };
+		bridge.push({ sessions: [firstTurn], approval });
+		act(() => document.querySelector<HTMLElement>(".pet-bubbles--stacked > .pet-bubble")!.click());
+		act(() => document.querySelector<HTMLElement>(".pet-bubbles__clear")!.click());
+
+		// Pet badge count drops immediately, while the bubbles window stays
+		// visible for the exit animation so background throttling cannot stall
+		// the BUBBLE_EXIT_MS cleanup timer before the DOM clears.
+		expect(bridge.modes.at(-1)).toEqual({ mode: "stacked", count: 0 });
+		expect(bridge.visibility.at(-1)).toBe(true);
+		expect(document.querySelector(".pet-bubbles") === null).toBe(false);
+
+		await act(async () => {
+			await new Promise(resolve => setTimeout(resolve, 260));
+		});
+
+		expect(document.querySelector(".pet-bubbles") === null).toBe(true);
+		expect(bridge.visibility.at(-1)).toBe(false);
 	});
 
 	test("confirming a finished card marks its session read in the main window", () => {
