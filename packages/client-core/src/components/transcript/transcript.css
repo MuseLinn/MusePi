@@ -74,6 +74,7 @@
 	grid-template-columns: 40px minmax(0, 1fr);
 	gap: 0 10px;
 	padding: var(--tr-row-pad, 4px) 0;
+	contain: layout style;
 	/* NO `content-visibility: auto` here: rows change height asynchronously
 	 * (widget iframes report their height after mount, images decode, expand/
 	 * collapse morphs run). While Chromium skips such a row it sizes it from

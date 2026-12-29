@@ -589,6 +589,7 @@
 	background-color: var(--theme-sidebar-bg, var(--bg)) !important;
 	min-width: 0;
 	box-sizing: border-box;
+	contain: style;
 }
 
 /* Extension right-panel tabs (e.g. side-question / btw) fill the body column
@@ -613,6 +614,7 @@
 	box-shadow: var(--gui-card-shadow);
 	overflow: hidden;
 	background: var(--color-surface);
+	contain: layout style;
 }
 
 .gui-right-rail-group {
@@ -2627,6 +2629,7 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 .gui-header {
 	height: var(--gui-header-h);
 	background: transparent;
+	contain: style;
 	/* Above both the chat surface (z 5) AND `.gui-side-keeper` (z 10):
 	 * `.gui-header-menu` is `position: fixed; z-index: 50` inside `.gui-header`,
 	 * so its stacking context is bounded by `.gui-header`'s own z-index. At
@@ -4390,6 +4393,7 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	height: auto;
 	flex: 1 1 0%;
 	min-height: 0;
+	contain: style;
 	margin: var(--gui-shell-inset-top) var(--gui-card-gutter) var(--gui-shell-inset-bottom) var(--gui-shell-rail-gap);
 	border-radius: var(--radius-2xl);
 	border: 1px solid var(--glass-hairline, var(--border));
@@ -10674,6 +10678,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	 * permanent chrome, so the band grows with them; an OPEN pod panel is a
 	 * transient overlay and adds nothing here. */
 	padding-top: calc(52px + var(--gui-island-deck-h, 0px));
+	contain: layout style;
 }
 
 /* Status banners (interrupted / paused / pending tool calls) sit in flow inside

@@ -1103,6 +1103,187 @@ function peekSlotComponent(item: SlotComponent): ComponentType<SlotComponentBase
 	return key ? (slotCompCache.get(key)?.Comp ?? null) : null;
 }
 
+// Ref-counted content + prefix deduplication for plugin slot stylesheets:
+// 56 of 65 first-party plugins re-bundle the exact same ~39 KB
+// @musepi/client-ui-primitives CSS prefix followed by their own rules.
+// Sharing both exact matches and brace-closed common prefixes keeps a single
+// <style> copy in <head> with identical cascade order.
+interface SlotStyleEntry {
+	css: string;
+	style: HTMLStyleElement;
+	refs: number;
+	/** Ref-release callback for a shared prefix mounted ahead of this sheet. */
+	releasePrefix?: () => void;
+}
+const slotStyleEntries = new Set<SlotStyleEntry>();
+
+const MIN_SHARED_PREFIX_LEN = 256;
+
+function findBraceClosedCommonPrefix(a: string, b: string): number {
+	const limit = Math.min(a.length, b.length);
+	let i = 0;
+	while (i < limit && a.charCodeAt(i) === b.charCodeAt(i)) i += 1;
+	if (i < MIN_SHARED_PREFIX_LEN) return 0;
+	// If the common prefix already ends at the end of `a` (and the next char in
+	// `b` starts a new rule or whitespace) or vice versa, trim back to the last
+	// top-level `}` so we never split inside a rule body, string, or comment.
+	let depth = 0;
+	let quote = 0;
+	let inComment = false;
+	let lastTopClose = 0;
+	for (let k = 0; k < i; k += 1) {
+		const ch = a.charCodeAt(k);
+		const next = k + 1 < i ? a.charCodeAt(k + 1) : 0;
+		if (inComment) {
+			if (ch === 42 /* * */ && next === 47 /* / */) {
+				inComment = false;
+				k += 1;
+			}
+			continue;
+		}
+		if (quote) {
+			if (ch === 92 /* \ */) k += 1;
+			else if (ch === quote) quote = 0;
+			continue;
+		}
+		if (ch === 47 /* / */ && next === 42 /* * */) {
+			inComment = true;
+			k += 1;
+			continue;
+		}
+		if (ch === 34 /* " */ || ch === 39 /* ' */) {
+			quote = ch;
+			continue;
+		}
+		if (ch === 123 /* { */) depth += 1;
+		else if (ch === 125 /* } */) {
+			depth = Math.max(0, depth - 1);
+			if (depth === 0) lastTopClose = k + 1;
+		}
+	}
+	return lastTopClose >= MIN_SHARED_PREFIX_LEN ? lastTopClose : 0;
+}
+
+function releaseSlotStyleEntry(entry: SlotStyleEntry): void {
+	entry.refs -= 1;
+	if (entry.refs > 0) return;
+	slotStyleEntries.delete(entry);
+	entry.style.remove();
+	const prefix = entry.releasePrefix;
+	entry.releasePrefix = undefined;
+	prefix?.();
+}
+
+function pruneDisconnectedSlotStyles(): void {
+	for (const entry of slotStyleEntries) {
+		if (!entry.style.isConnected) slotStyleEntries.delete(entry);
+	}
+}
+
+export function acquireSlotStyle(rawCss: string, ownerKey: string): () => void {
+	const css = rawCss.trim();
+	if (!css) return () => {};
+	pruneDisconnectedSlotStyles();
+
+	// 1. Exact match reuse.
+	for (const entry of slotStyleEntries) {
+		if (entry.css === css) {
+			entry.refs += 1;
+			return () => releaseSlotStyleEntry(entry);
+		}
+	}
+
+	// 2. Check for a brace-closed shared prefix with any mounted entry.
+	let bestEntry: SlotStyleEntry | null = null;
+	let bestPrefixLen = 0;
+	for (const entry of slotStyleEntries) {
+		const prefixLen = findBraceClosedCommonPrefix(entry.css, css);
+		if (prefixLen > bestPrefixLen) {
+			bestPrefixLen = prefixLen;
+			bestEntry = entry;
+		}
+	}
+
+	if (bestEntry && bestPrefixLen > 0) {
+		const prefixCss = css.slice(0, bestPrefixLen).trim();
+		const restCss = css.slice(bestPrefixLen).trim();
+
+		// Ensure the shared prefix lives in its own <style> ahead of `bestEntry`
+		// so cascade order stays identical for both existing and new consumers.
+		let sharedEntry: SlotStyleEntry | null = null;
+		if (bestEntry.css === prefixCss) {
+			sharedEntry = bestEntry;
+		} else {
+			for (const entry of slotStyleEntries) {
+				if (entry.css === prefixCss) {
+					sharedEntry = entry;
+					break;
+				}
+			}
+			if (!sharedEntry) {
+				const sharedStyle = document.createElement("style");
+				sharedStyle.setAttribute("data-slot-css-shared", "");
+				sharedStyle.textContent = prefixCss;
+				bestEntry.style.before(sharedStyle);
+				sharedEntry = {
+					css: prefixCss,
+					style: sharedStyle,
+					refs: 0,
+					releasePrefix: bestEntry.releasePrefix,
+				};
+				slotStyleEntries.add(sharedEntry);
+				const prevRest = bestEntry.css.slice(bestPrefixLen).trim();
+				bestEntry.css = prevRest;
+				bestEntry.style.textContent = prevRest;
+				sharedEntry.refs += 1;
+				const heldShared = sharedEntry;
+				bestEntry.releasePrefix = () => releaseSlotStyleEntry(heldShared);
+			}
+		}
+
+		if (!restCss) {
+			sharedEntry.refs += 1;
+			const heldShared = sharedEntry;
+			return () => releaseSlotStyleEntry(heldShared);
+		}
+
+		// Reuse an exact match for the remainder only when it already follows
+		// the shared prefix in document order so cascade precedence is preserved.
+		for (const entry of slotStyleEntries) {
+			if (
+				entry.css === restCss &&
+				sharedEntry.style.compareDocumentPosition(entry.style) & Node.DOCUMENT_POSITION_FOLLOWING
+			) {
+				entry.refs += 1;
+				return () => releaseSlotStyleEntry(entry);
+			}
+		}
+
+		sharedEntry.refs += 1;
+		const heldShared = sharedEntry;
+		const style = document.createElement("style");
+		style.setAttribute("data-slot-css", ownerKey);
+		style.textContent = restCss;
+		document.head.appendChild(style);
+		const entry: SlotStyleEntry = {
+			css: restCss,
+			style,
+			refs: 1,
+			releasePrefix: () => releaseSlotStyleEntry(heldShared),
+		};
+		slotStyleEntries.add(entry);
+		return () => releaseSlotStyleEntry(entry);
+	}
+
+	const style = document.createElement("style");
+	style.setAttribute("data-slot-css", ownerKey);
+	style.textContent = css;
+	document.head.appendChild(style);
+	const entry: SlotStyleEntry = { css, style, refs: 1 };
+	slotStyleEntries.add(entry);
+	return () => releaseSlotStyleEntry(entry);
+}
+
 export function SlotComponentMount({
 	item,
 	rpc,
@@ -1241,22 +1422,19 @@ export function SlotComponentMount({
 		}
 	}, [scope, sessionId]);
 	// Component-scoped CSS (daemon extracts it at compile time): inject a
-	// <style> beside the component and drop it on unmount.
+	// deduplicated <style> beside the component and release it on unmount.
 	useEffect(() => {
 		if (!item.css && !item.cssUrl) return;
-		const style = document.createElement("style");
-		style.setAttribute("data-slot-css", `${item.extensionId}:${item.id ?? item.slot}`);
-		document.head.appendChild(style);
-		// Inline when the daemon sent it, fetched when it published the sheet as
-		// its own artifact resource — the slot paints either way, and a fetched
-		// sheet lands right after the module it belongs to.
+		const ownerKey = `${item.extensionId}:${item.id ?? item.slot}`;
 		let alive = true;
-		if (item.css) style.textContent = item.css;
-		else if (item.cssUrl) {
+		let release: (() => void) | null = null;
+		if (item.css) {
+			release = acquireSlotStyle(item.css, ownerKey);
+		} else if (item.cssUrl) {
 			void fetch(resolveArtifactUrl(item.cssUrl))
 				.then(res => (res.ok ? res.text() : ""))
 				.then(text => {
-					if (alive && text) style.textContent = text;
+					if (alive && text) release = acquireSlotStyle(text, ownerKey);
 				})
 				.catch(() => {
 					// A missing sheet leaves the slot unstyled, never unmounted.
@@ -1264,7 +1442,7 @@ export function SlotComponentMount({
 		}
 		return () => {
 			alive = false;
-			style.remove();
+			release?.();
 		};
 	}, [item.css, item.cssUrl, item.extensionId, item.slot]);
 	useLayoutEffect(() => {

@@ -7329,6 +7329,7 @@
  * is now the unified glass layer (.gui-main), so the panes stay clear. */
 .gui-pane-side {
 	background: transparent;
+	contain: layout style;
 }
 
 .gui-pane-right {
@@ -10217,6 +10218,12 @@ html.gui-view-transition .gui-palette--vt-leaving {
 		width var(--gui-grip-transition),
 		height var(--gui-grip-transition),
 		box-shadow var(--gui-grip-transition);
+}
+
+body.gui-resizing .gui-split-grip,
+body.gui-window-resizing .gui-split-grip {
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
 }
 
 /* Horizontal seam (terminal dock): the pill lies along the seam. */
