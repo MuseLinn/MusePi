@@ -241,179 +241,174 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 					/>
 				</div>
 
-				<Reveal open={provider === "cloud"}>
-					<div className="gui-cloud-stt-panel">
-						<div className="gui-settings-row">
-							<div className="min-w-0 flex-1">
-								<div className="gui-settings-row-label">服务商预设</div>
-								<div className="gui-settings-row-desc">一键填充接口地址与推荐模型。</div>
-							</div>
-							<GuiSelect
-								className="gui-settings-select !w-auto max-w-[240px]"
-								value={activePresetId}
-								onChange={val => selectCloudPreset(val as CloudPresetId)}
-								options={[
-									{ value: "openai", label: "OpenAI" },
-									{ value: "groq", label: "Groq" },
-									{ value: "siliconflow", label: "SiliconFlow" },
-									{ value: "gemini", label: "Gemini（免费可用）" },
-									{ value: "custom", label: "自定义网关" },
-								]}
-							/>
+				<Reveal open={provider === "cloud"} className="gui-cloud-stt-reveal">
+					<div className="gui-settings-row">
+						<div className="min-w-0 flex-1">
+							<div className="gui-settings-row-label">服务商预设</div>
+							<div className="gui-settings-row-desc">一键填充接口地址与推荐模型。</div>
 						</div>
+						<GuiSelect
+							className="gui-settings-select !w-auto max-w-[240px]"
+							value={activePresetId}
+							onChange={val => selectCloudPreset(val as CloudPresetId)}
+							options={[
+								{ value: "openai", label: "OpenAI" },
+								{ value: "groq", label: "Groq" },
+								{ value: "siliconflow", label: "SiliconFlow" },
+								{ value: "gemini", label: "Gemini（免费可用）" },
+								{ value: "custom", label: "自定义网关" },
+							]}
+						/>
+					</div>
 
-						<div className="gui-settings-row gui-settings-row--stack">
-							<div className="min-w-0 flex-1">
-								<div className="gui-settings-row-label">识别模型</div>
-								<div className="gui-settings-row-desc">点选推荐模型，或输入任意兼容模型 ID。</div>
-							</div>
-							<PresetCombobox
-								value={model}
-								presets={modelPresets}
-								placeholder={activePreset?.defaultModel ?? "gpt-4o-mini-transcribe"}
-								ariaLabel="云端识别模型"
-								onChange={setModel}
-								onCommit={val =>
-									commit(
-										"stt.cloudModel",
-										val.trim() || activePreset?.defaultModel || "gpt-4o-mini-transcribe",
-									)
-								}
-							/>
+					<div className="gui-settings-row gui-settings-row--stack">
+						<div className="min-w-0 flex-1">
+							<div className="gui-settings-row-label">识别模型</div>
+							<div className="gui-settings-row-desc">点选推荐模型，或输入任意兼容模型 ID。</div>
 						</div>
+						<PresetCombobox
+							value={model}
+							presets={modelPresets}
+							placeholder={activePreset?.defaultModel ?? "gpt-4o-mini-transcribe"}
+							ariaLabel="云端识别模型"
+							onChange={setModel}
+							onCommit={val =>
+								commit("stt.cloudModel", val.trim() || activePreset?.defaultModel || "gpt-4o-mini-transcribe")
+							}
+						/>
+					</div>
 
-						<div className="gui-settings-row gui-settings-row--stack">
+					<div className="gui-settings-row gui-settings-row--stack">
+						<div className="min-w-0 flex-1">
+							<div className="gui-settings-row-label">接口地址（Base URL）</div>
+							<div className="gui-settings-row-desc">
+								{isGemini
+									? "自动拼接 /v1beta/interactions，默认 Google 官方地址。"
+									: "自动拼接 /audio/transcriptions，留空默认 OpenAI 地址。"}
+							</div>
+						</div>
+						<input
+							type="url"
+							className="gui-input"
+							value={baseUrl}
+							placeholder={
+								isGemini ? "https://generativelanguage.googleapis.com/v1beta" : "https://api.openai.com/v1"
+							}
+							aria-label="云端接口地址"
+							onChange={e => setBaseUrl(e.target.value)}
+							onBlur={e => {
+								const v = e.target.value.trim();
+								commit("stt.cloudBaseUrl", v);
+								refreshCloudStatus(v);
+							}}
+						/>
+					</div>
+
+					<div className="gui-settings-row gui-settings-row--stack">
+						<div className="flex w-full items-start justify-between gap-3">
 							<div className="min-w-0 flex-1">
-								<div className="gui-settings-row-label">接口地址（Base URL）</div>
+								<div className="gui-settings-row-label">API Key</div>
 								<div className="gui-settings-row-desc">
-									{isGemini
-										? "自动拼接 /v1beta/interactions，默认 Google 官方地址。"
-										: "自动拼接 /audio/transcriptions，留空默认 OpenAI 地址。"}
+									{envKeySource && !apiKey.trim()
+										? envKeySource === "Providers (Gemini)"
+											? "已自动复用「模型与供应商」中的 Gemini 凭据。"
+											: `已检测到环境变量 ${envKeySource}，留空即可使用。`
+										: isGemini
+											? "留空时复用「模型与供应商」中的 Gemini 凭据或环境变量。"
+											: "留空时自动读取对应服务商的环境变量密钥。"}
 								</div>
 							</div>
+							<FeedbackActionButton
+								idleLabel="测试连接"
+								loadingLabel="测试中…"
+								successLabel="已连通"
+								errorLabel="连接失败"
+								idleIcon={PlugIconData}
+								disabled={!rpc}
+								onAction={handleTestConnection}
+							/>
+						</div>
+						<div className="gui-secret-input-wrap">
 							<input
-								type="url"
-								className="gui-input"
-								value={baseUrl}
+								type={showKey ? "text" : "password"}
+								className="gui-input gui-secret-input"
+								value={apiKey}
+								autoComplete="off"
+								spellCheck={false}
 								placeholder={
-									isGemini ? "https://generativelanguage.googleapis.com/v1beta" : "https://api.openai.com/v1"
+									envKeySource
+										? envKeySource === "Providers (Gemini)"
+											? "已复用提供商凭据（Gemini）"
+											: `使用环境变量 ${envKeySource}`
+										: isGemini
+											? "AIza..."
+											: "sk-..."
 								}
-								aria-label="云端接口地址"
-								onChange={e => setBaseUrl(e.target.value)}
-								onBlur={e => {
-									const v = e.target.value.trim();
-									commit("stt.cloudBaseUrl", v);
-									refreshCloudStatus(v);
-								}}
+								aria-label="云端 API Key"
+								onChange={e => setApiKey(e.target.value)}
+								onBlur={e => commit("stt.cloudApiKey", e.target.value.trim())}
 							/>
-						</div>
-
-						<div className="gui-settings-row gui-settings-row--stack">
-							<div className="flex w-full items-start justify-between gap-3">
-								<div className="min-w-0 flex-1">
-									<div className="gui-settings-row-label">API Key</div>
-									<div className="gui-settings-row-desc">
-										{envKeySource && !apiKey.trim()
-											? envKeySource === "Providers (Gemini)"
-												? "已自动复用「模型与供应商」中的 Gemini 凭据。"
-												: `已检测到环境变量 ${envKeySource}，留空即可使用。`
-											: isGemini
-												? "留空时复用「模型与供应商」中的 Gemini 凭据或环境变量。"
-												: "留空时自动读取对应服务商的环境变量密钥。"}
-									</div>
-								</div>
-								<FeedbackActionButton
-									idleLabel="测试连接"
-									loadingLabel="测试中…"
-									successLabel="已连通"
-									errorLabel="连接失败"
-									idleIcon={PlugIconData}
-									disabled={!rpc}
-									onAction={handleTestConnection}
+							<button
+								type="button"
+								className="gui-secret-toggle"
+								aria-label={showKey ? "隐藏 API Key" : "显示 API Key"}
+								title={showKey ? "隐藏 API Key" : "显示 API Key"}
+								onClick={() => setShowKey(v => !v)}
+							>
+								<MorphIcon
+									icon={showKey ? EyeOffIconData : EyeIconData}
+									size={14}
+									spring="snappy"
+									reducedMotion="user"
 								/>
-							</div>
-							<div className="gui-secret-input-wrap">
-								<input
-									type={showKey ? "text" : "password"}
-									className="gui-input gui-secret-input"
-									value={apiKey}
-									autoComplete="off"
-									spellCheck={false}
-									placeholder={
-										envKeySource
-											? envKeySource === "Providers (Gemini)"
-												? "已复用提供商凭据（Gemini）"
-												: `使用环境变量 ${envKeySource}`
-											: isGemini
-												? "AIza..."
-												: "sk-..."
-									}
-									aria-label="云端 API Key"
-									onChange={e => setApiKey(e.target.value)}
-									onBlur={e => commit("stt.cloudApiKey", e.target.value.trim())}
-								/>
-								<button
-									type="button"
-									className="gui-secret-toggle"
-									aria-label={showKey ? "隐藏 API Key" : "显示 API Key"}
-									title={showKey ? "隐藏 API Key" : "显示 API Key"}
-									onClick={() => setShowKey(v => !v)}
-								>
-									<MorphIcon
-										icon={showKey ? EyeOffIconData : EyeIconData}
-										size={14}
-										spring="snappy"
-										reducedMotion="user"
-									/>
-								</button>
-							</div>
-							{testNote && (
-								<div className={`gui-cloud-stt-status${testNote.ok ? " is-ok" : " is-err"}`} role="status">
-									{testNote.text}
-								</div>
-							)}
+							</button>
 						</div>
+						{testNote && (
+							<div className={`gui-cloud-stt-status${testNote.ok ? " is-ok" : " is-err"}`} role="status">
+								{testNote.text}
+							</div>
+						)}
+					</div>
 
-						<div className="gui-settings-row gui-settings-row--stack">
-							<div className="min-w-0 flex-1">
-								<div className="gui-settings-row-label">领域词表提示（可选）</div>
-								<div className="gui-settings-row-desc">
-									{isGemini
-										? "填入术语或英文缩写，自动映射为 Gemini custom_vocabulary 并合并常用词替换。"
-										: "填入术语或英文缩写，自动合并常用词替换中的目标词。"}
-								</div>
+					<div className="gui-settings-row gui-settings-row--stack">
+						<div className="min-w-0 flex-1">
+							<div className="gui-settings-row-label">领域词表提示（可选）</div>
+							<div className="gui-settings-row-desc">
+								{isGemini
+									? "填入术语或英文缩写，自动映射为 Gemini custom_vocabulary 并合并常用词替换。"
+									: "填入术语或英文缩写，自动合并常用词替换中的目标词。"}
 							</div>
-							<input
-								type="text"
-								className="gui-input"
-								value={prompt}
-								placeholder={
-									isGemini
-										? "例如：MusePi, Gemini, TypeScript, Electron"
-										: "例如：MusePi, SenseVoice, TypeScript, Electron"
-								}
-								aria-label="领域词表提示"
-								onChange={e => setPrompt(e.target.value)}
-								onBlur={e => commit("stt.cloudPrompt", e.target.value.trim())}
-							/>
 						</div>
+						<input
+							type="text"
+							className="gui-input"
+							value={prompt}
+							placeholder={
+								isGemini
+									? "例如：MusePi, Gemini, TypeScript, Electron"
+									: "例如：MusePi, SenseVoice, TypeScript, Electron"
+							}
+							aria-label="领域词表提示"
+							onChange={e => setPrompt(e.target.value)}
+							onBlur={e => commit("stt.cloudPrompt", e.target.value.trim())}
+						/>
+					</div>
 
-						<div className="gui-settings-row">
-							<div className="min-w-0 flex-1">
-								<div className="gui-settings-row-label">云端异常时自动回退到本地模型</div>
-								<div className="gui-settings-row-desc">云端异常或超限时，自动切回下方本地模型。</div>
-							</div>
-							<Switch
-								checked={fallbackLocal}
-								ariaLabel="云端异常时自动回退到本地模型"
-								onChange={() => {
-									const next = !fallbackLocal;
-									setFallbackLocal(next);
-									commit("stt.cloudFallbackLocal", next);
-									onStateChange?.({ provider, fallbackLocal: next });
-								}}
-							/>
+					<div className="gui-settings-row">
+						<div className="min-w-0 flex-1">
+							<div className="gui-settings-row-label">云端异常时自动回退到本地模型</div>
+							<div className="gui-settings-row-desc">云端异常或超限时，自动切回下方本地模型。</div>
 						</div>
+						<Switch
+							checked={fallbackLocal}
+							ariaLabel="云端异常时自动回退到本地模型"
+							onChange={() => {
+								const next = !fallbackLocal;
+								setFallbackLocal(next);
+								commit("stt.cloudFallbackLocal", next);
+								onStateChange?.({ provider, fallbackLocal: next });
+							}}
+						/>
 					</div>
 				</Reveal>
 			</div>

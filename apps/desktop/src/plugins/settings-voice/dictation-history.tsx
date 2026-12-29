@@ -48,6 +48,7 @@ export function DictationHistorySettings({ rpc }: { rpc: RpcClient | null }): Re
 	const [enabled, setEnabled] = useState(true);
 	const [retentionDays, setRetentionDays] = useState(7);
 	const [entries, setEntries] = useState<SttHistoryEntry[]>([]);
+	const [loaded, setLoaded] = useState(false);
 	const [query, setQuery] = useState("");
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
@@ -72,7 +73,8 @@ export function DictationHistorySettings({ rpc }: { rpc: RpcClient | null }): Re
 				setEntries(list);
 				setSelectedId(prev => (prev && list.some(entry => entry.id === prev) ? prev : (list[0]?.id ?? null)));
 			})
-			.catch(err => setError(err instanceof Error ? err.message : String(err)));
+			.catch(err => setError(err instanceof Error ? err.message : String(err)))
+			.finally(() => setLoaded(true));
 	}, [rpc]);
 
 	useEffect(() => {
@@ -166,9 +168,11 @@ export function DictationHistorySettings({ rpc }: { rpc: RpcClient | null }): Re
 								className="gui-dictation-history-search"
 							/>
 							{filtered.length === 0 ? (
-								<div className="gui-dictation-history-empty">
-									{entries.length === 0 ? t("No dictations yet") : t("No matches")}
-								</div>
+								loaded ? (
+									<div className="gui-dictation-history-empty">
+										{entries.length === 0 ? t("No dictations yet") : t("No matches")}
+									</div>
+								) : null
 							) : (
 								filtered.map(entry => (
 									<button
@@ -252,11 +256,11 @@ export function DictationHistorySettings({ rpc }: { rpc: RpcClient | null }): Re
 										</Button>
 									</div>
 								</>
-							) : (
+							) : loaded ? (
 								<div className="gui-dictation-history-empty">
 									{entries.length === 0 ? t("No dictations yet") : t("No matches")}
 								</div>
-							)}
+							) : null}
 						</div>
 					</div>
 				</Reveal>

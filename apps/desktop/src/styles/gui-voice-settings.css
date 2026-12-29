@@ -1,11 +1,31 @@
 /*
- * Settings → 语音: 3-tab subnav, inline read-aloud audition pills,
- * collapsible advanced disclosures, and compact global-dictation keycap preview.
- * Loaded after gui-settings.css so it stays isolated from shared settings edits.
+ * Settings → 语音: 3-tab subnav, permanent BFC tab stage, inline read-aloud
+ * audition pills, collapsible advanced disclosures, L1 bordered form inputs,
+ * and global-dictation Reveal card rules.
+ * Loaded after gui-chat.css so overrides win cleanly over shared settings rules.
  */
 
-.gui-voice-subnav {
+.gui-voice-settings-page > .gui-settings-subnav.gui-voice-subnav {
 	margin: 2px 0 14px;
+}
+
+/* Permanent BFC keeps HeightMorph's overflow:hidden ↔ "" transition from
+ * collapsing child margins abruptly when a tab switch settles. */
+.gui-voice-tab-stage {
+	display: flow-root;
+}
+
+.gui-voice-tab-stage > .gui-settings-section:first-child {
+	padding-top: 0;
+	border-top: 0;
+}
+
+.gui-voice-tab-stage > .gui-settings-section:first-child > .gui-settings-group-card:first-child {
+	margin-top: 0;
+}
+
+.gui-voice-tab-stage .gui-dictation-history-body {
+	min-height: 248px;
 }
 
 .gui-voice-readaloud-head {
@@ -191,7 +211,7 @@
 	margin-bottom: 0;
 }
 
-/* ── Global dictation progressive disclosure ── */
+/* ── Global dictation progressive disclosure & L1 card controls ── */
 .gui-dictation-shortcut-preview {
 	display: inline-flex;
 	align-items: center;
@@ -201,8 +221,92 @@
 	flex-shrink: 0;
 }
 
-.gui-dictation-details {
-	border-top: 1px solid color-mix(in oklab, var(--border) 42%, transparent);
+.gui-voice-settings-page .gui-settings-group-card .gui-collapse-inner > .gui-settings-row-desc {
+	padding: 0 16px 10px;
+}
+
+.gui-voice-settings-page .gui-settings-group-card .gui-global-hud-preview-wrap {
+	position: relative;
+	margin-top: 0;
+	padding: 12px 16px 16px;
+	border-top: 0;
+}
+
+.gui-voice-settings-page .gui-settings-group-card .gui-global-hud-preview-wrap::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 16px;
+	right: 16px;
+	height: 1px;
+	background: var(--border);
+}
+
+.gui-voice-settings-page .gui-global-hud-preview-stage {
+	background: color-mix(in oklab, var(--color-background) 55%, var(--color-surface-raised));
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--border) 68%, transparent);
+}
+
+.gui-voice-settings-page .gui-dictation-shortcut {
+	min-height: 32px;
+	padding: 4px 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-background) 52%, var(--color-surface-raised));
+	transition:
+		border-color 140ms ease,
+		background-color 140ms ease,
+		box-shadow 140ms ease;
+}
+
+.gui-voice-settings-page .gui-dictation-shortcut:hover {
+	border-color: var(--border-strong);
+	background: color-mix(in oklab, var(--color-background) 42%, var(--color-surface-raised));
+}
+
+.gui-voice-settings-page .gui-dictation-shortcut:focus-visible {
+	outline: none;
+	border-color: var(--control-focus-border);
+	box-shadow: var(--control-focus-ring);
+}
+
+/* ── Cloud STT stacked rows & L1 solid bordered inputs ── */
+.gui-voice-settings-page .gui-settings-group-card .gui-collapse-inner > .gui-settings-row.gui-settings-row--stack {
+	padding: 12px 16px;
+	gap: 10px;
+}
+
+.gui-voice-settings-page .gui-settings-group-card .gui-input {
+	height: var(--control-height-field, 34px);
+	padding: 0 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-background) 52%, var(--color-surface-raised));
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+	box-shadow: inset 0 1px 2px oklch(0 0 0 / 4%);
+}
+
+.gui-voice-settings-page .gui-settings-group-card .gui-input:hover:not(:disabled) {
+	border-color: var(--border-strong);
+	background: color-mix(in oklab, var(--color-background) 42%, var(--color-surface-raised));
+}
+
+.gui-voice-settings-page .gui-settings-group-card .gui-input:focus-visible {
+	outline: none;
+	border-color: var(--control-focus-border);
+	background: var(--color-surface-raised);
+	box-shadow: var(--control-focus-ring);
+}
+
+.gui-voice-settings-page .gui-settings-group-card .gui-secret-input {
+	padding-right: 38px;
+}
+
+.gui-voice-settings-page .gui-secret-toggle:focus-visible,
+.gui-voice-settings-page .gui-preset-chip:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
 }
 
 /* Keep the Hero mic picker and permission error strictly inside the card on narrow screens. */
@@ -274,13 +378,15 @@
 @media (prefers-reduced-motion: reduce) {
 	.gui-voice-audition-btn,
 	.gui-voice-advanced__summary,
-	.gui-voice-advanced__chevron {
+	.gui-voice-advanced__chevron,
+	.gui-voice-settings-page .gui-dictation-shortcut {
 		transition: none;
 	}
 }
 
 html.gui-motion-off .gui-voice-audition-btn,
 html.gui-motion-off .gui-voice-advanced__summary,
-html.gui-motion-off .gui-voice-advanced__chevron {
+html.gui-motion-off .gui-voice-advanced__chevron,
+html.gui-motion-off .gui-voice-settings-page .gui-dictation-shortcut {
 	transition: none;
 }

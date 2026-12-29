@@ -691,7 +691,7 @@ export function VoiceSection({
 				/>
 			</div>
 
-			<HeightMorph morphKey={voiceTab}>
+			<HeightMorph className="gui-voice-tab-stage" morphKey={voiceTab}>
 				{voiceTab === "dictation" ? (
 					sttOn ? (
 						<>

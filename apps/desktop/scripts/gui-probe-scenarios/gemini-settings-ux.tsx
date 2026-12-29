@@ -267,7 +267,32 @@ const localVoiceValues: Record<string, unknown> = {
 	"stt.cloudFallbackLocal": true,
 };
 
-function makeVoiceRpc(values: Record<string, unknown>): RpcClient {
+const globalExpandedVoiceValues: Record<string, unknown> = {
+	...voiceValues,
+	"stt.provider": "local",
+	"stt.cloudFallbackLocal": true,
+	"dictation.globalEnabled": true,
+	"dictation.globalShortcut": "CommandOrControl+Alt+Space",
+	"dictation.globalTrigger": "toggle",
+};
+
+const HISTORY_ENTRIES = [
+	{
+		id: "hist-1",
+		ts: Date.now() - 2 * 24 * 60 * 60 * 1000,
+		rawText: "嗯但这个测试就很奇怪了",
+		finalText: "但这个测试就很奇怪了。",
+		modelKey: "sensevoice",
+		processingMs: 20,
+		audioSeconds: 4,
+		source: "composer",
+	},
+];
+
+function makeVoiceRpc(
+	values: Record<string, unknown>,
+	options?: { historyEntries?: typeof HISTORY_ENTRIES; historyDelayMs?: number },
+): RpcClient {
 	return {
 		request: async (method: string, params?: { keys?: string[] }) => {
 			if (method === "extensions.list") {
@@ -324,7 +349,10 @@ function makeVoiceRpc(values: Record<string, unknown>): RpcClient {
 					defaultKey: "kokoro",
 				};
 			}
-			if (method === "stt.historyList") return { entries: [] };
+			if (method === "stt.historyList") {
+				if (options?.historyDelayMs) await sleep(options.historyDelayMs);
+				return { entries: options?.historyEntries ?? [] };
+			}
 			return {};
 		},
 		addEventListener: () => () => {},
@@ -333,6 +361,36 @@ function makeVoiceRpc(values: Record<string, unknown>): RpcClient {
 
 const voiceRpc = makeVoiceRpc(voiceValues);
 const localVoiceRpc = makeVoiceRpc(localVoiceValues);
+const globalExpandedVoiceRpc = makeVoiceRpc(globalExpandedVoiceValues);
+const historyVoiceRpc = makeVoiceRpc(voiceValues, { historyEntries: HISTORY_ENTRIES, historyDelayMs: 60 });
+
+function checkCloudRowsInsetAndBorder(reveal: HTMLElement | null): {
+	cloudRowsInsetOk: boolean;
+	cloudInputsBordered: boolean;
+} {
+	if (!reveal) return { cloudRowsInsetOk: false, cloudInputsBordered: false };
+	const card = reveal.closest<HTMLElement>(".gui-settings-group-card");
+	if (!card) return { cloudRowsInsetOk: false, cloudInputsBordered: false };
+	const cardRect = card.getBoundingClientRect();
+	const rows = Array.from(reveal.querySelectorAll<HTMLElement>(".gui-collapse-inner > .gui-settings-row"));
+	const inputs = Array.from(reveal.querySelectorAll<HTMLInputElement>("input.gui-input"));
+	const cloudRowsInsetOk =
+		rows.length >= 4 &&
+		rows.every(row => {
+			const label = row.querySelector<HTMLElement>("div:first-child");
+			if (!label) return false;
+			return label.getBoundingClientRect().left - cardRect.left >= 14;
+		}) &&
+		inputs.length >= 3 &&
+		inputs.every(input => cardRect.right - input.getBoundingClientRect().right >= 14);
+	const cloudInputsBordered =
+		inputs.length >= 3 &&
+		inputs.every(input => {
+			const cs = getComputedStyle(input);
+			return parseFloat(cs.borderTopWidth) >= 1 && cs.borderTopColor !== "rgba(0, 0, 0, 0)";
+		});
+	return { cloudRowsInsetOk, cloudInputsBordered };
+}
 
 const MEDIA_FIXTURE = {
 	builtin: [
@@ -559,8 +617,9 @@ export default {
 		measure(body: ParentNode) {
 			const pageText = body.textContent ?? "";
 			const shellBox = readBox(body.querySelector<HTMLElement>(".gui-gemini-probe-shell"));
-			const cloudPanel = body.querySelector<HTMLElement>(".gui-cloud-stt-panel");
-			const cloudText = cloudPanel?.textContent ?? "";
+			const cloudReveal = body.querySelector<HTMLElement>(".gui-cloud-stt-reveal");
+			const cloudText = cloudReveal?.textContent ?? "";
+			const { cloudRowsInsetOk, cloudInputsBordered } = checkCloudRowsInsetAndBorder(cloudReveal);
 			const testBtn = Array.from(body.querySelectorAll<HTMLButtonElement>("button")).find(b =>
 				(b.textContent ?? "").includes("测试连接"),
 			);
@@ -589,6 +648,8 @@ export default {
 							cloudText.includes("模型与供应商") &&
 							cloudText.includes("custom_vocabulary") &&
 							!cloudText.includes("/audio/transcriptions"),
+						cloudRowsInsetOk,
+						cloudInputsBordered,
 						testButtonVisible: testBtnBox !== null && testBtnBox.w > 40 && testBtnBox.h >= 26,
 					},
 				},
@@ -602,7 +663,120 @@ export default {
 				compactHeight: true,
 				noReadAloudGuideProse: true,
 				geminiSttCopyAccurate: true,
+				cloudRowsInsetOk: true,
+				cloudInputsBordered: true,
 				testButtonVisible: true,
+			},
+		},
+	},
+
+	"voice-input-global-expanded": {
+		capture: ".gui-gemini-probe-shell",
+		async render(root: HTMLElement) {
+			setLocale("zh-CN");
+			await mount(
+				<Shell>
+					<VoiceSection rpc={globalExpandedVoiceRpc} sessionId={null} />
+				</Shell>,
+				root,
+			);
+			await sleep(450);
+		},
+		measure(body: ParentNode) {
+			const reveal = body.querySelector<HTMLElement>(".gui-dictation-reveal");
+			const card = reveal?.closest<HTMLElement>(".gui-settings-group-card") ?? null;
+			const cardRect = card?.getBoundingClientRect() ?? null;
+			const rows = reveal ? Array.from(reveal.querySelectorAll<HTMLElement>(".gui-collapse-inner > .gui-settings-row")) : [];
+			const previewWrap = reveal?.querySelector<HTMLElement>(".gui-global-hud-preview-wrap") ?? null;
+			const previewHead = reveal?.querySelector<HTMLElement>(".gui-global-hud-preview-head") ?? null;
+			const previewStage = reveal?.querySelector<HTMLElement>(".gui-global-hud-preview-stage") ?? null;
+			const globalRowsInsetOk =
+				cardRect !== null &&
+				rows.length >= 2 &&
+				rows.every(row => {
+					const label = row.querySelector<HTMLElement>("div:first-child");
+					return label !== null && label.getBoundingClientRect().left - cardRect.left >= 14;
+				}) &&
+				previewWrap !== null &&
+				previewHead !== null &&
+				previewHead.getBoundingClientRect().left - cardRect.left >= 14 &&
+				cardRect.right - previewHead.getBoundingClientRect().right >= 14;
+			const previewStageVisible = previewStage !== null && previewStage.getBoundingClientRect().height >= 60;
+			const isNarrow = window.innerWidth < 600;
+			return {
+				elements: {
+					check: {
+						box: readBox(body.querySelector<HTMLElement>(".gui-gemini-probe-shell")),
+						docOverflow: checkDocOverflow(),
+						segClipped: isNarrow ? false : checkSegClipped(body),
+						globalRowsInsetOk,
+						previewStageVisible,
+					},
+				},
+			};
+		},
+		expect: {
+			check: {
+				docOverflow: false,
+				segClipped: false,
+				globalRowsInsetOk: true,
+				previewStageVisible: true,
+			},
+		},
+	},
+
+	"voice-history-tab-switch": {
+		capture: ".gui-gemini-probe-shell",
+		async render(root: HTMLElement) {
+			setLocale("zh-CN");
+			await mount(
+				<Shell>
+					<VoiceSection rpc={historyVoiceRpc} sessionId={null} />
+				</Shell>,
+				root,
+			);
+			await sleep(250);
+			await clickText(root, '[role="radio"]', "听写历史");
+			await sleep(60);
+			const readGap = (): string => {
+				const subnav = root.querySelector<HTMLElement>(".gui-voice-subnav");
+				const card = root.querySelector<HTMLElement>(".gui-dictation-history-card");
+				if (!subnav || !card) return "";
+				return String(Math.round((card.getBoundingClientRect().top - subnav.getBoundingClientRect().bottom) * 10) / 10);
+			};
+			root.dataset.historyGapMid = readGap();
+			await sleep(460);
+			root.dataset.historyGapSettled = readGap();
+		},
+		measure(body: ParentNode) {
+			const shell = body.querySelector<HTMLElement>(".gui-gemini-probe-shell");
+			const rootEl = shell?.parentElement ?? null;
+			const gapMid = Number(rootEl?.dataset.historyGapMid ?? "NaN");
+			const gapSettled = Number(rootEl?.dataset.historyGapSettled ?? "NaN");
+			const gapJumpPx =
+				Number.isFinite(gapMid) && Number.isFinite(gapSettled) ? Math.abs(gapSettled - gapMid) : 999;
+			return {
+				elements: {
+					check: {
+						box: readBox(shell),
+						docOverflow: checkDocOverflow(),
+						segClipped: checkSegClipped(body),
+						gapMid,
+						gapSettled,
+						gapJumpPx,
+						hasHistoryItem: (body.textContent ?? "").includes("但这个测试就很奇怪了。"),
+					},
+				},
+			};
+		},
+		expect: {
+			check: {
+				docOverflow: false,
+				segClipped: false,
+				gapMid: { min: 10, max: 18 },
+				gapSettled: { min: 10, max: 18 },
+				gapJumpPx: { max: 1 },
+				hasHistoryItem: true,
 			},
 		},
 	},
