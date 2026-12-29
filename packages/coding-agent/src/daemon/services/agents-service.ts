@@ -11,7 +11,6 @@
  *   state, so mounting and stopping it leave nothing behind.
  */
 
-import * as fs from "node:fs";
 import {
 	cancelExternalSubagent,
 	getExternalSubagentInfo,
@@ -19,6 +18,7 @@ import {
 	sendExternalSubagentMessage,
 } from "../../local-agents/provider";
 import { USER_INTERRUPT_LABEL } from "../../session/messages";
+import { readTranscriptChunk } from "../../session/session-compression";
 import type { DaemonSessionHost } from "../session-host";
 import { isSubagentTranscriptOf, resolveSubagentTranscript, transcriptAgentId } from "../subagent-transcripts";
 import type { DaemonService } from "./types";
@@ -246,36 +246,8 @@ export class AgentsService implements DaemonService {
 			file = await resolveSubagentTranscript(parentFile, agentId);
 		}
 		if (!file) return { text: "", newSize: fromByte, error: "no transcript available" };
-		try {
-			const stat = await fs.promises.stat(file);
-			if (stat.size <= fromByte) return { text: "", newSize: stat.size };
-			const want = Math.min(stat.size - fromByte, 4 * 1024 * 1024);
-			const handle = await fs.promises.open(file, "r");
-			let bytesRead: number;
-			const buf = Buffer.allocUnsafe(want);
-			try {
-				({ bytesRead } = await handle.read(buf, 0, want, fromByte));
-			} finally {
-				await handle.close();
-			}
-			let slice = buf.subarray(0, bytesRead);
-			const reachedEof = fromByte + bytesRead >= stat.size;
-			if (!reachedEof) {
-				// Trim to the last complete JSONL line so no line or UTF-8 char is
-				// split mid-read.
-				const lastNewline = slice.lastIndexOf(0x0a);
-				if (lastNewline < 0) {
-					return {
-						text: "",
-						newSize: fromByte,
-						error: `transcript entry exceeds transcript fetch cap (${4 * 1024 * 1024} bytes)`,
-					};
-				}
-				slice = slice.subarray(0, lastNewline + 1);
-			}
-			return { text: slice.toString("utf-8"), newSize: reachedEof ? stat.size : fromByte + slice.byteLength };
-		} catch (err) {
-			return { text: "", newSize: fromByte, error: String(err) };
-		}
+		const chunk = await readTranscriptChunk(file, fromByte, 4 * 1024 * 1024);
+		if (!chunk.ok) return { text: "", newSize: chunk.newSize, error: chunk.error };
+		return { text: chunk.text, newSize: chunk.newSize };
 	}
 }

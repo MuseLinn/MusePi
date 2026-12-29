@@ -10809,7 +10809,7 @@ export class DaemonSessionHost {
 				ghostIds.push(id);
 				continue;
 			}
-			if (!fs.existsSync(row.sessionFile)) ghostIds.push(id);
+			if (!resolveExistingPhysicalPathSync(row.sessionFile)) ghostIds.push(id);
 		}
 		for (const id of ghostIds) {
 			merged.delete(id);

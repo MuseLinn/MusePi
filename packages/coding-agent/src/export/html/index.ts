@@ -3,6 +3,7 @@ import * as path from "node:path";
 import type { AgentState } from "@musepi/pi-agent-core";
 import { APP_NAME, isEnoent } from "@musepi/pi-utils";
 import { getResolvedThemeColors, getThemeExportColors } from "../../render/theme/theme";
+import { plainPathOf } from "../../session/session-compression";
 import type { SessionEntry, SessionHeader } from "../../session/session-entries";
 import { loadEntriesFromFile } from "../../session/session-loader";
 import { SessionManager } from "../../session/session-manager";
@@ -216,8 +217,9 @@ export function buildSessionData(sm: SessionManager, state?: AgentState): Sessio
  */
 export async function collectSubSessions(sessionFile: string): Promise<Record<string, SubSession>> {
 	const result: Record<string, SubSession> = {};
-	if (!sessionFile.endsWith(".jsonl")) return result;
-	await collectSubSessionsFromDir(sessionFile.slice(0, -6), null, result);
+	const plainSessionFile = plainPathOf(sessionFile);
+	if (!plainSessionFile.endsWith(".jsonl")) return result;
+	await collectSubSessionsFromDir(plainSessionFile.slice(0, -6), null, result);
 	return result;
 }
 
@@ -233,11 +235,16 @@ async function collectSubSessionsFromDir(
 		if (isEnoent(err)) return;
 		throw err;
 	}
+	const plainNames = new Set<string>();
 	for (const name of names) {
-		if (!name.endsWith(".jsonl") || name.includes(".bak")) continue;
-		const agentId = name.slice(0, -6);
+		if (name.includes(".bak")) continue;
+		if (!name.endsWith(".jsonl") && !name.endsWith(".jsonl.zst")) continue;
+		plainNames.add(plainPathOf(name));
+	}
+	for (const plainName of plainNames) {
+		const agentId = plainName.slice(0, -6);
 		const key = parentKey ? `${parentKey}/${agentId}` : agentId;
-		const fileEntries = await loadEntriesFromFile(path.join(dir, name));
+		const fileEntries = await loadEntriesFromFile(path.join(dir, plainName));
 		// Empty/corrupt files (no valid session header) load as [] — skip silently.
 		if (fileEntries.length > 0) {
 			const header = (fileEntries.find(e => e.type === "session") as SessionHeader | undefined) ?? null;
@@ -290,7 +297,8 @@ export async function exportSessionToHtml(
 
 	const palette = opts.palette ?? (opts.themeName ? "theme" : "web");
 	const html = await generateHtml(sessionData, palette, opts.themeNames, opts.themeName);
-	const outputPath = opts.outputPath || `${APP_NAME}-session-${path.basename(sessionFile, ".jsonl")}.html`;
+	const outputPath =
+		opts.outputPath || `${APP_NAME}-session-${path.basename(plainPathOf(sessionFile), ".jsonl")}.html`;
 
 	await Bun.write(outputPath, html);
 	return outputPath;
@@ -320,7 +328,7 @@ export async function exportFromFile(inputPath: string, options?: ExportOptions 
 
 	const palette = opts.palette ?? (opts.themeName ? "theme" : "web");
 	const html = await generateHtml(sessionData, palette, opts.themeNames, opts.themeName);
-	const outputPath = opts.outputPath || `${APP_NAME}-session-${path.basename(inputPath, ".jsonl")}.html`;
+	const outputPath = opts.outputPath || `${APP_NAME}-session-${path.basename(plainPathOf(inputPath), ".jsonl")}.html`;
 
 	await Bun.write(outputPath, html);
 	return outputPath;

@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { getAgentDir, isEnoent, logger } from "@musepi/pi-utils";
+import { resolveExistingPhysicalPathSync } from "./session-compression";
 
 const LEDGER_FILENAME = "imported-sessions.json";
 
@@ -83,7 +84,7 @@ export function importedRecord(
 		ledger[importLedgerKey(source, sourceId)];
 	if (!record) return null;
 	try {
-		if (!fs.existsSync(record.sessionFile)) return null;
+		if (!resolveExistingPhysicalPathSync(record.sessionFile)) return null;
 	} catch {
 		return null;
 	}

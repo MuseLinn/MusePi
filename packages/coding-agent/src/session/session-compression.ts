@@ -428,3 +428,87 @@ export async function unlinkCompressedSibling(plainPath: string): Promise<void> 
 		}
 	}
 }
+
+export type TranscriptChunkResult =
+	| { ok: true; text: string; newSize: number }
+	| { ok: false; reason: "entry_too_large" | "error"; error: string; newSize: number };
+
+/**
+ * Incrementally read complete UTF-8 JSONL lines starting at `fromByte` up to
+ * `maxBytes`, transparently resolving `.jsonl.zst` when the plain file has
+ * been cold-compressed.
+ */
+export async function readTranscriptChunk(
+	filePath: string,
+	fromByte: number,
+	maxBytes: number,
+): Promise<TranscriptChunkResult> {
+	try {
+		const physical = await resolveExistingPhysicalPath(filePath);
+		if (!physical) {
+			return {
+				ok: false,
+				reason: "error",
+				error: `ENOENT: no such file or directory, stat '${filePath}'`,
+				newSize: fromByte,
+			};
+		}
+		if (physical.compressed) {
+			const fullBuf = Buffer.from(await readMaybeCompressedBytes(physical.path));
+			const totalSize = fullBuf.byteLength;
+			if (totalSize <= fromByte) return { ok: true, text: "", newSize: totalSize };
+			const end = Math.min(totalSize, fromByte + maxBytes);
+			let slice = fullBuf.subarray(fromByte, end);
+			const reachedEof = end >= totalSize;
+			if (!reachedEof) {
+				const lastNewline = slice.lastIndexOf(0x0a);
+				if (lastNewline < 0) {
+					return {
+						ok: false,
+						reason: "entry_too_large",
+						error: `transcript entry exceeds transcript fetch cap (${maxBytes} bytes)`,
+						newSize: fromByte,
+					};
+				}
+				slice = slice.subarray(0, lastNewline + 1);
+			}
+			return {
+				ok: true,
+				text: slice.toString("utf-8"),
+				newSize: reachedEof ? totalSize : fromByte + slice.byteLength,
+			};
+		}
+		const stat = await fsp.stat(physical.path);
+		if (stat.size <= fromByte) return { ok: true, text: "", newSize: stat.size };
+		const want = Math.min(stat.size - fromByte, maxBytes);
+		const handle = await fsp.open(physical.path, "r");
+		let bytesRead: number;
+		const buf = Buffer.allocUnsafe(want);
+		try {
+			({ bytesRead } = await handle.read(buf, 0, want, fromByte));
+		} finally {
+			await handle.close();
+		}
+		let slice = buf.subarray(0, bytesRead);
+		const reachedEof = fromByte + bytesRead >= stat.size;
+		if (!reachedEof) {
+			const lastNewline = slice.lastIndexOf(0x0a);
+			if (lastNewline < 0) {
+				return {
+					ok: false,
+					reason: "entry_too_large",
+					error: `transcript entry exceeds transcript fetch cap (${maxBytes} bytes)`,
+					newSize: fromByte,
+				};
+			}
+			slice = slice.subarray(0, lastNewline + 1);
+		}
+		return {
+			ok: true,
+			text: slice.toString("utf-8"),
+			newSize: reachedEof ? stat.size : fromByte + slice.byteLength,
+		};
+	} catch (err) {
+		return { ok: false, reason: "error", error: String(err), newSize: fromByte };
+	}
+}

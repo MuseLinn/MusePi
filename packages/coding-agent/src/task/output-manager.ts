@@ -12,6 +12,7 @@
  */
 import * as fs from "node:fs/promises";
 import { ADVISOR_TRANSCRIPT_STEM } from "../advisor/transcript-recorder";
+import { plainPathOf } from "../session/session-compression";
 
 /**
  * Manages agent output ID allocation to ensure uniqueness.
@@ -61,9 +62,10 @@ export class AgentOutputManager {
 
 		const prefix = this.#parentPrefix ? `${this.#parentPrefix}.` : "";
 		for (const file of files) {
-			const extension = file.endsWith(".jsonl") ? ".jsonl" : file.endsWith(".md") ? ".md" : undefined;
+			const plainFile = plainPathOf(file);
+			const extension = plainFile.endsWith(".jsonl") ? ".jsonl" : plainFile.endsWith(".md") ? ".md" : undefined;
 			if (!extension) continue;
-			let rest = file.slice(0, -extension.length);
+			let rest = plainFile.slice(0, -extension.length);
 			if (prefix) {
 				if (!rest.startsWith(prefix)) continue;
 				rest = rest.slice(prefix.length);

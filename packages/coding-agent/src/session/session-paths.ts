@@ -10,6 +10,7 @@ import {
 	normalizePathForComparison,
 	resolveEquivalentPath,
 } from "@musepi/pi-utils";
+import { resolveExistingPhysicalPathSync } from "./session-compression";
 import type { SessionStorage } from "./session-storage";
 
 const migratedSessionRoots = new Set<string>();
@@ -345,7 +346,8 @@ export async function readTerminalBreadcrumbEntry(): Promise<TerminalBreadcrumb 
 		const sessionFile = lines[1];
 		const fresh = lines[2] === "fresh";
 
-		const stat = fs.statSync(sessionFile, { throwIfNoEntry: false });
+		const physical = resolveExistingPhysicalPathSync(sessionFile);
+		const stat = physical ? fs.statSync(physical.path, { throwIfNoEntry: false }) : undefined;
 		const exists = stat?.isFile() === true;
 		// A materialized target resumes normally; a missing target is honored only
 		// for a fresh `/new` boundary (never-written lazy session).

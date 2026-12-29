@@ -52,6 +52,7 @@ import {
 	UI_BLOCK_REPAIR_MESSAGE_TYPE,
 	USER_INTERRUPT_LABEL,
 } from "../session/messages";
+import { readTranscriptChunk } from "../session/session-compression";
 import type { SessionEntry as StoredSessionEntry } from "../session/session-entries";
 import { TASK_SUBAGENT_LIFECYCLE_CHANNEL, TASK_SUBAGENT_PROGRESS_CHANNEL } from "../task/types";
 import { parseConfiguredThinkingLevel } from "../thinking.js";
@@ -1429,37 +1430,17 @@ export class CollabHost {
 			reply("", fromByte, "no transcript available");
 			return;
 		}
-		try {
-			const stat = await fs.stat(file);
-			if (stat.size <= fromByte) {
-				reply("", stat.size);
+		const chunk = await readTranscriptChunk(file, fromByte, TRANSCRIPT_READ_CAP);
+		if (!chunk.ok) {
+			if (chunk.reason === "entry_too_large") {
+				reply("", chunk.newSize, TRANSCRIPT_ENTRY_TOO_LARGE_ERROR);
 				return;
 			}
-			const want = Math.min(stat.size - fromByte, TRANSCRIPT_READ_CAP);
-			const handle = await fs.open(file, "r");
-			let bytesRead: number;
-			const buf = Buffer.allocUnsafe(want);
-			try {
-				({ bytesRead } = await handle.read(buf, 0, want, fromByte));
-			} finally {
-				await handle.close();
-			}
-			let slice = buf.subarray(0, bytesRead);
-			const reachedEof = fromByte + bytesRead >= stat.size;
-			if (!reachedEof) {
-				// Trim to the last complete JSONL line so no line or UTF-8 char is split.
-				const lastNewline = slice.lastIndexOf(0x0a);
-				if (lastNewline < 0) {
-					reply("", fromByte, TRANSCRIPT_ENTRY_TOO_LARGE_ERROR);
-					return;
-				}
-				slice = slice.subarray(0, lastNewline + 1);
-			}
-			reply(slice.toString("utf-8"), reachedEof ? stat.size : fromByte + slice.byteLength);
-		} catch (err) {
-			logger.debug("collab transcript read failed", { agentId, error: String(err) });
-			reply("", fromByte, String(err));
+			logger.debug("collab transcript read failed", { agentId, error: chunk.error });
+			reply("", chunk.newSize, chunk.error);
+			return;
 		}
+		reply(chunk.text, chunk.newSize);
 	}
 
 	/** Read-only daemon RPCs forwarded through `workspace.invokeRpc`. */

@@ -4,6 +4,7 @@ import type { AssistantMessage } from "@musepi/pi-ai";
 import { ADVISOR_TRANSCRIPT_FILENAME, isAdvisorTranscriptName } from "../advisor/transcript-recorder";
 import { resolveExplicitModelRole } from "../config/model-resolver";
 import { assistantTurnProducedOutput } from "../session/messages";
+import { plainPathOf, resolveExistingPhysicalPath } from "../session/session-compression";
 import { EPHEMERAL_MODEL_CHANGE_ROLE } from "../session/session-entries";
 import { visitEntriesFromFileStream } from "../session/session-loader";
 import { loadBundledAgents } from "../task/agents";
@@ -236,11 +237,16 @@ async function readPersistedAgentHistory(
  * multi-megabyte historical transcript just to populate one roster row.
  */
 async function readPersistedAgentMetadata(sessionFile: string): Promise<PersistedAgentMetadata> {
-	const stat = fs.promises.stat(sessionFile).catch(() => undefined);
-	const artifactBase = sessionFile.slice(0, -".jsonl".length);
+	const stat = resolveExistingPhysicalPath(sessionFile)
+		.then(physical => (physical ? fs.promises.stat(physical.path) : undefined))
+		.catch(() => undefined);
+	const artifactBase = plainPathOf(sessionFile).slice(0, -".jsonl".length);
 	const outputPath = `${artifactBase}.md`;
 	const patchPath = `${artifactBase}.patch`;
-	const artifactFiles = Promise.all([Bun.file(outputPath).exists(), Bun.file(patchPath).exists()]);
+	const artifactFiles = Promise.all([
+		resolveExistingPhysicalPath(outputPath).catch(() => null),
+		Bun.file(patchPath).exists(),
+	]);
 	let createdAt: number | undefined;
 	let activity: string | undefined;
 	let history: AgentHistorySummary = {};
@@ -285,14 +291,14 @@ async function readPersistedAgentMetadata(sessionFile: string): Promise<Persiste
 		// A readable transcript is still useful even when its optional metadata
 		// prefix is malformed.
 	}
-	const [file, [hasOutput, hasPatch]] = await Promise.all([stat, artifactFiles]);
+	const [file, [resolvedOutput, hasPatch]] = await Promise.all([stat, artifactFiles]);
 	return {
 		activity,
 		createdAt: createdAt ?? file?.birthtimeMs,
 		lastActivity: file?.mtimeMs,
 		history: {
 			...history,
-			...(hasOutput ? { outputPath } : {}),
+			...(resolvedOutput ? { outputPath: resolvedOutput.path } : {}),
 			...(hasPatch ? { patchPath } : {}),
 		},
 	};
@@ -320,12 +326,13 @@ export async function registerPersistedSubagents(
 	sessionFile: string | null | undefined,
 	options: { shouldContinue?: () => boolean } = {},
 ): Promise<void> {
-	if (!sessionFile?.endsWith(".jsonl")) return;
+	const plainSessionFile = sessionFile ? plainPathOf(sessionFile) : undefined;
+	if (!plainSessionFile?.endsWith(".jsonl")) return;
 	const shouldContinue = options.shouldContinue ?? (() => true);
 	if (!shouldContinue()) return;
-	const vibeOwnedIds = await readPersistedVibeChildIds(sessionFile, shouldContinue);
+	const vibeOwnedIds = await readPersistedVibeChildIds(plainSessionFile, shouldContinue);
 	if (!shouldContinue()) return;
-	const root = sessionFile.slice(0, -6);
+	const root = plainSessionFile.slice(0, -6);
 	const transcripts: PersistedTranscript[] = [];
 	await registerPersistedSubagentsFromDir(registry, root, undefined, vibeOwnedIds, transcripts, shouldContinue);
 	if (!shouldContinue()) return;
@@ -360,25 +367,30 @@ async function registerPersistedSubagentsFromDir(
 		return;
 	}
 	if (!shouldContinue()) return;
-	let entriesSinceYield = 0;
+	const plainNames = new Set<string>();
 	for (const entry of entries) {
+		if (!entry.isFile() || entry.name.includes(".bak")) continue;
+		if (!entry.name.endsWith(".jsonl") && !entry.name.endsWith(".jsonl.zst")) continue;
+		plainNames.add(plainPathOf(entry.name));
+	}
+	let entriesSinceYield = 0;
+	for (const plainName of plainNames) {
 		if (!shouldContinue()) return;
 		if (++entriesSinceYield >= 16) {
 			entriesSinceYield = 0;
 			await Bun.sleep(0);
 		}
 		if (!shouldContinue()) return;
-		if (!entry.isFile() || !entry.name.endsWith(".jsonl") || entry.name.includes(".bak")) continue;
-		const sessionFile = path.join(dir, entry.name);
+		const sessionFile = path.join(dir, plainName);
 		// The advisor transcript is observability-only: register it as a non-peer
 		// `advisor` kind under its owning session so the Hub can show its read-only
 		// transcript, but it never joins agent-facing rosters and is not revivable.
-		if (isAdvisorTranscriptName(entry.name)) {
+		if (isAdvisorTranscriptName(plainName)) {
 			const owner = parentId ?? MAIN_AGENT_ID;
 			// `__advisor.jsonl` → the default advisor (no slug); `__advisor.<slug>.jsonl`
 			// → a named advisor, keyed and labeled by its slug.
 			const slug =
-				entry.name === ADVISOR_TRANSCRIPT_FILENAME ? "" : entry.name.slice("__advisor.".length, -".jsonl".length);
+				plainName === ADVISOR_TRANSCRIPT_FILENAME ? "" : plainName.slice("__advisor.".length, -".jsonl".length);
 			const advisorId = slug ? `${owner}/advisor:${slug}` : `${owner}/advisor`;
 			const displayName = slug ? `advisor:${slug}` : "advisor";
 			const existing = registry.get(advisorId);
@@ -412,7 +424,7 @@ async function registerPersistedSubagentsFromDir(
 			}
 			continue;
 		}
-		const id = entry.name.slice(0, -6);
+		const id = plainName.slice(0, -6);
 		if (vibeOwnedIds.has(id) && registry.get(id)?.sessionFile !== sessionFile) continue;
 		let tombstoned = false;
 		try {

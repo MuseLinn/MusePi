@@ -12,6 +12,7 @@ import {
 	restoreConfigRootForTest,
 } from "../../test/helpers/isolate-agent-dir";
 import { compressFileToZst } from "../session/session-compression";
+import { AgentsService } from "./services/agents-service";
 import type { DaemonSessionHost as DaemonHost } from "./session-host";
 
 // session-host freezes JOURNAL_DIR at import, so isolate the daemon dir before loading it.
@@ -118,5 +119,36 @@ describe("DaemonSessionHost.deleteSession artifact cleanup", () => {
 		expect(await exists(`${keepBase}.jsonl`)).toBe(true);
 		expect(await exists(keepBase)).toBe(true);
 		expect(await exists(path.join(keepBase, "0.bash.log"))).toBe(true);
+	});
+
+	it("knownSessions preserves compressed .jsonl.zst idle sessions and AgentsService.transcript reads compressed subagents", async () => {
+		const { host, agentDir, cwd } = await hostForTest();
+		const projectDir = path.join(getSessionsDir(agentDir), "test-proj");
+		await fs.promises.mkdir(projectDir, { recursive: true });
+
+		const parentId = "compressed-parent-1";
+		const parentBase = path.join(projectDir, `2026-01-05T00-00-00-000Z_${parentId}`);
+		await Bun.write(`${parentBase}.jsonl`, sessionJsonl(parentId, cwd, true));
+		await compressFileToZst(`${parentBase}.jsonl`, { minBytes: 64 });
+
+		await fs.promises.mkdir(parentBase, { recursive: true });
+		const subId = "compressed-sub-1";
+		const subFile = path.join(parentBase, `${subId}.jsonl`);
+		const subPayload = sessionJsonl(subId, cwd, true);
+		await Bun.write(subFile, subPayload);
+		await compressFileToZst(subFile, { minBytes: 64 });
+
+		const rows = await host.knownSessions();
+		expect(rows.some(row => row.sessionId === parentId)).toBe(true);
+
+		const agentsService = new AgentsService(host);
+		const transcript = await agentsService.transcript({
+			agentId: subId,
+			parentSessionId: parentId,
+			fromByte: 0,
+		});
+		expect(transcript.error).toBeUndefined();
+		expect(transcript.text).toBe(subPayload);
+		expect(transcript.newSize).toBe(Buffer.byteLength(subPayload));
 	});
 });

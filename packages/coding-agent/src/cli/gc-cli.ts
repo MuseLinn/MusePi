@@ -2318,6 +2318,9 @@ function headerFromPrefix(text: string): { id: string; cwd: string } | null {
 }
 
 async function readHeaderPrefix(filePath: string): Promise<string> {
+	if (isCompressedPath(filePath)) {
+		return (await readTextIfPresent(filePath)).slice(0, 8192);
+	}
 	const handle = await fs.open(filePath, "r");
 	try {
 		const buffer = Buffer.alloc(8192);
@@ -2369,7 +2372,7 @@ async function inspectTmpSessionDir(dir: string): Promise<TmpSessionInspection> 
 				continue;
 			}
 			inspection.bytes += stat.size;
-			if (!entry.name.endsWith(".jsonl")) continue;
+			if (!entry.name.endsWith(".jsonl") && !entry.name.endsWith(".jsonl.zst")) continue;
 			try {
 				const header = headerFromPrefix(await readHeaderPrefix(fullPath));
 				if (!header) {

@@ -8,7 +8,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { isEnoent } from "@musepi/pi-utils";
 import { AgentRegistry } from "../registry/agent-registry";
-import { plainPathOf } from "../session/session-compression";
+import { plainPathOf, resolveExistingPhysicalPath } from "../session/session-compression";
 
 const extraArtifactsDirs = new Set<string>();
 
@@ -124,10 +124,12 @@ export async function hasResolvableTranscript(agentId: string): Promise<boolean>
 	return false;
 }
 
-/** True when `file` exists and is a regular file; never throws. */
+/** True when `file` (plain or cold-compressed `.zst`) exists and is a regular file; never throws. */
 async function isReadableFile(file: string): Promise<boolean> {
 	try {
-		const stat = await fs.stat(file);
+		const physical = await resolveExistingPhysicalPath(file);
+		if (!physical) return false;
+		const stat = await fs.stat(physical.path);
 		return stat.isFile();
 	} catch {
 		return false;

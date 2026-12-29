@@ -4,6 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { runGcCommand } from "@musepi/pi-coding-agent/cli/gc-cli";
 import { getDefault } from "@musepi/pi-coding-agent/config/settings-schema";
+import { compressFileToZst } from "@musepi/pi-coding-agent/session/session-compression";
 import {
 	getArchivedTmpSessionsDir,
 	getBlobsDir,
@@ -290,5 +291,35 @@ describe("gc stale -tmp-* session cleanup", () => {
 		const swept = await runGcCommand({ flags: { agentDir, blobs: true, apply: true } });
 		expect(swept.blobs?.wouldDelete).toBe(0);
 		expect(await Bun.file(blob).exists()).toBe(true);
+	});
+
+	it("archives aged tmp session directories whose transcripts are compressed as .jsonl.zst", async () => {
+		const dir = await writeTmpSessionDir(
+			"-tmp-zst-session",
+			"tmp-zst-session",
+			path.join(configRoot, "missing-zst-project"),
+			10 * DAY_MS,
+			JSON.stringify({ type: "message", message: { role: "assistant", content: "pad ".repeat(200) } }),
+		);
+		const sessionFile = path.join(dir, "20260101_session.jsonl");
+		await compressFileToZst(sessionFile, { minBytes: 64 });
+		const oldTime = new Date(Date.now() - 10 * DAY_MS);
+		await fs.utimes(`${sessionFile}.zst`, oldTime, oldTime);
+		await fs.utimes(dir, oldTime, oldTime);
+
+		const result = await runGcCommand({
+			flags: { agentDir, tmpSessions: true, tmpSessionRetentionHours: 168, apply: true },
+		});
+		expect(result.tmpSessions).toMatchObject({
+			scanned: 1,
+			wouldArchive: 1,
+			archived: 1,
+			skippedUnsafe: 0,
+		});
+		expect(
+			await Bun.file(
+				path.join(getArchivedTmpSessionsDir(agentDir), "-tmp-zst-session", "20260101_session.jsonl.zst"),
+			).exists(),
+		).toBe(true);
 	});
 });
