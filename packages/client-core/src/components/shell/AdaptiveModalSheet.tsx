@@ -1,6 +1,7 @@
+import { useScrollShadow } from "@musepi/client-ui-primitives/client";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../../i18n/index.js";
 import { useBackLayer } from "../../lib/back-stack";
@@ -67,6 +68,8 @@ export function AdaptiveModalSheet({
 }: AdaptiveModalSheetProps): ReactNode {
 	const [stage, setStage] = useState<"hidden" | "open" | "closing">(open ? "open" : "hidden");
 	const dialogRef = useModalFocus<HTMLDivElement>(stage !== "hidden");
+	const bodyRef = useRef<HTMLDivElement | null>(null);
+	useScrollShadow(bodyRef);
 
 	useEffect(() => {
 		setStage(prev => (open ? "open" : prev === "open" ? "closing" : "hidden"));
@@ -151,7 +154,9 @@ export function AdaptiveModalSheet({
 					</div>
 				</div>
 				{subHeader && <div className="ams-subheader">{subHeader}</div>}
-				<div className="ams-body">{body ?? children}</div>
+				<div ref={bodyRef} className="ams-body">
+					{body ?? children}
+				</div>
 			</div>
 		</div>,
 		document.body,

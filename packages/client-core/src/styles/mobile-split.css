@@ -1541,10 +1541,26 @@
 .ams-body {
 	flex: 1 1 auto;
 	min-height: 0;
+	overflow-x: hidden;
 	overflow-y: auto;
 	overscroll-behavior-y: contain;
 	display: flex;
 	flex-direction: column;
+}
+
+.ams-body[data-top-scroll="true"] {
+	-webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
+	mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
+}
+
+.ams-body[data-bottom-scroll="true"] {
+	-webkit-mask-image: linear-gradient(to top, transparent 0, #000 20px);
+	mask-image: linear-gradient(to top, transparent 0, #000 20px);
+}
+
+.ams-body[data-top-scroll="true"][data-bottom-scroll="true"] {
+	-webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px calc(100% - 20px), transparent 100%);
+	mask-image: linear-gradient(to bottom, transparent 0, #000 18px calc(100% - 20px), transparent 100%);
 }
 
 .ams-body > .sh-wspanel,

@@ -16,6 +16,7 @@
  * `memory-file`, `note`) push over the hub with a `<` back button in the top bar.
  */
 
+import { useScrollShadow } from "@musepi/client-ui-primitives/client";
 import { Switch } from "@musepi/client-ui-primitives/src/client/Switch";
 import type { BotActivityItem, BotActivityKind, BotActivityListResult } from "@musepi/pi-wire";
 import {
@@ -443,6 +444,8 @@ export function BotManageSheet({
 	const velocity = useRef(0);
 	const lastSample = useRef<DragSample>({ pos: 0, t: 0 });
 	const sheetRef = useModalFocus<HTMLDivElement>(stage !== "hidden");
+	const bodyRef = useRef<HTMLDivElement | null>(null);
+	useScrollShadow(bodyRef);
 	const prefersReduced = usePrefersReducedMotion();
 
 	useEffect(() => {
@@ -905,7 +908,7 @@ export function BotManageSheet({
 					</>
 				) : null}
 
-				<div className="bm-hub-body bm-sheet-body">
+				<div ref={bodyRef} className="bm-hub-body bm-sheet-body">
 					{canBack ? (
 						<BotManagePages
 							bot={bot}

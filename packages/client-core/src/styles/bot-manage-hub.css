@@ -367,10 +367,26 @@
 .bm-hub-body {
 	flex: 1 1 auto;
 	min-height: 0;
+	overflow-x: hidden;
 	overflow-y: auto;
 	overscroll-behavior: contain;
 	-webkit-overflow-scrolling: touch;
 	padding: 4px 16px 24px;
+}
+
+.bm-hub-body[data-top-scroll="true"] {
+	-webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
+	mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
+}
+
+.bm-hub-body[data-bottom-scroll="true"] {
+	-webkit-mask-image: linear-gradient(to top, transparent 0, #000 20px);
+	mask-image: linear-gradient(to top, transparent 0, #000 20px);
+}
+
+.bm-hub-body[data-top-scroll="true"][data-bottom-scroll="true"] {
+	-webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px calc(100% - 20px), transparent 100%);
+	mask-image: linear-gradient(to bottom, transparent 0, #000 18px calc(100% - 20px), transparent 100%);
 }
 
 .bm-hub-panel {

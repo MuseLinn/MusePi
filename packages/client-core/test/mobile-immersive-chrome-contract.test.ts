@@ -150,3 +150,29 @@ describe("the bottom of the screen is content, not a reserved strip", () => {
 		expect(lastRule(".sh-composer")).toContain("linear-gradient");
 	});
 });
+
+describe("dark-mode scrim parity and zero-cost dissolve on split & sheet views", () => {
+	test("dark-mode header scrim matches the dark mobile ground", () => {
+		expect(MOBILE_CSS).toContain(':root[data-theme="dark"] .sh-has-tabbar .sh-header::before');
+		expect(MOBILE_CSS).toContain("color-mix(in oklab, var(--bg) 88%, #05080f 12%)");
+	});
+
+	test("wide Android tablets and foldables get zero-cost transcript edge dissolve", () => {
+		expect(MOBILE_CSS).toContain('.sh-app[data-surface="mobile"] .sh-transcript .tr-root[data-top-scroll="true"]');
+		expect(MOBILE_CSS).toContain('.sh-app[data-surface="mobile"] .sh-transcript .tr-root[data-bottom-scroll="true"]');
+		expect(MOBILE_CSS).toContain(
+			'.sh-app[data-surface="mobile"] .sh-transcript .tr-root[data-top-scroll="true"][data-bottom-scroll="true"]',
+		);
+	});
+
+	test("modal sheets dissolve scroll edges without adding backdrop-filter", () => {
+		const splitCss = fs.readFileSync(path.resolve(import.meta.dir, "../src/styles/mobile-split.css"), "utf8");
+		const hubCss = fs.readFileSync(path.resolve(import.meta.dir, "../src/styles/bot-manage-hub.css"), "utf8");
+		expect(splitCss).toContain('.ams-body[data-top-scroll="true"]');
+		expect(splitCss).toContain('.ams-body[data-bottom-scroll="true"]');
+		expect(splitCss).toContain('.ams-body[data-top-scroll="true"][data-bottom-scroll="true"]');
+		expect(hubCss).toContain('.bm-hub-body[data-top-scroll="true"]');
+		expect(hubCss).toContain('.bm-hub-body[data-bottom-scroll="true"]');
+		expect(hubCss).toContain('.bm-hub-body[data-top-scroll="true"][data-bottom-scroll="true"]');
+	});
+});

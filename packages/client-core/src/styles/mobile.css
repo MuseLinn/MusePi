@@ -338,6 +338,27 @@ html[data-harmony-native-header="1"] .sh-panel {
 	background: color-mix(in oklab, var(--bg) 88%, #05080f 12%);
 }
 
+/* Match the dark-mode mobile ground (`88% --bg / 12% #05080f`) so the top
+ * header scrim never paints a pale band in dark themes. */
+:root[data-theme="dark"] .sh-has-tabbar .sh-header::before {
+	--header-ground: color-mix(in oklab, var(--bg) 88%, #05080f 12%);
+}
+
+/* Zero-cost edge dissolve on wide Android tablets & foldables (> 640px):
+ * mirrors the phone transcript mask without adding any backdrop-filter. */
+.sh-app[data-surface="mobile"] .sh-transcript .tr-root[data-top-scroll="true"] {
+	-webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 20px);
+	mask-image: linear-gradient(to bottom, transparent 0, #000 20px);
+}
+.sh-app[data-surface="mobile"] .sh-transcript .tr-root[data-bottom-scroll="true"] {
+	-webkit-mask-image: linear-gradient(to top, transparent 0, #000 20px);
+	mask-image: linear-gradient(to top, transparent 0, #000 20px);
+}
+.sh-app[data-surface="mobile"] .sh-transcript .tr-root[data-top-scroll="true"][data-bottom-scroll="true"] {
+	-webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 20px calc(100% - 20px), transparent 100%);
+	mask-image: linear-gradient(to bottom, transparent 0, #000 20px calc(100% - 20px), transparent 100%);
+}
+
 /* `button.` matters: the pair/remote rows are an accordion, and the WRAPPER
    div carries the same class as the button inside it. */
 [data-surface="mobile"] .sh-connect-methods > button.sh-connect-method:not(.sh-connect-method--scan) {
