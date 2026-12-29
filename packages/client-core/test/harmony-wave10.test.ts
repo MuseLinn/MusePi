@@ -136,11 +136,11 @@ const localePure = loadLocalePure();
 const intentPure = loadIntentPure();
 
 describe("Wave-10 Stream 10A: Tab disappear-flash fix & same-tab feedback", () => {
-	test("side rail removes ReplaceSymbolEffect and uses BounceSymbolEffect + springMotion(0.28, 0.68)", () => {
+	test("side rail removes ReplaceSymbolEffect and uses BounceSymbolEffect + motionSpatialFast()", () => {
 		expect(INDEX).not.toContain("ReplaceSymbolEffect");
 		expect(INDEX).not.toContain("ReplaceEffectType.CROSS_FADE");
 		expect(INDEX).toContain("new BounceSymbolEffect(EffectScope.WHOLE, EffectDirection.UP)");
-		expect(INDEX).toContain("curves.springMotion(0.28, 0.68)");
+		expect(INDEX).toContain("motionSpatialFast()");
 	});
 
 	test("tapping already-active tab fires bounce trigger, spring micro-nudge, and tick haptic", () => {

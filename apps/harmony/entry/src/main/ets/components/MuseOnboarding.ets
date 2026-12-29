@@ -1,6 +1,7 @@
-import { curves, uiMaterial } from '@kit.ArkUI';
+import { uiMaterial } from '@kit.ArkUI';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { triggerHaptic } from '../common/haptics';
+import { motionSpatialDefault } from '../common/motion-tokens';
 import { inkOn } from '../common/contrast';
 import { scaledFontSize } from '../common/font-scale';
 
@@ -243,8 +244,7 @@ export struct MuseOnboarding {
 		this.cardOpacity = 0.2;
 		this.orbScale = 0.9;
 		this.getUIContext().animateTo({
-			duration: 420,
-			curve: curves.springMotion(0.32, 0.78),
+			curve: motionSpatialDefault(),
 		}, () => {
 			this.cardLift = 0;
 			this.cardOpacity = 1;
@@ -270,7 +270,7 @@ export struct MuseOnboarding {
 			return;
 		}
 		triggerHaptic('select');
-		this.getUIContext().animateTo({ duration: 220, curve: curves.springMotion(0.3, 0.76) }, () => {
+		this.getUIContext().animateTo({ curve: motionSpatialDefault() }, () => {
 			this.workMode = mode;
 		});
 	}
@@ -698,7 +698,7 @@ export struct MuseOnboarding {
 			.stateStyles({
 				pressed: { .scale({ x: 0.98, y: 0.98 }) },
 			})
-			.animation({ duration: 180, curve: curves.springMotion(0.32, 0.78) })
+			.animation({ curve: motionSpatialDefault() })
 			.onClick(() => this.selectMode('remote'))
 
 			// Work mode option 2: On-demand Local Linux Workbench.
@@ -751,7 +751,7 @@ export struct MuseOnboarding {
 			.stateStyles({
 				pressed: { .scale({ x: 0.98, y: 0.98 }) },
 			})
-			.animation({ duration: 180, curve: curves.springMotion(0.32, 0.78) })
+			.animation({ curve: motionSpatialDefault() })
 			.onClick(() => this.selectMode('local-workbench'))
 
 			// System Notifications Toggle Card.
@@ -968,7 +968,7 @@ export struct MuseOnboarding {
 			.index(this.currentSlide)
 			.loop(false)
 			.indicator(false)
-			.curve(curves.springMotion(0.32, 0.80))
+			.curve(motionSpatialDefault())
 			.layoutWeight(1)
 			.width('100%')
 			.onChange((index: number) => {
@@ -990,7 +990,7 @@ export struct MuseOnboarding {
 							.backgroundColor(this.currentSlide === idx
 								? this.accentHex
 								: (this.themeDark ? '#40FFFFFF' : '#28000000'))
-							.animation({ duration: 240, curve: curves.springMotion(0.32, 0.78) })
+							.animation({ curve: motionSpatialDefault() })
 							.onClick(() => this.goToSlide(idx))
 					}, (idx: number): string => `ob-dot-${idx}`)
 				}
@@ -1022,7 +1022,7 @@ export struct MuseOnboarding {
 							.opacity(0.92)
 						},
 					})
-					.animation({ duration: 180, curve: curves.springMotion(0.3, 0.75) })
+					.animation({ curve: motionSpatialDefault() })
 					.onClick(() => this.goToSlide(this.currentSlide + 1))
 				} else {
 					Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.EMPHASIZED }) {
@@ -1050,7 +1050,7 @@ export struct MuseOnboarding {
 							.opacity(0.92)
 						},
 					})
-					.animation({ duration: 180, curve: curves.springMotion(0.3, 0.75) })
+					.animation({ curve: motionSpatialDefault() })
 					.onClick(() => this.finishOnboarding())
 				}
 			}

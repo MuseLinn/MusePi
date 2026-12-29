@@ -7,7 +7,6 @@ import {
 	SegmentButtonV2ItemOptions,
 	SegmentButtonV2Items,
 	SymbolGlyphModifier,
-	curves,
 	display,
 	promptAction,
 	uiMaterial,
@@ -73,6 +72,7 @@ import { PairError, resolvePairCode } from '../common/pair-code';
 import { WebBridgeController } from '../common/web-bridge-controller';
 import { WindowState, windowState } from '../common/window-state';
 import { triggerHaptic } from '../common/haptics';
+import { motionSpatialDefault, motionSpatialFast, motionSpatialRelease, motionSpatialSlow } from '../common/motion-tokens';
 import { applyAppLanguage } from '../common/locale';
 import { MuseSpeechRecognizer, SpeechRecognizerSnapshot } from '../common/speech-engine';
 import { publishCardData } from '../form/EntryFormAbility';
@@ -1840,8 +1840,7 @@ struct Index {
 		}
 		this.onboardingHeroGeoId = 'muse_onboarding_hero';
 		this.getUIContext().animateTo({
-			duration: 360,
-			curve: curves.springMotion(0.32, 0.78),
+			curve: motionSpatialDefault(),
 			onFinish: () => {
 				this.onboardingHeroGeoId = '';
 			},
@@ -1864,8 +1863,7 @@ struct Index {
 		PrefsStore.set('onboardingDone', '1');
 		this.onboardingHeroGeoId = 'muse_onboarding_hero';
 		this.getUIContext().animateTo({
-			duration: 320,
-			curve: curves.springMotion(0.32, 0.78),
+			curve: motionSpatialDefault(),
 			onFinish: () => {
 				this.onboardingHeroGeoId = '';
 			},
@@ -1878,8 +1876,7 @@ struct Index {
 	private replayOnboarding(): void {
 		this.onboardingHeroGeoId = 'muse_onboarding_hero';
 		this.getUIContext().animateTo({
-			duration: 320,
-			curve: curves.springMotion(0.32, 0.78),
+			curve: motionSpatialDefault(),
 		}, () => {
 			this.settingsOpen = false;
 			this.onboardingOpen = true;
@@ -1891,13 +1888,13 @@ struct Index {
 	private triggerSameTabFeedback(index: number): void {
 		triggerHaptic('tick');
 		const gen = ++this.tabNudgeGen;
-		this.getUIContext().animateTo({ duration: 150, curve: curves.springMotion(0.28, 0.68) }, () => {
+		this.getUIContext().animateTo({ curve: motionSpatialFast() }, () => {
 			this.bumpTabEffect(index);
 			this.tabNudgeIndex = index;
 		});
 		setTimeout(() => {
 			if (gen === this.tabNudgeGen) {
-				this.getUIContext().animateTo({ duration: 220, curve: curves.springMotion(0.28, 0.68) }, () => {
+				this.getUIContext().animateTo({ curve: motionSpatialFast() }, () => {
 					this.tabNudgeIndex = -1;
 				});
 			}
@@ -3332,7 +3329,7 @@ struct Index {
 		.stateStyles({
 			pressed: { .scale({ x: 0.95, y: 0.95 }).opacity(0.86) },
 		})
-		.animation({ duration: 180, curve: curves.springMotion(0.32, 0.78) })
+		.animation({ curve: motionSpatialDefault() })
 		.bindMenu(this.deviceFilterMenu())
 	}
 
@@ -4137,7 +4134,7 @@ struct Index {
 					.stateStyles({
 						pressed: { .scale({ x: 0.97, y: 0.97 }).opacity(0.92) },
 					})
-					.animation({ duration: 200, curve: curves.springMotion(0.3, 0.72) })
+					.animation({ curve: motionSpatialFast() })
 					.onClick(() => {
 						triggerHaptic('select');
 						this.pushSessionAction(this.sessionLaneFilter === 'bot' ? 'createBot' : 'new', '');
@@ -4257,7 +4254,7 @@ struct Index {
 					color: this.gripShadowColor(),
 					offsetY: this.paneDragging ? 2 : 1,
 				})
-				.animation({ duration: 200, curve: curves.springMotion(0.28, 0.62) })
+				.animation({ curve: motionSpatialRelease() })
 		}
 		.width(PANE_HANDLE)
 		.height('100%')
@@ -4406,7 +4403,7 @@ struct Index {
 			.shadow({ radius: 40, color: '#59000000', offsetY: 12 })
 			.scale({ x: this.whatsNewOpen ? 1 : 0.94, y: this.whatsNewOpen ? 1 : 0.94 })
 			.opacity(this.whatsNewOpen ? 1 : 0)
-			.animation({ duration: 260, curve: curves.springMotion(0.32, 0.9) })
+			.animation({ curve: motionSpatialSlow() })
 		}
 		.width('100%')
 		.height('100%')
@@ -5372,7 +5369,7 @@ struct Index {
 					})
 					.accessibilityText(this.hIsBackToChat ? $r('app.string.header_back_chat') : $r('app.string.settings_back'))
 					.stateStyles({ pressed: { .scale({ x: 0.92, y: 0.92 }).opacity(0.75) } })
-					.animation({ duration: 180, curve: curves.springMotion(0.32, 0.8) })
+					.animation({ curve: motionSpatialDefault() })
 					.onClick(() => {
 						triggerHaptic('select');
 						this.headerIntent('back', '');
@@ -5419,7 +5416,7 @@ struct Index {
 				.padding({ left: this.hCanBack ? 4 : 2, right: 6 })
 				.alignItems(VerticalAlign.Center)
 				.stateStyles({ pressed: { .scale({ x: 0.97, y: 0.97 }).opacity(0.78) } })
-				.animation({ duration: 180, curve: curves.springMotion(0.32, 0.8) })
+				.animation({ curve: motionSpatialDefault() })
 				.onClick(() => {
 					if (this.hCanSwitch) {
 						triggerHaptic('select');
@@ -5429,7 +5426,7 @@ struct Index {
 			}
 			.translate({ x: this.hLeftDragX, y: this.hLeftDragY })
 			.scale(this.hLeftDragging ? { x: 1.03, y: 0.97 } : { x: 1, y: 1 })
-			.animation({ duration: 220, curve: curves.springMotion(0.28, 0.62) })
+			.animation({ curve: motionSpatialRelease() })
 			.gesture(
 				PanGesture({ distance: 6 })
 					.onActionStart(() => {
@@ -5483,7 +5480,7 @@ struct Index {
 				})
 				.accessibilityText($r('app.string.header_panels_menu'))
 				.stateStyles({ pressed: { .scale({ x: 0.92, y: 0.92 }).opacity(0.75) } })
-				.animation({ duration: 180, curve: curves.springMotion(0.32, 0.8) })
+				.animation({ curve: motionSpatialDefault() })
 				.bindMenu(this.headerPanelsMenu())
 				.onClick(() => {
 					this.hPanelTick++;
@@ -5527,7 +5524,7 @@ struct Index {
 				})
 				.accessibilityText($r('app.string.header_more_menu'))
 				.stateStyles({ pressed: { .scale({ x: 0.92, y: 0.92 }).opacity(0.75) } })
-				.animation({ duration: 180, curve: curves.springMotion(0.32, 0.8) })
+				.animation({ curve: motionSpatialDefault() })
 				.bindMenu(this.headerMoreMenu())
 				.onClick(() => {
 					triggerHaptic('select');
@@ -5535,7 +5532,7 @@ struct Index {
 			}
 			.translate({ x: this.hRightDragX, y: this.hRightDragY })
 			.scale(this.hRightDragging ? { x: 1.04, y: 0.97 } : { x: 1, y: 1 })
-			.animation({ duration: 220, curve: curves.springMotion(0.28, 0.62) })
+			.animation({ curve: motionSpatialRelease() })
 			.gesture(
 				PanGesture({ distance: 6 })
 					.onActionStart(() => {
@@ -5638,7 +5635,7 @@ struct Index {
 						.height(5)
 						.borderRadius(3)
 						.backgroundColor(this.activeAccentHex())
-						.animation({ duration: 240, curve: curves.springMotion(0.35, 0.85) })
+						.animation({ curve: motionSpatialSlow() })
 				}
 				.width('100%')
 
@@ -5655,10 +5652,10 @@ struct Index {
 						.margin({ right: 6, bottom: 6 })
 						.backgroundColor(this.cThinking === level ? this.activeAccentHex() : this.chipBg())
 						.stateStyles({ pressed: { .scale({ x: 0.94, y: 0.94 }) } })
-						.animation({ duration: 180, curve: curves.springMotion(0.3, 0.78) })
+						.animation({ curve: motionSpatialDefault() })
 						.onClick(() => {
 							triggerHaptic('select');
-							this.getUIContext().animateTo({ duration: 220, curve: curves.springMotion(0.32, 0.82) }, () => {
+							this.getUIContext().animateTo({ curve: motionSpatialDefault() }, () => {
 								this.cThinking = level;
 							});
 							this.composerIntent('thinking', level);
@@ -5730,7 +5727,7 @@ struct Index {
 							.borderRadius(14)
 							.backgroundColor(this.cModelId === option.id ? this.accentTint(this.window.themeDark ? 0.18 : 0.11) : Color.Transparent)
 							.stateStyles({ pressed: { .scale({ x: 0.98, y: 0.98 }).opacity(0.85) } })
-							.animation({ duration: 160, curve: curves.springMotion(0.32, 0.85) })
+							.animation({ curve: motionSpatialSlow() })
 							.onClick(() => {
 								triggerHaptic('select');
 								this.cModelId = option.id;
@@ -5779,7 +5776,7 @@ struct Index {
 				.systemMaterial(this.chromeGlassMaterial())
 				.accessibilityText($r('app.string.tab_chat'))
 				.onClick(() => {
-					this.getUIContext().animateTo({ duration: 220, curve: curves.springMotion(0.32, 0.8) }, () => {
+					this.getUIContext().animateTo({ curve: motionSpatialDefault() }, () => {
 						this.tabRowOpen = true;
 					});
 				})
@@ -5807,7 +5804,7 @@ struct Index {
 				.backgroundColor(this.apiLevel >= 26 ? Color.Transparent : this.sidebarSurfaceBg())
 				.systemMaterial(this.chromeGlassMaterial())
 				.onClick(() => {
-					this.getUIContext().animateTo({ duration: 220, curve: curves.springMotion(0.32, 0.8) }, () => {
+					this.getUIContext().animateTo({ curve: motionSpatialDefault() }, () => {
 						this.tabRowOpen = false;
 					});
 				})
@@ -5870,7 +5867,7 @@ struct Index {
 					.padding({ left: 9, right: 8 })
 					.backgroundColor(this.window.themeDark ? '#1AFFFFFF' : '#0B000000')
 					.stateStyles({ pressed: { .scale({ x: 0.96, y: 0.96 }).opacity(0.8) } })
-					.animation({ duration: 160, curve: curves.springMotion(0.32, 0.8) })
+					.animation({ curve: motionSpatialDefault() })
 					.onClick(() => {
 						triggerHaptic('select');
 						this.modelSearchQuery = '';
@@ -5920,7 +5917,7 @@ struct Index {
 					.backgroundColor(Color.Transparent)
 					.accessibilityText($r('app.string.composer_attach_a11y'))
 					.stateStyles({ pressed: { .scale({ x: 0.9, y: 0.9 }).opacity(0.75) } })
-					.animation({ duration: 160, curve: curves.springMotion(0.32, 0.8) })
+					.animation({ curve: motionSpatialDefault() })
 					.onClick(() => {
 						this.tapHaptic();
 						void this.presentAttachPicker();
@@ -5965,7 +5962,7 @@ struct Index {
 					.opacity((this.nativeVoiceActive || this.composerAsr.isCapabilityAvailable() || this.cVoice === 'idle' || this.cVoice === 'recording') ? 1 : 0.4)
 					.accessibilityText($r('app.string.composer_voice_a11y'))
 					.stateStyles({ pressed: { .scale({ x: 0.9, y: 0.9 }) } })
-					.animation({ duration: 200, curve: curves.springMotion(0.3, 0.72) })
+					.animation({ curve: motionSpatialFast() })
 					.onClick(() => {
 						this.tapHaptic();
 						void this.toggleComposerVoice();
@@ -5987,7 +5984,7 @@ struct Index {
 					.enabled(this.cStreaming ? true : this.cCanSend)
 					.opacity(this.cStreaming ? 1 : (this.cCanSend ? 1 : 0.36))
 					.stateStyles({ pressed: { .scale({ x: 0.88, y: 0.88 }) } })
-					.animation({ duration: 220, curve: curves.springMotion(0.28, 0.7) })
+					.animation({ curve: motionSpatialFast() })
 					.onClick(() => {
 						this.sendEffectTick++;
 						this.tapHaptic();
@@ -6018,7 +6015,7 @@ struct Index {
 		})
 		.translate({ y: this.composerDragY })
 		.scale(this.composerDragging ? { x: 1.015, y: 0.985 } : { x: 1, y: 1 })
-		.animation({ duration: 220, curve: curves.springMotion(0.28, 0.62) })
+		.animation({ curve: motionSpatialRelease() })
 		.gesture(
 			PanGesture({ direction: PanDirection.Vertical, distance: 10 })
 				.onActionStart(() => {
@@ -6195,8 +6192,7 @@ struct Index {
 		this.sheetKind = 'pair';
 		this.connectSheetGeoId = 'connect_sheet_pair';
 		this.getUIContext().animateTo({
-			duration: 280,
-			curve: curves.springMotion(0.32, 0.78),
+			curve: motionSpatialDefault(),
 			onFinish: () => {
 				this.connectSheetGeoId = '';
 			},
@@ -6226,8 +6222,7 @@ struct Index {
 		this.sheetKind = 'link';
 		this.connectSheetGeoId = 'connect_sheet_link';
 		this.getUIContext().animateTo({
-			duration: 280,
-			curve: curves.springMotion(0.32, 0.78),
+			curve: motionSpatialDefault(),
 			onFinish: () => {
 				this.connectSheetGeoId = '';
 			},
@@ -7149,7 +7144,7 @@ struct Index {
 							.opacity(0.9)
 						},
 					})
-					.animation({ duration: 200, curve: curves.springMotion(0.35, 0.9) })
+					.animation({ curve: motionSpatialSlow() })
 					.enabled(this.pairCode.trim().length === 6 && this.pairHost.trim() !== '' && !this.pairBusy)
 					.onClick(() => {
 						void this.submitPairSheet();
@@ -7187,7 +7182,7 @@ struct Index {
 							.opacity(0.9)
 						},
 					})
-					.animation({ duration: 200, curve: curves.springMotion(0.35, 0.9) })
+					.animation({ curve: motionSpatialSlow() })
 					.enabled(this.linkUrl.trim() !== '')
 					.onClick(() => {
 						void this.submitLinkSheet();
@@ -7345,7 +7340,7 @@ struct Index {
 									.opacity(0.9)
 								},
 							})
-							.animation({ duration: 200, curve: curves.springMotion(0.35, 0.9) })
+							.animation({ curve: motionSpatialSlow() })
 							.onClick(() => {
 								this.returnToConnect();
 							})
@@ -7878,7 +7873,7 @@ struct Index {
 							.opacity(0.9)
 						},
 					})
-					.animation({ duration: 200, curve: curves.springMotion(0.35, 0.9) })
+					.animation({ curve: motionSpatialSlow() })
 					.onClick(() => {
 						this.reconnectFromOverlay();
 					})
@@ -8280,7 +8275,7 @@ struct Index {
 					.opacity(0.92)
 				},
 			})
-			.animation({ duration: 190, curve: curves.springMotion(0.32, 0.78) })
+			.animation({ curve: motionSpatialDefault() })
 			.onClick(() => {
 				triggerHaptic('confirm');
 				this.openScanner();
@@ -8366,7 +8361,7 @@ struct Index {
 				.scale({ x: 0.96, y: 0.96 })
 			},
 		})
-		.animation({ duration: 180, curve: curves.springMotion(0.32, 0.78) })
+		.animation({ curve: motionSpatialDefault() })
 		.onClick(() => {
 			if (kind === 1) {
 				this.openPairSheet();
@@ -8607,7 +8602,7 @@ struct Index {
 	}
 
 	/** One rail destination: native vector `SymbolGlyph` with `BounceSymbolEffect`
-	 *  and `curves.springMotion(0.28, 0.68)` scale feedback so glyphs NEVER fade
+	 *  and `motionSpatialFast()` scale feedback so glyphs NEVER fade
 	 *  to invisible on switch and same-tab taps bounce crisply. */
 	@Builder
 	sideRailItem(idleSymbol: Resource, activeSymbol: Resource, label: Resource, index: number) {
@@ -8623,7 +8618,7 @@ struct Index {
 				.scale(this.tabNudgeIndex === index
 					? { x: 1.16, y: 1.16 }
 					: (this.activeTab === index ? { x: 1.08, y: 1.08 } : { x: 1.0, y: 1.0 }))
-				.animation({ curve: curves.springMotion(0.28, 0.68) })
+				.animation({ curve: motionSpatialFast() })
 			Text(label)
 				.fontSize(this.nativeFontSize(11))
 				.fontWeight(this.activeTab === index ? FontWeight.Bold : FontWeight.Medium)
@@ -8636,7 +8631,7 @@ struct Index {
 		.backgroundColor(this.activeTab === index
 			? this.accentTint(this.window.themeDark ? 0.22 : 0.16) : Color.Transparent)
 		.scale(this.tabNudgeIndex === index ? { x: 0.94, y: 0.94 } : { x: 1.0, y: 1.0 })
-		.animation({ curve: curves.springMotion(0.28, 0.68) })
+		.animation({ curve: motionSpatialFast() })
 		.alignItems(HorizontalAlign.Center)
 		.justifyContent(FlexAlign.Center)
 		.hoverEffect(HoverEffect.Highlight)
