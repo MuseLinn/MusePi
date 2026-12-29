@@ -92,7 +92,15 @@ describe("onboarding memory branch", () => {
 				onIdleEnqueue: () => {},
 			}),
 		);
-		expect(view.container.querySelectorAll("button[role='switch']")).toHaveLength(1);
+		const visibleSwitches = [...view.container.querySelectorAll("button[role='switch']")].filter(
+			el => el.closest('[aria-hidden="true"]') === null,
+		);
+		expect(visibleSwitches).toHaveLength(1);
+		const idle = view.switchFor("Tidy memory automatically", "settings.onboardingMemoryIdle");
+		const reveal = idle.closest(".gui-collapse");
+		expect(reveal === null).toBe(false);
+		expect(reveal?.getAttribute("aria-hidden")).toBe("true");
+		expect(reveal?.classList.contains("gui-collapse--open")).toBe(false);
 		view.unmount();
 	});
 

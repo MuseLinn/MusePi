@@ -86,10 +86,10 @@ describe("every color theme supplies its own accent", () => {
 		const ts = read(THEME_TS);
 		// Chromium serializes a var()-substituted oklch with empty comment
 		// tokens; chroma-js rejects it. Concrete inline values keep JS readers
-		// (pet palette, SketchPad, transition veil) parseable.
+		// (pet palette, SketchPad, boot cache) parseable.
 		expect(ts).toContain("function deriveThemeAccent(");
 		expect(ts).toContain('if (accent === "theme")');
-		expect(ts).toContain("function normalizeColorToken(");
+		expect(ts).toContain('!raw.includes("/*")');
 		expect(ts).toContain("applyUiTheme();");
 		const applyUi = rule(ts, "function applyUiTheme(): void {");
 		expect(applyUi === null, "theme flips must re-materialize the inline accent").toBe(false);

@@ -65,7 +65,15 @@ describe("appearance hero", () => {
 		const titles = [...scope.querySelectorAll(".gui-settings-section-title")].map(n => n.textContent);
 		expect(titles[0]).toBe(t("settings.theme"));
 		expect(titles).not.toContain(t("general.effectsPreview"));
-		expect(scope.querySelectorAll(".gui-effect-preview--session")).toHaveLength(1);
+		// The separate 效果预览 settings section is gone: only the hero session
+		// preview is visible on mount (the zero-height sticky overlay dock stays
+		// mounted hidden/inert until the hero scrolls out of view).
+		expect(scope.querySelectorAll(".gui-settings-section .gui-effect-preview--session")).toHaveLength(0);
+		expect(scope.querySelectorAll(".gui-appearance-hero .gui-effect-preview--session")).toHaveLength(1);
+		const visiblePreviews = [...scope.querySelectorAll(".gui-effect-preview--session")].filter(
+			el => el.closest('[aria-hidden="true"]') === null,
+		);
+		expect(visiblePreviews).toHaveLength(1);
 	});
 
 	it("shows the resting activity fold when leaving the welcome prompt scene", () => {

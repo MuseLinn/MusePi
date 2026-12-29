@@ -64,7 +64,7 @@ function makeRpc(options: { failCatalog?: { current: boolean }; catalogDelayMs?:
 		},
 		addEventListener: () => () => {},
 	} as unknown as RpcClient;
-	return { rpc, calls };
+	return { rpc, calls, options };
 }
 
 const snap = {
@@ -218,8 +218,8 @@ describe("agent tab open cost", () => {
 	});
 
 	it("seeds a re-mounted catalog from the cache instead of painting empty first", async () => {
-		const first = makeRpc();
-		const host = mountFirstFrame(first.rpc);
+		const hostRpc = makeRpc();
+		const host = mountFirstFrame(hostRpc.rpc);
 		await settle();
 		const card = host.querySelector<HTMLButtonElement>(".gui-agent-model-card")!;
 		await act(async () => {
@@ -230,10 +230,11 @@ describe("agent tab open cost", () => {
 		for (const root of roots) await act(async () => root.unmount());
 		roots.clear();
 
-		// A fresh mount (the panel folded and reopened, the tab re-created)
-		// paints rows from the cached snapshot before the re-read answers.
-		const second = makeRpc();
-		const reopened = mountFirstFrame(second.rpc);
+		// A fresh mount on the same host (the panel folded and reopened, the tab
+		// re-created) paints rows from the cached snapshot before the re-read answers.
+		hostRpc.calls.length = 0;
+		hostRpc.options.catalogDelayMs = 30;
+		const reopened = mountFirstFrame(hostRpc.rpc);
 		await settle();
 		await act(async () => {
 			reopened.querySelector<HTMLButtonElement>(".gui-agent-model-card")!.click();
@@ -241,17 +242,18 @@ describe("agent tab open cost", () => {
 		expect(reopened.querySelectorAll(".gui-model-opt").length).toBe(INITIAL_ROWS);
 		// The mount still re-reads — the cache is a seed, not a replacement.
 		await act(async () => {
-			await new Promise(resolve => setTimeout(resolve, 5));
+			await new Promise(resolve => setTimeout(resolve, 40));
 		});
-		expect(second.calls).toContain("models.list");
+		expect(hostRpc.calls).toContain("models.list");
 	});
 
 	// @guard: revert apps/desktop/src/components/ModelSelector.tsx:399 |
 	// @guard: test drops the seeded rows when the re-read fails
 	it("drops the seeded rows when the re-read fails instead of leaving them selectable", async () => {
-		// Warm the cache with a successful read.
-		const first = makeRpc();
-		const host = mountFirstFrame(first.rpc);
+		// Warm the cache with a successful read on this host.
+		const failing = { current: false };
+		const hostRpc = makeRpc({ failCatalog: failing });
+		const host = mountFirstFrame(hostRpc.rpc);
 		await settle();
 		await act(async () => {
 			host.querySelector<HTMLButtonElement>(".gui-agent-model-card")!.click();
@@ -261,19 +263,20 @@ describe("agent tab open cost", () => {
 		for (const root of roots) await act(async () => root.unmount());
 		roots.clear();
 
-		// Re-mount against a daemon that now rejects `models.list`. The seed
-		// paints first (that is the point of the cache), but the failure must
+		// Re-mount against the same host daemon that now rejects `models.list`. The
+		// seed paints first (that is the point of the cache), but the failure must
 		// clear it: a model the daemon no longer serves must not stay listed and
 		// selectable with no error state.
-		const failing = { current: true };
-		const second = makeRpc({ failCatalog: failing, catalogDelayMs: 30 });
-		const reopened = mountFirstFrame(second.rpc);
+		failing.current = true;
+		hostRpc.calls.length = 0;
+		hostRpc.options.catalogDelayMs = 30;
+		const reopened = mountFirstFrame(hostRpc.rpc);
 		await settle();
 		await act(async () => {
 			reopened.querySelector<HTMLButtonElement>(".gui-agent-model-card")!.click();
 			await new Promise(resolve => setTimeout(resolve, 5));
 		});
-		expect(second.calls).toContain("models.list");
+		expect(hostRpc.calls).toContain("models.list");
 		// The seed painted on the open frame (the cache doing its job)…
 		expect(reopened.querySelectorAll(".gui-model-opt").length).toBe(INITIAL_ROWS);
 		// …and the rejection cleared it.
@@ -289,8 +292,7 @@ describe("agent tab open cost", () => {
 		// seed on re-read and hide the leak.
 		for (const root of roots) await act(async () => root.unmount());
 		roots.clear();
-		const third = makeRpc({ failCatalog: failing, catalogDelayMs: 30 });
-		const again = mountFirstFrame(third.rpc);
+		const again = mountFirstFrame(hostRpc.rpc);
 		await settle();
 		// Open and read the frame BEFORE the (delayed) rejecting read settles. With
 		// the cache entry deleted there is no seed to paint; if the delete were
@@ -310,16 +312,18 @@ describe("agent tab open cost", () => {
 	it("evicts the least-recently-used catalog, not the one just used", async () => {
 		/** The map is bounded and nothing reports a closed session, so the
 		 *  eviction order IS the retention policy. Each probe opens the list
-		 *  against a SLOW read and reads the frame before it answers: what is
-		 *  on screen then is the seed, and nothing else. */
+		 *  against a SLOW read on the same host and reads the frame before it
+		 *  answers: what is on screen then is the seed, and nothing else. */
 		const SEED_ONLY = 400;
+		const hostRpc = makeRpc();
 		const seedRows = async (sessionId: string): Promise<number> => {
+			hostRpc.options.catalogDelayMs = SEED_ONLY;
 			const host = document.createElement("div");
 			document.body.appendChild(host);
 			const root = createRoot(host);
 			roots.add(root);
 			await act(async () => {
-				root.render(<ModelSelector rpc={makeRpc({ catalogDelayMs: SEED_ONLY }).rpc} sessionId={sessionId} />);
+				root.render(<ModelSelector rpc={hostRpc.rpc} sessionId={sessionId} />);
 				await new Promise(resolve => setTimeout(resolve, 5));
 			});
 			// One frame for the click's own commit, still far inside the delayed
@@ -338,12 +342,13 @@ describe("agent tab open cost", () => {
 		/** Write a key into the cache without waiting for a frame: a resolved
 		 *  read is enough, the seed is what a later mount reads. */
 		const warm = async (sessionId: string): Promise<void> => {
+			hostRpc.options.catalogDelayMs = 0;
 			const host = document.createElement("div");
 			document.body.appendChild(host);
 			const root = createRoot(host);
 			roots.add(root);
 			await act(async () => {
-				root.render(<ModelSelector rpc={makeRpc().rpc} sessionId={sessionId} />);
+				root.render(<ModelSelector rpc={hostRpc.rpc} sessionId={sessionId} />);
 				await new Promise(resolve => setTimeout(resolve, 5));
 			});
 			for (const candidate of roots) await act(async () => candidate.unmount());

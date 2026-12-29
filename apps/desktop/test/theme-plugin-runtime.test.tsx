@@ -1,6 +1,7 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
+	applySyncedThemePreference,
 	getBuiltinThemeProfile,
 	getPluginThemes,
 	resolveActivePluginTheme,
@@ -16,6 +17,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 afterEach(() => {
 	setPluginThemes([], []);
+	applySyncedThemePreference({
+		unifiedMode: false,
+		lightThemeId: "default",
+		darkThemeId: "default",
+		unifiedThemeId: "default",
+	});
 	setStrongContrast(false);
 	setWallpapersEnabled(true);
 	setWallpaperVeilMode("auto");
@@ -60,14 +67,23 @@ describe("theme plugin runtime integration", () => {
 
 	test("built-in themes provide distinct syntax palettes and ambient Home wallpaper markup", () => {
 		const defaultDark = getBuiltinThemeProfile("default", "dark");
+		const defaultAnimatedDark = getBuiltinThemeProfile("default-animated", "dark");
 		const catppuccinDark = getBuiltinThemeProfile("catppuccin", "dark");
 		expect(defaultDark.syntax.keyword).not.toBe(catppuccinDark.syntax.keyword);
-		expect(defaultDark.homeWallpaper?.dataUrl).toStartWith("data:image/svg+xml;base64,");
+		expect(defaultDark.homeWallpaper).toBeUndefined();
+		expect(defaultAnimatedDark.homeWallpaper?.dataUrl).toStartWith("data:image/svg+xml;base64,");
+		expect(catppuccinDark.homeWallpaper?.dataUrl).toStartWith("data:image/svg+xml;base64,");
 		const surface = resolveCodeThemeSurface("dark", "theme");
 		expect(surface.bg.length).toBeGreaterThan(0);
 		const palette = resolveCodeTokenPalette("dark", "theme");
 		expect(palette.keyword).toMatch(/^#[0-9a-f]{6}$/i);
 
+		const cleanHomeMarkup = renderToStaticMarkup(<ThemeWallpaperLayer surface="home" />);
+		expect(cleanHomeMarkup).toContain("gui-theme-wallpaper--home");
+		expect(cleanHomeMarkup).toContain("gui-theme-home-glow");
+		expect(cleanHomeMarkup).not.toContain("<img");
+
+		applySyncedThemePreference({ unifiedMode: true, unifiedThemeId: "default-animated" });
 		const homeMarkup = renderToStaticMarkup(<ThemeWallpaperLayer surface="home" />);
 		expect(homeMarkup).toContain("gui-theme-wallpaper--home");
 		expect(homeMarkup).toContain("gui-theme-home-glow");

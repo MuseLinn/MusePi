@@ -251,6 +251,8 @@ class PointerLightBus {
 			cancelAnimationFrame(this.#rafId);
 			this.#rafId = 0;
 		}
+		this.#pointerX = -9999;
+		this.#pointerY = -9999;
 		this.#resizeObserver?.disconnect();
 		this.#resizeObserver = null;
 		this.#activeTransitionTargets.clear();
@@ -394,8 +396,14 @@ class PointerLightBus {
 				continue;
 			}
 			if (forceRead || entry.dirty || !entry.rect) {
-				entry.rect = entry.element.getBoundingClientRect();
-				entry.dirty = false;
+				const measured = entry.element.getBoundingClientRect();
+				if (measured.width >= 2 && measured.height >= 2) {
+					entry.rect = measured;
+					entry.dirty = false;
+				} else {
+					entry.rect = null;
+					entry.dirty = true;
+				}
 			}
 		}
 

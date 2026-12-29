@@ -125,7 +125,7 @@
 	background: color-mix(in oklab, var(--color-surface-sunken) 55%, transparent);
 	transition: border-color 140ms ease, background 140ms ease;
 }
-.gui-model-menu-search:focus-within {
+.gui-model-menu-search:has(> .gui-model-menu-input:focus-visible) {
 	border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
 }
 
