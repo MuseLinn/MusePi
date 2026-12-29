@@ -93,9 +93,9 @@ export function SchemaTabSection({
 				const byPrefix = excludePrefixes
 					? filtered.filter(i => !excludePrefixes.some(p => i.key.startsWith(p)))
 					: filtered;
-				setSchema(byPrefix);
 				const vals = await rpc.request<Record<string, unknown>>("settings.get", { keys: byPrefix.map(i => i.key) });
 				if (alive) {
+					setSchema(byPrefix);
 					setValues(vals ?? {});
 					setError(null);
 				}

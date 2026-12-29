@@ -363,6 +363,14 @@ const voiceRpc = makeVoiceRpc(voiceValues);
 const localVoiceRpc = makeVoiceRpc(localVoiceValues);
 const globalExpandedVoiceRpc = makeVoiceRpc(globalExpandedVoiceValues);
 const historyVoiceRpc = makeVoiceRpc(voiceValues, { historyEntries: HISTORY_ENTRIES, historyDelayMs: 60 });
+const autoReadOffVoiceRpc = makeVoiceRpc(
+	{
+		...voiceValues,
+		"providers.tts": "auto",
+		"tts.autoRead": false,
+	},
+	{ historyEntries: HISTORY_ENTRIES, historyDelayMs: 40 },
+);
 
 function checkCloudRowsInsetAndBorder(reveal: HTMLElement | null): {
 	cloudRowsInsetOk: boolean;
@@ -777,6 +785,86 @@ export default {
 				gapSettled: { min: 10, max: 18 },
 				gapJumpPx: { max: 1 },
 				hasHistoryItem: true,
+			},
+		},
+	},
+
+	"voice-history-to-readaloud-switch": {
+		capture: ".gui-gemini-probe-shell",
+		async render(root: HTMLElement) {
+			setLocale("zh-CN");
+			await mount(
+				<Shell>
+					<VoiceSection rpc={autoReadOffVoiceRpc} sessionId={null} />
+				</Shell>,
+				root,
+			);
+			await sleep(250);
+			await clickText(root, '[role="radio"]', "听写历史");
+			await sleep(300);
+			await clickText(root, '[role="radio"]', "语音朗读");
+			const sample = (): { cardH: number; rowGap: number } | null => {
+				const card = root.querySelector<HTMLElement>(".gui-voice-readaloud-primary .gui-settings-group-card");
+				const providersRow = root.querySelector<HTMLElement>('[data-setting-key="providers.tts"]');
+				const autoReadRow = root.querySelector<HTMLElement>('[data-setting-key="tts.autoRead"]');
+				if (!card || !providersRow || !autoReadRow) return null;
+				return {
+					cardH: card.getBoundingClientRect().height,
+					rowGap: autoReadRow.getBoundingClientRect().top - providersRow.getBoundingClientRect().bottom,
+				};
+			};
+			let maxRowGap = -1;
+			let maxCardH = 0;
+			let settledCardH = 0;
+			const record = (isSettled = false): void => {
+				const s = sample();
+				if (!s) return;
+				if (s.rowGap > maxRowGap) maxRowGap = s.rowGap;
+				if (s.cardH > maxCardH) maxCardH = s.cardH;
+				if (isSettled) settledCardH = s.cardH;
+			};
+			await sleep(30);
+			record();
+			await sleep(50);
+			record();
+			await sleep(70);
+			record();
+			await sleep(350);
+			record(true);
+			root.dataset.raMaxRowGap = String(Math.round(maxRowGap * 10) / 10);
+			root.dataset.raMaxCardH = String(Math.round(maxCardH * 10) / 10);
+			root.dataset.raSettledCardH = String(Math.round(settledCardH * 10) / 10);
+		},
+		measure(body: ParentNode) {
+			const shell = body.querySelector<HTMLElement>(".gui-gemini-probe-shell");
+			const rootEl = shell?.parentElement ?? null;
+			const maxRowGap = Number(rootEl?.dataset.raMaxRowGap ?? "NaN");
+			const maxCardH = Number(rootEl?.dataset.raMaxCardH ?? "NaN");
+			const settledCardH = Number(rootEl?.dataset.raSettledCardH ?? "NaN");
+			const heightOvershootPx =
+				Number.isFinite(maxCardH) && Number.isFinite(settledCardH) && settledCardH > 0
+					? Math.max(0, Math.round((maxCardH - settledCardH) * 10) / 10)
+					: 999;
+			return {
+				elements: {
+					check: {
+						box: readBox(shell),
+						docOverflow: checkDocOverflow(),
+						segClipped: checkSegClipped(body),
+						maxRowGap,
+						maxCardH,
+						settledCardH,
+						heightOvershootPx,
+					},
+				},
+			};
+		},
+		expect: {
+			check: {
+				docOverflow: false,
+				segClipped: false,
+				maxRowGap: { max: 4 },
+				heightOvershootPx: { max: 4 },
 			},
 		},
 	},

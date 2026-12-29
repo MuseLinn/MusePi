@@ -1,5 +1,5 @@
 import { motionDisabled } from "@musepi/client-core";
-import { useEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 
 const EXPAND_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
 const COLLAPSE_EASING = "cubic-bezier(0.4, 0, 0.2, 1)";
@@ -30,12 +30,24 @@ function collapseDuration(open: boolean, delta: number, fullHeight: number): num
  */
 export function useCollapse(open: boolean): (el: HTMLDivElement | null) => void {
 	const innerRef = useRef<HTMLDivElement | null>(null);
+	const initializedRef = useRef(false);
 
-	useEffect(() => {
+	useLayoutEffect(() => {
 		const inner = innerRef.current;
 		if (!inner) return;
 
 		if (motionDisabled()) {
+			initializedRef.current = true;
+			inner.style.transition = "none";
+			inner.style.height = open ? "auto" : "0px";
+			inner.style.overflow = "";
+			return;
+		}
+
+		// Snap initial mount synchronously before paint and before parent
+		// HeightMorph measures target height; only animate real subsequent toggles.
+		if (!initializedRef.current) {
+			initializedRef.current = true;
 			inner.style.transition = "none";
 			inner.style.height = open ? "auto" : "0px";
 			inner.style.overflow = "";
@@ -101,7 +113,10 @@ export function useCollapse(open: boolean): (el: HTMLDivElement | null) => void 
 		};
 	}, [open]);
 
-	return (el: HTMLDivElement | null): void => {
-		innerRef.current = el;
-	};
+	return useCallback((el: HTMLDivElement | null): void => {
+		if (innerRef.current !== el) {
+			innerRef.current = el;
+			if (el === null) initializedRef.current = false;
+		}
+	}, []);
 }

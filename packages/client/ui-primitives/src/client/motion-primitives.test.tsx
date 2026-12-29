@@ -3,6 +3,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { IconSwap } from "./IconSwap";
+import { Reveal } from "./Reveal";
 import { SlidingIndicator } from "./SlidingIndicator";
 import { useFlipList } from "./use-flip-list";
 
@@ -190,6 +191,102 @@ describe("ui-primitives motion kit", () => {
 			expect(second?.style.transition).toContain("transform 200ms");
 		} finally {
 			Element.prototype.getBoundingClientRect = orig;
+		}
+	});
+
+	it("Reveal initial mount with open=false snaps immediately to 0px without transition", () => {
+		container = document.createElement("div");
+		document.body.appendChild(container);
+		root = createRoot(container);
+
+		const origRect = Element.prototype.getBoundingClientRect;
+		const origScrollH = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight");
+		Element.prototype.getBoundingClientRect = function () {
+			if (this.classList.contains("gui-collapse-inner")) {
+				const h = (this as HTMLElement).style.height === "0px" ? 0 : 80;
+				return new DOMRect(0, 0, 200, h);
+			}
+			return new DOMRect(0, 0, 200, 80);
+		};
+		Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+			configurable: true,
+			get() {
+				return this.classList?.contains("gui-collapse-inner") ? 80 : 0;
+			},
+		});
+
+		try {
+			act(() => {
+				root!.render(
+					<Reveal open={false}>
+						<div>Hidden content</div>
+					</Reveal>,
+				);
+			});
+			const inner = container.querySelector<HTMLElement>(".gui-collapse-inner");
+			expect(inner?.style.height).toBe("0px");
+			expect(inner?.style.transition).toBe("none");
+		} finally {
+			Element.prototype.getBoundingClientRect = origRect;
+			if (origScrollH) Object.defineProperty(HTMLElement.prototype, "scrollHeight", origScrollH);
+		}
+	});
+
+	it("Reveal animates height smoothly on subsequent open/close toggles after mount", () => {
+		container = document.createElement("div");
+		document.body.appendChild(container);
+		root = createRoot(container);
+
+		const origRect = Element.prototype.getBoundingClientRect;
+		const origScrollH = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight");
+		Element.prototype.getBoundingClientRect = function () {
+			if (this.classList.contains("gui-collapse-inner")) {
+				const h = (this as HTMLElement).style.height === "0px" ? 0 : 80;
+				return new DOMRect(0, 0, 200, h);
+			}
+			return new DOMRect(0, 0, 200, 80);
+		};
+		Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+			configurable: true,
+			get() {
+				return this.classList?.contains("gui-collapse-inner") ? 80 : 0;
+			},
+		});
+
+		try {
+			act(() => {
+				root!.render(
+					<Reveal open={false}>
+						<div>Toggle content</div>
+					</Reveal>,
+				);
+			});
+			const inner = container.querySelector<HTMLElement>(".gui-collapse-inner");
+			expect(inner?.style.height).toBe("0px");
+			expect(inner?.style.transition).toBe("none");
+
+			act(() => {
+				root!.render(
+					<Reveal open={true}>
+						<div>Toggle content</div>
+					</Reveal>,
+				);
+			});
+			expect(inner?.style.transition).toContain("height ");
+			expect(inner?.style.height).toBe("80px");
+
+			act(() => {
+				root!.render(
+					<Reveal open={false}>
+						<div>Toggle content</div>
+					</Reveal>,
+				);
+			});
+			expect(inner?.style.transition).toContain("height ");
+			expect(inner?.style.height).toBe("0px");
+		} finally {
+			Element.prototype.getBoundingClientRect = origRect;
+			if (origScrollH) Object.defineProperty(HTMLElement.prototype, "scrollHeight", origScrollH);
 		}
 	});
 });
