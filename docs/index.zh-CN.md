@@ -19,11 +19,20 @@ lang: zh-CN
 
 ## 一键安装
 
+推荐（npm 优先，需要 Bun 1.5.0 或更新版本；`musepi update` 同样优先走 npm）：
+
+```sh
+npm install -g @musepi/pi-coding-agent
+# 或：bun install -g @musepi/pi-coding-agent
+```
+
+安装脚本（npm 优先，不可用或不支持时回退至 GitHub 预编译二进制）：
+
 ```sh
 curl -fsSL https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.sh | sh
 ```
 
-安装脚本默认下载预编译二进制（`musepi-<os>-<arch>` + `SHA256SUMS.txt`，来自 GitHub Release）。发布里缺了其中任一文件时，脚本会停下并指出仍带这份终端包的版本，或改用 `--source`。`--source` 从源码克隆构建；`--ref <tag>` 固定版本。
+可用 `--npm` 强制走 npm、`--binary` 强制下载 GitHub 独立二进制（`musepi-<os>-<arch>` + `SHA256SUMS.txt`）、`--source` 从源码克隆构建，或 `--ref <tag>` 固定版本。
 
 
 ## GUI 与桌面

@@ -43,7 +43,17 @@ Download version-matched desktop installers and Android packages from the [relea
 - **Desktop:** macOS `.dmg`, Windows per-user `setup.exe`, Linux `.AppImage` / `.deb`. An AppImage needs `libfuse.so.2` (FUSE 2) to mount. On a system with only FUSE 3, run `APPIMAGE_EXTRACT_AND_RUN=1 ./MusePi-*.AppImage`, or install the `.deb`.
 - **Android:** install the arm64 APK from the `mobile-v*` release and pair with a host on the local network.
 - **HarmonyOS:** the NEXT WebView shell in `apps/harmony` builds with DevEco Studio; no prebuilt package is published yet.
-- **Terminal:** install `musepi` with a script or from source.
+- **Terminal:** install and update `musepi` via npm first (requires Bun 1.5.0 or newer on `PATH`), or use the npm-first installer script with standalone GitHub binary fallback.
+
+```sh
+npm install -g @musepi/pi-coding-agent
+# or with Bun
+bun install -g @musepi/pi-coding-agent
+```
+
+`musepi update` also prioritizes npm for stable releases (override the registry with `PI_NPM_REGISTRY`). Install the first publishable host plugin with `musepi plugin install musepi-memory-musemem`. Pre-releases and beta channel builds never go to npm, and a publish run skips every version already on the registry.
+
+Auto-installer (npm-first, falls back to the prebuilt GitHub binary when npm is unavailable or unsupported):
 
 macOS, Linux, and WSL:
 
@@ -66,13 +76,9 @@ bun run setup
 bun run musepi
 ```
 
-The `sh` installer accepts `--ref <tag|commit|branch>` to select a release or checkout and `--source` to build instead of downloading the prebuilt binary. The PowerShell installer runs through `irm | iex`, which passes no arguments: set `$env:PI_REF` to select a version and `$env:PI_SOURCE=1` to build from source before running it.
+The `sh` installer accepts `--npm` (require npm without binary fallback), `--binary` (force the standalone GitHub binary), `--ref <tag|commit|branch>`, and `--source`. The PowerShell installer runs through `irm | iex`, which passes no arguments: set `$env:PI_NPM=1`, `$env:PI_BINARY=1`, `$env:PI_REF`, `$env:PI_SOURCE=1`, or `$env:PI_NPM_REGISTRY` before running it.
 
-Prebuilt binaries carry their own runtime; only a from-source install needs Bun 1.5.0 or newer.
-
-### npm packages
-
-Stable releases also publish the public workspace packages to npm. Install the CLI with `npm install -g @musepi/pi-coding-agent` (`musepi` runs through the Bun on your `PATH`, 1.5.0 or newer), and install the first publishable host plugin with `musepi plugin install musepi-memory-musemem`. Pre-releases and beta channel builds never go to npm, and a publish run skips every version already on the registry.
+Prebuilt standalone binaries carry their own runtime; npm and from-source installs need Bun 1.5.0 or newer.
 
 ### GitHub `@musepi` Runner & local worktree handoff
 
@@ -174,7 +180,7 @@ Do not edit `packages/catalog/src/models.json` directly; update its generator an
 
 ## Packaging and releases
 
-`ci.yml` publishes standalone terminal binaries and `SHA256SUMS.txt` after its release gate. `gui-release.yml` builds desktop artifacts and the Android package for version tags, including OTA manifests. `mobile-release.yml` builds the Android APK for `mobile-v*` tags into its own release. When a version tag points to a commit already on `main` but the original main-push run did not publish terminal assets, `tui-release-recover.yml` waits for the in-flight CI run to settle and then adds them without replacing the release notes. A run that publishes a release always runs every change surface, whatever the pushed diff contained. Moving a release tag onto an already-pushed commit goes through `bun scripts/release.ts tag <tag> [<sha>]`, which refuses unless that commit's main-push CI run passed. `release-reconcile.yml` checks the latest published release against its assets, update manifest, notes, changelog section and website version weekly, and re-dispatches the TUI upload when that is the only gap. macOS distribution requires the signing and notarization process in [`docs/macos-signing-notarization.md`](docs/macos-signing-notarization.md).
+`ci.yml` publishes standalone terminal binaries and `SHA256SUMS.txt` after its release gate. `gui-release.yml` builds desktop artifacts and the Android package for version tags, including OTA manifests. `npm-publish.yml` publishes stable workspace packages (including cross-family dependencies such as `@musepi/pi-tui`) to npm and verifies registry availability after publish. `mobile-release.yml` builds the Android APK for `mobile-v*` tags into its own release. When a version tag points to a commit already on `main` but the original main-push run did not publish terminal assets, `tui-release-recover.yml` waits for the in-flight CI run to settle and then adds them without replacing the release notes. A run that publishes a release always runs every change surface, whatever the pushed diff contained. Moving a release tag onto an already-pushed commit goes through `bun scripts/release.ts tag <tag> [<sha>]`, which refuses unless that commit's main-push CI run passed. `release-reconcile.yml` checks the latest published release against its assets, update manifest, notes, changelog section and website version weekly, and re-dispatches the TUI upload when that is the only gap. macOS distribution requires the signing and notarization process in [`docs/macos-signing-notarization.md`](docs/macos-signing-notarization.md).
 
 The Windows installer collects language and install options in its WebView2 wizard, checks for a running MusePi client, and then shows the real NSIS extraction progress and completion page. It does not hide a background installation behind simulated progress.
 

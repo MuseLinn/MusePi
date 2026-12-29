@@ -54,6 +54,7 @@
     "dl.aria": "选择平台",
     "inst.dl": "下载桌面端",
     "inst.get": "下载",
+    "inst.npm": "npm ↗",
     "strip.providers": "60+ 模型 · 直连官网/本地",
 
     "fact.1.t": "完全开源",
@@ -184,6 +185,7 @@
     "dl.aria": "Choose platform",
     "inst.dl": "Download app",
     "inst.get": "Download",
+    "inst.npm": "npm ↗",
     "strip.providers": "60+ models · direct API or local",
 
     "fact.1.t": "Open source",

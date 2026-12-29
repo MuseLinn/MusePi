@@ -21,11 +21,20 @@ are not a description of how anything currently works.
 
 ## Install (one command)
 
+Recommended (npm-first, requires Bun 1.5.0 or newer; `musepi update` also prioritizes npm):
+
+```sh
+npm install -g @musepi/pi-coding-agent
+# or: bun install -g @musepi/pi-coding-agent
+```
+
+Installer script (npm-first, falls back to the prebuilt GitHub release binary):
+
 ```sh
 curl -fsSL https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.sh | sh
 ```
 
-Installer defaults to the prebuilt release binary (`musepi-<os>-<arch>` + `SHA256SUMS.txt` on the GitHub release). A release missing either file stops and names a release that still has them, or `--source`. `--source` builds from a clone; `--ref <tag>` pins a version.
+Use `--npm` to require npm, `--binary` to force the standalone GitHub binary (`musepi-<os>-<arch>` + `SHA256SUMS.txt`), `--source` to build from a clone, or `--ref <tag>` to pin a version.
 
 ## GUI & Desktop
 

@@ -754,19 +754,19 @@
     mac: {
       zh: ["下载 macOS 桌面版", "Apple Silicon · .dmg"],
       en: ["Download for macOS", "Apple Silicon · .dmg"],
-      cmd: "curl -fsSL https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.sh | sh",
+      cmd: "npm install -g @musepi/pi-coding-agent",
       assetKey: "mac-arm64",
     },
     win: {
       zh: ["下载 Windows 安装包", "x64 · .exe（支持 ARM64）"],
       en: ["Download for Windows", "x64 · .exe (ARM64 available)"],
-      cmd: "irm https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.ps1 | iex",
+      cmd: "npm install -g @musepi/pi-coding-agent",
       assetKey: "win-x64",
     },
     linux: {
       zh: ["下载 Linux 桌面版", "x64 · .AppImage"],
       en: ["Download for Linux", "x64 · .AppImage"],
-      cmd: "curl -fsSL https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.sh | sh",
+      cmd: "npm install -g @musepi/pi-coding-agent",
       assetKey: "linux-appimage",
     },
     android: {
@@ -776,10 +776,10 @@
       assetKey: "android",
     },
     cli: {
-      zh: ["终端 TUI / CLI", "npm 全局安装 · 免桌面依赖"],
-      en: ["Terminal TUI / CLI", "Global npm install"],
+      zh: ["终端 TUI / CLI", "npm 全局安装 · 需要 Bun ≥ 1.5"],
+      en: ["Terminal TUI / CLI", "Global npm install · requires Bun ≥ 1.5"],
       cmd: "npm install -g @musepi/pi-coding-agent",
-      assetKey: "mac-arm64",
+      assetKey: "npm",
     },
   };
   var ASSET_MATCHERS = {
@@ -794,6 +794,7 @@
   var instDesc = document.getElementById("install-dl-desc");
   var instCmd = document.getElementById("install-cmd");
   var dlMain = document.getElementById("dl-main");
+  var dlMainLabel = document.getElementById("dl-main-label");
 
   function positionOsThumb(tab) {
     if (!osThumb || !tab) return;
@@ -802,6 +803,9 @@
   }
 
   function resolveAssetUrl(osKey) {
+    if (osKey === "cli") {
+      return "https://www.npmjs.com/package/@musepi/pi-coding-agent";
+    }
     var fallback = "https://github.com/MuseLinn/MusePi/releases/latest";
     if (!latestStats) return fallback;
     if (osKey === "android") {
@@ -831,6 +835,9 @@
         : cfg.cmd;
     }
     if (dlMain) dlMain.href = resolveAssetUrl(key);
+    if (dlMainLabel) {
+      dlMainLabel.textContent = key === "cli" ? t("inst.npm", "npm ↗") : t("inst.get", "下载");
+    }
     var activeTab = null;
     osTabs.forEach(function (btn) {
       var on = btn.getAttribute("data-os") === key;

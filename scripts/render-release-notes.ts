@@ -672,6 +672,9 @@ export function buildDownloadTable(
 	];
 	const androidRow = `| Android | ${androidLink(`MusePi-${version}-android-arm64.apk`)} (signed release APK) |`;
 	const harmonyRow = `| HarmonyOS (Phone / Tablet / 2in1) | ${harmonyLink(`MusePi-${version}-harmony-universal-unsigned.hap`)} (unsigned universal HAP — developer self-sign sideload via \`deploy-harmony.mjs\`; AppGallery invite-test available) |`;
+	const tuiNpmRow = !version.includes("-")
+		? `| Terminal (TUI / CLI · npm) | \`npm install -g @musepi/pi-coding-agent@${version}\` · [npm](https://www.npmjs.com/package/@musepi/pi-coding-agent) (recommended, Bun ≥ 1.5) |`
+		: null;
 
 	const rows: string[] = ["| Platform | Download |", "| --- | --- |"];
 	switch (product) {
@@ -689,6 +692,7 @@ export function buildDownloadTable(
 			);
 			break;
 		case "tui":
+			if (tuiNpmRow) rows.push(tuiNpmRow);
 			rows.push(
 				`| macOS (Apple Silicon) | ${link("musepi-darwin-arm64")} |`,
 				`| Linux x64 / arm64 | ${link("musepi-linux-x64")} · ${link("musepi-linux-arm64")} · ${link("musepi-linux-musl-x64")} · ${link("musepi-linux-musl-arm64")} |`,
@@ -698,6 +702,7 @@ export function buildDownloadTable(
 			break;
 		default:
 			rows.push(...desktopRows, androidRow, harmonyRow);
+			if (tuiNpmRow) rows.push(tuiNpmRow);
 			break;
 	}
 	return rows.join("\n");

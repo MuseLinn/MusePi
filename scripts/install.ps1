@@ -1,16 +1,19 @@
-# MusePi Installer (PowerShell)
+﻿# MusePi Installer (PowerShell)
 # Usage: irm https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.ps1 | iex
 #
-# Default installs the prebuilt TUI binary published by the release CICD
-# (musepi-windows-x64.exe + SHA256SUMS.txt on the GitHub release). Fall back
-# to a from-source build when no prebuilt binary matches this host or when
-# PI_SOURCE is set.
+# Default installs @musepi/pi-coding-agent from npm (via Bun >= 1.5.0) to avoid
+# GitHub release rate limits and bandwidth caps, and falls back to the prebuilt
+# GitHub release binary (musepi-windows-x64.exe + SHA256SUMS.txt) when npm
+# install is unavailable, unsupported (e.g. ARM64 Windows), or fails.
 #
 # Options (via environment variables, since `irm | iex` has no argv):
-#   $env:PI_REF        Install a specific release tag (default: latest)
-#   $env:PI_SOURCE=1   Force install from source (clone + build)
-#   $env:PI_BIN_DIR    Binary install directory (default ~\.musepi\bin)
-#   $env:PI_CLONE_DIR  Source checkout directory (default ~\.musepi\repo)
+#   $env:PI_NPM=1          Install from npm via Bun (fail instead of falling back)
+#   $env:PI_BINARY=1       Install the prebuilt GitHub release binary
+#   $env:PI_SOURCE=1       Force install from source (clone + build)
+#   $env:PI_REF            Install a specific release tag (default: latest)
+#   $env:PI_NPM_REGISTRY   Override the npm registry URL
+#   $env:PI_BIN_DIR        Binary install directory (default ~\.musepi\bin)
+#   $env:PI_CLONE_DIR      Source checkout directory (default ~\.musepi\repo)
 
 $ErrorActionPreference = "Stop"
 
@@ -25,9 +28,19 @@ try {
 }
 
 $repo = "MuseLinn/MusePi"
+$package = "@musepi/pi-coding-agent"
+$nativesPackage = "@musepi/pi-natives"
+$minBun = [version]"1.5.0"
 $ref = $env:PI_REF
+$npmRegistry = $env:PI_NPM_REGISTRY
 $binDir = if ($env:PI_BIN_DIR) { $env:PI_BIN_DIR } else { Join-Path $HOME ".musepi\bin" }
 $sourceInstall = $env:PI_SOURCE -eq "1"
+$npmInstall = $env:PI_NPM -eq "1"
+$binaryInstall = $env:PI_BINARY -eq "1"
+
+if ($npmInstall -and $binaryInstall) {
+    throw "PI_NPM=1 and PI_BINARY=1 cannot both be set."
+}
 
 function Get-LatestReleaseTag {
     param([string]$Repo)
@@ -172,9 +185,8 @@ function Install-FromSource {
         irm https://bun.sh/install.ps1 | iex
     }
 
-    # Min Bun version gate (mirrors install.sh MIN_BUN_VERSION): bun 1.3.x
-    # reports e.g. "1.3.14"; strip any -dev suffix before comparing.
-    $minBun = [version]"1.3.14"
+    # Min Bun version gate (mirrors install.sh MIN_BUN_VERSION): bun 1.5.x
+    # reports e.g. "1.5.0"; strip any -dev suffix before comparing.
     $bunVersionRaw = & bun --version 2>$null
     if (-not $bunVersionRaw) {
         throw "Failed to read bun version"
@@ -204,15 +216,120 @@ function Install-FromSource {
     return $true
 }
 
-if (-not $sourceInstall) {
-    # Default is the prebuilt binary. A failure here is NOT silently
-    # converted into a 20-minute from-source build: network/API errors would
-    # otherwise surface as "compiled from source" with no hint anything was
-    # wrong, and the from-source path would happily reuse a stale checkout.
-    # Only an explicit PI_SOURCE=1 opts into compiling.
+function Get-HostArch {
+    try {
+        return [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+    } catch {
+        if ($env:PROCESSOR_ARCHITECTURE) {
+            return $env:PROCESSOR_ARCHITECTURE.ToLowerInvariant()
+        }
+        return "x64"
+    }
+}
+
+function Get-BunVersion {
+    $raw = & bun --version 2>$null
+    if (-not $raw) { return $null }
+    $clean = ($raw -split "-")[0]
+    try {
+        return [version]$clean
+    } catch {
+        return $null
+    }
+}
+
+function Install-FromNpm {
+    $arch = Get-HostArch
+    if ($arch -eq "arm64") {
+        throw "No @musepi/pi-natives-win32-arm64 package is published on npm yet."
+    }
+
+    $pinnedVersion = $null
+    if ($ref) {
+        if ($ref -notmatch "^v?(\d+\.\d+\.\d+)$") {
+            throw "npm installs only support stable <X.Y.Z> release tags (got '$ref')."
+        }
+        $pinnedVersion = $Matches[1]
+    }
+
+    if (-not (Get-Command bun -ErrorAction SilentlyContinue)) {
+        Write-Host "Installing bun..."
+        irm https://bun.sh/install.ps1 | iex
+        $bunDefaultBin = Join-Path $HOME ".bun\bin"
+        if ((Test-Path $bunDefaultBin) -and -not (($env:Path -split ";") -contains $bunDefaultBin)) {
+            $env:Path = "$bunDefaultBin;$env:Path"
+        }
+    }
+
+    $bunVer = Get-BunVersion
+    if (-not $bunVer) {
+        throw "Failed to read bun version after install."
+    }
+    if ($bunVer -lt $minBun) {
+        Write-Host "Upgrading bun from $bunVer to >= $minBun ..."
+        & bun upgrade
+        if ($LASTEXITCODE -ne 0) { throw "bun upgrade failed (exit $LASTEXITCODE)" }
+        $bunVer = Get-BunVersion
+        if (-not $bunVer -or $bunVer -lt $minBun) {
+            throw "Bun $minBun or newer is required. Current version: $bunVer"
+        }
+    }
+
+    $bunArgs = @("install", "-g", "--no-cache")
+    if ($npmRegistry -and $npmRegistry.Trim().Length -gt 0) {
+        $bunArgs += "--registry=$($npmRegistry.Trim())"
+    }
+    if ($pinnedVersion) {
+        $bunArgs += "$package@$pinnedVersion"
+        $bunArgs += "$nativesPackage@$pinnedVersion"
+        $bunArgs += "$nativesPackage-win32-x64@$pinnedVersion"
+        Write-Host "Installing $package@$pinnedVersion from npm via bun..."
+    } else {
+        $bunArgs += "$package@latest"
+        Write-Host "Installing $package@latest from npm via bun..."
+    }
+
+    & bun @bunArgs
+    if ($LASTEXITCODE -ne 0) {
+        throw "bun install -g failed (exit $LASTEXITCODE)"
+    }
+
+    $bunBinDir = (& bun pm bin -g 2>$null)
+    if ($bunBinDir) { $bunBinDir = $bunBinDir.Trim() }
+    if (-not $bunBinDir) { $bunBinDir = Join-Path $HOME ".bun\bin" }
+
+    $candidates = @(
+        (Join-Path $bunBinDir "musepi.exe"),
+        (Join-Path $bunBinDir "musepi.cmd"),
+        (Join-Path $bunBinDir "musepi")
+    )
+    $musepiPath = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $musepiPath) {
+        throw "Expected installed CLI under $bunBinDir"
+    }
+
+    $version = & $musepiPath --version
+    if ($LASTEXITCODE -ne 0) {
+        throw "Installed musepi CLI failed --version"
+    }
+
+    $standaloneBin = Join-Path $binDir "musepi.exe"
+    if ((Test-Path $standaloneBin) -and ($standaloneBin -ne $musepiPath)) {
+        Write-Host "Warning: an existing standalone binary at $standaloneBin may shadow $musepiPath on PATH." -ForegroundColor Yellow
+        Write-Host "Remove $standaloneBin or place $bunBinDir ahead of it in PATH." -ForegroundColor Yellow
+    }
+
+    Write-Host ""
+    Write-Host "✓ Installed musepi $version from npm to $musepiPath"
+    Write-Host "Future 'musepi update' runs will update from npm."
+    Write-Host "Run: musepi   (or $musepiPath)"
+    return $true
+}
+
+function Install-BinaryWithFallback {
     try {
         Install-Binary
-        return 0
+        return $true
     } catch {
         Write-Host ""
         Write-Host "Prebuilt binary install failed: $($_.Exception.Message)" -ForegroundColor Red
@@ -221,14 +338,16 @@ if (-not $sourceInstall) {
         try {
             $env:PI_REF = ""
             Install-BinaryViaRedirect
-            return 0
+            return $true
         } catch {
             Write-Host ""
             Write-Host "Binary download failed again: $($_.Exception.Message)" -ForegroundColor Red
             Write-Host ""
             Write-Host "The terminal installer needs musepi-windows-x64.exe and SHA256SUMS.txt on the GitHub release."
             Write-Host "A 404 means this release does not include that terminal binary. Desktop .exe installers on the same page are a different package."
-            Write-Host "Set `$env:PI_REF to a release tag that publishes musepi-windows-x64.exe and SHA256SUMS.txt, then run this installer again."
+            Write-Host "Install via npm instead (recommended, requires Bun >= $minBun):"
+            Write-Host "  npm install -g $package"
+            Write-Host "Or set `$env:PI_REF to a release tag that publishes musepi-windows-x64.exe and SHA256SUMS.txt, then re-run with `$env:PI_BINARY='1'."
             Write-Host "Or build from source:"
             Write-Host "  `$env:PI_SOURCE='1'; irm https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.ps1 | iex"
             exit 1
@@ -236,4 +355,29 @@ if (-not $sourceInstall) {
     }
 }
 
-Install-FromSource
+if ($sourceInstall) {
+    Install-FromSource
+    return 0
+}
+
+if ($binaryInstall) {
+    Install-BinaryWithFallback
+    return 0
+}
+
+if ($npmInstall) {
+    Install-FromNpm
+    return 0
+}
+
+# Default: npm-first (via Bun), falling back to the prebuilt GitHub release
+# binary when npm install is unsupported (e.g. ARM64 Windows) or fails.
+try {
+    Install-FromNpm
+    return 0
+} catch {
+    Write-Host ""
+    Write-Host "Warning: npm install failed ($($_.Exception.Message)); falling back to the GitHub release binary." -ForegroundColor Yellow
+    Install-BinaryWithFallback
+    return 0
+}

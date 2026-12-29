@@ -216,3 +216,5 @@ jobs:
           fi
       - name: Publish
         run: bun scripts/npm-publish.ts --tag "$TAG"
+      - name: Verify published packages on npm
+        run: bun scripts/npm-publish.ts --tag "$TAG" --verify

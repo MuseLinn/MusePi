@@ -669,34 +669,43 @@ interface BundledPluginPackage {
 }
 
 /**
+ * Default bundled plugin roots when `MUSEPI_BUNDLED_PLUGIN_ROOTS` is unset.
+ *
+ * Covers monorepo checkouts (`FIRST_PARTY_PLUGIN_ROOTS`), bundled CLI layouts
+ * (`dist/plugins`), npm-installed package layouts (`../src/plugins` relative to
+ * `dist/cli.js`), and cwd-relative `plugins`.
+ */
+export function resolveDefaultBundledPluginRoots(moduleDir: string, cwd: string): string[] {
+	const candidates = [
+		...FIRST_PARTY_PLUGIN_ROOTS.map(root => path.resolve(moduleDir, "..", "..", "..", "..", root)),
+		path.resolve(moduleDir, "plugins"),
+		path.resolve(moduleDir, "..", "src", "plugins"),
+		path.resolve(cwd, "plugins"),
+	];
+	return [...new Set(candidates)];
+}
+
+/**
  * Every bundled plugin package, including preset-owned ones.
  *
  * `MUSEPI_BUNDLED_PLUGIN_ROOTS` supplies the absolute distribution roots.
- * Without it, development resolves the two source trees and `./plugins`
- * beside its entrypoint. A directory with no readable `musepi.extensions`
- * manifest is skipped — it is not a package, and reporting it would make
- * every stray directory in the tree a plugin.
+ * Without it, {@link resolveDefaultBundledPluginRoots} covers monorepo,
+ * bundled CLI, npm-installed package, and cwd-relative layouts. A directory
+ * with no readable `musepi.extensions` manifest is skipped — it is not a
+ * package, and reporting it would make every stray directory in the tree a
+ * plugin.
  */
 async function readBundledPluginPackages(): Promise<BundledPluginPackage[]> {
 	// Packaged desktop builds cannot discover source trees relative to the
 	// compiled module. The Electron shell stages both trees beside the daemon
-	// and passes their absolute paths explicitly; development keeps the source
-	// and cwd fallbacks below.
+	// and passes their absolute paths explicitly; development and npm installs
+	// use the fallback roots below.
 	const packagedRoots = (Bun.env.MUSEPI_BUNDLED_PLUGIN_ROOTS ?? "")
 		.split(path.delimiter)
 		.filter(root => root.length > 0)
 		.map(root => path.resolve(root));
 	const roots =
-		packagedRoots.length > 0
-			? packagedRoots
-			: [
-					// One list for every consumer (see `extensions/plugin-roots`): when
-					// packages are promoted to `packages/client`, discovery, packaging
-					// and the generated slot catalog all learn the new root together.
-					// Each entry used to be hard-coded here.
-					...FIRST_PARTY_PLUGIN_ROOTS.map(root => path.resolve(import.meta.dir, "..", "..", "..", "..", root)),
-					path.resolve(process.cwd(), "plugins"),
-				];
+		packagedRoots.length > 0 ? packagedRoots : resolveDefaultBundledPluginRoots(import.meta.dir, process.cwd());
 	const seen = new Set<string>();
 	const out: BundledPluginPackage[] = [];
 	for (const root of roots) {

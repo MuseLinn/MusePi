@@ -22,6 +22,7 @@ import {
 	type RenameMigrationSteps,
 	replaceBinaryForUpdate,
 	resolveBunGlobalNodeModulesDirFromLocations,
+	resolveNpmRegistry,
 	resolveReleaseBinaryAsset,
 	resolveReleaseDist,
 	resolveReleaseRename,
@@ -520,9 +521,20 @@ describe("migrateRenamedInstall transaction", () => {
 		const { steps, calls } = scriptedSteps({ install: [0, 0], verify: [false, false] });
 
 		await expect(migrateRenamedInstall(release, steps)).rejects.toThrow(
-			"curl -fsSL https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.sh",
+			"npm install -g @new/musepi (or bun install -g @new/musepi; requires Bun >= 1.5.0)",
 		);
 		expect(calls).toEqual(["install", "removeOld", "verify", "install", "verify"]);
+	});
+});
+
+describe("update-cli npm registry resolution", () => {
+	it("uses the official registry by default, normalizes custom http(s) origins, and ignores invalid values", () => {
+		expect(resolveNpmRegistry("")).toBe("https://registry.npmjs.org/");
+		expect(resolveNpmRegistry("   ")).toBe("https://registry.npmjs.org/");
+		expect(resolveNpmRegistry("https://registry.npmmirror.com")).toBe("https://registry.npmmirror.com/");
+		expect(resolveNpmRegistry("https://registry.npmmirror.com/")).toBe("https://registry.npmmirror.com/");
+		expect(resolveNpmRegistry("not-a-url")).toBe("https://registry.npmjs.org/");
+		expect(resolveNpmRegistry("ftp://mirror.example.com")).toBe("https://registry.npmjs.org/");
 	});
 });
 

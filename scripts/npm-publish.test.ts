@@ -15,6 +15,7 @@ import {
 	prepareNativeCorePackage,
 	type RegistryProbe,
 	validatePackedPlugin,
+	verifyPublishedPlan,
 } from "./npm-publish.ts";
 
 const temporaryDirectories: string[] = [];
@@ -164,10 +165,102 @@ describe("publish plan", () => {
 		expect(plan.entries).toEqual([]);
 	});
 
-	it("ignores packages from another version family", async () => {
+	it("ignores packages from another version family when unreferenced", async () => {
 		const plan = await planOne({ name: "@musepi/pi-tui", version: "0.7.9" }, "v1.2.3", absent, "packages/tui");
 		expect(plan.errors).toEqual([]);
 		expect(plan.entries).toEqual([]);
+	});
+
+	it("includes cross-family workspace dependencies ahead of their consumer and skips ones already published", async () => {
+		const root = await tempPackageRoot({
+			"packages/tui/package.json": { name: "@musepi/pi-tui", version: "0.7.9" },
+			"packages/coding-agent/package.json": {
+				name: "@musepi/pi-coding-agent",
+				version: "1.2.3",
+				dependencies: { "@musepi/pi-tui": "catalog:" },
+			},
+		});
+		const pkgList = [
+			{ dir: "packages/tui", kind: "typescript" as const },
+			{ dir: "packages/coding-agent", kind: "typescript" as const },
+		];
+
+		const missingPlan = await planPublish({ root, tag: "v1.2.3", packages: pkgList, probe: absent });
+		expect(missingPlan.errors).toEqual([]);
+		expect(
+			missingPlan.entries.map(entry => ({ name: entry.name, version: entry.version, status: entry.status })),
+		).toEqual([
+			{ name: "@musepi/pi-tui", version: "0.7.9", status: "publish" },
+			{ name: "@musepi/pi-coding-agent", version: "1.2.3", status: "publish" },
+		]);
+
+		const partialProbe: RegistryProbe = async (name, version) =>
+			name === "@musepi/pi-tui" && version === "0.7.9" ? "published" : "absent";
+		const partialPlan = await planPublish({ root, tag: "v1.2.3", packages: pkgList, probe: partialProbe });
+		expect(partialPlan.errors).toEqual([]);
+		expect(partialPlan.entries.map(entry => ({ name: entry.name, status: entry.status }))).toEqual([
+			{ name: "@musepi/pi-tui", status: "skip-existing" },
+			{ name: "@musepi/pi-coding-agent", status: "publish" },
+		]);
+	});
+
+	it("refuses private or pre-release cross-family workspace dependencies", async () => {
+		const pkgList = [
+			{ dir: "packages/tui", kind: "typescript" as const },
+			{ dir: "packages/coding-agent", kind: "typescript" as const },
+		];
+		const prereleaseRoot = await tempPackageRoot({
+			"packages/tui/package.json": { name: "@musepi/pi-tui", version: "0.8.0-beta.1" },
+			"packages/coding-agent/package.json": {
+				name: "@musepi/pi-coding-agent",
+				version: "1.2.3",
+				dependencies: { "@musepi/pi-tui": "catalog:" },
+			},
+		});
+		const prereleasePlan = await planPublish({
+			root: prereleaseRoot,
+			tag: "v1.2.3",
+			packages: pkgList,
+			probe: absent,
+		});
+		expect(prereleasePlan.errors).toHaveLength(1);
+		expect(prereleasePlan.errors[0]).toContain("not a stable semver");
+
+		const privateRoot = await tempPackageRoot({
+			"packages/tui/package.json": { name: "@musepi/pi-tui", version: "0.7.9", private: true },
+			"packages/coding-agent/package.json": {
+				name: "@musepi/pi-coding-agent",
+				version: "1.2.3",
+				dependencies: { "@musepi/pi-tui": "catalog:" },
+			},
+		});
+		const privatePlan = await planPublish({ root: privateRoot, tag: "v1.2.3", packages: pkgList, probe: absent });
+		expect(privatePlan.errors).toHaveLength(1);
+		expect(privatePlan.errors[0]).toContain("marked private");
+	});
+
+	it("verifies that every package including cross-family deps is present on npm", async () => {
+		const root = await tempPackageRoot({
+			"packages/tui/package.json": { name: "@musepi/pi-tui", version: "0.7.9" },
+			"packages/coding-agent/package.json": {
+				name: "@musepi/pi-coding-agent",
+				version: "1.2.3",
+				dependencies: { "@musepi/pi-tui": "catalog:" },
+			},
+		});
+		const pkgList = [
+			{ dir: "packages/tui", kind: "typescript" as const },
+			{ dir: "packages/coding-agent", kind: "typescript" as const },
+		];
+
+		const okResult = await verifyPublishedPlan({ root, tag: "v1.2.3", packages: pkgList, probe: published });
+		expect(okResult.ok).toBe(true);
+		expect(okResult.missing).toEqual([]);
+
+		const missingProbe: RegistryProbe = async name => (name === "@musepi/pi-coding-agent" ? "published" : "absent");
+		const failResult = await verifyPublishedPlan({ root, tag: "v1.2.3", packages: pkgList, probe: missingProbe });
+		expect(failResult.ok).toBe(false);
+		expect(failResult.missing.map(entry => `${entry.name}@${entry.version}`)).toEqual(["@musepi/pi-tui@0.7.9"]);
 	});
 
 	it("plans no publish entries for a family without publishable packages", async () => {
@@ -361,6 +454,12 @@ describe("npm publish workflow", () => {
 		expect(publish?.permissions?.["id-token"]).toBe("write");
 		expect(publish?.if).toContain("needs.validate.outputs.dry_run != 'true'");
 		expect(publish?.steps?.some(step => step.run === 'bun scripts/npm-publish.ts --tag "$TAG"')).toBe(true);
+		expect(publish?.steps?.some(step => step.run === 'bun scripts/npm-publish.ts --tag "$TAG" --verify')).toBe(true);
+		const publishIdx =
+			publish?.steps?.findIndex(step => step.run === 'bun scripts/npm-publish.ts --tag "$TAG"') ?? -1;
+		const verifyIdx =
+			publish?.steps?.findIndex(step => step.run === 'bun scripts/npm-publish.ts --tag "$TAG" --verify') ?? -1;
+		expect(verifyIdx).toBeGreaterThan(publishIdx);
 		expect(publish?.env?.NODE_AUTH_TOKEN).toBe("${{ secrets.NPM_TOKEN }}");
 		expect(publish?.env?.NPM_TRUSTED_PUBLISHING).toBe("${{ vars.NPM_TRUSTED_PUBLISHING }}");
 	});

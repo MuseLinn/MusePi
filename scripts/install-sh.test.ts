@@ -181,10 +181,48 @@ function envFor(bin: { binDir: string; home: string }, extra: Record<string, str
 		...process.env,
 		PATH: `${bin.binDir}:${process.env.PATH ?? ""}`,
 		HOME: bin.home,
+		BUN_INSTALL: path.join(bin.home, "bun"),
 		PI_BIN_DIR: path.join(bin.home, "install"),
 		MUSEPI_LIST_JSON: releaseList,
 		...extra,
 	};
+}
+
+async function writeFakeBun(binDir: string): Promise<void> {
+	await writeExecutable(
+		binDir,
+		"bun",
+		`#!/bin/sh
+case "$1" in
+  --version)
+    printf '%s\\n' "\${MUSEPI_BUN_VERSION:-1.5.0}"
+    ;;
+  -e)
+    printf 'x64'
+    ;;
+  pm)
+    printf '%s/bin\\n' "$BUN_INSTALL"
+    ;;
+  install)
+    [ -n "$MUSEPI_CAPTURE_BUN_ARGS" ] && printf '%s\\n' "$*" >> "$MUSEPI_CAPTURE_BUN_ARGS"
+    if [ "$MUSEPI_BUN_FAIL" = "1" ]; then
+      echo "simulated bun install failure" >&2
+      exit 1
+    fi
+    mkdir -p "$BUN_INSTALL/bin"
+    printf '#!/bin/sh\\necho musepi/0.9.0\\n' > "$BUN_INSTALL/bin/musepi"
+    chmod 755 "$BUN_INSTALL/bin/musepi"
+    ;;
+  upgrade)
+    exit 1
+    ;;
+  *)
+    echo "unexpected bun args: $*" >&2
+    exit 99
+    ;;
+esac
+`,
+	);
 }
 
 describe("install.sh missing TUI assets", () => {
@@ -211,7 +249,7 @@ describe("install.sh missing TUI assets", () => {
 	test("uses the requested tag when --ref names a release without the terminal binary", async () => {
 		const bin = await fakeBin({});
 		const result = await run(
-			["sh", "scripts/install.sh", "--ref", "v0.7.7"],
+			["sh", "scripts/install.sh", "--binary", "--ref", "v0.7.7"],
 			envFor(bin, {
 				MUSEPI_ASSET: "fail",
 				MUSEPI_API: "ok",
@@ -336,5 +374,106 @@ describe("install.sh --beta", () => {
 		);
 		expect(withSource.exitCode).toBe(1);
 		expect(withSource.stderr).toContain("--beta cannot be combined with --source");
+
+		const withNpm = await run(
+			["sh", "scripts/install.sh", "--beta", "--npm"],
+			envFor(bin, { MUSEPI_API: "ok", MUSEPI_LATEST_JSON: betaRelease }),
+		);
+		expect(withNpm.exitCode).toBe(1);
+		expect(withNpm.stderr).toContain("--beta cannot be combined with --npm");
+	});
+});
+
+describe("install.sh npm-first", () => {
+	test("installs @musepi/pi-coding-agent@latest from npm by default without calling GitHub", async () => {
+		const bin = await fakeBin({});
+		await writeFakeBun(bin.binDir);
+		const bunArgsFile = path.join(bin.home, "bun-args.txt");
+		const curlUrlsFile = path.join(bin.home, "curl-urls.txt");
+		const result = await run(
+			["sh", "scripts/install.sh"],
+			envFor(bin, {
+				MUSEPI_CAPTURE_BUN_ARGS: bunArgsFile,
+				MUSEPI_CAPTURE_URLS: curlUrlsFile,
+				MUSEPI_ASSET: "fail",
+				MUSEPI_API: "down",
+			}),
+		);
+
+		expect(result.exitCode, result.stderr).toBe(0);
+		expect(result.stdout).toContain("Installed musepi musepi/0.9.0 from npm");
+		expect(await Bun.file(bunArgsFile).text()).toContain("install -g --no-cache @musepi/pi-coding-agent@latest");
+		expect(await Bun.file(curlUrlsFile).exists()).toBe(false);
+	});
+
+	test("pins coding-agent, natives core, and platform leaf when --ref is a stable version", async () => {
+		const bin = await fakeBin({});
+		await writeFakeBun(bin.binDir);
+		const bunArgsFile = path.join(bin.home, "bun-args.txt");
+		const result = await run(
+			["sh", "scripts/install.sh", "--ref", "v0.9.0"],
+			envFor(bin, { MUSEPI_CAPTURE_BUN_ARGS: bunArgsFile }),
+		);
+
+		expect(result.exitCode, result.stderr).toBe(0);
+		const recorded = await Bun.file(bunArgsFile).text();
+		expect(recorded).toContain(
+			"install -g --no-cache @musepi/pi-coding-agent@0.9.0 @musepi/pi-natives@0.9.0 @musepi/pi-natives-linux-x64@0.9.0",
+		);
+	});
+
+	test("falls back to GitHub binary when npm install fails in default mode, but fails under --npm", async () => {
+		const bin = await fakeBin({});
+		await writeFakeBun(bin.binDir);
+		const curlUrlsFile = path.join(bin.home, "curl-urls.txt");
+
+		const fallback = await run(
+			["sh", "scripts/install.sh"],
+			envFor(bin, {
+				MUSEPI_BUN_FAIL: "1",
+				MUSEPI_CAPTURE_URLS: curlUrlsFile,
+				MUSEPI_API: "ok",
+				MUSEPI_LATEST_JSON: latestHasBinary,
+				MUSEPI_SUMS: "fail",
+			}),
+		);
+		expect(fallback.stderr).toContain("npm install failed; falling back to the GitHub release binary");
+		expect(await Bun.file(curlUrlsFile).exists()).toBe(true);
+
+		const strict = await run(["sh", "scripts/install.sh", "--npm"], envFor(bin, { MUSEPI_BUN_FAIL: "1" }));
+		expect(strict.exitCode).toBe(1);
+		expect(strict.stderr).not.toContain("falling back to the GitHub release binary");
+	});
+
+	test("skips npm on Linux musl and falls back to the musl release binary", async () => {
+		const bin = await fakeBin({});
+		await writeFakeBun(bin.binDir);
+		await writeExecutable(bin.binDir, "ldd", "#!/bin/sh\necho 'musl libc (x86_64)'\n");
+		const bunArgsFile = path.join(bin.home, "bun-args.txt");
+		const result = await run(
+			["sh", "scripts/install.sh"],
+			envFor(bin, {
+				MUSEPI_CAPTURE_BUN_ARGS: bunArgsFile,
+				MUSEPI_ASSET: "fail",
+				MUSEPI_API: "down",
+			}),
+		);
+
+		expect(result.exitCode).toBe(1);
+		expect(result.stderr).toContain("No matching npm native package");
+		expect(result.stderr).toContain("musepi-linux-musl-x64");
+		expect(await Bun.file(bunArgsFile).exists()).toBe(false);
+	});
+
+	test("warns when an existing standalone binary shadows the bun global install", async () => {
+		const bin = await fakeBin({});
+		await writeFakeBun(bin.binDir);
+		const installDir = path.join(bin.home, "install");
+		await fs.mkdir(installDir, { recursive: true });
+		await writeExecutable(installDir, "musepi", "#!/bin/sh\necho musepi/0.8.0\n");
+
+		const result = await run(["sh", "scripts/install.sh"], envFor(bin, {}));
+		expect(result.exitCode, result.stderr).toBe(0);
+		expect(result.stderr).toContain("may shadow");
 	});
 });

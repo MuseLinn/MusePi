@@ -254,44 +254,118 @@ export async function planPublish(options: {
 	const parsed = parseReleaseTag(options.tag);
 	const probe = options.probe ?? defaultRegistryProbe;
 	const errors: string[] = [];
-	interface PendingEntry extends Omit<PlannedPackage, "status"> {
-		readonly status?: PlanStatus;
-		readonly probeVersion: string;
-	}
-	const pending: PendingEntry[] = [];
+	const packageList = options.packages ?? packages;
 
-	for (const pkg of options.packages ?? packages) {
+	interface LoadedPackage {
+		readonly pkg: PublishPackage;
+		readonly manifest: PackageManifest;
+		readonly family: string | null;
+		readonly name: string;
+		readonly version: string;
+	}
+
+	const loadedByDir = new Map<string, LoadedPackage>();
+	const loadedByName = new Map<string, LoadedPackage>();
+	const primaryDirs = new Set<string>();
+	const loadErrorByDir = new Map<string, string>();
+
+	for (const pkg of packageList) {
+		const family = familyForManifest(`${pkg.dir}/package.json`);
 		const manifestPath = path.join(options.root, pkg.dir, "package.json");
 		let manifest: PackageManifest;
 		try {
 			manifest = (await Bun.file(manifestPath).json()) as PackageManifest;
 		} catch (err) {
-			errors.push(`${pkg.dir}: cannot read package.json: ${err instanceof Error ? err.message : String(err)}`);
+			const message = `${pkg.dir}: cannot read package.json: ${err instanceof Error ? err.message : String(err)}`;
+			loadErrorByDir.set(pkg.dir, message);
+			if (family === parsed.familyId) errors.push(message);
 			continue;
 		}
-		const family = familyForManifest(`${pkg.dir}/package.json`);
-		if (family !== parsed.familyId) continue;
 		const name = typeof manifest.name === "string" ? manifest.name : pkg.dir;
 		const version = typeof manifest.version === "string" ? manifest.version : "";
+		const loaded: LoadedPackage = { pkg, manifest, family, name, version };
+		loadedByDir.set(pkg.dir, loaded);
+		if (typeof manifest.name === "string") loadedByName.set(manifest.name, loaded);
+
+		if (family !== parsed.familyId) continue;
 		if (version !== parsed.version) {
 			errors.push(
 				`${name}: package.json says ${version || "(missing version)"} but tag ${parsed.tag} names ${parsed.version}`,
 			);
 			continue;
 		}
+		primaryDirs.add(pkg.dir);
+	}
+
+	// Collect cross-family workspace dependencies transitively required by
+	// non-private primary packages (e.g. `@musepi/pi-coding-agent` -> `@musepi/pi-tui`).
+	const crossFamilyDirs = new Set<string>();
+	const visitedDirs = new Set<string>();
+	const walkQueue: LoadedPackage[] = [];
+	for (const dir of primaryDirs) {
+		const loaded = loadedByDir.get(dir);
+		if (!loaded || loaded.manifest.private === true) continue;
+		visitedDirs.add(dir);
+		walkQueue.push(loaded);
+	}
+	for (let i = 0; i < walkQueue.length; i++) {
+		const current = walkQueue[i]!;
+		for (const field of ["dependencies", "peerDependencies", "optionalDependencies"] as const) {
+			const deps = current.manifest[field];
+			if (!deps || typeof deps !== "object" || Array.isArray(deps)) continue;
+			for (const depName of Object.keys(deps)) {
+				const dep = loadedByName.get(depName);
+				if (!dep || visitedDirs.has(dep.pkg.dir)) continue;
+				visitedDirs.add(dep.pkg.dir);
+				if (dep.family !== parsed.familyId) {
+					if (dep.manifest.private === true) {
+						errors.push(
+							`${dep.name}: required by ${current.name} but package.json is marked private and cannot be published`,
+						);
+						continue;
+					}
+					if (!STABLE_SEMVER.test(dep.version)) {
+						errors.push(
+							`${dep.name}: required by ${current.name} but package.json version ${dep.version || "(missing)"} is not a stable semver`,
+						);
+						continue;
+					}
+					crossFamilyDirs.add(dep.pkg.dir);
+				}
+				walkQueue.push(dep);
+			}
+		}
+	}
+
+	interface PendingEntry extends Omit<PlannedPackage, "status"> {
+		readonly status?: PlanStatus;
+		readonly probeVersion: string;
+	}
+	const pending: PendingEntry[] = [];
+
+	for (const pkg of packageList) {
+		if (!primaryDirs.has(pkg.dir) && !crossFamilyDirs.has(pkg.dir)) continue;
+		const loaded = loadedByDir.get(pkg.dir);
+		if (!loaded) {
+			const readErr = loadErrorByDir.get(pkg.dir);
+			if (readErr && !errors.includes(readErr)) errors.push(readErr);
+			continue;
+		}
+		const { manifest, name, version, family } = loaded;
+		const resolvedFamily = family ?? parsed.familyId;
 		if (manifest.private === true) {
 			pending.push({
 				dir: pkg.dir,
 				name,
 				version,
 				kind: pkg.kind,
-				family,
+				family: resolvedFamily,
 				status: "skip-private",
 				probeVersion: version,
 			});
 			continue;
 		}
-		if (pkg.kind === "native" && parsed.familyId === "product") {
+		if (pkg.kind === "native" && resolvedFamily === "product") {
 			for (const target of LEAF_TARGETS) {
 				const leafName = `@musepi/pi-natives-${target.tag}`;
 				pending.push({
@@ -299,7 +373,7 @@ export async function planPublish(options: {
 					name: leafName,
 					version,
 					kind: "native-leaf",
-					family,
+					family: resolvedFamily,
 					leafTag: target.tag,
 					probeVersion: version,
 				});
@@ -310,7 +384,7 @@ export async function planPublish(options: {
 			name,
 			version,
 			kind: pkg.kind,
-			family,
+			family: resolvedFamily,
 			probeVersion: version,
 		});
 	}
@@ -326,6 +400,50 @@ export async function planPublish(options: {
 	);
 
 	return { tag: parsed.tag, family: parsed.familyId, version: parsed.version, entries, errors };
+}
+
+export interface VerifyPublishedResult {
+	readonly ok: boolean;
+	readonly missing: PlannedPackage[];
+	readonly plan: PublishPlan;
+}
+
+/**
+ * Verify that every non-private package selected for `tag` (including any
+ * cross-family workspace dependencies) is visible on the npm registry.
+ */
+export async function verifyPublishedPlan(options: {
+	root: string;
+	tag: string;
+	packages?: readonly PublishPackage[];
+	probe?: RegistryProbe;
+	attempts?: number;
+	delayMs?: number;
+}): Promise<VerifyPublishedResult> {
+	const attempts = Math.max(1, options.attempts ?? 1);
+	const delayMs = Math.max(0, options.delayMs ?? 5_000);
+	let lastPlan: PublishPlan | undefined;
+	let missing: PlannedPackage[] = [];
+	for (let attempt = 1; attempt <= attempts; attempt++) {
+		const plan = await planPublish({
+			root: options.root,
+			tag: options.tag,
+			packages: options.packages,
+			probe: options.probe,
+		});
+		lastPlan = plan;
+		if (plan.errors.length > 0 || plan.entries.length === 0) {
+			return { ok: false, missing: [], plan };
+		}
+		missing = plan.entries.filter(entry => entry.status === "publish");
+		if (missing.length === 0) {
+			return { ok: true, missing: [], plan };
+		}
+		if (attempt < attempts && delayMs > 0) {
+			await Bun.sleep(delayMs);
+		}
+	}
+	return { ok: false, missing, plan: lastPlan! };
 }
 
 /** Human-readable plan for logs and dry runs. */
@@ -352,6 +470,7 @@ export function formatPlan(plan: PublishPlan): string {
 
 export interface CliOptions {
 	readonly dryRun: boolean;
+	readonly verify: boolean;
 	readonly tag?: string;
 	readonly version?: string;
 	readonly nativeLeaf?: string;
@@ -360,6 +479,7 @@ export interface CliOptions {
 
 export function parseCliArgs(argv: readonly string[]): CliOptions {
 	let dryRun = false;
+	let verify = false;
 	let tag: string | undefined;
 	let version: string | undefined;
 	let nativeLeaf: string | undefined;
@@ -369,6 +489,9 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
 		switch (arg) {
 			case "--dry-run":
 				dryRun = true;
+				break;
+			case "--verify":
+				verify = true;
 				break;
 			case "--no-provenance":
 				provenance = false;
@@ -398,7 +521,7 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
 				else throw new Error(`Unknown argument: ${arg}`);
 		}
 	}
-	return { dryRun, tag, version, nativeLeaf, provenance };
+	return { dryRun, verify, tag, version, nativeLeaf, provenance };
 }
 
 function rewriteSrcPath(value: string): string {
@@ -774,6 +897,37 @@ async function main(): Promise<void> {
 			);
 		}
 		process.exitCode = 1;
+		return;
+	}
+
+	if (opts.verify) {
+		const result = await verifyPublishedPlan({
+			root,
+			tag: parsed.tag,
+			attempts: 5,
+			delayMs: 5_000,
+		});
+		if (result.plan.errors.length > 0) {
+			console.error(`npm verify refused for ${parsed.tag}:`);
+			for (const error of result.plan.errors) console.error(`  ${error}`);
+			process.exitCode = 1;
+			return;
+		}
+		if (result.plan.entries.length === 0) {
+			console.error(
+				`npm verify refused for ${parsed.tag}: no publishable packages belong to version family ${parsed.familyId}`,
+			);
+			process.exitCode = 1;
+			return;
+		}
+		console.log(formatPlan(result.plan));
+		if (!result.ok) {
+			console.error(`\nnpm verify failed for ${parsed.tag}: missing package(s):`);
+			for (const entry of result.missing) console.error(`  ${entry.name}@${entry.version}`);
+			process.exitCode = 1;
+			return;
+		}
+		console.log(`\nVerified all ${result.plan.entries.length} package(s) for ${parsed.tag} are published on npm.`);
 		return;
 	}
 

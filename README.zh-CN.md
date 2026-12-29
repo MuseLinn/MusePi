@@ -43,7 +43,17 @@ MusePi 集编程智能体、Electron 工作台、终端界面和远程客户端�
 - **桌面端：** macOS `.dmg`、Windows 逐用户 `setup.exe`、Linux `.AppImage` / `.deb`。AppImage 需要 `libfuse.so.2`（FUSE 2）才能挂载。系统只有 FUSE 3 时，用 `APPIMAGE_EXTRACT_AND_RUN=1 ./MusePi-*.AppImage` 启动，或安装 `.deb`。
 - **Android：** 安装 `mobile-v*` 发行中的 arm64 APK，再与局域网内的主机配对。
 - **鸿蒙：** `apps/harmony` 中的 NEXT WebView 壳用 DevEco Studio 构建，暂未发布预编译安装包。
-- **终端：** 通过脚本或源码安装 `musepi`。
+- **终端：** 优先通过 npm 安装与更新 `musepi`（要求 `PATH` 里有 Bun 1.5.0 或更新版本），也可用默认 npm 优先、失败回退 GitHub 预编译二进制的安装脚本。
+
+```sh
+npm install -g @musepi/pi-coding-agent
+# 或使用 Bun
+bun install -g @musepi/pi-coding-agent
+```
+
+`musepi update` 对稳定版同样优先走 npm（可通过 `PI_NPM_REGISTRY` 覆盖 registry）。第一个可发布宿主插件通过 `musepi plugin install musepi-memory-musemem` 安装。预发布与 beta 通道构建不会进入 npm，发布运行会跳过 registry 上已存在的版本。
+
+自动安装脚本（npm 优先，不可用或当前平台不支持时回退至 GitHub 预编译二进制）：
 
 macOS、Linux 和 WSL：
 
@@ -66,13 +76,9 @@ bun run setup
 bun run musepi
 ```
 
-`sh` 安装脚本支持 `--ref <tag|commit|branch>` 选择指定版本，支持 `--source` 从源码构建而非下载预编译二进制。Windows 的 PowerShell 脚本通过 `irm | iex` 运行、没有命令行参数：运行前设置 `$env:PI_REF` 选择版本、`$env:PI_SOURCE=1` 从源码构建。
+`sh` 安装脚本支持 `--npm`（强制走 npm、不回退二进制）、`--binary`（强制下载 GitHub 独立二进制）、`--ref <tag|commit|branch>` 和 `--source`。Windows 的 PowerShell 脚本通过 `irm | iex` 运行、没有命令行参数：运行前设置 `$env:PI_NPM=1`、`$env:PI_BINARY=1`、`$env:PI_REF`、`$env:PI_SOURCE=1` 或 `$env:PI_NPM_REGISTRY`。
 
-预编译二进制自带运行时；只有源码安装需要 Bun 1.5.0 或更新版本。
-
-### npm 软件包
-
-稳定版发布同时把公开的 workspace 软件包发布到 npm。用 `npm install -g @musepi/pi-coding-agent` 安装 CLI（`musepi` 通过 `PATH` 里的 Bun 运行，需要 1.5.0 或更新版本），用 `musepi plugin install musepi-memory-musemem` 安装第一个可发布宿主插件。预发布与 beta 通道构建不会进入 npm，发布运行会跳过 registry 上已存在的版本。
+预编译独立二进制自带运行时；npm 安装与源码安装需要 Bun 1.5.0 或更新版本。
 
 ### GitHub `@musepi` Runner 与本地 Worktree 接力
 
@@ -174,7 +180,7 @@ bun run --cwd=apps/desktop desktop
 
 ## 打包与发布
 
-`ci.yml` 在发布门禁通过后发布独立终端二进制与 `SHA256SUMS.txt`。`gui-release.yml` 在版本标签上构建桌面工件和 Android 软件包，桌面发布包含 OTA 清单。`mobile-release.yml` 在 `mobile-v*` 标签上构建 Android APK 并发布到其独立发行中。版本标签指向已经在 `main` 上的提交、但原 main-push 运行没有发布终端产物时，`tui-release-recover.yml` 会等在跑的 CI 运行结束后补齐这些产物而不替换发布说明。发布运行一律跑全量变更面，不按本次推送的 diff 缩减。把发布标签移到已推送的提交上要走 `bun scripts/release.ts tag <tag> [<sha>]`，目标提交的 main-push CI 未通过时会拒绝。`release-reconcile.yml` 每周对照资产、更新清单、发布说明、更新日志分区与网站版本校验最新已发布版本，仅缺 TUI 产物时重新派发上传。macOS 分发需要遵循 [`docs/macos-signing-notarization.md`](docs/macos-signing-notarization.md) 中的签名与公证流程。
+`ci.yml` 在发布门禁通过后发布独立终端二进制与 `SHA256SUMS.txt`。`gui-release.yml` 在版本标签上构建桌面工件和 Android 软件包，桌面发布包含 OTA 清单。`npm-publish.yml` 将稳定版公开 workspace 软件包（含 `@musepi/pi-tui` 等跨版本线依赖）发布到 npm 并在发布后校验 registry 可见性。`mobile-release.yml` 在 `mobile-v*` 标签上构建 Android APK 并发布到其独立发行中。版本标签指向已经在 `main` 上的提交、但原 main-push 运行没有发布终端产物时，`tui-release-recover.yml` 会等在跑的 CI 运行结束后补齐这些产物而不替换发布说明。发布运行一律跑全量变更面，不按本次推送的 diff 缩减。把发布标签移到已推送的提交上要走 `bun scripts/release.ts tag <tag> [<sha>]`，目标提交的 main-push CI 未通过时会拒绝。`release-reconcile.yml` 每周对照资产、更新清单、发布说明、更新日志分区与网站版本校验最新已发布版本，仅缺 TUI 产物时重新派发上传。macOS 分发需要遵循 [`docs/macos-signing-notarization.md`](docs/macos-signing-notarization.md) 中的签名与公证流程。
 
 Windows 安装器先在 WebView2 向导中收集语言与安装选项，检查 MusePi 客户端是否正在运行，再显示真实的 NSIS 文件释放进度和完成页，不会用模拟进度掩盖后台安装。
 

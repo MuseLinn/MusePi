@@ -49,6 +49,20 @@ const NIX_STORE_DIR = "/nix/store";
  * See #1686.
  */
 const NPM_REGISTRY = "https://registry.npmjs.org/";
+
+/**
+ * Resolve the npm registry base URL for update checks and package-manager installs.
+ *
+ * Uses `PI_NPM_REGISTRY` when it names a valid `http(s)` origin so users behind
+ * a mirror or corporate proxy can override the official registry; invalid or
+ * blank values fall back to {@link NPM_REGISTRY}.
+ */
+export function resolveNpmRegistry(envRegistry?: string): string {
+	const raw = (envRegistry !== undefined ? envRegistry : $env.PI_NPM_REGISTRY)?.trim();
+	if (!raw) return NPM_REGISTRY;
+	if (!/^https?:\/\//i.test(raw)) return NPM_REGISTRY;
+	return raw.endsWith("/") ? raw : `${raw}/`;
+}
 const GITHUB_API = "https://api.github.com";
 const RELEASE_METADATA_TIMEOUT_MS = 30_000;
 const BINARY_DOWNLOAD_TIMEOUT_MS = 15 * 60_000;
@@ -824,9 +838,10 @@ async function fetchLatestManifest(
 	timeoutMs: number,
 	channel: ReleaseChannel,
 ): Promise<{ version: string; manifest: Record<string, unknown> }> {
+	const registry = resolveNpmRegistry();
 	let response: Response;
 	try {
-		response = await fetch(`${NPM_REGISTRY}${pkg}/${channel === "beta" ? "beta" : "latest"}`, {
+		response = await fetch(`${registry}${pkg}/${channel === "beta" ? "beta" : "latest"}`, {
 			signal: withTimeoutSignal(timeoutMs),
 		});
 	} catch (err) {
@@ -857,22 +872,42 @@ async function fetchLatestManifest(
  * Get the latest release info from the npm registry, following `musepi.rename`
  * pointers ({@link resolveReleaseRename}) when the package has moved to a new
  * npm name. Version, dist, and install names all come from the final manifest
- * in the chain. Uses npm instead of GitHub API to avoid unauthenticated rate
- * limiting.
- *
- * MusePi never publishes `@musepi/pi-coding-agent` to the registry — the
- * distribution channel is the GitHub release binary. When the registry
- * answers 404 (package absent), fall back to the GitHub release feed
- * ({@link getLatestReleaseFromGitHub}), which routes the update through the
- * standalone-binary replacement path.
+ * in the chain. npm is the primary feed for stable releases to avoid GitHub
+ * API rate limiting and download caps; GitHub Releases serves as the fallback
+ * when npm returns 404 or for beta builds that are never published to npm.
  */
 export async function getLatestRelease(
 	options: { timeoutMs?: number; channel?: ReleaseChannel } = {},
 ): Promise<ReleaseInfo> {
 	const timeoutMs = options.timeoutMs ?? RELEASE_METADATA_TIMEOUT_MS;
 	const channel = options.channel ?? releaseChannelForVersion(VERSION);
+	if (channel === "beta") {
+		const [latestRes, betaRes] = await Promise.allSettled([
+			getLatestNpmReleaseForChannel(timeoutMs, "stable"),
+			getLatestNpmReleaseForChannel(timeoutMs, "beta"),
+		]);
+		if (betaRes.status === "fulfilled") {
+			return pickSettledRelease([latestRes, betaRes]);
+		}
+		if (isMissingFeedError(betaRes.reason)) {
+			if (latestRes.status === "fulfilled") {
+				const candidates: ReleaseInfo[] = [latestRes.value];
+				try {
+					candidates.push(await getLatestReleaseFromGitHubForChannel(timeoutMs, "beta"));
+				} catch (err) {
+					if (!isMissingFeedError(err)) throw err;
+				}
+				return pickNewerReleaseInfo(candidates)!;
+			}
+			if (isMissingFeedError(latestRes.reason)) {
+				return getLatestReleaseFromGitHub(timeoutMs, "beta");
+			}
+			throw latestRes.reason;
+		}
+		return pickSettledRelease([latestRes, betaRes]);
+	}
 	try {
-		return await getLatestNpmRelease(timeoutMs, channel);
+		return await getLatestNpmReleaseForChannel(timeoutMs, channel);
 	} catch (err) {
 		if (err instanceof Error && (err as Error & { status?: number }).status === 404) {
 			return getLatestReleaseFromGitHub(timeoutMs, channel);
@@ -963,18 +998,6 @@ async function getLatestNpmReleaseForChannel(timeoutMs: number, channel: Release
 		dist: resolveReleaseDist(latest.manifest),
 		packages,
 	};
-}
-
-async function getLatestNpmRelease(timeoutMs: number, channel: ReleaseChannel): Promise<ReleaseInfo> {
-	if (channel === "beta") {
-		return pickSettledRelease(
-			await Promise.allSettled([
-				getLatestNpmReleaseForChannel(timeoutMs, "stable"),
-				getLatestNpmReleaseForChannel(timeoutMs, "beta"),
-			]),
-		);
-	}
-	return getLatestNpmReleaseForChannel(timeoutMs, channel);
 }
 
 async function getBetaChannelVersion(
@@ -1464,7 +1487,7 @@ async function printVerification(expectedVersion: string): Promise<void> {
 	console.log(chalk.yellow(`\nWarning: ${formatVerificationFailure(result, expectedVersion)}`));
 	console.log(
 		chalk.yellow(
-			`You may need to reinstall: curl -fsSL https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.sh | sh`,
+			`You may need to reinstall: npm install -g ${PACKAGE} (or bun install -g ${PACKAGE}; requires Bun >= 1.5.0)`,
 		),
 	);
 }
@@ -1633,7 +1656,7 @@ export function buildBunInstallArgs(
 		"install",
 		"-g",
 		"--no-cache",
-		`--registry=${NPM_REGISTRY}`,
+		`--registry=${resolveNpmRegistry()}`,
 		...buildVersionedPackageInstallArgs(expectedVersion, nativeTag, packages),
 	];
 }
@@ -1656,7 +1679,7 @@ export function buildNpmInstallArgs(
 		"install",
 		"-g",
 		...(flags.force ? ["--force"] : []),
-		`--registry=${NPM_REGISTRY}`,
+		`--registry=${resolveNpmRegistry()}`,
 		...buildVersionedPackageInstallArgs(expectedVersion, nativeTag, packages),
 	];
 }
@@ -1769,7 +1792,7 @@ export async function migrateRenamedInstall(release: ReleaseInfo, steps: RenameM
 	}
 	if (!verification.ok) {
 		throw new Error(
-			`${formatVerificationFailure(verification, release.version)}; reinstall with: curl -fsSL https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.sh | sh`,
+			`${formatVerificationFailure(verification, release.version)}; reinstall with: npm install -g ${release.packages.pkg} (or bun install -g ${release.packages.pkg}; requires Bun >= 1.5.0)`,
 		);
 	}
 	printVerifiedVersion(release.version);
@@ -2065,20 +2088,10 @@ export async function updateViaShimTakeover(
 }
 
 /**
- * Platform-appropriate installer one-liner for recovery instructions.
- *
- * Forces the installer's binary mode (`--binary` / `-Binary`): the default
- * mode prefers a bun-based install whenever bun is present, which would send
- * a user recovering from a binary-only release straight back through bun.
+ * Recovery install command pointing users at npm first (with Bun as the runtime).
  */
 function installerHint(): string {
-	// npm is the only distribution channel that is guaranteed reachable (the
-	// GitHub repository / installer script is the same identity but requires
-	// the public repo to be published). The -g reinstall keeps the PATH entry
-	// and installs the current musepi bin.
-	return process.platform === "win32"
-		? "bun install -g @musepi/pi-coding-agent"
-		: "bun install -g @musepi/pi-coding-agent";
+	return `npm install -g ${PACKAGE} (or bun install -g ${PACKAGE})`;
 }
 
 /**
@@ -2158,7 +2171,16 @@ export async function runUpdateCommand(opts: { force: boolean; check: boolean })
 			if (forceBinary && target.replacesSymlink) {
 				console.log(chalk.dim("Replacing the package-manager launcher with the standalone binary."));
 			}
-			await updateViaBinaryAt(target.path, release.version);
+			try {
+				await updateViaBinaryAt(target.path, release.version);
+			} catch (err) {
+				console.error(
+					chalk.yellow(
+						`Tip: to avoid GitHub download limits, install via npm instead: npm install -g ${PACKAGE} (or bun install -g ${PACKAGE}; requires Bun >= 1.5.0)`,
+					),
+				);
+				throw err;
+			}
 			if (forceBinary && target.replacesSymlink) {
 				console.log(
 					chalk.yellow(

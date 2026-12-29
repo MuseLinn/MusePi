@@ -119,6 +119,7 @@
   "files": [
     "src",
     "dist/cli.js",
+    "dist/docs-index.generated.txt",
     "dist/CHANGELOG-*.md",
     "dist/*.node",
     "dist/template-*.css",
@@ -713,6 +714,9 @@
       "types": "./src/web/search/providers/*.ts",
       "import": "./src/web/search/providers/*.ts"
     }
+  },
+  "musepi": {
+    "dist": "npm"
   },
   "piConfig": {
     "name": "musepi",

@@ -130,7 +130,7 @@ describe("getLatestRelease rename pointers", () => {
 		expect(release.packages).toEqual({ pkg: "@musepi/pi-coding-agent", natives: "@musepi/pi-natives" });
 	});
 
-	it("falls back to the GitHub release when the npm registry 404s (MusePi publishes binaries, not npm packages)", async () => {
+	it("falls back to the GitHub release when the npm registry 404s", async () => {
 		const urls: string[] = [];
 		const fetchStub = Object.assign(
 			async (input: FetchInput) => {
@@ -256,6 +256,57 @@ describe("getLatestRelease rename pointers", () => {
 
 		betaMissing = true;
 		expect(await getLatestRelease({ channel: "beta" })).toMatchObject({ tag: "v0.8.7", version: "0.8.7" });
+	});
+
+	it("checks GitHub channel-beta when npm /latest succeeds and npm /beta 404s, picking the newer release", async () => {
+		const manifestUrl = "https://github.com/MuseLinn/MusePi/releases/download/channel-beta/update-manifest.json";
+		let ghBetaVersion: string | null = "0.9.1-beta.1";
+		const fetchStub = Object.assign(
+			async (input: FetchInput) => {
+				const url = String(input);
+				if (url === "https://registry.npmjs.org/@musepi/pi-coding-agent/latest") {
+					return Response.json({ version: "0.9.0", musepi: { dist: "npm" } });
+				}
+				if (url === "https://registry.npmjs.org/@musepi/pi-coding-agent/beta") {
+					return new Response(null, { status: 404, statusText: "Not Found" });
+				}
+				if (url === "https://api.github.com/repos/MuseLinn/MusePi/releases/tags/channel-beta") {
+					if (ghBetaVersion === null) return new Response(null, { status: 404, statusText: "Not Found" });
+					return Response.json({
+						tag_name: "channel-beta",
+						draft: false,
+						prerelease: true,
+						assets: [{ name: "update-manifest.json", state: "uploaded", browser_download_url: manifestUrl }],
+					});
+				}
+				if (url === manifestUrl && ghBetaVersion !== null) {
+					return Response.json({ version: ghBetaVersion });
+				}
+				return new Response(null, { status: 404, statusText: "Not Found" });
+			},
+			{ preconnect: globalThis.fetch.preconnect },
+		);
+		vi.spyOn(globalThis, "fetch").mockImplementation(fetchStub);
+
+		expect(await getLatestRelease({ channel: "beta" })).toMatchObject({
+			tag: "v0.9.1-beta.1",
+			version: "0.9.1-beta.1",
+			dist: "binary",
+		});
+
+		ghBetaVersion = "0.8.5-beta.5";
+		expect(await getLatestRelease({ channel: "beta" })).toMatchObject({
+			tag: "v0.9.0",
+			version: "0.9.0",
+			dist: "npm",
+		});
+
+		ghBetaVersion = null;
+		expect(await getLatestRelease({ channel: "beta" })).toMatchObject({
+			tag: "v0.9.0",
+			version: "0.9.0",
+			dist: "npm",
+		});
 	});
 
 	it("propagates non-404 registry failures on beta when no feed succeeds", async () => {

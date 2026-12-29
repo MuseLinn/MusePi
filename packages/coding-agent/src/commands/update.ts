@@ -16,7 +16,8 @@ export default class Update extends Command {
 	static examples = [
 		"musepi update",
 		"musepi update --check",
-		"# If GitHub rate-limits release metadata, set GITHUB_TOKEN or GH_TOKEN\n  GITHUB_TOKEN=... musepi update",
+		"# Override the npm registry used for update checks and installs\n  PI_NPM_REGISTRY=https://registry.npmmirror.com musepi update",
+		"# If GitHub rate-limits standalone-binary or beta fallback metadata, set GITHUB_TOKEN or GH_TOKEN\n  GITHUB_TOKEN=... musepi update",
 	];
 
 	async run(): Promise<void> {
