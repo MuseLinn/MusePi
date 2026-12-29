@@ -40,6 +40,7 @@ export const TOOL_CHECKS: readonly ToolCheck[] = [
 	{ name: "check-segmented-single-source", cmd: ["bun", "scripts/check-segmented-single-source.ts"] },
 	{ name: "check-radius-tokens", cmd: ["bun", "scripts/check-radius-tokens.ts"] },
 	{ name: "check-layout-tokens", cmd: ["bun", "scripts/check-layout-tokens.ts"] },
+	{ name: "check-motion-tokens", cmd: ["bun", "scripts/check-motion-tokens.ts"] },
 	{ name: "check-disabled-hover", cmd: ["bun", "scripts/check-disabled-hover.ts"] },
 	{ name: "check-overflow-axis", cmd: ["bun", "scripts/check-overflow-axis.ts"] },
 	{ name: "check-dom-assertions", cmd: ["bun", "scripts/check-dom-assertions.ts"] },

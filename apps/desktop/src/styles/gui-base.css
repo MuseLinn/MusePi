@@ -8,7 +8,7 @@
  * easing tokens: prefer these over ad-hoc cubic-beziers so every transition
  * shares one spring language.
  *  --spring          spring(300, 30)  — default UI morph (slight overshoot)
- *  --spring-snappy   spring(400, 34)  — small elements, quick feedback
+ *  --spring-snappy   alias of --motion-spatial-fast (shared motion scheme)
  *  --spring-bouncy   spring(320, 16)  — playful/emphasis moments */
 :root {
 	--spring: linear(
@@ -20,15 +20,7 @@
 		0.9722 80.65%, 0.9794 83.87%, 0.9853 87.10%, 0.9900 90.32%, 0.9938 93.55%,
 		0.9968 96.77%, 1
 	);
-	--spring-snappy: linear(
-		0.0000, 0.0034 3.23%, 0.0130 6.45%, 0.0284 9.68%, 0.0488 12.90%,
-		0.0737 16.13%, 0.1026 19.35%, 0.1349 22.58%, 0.1701 25.81%, 0.2075 29.03%,
-		0.2463 32.26%, 0.2858 35.48%, 0.3252 38.71%, 0.3638 41.94%, 0.4010 45.16%,
-		0.4362 48.39%, 0.4690 51.61%, 0.4991 54.84%, 0.5265 58.06%, 0.5512 61.29%,
-		0.5734 64.52%, 0.5933 67.74%, 0.6111 70.97%, 0.6271 74.19%, 0.6414 77.42%,
-		0.6544 80.65%, 0.6662 83.87%, 0.6769 87.10%, 0.6867 90.32%, 0.6956 93.55%,
-		0.7038 96.77%, 1
-	);
+	--spring-snappy: var(--motion-spatial-fast);
 	--spring-bouncy: linear(
 		0.0000, 0.0120 2.56%, 0.0432 5.13%, 0.0880 7.69%, 0.1410 10.26%,
 		0.1972 12.82%, 0.2524 15.38%, 0.3026 17.95%, 0.3449 20.51%, 0.3770 23.08%,

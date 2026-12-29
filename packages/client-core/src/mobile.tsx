@@ -7,6 +7,7 @@ import { DotMatrixMark } from "./components/shell/DotMatrixMark";
 import "./styles/tokens.css";
 import "./styles/liquid-glass.css";
 import "./styles/generated/layout-tokens.css";
+import "./styles/generated/motion-tokens.css";
 import "./styles/composer-editor.css";
 import "./styles/fonts.css";
 import "./styles/base.css";

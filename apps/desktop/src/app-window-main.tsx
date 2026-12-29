@@ -9,6 +9,7 @@ import { t } from "@musepi/client-core";
 import { AppDocumentView } from "@musepi/client-core/src/components/app-document-view";
 import "@musepi/client-core/src/styles/tokens.css";
 import "@musepi/client-core/src/styles/generated/layout-tokens.css";
+import "@musepi/client-core/src/styles/generated/motion-tokens.css";
 import "@musepi/client-core/src/styles/base.css";
 import "@musepi/client-core/src/styles/fonts.css";
 import "@musepi/client-core/src/styles/overlay-fallback.css";

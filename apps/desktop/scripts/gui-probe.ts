@@ -162,6 +162,7 @@ function stylesheetText() {
 	const parts = [
 		join(CORE_STYLES, "tokens.css"),
 		join(CORE_STYLES, "generated", "layout-tokens.css"),
+		join(CORE_STYLES, "generated", "motion-tokens.css"),
 		join(CORE_STYLES, "base.css"),
 		join(STYLES, "tailwind.out.css"),
 	];

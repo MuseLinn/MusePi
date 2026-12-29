@@ -28,7 +28,9 @@
  * `damping` / `mass` in the usual physical units.
  */
 
-/** A spring's physical parameters, in one of the two dialects. */
+import { MOTION_SCHEME, type MotionToken, schemePhysics } from "@musepi/client-motion";
+
+/** A spring's physical parameters, in one of the three dialects. */
 export interface SpringConfig {
 	/**
 	 * Perceptual settle time in seconds. The spring may still be creeping
@@ -41,6 +43,10 @@ export interface SpringConfig {
 	 * useful range is roughly 0…0.4.
 	 */
 	bounce?: number;
+	/** ArkUI / Motion Scheme natural response period in seconds (`ω = 2π / response`). */
+	response?: number;
+	/** ArkUI / Motion Scheme damping ratio ζ (`< 1` overshoots, `1` is critically damped). */
+	dampingFraction?: number;
 	/** Physical stiffness — the spring constant. */
 	stiffness?: number;
 	/** Physical damping — how quickly the oscillation dies. */
@@ -88,7 +94,17 @@ export interface SpringOptions extends SpringConfig {
  * bounce 0.22 that is ζ ≈ 0.73 — visibly springy without being loose.
  */
 export function springPhysics(config: SpringConfig): { stiffness: number; damping: number; mass: number } {
-	const { visualDuration = 0.44, bounce = 0.22, mass = 1 } = config;
+	const { mass = 1 } = config;
+	// Priority 1: explicit physical stiffness + damping.
+	if (config.stiffness !== undefined && config.damping !== undefined) {
+		return { stiffness: config.stiffness, damping: config.damping, mass };
+	}
+	// Priority 2: Motion Scheme / ArkUI (response, dampingFraction).
+	if (config.response !== undefined) {
+		return schemePhysics({ response: config.response, dampingFraction: config.dampingFraction ?? 1 }, mass);
+	}
+	// Priority 3: legacy perceptual (visualDuration, bounce).
+	const { visualDuration = 0.44, bounce = 0.22 } = config;
 	// Overshoot fraction → damping ratio (see above). A bounce of 0 is
 	// critically damped; the limit is clamped so the inverse stays finite.
 	const overshoot = Math.min(Math.max(bounce, 0), 0.9);
@@ -246,6 +262,12 @@ export function animateSpring(
 		stopped = true;
 		cancelAnimationFrame(frame);
 	};
+}
+
+/** Look up a token from the shared MusePi motion scheme as a `SpringConfig`. */
+export function schemeSpring(token: MotionToken): SpringConfig {
+	const spec = MOTION_SCHEME[token];
+	return { response: spec.response, dampingFraction: spec.dampingFraction };
 }
 
 /**

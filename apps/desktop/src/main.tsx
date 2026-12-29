@@ -11,6 +11,7 @@ import { App } from "./app";
 import { shellPlatform } from "./lib/electron";
 import "@musepi/client-core/src/styles/tokens.css";
 import "@musepi/client-core/src/styles/generated/layout-tokens.css";
+import "@musepi/client-core/src/styles/generated/motion-tokens.css";
 import "@musepi/client-core/src/styles/composer-editor.css";
 import "@musepi/client-core/src/styles/base.css";
 import "@musepi/client-core/src/components/shell/shell.css";
