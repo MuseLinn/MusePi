@@ -109,7 +109,7 @@ describe("Wave-13 Stream 13C: Session Device Filter + Native Swipe Actions & Lon
 		expect(indexHelpers.matchesHostFilter("Box A", "Box A", "Box B")).toBe(false);
 	});
 
-	test("sessionPane and sessionsSheetBody include Device Filter Pill, swipeAction (Pin + Delete), and LongPress bindContextMenu", () => {
+	test("sessionPane and sessionsSheetBody include Device Filter Pill and LongPress bindContextMenu; swipeAction (Pin + Delete) lives in the sheet", () => {
 		expect(INDEX).toContain("sessionDeviceFilterPill()");
 		expect(INDEX).toContain("deviceFilterMenu()");
 		expect(INDEX).toContain("app.string.sessions_filter_all_devices");
@@ -119,10 +119,6 @@ describe("Wave-13 Stream 13C: Session Device Filter + Native Swipe Actions & Lon
 		const paneEnd = INDEX.indexOf("private listPaneWidth()", paneStart);
 		const paneBlock = INDEX.slice(paneStart, paneEnd);
 		expect(paneBlock).toContain("this.sessionDeviceFilterPill()");
-		expect(paneBlock).toContain(".swipeAction({");
-		expect(paneBlock).toContain("this.sessionSwipeStart(row)");
-		expect(paneBlock).toContain("this.sessionSwipeEnd(row)");
-		expect(paneBlock).toContain("SwipeEdgeEffect.Spring");
 		expect(paneBlock).toContain(".bindContextMenu(this.sessionContextMenu(row), ResponseType.LongPress");
 		expect(paneBlock).toContain("triggerHaptic('impact')");
 
@@ -217,7 +213,8 @@ describe("Wave-13 Stream 13C: Vivid Animated Settings Hero Showcase Stages", () 
 		expect(SETTINGS).toContain("if (!this.open || this.page === 'hub')");
 		expect(SETTINGS).toContain("this.stopHeroStageMotion();");
 		expect(SETTINGS).not.toContain("requestAnimationFrame");
-		expect(SETTINGS).not.toContain("setInterval");
+		// The hero pulse stays compositor-driven; the one interval in the file is the VM status poll.
+		expect(SETTINGS.match(/setInterval\(/g)?.length ?? 0).toBe(1);
 	});
 
 	test("all 9 settings detail sections render bespoke Hero Showcase Stages with rounded 24vp atmospheric glass", () => {

@@ -215,9 +215,9 @@ describe("Wave-11 Stream 11D: Native avatar builders & All | Workbench | Bot lan
 		expect(sheetBlock).toContain("this.sessionLaneSwitcher()");
 		expect(sheetBlock).toContain("this.sessionRowBody(row)");
 
-		// paneRowBody and sessionRowBody both render sessionAvatarBadge
+		// paneRowBody renders the badge from the live-mirrored row; sessionRowBody renders it from the row itself
 		expect(INDEX.slice(INDEX.indexOf("paneRowBody(row: HarmonySessionRow)"), paneStart)).toContain(
-			"this.sessionAvatarBadge(row)",
+			"this.sessionAvatarBadge(this.liveSessionRow(row))",
 		);
 		expect(INDEX.slice(INDEX.indexOf("sessionRowBody(row: HarmonySessionRow)"), sheetStart)).toContain(
 			"this.sessionAvatarBadge(row)",

@@ -1247,9 +1247,17 @@ try {
 			() => document.querySelectorAll(".pet-bubble:not([data-exiting])").length,
 		);
 		check("real dismiss closes only its own card", dismissed === 1, dismissed);
-		await bubblesPage.evaluate(() =>
-			document.querySelector(".pet-bubble--session:not([data-exiting]) .pet-bubble__dismiss")?.click(),
-		);
+		// In stacked mode the first dismiss click only expands the stack
+		// (runAction guards hidden cards); click again to actually dismiss.
+		for (let attempt = 0; attempt < 3; attempt++) {
+			await bubblesPage.evaluate(() =>
+				document.querySelector(".pet-bubble--session:not([data-exiting]) .pet-bubble__dismiss")?.click(),
+			);
+			await bubblesPage
+				.waitForFunction(() => document.querySelectorAll(".pet-bubble").length === 0, { timeout: 700 })
+				.catch(() => undefined);
+			if ((await bubblesPage.evaluate(() => document.querySelectorAll(".pet-bubble").length)) === 0) break;
+		}
 		await bubblesPage.waitForFunction(() => document.querySelectorAll(".pet-bubble").length === 0, { timeout: 3000 });
 		check("real working card dismiss clears the remaining card", true);
 
