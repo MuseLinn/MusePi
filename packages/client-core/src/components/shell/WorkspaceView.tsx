@@ -63,8 +63,9 @@ export function WorkspaceView({
 		if (!needle) return base;
 		return base.filter(s => {
 			const name = (s.title ?? "").toLowerCase();
+			const ownerName = (s.ownerName ?? "").toLowerCase();
 			const cwd = (s.cwd ?? "").toLowerCase();
-			return name.includes(needle) || cwd.includes(needle);
+			return name.includes(needle) || ownerName.includes(needle) || cwd.includes(needle);
 		});
 	}, [sessions, activeSessions, archivedView, query]);
 	const groups = useMemo(() => groupByProject(visibleSessions), [visibleSessions]);
@@ -455,9 +456,10 @@ function groupByProject(
 		.sort((a, b) => b.rows[0]!.updatedAt - a.rows[0]!.updatedAt);
 }
 
-/** Display name for a project block: last path segment (full path in title). */
-function projectName(cwd: string): string {
-	const trimmed = cwd.replace(/\/+$/, "");
-	const base = trimmed.slice(trimmed.lastIndexOf("/") + 1);
+/** Display name for a project block: last path segment across POSIX and Windows paths (full path in title). */
+export function projectName(cwd: string): string {
+	const trimmed = cwd.replace(/[\\/]+$/, "");
+	const sep = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+	const base = sep >= 0 ? trimmed.slice(sep + 1) : trimmed;
 	return base || cwd;
 }

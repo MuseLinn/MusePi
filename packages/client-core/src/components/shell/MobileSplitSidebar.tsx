@@ -4,6 +4,8 @@ import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 import {
 	CheckCheck,
 	ChevronDown,
+	ChevronRight,
+	FolderPlus,
 	ListFilter,
 	Monitor,
 	Pin,
@@ -17,26 +19,35 @@ import {
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
+import { pushActionToast } from "../../lib/action-toast";
 import { botFace } from "../../lib/bot-face";
 import { isPhotoAvatar, useBotPhotos } from "../../lib/bot-photo";
 import { tintFromText } from "../../lib/bot-tints";
 import type { SessionClient } from "../../lib/client";
 import { type DragSample, isFlick, settleMs, velocityFrom } from "../../lib/drag-settle";
-import { formatWhen } from "../../lib/format";
-import { hapticSemantic } from "../../lib/haptics";
+import { formatWhen, shortenPath } from "../../lib/format";
+import { haptic, hapticSemantic } from "../../lib/haptics";
 import type { RpcClient } from "../../lib/rpc";
+import { useArchivedSessions } from "../../lib/session-archive";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { MuseBrandMark } from "./MuseBrandMark";
 import { PullToRefresh } from "./PullToRefresh";
 import { Segmented } from "./Segmented";
 import {
+	bodyNames,
+	buildSessionTree,
+	collectNeedsMeItems,
+	formatMemberList,
 	type LaneIdentity,
 	type MobileLaneFilter,
+	NeedsMeStrip,
 	orphanIdentities,
 	rubberBandSwipe,
 	SESSION_LONG_PRESS_MS,
 	SessionContextMenu,
 	SWIPE_PIN_PX,
 	SWIPE_THRESHOLD_PX,
+	suggestedBotName,
 	usePinnedSessions,
 } from "./SessionsSheet";
 import { laneOf } from "./session-lane";
@@ -47,22 +58,30 @@ const SPLIT_SWIPE_DELETE_PX = 84;
 
 /** Minimum viewport width (CSS px) for the wide-mobile / tablet / unfolded
  *  foldable master-detail split layout. */
-export const MOBILE_SPLIT_MIN_WIDTH_PX = 720;
+export const MOBILE_SPLIT_MIN_WIDTH_PX = 840;
+/** Minimum physical short screen edge (CSS px) so landscape phones stay overlay
+ *  while tablets keep split mode even when a soft keyboard shrinks height. */
+export const MOBILE_SPLIT_MIN_SHORT_EDGE_PX = 600;
 
-export type SplitSessionFilter = "all" | "working" | "idle" | "unread" | "failed";
+export type SplitSessionFilter = "all" | "working" | "idle" | "unread" | "failed" | "archived";
 
 type SessionReadMark = { unread: boolean; failed: boolean };
 
 /**
  * True when the mobile shell should render the master-detail split layout:
- * mobile surface, not a desktop window, at least 720px wide, and not
- * overridden by HarmonyOS's native side rail.
+ * mobile surface, not a desktop window, width >= 840px, physical short edge
+ * >= 600px (landscape phones stay overlay; tablets keep split with IME open),
+ * and not overridden by HarmonyOS's native side rail.
  */
 export function isMobileSplitActive(mobile: boolean, desktop: boolean): boolean {
 	if (!mobile || desktop) return false;
 	if (typeof window === "undefined" || typeof document === "undefined") return false;
 	if (document.documentElement.dataset.harmonyChrome === "rail") return false;
-	return window.innerWidth >= MOBILE_SPLIT_MIN_WIDTH_PX;
+	const screenW = window.screen?.width ?? 0;
+	const screenH = window.screen?.height ?? 0;
+	const shortEdge =
+		screenW > 0 && screenH > 0 ? Math.min(screenW, screenH) : Math.min(window.innerWidth, window.innerHeight);
+	return window.innerWidth >= MOBILE_SPLIT_MIN_WIDTH_PX && shortEdge >= MOBILE_SPLIT_MIN_SHORT_EDGE_PX;
 }
 
 /** Reactive wrapper around `isMobileSplitActive` across resizes, rotations, and
@@ -119,6 +138,14 @@ export interface MobileSplitSidebarProps {
 	onNewSession(): void;
 	onOpenBot?(botId: string): void;
 	onOpenGroup?(groupId: string): void;
+	onOpenBotManage?(botId: string): void;
+	onOpenRoomSettings?(groupId: string): void;
+	onCreateBot?(name: string): void;
+	onCreateGroup?(name: string, memberIds: readonly string[]): void;
+	onDeleteBot?(botId: string): void;
+	onDeleteGroup?(groupId: string): void;
+	onCreateSessionWithCwd?(cwd?: string): void;
+	needsMeBySession?: ReadonlyMap<string, "approval" | "question">;
 	onRefresh(): void | Promise<void>;
 }
 
@@ -127,6 +154,10 @@ function SplitSwipeableRow({
 	session,
 	active,
 	pinned,
+	depth = 0,
+	childCount = 0,
+	childrenExpanded = false,
+	onToggleChildren,
 	read,
 	rowLane,
 	isBotOrGroup,
@@ -146,6 +177,10 @@ function SplitSwipeableRow({
 	session: WorkspaceSessionInfo;
 	active: boolean;
 	pinned: boolean;
+	depth?: number;
+	childCount?: number;
+	childrenExpanded?: boolean;
+	onToggleChildren?(): void;
 	read?: SessionReadMark;
 	rowLane: string;
 	isBotOrGroup: boolean;
@@ -381,8 +416,9 @@ function SplitSwipeableRow({
 			) : (
 				<button
 					type="button"
-					className={`ms-session-row${active ? " ms-session-row--active" : ""}${pinned ? " ms-session-row--pinned" : ""}`}
+					className={`ms-session-row${active ? " ms-session-row--active" : ""}${pinned ? " ms-session-row--pinned" : ""}${depth > 0 ? " ms-session-row--child" : ""}`}
 					data-split-session-id={session.id}
+					data-split-depth={depth > 0 ? String(depth) : undefined}
 					data-split-lane={rowLane}
 					data-pinned={pinned ? "true" : undefined}
 					aria-current={active ? "true" : undefined}
@@ -442,6 +478,34 @@ function SplitSwipeableRow({
 						<span className="ms-session-row-sub">
 							{!isBotOrGroup && <Monitor size={12} className="ms-session-sub-icon" aria-hidden="true" />}
 							<span className="ms-session-sub-text">{subtitle}</span>
+							{childCount > 0 && onToggleChildren && (
+								<span
+									role="button"
+									tabIndex={0}
+									className="ms-tree-toggle"
+									data-split-tree-toggle={session.id}
+									aria-expanded={childrenExpanded}
+									aria-label={t("tools.sessionChildCount", { count: String(childCount) })}
+									onClick={event => {
+										event.stopPropagation();
+										onToggleChildren();
+									}}
+									onKeyDown={event => {
+										if (event.key === "Enter" || event.key === " ") {
+											event.preventDefault();
+											event.stopPropagation();
+											onToggleChildren();
+										}
+									}}
+								>
+									{childrenExpanded ? (
+										<ChevronDown size={11} aria-hidden />
+									) : (
+										<ChevronRight size={11} aria-hidden />
+									)}
+									<span>{t("tools.sessionChildCount", { count: String(childCount) })}</span>
+								</span>
+							)}
 						</span>
 					</span>
 				</button>
@@ -471,6 +535,14 @@ export function MobileSplitSidebar({
 	onNewSession,
 	onOpenBot,
 	onOpenGroup,
+	onOpenBotManage,
+	onOpenRoomSettings,
+	onCreateBot,
+	onCreateGroup,
+	onDeleteBot,
+	onDeleteGroup,
+	onCreateSessionWithCwd,
+	needsMeBySession,
 	onRefresh,
 }: MobileSplitSidebarProps): ReactNode {
 	const [filterOpen, setFilterOpen] = useState(false);
@@ -479,10 +551,20 @@ export function MobileSplitSidebar({
 	const [searchOpen, setSearchOpen] = useState(false);
 	const [query, setQuery] = useState("");
 	const searchInputRef = useRef<HTMLInputElement | null>(null);
-	const { pinnedIds, isPinned, togglePin } = usePinnedSessions();
+	const { pinnedIds, isPinned, togglePin } = usePinnedSessions(client, sessions, laneIdentities);
+	const { ids: archivedIds, toggle: toggleArchive } = useArchivedSessions();
 	const [swipedId, setSwipedId] = useState<string | null>(null);
 	const [contextSession, setContextSession] = useState<WorkspaceSessionInfo | null>(null);
 	const [renamingId, setRenamingId] = useState<string | null>(null);
+	const [pendingRemoval, setPendingRemoval] = useState<string | null>(null);
+	const [pickingGroup, setPickingGroup] = useState<readonly string[] | null>(null);
+	const [groupNameDraft, setGroupNameDraft] = useState("");
+	const [projectPickerOpen, setProjectPickerOpen] = useState(false);
+	const [projectCwdDraft, setProjectCwdDraft] = useState("");
+	const [expandedParents, setExpandedParents] = useState<ReadonlySet<string>>(() => new Set());
+	const [pendingDeleteSession, setPendingDeleteSession] = useState<WorkspaceSessionInfo | null>(null);
+	const [deleteBusy, setDeleteBusy] = useState(false);
+	const [deleteError, setDeleteError] = useState<string | null>(null);
 	const [readMarks, setReadMarks] = useState<ReadonlyMap<string, SessionReadMark>>(() => new Map());
 	const aliveRef = useRef(false);
 
@@ -541,7 +623,12 @@ export function MobileSplitSidebar({
 		let working = 0;
 		let unread = 0;
 		let failed = 0;
+		let archived = 0;
 		for (const session of sessions) {
+			if (archivedIds.has(session.id)) {
+				archived += 1;
+				continue;
+			}
 			if (session.working === true) working += 1;
 			const mark = readMarks.get(session.id);
 			if (mark?.unread === true) {
@@ -549,8 +636,136 @@ export function MobileSplitSidebar({
 				if (mark.failed === true) failed += 1;
 			}
 		}
-		return { working, unread, failed };
-	}, [readMarks, sessions]);
+		return { working, unread, failed, archived };
+	}, [readMarks, sessions, archivedIds]);
+
+	const confirmDeleteSession = useCallback(async (): Promise<void> => {
+		if (!pendingDeleteSession || !client || deleteBusy) return;
+		setDeleteBusy(true);
+		setDeleteError(null);
+		try {
+			await client.rpc("session.delete", { sessionId: pendingDeleteSession.id });
+			hapticSemantic("confirm");
+			setPendingDeleteSession(null);
+		} catch (error) {
+			const msg = error instanceof Error ? error.message : String(error);
+			setDeleteError(msg);
+			pushActionToast({ kind: "error", message: t("tools.sessionDeleteFailed"), details: msg });
+		} finally {
+			setDeleteBusy(false);
+		}
+	}, [client, pendingDeleteSession, deleteBusy]);
+
+	const forkSession = useCallback(
+		(session: WorkspaceSessionInfo): void => {
+			if (!client) return;
+			void client
+				.rpc<{ sessionId?: string; id?: string }>("session.fork", { sessionId: session.id })
+				.then(res => {
+					const nextId =
+						typeof res?.sessionId === "string" ? res.sessionId : typeof res?.id === "string" ? res.id : "";
+					if (!nextId) {
+						pushActionToast({ kind: "error", message: t("tools.sessionForkFailed") });
+						return;
+					}
+					hapticSemantic("confirm");
+					onSelectSession(nextId);
+				})
+				.catch(error => {
+					pushActionToast({
+						kind: "error",
+						message: t("tools.sessionForkFailed"),
+						details: error instanceof Error ? error.message : String(error),
+					});
+				});
+		},
+		[client, onSelectSession],
+	);
+
+	const openGroupNewPart = useCallback(
+		(session: WorkspaceSessionInfo): void => {
+			const groupId = session.owner?.id;
+			if (!groupId || !client) return;
+			void client
+				.rpc<{ sessionId?: string }>("group.newPart", { id: groupId })
+				.then(res => {
+					if (res?.sessionId) {
+						hapticSemantic("confirm");
+						onSelectSession(res.sessionId);
+					}
+				})
+				.catch(error => {
+					pushActionToast({
+						kind: "error",
+						message: t("agents.groupsSaveFailed"),
+						details: error instanceof Error ? error.message : String(error),
+					});
+				});
+		},
+		[client, onSelectSession],
+	);
+
+	const createSessionInProject = useCallback(
+		(cwd?: string): void => {
+			const trimmed = cwd?.trim() || undefined;
+			setProjectPickerOpen(false);
+			setProjectCwdDraft("");
+			if (onCreateSessionWithCwd) {
+				onCreateSessionWithCwd(trimmed);
+				return;
+			}
+			if (!trimmed || !client) {
+				onNewSession();
+				return;
+			}
+			void client
+				.rpc<{ sessionId?: string; id?: string }>("session.create", { cwd: trimmed })
+				.then(res => {
+					const nextId =
+						typeof res?.sessionId === "string" ? res.sessionId : typeof res?.id === "string" ? res.id : "";
+					if (nextId) onSelectSession(nextId);
+					else onNewSession();
+				})
+				.catch(error => {
+					pushActionToast({
+						kind: "error",
+						message: t("agents.botsSaveFailed"),
+						details: error instanceof Error ? error.message : String(error),
+					});
+				});
+		},
+		[client, onCreateSessionWithCwd, onNewSession, onSelectSession],
+	);
+
+	const knownProjects = useMemo(() => {
+		const set = new Set<string>();
+		for (const session of sessions) {
+			if (laneOf(session) === "project" && session.cwd?.trim()) set.add(session.cwd.trim());
+		}
+		return [...set];
+	}, [sessions]);
+
+	const bots = useMemo(() => (laneIdentities ?? []).filter(identity => identity.kind === "bot"), [laneIdentities]);
+
+	const liveSnap = client && typeof client.getSnapshot === "function" ? client.getSnapshot() : null;
+	const needsMeItems = useMemo(
+		() =>
+			collectNeedsMeItems(sessions, needsMeBySession, {
+				sessionId: liveSnap?.focusedSessionId ?? focusedSessionId,
+				hasApproval: Boolean(liveSnap?.approvalRequest || (liveSnap?.approvals?.length ?? 0) > 0),
+				hasQuestion: Boolean(liveSnap?.uiRequest || (liveSnap?.pendingAsks?.length ?? 0) > 0),
+			}),
+		[
+			sessions,
+			needsMeBySession,
+			liveSnap?.focusedSessionId,
+			liveSnap?.approvalRequest,
+			liveSnap?.approvals,
+			liveSnap?.uiRequest,
+			liveSnap?.pendingAsks,
+			focusedSessionId,
+		],
+	);
 
 	const markAllRead = useCallback((): void => {
 		const sessionIds = sessions.map(item => item.id);
@@ -608,6 +823,12 @@ export function MobileSplitSidebar({
 			};
 			const sorted = [...sessions]
 				.filter(session => {
+					const isArchived = archivedIds.has(session.id);
+					if (filter === "archived") {
+						if (!isArchived) return false;
+					} else if (isArchived) {
+						return false;
+					}
 					if (!matchesLane(session)) return false;
 					if (filter === "working" && session.working !== true) return false;
 					if (filter === "idle" && session.working === true) return false;
@@ -654,7 +875,11 @@ export function MobileSplitSidebar({
 			}
 
 			const includeOrphans =
-				laneFilter !== "workbench" && filter !== "working" && filter !== "unread" && filter !== "failed";
+				laneFilter !== "workbench" &&
+				filter !== "working" &&
+				filter !== "unread" &&
+				filter !== "failed" &&
+				filter !== "archived";
 			const orphans = includeOrphans
 				? orphanIdentities(laneIdentities, sessions).filter(
 						identity => !q || identity.name.toLowerCase().includes(q),
@@ -678,7 +903,7 @@ export function MobileSplitSidebar({
 					unstartedBots.length +
 					unstartedGroups.length,
 			};
-		}, [sessions, laneIdentities, laneFilter, filter, query, hostRowName, pinnedIds, readMarks]);
+		}, [sessions, laneIdentities, laneFilter, filter, query, hostRowName, pinnedIds, readMarks, archivedIds]);
 
 	const toggleSearch = (): void => {
 		setSearchOpen(prev => {
@@ -687,7 +912,7 @@ export function MobileSplitSidebar({
 		});
 	};
 
-	const renderRow = (session: WorkspaceSessionInfo): ReactNode => {
+	const renderRow = (session: WorkspaceSessionInfo, depth = 0, childCount = 0): ReactNode => {
 		const active = session.id === focusedSessionId;
 		const rowLane = laneOf(session);
 		const isBotOrGroup = rowLane === "bot" || rowLane === "group";
@@ -695,6 +920,7 @@ export function MobileSplitSidebar({
 		const identity = ownerKey ? identityMap.get(ownerKey) : undefined;
 		const photoSrc = session.owner?.kind === "bot" ? botPhotos[session.owner.id] : undefined;
 		const avatarState = session.working ? "working" : session.paused ? "waiting" : "listening";
+		const expanded = expandedParents.has(session.id);
 		const face = isBotOrGroup
 			? botFace(
 					{
@@ -740,6 +966,20 @@ export function MobileSplitSidebar({
 				session={session}
 				active={active}
 				pinned={isPinned(session.id)}
+				depth={depth}
+				childCount={childCount}
+				childrenExpanded={expanded}
+				onToggleChildren={
+					childCount > 0
+						? () =>
+								setExpandedParents(prev => {
+									const next = new Set(prev);
+									if (next.has(session.id)) next.delete(session.id);
+									else next.add(session.id);
+									return next;
+								})
+						: undefined
+				}
 				read={readMarks.get(session.id)}
 				rowLane={rowLane}
 				isBotOrGroup={isBotOrGroup}
@@ -761,58 +1001,114 @@ export function MobileSplitSidebar({
 					onSelectSession(session.id);
 				}}
 				onTogglePin={() => {
-					togglePin(session.id);
+					togglePin(session.id, session);
 					hapticSemantic("confirm");
 				}}
 				onRenameCommit={nextTitle => {
-					void client?.rpc("session.rename", { sessionId: session.id, title: nextTitle }).catch(() => {});
+					void client?.rpc("session.rename", { sessionId: session.id, title: nextTitle }).catch(error => {
+						pushActionToast({
+							kind: "error",
+							message: t("tools.sessionRenameFailed"),
+							details: error instanceof Error ? error.message : String(error),
+						});
+					});
 				}}
 				onDelete={() => {
 					hapticSemantic("warning");
-					void client?.rpc("session.delete", { sessionId: session.id }).catch(() => {});
+					setDeleteError(null);
+					setPendingDeleteSession(session);
 				}}
 				onOpenContextMenu={() => setContextSession(session)}
 			/>
 		);
 	};
 
+	const renderTreeRows = (list: readonly WorkspaceSessionInfo[]): ReactNode => {
+		const { roots, childrenByParent } = buildSessionTree(list);
+		return roots.map(root => {
+			const children = childrenByParent.get(root.id) ?? [];
+			const expanded = expandedParents.has(root.id);
+			return (
+				<div key={root.id} className="ms-tree-node">
+					{renderRow(root, 0, children.length)}
+					{children.length > 0 && expanded && (
+						<div className="ms-tree-children" data-split-children={root.id}>
+							{children.map(child => renderRow(child, 1, 0))}
+						</div>
+					)}
+				</div>
+			);
+		});
+	};
+
 	const renderOrphanRow = (identity: LaneIdentity): ReactNode => {
+		const key = `${identity.kind}:${identity.id}`;
+		const pending = pendingRemoval === key;
 		const face = botFace(identity, KNOWN_AVATAR_PRESETS);
 		const tint = identity.color || tintFromText(identity.name);
 		const photoSrc = identity.kind === "bot" ? botPhotos[identity.id] : undefined;
+		const canDelete = identity.kind === "bot" ? Boolean(onDeleteBot) : Boolean(onDeleteGroup);
 		return (
-			<button
-				key={`${identity.kind}:${identity.id}`}
-				type="button"
-				className="ms-session-row ms-session-row--orphan"
-				data-split-orphan-id={`${identity.kind}:${identity.id}`}
-				onClick={() => {
-					if (identity.kind === "bot") onOpenBot?.(identity.id);
-					else onOpenGroup?.(identity.id);
-				}}
-			>
-				<span className="ms-session-avatar" aria-hidden="true">
-					<AgentAvatar
-						state="listening"
-						size={28}
-						preset={face.preset}
-						seed={face.seed}
-						style={face.style}
-						tint={tint}
-						ink={face.faceColor}
-						material={face.material}
-						photoSrc={photoSrc}
-					/>
-				</span>
-				<span className="ms-session-copy">
-					<span className="ms-session-row-head">
-						<span className="ms-session-title">{identity.name}</span>
+			<div key={key} className={`ms-orphan-wrap${pending ? " ms-orphan-wrap--confirming" : ""}`}>
+				<button
+					type="button"
+					className="ms-session-row ms-session-row--orphan"
+					data-split-orphan-id={key}
+					onClick={() => {
+						setPendingRemoval(null);
+						if (identity.kind === "bot") onOpenBot?.(identity.id);
+						else onOpenGroup?.(identity.id);
+					}}
+				>
+					<span className="ms-session-avatar" aria-hidden="true">
+						<AgentAvatar
+							state="listening"
+							size={28}
+							preset={face.preset}
+							seed={face.seed}
+							style={face.style}
+							tint={tint}
+							ink={face.faceColor}
+							material={face.material}
+							photoSrc={photoSrc}
+						/>
 					</span>
-					<span className="ms-session-row-sub">
-						<span className="ms-session-sub-text">{t("shell.botTapToStart")}</span>
+					<span className="ms-session-copy">
+						<span className="ms-session-row-head">
+							<span className="ms-session-title">{identity.name}</span>
+						</span>
+						<span className="ms-session-row-sub">
+							<span className="ms-session-sub-text">{t("shell.botTapToStart")}</span>
+						</span>
 					</span>
-				</span>
-			</button>
+				</button>
+				{canDelete && (
+					<button
+						type="button"
+						className="ss-lane-delete ms-lane-delete"
+						data-split-orphan-delete={pending ? "confirm" : "ask"}
+						aria-label={
+							pending
+								? t(identity.kind === "bot" ? "agents.botsDeleteConfirm" : "agents.groupsDeleteConfirm", {
+										name: identity.name,
+									})
+								: t(identity.kind === "bot" ? "agents.botsDelete" : "agents.groupsDelete")
+						}
+						onClick={() => {
+							if (!pending) {
+								setPendingRemoval(key);
+								haptic(30);
+								return;
+							}
+							setPendingRemoval(null);
+							if (identity.kind === "bot") onDeleteBot?.(identity.id);
+							else onDeleteGroup?.(identity.id);
+						}}
+					>
+						{pending ? t("settings.confirmDelete") : "✕"}
+					</button>
+				)}
+			</div>
 		);
 	};
 
@@ -916,6 +1212,17 @@ export function MobileSplitSidebar({
 								{t("shell.sessionStatusFailed")} {statusCounts.failed}
 							</button>
 						)}
+						{statusCounts.archived > 0 && (
+							<button
+								type="button"
+								className={filter === "archived" ? "ms-filter-chip ms-filter-chip--active" : "ms-filter-chip"}
+								data-split-filter="archived"
+								aria-pressed={filter === "archived"}
+								onClick={() => setFilter(filter === "archived" ? "all" : "archived")}
+							>
+								{t("settings.archived")} {statusCounts.archived}
+							</button>
+						)}
 						{statusCounts.unread > 0 && (
 							<button
 								type="button"
@@ -964,29 +1271,116 @@ export function MobileSplitSidebar({
 				<div className="ms-session-scroll">
 					<PullToRefresh variant="list" onRefresh={handleRefresh}>
 						<div className="ms-session-list">
+							<NeedsMeStrip items={needsMeItems} onJump={onSelectSession} />
 							{workingSessions.length > 0 && (
 								<div className="ms-group" data-split-group="working">
 									<div className="ms-group-heading">{t("shell.splitWorkingGroup")}</div>
-									{workingSessions.map(renderRow)}
+									{renderTreeRows(workingSessions)}
 								</div>
 							)}
 							{idleSessions.length > 0 && (
 								<div className="ms-group" data-split-group="idle">
 									<div className="ms-group-heading">{t("shell.splitIdleGroup")}</div>
-									{idleSessions.map(renderRow)}
+									{renderTreeRows(idleSessions)}
 								</div>
 							)}
-							{(botSessions.length > 0 || botOrphans.length > 0) && (
+							{(botSessions.length > 0 ||
+								botOrphans.length > 0 ||
+								(laneFilter !== "workbench" && onCreateBot)) && (
 								<div className="ms-group" data-split-group="bots">
-									<div className="ms-group-heading">{t("shell.splitBotsGroup")}</div>
-									{botSessions.map(renderRow)}
+									<div className="ms-group-heading ms-group-heading--action">
+										<span>{t("shell.splitBotsGroup")}</span>
+										{onCreateBot && (
+											<button
+												type="button"
+												className="ss-lane-action"
+												data-split-create-bot=""
+												aria-label={t("agents.botsCreate")}
+												title={t("agents.botsCreate")}
+												onClick={() => onCreateBot(suggestedBotName(bodyNames(laneIdentities)))}
+											>
+												＋
+											</button>
+										)}
+									</div>
+									{botSessions.map(session => renderRow(session))}
 									{botOrphans.map(renderOrphanRow)}
 								</div>
 							)}
-							{(groupSessions.length > 0 || groupOrphans.length > 0) && (
+							{(groupSessions.length > 0 ||
+								groupOrphans.length > 0 ||
+								(laneFilter !== "workbench" && onCreateGroup && bots.length >= 2)) && (
 								<div className="ms-group" data-split-group="groups">
-									<div className="ms-group-heading">{t("shell.splitGroupsGroup")}</div>
-									{groupSessions.map(renderRow)}
+									<div className="ms-group-heading ms-group-heading--action">
+										<span>{t("shell.splitGroupsGroup")}</span>
+										{onCreateGroup && bots.length >= 2 && (
+											<button
+												type="button"
+												className="ss-lane-action"
+												data-split-create-group=""
+												aria-label={t("agents.groupsCreate")}
+												aria-expanded={pickingGroup !== null}
+												title={t("agents.groupsCreate")}
+												onClick={() => {
+													setGroupNameDraft("");
+													setPickingGroup(prev => (prev === null ? [] : null));
+												}}
+											>
+												＋
+											</button>
+										)}
+									</div>
+									{pickingGroup !== null && onCreateGroup && (
+										<div className="ss-lane-picker ms-lane-picker" data-split-group-picker="">
+											<input
+												type="text"
+												className="ss-lane-name-input"
+												value={groupNameDraft}
+												onChange={event => setGroupNameDraft(event.target.value)}
+												placeholder={t("tools.groupNamePlaceholder")}
+												aria-label={t("agents.groupsFieldName")}
+											/>
+											{bots.map(bot => {
+												const picked = pickingGroup.includes(bot.id);
+												return (
+													<button
+														key={bot.id}
+														type="button"
+														className={`ss-lane-chip${picked ? " ss-lane-chip--on" : ""}`}
+														aria-pressed={picked}
+														onClick={() =>
+															setPickingGroup(
+																picked
+																	? pickingGroup.filter(id => id !== bot.id)
+																	: [...pickingGroup, bot.id],
+															)
+														}
+													>
+														{bot.name}
+													</button>
+												);
+											})}
+											<button
+												type="button"
+												className="ss-lane-picker-create"
+												disabled={pickingGroup.length < 2}
+												onClick={() => {
+													const chosen = bots
+														.filter(bot => pickingGroup.includes(bot.id))
+														.map(bot => bot.name);
+													const roomName = groupNameDraft.trim() || formatMemberList(chosen);
+													onCreateGroup(roomName, pickingGroup);
+													setGroupNameDraft("");
+													setPickingGroup(null);
+												}}
+											>
+												{pickingGroup.length < 2
+													? t("agents.groupsCreateNeedsTwo")
+													: t("agents.groupsCreate")}
+											</button>
+										</div>
+									)}
+									{groupSessions.map(session => renderRow(session))}
 									{groupOrphans.map(renderOrphanRow)}
 								</div>
 							)}
@@ -1001,11 +1395,66 @@ export function MobileSplitSidebar({
 					</PullToRefresh>
 				</div>
 
+				{projectPickerOpen && (
+					<div className="ss-project-picker ms-project-picker" data-split-project-picker="">
+						<div className="ss-project-picker-row">
+							<input
+								type="text"
+								className="ss-project-input"
+								value={projectCwdDraft}
+								onChange={event => setProjectCwdDraft(event.target.value)}
+								placeholder={t("tools.sessionProjectPlaceholder")}
+								aria-label={t("tools.sessionProjectPlaceholder")}
+								onKeyDown={event => {
+									if (event.key === "Enter") {
+										event.preventDefault();
+										createSessionInProject(projectCwdDraft);
+									}
+								}}
+							/>
+							<button
+								type="button"
+								className="ss-project-go"
+								onClick={() => createSessionInProject(projectCwdDraft)}
+							>
+								{t("projectDialog.create")}
+							</button>
+						</div>
+						{knownProjects.length > 0 && (
+							<div className="ss-project-chips">
+								{knownProjects.slice(0, 6).map(cwd => (
+									<button
+										key={cwd}
+										type="button"
+										className="ss-lane-chip"
+										onClick={() => createSessionInProject(cwd)}
+									>
+										{shortenPath(cwd)}
+									</button>
+								))}
+							</div>
+						)}
+					</div>
+				)}
+
 				<div className="ms-sidebar-footer">
 					<button type="button" className="ms-new-run-btn" data-split-new-run="" onClick={onNewSession}>
 						<Plus size={16} aria-hidden="true" />
 						<span className="ms-new-run-label">{t("shell.splitNewRun")}</span>
 					</button>
+					{(onCreateSessionWithCwd || knownProjects.length > 0) && (
+						<button
+							type="button"
+							className={projectPickerOpen ? "ms-search-toggle ms-search-toggle--active" : "ms-search-toggle"}
+							data-split-project-toggle=""
+							onClick={() => setProjectPickerOpen(prev => !prev)}
+							aria-label={t("tools.sessionProjectPlaceholder")}
+							title={t("tools.sessionProjectPlaceholder")}
+							aria-expanded={projectPickerOpen}
+						>
+							<FolderPlus size={16} aria-hidden="true" />
+						</button>
+					)}
 					<button
 						type="button"
 						className={searchOpen ? "ms-search-toggle ms-search-toggle--active" : "ms-search-toggle"}
@@ -1023,9 +1472,10 @@ export function MobileSplitSidebar({
 				session={contextSession}
 				pinned={contextSession ? isPinned(contextSession.id) : false}
 				unread={contextSession ? readMarks.get(contextSession.id)?.unread === true : false}
+				archived={contextSession ? archivedIds.has(contextSession.id) : false}
 				onClose={() => setContextSession(null)}
 				onTogglePin={() => {
-					if (contextSession) togglePin(contextSession.id);
+					if (contextSession) togglePin(contextSession.id, contextSession);
 				}}
 				onToggleRead={() => {
 					if (!contextSession) return;
@@ -1044,21 +1494,59 @@ export function MobileSplitSidebar({
 						return next;
 					});
 				}}
+				onToggleArchive={() => {
+					if (!contextSession) return;
+					toggleArchive(contextSession.id, contextSession.cwd ?? undefined);
+				}}
 				onRename={() => {
 					if (contextSession) setRenamingId(contextSession.id);
 				}}
 				onFork={() => {
-					if (!contextSession) return;
-					if (client) {
-						void client.rpc("session.fork", { sessionId: contextSession.id }).catch(() => onNewSession());
-					} else {
-						onNewSession();
-					}
+					if (contextSession) forkSession(contextSession);
 				}}
+				onOpenBotManage={
+					onOpenBotManage && contextSession?.owner?.kind === "bot"
+						? () => {
+								const id = contextSession.owner?.id;
+								if (id) onOpenBotManage(id);
+							}
+						: undefined
+				}
+				onOpenRoomSettings={
+					onOpenRoomSettings && contextSession?.owner?.kind === "group"
+						? () => {
+								const id = contextSession.owner?.id;
+								if (id) onOpenRoomSettings(id);
+							}
+						: undefined
+				}
+				onNewPart={contextSession?.owner?.kind === "group" ? () => openGroupNewPart(contextSession) : undefined}
 				onDelete={() => {
 					if (contextSession) {
-						void client?.rpc("session.delete", { sessionId: contextSession.id }).catch(() => {});
+						setDeleteError(null);
+						setPendingDeleteSession(contextSession);
 					}
+				}}
+				onDeleteIdentity={
+					contextSession?.owner?.kind === "bot" && onDeleteBot
+						? () => onDeleteBot(contextSession.owner!.id)
+						: contextSession?.owner?.kind === "group" && onDeleteGroup
+							? () => onDeleteGroup(contextSession.owner!.id)
+							: undefined
+				}
+			/>
+			<ConfirmDialog
+				open={pendingDeleteSession !== null}
+				title={t("general.confirmDeleteSession")}
+				confirmLabel={t("settings.delete")}
+				busy={deleteBusy}
+				destructive
+				error={deleteError}
+				onConfirm={() => void confirmDeleteSession()}
+				onClose={() => {
+					if (deleteBusy) return;
+					setPendingDeleteSession(null);
+					setDeleteError(null);
 				}}
 			/>
 		</aside>

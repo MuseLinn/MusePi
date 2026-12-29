@@ -1,3 +1,4 @@
+import { Disclosure } from "@musepi/client-ui-primitives/client";
 import {
 	ArrowUpRight,
 	Check,
@@ -21,12 +22,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { t, tLoose } from "../../i18n/index.js";
 import { useLocale } from "../../i18n/use-locale.js";
 import { useBackLayer } from "../../lib/back-stack";
-import { readRequireAuthPref, requireSystemAuthIfEnabled } from "../../lib/biometric-auth";
+import { consumeNativeAuthVerified, readRequireAuthPref, requireSystemAuthIfEnabled } from "../../lib/biometric-auth";
 import { isHarmonyShell, isNativeShell } from "../../lib/capacitor";
 import type { ConnectionPhase } from "../../lib/client";
 import { formatWhen } from "../../lib/format";
 import { hapticSemantic } from "../../lib/haptics";
 import {
+	HOSTS_CHANGED_EVENT,
 	hostIdForLink,
 	hostSubtitle,
 	loadResolvedHosts,
@@ -80,6 +82,10 @@ export interface ConnectScreenProps {
 	connectTarget?: string | null;
 	/** Cancel an in-flight connection attempt (calls `leave()`). */
 	onCancelConnect?: () => void;
+	/** Label of the previously working host when switching/pairing fails. */
+	returnHostLabel?: string | null;
+	/** Return to the previously working host in one tap. */
+	onReturnToPreviousHost?: () => void;
 	onConnect(link: string, name: string): void;
 	/**
 	 * Rendered as a tab DESTINATION while a session is live, not as the
@@ -183,6 +189,32 @@ export function linkFromScannedCode(raw: string): string | null {
 	}
 }
 
+/** True when two IPv4 private addresses appear to be on different /24 subnets. */
+export function isSubnetMismatch(a: string | null | undefined, b: string | null | undefined): boolean {
+	const parse = (raw: string | null | undefined): number[] | null => {
+		if (!raw) return null;
+		let host = raw.trim();
+		try {
+			if (host.includes("://")) host = new URL(host).hostname;
+			else host = host.split(/[/?#]/, 1)[0]!.replace(/:\d+$/, "");
+		} catch {
+			return null;
+		}
+		const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+		if (!match) return null;
+		const octets = [Number(match[1]), Number(match[2]), Number(match[3]), Number(match[4])];
+		const privateLan =
+			octets[0] === 10 ||
+			(octets[0] === 192 && octets[1] === 168) ||
+			(octets[0] === 172 && octets[1]! >= 16 && octets[1]! <= 31);
+		return privateLan ? octets : null;
+	};
+	const first = parse(a);
+	const second = parse(b);
+	if (!first || !second) return false;
+	return first[0] !== second[0] || first[1] !== second[1] || first[2] !== second[2];
+}
+
 /** Map a raw connection/handshake failure into actionable localized guidance. */
 export function formatActionableConnectError(raw: string): string {
 	const text = raw.trim();
@@ -191,6 +223,32 @@ export function formatActionableConnectError(raw: string): string {
 		return text;
 	}
 	const lower = text.toLowerCase();
+	if (lower.includes("device revoked") || lower.includes("device_revoked") || lower === "revoked") {
+		return t("tools.connectDiagRevoked");
+	}
+	if (
+		lower.includes("too many pair") ||
+		lower.includes("too many attempts") ||
+		lower.includes("rate limit") ||
+		lower.includes("429")
+	) {
+		return t("tools.connectDiagRateLimited");
+	}
+	if (
+		lower.includes("err_cert") ||
+		lower.includes("certificate") ||
+		lower.includes("tls") ||
+		lower.includes("ssl") ||
+		lower.includes("cert_")
+	) {
+		return t("tools.connectDiagTls");
+	}
+	if (lower.includes("subnet") || lower.includes("different network")) {
+		return t("tools.connectDiagSubnet");
+	}
+	if (lower.includes("loopback") || (lower.includes("127.0.0.1") && lower.includes("unreachable"))) {
+		return t("tools.connectDiagLoopback");
+	}
 	if (
 		lower.includes("unreachable") ||
 		lower.includes("econnrefused") ||
@@ -508,6 +566,8 @@ export function ConnectScreen({
 	connectEndedReason = null,
 	connectTarget = null,
 	onCancelConnect,
+	returnHostLabel = null,
+	onReturnToPreviousHost,
 	onConnect,
 	destination = false,
 	localRuntimePorts,
@@ -695,15 +755,21 @@ export function ConnectScreen({
 		setLanScanNonce(n => n + 1);
 	}, []);
 
-	// Re-sync saved host list whenever the expandable HostManager sheet closes.
+	// Re-sync saved host list whenever the expandable HostManager sheet closes
+	// or the native HarmonyOS bridge renames/forgets a host.
 	useEffect(() => {
 		if (hostManagerOpen) return;
 		let alive = true;
-		void loadResolvedHosts().then(hosts => {
-			if (alive) setRecent(hosts);
-		});
+		const reload = (): void => {
+			void loadResolvedHosts().then(hosts => {
+				if (alive) setRecent(hosts);
+			});
+		};
+		reload();
+		window.addEventListener(HOSTS_CHANGED_EVENT, reload);
 		return () => {
 			alive = false;
+			window.removeEventListener(HOSTS_CHANGED_EVENT, reload);
 		};
 	}, [hostManagerOpen]);
 
@@ -722,7 +788,7 @@ export function ConnectScreen({
 
 	const connect = useCallback(
 		(target: string, who: string): void => {
-			if (isLoopbackConnectTarget(target) || !readRequireAuthPref()) {
+			if (isLoopbackConnectTarget(target) || !readRequireAuthPref() || consumeNativeAuthVerified()) {
 				completeConnect(target, who);
 				return;
 			}
@@ -1046,6 +1112,12 @@ export function ConnectScreen({
 		return hostname ? [{ id: host.id, label: host.label, hostname }] : [];
 	});
 	const originLanHost = typeof window !== "undefined" ? pairHostFromLocationHref(window.location.href) : null;
+	const doctorTarget = link.trim() || pairHost.trim() || connectTarget || "";
+	const doctorLoopback = doctorTarget
+		? isLoopbackConnectTarget(doctorTarget) || /^(127\.0\.0\.1|localhost|::1|\[::1\])(:\d+)?$/i.test(doctorTarget)
+		: false;
+	const doctorSubnetMismatch = Boolean(doctorTarget && originLanHost && isSubnetMismatch(doctorTarget, originLanHost));
+	const doctorTls = /^((wss|https):\/\/)/i.test(doctorTarget);
 	const renderBrandHeader = (showLockupMark: boolean): ReactNode => (
 		<div className={`sh-connect-head${showLockupMark ? "" : " sh-connect-head--minimal"}`}>
 			{showLockupMark && (
@@ -1697,8 +1769,68 @@ export function ConnectScreen({
 				)}
 				{shown && (
 					<div key={shown} className="sh-connect-error" data-connect-error="true" role="alert">
-						{shown}
+						<div>{shown}</div>
+						{returnHostLabel && onReturnToPreviousHost && (
+							<button
+								type="button"
+								className="sh-btn sh-connect-return-btn"
+								data-connect-return-host="true"
+								onClick={() => {
+									hapticSemantic("tap");
+									onReturnToPreviousHost();
+								}}
+								{...pressableProps()}
+							>
+								{t("tools.connectReturnToHost", { host: returnHostLabel })}
+							</button>
+						)}
 					</div>
+				)}
+				{!shown && returnHostLabel && onReturnToPreviousHost && (
+					<button
+						type="button"
+						className="sh-btn sh-connect-return-btn"
+						data-connect-return-host="true"
+						onClick={() => {
+							hapticSemantic("tap");
+							onReturnToPreviousHost();
+						}}
+						{...pressableProps()}
+					>
+						{t("tools.connectReturnToHost", { host: returnHostLabel })}
+					</button>
+				)}
+				{(shown || doctorLoopback || doctorSubnetMismatch) && (
+					<Disclosure
+						className="sh-connect-doctor"
+						summary={t("tools.connectDoctorSummary")}
+						data-connect-doctor="true"
+					>
+						<dl className="sh-connect-doctor-grid">
+							<dt>{t("tools.connectDoctorOnline")}</dt>
+							<dd>{offline ? t("tools.connectDoctorOnlineNo") : t("tools.connectDoctorOnlineYes")}</dd>
+							{doctorTarget && (
+								<>
+									<dt>{t("tools.connectDoctorAddress")}</dt>
+									<dd>
+										<code>{doctorTarget}</code>
+										{doctorLoopback && (
+											<div className="sh-connect-doctor-warn">{t("tools.connectDoctorLoopbackWarn")}</div>
+										)}
+										{!doctorLoopback && doctorSubnetMismatch && (
+											<div className="sh-connect-doctor-warn">{t("tools.connectDiagSubnet")}</div>
+										)}
+									</dd>
+								</>
+							)}
+							{doctorTarget && (
+								<>
+									<dt>{t("settings.protocol")}</dt>
+									<dd>{doctorTls ? t("tools.connectDoctorTlsOk") : t("tools.connectDoctorTlsPlain")}</dd>
+								</>
+							)}
+						</dl>
+					</Disclosure>
 				)}
 				{/* Which device am I? With more than one phone paired to the same
 				 *  computers, the screen said nothing about the one in your hand —

@@ -4,8 +4,17 @@ import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { bodyNames, orphanIdentities, SessionsSheet, suggestedBotName } from "../src/components/shell/SessionsSheet";
-import { t } from "../src/i18n/index.js";
+import {
+	bodyNames,
+	buildSessionTree,
+	filterSessions,
+	formatMemberList,
+	orphanIdentities,
+	SessionContextMenu,
+	SessionsSheet,
+	suggestedBotName,
+} from "../src/components/shell/SessionsSheet";
+import { setLocale, t } from "../src/i18n/index.js";
 import type { SessionClient } from "../src/lib/client";
 
 // The closing-stage assertions below need a real effect-driven render
@@ -402,5 +411,84 @@ describe("creating a bot from the sheet", () => {
 			t("agents.botsDefaultName"),
 		]);
 		expect(bodyNames(undefined)).toEqual([]);
+	});
+});
+
+describe("Wave 2 SessionsSheet contracts", () => {
+	it("filters sessions by ownerName and avoids hardcoded CJK separators in en-US", () => {
+		const botRow: WorkspaceSessionInfo = {
+			id: "bot-1",
+			title: "Morning check",
+			cwd: "/work",
+			messageCount: 2,
+			working: false,
+			paused: false,
+			live: true,
+			kind: "bot",
+			owner: { kind: "bot", id: "marvin" },
+			ownerName: "Marvin",
+			updatedAt: 1,
+		};
+		expect(filterSessions([botRow], "marv").map(s => s.id)).toEqual(["bot-1"]);
+		setLocale("en-US");
+		const enList = formatMemberList(["Alice", "Bob"]);
+		expect(enList).not.toContain("、");
+		expect(enList).toContain("Alice");
+		expect(enList).toContain("Bob");
+	});
+
+	it("builds collapsible parent/child trees without hiding orphan parents", () => {
+		const parent: WorkspaceSessionInfo = { ...SESSIONS[0]!, id: "parent-1" };
+		const child: WorkspaceSessionInfo & { parentId: string } = {
+			...SESSIONS[0]!,
+			id: "child-1",
+			parentId: "parent-1",
+		};
+		const stray: WorkspaceSessionInfo & { parentId: string } = {
+			...SESSIONS[0]!,
+			id: "stray-1",
+			parentId: "missing-parent",
+		};
+		const tree = buildSessionTree([parent, child, stray]);
+		expect(tree.roots.map(r => r.id)).toEqual(["parent-1", "stray-1"]);
+		expect(tree.childrenByParent.get("parent-1")?.map(c => c.id)).toEqual(["child-1"]);
+	});
+
+	it("renders identity-aware SessionContextMenu entries for bot, group, and workbench rows", async () => {
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		try {
+			const groupSession: WorkspaceSessionInfo = {
+				...SESSIONS[0]!,
+				id: "grp-1",
+				kind: "group",
+				owner: { kind: "group", id: "design" },
+				ownerName: "Design Room",
+			};
+			await act(async () => {
+				root.render(
+					<SessionContextMenu
+						session={groupSession}
+						pinned={false}
+						onClose={() => {}}
+						onTogglePin={() => {}}
+						onRename={() => {}}
+						onFork={() => {}}
+						onOpenRoomSettings={() => {}}
+						onNewPart={() => {}}
+						onDelete={() => {}}
+						onDeleteIdentity={() => {}}
+					/>,
+				);
+			});
+			expect(document.querySelector('[data-context-action="room-settings"]') === null).toBe(false);
+			expect(document.querySelector('[data-context-action="new-part"]') === null).toBe(false);
+			expect(document.querySelector('[data-context-action="rename"]') === null).toBe(true);
+			expect(document.querySelector('[data-context-action="fork"]') === null).toBe(true);
+		} finally {
+			await act(async () => root.unmount());
+			host.remove();
+		}
 	});
 });

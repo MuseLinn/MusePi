@@ -1628,7 +1628,10 @@ export function RemoteAccessDialog({
 									{error ? errorBlock : null}
 								</div>
 							)}
-							<Disclosure className="gui-collab-technical gui-gateway-grants" summary="Web Gateway Grants">
+							<Disclosure
+								className="gui-collab-technical gui-gateway-grants"
+								summary={t("tools.gatewayGrantsTitle")}
+							>
 								<div className="flex flex-col gap-2 pt-2">
 									<div className="flex items-center gap-1.5">
 										<input
@@ -1636,17 +1639,17 @@ export function RemoteAccessDialog({
 											className="gui-input min-w-0 flex-1"
 											value={grantName}
 											onChange={e => setGrantName(e.target.value)}
-											placeholder="Device name"
-											aria-label="Device name"
+											placeholder={t("tools.gatewayDeviceNamePlaceholder")}
+											aria-label={t("tools.gatewayDeviceNamePlaceholder")}
 										/>
 										<select
 											className="gui-input w-auto"
 											value={grantScope}
 											onChange={e => setGrantScope(e.target.value === "owner" ? "owner" : "viewer")}
-											aria-label="Access scope"
+											aria-label={t("tools.gatewayAccessScopeLabel")}
 										>
-											<option value="viewer">viewer</option>
-											<option value="owner">owner</option>
+											<option value="viewer">{t("tools.gatewayScopeViewer")}</option>
+											<option value="owner">{t("tools.gatewayScopeOwner")}</option>
 										</select>
 										<button
 											type="button"
@@ -1654,7 +1657,7 @@ export function RemoteAccessDialog({
 											disabled={grantBusy || !grantName.trim() || !rpc}
 											onClick={() => void createGatewayGrant()}
 										>
-											{t("general.create")}
+											{t("projectDialog.create")}
 										</button>
 									</div>
 									{newGrantToken ? (
@@ -1685,8 +1688,16 @@ export function RemoteAccessDialog({
 													className="flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-[12px]"
 												>
 													<span className="min-w-0 flex-1 truncate">
-														{grant.name} · {grant.scope} ·{" "}
-														{grant.revoked ? "revoked" : grant.online ? "online" : "offline"}
+														{grant.name} ·{" "}
+														{grant.scope === "owner"
+															? t("tools.gatewayScopeOwner")
+															: t("tools.gatewayScopeViewer")}{" "}
+														·{" "}
+														{grant.revoked
+															? t("tools.gatewayStatusRevoked")
+															: grant.online
+																? t("tools.gatewayStatusOnline")
+																: t("tools.gatewayStatusOffline")}
 													</span>
 													{!grant.revoked ? (
 														<button

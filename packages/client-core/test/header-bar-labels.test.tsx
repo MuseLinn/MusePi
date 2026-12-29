@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { COLLAB_PROTO, formatCollabLink } from "@musepi/collab-proto";
 import type { AgentSnapshot, SessionHeader, SessionState, WorkspaceSessionInfo } from "@musepi/pi-wire";
 import { renderToStaticMarkup } from "react-dom/server";
-import { deleteLaneIdentity, HeaderBar } from "../src/components/shell/HeaderBar";
+import { deleteLaneIdentity, HeaderBar, nativeSessionPayload } from "../src/components/shell/HeaderBar";
 import { setLocale } from "../src/i18n/index.js";
 import { PeerClient } from "../src/lib/client";
 
@@ -93,6 +93,40 @@ describe("HeaderBar bot session title", () => {
 		);
 		expect(html).toContain("Alice");
 		expect(html).not.toContain("帮我清理一下缓存");
+	});
+
+	it("names a group session by its ownerName and includes ownerName, unread, failed, and lane in nativeSessionPayload", () => {
+		mockMatchMedia(false);
+		const sessions: WorkspaceSessionInfo[] = [
+			{
+				id: "g1",
+				title: "Sprint sync",
+				cwd: "/work",
+				messageCount: 3,
+				working: false,
+				paused: false,
+				live: true,
+				kind: "group",
+				owner: { kind: "group", id: "room-1" },
+				ownerName: "Core Team",
+				updatedAt: 1,
+			},
+		];
+		const html = renderToStaticMarkup(
+			<HeaderBar {...props(clientWith())} sessions={sessions} focusedSessionId="g1" />,
+		);
+		expect(html).toContain("Core Team");
+
+		const parsed = JSON.parse(
+			nativeSessionPayload(sessions, "g1", [], 0, [], {}, new Map([["g1", { unread: true, failed: true }]])),
+		) as { sessions: Array<Record<string, unknown>> };
+		expect(parsed.sessions[0]).toMatchObject({
+			id: "g1",
+			ownerName: "Core Team",
+			unread: true,
+			failed: true,
+			lane: "group",
+		});
 	});
 });
 

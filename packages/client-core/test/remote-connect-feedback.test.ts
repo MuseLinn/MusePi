@@ -4,11 +4,14 @@ import * as path from "node:path";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { Banners, isRevokedReason, RECOVERY_GRACE_MS } from "../src/components/shell/Banners";
 import {
 	ConnectScreen,
 	formatActionableConnectError,
+	isSubnetMismatch,
 	linkFromScannedCode,
 } from "../src/components/shell/ConnectScreen";
+import { DevicesSheet, hasHostFingerprintChanged, truthfulHostStatus } from "../src/components/shell/DevicesSheet";
 import { LocalRuntimePanel } from "../src/components/shell/LocalRuntimePanel";
 import { MOBILE_ONBOARDING_DONE_KEY } from "../src/components/shell/MobileOnboarding";
 import { setLocale } from "../src/i18n/index.js";
@@ -211,7 +214,9 @@ describe("bindHostClientOnReady direct HostClient persistence", () => {
 
 	it("wires both HostClient and PeerClient persistence in use-connection.ts", () => {
 		const src = fs.readFileSync(path.resolve(import.meta.dir, "../src/lib/use-connection.ts"), "utf8");
-		expect(src).toContain("bindHostClientOnReady(next, generation, () => generationRef.current, link, name)");
+		expect(src).toMatch(
+			/bindHostClientOnReady\(\s*next,\s*generation,\s*\(\) => generationRef\.current,\s*link,\s*name,\s*async \(savedLink, savedName\) => \{[\s\S]*?return rememberHost\(savedLink, savedName\);/,
+		);
 		expect(src).toContain("next.onWelcome = (): void =>");
 		expect(src).toContain("void rememberHost(link, name, undefined,");
 	});
@@ -511,5 +516,131 @@ describe("honest Android local runtime status copy", () => {
 		expect(host.querySelector('[data-runtime-daemon-note="true"]')?.textContent ?? "").toContain(
 			"暂未内置 proot 进程拉起器",
 		);
+	});
+});
+
+describe("Wave 2 connect, banners, and devices contracts", () => {
+	it("maps revoked, rate-limited, TLS, subnet mismatch, and loopback errors accurately", () => {
+		expect(formatActionableConnectError("device_revoked")).toContain("revoked");
+		expect(formatActionableConnectError("too many pair attempts")).toContain("minute");
+		expect(formatActionableConnectError("ERR_CERT_AUTHORITY_INVALID")).toContain("TLS");
+		expect(formatActionableConnectError("different network subnet")).toContain("subnet");
+		expect(formatActionableConnectError("loopback unreachable")).toContain("loopback");
+		expect(isSubnetMismatch("192.168.1.10", "192.168.2.20")).toBe(true);
+		expect(isSubnetMismatch("192.168.1.10", "192.168.1.42")).toBe(false);
+	});
+
+	it("shows Return to host recovery and Connection Doctor disclosure on failed connect", async () => {
+		localStorage.setItem(MOBILE_ONBOARDING_DONE_KEY, "1");
+		const returnSpy = vi.fn();
+		const host = await mountNode(
+			createElement(ConnectScreen, {
+				defaultName: "Pad",
+				defaultLink: "http://127.0.0.1:8300",
+				error: "device_revoked",
+				returnHostLabel: "Studio Mac",
+				onReturnToPreviousHost: returnSpy,
+				onConnect: () => {},
+				localRuntimeAutoProbe: false,
+			}),
+		);
+		const returnBtn = host.querySelector<HTMLButtonElement>('[data-connect-return-host="true"]');
+		expect(returnBtn !== null).toBe(true);
+		expect(returnBtn?.textContent).toContain("Studio Mac");
+		await act(async () => {
+			returnBtn?.click();
+		});
+		expect(returnSpy).toHaveBeenCalledTimes(1);
+		expect(host.querySelector(".sh-connect-doctor") !== null).toBe(true);
+	});
+
+	it("uses a 2s reconnect grace and separates failed and revoked banner states", async () => {
+		expect(RECOVERY_GRACE_MS).toBe(2000);
+		expect(isRevokedReason("revoked")).toBe(true);
+		expect(isRevokedReason("connection refused")).toBe(false);
+
+		const pairAgainSpy = vi.fn();
+		const rejoinSpy = vi.fn();
+		const host = await mountNode(
+			createElement(Banners, {
+				phase: "ended",
+				endedReason: "device_revoked",
+				onRejoin: rejoinSpy,
+				onNewLink: () => {},
+				onPairAgain: pairAgainSpy,
+			}),
+		);
+		expect(host.querySelector('[data-banner-state="revoked"]') !== null).toBe(true);
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>(".sh-btn-primary")?.click();
+		});
+		expect(pairAgainSpy).toHaveBeenCalledTimes(1);
+
+		await act(async () => {
+			mountedRoot?.render(
+				createElement(Banners, {
+					phase: "ended",
+					endedReason: "ECONNREFUSED",
+					onRejoin: rejoinSpy,
+					onNewLink: () => {},
+				}),
+			);
+		});
+		expect(host.querySelector('[data-banner-state="failed"]') !== null).toBe(true);
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>(".sh-btn-primary")?.click();
+		});
+		expect(rejoinSpy).toHaveBeenCalledTimes(1);
+	});
+
+	it("reports truthful device badges and detects fingerprint changes", async () => {
+		expect(truthfulHostStatus(false, "live").code).toBe("saved");
+		expect(truthfulHostStatus(true, "live").code).toBe("connected");
+		expect(truthfulHostStatus(false, "live", null, "reachable").code).toBe("reachable");
+		expect(truthfulHostStatus(false, "live", null, "unreachable").code).toBe("unreachable");
+		expect(truthfulHostStatus(true, "ended", "revoked").code).toBe("revoked");
+		expect(hasHostFingerprintChanged("h1", "fp-new", { h1: "fp-old" })).toBe(true);
+		expect(hasHostFingerprintChanged("h1", "fp-same", { h1: "fp-same" })).toBe(false);
+
+		// Unresolved host credential must NOT update selectedHostId or close sheet.
+		localStorage.setItem(
+			"musepi.hosts.v1",
+			JSON.stringify([
+				{
+					id: "host-missing",
+					label: "Missing Cred",
+					deviceName: "Phone",
+					access: { kind: "peer", credentialRef: "musepi.host.missing.cred" },
+					candidates: [{ id: "primary", kind: "lan", address: "ws://192.168.1.9:8300" }],
+					lastUsedAt: 10,
+					fingerprint: "fp-new",
+				},
+			]),
+		);
+		const onFilter = vi.fn();
+		const onClose = vi.fn();
+		await mountNode(
+			createElement(DevicesSheet, {
+				open: true,
+				onClose,
+				currentLink: "",
+				phase: "ended",
+				knownFingerprints: { "host-missing": "fp-old" },
+				onSelectHostFilter: onFilter,
+				onSwitchTo: () => {},
+				onConnectNew: () => {},
+			}),
+		);
+		await act(async () => {
+			await Bun.sleep(15);
+		});
+		expect(document.querySelector(".ds-row-warning") !== null).toBe(true);
+		await act(async () => {
+			document.querySelector<HTMLButtonElement>('[data-device-row="host-missing"]')?.click();
+			await Bun.sleep(15);
+		});
+		expect(onFilter).not.toHaveBeenCalled();
+		expect(onClose).not.toHaveBeenCalled();
+		expect(document.querySelector(".ds-error") !== null).toBe(true);
 	});
 });

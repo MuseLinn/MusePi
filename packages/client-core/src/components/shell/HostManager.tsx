@@ -8,15 +8,18 @@ import type { ConnectionPhase } from "../../lib/client";
 import { hapticSemantic } from "../../lib/haptics";
 import {
 	addressParts,
+	HOSTS_CHANGED_EVENT,
 	hostIdForLink,
 	loadHosts,
 	loadResolvedHosts,
 	type ResolvedHost,
 	removeHost,
 	renameHost,
+	resolveHost,
 	routesSuffix,
 } from "../../lib/hosts";
 import { isTopModal, useModalFocus } from "../../lib/modal-focus";
+import { type HostProbeStatus, hasHostFingerprintChanged, truthfulHostStatus } from "./DevicesSheet";
 import { phaseLabel } from "./phase-label";
 
 function pathLabel(host: ResolvedHost): string {
@@ -36,6 +39,9 @@ function pathLabel(host: ResolvedHost): string {
 export function HostManager({
 	currentLink,
 	phase,
+	endedReason = null,
+	hostStatuses,
+	knownFingerprints,
 	onSwitchTo,
 	onLeave,
 	onAddHost,
@@ -45,6 +51,9 @@ export function HostManager({
 }: {
 	currentLink: string;
 	phase: ConnectionPhase;
+	endedReason?: string | null;
+	hostStatuses?: Readonly<Record<string, HostProbeStatus>>;
+	knownFingerprints?: Readonly<Record<string, string>>;
 	onSwitchTo(link: string, name: string): void;
 	onLeave(): void;
 	onAddHost?(): void;
@@ -67,6 +76,7 @@ export function HostManager({
 	const [editing, setEditing] = useState<string | null>(null);
 	const [draft, setDraft] = useState("");
 	const [removing, setRemoving] = useState<string | null>(null);
+	const [switchError, setSwitchError] = useState<string | null>(null);
 	const inputRef = useRef<HTMLInputElement | null>(null);
 	const dialogRef = useModalFocus<HTMLDivElement>(stage !== "hidden");
 	const currentId = currentLink ? hostIdForLink(currentLink) : null;
@@ -85,12 +95,18 @@ export function HostManager({
 		if (!open) return;
 		let alive = true;
 		setEditing(null);
+		setSwitchError(null);
 		setHosts(null);
-		void loadResolvedHosts().then(next => {
-			if (alive) setHosts(next);
-		});
+		const reload = (): void => {
+			void loadResolvedHosts().then(next => {
+				if (alive) setHosts(next);
+			});
+		};
+		reload();
+		window.addEventListener(HOSTS_CHANGED_EVENT, reload);
 		return () => {
 			alive = false;
+			window.removeEventListener(HOSTS_CHANGED_EVENT, reload);
 		};
 	}, [open]);
 	useEffect(() => {
@@ -208,17 +224,24 @@ export function HostManager({
 								</div>
 							</div>
 							<div className="sh-host-manager-list">
+								{switchError && (
+									<div className="sh-switcher-error" role="alert">
+										{switchError}
+									</div>
+								)}
 								{hosts === null && <div className="sh-switcher-empty">{t("settings.savedHostsLoading")}</div>}
 								{hosts?.length === 0 && (
 									<div className="sh-switcher-empty">{t("settings.noSavedHostsYet")}</div>
 								)}
 								{hosts?.map(host => {
 									const isCurrent = host.id === currentId;
+									const status = truthfulHostStatus(isCurrent, phase, endedReason, hostStatuses?.[host.id]);
+									const fpChanged = hasHostFingerprintChanged(host.id, host.fingerprint, knownFingerprints);
 									return (
 										<div
 											key={host.id}
 											data-host-manager-item={host.id}
-											data-host-status={isCurrent ? "connected" : "saved"}
+											data-host-status={status.code}
 											className={
 												isCurrent
 													? "sh-switcher-item sh-host-manager-item sh-switcher-item--cur"
@@ -247,9 +270,17 @@ export function HostManager({
 													disabled={isCurrent}
 													title={host.candidates.map(candidate => candidate.address).join("\n")}
 													onClick={() => {
-														hapticSemantic("select");
-														close();
-														onSwitchTo(host.link, host.deviceName);
+														void (async () => {
+															setSwitchError(null);
+															const resolved = host.link ? host : await resolveHost(host);
+															if (!resolved?.link) {
+																setSwitchError(t("tools.deviceCredentialMissing"));
+																return;
+															}
+															hapticSemantic("select");
+															close();
+															onSwitchTo(resolved.link, resolved.deviceName);
+														})();
 													}}
 												>
 													<span className="sh-switcher-label">{host.label}</span>
@@ -257,16 +288,25 @@ export function HostManager({
 														{addressParts(host.candidates[0]?.address ?? "").host}
 														{routesSuffix(host)}
 													</span>
+													{fpChanged && (
+														<span className="sh-host-warning" role="alert">
+															{t("tools.deviceFingerprintChanged")}
+														</span>
+													)}
 												</button>
 											)}
 											<span className="sh-host-path">{pathLabel(host)}</span>
-											{isCurrent ? (
+											{isCurrent && status.live ? (
 												<span className="sh-switcher-cur-chip">
 													<Check size={11} aria-hidden="true" />
-													<span>{t("shell.multiInstanceOnline")}</span>
+													<span>{status.label}</span>
 												</span>
 											) : (
-												<span className="sh-host-status-pill">{t("shell.multiInstanceSaved")}</span>
+												<span
+													className={`sh-host-status-pill${status.code === "revoked" || status.code === "unreachable" ? " sh-host-status-pill--warn" : ""}`}
+												>
+													{status.label}
+												</span>
 											)}
 											<button
 												type="button"

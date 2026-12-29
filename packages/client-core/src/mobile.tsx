@@ -26,6 +26,7 @@ import {
 	setupDeepLinkHandler,
 	setupNotificationTapHandler,
 } from "./lib/capacitor";
+import { type CapacitorPluginListenerHandle, getInsetsPlugin } from "./lib/capacitor-plugins";
 import { cssColorToHex } from "./lib/color";
 import { ensureLiquidGlass } from "./lib/liquid-glass";
 import { installNativePrefBridge, pushAccentPalette, syncNativePrefs } from "./lib/native-prefs";
@@ -98,13 +99,9 @@ function setupImmersiveSystemBars(): void {
 		const dark = root.dataset.theme !== "light";
 		if (isHarmonyShell()) {
 			try {
-				// The shell owns the theme on HarmonyOS (it stores it in
-				// Preferences). If the page pushed its own scheme back, the app
-				// would boot dark over a light preference and the sidebar glass
-				// would follow the wrong mask — one writer, one truth.
-				if (!window.harmonyNative?.getPrefs?.()) {
-					window.harmonyNative?.setThemeColor?.(dark);
-				}
+				// Always mirror the resolved web theme back to the native window/bars
+				// so system-bar contrast stays synchronized on every theme flip.
+				window.harmonyNative?.setThemeColor?.(dark);
 				const accent = cssColorToHex(getComputedStyle(root).getPropertyValue("--accent"));
 				if (accent && accent !== lastAccent) {
 					lastAccent = accent;
@@ -131,6 +128,16 @@ function setupImmersiveSystemBars(): void {
 					await StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light });
 				} catch {
 					// Browser / desktop web — no native bars to paint under.
+				}
+				try {
+					const insets = getInsetsPlugin();
+					if (typeof insets?.setSystemBarLight === "function") {
+						await insets.setSystemBarLight({ light: !dark });
+					} else {
+						await window.Capacitor?.nativePromise?.("Insets", "setSystemBarLight", { light: !dark });
+					}
+				} catch {
+					// Older Android shell without Insets.setSystemBarLight.
 				}
 			})();
 		}
@@ -200,34 +207,73 @@ function readEnvInsets(): EnvInsets {
 	return result;
 }
 
-async function setupSafeAreaFallback(): Promise<void> {
+async function setupSafeAreaFallback(): Promise<() => void> {
 	const css = document.documentElement;
-	const apply = (native?: NativeInsets): void => {
+	let disposed = false;
+	let insetsHandle: CapacitorPluginListenerHandle | null = null;
+	const apply = (native?: NativeInsets, preferNative = false): void => {
 		const env = readEnvInsets();
-		css.style.setProperty("--safe-top", `${env.top || native?.top || 0}px`);
-		css.style.setProperty("--safe-bottom", `${env.bottom || native?.bottom || 0}px`);
+		const pick = (envValue: number, nativeValue?: number): number =>
+			preferNative && typeof nativeValue === "number" && nativeValue > 0
+				? nativeValue
+				: envValue || nativeValue || 0;
+		css.style.setProperty("--safe-top", `${pick(env.top, native?.top)}px`);
+		css.style.setProperty("--safe-bottom", `${pick(env.bottom, native?.bottom)}px`);
 		// The horizontal pair matters on landscape cutouts and folded edges. A
 		// shell that cannot report it (Capacitor) leaves it at env()'s value.
-		css.style.setProperty("--safe-left", `${env.left || native?.left || 0}px`);
-		css.style.setProperty("--safe-right", `${env.right || native?.right || 0}px`);
+		css.style.setProperty("--safe-left", `${pick(env.left, native?.left)}px`);
+		css.style.setProperty("--safe-right", `${pick(env.right, native?.right)}px`);
 	};
 	apply();
 	try {
 		const insets = await getSystemBarInsets();
-		apply(insets);
+		if (!disposed) apply(insets);
 	} catch {
 		// plugin absent — env() or zero stands
 	}
 	// Fold / rotate / free-window changes move the avoid areas; the HarmonyOS
 	// bridge answers synchronously from AppStorage, so re-reading is cheap.
 	const resync = (): void => {
+		if (disposed) return;
 		apply();
 		void getSystemBarInsets()
-			.then(apply)
+			.then(insets => {
+				if (!disposed) apply(insets);
+			})
 			.catch(() => {});
 	};
 	window.addEventListener("resize", resync);
 	window.addEventListener("orientationchange", resync);
+
+	// On Android Capacitor shells, subscribe to pushed inset updates so cold
+	// start and runtime bar/cutout changes land immediately without waiting on
+	// resize.
+	if (isNativeShell()) {
+		const insetsPlugin = getInsetsPlugin();
+		if (typeof insetsPlugin?.addListener === "function") {
+			try {
+				const handle = await insetsPlugin.addListener("insetsChanged", next => {
+					if (!disposed) apply(next, true);
+				});
+				if (disposed) void handle.remove().catch(() => {});
+				else insetsHandle = handle;
+			} catch {
+				// Older Android shell without Insets.addListener("insetsChanged").
+			}
+		}
+	}
+
+	const cleanup = (): void => {
+		if (disposed) return;
+		disposed = true;
+		window.removeEventListener("resize", resync);
+		window.removeEventListener("orientationchange", resync);
+		const handle = insetsHandle;
+		insetsHandle = null;
+		if (handle) void handle.remove().catch(() => {});
+	};
+	window.addEventListener("pagehide", cleanup, { once: true });
+	return cleanup;
 }
 
 void setupCapacitorKeyboardInset();

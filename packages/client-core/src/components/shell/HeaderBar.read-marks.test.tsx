@@ -225,4 +225,96 @@ describe("HeaderBar Harmony read-mark sync across daemon reconnects", () => {
 			{ id: "new-2", unread: false },
 		]);
 	});
+
+	it("handles rename, fork, pin, unpin actions and avoids duplicate web sheet listener when nativeSessions is active", async () => {
+		let openSheets = 0;
+		const headerStates: Array<Record<string, unknown>> = [];
+		const selected: string[] = [];
+		(
+			window as unknown as {
+				harmonyNative?: {
+					openSessionsSheet: (payload: string) => void;
+					setSessions: (payload: string) => void;
+					setHeaderState: (payload: string) => void;
+				};
+			}
+		).harmonyNative = {
+			openSessionsSheet: () => {
+				openSheets += 1;
+			},
+			setSessions: () => {},
+			setHeaderState: payload => {
+				headerStates.push(JSON.parse(payload) as Record<string, unknown>);
+			},
+		};
+
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		mountedRoot = createRoot(host);
+
+		const client = makeFakeClient("live", []);
+		const origRpc = client.rpc.bind(client) as (method: string, params?: Record<string, unknown>) => Promise<unknown>;
+		client.rpc = (async (method: string, params: Record<string, unknown> = {}) => {
+			if (method === "session.fork") return { sessionId: "forked-99" };
+			return origRpc(method, params);
+		}) as typeof client.rpc;
+
+		await act(async () => {
+			mountedRoot?.render(
+				<HeaderBar
+					client={client as unknown as SessionClient}
+					railOpen={false}
+					onToggleRail={() => {}}
+					onLeave={() => {}}
+					activePanel={null}
+					onSelectPanel={() => {}}
+					currentLink="ws://127.0.0.1:18778"
+					onSwitchTo={() => {}}
+					sessions={[
+						{
+							...makeSessions(["g-1"])[0]!,
+							kind: "group",
+							owner: { kind: "group", id: "room-1" },
+							ownerName: "Core Room",
+						},
+					]}
+					focusedSessionId="g-1"
+					onSelectSession={id => selected.push(id)}
+					onNewSession={() => {}}
+				/>,
+			);
+		});
+		await flush();
+
+		const lastHeader = headerStates.at(-1);
+		expect(lastHeader?.ownerName).toBe("Core Room");
+		expect(lastHeader?.livePhase).toBe("idle");
+		expect(typeof lastHeader?.statusText).toBe("string");
+
+		// Single musepi:open-sessions listener routes to native sheet only (no web sheet behind it).
+		await act(async () => {
+			window.dispatchEvent(new Event("musepi:open-sessions"));
+		});
+		await flush();
+		expect(openSheets).toBe(1);
+		expect(document.querySelector(".ss-card") === null).toBe(true);
+
+		await act(async () => {
+			window.dispatchEvent(
+				new CustomEvent(SESSION_ACTION_EVENT, { detail: { type: "rename", id: "g-1|Renamed Room" } }),
+			);
+			window.dispatchEvent(new CustomEvent(SESSION_ACTION_EVENT, { detail: { type: "fork", id: "g-1" } }));
+			window.dispatchEvent(new CustomEvent(SESSION_ACTION_EVENT, { detail: { type: "pin", id: "g-1" } }));
+		});
+		await flush();
+		expect(client.calls.some(c => c.method === "session.rename" && c.params.title === "Renamed Room")).toBe(true);
+		expect(selected).toContain("forked-99");
+		expect(JSON.parse(localStorage.getItem("musepi.mobile.pinnedSessions.v1") ?? "[]")).toContain("g-1");
+
+		await act(async () => {
+			window.dispatchEvent(new CustomEvent(SESSION_ACTION_EVENT, { detail: { type: "unpin", id: "g-1" } }));
+		});
+		await flush();
+		expect(JSON.parse(localStorage.getItem("musepi.mobile.pinnedSessions.v1") ?? "[]")).not.toContain("g-1");
+	});
 });

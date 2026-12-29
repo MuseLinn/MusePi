@@ -3,7 +3,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { WorkspaceView } from "../src/components/shell/WorkspaceView";
+import { projectName, WorkspaceView } from "../src/components/shell/WorkspaceView";
 import type { SessionClient } from "../src/lib/client";
 
 GlobalRegistrator.register();
@@ -89,5 +89,10 @@ describe("WorkspaceView session deletion", () => {
 		} finally {
 			process.off("unhandledRejection", onUnhandled);
 		}
+	});
+
+	test("splits Windows and POSIX paths cleanly for project block labels", () => {
+		expect(projectName("D:\\Projects\\Agents\\MusePi\\")).toBe("MusePi");
+		expect(projectName("/Users/dev/MusePi/")).toBe("MusePi");
 	});
 });

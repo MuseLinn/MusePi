@@ -3,8 +3,13 @@ import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-p
 import { SearchField } from "@musepi/client-ui-primitives/client";
 import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 import {
+	Archive,
 	Check,
 	CheckCheck,
+	ChevronDown,
+	ChevronRight,
+	CircleUser,
+	FolderPlus,
 	GitBranch,
 	Loader2,
 	Mail,
@@ -21,7 +26,8 @@ import {
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { t } from "../../i18n/index.js";
+import { getLocaleSnapshot, t } from "../../i18n/index.js";
+import { pushActionToast } from "../../lib/action-toast";
 import { useBackLayer } from "../../lib/back-stack";
 import { type BotFaceColor, type BotMaterial, botFace } from "../../lib/bot-face";
 import { isPhotoAvatar, useBotPhotos } from "../../lib/bot-photo";
@@ -33,8 +39,10 @@ import { createThresholdHaptic } from "../../lib/haptic-moments";
 import { haptic, hapticSemantic } from "../../lib/haptics";
 import { isTopModal, useModalFocus } from "../../lib/modal-focus";
 import type { RpcClient } from "../../lib/rpc";
+import { useArchivedSessions } from "../../lib/session-archive";
 import { useMobileSurface } from "../../lib/use-mobile-surface";
 import { usePredictiveBack } from "../../lib/use-predictive-back";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { PullToRefresh } from "./PullToRefresh";
 import { Segmented } from "./Segmented";
 import { laneOf, partitionByLane } from "./session-lane";
@@ -43,7 +51,116 @@ import "../../styles/mobile-split.css";
 const KNOWN_AVATAR_PRESETS = AVATAR_PRESETS.map(preset => preset.id);
 
 export type MobileLaneFilter = "all" | "workbench" | "bot";
-export type MobileStatusFilter = "all" | "running" | "unread" | "failed";
+export type MobileStatusFilter = "all" | "running" | "unread" | "failed" | "archived";
+
+/** Format group member names with locale-appropriate conjunction punctuation. */
+export function formatMemberList(names: readonly string[]): string {
+	if (names.length === 0) return "";
+	if (names.length === 1) return names[0]!;
+	try {
+		const fmt = new Intl.ListFormat(getLocaleSnapshot(), { style: "short", type: "conjunction" });
+		return fmt.format(names);
+	} catch {
+		return names.join(", ");
+	}
+}
+
+export interface NeedsMeItem {
+	sessionId: string;
+	title: string;
+	kind: "approval" | "question";
+}
+
+function detectSessionAttention(session: WorkspaceSessionInfo): "approval" | "question" | null {
+	const rec = session as WorkspaceSessionInfo & Record<string, unknown>;
+	if (rec.needsApproval === true || rec.waitingApproval === true || rec.attention === "approval") return "approval";
+	if (Array.isArray(rec.pendingApprovals) && rec.pendingApprovals.length > 0) return "approval";
+	if (rec.needsAsk === true || rec.waitingAsk === true || rec.attention === "question") return "question";
+	if (Array.isArray(rec.pendingAsks) && rec.pendingAsks.length > 0) return "question";
+	return null;
+}
+
+/** Collect sessions awaiting user approval or question across directory metadata + live snapshot. */
+export function collectNeedsMeItems(
+	sessions: readonly WorkspaceSessionInfo[],
+	external?: ReadonlyMap<string, "approval" | "question">,
+	liveFocused?: { sessionId: string | null; hasApproval: boolean; hasQuestion: boolean },
+): NeedsMeItem[] {
+	const out: NeedsMeItem[] = [];
+	const seen = new Set<string>();
+	const titleOf = (session: WorkspaceSessionInfo): string =>
+		session.owner && session.ownerName ? session.ownerName : session.title?.trim() || t("transcript.untitledSession");
+	for (const session of sessions) {
+		let kind = external?.get(session.id) ?? detectSessionAttention(session);
+		if (!kind && liveFocused && liveFocused.sessionId === session.id) {
+			if (liveFocused.hasApproval) kind = "approval";
+			else if (liveFocused.hasQuestion) kind = "question";
+		}
+		if (!kind || seen.has(session.id)) continue;
+		seen.add(session.id);
+		out.push({ sessionId: session.id, title: titleOf(session), kind });
+	}
+	return out;
+}
+
+/** Shared Needs-Me attention triage strip shown atop SessionsSheet and MobileSplitSidebar. */
+export function NeedsMeStrip({
+	items,
+	onJump,
+}: {
+	items: readonly NeedsMeItem[];
+	onJump(sessionId: string): void;
+}): ReactNode {
+	if (items.length === 0) return null;
+	return (
+		<div className="ms-needsme" data-needsme-strip="" role="region" aria-label={t("general.needsMeTitle")}>
+			<div className="ms-needsme-head">
+				<span className="ms-needsme-title">{t("general.needsMeTitle")}</span>
+				<span className="ms-needsme-count">{items.length}</span>
+			</div>
+			<div className="ms-needsme-list">
+				{items.map(item => (
+					<button
+						key={item.sessionId}
+						type="button"
+						className={`ms-needsme-card ms-needsme-card--${item.kind}`}
+						data-needsme-session={item.sessionId}
+						onClick={() => {
+							hapticSemantic("select");
+							onJump(item.sessionId);
+						}}
+					>
+						<span className="ms-needsme-kind">
+							{item.kind === "approval" ? t("general.needsMeKindApproval") : t("general.needsMeKindQuestion")}
+						</span>
+						<span className="ms-needsme-name">{item.title}</span>
+					</button>
+				))}
+			</div>
+		</div>
+	);
+}
+
+/** Partition visible sessions into top-level roots and collapsible children keyed by parentId. */
+export function buildSessionTree(list: readonly WorkspaceSessionInfo[]): {
+	roots: WorkspaceSessionInfo[];
+	childrenByParent: Map<string, WorkspaceSessionInfo[]>;
+} {
+	const present = new Set(list.map(item => item.id));
+	const roots: WorkspaceSessionInfo[] = [];
+	const childrenByParent = new Map<string, WorkspaceSessionInfo[]>();
+	for (const session of list) {
+		const parentId = (session as WorkspaceSessionInfo & { parentId?: string | null }).parentId;
+		if (parentId && parentId !== session.id && present.has(parentId)) {
+			const bucket = childrenByParent.get(parentId) ?? [];
+			bucket.push(session);
+			childrenByParent.set(parentId, bucket);
+		} else {
+			roots.push(session);
+		}
+	}
+	return { roots, childrenByParent };
+}
 
 export const PINNED_SESSIONS_KEY = "musepi.mobile.pinnedSessions.v1";
 const PINNED_SESSIONS_EVENT = "musepi:pinned-sessions-changed";
@@ -80,11 +197,34 @@ function writePinnedSessionIds(ids: readonly string[]): void {
 	}
 }
 
-/** Shared local pinned-session store synced across SessionsSheet and MobileSplitSidebar. */
-export function usePinnedSessions(): {
+/** Explicitly set pinned state locally and sync bot rows to daemon `bot.flags`. */
+export function setSessionPinned(
+	id: string,
+	pinned: boolean,
+	options?: { client?: SessionClient; session?: WorkspaceSessionInfo },
+): boolean {
+	const current = readPinnedSessionIds();
+	const exists = current.includes(id);
+	const next = pinned ? (exists ? current : [id, ...current]) : current.filter(item => item !== id);
+	writePinnedSessionIds(next);
+	const session = options?.session;
+	if (options?.client && session?.owner?.kind === "bot") {
+		void options.client.rpc("bot.flags", { id: session.owner.id, pinned }).catch(() => {
+			// Best-effort daemon sync; local optimistic state remains.
+		});
+	}
+	return pinned;
+}
+
+/** Shared pinned-session store synced across SessionsSheet, MobileSplitSidebar, and daemon `bot.flags`. */
+export function usePinnedSessions(
+	client?: SessionClient,
+	sessions?: readonly WorkspaceSessionInfo[],
+	laneIdentities?: readonly LaneIdentity[],
+): {
 	pinnedIds: ReadonlySet<string>;
 	isPinned(id: string): boolean;
-	togglePin(id: string): boolean;
+	togglePin(id: string, sessionOverride?: WorkspaceSessionInfo): boolean;
 } {
 	const [ids, setIds] = useState<string[]>(readPinnedSessionIds);
 	useEffect(() => {
@@ -96,40 +236,67 @@ export function usePinnedSessions(): {
 			window.removeEventListener("storage", sync);
 		};
 	}, []);
-	const pinnedIds = useMemo(() => new Set(ids), [ids]);
+	const pinnedIds = useMemo(() => {
+		const set = new Set(ids);
+		if (sessions && laneIdentities) {
+			const pinnedBots = new Set(
+				laneIdentities.filter(item => item.kind === "bot" && item.pinned === true).map(item => item.id),
+			);
+			for (const session of sessions) {
+				if (session.owner?.kind === "bot" && pinnedBots.has(session.owner.id)) {
+					set.add(session.id);
+				}
+			}
+		}
+		return set;
+	}, [ids, sessions, laneIdentities]);
 	const isPinned = useCallback((id: string): boolean => pinnedIds.has(id), [pinnedIds]);
-	const togglePin = useCallback((id: string): boolean => {
-		const current = readPinnedSessionIds();
-		const exists = current.includes(id);
-		const next = exists ? current.filter(item => item !== id) : [id, ...current];
-		writePinnedSessionIds(next);
-		setIds(next);
-		return !exists;
-	}, []);
+	const togglePin = useCallback(
+		(id: string, sessionOverride?: WorkspaceSessionInfo): boolean => {
+			const targetSession = sessionOverride ?? sessions?.find(item => item.id === id);
+			const nextPinned = !pinnedIds.has(id);
+			setSessionPinned(id, nextPinned, { client, session: targetSession });
+			setIds(readPinnedSessionIds());
+			return nextPinned;
+		},
+		[client, pinnedIds, sessions],
+	);
 	return { pinnedIds, isPinned, togglePin };
 }
 
-/** Crisp floating long-press / right-click context action menu for a session row. */
+/** Crisp floating long-press / right-click context action menu for a session row (identity-aware). */
 export function SessionContextMenu({
 	session,
 	pinned,
 	unread = false,
+	archived = false,
 	onClose,
 	onTogglePin,
 	onToggleRead,
+	onToggleArchive,
 	onRename,
 	onFork,
+	onOpenBotManage,
+	onOpenRoomSettings,
+	onNewPart,
 	onDelete,
+	onDeleteIdentity,
 }: {
 	session: WorkspaceSessionInfo | null;
 	pinned: boolean;
 	unread?: boolean;
+	archived?: boolean;
 	onClose(): void;
 	onTogglePin(): void;
 	onToggleRead?(): void;
+	onToggleArchive?(): void;
 	onRename(): void;
 	onFork(): void;
+	onOpenBotManage?(): void;
+	onOpenRoomSettings?(): void;
+	onNewPart?(): void;
 	onDelete(): void;
+	onDeleteIdentity?(): void;
 }): ReactNode {
 	useEffect(() => {
 		if (!session) return;
@@ -145,6 +312,9 @@ export function SessionContextMenu({
 	}, [session, onClose]);
 
 	if (!session) return null;
+	const rowLane = laneOf(session);
+	const isBot = rowLane === "bot";
+	const isGroup = rowLane === "group";
 	const title = session.ownerName || session.title?.trim() || t("transcript.untitledSession");
 	const menu = (
 		<div className="ms-ctx-backdrop" data-session-context-backdrop="true" role="presentation" onClick={onClose}>
@@ -153,6 +323,7 @@ export function SessionContextMenu({
 				role="menu"
 				aria-label={t("shell.sessionActionsTitle")}
 				data-session-context-menu={session.id}
+				data-context-lane={rowLane}
 				onClick={event => event.stopPropagation()}
 			>
 				<div className="ms-ctx-head">
@@ -192,34 +363,102 @@ export function SessionContextMenu({
 							<span>{unread ? t("shell.sessionMarkRead") : t("shell.sessionMarkUnread")}</span>
 						</button>
 					) : null}
-					<button
-						type="button"
-						role="menuitem"
-						className="ms-ctx-item"
-						data-context-action="rename"
-						onClick={() => {
-							hapticSemantic("select");
-							onRename();
-							onClose();
-						}}
-					>
-						<Pencil size={16} aria-hidden="true" />
-						<span>{t("settings.rename")}</span>
-					</button>
-					<button
-						type="button"
-						role="menuitem"
-						className="ms-ctx-item"
-						data-context-action="fork"
-						onClick={() => {
-							hapticSemantic("select");
-							onFork();
-							onClose();
-						}}
-					>
-						<GitBranch size={16} aria-hidden="true" />
-						<span>{t("shell.sessionFork")}</span>
-					</button>
+					{isBot && onOpenBotManage ? (
+						<button
+							type="button"
+							role="menuitem"
+							className="ms-ctx-item"
+							data-context-action="bot-settings"
+							onClick={() => {
+								hapticSemantic("select");
+								onOpenBotManage();
+								onClose();
+							}}
+						>
+							<CircleUser size={16} aria-hidden="true" />
+							<span>{t("agents.botManageOpen")}</span>
+						</button>
+					) : null}
+					{isGroup && onOpenRoomSettings ? (
+						<button
+							type="button"
+							role="menuitem"
+							className="ms-ctx-item"
+							data-context-action="room-settings"
+							onClick={() => {
+								hapticSemantic("select");
+								onOpenRoomSettings();
+								onClose();
+							}}
+						>
+							<Settings size={16} aria-hidden="true" />
+							<span>{t("agents.groupsSettings")}</span>
+						</button>
+					) : null}
+					{isGroup && onNewPart ? (
+						<button
+							type="button"
+							role="menuitem"
+							className="ms-ctx-item"
+							data-context-action="new-part"
+							onClick={() => {
+								hapticSemantic("select");
+								onNewPart();
+								onClose();
+							}}
+						>
+							<SquarePen size={16} aria-hidden="true" />
+							<span>{t("tools.sessionNewPart")}</span>
+						</button>
+					) : null}
+					{!isBot && !isGroup && (
+						<>
+							<button
+								type="button"
+								role="menuitem"
+								className="ms-ctx-item"
+								data-context-action="rename"
+								onClick={() => {
+									hapticSemantic("select");
+									onRename();
+									onClose();
+								}}
+							>
+								<Pencil size={16} aria-hidden="true" />
+								<span>{t("settings.rename")}</span>
+							</button>
+							<button
+								type="button"
+								role="menuitem"
+								className="ms-ctx-item"
+								data-context-action="fork"
+								onClick={() => {
+									hapticSemantic("select");
+									onFork();
+									onClose();
+								}}
+							>
+								<GitBranch size={16} aria-hidden="true" />
+								<span>{t("shell.sessionFork")}</span>
+							</button>
+							{onToggleArchive ? (
+								<button
+									type="button"
+									role="menuitem"
+									className="ms-ctx-item"
+									data-context-action="archive"
+									onClick={() => {
+										hapticSemantic("select");
+										onToggleArchive();
+										onClose();
+									}}
+								>
+									<Archive size={16} aria-hidden="true" />
+									<span>{archived ? t("settings.unarchive") : t("settings.archive")}</span>
+								</button>
+							) : null}
+						</>
+					)}
 					<button
 						type="button"
 						role="menuitem"
@@ -227,12 +466,15 @@ export function SessionContextMenu({
 						data-context-action="delete"
 						onClick={() => {
 							hapticSemantic("warning");
-							onDelete();
+							if ((isBot || isGroup) && onDeleteIdentity) onDeleteIdentity();
+							else onDelete();
 							onClose();
 						}}
 					>
 						<Trash2 size={16} aria-hidden="true" />
-						<span>{t("settings.delete")}</span>
+						<span>
+							{isBot ? t("agents.botsDelete") : isGroup ? t("agents.groupsDelete") : t("settings.delete")}
+						</span>
 					</button>
 				</div>
 			</div>
@@ -259,7 +501,7 @@ const DRAG_DISMISS_PX = 120; // downward drag past this dismisses the sheet
  *  record, so the phone shows exactly what the desktop shows. */
 type SessionReadMark = { unread?: boolean; failed?: boolean };
 
-/** Filter sessions by title or cwd (case-insensitive, trimmed query). */
+/** Filter sessions by title, ownerName, or cwd (case-insensitive, trimmed query). */
 export function filterSessions(
 	sessions: readonly WorkspaceSessionInfo[],
 	query: string,
@@ -267,7 +509,10 @@ export function filterSessions(
 	const q = query.trim().toLowerCase();
 	if (q.length === 0) return sessions;
 	return sessions.filter(
-		session => (session.title ?? "").toLowerCase().includes(q) || (session.cwd ?? "").toLowerCase().includes(q),
+		session =>
+			(session.title ?? "").toLowerCase().includes(q) ||
+			(session.ownerName ?? "").toLowerCase().includes(q) ||
+			(session.cwd ?? "").toLowerCase().includes(q),
 	);
 }
 
@@ -286,6 +531,8 @@ export interface LaneIdentity {
 	material?: BotMaterial;
 	/** Optional model selector (`provider/id`) for compact model badges. */
 	model?: string;
+	/** Daemon-persisted pin state (`bot.flags`). */
+	pinned?: boolean;
 }
 
 /** Shared parser for `bot.list` / `group.list` RPC rows into `LaneIdentity[]`. */
@@ -302,6 +549,7 @@ export function parseLaneIdentities(rows: unknown, kind: "bot" | "group"): LaneI
 			mascotFaceColor?: unknown;
 			material?: unknown;
 			model?: unknown;
+			pinned?: unknown;
 		}>
 	)
 		.filter(row => typeof row.id === "string" && row.hidden !== true && row.dm !== true)
@@ -318,6 +566,7 @@ export function parseLaneIdentities(rows: unknown, kind: "bot" | "group"): LaneI
 				? { material: row.material }
 				: {}),
 			...(typeof row.model === "string" && row.model ? { model: row.model } : {}),
+			...(row.pinned === true ? { pinned: true } : {}),
 		}));
 }
 
@@ -378,6 +627,10 @@ export function SessionsSheet({
 	laneIdentities,
 	onOpenBot,
 	onOpenGroup,
+	onOpenBotManage,
+	onOpenRoomSettings,
+	onCreateSessionWithCwd,
+	needsMeBySession,
 	onCreateBot,
 	onCreateGroup,
 	onDeleteBot,
@@ -406,6 +659,12 @@ export function SessionsSheet({
 	laneIdentities?: readonly LaneIdentity[];
 	onOpenBot?(botId: string): void;
 	onOpenGroup?(groupId: string): void;
+	onOpenBotManage?(botId: string): void;
+	onOpenRoomSettings?(groupId: string): void;
+	/** Optional project/worktree-aware new workbench session hook. */
+	onCreateSessionWithCwd?(cwd?: string): void;
+	/** Optional attention map keyed by sessionId for NeedsMe triage banner. */
+	needsMeBySession?: ReadonlyMap<string, "approval" | "question">;
 	/** Create a bot from the phone. Absent when the host offers no lane. */
 	onCreateBot?(name: string): void;
 	/** Create a room from chosen members. A room needs at least two. */
@@ -427,6 +686,14 @@ export function SessionsSheet({
 	const [pendingRemoval, setPendingRemoval] = useState<string | null>(null);
 	/** The room being assembled: member ids picked so far, or null when closed. */
 	const [picking, setPicking] = useState<readonly string[] | null>(null);
+	const [groupNameDraft, setGroupNameDraft] = useState("");
+	const [projectPickerOpen, setProjectPickerOpen] = useState(false);
+	const [projectCwdDraft, setProjectCwdDraft] = useState("");
+	const [expandedParents, setExpandedParents] = useState<ReadonlySet<string>>(() => new Set());
+	const [pendingDeleteSession, setPendingDeleteSession] = useState<WorkspaceSessionInfo | null>(null);
+	const [deleteBusy, setDeleteBusy] = useState(false);
+	const [deleteError, setDeleteError] = useState<string | null>(null);
+	const { ids: archivedIds, toggle: toggleArchive } = useArchivedSessions();
 	// The native sheet's create-group entry arms the picker for this open:
 	// expand it once, then hand the flag back so a later plain open of the
 	// web sheet does not resurrect the picker.
@@ -535,7 +802,7 @@ export function SessionsSheet({
 	// Only one row may sit open at a time (iOS list convention) — the sheet
 	// owns the swiped id so opening row B snaps row A shut.
 	const [swipedId, setSwipedId] = useState<string | null>(null);
-	const { pinnedIds, isPinned, togglePin } = usePinnedSessions();
+	const { pinnedIds, isPinned, togglePin } = usePinnedSessions(client, sessions, laneIdentities);
 	const [contextSession, setContextSession] = useState<WorkspaceSessionInfo | null>(null);
 	const [renamingId, setRenamingId] = useState<string | null>(null);
 
@@ -673,27 +940,148 @@ export function SessionsSheet({
 		[pinnedIds],
 	);
 
-	const forkOrNewSession = useCallback(
+	const forkSession = useCallback(
 		(session: WorkspaceSessionInfo): void => {
-			void client.rpc("session.fork", { sessionId: session.id }).catch(() => {
-				onNewSession?.();
-			});
+			void client
+				.rpc<{ sessionId?: string; id?: string }>("session.fork", { sessionId: session.id })
+				.then(res => {
+					const nextId =
+						typeof res?.sessionId === "string" ? res.sessionId : typeof res?.id === "string" ? res.id : "";
+					if (!nextId) {
+						pushActionToast({ kind: "error", message: t("tools.sessionForkFailed") });
+						return;
+					}
+					hapticSemantic("confirm");
+					onSelect(nextId);
+					onClose();
+				})
+				.catch(error => {
+					pushActionToast({
+						kind: "error",
+						message: t("tools.sessionForkFailed"),
+						details: error instanceof Error ? error.message : String(error),
+					});
+				});
 		},
-		[client, onNewSession],
+		[client, onSelect, onClose],
 	);
 
-	const deleteSessionDirect = useCallback(
-		(sessionId: string): void => {
-			void client.rpc("session.delete", { sessionId }).catch(() => {});
+	const confirmDeleteSession = useCallback(async (): Promise<void> => {
+		if (!pendingDeleteSession || deleteBusy) return;
+		setDeleteBusy(true);
+		setDeleteError(null);
+		try {
+			await client.rpc("session.delete", { sessionId: pendingDeleteSession.id });
+			hapticSemantic("confirm");
+			setPendingDeleteSession(null);
+		} catch (error) {
+			const msg = error instanceof Error ? error.message : String(error);
+			setDeleteError(msg);
+			pushActionToast({ kind: "error", message: t("tools.sessionDeleteFailed"), details: msg });
+		} finally {
+			setDeleteBusy(false);
+		}
+	}, [client, pendingDeleteSession, deleteBusy]);
+
+	const openGroupNewPart = useCallback(
+		(session: WorkspaceSessionInfo): void => {
+			const groupId = session.owner?.id;
+			if (!groupId) return;
+			void client
+				.rpc<{ sessionId?: string }>("group.newPart", { id: groupId })
+				.then(res => {
+					if (res?.sessionId) {
+						hapticSemantic("confirm");
+						onSelect(res.sessionId);
+						onClose();
+					}
+				})
+				.catch(error => {
+					pushActionToast({
+						kind: "error",
+						message: t("agents.groupsSaveFailed"),
+						details: error instanceof Error ? error.message : String(error),
+					});
+				});
 		},
-		[client],
+		[client, onSelect, onClose],
+	);
+
+	const createSessionInProject = useCallback(
+		(cwd?: string): void => {
+			const trimmed = cwd?.trim() || undefined;
+			setProjectPickerOpen(false);
+			setProjectCwdDraft("");
+			if (onCreateSessionWithCwd) {
+				onCreateSessionWithCwd(trimmed);
+				onClose();
+				return;
+			}
+			if (!trimmed) {
+				onNewSession?.();
+				return;
+			}
+			void client
+				.rpc<{ sessionId?: string; id?: string }>("session.create", { cwd: trimmed })
+				.then(res => {
+					const nextId =
+						typeof res?.sessionId === "string" ? res.sessionId : typeof res?.id === "string" ? res.id : "";
+					if (nextId) {
+						onSelect(nextId);
+						onClose();
+					} else {
+						onNewSession?.();
+					}
+				})
+				.catch(error => {
+					pushActionToast({
+						kind: "error",
+						message: t("agents.botsSaveFailed"),
+						details: error instanceof Error ? error.message : String(error),
+					});
+				});
+		},
+		[client, onCreateSessionWithCwd, onNewSession, onSelect, onClose],
+	);
+
+	const knownProjects = useMemo(() => {
+		const set = new Set<string>();
+		for (const session of sessions) {
+			if (laneOf(session) === "project" && session.cwd?.trim()) set.add(session.cwd.trim());
+		}
+		return [...set];
+	}, [sessions]);
+
+	const liveSnap = typeof client.getSnapshot === "function" ? client.getSnapshot() : null;
+	const needsMeItems = useMemo(
+		() =>
+			collectNeedsMeItems(sessions, needsMeBySession, {
+				sessionId: liveSnap?.focusedSessionId ?? currentId,
+				hasApproval: Boolean(liveSnap?.approvalRequest || (liveSnap?.approvals?.length ?? 0) > 0),
+				hasQuestion: Boolean(liveSnap?.uiRequest || (liveSnap?.pendingAsks?.length ?? 0) > 0),
+			}),
+		[
+			sessions,
+			needsMeBySession,
+			liveSnap?.focusedSessionId,
+			liveSnap?.approvalRequest,
+			liveSnap?.approvals,
+			liveSnap?.uiRequest,
+			liveSnap?.pendingAsks,
+			currentId,
+		],
 	);
 
 	const statusCounts = useMemo(() => {
 		let running = 0;
 		let unread = 0;
 		let failed = 0;
+		let archived = 0;
 		for (const session of sessions) {
+			if (archivedIds.has(session.id)) {
+				archived += 1;
+				continue;
+			}
 			if (session.working === true) running += 1;
 			const mark = readMarks.get(session.id);
 			if (mark?.unread === true) {
@@ -701,8 +1089,8 @@ export function SessionsSheet({
 				if (mark.failed === true) failed += 1;
 			}
 		}
-		return { running, unread, failed };
-	}, [readMarks, sessions]);
+		return { running, unread, failed, archived };
+	}, [readMarks, sessions, archivedIds]);
 
 	if (stage === "hidden") return null;
 
@@ -714,10 +1102,11 @@ export function SessionsSheet({
 
 	/** One row of either lane. Extracted so the bot section renders the SAME
 	 *  swipe/select behaviour instead of a second copy of it. */
-	const renderRow = (session: WorkspaceSessionInfo): ReactNode => {
+	const renderRow = (session: WorkspaceSessionInfo, depth = 0, childCount = 0): ReactNode => {
 		const ownerKey = session.owner ? `${session.owner.kind}:${session.owner.id}` : null;
 		const identity = ownerKey ? identityMap.get(ownerKey) : undefined;
 		const photoSrc = session.owner?.kind === "bot" ? botPhotos[session.owner.id] : undefined;
+		const expanded = expandedParents.has(session.id);
 		return (
 			<SwipeableRow
 				key={session.id}
@@ -727,10 +1116,24 @@ export function SessionsSheet({
 				photoSrc={photoSrc}
 				active={session.id === currentId}
 				pinned={isPinned(session.id)}
+				depth={depth}
+				childCount={childCount}
+				childrenExpanded={expanded}
+				onToggleChildren={
+					childCount > 0
+						? () =>
+								setExpandedParents(prev => {
+									const next = new Set(prev);
+									if (next.has(session.id)) next.delete(session.id);
+									else next.add(session.id);
+									return next;
+								})
+						: undefined
+				}
 				forceRenaming={renamingId === session.id}
 				onRenameDone={() => setRenamingId(prev => (prev === session.id ? null : prev))}
 				onTogglePin={() => {
-					togglePin(session.id);
+					togglePin(session.id, session);
 					hapticSemantic("confirm");
 				}}
 				onOpenContextMenu={() => setContextSession(session)}
@@ -748,6 +1151,24 @@ export function SessionsSheet({
 		);
 	};
 
+	const renderTreeRows = (list: readonly WorkspaceSessionInfo[]): ReactNode => {
+		const { roots, childrenByParent } = buildSessionTree(list);
+		return roots.map(root => {
+			const children = childrenByParent.get(root.id) ?? [];
+			const expanded = expandedParents.has(root.id);
+			return (
+				<div key={root.id} className="ss-tree-node">
+					{renderRow(root, 0, children.length)}
+					{children.length > 0 && expanded && (
+						<div className="ss-tree-children" data-session-children={root.id}>
+							{children.map(child => renderRow(child, 1, 0))}
+						</div>
+					)}
+				</div>
+			);
+		});
+	};
+
 	/** The bots a room can be built from. */
 	const bots = (laneIdentities ?? []).filter(identity => identity.kind === "bot");
 
@@ -760,6 +1181,9 @@ export function SessionsSheet({
 	};
 
 	const matchesStatus = (session: WorkspaceSessionInfo): boolean => {
+		const isArchived = archivedIds.has(session.id);
+		if (statusFilter === "archived") return isArchived;
+		if (isArchived) return false;
 		if (statusFilter === "all") return true;
 		if (statusFilter === "running") return session.working === true;
 		const mark = readMarks.get(session.id);
@@ -952,6 +1376,17 @@ export function SessionsSheet({
 								{t("shell.sessionStatusFailed")} {statusCounts.failed}
 							</button>
 						)}
+						{statusCounts.archived > 0 && (
+							<button
+								type="button"
+								className={`ss-status-chip${statusFilter === "archived" ? " ss-status-chip--on" : ""}`}
+								data-session-filter-archived=""
+								aria-pressed={statusFilter === "archived"}
+								onClick={() => setStatusFilter(statusFilter === "archived" ? "all" : "archived")}
+							>
+								{t("settings.archived")} {statusCounts.archived}
+							</button>
+						)}
 						{statusCounts.unread > 0 && (
 							<button
 								type="button"
@@ -965,7 +1400,7 @@ export function SessionsSheet({
 						)}
 					</div>
 				)}
-				{sessions.length > 0 && (
+				{(sessions.length > 0 || (laneIdentities?.length ?? 0) > 0) && (
 					<SearchField
 						className="ss-search"
 						size="touch"
@@ -989,12 +1424,19 @@ export function SessionsSheet({
 				)}
 				<PullToRefresh variant="list" onRefresh={handleRefresh}>
 					<div className="ss-list">
+						<NeedsMeStrip
+							items={needsMeItems}
+							onJump={sessionId => {
+								onSelect(sessionId);
+								onClose();
+							}}
+						/>
 						{!hasAnyVisible && (
 							<p className="ss-empty">
 								{query.trim().length > 0 ? t("general.noResults") : t("transcript.noSessionsYet")}
 							</p>
 						)}
-						{visibleProject.map(session => renderRow(session))}
+						{renderTreeRows(visibleProject)}
 						{showBots && (visibleBots.length > 0 || visibleBotOrphans.length > 0 || onCreateBot) && (
 							<p className="ss-lane-title">
 								<span>{t("agents.botsTitle")}</span>
@@ -1025,7 +1467,10 @@ export function SessionsSheet({
 											type="button"
 											className="ss-lane-action"
 											data-lane-action="create-group"
-											onClick={() => setPicking(picking === null ? [] : null)}
+											onClick={() => {
+												setGroupNameDraft("");
+												setPicking(picking === null ? [] : null);
+											}}
 											aria-label={t("agents.groupsCreate")}
 											aria-expanded={picking !== null}
 											title={t("agents.groupsCreate")}
@@ -1037,6 +1482,15 @@ export function SessionsSheet({
 							)}
 						{showBots && picking !== null && onCreateGroup ? (
 							<div className="ss-lane-picker" data-lane-picker="group">
+								<input
+									type="text"
+									className="ss-lane-name-input"
+									data-lane-group-name=""
+									value={groupNameDraft}
+									onChange={event => setGroupNameDraft(event.target.value)}
+									placeholder={t("tools.groupNamePlaceholder")}
+									aria-label={t("agents.groupsFieldName")}
+								/>
 								{bots.map(bot => {
 									const picked = picking.includes(bot.id);
 									return (
@@ -1061,7 +1515,9 @@ export function SessionsSheet({
 									disabled={picking.length < 2}
 									onClick={() => {
 										const chosen = bots.filter(bot => picking.includes(bot.id)).map(bot => bot.name);
-										onCreateGroup(chosen.join("、"), picking);
+										const roomName = groupNameDraft.trim() || formatMemberList(chosen);
+										onCreateGroup(roomName, picking);
+										setGroupNameDraft("");
 										setPicking(null);
 									}}
 								>
@@ -1073,12 +1529,65 @@ export function SessionsSheet({
 						{orphanRows(visibleGroupOrphans)}
 					</div>
 				</PullToRefresh>
+				{projectPickerOpen && (
+					<div className="ss-project-picker" data-session-project-picker="">
+						<div className="ss-project-picker-row">
+							<input
+								type="text"
+								className="ss-project-input"
+								value={projectCwdDraft}
+								onChange={event => setProjectCwdDraft(event.target.value)}
+								placeholder={t("tools.sessionProjectPlaceholder")}
+								aria-label={t("tools.sessionProjectPlaceholder")}
+								onKeyDown={event => {
+									if (event.key === "Enter") {
+										event.preventDefault();
+										createSessionInProject(projectCwdDraft);
+									}
+								}}
+							/>
+							<button
+								type="button"
+								className="ss-project-go"
+								onClick={() => createSessionInProject(projectCwdDraft)}
+							>
+								{t("projectDialog.create")}
+							</button>
+						</div>
+						{knownProjects.length > 0 && (
+							<div className="ss-project-chips">
+								{knownProjects.slice(0, 6).map(cwd => (
+									<button
+										key={cwd}
+										type="button"
+										className="ss-lane-chip"
+										onClick={() => createSessionInProject(cwd)}
+									>
+										{shortenPath(cwd)}
+									</button>
+								))}
+							</div>
+						)}
+					</div>
+				)}
 				{surface && (
 					<div className="ss-footer">
 						<button type="button" className="ss-footer-action ss-footer-action--new" onClick={onNewSession}>
 							<SquarePen size={17} aria-hidden />
 							<span>{t("settings.newSession")}</span>
 						</button>
+						{(onCreateSessionWithCwd || knownProjects.length > 0) && (
+							<button
+								type="button"
+								className="ss-footer-project-btn"
+								data-session-project-toggle=""
+								aria-label={t("tools.sessionProjectPlaceholder")}
+								title={t("tools.sessionProjectPlaceholder")}
+								onClick={() => setProjectPickerOpen(prev => !prev)}
+							>
+								<FolderPlus size={17} aria-hidden />
+							</button>
+						)}
 						<button type="button" className="ss-footer-action" onClick={onOpenHosts}>
 							<Server size={17} aria-hidden />
 							<span>{t("settings.manageHosts")}</span>
@@ -1094,9 +1603,10 @@ export function SessionsSheet({
 				session={contextSession}
 				pinned={contextSession ? isPinned(contextSession.id) : false}
 				unread={contextSession ? readMarks.get(contextSession.id)?.unread === true : false}
+				archived={contextSession ? archivedIds.has(contextSession.id) : false}
 				onClose={() => setContextSession(null)}
 				onTogglePin={() => {
-					if (contextSession) togglePin(contextSession.id);
+					if (contextSession) togglePin(contextSession.id, contextSession);
 				}}
 				onToggleRead={() => {
 					if (!contextSession) return;
@@ -1115,14 +1625,65 @@ export function SessionsSheet({
 						return next;
 					});
 				}}
+				onToggleArchive={() => {
+					if (!contextSession) return;
+					toggleArchive(contextSession.id, contextSession.cwd ?? undefined);
+				}}
 				onRename={() => {
 					if (contextSession) setRenamingId(contextSession.id);
 				}}
 				onFork={() => {
-					if (contextSession) forkOrNewSession(contextSession);
+					if (contextSession) forkSession(contextSession);
 				}}
+				onOpenBotManage={
+					onOpenBotManage && contextSession?.owner?.kind === "bot"
+						? () => {
+								const id = contextSession.owner?.id;
+								if (id) {
+									onClose();
+									onOpenBotManage(id);
+								}
+							}
+						: undefined
+				}
+				onOpenRoomSettings={
+					onOpenRoomSettings && contextSession?.owner?.kind === "group"
+						? () => {
+								const id = contextSession.owner?.id;
+								if (id) {
+									onClose();
+									onOpenRoomSettings(id);
+								}
+							}
+						: undefined
+				}
+				onNewPart={contextSession?.owner?.kind === "group" ? () => openGroupNewPart(contextSession) : undefined}
 				onDelete={() => {
-					if (contextSession) deleteSessionDirect(contextSession.id);
+					if (contextSession) {
+						setDeleteError(null);
+						setPendingDeleteSession(contextSession);
+					}
+				}}
+				onDeleteIdentity={
+					contextSession?.owner?.kind === "bot" && onDeleteBot
+						? () => onDeleteBot(contextSession.owner!.id)
+						: contextSession?.owner?.kind === "group" && onDeleteGroup
+							? () => onDeleteGroup(contextSession.owner!.id)
+							: undefined
+				}
+			/>
+			<ConfirmDialog
+				open={pendingDeleteSession !== null}
+				title={t("general.confirmDeleteSession")}
+				confirmLabel={t("settings.delete")}
+				busy={deleteBusy}
+				destructive
+				error={deleteError}
+				onConfirm={() => void confirmDeleteSession()}
+				onClose={() => {
+					if (deleteBusy) return;
+					setPendingDeleteSession(null);
+					setDeleteError(null);
 				}}
 			/>
 		</div>
@@ -1160,6 +1721,10 @@ function SwipeableRow({
 	photoSrc,
 	active,
 	pinned,
+	depth = 0,
+	childCount = 0,
+	childrenExpanded = false,
+	onToggleChildren,
 	forceRenaming,
 	onRenameDone,
 	onTogglePin,
@@ -1175,6 +1740,10 @@ function SwipeableRow({
 	photoSrc?: string;
 	active: boolean;
 	pinned: boolean;
+	depth?: number;
+	childCount?: number;
+	childrenExpanded?: boolean;
+	onToggleChildren?(): void;
 	forceRenaming: boolean;
 	onRenameDone(): void;
 	onTogglePin(): void;
@@ -1356,8 +1925,12 @@ function SwipeableRow({
 		try {
 			await client.rpc("session.rename", { sessionId: session.id, title: next });
 			haptic(8);
-		} catch {
-			// Tree subscription will re-broadcast the unchanged title.
+		} catch (error) {
+			pushActionToast({
+				kind: "error",
+				message: t("tools.sessionRenameFailed"),
+				details: error instanceof Error ? error.message : String(error),
+			});
 		}
 	}, [client, session.id, session.title, title, onRenameDone]);
 
@@ -1370,8 +1943,14 @@ function SwipeableRow({
 		try {
 			await client.rpc("session.delete", { sessionId: session.id });
 			haptic(15);
-		} catch {
-			// Deletion failures surface through the workspace tree state.
+			setConfirming(false);
+		} catch (error) {
+			setConfirming(false);
+			pushActionToast({
+				kind: "error",
+				message: t("tools.sessionDeleteFailed"),
+				details: error instanceof Error ? error.message : String(error),
+			});
 		}
 	}, [client, confirming, session.id]);
 
@@ -1472,8 +2051,9 @@ function SwipeableRow({
 			) : (
 				<button
 					type="button"
-					className={`ss-item${active ? " ss-item--active" : ""}${pinned ? " ss-item--pinned" : ""}`}
+					className={`ss-item${active ? " ss-item--active" : ""}${pinned ? " ss-item--pinned" : ""}${depth > 0 ? " ss-item--child" : ""}`}
 					data-session-id={session.id}
+					data-session-depth={depth > 0 ? String(depth) : undefined}
 					data-pinned={pinned ? "true" : undefined}
 					aria-current={active ? "true" : undefined}
 					style={{
@@ -1568,6 +2148,34 @@ function SwipeableRow({
 						) : null}
 					</span>
 					<span className="ss-item-meta">
+						{childCount > 0 && onToggleChildren && (
+							<span
+								role="button"
+								tabIndex={0}
+								className="ss-tree-toggle"
+								data-session-tree-toggle={session.id}
+								aria-expanded={childrenExpanded}
+								aria-label={t("tools.sessionChildCount", { count: String(childCount) })}
+								onClick={event => {
+									event.stopPropagation();
+									onToggleChildren();
+								}}
+								onKeyDown={event => {
+									if (event.key === "Enter" || event.key === " ") {
+										event.preventDefault();
+										event.stopPropagation();
+										onToggleChildren();
+									}
+								}}
+							>
+								{childrenExpanded ? (
+									<ChevronDown size={12} aria-hidden />
+								) : (
+									<ChevronRight size={12} aria-hidden />
+								)}
+								<span>{t("tools.sessionChildCount", { count: String(childCount) })}</span>
+							</span>
+						)}
 						<span className="ss-item-count">
 							{t("transcript.messagesWithCount", { count: String(session.messageCount) })}
 						</span>

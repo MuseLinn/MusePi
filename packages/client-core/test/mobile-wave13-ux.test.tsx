@@ -412,7 +412,7 @@ describe("Wave-13 Stream 13B: Session Long-Press Context Menu + Left/Right Swipe
 		});
 		expect(row?.getAttribute("data-pinned")).toBe("true");
 
-		// 3. ContextMenu right-click opens floating actions and Delete invokes session.delete RPC.
+		// 3. ContextMenu right-click opens floating actions and Delete asks for confirmation before invoking session.delete RPC.
 		await act(async () => {
 			row?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
 		});
@@ -422,6 +422,16 @@ describe("Wave-13 Stream 13B: Session Long-Press Context Menu + Left/Right Swipe
 		expect(deleteItem === null).toBe(false);
 		await act(async () => {
 			deleteItem?.click();
+			await Bun.sleep(10);
+		});
+		expect(rpcCalls.some(call => call.method === "session.delete" && call.params?.sessionId === "sess-a")).toBe(
+			false,
+		);
+		const confirmBtns = [...document.querySelectorAll<HTMLButtonElement>(".ss-card--confirm button")];
+		const confirmDeleteBtn = confirmBtns[confirmBtns.length - 1];
+		expect(confirmDeleteBtn !== undefined).toBe(true);
+		await act(async () => {
+			confirmDeleteBtn?.click();
 			await Bun.sleep(10);
 		});
 		expect(rpcCalls.some(call => call.method === "session.delete" && call.params?.sessionId === "sess-a")).toBe(true);
@@ -482,6 +492,7 @@ describe("Wave-13 Stream 13B: Animated Hero Showcase Cards on MobileSettings & A
 		const bgXml = fs.readFileSync(path.join(androidMain, "res/drawable/widget_musepi_bg.xml"), "utf8");
 		const manifest = fs.readFileSync(path.join(androidMain, "AndroidManifest.xml"), "utf8");
 		const strings = fs.readFileSync(path.join(androidMain, "res/values/strings.xml"), "utf8");
+		const stringsZh = fs.readFileSync(path.join(androidMain, "res/values-zh-rCN/strings.xml"), "utf8");
 
 		expect(javaSrc).toContain("extends AppWidgetProvider");
 		expect(javaSrc).toContain("musepi://new");
@@ -494,7 +505,9 @@ describe("Wave-13 Stream 13B: Animated Hero Showcase Cards on MobileSettings & A
 		expect(manifest).toContain('android:name=".MusePiWidgetProvider"');
 		expect(manifest).toContain('android:host="new"');
 		expect(manifest).toContain('android:host="sessions"');
-		expect(strings).toContain("新建对话");
-		expect(strings).toContain("继续会话");
+		expect(strings).toContain("New chat");
+		expect(strings).toContain("Resume");
+		expect(stringsZh).toContain("新建对话");
+		expect(stringsZh).toContain("继续会话");
 	});
 });

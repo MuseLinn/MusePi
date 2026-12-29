@@ -8,6 +8,8 @@ export interface BannersProps {
 	endedReason: string | null;
 	onRejoin(): void;
 	onNewLink(): void;
+	/** Optional explicit pair-again handler when the device was revoked (falls back to `onNewLink`). */
+	onPairAgain?(): void;
 	/**
 	 * Whether the ended state may take over the screen.
 	 *
@@ -29,9 +31,22 @@ export interface BannersProps {
  * dsh-mobile all keep the reconnect copy generic); which route carried the
  * connection is a saved-hosts fact, shown in the host list.
  */
-const RECOVERY_GRACE_MS = 1500;
+export const RECOVERY_GRACE_MS = 2000;
 
-export function Banners({ phase, endedReason, onRejoin, onNewLink, blocking = true }: BannersProps): ReactNode {
+export function isRevokedReason(reason: string | null): boolean {
+	if (!reason) return false;
+	const lower = reason.toLowerCase();
+	return lower === "revoked" || lower.includes("device revoked") || lower.includes("device_revoked");
+}
+
+export function Banners({
+	phase,
+	endedReason,
+	onRejoin,
+	onNewLink,
+	onPairAgain,
+	blocking = true,
+}: BannersProps): ReactNode {
 	const [recoveryVisible, setRecoveryVisible] = useState(false);
 	useEffect(() => {
 		if (phase !== "reconnecting") {
@@ -44,7 +59,7 @@ export function Banners({ phase, endedReason, onRejoin, onNewLink, blocking = tr
 
 	if (phase === "connecting" || phase === "waiting") {
 		return (
-			<div className="sh-banner" role="status">
+			<div className="sh-banner" data-banner-state={phase} role="status">
 				<span className="sh-banner-dot" />
 				{t(phase === "connecting" ? "shell.connectingRelay" : "shell.joiningSession")}
 			</div>
@@ -53,39 +68,61 @@ export function Banners({ phase, endedReason, onRejoin, onNewLink, blocking = tr
 	if (phase === "reconnecting") {
 		if (!recoveryVisible) return null;
 		return (
-			<div className="sh-banner" role="status">
+			<div className="sh-banner" data-banner-state="reconnecting" role="status">
 				<span className="sh-banner-dot" />
 				{t("shell.reconnecting")}
 			</div>
 		);
 	}
 	if (phase === "ended") {
+		const revoked = isRevokedReason(endedReason);
+		const failed = !revoked && endedReason !== null && endedReason !== "closed";
+		const heading = revoked
+			? t("tools.bannerDeviceRevoked")
+			: failed
+				? t("tools.bannerConnectionFailed")
+				: t("shell.sessionEnded");
+		const detail = revoked ? t("tools.connectDiagRevoked") : endedReason;
+		const primaryLabel = revoked
+			? t("tools.bannerPairAgain")
+			: failed
+				? t("tools.bannerTryAgain")
+				: t("settings.rejoin");
+		const primaryAction = revoked ? (onPairAgain ?? onNewLink) : onRejoin;
+		const bannerState = revoked ? "revoked" : failed ? "failed" : "ended";
+
 		if (!blocking) {
 			return (
-				<div className="sh-banner sh-banner--ended" role="status">
+				<div
+					className={`sh-banner sh-banner--ended sh-banner--${bannerState}`}
+					data-banner-state={bannerState}
+					role="status"
+				>
 					<span className="sh-banner-dot" />
 					<span className="sh-banner-text">
-						{t("shell.sessionEnded")}
-						{endedReason ? ` — ${endedReason}` : ""}
+						{heading}
+						{detail ? ` — ${detail}` : ""}
 					</span>
-					<button type="button" className="sh-banner-action" onClick={onRejoin}>
-						{t("settings.rejoin")}
+					<button type="button" className="sh-banner-action" onClick={primaryAction}>
+						{primaryLabel}
 					</button>
 				</div>
 			);
 		}
 		return (
-			<div className="sh-ended" role="alertdialog" aria-label={t("shell.sessionEnded")}>
+			<div className="sh-ended" data-banner-state={bannerState} role="alertdialog" aria-label={heading}>
 				<div className="sh-ended-card">
-					<div className="sh-ended-title">{t("shell.sessionEnded")}</div>
-					{endedReason && <div className="sh-ended-reason">{endedReason}</div>}
+					<div className="sh-ended-title">{heading}</div>
+					{detail && <div className="sh-ended-reason">{detail}</div>}
 					<div className="sh-ended-actions">
-						<button type="button" className="sh-btn sh-btn-primary" onClick={onRejoin}>
-							{t("settings.rejoin")}
+						<button type="button" className="sh-btn sh-btn-primary" onClick={primaryAction}>
+							{primaryLabel}
 						</button>
-						<button type="button" className="sh-btn" onClick={onNewLink}>
-							{t("shell.newLink")}
-						</button>
+						{!revoked && (
+							<button type="button" className="sh-btn" onClick={onNewLink}>
+								{t("shell.newLink")}
+							</button>
+						)}
 					</div>
 				</div>
 			</div>

@@ -1326,6 +1326,76 @@
 	}
 }
 
+/* ── Connection Doctor & Return-to-Host Recovery ────────────────────────── */
+.sh-connect-return-btn {
+	margin-top: 8px;
+	width: 100%;
+	min-height: 44px;
+	border-radius: var(--radius-full);
+}
+
+.sh-connect-doctor {
+	border-radius: var(--radius-xl);
+	border: 1px solid var(--border);
+	background: color-mix(in oklab, var(--bg-raised) 82%, transparent);
+	padding: 8px 12px;
+	font-size: 12.5px;
+}
+
+.sh-connect-doctor-grid {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 6px 12px;
+	margin: 8px 0 2px;
+}
+
+.sh-connect-doctor-grid dt {
+	color: var(--fg-faint);
+	font-weight: 500;
+}
+
+.sh-connect-doctor-grid dd {
+	margin: 0;
+	color: var(--fg);
+	word-break: break-word;
+}
+
+.sh-connect-doctor-warn {
+	margin-top: 3px;
+	color: var(--warn);
+	font-size: 12px;
+}
+
+.ds-error,
+.sh-switcher-error {
+	margin: 0 0 8px;
+	padding: 8px 12px;
+	border-radius: var(--radius-lg);
+	border: 1px solid color-mix(in oklab, var(--err) 40%, transparent);
+	background: color-mix(in oklab, var(--err) 12%, var(--bg-raised));
+	color: var(--err);
+	font-size: 12.5px;
+}
+
+.ds-row-warning,
+.sh-host-warning {
+	display: block;
+	margin-top: 2px;
+	color: var(--warn);
+	font-size: 11.5px;
+	line-height: 1.3;
+}
+
+.ds-status-dot--warn {
+	background: var(--warn);
+}
+
+.sh-host-status-pill--warn {
+	color: var(--warn);
+	border-color: color-mix(in oklab, var(--warn) 42%, transparent);
+	background: color-mix(in oklab, var(--warn) 12%, transparent);
+}
+
 :root.gui-motion-off .sh-connect-local-spin,
 :root.gui-motion-off .sh-connect-lan-dot--scanning,
 :root.gui-motion-off .sh-connect-deck-panel--open .sh-connect-deck-form {

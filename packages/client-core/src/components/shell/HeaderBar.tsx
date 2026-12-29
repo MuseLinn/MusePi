@@ -40,6 +40,8 @@ import { useMobileSurface } from "../../lib/use-mobile-surface";
 import { usePeerSelector } from "../../lib/use-peer";
 import type { BotManageIdentity } from "../bot-manage/BotManagePages";
 import { BotManageSheet } from "../bot-manage/BotManageSheet";
+import { CreateBotSheet } from "../bot-manage/CreateBotSheet";
+import { RoomSettingsSheet } from "../bot-manage/RoomSettingsSheet";
 import { AccentToggle } from "./AccentToggle";
 import { DevicesSheet } from "./DevicesSheet";
 import { HostManager } from "./HostManager";
@@ -47,12 +49,11 @@ import { LanguageToggle } from "./LanguageToggle";
 import { MobileAgentIsland } from "./MobileAgentIsland";
 import { phaseLabel } from "./phase-label";
 import {
-	bodyNames,
 	type LaneIdentity,
 	orphanIdentities,
 	parseLaneIdentities,
 	SessionsSheet,
-	suggestedBotName,
+	setSessionPinned,
 } from "./SessionsSheet";
 import { laneOf } from "./session-lane";
 import { ThemeToggle } from "./ThemeToggle";
@@ -166,9 +167,11 @@ export function nativeSessionPayload(
 				typeof session.updatedAt === "number" && Number.isFinite(session.updatedAt)
 					? session.updatedAt
 					: Date.parse(String(session.updatedAt ?? ""));
+			const ownerName = session.ownerName?.trim() || identity?.name || "";
 			return {
 				id: session.id,
 				title: session.title ?? t("transcript.untitledSession"),
+				...(ownerName ? { ownerName } : {}),
 				cwd: session.cwd ? shortenPath(session.cwd) : "",
 				meta: t("transcript.messagesWithCount", { count: String(session.messageCount) }),
 				when: formatWhen(session.updatedAt),
@@ -302,6 +305,11 @@ export function HeaderBar({
 	const state = usePeerSelector(client, s => s.state);
 	const phase = usePeerSelector(client, s => s.phase);
 	const readOnly = usePeerSelector(client, s => s.readOnly);
+	const working = usePeerSelector(client, s => s.working);
+	const streaming = usePeerSelector(client, s => s.stream !== null);
+	const activeTools = usePeerSelector(client, s => s.activeTools);
+	const approvalRequest = usePeerSelector(client, s => s.approvalRequest);
+	const uiRequest = usePeerSelector(client, s => s.uiRequest);
 	// The array is the stable snapshot field; counting it is O(agents) and belongs in a memo,
 	// not in the selector, which runs on every store notification (progress ticks included).
 	const agents = usePeerSelector(client, s => s.agents);
@@ -311,8 +319,15 @@ export function HeaderBar({
 		? sessions?.find(session => session.id === focusedSessionId)
 		: undefined;
 	const focusedBotName =
-		focusedTitleSession && (focusedTitleSession.kind === "bot" || focusedTitleSession.owner?.kind === "bot")
-			? focusedTitleSession.ownerName?.trim() || t("rail bots")
+		focusedTitleSession &&
+		(focusedTitleSession.kind === "bot" ||
+			focusedTitleSession.kind === "group" ||
+			focusedTitleSession.owner?.kind === "bot" ||
+			focusedTitleSession.owner?.kind === "group")
+			? focusedTitleSession.ownerName?.trim() ||
+				(focusedTitleSession.kind === "group" || focusedTitleSession.owner?.kind === "group"
+					? t("agents.groupsTitle")
+					: t("rail bots"))
 			: null;
 	const title =
 		activePanel === "settings"
@@ -348,8 +363,15 @@ export function HeaderBar({
 	const [moreOpen, setMoreOpen] = useState(false);
 	const [manageOpen, setManageOpen] = useState(false);
 	const [manageBot, setManageBot] = useState<BotManageIdentity | null>(null);
+	const [manageBotOverride, setManageBotOverride] = useState<BotManageIdentity | null>(null);
+	const [createBotOpen, setCreateBotOpen] = useState(false);
+	const [roomSettingsOpen, setRoomSettingsOpen] = useState(false);
+	const [roomSettingsIdOverride, setRoomSettingsIdOverride] = useState<string | null>(null);
 	const currentSession = sessions?.find(session => session.id === focusedSessionId);
 	const currentBotId = currentSession?.owner?.kind === "bot" ? currentSession.owner.id : null;
+	const currentGroupId = currentSession?.owner?.kind === "group" ? currentSession.owner.id : null;
+	const activeManageBot = manageBotOverride ?? manageBot;
+	const activeRoomId = roomSettingsIdOverride ?? currentGroupId;
 	/** The lane's identities, so the sheet can show a bot that has no session. */
 	const [laneIdentities, setLaneIdentities] = useState<LaneIdentity[]>(() => [...(externalLaneIdentities ?? [])]);
 	const [laneReloadToken, setLaneReloadToken] = useState(0);
@@ -618,42 +640,40 @@ export function HeaderBar({
 	);
 	const deleteSessionById = useCallback(
 		(sessionId: string): void => {
-			void client.rpc("session.delete", { sessionId }).catch(() => {
-				// Deletion failures surface through the workspace tree state,
-				// same as the web sheet's swipe-confirm path.
-			});
-		},
-		[client],
-	);
-	const createBotIdentity = useCallback(
-		(name: string): void => {
-			// `bot.upsert` replaces the whole identity, so the id is minted
-			// against the lane's existing ids: re-deriving the slug here and
-			// sending it blind would overwrite the bot that already owns it
-			// (its model, preset and folder). Same rule as the desktop lane.
-			// A list read that fails aborts the create — minting against an
-			// empty taken-list is exactly the blind overwrite above.
-			void (async () => {
-				const list = await client.rpc<unknown>("bot.list").catch(() => null);
-				if (!Array.isArray(list)) {
-					pushActionToast({ kind: "error", message: t("agents.botsLoadFailed") });
-					return;
-				}
-				const taken = list.map(row => String((row as { id?: unknown })?.id ?? "")).filter(id => id !== "");
-				const id = freeBotId(name, taken);
-				const created = await client.rpc<{ id?: string }>("bot.upsert", { id, name });
-				const opened = await client.rpc<{ sessionId?: string }>("bot.open", { botId: created?.id ?? id });
-				if (opened?.sessionId) onSelectSession(opened.sessionId);
-			})().catch((error: unknown) => {
+			void client.rpc("session.delete", { sessionId }).catch(error => {
 				pushActionToast({
 					kind: "error",
-					message: t("agents.botsSaveFailed"),
+					message: t("tools.sessionDeleteFailed"),
 					details: error instanceof Error ? error.message : String(error),
 				});
 			});
 		},
-		[client, onSelectSession],
+		[client],
 	);
+	const openBotManageById = useCallback(
+		(botId: string): void => {
+			const identity = effectiveLaneIdentities.find(item => item.kind === "bot" && item.id === botId);
+			setManageBotOverride({
+				id: botId,
+				name: identity?.name ?? botId,
+				avatar: identity?.avatar,
+				color: identity?.color,
+			});
+			setManageOpen(true);
+			void client
+				.rpc<BotManageIdentity[]>("bot.list")
+				.then(list => {
+					const found = Array.isArray(list) ? list.find(row => row.id === botId) : undefined;
+					if (found) setManageBotOverride(found);
+				})
+				.catch(() => {});
+		},
+		[client, effectiveLaneIdentities],
+	);
+	const openRoomSettingsById = useCallback((groupId: string): void => {
+		setRoomSettingsIdOverride(groupId);
+		setRoomSettingsOpen(true);
+	}, []);
 	const createGroupIdentity = useCallback(
 		(name: string, memberIds: readonly string[]): void => {
 			// Same collision rule as bot creation: `group.upsert` replaces
@@ -740,8 +760,46 @@ export function HeaderBar({
 			else if (detail.type === "deleteBot") deleteBotIdentity(detail.id);
 			else if (detail.type === "deleteGroup") deleteGroupIdentity(detail.id);
 			else if (detail.type === "deleteSession") deleteSessionById(detail.id);
-			else if (detail.type === "createBot") createBotIdentity(suggestedBotName(bodyNames(laneIdentities)));
-			else if (detail.type === "createGroup") {
+			else if (detail.type === "pin" || detail.type === "unpin") {
+				const targetSession = sessions?.find(row => row.id === detail.id);
+				setSessionPinned(detail.id, detail.type === "pin", { client, session: targetSession });
+			} else if (detail.type === "rename") {
+				const sep = detail.id.indexOf("|");
+				if (sep > 0) {
+					const targetId = detail.id.slice(0, sep);
+					const nextTitle = detail.id.slice(sep + 1).trim();
+					if (targetId && nextTitle) {
+						void client.rpc("session.rename", { sessionId: targetId, title: nextTitle }).catch(error => {
+							pushActionToast({
+								kind: "error",
+								message: t("tools.sessionRenameFailed"),
+								details: error instanceof Error ? error.message : String(error),
+							});
+						});
+					}
+				}
+			} else if (detail.type === "fork") {
+				void client
+					.rpc<{ sessionId?: string; id?: string }>("session.fork", { sessionId: detail.id })
+					.then(res => {
+						const nextId =
+							typeof res?.sessionId === "string" ? res.sessionId : typeof res?.id === "string" ? res.id : "";
+						if (!nextId) {
+							pushActionToast({ kind: "error", message: t("tools.sessionForkFailed") });
+							return;
+						}
+						onSelectSession(nextId);
+					})
+					.catch(error => {
+						pushActionToast({
+							kind: "error",
+							message: t("tools.sessionForkFailed"),
+							details: error instanceof Error ? error.message : String(error),
+						});
+					});
+			} else if (detail.type === "createBot") {
+				setCreateBotOpen(true);
+			} else if (detail.type === "createGroup") {
 				// The room picker already chose its members in the WEB sheet;
 				// the native sheet's create entry opens that same picker
 				// there (armed so it starts expanded; cancelling there
@@ -751,21 +809,14 @@ export function HeaderBar({
 			}
 		};
 		window.addEventListener(SESSION_ACTION_EVENT, onAction);
-		const onOpenSessions = (): void => {
-			if (sessions != null) setSheetOpen(true);
-		};
-		window.addEventListener("musepi:open-sessions", onOpenSessions);
 		return () => {
 			window.removeEventListener(SESSION_ACTION_EVENT, onAction);
-			window.removeEventListener("musepi:open-sessions", onOpenSessions);
 		};
 	}, [
 		client,
-		createBotIdentity,
 		deleteBotIdentity,
 		deleteGroupIdentity,
 		deleteSessionById,
-		laneIdentities,
 		nativeSessions,
 		onNewSession,
 		onOpenDevices,
@@ -863,6 +914,54 @@ export function HeaderBar({
 		};
 	}, [nativeHeader, harmonyHeaderBridge]);
 
+	const activeIdentity = useMemo(() => {
+		if (currentBotId) {
+			const listed = effectiveLaneIdentities.find(item => item.kind === "bot" && item.id === currentBotId);
+			return {
+				kind: "bot" as const,
+				id: currentBotId,
+				name: manageBot?.name ?? listed?.name ?? currentSession?.ownerName ?? currentBotId,
+				avatar: manageBot?.avatar ?? listed?.avatar,
+				color: manageBot?.color ?? listed?.color,
+				photoUrl: botPhotos[currentBotId],
+			};
+		}
+		if (currentGroupId) {
+			const listed = effectiveLaneIdentities.find(item => item.kind === "group" && item.id === currentGroupId);
+			return {
+				kind: "group" as const,
+				id: currentGroupId,
+				name: listed?.name ?? currentSession?.ownerName ?? currentGroupId,
+				avatar: listed?.avatar,
+				color: listed?.color,
+				photoUrl: undefined,
+			};
+		}
+		return null;
+	}, [currentBotId, currentGroupId, effectiveLaneIdentities, manageBot, currentSession?.ownerName, botPhotos]);
+	const firstActiveTool = activeTools.size > 0 ? [...activeTools.values()][0] : undefined;
+	const headerLivePhase =
+		approvalRequest || uiRequest
+			? "approval"
+			: activeTools.size > 0
+				? "tool"
+				: working || streaming
+					? "thinking"
+					: "idle";
+	const headerStatusText = approvalRequest
+		? approvalRequest.tool
+			? `${t("general.needsMeKindApproval")} · ${approvalRequest.tool}`
+			: t("general.needsMeKindApproval")
+		: uiRequest
+			? t("general.needsMeKindQuestion")
+			: firstActiveTool
+				? t("general.agentIslandRunningTool", { tool: firstActiveTool.toolName })
+				: working || streaming
+					? t("shell.sessionWorking")
+					: phase === "live"
+						? t("agents.botHubOnline")
+						: phaseLabel(phase);
+
 	useEffect(() => {
 		if (!nativeHeader) return;
 		const groups = visiblePanelGroups();
@@ -891,9 +990,15 @@ export function HeaderBar({
 				sidebarOpen: Boolean(onToggleSplitSidebar ? splitSidebarOpen : railOpen),
 				canSwitch,
 				hasSessions: sessions !== null,
-				hasBot: Boolean(currentBotId),
+				hasBot: Boolean(currentBotId || currentGroupId),
 				hasFind: focusedSessionId !== null && onToggleFind !== undefined,
 				hasNewSession: sessions !== null && (mobile || focusedSessionId !== null),
+				...(activeIdentity?.avatar ? { avatar: activeIdentity.avatar } : {}),
+				...(activeIdentity?.color ? { color: activeIdentity.color } : {}),
+				...(activeIdentity?.photoUrl ? { photoUrl: activeIdentity.photoUrl } : {}),
+				...(activeIdentity?.name ? { ownerName: activeIdentity.name } : {}),
+				statusText: headerStatusText,
+				livePhase: headerLivePhase,
 				panels,
 			}),
 		);
@@ -915,9 +1020,13 @@ export function HeaderBar({
 		canSwitch,
 		sessions,
 		currentBotId,
+		currentGroupId,
 		focusedSessionId,
 		onToggleFind,
 		mobile,
+		activeIdentity,
+		headerStatusText,
+		headerLivePhase,
 	]);
 
 	useEffect(() => {
@@ -959,7 +1068,12 @@ export function HeaderBar({
 			if (intent.type === "botManage") {
 				if (currentBotId) {
 					setSheetOpen(false);
+					setManageBotOverride(null);
 					setManageOpen(true);
+				} else if (currentGroupId) {
+					setSheetOpen(false);
+					setRoomSettingsIdOverride(null);
+					setRoomSettingsOpen(true);
 				}
 				return;
 			}
@@ -988,6 +1102,7 @@ export function HeaderBar({
 		onNewSession,
 		onToggleFind,
 		currentBotId,
+		currentGroupId,
 		onLeave,
 	]);
 
@@ -1058,21 +1173,28 @@ export function HeaderBar({
 						onOpenSessions={canSwitch ? openSessionList : undefined}
 						sessionsOpen={sheetOpen || nativeSheetOpen}
 						bot={
-							manageBot
+							activeIdentity
 								? {
-										id: manageBot.id,
-										name: manageBot.name,
-										avatar: manageBot.avatar,
-										color: manageBot.color,
+										id: activeIdentity.id,
+										name: activeIdentity.name,
+										avatar: activeIdentity.avatar,
+										color: activeIdentity.color,
 										online: phase === "live",
+										kind: activeIdentity.kind,
 									}
 								: null
 						}
 						onOpenBotManage={
-							manageBot
+							activeIdentity
 								? () => {
 										setSheetOpen(false);
-										setManageOpen(true);
+										if (activeIdentity.kind === "bot") {
+											setManageBotOverride(null);
+											setManageOpen(true);
+										} else {
+											setRoomSettingsIdOverride(null);
+											setRoomSettingsOpen(true);
+										}
 									}
 								: undefined
 						}
@@ -1320,11 +1442,28 @@ export function HeaderBar({
 									onClick={() => {
 										setMoreOpen(false);
 										setSheetOpen(false);
+										setManageBotOverride(null);
 										setManageOpen(true);
 									}}
 								>
 									<CircleUser size={16} aria-hidden />
 									<span>{t("agents.botManageOpen")}</span>
+								</button>
+							) : currentGroupId ? (
+								<button
+									type="button"
+									role="menuitem"
+									className="sh-more-row"
+									data-header-more-room=""
+									onClick={() => {
+										setMoreOpen(false);
+										setSheetOpen(false);
+										setRoomSettingsIdOverride(null);
+										setRoomSettingsOpen(true);
+									}}
+								>
+									<Settings size={16} aria-hidden />
+									<span>{t("agents.groupsSettings")}</span>
 								</button>
 							) : null}
 							{focusedSessionId !== null && onToggleFind !== undefined ? (
@@ -1446,9 +1585,11 @@ export function HeaderBar({
 						setSheetOpen(false);
 						openGroupIdentity(groupId);
 					}}
-					onCreateBot={name => {
+					onOpenBotManage={botId => openBotManageById(botId)}
+					onOpenRoomSettings={groupId => openRoomSettingsById(groupId)}
+					onCreateBot={() => {
 						setSheetOpen(false);
-						createBotIdentity(name);
+						setCreateBotOpen(true);
 					}}
 					onDeleteBot={botId => {
 						deleteBotIdentity(botId);
@@ -1464,14 +1605,40 @@ export function HeaderBar({
 					onGroupPickerArmed={() => setArmGroupPicker(false)}
 				/>
 			)}
-			{manageBot && (
+			{activeManageBot && (
 				<BotManageSheet
 					client={client}
-					bot={manageBot}
+					bot={activeManageBot}
+					sessionId={focusedSessionId}
+					online={phase === "live"}
 					open={manageOpen}
-					onClose={() => setManageOpen(false)}
+					onClose={() => {
+						setManageOpen(false);
+						setManageBotOverride(null);
+					}}
 					readOnly={readOnly}
-					onSaved={next => setManageBot(next)}
+					onOpenWorkspace={() => {
+						setManageOpen(false);
+						setManageBotOverride(null);
+						onSelectPanel("files");
+					}}
+					onSaved={next => {
+						if (next.id === currentBotId) setManageBot(next);
+						if (manageBotOverride?.id === next.id) setManageBotOverride(next);
+						setLaneIdentities(prev =>
+							prev.map(item =>
+								item.kind === "bot" && item.id === next.id
+									? {
+											...item,
+											name: next.name,
+											...(next.avatar ? { avatar: next.avatar } : {}),
+											...(next.color ? { color: next.color } : {}),
+										}
+									: item,
+							),
+						);
+						setLaneReloadToken(token => token + 1);
+					}}
 					onOpenDm={roomId => {
 						void client
 							.rpc<{ sessionId?: string }>("group.open", { groupId: roomId })
@@ -1484,6 +1651,49 @@ export function HeaderBar({
 					}}
 				/>
 			)}
+			<CreateBotSheet
+				client={client}
+				open={createBotOpen}
+				onClose={() => setCreateBotOpen(false)}
+				existingBots={effectiveLaneIdentities
+					.filter(item => item.kind === "bot")
+					.map(item => ({ id: item.id, name: item.name }))}
+				onCreated={result => {
+					setLaneReloadToken(token => token + 1);
+					setCreateBotOpen(false);
+					if (result.sessionId) onSelectSession(result.sessionId);
+				}}
+			/>
+			<RoomSettingsSheet
+				client={client}
+				roomId={activeRoomId}
+				open={roomSettingsOpen && activeRoomId !== null}
+				readOnly={readOnly}
+				onClose={() => {
+					setRoomSettingsOpen(false);
+					setRoomSettingsIdOverride(null);
+				}}
+				onSaved={() => {
+					setLaneReloadToken(token => token + 1);
+				}}
+				onDeleted={roomId => {
+					setRoomSettingsOpen(false);
+					setRoomSettingsIdOverride(null);
+					setLaneIdentities(prev => prev.filter(item => !(item.kind === "group" && item.id === roomId)));
+					setLaneReloadToken(token => token + 1);
+					onNewSession();
+				}}
+				onOpenBot={botId => {
+					setRoomSettingsOpen(false);
+					setRoomSettingsIdOverride(null);
+					openBotIdentity(botId);
+				}}
+				onNewPart={sessionId => {
+					setRoomSettingsOpen(false);
+					setRoomSettingsIdOverride(null);
+					onSelectSession(sessionId);
+				}}
+			/>
 			{mobile && !onOpenDevices && (
 				<DevicesSheet
 					open={hostManagerOpen}

@@ -223,4 +223,49 @@ describe("MobileAgentIsland live-activity phases and inline approval", () => {
 			container.remove();
 		}
 	});
+
+	it("renders approval queue pager, todos, group goal/hold, learnings, and works pods", async () => {
+		const fake = makeClient(
+			makeSnapshot({
+				working: true,
+				approvals: [
+					{ requestId: "r1", tool: "bash", prompt: "echo 1" },
+					{ requestId: "r2", tool: "write", prompt: "save a.ts" },
+				],
+				approvalRequest: { requestId: "r1", tool: "bash", prompt: "echo 1" },
+				projections: new Map<string, unknown>([
+					["todos", [{ id: "t1", text: "Ship Wave 2", done: false }]],
+					["group.goal", "Coordinate mobile QA"],
+					["pendingLearnings", ["Prefer var(--radius-*)"]],
+					["delegatedWorks", ["Audit split layout"]],
+				]),
+			}),
+		);
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const root = createRoot(container);
+		try {
+			await act(async () => {
+				root.render(<Island client={fake.client} sessionId="s1" sessionTitle="Chat" />);
+			});
+			await act(async () => {
+				container.querySelector<HTMLButtonElement>("button.gui-agent-island-main")?.click();
+			});
+			const podButtons = [...container.querySelectorAll<HTMLButtonElement>(".gui-island-pod")];
+			expect(podButtons.length).toBeGreaterThanOrEqual(5);
+
+			await act(async () => {
+				podButtons[0]?.click();
+			});
+			expect(container.querySelector("[data-island-approval-pager]")?.textContent).toContain("1/2");
+			await act(async () => {
+				container.querySelector<HTMLButtonElement>('[aria-label="Next"]')?.click();
+			});
+			expect(container.querySelector("[data-island-approval-pager]")?.textContent).toContain("2/2");
+			expect(container.querySelector(".sh-mobile-island-pod-prompt")?.textContent).toContain("save a.ts");
+		} finally {
+			await act(async () => root.unmount());
+			container.remove();
+		}
+	});
 });

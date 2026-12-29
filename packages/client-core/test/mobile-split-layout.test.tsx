@@ -374,4 +374,30 @@ describe("WelcomeHint & helpers", () => {
 		expect(projectBasename("D:\\Projects\\Agents\\MusePi")).toBe("MusePi");
 		expect(projectBasename(undefined)).toBe("");
 	});
+
+	it("keeps landscape phones in overlay mode and keeps tablets split when the soft keyboard shrinks height", async () => {
+		const { isMobileSplitActive } = await import("../src/components/shell/MobileSplitSidebar");
+		const origScreen = window.screen;
+		try {
+			// Landscape phone: innerWidth 900 >= 840, but short screen edge 412 < 600.
+			Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 900 });
+			Object.defineProperty(window, "innerHeight", { configurable: true, writable: true, value: 412 });
+			Object.defineProperty(window, "screen", {
+				configurable: true,
+				value: { width: 900, height: 412 },
+			});
+			expect(isMobileSplitActive(true, false)).toBe(false);
+
+			// Tablet with keyboard open: innerHeight shrinks to 420, but physical short edge is 820 >= 600.
+			Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1180 });
+			Object.defineProperty(window, "innerHeight", { configurable: true, writable: true, value: 420 });
+			Object.defineProperty(window, "screen", {
+				configurable: true,
+				value: { width: 1180, height: 820 },
+			});
+			expect(isMobileSplitActive(true, false)).toBe(true);
+		} finally {
+			Object.defineProperty(window, "screen", { configurable: true, value: origScreen });
+		}
+	});
 });

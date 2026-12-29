@@ -399,14 +399,18 @@ export function InstanceManagerDialog({
 							<ul className="flex flex-col gap-1">
 								{inboundDevices.map(dev => {
 									const isOnline = dev.online ?? dev.active ?? false;
-									const meta = [
-										dev.revoked ? "revoked" : isOnline ? "online" : "offline",
-										dev.platform,
-										dev.browser,
-										dev.scope,
-									]
-										.filter(Boolean)
-										.join(" · ");
+									const statusText = dev.revoked
+										? t("tools.gatewayStatusRevoked")
+										: isOnline
+											? t("tools.gatewayStatusOnline")
+											: t("tools.gatewayStatusOffline");
+									const scopeText =
+										dev.scope === "owner"
+											? t("tools.gatewayScopeOwner")
+											: dev.scope === "viewer"
+												? t("tools.gatewayScopeViewer")
+												: dev.scope;
+									const meta = [statusText, dev.platform, dev.browser, scopeText].filter(Boolean).join(" · ");
 									return (
 										<li
 											key={dev.id}
@@ -426,7 +430,9 @@ export function InstanceManagerDialog({
 													{t("settings.revokeDeviceAction")}
 												</button>
 											) : (
-												<span className="text-[11px] text-[var(--color-text-muted)]">revoked</span>
+												<span className="text-[11px] text-[var(--color-text-muted)]">
+													{t("tools.gatewayStatusRevoked")}
+												</span>
 											)}
 										</li>
 									);
