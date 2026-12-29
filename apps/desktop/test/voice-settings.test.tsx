@@ -4,6 +4,7 @@ import { setLocale, t, tLoose } from "@musepi/client-core";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { GlobalDictationSettings } from "../src/plugins/settings-voice/global-dictation";
+import { VoiceRuntimeCard } from "../src/plugins/settings-voice/voice-runtime-card";
 import "@musepi/client-ui-composer/src/i18n-voice";
 import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import {
@@ -360,6 +361,7 @@ describe("语音测试共用模拟会话视图", () => {
 		const get = fake.calls("settings.get")[0] as { keys: string[] };
 		expect(get.keys).toEqual([
 			"providers.tts",
+			"tts.edgeVoice",
 			"tts.geminiVoice",
 			"tts.localVoice",
 			"tts.rate",
@@ -831,5 +833,71 @@ describe("global dictation trigger setting", () => {
 		act(() => root.unmount());
 		host.remove();
 		window.electronAPI = previous;
+	});
+});
+
+describe("VoiceRuntimeCard", () => {
+	test("renders honest Sherpa CPU fallback badge for discrete GPU and restarts workers on device switch", async () => {
+		const fake = new FakeRpc();
+		fake.responses.set("voice.runtimeStatus", {
+			platform: "win32",
+			arch: "x64",
+			cpu: { model: "Intel Core Ultra 5 125H", logicalCores: 18 },
+			gpus: [
+				{ name: "Intel(R) Arc(TM) Graphics", vendor: "intel", discrete: false, vramMb: 2048, dmlDeviceId: 0 },
+				{
+					name: "NVIDIA GeForce RTX 4060 Laptop GPU",
+					vendor: "nvidia",
+					discrete: true,
+					vramMb: 8188,
+					driverVersion: "621.47",
+					dmlDeviceId: 1,
+				},
+			],
+			cuda: { detected: false },
+			sherpa: {
+				runtimeSource: "bundled",
+				compiledProviders: ["cpu"],
+				activeProvider: "cpu",
+				numThreads: 4,
+				fallbackReason: "bundled_cpu_only_no_cuda",
+			},
+			onnx: {
+				compiledProviders: ["cpu", "dml", "webgpu"],
+				activeProvider: "dml",
+				recommendedDmlDeviceId: 1,
+				selectedDmlDeviceId: 1,
+			},
+			settings: { device: "dml", cpuThreads: 0, dmlDeviceId: -1, sherpaRuntimeDir: "" },
+			cloud: { edgeAvailable: true, geminiConfigured: false },
+		});
+		fake.responses.set("voice.runtimeRestart", { ok: true });
+		fake.responses.set("settings.set", { ok: true });
+
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		await act(async () => {
+			root.render(createElement(VoiceRuntimeCard, { rpc: asRpc(fake) }));
+			await new Promise(resolve => setTimeout(resolve, 25));
+		});
+
+		expect(host.textContent).toContain("NVIDIA GeForce RTX 4060 Laptop GPU");
+		expect(host.querySelector("[data-sherpa-provider]")?.getAttribute("data-sherpa-provider")).toBe("cpu");
+		expect(host.querySelector("[data-sherpa-fallback]")?.textContent).toContain("CPU");
+		expect(host.querySelector("[data-onnx-provider]")?.getAttribute("data-onnx-provider")).toBe("dml");
+
+		const cpuBtn = [...host.querySelectorAll("button")].find(b => b.textContent?.trim() === "仅 CPU");
+		expect(cpuBtn).toBeDefined();
+		await act(async () => {
+			cpuBtn!.click();
+			await new Promise(resolve => setTimeout(resolve, 25));
+		});
+
+		expect(fake.calls("settings.set")).toContainEqual({ key: "providers.tinyModelDevice", value: "cpu" });
+		expect(fake.calls("voice.runtimeRestart").length).toBe(1);
+
+		act(() => root.unmount());
+		host.remove();
 	});
 });

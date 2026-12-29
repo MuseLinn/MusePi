@@ -77,6 +77,9 @@ const zhVoice = {
 		"本地神经 TTS 模型：Kokoro-82M 中文（中英双语、10 音色）、Kokoro-82M（英文优先）或 MeloTTS 中文（单音色）。",
 	"Kokoro-82M v1.1 INT8 on sherpa-onnx — Mandarin + English, 10 curated voices.":
 		"sherpa-onnx 上的 Kokoro-82M v1.1 INT8——中英双语，10 个精选音色。",
+	"Ultra-fast Mandarin & mixed zh/en on CPU (~4–5× faster than Kokoro), single voice":
+		"CPU 极速中英混读（约比 Kokoro 快 4–5 倍），自然顺滑，单女声。",
+	"Fast · Chinese/EN": "极速 · 中英混读",
 	"Voice id for the local TTS backend (per-model voice list).": "本地 TTS 后端音色（按模型列出可选音色）。",
 	"Submit manually": "手动提交",
 	"On release (2+ words)": "松开时（2 词以上）",

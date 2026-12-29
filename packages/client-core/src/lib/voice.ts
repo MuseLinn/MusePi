@@ -190,18 +190,27 @@ export interface SpeakOptions {
 /** Compact or legacy `tts.synthesize` wire payload. */
 export interface TtsAudioPayload {
 	audioBase64?: string | null;
-	encoding?: "pcm16le";
+	encoding?: "pcm16le" | "mp3";
 	audio?: number[] | null;
 	sampleRate: number;
 	rateApplied?: boolean;
 	error?: string;
 }
 
+/** Whether a `tts.synthesize` payload carries playable audio (PCM16, MP3, or legacy float array). */
+export function hasTtsAudioPayload(res: TtsAudioPayload | null | undefined): boolean {
+	if (!res) return false;
+	if (typeof res.audioBase64 === "string" && res.audioBase64.length > 0) return true;
+	return Array.isArray(res.audio) && res.audio.length > 0;
+}
+
 /** Decode either base64 PCM16LE (compact wire) or legacy float arrays into Float32 PCM. */
 export function decodeTtsAudioSamples(res: {
 	audioBase64?: string | null;
 	audio?: number[] | null;
+	encoding?: "pcm16le" | "mp3";
 }): Float32Array | null {
+	if (res.encoding === "mp3") return null;
 	if (typeof res.audioBase64 === "string" && res.audioBase64.length > 0) {
 		const binary = atob(res.audioBase64);
 		const len = binary.length;
@@ -218,6 +227,19 @@ export function decodeTtsAudioSamples(res: {
 		return Float32Array.from(res.audio);
 	}
 	return null;
+}
+
+/** Decode any `tts.synthesize` payload (PCM16LE, MP3, or legacy float array) into a Web Audio `AudioBuffer`. */
+export async function decodeTtsAudioBuffer(ctx: AudioContext, res: TtsAudioPayload): Promise<AudioBuffer | null> {
+	if (res.encoding === "mp3" && typeof res.audioBase64 === "string" && res.audioBase64.length > 0) {
+		const binary = atob(res.audioBase64);
+		const bytes = new Uint8Array(binary.length);
+		for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+		return await ctx.decodeAudioData(bytes.buffer as ArrayBuffer);
+	}
+	const pcm = decodeTtsAudioSamples(res);
+	if (!pcm || pcm.length === 0) return null;
+	return await pcmToAudioBuffer(ctx, pcm, res.sampleRate || 24_000);
 }
 
 async function pcmToAudioBuffer(ctx: AudioContext, pcm: Float32Array, sampleRate: number): Promise<AudioBuffer> {
@@ -1090,8 +1112,7 @@ export function speak(
 					error: err instanceof Error ? err.message : String(err),
 				}));
 		const playSegment = async (res: TtsAudioPayload): Promise<boolean> => {
-			const pcm = decodeTtsAudioSamples(res);
-			if (!pcm || pcm.length === 0) {
+			if (!hasTtsAudioPayload(res)) {
 				onState?.({ phase: "error", message: friendlySpeakError(res?.error) });
 				return false;
 			}
@@ -1113,7 +1134,11 @@ export function speak(
 					},
 				};
 			}
-			const buffer = await pcmToAudioBuffer(graph.ctx, pcm, res.sampleRate || 24_000);
+			const buffer = await decodeTtsAudioBuffer(graph.ctx, res);
+			if (!buffer) {
+				onState?.({ phase: "error", message: friendlySpeakError(res?.error) });
+				return false;
+			}
 			if (stopped) return false;
 			const source = graph.ctx.createBufferSource();
 			source.buffer = buffer;
@@ -1137,7 +1162,7 @@ export function speak(
 					for (let i = 0; i < list.length; i += 1) {
 						const res = await pending;
 						if (stopped) return false;
-						if (!decodeTtsAudioSamples(res)) {
+						if (!hasTtsAudioPayload(res)) {
 							onState?.({ phase: "error", message: friendlySpeakError(res?.error) });
 							rewriteFailedOut = true;
 							return false;
@@ -1356,8 +1381,7 @@ export function createIncrementalSpeaker(
 
 	const scheduleAudio = async (res: TtsAudioPayload): Promise<boolean> => {
 		if (stopped) return false;
-		const pcm = decodeTtsAudioSamples(res);
-		if (!pcm || pcm.length === 0) {
+		if (!hasTtsAudioPayload(res)) {
 			// A dead backend must not emit one error toast per remaining sentence.
 			if (!errored) {
 				errored = true;
@@ -1383,7 +1407,14 @@ export function createIncrementalSpeaker(
 			};
 			ownsActive = true;
 		}
-		const buffer = await pcmToAudioBuffer(graph.ctx, pcm, res.sampleRate || 24_000);
+		const buffer = await decodeTtsAudioBuffer(graph.ctx, res);
+		if (!buffer) {
+			if (!errored) {
+				errored = true;
+				onState?.({ phase: "error", message: friendlySpeakError(res?.error) });
+			}
+			return false;
+		}
 		if (stopped) return false;
 		const source = graph.ctx.createBufferSource();
 		source.buffer = buffer;
@@ -1432,7 +1463,7 @@ export function createIncrementalSpeaker(
 					}
 					if (stopped) return;
 					if (res === null) continue;
-					if (!decodeTtsAudioSamples(res)) {
+					if (!hasTtsAudioPayload(res)) {
 						// A failed synthesis means the backend is gone; stop
 						// queueing RPCs for the rest of the reply.
 						if (!errored) {

@@ -43,6 +43,8 @@ export class SpeechService implements DaemonService {
 		"tts.modelStatus": "ttsModelStatus",
 		"tts.modelDelete": "ttsModelDelete",
 		"tts.modelDownload": "ttsModelDownload",
+		"voice.runtimeStatus": "voiceRuntimeStatus",
+		"voice.runtimeRestart": "voiceRuntimeRestart",
 	} as const;
 
 	/** Speech-model downloads currently running (keyed by model tier key).
@@ -372,9 +374,10 @@ export class SpeechService implements DaemonService {
 	}
 
 	async ttsSynthesize(params: unknown): Promise<unknown> {
-		// Speech synthesis: routes to Gemini 3.8 Flash TTS when `providers.tts`
-		// is "gemini" (and no explicit local `modelKey` is passed), otherwise
-		// uses Kokoro-82M / MeloTTS local models via the shared tts-client worker.
+		// Speech synthesis: routes to Edge Neural TTS when `providers.tts` is
+		// "edge", Gemini 3.8 Flash TTS when "gemini" (and no explicit local
+		// `modelKey` is passed), otherwise uses Matcha-TTS / Kokoro-82M /
+		// MeloTTS local models via the shared tts-client worker.
 		const p = (params ?? {}) as { text: string; modelKey?: string; voice?: string; rate?: number };
 		if (!p.text?.trim()) throw new Error("text required");
 		const { settings: appSettings } = await import("../../config/settings");
@@ -382,6 +385,35 @@ export class SpeechService implements DaemonService {
 		const rawRate = typeof p.rate === "number" && Number.isFinite(p.rate) ? p.rate : appSettings.get("tts.rate");
 		const rate = typeof rawRate === "number" && Number.isFinite(rawRate) ? Math.min(2, Math.max(0.5, rawRate)) : 1;
 		const ttsProvider = appSettings.get("providers.tts") as string | undefined;
+
+		if (ttsProvider === "edge" && !p.modelKey) {
+			try {
+				const { DEFAULT_EDGE_TTS_VOICE, isEdgeTtsVoiceId, synthesizeEdgeAudio } = await import(
+					"../../tts/edge-tts"
+				);
+				const requestedVoice = p.voice?.trim();
+				const configuredVoice = (appSettings.get("tts.edgeVoice") as string | undefined)?.trim();
+				const voice = isEdgeTtsVoiceId(requestedVoice)
+					? requestedVoice
+					: isEdgeTtsVoiceId(configuredVoice)
+						? configuredVoice
+						: DEFAULT_EDGE_TTS_VOICE;
+				const result = await synthesizeEdgeAudio({ text: p.text, voice, rate });
+				return {
+					audioBase64: Buffer.from(result.bytes).toString("base64"),
+					encoding: "mp3",
+					sampleRate: result.sampleRate,
+					rateApplied: true,
+				} satisfies TtsSynthesizeResponse;
+			} catch (err) {
+				return {
+					audio: null,
+					audioBase64: null,
+					sampleRate: 0,
+					error: err instanceof Error ? err.message : String(err),
+				} satisfies TtsSynthesizeResponse;
+			}
+		}
 
 		if (ttsProvider === "gemini" && !p.modelKey) {
 			try {
@@ -610,6 +642,38 @@ export class SpeechService implements DaemonService {
 			this.#ttsDownloads.delete(modelKey);
 			throw err;
 		}
+		return { ok: true };
+	}
+
+	async voiceRuntimeStatus(params: unknown): Promise<unknown> {
+		const p = (params ?? {}) as { forceRefresh?: boolean };
+		const { settings: appSettings } = await import("../../config/settings");
+		const { probeVoiceRuntime } = await import("../../voice/runtime-probe");
+		let geminiConfigured = Boolean(Bun.env.GEMINI_API_KEY?.trim() || Bun.env.GOOGLE_API_KEY?.trim());
+		if (!geminiConfigured) {
+			const registry = await this.host.ensureRegistry?.().catch(() => undefined);
+			if (registry?.authStorage.hasAuth("gemini") || registry?.authStorage.hasAuth("google")) {
+				geminiConfigured = true;
+			}
+		}
+		return probeVoiceRuntime({
+			forceRefresh: p.forceRefresh === true,
+			hasGeminiCredentials: geminiConfigured,
+			settings: {
+				device: (appSettings.get("providers.tinyModelDevice") as string | undefined) ?? "default",
+				cpuThreads: Number(appSettings.get("voice.cpuThreads") ?? 0),
+				dmlDeviceId: Number(appSettings.get("voice.dmlDeviceId") ?? -1),
+				sherpaRuntimeDir: (appSettings.get("voice.sherpaRuntimeDir") as string | undefined) ?? "",
+			},
+		});
+	}
+
+	async voiceRuntimeRestart(): Promise<unknown> {
+		const { clearVoiceRuntimeProbeCache } = await import("../../voice/runtime-probe");
+		const { ttsClient } = await import("../../tts/tts-client");
+		const { sttClient } = await import("../../stt/asr-client");
+		clearVoiceRuntimeProbeCache();
+		await Promise.all([ttsClient.terminate(), sttClient.terminate()]);
 		return { ok: true };
 	}
 }

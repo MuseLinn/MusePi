@@ -930,6 +930,17 @@ export const settings: TranslationMap = {
 	"Lower latency, lighter quota footprint": "Lower latency, lighter quota footprint",
 	"Gemini TTS Voice": "Gemini TTS Voice",
 	"Default preset voice for Gemini 3.8 Flash TTS": "Default preset voice for Gemini 3.8 Flash TTS",
+	"Backend for the tts tool: local on-device neural TTS (Matcha-TTS / Kokoro-82M), Edge Neural TTS (free online), Gemini 3.8 Flash TTS, or xAI Grok Voice":
+		"Backend for the tts tool: local on-device neural TTS (Matcha-TTS / Kokoro-82M), Edge Neural TTS (free online), Gemini 3.8 Flash TTS, or xAI Grok Voice",
+	"On-device neural TTS (Matcha-TTS 中文 / Kokoro-82M / MeloTTS 中文); output is WAV/PCM16":
+		"On-device neural TTS (Matcha-TTS 中文 / Kokoro-82M / MeloTTS 中文); output is WAV/PCM16",
+	"Edge Neural TTS": "Edge Neural TTS",
+	"Free online Microsoft neural voices (Xiaoxiao/Yunxi, low latency, no API key)":
+		"Free online Microsoft neural voices (Xiaoxiao/Yunxi, low latency, no API key)",
+	"Edge TTS Voice": "Edge TTS Voice",
+	"Default voice for free Microsoft Edge Neural TTS": "Default voice for free Microsoft Edge Neural TTS",
+	"On-device neural TTS model (Kokoro-82M v1.1 Chinese multi-voice, Matcha-TTS 中文 ultra-fast, Kokoro-82M English-first, or legacy MeloTTS 中文) used by the local TTS backend":
+		"On-device neural TTS model (Kokoro-82M v1.1 Chinese multi-voice, Matcha-TTS 中文 ultra-fast, Kokoro-82M English-first, or legacy MeloTTS 中文) used by the local TTS backend",
 	"settings.localRolloutSummarisationPipeline": "Local rollout summarisation pipeline (memory_summary.md)",
 	"settings.localSqliteRecallRetain": "Local SQLite recall/retain backend with optional embeddings",
 	"settings.localTts": "Local TTS",

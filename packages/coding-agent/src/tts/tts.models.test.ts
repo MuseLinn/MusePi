@@ -161,10 +161,12 @@ describe("resolveTtsModelForText", () => {
 
 	it("respects preferredZhKey when routing CJK away from English-only kokoro", () => {
 		expect(resolveTtsModelForText("kokoro", "测试语音输出", { preferredZhKey: "melotts-zh" })).toBe("melotts-zh");
+		expect(resolveTtsModelForText("kokoro", "测试语音输出", { preferredZhKey: "matcha-zh" })).toBe("matcha-zh");
 	});
 
-	it("keeps Chinese text on kokoro-zh or melotts-zh when explicitly requested", () => {
+	it("keeps Chinese text on kokoro-zh, matcha-zh, or melotts-zh when explicitly requested", () => {
 		expect(resolveTtsModelForText("kokoro-zh", "测试语音输出")).toBe("kokoro-zh");
+		expect(resolveTtsModelForText("matcha-zh", "测试语音输出")).toBe("matcha-zh");
 		expect(resolveTtsModelForText("melotts-zh", "测试语音输出")).toBe("melotts-zh");
 	});
 
@@ -184,5 +186,23 @@ describe("resolveTtsModelForText", () => {
 
 	it("falls back to the default tier for unknown model keys", () => {
 		expect(resolveTtsModelForText("bogus", "Hello")).toBe("kokoro");
+	});
+});
+
+describe("matcha-zh registry manifest", () => {
+	const spec = getTtsLocalModelSpec("matcha-zh");
+
+	it("declares the official matcha-icefall-zh-en + vocos-16khz-univ manifest", () => {
+		expect(spec?.engine).toBe("sherpa");
+		if (spec?.engine !== "sherpa" || spec.modelType !== "matcha") {
+			throw new Error("matcha-zh must be a sherpa matcha tier");
+		}
+		expect(spec.repo).toBe("csukuangfj/matcha-icefall-zh-en");
+		expect(spec.sampleRate).toBe(16_000);
+		expect(spec.externalFileUrls?.["vocos-16khz-univ.onnx"]?.length).toBeGreaterThanOrEqual(2);
+		expect(sherpaTtsRequiredFiles(spec)).toContain("model-steps-3.onnx");
+		expect(sherpaTtsRequiredFiles(spec)).toContain("vocos-16khz-univ.onnx");
+		expect(sherpaTtsRequiredFiles(spec)).toContain("espeak-ng-data/en_dict");
+		expect(resolveSherpaSpeakerId(spec, "matcha_zh")).toBe(0);
 	});
 });

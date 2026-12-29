@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { getTtsLocalModelSpec, sherpaTtsRequiredFiles } from "./models";
 import type { TtsTransport, TtsWorkerInbound, TtsWorkerOutbound } from "./tts-protocol";
-import { ensureSherpaTtsFiles, startTtsWorker } from "./tts-worker";
+import { buildSherpaTtsConfig, ensureSherpaTtsFiles, startTtsWorker } from "./tts-worker";
 import { encodePcm16Base64, resampleLinearPcm } from "./wav";
 
 function createTransport(sent: TtsWorkerOutbound[] = []): TtsTransport {
@@ -118,6 +118,33 @@ describe("sherpa TTS file downloads", () => {
 				expect(last.event.loaded).toBe(required.length * 100);
 				expect(last.event.total).toBe(required.length * 100);
 			}
+		} finally {
+			await fs.rm(cacheDir, { recursive: true, force: true });
+		}
+	});
+
+	it("passes external direct URLs for matcha-zh vocoder and builds matcha OfflineTts config", async () => {
+		const spec = getTtsLocalModelSpec("matcha-zh");
+		if (spec?.engine !== "sherpa" || spec.modelType !== "matcha") {
+			throw new Error("expected the Matcha-zh sherpa manifest");
+		}
+		const cacheDir = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-tts-matcha-zh-"));
+		const directUrlsSeen = new Map<string, readonly string[] | undefined>();
+		try {
+			const files = await ensureSherpaTtsFiles(spec, "matcha-zh", createTransport(), "mz1", {
+				cacheDir,
+				downloadFile: async (_repo, filename, dest, _k, _t, _id, _onBytes, directUrls) => {
+					directUrlsSeen.set(filename, directUrls);
+					await Bun.write(dest, filename);
+				},
+			});
+			expect(directUrlsSeen.get("vocos-16khz-univ.onnx")?.length).toBeGreaterThanOrEqual(2);
+			expect(directUrlsSeen.get("model-steps-3.onnx")).toBeUndefined();
+			const cfg = buildSherpaTtsConfig(spec, files, 4, "cpu");
+			expect(cfg.model.matcha?.acousticModel).toBe(files.acousticModel);
+			expect(cfg.model.matcha?.vocoder).toBe(files.vocoder);
+			expect(cfg.model.numThreads).toBe(4);
+			expect(cfg.model.provider).toBe("cpu");
 		} finally {
 			await fs.rm(cacheDir, { recursive: true, force: true });
 		}

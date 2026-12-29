@@ -1,7 +1,9 @@
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import * as os from "node:os";
 import * as path from "node:path";
 import {
+	$env,
 	ensureRuntimeInstalled,
 	getTinyModelsCacheDir,
 	isCompiledBinary,
@@ -9,6 +11,7 @@ import {
 	resolveRuntimeModule,
 } from "@musepi/pi-utils";
 import packageJson from "../../package.json" with { type: "json" };
+import { resolveExternalSherpaRuntimeDir } from "../voice/runtime-probe";
 
 const SHERPA_PACKAGE = "sherpa-onnx-node";
 
@@ -84,7 +87,18 @@ export interface SherpaOfflineTtsKokoroConfig {
 	lang?: string;
 }
 
-/** Config for a sherpa-onnx offline TTS model (`vits` or `kokoro`). */
+/** Config for a sherpa-onnx offline Matcha-TTS model (e.g. matcha-icefall-zh-en + vocos). */
+export interface SherpaOfflineTtsMatchaConfig {
+	acousticModel: string;
+	vocoder: string;
+	tokens: string;
+	lexicon: string;
+	dataDir?: string;
+	noiseScale?: number;
+	lengthScale?: number;
+}
+
+/** Config for a sherpa-onnx offline TTS model (`vits`, `kokoro`, or `matcha`). */
 export interface SherpaOfflineTtsConfig {
 	model: {
 		vits?: {
@@ -95,6 +109,7 @@ export interface SherpaOfflineTtsConfig {
 			dictDir?: string;
 		};
 		kokoro?: SherpaOfflineTtsKokoroConfig;
+		matcha?: SherpaOfflineTtsMatchaConfig;
 		numThreads: number;
 		provider: string;
 		debug: number;
@@ -256,14 +271,48 @@ export function getSherpaRuntimeDir(): string {
 	return path.join(path.dirname(getTinyModelsCacheDir()), "stt-runtime", `sherpa-${key}`);
 }
 
+function tryLoadExternalSherpaRuntime(externalDir: string): SherpaRuntime | null {
+	const libDir = path.join(externalDir, "lib");
+	const prependPaths = [externalDir, ...(existsSync(libDir) ? [libDir] : [])];
+	if (process.platform === "win32") {
+		const sep = path.delimiter;
+		const current = $env.PATH ?? "";
+		const missing = prependPaths.filter(p => !current.includes(p));
+		if (missing.length > 0) $env.PATH = `${missing.join(sep)}${sep}${current}`;
+	}
+	const nodeModulesEntry = resolveRuntimeModule(path.join(externalDir, "node_modules"), SHERPA_PACKAGE);
+	if (nodeModulesEntry) {
+		try {
+			return createRequire(nodeModulesEntry)(nodeModulesEntry) as SherpaRuntime;
+		} catch {
+			return null;
+		}
+	}
+	const directJsEntry = path.join(externalDir, "sherpa-onnx.js");
+	if (existsSync(directJsEntry)) {
+		try {
+			return createRequire(directJsEntry)(directJsEntry) as SherpaRuntime;
+		} catch {
+			return null;
+		}
+	}
+	return null;
+}
+
 /**
- * Resolve the native `sherpa-onnx-node` module for either worker. In a compiled
- * binary the addon (plus its per-platform prebuilt `sherpa-onnx.node` + bundled
- * onnxruntime dylibs) is installed into a side runtime dir; the addon resolves
- * its native library relative to its own location, so a plain `createRequire`
- * of the entry is enough. Each worker wraps this in its own `MemoizedRuntime`.
+ * Resolve the native `sherpa-onnx-node` module for either worker. Checks an
+ * optional external CUDA runtime directory first (falling back gracefully to
+ * the bundled CPU runtime on any load failure). In a compiled binary the addon
+ * is installed into a side runtime dir; the addon resolves its native library
+ * relative to its own location, so a plain `createRequire` of the entry is
+ * enough. Each worker wraps this in its own `MemoizedRuntime`.
  */
 export async function installSherpaRuntime(onPhase: (phase: RuntimeInstallPhase) => void): Promise<SherpaRuntime> {
+	const externalDir = resolveExternalSherpaRuntimeDir();
+	if (externalDir) {
+		const loaded = tryLoadExternalSherpaRuntime(externalDir);
+		if (loaded) return loaded;
+	}
 	if (!isCompiledBinary()) return loadSourceSherpaRuntime(import.meta.url);
 	const runtimeDir = await ensureRuntimeInstalled({
 		runtimeDir: getSherpaRuntimeDir(),

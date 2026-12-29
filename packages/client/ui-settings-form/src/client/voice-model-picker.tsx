@@ -102,6 +102,11 @@ export const TTS_TIER_META: Record<string, TierMeta> = {
 		badge: "Chinese SoTA · Multi-voice",
 		desc: "SoTA Mandarin & mixed zh/en — 10 curated Chinese & English voices",
 	},
+	"matcha-zh": {
+		size: "~130 MB",
+		badge: "Fast · Chinese/EN",
+		desc: "Ultra-fast Mandarin & mixed zh/en on CPU (~4–5× faster than Kokoro), single voice",
+	},
 	kokoro: {
 		size: "~85 MB",
 		badge: "English-first",
@@ -123,6 +128,7 @@ export const STT_COMPONENT_TIERS: Record<string, readonly string[]> = {
 };
 export const TTS_COMPONENT_TIERS: Record<string, readonly string[]> = {
 	"kokoro-zh": ["kokoro-zh"],
+	"matcha-zh": ["matcha-zh"],
 	kokoro: ["kokoro"],
 	"melotts-zh": ["melotts-zh"],
 };
@@ -468,7 +474,7 @@ export function SpeechModelPicker({
 							const isActive = active !== null && active.modelKey === m.key;
 							const tierMeta = meta[m.key] ?? { size: "", desc: "" };
 							const badgeTone =
-								m.key === "kokoro-zh" || m.key === "sensevoice" || m.key === "balanced"
+								m.key === "matcha-zh" || m.key === "kokoro-zh" || m.key === "sensevoice" || m.key === "balanced"
 									? "accent"
 									: m.key === "parakeet" || m.key === "kokoro"
 										? "muted"

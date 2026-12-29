@@ -269,7 +269,7 @@ describe("entry components", () => {
 			"qwen3-1.7b",
 		]);
 		expect(resolveEnabledSttModel("balanced").key).toBe("parakeet");
-		expect(enabledTtsModels().map(model => model.key)).toEqual(["kokoro-zh", "kokoro"]);
+		expect(enabledTtsModels().map(model => model.key)).toEqual(["kokoro-zh", "matcha-zh", "kokoro"]);
 		expect(resolveEnabledTtsModel("melotts-zh").key).toBe("kokoro-zh");
 
 		await service.setComponentEnabled({ id: "stt", component: "whisper", enabled: true });

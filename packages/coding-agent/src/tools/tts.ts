@@ -12,6 +12,7 @@ import { settings } from "../config/settings";
 import type { CustomTool, CustomToolContext } from "../extensibility/custom-tools/types";
 import { resolveXAIHttpCredentials } from "../lib/xai-http";
 import { formatPathRelativeToCwd, resolveToCwd } from "../render/path-utils";
+import { DEFAULT_EDGE_TTS_VOICE, EDGE_TTS_VOICES, synthesizeEdgeAudio } from "../tts/edge-tts";
 import {
 	DEFAULT_TTS_LOCAL_MODEL_KEY,
 	DEFAULT_TTS_VOICE,
@@ -46,7 +47,7 @@ const formatVoiceList = (): string =>
 	XAI_BUILTIN_VOICES.map(v => (v === DEFAULT_XAI_VOICE_ID ? `${v} (default)` : v)).join(", ");
 
 type TtsCodec = "mp3" | "wav";
-type TtsBackend = "local" | "gemini" | "xai";
+type TtsBackend = "local" | "edge" | "gemini" | "xai";
 
 const ttsDialogueTurnSchema = type({
 	speaker: "string",
@@ -59,7 +60,7 @@ const ttsSchema = type({
 	"voice_id?": "string",
 	language: "string = 'en'",
 	output_path: "string",
-	"provider?": type.enumerated("auto", "local", "gemini", "xai"),
+	"provider?": type.enumerated("auto", "local", "edge", "gemini", "xai"),
 	"model?": "string",
 	"style?": "string",
 	"dialogue?": ttsDialogueTurnSchema.array(),
@@ -96,12 +97,21 @@ export function resolveTtsBackend(opts: {
 	hasGeminiCreds?: boolean;
 	prefersGeminiFeatures?: boolean;
 }): TtsBackend {
+	if (opts.preference === "edge") return "edge";
 	if (opts.preference === "gemini") return "gemini";
 	if (opts.preference === "xai") return "xai";
 	if (opts.preference === "local") return "local";
 	if (opts.prefersGeminiFeatures && opts.hasGeminiCreds) return "gemini";
 	if (opts.wantsMp3 && opts.hasXaiCreds) return "xai";
 	return "local";
+}
+
+function resolveEdgeMp3Path(outputPath: string): { mp3Path: string; substituted: boolean } {
+	if (outputPath.toLowerCase().endsWith(".mp3")) return { mp3Path: outputPath, substituted: false };
+	const slash = Math.max(outputPath.lastIndexOf("/"), outputPath.lastIndexOf("\\"));
+	const dot = outputPath.lastIndexOf(".");
+	const base = dot > slash ? outputPath.slice(0, dot) : outputPath;
+	return { mp3Path: `${base}.mp3`, substituted: true };
 }
 
 /**
@@ -119,7 +129,7 @@ export function resolveLocalWavPath(outputPath: string): { wavPath: string; subs
 }
 
 function readStringSetting(
-	key: "providers.tts" | "tts.localModel" | "tts.localVoice" | "tts.geminiModel" | "tts.geminiVoice",
+	key: "providers.tts" | "tts.localModel" | "tts.localVoice" | "tts.edgeVoice" | "tts.geminiModel" | "tts.geminiVoice",
 ): string | undefined {
 	try {
 		const value = settings.get(key);
@@ -298,6 +308,47 @@ async function synthesizeLocal(
 	};
 }
 
+async function synthesizeEdge(
+	params: TtsSchemaType,
+	cwd: string,
+	outputPath: string,
+	signal: AbortSignal | undefined,
+): Promise<AgentToolResult<TtsToolDetails, TtsSchemaType>> {
+	const voice = params.voice_id?.trim() || readStringSetting("tts.edgeVoice") || DEFAULT_EDGE_TTS_VOICE;
+	const rate = readNumberSetting("tts.rate");
+	try {
+		const result = await synthesizeEdgeAudio({
+			text: params.text ?? "",
+			voice,
+			rate,
+			signal,
+		});
+		const { mp3Path, substituted } = resolveEdgeMp3Path(outputPath);
+		await Bun.write(mp3Path, result.bytes);
+		const displayPath = formatPathRelativeToCwd(mp3Path, cwd);
+		const note = substituted ? " Edge Neural TTS emits 24 kHz MP3, so MP3 was written instead." : "";
+		return {
+			content: [
+				{
+					type: "text",
+					text: `Saved ${result.bytes.length} bytes to ${displayPath} (voice=${result.voice}, codec=mp3, backend=edge, ${result.sampleRate} Hz).${note}`,
+				},
+			],
+			details: { bytes: result.bytes.length, voiceId: result.voice, codec: "mp3", backend: "edge" },
+		};
+	} catch (error) {
+		return {
+			isError: true,
+			content: [
+				{
+					type: "text",
+					text: `Edge Neural TTS failed: ${error instanceof Error ? error.message : String(error)}`,
+				},
+			],
+		};
+	}
+}
+
 async function synthesizeGemini(
 	params: TtsSchemaType,
 	ctx: CustomToolContext,
@@ -382,8 +433,9 @@ export const ttsTool: CustomTool<typeof ttsSchema, TtsToolDetails> = {
 	strict: false,
 	approval: "write",
 	description:
-		"Generate a speech audio file from text (or multi-speaker dialogue on Gemini) and write it to output_path. Three backends, selected by provider arg or providers.tts setting (auto|local|gemini|xai): " +
-		`local = on-device neural TTS (no network, output is always WAV/PCM16; Kokoro-82M v1.1 (kokoro-zh, Mandarin + English, 10 voices: ${KOKORO_ZH_VOICES.map(v => v.id).join(", ")}), Kokoro-82M v1.0 (English-first: ${KOKORO_VOICES.map(v => (v.id === DEFAULT_TTS_VOICE ? `${v.id} (default)` : v.id)).join(", ")}), or legacy melotts-zh; voice set by voice_id or tts.localVoice, speed by tts.rate); ` +
+		"Generate a speech audio file from text (or multi-speaker dialogue on Gemini) and write it to output_path. Four backends, selected by provider arg or providers.tts setting (auto|local|edge|gemini|xai): " +
+		`local = on-device neural TTS (no network, output is always WAV/PCM16; Matcha-TTS 中文 (matcha-zh, ultra-fast CPU), Kokoro-82M v1.1 (kokoro-zh, Mandarin + English, 10 voices: ${KOKORO_ZH_VOICES.map(v => v.id).join(", ")}), Kokoro-82M v1.0 (English-first: ${KOKORO_VOICES.map(v => (v.id === DEFAULT_TTS_VOICE ? `${v.id} (default)` : v.id)).join(", ")}), or legacy melotts-zh; voice set by voice_id or tts.localVoice, speed by tts.rate); ` +
+		`edge = free Microsoft Edge Neural TTS (no API key, MP3 output; curated voices include ${EDGE_TTS_VOICES.map(v => (v.id === DEFAULT_EDGE_TTS_VOICE ? `${v.id} (default)` : v.id)).join(", ")}); ` +
 		`gemini = Gemini 3.8 Flash TTS cloud (${DEFAULT_GEMINI_TTS_MODEL} / gemini-3.8-flash-lite-tts; Free tier available; RIFF WAV output; preset voices include ${GEMINI_TTS_PRESET_VOICES.map(v => (v === DEFAULT_GEMINI_TTS_VOICE ? `${v} (default)` : v)).join(", ")}; supports style directions, inline vocal tags like <short pause>/<laugh>, and multi-speaker dialogue + speakers map); ` +
 		`xai = xAI Grok Voice cloud (built-in voices: ${formatVoiceList()}; custom voice IDs accepted; MP3 or WAV). ` +
 		"auto routes Gemini-specific requests (dialogue, style, or gemini-* model) to gemini when credentials exist, routes .mp3 to xAI when credentials exist, and otherwise uses local. " +
@@ -424,13 +476,16 @@ export const ttsTool: CustomTool<typeof ttsSchema, TtsToolDetails> = {
 		);
 
 		const hasGeminiCreds =
-			preference === "local" || preference === "xai"
+			preference === "local" || preference === "edge" || preference === "xai"
 				? false
 				: preference === "gemini"
 					? true
 					: await hasGeminiVideoCredentials(ctx, sessionId);
 		const hasXaiCreds =
-			preference === "local" || preference === "gemini" || (prefersGeminiFeatures && hasGeminiCreds)
+			preference === "local" ||
+			preference === "edge" ||
+			preference === "gemini" ||
+			(prefersGeminiFeatures && hasGeminiCreds)
 				? false
 				: (await resolveXAIHttpCredentials(ctx.modelRegistry)) !== null;
 		const backend = resolveTtsBackend({
@@ -456,6 +511,7 @@ export const ttsTool: CustomTool<typeof ttsSchema, TtsToolDetails> = {
 			};
 		}
 
+		if (backend === "edge") return synthesizeEdge(params, cwd, outputPath, signal);
 		if (backend === "local") return synthesizeLocal(params, cwd, outputPath, signal);
 		return synthesizeXai(params, ctx, outputPath, displayPath, codec, signal);
 	},

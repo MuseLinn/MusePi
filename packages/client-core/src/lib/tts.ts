@@ -18,7 +18,7 @@ import { useSyncExternalStore } from "react";
 import type { SessionClient } from "./client";
 import { haptic } from "./haptics";
 import { nativeVoiceSupport, speakNative } from "./native-voice";
-import { decodeTtsAudioSamples, type TtsAudioPayload } from "./voice";
+import { decodeTtsAudioBuffer, hasTtsAudioPayload, type TtsAudioPayload } from "./voice";
 
 export type TtsEngine = "auto" | "daemon" | "native";
 export type SttLang = "" | "zh-CN" | "en-US";
@@ -202,17 +202,21 @@ export class TtsController {
 				...(rate !== 1 ? { rate } : {}),
 			}),
 		)
-			.then(res => {
+			.then(async res => {
 				if (gen !== this.#gen) return;
-				const pcm = decodeTtsAudioSamples(res);
+				if (!hasTtsAudioPayload(res)) {
+					this.#publish({ phase: "idle", speakingId: null, error: res?.error || "empty audio" });
+					return;
+				}
 				const playbackRate = rate !== 1 && res?.rateApplied !== true ? rate : 1;
-				this.#play(
-					(pcm ?? new Float32Array(0)) as Float32Array<ArrayBuffer>,
-					res?.sampleRate || 24_000,
-					gen,
-					messageId ?? null,
-					playbackRate,
-				);
+				this.#ctx ??= new window.AudioContext();
+				const buffer = await decodeTtsAudioBuffer(this.#ctx, res);
+				if (gen !== this.#gen) return;
+				if (!buffer) {
+					this.#publish({ phase: "idle", speakingId: null, error: "empty audio" });
+					return;
+				}
+				this.#playBuffer(buffer, gen, messageId ?? null, playbackRate);
 			})
 			.catch((err: unknown) => {
 				if (gen !== this.#gen) return;
@@ -320,15 +324,9 @@ export class TtsController {
 		}
 	}
 
-	#play(pcm: Float32Array<ArrayBuffer>, sampleRate: number, gen: number, messageId: string | null, rate = 1): void {
-		if (pcm.length === 0) {
-			this.#publish({ phase: "idle", speakingId: null, error: "empty audio" });
-			return;
-		}
+	#playBuffer(buffer: AudioBuffer, gen: number, _messageId: string | null, rate = 1): void {
 		this.#ctx ??= new window.AudioContext();
 		void this.#ctx.resume();
-		const buffer = this.#ctx.createBuffer(1, pcm.length, sampleRate);
-		buffer.copyToChannel(pcm, 0);
 		const src = this.#ctx.createBufferSource();
 		src.buffer = buffer;
 		// Rate is a playback-side time-stretch (pitch-preserving in Chromium/

@@ -40,6 +40,7 @@ import {
 } from "../tiny/models";
 import { IMAGE_PROVIDER_CHOICES, type ImageProvider } from "../tools/image-providers";
 import { VIDEO_PROVIDER_CHOICES, type VideoProvider } from "../tools/video-providers";
+import { DEFAULT_EDGE_TTS_VOICE, EDGE_TTS_VOICE_OPTIONS, EDGE_TTS_VOICE_VALUES } from "../tts/edge-tts";
 import {
 	DEFAULT_TTS_LOCAL_MODEL_KEY,
 	DEFAULT_TTS_VOICE,
@@ -6797,14 +6798,14 @@ export const SETTINGS_SCHEMA = {
 	},
 	"providers.tts": {
 		type: "enum",
-		values: ["auto", "local", "gemini", "xai"] as const,
+		values: ["auto", "local", "edge", "gemini", "xai"] as const,
 		default: "auto",
 		ui: {
 			tab: "voice",
 			group: "Speech",
 			label: "Text-to-Speech Provider",
 			description:
-				"Backend for the tts tool: local on-device neural TTS (Kokoro-82M), Gemini 3.8 Flash TTS, or xAI Grok Voice",
+				"Backend for the tts tool: local on-device neural TTS (Matcha-TTS / Kokoro-82M), Edge Neural TTS (free online), Gemini 3.8 Flash TTS, or xAI Grok Voice",
 			options: [
 				{
 					value: "auto",
@@ -6814,7 +6815,12 @@ export const SETTINGS_SCHEMA = {
 				{
 					value: "local",
 					label: "Local",
-					description: "On-device neural TTS (Kokoro-82M / MeloTTS 中文); output is WAV/PCM16",
+					description: "On-device neural TTS (Matcha-TTS 中文 / Kokoro-82M / MeloTTS 中文); output is WAV/PCM16",
+				},
+				{
+					value: "edge",
+					label: "Edge Neural TTS",
+					description: "Free online Microsoft neural voices (Xiaoxiao/Yunxi, low latency, no API key)",
 				},
 				{
 					value: "gemini",
@@ -6828,6 +6834,19 @@ export const SETTINGS_SCHEMA = {
 					description: "Requires xAI Grok OAuth or XAI_API_KEY; MP3 or WAV",
 				},
 			],
+		},
+	},
+	"tts.edgeVoice": {
+		type: "enum",
+		values: EDGE_TTS_VOICE_VALUES,
+		default: DEFAULT_EDGE_TTS_VOICE,
+		ui: {
+			tab: "voice",
+			group: "Speech",
+			label: "Edge TTS Voice",
+			description: "Default voice for free Microsoft Edge Neural TTS",
+			condition: { key: "providers.tts", equals: "edge" },
+			options: EDGE_TTS_VOICE_OPTIONS,
 		},
 	},
 	"tts.geminiModel": {
@@ -6885,9 +6904,49 @@ export const SETTINGS_SCHEMA = {
 			group: "Speech",
 			label: "Local TTS Model",
 			description:
-				"On-device neural TTS model (Kokoro-82M v1.1 Chinese multi-voice, Kokoro-82M English-first, or legacy MeloTTS 中文) used by the local TTS backend",
+				"On-device neural TTS model (Kokoro-82M v1.1 Chinese multi-voice, Matcha-TTS 中文 ultra-fast, Kokoro-82M English-first, or legacy MeloTTS 中文) used by the local TTS backend",
 			options: TTS_LOCAL_MODEL_OPTIONS,
 			condition: "ttsPluginEnabled",
+		},
+	},
+	"voice.cpuThreads": {
+		type: "number",
+		default: 0,
+		ui: {
+			hidden: true,
+			tab: "voice",
+			group: "Speech",
+			label: "Local Voice CPU Threads",
+			description: "CPU threads for Sherpa-ONNX local speech workers (0 = auto, 2–4 recommended)",
+			min: 0,
+			max: 16,
+			step: 1,
+		},
+	},
+	"voice.dmlDeviceId": {
+		type: "number",
+		default: -1,
+		ui: {
+			hidden: true,
+			tab: "voice",
+			group: "Speech",
+			label: "DirectML GPU Adapter",
+			description: "Windows DirectML adapter index for ONNX Runtime (-1 = auto-select discrete GPU)",
+			min: -1,
+			max: 16,
+			step: 1,
+		},
+	},
+	"voice.sherpaRuntimeDir": {
+		type: "string",
+		default: "",
+		ui: {
+			hidden: true,
+			tab: "voice",
+			group: "Speech",
+			label: "External Sherpa CUDA Runtime Directory",
+			description:
+				"Optional path to a prebuilt sherpa-onnx CUDA runtime directory (e.g. k2-fsa Windows CUDA release). Leave empty to use the bundled runtime.",
 		},
 	},
 	"tts.localVoice": {

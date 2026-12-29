@@ -92,7 +92,29 @@ export interface SherpaKokoroTtsLocalModelSpec extends SherpaTtsLocalModelBase {
 	dataDir?: { dir: string; files: readonly string[] };
 }
 
-export type SherpaTtsLocalModelSpec = SherpaVitsTtsLocalModelSpec | SherpaKokoroTtsLocalModelSpec;
+/**
+ * A sherpa-onnx offline Matcha-TTS model (e.g. matcha-icefall-zh-en + vocos)
+ * loaded natively via `sherpa-onnx-node`'s `OfflineTts` (`model.matcha`).
+ */
+export interface SherpaMatchaTtsLocalModelSpec extends SherpaTtsLocalModelBase {
+	modelType: "matcha";
+	/** Flat model files (relative to the repo root) fetched into the local cache. */
+	files: {
+		acousticModel: string;
+		vocoder: string;
+		tokens: string;
+		lexicon: string;
+	};
+	/** Direct fallback URLs for companion assets (e.g. Vocos vocoder) outside the HF repo. */
+	externalFileUrls?: Readonly<Record<string, readonly string[]>>;
+	/** Optional espeak-ng data directory for English G2P. */
+	dataDir?: { dir: string; files: readonly string[] };
+}
+
+export type SherpaTtsLocalModelSpec =
+	| SherpaVitsTtsLocalModelSpec
+	| SherpaKokoroTtsLocalModelSpec
+	| SherpaMatchaTtsLocalModelSpec;
 
 export type TtsLocalModelSpec = KokoroTtsLocalModelSpec | SherpaTtsLocalModelSpec;
 
@@ -174,6 +196,36 @@ export const TTS_LOCAL_MODELS = [
 		languages: ["zh", "en"],
 	},
 	{
+		key: "matcha-zh",
+		engine: "sherpa",
+		modelType: "matcha",
+		repo: "csukuangfj/matcha-icefall-zh-en",
+		speed: 1,
+		files: {
+			acousticModel: "model-steps-3.onnx",
+			vocoder: "vocos-16khz-univ.onnx",
+			tokens: "tokens.txt",
+			lexicon: "lexicon.txt",
+		},
+		externalFileUrls: {
+			"vocos-16khz-univ.onnx": [
+				"https://modelscope.cn/models/dengcunqin/matcha_tts_zh_en_20251010/resolve/master/vocos-16khz-univ.onnx",
+				"https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos-16khz-univ.onnx",
+			],
+		},
+		dataDir: {
+			dir: "espeak-ng-data",
+			files: ["phontab", "phonindex", "phondata", "intonations", "en_dict", "lang/gmw/en", "lang/gmw/en-US"],
+		},
+		ruleFsts: ["date-zh.fst", "number-zh.fst", "phone-zh.fst"],
+		sampleRate: 16_000,
+		label: "Matcha-TTS 中文",
+		description:
+			"Matcha-TTS Chinese/English flow-matching + Vocos (sherpa-onnx) — ultra-fast CPU inference (~4-5x Kokoro), natural cadence, single female voice",
+		voices: [{ id: "matcha_zh", sid: 0, label: "Matcha · 中文女声", gender: "female", lang: "zh" }],
+		languages: ["zh", "en"],
+	},
+	{
 		key: "kokoro",
 		engine: "kokoro",
 		repo: "onnx-community/Kokoro-82M-v1.0-ONNX",
@@ -224,7 +276,7 @@ export const TTS_LOCAL_MODELS = [
 
 export type TtsLocalModelKey = (typeof TTS_LOCAL_MODELS)[number]["key"];
 
-export const TTS_LOCAL_MODEL_VALUES = ["kokoro-zh", "kokoro", "melotts-zh"] as const;
+export const TTS_LOCAL_MODEL_VALUES = ["kokoro-zh", "matcha-zh", "kokoro", "melotts-zh"] as const;
 
 type MissingTtsModelValue = Exclude<TtsLocalModelKey, (typeof TTS_LOCAL_MODEL_VALUES)[number]>;
 type ExtraTtsModelValue = Exclude<(typeof TTS_LOCAL_MODEL_VALUES)[number], TtsLocalModelKey>;
@@ -241,6 +293,12 @@ export const TTS_LOCAL_MODEL_OPTIONS = [
 		label: "Kokoro-82M 中文",
 		description:
 			"Kokoro-82M v1.1 INT8 neural TTS (sherpa-onnx) — SoTA Mandarin + English, 10 curated voices, fully local",
+	},
+	{
+		value: "matcha-zh",
+		label: "Matcha-TTS 中文",
+		description:
+			"Matcha-TTS Chinese/English flow-matching + Vocos (sherpa-onnx) — ultra-fast CPU inference (~4-5x Kokoro), natural cadence, single female voice",
 	},
 	{
 		value: "kokoro",
@@ -277,6 +335,9 @@ export function sherpaTtsRequiredFiles(spec: SherpaTtsLocalModelSpec): string[] 
 	const required: string[] = [];
 	if (spec.modelType === "kokoro") {
 		required.push(spec.files.model, spec.files.voices, spec.files.tokens, ...spec.files.lexicons);
+		if (spec.dataDir) for (const file of spec.dataDir.files) required.push(`${spec.dataDir.dir}/${file}`);
+	} else if (spec.modelType === "matcha") {
+		required.push(spec.files.acousticModel, spec.files.vocoder, spec.files.tokens, spec.files.lexicon);
 		if (spec.dataDir) for (const file of spec.dataDir.files) required.push(`${spec.dataDir.dir}/${file}`);
 	} else {
 		required.push(...Object.values(spec.files));

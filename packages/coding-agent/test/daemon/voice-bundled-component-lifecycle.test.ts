@@ -29,7 +29,7 @@ describe("bundled voice engine component lifecycle", () => {
 			expect(enabledSttModels().map(model => model.key)).toContain("balanced");
 
 			await runtime.setComponentEnabled("tts", "kokoro", false);
-			expect(enabledTtsModels().map(model => model.key)).toEqual(["kokoro-zh", "melotts-zh"]);
+			expect(enabledTtsModels().map(model => model.key)).toEqual(["kokoro-zh", "matcha-zh", "melotts-zh"]);
 
 			await runtime.unloadPlugin("stt");
 			await runtime.unloadPlugin("tts");

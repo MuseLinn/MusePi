@@ -14,6 +14,7 @@ import {
 	workerEnvFromParent,
 } from "../subprocess/worker-client";
 import { safeSend } from "../utils/ipc";
+import { probeVoiceRuntime } from "../voice/runtime-probe";
 import { tinyModelDeviceSettingToEnv } from "./device";
 import { tinyModelDtypeSettingToEnv } from "./dtype";
 import {
@@ -66,7 +67,9 @@ function normalizeTinyTitleGenerateOptions(
  */
 export const TINY_WORKER_ARG = "__musepi_worker_tiny_inference";
 
-function readTinyModelSetting(path: "providers.tinyModelDevice" | "providers.tinyModelDtype"): string | undefined {
+function readTinyModelSetting(
+	path: "providers.tinyModelDevice" | "providers.tinyModelDtype" | "voice.sherpaRuntimeDir",
+): string | undefined {
 	try {
 		const value = settings.get(path);
 		return typeof value === "string" ? value : undefined;
@@ -76,17 +79,34 @@ function readTinyModelSetting(path: "providers.tinyModelDevice" | "providers.tin
 	}
 }
 
+function readVoiceRuntimeNumberSetting(path: "voice.cpuThreads" | "voice.dmlDeviceId"): number | undefined {
+	try {
+		const value = settings.get(path);
+		return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+export interface VoiceRuntimeEnvSettings {
+	cpuThreads?: number;
+	dmlDeviceId?: number;
+	sherpaRuntimeDir?: string;
+}
+
 /**
- * Decide which `PI_TINY_DEVICE` / `PI_TINY_DTYPE` vars to overlay onto the worker
- * env. A present env var wins (left untouched); otherwise the mapped persisted
- * setting is used. Returns only the keys to add — never the default sentinel.
- * Pure for testability; see {@link tinyWorkerEnv} for the spawn-time glue.
+ * Decide which `PI_TINY_DEVICE` / `PI_TINY_DTYPE` / `PI_VOICE_*` /
+ * `PI_SHERPA_RUNTIME_DIR` vars to overlay onto the worker env. Present env vars
+ * win (left untouched); otherwise mapped persisted settings are used. Returns
+ * only the keys to add — never default sentinels. Pure for testability; see
+ * {@link tinyWorkerEnv} for the spawn-time glue.
  * @internal
  */
 export function tinyWorkerEnvOverlay(
 	env: Record<string, string | undefined>,
 	deviceSetting: string | undefined,
 	dtypeSetting: string | undefined,
+	voiceRuntime?: VoiceRuntimeEnvSettings,
 ): Record<string, string> {
 	const overlay: Record<string, string> = {};
 	if (!env.PI_TINY_DEVICE) {
@@ -97,25 +117,53 @@ export function tinyWorkerEnvOverlay(
 		const dtype = tinyModelDtypeSettingToEnv(dtypeSetting);
 		if (dtype) overlay.PI_TINY_DTYPE = dtype;
 	}
+	if (!env.PI_VOICE_CPU_THREADS && typeof voiceRuntime?.cpuThreads === "number" && voiceRuntime.cpuThreads > 0) {
+		overlay.PI_VOICE_CPU_THREADS = String(Math.floor(voiceRuntime.cpuThreads));
+	}
+	if (!env.PI_VOICE_DML_DEVICE_ID && typeof voiceRuntime?.dmlDeviceId === "number" && voiceRuntime.dmlDeviceId >= 0) {
+		overlay.PI_VOICE_DML_DEVICE_ID = String(Math.floor(voiceRuntime.dmlDeviceId));
+	}
+	if (!env.PI_SHERPA_RUNTIME_DIR && voiceRuntime?.sherpaRuntimeDir?.trim()) {
+		overlay.PI_SHERPA_RUNTIME_DIR = voiceRuntime.sherpaRuntimeDir.trim();
+	}
 	return overlay;
 }
 
 /**
  * Env handed to the tiny-model subprocess — and reused verbatim by the STT and
  * TTS workers, which share the same device/dtype resolution. The
- * `PI_TINY_DEVICE` / `PI_TINY_DTYPE` env vars win; otherwise the persisted
- * `providers.tinyModelDevice` / `providers.tinyModelDtype` settings are mapped
- * onto those vars so the subprocess's env-based resolution picks them up.
- * Resolved once at spawn (pipelines are cached for the lifetime of the
- * subprocess).
+ * `PI_TINY_DEVICE` / `PI_TINY_DTYPE` / `PI_VOICE_*` / `PI_SHERPA_RUNTIME_DIR`
+ * env vars win; otherwise the persisted settings are mapped onto those vars so
+ * the subprocess's env-based resolution picks them up. Resolved once at spawn.
  */
 export function tinyWorkerEnv(): Record<string, string> {
+	const deviceSetting = readTinyModelSetting("providers.tinyModelDevice");
+	const dtypeSetting = readTinyModelSetting("providers.tinyModelDtype");
+	const cpuThreads = readVoiceRuntimeNumberSetting("voice.cpuThreads");
+	let dmlDeviceId = readVoiceRuntimeNumberSetting("voice.dmlDeviceId");
+	const sherpaRuntimeDir = readTinyModelSetting("voice.sherpaRuntimeDir");
+	const effectiveDevice = ($env.PI_TINY_DEVICE ?? tinyModelDeviceSettingToEnv(deviceSetting) ?? "").toLowerCase();
+	if (
+		process.platform === "win32" &&
+		(dmlDeviceId === undefined || dmlDeviceId < 0) &&
+		(effectiveDevice === "dml" || effectiveDevice === "gpu")
+	) {
+		const recommended = probeVoiceRuntime({
+			settings: {
+				device: deviceSetting,
+				cpuThreads,
+				dmlDeviceId,
+				sherpaRuntimeDir,
+			},
+		}).onnx.recommendedDmlDeviceId;
+		if (typeof recommended === "number" && recommended >= 0) dmlDeviceId = recommended;
+	}
 	return workerEnvFromParent(
-		tinyWorkerEnvOverlay(
-			$env,
-			readTinyModelSetting("providers.tinyModelDevice"),
-			readTinyModelSetting("providers.tinyModelDtype"),
-		),
+		tinyWorkerEnvOverlay($env, deviceSetting, dtypeSetting, {
+			cpuThreads,
+			dmlDeviceId,
+			sherpaRuntimeDir,
+		}),
 	);
 }
 

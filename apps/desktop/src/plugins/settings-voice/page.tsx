@@ -66,6 +66,7 @@ import { CloudSttConfigCard } from "./cloud-stt-card";
 import { DictationHistorySettings } from "./dictation-history";
 import { DictationPipelineSettings } from "./dictation-pipeline";
 import { GlobalDictationSettings } from "./global-dictation";
+import { VoiceRuntimeCard } from "./voice-runtime-card";
 
 /* ── Speech-model download state (stt/tts .modelStatus / .modelDownload) ──
  *  The RPC contracts (`SttModelRow`/`TtsModelRow`, the status responses, the
@@ -135,6 +136,7 @@ const DICTATION_ADVANCED_KEYS = [
 ] as const;
 const READALOUD_PRIMARY_KEYS = [
 	"providers.tts",
+	"tts.edgeVoice",
 	"tts.geminiModel",
 	"tts.geminiVoice",
 	"tts.autoRead",
@@ -175,7 +177,15 @@ export function SpeakAction({
 		setErr("");
 		void rpc
 			?.request<Record<string, unknown>>("settings.get", {
-				keys: ["providers.tts", "tts.geminiVoice", "tts.localVoice", "tts.rate", "tts.inputMode", "tts.enhanced"],
+				keys: [
+					"providers.tts",
+					"tts.edgeVoice",
+					"tts.geminiVoice",
+					"tts.localVoice",
+					"tts.rate",
+					"tts.inputMode",
+					"tts.enhanced",
+				],
 			})
 			.then(
 				v =>
@@ -185,11 +195,13 @@ export function SpeakAction({
 							rpc,
 							{
 								voice:
-									v["providers.tts"] === "gemini" && typeof v["tts.geminiVoice"] === "string"
-										? (v["tts.geminiVoice"] as string)
-										: typeof v["tts.localVoice"] === "string"
-											? (v["tts.localVoice"] as string)
-											: undefined,
+									v["providers.tts"] === "edge" && typeof v["tts.edgeVoice"] === "string"
+										? (v["tts.edgeVoice"] as string)
+										: v["providers.tts"] === "gemini" && typeof v["tts.geminiVoice"] === "string"
+											? (v["tts.geminiVoice"] as string)
+											: typeof v["tts.localVoice"] === "string"
+												? (v["tts.localVoice"] as string)
+												: undefined,
 								rate: typeof v["tts.rate"] === "number" ? (v["tts.rate"] as number) : undefined,
 								mode:
 									typeof v["tts.inputMode"] === "string"
@@ -274,7 +286,15 @@ export function StreamPreviewAction({
 		let v: Record<string, unknown>;
 		try {
 			v = await rpc.request<Record<string, unknown>>("settings.get", {
-				keys: ["providers.tts", "tts.geminiVoice", "tts.localVoice", "tts.rate", "tts.inputMode", "tts.enhanced"],
+				keys: [
+					"providers.tts",
+					"tts.edgeVoice",
+					"tts.geminiVoice",
+					"tts.localVoice",
+					"tts.rate",
+					"tts.inputMode",
+					"tts.enhanced",
+				],
 			});
 		} catch {
 			return;
@@ -283,11 +303,13 @@ export function StreamPreviewAction({
 			rpc,
 			{
 				voice:
-					v["providers.tts"] === "gemini" && typeof v["tts.geminiVoice"] === "string"
-						? (v["tts.geminiVoice"] as string)
-						: typeof v["tts.localVoice"] === "string"
-							? (v["tts.localVoice"] as string)
-							: undefined,
+					v["providers.tts"] === "edge" && typeof v["tts.edgeVoice"] === "string"
+						? (v["tts.edgeVoice"] as string)
+						: v["providers.tts"] === "gemini" && typeof v["tts.geminiVoice"] === "string"
+							? (v["tts.geminiVoice"] as string)
+							: typeof v["tts.localVoice"] === "string"
+								? (v["tts.localVoice"] as string)
+								: undefined,
 				rate: typeof v["tts.rate"] === "number" ? (v["tts.rate"] as number) : undefined,
 				mode:
 					typeof v["tts.inputMode"] === "string"
@@ -636,13 +658,15 @@ export function VoiceSection({
 								<strong>
 									{!ttsOn
 										? "已停用"
-										: ttsProvider === "gemini"
-											? t("tools.voiceBannerTtsGemini")
-											: ttsProvider === "xai"
-												? t("tools.voiceBannerTtsXai")
-												: ttsProvider === "local"
-													? t("tools.voiceBannerTtsLocal")
-													: t("tools.voiceBannerTtsAuto")}
+										: ttsProvider === "edge"
+											? t("tools.voiceBannerTtsEdge")
+											: ttsProvider === "gemini"
+												? t("tools.voiceBannerTtsGemini")
+												: ttsProvider === "xai"
+													? t("tools.voiceBannerTtsXai")
+													: ttsProvider === "local"
+														? t("tools.voiceBannerTtsLocal")
+														: t("tools.voiceBannerTtsAuto")}
 								</strong>
 							</span>
 							<div className="gui-voice-banner-device">
@@ -749,6 +773,7 @@ export function VoiceSection({
 											</div>
 										</div>
 									</div>
+									<VoiceRuntimeCard rpc={rpc} />
 								</div>
 							</Disclosure>
 						</>
@@ -790,6 +815,7 @@ export function VoiceSection({
 							</div>
 							<Reveal open={ttsProvider === "auto" || ttsProvider === "local"}>
 								<TtsModelPickerCard rpc={rpc} hiddenTiers={ttsHiddenTiers} />
+								<VoiceRuntimeCard rpc={rpc} />
 							</Reveal>
 							<Disclosure
 								className="gui-voice-advanced"

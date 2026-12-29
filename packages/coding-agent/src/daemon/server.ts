@@ -8041,6 +8041,12 @@ export class DaemonServer {
 				// 实现归 SpeechService（语音模型下载/识别/合成语义不变）。
 				return this.#services.get<SpeechService>("speech").ttsModelDownload(params ?? {});
 			}
+			case "voice.runtimeStatus": {
+				return this.#services.get<SpeechService>("speech").voiceRuntimeStatus(params ?? {});
+			}
+			case "voice.runtimeRestart": {
+				return this.#services.get<SpeechService>("speech").voiceRuntimeRestart();
+			}
 			case "terminal.open": {
 				// 实现归 TerminalService（pty 生命周期语义不变）。
 				return this.#services

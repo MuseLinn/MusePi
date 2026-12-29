@@ -867,15 +867,59 @@ export interface TtsModelRow {
 }
 
 /** `tts.synthesize` payload: compact base64 PCM16LE mono audio (~8× smaller
- *  than JSON floats) with legacy `audio` float-array fallback. */
+ *  than JSON floats), MP3 (Edge Neural TTS), or legacy `audio` float-array fallback. */
 export interface TtsSynthesizeResponse {
 	audioBase64?: string | null;
-	encoding?: "pcm16le";
+	encoding?: "pcm16le" | "mp3";
 	audio?: number[] | null;
 	sampleRate: number;
 	/** True when the daemon applied the requested speech rate natively (pitch-preserved). */
 	rateApplied?: boolean;
 	error?: string;
+}
+
+/** Detected host GPU entry reported by `voice.runtimeStatus`. */
+export interface VoiceGpuInfo {
+	name: string;
+	vendor: "nvidia" | "amd" | "intel" | "apple" | "other";
+	discrete: boolean;
+	vramMb?: number;
+	driverVersion?: string;
+	/** DirectML adapter index on Windows (excluding virtual/remote display adapters). */
+	dmlDeviceId?: number;
+}
+
+/** Execution provider diagnostics for one local speech/tiny runtime backend. */
+export interface VoiceEngineRuntimeInfo {
+	runtimeSource?: "bundled" | "external";
+	runtimeDir?: string;
+	compiledProviders: string[];
+	activeProvider: string;
+	numThreads?: number;
+	recommendedDmlDeviceId?: number;
+	selectedDmlDeviceId?: number;
+	fallbackReason?: string;
+}
+
+/** `voice.runtimeStatus` payload: honest hardware & backend capability report. */
+export interface VoiceRuntimeStatusResponse {
+	platform: string;
+	arch: string;
+	cpu: { model: string; logicalCores: number };
+	gpus: VoiceGpuInfo[];
+	cuda: { detected: boolean; toolkitPath?: string; version?: string };
+	sherpa: VoiceEngineRuntimeInfo & { runtimeSource: "bundled" | "external"; numThreads: number };
+	onnx: VoiceEngineRuntimeInfo;
+	settings: {
+		device: string;
+		cpuThreads: number;
+		dmlDeviceId: number;
+		sherpaRuntimeDir: string;
+	};
+	cloud: {
+		edgeAvailable: boolean;
+		geminiConfigured: boolean;
+	};
 }
 
 /** `tts.modelStatus` payload. `downloads` lists model keys mid-fetch so a

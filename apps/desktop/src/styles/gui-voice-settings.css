@@ -390,3 +390,174 @@ html.gui-motion-off .gui-voice-advanced__chevron,
 html.gui-motion-off .gui-voice-settings-page .gui-dictation-shortcut {
 	transition: none;
 }
+
+/* ── Voice Runtime & Hardware Diagnostics Card ── */
+.gui-voice-runtime-section {
+	margin-top: 14px;
+}
+
+.gui-voice-runtime-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 10px;
+}
+
+.gui-voice-runtime-head .gui-settings-section-title,
+.gui-voice-runtime-head .gui-settings-section-desc {
+	margin-bottom: 0;
+}
+
+.gui-voice-runtime-head .gui-settings-section-desc {
+	margin-top: 3px;
+}
+
+.gui-voice-runtime-summary {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 14px 16px;
+	border-bottom: 1px solid color-mix(in oklab, var(--border) 62%, transparent);
+}
+
+.gui-voice-runtime-hw-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.gui-voice-runtime-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 100%;
+	padding: 4px 10px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 4.5%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--border) 66%, transparent);
+	color: var(--color-text-muted);
+	font-size: 11.5px;
+	line-height: 1.3;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-voice-runtime-chip--gpu {
+	background: color-mix(in oklab, var(--color-accent) 9%, var(--color-surface));
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 30%, var(--border));
+	color: var(--color-text);
+}
+
+.gui-voice-runtime-dot {
+	width: 6px;
+	height: 6px;
+	flex: 0 0 auto;
+	border-radius: var(--radius-full);
+	background: var(--color-text-muted);
+}
+
+.gui-voice-runtime-dot--accent {
+	background: var(--color-accent);
+}
+
+.gui-voice-runtime-backends {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.gui-voice-runtime-backend-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.gui-voice-runtime-backend-name {
+	font-size: 12.5px;
+	color: var(--color-text-muted);
+}
+
+.gui-voice-runtime-badge {
+	display: inline-flex;
+	align-items: center;
+	padding: 3px 9px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--border) 72%, transparent);
+	color: var(--color-text-muted);
+	font-size: 11px;
+	font-weight: 550;
+	white-space: nowrap;
+}
+
+.gui-voice-runtime-badge--gpu {
+	background: color-mix(in oklab, var(--color-accent) 13%, var(--color-surface));
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 42%, var(--border));
+	color: var(--color-accent);
+}
+
+.gui-voice-runtime-note {
+	padding: 7px 11px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, #d97706 8%, var(--color-surface));
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, #d97706 24%, var(--border));
+	color: var(--color-text-muted);
+	font-size: 11.5px;
+	line-height: 1.45;
+}
+
+.gui-voice-runtime-warn {
+	color: var(--color-danger);
+}
+
+.gui-voice-runtime-select,
+.gui-voice-runtime-select--wide {
+	width: 240px;
+	min-width: 200px;
+	flex-shrink: 0;
+}
+
+.gui-voice-runtime-disclosure.gui-voice-advanced {
+	margin-top: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+	border-top: 1px solid color-mix(in oklab, var(--border) 62%, transparent);
+}
+
+.gui-voice-runtime-cuda-body {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 0 16px 14px;
+}
+
+.gui-voice-runtime-cuda-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.gui-voice-runtime-cuda-input {
+	flex: 1;
+	min-width: 0;
+}
+
+@media (max-width: 720px) {
+	.gui-voice-runtime-head,
+	.gui-voice-runtime-backend-row,
+	.gui-voice-runtime-cuda-row {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+
+	.gui-voice-runtime-select,
+	.gui-voice-runtime-select--wide,
+	.gui-voice-runtime-cuda-input {
+		width: 100%;
+		min-width: 0;
+	}
+}

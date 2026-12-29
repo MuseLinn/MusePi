@@ -45,6 +45,11 @@
 				"description": "Kokoro-82M v1.1 中英双语多音色本地语音合成引擎。"
 			},
 			{
+				"id": "matcha-zh",
+				"entry": "./matcha-zh.ts",
+				"description": "Matcha-TTS 中英双语极速本地语音合成引擎（Flow-Matching + Vocos）。"
+			},
+			{
 				"id": "kokoro",
 				"entry": "./kokoro.ts",
 				"description": "Kokoro 82M 本地语音合成引擎。"

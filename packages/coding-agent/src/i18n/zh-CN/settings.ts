@@ -2614,6 +2614,17 @@ export const settings = {
 	"Lower latency, lighter quota footprint": "更低延迟，配额开销更轻量",
 	"Gemini TTS Voice": "Gemini TTS 音色",
 	"Default preset voice for Gemini 3.8 Flash TTS": "Gemini 3.8 Flash TTS 的默认预设音色",
+	"Backend for the tts tool: local on-device neural TTS (Matcha-TTS / Kokoro-82M), Edge Neural TTS (free online), Gemini 3.8 Flash TTS, or xAI Grok Voice":
+		"tts 工具的后端：本地端侧神经 TTS（Matcha-TTS / Kokoro-82M）、Edge 神经语音（在线免费）、Gemini 3.8 Flash TTS 或 xAI Grok Voice",
+	"On-device neural TTS (Matcha-TTS 中文 / Kokoro-82M / MeloTTS 中文); output is WAV/PCM16":
+		"端侧神经语音（Matcha-TTS 中文 / Kokoro-82M / MeloTTS 中文）；输出为 WAV/PCM16",
+	"Edge Neural TTS": "Edge 神经语音（免费在线）",
+	"Free online Microsoft neural voices (Xiaoxiao/Yunxi, low latency, no API key)":
+		"微软在线神经音色（晓晓/云希等，免 Key，低延迟自然中文）",
+	"Edge TTS Voice": "Edge TTS 音色",
+	"Default voice for free Microsoft Edge Neural TTS": "微软 Edge 免费神经语音的默认音色",
+	"On-device neural TTS model (Kokoro-82M v1.1 Chinese multi-voice, Matcha-TTS 中文 ultra-fast, Kokoro-82M English-first, or legacy MeloTTS 中文) used by the local TTS backend":
+		"本地 TTS 后端使用的端侧神经语音模型（Kokoro-82M v1.1 中文多音色、Matcha-TTS 中文极速、Kokoro-82M 英文优先，或旧版 MeloTTS 中文）",
 	"Gemini Embedding 2 (Cloud)": "Gemini Embedding 2（云端）",
 	"Google gemini-embedding-2 (1536d MRL, 100+ languages; Free tier: 1,000 req/day via GEMINI_API_KEY)":
 		"Google gemini-embedding-2（1536 维 MRL，100+ 语言；支持 GEMINI_API_KEY 免费额度 1,000 次/天）",

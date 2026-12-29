@@ -1,5 +1,4 @@
 import * as fs from "node:fs/promises";
-import * as os from "node:os";
 import * as path from "node:path";
 import type {
 	AutomaticSpeechRecognitionOutput,
@@ -21,6 +20,13 @@ import { resolveTinyModelDevicePreference, type TinyModelDevice, tinyModelDevice
 import { resolveTinyModelDtypeOverride, type TinyModelDtype } from "../tiny/dtype";
 import { fetchHubFile } from "../tiny/hub-mirrors";
 import { ensureVoiceFrontendModel } from "../voice/frontend/models";
+import {
+	detectSherpaCompiledProviders,
+	resolveDmlDeviceIdFromEnv,
+	resolveExternalSherpaRuntimeDir,
+	resolveSherpaNumThreads,
+	resolveSherpaProviderOrder,
+} from "../voice/runtime-probe";
 import type { SttTransport, SttWorkerInbound } from "./asr-protocol";
 import { type LiveEndpointer, StreamEndpointer } from "./endpointer";
 import {
@@ -104,6 +110,7 @@ interface TransformersRuntime {
 		options: {
 			device: TinyModelDevice;
 			dtype: TinyModelDtype;
+			session_options?: Record<string, unknown>;
 			progress_callback: (info: ProgressInfo) => void;
 		},
 	) => Promise<AutomaticSpeechRecognitionPipeline>;
@@ -159,9 +166,14 @@ async function loadPipelineOnDevice(
 	requestId: string,
 	device: TinyModelDevice,
 ): Promise<AutomaticSpeechRecognitionPipeline> {
+	const effectiveDevice: TinyModelDevice = process.platform === "win32" && device === "gpu" ? "dml" : device;
+	const dmlDeviceId = effectiveDevice === "dml" ? resolveDmlDeviceIdFromEnv() : undefined;
 	return transformers.pipeline(ASR_TASK, spec.repo, {
-		device,
+		device: effectiveDevice,
 		dtype: sttModelDtypeOverride ?? spec.dtype,
+		...(dmlDeviceId !== undefined
+			? { session_options: { executionProviders: [{ name: "dml", deviceId: dmlDeviceId }] } }
+			: {}),
 		progress_callback: info => sendProgress(transport, requestId, modelKey, info),
 	});
 }
@@ -414,6 +426,7 @@ export function buildSherpaOfflineConfig(
 	spec: SherpaSttModelSpec,
 	files: Record<string, string>,
 	numThreads: number,
+	provider = "cpu",
 ): SherpaOfflineConfig {
 	if (spec.modelType === "qwen3_asr") {
 		return {
@@ -434,7 +447,7 @@ export function buildSherpaOfflineConfig(
 				tokens: "",
 				modelType: "",
 				numThreads,
-				provider: "cpu",
+				provider,
 				debug: 0,
 			},
 			decodingMethod: "greedy_search",
@@ -451,7 +464,7 @@ export function buildSherpaOfflineConfig(
 					tokens: files.tokens!,
 					modelType: spec.modelType,
 					numThreads,
-					provider: "cpu",
+					provider,
 					debug: 0,
 				}
 			: {
@@ -459,7 +472,7 @@ export function buildSherpaOfflineConfig(
 					tokens: files.tokens!,
 					modelType: spec.modelType,
 					numThreads,
-					provider: "cpu",
+					provider,
 					debug: 0,
 				};
 	return { modelConfig, decodingMethod: "greedy_search" };
@@ -474,15 +487,40 @@ async function loadSherpaModel(
 	const runtime = await loadSherpaRuntime(transport, requestId, modelKey);
 	const files = await ensureSherpaModelFiles(spec, modelKey, transport, requestId);
 	const startedAt = performance.now();
-	const numThreads = Math.max(1, Math.min(4, os.availableParallelism()));
-	const config = buildSherpaOfflineConfig(spec, files, numThreads);
-	const recognizer = await runtime.OfflineRecognizer.createAsync(config);
+	const numThreads = resolveSherpaNumThreads();
+	const externalDir = resolveExternalSherpaRuntimeDir();
+	const compiledProviders = detectSherpaCompiledProviders(externalDir ? { runtimeDir: externalDir } : undefined);
+	const providerOrder = resolveSherpaProviderOrder(sttModelDevicePreference.device, compiledProviders);
+	let recognizer: SherpaOfflineRecognizer | null = null;
+	let config: SherpaOfflineConfig | null = null;
+	let activeProvider = "cpu";
+	for (let i = 0; i < providerOrder.length; i += 1) {
+		const candidate = providerOrder[i]!;
+		const nextConfig = buildSherpaOfflineConfig(spec, files, numThreads, candidate);
+		try {
+			recognizer = await runtime.OfflineRecognizer.createAsync(nextConfig);
+			config = nextConfig;
+			activeProvider = candidate;
+			break;
+		} catch (error) {
+			if (i === providerOrder.length - 1) throw error;
+			sendLog(transport, "warn", "stt: accelerated sherpa provider failed; falling back to CPU", {
+				modelKey,
+				repo: spec.repo,
+				provider: candidate,
+				fallbackProvider: providerOrder[i + 1],
+				error: errorMessage(error),
+			});
+		}
+	}
+	if (!recognizer || !config) throw new Error(`Failed to initialize sherpa STT model: ${modelKey}`);
 	sendLog(transport, "debug", "stt: local model loaded", {
 		modelKey,
 		repo: spec.repo,
 		engine: "sherpa",
 		modelType: spec.modelType,
-		provider: "cpu",
+		provider: activeProvider,
+		requestedDevice: sttModelDevicePreference.device,
 		numThreads,
 		elapsedMs: Math.round(performance.now() - startedAt),
 	});

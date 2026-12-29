@@ -19,6 +19,7 @@ import {
 	sendProgress,
 	type TransformersRuntimeMetadata,
 } from "../subprocess/worker-runtime";
+import { resolveDmlDeviceIdFromEnv } from "../voice/runtime-probe";
 import { resolveTinyModelDevicePreference, type TinyModelDevice, tinyModelDeviceLoadOrder } from "./device";
 import { resolveTinyModelDtypeOverride, type TinyModelDtype } from "./dtype";
 import { formatTitleUserMessage } from "./message-preproc";
@@ -58,6 +59,7 @@ interface TransformersRuntime extends TransformersRuntimeMetadata {
 		options: {
 			device: TinyModelDevice;
 			dtype: TinyModelDtype;
+			session_options?: Record<string, unknown>;
 			progress_callback: (info: ProgressInfo) => void;
 		},
 	) => Promise<TextGenerationPipeline>;
@@ -116,9 +118,14 @@ async function loadPipelineOnDevice(
 	requestId: string,
 	device: TinyModelDevice,
 ): Promise<TextGenerationPipeline> {
+	const effectiveDevice: TinyModelDevice = process.platform === "win32" && device === "gpu" ? "dml" : device;
+	const dmlDeviceId = effectiveDevice === "dml" ? resolveDmlDeviceIdFromEnv() : undefined;
 	return transformers.pipeline("text-generation", spec.repo, {
-		device,
+		device: effectiveDevice,
 		dtype: tinyModelDtypeOverride ?? spec.dtype,
+		...(dmlDeviceId !== undefined
+			? { session_options: { executionProviders: [{ name: "dml", deviceId: dmlDeviceId }] } }
+			: {}),
 		progress_callback: info => sendProgress(transport, requestId, modelKey, info),
 	});
 }

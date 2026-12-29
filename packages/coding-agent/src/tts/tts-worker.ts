@@ -1,6 +1,5 @@
 import * as fs from "node:fs/promises";
 import { createRequire } from "node:module";
-import * as os from "node:os";
 import * as path from "node:path";
 import type { ProgressInfo, RawAudio } from "@huggingface/transformers";
 import { ensureRuntimeInstalled, getTinyModelsCacheDir, resolveRuntimeModule } from "@musepi/pi-utils";
@@ -23,6 +22,13 @@ import {
 import { resolveTinyModelDevicePreference, type TinyModelDevice, tinyModelDeviceLoadOrder } from "../tiny/device";
 import { resolveTinyModelDtypeOverride, type TinyModelDtype } from "../tiny/dtype";
 import { fetchHubFile, preferredHubOrigin } from "../tiny/hub-mirrors";
+import {
+	detectSherpaCompiledProviders,
+	resolveDmlDeviceIdFromEnv,
+	resolveExternalSherpaRuntimeDir,
+	resolveSherpaNumThreads,
+	resolveSherpaProviderOrder,
+} from "../voice/runtime-probe";
 import {
 	getTtsLocalModelSpec,
 	hasCjkText,
@@ -59,7 +65,7 @@ const ttsDevicePreference = resolveTinyModelDevicePreference();
 const ttsDtypeOverride = resolveTinyModelDtypeOverride();
 
 /** Device values `kokoro-js` accepts; the tiny device order is mapped onto these. */
-type KokoroDevice = "cpu" | "wasm" | "webgpu";
+type KokoroDevice = "cpu" | "wasm" | "webgpu" | "dml";
 
 /** A loaded Kokoro voice synthesizer (subset of `kokoro-js`'s `KokoroTTS`). */
 interface KokoroTtsInstance {
@@ -74,6 +80,7 @@ interface KokoroRuntime {
 			options: {
 				dtype: TinyModelDtype;
 				device: KokoroDevice;
+				session_options?: Record<string, unknown>;
 				progress_callback: (info: ProgressInfo) => void;
 			},
 		): Promise<KokoroTtsInstance>;
@@ -132,12 +139,14 @@ interface StreamSession {
 const streamSessions = new Map<string, StreamSession>();
 
 /**
- * Map a tiny-model device onto the narrow set `kokoro-js` accepts. The worker
- * always runs `kokoro-js` on Node, where `cpu` (onnxruntime-node) is the only
- * safe option; `webgpu`/`wasm` are honored if explicitly requested.
+ * Map a tiny-model device onto the narrow set `kokoro-js` accepts. On Windows,
+ * `gpu` / `dml` route to DirectML (`dml`) with an explicit `deviceId` targeting
+ * the discrete GPU; other platforms fall back to `cpu` unless `wasm`/`webgpu`
+ * is explicitly requested.
  */
 function toKokoroDevice(device: TinyModelDevice): KokoroDevice {
 	if (device === "wasm") return "wasm";
+	if (device === "dml" || (process.platform === "win32" && device === "gpu")) return "dml";
 	if (device === "webgpu" || device === "gpu") return "webgpu";
 	return "cpu";
 }
@@ -204,9 +213,13 @@ async function loadModelOnDevice(
 	requestId: string,
 	device: KokoroDevice,
 ): Promise<KokoroTtsInstance> {
+	const dmlDeviceId = device === "dml" ? resolveDmlDeviceIdFromEnv() : undefined;
 	return runtime.KokoroTTS.from_pretrained(spec.repo, {
 		device,
 		dtype: ttsDtypeOverride ?? spec.dtype,
+		...(dmlDeviceId !== undefined
+			? { session_options: { executionProviders: [{ name: "dml", deviceId: dmlDeviceId }] } }
+			: {}),
 		progress_callback: info => sendProgress(transport, requestId, modelKey, info),
 	});
 }
@@ -273,10 +286,24 @@ function loadSherpaTtsRuntime(
 	);
 }
 
+async function fetchDirectUrls(urls: readonly string[]): Promise<Response> {
+	const errors: string[] = [];
+	for (const url of urls) {
+		try {
+			const response = await fetch(url, { redirect: "follow" });
+			if (response.ok && response.body) return response;
+			errors.push(`${url} -> HTTP ${response.status}`);
+		} catch (err) {
+			errors.push(`${url} -> ${errorMessage(err)}`);
+		}
+	}
+	throw new Error(`Failed to download companion asset from all mirrors: ${errors.join("; ")}`);
+}
+
 /**
- * Stream a single sherpa-onnx TTS model file from the Hub into the cache
- * (`.part` sidecar + rename, mirror fallback via fetchHubFile), coalescing
- * per-chunk progress. Mirrors the STT worker's `downloadSherpaFile`.
+ * Stream a single sherpa-onnx TTS model file from the Hub (or direct fallback
+ * URLs for companion assets like Vocos) into the cache (`.part` sidecar +
+ * rename, mirror fallback via fetchHubFile), coalescing per-chunk progress.
  */
 async function downloadSherpaTtsFile(
 	repo: string,
@@ -286,9 +313,12 @@ async function downloadSherpaTtsFile(
 	transport: TtsTransport,
 	requestId: string,
 	onBytes?: (loaded: number, total: number) => void,
+	directUrls?: readonly string[],
 ): Promise<void> {
-	const url = `${repo}/resolve/main/${filename}`;
-	const response = await fetchHubFile(url, { redirect: "follow" });
+	const response =
+		directUrls && directUrls.length > 0
+			? await fetchDirectUrls(directUrls)
+			: await fetchHubFile(`${repo}/resolve/main/${filename}`, { redirect: "follow" });
 	if (!response.ok || !response.body) {
 		throw new Error(`Failed to download ${filename} (${repo}): HTTP ${response.status}`);
 	}
@@ -345,6 +375,8 @@ interface EnsureSherpaTtsFilesOptions {
 
 export interface ResolvedSherpaTtsFiles {
 	model: string;
+	acousticModel?: string;
+	vocoder?: string;
 	tokens: string;
 	lexicon: string;
 	voices?: string;
@@ -354,10 +386,10 @@ export interface ResolvedSherpaTtsFiles {
 }
 
 /**
- * Ensure all sherpa-onnx TTS files for a tier (`vits` or `kokoro`) are present
- * in the cache, downloading missing files with bounded parallelism and
- * aggregated byte progress, and return their absolute paths in OfflineTtsConfig
- * shape.
+ * Ensure all sherpa-onnx TTS files for a tier (`vits`, `kokoro`, or `matcha`)
+ * are present in the cache, downloading missing files with bounded parallelism
+ * and aggregated byte progress, and return their absolute paths in
+ * OfflineTtsConfig shape.
  */
 export async function ensureSherpaTtsFiles(
 	spec: SherpaTtsLocalModelSpec,
@@ -412,8 +444,16 @@ export async function ensureSherpaTtsFiles(
 				if (idx >= missing.length) return;
 				const item = missing[idx]!;
 				await fs.mkdir(path.dirname(item.dest), { recursive: true });
-				await downloadFile(spec.repo, item.filename, item.dest, modelKey, transport, requestId, (loaded, total) =>
-					emitAggregate(item.filename, loaded, total),
+				const directUrls = spec.modelType === "matcha" ? spec.externalFileUrls?.[item.filename] : undefined;
+				await downloadFile(
+					spec.repo,
+					item.filename,
+					item.dest,
+					modelKey,
+					transport,
+					requestId,
+					(loaded, total) => emitAggregate(item.filename, loaded, total),
+					directUrls,
 				);
 			}
 		};
@@ -432,6 +472,18 @@ export async function ensureSherpaTtsFiles(
 			ruleFsts,
 		};
 	}
+	if (spec.modelType === "matcha") {
+		const acousticModel = path.join(dir, ...spec.files.acousticModel.split("/"));
+		return {
+			model: acousticModel,
+			acousticModel,
+			vocoder: path.join(dir, ...spec.files.vocoder.split("/")),
+			tokens: path.join(dir, ...spec.files.tokens.split("/")),
+			lexicon: path.join(dir, ...spec.files.lexicon.split("/")),
+			dataDir: spec.dataDir ? path.join(dir, ...spec.dataDir.dir.split("/")) : undefined,
+			ruleFsts,
+		};
+	}
 	return {
 		model: path.join(dir, ...spec.files.model.split("/")),
 		tokens: path.join(dir, ...spec.files.tokens.split("/")),
@@ -444,29 +496,40 @@ export async function ensureSherpaTtsFiles(
 /** Top-level `OfflineTtsConfig` extras beyond the shared STT-side shape. */
 type SherpaTtsCreateConfig = Parameters<SherpaRuntime["OfflineTts"]["createAsync"]>[0] & { ruleFsts?: string };
 
-async function loadSherpaTtsModel(
+/** Build the native `OfflineTts` configuration for a sherpa TTS spec. Exported for tests. */
+export function buildSherpaTtsConfig(
 	spec: SherpaTtsLocalModelSpec,
-	modelKey: TtsLocalModelKey,
-	transport: TtsTransport,
-	requestId: string,
-): Promise<TtsSynthesizer> {
-	const runtime = await loadSherpaTtsRuntime(transport, requestId, modelKey);
-	const files = await ensureSherpaTtsFiles(spec, modelKey, transport, requestId);
-	const startedAt = performance.now();
-	const numThreads = Math.max(1, Math.min(4, os.availableParallelism()));
-	const config: SherpaTtsCreateConfig = {
-		model:
-			spec.modelType === "kokoro"
+	files: ResolvedSherpaTtsFiles,
+	numThreads: number,
+	provider = "cpu",
+): SherpaTtsCreateConfig {
+	const model =
+		spec.modelType === "kokoro"
+			? {
+					kokoro: {
+						model: files.model,
+						voices: files.voices!,
+						tokens: files.tokens,
+						lexicon: files.lexicon,
+						...(files.dataDir ? { dataDir: files.dataDir } : {}),
+					},
+					numThreads,
+					provider,
+					debug: 0,
+				}
+			: spec.modelType === "matcha"
 				? {
-						kokoro: {
-							model: files.model,
-							voices: files.voices!,
+						matcha: {
+							acousticModel: files.acousticModel ?? files.model,
+							vocoder: files.vocoder!,
 							tokens: files.tokens,
 							lexicon: files.lexicon,
 							...(files.dataDir ? { dataDir: files.dataDir } : {}),
+							noiseScale: 0.667,
+							lengthScale: 1.0,
 						},
 						numThreads,
-						provider: "cpu",
+						provider,
 						debug: 0,
 					}
 				: {
@@ -477,19 +540,57 @@ async function loadSherpaTtsModel(
 							...(files.dictDir ? { dictDir: files.dictDir } : {}),
 						},
 						numThreads,
-						provider: "cpu",
+						provider,
 						debug: 0,
-					},
+					};
+	return {
+		model,
 		maxNumSentences: 1,
 		...(files.ruleFsts ? { ruleFsts: files.ruleFsts } : {}),
 	};
-	const instance = await runtime.OfflineTts.createAsync(config);
+}
+
+async function loadSherpaTtsModel(
+	spec: SherpaTtsLocalModelSpec,
+	modelKey: TtsLocalModelKey,
+	transport: TtsTransport,
+	requestId: string,
+): Promise<TtsSynthesizer> {
+	const runtime = await loadSherpaTtsRuntime(transport, requestId, modelKey);
+	const files = await ensureSherpaTtsFiles(spec, modelKey, transport, requestId);
+	const startedAt = performance.now();
+	const numThreads = resolveSherpaNumThreads();
+	const externalDir = resolveExternalSherpaRuntimeDir();
+	const compiledProviders = detectSherpaCompiledProviders(externalDir ? { runtimeDir: externalDir } : undefined);
+	const providerOrder = resolveSherpaProviderOrder(ttsDevicePreference.device, compiledProviders);
+	let instance: SherpaOfflineTts | null = null;
+	let activeProvider = "cpu";
+	for (let i = 0; i < providerOrder.length; i += 1) {
+		const candidate = providerOrder[i]!;
+		const config = buildSherpaTtsConfig(spec, files, numThreads, candidate);
+		try {
+			instance = await runtime.OfflineTts.createAsync(config);
+			activeProvider = candidate;
+			break;
+		} catch (error) {
+			if (i === providerOrder.length - 1) throw error;
+			sendLog(transport, "warn", "tts: accelerated sherpa provider failed; falling back to CPU", {
+				modelKey,
+				repo: spec.repo,
+				provider: candidate,
+				fallbackProvider: providerOrder[i + 1],
+				error: errorMessage(error),
+			});
+		}
+	}
+	if (!instance) throw new Error(`Failed to initialize sherpa TTS model: ${modelKey}`);
 	sendLog(transport, "debug", "tts: local model loaded", {
 		modelKey,
 		repo: spec.repo,
 		engine: "sherpa",
 		modelType: spec.modelType,
-		provider: "cpu",
+		provider: activeProvider,
+		requestedDevice: ttsDevicePreference.device,
 		numThreads,
 		dictDir: files.dictDir !== undefined,
 		dataDir: files.dataDir !== undefined,
@@ -564,6 +665,7 @@ async function isSherpaModelCachedOnDisk(modelKey: TtsLocalModelKey): Promise<bo
 }
 
 async function resolvePreferredZhModelKey(): Promise<TtsLocalModelKey> {
+	if (await isSherpaModelCachedOnDisk("matcha-zh")) return "matcha-zh";
 	if (await isSherpaModelCachedOnDisk("kokoro-zh")) return "kokoro-zh";
 	if (await isSherpaModelCachedOnDisk("melotts-zh")) return "melotts-zh";
 	return "kokoro-zh";

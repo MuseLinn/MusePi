@@ -8,6 +8,7 @@
 			"default": "kokoro",
 			"options": [
 				"kokoro-zh",
+				"matcha-zh",
 				"kokoro",
 				"melotts-zh"
 			],
@@ -30,6 +31,7 @@
 				"zm_014",
 				"af_maple",
 				"bf_vale",
+				"matcha_zh",
 				"af_heart",
 				"af_bella",
 				"af_nicole",

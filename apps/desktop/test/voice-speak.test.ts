@@ -309,4 +309,42 @@ describe("speak() daemon path", () => {
 		stop2();
 		expect(playbackRates).toEqual([1, 1.4]);
 	});
+
+	test("decodes encoding=mp3 responses via AudioContext.decodeAudioData", async () => {
+		const decodedCalls: number[] = [];
+		class Mp3AudioContext {
+			currentTime = 0;
+			destination = {};
+			createGain() {
+				return { gain: { value: 1 }, connect() {} };
+			}
+			createBufferSource() {
+				return { buffer: null, playbackRate: { value: 1 }, onended: null, connect() {}, start() {}, stop() {} };
+			}
+			async decodeAudioData(buf: ArrayBuffer) {
+				decodedCalls.push(buf.byteLength);
+				return { duration: 0.2 };
+			}
+			async resume() {}
+			async suspend() {}
+		}
+		Object.defineProperty(globalThis, "AudioContext", {
+			value: Mp3AudioContext,
+			configurable: true,
+			writable: true,
+		});
+		const mp3B64 = Buffer.from([0xff, 0xf3, 0x64, 0xc4, 0x01, 0x02]).toString("base64");
+		expect(decodeTtsAudioSamples({ audioBase64: mp3B64, encoding: "mp3" })).toBeNull();
+		const fake = new FakeRpc();
+		fake.responses.set("tts.synthesize", {
+			audioBase64: mp3B64,
+			encoding: "mp3",
+			sampleRate: 24_000,
+			rateApplied: true,
+		});
+		const stop = speak("你好。", asRpc(fake));
+		await new Promise(resolve => setTimeout(resolve, 40));
+		stop();
+		expect(decodedCalls).toEqual([6]);
+	});
 });
