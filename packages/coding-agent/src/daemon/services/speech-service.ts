@@ -188,20 +188,22 @@ export class SpeechService implements DaemonService {
 		const samples = Float32Array.from(p.audio);
 
 		if (appSettings.get("stt.provider") === "cloud") {
-			const { buildCloudSttPrompt, transcribeCloudAudio } = await import("../../stt/cloud-stt");
+			const { buildCloudSttPrompt, buildCloudSttVocabulary, transcribeCloudAudio } = await import(
+				"../../stt/cloud-stt"
+			);
 			const { normalizeSpeechLevel, trimSilence } = await import("../../stt/silence-trim");
 			const cleaned = normalizeSpeechLevel(trimSilence(samples));
 			const fallbackLocal = appSettings.get("stt.cloudFallbackLocal") !== false;
+			const cloudPrompt = appSettings.get("stt.cloudPrompt") as string | undefined;
+			const wordReplacements = appSettings.get("stt.wordReplacements") as string | undefined;
 			try {
 				const text = await transcribeCloudAudio(cleaned, {
 					baseUrl: appSettings.get("stt.cloudBaseUrl") as string | undefined,
 					apiKey: appSettings.get("stt.cloudApiKey") as string | undefined,
 					model: appSettings.get("stt.cloudModel") as string | undefined,
 					language: p.language,
-					prompt: buildCloudSttPrompt(
-						appSettings.get("stt.cloudPrompt") as string | undefined,
-						appSettings.get("stt.wordReplacements") as string | undefined,
-					),
+					prompt: buildCloudSttPrompt(cloudPrompt, wordReplacements),
+					customVocabulary: buildCloudSttVocabulary(cloudPrompt, wordReplacements),
 				});
 				return { text };
 			} catch (error) {
@@ -224,14 +226,15 @@ export class SpeechService implements DaemonService {
 	}
 
 	async sttCloudStatus(params: unknown): Promise<unknown> {
-		const p = (params ?? {}) as { baseUrl?: string };
+		const p = (params ?? {}) as { baseUrl?: string; model?: string };
 		const { detectCloudSttEnvKey, resolveCloudSttEndpoint } = await import("../../stt/cloud-stt");
 		const { settings: appSettings } = await import("../../config/settings");
 		const baseUrl = p.baseUrl ?? (appSettings.get("stt.cloudBaseUrl") as string | undefined);
-		const endpoint = resolveCloudSttEndpoint(baseUrl);
+		const model = p.model ?? (appSettings.get("stt.cloudModel") as string | undefined);
+		const endpoint = resolveCloudSttEndpoint(baseUrl, model);
 		return {
 			endpoint,
-			envKeySource: detectCloudSttEnvKey(endpoint),
+			envKeySource: detectCloudSttEnvKey(baseUrl, model),
 		};
 	}
 

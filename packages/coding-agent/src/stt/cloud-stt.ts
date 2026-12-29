@@ -1,18 +1,34 @@
 /**
- * OpenAI-compatible cloud speech-to-text client (zero external dependencies).
+ * Cloud speech-to-text client (zero external dependencies).
  *
- * Encodes 16 kHz mono Float32 PCM into a standard 16-bit PCM WAV buffer and
- * posts it to `{baseUrl}/audio/transcriptions` via multipart/form-data. Works
- * with OpenAI (`gpt-4o-mini-transcribe`, `gpt-4o-transcribe`, `whisper-1`),
- * Groq (`whisper-large-v3-turbo`), SiliconFlow, and any OpenAI-compatible
- * transcription gateway.
+ * Supports:
+ * - OpenAI-compatible gateways (`{baseUrl}/audio/transcriptions` via
+ *   multipart/form-data: OpenAI, Groq, SiliconFlow, etc.)
+ * - Gemini Transcribe 1 (`gemini-transcribe-1` / `gemini-3.5-transcribe` over
+ *   `/v1beta/interactions` with `x-goog-api-key` auth, 93-language auto-detect,
+ *   and up to 1,000 `custom_vocabulary` terms from `stt.wordReplacements`).
  */
 
 import { normalizeChineseScript } from "./zh-hans";
 
 export const DEFAULT_CLOUD_STT_BASE_URL = "https://api.openai.com/v1";
 export const DEFAULT_CLOUD_STT_MODEL = "gpt-4o-mini-transcribe";
+export const DEFAULT_GEMINI_STT_BASE_URL = "https://generativelanguage.googleapis.com";
+export const DEFAULT_GEMINI_STT_MODEL = "gemini-transcribe-1";
+export const MAX_GEMINI_CUSTOM_VOCABULARY = 1_000;
+export const GEMINI_INTERACTIONS_API_REVISION = "2026-05-20";
 const DEFAULT_TIMEOUT_MS = 25_000;
+const GEMINI_VERSION_SEGMENT_RE = /\/v\d+(?:beta\d*)?$/i;
+
+const BCP47_SHORTCUTS: Readonly<Record<string, string>> = {
+	zh: "zh-CN",
+	en: "en-US",
+	ja: "ja-JP",
+	ko: "ko-KR",
+	fr: "fr-FR",
+	de: "de-DE",
+	es: "es-ES",
+};
 
 export interface CloudSttConfig {
 	baseUrl?: string;
@@ -20,9 +36,38 @@ export interface CloudSttConfig {
 	model?: string;
 	language?: string;
 	prompt?: string;
+	customVocabulary?: readonly string[];
+	mode?: "smart" | "verbatim";
 	timeoutMs?: number;
 	signal?: AbortSignal;
 	fetchImpl?: typeof fetch;
+}
+
+export function isGeminiSttTarget(baseUrl?: string, model?: string): boolean {
+	const lowerModel = (model ?? "").trim().toLowerCase();
+	if (lowerModel.startsWith("gemini-transcribe") || lowerModel.startsWith("gemini-3.5-transcribe")) {
+		return true;
+	}
+	return (baseUrl ?? "").toLowerCase().includes("generativelanguage.googleapis.com");
+}
+
+export function normalizeGeminiSttBaseUrl(baseUrl?: string): string {
+	const raw = (baseUrl ?? "").trim() || process.env.GOOGLE_GEMINI_BASE_URL?.trim() || DEFAULT_GEMINI_STT_BASE_URL;
+	return raw.replace(/\/+$/, "").replace(GEMINI_VERSION_SEGMENT_RE, "");
+}
+
+export function normalizeGeminiBcp47Language(language?: string): string | undefined {
+	const raw = (language ?? "").trim();
+	if (!raw || raw.toLowerCase() === "auto") return undefined;
+	return BCP47_SHORTCUTS[raw.toLowerCase()] ?? raw;
+}
+
+function redactKey(text: string, apiKey: string): string {
+	if (!text) return "";
+	let out = apiKey && apiKey.length >= 6 ? text.replaceAll(apiKey, "[REDACTED]") : text;
+	out = out.replace(/AIza[0-9A-Za-z_-]{30,}/g, "[REDACTED]");
+	out = out.replace(/AQ\.[0-9A-Za-z_-]{20,}/g, "[REDACTED]");
+	return out;
 }
 
 /** Encode mono Float32 samples ([-1, 1]) into a standard 16-bit PCM WAV buffer. */
@@ -87,16 +132,66 @@ export function buildCloudSttPrompt(explicitPrompt?: string, wordReplacements?: 
 	return joined || undefined;
 }
 
-export function resolveCloudSttEndpoint(baseUrl?: string): string {
+/**
+ * Collect deduplicated vocabulary terms from `stt.cloudPrompt` and
+ * `stt.wordReplacements` (`heard => target`) for Gemini Transcribe 1
+ * `custom_vocabulary` (capped at 1,000 terms).
+ */
+export function buildCloudSttVocabulary(
+	explicitPrompt?: string,
+	wordReplacements?: string,
+	limit = MAX_GEMINI_CUSTOM_VOCABULARY,
+): string[] {
+	const terms = new Set<string>();
+	const addTerm = (raw: string): void => {
+		const trimmed = raw.trim();
+		if (trimmed && terms.size < limit) terms.add(trimmed);
+	};
+
+	const base = (explicitPrompt ?? "").trim();
+	if (base) {
+		for (const part of base.split(/[\r\n,;，、；]+/)) {
+			addTerm(part);
+		}
+	}
+
+	if (wordReplacements) {
+		for (const rawLine of wordReplacements.split(/\r?\n/)) {
+			const line = rawLine.trim();
+			if (!line || line.startsWith("#")) continue;
+			const sep = line.search(/=>|->|→/);
+			if (sep < 0) continue;
+			const sepLen = line.startsWith("=>", sep) || line.startsWith("->", sep) ? 2 : 1;
+			addTerm(line.slice(sep + sepLen));
+		}
+	}
+
+	return [...terms];
+}
+
+export function resolveCloudSttEndpoint(baseUrl?: string, model?: string): string {
+	if (isGeminiSttTarget(baseUrl, model)) {
+		return `${normalizeGeminiSttBaseUrl(baseUrl)}/v1beta/interactions`;
+	}
 	const raw = (baseUrl ?? "").trim() || process.env.OPENAI_BASE_URL?.trim() || DEFAULT_CLOUD_STT_BASE_URL;
 	const trimmed = raw.replace(/\/+$/, "");
 	if (/\/audio\/transcriptions$/i.test(trimmed)) return trimmed;
 	return `${trimmed}/audio/transcriptions`;
 }
 
-export type CloudSttEnvKeySource = "OPENAI_API_KEY" | "GROQ_API_KEY" | "SILICONFLOW_API_KEY";
+export type CloudSttEnvKeySource =
+	| "OPENAI_API_KEY"
+	| "GROQ_API_KEY"
+	| "SILICONFLOW_API_KEY"
+	| "GEMINI_API_KEY"
+	| "GOOGLE_API_KEY";
 
-export function detectCloudSttEnvKey(baseUrl?: string): CloudSttEnvKeySource | null {
+export function detectCloudSttEnvKey(baseUrl?: string, model?: string): CloudSttEnvKeySource | null {
+	if (isGeminiSttTarget(baseUrl, model)) {
+		if (process.env.GEMINI_API_KEY?.trim()) return "GEMINI_API_KEY";
+		if (process.env.GOOGLE_API_KEY?.trim()) return "GOOGLE_API_KEY";
+		return null;
+	}
 	const lowerUrl = (baseUrl ?? "").toLowerCase();
 	if (lowerUrl.includes("groq.com") && process.env.GROQ_API_KEY?.trim()) return "GROQ_API_KEY";
 	if (lowerUrl.includes("siliconflow") && process.env.SILICONFLOW_API_KEY?.trim()) return "SILICONFLOW_API_KEY";
@@ -106,10 +201,10 @@ export function detectCloudSttEnvKey(baseUrl?: string): CloudSttEnvKeySource | n
 	return null;
 }
 
-export function resolveCloudSttApiKey(explicitKey?: string, baseUrl?: string): string {
+export function resolveCloudSttApiKey(explicitKey?: string, baseUrl?: string, model?: string): string {
 	const direct = (explicitKey ?? "").trim();
 	if (direct) return direct;
-	const source = detectCloudSttEnvKey(baseUrl);
+	const source = detectCloudSttEnvKey(baseUrl, model);
 	return source ? (process.env[source]?.trim() ?? "") : "";
 }
 
@@ -128,29 +223,37 @@ export interface CloudSttTestResult {
  * reachable as long as auth isn't rejected (401/403).
  */
 export async function testCloudSttConnection(config: CloudSttConfig = {}): Promise<CloudSttTestResult> {
-	const endpoint = resolveCloudSttEndpoint(config.baseUrl);
-	const envKeySource = detectCloudSttEnvKey(endpoint);
-	const apiKey = resolveCloudSttApiKey(config.apiKey, endpoint);
+	const isGemini = isGeminiSttTarget(config.baseUrl, config.model);
+	const endpoint = resolveCloudSttEndpoint(config.baseUrl, config.model);
+	const envKeySource = detectCloudSttEnvKey(config.baseUrl, config.model);
+	const apiKey = resolveCloudSttApiKey(config.apiKey, config.baseUrl, config.model);
 	if (!apiKey) {
 		return {
 			ok: false,
 			latencyMs: 0,
 			endpoint,
 			envKeySource,
-			message: "未配置 API Key，且未检测到 OPENAI_API_KEY / GROQ_API_KEY / SILICONFLOW_API_KEY",
+			message: isGemini
+				? "未配置 API Key，且未检测到 GEMINI_API_KEY / GOOGLE_API_KEY"
+				: "未配置 API Key，且未检测到 OPENAI_API_KEY / GROQ_API_KEY / SILICONFLOW_API_KEY",
 		};
 	}
 
-	const modelsUrl = endpoint.replace(/\/audio\/transcriptions$/i, "/models");
+	const probeUrl = isGemini
+		? `${normalizeGeminiSttBaseUrl(config.baseUrl)}/v1beta/models/${encodeURIComponent((config.model ?? "").trim() || DEFAULT_GEMINI_STT_MODEL)}`
+		: endpoint.replace(/\/audio\/transcriptions$/i, "/models");
+	const probeHeaders: Record<string, string> = isGemini
+		? { "x-goog-api-key": apiKey }
+		: { Authorization: `Bearer ${apiKey}` };
 	const controller = new AbortController();
 	const timeoutMs = config.timeoutMs ?? 8_000;
 	const timer = setTimeout(() => controller.abort(new Error(`连接超时（${timeoutMs}ms）`)), timeoutMs);
 	const startedAt = Date.now();
 	try {
 		const fetchFn = config.fetchImpl ?? fetch;
-		const response = await fetchFn(modelsUrl, {
+		const response = await fetchFn(probeUrl, {
 			method: "GET",
-			headers: { Authorization: `Bearer ${apiKey}` },
+			headers: probeHeaders,
 			signal: controller.signal,
 		});
 		const latencyMs = Math.max(1, Date.now() - startedAt);
@@ -163,10 +266,10 @@ export async function testCloudSttConnection(config: CloudSttConfig = {}): Promi
 				message: `鉴权失败（HTTP ${response.status}），请检查 API Key`,
 			};
 		}
-		if (response.ok || response.status === 404 || response.status === 405) {
+		if (response.ok || (!isGemini && (response.status === 404 || response.status === 405))) {
 			return { ok: true, latencyMs, endpoint, envKeySource };
 		}
-		const detail = await response.text().catch(() => "");
+		const detail = redactKey(await response.text().catch(() => ""), apiKey);
 		return {
 			ok: false,
 			latencyMs,
@@ -175,22 +278,110 @@ export async function testCloudSttConnection(config: CloudSttConfig = {}): Promi
 			message: `网关返回 HTTP ${response.status}${detail ? `: ${detail.slice(0, 120)}` : ""}`,
 		};
 	} catch (error) {
+		const msg = error instanceof Error ? error.message : String(error);
 		return {
 			ok: false,
 			latencyMs: Math.max(1, Date.now() - startedAt),
 			endpoint,
 			envKeySource,
-			message: error instanceof Error ? error.message : String(error),
+			message: redactKey(msg, apiKey),
 		};
 	} finally {
 		clearTimeout(timer);
 	}
 }
 
+function extractGeminiTranscriptText(payload: unknown): string {
+	if (!payload || typeof payload !== "object") return "";
+	const steps = (payload as { steps?: unknown }).steps;
+	if (!Array.isArray(steps)) return "";
+	const parts: string[] = [];
+	for (const rawStep of steps) {
+		if (!rawStep || typeof rawStep !== "object") continue;
+		const step = rawStep as Record<string, unknown>;
+		const nested = step.step && typeof step.step === "object" ? (step.step as Record<string, unknown>) : null;
+		const stepType = typeof step.type === "string" ? step.type : typeof nested?.type === "string" ? nested.type : "";
+		if (stepType !== "model_output") continue;
+		const content = step.content;
+		if (!Array.isArray(content)) continue;
+		for (const rawItem of content) {
+			if (!rawItem || typeof rawItem !== "object") continue;
+			const item = rawItem as Record<string, unknown>;
+			if (item.type === "text" && typeof item.text === "string" && item.text.length > 0) {
+				parts.push(item.text);
+			}
+		}
+	}
+	return parts.join(" ").trim();
+}
+
+async function transcribeGeminiCloudAudio(audio: Float32Array, config: CloudSttConfig): Promise<string> {
+	const endpoint = resolveCloudSttEndpoint(config.baseUrl, config.model);
+	const apiKey = resolveCloudSttApiKey(config.apiKey, config.baseUrl, config.model);
+	if (!apiKey) {
+		throw new Error("Gemini STT API key is not configured (set stt.cloudApiKey, GEMINI_API_KEY, or GOOGLE_API_KEY)");
+	}
+
+	const model = (config.model ?? "").trim() || DEFAULT_GEMINI_STT_MODEL;
+	const wav = encodeMonoWav16(audio, 16_000);
+	const b64 = Buffer.from(wav).toString("base64");
+	const lang = (config.language ?? "").trim();
+	const bcp47 = normalizeGeminiBcp47Language(lang);
+	const vocab = config.customVocabulary
+		? [...new Set(config.customVocabulary.map(t => t.trim()).filter(Boolean))].slice(0, MAX_GEMINI_CUSTOM_VOCABULARY)
+		: buildCloudSttVocabulary(config.prompt);
+
+	const transcriptionConfig: Record<string, unknown> = {
+		mode: config.mode ?? "smart",
+	};
+	if (vocab.length > 0) transcriptionConfig.custom_vocabulary = vocab;
+	if (bcp47) transcriptionConfig.language_codes = [bcp47];
+
+	const controller = new AbortController();
+	const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+	const timer = setTimeout(() => controller.abort(new Error(`Gemini STT timed out after ${timeoutMs}ms`)), timeoutMs);
+	const onExternalAbort = (): void => controller.abort(config.signal?.reason);
+	if (config.signal) {
+		if (config.signal.aborted) controller.abort(config.signal.reason);
+		else config.signal.addEventListener("abort", onExternalAbort, { once: true });
+	}
+
+	try {
+		const fetchFn = config.fetchImpl ?? fetch;
+		const response = await fetchFn(endpoint, {
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+				"x-goog-api-key": apiKey,
+				"Api-Revision": GEMINI_INTERACTIONS_API_REVISION,
+			},
+			body: JSON.stringify({
+				model,
+				input: [{ type: "audio", data: b64, mime_type: "audio/wav" }],
+				generation_config: { transcription_config: transcriptionConfig },
+			}),
+			signal: controller.signal,
+		});
+		if (!response.ok) {
+			const detail = redactKey(await response.text().catch(() => ""), apiKey);
+			throw new Error(`Gemini STT HTTP ${response.status}${detail ? `: ${detail.slice(0, 200)}` : ""}`);
+		}
+		const payload = await response.json().catch(() => null);
+		const rawText = extractGeminiTranscriptText(payload);
+		return normalizeChineseScript(rawText, lang || undefined);
+	} finally {
+		clearTimeout(timer);
+		config.signal?.removeEventListener("abort", onExternalAbort);
+	}
+}
+
 export async function transcribeCloudAudio(audio: Float32Array, config: CloudSttConfig = {}): Promise<string> {
 	if (audio.length === 0) return "";
-	const endpoint = resolveCloudSttEndpoint(config.baseUrl);
-	const apiKey = resolveCloudSttApiKey(config.apiKey, endpoint);
+	if (isGeminiSttTarget(config.baseUrl, config.model)) {
+		return transcribeGeminiCloudAudio(audio, config);
+	}
+	const endpoint = resolveCloudSttEndpoint(config.baseUrl, config.model);
+	const apiKey = resolveCloudSttApiKey(config.apiKey, config.baseUrl, config.model);
 	if (!apiKey) {
 		throw new Error("Cloud STT API key is not configured (set stt.cloudApiKey or OPENAI_API_KEY)");
 	}

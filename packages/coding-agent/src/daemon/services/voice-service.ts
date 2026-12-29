@@ -59,6 +59,7 @@ export class VoiceService implements DaemonService {
 			apiKey?: string;
 			cloudModel?: string;
 			prompt?: string;
+			customVocabulary?: string[];
 			fallbackLocal: boolean;
 		}
 	>();
@@ -155,21 +156,22 @@ export class VoiceService implements DaemonService {
 		let cloudApiKey: string | undefined;
 		let cloudModel: string | undefined;
 		let cloudPrompt: string | undefined;
+		let cloudVocabulary: string[] | undefined;
 		let cloudFallbackLocal = true;
 		try {
 			const { settings: appSettings } = await import("../../config/settings");
 			const rawVad = Number(appSettings.get("stt.vadEndMs"));
 			if (Number.isFinite(rawVad) && rawVad > 0) configuredVadEndMs = rawVad;
 			if (appSettings.get("stt.provider") === "cloud") {
-				const { buildCloudSttPrompt } = await import("../../stt/cloud-stt");
+				const { buildCloudSttPrompt, buildCloudSttVocabulary } = await import("../../stt/cloud-stt");
+				const rawPrompt = appSettings.get("stt.cloudPrompt") as string | undefined;
+				const rawReplacements = appSettings.get("stt.wordReplacements") as string | undefined;
 				useCloud = true;
 				cloudBaseUrl = appSettings.get("stt.cloudBaseUrl") as string | undefined;
 				cloudApiKey = appSettings.get("stt.cloudApiKey") as string | undefined;
 				cloudModel = appSettings.get("stt.cloudModel") as string | undefined;
-				cloudPrompt = buildCloudSttPrompt(
-					appSettings.get("stt.cloudPrompt") as string | undefined,
-					appSettings.get("stt.wordReplacements") as string | undefined,
-				);
+				cloudPrompt = buildCloudSttPrompt(rawPrompt, rawReplacements);
+				cloudVocabulary = buildCloudSttVocabulary(rawPrompt, rawReplacements);
 				cloudFallbackLocal = appSettings.get("stt.cloudFallbackLocal") !== false;
 			}
 		} catch {
@@ -187,6 +189,7 @@ export class VoiceService implements DaemonService {
 				apiKey: cloudApiKey,
 				cloudModel,
 				prompt: cloudPrompt,
+				customVocabulary: cloudVocabulary,
 				fallbackLocal: cloudFallbackLocal,
 			});
 			return { sessionId };
@@ -275,6 +278,7 @@ export class VoiceService implements DaemonService {
 					model: cloud.cloudModel,
 					language: cloud.language,
 					prompt: cloud.prompt,
+					customVocabulary: cloud.customVocabulary,
 				});
 			} catch (error) {
 				if (!cloud.fallbackLocal) throw error;

@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
 	buildCloudSttPrompt,
+	buildCloudSttVocabulary,
 	detectCloudSttEnvKey,
 	encodeMonoWav16,
+	GEMINI_INTERACTIONS_API_REVISION,
+	isGeminiSttTarget,
 	resolveCloudSttEndpoint,
 	testCloudSttConnection,
 	transcribeCloudAudio,
@@ -105,6 +108,162 @@ describe("cloud STT helpers", () => {
 
 		const envSource = detectCloudSttEnvKey("https://api.openai.com/v1");
 		expect(envSource === null || typeof envSource === "string").toBe(true);
+	});
+});
+
+describe("Gemini Transcribe 1 cloud STT", () => {
+	test("detects Gemini targets, normalizes endpoint, and isolates env key lookup", () => {
+		const origGemini = process.env.GEMINI_API_KEY;
+		const origGoogle = process.env.GOOGLE_API_KEY;
+		const origOpenAi = process.env.OPENAI_API_KEY;
+		try {
+			delete process.env.GEMINI_API_KEY;
+			delete process.env.GOOGLE_API_KEY;
+			process.env.OPENAI_API_KEY = "sk-openai-should-not-match";
+
+			expect(isGeminiSttTarget("https://generativelanguage.googleapis.com/v1beta", undefined)).toBe(true);
+			expect(isGeminiSttTarget(undefined, "gemini-transcribe-1")).toBe(true);
+			expect(isGeminiSttTarget("https://api.openai.com/v1", "gpt-4o-mini-transcribe")).toBe(false);
+
+			expect(resolveCloudSttEndpoint("https://generativelanguage.googleapis.com", "gemini-transcribe-1")).toBe(
+				"https://generativelanguage.googleapis.com/v1beta/interactions",
+			);
+			expect(
+				resolveCloudSttEndpoint("https://generativelanguage.googleapis.com/v1beta/", "gemini-transcribe-1"),
+			).toBe("https://generativelanguage.googleapis.com/v1beta/interactions");
+			expect(
+				detectCloudSttEnvKey("https://generativelanguage.googleapis.com/v1beta", "gemini-transcribe-1"),
+			).toBeNull();
+
+			process.env.GEMINI_API_KEY = "AIzaTestKeyForDetection1234567890";
+			expect(detectCloudSttEnvKey("https://generativelanguage.googleapis.com/v1beta", "gemini-transcribe-1")).toBe(
+				"GEMINI_API_KEY",
+			);
+		} finally {
+			if (origGemini === undefined) delete process.env.GEMINI_API_KEY;
+			else process.env.GEMINI_API_KEY = origGemini;
+			if (origGoogle === undefined) delete process.env.GOOGLE_API_KEY;
+			else process.env.GOOGLE_API_KEY = origGoogle;
+			if (origOpenAi === undefined) delete process.env.OPENAI_API_KEY;
+			else process.env.OPENAI_API_KEY = origOpenAi;
+		}
+	});
+
+	test("buildCloudSttVocabulary deduplicates prompt + replacement targets and respects the 1000-term cap", () => {
+		const vocab = buildCloudSttVocabulary(
+			"MusePi, Gemini，Cordis；Bun\nMusePi",
+			"# comment\n缪斯派 => MusePi\n扣子 -> Cordis\n双子星 → Gemini Transcribe\n",
+		);
+		expect(vocab).toEqual(["MusePi", "Gemini", "Cordis", "Bun", "Gemini Transcribe"]);
+
+		const many = Array.from({ length: 1050 }, (_, i) => `term-${i}`).join("\n");
+		expect(buildCloudSttVocabulary(many)).toHaveLength(1000);
+	});
+
+	test("transcribeCloudAudio calls /v1beta/interactions with header auth, custom_vocabulary, and handles smart empty output", async () => {
+		let capturedUrl = "";
+		let capturedHeaders: Headers | null = null;
+		let capturedBody: Record<string, unknown> = {};
+		const apiKey = "AIzaSyGeminiSttSecretKey1234567890abcd";
+
+		const okFetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+			capturedUrl = String(input);
+			capturedHeaders = new Headers(init?.headers);
+			capturedBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+			return new Response(
+				JSON.stringify({
+					steps: [
+						{
+							type: "model_output",
+							content: [
+								{ type: "text", text: "你好" },
+								{ type: "text", text: "MusePi" },
+							],
+						},
+					],
+				}),
+				{ status: 200, headers: { "content-type": "application/json" } },
+			);
+		}) as unknown as typeof fetch;
+
+		const text = await transcribeCloudAudio(new Float32Array(1600).fill(0.1), {
+			baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+			apiKey,
+			model: "gemini-transcribe-1",
+			language: "zh",
+			customVocabulary: ["MusePi", "Cordis", "MusePi"],
+			fetchImpl: okFetch,
+		});
+
+		expect(capturedUrl).toBe("https://generativelanguage.googleapis.com/v1beta/interactions");
+		expect(capturedUrl).not.toContain("key=");
+		expect(capturedHeaders!.get("x-goog-api-key")).toBe(apiKey);
+		expect(capturedHeaders!.get("Api-Revision")).toBe(GEMINI_INTERACTIONS_API_REVISION);
+		expect(capturedBody.model).toBe("gemini-transcribe-1");
+		expect(capturedBody.generation_config).toEqual({
+			transcription_config: {
+				mode: "smart",
+				custom_vocabulary: ["MusePi", "Cordis"],
+				language_codes: ["zh-CN"],
+			},
+		});
+		const inputPart = (capturedBody.input as Array<Record<string, unknown>>)[0];
+		expect(inputPart?.type).toBe("audio");
+		expect(inputPart?.mime_type).toBe("audio/wav");
+		expect(typeof inputPart?.data).toBe("string");
+		expect(text).toBe("你好 MusePi");
+
+		// Smart voice editing may clear all output text.
+		const emptySmart = await transcribeCloudAudio(new Float32Array(800).fill(0.1), {
+			baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+			apiKey,
+			model: "gemini-transcribe-1",
+			fetchImpl: (async () =>
+				new Response(JSON.stringify({ steps: [{ type: "model_output", content: [] }] }), {
+					status: 200,
+					headers: { "content-type": "application/json" },
+				})) as unknown as typeof fetch,
+		});
+		expect(emptySmart).toBe("");
+
+		// Error responses redact the API key.
+		await expect(
+			transcribeCloudAudio(new Float32Array(800).fill(0.1), {
+				baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+				apiKey,
+				model: "gemini-transcribe-1",
+				fetchImpl: (async () => new Response(`bad key ${apiKey}`, { status: 401 })) as unknown as typeof fetch,
+			}),
+		).rejects.toThrow("Gemini STT HTTP 401: bad key [REDACTED]");
+	});
+
+	test("testCloudSttConnection probes Gemini model metadata with x-goog-api-key", async () => {
+		let capturedUrl = "";
+		let capturedKey = "";
+		const okFetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+			capturedUrl = String(input);
+			capturedKey = new Headers(init?.headers).get("x-goog-api-key") ?? "";
+			return new Response(JSON.stringify({ name: "models/gemini-transcribe-1" }), { status: 200 });
+		}) as unknown as typeof fetch;
+
+		const okRes = await testCloudSttConnection({
+			baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+			apiKey: "AIzaValidGeminiKey1234567890",
+			model: "gemini-transcribe-1",
+			fetchImpl: okFetch,
+		});
+		expect(okRes.ok).toBe(true);
+		expect(capturedUrl).toBe("https://generativelanguage.googleapis.com/v1beta/models/gemini-transcribe-1");
+		expect(capturedKey).toBe("AIzaValidGeminiKey1234567890");
+
+		const failRes = await testCloudSttConnection({
+			baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+			apiKey: "AIzaBadGeminiKey1234567890",
+			model: "gemini-transcribe-1",
+			fetchImpl: (async () => new Response("Unauthorized", { status: 401 })) as unknown as typeof fetch,
+		});
+		expect(failRes.ok).toBe(false);
+		expect(failRes.message).toContain("401");
 	});
 });
 

@@ -17,7 +17,7 @@ import { FeedbackActionButton } from "../../components/FeedbackActionButton";
 import { PresetCombobox, type PresetOption } from "../../components/PresetCombobox";
 
 type SttProviderMode = "local" | "cloud";
-type CloudPresetId = "openai" | "groq" | "siliconflow" | "custom";
+type CloudPresetId = "openai" | "groq" | "siliconflow" | "gemini" | "custom";
 
 interface CloudProviderPreset {
 	id: Exclude<CloudPresetId, "custom">;
@@ -57,6 +57,16 @@ const CLOUD_PROVIDER_PRESETS: readonly CloudProviderPreset[] = [
 		models: [
 			{ value: "FunAudioLLM/SenseVoiceSmall", label: "SenseVoiceSmall", badge: "中文推荐" },
 			{ value: "TeleAI/TeleSpeechASR", label: "TeleSpeechASR" },
+		],
+	},
+	{
+		id: "gemini",
+		label: "Gemini",
+		baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+		defaultModel: "gemini-transcribe-1",
+		models: [
+			{ value: "gemini-transcribe-1", label: "gemini-transcribe-1", badge: "93语种 · 免费可用" },
+			{ value: "gemini-3.5-transcribe", label: "gemini-3.5-transcribe" },
 		],
 	},
 ];
@@ -103,16 +113,17 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 	);
 
 	const refreshCloudStatus = useCallback(
-		(urlForCheck?: string): void => {
+		(urlForCheck?: string, modelForCheck?: string): void => {
 			if (!rpc) return;
 			void rpc
 				.request<{ envKeySource?: string | null }>("stt.cloudStatus", {
 					baseUrl: urlForCheck ?? baseUrl,
+					model: modelForCheck ?? model,
 				})
 				.then(res => setEnvKeySource(res?.envKeySource ?? null))
 				.catch(() => setEnvKeySource(null));
 		},
-		[rpc, baseUrl],
+		[rpc, baseUrl, model],
 	);
 
 	useEffect(() => {
@@ -146,7 +157,7 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 				setPrompt(nextPrompt);
 				setFallbackLocal(nextFallback);
 				onStateChange?.({ provider: nextProvider, fallbackLocal: nextFallback });
-				if (nextProvider === "cloud") refreshCloudStatus(nextUrl);
+				if (nextProvider === "cloud") refreshCloudStatus(nextUrl, nextModel);
 			})
 			.catch(() => {});
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -172,11 +183,13 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 		if (!preset) return;
 		setBaseUrl(preset.baseUrl);
 		commit("stt.cloudBaseUrl", preset.baseUrl);
+		let nextModel = model;
 		if (!model.trim() || ALL_PRESET_MODELS.has(model.trim())) {
-			setModel(preset.defaultModel);
-			commit("stt.cloudModel", preset.defaultModel);
+			nextModel = preset.defaultModel;
+			setModel(nextModel);
+			commit("stt.cloudModel", nextModel);
 		}
-		refreshCloudStatus(preset.baseUrl);
+		refreshCloudStatus(preset.baseUrl, nextModel);
 	};
 
 	const handleTestConnection = useCallback(async () => {
@@ -246,6 +259,7 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 									{ value: "openai", label: "OpenAI" },
 									{ value: "groq", label: "Groq" },
 									{ value: "siliconflow", label: "SiliconFlow" },
+									{ value: "gemini", label: "Gemini" },
 									{ value: "custom", label: "自定义" },
 								]}
 							/>
