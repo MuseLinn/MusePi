@@ -72,6 +72,7 @@ export class TerminalService implements DaemonService {
 		"terminal.input": "input",
 		"terminal.list": "list",
 		"terminal.open": "open",
+		"terminal.read": "read",
 		"terminal.resize": "resize",
 	} as const;
 
@@ -223,6 +224,40 @@ export class TerminalService implements DaemonService {
 	async list(params: { sessionId?: string }): Promise<{ terminals: ReturnType<SessionTerminals["list"]> }> {
 		const core = await this.#core();
 		return { terminals: core.list(params?.sessionId) };
+	}
+
+	/** RPC terminal.read：读取终端当前状态与最近原始输出尾部（供无推流轮询或 Collab 端读取快照）。 */
+	async read(params: { id?: string; maxChars?: number }): Promise<{
+		id: string;
+		data: string;
+		state: "running" | "exited";
+		control: "agent" | "user";
+		origin: "agent" | "user";
+		agentReleased: boolean;
+		title: string;
+		exitCode?: number;
+		sessionId?: string;
+	}> {
+		const core = await this.#core();
+		const id = params?.id ?? "";
+		const info = core.get(id);
+		if (!info) throw new Error(`Unknown terminal: ${id}`);
+		const rawLimit =
+			typeof params?.maxChars === "number" && Number.isFinite(params.maxChars) ? params.maxChars : 65_536;
+		const maxChars = Math.max(1, Math.min(Math.floor(rawLimit), 262_144));
+		const tail = core.rawTail(id);
+		const data = tail.length > maxChars ? tail.slice(tail.length - maxChars) : tail;
+		return {
+			id: info.id,
+			data,
+			state: info.state,
+			control: info.control,
+			origin: info.origin,
+			agentReleased: info.agentReleased,
+			title: info.title,
+			...(info.exitCode !== undefined ? { exitCode: info.exitCode } : {}),
+			...(info.sessionId !== undefined ? { sessionId: info.sessionId } : {}),
+		};
 	}
 
 	/** RPC terminal.handBack：三态交还（returned | needs-confirmation | unavailable）。 */

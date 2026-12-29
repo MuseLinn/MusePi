@@ -240,7 +240,9 @@ export interface CollabWorkspaceContext {
 	/** Resolve a pending computer or browser handoff on the focused session. */
 	resolveHandoff?(requestId: string, decision: "done" | "decline"): boolean;
 	/** Forward an explicitly whitelisted RPC to the daemon host. */
-	invokeRpc?(method: string, params: Record<string, unknown>): Promise<unknown>;
+	invokeRpc?(method: string, params: Record<string, unknown>, fromPeer?: number): Promise<unknown>;
+	/** Clean up per-peer daemon subscriptions (e.g. attached terminals) on disconnect. */
+	onPeerDisconnected?(peerId: number): void;
 }
 
 export type CollabHostMode = "session" | "workspace";
@@ -542,6 +544,12 @@ export class CollabHost {
 		return false;
 	}
 
+	/** Send one directed frame to an active admitted peer (used for forwarded terminal events). */
+	sendFrameToPeer(peerId: number, frame: CollabFrame): void {
+		if (this.#stopped || !this.#peers.has(peerId) || this.#revokedPeers.has(peerId)) return;
+		this.#socket?.send(frame, peerId);
+	}
+
 	#sendWritablePeers(frame: CollabFrame): void {
 		const socket = this.#socket;
 		if (!socket) return;
@@ -678,6 +686,9 @@ export class CollabHost {
 		for (const pending of this.#pendingUi.values()) pending.settle({ kind: "unavailable" });
 		this.#pendingUi.clear();
 		this.deviceDirectory.unbindAll();
+		for (const peerId of this.#peers.keys()) {
+			this.#ctx.workspace?.onPeerDisconnected?.(peerId);
+		}
 		this.#revokedPeers.clear();
 		this.#peers.clear();
 		this.#socket?.close();
@@ -1268,6 +1279,7 @@ export class CollabHost {
 		this.#peers.delete(peer);
 		this.#revokedPeers.delete(peer);
 		this.deviceDirectory.unbind(peer);
+		this.#ctx.workspace?.onPeerDisconnected?.(peer);
 		if (name) this.#ctx.session.emitNotice("info", `${name} left the collab session`, "collab");
 		this.#updateStatusSegment();
 		this.#scheduleStateBroadcast();
@@ -1470,6 +1482,7 @@ export class CollabHost {
 		"git.diff": true,
 		"git.branches": true,
 		"terminal.list": true,
+		"terminal.read": true,
 		"mcp.servers.list": true,
 		"workspace.list": true,
 		"index.search": true,
@@ -1563,7 +1576,7 @@ export class CollabHost {
 			return;
 		}
 		try {
-			const data = await this.#rpcDispatch(frame.method, frame.params);
+			const data = await this.#rpcDispatch(frame.method, frame.params, fromPeer);
 			reply(true, data);
 		} catch (err) {
 			logger.warn("collab rpc failed", { method: frame.method, error: String(err) });
@@ -1571,7 +1584,7 @@ export class CollabHost {
 		}
 	}
 
-	async #rpcDispatch(method: string, params: unknown): Promise<unknown> {
+	async #rpcDispatch(method: string, params: unknown, fromPeer?: number): Promise<unknown> {
 		const p = (params ?? {}) as Record<string, unknown>;
 		switch (method) {
 			// Liveness probe. The collab wire has no heartbeat frame, and a phone
@@ -1942,7 +1955,7 @@ export class CollabHost {
 					if (!this.#ctx.workspace?.invokeRpc) {
 						throw new Error(`${method}: workspace mode required`);
 					}
-					return await this.#ctx.workspace.invokeRpc(method, p);
+					return await this.#ctx.workspace.invokeRpc(method, p, fromPeer);
 				}
 				throw new Error(`unknown rpc method "${method}"`);
 			}

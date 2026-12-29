@@ -6550,6 +6550,37 @@ export class DaemonServer {
 				const focusSession = (): CollabSessionLike =>
 					(focus?.agentSession as unknown as CollabSessionLike | undefined) ?? noopCollabSession;
 				const remoteApprovals = createRemoteApprovalProvider(() => focus);
+				const peerConns = new Map<number, DaemonConnection>();
+				const peerTerminals = new Map<number, Set<string>>();
+				let collabHostRef: CollabHost | null = null;
+				const forwardTerminalEnvelope = (peerId: number, message: unknown): void => {
+					if (!message || typeof message !== "object") return;
+					const msg = message as { kind?: unknown; seq?: unknown; payload?: unknown; events?: unknown };
+					if (msg.kind === "batch" && Array.isArray(msg.events)) {
+						for (const item of msg.events) forwardTerminalEnvelope(peerId, item);
+						return;
+					}
+					if (msg.kind === "terminal-output" || msg.kind === "terminal-exit" || msg.kind === "terminal-state") {
+						collabHostRef?.sendFrameToPeer(peerId, {
+							t: "terminal-event",
+							kind: msg.kind,
+							seq: typeof msg.seq === "number" ? msg.seq : 0,
+							payload: msg.payload ?? {},
+						} as unknown as Parameters<CollabHost["sendFrameToPeer"]>[1]);
+					}
+				};
+				const collabConnFor = (fromPeer?: number): DaemonConnection => {
+					if (fromPeer === undefined) return { id: "collab-peer", send: () => {} };
+					let existing = peerConns.get(fromPeer);
+					if (!existing) {
+						existing = {
+							id: `collab-peer:${fromPeer}`,
+							send: message => forwardTerminalEnvelope(fromPeer, message),
+						};
+						peerConns.set(fromPeer, existing);
+					}
+					return existing;
+				};
 				const stubCtx = {
 					collabHost: undefined,
 					get session() {
@@ -6812,7 +6843,7 @@ export class DaemonServer {
 							(focus?.approvals?.resolveComputerHandoff?.(requestId, decision) ||
 								focus?.approvals?.resolveBrowserHandoff?.(requestId, decision)) ??
 							false,
-						invokeRpc: async (method: string, params: Record<string, unknown>) => {
+						invokeRpc: async (method: string, params: Record<string, unknown>, fromPeer?: number) => {
 							const allowed = new Set([
 								"session.branchAt",
 								"session.regenerateAt",
@@ -6854,6 +6885,7 @@ export class DaemonServer {
 								"terminal.open",
 								"terminal.attach",
 								"terminal.detach",
+								"terminal.read",
 								"terminal.input",
 								"terminal.resize",
 								"terminal.close",
@@ -6873,8 +6905,41 @@ export class DaemonServer {
 								throw new Error(`unknown rpc method "${method}"`);
 							}
 							const target = method === "session.reactions.toggle" ? "session.reactionToggle" : method;
-							const collabConn: DaemonConnection = { id: "collab-peer", send: () => {} };
-							return await this.handle(target, params, collabConn);
+							const collabConn = collabConnFor(fromPeer);
+							const result = await this.handle(target, params, collabConn);
+							if (fromPeer !== undefined) {
+								if (method === "terminal.open" || method === "terminal.attach") {
+									const termId =
+										method === "terminal.open" ? (result as { id?: unknown } | undefined)?.id : params.id;
+									if (typeof termId === "string" && termId) {
+										let set = peerTerminals.get(fromPeer);
+										if (!set) {
+											set = new Set();
+											peerTerminals.set(fromPeer, set);
+										}
+										set.add(termId);
+									}
+								} else if (method === "terminal.detach" || method === "terminal.close") {
+									const termId = params.id;
+									if (typeof termId === "string" && termId) {
+										peerTerminals.get(fromPeer)?.delete(termId);
+									}
+								}
+							}
+							return result;
+						},
+						onPeerDisconnected: (peerId: number) => {
+							const conn = peerConns.get(peerId);
+							peerConns.delete(peerId);
+							const termIds = peerTerminals.get(peerId);
+							peerTerminals.delete(peerId);
+							if (conn && termIds) {
+								const terminals = this.#services.get<TerminalService>("terminal");
+								for (const id of termIds) {
+									void terminals?.detach({ id }, conn).catch(() => {});
+								}
+							}
+							if (conn) this.#host.disconnect?.(conn.id);
 						},
 					},
 				};
@@ -6893,6 +6958,7 @@ export class DaemonServer {
 					},
 				});
 				const collabHost = new CollabHost(stubCtx as never, collabMode, remoteApprovals);
+				collabHostRef = collabHost;
 				collabHost.deviceDirectory = await this.#resolveDeviceDirectory();
 				collabHost.onEnded = reason => {
 					if (this.#collab?.host === collabHost) void this.#stopShare(reason);
@@ -7820,6 +7886,11 @@ export class DaemonServer {
 			}
 			case "terminal.list": {
 				return this.#services.get<TerminalService>("terminal").list((params ?? {}) as { sessionId?: string });
+			}
+			case "terminal.read": {
+				return this.#services
+					.get<TerminalService>("terminal")
+					.read((params ?? {}) as { id?: string; maxChars?: number });
 			}
 			case "terminal.handBack": {
 				return this.#services

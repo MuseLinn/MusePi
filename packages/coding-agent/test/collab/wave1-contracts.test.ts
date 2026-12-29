@@ -10,6 +10,7 @@ import { CollabSocket } from "@musepi/pi-coding-agent/collab/relay-client";
 import { RemoteAccessGrantStore } from "@musepi/pi-coding-agent/daemon/access-grants";
 import { BotService } from "@musepi/pi-coding-agent/daemon/services/bot-service";
 import { GroupService } from "@musepi/pi-coding-agent/daemon/services/group-service";
+import { TerminalService } from "@musepi/pi-coding-agent/daemon/services/terminal-service";
 import { isAllowedLanPairOrigin } from "@musepi/pi-coding-agent/daemon/ws-transport";
 import type { InteractiveModeContext } from "@musepi/pi-coding-agent/modes/types";
 import type { ToolApprovalRequest } from "@musepi/pi-wire";
@@ -338,6 +339,104 @@ describe("Wave 1 unified RPC, group routing & approval/ask/handoff contracts", (
 				} finally {
 					await host.stop("done");
 				}
+			});
+		} finally {
+			uninstallInMemoryRelay();
+		}
+	});
+
+	it("supports terminal.read tail slicing, forwards terminal-event frames, and cleans up on disconnect", async () => {
+		const fakeCore = {
+			get: (id: string) =>
+				id === "term-1"
+					? {
+							id: "term-1",
+							sessionId: "sess-1",
+							origin: "user" as const,
+							control: "user" as const,
+							title: "Shell",
+							cwd: "/tmp",
+							cols: 80,
+							rows: 24,
+							state: "running" as const,
+							createdAt: 1,
+							agentReleased: false,
+						}
+					: undefined,
+			rawTail: (id: string) => (id === "term-1" ? "0123456789abcdef" : ""),
+		};
+		const termService = new TerminalService(
+			{ nextSeq: () => 1, emit: () => {}, settings: async () => null },
+			{ sessionTerminals: fakeCore as never },
+		);
+		const snap = await termService.read({ id: "term-1", maxChars: 6 });
+		expect(snap).toEqual({
+			id: "term-1",
+			data: "abcdef",
+			state: "running",
+			control: "user",
+			origin: "user",
+			agentReleased: false,
+			title: "Shell",
+			sessionId: "sess-1",
+		});
+		await expect(termService.read({ id: "missing" })).rejects.toThrow(/Unknown terminal/);
+
+		installInMemoryRelay();
+		try {
+			await withIsolatedRelay(async () => {
+				const cwd = makeTempDir("collab-term-");
+				const seenPeers: Array<number | undefined> = [];
+				const disconnected: number[] = [];
+				const host = new CollabHost(
+					makeCtx(cwd, {
+						listWorkspaceSessions: async () => [],
+						subscribeWorkspace: () => () => {},
+						switchWorkspaceSession: async () => true,
+						invokeRpc: async (method: string, params: Record<string, unknown>, fromPeer?: number) => {
+							seenPeers.push(fromPeer);
+							if (method === "terminal.read") {
+								return await termService.read(params as { id?: string; maxChars?: number });
+							}
+							return { ok: true };
+						},
+						onPeerDisconnected: (peerId: number) => {
+							disconnected.push(peerId);
+						},
+					}),
+				);
+				await host.start("ws://localhost:8787");
+				try {
+					const reader = await joinPeer(host.link, false);
+					expect((await reader.nextFrame()).t).toBe("welcome");
+					const res = await reader.rpc("terminal.read", { id: "term-1", maxChars: 4 });
+					expect(res.ok).toBe(true);
+					expect((res.data as { data?: string }).data).toBe("cdef");
+					expect(seenPeers[0]).toBe(1);
+
+					host.sendFrameToPeer(1, {
+						t: "terminal-event",
+						kind: "terminal-output",
+						seq: 7,
+						payload: { id: "term-1", data: "hi\n" },
+					} as unknown as CollabFrame);
+					const pushed = (await reader.nextFrame()) as unknown as {
+						t: string;
+						kind: string;
+						seq: number;
+						payload: { id: string; data: string };
+					};
+					expect(pushed).toEqual({
+						t: "terminal-event",
+						kind: "terminal-output",
+						seq: 7,
+						payload: { id: "term-1", data: "hi\n" },
+					});
+					reader.socket.close();
+				} finally {
+					await host.stop("done");
+				}
+				expect(disconnected).toContain(1);
 			});
 		} finally {
 			uninstallInMemoryRelay();
