@@ -7,8 +7,18 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import * as path from "node:path";
-import type { PluginStaticFileViewer, PluginStaticInventory } from "@musepi/pi-wire";
+import type {
+	PluginStaticCommandSummary,
+	PluginStaticFileViewer,
+	PluginStaticInventory,
+	PluginStaticMetadata,
+	PluginStaticRuleSummary,
+	PluginStaticSkillSummary,
+} from "@musepi/pi-wire";
+import { estimateTextTokens } from "../../token-budget";
 import type { SlotScanResult } from "./slot-static-scanner";
+
+const MAX_MARKDOWN_READ_BYTES = 256 * 1024;
 
 export interface BuildStaticInventoryInput {
 	readonly pluginPath: string;
@@ -28,6 +38,68 @@ function safeReadJson(filePath: string): Record<string, unknown> | undefined {
 	} catch {
 		return undefined;
 	}
+}
+
+function safeReadMarkdown(filePath: string): string | undefined {
+	try {
+		const st = statSync(filePath);
+		if (!st.isFile() || st.size > MAX_MARKDOWN_READ_BYTES) return undefined;
+		return readFileSync(filePath, "utf8");
+	} catch {
+		return undefined;
+	}
+}
+
+/** Pure, fail-soft YAML frontmatter extractor for SKILL.md / rule / command files. */
+function parseFrontmatterMeta(markdown: string): { name?: string; description?: string; body: string } {
+	const normalized = markdown.replace(/^\uFEFF/, "");
+	const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(normalized);
+	if (!match) return { body: normalized };
+	const rawHeader = match[1] ?? "";
+	const body = normalized.slice(match[0].length);
+	const lines = rawHeader.split(/\r?\n/);
+	let name: string | undefined;
+	let description: string | undefined;
+
+	const unquote = (val: string): string => {
+		const trimmed = val.trim();
+		if (
+			(trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) ||
+			(trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.length >= 2)
+		) {
+			return trimmed.slice(1, -1).replace(/\\"/g, '"').replace(/\\'/g, "'");
+		}
+		return trimmed;
+	};
+
+	for (let i = 0; i < lines.length; i++) {
+		const line = lines[i] ?? "";
+		const kv = /^(name|description)\s*:\s*(.*)$/.exec(line);
+		if (!kv) continue;
+		const key = kv[1];
+		const rest = (kv[2] ?? "").trim();
+		let value: string;
+		if (rest === "|" || rest === ">" || rest === "|-" || rest === ">-" || rest === "|+" || rest === ">+") {
+			const block: string[] = [];
+			while (i + 1 < lines.length) {
+				const next = lines[i + 1] ?? "";
+				if (/^\s+/.test(next) || next.trim() === "") {
+					block.push(next.trim());
+					i++;
+				} else {
+					break;
+				}
+			}
+			const joiner = rest.startsWith(">") ? " " : "\n";
+			value = block.filter(Boolean).join(joiner).trim();
+		} else {
+			value = unquote(rest);
+		}
+		if (!value) continue;
+		if (key === "name" && !name) name = value;
+		if (key === "description" && !description) description = value;
+	}
+	return { ...(name ? { name } : {}), ...(description ? { description } : {}), body };
 }
 
 function listDirSafe(dir: string): string[] {
@@ -55,17 +127,39 @@ function isDir(p: string): boolean {
 	}
 }
 
-function collectSkills(pluginPath: string, manifestJson?: Record<string, unknown>): string[] {
-	const found = new Set<string>();
+function collectSkills(
+	pluginPath: string,
+	manifestJson?: Record<string, unknown>,
+): { names: string[]; details: PluginStaticSkillSummary[] } {
+	const found = new Map<string, PluginStaticSkillSummary>();
+	const addSkill = (name: string, filePath: string): void => {
+		const content = safeReadMarkdown(filePath);
+		const meta = content ? parseFrontmatterMeta(content) : undefined;
+		const description = meta?.description?.trim() || undefined;
+		const indexText = description ? `${name}: ${description}` : name;
+		const indexTokens = estimateTextTokens(indexText);
+		const fullTokens = content ? estimateTextTokens(content) : undefined;
+		const existing = found.get(name);
+		if (!existing || (!existing.description && description)) {
+			found.set(name, {
+				name,
+				...(description ? { description } : {}),
+				filePath,
+				indexTokens,
+				...(fullTokens !== undefined ? { fullTokens } : {}),
+			});
+		}
+	};
 	const scanSkillsDir = (relDir: string) => {
 		const full = path.join(pluginPath, relDir);
 		if (!isDir(full)) return;
 		for (const entry of listDirSafe(full)) {
 			const skillDir = path.join(full, entry);
-			if (isDir(skillDir) && isFile(path.join(skillDir, "SKILL.md"))) {
-				found.add(entry);
+			const nestedSkillMd = path.join(skillDir, "SKILL.md");
+			if (isDir(skillDir) && isFile(nestedSkillMd)) {
+				addSkill(entry, nestedSkillMd);
 			} else if (entry.endsWith(".md") && entry.toLowerCase() === "skill.md") {
-				found.add(path.basename(full));
+				addSkill(path.basename(full), skillDir);
 			}
 		}
 	};
@@ -78,7 +172,8 @@ function collectSkills(pluginPath: string, manifestJson?: Record<string, unknown
 			if (typeof item === "string") scanSkillsDir(item);
 		}
 	}
-	return [...found].sort();
+	const names = [...found.keys()].sort();
+	return { names, details: names.map(name => found.get(name)!) };
 }
 
 function collectMdBasenames(dir: string): string[] {
@@ -87,6 +182,25 @@ function collectMdBasenames(dir: string): string[] {
 		.filter(name => name.endsWith(".md") && isFile(path.join(dir, name)))
 		.map(name => name.slice(0, -3))
 		.sort();
+}
+
+function collectRules(pluginPath: string): { names: string[]; details: PluginStaticRuleSummary[] } {
+	const dir = path.join(pluginPath, "rules");
+	if (!isDir(dir)) return { names: [], details: [] };
+	const names = collectMdBasenames(dir);
+	const details: PluginStaticRuleSummary[] = names.map(name => {
+		const filePath = path.join(dir, `${name}.md`);
+		const content = safeReadMarkdown(filePath);
+		const meta = content ? parseFrontmatterMeta(content) : undefined;
+		const description = meta?.description?.trim() || undefined;
+		const tokens = content ? estimateTextTokens(content) : undefined;
+		return {
+			name,
+			...(description ? { description } : {}),
+			...(tokens !== undefined ? { tokens } : {}),
+		};
+	});
+	return { names, details };
 }
 
 function collectMcpServers(pluginPath: string, pluginJson?: Record<string, unknown>): string[] {
@@ -135,18 +249,94 @@ function collectHooks(pluginPath: string): string[] {
 	return [...found].sort();
 }
 
-function collectCommands(pluginPath: string, pluginJson?: Record<string, unknown>): string[] {
-	const found = new Set<string>(collectMdBasenames(path.join(pluginPath, "commands")));
+function collectCommands(
+	pluginPath: string,
+	pluginJson?: Record<string, unknown>,
+): { names: string[]; details: PluginStaticCommandSummary[] } {
+	const found = new Map<string, PluginStaticCommandSummary>();
+	const cmdDir = path.join(pluginPath, "commands");
+	for (const name of collectMdBasenames(cmdDir)) {
+		const content = safeReadMarkdown(path.join(cmdDir, `${name}.md`));
+		const meta = content ? parseFrontmatterMeta(content) : undefined;
+		const description = meta?.description?.trim() || undefined;
+		found.set(name, { name, ...(description ? { description } : {}) });
+	}
 	const declared = pluginJson?.commands;
 	if (Array.isArray(declared)) {
 		for (const item of declared) {
-			if (typeof item === "string") found.add(item);
-			else if (item && typeof item === "object" && typeof (item as { name?: unknown }).name === "string") {
-				found.add((item as { name: string }).name);
+			if (typeof item === "string" && item.trim()) {
+				const name = item.trim();
+				if (!found.has(name)) found.set(name, { name });
+			} else if (item && typeof item === "object" && typeof (item as { name?: unknown }).name === "string") {
+				const rec = item as { name: string; description?: unknown };
+				const name = rec.name.trim();
+				if (!name) continue;
+				const description =
+					typeof rec.description === "string" && rec.description.trim() ? rec.description.trim() : undefined;
+				const prev = found.get(name);
+				if (!prev || (!prev.description && description)) {
+					found.set(name, { name, ...(description ? { description } : {}) });
+				}
 			}
 		}
 	}
-	return [...found].sort();
+	const names = [...found.keys()].sort();
+	return { names, details: names.map(name => found.get(name)!) };
+}
+
+function normalizeRepoUrl(raw: unknown): string | undefined {
+	let value: string | undefined;
+	if (typeof raw === "string") value = raw.trim();
+	else if (raw && typeof raw === "object" && typeof (raw as { url?: unknown }).url === "string") {
+		value = (raw as { url: string }).url.trim();
+	}
+	if (!value) return undefined;
+	value = value.replace(/^git\+/, "").replace(/\.git$/i, "");
+	if (/^https?:\/\//i.test(value)) return value;
+	return undefined;
+}
+
+function extractAuthor(raw: unknown): string | undefined {
+	if (typeof raw === "string" && raw.trim()) return raw.trim();
+	if (raw && typeof raw === "object" && typeof (raw as { name?: unknown }).name === "string") {
+		const name = (raw as { name: string }).name.trim();
+		if (name) return name;
+	}
+	return undefined;
+}
+
+function collectMetadata(
+	pluginPath: string,
+	pkg?: Record<string, unknown>,
+	pluginJson?: Record<string, unknown>,
+): PluginStaticMetadata | undefined {
+	const author = extractAuthor(pkg?.author) ?? extractAuthor(pluginJson?.author);
+	const licenseRaw = pkg?.license ?? pluginJson?.license;
+	const license = typeof licenseRaw === "string" && licenseRaw.trim() ? licenseRaw.trim() : undefined;
+	const homepageRaw = pkg?.homepage ?? pluginJson?.homepage;
+	const homepage =
+		typeof homepageRaw === "string" && /^https?:\/\//i.test(homepageRaw.trim()) ? homepageRaw.trim() : undefined;
+	const repository = normalizeRepoUrl(pkg?.repository) ?? normalizeRepoUrl(pluginJson?.repository);
+
+	const findFirstFile = (candidates: readonly string[]): string | undefined => {
+		for (const rel of candidates) {
+			const full = path.join(pluginPath, rel);
+			if (isFile(full)) return full;
+		}
+		return undefined;
+	};
+	const readmePath = findFirstFile(["README.md", "readme.md"]);
+	const readmePathZh = findFirstFile(["README.zh-CN.md", "readme.zh-CN.md"]);
+
+	if (!author && !license && !homepage && !repository && !readmePath && !readmePathZh) return undefined;
+	return {
+		...(author ? { author } : {}),
+		...(license ? { license } : {}),
+		...(homepage ? { homepage } : {}),
+		...(repository ? { repository } : {}),
+		...(readmePath ? { readmePath } : {}),
+		...(readmePathZh ? { readmePathZh } : {}),
+	};
 }
 
 function collectAssets(
@@ -259,10 +449,10 @@ export function buildPluginStaticInventory(input: BuildStaticInventoryInput): Pl
 	const claudeJson = safeReadJson(path.join(pluginPath, ".claude-plugin", "plugin.json"));
 	const manifests = detectManifests(pluginPath, packageJson, pluginJson);
 
-	const skills = collectSkills(pluginPath, claudeJson ?? pluginJson);
+	const { names: skills, details: skillDetails } = collectSkills(pluginPath, claudeJson ?? pluginJson);
 	const agents = collectMdBasenames(path.join(pluginPath, "agents"));
-	const rules = collectMdBasenames(path.join(pluginPath, "rules"));
-	const commands = collectCommands(pluginPath, pluginJson);
+	const { names: rules, details: ruleDetails } = collectRules(pluginPath);
+	const { names: commands, details: commandDetails } = collectCommands(pluginPath, pluginJson);
 	const mcpServers = collectMcpServers(pluginPath, pluginJson);
 	const hooks = collectHooks(pluginPath);
 	const extensions = [...new Set(extensionEntries)];
@@ -283,6 +473,7 @@ export function buildPluginStaticInventory(input: BuildStaticInventoryInput): Pl
 	const assets = collectAssets(pluginPath, packageJson, pluginJson);
 	const suggestedPrompts = collectSuggestedPrompts(packageJson, pluginJson);
 	const fileViewers = collectFileViewers(packageJson);
+	const metadata = collectMetadata(pluginPath, packageJson, pluginJson);
 
 	return {
 		manifests,
@@ -313,5 +504,9 @@ export function buildPluginStaticInventory(input: BuildStaticInventoryInput): Pl
 		dynamicSlotCalls: slotScan?.dynamicSlotCalls ?? 0,
 		...(suggestedPrompts.length > 0 ? { suggestedPrompts } : {}),
 		...(fileViewers.length > 0 ? { fileViewers } : {}),
+		...(skillDetails.length > 0 ? { skillDetails } : {}),
+		...(commandDetails.length > 0 ? { commandDetails } : {}),
+		...(ruleDetails.length > 0 ? { ruleDetails } : {}),
+		...(metadata ? { metadata } : {}),
 	};
 }

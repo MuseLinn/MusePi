@@ -5229,55 +5229,157 @@
 	flex-shrink: 0;
 }
 
-/* 表头吸顶：各面板的工具行（搜索/筛选/添加）不随列表滚走。玻璃底 +
- * 背景模糊盖住下方滑过的内容，底部分隔线标明它是粘附层。技能市场的
- * 「全部技能」计数行与筛选 chips 同属表头，一并粘附。 */
+/* 表头吸顶：各面板的工具行（搜索/筛选/添加）不随列表滚走；顶边渐进模糊由
+ * 滚动体外的 ScrollEdgeBlur 统一承接，工具行本身不再叠画第二层模糊或底框。 */
 .gui-skill-market-bar,
 .gui-ext-plugins-toolbar {
 	position: sticky;
 	top: 0;
 	z-index: 6;
-	padding-top: 12px;
-	background: color-mix(in srgb, var(--color-surface) 82%, transparent);
-	backdrop-filter: blur(14px) saturate(1.4);
-	-webkit-backdrop-filter: blur(14px) saturate(1.4);
-	border-bottom: 1px solid color-mix(in srgb, var(--color-text) 7%, transparent);
+	padding-top: 10px;
 }
 
-/* 滚动体 + 遮罩层的外壳：遮罩层必须在滚动体之外，才能采样到滚动内容。 */
+/* 滚动体 + 遮罩层的外壳：遮罩层必须在滚动体之外，才能采样到滚动内容；
+ * isolation 将 z-index: 5（模糊带）与 z-index: 6（工具行）约束在本帧内。 */
 .gui-capability-scroll {
 	position: relative;
 	display: flex;
 	flex: 1;
 	min-height: 0;
+	isolation: isolate;
 }
 
 .gui-capability-body {
-	--cap-body-pad: var(--gui-page-head-bottom);
 	flex: 1;
 	min-height: 0;
 	overflow-y: auto;
-	/* Negative side margins were once used for a full-bleed band; the tool row
-	 * is now an inset glass card. Keep the padding box as the clip so a wide
-	 * child can never turn into a horizontal scrollbar. */
-	overflow-x: hidden;
-	padding: var(--cap-body-pad) var(--gui-page-inset) var(--gui-page-inset);
-}
-
-/* 吸顶行的包含块是 pane（从内容边开始），无法自动盖住滚动体的上缘内边距；
- * 卡片向上探入这段距离，上缘模糊带再按同一变量对齐到卡片下缘。 */
-.gui-capability-body :is(.gui-skill-market-bar, .gui-ext-plugins-toolbar, .mp-grid-toolbar) {
-	top: calc(-1 * var(--cap-body-pad));
+	overflow-x: clip;
+	padding: 0 var(--gui-page-inset) var(--gui-page-inset);
+	scroll-padding-top: calc(var(--cap-toolbar-h, 56px) + 8px);
 }
 
 /* Capability scroll edges use the shared `.gui-edge-blur` primitive
- * (gui-base.css); this page only decides WHERE the top band starts: just below
- * the measured tool row, so content dissolves under the glass card. */
-.gui-capability-scroll {
-	position: relative;
-	display: flex;
-	flex: 1;
-	min-height: 0;
+ * (gui-base.css). The top band tracks the live sticky toolbar height via
+ * `--cap-blur-solid` and clears the parent mask so each self-masked layer
+ * actually samples live scrolling pixels in Chromium 145+ / Electron 45+. */
+.gui-capability-scroll .gui-edge-blur--top {
+	--cap-blur-tail: 44px;
+	--edge-blur-size: calc(var(--cap-blur-solid, 0px) + var(--cap-blur-tail));
+	top: 0;
+	height: var(--edge-blur-size);
+	-webkit-mask-image: none;
+	mask-image: none;
+}
+
+.gui-capability-scroll .gui-edge-blur--top.gui-edge-blur--progressive .gui-edge-blur-layer {
+	inset: 0;
+	height: auto;
+}
+
+.gui-capability-scroll .gui-edge-blur--top.gui-edge-blur--progressive .gui-edge-blur-layer--p1 {
+	backdrop-filter: blur(1px);
+	-webkit-backdrop-filter: blur(1px);
+	-webkit-mask-image: linear-gradient(
+		to bottom,
+		rgb(0 0 0 / 1) 0,
+		rgb(0 0 0 / 1) calc(var(--cap-blur-solid, 0px) + 28px),
+		transparent 100%
+	);
+	mask-image: linear-gradient(
+		to bottom,
+		rgb(0 0 0 / 1) 0,
+		rgb(0 0 0 / 1) calc(var(--cap-blur-solid, 0px) + 28px),
+		transparent 100%
+	);
+}
+
+.gui-capability-scroll .gui-edge-blur--top.gui-edge-blur--progressive .gui-edge-blur-layer--p2 {
+	backdrop-filter: blur(2.5px);
+	-webkit-backdrop-filter: blur(2.5px);
+	-webkit-mask-image: linear-gradient(
+		to bottom,
+		rgb(0 0 0 / 1) 0,
+		rgb(0 0 0 / 1) calc(var(--cap-blur-solid, 0px) + 16px),
+		transparent calc(var(--cap-blur-solid, 0px) + 36px)
+	);
+	mask-image: linear-gradient(
+		to bottom,
+		rgb(0 0 0 / 1) 0,
+		rgb(0 0 0 / 1) calc(var(--cap-blur-solid, 0px) + 16px),
+		transparent calc(var(--cap-blur-solid, 0px) + 36px)
+	);
+}
+
+.gui-capability-scroll .gui-edge-blur--top.gui-edge-blur--progressive .gui-edge-blur-layer--p3 {
+	backdrop-filter: blur(5px);
+	-webkit-backdrop-filter: blur(5px);
+	-webkit-mask-image: linear-gradient(
+		to bottom,
+		rgb(0 0 0 / 1) 0,
+		rgb(0 0 0 / 1) calc(var(--cap-blur-solid, 0px) + 6px),
+		transparent calc(var(--cap-blur-solid, 0px) + 26px)
+	);
+	mask-image: linear-gradient(
+		to bottom,
+		rgb(0 0 0 / 1) 0,
+		rgb(0 0 0 / 1) calc(var(--cap-blur-solid, 0px) + 6px),
+		transparent calc(var(--cap-blur-solid, 0px) + 26px)
+	);
+}
+
+.gui-capability-scroll .gui-edge-blur--top.gui-edge-blur--progressive .gui-edge-blur-layer--p4 {
+	backdrop-filter: blur(9px);
+	-webkit-backdrop-filter: blur(9px);
+	-webkit-mask-image: linear-gradient(
+		to bottom,
+		rgb(0 0 0 / 1) 0,
+		rgb(0 0 0 / 1) max(0px, calc(var(--cap-blur-solid, 0px) - 2px)),
+		transparent calc(var(--cap-blur-solid, 0px) + 16px)
+	);
+	mask-image: linear-gradient(
+		to bottom,
+		rgb(0 0 0 / 1) 0,
+		rgb(0 0 0 / 1) max(0px, calc(var(--cap-blur-solid, 0px) - 2px)),
+		transparent calc(var(--cap-blur-solid, 0px) + 16px)
+	);
+}
+
+.gui-capability-scroll .gui-edge-blur--top.gui-edge-blur--progressive .gui-edge-blur-layer--p5 {
+	backdrop-filter: blur(14px);
+	-webkit-backdrop-filter: blur(14px);
+	-webkit-mask-image: linear-gradient(
+		to bottom,
+		rgb(0 0 0 / 1) 0,
+		rgb(0 0 0 / 1) max(0px, calc(var(--cap-blur-solid, 0px) - 10px)),
+		transparent calc(var(--cap-blur-solid, 0px) + 6px)
+	);
+	mask-image: linear-gradient(
+		to bottom,
+		rgb(0 0 0 / 1) 0,
+		rgb(0 0 0 / 1) max(0px, calc(var(--cap-blur-solid, 0px) - 10px)),
+		transparent calc(var(--cap-blur-solid, 0px) + 6px)
+	);
+}
+
+body.gui-resizing .gui-capability-scroll .gui-edge-blur-layer,
+body.gui-window-resizing .gui-capability-scroll .gui-edge-blur-layer {
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
+}
+
+.gui-capability-scroll .gui-edge-blur--top .gui-edge-blur-tint {
+	background-image: linear-gradient(
+		to bottom,
+		color-mix(in oklab, var(--glass-card-bg) 90%, transparent) 0,
+		color-mix(in oklab, var(--glass-card-bg) 72%, transparent) max(0px, calc(var(--cap-blur-solid, 0px) - 4px)),
+		color-mix(in oklab, var(--glass-card-bg) 34%, transparent) calc(var(--cap-blur-solid, 0px) + 14px),
+		color-mix(in oklab, var(--glass-card-bg) 8%, transparent) calc(var(--cap-blur-solid, 0px) + 30px),
+		transparent 100%
+	);
+}
+
+.gui-capability-scroll[data-edge-start] .gui-edge-blur--top {
+	display: block;
 }
 
 .gui-capability-scroll[data-edge-end] .gui-edge-blur--end {
@@ -5329,7 +5431,7 @@
  * fill, hairline, corners and shadow belong to the list, not to the row. */
 .gui-capability-page :is(.gui-skill-market-bar, .gui-ext-plugins-toolbar, .mp-grid-toolbar) {
 	position: sticky;
-	top: calc(-1 * var(--cap-body-pad, 0px));
+	top: 0;
 	z-index: 6;
 	display: flex;
 	align-items: center;
@@ -5337,26 +5439,16 @@
 	gap: 8px;
 	flex-wrap: wrap;
 	padding: 10px 0 12px;
-	/* No bar surface of its own: the tool row floats over the list and lets
-	 * its backdrop blur the rows passing underneath. An opaque strip (or the
-	 * older bordered glass card) read as a separate slab glued to the top. */
+	/* Layout only: the progressive-blur edge band sits outside the scroller
+	 * (`.gui-edge-blur--top`) so scrolling rows dissolve smoothly beneath the
+	 * controls with zero hard rectangle or height shift. */
 	background: transparent;
 	background-image: none;
-	backdrop-filter: blur(18px) saturate(1.15);
-	-webkit-backdrop-filter: blur(18px) saturate(1.15);
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
 	border: 0;
 	border-radius: 0;
 	box-shadow: none;
-}
-
-/* The specular rim (`::after` of the glass card) is the card's own edge: a
- * 1.5px white 135° gradient masked to the border box. With the fill, border
- * and corners above already removed it survived alone as a stray rectangle
- * fading out across the row (bright at the left edge, gone by two thirds).
- * The warp/blur layer stays; only the frame goes. */
-.gui-capability-page
-	:is(.gui-skill-market-bar, .gui-ext-plugins-toolbar, .mp-grid-toolbar).gui-liquid-glass::after {
-	content: none;
 }
 
 /* The marketplace grid owned its own scroll; the page body is the single
@@ -5365,6 +5457,14 @@
 	overflow: visible;
 	padding: 0;
 	gap: 14px;
+}
+
+.gui-capability-page .mp-collections {
+	margin-top: 10px;
+}
+
+.gui-capability-page .gui-ext-empty-state {
+	margin-top: 12px;
 }
 
 /* The tool-row search keeps the shared `.gui-search` surface and only states

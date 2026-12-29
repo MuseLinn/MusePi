@@ -329,7 +329,7 @@ export function PluginInstallDialog({
 			open={open}
 			onClose={onClose}
 			label={t("settings.pluginInstallTitle")}
-			className="gui-plugin-dialog"
+			className="gui-plugin-dialog gui-plugin-install-dialog"
 			morphKey={`${view ? "view" : "form"}:${lines.length > 0 ? "out" : ""}:${error ? "err" : ""}:${apply ? "apply" : ""}`}
 		>
 			<div className="gui-dialog-head">

@@ -469,7 +469,7 @@ export function SkillMarketView({ rpc, onInstalled }: { rpc: RpcClient | null; o
 	return (
 		<div className="gui-skill-market">
 			{/* 工具行 (设计稿 01):搜索 → 全部来源下拉 → 热门优先下拉 → + 添加技能 */}
-			<div className="gui-skill-market-bar gui-liquid-glass">
+			<div className="gui-skill-market-bar">
 				<SearchField
 					className="gui-skill-market-search"
 					value={keyword}

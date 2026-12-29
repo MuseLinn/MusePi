@@ -4219,50 +4219,104 @@
 	font-weight: inherit;
 }
 
-/* ── 插件详情液态玻璃弹层（dsh 插件详情页 parity）+ 「包含的组件」段 +
- *  设置 · 插件分区卡片网格。弹层与卡片复用 gui-ext-detail-* 段式样式。 ── */
-.gui-plugin-dialog {
+/* ── 插件详情液态玻璃弹层（继承 .gui-dialog 的 L3 玻璃材质，editorial 宽度与
+ *  HeightMorph + SlidingIndicator + ScrollEdgeBlur 动效链） ── */
+.gui-dialog.gui-plugin-dialog {
 	display: flex;
 	flex-direction: column;
-	width: min(560px, 92vw);
+	width: min(720px, 92vw);
 	height: auto;
-	max-height: 84vh;
-	border-radius: var(--radius-2xl);
-	border: 1px solid var(--border);
-	background: var(--color-surface);
-	box-shadow:
-		inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
-		0 20px 60px rgba(0, 0, 0, 0.5);
+	max-height: min(86vh, 800px);
 	overflow: hidden;
 }
+.gui-dialog.gui-plugin-dialog.gui-plugin-install-dialog {
+	width: min(560px, 92vw);
+}
+.gui-dialog.gui-plugin-dialog > .gui-dialog-morph {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	min-height: 0;
+	max-height: min(86vh, 800px);
+	overflow: hidden;
+}
+.gui-plugin-dialog-head {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 14px 16px 12px 20px;
+	border-bottom: 1px solid var(--border);
+	flex-shrink: 0;
+}
+.gui-plugin-dialog-titlewrap {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+	flex: 1 1 auto;
+}
+.gui-plugin-dialog-title {
+	font-size: 16px;
+	font-weight: 650;
+	line-height: 1.25;
+	color: var(--color-text);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.gui-plugin-dialog-badges {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 5px;
+}
+.gui-plugin-dialog-morph {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	min-height: 0;
+}
 .gui-plugin-dialog-body {
-	padding: 12px 16px 16px;
+	flex: 1 1 auto;
+	min-height: 0;
+	max-height: calc(min(86vh, 800px) - 124px);
+	padding: 16px 20px 20px;
 	overflow-y: auto;
+	overflow-x: clip;
 	overscroll-behavior: contain;
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
-	min-height: 0;
-	overflow-x: clip;
+	gap: 16px;
+}
+/* Direct sections keep their natural height so the dialog body actually
+ * scrolls instead of flexing tall blocks down to fit the viewport. */
+.gui-plugin-dialog-body > * {
+	flex-shrink: 0;
 }
 .gui-plugin-tabs {
+	position: relative;
 	display: flex;
 	align-items: center;
 	gap: 4px;
-	padding: 6px 16px;
+	padding: 8px 20px;
 	border-bottom: 1px solid var(--border);
 	overflow: auto clip;
 	flex-shrink: 0;
 	scrollbar-width: none;
+	--gui-si-radius: var(--radius-full);
+	--gui-si-bg: color-mix(in oklab, var(--color-text) 10%, var(--color-surface-raised));
+	--gui-si-shadow: inset 0 0 0 1px var(--border);
 }
 .gui-plugin-tabs::-webkit-scrollbar {
 	display: none;
 }
 .gui-plugin-tab {
+	position: relative;
+	z-index: 1;
 	display: inline-flex;
 	align-items: center;
 	gap: 5px;
-	padding: 4px 10px;
+	padding: 5px 11px;
 	border: 1px solid transparent;
 	border-radius: var(--radius-full);
 	background: transparent;
@@ -4272,9 +4326,9 @@
 	white-space: nowrap;
 	flex-shrink: 0;
 	cursor: pointer;
-	transition: color 140ms, background-color 140ms, border-color 140ms;
+	transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
 }
-.gui-plugin-tab:hover {
+.gui-plugin-tab:hover:not(.gui-plugin-tab--active) {
 	color: var(--color-text);
 	background: color-mix(in oklab, var(--color-text) 5%, transparent);
 }
@@ -4285,8 +4339,6 @@
 }
 .gui-plugin-tab--active {
 	color: var(--color-text);
-	border-color: var(--border);
-	background: color-mix(in oklab, var(--color-text) 10%, var(--color-surface-raised));
 }
 .gui-plugin-tab-count {
 	padding: 0 5px;
@@ -4296,7 +4348,497 @@
 	font-size: 10.5px;
 	font-variant-numeric: tabular-nums;
 }
-.gui-plugin-tab--active .gui-plugin-tab-count { color: var(--color-text-muted); }
+.gui-plugin-tab--active .gui-plugin-tab-count {
+	color: var(--color-text-muted);
+}
+
+/* ── Editorial overview & rich capability sections ── */
+.gui-plugin-hero-lead {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+.gui-plugin-hero-desc {
+	margin: 0;
+	font-size: 13px;
+	line-height: 1.6;
+	color: var(--color-text-muted);
+}
+.gui-plugin-update-card {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding: 10px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-text) 3%, transparent);
+}
+.gui-plugin-prompts-card {
+	padding: 6px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-text) 3%, var(--color-surface-raised));
+}
+.gui-plugin-prompts-list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.gui-plugin-prompt-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 7px 10px;
+	border-radius: var(--radius-lg);
+	transition: background-color 120ms ease;
+}
+.gui-plugin-prompt-row:hover {
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+}
+.gui-plugin-prompt-icon {
+	flex: 0 0 auto;
+	color: var(--color-accent);
+	opacity: 0.85;
+}
+.gui-plugin-prompt-text {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-size: 12.5px;
+	line-height: 1.45;
+	color: var(--color-text);
+}
+.gui-plugin-prompt-actions {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	flex: 0 0 auto;
+}
+.gui-plugin-prompt-action {
+	opacity: 0.55;
+	transition: opacity 120ms ease, color 120ms ease, background-color 120ms ease;
+}
+.gui-plugin-prompt-row:hover .gui-plugin-prompt-action,
+.gui-plugin-prompt-action:hover,
+.gui-plugin-prompt-action:focus-visible {
+	opacity: 1;
+}
+.gui-plugin-readme-section {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding-top: 4px;
+}
+.gui-plugin-section-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+.gui-plugin-readme {
+	padding: 14px 16px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-text) 2.5%, transparent);
+	font-size: 12.5px;
+	line-height: 1.65;
+	color: var(--color-text-muted);
+}
+.gui-plugin-readme :is(h1, h2, h3, h4) {
+	color: var(--color-text);
+	margin-top: 1em;
+	margin-bottom: 0.45em;
+}
+.gui-plugin-readme :is(h1, h2, h3, h4):first-child {
+	margin-top: 0;
+}
+.gui-plugin-tab-stack,
+.gui-plugin-overview-caps,
+.gui-plugin-config-pane {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+.gui-plugin-cap-section {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.gui-plugin-cap-group-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	padding: 4px 2px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text);
+	font-size: 12.5px;
+	font-weight: 600;
+	text-align: left;
+	cursor: pointer;
+	transition: color 120ms ease, background-color 120ms ease;
+}
+.gui-plugin-cap-group-head:hover {
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
+}
+.gui-plugin-cap-group-head:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
+.gui-plugin-cap-group-title {
+	color: var(--color-text);
+}
+.gui-plugin-cap-more {
+	margin-left: auto;
+	font-size: 11.5px;
+	font-weight: 500;
+	color: var(--color-accent);
+	padding: 1px 6px;
+	border-radius: var(--radius-sm);
+}
+.gui-plugin-cap-more:hover {
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+}
+.gui-plugin-disclosure-chevron {
+	flex: 0 0 auto;
+	color: var(--color-text-faint);
+}
+.gui-plugin-cap-list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding-top: 2px;
+}
+.gui-plugin-cap-row,
+.gui-plugin-skill-item {
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-text) 2.5%, transparent);
+}
+.gui-plugin-cap-row {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 9px 12px;
+}
+.gui-plugin-cap-row-head {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.gui-plugin-cap-name {
+	font-size: 12.5px;
+	font-weight: 600;
+	color: var(--color-text);
+}
+.gui-plugin-cap-name--warn {
+	color: var(--color-warning, #d99428);
+}
+.gui-plugin-cap-code {
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-size: 11px;
+	color: var(--color-text-faint);
+}
+.gui-plugin-cap-desc {
+	font-size: 12px;
+	line-height: 1.5;
+	color: var(--color-text-muted);
+}
+.gui-plugin-cap-tokens {
+	margin-left: auto;
+	padding: 1px 6px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	color: var(--color-text-faint);
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-size: 10.5px;
+	font-variant-numeric: tabular-nums;
+	flex: 0 0 auto;
+}
+.gui-plugin-skill-summary {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	width: 100%;
+	padding: 10px 12px;
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	text-align: left;
+	cursor: pointer;
+	transition: background-color 120ms ease;
+}
+.gui-plugin-skill-summary:hover {
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
+}
+.gui-plugin-skill-summary:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: -2px;
+}
+.gui-plugin-skill-main {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.gui-plugin-skill-body {
+	padding: 10px 14px 12px;
+	border-top: 1px solid var(--border);
+	font-size: 12.5px;
+	line-height: 1.6;
+	color: var(--color-text-muted);
+}
+.gui-plugin-overview-rows {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 2px 0 0 18px;
+}
+.gui-plugin-overview-row {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	min-width: 0;
+	padding: 3px 0;
+}
+.gui-plugin-overview-row-name {
+	flex: 0 0 auto;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--color-text);
+	font-family: var(--font-mono, ui-monospace, monospace);
+}
+.gui-plugin-overview-row-desc {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-size: 12px;
+	color: var(--color-text-muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.gui-plugin-context-card {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 12px 14px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-text) 2.5%, transparent);
+}
+.gui-plugin-context-head {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+}
+.gui-plugin-context-title {
+	font-size: 12.5px;
+	font-weight: 600;
+	color: var(--color-text);
+}
+.gui-plugin-context-total {
+	font-size: 11.5px;
+	color: var(--color-text-faint);
+	font-variant-numeric: tabular-nums;
+}
+.gui-plugin-context-meta {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+}
+.gui-plugin-context-ratio {
+	font-size: 11.5px;
+	color: var(--color-text-muted);
+	font-variant-numeric: tabular-nums;
+}
+.gui-plugin-context-track {
+	width: 100%;
+	height: 7px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	overflow: hidden;
+}
+.gui-plugin-context-fill {
+	height: 100%;
+	min-width: 6px;
+}
+.gui-plugin-context-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px 16px;
+}
+.gui-plugin-context-legend-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 11.5px;
+	color: var(--color-text-muted);
+	transition: opacity 140ms ease, color 140ms ease;
+	cursor: default;
+}
+.gui-plugin-context-legend-item[data-active="true"] {
+	color: var(--color-text);
+}
+.gui-plugin-context-legend-item[data-dimmed="true"] {
+	opacity: 0.42;
+}
+.gui-plugin-context-dot {
+	width: 7px;
+	height: 7px;
+	border-radius: var(--radius-full);
+	flex: 0 0 auto;
+}
+.gui-plugin-context-dot[data-tone="input"] {
+	background: #4c8dff;
+}
+.gui-plugin-context-dot[data-tone="output"] {
+	background: #8e6eff;
+}
+.gui-plugin-context-dot[data-tone="cache-read"] {
+	background: #2fb377;
+}
+.gui-plugin-context-dot[data-tone="warn"] {
+	background: #f29d38;
+}
+.gui-plugin-context-legend-val {
+	color: var(--color-text-faint);
+	font-variant-numeric: tabular-nums;
+}
+.gui-plugin-context-disclosure-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 3px 6px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-accent);
+	font-size: 11.5px;
+	font-weight: 500;
+	cursor: pointer;
+}
+.gui-plugin-context-disclosure-btn:hover {
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+}
+.gui-plugin-context-breakdown {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	padding-top: 8px;
+}
+.gui-plugin-context-breakdown-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 11.5px;
+	color: var(--color-text-muted);
+}
+.gui-plugin-context-breakdown-name {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-family: var(--font-mono, ui-monospace, monospace);
+	color: var(--color-text);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.gui-plugin-context-breakdown-cat {
+	color: var(--color-text-faint);
+}
+.gui-plugin-context-breakdown-val {
+	font-variant-numeric: tabular-nums;
+	min-width: 44px;
+	text-align: right;
+}
+.gui-plugin-meta-footer {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding-top: 14px;
+	border-top: 1px solid var(--border);
+}
+.gui-plugin-meta-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+	gap: 10px 16px;
+	margin: 0;
+}
+.gui-plugin-meta-grid dt {
+	font-size: 11px;
+	color: var(--color-text-faint);
+	margin-bottom: 2px;
+}
+.gui-plugin-meta-grid dd {
+	margin: 0;
+	font-size: 12.5px;
+	font-weight: 550;
+	color: var(--color-text);
+}
+.gui-plugin-meta-grid code {
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-size: 12px;
+}
+.gui-plugin-meta-runtime {
+	display: inline-flex;
+	align-items: center;
+}
+.gui-plugin-meta-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+.gui-plugin-meta-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 0;
+	border: 0;
+	background: transparent;
+	color: var(--color-accent);
+	font-size: 12px;
+	cursor: pointer;
+}
+.gui-plugin-meta-link:hover {
+	text-decoration: underline;
+}
+.gui-plugin-config-pane .gui-ext-detail-section {
+	margin-top: 0;
+}
+.gui-plugin-config-pane .gui-settings-row {
+	padding: 10px 0;
+	border-bottom: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+}
+.gui-plugin-config-pane .gui-settings-row:last-child {
+	border-bottom: 0;
+}
+.gui-marketplace-detail-morph {
+	display: block;
+}
+@media (prefers-reduced-motion: reduce) {
+	.gui-plugin-tab,
+	.gui-plugin-prompt-row,
+	.gui-plugin-prompt-action,
+	.gui-plugin-cap-group-head,
+	.gui-plugin-skill-summary,
+	.gui-plugin-context-legend-item {
+		transition: none;
+	}
+}
+.gui-motion-off .gui-plugin-tab,
+.gui-motion-off .gui-plugin-prompt-row,
+.gui-motion-off .gui-plugin-prompt-action,
+.gui-motion-off .gui-plugin-cap-group-head,
+.gui-motion-off .gui-plugin-skill-summary,
+.gui-motion-off .gui-plugin-context-legend-item {
+	transition: none;
+}
 .gui-plugin-named-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .gui-plugin-named-chip {
 	display: inline-flex;

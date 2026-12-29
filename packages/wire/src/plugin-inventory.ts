@@ -14,6 +14,34 @@ export interface PluginStaticFileViewer {
 	readonly panelSlot: string;
 }
 
+export interface PluginStaticSkillSummary {
+	readonly name: string;
+	readonly description?: string;
+	readonly filePath?: string;
+	readonly indexTokens?: number;
+	readonly fullTokens?: number;
+}
+
+export interface PluginStaticCommandSummary {
+	readonly name: string;
+	readonly description?: string;
+}
+
+export interface PluginStaticRuleSummary {
+	readonly name: string;
+	readonly description?: string;
+	readonly tokens?: number;
+}
+
+export interface PluginStaticMetadata {
+	readonly author?: string;
+	readonly license?: string;
+	readonly homepage?: string;
+	readonly repository?: string;
+	readonly readmePath?: string;
+	readonly readmePathZh?: string;
+}
+
 export interface PluginStaticCounts {
 	readonly skills: number;
 	readonly agents: number;
@@ -49,6 +77,43 @@ export interface PluginStaticInventory {
 	readonly suggestedPrompts?: readonly string[];
 	/** File-extension → right-panel slot associations declared in `package.json` (`musepi.fileViewers`). */
 	readonly fileViewers?: readonly PluginStaticFileViewer[];
+	readonly skillDetails?: readonly PluginStaticSkillSummary[];
+	readonly commandDetails?: readonly PluginStaticCommandSummary[];
+	readonly ruleDetails?: readonly PluginStaticRuleSummary[];
+	readonly metadata?: PluginStaticMetadata;
+}
+
+export interface PluginRuntimeToolSummary {
+	readonly name: string;
+	readonly label?: string;
+	readonly description?: string;
+	readonly tokens?: number;
+}
+
+export interface PluginRuntimeSlotSummary {
+	readonly slot: string;
+	readonly label?: string;
+	readonly availability?: string;
+}
+
+export interface PluginRuntimeToolViewSummary {
+	readonly tool: string;
+	readonly label?: string;
+}
+
+export interface PluginRuntimeWidgetSummary {
+	readonly type: string;
+	readonly label?: string;
+}
+
+export interface PluginRuntimeCommandSummary {
+	readonly name: string;
+	readonly description?: string;
+}
+
+export interface PluginRuntimePromptSectionSummary {
+	readonly name: string;
+	readonly tokens?: number;
 }
 
 export interface PluginRuntimeCounts {
@@ -76,4 +141,10 @@ export interface PluginRuntimeInventory {
 	readonly widgets: readonly string[];
 	readonly services: readonly string[];
 	readonly counts: PluginRuntimeCounts;
+	readonly toolDetails?: readonly PluginRuntimeToolSummary[];
+	readonly slotDetails?: readonly PluginRuntimeSlotSummary[];
+	readonly toolViewDetails?: readonly PluginRuntimeToolViewSummary[];
+	readonly widgetDetails?: readonly PluginRuntimeWidgetSummary[];
+	readonly commandDetails?: readonly PluginRuntimeCommandSummary[];
+	readonly promptSectionDetails?: readonly PluginRuntimePromptSectionSummary[];
 }

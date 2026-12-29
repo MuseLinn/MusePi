@@ -91,6 +91,67 @@ describe("ui-primitives motion kit", () => {
 		}
 	});
 
+	it("SlidingIndicator normalizes active geometry when ancestor applies a scale transform", () => {
+		container = document.createElement("div");
+		document.body.appendChild(container);
+		root = createRoot(container);
+
+		function ScaledTabs() {
+			const ref = useRef<HTMLDivElement>(null);
+			return (
+				<div ref={ref} style={{ position: "relative" }}>
+					<SlidingIndicator containerRef={ref} activeKey="overview" variant="pill" />
+					<button type="button" aria-selected="true">
+						Overview
+					</button>
+					<button type="button" aria-selected="false">
+						Config
+					</button>
+				</div>
+			);
+		}
+
+		const scale = 0.94;
+		const origRect = Element.prototype.getBoundingClientRect;
+		const origOffsetW = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
+		const origOffsetH = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+		Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+			configurable: true,
+			get() {
+				return this.tagName === "DIV" ? 300 : 80;
+			},
+		});
+		Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+			configurable: true,
+			get() {
+				return 36;
+			},
+		});
+		Element.prototype.getBoundingClientRect = function () {
+			if (this.tagName === "BUTTON") {
+				const isOverview = this.textContent === "Overview";
+				return new DOMRect(isOverview ? 20 * scale : 110 * scale, 4 * scale, 80 * scale, 28 * scale);
+			}
+			return new DOMRect(0, 0, 300 * scale, 36 * scale);
+		};
+
+		try {
+			act(() => {
+				root!.render(<ScaledTabs />);
+			});
+			const ind = container.querySelector<HTMLElement>(".gui-sliding-indicator");
+			expect(ind).not.toBeNull();
+			expect(ind?.style.getPropertyValue("--gui-si-x")).toBe("20px");
+			expect(ind?.style.getPropertyValue("--gui-si-y")).toBe("4px");
+			expect(ind?.style.getPropertyValue("--gui-si-w")).toBe("80px");
+			expect(ind?.style.getPropertyValue("--gui-si-h")).toBe("28px");
+		} finally {
+			Element.prototype.getBoundingClientRect = origRect;
+			if (origOffsetW) Object.defineProperty(HTMLElement.prototype, "offsetWidth", origOffsetW);
+			if (origOffsetH) Object.defineProperty(HTMLElement.prototype, "offsetHeight", origOffsetH);
+		}
+	});
+
 	it("useFlipList applies GPU transform transition when a row moves vertically", () => {
 		container = document.createElement("div");
 		document.body.appendChild(container);

@@ -10,6 +10,7 @@ import type {
 	PluginComponentDecl,
 	PluginComponentDesc,
 	PluginRuntimeInventory,
+	PluginStaticInventory,
 } from "@musepi/pi-wire";
 import { coerceConfigFieldValue, coerceConfigValues } from "@musepi/pi-wire";
 import { invalidateCapabilityCache } from "../../capability";
@@ -37,6 +38,8 @@ import {
 	resolveCompatibilityPath,
 	setVersionExemption,
 } from "../../extensibility/plugins/compat/compatibility-store";
+import { isHostedSlot } from "../../extensibility/plugins/management/capability-report";
+import { buildPluginStaticInventory } from "../../extensibility/plugins/management/static-inventory";
 import type { PluginManagementPackage } from "../../extensibility/plugins/profile/plugin-management";
 import type { PluginRuntimeTarget } from "../../extensibility/plugins/runtime/mount";
 import { presetsDir } from "../../presets/locations";
@@ -338,8 +341,60 @@ export class ExtensionService implements DaemonService {
 	 *  Cleared everywhere #extensionsCache is. */
 	#runtimeLoadCache: { at: number; result: LoadExtensionsResult } | null = null;
 
+	/** mtime-keyed cache of static plugin inventories (`declared` + manifest version)
+	 *  so extensions.list surfaces skills, suggestedPrompts, fileViewers, and metadata
+	 *  for every plugin module without re-scanning unchanged directories on each poll. */
+	#declaredCache = new Map<string, { mtimeMs: number; version?: string; declared?: PluginStaticInventory }>();
+
 	constructor(deps: ExtensionServiceDeps) {
 		this.#deps = deps;
+	}
+
+	#readPluginDeclared(
+		pluginRoot: string,
+		entryPath: string,
+	): { version?: string; declared?: PluginStaticInventory } | undefined {
+		if (!pluginRoot) return undefined;
+		const pkgPath = path.join(pluginRoot, "package.json");
+		let mtimeMs = 0;
+		try {
+			mtimeMs = fs.statSync(pkgPath).mtimeMs;
+		} catch {
+			return undefined;
+		}
+		const cached = this.#declaredCache.get(pluginRoot);
+		if (cached && cached.mtimeMs === mtimeMs) {
+			return { version: cached.version, declared: cached.declared };
+		}
+		let packageJson: Record<string, unknown> | undefined;
+		try {
+			const parsed = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+			if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+				packageJson = parsed as Record<string, unknown>;
+			}
+		} catch {
+			packageJson = undefined;
+		}
+		const version =
+			typeof packageJson?.version === "string" && packageJson.version.trim()
+				? packageJson.version.trim()
+				: undefined;
+		const relEntry = entryPath ? path.relative(pluginRoot, entryPath) : "";
+		const extensionEntries = relEntry && !relEntry.startsWith("..") ? [relEntry] : [];
+		let declared: PluginStaticInventory | undefined;
+		try {
+			declared = buildPluginStaticInventory({
+				pluginPath: pluginRoot,
+				packageJson,
+				extensionEntries,
+				isHostedSlot,
+			});
+		} catch {
+			declared = undefined;
+		}
+		const entry = { mtimeMs, ...(version ? { version } : {}), ...(declared ? { declared } : {}) };
+		this.#declaredCache.set(pluginRoot, entry);
+		return { version, declared };
 	}
 
 	/** Resolve a bundled package by its canonical package name. */
@@ -712,6 +767,10 @@ export class ExtensionService implements DaemonService {
 		const liveExemptions = readCompatibilityExemptions(resolveCompatibilityPath()).exemptions;
 		for (const ext of extensions) {
 			if (ext.kind !== LEGACY_EXTENSION_MODULE_KIND && ext.kind !== PLUGIN_MODULE_KIND) continue;
+			const pluginRoot = ext.packagePath ?? path.dirname(ext.path);
+			const staticMeta = this.#readPluginDeclared(pluginRoot, ext.path);
+			if (staticMeta?.declared) ext.declared = staticMeta.declared;
+			if (!ext.version && staticMeta?.version) ext.version = staticMeta.version;
 			const inspected = inspectedByName?.get(ext.name);
 			if (!inspected) continue;
 			if (inspected.version) ext.version = inspected.version;
@@ -1696,6 +1755,7 @@ export class ExtensionService implements DaemonService {
 		this.#runtimeLoadCache = null;
 		this.#pluginsCache = null;
 		this.#lastFullNav = null;
+		this.#declaredCache.clear();
 	}
 
 	/** 宿主侧 marketplace.install/remove 的插件缓存失效入口（这两个 case 属

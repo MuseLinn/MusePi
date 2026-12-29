@@ -1,15 +1,15 @@
 import type { MarketplaceCardAction, MarketplaceCardEntry } from "@musepi/client-core";
-import { t, useScrollShadow } from "@musepi/client-core";
+import { Markdown, t, useScrollShadow } from "@musepi/client-core";
 import { openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import { MarketplaceVersionChoice, upgradableVersions } from "@musepi/client-ui-plugin-market/client";
 import { PluginIcon } from "@musepi/client-ui-plugin-market/src/client/PluginIcon";
-import { DialogFrame } from "@musepi/client-ui-primitives";
+import { DialogFrame, HeightMorph } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { RefreshCw } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { PluginDetailTabs } from "./PluginDetailTabs";
 import {
-	nextTabIndex,
-	PLUGIN_TAB_LABEL_KEYS,
+	looksLikeMarkdown,
 	type PluginDetailTabId,
 	resolveActiveTab,
 	resolvePluginDetailTabs,
@@ -66,7 +66,9 @@ export function MarketplaceDetailDialog({
 		id: entryId,
 		tab: "overview",
 	});
-	const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+	useEffect(() => {
+		if (scrollRef.current) scrollRef.current.scrollTop = 0;
+	}, [entryId, tabState.tab]);
 	if (!entry)
 		return (
 			<DialogFrame open={false} onClose={onClose} label={t("peer.pluginDetails")}>
@@ -119,39 +121,13 @@ export function MarketplaceDetailDialog({
 					</div>
 				</header>
 
-				{tabs.length > 1 && (
-					<div className="gui-plugin-tabs" role="tablist" aria-label={name}>
-						{tabs.map((tab, index) => {
-							const selected = tab.id === activeTab;
-							return (
-								<button
-									key={tab.id}
-									ref={el => {
-										tabRefs.current[index] = el;
-									}}
-									type="button"
-									role="tab"
-									id={`gui-mp-tab-${tab.id}`}
-									aria-selected={selected}
-									aria-controls={`gui-mp-panel-${tab.id}`}
-									tabIndex={selected ? 0 : -1}
-									className={`gui-plugin-tab${selected ? " gui-plugin-tab--active" : ""}`}
-									onClick={() => selectTab(tab.id)}
-									onKeyDown={e => {
-										const next = nextTabIndex(index, e.key, tabs.length);
-										if (next === null) return;
-										e.preventDefault();
-										selectTab(tabs[next].id);
-										tabRefs.current[next]?.focus();
-									}}
-								>
-									<span>{t(PLUGIN_TAB_LABEL_KEYS[tab.id])}</span>
-									{tab.count !== undefined && <span className="gui-plugin-tab-count">{tab.count}</span>}
-								</button>
-							);
-						})}
-					</div>
-				)}
+				<PluginDetailTabs
+					idPrefix="gui-mp"
+					tabs={tabs}
+					activeTab={activeTab}
+					onSelect={selectTab}
+					ariaLabel={name}
+				/>
 
 				<div
 					ref={scrollRef}
@@ -160,68 +136,76 @@ export function MarketplaceDetailDialog({
 					id={`gui-mp-panel-${activeTab}`}
 					aria-labelledby={tabs.length > 1 ? `gui-mp-tab-${activeTab}` : undefined}
 				>
-					{activeTab === "overview" && (
-						<>
-							{loading && (
-								<p className="gui-marketplace-detail-loading" role="status">
-									{t("marketplace.detailLoading")}
-								</p>
-							)}
-							{error && (
-								<div className="gui-ext-detail-loaderror" role="alert">
-									{error}
-								</div>
-							)}
-							{description && (
-								<section className="gui-marketplace-detail-section">
-									<h3>{t("peer.pluginDetailIntro")}</h3>
-									<p className="gui-marketplace-detail-prose">{description}</p>
-								</section>
-							)}
-							{showVersionList && (
-								<section className="gui-marketplace-detail-section">
-									<h3>{t("marketplace.versions")}</h3>
-									<MarketplaceVersionChoice
-										versions={versions}
-										installedVersion={entry.installedVersion}
-										selected={targetVersion ?? null}
-										onSelect={version => setPicked({ key: versionsKey, version })}
-										busy={busy}
-									/>
-								</section>
-							)}
-							{entry.capabilities && entry.capabilities.length > 0 && (
-								<section className="gui-marketplace-detail-section">
-									<h3>{t("peer.pluginDetailCapabilities")}</h3>
-									<div className="gui-marketplace-detail-chips">
-										{entry.capabilities.map(capability => (
-											<span key={capability} className="gui-ext-item-tag">
-												{capability}
-											</span>
-										))}
+					<HeightMorph morphKey={`${entryId}:${activeTab}`} className="gui-marketplace-detail-morph">
+						{activeTab === "overview" && (
+							<>
+								{loading && (
+									<p className="gui-marketplace-detail-loading" role="status">
+										{t("marketplace.detailLoading")}
+									</p>
+								)}
+								{error && (
+									<div className="gui-ext-detail-loaderror" role="alert">
+										{error}
 									</div>
-								</section>
-							)}
-							<SuggestedPromptsList
-								prompts={entry.suggestedPrompts}
-								onApplyPrompt={onApplyPrompt}
-								onApplied={onClose}
-							/>
-						</>
-					)}
-					{activeTab === "skills" && entry.skills && entry.skills.length > 0 && (
-						<section className="gui-marketplace-detail-section">
-							<h3>{t("peer.pluginDetailSkills")}</h3>
-							<div className="gui-marketplace-skill-list">
-								{entry.skills.map(skill => (
-									<article key={skill.name} className="gui-marketplace-skill">
-										<h4>{skill.name}</h4>
-										<p>{skill.description}</p>
-									</article>
-								))}
-							</div>
-						</section>
-					)}
+								)}
+								{description && (
+									<section className="gui-marketplace-detail-section">
+										<h3>{t("peer.pluginDetailIntro")}</h3>
+										{looksLikeMarkdown(description) ? (
+											<div className="gui-plugin-readme">
+												<Markdown text={description} />
+											</div>
+										) : (
+											<p className="gui-marketplace-detail-prose">{description}</p>
+										)}
+									</section>
+								)}
+								{showVersionList && (
+									<section className="gui-marketplace-detail-section">
+										<h3>{t("marketplace.versions")}</h3>
+										<MarketplaceVersionChoice
+											versions={versions}
+											installedVersion={entry.installedVersion}
+											selected={targetVersion ?? null}
+											onSelect={version => setPicked({ key: versionsKey, version })}
+											busy={busy}
+										/>
+									</section>
+								)}
+								{entry.capabilities && entry.capabilities.length > 0 && (
+									<section className="gui-marketplace-detail-section">
+										<h3>{t("peer.pluginDetailCapabilities")}</h3>
+										<div className="gui-marketplace-detail-chips">
+											{entry.capabilities.map(capability => (
+												<span key={capability} className="gui-ext-item-tag">
+													{capability}
+												</span>
+											))}
+										</div>
+									</section>
+								)}
+								<SuggestedPromptsList
+									prompts={entry.suggestedPrompts}
+									onApplyPrompt={onApplyPrompt}
+									onApplied={onClose}
+								/>
+							</>
+						)}
+						{activeTab === "skills" && entry.skills && entry.skills.length > 0 && (
+							<section className="gui-marketplace-detail-section">
+								<h3>{t("peer.pluginDetailSkills")}</h3>
+								<div className="gui-marketplace-skill-list">
+									{entry.skills.map(skill => (
+										<article key={skill.name} className="gui-marketplace-skill">
+											<h4>{skill.name}</h4>
+											<p>{skill.description}</p>
+										</article>
+									))}
+								</div>
+							</section>
+						)}
+					</HeightMorph>
 				</div>
 
 				<footer className="gui-marketplace-detail-footer">

@@ -316,3 +316,380 @@ export function nextTabIndex(current: number, key: string, total: number): numbe
 	if (key === "End") return total - 1;
 	return null;
 }
+
+export interface PluginContextCategory {
+	readonly key: "skills" | "tools" | "rules" | "prompts";
+	readonly tone: "input" | "output" | "cache-read" | "warn";
+	readonly labelKey:
+		| "tools.pluginContextCategorySkills"
+		| "tools.pluginContextCategoryTools"
+		| "tools.pluginContextCategoryRules"
+		| "tools.pluginContextCategoryPrompts";
+	readonly tokens: number;
+	readonly count: number;
+	readonly items: readonly { readonly name: string; readonly tokens: number }[];
+}
+
+export interface PluginContextUsage {
+	readonly totalTokens: number;
+	readonly budgetTokens: number;
+	readonly percent: number;
+	readonly totalItemCount: number;
+	readonly categories: readonly PluginContextCategory[];
+}
+
+export const DEFAULT_PLUGIN_CONTEXT_BUDGET_TOKENS = 20_000;
+
+/**
+ * Compute deterministic context-window token usage for a plugin from its static
+ * declarations (skill index cost + rules) and live runtime inventory (tool schemas
+ * + static system prompt sections). Zero fabricated estimates: only items with
+ * measured token counts contribute.
+ */
+export function computePluginContextUsage(
+	declared?: PluginStaticInventory | null,
+	runtimeInventory?: PluginRuntimeInventory | null,
+	budgetTokens: number = DEFAULT_PLUGIN_CONTEXT_BUDGET_TOKENS,
+): PluginContextUsage {
+	const safeBudget = budgetTokens > 0 ? budgetTokens : DEFAULT_PLUGIN_CONTEXT_BUDGET_TOKENS;
+	const skillItems = (declared?.skillDetails ?? [])
+		.filter(s => typeof s.indexTokens === "number" && s.indexTokens > 0)
+		.map(s => ({ name: s.name, tokens: s.indexTokens! }));
+	const toolItems = (runtimeInventory?.toolDetails ?? [])
+		.filter(t => typeof t.tokens === "number" && t.tokens > 0)
+		.map(t => ({ name: t.name, tokens: t.tokens! }));
+	const ruleItems = (declared?.ruleDetails ?? [])
+		.filter(r => typeof r.tokens === "number" && r.tokens > 0)
+		.map(r => ({ name: r.name, tokens: r.tokens! }));
+	const promptItems = (runtimeInventory?.promptSectionDetails ?? [])
+		.filter(p => typeof p.tokens === "number" && p.tokens > 0)
+		.map(p => ({ name: p.name, tokens: p.tokens! }));
+
+	const rawCategories: Array<PluginContextCategory> = [
+		{
+			key: "skills",
+			tone: "input",
+			labelKey: "tools.pluginContextCategorySkills",
+			tokens: skillItems.reduce((acc, i) => acc + i.tokens, 0),
+			count: skillItems.length,
+			items: skillItems,
+		},
+		{
+			key: "tools",
+			tone: "output",
+			labelKey: "tools.pluginContextCategoryTools",
+			tokens: toolItems.reduce((acc, i) => acc + i.tokens, 0),
+			count: toolItems.length,
+			items: toolItems,
+		},
+		{
+			key: "rules",
+			tone: "cache-read",
+			labelKey: "tools.pluginContextCategoryRules",
+			tokens: ruleItems.reduce((acc, i) => acc + i.tokens, 0),
+			count: ruleItems.length,
+			items: ruleItems,
+		},
+		{
+			key: "prompts",
+			tone: "warn",
+			labelKey: "tools.pluginContextCategoryPrompts",
+			tokens: promptItems.reduce((acc, i) => acc + i.tokens, 0),
+			count: promptItems.length,
+			items: promptItems,
+		},
+	];
+	const categories = rawCategories.filter(cat => cat.tokens > 0);
+	const totalTokens = categories.reduce((acc, cat) => acc + cat.tokens, 0);
+	const totalItemCount = categories.reduce((acc, cat) => acc + cat.count, 0);
+	const percent = Math.round((totalTokens / safeBudget) * 1000) / 10;
+	return { totalTokens, budgetTokens: safeBudget, percent, totalItemCount, categories };
+}
+
+export interface RichCapabilityItem {
+	readonly key: string;
+	readonly name: string;
+	readonly label?: string;
+	readonly description?: string;
+	readonly badge?: "on-demand" | "always" | "unhosted";
+	readonly warn?: boolean;
+	readonly tokens?: number;
+}
+
+export interface RichCapabilityGroup {
+	readonly id: string;
+	readonly labelKey: NamedGroup["labelKey"];
+	readonly items: readonly RichCapabilityItem[];
+	readonly declaredCount?: number;
+	readonly technical?: boolean;
+	readonly runtime?: boolean;
+}
+
+/** Rich UI Plugin groups with human-readable labels and availability badges. */
+export function buildRichUiGroups(
+	declared?: PluginStaticInventory | null,
+	runtimeInventory?: PluginRuntimeInventory | null,
+): RichCapabilityGroup[] {
+	const groups: RichCapabilityGroup[] = [];
+	const push = (group: RichCapabilityGroup): void => {
+		if (group.items.length > 0 || (group.declaredCount ?? 0) > 0) groups.push(group);
+	};
+
+	const rtSlotMeta = new Map((runtimeInventory?.slotDetails ?? []).map(s => [s.slot, s]));
+	const rtToolViewMeta = new Map((runtimeInventory?.toolViewDetails ?? []).map(v => [v.tool, v]));
+	const rtWidgetMeta = new Map((runtimeInventory?.widgetDetails ?? []).map(w => [w.type, w]));
+
+	const declaredSlotItems: RichCapabilityItem[] = (declared?.items.slots ?? []).map((s, i) => {
+		const meta = rtSlotMeta.get(s.name);
+		const badge = !s.hosted
+			? "unhosted"
+			: meta?.availability === "on-demand"
+				? "on-demand"
+				: meta?.availability === "always"
+					? "always"
+					: undefined;
+		return {
+			key: `slot:${s.name}:${i}`,
+			name: s.name,
+			...(meta?.label ? { label: meta.label } : {}),
+			...(badge ? { badge } : {}),
+			...(!s.hosted ? { warn: true } : {}),
+		};
+	});
+	push({
+		id: "declared-slots",
+		labelKey: "tools.pluginGroupSlots",
+		items: declaredSlotItems,
+		declaredCount: declared?.counts.slots,
+	});
+
+	const declaredSlotNames = new Set((declared?.items.slots ?? []).map(s => s.name));
+	const extraRuntimeSlots: RichCapabilityItem[] = (runtimeInventory?.slots ?? [])
+		.filter(name => !declaredSlotNames.has(name))
+		.map((slot, i) => {
+			const meta = rtSlotMeta.get(slot);
+			const badge =
+				meta?.availability === "on-demand" ? "on-demand" : meta?.availability === "always" ? "always" : undefined;
+			return {
+				key: `rt-slot:${slot}:${i}`,
+				name: slot,
+				...(meta?.label ? { label: meta.label } : {}),
+				...(badge ? { badge } : {}),
+			};
+		});
+	push({
+		id: "runtime-slots",
+		labelKey: "tools.pluginGroupRuntimeSlots",
+		items: extraRuntimeSlots,
+		runtime: true,
+	});
+
+	push({
+		id: "declared-file-viewers",
+		labelKey: "tools.pluginGroupFileViewers",
+		items: (declared?.fileViewers ?? []).map((fv, i) => ({
+			key: `fv:${fv.panelSlot}:${i}`,
+			name: `${fv.label} (${fv.extensions.join(", ")})`,
+			description: fv.panelSlot,
+		})),
+	});
+
+	push({
+		id: "runtime-tool-views",
+		labelKey: "tools.pluginGroupToolViews",
+		items: (runtimeInventory?.toolViews ?? []).map((tool, i) => {
+			const meta = rtToolViewMeta.get(tool);
+			return {
+				key: `rt-tv:${tool}:${i}`,
+				name: tool,
+				...(meta?.label ? { label: meta.label } : {}),
+			};
+		}),
+		runtime: true,
+	});
+
+	push({
+		id: "runtime-widgets",
+		labelKey: "tools.pluginGroupWidgets",
+		items: (runtimeInventory?.widgets ?? []).map((type, i) => {
+			const meta = rtWidgetMeta.get(type);
+			return {
+				key: `rt-widget:${type}:${i}`,
+				name: type,
+				...(meta?.label ? { label: meta.label } : {}),
+			};
+		}),
+		runtime: true,
+	});
+
+	push({
+		id: "declared-ui-modules",
+		labelKey: "tools.pluginGroupUiModules",
+		items: (declared?.items.uiModules ?? []).map((mod, i) => ({
+			key: `ui:${mod}:${i}`,
+			name: mod,
+		})),
+		declaredCount: declared?.counts.uiModules,
+		technical: true,
+	});
+
+	return groups;
+}
+
+/** Rich Rules & Tools groups separating user-facing capabilities from internal plumbing. */
+export function buildRichRulesGroups(
+	declared?: PluginStaticInventory | null,
+	runtimeInventory?: PluginRuntimeInventory | null,
+): RichCapabilityGroup[] {
+	const groups: RichCapabilityGroup[] = [];
+	const push = (group: RichCapabilityGroup): void => {
+		if (group.items.length > 0 || (group.declaredCount ?? 0) > 0) groups.push(group);
+	};
+
+	const rtToolMeta = new Map((runtimeInventory?.toolDetails ?? []).map(t => [t.name, t]));
+	const rtCmdMeta = new Map((runtimeInventory?.commandDetails ?? []).map(c => [c.name, c]));
+	const rtPromptMeta = new Map((runtimeInventory?.promptSectionDetails ?? []).map(p => [p.name, p]));
+	const staticRuleMeta = new Map((declared?.ruleDetails ?? []).map(r => [r.name, r]));
+	const staticCmdMeta = new Map((declared?.commandDetails ?? []).map(c => [c.name, c]));
+
+	push({
+		id: "runtime-tools",
+		labelKey: "tools.pluginGroupTools",
+		items: (runtimeInventory?.tools ?? []).map((name, i) => {
+			const meta = rtToolMeta.get(name);
+			return {
+				key: `rt-tool:${name}:${i}`,
+				name,
+				...(meta?.label ? { label: meta.label } : {}),
+				...(meta?.description ? { description: meta.description } : {}),
+				...(meta?.tokens ? { tokens: meta.tokens } : {}),
+			};
+		}),
+		runtime: true,
+	});
+
+	push({
+		id: "declared-commands",
+		labelKey: "tools.pluginGroupCommands",
+		items: (declared?.items.commands ?? []).map((name, i) => {
+			const meta = staticCmdMeta.get(name);
+			return {
+				key: `cmd:${name}:${i}`,
+				name: `/${name}`,
+				...(meta?.description ? { description: meta.description } : {}),
+			};
+		}),
+		declaredCount: declared?.counts.commands,
+	});
+
+	push({
+		id: "runtime-commands",
+		labelKey: "tools.pluginGroupCommands",
+		items: (runtimeInventory?.commands ?? []).map((name, i) => {
+			const meta = rtCmdMeta.get(name);
+			return {
+				key: `rt-cmd:${name}:${i}`,
+				name: `/${name}`,
+				...(meta?.description ? { description: meta.description } : {}),
+			};
+		}),
+		runtime: true,
+	});
+
+	push({
+		id: "declared-rules",
+		labelKey: "tools.pluginGroupRules",
+		items: (declared?.items.rules ?? []).map((name, i) => {
+			const meta = staticRuleMeta.get(name);
+			return {
+				key: `rule:${name}:${i}`,
+				name,
+				...(meta?.description ? { description: meta.description } : {}),
+				...(meta?.tokens ? { tokens: meta.tokens } : {}),
+			};
+		}),
+		declaredCount: declared?.counts.rules,
+	});
+
+	push({
+		id: "declared-agents",
+		labelKey: "tools.pluginGroupAgents",
+		items: (declared?.items.agents ?? []).map((name, i) => ({ key: `agent:${name}:${i}`, name })),
+		declaredCount: declared?.counts.agents,
+	});
+
+	push({
+		id: "declared-hooks",
+		labelKey: "tools.pluginGroupHooks",
+		items: (declared?.items.hooks ?? []).map((name, i) => ({ key: `hook:${name}:${i}`, name })),
+		declaredCount: declared?.counts.hooks,
+	});
+
+	push({
+		id: "runtime-subagents",
+		labelKey: "tools.pluginGroupSubagents",
+		items: (runtimeInventory?.subagents ?? []).map((name, i) => ({ key: `rt-sub:${name}:${i}`, name })),
+		runtime: true,
+	});
+
+	push({
+		id: "runtime-system-prompt",
+		labelKey: "tools.pluginGroupSystemPrompt",
+		items: (runtimeInventory?.systemPromptSections ?? []).map((name, i) => {
+			const meta = rtPromptMeta.get(name);
+			return {
+				key: `rt-sp:${name}:${i}`,
+				name,
+				...(meta?.tokens ? { tokens: meta.tokens } : {}),
+			};
+		}),
+		runtime: true,
+	});
+
+	// Technical plumbing — collapsed by default when noisy.
+	push({
+		id: "runtime-rpc",
+		labelKey: "tools.pluginGroupRpc",
+		items: (runtimeInventory?.rpc ?? []).map((name, i) => ({ key: `rt-rpc:${name}:${i}`, name })),
+		runtime: true,
+		technical: true,
+	});
+
+	push({
+		id: "runtime-services",
+		labelKey: "tools.pluginGroupServices",
+		items: (runtimeInventory?.services ?? []).map((name, i) => ({ key: `rt-svc:${name}:${i}`, name })),
+		runtime: true,
+		technical: true,
+	});
+
+	push({
+		id: "declared-extensions",
+		labelKey: "tools.pluginGroupExtensions",
+		items: (declared?.items.extensions ?? []).map((name, i) => ({ key: `ext:${name}:${i}`, name })),
+		declaredCount: declared?.counts.extensions,
+		technical: true,
+	});
+
+	push({
+		id: "declared-assets",
+		labelKey: "tools.pluginGroupAssets",
+		items: (declared?.items.assets ?? []).map((name, i) => ({ key: `asset:${name}:${i}`, name })),
+		declaredCount: declared?.counts.assets,
+		technical: true,
+	});
+
+	return groups;
+}
+
+/** Strip YAML frontmatter so SKILL.md bodies render cleanly inside `<Markdown>`. */
+export function stripMarkdownFrontmatter(markdown: string): string {
+	const normalized = markdown.replace(/^\uFEFF/, "");
+	const match = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/.exec(normalized);
+	return match ? normalized.slice(match[0].length).trimStart() : normalized;
+}
+
+/** Detect lightweight Markdown structure so plain marketplace prose keeps pre-wrap typography. */
+export function looksLikeMarkdown(text: string): boolean {
+	return /(?:^|\n)(?:#{1,6}\s|[-*]\s|\d+\.\s|```|\|.+\|)|`[^`]+`|\*\*[^*]+\*\*/.test(text);
+}

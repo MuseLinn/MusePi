@@ -1106,7 +1106,7 @@ export function UnifiedPluginsView({
 	return (
 		<div className="gui-ext-plugins" data-variant={variant}>
 			{/* 面板顶栏：搜索 + 计数 + 「+ 添加插件」 */}
-			<div className="gui-ext-plugins-toolbar gui-liquid-glass">
+			<div className="gui-ext-plugins-toolbar">
 				<SearchField
 					className="gui-ext-plugins-search"
 					value={query}

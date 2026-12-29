@@ -1,10 +1,11 @@
 import type { RpcClient } from "@musepi/client-core";
-import { t } from "@musepi/client-core";
+import { t, useScrollShadow } from "@musepi/client-core";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import type { ExtensionItem } from "@musepi/client-core/src/lib/slot-registry";
 import { VoiceInputDevicePicker } from "@musepi/client-ui-composer/src/composer/VoiceInputDevicePicker";
 import { kindGlyph, PluginIcon } from "@musepi/client-ui-plugin-market/src/client/PluginIcon";
-import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
+import { DialogFrame, HeightMorph, Icon } from "@musepi/client-ui-primitives";
+import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
 import { Switch } from "@musepi/client-ui-settings-form";
 import {
 	hiddenTiersFromComponents,
@@ -15,13 +16,20 @@ import {
 	TTS_TIER_META,
 } from "@musepi/client-ui-settings-form/src/client/voice-model-picker";
 import { isSttDownloadEvent, isTtsDownloadEvent } from "@musepi/pi-wire";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
-	buildPluginRulesGroups,
-	buildPluginUiGroups,
-	type NamedGroup,
-	nextTabIndex,
-	PLUGIN_TAB_LABEL_KEYS,
+	PluginContextUsageCard,
+	PluginMetadataFooter,
+	PluginOverviewCapabilities,
+	PluginReadmeSection,
+	PluginRichGroupList,
+	PluginSkillsList,
+} from "./PluginDetailSections";
+import { PluginDetailTabs } from "./PluginDetailTabs";
+import {
+	buildRichRulesGroups,
+	buildRichUiGroups,
+	computePluginContextUsage,
 	type PluginDetailTabId,
 	resolveActiveTab,
 	resolvePluginDetailTabs,
@@ -331,37 +339,6 @@ function renderNamedChips(
 	return null;
 }
 
-function renderNamedGroups(groups: readonly NamedGroup[]): ReactNode {
-	return groups.map(group => (
-		<div key={group.id} className="gui-ext-detail-section">
-			<div className="gui-ext-detail-label">
-				{t(group.labelKey)}
-				{group.items.length > 0
-					? ` · ${group.items.length}`
-					: group.declaredCount
-						? ` · ${group.declaredCount}`
-						: ""}
-			</div>
-			{group.items.length > 0 ? (
-				<div className="gui-plugin-named-list">
-					{group.items.map(chip => (
-						<span
-							key={chip.key}
-							className={`gui-plugin-named-chip${chip.warn ? " gui-plugin-named-chip--warn" : ""}`}
-						>
-							{chip.warn ? `${chip.label} (${t("tools.pluginGroupUnhosted")})` : chip.label}
-						</span>
-					))}
-				</div>
-			) : group.declaredCount ? (
-				<div className="gui-ext-plugins-desc">
-					{t("tools.pluginGroupDeclaredCount", { count: group.declaredCount })}
-				</div>
-			) : null}
-		</div>
-	));
-}
-
 export function PluginDetailDialog({
 	open,
 	onClose,
@@ -400,7 +377,8 @@ export function PluginDetailDialog({
 		id: pluginId,
 		tab: "overview",
 	});
-	const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+	const bodyRef = useRef<HTMLDivElement | null>(null);
+	useScrollShadow(bodyRef);
 	const hasVoicePicker = item?.id === "stt" || item?.id === "tts";
 	const hasManifestConfig = Boolean(
 		filteredItem && (filteredItem.config?.length || item?.configErrors?.length || item?.resources),
@@ -416,17 +394,49 @@ export function PluginDetailDialog({
 		: [];
 	const activeTab = resolveActiveTab(tabs, tabState.id === pluginId ? tabState.tab : "overview");
 	const selectTab = (tab: PluginDetailTabId): void => setTabState({ id: pluginId, tab });
-	const uiGroups = item ? buildPluginUiGroups(item.declared, activeRuntime) : [];
-	const rulesGroups = item ? buildPluginRulesGroups(item.declared, activeRuntime) : [];
+	useEffect(() => {
+		if (bodyRef.current) bodyRef.current.scrollTop = 0;
+	}, [pluginId, activeTab]);
+	const uiGroups = item ? buildRichUiGroups(item.declared, activeRuntime) : [];
+	const rulesGroups = item ? buildRichRulesGroups(item.declared, activeRuntime) : [];
+	const contextUsage = item ? computePluginContextUsage(item.declared, activeRuntime) : null;
+	const metadata = item?.declared?.metadata;
+	const technicalRows: Array<{ key: string; value: string; mono?: boolean }> = item
+		? [
+				{ key: t("tools.extFullName"), value: item.id, mono: true },
+				{
+					key: t("tools.extConfigurationStatus"),
+					value:
+						item.enabledInPresets && item.enabledInPresets.length > 0
+							? t("tools.extPresetProvidedDetail")
+							: pluginStateLabel(item),
+				},
+				...(item.enabledInPresets && item.enabledInPresets.length > 0
+					? [{ key: t("tools.extEnabled"), value: item.enabledInPresets.join(" · ") }]
+					: []),
+				...(item.trigger ? [{ key: t("tools.trigger"), value: item.trigger, mono: true }] : []),
+				...(item.activation
+					? [{ key: t("tools.extActivationCondition"), value: item.activation.key, mono: true }]
+					: []),
+				{
+					key: t("tools.source"),
+					value: t("tools.viaWithProviderWithLevel", {
+						provider: item.source.providerName,
+						level: sourceLevelLabel(item.source.provider, item.source.level),
+					}),
+				},
+				{ key: t("tools.skillKvPath"), value: item.path, mono: true },
+			]
+		: [];
 	return (
 		<DialogFrame open={open} onClose={onClose} label={t("tools.extPluginDetails")} className="gui-plugin-dialog">
 			{item && filteredItem && (
 				<>
-					<div className="gui-dialog-head">
+					<div className="gui-dialog-head gui-plugin-dialog-head">
 						<PluginIcon
 							name={builtinDisplayName(item)}
 							icon={item.icon ?? kindGlyph(item.kind)}
-							size={30}
+							size={36}
 							status={
 								item.loadError
 									? "error"
@@ -437,13 +447,18 @@ export function PluginDetailDialog({
 											: "off"
 							}
 						/>
-						<span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{builtinDisplayName(item)}</span>
-						<span className="gui-ext-item-tag">{item.id}</span>
-						{item.experimental && (
-							<span className="gui-ext-item-tag gui-ext-item-tag--experimental">
-								{t("tools.extExperimental")}
+						<div className="gui-plugin-dialog-titlewrap">
+							<span className="gui-plugin-dialog-title">{builtinDisplayName(item)}</span>
+							<span className="gui-plugin-dialog-badges">
+								<span className="gui-ext-item-tag">{item.id}</span>
+								{item.version && <span className="gui-ext-item-tag">{`v${item.version}`}</span>}
+								{item.experimental && (
+									<span className="gui-ext-item-tag gui-ext-item-tag--experimental">
+										{t("tools.extExperimental")}
+									</span>
+								)}
 							</span>
-						)}
+						</div>
 						{/* 整体启停：与插件包详情、能力清单行同一个开关语义
 						 *  （extensions.setEnabled）。头部收一个总闸，避免它在
 						 *  状态行与组件段之间重复出现。 */}
@@ -459,187 +474,127 @@ export function PluginDetailDialog({
 							<Icon name="close" className="h-4 w-4" />
 						</button>
 					</div>
-					{tabs.length > 1 && (
-						<div className="gui-plugin-tabs" role="tablist" aria-label={t("tools.extPluginDetails")}>
-							{tabs.map((tab, index) => {
-								const selected = tab.id === activeTab;
-								return (
-									<button
-										key={tab.id}
-										ref={el => {
-											tabRefs.current[index] = el;
-										}}
-										type="button"
-										role="tab"
-										id={`gui-ext-tab-${tab.id}`}
-										aria-selected={selected}
-										aria-controls={`gui-ext-panel-${tab.id}`}
-										tabIndex={selected ? 0 : -1}
-										className={`gui-plugin-tab${selected ? " gui-plugin-tab--active" : ""}`}
-										onClick={() => selectTab(tab.id)}
-										onKeyDown={e => {
-											const next = nextTabIndex(index, e.key, tabs.length);
-											if (next === null) return;
-											e.preventDefault();
-											selectTab(tabs[next].id);
-											tabRefs.current[next]?.focus();
-										}}
-									>
-										<span>{t(PLUGIN_TAB_LABEL_KEYS[tab.id])}</span>
-										{tab.count !== undefined && <span className="gui-plugin-tab-count">{tab.count}</span>}
-									</button>
-								);
-							})}
-						</div>
-					)}
-					<div
-						className="gui-plugin-dialog-body"
-						role={tabs.length > 1 ? "tabpanel" : undefined}
-						id={`gui-ext-panel-${activeTab}`}
-						aria-labelledby={tabs.length > 1 ? `gui-ext-tab-${activeTab}` : undefined}
-					>
-						{activeTab === "overview" && (
-							<>
-								{item.banner && bannerFailedFor !== item.id && (
-									<img
-										className="gui-plugin-banner"
-										src={item.banner}
-										alt=""
-										onError={() => setBannerFailedFor(item.id)}
-									/>
-								)}
-								<div className="gui-ext-detail-section">
-									<div
-										className={`gui-ext-detail-status${item.state === "active" && !item.loadError ? " gui-ext-detail-status--active" : item.state === "shadowed" ? " gui-ext-detail-status--shadowed" : ""}`}
-									>
-										<span
-											className={`gui-ext-dot${item.loadError ? " gui-ext-dot--error" : item.state === "active" ? "" : item.state === "shadowed" ? " gui-ext-dot--shadowed" : " gui-ext-dot--off"}`}
+					<PluginDetailTabs
+						idPrefix="gui-ext"
+						tabs={tabs}
+						activeTab={activeTab}
+						onSelect={selectTab}
+						ariaLabel={t("tools.extPluginDetails")}
+					/>
+					<HeightMorph morphKey={`${pluginId}:${activeTab}`} className="gui-plugin-dialog-morph gui-scroll-frame">
+						<div
+							ref={bodyRef}
+							className="gui-plugin-dialog-body"
+							role={tabs.length > 1 ? "tabpanel" : undefined}
+							id={`gui-ext-panel-${activeTab}`}
+							aria-labelledby={tabs.length > 1 ? `gui-ext-tab-${activeTab}` : undefined}
+						>
+							{activeTab === "overview" && (
+								<>
+									{item.banner && bannerFailedFor !== item.id && (
+										<img
+											className="gui-plugin-banner"
+											src={item.banner}
+											alt=""
+											onError={() => setBannerFailedFor(item.id)}
 										/>
-										{pluginStateLabel(item)}
-										<span className="gui-ext-item-tag">
-											{sourceLevelLabel(item.source.provider, item.source.level)}
-										</span>
-									</div>
-									{builtinDescription(item) ? (
-										<div className="gui-ext-plugins-desc">{builtinDescription(item)}</div>
-									) : null}
-									{item.loadError && (
-										<div className="gui-ext-detail-loaderror" title={item.loadError}>
-											<Icon name="alert" className="h-3.5 w-3.5 shrink-0" />
-											<span className="min-w-0 truncate">{item.loadError}</span>
-										</div>
 									)}
-								</div>
-								<dl className="gui-plugin-facts">
-									<div>
-										<dt>{t("tools.extFullName")}</dt>
-										<dd>
-											<code>{item.id}</code>
-										</dd>
-									</div>
-									<div>
-										<dt>{t("tools.extConfigurationStatus")}</dt>
-										<dd>
-											{item.enabledInPresets && item.enabledInPresets.length > 0
-												? t("tools.extPresetProvidedDetail")
-												: pluginStateLabel(item)}
-										</dd>
-									</div>
-									{item.enabledInPresets && item.enabledInPresets.length > 0 ? (
-										<div>
-											<dt>{t("tools.extEnabled")}</dt>
-											<dd>{item.enabledInPresets.join(" · ")}</dd>
+									<div className="gui-plugin-hero-lead">
+										{builtinDescription(item) ? (
+											<p className="gui-plugin-hero-desc">{builtinDescription(item)}</p>
+										) : null}
+										<div
+											className={`gui-ext-detail-status${item.state === "active" && !item.loadError ? " gui-ext-detail-status--active" : item.state === "shadowed" ? " gui-ext-detail-status--shadowed" : ""}`}
+										>
+											<span
+												className={`gui-ext-dot${item.loadError ? " gui-ext-dot--error" : item.state === "active" ? "" : item.state === "shadowed" ? " gui-ext-dot--shadowed" : " gui-ext-dot--off"}`}
+											/>
+											{pluginStateLabel(item)}
+											<span className="gui-ext-item-tag">
+												{sourceLevelLabel(item.source.provider, item.source.level)}
+											</span>
 										</div>
-									) : null}
-									{item.runtime && (
-										<div>
-											<dt>{t("tools.extRuntimeStatus")}</dt>
-											<dd>
-												<span
-													className={
+										{item.loadError && (
+											<div className="gui-ext-detail-loaderror" title={item.loadError}>
+												<Icon name="alert" className="h-3.5 w-3.5 shrink-0" />
+												<span className="min-w-0 truncate">{item.loadError}</span>
+											</div>
+										)}
+									</div>
+									<SuggestedPromptsList
+										prompts={item.declared?.suggestedPrompts}
+										onApplyPrompt={onApplyPrompt}
+										onApplied={onClose}
+									/>
+									<CompatibilitySection item={item} rpc={rpc} onError={onError} />
+									<PluginReadmeSection metadata={metadata} rpc={rpc} />
+									<PluginOverviewCapabilities
+										declared={item.declared}
+										uiGroups={uiGroups}
+										rulesGroups={rulesGroups}
+										onJumpTab={selectTab}
+									/>
+									{contextUsage && contextUsage.totalTokens > 0 && (
+										<PluginContextUsageCard usage={contextUsage} />
+									)}
+									<PluginMetadataFooter
+										developer={metadata?.author ?? item.source.providerName}
+										version={item.version ? `v${item.version}` : undefined}
+										license={metadata?.license}
+										runtimeText={
+											item.runtime
+												? `${
 														item.runtime.operational === "running"
-															? "gui-ext-runtime-dot gui-ext-runtime-dot--running"
-															: "gui-ext-runtime-dot gui-ext-runtime-dot--stopped"
-													}
-												/>
-												{item.runtime.operational === "running"
-													? t("tools.extOperationalRunning")
-													: t("tools.extOperationalStopped")}
-												{item.runtime.fiberState !== "ACTIVE"
-													? ` · ${t("tools.extFiberState")} ${item.runtime.fiberState}`
-													: null}
-											</dd>
-										</div>
-									)}
-									{item.activation && (
-										<div>
-											<dt>{t("tools.extActivationCondition")}</dt>
-											<dd>
-												<code>{item.activation.key}</code> {t("tools.extActivation")}
-											</dd>
-										</div>
-									)}
-								</dl>
-								<CompatibilitySection item={item} rpc={rpc} onError={onError} />
-								{item.trigger && (
-									<div className="gui-ext-detail-section">
-										<div className="gui-ext-detail-label">{t("tools.trigger")}</div>
-										<div className="gui-ext-detail-path">{item.trigger}</div>
-									</div>
-								)}
-								<div className="gui-ext-detail-section">
-									<div className="gui-ext-detail-label">{t("tools.source")}</div>
-									<div className="gui-ext-detail-value">
-										{t("tools.viaWithProviderWithLevel", {
-											provider: item.source.providerName,
-											level: sourceLevelLabel(item.source.provider, item.source.level),
-										})}
-									</div>
-									<div className="gui-ext-detail-path">{item.path}</div>
+															? t("tools.extOperationalRunning")
+															: t("tools.extOperationalStopped")
+													}${item.runtime.fiberState !== "ACTIVE" ? ` · ${item.runtime.fiberState}` : ""}`
+												: undefined
+										}
+										runtimeRunning={item.runtime ? item.runtime.operational === "running" : undefined}
+										homepage={metadata?.homepage}
+										repository={metadata?.repository}
+										technicalRows={technicalRows}
+									/>
+								</>
+							)}
+							{activeTab === "skills" && (
+								<div className="gui-plugin-tab-stack">
+									<PluginSkillsList declared={item.declared} rpc={rpc} />
 								</div>
-								<SuggestedPromptsList
-									prompts={item.declared?.suggestedPrompts}
-									onApplyPrompt={onApplyPrompt}
-									onApplied={onClose}
-								/>
-							</>
-						)}
-						{activeTab === "skills" && (
-							<div className="gui-ext-detail-section">
-								<div className="gui-ext-detail-label">{t("tools.pluginTabSkills")}</div>
-								{renderNamedChips(item.declared?.items.skills, item.declared?.counts.skills, "skill")}
-							</div>
-						)}
-						{activeTab === "mcp" && (
-							<div className="gui-ext-detail-section">
-								<div className="gui-ext-detail-label">{t("tools.pluginTabMcp")}</div>
-								{renderNamedChips(item.declared?.items.mcpServers, item.declared?.counts.mcpServers, "mcp")}
-							</div>
-						)}
-						{activeTab === "ui" && (
-							<>
-								{item.state !== "active" && item.runtimeInventory && (
-									<div className="gui-ext-plugins-desc">{t("tools.extNotActiveRuntime")}</div>
-								)}
-								{renderNamedGroups(uiGroups)}
-							</>
-						)}
-						{activeTab === "rules" && (
-							<>
-								{item.state !== "active" && item.runtimeInventory && (
-									<div className="gui-ext-plugins-desc">{t("tools.extNotActiveRuntime")}</div>
-								)}
-								{renderNamedGroups(rulesGroups)}
-							</>
-						)}
-						{activeTab === "components" && <ComponentsSection item={item} rpc={rpc} onError={onError} />}
-						{activeTab === "config" && (
-							<>
-								<VoiceModelPicker item={item} rpc={rpc} open={open} />
-								{hasManifestConfig && <PluginManifestSections item={filteredItem} rpc={rpc} />}
-							</>
-						)}
-					</div>
+							)}
+							{activeTab === "mcp" && (
+								<div className="gui-ext-detail-section">
+									<div className="gui-ext-detail-label">{t("tools.pluginTabMcp")}</div>
+									{renderNamedChips(item.declared?.items.mcpServers, item.declared?.counts.mcpServers, "mcp")}
+								</div>
+							)}
+							{activeTab === "ui" && (
+								<div className="gui-plugin-tab-stack">
+									{item.state !== "active" && item.runtimeInventory && (
+										<div className="gui-ext-plugins-desc">{t("tools.extNotActiveRuntime")}</div>
+									)}
+									<PluginRichGroupList groups={uiGroups} />
+								</div>
+							)}
+							{activeTab === "rules" && (
+								<div className="gui-plugin-tab-stack">
+									{item.state !== "active" && item.runtimeInventory && (
+										<div className="gui-ext-plugins-desc">{t("tools.extNotActiveRuntime")}</div>
+									)}
+									<PluginRichGroupList groups={rulesGroups} />
+								</div>
+							)}
+							{activeTab === "components" && <ComponentsSection item={item} rpc={rpc} onError={onError} />}
+							{activeTab === "config" && (
+								<div className="gui-plugin-config-pane">
+									<VoiceModelPicker item={item} rpc={rpc} open={open} />
+									{hasManifestConfig && <PluginManifestSections item={filteredItem} rpc={rpc} />}
+								</div>
+							)}
+						</div>
+						<ScrollEdgeBlur edge="top" />
+						<ScrollEdgeBlur edge="end" />
+					</HeightMorph>
 				</>
 			)}
 		</DialogFrame>

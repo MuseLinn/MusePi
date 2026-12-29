@@ -10,10 +10,12 @@ import { PluginPackageDialog } from "./PluginPackageDialog";
 import {
 	buildPluginRulesGroups,
 	buildPluginUiGroups,
+	computePluginContextUsage,
 	mergeRuntimeInventories,
 	nextTabIndex,
 	resolveActiveTab,
 	resolvePluginDetailTabs,
+	stripMarkdownFrontmatter,
 } from "./plugin-detail-tabs";
 
 const emptyCounts: PluginStaticInventory["counts"] = {
@@ -180,6 +182,30 @@ describe("plugin-detail-tabs pure helpers", () => {
 	test("resolveActiveTab falls back to overview when tab disappears", () => {
 		expect(resolveActiveTab([{ id: "overview" }, { id: "mcp", count: 1 }], "skills")).toBe("overview");
 		expect(resolveActiveTab([{ id: "overview" }, { id: "mcp", count: 1 }], "mcp")).toBe("mcp");
+	});
+
+	test("computePluginContextUsage aggregates measured tokens and omits empty categories", () => {
+		expect(computePluginContextUsage().totalTokens).toBe(0);
+		const usage = computePluginContextUsage(
+			{
+				...makeDeclared({ skills: ["alpha"] }),
+				skillDetails: [{ name: "alpha", description: "Alpha skill", indexTokens: 120, fullTokens: 800 }],
+			},
+			{
+				...makeRuntime({ tools: ["alpha_tool"] }),
+				toolDetails: [{ name: "alpha_tool", label: "Alpha Tool", description: "Runs alpha", tokens: 380 }],
+			},
+			20_000,
+		);
+		expect(usage.totalTokens).toBe(500);
+		expect(usage.percent).toBe(2.5);
+		expect(usage.categories.map(c => c.key)).toEqual(["skills", "tools"]);
+		expect(usage.totalItemCount).toBe(2);
+	});
+
+	test("stripMarkdownFrontmatter removes leading YAML block cleanly", () => {
+		expect(stripMarkdownFrontmatter("---\nname: demo\ndescription: hi\n---\n\n# Body\n")).toBe("# Body\n");
+		expect(stripMarkdownFrontmatter("# Plain\n")).toBe("# Plain\n");
 	});
 });
 
@@ -520,6 +546,76 @@ describe("plugin detail dialog segmented tabs rendering", () => {
 			upgradeBtn!.click();
 		});
 		expect(upgraded).toEqual(["musepi-re-craft-studio"]);
+
+		act(() => root.unmount());
+		container.remove();
+	});
+
+	test("PluginDetailDialog renders HeightMorph wrapper, SlidingIndicator, context usage card, README, and lazy skill markdown", async () => {
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const root = createRoot(container);
+		const readCalls: string[] = [];
+		const fakeRpc = {
+			request: async (method: string, params: { path?: string }) => {
+				if (method === "fs.read" && params.path) {
+					readCalls.push(params.path);
+					if (params.path.endsWith("README.md")) return { content: "# Android Readme\n\nRich editorial intro." };
+					if (params.path.endsWith("SKILL.md")) return { content: "---\nname: s\n---\n\n## Skill Guide\nStep 1." };
+				}
+				return { content: null };
+			},
+			addEventListener: () => () => {},
+		} as unknown as import("@musepi/client-core").RpcClient;
+
+		const item = makeExtItem("android-demo", {
+			declared: {
+				...makeDeclared({ skills: ["android-cli"] }),
+				skillDetails: [
+					{
+						name: "android-cli",
+						description: "Standard Android CLI workflow",
+						filePath: "/plugins/android-demo/skills/android-cli/SKILL.md",
+						indexTokens: 150,
+						fullTokens: 900,
+					},
+				],
+				metadata: {
+					author: "Android Team",
+					license: "Apache-2.0",
+					readmePath: "/plugins/android-demo/README.md",
+				},
+			},
+			runtimeInventory: {
+				...makeRuntime({ tools: ["android_emulator"] }),
+				toolDetails: [{ name: "android_emulator", label: "Android Hub", description: "Manage AVDs", tokens: 350 }],
+			},
+		});
+
+		await act(async () => {
+			root.render(<PluginDetailDialog open item={item} onClose={() => {}} rpc={fakeRpc} onError={() => {}} />);
+		});
+
+		// SlidingIndicator intentionally hides itself when layout rects are 0×0 (happy-dom);
+		// real-Chromium geometry is asserted in gui-probe.
+		expect(document.body.querySelector(".gui-plugin-tabs")).not.toBeNull();
+		expect(document.body.querySelector(".gui-plugin-dialog-morph")).not.toBeNull();
+		expect(document.body.textContent).toContain("500");
+		expect(document.body.textContent).toContain("Rich editorial intro.");
+		expect(document.body.textContent).toContain("Apache-2.0");
+
+		const skillsTab = document.body.querySelector<HTMLButtonElement>("#gui-ext-tab-skills")!;
+		await act(async () => {
+			skillsTab.click();
+		});
+		expect(document.body.textContent).toContain("Standard Android CLI workflow");
+		const skillSummary = document.body.querySelector<HTMLButtonElement>(".gui-plugin-skill-summary")!;
+		await act(async () => {
+			skillSummary.click();
+		});
+		expect(document.body.textContent).toContain("Step 1.");
+		expect(readCalls).toContain("/plugins/android-demo/README.md");
+		expect(readCalls).toContain("/plugins/android-demo/skills/android-cli/SKILL.md");
 
 		act(() => root.unmount());
 		container.remove();

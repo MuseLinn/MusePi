@@ -2098,6 +2098,23 @@ export const tools = {
 	"tools.pluginGroupSystemPrompt": "系统提示词",
 	"tools.pluginGroupUnhosted": "未宿主化",
 	"tools.pluginGroupDeclaredCount": "已声明 {count} 项",
+	"tools.pluginContextUsage": "上下文用量",
+	"tools.pluginContextUsageTokens": "{count} 个 token",
+	"tools.pluginContextUsageOfBudget": "{used} / {budget} token ({percent}%)",
+	"tools.pluginContextUsageShowDetails": "显示 {count} 项明细",
+	"tools.pluginContextUsageHideDetails": "收起明细",
+	"tools.pluginContextCategorySkills": "Skills",
+	"tools.pluginContextCategoryTools": "工具",
+	"tools.pluginContextCategoryRules": "规则",
+	"tools.pluginContextCategoryPrompts": "系统提示词",
+	"tools.pluginReadmeSection": "说明文档",
+	"tools.pluginDeveloper": "开发者",
+	"tools.pluginLicense": "许可证",
+	"tools.pluginTechnicalInfo": "技术信息",
+	"tools.pluginViewAllTab": "查看全部",
+	"tools.pluginSkillLoading": "正在加载技能说明…",
+	"tools.pluginAvailabilityOnDemand": "按需",
+	"tools.pluginAvailabilityAlways": "常驻",
 } as const;
 
 /** Key union for the tools domain (source of truth). */

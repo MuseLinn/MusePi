@@ -120,7 +120,7 @@ const ENTRY_SUFFIXES: readonly string[] = [".ts", ".tsx", ".js", ".jsx", ".mjs"]
  * never renders, which is why that case is `partial` rather than
  * `incompatible`.
  */
-function isHostedSlot(slot: string): boolean {
+export function isHostedSlot(slot: string): boolean {
 	if (EXTENSION_SLOT_NAMES.includes(slot as never)) return true;
 	return EXTENSION_SLOT_DECLARATION.prefixes.some(prefix => slot.startsWith(prefix));
 }

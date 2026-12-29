@@ -34,10 +34,10 @@ export type Tab = CapabilityTab;
 type SkillPane = "discover" | "installed";
 
 /** The page body is the single scroll surface. Its tool row (search / count /
- *  add) is an opaque sticky bar at the top: the list scrolls behind it, so the
- *  search never leaves with the content and no blur band has to guess at the
- *  bar's height. Only the bottom edge needs the shared `ScrollEdgeBlur`
- *  overlay band. */
+ *  add) sits flush at the top as a sticky bar with zero vertical jump between
+ *  `scrollTop = 0` and scrolled state. Top and bottom progressive-blur bands
+ *  (`ScrollEdgeBlur`) sit outside the scroller so Chromium samples live
+ *  scrolling content cleanly. */
 export function CapabilityCenterPage({
 	rpc,
 	page: { tab, onTabChange, pluginsMode = "manage", onPluginsModeChange, onBack },
@@ -73,27 +73,56 @@ export function CapabilityCenterPage({
 	// 全部库存页签的计数（库存模式下由 UnifiedPluginsView 上报完整库存口径）：
 	// 两页签各带计数时，管理面是库存子集这件事不用打开就看得见（#W189）。
 	const [inventoryCount, setInventoryCount] = useState(0);
-	// The sticky tool row is opaque and owns the top edge, so only the end band
-	// needs a scroll state (it must not fade the pagination at the bottom).
+	const scrollRef = useRef<HTMLDivElement | null>(null);
 	const bodyRef = useRef<HTMLDivElement | null>(null);
+	const [atStart, setAtStart] = useState(false);
 	const [atEnd, setAtEnd] = useState(false);
 	useEffect(() => {
+		const scrollFrame = scrollRef.current;
 		const body = bodyRef.current;
-		if (!body) return;
-		const update = (): void => {
-			const end = body.scrollTop + body.clientHeight < body.scrollHeight - 4;
-			setAtEnd(prev => (prev === end ? prev : end));
+		if (!scrollFrame || !body) return;
+		const findActiveToolbar = (): HTMLElement | null => {
+			const topPane = body.querySelector<HTMLElement>(":scope > .gui-capability-pane--on");
+			if (!topPane) return null;
+			const nestedPane = topPane.querySelector<HTMLElement>(":scope > .gui-capability-pane--on");
+			const activePane = nestedPane ?? topPane;
+			return activePane.querySelector<HTMLElement>(
+				".gui-skill-market-bar, .gui-ext-plugins-toolbar, .mp-grid-toolbar",
+			);
 		};
-		update();
-		body.addEventListener("scroll", update, { passive: true });
+		let observedToolbar: HTMLElement | null = null;
+		const update = (): void => {
+			const start = body.scrollTop > 2;
+			const end = body.scrollTop + body.clientHeight < body.scrollHeight - 4;
+			setAtStart(prev => (prev === start ? prev : start));
+			setAtEnd(prev => (prev === end ? prev : end));
+			const toolbar = findActiveToolbar();
+			if (toolbar !== observedToolbar && observer) {
+				if (observedToolbar) observer.unobserve(observedToolbar);
+				if (toolbar) observer.observe(toolbar);
+				observedToolbar = toolbar;
+			}
+			if (toolbar) {
+				const rect = toolbar.getBoundingClientRect();
+				const h = Math.round(rect.height);
+				const stuck = rect.top <= body.getBoundingClientRect().top + 1;
+				scrollFrame.style.setProperty("--cap-toolbar-h", `${h}px`);
+				scrollFrame.style.setProperty("--cap-blur-solid", `${stuck ? h : 0}px`);
+			} else {
+				scrollFrame.style.setProperty("--cap-toolbar-h", "0px");
+				scrollFrame.style.setProperty("--cap-blur-solid", "0px");
+			}
+		};
 		const observer = typeof ResizeObserver === "function" ? new ResizeObserver(update) : null;
 		observer?.observe(body);
 		for (const child of body.children) observer?.observe(child);
+		update();
+		body.addEventListener("scroll", update, { passive: true });
 		return () => {
 			body.removeEventListener("scroll", update);
 			observer?.disconnect();
 		};
-	}, [tab, skillPane]);
+	}, [tab, skillPane, pluginsMode]);
 	const reportPluginsError = useCallback(
 		(details: string, title = t("tools.extLoadFailed"), pluginName?: string): void => {
 			setPluginsError(details);
@@ -268,7 +297,12 @@ export function CapabilityCenterPage({
 			{/* 遮罩必须留在滚动体「外面」：Chromium 不会为滚动容器内部绝对定位
 			 * 的 backdrop-filter 采样滚动内容，放里面只剩渐变遮罩、没有真模糊
 			 * （与会话记录的边缘带同一结构）。 */}
-			<div className="gui-capability-scroll" data-edge-end={atEnd ? "" : undefined}>
+			<div
+				ref={scrollRef}
+				className="gui-capability-scroll"
+				data-edge-start={atStart ? "" : undefined}
+				data-edge-end={atEnd ? "" : undefined}
+			>
 				<div className="gui-capability-body" ref={bodyRef}>
 					{/* 三个面板常驻挂载、display 切换（gui-capability-pane）：切 tab
 					 * 不丢各面板的滚动位置/输入态/已拉取数据，切入面板有淡入上浮动效
@@ -305,6 +339,7 @@ export function CapabilityCenterPage({
 						<MarketplaceView rpc={rpc} />
 					</div>
 				</div>
+				<ScrollEdgeBlur edge="top" overlay progressive />
 				<ScrollEdgeBlur edge="end" overlay />
 			</div>
 		</div>

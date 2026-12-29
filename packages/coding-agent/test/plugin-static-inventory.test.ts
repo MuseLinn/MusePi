@@ -27,6 +27,67 @@ describe("buildPluginStaticInventory suggestedPrompts and fileViewers", () => {
 			expect(inv.fileViewers?.some(fv => fv.panelSlot === expectedSlot && fv.extensions.includes(expectedExt))).toBe(
 				true,
 			);
+			expect(inv.metadata?.license).toBe("Apache-2.0");
+			expect(inv.skillDetails?.length ?? 0).toBeGreaterThanOrEqual(1);
+			for (const skill of inv.skillDetails ?? []) {
+				expect(skill.description?.length ?? 0).toBeGreaterThan(0);
+				expect(skill.filePath?.endsWith("SKILL.md")).toBe(true);
+				expect(skill.indexTokens ?? 0).toBeGreaterThan(0);
+				expect(skill.fullTokens ?? 0).toBeGreaterThanOrEqual(skill.indexTokens ?? 0);
+			}
+		}
+	});
+
+	test("extracts multiline frontmatter descriptions, rule tokens, command details, and README metadata", () => {
+		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "musepi-static-meta-"));
+		try {
+			fs.mkdirSync(path.join(tmp, "skills", "demo-skill"), { recursive: true });
+			fs.writeFileSync(
+				path.join(tmp, "skills", "demo-skill", "SKILL.md"),
+				"---\nname: demo-skill\ndescription: >\n  First line of skill\n  second line.\n---\n\n# Demo\nBody text.\n",
+				"utf8",
+			);
+			fs.mkdirSync(path.join(tmp, "rules"), { recursive: true });
+			fs.writeFileSync(path.join(tmp, "rules", "style"), "ignore", "utf8");
+			fs.writeFileSync(
+				path.join(tmp, "rules", "style.md"),
+				'---\ndescription: "Keep code clean"\n---\nAlways format.\n',
+				"utf8",
+			);
+			fs.writeFileSync(path.join(tmp, "README.md"), "# Hello Plugin\n", "utf8");
+			fs.writeFileSync(path.join(tmp, "README.zh-CN.md"), "# 你好插件\n", "utf8");
+			fs.writeFileSync(
+				path.join(tmp, "plugin.json"),
+				JSON.stringify({
+					commands: [{ name: "check", description: "Run checks" }],
+				}),
+				"utf8",
+			);
+			const inv = buildPluginStaticInventory({
+				pluginPath: tmp,
+				packageJson: {
+					author: { name: "MusePi Team" },
+					license: "MIT",
+					homepage: "https://example.com",
+					repository: { url: "git+https://github.com/example/demo.git" },
+				},
+				isHostedSlot: () => true,
+			});
+			expect(inv.skillDetails).toHaveLength(1);
+			expect(inv.skillDetails?.[0]?.description).toBe("First line of skill second line.");
+			expect(inv.ruleDetails?.[0]?.description).toBe("Keep code clean");
+			expect(inv.ruleDetails?.[0]?.tokens ?? 0).toBeGreaterThan(0);
+			expect(inv.commandDetails).toEqual([{ name: "check", description: "Run checks" }]);
+			expect(inv.metadata).toEqual({
+				author: "MusePi Team",
+				license: "MIT",
+				homepage: "https://example.com",
+				repository: "https://github.com/example/demo",
+				readmePath: path.join(tmp, "README.md"),
+				readmePathZh: path.join(tmp, "README.zh-CN.md"),
+			});
+		} finally {
+			fs.rmSync(tmp, { recursive: true, force: true });
 		}
 	});
 

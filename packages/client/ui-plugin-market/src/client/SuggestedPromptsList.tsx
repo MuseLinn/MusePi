@@ -1,13 +1,14 @@
 /**
- * Shared starter-prompt list for plugin detail dialogs (`PluginDetailDialog`,
- * `PluginPackageDialog`, `MarketplaceDetailDialog`), reusing the connector
- * examples styling and clipboard/composer hand-off contract.
+ * Shared starter-prompt card for plugin detail dialogs (`PluginDetailDialog`,
+ * `PluginPackageDialog`, `MarketplaceDetailDialog`). Reuses the connector
+ * action selector contract (`.gui-connector-example-action`) with editorial
+ * inset-card polish.
  */
 
 import { t } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { copyToClipboard } from "@musepi/client-core/src/lib/electron";
-import { Copy, CornerDownLeft } from "lucide-react";
+import { Copy, CornerDownLeft, Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
 
 export function SuggestedPromptsList({
@@ -30,17 +31,17 @@ export function SuggestedPromptsList({
 	};
 
 	return (
-		<div className="gui-ext-detail-section">
-			<div className="gui-ext-detail-label">{t("tools.pluginSuggestedPrompts")}</div>
-			<ul className="gui-connector-examples">
+		<section className="gui-plugin-prompts-card" aria-label={t("tools.pluginSuggestedPrompts")}>
+			<ul className="gui-plugin-prompts-list">
 				{prompts.map(prompt => (
-					<li key={prompt} className="gui-connector-example">
-						<span className="gui-connector-example-text">{prompt}</span>
-						<span className="gui-connector-example-actions">
+					<li key={prompt} className="gui-plugin-prompt-row">
+						<Sparkles size={13} className="gui-plugin-prompt-icon" aria-hidden="true" />
+						<span className="gui-plugin-prompt-text">{prompt}</span>
+						<span className="gui-plugin-prompt-actions">
 							{onApplyPrompt && (
 								<button
 									type="button"
-									className="gui-connector-example-action"
+									className="gui-connector-example-action gui-plugin-prompt-action"
 									title={t("settings.connectorsUseExample")}
 									aria-label={t("settings.connectorsUseExample")}
 									onClick={() => {
@@ -53,7 +54,7 @@ export function SuggestedPromptsList({
 							)}
 							<button
 								type="button"
-								className="gui-connector-example-action"
+								className="gui-connector-example-action gui-plugin-prompt-action"
 								title={t("settings.connectorsCopyExample")}
 								aria-label={t("settings.connectorsCopyExample")}
 								onClick={() => handleCopy(prompt)}
@@ -64,6 +65,6 @@ export function SuggestedPromptsList({
 					</li>
 				))}
 			</ul>
-		</div>
+		</section>
 	);
 }
