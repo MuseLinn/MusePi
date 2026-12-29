@@ -12,6 +12,12 @@
 
 import type { SessionInfoSlotData } from "@musepi/client-ui-slots";
 import {
+	DEFERRED_DESKTOP_CSS_ID,
+	DEFERRED_DESKTOP_CSS_PATH,
+	ensureLazyStylesheet,
+	slotNeedsDeferredCss,
+} from "./lazy-css";
+import {
 	EXTENSION_SLOT_DECLARATION,
 	EXTENSION_SLOT_NAMES,
 	slotKindOf,
@@ -1421,6 +1427,18 @@ export function SlotComponentMount({
 			setGen(g => g + 1);
 		}
 	}, [scope, sessionId]);
+	// Activate build-split deferred CSS before painting lazy surfaces (settings,
+	// right-panel tabs, board, task center, non-home sidebar panels).
+	useLayoutEffect(() => {
+		if (!slotNeedsDeferredCss(item.slot, item.id)) return;
+		if (
+			typeof window === "undefined" ||
+			(window.location?.protocol !== "file:" && !document.getElementById(`${DEFERRED_DESKTOP_CSS_ID}-preload`))
+		) {
+			return;
+		}
+		void ensureLazyStylesheet(DEFERRED_DESKTOP_CSS_ID, DEFERRED_DESKTOP_CSS_PATH);
+	}, [item.slot, item.id]);
 	// Component-scoped CSS (daemon extracts it at compile time): inject a
 	// deduplicated <style> beside the component and release it on unmount.
 	useEffect(() => {

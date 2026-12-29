@@ -21,6 +21,12 @@ import {
 	archiveSession as writeArchivedSession,
 } from "@musepi/client-core";
 import { ActionToastStack } from "@musepi/client-core/src/components/ActionToast";
+import {
+	DEFERRED_DESKTOP_CSS_ID,
+	DEFERRED_DESKTOP_CSS_PATH,
+	ensureLazyStylesheet,
+	preloadLazyStylesheet,
+} from "@musepi/client-core/src/lib/lazy-css";
 import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
 import type { McpAuthRequest } from "@musepi/client-core/src/components/McpAuthCard";
 import {
@@ -409,6 +415,7 @@ import {
 	Suspense,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useReducer,
 	useRef,
@@ -3060,6 +3067,18 @@ function AppInner(): ReactNode {
 	const [boardOpen, setBoardOpen] = useState(false);
 	const [scheduledOpen, setScheduledOpen] = useState(false);
 	const [capabilityOpen, setCapabilityOpen] = useState(false);
+	// Warm the build-split deferred stylesheet in cache without activating its
+	// rules in CSSOM on the cold chat screen; activate before painting any lazy
+	// destination surface.
+	useEffect(() => {
+		if (typeof window === "undefined" || window.location?.protocol !== "file:") return;
+		preloadLazyStylesheet(DEFERRED_DESKTOP_CSS_ID, DEFERRED_DESKTOP_CSS_PATH);
+	}, []);
+	useLayoutEffect(() => {
+		if (!settingsOpen && !boardOpen && !scheduledOpen && !capabilityOpen) return;
+		if (typeof window === "undefined" || window.location?.protocol !== "file:") return;
+		void ensureLazyStylesheet(DEFERRED_DESKTOP_CSS_ID, DEFERRED_DESKTOP_CSS_PATH);
+	}, [settingsOpen, boardOpen, scheduledOpen, capabilityOpen]);
 	// Built-in destinations whose page is plugin-owned (keyed main seats). The
 	// gates read the light nav metadata (`slotKeys`) as soon as the socket
 	// opens, so the rail shows the row on its first frame; the compiled

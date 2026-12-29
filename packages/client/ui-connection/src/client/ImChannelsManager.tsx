@@ -1,6 +1,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented, t } from "@musepi/client-core";
 import { onDaemonEvents } from "@musepi/client-core/src/lib/daemon-events-hub";
+import { ensureDeferredDesktopCss } from "@musepi/client-core/src/lib/lazy-css";
 import { openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { QrCode } from "@musepi/client-core/src/lib/qrcode";
@@ -551,6 +552,7 @@ export function ImChannelsManager({
 	showPluginsFooter = false,
 	onActiveCountChange,
 }: ImChannelsManagerProps): ReactNode {
+	ensureDeferredDesktopCss();
 	const { confirm } = useConfirm();
 	const [channels, setChannels] = useState<ChannelInfo[] | null>(null);
 	const [plugins, setPlugins] = useState<ChannelPlugin[] | null>(null);

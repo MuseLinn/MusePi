@@ -11,6 +11,7 @@
  * again; the settings footer button reopens it on demand.
  */
 
+import { ensureDeferredDesktopCss } from "@musepi/client-core/src/lib/lazy-css";
 import {
 	type ActiveUiThemeId,
 	isTopModal,
@@ -126,6 +127,7 @@ let onboardingStylesLoaded = false;
  * and gui-probe keep the sheet inline via `gui.css`.
  */
 function ensureOnboardingStyles(): void {
+	ensureDeferredDesktopCss();
 	if (onboardingStylesLoaded || typeof document === "undefined" || typeof window === "undefined") return;
 	if (window.location?.port === "5173") {
 		onboardingStylesLoaded = true;

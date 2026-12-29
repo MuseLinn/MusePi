@@ -14,6 +14,7 @@
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { collectCoreClassTokens, splitDesktopCss } from "./split-desktop-css";
 
 const desktopDir = path.resolve(import.meta.dir, "..");
 const outDir = path.join(desktopDir, "dist");
@@ -98,4 +99,24 @@ if (!onboardingResult.success) {
 	process.exit(1);
 }
 
-console.log(`desktop bundle built: ${result.outputs.length} outputs (+ lazy onboarding.css)`);
+// Split the desktop cold-boot stylesheet into core (always loaded) vs
+// deferred (`dist/lazy/deferred.css`, loaded on demand by lazy surfaces and
+// plugin slots). Source files stay untouched so Vite dev & gui-probe.ts keep
+// rendering the full cascade inline.
+const repoRoot = path.resolve(desktopDir, "../..");
+const indexHtml = fs.readFileSync(path.join(outDir, "index.html"), "utf8");
+const mainCssMatch = indexHtml.match(/<link[^>]+rel="stylesheet"[^>]+href="\.\/([^"]+\.css)"/);
+let splitSummary = "";
+if (mainCssMatch?.[1]) {
+	const mainCssPath = path.join(outDir, mainCssMatch[1]);
+	const fullCss = fs.readFileSync(mainCssPath, "utf8");
+	const tokens = collectCoreClassTokens(repoRoot);
+	const split = splitDesktopCss(fullCss, tokens);
+	const lazyDir = path.join(outDir, "lazy");
+	fs.mkdirSync(lazyDir, { recursive: true });
+	fs.writeFileSync(path.join(lazyDir, "deferred.css"), split.deferredCss);
+	fs.writeFileSync(mainCssPath, split.coreCss);
+	splitSummary = `; split CSS: core ${split.coreRules} rules (${Math.round(split.coreBytes / 1024)} KB) / deferred ${split.deferredRules} rules (${Math.round(split.deferredBytes / 1024)} KB)`;
+}
+
+console.log(`desktop bundle built: ${result.outputs.length} outputs (+ lazy onboarding.css${splitSummary})`);

@@ -1,6 +1,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { fmtDuration, t } from "@musepi/client-core";
 import { openExternalUrl } from "@musepi/client-core/src/lib/electron";
+import { ensureDeferredDesktopCss } from "@musepi/client-core/src/lib/lazy-css";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { QrCode } from "@musepi/client-core/src/lib/qrcode";
 import { SlotComponentHost } from "@musepi/client-core/src/lib/slot-host-engine";
@@ -156,6 +157,7 @@ export function RemoteAccessDialog({
 	onClose(): void;
 	onOpenDisclaimer(): void;
 }): ReactNode {
+	if (open) ensureDeferredDesktopCss();
 	const [info, setInfo] = useState<RemoteAccessInfo | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
