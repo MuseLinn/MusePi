@@ -378,11 +378,11 @@ const scenarios = {
 			);
 		},
 		async measure(body: ParentNode) {
-			const selected = body.querySelector<HTMLElement>(".gui-capability-subtab--on");
+			const selected = body.querySelector<HTMLElement>('.gui-capability-subtabs .gui-seg-item[aria-checked="true"]');
 			return {
 				inventorySelected: selected?.textContent?.trim() ?? null,
 				readonlyVisible: body.textContent?.includes("Tool Cards") ?? null,
-				modeToggle: body.querySelectorAll(".gui-capability-subtab").length,
+				modeToggle: body.querySelectorAll(".gui-capability-subtabs .gui-seg-item").length,
 			};
 		},
 		expect: {
@@ -415,7 +415,7 @@ const scenarios = {
 			);
 		},
 		async measure(body: ParentNode) {
-			const selected = body.querySelector<HTMLElement>(".gui-capability-subtab--on");
+			const selected = body.querySelector<HTMLElement>('.gui-capability-subtabs .gui-seg-item[aria-checked="true"]');
 			return {
 				cardBanners: body.querySelectorAll(".gui-plugin-card-banner").length,
 				computerVisible: body.textContent?.includes("电脑操作") ?? null,
@@ -450,7 +450,7 @@ const scenarios = {
 			);
 		},
 		async measure(body: ParentNode) {
-			const selected = body.querySelector<HTMLElement>(".gui-capability-subtab--on");
+			const selected = body.querySelector<HTMLElement>('.gui-capability-subtabs .gui-seg-item[aria-checked="true"]');
 			return {
 				cardBanners: body.querySelectorAll(".gui-plugin-card-banner").length,
 				computerVisible: body.textContent?.includes("电脑操作") ?? null,

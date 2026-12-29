@@ -48,9 +48,17 @@ export interface GuiScenarioStep {
 	scrollY?: number;
 }
 
+export type GuiProbePreset = "phone" | "foldable" | "tablet" | "desktop";
+
 export interface GuiScenario {
 	/** Crop the screenshot to this selector; the whole page when omitted. */
 	capture?: string;
+	/** Optional default device preset when CLI does not pass `--preset` / `--width` / `--height`. */
+	preset?: GuiProbePreset;
+	/** Optional default layout width (CSS px) when CLI does not pass `--width`. */
+	width?: number;
+	/** Optional default viewport height (CSS px) when CLI does not pass `--height`. */
+	height?: number;
 	/** Capture with a transparent page backdrop (PNG alpha); the scenario must
 	 *  clear html/body/root backgrounds and size the capture to the real window. */
 	transparent?: boolean;

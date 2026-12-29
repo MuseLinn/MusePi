@@ -27,6 +27,9 @@ bun apps/desktop/scripts/gui-probe.ts apps/desktop/scripts/gui-probe-scenarios/c
 # 单主题、改宽度、减少动效、只输出 JSON
 bun apps/desktop/scripts/gui-probe.ts <scene.tsx> --theme dark --width 560 --reduced-motion --json
 
+# 仅跑指定场景（逗号分隔），减少调试等待
+bun apps/desktop/scripts/gui-probe.ts <scene.tsx> --scenario plugins-inventory-mode,plugins-rich-detail-overview
+
 # 设备预设 + 动效视频/关键帧拼图 + 紧凑清单（供 Agent 单次巡检）
 bun apps/desktop/scripts/gui-probe.ts <scene.tsx> --theme dark --preset phone --mp4 --contact-sheet --agent-summary
 
@@ -36,8 +39,9 @@ MUSEPI_GUI_PROBE_KEEP=1 bun apps/desktop/scripts/gui-probe.ts <scene.tsx>
 
 常用参数补充：
 
-- `--preset <phone|foldable|tablet|desktop>`：同时设定视口默认宽高与指针/悬停仿真（`phone` 390×844 触控 + `hover: none`；`foldable` 940×820 `hover: none` + `pointer: coarse`；`tablet` 1024×768 `hover: none`；`desktop` 1280×860 精细指针）。显式 `--width` / `--height` 仍可覆盖预设宽高。
-- `--agent-summary`：在输出末尾打印紧凑 JSON 清单，列出全部产出路径（`png`、`mp4`、`gif`、`sheet`）、通过/失败计数与失败断言；与 `--json` 同时使用时仅输出该清单。
+- `--scenario <a,b>`：仅运行场景文件中指定的场景名（逗号分隔），未知名称直接报错退出。
+- `--preset <phone|foldable|tablet|desktop>`：同时设定视口默认宽高与指针/悬停仿真（`phone` 390×844 触控 + `hover: none`；`foldable` 940×820 `hover: none` + `pointer: coarse`；`tablet` 1024×768 `hover: none`；`desktop` 1280×860 精细指针）。显式 `--width` / `--height` 仍可覆盖预设宽高。场景对象本身也可声明 `preset`、`width`、`height` 作为默认值；优先级为 CLI 参数 > 场景 `width`/`height` > 场景 `preset` > 默认 900×1100。
+- `--agent-summary`：在输出末尾打印紧凑 JSON 清单，列出全部产出路径（`png`、`mp4`、`gif`、`sheet`）、视口、耗时、通过/失败计数与失败断言；与 `--json` 同时使用时仅输出该清单。
 
 Windows PowerShell 5.1 下多档宽度不要直接套用 bash `for` 语法（且不要使用 `&&` / `||`）：
 
@@ -110,6 +114,9 @@ import { clickText, measure, mount, readBox } from "../gui-probe-helpers";
 export default {
 	"my-panel": {
 		capture: ".my-panel",          // 截图裁到哪个元素；省略则整页
+		preset: "desktop",             // 可选：phone | foldable | tablet | desktop
+		width: 900,                    // 可选：默认宽度（CLI --width 可覆盖）
+		height: 700,                   // 可选：默认高度（CLI --height 可覆盖）
 		async render(root) {
 			await mount(<MyPanel />, root);
 			await clickText(root, "button", "展开");

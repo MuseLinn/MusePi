@@ -38,6 +38,7 @@
  * Usage:
  *   bun apps/desktop/scripts/gui-probe.ts <scenario.tsx> [options]
  *     --theme light,dark     themes to render (default both)
+ *     --scenario a,b         run only named scenarios from the file
  *     --preset NAME          viewport & pointer preset: phone | foldable | tablet | desktop
  *     --width 900            layout width for the mount container (overrides preset)
  *     --height 1100          viewport height (overrides preset)
@@ -64,101 +65,52 @@ const REPO_ROOT = resolve(APP_DIR, "../..");
 const STYLES = join(APP_DIR, "src", "styles");
 const CORE_STYLES = join(REPO_ROOT, "packages", "client-core", "src", "styles");
 
-type PresetName = "phone" | "foldable" | "tablet" | "desktop";
+export type PresetName = "phone" | "foldable" | "tablet" | "desktop";
 
-interface ProbePreset {
+export interface ProbePreset {
 	readonly width: number;
 	readonly height: number;
 	readonly isMobile: boolean;
 	readonly hasTouch: boolean;
 }
 
-const PRESETS: Record<PresetName, ProbePreset> = {
+export const PRESETS: Record<PresetName, ProbePreset> = {
 	phone: { width: 390, height: 844, isMobile: true, hasTouch: true },
 	foldable: { width: 940, height: 820, isMobile: true, hasTouch: true },
 	tablet: { width: 1024, height: 768, isMobile: true, hasTouch: true },
 	desktop: { width: 1280, height: 860, isMobile: false, hasTouch: false },
 };
 
-// ── argv ────────────────────────────────────────────────────────────────────
-const argv = process.argv.slice(2);
-const VALUE_FLAGS = new Set(["--theme", "--width", "--height", "--dsf", "--out", "--preset"]);
-const optionalFlag = (name: string): string | undefined => {
-	const index = argv.indexOf(name);
-	return index >= 0 && argv[index + 1] && !argv[index + 1].startsWith("--") ? argv[index + 1] : undefined;
-};
-const flag = (name: string, fallback: string): string => optionalFlag(name) ?? fallback;
-const scenarioFile = argv.find((arg, index) => !arg.startsWith("--") && !VALUE_FLAGS.has(argv[index - 1] ?? ""));
-if (!scenarioFile) {
-	console.error(
-		"usage: bun apps/desktop/scripts/gui-probe.ts <scenario.tsx> [--theme light,dark] [--preset phone|foldable|tablet|desktop] [--width 900] [--height 1100] [--dsf 2] [--reduced-motion] [--out DIR] [--json] [--gif] [--mp4] [--contact-sheet|--no-contact-sheet] [--agent-summary]",
-	);
-	process.exit(2);
-}
-const presetArg = optionalFlag("--preset");
-let presetName: PresetName | undefined;
-if (presetArg !== undefined) {
-	if (presetArg in PRESETS) {
-		presetName = presetArg as PresetName;
-	} else {
-		console.error(`unknown --preset "${presetArg}"; expected one of: ${Object.keys(PRESETS).join(", ")}`);
-		process.exit(2);
-	}
-}
-const activePreset = presetName ? PRESETS[presetName] : undefined;
-const themes = flag("--theme", "light,dark").split(",");
-const widthArg = optionalFlag("--width");
-const heightArg = optionalFlag("--height");
-const width = Number(widthArg ?? String(activePreset?.width ?? 900));
-// Height matters for the same reason width does: a phone has ~640 usable px in
-// landscape and 844 in portrait, and a fixed 1100 hid every short-viewport
-// failure (a sheet whose footer sits under the fold, a bar with no room).
-const height = Number(heightArg ?? String(activePreset?.height ?? 1100));
-// `--dsf`: device scale factor for captures (default 2 keeps text crisp).
-// 1 is for scenarios whose subject is a sandboxed srcdoc iframe: headless
-// Chromium rasterizes out-of-process iframe content at 1x inside a 2x
-// screenshot, which shows the preview at half size in the image only.
-const dsfArg = Number(flag("--dsf", "2"));
-const deviceScaleFactor = Number.isFinite(dsfArg) && dsfArg > 0 ? dsfArg : 2;
-const outDir = resolve(REPO_ROOT, flag("--out", "apps/desktop/.tmp/gui-probe"));
-const jsonOnly = argv.includes("--json");
-const agentSummary = argv.includes("--agent-summary");
-const reducedMotion = argv.includes("--reduced-motion");
-/** --gif: after the static capture, re-run the scenario's `steps` under a
- *  CDP screencast and assemble an animated GIF beside the PNG. Assembly
- *  shells out to python3+Pillow when present; without it the raw frames
- *  and stamps stay in the out dir for manual assembly. */
-const gifMode = argv.includes("--gif");
-/** --mp4: encode the CDP screencast frames as an H.264 MP4 via ffmpeg beside
- *  the PNG/GIF so agents can inspect motion directly with video tooling. */
-const mp4Mode = argv.includes("--mp4");
-const noContactSheet = argv.includes("--no-contact-sheet");
-/** --contact-sheet: stitch 6-8 evenly spaced labeled keyframes into a single
- *  PNG for quick agent review; auto-enabled with --gif or --mp4 unless opted out. */
-const contactSheetMode = !noContactSheet && (argv.includes("--contact-sheet") || gifMode || mp4Mode);
-const recordMotion = gifMode || mp4Mode || contactSheetMode;
+const VALUE_FLAGS = new Set(["--theme", "--width", "--height", "--dsf", "--out", "--preset", "--scenario"]);
 
-/** Point 1: the stylesheets the renderer links, in the renderer's order. */
-function stylesheetText() {
-	const gui = readFileSync(join(STYLES, "gui.css"), "utf8").replace(/@import\s+"([^"]+)";/g, (_match, name) => {
-		let file: string | null = null;
-		if (name.startsWith("@musepi/client-core/")) {
-			file = join(REPO_ROOT, "packages", "client-core", name.slice("@musepi/client-core/".length));
-		} else if (name.startsWith("@musepi/client-")) {
-			const rest = name.slice("@musepi/client-".length);
-			const slash = rest.indexOf("/");
-			if (slash > 0) {
-				file = join(REPO_ROOT, "packages", "client", rest.slice(0, slash), rest.slice(slash + 1));
-			}
-		} else if (name.startsWith("./")) {
-			file = join(STYLES, name);
+/** Resolve an `@import` specifier inside `gui.css` to a repo path. */
+function resolveGuiImport(name: string): string | null {
+	let file: string | null = null;
+	if (name.startsWith("@musepi/client-core/")) {
+		file = join(REPO_ROOT, "packages", "client-core", name.slice("@musepi/client-core/".length));
+	} else if (name.startsWith("@musepi/client-")) {
+		const rest = name.slice("@musepi/client-".length);
+		const slash = rest.indexOf("/");
+		if (slash > 0) {
+			file = join(REPO_ROOT, "packages", "client", rest.slice(0, slash), rest.slice(slash + 1));
 		}
-		if (!file || !existsSync(file)) throw new Error(`gui.css imports a missing or unsupported sheet: ${name}`);
-		return readFileSync(file, "utf8");
-	});
-	// The width tokens are GENERATED by client-core (layout-metrics.ts) and ship
-	// as their own sheet; without them every `calc()` over a layout token
-	// resolves to an empty operand and a geometry scenario measures nonsense.
+	} else if (name.startsWith("./")) {
+		file = join(STYLES, name);
+	}
+	return file && existsSync(file) ? resolve(file) : null;
+}
+
+/** Collect the ordered, deduplicated stylesheet paths concatenated into `probe.css`. */
+export function collectStylesheetPaths(): string[] {
+	const seen = new Set<string>();
+	const ordered: string[] = [];
+	const pushUnique = (file: string): void => {
+		const full = resolve(file);
+		if (seen.has(full)) return;
+		seen.add(full);
+		ordered.push(full);
+	};
+
 	const parts = [
 		join(CORE_STYLES, "tokens.css"),
 		join(CORE_STYLES, "generated", "layout-tokens.css"),
@@ -168,54 +120,37 @@ function stylesheetText() {
 	];
 	for (const file of parts) {
 		if (!existsSync(file)) throw new Error(`missing stylesheet: ${file}`);
+		pushUnique(file);
 	}
-	// The transcript sheet is imported by main.tsx outside gui.css, so a scenario
-	// that renders transcript components needs it appended explicitly.
+
+	const guiSource = readFileSync(join(STYLES, "gui.css"), "utf8");
+	for (const match of guiSource.matchAll(/@import\s+"([^"]+)";/g)) {
+		const name = match[1];
+		const resolved = resolveGuiImport(name);
+		if (!resolved) throw new Error(`gui.css imports a missing or unsupported sheet: ${name}`);
+		pushUnique(resolved);
+	}
+
+	const extraPaths = getExtraStylesheetPaths();
+	for (const file of extraPaths) {
+		if (existsSync(file)) pushUnique(file);
+	}
+	return ordered;
+}
+
+function getExtraStylesheetPaths(): string[] {
 	const transcript = join(REPO_ROOT, "packages/client-core/src/components/transcript/transcript.css");
-	// The mobile shell's sheets (session directory, composer cards) live in their
-	// own sheet too, imported by the shell entry outside gui.css — a scenario
-	// that renders one measures unstyled markup without it.
 	const shellCss = join(REPO_ROOT, "packages/client-core/src/components/shell/shell.css");
-	// The multi-image card stack is its own sheet too, and it is the only place
-	// a message's pictures are positioned — without it four images render as a
-	// column of full-width cards instead of a 240px stack.
 	const imageStackCss = join(REPO_ROOT, "packages/client-core/src/components/transcript/image-card-stack.css");
-	// The lightbox sheet is imported by the component file, like the card
-	// stack's. Without it a preview scenario measures a bare fixed div: no
-	// backdrop, no named-surface rules, and VT pseudo reads fall back to the
-	// UA defaults — green setups that prove nothing about the flight.
 	const imageLightboxCss = join(REPO_ROOT, "packages/client-core/src/components/image-lightbox.css");
-	// The error-boundary sheet likewise rides on the component's own import;
-	// without it a crash-face scenario measures bare markup (no card, no
-	// buttons) and passes vacuously.
 	const errorBoundaryCss = join(REPO_ROOT, "packages/client-core/src/components/common/error-boundary.css");
-	// The ui-blocks sheet likewise rides in on Markdown's import; a
-	// markdown scenario without it measures unstyled figures (no zoom
-	// cursor, no figure layout) and the numbers lie by omission.
 	const uiBlocksCss = join(REPO_ROOT, "packages/client-core/src/ui-blocks/ui-blocks.css");
 	const dictation = join(STYLES, "dictation.css");
-	// The mobile entry's own sheet. `mobile.css` is imported by
-	// `packages/client-core/src/mobile.tsx` and by no page entry, so without it a
-	// phone scenario renders the DESKTOP shell and measures 32-40px controls the
-	// mobile rules do not govern — a green run would prove nothing about the
-	// shipped phone surface. Loading it on a desktop scenario is harmless: every
-	// rule in it is scoped under a phone width or `[data-surface="mobile"]`.
-	const mobileCss = join(REPO_ROOT, "packages/client-core/src/styles/mobile.css");
-	// Fold postures are their own sheet, same reasoning: imported by the mobile
-	// entry, matched only through `data-harmony-fold`.
-	const foldPostureCss = join(REPO_ROOT, "packages/client-core/src/styles/fold-posture.css");
-	// The shared UI primitives ship their own sheets, imported by the component
-	// files rather than by any page entry — so a scenario that renders a
-	// `SearchField` measured a bare `<label>`: no pill, no border, the magnifier
-	// sitting above the input. Every sheet under that package is appended.
+	const mobileCss = join(CORE_STYLES, "mobile.css");
+	const foldPostureCss = join(CORE_STYLES, "fold-posture.css");
 	const primitiveSheets = readdirSync(join(REPO_ROOT, "packages/client/ui-primitives/src/client"))
 		.filter(file => file.endsWith(".css"))
-		.map(file => join(REPO_ROOT, "packages/client/ui-primitives/src/client", file)); // Every shared client package ships its sheets INSIDE the components that use
-	// them (import "./marketplace-collections.css"). The day a scenario renders
-	// one of those components, the bundle carries the component but the page has
-	// no stylesheet for it, and the render is bare markup that still "passes"
-	// whatever it measured. Gathering every sheet under the shared UI packages
-	// removes that whole class of false green.
+		.map(file => join(REPO_ROOT, "packages/client/ui-primitives/src/client", file));
 	const sharedUiSheets = readdirSync(join(REPO_ROOT, "packages/client"))
 		.filter(name => name.startsWith("ui-"))
 		.flatMap(name =>
@@ -227,71 +162,17 @@ function stylesheetText() {
 					.map(file => join(dir, file));
 			}),
 		);
-	// The pet window is a separate document with its own sheet. A scenario that
-	// compares a bubble against a notification card needs it too, and loading it
-	// is harmless when nothing renders pet markup — EXCEPT that its `:root` block
-	// redefines shared ladder tokens for that other window (`--radius-xl: 20px`).
-	// In one concatenated probe page that override lands on the GUI document too,
-	// so every `--radius-xl` consumer measures 20px instead of 12 — a bug that
-	// does not exist in the app, where the pet page is its own document. Scope
-	// its root variables to the pet shell so the GUI's ladder stays intact.
-	const petWindow = join(STYLES, "pet-window.css");
-	/**
-	 * The pet sheet with its `:root` token block re-anchored to the pet shell.
-	 * `:root` there legitimately redefines shared ladder tokens (the bubble's
-	 * 20px face) for a document that loads no other stylesheet; in the probe's
-	 * single concatenated page that would rewrite the GUI's own ladder.
-	 */
-	const petWindowRules = (): string => {
-		if (!existsSync(petWindow)) return "";
-		return (
-			readFileSync(petWindow, "utf8")
-				.replace(/(^|\n):root\s*\{/g, "$1.gui-pet, .pet-bubbles, .pet-window {")
-				// The light-scheme block overrides those tokens; in the real pet
-				// document it matches the same root element, so in the probe it must
-				// out-rank the scoped dark defaults above.
-				.replace(
-					/(^|\n)\[data-theme="light"\]\s*\{/g,
-					'$1html[data-theme="light"] .gui-pet, html[data-theme="light"] .pet-bubbles, html[data-theme="light"] .pet-window {',
-				)
-		);
-	};
-	// Sheets imported by an ENTRY file rather than by gui.css. `gui.css` is not
-	// the only source of desktop styles: the task center's tabs, calendar and
-	// board live in `gui-taskcenter.css`, which `app.tsx` and `main.tsx` import
-	// directly. A scenario that rendered the task center without it measured an
-	// unstyled tab strip (bare text where the shipped app draws pills) and
-	// "passed", which is exactly the failure mode the header of this file warns
-	// about. Entries append their own sheets; this list must follow them.
-	// `gui.css` itself pulls in `gui-segmented.css`, so its rules DO reach the
-	// page through the aggregated entry above — the list below is only for
-	// sheets that no entry imports. Adding it here as well would be a
-	// duplicate, and the duplicate would hide a real regression in the
-	// aggregate import order.
 	const entrySheets = [
 		join(STYLES, "gui-taskcenter.css"),
-		// The tool-render sheet is imported by `ToolView.tsx`, not by any page entry.
-		// Without it every `tv-` token is undefined, so `color-mix(in oklch,
-		// var(--tv-accent) 16%, transparent)` computes to nothing and a badge renders
-		// as bare text with no background — while the scenario still "passes" whatever
-		// it measured. A `learn` row probe hit exactly that.
 		join(REPO_ROOT, "packages/client-core/src/tool-render/tool-render.css"),
-		// The marketplace detail sheet is imported by `MarketplaceDetailDialog.tsx`
-		// alone, so a detail scenario without it measured bare markup (header and
-		// footer unstyled, meta run together) and still passed its text checks.
 		join(STYLES, "gui-marketplace-detail.css"),
-		// Extracted from `gui-settings.css` for the slim `pin.html` window entry.
 		join(STYLES, "gui-pin.css"),
 	];
-	const extraPaths = [
+	return [
 		transcript,
 		join(REPO_ROOT, "packages/client-core/src/components/transcript/markdown.css"),
 		shellCss,
-		// Component-local sheet imported by WorkspacePicker.tsx (W458); a bot
-		// settings probe otherwise renders the workspace picker unstyled.
 		join(REPO_ROOT, "packages/client-core/src/components/bot-manage/WorkspacePicker.css"),
-		// Shared app/artifact document renderer (W474): the library preview
-		// (AppDocumentView) measures unstyled without its sheet.
 		join(REPO_ROOT, "packages/client-core/src/components/app-document-view.css"),
 		imageStackCss,
 		imageLightboxCss,
@@ -300,11 +181,9 @@ function stylesheetText() {
 		...primitiveSheets,
 		...sharedUiSheets,
 		dictation,
-		// Composer editor sheet (CodeMirror smooth caret and editor frame), imported by ComposerEditor.tsx outside gui.css.
 		join(CORE_STYLES, "composer-editor.css"),
 		mobileCss,
 		foldPostureCss,
-		// Optional mobile/shell feature sheets imported by their components outside gui.css.
 		join(REPO_ROOT, "packages/client-core/src/components/agents/agents.css"),
 		join(CORE_STYLES, "pull-to-refresh.css"),
 		join(CORE_STYLES, "mobile-split.css"),
@@ -317,20 +196,62 @@ function stylesheetText() {
 		join(REPO_ROOT, "packages/client-core/src/components/shell/SplitDropOverlay.css"),
 		join(STYLES, "gui-acp-switcher.css"),
 		...entrySheets,
-		// Assembles from the real entry imports, not from `gui.css`: this sheet
-		// overrides surface fallbacks for reduced transparency / no backdrop-filter
-		// / win32. Omitting it hid the win32 single-toast wrapper fill (W479).
 		join(REPO_ROOT, "packages/client-core/src/styles/overlay-fallback.css"),
-	].filter(file => existsSync(file));
-	// The pet window sheet is CSS CONTENT (its :root tokens are re-anchored to
-	// the pet shell), not a path: joining its content to the path list before
-	// the existsSync filter silently dropped it on every probe run.
-	const extra = [...extraPaths.map(file => readFileSync(file, "utf8")), petWindowRules()].join("\n");
-	return [...parts.map(file => readFileSync(file, "utf8")), gui, extra].join("\n");
+	];
+}
+
+/** Point 1: the stylesheets the renderer links, in the renderer's order, deduplicated. */
+function stylesheetText(): string {
+	const seen = new Set<string>();
+	const parts = [
+		join(CORE_STYLES, "tokens.css"),
+		join(CORE_STYLES, "generated", "layout-tokens.css"),
+		join(CORE_STYLES, "generated", "motion-tokens.css"),
+		join(CORE_STYLES, "base.css"),
+		join(STYLES, "tailwind.out.css"),
+	];
+	const baseTexts: string[] = [];
+	for (const file of parts) {
+		if (!existsSync(file)) throw new Error(`missing stylesheet: ${file}`);
+		const full = resolve(file);
+		if (seen.has(full)) continue;
+		seen.add(full);
+		baseTexts.push(readFileSync(full, "utf8"));
+	}
+
+	const gui = readFileSync(join(STYLES, "gui.css"), "utf8").replace(/@import\s+"([^"]+)";/g, (_match, name) => {
+		const file = resolveGuiImport(name);
+		if (!file) throw new Error(`gui.css imports a missing or unsupported sheet: ${name}`);
+		if (seen.has(file)) return "";
+		seen.add(file);
+		return readFileSync(file, "utf8");
+	});
+
+	const petWindow = join(STYLES, "pet-window.css");
+	const petWindowRules = (): string => {
+		if (!existsSync(petWindow)) return "";
+		return readFileSync(petWindow, "utf8")
+			.replace(/(^|\n):root\s*\{/g, "$1.gui-pet, .pet-bubbles, .pet-window {")
+			.replace(
+				/(^|\n)\[data-theme="light"\]\s*\{/g,
+				'$1html[data-theme="light"] .gui-pet, html[data-theme="light"] .pet-bubbles, html[data-theme="light"] .pet-window {',
+			);
+	};
+
+	const extraTexts: string[] = [];
+	for (const file of getExtraStylesheetPaths()) {
+		if (!existsSync(file)) continue;
+		const full = resolve(file);
+		if (seen.has(full)) continue;
+		seen.add(full);
+		extraTexts.push(readFileSync(full, "utf8"));
+	}
+	extraTexts.push(petWindowRules());
+	return [...baseTexts, gui, ...extraTexts].join("\n");
 }
 
 /** A Chromium the host already has. Never downloads one. */
-function findChrome() {
+function findChrome(): string {
 	const candidates = [
 		process.env.MUSEPI_CHROME,
 		"C:/Program Files/Google/Chrome/Application/chrome.exe",
@@ -339,6 +260,8 @@ function findChrome() {
 		"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
 		"/usr/bin/google-chrome",
 		"/usr/bin/chromium",
+		Bun.which("chromium"),
+		Bun.which("google-chrome"),
 	].filter((file): file is string => typeof file === "string" && file.length > 0);
 	const found = candidates.find(file => existsSync(file));
 	if (!found) {
@@ -412,7 +335,7 @@ function serveWorkDir(dir: string): { url: string; stop: () => void } {
  * Every stage records where it got to so a failure names the stage instead of
  * "timed out" — a top-level throw in a module reports nothing useful.
  */
-function bootScript(bundleName: string, scenario: string, theme: string): string {
+function bootScript(bundleName: string, scenario: string, theme: string, reducedMotion: boolean): string {
 	// Results travel through the DOM, not through `window`: a module script and
 	// `page.evaluate` do not reliably observe the same global object, and a value
 	// written to `window` here read back as undefined — which looked exactly like
@@ -464,7 +387,7 @@ try {
 `;
 }
 
-function pageHtml(theme: string, bootName: string, scenario: string): string {
+function pageHtml(theme: string, bootName: string, scenario: string, pageWidth: number): string {
 	// The viewport meta is what makes `--width 390` mean 390 CSS pixels. Without
 	// it a page emulating a phone lays out at the 980px default and the screen is
 	// then scaled down for display: measured at `--width 390`, `innerWidth` was
@@ -489,12 +412,177 @@ function pageHtml(theme: string, bootName: string, scenario: string): string {
    * backdrop at all. The app always sets it, so the probe must too — otherwise
    * every light-theme capture shows light cards floating on black. */
   body { background: var(--color-bg); }
-  #root { max-width: ${width}px; }
+  #root { max-width: ${pageWidth}px; }
 </style>
 </head><body>
 <div id="root" data-scenario="${scenario}"></div>
 <script type="module" src="./${bootName}"></script>
 </body></html>`;
+}
+
+export interface ScenarioMeta {
+	capture: string;
+	preset?: PresetName;
+	width?: number;
+	height?: number;
+}
+
+export interface ResolvedScenarioViewport {
+	preset: PresetName | undefined;
+	width: number;
+	height: number;
+	isMobile: boolean;
+	hasTouch: boolean;
+}
+
+/**
+ * Skip a JS comment (`//`, `/*`), single/double quoted string, or template literal.
+ * Returns the next index after the skipped token, or `index` if not at one.
+ */
+function skipToken(source: string, index: number): number {
+	const ch = source[index];
+	const next = source[index + 1];
+	if (ch === "/" && next === "/") {
+		let i = index + 2;
+		while (i < source.length && source[i] !== "\n") i += 1;
+		return i;
+	}
+	if (ch === "/" && next === "*") {
+		const end = source.indexOf("*/", index + 2);
+		return end >= 0 ? end + 2 : source.length;
+	}
+	if (ch === '"' || ch === "'" || ch === "`") {
+		let i = index + 1;
+		while (i < source.length) {
+			const c = source[i];
+			if (c === "\\") {
+				i += 2;
+				continue;
+			}
+			if (c === ch) return i + 1;
+			i += 1;
+		}
+		return source.length;
+	}
+	return index;
+}
+
+/** Locate the opening `{` and matching closing `}` of the default-exported scenario map. */
+function findScenarioMapRange(source: string): { open: number; close: number } | null {
+	let start = source.search(/export\s+default\s*\{/);
+	if (start < 0) {
+		const named = /export\s+default\s+([A-Za-z_$][\w$]*)/.exec(source);
+		if (named) {
+			const declaration = new RegExp(`^\\s*(?:const|let|var)\\s+${named[1]}\\s*=\\s*\\{`, "m");
+			start = source.search(declaration);
+		}
+	}
+	if (start < 0) return null;
+	const open = source.indexOf("{", start);
+	if (open < 0) return null;
+	let depth = 0;
+	for (let i = open; i < source.length; i++) {
+		const skipped = skipToken(source, i);
+		if (skipped > i) {
+			i = skipped - 1;
+			continue;
+		}
+		const ch = source[i];
+		if (ch === "{") depth += 1;
+		else if (ch === "}") {
+			depth -= 1;
+			if (depth === 0) return { open, close: i };
+		}
+	}
+	return null;
+}
+
+interface ScenarioEntryRange {
+	name: string;
+	open: number;
+	close: number;
+}
+
+/** Scan top-level entries inside the default-exported scenario map, ignoring comments & strings. */
+function findScenarioEntries(source: string): ScenarioEntryRange[] {
+	const mapRange = findScenarioMapRange(source);
+	if (!mapRange) return [];
+	const entries: ScenarioEntryRange[] = [];
+	let i = mapRange.open + 1;
+	while (i < mapRange.close) {
+		const ch = source[i];
+		if (ch === "/" && (source[i + 1] === "/" || source[i + 1] === "*")) {
+			i = skipToken(source, i);
+			continue;
+		}
+		if (/\s|,/.test(ch)) {
+			i += 1;
+			continue;
+		}
+		let key: string | null = null;
+		let afterKey = i;
+		if (ch === '"' || ch === "'") {
+			const end = skipToken(source, i);
+			key = source.slice(i + 1, end - 1);
+			afterKey = end;
+		} else if (/[A-Za-z_$]/.test(ch)) {
+			let end = i + 1;
+			while (end < mapRange.close && /[\w$-]/.test(source[end])) end += 1;
+			key = source.slice(i, end);
+			afterKey = end;
+		}
+		if (key !== null) {
+			let cursor = afterKey;
+			while (cursor < mapRange.close && /\s/.test(source[cursor])) cursor += 1;
+			if (source[cursor] === ":") {
+				cursor += 1;
+				while (cursor < mapRange.close && /\s/.test(source[cursor])) cursor += 1;
+				if (source[cursor] === "{") {
+					const objOpen = cursor;
+					let depth = 0;
+					let objClose = -1;
+					for (let j = objOpen; j < mapRange.close; j++) {
+						const nextSkip = skipToken(source, j);
+						if (nextSkip > j) {
+							j = nextSkip - 1;
+							continue;
+						}
+						if (source[j] === "{") depth += 1;
+						else if (source[j] === "}") {
+							depth -= 1;
+							if (depth === 0) {
+								objClose = j;
+								break;
+							}
+						}
+					}
+					if (objClose > objOpen) {
+						entries.push({ name: key, open: objOpen, close: objClose });
+						i = objClose + 1;
+						continue;
+					}
+				}
+			}
+		}
+		// Skip unrecognized token value to the next top-level comma.
+		let depth = 0;
+		while (i < mapRange.close) {
+			const nextSkip = skipToken(source, i);
+			if (nextSkip > i) {
+				i = nextSkip;
+				continue;
+			}
+			const c = source[i];
+			if (c === "{" || c === "[" || c === "(") depth += 1;
+			else if (c === "}" || c === "]" || c === ")") depth = Math.max(0, depth - 1);
+			else if (c === "," && depth === 0) {
+				i += 1;
+				break;
+			}
+			i += 1;
+		}
+	}
+	return entries;
 }
 
 /**
@@ -504,62 +592,91 @@ function pageHtml(theme: string, bootName: string, scenario: string): string {
  * globals at import time (`HTMLElement` for one). Importing the file here to
  * read its keys would fail on a scenario that is perfectly valid in the page.
  */
-function scenarioNames(source: string): string[] {
-	// The scenario map is whatever the module exports as default. Finding its
-	// *body* is enough to read the keys, and it avoids caring whether the author
-	// wrote `export default { … }` or `const scenarios = { … }; export default
-	// scenarios` — both end up as "some object literal associated with the
-	// default export", and the second is what gives type checking.
-	let start = source.search(/export\s+default\s*\{/);
-	if (start < 0) {
-		// `export default <name>`: locate the declaration of *that* name. The
-		// search is anchored at line start so a selector table named elsewhere in
-		// the file cannot be mistaken for the scenario map.
-		const named = /export\s+default\s+([A-Za-z_$][\w$]*)/.exec(source);
-		if (named) {
-			const declaration = new RegExp(`^(?:const|let|var)\\s+${named[1]}\\s*=\\s*\\{`, "m");
-			start = source.search(declaration);
-		}
-	}
-	if (start < 0) return [];
-	const body = source.slice(source.indexOf("{", start) + 1);
-	const names: string[] = [];
-	let depth = 0;
-	let lineStart = 0;
-	for (let i = 0; i < body.length; i++) {
-		const ch = body[i];
-		if (ch === "{") depth += 1;
-		else if (ch === "}") {
-			if (depth === 0) break;
-			depth -= 1;
-		} else if (ch === "\n") lineStart = i + 1;
-		else if (depth === 0) {
-			const quoted =
-				/^"([^"]+)"\s*:/.exec(body.slice(i)) ??
-				/^'([^']+)'\s*:/.exec(body.slice(i)) ??
-				/^([A-Za-z_$][\w$-]*)\s*:/.exec(body.slice(i));
-			const indent = /^\s*/.exec(body.slice(lineStart))?.[0].length ?? 0;
-			if (quoted && i === lineStart + indent) {
-				names.push(quoted[1]);
-				i += quoted[1].length;
-			}
-		}
-	}
-	return names;
+export function scenarioNames(source: string): string[] {
+	return findScenarioEntries(source).map(entry => entry.name);
 }
 
-/** The `capture` selector a scenario declares, read the same shallow way. */
-function captureSelector(source: string, scenario: string): string {
-	const escaped = scenario.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-	const at = source.search(new RegExp(`(?:^|[\\s{,])["']?${escaped}["']?\\s*:\\s*\\{`));
-	if (at < 0) return "#root";
-	const match = /capture\s*:\s*["']([^"']+)["']/.exec(source.slice(at, at + 400));
-	return match ? match[1] : "#root";
+/**
+ * Extract top-level `capture`, `preset`, `width`, and `height` properties from
+ * a single scenario object literal, ignoring comments, strings, and nested objects.
+ */
+export function extractScenarioMeta(source: string, scenario: string): ScenarioMeta {
+	const entry = findScenarioEntries(source).find(item => item.name === scenario);
+	const meta: ScenarioMeta = { capture: "#root" };
+	if (!entry) return meta;
+	let i = entry.open + 1;
+	let depth = 0;
+	while (i < entry.close) {
+		const skipped = skipToken(source, i);
+		if (skipped > i) {
+			i = skipped;
+			continue;
+		}
+		const ch = source[i];
+		if (ch === "{" || ch === "[" || ch === "(") {
+			depth += 1;
+			i += 1;
+			continue;
+		}
+		if (ch === "}" || ch === "]" || ch === ")") {
+			depth = Math.max(0, depth - 1);
+			i += 1;
+			continue;
+		}
+		if (depth === 0 && /[A-Za-z_$]/.test(ch)) {
+			let end = i + 1;
+			while (end < entry.close && /[\w$]/.test(source[end])) end += 1;
+			const prop = source.slice(i, end);
+			let cursor = end;
+			while (cursor < entry.close && /\s/.test(source[cursor])) cursor += 1;
+			if (source[cursor] === ":") {
+				cursor += 1;
+				while (cursor < entry.close && /\s/.test(source[cursor])) cursor += 1;
+				if (prop === "capture" || prop === "preset") {
+					if (source[cursor] === '"' || source[cursor] === "'") {
+						const strEnd = skipToken(source, cursor);
+						const value = source.slice(cursor + 1, strEnd - 1);
+						if (prop === "capture" && value) meta.capture = value;
+						if (prop === "preset" && value in PRESETS) meta.preset = value as PresetName;
+						i = strEnd;
+						continue;
+					}
+				} else if (prop === "width" || prop === "height") {
+					const numMatch = /^(\d+(?:\.\d+)?)/.exec(source.slice(cursor, entry.close));
+					if (numMatch) {
+						const value = Number(numMatch[1]);
+						if (Number.isFinite(value) && value > 0) meta[prop] = value;
+						i = cursor + numMatch[1].length;
+						continue;
+					}
+				}
+			}
+			i = end;
+			continue;
+		}
+		i += 1;
+	}
+	return meta;
+}
+
+/** Resolve effective viewport and pointer emulation: CLI > scenario meta > default. */
+export function resolveScenarioViewport(
+	meta: ScenarioMeta,
+	cli: { preset?: PresetName; width?: number; height?: number },
+): ResolvedScenarioViewport {
+	const preset = cli.preset ?? meta.preset;
+	const cliPreset = cli.preset ? PRESETS[cli.preset] : undefined;
+	const effectivePreset = preset ? PRESETS[preset] : undefined;
+	const width = cli.width ?? cliPreset?.width ?? meta.width ?? effectivePreset?.width ?? 900;
+	const height = cli.height ?? cliPreset?.height ?? meta.height ?? effectivePreset?.height ?? 1100;
+	const isMobile = effectivePreset ? effectivePreset.isMobile : width < 600;
+	const hasTouch = effectivePreset ? effectivePreset.hasTouch : width < 600;
+	return { preset, width, height, isMobile, hasTouch };
 }
 
 /** Evaluate a scenario's own expectations against its measurement. */
-function checkExpectations(
-	expectations: Record<string, Record<string, unknown>> | null,
+export function checkExpectations(
+	expectations: Record<string, unknown> | null,
 	measured: ({ elements?: Record<string, Record<string, unknown>> } & Record<string, unknown>) | null,
 ): string[] {
 	if (!expectations || !measured) return [];
@@ -599,7 +716,11 @@ function checkExpectations(
 			continue;
 		}
 		const row = element;
-		for (const [property, want] of Object.entries(spec)) {
+		if (!spec || typeof spec !== "object" || Array.isArray(spec)) {
+			failures.push(`${key}: expected element expectation object, got ${JSON.stringify(spec)}`);
+			continue;
+		}
+		for (const [property, want] of Object.entries(spec as Record<string, unknown>)) {
 			// `box` addresses the geometry; `box.h` its height. Everything else is
 			// a computed style or attribute already flattened onto the row.
 			const [field, sub] = property.split(".");
@@ -1156,221 +1277,273 @@ async function bundleScenario(scenarioPath: string, workDir: string): Promise<st
 	return basename(entry.path);
 }
 
-const scenarioPath = resolve(scenarioFile);
-if (!existsSync(scenarioPath)) {
-	console.error(`scenario not found: ${scenarioPath}`);
-	process.exit(2);
-}
-
-const source = readFileSync(scenarioPath, "utf8");
-const scenarios = scenarioNames(source);
-if (scenarios.length === 0) {
-	console.error(`no scenarios found in ${scenarioFile} — default-export an object keyed by scenario name`);
-	process.exit(2);
-}
-
-// Writes go through Bun.write, which creates parent directories itself: the
-// probe must also run in sandboxes that refuse node:fs mkdir/writeSync (the
-// harness shell does), where a pre-created workDir can be handed in instead
-// of minting a fresh temp directory.
-const probeWorkDirOverride = process.env.MUSEPI_GUI_PROBE_WORKDIR;
-const workDir =
-	probeWorkDirOverride && existsSync(probeWorkDirOverride)
-		? probeWorkDirOverride
-		: mkdtempSync(join(tmpdir(), "musepi-gui-probe-"));
-await Bun.write(join(workDir, "probe.css"), stylesheetText());
-await Bun.write(join(outDir, ".probe-keep"), "");
-let exitCode = 0;
-let server: { url: string; stop: () => void } | undefined;
-let browser: Awaited<ReturnType<typeof import("puppeteer-core")["default"]["launch"]>> | undefined;
-try {
-	const bundleName = await bundleScenario(scenarioPath, workDir);
-	server = serveWorkDir(workDir);
-	const { default: puppeteer } = await import("puppeteer-core");
-	browser = await puppeteer.launch({
-		executablePath: findChrome(),
-		headless: true,
-		args: ["--no-sandbox", "--disable-dev-shm-usage", "--force-color-profile=srgb"],
-	});
-	const results = [];
-	for (const scenario of scenarios) {
-		for (const theme of themes) {
-			const bootName = `boot-${scenario}-${theme}.mjs`;
-			await Bun.write(join(workDir, bootName), bootScript(bundleName, scenario, theme));
-			const pageFile = `page-${scenario}-${theme}.html`;
-			await Bun.write(join(workDir, pageFile), pageHtml(theme, bootName, scenario));
-
-			const page = await browser.newPage();
-			// Preset pointer/hover emulation: phone, foldable, and tablet enable
-			// Chromium touch emulation (which sets hover:none + pointer:coarse);
-			// desktop keeps fine pointer + hover. Without --preset, narrow runs
-			// (< 600px) keep legacy phone emulation so existing scripts match.
-			const isMobile = activePreset ? activePreset.isMobile : width < 600;
-			const hasTouch = activePreset ? activePreset.hasTouch : width < 600;
-			if (reducedMotion) {
-				await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
-			}
-			await page.setViewport({
-				// `+60`: scenarios are cropped to their own element, and the gutter
-				// keeps a card's shadow from being clipped. The viewport meta above
-				// makes this the CSS width, so 390 becomes 450 here as intended.
-				width: width + 60,
-				height,
-				deviceScaleFactor,
-				isMobile,
-				hasTouch,
-			});
-			const errors: string[] = [];
-			page.on("pageerror", error => errors.push(String(error)));
-			page.on("console", message => {
-				// A scenario that throws inside the page otherwise reports only
-				// "waiting failed", which says nothing about why.
-				// A missing favicon is the browser asking a question this page never
-				// answers; it is not a defect in what the scenario renders.
-				const text = message.text();
-				if (message.type() === "error" && !/favicon|Failed to load resource/.test(text)) {
-					errors.push(`console: ${text}`);
-				}
-			});
-			await page.goto(`${server.url}/${pageFile}`, { waitUntil: "load", timeout: 60_000 });
-			try {
-				await page.waitForFunction(() => document.getElementById("root")?.dataset.stage === "done", {
-					timeout: 20_000,
-				});
-			} catch {
-				const staged = await page
-					.evaluate(() => document.getElementById("root")?.dataset.stage ?? "unknown")
-					.catch(() => "unknown");
-				// A scenario that throws used to leave only a stage name behind
-				// ("last stage: render"), which named the phase but not the fault.
-				const bootError = await page
-					.evaluate(() => document.getElementById("root")?.dataset.bootErrorJson ?? "")
-					.catch(() => "");
-				const raised = bootError ? `\n    scenario threw: ${JSON.parse(bootError)}` : "";
-				const detail = ` (last stage: ${staged})${raised}${errors.length > 0 ? `\n    ${errors.join("\n    ")}` : ""}`;
-				throw new Error(`scenario "${scenario}" / ${theme} did not finish measuring${detail}`);
-			}
-			const { measured, expectations } = (await page.evaluate(() => {
-				const node = document.getElementById("root");
-				const parse = (key: string): unknown => {
-					const raw = node?.dataset[`${key}Json`];
-					return raw ? JSON.parse(raw) : null;
-				};
-				return { measured: parse("result"), expectations: parse("expectations") };
-			})) as {
-				measured: { elements?: Record<string, Record<string, unknown>> } | null;
-				expectations: Record<string, Record<string, unknown>> | null;
-			};
-			const failures = [...checkExpectations(expectations, measured), ...errors];
-			const selector = captureSelector(source, scenario);
-			// Motion capture (--gif / --mp4 / --contact-sheet): replay the scenario's
-			// declared steps under screencast and assemble requested artifacts beside
-			// the PNG. Steps run AFTER the measurement above, so expectations still
-			// describe the rested state; the PNG below then shows the final state.
-			let gif: string | undefined;
-			let mp4: string | undefined;
-			let sheet: string | undefined;
-			if (recordMotion) {
-				const steps = (await page.evaluate(() => {
-					const raw = document.getElementById("root")?.dataset.stepsJson;
-					return raw ? (JSON.parse(raw) as ScenarioStep[] | null) : null;
-				})) as ScenarioStep[] | null;
-				if (steps && steps.length > 0) {
-					const recorded = await recordScenarioMotion({
-						page: page as ProbePage,
-						steps,
-						workDir,
-						outDir,
-						scenario,
-						theme,
-						captureSel: selector,
-						viewportCssWidth: width + 60,
-						height,
-						gif: gifMode,
-						mp4: mp4Mode,
-						contactSheet: contactSheetMode,
-					}).catch(error => ({
-						gif: undefined,
-						mp4: undefined,
-						sheet: undefined,
-						failures: [`motion recording failed: ${error instanceof Error ? error.message : String(error)}`],
-					}));
-					gif = recorded.gif;
-					mp4 = recorded.mp4;
-					sheet = recorded.sheet;
-					failures.push(...recorded.failures);
-				}
-			}
-			const shot = join(outDir, `${scenario}-${theme}.png`);
-			const transparent = await page.evaluate(
-				() => document.getElementById("root")?.dataset.transparentJson === "true",
-			);
-			// `viewport` captures the page as painted, including position:fixed
-			// portals (menus, color pickers). Element screenshots of html/body
-			// drop those layers.
-			if (selector === "viewport") await page.screenshot({ path: shot, omitBackground: transparent });
-			else {
-				const target = await page.$(selector);
-				if (target) await target.screenshot({ path: shot, omitBackground: transparent });
-				else await page.screenshot({ path: shot, omitBackground: transparent });
-			}
-			if (failures.length > 0) exitCode = 1;
-			results.push({ scenario, theme, measured, shot, gif, mp4, sheet, failures });
-			await page.close();
-		}
-	}
-
-	const summaryManifest = {
-		scenarioFile: scenarioPath,
-		preset: presetName ?? null,
-		viewport: { width, height, deviceScaleFactor },
-		total: results.length,
-		passed: results.filter(row => row.failures.length === 0).length,
-		failed: results.filter(row => row.failures.length > 0).length,
-		artifacts: results.map(row => ({
-			scenario: row.scenario,
-			theme: row.theme,
-			ok: row.failures.length === 0,
-			png: row.shot,
-			...(row.mp4 ? { mp4: row.mp4 } : {}),
-			...(row.gif ? { gif: row.gif } : {}),
-			...(row.sheet ? { sheet: row.sheet } : {}),
-			...(row.failures.length > 0 ? { failures: row.failures } : {}),
-		})),
-		failedAssertions: results.flatMap(row =>
-			row.failures.map(message => ({ scenario: row.scenario, theme: row.theme, message })),
-		),
+async function runCli(argv: string[]): Promise<void> {
+	const optionalFlag = (name: string): string | undefined => {
+		const index = argv.indexOf(name);
+		return index >= 0 && argv[index + 1] && !argv[index + 1].startsWith("--") ? argv[index + 1] : undefined;
 	};
-
-	if (jsonOnly && agentSummary) {
-		console.log(JSON.stringify(summaryManifest, null, 2));
-	} else if (jsonOnly) {
-		console.log(JSON.stringify(results, null, 1));
-	} else {
-		for (const row of results) {
-			console.log(
-				`\n=== ${row.scenario} / ${row.theme} — ${row.failures.length === 0 ? "ok" : `FAIL (${row.failures.length})`} ===`,
-			);
-			if (row.measured) console.log(JSON.stringify(row.measured, null, 1));
-			for (const failure of row.failures) console.log(`  ✗ ${failure}`);
-			console.log(`  ▸ ${row.shot}`);
-			if (row.mp4) console.log(`  ▸ ${row.mp4}`);
-			if (row.gif) console.log(`  ▸ ${row.gif}`);
-			if (row.sheet) console.log(`  ▸ ${row.sheet}`);
-		}
-		if (agentSummary) {
-			console.log("\n=== agent-summary ===");
-			console.log(JSON.stringify(summaryManifest, null, 2));
+	const flag = (name: string, fallback: string): string => optionalFlag(name) ?? fallback;
+	const scenarioFile = argv.find((arg, index) => !arg.startsWith("--") && !VALUE_FLAGS.has(argv[index - 1] ?? ""));
+	if (!scenarioFile) {
+		console.error(
+			"usage: bun apps/desktop/scripts/gui-probe.ts <scenario.tsx> [--scenario a,b] [--theme light,dark] [--preset phone|foldable|tablet|desktop] [--width 900] [--height 1100] [--dsf 2] [--reduced-motion] [--out DIR] [--json] [--gif] [--mp4] [--contact-sheet|--no-contact-sheet] [--agent-summary]",
+		);
+		process.exit(2);
+	}
+	const presetArg = optionalFlag("--preset");
+	let cliPreset: PresetName | undefined;
+	if (presetArg !== undefined) {
+		if (presetArg in PRESETS) {
+			cliPreset = presetArg as PresetName;
+		} else {
+			console.error(`unknown --preset "${presetArg}"; expected one of: ${Object.keys(PRESETS).join(", ")}`);
+			process.exit(2);
 		}
 	}
-} finally {
-	await browser?.close().catch(() => {});
-	server?.stop();
-	// Nothing here is a deliverable; keep the tree only when asked to debug it.
-	if (process.env.MUSEPI_GUI_PROBE_KEEP) console.log(`kept: ${workDir}`);
-	// A caller-supplied workDir is reused as-is (sandboxes that cannot mkdir
-	// hand in an existing directory); deleting someone else's directory would
-	// be worse than leaving probe scratch behind.
-	else if (!probeWorkDirOverride) rmSync(workDir, { recursive: true, force: true });
+	const themes = flag("--theme", "light,dark").split(",");
+	const widthArg = optionalFlag("--width");
+	const heightArg = optionalFlag("--height");
+	const cliWidth = widthArg !== undefined ? Number(widthArg) : undefined;
+	const cliHeight = heightArg !== undefined ? Number(heightArg) : undefined;
+	const dsfArg = Number(flag("--dsf", "2"));
+	const deviceScaleFactor = Number.isFinite(dsfArg) && dsfArg > 0 ? dsfArg : 2;
+	const outDir = resolve(REPO_ROOT, flag("--out", "apps/desktop/.tmp/gui-probe"));
+	const jsonOnly = argv.includes("--json");
+	const agentSummary = argv.includes("--agent-summary");
+	const reducedMotion = argv.includes("--reduced-motion");
+	const gifMode = argv.includes("--gif");
+	const mp4Mode = argv.includes("--mp4");
+	const noContactSheet = argv.includes("--no-contact-sheet");
+	const contactSheetMode = !noContactSheet && (argv.includes("--contact-sheet") || gifMode || mp4Mode);
+	const recordMotion = gifMode || mp4Mode || contactSheetMode;
+
+	const scenarioPath = resolve(scenarioFile);
+	if (!existsSync(scenarioPath)) {
+		console.error(`scenario not found: ${scenarioPath}`);
+		process.exit(2);
+	}
+
+	const source = readFileSync(scenarioPath, "utf8");
+	const availableScenarios = scenarioNames(source);
+	if (availableScenarios.length === 0) {
+		console.error(`no scenarios found in ${scenarioFile} — default-export an object keyed by scenario name`);
+		process.exit(2);
+	}
+
+	const scenarioFilter = optionalFlag("--scenario");
+	let scenarios = availableScenarios;
+	if (scenarioFilter !== undefined) {
+		const requested = scenarioFilter
+			.split(",")
+			.map(item => item.trim())
+			.filter(Boolean);
+		for (const name of requested) {
+			if (!availableScenarios.includes(name)) {
+				console.error(`unknown --scenario "${name}"; available: ${availableScenarios.join(", ")}`);
+				process.exit(2);
+			}
+		}
+		if (requested.length > 0) scenarios = requested;
+	}
+
+	const probeWorkDirOverride = process.env.MUSEPI_GUI_PROBE_WORKDIR;
+	const workDir =
+		probeWorkDirOverride && existsSync(probeWorkDirOverride)
+			? probeWorkDirOverride
+			: mkdtempSync(join(tmpdir(), "musepi-gui-probe-"));
+	await Bun.write(join(workDir, "probe.css"), stylesheetText());
+	await Bun.write(join(outDir, ".probe-keep"), "");
+	let exitCode = 0;
+	let server: { url: string; stop: () => void } | undefined;
+	let browser: Awaited<ReturnType<typeof import("puppeteer-core")["default"]["launch"]>> | undefined;
+	try {
+		const bundleName = await bundleScenario(scenarioPath, workDir);
+		server = serveWorkDir(workDir);
+		const { default: puppeteer } = await import("puppeteer-core");
+		browser = await puppeteer.launch({
+			executablePath: findChrome(),
+			headless: true,
+			args: ["--no-sandbox", "--disable-dev-shm-usage", "--force-color-profile=srgb"],
+		});
+		const results = [];
+		for (const scenario of scenarios) {
+			const meta = extractScenarioMeta(source, scenario);
+			const vp = resolveScenarioViewport(meta, { preset: cliPreset, width: cliWidth, height: cliHeight });
+			for (const theme of themes) {
+				const startedAt = Date.now();
+				const bootName = `boot-${scenario}-${theme}.mjs`;
+				await Bun.write(join(workDir, bootName), bootScript(bundleName, scenario, theme, reducedMotion));
+				const pageFile = `page-${scenario}-${theme}.html`;
+				await Bun.write(join(workDir, pageFile), pageHtml(theme, bootName, scenario, vp.width));
+
+				const page = await browser.newPage();
+				if (reducedMotion) {
+					await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+				}
+				await page.setViewport({
+					width: vp.width + 60,
+					height: vp.height,
+					deviceScaleFactor,
+					isMobile: vp.isMobile,
+					hasTouch: vp.hasTouch,
+				});
+				const errors: string[] = [];
+				page.on("pageerror", error => errors.push(String(error)));
+				page.on("console", message => {
+					const text = message.text();
+					if (message.type() === "error" && !/favicon|Failed to load resource/.test(text)) {
+						errors.push(`console: ${text}`);
+					}
+				});
+				await page.goto(`${server.url}/${pageFile}`, { waitUntil: "load", timeout: 60_000 });
+				try {
+					await page.waitForFunction(() => document.getElementById("root")?.dataset.stage === "done", {
+						timeout: 20_000,
+					});
+				} catch {
+					const staged = await page
+						.evaluate(() => document.getElementById("root")?.dataset.stage ?? "unknown")
+						.catch(() => "unknown");
+					const bootError = await page
+						.evaluate(() => document.getElementById("root")?.dataset.bootErrorJson ?? "")
+						.catch(() => "");
+					const raised = bootError ? `\n    scenario threw: ${JSON.parse(bootError)}` : "";
+					const detail = ` (last stage: ${staged})${raised}${errors.length > 0 ? `\n    ${errors.join("\n    ")}` : ""}`;
+					throw new Error(`scenario "${scenario}" / ${theme} did not finish measuring${detail}`);
+				}
+				const { measured, expectations } = (await page.evaluate(() => {
+					const node = document.getElementById("root");
+					const parse = (key: string): unknown => {
+						const raw = node?.dataset[`${key}Json`];
+						return raw ? JSON.parse(raw) : null;
+					};
+					return { measured: parse("result"), expectations: parse("expectations") };
+				})) as {
+					measured: { elements?: Record<string, Record<string, unknown>> } | null;
+					expectations: Record<string, Record<string, unknown>> | null;
+				};
+				const failures = [...checkExpectations(expectations, measured), ...errors];
+				const selector = meta.capture;
+				let gif: string | undefined;
+				let mp4: string | undefined;
+				let sheet: string | undefined;
+				if (recordMotion) {
+					const steps = (await page.evaluate(() => {
+						const raw = document.getElementById("root")?.dataset.stepsJson;
+						return raw ? (JSON.parse(raw) as ScenarioStep[] | null) : null;
+					})) as ScenarioStep[] | null;
+					if (steps && steps.length > 0) {
+						const recorded = await recordScenarioMotion({
+							page: page as ProbePage,
+							steps,
+							workDir,
+							outDir,
+							scenario,
+							theme,
+							captureSel: selector,
+							viewportCssWidth: vp.width + 60,
+							height: vp.height,
+							gif: gifMode,
+							mp4: mp4Mode,
+							contactSheet: contactSheetMode,
+						}).catch(error => ({
+							gif: undefined,
+							mp4: undefined,
+							sheet: undefined,
+							failures: [`motion recording failed: ${error instanceof Error ? error.message : String(error)}`],
+						}));
+						gif = recorded.gif;
+						mp4 = recorded.mp4;
+						sheet = recorded.sheet;
+						failures.push(...recorded.failures);
+					}
+				}
+				const shot = join(outDir, `${scenario}-${theme}.png`);
+				const transparent = await page.evaluate(
+					() => document.getElementById("root")?.dataset.transparentJson === "true",
+				);
+				if (selector === "viewport") await page.screenshot({ path: shot, omitBackground: transparent });
+				else {
+					const target = await page.$(selector);
+					if (target) await target.screenshot({ path: shot, omitBackground: transparent });
+					else await page.screenshot({ path: shot, omitBackground: transparent });
+				}
+				if (failures.length > 0) exitCode = 1;
+				results.push({
+					scenario,
+					theme,
+					viewport: { width: vp.width, height: vp.height, preset: vp.preset ?? null },
+					durationMs: Date.now() - startedAt,
+					measured,
+					shot,
+					gif,
+					mp4,
+					sheet,
+					failures,
+				});
+				await page.close();
+			}
+		}
+
+		const firstVp = results[0]?.viewport ?? {
+			width: cliWidth ?? (cliPreset ? PRESETS[cliPreset].width : 900),
+			height: cliHeight ?? (cliPreset ? PRESETS[cliPreset].height : 1100),
+			preset: cliPreset ?? null,
+		};
+		const summaryManifest = {
+			scenarioFile: scenarioPath,
+			preset: cliPreset ?? firstVp.preset ?? null,
+			viewport: { width: firstVp.width, height: firstVp.height, deviceScaleFactor },
+			total: results.length,
+			passed: results.filter(row => row.failures.length === 0).length,
+			failed: results.filter(row => row.failures.length > 0).length,
+			artifacts: results.map(row => ({
+				scenario: row.scenario,
+				theme: row.theme,
+				ok: row.failures.length === 0,
+				viewport: row.viewport,
+				durationMs: row.durationMs,
+				png: row.shot,
+				...(row.mp4 ? { mp4: row.mp4 } : {}),
+				...(row.gif ? { gif: row.gif } : {}),
+				...(row.sheet ? { sheet: row.sheet } : {}),
+				...(row.failures.length > 0 ? { failures: row.failures } : {}),
+			})),
+			failedAssertions: results.flatMap(row =>
+				row.failures.map(message => ({ scenario: row.scenario, theme: row.theme, message })),
+			),
+		};
+
+		if (jsonOnly && agentSummary) {
+			console.log(JSON.stringify(summaryManifest, null, 2));
+		} else if (jsonOnly) {
+			console.log(JSON.stringify(results, null, 1));
+		} else {
+			for (const row of results) {
+				console.log(
+					`\n=== ${row.scenario} / ${row.theme} (${row.viewport.width}x${row.viewport.height}, ${row.durationMs}ms) — ${row.failures.length === 0 ? "ok" : `FAIL (${row.failures.length})`} ===`,
+				);
+				if (row.measured) console.log(JSON.stringify(row.measured, null, 1));
+				for (const failure of row.failures) console.log(`  ✗ ${failure}`);
+				console.log(`  ▸ ${row.shot}`);
+				if (row.mp4) console.log(`  ▸ ${row.mp4}`);
+				if (row.gif) console.log(`  ▸ ${row.gif}`);
+				if (row.sheet) console.log(`  ▸ ${row.sheet}`);
+			}
+			if (agentSummary) {
+				console.log("\n=== agent-summary ===");
+				console.log(JSON.stringify(summaryManifest, null, 2));
+			}
+		}
+	} finally {
+		await browser?.close().catch(() => {});
+		server?.stop();
+		if (process.env.MUSEPI_GUI_PROBE_KEEP) console.log(`kept: ${workDir}`);
+		else if (!probeWorkDirOverride) rmSync(workDir, { recursive: true, force: true });
+	}
+	process.exit(exitCode);
 }
-process.exit(exitCode);
+
+if (import.meta.main) {
+	await runCli(process.argv.slice(2));
+}

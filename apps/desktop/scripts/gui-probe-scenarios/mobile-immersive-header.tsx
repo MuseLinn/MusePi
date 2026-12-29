@@ -66,6 +66,7 @@ function fakeClient(): never {
 
 const scenarios = {
 	"mobile-immersive-header": {
+		preset: "phone",
 		rootClasses: ["sh-has-tabbar"],
 		// Capture the top strip only: the question is whether the header reads as
 		// part of the page, and a full-page shot at 390px makes a 40px difference

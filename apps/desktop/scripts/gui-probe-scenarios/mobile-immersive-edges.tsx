@@ -70,6 +70,7 @@ function phone(children: React.ReactNode): React.ReactNode {
 
 const scenarios = {
 	"mobile-immersive-edges": {
+		preset: "phone",
 		capture: ".sh-app",
 		rootClasses: ["sh-mobile", "sh-has-tabbar"],
 		async render(root: HTMLElement) {
@@ -145,6 +146,7 @@ const scenarios = {
 		},
 	},
 	"mobile-immersive-short": {
+		preset: "phone",
 		capture: ".sh-app",
 		rootClasses: ["sh-mobile", "sh-has-tabbar"],
 		async render(root: HTMLElement) {
