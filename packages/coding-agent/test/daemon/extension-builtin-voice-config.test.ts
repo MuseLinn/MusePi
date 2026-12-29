@@ -233,6 +233,7 @@ describe("entry components", () => {
 			"whisper",
 			"sensevoice",
 			"parakeet",
+			"qwen3",
 		]);
 		const before = listed.extensions.find(entry => entry.id === "browser");
 		await service.setComponentEnabled({ id: "browser", component: "gui", enabled: false });
@@ -261,7 +262,12 @@ describe("entry components", () => {
 		);
 		await service.setComponentEnabled({ id: "stt", component: "whisper", enabled: false });
 		await service.setComponentEnabled({ id: "tts", component: "melotts-zh", enabled: false });
-		expect(enabledSttModels().map(model => model.key)).toEqual(["parakeet", "sensevoice"]);
+		expect(enabledSttModels().map(model => model.key)).toEqual([
+			"parakeet",
+			"sensevoice",
+			"qwen3-0.6b",
+			"qwen3-1.7b",
+		]);
 		expect(resolveEnabledSttModel("balanced").key).toBe("parakeet");
 		expect(enabledTtsModels().map(model => model.key)).toEqual(["kokoro-zh", "kokoro"]);
 		expect(resolveEnabledTtsModel("melotts-zh").key).toBe("kokoro-zh");

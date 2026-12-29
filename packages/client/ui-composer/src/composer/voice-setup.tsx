@@ -34,6 +34,8 @@ const SIZE_HINTS: Record<string, string> = {
 	turbo: "~600 MB",
 	parakeet: "~680 MB",
 	sensevoice: "~239 MB",
+	"qwen3-0.6b": "~940 MB",
+	"qwen3-1.7b": "~2.3 GB",
 };
 
 interface SetupState {

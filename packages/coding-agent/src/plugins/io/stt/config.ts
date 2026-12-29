@@ -7,7 +7,7 @@ import { fieldMeta, z } from "@musepi/pi-coding-agent/plugin-config";
  * parallel field table.
  */
 export interface Config {
-	"stt.modelName": "fast" | "balanced" | "turbo" | "parakeet" | "sensevoice";
+	"stt.modelName": "fast" | "balanced" | "turbo" | "parakeet" | "sensevoice" | "qwen3-0.6b" | "qwen3-1.7b";
 	"stt.language": string;
 	"stt.vadEndMs": number;
 	"stt.submitTrigger": "never" | "release" | "release-complete" | "say-submit";
@@ -15,7 +15,7 @@ export interface Config {
 
 export const Config = z.object({
 	"stt.modelName": z
-		.enum(["fast", "balanced", "turbo", "parakeet", "sensevoice"])
+		.enum(["fast", "balanced", "turbo", "parakeet", "sensevoice", "qwen3-0.6b", "qwen3-1.7b"])
 		.default("balanced")
 		.describe("选择默认的本地语音转写模型。"),
 	"stt.language": fieldMeta(z.string().default("").describe("留空时自动检测语言。"), {

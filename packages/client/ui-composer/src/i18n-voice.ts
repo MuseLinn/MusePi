@@ -22,6 +22,12 @@ const zhVoice = {
 	"Widest language coverage — larger download, slower": "99 种语言覆盖最广，体积更大、速度较慢",
 	"Top accuracy for English & European speech — no Chinese": "英文/欧语准确率天花板，但不支持中文",
 	"Chinese-optimized — Mandarin, Cantonese & mixed zh/en": "中文优化：普通话、粤语、中英混说都准",
+	"Chinese SoTA · 52 langs": "中文高精度 · 52 语种",
+	"High-accuracy Chinese, dialects & mixed zh/en (~1.5–2.5 GB RAM)":
+		"高精度中文、方言与中英混说，内存占用约 1.5–2.5 GB",
+	"Flagship · High RAM": "旗舰精度 · 高内存",
+	"Top local accuracy for complex zh/en (~3.5–4.5 GB RAM, slower on CPU)":
+		"本地精度上限，适合高配电脑（内存约 3.5–4.5 GB，纯 CPU 较慢）",
 	"SoTA English & code narration — no Chinese": "英文/代码朗读天花板，不支持中文",
 	"Mandarin narration with mixed zh/en": "普通话朗读，中英混合",
 	"Chinese SoTA · Multi-voice": "中文首选 · 多音色",
@@ -61,7 +67,7 @@ const zhVoice = {
 	"When dictation auto-submits: never / on release (2+ words) / release with complete sentence / say-submit.":
 		"语音听写何时自动提交：手动 / 松开时（2 词以上）/ 完整句子后 / 说「submit」。",
 	"On-device speech model: Whisper small (default, multilingual, Chinese-ready), SenseVoiceSmall (zh/yue-optimized, INT8), Parakeet v3 (English/European top tier, no Chinese).":
-		"端侧语音识别模型：Whisper small（默认，多语言含中文）、SenseVoiceSmall（中文/粤优化，INT8）、Parakeet v3（英文/欧语顶级，不支持中文）。",
+		"端侧语音识别模型：Whisper small（默认，多语言含中文）、SenseVoiceSmall（中文/粤优化，INT8）、Qwen3-ASR 0.6B/1.7B（中文高精度/旗舰，INT8）、Parakeet v3（英文/欧语顶级，不支持中文）。",
 	"Playback rate for local TTS — 0.8x is common for reading aloud.": "本地 TTS 原生变速（0.5x–2.0x，保调不变音）。",
 	"Pitch-preserving native speech rate for local TTS (0.5×–2.0×).": "本地 TTS 原生变速（0.5×–2.0×，保调不变音）。",
 	"How the reply is prepared before synthesis: raw / sanitized (strip code & markdown) / summarized.":
@@ -82,6 +88,8 @@ const zhVoice = {
 		"sherpa-onnx 上的 SenseVoiceSmall（INT8）——中文优化档。",
 	"NVIDIA Parakeet TDT v3 on sherpa-onnx — English/European SoTA tier.":
 		"sherpa-onnx 上的 NVIDIA Parakeet TDT v3——英文/欧语 SoTA 档。",
+	"Qwen3-ASR 0.6B / 1.7B INT8 on sherpa-onnx — high-accuracy Chinese and multilingual speech.":
+		"sherpa-onnx 上的 Qwen3-ASR 0.6B / 1.7B（INT8）——高精度中文与多语种语音识别。",
 	"Kokoro-82M neural TTS on kokoro-js — English-first, multi-voice.":
 		"kokoro-js 上的 Kokoro-82M 神经 TTS——英文优先、多音色。",
 	"MeloTTS 中文 on sherpa-onnx — Mandarin + mixed zh/en, single speaker.":

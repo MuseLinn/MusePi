@@ -61,7 +61,7 @@ describe("first-party subsystem plugin packages", () => {
 		}
 		const stt = await readExtensionPluginMeta(byName.get("stt")!);
 		expect(stt?.host?.configStorage).toBe("settings");
-		expect(stt?.components?.map(component => component.id)).toEqual(["whisper", "sensevoice", "parakeet"]);
+		expect(stt?.components?.map(component => component.id)).toEqual(["whisper", "sensevoice", "parakeet", "qwen3"]);
 		expect(stt?.fields.find(field => field.key === "stt.modelName")?.options).toEqual(
 			STT_MODELS.map(model => model.key),
 		);

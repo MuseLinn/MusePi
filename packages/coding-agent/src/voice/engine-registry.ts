@@ -3,7 +3,7 @@
  * available for CLI and worker paths. Disposal withdraws only the registration
  * made by that fiber. */
 
-const STT_ENGINE_IDS = ["whisper", "sensevoice", "parakeet"] as const;
+const STT_ENGINE_IDS = ["whisper", "sensevoice", "parakeet", "qwen3"] as const;
 const TTS_ENGINE_IDS = ["kokoro-zh", "kokoro", "melotts-zh"] as const;
 const DEFAULT_REGISTRATION = Symbol("default-voice-registration");
 const ACTIVATION_STATE_KEY = Symbol.for("musepi.voice-engine-activations");

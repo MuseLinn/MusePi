@@ -1363,6 +1363,7 @@ export const tools = {
 	"ext builtin stt component whisper": "Whisper",
 	"ext builtin stt component sensevoice": "SenseVoice",
 	"ext builtin stt component parakeet": "Parakeet",
+	"ext builtin stt component qwen3": "Qwen3-ASR",
 	"ext builtin tts component kokoro": "Kokoro",
 	"ext builtin tts component melotts-zh": "MeloTTS Chinese",
 	"ext builtin browser component launch": "Scripted Browser",
@@ -1375,6 +1376,8 @@ export const tools = {
 	"ext builtin stt component sensevoice desc": "SenseVoiceSmall INT8 on sherpa-onnx, optimized for Chinese.",
 	"ext builtin stt component parakeet desc":
 		"NVIDIA Parakeet TDT v3 on sherpa-onnx for English and European languages.",
+	"ext builtin stt component qwen3 desc":
+		"Qwen3-ASR 0.6B / 1.7B INT8 on sherpa-onnx for high-accuracy Chinese and multilingual speech.",
 	"ext builtin tts component kokoro desc":
 		"Kokoro-82M neural speech on kokoro-js, with multiple English-first voices.",
 	"ext builtin tts component melotts-zh desc":

@@ -61,6 +61,31 @@ describe("isSttModelCached completeness", () => {
 		await touch(path.join(repoDir, "tokens.txt"));
 		expect(await downloader.isSttModelCached("parakeet")).toBe(true);
 	});
+
+	it("requires nested tokenizer files for qwen3-0.6b and external .data shard for qwen3-1.7b", async () => {
+		const repo06 = path.join(cacheDir, "csukuangfj2", "sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25");
+		await touch(path.join(repo06, "conv_frontend.onnx"));
+		await touch(path.join(repo06, "encoder.int8.onnx"));
+		await touch(path.join(repo06, "decoder.int8.onnx"));
+		await touch(path.join(repo06, "tokenizer", "vocab.json"));
+		await touch(path.join(repo06, "tokenizer", "tokenizer_config.json"));
+		expect(await downloader.isSttModelCached("qwen3-0.6b")).toBe(false);
+
+		await touch(path.join(repo06, "tokenizer", "merges.txt"));
+		expect(await downloader.isSttModelCached("qwen3-0.6b")).toBe(true);
+
+		const repo17 = path.join(cacheDir, "chinayin", "sherpa-onnx-qwen3-asr-1.7B-int8");
+		await touch(path.join(repo17, "conv_frontend.onnx"));
+		await touch(path.join(repo17, "encoder.int8.onnx"));
+		await touch(path.join(repo17, "decoder.int8.onnx"));
+		await touch(path.join(repo17, "tokenizer", "vocab.json"));
+		await touch(path.join(repo17, "tokenizer", "merges.txt"));
+		await touch(path.join(repo17, "tokenizer", "tokenizer_config.json"));
+		expect(await downloader.isSttModelCached("qwen3-1.7b")).toBe(false);
+
+		await touch(path.join(repo17, "decoder.int8.onnx.data"));
+		expect(await downloader.isSttModelCached("qwen3-1.7b")).toBe(true);
+	});
 });
 
 describe("STTController preflight", () => {

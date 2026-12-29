@@ -13,6 +13,8 @@ const STT_ENGINE_BY_KEY: Record<string, string> = {
 	turbo: "whisper",
 	sensevoice: "sensevoice",
 	parakeet: "parakeet",
+	"qwen3-0.6b": "qwen3",
+	"qwen3-1.7b": "qwen3",
 };
 
 export function ttsEngineComponentId(modelKey: string): string {

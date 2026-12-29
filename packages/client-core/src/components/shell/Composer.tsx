@@ -348,6 +348,9 @@ const STT_SIZE_HINTS: Record<string, string> = {
 	balanced: "~190 MB",
 	turbo: "~600 MB",
 	parakeet: "~680 MB",
+	sensevoice: "~239 MB",
+	"qwen3-0.6b": "~940 MB",
+	"qwen3-1.7b": "~2.3 GB",
 };
 
 function withTimeout<T>(promise: Promise<T>): Promise<T> {

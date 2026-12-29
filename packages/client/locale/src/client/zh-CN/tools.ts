@@ -1324,6 +1324,7 @@ export const tools = {
 	"ext builtin stt component whisper": "Whisper",
 	"ext builtin stt component sensevoice": "SenseVoice",
 	"ext builtin stt component parakeet": "Parakeet",
+	"ext builtin stt component qwen3": "Qwen3-ASR",
 	"ext builtin tts component kokoro": "Kokoro",
 	"ext builtin tts component melotts-zh": "MeloTTS 中文",
 	"ext builtin browser component launch": "脚本浏览器",
@@ -1334,6 +1335,8 @@ export const tools = {
 	"ext builtin stt component whisper desc": "transformers.js 引擎上的 Whisper 档位（快速 / 均衡 / 极速）。",
 	"ext builtin stt component sensevoice desc": "sherpa-onnx 上的 SenseVoiceSmall（INT8），针对中文优化。",
 	"ext builtin stt component parakeet desc": "sherpa-onnx 上的 NVIDIA Parakeet TDT v3，适用于英语和欧洲语言。",
+	"ext builtin stt component qwen3 desc":
+		"sherpa-onnx 上的 Qwen3-ASR 0.6B / 1.7B（INT8），高精度中文与多语种语音识别。",
 	"ext builtin tts component kokoro desc": "kokoro-js 上的 Kokoro-82M 神经语音模型，英语优先，支持多音色。",
 	"ext builtin tts component melotts-zh desc": "sherpa-onnx 上的 MeloTTS 中文，支持普通话和中英混合文本。",
 	"ext builtin browser component launch desc": "启动由自动化脚本控制的浏览器。",

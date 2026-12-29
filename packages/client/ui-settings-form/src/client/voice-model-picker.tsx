@@ -80,6 +80,16 @@ export const TIER_META: Record<string, TierMeta> = {
 		badge: "Chinese-optimized · zh/en",
 		desc: "Chinese-optimized — Mandarin, Cantonese & mixed zh/en",
 	},
+	"qwen3-0.6b": {
+		size: "~940 MB",
+		badge: "Chinese SoTA · 52 langs",
+		desc: "High-accuracy Chinese, dialects & mixed zh/en (~1.5–2.5 GB RAM)",
+	},
+	"qwen3-1.7b": {
+		size: "~2.3 GB",
+		badge: "Flagship · High RAM",
+		desc: "Top local accuracy for complex zh/en (~3.5–4.5 GB RAM, slower on CPU)",
+	},
 };
 
 /** TTS tiers — sizes mirror `tts/models.ts`: Kokoro v1.1-zh INT8 downloads ~175 MB
@@ -109,6 +119,7 @@ export const STT_COMPONENT_TIERS: Record<string, readonly string[]> = {
 	whisper: ["fast", "balanced", "turbo"],
 	sensevoice: ["sensevoice"],
 	parakeet: ["parakeet"],
+	qwen3: ["qwen3-0.6b", "qwen3-1.7b"],
 };
 export const TTS_COMPONENT_TIERS: Record<string, readonly string[]> = {
 	"kokoro-zh": ["kokoro-zh"],

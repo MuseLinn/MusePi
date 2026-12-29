@@ -19,7 +19,12 @@ describe("bundled voice engine component lifecycle", () => {
 			expect(enabledTtsModels().map(model => model.key)).toContain("kokoro");
 
 			await runtime.setComponentEnabled("stt", "whisper", false);
-			expect(enabledSttModels().map(model => model.key)).toEqual(["parakeet", "sensevoice"]);
+			expect(enabledSttModels().map(model => model.key)).toEqual([
+				"parakeet",
+				"sensevoice",
+				"qwen3-0.6b",
+				"qwen3-1.7b",
+			]);
 			await runtime.setComponentEnabled("stt", "whisper", true);
 			expect(enabledSttModels().map(model => model.key)).toContain("balanced");
 

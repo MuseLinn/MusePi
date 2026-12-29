@@ -11,7 +11,9 @@
 				"balanced",
 				"turbo",
 				"parakeet",
-				"sensevoice"
+				"sensevoice",
+				"qwen3-0.6b",
+				"qwen3-1.7b"
 			],
 			"description": "选择默认的本地语音转写模型。"
 		},

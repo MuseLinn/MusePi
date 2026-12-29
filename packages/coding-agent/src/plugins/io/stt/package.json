@@ -5,7 +5,7 @@
 	"type": "module",
 	"license": "Apache-2.0",
 	"author": "MusePi",
-	"description": "Local Whisper, SenseVoice and Parakeet transcription; models download on first use.",
+	"description": "Local Whisper, SenseVoice, Parakeet and Qwen3-ASR transcription; models download on first use.",
 	"main": "./lib/index.js",
 	"types": "./lib/types/index.d.ts",
 	"exports": {
@@ -33,7 +33,7 @@
 	},
 	"musepi": {
 		"label": "Voice Input (STT)",
-		"description": "Local Whisper, SenseVoice and Parakeet transcription; models download on first use.",
+		"description": "Local Whisper, SenseVoice, Parakeet and Qwen3-ASR transcription; models download on first use.",
 		"icon": "🎙️",
 		"extensions": [
 			"./index.ts"
@@ -53,6 +53,11 @@
 				"id": "parakeet",
 				"entry": "./parakeet.ts",
 				"description": "Parakeet 本地转写引擎。"
+			},
+			{
+				"id": "qwen3",
+				"entry": "./qwen3.ts",
+				"description": "Qwen3-ASR 高精度本地转写引擎。"
 			}
 		],
 		"host": {

@@ -3218,7 +3218,7 @@ export const SETTINGS_SCHEMA = {
 			group: "Speech",
 			label: "Speech Model",
 			description:
-				"Local on-device speech model. Whisper base/small/large-v3-turbo tiers (transformers.js) are multilingual — Chinese ready (Whisper small is the default); SenseVoiceSmall (sherpa-onnx, INT8) is Chinese-optimized for Mandarin/Cantonese and mixed zh/en speech (auto/zh/en/yue/ja/ko); Parakeet TDT v3 (sherpa-onnx) tops accuracy/speed for English and European languages but does not support Chinese. Downloaded on first use.",
+				"Local on-device speech model. Whisper base/small/large-v3-turbo tiers (transformers.js) are multilingual — Chinese ready (Whisper small is the default); SenseVoiceSmall (sherpa-onnx, INT8) is Chinese-optimized for Mandarin/Cantonese and mixed zh/en speech (auto/zh/en/yue/ja/ko); Parakeet TDT v3 (sherpa-onnx) tops accuracy/speed for English and European languages but does not support Chinese; Qwen3-ASR 0.6B / 1.7B (sherpa-onnx, INT8) offer flagship Chinese, dialect, and 52-language code-switching accuracy (~940 MB / ~2.3 GB). Downloaded on first use.",
 			options: STT_MODEL_OPTIONS,
 			condition: "sttPluginEnabled",
 		},
@@ -3237,7 +3237,7 @@ export const SETTINGS_SCHEMA = {
 				{
 					value: "local",
 					label: "Local (On-device)",
-					description: "Run local SenseVoice / Whisper / Parakeet models",
+					description: "Run local SenseVoice / Qwen3-ASR / Whisper / Parakeet models",
 				},
 				{
 					value: "cloud",

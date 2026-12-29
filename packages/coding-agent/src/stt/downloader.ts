@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { getTinyModelsCacheDir } from "@musepi/pi-utils";
 import { sttClient } from "./asr-client";
 import type { SttProgressStatus } from "./asr-protocol";
-import { resolveSttModelSpec } from "./models";
+import { resolveSttModelSpec, sherpaSttRequiredFiles } from "./models";
 
 export interface DownloadProgress {
 	stage: string;
@@ -47,17 +47,16 @@ export interface SttDownloadProgress {
  */
 export async function isSttModelCached(key: string): Promise<boolean> {
 	const spec = resolveSttModelSpec(key);
-	const repoDir = path.join(getTinyModelsCacheDir(), spec.repo);
+	const repoDir = path.join(getTinyModelsCacheDir(), ...spec.repo.split("/"));
 	if (spec.engine === "sherpa") {
-		try {
-			const root = new Set(await fs.readdir(repoDir));
-			for (const role in spec.files) {
-				if (!root.has(spec.files[role as keyof typeof spec.files])) return false;
-			}
-			return true;
-		} catch {
-			return false;
+		for (const relPath of sherpaSttRequiredFiles(spec)) {
+			const present = await fs
+				.stat(path.join(repoDir, ...relPath.split("/")))
+				.then(stats => stats.size > 0)
+				.catch(() => false);
+			if (!present) return false;
 		}
+		return true;
 	}
 	try {
 		const root = await fs.readdir(repoDir);
@@ -79,7 +78,7 @@ export async function isSttModelCached(key: string): Promise<boolean> {
 export async function deleteSttModel(key: string): Promise<void> {
 	const spec = resolveSttModelSpec(key);
 	await sttClient.terminate();
-	await fs.rm(path.join(getTinyModelsCacheDir(), spec.repo), { recursive: true, force: true });
+	await fs.rm(path.join(getTinyModelsCacheDir(), ...spec.repo.split("/")), { recursive: true, force: true });
 }
 
 /**

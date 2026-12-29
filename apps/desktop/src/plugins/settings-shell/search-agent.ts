@@ -304,7 +304,7 @@ export const BILINGUAL_SETTINGS_ENTRIES: readonly BilingualSettingEntry[] = [
 		icon: "mic",
 		labelKey: "voice settings",
 		keywords:
-			"voice speech stt tts microphone mic dictation read aloud audio orb full duplex speaker voiceprint sensevoice whisper kokoro melotts 语音 播报 朗读 听写 麦克风 音色 识别 模型 光球 全双工 声纹 语音输入 语音输出",
+			"voice speech stt tts microphone mic dictation read aloud audio orb full duplex speaker voiceprint sensevoice qwen3 qwen3-asr whisper kokoro melotts 语音 播报 朗读 听写 麦克风 音色 识别 模型 光球 全双工 声纹 语音输入 语音输出",
 	},
 	{
 		id: "context",

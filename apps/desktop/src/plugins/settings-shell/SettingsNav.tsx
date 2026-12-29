@@ -700,6 +700,8 @@ const SECTION_SEARCH_TERMS: Record<string, string[]> = {
 		"full duplex",
 		"声纹",
 		"sensevoice",
+		"qwen3",
+		"qwen3-asr",
 		"whisper",
 		"kokoro",
 		"melotts",

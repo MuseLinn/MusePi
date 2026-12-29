@@ -18,6 +18,7 @@ interface SherpaOfflineResult {
 
 interface SherpaOfflineStream {
 	acceptWaveform(audio: { samples: Float32Array; sampleRate: number }): void;
+	setOption?(key: string, value: string): void;
 }
 
 /** sherpa-onnx transducer model branch (encoder/decoder/joiner triple). */
@@ -35,10 +36,26 @@ interface SherpaSenseVoiceConfig {
 	useInverseTextNormalization: number;
 }
 
+/** sherpa-onnx Qwen3-ASR branch (conv frontend + encoder + KV-cache decoder + tokenizer dir). */
+interface SherpaQwen3AsrConfig {
+	convFrontend: string;
+	encoder: string;
+	decoder: string;
+	tokenizer: string;
+	hotwords?: string;
+	maxTotalLen: number;
+	maxNewTokens: number;
+	temperature: number;
+	topP: number;
+	seed: number;
+}
+
 export interface SherpaOfflineConfig {
+	featConfig?: { sampleRate: number; featureDim: number };
 	modelConfig: {
 		transducer?: SherpaTransducerConfig;
 		senseVoice?: SherpaSenseVoiceConfig;
+		qwen3Asr?: SherpaQwen3AsrConfig;
 		tokens: string;
 		modelType: string;
 		numThreads: number;

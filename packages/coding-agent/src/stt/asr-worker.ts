@@ -28,6 +28,7 @@ import {
 	type SherpaSttModelSpec,
 	type SttModel,
 	type SttModelKey,
+	sherpaSttRequiredFiles,
 	type TransformersSttModelSpec,
 } from "./models";
 import {
@@ -68,6 +69,7 @@ const VAD_BUFFER_SECONDS = 60;
 // Coalesce download progress so streaming a multi-hundred-MB model file doesn't
 // flood the IPC channel with one event per chunk.
 const PROGRESS_EMIT_BYTES = 4_000_000;
+const SHERPA_DOWNLOAD_CONCURRENCY = 3;
 
 const sttModelDevicePreference = resolveTinyModelDevicePreference();
 const sttModelDtypeOverride = resolveTinyModelDtypeOverride();
@@ -293,31 +295,60 @@ async function downloadSherpaFile(
 	await fs.rename(part, dest);
 }
 
+interface EnsureSherpaModelFilesOptions {
+	cacheDir?: string;
+	downloadFile?: typeof downloadSherpaFile;
+	concurrency?: number;
+}
+
 /**
  * Ensure all sherpa-onnx model files for a tier are present in the cache,
- * downloading any that are missing, and return their absolute paths keyed by
- * role (`encoder`/`decoder`/`joiner`/`tokens` for transducers, `model`/`tokens`
- * for SenseVoice).
+ * downloading missing files with bounded parallelism (creating nested
+ * subdirectories such as `tokenizer/`), and return their absolute paths keyed
+ * by role (`encoder`/`decoder`/`joiner`/`tokens` for transducers,
+ * `model`/`tokens` for SenseVoice, `convFrontend`/`encoder`/`decoder`/`tokenizer`
+ * for Qwen3-ASR).
  */
-async function ensureSherpaModelFiles(
+export async function ensureSherpaModelFiles(
 	spec: SherpaSttModelSpec,
 	modelKey: SttModelKey,
 	transport: SttTransport,
 	requestId: string,
+	options: EnsureSherpaModelFilesOptions = {},
 ): Promise<Record<string, string>> {
-	const dir = path.join(getTinyModelsCacheDir(), spec.repo);
+	const dir = path.join(options.cacheDir ?? getTinyModelsCacheDir(), ...spec.repo.split("/"));
+	const downloadFile = options.downloadFile ?? downloadSherpaFile;
+	const required = sherpaSttRequiredFiles(spec);
+	const missing: { filename: string; dest: string }[] = [];
 	await fs.mkdir(dir, { recursive: true });
-	const resolved: Record<string, string> = {};
-	for (const role in spec.files) {
-		const key = role as keyof typeof spec.files;
-		const filename = spec.files[key];
-		const dest = path.join(dir, filename);
+	for (const filename of required) {
+		const dest = path.join(dir, ...filename.split("/"));
 		const present = await fs
 			.stat(dest)
 			.then(stats => stats.size > 0)
 			.catch(() => false);
-		if (!present) await downloadSherpaFile(spec.repo, filename, dest, modelKey, transport, requestId);
-		resolved[key] = dest;
+		if (!present) missing.push({ filename, dest });
+	}
+	if (missing.length > 0) {
+		const concurrency = Math.max(1, Math.min(options.concurrency ?? SHERPA_DOWNLOAD_CONCURRENCY, missing.length));
+		let nextIndex = 0;
+		const runWorker = async (): Promise<void> => {
+			for (;;) {
+				const idx = nextIndex++;
+				if (idx >= missing.length) return;
+				const item = missing[idx]!;
+				await fs.mkdir(path.dirname(item.dest), { recursive: true });
+				await downloadFile(spec.repo, item.filename, item.dest, modelKey, transport, requestId);
+			}
+		};
+		await Promise.all(Array.from({ length: concurrency }, () => runWorker()));
+	}
+	const resolved: Record<string, string> = {};
+	for (const [role, filename] of Object.entries(spec.files)) {
+		resolved[role] = path.join(dir, ...filename.split("/"));
+	}
+	if (spec.modelType === "qwen3_asr") {
+		resolved.tokenizer = path.join(dir, ...spec.tokenizer.dir.split("/"));
 	}
 	return resolved;
 }
@@ -339,16 +370,76 @@ function senseVoiceLanguage(language: string | undefined): string {
 	return "auto";
 }
 
-async function loadSherpaModel(
+const QWEN3_LANGUAGE_MAP: Readonly<Record<string, string>> = {
+	zh: "Chinese",
+	yue: "Cantonese",
+	cantonese: "Cantonese",
+	en: "English",
+	ja: "Japanese",
+	ko: "Korean",
+	fr: "French",
+	de: "German",
+	es: "Spanish",
+	ru: "Russian",
+	it: "Italian",
+	pt: "Portuguese",
+	ar: "Arabic",
+	th: "Thai",
+	vi: "Vietnamese",
+	id: "Indonesian",
+	ms: "Malay",
+	hi: "Hindi",
+	tr: "Turkish",
+	nl: "Dutch",
+	pl: "Polish",
+	sv: "Swedish",
+};
+
+/**
+ * Map a BCP-47/short language hint to the English language name expected by
+ * sherpa-onnx's Qwen3-ASR prompt (`stream.setOption("language", name)`).
+ * Empty / `auto` / unrecognized values return undefined to keep auto-detect.
+ */
+export function qwen3Language(language: string | undefined): string | undefined {
+	if (!language) return undefined;
+	const normalized = language.trim().toLowerCase();
+	if (!normalized || normalized === "auto") return undefined;
+	if (QWEN3_LANGUAGE_MAP[normalized]) return QWEN3_LANGUAGE_MAP[normalized];
+	const base = normalized.split(/[-_]/)[0] ?? "";
+	return QWEN3_LANGUAGE_MAP[base];
+}
+
+/** Build the native `OfflineRecognizer` configuration for a sherpa STT spec. */
+export function buildSherpaOfflineConfig(
 	spec: SherpaSttModelSpec,
-	modelKey: SttModelKey,
-	transport: SttTransport,
-	requestId: string,
-): Promise<LoadedModel> {
-	const runtime = await loadSherpaRuntime(transport, requestId, modelKey);
-	const files = await ensureSherpaModelFiles(spec, modelKey, transport, requestId);
-	const startedAt = performance.now();
-	const numThreads = Math.max(1, Math.min(4, os.availableParallelism()));
+	files: Record<string, string>,
+	numThreads: number,
+): SherpaOfflineConfig {
+	if (spec.modelType === "qwen3_asr") {
+		return {
+			featConfig: { sampleRate: ASR_SAMPLE_RATE, featureDim: 80 },
+			modelConfig: {
+				qwen3Asr: {
+					convFrontend: files.convFrontend!,
+					encoder: files.encoder!,
+					decoder: files.decoder!,
+					tokenizer: files.tokenizer!,
+					hotwords: "",
+					maxTotalLen: spec.maxTotalLen ?? 1024,
+					maxNewTokens: spec.maxNewTokens ?? 256,
+					temperature: 1e-6,
+					topP: 0.8,
+					seed: 42,
+				},
+				tokens: "",
+				modelType: "",
+				numThreads,
+				provider: "cpu",
+				debug: 0,
+			},
+			decodingMethod: "greedy_search",
+		};
+	}
 	const modelConfig: SherpaOfflineConfig["modelConfig"] =
 		spec.modelType === "sense_voice"
 			? {
@@ -371,10 +462,21 @@ async function loadSherpaModel(
 					provider: "cpu",
 					debug: 0,
 				};
-	const recognizer = await runtime.OfflineRecognizer.createAsync({
-		modelConfig,
-		decodingMethod: "greedy_search",
-	});
+	return { modelConfig, decodingMethod: "greedy_search" };
+}
+
+async function loadSherpaModel(
+	spec: SherpaSttModelSpec,
+	modelKey: SttModelKey,
+	transport: SttTransport,
+	requestId: string,
+): Promise<LoadedModel> {
+	const runtime = await loadSherpaRuntime(transport, requestId, modelKey);
+	const files = await ensureSherpaModelFiles(spec, modelKey, transport, requestId);
+	const startedAt = performance.now();
+	const numThreads = Math.max(1, Math.min(4, os.availableParallelism()));
+	const config = buildSherpaOfflineConfig(spec, files, numThreads);
+	const recognizer = await runtime.OfflineRecognizer.createAsync(config);
 	sendLog(transport, "debug", "stt: local model loaded", {
 		modelKey,
 		repo: spec.repo,
@@ -384,7 +486,7 @@ async function loadSherpaModel(
 		numThreads,
 		elapsedMs: Math.round(performance.now() - startedAt),
 	});
-	return { engine: "sherpa", recognizer, spec, config: { modelConfig, decodingMethod: "greedy_search" } };
+	return { engine: "sherpa", recognizer, spec, config };
 }
 
 async function loadModel(modelKey: SttModelKey, transport: SttTransport, requestId: string): Promise<LoadedModel> {
@@ -392,6 +494,16 @@ async function loadModel(modelKey: SttModelKey, transport: SttTransport, request
 	if (!spec) throw new Error(`Unknown stt model: ${modelKey}`);
 	const cached = replayCachedReady(models, modelKey, transport, requestId, ASR_TASK, spec.repo);
 	if (cached) return cached;
+
+	if (spec.engine === "sherpa") {
+		// Evict other cached sherpa tiers so switching between SenseVoice and
+		// Qwen3-ASR 0.6B/1.7B doesn't keep 4–6 GB of weights resident at once.
+		for (const existingKey of models.keys()) {
+			if (existingKey === modelKey) continue;
+			const existingSpec = getSttModelSpec(existingKey);
+			if (existingSpec?.engine === "sherpa") models.delete(existingKey);
+		}
+	}
 
 	const loading =
 		spec.engine === "sherpa"
@@ -434,6 +546,10 @@ async function decodeSegment(
 			model.recognizer.setConfig(model.config);
 		}
 		const stream = model.recognizer.createStream();
+		if (model.spec.modelType === "qwen3_asr") {
+			const lang = qwen3Language(language);
+			if (lang && typeof stream.setOption === "function") stream.setOption("language", lang);
+		}
 		stream.acceptWaveform({ samples: audio, sampleRate: ASR_SAMPLE_RATE });
 		const result = await model.recognizer.decodeAsync(stream);
 		return normalizeChineseScript((result.text ?? "").trim(), language);
