@@ -17,7 +17,7 @@ import {
 	Volume2,
 	X,
 } from "lucide-react";
-import type { KeyboardEvent, ReactNode, RefObject } from "react";
+import type { CSSProperties, KeyboardEvent, ReactNode, PointerEvent as ReactPointerEvent, RefObject } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { t } from "../../i18n/index.js";
 import { pushActionToast } from "../../lib/action-toast";
@@ -52,6 +52,7 @@ import { readSttLangPref, useTts, useTtsSnapshot } from "../../lib/tts";
 import { usePeerSelector } from "../../lib/use-peer";
 import type { VoiceCapture } from "../../lib/voice";
 import { startVoiceCapture, transcribeAudio } from "../../lib/voice";
+import { createVoiceCancelTracker } from "../../lib/voice-cancel-gesture";
 import { ComposerFrostCorners, ComposerSnowCap } from "../ComposerSnowOverlay";
 import { ComposerEditor } from "../composer/ComposerEditor";
 import type { ComposerEditorHandle } from "../composer/composer-editor-types";
@@ -538,12 +539,84 @@ function VoiceBar({
 	onCancel(): void;
 	onDiscard(): void;
 }): ReactNode {
+	const cancelTrackerRef = useRef<ReturnType<typeof createVoiceCancelTracker> | null>(null);
+	if (cancelTrackerRef.current === null) {
+		cancelTrackerRef.current = createVoiceCancelTracker();
+	}
+	const activePointerRef = useRef<number | null>(null);
+	const [cancelProgress, setCancelProgress] = useState(0);
+	const [cancelArmed, setCancelArmed] = useState(false);
+
+	const resetCancelVisual = useCallback(() => {
+		activePointerRef.current = null;
+		setCancelProgress(0);
+		setCancelArmed(false);
+	}, []);
+
+	useEffect(() => {
+		if (voice.kind !== "recording") {
+			cancelTrackerRef.current?.cancel();
+			resetCancelVisual();
+		}
+	}, [voice.kind, resetCancelVisual]);
+
+	const handleTouchDown = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
+		if (e.pointerType !== "touch") return;
+		if ((e.target as HTMLElement | null)?.closest("button")) return;
+		activePointerRef.current = e.pointerId;
+		cancelTrackerRef.current?.start(e.clientY);
+		setCancelProgress(0);
+		setCancelArmed(false);
+		e.currentTarget.setPointerCapture?.(e.pointerId);
+	}, []);
+
+	const handleTouchMove = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
+		if (activePointerRef.current !== e.pointerId) return;
+		const next = cancelTrackerRef.current?.move(e.clientY);
+		if (!next) return;
+		setCancelProgress(next.progress);
+		setCancelArmed(next.armed);
+	}, []);
+
+	const handleTouchUp = useCallback(
+		(e: ReactPointerEvent<HTMLDivElement>) => {
+			if (activePointerRef.current !== e.pointerId) return;
+			const result = cancelTrackerRef.current?.end();
+			resetCancelVisual();
+			e.currentTarget.releasePointerCapture?.(e.pointerId);
+			if (result?.shouldCancel) {
+				onCancel();
+			}
+		},
+		[onCancel, resetCancelVisual],
+	);
+
+	const handleTouchCancel = useCallback(
+		(e: ReactPointerEvent<HTMLDivElement>) => {
+			if (activePointerRef.current !== e.pointerId) return;
+			cancelTrackerRef.current?.cancel();
+			resetCancelVisual();
+		},
+		[resetCancelVisual],
+	);
+
 	if (voice.kind === "recording") {
 		const mm = Math.floor(voice.seconds / 60);
 		const ss = String(voice.seconds % 60).padStart(2, "0");
+		const voiceStyle = { "--voice-cancel-p": cancelProgress } as CSSProperties;
 		return (
-			<div className="sh-voice sh-voice--recording" role="status" aria-label={t("settings.recording")}>
-				<span className="sh-voice-pulse" aria-hidden>
+			<div
+				className="sh-voice sh-voice--recording"
+				role="status"
+				aria-label={t("settings.recording")}
+				data-cancel-armed={cancelArmed ? "true" : undefined}
+				style={voiceStyle}
+				onPointerDown={handleTouchDown}
+				onPointerMove={handleTouchMove}
+				onPointerUp={handleTouchUp}
+				onPointerCancel={handleTouchCancel}
+			>
+				<span className="sh-voice-pulse sh-voice-orb" aria-hidden>
 					<Mic size={14} />
 				</span>
 				<span className="sh-voice-wave" aria-hidden>

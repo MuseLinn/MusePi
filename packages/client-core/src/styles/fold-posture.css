@@ -129,3 +129,56 @@
 [data-harmony-fold="expanded"] .sh-app .sh-transcript {
 	max-width: 56rem;
 }
+
+/* ---- approval dock: never straddle the hinge -------------------------- */
+
+[data-harmony-fold="half"] .sh-app .sh-approval {
+	bottom: 12px;
+	top: auto;
+	max-height: 36vh;
+}
+
+[data-harmony-fold="half"][data-harmony-crease="vertical"] .sh-app .sh-approval {
+	left: auto;
+	right: 12px;
+	bottom: 12px;
+	transform: none;
+	width: min(380px, calc(42% - 24px));
+}
+
+/* ---- smooth posture transitions --------------------------------------- */
+
+[data-harmony-fold] .sh-app .sh-main {
+	transition:
+		transform var(--motion-spatial-default),
+		opacity var(--motion-spatial-default);
+}
+
+[data-harmony-fold] .sh-app .sh-composer {
+	transition:
+		border-radius var(--motion-spatial-default),
+		transform var(--motion-spatial-default),
+		opacity var(--motion-spatial-default);
+}
+
+[data-harmony-fold] .sh-app .sh-transcript {
+	transition:
+		max-width var(--motion-spatial-default),
+		padding-bottom var(--motion-spatial-default),
+		transform var(--motion-spatial-default),
+		opacity var(--motion-spatial-default);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-harmony-fold] .sh-app .sh-main,
+	[data-harmony-fold] .sh-app .sh-composer,
+	[data-harmony-fold] .sh-app .sh-transcript {
+		transition: none;
+	}
+}
+
+:root.gui-motion-off [data-harmony-fold] .sh-app .sh-main,
+:root.gui-motion-off [data-harmony-fold] .sh-app .sh-composer,
+:root.gui-motion-off [data-harmony-fold] .sh-app .sh-transcript {
+	transition: none;
+}

@@ -1157,3 +1157,8 @@ blank on a phone surface」钉住它。
 **会话区空白这一条仍未定位**：之前观察到的空白发生在**系统浏览器**里（shell 未装
 在浏览器中），而壳内的草稿态实测是正常的（有欢迎提示与输入框）。壳内是否也有空白
 需要解锁后在壳内复验，不能据浏览器现象下结论。
+
+### 语音呼吸球上滑取消与折叠半开审批停靠
+
+- **语音呼吸球与上滑取消**（`lib/voice-cancel-gesture.ts`、`components/shell/Composer.tsx`、`shell.css`）：录音条指示器使用呼吸光球（`.sh-voice-orb`，`border-radius: var(--radius-full)`、`contain: layout style paint`，仅合成层 `transform`/`opacity` 动画）。触屏按住录音条（非按钮区域）向上拖动 `≥ 56px` 时进入取消预备态（`data-cancel-armed="true"`，色板切至 `--err`），复用 `createThresholdHaptic`（滞回 `8px`）只在跨越阈值时触发一次 `tick` 触觉；松手即取消，退回 `48px` 以内则解除武装不取消。显式 `✕` 取消与完成按钮始终保留，手势不作为唯一入口。减弱动态效果（`prefers-reduced-motion: reduce`）与 `:root.gui-motion-off` 下停用全部呼吸动画与过渡。
+- **折叠屏半开审批停靠与姿态过渡**（`styles/fold-posture.css`）：`[data-harmony-fold="half"]` 模式下，待审批卡片 `.sh-approval` 停靠于下半操作区（`bottom: 12px; top: auto; max-height: 36vh`），书本模式（`[data-harmony-crease="vertical"]`）停靠于右侧操作区（`right: 12px; width: min(380px, calc(42% - 24px))`），不跨折痕。`[data-harmony-fold]` 下的 `.sh-main`、`.sh-composer`、`.sh-transcript` 仅对显式几何属性（`max-width`、`padding-bottom`、`border-radius`、`transform`、`opacity`）使用 `var(--motion-spatial-default)` 过渡，并在减弱动态效果与 `:root.gui-motion-off` 下完全禁用。

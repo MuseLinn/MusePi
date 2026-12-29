@@ -2116,6 +2116,18 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	animation: sh-voice-in 240ms var(--spring) both;
 }
 
+.sh-voice--recording {
+	touch-action: pan-x;
+	transition:
+		border-color var(--motion-effects-fast),
+		background-color var(--motion-effects-fast);
+}
+
+.sh-voice--recording[data-cancel-armed="true"] {
+	border-color: color-mix(in oklab, var(--err) 65%, transparent);
+	background: color-mix(in oklab, var(--err) 12%, transparent);
+}
+
 @keyframes sh-voice-in {
 	from {
 		opacity: 0;
@@ -2133,6 +2145,40 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	color: var(--accent-fg);
 	background: var(--accent);
 	border-radius: 50%;
+}
+
+.sh-voice-orb {
+	border-radius: var(--radius-full);
+	contain: layout style paint;
+	transform: translateY(calc(var(--voice-cancel-p, 0) * -6px)) scale(calc(1 - var(--voice-cancel-p, 0) * 0.12));
+	transition:
+		background-color var(--motion-effects-fast),
+		color var(--motion-effects-fast);
+	animation: sh-voice-orb-breathe 1.8s ease-in-out infinite;
+}
+
+.sh-voice--recording[data-cancel-armed="true"] .sh-voice-orb {
+	background: var(--err);
+	color: var(--bg);
+}
+
+.sh-voice--recording[data-cancel-armed="true"] .sh-voice-orb::before,
+.sh-voice--recording[data-cancel-armed="true"] .sh-voice-orb::after {
+	border-color: color-mix(in oklab, var(--err) 55%, transparent);
+}
+
+.sh-voice--recording[data-cancel-armed="true"] .sh-voice-wave span {
+	background: var(--err);
+}
+
+@keyframes sh-voice-orb-breathe {
+	0%,
+	100% {
+		opacity: 0.94;
+	}
+	50% {
+		opacity: 1;
+	}
 }
 
 .sh-voice-pulse::before,
@@ -2270,12 +2316,29 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 /* 录音/转写不靠运动也读得懂：脉冲环是实心麦克风上的装饰，声波柱有静态
  * 静止高度，spinner 的偏心圆弧本身就是「转写中」的形状。 */
 @media (prefers-reduced-motion: reduce) {
+	.sh-voice-orb,
 	.sh-voice-pulse::before,
 	.sh-voice-pulse::after,
 	.sh-voice-wave span,
 	.sh-voice-spinner {
 		animation: none;
 	}
+	.sh-voice--recording,
+	.sh-voice-orb {
+		transition: none;
+	}
+}
+
+:root.gui-motion-off .sh-voice-orb,
+:root.gui-motion-off .sh-voice-pulse::before,
+:root.gui-motion-off .sh-voice-pulse::after,
+:root.gui-motion-off .sh-voice-wave span,
+:root.gui-motion-off .sh-voice-spinner {
+	animation: none;
+}
+:root.gui-motion-off .sh-voice--recording,
+:root.gui-motion-off .sh-voice-orb {
+	transition: none;
 }
 
 .sh-voice--error {
