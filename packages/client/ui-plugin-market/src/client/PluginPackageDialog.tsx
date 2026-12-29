@@ -241,10 +241,14 @@ export function PluginPackageDialog({
 						onSelect={selectTab}
 						ariaLabel={t("tools.extPluginDetails")}
 					/>
-					<HeightMorph morphKey={`${pkgId}:${activeTab}`} className="gui-plugin-dialog-morph gui-scroll-frame">
+					<HeightMorph
+						morphKey={`${pkgId}:${activeTab}`}
+						className="gui-plugin-dialog-morph gui-scroll-frame gui-scroll-frame--dissolve"
+					>
 						<div
 							ref={bodyRef}
 							className="gui-plugin-dialog-body"
+							data-scroll-dissolve-target="both"
 							role={tabs.length > 1 ? "tabpanel" : undefined}
 							id={`gui-pkg-panel-${activeTab}`}
 							aria-labelledby={tabs.length > 1 ? `gui-pkg-tab-${activeTab}` : undefined}

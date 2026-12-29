@@ -1,4 +1,8 @@
-/* ── ScrollEdgeBlur: zero-tint progressive scroll-edge blur ──────────────
+/* ── ScrollEdgeBlur: self-contained progressive scroll-edge blur ─────────
+ * Owns `.gui-scroll-frame`, `.gui-edge-blur*`, 5-layer zero-tint progressive
+ * blur, and `ScrollHeaderHost` floating-header dissolve so desktop and any
+ * consumer importing `@musepi/client-ui-primitives` get complete styling.
+ *
  * In Chromium 145+ / Electron 45+, applying `mask-image` to a parent band
  * creates a Backdrop Root that suppresses child `backdrop-filter`. Keeping the
  * parent unmasked and pairing `backdrop-filter` + `mask-image` on each layer
@@ -9,6 +13,113 @@
  *   --edge-blur-solid: solid full-blur zone (e.g. sticky toolbar height, 0px default)
  *   --edge-blur-tail:  graduated feather distance beyond the solid zone (44px default)
  */
+
+.gui-scroll-frame {
+	position: relative;
+	/* Contain .gui-edge-blur (z-index: 5) inside this frame's own stacking
+	 * context so scroll-edge fade/blur bands never bleed over a parent card's
+	 * pointer-light border rim (::before). */
+	isolation: isolate;
+}
+
+.gui-edge-blur {
+	--edge-blur-size: 44px;
+	position: absolute;
+	inset-inline: 0;
+	height: var(--edge-blur-size);
+	z-index: 5;
+	display: none;
+	pointer-events: none;
+}
+
+.gui-edge-blur--top {
+	top: var(--edge-blur-top, 0px);
+	-webkit-mask-image: linear-gradient(
+		to bottom,
+		rgb(0 0 0 / 1) 0%,
+		rgb(0 0 0 / 0.72) 28%,
+		rgb(0 0 0 / 0.34) 58%,
+		rgb(0 0 0 / 0.08) 82%,
+		transparent 100%
+	);
+	mask-image: linear-gradient(
+		to bottom,
+		rgb(0 0 0 / 1) 0%,
+		rgb(0 0 0 / 0.72) 28%,
+		rgb(0 0 0 / 0.34) 58%,
+		rgb(0 0 0 / 0.08) 82%,
+		transparent 100%
+	);
+}
+
+.gui-edge-blur--end {
+	bottom: 0;
+	-webkit-mask-image: linear-gradient(
+		to top,
+		rgb(0 0 0 / 1) 0%,
+		rgb(0 0 0 / 0.72) 28%,
+		rgb(0 0 0 / 0.34) 58%,
+		rgb(0 0 0 / 0.08) 82%,
+		transparent 100%
+	);
+	mask-image: linear-gradient(
+		to top,
+		rgb(0 0 0 / 1) 0%,
+		rgb(0 0 0 / 0.72) 28%,
+		rgb(0 0 0 / 0.34) 58%,
+		rgb(0 0 0 / 0.08) 82%,
+		transparent 100%
+	);
+}
+
+.gui-scroll-frame > .gui-edge-blur:not(.gui-edge-blur--overlay) {
+	display: block;
+	visibility: hidden;
+}
+
+.gui-scroll-frame:has(> [data-top-scroll="true"]) > .gui-edge-blur--top,
+.gui-scroll-frame:has(> [data-bottom-scroll="true"]) > .gui-edge-blur--end {
+	visibility: visible;
+}
+
+/* The overlay form is positioned by the page; its own data-edge rules flip
+ * `display` (capability center: below the measured tool row). */
+.gui-edge-blur--overlay {
+	display: none;
+}
+
+.gui-edge-blur-tint,
+.gui-edge-blur-layer {
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: var(--edge-blur-size);
+	pointer-events: none;
+}
+
+.gui-edge-blur-layer {
+	backdrop-filter: blur(var(--gui-blur-progressive-3, 14px));
+	-webkit-backdrop-filter: blur(var(--gui-blur-progressive-3, 14px));
+}
+
+.gui-edge-blur--top .gui-edge-blur-tint,
+.gui-edge-blur--top .gui-edge-blur-layer {
+	top: 0;
+}
+
+.gui-edge-blur--end .gui-edge-blur-tint,
+.gui-edge-blur--end .gui-edge-blur-layer {
+	bottom: 0;
+}
+
+.gui-edge-blur--top .gui-edge-blur-tint,
+.gui-edge-blur--end .gui-edge-blur-tint {
+	/* Keep edge bands free of opaque surface tint washes so they never paint
+	 * a visible rectangular scrim over transparent/glass lists. */
+	background-image: none;
+}
+
+/* ── 5-layer zero-tint progressive blur stack (default) ───────────────── */
 .gui-edge-blur.gui-edge-blur--progressive {
 	--edge-blur-size: calc(var(--edge-blur-solid, 0px) + var(--edge-blur-tail, 44px));
 	height: var(--edge-blur-size);
@@ -199,12 +310,14 @@
 	);
 }
 
+body:is(.gui-resizing, .gui-window-resizing) .gui-edge-blur-layer,
 body:is(.gui-resizing, .gui-window-resizing) .gui-edge-blur.gui-edge-blur--progressive .gui-edge-blur-layer {
 	backdrop-filter: none;
 	-webkit-backdrop-filter: none;
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+	.gui-edge-blur-layer,
 	.gui-edge-blur.gui-edge-blur--progressive .gui-edge-blur-layer {
 		display: none;
 	}
@@ -212,8 +325,8 @@ body:is(.gui-resizing, .gui-window-resizing) .gui-edge-blur.gui-edge-blur--progr
 
 /* ── ScrollHeaderHost: floating toolbar outside masked scroller ──────────
  * Lifting the toolbar into a sibling overlay layer lets the scroller dissolve
- * top-edge content alpha to 0% before `y = 0` so blurred ink never gets
- * hard-clipped mid-blur while the toolbar stays crisp and clickable above. */
+ * edge content alpha to 0% before hitting the frame edge so blurred ink never
+ * gets hard-clipped mid-blur while the toolbar stays crisp and clickable. */
 .gui-scroll-floating-header {
 	position: absolute;
 	top: 0;
@@ -234,22 +347,77 @@ body:is(.gui-resizing, .gui-window-resizing) .gui-edge-blur.gui-edge-blur--progr
 	pointer-events: auto;
 }
 
-.gui-scroll-frame--dissolve[data-edge-start] > [data-scroll-dissolve-target],
-.gui-scroll-frame--dissolve:has(> [data-top-scroll="true"]) > [data-scroll-dissolve-target] {
+/* Top edge dissolve only (`"top"`, bare attribute, or `"both"` with top only). */
+.gui-scroll-frame--dissolve[data-edge-start] > [data-scroll-dissolve-target="top"],
+.gui-scroll-frame--dissolve[data-edge-start] > [data-scroll-dissolve-target=""],
+.gui-scroll-frame--dissolve:has(> [data-top-scroll="true"]) > [data-scroll-dissolve-target="top"],
+.gui-scroll-frame--dissolve:has(> [data-top-scroll="true"]) > [data-scroll-dissolve-target=""],
+.gui-scroll-frame--dissolve:has(> [data-top-scroll="true"]:not([data-bottom-scroll="true"]))
+	> [data-scroll-dissolve-target="both"] {
 	-webkit-mask-image: linear-gradient(
 		to bottom,
 		transparent 0,
-		rgb(0 0 0 / 0.12) max(14px, calc(var(--edge-blur-solid, 0px) * 0.32)),
-		rgb(0 0 0 / 0.65) max(30px, calc(var(--edge-blur-solid, 0px) * 0.85)),
+		rgb(0 0 0 / 0.12) max(8px, calc(var(--edge-blur-solid, 0px) * 0.32)),
+		rgb(0 0 0 / 0.65) max(18px, calc(var(--edge-blur-solid, 0px) * 0.85)),
 		rgb(0 0 0 / 1) calc(var(--edge-blur-solid, 0px) + min(24px, var(--edge-blur-tail, 44px) * 0.55)),
 		rgb(0 0 0 / 1) 100%
 	);
 	mask-image: linear-gradient(
 		to bottom,
 		transparent 0,
-		rgb(0 0 0 / 0.12) max(14px, calc(var(--edge-blur-solid, 0px) * 0.32)),
-		rgb(0 0 0 / 0.65) max(30px, calc(var(--edge-blur-solid, 0px) * 0.85)),
+		rgb(0 0 0 / 0.12) max(8px, calc(var(--edge-blur-solid, 0px) * 0.32)),
+		rgb(0 0 0 / 0.65) max(18px, calc(var(--edge-blur-solid, 0px) * 0.85)),
 		rgb(0 0 0 / 1) calc(var(--edge-blur-solid, 0px) + min(24px, var(--edge-blur-tail, 44px) * 0.55)),
 		rgb(0 0 0 / 1) 100%
+	);
+}
+
+/* Bottom edge dissolve only (`"end"`, or `"both"` with bottom only). */
+.gui-scroll-frame--dissolve[data-edge-end] > [data-scroll-dissolve-target="end"],
+.gui-scroll-frame--dissolve:has(> [data-bottom-scroll="true"]) > [data-scroll-dissolve-target="end"],
+.gui-scroll-frame--dissolve:has(> [data-bottom-scroll="true"]:not([data-top-scroll="true"]))
+	> [data-scroll-dissolve-target="both"] {
+	-webkit-mask-image: linear-gradient(
+		to top,
+		transparent 0,
+		rgb(0 0 0 / 0.12) 8px,
+		rgb(0 0 0 / 0.65) 18px,
+		rgb(0 0 0 / 1) 24px,
+		rgb(0 0 0 / 1) 100%
+	);
+	mask-image: linear-gradient(
+		to top,
+		transparent 0,
+		rgb(0 0 0 / 0.12) 8px,
+		rgb(0 0 0 / 0.65) 18px,
+		rgb(0 0 0 / 1) 24px,
+		rgb(0 0 0 / 1) 100%
+	);
+}
+
+/* Both edges dissolved (`"both"` when top and bottom are both scrollable). */
+.gui-scroll-frame--dissolve:has(> [data-top-scroll="true"][data-bottom-scroll="true"])
+	> [data-scroll-dissolve-target="both"] {
+	-webkit-mask-image: linear-gradient(
+		to bottom,
+		transparent 0,
+		rgb(0 0 0 / 0.12) max(8px, calc(var(--edge-blur-solid, 0px) * 0.32)),
+		rgb(0 0 0 / 0.65) max(18px, calc(var(--edge-blur-solid, 0px) * 0.85)),
+		rgb(0 0 0 / 1) calc(var(--edge-blur-solid, 0px) + min(24px, var(--edge-blur-tail, 44px) * 0.55)),
+		rgb(0 0 0 / 1) calc(100% - 24px),
+		rgb(0 0 0 / 0.65) calc(100% - 18px),
+		rgb(0 0 0 / 0.12) calc(100% - 8px),
+		transparent 100%
+	);
+	mask-image: linear-gradient(
+		to bottom,
+		transparent 0,
+		rgb(0 0 0 / 0.12) max(8px, calc(var(--edge-blur-solid, 0px) * 0.32)),
+		rgb(0 0 0 / 0.65) max(18px, calc(var(--edge-blur-solid, 0px) * 0.85)),
+		rgb(0 0 0 / 1) calc(var(--edge-blur-solid, 0px) + min(24px, var(--edge-blur-tail, 44px) * 0.55)),
+		rgb(0 0 0 / 1) calc(100% - 24px),
+		rgb(0 0 0 / 0.65) calc(100% - 18px),
+		rgb(0 0 0 / 0.12) calc(100% - 8px),
+		transparent 100%
 	);
 }

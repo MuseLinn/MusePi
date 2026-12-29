@@ -298,8 +298,8 @@ export function CustomProviderPane({
 						<Icon name="close" className="h-3.5 w-3.5" />
 					</Button>
 				</div>
-				<div className="gui-scroll-frame gui-cpf-scroll-frame">
-					<div ref={scrollRef} className="gui-cpf-scroll">
+				<div className="gui-scroll-frame gui-scroll-frame--dissolve gui-cpf-scroll-frame">
+					<div ref={scrollRef} className="gui-cpf-scroll" data-scroll-dissolve-target="both">
 						<CustomProviderForm
 							key={`${editingProvider ?? "new"}-${formEpoch}`}
 							rpc={rpc}

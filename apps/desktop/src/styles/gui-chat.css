@@ -12530,6 +12530,23 @@ html.gui-vt-agent-island .gui-agent-info-head > .gui-agent-avatar.gui-bot-settin
 	-webkit-backdrop-filter: blur(14px) saturate(1.4);
 	border-bottom: 1px solid color-mix(in srgb, var(--color-text) 7%, transparent);
 }
+/* When mounted inside ContextPanel's ScrollHeaderHost, lift the identity head
+ * above the dissolved scroller with zero plate, blur, or bottom hairline. */
+.gui-agent-info-host .gui-scroll-floating-header .gui-agent-info-head {
+	position: relative;
+	top: auto;
+	margin: 0;
+	background: transparent;
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
+	border-bottom: 0;
+}
+.gui-agent-info-host .gui-agent-info-scroller {
+	padding-top: var(--scroll-header-h, 0px);
+}
+.gui-agent-info-host .gui-agent-info {
+	padding-top: 4px;
+}
 /* The orb ships as an inline span around an inline svg; the head owns exactly
  * its size so the centered column below it does not inherit a baseline gap. */
 .gui-agent-info-head > .gui-agent-avatar {

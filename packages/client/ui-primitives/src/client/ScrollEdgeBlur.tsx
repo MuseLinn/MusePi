@@ -9,11 +9,13 @@ export interface ScrollEdgeBlurProps {
 	overlay?: boolean;
 	/**
 	 * Render 5 self-masked graduated blur layers (`1 → 2.5 → 5 → 9 → 14px`)
-	 * inside an unmasked wrapper with zero tint wash. In Chromium 145+ /
-	 * Electron 45+, putting `mask-image` on a parent creates a Backdrop Root
-	 * that suppresses child `backdrop-filter`; pairing `backdrop-filter` and
-	 * `mask-image` per layer delivers continuous blur with exact `ΔRGB = 0`
-	 * against translucent card surfaces above or below the scroller.
+	 * inside an unmasked wrapper with zero tint wash (default `true`). In
+	 * Chromium 145+ / Electron 45+, putting `mask-image` on a parent creates a
+	 * Backdrop Root that suppresses child `backdrop-filter`; pairing
+	 * `backdrop-filter` and `mask-image` per layer delivers continuous blur
+	 * with exact `ΔRGB = 0` against translucent card surfaces above or below
+	 * the scroller. Pass `progressive={false}` only to opt into the legacy
+	 * single-layer band.
 	 *
 	 * Customize reach with CSS custom properties:
 	 * - `--edge-blur-solid` (default `0px`, e.g. sticky toolbar height)
@@ -119,7 +121,7 @@ export function ScrollFloatingHeader({ children }: { children: ReactNode }): Rea
  * the scroller would align to its padding edge and stop at the content box,
  * which leaves a sharp strip and a vertical seam on padded panes.
  */
-export function ScrollEdgeBlur({ edge, overlay, progressive = false }: ScrollEdgeBlurProps): ReactNode {
+export function ScrollEdgeBlur({ edge, overlay, progressive = true }: ScrollEdgeBlurProps): ReactNode {
 	return (
 		<div
 			className={`gui-edge-blur gui-edge-blur--${edge}${overlay ? " gui-edge-blur--overlay" : ""}${progressive ? " gui-edge-blur--progressive" : ""}`}

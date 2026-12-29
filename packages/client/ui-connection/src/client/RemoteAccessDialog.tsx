@@ -946,8 +946,8 @@ export function RemoteAccessDialog({
 			</div>
 			{/* The model, stated once and kept outside the scroller. */}
 			<p className="gui-collab-lede">{t("settings.remoteAccessModel")}</p>
-			<div className="gui-collab-frame gui-scroll-frame">
-				<div ref={scrollRef} className="gui-collab-grid gui-portal-body">
+			<div className="gui-collab-frame gui-scroll-frame gui-scroll-frame--dissolve">
+				<div ref={scrollRef} className="gui-collab-grid gui-portal-body" data-scroll-dissolve-target="both">
 					{activeTab === "devices" ? (
 						<section className="gui-collab-col gui-collab-share">
 							<div

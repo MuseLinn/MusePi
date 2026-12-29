@@ -791,10 +791,11 @@ export function CommandPalette({
 						}}
 					/>
 				</div>
-				<div className="gui-scroll-frame gui-palette-frame">
+				<div className="gui-scroll-frame gui-scroll-frame--dissolve gui-palette-frame">
 					<div
 						className="gui-palette-body"
 						id="gui-palette-listbox"
+						data-scroll-dissolve-target="both"
 						role="listbox"
 						ref={listRef}
 						onScroll={() => {

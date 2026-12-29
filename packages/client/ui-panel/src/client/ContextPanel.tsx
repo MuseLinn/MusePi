@@ -120,10 +120,13 @@ import {
 	type IconName,
 	InspectorCard,
 	LiquidPrismGauge,
+	ScrollEdgeBlur,
+	ScrollHeaderHost,
 	StackedMeter,
 	type StackedMeterSegment,
 	StatTile,
 	type StatTileDotTone,
+	useScrollShadow,
 } from "@musepi/client-ui-primitives";
 import { FadeScroll } from "@musepi/client-ui-primitives/client";
 import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
@@ -559,6 +562,25 @@ export function groupMcpAppsByServer(
 		else groups.set(app.serverName, [app]);
 	}
 	return [...groups.entries()].map(([serverName, list]) => ({ serverName, apps: list }));
+}
+
+/** Scroll frame lifting Agent/Bot identity heads above progressive blur + dissolve. */
+function AgentInfoScrollFrame({ children }: { children: ReactNode }): ReactNode {
+	const scrollRef = useRef<HTMLDivElement | null>(null);
+	useScrollShadow(scrollRef);
+	return (
+		<ScrollHeaderHost className="gui-agent-info-host flex min-h-0 min-w-0 flex-1 flex-col">
+			<div
+				ref={scrollRef}
+				className="gui-agent-info-scroller min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
+				data-scroll-dissolve-target="both"
+			>
+				{children}
+			</div>
+			<ScrollEdgeBlur edge="top" />
+			<ScrollEdgeBlur edge="end" />
+		</ScrollHeaderHost>
+	);
 }
 
 export function ContextPanel({
@@ -2237,7 +2259,7 @@ export function ContextPanel({
 				// is the LANE test (same as `room` above); a null value is the
 				// identity still loading or a bot that has been deleted.
 				bot && renderBotManagePane ? (
-					<FadeScroll className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
+					<AgentInfoScrollFrame>
 						{renderBotManagePane({
 							rpc,
 							bot,
@@ -2251,7 +2273,7 @@ export function ContextPanel({
 							onJumpToTurn: onJumpToSessionEntry,
 							onOpenFileInPanel,
 						})}
-					</FadeScroll>
+					</AgentInfoScrollFrame>
 				) : (
 					<div className="gui-pane-tab-empty">
 						<span className="gui-pane-tab-empty-icon">
@@ -2261,7 +2283,7 @@ export function ContextPanel({
 					</div>
 				)
 			) : snap?.sessionId ? (
-				<FadeScroll className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
+				<AgentInfoScrollFrame>
 					<AgentInfoPane
 						rpc={rpc}
 						sessionId={snap.sessionId}
@@ -2272,7 +2294,7 @@ export function ContextPanel({
 						onOpenSettings={onOpenSettings}
 						onAddProvider={onAddProvider}
 					/>
-				</FadeScroll>
+				</AgentInfoScrollFrame>
 			) : (
 				<div className="gui-pane-tab-empty">
 					<span className="gui-pane-tab-empty-icon">

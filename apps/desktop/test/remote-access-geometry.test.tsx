@@ -37,28 +37,34 @@ const LAYOUT_TOKENS = fs.readFileSync(
 	"utf8",
 );
 
-const CASCADE = [
-	"gui-base.css",
-	"gui-tone.css",
-	"gui-chrome.css",
-	"gui-composer.css",
-	"gui-connection.css",
-	"gui-settings.css",
-	"gui-chat.css",
-	"gui-workspace.css",
-	"gui-creation.css",
-	"gui-pet.css",
-	"gui-board.css",
-	"gui-widgets.css",
-	"gui-misc.css",
-	"gui-side-panel.css",
-	"gui-glass.css",
-]
-	.map(file => {
-		const full = path.join(STYLES, file);
-		return fs.existsSync(full) ? fs.readFileSync(full, "utf8") : "";
-	})
-	.join("\n");
+const SCROLL_EDGE_CSS = fs.readFileSync(
+	path.resolve(import.meta.dir, "../../../packages/client/ui-primitives/src/client/ScrollEdgeBlur.css"),
+	"utf8",
+);
+const CASCADE =
+	`${SCROLL_EDGE_CSS}\n` +
+	[
+		"gui-base.css",
+		"gui-tone.css",
+		"gui-chrome.css",
+		"gui-composer.css",
+		"gui-connection.css",
+		"gui-settings.css",
+		"gui-chat.css",
+		"gui-workspace.css",
+		"gui-creation.css",
+		"gui-pet.css",
+		"gui-board.css",
+		"gui-widgets.css",
+		"gui-misc.css",
+		"gui-side-panel.css",
+		"gui-glass.css",
+	]
+		.map(file => {
+			const full = path.join(STYLES, file);
+			return fs.existsSync(full) ? fs.readFileSync(full, "utf8") : "";
+		})
+		.join("\n");
 
 const TOKENS = fs.readFileSync(
 	path.resolve(import.meta.dir, "../../../packages/client-core/src/styles/tokens.css"),

@@ -1678,8 +1678,9 @@ export function SessionSidebar({
 							 *  height when its parent is a flex container. As a plain block the
 							 *  list grew to its content height and the pane's overflow-hidden
 							 *  clipped the tail — the list could not scroll at all. */}
-							<div className="gui-scroll-frame flex min-h-0 flex-1 flex-col">
+							<div className="gui-scroll-frame gui-scroll-frame--dissolve flex min-h-0 flex-1 flex-col">
 								<div
+									data-scroll-dissolve-target="end"
 									ref={el => {
 										sessionListRef.current = el;
 										sessionThumb.setRoot(el);

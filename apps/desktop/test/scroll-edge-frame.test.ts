@@ -4,7 +4,11 @@ import * as path from "node:path";
 import puppeteer, { type Browser, type Page } from "puppeteer-core";
 import { ensureChromiumExecutable } from "../../../packages/coding-agent/src/tools/browser/launch";
 
-const CSS = fs.readFileSync(path.resolve(import.meta.dir, "../src/styles/gui-base.css"), "utf8");
+const SCROLL_EDGE_CSS = fs.readFileSync(
+	path.resolve(import.meta.dir, "../../../packages/client/ui-primitives/src/client/ScrollEdgeBlur.css"),
+	"utf8",
+);
+const CSS = `${SCROLL_EDGE_CSS}\n${fs.readFileSync(path.resolve(import.meta.dir, "../src/styles/gui-base.css"), "utf8")}`;
 const executablePath = await ensureChromiumExecutable();
 if (!executablePath) throw new Error("No Chromium executable resolved");
 const browser: Browser = await puppeteer.launch({ executablePath, headless: true });
@@ -123,5 +127,45 @@ describe("scroll edge bands", () => {
 			inFrameDisplay: "none",
 			inFrameTop: "12px",
 		});
+	});
+
+	it("applies top-only, bottom-only, and union dissolve masks on data-scroll-dissolve-target='both'", async () => {
+		const masks = await page.evaluate(() => {
+			const frame = document.querySelector<HTMLElement>(".fixture-frame")!;
+			const scroller = document.querySelector<HTMLElement>(".fixture-scroller")!;
+			frame.classList.add("gui-scroll-frame--dissolve");
+			scroller.dataset.scrollDissolveTarget = "both";
+
+			scroller.dataset.topScroll = "true";
+			scroller.dataset.bottomScroll = "false";
+			const topOnly = getComputedStyle(scroller).maskImage;
+
+			scroller.dataset.topScroll = "false";
+			scroller.dataset.bottomScroll = "true";
+			const bottomOnly = getComputedStyle(scroller).maskImage;
+
+			scroller.dataset.topScroll = "true";
+			scroller.dataset.bottomScroll = "true";
+			const both = getComputedStyle(scroller).maskImage;
+
+			scroller.dataset.topScroll = "false";
+			scroller.dataset.bottomScroll = "false";
+			const neither = getComputedStyle(scroller).maskImage;
+
+			return { topOnly, bottomOnly, both, neither };
+		});
+
+		expect(masks.topOnly).toContain("linear-gradient(");
+		expect(masks.topOnly).toContain("rgba(0, 0, 0, 0) 0px");
+		expect(masks.topOnly).not.toContain("calc(100% - 24px)");
+
+		expect(masks.bottomOnly).toContain("to top");
+		expect(masks.bottomOnly).toContain("rgba(0, 0, 0, 0) 0px");
+
+		expect(masks.both).toContain("rgba(0, 0, 0, 0) 0px");
+		expect(masks.both).toContain("calc(100% - 24px)");
+		expect(masks.both).toContain("rgba(0, 0, 0, 0) 100%");
+
+		expect(masks.neither).toBe("none");
 	});
 });

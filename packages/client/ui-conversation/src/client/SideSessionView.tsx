@@ -401,8 +401,8 @@ function SideSessionBody({
 				</header>
 			) : null}
 
-			<div className="gui-scroll-frame gui-side-session-frame">
-				<div ref={bodyRef} className="gui-side-session-body">
+			<div className="gui-scroll-frame gui-scroll-frame--dissolve gui-side-session-frame">
+				<div ref={bodyRef} className="gui-side-session-body" data-scroll-dissolve-target="both">
 					<Transcript
 						host={{
 							restoreEntryPayload: (entryId: string) => {

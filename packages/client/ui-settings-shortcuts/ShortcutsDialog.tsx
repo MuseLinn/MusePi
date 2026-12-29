@@ -215,8 +215,8 @@ export function ShortcutsDialog({
 				</div>
 			</div>
 			<p className="gui-shortcuts-lede">{t("general.keyboardShortcutsDesc")}</p>
-			<div className="gui-scroll-frame gui-shortcuts-frame">
-				<div ref={scrollRef} className="gui-shortcuts-scroll">
+			<div className="gui-scroll-frame gui-scroll-frame--dissolve gui-shortcuts-frame">
+				<div ref={scrollRef} className="gui-shortcuts-scroll" data-scroll-dissolve-target="both">
 					<div className="gui-shortcuts-cols">
 						<DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
 							<SortableContext items={sections.map(sectionIdOf)} strategy={rectSortingStrategy}>

@@ -33,9 +33,15 @@ const LAYOUT_TOKENS = fs.readFileSync(
 	"utf8",
 );
 
-const CASCADE = ["gui-base.css", "gui-chat.css", "gui-workspace.css", "gui-glass.css"]
-	.map(file => fs.readFileSync(path.join(STYLES, file), "utf8"))
-	.join("\n");
+const SCROLL_EDGE_CSS = fs.readFileSync(
+	path.resolve(import.meta.dir, "../../../packages/client/ui-primitives/src/client/ScrollEdgeBlur.css"),
+	"utf8",
+);
+const CASCADE =
+	`${SCROLL_EDGE_CSS}\n` +
+	["gui-base.css", "gui-chat.css", "gui-workspace.css", "gui-glass.css"]
+		.map(file => fs.readFileSync(path.join(STYLES, file), "utf8"))
+		.join("\n");
 /** The cascade every fixture mounts: generated tokens first, then the sheets. */
 const CASCADE_WITH_TOKENS = `${LAYOUT_TOKENS}\n${CASCADE}`;
 
@@ -298,5 +304,108 @@ describe("agent tab identity head geometry", () => {
 		// ...while the generic mask visibly dims exactly those rows, so this
 		// test fails if the exception is ever removed.
 		expect(worst(generic, plain, headTop + 2, headTop + 18)).toBeGreaterThan(3);
+	});
+});
+
+describe("agent tab ScrollHeaderHost floating head + progressive blur", () => {
+	test("lifts the identity head cleanly above progressive blur and two-sided dissolve without dimming", async () => {
+		const hostFixture = `
+			<div
+				class="gui-scroll-frame gui-scroll-frame--dissolve gui-agent-info-host"
+				id="host"
+				style="height: 260px; width: 320px; display: flex; flex-direction: column; background: var(--color-surface); --scroll-header-h: 138px; --edge-blur-solid: 138px;"
+			>
+				<div class="gui-scroll-floating-header" id="floating">
+					<div class="gui-scroll-floating-header-slot">
+						<header class="gui-agent-info-head" id="float-head" data-agent-role="coder">
+							<span class="gui-agent-avatar" role="img" aria-label="agent listening">
+								<svg width="64" height="64" viewBox="0 0 64 64"><circle cx="32" cy="32" r="24" fill="none" stroke="currentColor"/></svg>
+							</span>
+							<div class="gui-agent-info-identity">
+								<span class="gui-agent-info-name">助手</span>
+								<span class="gui-agent-info-status" data-state="idle">空闲</span>
+								<span class="gui-agent-info-title">Refactor the panel</span>
+							</div>
+						</header>
+					</div>
+				</div>
+				<div
+					class="gui-agent-info-scroller"
+					id="host-scroller"
+					data-top-scroll="true"
+					data-bottom-scroll="true"
+					data-scroll-dissolve-target="both"
+					style="flex: 1; min-height: 0; overflow-y: auto;"
+				>
+					<div class="gui-agent-info">${SECTIONS}</div>
+				</div>
+				<div class="gui-edge-blur gui-edge-blur--top gui-edge-blur--progressive" id="host-top-blur" aria-hidden="true">
+					<span class="gui-edge-blur-tint"></span>
+					<span class="gui-edge-blur-layer gui-edge-blur-layer--p1"></span>
+					<span class="gui-edge-blur-layer gui-edge-blur-layer--p2"></span>
+					<span class="gui-edge-blur-layer gui-edge-blur-layer--p3"></span>
+					<span class="gui-edge-blur-layer gui-edge-blur-layer--p4"></span>
+					<span class="gui-edge-blur-layer gui-edge-blur-layer--p5"></span>
+				</div>
+				<div class="gui-edge-blur gui-edge-blur--end gui-edge-blur--progressive" aria-hidden="true">
+					<span class="gui-edge-blur-tint"></span>
+					<span class="gui-edge-blur-layer gui-edge-blur-layer--p1"></span>
+					<span class="gui-edge-blur-layer gui-edge-blur-layer--p2"></span>
+					<span class="gui-edge-blur-layer gui-edge-blur-layer--p3"></span>
+					<span class="gui-edge-blur-layer gui-edge-blur-layer--p4"></span>
+					<span class="gui-edge-blur-layer gui-edge-blur-layer--p5"></span>
+				</div>
+			</div>`;
+
+		const testPage = await browser.newPage();
+		try {
+			await testPage.setViewport({ width: 900, height: 700 });
+			await testPage.setContent(`
+				<style>
+					:root {
+						--color-surface: rgb(32, 32, 32);
+						--color-text: rgb(235, 235, 235);
+						--color-text-muted: rgb(160, 160, 160);
+						--color-text-faint: rgb(120, 120, 120);
+						--ui-font-size-xs: 11px;
+						--ui-font-size-sm: 13px;
+					}
+					${CASCADE}
+				</style>
+				${hostFixture}`);
+			await testPage.evaluate(() => {
+				document.querySelector<HTMLElement>("#host-scroller")!.scrollTop = 180;
+			});
+			const info = await testPage.evaluate(() => {
+				const head = document.querySelector<HTMLElement>("#float-head")!;
+				const scroller = document.querySelector<HTMLElement>("#host-scroller")!;
+				const topBlur = document.querySelector<HTMLElement>("#host-top-blur")!;
+				const headStyle = getComputedStyle(head);
+				const scrollerStyle = getComputedStyle(scroller);
+				const headRect = head.getBoundingClientRect();
+				const hostRect = document.querySelector<HTMLElement>("#host")!.getBoundingClientRect();
+				return {
+					bg: headStyle.backgroundColor,
+					borderBottom: headStyle.borderBottomWidth,
+					backdrop: headStyle.backdropFilter,
+					position: headStyle.position,
+					topDelta: Math.round(headRect.top - hostRect.top),
+					scrollerMask: scrollerStyle.maskImage,
+					progressiveLayers: topBlur.querySelectorAll(".gui-edge-blur-layer").length,
+					topBlurMask: getComputedStyle(topBlur).maskImage,
+				};
+			});
+			expect(info.bg).toBe("rgba(0, 0, 0, 0)");
+			expect(info.borderBottom).toBe("0px");
+			expect(info.backdrop).toBe("none");
+			expect(info.position).toBe("relative");
+			expect(info.topDelta).toBe(0);
+			expect(info.scrollerMask).toContain("linear-gradient(");
+			expect(info.scrollerMask).toContain("calc(100% - 24px)");
+			expect(info.progressiveLayers).toBe(5);
+			expect(info.topBlurMask).toBe("none");
+		} finally {
+			await testPage.close();
+		}
 	});
 });

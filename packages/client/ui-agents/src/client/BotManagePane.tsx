@@ -40,7 +40,7 @@ import {
 	MemoryDialog,
 	openMemorySummaryDialog,
 } from "@musepi/client-ui-conversation/src/client/MemoryDialog";
-import { Disclosure, IconSwap, Switch } from "@musepi/client-ui-primitives";
+import { Disclosure, IconSwap, ScrollFloatingHeader, Switch } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import { thinkingLabel } from "@musepi/client-ui-settings-form";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
@@ -1464,7 +1464,7 @@ export function BotManagePane({
 			 * strip never unmounts either — opening the look picker swaps only
 			 * the body, so changing the face does not transport the person out
 			 * of the section they were in. */}
-			{subpage ? null : hero}
+			{subpage ? null : <ScrollFloatingHeader>{hero}</ScrollFloatingHeader>}
 			{/* The look editor as a floating layer off the hero (dsbot parity):
 			    the Bot tab carries the picker, Upload the photo path, Library
 			    the per-bot saved faces + generation (#W245), and the foot

@@ -10,6 +10,7 @@
 @import "@musepi/client-ui-status/src/client/status.css";
 @import "@musepi/client-ui-primitives/src/client/SlidingIndicator.css";
 @import "@musepi/client-ui-primitives/src/client/IconSwap.css";
+@import "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur.css";
 @import "./gui-base.css";
 /* Card tone semantics: the ramp + the four tone assignments that the board,
  * the collection preview and the widget editor stage all resolve. Declared

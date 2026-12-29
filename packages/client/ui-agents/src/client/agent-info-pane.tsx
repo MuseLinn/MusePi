@@ -22,7 +22,7 @@ import type { GuiSessionState } from "@musepi/client-core/src/lib/session-store"
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { ModelSelector } from "@musepi/client-ui-composer/src/composer/ModelSelector";
 import { useModeToggles } from "@musepi/client-ui-composer/src/composer/use-mode-toggles";
-import { Icon, type IconName, Reveal } from "@musepi/client-ui-primitives";
+import { Icon, type IconName, Reveal, ScrollFloatingHeader } from "@musepi/client-ui-primitives";
 import { clampLadderValue, ThinkingLadderSlider as LadderSlider, thinkingLabel } from "@musepi/client-ui-settings-form";
 import type { ContextUsageProjection } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
@@ -290,17 +290,19 @@ export function AgentInfoPane({
 			 * and pinned to the scroller's top so the sections below scroll beneath
 			 * it. The chat island carries the same facts in a compact two-line
 			 * strip; this is the full reading, with the session title. */}
-			<header className="gui-agent-info-head" data-agent-role={role.id}>
-				<AgentAvatar state={orb} size={64} seed={sessionId} signals={signals} />
-				<div className="gui-agent-info-identity">
-					<span className="gui-agent-info-name">{displayName}</span>
-					{roleLabel !== displayName ? <span className="gui-agent-role-tag">{roleLabel}</span> : null}
-					<span className="gui-agent-info-status" data-state={status.key}>
-						{status.label}
-					</span>
-					<span className="gui-agent-info-title">{sessionTitle}</span>
-				</div>
-			</header>
+			<ScrollFloatingHeader>
+				<header className="gui-agent-info-head" data-agent-role={role.id}>
+					<AgentAvatar state={orb} size={64} seed={sessionId} signals={signals} />
+					<div className="gui-agent-info-identity">
+						<span className="gui-agent-info-name">{displayName}</span>
+						{roleLabel !== displayName ? <span className="gui-agent-role-tag">{roleLabel}</span> : null}
+						<span className="gui-agent-info-status" data-state={status.key}>
+							{status.label}
+						</span>
+						<span className="gui-agent-info-title">{sessionTitle}</span>
+					</div>
+				</header>
+			</ScrollFloatingHeader>
 
 			{infoError && (
 				<p className="gui-agent-info-note gui-agent-info-error">
