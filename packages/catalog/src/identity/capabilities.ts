@@ -48,6 +48,7 @@ const IMAGE_GEN_ID_PATTERNS = [
 /** Id tokens that identify hosted video-generation models (Agnes video, Veo, Sora, …). */
 const VIDEO_GEN_ID_PATTERNS = [
 	/(^|[/:._-])agnes-video[/:._-]/,
+	/(^|[/:._-])gemini-omni[/:._-]/,
 	/(^|[/:._-])veo(?:\.|[/:._-]|$)/,
 	/(^|[/:._-])sora(?:\.|[/:._-]|$)/,
 ] as const;

@@ -10,9 +10,9 @@
  */
 import type { FetchImpl } from "@musepi/pi-ai";
 
-export type VideoProvider = "agnes" | "agnes-global" | (string & {});
+export type VideoProvider = "agnes" | "agnes-global" | "gemini" | (string & {});
 
-export const AUTO_VIDEO_PROVIDER_ORDER: readonly VideoProvider[] = ["agnes", "agnes-global"];
+export const AUTO_VIDEO_PROVIDER_ORDER: readonly VideoProvider[] = ["agnes", "agnes-global", "gemini"];
 
 export interface VideoProviderChoice {
 	readonly value: VideoProvider;
@@ -31,12 +31,18 @@ export const VIDEO_PROVIDER_CHOICES: readonly VideoProviderChoice[] = [
 		label: "Agnes (Global)",
 		description: "Requires AGNES_GLOBAL_API_KEY",
 	},
+	{
+		value: "gemini",
+		label: "Gemini",
+		description: "Requires GEMINI_API_KEY (gemini-omni-1.2-flash)",
+	},
 ];
 
 /** Default video model id per provider (single source of truth; user settings override via `providers.videoModels`). */
 export const DEFAULT_VIDEO_MODELS: Readonly<Record<string, string>> = {
 	agnes: "agnes-video-v2.0",
 	"agnes-global": "agnes-video-v2.0",
+	gemini: "gemini-omni-1.2-flash",
 };
 
 /** Resolve video model id: explicit tool arg > user `providers.videoModels[provider]` > built-in default. */
@@ -78,6 +84,8 @@ export interface VideoGenerationDetails {
 	readonly model?: string;
 	readonly progress?: number;
 	readonly videoUrl?: string;
+	readonly videoPath?: string;
+	readonly interactionId?: string;
 	readonly durationSeconds?: number;
 	readonly size?: string;
 	readonly async?: {
@@ -145,11 +153,13 @@ export function candidateVideoProviders(
 	const push = (id: string | undefined): void => {
 		if (id && !order.includes(id)) order.push(id);
 	};
+	const normalizedActiveProvider = activeModelProvider === "google" ? "gemini" : activeModelProvider;
 	if (
-		activeModelProvider &&
-		(AUTO_VIDEO_PROVIDER_ORDER.includes(activeModelProvider) || registeredVideoProviders.has(activeModelProvider))
+		normalizedActiveProvider &&
+		(AUTO_VIDEO_PROVIDER_ORDER.includes(normalizedActiveProvider) ||
+			registeredVideoProviders.has(normalizedActiveProvider))
 	) {
-		push(activeModelProvider);
+		push(normalizedActiveProvider);
 	}
 	for (const id of configuredOrder) push(id);
 	for (const id of registeredVideoProviders.keys()) push(id);

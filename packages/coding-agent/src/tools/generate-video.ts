@@ -7,10 +7,19 @@
  * `agnes_video_gen` remains registered as a backwards-compatible alias.
  */
 import { type } from "@musepi/musepi-type";
-import { untilAborted } from "@musepi/pi-utils";
+import { getEnvApiKey } from "@musepi/pi-ai";
+import { prompt, untilAborted } from "@musepi/pi-utils";
 import { ModelsConfigFile } from "../config/models-config";
 import type { CustomTool } from "../extensibility/custom-tools/types";
+import generateVideoDescription from "../prompts/tools/generate-video.md" with { type: "text" };
 import { agnesVideoGenTool } from "./agnes-video-gen";
+import {
+	executeGeminiVideoGen,
+	GEMINI_VIDEO_ASPECT_RATIOS,
+	GEMINI_VIDEO_RESOLUTIONS,
+	GEMINI_VIDEO_TASKS,
+	hasGeminiVideoCredentials,
+} from "./gemini-video-gen";
 import {
 	buildOpenAICompatMediaUrl,
 	extractCustomMediaProvidersFromModelsConfig,
@@ -29,19 +38,47 @@ import {
 const generateVideoSchema = type({
 	prompt: type("string").describe("Text description of the video content"),
 	"provider?": type("string").describe(
-		"Optional video provider id (built-in: agnes, agnes-global; or any registered custom provider). Defaults to auto-resolution.",
+		"Optional video provider id (built-in: agnes, agnes-global, gemini; or any registered custom provider). Defaults to auto-resolution.",
 	),
 	"model?": type("string").describe("Optional provider-specific video model id"),
-	"image?": type("string").describe("Image URL for image-to-video workflows"),
-	"mode?": type.enumerated("ti2vid", "keyframes").describe("Generation mode"),
-	"height?": type("number").describe("Video height (default 768)"),
-	"width?": type("number").describe("Video width (default 1152)"),
+	"image?": type("string").describe(
+		"Image URL or local path for image-to-video workflows (maps to first_frame on Gemini)",
+	),
+	"mode?": type.enumerated("ti2vid", "keyframes").describe("Generation mode (Agnes)"),
+	"height?": type("number").describe("Video height (default 768 on Agnes)"),
+	"width?": type("number").describe("Video width (default 1152 on Agnes)"),
 	"num_frames?": type("number.integer <= 441").describe("Number of frames (<= 441, 8n+1 for Agnes)"),
 	"frame_rate?": type("number >= 1").and("number <= 60").describe("Frame rate (1-60)"),
 	"negative_prompt?": type("string").describe("Negative prompt describing content to avoid"),
-	"seed?": type("number").describe("Random seed for reproducible results"),
-	"num_inference_steps?": type("number").describe("Number of inference steps"),
-	"keyframes?": type("string[]").describe("Keyframe image URLs for keyframe animation"),
+	"seed?": type("number").describe("Random seed for reproducible results (Agnes)"),
+	"num_inference_steps?": type("number").describe("Number of inference steps (Agnes)"),
+	"keyframes?": type("string[]").describe("Keyframe image URLs/paths for keyframe animation"),
+	"aspect_ratio?": type.enumerated(...GEMINI_VIDEO_ASPECT_RATIOS).describe("Aspect ratio (Gemini: 16:9 or 9:16)"),
+	"resolution?": type
+		.enumerated(...GEMINI_VIDEO_RESOLUTIONS)
+		.describe("Output resolution (Gemini: 360p, 720p, 1080p, or 4k)"),
+	"duration_seconds?": type("number.integer").describe(
+		"Video duration in integer seconds (Gemini: 3-15, or 3-10 for two-frame interpolation and extensions)",
+	),
+	"first_frame?": type("string").describe("Starting frame image path, URL, or Gemini File URI (Gemini)"),
+	"last_frame?": type("string").describe(
+		"Final frame image path, URL, or Gemini File URI; requires first_frame (Gemini, 3-10s max)",
+	),
+	"reference_images?": type("string[]").describe(
+		"Up to 6 reference image paths, URLs, or Gemini File URIs for generation, editing, or extension (Gemini)",
+	),
+	"source_video?": type("string").describe("Source video path, URL, or Gemini File URI to edit (Gemini)"),
+	"extend_video?": type("string").describe("Video path, URL, or Gemini File URI to extend by 3-10s (Gemini)"),
+	"reference_videos?": type("string[]").describe(
+		"Reference video paths, URLs, or Gemini File URIs for new generation only (Gemini: max 3 for 3-10s, max 1 for 11-15s)",
+	),
+	"previous_interaction_id?": type("string").describe(
+		"Prior Gemini interactionId for turn-by-turn editing or extension without re-uploading assets",
+	),
+	"task?": type
+		.enumerated(...GEMINI_VIDEO_TASKS)
+		.describe("Optional explicit Gemini task fallback (omit when combining extend_video with reference_images)"),
+	"output_path?": type("string").describe("Optional output MP4 path relative to cwd (Gemini)"),
 	"wait?": type("boolean").describe(
 		"Wait for generation to finish before returning (default false: submit and deliver as a background job)",
 	),
@@ -52,8 +89,7 @@ export const generateVideoTool: CustomTool<typeof generateVideoSchema, VideoGene
 	label: "GenerateVideo",
 	strict: false,
 	approval: "write",
-	description:
-		"Generate a video from a text prompt (and optional reference image/keyframes) using the active or requested video generation provider (built-in or extension-registered).",
+	description: prompt.render(generateVideoDescription),
 	parameters: generateVideoSchema,
 	async execute(toolCallId, params, onUpdate, ctx, signal) {
 		return untilAborted(signal, async () => {
@@ -263,7 +299,23 @@ export const generateVideoTool: CustomTool<typeof generateVideoSchema, VideoGene
 					};
 				}
 
+				if (providerId === "gemini") {
+					if (!requested && !(await hasGeminiVideoCredentials(ctx, sessionId))) {
+						continue;
+					}
+					return executeGeminiVideoGen(params, ctx, {
+						model: resolvedModel,
+						onUpdate,
+						signal,
+					});
+				}
+
 				if (providerId === "agnes" || providerId === "agnes-global") {
+					if (!requested) {
+						const agnesKey =
+							(await ctx.modelRegistry.getApiKeyForProvider(providerId, sessionId)) ?? getEnvApiKey(providerId);
+						if (!agnesKey) continue;
+					}
 					const agnesResult = await agnesVideoGenTool.execute(toolCallId, params, onUpdate, ctx, signal);
 					const agnesDetails = agnesResult.details;
 					return {
@@ -292,7 +344,7 @@ export const generateVideoTool: CustomTool<typeof generateVideoSchema, VideoGene
 						type: "text",
 						text: requested
 							? `Requested video provider "${requested}" is not registered or unavailable.`
-							: "No video generation provider is available. Configure AGNES_API_KEY / AGNES_GLOBAL_API_KEY or add a custom video provider in Media Settings.",
+							: "No video generation provider is available. Configure GEMINI_API_KEY / GOOGLE_API_KEY, AGNES_API_KEY / AGNES_GLOBAL_API_KEY, or add a custom video provider in Media Settings.",
 					},
 				],
 				details: { taskId: "", videoId: "", status: "missing_provider" },

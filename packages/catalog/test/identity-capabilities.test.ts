@@ -38,8 +38,9 @@ describe("resolveModelCapabilities", () => {
 		expect(resolveModelCapabilities("gpt-5.4", ["text"]).imageGen).toBe(false);
 	});
 
-	test("hosted video-generation ids surface videoGen (agnes-video, veo, sora)", () => {
+	test("hosted video-generation ids surface videoGen (agnes-video, gemini-omni, veo, sora)", () => {
 		expect(resolveModelCapabilities("agnes-video-v2.0", ["text"]).videoGen).toBe(true);
+		expect(resolveModelCapabilities("gemini-omni-1.2-flash", ["text"]).videoGen).toBe(true);
 		expect(resolveModelCapabilities("veo-3", ["text"]).videoGen).toBe(true);
 		expect(resolveModelCapabilities("sora-2", ["text"]).videoGen).toBe(true);
 		expect(resolveModelCapabilities("kimi-k3", ["text", "image"]).videoGen).toBe(false);

@@ -124,6 +124,12 @@ export const VIDEO_PROVIDER_CHOICES = [
 		description: "Requires AGNES_GLOBAL_API_KEY",
 		models: ["agnes-video-v2.0"],
 	},
+	{
+		value: "gemini",
+		label: "Gemini",
+		description: "Requires GEMINI_API_KEY",
+		models: ["gemini-omni-1.2-flash"],
+	},
 ] as const satisfies ReadonlyArray<{ value: string; label: string; description: string; models: readonly string[] }>;
 
 // ============================================================================

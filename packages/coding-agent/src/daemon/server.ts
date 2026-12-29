@@ -8753,10 +8753,14 @@ export class DaemonServer {
 					"openai-codex": "oauth",
 					antigravity: "oauth",
 				};
+				const hasBuiltinMediaAuth = (provider: string): boolean =>
+					provider === "gemini"
+						? storage.hasAuth("gemini") || storage.hasAuth("google") || Boolean(Bun.env.GOOGLE_API_KEY)
+						: storage.hasAuth(provider);
 				const builtin = [
 					...IMAGE_PROVIDER_CHOICES.map(choice => {
 						const provider = choice.value;
-						const configured = storage.hasAuth(provider);
+						const configured = hasBuiltinMediaAuth(provider);
 						const defaultModel = DEFAULT_IMAGE_MODELS[provider];
 						return {
 							id: provider,
@@ -8776,7 +8780,7 @@ export class DaemonServer {
 						kind: "video" as const,
 						source: "builtin" as const,
 						authType: AUTH_TYPE[choice.value] ?? "apiKey",
-						configured: storage.hasAuth(choice.value),
+						configured: hasBuiltinMediaAuth(choice.value),
 						models: [...choice.models],
 					})),
 				];
