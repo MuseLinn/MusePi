@@ -1658,6 +1658,15 @@ export class DaemonServer {
 		this.#services.register(
 			new VoiceService({
 				broadcast: payload => this.#services.get<EventService>("events").broadcast(payload),
+				resolveGeminiApiKey: async () => {
+					const registry = await this.#host.ensureRegistry?.().catch(() => undefined);
+					if (!registry) return undefined;
+					for (const provider of ["google", "gemini", "google-gemini-cli"] as const) {
+						const key = await registry.getApiKeyForProvider(provider).catch(() => undefined);
+						if (key?.trim()) return key.trim();
+					}
+					return undefined;
+				},
 			}),
 		);
 		// Two-layer live voice calls (Workbench + Bot + Group): realtime Talker

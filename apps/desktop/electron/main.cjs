@@ -2277,7 +2277,10 @@ async function connectTraySocket() {
 			trayWs = null;
 		}
 		if (!trayWs) return false;
-		trayWs.onopen = () => trayFetchState();
+		trayWs.onopen = () => {
+			void trayRequest("events.subscribe", {}, 4000);
+			trayFetchState();
+		};
 		trayWs.onmessage = (event) => {
 			try {
 				const frame = JSON.parse(event.data);

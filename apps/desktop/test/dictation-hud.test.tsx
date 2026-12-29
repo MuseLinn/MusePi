@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 
 GlobalRegistrator.register();
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+const { setLocale } = await import("@musepi/client-core");
 const { DictationHudView } = await import("@musepi/client-ui-composer/src/composer/dictation-hud");
 afterAll(() => void GlobalRegistrator.unregister());
 
@@ -30,7 +31,32 @@ describe("global dictation HUD", () => {
 		);
 		expect(detail()?.textContent).toContain(transcript);
 		expect(host.querySelector(".hud-title")?.textContent).not.toContain(transcript);
+		expect(host.querySelector(".hud-spinner")).not.toBeNull();
 		await act(async () => root.unmount());
 		host.remove();
+	});
+
+	test("renders level meter, model badge, timer, and hold hint matching composer strip", async () => {
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		setLocale("zh-CN");
+		try {
+			await act(async () =>
+				root.render(
+					createElement(DictationHudView, {
+						state: { phase: "recording", seconds: 4, level: 0.6, modelKey: "sensevoice", trigger: "hold" },
+					}),
+				),
+			);
+			expect(host.querySelector(".gui-dotlevel")).not.toBeNull();
+			expect(host.querySelector(".hud-model")?.textContent).toBe("sensevoice");
+			expect(host.querySelector(".hud-time")?.textContent).toBe("4s");
+			expect(host.querySelector(".hud-sub")?.textContent?.replace(/\u00a0/g, " ")).toBe("松开快捷键结束，Esc 取消");
+		} finally {
+			setLocale("en-US");
+			await act(async () => root.unmount());
+			host.remove();
+		}
 	});
 });

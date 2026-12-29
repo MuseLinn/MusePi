@@ -166,6 +166,9 @@ export interface ElectronAPI {
 		setState(state: { focused: boolean; active: boolean }): Promise<void>;
 		onToggle(cb: () => void): () => void;
 	};
+	dictationStatus?: () => Promise<{ enabled: boolean; accelerator: string; registered: boolean | null }>;
+	dictationSetCapturing?: (capturing: boolean) => Promise<void>;
+	dictationSync?: () => Promise<void>;
 }
 
 /** One agent activity ledger entry (main-owned), as pushed to the renderer. */

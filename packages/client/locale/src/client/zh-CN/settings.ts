@@ -2031,6 +2031,7 @@ export const settings = {
 	"settings.globalDictationPressKeys": "按下快捷键组合…",
 	"settings.globalDictationListening": "正在聆听",
 	"settings.globalDictationListeningHint": "再次按快捷键结束，Esc 取消",
+	"settings.globalDictationHoldHint": "松开快捷键结束，Esc 取消",
 	"settings.globalDictationTranscribing": "正在转写…",
 	"settings.globalDictationDownloading": "正在下载语音模型 {percent}%",
 	"settings.globalDictationInserting": "正在输入到当前应用…",

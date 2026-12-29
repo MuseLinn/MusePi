@@ -81,6 +81,9 @@ class GlobalDictation {
 		this.toggleFallback = false;
 		this.enabled = false;
 		this.accelerator = "";
+		this.capturingShortcut = false;
+		this.lastToggleEventAt = 0;
+		this.lastToggleAt = 0;
 		this.settingsTimer = null;
 		this.window = null;
 		this.pendingState = null;
@@ -109,6 +112,7 @@ class GlobalDictation {
 		this.hideWindowTimer = null;
 		this.language = undefined;
 		this.modelKey = "balanced";
+		this.cloudModel = "";
 		this.sttProvider = "local";
 		this.vadEndMs = undefined;
 		this.speakerMode = "off";
@@ -127,13 +131,29 @@ class GlobalDictation {
 			accelerator: this.accelerator,
 			registered: this.registered,
 		}));
+		ipcMain.handle("dictation:setCapturing", (_event, payload) => this.setCapturing(payload?.capturing === true));
+		ipcMain.handle("dictation:sync", () => this.syncSettings({ force: true }));
 		this.subscribe(event => this.handleEvent(event));
 		await this.syncSettings();
 		this.settingsTimer = setInterval(() => void this.syncSettings(), 10_000);
 		this.app?.on?.("will-quit", () => this.dispose());
 	}
 
-	async syncSettings() {
+	async setCapturing(capturing) {
+		this.capturingShortcut = Boolean(capturing);
+		if (this.capturingShortcut) {
+			this.cancel();
+			this.unregisterShortcut();
+			return;
+		}
+		await this.syncSettings({ force: true });
+	}
+
+	activeModelLabel() {
+		return this.sttProvider === "cloud" ? this.cloudModel || "cloud" : this.modelKey;
+	}
+
+	async syncSettings(opts = {}) {
 		if (!(await this.ensureDaemon())) return;
 		const values = await this.request(
 			"settings.get",
@@ -146,6 +166,7 @@ class GlobalDictation {
 					"stt.language",
 					"stt.modelName",
 					"stt.provider",
+					"stt.cloudModel",
 					"stt.vadEndMs",
 					"stt.speakerMode",
 					"stt.enhanceAudio",
@@ -158,15 +179,29 @@ class GlobalDictation {
 		);
 		if (!values) return;
 		if (typeof values["settings.locale"] === "string") this.locale = values["settings.locale"];
-		this.language = typeof values["stt.language"] === "string" ? values["stt.language"] : undefined;
-		this.modelKey = typeof values["stt.modelName"] === "string" && values["stt.modelName"].trim() ? values["stt.modelName"].trim() : "balanced";
+		const rawLang = typeof values["stt.language"] === "string" ? values["stt.language"].trim() : "";
+		if (rawLang && rawLang.toLowerCase() !== "auto") {
+			this.language = rawLang;
+		} else if (!rawLang && (this.locale ?? "").toLowerCase().startsWith("zh")) {
+			this.language = "zh";
+		} else {
+			this.language = undefined;
+		}
+		this.modelKey =
+			typeof values["stt.modelName"] === "string" && values["stt.modelName"].trim()
+				? values["stt.modelName"].trim()
+				: "balanced";
+		this.cloudModel = typeof values["stt.cloudModel"] === "string" ? values["stt.cloudModel"].trim() : "";
 		this.sttProvider = values["stt.provider"] === "cloud" ? "cloud" : "local";
 		const parsedVad = Number(values["stt.vadEndMs"]);
 		this.vadEndMs = Number.isFinite(parsedVad) && parsedVad > 0 ? parsedVad : undefined;
-		this.speakerMode = ["off", "prefer", "strict"].includes(values["stt.speakerMode"]) ? values["stt.speakerMode"] : "off";
+		this.speakerMode = ["off", "prefer", "strict"].includes(values["stt.speakerMode"])
+			? values["stt.speakerMode"]
+			: "off";
 		this.enhanceAudio = values["stt.enhanceAudio"] === true;
 		this.wordReplacements = typeof values["stt.wordReplacements"] === "string" ? values["stt.wordReplacements"] : "";
 		this.cleanupFillers = values["stt.cleanupFillers"] !== false;
+		if (opts.refreshOnly) return;
 		const enabled = values["dictation.globalEnabled"] === true;
 		const accelerator =
 			typeof values["dictation.globalShortcut"] === "string" && values["dictation.globalShortcut"].trim()
@@ -174,7 +209,23 @@ class GlobalDictation {
 				: "CommandOrControl+Alt+Space";
 		const rawTrigger = values["dictation.globalTrigger"];
 		const trigger = ["hold", "doubleTap", "holdOrDoubleTap"].includes(rawTrigger) ? rawTrigger : "toggle";
-		if (enabled === this.enabled && accelerator === this.accelerator && trigger === this.trigger) return;
+		if (this.capturingShortcut) {
+			this.enabled = enabled;
+			this.accelerator = accelerator;
+			this.trigger = trigger;
+			this.unregisterShortcut();
+			return;
+		}
+		const alreadyArmed = enabled ? this.keyMonitor !== null || this.registered !== null : true;
+		if (
+			!opts.force &&
+			enabled === this.enabled &&
+			accelerator === this.accelerator &&
+			trigger === this.trigger &&
+			alreadyArmed
+		) {
+			return;
+		}
 		this.unregisterShortcut();
 		this.enabled = enabled;
 		this.accelerator = accelerator;
@@ -187,7 +238,7 @@ class GlobalDictation {
 		if (trigger !== "toggle") {
 			try {
 				const monitor = await this.createHoldMonitor(accelerator);
-				if (!this.enabled || this.trigger !== trigger || this.accelerator !== accelerator) {
+				if (!this.enabled || this.trigger !== trigger || this.accelerator !== accelerator || this.capturingShortcut) {
 					monitor.close();
 					return;
 				}
@@ -209,10 +260,14 @@ class GlobalDictation {
 	registerToggleShortcut(accelerator) {
 		try {
 			const ok = this.globalShortcut.register(accelerator, () => {
-				// Guard against OS key-repeat firing globalShortcut continuously
-				// while the user holds down the key chord in toggle mode.
+				// OS key-repeat fires every ~30–60ms while a chord stays held.
+				// Advancing lastToggleEventAt on every callback suppresses repeat
+				// storms completely instead of toggling on/off every 450ms.
 				const now = Date.now();
-				if (now - (this.lastToggleAt ?? 0) < 450) return;
+				const sinceEvent = now - (this.lastToggleEventAt ?? 0);
+				const sinceToggle = now - (this.lastToggleAt ?? 0);
+				this.lastToggleEventAt = now;
+				if (sinceEvent < 260 || sinceToggle < 450) return;
 				this.lastToggleAt = now;
 				void this.toggle();
 			});
@@ -225,7 +280,16 @@ class GlobalDictation {
 	}
 
 	async createHoldMonitor(accelerator) {
-		const callback = event => this.handleTriggerEvent(event, accelerator);
+		const callback = (first, second) => {
+			if (first instanceof Error) {
+				this.log(`dictation key monitor error: ${first.message}`);
+				return;
+			}
+			const event = typeof first === "string" ? first : second;
+			if (event === "press" || event === "release") {
+				void this.handleTriggerEvent(event, accelerator);
+			}
+		};
 		if (this.createKeyMonitor) return this.createKeyMonitor(accelerator, callback);
 		const native = await this.loadNative();
 		if (!native?.DictationKeyMonitor) throw new Error("native trigger monitor unavailable");
@@ -290,7 +354,14 @@ class GlobalDictation {
 			}
 			// Immediate HUD feedback: begin() can take a moment (daemon
 			// probe, model check) and a silent wait reads as "no reaction".
-			this.show({ phase: "recording", level: 0, seconds: 0, partialText: "" });
+			this.show({
+				phase: "recording",
+				level: 0,
+				seconds: 0,
+				partialText: "",
+				modelKey: this.activeModelLabel(),
+				trigger: this.trigger,
+			});
 			await this.begin();
 			return;
 		}
@@ -309,6 +380,8 @@ class GlobalDictation {
 	}
 
 	unregisterShortcut() {
+		this.lastToggleEventAt = 0;
+		this.lastToggleAt = 0;
 		this.keyMonitor?.close();
 		this.keyMonitor = null;
 		this.resetTrigger();
@@ -358,17 +431,25 @@ class GlobalDictation {
 			this.finishRecording();
 			return;
 		}
-		this.show({ phase: "recording", level: 0, seconds: 0, partialText: "" });
+		this.show({
+			phase: "recording",
+			level: 0,
+			seconds: 0,
+			partialText: "",
+			modelKey: this.activeModelLabel(),
+			trigger: this.trigger,
+		});
 		await this.begin();
 	}
 
 	async begin() {
 		this.pendingTriggerStop = false;
-		 
+
 		if (!(await this.ensureDaemon())) {
 			this.fail("globalDictation.noDaemon", { sticky: true });
 			return;
 		}
+		await this.syncSettings({ refreshOnly: true });
 		this.loading = true;
 		try {
 			if (this.sttProvider !== "cloud") {
@@ -444,7 +525,14 @@ class GlobalDictation {
 			this.fail("globalDictation.micFailed", { sticky: true });
 			return;
 		}
-		this.show({ phase: "recording", level: 0, seconds: 0, partialText: "" });
+		this.show({
+			phase: "recording",
+			level: 0,
+			seconds: 0,
+			partialText: "",
+			modelKey: this.activeModelLabel(),
+			trigger: this.trigger,
+		});
 		this.recordTimer = setInterval(() => this.pushRecordingState(), 50);
 		if (this.pendingTriggerStop) {
 			// The trigger already ended while begin() was loading: finish
@@ -476,6 +564,8 @@ class GlobalDictation {
 			level: this.lastLevel,
 			seconds: Math.min(MAX_SECONDS, Math.floor((Date.now() - this.startedAt) / 1000)),
 			partialText: this.displayTranscript(),
+			modelKey: this.activeModelLabel(),
+			trigger: this.trigger,
 		});
 	}
 
@@ -511,7 +601,12 @@ class GlobalDictation {
 	}
 
 	async transcribeAndInsert(sessionId, generation) {
-		this.show({ phase: "transcribing", partialText: this.displayTranscript() });
+		this.show({
+			phase: "transcribing",
+			partialText: this.displayTranscript(),
+			modelKey: this.activeModelLabel(),
+			trigger: this.trigger,
+		});
 		await this.streamQueue;
 		if (generation !== this.generation || sessionId !== this.sessionId) return;
 		const result = await this.request("voice.frontendStreamStop", { sessionId }, 180_000);
@@ -558,7 +653,12 @@ class GlobalDictation {
 				},
 			}).catch(() => {});
 		}
-		this.show({ phase: "inserting", partialText: text });
+		this.show({
+			phase: "inserting",
+			partialText: text,
+			modelKey: this.activeModelLabel(),
+			trigger: this.trigger,
+		});
 		if (generation !== this.generation) return;
 		const inserted = await this.typeIntoFocusedApp(text);
 		if (inserted) {
@@ -665,9 +765,10 @@ class GlobalDictation {
 			}
 		}
 		if (!this.downloadKey) return;
-		if (kind !== "stt.downloadProgress" && kind !== "stt.downloadDone") return;
+		const eventType = payload.type ?? kind;
+		if (eventType !== "stt.downloadProgress" && eventType !== "stt.downloadDone") return;
 		if (payload.modelKey !== this.downloadKey) return;
-		if (kind === "stt.downloadDone") {
+		if (eventType === "stt.downloadDone") {
 			this.downloadKey = null;
 			this.show({ phase: "downloading", percent: 100 });
 			void this.startCapture().then(() => this.loadingDone());

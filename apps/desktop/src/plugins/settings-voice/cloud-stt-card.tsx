@@ -108,7 +108,10 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 	const commit = useCallback(
 		(key: string, value: unknown): void => {
 			if (!rpc) return;
-			void rpc.request("settings.set", { key, value }).catch(() => {});
+			void rpc
+				.request("settings.set", { key, value })
+				.then(() => window.electronAPI?.dictationSync?.())
+				.catch(() => {});
 		},
 		[rpc],
 	);

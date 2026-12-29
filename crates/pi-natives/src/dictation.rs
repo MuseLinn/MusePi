@@ -23,7 +23,8 @@ impl DictationKeyMonitor {
 	#[napi(constructor)]
 	pub fn new(
 		accelerator: String,
-		#[napi(ts_arg_type = "(event: \"press\" | \"release\") => void")] callback: DictationCallback,
+		#[napi(ts_arg_type = "(error: Error | null, event: \"press\" | \"release\") => void")]
+		callback: DictationCallback,
 	) -> Result<Self> {
 		#[cfg(windows)]
 		{
@@ -212,6 +213,20 @@ pub struct HoldChordMonitor {
 
 #[cfg_attr(
 	not(windows),
+	allow(dead_code, reason = "Windows VK normalization exercised by tests off-Windows")
+)]
+const fn normalize_modifier_vk(vk: u32) -> u32 {
+	match vk {
+		0xa0 | 0xa1 => 0x10,
+		0xa2 | 0xa3 => 0x11,
+		0xa4 | 0xa5 => 0x12,
+		0x5b | 0x5c => 0x5b,
+		_ => vk,
+	}
+}
+
+#[cfg_attr(
+	not(windows),
 	allow(dead_code, reason = "shared chord reducer exercised by tests off-Windows")
 )]
 impl HoldChordMonitor {
@@ -235,8 +250,10 @@ impl HoldChordMonitor {
 				}
 			},
 			KeyEventKind::Up => {
+				let normalized = normalize_modifier_vk(event.key);
 				if self.active
-					&& (event.key == self.chord.key || self.chord.modifiers.contains(&event.key))
+					&& (event.key == self.chord.key
+						|| self.chord.modifiers.contains(&normalized))
 				{
 					self.active = false;
 					return Some(DictationTransition::Release);
@@ -991,6 +1008,20 @@ mod tests {
 		assert_eq!(monitor.reduce(event(0x20, KeyEventKind::Down)), Some(DictationTransition::Press));
 		assert_eq!(monitor.reduce(event(0x11, KeyEventKind::Up)), Some(DictationTransition::Release));
 		assert_eq!(monitor.reduce(event(0x20, KeyEventKind::Up)), None);
+	}
+
+	#[test]
+	fn releasing_left_or_right_windows_modifier_vk_emits_release() {
+		let chord = HoldChord::parse("Control+Alt+Space").unwrap();
+		let mut monitor = HoldChordMonitor::new(chord.clone());
+		assert_eq!(monitor.reduce(event(0x20, KeyEventKind::Down)), Some(DictationTransition::Press));
+		assert_eq!(monitor.reduce(event(0xa2, KeyEventKind::Up)), Some(DictationTransition::Release));
+		assert_eq!(monitor.reduce(event(0x20, KeyEventKind::Up)), None);
+
+		let mut monitor_alt = HoldChordMonitor::new(chord);
+		assert_eq!(monitor_alt.reduce(event(0x20, KeyEventKind::Down)), Some(DictationTransition::Press));
+		assert_eq!(monitor_alt.reduce(event(0xa4, KeyEventKind::Up)), Some(DictationTransition::Release));
+		assert_eq!(monitor_alt.reduce(event(0x20, KeyEventKind::Up)), None);
 	}
 
 	#[test]

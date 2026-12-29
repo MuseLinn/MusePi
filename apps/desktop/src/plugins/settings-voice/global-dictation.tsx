@@ -11,10 +11,18 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented, t } from "@musepi/client-core";
+import { DotLevelMeter } from "@musepi/client-ui-composer/src/composer/DotLevelMeter";
 import { VoiceOrb, type VoiceOrbPhase } from "@musepi/client-ui-composer/src/composer/VoiceOrb";
 import { Reveal } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
-import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useCallback, useEffect, useState } from "react";
+import {
+	type KeyboardEvent as ReactKeyboardEvent,
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 
 const SHORTCUT_KEYS = new Set([
 	"Space",
@@ -46,8 +54,26 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 	const [shortcut, setShortcut] = useState("CommandOrControl+Alt+Space");
 	const [trigger, setTrigger] = useState<"toggle" | "hold" | "doubleTap" | "holdOrDoubleTap">("toggle");
 	const [capturing, setCapturing] = useState(false);
+	const capturingRef = useRef(false);
 	const [error, setError] = useState<string | null>(null);
 	const [registered, setRegistered] = useState<boolean | null>(null);
+
+	const setCaptureMode = useCallback((active: boolean): void => {
+		if (capturingRef.current === active) return;
+		capturingRef.current = active;
+		setCapturing(active);
+		void window.electronAPI?.dictationSetCapturing?.(active)?.catch(() => {});
+	}, []);
+
+	useEffect(
+		() => () => {
+			if (capturingRef.current) {
+				capturingRef.current = false;
+				void window.electronAPI?.dictationSetCapturing?.(false)?.catch(() => {});
+			}
+		},
+		[],
+	);
 
 	const load = useCallback((): void => {
 		if (!rpc) return;
@@ -99,28 +125,39 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 		};
 	}, [enabled, shortcut]);
 
+	const refreshStatus = useCallback((): void => {
+		void window.electronAPI
+			?.dictationStatus?.()
+			.then(status => setRegistered(status?.registered ?? null))
+			.catch(() => {});
+	}, []);
+
 	const commit = useCallback(
-		(key: string, value: unknown): void => {
+		async (key: string, value: unknown): Promise<void> => {
 			if (!rpc) return;
 			setError(null);
-			void rpc.request("settings.set", { key, value }).catch(err => {
+			try {
+				await rpc.request("settings.set", { key, value });
+				await window.electronAPI?.dictationSync?.()?.catch(() => {});
+				refreshStatus();
+			} catch (err) {
 				setError(err instanceof Error ? err.message : String(err));
-			});
+			}
 		},
-		[rpc],
+		[rpc, refreshStatus],
 	);
 
 	const toggle = (): void => {
 		const next = !enabled;
 		setEnabled(next);
-		commit("dictation.globalEnabled", next);
+		void commit("dictation.globalEnabled", next);
 	};
 
 	const onShortcutKey = (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
 		event.preventDefault();
 		event.stopPropagation();
 		if (event.key === "Escape") {
-			setCapturing(false);
+			setCaptureMode(false);
 			return;
 		}
 		const key = acceleratorKey(event.key);
@@ -134,8 +171,10 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 		if (modifiers.length === 0 && !/^F\d{1,2}$/.test(key)) return;
 		const next = [...modifiers, key].join("+");
 		setShortcut(next);
-		setCapturing(false);
-		commit("dictation.globalShortcut", next);
+		void commit("dictation.globalShortcut", next).finally(() => {
+			setCaptureMode(false);
+			refreshStatus();
+		});
 	};
 
 	return (
@@ -162,8 +201,8 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 						<button
 							type="button"
 							className={`gui-dictation-shortcut${capturing ? " gui-dictation-shortcut--capturing" : ""}`}
-							onClick={() => setCapturing(true)}
-							onBlur={() => setCapturing(false)}
+							onClick={() => setCaptureMode(true)}
+							onBlur={() => setCaptureMode(false)}
 							onKeyDown={onShortcutKey}
 							aria-label={t("settings.globalDictationShortcutLabel")}
 						>
@@ -313,6 +352,7 @@ function GlobalDictationPreview(): ReactNode {
 					<div className="gui-voice-strip-body">
 						<div className="gui-voice-strip-head">
 							<span className="gui-voice-strip-label">{title}</span>
+							{stage === "recording" && <DotLevelMeter level={0.55} small />}
 						</div>
 						<div className="gui-voice-strip-text">{subtitle}</div>
 					</div>

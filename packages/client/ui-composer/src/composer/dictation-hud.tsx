@@ -1,6 +1,7 @@
 import { setLocale, t, tLoose } from "@musepi/client-core";
 import { formatDictationRunMeta } from "@musepi/client-core/src/lib/dictation-postprocess";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
+import { DotLevelMeter } from "@musepi/client-ui-composer/src/composer/DotLevelMeter";
 import { TextMorph } from "@musepi/client-ui-composer/src/composer/TextMorph";
 import { VoiceOrb } from "@musepi/client-ui-composer/src/composer/VoiceOrb";
 import { HeightMorph } from "@musepi/client-ui-primitives";
@@ -18,6 +19,8 @@ export interface DictationState {
 	copy?: boolean;
 	settings?: boolean;
 	locale?: string;
+	modelKey?: string;
+	trigger?: "toggle" | "hold" | "doubleTap" | "holdOrDoubleTap";
 	/** Pipeline source line for the done state (model · ms · effects). */
 	meta?: {
 		modelKey?: string;
@@ -55,7 +58,7 @@ export function DictationHudView({ state }: { state: DictationState }): React.Re
 	const message = shown.message ? t((MESSAGES[shown.message] ?? "settings.globalDictationFailed") as never) : "";
 	const title =
 		shown.phase === "recording"
-			? `${t("settings.globalDictationListening")} ${shown.seconds ?? 0}s`
+			? t("settings.globalDictationListening")
 			: shown.phase === "downloading"
 				? t("settings.globalDictationDownloading", { percent: String(shown.percent ?? 0) })
 				: shown.phase === "transcribing"
@@ -69,7 +72,9 @@ export function DictationHudView({ state }: { state: DictationState }): React.Re
 								: "";
 	const detail =
 		shown.phase === "recording" && !shown.partialText
-			? t("settings.globalDictationListeningHint")
+			? shown.trigger === "hold"
+				? t("settings.globalDictationHoldHint")
+				: t("settings.globalDictationListeningHint")
 			: (shown.partialText ?? "");
 	const metaLine =
 		shown.phase === "done" && shown.meta ? formatDictationRunMeta(shown.meta, key => tLoose(key as never)) : "";
@@ -93,7 +98,22 @@ export function DictationHudView({ state }: { state: DictationState }): React.Re
 					/>
 				</div>
 				<div className="hud-copy">
-					<TextMorph text={title} className="hud-title" />
+					<div className="hud-head">
+						<TextMorph text={title} className="hud-title" />
+						{shown.phase === "recording" && <span className="hud-time">{shown.seconds ?? 0}s</span>}
+						{shown.modelKey && (shown.phase === "recording" || shown.phase === "transcribing") && (
+							<span className="hud-model">{shown.modelKey}</span>
+						)}
+						{(shown.phase === "recording" || shown.phase === "transcribing" || shown.phase === "inserting") && (
+							<div className="hud-meter">
+								{shown.phase === "recording" ? (
+									<DotLevelMeter level={level} small />
+								) : (
+									<span className="hud-spinner" aria-hidden="true" />
+								)}
+							</div>
+						)}
+					</div>
 					{detail &&
 						(shown.partialText ? (
 							<span className="hud-sub hud-sub--transcript" role="text" ref={transcriptRef}>

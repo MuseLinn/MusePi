@@ -587,4 +587,58 @@ describe("global dictation trigger setting", () => {
 		host.remove();
 		window.electronAPI = previous;
 	});
+
+	test("pauses global shortcut during rebind and syncs immediately on save or cancel", async () => {
+		const previous = window.electronAPI;
+		const captureCalls: boolean[] = [];
+		let syncCalls = 0;
+		window.electronAPI = {
+			platform: "win32",
+			dictationStatus: async () => ({ enabled: true, accelerator: "CommandOrControl+Alt+Space", registered: true }),
+			dictationSetCapturing: async (capturing: boolean) => {
+				captureCalls.push(capturing);
+			},
+			dictationSync: async () => {
+				syncCalls += 1;
+			},
+		} as unknown as Window["electronAPI"];
+		const fake = new FakeRpc();
+		fake.responses.set("settings.get", {
+			"dictation.globalEnabled": true,
+			"dictation.globalShortcut": "CommandOrControl+Alt+Space",
+			"dictation.globalTrigger": "toggle",
+		});
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		await act(async () => {
+			root.render(createElement(GlobalDictationSettings, { rpc: asRpc(fake) }));
+			await new Promise(resolve => setTimeout(resolve, 20));
+		});
+		const shortcutBtn = host.querySelector<HTMLButtonElement>("button.gui-dictation-shortcut")!;
+		await act(async () => shortcutBtn.click());
+		expect(captureCalls).toEqual([true]);
+
+		await act(async () => {
+			shortcutBtn.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "k", ctrlKey: true, altKey: true, bubbles: true }),
+			);
+			await new Promise(resolve => setTimeout(resolve, 20));
+		});
+		expect(fake.calls("settings.set")).toContainEqual({
+			key: "dictation.globalShortcut",
+			value: "CommandOrControl+Alt+K",
+		});
+		expect(syncCalls).toBeGreaterThanOrEqual(1);
+		expect(captureCalls).toEqual([true, false]);
+
+		await act(async () => shortcutBtn.click());
+		await act(async () => {
+			shortcutBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		});
+		expect(captureCalls).toEqual([true, false, true, false]);
+		act(() => root.unmount());
+		host.remove();
+		window.electronAPI = previous;
+	});
 });

@@ -266,6 +266,116 @@ describe("global dictation trigger modes", () => {
 		expect(h.dictation.capture === null).toBe(false);
 		h.dictation.cancel();
 	});
+	test("hold mode handles napi-rs (null, event) two-arg callbacks", async () => {
+		const h = triggerHarness({ trigger: "hold" });
+		await h.dictation.syncSettings();
+		let starts = 0;
+		let stops = 0;
+		h.dictation.begin = async () => {
+			starts += 1;
+			h.dictation.capture = { stop: () => {} };
+		};
+		h.dictation.finishRecording = () => {
+			stops += 1;
+			h.dictation.capture = null;
+		};
+		const napiCb = h.monitors[0]!.callback as unknown as (err: Error | null, ev: "press" | "release") => void;
+		napiCb(null, "press");
+		await Bun.sleep(10);
+		napiCb(null, "press");
+		await Bun.sleep(10);
+		expect(starts).toBe(1);
+		napiCb(null, "release");
+		await Bun.sleep(10);
+		expect(stops).toBe(1);
+		h.dictation.dispose();
+	});
+
+	test("toggle mode suppresses continuous OS key-repeat without cycling every 450ms", async () => {
+		const h = triggerHarness({ trigger: "toggle" });
+		await h.dictation.syncSettings();
+		let toggles = 0;
+		h.dictation.toggle = async () => {
+			toggles += 1;
+		};
+		// First press starts; sustained key-repeat every 40ms for >1s must not toggle again.
+		for (let i = 0; i < 20; i += 1) {
+			h.registrations[0]!.callback();
+			await Bun.sleep(40);
+		}
+		expect(toggles).toBe(1);
+		// After releasing and pausing >300ms (and >450ms since toggle), a second press fires.
+		await Bun.sleep(500);
+		h.registrations[0]!.callback();
+		expect(toggles).toBe(2);
+	});
+
+	test("setCapturing(true) unregisters shortcut and cancels active capture; false re-arms", async () => {
+		const unregistered: string[] = [];
+		const registrations: string[] = [];
+		const dictation = new GlobalDictation({
+			app: {},
+			BrowserWindow: { getAllWindows: () => [], getFocusedWindow: () => null },
+			globalShortcut: {
+				register: (accelerator: string) => {
+					registrations.push(accelerator);
+					return true;
+				},
+				unregister: (accelerator: string) => {
+					unregistered.push(accelerator);
+				},
+			},
+			screen: {},
+			clipboard: {},
+			shell: {},
+			path: {},
+			request: async (method: string) => {
+				if (method === "settings.get") {
+					return {
+						"dictation.globalEnabled": true,
+						"dictation.globalShortcut": "CommandOrControl+Alt+Space",
+						"dictation.globalTrigger": "toggle",
+					};
+				}
+				return {};
+			},
+			subscribe: () => {},
+			ensureDaemon: async () => true,
+			log: () => {},
+		});
+		let cancelled = 0;
+		dictation.cancel = () => {
+			cancelled += 1;
+		};
+		await dictation.syncSettings();
+		expect(registrations).toEqual(["CommandOrControl+Alt+Space"]);
+		await dictation.setCapturing(true);
+		expect(cancelled).toBe(1);
+		expect(unregistered).toContain("CommandOrControl+Alt+Space");
+		await dictation.setCapturing(false);
+		expect(registrations).toEqual(["CommandOrControl+Alt+Space", "CommandOrControl+Alt+Space"]);
+	});
+
+	test("handles stt.downloadProgress and stt.downloadDone under global-event envelope", async () => {
+		const h = await harness();
+		h.dictation.downloadKey = "sensevoice";
+		h.dictation.handleEvent({
+			kind: "global-event",
+			payload: { type: "stt.downloadProgress", modelKey: "sensevoice", percent: 42 },
+		});
+		expect(h.states.at(-1)).toMatchObject({ phase: "downloading", percent: 42 });
+		let restarted = 0;
+		h.dictation.startCapture = async () => {
+			restarted += 1;
+		};
+		h.dictation.handleEvent({
+			kind: "global-event",
+			payload: { type: "stt.downloadDone", modelKey: "sensevoice" },
+		});
+		await Bun.sleep(10);
+		expect(h.dictation.downloadKey).toBeNull();
+		expect(restarted).toBe(1);
+	});
 });
 
 test("dispose closes the active daemon stream as well as the microphone", async () => {

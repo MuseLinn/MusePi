@@ -338,6 +338,8 @@ dictationTarget: {
 },
 /** Global-dictation registration state, so Settings can explain a taken shortcut. */
 dictationStatus: () => ipcRenderer.invoke("dictation:status"),
+dictationSetCapturing: (capturing) => ipcRenderer.invoke("dictation:setCapturing", { capturing: Boolean(capturing) }),
+dictationSync: () => ipcRenderer.invoke("dictation:sync"),
 /** Pet window: normalized gaze vector (cursor offset from the window
 	 *  centre, clamped to ±1) — drives eye tracking on the builtin sprite. */
 	onPetGaze: (cb) => {

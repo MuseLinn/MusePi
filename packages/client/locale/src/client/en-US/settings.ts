@@ -2122,6 +2122,7 @@ export const settings = {
 	"settings.globalDictationPressKeys": "Press the shortcut…",
 	"settings.globalDictationListening": "Listening",
 	"settings.globalDictationListeningHint": "Press the shortcut again to finish — Esc cancels",
+	"settings.globalDictationHoldHint": "Release shortcut to finish, Esc to cancel",
 	"settings.globalDictationTranscribing": "Transcribing…",
 	"settings.globalDictationDownloading": "Downloading the speech model {percent}%",
 	"settings.globalDictationInserting": "Typing into the focused app…",

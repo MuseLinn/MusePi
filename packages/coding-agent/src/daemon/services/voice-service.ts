@@ -29,6 +29,8 @@ import type { DaemonService } from "./types";
 export interface VoiceServiceDeps {
 	/** 全局事件广播（server 注入 `EventService.broadcast`）。 */
 	broadcast(payload: Record<string, unknown>): void;
+	/** Optional credential resolver so streaming Gemini cloud STT reuses Providers credentials. */
+	resolveGeminiApiKey?(): Promise<string | undefined>;
 }
 
 export class VoiceService implements DaemonService {
@@ -163,13 +165,21 @@ export class VoiceService implements DaemonService {
 			const rawVad = Number(appSettings.get("stt.vadEndMs"));
 			if (Number.isFinite(rawVad) && rawVad > 0) configuredVadEndMs = rawVad;
 			if (appSettings.get("stt.provider") === "cloud") {
-				const { buildCloudSttPrompt, buildCloudSttVocabulary } = await import("../../stt/cloud-stt");
+				const { buildCloudSttPrompt, buildCloudSttVocabulary, detectCloudSttEnvKey, isGeminiSttTarget } =
+					await import("../../stt/cloud-stt");
 				const rawPrompt = appSettings.get("stt.cloudPrompt") as string | undefined;
 				const rawReplacements = appSettings.get("stt.wordReplacements") as string | undefined;
 				useCloud = true;
 				cloudBaseUrl = appSettings.get("stt.cloudBaseUrl") as string | undefined;
-				cloudApiKey = appSettings.get("stt.cloudApiKey") as string | undefined;
+				cloudApiKey = (appSettings.get("stt.cloudApiKey") as string | undefined)?.trim() || undefined;
 				cloudModel = appSettings.get("stt.cloudModel") as string | undefined;
+				if (
+					!cloudApiKey &&
+					!detectCloudSttEnvKey(cloudBaseUrl, cloudModel) &&
+					isGeminiSttTarget(cloudBaseUrl, cloudModel)
+				) {
+					cloudApiKey = await this.#deps.resolveGeminiApiKey?.();
+				}
 				cloudPrompt = buildCloudSttPrompt(rawPrompt, rawReplacements);
 				cloudVocabulary = buildCloudSttVocabulary(rawPrompt, rawReplacements);
 				cloudFallbackLocal = appSettings.get("stt.cloudFallbackLocal") !== false;
