@@ -21,6 +21,8 @@ export interface HostRecord {
 	access: { kind: "peer" | "direct"; credentialRef: string };
 	candidates: HostCandidate[];
 	lastUsedAt: number;
+	/** Optional SHA-256 certificate or host identity fingerprint for pinning. */
+	fingerprint?: string;
 }
 
 export interface ResolvedHost extends HostRecord {
@@ -256,12 +258,33 @@ export async function loadResolvedHosts(): Promise<ResolvedHost[]> {
 	return resolved.filter((host): host is ResolvedHost => host !== null).sort((a, b) => b.lastUsedAt - a.lastUsedAt);
 }
 
+export const HOSTS_CHANGED_EVENT = "musepi:hosts-changed";
+
+export interface HostsChangedDetail {
+	action: "rename" | "forget";
+	id: string;
+	label?: string;
+}
+
+function dispatchHostsChanged(detail: HostsChangedDetail): void {
+	if (typeof window === "undefined" || typeof window.dispatchEvent !== "function") return;
+	try {
+		window.dispatchEvent(new CustomEvent<HostsChangedDetail>(HOSTS_CHANGED_EVENT, { detail }));
+	} catch {
+		// Ignore environments without CustomEvent dispatch support.
+	}
+}
+
 export function renameHost(id: string, label: string): void {
-	persistHosts(
-		loadHosts().map(host =>
-			host.id === id ? { ...host, label: label.trim() || hostOf(host.candidates[0]?.address ?? host.label) } : host,
-		),
-	);
+	const existing = loadHosts().find(host => host.id === id);
+	const resolvedLabel = label.trim() || hostOf(existing?.candidates[0]?.address ?? existing?.label ?? "");
+	persistHosts(loadHosts().map(host => (host.id === id ? { ...host, label: resolvedLabel } : host)));
+	if (existing) dispatchHostsChanged({ action: "rename", id, label: resolvedLabel });
+}
+
+/** Alias used by native shell bridges (`window.__musepiRenameHost`). */
+export function renameHostById(id: string, label: string): void {
+	renameHost(id, label);
 }
 
 export async function removeHost(id: string): Promise<void> {
@@ -269,6 +292,15 @@ export async function removeHost(id: string): Promise<void> {
 	if (!host) return;
 	await secureRemove(host.access.credentialRef);
 	persistHosts(loadHosts().filter(item => item.id !== id));
+	dispatchHostsChanged({ action: "forget", id });
+}
+
+/** Remove a saved host + secure credential and broadcast `HOSTS_CHANGED_EVENT`. */
+export async function forgetHostById(id: string): Promise<boolean> {
+	const host = loadHosts().find(item => item.id === id);
+	if (!host) return false;
+	await removeHost(id);
+	return true;
 }
 
 function isLegacyConnection(value: unknown): value is LegacyConnection {

@@ -27,6 +27,7 @@ import {
 	type ToolApprovalRequest,
 	type WorkspaceSessionInfo,
 } from "@musepi/pi-wire";
+import { laneOfHeader, showsCompactionMarks } from "../components/shell/session-lane.js";
 import type { TranslationKey } from "../i18n/index.js";
 import { t } from "../i18n/index.js";
 import { dismissActionToastSource, pushActionToast } from "./action-toast";
@@ -47,6 +48,69 @@ export interface ActiveTool {
 
 /** A tool call awaiting the authoritative host's approve/deny decision. */
 export type ApprovalRequest = ToolApprovalRequest;
+
+export interface ApprovalResponseOptions {
+	scope?: "once" | "session" | "always";
+	note?: string;
+}
+
+export interface ExtendedApprovalRequest extends ApprovalRequest {
+	alwaysAllow?: { dirs: string[]; scope: "bot" | "group"; roomId?: string };
+	origin?: "interactive" | "routine" | "webhook" | "delegation" | "channel";
+	expiresAt?: number;
+	onceOnly?: boolean;
+}
+
+export interface PendingAskRequest {
+	requestId: string;
+	title: string;
+	mode: "select" | "input" | "dialog";
+	options?: string[];
+	multi?: boolean;
+	prefill?: string;
+	questions?: unknown[];
+}
+
+export interface PendingHandoff {
+	requestId: string;
+	kind: "computer" | "browser";
+	reason: string;
+	origin?: string;
+	botId?: string;
+}
+
+export interface InteractiveRequest {
+	requestId: string;
+	kind:
+		| "computer-handoff-request"
+		| "browser-handoff"
+		| "secret-request"
+		| "secret-proxy-approval"
+		| "credential-use-request"
+		| "code-request"
+		| "mail-connect-request"
+		| "mail-send-request"
+		| "mcp-auth-request"
+		| "connector-request";
+	payload: Record<string, unknown>;
+}
+
+export interface MemoryActivityNotice {
+	seq: number;
+	kind: string;
+	backend: string;
+	scope: string;
+	count?: number;
+	at: number;
+}
+
+export interface OlderHistoryPage {
+	entries: SessionEntry[];
+	hasMore: boolean;
+	remaining: number;
+	nextBeforeId: string | null;
+	stale: boolean;
+}
 
 /** The client surface the shell renders against — shared by the collab peer
  *  (PeerClient) and the daemon host (HostClient) transports. The host view
@@ -91,7 +155,9 @@ export interface SessionClient {
 	 *  {@link ApprovalRequest}); null when none. Writable collab peers receive
 	 *  the same queue as the daemon host; read-only peers never receive it. */
 	readonly approvalRequest: ApprovalRequest | null;
-	respondApproval(requestId: string, approve: boolean): void;
+	respondApproval(requestId: string, approve: boolean, options?: ApprovalResponseOptions): void;
+	restoreEntryPayload?(entryId: string): Promise<SessionEntry | null>;
+	loadOlderHistory?(beforeId?: string, maxMessages?: number): Promise<OlderHistoryPage>;
 	readonly plaintext: boolean;
 	readonly workspace: readonly WorkspaceSessionInfo[] | null;
 	readonly focusedSessionId: string | null;
@@ -149,8 +215,26 @@ export interface PeerSnapshot {
 	uiRequestPending: boolean;
 	/** Pending tool approval shared by the daemon host and writable peers. */
 	approvalRequest: ApprovalRequest | null;
+	/** Reactive copy of the models offered by the host/daemon. */
+	hostModels?: readonly HostModelOption[];
+	/** Full pending approval queue preserving extended daemon metadata. */
+	approvals?: readonly ExtendedApprovalRequest[];
+	/** Pending ask cards including multi-question dialogs. */
+	pendingAsks?: readonly PendingAskRequest[];
+	/** Pending computer or browser handoffs awaiting user action. */
+	pendingHandoffs?: readonly PendingHandoff[];
+	/** Pending interactive secret/auth/connector/mail/handoff requests. */
+	interactiveRequests?: readonly InteractiveRequest[];
+	/** Host-computed session projections (e.g. `session.reactions`, todos, goals). */
+	projections?: ReadonlyMap<string, unknown>;
+	/** Latest memory write reported in this session. */
+	memoryActivity?: MemoryActivityNotice | null;
+	/** Whether the focused session is currently paused. */
+	paused?: boolean;
 }
 const TRANSCRIPT_TIMEOUT_MS = 10_000;
+/** Default RPC deadline so silent half-open mobile links cannot hang forever. */
+const DEFAULT_RPC_TIMEOUT_MS = 30_000;
 /** Mirrors the TUI peer's WELCOME_TIMEOUT_MS: a host that never answers hello ends the join. */
 const WELCOME_TIMEOUT_MS = 30_000;
 /** Mirrors the TUI peer's SNAPSHOT_PROGRESS_TIMEOUT_MS: every snapshot chunk must make progress. */
@@ -383,6 +467,23 @@ export class PeerClient {
 			this.selectWorkspaceSession(created.sessionId);
 			await this.#waitForFocusedSession(created.sessionId);
 		}
+		const owner = this.#header?.owner ?? this.#workspace?.find(s => s.id === this.#focusedSessionId)?.owner;
+		if (owner?.kind === "group") {
+			await this.rpc("group.send", { id: owner.id, text }, { timeoutMs: 60_000 });
+			return;
+		}
+		const trimmed = text.trim();
+		if (trimmed.startsWith("!") && trimmed.length > 1 && (!images || images.length === 0)) {
+			await this.rpc(
+				"session.bashCommand",
+				{
+					...(this.#focusedSessionId ? { sessionId: this.#focusedSessionId } : {}),
+					command: trimmed,
+				},
+				{ timeoutMs: 60_000 },
+			);
+			return;
+		}
 		this.#socket.send({
 			t: "prompt",
 			text,
@@ -509,8 +610,63 @@ export class PeerClient {
 	}
 
 	/** Send a decision without settling locally; the host broadcasts the end frame. */
-	respondApproval(requestId: string, approve: boolean): void {
-		this.#socket.send({ t: "approval-response", requestId, approved: approve });
+	respondApproval(requestId: string, approve: boolean, options?: ApprovalResponseOptions): void {
+		const frame = {
+			t: "approval-response" as const,
+			requestId,
+			approved: approve,
+			...(options?.scope ? { scope: options.scope } : {}),
+			...(options?.note?.trim() ? { note: options.note.trim() } : {}),
+		};
+		this.#socket.send(frame as PeerFrame);
+	}
+
+	async restoreEntryPayload(entryId: string): Promise<SessionEntry | null> {
+		const res = await this.rpc<{ entry?: SessionEntry | null }>("session.entryPayload", {
+			...(this.#focusedSessionId ? { sessionId: this.#focusedSessionId } : {}),
+			entryId,
+		});
+		const entry = res?.entry ?? null;
+		if (entry) {
+			let replaced = false;
+			const next = this.#entries.map(item => {
+				if (item.id === entry.id) {
+					replaced = true;
+					return entry;
+				}
+				return item;
+			});
+			if (replaced) {
+				this.#entries = next;
+				this.#commit();
+			}
+		}
+		return entry;
+	}
+
+	async loadOlderHistory(beforeId?: string, maxMessages = 200): Promise<OlderHistoryPage> {
+		const anchor = beforeId ?? this.#entries[0]?.id;
+		const res = await this.rpc<Partial<OlderHistoryPage>>("session.history", {
+			...(this.#focusedSessionId ? { sessionId: this.#focusedSessionId } : {}),
+			...(anchor ? { beforeId: anchor } : {}),
+			maxMessages,
+		});
+		const page: OlderHistoryPage = {
+			entries: Array.isArray(res?.entries) ? res.entries : [],
+			hasMore: res?.hasMore === true,
+			remaining: typeof res?.remaining === "number" ? res.remaining : 0,
+			nextBeforeId: typeof res?.nextBeforeId === "string" ? res.nextBeforeId : null,
+			stale: res?.stale === true,
+		};
+		if (!page.stale && page.entries.length > 0) {
+			const seen = new Set(this.#entries.map(entry => entry.id));
+			const fresh = page.entries.filter(entry => !seen.has(entry.id));
+			if (fresh.length > 0) {
+				this.#entries = [...fresh, ...this.#entries];
+				this.#commit();
+			}
+		}
+		return page;
 	}
 
 	get approvalRequest(): ApprovalRequest | null {
@@ -539,11 +695,9 @@ export class PeerClient {
 	 * method's data payload; rejects with the host's error string when the
 	 * host answers `ok:false`.
 	 *
-	 * No timeout by default — the host answers every request. Callers on a
-	 * link that can go silent (mobile: Wi-Fi handoff, Doze, NAT expiry) pass
-	 * `opts.timeoutMs`; without it a request written into a half-open socket
-	 * never settles and the caller's pending UI (composer "sending", upload
-	 * chips) stays stuck forever.
+	 * Defaults to a 30s deadline so requests written into half-open mobile
+	 * sockets always release the UI; explicit `opts.timeoutMs` overrides it
+	 * (e.g. longer deadlines for `stt.transcribe`, or `0` to disable).
 	 */
 	rpc<T>(method: string, params?: unknown, opts?: { timeoutMs?: number }): Promise<T> {
 		const reqId = ++this.#rpcSeq;
@@ -552,8 +706,8 @@ export class PeerClient {
 			resolve: resolve as PendingRpc["resolve"],
 			reject,
 		};
-		const timeoutMs = opts?.timeoutMs;
-		if (timeoutMs !== undefined && timeoutMs > 0) {
+		const timeoutMs = opts?.timeoutMs ?? DEFAULT_RPC_TIMEOUT_MS;
+		if (timeoutMs > 0) {
 			pending.timer = setTimeout(() => {
 				if (!this.#pendingRpcs.delete(reqId)) return;
 				reject(new Error(t("sessions.rpcTimedOut", { method })));
@@ -870,6 +1024,13 @@ export class PeerClient {
 			}
 			case "workspace":
 				this.#workspace = frame.sessions;
+				// First workspace directory = join handshake succeeded in workspace
+				// mode. Fire `onWelcome` once so workspace-mode paired computers
+				// persist to Saved Hosts even before a session is focused.
+				if (!this.#welcomed) {
+					this.#welcomed = true;
+					this.onWelcome?.();
+				}
 				// Directory refreshes also arrive while a session is focused or
 				// hydrating. Keep that selection; only a directory focus (nothing
 				// selected) returns to the workspace draft.
@@ -903,7 +1064,12 @@ export class PeerClient {
 			case "bye":
 				this.#end(frame.reason);
 				return; // #end already committed
-			case "error":
+			case "error": {
+				const errCode = (frame as { code?: unknown }).code;
+				if (errCode === "device_revoked" || /device[_\s]revoked/i.test(frame.message)) {
+					this.#end("revoked");
+					return; // #end already committed
+				}
 				if (!this.#welcomed && this.#workspace === null) {
 					// Pre-welcome errors are the host's targeted reply to our
 					// hello (e.g. protocol mismatch): no welcome will follow.
@@ -920,6 +1086,7 @@ export class PeerClient {
 				}
 				this.#pushNotice("error", frame.message);
 				break;
+			}
 			default:
 				// unknown frame type from a newer host — ignore
 				break;
@@ -1031,6 +1198,7 @@ export class PeerClient {
 				break;
 			case "auto_compaction_start":
 				this.#compacting = true;
+				if (!showsCompactionMarks(laneOfHeader(this.#header))) break;
 				this.#pushNotice(
 					"info",
 					t("sessions.compactingContextWithReason", { reason: event.reason }),
@@ -1039,6 +1207,7 @@ export class PeerClient {
 				break;
 			case "auto_compaction_end":
 				this.#compacting = false;
+				if (!showsCompactionMarks(laneOfHeader(this.#header))) break;
 				if (event.skipped) {
 					dismissActionToastSource("session:compaction");
 					break;
@@ -1128,6 +1297,8 @@ export class PeerClient {
 			uiRequest: this.#uiRequest,
 			uiRequestPending: this.#uiRequestPending,
 			approvalRequest: this.#approvalRequest,
+			hostModels: this.#hostModels,
+			approvals: this.#approvalRequest ? [this.#approvalRequest, ...this.#approvalQueue] : [],
 		};
 	}
 

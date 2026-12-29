@@ -1,4 +1,5 @@
 import type { MobileTab } from "../components/shell/MobileTabBar";
+import { getLiveActivityPlugin } from "./capacitor-plugins";
 import type { LiveActivitySnapshot } from "./live-activity";
 
 /**
@@ -108,7 +109,7 @@ export function mirrorLiveActivity(snap: LiveActivitySnapshot): void {
 		denyLabel: snap.approval?.denyLabel ?? "",
 	};
 	try {
-		const directUpdate = cap.Plugins?.MuseLiveActivity?.update;
+		const directUpdate = getLiveActivityPlugin()?.update;
 		if (typeof directUpdate === "function") {
 			void Promise.resolve(directUpdate(payload)).catch(() => {});
 			return;
@@ -128,7 +129,8 @@ export function mirrorLiveActivity(snap: LiveActivitySnapshot): void {
 export function onNativeApprovalAction(handler: (requestId: string, approve: boolean) => void): () => void {
 	if (typeof window === "undefined") return () => {};
 	const cap = capacitorLiveActivityBridge();
-	const hasDirect = typeof cap?.Plugins?.MuseLiveActivity?.consumePendingAction === "function";
+	const plugin = getLiveActivityPlugin();
+	const hasDirect = typeof plugin?.consumePendingAction === "function";
 	const hasNativePromise = cap?.isNativePlatform?.() === true && typeof cap.nativePromise === "function";
 	if (!hasDirect && !hasNativePromise) return () => {};
 
@@ -137,7 +139,7 @@ export function onNativeApprovalAction(handler: (requestId: string, approve: boo
 		for (let i = 0; i < 16; i++) {
 			if (disposed) return;
 			try {
-				const direct = cap?.Plugins?.MuseLiveActivity?.consumePendingAction;
+				const direct = getLiveActivityPlugin()?.consumePendingAction;
 				const res =
 					typeof direct === "function"
 						? await direct()

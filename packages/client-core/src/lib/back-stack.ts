@@ -26,7 +26,7 @@
 import { useEffect, useRef } from "react";
 
 export interface BackProgress {
-	phase: "start" | "progress" | "cancel";
+	phase: "start" | "progress" | "cancel" | "commit";
 	progress: number;
 	edge: "left" | "right";
 }
@@ -144,14 +144,13 @@ export function useBackLayer(
 	ref.current = handler;
 	const progressRef = useRef(onProgress);
 	progressRef.current = onProgress;
+	const hasProgress = onProgress !== undefined;
 	useEffect(() => {
 		if (!active) return;
 		return registerBackLayer(
 			priority,
 			() => ref.current(),
-			event => {
-				progressRef.current?.(event);
-			},
+			hasProgress ? event => progressRef.current?.(event) : undefined,
 		);
-	}, [priority, active]);
+	}, [priority, active, hasProgress]);
 }

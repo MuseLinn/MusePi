@@ -133,11 +133,21 @@ export interface UseConnectionOptions {
 	nameKey: string;
 }
 
+export interface ConnectOptions {
+	/** Tear down and rebuild the socket even when dialing the same link. */
+	forceReconnect?: boolean;
+}
+
 export interface Connection {
 	client: PeerClient | HostClient | null;
 	connectError: string | null;
-	connect(link: string, name: string): void;
+	/** Previously working host saved when attempting a different link, for one-tap return. */
+	previousHost: PeerCreds | null;
+	/** Alias for `previousHost`. */
+	returnHost: PeerCreds | null;
+	connect(link: string, name: string, options?: ConnectOptions): void;
 	connectHost(wsUrl: string, token?: string): void;
+	returnToPreviousHost(): void;
 	leave(): void;
 	rejoin(): void;
 	/**
@@ -159,6 +169,7 @@ export interface ConnectionRefs {
 export function useConnection({ nameKey }: UseConnectionOptions): Connection {
 	const [client, setClient] = useState<PeerClient | HostClient | null>(null);
 	const [connectError, setConnectError] = useState<string | null>(null);
+	const [previousHost, setPreviousHost] = useState<PeerCreds | null>(null);
 	// Latest-ref mirrors: the callbacks are memoized so the bootstrap effects do
 	// not re-run on every client change, which means they cannot close over
 	// `client` or the credentials.
@@ -166,8 +177,15 @@ export function useConnection({ nameKey }: UseConnectionOptions): Connection {
 	clientRef.current = client;
 	const credsRef = useRef<PeerCreds | null>(null);
 	const hostRef = useRef<{ wsUrl: string; token?: string } | null>(null);
+	const lastWorkingCredsRef = useRef<PeerCreds | null>(null);
+	const previousHostRef = useRef<PeerCreds | null>(null);
 	const generationRef = useRef(0);
 	const autoRestoreRef = useRef(true);
+
+	const updatePreviousHost = useCallback((next: PeerCreds | null): void => {
+		previousHostRef.current = next;
+		setPreviousHost(next);
+	}, []);
 
 	// ConnectScreen → session morph. Only when the connect screen is the visible
 	// scene (a server switch or rejoin happens inside the session view and must
@@ -182,14 +200,41 @@ export function useConnection({ nameKey }: UseConnectionOptions): Connection {
 	}, []);
 
 	const connect = useCallback(
-		(link: string, name: string): void => {
+		(link: string, name: string, options?: ConnectOptions): void => {
+			const forceReconnect = options?.forceReconnect === true;
+			const current = clientRef.current;
+			// Record the last working host before switching to a different link so a
+			// failed connection attempt can offer one-tap return.
+			const lastWorking = lastWorkingCredsRef.current;
+			if (lastWorking && lastWorking.link !== link) {
+				updatePreviousHost(lastWorking);
+			}
 			// Direct daemon host links route straight to the unified JSON-RPC HostClient.
 			const direct = parseDirectHostLink(link);
 			if (direct) {
+				if (
+					!forceReconnect &&
+					current instanceof HostClient &&
+					credsRef.current?.link === link &&
+					current.getSnapshot().phase !== "ended"
+				) {
+					return;
+				}
 				const generation = ++generationRef.current;
 				autoRestoreRef.current = true;
 				const next = new HostClient(direct.wsUrl, direct.token);
-				bindHostClientOnReady(next, generation, () => generationRef.current, link, name);
+				bindHostClientOnReady(
+					next,
+					generation,
+					() => generationRef.current,
+					link,
+					name,
+					async (savedLink, savedName) => {
+						lastWorkingCredsRef.current = { link: savedLink, name: savedName };
+						updatePreviousHost(null);
+						return rememberHost(savedLink, savedName);
+					},
+				);
 				next.connect();
 				try {
 					localStorage.setItem(nameKey, name);
@@ -207,9 +252,9 @@ export function useConnection({ nameKey }: UseConnectionOptions): Connection {
 				});
 				return;
 			}
-			// One connection per link — see the module comment.
-			const current = clientRef.current;
+			// One connection per link unless explicitly force-reconnecting (health recovery / rejoin).
 			if (
+				!forceReconnect &&
 				current instanceof PeerClient &&
 				credsRef.current?.link === link &&
 				current.getSnapshot().phase !== "ended"
@@ -235,6 +280,8 @@ export function useConnection({ nameKey }: UseConnectionOptions): Connection {
 			// must not overwrite the user's newer connection or URL.
 			next.onWelcome = (): void => {
 				if (generation !== generationRef.current) return;
+				lastWorkingCredsRef.current = { link, name };
+				updatePreviousHost(null);
 				void rememberHost(link, name, undefined, { preferredAddress: next.routeAddress ?? undefined });
 				try {
 					window.location.hash = link;
@@ -257,7 +304,7 @@ export function useConnection({ nameKey }: UseConnectionOptions): Connection {
 				return next;
 			});
 		},
-		[stageConnectMorph, nameKey],
+		[stageConnectMorph, nameKey, updatePreviousHost],
 	);
 
 	/** Host mode: the serving daemon's own session (compat shell). No collab
@@ -281,6 +328,13 @@ export function useConnection({ nameKey }: UseConnectionOptions): Connection {
 		[stageConnectMorph],
 	);
 
+	const returnToPreviousHost = useCallback((): void => {
+		const target = previousHostRef.current;
+		if (!target) return;
+		updatePreviousHost(null);
+		connect(target.link, target.name, { forceReconnect: true });
+	}, [connect, updatePreviousHost]);
+
 	const leave = useCallback((): void => {
 		++generationRef.current;
 		autoRestoreRef.current = false;
@@ -291,25 +345,32 @@ export function useConnection({ nameKey }: UseConnectionOptions): Connection {
 		});
 		hostRef.current = null;
 		credsRef.current = null;
+		lastWorkingCredsRef.current = null;
+		updatePreviousHost(null);
 		setConnectError(null);
 		history.replaceState(null, "", window.location.pathname + window.location.search);
-	}, []);
+	}, [updatePreviousHost]);
 
 	const rejoin = useCallback((): void => {
+		const creds = credsRef.current;
+		if (creds) {
+			connect(creds.link, creds.name, { forceReconnect: true });
+			return;
+		}
 		const host = hostRef.current;
 		if (host) {
 			connectHost(host.wsUrl, host.token);
-			return;
 		}
-		const creds = credsRef.current;
-		if (creds) connect(creds.link, creds.name);
 	}, [connect, connectHost]);
 
 	return {
 		client,
 		connectError,
+		previousHost,
+		returnHost: previousHost,
 		connect,
 		connectHost,
+		returnToPreviousHost,
 		leave,
 		rejoin,
 		refs: {

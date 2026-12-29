@@ -1,7 +1,8 @@
 import { setLocale } from "../i18n/index.js";
+import { REQUIRE_AUTH_PREF_KEY } from "./biometric-auth";
 import { isHarmonyShell } from "./capacitor";
 import { cssColorToHex } from "./color";
-import { readVersioned, readVersionedOneOf } from "./storage-keys";
+import { readVersioned, readVersionedOneOf, writeVersioned } from "./storage-keys";
 import {
 	ACCENT_KEY,
 	ACCENT_PRESETS,
@@ -18,18 +19,34 @@ import {
 const FONT_SCALE_KEY = "musepi-gui-font-scale";
 const MATERIAL_KEY = "musepi-tabbar-material";
 
-/** Preference keys the HarmonyOS shell owns. Kept in the shell's order
- *  (`common/prefs.ets`); a key the shell does not know is ignored on both sides. */
-type NativePrefKey = "theme" | "accent" | "fontScale" | "locale" | "tabBarMaterial";
+/** Preference keys the HarmonyOS shell owns. Kept in exact lockstep with
+ *  `PREF_KEYS` in `apps/harmony/entry/src/main/ets/common/prefs.ets`. */
+export const NATIVE_PREF_KEYS = [
+	"theme",
+	"accent",
+	"accentCustom",
+	"fontScale",
+	"fontFollowSystem",
+	"locale",
+	"tabBarMaterial",
+	"requireAuth",
+	"notifyOnFinish",
+	"notifyOnAsk",
+	"notifyDnd",
+	"voiceStyle",
+	"voiceLocale",
+	"voiceSpeed",
+	"voicePitch",
+	"voicePerson",
+	"searchAgentModel",
+] as const;
 
-function isPrefKey(value: string): value is NativePrefKey {
-	return (
-		value === "theme" ||
-		value === "accent" ||
-		value === "fontScale" ||
-		value === "locale" ||
-		value === "tabBarMaterial"
-	);
+export type NativePrefKey = (typeof NATIVE_PREF_KEYS)[number];
+
+const NATIVE_PREF_KEY_SET: ReadonlySet<string> = new Set(NATIVE_PREF_KEYS);
+
+export function isPrefKey(value: string): value is NativePrefKey {
+	return NATIVE_PREF_KEY_SET.has(value);
 }
 
 /**
@@ -39,10 +56,6 @@ function isPrefKey(value: string): value is NativePrefKey {
  * scale variable and the locale — so the shell writes through the same setters
  * the in-page controls use instead of setting attributes behind their backs.
  * That keeps one source of truth per preference: the store, with two writers.
- *
- * `accent === "custom"` cannot be handled here: the axis id says nothing about
- * the colour, and the colour is what the whole accent family derives from. The
- * shell therefore sends the hex through `applyNativeCustomAccent` instead.
  */
 export function applyNativePref(key: string, value: string): void {
 	if (!isPrefKey(key)) return;
@@ -51,8 +64,11 @@ export function applyNativePref(key: string, value: string): void {
 			setThemePreference(value as ThemePreference);
 			break;
 		case "accent":
-			if (value === "custom") return; // see above — needs a colour
+			if (value === "custom") return; // needs a colour via accentCustom
 			setAccentPreference(value as AccentPreference);
+			break;
+		case "accentCustom":
+			applyNativeCustomAccent(value);
 			break;
 		case "fontScale": {
 			if (value !== "13" && value !== "15" && value !== "17") return;
@@ -77,6 +93,27 @@ export function applyNativePref(key: string, value: string): void {
 				window.harmonyNative?.setTabBarMaterial?.(Number(value));
 			} catch {
 				// bridge absent
+			}
+			break;
+		}
+		case "requireAuth": {
+			writeVersioned(REQUIRE_AUTH_PREF_KEY, value === "1" || value === "true" ? "1" : "0");
+			break;
+		}
+		case "notifyOnFinish":
+		case "notifyOnAsk":
+		case "fontFollowSystem":
+		case "notifyDnd":
+		case "voiceStyle":
+		case "voiceLocale":
+		case "voiceSpeed":
+		case "voicePitch":
+		case "voicePerson":
+		case "searchAgentModel": {
+			try {
+				localStorage.setItem(`musepi-mobile-${key}`, value);
+			} catch {
+				// storage unavailable
 			}
 			break;
 		}
@@ -164,8 +201,7 @@ function pushPref(key: NativePrefKey, value: string): void {
 }
 
 /** Current values the page holds, in the shell's vocabulary. */
-function currentPrefs(): Record<NativePrefKey, string> {
-	const root = document.documentElement;
+function currentPrefs(): Partial<Record<NativePrefKey, string>> {
 	const theme = readVersionedOneOf(THEME_KEY, ["system", "light", "dark"] as const) ?? "system";
 	const accent =
 		readVersionedOneOf(ACCENT_KEY, ["theme", "brand", "mono", "ocean", "jade", "custom"] as const) ?? "theme";
@@ -203,7 +239,9 @@ export function syncNativePrefs(): void {
 		// hands over what it has been rendering. This is the one moment the page
 		// is allowed to tell the shell its scheme — afterwards the shell owns it.
 		const current = currentPrefs();
-		for (const value of Object.entries(current)) pushPref(value[0] as NativePrefKey, value[1]);
+		for (const [k, v] of Object.entries(current)) {
+			if (v !== undefined) pushPref(k as NativePrefKey, v);
+		}
 		// The shell has no record at all, so it also has no custom colour. Hand
 		// it the page's own, or the native swatch would paint the brand gold
 		// while the page renders the user's colour.

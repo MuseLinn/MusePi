@@ -77,6 +77,13 @@ export function usePredictiveBack(ref: RefObject<HTMLElement | null>): (event: B
 				return;
 			}
 
+			if (event.phase === "commit") {
+				stopSpring();
+				currentProgressRef.current = 0;
+				clearPredictiveBack(el);
+				return;
+			}
+
 			// Cancel: spring back from current progress to 0 using spatialRelease.
 			stopSpring();
 			const start = currentProgressRef.current;

@@ -246,18 +246,18 @@ describe("Android MobileCapabilitiesPanel write RPC error surfacing", () => {
 });
 
 describe("Android launcher shortcuts & deep-link contract", () => {
-	it("routes shortcuts.xml through musepi://shortcut?action=… declared in AndroidManifest.xml", () => {
+	it("registers dynamic shortcuts in MainActivity.java for musepi://shortcut?action=… declared in AndroidManifest.xml", () => {
 		const repoRoot = resolve(import.meta.dir, "../../..");
-		const shortcutsXml = readFileSync(
-			resolve(repoRoot, "apps/mobile/android/app/src/main/res/xml/shortcuts.xml"),
+		const mainActivity = readFileSync(
+			resolve(repoRoot, "apps/mobile/android/app/src/main/java/com/musepi/mobile/MainActivity.java"),
 			"utf8",
 		);
 		const manifestXml = readFileSync(
 			resolve(repoRoot, "apps/mobile/android/app/src/main/AndroidManifest.xml"),
 			"utf8",
 		);
-		expect(shortcutsXml).toContain('android:data="musepi://shortcut?action=new-session"');
-		expect(shortcutsXml).toContain('android:data="musepi://shortcut?action=scan-connect"');
+		expect(mainActivity).toContain("musepi://shortcut?action=new-session");
+		expect(mainActivity).toContain("musepi://shortcut?action=scan-connect");
 		expect(manifestXml).toContain('android:host="shortcut"');
 		expect(manifestXml).toContain('android:host="new"');
 		expect(manifestXml).toContain('android:host="sessions"');

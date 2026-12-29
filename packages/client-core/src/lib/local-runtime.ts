@@ -8,6 +8,7 @@
  */
 
 import { isHarmonyShell, isMobileShell, isNativeShell } from "./capacitor";
+import { getLocalRuntimePlugin } from "./capacitor-plugins";
 import {
 	DEFAULT_MIRROR_PROBE_TIMEOUT_MS,
 	DEFAULT_RUNTIME_MANIFEST,
@@ -634,29 +635,20 @@ const WEB_RUNTIME_INSTALL_KEY: VersionedKey = {
 
 let activeWebDownloadController: AbortController | null = null;
 
-/** Detect Android Capacitor `LocalRuntime` native plugin (direct proxy or `nativePromise`). */
+/** Detect Android Capacitor `LocalRuntime` native plugin (registered proxy or `nativePromise`). */
 export function getNativeLocalRuntimePlugin(): NativeLocalRuntimePlugin | null {
 	if (typeof window === "undefined") return null;
-	const cap = window.Capacitor as
-		| {
-				isNativePlatform?: () => boolean;
-				Plugins?: Record<string, unknown>;
-				nativePromise?: <O, R>(pluginName: string, methodName: string, options?: O) => Promise<R>;
-				addListener?: (
-					pluginName: string,
-					eventName: string,
-					cb: (event: never) => void,
-				) => Promise<NativePluginListenerHandle> | NativePluginListenerHandle;
-		  }
-		| undefined;
-	if (!cap) return null;
-
-	const registered = cap.Plugins?.LocalRuntime as NativeLocalRuntimePlugin | undefined;
+	const registered = getLocalRuntimePlugin() as NativeLocalRuntimePlugin | null;
 	if (registered && typeof registered.getEnvironment === "function") {
 		return registered;
 	}
 
-	if (!isNativeShell() || typeof cap.nativePromise !== "function") return null;
+	const cap = window.Capacitor as
+		| {
+				nativePromise?: <O, R>(pluginName: string, methodName: string, options?: O) => Promise<R>;
+		  }
+		| undefined;
+	if (!isNativeShell() || typeof cap?.nativePromise !== "function") return null;
 	const nativePromise = cap.nativePromise;
 	return {
 		getEnvironment: () => nativePromise("LocalRuntime", "getEnvironment", {}),
@@ -668,11 +660,9 @@ export function getNativeLocalRuntimePlugin(): NativeLocalRuntimePlugin | null {
 		stopRuntime: () => nativePromise("LocalRuntime", "stopRuntime", {}),
 		getRuntimeLogs: options => nativePromise("LocalRuntime", "getRuntimeLogs", options ?? {}),
 		execCommand: options => nativePromise("LocalRuntime", "execCommand", options),
-		addListener:
-			typeof cap.addListener === "function"
-				? (((eventName: string, cb: (event: never) => void) =>
-						cap.addListener!("LocalRuntime", eventName, cb)) as NativeLocalRuntimePlugin["addListener"])
-				: undefined,
+		// Events require the registered Capacitor plugin proxy from `capacitor-plugins.ts`;
+		// bare `Capacitor.addListener("LocalRuntime", ...)` is not a valid Capacitor 8 API.
+		addListener: undefined,
 	};
 }
 

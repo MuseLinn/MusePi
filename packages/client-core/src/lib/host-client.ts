@@ -28,9 +28,16 @@ import { dismissActionToastSource, pushActionToast } from "./action-toast.js";
 import type {
 	ActiveTool,
 	ApprovalRequest,
+	ApprovalResponseOptions,
 	ConnectionPhase,
+	ExtendedApprovalRequest,
 	HostModelOption,
+	InteractiveRequest,
+	MemoryActivityNotice,
+	OlderHistoryPage,
 	PeerSnapshot,
+	PendingAskRequest,
+	PendingHandoff,
 	SessionClient,
 	TranscriptResult,
 } from "./client.js";
@@ -42,8 +49,157 @@ interface PendingRpc {
 	timeout: ReturnType<typeof setTimeout>;
 }
 
+export interface HostClientOptions {
+	/** Optional alternate WebSocket endpoints walked on reconnect. */
+	wsUrls?: readonly string[];
+	/** Upper bound for exponential reconnect backoff in milliseconds. */
+	maxReconnectDelayMs?: number;
+}
+
 /** How long to wait for a JSON-RPC response before timing out. */
 const RPC_TIMEOUT_MS = 15_000;
+const BASE_RECONNECT_DELAY_MS = 1_000;
+const DEFAULT_MAX_RECONNECT_DELAY_MS = 30_000;
+
+const WORKSPACE_REFRESH_METHODS: ReadonlySet<string> = new Set([
+	"session.create",
+	"session.delete",
+	"session.rename",
+	"session.abort",
+	"session.fork",
+	"session.forkAt",
+	"bot.upsert",
+	"bot.open",
+	"bot.delete",
+	"group.upsert",
+	"group.open",
+	"group.delete",
+]);
+
+const INTERACTIVE_REQUEST_KINDS: ReadonlySet<string> = new Set([
+	"computer-handoff-request",
+	"browser-handoff",
+	"secret-request",
+	"secret-proxy-approval",
+	"credential-use-request",
+	"code-request",
+	"mail-connect-request",
+	"mail-send-request",
+	"mcp-auth-request",
+	"connector-request",
+]);
+
+const INTERACTIVE_REQUEST_END_TO_START: Readonly<Record<string, InteractiveRequest["kind"]>> = {
+	"computer-handoff-request-end": "computer-handoff-request",
+	"browser-handoff-end": "browser-handoff",
+	"secret-request-end": "secret-request",
+	"secret-proxy-approval-end": "secret-proxy-approval",
+	"credential-use-request-end": "credential-use-request",
+	"code-request-end": "code-request",
+	"mail-connect-request-end": "mail-connect-request",
+	"mail-send-request-end": "mail-send-request",
+	"mcp-auth-request-end": "mcp-auth-request",
+	"connector-request-end": "connector-request",
+};
+
+const SESSION_SCOPED_STREAM_KINDS: ReadonlySet<string> = new Set([
+	"entry",
+	"state",
+	"agent-progress",
+	"agent-lifecycle",
+	"approval-request",
+	"approval-request-end",
+	"ask-request",
+	"ask-request-end",
+	"projection",
+	"memory-activity",
+	"title",
+	"pause-state",
+	"stream-end",
+	...INTERACTIVE_REQUEST_KINDS,
+	...Object.keys(INTERACTIVE_REQUEST_END_TO_START),
+]);
+
+function buildAuthenticatedWsUrl(baseUrl: string, token?: string): string {
+	if (!token) return baseUrl;
+	try {
+		const parsed = new URL(baseUrl);
+		parsed.searchParams.set("token", token);
+		return parsed.toString();
+	} catch {
+		const sep = baseUrl.includes("?") ? "&" : "?";
+		return `${baseUrl}${sep}token=${encodeURIComponent(token)}`;
+	}
+}
+
+function parseApprovalRequest(payload: Record<string, unknown>): ExtendedApprovalRequest | null {
+	if (typeof payload.requestId !== "string") return null;
+	const offer = asRecord(payload.alwaysAllow);
+	const alwaysAllow =
+		offer &&
+		Array.isArray(offer.dirs) &&
+		offer.dirs.length > 0 &&
+		offer.dirs.every((dir): dir is string => typeof dir === "string")
+			? {
+					dirs: [...offer.dirs],
+					scope: offer.scope === "group" ? ("group" as const) : ("bot" as const),
+					...(typeof offer.roomId === "string" ? { roomId: offer.roomId } : {}),
+				}
+			: undefined;
+	const rawReview = asRecord(payload.review);
+	const review =
+		rawReview &&
+		(rawReview.decision === "manual" || rawReview.decision === "reject") &&
+		typeof rawReview.reasonCode === "string" &&
+		typeof rawReview.reason === "string"
+			? {
+					decision: rawReview.decision as "manual" | "reject",
+					reasonCode: rawReview.reasonCode,
+					reason: rawReview.reason,
+					...(rawReview.riskLevel === "low" ||
+					rawReview.riskLevel === "medium" ||
+					rawReview.riskLevel === "high" ||
+					rawReview.riskLevel === "critical" ||
+					rawReview.riskLevel === null
+						? { riskLevel: rawReview.riskLevel as "low" | "medium" | "high" | "critical" | null }
+						: {}),
+					...(typeof rawReview.model === "string" ? { model: rawReview.model } : {}),
+				}
+			: undefined;
+	const origin =
+		payload.origin === "interactive" ||
+		payload.origin === "routine" ||
+		payload.origin === "webhook" ||
+		payload.origin === "delegation" ||
+		payload.origin === "channel"
+			? payload.origin
+			: undefined;
+	const expiresAt =
+		typeof payload.expiresAt === "number" && Number.isFinite(payload.expiresAt) ? payload.expiresAt : undefined;
+	const onceOnly = payload.onceOnly === true ? true : undefined;
+	return {
+		requestId: payload.requestId,
+		tool: typeof payload.tool === "string" ? payload.tool : "tool",
+		args: payload.args ?? null,
+		prompt: typeof payload.prompt === "string" ? payload.prompt : null,
+		...(alwaysAllow ? { alwaysAllow } : {}),
+		...(review ? { review } : {}),
+		...(origin ? { origin } : {}),
+		...(expiresAt !== undefined ? { expiresAt } : {}),
+		...(onceOnly ? { onceOnly } : {}),
+	};
+}
+
+function parseHandoffPayload(kind: "computer" | "browser", payload: Record<string, unknown>): PendingHandoff | null {
+	if (typeof payload.requestId !== "string") return null;
+	return {
+		requestId: payload.requestId,
+		kind,
+		reason: typeof payload.reason === "string" ? payload.reason : "",
+		...(typeof payload.origin === "string" ? { origin: payload.origin } : {}),
+		...(typeof payload.botId === "string" ? { botId: payload.botId } : {}),
+	};
+}
 
 /** Daemon update-admission refusal prefix (`daemon/update-admission.ts`):
  *  the daemon is inside an OTA restart handoff and refused the prompt means
@@ -69,13 +225,22 @@ function asRecord(value: unknown): Record<string, unknown> | null {
  */
 export class HostClient implements SessionClient {
 	readonly #wsUrl: string;
+	readonly #wsUrls: string[];
 	readonly #token: string | undefined;
+	readonly #maxReconnectDelayMs: number;
 	#ws: WebSocket | null = null;
+	#candidateIndex = 0;
+	#reconnectAttempt = 0;
+	#reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+	#closedByUser = false;
+	#everConnected = false;
+	#onlineListenerAttached = false;
 	#rpcSeq = 0;
 	#pending = new Map<number, PendingRpc>();
 	#listeners = new Set<() => void>();
 	/** Daemon global-event subscribers (`events.subscribe`). Registered
-	 *  lazily so a shell that never opens the voice panel costs nothing. */
+	 *  once per connection so `bots.changed` / `session.reactions.changed` /
+	 *  `stt.download*` arrive cleanly. */
 	#daemonListeners = new Set<(payload: Record<string, unknown>) => void>();
 	#daemonSubscribed = false;
 
@@ -94,9 +259,17 @@ export class HostClient implements SessionClient {
 	#working = false;
 	/** auto_compaction in flight — see PeerSnapshot.compacting (design doc §B). */
 	#compacting = false;
+	#paused = false;
 	#roundDurations = new Map<number, number>();
+	#projections = new Map<string, unknown>();
+	#memoryActivity: MemoryActivityNotice | null = null;
+	#memoryActivitySeq = 0;
 	#uiRequest: CollabUiRequest | null = null;
-	#approvalRequest: ApprovalRequest | null = null;
+	#uiRequestQueue: CollabUiRequest[] = [];
+	#pendingAsks: PendingAskRequest[] = [];
+	#approvals: ExtendedApprovalRequest[] = [];
+	#pendingHandoffs: PendingHandoff[] = [];
+	#interactiveRequests: InteractiveRequest[] = [];
 	/** Daemon `askRequestId` (string) keyed by the CollabUiRequest `reqId` the
 	 *  composer answers with — the two id spaces differ. */
 	#askReqIds = new Map<number, string>();
@@ -107,28 +280,93 @@ export class HostClient implements SessionClient {
 	#endedReason: string | null = null;
 	/** Models the daemon offered; filled once after the connection opens. */
 	#hostModels: readonly HostModelOption[] = [];
+	/** Cached snapshot reference updated strictly on state mutation. */
+	#snapshot: PeerSnapshot;
 
-	constructor(wsUrl: string, token?: string) {
+	readonly #onOnline = (): void => {
+		if (this.#closedByUser || this.#ws) return;
+		this.#clearReconnectTimer();
+		this.#reconnectAttempt = 0;
+		this.#openSocket();
+	};
+
+	constructor(wsUrl: string, token?: string, options?: HostClientOptions) {
 		this.#wsUrl = wsUrl;
+		const extras = (options?.wsUrls ?? []).filter(url => typeof url === "string" && url.trim() !== "");
+		this.#wsUrls = [wsUrl, ...extras.filter(url => url !== wsUrl)];
 		this.#token = token;
+		this.#maxReconnectDelayMs = options?.maxReconnectDelayMs ?? DEFAULT_MAX_RECONNECT_DELAY_MS;
+		this.#snapshot = this.#buildSnapshot();
 	}
 
 	connect(): void {
 		if (this.#ws) return;
-		const wsUrl = this.#token ? `${this.#wsUrl}?token=${encodeURIComponent(this.#token)}` : this.#wsUrl;
+		this.#closedByUser = false;
+		this.#attachOnlineListener();
+		this.#openSocket();
+	}
+
+	#openSocket(): void {
+		if (this.#ws || this.#closedByUser) return;
+		const target = this.#wsUrls[this.#candidateIndex % this.#wsUrls.length] ?? this.#wsUrl;
+		const wsUrl = buildAuthenticatedWsUrl(target, this.#token);
 		const ws = new WebSocket(wsUrl);
-		ws.onopen = () => this.#onOpen();
-		ws.onmessage = (ev: MessageEvent) => this.#onMessage(ev.data);
-		ws.onclose = (ev: CloseEvent) => this.#onClose(ev.reason || "connection closed");
+		ws.onopen = () => {
+			if (this.#ws !== ws) return;
+			this.#onOpen();
+		};
+		ws.onmessage = (ev: MessageEvent) => {
+			if (this.#ws !== ws) return;
+			this.#onMessage(ev.data);
+		};
+		ws.onclose = (ev: CloseEvent) => {
+			if (this.#ws !== ws) return;
+			this.#onClose(ev.reason || "connection closed");
+		};
 		ws.onerror = () => {
 			/* onclose fires after error */
 		};
 		this.#ws = ws;
 	}
 
+	#attachOnlineListener(): void {
+		if (
+			this.#onlineListenerAttached ||
+			typeof window === "undefined" ||
+			typeof window.addEventListener !== "function"
+		) {
+			return;
+		}
+		window.addEventListener("online", this.#onOnline);
+		this.#onlineListenerAttached = true;
+	}
+
+	#detachOnlineListener(): void {
+		if (
+			!this.#onlineListenerAttached ||
+			typeof window === "undefined" ||
+			typeof window.removeEventListener !== "function"
+		) {
+			return;
+		}
+		window.removeEventListener("online", this.#onOnline);
+		this.#onlineListenerAttached = false;
+	}
+
+	#clearReconnectTimer(): void {
+		if (this.#reconnectTimer !== null) {
+			clearTimeout(this.#reconnectTimer);
+			this.#reconnectTimer = null;
+		}
+	}
+
 	close(): void {
-		this.#ws?.close();
+		this.#closedByUser = true;
+		this.#clearReconnectTimer();
+		this.#detachOnlineListener();
+		const ws = this.#ws;
 		this.#ws = null;
+		ws?.close();
 		this.#phase = "ended";
 		this.#endedReason = "closed";
 		this.#clearPending(new Error("closed"));
@@ -140,7 +378,12 @@ export class HostClient implements SessionClient {
 		return () => this.#listeners.delete(listener);
 	}
 
+	/** Cached stable reference; replaced strictly inside `#notify()`. */
 	getSnapshot(): PeerSnapshot {
+		return this.#snapshot;
+	}
+
+	#buildSnapshot(): PeerSnapshot {
 		return {
 			phase: this.#phase,
 			endedReason: this.#endedReason,
@@ -161,12 +404,36 @@ export class HostClient implements SessionClient {
 			focusedSessionId: this.#sessionId,
 			uiRequest: this.#uiRequest,
 			uiRequestPending: false,
-			approvalRequest: this.#approvalRequest,
+			approvalRequest: this.#approvals[0] ?? null,
+			hostModels: this.#hostModels,
+			approvals: this.#approvals,
+			pendingAsks: this.#pendingAsks,
+			pendingHandoffs: this.#pendingHandoffs,
+			interactiveRequests: this.#interactiveRequests,
+			projections: this.#projections,
+			memoryActivity: this.#memoryActivity,
+			paused: this.#paused,
 		};
 	}
 
 	async sendPrompt(text: string, images?: ImageContent[]): Promise<void> {
-		if (!this.#sessionId) return;
+		if (!this.#sessionId) {
+			const created = (await this.#rpc("session.create", {}, { timeoutMs: 45_000 })) as {
+				id?: string;
+				sessionId?: string;
+			};
+			const createdId = created?.id ?? created?.sessionId ?? "";
+			if (!createdId) throw new Error("session.create returned no session id");
+			this.#sessionId = createdId;
+			this.#notify();
+			await this.#subscribeSession(createdId);
+			void this.#refreshWorkspace().catch(() => {});
+		}
+		const owner = this.#header?.owner ?? this.#workspace?.find(s => s.id === this.#sessionId)?.owner;
+		if (owner?.kind === "group") {
+			await this.#rpc("group.send", { id: owner.id, text }, { timeoutMs: 60_000 });
+			return;
+		}
 		const trimmed = text.trim();
 		if (trimmed.startsWith("!") && trimmed.length > 1 && (!images || images.length === 0)) {
 			await this.#rpc(
@@ -276,27 +543,24 @@ export class HostClient implements SessionClient {
 		}
 		if (sessionId === null) {
 			this.#sessionId = null;
-			this.#header = null;
-			this.#entries = [];
-			this.#state = null;
-			this.#agents = [];
-			this.#progress = new Map();
-			this.#lifecycle = new Map();
-			this.#stream = null;
-			this.#streamDone = false;
-			this.#activeTools = new Map();
-			this.#working = false;
-			this.#compacting = false;
-			this.#roundDurations = new Map();
-			this.#uiRequest = null;
-			this.#approvalRequest = null;
+			this.#resetSessionState();
 			this.#phase = "workspace";
 			this.#notify();
-			void this.#refreshWorkspace();
+			void this.#refreshWorkspace().catch(() => {});
 			return;
 		}
 		if (previous === sessionId && this.#phase === "live") return;
 		this.#sessionId = sessionId;
+		this.#resetSessionState();
+		this.#notify();
+		void this.#subscribeSession(sessionId).catch(err => {
+			this.#phase = "ended";
+			this.#endedReason = err instanceof Error ? err.message : String(err);
+			this.#notify();
+		});
+	}
+
+	#resetSessionState(): void {
 		this.#header = null;
 		this.#entries = [];
 		this.#state = null;
@@ -308,15 +572,17 @@ export class HostClient implements SessionClient {
 		this.#activeTools = new Map();
 		this.#working = false;
 		this.#compacting = false;
+		this.#paused = false;
 		this.#roundDurations = new Map();
+		this.#projections = new Map();
+		this.#memoryActivity = null;
 		this.#uiRequest = null;
-		this.#approvalRequest = null;
-		this.#notify();
-		void this.#subscribeSession(sessionId).catch(err => {
-			this.#phase = "ended";
-			this.#endedReason = err instanceof Error ? err.message : String(err);
-			this.#notify();
-		});
+		this.#uiRequestQueue = [];
+		this.#pendingAsks = [];
+		this.#askReqIds.clear();
+		this.#approvals = [];
+		this.#pendingHandoffs = [];
+		this.#interactiveRequests = [];
 	}
 
 	sendUiResponse(reqId: number, value?: string): void {
@@ -326,15 +592,92 @@ export class HostClient implements SessionClient {
 			sessionId: this.#sessionId,
 			requestId,
 			answer: value ?? null,
-		});
+		}).catch(() => {});
 	}
 
-	respondApproval(requestId: string, approve: boolean): void {
+	respondApproval(requestId: string, approve: boolean, options?: ApprovalResponseOptions): void {
 		if (!this.#sessionId) return;
-		void this.rpc(approve ? "tool.approve" : "tool.deny", {
+		const note = options?.note?.trim() ? options.note.trim() : undefined;
+		if (!approve) {
+			void this.rpc("tool.deny", {
+				sessionId: this.#sessionId,
+				requestId,
+				...(note ? { note } : {}),
+			}).catch(() => {});
+			return;
+		}
+		if (options?.scope === "always") {
+			void this.rpc("tool.alwaysAllow", {
+				sessionId: this.#sessionId,
+				requestId,
+			}).catch(() => {});
+			return;
+		}
+		if (options?.scope === "session") {
+			void this.rpc("tool.allowForSession", {
+				sessionId: this.#sessionId,
+				requestId,
+				...(note ? { note } : {}),
+			}).catch(() => {});
+			return;
+		}
+		void this.rpc("tool.approve", {
 			sessionId: this.#sessionId,
 			requestId,
-		});
+			...(note ? { note } : {}),
+		}).catch(() => {});
+	}
+
+	async restoreEntryPayload(entryId: string): Promise<SessionEntry | null> {
+		if (!this.#sessionId) return null;
+		const res = (await this.rpc("session.entryPayload", {
+			sessionId: this.#sessionId,
+			entryId,
+		})) as { entry?: SessionEntry | null };
+		const entry = res?.entry ?? null;
+		if (entry) {
+			let replaced = false;
+			const next = this.#entries.map(item => {
+				if (item.id === entry.id) {
+					replaced = true;
+					return entry;
+				}
+				return item;
+			});
+			if (replaced) {
+				this.#entries = next;
+				this.#notify();
+			}
+		}
+		return entry;
+	}
+
+	async loadOlderHistory(beforeId?: string, maxMessages = 200): Promise<OlderHistoryPage> {
+		if (!this.#sessionId) {
+			return { entries: [], hasMore: false, remaining: 0, nextBeforeId: null, stale: true };
+		}
+		const anchor = beforeId ?? this.#entries[0]?.id;
+		const res = (await this.rpc("session.history", {
+			sessionId: this.#sessionId,
+			...(anchor ? { beforeId: anchor } : {}),
+			maxMessages,
+		})) as Partial<OlderHistoryPage>;
+		const page: OlderHistoryPage = {
+			entries: Array.isArray(res?.entries) ? res.entries : [],
+			hasMore: res?.hasMore === true,
+			remaining: typeof res?.remaining === "number" ? res.remaining : 0,
+			nextBeforeId: typeof res?.nextBeforeId === "string" ? res.nextBeforeId : null,
+			stale: res?.stale === true,
+		};
+		if (!page.stale && page.entries.length > 0) {
+			const seen = new Set(this.#entries.map(entry => entry.id));
+			const fresh = page.entries.filter(entry => !seen.has(entry.id));
+			if (fresh.length > 0) {
+				this.#entries = [...fresh, ...this.#entries];
+				this.#notify();
+			}
+		}
+		return page;
 	}
 
 	sendAgentCmd(cmd: "chat" | "kill" | "revive", agentId: string, text?: string): void {
@@ -364,34 +707,30 @@ export class HostClient implements SessionClient {
 
 	rpc<T>(method: string, params?: unknown, opts?: { timeoutMs?: number }): Promise<T> {
 		const promise = this.#rpc(method, params, opts) as Promise<T>;
-		if (
-			method === "session.create" ||
-			method === "session.delete" ||
-			method === "session.rename" ||
-			method === "session.abort"
-		) {
+		if (WORKSPACE_REFRESH_METHODS.has(method)) {
 			return promise.then(result => {
-				void this.#refreshWorkspace();
+				void this.#refreshWorkspace().catch(() => {});
 				return result;
 			});
 		}
 		return promise;
 	}
 
+	#ensureDaemonSubscribed(): void {
+		if (this.#daemonSubscribed) return;
+		this.#daemonSubscribed = true;
+		// Fire-and-forget: an older daemon without events.subscribe just
+		// leaves us event-less, and consumers fall back to polling.
+		void this.#rpc("events.subscribe", {}).catch(() => {});
+	}
+
 	/**
-	 * Daemon global stream (`events.subscribe`): extensions.changed plus
-	 * `stt.download*` — the only channel that reports speech-model download
-	 * progress and failures. The first subscriber triggers the subscribe RPC;
-	 * later ones reuse it, so an N-panel shell opens exactly one.
+	 * Daemon global stream (`events.subscribe`): extensions.changed,
+	 * bots.changed, session.reactions.changed, and `stt.download*`.
 	 */
 	onDaemonEvent(listener: (payload: Record<string, unknown>) => void): () => void {
 		this.#daemonListeners.add(listener);
-		if (!this.#daemonSubscribed) {
-			this.#daemonSubscribed = true;
-			// Fire-and-forget: an older daemon without events.subscribe just
-			// leaves us event-less, and consumers fall back to polling.
-			void this.#rpc("events.subscribe", {}).catch(() => {});
-		}
+		this.#ensureDaemonSubscribed();
 		return () => {
 			this.#daemonListeners.delete(listener);
 		};
@@ -410,10 +749,13 @@ export class HostClient implements SessionClient {
 	}
 
 	get approvalRequest(): ApprovalRequest | null {
-		return this.#approvalRequest;
+		return this.#approvals[0] ?? null;
 	}
 
 	#onOpen(): void {
+		this.#reconnectAttempt = 0;
+		this.#clearReconnectTimer();
+		this.#daemonSubscribed = false;
 		void this.#bootstrap();
 	}
 
@@ -449,21 +791,13 @@ export class HostClient implements SessionClient {
 	}
 
 	#applyWorkspaceRows(rows: unknown): WorkspaceSessionInfo[] {
-		const list = Array.isArray(rows)
-			? (rows as Array<{
-					id: string;
-					title?: string | null;
-					cwd?: string | null;
-					messageCount?: number;
-					working?: boolean;
-					paused?: boolean;
-					live?: boolean;
-					updatedAt?: number | string;
-					timestamp?: number | string;
-					agentRole?: { id?: string; name?: string; ownerId?: string; dm?: boolean };
-				}>)
-			: [];
-		const mapped: WorkspaceSessionInfo[] = list.map(row => {
+		const list = Array.isArray(rows) ? rows : [];
+		const mapped: WorkspaceSessionInfo[] = [];
+		for (const item of list) {
+			const row = asRecord(item);
+			if (!row) continue;
+			const id = typeof row.id === "string" ? row.id : typeof row.sessionId === "string" ? row.sessionId : "";
+			if (!id) continue;
 			const rawTs = row.updatedAt ?? row.timestamp;
 			const updatedAt =
 				typeof rawTs === "number"
@@ -471,11 +805,24 @@ export class HostClient implements SessionClient {
 					: typeof rawTs === "string"
 						? Date.parse(rawTs) || Date.now()
 						: Date.now();
-			const roleId = row.agentRole?.id;
+			const agentRole = asRecord(row.agentRole);
+			const roleId = agentRole?.id;
+			const rawOwner = asRecord(row.owner);
 			const owner: { kind: "bot" | "group"; id: string } | undefined =
-				roleId === "bot" || roleId === "group" ? { kind: roleId, id: row.agentRole?.ownerId ?? row.id } : undefined;
-			return {
-				id: row.id,
+				rawOwner && (rawOwner.kind === "bot" || rawOwner.kind === "group") && typeof rawOwner.id === "string"
+					? { kind: rawOwner.kind, id: rawOwner.id }
+					: roleId === "bot" || roleId === "group"
+						? { kind: roleId, id: typeof agentRole?.ownerId === "string" ? agentRole.ownerId : id }
+						: undefined;
+			const ownerName =
+				typeof row.ownerName === "string"
+					? row.ownerName
+					: typeof agentRole?.name === "string"
+						? agentRole.name
+						: undefined;
+			const dm = row.dm === true || agentRole?.dm === true;
+			const extended: WorkspaceSessionInfo & Record<string, unknown> = {
+				id,
 				title: typeof row.title === "string" ? row.title : null,
 				cwd: typeof row.cwd === "string" ? row.cwd : null,
 				messageCount: typeof row.messageCount === "number" ? row.messageCount : 0,
@@ -483,11 +830,23 @@ export class HostClient implements SessionClient {
 				paused: row.paused === true,
 				live: row.live === true,
 				updatedAt,
+				...(typeof row.kind === "string" ? { kind: row.kind as WorkspaceSessionInfo["kind"] } : {}),
 				...(owner ? { owner } : {}),
-				...(typeof row.agentRole?.name === "string" ? { ownerName: row.agentRole.name } : {}),
-				...(row.agentRole?.dm === true ? { dm: true } : {}),
+				...(ownerName ? { ownerName } : {}),
+				...(dm ? { dm: true } : {}),
+				...(row.readOnly === true ? { readOnly: true } : {}),
+				...(typeof row.parentId === "string" || row.parentId === null ? { parentId: row.parentId } : {}),
+				...(row.subagent === true ? { subagent: true } : {}),
+				...(row.advisor === true ? { advisor: true } : {}),
+				...(typeof row.agentCount === "number" ? { agentCount: row.agentCount } : {}),
+				...(asRecord(row.presence) ? { presence: row.presence } : {}),
+				...(asRecord(row.read) ? { read: row.read } : {}),
+				...(typeof row.engine === "string" ? { engine: row.engine } : {}),
+				...(typeof row.status === "string" ? { status: row.status } : {}),
+				...(typeof row.model === "string" ? { model: row.model } : {}),
 			};
-		});
+			mapped.push(extended);
+		}
 		this.#workspace = mapped;
 		this.#notify();
 		return mapped;
@@ -515,10 +874,16 @@ export class HostClient implements SessionClient {
 					toolName: string;
 					args?: unknown;
 					intent?: string;
-					/** Opaque tool partial result (objects included). */
 					partialResult?: unknown;
 				}>;
 				agentsProgress?: Array<{ id: string; progress: SubagentProgressPayload }>;
+				pendingApprovals?: unknown[];
+				pendingAsks?: unknown[];
+				pendingHandoffs?: unknown[];
+				compacting?: boolean;
+				paused?: boolean;
+				roundDurations?: Record<string, number> | Array<[number, number]>;
+				projections?: { values?: Record<string, unknown> };
 			};
 		};
 		// Guard against switching sessions while subscribe was in flight.
@@ -529,6 +894,9 @@ export class HostClient implements SessionClient {
 		this.#state = initial.state;
 		this.#agents = initial.agents;
 		this.#working = initial.state?.isStreaming === true;
+		this.#compacting = initial.compacting === true;
+		this.#paused = initial.paused === true;
+		this.#activeTools = new Map();
 		for (const tool of initial.activeTools ?? []) {
 			this.#activeTools.set(tool.toolCallId, {
 				toolCallId: tool.toolCallId,
@@ -539,8 +907,51 @@ export class HostClient implements SessionClient {
 				startedAt: Date.now(),
 			});
 		}
+		this.#progress = new Map();
 		for (const ap of initial.agentsProgress ?? []) {
 			this.#progress.set(ap.id, ap.progress);
+		}
+		const nextDurations = new Map<number, number>();
+		if (Array.isArray(initial.roundDurations)) {
+			for (const entry of initial.roundDurations) {
+				if (Array.isArray(entry) && typeof entry[0] === "number" && typeof entry[1] === "number") {
+					nextDurations.set(entry[0], entry[1]);
+				}
+			}
+		} else if (asRecord(initial.roundDurations)) {
+			for (const [key, val] of Object.entries(initial.roundDurations!)) {
+				const ts = Number(key);
+				if (Number.isFinite(ts) && typeof val === "number") nextDurations.set(ts, val);
+			}
+		}
+		this.#roundDurations = nextDurations;
+		const nextProjections = new Map<string, unknown>();
+		const projValues = asRecord(initial.projections?.values);
+		if (projValues) {
+			for (const [key, value] of Object.entries(projValues)) nextProjections.set(key, value);
+		}
+		this.#projections = nextProjections;
+		this.#approvals = [];
+		for (const rawApproval of initial.pendingApprovals ?? []) {
+			const record = asRecord(rawApproval);
+			const parsed = record ? parseApprovalRequest(record) : null;
+			if (parsed) this.#upsertApproval(parsed);
+		}
+		this.#uiRequest = null;
+		this.#uiRequestQueue = [];
+		this.#pendingAsks = [];
+		this.#askReqIds.clear();
+		for (const rawAsk of initial.pendingAsks ?? []) {
+			const record = asRecord(rawAsk);
+			if (record) this.#enqueueAskRequest(record);
+		}
+		this.#pendingHandoffs = [];
+		for (const rawHandoff of initial.pendingHandoffs ?? []) {
+			const record = asRecord(rawHandoff);
+			if (!record) continue;
+			const kind = record.kind === "browser" ? "browser" : "computer";
+			const parsed = parseHandoffPayload(kind, record);
+			if (parsed) this.#pendingHandoffs.push(parsed);
 		}
 		this.#phase = "live";
 		this.#notify();
@@ -548,10 +959,14 @@ export class HostClient implements SessionClient {
 
 	async #bootstrap(): Promise<void> {
 		try {
-			// 1. Load workspace sessions and pick the most recent.
+			this.#ensureDaemonSubscribed();
+			// 1. Load workspace sessions and pick the most recent (or keep active on reconnect).
 			// Call #rpc directly so #subscribeSession fires in the same microtask tick.
 			const sessions = this.#applyWorkspaceRows(await this.#rpc("session.list", {}));
-			let sessionId = sessions[0]?.id;
+			let sessionId =
+				this.#everConnected && this.#sessionId && sessions.some(s => s.id === this.#sessionId)
+					? this.#sessionId
+					: sessions[0]?.id;
 			if (!sessionId) {
 				// No sessions yet — create one (cwd defaults daemon-side).
 				const created = (await this.#rpc("session.create", {}, { timeoutMs: 45_000 })) as {
@@ -560,14 +975,21 @@ export class HostClient implements SessionClient {
 				};
 				sessionId = created.id ?? created.sessionId ?? "";
 				if (!sessionId) throw new Error("session.create returned no session id");
-				void this.#refreshWorkspace();
+				void this.#refreshWorkspace().catch(() => {});
 			}
+			this.#everConnected = true;
 
 			// 2. The model catalogue, read alongside the subscription so the sheet
 			// has something to offer the first time it opens.
 			void this.#loadHostModels();
 			await this.#subscribeSession(sessionId);
 		} catch (err) {
+			if (!this.#closedByUser && this.#everConnected) {
+				this.#phase = "reconnecting";
+				this.#endedReason = err instanceof Error ? err.message : String(err);
+				this.#notify();
+				return;
+			}
 			this.#phase = "ended";
 			this.#endedReason = err instanceof Error ? err.message : String(err);
 			this.#notify();
@@ -603,166 +1025,298 @@ export class HostClient implements SessionClient {
 			return;
 		}
 
-		// Subscription event (bare { kind, seq, payload }).
+		// Subscription event (bare { kind, seq, sessionId?, payload }).
 		if (!("kind" in record)) return;
 		const kind = record.kind;
 		const payload = record.payload;
 		if (typeof kind !== "string") return;
-		this.#handleStreamEvent(kind, payload);
+		const envelopeSessionId = typeof record.sessionId === "string" ? record.sessionId : undefined;
+		this.#handleStreamEvent(kind, payload, envelopeSessionId);
 	}
 
-	#handleStreamEvent(kind: string, payload: unknown): void {
+	#upsertApproval(approval: ExtendedApprovalRequest): void {
+		const index = this.#approvals.findIndex(item => item.requestId === approval.requestId);
+		if (index >= 0) {
+			const next = [...this.#approvals];
+			next[index] = approval;
+			this.#approvals = next;
+		} else {
+			this.#approvals = [...this.#approvals, approval];
+		}
+	}
+
+	#enqueueAskRequest(record: Record<string, unknown>): void {
+		if (typeof record.requestId !== "string") return;
+		const requestId = record.requestId;
+		const title = typeof record.title === "string" ? record.title : "question";
+		const mode: PendingAskRequest["mode"] =
+			record.mode === "select" || record.mode === "input" || record.mode === "dialog" ? record.mode : "input";
+		const options = Array.isArray(record.options)
+			? record.options.filter((o): o is string => typeof o === "string")
+			: undefined;
+		const questions = Array.isArray(record.questions) ? record.questions : undefined;
+		const pendingAsk: PendingAskRequest = {
+			requestId,
+			title,
+			mode,
+			...(options ? { options } : {}),
+			...(record.multi === true ? { multi: true } : {}),
+			...(typeof record.prefill === "string" ? { prefill: record.prefill } : {}),
+			...(questions ? { questions } : {}),
+		};
+		const existingIdx = this.#pendingAsks.findIndex(item => item.requestId === requestId);
+		if (existingIdx >= 0) {
+			const next = [...this.#pendingAsks];
+			next[existingIdx] = pendingAsk;
+			this.#pendingAsks = next;
+		} else {
+			this.#pendingAsks = [...this.#pendingAsks, pendingAsk];
+		}
+
+		const numId = ++this.#askSeq;
+		this.#askReqIds.set(numId, requestId);
+		let draft: CollabUiRequest | null = null;
+		if (mode === "select") {
+			draft = {
+				kind: "select",
+				title,
+				options: options ?? [],
+				selectionMarker: record.multi === true ? "checkbox" : "radio",
+				reqId: numId,
+			};
+		} else if (mode === "input") {
+			draft = {
+				kind: "editor",
+				title,
+				prefill: typeof record.prefill === "string" ? record.prefill : undefined,
+				reqId: numId,
+			};
+		} else {
+			// mode "dialog" (multi-question): keep the full ask in `pendingAsks`,
+			// and project a single-question prompt when possible or surface a notice.
+			this.#pushNotice("info", title);
+		}
+		if (draft) {
+			if (!this.#uiRequest) this.#uiRequest = draft;
+			else this.#uiRequestQueue = [...this.#uiRequestQueue, draft];
+		}
+	}
+
+	#handleStreamEvent(kind: string, payload: unknown, envelopeSessionId?: string): void {
+		const payloadRecord = asRecord(payload);
+		const eventSessionId =
+			envelopeSessionId ?? (typeof payloadRecord?.sessionId === "string" ? payloadRecord.sessionId : undefined);
+		const isOtherSession =
+			eventSessionId !== undefined && this.#sessionId !== null && eventSessionId !== this.#sessionId;
+
+		if (kind === "event") {
+			if (!payloadRecord) return;
+			// Fan out daemon global events first regardless of sessionId.
+			for (const listener of [...this.#daemonListeners]) listener(payloadRecord);
+			const type = payloadRecord.type;
+			if (type === "bots.changed" || type === "groups.changed" || type === "workspace.changed") {
+				void this.#refreshWorkspace().catch(() => {});
+				return;
+			}
+			if (type === "session.reactions.changed") {
+				if (payloadRecord.sessionId === this.#sessionId && typeof payloadRecord.entryId === "string") {
+					const prev = asRecord(this.#projections.get("session.reactions")) ?? {};
+					const nextReactions = { ...prev, [payloadRecord.entryId]: payloadRecord.reactions };
+					this.#projections = new Map(this.#projections).set("session.reactions", nextReactions);
+					this.#notify();
+				}
+				return;
+			}
+			if (isOtherSession) return;
+			this.#applyEvent(payloadRecord);
+			this.#notify();
+			return;
+		}
+
+		if (isOtherSession && SESSION_SCOPED_STREAM_KINDS.has(kind)) return;
+
+		if (INTERACTIVE_REQUEST_KINDS.has(kind)) {
+			if (!payloadRecord || typeof payloadRecord.requestId !== "string") return;
+			const reqKind = kind as InteractiveRequest["kind"];
+			const item: InteractiveRequest = {
+				requestId: payloadRecord.requestId,
+				kind: reqKind,
+				payload: payloadRecord,
+			};
+			const existingIdx = this.#interactiveRequests.findIndex(r => r.requestId === item.requestId);
+			this.#interactiveRequests =
+				existingIdx >= 0
+					? this.#interactiveRequests.map((r, idx) => (idx === existingIdx ? item : r))
+					: [...this.#interactiveRequests, item];
+			if (reqKind === "computer-handoff-request" || reqKind === "browser-handoff") {
+				const handoff = parseHandoffPayload(reqKind === "browser-handoff" ? "browser" : "computer", payloadRecord);
+				if (handoff) {
+					const hIdx = this.#pendingHandoffs.findIndex(h => h.requestId === handoff.requestId);
+					this.#pendingHandoffs =
+						hIdx >= 0
+							? this.#pendingHandoffs.map((h, idx) => (idx === hIdx ? handoff : h))
+							: [...this.#pendingHandoffs, handoff];
+				}
+			}
+			for (const listener of [...this.#daemonListeners]) listener({ ...payloadRecord, type: kind });
+			this.#notify();
+			return;
+		}
+
+		const endStartKind = INTERACTIVE_REQUEST_END_TO_START[kind];
+		if (endStartKind) {
+			if (!payloadRecord || typeof payloadRecord.requestId !== "string") return;
+			const requestId = payloadRecord.requestId;
+			this.#interactiveRequests = this.#interactiveRequests.filter(r => r.requestId !== requestId);
+			if (endStartKind === "computer-handoff-request" || endStartKind === "browser-handoff") {
+				this.#pendingHandoffs = this.#pendingHandoffs.filter(h => h.requestId !== requestId);
+			}
+			for (const listener of [...this.#daemonListeners]) listener({ ...payloadRecord, type: kind });
+			this.#notify();
+			return;
+		}
+
 		switch (kind) {
 			case "entry": {
-				// Protocol contract: entry payload is a SessionEntry.
-				if (!asRecord(payload)) return;
-				const entry = payload as SessionEntry;
+				if (!payloadRecord) return;
+				const entry = payloadRecord as unknown as SessionEntry;
 				this.#entries = [...this.#entries, entry];
-				// If we held a stream ghost for this entry, clear it.
 				if (this.#stream && entry.type === "message" && entry.message.role === "assistant") {
 					this.#stream = null;
 					this.#streamDone = false;
 				}
 				break;
 			}
-			case "event": {
-				const record = asRecord(payload);
-				if (!record) return;
-				// Fan out to global-event subscribers first: session events and
-				// daemon events share this `kind`, and #applyEvent drops the
-				// types it does not model (stt.download* among them).
-				for (const listener of [...this.#daemonListeners]) listener(record);
-				this.#applyEvent(record);
-				break;
-			}
 			case "state": {
-				const record = asRecord(payload);
-				if (!record) return;
-				// Protocol contract: state payload is a SessionState.
-				this.#state = record as unknown as SessionState;
+				if (!payloadRecord) return;
+				this.#state = payloadRecord as unknown as SessionState;
 				this.#working = this.#state?.isStreaming === true;
 				break;
 			}
-			case "agent-progress": {
-				const record = asRecord(payload);
-				if (!record || !("id" in record) || typeof record.id !== "string" || !("progress" in record)) {
+			case "projection": {
+				const changes = payloadRecord?.changes;
+				if (!Array.isArray(changes)) return;
+				const next = new Map(this.#projections);
+				let changed = false;
+				for (const change of changes) {
+					const rec = asRecord(change);
+					if (!rec || typeof rec.key !== "string") continue;
+					next.set(rec.key, rec.value);
+					changed = true;
+				}
+				if (!changed) return;
+				this.#projections = next;
+				break;
+			}
+			case "memory-activity": {
+				if (
+					!payloadRecord ||
+					typeof payloadRecord.kind !== "string" ||
+					typeof payloadRecord.backend !== "string" ||
+					typeof payloadRecord.scope !== "string"
+				) {
 					return;
 				}
-				this.#progress = new Map(this.#progress).set(record.id, record.progress as SubagentProgressPayload);
-				break;
-			}
-			case "agent-lifecycle": {
-				const record = asRecord(payload);
-				if (!record || !("id" in record) || typeof record.id !== "string") return;
-				this.#lifecycle = new Map(this.#lifecycle).set(record.id, record as unknown as SubagentLifecyclePayload);
-				break;
-			}
-			case "stream-end": {
-				const record = asRecord(payload);
-				this.#phase = "ended";
-				this.#endedReason =
-					record && "reason" in record && typeof record.reason === "string" ? record.reason : "stream ended";
-				break;
-			}
-			case "approval-request": {
-				const record = asRecord(payload);
-				if (!record || !("requestId" in record) || typeof record.requestId !== "string") return;
-				const rawReview = asRecord(record.review);
-				const review =
-					rawReview &&
-					(rawReview.decision === "manual" || rawReview.decision === "reject") &&
-					typeof rawReview.reasonCode === "string" &&
-					typeof rawReview.reason === "string"
-						? {
-								decision: rawReview.decision as "manual" | "reject",
-								reasonCode: rawReview.reasonCode,
-								reason: rawReview.reason,
-								...(rawReview.riskLevel === "low" ||
-								rawReview.riskLevel === "medium" ||
-								rawReview.riskLevel === "high" ||
-								rawReview.riskLevel === "critical" ||
-								rawReview.riskLevel === null
-									? { riskLevel: rawReview.riskLevel as "low" | "medium" | "high" | "critical" | null }
-									: {}),
-								...(typeof rawReview.model === "string" ? { model: rawReview.model } : {}),
-							}
-						: undefined;
-				this.#approvalRequest = {
-					requestId: record.requestId,
-					tool: typeof record.tool === "string" ? record.tool : "tool",
-					args: record.args,
-					prompt: typeof record.prompt === "string" ? record.prompt : null,
-					...(review ? { review } : {}),
+				this.#memoryActivity = {
+					seq: ++this.#memoryActivitySeq,
+					kind: payloadRecord.kind,
+					backend: payloadRecord.backend,
+					scope: payloadRecord.scope,
+					...(typeof payloadRecord.count === "number" ? { count: payloadRecord.count } : {}),
+					at: typeof payloadRecord.at === "number" ? payloadRecord.at : Date.now(),
 				};
 				break;
 			}
-			case "approval-request-end": {
-				const record = asRecord(payload);
-				if (!record || typeof record.requestId !== "string") return;
-				if (this.#approvalRequest?.requestId === record.requestId) this.#approvalRequest = null;
-				break;
-			}
-			case "ask-request": {
-				const record = asRecord(payload);
-				if (!record || !("requestId" in record) || typeof record.requestId !== "string") return;
-				const numId = ++this.#askSeq;
-				this.#askReqIds.set(numId, record.requestId);
-				const title = typeof record.title === "string" ? record.title : "question";
-				const mode = record.mode;
-				if (mode === "select") {
-					const options = Array.isArray(record.options)
-						? record.options.filter((o): o is string => typeof o === "string")
-						: [];
-					this.#uiRequest = {
-						kind: "select",
-						title,
-						options,
-						selectionMarker: record.multi === true ? "checkbox" : "radio",
-						reqId: numId,
-					};
-				} else if (mode === "input") {
-					this.#uiRequest = {
-						kind: "editor",
-						title,
-						prefill: typeof record.prefill === "string" ? record.prefill : undefined,
-						reqId: numId,
-					};
-				} else {
-					// mode "dialog" (multi-question) — Composer has no renderer;
-					// surface as a notice so the host is not blind.
-					this.#pushNotice("info", title);
+			case "title": {
+				const title = typeof payloadRecord?.title === "string" ? payloadRecord.title : null;
+				if (this.#header) this.#header = { ...this.#header, title: title ?? undefined };
+				if (this.#workspace && this.#sessionId) {
+					this.#workspace = this.#workspace.map(s => (s.id === this.#sessionId ? { ...s, title } : s));
 				}
 				break;
 			}
+			case "pause-state": {
+				const paused = payloadRecord?.paused === true;
+				this.#paused = paused;
+				if (this.#workspace && this.#sessionId) {
+					this.#workspace = this.#workspace.map(s => (s.id === this.#sessionId ? { ...s, paused } : s));
+				}
+				break;
+			}
+			case "agent-progress": {
+				if (!payloadRecord || typeof payloadRecord.id !== "string" || !("progress" in payloadRecord)) {
+					return;
+				}
+				this.#progress = new Map(this.#progress).set(
+					payloadRecord.id,
+					payloadRecord.progress as SubagentProgressPayload,
+				);
+				break;
+			}
+			case "agent-lifecycle": {
+				if (!payloadRecord || typeof payloadRecord.id !== "string") return;
+				this.#lifecycle = new Map(this.#lifecycle).set(
+					payloadRecord.id,
+					payloadRecord as unknown as SubagentLifecyclePayload,
+				);
+				break;
+			}
+			case "stream-end": {
+				this.#phase = "ended";
+				this.#endedReason =
+					payloadRecord && typeof payloadRecord.reason === "string" ? payloadRecord.reason : "stream ended";
+				break;
+			}
+			case "approval-request": {
+				const parsed = payloadRecord ? parseApprovalRequest(payloadRecord) : null;
+				if (!parsed) return;
+				this.#upsertApproval(parsed);
+				break;
+			}
+			case "approval-request-end": {
+				if (!payloadRecord || typeof payloadRecord.requestId !== "string") return;
+				const next = this.#approvals.filter(item => item.requestId !== payloadRecord.requestId);
+				if (next.length === this.#approvals.length) return;
+				this.#approvals = next;
+				break;
+			}
+			case "ask-request": {
+				if (!payloadRecord || typeof payloadRecord.requestId !== "string") return;
+				this.#enqueueAskRequest(payloadRecord);
+				break;
+			}
 			case "ask-request-end": {
-				const record = asRecord(payload);
-				if (!record || typeof record.requestId !== "string") return;
-				for (const [numId, requestId] of this.#askReqIds) {
-					if (requestId !== record.requestId) continue;
+				if (!payloadRecord || typeof payloadRecord.requestId !== "string") return;
+				const reqId = payloadRecord.requestId;
+				this.#pendingAsks = this.#pendingAsks.filter(item => item.requestId !== reqId);
+				for (const [numId, mappedId] of this.#askReqIds) {
+					if (mappedId !== reqId) continue;
 					this.#askReqIds.delete(numId);
-					if (this.#uiRequest?.reqId === numId) this.#uiRequest = null;
+					if (this.#uiRequest?.reqId === numId) {
+						const [next, ...rest] = this.#uiRequestQueue;
+						this.#uiRequest = next ?? null;
+						this.#uiRequestQueue = rest;
+					} else {
+						this.#uiRequestQueue = this.#uiRequestQueue.filter(item => item.reqId !== numId);
+					}
 				}
 				break;
 			}
 			case "provider-auth":
 			case "provider-prompt":
 			case "provider-progress": {
-				const record = asRecord(payload);
-				if (!record) return;
-				for (const listener of [...this.#daemonListeners]) listener({ ...record, type: kind });
+				if (!payloadRecord) return;
+				for (const listener of [...this.#daemonListeners]) listener({ ...payloadRecord, type: kind });
 				return;
 			}
 			case "recap": {
-				const record = asRecord(payload);
-				if (record && "text" in record && typeof record.text === "string") {
-					this.#pushNotice("info", record.text);
+				if (payloadRecord && typeof payloadRecord.text === "string") {
+					this.#pushNotice("info", payloadRecord.text);
 				}
 				break;
 			}
 			default:
-				// pause-state, global-pause-state, title — ignore for the
-				// minimal host view.
-				break;
+				return;
 		}
 		this.#notify();
 	}
@@ -923,6 +1477,30 @@ export class HostClient implements SessionClient {
 				);
 				break;
 			}
+			case "prompt_dropped": {
+				const droppedText = typeof event.text === "string" ? event.text : "";
+				const droppedImages = Array.isArray(event.images) ? event.images : undefined;
+				if (typeof window !== "undefined" && (droppedText.length > 0 || (droppedImages?.length ?? 0) > 0)) {
+					window.dispatchEvent(
+						new CustomEvent("musepi-gui-restore-prompt", {
+							detail: {
+								text: droppedText,
+								...(droppedImages && droppedImages.length > 0 ? { images: droppedImages } : {}),
+								mode: "prepend",
+							},
+						}),
+					);
+				}
+				break;
+			}
+			case "session_leaf_moved": {
+				if (Array.isArray(event.pathEntries)) {
+					this.#entries = event.pathEntries as SessionEntry[];
+				} else if (this.#sessionId) {
+					void this.#subscribeSession(this.#sessionId).catch(() => {});
+				}
+				break;
+			}
 			default:
 				// turn_start, turn_end, thinking_level_changed, irc_message,
 				// ttsr_triggered — ignore for the minimal host view.
@@ -935,10 +1513,30 @@ export class HostClient implements SessionClient {
 	}
 
 	#onClose(reason: string): void {
-		this.#phase = "ended";
-		this.#endedReason = reason;
+		this.#ws = null;
 		this.#clearPending(new Error(`disconnected: ${reason}`));
+		if (this.#closedByUser) {
+			this.#phase = "ended";
+			this.#endedReason = reason;
+			this.#notify();
+			return;
+		}
+		this.#phase = "reconnecting";
+		this.#endedReason = reason;
 		this.#notify();
+		if (this.#wsUrls.length > 1) {
+			this.#candidateIndex = (this.#candidateIndex + 1) % this.#wsUrls.length;
+		}
+		const delay = Math.min(
+			BASE_RECONNECT_DELAY_MS * 2 ** Math.min(this.#reconnectAttempt, 6),
+			this.#maxReconnectDelayMs,
+		);
+		this.#reconnectAttempt += 1;
+		this.#clearReconnectTimer();
+		this.#reconnectTimer = setTimeout(() => {
+			this.#reconnectTimer = null;
+			this.#openSocket();
+		}, delay);
 	}
 
 	#rpc(method: string, params: unknown, opts?: { timeoutMs?: number }): Promise<unknown> {
@@ -969,6 +1567,7 @@ export class HostClient implements SessionClient {
 	}
 
 	#notify(): void {
+		this.#snapshot = this.#buildSnapshot();
 		for (const listener of this.#listeners) {
 			try {
 				listener();

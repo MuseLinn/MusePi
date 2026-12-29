@@ -8,6 +8,7 @@
  */
 
 import { isHarmonyShell } from "./capacitor";
+import { getBiometricAuthPlugin } from "./capacitor-plugins";
 import { readVersioned, type VersionedKey, writeVersioned } from "./storage-keys";
 
 /** Versioned preference key controlling whether remote connections require system auth. */
@@ -150,6 +151,49 @@ function normalizeAuthResult(raw: unknown): SystemAuthResult {
 	return { authenticated: false, error: "cancelled" };
 }
 
+const DEFAULT_NATIVE_AUTH_TTL_MS = 15_000;
+let nativeAuthVerifiedUntil = 0;
+
+/**
+ * Record that the native shell just verified the user (e.g. HarmonyOS
+ * `submitPairSheet` / `connectHostGuarded`) so the immediate follow-up
+ * page-side `requireSystemAuthIfEnabled()` does not prompt a second time.
+ */
+export function markNativeAuthVerified(ttlMs = DEFAULT_NATIVE_AUTH_TTL_MS): void {
+	const safeTtl = Number.isFinite(ttlMs) && ttlMs > 0 ? ttlMs : DEFAULT_NATIVE_AUTH_TTL_MS;
+	const now = Date.now();
+	nativeAuthVerifiedUntil = now + safeTtl;
+	if (typeof window !== "undefined") {
+		(window as unknown as { __musepiNativeAuthVerified?: number }).__musepiNativeAuthVerified = now;
+	}
+}
+
+/**
+ * Consume a short-lived native-auth verification marker if it is still fresh.
+ * Returns `true` at most once per mark.
+ */
+export function consumeNativeAuthVerified(ttlMs = DEFAULT_NATIVE_AUTH_TTL_MS): boolean {
+	const now = Date.now();
+	let verified = nativeAuthVerifiedUntil > 0 && now <= nativeAuthVerifiedUntil;
+	nativeAuthVerifiedUntil = 0;
+	if (typeof window !== "undefined") {
+		const win = window as unknown as { __musepiNativeAuthVerified?: number };
+		const ts = win.__musepiNativeAuthVerified;
+		delete win.__musepiNativeAuthVerified;
+		if (
+			!verified &&
+			typeof ts === "number" &&
+			Number.isFinite(ts) &&
+			ts > 0 &&
+			now - ts <= ttlMs &&
+			ts <= now + 5_000
+		) {
+			verified = true;
+		}
+	}
+	return verified;
+}
+
 /** Query detailed native biometric / device credential availability across shells. */
 export async function getSystemAuthAvailability(): Promise<SystemAuthAvailability> {
 	const harmony = readHarmonyBridge();
@@ -180,7 +224,7 @@ export async function getSystemAuthAvailability(): Promise<SystemAuthAvailabilit
 	}
 
 	const cap = readCapacitorBridge();
-	const plugin = cap?.Plugins?.MuseBiometricAuth;
+	const plugin = getBiometricAuthPlugin();
 	if (typeof plugin?.isAvailable === "function") {
 		try {
 			const res = await Promise.resolve(plugin.isAvailable());
@@ -232,7 +276,7 @@ export async function authenticateSystem(options: SystemAuthRequest): Promise<Sy
 	}
 
 	const cap = readCapacitorBridge();
-	const plugin = cap?.Plugins?.MuseBiometricAuth;
+	const plugin = getBiometricAuthPlugin();
 	if (typeof plugin?.authenticate === "function") {
 		try {
 			const raw = await Promise.resolve(plugin.authenticate({ title, subtitle }));
@@ -269,6 +313,9 @@ export async function authenticateSystem(options: SystemAuthRequest): Promise<Sy
  */
 export async function requireSystemAuthIfEnabled(options: SystemAuthRequest): Promise<SystemAuthResult> {
 	if (!readRequireAuthPref()) {
+		return { authenticated: true, skipped: true };
+	}
+	if (consumeNativeAuthVerified()) {
 		return { authenticated: true, skipped: true };
 	}
 	return authenticateSystem(options);

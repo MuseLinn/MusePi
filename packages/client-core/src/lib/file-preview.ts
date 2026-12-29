@@ -216,12 +216,18 @@ export async function readFilePreview(
 		return { kind: "error", message: err instanceof Error ? err.message : String(err) };
 	}
 	if (res.error) return { kind: "error", message: res.error };
-	if (typeof res.base64 !== "string" || res.base64.length === 0) {
+	if (typeof res.base64 !== "string") {
 		return { kind: "error", message: "empty file" };
 	}
 	const mime = res.mime ?? "";
 	const size = typeof res.size === "number" ? res.size : 0;
 	const kind = previewKind(mime, name);
+	if (res.base64.length === 0) {
+		if (kind === "text" && size === 0) {
+			return { kind: "text", name, mime, size: 0, text: "", truncated: false };
+		}
+		return { kind: "error", message: "empty file" };
+	}
 	if (kind === "text") {
 		const bytes = decodeBase64(res.base64);
 		const truncated = bytes.length > TEXT_PREVIEW_MAX_BYTES;

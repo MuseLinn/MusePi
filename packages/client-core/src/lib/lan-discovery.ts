@@ -8,6 +8,7 @@
  * saved-host quick picks instead. No fake "scanning" state on the web.
  */
 import { isNativeShell } from "./capacitor";
+import { getLanDiscoveryPlugin } from "./capacitor-plugins";
 
 export interface DiscoveredHost {
 	/** Stable per address+port; the daemon is identified by where it answers. */
@@ -28,16 +29,15 @@ interface LanDiscoveryBridge {
 
 function bridge(): LanDiscoveryBridge | null {
 	if (!isNativeShell()) return null;
+	const registered = getLanDiscoveryPlugin();
+	if (registered && typeof registered.addListener === "function") return registered;
 	const cap = window.Capacitor as unknown as {
-		Plugins?: Record<string, unknown>;
 		nativePromise?: <O, R>(pluginName: string, methodName: string, options?: O) => Promise<R>;
 	};
-	const registered = cap.Plugins?.LanDiscovery as LanDiscoveryBridge | undefined;
-	if (registered && typeof registered.addListener === "function") return registered;
 	const nativePromise = cap.nativePromise;
 	if (typeof nativePromise !== "function") return null;
-	// Methods reachable via the bridge; events need the proxy, so without
-	// Plugins.LanDiscovery there is no way to hear beacons — stay inert.
+	// Methods reachable via the bridge; events need the registered proxy, so
+	// without it there is no way to hear beacons — stay inert.
 	return {
 		addListener: () => Promise.reject(new Error("LanDiscovery proxy unavailable")),
 		startScan: () => nativePromise<Record<string, never>, void>("LanDiscovery", "startScan", {}),

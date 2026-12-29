@@ -8,6 +8,7 @@
  */
 
 import { isHarmonyShell } from "./capacitor";
+import { getNativeSpeechPlugin } from "./capacitor-plugins";
 
 export type NativeSpeechBackend = "harmony" | "android" | "web" | "none";
 export type NativeDictationState = "idle" | "listening" | "processing";
@@ -146,6 +147,8 @@ interface HarmonyWindowSpeechCallbacks {
 	__harmonySpeechFinal?: (text: string) => void;
 	__harmonySpeechError?: (message: string) => void;
 	__harmonySpeechState?: (state: string) => void;
+	__harmonySpeechTtsDone?: () => void;
+	__harmonySpeechTtsError?: (message: string) => void;
 }
 
 let activeDictationStop: (() => Promise<void>) | null = null;
@@ -172,9 +175,10 @@ function readCapacitorSpeechBridge(): CapacitorSpeechWindow | undefined {
 }
 
 function readAndroidSpeechPlugin(): AndroidSpeechPlugin | null {
+	const registered = getNativeSpeechPlugin() as AndroidSpeechPlugin | null;
+	if (registered) return registered;
 	const cap = readCapacitorSpeechBridge();
 	if (!cap) return null;
-	if (cap.Plugins?.MuseNativeSpeech) return cap.Plugins.MuseNativeSpeech;
 	if (cap.isNativePlatform?.() === true && typeof cap.nativePromise === "function") {
 		const nativePromise = cap.nativePromise.bind(cap);
 		return {
@@ -410,7 +414,13 @@ export async function startNativeDictation(
 				}
 			};
 			try {
-				await Promise.resolve(harmony.startDictation(locale));
+				const started = await Promise.resolve(harmony.startDictation(locale));
+				if (started === false) {
+					detach();
+					options.onStateChange?.("idle");
+					options.onError?.("speech recognition unavailable");
+					return null;
+				}
 				options.onStateChange?.("listening");
 				const stopFn = async (): Promise<void> => {
 					settled = true;
@@ -633,11 +643,42 @@ export async function speakNativeText(options: SpeakNativeTextOptions): Promise<
 		const harmony = readHarmonySpeechBridge();
 		const speakFn = harmony?.speakText ?? harmony?.speak;
 		if (typeof speakFn === "function") {
-			try {
-				await Promise.resolve(speakFn.call(harmony, text, locale, rate, pitch));
+			const win = window as unknown as HarmonyWindowSpeechCallbacks;
+			let settled = false;
+			const cleanup = (): void => {
+				delete win.__harmonySpeechTtsDone;
+				delete win.__harmonySpeechTtsError;
+			};
+			win.__harmonySpeechTtsDone = () => {
+				if (settled) return;
+				settled = true;
+				cleanup();
+				if (activeTtsListenerCleanup === cleanup) activeTtsListenerCleanup = null;
 				options.onEnd?.();
+			};
+			win.__harmonySpeechTtsError = (message: string) => {
+				if (settled) return;
+				settled = true;
+				cleanup();
+				if (activeTtsListenerCleanup === cleanup) activeTtsListenerCleanup = null;
+				options.onError?.(message || "speech synthesis failed");
+			};
+			activeTtsListenerCleanup = cleanup;
+			try {
+				const started = await Promise.resolve(speakFn.call(harmony, text, locale, rate, pitch));
+				if (started === false) {
+					settled = true;
+					cleanup();
+					if (activeTtsListenerCleanup === cleanup) activeTtsListenerCleanup = null;
+					const message = "speech synthesis unavailable";
+					options.onError?.(message);
+					return { started: false, backend: "harmony", error: message };
+				}
 				return { started: true, backend: "harmony" };
 			} catch (err) {
+				settled = true;
+				cleanup();
+				if (activeTtsListenerCleanup === cleanup) activeTtsListenerCleanup = null;
 				const message = err instanceof Error ? err.message : String(err);
 				options.onError?.(message);
 				return { started: false, backend: "harmony", error: message };

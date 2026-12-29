@@ -20,6 +20,7 @@
  */
 
 import { useEffect, useRef } from "react";
+import { t } from "../i18n/index.js";
 import type { SessionClient } from "./client";
 
 /** Steady-state probe cadence while the app is visible. */
@@ -30,8 +31,45 @@ const PING_TIMEOUT_MS = 5_000;
 const RETRY_DELAY_MS = 1_200;
 
 /**
- * One liveness probe. Resolves `true` when the host answered in any form and
- * `false` when nothing came back before the deadline.
+ * Identify local socket/transport failures that never received a wire reply.
+ * Only errors returned by the host/daemon over the wire prove the link is alive.
+ */
+function isLocalTransportError(err: unknown, method: string): boolean {
+	const raw = err instanceof Error ? err.message : typeof err === "string" ? err : String(err ?? "");
+	const msg = raw.trim();
+	if (!msg) return true;
+	// Explicit daemon JSON-RPC error envelope definitely arrived over the wire.
+	if (/^RPC error -?\d+:/i.test(msg)) return false;
+	// PeerClient localized timeout string (`sessions.rpcTimedOut`).
+	const localizedTimeout = t("sessions.rpcTimedOut", { method });
+	if (msg === localizedTimeout) return true;
+	const lower = msg.toLowerCase();
+	if (
+		lower === "closed" ||
+		lower === "aborted" ||
+		lower === "disconnected" ||
+		lower.startsWith("disconnected:") ||
+		lower.startsWith("rpc socket not open") ||
+		lower.startsWith("rpc timeout:") ||
+		lower.includes("socket closed") ||
+		lower.includes("socket not open") ||
+		lower.includes("connection closed") ||
+		lower.includes("connection lost") ||
+		lower.includes("connection ended") ||
+		lower.includes("got no reply in time") ||
+		lower.includes("未在限期内得到响应") ||
+		lower.includes("timed out") ||
+		lower.includes("aborted")
+	) {
+		return true;
+	}
+	return false;
+}
+
+/**
+ * One liveness probe. Resolves `true` when the host answered over the wire
+ * (including a wire-returned RPC error such as unknown method `ping`), and
+ * `false` on timeout or local socket-closed/aborted rejections.
  */
 export function probeConnection(client: SessionClient, timeoutMs = PING_TIMEOUT_MS): Promise<boolean> {
 	return new Promise<boolean>(resolve => {
@@ -43,13 +81,11 @@ export function probeConnection(client: SessionClient, timeoutMs = PING_TIMEOUT_
 			resolve(alive);
 		};
 		const timer = setTimeout(() => finish(false), timeoutMs);
-		// `rpc` has no built-in deadline on the collab transport; the timer
-		// above is the deadline. The inner cap only keeps the pending map from
-		// holding the entry forever after we stopped waiting.
+		// `rpc` carries a deadline above the probe cap so pending entries cannot
+		// leak after we stopped waiting; local transport rejections resolve false.
 		client.rpc("ping", undefined, { timeoutMs: timeoutMs + 1_000 }).then(
 			() => finish(true),
-			// An error reply still arrived over the wire — the link is alive.
-			() => finish(true),
+			err => finish(!isLocalTransportError(err, "ping")),
 		);
 	});
 }

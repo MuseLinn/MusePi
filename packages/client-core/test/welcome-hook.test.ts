@@ -47,4 +47,24 @@ describe("PeerClient onWelcome — connection-success persistence hook", () => {
 		// before any frame can arrive, so a bad link can never fire onWelcome.
 		expect(() => new PeerClient(BAD_LINK, "tester")).toThrow();
 	});
+
+	it("fires onWelcome once on first workspace frame and does not re-fire on subsequent welcome", () => {
+		const client = new PeerClient(LINK, "tester");
+		let fired = 0;
+		client.onWelcome = () => fired++;
+		client.applyFrameForTest({ t: "workspace", sessions: [] });
+		expect(fired).toBe(1);
+		expect(client.getSnapshot().phase).toBe("workspace");
+		client.applyFrameForTest(welcomeFrame());
+		expect(fired).toBe(1);
+		client.close();
+	});
+
+	it("ends with endedReason=revoked on post-welcome device_revoked error", () => {
+		const client = new PeerClient(LINK, "tester");
+		client.applyFrameForTest(welcomeFrame());
+		client.applyFrameForTest({ t: "error", message: "device revoked" });
+		expect(client.getSnapshot().phase).toBe("ended");
+		expect(client.getSnapshot().endedReason).toBe("revoked");
+	});
 });

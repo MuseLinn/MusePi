@@ -11,7 +11,7 @@
 
 import { type ActionToastKind, pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { inQuietHours, type SfxEvent, sfxFor, soundEnabled } from "@musepi/client-core/src/lib/sfx";
-import { incrementBadge, isNativeShell, notificationLink } from "./capacitor";
+import { incrementBadge, isHarmonyShell, isNativeShell, notificationLink } from "./capacitor";
 import type { ScheduledRunNote } from "./scheduled-note";
 
 /**
@@ -442,6 +442,14 @@ function deliverDesktopNotification(
 	// NATIVE_NOTIFICATION_IDS), mirroring the desktop tag `omp-${event}`:
 	// same source replaces, different sources coexist — a completion must
 	// never overwrite a still-waiting approval card.
+	if (isHarmonyShell()) {
+		try {
+			window.harmonyNative?.notify?.(built.title, built.body);
+		} catch {
+			// notifications denied — in-app toast already surfaced while focused
+		}
+		return;
+	}
 	if (isNativeShell()) {
 		void deliverCapacitorNotification(built, event, sessionId);
 		return;
@@ -559,6 +567,23 @@ export function sendTestNotification(): Promise<{ ok: boolean; reason?: string }
 		});
 	}
 	const silent = !notifySoundEnabled();
+	if (isHarmonyShell()) {
+		if (typeof window.harmonyNative?.notify !== "function") {
+			return Promise.resolve({ ok: false, reason: "unsupported" });
+		}
+		try {
+			window.harmonyNative.notify(title, body);
+			return Promise.resolve({ ok: true });
+		} catch (err) {
+			return Promise.resolve({ ok: false, reason: err instanceof Error ? err.message : String(err) });
+		}
+	}
+	if (isNativeShell()) {
+		return deliverCapacitorNotification({ title, body }, "completion").then(
+			() => ({ ok: true }),
+			err => ({ ok: false, reason: err instanceof Error ? err.message : String(err) }),
+		);
+	}
 	const notifier = electronNotifier();
 	if (notifier?.showNotification) {
 		const { promise, resolve } = Promise.withResolvers<{ ok: boolean; reason?: string }>();

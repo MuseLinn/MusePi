@@ -19,11 +19,25 @@
  */
 
 import { dispatchBack, dispatchBackProgress, subscribeBackLayers } from "./back-stack";
+import { markNativeAuthVerified } from "./biometric-auth";
+import { getInsetsPlugin } from "./capacitor-plugins";
 import { setNativeColorMode } from "./theme";
+
+export interface HarmonyBridgePort {
+	ready: boolean;
+	origin: string;
+	invoke: (action: string, params?: Record<string, string>) => Promise<string | undefined>;
+	onEvent?: (fn: (event: string, payload: string) => void) => () => void;
+}
 
 declare global {
 	interface Window {
 		__musepiBackProgress?: (phase: string, progress: number, edge: string) => void;
+		__musepiBridgePort?: HarmonyBridgePort;
+		__musepiRenameHost?: (id: string, label: string) => void;
+		__musepiForgetHost?: (id: string) => Promise<boolean>;
+		__musepiMarkNativeAuthVerified?: (ttlMs?: number) => void;
+		__musepiNativeAuthVerified?: number;
 		Capacitor?: {
 			/** Platform check remains false for Capacitor's browser bridge. */
 			isNativePlatform?: () => boolean;
@@ -196,6 +210,16 @@ declare global {
 			 * of rejecting.
 			 */
 			setClipboard?: (text: string) => Promise<boolean>;
+			putCredential?: (key: string, secret: string) => Promise<boolean>;
+			getCredential?: (key: string) => Promise<string | null>;
+			deleteCredential?: (key: string) => Promise<boolean>;
+			authenticate?: (title?: string, subtitle?: string) => Promise<boolean> | boolean;
+			isAuthAvailable?: () => Promise<boolean> | boolean;
+			getSpeechCapabilities?: () => unknown;
+			startDictation?: (locale?: string) => Promise<boolean> | boolean;
+			stopDictation?: () => void;
+			speakText?: (text: string, locale?: string, rate?: number, pitch?: number) => Promise<boolean> | boolean;
+			stopSpeaking?: () => void;
 		};
 	}
 }
@@ -252,6 +276,119 @@ export function dismissKeyboardIfOpen(): boolean {
 	return true;
 }
 
+/** True when the HarmonyOS exact-origin `WebMessagePort` adapter is attached. */
+export function hasHarmonyBridgePort(): boolean {
+	if (typeof window === "undefined") return false;
+	const port = window.__musepiBridgePort;
+	return Boolean(port && port.ready === true && typeof port.invoke === "function");
+}
+
+function readHarmonyBridgePort(): HarmonyBridgePort | null {
+	if (!hasHarmonyBridgePort()) return null;
+	return window.__musepiBridgePort ?? null;
+}
+
+/** Write a credential via `window.__musepiBridgePort` when attached, else `harmonyNative`. */
+export async function putHarmonyCredential(key: string, secret: string): Promise<boolean> {
+	const port = readHarmonyBridgePort();
+	if (port) {
+		try {
+			const raw = await port.invoke("credential.put", { key, secret });
+			return raw === undefined ? true : JSON.parse(raw) === true;
+		} catch {
+			// Fall back to harmonyNative proxy below.
+		}
+	}
+	const native = window.harmonyNative as { putCredential?: (k: string, s: string) => Promise<boolean> } | undefined;
+	if (typeof native?.putCredential === "function") {
+		return native.putCredential(key, secret);
+	}
+	return false;
+}
+
+/** Read a credential via `window.__musepiBridgePort` when attached, else `harmonyNative`. */
+export async function getHarmonyCredential(key: string): Promise<string | null> {
+	const port = readHarmonyBridgePort();
+	if (port) {
+		try {
+			const raw = await port.invoke("credential.get", { key });
+			if (raw === undefined) return null;
+			const parsed = JSON.parse(raw) as unknown;
+			return typeof parsed === "string" ? parsed : null;
+		} catch {
+			// Fall back to harmonyNative proxy below.
+		}
+	}
+	const native = window.harmonyNative as { getCredential?: (k: string) => Promise<string | null> } | undefined;
+	if (typeof native?.getCredential === "function") {
+		return native.getCredential(key);
+	}
+	return null;
+}
+
+/** Delete a credential via `window.__musepiBridgePort` when attached, else `harmonyNative`. */
+export async function deleteHarmonyCredential(key: string): Promise<boolean> {
+	const port = readHarmonyBridgePort();
+	if (port) {
+		try {
+			const raw = await port.invoke("credential.delete", { key });
+			return raw === undefined ? true : JSON.parse(raw) === true;
+		} catch {
+			// Fall back to harmonyNative proxy below.
+		}
+	}
+	const native = window.harmonyNative as { deleteCredential?: (k: string) => Promise<boolean> } | undefined;
+	if (typeof native?.deleteCredential === "function") {
+		return native.deleteCredential(key);
+	}
+	return false;
+}
+
+/** Authenticate via `window.__musepiBridgePort` when attached, else `harmonyNative`. */
+export async function authenticateHarmonyViaPort(title?: string): Promise<boolean> {
+	const port = readHarmonyBridgePort();
+	if (port) {
+		try {
+			const raw = await port.invoke("auth.authenticate", title ? { title } : {});
+			return raw !== undefined && JSON.parse(raw) === true;
+		} catch {
+			// Fall back to harmonyNative proxy below.
+		}
+	}
+	const native = window.harmonyNative as { authenticate?: (t?: string) => Promise<boolean> } | undefined;
+	if (typeof native?.authenticate === "function") {
+		return native.authenticate(title);
+	}
+	return false;
+}
+
+/**
+ * Mirror the page's back-layer depth to whichever native shell is active:
+ * HarmonyOS `harmonyNative.setBackDepth` and Android `Insets.setBackDepth`.
+ */
+export function setNativeBackDepth(depth: number): void {
+	const safeDepth = Number.isFinite(depth) && depth > 0 ? Math.floor(depth) : 0;
+	if (isHarmonyShell()) {
+		try {
+			window.harmonyNative?.setBackDepth?.(safeDepth);
+		} catch {
+			// bridge not ready yet — the next change re-syncs
+		}
+	}
+	if (isNativeShell()) {
+		try {
+			const insets = getInsetsPlugin();
+			if (typeof insets?.setBackDepth === "function") {
+				void Promise.resolve(insets.setBackDepth({ depth: safeDepth })).catch(() => {});
+				return;
+			}
+			void window.Capacitor?.nativePromise?.("Insets", "setBackDepth", { depth: safeDepth })?.catch?.(() => {});
+		} catch {
+			// older Android shell without setBackDepth
+		}
+	}
+}
+
 /**
  * Wire the Android hardware back key to the app's layer stack.
  *
@@ -294,11 +431,12 @@ export async function setupAndroidBackHandler(): Promise<void> {
 		}
 	});
 	window.__musepiBackProgress = (phase: string, progress: number, edge: string): void => {
-		if (phase !== "start" && phase !== "progress" && phase !== "cancel") return;
+		if (phase !== "start" && phase !== "progress" && phase !== "cancel" && phase !== "commit") return;
 		if (edge !== "left" && edge !== "right") return;
 		if (typeof progress !== "number" || !Number.isFinite(progress)) return;
 		dispatchBackProgress({ phase, progress, edge });
 	};
+	subscribeBackLayers(depth => setNativeBackDepth(depth));
 }
 /**
  * DOM event carrying a native deep link (musepi://connect?link=<collab link>)
@@ -333,11 +471,16 @@ export const DISMISS_TRANSIENT_EVENT = "musepi:dismiss-transient";
 /**
  * Route one ArkTS launch URI to the listener that understands it.
  *
- * Two shapes arrive from the shell: `musepi://connect?link=…` from a QR code or
- * shared link, and `musepi://shortcut?action=…` from a long-press shortcut.
- * Anything else is dropped rather than guessed at.
+ * Supported shapes:
+ *  - `musepi://pair?...`
+ *  - `musepi://connect?link=...` or `musepi://connect?url=...`
+ *  - `musepi://chat`
+ *  - `musepi://session/<id>`
+ *  - `musepi://sessions?focus=...`
+ *  - `musepi://shortcut?action=...`
+ *  - `musepi://intent?action=ask&prompt=...` / `action=continue&sessionId=...` / `action=workbench`
  */
-function dispatchHarmonyIntent(raw: string): void {
+export function dispatchHarmonyIntent(raw: string): void {
 	let parsed: URL;
 	try {
 		parsed = new URL(raw);
@@ -346,7 +489,60 @@ function dispatchHarmonyIntent(raw: string): void {
 	}
 	if (parsed.protocol !== "musepi:") return;
 
-	const link = parsed.searchParams.get("link");
+	const host = parsed.hostname.toLowerCase();
+	if (host === "pair") {
+		pendingDeepLink = raw;
+		window.dispatchEvent(new CustomEvent(DEEP_LINK_EVENT, { detail: { link: raw } }));
+		return;
+	}
+
+	if (host === "connect") {
+		const link = parsed.searchParams.get("link") ?? parsed.searchParams.get("url");
+		if (!link) return;
+		pendingDeepLink = link;
+		window.dispatchEvent(new CustomEvent(DEEP_LINK_EVENT, { detail: { link } }));
+		return;
+	}
+
+	if (host === "chat") {
+		pendingDeepLink = "musepi://chat";
+		window.dispatchEvent(new CustomEvent(DEEP_LINK_EVENT, { detail: { link: "musepi://chat" } }));
+		return;
+	}
+
+	if (host === "session") {
+		const sessionId = decodeURIComponent(parsed.pathname.replace(/^\/+/, ""));
+		const target = sessionId ? `musepi://session/${sessionId}` : `musepi://session${parsed.pathname}`;
+		pendingDeepLink = target;
+		window.dispatchEvent(
+			new CustomEvent(DEEP_LINK_EVENT, {
+				detail: { link: target, ...(sessionId ? { sessionId } : {}) },
+			}),
+		);
+		return;
+	}
+
+	if (host === "sessions") {
+		const focus = parsed.searchParams.get("focus") ?? undefined;
+		dispatchShortcutAction("sessions", focus ? { focus } : undefined);
+		return;
+	}
+
+	if (host === "intent" || host === "shortcut") {
+		const action = parsed.searchParams.get("action");
+		if (!action) return;
+		const prompt = parsed.searchParams.get("prompt") ?? undefined;
+		const sessionId = parsed.searchParams.get("sessionId") ?? undefined;
+		const focus = parsed.searchParams.get("focus") ?? undefined;
+		dispatchShortcutAction(action, {
+			...(prompt !== undefined ? { prompt } : {}),
+			...(sessionId !== undefined ? { sessionId } : {}),
+			...(focus !== undefined ? { focus } : {}),
+		});
+		return;
+	}
+
+	const link = parsed.searchParams.get("link") ?? parsed.searchParams.get("url");
 	if (link) {
 		pendingDeepLink = link;
 		window.dispatchEvent(new CustomEvent(DEEP_LINK_EVENT, { detail: { link } }));
@@ -421,6 +617,10 @@ export interface SessionActionDetail {
 		| "markRead"
 		| "markUnread"
 		| "markAllRead"
+		| "rename"
+		| "fork"
+		| "pin"
+		| "unpin"
 		| "closed";
 	id: string;
 	/** Optional viewport-space source rect for bridged shared-element flights. */
@@ -443,6 +643,10 @@ const SESSION_ACTION_TYPES: ReadonlySet<string> = new Set([
 	"markRead",
 	"markUnread",
 	"markAllRead",
+	"rename",
+	"fork",
+	"pin",
+	"unpin",
 ]);
 
 /**
@@ -454,9 +658,9 @@ const SESSION_ACTION_TYPES: ReadonlySet<string> = new Set([
 let pendingDeepLink: string | null = null;
 let pendingShortcut: string | null = null;
 
-function dispatchShortcutAction(action: string): void {
+function dispatchShortcutAction(action: string, extra?: { prompt?: string; sessionId?: string; focus?: string }): void {
 	pendingShortcut = action;
-	window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: { action } }));
+	window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: { action, ...extra } }));
 }
 
 /** Drain the pre-mount deep link (returns it at most once). */
@@ -509,7 +713,8 @@ export async function setupDeepLinkHandler(): Promise<void> {
 					return;
 				}
 				if (host === "sessions") {
-					dispatchShortcutAction("sessions");
+					const focus = parsed.searchParams.get("focus") ?? undefined;
+					dispatchShortcutAction("sessions", focus ? { focus } : undefined);
 					return;
 				}
 				if (host === "chat") {
@@ -518,9 +723,14 @@ export async function setupDeepLinkHandler(): Promise<void> {
 					return;
 				}
 				if (host === "session") {
-					const target = `musepi://session${parsed.pathname}`;
+					const sessionId = decodeURIComponent(parsed.pathname.replace(/^\/+/, ""));
+					const target = sessionId ? `musepi://session/${sessionId}` : `musepi://session${parsed.pathname}`;
 					pendingDeepLink = target;
-					window.dispatchEvent(new CustomEvent(DEEP_LINK_EVENT, { detail: { link: target } }));
+					window.dispatchEvent(
+						new CustomEvent(DEEP_LINK_EVENT, {
+							detail: { link: target, ...(sessionId ? { sessionId } : {}) },
+						}),
+					);
 					return;
 				}
 				if (host === "pair") {
@@ -529,7 +739,7 @@ export async function setupDeepLinkHandler(): Promise<void> {
 					return;
 				}
 				if (host === "connect") {
-					const link = parsed.searchParams.get("link");
+					const link = parsed.searchParams.get("link") ?? parsed.searchParams.get("url");
 					if (!link) return;
 					pendingDeepLink = link;
 					window.dispatchEvent(new CustomEvent(DEEP_LINK_EVENT, { detail: { link } }));
@@ -612,16 +822,24 @@ export async function setupDeepLinkHandler(): Promise<void> {
 				delete document.documentElement.dataset.nativeModalOpen;
 			}
 		};
+		window.__musepiMarkNativeAuthVerified = (ttlMs?: number): void => {
+			markNativeAuthVerified(ttlMs);
+		};
 		// Keep the shell's copy of the depth current. HarmonyOS `onBackPress()`
 		// consults it synchronously (see the interface note above); the first
 		// call also seeds the shell on boot.
-		subscribeBackLayers(depth => {
-			try {
-				window.harmonyNative?.setBackDepth?.(depth);
-			} catch {
-				// bridge not ready yet — the next change (or boot) re-syncs
-			}
-		});
+		subscribeBackLayers(depth => setNativeBackDepth(depth));
+		// Native host management callbacks pushed by ArkTS. Loaded lazily so
+		// importing `capacitor.ts` (e.g. from `notify.ts`) never pulls `hosts`
+		// or `i18n` into minimal shell/test contexts, and awaited after the
+		// synchronous handlers above are installed.
+		const { forgetHostById, renameHostById } = await import("./hosts");
+		window.__musepiRenameHost = (id: string, label: string): void => {
+			renameHostById(id, label);
+		};
+		window.__musepiForgetHost = (id: string): Promise<boolean> => {
+			return forgetHostById(id);
+		};
 	}
 }
 
@@ -697,6 +915,10 @@ export async function getSystemBarInsets(): Promise<NativeInsets | undefined> {
 	}
 	if (isNativeShell()) {
 		try {
+			const insets = getInsetsPlugin();
+			if (typeof insets?.getSystemBars === "function") {
+				return await insets.getSystemBars();
+			}
 			return (await window.Capacitor?.nativePromise?.("Insets", "getSystemBars")) as
 				| { top: number; bottom: number }
 				| undefined;
