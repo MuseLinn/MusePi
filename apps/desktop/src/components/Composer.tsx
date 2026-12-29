@@ -32,6 +32,7 @@ import {
 import { useAttachments } from "@musepi/client-ui-composer/src/composer/use-attachments";
 import {
 	clearWelcomeDraft,
+	hasStagedWelcomeLaunch,
 	readWelcomeDraft,
 	stageWelcomeLaunch,
 	subscribeWelcomeDraftRestore,
@@ -156,7 +157,9 @@ export function Composer(props: ComposerProps): ReactNode {
 	const heroOnSubmitProp = props.mode === "hero" ? props.onSubmit : undefined;
 	const handleHeroSubmit = useCallback(
 		(text: string, payload?: unknown) => {
-			stageWelcomeLaunch({ text, attachments: intakeRef.current.attachments });
+			if (!hasStagedWelcomeLaunch()) {
+				stageWelcomeLaunch({ text, attachments: intakeRef.current.attachments });
+			}
 			clearWelcomeDraft();
 			setDraft("");
 			draftRef.current = "";
