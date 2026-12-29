@@ -49,7 +49,9 @@ describe("BotManageSheet", () => {
 		const root = createRoot(host);
 		try {
 			await act(async () => {
-				root.render(<BotManageSheet client={fakeClient()} bot={bot} open onClose={() => {}} />);
+				root.render(
+					<BotManageSheet client={fakeClient()} bot={bot} open initialTab="identity" onClose={() => {}} />,
+				);
 			});
 			await flush();
 			const card = document.querySelector("[data-bot-manage-sheet-card]");
@@ -83,7 +85,9 @@ describe("BotManageSheet", () => {
 		const root = createRoot(host);
 		try {
 			await act(async () => {
-				root.render(<BotManageSheet client={fakeClient()} bot={bot} open onClose={() => {}} />);
+				root.render(
+					<BotManageSheet client={fakeClient()} bot={bot} open initialTab="identity" onClose={() => {}} />,
+				);
 			});
 			await flush();
 			await act(async () => document.querySelector<HTMLButtonElement>("[data-bot-manage-knowledge]")?.click());
@@ -176,7 +180,15 @@ describe("bot manage model/preset pickers", () => {
 		const root = createRoot(host);
 		try {
 			await act(async () => {
-				root.render(<BotManageSheet client={recordingClient(calls)} bot={bot} open onClose={() => {}} />);
+				root.render(
+					<BotManageSheet
+						client={recordingClient(calls)}
+						bot={bot}
+						open
+						initialTab="identity"
+						onClose={() => {}}
+					/>,
+				);
 			});
 			await flush();
 			await act(async () => document.querySelector<HTMLButtonElement>("[data-bot-manage-catalog='model']")?.click());
@@ -210,7 +222,15 @@ describe("bot manage model/preset pickers", () => {
 		const root = createRoot(host);
 		try {
 			await act(async () => {
-				root.render(<BotManageSheet client={recordingClient(calls)} bot={bot} open onClose={() => {}} />);
+				root.render(
+					<BotManageSheet
+						client={recordingClient(calls)}
+						bot={bot}
+						open
+						initialTab="identity"
+						onClose={() => {}}
+					/>,
+				);
 			});
 			await flush();
 			await act(async () =>
@@ -241,6 +261,7 @@ describe("bot manage model/preset pickers", () => {
 						client={recordingClient(calls, { "bot.list": () => [engineBot] })}
 						bot={engineBot}
 						open
+						initialTab="identity"
 						onClose={() => {}}
 					/>,
 				);
@@ -300,6 +321,7 @@ describe("bot manage model/preset pickers", () => {
 						})}
 						bot={bot}
 						open
+						initialTab="identity"
 						onClose={() => {}}
 					/>,
 				);
@@ -333,7 +355,7 @@ describe("bot manage routines", () => {
 		const root = createRoot(host);
 		try {
 			await act(async () => {
-				root.render(<BotManageSheet client={client} bot={bot} open onClose={() => {}} />);
+				root.render(<BotManageSheet client={client} bot={bot} open initialTab="identity" onClose={() => {}} />);
 			});
 			await flush();
 			await act(async () => document.querySelector<HTMLButtonElement>("[data-bot-manage-routines]")?.click());

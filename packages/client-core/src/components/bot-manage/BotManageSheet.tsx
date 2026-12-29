@@ -209,6 +209,8 @@ export function BotManageSheet({
 	initialTab = "tasks",
 	online = true,
 	onOpenWorkspace,
+	onNewRoutine,
+	sessionId,
 }: {
 	client: SessionClient;
 	bot: BotManageIdentity;
@@ -224,6 +226,10 @@ export function BotManageSheet({
 	online?: boolean;
 	/** Optional callback to jump into the bot's workspace preview. */
 	onOpenWorkspace?(workspacePath: string): void;
+	/** Optional callback to create a new routine bound to this bot. */
+	onNewRoutine?(): void;
+	/** Optional session ID to scope approval.audit; falls back to client.focusedSessionId. */
+	sessionId?: string | null;
 }): ReactNode {
 	const [page, setPage] = useState<BotManagePage>({ id: "home" });
 	const [activeTab, setActiveTab] = useState<BotHubTab>(initialTab);
@@ -341,11 +347,21 @@ export function BotManageSheet({
 			.catch(() => {
 				if (alive) setGrants([]);
 			});
+		const auditSessionId = sessionId ?? client.focusedSessionId ?? undefined;
 		void client
-			.rpc<{ entries?: ApprovalAuditEntry[] } | ApprovalAuditEntry[]>("approval.audit", { limit: 15 })
+			.rpc<{ records?: ApprovalAuditEntry[]; entries?: ApprovalAuditEntry[] } | ApprovalAuditEntry[]>(
+				"approval.audit",
+				{ ...(auditSessionId ? { sessionId: auditSessionId } : {}), limit: 15 },
+			)
 			.then(res => {
 				if (!alive) return;
-				const rows = Array.isArray(res) ? res : Array.isArray(res?.entries) ? res.entries : [];
+				const rows = Array.isArray(res)
+					? res
+					: Array.isArray(res?.records)
+						? res.records
+						: Array.isArray(res?.entries)
+							? res.entries
+							: [];
 				setAudit(rows);
 			})
 			.catch(() => {
@@ -357,7 +373,7 @@ export function BotManageSheet({
 		return () => {
 			alive = false;
 		};
-	}, [client, bot.id, open, activeTab]);
+	}, [client, bot.id, open, activeTab, sessionId]);
 
 	// Lazily load channels, connectors, and DM rooms when Connectors tab is open (or DM rooms when open).
 	useEffect(() => {
@@ -447,6 +463,10 @@ export function BotManageSheet({
 	const bodyRef = useRef<HTMLDivElement | null>(null);
 	useScrollShadow(bodyRef);
 	const prefersReduced = usePrefersReducedMotion();
+
+	useEffect(() => {
+		if (bodyRef.current) bodyRef.current.scrollTop = 0;
+	}, [activeTab, page.id]);
 
 	useEffect(() => {
 		setStage(prev => (open ? "open" : prev === "open" ? "closing" : "hidden"));
@@ -901,6 +921,7 @@ export function BotManageSheet({
 										onKeyDown={event => onTabKeyDown(event, index)}
 									>
 										{tab.icon}
+										<span className="bm-hub-tab-label">{tab.label}</span>
 									</button>
 								))}
 							</div>
@@ -915,12 +936,14 @@ export function BotManageSheet({
 							rpc={rpc}
 							page={page}
 							hideHero
+							showIdentityEditor
 							onNavigate={next => {
 								setPage(next);
 								haptic(8);
 							}}
 							readOnly={readOnly}
 							onSaved={onSaved}
+							onNewRoutine={onNewRoutine}
 						/>
 					) : (
 						<>
@@ -940,6 +963,7 @@ export function BotManageSheet({
 									busy={routineBusy}
 									onToggle={!readOnly ? toggleRoutine : undefined}
 									onRunNow={!readOnly ? routine => runRoutineNow(routine.id) : undefined}
+									onNew={!readOnly ? onNewRoutine : undefined}
 									onOpenAll={() => {
 										setPage({ id: "routines" });
 										haptic(8);
@@ -1263,18 +1287,22 @@ export function BotManageSheet({
 								className="bm-hub-panel"
 								data-bot-hub-panel="identity"
 							>
-								<BotManagePages
-									bot={bot}
-									rpc={rpc}
-									page={page}
-									hideHero
-									onNavigate={next => {
-										setPage(next);
-										haptic(8);
-									}}
-									readOnly={readOnly}
-									onSaved={onSaved}
-								/>
+								{activeTab === "identity" ? (
+									<BotManagePages
+										bot={bot}
+										rpc={rpc}
+										page={page}
+										hideHero
+										showIdentityEditor
+										onNavigate={next => {
+											setPage(next);
+											haptic(8);
+										}}
+										readOnly={readOnly}
+										onSaved={onSaved}
+										onNewRoutine={onNewRoutine}
+									/>
+								) : null}
 							</section>
 
 							{/* ── Tab 5: Connectors & Channels ────────────────────────── */}

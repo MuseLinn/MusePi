@@ -1,5 +1,5 @@
 import { MultiPetStage } from "@musepi/client-ui-composer/src/composer/MultiPetStage";
-import { useScrollShadow, useSeasonalTouches } from "@musepi/client-ui-primitives/client";
+import { SearchField, useScrollShadow, useSeasonalTouches } from "@musepi/client-ui-primitives/client";
 import { type ImageContent, isSttDownloadEvent, type SttModelStatusResponse } from "@musepi/pi-wire";
 import {
 	Brain,
@@ -7,11 +7,13 @@ import {
 	Check,
 	ChevronDown,
 	FileText,
+	GitCompareArrows,
 	Images,
 	Mic,
 	MicOff,
 	Paperclip,
 	Plus,
+	RotateCcw,
 	SendHorizontal,
 	Square,
 	Volume2,
@@ -24,9 +26,11 @@ import { pushActionToast } from "../../lib/action-toast";
 import type { JobsRpc } from "../../lib/async-jobs";
 import { attachmentReferenceLine, composePromptWithAttachments, uploadAttachment } from "../../lib/attachment-upload";
 import { useBackLayer } from "../../lib/back-stack";
+import { openBtwFloating } from "../../lib/btw-store";
 import type { SessionClient } from "../../lib/client";
 import { composerPlaceholder } from "../../lib/composer-placeholder";
 import { draftKey, readDraft, writeDraft } from "../../lib/drafts";
+import { onGitStatusChanged, readGitStatusCached } from "../../lib/git-status-cache";
 import { haptic } from "../../lib/haptics";
 import { isUpdateRestartPendingError } from "../../lib/host-client";
 import type { PendingAttachment } from "../../lib/image";
@@ -96,7 +100,128 @@ export interface ComposerProps {
 	 *  by it so two computers never share a half-typed prompt. Absent on the
 	 *  compat shell, which has exactly one host. */
 	draftScope?: string;
+	/** Optional callback triggered by the composer diff-stat pill (`+N -M`). */
+	onOpenChanges?(): void;
 }
+
+export type ComposerSendMode = "steer" | "followUp";
+
+export interface ComposerTrigger {
+	kind: "@" | "/";
+	query: string;
+	start: number;
+	end: number;
+}
+
+export interface StagedQuote {
+	text: string;
+	messageId?: string;
+	source?: string;
+}
+
+interface OutboxEntry {
+	text: string;
+	at: number;
+}
+
+interface ModelDetailMeta {
+	id: string;
+	name: string;
+	provider: string;
+	providerLabel?: string;
+	contextWindow?: number | null;
+	reasoning?: boolean;
+	efforts?: readonly string[];
+	defaultLevel?: string | null;
+}
+
+const OUTBOX_PREFIX = "musepi.outbox.";
+const LONG_PRESS_MODE_MS = 450;
+
+function outboxKey(scope: string, sessionId: string | null): string {
+	return `${OUTBOX_PREFIX}${scope}::${sessionId ?? "__new__"}`;
+}
+
+function readOutbox(key: string): OutboxEntry | null {
+	try {
+		const raw = localStorage.getItem(key);
+		if (!raw) return null;
+		const parsed = JSON.parse(raw) as { text?: unknown; at?: unknown };
+		if (typeof parsed?.text !== "string" || !parsed.text.trim()) return null;
+		return { text: parsed.text, at: typeof parsed.at === "number" ? parsed.at : Date.now() };
+	} catch {
+		return null;
+	}
+}
+
+function writeOutbox(key: string, entry: OutboxEntry | null): void {
+	try {
+		if (!entry?.text.trim()) {
+			localStorage.removeItem(key);
+			return;
+		}
+		localStorage.setItem(key, JSON.stringify(entry));
+	} catch {
+		// Private browsing / storage quota.
+	}
+}
+
+/** Detect an active `@mention` or leading `/command` token right before the caret. */
+export function detectComposerTrigger(text: string, caret: number): ComposerTrigger | null {
+	const safeCaret = Math.max(0, Math.min(caret, text.length));
+	const before = text.slice(0, safeCaret);
+	const slashMatch = /^\/([^\s]*)$/.exec(before);
+	if (slashMatch) {
+		return { kind: "/", query: slashMatch[1] ?? "", start: 0, end: safeCaret };
+	}
+	const mentionMatch = /(?:^|\s)(@([^\s@]*))$/.exec(before);
+	if (mentionMatch) {
+		const token = mentionMatch[1] ?? "";
+		return { kind: "@", query: mentionMatch[2] ?? "", start: safeCaret - token.length, end: safeCaret };
+	}
+	return null;
+}
+
+/**
+ * Derive the thinking rungs offered for a model strictly from its declared
+ * `efforts` ladder. Falls back to the full `THINKING_LADDER` only when the host
+ * did not supply model metadata (legacy hosts).
+ */
+export function deriveThinkingRungs(meta?: Pick<ModelDetailMeta, "efforts" | "reasoning"> | null): ThinkingLadder[] {
+	if (!meta || !Array.isArray(meta.efforts)) return [...THINKING_LADDER];
+	const valid = meta.efforts.filter((effort): effort is ThinkingLadder => isThinkingLadder(effort));
+	if (valid.length === 0) {
+		return meta.reasoning === false ? [] : ["off"];
+	}
+	// Preserve canonical ladder ordering and deduplicate.
+	const set = new Set(valid);
+	return THINKING_LADDER.filter(level => set.has(level));
+}
+
+function isDisconnectError(error: unknown): boolean {
+	const message = error instanceof Error ? error.message : String(error ?? "");
+	return /disconnect|closed|socket|timeout|timed out|network|offline|not connected|econnreset|broken pipe/i.test(
+		message,
+	);
+}
+
+function isUnsupportedMethodError(error: unknown): boolean {
+	const message = error instanceof Error ? error.message : String(error ?? "");
+	return /unknown method|not found|unsupported|unavailable|forbidden|method not allowed|rpc failed/i.test(message);
+}
+
+interface SlashCommandItem {
+	command: string;
+	descriptionKey: Parameters<typeof t>[0];
+}
+
+const SLASH_COMMANDS: ReadonlyArray<SlashCommandItem> = [
+	{ command: "/btw", descriptionKey: "tools.composerSlashBtw" },
+	{ command: "/compact", descriptionKey: "tools.composerSlashCompact" },
+	{ command: "/clear", descriptionKey: "tools.composerSlashClear" },
+	{ command: "/rewind", descriptionKey: "tools.composerSlashRewind" },
+	{ command: "/new", descriptionKey: "tools.composerSlashNew" },
+];
 
 /**
  * One non-image chip. Bytes upload as soon as the file is picked; send waits
@@ -925,7 +1050,7 @@ function AskEditor({ prefill, onSubmit }: AskEditorProps): ReactNode {
 	);
 }
 
-export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode {
+export function Composer({ client, draftScope = "", onOpenChanges }: ComposerProps): ReactNode {
 	const layout = useShellLayout();
 	const [engaged, setEngaged] = useState(false);
 	// Draft text belongs to ONE conversation: it loads from storage when the
@@ -934,6 +1059,7 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 	// session the user opened next and lost it on an Android process kill.
 	const focusedSessionId = usePeerSelector(client, s => s.focusedSessionId);
 	const activeDraftKey = draftKey(draftScope, focusedSessionId);
+	const activeOutboxKey = outboxKey(draftScope, focusedSessionId);
 	const [text, setText] = useState(() => readDraft(activeDraftKey));
 	const textRef = useRef(text);
 	textRef.current = text;
@@ -941,6 +1067,18 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 	const [sending, setSending] = useState(false);
 	const [sendError, setSendError] = useState<string | null>(null);
 	const sendingRef = useRef(false);
+	const [sendMode, setSendMode] = useState<ComposerSendMode>("steer");
+	const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const longPressFiredRef = useRef(false);
+	const [quote, setQuote] = useState<StagedQuote | null>(null);
+	const [outbox, setOutbox] = useState<OutboxEntry | null>(() => readOutbox(activeOutboxKey));
+	const [diffStat, setDiffStat] = useState<{ added: number; deleted: number } | null>(null);
+	const [caret, setCaret] = useState(0);
+	const [triggerDismissedAt, setTriggerDismissedAt] = useState<string | null>(null);
+	const [groupMembers, setGroupMembers] = useState<Array<{ id: string; name: string }>>([]);
+	const [botChoices, setBotChoices] = useState<Array<{ id: string; name: string }>>([]);
+	const [fileHits, setFileHits] = useState<Array<{ path: string; snippet?: string }>>([]);
+	const fileSearchSeqRef = useRef(0);
 	// Shared-element morph target (M1.10 §3.3 批次 B): the textarea and the
 	// send button fly in from the connect screen's input/button on connect.
 	// Same ref object the autosize/focus logic already uses.
@@ -1011,8 +1149,28 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 		setFiles([]);
 		setAttachOpen(false);
 		setSendError(null);
+		setQuote(null);
+		setTriggerDismissedAt(null);
 		setText(readDraft(activeDraftKey));
-	}, [activeDraftKey]);
+		setOutbox(readOutbox(activeOutboxKey));
+	}, [activeDraftKey, activeOutboxKey]);
+
+	// Listen for structured quote requests from Transcript (`SwipeReplyRow` / Quote button) and HTML widgets.
+	useEffect(() => {
+		const onQuoteAppend = (event: Event): void => {
+			const detail = (event as CustomEvent<{ text?: unknown; messageId?: unknown; source?: unknown }>).detail;
+			const rawText = typeof detail?.text === "string" ? detail.text.trim() : "";
+			if (!rawText) return;
+			setQuote({
+				text: rawText,
+				...(typeof detail?.messageId === "string" ? { messageId: detail.messageId } : {}),
+				...(typeof detail?.source === "string" ? { source: detail.source } : {}),
+			});
+			requestAnimationFrame(() => taRef.current?.focus());
+		};
+		window.addEventListener("musepi-gui-quote-append", onQuoteAppend);
+		return () => window.removeEventListener("musepi-gui-quote-append", onQuoteAppend);
+	}, []);
 
 	// Debounced persistence: one write per typing pause, plus a final flush on
 	// unmount (Android may freeze the page without another render).
@@ -1021,6 +1179,15 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 		return () => clearTimeout(timer);
 	}, [text]);
 	useEffect(() => () => writeDraft(draftKeyRef.current, textRef.current), []);
+	useEffect(
+		() => () => {
+			if (longPressTimerRef.current !== null) {
+				clearTimeout(longPressTimerRef.current);
+				longPressTimerRef.current = null;
+			}
+		},
+		[],
+	);
 
 	// Field-level subscriptions: input state and turn liveness only — never
 	// re-rendered on transcript or notice frames.
@@ -1042,8 +1209,55 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 	const askPending = usePeerSelector(client, s => s.uiRequest !== null);
 	const compacting = usePeerSelector(client, s => s.compacting);
 	const showWorking = shouldShowChatLoading({ working: busy, approvalPending, askPending, compacting });
+	const sessionOwner = usePeerSelector(
+		client,
+		s => s.header?.owner ?? s.workspace?.find(row => row.id === s.focusedSessionId)?.owner ?? null,
+	);
+	const sessionCwd = usePeerSelector(client, s => s.state?.cwd ?? s.header?.cwd ?? null);
+	const isGroupSession = sessionOwner?.kind === "group";
+	const isBotOrGroup = sessionOwner?.kind === "bot" || sessionOwner?.kind === "group";
 	const queue = useMessageQueue(client);
-	const jobsRpc = useMemo<JobsRpc>(() => ({ request: (method, params) => client.rpc(method, params) }), [client]);
+	// Circuit-breaker wrapper for `AsyncJobBar`: stops/backs off polling when a
+	// host does not support `session.jobs` or errors repeatedly.
+	const jobsGuardRef = useRef<{ failures: number; disabled: boolean; retryAt: number }>({
+		failures: 0,
+		disabled: false,
+		retryAt: 0,
+	});
+	useEffect(() => {
+		jobsGuardRef.current = { failures: 0, disabled: false, retryAt: 0 };
+	}, [client, focusedSessionId]);
+	const jobsRpc = useMemo<JobsRpc>(
+		() => ({
+			request: async <T,>(method: string, params?: Record<string, unknown>): Promise<T> => {
+				if (method === "session.jobs") {
+					const guard = jobsGuardRef.current;
+					if (guard.disabled || (guard.retryAt > 0 && Date.now() < guard.retryAt)) {
+						return { running: [], recent: [] } as T;
+					}
+				}
+				try {
+					const res = await client.rpc<T>(method, params);
+					if (method === "session.jobs") {
+						jobsGuardRef.current = { failures: 0, disabled: false, retryAt: 0 };
+					}
+					return res;
+				} catch (err) {
+					if (method === "session.jobs") {
+						const guard = jobsGuardRef.current;
+						guard.failures += 1;
+						if (isUnsupportedMethodError(err) || guard.failures >= 2) {
+							guard.disabled = isUnsupportedMethodError(err);
+							guard.retryAt = Date.now() + 60_000;
+						}
+						return { running: [], recent: [] } as T;
+					}
+					throw err;
+				}
+			},
+		}),
+		[client],
+	);
 	const [queueOpen, setQueueOpen] = useState(false);
 	// Empty-state draft suggestions: show only while the
 	// session is live, editable and has nothing to show yet.
@@ -1171,15 +1385,29 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 	}, [expanded, text]);
 
 	const send = useCallback(
-		async (overrideText?: string): Promise<void> => {
+		async (overrideText?: string, overrideMode?: ComposerSendMode): Promise<void> => {
 			const effectiveText = typeof overrideText === "string" ? overrideText : text;
 			const trimmed = effectiveText.trim();
 			if (!canPrompt || sendingRef.current) return;
 			if (!trimmed && pending.length === 0 && files.length === 0) return;
+
+			// Handle `/btw <question>` directly in the mobile floating side-question store.
+			if (trimmed.startsWith("/btw") && pending.length === 0 && files.length === 0 && focusedSessionId) {
+				const question = trimmed.slice(4).trim();
+				if (question.length > 0) {
+					openBtwFloating(focusedSessionId, question);
+					setText("");
+					writeDraft(draftKeyRef.current, "");
+					haptic(8);
+					return;
+				}
+			}
+
 			// The first send from the draft screen creates and focuses a session
 			// while the request is in flight — the draft key changes underneath us,
 			// so remember the key the text actually belongs to and clear THAT one.
 			const sendKey = draftKeyRef.current;
+			const sendOutboxKey = activeOutboxKey;
 			if (files.some(f => f.status === "uploading")) {
 				setSendError(t("general.attachmentUploadPending"));
 				return;
@@ -1189,18 +1417,52 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 				setSendError(t("general.attachmentUploadFailedNamed", { name: failed.name }));
 				return;
 			}
+			const quotedPrefix = quote?.text.trim() ? `> ${quote.text.trim().split("\n").join("\n> ")}\n\n` : "";
+			const bodyWithQuote = quotedPrefix ? `${quotedPrefix}${trimmed}` : trimmed;
+			const references = files.map(f => attachmentReferenceLine(f.url ?? "", f.name));
+			const payloadText = composePromptWithAttachments(bodyWithQuote, references);
+			const images = toImageContent(pending);
+			const mode = overrideMode ?? sendMode;
+
+			if (!live && !draftSession) {
+				const entry: OutboxEntry = { text: payloadText, at: Date.now() };
+				writeOutbox(sendOutboxKey, entry);
+				setOutbox(entry);
+				setSendError(t("tools.bannerConnectionFailed"));
+				return;
+			}
+
 			sendingRef.current = true;
 			setSending(true);
 			setSendError(null);
 			try {
-				const references = files.map(f => attachmentReferenceLine(f.url ?? "", f.name));
-				await client.sendPrompt(composePromptWithAttachments(trimmed, references), toImageContent(pending));
+				if (busy && !isGroupSession && focusedSessionId && !draftSession) {
+					try {
+						await client.rpc("session.send", {
+							sessionId: focusedSessionId,
+							text: payloadText,
+							deliverAs: mode,
+							images: images && images.length > 0 ? images : undefined,
+						});
+					} catch (rpcErr) {
+						if (isUnsupportedMethodError(rpcErr)) {
+							await client.sendPrompt(payloadText, images);
+						} else {
+							throw rpcErr;
+						}
+					}
+				} else {
+					await client.sendPrompt(payloadText, images);
+				}
 				revokePreviews(pending);
 				setPending([]);
 				setFiles([]);
+				setQuote(null);
 				setText("");
 				writeDraft(sendKey, "");
 				writeDraft(draftKeyRef.current, "");
+				writeOutbox(sendOutboxKey, null);
+				setOutbox(null);
 				// The candidate described the turn that just ended, not the one this
 				// message starts: keeping it would offer a reply to a stale context.
 				clearPromptSuggestion(focusedSessionId ?? "");
@@ -1217,6 +1479,11 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 						dedupeKey: "update-restart-pending",
 					});
 				} else {
+					if (isDisconnectError(error)) {
+						const entry: OutboxEntry = { text: payloadText, at: Date.now() };
+						writeOutbox(sendOutboxKey, entry);
+						setOutbox(entry);
+					}
 					setSendError(error instanceof Error ? error.message : String(error));
 				}
 			} finally {
@@ -1224,8 +1491,216 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 				setSending(false);
 			}
 		},
-		[client, canPrompt, text, pending, files],
+		[
+			client,
+			canPrompt,
+			text,
+			pending,
+			files,
+			focusedSessionId,
+			quote,
+			activeOutboxKey,
+			sendMode,
+			live,
+			draftSession,
+			busy,
+			isGroupSession,
+		],
 	);
+
+	// Lightweight git diff-stat pill (`+N -M`) synced with git-status-cache.
+	useEffect(() => {
+		if (!live || draftSession || !sessionCwd) {
+			setDiffStat(null);
+			return;
+		}
+		let alive = true;
+		let unsupported = false;
+		const rpcAdapter = {
+			request: <T,>(method: string, params?: unknown) => client.rpc<T>(method, params),
+		};
+		const refresh = (force = false): void => {
+			if (unsupported) return;
+			void readGitStatusCached(rpcAdapter, sessionCwd, { force })
+				.then(res => {
+					if (!alive) return;
+					if (!res || res.error) {
+						setDiffStat(null);
+						return;
+					}
+					const added = typeof res.added === "number" ? res.added : 0;
+					const deleted = typeof res.deleted === "number" ? res.deleted : 0;
+					setDiffStat(added > 0 || deleted > 0 ? { added, deleted } : null);
+				})
+				.catch(err => {
+					if (!alive) return;
+					if (isUnsupportedMethodError(err)) unsupported = true;
+					setDiffStat(null);
+				});
+		};
+		refresh(false);
+		const off = onGitStatusChanged(changedRoot => {
+			if (!changedRoot || changedRoot === sessionCwd) refresh(true);
+		});
+		return () => {
+			alive = false;
+			off();
+		};
+	}, [client, live, draftSession, sessionCwd]);
+
+	// Detect `@mention` / `/` slash command trigger near caret.
+	const activeTrigger = useMemo(() => {
+		if (!canPrompt || uiRequest !== null || voice.kind !== "idle") return null;
+		const detected = detectComposerTrigger(text, caret);
+		if (!detected) return null;
+		const sig = `${detected.kind}:${detected.start}:${detected.query}`;
+		if (triggerDismissedAt === sig) return null;
+		return detected;
+	}, [canPrompt, uiRequest, voice.kind, text, caret, triggerDismissedAt]);
+
+	// Load room members & bots lazily when an `@` trigger opens in a bot/group chat.
+	useEffect(() => {
+		if (activeTrigger?.kind !== "@" || !isBotOrGroup) return;
+		let alive = true;
+		if (sessionOwner?.kind === "group") {
+			void client
+				.rpc<{ members?: Array<{ id?: unknown; name?: unknown }> }>("group.get", { id: sessionOwner.id })
+				.then(room => {
+					if (!alive || !Array.isArray(room?.members)) return;
+					setGroupMembers(
+						room.members
+							.filter(m => typeof m?.id === "string" && typeof m?.name === "string")
+							.map(m => ({ id: m.id as string, name: m.name as string })),
+					);
+				})
+				.catch(() => {});
+		}
+		void client
+			.rpc<Array<{ id?: unknown; name?: unknown }>>("bot.list")
+			.then(list => {
+				if (!alive || !Array.isArray(list)) return;
+				setBotChoices(
+					list
+						.filter(b => typeof b?.id === "string" && typeof b?.name === "string")
+						.map(b => ({ id: b.id as string, name: b.name as string })),
+				);
+			})
+			.catch(() => {});
+		return () => {
+			alive = false;
+		};
+	}, [activeTrigger?.kind, client, isBotOrGroup, sessionOwner?.kind, sessionOwner?.id]);
+
+	// Query workspace files via `index.search` for `@file` in workbench chats.
+	useEffect(() => {
+		if (activeTrigger?.kind !== "@" || isBotOrGroup) {
+			setFileHits([]);
+			return;
+		}
+		const query = activeTrigger.query.trim();
+		const seq = ++fileSearchSeqRef.current;
+		const timer = setTimeout(() => {
+			void client
+				.rpc<unknown>("index.search", { query, limit: 12 })
+				.then(res => {
+					if (seq !== fileSearchSeqRef.current) return;
+					const rows = Array.isArray(res)
+						? res
+						: res && typeof res === "object"
+							? ((res as { results?: unknown; hits?: unknown; files?: unknown }).results ??
+								(res as { hits?: unknown }).hits ??
+								(res as { files?: unknown }).files ??
+								[])
+							: [];
+					const parsed: Array<{ path: string; snippet?: string }> = [];
+					for (const item of Array.isArray(rows) ? rows : []) {
+						if (typeof item === "string") parsed.push({ path: item });
+						else if (item && typeof item === "object") {
+							const row = item as { path?: unknown; file?: unknown; snippet?: unknown };
+							const path =
+								typeof row.path === "string" ? row.path : typeof row.file === "string" ? row.file : "";
+							if (path) {
+								parsed.push({
+									path,
+									...(typeof row.snippet === "string" ? { snippet: row.snippet } : {}),
+								});
+							}
+						}
+					}
+					setFileHits(parsed);
+				})
+				.catch(() => {
+					if (seq === fileSearchSeqRef.current) setFileHits([]);
+				});
+		}, 180);
+		return () => clearTimeout(timer);
+	}, [activeTrigger?.kind, activeTrigger?.query, client, isBotOrGroup]);
+
+	const triggerItems = useMemo(() => {
+		if (!activeTrigger) return [] as Array<{ id: string; label: string; detail?: string; insert: string }>;
+		const q = activeTrigger.query.toLowerCase();
+		if (activeTrigger.kind === "/") {
+			return SLASH_COMMANDS.filter(cmd => !q || cmd.command.slice(1).toLowerCase().includes(q)).map(cmd => ({
+				id: cmd.command,
+				label: cmd.command,
+				detail: t(cmd.descriptionKey),
+				insert: `${cmd.command} `,
+			}));
+		}
+		if (isBotOrGroup) {
+			const seen = new Set<string>();
+			const rows: Array<{ id: string; label: string; detail?: string; insert: string }> = [];
+			if (isGroupSession && (!q || "everyone".includes(q))) {
+				rows.push({
+					id: "everyone",
+					label: "@everyone",
+					detail: t("tools.composerMentionEveryone"),
+					insert: "@everyone ",
+				});
+				seen.add("everyone");
+			}
+			for (const member of [...groupMembers, ...botChoices]) {
+				if (seen.has(member.name)) continue;
+				if (q && !member.name.toLowerCase().includes(q) && !member.id.toLowerCase().includes(q)) continue;
+				seen.add(member.name);
+				rows.push({ id: member.id, label: `@${member.name}`, insert: `@${member.name} ` });
+			}
+			return rows.slice(0, 12);
+		}
+		return fileHits.map(hit => ({
+			id: hit.path,
+			label: `@${hit.path}`,
+			detail: hit.snippet,
+			insert: `@${hit.path} `,
+		}));
+	}, [activeTrigger, botChoices, fileHits, groupMembers, isBotOrGroup, isGroupSession]);
+
+	const applyTriggerItem = useCallback(
+		(insert: string): void => {
+			if (!activeTrigger) return;
+			const next = `${text.slice(0, activeTrigger.start)}${insert}${text.slice(activeTrigger.end)}`;
+			const nextCaret = activeTrigger.start + insert.length;
+			setText(next);
+			setCaret(nextCaret);
+			setTriggerDismissedAt(null);
+			requestAnimationFrame(() => {
+				const el = taRef.current;
+				if (!el) return;
+				el.focus();
+				el.setSelectionRange(nextCaret, nextCaret);
+			});
+			haptic(6);
+		},
+		[activeTrigger, text],
+	);
+
+	const openChanges = useCallback((): void => {
+		if (onOpenChanges) {
+			onOpenChanges();
+			return;
+		}
+		window.dispatchEvent(new CustomEvent("musepi:open-panel", { detail: { panel: "changes" } }));
+	}, [onOpenChanges]);
 
 	/**
 	 * Native composer bridge.
@@ -1242,7 +1717,8 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 	 * call.
 	 */
 	const nativeComposer = nativeComposerEnabled();
-	const hostModels = client.hostModels;
+	const reactiveHostModels = usePeerSelector(client, s => s.hostModels);
+	const hostModels = reactiveHostModels ?? client.hostModels;
 	const hostModelsKey = useMemo(() => hostModels.map(option => `${option.id}:${option.name}`).join("|"), [hostModels]);
 	const currentModelId = model === null || !model.provider || !model.id ? "" : `${model.provider}/${model.id}`;
 	const currentThinking: ThinkingLadder = isThinkingLadder(thinking) ? thinking : "auto";
@@ -1271,6 +1747,8 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 				}),
 				canSend,
 				streaming: busy,
+				askActive: askPending,
+				approvalActive: approvalPending,
 				attachCount: pending.length + files.length,
 				modelId: currentModelId,
 				modelLabel: model?.name ?? "",
@@ -1295,6 +1773,8 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 		text,
 		canSend,
 		busy,
+		askPending,
+		approvalPending,
 		readOnly,
 		canPrompt,
 		draftSession,
@@ -1552,6 +2032,11 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 	}, []);
 
 	const onKeyDown = (e: globalThis.KeyboardEvent): void => {
+		if (activeTrigger && e.key === "Escape") {
+			e.preventDefault();
+			setTriggerDismissedAt(`${activeTrigger.kind}:${activeTrigger.start}:${activeTrigger.query}`);
+			return;
+		}
 		// Accept the next-input candidate. Tab is the primary key (the hint in
 		// the composer says so); ArrowRight keeps the gesture for keyboards
 		// where Tab moves focus.
@@ -1623,14 +2108,16 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 					/>
 				)}
 				<div className="sh-composer-actions sh-ask-actions">
-					<button
-						type="button"
-						className="sh-btn sh-btn-primary"
-						disabled={multi && uiRequestPending}
-						onClick={() => client.sendUiResponse(uiRequest.reqId, "Next →")}
-					>
-						{t("composer.next")}
-					</button>
+					{multi ? (
+						<button
+							type="button"
+							className="sh-btn sh-btn-primary"
+							disabled={uiRequestPending}
+							onClick={() => client.sendUiResponse(uiRequest.reqId, "Next →")}
+						>
+							{t("composer.next")}
+						</button>
+					) : null}
 					<button type="button" className="sh-btn" onClick={() => client.sendUiResponse(uiRequest.reqId)}>
 						{t("composer.cancelAsk")}
 					</button>
@@ -1653,37 +2140,114 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 		);
 	}
 
-	return (
-		<div
-			// In native mode the shell draws the bar, so this element stays
-			// MOUNTED (it owns the draft and the send path) but paints nothing.
-			// `display: none` rather than unmounting: the hooks must keep
-			// running, and the bar's pushes depend on their effects.
-			className={`sh-composer${dragging ? " sh-composer--drop" : ""}${nativeComposer ? " sh-composer--native" : ""}`}
-			onDragOver={onDragOver}
-			onDragLeave={onDragLeave}
-			onDrop={onDrop}
-		>
-			{dragging && (
-				<div className="sh-composer-drop" aria-hidden>
-					{t("general.dropFilesToAttach")}
-				</div>
-			)}
+	const auxOverlays = (
+		<>
 			{sendError && (
 				<p className="sh-composer-error" role="alert">
 					{sendError}
 				</p>
 			)}
-			{canPrompt && empty && (
-				<div className="sh-composer-suggest">
-					<SuggestionChips
-						compact={draftSession}
-						onPick={prompt => {
-							setText(prompt);
-							taRef.current?.focus();
-							haptic(8);
+			{outbox && live && (
+				<div
+					className="sh-composer-outbox"
+					data-composer-outbox=""
+					role="status"
+					style={{
+						display: "flex",
+						alignItems: "center",
+						gap: 8,
+						padding: "6px 10px",
+						marginBottom: 6,
+						borderRadius: "var(--radius-lg)",
+						background: "var(--bg-raised)",
+						border: "1px solid var(--border)",
+						fontSize: 12.5,
+					}}
+				>
+					<span
+						style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+					>
+						{outbox.text}
+					</span>
+					<button
+						type="button"
+						className="sh-btn sh-btn-primary"
+						style={{ minHeight: 32, padding: "0 10px", fontSize: 12 }}
+						onClick={() => void send(outbox.text)}
+					>
+						<RotateCcw size={12} aria-hidden />
+						<span>{t("settings.retry")}</span>
+					</button>
+					<button
+						type="button"
+						className="sh-btn-icon"
+						style={{ minWidth: 28, minHeight: 28 }}
+						aria-label={t("settings.close")}
+						onClick={() => {
+							writeOutbox(activeOutboxKey, null);
+							setOutbox(null);
 						}}
-					/>
+					>
+						<X size={12} aria-hidden />
+					</button>
+				</div>
+			)}
+			{quote && (
+				<div
+					className="sh-composer-quote"
+					data-composer-quote=""
+					style={{
+						display: "flex",
+						alignItems: "center",
+						gap: 8,
+						padding: "6px 10px",
+						marginBottom: 6,
+						borderRadius: "var(--radius-lg)",
+						borderLeft: "3px solid var(--color-accent)",
+						background: "var(--bg-raised)",
+						fontSize: 12.5,
+					}}
+				>
+					<span
+						style={{
+							flex: 1,
+							minWidth: 0,
+							overflow: "hidden",
+							textOverflow: "ellipsis",
+							whiteSpace: "nowrap",
+							color: "var(--fg-muted)",
+						}}
+					>
+						{quote.text}
+					</span>
+					<button
+						type="button"
+						className="sh-btn-icon"
+						style={{ minWidth: 28, minHeight: 28 }}
+						aria-label={t("general.removeQuote")}
+						title={t("general.removeQuote")}
+						onClick={() => setQuote(null)}
+					>
+						<X size={12} aria-hidden />
+					</button>
+				</div>
+			)}
+			{diffStat && (
+				<div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
+					<button
+						type="button"
+						className="sh-btn"
+						data-composer-diff-stat=""
+						onPointerDown={event => {
+							if (collapsible) event.preventDefault();
+						}}
+						onClick={openChanges}
+						style={{ minHeight: 28, padding: "0 10px", fontSize: 12, gap: 5 }}
+					>
+						<GitCompareArrows size={12} aria-hidden />
+						<span className="sh-diff-add">+{diffStat.added}</span>
+						<span className="sh-diff-del">−{diffStat.deleted}</span>
+					</button>
 				</div>
 			)}
 			{canPrompt && (pending.length > 0 || files.length > 0) && (
@@ -1735,124 +2299,239 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 			)}
 			{(ttsSnap.phase !== "idle" || ttsSnap.guide || ttsSnap.error !== null) && <TtsBar snap={ttsSnap} tts={tts} />}
 			<AsyncJobBar client={jobsRpc} sessionId={focusedSessionId} />
+		</>
+	);
+
+	return (
+		<>
+			{nativeComposer ? (
+				<div className="sh-composer-native-aux" data-composer-native-aux="">
+					{auxOverlays}
+				</div>
+			) : null}
 			<div
-				className="sh-composer-inner"
-				data-layout={layout}
-				data-collapsible={collapsible ? "true" : undefined}
-				data-expanded={expanded}
-				data-season={seasonal.enabled ? seasonal.activeSeason : undefined}
+				// In native mode the shell draws the bar, so this element stays
+				// MOUNTED (it owns the draft and the send path) but paints nothing.
+				// `display: none` rather than unmounting: the hooks must keep
+				// running, and the bar's pushes depend on their effects.
+				className={`sh-composer${dragging ? " sh-composer--drop" : ""}${nativeComposer ? " sh-composer--native" : ""}`}
+				onDragOver={onDragOver}
+				onDragLeave={onDragLeave}
+				onDrop={onDrop}
 			>
-				{seasonal.enabled && (layout !== "compact" || expanded) && (
-					<ComposerSnowCap season={seasonal.activeSeason} />
+				{dragging && (
+					<div className="sh-composer-drop" aria-hidden>
+						{t("general.dropFilesToAttach")}
+					</div>
 				)}
-				{seasonal.enabled && <ComposerFrostCorners textLength={text.length} season={seasonal.activeSeason} />}
-				{layout !== "compact" && (
-					<MultiPetStage
-						working={showWorking}
-						petSize={layout === "wide" ? 44 : 36}
-						seasonOverride={seasonal.enabled ? seasonal.activeSeason : null}
-					/>
+				{!nativeComposer ? auxOverlays : null}
+				{canPrompt && empty && (
+					<div className="sh-composer-suggest">
+						<SuggestionChips
+							compact={draftSession}
+							onPick={prompt => {
+								setText(prompt);
+								taRef.current?.focus();
+								haptic(8);
+							}}
+						/>
+					</div>
 				)}
-				<div className="sh-composer-editor">
-					{voice.kind === "guide" ? (
-						<VoiceGuide
-							onDismiss={voiceCtl.dismiss}
-							onRetry={nativeVoiceSupport().recognition ? voiceCtl.retryNative : undefined}
-						/>
-					) : voice.kind === "setup" ? (
-						<VoiceSetupCard
-							state={voice}
-							onInstall={() => voiceCtl.installModel(voice.modelKey)}
-							onRetry={() => voiceCtl.installModel(voice.modelKey)}
-							onDismiss={voiceCtl.dismiss}
-							onNative={nativeVoiceSupport().recognition ? voiceCtl.retryNative : undefined}
-						/>
-					) : voiceBusy || voice.kind === "error" ? (
-						<VoiceBar
-							voice={voice}
-							onStop={voiceCtl.stop}
-							onCancel={voiceCtl.cancel}
-							onDiscard={voiceCtl.discard}
-						/>
-					) : (
-						<ComposerEditor
-							ref={el => {
-								taRef.current = el;
-								morphRef.current = el?.dom ?? null;
-							}}
-							value={text}
-							onChange={value => setText(value)}
-							variant="compact"
-							className="sh-composer-editor"
-							morphId="composer-input"
-							onPaste={onPaste}
-							onDragOver={onDragOver}
-							onDragLeave={onDragLeave}
-							onDrop={onDrop}
-							onFocus={() => setEngaged(true)}
-							onBlur={() => setEngaged(false)}
-							onKeyDown={onKeyDown}
-							onCompositionStart={onCompositionStart}
-							onCompositionEnd={onCompositionEnd}
-							placeholder={
-								shownSuggestion !== null
-									? ""
-									: composerPlaceholder({
-											surface: draftSession ? "welcome" : "session",
-											compact: isMobileSurface(),
-											readOnly,
-											waiting: !canPrompt && !readOnly,
-											working: busy,
-											attachmentCount: pending.length + files.length,
-											hasConversation: !empty,
-										})
-							}
-							spellCheck={false}
-							editable={canPrompt}
+				{activeTrigger && (
+					<div
+						className="sh-composer-popover"
+						data-composer-popover={activeTrigger.kind}
+						role="listbox"
+						aria-label={activeTrigger.kind === "/" ? t("composer.placeholderSessionCoach") : "@"}
+						style={{
+							maxHeight: 220,
+							overflowY: "auto",
+							overflowX: "clip",
+							marginBottom: 6,
+							borderRadius: "var(--radius-xl)",
+							border: "1px solid var(--border)",
+							background: "var(--bg-raised)",
+							padding: 4,
+						}}
+					>
+						{triggerItems.length === 0 ? (
+							<p className="sh-panel-muted" style={{ margin: "6px 10px", fontSize: 12.5 }}>
+								{t("tools.composerNoMatches")}
+							</p>
+						) : (
+							triggerItems.map(item => (
+								<button
+									key={item.id}
+									type="button"
+									role="option"
+									aria-selected="false"
+									data-composer-option={item.id}
+									onPointerDown={event => event.preventDefault()}
+									onClick={() => applyTriggerItem(item.insert)}
+									style={{
+										width: "100%",
+										minHeight: 44,
+										padding: "6px 10px",
+										border: 0,
+										borderRadius: "var(--radius-lg)",
+										background: "transparent",
+										color: "var(--fg)",
+										display: "flex",
+										flexDirection: "column",
+										alignItems: "flex-start",
+										justifyContent: "center",
+										textAlign: "left",
+										cursor: "pointer",
+									}}
+								>
+									<span style={{ fontSize: 13.5, fontWeight: 600 }}>{item.label}</span>
+									{item.detail ? (
+										<span style={{ fontSize: 11.5, color: "var(--fg-muted)" }}>{item.detail}</span>
+									) : null}
+								</button>
+							))
+						)}
+					</div>
+				)}
+				<div
+					className="sh-composer-inner"
+					data-layout={layout}
+					data-collapsible={collapsible ? "true" : undefined}
+					data-expanded={expanded}
+					data-season={seasonal.enabled ? seasonal.activeSeason : undefined}
+				>
+					{seasonal.enabled && (layout !== "compact" || expanded) && (
+						<ComposerSnowCap season={seasonal.activeSeason} />
+					)}
+					{seasonal.enabled && <ComposerFrostCorners textLength={text.length} season={seasonal.activeSeason} />}
+					{layout !== "compact" && (
+						<MultiPetStage
+							working={showWorking}
+							petSize={layout === "wide" ? 44 : 36}
+							seasonOverride={seasonal.enabled ? seasonal.activeSeason : null}
 						/>
 					)}
-					{shownSuggestion !== null && (
-						<span className="sh-composer-suggestion" aria-hidden>
-							<span className="sh-composer-suggestion-text">{shownSuggestion}</span>
-							<kbd className="sh-composer-suggestion-key">{t("composer.promptSuggestionAccept")}</kbd>
-						</span>
-					)}
-				</div>
-				<div className="sh-composer-leading">
-					{canPrompt && (
-						<button
-							type="button"
-							className="sh-btn sh-attach-btn"
-							onPointerDown={event => {
-								if (collapsible) event.preventDefault();
-							}}
-							onClick={() => setAttachOpen(true)}
-							title={t("general.attachments")}
-							aria-label={t("general.attachments")}
-						>
-							<Plus size={18} />
-						</button>
-					)}
-				</div>
-				<div className="sh-composer-actions">
-					{canPrompt && (
-						<button
-							type="button"
-							className={`sh-btn sh-attach-btn${ttsSnap.autoRead ? " sh-tts-toggle--on" : ""}`}
-							onPointerDown={event => {
-								if (collapsible) event.preventDefault();
-							}}
-							onClick={() => tts.toggleAutoRead()}
-							aria-pressed={ttsSnap.autoRead}
-							title={t("settings.voiceOutputAutoRead")}
-							aria-label={t("settings.voiceOutputAutoRead")}
-						>
-							<Volume2 size={16} />
-						</button>
-					)}
-					{canPrompt && (model || thinking) && (
-						<div className="sh-mt-capsule" role="group" aria-label={t("composer.modelThinking")}>
-							{model && (
+					<div className="sh-composer-editor">
+						{voice.kind === "guide" ? (
+							<VoiceGuide
+								onDismiss={voiceCtl.dismiss}
+								onRetry={nativeVoiceSupport().recognition ? voiceCtl.retryNative : undefined}
+							/>
+						) : voice.kind === "setup" ? (
+							<VoiceSetupCard
+								state={voice}
+								onInstall={() => voiceCtl.installModel(voice.modelKey)}
+								onRetry={() => voiceCtl.installModel(voice.modelKey)}
+								onDismiss={voiceCtl.dismiss}
+								onNative={nativeVoiceSupport().recognition ? voiceCtl.retryNative : undefined}
+							/>
+						) : voiceBusy || voice.kind === "error" ? (
+							<VoiceBar
+								voice={voice}
+								onStop={voiceCtl.stop}
+								onCancel={voiceCtl.cancel}
+								onDiscard={voiceCtl.discard}
+							/>
+						) : (
+							<ComposerEditor
+								ref={el => {
+									taRef.current = el;
+									morphRef.current = el?.dom ?? null;
+								}}
+								value={text}
+								onChange={value => {
+									setText(value);
+									const el = taRef.current;
+									setCaret(typeof el?.selectionStart === "number" ? el.selectionStart : value.length);
+								}}
+								variant="compact"
+								className="sh-composer-editor"
+								morphId="composer-input"
+								onPaste={onPaste}
+								onDragOver={onDragOver}
+								onDragLeave={onDragLeave}
+								onDrop={onDrop}
+								onFocus={() => setEngaged(true)}
+								onBlur={() => setEngaged(false)}
+								onKeyDown={onKeyDown}
+								onCompositionStart={onCompositionStart}
+								onCompositionEnd={onCompositionEnd}
+								placeholder={
+									shownSuggestion !== null
+										? ""
+										: composerPlaceholder({
+												surface: draftSession ? "welcome" : "session",
+												compact: isMobileSurface(),
+												readOnly,
+												waiting: !canPrompt && !readOnly,
+												working: busy,
+												attachmentCount: pending.length + files.length,
+												hasConversation: !empty,
+											})
+								}
+								spellCheck={false}
+								editable={canPrompt}
+							/>
+						)}
+						{shownSuggestion !== null && (
+							<span className="sh-composer-suggestion" aria-hidden>
+								<span className="sh-composer-suggestion-text">{shownSuggestion}</span>
+								<kbd className="sh-composer-suggestion-key">{t("composer.promptSuggestionAccept")}</kbd>
+							</span>
+						)}
+					</div>
+					<div className="sh-composer-leading">
+						{canPrompt && (
+							<button
+								type="button"
+								className="sh-btn sh-attach-btn"
+								onPointerDown={event => {
+									if (collapsible) event.preventDefault();
+								}}
+								onClick={() => setAttachOpen(true)}
+								title={t("general.attachments")}
+								aria-label={t("general.attachments")}
+							>
+								<Plus size={18} />
+							</button>
+						)}
+					</div>
+					<div className="sh-composer-actions">
+						{canPrompt && (
+							<button
+								type="button"
+								className={`sh-btn sh-attach-btn${ttsSnap.autoRead ? " sh-tts-toggle--on" : ""}`}
+								onPointerDown={event => {
+									if (collapsible) event.preventDefault();
+								}}
+								onClick={() => tts.toggleAutoRead()}
+								aria-pressed={ttsSnap.autoRead}
+								title={t("settings.voiceOutputAutoRead")}
+								aria-label={t("settings.voiceOutputAutoRead")}
+							>
+								<Volume2 size={16} />
+							</button>
+						)}
+						{canPrompt && (model || thinking) && (
+							<div className="sh-mt-capsule" role="group" aria-label={t("composer.modelThinking")}>
+								{model && (
+									<button
+										type="button"
+										className="sh-mt-seg"
+										onPointerDown={event => {
+											if (collapsible) event.preventDefault();
+										}}
+										onClick={() => {
+											setModelSheetOpen(true);
+											haptic(8);
+										}}
+										title={model.name}
+									>
+										<span className="sh-mt-model">{model.name}</span>
+										<ChevronDown size={11} className="sh-mt-caret" aria-hidden />
+									</button>
+								)}
+								{model && thinking ? <span className="sh-mt-sep" aria-hidden /> : null}
 								<button
 									type="button"
 									className="sh-mt-seg"
@@ -1863,173 +2542,227 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 										setModelSheetOpen(true);
 										haptic(8);
 									}}
-									title={model.name}
+									title={t("transcript.thinkingLevel")}
+									aria-label={`${t("transcript.thinkingLevel")}: ${thinkingLabel}`}
 								>
-									<span className="sh-mt-model">{model.name}</span>
-									<ChevronDown size={11} className="sh-mt-caret" aria-hidden />
+									<Brain size={13} aria-hidden />
+									<span>{thinkingLabel}</span>
 								</button>
-							)}
-							{model && thinking ? <span className="sh-mt-sep" aria-hidden /> : null}
+							</div>
+						)}
+						<div
+							onPointerDown={event => {
+								if (collapsible) event.preventDefault();
+							}}
+						>
+							<ContextRing client={client} />
+						</div>
+						{queue.snapshot && queue.snapshot.count > 0 && (
 							<button
 								type="button"
-								className="sh-mt-seg"
+								className="sh-queued"
 								onPointerDown={event => {
 									if (collapsible) event.preventDefault();
 								}}
 								onClick={() => {
-									setModelSheetOpen(true);
+									setQueueOpen(true);
 									haptic(8);
 								}}
-								title={t("transcript.thinkingLevel")}
-								aria-label={`${t("transcript.thinkingLevel")}: ${thinkingLabel}`}
+								title={t("general.queuedMessages")}
+								aria-label={t("general.queuedMessages")}
 							>
-								<Brain size={13} aria-hidden />
-								<span>{thinkingLabel}</span>
-							</button>
-						</div>
-					)}
-					<ContextRing client={client} />
-					{queue.snapshot && queue.snapshot.count > 0 && (
-						<button
-							type="button"
-							className="sh-queued"
-							onClick={() => {
-								setQueueOpen(true);
-								haptic(8);
-							}}
-							title={t("general.queuedMessages")}
-							aria-label={t("general.queuedMessages")}
-						>
-							<span className="sh-queued-label">{t("settings.queued")} </span>×{queue.snapshot.count}
-						</button>
-					)}
-				</div>
-				<div className="sh-composer-end">
-					{canPrompt &&
-						voice.kind === "idle" &&
-						!busy &&
-						!sending &&
-						(!collapsible || (expanded && layout !== "compact") || (!canSend && files.length === 0)) && (
-							<button
-								type="button"
-								className="sh-btn sh-attach-btn sh-composer-mic"
-								onClick={voiceCtl.start}
-								title={t("settings.voiceInput")}
-								aria-label={t("settings.voiceInput")}
-							>
-								<Mic size={17} />
+								<span className="sh-queued-label">{t("settings.queued")} </span>×{queue.snapshot.count}
 							</button>
 						)}
-					{busy && !readOnly ? (
-						showWorking ? (
+					</div>
+					<div className="sh-composer-end" style={{ gap: 6 }}>
+						{canPrompt &&
+							voice.kind === "idle" &&
+							!busy &&
+							!sending &&
+							(!collapsible || (expanded && layout !== "compact") || (!canSend && files.length === 0)) && (
+								<button
+									type="button"
+									className="sh-btn sh-attach-btn sh-composer-mic"
+									onPointerDown={event => {
+										if (collapsible) event.preventDefault();
+									}}
+									onClick={voiceCtl.start}
+									title={t("settings.voiceInput")}
+									aria-label={t("settings.voiceInput")}
+								>
+									<Mic size={17} />
+								</button>
+							)}
+						{busy && !readOnly ? (
+							<>
+								<button
+									type="button"
+									className={showWorking ? "sh-btn sh-btn-send-work" : "sh-btn sh-btn-send-wait"}
+									data-composer-stop=""
+									onPointerDown={event => {
+										if (collapsible) event.preventDefault();
+									}}
+									onClick={() => {
+										client.sendAbort();
+										haptic(15);
+									}}
+									disabled={!live}
+									title={t("composer.stopCurrentTurn")}
+									aria-label={t("composer.stopCurrentTurn")}
+								>
+									{showWorking ? (
+										<span className="sh-send-work">
+											<MatrixLoader className="sh-send-matrix" />
+											<span className="sh-send-label">{t("settings.stop2")}</span>
+										</span>
+									) : (
+										<Square size={12} />
+									)}
+								</button>
+								{canSend ? (
+									<>
+										<button
+											type="button"
+											className="sh-btn"
+											data-composer-mode-toggle=""
+											onPointerDown={event => {
+												if (collapsible) event.preventDefault();
+											}}
+											onClick={() => {
+												setSendMode(m => (m === "steer" ? "followUp" : "steer"));
+												haptic(6);
+											}}
+											style={{ minHeight: 36, padding: "0 8px", fontSize: 11.5 }}
+										>
+											{sendMode === "steer" ? t("tools.composerSteer") : t("tools.composerFollowUp")}
+										</button>
+										<button
+											type="button"
+											ref={sendMorphRef}
+											className="sh-btn sh-btn-primary sh-composer-send"
+											data-morph-id="composer-send"
+											data-send-mode={sendMode}
+											onPointerDown={event => {
+												if (collapsible) event.preventDefault();
+												longPressFiredRef.current = false;
+												if (longPressTimerRef.current !== null) clearTimeout(longPressTimerRef.current);
+												longPressTimerRef.current = setTimeout(() => {
+													longPressFiredRef.current = true;
+													setSendMode(m => (m === "steer" ? "followUp" : "steer"));
+													haptic(10);
+												}, LONG_PRESS_MODE_MS);
+											}}
+											onPointerUp={() => {
+												if (longPressTimerRef.current !== null) {
+													clearTimeout(longPressTimerRef.current);
+													longPressTimerRef.current = null;
+												}
+											}}
+											onPointerCancel={() => {
+												if (longPressTimerRef.current !== null) {
+													clearTimeout(longPressTimerRef.current);
+													longPressTimerRef.current = null;
+												}
+											}}
+											onClick={() => {
+												if (longPressFiredRef.current) {
+													longPressFiredRef.current = false;
+													return;
+												}
+												void send(undefined, sendMode);
+											}}
+											title={sendMode === "steer" ? t("tools.composerSteer") : t("tools.composerFollowUp")}
+											aria-label={
+												sendMode === "steer" ? t("tools.composerSteer") : t("tools.composerFollowUp")
+											}
+										>
+											<SendHorizontal size={15} />
+										</button>
+									</>
+								) : null}
+							</>
+						) : !collapsible || (expanded && layout !== "compact") || canSend || sending || files.length > 0 ? (
 							<button
 								type="button"
-								className="sh-btn sh-btn-send-work"
-								onClick={() => {
-									client.sendAbort();
-									haptic(15);
+								ref={sendMorphRef}
+								className="sh-btn sh-btn-primary sh-composer-send"
+								data-morph-id="composer-send"
+								onPointerDown={event => {
+									if (collapsible) event.preventDefault();
 								}}
-								disabled={!live}
-								title={t("composer.stopCurrentTurn")}
-								aria-label={t("composer.stopCurrentTurn")}
+								onClick={() => void send()}
+								disabled={!canSend}
+								title={uploadingFiles ? t("general.attachmentUploadPending") : t("composer.send")}
+								aria-label={t("composer.send")}
 							>
-								<span className="sh-send-work">
-									<MatrixLoader className="sh-send-matrix" />
-									<span className="sh-send-label">{t("composer.workingActive")}</span>
-								</span>
+								<SendHorizontal size={15} /> <span className="sh-btn-label">{t("settings.send")}</span>
 							</button>
-						) : (
-							<button
-								type="button"
-								className="sh-btn sh-btn-send-wait"
-								onClick={() => {
-									client.sendAbort();
-									haptic(15);
-								}}
-								disabled={!live}
-								title={t("composer.stopCurrentTurn")}
-								aria-label={t("composer.stopCurrentTurn")}
-							>
-								<Square size={12} />
-							</button>
-						)
-					) : !collapsible || (expanded && layout !== "compact") || canSend || sending || files.length > 0 ? (
-						<button
-							type="button"
-							ref={sendMorphRef}
-							className="sh-btn sh-btn-primary sh-composer-send"
-							data-morph-id="composer-send"
-							onClick={() => void send()}
-							disabled={!canSend}
-							title={uploadingFiles ? t("general.attachmentUploadPending") : t("composer.send")}
-							aria-label={t("composer.send")}
-						>
-							<SendHorizontal size={15} /> <span className="sh-btn-label">{t("settings.send")}</span>
-						</button>
-					) : null}
+						) : null}
+					</div>
 				</div>
+				{/* Hidden pickers: refs stay mounted at the composer root so the
+				 * attach sheet can trigger them and unmount freely. */}
+				<input
+					ref={galleryRef}
+					type="file"
+					accept="image/*"
+					multiple
+					hidden
+					onChange={e => {
+						void addFiles(e.target.files);
+						e.target.value = "";
+					}}
+				/>
+				<input
+					ref={cameraRef}
+					type="file"
+					accept="image/*"
+					capture="environment"
+					hidden
+					onChange={e => {
+						void addFiles(e.target.files);
+						e.target.value = "";
+					}}
+				/>
+				<input
+					ref={fileRef}
+					type="file"
+					multiple
+					hidden
+					onChange={e => {
+						void addFiles(e.target.files);
+						e.target.value = "";
+					}}
+				/>
+				<AttachSheet
+					open={attachOpen}
+					onClose={() => setAttachOpen(false)}
+					onCamera={() => cameraRef.current?.click()}
+					onLibrary={() => galleryRef.current?.click()}
+					onFile={() => fileRef.current?.click()}
+				/>
+				<MessageQueueSheet
+					open={queueOpen}
+					readOnly={readOnly}
+					queue={queue}
+					onClose={() => setQueueOpen(false)}
+					onRestore={restored => {
+						if (restored.text) {
+							setText(previous => (previous.trim() ? `${previous.trim()}\n${restored.text}` : restored.text));
+						}
+						if (restored.images?.length) {
+							const attachments = restored.images.map((image, index) =>
+								restoreImageAttachment(image, `queue-image-${Date.now()}-${index + 1}`),
+							);
+							setPending(previous => [...previous, ...attachments]);
+						}
+						requestAnimationFrame(() => taRef.current?.focus());
+					}}
+				/>
+				<ModelThinkingSheet client={client} open={modelSheetOpen} onClose={() => setModelSheetOpen(false)} />
 			</div>
-			{/* Hidden pickers: refs stay mounted at the composer root so the
-			 * attach sheet can trigger them and unmount freely. */}
-			<input
-				ref={galleryRef}
-				type="file"
-				accept="image/*"
-				multiple
-				hidden
-				onChange={e => {
-					void addFiles(e.target.files);
-					e.target.value = "";
-				}}
-			/>
-			<input
-				ref={cameraRef}
-				type="file"
-				accept="image/*"
-				capture="environment"
-				hidden
-				onChange={e => {
-					void addFiles(e.target.files);
-					e.target.value = "";
-				}}
-			/>
-			<input
-				ref={fileRef}
-				type="file"
-				multiple
-				hidden
-				onChange={e => {
-					void addFiles(e.target.files);
-					e.target.value = "";
-				}}
-			/>
-			<AttachSheet
-				open={attachOpen}
-				onClose={() => setAttachOpen(false)}
-				onCamera={() => cameraRef.current?.click()}
-				onLibrary={() => galleryRef.current?.click()}
-				onFile={() => fileRef.current?.click()}
-			/>
-			<MessageQueueSheet
-				open={queueOpen}
-				readOnly={readOnly}
-				queue={queue}
-				onClose={() => setQueueOpen(false)}
-				onRestore={restored => {
-					if (restored.text) {
-						setText(previous => (previous.trim() ? `${previous.trim()}\n${restored.text}` : restored.text));
-					}
-					if (restored.images?.length) {
-						const attachments = restored.images.map((image, index) =>
-							restoreImageAttachment(image, `queue-image-${Date.now()}-${index + 1}`),
-						);
-						setPending(previous => [...previous, ...attachments]);
-					}
-					requestAnimationFrame(() => taRef.current?.focus());
-				}}
-			/>
-			<ModelThinkingSheet client={client} open={modelSheetOpen} onClose={() => setModelSheetOpen(false)} />
-		</div>
+		</>
 	);
 }
 
@@ -2165,18 +2898,53 @@ function ModelThinkingSheet({
 	onClose(): void;
 }): ReactNode {
 	const [stage, setStage] = useState<"hidden" | "open" | "closing">(open ? "open" : "hidden");
+	const [searchQuery, setSearchQuery] = useState("");
+	const [catalogMeta, setCatalogMeta] = useState<ModelDetailMeta[]>([]);
 	const model = usePeerSelector(client, s => s.state?.model ?? null);
 	const thinking = usePeerSelector(client, s => s.state?.thinkingLevel ?? null);
-	// The catalogue travels on the welcome frame, not on `state`, so it is read
-	// from the client rather than through the snapshot selector: it changes when
-	// the host's profile does, not between turns.
-	const hostModels = client.hostModels;
+	const reactiveHostModels = usePeerSelector(client, s => s.hostModels);
+	const hostModels = reactiveHostModels ?? client.hostModels;
 	// The live model as `provider/id`, matching what the option list carries.
 	const currentModelId = model === null || !model.provider || !model.id ? null : `${model.provider}/${model.id}`;
 	const current: ThinkingLadder = isThinkingLadder(thinking) ? thinking : "auto";
+
 	useEffect(() => {
 		setStage(prev => (open ? "open" : prev === "open" ? "closing" : "hidden"));
+		if (open) setSearchQuery("");
 	}, [open]);
+
+	useEffect(() => {
+		if (!open) return;
+		let alive = true;
+		void client
+			.rpc<Array<Record<string, unknown>>>("models.listAvailable", {})
+			.then(rows => {
+				if (!alive || !Array.isArray(rows)) return;
+				const parsed: ModelDetailMeta[] = rows
+					.filter(row => typeof row?.id === "string" && row.id !== "" && typeof row?.provider === "string")
+					.map(row => ({
+						id: `${row.provider as string}/${row.id as string}`,
+						name: typeof row.name === "string" && row.name ? row.name : (row.id as string),
+						provider: row.provider as string,
+						providerLabel:
+							typeof row.providerLabel === "string" && row.providerLabel
+								? row.providerLabel
+								: (row.provider as string),
+						contextWindow: typeof row.contextWindow === "number" ? row.contextWindow : null,
+						reasoning: row.reasoning === true,
+						efforts: Array.isArray(row.efforts)
+							? row.efforts.filter((item): item is string => typeof item === "string")
+							: undefined,
+						defaultLevel: typeof row.defaultLevel === "string" ? row.defaultLevel : null,
+					}));
+				setCatalogMeta(parsed);
+			})
+			.catch(() => {});
+		return () => {
+			alive = false;
+		};
+	}, [client, open]);
+
 	useEffect(() => {
 		if (!open) return;
 		const onKey = (e: globalThis.KeyboardEvent): void => {
@@ -2199,6 +2967,47 @@ function ModelThinkingSheet({
 		return () => clearTimeout(timer);
 	}, [stage]);
 
+	const metaById = useMemo(() => {
+		const map = new Map<string, ModelDetailMeta>();
+		for (const item of catalogMeta) map.set(item.id, item);
+		return map;
+	}, [catalogMeta]);
+
+	const mergedModels = useMemo<ModelDetailMeta[]>(() => {
+		if (catalogMeta.length > 0) return catalogMeta;
+		return hostModels.map(opt => ({
+			id: opt.id,
+			name: opt.name,
+			provider: opt.provider,
+			providerLabel: opt.provider,
+		}));
+	}, [catalogMeta, hostModels]);
+
+	const groupedModels = useMemo(() => {
+		const q = searchQuery.trim().toLowerCase();
+		const filtered = mergedModels.filter(
+			option =>
+				!q ||
+				option.name.toLowerCase().includes(q) ||
+				option.id.toLowerCase().includes(q) ||
+				(option.providerLabel ?? option.provider).toLowerCase().includes(q),
+		);
+		const groups = new Map<string, ModelDetailMeta[]>();
+		for (const option of filtered) {
+			const groupKey = option.providerLabel || option.provider || "other";
+			const list = groups.get(groupKey) ?? [];
+			list.push(option);
+			groups.set(groupKey, list);
+		}
+		return [...groups.entries()];
+	}, [mergedModels, searchQuery]);
+
+	const selectedMeta = currentModelId ? (metaById.get(currentModelId) ?? null) : null;
+	const supportedRungs = useMemo(() => deriveThinkingRungs(selectedMeta), [selectedMeta]);
+
+	const modelMeta = model
+		? `${model.provider}${model.contextWindow ? ` · ${Math.round(model.contextWindow / 1000)}K` : ""}`
+		: "";
 	if (stage === "hidden") return null;
 	const closing = stage === "closing";
 
@@ -2221,106 +3030,123 @@ function ModelThinkingSheet({
 						<X size={16} />
 					</button>
 				</div>
-				{/* The body scrolls, the head does not: with the full thinking
-				 * ladder below the model list the content is taller than a phone,
-				 * and a close control that scrolled away would leave the sheet
-				 * dismissable only by its backdrop. */}
 				<div className="sh-mt-body">
 					{model && (
 						<div className="sh-mt-info">
 							<span className="sh-mt-info-name">{model.name}</span>
-							<span className="sh-mt-info-meta">
-								{model.provider}
-								{model.contextWindow ? ` · ${Math.round(model.contextWindow / 1000)}K` : ""}
-							</span>
+							<span className="sh-mt-info-meta">{modelMeta}</span>
 						</div>
 					)}
-					{/* Model switching, when the host offered a catalogue.
-					 *
-					 * The current model stays stated above as the sheet's identity; this
-					 * list answers "what else can I run". A host that sent no catalogue
-					 * (an older build, or a session that cannot enumerate) gets no list
-					 * at all rather than an empty one — the thinking ladder below still
-					 * works, so the sheet is useful either way. */}
-					{hostModels.length > 0 ? (
+					{mergedModels.length > 0 ? (
 						<>
 							<p className="sh-mt-divider">{t("composer.switchModel")}</p>
+							<div style={{ marginBottom: 8 }}>
+								<SearchField
+									size="touch"
+									value={searchQuery}
+									onChange={setSearchQuery}
+									placeholder={t("agents.botsModelSearch")}
+									ariaLabel={t("agents.botsModelSearch")}
+								/>
+							</div>
 							<div className="sh-mt-list" role="listbox" aria-label={t("composer.switchModel")}>
-								{hostModels.map(option => {
-									const active = option.id === currentModelId;
-									return (
-										<button
-											key={option.id}
-											type="button"
-											role="option"
-											aria-selected={active}
-											data-model-option={option.id}
-											className={`sh-mt-row sh-mt-model-row${active ? " sh-mt-row--active" : ""}`}
-											onClick={() => {
-												if (active) {
-													onClose();
-													return;
-												}
-												client.sendModel(option.id);
-												onClose();
-												haptic(12);
-											}}
-										>
-											<span className="sh-mt-model-copy">
-												<span className="sh-mt-model-name">{option.name}</span>
-												<span className="sh-mt-model-provider">{option.provider}</span>
-											</span>
-											{active ? <Check size={14} aria-hidden /> : null}
-										</button>
-									);
-								})}
+								{groupedModels.length === 0 ? (
+									<p className="sh-panel-muted" style={{ padding: "8px 12px" }}>
+										{t("agents.botsModelEmpty")}
+									</p>
+								) : (
+									groupedModels.map(([providerLabel, options]) => (
+										<div key={providerLabel} data-model-provider-group={providerLabel}>
+											<p
+												className="sh-mt-divider"
+												style={{ fontSize: 11, margin: "6px 0 4px", opacity: 0.7 }}
+											>
+												{providerLabel}
+											</p>
+											{options.map(option => {
+												const active = option.id === currentModelId;
+												return (
+													<button
+														key={option.id}
+														type="button"
+														role="option"
+														aria-selected={active}
+														data-model-option={option.id}
+														className={`sh-mt-row sh-mt-model-row${active ? " sh-mt-row--active" : ""}`}
+														onClick={() => {
+															if (active) {
+																onClose();
+																return;
+															}
+															client.sendModel(option.id);
+															onClose();
+															haptic(12);
+														}}
+													>
+														<span className="sh-mt-model-copy">
+															<span className="sh-mt-model-name">{option.name}</span>
+															<span className="sh-mt-model-provider">{option.provider}</span>
+														</span>
+														{active ? <Check size={14} aria-hidden /> : null}
+													</button>
+												);
+											})}
+										</div>
+									))
+								)}
 							</div>
 						</>
 					) : null}
-					<div className="sh-mt-think-head">
-						<p className="sh-mt-divider sh-mt-think-label">{t("transcript.thinkingLevel")}</p>
-						<span className="sh-mt-think-badge">{t(THINKING_KEY[current])}</span>
-					</div>
-					<div className="sh-mt-think-panel">
-						<div className="sh-mt-energy" aria-hidden="true">
-							<span
-								className="sh-mt-energy-fill"
-								style={{
-									width: `${
-										current === "auto"
-											? 62
-											: current === "off"
-												? 6
-												: Math.round(
-														((THINKING_LADDER.indexOf(current) + 1) / (THINKING_LADDER.length - 1)) * 100,
-													)
-									}%`,
-								}}
-							/>
-						</div>
-						<div className="sh-mt-think-grid" role="listbox" aria-label={t("transcript.thinkingLevel")}>
-							{THINKING_LADDER.map(level => {
-								const active = level === current;
-								return (
-									<button
-										key={level}
-										type="button"
-										role="option"
-										aria-selected={active}
-										data-thinking-option={level}
-										className={`sh-mt-think-chip${active ? " sh-mt-think-chip--active" : ""}`}
-										onClick={() => {
-											client.sendThinkingLevel(level);
-											onClose();
-											haptic(12);
+					{supportedRungs.length > 0 ? (
+						<>
+							<div className="sh-mt-think-head">
+								<p className="sh-mt-divider sh-mt-think-label">{t("transcript.thinkingLevel")}</p>
+								<span className="sh-mt-think-badge">{t(THINKING_KEY[current])}</span>
+							</div>
+							<div className="sh-mt-think-panel">
+								<div className="sh-mt-energy" aria-hidden="true">
+									<span
+										className="sh-mt-energy-fill"
+										style={{
+											width: `${
+												current === "auto"
+													? 62
+													: current === "off"
+														? 6
+														: Math.round(
+																((Math.max(0, supportedRungs.indexOf(current)) + 1) /
+																	Math.max(1, supportedRungs.length)) *
+																	100,
+															)
+											}%`,
 										}}
-									>
-										<span>{t(THINKING_KEY[level])}</span>
-									</button>
-								);
-							})}
-						</div>
-					</div>
+									/>
+								</div>
+								<div className="sh-mt-think-grid" role="listbox" aria-label={t("transcript.thinkingLevel")}>
+									{supportedRungs.map(level => {
+										const active = level === current;
+										return (
+											<button
+												key={level}
+												type="button"
+												role="option"
+												aria-selected={active}
+												data-thinking-option={level}
+												className={`sh-mt-think-chip${active ? " sh-mt-think-chip--active" : ""}`}
+												onClick={() => {
+													client.sendThinkingLevel(level);
+													onClose();
+													haptic(12);
+												}}
+											>
+												<span>{t(THINKING_KEY[level])}</span>
+											</button>
+										);
+									})}
+								</div>
+							</div>
+						</>
+					) : null}
 				</div>
 			</div>
 		</div>

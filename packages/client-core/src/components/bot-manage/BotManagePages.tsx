@@ -9,14 +9,21 @@
  * desktop slot — a phone has no orb kit, so it uses a colour disc.
  */
 
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { GuiSelect } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-primitives/src/client/Switch";
-import { BookOpen, Brain, CalendarClock, ChevronRight } from "lucide-react";
+import { BookOpen, Brain, CalendarClock, ChevronRight, Upload } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
 import { pushActionToast } from "../../lib/action-toast";
+import { botFace } from "../../lib/bot-face";
+import { downscalePhotoDataUrl, isPhotoAvatar, setCachedBotPhoto, useBotPhoto } from "../../lib/bot-photo";
+import { tintFromText } from "../../lib/bot-tints";
 import { shortenPath } from "../../lib/format";
+import { readFileAsDataURL } from "../../lib/image-resize";
+import type { RpcClient } from "../../lib/rpc";
 import { Segmented } from "../shell/Segmented";
 import { RoutineList, type RoutineView, routinesFor } from "./Routines";
 import { WorkspacePicker } from "./WorkspacePicker";
@@ -140,6 +147,7 @@ export function BotManagePages({
 	routinesRefreshNonce,
 	hero,
 	hideHero,
+	showIdentityEditor = false,
 	modelField,
 	presetField,
 	workspaceField,
@@ -169,6 +177,8 @@ export function BotManagePages({
 	workspaceField?: ReactNode;
 	/** The host renders the pinned hero itself (desktop); the home then shows none. */
 	hideHero?: boolean;
+	/** Show Name, Title, Color/Look, and Avatar Preset/Photo controls in Settings even when `hideHero` is true (mobile Bot Hub). */
+	showIdentityEditor?: boolean;
 	/** Memory opens the summary dialog (DS parity) instead of the file page. */
 	onOpenMemorySummary?(origin?: HTMLElement | null): void;
 	/** Host sections inserted into the details home: permission (DS shows it
@@ -209,6 +219,15 @@ export function BotManagePages({
 	 *  a textarea with explicit Save/Cancel and a row-local error. */
 	const [aboutError, setAboutError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
+	const [photoBusy, setPhotoBusy] = useState(false);
+	const photoInputRef = useRef<HTMLInputElement | null>(null);
+	const photoRpc = {
+		request: (method: string, params?: unknown) => rpc.call(method, params as Record<string, unknown> | undefined),
+	} as unknown as RpcClient;
+	const botPhoto = useBotPhoto(photoRpc, bot.id, showIdentityEditor && isPhotoAvatar(bot.avatar));
+	const knownPresetIds = AVATAR_PRESETS.map(preset => preset.id);
+	const currentFace = botFace(bot, knownPresetIds);
+	const showProfileFields = !hideHero || showIdentityEditor;
 	/** Catalog rows for the pushed model/preset pages; null until loaded. */
 	const [models, setModels] = useState<BotChoice[] | null>(null);
 	const [presets, setPresets] = useState<BotChoice[] | null>(null);
@@ -467,6 +486,40 @@ export function BotManagePages({
 		},
 		[busy, currentIdentity, onSaved, readOnly, rpc],
 	);
+
+	const uploadPhoto = useCallback(
+		async (file: File | undefined): Promise<void> => {
+			if (!file || readOnly || photoBusy) return;
+			setPhotoBusy(true);
+			try {
+				const rawDataUrl = await readFileAsDataURL(file);
+				const dataUrl = await downscalePhotoDataUrl(rawDataUrl);
+				const written = await rpc.call<{ dataUrl?: string }>("bot.avatarWrite", { id: bot.id, dataUrl });
+				const nextUrl = written?.dataUrl ?? dataUrl;
+				setCachedBotPhoto(bot.id, nextUrl);
+				await writeIdentity({ avatar: "photo" });
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+			} finally {
+				setPhotoBusy(false);
+			}
+		},
+		[bot.id, photoBusy, readOnly, rpc, writeIdentity],
+	);
+
+	const removePhoto = useCallback(async (): Promise<void> => {
+		if (readOnly || photoBusy) return;
+		setPhotoBusy(true);
+		try {
+			await rpc.call("bot.avatarDelete", { id: bot.id });
+			setCachedBotPhoto(bot.id, null);
+			await writeIdentity({ avatar: undefined });
+		} catch (error) {
+			pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
+		} finally {
+			setPhotoBusy(false);
+		}
+	}, [bot.id, photoBusy, readOnly, rpc, writeIdentity]);
 
 	/** Save the About draft over a FRESH read (bot.list), replacing only the
 	 *  description — a field changed elsewhere meanwhile is never rewound.
@@ -902,9 +955,10 @@ export function BotManagePages({
 					: bot.codeMode === false
 						? "off"
 						: bot.codeMode;
+		const effectiveTint = tint ?? tintFromText(bot.name);
 		return (
 			<div className="bm-page" data-bot-manage-page="settings">
-				{hideHero ? (
+				{!showProfileFields ? (
 					<section className="bm-section">
 						<div className="bm-section-label">{t("agents.botsWorkspace")}</div>
 						<div className="bm-card bm-card--padded">
@@ -930,6 +984,7 @@ export function BotManagePages({
 								<span className="bm-field-label">{t("agents.botsFieldName")}</span>
 								<input
 									className="gui-input"
+									data-bot-settings-name=""
 									value={nameDraft}
 									disabled={readOnly}
 									maxLength={40}
@@ -944,6 +999,7 @@ export function BotManagePages({
 								<span className="bm-field-label">{t("agents.botsFieldTitle")}</span>
 								<input
 									className="gui-input"
+									data-bot-settings-title=""
 									value={titleDraft}
 									disabled={readOnly}
 									maxLength={40}
@@ -1068,11 +1124,12 @@ export function BotManagePages({
 						</div>
 					</div>
 				</section>
-				{readOnly || hideHero ? null : (
+				{readOnly || !showProfileFields ? null : (
 					<section className="bm-section">
 						<div className="bm-section-label">{t("agents.botManageLook")}</div>
 						<div className="bm-card bm-card--padded">
 							<div className="bm-field" data-bot-manage-look="">
+								<span className="bm-field-label">{t("agents.botsColor")}</span>
 								<div className="bm-swatches">
 									{LOOK_COLORS.map(color => (
 										<button
@@ -1085,6 +1142,67 @@ export function BotManagePages({
 											onClick={() => void writeIdentity({ color })}
 										/>
 									))}
+								</div>
+							</div>
+							<div className="bm-field" data-bot-manage-avatar-presets="">
+								<span className="bm-field-label">{t("tools.botAvatarPreset")}</span>
+								<div className="bm-avatar-presets">
+									{AVATAR_PRESETS.map(preset => {
+										const active = currentFace.preset === preset.id;
+										return (
+											<button
+												key={preset.id}
+												type="button"
+												className="bm-avatar-preset-btn"
+												data-selected={active ? "true" : "false"}
+												data-bot-avatar-preset={preset.id}
+												aria-pressed={active}
+												disabled={busy || photoBusy}
+												onClick={() => void writeIdentity({ avatar: preset.id })}
+											>
+												<AgentAvatar preset={preset.id} seed={bot.id} size={24} tint={effectiveTint} />
+												<span>{preset.id}</span>
+											</button>
+										);
+									})}
+								</div>
+							</div>
+							<div className="bm-field" data-bot-manage-photo="">
+								<span className="bm-field-label">{t("agents.botsPhoto")}</span>
+								<div className="bm-hub-ws-actions">
+									{botPhoto ? <img src={botPhoto} alt="" className="bm-island-avatar-img" /> : null}
+									<input
+										ref={photoInputRef}
+										type="file"
+										accept="image/png,image/jpeg,image/webp,image/gif"
+										hidden
+										onChange={event => {
+											const file = event.target.files?.[0];
+											event.target.value = "";
+											void uploadPhoto(file);
+										}}
+									/>
+									<button
+										type="button"
+										className="bm-hub-action-btn"
+										disabled={busy || photoBusy}
+										data-bot-photo-upload=""
+										onClick={() => photoInputRef.current?.click()}
+									>
+										<Upload size={14} aria-hidden />
+										<span>{t("agents.botsPhotoUpload")}</span>
+									</button>
+									{isPhotoAvatar(bot.avatar) ? (
+										<button
+											type="button"
+											className="bm-hub-action-btn"
+											disabled={busy || photoBusy}
+											data-bot-photo-remove=""
+											onClick={() => void removePhoto()}
+										>
+											{t("agents.botsPhotoRemove")}
+										</button>
+									) : null}
 								</div>
 							</div>
 						</div>

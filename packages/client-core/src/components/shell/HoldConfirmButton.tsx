@@ -41,11 +41,22 @@ export function HoldConfirmButton({
 	const rafRef = useRef<number | null>(null);
 	const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const activeRef = useRef(false);
+	const activePointerIdRef = useRef<number | null>(null);
+	const buttonRef = useRef<HTMLButtonElement | null>(null);
 	const onConfirmRef = useRef(onConfirm);
 	onConfirmRef.current = onConfirm;
 
 	const stop = useCallback((): void => {
 		activeRef.current = false;
+		const pointerId = activePointerIdRef.current;
+		activePointerIdRef.current = null;
+		if (pointerId !== null) {
+			try {
+				buttonRef.current?.releasePointerCapture?.(pointerId);
+			} catch {
+				// Pointer capture may already have been released by the browser.
+			}
+		}
 		if (rafRef.current !== null && typeof cancelAnimationFrame === "function") {
 			cancelAnimationFrame(rafRef.current);
 			rafRef.current = null;
@@ -78,6 +89,14 @@ export function HoldConfirmButton({
 
 			stop();
 			activeRef.current = true;
+			if (typeof event.pointerId === "number") {
+				activePointerIdRef.current = event.pointerId;
+				try {
+					event.currentTarget.setPointerCapture?.(event.pointerId);
+				} catch {
+					// Synthetic events in tests may not register an active pointer id.
+				}
+			}
 			setHolding(true);
 
 			const detents = TICK_DETENTS.map(threshold =>
@@ -131,6 +150,36 @@ export function HoldConfirmButton({
 		[disabled, requireHold],
 	);
 
+	const onPointerRelease = useCallback(
+		(event: ReactPointerEvent<HTMLButtonElement>): void => {
+			if (
+				activePointerIdRef.current !== null &&
+				typeof event.pointerId === "number" &&
+				event.pointerId !== activePointerIdRef.current
+			) {
+				return;
+			}
+			stop();
+		},
+		[stop],
+	);
+
+	const onPointerLeave = useCallback(
+		(event: ReactPointerEvent<HTMLButtonElement>): void => {
+			// When pointer capture is active on touch/pen, leaving the visual box
+			// still cancels only if capture isn't held (otherwise lostpointercapture handles it).
+			if (activePointerIdRef.current !== null) {
+				try {
+					if (event.currentTarget.hasPointerCapture?.(activePointerIdRef.current)) return;
+				} catch {
+					// Fall through to cancel safely.
+				}
+			}
+			stop();
+		},
+		[stop],
+	);
+
 	if (!requireHold) {
 		return (
 			<button type="button" className={className} disabled={disabled} onClick={onClick}>
@@ -142,16 +191,19 @@ export function HoldConfirmButton({
 	const dashOffset = RING_CIRCUMFERENCE * (1 - progress);
 	return (
 		<button
+			ref={buttonRef}
 			type="button"
 			className={`sh-hold-btn${className ? ` ${className}` : ""}`}
 			disabled={disabled}
 			data-hold-required="true"
 			data-holding={holding ? "true" : undefined}
 			style={{ "--hold-progress": String(progress) } as CSSProperties}
+			onContextMenu={event => event.preventDefault()}
 			onPointerDown={onPointerDown}
-			onPointerUp={stop}
-			onPointerLeave={stop}
-			onPointerCancel={stop}
+			onPointerUp={onPointerRelease}
+			onPointerLeave={onPointerLeave}
+			onPointerCancel={onPointerRelease}
+			onLostPointerCapture={stop}
 			onClick={onClick}
 		>
 			<svg className="sh-hold-ring" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">

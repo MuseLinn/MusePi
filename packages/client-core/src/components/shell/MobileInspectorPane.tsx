@@ -25,6 +25,8 @@ export interface MobileInspectorPaneProps {
 	/** Optional left-sidebar toggle button shown in the inspector top bar on split screens. */
 	sidebarOpen?: boolean;
 	onToggleSidebar?(): void;
+	/** Optional initial file path forwarded to WorkspacePanel's Files tab. */
+	initialFile?: string | null;
 }
 
 /**
@@ -44,6 +46,7 @@ export function MobileInspectorPane({
 	onClose,
 	sidebarOpen = false,
 	onToggleSidebar,
+	initialFile,
 }: MobileInspectorPaneProps): ReactNode {
 	const close = useCallback((): void => onClose(), [onClose]);
 
@@ -143,7 +146,8 @@ export function MobileInspectorPane({
 						cwd={cwd}
 						readOnly={readOnly}
 						initialTab={activeTab}
-						tabs={[activeTab]}
+						tabs={["files", "changes"]}
+						initialFile={initialFile}
 					/>
 				</Suspense>
 			</div>
