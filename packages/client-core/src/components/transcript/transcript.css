@@ -1985,17 +1985,29 @@ button.tr-display-context-source:hover {
 	border-radius: var(--radius-lg);
 	background: var(--bg);
 	padding: 6px;
-	/* P3 zoom: scale animates on the wrapper; the container scrolls when
-	 * scaled content overflows. Origin top-left keeps the diagram's top
-	 * edge anchored while zooming. */
-	transform-origin: top left;
-	transition: transform 160ms var(--spring);
+}
+
+.tr-mermaid-canvas {
+	width: 100%;
+	display: flex;
+	justify-content: center;
+}
+
+.tr-mermaid-canvas[data-zoomed="true"] {
+	width: max-content;
+	min-width: 100%;
 }
 
 .tr-mermaid svg {
 	display: block;
 	max-width: 100%;
 	height: auto;
+}
+
+.tr-mermaid-canvas[data-zoomed="true"] svg {
+	width: var(--tr-mm-w) !important;
+	max-width: none !important;
+	height: auto !important;
 }
 
 /* Async official-mermaid fallback placeholder (P1): a quiet loading state
@@ -2084,42 +2096,188 @@ button.tr-display-context-source:hover {
 	z-index: 1;
 }
 
-.tr-mermaid-block:hover .tr-mermaid-bar {
+.tr-mermaid-block:hover .tr-mermaid-bar,
+.tr-mermaid-block[data-zoomed="true"] .tr-mermaid-bar {
 	opacity: 1;
 	pointer-events: auto;
 }
 
+.tr-mermaid-pct {
+	min-width: 40px;
+	padding: 0 6px;
+	font-size: var(--ui-font-size-xs);
+	font-variant-numeric: tabular-nums;
+}
+
+.tr-mermaid-bar button:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
 /* Fullscreen mermaid preview (image/widget lightbox parity): frosted
- * overlay chrome is shared with .tr-img-lb; the body carries its own
- * toolbar + zoomable scroll stage. */
+ * overlay chrome is shared with .tr-widget-fs; the body carries a theme-aware
+ * scrollable stage, top-right action cluster, and bottom zoom pill. */
+.tr-mm-lb {
+	padding: 48px 48px 80px;
+}
+
+.tr-mm-lb-actions {
+	position: absolute;
+	/* Below the app's 48px drag header (matches .tr-widget-fs-x). */
+	top: 60px;
+	right: 16px;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.tr-mm-lb-action {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	padding: 0;
+	border-radius: 999px;
+	border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.14));
+	background: var(--bg-overlay, color-mix(in oklab, #000 42%, transparent));
+	backdrop-filter: blur(12px);
+	-webkit-backdrop-filter: blur(12px);
+	color: var(--fg, rgba(255, 255, 255, 0.85));
+	cursor: pointer;
+	transition: background 120ms ease;
+}
+
+.tr-mm-lb-action:hover {
+	background: var(--bg-inset, rgba(255, 255, 255, 0.14));
+}
+
 .tr-mm-lb-body {
+	position: relative;
+	z-index: 1;
 	display: flex;
 	flex-direction: column;
-	gap: 10px;
-	max-width: 96vw;
-	max-height: 92vh;
-	min-width: min(560px, 90vw);
+	max-width: calc(100vw - 96px);
+	max-height: calc(100vh - 140px);
+	border-radius: var(--radius-xl);
+	border: 1px solid var(--border-strong, var(--border));
+	background: var(--bg-raised, var(--color-surface, var(--bg)));
+	box-shadow: 0 24px 64px oklch(0 0 0 / 28%);
+	overflow: hidden;
+}
+
+.tr-mm-lb[data-flying="true"] .tr-mm-lb-body {
+	will-change: transform;
+}
+
+.tr-mm-lb[data-flying="true"] .tr-mm-lb-body button {
+	pointer-events: none;
 }
 
 .tr-mm-lb-scroll {
 	overflow: auto;
 	overflow: overlay;
 	overscroll-behavior: contain;
-	max-height: 82vh;
-	background: oklch(1 0 0 / 0.04);
-	border-radius: var(--radius-xl);
-	border: 1px solid color-mix(in oklab, #fff 12%, transparent);
-	padding: 16px;
+	max-width: 100%;
+	max-height: calc(100vh - 140px);
+	padding: 20px;
 }
 
 .tr-mm-lb-svg {
+	width: 100%;
+	display: flex;
+	justify-content: center;
+}
+
+.tr-mm-lb-svg[data-zoomed="true"] {
 	width: max-content;
 	min-width: 100%;
 }
 
 .tr-mm-lb-svg svg {
 	display: block;
+	max-width: 100%;
 	height: auto;
+}
+
+.tr-mm-lb-svg[data-zoomed="true"] svg {
+	width: var(--tr-mm-w) !important;
+	max-width: none !important;
+	height: auto !important;
+}
+
+.tr-mm-lb-zoombar {
+	position: fixed;
+	bottom: 20px;
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	padding: 4px;
+	border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.18));
+	border-radius: 999px;
+	background: var(--bg-overlay, rgba(24, 24, 28, 0.85));
+	backdrop-filter: blur(12px);
+	-webkit-backdrop-filter: blur(12px);
+	color: var(--fg, #fff);
+	box-shadow: 0 8px 28px oklch(0 0 0 / 18%);
+}
+
+.tr-mm-lb-zoombar-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+	transition: background 120ms ease;
+}
+
+.tr-mm-lb-zoombar-btn:hover:not(:disabled) {
+	background: var(--bg-inset, rgba(255, 255, 255, 0.14));
+}
+
+.tr-mm-lb-zoombar-btn:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+.tr-mm-lb-zoombar-pct {
+	min-width: 52px;
+	height: 28px;
+	padding: 0 8px;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: inherit;
+	font-size: 12.5px;
+	font-family: inherit;
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+	transition: background 120ms ease;
+}
+
+.tr-mm-lb-zoombar-pct:hover {
+	background: var(--bg-inset, rgba(255, 255, 255, 0.14));
+}
+
+.tr-widget-fs--morph:not(.tr-widget-fs--closing) .tr-mm-lb-actions,
+.tr-widget-fs--morph:not(.tr-widget-fs--closing) .tr-mm-lb-zoombar {
+	animation: tr-fs-in calc(var(--duration-one-take, 320ms) * 0.55) ease-out both
+		calc(var(--duration-one-take, 320ms) * 0.45);
+}
+
+.tr-widget-fs--closing .tr-mm-lb-actions,
+.tr-widget-fs--closing .tr-mm-lb-zoombar {
+	animation: tr-fs-out calc(var(--duration-one-take, 320ms) * 0.4) ease forwards;
 }
 
 .tr-md .tr-path {

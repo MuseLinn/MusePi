@@ -950,6 +950,8 @@ function DiagramFragment({ hash, labels }: { hash: string; labels: MarkdownBlock
 			usable={ascii !== null || sync.usable}
 			renderAsync={renderMermaidAsyncHtml}
 			fallback={mermaidFallbackHtml}
+			fly={flyFrame}
+			motionDisabled={motionDisabled}
 		/>
 	);
 }
@@ -2296,6 +2298,7 @@ export const Markdown = memo(function Markdown({
 			wrapLines: t("settings.wrapLines"),
 			zoomIn: t("settings.zoomIn"),
 			zoomOut: t("settings.zoomOut"),
+			resetZoom: t("settings.previewImageZoomToActualSize"),
 			renderingDiagram: t("settings.renderingDiagram"),
 		}),
 		[widenLabel, resetWideLabel, viewCardsLabel, viewGridLabel, viewModeLabel],
