@@ -9457,6 +9457,19 @@ export class DaemonServer {
 					.get<LocalAgentsService>("localAgents")
 					.quota((params ?? {}) as Record<string, unknown>);
 			}
+			case "localAgents.updatesList": {
+				return this.#services
+					.get<LocalAgentsService>("localAgents")
+					.updatesList((params ?? {}) as Record<string, unknown>);
+			}
+			case "localAgents.updateStart": {
+				return this.#services
+					.get<LocalAgentsService>("localAgents")
+					.updateStart((params ?? {}) as Record<string, unknown>);
+			}
+			case "localAgents.updateAll": {
+				return this.#services.get<LocalAgentsService>("localAgents").updateAll();
+			}
 			case "localAgents.customList": {
 				return this.#services.get<LocalAgentsService>("localAgents").customList();
 			}

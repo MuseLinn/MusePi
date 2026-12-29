@@ -324,6 +324,7 @@ import { ChatBootPlaceholder } from "@musepi/client-ui-layout/src/client/ChatBoo
 import { ErrorBoundary, RegionBoundary } from "@musepi/client-ui-layout/src/client/ErrorBoundary";
 import { GlobalPauseOverlay } from "@musepi/client-ui-layout/src/client/GlobalPauseOverlay";
 import { GuiHeader } from "@musepi/client-ui-layout/src/client/GuiHeader";
+import { LocalAgentUpdateToast } from "@musepi/client-ui-layout/src/client/LocalAgentUpdateToast";
 import {
 	DEFAULT_PROJECT_LOCATION,
 	ProjectDialog,
@@ -13560,6 +13561,7 @@ function AppInner(): ReactNode {
 				{/* Notice deck: right-aligned under the bell, so a card and the
 				 * history row it becomes are one place. */}
 				<div className="gui-toast-deck">
+					<LocalAgentUpdateToast rpc={rpc} />
 					<ActionToastStack botSender={resolveToastBotSender} />
 				</div>
 				{/* Update dialog: opened from the left-rail circular-ring update button

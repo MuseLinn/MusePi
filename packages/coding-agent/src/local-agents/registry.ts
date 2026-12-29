@@ -40,6 +40,20 @@ export interface AgentBadge {
 	ink: AgentBadgeInk;
 }
 
+/** Where upstream releases are published for version checking. */
+export type LocalAgentReleaseSource =
+	| { kind: "npm"; package: string; formerPackages?: readonly string[] }
+	| { kind: "github"; repo: string; tagPrefix?: string }
+	| { kind: "claude" }
+	| { kind: "agy" };
+
+/** How a CLI can be installed (managed isolated prefix and/or copyable shell command). */
+export interface LocalAgentInstallSpec {
+	managed?: { kind: "npm"; package: string; bin?: string };
+	commands?: Partial<Record<"win32" | "darwin" | "linux", string>>;
+	docsUrl?: string;
+}
+
 export interface LocalAgentEngine {
 	/** Engine id (dsbot `local-` route prefix minus the prefix). */
 	id: string;
@@ -92,6 +106,18 @@ export interface LocalAgentEngine {
 	/** Opt-in process pooling across concurrent sessions with identical launch keys.
 	 *  Only set true after verifying the CLI supports multiplexed `session/new`. */
 	sharedServer?: boolean;
+	/** Upstream release feed used by CLI version checks. */
+	release?: LocalAgentReleaseSource;
+	/** Native self-update subcommand (e.g. `["update"]`, `["upgrade"]`). */
+	selfUpdateArgs?: readonly string[];
+	/** Minimum installed version required before `selfUpdateArgs` is safe to invoke. */
+	selfUpdateMinVersion?: string;
+	/** WinGet package id when distributed via WinGet (emits safe manual upgrade). */
+	wingetId?: string;
+	/** Homebrew cask/formula names when applicable. */
+	homebrew?: { casks?: readonly string[]; formulae?: readonly string[] };
+	/** Managed one-click install descriptor and copyable platform install commands. */
+	install?: LocalAgentInstallSpec;
 	notes?: string;
 }
 
@@ -111,6 +137,19 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		loginArgs: ["auth", "status"],
 		credentialPaths: [".claude/.credentials.json"],
 		installHints: [".local/bin"],
+		release: { kind: "claude" },
+		selfUpdateArgs: ["update"],
+		wingetId: "Anthropic.ClaudeCode",
+		homebrew: { casks: ["claude-code", "claude-code@latest"] },
+		install: {
+			managed: { kind: "npm", package: "@anthropic-ai/claude-code", bin: "claude" },
+			commands: {
+				darwin: "curl -fsSL https://claude.ai/install.sh | bash",
+				linux: "curl -fsSL https://claude.ai/install.sh | bash",
+				win32: 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"',
+			},
+			docsUrl: "https://docs.anthropic.com/en/docs/claude-code",
+		},
 	},
 	{
 		id: "codex",
@@ -129,6 +168,20 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		// config/sessions but no CLI binary — the app-server ships with the
 		// desktop bundle, not as a PATH command).
 		installHints: [".local/bin", "AppData/Local/OpenAI/Codex/bin", ".codex/bin"],
+		release: { kind: "github", repo: "openai/codex", tagPrefix: "rust-v" },
+		selfUpdateArgs: ["update"],
+		selfUpdateMinVersion: "0.126.0",
+		wingetId: "OpenAI.Codex",
+		homebrew: { casks: ["codex"] },
+		install: {
+			managed: { kind: "npm", package: "@openai/codex", bin: "codex" },
+			commands: {
+				darwin: "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
+				linux: "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
+				win32: 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://chatgpt.com/codex/install.ps1 | iex"',
+			},
+			docsUrl: "https://chatgpt.com/codex",
+		},
 		notes: "Driven over `codex app-server --stdio` when the CLI is installed; the desktop app's ~/.codex directory alone is not an executable.",
 	},
 	{
@@ -147,6 +200,14 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		loginArgs: ["auth", "status"],
 		credentialPaths: ["AppData/Roaming/devin/credentials.toml", ".local/share/devin/credentials.toml"],
 		installHints: [],
+		homebrew: { casks: ["devin-cli"] },
+		install: {
+			commands: {
+				darwin: "curl -fsSL https://cli.devin.ai/install.sh | bash",
+				linux: "curl -fsSL https://cli.devin.ai/install.sh | bash",
+				win32: 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://cli.devin.ai/install.ps1 | iex"',
+			},
+		},
 		notes: "Probe layout unverified on this machine.",
 	},
 	{
@@ -163,6 +224,12 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		loginArgs: ["status"],
 		credentialPaths: [".cursor/auth.json", "AppData/Roaming/Cursor/auth.json", ".config/cursor/auth.json"],
 		installHints: [],
+		install: {
+			commands: {
+				darwin: "curl https://cursor.com/install -fsS | bash",
+				linux: "curl https://cursor.com/install -fsS | bash",
+			},
+		},
 		notes: "Probe layout unverified on this machine.",
 	},
 	{
@@ -177,6 +244,16 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		// The VS Code shim prints its install hint when the real CLI is absent.
 		credentialPaths: [".copilot/config.json"],
 		installHints: [],
+		release: { kind: "npm", package: "@github/copilot" },
+		selfUpdateArgs: ["update"],
+		install: {
+			managed: { kind: "npm", package: "@github/copilot", bin: "copilot" },
+			commands: {
+				darwin: "curl -fsSL https://gh.io/copilot-install | bash",
+				linux: "curl -fsSL https://gh.io/copilot-install | bash",
+				win32: "npm install -g @github/copilot",
+			},
+		},
 	},
 	{
 		id: "gemini",
@@ -189,6 +266,15 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		args: ["--acp"],
 		credentialPaths: [".gemini/oauth_creds.json"],
 		installHints: [],
+		release: { kind: "npm", package: "@google/gemini-cli" },
+		install: {
+			managed: { kind: "npm", package: "@google/gemini-cli", bin: "gemini" },
+			commands: {
+				darwin: "npm install -g @google/gemini-cli",
+				linux: "npm install -g @google/gemini-cli",
+				win32: "npm install -g @google/gemini-cli",
+			},
+		},
 		notes: "Probe layout unverified on this machine.",
 	},
 	{
@@ -210,6 +296,15 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		// `agy models` lists the same concrete ids the ACP session advertises;
 		// one model per line: `<id>\t<display name>`.
 		modelsArgs: ["models"],
+		release: { kind: "agy" },
+		selfUpdateArgs: ["update"],
+		install: {
+			commands: {
+				darwin: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+				linux: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+				win32: 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://antigravity.google/cli/install.ps1 | iex"',
+			},
+		},
 		notes: "Sign-in from the OS credential store, then the antigravity token files.",
 	},
 	{
@@ -234,6 +329,17 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		// multiplex cleanly over one `opencode acp` stdio process.
 		sharedServer: true,
 		installHints: [],
+		release: { kind: "npm", package: "@opencode/cli", formerPackages: ["opencode-ai"] },
+		selfUpdateArgs: ["upgrade"],
+		homebrew: { formulae: ["opencode"] },
+		install: {
+			managed: { kind: "npm", package: "@opencode/cli", bin: "opencode" },
+			commands: {
+				darwin: "curl -fsSL https://opencode.ai/install | bash",
+				linux: "curl -fsSL https://opencode.ai/install | bash",
+				win32: "npm install -g @opencode/cli",
+			},
+		},
 	},
 	{
 		id: "cline",
@@ -246,6 +352,15 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		args: ["--acp"],
 		credentialPaths: [],
 		installHints: [],
+		release: { kind: "npm", package: "cline" },
+		install: {
+			managed: { kind: "npm", package: "cline", bin: "cline" },
+			commands: {
+				darwin: "npm install -g cline",
+				linux: "npm install -g cline",
+				win32: "npm install -g cline",
+			},
+		},
 		notes: "Credential location unverified — sign-in state stays unknown.",
 	},
 	{
@@ -259,6 +374,16 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		args: ["acp"],
 		credentialPaths: [],
 		installHints: [],
+		release: { kind: "npm", package: "@kilocode/cli" },
+		selfUpdateArgs: ["upgrade"],
+		install: {
+			managed: { kind: "npm", package: "@kilocode/cli", bin: "kilo" },
+			commands: {
+				darwin: "curl -fsSL https://kilo.ai/cli/install | bash",
+				linux: "curl -fsSL https://kilo.ai/cli/install | bash",
+				win32: "npm install -g @kilocode/cli",
+			},
+		},
 		notes: "Also installs as `kilocode`; credential location unverified identical-name binaries may shadow.",
 	},
 	{
@@ -272,6 +397,15 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		args: ["acp"],
 		credentialPaths: [],
 		installHints: [],
+		release: { kind: "github", repo: "aaif-goose/goose", tagPrefix: "v" },
+		selfUpdateArgs: ["update"],
+		install: {
+			commands: {
+				darwin: "curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | bash",
+				linux: "curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | bash",
+				win32: 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/aaif-goose/goose/main/download_cli.ps1 | iex"',
+			},
+		},
 		notes: "Credential location unverified — sign-in state stays unknown.",
 	},
 	{
@@ -285,6 +419,9 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		args: ["agent", "stdio"],
 		credentialPaths: [".grok/auth.json"],
 		installHints: [],
+		selfUpdateArgs: ["update"],
+		wingetId: "xAI.GrokBuild",
+		homebrew: { casks: ["grok-build"] },
 		notes: "Probe layout unverified on this machine.",
 	},
 	{
@@ -299,6 +436,18 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		// `kimi --version` → "2.5.3" (verified).
 		credentialPaths: [".kimi-code/config.toml", ".kimi/credentials.json"],
 		installHints: [".kimi-code/bin"],
+		release: { kind: "npm", package: "@moonshot-ai/kimi-code" },
+		selfUpdateArgs: ["update", "--yes"],
+		selfUpdateMinVersion: "2.0.0",
+		homebrew: { formulae: ["kimi-code"] },
+		install: {
+			managed: { kind: "npm", package: "@moonshot-ai/kimi-code", bin: "kimi" },
+			commands: {
+				darwin: "curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash",
+				linux: "curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash",
+				win32: "npm install -g @moonshot-ai/kimi-code",
+			},
+		},
 		notes: "Two probe roots kept: the binary installs under .kimi-code/bin while older layouts used .kimi/.",
 	},
 	{
@@ -312,6 +461,19 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		args: ["--acp"],
 		credentialPaths: [".qwen/oauth_creds.json"],
 		installHints: [],
+		release: { kind: "npm", package: "@qwen-code/qwen-code" },
+		selfUpdateArgs: ["update"],
+		selfUpdateMinVersion: "0.20.0",
+		homebrew: { formulae: ["qwen-code"] },
+		install: {
+			managed: { kind: "npm", package: "@qwen-code/qwen-code", bin: "qwen" },
+			commands: {
+				darwin:
+					"curl -fsSL https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.sh | bash",
+				linux: "curl -fsSL https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.sh | bash",
+				win32: 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.ps1 | iex"',
+			},
+		},
 		notes: "Probe layout unverified on this machine.",
 	},
 	{
@@ -326,6 +488,16 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		// `codebuddy --version` → "2.189.0" (verified).
 		credentialPaths: [".codebuddy/auth.json"],
 		installHints: [],
+		release: { kind: "npm", package: "@tencent-ai/codebuddy-code" },
+		selfUpdateArgs: ["update"],
+		install: {
+			managed: { kind: "npm", package: "@tencent-ai/codebuddy-code", bin: "codebuddy" },
+			commands: {
+				darwin: "npm install -g @tencent-ai/codebuddy-code",
+				linux: "npm install -g @tencent-ai/codebuddy-code",
+				win32: "npm install -g @tencent-ai/codebuddy-code",
+			},
+		},
 		notes: "Credential path is the documented ~/.codebuddy layout; unverified in this environment.",
 	},
 	{
@@ -352,6 +524,14 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		args: ["acp"],
 		credentialPaths: [],
 		installHints: [],
+		release: { kind: "npm", package: "@minimax-ai/code" },
+		install: {
+			commands: {
+				darwin: "npm install -g @minimax-ai/code --allow-scripts=@minimax-ai/code,better-sqlite3",
+				linux: "npm install -g @minimax-ai/code --allow-scripts=@minimax-ai/code,better-sqlite3",
+				win32: "npm install -g @minimax-ai/code --allow-scripts=@minimax-ai/code,better-sqlite3",
+			},
+		},
 		notes: "Credential location unverified — sign-in state stays unknown.",
 	},
 	{
@@ -378,6 +558,12 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		args: ["acp"],
 		credentialPaths: [],
 		installHints: [],
+		install: {
+			commands: {
+				darwin: "curl -fsSL https://cli.kiro.dev/install | bash",
+				linux: "curl -fsSL https://cli.kiro.dev/install | bash",
+			},
+		},
 		notes: "Credential location unverified — sign-in state stays unknown.",
 	},
 	{
@@ -391,6 +577,12 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		args: ["exec", "--output-format", "acp-daemon"],
 		credentialPaths: [],
 		installHints: [],
+		install: {
+			commands: {
+				darwin: "curl -fsSL https://app.factory.ai/cli | sh",
+				linux: "curl -fsSL https://app.factory.ai/cli | sh",
+			},
+		},
 		notes: "Credential location unverified — sign-in state stays unknown.",
 	},
 	{
@@ -404,6 +596,15 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		args: ["--acp"],
 		credentialPaths: [],
 		installHints: [],
+		release: { kind: "npm", package: "@augmentcode/auggie" },
+		install: {
+			managed: { kind: "npm", package: "@augmentcode/auggie", bin: "auggie" },
+			commands: {
+				darwin: "npm install -g @augmentcode/auggie",
+				linux: "npm install -g @augmentcode/auggie",
+				win32: "npm install -g @augmentcode/auggie",
+			},
+		},
 		notes: "Credential location unverified — sign-in state stays unknown.",
 	},
 	{

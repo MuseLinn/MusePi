@@ -6,11 +6,22 @@ import {
 	useThemeCatalog,
 	useUiThemePreferences,
 } from "@musepi/client-core";
+import {
+	getLocalAgentUpdatesController,
+	type LocalAgentUpdatesSnapshot,
+	visibleCliUpdateRows,
+} from "@musepi/client-core/src/lib/local-agent-updates-store";
 import { resolveThemePresetLabel } from "@musepi/client-core/src/lib/theme-preset-labels";
 import { UPDATE_ERROR_BODY_KEYS } from "@musepi/client-core/src/lib/update-ux";
+import {
+	getUsageQuotaController,
+	reportDisplayName,
+	reportUrgencyFraction,
+	type UsageQuotaSnapshot,
+} from "@musepi/client-core/src/lib/usage-quota-store";
 import { Button, Icon, type IconName } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { getUpdateState, onUpdateState, type UpdaterState } from "../../lib/electron";
 
 /** The members this contribution renders with; declared here so the plugin
@@ -82,6 +93,24 @@ function fmtCompact(n: number): string {
 }
 
 const MAX_CHIPS = 3;
+const NOOP_SUBSCRIBE = (): (() => void) => () => {};
+const EMPTY_CLI_UPDATES: LocalAgentUpdatesSnapshot = {
+	rows: [],
+	loaded: false,
+	checking: false,
+	error: null,
+	dismissed: {},
+};
+const EMPTY_QUOTA_SNAPSHOT: UsageQuotaSnapshot = {
+	data: null,
+	routeQuotas: {},
+	routeLoading: {},
+	loading: false,
+	refreshing: false,
+	error: null,
+	fromPersistence: false,
+};
+const RELOGIN_WARN_MS = 48 * 60 * 60_000;
 
 /** Distinct provider labels in first-seen order (model-row order is the
  *  registry's grouping order, which is also the picker's). */
@@ -111,6 +140,23 @@ export default function OverviewSettingsPage({ rpc, cwd }: SlotProps): ReactNode
 	const [modelRows, setModelRows] = useState<ModelRow[] | null>(null);
 	const [week, setWeek] = useState<UsageWeek | null>(null);
 	const [upd, setUpd] = useState<UpdaterState | null>(null);
+	const cliUpdatesCtrl = rpc ? getLocalAgentUpdatesController(rpc) : null;
+	const subscribeCliUpdates = useCallback(
+		(listener: () => void) => (cliUpdatesCtrl ? cliUpdatesCtrl.subscribe(listener) : NOOP_SUBSCRIBE()),
+		[cliUpdatesCtrl],
+	);
+	const getCliUpdatesSnap = useCallback(
+		() => (cliUpdatesCtrl ? cliUpdatesCtrl.getSnapshot() : EMPTY_CLI_UPDATES),
+		[cliUpdatesCtrl],
+	);
+	const cliUpdates = useSyncExternalStore(subscribeCliUpdates, getCliUpdatesSnap, getCliUpdatesSnap);
+	const quotaCtrl = rpc ? getUsageQuotaController(rpc) : null;
+	const subscribeQuota = useCallback(
+		(listener: () => void) => (quotaCtrl ? quotaCtrl.subscribe(listener) : NOOP_SUBSCRIBE()),
+		[quotaCtrl],
+	);
+	const getQuotaSnap = useCallback(() => (quotaCtrl ? quotaCtrl.getSnapshot() : EMPTY_QUOTA_SNAPSHOT), [quotaCtrl]);
+	const quotaSnap = useSyncExternalStore(subscribeQuota, getQuotaSnap, getQuotaSnap);
 	// Re-render on any theme pick change; the applied id/scheme read off the
 	// document attributes the theme engine published for the new pick.
 	const { lightThemeId, darkThemeId, unifiedMode, unifiedThemeId } = useUiThemePreferences();
@@ -174,6 +220,16 @@ export default function OverviewSettingsPage({ rpc, cwd }: SlotProps): ReactNode
 		};
 	}, [rpc, cwd]);
 
+	useEffect(() => {
+		if (!cliUpdatesCtrl) return;
+		void cliUpdatesCtrl.load({ fresh: false });
+	}, [cliUpdatesCtrl]);
+
+	useEffect(() => {
+		if (!quotaCtrl) return;
+		void quotaCtrl.load({});
+	}, [quotaCtrl]);
+
 	const attention: AttentionItem[] = [];
 	if (upd?.status === "downloaded") {
 		attention.push({
@@ -228,6 +284,58 @@ export default function OverviewSettingsPage({ rpc, cwd }: SlotProps): ReactNode
 			actionLabel: t("settings.connectors"),
 			onAction: () => openSection("connectors"),
 		});
+	}
+	const pendingCliUpdates = visibleCliUpdateRows(cliUpdates).filter(r => r.state === "available");
+	if (pendingCliUpdates.length > 0) {
+		attention.push({
+			key: "cli-updates",
+			icon: "download",
+			title: t("update.cliOverviewTitle", { count: pendingCliUpdates.length }),
+			body: pendingCliUpdates.map(r => `${r.name} v${r.latest}`).join(" · "),
+			actionLabel: t("update.cliOverviewAction"),
+			onAction: () => openSection("model"),
+		});
+	}
+	const quotaData = quotaSnap.data;
+	if (quotaData) {
+		const exhausted = quotaData.reports.filter(r => reportUrgencyFraction(r) >= 0.99);
+		if (exhausted.length > 0) {
+			attention.push({
+				key: "quota-exhausted",
+				icon: "warning",
+				title: t("update.quotaExhaustedTitle"),
+				body: exhausted.map(r => reportDisplayName(r)).join(" · "),
+				actionLabel: t("update.quotaOverviewAction"),
+				onAction: () => openSection("usage"),
+			});
+		}
+		if (quotaData.disabledCredentials.length > 0) {
+			attention.push({
+				key: "quota-disabled",
+				icon: "warning",
+				title: t("update.quotaDisabledTitle"),
+				body: quotaData.disabledCredentials
+					.map(d => d.provider)
+					.filter(Boolean)
+					.join(" · "),
+				actionLabel: t("update.quotaOverviewAction"),
+				onAction: () => openSection("usage"),
+			});
+		}
+		const expiring = quotaData.reloginDeadlines.filter(d => d.remainingMs <= RELOGIN_WARN_MS);
+		if (expiring.length > 0) {
+			attention.push({
+				key: "quota-expiring",
+				icon: "warning",
+				title: t("update.quotaExpiringTitle"),
+				body: expiring
+					.map(d => d.provider)
+					.filter(Boolean)
+					.join(" · "),
+				actionLabel: t("update.quotaOverviewAction"),
+				onAction: () => openSection("usage"),
+			});
+		}
 	}
 
 	const lessons = (memory?.status.projectLessons ?? 0) + (memory?.status.globalLessons ?? 0);

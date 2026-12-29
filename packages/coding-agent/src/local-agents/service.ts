@@ -60,6 +60,7 @@ import {
 	localQuotaToUsageReport,
 } from "./quota";
 import { BUILTIN_LOCAL_AGENTS, builtinLocalAgent, type LocalAgentEngine } from "./registry";
+import { type CliUpdateRow, LocalAgentUpdateManager } from "./updates";
 
 export const DETECT_CACHE_MS = 30_000;
 /** Effort-ladder cache per engine+model: the ladder changes only when the CLI
@@ -100,6 +101,8 @@ export interface LocalAgentsServiceOptions {
 	configRoot?: string;
 	/** Official-CLI quota store override (tests inject a fake prober). */
 	quotaStore?: LocalAgentQuotaStore;
+	/** CLI update manager override (tests inject fake registry/runner). */
+	updateManager?: LocalAgentUpdateManager;
 	now?: () => number;
 }
 
@@ -111,6 +114,9 @@ export class LocalAgentsService implements DaemonService {
 		"localAgents.probe": "probe",
 		"localAgents.quotas": "quotas",
 		"localAgents.quota": "quota",
+		"localAgents.updatesList": "updatesList",
+		"localAgents.updateStart": "updateStart",
+		"localAgents.updateAll": "updateAll",
 		"localAgents.customList": "customList",
 		"localAgents.customUpsert": "customUpsert",
 		"localAgents.customRemove": "customRemove",
@@ -131,6 +137,8 @@ export class LocalAgentsService implements DaemonService {
 	readonly #boundBots?: () => readonly BoundBotRef[];
 	readonly #configRoot?: string;
 	readonly #quotaStore: LocalAgentQuotaStore;
+	readonly #updateManagerOption?: LocalAgentUpdateManager;
+	#updateManager: LocalAgentUpdateManager | null = null;
 	readonly #now: () => number;
 	#cache: { at: number; rows: LocalAgentRow[] } | null = null;
 	#inflight: Promise<LocalAgentRow[]> | null = null;
@@ -144,6 +152,7 @@ export class LocalAgentsService implements DaemonService {
 		this.#boundBots = options.boundBots;
 		this.#configRoot = options.configRoot;
 		this.#quotaStore = options.quotaStore ?? defaultLocalAgentQuotaStore;
+		this.#updateManagerOption = options.updateManager;
 		this.#now = options.now ?? Date.now;
 	}
 
@@ -774,6 +783,57 @@ export class LocalAgentsService implements DaemonService {
 			if (report) reports.push(report);
 		});
 		return reports;
+	}
+
+	// ── CLI version checks & updates ────────────────────────────────────────
+
+	#updates(): LocalAgentUpdateManager {
+		this.#updateManager ??=
+			this.#updateManagerOption ??
+			new LocalAgentUpdateManager({
+				listTargets: async () => {
+					const rows = await this.list();
+					return rows
+						.filter(row => row.custom !== true && !row.profileId && row.detected && row.command && row.version)
+						.map(row => ({
+							engineId: row.id,
+							name: row.name,
+							foundPath: row.command!,
+							version: row.version!,
+						}));
+				},
+				onUpdated: () => {
+					this.#invalidateCache();
+				},
+			});
+		return this.#updateManager;
+	}
+
+	async updatesList(params: Record<string, unknown> = {}): Promise<{ rows: CliUpdateRow[] }> {
+		const rows = await this.#updates().list({ fresh: params.fresh === true });
+		return { rows };
+	}
+
+	async updateStart(params: Record<string, unknown> = {}): Promise<{
+		status: "started" | "manual" | "unavailable";
+		row?: CliUpdateRow;
+	}> {
+		const key =
+			typeof params.key === "string"
+				? params.key.trim()
+				: typeof params.engineId === "string"
+					? params.engineId.trim()
+					: "";
+		if (!key) throw new Error("localAgents.updateStart: key or engineId is required");
+		const result = await this.#updates().start(key);
+		if (result === null) return { status: "unavailable" };
+		if (result === "manual") return { status: "manual" };
+		return { status: "started", row: result };
+	}
+
+	async updateAll(): Promise<{ rows: CliUpdateRow[] }> {
+		const rows = await this.#updates().startAll();
+		return { rows };
 	}
 }
 

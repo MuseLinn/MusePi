@@ -11,6 +11,11 @@ import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import {
+	type CliUpdateRowView,
+	getLocalAgentUpdatesController,
+	type LocalAgentUpdatesSnapshot,
+} from "@musepi/client-core/src/lib/local-agent-updates-store";
+import {
 	type LocalAgentRow as DetectedRow,
 	getLocalAgentsController,
 	type LocalAgentsSnapshot,
@@ -19,7 +24,7 @@ import { getUsageQuotaController, type UsageQuotaSnapshot } from "@musepi/client
 import { GuidedLoginPanel, useLocalAgentLogin } from "@musepi/client-ui-agents/src/client/model-picker";
 import { LocalAgentQuotaPopoverCard } from "@musepi/client-ui-composer/src/composer/QuotaDisplay";
 import { Button, GuiSelect, useFloatingMenu } from "@musepi/client-ui-primitives";
-import { Plug as PlugIconData } from "lucide";
+import { Download as DownloadIconData, Plug as PlugIconData } from "lucide";
 import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type LocalAgentProbeResult, ProbeResultStrip } from "../../components/composer/WorkbenchEngineSwitcher";
 import { FeedbackActionButton } from "../../components/FeedbackActionButton";
@@ -44,6 +49,14 @@ const EMPTY_QUOTA_SNAPSHOT: UsageQuotaSnapshot = {
 	refreshing: false,
 	error: null,
 	fromPersistence: false,
+};
+
+const EMPTY_UPDATES_SNAPSHOT: LocalAgentUpdatesSnapshot = {
+	rows: [],
+	loaded: false,
+	checking: false,
+	error: null,
+	dismissed: {},
 };
 
 const PROFILE_ENGINE_IDS = ["claude", "codex", "devin", "cursor", "grok", "antigravity"] as const;
@@ -221,6 +234,16 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	);
 	const getCatalogSnapshot = useCallback(() => (catalog ? catalog.getSnapshot() : EMPTY_CATALOG_SNAPSHOT), [catalog]);
 	const catalogSnap = useSyncExternalStore(subscribeCatalog, getCatalogSnapshot, getCatalogSnapshot);
+	const updatesCtrl = rpc ? getLocalAgentUpdatesController(rpc) : null;
+	const subscribeUpdates = useCallback(
+		(listener: () => void) => (updatesCtrl ? updatesCtrl.subscribe(listener) : NOOP_CATALOG_SUBSCRIBE()),
+		[updatesCtrl],
+	);
+	const getUpdatesSnapshot = useCallback(
+		() => (updatesCtrl ? updatesCtrl.getSnapshot() : EMPTY_UPDATES_SNAPSHOT),
+		[updatesCtrl],
+	);
+	const updatesSnap = useSyncExternalStore(subscribeUpdates, getUpdatesSnapshot, getUpdatesSnapshot);
 	const rows = catalogSnap.loaded || catalogSnap.rows.length > 0 ? catalogSnap.rows : null;
 	const [custom, setCustom] = useState<CustomEntry[]>([]);
 	const [busy, setBusy] = useState(false);
@@ -302,7 +325,27 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 
 	useEffect(() => {
 		void load(false);
-	}, [load]);
+		if (updatesCtrl) void updatesCtrl.load({ fresh: false });
+	}, [load, updatesCtrl]);
+
+	const checkUpdates = useCallback(async (): Promise<void> => {
+		if (!updatesCtrl) return;
+		const found = await updatesCtrl.load({ fresh: true });
+		if (found.length === 0) {
+			pushActionToast({ kind: "info", message: t("agents.localAgentsUpToDate") });
+		}
+	}, [updatesCtrl]);
+
+	const runCliUpdate = useCallback(
+		async (key: string): Promise<{ ok: boolean; message?: string }> => {
+			if (!updatesCtrl) return { ok: false };
+			const res = await updatesCtrl.start(key);
+			if (res.status === "started") return { ok: true };
+			if (res.status === "manual") return { ok: false, message: t("update.cliManualHint") };
+			return { ok: false, message: t("agents.localAgentsUpdateFailed") };
+		},
+		[updatesCtrl],
+	);
 
 	const saveCustom = useCallback(async (): Promise<void> => {
 		if (!rpc || !form) return;
@@ -413,6 +456,9 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	const builtinRows = rows.filter(row => row.custom !== true);
 	const customRows = rows.filter(row => row.custom === true);
 	const profileEngines = PROFILE_ENGINE_IDS.filter(id => builtinRows.some(row => row.id === id));
+	const updateByEngine = new Map<string, CliUpdateRowView>();
+	for (const item of updatesSnap.rows) updateByEngine.set(item.engineId, item);
+	const runnableUpdates = updatesSnap.rows.filter(r => !r.manual && r.state === "available");
 
 	const openProfileForm = (): void => {
 		setProfileForm({
@@ -430,6 +476,7 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 			: t("agents.localAgentsNotFound");
 		const models = modelCount(row);
 		const probe = probeResults[row.id];
+		const cliUpdate = !isCustom && !row.profileId ? updateByEngine.get(row.id) : undefined;
 		const canProbe = Boolean(row.command) && row.drivable !== false;
 		const probeDisabledReason = !row.command
 			? t("agents.localAgentsProbeNoBinary")
@@ -453,6 +500,20 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 							<span className="local-agent-meta">
 								<span>{kindLabel(row.kind)}</span>
 								<span>{version}</span>
+								{cliUpdate && cliUpdate.state !== "updated" ? (
+									<span
+										className="local-agent-update-badge"
+										data-local-agent-update-badge={row.id}
+										data-state={cliUpdate.state}
+									>
+										→ v{cliUpdate.latest}
+									</span>
+								) : null}
+								{cliUpdate?.state === "updated" ? (
+									<span className="local-agent-update-badge" data-state="updated">
+										{t("agents.localAgentsUpdatedTo", { version: cliUpdate.version ?? cliUpdate.latest })}
+									</span>
+								) : null}
 								<span className={row.drivable === false ? "is-muted" : undefined}>
 									{row.drivable === false ? t("agents.botEngineNoDriver") : t("agents.localAgentsDrivable")}
 								</span>
@@ -467,6 +528,37 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 								{signInLabel(row)}
 							</span>
 							<div className="local-agent-actions">
+								{cliUpdate && cliUpdate.state !== "updated" ? (
+									cliUpdate.manual ? (
+										<Button
+											size="xs"
+											variant="secondary"
+											data-local-agent-update-copy={row.id}
+											onClick={() => {
+												void navigator.clipboard?.writeText(cliUpdate.command).catch(() => {});
+											}}
+										>
+											{t("agents.localAgentsCopyUpdateCmd")}
+										</Button>
+									) : (
+										<FeedbackActionButton
+											size="xs"
+											variant="primary"
+											idleLabel={t("agents.localAgentsUpdateTo", { version: cliUpdate.latest })}
+											loadingLabel={
+												cliUpdate.state === "waiting"
+													? t("agents.localAgentsWaitingTurn")
+													: t("agents.localAgentsUpdating")
+											}
+											successLabel={t("agents.localAgentsUpdatedTo", { version: cliUpdate.latest })}
+											errorLabel={t("agents.localAgentsUpdateFailed")}
+											idleIcon={DownloadIconData}
+											disabled={busy || cliUpdate.state === "updating" || cliUpdate.state === "waiting"}
+											dataAttrs={{ "data-local-agent-update": row.id }}
+											onAction={() => runCliUpdate(cliUpdate.key)}
+										/>
+									)
+								) : null}
 								<FeedbackActionButton
 									size="xs"
 									variant="secondary"
@@ -584,6 +676,26 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 		<div className="gui-settings-group-card gui-schema-card local-agents-pane" data-local-agents="">
 			<div className="local-agents-toolbar">
 				<div className="local-agents-toolbar-actions">
+					{runnableUpdates.length > 0 && updatesCtrl ? (
+						<Button
+							size="xs"
+							variant="primary"
+							disabled={busy || updatesSnap.checking}
+							onClick={() => void updatesCtrl.startAll()}
+							data-local-agent-update-all=""
+						>
+							{t("agents.localAgentsUpdateAll", { count: runnableUpdates.length })}
+						</Button>
+					) : null}
+					<Button
+						size="xs"
+						variant="secondary"
+						disabled={busy || updatesSnap.checking || !updatesCtrl}
+						onClick={() => void checkUpdates()}
+						data-local-agent-check-updates=""
+					>
+						{updatesSnap.checking ? t("agents.localAgentsCheckingUpdates") : t("agents.localAgentsCheckUpdates")}
+					</Button>
 					<Button
 						size="xs"
 						disabled={busy || profileEngines.length === 0}

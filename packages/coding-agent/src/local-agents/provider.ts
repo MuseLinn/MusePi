@@ -232,6 +232,74 @@ interface LiveDriver {
 
 const liveBySession = new Map<string, LiveDriver>();
 
+/** Active in-flight turn tokens per base engine id (blocks CLI replacement mid-turn). */
+const activeLocalTurns = new Map<string, Set<string>>();
+
+/** Update gate per base engine id: while held, new turns wait for the binary swap to settle. */
+const engineUpdateGates = new Map<string, { promise: Promise<void>; release: () => void }>();
+
+function baseEngineIdOf(engineId: string): string {
+	const at = engineId.indexOf("@");
+	return at > 0 ? engineId.slice(0, at) : engineId;
+}
+
+/** Returns a human-readable busy reason when a turn is running on `engineId`, or null when idle. */
+export function busyLocalAgentReason(engineId: string): string | null {
+	const base = baseEngineIdOf(engineId);
+	const turns = activeLocalTurns.get(base);
+	if (!turns || turns.size === 0) return null;
+	return turns.size === 1 ? "1 active turn" : `${turns.size} active turns`;
+}
+
+/** Wait until any active update gate for `engineId` opens. */
+async function waitIfEngineUpdateGated(engineId: string, signal?: AbortSignal): Promise<void> {
+	const base = baseEngineIdOf(engineId);
+	while (true) {
+		const gate = engineUpdateGates.get(base);
+		if (!gate) return;
+		if (signal?.aborted) return;
+		await new Promise<void>(resolve => {
+			let settled = false;
+			const done = (): void => {
+				if (settled) return;
+				settled = true;
+				signal?.removeEventListener("abort", done);
+				resolve();
+			};
+			signal?.addEventListener("abort", done, { once: true });
+			void gate.promise.then(done, done);
+		});
+	}
+}
+
+/**
+ * Acquire an exclusive update gate for `engineId`. Resolves once no active turn
+ * holds the engine and blocks new turns until the returned release callback runs.
+ */
+export async function acquireLocalAgentUpdateGate(engineId: string): Promise<() => void> {
+	const base = baseEngineIdOf(engineId);
+	while (engineUpdateGates.has(base)) {
+		await engineUpdateGates.get(base)?.promise;
+	}
+	const deferred = Promise.withResolvers<void>();
+	let released = false;
+	const release = (): void => {
+		if (released) return;
+		released = true;
+		if (engineUpdateGates.get(base)?.promise === deferred.promise) {
+			engineUpdateGates.delete(base);
+		}
+		deferred.resolve();
+	};
+	engineUpdateGates.set(base, { promise: deferred.promise, release });
+	return release;
+}
+
+/** Test/diagnostics helper: count active in-flight turns tracked for `engineId`. */
+export function activeLocalTurnCount(engineId: string): number {
+	return activeLocalTurns.get(baseEngineIdOf(engineId))?.size ?? 0;
+}
+
 /** Cancel a single external-provider subagent by MusePi agentId or raw externalId. */
 export async function cancelExternalSubagent(
 	agentId: string,
@@ -486,6 +554,7 @@ function streamLocalAcp(
 	void (async () => {
 		let live = liveBySession.get(key);
 		let pendingBridge: McpBridgeHandle | undefined;
+		await waitIfEngineUpdateGated(engineId, options?.signal);
 		try {
 			if (options?.signal?.aborted) {
 				stream.push({
@@ -659,6 +728,14 @@ function streamLocalAcp(
 				subagentBridge: live.subagentBridge,
 			};
 			const startedAt = performance.now();
+			const baseEngine = baseEngineIdOf(engineId);
+			const turnToken = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+			let engineTurns = activeLocalTurns.get(baseEngine);
+			if (!engineTurns) {
+				engineTurns = new Set<string>();
+				activeLocalTurns.set(baseEngine, engineTurns);
+			}
+			engineTurns.add(turnToken);
 			live.setSink?.(update => applyUpdate(assistant, stream, update, accounting, model));
 			let turnAborted = false;
 			try {
@@ -697,6 +774,10 @@ function streamLocalAcp(
 					} as AssistantMessageEvent);
 				}
 			} finally {
+				engineTurns.delete(turnToken);
+				if (engineTurns.size === 0 && activeLocalTurns.get(baseEngine) === engineTurns) {
+					activeLocalTurns.delete(baseEngine);
+				}
 				settleOpenRemoteToolCalls(accounting, turnAborted || options?.signal?.aborted === true);
 				live.setSink?.(undefined);
 				options?.signal?.removeEventListener("abort", onAbort);
