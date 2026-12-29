@@ -273,7 +273,7 @@ export function CapabilityCenterPage({
 				data-edge-start={atStart ? "" : undefined}
 				data-edge-end={atEnd ? "" : undefined}
 			>
-				<div className="gui-capability-body" ref={bodyRef} data-scroll-dissolve-target="top">
+				<div className="gui-capability-body" ref={bodyRef} data-scroll-dissolve-target="both">
 					{/* 三个面板常驻挂载、display 切换（gui-capability-pane）：切 tab
 					 * 不丢各面板的滚动位置/输入态/已拉取数据，切入面板有淡入上浮动效
 					 * （display none→block 会重放 keyframes）。 */}

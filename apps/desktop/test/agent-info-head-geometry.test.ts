@@ -313,7 +313,7 @@ describe("agent tab ScrollHeaderHost floating head + progressive blur", () => {
 			<div
 				class="gui-scroll-frame gui-scroll-frame--dissolve gui-agent-info-host"
 				id="host"
-				style="height: 260px; width: 320px; display: flex; flex-direction: column; background: var(--color-surface); --scroll-header-h: 138px; --edge-blur-solid: 138px;"
+				style="height: 260px; width: 320px; display: flex; flex-direction: column; background: var(--color-surface); --scroll-header-h: 155px; --edge-blur-top-solid: 155px;"
 			>
 				<div class="gui-scroll-floating-header" id="floating">
 					<div class="gui-scroll-floating-header-slot">
@@ -347,7 +347,7 @@ describe("agent tab ScrollHeaderHost floating head + progressive blur", () => {
 					<span class="gui-edge-blur-layer gui-edge-blur-layer--p4"></span>
 					<span class="gui-edge-blur-layer gui-edge-blur-layer--p5"></span>
 				</div>
-				<div class="gui-edge-blur gui-edge-blur--end gui-edge-blur--progressive" aria-hidden="true">
+				<div class="gui-edge-blur gui-edge-blur--end gui-edge-blur--progressive" id="host-end-blur" aria-hidden="true">
 					<span class="gui-edge-blur-tint"></span>
 					<span class="gui-edge-blur-layer gui-edge-blur-layer--p1"></span>
 					<span class="gui-edge-blur-layer gui-edge-blur-layer--p2"></span>
@@ -380,6 +380,7 @@ describe("agent tab ScrollHeaderHost floating head + progressive blur", () => {
 				const head = document.querySelector<HTMLElement>("#float-head")!;
 				const scroller = document.querySelector<HTMLElement>("#host-scroller")!;
 				const topBlur = document.querySelector<HTMLElement>("#host-top-blur")!;
+				const endBlur = document.querySelector<HTMLElement>("#host-end-blur")!;
 				const headStyle = getComputedStyle(head);
 				const scrollerStyle = getComputedStyle(scroller);
 				const headRect = head.getBoundingClientRect();
@@ -393,6 +394,8 @@ describe("agent tab ScrollHeaderHost floating head + progressive blur", () => {
 					scrollerMask: scrollerStyle.maskImage,
 					progressiveLayers: topBlur.querySelectorAll(".gui-edge-blur-layer").length,
 					topBlurMask: getComputedStyle(topBlur).maskImage,
+					topBlurHeight: Math.round(topBlur.getBoundingClientRect().height),
+					endBlurHeight: Math.round(endBlur.getBoundingClientRect().height),
 				};
 			});
 			expect(info.bg).toBe("rgba(0, 0, 0, 0)");
@@ -404,6 +407,8 @@ describe("agent tab ScrollHeaderHost floating head + progressive blur", () => {
 			expect(info.scrollerMask).toContain("calc(100% - 24px)");
 			expect(info.progressiveLayers).toBe(5);
 			expect(info.topBlurMask).toBe("none");
+			expect(info.topBlurHeight).toBe(199);
+			expect(info.endBlurHeight).toBeLessThanOrEqual(48);
 		} finally {
 			await testPage.close();
 		}

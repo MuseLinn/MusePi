@@ -1083,6 +1083,27 @@
 	--slide-thumb-radius: var(--radius-lg);
 }
 
+/* Floating toolbar lifted above progressive blur + top/bottom dissolve. */
+.gui-sessions-floating-head {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 12px 0 8px;
+}
+
+.gui-sessions-floating-head .gui-tabstrip {
+	margin-top: 0;
+}
+
+.gui-sessions-scroll-host .gui-sessions-list {
+	padding-top: var(--scroll-header-h, 0px);
+	scroll-padding-top: calc(var(--scroll-header-h, 0px) + 4px);
+}
+
+.gui-sessions-scroll-host .gui-sessions-list .gui-group-label {
+	top: calc(var(--scroll-header-h, 0px) + 4px);
+}
+
 .gui-session-list {
 	list-style: none;
 	margin: 0;

@@ -168,4 +168,52 @@ describe("scroll edge bands", () => {
 
 		expect(masks.neither).toBe("none");
 	});
+
+	it("keeps end progressive blur at tail height when top solid height is set", async () => {
+		const heights = await page.evaluate(() => {
+			const frame = document.querySelector<HTMLElement>(".fixture-frame")!;
+			const top = frame.querySelector<HTMLElement>(".gui-edge-blur--top")!;
+			const end = frame.querySelector<HTMLElement>(".gui-edge-blur--end")!;
+			top.classList.add("gui-edge-blur--progressive");
+			end.classList.add("gui-edge-blur--progressive");
+			frame.style.setProperty("--edge-blur-top-solid", "155px");
+			return {
+				topHeight: Math.round(top.getBoundingClientRect().height),
+				endHeight: Math.round(end.getBoundingClientRect().height),
+			};
+		});
+
+		expect(heights.topHeight).toBe(199);
+		expect(heights.endHeight).toBe(44);
+	});
+
+	it("applies dissolve masks for data-edge-start/end on data-scroll-dissolve-target='both'", async () => {
+		const masks = await page.evaluate(() => {
+			const frame = document.querySelector<HTMLElement>(".fixture-frame")!;
+			const scroller = document.querySelector<HTMLElement>(".fixture-scroller")!;
+			frame.classList.add("gui-scroll-frame--dissolve");
+			scroller.dataset.scrollDissolveTarget = "both";
+			scroller.dataset.topScroll = "false";
+			scroller.dataset.bottomScroll = "false";
+
+			frame.setAttribute("data-edge-start", "");
+			frame.removeAttribute("data-edge-end");
+			const topOnly = getComputedStyle(scroller).maskImage;
+
+			frame.removeAttribute("data-edge-start");
+			frame.setAttribute("data-edge-end", "");
+			const bottomOnly = getComputedStyle(scroller).maskImage;
+
+			frame.setAttribute("data-edge-start", "");
+			frame.setAttribute("data-edge-end", "");
+			const both = getComputedStyle(scroller).maskImage;
+
+			return { topOnly, bottomOnly, both };
+		});
+
+		expect(masks.topOnly).toContain("linear-gradient(");
+		expect(masks.topOnly).not.toContain("calc(100% - 24px)");
+		expect(masks.bottomOnly).toContain("to top");
+		expect(masks.both).toContain("calc(100% - 24px)");
+	});
 });

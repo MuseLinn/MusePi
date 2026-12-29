@@ -722,6 +722,16 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	min-width: var(--gui-side-w);
 }
 
+/* `.gui-tabstrip` now lives inside `.gui-sessions-scroll-host` (which is also
+ * `.gui-sessions-tab`); let the host own the single fold opacity/transform and
+ * minimum width instead of double-translating or overflowing its header slot. */
+.gui-pane-side--collapsed .gui-sessions-scroll-host .gui-tabstrip {
+	min-width: 0;
+	opacity: 1;
+	transform: none;
+	transition-delay: 0ms;
+}
+
 /* ── Head: primary action, then one tools row. Fixed rhythm, no stacking
  *    of four differently sized controls. ── */
 .gui-side-panel-head {

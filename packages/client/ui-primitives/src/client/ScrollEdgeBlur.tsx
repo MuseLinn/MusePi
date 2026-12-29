@@ -18,7 +18,8 @@ export interface ScrollEdgeBlurProps {
 	 * single-layer band.
 	 *
 	 * Customize reach with CSS custom properties:
-	 * - `--edge-blur-solid` (default `0px`, e.g. sticky toolbar height)
+	 * - `--edge-blur-top-solid` (falls back to `--edge-blur-solid`, default `0px`, e.g. top floating header height)
+	 * - `--edge-blur-end-solid` (default `0px`, bottom floating footer height; never inherits top header height)
 	 * - `--edge-blur-tail` (default `44px`, feather distance beyond solid zone)
 	 */
 	progressive?: boolean;
@@ -60,7 +61,7 @@ export function ScrollHeaderHost({
 		const measure = (): void => {
 			const h = Math.round(headerEl.getBoundingClientRect().height);
 			hostEl.style.setProperty("--scroll-header-h", `${h}px`);
-			hostEl.style.setProperty("--edge-blur-solid", `${h}px`);
+			hostEl.style.setProperty("--edge-blur-top-solid", `${h}px`);
 			onHeaderHeightChange?.(h);
 		};
 		measure();

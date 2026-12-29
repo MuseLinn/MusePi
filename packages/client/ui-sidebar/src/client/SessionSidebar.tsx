@@ -40,9 +40,16 @@ import {
 import { MemoryModeOptions, type SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
 import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { ProjectDialog, type ProjectDialogTarget } from "@musepi/client-ui-layout/src/client/ProjectDialog";
-import { DialogFrame, Icon, Reveal, shortcutLabel } from "@musepi/client-ui-primitives";
+import {
+	DialogFrame,
+	Icon,
+	Reveal,
+	ScrollEdgeBlur,
+	ScrollFloatingHeader,
+	ScrollHeaderHost,
+	shortcutLabel,
+} from "@musepi/client-ui-primitives";
 import { MenuPopup, Switch } from "@musepi/client-ui-primitives/client";
-import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
 import { type CustomGroup, CustomGroups } from "@musepi/client-ui-sidebar/src/client/CustomGroups";
 import { GroupedSessionList } from "@musepi/client-ui-sidebar/src/client/GroupedSessionList";
 import {
@@ -1407,104 +1414,7 @@ export function SessionSidebar({
 						 * mx-5 keeps the switch flush with the header row's content
 						 * above, and ml-auto on the cluster mirrors the shortcut
 						 * symbols' right edge — both scale with pane width. */}
-						<div className="gui-tabstrip relative mx-5 mt-3 flex items-center gap-1">
-							<button
-								ref={viewMenuAnchorRef}
-								type="button"
-								className={`gui-view-trigger${viewMenu ? " gui-view-trigger--open" : ""}`}
-								title={t("settings.viewSort")}
-								aria-label={t("settings.viewSort")}
-								aria-expanded={viewMenu}
-								onClick={() => setViewMenu(v => !v)}
-							>
-								<Icon
-									name={
-										projView === "status"
-											? "pulse"
-											: projView === "project"
-												? "folder"
-												: projView === "groups"
-													? "stack"
-													: projView === "timeline"
-														? "history"
-														: "list-unordered"
-									}
-									className="h-3.5 w-3.5 shrink-0"
-								/>
-								<span className="truncate">
-									{projView === "status"
-										? t("settings.byStatus")
-										: projView === "project"
-											? t("settings.byProject")
-											: projView === "groups"
-												? t("settings.groups")
-												: projView === "timeline"
-													? t("settings.timeline")
-													: t("settings.noGrouping")}
-								</span>
-								<Icon name="arrow-down-s" className="h-3.5 w-3.5 shrink-0 opacity-60" />
-							</button>
-							{/* Right cluster: compact tools flush to the right edge. */}
-							<div className="ml-auto flex flex-shrink-0 items-center gap-0.5">
-								{projView === "groups" && (
-									<button
-										type="button"
-										className="gui-tab-action"
-										title={t("settings.newGroup")}
-										aria-label={t("settings.newGroup")}
-										onClick={createGroup}
-									>
-										<Icon name="add-circle" className="h-3.5 w-3.5" />
-									</button>
-								)}
-								<button
-									type="button"
-									className="gui-tab-action"
-									data-search-toggle="true"
-									title={`${t("settings.searchSessions")} (${shortcutLabel("⌘⇧F")})`}
-									aria-label={t("settings.searchSessions")}
-									aria-expanded={searchOpen}
-									onClick={() => {
-										if (searchOpen) closeSearch();
-										else setSearchOpen(true);
-									}}
-								>
-									<MorphIcon
-										icon={searchOpen ? XIconData : SearchIconData}
-										size={14}
-										spring="snappy"
-										reducedMotion="user"
-										className="h-3.5 w-3.5"
-									/>
-								</button>
-								<button
-									type="button"
-									className="gui-tab-action"
-									title={t("general.expandCollapseAll")}
-									aria-label={t("general.expandCollapseAll")}
-									onClick={() => {
-										const collapse =
-											tab === "groups"
-												? groupsAll === null
-													? !hasCollapsedSubtrees()
-													: groupsAll === true
-												: collapsedProjects.length === 0 && !hasCollapsedSubtrees();
-										if (tab === "groups") setGroupsAll(!collapse);
-										else collapseAllProjects(collapse);
-										setAllSubtreesCollapsed(collapse);
-									}}
-								>
-									<MorphIcon
-										icon={anyCollapsed ? ChevronsUpDownIconData : ChevronsDownUpIconData}
-										size={14}
-										spring="snappy"
-										reducedMotion="user"
-										className="h-3.5 w-3.5"
-									/>
-								</button>
-							</div>
-						</div>
-						{/* Unified view/sort menu across all 5 grouping modes. */}
+						{/* Unified view/sort menu across all 5 grouping modes (portaled). */}
 						<MenuPopup
 							open={viewMenu}
 							className="gui-view-menu"
@@ -1632,255 +1542,297 @@ export function SessionSidebar({
 								/>
 							</div>
 						</MenuPopup>
-						{/* Sessions list — custom groups in groups tab; project/timeline in
-						 * projects; archived sessions in the archive view. */}
-						<div className="gui-sessions-tab mt-2 flex min-h-0 flex-1 flex-col overflow-hidden">
-							<SessionSearchBar
-								open={searchOpen}
-								query={sessionQuery}
-								matchCount={searchMatchCount}
-								inputRef={searchInputRef}
-								onQueryChange={setSessionQuery}
-								onOpenChange={handleSearchOpenChange}
-							/>
-							{archivedView && (
-								<div className="gui-archived-banner">
-									<span className="gui-archived-banner-label">
-										<Icon name="archive" className="h-3.5 w-3.5 shrink-0" />
-										<span>{t("settings.archivedOnly")}</span>
-									</span>
-									<button
-										type="button"
-										className="gui-archived-banner-back"
-										onClick={() => setArchivedView(false)}
-									>
-										{t("settings.back")}
-									</button>
+						{/* Sessions list — floating toolbar lifted above progressive blur
+						 * and top/bottom alpha dissolve so scrolled rows never smear
+						 * directly beneath `[按项目 v]` (capability-center parity). */}
+						<ScrollHeaderHost className="gui-sessions-tab gui-sessions-scroll-host flex min-h-0 flex-1 flex-col overflow-hidden">
+							<ScrollFloatingHeader>
+								<div className="gui-sessions-floating-head">
+									<div className="gui-tabstrip relative mx-5 flex items-center gap-1">
+										<button
+											ref={viewMenuAnchorRef}
+											type="button"
+											className={`gui-view-trigger${viewMenu ? " gui-view-trigger--open" : ""}`}
+											title={t("settings.viewSort")}
+											aria-label={t("settings.viewSort")}
+											aria-expanded={viewMenu}
+											onClick={() => setViewMenu(v => !v)}
+										>
+											<Icon
+												name={
+													projView === "status"
+														? "pulse"
+														: projView === "project"
+															? "folder"
+															: projView === "groups"
+																? "stack"
+																: projView === "timeline"
+																	? "history"
+																	: "list-unordered"
+												}
+												className="h-3.5 w-3.5 shrink-0"
+											/>
+											<span className="truncate">
+												{projView === "status"
+													? t("settings.byStatus")
+													: projView === "project"
+														? t("settings.byProject")
+														: projView === "groups"
+															? t("settings.groups")
+															: projView === "timeline"
+																? t("settings.timeline")
+																: t("settings.noGrouping")}
+											</span>
+											<Icon name="arrow-down-s" className="h-3.5 w-3.5 shrink-0 opacity-60" />
+										</button>
+										{/* Right cluster: compact tools flush to the right edge. */}
+										<div className="ml-auto flex flex-shrink-0 items-center gap-0.5">
+											{projView === "groups" && (
+												<button
+													type="button"
+													className="gui-tab-action"
+													title={t("settings.newGroup")}
+													aria-label={t("settings.newGroup")}
+													onClick={createGroup}
+												>
+													<Icon name="add-circle" className="h-3.5 w-3.5" />
+												</button>
+											)}
+											<button
+												type="button"
+												className="gui-tab-action"
+												data-search-toggle="true"
+												title={`${t("settings.searchSessions")} (${shortcutLabel("⌘⇧F")})`}
+												aria-label={t("settings.searchSessions")}
+												aria-expanded={searchOpen}
+												onClick={() => {
+													if (searchOpen) closeSearch();
+													else setSearchOpen(true);
+												}}
+											>
+												<MorphIcon
+													icon={searchOpen ? XIconData : SearchIconData}
+													size={14}
+													spring="snappy"
+													reducedMotion="user"
+													className="h-3.5 w-3.5"
+												/>
+											</button>
+											<button
+												type="button"
+												className="gui-tab-action"
+												title={t("general.expandCollapseAll")}
+												aria-label={t("general.expandCollapseAll")}
+												onClick={() => {
+													const collapse =
+														tab === "groups"
+															? groupsAll === null
+																? !hasCollapsedSubtrees()
+																: groupsAll === true
+															: collapsedProjects.length === 0 && !hasCollapsedSubtrees();
+													if (tab === "groups") setGroupsAll(!collapse);
+													else collapseAllProjects(collapse);
+													setAllSubtreesCollapsed(collapse);
+												}}
+											>
+												<MorphIcon
+													icon={anyCollapsed ? ChevronsUpDownIconData : ChevronsDownUpIconData}
+													size={14}
+													spring="snappy"
+													reducedMotion="user"
+													className="h-3.5 w-3.5"
+												/>
+											</button>
+										</div>
+									</div>
+									<SessionSearchBar
+										open={searchOpen}
+										query={sessionQuery}
+										matchCount={searchMatchCount}
+										inputRef={searchInputRef}
+										onQueryChange={setSessionQuery}
+										onOpenChange={handleSearchOpenChange}
+									/>
+									{archivedView && (
+										<div className="gui-archived-banner">
+											<span className="gui-archived-banner-label">
+												<Icon name="archive" className="h-3.5 w-3.5 shrink-0" />
+												<span>{t("settings.archivedOnly")}</span>
+											</span>
+											<button
+												type="button"
+												className="gui-archived-banner-back"
+												onClick={() => setArchivedView(false)}
+											>
+												{t("settings.back")}
+											</button>
+										</div>
+									)}
+									{/* AI rename runs a model pass (seconds, up to the RPC cap). The
+									 *  target row shows its own spinner; this strip stays as the
+									 *  announced status (aria-live) and keeps the run visible when
+									 *  that row is scrolled out of view or inside a closed group. */}
+									{retitlingId !== null && (
+										<div
+											className="gui-group-label flex items-center gap-1.5 px-3 pb-1 pt-1 text-[var(--color-accent)]"
+											role="status"
+											aria-live="polite"
+										>
+											<Icon name="loader-4" className="h-3.5 w-3.5 flex-shrink-0 animate-spin" />
+											<span className="min-w-0 truncate">
+												{t("general.aiRenamingFor", { name: sessionLabelOf(retitlingId) })}
+											</span>
+										</div>
+									)}
 								</div>
-							)}
-							{/* AI rename runs a model pass (seconds, up to the RPC cap). The
-							 *  target row shows its own spinner; this strip stays as the
-							 *  announced status (aria-live) and keeps the run visible when
-							 *  that row is scrolled out of view or inside a closed group. */}
-							{retitlingId !== null && (
-								<div
-									className="gui-group-label flex items-center gap-1.5 px-3 pb-1 pt-1 text-[var(--color-accent)]"
-									role="status"
-									aria-live="polite"
-								>
-									<Icon name="loader-4" className="h-3.5 w-3.5 flex-shrink-0 animate-spin" />
-									<span className="min-w-0 truncate">
-										{t("general.aiRenamingFor", { name: sessionLabelOf(retitlingId) })}
-									</span>
-								</div>
-							)}
-							{/* A flex column wrapper: the scroller's `flex-1` only bounds its
-							 *  height when its parent is a flex container. As a plain block the
-							 *  list grew to its content height and the pane's overflow-hidden
-							 *  clipped the tail — the list could not scroll at all. */}
-							<div className="gui-scroll-frame gui-scroll-frame--dissolve flex min-h-0 flex-1 flex-col">
-								<div
-									data-scroll-dissolve-target="end"
-									ref={el => {
-										sessionListRef.current = el;
-										sessionThumb.setRoot(el);
-									}}
-									/* Keyed by view so a groups↔projects (or archive) switch
-									 * remounts the pane with the fade-in — the swap reads as a
-									 * transition instead of an instant content replacement. */
-									key={archivedView ? "archived" : tab}
-									className="gui-sessions-list gui-tab-pane-in min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1.5 pb-2"
-									data-top-scroll="false"
-									data-bottom-scroll="false"
-									aria-busy={retitlingId !== null || undefined}
-									onScroll={sessionThumb.onScroll}
-								>
-									<span className="gui-slide-thumb" ref={sessionThumb.thumbRef} aria-hidden="true" />
-									{archivedView ? (
-										archived.length === 0 ? (
-											<p className="px-2 py-4 text-[13px] text-[var(--color-text-faint)]">
-												{t("transcript.noArchivedSessions")}
-											</p>
-										) : (
-											archived.map(a => {
-												const node = nodes.find(n => n.entry.id === a.sessionId);
-												return (
-													<div key={a.sessionId} className="gui-archive-row">
-														<div className="min-w-0 flex-1">
-															<div className="truncate text-[13px]">
-																{node?.entry.label ?? t("transcript.untitledSession")}
-															</div>
-															<div className="flex items-center gap-1 text-[13px] text-[var(--color-text-faint)]">
-																<Icon name="folder-3" className="h-3 w-3 flex-shrink-0" />
-																<span className="min-w-0 flex-1 truncate" title={a.cwd || undefined}>
-																	{a.cwd
-																		? (archivedLabels.get(a.cwd) ?? pathBaseName(a.cwd))
-																		: t("transcript.noFolder")}
-																</span>
-																<span className="flex-shrink-0">
-																	{new Date(a.archivedAt).toLocaleString()}
-																</span>
-															</div>
+							</ScrollFloatingHeader>
+							<div
+								data-scroll-dissolve-target="both"
+								ref={el => {
+									sessionListRef.current = el;
+									sessionThumb.setRoot(el);
+								}}
+								/* Keyed by view so a groups↔projects (or archive) switch
+								 * remounts the pane with the fade-in — the swap reads as a
+								 * transition instead of an instant content replacement. */
+								key={archivedView ? "archived" : tab}
+								className="gui-sessions-list gui-tab-pane-in min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1.5 pb-2"
+								data-top-scroll="false"
+								data-bottom-scroll="false"
+								aria-busy={retitlingId !== null || undefined}
+								onScroll={sessionThumb.onScroll}
+							>
+								<span className="gui-slide-thumb" ref={sessionThumb.thumbRef} aria-hidden="true" />
+								{archivedView ? (
+									archived.length === 0 ? (
+										<p className="px-2 py-4 text-[13px] text-[var(--color-text-faint)]">
+											{t("transcript.noArchivedSessions")}
+										</p>
+									) : (
+										archived.map(a => {
+											const node = nodes.find(n => n.entry.id === a.sessionId);
+											return (
+												<div key={a.sessionId} className="gui-archive-row">
+													<div className="min-w-0 flex-1">
+														<div className="truncate text-[13px]">
+															{node?.entry.label ?? t("transcript.untitledSession")}
 														</div>
-														<button
-															type="button"
-															className="gui-archive-act"
-															title={t("settings.unarchive")}
-															aria-label={t("settings.unarchive")}
-															onClick={() => unarchiveSession(a.sessionId)}
-														>
-															<Icon name="restart" className="h-3.5 w-3.5" />
-														</button>
-														<button
-															type="button"
-															className="gui-archive-act gui-archive-act--danger"
-															title={t("settings.delete")}
-															aria-label={t("settings.delete")}
-															onClick={() => void deleteArchived(a.sessionId)}
-														>
-															<Icon name="delete-bin" className="h-3.5 w-3.5" />
-														</button>
+														<div className="flex items-center gap-1 text-[13px] text-[var(--color-text-faint)]">
+															<Icon name="folder-3" className="h-3 w-3 flex-shrink-0" />
+															<span className="min-w-0 flex-1 truncate" title={a.cwd || undefined}>
+																{a.cwd
+																	? (archivedLabels.get(a.cwd) ?? pathBaseName(a.cwd))
+																	: t("transcript.noFolder")}
+															</span>
+															<span className="flex-shrink-0">
+																{new Date(a.archivedAt).toLocaleString()}
+															</span>
+														</div>
 													</div>
-												);
-											})
-										)
-									) : searchActive && searchMatchCount === 0 ? null : tab === "projects" ? (
-										<>
-											{/* Show the inline add-project/remote trigger only in
-											 * project grouping; other views keep it in the 新建对话 menu. */}
-											{projView === "project" && (
-												<div className="relative">
 													<button
 														type="button"
-														className="gui-connect-add"
-														ref={projMenuAnchorRef}
-														onClick={() => setProjMenu(v => !v)}
+														className="gui-archive-act"
+														title={t("settings.unarchive")}
+														aria-label={t("settings.unarchive")}
+														onClick={() => unarchiveSession(a.sessionId)}
 													>
-														<Icon name="add-circle" className="h-4 w-4" />
-														<span>{t("settings.addProjectRemote")}</span>
+														<Icon name="restart" className="h-3.5 w-3.5" />
 													</button>
-													<MenuPopup
-														open={projMenu}
-														className="gui-add-project-menu"
-														anchor={projMenuAnchorRef.current}
-														onOpenChange={setProjMenu}
+													<button
+														type="button"
+														className="gui-archive-act gui-archive-act--danger"
+														title={t("settings.delete")}
+														aria-label={t("settings.delete")}
+														onClick={() => void deleteArchived(a.sessionId)}
 													>
-														<button
-															type="button"
-															className="gui-view-opt"
-															onClick={() => {
-																setProjMenu(false);
-																onAddProject?.();
-															}}
-														>
-															<Icon name="folder-add" className="h-3.5 w-3.5" />
-															<span>{t("settings.addProject")}</span>
-														</button>
-														<button
-															type="button"
-															className="gui-view-opt"
-															onClick={() => {
-																setProjMenu(false);
-																onOpenConnect();
-															}}
-														>
-															<Icon name="server" className="h-3.5 w-3.5" />
-															<span>{t("settings.remoteConnection")}</span>
-														</button>
-														<button
-															type="button"
-															className="gui-view-opt"
-															onClick={() => {
-																setProjMenu(false);
-																onImportSessions?.();
-															}}
-														>
-															<Icon name="download" className="h-3.5 w-3.5" />
-															<span>{t("settings.importSessions")}</span>
-														</button>
-													</MenuPopup>
+														<Icon name="delete-bin" className="h-3.5 w-3.5" />
+													</button>
 												</div>
-											)}
-											{projectsError && (
-												<p className="gui-error mx-2" role="alert">
-													{projectsError}
-												</p>
-											)}
-											<div key={projView} className="gui-session-view-pane">
-												{projView === "status" || projView === "none"
-													? (() => {
-															const projectNames = new Map<string, string>();
-															for (const p of orderedProjects) projectNames.set(p.root, p.name);
-															const subtitles = showSubtitle
-																? new Map(
-																		[...pinnedNodes, ...regularNodes].flatMap(n => {
-																			const cwd = sessionMeta.get(n.entry.id)?.cwd;
-																			if (!cwd) return [];
-																			return [
-																				[
-																					n.entry.id,
-																					projectNames.get(cwd) ?? pathBaseName(cwd),
-																				] as const,
-																			];
-																		}),
-																	)
-																: undefined;
-															if (projView === "none") {
-																return (
-																	<>
-																		{pinnedNodes.length > 0 && (
-																			<div className="mb-1.5">
-																				<div className="gui-group-label px-2 pb-1 pt-2.5">
-																					{t("settings.pinned")}
-																				</div>
-																				<SessionList
-																					nodes={pinnedNodes}
-																					selectedId={selectedId}
-																					onSelect={onSelect}
-																					onContextMenu={openSessionCtx}
-																					unread={unread}
-																					failed={failed}
-																					pausedIds={pausedIds}
-																					workingIds={workingIds}
-																					needsYouIds={needsYouIds}
-																					emojis={sessionEmoji}
-																					subtitles={subtitles}
-																					onRenameSession={onRenameSession}
-																					searchQuery={sessionQuery}
-																					retitlingId={retitlingId}
-																				/>
-																			</div>
-																		)}
-																		{cronNodes.length > 0 && cronSection}
-																		<SessionList
-																			nodes={regularNodes}
-																			selectedId={selectedId}
-																			onSelect={onSelect}
-																			onContextMenu={openSessionCtx}
-																			unread={unread}
-																			failed={failed}
-																			pausedIds={pausedIds}
-																			workingIds={workingIds}
-																			needsYouIds={needsYouIds}
-																			emojis={sessionEmoji}
-																			subtitles={subtitles}
-																			maxVisible={15}
-																			onRenameSession={onRenameSession}
-																			searchQuery={sessionQuery}
-																			retitlingId={retitlingId}
-																		/>
-																	</>
-																);
-															}
-															const runningList: SessionListNode[] = [];
-															const needsYouList: SessionListNode[] = [];
-															const idleList: SessionListNode[] = [];
-															for (const n of regularNodes) {
-																const id = n.entry.id;
-																if (workingIds?.has(id)) runningList.push(n);
-																else if (needsYouIds?.has(id) || failed?.has(id)) needsYouList.push(n);
-																else idleList.push(n);
-															}
+											);
+										})
+									)
+								) : searchActive && searchMatchCount === 0 ? null : tab === "projects" ? (
+									<>
+										{/* Show the inline add-project/remote trigger only in
+										 * project grouping; other views keep it in the 新建对话 menu. */}
+										{projView === "project" && (
+											<div className="relative">
+												<button
+													type="button"
+													className="gui-connect-add"
+													ref={projMenuAnchorRef}
+													onClick={() => setProjMenu(v => !v)}
+												>
+													<Icon name="add-circle" className="h-4 w-4" />
+													<span>{t("settings.addProjectRemote")}</span>
+												</button>
+												<MenuPopup
+													open={projMenu}
+													className="gui-add-project-menu"
+													anchor={projMenuAnchorRef.current}
+													onOpenChange={setProjMenu}
+												>
+													<button
+														type="button"
+														className="gui-view-opt"
+														onClick={() => {
+															setProjMenu(false);
+															onAddProject?.();
+														}}
+													>
+														<Icon name="folder-add" className="h-3.5 w-3.5" />
+														<span>{t("settings.addProject")}</span>
+													</button>
+													<button
+														type="button"
+														className="gui-view-opt"
+														onClick={() => {
+															setProjMenu(false);
+															onOpenConnect();
+														}}
+													>
+														<Icon name="server" className="h-3.5 w-3.5" />
+														<span>{t("settings.remoteConnection")}</span>
+													</button>
+													<button
+														type="button"
+														className="gui-view-opt"
+														onClick={() => {
+															setProjMenu(false);
+															onImportSessions?.();
+														}}
+													>
+														<Icon name="download" className="h-3.5 w-3.5" />
+														<span>{t("settings.importSessions")}</span>
+													</button>
+												</MenuPopup>
+											</div>
+										)}
+										{projectsError && (
+											<p className="gui-error mx-2" role="alert">
+												{projectsError}
+											</p>
+										)}
+										<div key={projView} className="gui-session-view-pane">
+											{projView === "status" || projView === "none"
+												? (() => {
+														const projectNames = new Map<string, string>();
+														for (const p of orderedProjects) projectNames.set(p.root, p.name);
+														const subtitles = showSubtitle
+															? new Map(
+																	[...pinnedNodes, ...regularNodes].flatMap(n => {
+																		const cwd = sessionMeta.get(n.entry.id)?.cwd;
+																		if (!cwd) return [];
+																		return [
+																			[
+																				n.entry.id,
+																				projectNames.get(cwd) ?? pathBaseName(cwd),
+																			] as const,
+																		];
+																	}),
+																)
+															: undefined;
+														if (projView === "none") {
 															return (
 																<>
 																	{pinnedNodes.length > 0 && (
@@ -1906,125 +1858,45 @@ export function SessionSidebar({
 																			/>
 																		</div>
 																	)}
-																	{runningList.length > 0 && (
-																		<div className="mb-1.5">
-																			<div className="gui-group-label px-2 pb-1 pt-2.5">
-																				{t("settings.statusRunning")}
-																			</div>
-																			<SessionList
-																				nodes={runningList}
-																				selectedId={selectedId}
-																				onSelect={onSelect}
-																				onContextMenu={openSessionCtx}
-																				unread={unread}
-																				failed={failed}
-																				pausedIds={pausedIds}
-																				workingIds={workingIds}
-																				needsYouIds={needsYouIds}
-																				emojis={sessionEmoji}
-																				subtitles={subtitles}
-																				onRenameSession={onRenameSession}
-																				searchQuery={sessionQuery}
-																				retitlingId={retitlingId}
-																			/>
-																		</div>
-																	)}
-																	{needsYouList.length > 0 && (
-																		<div className="mb-1.5">
-																			<div className="gui-group-label px-2 pb-1 pt-2.5">
-																				{t("settings.statusNeedsYou")}
-																			</div>
-																			<SessionList
-																				nodes={needsYouList}
-																				selectedId={selectedId}
-																				onSelect={onSelect}
-																				onContextMenu={openSessionCtx}
-																				unread={unread}
-																				failed={failed}
-																				pausedIds={pausedIds}
-																				workingIds={workingIds}
-																				needsYouIds={needsYouIds}
-																				emojis={sessionEmoji}
-																				subtitles={subtitles}
-																				onRenameSession={onRenameSession}
-																				searchQuery={sessionQuery}
-																				retitlingId={retitlingId}
-																			/>
-																		</div>
-																	)}
-																	{idleList.length > 0 && (
-																		<div className="mb-1.5">
-																			<div className="gui-group-label px-2 pb-1 pt-2.5">
-																				{t("settings.statusIdle")}
-																			</div>
-																			<SessionList
-																				nodes={idleList}
-																				selectedId={selectedId}
-																				onSelect={onSelect}
-																				onContextMenu={openSessionCtx}
-																				unread={unread}
-																				failed={failed}
-																				pausedIds={pausedIds}
-																				workingIds={workingIds}
-																				needsYouIds={needsYouIds}
-																				emojis={sessionEmoji}
-																				subtitles={subtitles}
-																				maxVisible={10}
-																				onRenameSession={onRenameSession}
-																				searchQuery={sessionQuery}
-																				retitlingId={retitlingId}
-																			/>
-																		</div>
-																	)}
 																	{cronNodes.length > 0 && cronSection}
+																	<SessionList
+																		nodes={regularNodes}
+																		selectedId={selectedId}
+																		onSelect={onSelect}
+																		onContextMenu={openSessionCtx}
+																		unread={unread}
+																		failed={failed}
+																		pausedIds={pausedIds}
+																		workingIds={workingIds}
+																		needsYouIds={needsYouIds}
+																		emojis={sessionEmoji}
+																		subtitles={subtitles}
+																		maxVisible={15}
+																		onRenameSession={onRenameSession}
+																		searchQuery={sessionQuery}
+																		retitlingId={retitlingId}
+																	/>
 																</>
 															);
-														})()
-													: projView === "timeline"
-														? (() => {
-																const projectNames = new Map<string, string>();
-																for (const p of orderedProjects) projectNames.set(p.root, p.name);
-																const subtitles = showSubtitle
-																	? new Map(
-																			[...pinnedNodes, ...regularNodes].flatMap(n => {
-																				const cwd = sessionMeta.get(n.entry.id)?.cwd;
-																				if (!cwd) return [];
-																				return [
-																					[
-																						n.entry.id,
-																						projectNames.get(cwd) ?? pathBaseName(cwd),
-																					] as const,
-																				];
-																			}),
-																		)
-																	: undefined;
-																return (
-																	<>
-																		{pinnedNodes.length > 0 && (
-																			<div className="mb-1.5">
-																				<div className="gui-group-label px-2 pb-1 pt-2.5">
-																					{t("settings.pinned")}
-																				</div>
-																				<SessionList
-																					nodes={pinnedNodes}
-																					selectedId={selectedId}
-																					onSelect={onSelect}
-																					onContextMenu={openSessionCtx}
-																					pausedIds={pausedIds}
-																					workingIds={workingIds}
-																					needsYouIds={needsYouIds}
-																					statuses={statuses}
-																					emojis={sessionEmoji}
-																					subtitles={subtitles}
-																					onRenameSession={onRenameSession}
-																					searchQuery={sessionQuery}
-																					retitlingId={retitlingId}
-																				/>
-																			</div>
-																		)}
-																		{cronNodes.length > 0 && cronSection}
-																		<GroupedSessionList
-																			nodes={regularNodes}
+														}
+														const runningList: SessionListNode[] = [];
+														const needsYouList: SessionListNode[] = [];
+														const idleList: SessionListNode[] = [];
+														for (const n of regularNodes) {
+															const id = n.entry.id;
+															if (workingIds?.has(id)) runningList.push(n);
+															else if (needsYouIds?.has(id) || failed?.has(id)) needsYouList.push(n);
+															else idleList.push(n);
+														}
+														return (
+															<>
+																{pinnedNodes.length > 0 && (
+																	<div className="mb-1.5">
+																		<div className="gui-group-label px-2 pb-1 pt-2.5">
+																			{t("settings.pinned")}
+																		</div>
+																		<SessionList
+																			nodes={pinnedNodes}
 																			selectedId={selectedId}
 																			onSelect={onSelect}
 																			onContextMenu={openSessionCtx}
@@ -2033,459 +1905,507 @@ export function SessionSidebar({
 																			pausedIds={pausedIds}
 																			workingIds={workingIds}
 																			needsYouIds={needsYouIds}
-																			statuses={statuses}
 																			emojis={sessionEmoji}
 																			subtitles={subtitles}
 																			onRenameSession={onRenameSession}
 																			searchQuery={sessionQuery}
 																			retitlingId={retitlingId}
 																		/>
-																	</>
-																);
-															})()
-														: (() => {
-																// Project blocks: registry rows from `workspace.list`,
-																// each a collapsible block. Sessions group by exact cwd;
-																// a project without sessions still shows (empty state)
-																// so a freshly picked 添加项目 appears immediately.
-																const byCwd = new Map<string, SessionListNode[]>();
-																const noFolder: SessionListNode[] = [];
-																for (const n of regularNodes) {
-																	const cwd = sessionMeta.get(n.entry.id)?.cwd;
-																	if (cwd) {
-																		const list = byCwd.get(cwd) ?? [];
-																		list.push(n);
-																		byCwd.set(cwd, list);
-																	} else {
-																		noFolder.push(n);
-																	}
-																}
-																// Issue #15: identity stays the full path; only the
-																// LABEL widens when two folders share a basename
-																// (`a/demo` vs `b/demo`). A managed project's own name
-																// wins unless two projects share it.
-																const labels = projectLabels(
-																	orderedProjects.map(project => project.root),
-																);
-																const nameCounts = new Map<string, number>();
-																for (const project of orderedProjects) {
-																	nameCounts.set(
-																		project.name,
-																		(nameCounts.get(project.name) ?? 0) + 1,
-																	);
-																}
-																return (
-																	<>
-																		{pinnedNodes.length > 0 && (
-																			<div className="mb-1.5">
-																				<div className="gui-group-label px-2 pb-1 pt-2.5">
-																					{t("settings.pinned")}
-																				</div>
-																				<SessionList
-																					nodes={pinnedNodes}
-																					selectedId={selectedId}
-																					onSelect={onSelect}
-																					onContextMenu={openSessionCtx}
-																					pausedIds={pausedIds}
-																					workingIds={workingIds}
-																					needsYouIds={needsYouIds}
-																					statuses={statuses}
-																					emojis={sessionEmoji}
-																					onRenameSession={onRenameSession}
-																					searchQuery={sessionQuery}
-																					retitlingId={retitlingId}
-																				/>
+																	</div>
+																)}
+																{runningList.length > 0 && (
+																	<div className="mb-1.5">
+																		<div className="gui-group-label px-2 pb-1 pt-2.5">
+																			{t("settings.statusRunning")}
+																		</div>
+																		<SessionList
+																			nodes={runningList}
+																			selectedId={selectedId}
+																			onSelect={onSelect}
+																			onContextMenu={openSessionCtx}
+																			unread={unread}
+																			failed={failed}
+																			pausedIds={pausedIds}
+																			workingIds={workingIds}
+																			needsYouIds={needsYouIds}
+																			emojis={sessionEmoji}
+																			subtitles={subtitles}
+																			onRenameSession={onRenameSession}
+																			searchQuery={sessionQuery}
+																			retitlingId={retitlingId}
+																		/>
+																	</div>
+																)}
+																{needsYouList.length > 0 && (
+																	<div className="mb-1.5">
+																		<div className="gui-group-label px-2 pb-1 pt-2.5">
+																			{t("settings.statusNeedsYou")}
+																		</div>
+																		<SessionList
+																			nodes={needsYouList}
+																			selectedId={selectedId}
+																			onSelect={onSelect}
+																			onContextMenu={openSessionCtx}
+																			unread={unread}
+																			failed={failed}
+																			pausedIds={pausedIds}
+																			workingIds={workingIds}
+																			needsYouIds={needsYouIds}
+																			emojis={sessionEmoji}
+																			subtitles={subtitles}
+																			onRenameSession={onRenameSession}
+																			searchQuery={sessionQuery}
+																			retitlingId={retitlingId}
+																		/>
+																	</div>
+																)}
+																{idleList.length > 0 && (
+																	<div className="mb-1.5">
+																		<div className="gui-group-label px-2 pb-1 pt-2.5">
+																			{t("settings.statusIdle")}
+																		</div>
+																		<SessionList
+																			nodes={idleList}
+																			selectedId={selectedId}
+																			onSelect={onSelect}
+																			onContextMenu={openSessionCtx}
+																			unread={unread}
+																			failed={failed}
+																			pausedIds={pausedIds}
+																			workingIds={workingIds}
+																			needsYouIds={needsYouIds}
+																			emojis={sessionEmoji}
+																			subtitles={subtitles}
+																			maxVisible={10}
+																			onRenameSession={onRenameSession}
+																			searchQuery={sessionQuery}
+																			retitlingId={retitlingId}
+																		/>
+																	</div>
+																)}
+																{cronNodes.length > 0 && cronSection}
+															</>
+														);
+													})()
+												: projView === "timeline"
+													? (() => {
+															const projectNames = new Map<string, string>();
+															for (const p of orderedProjects) projectNames.set(p.root, p.name);
+															const subtitles = showSubtitle
+																? new Map(
+																		[...pinnedNodes, ...regularNodes].flatMap(n => {
+																			const cwd = sessionMeta.get(n.entry.id)?.cwd;
+																			if (!cwd) return [];
+																			return [
+																				[
+																					n.entry.id,
+																					projectNames.get(cwd) ?? pathBaseName(cwd),
+																				] as const,
+																			];
+																		}),
+																	)
+																: undefined;
+															return (
+																<>
+																	{pinnedNodes.length > 0 && (
+																		<div className="mb-1.5">
+																			<div className="gui-group-label px-2 pb-1 pt-2.5">
+																				{t("settings.pinned")}
 																			</div>
-																		)}
-																		{cronNodes.length > 0 && cronSection}
-																		{orderedProjects.map(project => {
-																			const path = project.root;
-																			const list = byCwd.get(path) ?? [];
-																			if (project.kind === "implicit" && list.length === 0)
-																				return null;
-																			const isCollapsed = collapsedProjects.includes(path);
-																			const label =
-																				(nameCounts.get(project.name) ?? 0) > 1
-																					? (labels.get(path) ?? pathBaseName(path))
-																					: project.name;
-																			return (
+																			<SessionList
+																				nodes={pinnedNodes}
+																				selectedId={selectedId}
+																				onSelect={onSelect}
+																				onContextMenu={openSessionCtx}
+																				pausedIds={pausedIds}
+																				workingIds={workingIds}
+																				needsYouIds={needsYouIds}
+																				statuses={statuses}
+																				emojis={sessionEmoji}
+																				subtitles={subtitles}
+																				onRenameSession={onRenameSession}
+																				searchQuery={sessionQuery}
+																				retitlingId={retitlingId}
+																			/>
+																		</div>
+																	)}
+																	{cronNodes.length > 0 && cronSection}
+																	<GroupedSessionList
+																		nodes={regularNodes}
+																		selectedId={selectedId}
+																		onSelect={onSelect}
+																		onContextMenu={openSessionCtx}
+																		unread={unread}
+																		failed={failed}
+																		pausedIds={pausedIds}
+																		workingIds={workingIds}
+																		needsYouIds={needsYouIds}
+																		statuses={statuses}
+																		emojis={sessionEmoji}
+																		subtitles={subtitles}
+																		onRenameSession={onRenameSession}
+																		searchQuery={sessionQuery}
+																		retitlingId={retitlingId}
+																	/>
+																</>
+															);
+														})()
+													: (() => {
+															// Project blocks: registry rows from `workspace.list`,
+															// each a collapsible block. Sessions group by exact cwd;
+															// a project without sessions still shows (empty state)
+															// so a freshly picked 添加项目 appears immediately.
+															const byCwd = new Map<string, SessionListNode[]>();
+															const noFolder: SessionListNode[] = [];
+															for (const n of regularNodes) {
+																const cwd = sessionMeta.get(n.entry.id)?.cwd;
+																if (cwd) {
+																	const list = byCwd.get(cwd) ?? [];
+																	list.push(n);
+																	byCwd.set(cwd, list);
+																} else {
+																	noFolder.push(n);
+																}
+															}
+															// Issue #15: identity stays the full path; only the
+															// LABEL widens when two folders share a basename
+															// (`a/demo` vs `b/demo`). A managed project's own name
+															// wins unless two projects share it.
+															const labels = projectLabels(orderedProjects.map(project => project.root));
+															const nameCounts = new Map<string, number>();
+															for (const project of orderedProjects) {
+																nameCounts.set(project.name, (nameCounts.get(project.name) ?? 0) + 1);
+															}
+															return (
+																<>
+																	{pinnedNodes.length > 0 && (
+																		<div className="mb-1.5">
+																			<div className="gui-group-label px-2 pb-1 pt-2.5">
+																				{t("settings.pinned")}
+																			</div>
+																			<SessionList
+																				nodes={pinnedNodes}
+																				selectedId={selectedId}
+																				onSelect={onSelect}
+																				onContextMenu={openSessionCtx}
+																				pausedIds={pausedIds}
+																				workingIds={workingIds}
+																				needsYouIds={needsYouIds}
+																				statuses={statuses}
+																				emojis={sessionEmoji}
+																				onRenameSession={onRenameSession}
+																				searchQuery={sessionQuery}
+																				retitlingId={retitlingId}
+																			/>
+																		</div>
+																	)}
+																	{cronNodes.length > 0 && cronSection}
+																	{orderedProjects.map(project => {
+																		const path = project.root;
+																		const list = byCwd.get(path) ?? [];
+																		if (project.kind === "implicit" && list.length === 0) return null;
+																		const isCollapsed = collapsedProjects.includes(path);
+																		const label =
+																			(nameCounts.get(project.name) ?? 0) > 1
+																				? (labels.get(path) ?? pathBaseName(path))
+																				: project.name;
+																		return (
+																			<div
+																				key={path}
+																				data-project-root={path}
+																				className="mb-1.5"
+																				onDragOver={e => {
+																					e.preventDefault();
+																					e.dataTransfer.dropEffect = "move";
+																				}}
+																				onDrop={e => {
+																					e.preventDefault();
+																					const data = e.dataTransfer.getData("text/plain");
+																					if (!data.startsWith("project:")) return;
+																					const from = data.slice(8);
+																					if (from === path) return;
+																					const next = orderedProjects.map(
+																						project => project.root,
+																					);
+																					const fi = next.indexOf(from);
+																					const ti = next.indexOf(path);
+																					if (fi < 0 || ti < 0) return;
+																					const [moved] = next.splice(fi, 1);
+																					next.splice(ti, 0, moved!);
+																					// FLIP: snapshot block tops before the reorder commits.
+																					captureProjectFlip(e.currentTarget);
+																					setProjectOrder(next);
+																				}}
+																			>
 																				<div
-																					key={path}
-																					data-project-root={path}
-																					className="mb-1.5"
-																					onDragOver={e => {
-																						e.preventDefault();
-																						e.dataTransfer.dropEffect = "move";
+																					className={`gui-project-block${
+																						projInsert?.path === path
+																							? ` gui-drop-line${projInsert.edge === "after" ? " gui-drop-line--after" : ""}`
+																							: ""
+																					}`}
+																					onMouseEnter={e =>
+																						showProjectCard(path, e.currentTarget)
+																					}
+																					onMouseLeave={hideProjectCardSoon}
+																					onFocus={e => {
+																						// 键盘焦点落在可见控件上才展开(与 `:focus-visible` 同一判据);
+																						// 鼠标点击留下的焦点不展开,否则卡片会一直挂在屏幕上。
+																						if (
+																							!(e.target as HTMLElement).matches(
+																								":focus-visible",
+																							)
+																						)
+																							return;
+																						showProjectCard(path, e.currentTarget);
 																					}}
-																					onDrop={e => {
+																					onBlur={e => {
+																						// 焦点仍在块内(移到另一个控件)时不收;移进卡片也不收。
+																						const next = e.relatedTarget as Node | null;
+																						if (e.currentTarget.contains(next)) return;
+																						if (
+																							next instanceof Element &&
+																							next.closest(".gui-project-hover-card")
+																						)
+																							return;
+																						hideProjectCardSoon();
+																					}}
+																					onKeyDown={e => {
+																						// 卡片 portal 在 body 末尾,原生 Tab 顺序从块内最后一个控件会跳到
+																						// 文档后续内容,永远进不了卡片。在最后那一站显式交棒。
+																						if (e.key !== "Tab" || e.shiftKey) return;
+																						if (projectCard?.path !== path) return;
+																						if (e.target !== lastFocusable(e.currentTarget))
+																							return;
 																						e.preventDefault();
-																						const data = e.dataTransfer.getData("text/plain");
-																						if (!data.startsWith("project:")) return;
-																						const from = data.slice(8);
-																						if (from === path) return;
-																						const next = orderedProjects.map(
-																							project => project.root,
-																						);
-																						const fi = next.indexOf(from);
-																						const ti = next.indexOf(path);
-																						if (fi < 0 || ti < 0) return;
-																						const [moved] = next.splice(fi, 1);
-																						next.splice(ti, 0, moved!);
-																						// FLIP: snapshot block tops before the reorder commits.
-																						captureProjectFlip(e.currentTarget);
-																						setProjectOrder(next);
+																						focusIntoProjectCard();
 																					}}
 																				>
-																					<div
-																						className={`gui-project-block${
-																							projInsert?.path === path
-																								? ` gui-drop-line${projInsert.edge === "after" ? " gui-drop-line--after" : ""}`
-																								: ""
-																						}`}
-																						onMouseEnter={e =>
-																							showProjectCard(path, e.currentTarget)
-																						}
-																						onMouseLeave={hideProjectCardSoon}
-																						onFocus={e => {
-																							// 键盘焦点落在可见控件上才展开(与 `:focus-visible` 同一判据);
-																							// 鼠标点击留下的焦点不展开,否则卡片会一直挂在屏幕上。
-																							if (
-																								!(e.target as HTMLElement).matches(
-																									":focus-visible",
-																								)
-																							)
-																								return;
-																							showProjectCard(path, e.currentTarget);
+																					<button
+																						type="button"
+																						className="gui-project-head"
+																						title={path}
+																						aria-expanded={!isCollapsed}
+																						draggable
+																						onDragStart={e => {
+																							e.dataTransfer.setData(
+																								"text/plain",
+																								`project:${path}`,
+																							);
+																							e.dataTransfer.effectAllowed = "move";
 																						}}
-																						onBlur={e => {
-																							// 焦点仍在块内(移到另一个控件)时不收;移进卡片也不收。
-																							const next = e.relatedTarget as Node | null;
-																							if (e.currentTarget.contains(next)) return;
-																							if (
-																								next instanceof Element &&
-																								next.closest(".gui-project-hover-card")
-																							)
-																								return;
-																							hideProjectCardSoon();
-																						}}
-																						onKeyDown={e => {
-																							// 卡片 portal 在 body 末尾,原生 Tab 顺序从块内最后一个控件会跳到
-																							// 文档后续内容,永远进不了卡片。在最后那一站显式交棒。
-																							if (e.key !== "Tab" || e.shiftKey) return;
-																							if (projectCard?.path !== path) return;
-																							if (e.target !== lastFocusable(e.currentTarget))
+																						onDragEnd={() => setProjInsert(null)}
+																						/** Head-level insert positioning (M2.8): hovering the
+																						 * head's top/bottom half shows the shared drop line and
+																						 * drops insert there; the block body keeps swap-on-drop. */
+																						onDragOver={e => {
+																							if (!e.dataTransfer.types.includes("text/plain"))
 																								return;
 																							e.preventDefault();
-																							focusIntoProjectCard();
+																							e.stopPropagation();
+																							e.dataTransfer.dropEffect = "move";
+																							const r = e.currentTarget.getBoundingClientRect();
+																							setProjInsert({
+																								path,
+																								edge:
+																									e.clientY < r.top + r.height / 2
+																										? "before"
+																										: "after",
+																							});
+																						}}
+																						onDragLeave={() =>
+																							setProjInsert(cur =>
+																								cur?.path === path ? null : cur,
+																							)
+																						}
+																						onDrop={e => {
+																							e.preventDefault();
+																							e.stopPropagation();
+																							const data = e.dataTransfer.getData("text/plain");
+																							const r = e.currentTarget.getBoundingClientRect();
+																							const edge =
+																								e.clientY < r.top + r.height / 2
+																									? ("before" as const)
+																									: ("after" as const);
+																							setProjInsert(null);
+																							if (!data.startsWith("project:")) return;
+																							const from = data.slice(8);
+																							if (from === path) return;
+																							const current = orderedProjects.map(
+																								project => project.root,
+																							);
+																							const next = current.filter(root => root !== from);
+																							let ti = next.indexOf(path);
+																							if (ti < 0) return;
+																							if (edge === "after") ti += 1;
+																							next.splice(ti, 0, from);
+																							if (next.every((root, i) => root === current[i]))
+																								return;
+																							// FLIP: snapshot block tops before the reorder commits.
+																							captureProjectFlip(e.currentTarget);
+																							setProjectOrder(next);
+																						}}
+																						onClick={() => toggleProject(path)}
+																						onContextMenu={e => {
+																							// Project blocks carry the same right-click
+																							// menu as group blocks (remove project lives here, not as
+																							// a lone side button).
+																							e.preventDefault();
+																							setProjectCtx({
+																								path,
+																								x: e.clientX,
+																								y: e.clientY,
+																							});
 																						}}
 																					>
-																						<button
-																							type="button"
-																							className="gui-project-head"
-																							title={path}
-																							aria-expanded={!isCollapsed}
-																							draggable
-																							onDragStart={e => {
-																								e.dataTransfer.setData(
-																									"text/plain",
-																									`project:${path}`,
-																								);
-																								e.dataTransfer.effectAllowed = "move";
-																							}}
-																							onDragEnd={() => setProjInsert(null)}
-																							/** Head-level insert positioning (M2.8): hovering the
-																							 * head's top/bottom half shows the shared drop line and
-																							 * drops insert there; the block body keeps swap-on-drop. */
-																							onDragOver={e => {
-																								if (
-																									!e.dataTransfer.types.includes("text/plain")
-																								)
-																									return;
-																								e.preventDefault();
-																								e.stopPropagation();
-																								e.dataTransfer.dropEffect = "move";
-																								const r =
-																									e.currentTarget.getBoundingClientRect();
-																								setProjInsert({
-																									path,
-																									edge:
-																										e.clientY < r.top + r.height / 2
-																											? "before"
-																											: "after",
-																								});
-																							}}
-																							onDragLeave={() =>
-																								setProjInsert(cur =>
-																									cur?.path === path ? null : cur,
-																								)
-																							}
-																							onDrop={e => {
-																								e.preventDefault();
-																								e.stopPropagation();
-																								const data =
-																									e.dataTransfer.getData("text/plain");
-																								const r =
-																									e.currentTarget.getBoundingClientRect();
-																								const edge =
-																									e.clientY < r.top + r.height / 2
-																										? ("before" as const)
-																										: ("after" as const);
-																								setProjInsert(null);
-																								if (!data.startsWith("project:")) return;
-																								const from = data.slice(8);
-																								if (from === path) return;
-																								const current = orderedProjects.map(
-																									project => project.root,
-																								);
-																								const next = current.filter(
-																									root => root !== from,
-																								);
-																								let ti = next.indexOf(path);
-																								if (ti < 0) return;
-																								if (edge === "after") ti += 1;
-																								next.splice(ti, 0, from);
-																								if (
-																									next.every((root, i) => root === current[i])
-																								)
-																									return;
-																								// FLIP: snapshot block tops before the reorder commits.
-																								captureProjectFlip(e.currentTarget);
-																								setProjectOrder(next);
-																							}}
-																							onClick={() => toggleProject(path)}
-																							onContextMenu={e => {
-																								// Project blocks carry the same right-click
-																								// menu as group blocks (remove project lives here, not as
-																								// a lone side button).
-																								e.preventDefault();
-																								setProjectCtx({
-																									path,
-																									x: e.clientX,
-																									y: e.clientY,
-																								});
-																							}}
-																						>
-																							<Icon name="folder" className="h-3 w-3" />
-																							<span className="min-w-0 flex-1 truncate">
-																								{label}
-																							</span>
-																							{activeHostBadge &&
-																								activeHostBadge.kind !== "local" && (
-																									<span
-																										className="gui-host-badge"
-																										title={activeHostBadge.label}
-																									>
-																										<Icon
-																											name={hostIconName(
-																												activeHostBadge.kind,
-																											)}
-																											className="h-2.5 w-2.5"
-																										/>
-																										<span>{activeHostBadge.label}</span>
-																									</span>
-																								)}
-																							{project.kind === "implicit" && (
+																						<Icon name="folder" className="h-3 w-3" />
+																						<span className="min-w-0 flex-1 truncate">
+																							{label}
+																						</span>
+																						{activeHostBadge &&
+																							activeHostBadge.kind !== "local" && (
 																								<span
-																									className="flex-shrink-0 text-[10px] text-[var(--color-text-faint)]"
-																									title={t("settings.implicitProjectHint")}
-																								>
-																									{t("settings.implicitProject")}
-																								</span>
-																							)}
-																							<span className="gui-project-count">
-																								{list.length +
-																									(partitionedHosts.inlineByProjectRoot[path]
-																										?.length ?? 0)}
-																							</span>
-																							<Icon
-																								name="arrow-down-s"
-																								className={`gui-project-chevron${isCollapsed ? " gui-project-chevron--closed" : ""}`}
-																							/>
-																						</button>
-																						<span className="gui-project-actions">
-																							{project?.kind === "implicit" ? (
-																								<button
-																									type="button"
-																									className="gui-project-action"
-																									title={t("settings.promoteProject")}
-																									aria-label={t("settings.promoteProject")}
-																									disabled={!rpc}
-																									onClick={e => {
-																										e.stopPropagation();
-																										promoteProject(path);
-																									}}
+																									className="gui-host-badge"
+																									title={activeHostBadge.label}
 																								>
 																									<Icon
-																										name="folder-add"
-																										className="h-3 w-3"
+																										name={hostIconName(activeHostBadge.kind)}
+																										className="h-2.5 w-2.5"
 																									/>
-																								</button>
-																							) : (
-																								<button
-																									type="button"
-																									className="gui-project-action"
-																									title={t("projectDialog.editTitle")}
-																									aria-label={t("projectDialog.editTitle")}
-																									disabled={!rpc}
-																									onClick={e => {
-																										e.stopPropagation();
-																										openProjectEditor(path);
-																									}}
-																								>
-																									<Icon name="pencil" className="h-3 w-3" />
-																								</button>
+																									<span>{activeHostBadge.label}</span>
+																								</span>
 																							)}
+																						{project.kind === "implicit" && (
+																							<span
+																								className="flex-shrink-0 text-[10px] text-[var(--color-text-faint)]"
+																								title={t("settings.implicitProjectHint")}
+																							>
+																								{t("settings.implicitProject")}
+																							</span>
+																						)}
+																						<span className="gui-project-count">
+																							{list.length +
+																								(partitionedHosts.inlineByProjectRoot[path]
+																									?.length ?? 0)}
+																						</span>
+																						<Icon
+																							name="arrow-down-s"
+																							className={`gui-project-chevron${isCollapsed ? " gui-project-chevron--closed" : ""}`}
+																						/>
+																					</button>
+																					<span className="gui-project-actions">
+																						{project?.kind === "implicit" ? (
 																							<button
 																								type="button"
 																								className="gui-project-action"
-																								title={t("tools.more")}
-																								aria-label={t("tools.more")}
-																								aria-haspopup="menu"
+																								title={t("settings.promoteProject")}
+																								aria-label={t("settings.promoteProject")}
+																								disabled={!rpc}
 																								onClick={e => {
 																									e.stopPropagation();
-																									const rect =
-																										e.currentTarget.getBoundingClientRect();
-																									setProjectCtx({
-																										path,
-																										x: rect.left,
-																										y: rect.bottom + 4,
-																									});
+																									promoteProject(path);
 																								}}
 																							>
-																								<Icon name="more" className="h-3 w-3" />
+																								<Icon name="folder-add" className="h-3 w-3" />
 																							</button>
+																						) : (
 																							<button
 																								type="button"
-																								className="gui-project-action gui-project-action--new"
-																								title={t("settings.newSession")}
-																								aria-label={t("settings.newSession")}
-																								disabled={!onNewSessionInProject}
+																								className="gui-project-action"
+																								title={t("projectDialog.editTitle")}
+																								aria-label={t("projectDialog.editTitle")}
+																								disabled={!rpc}
 																								onClick={e => {
 																									e.stopPropagation();
-																									onNewSessionInProject?.(path);
+																									openProjectEditor(path);
 																								}}
 																							>
-																								<Icon name="add" className="h-3 w-3" />
+																								<Icon name="pencil" className="h-3 w-3" />
 																							</button>
-																						</span>
-																						{projectCard?.path === path && (
-																							<ProjectHoverCard
-																								name={label}
-																								directories={[
-																									{ path, primary: true },
-																									...project.additionalDirs.map(root => ({
-																										path: root,
-																										primary: false,
-																									})),
-																								]}
-																								sessionCount={list.length}
-																								labelOf={pathBaseName}
-																								onOpenDirectory={openFolder}
-																								openLabel={openFolderLabel()}
-																								anchor={projectCard}
-																								cardRef={element => {
-																									projectCardEl.current = element;
-																								}}
-																								onPointerEnter={() => {
-																									if (projectCardTimer.current !== null)
-																										window.clearTimeout(
-																											projectCardTimer.current,
-																										);
-																									projectCardTimer.current = null;
-																								}}
-																								onPointerLeave={hideProjectCardSoon}
-																								onRequestReturnFocus={returnFocusToProjectBlock}
-																							/>
 																						)}
-																					</div>
-																					<ProjectCollapse collapsed={isCollapsed}>
-																						{(() => {
-																							const q = sessionQuery.trim().toLowerCase();
-																							const inlineItems = (
-																								partitionedHosts.inlineByProjectRoot[path] ?? []
-																							).filter(
-																								item =>
-																									!q ||
-																									item.session.label
-																										.toLowerCase()
-																										.includes(q) ||
-																									item.hostLabel.toLowerCase().includes(q),
-																							);
-																							if (
-																								list.length === 0 &&
-																								inlineItems.length === 0
-																							) {
-																								return (
-																									<p className="gui-project-empty">
-																										{t("settings.noSessions")}
-																									</p>
-																								);
-																							}
-																							return (
-																								<SessionList
-																									nodes={list}
-																									selectedId={selectedId}
-																									onSelect={onSelect}
-																									onContextMenu={openSessionCtx}
-																									unread={unread}
-																									failed={failed}
-																									pausedIds={pausedIds}
-																									workingIds={workingIds}
-																									needsYouIds={needsYouIds}
-																									statuses={statuses}
-																									emojis={sessionEmoji}
-																									onRenameSession={onRenameSession}
-																									searchQuery={sessionQuery}
-																									retitlingId={retitlingId}
-																									inlineRemoteItems={inlineItems}
-																									onOpenRemoteSession={onOpenRemoteSession}
-																									onRemoteContextMenu={(item, x, y) =>
-																										setRemoteSessionCtx({
-																											hostId: item.hostId,
-																											hostLabel: item.hostLabel,
-																											id: item.session.id,
-																											label: item.session.label,
-																											x,
-																											y,
-																										})
-																									}
-																								/>
-																							);
-																						})()}
-																					</ProjectCollapse>
+																						<button
+																							type="button"
+																							className="gui-project-action"
+																							title={t("tools.more")}
+																							aria-label={t("tools.more")}
+																							aria-haspopup="menu"
+																							onClick={e => {
+																								e.stopPropagation();
+																								const rect =
+																									e.currentTarget.getBoundingClientRect();
+																								setProjectCtx({
+																									path,
+																									x: rect.left,
+																									y: rect.bottom + 4,
+																								});
+																							}}
+																						>
+																							<Icon name="more" className="h-3 w-3" />
+																						</button>
+																						<button
+																							type="button"
+																							className="gui-project-action gui-project-action--new"
+																							title={t("settings.newSession")}
+																							aria-label={t("settings.newSession")}
+																							disabled={!onNewSessionInProject}
+																							onClick={e => {
+																								e.stopPropagation();
+																								onNewSessionInProject?.(path);
+																							}}
+																						>
+																							<Icon name="add" className="h-3 w-3" />
+																						</button>
+																					</span>
+																					{projectCard?.path === path && (
+																						<ProjectHoverCard
+																							name={label}
+																							directories={[
+																								{ path, primary: true },
+																								...project.additionalDirs.map(root => ({
+																									path: root,
+																									primary: false,
+																								})),
+																							]}
+																							sessionCount={list.length}
+																							labelOf={pathBaseName}
+																							onOpenDirectory={openFolder}
+																							openLabel={openFolderLabel()}
+																							anchor={projectCard}
+																							cardRef={element => {
+																								projectCardEl.current = element;
+																							}}
+																							onPointerEnter={() => {
+																								if (projectCardTimer.current !== null)
+																									window.clearTimeout(
+																										projectCardTimer.current,
+																									);
+																								projectCardTimer.current = null;
+																							}}
+																							onPointerLeave={hideProjectCardSoon}
+																							onRequestReturnFocus={returnFocusToProjectBlock}
+																						/>
+																					)}
 																				</div>
-																			);
-																		})}
-																		{noFolder.length > 0 &&
-																			(() => {
-																				const noProjectKey = "__no_project__";
-																				const isCollapsed =
-																					collapsedProjects.includes(noProjectKey);
-																				return (
-																					<div className="mb-1.5">
-																						<div className="gui-project-block">
-																							<button
-																								type="button"
-																								className="gui-project-head"
-																								aria-expanded={!isCollapsed}
-																								onClick={() => toggleProject(noProjectKey)}
-																							>
-																								<Icon name="chat-1" className="h-3 w-3" />
-																								<span className="min-w-0 flex-1 truncate">
-																									{t("transcript.noFolder")}
-																								</span>
-																								<span className="gui-project-count">
-																									{noFolder.length}
-																								</span>
-																								<Icon
-																									name="arrow-down-s"
-																									className={`gui-project-chevron${isCollapsed ? " gui-project-chevron--closed" : ""}`}
-																								/>
-																							</button>
-																						</div>
-																						<ProjectCollapse collapsed={isCollapsed}>
+																				<ProjectCollapse collapsed={isCollapsed}>
+																					{(() => {
+																						const q = sessionQuery.trim().toLowerCase();
+																						const inlineItems = (
+																							partitionedHosts.inlineByProjectRoot[path] ?? []
+																						).filter(
+																							item =>
+																								!q ||
+																								item.session.label.toLowerCase().includes(q) ||
+																								item.hostLabel.toLowerCase().includes(q),
+																						);
+																						if (list.length === 0 && inlineItems.length === 0) {
+																							return (
+																								<p className="gui-project-empty">
+																									{t("settings.noSessions")}
+																								</p>
+																							);
+																						}
+																						return (
 																							<SessionList
-																								nodes={noFolder}
+																								nodes={list}
 																								selectedId={selectedId}
 																								onSelect={onSelect}
 																								onContextMenu={openSessionCtx}
@@ -2499,454 +2419,497 @@ export function SessionSidebar({
 																								onRenameSession={onRenameSession}
 																								searchQuery={sessionQuery}
 																								retitlingId={retitlingId}
+																								inlineRemoteItems={inlineItems}
+																								onOpenRemoteSession={onOpenRemoteSession}
+																								onRemoteContextMenu={(item, x, y) =>
+																									setRemoteSessionCtx({
+																										hostId: item.hostId,
+																										hostLabel: item.hostLabel,
+																										id: item.session.id,
+																										label: item.session.label,
+																										x,
+																										y,
+																									})
+																								}
 																							/>
+																						);
+																					})()}
+																				</ProjectCollapse>
+																			</div>
+																		);
+																	})}
+																	{noFolder.length > 0 &&
+																		(() => {
+																			const noProjectKey = "__no_project__";
+																			const isCollapsed = collapsedProjects.includes(noProjectKey);
+																			return (
+																				<div className="mb-1.5">
+																					<div className="gui-project-block">
+																						<button
+																							type="button"
+																							className="gui-project-head"
+																							aria-expanded={!isCollapsed}
+																							onClick={() => toggleProject(noProjectKey)}
+																						>
+																							<Icon name="chat-1" className="h-3 w-3" />
+																							<span className="min-w-0 flex-1 truncate">
+																								{t("transcript.noFolder")}
+																							</span>
+																							<span className="gui-project-count">
+																								{noFolder.length}
+																							</span>
+																							<Icon
+																								name="arrow-down-s"
+																								className={`gui-project-chevron${isCollapsed ? " gui-project-chevron--closed" : ""}`}
+																							/>
+																						</button>
+																					</div>
+																					<ProjectCollapse collapsed={isCollapsed}>
+																						<SessionList
+																							nodes={noFolder}
+																							selectedId={selectedId}
+																							onSelect={onSelect}
+																							onContextMenu={openSessionCtx}
+																							unread={unread}
+																							failed={failed}
+																							pausedIds={pausedIds}
+																							workingIds={workingIds}
+																							needsYouIds={needsYouIds}
+																							statuses={statuses}
+																							emojis={sessionEmoji}
+																							onRenameSession={onRenameSession}
+																							searchQuery={sessionQuery}
+																							retitlingId={retitlingId}
+																						/>
+																					</ProjectCollapse>
+																				</div>
+																			);
+																		})()}
+																	{visibleRemainingSections.length > 0 && (
+																		<div
+																			className="gui-multi-host-sections"
+																			data-multi-host-sections=""
+																		>
+																			<div className="gui-host-divider">
+																				<span>{t("multiHost.otherHosts")}</span>
+																			</div>
+																			{visibleRemainingSections.map(section => {
+																				const hostCollapsed = collapsedHosts.includes(
+																					section.hostId,
+																				);
+																				const stateLabel = (state: HostPresenceState): string => {
+																					switch (state) {
+																						case "online":
+																							return t("multiHost.stateOnline");
+																						case "connecting":
+																							return t("multiHost.stateConnecting");
+																						case "offline":
+																							return t("multiHost.stateOffline");
+																						case "error":
+																							return t("multiHost.stateError");
+																						default:
+																							return t("multiHost.stateIdle");
+																					}
+																				};
+																				const q = sessionQuery.trim().toLowerCase();
+																				const filteredGroups = section.groups.map(group => ({
+																					...group,
+																					sessions: q
+																						? group.sessions.filter(
+																								s =>
+																									s.label.toLowerCase().includes(q) ||
+																									group.project.name.toLowerCase().includes(q),
+																							)
+																						: group.sessions,
+																				}));
+																				const visibleGroups = q
+																					? filteredGroups.filter(
+																							g =>
+																								g.sessions.length > 0 ||
+																								g.project.name.toLowerCase().includes(q),
+																						)
+																					: filteredGroups;
+																				const visibleOrphans = q
+																					? section.orphanSessions.filter(s =>
+																							s.label.toLowerCase().includes(q),
+																						)
+																					: section.orphanSessions;
+																				const totalSessions =
+																					section.groups.reduce(
+																						(sum, g) => sum + g.sessions.length,
+																						0,
+																					) + section.orphanSessions.length;
+																				return (
+																					<div
+																						key={section.hostId}
+																						className="gui-host-section"
+																						data-host-section={section.hostId}
+																					>
+																						<div className="flex items-center gap-1">
+																							<button
+																								type="button"
+																								className="gui-host-head"
+																								aria-expanded={!hostCollapsed}
+																								title={`${section.label} · ${stateLabel(section.state)}${section.error ? ` — ${section.error}` : ""}`}
+																								onClick={() =>
+																									toggleHostSection(section.hostId)
+																								}
+																							>
+																								<Icon
+																									name={hostIconName(section.kind)}
+																									className="h-3.5 w-3.5 flex-none"
+																								/>
+																								<span
+																									className="gui-host-dot"
+																									data-state={section.state}
+																								/>
+																								<span className="min-w-0 flex-1 truncate">
+																									{section.label}
+																								</span>
+																								<span className="gui-project-count">
+																									{totalSessions || stateLabel(section.state)}
+																								</span>
+																								<Icon
+																									name="arrow-down-s"
+																									className={`gui-project-chevron${hostCollapsed ? " gui-project-chevron--closed" : ""}`}
+																								/>
+																							</button>
+																							{onRefreshHost && (
+																								<button
+																									type="button"
+																									className="gui-host-refresh-btn"
+																									disabled={section.state === "connecting"}
+																									title={t(
+																										section.state === "online"
+																											? "multiHost.refresh"
+																											: "multiHost.connect",
+																									)}
+																									aria-label={t(
+																										section.state === "online"
+																											? "multiHost.refresh"
+																											: "multiHost.connect",
+																									)}
+																									data-host-refresh={section.hostId}
+																									onClick={e => {
+																										e.stopPropagation();
+																										onRefreshHost(section.hostId);
+																									}}
+																								>
+																									<Icon
+																										name="refresh"
+																										className={`h-3 w-3${section.state === "connecting" ? " oc-icon-spin" : ""}`}
+																									/>
+																								</button>
+																							)}
+																						</div>
+																						<ProjectCollapse collapsed={hostCollapsed}>
+																							{visibleGroups.length === 0 &&
+																							visibleOrphans.length === 0 ? (
+																								(mergedHostCounts.get(section.hostId) ?? 0) >
+																									0 && !section.error ? null : (
+																									<p className="gui-project-empty">
+																										{section.error ||
+																											(section.state === "online"
+																												? t("multiHost.emptyHostOnline")
+																												: t("multiHost.emptyHost"))}
+																									</p>
+																								)
+																							) : (
+																								<>
+																									{visibleGroups.map(group => {
+																										const projKey = `${section.hostId}::${group.project.root}`;
+																										const projCollapsed =
+																											collapsedProjects.includes(projKey);
+																										return (
+																											<div
+																												key={projKey}
+																												className="mb-1"
+																												data-host-project={projKey}
+																											>
+																												<div className="gui-project-block">
+																													<button
+																														type="button"
+																														className="gui-project-head"
+																														title={`${section.label}: ${group.project.root}`}
+																														aria-expanded={!projCollapsed}
+																														onClick={() =>
+																															toggleProject(projKey)
+																														}
+																													>
+																														<Icon
+																															name="folder"
+																															className="h-3 w-3"
+																														/>
+																														<span className="min-w-0 flex-1 truncate">
+																															{group.project.name}
+																														</span>
+																														<span className="gui-project-count">
+																															{group.sessions.length}
+																														</span>
+																														<Icon
+																															name="arrow-down-s"
+																															className={`gui-project-chevron${projCollapsed ? " gui-project-chevron--closed" : ""}`}
+																														/>
+																													</button>
+																													{onNewSessionOnHost && (
+																														<span className="gui-project-actions">
+																															<button
+																																type="button"
+																																className="gui-project-action gui-project-action--new"
+																																title={t(
+																																	"settings.newSession",
+																																)}
+																																aria-label={t(
+																																	"settings.newSession",
+																																)}
+																																onClick={e => {
+																																	e.stopPropagation();
+																																	onNewSessionOnHost(
+																																		section.hostId,
+																																		group.project
+																																			.root,
+																																	);
+																																}}
+																															>
+																																<Icon
+																																	name="add"
+																																	className="h-3 w-3"
+																																/>
+																															</button>
+																														</span>
+																													)}
+																												</div>
+																												<ProjectCollapse
+																													collapsed={projCollapsed}
+																												>
+																													{group.sessions.length === 0 ? (
+																														<p className="gui-project-empty">
+																															{t("settings.noSessions")}
+																														</p>
+																													) : (
+																														group.sessions.map(s => (
+																															<button
+																																key={s.id}
+																																type="button"
+																																className="gui-host-session-row"
+																																data-host-session={`${section.hostId}:${s.id}`}
+																																title={`${section.label} · ${s.label}`}
+																																onClick={() =>
+																																	onOpenRemoteSession?.(
+																																		section.hostId,
+																																		s.id,
+																																	)
+																																}
+																																onContextMenu={e => {
+																																	e.preventDefault();
+																																	setRemoteSessionCtx({
+																																		hostId:
+																																			section.hostId,
+																																		hostLabel:
+																																			section.label,
+																																		id: s.id,
+																																		label: s.label,
+																																		x: e.clientX,
+																																		y: e.clientY,
+																																	});
+																																}}
+																															>
+																																<Icon
+																																	name={hostIconName(
+																																		section.kind,
+																																	)}
+																																	className="h-3 w-3 flex-none opacity-60"
+																																/>
+																																<span className="min-w-0 flex-1 truncate">
+																																	{s.label}
+																																</span>
+																															</button>
+																														))
+																													)}
+																												</ProjectCollapse>
+																											</div>
+																										);
+																									})}
+																									{visibleOrphans.length > 0 && (
+																										<div className="mb-1">
+																											<div className="gui-group-label flex items-center gap-1 px-2 pb-0.5 pt-1.5">
+																												<Icon
+																													name="folder"
+																													className="h-3 w-3"
+																												/>
+																												<span className="min-w-0 flex-1 truncate">
+																													{t("multiHost.orphanSessions")}
+																												</span>
+																											</div>
+																											{visibleOrphans.map(s => (
+																												<button
+																													key={s.id}
+																													type="button"
+																													className="gui-host-session-row"
+																													data-host-session={`${section.hostId}:${s.id}`}
+																													title={`${section.label} · ${s.label}`}
+																													onClick={() =>
+																														onOpenRemoteSession?.(
+																															section.hostId,
+																															s.id,
+																														)
+																													}
+																													onContextMenu={e => {
+																														e.preventDefault();
+																														setRemoteSessionCtx({
+																															hostId: section.hostId,
+																															hostLabel: section.label,
+																															id: s.id,
+																															label: s.label,
+																															x: e.clientX,
+																															y: e.clientY,
+																														});
+																													}}
+																												>
+																													<Icon
+																														name={hostIconName(
+																															section.kind,
+																														)}
+																														className="h-3 w-3 flex-none opacity-60"
+																													/>
+																													<span className="min-w-0 flex-1 truncate">
+																														{s.label}
+																													</span>
+																												</button>
+																											))}
+																										</div>
+																									)}
+																								</>
+																							)}
 																						</ProjectCollapse>
 																					</div>
 																				);
-																			})()}
-																		{visibleRemainingSections.length > 0 && (
-																			<div
-																				className="gui-multi-host-sections"
-																				data-multi-host-sections=""
-																			>
-																				<div className="gui-host-divider">
-																					<span>{t("multiHost.otherHosts")}</span>
-																				</div>
-																				{visibleRemainingSections.map(section => {
-																					const hostCollapsed = collapsedHosts.includes(
-																						section.hostId,
-																					);
-																					const stateLabel = (
-																						state: HostPresenceState,
-																					): string => {
-																						switch (state) {
-																							case "online":
-																								return t("multiHost.stateOnline");
-																							case "connecting":
-																								return t("multiHost.stateConnecting");
-																							case "offline":
-																								return t("multiHost.stateOffline");
-																							case "error":
-																								return t("multiHost.stateError");
-																							default:
-																								return t("multiHost.stateIdle");
-																						}
-																					};
-																					const q = sessionQuery.trim().toLowerCase();
-																					const filteredGroups = section.groups.map(group => ({
-																						...group,
-																						sessions: q
-																							? group.sessions.filter(
-																									s =>
-																										s.label.toLowerCase().includes(q) ||
-																										group.project.name
-																											.toLowerCase()
-																											.includes(q),
-																								)
-																							: group.sessions,
-																					}));
-																					const visibleGroups = q
-																						? filteredGroups.filter(
-																								g =>
-																									g.sessions.length > 0 ||
-																									g.project.name.toLowerCase().includes(q),
-																							)
-																						: filteredGroups;
-																					const visibleOrphans = q
-																						? section.orphanSessions.filter(s =>
-																								s.label.toLowerCase().includes(q),
-																							)
-																						: section.orphanSessions;
-																					const totalSessions =
-																						section.groups.reduce(
-																							(sum, g) => sum + g.sessions.length,
-																							0,
-																						) + section.orphanSessions.length;
-																					return (
-																						<div
-																							key={section.hostId}
-																							className="gui-host-section"
-																							data-host-section={section.hostId}
-																						>
-																							<div className="flex items-center gap-1">
-																								<button
-																									type="button"
-																									className="gui-host-head"
-																									aria-expanded={!hostCollapsed}
-																									title={`${section.label} · ${stateLabel(section.state)}${section.error ? ` — ${section.error}` : ""}`}
-																									onClick={() =>
-																										toggleHostSection(section.hostId)
-																									}
-																								>
-																									<Icon
-																										name={hostIconName(section.kind)}
-																										className="h-3.5 w-3.5 flex-none"
-																									/>
-																									<span
-																										className="gui-host-dot"
-																										data-state={section.state}
-																									/>
-																									<span className="min-w-0 flex-1 truncate">
-																										{section.label}
-																									</span>
-																									<span className="gui-project-count">
-																										{totalSessions ||
-																											stateLabel(section.state)}
-																									</span>
-																									<Icon
-																										name="arrow-down-s"
-																										className={`gui-project-chevron${hostCollapsed ? " gui-project-chevron--closed" : ""}`}
-																									/>
-																								</button>
-																								{onRefreshHost && (
-																									<button
-																										type="button"
-																										className="gui-host-refresh-btn"
-																										disabled={section.state === "connecting"}
-																										title={t(
-																											section.state === "online"
-																												? "multiHost.refresh"
-																												: "multiHost.connect",
-																										)}
-																										aria-label={t(
-																											section.state === "online"
-																												? "multiHost.refresh"
-																												: "multiHost.connect",
-																										)}
-																										data-host-refresh={section.hostId}
-																										onClick={e => {
-																											e.stopPropagation();
-																											onRefreshHost(section.hostId);
-																										}}
-																									>
-																										<Icon
-																											name="refresh"
-																											className={`h-3 w-3${section.state === "connecting" ? " oc-icon-spin" : ""}`}
-																										/>
-																									</button>
-																								)}
-																							</div>
-																							<ProjectCollapse collapsed={hostCollapsed}>
-																								{visibleGroups.length === 0 &&
-																								visibleOrphans.length === 0 ? (
-																									(mergedHostCounts.get(section.hostId) ?? 0) >
-																										0 && !section.error ? null : (
-																										<p className="gui-project-empty">
-																											{section.error ||
-																												(section.state === "online"
-																													? t("multiHost.emptyHostOnline")
-																													: t("multiHost.emptyHost"))}
-																										</p>
-																									)
-																								) : (
-																									<>
-																										{visibleGroups.map(group => {
-																											const projKey = `${section.hostId}::${group.project.root}`;
-																											const projCollapsed =
-																												collapsedProjects.includes(projKey);
-																											return (
-																												<div
-																													key={projKey}
-																													className="mb-1"
-																													data-host-project={projKey}
-																												>
-																													<div className="gui-project-block">
-																														<button
-																															type="button"
-																															className="gui-project-head"
-																															title={`${section.label}: ${group.project.root}`}
-																															aria-expanded={
-																																!projCollapsed
-																															}
-																															onClick={() =>
-																																toggleProject(projKey)
-																															}
-																														>
-																															<Icon
-																																name="folder"
-																																className="h-3 w-3"
-																															/>
-																															<span className="min-w-0 flex-1 truncate">
-																																{group.project.name}
-																															</span>
-																															<span className="gui-project-count">
-																																{group.sessions.length}
-																															</span>
-																															<Icon
-																																name="arrow-down-s"
-																																className={`gui-project-chevron${projCollapsed ? " gui-project-chevron--closed" : ""}`}
-																															/>
-																														</button>
-																														{onNewSessionOnHost && (
-																															<span className="gui-project-actions">
-																																<button
-																																	type="button"
-																																	className="gui-project-action gui-project-action--new"
-																																	title={t(
-																																		"settings.newSession",
-																																	)}
-																																	aria-label={t(
-																																		"settings.newSession",
-																																	)}
-																																	onClick={e => {
-																																		e.stopPropagation();
-																																		onNewSessionOnHost(
-																																			section.hostId,
-																																			group.project
-																																				.root,
-																																		);
-																																	}}
-																																>
-																																	<Icon
-																																		name="add"
-																																		className="h-3 w-3"
-																																	/>
-																																</button>
-																															</span>
-																														)}
-																													</div>
-																													<ProjectCollapse
-																														collapsed={projCollapsed}
-																													>
-																														{group.sessions.length ===
-																														0 ? (
-																															<p className="gui-project-empty">
-																																{t(
-																																	"settings.noSessions",
-																																)}
-																															</p>
-																														) : (
-																															group.sessions.map(s => (
-																																<button
-																																	key={s.id}
-																																	type="button"
-																																	className="gui-host-session-row"
-																																	data-host-session={`${section.hostId}:${s.id}`}
-																																	title={`${section.label} · ${s.label}`}
-																																	onClick={() =>
-																																		onOpenRemoteSession?.(
-																																			section.hostId,
-																																			s.id,
-																																		)
-																																	}
-																																	onContextMenu={e => {
-																																		e.preventDefault();
-																																		setRemoteSessionCtx(
-																																			{
-																																				hostId:
-																																					section.hostId,
-																																				hostLabel:
-																																					section.label,
-																																				id: s.id,
-																																				label: s.label,
-																																				x: e.clientX,
-																																				y: e.clientY,
-																																			},
-																																		);
-																																	}}
-																																>
-																																	<Icon
-																																		name={hostIconName(
-																																			section.kind,
-																																		)}
-																																		className="h-3 w-3 flex-none opacity-60"
-																																	/>
-																																	<span className="min-w-0 flex-1 truncate">
-																																		{s.label}
-																																	</span>
-																																</button>
-																															))
-																														)}
-																													</ProjectCollapse>
-																												</div>
-																											);
-																										})}
-																										{visibleOrphans.length > 0 && (
-																											<div className="mb-1">
-																												<div className="gui-group-label flex items-center gap-1 px-2 pb-0.5 pt-1.5">
-																													<Icon
-																														name="folder"
-																														className="h-3 w-3"
-																													/>
-																													<span className="min-w-0 flex-1 truncate">
-																														{t(
-																															"multiHost.orphanSessions",
-																														)}
-																													</span>
-																												</div>
-																												{visibleOrphans.map(s => (
-																													<button
-																														key={s.id}
-																														type="button"
-																														className="gui-host-session-row"
-																														data-host-session={`${section.hostId}:${s.id}`}
-																														title={`${section.label} · ${s.label}`}
-																														onClick={() =>
-																															onOpenRemoteSession?.(
-																																section.hostId,
-																																s.id,
-																															)
-																														}
-																														onContextMenu={e => {
-																															e.preventDefault();
-																															setRemoteSessionCtx({
-																																hostId: section.hostId,
-																																hostLabel:
-																																	section.label,
-																																id: s.id,
-																																label: s.label,
-																																x: e.clientX,
-																																y: e.clientY,
-																															});
-																														}}
-																													>
-																														<Icon
-																															name={hostIconName(
-																																section.kind,
-																															)}
-																															className="h-3 w-3 flex-none opacity-60"
-																														/>
-																														<span className="min-w-0 flex-1 truncate">
-																															{s.label}
-																														</span>
-																													</button>
-																												))}
-																											</div>
-																										)}
-																									</>
-																								)}
-																							</ProjectCollapse>
-																						</div>
-																					);
-																				})}
-																			</div>
-																		)}
-																	</>
-																);
-															})()}
+																			})}
+																		</div>
+																	)}
+																</>
+															);
+														})()}
+										</div>
+									</>
+								) : (
+									<>
+										{/* Pinned sessions show in the groups tab too, above custom groups. */}
+										{pinnedNodes.length > 0 && (
+											<div className="mb-1.5">
+												<div className="gui-group-label px-2 pb-1 pt-2.5">{t("settings.pinned")}</div>
+												<SessionList
+													nodes={pinnedNodes}
+													selectedId={selectedId}
+													onSelect={onSelect}
+													onContextMenu={openSessionCtx}
+													pausedIds={pausedIds}
+													workingIds={workingIds}
+													needsYouIds={needsYouIds}
+													statuses={statuses}
+													emojis={sessionEmoji}
+													onRenameSession={onRenameSession}
+													searchQuery={sessionQuery}
+													retitlingId={retitlingId}
+												/>
 											</div>
-										</>
-									) : (
-										<>
-											{/* Pinned sessions show in the groups tab too, above custom groups. */}
-											{pinnedNodes.length > 0 && (
-												<div className="mb-1.5">
-													<div className="gui-group-label px-2 pb-1 pt-2.5">{t("settings.pinned")}</div>
-													<SessionList
-														nodes={pinnedNodes}
-														selectedId={selectedId}
-														onSelect={onSelect}
-														onContextMenu={openSessionCtx}
-														pausedIds={pausedIds}
-														workingIds={workingIds}
-														needsYouIds={needsYouIds}
-														statuses={statuses}
-														emojis={sessionEmoji}
-														onRenameSession={onRenameSession}
-														searchQuery={sessionQuery}
-														retitlingId={retitlingId}
-													/>
-												</div>
-											)}
-											{/* The groups tab lists sessions too — custom
-											 * groups on top, then the time-grouped session tree. */}
-											<CustomGroups
-												groups={groups}
-												allOverride={groupsAll}
-												onOverrideClear={() => setGroupsAll(null)}
-												// Pinned sessions leave their groups (mutually exclusive): the
-												// pinned section above owns them while pinned.
-												nodes={searchedNodes.filter(n => !pinned.includes(n.entry.id))}
-												selectedId={selectedId}
-												onSelect={onSelect}
-												onSessionContextMenu={openSessionCtx}
-												onAddGroup={() =>
-													setGroups(g => [
-														...g,
-														{
-															name: t("settings.newGroup"),
-															sessions: [],
-															color: GROUP_COLORS[Math.floor(Math.random() * GROUP_COLORS.length)],
-														},
-													])
-												}
-												onNewSession={onNewSession}
-												onDropSession={(i, id) =>
-													setGroups(gs =>
-														gs.map((g, gi) =>
-															gi !== i
-																? g
-																: {
-																		...g,
-																		sessions: g.sessions.includes(id)
-																			? g.sessions
-																			: [...g.sessions, id],
-																	},
-														),
-													)
-												}
-												onContextMenu={(i, x, y) => setGroupCtx({ index: i, x, y })}
-												onReorder={(from, to) =>
-													setGroups(gs => {
-														const next = [...gs];
-														const [moved] = next.splice(from, 1);
-														next.splice(to, 0, moved);
-														return next;
-													})
-												}
-												editIndex={groupEditIdx}
-												onEditStart={setGroupEditIdx}
-												onRename={(i, name) =>
-													setGroups(gs => gs.map((g, gi) => (gi === i ? { ...g, name } : g)))
-												}
-												onReorderMember={(gi, sessionId, to) =>
-													setGroups(gs =>
-														gs.map((g, i) => {
-															if (i !== gi) return g;
-															const from = g.sessions.indexOf(sessionId);
-															if (from < 0) return g;
-															const next = [...g.sessions];
-															next.splice(from, 1);
-															next.splice(to, 0, sessionId);
-															return { ...g, sessions: next };
-														}),
-													)
-												}
-												unread={unread}
-												failed={failed}
-												pausedIds={pausedIds}
-												workingIds={workingIds}
-												needsYouIds={needsYouIds}
-												statuses={statuses}
-												emojis={sessionEmoji}
-												onRenameSession={onRenameSession}
-												searchQuery={sessionQuery}
-												retitlingId={retitlingId}
-											/>
-											{cronNodes.length > 0 && cronSection}
-											<GroupedSessionList
-												nodes={regularNodes}
-												selectedId={selectedId}
-												onSelect={onSelect}
-												onContextMenu={openSessionCtx}
-												unread={unread}
-												failed={failed}
-												pausedIds={pausedIds}
-												workingIds={workingIds}
-												needsYouIds={needsYouIds}
-												statuses={statuses}
-												emojis={sessionEmoji}
-												onRenameSession={onRenameSession}
-												searchQuery={sessionQuery}
-												retitlingId={retitlingId}
-											/>
-										</>
-									)}
-								</div>
-								<ScrollEdgeBlur edge="top" />
-								<ScrollEdgeBlur edge="end" />
+										)}
+										{/* The groups tab lists sessions too — custom
+										 * groups on top, then the time-grouped session tree. */}
+										<CustomGroups
+											groups={groups}
+											allOverride={groupsAll}
+											onOverrideClear={() => setGroupsAll(null)}
+											// Pinned sessions leave their groups (mutually exclusive): the
+											// pinned section above owns them while pinned.
+											nodes={searchedNodes.filter(n => !pinned.includes(n.entry.id))}
+											selectedId={selectedId}
+											onSelect={onSelect}
+											onSessionContextMenu={openSessionCtx}
+											onAddGroup={() =>
+												setGroups(g => [
+													...g,
+													{
+														name: t("settings.newGroup"),
+														sessions: [],
+														color: GROUP_COLORS[Math.floor(Math.random() * GROUP_COLORS.length)],
+													},
+												])
+											}
+											onNewSession={onNewSession}
+											onDropSession={(i, id) =>
+												setGroups(gs =>
+													gs.map((g, gi) =>
+														gi !== i
+															? g
+															: {
+																	...g,
+																	sessions: g.sessions.includes(id) ? g.sessions : [...g.sessions, id],
+																},
+													),
+												)
+											}
+											onContextMenu={(i, x, y) => setGroupCtx({ index: i, x, y })}
+											onReorder={(from, to) =>
+												setGroups(gs => {
+													const next = [...gs];
+													const [moved] = next.splice(from, 1);
+													next.splice(to, 0, moved);
+													return next;
+												})
+											}
+											editIndex={groupEditIdx}
+											onEditStart={setGroupEditIdx}
+											onRename={(i, name) =>
+												setGroups(gs => gs.map((g, gi) => (gi === i ? { ...g, name } : g)))
+											}
+											onReorderMember={(gi, sessionId, to) =>
+												setGroups(gs =>
+													gs.map((g, i) => {
+														if (i !== gi) return g;
+														const from = g.sessions.indexOf(sessionId);
+														if (from < 0) return g;
+														const next = [...g.sessions];
+														next.splice(from, 1);
+														next.splice(to, 0, sessionId);
+														return { ...g, sessions: next };
+													}),
+												)
+											}
+											unread={unread}
+											failed={failed}
+											pausedIds={pausedIds}
+											workingIds={workingIds}
+											needsYouIds={needsYouIds}
+											statuses={statuses}
+											emojis={sessionEmoji}
+											onRenameSession={onRenameSession}
+											searchQuery={sessionQuery}
+											retitlingId={retitlingId}
+										/>
+										{cronNodes.length > 0 && cronSection}
+										<GroupedSessionList
+											nodes={regularNodes}
+											selectedId={selectedId}
+											onSelect={onSelect}
+											onContextMenu={openSessionCtx}
+											unread={unread}
+											failed={failed}
+											pausedIds={pausedIds}
+											workingIds={workingIds}
+											needsYouIds={needsYouIds}
+											statuses={statuses}
+											emojis={sessionEmoji}
+											onRenameSession={onRenameSession}
+											searchQuery={sessionQuery}
+											retitlingId={retitlingId}
+										/>
+									</>
+								)}
 							</div>
-						</div>
+							<ScrollEdgeBlur edge="top" />
+							<ScrollEdgeBlur edge="end" />
+						</ScrollHeaderHost>
 						{/* No sidebar footer: the instance seat is the header pill and
 						 * the account entry lives in the rail — the footer block that
 						 * duplicated both here was already always switched off in
