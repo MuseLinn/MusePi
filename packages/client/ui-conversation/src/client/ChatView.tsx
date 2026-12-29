@@ -1274,6 +1274,8 @@ export function ChatView({
 						"tts.inputMode",
 						"tts.readMode",
 						"tts.enhanced",
+						"providers.tts",
+						"tts.geminiVoice",
 						"tts.localVoice",
 					],
 				})
@@ -1327,6 +1329,12 @@ export function ChatView({
 		surface: "workbench",
 		title: "MusePi",
 	});
+	const activeTtsVoice =
+		displaySettings["providers.tts"] === "gemini" && typeof displaySettings["tts.geminiVoice"] === "string"
+			? (displaySettings["tts.geminiVoice"] as string)
+			: typeof displaySettings["tts.localVoice"] === "string"
+				? (displaySettings["tts.localVoice"] as string)
+				: undefined;
 	const voiceCall = useVoiceCall({
 		rpc,
 		sessionId: store?.sessionId ?? null,
@@ -1340,10 +1348,7 @@ export function ChatView({
 		},
 		working: snap?.working === true,
 		lastAssistantText,
-		ttsVoice:
-			typeof displaySettings["tts.localVoice"] === "string"
-				? (displaySettings["tts.localVoice"] as string)
-				: undefined,
+		ttsVoice: activeTtsVoice,
 		ttsRate: typeof displaySettings["tts.rate"] === "number" ? (displaySettings["tts.rate"] as number) : undefined,
 		onSendUtterance: text => sendAndCloseJumpRef.current(text, { kind: "client-surface", surface: "voice" }),
 		onError: message => dispatchNotification("error", { lastMessage: message }),
@@ -1417,10 +1422,7 @@ export function ChatView({
 			autoSpeakerRef.current = createIncrementalSpeaker(
 				rpc,
 				{
-					voice:
-						typeof displaySettings["tts.localVoice"] === "string"
-							? (displaySettings["tts.localVoice"] as string)
-							: undefined,
+					voice: activeTtsVoice,
 					rate:
 						typeof displaySettings["tts.rate"] === "number" ? (displaySettings["tts.rate"] as number) : undefined,
 					mode:
@@ -1453,6 +1455,8 @@ export function ChatView({
 		displaySettings["tts.inputMode"],
 		displaySettings["tts.readMode"],
 		displaySettings["tts.enhanced"],
+		displaySettings["providers.tts"],
+		displaySettings["tts.geminiVoice"],
 		displaySettings["tts.localVoice"],
 		voiceMode,
 	]);
@@ -7040,6 +7044,7 @@ export function ChatView({
 																						text,
 																						rpc,
 																						{
+																							voice: activeTtsVoice,
 																							rate:
 																								typeof displaySettings["tts.rate"] === "number"
 																									? (displaySettings["tts.rate"] as number)

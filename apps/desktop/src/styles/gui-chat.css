@@ -7758,7 +7758,6 @@ body.gui-window-resizing .gui-header-spacer {
 	justify-content: center;
 	width: 20px;
 	height: 20px;
-	margin-left: auto;
 	border: none;
 	border-radius: var(--radius-sm);
 	background: transparent;

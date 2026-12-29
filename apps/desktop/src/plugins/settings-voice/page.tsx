@@ -531,7 +531,7 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 	usePointerLight(voiceHeroRef, { glowSize: 300, nearDistance: 190, restingOpacity: 0 });
 
 	return (
-		<>
+		<div className="gui-voice-settings-page">
 			{/* Animated voice Hero Card: liquid-glass pointer-lit hero with live
 			 * VoiceOrb, engine/TTS status pills, mic picker, and acoustic stage. */}
 			<div ref={voiceHeroRef} className="gui-media-banner gui-voice-banner gui-edge-glow" data-voice-banner="">
@@ -559,7 +559,17 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 									aria-hidden="true"
 								/>
 								<span>语音朗读</span>
-								<strong>{ttsOn ? "已启用" : "已停用"}</strong>
+								<strong>
+									{!ttsOn
+										? "已停用"
+										: ttsProvider === "gemini"
+											? "Gemini TTS"
+											: ttsProvider === "xai"
+												? "xAI TTS"
+												: ttsProvider === "local"
+													? "本地模型"
+													: "自动"}
+								</strong>
 							</span>
 							<div className="gui-voice-banner-device">
 								<VoiceInputDevicePicker active={sttOn && !dictating} />
@@ -612,6 +622,7 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 					"stt.cloudPrompt",
 					"stt.cloudFallbackLocal",
 					"tts.localModel",
+					"tts.localVoice",
 					"dictation.globalEnabled",
 					"dictation.globalShortcut",
 					"dictation.globalTrigger",
@@ -768,7 +779,7 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 					}
 				/>
 			</div>
-		</>
+		</div>
 	);
 }
 

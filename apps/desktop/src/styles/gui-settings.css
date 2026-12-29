@@ -7927,6 +7927,22 @@
 	gap: 12px;
 }
 
+@media (max-width: 600px) {
+	.gui-media-provider-main {
+		flex-wrap: wrap;
+		align-items: flex-start;
+	}
+
+	.gui-media-provider-copy {
+		flex: 1 1 calc(100% - 48px);
+	}
+
+	.gui-media-provider-side {
+		width: 100%;
+		justify-content: flex-end;
+	}
+}
+
 .gui-media-provider-mark {
 	display: grid;
 	place-items: center;
@@ -12660,21 +12676,30 @@ body.gui-resizing {
 	}
 }
 
-/* Narrow settings column: the memory schema's label/control rows stack so a
- * 34px select can never squeeze the CJK label into a one-character column. */
+/* Narrow settings column: memory and voice schema label/control rows stack so
+ * a select or segmented control can never squeeze a CJK label into one char/line. */
 @media (max-width: 720px) {
-	.gui-memory-backend-page .gui-settings-row {
-		gap: 6px 12px;
+	.gui-memory-backend-page .gui-settings-row,
+	.gui-voice-settings-page .gui-settings-row {
+		flex-wrap: wrap;
+		gap: 8px 12px;
 	}
 
-	.gui-memory-backend-page .gui-settings-row > div:first-child {
+	.gui-memory-backend-page .gui-settings-row > div:first-child,
+	.gui-voice-settings-page .gui-settings-row > div:first-child {
 		flex: 1 1 100%;
 	}
 
 	.gui-memory-backend-page .gui-settings-row > .gui-select-trigger,
-	.gui-memory-backend-page .gui-settings-row > .gui-settings-select {
+	.gui-memory-backend-page .gui-settings-row > .gui-settings-select,
+	.gui-voice-settings-page .gui-settings-row > .gui-select-trigger,
+	.gui-voice-settings-page .gui-settings-row > .gui-settings-select {
 		width: 100% !important;
 		max-width: none !important;
+	}
+
+	.gui-voice-settings-page .gui-settings-row > .gui-seg {
+		max-width: 100%;
 	}
 }.gui-memory-output {
 	margin-top: 10px;

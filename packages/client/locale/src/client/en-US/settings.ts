@@ -3164,7 +3164,8 @@ export const settings = {
 	"settings.addApiKey": "Add key",
 	"settings.oauthProviderManageProviders":
 		"Sign in under Model providers; once connected the status here updates automatically.",
-	"settings.videoGenNote": "Video generation reuses the Agnes credential; enable the video tool under Tools.",
+	"settings.videoGenNote":
+		"Video generation reuses each provider’s credential (Agnes / Gemini); enable the video tool under Tools.",
 	"settings.mediaProviderExtension": "Extension",
 	"settings.mediaProviderCustom": "Custom",
 	"settings.mediaDefaultModel": "Default model",
@@ -3709,6 +3710,8 @@ export const settings = {
 		"Backend for the tts tool: local on-device neural TTS (Kokoro-82M), Gemini 3.8 Flash TTS, or xAI Grok Voice",
 	"Gemini 3.8 Flash TTS": "Gemini 3.8 Flash TTS",
 	"Gemini 3.8 Flash Lite TTS": "Gemini 3.8 Flash Lite TTS",
+	Flash: "Flash",
+	"Flash Lite": "Flash Lite",
 	"Gemini TTS Model": "Gemini TTS Model",
 	"Gemini 3.8 TTS model for speech generation and read-aloud (Free tier: 10 req/day)":
 		"Gemini 3.8 TTS model for speech generation and read-aloud (Free tier: 10 req/day)",

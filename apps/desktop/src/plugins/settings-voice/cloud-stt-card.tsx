@@ -8,7 +8,7 @@
  */
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented } from "@musepi/client-core";
-import { Reveal } from "@musepi/client-ui-primitives";
+import { GuiSelect, Reveal } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { Eye as EyeIconData, EyeOff as EyeOffIconData, Plug as PlugIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
@@ -99,6 +99,7 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 	const [testNote, setTestNote] = useState<{ ok: boolean; text: string } | null>(null);
 
 	const activePresetId = useMemo(() => matchPresetByUrl(baseUrl), [baseUrl]);
+	const isGemini = activePresetId === "gemini";
 	const activePreset = useMemo(
 		() => CLOUD_PROVIDER_PRESETS.find(p => p.id === activePresetId) ?? null,
 		[activePresetId],
@@ -168,7 +169,7 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 		setTestNote(null);
 		commit("stt.provider", next);
 		onStateChange?.({ provider: next, fallbackLocal });
-		if (next === "cloud") refreshCloudStatus(baseUrl);
+		if (next === "cloud") refreshCloudStatus(baseUrl, model);
 	};
 
 	const selectCloudPreset = (id: CloudPresetId): void => {
@@ -220,7 +221,7 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 		<div className="gui-settings-section">
 			<div className="gui-settings-section-title">语音识别引擎</div>
 			<div className="gui-settings-section-desc">
-				选择离线本地识别（零费用、隐私不出本机），或接入 OpenAI 兼容的云端语音识别
+				选择离线本地识别（零费用、隐私不出本机），或接入 Gemini Transcribe 1 / OpenAI 兼容的云端语音识别
 				API（中英混说与专有名词精度更高）。
 			</div>
 			<div className="gui-settings-group-card">
@@ -252,15 +253,16 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 									一键填充接口地址与推荐模型，或切换到自定义兼容网关。
 								</div>
 							</div>
-							<Segmented
+							<GuiSelect
+								className="gui-settings-select !w-auto max-w-[240px]"
 								value={activePresetId}
-								onChange={selectCloudPreset}
+								onChange={val => selectCloudPreset(val as CloudPresetId)}
 								options={[
 									{ value: "openai", label: "OpenAI" },
 									{ value: "groq", label: "Groq" },
 									{ value: "siliconflow", label: "SiliconFlow" },
-									{ value: "gemini", label: "Gemini" },
-									{ value: "custom", label: "自定义" },
+									{ value: "gemini", label: "Gemini（免费可用）" },
+									{ value: "custom", label: "自定义网关" },
 								]}
 							/>
 						</div>
@@ -275,10 +277,15 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 							<PresetCombobox
 								value={model}
 								presets={modelPresets}
-								placeholder="gpt-4o-mini-transcribe"
+								placeholder={activePreset?.defaultModel ?? "gpt-4o-mini-transcribe"}
 								ariaLabel="云端识别模型"
 								onChange={setModel}
-								onCommit={val => commit("stt.cloudModel", val.trim() || "gpt-4o-mini-transcribe")}
+								onCommit={val =>
+									commit(
+										"stt.cloudModel",
+										val.trim() || activePreset?.defaultModel || "gpt-4o-mini-transcribe",
+									)
+								}
 							/>
 						</div>
 
@@ -286,14 +293,18 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 							<div className="min-w-0 flex-1">
 								<div className="gui-settings-row-label">接口地址（Base URL）</div>
 								<div className="gui-settings-row-desc">
-									自动拼接 /audio/transcriptions；留空默认 OpenAI 官方地址。
+									{isGemini
+										? "自动拼接 /v1beta/interactions；默认使用 Google Gemini 官方地址。"
+										: "自动拼接 /audio/transcriptions；留空默认 OpenAI 官方地址。"}
 								</div>
 							</div>
 							<input
 								type="url"
 								className="gui-input"
 								value={baseUrl}
-								placeholder="https://api.openai.com/v1"
+								placeholder={
+									isGemini ? "https://generativelanguage.googleapis.com/v1beta" : "https://api.openai.com/v1"
+								}
 								aria-label="云端接口地址"
 								onChange={e => setBaseUrl(e.target.value)}
 								onBlur={e => {
@@ -310,8 +321,12 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 									<div className="gui-settings-row-label">API Key</div>
 									<div className="gui-settings-row-desc">
 										{envKeySource && !apiKey.trim()
-											? `已自动检测到环境变量 ${envKeySource}，留空即可直接使用。`
-											: "留空时自动尝试读取 OPENAI_API_KEY / GROQ_API_KEY / SILICONFLOW_API_KEY。"}
+											? envKeySource === "Providers (Gemini)"
+												? "已自动复用「模型与供应商」中的 Gemini 凭据，留空即可直接使用。"
+												: `已自动检测到环境变量 ${envKeySource}，留空即可直接使用。`
+											: isGemini
+												? "留空时自动复用「模型与供应商」中的 Gemini 凭据，或读取环境变量 GEMINI_API_KEY / GOOGLE_API_KEY。"
+												: "留空时自动尝试读取 OPENAI_API_KEY / GROQ_API_KEY / SILICONFLOW_API_KEY / GEMINI_API_KEY。"}
 									</div>
 								</div>
 								<FeedbackActionButton
@@ -331,7 +346,15 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 									value={apiKey}
 									autoComplete="off"
 									spellCheck={false}
-									placeholder={envKeySource ? `使用环境变量 ${envKeySource}` : "sk-..."}
+									placeholder={
+										envKeySource
+											? envKeySource === "Providers (Gemini)"
+												? "已复用提供商凭据（Gemini）"
+												: `使用环境变量 ${envKeySource}`
+											: isGemini
+												? "AIza..."
+												: "sk-..."
+									}
 									aria-label="云端 API Key"
 									onChange={e => setApiKey(e.target.value)}
 									onBlur={e => commit("stt.cloudApiKey", e.target.value.trim())}
@@ -362,14 +385,20 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 							<div className="min-w-0 flex-1">
 								<div className="gui-settings-row-label">领域词表提示（可选）</div>
 								<div className="gui-settings-row-desc">
-									填写常见术语或英文缩写，会自动与“听写处理步骤 → 常用词替换”中的目标词合并发送。
+									{isGemini
+										? "填写常见术语或英文缩写，将映射为 Gemini custom_vocabulary（最多 1,000 条），并自动合并「听写处理步骤 → 常用词替换」目标词。"
+										: "填写常见术语或英文缩写，会自动与“听写处理步骤 → 常用词替换”中的目标词合并发送。"}
 								</div>
 							</div>
 							<input
 								type="text"
 								className="gui-input"
 								value={prompt}
-								placeholder="例如：MusePi, SenseVoice, TypeScript, Electron"
+								placeholder={
+									isGemini
+										? "例如：MusePi, Gemini, TypeScript, Electron"
+										: "例如：MusePi, SenseVoice, TypeScript, Electron"
+								}
 								aria-label="领域词表提示"
 								onChange={e => setPrompt(e.target.value)}
 								onBlur={e => commit("stt.cloudPrompt", e.target.value.trim())}

@@ -925,6 +925,8 @@ export const settings: TranslationMap = {
 	"Highest expressiveness, style directions & multi-speaker":
 		"Highest expressiveness, style directions & multi-speaker",
 	"Gemini 3.8 Flash Lite TTS": "Gemini 3.8 Flash Lite TTS",
+	Flash: "Flash",
+	"Flash Lite": "Flash Lite",
 	"Lower latency, lighter quota footprint": "Lower latency, lighter quota footprint",
 	"Gemini TTS Voice": "Gemini TTS Voice",
 	"Default preset voice for Gemini 3.8 Flash TTS": "Default preset voice for Gemini 3.8 Flash TTS",

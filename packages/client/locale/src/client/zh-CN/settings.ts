@@ -3048,7 +3048,7 @@ export const settings = {
 	"settings.enterApiKey": "输入 API Key",
 	"settings.addApiKey": "添加密钥",
 	"settings.oauthProviderManageProviders": "这类凭据需要在「模型与供应商」中登录，登录后这里会自动显示已配置。",
-	"settings.videoGenNote": "视频生成复用 Agnes 凭证；是否启用视频工具在「工具」设置里。",
+	"settings.videoGenNote": "视频生成复用对应供应商（Agnes / Gemini）的同一份凭证；是否启用视频工具在「工具」设置里。",
 	"settings.mediaProviderExtension": "扩展",
 	"settings.mediaProviderCustom": "自定义",
 	"settings.mediaDefaultModel": "默认模型",
@@ -3554,6 +3554,8 @@ export const settings = {
 		"tts 工具的后端：本地端侧神经网络 TTS（Kokoro-82M）、Gemini 3.8 Flash TTS 或 xAI Grok Voice",
 	"Gemini 3.8 Flash TTS": "Gemini 3.8 Flash TTS",
 	"Gemini 3.8 Flash Lite TTS": "Gemini 3.8 Flash Lite TTS",
+	Flash: "Flash",
+	"Flash Lite": "Flash Lite",
 	"Gemini TTS Model": "Gemini TTS 模型",
 	"Gemini 3.8 TTS model for speech generation and read-aloud (Free tier: 10 req/day)":
 		"用于语音生成与朗读的 Gemini 3.8 TTS 模型（免费额度：10 次/天）",

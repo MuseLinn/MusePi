@@ -6711,12 +6711,12 @@ export const SETTINGS_SCHEMA = {
 			options: [
 				{
 					value: "gemini-3.8-flash-tts",
-					label: "Gemini 3.8 Flash TTS",
+					label: "Flash",
 					description: "Highest expressiveness, style directions & multi-speaker",
 				},
 				{
 					value: "gemini-3.8-flash-lite-tts",
-					label: "Gemini 3.8 Flash Lite TTS",
+					label: "Flash Lite",
 					description: "Lower latency, lighter quota footprint",
 				},
 			],

@@ -179,9 +179,19 @@ export class SpeechService implements DaemonService {
 		return { ok: true };
 	}
 
+	async #resolveGeminiStoredApiKey(): Promise<string | undefined> {
+		const registry = await this.host.ensureRegistry?.().catch(() => undefined);
+		if (!registry) return undefined;
+		for (const provider of ["gemini", "google"] as const) {
+			const key = await registry.getApiKeyForProvider(provider).catch(() => undefined);
+			if (key?.trim()) return key.trim();
+		}
+		return undefined;
+	}
+
 	async sttTranscribe(params: unknown): Promise<unknown> {
 		// TUI-parity speech-to-text: local sherpa-ONNX / transformers worker, or
-		// optional OpenAI-compatible cloud STT with automatic local fallback.
+		// optional OpenAI-compatible / Gemini cloud STT with automatic local fallback.
 		const p = (params ?? {}) as { audio: number[]; modelKey?: string; language?: string };
 		if (!Array.isArray(p.audio) || p.audio.length === 0) throw new Error("audio required (16kHz mono floats)");
 		const { sttClient } = await import("../../stt/asr-client");
@@ -190,19 +200,29 @@ export class SpeechService implements DaemonService {
 		const samples = Float32Array.from(p.audio);
 
 		if (appSettings.get("stt.provider") === "cloud") {
-			const { buildCloudSttPrompt, buildCloudSttVocabulary, transcribeCloudAudio } = await import(
-				"../../stt/cloud-stt"
-			);
+			const {
+				buildCloudSttPrompt,
+				buildCloudSttVocabulary,
+				detectCloudSttEnvKey,
+				isGeminiSttTarget,
+				transcribeCloudAudio,
+			} = await import("../../stt/cloud-stt");
 			const { normalizeSpeechLevel, trimSilence } = await import("../../stt/silence-trim");
 			const cleaned = normalizeSpeechLevel(trimSilence(samples));
 			const fallbackLocal = appSettings.get("stt.cloudFallbackLocal") !== false;
 			const cloudPrompt = appSettings.get("stt.cloudPrompt") as string | undefined;
 			const wordReplacements = appSettings.get("stt.wordReplacements") as string | undefined;
+			const baseUrl = appSettings.get("stt.cloudBaseUrl") as string | undefined;
+			const model = appSettings.get("stt.cloudModel") as string | undefined;
+			let apiKey = (appSettings.get("stt.cloudApiKey") as string | undefined)?.trim() || undefined;
+			if (!apiKey && !detectCloudSttEnvKey(baseUrl, model) && isGeminiSttTarget(baseUrl, model)) {
+				apiKey = await this.#resolveGeminiStoredApiKey();
+			}
 			try {
 				const text = await transcribeCloudAudio(cleaned, {
-					baseUrl: appSettings.get("stt.cloudBaseUrl") as string | undefined,
-					apiKey: appSettings.get("stt.cloudApiKey") as string | undefined,
-					model: appSettings.get("stt.cloudModel") as string | undefined,
+					baseUrl,
+					apiKey,
+					model,
 					language: p.language,
 					prompt: buildCloudSttPrompt(cloudPrompt, wordReplacements),
 					customVocabulary: buildCloudSttVocabulary(cloudPrompt, wordReplacements),
@@ -229,25 +249,38 @@ export class SpeechService implements DaemonService {
 
 	async sttCloudStatus(params: unknown): Promise<unknown> {
 		const p = (params ?? {}) as { baseUrl?: string; model?: string };
-		const { detectCloudSttEnvKey, resolveCloudSttEndpoint } = await import("../../stt/cloud-stt");
+		const { detectCloudSttEnvKey, isGeminiSttTarget, resolveCloudSttEndpoint } = await import("../../stt/cloud-stt");
 		const { settings: appSettings } = await import("../../config/settings");
 		const baseUrl = p.baseUrl ?? (appSettings.get("stt.cloudBaseUrl") as string | undefined);
 		const model = p.model ?? (appSettings.get("stt.cloudModel") as string | undefined);
 		const endpoint = resolveCloudSttEndpoint(baseUrl, model);
+		let envKeySource: string | null = detectCloudSttEnvKey(baseUrl, model);
+		if (!envKeySource && isGeminiSttTarget(baseUrl, model)) {
+			const registry = await this.host.ensureRegistry?.().catch(() => undefined);
+			if (registry?.authStorage.hasAuth("gemini") || registry?.authStorage.hasAuth("google")) {
+				envKeySource = "Providers (Gemini)";
+			}
+		}
 		return {
 			endpoint,
-			envKeySource: detectCloudSttEnvKey(baseUrl, model),
+			envKeySource,
 		};
 	}
 
 	async sttCloudTest(params: unknown): Promise<unknown> {
 		const p = (params ?? {}) as { baseUrl?: string; apiKey?: string; model?: string };
-		const { testCloudSttConnection } = await import("../../stt/cloud-stt");
+		const { detectCloudSttEnvKey, isGeminiSttTarget, testCloudSttConnection } = await import("../../stt/cloud-stt");
 		const { settings: appSettings } = await import("../../config/settings");
+		const baseUrl = p.baseUrl !== undefined ? p.baseUrl : (appSettings.get("stt.cloudBaseUrl") as string | undefined);
+		const model = p.model !== undefined ? p.model : (appSettings.get("stt.cloudModel") as string | undefined);
+		let apiKey = p.apiKey !== undefined ? p.apiKey : (appSettings.get("stt.cloudApiKey") as string | undefined);
+		if (!apiKey?.trim() && !detectCloudSttEnvKey(baseUrl, model) && isGeminiSttTarget(baseUrl, model)) {
+			apiKey = await this.#resolveGeminiStoredApiKey();
+		}
 		return await testCloudSttConnection({
-			baseUrl: p.baseUrl !== undefined ? p.baseUrl : (appSettings.get("stt.cloudBaseUrl") as string | undefined),
-			apiKey: p.apiKey !== undefined ? p.apiKey : (appSettings.get("stt.cloudApiKey") as string | undefined),
-			model: p.model !== undefined ? p.model : (appSettings.get("stt.cloudModel") as string | undefined),
+			baseUrl,
+			apiKey,
+			model,
 		});
 	}
 
