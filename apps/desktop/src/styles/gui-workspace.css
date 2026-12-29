@@ -2259,7 +2259,12 @@
 	flex-direction: column;
 	gap: 4px;
 	min-width: 0;
-	max-width: 340px;
+	max-width: 360px;
+}
+.gui-plugin-config-control--path {
+	flex: 0 1 360px;
+	width: 360px;
+	max-width: 100%;
 }
 .gui-plugin-config-path-controls {
 	display: flex;
@@ -2302,6 +2307,9 @@
 .gui-secret-input {
 	width: 100%;
 	max-width: none;
+}
+.gui-secret-input,
+.gui-path-input--has-clear {
 	padding-right: 26px;
 }
 .gui-path-input-clear,

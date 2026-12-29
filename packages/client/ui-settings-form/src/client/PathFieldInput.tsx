@@ -103,15 +103,16 @@ export function PathFieldInput({
 	};
 
 	const feedbackId = id ? `${id}-probe-feedback` : undefined;
+	const showClear = value.length > 0 && !disabled;
 	return (
-		<div className="gui-plugin-config-control">
+		<div className="gui-plugin-config-control gui-plugin-config-control--path">
 			<div className="gui-plugin-config-path-controls">
 				<div className="gui-path-input-wrap">
 					<input
 						id={id}
 						name={name}
 						type="text"
-						className="gui-plugin-config-input gui-path-input"
+						className={`gui-plugin-config-input gui-path-input${showClear ? " gui-path-input--has-clear" : ""}`}
 						value={value}
 						placeholder={placeholder}
 						aria-label={ariaLabel ?? name}
@@ -133,7 +134,7 @@ export function PathFieldInput({
 							}
 						}}
 					/>
-					{value.length > 0 && !disabled && (
+					{showClear && (
 						<button
 							type="button"
 							className="gui-path-input-clear"
