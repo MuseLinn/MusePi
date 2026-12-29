@@ -287,6 +287,7 @@ import { ConnectDialog } from "@musepi/client-ui-connection/src/client/ConnectDi
 import { ConnectionGate } from "@musepi/client-ui-connection/src/client/ConnectionGate";
 import { InstanceButton } from "@musepi/client-ui-connection/src/client/InstanceButton";
 import { InstanceManagerDialog } from "@musepi/client-ui-connection/src/client/InstanceManagerDialog";
+import { PairConfirmDialog } from "@musepi/client-ui-connection/src/client/PairConfirmDialog";
 
 const RemoteAccessDialog = lazy(() =>
 	import("@musepi/client-ui-connection/src/client/RemoteAccessDialog").then(m => ({
@@ -13347,6 +13348,7 @@ function AppInner(): ReactNode {
 					onDisconnect={disconnect}
 					onOpenDisclaimer={viewRemoteDisclaimer}
 				/>
+				<PairConfirmDialog rpc={rpc} />
 				<RemoteAccessDisclaimerDialog
 					open={remoteDisclaimerOpen}
 					consented={remoteAccessConsented}

@@ -623,3 +623,358 @@
 		padding-left: 12px;
 	}
 }
+
+/* ── Push-to-approve LAN pairing confirmation dialog (compound selector wins
+ *  over `.gui-dialog` in `gui-composer.css`, which loads later). ────────── */
+.gui-dialog.gui-pair-confirm-dialog {
+	width: min(410px, calc(100vw - 32px));
+	max-width: 410px;
+	height: auto;
+	padding: 22px 24px 20px;
+	border-radius: var(--radius-2xl);
+}
+
+.gui-pair-confirm {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.gui-pair-confirm-head {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	gap: 10px;
+}
+
+.gui-pair-confirm-bridge {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	padding: 10px 14px;
+	border-radius: var(--radius-full);
+	background:
+		radial-gradient(
+			120% 140% at 50% 0%,
+			color-mix(in oklab, var(--color-accent) 18%, transparent) 0%,
+			color-mix(in oklab, var(--color-surface-raised) 82%, transparent) 100%
+		);
+	border: 1px solid color-mix(in oklab, var(--color-accent) 28%, var(--border));
+	box-shadow: inset 0 1px 0 color-mix(in oklab, var(--color-text) 12%, transparent);
+}
+
+.gui-pair-confirm-node {
+	display: grid;
+	place-items: center;
+	width: 34px;
+	height: 34px;
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-accent) 15%, var(--color-surface));
+	color: var(--color-accent);
+}
+
+.gui-pair-confirm-node svg {
+	width: 18px;
+	height: 18px;
+	flex: none;
+}
+
+.gui-pair-confirm-node--host {
+	background: color-mix(in oklab, var(--color-success) 15%, var(--color-surface));
+	color: var(--color-success);
+}
+
+.gui-pair-confirm-dots {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+
+.gui-pair-confirm-dot {
+	width: 5px;
+	height: 5px;
+	border-radius: var(--radius-full);
+	background: var(--color-accent);
+	opacity: 0.3;
+	animation: gui-pair-dot-pulse 1350ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.gui-pair-confirm-dot:nth-child(2) {
+	animation-delay: 220ms;
+}
+
+.gui-pair-confirm-dot:nth-child(3) {
+	animation-delay: 440ms;
+}
+
+@keyframes gui-pair-dot-pulse {
+	0%,
+	100% {
+		opacity: 0.25;
+		transform: scale(0.82);
+	}
+	45% {
+		opacity: 1;
+		transform: scale(1.22);
+	}
+}
+
+.gui-pair-confirm-title-wrap {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.gui-pair-confirm-title {
+	margin: 0;
+	font-size: 17px;
+	font-weight: 650;
+	line-height: 1.25;
+	color: var(--color-text);
+}
+
+.gui-pair-confirm-subtitle {
+	margin: 0;
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.45;
+	color: var(--color-text-muted);
+}
+
+.gui-pair-confirm-queue {
+	display: inline-flex;
+	align-items: center;
+	padding: 2px 9px;
+	border-radius: var(--radius-full);
+	border: 1px solid var(--border);
+	background: color-mix(in oklab, var(--color-surface-sunken) 78%, transparent);
+	color: var(--color-text-muted);
+	font-size: 11px;
+	font-weight: 500;
+}
+
+.gui-pair-confirm-device {
+	display: flex;
+	align-items: center;
+	gap: 11px;
+	padding: 11px 13px;
+	border-radius: var(--radius-xl);
+	border: 1px solid var(--border);
+	background: color-mix(in oklab, var(--color-surface-raised) 68%, transparent);
+}
+
+.gui-pair-confirm-device-ico {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 36px;
+	height: 36px;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-accent) 12%, var(--color-surface));
+	color: var(--color-accent);
+}
+
+.gui-pair-confirm-device-ico svg {
+	width: 18px;
+	height: 18px;
+	flex: none;
+}
+
+.gui-pair-confirm-device-meta {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+	flex: 1 1 auto;
+}
+
+.gui-pair-confirm-device-name-row {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 0;
+}
+
+.gui-pair-confirm-device-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	color: var(--color-text);
+}
+
+.gui-pair-confirm-platform {
+	flex: none;
+	padding: 1px 7px;
+	border-radius: var(--radius-full);
+	border: 1px solid color-mix(in oklab, var(--color-accent) 26%, var(--border));
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+	color: var(--color-accent);
+	font-size: 10.5px;
+	font-weight: 600;
+}
+
+.gui-pair-confirm-ip {
+	font-family: var(--font-mono);
+	font-size: 11.5px;
+	color: var(--color-text-muted);
+}
+
+.gui-pair-confirm-code-card {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	padding: 14px 16px 12px;
+	border-radius: var(--radius-xl);
+	border: 1px solid color-mix(in oklab, var(--color-accent) 30%, var(--border));
+	background:
+		linear-gradient(
+			180deg,
+			color-mix(in oklab, var(--color-accent) 9%, transparent) 0%,
+			color-mix(in oklab, var(--color-surface-sunken) 65%, transparent) 100%
+		);
+}
+
+.gui-pair-confirm-code-label {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	white-space: nowrap;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--color-text-muted);
+}
+
+.gui-pair-confirm-code-label svg {
+	width: 14px;
+	height: 14px;
+	flex: none;
+}
+
+.gui-pair-confirm-code {
+	font-family: var(--font-mono);
+	font-size: 30px;
+	font-weight: 700;
+	letter-spacing: 0.16em;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.15;
+	color: var(--color-text);
+}
+
+.gui-pair-confirm-code-hint {
+	margin: 0;
+	font-size: 11.5px;
+	line-height: 1.4;
+	text-align: center;
+	color: var(--color-text-faint);
+}
+
+.gui-pair-confirm-timer {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.gui-pair-confirm-track {
+	flex: 1 1 auto;
+	height: 4px;
+	overflow: hidden;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 10%, transparent);
+}
+
+.gui-pair-confirm-fill {
+	width: 100%;
+	height: 100%;
+	transform-origin: left center;
+	border-radius: var(--radius-full);
+	background: var(--color-accent);
+	transition: transform 950ms linear, background-color 200ms ease;
+}
+
+.gui-pair-confirm-fill.is-urgent {
+	background: var(--color-warning);
+}
+
+.gui-pair-confirm-countdown {
+	flex: none;
+	font-size: 11.5px;
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text-muted);
+}
+
+.gui-pair-confirm-error {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	margin: 0;
+	padding: 8px 10px;
+	border-radius: var(--radius-lg);
+	border: 1px solid color-mix(in oklab, var(--color-danger) 30%, transparent);
+	background: color-mix(in oklab, var(--color-danger) 10%, transparent);
+	color: var(--color-danger);
+	font-size: 12px;
+	line-height: 1.4;
+}
+
+.gui-pair-confirm-error svg {
+	width: 14px;
+	height: 14px;
+	flex: none;
+}
+
+.gui-pair-confirm-actions {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 10px;
+}
+
+.gui-pair-confirm-actions .gui-pbtn {
+	height: 38px;
+	border-radius: var(--radius-full);
+}
+
+.gui-pair-confirm-actions .gui-pbtn__icon svg {
+	width: 14px;
+	height: 14px;
+	display: block;
+}
+
+.gui-pair-confirm-spin {
+	animation: gui-pair-spin 900ms linear infinite;
+}
+
+@keyframes gui-pair-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-pair-confirm-dot {
+		animation: none;
+		opacity: 0.7;
+	}
+	.gui-pair-confirm-spin {
+		animation: none;
+	}
+	.gui-pair-confirm-fill {
+		transition: none;
+	}
+}
+
+:root.gui-motion-off .gui-pair-confirm-dot {
+	animation: none;
+	opacity: 0.7;
+}
+
+:root.gui-motion-off .gui-pair-confirm-spin {
+	animation: none;
+}
+
+:root.gui-motion-off .gui-pair-confirm-fill {
+	transition: none;
+}

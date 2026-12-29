@@ -5,4 +5,5 @@ export * from "./ConnectionManager";
 export * from "./ImChannelsManager";
 export * from "./InstanceButton";
 export * from "./InstanceManagerDialog";
+export * from "./PairConfirmDialog";
 export * from "./RemoteAccessDialog";
