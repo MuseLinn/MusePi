@@ -368,10 +368,21 @@ export interface ParseSessionResult {
 	toolResults: ToolResultLink[];
 	newOffset: number;
 }
+async function readSessionBytes(sessionPath: string): Promise<Uint8Array> {
+	const plainPath = sessionPath.endsWith(".zst") ? sessionPath.slice(0, -4) : sessionPath;
+	try {
+		return await Bun.file(plainPath).bytes();
+	} catch (err) {
+		if (!isEnoent(err)) throw err;
+		const compressed = await Bun.file(`${plainPath}.zst`).bytes();
+		return await Bun.zstdDecompress(compressed);
+	}
+}
+
 export async function parseSessionFile(sessionPath: string, fromOffset = 0): Promise<ParseSessionResult> {
 	let bytes: Uint8Array;
 	try {
-		bytes = await Bun.file(sessionPath).bytes();
+		bytes = await readSessionBytes(sessionPath);
 	} catch (err) {
 		if (isEnoent(err))
 			return { stats: [], userStats: [], userLinks: [], toolCalls: [], toolResults: [], newOffset: fromOffset };
@@ -459,7 +470,16 @@ export async function listSessionFolders(): Promise<string[]> {
 export async function listSessionFiles(folderPath: string): Promise<string[]> {
 	try {
 		const entries = await fs.readdir(folderPath, { recursive: true, withFileTypes: true });
-		return entries.filter(e => e.isFile() && e.name.endsWith(".jsonl")).map(e => path.join(e.parentPath, e.name));
+		const seen = new Set<string>();
+		for (const e of entries) {
+			if (!e.isFile()) continue;
+			if (e.name.endsWith(".jsonl")) {
+				seen.add(path.join(e.parentPath, e.name));
+			} else if (e.name.endsWith(".jsonl.zst")) {
+				seen.add(path.join(e.parentPath, e.name.slice(0, -4)));
+			}
+		}
+		return [...seen];
 	} catch {
 		return [];
 	}
@@ -484,15 +504,28 @@ export async function listAllSessionFiles(): Promise<string[]> {
  * Find a specific entry in a session file.
  */
 export async function getSessionEntry(sessionPath: string, entryId: string): Promise<SessionEntry | null> {
+	const plainPath = sessionPath.endsWith(".zst") ? sessionPath.slice(0, -4) : sessionPath;
 	try {
-		for await (const line of readLines(Bun.file(sessionPath).stream())) {
+		for await (const line of readLines(Bun.file(plainPath).stream())) {
 			const entry = parseJsonLine(line, 0, line.length);
 			if (entry && "id" in entry && entry.id === entryId) {
 				return entry;
 			}
 		}
 	} catch (err) {
-		if (isEnoent(err)) return null;
+		if (isEnoent(err)) {
+			try {
+				const bytes = await Bun.zstdDecompress(await Bun.file(`${plainPath}.zst`).bytes());
+				let found: SessionEntry | null = null;
+				visitSessionEntriesLenient(bytes, entry => {
+					if (!found && "id" in entry && entry.id === entryId) found = entry;
+				});
+				return found;
+			} catch (compressedErr) {
+				if (isEnoent(compressedErr)) return null;
+				throw compressedErr;
+			}
+		}
 		throw err;
 	}
 	return null;

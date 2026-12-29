@@ -272,6 +272,7 @@ import type {
 	SessionStats,
 	UsageFallbackConfirmer,
 } from "./agent-session-types";
+import { copyArtifactsDirPreferHardlink } from "./artifacts";
 import {
 	ASYNC_INLINE_RESULT_MAX_CHARS,
 	ASYNC_PREVIEW_MAX_CHARS,
@@ -8731,7 +8732,7 @@ export class AgentSession {
 			try {
 				const oldDirStat = await fs.promises.stat(oldArtifactDir);
 				if (oldDirStat.isDirectory()) {
-					await fs.promises.cp(oldArtifactDir, newArtifactDir, { recursive: true });
+					await copyArtifactsDirPreferHardlink(oldArtifactDir, newArtifactDir);
 				}
 			} catch (err) {
 				if (!isEnoent(err)) {

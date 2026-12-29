@@ -1,6 +1,8 @@
+import * as fsp from "node:fs/promises";
 import type { AgentMessage } from "@musepi/pi-agent-core";
 import { getBlobsDir, isEnoent, parseJsonlLenient } from "@musepi/pi-utils";
 import { BlobStore, isBlobRef, resolveImageData, resolveImageDataUrl } from "./blob-store";
+import { resolveExistingPhysicalPathSync } from "./session-compression";
 import { buildSessionContext } from "./session-context";
 import type { FileEntry, RawFileEntry, SessionEntry, SessionHeader } from "./session-entries";
 import { migrateToCurrentVersion } from "./session-migrations";
@@ -182,7 +184,21 @@ export async function visitEntriesFromFileStream(
 	};
 
 	try {
-		for await (const chunk of Bun.file(filePath).stream()) {
+		const physical = resolveExistingPhysicalPathSync(filePath);
+		const streamChunks = async function* (): AsyncGenerator<Uint8Array> {
+			if (physical?.compressed) {
+				const raw = await Bun.zstdDecompress(await fsp.readFile(physical.path));
+				const sliceSize = 256 * 1024;
+				for (let offset = 0; offset < raw.byteLength; offset += sliceSize) {
+					yield raw.subarray(offset, Math.min(raw.byteLength, offset + sliceSize));
+				}
+				return;
+			}
+			for await (const chunk of Bun.file(physical?.path ?? filePath).stream()) {
+				yield chunk;
+			}
+		};
+		for await (const chunk of streamChunks()) {
 			if (stopped) break;
 			bytesSinceYield += chunk.byteLength;
 			buffer = buffer.length === 0 ? chunk : Buffer.concat([buffer, chunk]);

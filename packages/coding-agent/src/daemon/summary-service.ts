@@ -3,6 +3,7 @@ import * as path from "node:path";
 import { getSessionsDir, logger } from "@musepi/pi-utils";
 import type { SessionSummary } from "@musepi/pi-wire";
 import { deleteSummarySidecar, readSummarySidecar, writeSummarySidecar } from "../daemon/summary-sidecar";
+import { plainPathOf, resolveExistingPhysicalPath } from "../session/session-compression";
 import type { SessionEntry } from "../session/session-entries";
 import {
 	DEFAULT_MIN_USER_TURNS,
@@ -135,8 +136,10 @@ export async function forgetSummary(deps: SummaryDeps, sessionId: string): Promi
 export async function transcriptPathForSession(sessionId: string): Promise<string> {
 	const root = getSessionsDir();
 	try {
-		for (const rel of new Bun.Glob(`*/*${sessionId}*.jsonl`).scanSync(root)) {
-			return path.join(root, rel);
+		for (const pattern of [`*/*${sessionId}*.jsonl`, `*/*${sessionId}*.jsonl.zst`]) {
+			for (const rel of new Bun.Glob(pattern).scanSync(root)) {
+				return plainPathOf(path.join(root, rel));
+			}
 		}
 	} catch {
 		// 扫描失败按"没有转录"处理：摘要是缓存，不是事实来源。
@@ -149,7 +152,8 @@ export async function transcriptPathForSession(sessionId: string): Promise<strin
  *  大小几乎消除了误判"没变"。 */
 export async function transcriptSignature(transcriptPath: string): Promise<SummarySignature> {
 	try {
-		const stat = await fs.promises.stat(transcriptPath);
+		const physical = (await resolveExistingPhysicalPath(transcriptPath))?.path ?? transcriptPath;
+		const stat = await fs.promises.stat(physical);
 		return { mtimeMs: stat.mtimeMs, generation: stat.size };
 	} catch {
 		return { mtimeMs: null, generation: 0 };

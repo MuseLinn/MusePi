@@ -18,6 +18,7 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { isEnoent } from "@musepi/pi-utils";
+import { readMaybeCompressedText } from "../session/session-compression";
 import { applyQuery, pathToQuery } from "./json-query";
 import { artifactsDirsFromRegistry } from "./registry-helpers";
 import type { InternalResource, InternalUrl, ProtocolHandler, UrlCompletion } from "./types";
@@ -80,7 +81,7 @@ export class AgentProtocolHandler implements ProtocolHandler {
 			throw new Error(`Not found: ${target}\nAvailable: ${availableStr}`);
 		}
 
-		const rawContent = await Bun.file(scan.foundPath).text();
+		const rawContent = await readMaybeCompressedText(scan.foundPath);
 		const notes: string[] = [];
 		let content = rawContent;
 		let contentType: InternalResource["contentType"] = "text/markdown";
@@ -147,9 +148,13 @@ export class AgentProtocolHandler implements ProtocolHandler {
 			}
 			anyDirExists = true;
 			for (const f of files) {
-				if (!f.endsWith(".md")) continue;
-				const id = f.slice(0, -3);
-				if (!byId.has(id)) byId.set(id, path.join(dir, f));
+				if (f.endsWith(".md")) {
+					const id = f.slice(0, -3);
+					byId.set(id, path.join(dir, f));
+				} else if (f.endsWith(".md.zst")) {
+					const id = f.slice(0, -7);
+					if (!byId.has(id)) byId.set(id, path.join(dir, f));
+				}
 			}
 		}
 		for (const id of candidateIds) {
@@ -173,6 +178,7 @@ export class AgentProtocolHandler implements ProtocolHandler {
 			}
 			for (const f of files) {
 				if (f.endsWith(".md")) ids.add(f.slice(0, -3));
+				else if (f.endsWith(".md.zst")) ids.add(f.slice(0, -7));
 			}
 		}
 		return [...ids].sort().map(value => ({ value }));

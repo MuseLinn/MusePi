@@ -228,6 +228,7 @@ import type { AuthStorage } from "../session/auth-storage";
 import type { SessionMemoryMode } from "../session/memory-mode";
 import { PREWALK_STATE_CUSTOM_TYPE } from "../session/messages";
 import { restorePrewalkFromJournal, toPersistedPrewalkState } from "../session/prewalk";
+import { plainPathOf, resolveExistingPhysicalPathSync } from "../session/session-compression";
 import { sessionHeaderPreset } from "../session/session-entries";
 import type { SessionInfo, SessionStatus } from "../session/session-listing";
 import { subagentParentIdOf } from "../session/session-listing";
@@ -5478,7 +5479,13 @@ export class DaemonSessionHost {
 		const sessionDir = peekDefaultSessionDir(workspace, path.join(agentDir, "sessions"));
 		let entries: string[];
 		try {
-			entries = fs.readdirSync(sessionDir).filter(name => name.endsWith(".jsonl"));
+			const seen = new Set<string>();
+			for (const name of fs.readdirSync(sessionDir)) {
+				if (name.endsWith(".jsonl") || name.endsWith(".jsonl.zst")) {
+					seen.add(plainPathOf(name));
+				}
+			}
+			entries = [...seen];
 		} catch {
 			return null;
 		}
@@ -5486,7 +5493,8 @@ export class DaemonSessionHost {
 		const idOf = (name: string): string => path.basename(name, ".jsonl").split("_").slice(1).join("_");
 		const candidates = entries
 			.map(name => {
-				const full = path.join(sessionDir, name);
+				const full =
+					resolveExistingPhysicalPathSync(path.join(sessionDir, name))?.path ?? path.join(sessionDir, name);
 				let mtimeMs = 0;
 				try {
 					mtimeMs = fs.statSync(full).mtimeMs;

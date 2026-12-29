@@ -10,6 +10,7 @@
  */
 
 import * as fs from "node:fs";
+import { readMaybeCompressedText, resolveExistingPhysicalPathSync } from "./session-compression";
 
 /** First read window covers normal `session_init` headers without dragging up
  *  to 1 MB per file during cold listing; oversized prompts fall back once. */
@@ -69,6 +70,7 @@ function scanInitLine(text: string, reachedEof: boolean): { found: boolean; name
 
 /** Agent definition name for one subagent transcript, or null. */
 export async function readSubagentAgentName(file: string): Promise<string | null> {
+	const physical = resolveExistingPhysicalPathSync(file);
 	const cached = names.get(file);
 	if (cached) {
 		if (cached.name !== null) {
@@ -76,12 +78,25 @@ export async function readSubagentAgentName(file: string): Promise<string | null
 			names.set(file, cached);
 			return cached.name;
 		}
-		const stat = await fs.promises.stat(file).catch(() => null);
+		const stat = physical ? await fs.promises.stat(physical.path).catch(() => null) : null;
 		if (!stat || stat.size === cached.size) return null;
 	}
 	let name: string | null = null;
 	let size = 0;
-	const handle = await fs.promises.open(file, "r").catch(() => null);
+	if (physical?.compressed) {
+		try {
+			const stat = await fs.promises.stat(physical.path);
+			size = stat.size;
+			const text = await readMaybeCompressedText(physical.path);
+			const scanned = scanInitLine(text.slice(0, MAX_BYTES), text.length <= MAX_BYTES);
+			if (scanned.found) name = scanned.name;
+		} catch {
+			// Unreadable transcript: no name is better than a wrong one.
+		}
+		setCachedName(file, { name, size });
+		return name;
+	}
+	const handle = await fs.promises.open(physical?.path ?? file, "r").catch(() => null);
 	if (handle) {
 		try {
 			const stat = await handle.stat();

@@ -15,6 +15,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { plainPathOf, readMaybeCompressedText, resolveExistingPhysicalPathSync } from "../session/session-compression";
 
 /** Directory listing cache: transcript fetches poll, the registry usually
  *  misses, and the directory changes only when a child starts. */
@@ -67,6 +68,7 @@ function isSafeAgentId(agentId: string): boolean {
 async function readTranscriptFiles(dir: string): Promise<readonly string[]> {
 	const cached = listings.get(dir);
 	if (cached && Date.now() - cached.at < LISTING_TTL_MS) return cached.files;
+	const seen = new Set<string>();
 	const files: string[] = [];
 	const walk = async (current: string, depth: number): Promise<void> => {
 		let entries: fs.Dirent[];
@@ -79,7 +81,13 @@ async function readTranscriptFiles(dir: string): Promise<readonly string[]> {
 			if (files.length >= MAX_LISTED_FILES) return;
 			const full = path.join(current, entry.name);
 			if (entry.isFile()) {
-				if (entry.name.endsWith(".jsonl") && !entry.name.includes(".bak")) files.push(full);
+				if ((entry.name.endsWith(".jsonl") || entry.name.endsWith(".jsonl.zst")) && !entry.name.includes(".bak")) {
+					const canonical = plainPathOf(full);
+					if (!seen.has(canonical)) {
+						seen.add(canonical);
+						files.push(canonical);
+					}
+				}
 				continue;
 			}
 			// `local/` holds tool artifacts; transcript generations are the only
@@ -96,16 +104,39 @@ async function readTranscriptFiles(dir: string): Promise<readonly string[]> {
 /** Child session id from a transcript's `session` header. Cheap (first window),
  *  stat-memoized, and null when the prefix is unreadable. */
 export async function readTranscriptSessionId(file: string): Promise<string | null> {
+	const physical = resolveExistingPhysicalPathSync(file);
+	if (!physical) return null;
 	let stat: fs.Stats;
 	try {
-		stat = await fs.promises.stat(file);
+		stat = await fs.promises.stat(physical.path);
 	} catch {
 		return null;
 	}
 	const cached = sessionIds.get(file);
 	if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) return cached.id;
 	let id: string | null = null;
-	const handle = await fs.promises.open(file, "r").catch(() => null);
+	if (physical.compressed) {
+		try {
+			const text = await readMaybeCompressedText(physical.path);
+			for (const line of text.slice(0, 64 * 1024).split("\n")) {
+				if (!line.startsWith("{")) continue;
+				try {
+					const record = JSON.parse(line) as { type?: unknown; id?: unknown };
+					if (record.type === "session" && typeof record.id === "string") {
+						id = record.id;
+						break;
+					}
+				} catch {
+					// A split or malformed line is not the header; keep looking.
+				}
+			}
+		} catch {
+			// Unreadable compressed transcript.
+		}
+		sessionIds.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, id });
+		return id;
+	}
+	const handle = await fs.promises.open(physical.path, "r").catch(() => null);
 	if (handle) {
 		try {
 			const buffer = Buffer.allocUnsafe(64 * 1024);
@@ -143,7 +174,7 @@ export async function resolveSubagentTranscript(
 	const dir = sessionProductDir(parentSessionFile);
 	if (!dir || !isSafeAgentId(transcriptId)) return null;
 	const direct = path.join(dir, `${transcriptId}.jsonl`);
-	if (await Bun.file(direct).exists()) return direct;
+	if (resolveExistingPhysicalPathSync(direct) !== null) return direct;
 	const files = await readTranscriptFiles(dir);
 	const byName = files.find(file => path.basename(file, ".jsonl") === transcriptId);
 	if (byName) return byName;

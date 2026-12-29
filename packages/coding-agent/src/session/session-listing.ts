@@ -4,6 +4,7 @@ import type { Message } from "@musepi/pi-ai";
 import { getAgentDir as getDefaultAgentDir, logger, parseJsonlLenient, toError } from "@musepi/pi-utils";
 import { LRUCache } from "@musepi/pi-utils/lru";
 import type { SessionKind, SessionOwner } from "@musepi/pi-wire";
+import { plainPathOf } from "./session-compression";
 import { computeDefaultSessionDir } from "./session-paths";
 import { FileSessionStorage, type SessionStorage, type SessionStorageStat } from "./session-storage";
 import { parseTitleSlotFromContent } from "./session-title-slot";
@@ -669,13 +670,21 @@ export function listSessionsReadOnly(sessionDir: string, storage: SessionStorage
 	return scanSessionDirReadOnly(sessionDir, storage, true);
 }
 
+async function scanSessionGlobs(sessionsRoot: string, patterns: readonly string[]): Promise<string[]> {
+	const seen = new Set<string>();
+	for (const pattern of patterns) {
+		for await (const name of new Bun.Glob(pattern).scan(sessionsRoot)) {
+			seen.add(plainPathOf(path.join(sessionsRoot, name)));
+		}
+	}
+	return [...seen];
+}
+
 /** List all sessions across all project directories (newest first). */
 export async function listAllSessions(storage: SessionStorage = new FileSessionStorage()): Promise<SessionInfo[]> {
 	const sessionsRoot = path.join(getDefaultAgentDir(), "sessions");
 	try {
-		const files = await Array.fromAsync(new Bun.Glob("*/*.jsonl").scan(sessionsRoot), name =>
-			path.join(sessionsRoot, name),
-		);
+		const files = await scanSessionGlobs(sessionsRoot, ["*/*.jsonl", "*/*.jsonl.zst"]);
 		return await collectSessionsFromFiles(files, storage, true);
 	} catch {
 		return [];
@@ -704,9 +713,7 @@ export function subagentParentIdOf(transcriptPath: string): string | null {
 export async function listSubagentSessions(storage: SessionStorage = new FileSessionStorage()): Promise<SessionInfo[]> {
 	const sessionsRoot = path.join(getDefaultAgentDir(), "sessions");
 	try {
-		const files = await Array.fromAsync(new Bun.Glob("*/*/*.jsonl").scan(sessionsRoot), name =>
-			path.join(sessionsRoot, name),
-		);
+		const files = await scanSessionGlobs(sessionsRoot, ["*/*/*.jsonl", "*/*/*.jsonl.zst"]);
 		const sessions = await collectSessionsFromFiles(files, storage, true);
 		// Advisor transcripts (`__advisor[.<slug>].jsonl`) ride the same
 		// two-level glob as task subagents but are the advisor's internal
@@ -862,13 +869,13 @@ export async function resolveSessionPathById(
 		// Directory missing or unreadable — fall through to global scan.
 	}
 	const sessionsRoot = path.join(getDefaultAgentDir(), "sessions");
-	for (const pattern of ["*/*.jsonl", "*/*/*.jsonl"]) {
+	for (const pattern of ["*/*.jsonl", "*/*.jsonl.zst", "*/*/*.jsonl", "*/*/*.jsonl.zst"]) {
 		try {
 			for await (const name of new Bun.Glob(pattern).scan(sessionsRoot)) {
-				if (fileMatchesSessionId(name, normalizedId)) {
-					const fullPath = path.join(sessionsRoot, name);
-					rememberResolvedPath(normalizedId, fullPath);
-					return fullPath;
+				const canonical = plainPathOf(path.join(sessionsRoot, name));
+				if (fileMatchesSessionId(canonical, normalizedId)) {
+					rememberResolvedPath(normalizedId, canonical);
+					return canonical;
 				}
 			}
 		} catch {

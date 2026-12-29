@@ -1540,7 +1540,7 @@ export class SessionManager {
 
 				try {
 					if (sessionFileExisted && sessionPathChanged) {
-						await fs.promises.rename(oldSessionFile, newSessionFile);
+						await this.#storage.rename(oldSessionFile, newSessionFile);
 						sessionMoved = true;
 					}
 
@@ -1568,7 +1568,7 @@ export class SessionManager {
 
 					if (sessionMoved) {
 						try {
-							await fs.promises.rename(newSessionFile, oldSessionFile);
+							await this.#storage.rename(newSessionFile, oldSessionFile);
 						} catch (rollbackErr) {
 							throw new Error(
 								`Failed to move session file and rollback: ${rollbackErr instanceof Error ? rollbackErr.message : String(rollbackErr)}`,

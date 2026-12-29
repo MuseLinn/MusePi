@@ -8,6 +8,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { isEnoent } from "@musepi/pi-utils";
 import { AgentRegistry } from "../registry/agent-registry";
+import { plainPathOf } from "../session/session-compression";
 
 const extraArtifactsDirs = new Set<string>();
 
@@ -81,10 +82,12 @@ export async function sessionFilesFromDisk(): Promise<Map<string, string>> {
 			}
 			if (!entry.isFile()) continue;
 			const name = entry.name;
-			if (!name.endsWith(".jsonl")) continue;
+			if (!name.endsWith(".jsonl") && !name.endsWith(".jsonl.zst")) continue;
 			if (name.startsWith("__advisor")) continue;
-			const id = name.slice(0, -".jsonl".length);
-			if (!found.has(id)) found.set(id, path.join(dir, name));
+			const plainName = plainPathOf(name);
+			const id = plainName.slice(0, -".jsonl".length);
+			const fullPath = path.join(dir, plainName);
+			if (!found.has(id) || name.endsWith(".jsonl")) found.set(id, fullPath);
 		}
 	};
 	for (const dir of artifactsDirsFromRegistry()) await scan(dir, 0);

@@ -274,9 +274,18 @@ async function syncAllSessionsLocked(opts?: SyncOptions): Promise<{ processed: n
 		let fileStats: fs.Stats;
 		try {
 			fileStats = await fs.promises.stat(sessionFile);
-		} catch {
-			report(sessionFile);
-			return;
+		} catch (err) {
+			if ((err as NodeJS.ErrnoException)?.code === "ENOENT" && sessionFile.endsWith(".jsonl")) {
+				try {
+					fileStats = await fs.promises.stat(`${sessionFile}.zst`);
+				} catch {
+					report(sessionFile);
+					return;
+				}
+			} else {
+				report(sessionFile);
+				return;
+			}
 		}
 		const lastModified = fileStats.mtimeMs;
 		const stored = getFileOffset(sessionFile);

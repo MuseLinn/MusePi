@@ -76,8 +76,8 @@ export class ArtifactManager {
 		const files = await this.listFiles();
 		let maxId = -1;
 		for (const file of files) {
-			// Files are named: {id}.{toolType}.log
-			const match = file.match(/^(\d+)\..*\.log$/);
+			// Files are named: {id}.{toolType}.log (or .log.zst once cold-compressed)
+			const match = file.match(/^(\d+)\..*\.log(?:\.zst)?$/);
 			if (match) {
 				const id = parseInt(match[1], 10);
 				if (id > maxId) maxId = id;
@@ -148,7 +148,47 @@ export class ArtifactManager {
 	 */
 	async getPath(id: string): Promise<string | null> {
 		const files = await this.listFiles();
-		const match = files.find(f => f.startsWith(`${id}.`));
+		const plain = files.find(f => f.startsWith(`${id}.`) && !f.endsWith(".zst"));
+		const match = plain ?? files.find(f => f.startsWith(`${id}.`));
 		return match ? path.join(this.#dir, match) : null;
+	}
+}
+
+const IMMUTABLE_ARTIFACT_RE = /\.(?:log|md)(?:\.zst)?$/i;
+const HARDLINK_FALLBACK_CODES = new Set(["EXDEV", "EPERM", "ENOTSUP", "EMLINK", "EACCES", "EOPNOTSUPP"]);
+
+/** Copy a session's artifacts directory, hardlinking immutable `.log`/`.md`
+ *  (and their `.zst` variants) to avoid duplicating disk bytes on fork while
+ *  always copying nested transcripts (`.jsonl`/`.jsonl.zst`) and other files. */
+export async function copyArtifactsDirPreferHardlink(srcDir: string, dstDir: string): Promise<void> {
+	await fs.mkdir(dstDir, { recursive: true });
+	const entries = await fs.readdir(srcDir, { withFileTypes: true });
+	for (const entry of entries) {
+		const srcPath = path.join(srcDir, entry.name);
+		const dstPath = path.join(dstDir, entry.name);
+		if (entry.isSymbolicLink()) {
+			try {
+				const target = await fs.readlink(srcPath);
+				await fs.symlink(target, dstPath);
+			} catch {
+				// Skip broken or unsupported symlinks without failing fork.
+			}
+			continue;
+		}
+		if (entry.isDirectory()) {
+			await copyArtifactsDirPreferHardlink(srcPath, dstPath);
+			continue;
+		}
+		if (!entry.isFile()) continue;
+		if (IMMUTABLE_ARTIFACT_RE.test(entry.name)) {
+			try {
+				await fs.link(srcPath, dstPath);
+				continue;
+			} catch (err) {
+				const code = typeof err === "object" && err !== null && "code" in err ? String(err.code) : "";
+				if (!HARDLINK_FALLBACK_CODES.has(code)) throw err;
+			}
+		}
+		await fs.copyFile(srcPath, dstPath);
 	}
 }

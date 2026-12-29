@@ -20,6 +20,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { getSessionsDir, isEnoent } from "@musepi/pi-utils";
 import { ARTIFACT_SESSION_ID_RE } from "@musepi/pi-wire";
+import { isCompressedPath, materializePlainFile, plainPathOf } from "../session/session-compression";
 import { artifactsDirsFromRegistry } from "./registry-helpers";
 import type { InternalResource, InternalUrl, ProtocolHandler, ResolveContext, UrlCompletion } from "./types";
 
@@ -137,13 +138,18 @@ async function resolveSessionDirs(sessionId: string): Promise<string[]> {
 }
 
 function matchArtifactEntry(entries: Dirent[], dir: string, id: string, availableIds: Set<string>): string | undefined {
+	let compressedMatch: string | undefined;
 	for (const entry of entries) {
 		if (entry.isDirectory()) continue;
-		if (entry.name.startsWith(`${id}.`)) return path.join(dir, entry.name);
+		if (entry.name.startsWith(`${id}.`)) {
+			if (!isCompressedPath(entry.name)) return path.join(dir, entry.name);
+			compressedMatch ??= path.join(dir, entry.name);
+			continue;
+		}
 		const match = /^(\d+)\./.exec(entry.name);
 		if (match) availableIds.add(match[1]);
 	}
-	return undefined;
+	return compressedMatch;
 }
 
 /**
@@ -229,7 +235,8 @@ export async function resolveArtifactFile(url: InternalUrl, context?: ResolveCon
 			if (isEnoent(err)) continue;
 			throw err;
 		}
-		const match = files.find(f => f.startsWith(`${id}.`));
+		const match =
+			files.find(f => f.startsWith(`${id}.`) && !isCompressedPath(f)) ?? files.find(f => f.startsWith(`${id}.`));
 		if (match) {
 			foundPath = path.join(dir, match);
 			break;
@@ -263,16 +270,45 @@ export class ArtifactProtocolHandler implements ProtocolHandler {
 
 	async resolve(url: InternalUrl, context?: ResolveContext): Promise<InternalResource> {
 		const artifact = await resolveArtifactFile(url, context);
+		const compressed = isCompressedPath(artifact.path);
 
 		// Path-only callers (search/grep, bash URL expansion) never touch the
-		// artifact bytes. Return the resource shape so those flows keep working
-		// on artifacts of any size — only content materialization is gated.
+		// artifact bytes. Materialize cold `.zst` artifacts so callers get a
+		// readable plain file instead of raw compressed bytes.
 		if (context?.pathOnly) {
+			let sourcePath = artifact.path;
+			let size = artifact.size;
+			if (compressed) {
+				const plainPath = plainPathOf(artifact.path);
+				await materializePlainFile(plainPath);
+				sourcePath = plainPath;
+				size = (await Bun.file(plainPath).stat()).size;
+			}
 			return {
 				url: url.href,
 				content: "",
 				contentType: "text/plain",
-				size: artifact.size,
+				size,
+				sourcePath,
+			};
+		}
+
+		if (compressed) {
+			const decompressed = await Bun.zstdDecompress(await fs.readFile(artifact.path));
+			if (decompressed.byteLength > MAX_INLINE_ARTIFACT_BYTES) {
+				const plainPath = plainPathOf(artifact.path);
+				await materializePlainFile(plainPath);
+				const base = artifactSelectorBase(url);
+				throw new Error(
+					`Artifact ${artifact.id} is ${decompressed.byteLength} bytes; full internal resolution is blocked. Use read selectors such as ${base}:1-3000 or ${base}:raw:1-3000, and use the artifact file path for search/copy workflows: ${plainPath}`,
+				);
+			}
+			const content = new TextDecoder("utf-8").decode(decompressed);
+			return {
+				url: url.href,
+				content,
+				contentType: "text/plain",
+				size: decompressed.byteLength,
 				sourcePath: artifact.path,
 			};
 		}
