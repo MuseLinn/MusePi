@@ -5998,10 +5998,20 @@ export function ChatView({
 			event.preventDefault();
 			setSessionInfoFloatRequested(false);
 		};
+		const onFocusIn = (event: FocusEvent): void => {
+			const target = event.target instanceof Element ? event.target : null;
+			if (!target) return;
+			const card = document.querySelector(".gui-session-info--float");
+			if (card?.contains(target)) return;
+			if (target.closest(".gui-chat-info-toggle")) return;
+			setSessionInfoFloatRequested(false);
+		};
 		document.addEventListener("pointerdown", onPointerDown, true);
+		document.addEventListener("focusin", onFocusIn, true);
 		document.addEventListener("keydown", onKeyDown);
 		return () => {
 			document.removeEventListener("pointerdown", onPointerDown, true);
+			document.removeEventListener("focusin", onFocusIn, true);
 			document.removeEventListener("keydown", onKeyDown);
 		};
 	}, [sessionInfoFloatOpen]);
@@ -6258,7 +6268,11 @@ export function ChatView({
 					 * full-surface). The wrapper itself is IN FLOW — the terminal
 					 * dock after it genuinely pushes the scenes up instead of the
 					 * dock becoming the only in-flow child and landing on top. */}
-					<div ref={scenesRef} className="gui-scenes relative min-h-0 min-w-0 flex-1">
+					<div
+						ref={scenesRef}
+						className="gui-scenes relative min-h-0 min-w-0 flex-1"
+						data-session-info-dock={showChat && sessionInfoDockOpen ? "open" : undefined}
+					>
 						{showWelcome && (
 							<div
 								className={`gui-scene gui-scene-welcome relative min-h-0 flex-1 gui-scene--enter${welcomeLeaving ? " gui-scene--leaving" : ""}`}

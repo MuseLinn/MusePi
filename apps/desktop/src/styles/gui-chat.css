@@ -13157,48 +13157,84 @@ html.gui-vt-agent-island .gui-agent-info-head > .gui-agent-avatar.gui-bot-settin
 	max-width: calc(100% - 24px);
 }
 
-/* Dock seat: a real flex column between the chat column and the panel host,
- * carrying the same card gutter as the panel and the chat column so the three
- * workspace cards read as one row of equal inset. Content-sized: a stretched
- * column painted a mostly empty full-height card in dark mode, so the card is
- * only as tall as its sections (`flex-start`) with the row height as a cap,
- * and the base `overflow-y` scrolls whatever exceeds it. */
+/* Dock seat: positioned in the pane's right edge below the floating chat head
+ * so it never steals flex width from .gui-chat-column, header controls, or
+ * centered content. Content-sized with the row height below the head as a cap. */
 .gui-session-info--dock {
 	position: relative;
 	flex: 0 0 auto;
 	align-self: flex-start;
-	max-height: calc(100% - var(--gui-card-gutter) * 2);
+	max-height: calc(100% - var(--gui-card-gutter));
 	min-height: 0;
-	margin: var(--gui-card-gutter);
+	margin: 0 var(--gui-card-gutter) var(--gui-card-gutter);
 }
 
-/* Dock wrapper: a real flex item whose width IS the chat column's push/pull.
- * The card itself keeps its margin, width and scroll; the wrapper clips it and
- * folds 288px + gutters → 0 on the same spring as the right panel, so closing
- * the tile no longer hands the transcript 288px in a single frame. It folds on
- * the same spring when the open panel leaves the row too narrow for both; the
- * card stays mounted through its exit window and never changes seats. */
+/* Dock wrapper: out-of-flow overlay anchored inside .gui-scene-chat below the
+ * header row. On ultra-wide screens the card sits purely in the right blank
+ * margin (0px shift to chat, header, or composer). On medium widths, the
+ * transcript and composer smoothly reserve only the deficit via
+ * --gui-si-reserve below, so toggling or resizing never snaps or jitters. */
 .gui-session-info-seat {
+	position: absolute;
+	top: 44px;
+	right: 0;
+	bottom: 0;
+	z-index: 3;
 	display: flex;
-	flex: 0 0 auto;
+	justify-content: flex-end;
 	width: calc(288px + var(--gui-card-gutter) * 2);
-	/* The fold needs a clip, but a bare one would also cut the card's glass
-	 * shadow at the gutter. The margin lets the shadow out while the card
-	 * content stays inside the seat at rest (both boxes are equal then). */
-	overflow: clip;
-	overflow-clip-margin: 24px;
+	pointer-events: none;
+	opacity: 1;
+	transform: translateX(0);
 	transition:
-		width 220ms var(--spring),
-		opacity 160ms ease;
+		opacity 160ms ease,
+		transform 220ms var(--spring);
+}
+.gui-session-info-seat > .gui-session-info--dock {
+	pointer-events: auto;
 }
 .gui-session-info-seat--closed {
-	width: 0;
 	opacity: 0;
+	transform: translateX(10px);
 	pointer-events: none;
-	/* Folded states leave no trace: the card's gutters live inside the seat's
-	 * width, so zero width already drops them; a margin here would reopen a
-	 * gap against the panel the seat just yielded to. */
-	margin: 0;
+}
+.gui-session-info-seat--closed > .gui-session-info--dock {
+	pointer-events: none;
+}
+
+/* Continuous right-space reservation when the overview card is open on wide
+ * and medium rows. Centered mode reserves 0px whenever the natural right blank
+ * margin already holds the 304px card footprint (W >= 820 + 2 * 304 = 1428px),
+ * and smoothly grows from 0px to 304px as W narrows to 1124px — keeping the
+ * transcript and composer locked on the same center line with zero jump. */
+.gui-scenes[data-session-info-dock="open"] {
+	--gui-si-footprint: calc(288px + var(--gui-card-gutter) * 2);
+}
+:root[data-chat-width="centered"] .gui-scenes[data-session-info-dock="open"] .gui-transcript {
+	padding-right: clamp(0px, calc(var(--gui-si-footprint) * 2 + 820px - 100%), var(--gui-si-footprint));
+}
+:root[data-chat-width="centered"]
+	.gui-scenes[data-session-info-dock="open"]
+	.gui-composer-wrap--floating {
+	padding-right: calc(1.25rem + clamp(0px, calc(var(--gui-si-footprint) * 2 + 820px - 100%), var(--gui-si-footprint)));
+}
+:root[data-chat-width="full"] .gui-scenes[data-session-info-dock="open"] .gui-transcript {
+	padding-right: var(--gui-si-footprint);
+}
+:root[data-chat-width="full"]
+	.gui-scenes[data-session-info-dock="open"]
+	.gui-composer-wrap--floating {
+	padding-right: calc(1.25rem + var(--gui-si-footprint));
+}
+.gui-scenes .gui-transcript,
+.gui-scenes .gui-composer-wrap--floating {
+	transition: padding-right 220ms var(--spring);
+}
+body.gui-resizing .gui-scenes .gui-transcript,
+body.gui-window-resizing .gui-scenes .gui-transcript,
+body.gui-resizing .gui-scenes .gui-composer-wrap--floating,
+body.gui-window-resizing .gui-scenes .gui-composer-wrap--floating {
+	transition: none;
 }
 
 
@@ -13892,7 +13928,9 @@ html.gui-vt-agent-island .gui-agent-info-head > .gui-agent-avatar.gui-bot-settin
 	font-size: 10.5px;
 	color: var(--color-text-faint);
 }
-.gui-motion-off .gui-session-info-seat {
+.gui-motion-off .gui-session-info-seat,
+.gui-motion-off .gui-scenes .gui-transcript,
+.gui-motion-off .gui-scenes .gui-composer-wrap--floating {
 	transition: none;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -13900,7 +13938,9 @@ html.gui-vt-agent-island .gui-agent-info-head > .gui-agent-avatar.gui-bot-settin
 	.gui-session-info--closing {
 		animation: none;
 	}
-	.gui-session-info-seat {
+	.gui-session-info-seat,
+	.gui-scenes .gui-transcript,
+	.gui-scenes .gui-composer-wrap--floating {
 		transition: none;
 	}
 	.gui-session-info-chev {

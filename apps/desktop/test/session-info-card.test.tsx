@@ -825,9 +825,10 @@ describe("会话信息卡层级与座位几何", () => {
 		expect(dock.position).toBe("relative");
 		expect(dock.width).toBe(`${SESSION_INFO_DOCK_WIDTH_PX}px`);
 		// Content-sized in both themes: a stretched column painted a tall empty
-		// card in dark mode. The cap keeps it inside the row's gutters.
+		// card in dark mode. The seat wrapper already offsets below the header,
+		// so the card keeps only the bottom gutter as its cap.
 		expect(dock.alignSelf).toBe("flex-start");
-		expect(dock.maxHeight).toBe("calc(100% - 8px * 2)");
+		expect(dock.maxHeight).toBe("calc(100% - 8px)");
 		// The shared card gutter, resolved: the dock sits in the same row rhythm
 		// as the chat column and the right panel.
 		expect(dock.marginLeft).toBe("8px");
@@ -1112,6 +1113,19 @@ describe("ChatView 会话信息卡座位", () => {
 		expect(escapeKey.defaultPrevented).toBe(true);
 		await act(async () => Bun.sleep(240));
 		await waitFor(() => view.host.querySelector(".gui-session-info--float") === null);
+		expect(toggles).toBe(0);
+
+		// Moving keyboard focus outside the card also dismisses the reveal.
+		await act(async () => toggle.click());
+		expect(view.host.querySelector(".gui-session-info--float") === null).toBe(false);
+		const outsideFocus = document.createElement("button");
+		document.body.appendChild(outsideFocus);
+		await act(async () => {
+			outsideFocus.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+		});
+		await act(async () => Bun.sleep(240));
+		await waitFor(() => view.host.querySelector(".gui-session-info--float") === null);
+		outsideFocus.remove();
 		expect(toggles).toBe(0);
 		await view.unmount();
 	});
