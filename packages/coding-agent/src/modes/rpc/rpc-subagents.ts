@@ -1,5 +1,6 @@
 import * as fs from "node:fs/promises";
 import { isEnoent } from "@musepi/pi-utils";
+import { resolveExistingPhysicalPath } from "../../session/session-compression";
 import { parseSessionEntries } from "../../session/session-loader";
 import { extractRenderableEntries } from "../../session/transcript-records";
 import {
@@ -63,12 +64,8 @@ function addPruned(set: Set<string>, value: string, maxSize: number): void {
 
 export async function readRpcSubagentTranscript(sessionFile: string, fromByte = 0): Promise<RpcSubagentMessagesResult> {
 	let startByte = Number.isFinite(fromByte) ? Math.max(0, Math.trunc(fromByte)) : 0;
-	const file = Bun.file(sessionFile);
-	let size: number;
-	try {
-		({ size } = await fs.stat(sessionFile));
-	} catch (err) {
-		if (!isEnoent(err)) throw err;
+	const physical = await resolveExistingPhysicalPath(sessionFile);
+	if (!physical) {
 		return {
 			sessionFile,
 			fromByte: startByte,
@@ -78,13 +75,53 @@ export async function readRpcSubagentTranscript(sessionFile: string, fromByte = 
 			messages: [],
 		};
 	}
+
+	let size: number;
 	let reset = false;
-	if (startByte > size) {
-		startByte = 0;
-		reset = true;
+	let text: string;
+	if (physical.compressed) {
+		let raw: Uint8Array;
+		try {
+			raw = await Bun.zstdDecompress(await fs.readFile(physical.path));
+		} catch (err) {
+			if (!isEnoent(err)) throw err;
+			return {
+				sessionFile,
+				fromByte: startByte,
+				nextByte: startByte,
+				reset: false,
+				entries: [],
+				messages: [],
+			};
+		}
+		size = raw.byteLength;
+		if (startByte > size) {
+			startByte = 0;
+			reset = true;
+		}
+		text = startByte >= size ? "" : new TextDecoder("utf-8").decode(raw.subarray(startByte));
+	} else {
+		const file = Bun.file(physical.path);
+		try {
+			({ size } = await fs.stat(physical.path));
+		} catch (err) {
+			if (!isEnoent(err)) throw err;
+			return {
+				sessionFile,
+				fromByte: startByte,
+				nextByte: startByte,
+				reset: false,
+				entries: [],
+				messages: [],
+			};
+		}
+		if (startByte > size) {
+			startByte = 0;
+			reset = true;
+		}
+		text = startByte >= size ? "" : await file.slice(startByte).text();
 	}
 
-	const text = startByte >= size ? "" : await file.slice(startByte).text();
 	const lastNewline = text.lastIndexOf("\n");
 	const completeText = lastNewline >= 0 ? text.slice(0, lastNewline + 1) : "";
 	const entries = completeText.length > 0 ? parseSessionEntries(completeText) : [];

@@ -268,14 +268,25 @@ export class StorageMaintenanceService implements DaemonService {
 		const archives: StorageCategoryStats = { bytes: 0, files: 0 };
 		const logsAndReports: StorageCategoryStats = { bytes: 0, files: 0 };
 
+		const seenInodes = new Set<string>();
+		const recordPhysicalBytes = (stat: Stats): { bytes: number; isUnique: boolean } => {
+			if (stat.nlink > 1 && stat.ino > 0) {
+				const key = `${stat.dev}:${stat.ino}`;
+				if (seenInodes.has(key)) return { bytes: 0, isUnique: false };
+				seenInodes.add(key);
+			}
+			return { bytes: stat.size, isUnique: true };
+		};
+
 		await walkDirectory(getSessionsDir(agentDir), (_fullPath, name, stat) => {
+			const { bytes } = recordPhysicalBytes(stat);
 			if (isSessionTranscriptName(name)) {
-				sessions.bytes += stat.size;
+				sessions.bytes += bytes;
 				sessions.files += 1;
 				if (isCompressedPath(name)) sessions.compressedFiles += 1;
 				else sessions.plainFiles += 1;
 			} else {
-				artifacts.bytes += stat.size;
+				artifacts.bytes += bytes;
 				artifacts.files += 1;
 				if (SPILL_LOG_RE.test(name)) artifacts.spillFiles += 1;
 				if (isCompressedPath(name)) artifacts.compressedFiles += 1;
@@ -283,13 +294,15 @@ export class StorageMaintenanceService implements DaemonService {
 		});
 
 		await walkDirectory(getBlobsDir(agentDir), (_fullPath, _name, stat) => {
-			blobs.bytes += stat.size;
-			blobs.files += 1;
+			const { bytes, isUnique } = recordPhysicalBytes(stat);
+			blobs.bytes += bytes;
+			if (isUnique) blobs.files += 1;
 		});
 
 		for (const archiveRoot of [getArchivedSessionsDir(agentDir), getArchivedTmpSessionsDir(agentDir)]) {
 			await walkDirectory(archiveRoot, (_fullPath, _name, stat) => {
-				archives.bytes += stat.size;
+				const { bytes } = recordPhysicalBytes(stat);
+				archives.bytes += bytes;
 				archives.files += 1;
 			});
 		}
@@ -320,7 +333,8 @@ export class StorageMaintenanceService implements DaemonService {
 		if (activeProfileDirs) {
 			for (const dir of [getLogsDir(), getReportsDir()]) {
 				await walkDirectory(dir, (_fullPath, _name, stat) => {
-					logsAndReports.bytes += stat.size;
+					const { bytes } = recordPhysicalBytes(stat);
+					logsAndReports.bytes += bytes;
 					logsAndReports.files += 1;
 				});
 			}

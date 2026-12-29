@@ -85,6 +85,11 @@ export class HistoryStorage {
 		this.#db.run(`PRAGMA busy_timeout = ${getDbBusyTimeoutMs()}`);
 
 		const hadFts = this.#db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='history_fts'").get();
+		using pageCountStmt = this.#db.prepare("PRAGMA page_count");
+		const pageCountRow = pageCountStmt.get() as { page_count?: number } | null;
+		if ((pageCountRow?.page_count ?? 0) === 0) {
+			this.#db.run("PRAGMA auto_vacuum = INCREMENTAL");
+		}
 		this.#db.run(`
 PRAGMA journal_mode=WAL;
 PRAGMA synchronous=NORMAL;

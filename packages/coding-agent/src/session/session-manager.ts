@@ -13,7 +13,7 @@ import {
 } from "@musepi/pi-utils";
 import type { SessionKind, SessionOwner } from "@musepi/pi-wire";
 import type { StructuredSubagentSchemaMode } from "../task/types";
-import { ArtifactManager } from "./artifacts";
+import { ArtifactManager, copyArtifactsDirPreferHardlink } from "./artifacts";
 import { type BlobPutOptions, type BlobPutResult, BlobStore } from "./blob-store";
 import type { CompactionMethod } from "./compaction-methods";
 import { normalizeMemoryMode, type SessionMemoryMode } from "./memory-mode";
@@ -27,6 +27,7 @@ import {
 	sanitizeRehydratedOpenAIResponsesAssistantMessage,
 	stripInternalDetailsFields,
 } from "./messages";
+import { plainPathOf } from "./session-compression";
 import { type BuildSessionContextOptions, buildSessionContext, type SessionContext } from "./session-context";
 import {
 	type BranchSummaryEntry,
@@ -105,8 +106,10 @@ function fileSafeTimestamp(iso: string): string {
 }
 
 function artifactsDirectoryFor(sessionFile: string | undefined): string | null {
-	if (!sessionFile?.endsWith(".jsonl")) return null;
-	return sessionFile.slice(0, -JSONL_SUFFIX_LENGTH);
+	if (!sessionFile) return null;
+	const plain = plainPathOf(sessionFile);
+	if (!plain.endsWith(".jsonl")) return null;
+	return plain.slice(0, -JSONL_SUFFIX_LENGTH);
 }
 
 /** Copy a session's artifact directory to another session, matching interactive `/fork`. */
@@ -119,7 +122,7 @@ export async function copySessionArtifacts(sourceSessionFile: string, destinatio
 	try {
 		const sourceStat = await fs.promises.stat(sourceArtifactsDir);
 		if (sourceStat.isDirectory()) {
-			await fs.promises.cp(sourceArtifactsDir, destinationArtifactsDir, { recursive: true });
+			await copyArtifactsDirPreferHardlink(sourceArtifactsDir, destinationArtifactsDir);
 		}
 	} catch (error) {
 		if (!isEnoent(error)) {

@@ -18,6 +18,28 @@ import { overlayTitleSlotContent, type SessionTitleUpdate, serializeTitleSlot } 
 
 const utf8Decoder = new TextDecoder("utf-8");
 
+function isSessionJsonlPath(fpath: string): boolean {
+	return fpath.endsWith(".jsonl") || fpath.endsWith(".jsonl.zst");
+}
+
+async function moveFileAllowExdev(src: string, dst: string): Promise<void> {
+	try {
+		await fs.promises.rename(src, dst);
+		return;
+	} catch (err) {
+		if (!hasFsCode(err, "EXDEV")) throw err;
+	}
+	const stat = await fs.promises.stat(src);
+	await fs.promises.mkdir(path.dirname(dst), { recursive: true });
+	await fs.promises.copyFile(src, dst);
+	try {
+		await fs.promises.utimes(dst, stat.atime, stat.mtime);
+	} catch {
+		// Best-effort timestamp preservation across filesystems/mounts.
+	}
+	await fs.promises.unlink(src);
+}
+
 export interface SessionStorageStat {
 	size: number;
 	mtimeMs: number;
@@ -207,7 +229,7 @@ export class FileSessionStorage implements SessionStorage {
 	}
 
 	existsSync(fpath: string): boolean {
-		if (fpath.endsWith(".jsonl")) return resolveExistingPhysicalPathSync(fpath) !== null;
+		if (isSessionJsonlPath(fpath)) return resolveExistingPhysicalPathSync(plainPathOf(fpath)) !== null;
 		return fs.existsSync(fpath);
 	}
 
@@ -241,8 +263,9 @@ export class FileSessionStorage implements SessionStorage {
 	}
 
 	async updateSessionTitle(fpath: string, update: SessionTitleUpdate): Promise<void> {
-		if (fpath.endsWith(".jsonl")) await materializePlainFile(fpath);
-		const fd = fs.openSync(fpath, "r+");
+		const targetPath = isSessionJsonlPath(fpath) ? plainPathOf(fpath) : fpath;
+		if (isSessionJsonlPath(fpath)) await materializePlainFile(targetPath);
+		const fd = fs.openSync(targetPath, "r+");
 		try {
 			const buf = Buffer.from(serializeTitleSlot(update), "utf-8");
 			let offset = 0;
@@ -261,7 +284,9 @@ export class FileSessionStorage implements SessionStorage {
 	}
 
 	statSync(fpath: string): SessionStorageStat {
-		const physical = fpath.endsWith(".jsonl") ? (resolveExistingPhysicalPathSync(fpath)?.path ?? fpath) : fpath;
+		const physical = isSessionJsonlPath(fpath)
+			? (resolveExistingPhysicalPathSync(plainPathOf(fpath))?.path ?? fpath)
+			: fpath;
 		const stats = fs.statSync(physical);
 		return { size: stats.size, mtimeMs: stats.mtimeMs, mtime: stats.mtime };
 	}
@@ -285,8 +310,8 @@ export class FileSessionStorage implements SessionStorage {
 	}
 
 	async exists(fpath: string): Promise<boolean> {
-		if (fpath.endsWith(".jsonl")) {
-			return (await resolveExistingPhysicalPath(fpath)) !== null;
+		if (isSessionJsonlPath(fpath)) {
+			return (await resolveExistingPhysicalPath(plainPathOf(fpath))) !== null;
 		}
 		try {
 			await fs.promises.access(fpath);
@@ -298,12 +323,12 @@ export class FileSessionStorage implements SessionStorage {
 	}
 
 	readText(fpath: string): Promise<string> {
-		if (fpath.endsWith(".jsonl")) return readMaybeCompressedText(fpath);
+		if (isSessionJsonlPath(fpath)) return readMaybeCompressedText(plainPathOf(fpath));
 		return Bun.file(fpath).text();
 	}
 
 	async readTextSlices(fpath: string, prefixBytes: number, suffixBytes: number): Promise<[string, string]> {
-		if (fpath.endsWith(".jsonl")) return readMaybeCompressedSlices(fpath, prefixBytes, suffixBytes);
+		if (isSessionJsonlPath(fpath)) return readMaybeCompressedSlices(plainPathOf(fpath), prefixBytes, suffixBytes);
 		return peekFileEnds(fpath, prefixBytes, suffixBytes, (head, tail) => [
 			utf8Decoder.decode(head),
 			utf8Decoder.decode(tail),
@@ -444,32 +469,39 @@ export class FileSessionStorage implements SessionStorage {
 
 	async rename(src: string, nextPath: string): Promise<void> {
 		try {
-			if (src.endsWith(".jsonl") && !fs.existsSync(src)) {
-				const compressedSrc = compressedPathOf(src);
-				if (fs.existsSync(compressedSrc)) {
-					await fs.promises.rename(compressedSrc, compressedPathOf(nextPath));
-					try {
-						await fs.promises.unlink(nextPath);
-					} catch (err) {
-						if (!isEnoent(err)) throw err;
+			if (isSessionJsonlPath(src)) {
+				const plainSrc = plainPathOf(src);
+				const plainNext = plainPathOf(nextPath);
+				if (!fs.existsSync(plainSrc)) {
+					const compressedSrc = compressedPathOf(plainSrc);
+					if (fs.existsSync(compressedSrc)) {
+						await moveFileAllowExdev(compressedSrc, compressedPathOf(plainNext));
+						try {
+							await fs.promises.unlink(plainNext);
+						} catch (err) {
+							if (!isEnoent(err)) throw err;
+						}
+						return;
 					}
-					return;
 				}
+				await moveFileAllowExdev(plainSrc, plainNext);
+				await unlinkCompressedSibling(plainNext);
+				return;
 			}
-			await fs.promises.rename(src, nextPath);
-			if (nextPath.endsWith(".jsonl")) await unlinkCompressedSibling(nextPath);
+			await moveFileAllowExdev(src, nextPath);
 		} catch (err) {
 			throw toError(err);
 		}
 	}
 
 	async unlink(fpath: string): Promise<void> {
-		if (!fpath.endsWith(".jsonl")) {
+		if (!isSessionJsonlPath(fpath)) {
 			return fs.promises.unlink(fpath);
 		}
+		const plain = plainPathOf(fpath);
 		let removed = false;
 		let lastEnoent: unknown;
-		for (const candidate of [fpath, compressedPathOf(fpath)]) {
+		for (const candidate of [plain, compressedPathOf(plain)]) {
 			try {
 				await fs.promises.unlink(candidate);
 				removed = true;
@@ -491,14 +523,15 @@ export class FileSessionStorage implements SessionStorage {
 	}
 
 	openWriter(fpath: string, options?: { flags?: "a" | "w"; onError?: (err: Error) => void }): SessionStorageWriter {
-		if (fpath.endsWith(".jsonl")) {
+		const targetPath = isSessionJsonlPath(fpath) ? plainPathOf(fpath) : fpath;
+		if (isSessionJsonlPath(fpath)) {
 			if ((options?.flags ?? "a") === "w") {
-				unlinkCompressedSiblingSync(fpath);
+				unlinkCompressedSiblingSync(targetPath);
 			} else {
-				materializePlainFileSync(fpath);
+				materializePlainFileSync(targetPath);
 			}
 		}
-		return new FileSessionStorageWriter(fpath, options);
+		return new FileSessionStorageWriter(targetPath, options);
 	}
 
 	/**

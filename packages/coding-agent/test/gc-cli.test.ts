@@ -1926,4 +1926,107 @@ describe("runGc compression, spills, zstd blob safety, and stats WAL", () => {
 		expect(statsEntry?.checkpointed).toBe(true);
 		expect(statsEntry?.reclaimedBytes ?? 0).toBeGreaterThan(0);
 	});
+
+	test("wal GC includes views.db when present", async () => {
+		const viewsDbPath = path.join(root, "views.db");
+		const db = openTestDatabase(viewsDbPath);
+		db.run("PRAGMA journal_mode=WAL");
+		db.run("CREATE TABLE v (id INTEGER PRIMARY KEY, payload TEXT)");
+		db.run("INSERT INTO v (payload) VALUES ('hello')");
+		db.close();
+
+		const result = await runGc({ agentDir: root, wal: true, apply: true });
+		const viewsEntry = result.wal?.databases.find(entry => entry.dbPath === viewsDbPath);
+		expect(viewsEntry?.checkpointed).toBe(true);
+		expect(viewsEntry?.walBytes).toBe(0);
+	});
+
+	test("archive transfers shared stats when retained branch is compressed as .jsonl.zst", async () => {
+		const sessionsDir = path.join(getSessionsDir(root), "project");
+		await fs.mkdir(sessionsDir, { recursive: true });
+		const parent = path.join(sessionsDir, "20260101_parent.jsonl");
+		const child = path.join(sessionsDir, "20260201_child.jsonl");
+		const timestamp = "2026-01-01T12:00:00.000Z";
+		const timestampMs = Date.parse(timestamp);
+		const sharedUser = {
+			type: "message",
+			id: "shared-u1",
+			parentId: null,
+			timestamp,
+			message: { role: "user", content: `shared ${"pad ".repeat(200)}` },
+		};
+		const sharedAssistant = {
+			type: "message",
+			id: "shared-a1",
+			parentId: "shared-u1",
+			timestamp,
+			message: { role: "assistant", model: "m", provider: "p", content: [] },
+		};
+		await Bun.write(
+			parent,
+			`${[
+				JSON.stringify({ type: "session", version: 3, id: "parent", timestamp, cwd: "/tmp" }),
+				JSON.stringify(sharedUser),
+				JSON.stringify(sharedAssistant),
+			].join("\n")}\n`,
+		);
+		await Bun.write(
+			child,
+			`${[
+				JSON.stringify({
+					type: "session",
+					version: 3,
+					id: "child",
+					parentSession: parent,
+					timestamp: "2026-02-01T12:00:00.000Z",
+					cwd: "/tmp",
+				}),
+				JSON.stringify(sharedUser),
+				JSON.stringify(sharedAssistant),
+			].join("\n")}\n`,
+		);
+		await agePath(parent, 120);
+		await agePath(child, 10);
+		await compressFileToZst(child, { minBytes: 64 });
+
+		const statsDbPath = path.join(root, "stats.db");
+		const db = openTestDatabase(statsDbPath);
+		db.run("CREATE TABLE messages (session_file TEXT NOT NULL, entry_id TEXT NOT NULL, timestamp INTEGER NOT NULL)");
+		db.run(
+			"CREATE TABLE user_messages (session_file TEXT NOT NULL, entry_id TEXT NOT NULL, timestamp INTEGER NOT NULL)",
+		);
+		db.run(
+			"CREATE TABLE tool_calls (session_file TEXT NOT NULL, entry_id TEXT NOT NULL, timestamp INTEGER NOT NULL, tool_call_id TEXT NOT NULL)",
+		);
+		db.run("CREATE TABLE file_offsets (session_file TEXT NOT NULL)");
+		db.prepare("INSERT INTO messages (session_file, entry_id, timestamp) VALUES (?, ?, ?)").run(
+			parent,
+			"shared-a1",
+			timestampMs,
+		);
+		db.prepare("INSERT INTO user_messages (session_file, entry_id, timestamp) VALUES (?, ?, ?)").run(
+			parent,
+			"shared-u1",
+			timestampMs,
+		);
+		db.prepare("INSERT INTO file_offsets (session_file) VALUES (?)").run(parent);
+		db.close();
+
+		const result = await runGc({
+			agentDir: root,
+			archive: true,
+			coldArchiveAfterDays: 30,
+			retainNewestGlobal: 1,
+			retainNewestPerCwd: 0,
+			apply: true,
+		});
+		expect(result.archive?.archived).toBe(1);
+
+		const check = openTestDatabase(statsDbPath);
+		const msgOwners = (
+			check.prepare("SELECT session_file FROM messages").all() as Array<{ session_file: string }>
+		).map(r => r.session_file);
+		check.close();
+		expect(msgOwners).toEqual([child]);
+	});
 });

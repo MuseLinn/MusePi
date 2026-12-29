@@ -3,6 +3,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { readTranscriptSessionId, resolveSubagentTranscript } from "../../src/daemon/subagent-transcripts";
+import { readRpcSubagentTranscript } from "../../src/modes/rpc/rpc-subagents";
 import {
 	compressedPathOf,
 	compressFileToZst,
@@ -11,7 +12,7 @@ import {
 	readMaybeCompressedText,
 } from "../../src/session/session-compression";
 import { loadSessionFile, visitEntriesFromFileStream } from "../../src/session/session-loader";
-import { SessionManager } from "../../src/session/session-manager";
+import { copySessionArtifacts, SessionManager } from "../../src/session/session-manager";
 import { FileSessionStorage } from "../../src/session/session-storage";
 import { serializeTitleSlot } from "../../src/session/session-title-slot";
 import { readSubagentAgentName, resetSubagentAgentNameCache } from "../../src/session/subagent-agent-name";
@@ -178,5 +179,58 @@ describe("session-compression", () => {
 		expect(await Bun.file(compressedPathOf(sessionFile)).exists()).toBe(false);
 		expect(manager.getCwd()).toBe(newCwd);
 		await manager.close();
+	});
+
+	test("readRpcSubagentTranscript paginates and resets .jsonl.zst transcripts cleanly", async () => {
+		const file = path.join(tempDir, "rpc-sub.jsonl");
+		const content = sampleSessionContent("rpc-sub", 40);
+		await Bun.write(file, content);
+		await compressFileToZst(file, { minBytes: 64 });
+
+		const full = await readRpcSubagentTranscript(file, 0);
+		expect(full.reset).toBe(false);
+		expect(full.entries.length).toBeGreaterThanOrEqual(4);
+		expect(full.nextByte).toBe(Buffer.byteLength(content, "utf8"));
+
+		const titleSlotEnd = content.indexOf("\n") + 1;
+		const headerEnd = content.indexOf("\n", titleSlotEnd) + 1;
+		const paged = await readRpcSubagentTranscript(file, headerEnd);
+		expect(paged.reset).toBe(false);
+		expect(paged.entries.length).toBe(full.entries.length - 1);
+
+		const overshot = await readRpcSubagentTranscript(file, full.nextByte + 1024);
+		expect(overshot.reset).toBe(true);
+		expect(overshot.entries.length).toBe(full.entries.length);
+	});
+
+	test("copySessionArtifacts hardlinks immutable artifacts and copies nested transcripts, and FileSessionStorage accepts direct .jsonl.zst paths", async () => {
+		const srcSession = path.join(tempDir, "src-parent.jsonl");
+		const dstSession = path.join(tempDir, "dst-parent.jsonl");
+		const srcArt = srcSession.slice(0, -6);
+		const dstArt = dstSession.slice(0, -6);
+		await fs.mkdir(srcArt, { recursive: true });
+		await Bun.write(path.join(srcArt, "0.bash.log"), "immutable log");
+		await Bun.write(path.join(srcArt, "child.jsonl"), '{"type":"session","id":"c"}\n');
+
+		await copySessionArtifacts(`${srcSession}.zst`, dstSession);
+		expect((await fs.stat(path.join(dstArt, "0.bash.log"))).ino).toBe(
+			(await fs.stat(path.join(srcArt, "0.bash.log"))).ino,
+		);
+		expect((await fs.stat(path.join(dstArt, "child.jsonl"))).ino).not.toBe(
+			(await fs.stat(path.join(srcArt, "child.jsonl"))).ino,
+		);
+
+		const storage = new FileSessionStorage();
+		const target = path.join(tempDir, "direct-zst.jsonl");
+		const content = sampleSessionContent("direct-zst");
+		await Bun.write(target, content);
+		await compressFileToZst(target, { minBytes: 64 });
+		const directZst = compressedPathOf(target);
+
+		expect(storage.existsSync(directZst)).toBe(true);
+		expect(await storage.exists(directZst)).toBe(true);
+		expect(await storage.readText(directZst)).toBe(content);
+		const [head] = await storage.readTextSlices(directZst, 64, 0);
+		expect(head).toBe(content.slice(0, 64));
 	});
 });

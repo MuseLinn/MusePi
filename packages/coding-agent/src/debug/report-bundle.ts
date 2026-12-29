@@ -8,6 +8,7 @@ import * as path from "node:path";
 import type { WorkProfile } from "@musepi/pi-natives";
 import { APP_NAME, getLogPath, getLogsDir, getReportsDir, isEnoent } from "@musepi/pi-utils";
 import { writeArchive } from "@musepi/pi-utils/ar";
+import { isCompressedPath, plainPathOf, readMaybeCompressedText } from "../session/session-compression";
 import type { CpuProfile, HeapSnapshot } from "./profiler";
 import { collectSystemInfo, sanitizeEnv } from "./system-info";
 
@@ -122,8 +123,9 @@ export async function createReportBundle(options: ReportBundleOptions): Promise<
 
 	// Session file
 	if (options.sessionFile) {
+		const plainSessionFile = plainPathOf(options.sessionFile);
 		try {
-			const sessionContent = await Bun.file(options.sessionFile).text();
+			const sessionContent = await readMaybeCompressedText(options.sessionFile);
 			data["session.jsonl"] = sessionContent;
 			files.push("session.jsonl");
 		} catch {
@@ -131,12 +133,12 @@ export async function createReportBundle(options: ReportBundleOptions): Promise<
 		}
 
 		// Artifacts directory (same path without .jsonl)
-		const artifactsDir = options.sessionFile.slice(0, -6);
+		const artifactsDir = plainSessionFile.slice(0, -6);
 		await addDirectoryToArchive(data, files, artifactsDir, "artifacts");
 
 		// Look for subagent sessions in the same directory
-		const sessionDir = path.dirname(options.sessionFile);
-		const sessionBasename = path.basename(options.sessionFile, ".jsonl");
+		const sessionDir = path.dirname(plainSessionFile);
+		const sessionBasename = path.basename(plainSessionFile, ".jsonl");
 		await addSubagentSessions(data, files, sessionDir, sessionBasename);
 	}
 
@@ -181,14 +183,20 @@ async function addDirectoryToArchive(
 ): Promise<void> {
 	try {
 		const entries = await fs.readdir(dirPath, { withFileTypes: true });
+		const seen = new Set<string>();
 		for (const entry of entries) {
 			if (!entry.isFile()) continue;
+			const plainName = plainPathOf(entry.name);
+			const archivePath = `${archivePrefix}/${plainName}`;
+			if (seen.has(archivePath) && isCompressedPath(entry.name)) continue;
 			const filePath = path.join(dirPath, entry.name);
-			const archivePath = `${archivePrefix}/${entry.name}`;
 			try {
-				const content = await Bun.file(filePath).text();
+				const content = await readMaybeCompressedText(filePath);
 				data[archivePath] = content;
-				files.push(archivePath);
+				if (!seen.has(archivePath)) {
+					files.push(archivePath);
+					seen.add(archivePath);
+				}
 			} catch {
 				// Skip files we can't read
 			}
@@ -210,9 +218,15 @@ async function addSubagentSessions(
 	// We look for any sessions created after the parent session
 	try {
 		const entries = await fs.readdir(sessionDir, { withFileTypes: true });
-		const sessionFiles = entries
-			.filter(e => e.isFile() && e.name.endsWith(".jsonl") && e.name !== `${parentBasename}.jsonl`)
-			.map(e => e.name);
+		const seen = new Set<string>();
+		for (const entry of entries) {
+			if (!entry.isFile()) continue;
+			if (!entry.name.endsWith(".jsonl") && !entry.name.endsWith(".jsonl.zst")) continue;
+			const plainName = plainPathOf(entry.name);
+			if (plainName === `${parentBasename}.jsonl`) continue;
+			seen.add(plainName);
+		}
+		const sessionFiles = [...seen];
 
 		// Limit to most recent 10 subagent sessions
 		const sortedFiles = sessionFiles.sort().slice(-10);
@@ -221,7 +235,7 @@ async function addSubagentSessions(
 			const filePath = path.join(sessionDir, filename);
 			const archivePath = `subagents/${filename}`;
 			try {
-				const content = await Bun.file(filePath).text();
+				const content = await readMaybeCompressedText(filePath);
 				data[archivePath] = content;
 				files.push(archivePath);
 

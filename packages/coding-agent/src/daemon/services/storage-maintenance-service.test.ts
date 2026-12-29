@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { getSessionsDir } from "@musepi/pi-utils";
+import { getBlobsDir, getSessionsDir } from "@musepi/pi-utils";
 import {
 	beginSettingsTest,
 	restoreSettingsTestState,
@@ -88,5 +88,34 @@ describe("StorageMaintenanceService", () => {
 		const usage = await service.usage({ refresh: true });
 		expect(usage.sessions.compressedFiles).toBe(1);
 		expect(usage.lastAutoGcAt).toBeGreaterThan(0);
+	});
+
+	test("deduplicates hardlinked blob sidecars and forked artifacts in usage()", async () => {
+		const blobDir = getBlobsDir(tempDir);
+		await fs.mkdir(blobDir, { recursive: true });
+		const blobHash = "a".repeat(64);
+		const canonicalBlob = path.join(blobDir, blobHash);
+		const typedBlob = path.join(blobDir, `${blobHash}.png`);
+		const blobPayload = Buffer.alloc(1024, 7);
+		await Bun.write(canonicalBlob, blobPayload);
+		await fs.link(canonicalBlob, typedBlob);
+
+		const s1 = await writeOldSession("h1", 10);
+		const s2 = await writeOldSession("h2", 10);
+		const art1 = s1.slice(0, -".jsonl".length);
+		const art2 = s2.slice(0, -".jsonl".length);
+		await fs.mkdir(art1, { recursive: true });
+		await fs.mkdir(art2, { recursive: true });
+		const log1 = path.join(art1, "0.bash.log");
+		const log2 = path.join(art2, "0.bash.log");
+		await Bun.write(log1, Buffer.alloc(2048, 3));
+		await fs.link(log1, log2);
+
+		const service = new StorageMaintenanceService({ agentDir: () => tempDir, autoRun: false });
+		const usage = await service.usage({ refresh: true });
+		expect(usage.blobs.files).toBe(1);
+		expect(usage.blobs.bytes).toBe(1024);
+		expect(usage.artifacts.files).toBe(2);
+		expect(usage.artifacts.bytes).toBe(2048);
 	});
 });

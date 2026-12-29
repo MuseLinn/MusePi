@@ -5,7 +5,48 @@ import { hasFsCode, isEnoent, logger, peekFileEnds, Snowflake, toError } from "@
 
 export const ZSTD_SUFFIX = ".zst";
 const DEFAULT_ZSTD_LEVEL = 9;
+const FS_LOCK_RETRY_DELAYS_MS = [15, 30, 60] as const;
 const utf8Decoder = new TextDecoder("utf-8");
+
+function isTransientFsLockError(err: unknown): boolean {
+	return hasFsCode(err, "EPERM") || hasFsCode(err, "EBUSY") || hasFsCode(err, "EACCES");
+}
+
+async function retryOnFsLock<T>(op: () => Promise<T>): Promise<T> {
+	let lastError: unknown;
+	for (let attempt = 0; attempt <= FS_LOCK_RETRY_DELAYS_MS.length; attempt += 1) {
+		try {
+			return await op();
+		} catch (err) {
+			if (!isTransientFsLockError(err) || attempt === FS_LOCK_RETRY_DELAYS_MS.length) throw err;
+			lastError = err;
+			await Bun.sleep(FS_LOCK_RETRY_DELAYS_MS[attempt]!);
+		}
+	}
+	throw toError(lastError);
+}
+
+async function bestEffortUtimes(target: string, atime: Date, mtime: Date): Promise<void> {
+	try {
+		await fsp.utimes(target, atime, mtime);
+	} catch (err) {
+		logger.debug("Failed to preserve timestamps after compression operation", {
+			target,
+			error: toError(err).message,
+		});
+	}
+}
+
+function bestEffortUtimesSync(target: string, atime: Date, mtime: Date): void {
+	try {
+		fs.utimesSync(target, atime, mtime);
+	} catch (err) {
+		logger.debug("Failed to preserve timestamps after compression operation", {
+			target,
+			error: toError(err).message,
+		});
+	}
+}
 
 export interface PhysicalPathMatch {
 	path: string;
@@ -107,8 +148,8 @@ export async function compressFileToZst(
 	const tempPath = path.join(dir, `.${path.basename(compressedPath)}.${process.pid}.${Snowflake.next()}.tmp`);
 	try {
 		await fsp.writeFile(tempPath, compressed);
-		await fsp.utimes(tempPath, initialStat.atime, initialStat.mtime);
-		await fsp.rename(tempPath, compressedPath);
+		await bestEffortUtimes(tempPath, initialStat.atime, initialStat.mtime);
+		await retryOnFsLock(() => fsp.rename(tempPath, compressedPath));
 	} catch (err) {
 		await discardTempFile(tempPath);
 		throw toError(err);
@@ -141,7 +182,7 @@ export async function compressFileToZst(
 	}
 
 	try {
-		await fsp.unlink(canonicalPlain);
+		await retryOnFsLock(() => fsp.unlink(canonicalPlain));
 	} catch (err) {
 		if (!isEnoent(err)) {
 			await unlinkQuiet(compressedPath);
@@ -233,7 +274,7 @@ export function materializePlainFileSync(plainOrCompressedPath: string): boolean
 	const tempPath = path.join(dir, `.${path.basename(plainPath)}.${process.pid}.${Snowflake.next()}.tmp`);
 	try {
 		fs.writeFileSync(tempPath, decompressed);
-		fs.utimesSync(tempPath, stat.atime, stat.mtime);
+		bestEffortUtimesSync(tempPath, stat.atime, stat.mtime);
 		publishNoClobberSync(tempPath, plainPath);
 	} catch (err) {
 		discardTempFileSync(tempPath);
@@ -270,14 +311,14 @@ export async function materializePlainFile(plainOrCompressedPath: string): Promi
 	const tempPath = path.join(dir, `.${path.basename(plainPath)}.${process.pid}.${Snowflake.next()}.tmp`);
 	try {
 		await fsp.writeFile(tempPath, decompressed);
-		await fsp.utimes(tempPath, stat.atime, stat.mtime);
-		await publishNoClobber(tempPath, plainPath);
+		await bestEffortUtimes(tempPath, stat.atime, stat.mtime);
+		await retryOnFsLock(() => publishNoClobber(tempPath, plainPath));
 	} catch (err) {
 		await discardTempFile(tempPath);
 		throw toError(err);
 	}
 	try {
-		await fsp.unlink(compressedPath);
+		await retryOnFsLock(() => fsp.unlink(compressedPath));
 	} catch (err) {
 		if (!isEnoent(err)) {
 			logger.warn("Failed to remove compressed sibling after materialization", {

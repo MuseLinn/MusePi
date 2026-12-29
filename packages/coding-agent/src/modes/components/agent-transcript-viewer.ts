@@ -25,6 +25,7 @@ import type { AgentRegistry, AgentStatus } from "../../registry/agent-registry";
 import { formatContextUsage } from "../../render/context-thresholds";
 import { replaceTabs, shortenPath, truncateToWidth } from "../../render/render-utils";
 import { getEditorTheme, theme } from "../../render/theme/theme";
+import { resolveExistingPhysicalPathSync } from "../../session/session-compression";
 import type { FileEntry, SessionMessageEntry } from "../../session/session-entries";
 import { parseSessionEntries } from "../../session/session-loader";
 import { extractRenderableEntries } from "../../session/transcript-records";
@@ -223,22 +224,41 @@ export class AgentTranscriptViewer implements Component {
 			this.#clearLocal("none");
 			return;
 		}
+		const physical = resolveExistingPhysicalPathSync(sessionFile);
+		if (!physical) {
+			this.#clearLocal("missing");
+			return;
+		}
 		let stat: fs.Stats;
 		try {
-			stat = fs.statSync(sessionFile);
+			stat = fs.statSync(physical.path);
 		} catch {
 			this.#clearLocal("missing");
 			return;
 		}
 		const state = this.#localState;
-		if (state && this.#canAppendLocal(sessionFile, stat, state)) {
+		if (physical.compressed) {
+			if (
+				state &&
+				state.path === physical.path &&
+				state.dev === stat.dev &&
+				state.ino === stat.ino &&
+				state.size === stat.size &&
+				state.mtimeMs === stat.mtimeMs
+			) {
+				return;
+			}
+			this.#loadLocalFull(physical.path, stat, true);
+			return;
+		}
+		if (state && this.#canAppendLocal(physical.path, stat, state)) {
 			if (stat.size === state.size && stat.mtimeMs === state.mtimeMs) return;
 			if (stat.size > state.size) {
-				this.#appendLocal(sessionFile, stat, state);
+				this.#appendLocal(physical.path, stat, state);
 				return;
 			}
 		}
-		this.#loadLocalFull(sessionFile, stat);
+		this.#loadLocalFull(physical.path, stat, false);
 	}
 
 	#clearLocal(reason: string): void {
@@ -267,10 +287,11 @@ export class AgentTranscriptViewer implements Component {
 		return true;
 	}
 
-	#loadLocalFull(sessionFile: string, stat: fs.Stats): void {
+	#loadLocalFull(sessionFile: string, stat: fs.Stats, compressed = false): void {
 		let data: Buffer;
 		try {
-			data = fs.readFileSync(sessionFile);
+			const raw = fs.readFileSync(sessionFile);
+			data = compressed ? Buffer.from(Bun.zstdDecompressSync(raw)) : raw;
 		} catch (err) {
 			// Leave #localState unchanged so a transient read error retries next poll.
 			logger.debug("transcript viewer: read failed", { err: String(err) });
@@ -299,11 +320,11 @@ export class AgentTranscriptViewer implements Component {
 			path: sessionFile,
 			dev: post.dev,
 			ino: post.ino,
-			size: data.byteLength,
+			size: compressed ? post.size : data.byteLength,
 			mtimeMs: post.mtimeMs,
 			offset: data.byteLength,
 			pending,
-			sentinels: sentinelsFromBuffer(data),
+			sentinels: compressed ? [] : sentinelsFromBuffer(data),
 		};
 		this.#model = undefined;
 		this.#rebuild(this.#extractMessages(parseSessionEntries(complete)));

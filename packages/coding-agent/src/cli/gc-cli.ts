@@ -1218,9 +1218,14 @@ function collectSessionStatsIdentitiesFromText(text: string): Record<StatsEntryT
 async function collectSessionStatsIdentities(
 	sessionPath: string,
 ): Promise<Record<StatsEntryTable, StatsEntryIdentity[]>> {
+	const physical = resolveExistingPhysicalPathSync(sessionPath);
+	if (physical?.compressed) {
+		const text = new TextDecoder().decode(await readMaybeCompressedBytes(physical.path));
+		return collectSessionStatsIdentitiesFromText(text);
+	}
 	const identities = createStatsIdentities();
 	const decoder = new TextDecoder();
-	for await (const line of readLines(Bun.file(sessionPath).stream())) {
+	for await (const line of readLines(Bun.file(physical?.path ?? sessionPath).stream())) {
 		addSessionStatsIdentity(decoder.decode(line), identities);
 	}
 	return identities;
@@ -1940,6 +1945,12 @@ async function runWalGc(options: ResolvedGcOptions): Promise<WalGcResult> {
 			? getStatsDbPath()
 			: path.join(options.agentDir, "stats.db");
 	if (await pathExists(statsDbPath)) dbPaths.push(statsDbPath);
+	for (const viewsDbPath of [
+		path.join(options.agentDir, "views.db"),
+		path.join(options.agentDir, "journal", "views.db"),
+	]) {
+		if (await pathExists(viewsDbPath)) dbPaths.push(viewsDbPath);
+	}
 	const databases = await Promise.all(dbPaths.map(dbPath => checkpointWal(dbPath, options.apply)));
 	return {
 		databases,
