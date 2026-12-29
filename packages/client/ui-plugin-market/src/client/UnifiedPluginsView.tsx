@@ -14,7 +14,7 @@ import {
 import { ContextMenu, type ContextMenuItem } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { kindGlyph, PluginIcon } from "@musepi/client-ui-plugin-market/src/client/PluginIcon";
 import { PluginInstallDialog } from "@musepi/client-ui-plugin-market/src/client/PluginInstallDialog";
-import { GuiSelect, Icon } from "@musepi/client-ui-primitives";
+import { GuiSelect, Icon, ScrollFloatingHeader } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { ConfigFormRenderer } from "@musepi/client-ui-settings-form/src/client/ConfigFormRenderer";
 import { coerceConfigValues, type PluginStaticInventory, resolveLocalizedText } from "@musepi/pi-wire";
@@ -1105,55 +1105,57 @@ export function UnifiedPluginsView({
 
 	return (
 		<div className="gui-ext-plugins" data-variant={variant}>
-			{/* 面板顶栏：搜索 + 计数 + 「+ 添加插件」 */}
-			<div className="gui-ext-plugins-toolbar">
-				<SearchField
-					className="gui-ext-plugins-search"
-					value={query}
-					onChange={setQuery}
-					placeholder={t("tools.extSearchPlugins")}
-				/>
-				{/* 计数行是管理面口径（grouped 只数 manage 池）；库存模式下概览统计卡
-				 * 已经报库存数，同一行再报管理面数只会误导，隐藏。 */}
-				{variant === "list" && (
-					<span className="gui-ext-plugins-toolbar-count">
-						{t("tools.extPluginsConfig")} {grouped.settings.length} · {t("tools.extPluginsExperimental")}{" "}
-						{grouped.experimental.length} · {t("tools.extPluginsInstalled")}{" "}
-						{grouped.installed.length + filteredPackages.length + standaloneModules.length}
-					</span>
-				)}
-				{plugins.length > 0 && (
+			{/* 面板顶栏：搜索 + 计数 + 「+ 添加插件」（在 ScrollHeaderHost 内自动提升至遮罩外浮层） */}
+			<ScrollFloatingHeader>
+				<div className="gui-ext-plugins-toolbar">
+					<SearchField
+						className="gui-ext-plugins-search"
+						value={query}
+						onChange={setQuery}
+						placeholder={t("tools.extSearchPlugins")}
+					/>
+					{/* 计数行是管理面口径（grouped 只数 manage 池）；库存模式下概览统计卡
+					 * 已经报库存数，同一行再报管理面数只会误导，隐藏。 */}
+					{variant === "list" && (
+						<span className="gui-ext-plugins-toolbar-count">
+							{t("tools.extPluginsConfig")} {grouped.settings.length} · {t("tools.extPluginsExperimental")}{" "}
+							{grouped.experimental.length} · {t("tools.extPluginsInstalled")}{" "}
+							{grouped.installed.length + filteredPackages.length + standaloneModules.length}
+						</span>
+					)}
+					{plugins.length > 0 && (
+						<button
+							type="button"
+							className="gui-btn gui-btn--sm gui-cap-action"
+							disabled={!rpc || checkingUpdates || upgradingName !== null}
+							onClick={runCheckUpdates}
+						>
+							<Icon name="refresh" className={`h-3.5 w-3.5${checkingUpdates ? " gui-spin" : ""}`} />
+							{checkingUpdates ? t("tools.pluginCheckingUpdates") : t("tools.pluginCheckUpdates")}
+						</button>
+					)}
 					<button
 						type="button"
-						className="gui-btn gui-btn--sm gui-cap-action"
-						disabled={!rpc || checkingUpdates || upgradingName !== null}
-						onClick={runCheckUpdates}
+						className="gui-btn gui-btn--sm gui-cap-action gui-cap-action--primary"
+						aria-haspopup="menu"
+						aria-expanded={addMenuPos !== null}
+						onClick={event => {
+							const rect = event.currentTarget.getBoundingClientRect();
+							setAddMenuPos({ x: rect.right, y: rect.bottom + 4 });
+						}}
 					>
-						<Icon name="refresh" className={`h-3.5 w-3.5${checkingUpdates ? " gui-spin" : ""}`} />
-						{checkingUpdates ? t("tools.pluginCheckingUpdates") : t("tools.pluginCheckUpdates")}
+						<Icon name="add" className="h-3.5 w-3.5" />
+						{t("tools.extAddPlugin")}
 					</button>
-				)}
-				<button
-					type="button"
-					className="gui-btn gui-btn--sm gui-cap-action gui-cap-action--primary"
-					aria-haspopup="menu"
-					aria-expanded={addMenuPos !== null}
-					onClick={event => {
-						const rect = event.currentTarget.getBoundingClientRect();
-						setAddMenuPos({ x: rect.right, y: rect.bottom + 4 });
-					}}
-				>
-					<Icon name="add" className="h-3.5 w-3.5" />
-					{t("tools.extAddPlugin")}
-				</button>
-				<ContextMenu
-					open={addMenuPos !== null}
-					x={addMenuPos?.x ?? 0}
-					y={addMenuPos?.y ?? 0}
-					onClose={() => setAddMenuPos(null)}
-					items={addMenuItems}
-				/>
-			</div>
+					<ContextMenu
+						open={addMenuPos !== null}
+						x={addMenuPos?.x ?? 0}
+						y={addMenuPos?.y ?? 0}
+						onClose={() => setAddMenuPos(null)}
+						items={addMenuItems}
+					/>
+				</div>
+			</ScrollFloatingHeader>
 			<div className="gui-ext-plugins-scope">
 				{variant === "cards" ? t("tools.pluginsInventoryScopeHint") : t("tools.pluginsListScopeHint")}
 			</div>

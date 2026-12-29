@@ -102,7 +102,7 @@ scope:
 | 纵向单选轨滑动洗色（侧栏、设置导航、命令面板） | `useSlidingThumb` | `@musepi/client-core` | 共享 `.gui-slide-thumb`，随滚动跟踪 `[data-active]` 项 |
 | 变宽横向 Tab / 胶囊条指示器 | `SlidingIndicator` | `@musepi/client-ui-primitives` | 自包含 GPU 合成药丸/下划线，内置 rAF 合并的 `ResizeObserver` |
 | 列表重排 vs 堆叠通知卡片 | `useFlipList` / `useDeckFlip` | `ui-primitives` / `client-core` | 读写分批的纯 GPU FLIP；`useDeckFlip` 专门处理流式 ↔ 绝对定位卡堆切换 |
-| 无色差渐进滚动边缘模糊 | `ScrollEdgeBlur`（`progressive`） | `@musepi/client-ui-primitives` | 无 mask 外层 + 5 层自遮罩渐变模糊（`1–14px`）+ 零 tint 叠加；通过 `--edge-blur-solid` / `--edge-blur-tail` 调范围 |
+| 无色差渐进滚动边缘模糊 | `ScrollEdgeBlur`（`progressive`）+ `ScrollHeaderHost` / `ScrollFloatingHeader` | `@musepi/client-ui-primitives` | 5 层自遮罩渐变模糊（`1–14px`）零 tint 叠加；`ScrollHeaderHost` 将工具栏提升至遮罩滚动体外，使滚入内容在 `y = 0` 前淡出至 0% 透明避免切边 |
 
 **命名。** `client-ui-plugin-market` 对应 dsh 的 `ui-plugin-market`，持有插件目录网格；peer 绑定（`MarketplacePanel` → `SessionClient`）留在 `client-core` 作为宿主适配器。`client-ui-charts` 是软件自己的图表（设置 → 用量）。模型写的 ```ui 回答块属于独立的 `client-ui-answer-blocks` 包：块目录里的 `BarChart`/`LineChart` 是模型可见的块类型，不是这些 React 组件。若把设置里的用量页抽出来，它是 `client-ui-usage`，不是 Cordis 插件。
 

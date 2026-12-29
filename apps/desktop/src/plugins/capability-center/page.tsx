@@ -22,7 +22,7 @@ import {
 	type PluginPackageEntry as PluginEntry,
 	UnifiedPluginsView,
 } from "@musepi/client-ui-plugin-market/src/client/UnifiedPluginsView";
-import { ScrollEdgeBlur } from "@musepi/client-ui-primitives";
+import { ScrollEdgeBlur, ScrollHeaderHost, ScrollHeaderScope } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -73,45 +73,17 @@ export function CapabilityCenterPage({
 	// 全部库存页签的计数（库存模式下由 UnifiedPluginsView 上报完整库存口径）：
 	// 两页签各带计数时，管理面是库存子集这件事不用打开就看得见（#W189）。
 	const [inventoryCount, setInventoryCount] = useState(0);
-	const scrollRef = useRef<HTMLDivElement | null>(null);
 	const bodyRef = useRef<HTMLDivElement | null>(null);
 	const [atStart, setAtStart] = useState(false);
 	const [atEnd, setAtEnd] = useState(false);
 	useEffect(() => {
-		const scrollFrame = scrollRef.current;
 		const body = bodyRef.current;
-		if (!scrollFrame || !body) return;
-		const findActiveToolbar = (): HTMLElement | null => {
-			const topPane = body.querySelector<HTMLElement>(":scope > .gui-capability-pane--on");
-			if (!topPane) return null;
-			const nestedPane = topPane.querySelector<HTMLElement>(":scope > .gui-capability-pane--on");
-			const activePane = nestedPane ?? topPane;
-			return activePane.querySelector<HTMLElement>(
-				".gui-skill-market-bar, .gui-ext-plugins-toolbar, .mp-grid-toolbar",
-			);
-		};
-		let observedToolbar: HTMLElement | null = null;
+		if (!body) return;
 		const update = (): void => {
 			const start = body.scrollTop > 2;
 			const end = body.scrollTop + body.clientHeight < body.scrollHeight - 4;
 			setAtStart(prev => (prev === start ? prev : start));
 			setAtEnd(prev => (prev === end ? prev : end));
-			const toolbar = findActiveToolbar();
-			if (toolbar !== observedToolbar && observer) {
-				if (observedToolbar) observer.unobserve(observedToolbar);
-				if (toolbar) observer.observe(toolbar);
-				observedToolbar = toolbar;
-			}
-			if (toolbar) {
-				const rect = toolbar.getBoundingClientRect();
-				const h = Math.round(rect.height);
-				const stuck = rect.top <= body.getBoundingClientRect().top + 1;
-				scrollFrame.style.setProperty("--cap-toolbar-h", `${h}px`);
-				scrollFrame.style.setProperty("--cap-blur-solid", `${stuck ? h : 0}px`);
-			} else {
-				scrollFrame.style.setProperty("--cap-toolbar-h", "0px");
-				scrollFrame.style.setProperty("--cap-blur-solid", "0px");
-			}
 		};
 		const observer = typeof ResizeObserver === "function" ? new ResizeObserver(update) : null;
 		observer?.observe(body);
@@ -294,25 +266,27 @@ export function CapabilityCenterPage({
 					/>
 				</div>
 			)}
-			{/* 遮罩必须留在滚动体「外面」：Chromium 不会为滚动容器内部绝对定位
-			 * 的 backdrop-filter 采样滚动内容，放里面只剩渐变遮罩、没有真模糊
-			 * （与会话记录的边缘带同一结构）。 */}
-			<div
-				ref={scrollRef}
+			{/* ScrollHeaderHost lifts each pane's toolbar outside the masked scroller
+			 * so rows dissolve to 0% alpha before `y = 0` with zero mid-blur cutoff. */}
+			<ScrollHeaderHost
 				className="gui-capability-scroll"
 				data-edge-start={atStart ? "" : undefined}
 				data-edge-end={atEnd ? "" : undefined}
 			>
-				<div className="gui-capability-body" ref={bodyRef}>
+				<div className="gui-capability-body" ref={bodyRef} data-scroll-dissolve-target="top">
 					{/* 三个面板常驻挂载、display 切换（gui-capability-pane）：切 tab
 					 * 不丢各面板的滚动位置/输入态/已拉取数据，切入面板有淡入上浮动效
 					 * （display none→block 会重放 keyframes）。 */}
 					<div className={`gui-capability-pane${tab === "skills" ? " gui-capability-pane--on" : ""}`}>
 						<div className={`gui-capability-pane${skillPane === "discover" ? " gui-capability-pane--on" : ""}`}>
-							<SkillMarketView rpc={rpc} onInstalled={loadInstalledCount} />
+							<ScrollHeaderScope active={tab === "skills" && skillPane === "discover"}>
+								<SkillMarketView rpc={rpc} onInstalled={loadInstalledCount} />
+							</ScrollHeaderScope>
 						</div>
 						<div className={`gui-capability-pane${skillPane === "installed" ? " gui-capability-pane--on" : ""}`}>
-							<CapabilityCenter rpc={rpc} />
+							<ScrollHeaderScope active={tab === "skills" && skillPane === "installed"}>
+								<CapabilityCenter rpc={rpc} />
+							</ScrollHeaderScope>
 						</div>
 					</div>
 					<div className={`gui-capability-pane${tab === "plugins" ? " gui-capability-pane--on" : ""}`}>
@@ -321,27 +295,31 @@ export function CapabilityCenterPage({
 						 * 管理面口径，库存模式下不回写。 */}
 						{/* key 按模式隔离：搜索词、范围筛选等视图状态各自独立，
 						 * 切页签不串扰（#W189）。插件包数据在父级 state，切模式不丢。 */}
-						<UnifiedPluginsView
-							key={pluginsMode}
-							rpc={rpc}
-							plugins={plugins}
-							pluginsError={pluginsError}
-							variant={pluginsMode === "inventory" ? "cards" : "list"}
-							onTogglePackage={togglePlugin}
-							onOpenMarketplace={() => onTabChange("marketplace")}
-							onError={reportPluginsError}
-							onApplyPrompt={applyPrompt}
-							onCountChange={pluginsMode === "manage" ? setPluginCount : undefined}
-							onInventoryCountChange={setInventoryCount}
-						/>
+						<ScrollHeaderScope active={tab === "plugins"}>
+							<UnifiedPluginsView
+								key={pluginsMode}
+								rpc={rpc}
+								plugins={plugins}
+								pluginsError={pluginsError}
+								variant={pluginsMode === "inventory" ? "cards" : "list"}
+								onTogglePackage={togglePlugin}
+								onOpenMarketplace={() => onTabChange("marketplace")}
+								onError={reportPluginsError}
+								onApplyPrompt={applyPrompt}
+								onCountChange={pluginsMode === "manage" ? setPluginCount : undefined}
+								onInventoryCountChange={setInventoryCount}
+							/>
+						</ScrollHeaderScope>
 					</div>
 					<div className={`gui-capability-pane${tab === "marketplace" ? " gui-capability-pane--on" : ""}`}>
-						<MarketplaceView rpc={rpc} />
+						<ScrollHeaderScope active={tab === "marketplace"}>
+							<MarketplaceView rpc={rpc} />
+						</ScrollHeaderScope>
 					</div>
 				</div>
 				<ScrollEdgeBlur edge="top" overlay progressive />
 				<ScrollEdgeBlur edge="end" overlay />
-			</div>
+			</ScrollHeaderHost>
 		</div>
 	);
 }

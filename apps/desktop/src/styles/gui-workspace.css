@@ -5247,6 +5247,7 @@
 	flex: 1;
 	min-height: 0;
 	isolation: isolate;
+	--scroll-header-inset: var(--gui-page-inset);
 }
 
 .gui-capability-body {
@@ -5254,15 +5255,14 @@
 	min-height: 0;
 	overflow-y: auto;
 	overflow-x: clip;
-	padding: 0 var(--gui-page-inset) var(--gui-page-inset);
-	scroll-padding-top: calc(var(--cap-toolbar-h, 56px) + 8px);
+	padding: var(--scroll-header-h, 56px) var(--gui-page-inset) var(--gui-page-inset);
+	scroll-padding-top: calc(var(--scroll-header-h, 56px) + 8px);
 }
 
-/* Capability scroll edges bind `--edge-blur-solid` to the live sticky toolbar
- * height; progressive blur layers and the zero-tint color-continuity contract
- * live in `@musepi/client-ui-primitives`'s `ScrollEdgeBlur.css`. */
+/* Capability scroll edges bind `--edge-blur-solid` to the live floating header
+ * height (published by ScrollHeaderHost); progressive blur layers and the
+ * zero-tint color-continuity contract live in `ScrollEdgeBlur.css`. */
 .gui-capability-scroll .gui-edge-blur--top {
-	--edge-blur-solid: var(--cap-blur-solid, 0px);
 	--edge-blur-tail: 44px;
 	top: 0;
 }
@@ -5338,6 +5338,10 @@
 	border: 0;
 	border-radius: 0;
 	box-shadow: none;
+}
+
+.gui-capability-page .gui-scroll-floating-header :is(.gui-skill-market-bar, .gui-ext-plugins-toolbar, .mp-grid-toolbar) {
+	position: static;
 }
 
 /* The marketplace grid owned its own scroll; the page body is the single

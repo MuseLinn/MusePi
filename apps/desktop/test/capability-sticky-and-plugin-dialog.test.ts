@@ -52,15 +52,19 @@ describe("capability sticky toolbar and plugin dialog geometry", () => {
 				.row { height: 64px; margin-bottom: 8px; background: rgba(0,0,0,0.06); }
 			</style>
 			<div class="host gui-capability-page">
-				<div class="gui-capability-scroll" id="scroll-frame">
-					<div class="gui-capability-body" id="body">
+				<div class="gui-scroll-frame gui-scroll-frame--dissolve gui-capability-scroll" id="scroll-frame">
+					<div class="gui-scroll-floating-header">
+						<div class="gui-scroll-floating-header-slot">
+							<div class="gui-ext-plugins-toolbar" id="toolbar">
+								<div style="height: 34px; flex: 1; background: rgba(255,255,255,0.8); border-radius: 10px;">Search</div>
+								<button type="button" class="gui-cap-action gui-cap-action--primary">+ Add</button>
+							</div>
+						</div>
+					</div>
+					<div class="gui-capability-body" id="body" data-scroll-dissolve-target="top">
 						<div class="gui-capability-pane gui-capability-pane--on">
 							<div class="gui-ext-plugins">
-								<div class="gui-ext-plugins-toolbar" id="toolbar">
-									<div style="height: 34px; flex: 1; background: rgba(255,255,255,0.8); border-radius: 10px;">Search</div>
-									<button type="button" class="gui-cap-action gui-cap-action--primary">+ Add</button>
-								</div>
-								${Array.from({ length: 20 }, (_, i) => `<div class="row">Row ${i}</div>`).join("")}
+								${Array.from({ length: 20 }, (_, i) => `<div class="row" style="background: rgba(20, 18, 16, 0.35);">Row ${i}</div>`).join("")}
 							</div>
 						</div>
 					</div>
@@ -85,8 +89,8 @@ describe("capability sticky toolbar and plugin dialog geometry", () => {
 			const body = document.querySelector<HTMLElement>("#body")!;
 			const frame = document.querySelector<HTMLElement>("#scroll-frame")!;
 			const h = Math.round(toolbar.getBoundingClientRect().height);
-			frame.style.setProperty("--cap-toolbar-h", `${h}px`);
-			frame.style.setProperty("--cap-blur-solid", "0px");
+			frame.style.setProperty("--scroll-header-h", `${h}px`);
+			frame.style.setProperty("--edge-blur-solid", `${h}px`);
 			return {
 				toolbarTop: toolbar.getBoundingClientRect().top,
 				bodyTop: body.getBoundingClientRect().top,
@@ -102,15 +106,16 @@ describe("capability sticky toolbar and plugin dialog geometry", () => {
 			const blur = document.querySelector<HTMLElement>("#top-blur")!;
 			body.scrollTop = 240;
 			frame.setAttribute("data-edge-start", "");
-			frame.style.setProperty("--cap-blur-solid", `${Math.round(toolbar.getBoundingClientRect().height)}px`);
+			frame.style.setProperty("--edge-blur-solid", `${Math.round(toolbar.getBoundingClientRect().height)}px`);
 			return {
 				toolbarTop: toolbar.getBoundingClientRect().top,
 				blurDisplay: getComputedStyle(blur).display,
 				blurMaskImage: getComputedStyle(blur).maskImage,
+				bodyDissolveMask: getComputedStyle(body).maskImage,
 				tintBgImage: getComputedStyle(blur.querySelector<HTMLElement>(".gui-edge-blur-tint")!).backgroundImage,
 				progressiveLayerCount: blur.querySelectorAll(".gui-edge-blur-layer").length,
 				blurZ: Number(getComputedStyle(blur).zIndex),
-				toolbarZ: Number(getComputedStyle(toolbar).zIndex),
+				toolbarZ: Number(getComputedStyle(toolbar.closest(".gui-scroll-floating-header")!).zIndex),
 				scrollWidth: body.scrollWidth,
 				clientWidth: body.clientWidth,
 				bodyScrollPaddingTop: getComputedStyle(body).scrollPaddingTop,
@@ -127,8 +132,9 @@ describe("capability sticky toolbar and plugin dialog geometry", () => {
 		});
 		const withoutBlur = await page.screenshot({ clip: { x: 0, y: 0, width: 900, height: 110 } });
 
-		// Verify zero tint wash: over empty translucent card background, hiding
-		// the entire progressive band must yield byte-for-byte identical pixels (ΔRGB = 0).
+		// Verify zero tint wash AND top-edge dissolve: over empty translucent card
+		// background below the toolbar (away from subpixel text antialiasing),
+		// hiding the entire progressive band must yield byte-for-byte identical pixels (ΔRGB = 0).
 		await page.evaluate(() => {
 			const body = document.querySelector<HTMLElement>("#body")!;
 			const pane = body.querySelector<HTMLElement>(".gui-ext-plugins")!;
@@ -138,16 +144,17 @@ describe("capability sticky toolbar and plugin dialog geometry", () => {
 			}
 			document.querySelector<HTMLElement>("#top-blur")!.style.display = "block";
 		});
-		const emptyWithBand = await page.screenshot({ clip: { x: 0, y: 0, width: 900, height: 110 } });
+		const emptyWithBand = await page.screenshot({ clip: { x: 0, y: 60, width: 900, height: 50 } });
 		await page.evaluate(() => {
 			document.querySelector<HTMLElement>("#top-blur")!.style.display = "none";
 		});
-		const emptyWithoutBand = await page.screenshot({ clip: { x: 0, y: 0, width: 900, height: 110 } });
+		const emptyWithoutBand = await page.screenshot({ clip: { x: 0, y: 60, width: 900, height: 50 } });
 
 		expect(Math.abs(scrolled.toolbarTop - atTop.toolbarTop)).toBeLessThanOrEqual(0.5);
 		expect(atTop.backdropFilter).toBe("none");
 		expect(scrolled.blurDisplay).toBe("block");
 		expect(scrolled.blurMaskImage).toBe("none");
+		expect(scrolled.bodyDissolveMask).not.toBe("none");
 		expect(scrolled.tintBgImage).toBe("none");
 		expect(scrolled.progressiveLayerCount).toBe(5);
 		expect(scrolled.blurZ).toBeLessThan(scrolled.toolbarZ);

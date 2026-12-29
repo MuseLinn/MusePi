@@ -1,5 +1,5 @@
 import { t } from "@musepi/client-locale/client";
-import { SearchField, useScrollShadow } from "@musepi/client-ui-primitives/client";
+import { ScrollFloatingHeader, SearchField, useScrollShadow } from "@musepi/client-ui-primitives/client";
 import { PackageOpen, RefreshCw, SearchX } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -393,57 +393,59 @@ export function MarketplaceGrid({
 			 * space between them one pane, and the redrawn border sat above rows it
 			 * did not belong to. Each control owns its own surface; the toolbar only
 			 * places them. */}
-			<header className="mp-grid-toolbar">
-				{showCatalogControls && (
-					<SearchField
-						className="mp-search-field"
-						inputClassName="mp-search"
-						value={filter}
-						onChange={setFilter}
-						placeholder={t("peer.pluginSearchPlaceholder")}
-						ariaLabel={t("peer.pluginSearchLabel")}
-					/>
-				)}
-				{showCatalogControls ? (
-					<>
-						{showSegments && updateCount > 0 && (
+			<ScrollFloatingHeader>
+				<header className="mp-grid-toolbar">
+					{showCatalogControls && (
+						<SearchField
+							className="mp-search-field"
+							inputClassName="mp-search"
+							value={filter}
+							onChange={setFilter}
+							placeholder={t("peer.pluginSearchPlaceholder")}
+							ariaLabel={t("peer.pluginSearchLabel")}
+						/>
+					)}
+					{showCatalogControls ? (
+						<>
+							{showSegments && updateCount > 0 && (
+								<button
+									type="button"
+									className="mp-btn mp-btn--accent"
+									onClick={() => void upgradeAll()}
+									disabled={showLoading || upgradingAll}
+								>
+									<RefreshCw
+										size={12}
+										strokeWidth={2.2}
+										className={upgradingAll ? "mp-spin" : undefined}
+										aria-hidden="true"
+									/>
+									{upgradingAll ? t("peer.pluginUpgrading") : t("peer.pluginUpgradeAll")}
+								</button>
+							)}
 							<button
 								type="button"
-								className="mp-btn mp-btn--accent"
-								onClick={() => void upgradeAll()}
-								disabled={showLoading || upgradingAll}
+								className="mp-btn mp-btn--ghost"
+								onClick={() => void refresh()}
+								disabled={!client || showLoading}
+								data-loading={showLoading ? "true" : "false"}
 							>
-								<RefreshCw
-									size={12}
-									strokeWidth={2.2}
-									className={upgradingAll ? "mp-spin" : undefined}
-									aria-hidden="true"
-								/>
-								{upgradingAll ? t("peer.pluginUpgrading") : t("peer.pluginUpgradeAll")}
+								{showLoading ? t("peer.pluginRefreshing") : t("peer.pluginRefresh")}
 							</button>
-						)}
+						</>
+					) : (
 						<button
 							type="button"
 							className="mp-btn mp-btn--ghost"
-							onClick={() => void refresh()}
-							disabled={!client || showLoading}
-							data-loading={showLoading ? "true" : "false"}
+							onClick={() => void refreshSource()}
+							disabled={sourceBusy}
 						>
-							{showLoading ? t("peer.pluginRefreshing") : t("peer.pluginRefresh")}
+							<RefreshCw size={12} strokeWidth={2} aria-hidden="true" />
+							{t("peer.pluginRefresh")}
 						</button>
-					</>
-				) : (
-					<button
-						type="button"
-						className="mp-btn mp-btn--ghost"
-						onClick={() => void refreshSource()}
-						disabled={sourceBusy}
-					>
-						<RefreshCw size={12} strokeWidth={2} aria-hidden="true" />
-						{t("peer.pluginRefresh")}
-					</button>
-				)}
-			</header>
+					)}
+				</header>
+			</ScrollFloatingHeader>
 
 			{showSegments && (
 				<div className="mp-segments" role="tablist" aria-label={t("peer.marketplaceSegmentsLabel")}>

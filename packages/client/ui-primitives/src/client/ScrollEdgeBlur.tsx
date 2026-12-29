@@ -1,5 +1,6 @@
 import "./ScrollEdgeBlur.css";
-import type { ReactNode } from "react";
+import { createContext, type HTMLAttributes, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 
 export interface ScrollEdgeBlurProps {
 	/** Which edge of the scroll frame the band anchors to. */
@@ -19,6 +20,94 @@ export interface ScrollEdgeBlurProps {
 	 * - `--edge-blur-tail` (default `44px`, feather distance beyond solid zone)
 	 */
 	progressive?: boolean;
+}
+
+interface ScrollHeaderHostContextValue {
+	container: HTMLDivElement | null;
+}
+
+const ScrollHeaderContext = createContext<ScrollHeaderHostContextValue | null>(null);
+const ScrollHeaderScopeContext = createContext<boolean>(true);
+
+export interface ScrollHeaderHostProps extends HTMLAttributes<HTMLDivElement> {
+	/** Optional callback invoked whenever the measured active floating header height changes. */
+	onHeaderHeightChange?: (height: number) => void;
+	/** Extra data attributes (`data-edge-start`, `data-edge-end`, etc.) forwarded to the frame element. */
+	[dataAttr: `data-${string}`]: string | undefined;
+}
+
+/**
+ * Scroll frame host that lifts floating toolbars into a sibling overlay layer
+ * outside the masked scroller. Pairing this with `data-scroll-dissolve-target`
+ * on the scroller fades scrolled rows to 0% alpha before `y = 0` — eliminating
+ * the mid-air blurred-ink cutoff seam while keeping the floating toolbar crisp
+ * and interactive above `ScrollEdgeBlur`.
+ */
+export function ScrollHeaderHost({
+	className,
+	children,
+	onHeaderHeightChange,
+	...rest
+}: ScrollHeaderHostProps): ReactNode {
+	const [hostEl, setHostEl] = useState<HTMLDivElement | null>(null);
+	const [headerEl, setHeaderEl] = useState<HTMLDivElement | null>(null);
+	const contextValue = useMemo<ScrollHeaderHostContextValue>(() => ({ container: headerEl }), [headerEl]);
+
+	useEffect(() => {
+		if (!hostEl || !headerEl) return;
+		const measure = (): void => {
+			const h = Math.round(headerEl.getBoundingClientRect().height);
+			hostEl.style.setProperty("--scroll-header-h", `${h}px`);
+			hostEl.style.setProperty("--edge-blur-solid", `${h}px`);
+			onHeaderHeightChange?.(h);
+		};
+		measure();
+		if (typeof ResizeObserver === "undefined") return;
+		const ro = new ResizeObserver(measure);
+		ro.observe(headerEl);
+		return () => ro.disconnect();
+	}, [hostEl, headerEl, onHeaderHeightChange]);
+
+	return (
+		<ScrollHeaderContext.Provider value={contextValue}>
+			<div
+				ref={setHostRef(setHostEl)}
+				className={`gui-scroll-frame gui-scroll-frame--dissolve${className ? ` ${className}` : ""}`}
+				{...rest}
+			>
+				<div ref={setHeaderEl} className="gui-scroll-floating-header" />
+				{children}
+			</div>
+		</ScrollHeaderContext.Provider>
+	);
+}
+
+function setHeaderRefHelper(setter: (el: HTMLDivElement | null) => void) {
+	return (el: HTMLDivElement | null): void => setter(el);
+}
+const setHostRef = setHeaderRefHelper;
+
+/** Marks whether kept-mounted child tabs should show their portaled `ScrollFloatingHeader`. */
+export function ScrollHeaderScope({ active, children }: { active: boolean; children: ReactNode }): ReactNode {
+	return <ScrollHeaderScopeContext.Provider value={active}>{children}</ScrollHeaderScopeContext.Provider>;
+}
+
+/**
+ * Portals a pane's toolbar into the enclosing `ScrollHeaderHost` overlay layer
+ * so it stays crisp and unmasked above progressive blur + top alpha dissolve.
+ * When rendered standalone (no `ScrollHeaderHost`), renders `children` inline.
+ */
+export function ScrollFloatingHeader({ children }: { children: ReactNode }): ReactNode {
+	const host = useContext(ScrollHeaderContext);
+	const active = useContext(ScrollHeaderScopeContext);
+	if (host === null) return children;
+	if (!host.container) return null;
+	return createPortal(
+		<div className="gui-scroll-floating-header-slot" hidden={!active}>
+			{children}
+		</div>,
+		host.container,
+	);
 }
 
 /**

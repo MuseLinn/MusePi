@@ -8,7 +8,7 @@ import {
 	marketEntryInstalled,
 	rememberSkillMarketIcons,
 } from "@musepi/client-core/src/lib/skill-market";
-import { GuiSelect, Icon } from "@musepi/client-ui-primitives";
+import { GuiSelect, Icon, ScrollFloatingHeader } from "@musepi/client-ui-primitives";
 import { formatBytes } from "@musepi/pi-utils/format";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -469,48 +469,50 @@ export function SkillMarketView({ rpc, onInstalled }: { rpc: RpcClient | null; o
 	return (
 		<div className="gui-skill-market">
 			{/* 工具行 (设计稿 01):搜索 → 全部来源下拉 → 热门优先下拉 → + 添加技能 */}
-			<div className="gui-skill-market-bar">
-				<SearchField
-					className="gui-skill-market-search"
-					value={keyword}
-					onChange={value => {
-						setKeyword(value);
-						setPage(1);
-					}}
-					placeholder={t("general.skillMarketSearch")}
-				/>
-				{/* Frosted GuiSelect (规范下拉): replaces the native <select>. */}
-				<GuiSelect<SourceFilter>
-					value={source}
-					onChange={v => {
-						setSource(v);
-						setPage(1);
-					}}
-					ariaLabel={t("general.skillMarketSource")}
-					options={[
-						{ value: "all", label: t("general.skillMarketSourceAll") },
-						{ value: "skillhub", label: t("general.skillMarketSourceSkillhub") },
-						{ value: "skills.sh", label: t("general.skillMarketSourceSkills") },
-					]}
-				/>
-				<GuiSelect<SortKey>
-					value={sortBy}
-					onChange={v => {
-						setSortBy(v);
-						setPage(1);
-					}}
-					ariaLabel={t("general.skillMarketSort")}
-					options={[
-						{ value: "downloads", label: t("general.skillMarketSortDownloads") },
-						{ value: "stars", label: t("general.skillMarketSortStars") },
-						{ value: "installs", label: t("general.skillMarketSortInstalls") },
-					]}
-				/>
-				<button type="button" className="gui-skill-market-add" onClick={() => setAddPrefill({})}>
-					<Icon name="add" className="h-3.5 w-3.5 shrink-0" />
-					{t("general.addSkill")}
-				</button>
-			</div>
+			<ScrollFloatingHeader>
+				<div className="gui-skill-market-bar">
+					<SearchField
+						className="gui-skill-market-search"
+						value={keyword}
+						onChange={value => {
+							setKeyword(value);
+							setPage(1);
+						}}
+						placeholder={t("general.skillMarketSearch")}
+					/>
+					{/* Frosted GuiSelect (规范下拉): replaces the native <select>. */}
+					<GuiSelect<SourceFilter>
+						value={source}
+						onChange={v => {
+							setSource(v);
+							setPage(1);
+						}}
+						ariaLabel={t("general.skillMarketSource")}
+						options={[
+							{ value: "all", label: t("general.skillMarketSourceAll") },
+							{ value: "skillhub", label: t("general.skillMarketSourceSkillhub") },
+							{ value: "skills.sh", label: t("general.skillMarketSourceSkills") },
+						]}
+					/>
+					<GuiSelect<SortKey>
+						value={sortBy}
+						onChange={v => {
+							setSortBy(v);
+							setPage(1);
+						}}
+						ariaLabel={t("general.skillMarketSort")}
+						options={[
+							{ value: "downloads", label: t("general.skillMarketSortDownloads") },
+							{ value: "stars", label: t("general.skillMarketSortStars") },
+							{ value: "installs", label: t("general.skillMarketSortInstalls") },
+						]}
+					/>
+					<button type="button" className="gui-skill-market-add" onClick={() => setAddPrefill({})}>
+						<Icon name="add" className="h-3.5 w-3.5 shrink-0" />
+						{t("general.addSkill")}
+					</button>
+				</div>
+			</ScrollFloatingHeader>
 
 			{failures ? (
 				<div className="gui-skill-market-warn">{t("general.skillMarketOffline", { msg: failures })}</div>

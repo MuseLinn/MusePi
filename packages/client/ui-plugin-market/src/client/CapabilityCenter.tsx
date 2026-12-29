@@ -14,7 +14,7 @@ import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { lookupSkillMarketIcon } from "@musepi/client-core/src/lib/skill-market";
 import { extensionDisplayName } from "@musepi/client-core/src/lib/slot-registry";
 import { morphSurfaceFrom, surfaceName, withViewTransition } from "@musepi/client-core/src/lib/view-transition";
-import { GuiSelect, Icon } from "@musepi/client-ui-primitives";
+import { GuiSelect, Icon, ScrollFloatingHeader } from "@musepi/client-ui-primitives";
 import { StateIcon } from "@musepi/client-ui-primitives/src/client/StateIcon";
 import { Switch } from "@musepi/client-ui-settings-form";
 import type { LocalizedPluginText } from "@musepi/pi-wire";
@@ -1148,58 +1148,60 @@ function InstalledSkillsPane({
 	return (
 		<div className="gui-skill-installed">
 			{/* 工具行:来源/排序 双下拉 + 批量管理开关 (设计稿 2:250)。 */}
-			<div className="gui-skill-market-bar">
-				<SearchField
-					className="gui-skill-market-search"
-					value={query}
-					onChange={setQuery}
-					placeholder={t("tools.searchSkills")}
-				/>
-				{/* Frosted GuiSelect (规范下拉): the native <select> was system
-					 chrome — the "原始下拉" the consistency pass calls out. The
-					 explicit type parameter keeps T narrow (the Dispatch-based
-					 setter gives the inference engine no naked T position). */}
-				<GuiSelect<"all" | "official" | "user" | "project" | "extension">
-					value={origin}
-					onChange={setOrigin}
-					ariaLabel={t("general.skillMarketSource")}
-					options={[
-						{ value: "all", label: t("general.skillMarketSourceAll") },
-						{ value: "official", label: t("tools.skillOriginOfficial") },
-						{ value: "user", label: t("tools.skillFilterUser") },
-						{ value: "project", label: t("tools.skillFilterProject") },
-						{ value: "extension", label: t("tools.skillOriginExtension") },
-					]}
-				/>
-				<GuiSelect<"recent" | "name" | "level">
-					value={sortKey}
-					onChange={setSortKey}
-					ariaLabel={t("general.skillMarketSort")}
-					options={[
-						{ value: "recent", label: t("tools.skillSortRecent") },
-						{ value: "name", label: t("tools.skillSortName") },
-						{ value: "level", label: t("tools.skillSortLevel") },
-					]}
-				/>
-				<button
-					type="button"
-					className={`gui-cap-manage${manage ? " gui-cap-manage--on" : ""}`}
-					aria-pressed={manage}
-					onClick={() => {
-						setManage(v => !v);
-						if (manage) setSelected(new Set());
-					}}
-				>
-					<MorphIcon
-						icon={manage ? CircleIconData : CircleCheckIconData}
-						size={14}
-						spring="snappy"
-						reducedMotion="user"
-						className="h-3.5 w-3.5"
+			<ScrollFloatingHeader>
+				<div className="gui-skill-market-bar">
+					<SearchField
+						className="gui-skill-market-search"
+						value={query}
+						onChange={setQuery}
+						placeholder={t("tools.searchSkills")}
 					/>
-					{t("tools.skillManage")}
-				</button>
-			</div>
+					{/* Frosted GuiSelect (规范下拉): the native <select> was system
+						 chrome — the "原始下拉" the consistency pass calls out. The
+						 explicit type parameter keeps T narrow (the Dispatch-based
+						 setter gives the inference engine no naked T position). */}
+					<GuiSelect<"all" | "official" | "user" | "project" | "extension">
+						value={origin}
+						onChange={setOrigin}
+						ariaLabel={t("general.skillMarketSource")}
+						options={[
+							{ value: "all", label: t("general.skillMarketSourceAll") },
+							{ value: "official", label: t("tools.skillOriginOfficial") },
+							{ value: "user", label: t("tools.skillFilterUser") },
+							{ value: "project", label: t("tools.skillFilterProject") },
+							{ value: "extension", label: t("tools.skillOriginExtension") },
+						]}
+					/>
+					<GuiSelect<"recent" | "name" | "level">
+						value={sortKey}
+						onChange={setSortKey}
+						ariaLabel={t("general.skillMarketSort")}
+						options={[
+							{ value: "recent", label: t("tools.skillSortRecent") },
+							{ value: "name", label: t("tools.skillSortName") },
+							{ value: "level", label: t("tools.skillSortLevel") },
+						]}
+					/>
+					<button
+						type="button"
+						className={`gui-cap-manage${manage ? " gui-cap-manage--on" : ""}`}
+						aria-pressed={manage}
+						onClick={() => {
+							setManage(v => !v);
+							if (manage) setSelected(new Set());
+						}}
+					>
+						<MorphIcon
+							icon={manage ? CircleIconData : CircleCheckIconData}
+							size={14}
+							spring="snappy"
+							reducedMotion="user"
+							className="h-3.5 w-3.5"
+						/>
+						{t("tools.skillManage")}
+					</button>
+				</div>
+			</ScrollFloatingHeader>
 
 			{/* 工具行以下的全部内容:详情抽屉的定位容器。抽屉 absolute 覆盖
 			 *  这一壳层 —— 顶栏/工具行保持在遮罩之外 (设计稿 2:665)。 */}

@@ -492,7 +492,9 @@ const scenarios = {
 			const topBlur = body.querySelector<HTMLElement>(".gui-edge-blur--top");
 			return {
 				hasToolbar: toolbar !== null,
+				inFloatingHeader: toolbar?.closest(".gui-scroll-floating-header") !== null,
 				hasEdgeStart: scrollFrame?.hasAttribute("data-edge-start") ?? false,
+				bodyDissolveActive: scrollBody ? getComputedStyle(scrollBody).maskImage !== "none" : false,
 				topBlurDisplay: topBlur ? getComputedStyle(topBlur).display : null,
 				topMaskNone: topBlur ? getComputedStyle(topBlur).maskImage === "none" : false,
 				hasProgressiveLayers: topBlur?.querySelectorAll(".gui-edge-blur-layer").length ?? 0,
@@ -502,7 +504,9 @@ const scenarios = {
 		},
 		expect: {
 			hasToolbar: true,
+			inFloatingHeader: true,
 			hasEdgeStart: true,
+			bodyDissolveActive: true,
 			topBlurDisplay: "block",
 			topMaskNone: true,
 			hasProgressiveLayers: 5,

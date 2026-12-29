@@ -209,3 +209,47 @@ body:is(.gui-resizing, .gui-window-resizing) .gui-edge-blur.gui-edge-blur--progr
 		display: none;
 	}
 }
+
+/* ── ScrollHeaderHost: floating toolbar outside masked scroller ──────────
+ * Lifting the toolbar into a sibling overlay layer lets the scroller dissolve
+ * top-edge content alpha to 0% before `y = 0` so blurred ink never gets
+ * hard-clipped mid-blur while the toolbar stays crisp and clickable above. */
+.gui-scroll-floating-header {
+	position: absolute;
+	top: 0;
+	inset-inline: var(--scroll-header-inset, 0);
+	z-index: 6;
+	pointer-events: none;
+}
+
+.gui-scroll-floating-header-slot {
+	pointer-events: none;
+}
+
+.gui-scroll-floating-header-slot[hidden] {
+	display: none !important;
+}
+
+.gui-scroll-floating-header-slot > * {
+	pointer-events: auto;
+}
+
+.gui-scroll-frame--dissolve[data-edge-start] > [data-scroll-dissolve-target],
+.gui-scroll-frame--dissolve:has(> [data-top-scroll="true"]) > [data-scroll-dissolve-target] {
+	-webkit-mask-image: linear-gradient(
+		to bottom,
+		transparent 0,
+		rgb(0 0 0 / 0.12) max(14px, calc(var(--edge-blur-solid, 0px) * 0.32)),
+		rgb(0 0 0 / 0.65) max(30px, calc(var(--edge-blur-solid, 0px) * 0.85)),
+		rgb(0 0 0 / 1) calc(var(--edge-blur-solid, 0px) + min(24px, var(--edge-blur-tail, 44px) * 0.55)),
+		rgb(0 0 0 / 1) 100%
+	);
+	mask-image: linear-gradient(
+		to bottom,
+		transparent 0,
+		rgb(0 0 0 / 0.12) max(14px, calc(var(--edge-blur-solid, 0px) * 0.32)),
+		rgb(0 0 0 / 0.65) max(30px, calc(var(--edge-blur-solid, 0px) * 0.85)),
+		rgb(0 0 0 / 1) calc(var(--edge-blur-solid, 0px) + min(24px, var(--edge-blur-tail, 44px) * 0.55)),
+		rgb(0 0 0 / 1) 100%
+	);
+}
