@@ -591,8 +591,9 @@ describe("LocalAgentsPane quick presets & handshake diagnostics", () => {
 	}
 
 	it("pre-fills custom registration form in one click from Quick Presets and saves cleanly", async () => {
+		window.localStorage.removeItem("musepi-gui-local-agents-cache-v1");
 		const { rpc, calls } = makeLocalAgentsRpc();
-		const host = await mount(<LocalAgentsPane rpc={rpc} />);
+		const host = await mount(<LocalAgentsPane rpc={rpc} initialView="custom" />);
 
 		expect(ACP_QUICK_PRESETS.length).toBeGreaterThanOrEqual(4);
 		const goosePreset = host.querySelector<HTMLButtonElement>("[data-local-agent-preset='goose']");
@@ -601,16 +602,17 @@ describe("LocalAgentsPane quick presets & handshake diagnostics", () => {
 		await act(async () => {
 			goosePreset?.click();
 		});
+		await flush();
 
-		const nameInput = host.querySelector<HTMLInputElement>("[data-local-agent-form-name]");
-		const commandInput = host.querySelector<HTMLInputElement>("[data-local-agent-form-command]");
-		const argsInput = host.querySelector<HTMLInputElement>("[data-local-agent-form-args]");
+		const nameInput = document.body.querySelector<HTMLInputElement>("[data-local-agent-form-name]");
+		const commandInput = document.body.querySelector<HTMLInputElement>("[data-local-agent-form-command]");
+		const argsInput = document.body.querySelector<HTMLInputElement>("[data-local-agent-form-args]");
 		expect(nameInput?.value).toBe("Goose");
 		expect(commandInput?.value).toBe("goose");
 		expect(argsInput?.value).toBe("acp");
 
 		await act(async () => {
-			host.querySelector<HTMLButtonElement>("[data-local-agent-form-save]")?.click();
+			document.body.querySelector<HTMLButtonElement>("[data-local-agent-form-save]")?.click();
 		});
 		await flush();
 
@@ -621,17 +623,36 @@ describe("LocalAgentsPane quick presets & handshake diagnostics", () => {
 		expect((upsert?.params.entry as { kind?: string })?.kind).toBe("acp");
 	});
 
-	it("runs localAgents.probe handshake diagnostics and renders latency, protocol version, capabilities, and error states", async () => {
+	it("runs localAgents.probe handshake diagnostics from overflow menu and omits dead probe buttons on uninstalled cards", async () => {
+		window.localStorage.removeItem("musepi-gui-local-agents-cache-v1");
 		const { rpc, calls } = makeLocalAgentsRpc();
 		const host = await mount(<LocalAgentsPane rpc={rpc} />);
 
-		// Missing binary disables Test connection button
-		const missingBtn = host.querySelector<HTMLButtonElement>("[data-local-agent-probe='missing-cli']");
-		expect(missingBtn !== null).toBe(true);
-		expect(missingBtn?.disabled).toBe(true);
+		// Missing binary lives in Explore without a dead Test connection button.
+		const exploreTab = [...host.querySelectorAll<HTMLButtonElement>(".gui-seg-item")].find(el =>
+			/Explore|发现|探索安装/.test(el.textContent ?? ""),
+		);
+		await act(async () => {
+			exploreTab?.click();
+		});
+		await flush();
+		expect(host.querySelector("[data-local-agent-row='missing-cli']") !== null).toBe(true);
+		expect(host.querySelector("[data-local-agent-probe='missing-cli']") === null).toBe(true);
 
-		// Detected engine runs probe and displays latency + protocol + capabilities
-		const probeBtn = host.querySelector<HTMLButtonElement>("[data-local-agent-probe='opencode']");
+		const installedTab = [...host.querySelectorAll<HTMLButtonElement>(".gui-seg-item")].find(el =>
+			/Installed|已安装/.test(el.textContent ?? ""),
+		);
+		await act(async () => {
+			installedTab?.click();
+		});
+		await flush();
+
+		// Detected engine runs probe from its `···` overflow menu.
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>("[data-local-agent-more='opencode']")?.click();
+		});
+		await flush();
+		const probeBtn = document.body.querySelector<HTMLButtonElement>("[data-local-agent-probe='opencode']");
 		expect(probeBtn !== null).toBe(true);
 		expect(probeBtn?.disabled).toBe(false);
 		await act(async () => {
@@ -653,6 +674,7 @@ describe("LocalAgentsPane quick presets & handshake diagnostics", () => {
 		for (const root of roots) await act(async () => root.unmount());
 		roots.clear();
 		document.body.innerHTML = "";
+		window.localStorage.removeItem("musepi-gui-local-agents-cache-v1");
 
 		const failing = makeLocalAgentsRpc(() => ({
 			ok: false,
@@ -663,7 +685,11 @@ describe("LocalAgentsPane quick presets & handshake diagnostics", () => {
 		}));
 		const failHost = await mount(<LocalAgentsPane rpc={failing.rpc} />);
 		await act(async () => {
-			failHost.querySelector<HTMLButtonElement>("[data-local-agent-probe='opencode']")?.click();
+			failHost.querySelector<HTMLButtonElement>("[data-local-agent-more='opencode']")?.click();
+		});
+		await flush();
+		await act(async () => {
+			document.body.querySelector<HTMLButtonElement>("[data-local-agent-probe='opencode']")?.click();
 		});
 		await flush();
 

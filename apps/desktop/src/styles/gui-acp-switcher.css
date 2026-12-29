@@ -1040,32 +1040,379 @@
 }
 
 .local-agents-empty {
-	padding: 12px 14px;
+	padding: 16px 14px;
 	border: 1px dashed var(--color-border);
 	border-radius: var(--radius-lg);
 	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-xs);
 }
 
-.local-agents-explore {
-	margin-top: 10px;
+.local-agents-empty--action {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
 }
 
-.local-agents-explore-summary {
+/* ── Redesigned Local Agents Hub (segmented views, brand logos, nested accounts, modals) ── */
+.local-agents-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+
+.local-agents-header .gui-seg {
+	flex: none;
+	min-width: 276px;
+	max-width: 100%;
+}
+
+.local-agents-header .gui-seg-item {
+	white-space: nowrap;
+}
+
+.local-agents-header-actions {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
-	padding: 4px 0;
-	border: 0;
-	background: transparent;
-	color: var(--color-text-muted);
-	font-size: var(--ui-font-size-xs);
-	font-weight: 600;
-	cursor: pointer;
+	flex: none;
 }
 
-.local-agents-explore-summary:hover {
+.local-agent-groups {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.local-agent-group {
+	display: flex;
+	flex-direction: column;
+	border: 1px solid color-mix(in oklab, var(--color-border) 68%, transparent);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface);
+	overflow: visible;
+}
+
+.local-agent-group > .local-agent-row-wrap > .local-agent-quota-anchor > .local-agent-row-inner,
+.local-agent-group > .local-agent-row-wrap > .local-agent-row-inner,
+.local-agent-group > .local-agent-row-inner {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 10px 12px;
+	min-width: 0;
+	border-radius: var(--radius-lg);
+	transition: background-color var(--duration-quick) ease-out;
+}
+
+.local-agent-group > .local-agent-row-wrap > .local-agent-quota-anchor > .local-agent-row-inner:hover,
+.local-agent-group > .local-agent-row-wrap > .local-agent-row-inner:hover,
+.local-agent-group > .local-agent-row-inner:hover {
+	background: var(--color-surface-sunken);
+}
+
+.local-agent-logo-tile {
+	width: 32px;
+	height: 32px;
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border: 1px solid color-mix(in oklab, var(--color-border) 75%, transparent);
+	border-radius: var(--radius-md);
+	background: var(--color-surface-sunken);
 	color: var(--color-text);
+}
+
+.local-agent-logo-tile--lg {
+	width: 36px;
+	height: 36px;
+	border-radius: var(--radius-lg);
+}
+
+.local-agent-icon-initials {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	font-weight: 700;
+	letter-spacing: 0.02em;
+	color: var(--color-text-muted);
+	line-height: 1;
+}
+
+.local-agent-name {
+	display: inline-flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.local-agent-status-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 2px 8px;
+	border-radius: var(--radius-full);
+	background: var(--color-surface-sunken);
+	color: var(--color-text-faint);
+	font-size: 11px;
+	font-weight: 500;
+	white-space: nowrap;
+}
+
+.local-agent-status-pill[data-state="ok"] {
+	color: var(--color-success);
+	background: color-mix(in oklab, var(--color-success) 10%, transparent);
+}
+
+.local-agent-status-pill[data-state="warn"] {
+	color: var(--color-warning);
+	background: color-mix(in oklab, var(--color-warning) 12%, transparent);
+}
+
+.local-agent-sublist {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0 12px 8px 27px;
+	padding-left: 14px;
+	border-left: 2px solid color-mix(in oklab, var(--color-border) 80%, transparent);
+}
+
+.local-agent-subrow {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 6px 8px;
+	border-radius: var(--radius-md);
+	min-width: 0;
+	transition: background-color var(--duration-quick) ease-out;
+}
+
+.local-agent-subrow:hover {
+	background: var(--color-surface-sunken);
+}
+
+.local-agent-sub-connector {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--color-border);
+	flex: none;
+}
+
+.local-agent-inline-login {
+	padding: 0 12px 12px 56px;
+}
+
+.local-agent-more-btn {
+	color: var(--color-text-muted);
+}
+
+.local-agent-more-menu {
+	min-width: 168px;
+	padding: 4px;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+}
+
+.local-agent-menu-item {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	padding: 6px 8px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	text-align: left;
+	cursor: pointer;
+	transition: background-color var(--duration-quick) ease-out;
+}
+
+.local-agent-menu-item:hover:not(:disabled) {
+	background: var(--color-surface-sunken);
+}
+
+.local-agent-menu-item:focus-visible {
+	outline: none;
+	box-shadow: var(--control-focus-ring);
+}
+
+.local-agent-menu-item:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+.local-agent-menu-item.is-danger {
+	color: var(--color-danger);
+}
+
+.local-agent-menu-sep {
+	height: 1px;
+	margin: 3px 4px;
+	background: var(--color-border);
+}
+
+.local-agents-explore-view,
+.local-agents-custom-view {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.local-agent-explore-toolbar {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.local-agents-search {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.local-agent-explore-count {
+	flex: none;
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-faint);
+}
+
+.local-agent-explore-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 10px;
+}
+
+@media (max-width: 640px) {
+	.local-agent-explore-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.local-agent-explore-card {
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 12px;
+	border: 1px solid color-mix(in oklab, var(--color-border) 72%, transparent);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface);
+	min-width: 0;
+	transition: border-color var(--duration-quick) ease-out;
+}
+
+.local-agent-explore-card:hover {
+	border-color: var(--color-border-strong, var(--color-border));
+}
+
+.local-agent-explore-card-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+
+.local-agent-explore-id {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+	flex: 1 1 auto;
+}
+
+.local-agent-explore-hint {
+	font-size: 11px;
+	color: var(--color-text-faint);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.local-agent-explore-card-foot {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.local-agent-docs-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 24px;
+	padding: 0 8px;
+	border-radius: var(--radius-md);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1;
+	text-decoration: none;
+}
+
+.local-agents-custom-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+}
+
+.local-agent-cmd-mono {
+	font-family: var(--font-mono);
+	font-size: 11px;
+	color: var(--color-text-muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	max-width: 320px;
+}
+
+.gui-dialog--local-agent {
+	width: min(460px, calc(100vw - 32px));
+}
+
+.local-agent-dialog-form {
+	display: flex;
+	flex-direction: column;
+}
+
+.local-agent-dialog-body {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 16px;
+}
+
+.local-agent-dialog-engine {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 8px 10px;
+	border: 1px solid color-mix(in oklab, var(--color-border) 72%, transparent);
+	border-radius: var(--radius-md);
+	background: var(--color-surface-sunken);
+}
+
+.local-agent-dialog-foot {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	padding: 10px 16px 14px;
+	border-top: 1px solid color-mix(in oklab, var(--color-border) 65%, transparent);
+}
+
+.local-agent-presets-list--compact {
+	gap: 6px;
 }
 
 @media (max-width: 720px) {

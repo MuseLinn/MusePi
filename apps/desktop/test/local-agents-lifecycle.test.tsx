@@ -32,10 +32,41 @@ async function mount(rpc: RpcClient): Promise<HTMLElement> {
 	return host;
 }
 
+function clickTab(host: HTMLElement, match: RegExp): void {
+	const btn = [...host.querySelectorAll<HTMLButtonElement>(".gui-seg-item")].find(el =>
+		match.test(el.textContent ?? ""),
+	);
+	btn?.click();
+}
+
 describe("LocalAgentsPane lifecycle hub", () => {
-	it("groups installed (with Managed badge & Uninstall) and collapsed Explore disclosure", async () => {
+	it("groups installed engines with nested profiles, Managed badge, overflow Uninstall, and Explore install grid", async () => {
 		const calls: string[] = [];
 		const rows = [
+			{
+				id: "claude",
+				name: "Claude Code",
+				kind: "claude",
+				command: "/usr/local/bin/claude",
+				version: "2.1.358",
+				detected: true,
+				signedIn: true,
+				drivable: true,
+				installOrigin: "system",
+			},
+			{
+				id: "claude@work",
+				name: "Claude Code",
+				kind: "claude",
+				command: "/usr/local/bin/claude",
+				version: "2.1.358",
+				detected: true,
+				signedIn: true,
+				drivable: true,
+				profileId: "work",
+				profileName: "Work",
+				accountLabel: "work@example.com · Team",
+			},
 			{
 				id: "gemini",
 				name: "Gemini CLI",
@@ -90,31 +121,57 @@ describe("LocalAgentsPane lifecycle hub", () => {
 
 		const host = await mount(rpc);
 		expect(host.querySelector('[data-local-agent-origin="managed"]') !== null).toBe(true);
-		expect(host.querySelector('[data-local-agent-uninstall="gemini"]') !== null).toBe(true);
+		// Profile sub-row nests inside parent claude's sublist.
+		expect(
+			host.querySelector('[data-local-agent-sublist="claude"] [data-local-agent-row="claude@work"]') !== null,
+		).toBe(true);
 
-		// Explore disclosure defaults collapsed when ≥1 agent is installed.
-		const explore = host.querySelector(".local-agents-explore");
-		expect(explore?.getAttribute("data-open") === null).toBe(true);
+		// Add account opens modal pre-locked to Claude (no engine dropdown).
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>('[data-local-agent-more="claude"]')?.click();
+		});
+		await flush();
+		await act(async () => {
+			document.body.querySelector<HTMLButtonElement>('[data-local-agent-add-profile-for="claude"]')?.click();
+		});
+		await flush();
+		expect(document.body.querySelector("[data-local-agent-profile-form]") !== null).toBe(true);
+		expect(document.body.querySelector("[data-local-agent-profile-form-engine]") === null).toBe(true);
+		await act(async () => {
+			document.body.querySelector<HTMLButtonElement>("[data-local-agent-profile-form-cancel]")?.click();
+		});
+		await flush();
 
-		// One-click Install button for managed-eligible agent, copy button for system-only agent.
+		// Uninstall managed lives inside the `···` overflow menu.
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>('[data-local-agent-more="gemini"]')?.click();
+		});
+		await flush();
+		await act(async () => {
+			document.body.querySelector<HTMLButtonElement>('[data-local-agent-uninstall="gemini"]')?.click();
+		});
+		await flush();
+		expect(calls).toContain("localAgents.uninstallManaged");
+
+		// Switch to Explore 2-column grid for Install and Copy-command cards.
+		await act(async () => {
+			clickTab(host, /Explore|发现|探索安装/);
+		});
+		await flush();
+		expect(host.querySelector("[data-local-agent-explore-rows]") !== null).toBe(true);
 		expect(host.querySelector('[data-local-agent-install="cline"]') !== null).toBe(true);
 		expect(host.querySelector('[data-local-agent-install-copy="goose"]') !== null).toBe(true);
 		expect(host.querySelector('[data-local-agent-docs="goose"]') !== null).toBe(true);
+		expect(host.querySelector("[data-local-agent-probe]") === null).toBe(true);
 
 		await act(async () => {
 			host.querySelector<HTMLButtonElement>('[data-local-agent-install="cline"]')?.click();
 		});
 		await flush();
 		expect(calls).toContain("localAgents.install");
-
-		await act(async () => {
-			host.querySelector<HTMLButtonElement>('[data-local-agent-uninstall="gemini"]')?.click();
-		});
-		await flush();
-		expect(calls).toContain("localAgents.uninstallManaged");
 	});
 
-	it("opens Explore disclosure by default and shows empty note when zero agents are installed", async () => {
+	it("shows empty card with CTA that jumps directly to Explore view when zero agents are installed", async () => {
 		const rpc = {
 			request: async (method: string) => {
 				if (method === "localAgents.list" || method === "localAgents.refresh") {
@@ -139,6 +196,11 @@ describe("LocalAgentsPane lifecycle hub", () => {
 
 		const host = await mount(rpc);
 		expect(host.querySelector("[data-local-agent-empty]") !== null).toBe(true);
-		expect(host.querySelector(".local-agents-explore")?.getAttribute("data-open")).toBe("true");
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>("[data-local-agent-go-explore]")?.click();
+		});
+		await flush();
+		expect(host.querySelector("[data-local-agent-explore-rows]") !== null).toBe(true);
+		expect(host.querySelector('[data-local-agent-row="opencode"]') !== null).toBe(true);
 	});
 });

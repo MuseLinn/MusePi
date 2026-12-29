@@ -1,84 +1,26 @@
 import type { RpcClient } from "@musepi/client-core";
-import { getLocalAgentUpdatesController } from "@musepi/client-core/src/lib/local-agent-updates-store";
-import type { UsageReportsData } from "@musepi/client-core/src/lib/usage-quota-store";
-import { QuotaRosterCard, QuotaSummaryGrid } from "@musepi/client-ui-composer/src/composer/QuotaDisplay";
-import { LocalAgentUpdateToast } from "@musepi/client-ui-layout/src/client/LocalAgentUpdateToast";
 import { LocalAgentsPane } from "../../src/plugins/ui-settings-models/local-agents";
 import { type GuiScenario, mount } from "../gui-probe-helpers";
 
-const NOW = Date.now();
-
-const SAMPLE_QUOTA_DATA: UsageReportsData = {
-	fetchedAt: NOW - 45_000,
-	activeAccount: { provider: "anthropic", email: "alex@example.com" },
-	unreportedAccounts: [],
-	disabledCredentials: [],
-	reloginDeadlines: [],
-	reports: [
-		{
-			provider: "anthropic",
-			fetchedAt: NOW - 45_000,
-			limits: [
-				{
-					id: "5h",
-					label: "5-hour",
-					window: { id: "5h", label: "5-hour", resetsAt: NOW + 2 * 3_600_000 },
-					amount: { unit: "percent", usedFraction: 0.72 },
-					status: "ok",
-				},
-				{
-					id: "7d",
-					label: "Weekly",
-					window: { id: "7d", label: "Weekly", resetsAt: NOW + 3 * 86_400_000 },
-					amount: { unit: "percent", usedFraction: 0.44 },
-					status: "ok",
-				},
-			],
-			metadata: { source: "builtin", email: "alex@example.com", planType: "Max" },
-		},
-		{
-			provider: "codex",
-			fetchedAt: NOW - 30_000,
-			limits: [
-				{
-					id: "5h",
-					label: "5-hour",
-					window: { id: "5h", label: "5-hour", resetsAt: NOW + 4 * 3_600_000 },
-					amount: { unit: "percent", usedFraction: 0.91 },
-					status: "ok",
-				},
-				{
-					id: "7d",
-					label: "Weekly",
-					window: { id: "7d", label: "Weekly", resetsAt: NOW + 5 * 86_400_000 },
-					amount: { unit: "percent", usedFraction: 0.58 },
-					status: "ok",
-				},
-			],
-			metadata: { source: "local-cli", engineName: "Codex", route: "codex", planType: "Pro" },
-		},
-		{
-			provider: "opencode-go",
-			fetchedAt: NOW - 60_000,
-			limits: [
-				{
-					id: "5h",
-					label: "5-hour",
-					window: { id: "5h", label: "5-hour", resetsAt: NOW + 3_600_000 },
-					amount: { unit: "percent", usedFraction: 0.28 },
-					status: "ok",
-				},
-			],
-			metadata: { source: "local-cli", engineName: "OpenCode", route: "opencode", planType: "Go" },
-		},
-	],
-};
-
-function makeFakeRpc(updates: unknown[]): RpcClient {
+function makeFakeRpc(): RpcClient {
 	return {
 		request: async (method: string) => {
-			if (method === "usage.reports") return SAMPLE_QUOTA_DATA;
-			if (method === "localAgents.updatesList") return { rows: updates };
+			if (method === "localAgents.updatesList") {
+				return {
+					rows: [
+						{
+							key: "kimi",
+							engineId: "kimi",
+							name: "Kimi Code",
+							current: "2.5.3",
+							latest: "2.11.1",
+							state: "available",
+							command: "kimi update --yes",
+							installKind: "self",
+						},
+					],
+				};
+			}
 			if (method === "localAgents.customList") return [];
 			if (method === "localAgents.list" || method === "localAgents.refresh") {
 				return [
@@ -87,25 +29,78 @@ function makeFakeRpc(updates: unknown[]): RpcClient {
 						name: "Claude Code",
 						kind: "claude",
 						command: "/usr/local/bin/claude",
-						version: "2.1.340",
+						version: "2.1.358",
 						detected: true,
 						signedIn: true,
 						drivable: true,
 						supportsQuota: true,
 						installOrigin: "system",
-						badge: { glyph: "CC", ink: "accent" },
+					},
+					{
+						id: "claude@work",
+						name: "Claude Code",
+						kind: "claude",
+						command: "/usr/local/bin/claude",
+						version: "2.1.358",
+						detected: true,
+						signedIn: true,
+						drivable: true,
+						profileId: "work",
+						profileName: "工作账号",
+						accountLabel: "team@example.com · Team",
+					},
+					{
+						id: "opencode",
+						name: "OpenCode",
+						kind: "acp",
+						command: "/usr/local/bin/opencode",
+						version: "2.6.7",
+						detected: true,
+						signedIn: true,
+						drivable: true,
+						models: Array.from({ length: 279 }, (_, i) => `m-${i}`),
+					},
+					{
+						id: "kimi",
+						name: "Kimi Code",
+						kind: "acp",
+						command: "/usr/local/bin/kimi",
+						version: "2.5.3",
+						detected: true,
+						signedIn: true,
+						drivable: true,
+					},
+					{
+						id: "antigravity",
+						name: "Antigravity",
+						kind: "acp",
+						command: "/usr/local/bin/agy",
+						version: "1.6.5",
+						detected: true,
+						signedIn: false,
+						loginFlow: "browser",
+						drivable: true,
+						models: Array.from({ length: 8 }, (_, i) => `a-${i}`),
 					},
 					{
 						id: "gemini",
 						name: "Gemini CLI",
 						kind: "acp",
-						command: "/home/u/.musepi/local-agents/packages/node_modules/.bin/gemini",
+						command: "/managed/.bin/gemini",
 						version: "0.22.1",
 						detected: true,
 						signedIn: true,
 						drivable: true,
 						installOrigin: "managed",
-						badge: { glyph: "GM", ink: "warning" },
+					},
+					{
+						id: "codex",
+						name: "Codex",
+						kind: "codex",
+						detected: false,
+						signedIn: null,
+						drivable: true,
+						installSpec: { canManagedInstall: true, command: "npm install -g @openai/codex", docsUrl: "https://chatgpt.com/codex" },
 					},
 					{
 						id: "cline",
@@ -114,7 +109,6 @@ function makeFakeRpc(updates: unknown[]): RpcClient {
 						detected: false,
 						signedIn: null,
 						drivable: true,
-						badge: { glyph: "CL", ink: "accent" },
 						installSpec: { canManagedInstall: true, command: "npm install -g cline" },
 					},
 					{
@@ -124,10 +118,21 @@ function makeFakeRpc(updates: unknown[]): RpcClient {
 						detected: false,
 						signedIn: null,
 						drivable: true,
-						badge: { glyph: "GS", ink: "accent" },
 						installSpec: {
 							canManagedInstall: false,
 							command: "curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | bash",
+						},
+					},
+					{
+						id: "cursor",
+						name: "Cursor CLI",
+						kind: "acp",
+						detected: false,
+						signedIn: null,
+						drivable: true,
+						installSpec: {
+							canManagedInstall: false,
+							command: "curl https://cursor.com/install -fsS | bash",
 						},
 					},
 				];
@@ -138,71 +143,38 @@ function makeFakeRpc(updates: unknown[]): RpcClient {
 	} as unknown as RpcClient;
 }
 
-const SINGLE_UPDATE = [
-	{
-		key: "claude",
-		engineId: "claude",
-		name: "Claude Code",
-		current: "2.1.340",
-		latest: "2.1.358",
-		state: "available",
-		command: "claude update",
-		installKind: "self",
-	},
-];
-
-const MULTI_UPDATES = [
-	...SINGLE_UPDATE,
-	{
-		key: "gemini",
-		engineId: "gemini",
-		name: "Gemini CLI",
-		current: "0.22.1",
-		latest: "0.24.0",
-		state: "available",
-		command: 'npm install --prefix "/managed" @google/gemini-cli@latest',
-		installKind: "managed",
-	},
-];
-
 export default {
 	"unified-quota-and-cli-updates": {
 		async render(root) {
-			const singleRpc = makeFakeRpc(SINGLE_UPDATE);
-			const multiRpc = makeFakeRpc(MULTI_UPDATES);
-			await getLocalAgentUpdatesController(singleRpc).load({ fresh: false });
-			await getLocalAgentUpdatesController(multiRpc).load({ fresh: false });
+			const installedRpc = makeFakeRpc();
+			const exploreRpc = makeFakeRpc();
 			await mount(
 				<div style={{ display: "flex", flexDirection: "column", gap: 18, padding: 12 }}>
-					<QuotaSummaryGrid data={SAMPLE_QUOTA_DATA} onRefresh={() => {}} />
-					<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, alignItems: "start" }}>
-						<QuotaRosterCard data={SAMPLE_QUOTA_DATA} loading={false} onRefresh={() => {}} onClose={() => {}} />
-						<div
-							className="gui-toast-corner"
-							style={{ position: "static", right: "auto", bottom: "auto", alignItems: "stretch" }}
-						>
-							<LocalAgentUpdateToast rpc={singleRpc} autoPoll={false} />
-							<LocalAgentUpdateToast rpc={multiRpc} autoPoll={false} />
-						</div>
-					</div>
-					<LocalAgentsPane rpc={singleRpc} />
+					<LocalAgentsPane rpc={installedRpc} initialView="installed" />
+					<LocalAgentsPane rpc={exploreRpc} initialView="explore" />
 				</div>,
 				root,
 			);
 		},
 		async measure(body) {
 			return {
-				quotaCards: body.querySelectorAll(".gui-usage-quota-card").length,
-				rosterRows: body.querySelectorAll(".gui-quota-roster-row").length,
-				toasts: body.querySelectorAll("[data-cli-update-toast]").length,
-				managedBadges: body.querySelectorAll('[data-local-agent-origin="managed"]').length,
+				brandSvgs: body.querySelectorAll(".local-agent-logo-tile svg").length,
+				oldLetterChips: body.querySelectorAll("[data-local-agent-badge]").length,
+				nestedSubrows: body.querySelectorAll(".local-agent-subrow").length,
+				exploreCards: body.querySelectorAll(".local-agent-explore-card").length,
+				deadProbeButtonsInExplore: body.querySelectorAll("[data-local-agent-explore-rows] [data-local-agent-probe]")
+					.length,
+				segmentedTruncated: [...body.querySelectorAll<HTMLElement>(".gui-seg-item")].filter(
+					el => el.scrollWidth > el.clientWidth + 1,
+				).length,
 			};
 		},
 		expect: {
-			quotaCards: 3,
-			rosterRows: 3,
-			toasts: 2,
-			managedBadges: 1,
+			oldLetterChips: 0,
+			nestedSubrows: 1,
+			exploreCards: 4,
+			deadProbeButtonsInExplore: 0,
+			segmentedTruncated: 0,
 		},
 	},
 } satisfies Record<string, GuiScenario>;
