@@ -4231,10 +4231,10 @@ a.tr-tool-search-title:hover {
 	min-width: 0;
 	min-height: 36px;
 	padding-inline-start: 4px;
-	animation: presence-in 180ms ease-out;
+	animation: presence-in 180ms var(--motion-spatial-fast, ease-out);
 }
 .presence[data-leaving] {
-	animation: presence-out 180ms ease-in forwards;
+	animation: presence-out 180ms var(--ease-dismiss, ease-in) forwards;
 }
 @keyframes presence-in {
 	from {
@@ -9728,4 +9728,74 @@ button.presence-pop-row:focus-visible {
 	align-items: center;
 	justify-content: center;
 	opacity: 0.85;
+}
+
+/* Tail-to-tool handoff: newly started tool cards rise from the tail anchor. */
+.tr-tail-tool-enter {
+	animation: tr-tail-tool-in 260ms var(--motion-spatial-default, var(--spring, ease-out)) both;
+}
+
+@keyframes tr-tail-tool-in {
+	from {
+		opacity: 0;
+		transform: translate3d(0, 6px, 0) scale(0.985);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+/* Single-pass turn-settled sheen: compositor-only translate + opacity, glyphs stay still. */
+.tr-vrow[data-turn-settled="true"] .tr-row {
+	overflow-x: clip;
+	isolation: isolate;
+}
+
+.tr-vrow[data-turn-settled="true"] .tr-row::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	border-radius: var(--radius-lg);
+	background: linear-gradient(
+		105deg,
+		transparent 22%,
+		color-mix(in oklab, var(--fg) 8%, transparent) 50%,
+		transparent 78%
+	);
+	animation: tr-turn-settled-sheen 720ms var(--ease-appear, cubic-bezier(0.19, 1, 0.22, 1)) 1 both;
+}
+
+@keyframes tr-turn-settled-sheen {
+	0% {
+		opacity: 0;
+		transform: translate3d(-100%, 0, 0);
+	}
+	25% {
+		opacity: 0.9;
+	}
+	100% {
+		opacity: 0;
+		transform: translate3d(100%, 0, 0);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tr-tail-tool-enter {
+		animation: none;
+	}
+	.tr-vrow[data-turn-settled="true"] .tr-row::after {
+		animation: none;
+		display: none;
+	}
+}
+
+:root.gui-motion-off .tr-tail-tool-enter {
+	animation: none;
+}
+
+:root.gui-motion-off .tr-vrow[data-turn-settled="true"] .tr-row::after {
+	animation: none;
+	display: none;
 }

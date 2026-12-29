@@ -447,6 +447,7 @@ React 侧用 `useMobileSurface()` 取同一判定，折叠、旋转、改窗口�
   release 不开。
 - **返回手势限制**：鸿蒙 `onBackPress()` 仅在提交时刻同步触发，不提供侧滑过程进度回调，因此预测性返回预览仅在 Android 壳生效；鸿蒙继续通过镜像层栈深度执行同步分层返回。
 - **实况窗四态映射**：`setLiveView(active, title, detail, phase?)` 经纯函数 `resolveLiveViewPhaseVisual(phase, stopped)` 将 `thinking`（中性灰、静音）、`tool`（暖金、静音）、`approval`（告警红、非静音、深链 `musepi://sessions?focus=approval` 并触发 `warning` 触觉）与 `done`（翡翠绿、静音、从运行态落定时触发 `success` 触觉）映射至 `ProgressLayout` / `TextCapsule`；实际系统展示仍受 AGC 场景权限与用户实况窗开关门控。
+- **跨桥一镜到底与单层模糊**：点选原生会话行时，壳经 `formatMorphRectJson` 将被点中行扣除 `paneShift()` 后的几何矩形随 `window.__musepiSessionAction('pick', id, rectJson)` 回传，页面经 `parseMorphRectJson` 与 `seedMorphRect` 写入共享 `scene-morph` 缓存，由顶栏 `useMorphTarget` 完成标题飞行；原生半模态（`sessionSheetOpen` / `sheetVisible` / `modelSheetOpen`）打开期间，壳推 `window.__musepiNativeModal(true)` 令底层 WebView 暂停 `backdrop-filter`（`html[data-native-modal-open="true"]`），保持同一叠放路径只有一层实时模糊。
 
 ## 7. 无障碍
 

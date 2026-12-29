@@ -3902,6 +3902,34 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			window.clearTimeout(timer);
 		};
 	}, [renderRows, sessionKey]);
+	// Single-pass settle sheen: when an active turn returns to idle inside the
+	// same session, highlight the latest assistant message once via CSS.
+	const [settledKey, setSettledKey] = useState<string | null>(null);
+	const prevWorkingForSettleRef = useRef(working);
+	const prevSessionForSettleRef = useRef(sessionKey);
+	useEffect(() => {
+		if (prevSessionForSettleRef.current !== sessionKey) {
+			prevSessionForSettleRef.current = sessionKey;
+			prevWorkingForSettleRef.current = working;
+			setSettledKey(null);
+			return;
+		}
+		const settled = prevWorkingForSettleRef.current && !working;
+		prevWorkingForSettleRef.current = working;
+		if (!settled) return;
+		let key: string | null = null;
+		for (let i = entries.length - 1; i >= 0; i--) {
+			const entry = entries[i];
+			if (entry && entry.type === "message" && entry.message.role === "assistant") {
+				key = entryViewKey(entry, i);
+				break;
+			}
+		}
+		if (!key) return;
+		setSettledKey(key);
+		const timer = window.setTimeout(() => setSettledKey(current => (current === key ? null : current)), 820);
+		return () => window.clearTimeout(timer);
+	}, [working, sessionKey, entries]);
 	const renderPos = useMemo(() => {
 		const map = new Map<number, number>();
 		renderRows.forEach((row, pos) => {
@@ -5389,6 +5417,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 							data-entry-key={row.key}
 							data-entry-ts={row.kind === "entry" ? entries[row.entryIdx]?.timestamp : undefined}
 							data-enter={row.kind === "entry" && enteringKeys.has(row.key) ? "true" : undefined}
+							data-turn-settled={row.kind === "entry" && settledKey === row.key ? "true" : undefined}
 							className="tr-vrow"
 							aria-hidden={
 								row.kind === "entry" && folding && row.entryIdx < firstCompactionIdx ? true : undefined
@@ -5441,20 +5470,21 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 							rail={tailRail}
 						>
 							{tailTools.map(tool => (
-								<ToolCard
-									key={tool.toolCallId}
-									toolCallId={tool.toolCallId}
-									name={tool.toolName}
-									intent={tool.intent}
-									args={tool.args}
-									running
-									startedAt={tool.startedAt}
-									partialResult={tool.partialResult}
-									host={host}
-									taskCardStyle={taskCardStyle}
-									onPreviewImage={openPreview}
-									renderMcpApp={renderMcpApp}
-								/>
+								<div key={tool.toolCallId} className="tr-tail-tool-enter">
+									<ToolCard
+										toolCallId={tool.toolCallId}
+										name={tool.toolName}
+										intent={tool.intent}
+										args={tool.args}
+										running
+										startedAt={tool.startedAt}
+										partialResult={tool.partialResult}
+										host={host}
+										taskCardStyle={taskCardStyle}
+										onPreviewImage={openPreview}
+										renderMcpApp={renderMcpApp}
+									/>
+								</div>
 							))}
 						</Row>
 					)}
