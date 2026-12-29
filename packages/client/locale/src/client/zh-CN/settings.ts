@@ -3549,6 +3549,11 @@ export const settings = {
 		"BFS 展开可省略片段，直到摘要至少达到此可见行数。0 表示只保留最外层省略。",
 	"Backend for the tts tool: local on-device neural TTS (Kokoro-82M) or xAI Grok Voice":
 		"tts 工具后端：端侧神经语音（Kokoro-82M）或 xAI Grok Voice",
+	"Backend for the tts tool: local on-device neural TTS (Kokoro-82M), Gemini 3.8 Flash TTS, or xAI Grok Voice":
+		"tts 工具的后端：本地端侧神经网络 TTS（Kokoro-82M）、Gemini 3.8 Flash TTS 或 xAI Grok Voice",
+	"Gemini 3.8 Flash TTS": "Gemini 3.8 Flash TTS",
+	"Requires GEMINI_API_KEY (Free tier available); WAV output, style directions & multi-speaker":
+		"需要 GEMINI_API_KEY（支持免费额度）；输出 WAV，支持语气风格与多角色对话",
 	"Balance brevity and detail (default)": "平衡简洁与详细（默认）",
 	"Balanced safety margin": "平衡安全边距",
 	"Base URL of a self-hosted SearXNG instance used for web search": "用于网络搜索的自托管 SearXNG 实例的基准 URL",
@@ -4037,6 +4042,8 @@ export const settings = {
 	"Mnemopi Scoping": "Mnemopi 作用域",
 	"Model ID for Gemini Google Search grounding. Defaults to gemini-2.5-flash.":
 		"Gemini Google 搜索 grounding 的模型 ID。默认 gemini-2.5-flash。",
+	"Model ID for Gemini Google Search grounding. Defaults to gemini-helium.":
+		"Gemini Google 搜索接地使用的模型 ID。默认 gemini-helium。",
 	"Model Role Storage": "模型角色存储",
 	"Model decides when to delegate": "由模型决定何时委派",
 	"Model decides; no automatic todo list": "由模型决定；不自动创建待办列表",

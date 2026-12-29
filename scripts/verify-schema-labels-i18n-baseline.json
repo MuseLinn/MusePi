@@ -1,6 +1,6 @@
 {
 	"note": "Schema label/description strings that have no translation YET. Only shrink this list: a new entry means a new setting shipped untranslated.",
-	"count": 200,
+	"count": 202,
 	"pairs": [
 		"client-locale (GUI)\u00000",
 		"client-locale (GUI)\u00000 KB",
@@ -71,6 +71,7 @@
 		"client-locale (GUI)\u0000Exa",
 		"client-locale (GUI)\u0000GLM",
 		"client-locale (GUI)\u0000Gemini",
+		"client-locale (GUI)\u0000Gemini 3.8 Flash TTS",
 		"client-locale (GUI)\u0000Gemma",
 		"client-locale (GUI)\u0000GitHub CLI",
 		"client-locale (GUI)\u0000GitHub Gist",
@@ -171,6 +172,7 @@
 		"coding-agent (TUI)\u0000Exa",
 		"coding-agent (TUI)\u0000GLM",
 		"coding-agent (TUI)\u0000Gemini",
+		"coding-agent (TUI)\u0000Gemini 3.8 Flash TTS",
 		"coding-agent (TUI)\u0000Gemma",
 		"coding-agent (TUI)\u0000GitHub CLI",
 		"coding-agent (TUI)\u0000GitHub Gist",

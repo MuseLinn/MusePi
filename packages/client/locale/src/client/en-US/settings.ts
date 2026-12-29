@@ -3704,6 +3704,11 @@ export const settings = {
 		"BFS-unfold elidable spans until the summary is at least this many visible lines. 0 keeps only the outermost elisions.",
 	"Backend for the tts tool: local on-device neural TTS (Kokoro-82M) or xAI Grok Voice":
 		"Backend for the tts tool: local on-device neural TTS (Kokoro-82M) or xAI Grok Voice",
+	"Backend for the tts tool: local on-device neural TTS (Kokoro-82M), Gemini 3.8 Flash TTS, or xAI Grok Voice":
+		"Backend for the tts tool: local on-device neural TTS (Kokoro-82M), Gemini 3.8 Flash TTS, or xAI Grok Voice",
+	"Gemini 3.8 Flash TTS": "Gemini 3.8 Flash TTS",
+	"Requires GEMINI_API_KEY (Free tier available); WAV output, style directions & multi-speaker":
+		"Requires GEMINI_API_KEY (Free tier available); WAV output, style directions & multi-speaker",
 	"Balance brevity and detail (default)": "Balance brevity and detail (default)",
 	"Balanced safety margin": "Balanced safety margin",
 	"Base URL of a self-hosted SearXNG instance used for web search":
@@ -4220,6 +4225,8 @@ export const settings = {
 	"Mnemopi Scoping": "Mnemopi Scoping",
 	"Model ID for Gemini Google Search grounding. Defaults to gemini-2.5-flash.":
 		"Model ID for Gemini Google Search grounding. Defaults to gemini-2.5-flash.",
+	"Model ID for Gemini Google Search grounding. Defaults to gemini-helium.":
+		"Model ID for Gemini Google Search grounding. Defaults to gemini-helium.",
 	"Model Role Storage": "Model Role Storage",
 	"Model decides when to delegate": "Model decides when to delegate",
 	"Model decides; no automatic todo list": "Model decides; no automatic todo list",
