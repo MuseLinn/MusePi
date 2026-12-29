@@ -11572,6 +11572,48 @@ html[data-harmony-window="xl"] .sh-transcript:has(.sh-welcome-hint--hero),
 	color: var(--color-accent);
 }
 
+/* Mobile management sheets require touch-sized routine rows and actions
+ * (row >= 52px, run and toggle >= 44x44px) while desktop panes stay compact. */
+:is(.bm-sheet, .bm-hub-sheet) .bm-page .gui-room-settings-routine {
+	min-height: 52px;
+	padding: 4px 8px;
+}
+
+:is(.bm-sheet, .bm-hub-sheet) .bm-page .gui-room-settings-routine-actions {
+	gap: 8px;
+}
+
+:is(.bm-sheet, .bm-hub-sheet) .bm-page .gui-room-settings-routine-action {
+	min-width: 44px;
+	min-height: 44px;
+	width: 44px;
+	height: 44px;
+	border-radius: var(--radius-md);
+}
+
+:is(.bm-sheet, .bm-hub-sheet) .bm-page .gui-room-settings-routine-action[role="switch"] {
+	min-width: 44px;
+	width: 44px;
+}
+
+:is(.bm-sheet, .bm-hub-sheet) .bm-page .gui-room-settings-routine-action svg {
+	width: 14px;
+	height: 14px;
+}
+
+:is(.bm-sheet, .bm-hub-sheet) .bm-page .gui-room-settings-routine-knob {
+	width: 12px;
+	height: 12px;
+	transform: translateX(-6px);
+}
+
+:is(.bm-sheet, .bm-hub-sheet)
+	.bm-page
+	.gui-room-settings-routine-action[role="switch"][data-enabled="true"]
+	.gui-room-settings-routine-knob {
+	transform: translateX(6px);
+}
+
 /* Value-only select row inside a labeled section (no leading label/icon).
  * Specificity beats .bm-row-value's auto margin pushing it right. */
 .bm-row .bm-select-value {

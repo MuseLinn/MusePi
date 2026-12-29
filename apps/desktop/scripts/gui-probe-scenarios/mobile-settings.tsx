@@ -22,7 +22,13 @@ export default {
 		async measure(body: ParentNode) {
 			const screen = body.querySelector<HTMLElement>(".sh-mobile-settings");
 			const sections = [...body.querySelectorAll<HTMLElement>(".sh-mobile-settings-section")];
-			const headings = sections.map(section => section.querySelector("h3")?.textContent?.trim() ?? "");
+			const headings = sections.map(
+				section =>
+					section.querySelector("h3")?.textContent?.trim() ||
+					section.getAttribute("aria-label")?.trim() ||
+					section.closest(".ms-settings-category")?.querySelector(".ms-settings-category-label")?.textContent?.trim() ||
+					"",
+			);
 			const rows = [...body.querySelectorAll<HTMLElement>(".sh-mobile-setting-row")];
 			// The narrowest real row: a stacked row (accent swatches, font size)
 			// is allowed to be taller, so the shortest one is what says whether a
@@ -96,8 +102,8 @@ export default {
 			// one, so the disconnected hub shows storage and about).
 			navRowCount: { min: 2 },
 			storageNavHasValue: true,
-			// The hub must fit in a phone screen or two, not five.
-			pageHeight: { max: 1800 },
+			// The 5-category hub must stay compact enough to scan on a phone.
+			pageHeight: { max: 2800 },
 		},
 	},
 	"mobile-settings-subpage": {

@@ -435,9 +435,51 @@ export interface ResolvedScenarioViewport {
 	hasTouch: boolean;
 }
 
+const REGEX_PREV_PUNCT = new Set(["(", "[", "{", ",", ";", ":", "?", "=", "!", "&", "|", "^", "~", "+", "-", "*", "%"]);
+
+const REGEX_PREV_KEYWORDS = new Set([
+	"return",
+	"case",
+	"throw",
+	"delete",
+	"void",
+	"typeof",
+	"yield",
+	"await",
+	"in",
+	"instanceof",
+	"new",
+	"of",
+	"else",
+	"do",
+	"export",
+	"default",
+]);
+
+function startsRegexLiteral(source: string, index: number): boolean {
+	const next = source[index + 1];
+	if (next === undefined || next === "/" || next === "*" || next === ">") return false;
+	if (source[index - 1] === "<") return false;
+	let prev = index - 1;
+	while (prev >= 0 && /\s/.test(source[prev])) prev -= 1;
+	if (prev < 0) return true;
+	const ch = source[prev];
+	if (ch === "<") return false;
+	if (ch === ">") return prev > 0 && source[prev - 1] === "=";
+	if ((ch === "+" || ch === "-") && source[prev - 1] === ch) return false;
+	if (REGEX_PREV_PUNCT.has(ch)) return true;
+	if (/[A-Za-z0-9_$]/.test(ch)) {
+		let start = prev;
+		while (start > 0 && /[A-Za-z0-9_$]/.test(source[start - 1])) start -= 1;
+		if (source[start - 1] === ".") return false;
+		return REGEX_PREV_KEYWORDS.has(source.slice(start, prev + 1));
+	}
+	return false;
+}
+
 /**
- * Skip a JS comment (`//`, `/*`), single/double quoted string, or template literal.
- * Returns the next index after the skipped token, or `index` if not at one.
+ * Skip a JS comment (`//`, `/*`), single/double quoted string, template literal,
+ * or regex literal. Returns the next index after the skipped token, or `index` if not at one.
  */
 function skipToken(source: string, index: number): number {
 	const ch = source[index];
@@ -450,6 +492,29 @@ function skipToken(source: string, index: number): number {
 	if (ch === "/" && next === "*") {
 		const end = source.indexOf("*/", index + 2);
 		return end >= 0 ? end + 2 : source.length;
+	}
+	if (ch === "/" && startsRegexLiteral(source, index)) {
+		let i = index + 1;
+		let inCharClass = false;
+		while (i < source.length) {
+			const c = source[i];
+			if (c === "\n" || c === "\r") return index;
+			if (c === "\\") {
+				i += 2;
+				continue;
+			}
+			if (c === "[") {
+				inCharClass = true;
+			} else if (c === "]") {
+				inCharClass = false;
+			} else if (c === "/" && !inCharClass) {
+				let end = i + 1;
+				while (end < source.length && /[dgimsuvy]/.test(source[end])) end += 1;
+				return end;
+			}
+			i += 1;
+		}
+		return index;
 	}
 	if (ch === '"' || ch === "'" || ch === "`") {
 		let i = index + 1;

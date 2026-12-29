@@ -130,10 +130,13 @@ export default {
 						hitClearance: actionsBox ? Math.round(actionsBox.top - (chipBox.bottom + 10)) : null,
 					};
 				});
+				const isUser = row.classList.contains("tr-row--user");
 				return {
+					isUser,
 					display: getComputedStyle(row).display,
 					dockInBody: Boolean(messageBody && dock && messageBody.contains(dock)),
 					dockInActions: Boolean(actions && dock && actions.contains(dock)),
+					dockLeftOverhang: dockBox && bodyBox ? Math.round(dockBox.left - bodyBox.left) : null,
 					dockRightOverhang: dockBox && bodyBox ? Math.round(dockBox.right - bodyBox.right) : null,
 					dockBottomOverhang: dockBox && bodyBox ? Math.round(dockBox.bottom - bodyBox.bottom) : null,
 					dockGap: dock ? getComputedStyle(dock).gap : "",
@@ -142,6 +145,8 @@ export default {
 					chipFacts,
 				};
 			});
+			const userFacts = facts.filter(fact => fact.isUser);
+			const assistantFacts = facts.filter(fact => !fact.isUser);
 			const chips = facts.flatMap(fact => fact.chipFacts);
 			return {
 				innerWidth: window.innerWidth,
@@ -149,7 +154,12 @@ export default {
 				rowDisplays: facts.map(fact => fact.display),
 				dockInBody: facts.every(fact => fact.dockInBody),
 				dockInActions: facts.some(fact => fact.dockInActions),
-				dockRightOverhangMax: Math.max(...facts.map(fact => Math.abs(fact.dockRightOverhang ?? 99))),
+				userDockLeftOverhangMax:
+					userFacts.length > 0 ? Math.max(...userFacts.map(fact => Math.abs(fact.dockLeftOverhang ?? 99))) : 99,
+				assistantDockRightOverhangMax:
+					assistantFacts.length > 0
+						? Math.max(...assistantFacts.map(fact => Math.abs(fact.dockRightOverhang ?? 99)))
+						: 99,
 				dockBottomOverhangMax: Math.max(...facts.map(fact => Math.abs(fact.dockBottomOverhang ?? 99))),
 				dockGap: facts.every(fact => fact.dockGap === "20px"),
 				actionsClear: facts.every(fact => fact.actionsClear),
@@ -171,7 +181,8 @@ export default {
 			rowDisplays: ["flex", "flex"],
 			dockInBody: true,
 			dockInActions: false,
-			dockRightOverhangMax: { max: 8 },
+			userDockLeftOverhangMax: { max: 8 },
+			assistantDockRightOverhangMax: { max: 8 },
 			dockBottomOverhangMax: { min: 10, max: 14 },
 			dockGap: true,
 			actionsClear: true,

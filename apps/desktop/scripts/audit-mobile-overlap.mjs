@@ -19,12 +19,14 @@
  *
  * Usage:
  *   bun apps/desktop/scripts/audit-mobile-overlap.mjs --daemon-port 9362
+ *                                                      [--token TOKEN]
+ *                                                      [--daemon-dir DIR]
  *                                                      [--shots DIR]
  *
  * It pairs a real phone bundle at a phone viewport (390×844), opens the session
  * sheet, and audits both the main scene and the open sheet.
  */
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
@@ -38,6 +40,19 @@ const flag = (name, fallback) => {
 };
 
 const DAEMON_PORT = Number(flag("--daemon-port", "0"));
+const DAEMON_DIR = flag("--daemon-dir", process.env.MUSEPI_DAEMON_DIR ?? "");
+const readDaemonToken = () => {
+	const explicit = flag("--token", "");
+	if (explicit) return explicit.trim();
+	if (!DAEMON_DIR) return "";
+	const tokenPath = resolve(DAEMON_DIR, "ws.token");
+	if (!existsSync(tokenPath)) return "";
+	try {
+		return readFileSync(tokenPath, "utf8").trim();
+	} catch {
+		return "";
+	}
+};
 const SHOTS = resolve(REPO_ROOT, flag("--shots", ".tmp/audit-mobile-overlap"));
 /** Viewports to audit. A phone layout that only holds at 390 wide is not a
  *  phone layout; 320 is the narrowest real handset still in use. */
@@ -72,7 +87,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /** Mint a share + pair code over the daemon's browser RPC. */
 async function mint() {
-	const socket = new WebSocket(`ws://127.0.0.1:${DAEMON_PORT}`);
+	const token = readDaemonToken();
+	const wsUrl = token
+		? `ws://127.0.0.1:${DAEMON_PORT}?token=${encodeURIComponent(token)}`
+		: `ws://127.0.0.1:${DAEMON_PORT}`;
+	const socket = new WebSocket(wsUrl);
 	const pending = new Map();
 	let seq = 0;
 	const call = (method, params = {}) =>
@@ -147,12 +166,14 @@ const AUDIT_FN = () => {
 		// A tooltip is a transient label pinned to its anchor; it is meant to
 		// float over whatever is beneath it.
 		if (/gui-tooltip/.test(cls)) return true;
+		// A closing toast is exiting over/under the next toast mid-animation.
+		if (/sh-toast--closing/.test(cls)) return true;
 		// A modal backdrop and the floating tab bar share the viewport on
 		// purpose: the sheet is dimmed content UNDER the chrome, and both are
 		// siblings of the app root, so the stacking-parent filter lets them pair.
 		if (/ss-backdrop/.test(cls)) return true;
 		if (/sh-tabbar/.test(cls)) return true;
-		if (el.getAttribute("aria-hidden") === "true") return true;
+		if (el.closest('[aria-hidden="true"]') !== null) return true;
 		return false;
 	};
 	const scrollerOf = el => {
@@ -267,26 +288,59 @@ for (const viewport of VIEWPORTS) {
 	page.on("pageerror", error => pageErrors.push(String(error)));
 
 	await page.goto(`${minted.webLink.split("#")[0]}mobile.html`, { waitUntil: "domcontentloaded", timeout: 60_000 });
-	await page.waitForSelector(".sh-connect", { timeout: 45_000 });
+	await page.waitForSelector(".mobo-stage, .sh-connect", { timeout: 45_000 });
+	if ((await page.$(".mobo-stage")) !== null) {
+		await sleep(300);
+		const tabbarState = await page.evaluate(() => {
+			const stage = document.querySelector(".mobo-stage");
+			const tabbar = document.querySelector(".sh-tabbar");
+			if (!tabbar) return { present: false, hidden: true, overlaps: false };
+			const cs = window.getComputedStyle(tabbar);
+			const r = tabbar.getBoundingClientRect();
+			const hidden =
+				cs.display === "none" ||
+				cs.visibility === "hidden" ||
+				Number(cs.opacity) === 0 ||
+				r.width === 0 ||
+				r.height === 0;
+			if (hidden || !stage) return { present: true, hidden, overlaps: false };
+			const sr = stage.getBoundingClientRect();
+			const overlaps =
+				Math.min(r.right, sr.right) > Math.max(r.left, sr.left) &&
+				Math.min(r.bottom, sr.bottom) > Math.max(r.top, sr.top);
+			return { present: true, hidden, overlaps };
+		});
+		record(
+			`${viewport.label}: onboarding hides tab bar without overlap`,
+			tabbarState.hidden && !tabbarState.overlaps,
+			`present=${tabbarState.present} hidden=${tabbarState.hidden} overlaps=${tabbarState.overlaps}`,
+		);
+		await page.evaluate(() => {
+			const skip =
+				document.querySelector("button.mobo-skip") ??
+				[...document.querySelectorAll(".mobo-stage button")].find(btn =>
+					/^(跳过|Skip)$/i.test((btn.textContent ?? "").trim()),
+				);
+			skip?.click();
+		});
+		await page.waitForSelector(".sh-connect", { timeout: 15_000 });
+	}
+	// Pair via the minted join link so the browser stays same-origin with the
+	// relay instead of hitting the LAN pair endpoint's cross-origin 403 guard.
 	await page.evaluate(() => {
 		const rows = [...document.querySelectorAll("button.sh-connect-method")];
-		rows.find(row => (row.textContent ?? "").includes("配对码"))?.click();
+		rows.find(row => /链接|link/i.test(row.textContent ?? ""))?.click();
 	});
-	await page.waitForSelector('input[inputmode="numeric"]', { timeout: 10_000 });
-	await page.focus('input[inputmode="numeric"]');
-	await page.keyboard.type(minted.code, { delay: 20 });
-	await page.evaluate(
-		address => {
-			const form = document.querySelector("form.sh-connect-pair");
-			const host = form?.querySelectorAll("input")[1];
-			const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-			setter?.call(host, address);
-			host.dispatchEvent(new Event("input", { bubbles: true }));
-		},
-		`127.0.0.1:${minted.lanPort}`,
-	);
-	await sleep(400);
-	await page.evaluate(() => document.querySelector("form.sh-connect-pair button[type=submit]")?.click());
+	await page.waitForSelector('#sh-connect-panel-link[data-panel-open="true"] input', { timeout: 10_000 });
+	await page.evaluate(link => {
+		const panel = document.querySelector("#sh-connect-panel-link");
+		const input = panel?.querySelector("input");
+		const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+		setter?.call(input, link);
+		input?.dispatchEvent(new Event("input", { bubbles: true }));
+	}, minted.webLink);
+	await sleep(300);
+	await page.evaluate(() => document.querySelector("#sh-connect-panel-link button[type=submit]")?.click());
 	await page.waitForSelector(".sh-app", { timeout: 45_000 });
 	await sleep(2500);
 

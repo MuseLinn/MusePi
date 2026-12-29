@@ -152,6 +152,22 @@ const header = (
 	/>
 );
 
+async function openManageSheet(tab?: "identity"): Promise<void> {
+	const direct = document.querySelector<HTMLButtonElement>("[data-bot-manage-open]");
+	if (direct) {
+		direct.click();
+	} else {
+		document.querySelector<HTMLButtonElement>("[data-header-more]")?.click();
+		await sleep(120);
+		document.querySelector<HTMLButtonElement>("[data-header-more-bot]")?.click();
+	}
+	await sleep(250);
+	if (tab) {
+		document.querySelector<HTMLButtonElement>(`[data-bot-hub-tab="${tab}"]`)?.click();
+		await sleep(250);
+	}
+}
+
 export default {
 	"bot manage sheet closed": {
 		capture: "viewport",
@@ -164,14 +180,14 @@ export default {
 		measure(body) {
 			return {
 				elements: {
-					open: readElement(body.querySelector("[data-bot-manage-open]")),
+					more: readElement(body.querySelector("[data-header-more]")),
 					header: readElement(body.querySelector("header.sh-header")),
 					sheet: body.querySelector("[data-bot-manage-sheet]"),
 				},
 			};
 		},
 		expect: {
-			open: { display: "flex", "box.h": { min: 40 }, "box.w": { min: 40 } },
+			more: { display: "flex", "box.h": { min: 30 }, "box.w": { min: 30 } },
 		},
 	},
 	"bot manage sheet open": {
@@ -180,8 +196,45 @@ export default {
 		async render(root) {
 			await mount(phoneScene(header), root);
 			await sleep(200);
-			document.querySelector<HTMLButtonElement>("[data-bot-manage-open]")?.click();
-			await sleep(300);
+			await openManageSheet();
+			return undefined;
+		},
+		measure() {
+			const sheet = document.querySelector("[data-bot-manage-sheet-card]");
+			const tasksTab = document.querySelector<HTMLElement>('[data-bot-hub-tab="tasks"]');
+			const tasksPanel = document.querySelector<HTMLElement>('[data-bot-hub-panel="tasks"]');
+			const identityPanel = document.querySelector<HTMLElement>('[data-bot-hub-panel="identity"]');
+			return {
+				elements: {
+					card: readElement(sheet instanceof HTMLElement ? sheet : null),
+					tasksTab: readElement(tasksTab),
+					tasksPanel: readElement(tasksPanel),
+				},
+				tasksTabSelected: tasksTab?.getAttribute("aria-selected") === "true",
+				tasksPanelVisible: tasksPanel !== null && !tasksPanel.hasAttribute("hidden"),
+				identityPanelHidden: identityPanel?.hasAttribute("hidden") === true,
+				duplicatePagesMounted: document.querySelector("[data-bot-manage-about]") !== null,
+				hasManageLabel: (sheet?.textContent ?? "").includes("Manage"),
+				dumpsFilesOnHome: (sheet?.textContent ?? "").includes("MEMORY.md"),
+			};
+		},
+		expect: {
+			card: { borderRadius: "22px 22px 0px 0px", display: "flex" },
+			tasksTabSelected: true,
+			tasksPanelVisible: true,
+			identityPanelHidden: true,
+			duplicatePagesMounted: false,
+			hasManageLabel: false,
+			dumpsFilesOnHome: false,
+		},
+	},
+	"bot manage sheet identity": {
+		capture: "viewport",
+		rootClasses: ["sh-mobile"],
+		async render(root) {
+			await mount(phoneScene(header), root);
+			await sleep(200);
+			await openManageSheet("identity");
 			return undefined;
 		},
 		measure() {
@@ -199,7 +252,7 @@ export default {
 			};
 		},
 		expect: {
-			card: { borderRadius: "16px", display: "flex" },
+			card: { borderRadius: "22px 22px 0px 0px", display: "flex" },
 			memory: { display: "flex", "box.w": { min: 280 } },
 			knowledge: { display: "flex", "box.w": { min: 280 } },
 			persona: { "box.w": { min: 280 } },
@@ -210,11 +263,11 @@ export default {
 	},
 	"bot manage sheet knowledge": {
 		capture: "viewport",
+		rootClasses: ["sh-mobile"],
 		async render(root) {
 			await mount(phoneScene(header), root);
 			await sleep(200);
-			document.querySelector<HTMLButtonElement>("[data-bot-manage-open]")?.click();
-			await sleep(250);
+			await openManageSheet("identity");
 			document.querySelector<HTMLButtonElement>("[data-bot-manage-knowledge]")?.click();
 			await sleep(200);
 			return undefined;
@@ -226,6 +279,9 @@ export default {
 				hasBrief: (page?.textContent ?? "").includes("Brief") || (page?.textContent ?? "").includes("weekly"),
 			};
 		},
+		expect: {
+			hasBrief: true,
+		},
 	},
 	"bot manage sheet model picker": {
 		capture: "viewport",
@@ -233,8 +289,7 @@ export default {
 		async render(root) {
 			await mount(phoneScene(header), root);
 			await sleep(200);
-			document.querySelector<HTMLButtonElement>("[data-bot-manage-open]")?.click();
-			await sleep(250);
+			await openManageSheet("identity");
 			document.querySelector<HTMLButtonElement>("[data-bot-manage-catalog='model']")?.click();
 			await sleep(250);
 			return undefined;
@@ -272,8 +327,7 @@ export default {
 		async render(root) {
 			await mount(phoneScene(header), root);
 			await sleep(200);
-			document.querySelector<HTMLButtonElement>("[data-bot-manage-open]")?.click();
-			await sleep(250);
+			await openManageSheet("identity");
 			document.querySelector<HTMLButtonElement>("[data-bot-manage-catalog='model']")?.click();
 			await sleep(250);
 			return undefined;
@@ -305,8 +359,7 @@ export default {
 		async render(root) {
 			await mount(phoneScene(header), root);
 			await sleep(200);
-			document.querySelector<HTMLButtonElement>("[data-bot-manage-open]")?.click();
-			await sleep(250);
+			await openManageSheet("identity");
 			document.querySelector<HTMLButtonElement>("[data-bot-manage-routines]")?.click();
 			await sleep(250);
 			return undefined;

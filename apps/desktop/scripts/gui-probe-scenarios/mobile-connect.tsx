@@ -15,6 +15,17 @@ export default {
 	"mobile-connect": {
 		async render(root: HTMLElement) {
 			localStorage.setItem("musepi.mobile.onboarding.done.v1", "1");
+			// Stub loopback health probes so the scenario stays isolated from any
+			// live daemon running on the host (e.g. :8301 without CORS headers).
+			const origFetch = window.fetch.bind(window);
+			const stubFetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+				const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+				if (/^https?:\/\/(127\.0\.0\.1|localhost):\d+\/(health|api\/v1\/health|__daemon\.json)(\?|$)/.test(url)) {
+					return Promise.resolve(new Response(null, { status: 503 }));
+				}
+				return origFetch(input, init);
+			};
+			window.fetch = Object.assign(stubFetch, { preconnect: window.fetch.preconnect }) as typeof fetch;
 			// `error: null` is the healthy screen this scenario measures; the
 			// prop is required because a failed auto-connect renders its reason
 			// in the same card.

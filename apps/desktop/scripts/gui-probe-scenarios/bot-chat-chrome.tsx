@@ -142,6 +142,7 @@ const panel = (
 
 export default {
 	"bot-chat-island": {
+		preset: "desktop",
 		capture: ".gui-agent-island",
 		async render(root: HTMLElement) {
 			await mount(chat, root);
@@ -167,20 +168,24 @@ export default {
 		},
 	},
 	"bot-chat-right-panel": {
+		preset: "desktop",
 		capture: ".gui-pane-right",
 		async render(root: HTMLElement) {
 			await mount(panel, root);
 			await new Promise(resolve => setTimeout(resolve, 400));
 		},
 		measure(body: ParentNode) {
-			const manage = body.querySelector<HTMLElement>("[data-bot-manage]");
-			const head = manage?.querySelector<HTMLElement>(".gui-bot-manage-head") ?? null;
+			const panelRoot = body.querySelector<HTMLElement>(".gui-pane-right") ?? body;
+			const manage = panelRoot.querySelector<HTMLElement>("[data-bot-manage]");
+			// ScrollFloatingHeader portals the identity head into AgentInfoScrollFrame's
+			// header host above the scroller, so query it inside `.gui-pane-right`.
+			const head = panelRoot.querySelector<HTMLElement>(".gui-bot-manage-head");
 			return {
 				elements: { manage: readElement(manage), head: readElement(head) },
 				// The pane's own marker: its id, so a stale identity is visible.
 				managed: manage?.dataset.botManage ?? null,
 				headRole: head?.dataset.agentRole ?? null,
-				headName: manage?.querySelector(".gui-agent-info-name")?.textContent ?? null,
+				headName: head?.querySelector(".gui-agent-info-name")?.textContent ?? null,
 			};
 		},
 		expect: {
