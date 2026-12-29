@@ -41,7 +41,7 @@ import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import type { SketchScene } from "@musepi/client-core/src/lib/sketch-scene";
 import { useSlotComponents } from "@musepi/client-core/src/lib/slot-registry";
 import { isAutoresearchCommand, isDebugCommand, isUsageCommand } from "@musepi/client-core/src/lib/usage-command";
-import type { SttSubmitTrigger } from "@musepi/client-core/src/lib/voice";
+import { STT_SUBMIT_TRIGGERS, type SttSubmitTrigger } from "@musepi/client-core/src/lib/voice";
 import {
 	composeDisplayContextPrompt,
 	type DisplayContext,
@@ -1226,7 +1226,11 @@ export function SessionComposer({
 				.then(v => {
 					setSttEnabled(v?.["stt.enabled"] !== false);
 					const t = v?.["stt.submitTrigger"];
-					if (typeof t === "string" && t !== "never") setSttSubmitTrigger(t as SttSubmitTrigger);
+					setSttSubmitTrigger(
+						typeof t === "string" && (STT_SUBMIT_TRIGGERS as readonly string[]).includes(t)
+							? (t as SttSubmitTrigger)
+							: "never",
+					);
 					setWordReplacements(typeof v?.["stt.wordReplacements"] === "string" ? v["stt.wordReplacements"] : "");
 					setCleanupFillers(v?.["stt.cleanupFillers"] !== false);
 					setAutoEnhance(v?.["stt.autoEnhance"] === true);
