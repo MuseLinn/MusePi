@@ -7,6 +7,7 @@
  *   3. Web Speech API fallback (`SpeechRecognition` + `window.speechSynthesis`)
  */
 
+import { t } from "../i18n/index.js";
 import { isHarmonyShell } from "./capacitor";
 import { getNativeSpeechPlugin } from "./capacitor-plugins";
 
@@ -670,7 +671,7 @@ export async function speakNativeText(options: SpeakNativeTextOptions): Promise<
 					settled = true;
 					cleanup();
 					if (activeTtsListenerCleanup === cleanup) activeTtsListenerCleanup = null;
-					const message = "speech synthesis unavailable";
+					const message = t("shell.nativeSpeechBackendNone");
 					options.onError?.(message);
 					return { started: false, backend: "harmony", error: message };
 				}
@@ -740,7 +741,7 @@ export async function speakNativeText(options: SpeakNativeTextOptions): Promise<
 
 	// 3. Web SpeechSynthesis fallback
 	if (typeof window === "undefined" || typeof window.speechSynthesis === "undefined") {
-		const message = "speech synthesis unavailable";
+		const message = t("shell.nativeSpeechBackendNone");
 		options.onError?.(message);
 		return { started: false, backend: "none", error: message };
 	}
