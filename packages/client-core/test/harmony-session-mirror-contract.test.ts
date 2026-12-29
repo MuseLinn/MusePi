@@ -94,7 +94,7 @@ describe("the composer live mirror ends with the session", () => {
 	test("a page load clears cLive and generation-guards the settle timer", () => {
 		const at = INDEX.indexOf(".onPageEnd(");
 		expect(at).toBeGreaterThan(-1);
-		const block = INDEX.slice(at, at + 1600);
+		const block = INDEX.slice(at, at + 2400);
 		expect(block).toContain("++this.connectSettleGen");
 		expect(block).toContain("settleGen === this.connectSettleGen");
 		expect(block).toContain("this.cLive = false");

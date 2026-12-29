@@ -187,6 +187,9 @@ export function linkFromScannedCode(raw: string): string | null {
 export function formatActionableConnectError(raw: string): string {
 	const text = raw.trim();
 	if (!text) return "";
+	if (text === t("shell.security.authFailed")) {
+		return text;
+	}
 	const lower = text.toLowerCase();
 	if (
 		lower.includes("unreachable") ||

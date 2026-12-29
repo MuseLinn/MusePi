@@ -61,7 +61,7 @@ describe("onboarding copy (3 main steps + 3 branches)", () => {
 			expect(t("settings.onboardingTitleMain1")).toBe("语言与外观");
 			expect(t("settings.onboardingTitleDone")).toBe("一切就绪");
 			expect(t("settings.onboardingBranchImport")).toBe("导入会话");
-			expect(t("settings.onboardingBranchPersonalize")).toBe("个性化");
+			expect(t("settings.onboardingBranchPersonalize")).toBe("个性化与伙伴");
 			expect(t("settings.onboardingBranchFeatures")).toBe("功能速览");
 			setLocale("en-US");
 			expect(t("settings.onboardingTitleMain1")).toBe("Language & appearance");

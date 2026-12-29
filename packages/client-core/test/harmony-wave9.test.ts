@@ -15,25 +15,22 @@ const EN_STRINGS = JSON.parse(
 ) as { string: Array<{ name: string; value: string }> };
 
 interface LocalRuntimePureModule {
-	DEFAULT_MIRROR_PROBE_TIMEOUT_MS: number;
 	LOCAL_RUNTIME_DIR_NAME: string;
-	LOCAL_RUNTIME_IMAGE_FILENAME: string;
-	LOCAL_RUNTIME_MIRRORS: Array<{ id: string; region: string; label: string; probeUrl: string; imageBaseUrl: string }>;
-	parseCustomMirrorUrl(raw: string): string | null;
-	resolveMirrorPresets(
-		customMirrorUrl: string | null,
-	): Array<{ id: string; region: string; label: string; probeUrl: string; imageBaseUrl: string }>;
-	resolveLocalRuntimeImageUrl(baseUrl: string, artifactName?: string): string;
-	pickFastestMirrorId(probes: Array<{ id: string; reachable: boolean; latencyMs: number | null }>): string | null;
-	normalizeSha256(raw: string): string;
-	bytesToHex(bytes: Uint8Array): string;
+	LOCAL_RUNTIME_UML_SUBDIR: string;
+	LOCAL_RUNTIME_UML_SEED_FILENAME: string;
+	LOCAL_RUNTIME_UML_DISK_FILENAME: string;
+	LOCAL_RUNTIME_UML_SEED_SHA256: string;
+	LOCAL_RUNTIME_CONTAINER_DISTRO: string;
+	LOCAL_RUNTIME_CONTAINER_ARCH: string;
+	LOCAL_RUNTIME_KERNEL_VERSION: string;
 	localRuntimeDirOf(filesDir: string): string;
+	builtinVmDirOf(filesDir: string): string;
 	parseLocalLinuxPort(raw: string): number | null;
 	resolveLocalLinuxPorts(customPort: number | null): number[];
 }
 
 function loadLocalRuntimePure(): LocalRuntimePureModule {
-	// Strip ArkTS kit imports + PrefsStore import so pure logic executes in Bun.
+	// Strip ArkTS kit imports + native/PrefsStore imports so pure logic executes in Bun.
 	const stripped = LOCAL_RUNTIME.replace(/^import\s+[\s\S]*?from\s+['"][^'"]+['"];\s*$/gm, "").replace(
 		/^export\s+/gm,
 		"",
@@ -41,29 +38,29 @@ function loadLocalRuntimePure(): LocalRuntimePureModule {
 	const transpiler = new Bun.Transpiler({ loader: "ts" });
 	const js = transpiler.transformSync(stripped);
 	const factory = new Function(
+		"common",
 		"http",
 		"fs",
-		"cryptoFramework",
 		"hilog",
+		"linuxVm",
 		"PrefsStore",
 		`${js}
 return {
-	DEFAULT_MIRROR_PROBE_TIMEOUT_MS,
 	LOCAL_RUNTIME_DIR_NAME,
-	LOCAL_RUNTIME_IMAGE_FILENAME,
-	LOCAL_RUNTIME_MIRRORS,
-	parseCustomMirrorUrl,
-	resolveMirrorPresets,
-	resolveLocalRuntimeImageUrl,
-	pickFastestMirrorId,
-	normalizeSha256,
-	bytesToHex,
+	LOCAL_RUNTIME_UML_SUBDIR,
+	LOCAL_RUNTIME_UML_SEED_FILENAME,
+	LOCAL_RUNTIME_UML_DISK_FILENAME,
+	LOCAL_RUNTIME_UML_SEED_SHA256,
+	LOCAL_RUNTIME_CONTAINER_DISTRO,
+	LOCAL_RUNTIME_CONTAINER_ARCH,
+	LOCAL_RUNTIME_KERNEL_VERSION,
 	localRuntimeDirOf,
+	builtinVmDirOf,
 	parseLocalLinuxPort,
 	resolveLocalLinuxPorts,
 };`,
 	) as (...args: unknown[]) => LocalRuntimePureModule;
-	return factory({}, {}, {}, { warn: () => {} }, { get: () => "", set: () => {} });
+	return factory({}, {}, {}, { warn: () => {} }, {}, { get: () => "", set: () => {} });
 }
 
 const runtimePure = loadLocalRuntimePure();
@@ -153,62 +150,31 @@ describe("Wave-9 Stream 9B: MuseSettings refactored to Code Workbench native sta
 	});
 });
 
-describe("Wave-9 Stream 9B: Smart Mirror Race & On-Demand Local Linux Image Manager", () => {
-	test("built-in mirrors include Global (GitHub, Cloudflare) and China (TUNA, Aliyun, Huawei) with 1.5s timeout", () => {
-		expect(runtimePure.DEFAULT_MIRROR_PROBE_TIMEOUT_MS).toBe(1500);
-		const ids = runtimePure.LOCAL_RUNTIME_MIRRORS.map(m => m.id);
-		expect(ids).toEqual(["github", "cloudflare", "tuna", "aliyun", "huawei"]);
-		expect(LOCAL_RUNTIME).toContain("method: http.RequestMethod.HEAD");
-		expect(LOCAL_RUNTIME).toContain("Promise.all(tasks)");
-	});
-
-	test("custom mirror URL validation and preset merging work cleanly", () => {
-		expect(runtimePure.parseCustomMirrorUrl("https://mirror.example.com/alpine///")).toBe(
-			"https://mirror.example.com/alpine",
-		);
-		expect(runtimePure.parseCustomMirrorUrl("http://192.168.1.9:8080/rootfs")).toBe("http://192.168.1.9:8080/rootfs");
-		expect(runtimePure.parseCustomMirrorUrl("ftp://invalid.example.com")).toBeNull();
-		expect(runtimePure.parseCustomMirrorUrl("not-a-url")).toBeNull();
-
-		const presets = runtimePure.resolveMirrorPresets("https://mirror.example.com/alpine/");
-		expect(presets.map(p => p.id)).toContain("custom");
-		expect(presets.find(p => p.id === "custom")?.imageBaseUrl).toBe("https://mirror.example.com/alpine");
-	});
-
-	test("fastest mirror picker selects lowest-latency reachable mirror", () => {
-		expect(
-			runtimePure.pickFastestMirrorId([
-				{ id: "github", reachable: false, latencyMs: null },
-				{ id: "tuna", reachable: true, latencyMs: 140 },
-				{ id: "aliyun", reachable: true, latencyMs: 58 },
-				{ id: "huawei", reachable: true, latencyMs: 92 },
-			]),
-		).toBe("aliyun");
-		expect(runtimePure.pickFastestMirrorId([{ id: "github", reachable: false, latencyMs: null }])).toBeNull();
-	});
-
-	test("image URL, sandbox path, SHA-256 normalization, and streaming downloader contract", () => {
+describe("Wave-9 Stream 9B: Built-in ARM64 UML Linux Runtime Contract", () => {
+	test("sandbox paths, seed digest metadata, and distro constants are declared", () => {
 		expect(runtimePure.localRuntimeDirOf("/data/storage/el2/base/files/")).toBe(
 			"/data/storage/el2/base/files/linux-runtime",
 		);
-		expect(runtimePure.LOCAL_RUNTIME_IMAGE_FILENAME).toBe("rootfs.ext4");
-		expect(runtimePure.resolveLocalRuntimeImageUrl("https://mirror.example.com/alpine/")).toBe(
-			"https://mirror.example.com/alpine/alpine-minirootfs-3.21.3-aarch64.tar.gz",
+		expect(runtimePure.builtinVmDirOf("/data/storage/el2/base/files/")).toBe(
+			"/data/storage/el2/base/files/linux-runtime/uml",
 		);
-		expect(runtimePure.resolveLocalRuntimeImageUrl("https://mirror.example.com/rootfs.ext4")).toBe(
-			"https://mirror.example.com/rootfs.ext4",
-		);
-		expect(runtimePure.normalizeSha256("A".repeat(64))).toBe("a".repeat(64));
-		expect(runtimePure.normalizeSha256("short")).toBe("");
-		expect(runtimePure.bytesToHex(new Uint8Array([0, 15, 16, 255]))).toBe("000f10ff");
+		expect(runtimePure.LOCAL_RUNTIME_DIR_NAME).toBe("linux-runtime");
+		expect(runtimePure.LOCAL_RUNTIME_UML_SUBDIR).toBe("uml");
+		expect(runtimePure.LOCAL_RUNTIME_UML_SEED_FILENAME).toBe("seed.extents.gz");
+		expect(runtimePure.LOCAL_RUNTIME_UML_DISK_FILENAME).toBe("rootfs.img");
+		expect(runtimePure.LOCAL_RUNTIME_UML_SEED_SHA256).toMatch(/^[0-9a-f]{64}$/);
+		expect(runtimePure.LOCAL_RUNTIME_CONTAINER_ARCH).toBe("arm64");
+		expect(runtimePure.LOCAL_RUNTIME_KERNEL_VERSION).toContain("Linux 6.18");
+		expect(runtimePure.LOCAL_RUNTIME_CONTAINER_DISTRO).toContain("Alpine");
+	});
 
-		expect(LOCAL_RUNTIME).toContain("import { cryptoFramework } from '@kit.CryptoArchitectureKit';");
-		expect(LOCAL_RUNTIME).toContain("cryptoFramework.createMd('SHA256')");
-		expect(LOCAL_RUNTIME).toContain("request.requestInStream(");
-		expect(LOCAL_RUNTIME).toContain("export function getLocalRuntimeStorageInfo(");
-		expect(LOCAL_RUNTIME).toContain("export async function downloadLocalRuntimeImage(");
-		expect(LOCAL_RUNTIME).toContain("export function clearLocalRuntimeImage(");
-		expect(LOCAL_RUNTIME).toContain("export async function probeLocalRuntimeMirrors(");
+	test("loopback port parsing and deduplication remain strict", () => {
+		expect(runtimePure.parseLocalLinuxPort("3113")).toBe(3113);
+		expect(runtimePure.parseLocalLinuxPort("0")).toBeNull();
+		expect(runtimePure.parseLocalLinuxPort("70000")).toBeNull();
+		expect(runtimePure.parseLocalLinuxPort("abc")).toBeNull();
+		expect(runtimePure.resolveLocalLinuxPorts(8301)).toEqual([8301, 3113, 8399]);
+		expect(runtimePure.resolveLocalLinuxPorts(9000)).toEqual([9000, 3113, 8301, 8399]);
 	});
 });
 

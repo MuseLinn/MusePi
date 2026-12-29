@@ -89,7 +89,7 @@ describe("the native composer bar can drive voice capture", () => {
 		expect(existsSync(MIC_SVG)).toBe(true);
 		const svg = readFileSync(MIC_SVG, "utf8");
 		expect(svg).not.toContain("stroke=");
-		expect(INDEX).toContain("$r('app.media.composer_mic')");
+		expect(INDEX).toContain("$r('sys.symbol.mic_fill')");
 		expect(INDEX).toContain("this.composerIntent('voice', '')");
 	});
 

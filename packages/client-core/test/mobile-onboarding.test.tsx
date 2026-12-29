@@ -288,7 +288,7 @@ describe("ConnectScreen & MobileSettings onboarding wiring", () => {
 	it("replays onboarding from MobileSettings and returns cleanly on dismiss", async () => {
 		const host = await renderNode(createElement(MobileSettings, {}));
 		const replayBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(btn =>
-			btn.textContent?.includes("Replay onboarding"),
+			btn.textContent?.includes("How MusePi works"),
 		);
 		expect(replayBtn === undefined).toBe(false);
 
@@ -302,6 +302,6 @@ describe("ConnectScreen & MobileSettings onboarding wiring", () => {
 			host.querySelector<HTMLButtonElement>(".mobo-skip")?.click();
 		});
 		expect(host.querySelector('[role="dialog"]') === null).toBe(true);
-		expect(host.textContent).toContain("Replay onboarding");
+		expect(host.textContent).toContain("How MusePi works");
 	});
 });

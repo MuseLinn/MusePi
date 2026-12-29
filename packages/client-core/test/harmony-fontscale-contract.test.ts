@@ -118,9 +118,8 @@ describe("the settings page's own rows follow the stop", () => {
 	});
 
 	test("no settings row text size is left unscaled", () => {
-		// The one remaining literal is the sub-page title (22, hierarchy).
 		const literals = SETTINGS.match(/\.fontSize\(\d+\)/g) ?? [];
-		expect(literals).toEqual([".fontSize(22)"]);
+		expect(literals).toEqual([]);
 	});
 });
 

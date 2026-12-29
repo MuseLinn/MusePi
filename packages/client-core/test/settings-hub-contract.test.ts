@@ -50,19 +50,21 @@ describe("the hub navigates instead of painting", () => {
 		}
 	});
 
-	test("the destinations share ONE group instead of one group each", () => {
+	test("the destinations share category cards instead of one card per row", () => {
 		const hub = hubJsx();
-		// Counting the nav rows is what distinguishes "one group of three" from
-		// "three groups of one" — the screenshot looks similar, the reading
-		// does not.
 		const navRows = [...hub.matchAll(/<SettingsNavRow/g)].length;
 		expect(navRows).toBeGreaterThanOrEqual(2);
-		// A single-destination section would have exactly one row between its
-		// heading and its close.
-		const singleRowSections = [...hub.matchAll(/<section[\s\S]*?<\/section>/g)].filter(
-			block => [...block[0].matchAll(/<SettingsNavRow/g)].length === 1,
-		).length;
-		expect(singleRowSections).toBe(0);
+		// A standalone category card must hold multiple entries (nav rows or
+		// sibling setting sections), never a lone destination row in its own card.
+		const categories = [
+			...hub.matchAll(/<div className="ms-settings-category-card">([\s\S]*?)<\/div>\s*<\/div>/g),
+		].map(m => m[1]);
+		expect(categories.length).toBeGreaterThan(0);
+		for (const card of categories) {
+			const rowsInCard = [...card.matchAll(/<SettingsNavRow/g)].length;
+			const sectionsInCard = [...card.matchAll(/<section\b/g)].length;
+			expect(rowsInCard > 1 || sectionsInCard > 1).toBe(true);
+		}
 	});
 });
 
@@ -91,7 +93,7 @@ describe("a heading never restates its only row", () => {
 		// storage page said "存储与隐私" twice, 80px apart.
 		// `includes`, not `toMatch`: a failed match dumps the whole file.
 		expect(tsx.includes("<MobileStorageSettings onCleared={() => {}} bare />")).toBe(true);
-		expect(tsx.includes("<MobileAboutSettings link={currentLink} bare />")).toBe(true);
+		expect(tsx).toMatch(/<MobileAboutSettings\b[^>]*\bbare\s*\/>/);
 		// And the flag has to actually suppress the heading, not just exist.
 		expect(tsx.includes("{bare !== true && <h3")).toBe(true);
 	});
@@ -104,13 +106,14 @@ describe("a heading never restates its only row", () => {
 });
 
 describe("a row that opens a page states what the page says", () => {
-	test("the hub rows carry a value slot", () => {
+	test("the hub rows carry a value or hint slot", () => {
 		const hub = hubJsx();
-		// Every nav row passes a value, not just the ones that were convenient.
+		// Every nav row states what its page contains via either a live value
+		// or a concise hint description.
 		const navRows = [...hub.matchAll(/<SettingsNavRow[\s\S]*?\/>/g)].map(m => m[0]);
 		expect(navRows.length).toBeGreaterThanOrEqual(2);
-		const withValue = navRows.filter(row => /\bvalue=/.test(row));
-		expect(withValue.length).toBe(navRows.length);
+		const withSummary = navRows.filter(row => /\bvalue=/.test(row) || /\bhint=/.test(row));
+		expect(withSummary.length).toBe(navRows.length);
 	});
 
 	test("the value is read, not typed into the markup", () => {

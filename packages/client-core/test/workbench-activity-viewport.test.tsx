@@ -221,7 +221,9 @@ describe("Workbench chronological thinking and activity viewport", () => {
 		// Collapsing unmounts them again after FoldRegion's close delay.
 		await act(async () => {
 			host.querySelector<HTMLButtonElement>(".tr-round-fold")?.click();
-			await Bun.sleep(240);
+		});
+		await act(async () => {
+			await Bun.sleep(260);
 		});
 		expect(span?.getAttribute("data-open")).toBe("false");
 		expect(span?.querySelector("[data-activity-scroll]")).toBeNull();

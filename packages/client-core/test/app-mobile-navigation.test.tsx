@@ -87,7 +87,10 @@ describe("mobile workspace navigation", () => {
 		expect(document.querySelector(".sh-workspace")).toBeNull();
 		expect(document.querySelector(".sh-welcome-hint")).not.toBeNull();
 		expect(document.querySelector(".sh-composer")).not.toBeNull();
-		expect(document.querySelector<HTMLButtonElement>(".sh-composer-send")).not.toBeNull();
+		// On a collapsible mobile surface an empty collapsed draft shows the
+		// voice trigger instead of the send button until content is entered.
+		expect(document.querySelector<HTMLButtonElement>(".sh-composer-mic")).not.toBeNull();
+		expect(document.querySelector<HTMLButtonElement>(".sh-composer-send")).toBeNull();
 
 		await openSessionSheet();
 		await act(async () => document.querySelector<HTMLButtonElement>(".ss-item")?.click());
@@ -266,14 +269,19 @@ describe("inner foldable screen", () => {
 		// The backdrop closes the panel without leaving the chat.
 		await act(async () => {
 			document.querySelector<HTMLElement>(".sh-panel-modal-backdrop")?.click();
-			await Bun.sleep(20);
+		});
+		// AdaptiveModalSheet runs a 200ms closing timer inside an effect after
+		// `open` flips to false; wait across a second act flush for unmount.
+		await act(async () => {
+			await Bun.sleep(260);
 		});
 		expect(document.querySelector(".sh-panel-modal")).toBeNull();
 		expect(document.querySelector(".sh-composer")).not.toBeNull();
 	});
 
-	it("still replaces the chat with a full-page panel on the outer screen", async () => {
-		// Folded = the outer screen: one pane, so the panel is the whole page.
+	it("still mounts utility panels in an adaptive modal sheet on the outer screen", async () => {
+		// Transient utility panels stay inside AdaptiveModalSheet across phone
+		// and foldable postures so the conversation remains mounted beneath.
 		document.documentElement.dataset.harmonyFold = "folded";
 		await renderWorkspace(true);
 		await act(async () => {
@@ -285,12 +293,12 @@ describe("inner foldable screen", () => {
 			document.querySelector<HTMLButtonElement>(".sh-panel-menu-item")?.click();
 			await Bun.sleep(20);
 		});
-		expect(document.querySelector(".sh-panel-modal")).toBeNull();
-		expect(document.querySelector(".sh-panel")).not.toBeNull();
-		expect(document.querySelector(".sh-composer")).toBeNull();
+		expect(document.querySelector(".sh-panel-modal")).not.toBeNull();
+		expect(document.querySelector(".sh-panel-modal-backdrop")).not.toBeNull();
+		expect(document.querySelector(".sh-composer")).not.toBeNull();
 	});
 
-	it("treats an unknown posture as the one-pane outer screen", async () => {
+	it("treats an unknown posture with the same adaptive modal sheet", async () => {
 		document.documentElement.dataset.harmonyFold = "unknown";
 		await renderWorkspace(true);
 		await act(async () => {
@@ -302,8 +310,8 @@ describe("inner foldable screen", () => {
 			document.querySelector<HTMLButtonElement>(".sh-panel-menu-item")?.click();
 			await Bun.sleep(20);
 		});
-		expect(document.querySelector(".sh-panel-modal")).toBeNull();
-		expect(document.querySelector(".sh-panel")).not.toBeNull();
-		expect(document.querySelector(".sh-composer")).toBeNull();
+		expect(document.querySelector(".sh-panel-modal")).not.toBeNull();
+		expect(document.querySelector(".sh-panel-modal-backdrop")).not.toBeNull();
+		expect(document.querySelector(".sh-composer")).not.toBeNull();
 	});
 });

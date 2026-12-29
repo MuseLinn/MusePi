@@ -286,8 +286,8 @@ describe("round-fold manual expansion is not overwritten by re-derivation", () =
 		});
 
 		expect(foldHead()?.classList.contains("tr-round-fold--open")).toBe(true);
-		// The expanded fold renders its hidden-span rows again.
-		expect(container.querySelector(".tr-fold-slot--open")).not.toBeNull();
+		// The expanded fold opens its activity-span container so its rows render again.
+		expect(container.querySelector(".tr-activity-slot[data-activity-span]")?.getAttribute("data-open")).toBe("true");
 		await act(async () => root.unmount());
 	});
 });

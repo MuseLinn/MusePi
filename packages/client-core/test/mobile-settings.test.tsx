@@ -68,7 +68,7 @@ describe("mobile settings sections", () => {
 
 	it("exposes the notification switches as accessible switches", async () => {
 		const host = await renderSettings();
-		const switches = host.querySelectorAll('[role="switch"]');
+		const switches = host.querySelectorAll('[data-tile="notifications"] [role="switch"]');
 		expect(switches.length).toBe(2);
 		for (const node of switches) {
 			expect(node.getAttribute("aria-label")?.length ?? 0).toBeGreaterThan(0);

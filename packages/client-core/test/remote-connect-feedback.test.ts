@@ -495,7 +495,7 @@ describe("honest Android local runtime status copy", () => {
 		});
 
 		expect(host.querySelector('[data-runtime-archive-verified="true"]')?.textContent ?? "").toContain(
-			"Alpine rootfs downloaded & SHA-256 verified",
+			"Linux rootfs downloaded & SHA-256 verified",
 		);
 		expect(host.querySelector('[data-runtime-daemon-note="true"]')?.textContent ?? "").toContain("proot");
 		expect(host.querySelector('[data-runtime-daemon-note="true"]')?.textContent ?? "").toContain("127.0.0.1:3113");
@@ -506,7 +506,7 @@ describe("honest Android local runtime status copy", () => {
 		});
 
 		expect(host.querySelector('[data-runtime-archive-verified="true"]')?.textContent ?? "").toContain(
-			"Alpine rootfs 已下载并校验 SHA-256",
+			"Linux rootfs 已下载并校验 SHA-256",
 		);
 		expect(host.querySelector('[data-runtime-daemon-note="true"]')?.textContent ?? "").toContain(
 			"暂未内置 proot 进程拉起器",

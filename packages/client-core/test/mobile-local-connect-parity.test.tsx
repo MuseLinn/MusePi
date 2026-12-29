@@ -174,7 +174,7 @@ describe("ConnectScreen Local Linux Runtime integration", () => {
 		expect(host.querySelectorAll("[data-local-guide-panel]").length).toBe(1);
 		expect(host.querySelectorAll(".lr-panel--compact").length).toBe(1);
 		expect(host.textContent ?? "").toContain("Quick bootstrap command");
-		expect(host.textContent ?? "").toContain("bunx musepi daemon --host 127.0.0.1 --port 3113");
+		expect(host.textContent ?? "").toContain("~/.local/bin/musepi serve --port 3113 --host 127.0.0.1 --remote-token");
 		expect(toggleBtn?.textContent ?? "").toContain("Hide guide");
 
 		await act(async () => {
