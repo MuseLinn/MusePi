@@ -15,6 +15,8 @@ export type PoofVariantId = "poof-dense" | "poof-cushion" | "poof-cascade" | "po
 export interface EffectHandle {
 	cancel(): void;
 	finished: Promise<void>;
+	/** Shift an active overlay effect when its anchor row moves (e.g. tail-row push-up). */
+	setOffset?(dx: number, dy: number): void;
 }
 
 export interface PoofOptions {
@@ -111,12 +113,17 @@ export function finalizeEffect(
 		resolveFinished();
 	};
 	timer = window.setTimeout(cleanup, Math.ceil(fallbackMs / rate) + 160);
+	const setOffset = (dx: number, dy: number): void => {
+		if (done) return;
+		layer.style.transform =
+			Math.abs(dx) < 0.05 && Math.abs(dy) < 0.05 ? "" : `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+	};
 	if (animations.length === 0) {
 		cleanup();
 	} else {
 		Promise.allSettled(animations.map(a => a.finished)).then(cleanup, cleanup);
 	}
-	return { cancel: cleanup, finished };
+	return { cancel: cleanup, finished, setOffset };
 }
 
 /** Extract a DOMRect-like box from an element or explicit rect. */
@@ -392,7 +399,7 @@ export function playPoof(
 	const mode = options.mode ?? "surround";
 	const variant = options.variant === "random" || !options.variant ? pickRandomPoofVariant() : options.variant;
 	const scaleMul = Math.max(0.5, Math.min(2, options.scale ?? 1));
-	const durationMs = Math.max(180, Math.min(1200, options.durationMs ?? 400));
+	const durationMs = Math.max(180, Math.min(1200, options.durationMs ?? 460));
 	const radiusPx = options.borderRadiusPx ?? 16;
 
 	const layer = createFxOverlay(options.zIndex);

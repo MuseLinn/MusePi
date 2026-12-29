@@ -178,6 +178,88 @@ describe("zero-style-shift send-flight engine", () => {
 		cancelActiveSendFlights();
 	});
 
+	it("recovers when optimistic .tr-md is replaced inside .tr-vrow[data-entry-key] and pushed upward by a tail row", async () => {
+		(win.Element.prototype as unknown as { animate: () => unknown }).animate = () => ({
+			playbackRate: 1,
+			startTime: 0,
+			currentTime: 0,
+			finished: new Promise(() => {}),
+			cancel() {},
+		});
+
+		const composer = win.document.createElement("div");
+		composer.getBoundingClientRect = (() => rect(520, 620, 120, 40)) as never;
+		win.document.body.appendChild(composer);
+
+		const scroller = win.document.createElement("div");
+		scroller.className = "gui-transcript";
+		scroller.getBoundingClientRect = (() => rect(260, 48, 660, 620)) as never;
+		const trRoot = win.document.createElement("div");
+		trRoot.className = "tr-root";
+		const vrow = win.document.createElement("div");
+		vrow.className = "tr-vrow";
+		vrow.dataset.entryKey = "msg:1";
+		const row = win.document.createElement("div");
+		row.className = "tr-row tr-row--user";
+		const body = win.document.createElement("div");
+		body.className = "tr-body";
+		const optimisticBubble = win.document.createElement("div");
+		optimisticBubble.className = "tr-md";
+		optimisticBubble.textContent = "你好";
+		optimisticBubble.getBoundingClientRect = (() => rect(640, 500, 60, 38)) as never;
+		body.appendChild(optimisticBubble);
+		row.appendChild(body);
+		vrow.appendChild(row);
+		trRoot.appendChild(vrow);
+		scroller.appendChild(trRoot);
+		win.document.body.appendChild(scroller);
+
+		expect(captureSendFlight(composer as unknown as Element, "你好", { scopeKey: "s-swap" })).toBe(true);
+		expect(
+			playSendFlight(row as unknown as HTMLElement, {
+				scopeKey: "s-swap",
+				curveId: "crisp",
+				effectId: "poof-random",
+				playbackRate: 4,
+			}),
+		).toBe(true);
+
+		const clone = win.document.querySelector(".tr-send-flight-ghost--text") as unknown as HTMLElement | null;
+		expect(clone).not.toBeNull();
+		expect(clone!.style.top).toBe("500px");
+
+		// Simulate daemon ack swapping out the optimistic bubble and pushing it up -56px.
+		optimisticBubble.remove();
+		const authoritativeBubble = win.document.createElement("div");
+		authoritativeBubble.className = "tr-md";
+		authoritativeBubble.textContent = "你好";
+		authoritativeBubble.getBoundingClientRect = (() => rect(640, 444, 60, 38)) as never;
+		body.appendChild(authoritativeBubble);
+
+		// Dispatch scroll on `.gui-transcript` (must beat inner `.tr-root`).
+		scroller.dispatchEvent(new win.Event("scroll"));
+		expect(authoritativeBubble.style.opacity).toBe("0");
+		expect(authoritativeBubble.dataset.flying).toBe("true");
+		expect(clone!.style.top).toBe("444px");
+
+		// Wait for landing timer at 4x speed (`crisp` landingMs ~264ms / 4 ≈ 66ms).
+		await new Promise(resolve => setTimeout(resolve, 140));
+		const fxLayer = win.document.querySelector(".mp-fx-layer") as unknown as HTMLElement | null;
+		expect(fxLayer).not.toBeNull();
+		expect(win.document.querySelector(".mp-poof-cluster")).not.toBeNull();
+
+		// Shifting mid-poof moves the active smoke layer in lockstep.
+		authoritativeBubble.getBoundingClientRect = (() => rect(640, 388, 60, 38)) as never;
+		scroller.dispatchEvent(new win.Event("scroll"));
+		expect(clone!.style.top).toBe("388px");
+		expect(fxLayer!.style.transform).toBe("translate3d(0.0px, -56.0px, 0)");
+
+		cancelActiveSendFlights();
+		expect(authoritativeBubble.style.opacity).toBe("");
+		expect(authoritativeBubble.dataset.flying).toBeUndefined();
+		expect(win.document.querySelector(".mp-fx-layer")).toBeNull();
+	});
+
 	it("skips capture when motion is disabled", () => {
 		win.document.documentElement.classList.add("gui-motion-off");
 		const composer = win.document.createElement("div");

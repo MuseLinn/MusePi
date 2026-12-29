@@ -5101,8 +5101,9 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			isUserPrompt &&
 			botChatReplyTracking.lastAgentIdx <= absIdx &&
 			!(stream && absIdx === botChatReplyTracking.lastPromptIdx);
+		const stableEntryKey = entryViewKey(entry, absIdx);
 		const body = trimmedByLiveTail ? null : collapsible || !hideRowContent ? (
-			<Fragment key={entry.id}>
+			<Fragment key={stableEntryKey}>
 				{liveMoreLine}
 				{hideRowContent && !collapsible ? null : (
 					<RowRailContext.Provider value={!rowOwnsOrb && rowRail}>
@@ -5215,7 +5216,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			(insideActivitySpan && foldClosed) || hideRowContent || (collapsible && (!foldOpen || isRunHidden));
 		if (branchInfo && !anchorCollapsed && kids.length > 1 && entry.type === "message") {
 			return (
-				<div key={entry.id} className="tr-branch-wrap">
+				<div key={stableEntryKey} className="tr-branch-wrap">
 					{row}
 					<BranchBar
 						count={kids.length}

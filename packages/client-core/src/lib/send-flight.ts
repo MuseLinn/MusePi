@@ -75,6 +75,7 @@ interface ActiveFlight {
 	restorables: RestorableStyle[];
 	scrollHost: HTMLElement | null;
 	onScroll: (() => void) | null;
+	trackRaf: number;
 	effectTimer: number;
 	cleanupTimer: number;
 	cleanup(): void;
@@ -541,11 +542,16 @@ export function playSendFlight(targetRow: HTMLElement | null, options?: PlaySend
 		restorables,
 		scrollHost: null,
 		onScroll: null,
+		trackRaf: 0,
 		effectTimer: 0,
 		cleanupTimer: 0,
 		cleanup(): void {
 			if (finished) return;
 			finished = true;
+			if (active.trackRaf && typeof window.cancelAnimationFrame === "function") {
+				window.cancelAnimationFrame(active.trackRaf);
+				active.trackRaf = 0;
+			}
 			if (active.scrollHost && active.onScroll) {
 				active.scrollHost.removeEventListener("scroll", active.onScroll);
 			}
@@ -575,45 +581,131 @@ export function playSendFlight(targetRow: HTMLElement | null, options?: PlaySend
 	};
 	activeFlights.add(active);
 
-	const scrollHost = targetRow.closest<HTMLElement>(".gui-transcript, .tr-root");
-	if (clone && scrollHost) {
-		const flyingClone = clone;
-		const onScroll = (): void => {
-			if (finished) return;
-			if (!bodyTarget.isConnected) {
-				active.cleanup();
-				return;
-			}
+	// Prefer Desktop's outer `.gui-transcript` scroller over the inner static `.tr-root`.
+	const scrollHost = targetRow.closest<HTMLElement>(".gui-transcript") ?? targetRow.closest<HTMLElement>(".tr-root");
+	const vrowEl = targetRow.closest<HTMLElement>(".tr-vrow");
+	const entryKey = vrowEl?.dataset.entryKey ?? null;
+	let liveBodyTarget: HTMLElement = bodyTarget;
+	let trackedLeft = bodyRect.left;
+	let trackedTop = bodyRect.top;
+	const trackedEffects: Array<{ handle: EffectHandle; originLeft: number; originTop: number }> = [];
+
+	const escapeSelectorKey = (key: string): string =>
+		typeof CSS !== "undefined" && typeof CSS.escape === "function"
+			? CSS.escape(key)
+			: key.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+
+	const findBubbleIn = (root: ParentNode | null): HTMLElement | null => {
+		if (!root) return null;
+		return (
+			root.querySelector<HTMLElement>(".tr-md, .tr-prose, .tr-user-plain") ??
+			root.querySelector<HTMLElement>(".tr-body") ??
+			null
+		);
+	};
+
+	const resolveLiveTarget = (): HTMLElement | null => {
+		if (liveBodyTarget.isConnected) return liveBodyTarget;
+		// Defense-in-depth if React ever swaps the optimistic node under the same vrow key.
+		let replacementRow: HTMLElement | null = null;
+		if (vrowEl?.isConnected) {
+			replacementRow = vrowEl.querySelector<HTMLElement>(".tr-row--user") ?? vrowEl;
+		} else if (entryKey && scrollHost?.isConnected) {
+			replacementRow = scrollHost.querySelector<HTMLElement>(
+				`.tr-vrow[data-entry-key="${escapeSelectorKey(entryKey)}"] .tr-row--user`,
+			);
+		}
+		const nextBody = findBubbleIn(replacementRow);
+		if (!nextBody) return null;
+		const nextRowRoot = nextBody.closest<HTMLElement>(".tr-row--user") ?? replacementRow;
+		if (nextRowRoot && nextRowRoot.dataset.flightLanding !== "1") {
+			landingNodes.push({ el: nextRowRoot, prevAttr: nextRowRoot.dataset.flightLanding });
+			nextRowRoot.dataset.flightLanding = "1";
+		}
+		saveStyle(nextBody);
+		nextBody.dataset.flying = "true";
+		nextBody.style.opacity = "0";
+		liveBodyTarget = nextBody;
+		return nextBody;
+	};
+
+	const syncLivePosition = (): boolean => {
+		if (finished) return false;
+		const currentTarget = resolveLiveTarget();
+		if (!currentTarget) {
+			active.cleanup();
+			return false;
+		}
+		const cur = currentTarget.getBoundingClientRect();
+		if (cur.width < 2 || cur.height < 2) return true;
+		if (scrollHost?.isConnected) {
 			const hostRect = scrollHost.getBoundingClientRect();
-			const cur = bodyTarget.getBoundingClientRect();
-			if (cur.bottom < hostRect.top - 40 || cur.top > hostRect.bottom + 40) {
+			if (hostRect.height > 0 && (cur.bottom < hostRect.top - 40 || cur.top > hostRect.bottom + 40)) {
 				active.cleanup();
-				return;
+				return false;
 			}
-			flyingClone.style.left = `${cur.left}px`;
-			flyingClone.style.top = `${cur.top}px`;
+		}
+		if (Math.abs(cur.left - trackedLeft) > 0.25 || Math.abs(cur.top - trackedTop) > 0.25) {
+			trackedLeft = cur.left;
+			trackedTop = cur.top;
+			if (clone) {
+				clone.style.left = `${cur.left}px`;
+				clone.style.top = `${cur.top}px`;
+			}
+			for (const entry of trackedEffects) {
+				entry.handle.setOffset?.(cur.left - entry.originLeft, cur.top - entry.originTop);
+			}
+		}
+		return true;
+	};
+
+	if (clone && scrollHost) {
+		const onScroll = (): void => {
+			syncLivePosition();
 		};
 		active.scrollHost = scrollHost;
 		active.onScroll = onScroll;
 		scrollHost.addEventListener("scroll", onScroll, { passive: true });
 	}
 
+	if (clone && typeof window.requestAnimationFrame === "function") {
+		const trackFrame = (): void => {
+			active.trackRaf = 0;
+			if (finished) return;
+			if (!syncLivePosition()) return;
+			active.trackRaf = window.requestAnimationFrame(trackFrame);
+		};
+		active.trackRaf = window.requestAnimationFrame(trackFrame);
+	}
+
 	const triggerLandingEffect = (): void => {
 		if (finished || effectId === "none") return;
-		const liveRect = toRectLike(bodyTarget.getBoundingClientRect());
+		syncLivePosition();
+		const currentTarget = resolveLiveTarget();
+		let liveRect = currentTarget
+			? toRectLike(currentTarget.getBoundingClientRect())
+			: { left: trackedLeft, top: trackedTop, width: bodyRect.width, height: bodyRect.height };
+		if ((liveRect.width < 2 || liveRect.height < 2) && clone) {
+			liveRect = toRectLike(clone.getBoundingClientRect());
+		}
 		if (liveRect.width < 2 || liveRect.height < 2) return;
 		if (clone) {
 			clone.style.left = `${liveRect.left}px`;
 			clone.style.top = `${liveRect.top}px`;
 		}
-		const parsedRadius = Number.parseFloat(getComputedStyle(bodyTarget).borderTopLeftRadius || "16");
-		const handle = playSendLandingEffect(effectId, bodyTarget, {
+		trackedLeft = liveRect.left;
+		trackedTop = liveRect.top;
+		const anchorEl = currentTarget ?? clone;
+		if (!anchorEl) return;
+		const parsedRadius = Number.parseFloat(getComputedStyle(anchorEl).borderTopLeftRadius || "16");
+		const handle = playSendLandingEffect(effectId, anchorEl, {
 			playbackRate,
 			borderRadiusPx: Number.isFinite(parsedRadius) ? parsedRadius : 16,
 			// Render surround smoke beneath the z-index: 1200 portal clone in document.body.
 			zIndex: 1199,
 		});
 		effectHandles.push(handle);
+		trackedEffects.push({ handle, originLeft: liveRect.left, originTop: liveRect.top });
 	};
 
 	if (flight.hasText && effectId !== "none") {
