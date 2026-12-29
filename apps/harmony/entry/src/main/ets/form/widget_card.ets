@@ -22,6 +22,11 @@ struct WidgetCard {
 	@LocalStorageProp('activeSessionTitle') activeSessionTitle: string = '';
 	@LocalStorageProp('runningTurn') runningTurn: string = '0';
 	@LocalStorageProp('themeMode') themeMode: string = 'dark';
+	@LocalStorageProp('locale') locale: string = 'zh-CN';
+
+	private isEnglish(): boolean {
+		return this.locale.startsWith('en');
+	}
 
 	private isLight(): boolean {
 		return this.themeMode === 'light';
@@ -84,22 +89,27 @@ struct WidgetCard {
 	}
 
 	private statusPillLabel(): string {
+		const en = this.isEnglish();
 		if (this.isRunning()) {
-			return '运行中';
+			return en ? 'Running' : '运行中';
 		}
 		if (this.isLive()) {
-			return this.sessionCount !== '0' ? `${this.sessionCount} 会话` : '在线';
+			return this.sessionCount !== '0'
+				? (en ? `${this.sessionCount} chats` : `${this.sessionCount} 会话`)
+				: (en ? 'Online' : '在线');
 		}
-		return '离线';
+		return en ? 'Offline' : '离线';
 	}
 
 	private headline(): string {
-		return this.hostLabel !== '' ? this.hostLabel : '未连接电脑';
+		const en = this.isEnglish();
+		return this.hostLabel !== '' ? this.hostLabel : (en ? 'Not connected' : '未连接电脑');
 	}
 
 	private subline(): string {
+		const en = this.isEnglish();
 		if (this.isRunning() && this.activeSessionTitle !== '') {
-			return `正在运行 · ${this.activeSessionTitle}`;
+			return en ? `Running · ${this.activeSessionTitle}` : `正在运行 · ${this.activeSessionTitle}`;
 		}
 		if (this.activeSessionTitle !== '') {
 			return this.activeSessionTitle;
@@ -108,9 +118,11 @@ struct WidgetCard {
 			return this.statusText;
 		}
 		if (this.isLive()) {
-			return this.sessionCount !== '0' ? `${this.sessionCount} 个活跃会话` : '已就绪 · 轻点开始';
+			return this.sessionCount !== '0'
+				? (en ? `${this.sessionCount} active sessions` : `${this.sessionCount} 个活跃会话`)
+				: (en ? 'Ready · Tap to start' : '已就绪 · 轻点开始');
 		}
-		return '轻点连接电脑或本机工作台';
+		return en ? 'Tap to connect a computer or local workbench' : '轻点连接电脑或本机工作台';
 	}
 
 	private openDeepLink(uri: string): void {
@@ -192,7 +204,7 @@ struct WidgetCard {
 						.fontSize(12)
 						.fontWeight(FontWeight.Bold)
 						.fontColor(this.accentInk())
-					Text('新会话')
+					Text(this.isEnglish() ? 'New chat' : '新会话')
 						.fontSize(11.5)
 						.fontWeight(FontWeight.Medium)
 						.fontColor(this.accentInk())
@@ -209,7 +221,7 @@ struct WidgetCard {
 				})
 
 				Row() {
-					Text('会话')
+					Text(this.isEnglish() ? 'Sessions' : '会话')
 						.fontSize(11.5)
 						.fontWeight(FontWeight.Medium)
 						.fontColor(this.primaryInk())

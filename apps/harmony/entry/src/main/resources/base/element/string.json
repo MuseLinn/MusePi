@@ -591,6 +591,21 @@
 		{ "name": "cap_delete_btn", "value": "移除" },
 		{ "name": "cap_refresh_btn", "value": "刷新" },
 		{ "name": "cap_badge_enabled", "value": "已启用" },
-		{ "name": "cap_badge_configured", "value": "已配置" }
+		{ "name": "cap_badge_configured", "value": "已配置" },
+		{ "name": "sessions_status_failed", "value": "失败" },
+		{ "name": "composer_mention_a11y", "value": "引用 (@)" },
+		{ "name": "composer_slash_a11y", "value": "斜杠命令 (/)" },
+		{ "name": "composer_send_a11y", "value": "发送消息" },
+		{ "name": "composer_stop_a11y", "value": "停止生成" },
+		{ "name": "connect_phase_connecting", "value": "正在连接…" },
+		{ "name": "connect_phase_waiting", "value": "正在等待主机握手…" },
+		{ "name": "connect_phase_reconnecting", "value": "正在重新连接主机…" },
+		{ "name": "connect_paste_empty", "value": "剪贴板为空" },
+		{ "name": "connect_paste_denied", "value": "无法读取剪贴板" },
+		{ "name": "live_view_working", "value": "智能体正在处理任务…" },
+		{ "name": "live_view_done", "value": "已完成" },
+		{ "name": "live_view_offline", "value": "离线" },
+		{ "name": "header_phase_approval", "value": "待审批" },
+		{ "name": "header_phase_tool", "value": "运行工具中" }
 	]
 }

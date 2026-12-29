@@ -1,9 +1,11 @@
 import { FormExtensionAbility, formBindingData, formInfo, formProvider } from '@kit.FormKit';
 import { Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { PrefsStore } from '../common/prefs';
 
 const TAG: string = 'MusePiForm';
 const DOMAIN: number = 0x0000;
+const FORM_IDS_PREF_KEY: string = 'widget_form_ids';
 
 /**
  * The desktop widget's data, published by the shell.
@@ -27,6 +29,8 @@ interface CardData {
 	runningTurn: string;
 	/** `'dark'` (warm obsidian) | `'light'` (warm linen). */
 	themeMode: string;
+	/** `'zh-CN'` | `'en-US'` — localizes card chrome strings inside the card VM. */
+	locale: string;
 }
 
 /**
@@ -45,13 +49,43 @@ let current: CardData = {
 	activeSessionTitle: '',
 	runningTurn: '0',
 	themeMode: 'dark',
+	locale: 'zh-CN',
 };
 
 /** Cache key the provider hands to the card. One card, one key. */
 const CARD_KEY: string = 'musepi_card';
 
-/** Form ids the app has added, so a publish reaches all of them. */
+/** Form ids the app has added, mirrored to PrefsStore so updates survive restarts. */
 const formIds: string[] = [];
+let formIdsHydrated: boolean = false;
+
+function loadPersistedFormIds(): void {
+	if (formIdsHydrated) {
+		return;
+	}
+	const raw = PrefsStore.get(FORM_IDS_PREF_KEY, '');
+	if (raw.trim() === '') {
+		formIdsHydrated = true;
+		return;
+	}
+	try {
+		const parsed = JSON.parse(raw) as string[];
+		if (Array.isArray(parsed)) {
+			for (const item of parsed) {
+				if (typeof item === 'string' && item !== '' && formIds.indexOf(item) < 0) {
+					formIds.push(item);
+				}
+			}
+		}
+		formIdsHydrated = true;
+	} catch {
+		formIdsHydrated = true;
+	}
+}
+
+function savePersistedFormIds(): void {
+	PrefsStore.set(FORM_IDS_PREF_KEY, JSON.stringify(formIds));
+}
 
 /**
  * Publish the shell's state to every card on the desktop.
@@ -63,6 +97,7 @@ const formIds: string[] = [];
  */
 export function publishCardData(next: CardData): void {
 	current = next;
+	loadPersistedFormIds();
 	if (formIds.length === 0) {
 		return;
 	}
@@ -88,10 +123,23 @@ export default class EntryFormAbility extends FormExtensionAbility {
 	 * with a binding but no key renders its defaults.
 	 */
 	onAddForm(want: Want): formBindingData.FormBindingData {
+		PrefsStore.init(this.context);
+		loadPersistedFormIds();
 		const id = want.parameters?.['ohos.extra.param.key.form_identity'];
 		if (typeof id === 'string' && id !== '' && formIds.indexOf(id) < 0) {
 			formIds.push(id);
+			savePersistedFormIds();
 		}
+		current = {
+			hostLabel: current.hostLabel,
+			sessionCount: current.sessionCount,
+			statusText: current.statusText,
+			status: current.status,
+			activeSessionTitle: current.activeSessionTitle,
+			runningTurn: current.runningTurn,
+			themeMode: current.themeMode,
+			locale: PrefsStore.get('locale', current.locale),
+		};
 		hilog.info(DOMAIN, TAG, 'onAddForm: %{public}s', typeof id === 'string' ? id : 'unknown');
 		return cardBinding();
 	}
@@ -103,15 +151,34 @@ export default class EntryFormAbility extends FormExtensionAbility {
 	 * that no longer exists — an update to a dead id rejects every time.
 	 */
 	onRemoveForm(formId: string): void {
+		PrefsStore.init(this.context);
+		loadPersistedFormIds();
 		const at = formIds.indexOf(formId);
 		if (at >= 0) {
 			formIds.splice(at, 1);
+			savePersistedFormIds();
 		}
 		hilog.info(DOMAIN, TAG, 'onRemoveForm: %{public}s', formId);
 	}
 
 	/** The card asked to be refreshed (its own timer, or the launcher's). */
 	onUpdateForm(formId: string): void {
+		PrefsStore.init(this.context);
+		loadPersistedFormIds();
+		if (formId !== '' && formIds.indexOf(formId) < 0) {
+			formIds.push(formId);
+			savePersistedFormIds();
+		}
+		current = {
+			hostLabel: current.hostLabel,
+			sessionCount: current.sessionCount,
+			statusText: current.statusText,
+			status: current.status,
+			activeSessionTitle: current.activeSessionTitle,
+			runningTurn: current.runningTurn,
+			themeMode: current.themeMode,
+			locale: PrefsStore.get('locale', current.locale),
+		};
 		formProvider.updateForm(formId, cardBinding()).catch((e: Error) => {
 			hilog.warn(DOMAIN, TAG, 'onUpdateForm failed: %{public}s', e.message);
 		});

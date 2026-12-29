@@ -68,13 +68,13 @@ import {
 	readBuiltinVmDaemonToken,
 	readSavedLocalLinuxPort,
 } from '../common/local-runtime';
-import { PairError, resolvePairCode } from '../common/pair-code';
+import { PairError, normalizePairHost, resolvePairCode } from '../common/pair-code';
 import { WebBridgeController } from '../common/web-bridge-controller';
 import { WindowState, windowState } from '../common/window-state';
 import { triggerHaptic } from '../common/haptics';
 import { motionSpatialDefault, motionSpatialFast, motionSpatialRelease, motionSpatialSlow } from '../common/motion-tokens';
 import { applyAppLanguage } from '../common/locale';
-import { MuseSpeechRecognizer, SpeechRecognizerSnapshot } from '../common/speech-engine';
+import { MuseSpeechEngine, MuseSpeechRecognizer, SpeechRecognizerSnapshot } from '../common/speech-engine';
 import { publishCardData } from '../form/EntryFormAbility';
 import { MuseSettings, animateSettingsPush } from '../components/MuseSettings';
 import { MuseOnboarding } from '../components/MuseOnboarding';
@@ -180,6 +180,8 @@ interface HarmonySessionRow {
 	photoUrl?: string;
 	/** Optional host/device label owning this session (for Device Filter Pill). */
 	hostLabel?: string;
+	/** Optional display name of owning bot or group (used as primary title in bot/group rows). */
+	ownerName?: string;
 	/** Optional pinned flag pushed by host or mirrored from shell prefs. */
 	pinned?: boolean;
 	/** Host-authoritative unread / failed flags pushed from `sessionStatus.list`. */
@@ -596,6 +598,10 @@ interface ComposerStatePayload {
 	models?: Array<ComposerModelOption>;
 	/** Voice capture kind: idle / recording / transcribing / setup / error. */
 	voice?: string;
+	/** True while an interactive WebView Ask card is open (native composer yields). */
+	askActive?: boolean;
+	/** True while an interactive WebView Approval card is open (native composer yields). */
+	approvalActive?: boolean;
 }
 
 /** One panel menu item pushed from HeaderBar so labels and visibility stay single-sourced. */
@@ -623,6 +629,12 @@ interface HeaderStatePayload {
 	hasBot?: boolean;
 	hasFind?: boolean;
 	hasNewSession?: boolean;
+	avatar?: string;
+	color?: string;
+	photoUrl?: string;
+	ownerName?: string;
+	statusText?: string;
+	livePhase?: string;
 	panels?: Array<HeaderPanelEntry>;
 }
 
@@ -719,6 +731,18 @@ interface MuseBridgeObject {	getSystemBars: () => string;
 	 * (`@kit.UserAuthenticationKit`: Face / Fingerprint / PIN).
 	 */
 	authenticate: (title?: string) => Promise<boolean>;
+	/** Synchronous probe for enrolled biometric or screen-lock credentials. */
+	isAuthAvailable: () => boolean;
+	/** Query CoreSpeechKit dictation/TTS capabilities as a JSON string. */
+	getSpeechCapabilities: () => string;
+	/** Start CoreSpeechKit dictation, streaming callbacks to `window.__harmonySpeech*`. */
+	startDictation: (locale?: string) => Promise<boolean>;
+	/** Stop active CoreSpeechKit dictation session. */
+	stopDictation: () => void;
+	/** Speak text via CoreSpeechKit TTS, emitting `window.__harmonySpeechTts*`. */
+	speakText: (text: string, locale?: string, rate?: number, pitch?: number) => Promise<boolean>;
+	/** Stop active CoreSpeechKit TTS playback. */
+	stopSpeaking: () => void;
 	/** Settings Agent async callback returning structured JSON back to MuseSettings. */
 	reportSettingsAgentResult: (json: string, requestId: string) => void;
 }
@@ -748,6 +772,7 @@ struct Index {
 	 * fields keep them where their only reader is.
 	 */
 	private lastPairHost: string = '';
+	private pendingDirectLinkUrl: string = '';
 	private cameraOrigin: string = '';
 	private cameraAuthResult: string = '';
 	/** API level of the running device — gates symbols newer than the floor. */
@@ -900,6 +925,12 @@ struct Index {
 	@Local hHasBot: boolean = false;
 	@Local hHasFind: boolean = false;
 	@Local hHasNewSession: boolean = false;
+	@Local hAvatar: string = '';
+	@Local hColor: string = '';
+	@Local hPhotoUrl: string = '';
+	@Local hOwnerName: string = '';
+	@Local hStatusText: string = '';
+	@Local hLivePhase: string = '';
 	@Local hPanels: Array<HeaderPanelEntry> = [];
 	@Local hPanelTick: number = 0;
 	/** Elastic drag deformation offsets (rubber-band spring return on release). */
@@ -913,8 +944,12 @@ struct Index {
 	@Local composerDragging: boolean = false;
 	/** Voice capture kind mirrored for the mic button ('' until first push). */
 	@Local cVoice: string = '';
+	@Local cAskActive: boolean = false;
+	@Local cApprovalActive: boolean = false;
 	@Local nativeVoiceActive: boolean = false;
 	private composerAsr: MuseSpeechRecognizer = new MuseSpeechRecognizer();
+	private bridgeTts: MuseSpeechEngine = new MuseSpeechEngine();
+	private bridgeDictationActive: boolean = false;
 	private composerAsrBaseDraft: string = '';
 	/** Which of the two states the shared bottom row is in: false = tabs
 	 *  collapsed to a chip beside the input, true = tab bar out and the input
@@ -1065,6 +1100,7 @@ struct Index {
 				this.window.systemFontScale,
 			);
 			this.paneWidthPref = Number(PrefsStore.get('paneWidth', '0')) || 0;
+			this.lastPairHost = PrefsStore.get('lastPairHost', '');
 			this.pinnedSessionIds = parseIdListPref(PrefsStore.get('pinnedSessions', ''));
 			this.sessionAliases = parseAliasMapPref(PrefsStore.get('sessionAliases', ''));
 			this.hostAliases = parseAliasMapPref(PrefsStore.get('hostAliases', ''));
@@ -1343,6 +1379,28 @@ struct Index {
 	 * ability), which is what "back on the root screen" should do.
 	 */
 	onBackPress(): boolean {
+		if (this.renameModalOpen) {
+			this.renameModalOpen = false;
+			return true;
+		}
+		if (this.whatsNewOpen) {
+			this.dismissWhatsNew();
+			return true;
+		}
+		if (this.modelSheetOpen) {
+			this.modelSheetOpen = false;
+			this.modelSearchQuery = '';
+			return true;
+		}
+		if (this.sessionSheetOpen) {
+			this.sessionSheetOpen = false;
+			this.pushSessionAction('closed', '');
+			return true;
+		}
+		if (this.sheetVisible) {
+			this.closeConnectSheet();
+			return true;
+		}
 		if (this.onboardingOpen) {
 			this.skipOnboarding();
 			return true;
@@ -1422,8 +1480,7 @@ struct Index {
 	}
 
 	private pushDeepLink(uri: string): void {
-		// Handle native Intents Kit / Xiaoyi deep-link actions immediately, even
-		// before the WebView settles.
+		// Handle native Intents Kit workbench route immediately, even before WebView settles.
 		if (uri.startsWith('musepi://intent?action=workbench')) {
 			if (this.window.pendingDeepLink === uri) {
 				this.window.pendingDeepLink = '';
@@ -1434,48 +1491,56 @@ struct Index {
 		}
 		if (uri.startsWith('musepi://intent?action=ask') || uri.startsWith('musepi://intent?action=continue')) {
 			this.onboardingOpen = false;
+			this.settingsOpen = false;
 			this.activateTab(1);
-		}
-		if (uri === 'musepi://new' || uri.startsWith('musepi://new?')) {
-			if (this.window.pendingDeepLink === uri) {
-				this.window.pendingDeepLink = '';
-			}
+			// Fall through to forward the full URI (prompt / sessionId) once webReady.
+		} else if (uri === 'musepi://new' || uri.startsWith('musepi://new?')) {
 			this.onboardingOpen = false;
 			this.settingsOpen = false;
 			this.activateTab(1);
-			if (this.webReady) {
-				this.pushSessionAction('new', '');
+			if (!this.webReady) {
+				return;
 			}
+			if (this.window.pendingDeepLink === uri) {
+				this.window.pendingDeepLink = '';
+			}
+			this.pushSessionAction('new', '');
 			return;
-		}
-		if (uri === 'musepi://sessions' || uri.startsWith('musepi://sessions?')) {
-			if (this.window.pendingDeepLink === uri) {
-				this.window.pendingDeepLink = '';
-			}
+		} else if (uri === 'musepi://sessions' || uri.startsWith('musepi://sessions?')) {
 			this.onboardingOpen = false;
 			this.settingsOpen = false;
 			this.activateTab(1);
-			if (!this.sideRailOn() && this.webReady) {
+			const focusApproval = uri.includes('focus=approval');
+			if (!this.webReady) {
+				return;
+			}
+			if (!focusApproval && !this.sideRailOn()) {
+				if (this.window.pendingDeepLink === uri) {
+					this.window.pendingDeepLink = '';
+				}
 				this.openSessionsFromChrome();
+				return;
 			}
-			return;
+			// Forward approval-focus and wide-mode sessions links to WebView via __harmonyDeepLink.
+		} else if (uri.startsWith('musepi://session/') || uri.startsWith('musepi://pair')) {
+			this.onboardingOpen = false;
+			this.settingsOpen = false;
+			if (uri.startsWith('musepi://session/')) {
+				this.activateTab(1);
+			}
 		}
 		if (!this.webReady) {
 			return;
 		}
-		const escaped = uri.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 		try {
-			this.controller.runJavaScript(`window.__harmonyDeepLink && window.__harmonyDeepLink("${escaped}")`)
+			this.controller.runJavaScript(`window.__harmonyDeepLink && window.__harmonyDeepLink(${JSON.stringify(uri)})`)
 				.then(() => {
-					// Delivered: drain the stash so a later page reload cannot replay
-					// a link the user has already acted on. A push that never resolved
-					// (page not ready) leaves it for `onPageEnd`/`consumeDeepLink()`.
 					if (this.window.pendingDeepLink === uri) {
 						this.window.pendingDeepLink = '';
 					}
 				})
 				.catch(() => {
-					// page not ready — leave stashed; consumeDeepLink() drains on mount
+					// page not ready — leave stashed; onPageEnd/consumeDeepLink() retries
 				});
 		} catch (e) {
 			// controller not yet associated — leave stashed for onPageEnd
@@ -1536,6 +1601,7 @@ struct Index {
 	aboutToDisappear(): void {
 		this.webBridge?.detach();
 		this.composerAsr.shutdown();
+		this.bridgeTts.shutdown();
 		this.clearSettingsAgentTimer();
 		this.stopLanPulse();
 		void this.lanScanner.stop();
@@ -1637,9 +1703,26 @@ struct Index {
 		});
 	}
 
+	private rememberLastPairHost(host: string): void {
+		const trimmed = host.trim();
+		this.lastPairHost = trimmed;
+		if (trimmed !== '') {
+			PrefsStore.set('lastPairHost', trimmed);
+		}
+	}
+
+	private flushVerifiedDirectCredential(): void {
+		if (this.pendingDirectLinkUrl === '') {
+			return;
+		}
+		const verifiedUrl = this.pendingDirectLinkUrl;
+		this.pendingDirectLinkUrl = '';
+		void putCredential(DAEMON_DIRECT_CRED_KEY, verifiedUrl);
+	}
+
 	/** Open the Pair sheet pre-populated with a discovered LAN host. */
 	private openPairSheetForHost(host: NearbyLanHost): void {
-		this.lastPairHost = formatLanHostEndpoint(host);
+		this.rememberLastPairHost(formatLanHostEndpoint(host));
 		this.openPairSheet();
 	}
 
@@ -1649,7 +1732,8 @@ struct Index {
 	 * client-core's top-level `App` handles it regardless of active tab.
 	 */
 	private connectLocalLinux(wsUrl: string, port: number): void {
-		this.lastPairHost = `127.0.0.1:${port}`;
+		this.rememberLastPairHost(`127.0.0.1:${port}`);
+		this.pendingDirectLinkUrl = '';
 		void deleteCredential(DAEMON_DIRECT_CRED_KEY);
 		if (PrefsStore.get('everBound', '0') !== '1') {
 			PrefsStore.set('everBound', '1');
@@ -1995,9 +2079,27 @@ struct Index {
 	 * either gate is closed, calls settle cleanly as no-ops while keeping the full
 	 * start / update / stop lifecycle and payload contract ready.
 	 */
+	private localizedText(res: Resource, fallbackZh: string, fallbackEn: string): string {
+		const isZh = PrefsStore.get('locale', 'zh-CN').startsWith('zh');
+		try {
+			const mgr = this.getUIContext().getHostContext()?.resourceManager;
+			if (mgr !== undefined) {
+				const text = mgr.getStringSync(res.id);
+				if (text !== '') {
+					return text;
+				}
+			}
+		} catch (_e) {
+			// Fall back to explicit bilingual copy if resource manager is unavailable.
+		}
+		return isZh ? fallbackZh : fallbackEn;
+	}
+
 	private syncLiveView(active: boolean, title: string, detail: string, phase: string = 'thinking'): void {
 		const safeTitle = title.trim() !== '' ? title.trim() : (this.activeHostLabel() !== '' ? this.activeHostLabel() : 'MusePi');
-		const safeDetail = detail.trim() !== '' ? detail.trim() : (active ? '智能体正在处理任务…' : '已完成');
+		const workingText = this.localizedText($r('app.string.live_view_working'), '智能体正在处理任务…', 'Agent is working…');
+		const doneText = this.localizedText($r('app.string.live_view_done'), '已完成', 'Done');
+		const safeDetail = detail.trim() !== '' ? detail.trim() : (active ? workingText : doneText);
 		const nextPhase = active ? (phase.trim() !== '' ? phase.trim() : 'thinking') : 'done';
 		const prevPhase = this.liveViewPhase;
 		const wasRunning = this.liveViewRunning;
@@ -2071,12 +2173,13 @@ struct Index {
 			backgroundColor: '#26FFFFFF',
 			lineType: liveViewManager.LineType.LINE_TYPE_NORMAL_SOLID_LINE,
 		};
+		const doneLabel = this.localizedText($r('app.string.live_view_done'), '已完成', 'Done');
 		const capsule: liveViewManager.TextCapsule = {
 			type: liveViewManager.CapsuleType.CAPSULE_TYPE_TEXT,
 			status: stop ? -1 : 1,
 			backgroundColor: visual.capsuleBg,
 			title: truncateLiveViewText(title, 20),
-			content: stop ? '已完成' : truncateLiveViewText(detail, 18),
+			content: stop ? doneLabel : truncateLiveViewText(detail, 18),
 			isContentDisplayed: true,
 		};
 		const view: liveViewManager.LiveView = {
@@ -2097,7 +2200,7 @@ struct Index {
 					clickAction: clickAgent,
 					extensionData: {
 						type: liveViewManager.ExtensionType.EXTENSION_TYPE_CAPSULE_TEXT,
-						text: stop ? '已完成' : `${progress}%`,
+						text: stop ? doneLabel : `${progress}%`,
 					},
 					layoutData: progressLayout,
 				},
@@ -2726,14 +2829,16 @@ struct Index {
 		const activeRow = this.sessionRows.find((item: HarmonySessionRow): boolean => item.current)
 			?? this.sessionRows.find((item: HarmonySessionRow): boolean => item.working);
 		const running = this.cStreaming || this.sessionRows.some((item: HarmonySessionRow): boolean => item.working);
+		const offlineLabel = this.localizedText($r('app.string.live_view_offline'), '离线', 'Offline');
 		publishCardData({
 			hostLabel: host,
 			sessionCount: `${this.sessionRows.length}`,
-			statusText: this.connectError !== '' ? this.connectError : (this.connectOffline ? '离线' : ''),
+			statusText: this.connectError !== '' ? this.connectError : (this.connectOffline ? offlineLabel : ''),
 			status: live ? 'live' : 'offline',
 			activeSessionTitle: activeRow !== undefined ? this.displaySessionTitle(activeRow) : '',
 			runningTurn: running ? '1' : '0',
 			themeMode: this.window.themeDark ? 'dark' : 'light',
+			locale: PrefsStore.get('locale', 'zh-CN'),
 		});
 	}
 
@@ -2889,13 +2994,20 @@ struct Index {
 				event.stopPropagation();
 				return;
 			}
+			if (this.modelSheetOpen) {
+				this.modelSheetOpen = false;
+				this.modelSearchQuery = '';
+				event.stopPropagation();
+				return;
+			}
 			if (this.sheetVisible) {
-				this.sheetVisible = false;
+				this.closeConnectSheet();
 				event.stopPropagation();
 				return;
 			}
 			if (this.sessionSheetOpen) {
 				this.sessionSheetOpen = false;
+				this.pushSessionAction('closed', '');
 				event.stopPropagation();
 				return;
 			}
@@ -3087,6 +3199,28 @@ struct Index {
 						color: this.window.themeDark ? '#18181C' : '#FFFFFF',
 					})
 					.translate({ x: 2, y: 2 })
+			} else if (row.failed === true) {
+				Row()
+					.width(9)
+					.height(9)
+					.borderRadius(5)
+					.backgroundColor('#EF4444')
+					.border({
+						width: 1.5,
+						color: this.window.themeDark ? '#18181C' : '#FFFFFF',
+					})
+					.translate({ x: 2, y: 2 })
+			} else if (row.unread === true) {
+				Row()
+					.width(9)
+					.height(9)
+					.borderRadius(5)
+					.backgroundColor(this.tabSelectedColor())
+					.border({
+						width: 1.5,
+						color: this.window.themeDark ? '#18181C' : '#FFFFFF',
+					})
+					.translate({ x: 2, y: 2 })
 			}
 		}
 		.width(32)
@@ -3147,7 +3281,24 @@ struct Index {
 
 	private displaySessionTitle(row: HarmonySessionRow): string {
 		const alias = this.sessionAliases[row.id];
-		return alias !== undefined && alias !== '' ? alias : row.title;
+		if (alias !== undefined && alias !== '') {
+			return alias;
+		}
+		if ((row.lane === 'bot' || row.lane === 'group') && row.ownerName !== undefined && row.ownerName.trim() !== '') {
+			return row.ownerName.trim();
+		}
+		return row.title;
+	}
+
+	private sessionSubtitle(row: HarmonySessionRow): string {
+		if ((row.lane === 'bot' || row.lane === 'group') && row.ownerName !== undefined && row.ownerName.trim() !== '') {
+			const trimmedTitle = row.title.trim();
+			if (trimmedTitle !== '' && trimmedTitle !== row.ownerName.trim()) {
+				return trimmedTitle;
+			}
+			return '';
+		}
+		return row.cwd;
 	}
 
 	private displayHostLabel(row: ConnectHostRow): string {
@@ -3160,16 +3311,20 @@ struct Index {
 			this.forgottenHostIds.indexOf(row.id) < 0);
 	}
 
-	private isHostOnline(row: ConnectHostRow, index: number): boolean {
-		const active = this.activeHostLabel();
-		if (active !== '' && (active === row.label || active === this.displayHostLabel(row))) {
-			return this.connectLive() || this.sessionRows.length > 0;
+	private isHostOnline(row: ConnectHostRow, _index: number): boolean {
+		const connected = this.connectLive() || this.sessionRows.length > 0;
+		const connectedId = this.lastPairHost.trim();
+		if (connected && connectedId !== '') {
+			if (row.id === connectedId || row.subtitle.includes(connectedId)) {
+				return true;
+			}
 		}
-		if (index === 0 && (this.connectLive() || this.sessionRows.length > 0)) {
+		const active = this.activeHostLabel();
+		if (connected && active !== '' && (active === row.label || active === this.displayHostLabel(row))) {
 			return true;
 		}
 		return this.nearbyHosts.some((lan: NearbyLanHost): boolean =>
-			row.subtitle.includes(lan.address) || (lan.name !== null && row.label === lan.name));
+			row.subtitle.includes(lan.address) || (lan.name !== null && lan.name !== '' && row.label === lan.name));
 	}
 
 	private savedHostsJsonForSettings(): string {
@@ -3468,6 +3623,7 @@ struct Index {
 	private sessionStatusCounts(): number[] {
 		let running = 0;
 		let unread = 0;
+		let failed = 0;
 		for (const row of this.sessionRows) {
 			if (row.working) {
 				running++;
@@ -3475,8 +3631,11 @@ struct Index {
 			if (row.unread === true) {
 				unread++;
 			}
+			if (row.failed === true) {
+				failed++;
+			}
 		}
-		return [running, unread];
+		return [running, unread, failed];
 	}
 
 	private matchesStatusFilter(row: HarmonySessionRow): boolean {
@@ -3485,6 +3644,9 @@ struct Index {
 		}
 		if (this.sessionStatusFilter === 'unread') {
 			return row.unread === true;
+		}
+		if (this.sessionStatusFilter === 'failed') {
+			return row.failed === true;
 		}
 		return true;
 	}
@@ -3525,6 +3687,7 @@ struct Index {
 				color: item.color,
 				photoUrl: item.photoUrl,
 				hostLabel: item.hostLabel,
+				ownerName: item.ownerName,
 				pinned: item.pinned,
 				unread: !nextRead,
 				failed: false,
@@ -3551,6 +3714,7 @@ struct Index {
 			color: item.color,
 			photoUrl: item.photoUrl,
 			hostLabel: item.hostLabel,
+			ownerName: item.ownerName,
 			pinned: item.pinned,
 			unread: false,
 			failed: false,
@@ -3601,6 +3765,9 @@ struct Index {
 		}
 		if (key === 'unread') {
 			return counts[1];
+		}
+		if (key === 'failed') {
+			return counts[2];
 		}
 		return 0;
 	}
@@ -3693,6 +3860,36 @@ struct Index {
 			.onClick(() => {
 				triggerHaptic('tick');
 				this.sessionStatusFilter = this.sessionStatusFilter === 'unread' ? 'all' : 'unread';
+			})
+
+			Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
+				Row({ space: 4 }) {
+					Text($r('app.string.sessions_status_failed'))
+						.fontSize(this.nativeFontSize(11))
+						.fontWeight(FontWeight.Medium)
+						.fontColor(this.sessionStatusFilter === 'failed' ? '#EF4444' : this.secondaryTextColor())
+					if (this.sessionStatusCountFor('failed') > 0) {
+						Text(`${this.sessionStatusCountFor('failed')}`)
+							.fontSize(this.nativeFontSize(10.5))
+							.fontFamily('monospace')
+							.fontColor('#EF4444')
+					}
+				}
+				.alignItems(VerticalAlign.Center)
+			}
+			.height(26)
+			.padding({ left: 9, right: 9 })
+			.backgroundColor(this.sessionStatusFilter === 'failed'
+				? (this.window.themeDark ? '#2BEF4444' : '#18EF4444')
+				: (this.window.themeDark ? '#18FFFFFF' : '#0A000000'))
+			.border({
+				width: 0.5,
+				color: this.sessionStatusFilter === 'failed' ? '#80EF4444' : this.dividerColor(),
+			})
+			.hoverEffect(HoverEffect.Highlight)
+			.onClick(() => {
+				triggerHaptic('tick');
+				this.sessionStatusFilter = this.sessionStatusFilter === 'failed' ? 'all' : 'failed';
 			})
 
 			Blank()
@@ -3913,8 +4110,8 @@ struct Index {
 						.maxLines(1)
 						.textOverflow({ overflow: TextOverflow.Ellipsis })
 						.width('100%')
-				} else if (row.cwd !== '') {
-					Text(row.cwd)
+				} else if (this.sessionSubtitle(row) !== '') {
+					Text(this.sessionSubtitle(row))
 						.fontSize(this.nativeFontSize(11))
 						.fontColor(this.secondaryTextColor())
 						.maxLines(1)
@@ -3995,7 +4192,7 @@ struct Index {
 				})
 			}
 
-			if (this.totalSessionIdentityCount() > 6) {
+			if (this.totalSessionIdentityCount() > 0) {
 				Search({ value: this.paneQuery, placeholder: $r('app.string.sessions_search') })
 					.height(36)
 					.textFont({ size: this.nativeFontSize(13) })
@@ -4013,166 +4210,196 @@ struct Index {
 			// ONLY rows passing under the switcher (100% razor-sharp at rest).
 			Stack({ alignContent: Alignment.TopStart }) {
 				Column() {
-					Scroll() {
-						Column({ space: 6 }) {
-							if (this.totalSessionIdentityCount() === 0) {
-								Column({ space: 12 }) {
-									Row() {
-										Image($r('app.media.brand_32'))
-											.width(26)
-											.height(26)
-									}
-									.width(48)
-									.height(48)
-									.borderRadius(16)
-									.backgroundColor(this.accentTint(this.window.themeDark ? 0.16 : 0.12))
-									.border({ width: 0.5, color: this.accentTint(this.window.themeDark ? 0.32 : 0.24) })
-									.justifyContent(FlexAlign.Center)
-									.alignItems(VerticalAlign.Center)
-									Text($r('app.string.sessions_none'))
-										.fontSize(this.nativeFontSize(14))
-										.fontWeight(FontWeight.Medium)
-										.fontColor(this.primaryTextColor())
-									Text($r('app.string.sessions_empty_modes_hint'))
-										.fontSize(this.nativeFontSize(12))
-										.fontColor(this.secondaryTextColor())
-										.textAlign(TextAlign.Center)
-									Column({ space: 8 }) {
-										Button({ type: ButtonType.Capsule, buttonStyle: this.localRuntimeRunning() ? ButtonStyleMode.EMPHASIZED : ButtonStyleMode.NORMAL }) {
-											Row({ space: 6 }) {
-												SymbolGlyph($r('sys.symbol.pc'))
-													.fontSize(this.nativeFontSize(14))
-													.fontColor([this.localRuntimeRunning() ? Color.White : '#16A34A'])
-												Text(this.localRuntimeRunning()
-													? $r('app.string.connect_local_connect_now')
-													: $r('app.string.connect_local_title'))
-													.fontSize(this.nativeFontSize(12.5))
-													.fontWeight(FontWeight.Medium)
-													.fontColor(this.localRuntimeRunning() ? Color.White : this.primaryTextColor())
-													.maxLines(1)
-											}
-											.alignItems(VerticalAlign.Center)
-										}
-										.width('100%')
-										.height(38)
-										.backgroundColor(this.localRuntimeRunning() ? '#16A34A' : this.chromeFrostBg())
-										.systemMaterial(this.chromeGlassMaterial())
-										.hoverEffect(HoverEffect.Highlight)
-										.onClick(() => {
-											if (this.localRuntimeRunning() && this.localRuntimeResult !== null
-												&& this.localRuntimeResult.port !== null) {
-												this.connectLocalLinux(buildLocalLinuxWsUrl(this.localRuntimeResult, this.localRuntimeToken),
-													this.localRuntimeResult.port);
-											} else {
-												this.openWorkbenchSettings();
-											}
-										})
-										Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
-											Text($r('app.string.sessions_connect_action'))
+					if (this.totalSessionIdentityCount() === 0) {
+						Scroll() {
+							Column({ space: 12 }) {
+								Row() {
+									Image($r('app.media.brand_32'))
+										.width(26)
+										.height(26)
+								}
+								.width(48)
+								.height(48)
+								.borderRadius(16)
+								.backgroundColor(this.accentTint(this.window.themeDark ? 0.16 : 0.12))
+								.border({ width: 0.5, color: this.accentTint(this.window.themeDark ? 0.32 : 0.24) })
+								.justifyContent(FlexAlign.Center)
+								.alignItems(VerticalAlign.Center)
+								Text($r('app.string.sessions_none'))
+									.fontSize(this.nativeFontSize(14))
+									.fontWeight(FontWeight.Medium)
+									.fontColor(this.primaryTextColor())
+								Text($r('app.string.sessions_empty_modes_hint'))
+									.fontSize(this.nativeFontSize(12))
+									.fontColor(this.secondaryTextColor())
+									.textAlign(TextAlign.Center)
+								Column({ space: 8 }) {
+									Button({ type: ButtonType.Capsule, buttonStyle: this.localRuntimeRunning() ? ButtonStyleMode.EMPHASIZED : ButtonStyleMode.NORMAL }) {
+										Row({ space: 6 }) {
+											SymbolGlyph($r('sys.symbol.pc'))
+												.fontSize(this.nativeFontSize(14))
+												.fontColor([this.localRuntimeRunning() ? Color.White : '#16A34A'])
+											Text(this.localRuntimeRunning()
+												? $r('app.string.connect_local_connect_now')
+												: $r('app.string.connect_local_title'))
 												.fontSize(this.nativeFontSize(12.5))
 												.fontWeight(FontWeight.Medium)
-												.fontColor(this.primaryTextColor())
+												.fontColor(this.localRuntimeRunning() ? Color.White : this.primaryTextColor())
+												.maxLines(1)
 										}
-										.width('100%')
-										.height(38)
-										.backgroundColor(this.chromeFrostBg())
-										.systemMaterial(this.chromeGlassMaterial())
-										.hoverEffect(HoverEffect.Highlight)
-										.onClick(() => {
-											this.activateTab(0);
-										})
+										.alignItems(VerticalAlign.Center)
 									}
 									.width('100%')
-									.padding({ top: 4 })
-								}
-								.width('100%')
-								.padding({ left: 12, right: 12, top: 20, bottom: 20 })
-								.justifyContent(FlexAlign.Center)
-								.alignItems(HorizontalAlign.Center)
-							} else if (this.sessionGroups(this.paneQuery, this.sessionLaneFilter).length === 0) {
-								Column({ space: 10 }) {
-									Text(this.emptyLaneMessage(this.paneQuery))
-										.fontSize(this.nativeFontSize(13))
-										.fontColor(this.secondaryTextColor())
-										.width('100%')
-										.textAlign(TextAlign.Center)
-									if (this.sessionLaneFilter === 'bot' && this.paneQuery.trim() === '') {
-										Button($r('app.string.sessions_create_bot'), { type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL })
-											.height(36)
-											.fontSize(this.nativeFontSize(12.5))
-											.backgroundColor(this.chromeFrostBg())
-											.systemMaterial(this.chromeGlassMaterial())
-											.fontColor(this.primaryTextColor())
-											.padding({ left: 16, right: 16 })
-											.onClick(() => {
-												triggerHaptic('select');
-												this.pushSessionAction('createBot', '');
-											})
-									}
-								}
-								.width('100%')
-								.padding({ left: 12, right: 12, top: 28, bottom: 28 })
-								.alignItems(HorizontalAlign.Center)
-							} else {
-								Column({ space: 10 }) {
-									ForEach(this.sessionGroups(this.paneQuery, this.sessionLaneFilter), (group: HarmonySessionGroup) => {
-										Column({ space: 2 }) {
-											if (group.header !== '') {
-												this.sessionGroupHeader(group.header);
-											}
-											Column({ space: 2 }) {
-												ForEach(group.rows, (row: HarmonySessionRow) => {
-													Row() {
-														this.paneRowBody(row)
-													}
-													.width('100%')
-													.borderRadius(14)
-													.bindContextMenu(this.sessionContextMenu(row), ResponseType.LongPress, {
-														borderRadius: 16,
-														aboutToAppear: () => {
-															triggerHaptic('impact');
-														},
-													})
-													.stateStyles({
-														pressed: { .backgroundColor(this.accentTint(this.window.themeDark ? 0.26 : 0.20)) },
-													})
-													.onClick((event: ClickEvent) => {
-														triggerHaptic('select');
-														if (row.orphan) {
-															this.pushSessionAction(row.lane === 'group' ? 'openGroup' : 'openBot', row.id);
-														} else {
-															this.pushSessionAction('pick', row.id, this.clickAreaRectJson(event));
-														}
-													})
-												}, (row: HarmonySessionRow) =>
-													`${row.id}|${this.isSessionPinned(row)}|${row.unread === true ? 'u' : ''}|${row.failed === true ? 'f' : ''}|${this.displaySessionTitle(row)}|${row.current}|${row.working}|${row.lane ?? ''}|${row.color ?? ''}|${row.avatar ?? ''}|${row.photoUrl ? '1' : '0'}|${row.meta}|${row.when}`)
-											}
-											.width('100%')
-											.padding(4)
-											.borderRadius(18)
-											.backgroundColor(this.cardBg())
-											.border({ width: 0.5, color: this.dividerColor() })
-											.systemMaterial(this.surfaceMaterial())
+									.height(38)
+									.backgroundColor(this.localRuntimeRunning() ? '#16A34A' : this.chromeFrostBg())
+									.systemMaterial(this.chromeGlassMaterial())
+									.hoverEffect(HoverEffect.Highlight)
+									.onClick(() => {
+										if (this.localRuntimeRunning() && this.localRuntimeResult !== null
+											&& this.localRuntimeResult.port !== null) {
+											this.connectLocalLinux(buildLocalLinuxWsUrl(this.localRuntimeResult, this.localRuntimeToken),
+												this.localRuntimeResult.port);
+										} else {
+											this.openWorkbenchSettings();
 										}
-										.width('100%')
-									}, (group: HarmonySessionGroup) => this.sessionGroupKey(group))
+									})
+									Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
+										Text($r('app.string.sessions_connect_action'))
+											.fontSize(this.nativeFontSize(12.5))
+											.fontWeight(FontWeight.Medium)
+											.fontColor(this.primaryTextColor())
+									}
+									.width('100%')
+									.height(38)
+									.backgroundColor(this.chromeFrostBg())
+									.systemMaterial(this.chromeGlassMaterial())
+									.hoverEffect(HoverEffect.Highlight)
+									.onClick(() => {
+										this.activateTab(0);
+									})
 								}
 								.width('100%')
+								.padding({ top: 4 })
+							}
+							.width('100%')
+							.padding({
+								left: this.insets().left + 24 + this.paneShift(),
+								right: 22,
+								top: 26,
+								bottom: this.insets().bottom + 72,
+							})
+							.justifyContent(FlexAlign.Center)
+							.alignItems(HorizontalAlign.Center)
+						}
+						.width('100%')
+						.height('100%')
+						.scrollBar(BarState.Off)
+						.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+						.align(Alignment.Top)
+					} else if (this.sessionGroups(this.paneQuery, this.sessionLaneFilter).length === 0) {
+						Column({ space: 10 }) {
+							Text(this.emptyLaneMessage(this.paneQuery))
+								.fontSize(this.nativeFontSize(13))
+								.fontColor(this.secondaryTextColor())
+								.width('100%')
+								.textAlign(TextAlign.Center)
+							if (this.sessionLaneFilter === 'bot' && this.paneQuery.trim() === '') {
+								Button($r('app.string.sessions_create_bot'), { type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL })
+									.height(36)
+									.fontSize(this.nativeFontSize(12.5))
+									.backgroundColor(this.chromeFrostBg())
+									.systemMaterial(this.chromeGlassMaterial())
+									.fontColor(this.primaryTextColor())
+									.padding({ left: 16, right: 16 })
+									.onClick(() => {
+										triggerHaptic('select');
+										this.pushSessionAction('createBot', '');
+									})
 							}
 						}
 						.width('100%')
 						.padding({
+							left: this.insets().left + 24 + this.paneShift(),
+							right: 22,
+							top: 28,
+							bottom: 28,
+						})
+						.alignItems(HorizontalAlign.Center)
+					} else {
+						List({ space: 8 }) {
+							ForEach(this.sessionGroups(this.paneQuery, this.sessionLaneFilter), (group: HarmonySessionGroup) => {
+								ListItemGroup({
+									header: group.header === '' ? undefined : () => {
+										this.sessionGroupHeader(group.header);
+									},
+									space: 2,
+								}) {
+									ForEach(group.rows, (row: HarmonySessionRow) => {
+										ListItem() {
+											Row() {
+												this.paneRowBody(row)
+											}
+											.width('100%')
+											.borderRadius(14)
+											.backgroundColor(this.cardBg())
+											.border({ width: 0.5, color: this.dividerColor() })
+											.bindContextMenu(this.sessionContextMenu(row), ResponseType.LongPress, {
+												borderRadius: 16,
+												aboutToAppear: () => {
+													triggerHaptic('impact');
+												},
+											})
+											.stateStyles({
+												pressed: { .backgroundColor(this.accentTint(this.window.themeDark ? 0.26 : 0.20)) },
+											})
+											.onClick((event: ClickEvent) => {
+												triggerHaptic('select');
+												if (row.orphan) {
+													this.pushSessionAction(row.lane === 'group' ? 'openGroup' : 'openBot', row.id);
+												} else {
+													this.pushSessionAction('pick', row.id, this.clickAreaRectJson(event));
+												}
+											})
+										}
+										.swipeAction({
+											start: {
+												builder: () => {
+													this.sessionSwipeStart(row);
+												},
+												actionAreaDistance: 64,
+												onAction: () => {
+													this.togglePinSession(row);
+												},
+											},
+											end: {
+												builder: () => {
+													this.sessionSwipeEnd(row);
+												},
+												actionAreaDistance: 64,
+												onAction: () => {
+													triggerHaptic('warning');
+													this.confirmRowAction(row);
+												},
+											},
+											edgeEffect: SwipeEdgeEffect.Spring,
+										})
+									}, (row: HarmonySessionRow) =>
+										`${row.id}|${this.isSessionPinned(row)}|${row.unread === true ? 'u' : ''}|${row.failed === true ? 'f' : ''}|${row.ownerName ?? ''}|${this.displaySessionTitle(row)}|${row.current}|${row.working}|${row.lane ?? ''}|${row.color ?? ''}|${row.avatar ?? ''}|${row.photoUrl ? '1' : '0'}|${row.meta}|${row.when}`)
+								}
+							}, (group: HarmonySessionGroup) => this.sessionGroupKey(group))
+						}
+						.width('100%')
+						.height('100%')
+						.cachedCount(6)
+						.scrollBar(BarState.Off)
+						.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+						.contentStartOffset(6)
+						.contentEndOffset(this.insets().bottom + 72)
+						.padding({
 							left: this.insets().left + 12 + this.paneShift(),
 							right: 10,
-							top: 6,
-							bottom: this.insets().bottom + 72,
 						})
 					}
-					.width('100%')
-					.height('100%')
-					.scrollBar(BarState.Off)
-					.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-					.align(Alignment.Top)
 				}
 				.width('100%')
 				.height('100%')
@@ -4855,6 +5082,11 @@ struct Index {
 		try {
 			const s = JSON.parse(json) as ComposerStatePayload;
 			this.cLive = s.live === true;
+			this.cAskActive = s.askActive === true;
+			this.cApprovalActive = s.approvalActive === true;
+			if (this.cLive) {
+				this.flushVerifiedDirectCredential();
+			}
 			// A live session is proof of a past successful connect — the second
 			// source for `everBound`, covering devices upgraded from a build
 			// that never recorded it via the hosts list.
@@ -5009,6 +5241,12 @@ struct Index {
 			this.hHasBot = h.hasBot === true;
 			this.hHasFind = h.hasFind === true;
 			this.hHasNewSession = h.hasNewSession === true;
+			this.hAvatar = typeof h.avatar === 'string' ? h.avatar : '';
+			this.hColor = typeof h.color === 'string' ? h.color : '';
+			this.hPhotoUrl = typeof h.photoUrl === 'string' ? h.photoUrl : '';
+			this.hOwnerName = typeof h.ownerName === 'string' ? h.ownerName : '';
+			this.hStatusText = typeof h.statusText === 'string' ? h.statusText : '';
+			this.hLivePhase = typeof h.livePhase === 'string' ? h.livePhase : '';
 			if (Array.isArray(h.panels)) {
 				const rows: Array<HeaderPanelEntry> = [];
 				for (const entry of h.panels) {
@@ -5282,16 +5520,35 @@ struct Index {
 	}
 
 	private laneBadgeRes(lane: string): Resource | undefined {
-		if (lane === 'code') return $r('app.string.header_lane_code');
+		if (lane === 'code' || lane === 'project') return $r('app.string.header_lane_code');
 		if (lane === 'bot') return $r('app.string.header_lane_bot');
 		if (lane === 'group') return $r('app.string.header_lane_group');
 		return undefined;
 	}
 
 	private headerStatusColor(): string {
+		if (this.hLivePhase === 'approval') return '#EF4444';
+		if (this.hLivePhase === 'tool') return '#D9A441';
 		if (this.hPhase === 'live') return '#16A34A';
 		if (this.hPhase === 'connecting' || this.hPhase === 'reconnecting') return '#D9A441';
 		return this.window.themeDark ? '#706C76' : '#A19CA6';
+	}
+
+	@Builder
+	headerIdentityAvatar() {
+		this.sessionAvatarBadge({
+			id: 'header',
+			title: this.hOwnerName !== '' ? this.hOwnerName : this.hTitle,
+			cwd: '',
+			meta: '',
+			when: '',
+			current: false,
+			working: this.hLivePhase === 'thinking' || this.hLivePhase === 'tool',
+			lane: this.hLane,
+			avatar: this.hAvatar,
+			color: this.hColor,
+			photoUrl: this.hPhotoUrl,
+		})
 	}
 
 	private modelSheetOptions(): SheetOptions {
@@ -5455,41 +5712,84 @@ struct Index {
 					})
 				}
 
+				if ((this.hLane === 'bot' || this.hLane === 'group') && this.hHasBot) {
+					Row() {
+						this.headerIdentityAvatar()
+					}
+					.accessibilityText($r('app.string.header_bot_manage'))
+					.stateStyles({ pressed: { .scale({ x: 0.92, y: 0.92 }).opacity(0.8) } })
+					.animation({ curve: motionSpatialDefault() })
+					.onClick(() => {
+						triggerHaptic('select');
+						this.headerIntent('botManage', '');
+					})
+				} else if (this.hLane === 'bot' || this.hLane === 'group') {
+					this.headerIdentityAvatar()
+				}
+
 				Row({ space: 7 }) {
-					Row()
-						.width(8)
-						.height(8)
-						.borderRadius(4)
-						.backgroundColor(this.headerStatusColor())
-					Text(this.hTitle !== '' ? this.hTitle : $r('app.string.sessions_title'))
-						.fontSize(this.nativeFontSize(18))
-						.fontWeight(FontWeight.Bold)
-						.fontColor(this.primaryTextColor())
-						.maxLines(1)
-						.textOverflow({ overflow: TextOverflow.Ellipsis })
-						.constraintSize({ maxWidth: 220 })
-					if (this.laneBadgeRes(this.hLane) !== undefined) {
-						Text(this.laneBadgeRes(this.hLane)!)
-							.fontSize(this.nativeFontSize(10.5))
-							.fontWeight(FontWeight.Medium)
-							.fontColor(this.activeAccentHex())
-							.padding({ left: 7, right: 7, top: 2, bottom: 2 })
-							.borderRadius(999)
-							.backgroundColor(this.accentTint(this.window.themeDark ? 0.22 : 0.14))
+					if (this.hLane !== 'bot' && this.hLane !== 'group') {
+						Row()
+							.width(8)
+							.height(8)
+							.borderRadius(4)
+							.backgroundColor(this.headerStatusColor())
 					}
-					if (this.hReadOnly) {
-						Text($r('app.string.header_readonly'))
-							.fontSize(this.nativeFontSize(10.5))
-							.fontColor(this.secondaryTextColor())
-							.padding({ left: 7, right: 7, top: 2, bottom: 2 })
-							.borderRadius(999)
-							.backgroundColor(this.chipBg())
+					Column({ space: 1 }) {
+						Row({ space: 6 }) {
+							Text(this.hTitle !== '' ? this.hTitle : $r('app.string.sessions_title'))
+								.fontSize(this.nativeFontSize(17))
+								.fontWeight(FontWeight.Bold)
+								.fontColor(this.primaryTextColor())
+								.maxLines(1)
+								.textOverflow({ overflow: TextOverflow.Ellipsis })
+								.constraintSize({ maxWidth: 200 })
+							if (this.laneBadgeRes(this.hLane) !== undefined) {
+								Text(this.laneBadgeRes(this.hLane)!)
+									.fontSize(this.nativeFontSize(10.5))
+									.fontWeight(FontWeight.Medium)
+									.fontColor(this.activeAccentHex())
+									.padding({ left: 7, right: 7, top: 2, bottom: 2 })
+									.borderRadius(999)
+									.backgroundColor(this.accentTint(this.window.themeDark ? 0.22 : 0.14))
+							}
+							if (this.hReadOnly) {
+								Text($r('app.string.header_readonly'))
+									.fontSize(this.nativeFontSize(10.5))
+									.fontColor(this.secondaryTextColor())
+									.padding({ left: 7, right: 7, top: 2, bottom: 2 })
+									.borderRadius(999)
+									.backgroundColor(this.chipBg())
+							}
+							if (this.hCanSwitch) {
+								SymbolGlyph($r('sys.symbol.chevron_down'))
+									.fontSize(this.nativeFontSize(12))
+									.fontColor([this.secondaryTextColor()])
+							}
+						}
+						.alignItems(VerticalAlign.Center)
+						if (this.hStatusText !== '' || this.hLivePhase === 'approval' || this.hLivePhase === 'tool') {
+							Row({ space: 4 }) {
+								Row()
+									.width(6)
+									.height(6)
+									.borderRadius(3)
+									.backgroundColor(this.headerStatusColor())
+								Text(this.hStatusText !== ''
+									? this.hStatusText
+									: (this.hLivePhase === 'approval'
+										? $r('app.string.header_phase_approval')
+										: $r('app.string.header_phase_tool')))
+									.fontSize(this.nativeFontSize(10.5))
+									.fontColor(this.hLivePhase === 'approval' ? '#EF4444' : this.secondaryTextColor())
+									.maxLines(1)
+									.textOverflow({ overflow: TextOverflow.Ellipsis })
+									.constraintSize({ maxWidth: 200 })
+							}
+							.alignItems(VerticalAlign.Center)
+						}
 					}
-					if (this.hCanSwitch) {
-						SymbolGlyph($r('sys.symbol.chevron_down'))
-							.fontSize(this.nativeFontSize(12))
-							.fontColor([this.secondaryTextColor()])
-					}
+					.alignItems(HorizontalAlign.Start)
 				}
 				.height(36)
 				.padding({ left: this.hCanBack ? 4 : 2, right: 6 })
@@ -5979,6 +6279,39 @@ struct Index {
 					}
 
 					Blank()
+
+					// Quick mention (@) and slash command (/) triggers forwarding to WebView sheets.
+					Button({ type: ButtonType.Capsule }) {
+						Text('@')
+							.fontSize(this.nativeFontSize(13))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.secondaryTextColor())
+					}
+					.height(26)
+					.width(28)
+					.padding(0)
+					.backgroundColor(this.window.themeDark ? '#1AFFFFFF' : '#0B000000')
+					.accessibilityText($r('app.string.composer_mention_a11y'))
+					.onClick(() => {
+						triggerHaptic('tick');
+						this.composerIntent('mention', '@');
+					})
+
+					Button({ type: ButtonType.Capsule }) {
+						Text('/')
+							.fontSize(this.nativeFontSize(13))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.secondaryTextColor())
+					}
+					.height(26)
+					.width(28)
+					.padding(0)
+					.backgroundColor(this.window.themeDark ? '#1AFFFFFF' : '#0B000000')
+					.accessibilityText($r('app.string.composer_slash_a11y'))
+					.onClick(() => {
+						triggerHaptic('tick');
+						this.composerIntent('slash', '/');
+					})
 				}
 				.width('100%')
 				.padding({ left: 6, right: 6, top: 2 })
@@ -6002,22 +6335,23 @@ struct Index {
 						void this.presentAttachPicker();
 					})
 
-					TextInput({ text: this.cDraft, placeholder: this.cPlaceholder })
+					TextArea({ text: this.cDraft, placeholder: this.cPlaceholder })
 						.layoutWeight(1)
 						.fontSize(this.nativeFontSize(15))
 						.fontColor(this.primaryTextColor())
 						.placeholderColor(this.window.themeDark ? '#8E8A93' : '#95919B')
 						.placeholderFont({ size: this.nativeFontSize(15) })
 						.backgroundColor(Color.Transparent)
-						.height(38)
-						.padding({ left: 4, right: 4 })
+						.constraintSize({ minHeight: 38, maxHeight: 112 })
+						.barState(BarState.Auto)
+						.padding({ left: 4, right: 4, top: 8, bottom: 8 })
 						.enterKeyType(EnterKeyType.Send)
 						.onChange((value: string) => {
 							this.cDraft = value;
 							this.composerIntent('draft', value);
 						})
 						.onSubmit(() => {
-							if (!this.cStreaming && this.cCanSend) {
+							if (this.cCanSend) {
 								this.sendEffectTick++;
 								this.tapHaptic();
 								this.composerIntent('send', this.cDraft);
@@ -6047,9 +6381,28 @@ struct Index {
 						void this.toggleComposerVoice();
 					})
 
+					if (this.cStreaming) {
+						Button({ type: ButtonType.Circle }) {
+							SymbolGlyph($r('sys.symbol.stop_circle_fill'))
+								.fontSize(this.nativeFontSize(18))
+								.fontColor([this.errorColor()])
+								.renderingStrategy(SymbolRenderingStrategy.SINGLE)
+						}
+						.width(34)
+						.height(34)
+						.backgroundColor(this.window.themeDark ? '#2AF38BA0' : '#18C53A4A')
+						.accessibilityText($r('app.string.composer_stop_a11y'))
+						.stateStyles({ pressed: { .scale({ x: 0.88, y: 0.88 }) } })
+						.animation({ curve: motionSpatialFast() })
+						.onClick(() => {
+							triggerHaptic('warning');
+							this.composerIntent('stop', '');
+						})
+					}
+
 					Button({ type: ButtonType.Circle }) {
-						SymbolGlyph(this.cStreaming ? $r('sys.symbol.stop_circle_fill') : $r('sys.symbol.arrow_up'))
-							.fontSize(this.nativeFontSize(this.cStreaming ? 20 : 18))
+						SymbolGlyph($r('sys.symbol.arrow_up'))
+							.fontSize(this.nativeFontSize(18))
 							.fontColor([this.inkOnAccent()])
 							.renderingStrategy(SymbolRenderingStrategy.SINGLE)
 							.symbolEffect(
@@ -6060,18 +6413,19 @@ struct Index {
 					.width(36)
 					.height(36)
 					.backgroundColor(this.activeAccentHex())
-					.enabled(this.cStreaming ? true : this.cCanSend)
-					.opacity(this.cStreaming ? 1 : (this.cCanSend ? 1 : 0.36))
+					.enabled(this.cCanSend)
+					.opacity(this.cCanSend ? 1 : 0.36)
+					.accessibilityText($r('app.string.composer_send_a11y'))
 					.stateStyles({ pressed: { .scale({ x: 0.88, y: 0.88 }) } })
 					.animation({ curve: motionSpatialFast() })
 					.onClick(() => {
 						this.sendEffectTick++;
 						this.tapHaptic();
-						this.composerIntent(this.cStreaming ? 'stop' : 'send', this.cDraft);
+						this.composerIntent('send', this.cDraft);
 					})
 				}
 				.width('100%')
-				.alignItems(VerticalAlign.Center)
+				.alignItems(VerticalAlign.Bottom)
 			}
 			.width('100%')
 			.padding({ left: 8, right: 8, top: 8, bottom: 7 })
@@ -6225,8 +6579,7 @@ struct Index {
 	 * drift apart when a breakpoint moves.
 	 */
 	private pillWidth(): number {
-		// `metrics.width` is stored as a string; compare numerically.
-		const w = Number(this.metrics.width);
+		const w = this.metrics.widthVp;
 		if (w >= 600) {
 			return 320;
 		}
@@ -6267,7 +6620,7 @@ struct Index {
 		this.sheetSchemeDark = this.window.themeDark;
 		this.pairCode = '';
 		this.pairHost = this.lastPairHost;
-		this.nearbyHosts = [];
+		this.nearbyHosts = pruneStaleLanHosts(this.nearbyHosts);
 		this.sheetKind = 'pair';
 		this.connectSheetGeoId = 'connect_sheet_pair';
 		this.getUIContext().animateTo({
@@ -6278,13 +6631,10 @@ struct Index {
 		}, () => {
 			this.sheetVisible = true;
 		});
-		this.lanScanner.start((host: NearbyLanHost) => {
-			const exists = this.nearbyHosts.some((item: NearbyLanHost): boolean => item.address === host.address);
-			if (!exists) {
-				this.nearbyHosts = [...this.nearbyHosts, host];
-			}
+		void this.lanScanner.start((host: NearbyLanHost) => {
+			this.nearbyHosts = upsertLanHost(pruneStaleLanHosts(this.nearbyHosts), host);
 			if (this.pairHost.trim() === '') {
-				this.pairHost = `${host.address}:${host.pairPort}`;
+				this.pairHost = formatLanHostEndpoint(host);
 			}
 		});
 	}
@@ -6315,8 +6665,8 @@ struct Index {
 	 *  unreachable host is reported back by the page, and the values have to
 	 *  stay visible to be corrected. */
 	closeConnectSheet(): void {
-		this.lanScanner.stop();
 		this.sheetVisible = false;
+		this.startConnectLanScan();
 	}
 
 	/** Page → native: open the session switcher with its rows. */
@@ -6342,6 +6692,9 @@ struct Index {
 		this.sessionRows = parsed.sessions;
 		this.sessionOrphans = parsed.orphans ?? [];
 		this.sessionCanCreateGroup = parsed.canCreateGroup === true;
+		if (this.connectLive() && this.sessionRows.length > 0) {
+			this.flushVerifiedDirectCredential();
+		}
 		this.publishCard();
 	}
 
@@ -6357,6 +6710,9 @@ struct Index {
 			this.connectError = typeof parsed.error === 'string' ? parsed.error : '';
 			this.connectPhase = typeof parsed.phase === 'string' ? parsed.phase : '';
 			this.connectTarget = typeof parsed.target === 'string' ? parsed.target : '';
+			if (this.connectError !== '') {
+				this.pendingDirectLinkUrl = '';
+			}
 			this.publishCard();
 		} catch (e) {
 			console.warn(`[musepi] connect info parse failed: ${JSON.stringify(e)}`);
@@ -6369,12 +6725,12 @@ struct Index {
 
 	private connectPhaseLabel(): string {
 		if (this.connectPhase === 'waiting') {
-			return '正在等待主机握手…';
+			return this.localizedText($r('app.string.connect_phase_waiting'), '正在等待主机握手…', 'Waiting for host handshake…');
 		}
 		if (this.connectPhase === 'reconnecting') {
-			return '正在重新连接主机…';
+			return this.localizedText($r('app.string.connect_phase_reconnecting'), '正在重新连接主机…', 'Reconnecting to host…');
 		}
-		return '正在连接…';
+		return this.localizedText($r('app.string.connect_phase_connecting'), '正在连接…', 'Connecting…');
 	}
 
 	private cancelConnect(): void {
@@ -6433,6 +6789,124 @@ struct Index {
 		return authenticateUser(title, isZh);
 	}
 
+	private markNativeAuthVerifiedInPage(): void {
+		this.runPageJs(
+			'window.__musepiMarkNativeAuthVerified ? window.__musepiMarkNativeAuthVerified() : (window.__musepiNativeAuthVerified = Date.now())',
+			'native auth verified',
+		);
+	}
+
+	private getSpeechCapabilitiesJson(): string {
+		const recAvail = this.composerAsr.isCapabilityAvailable();
+		const ttsSnap = this.bridgeTts.getSnapshot();
+		const asrSnap = this.composerAsr.getSnapshot();
+		const voices: Array<Record<string, string>> = [];
+		for (const voice of ttsSnap.voices) {
+			const rec: Record<string, string> = {};
+			rec['id'] = `${voice.person}`;
+			rec['name'] = voice.label;
+			rec['locale'] = voice.language;
+			voices.push(rec);
+		}
+		const out: Record<string, Object> = {};
+		out['backend'] = 'harmony';
+		out['recognitionAvailable'] = recAvail;
+		out['synthesisAvailable'] = ttsSnap.state !== 'unavailable';
+		out['ttsStatus'] = ttsSnap.state === 'initializing'
+			? 'initializing'
+			: (ttsSnap.state === 'unavailable' ? 'unavailable' : 'ready');
+		out['voices'] = voices;
+		out['locales'] = asrSnap.supportedLanguages.length > 0 ? asrSnap.supportedLanguages : ['zh-CN', 'en-US'];
+		return JSON.stringify(out);
+	}
+
+	private async bridgeStartDictation(locale?: string): Promise<boolean> {
+		if (!this.composerAsr.isCapabilityAvailable()) {
+			this.runPageJs(
+				'window.__harmonySpeechError && window.__harmonySpeechError("syscap_unavailable")',
+				'speech unavailable',
+			);
+			return false;
+		}
+		const ctx = this.getUIContext().getHostContext();
+		if (ctx === undefined) {
+			this.runPageJs(
+				'window.__harmonySpeechError && window.__harmonySpeechError("context_unavailable")',
+				'speech ctx error',
+			);
+			return false;
+		}
+		this.bridgeDictationActive = true;
+		const appLocale = PrefsStore.get('locale', 'zh-CN');
+		const voiceLocale = (locale !== undefined && locale.trim() !== '')
+			? locale.trim()
+			: PrefsStore.get('voiceLocale', 'system');
+		const started = await this.composerAsr.startDictation(
+			ctx,
+			(snap: SpeechRecognizerSnapshot): void => {
+				if (!this.bridgeDictationActive) {
+					return;
+				}
+				if (snap.state === 'listening') {
+					this.runPageJs('window.__harmonySpeechState && window.__harmonySpeechState("listening")', 'speech state');
+				} else if (snap.state === 'error' || snap.state === 'unavailable') {
+					this.bridgeDictationActive = false;
+					const errText = snap.lastError !== '' ? snap.lastError : snap.state;
+					this.runPageJs(`window.__harmonySpeechError && window.__harmonySpeechError(${JSON.stringify(errText)})`, 'speech error');
+					return;
+				}
+				if (snap.transcript !== '') {
+					if (snap.isFinal) {
+						this.bridgeDictationActive = false;
+						this.runPageJs(`window.__harmonySpeechFinal && window.__harmonySpeechFinal(${JSON.stringify(snap.transcript)})`, 'speech final');
+					} else {
+						this.runPageJs(`window.__harmonySpeechPartial && window.__harmonySpeechPartial(${JSON.stringify(snap.transcript)})`, 'speech partial');
+					}
+				} else if (snap.state === 'ready' || snap.state === 'idle') {
+					this.bridgeDictationActive = false;
+					this.runPageJs('window.__harmonySpeechState && window.__harmonySpeechState("idle")', 'speech idle');
+				}
+			},
+			voiceLocale,
+			appLocale,
+		);
+		if (!started) {
+			this.bridgeDictationActive = false;
+		}
+		return started;
+	}
+
+	private bridgeStopDictation(): void {
+		this.bridgeDictationActive = false;
+		this.composerAsr.stopDictation();
+	}
+
+	private async bridgeSpeakText(text: string, locale?: string, rate?: number, pitch?: number): Promise<boolean> {
+		const appLocale = PrefsStore.get('locale', 'zh-CN');
+		const voiceLocale = (locale !== undefined && locale.trim() !== '')
+			? locale.trim()
+			: PrefsStore.get('voiceLocale', 'system');
+		return this.bridgeTts.speakText(
+			text,
+			voiceLocale,
+			appLocale,
+			rate,
+			pitch,
+			undefined,
+			(ok: boolean, error: string): void => {
+				if (ok) {
+					this.runPageJs('window.__harmonySpeechTtsDone && window.__harmonySpeechTtsDone()', 'tts done');
+				} else {
+					this.runPageJs(`window.__harmonySpeechTtsError && window.__harmonySpeechTtsError(${JSON.stringify(error)})`, 'tts error');
+				}
+			},
+		);
+	}
+
+	private bridgeStopSpeaking(): void {
+		this.bridgeTts.stop();
+	}
+
 	/**
 	 * Guard remote computer connections when `requireAuth` is enabled in Settings.
 	 * Gracefully continues with a notice if the device has no lock screen enrolled.
@@ -6453,7 +6927,9 @@ struct Index {
 			return true;
 		}
 		const ok = await this.authenticateNative(title);
-		if (!ok) {
+		if (ok) {
+			this.markNativeAuthVerifiedInPage();
+		} else {
 			triggerHaptic('warning');
 			try {
 				this.getUIContext().getPromptAction().showToast({
@@ -6576,7 +7052,9 @@ struct Index {
 			return rows;
 		}
 		return rows.filter((row: HarmonySessionRow): boolean =>
-			row.title.toLowerCase().includes(needle) || row.cwd.toLowerCase().includes(needle));
+			row.title.toLowerCase().includes(needle)
+			|| row.cwd.toLowerCase().includes(needle)
+			|| (row.ownerName !== undefined && row.ownerName.toLowerCase().includes(needle)));
 	}
 
 	/**
@@ -6705,8 +7183,10 @@ struct Index {
 		const type = lane === 'bot'
 			? 'deleteBot'
 			: (lane === 'group' ? 'deleteGroup' : 'deleteSession');
-		const target = lane === '' ? row.id : (row.ownerId ?? row.id);
-		const name = row.title;
+		const target = (lane === 'bot' || lane === 'group') && row.ownerId !== undefined && row.ownerId !== ''
+			? row.ownerId
+			: row.id;
+		const name = this.displaySessionTitle(row);
 		this.getUIContext().getPromptAction().showDialog({
 			title: $r('app.string.sessions_delete_confirm_title'),
 			message: name,
@@ -6885,17 +7365,30 @@ struct Index {
 							.fontSize(this.nativeFontSize(12))
 							.fontColor(['#D9A441'])
 					}
+					if (row.failed === true) {
+						Row()
+							.width(7)
+							.height(7)
+							.borderRadius(4)
+							.backgroundColor('#EF4444')
+					} else if (row.unread === true) {
+						Row()
+							.width(7)
+							.height(7)
+							.borderRadius(4)
+							.backgroundColor(this.tabSelectedColor())
+					}
 					Text(this.displaySessionTitle(row))
 						.fontSize(this.nativeFontSize(16))
-						.fontWeight(FontWeight.Medium)
+						.fontWeight((row.current || row.unread === true) ? FontWeight.Bold : FontWeight.Medium)
 						.maxLines(1)
 						.textOverflow({ overflow: TextOverflow.Ellipsis })
 						.layoutWeight(1)
 				}
 				.width('100%')
 				.alignItems(VerticalAlign.Center)
-				if (row.cwd !== '') {
-					Text(row.cwd)
+				if (this.sessionSubtitle(row) !== '') {
+					Text(this.sessionSubtitle(row))
 						.fontSize(this.nativeFontSize(12))
 						.fontColor(this.secondaryTextColor())
 						.maxLines(1)
@@ -6976,6 +7469,9 @@ struct Index {
 				.onChange((value: string) => {
 					this.sessionQuery = value;
 				})
+			if (this.sessionRows.length > 0) {
+				this.sessionStatusFilterBar()
+			}
 			if (this.sessionGroups(this.sessionQuery, this.sessionLaneFilter).length === 0) {
 				Text(this.emptyLaneMessage(this.sessionQuery))
 					.fontSize(this.nativeFontSize(14))
@@ -7033,7 +7529,7 @@ struct Index {
 									}
 								})
 							}, (row: HarmonySessionRow) =>
-								`${row.id}|${this.isSessionPinned(row)}|${this.displaySessionTitle(row)}|${row.current}|${row.working}|${row.lane ?? ''}|${row.color ?? ''}|${row.avatar ?? ''}|${row.photoUrl ? '1' : '0'}|${row.meta}|${row.when}`)
+								`${row.id}|${this.isSessionPinned(row)}|${row.unread === true ? 'u' : ''}|${row.failed === true ? 'f' : ''}|${row.ownerName ?? ''}|${this.displaySessionTitle(row)}|${row.current}|${row.working}|${row.lane ?? ''}|${row.color ?? ''}|${row.avatar ?? ''}|${row.photoUrl ? '1' : '0'}|${row.meta}|${row.when}`)
 						}
 					}, (group: HarmonySessionGroup) => this.sessionGroupKey(group))
 				}
@@ -7138,19 +7634,19 @@ struct Index {
 			return;
 		}
 		triggerHaptic('confirm');
-		this.lastPairHost = host;
+		this.rememberLastPairHost(host);
 		this.pairBusy = true;
 		this.connectError = '';
+		const isZh = PrefsStore.get('locale', 'zh-CN').startsWith('zh');
 		try {
-			const link = await resolvePairCode(code, host);
+			const link = await resolvePairCode(code, host, isZh);
 			this.pairBusy = false;
 			const js = `window.__musepiConnectLink && window.__musepiConnectLink(${JSON.stringify(link)}, "")`;
 			this.runPageJs(js, 'pair link');
 		} catch (e) {
 			this.pairBusy = false;
-			// The native resolver owns its own copy of the failure text for the
-			// cases it can name; anything else falls through to the page, which
-			// has the localized strings.
+			// The native resolver preserves server error messages (e.g. rate limits)
+			// and localizes known socket failures; anything else falls through to the page.
 			const message = e instanceof PairError ? e.message : '';
 			if (message !== '') {
 				this.connectError = message;
@@ -7174,8 +7670,12 @@ struct Index {
 		const name = this.linkName.trim();
 		const target = resolveDaemonTargetFromDirectLink(url, name !== '' ? name : 'Remote Host');
 		if (target !== null) {
-			this.lastPairHost = name !== '' ? name : target.label;
-			void putCredential(DAEMON_DIRECT_CRED_KEY, url);
+			this.rememberLastPairHost(name !== '' ? name : target.label);
+			// Persist DAEMON_DIRECT_CRED_KEY only after the connection is verified
+			// (see flushVerifiedDirectCredential in setSessions / setComposerState).
+			this.pendingDirectLinkUrl = url;
+		} else {
+			this.pendingDirectLinkUrl = '';
 		}
 		const js = `window.__musepiConnectLink && window.__musepiConnectLink(${JSON.stringify(url)}, ${JSON.stringify(name)})`;
 		this.runPageJs(js, 'link');
@@ -7194,21 +7694,62 @@ struct Index {
 	sheetBody() {
 		Column({ space: 14 }) {
 			if (this.sheetKind === 'pair') {
-				TextInput({ placeholder: $r('app.string.sheet_pair_hint'), text: this.pairCode })
-					.type(InputType.Number)
-					.maxLength(6)
-					.height(52)
-					.enterKeyType(EnterKeyType.Next)
-					.onChange((v: string) => {
-						this.pairCode = v;
+				Row({ space: 8 }) {
+					TextInput({ placeholder: $r('app.string.sheet_pair_hint'), text: this.pairCode })
+						.type(InputType.Number)
+						.maxLength(6)
+						.height(52)
+						.layoutWeight(1)
+						.enterKeyType(EnterKeyType.Next)
+						.onChange((v: string) => {
+							this.pairCode = v;
+						})
+					PasteButton({
+						icon: PasteIconStyle.LINES,
+						text: PasteDescription.PASTE,
+						buttonType: ButtonType.Capsule,
 					})
+						.height(40)
+						.padding({ left: 12, right: 12 })
+						.fontSize(this.nativeFontSize(13))
+						.iconSize(14)
+						.fontColor(this.sheetSchemeDark ? '#F5F5F5' : '#1F1F1F')
+						.iconColor(this.sheetSchemeDark ? '#F5F5F5' : '#1F1F1F')
+						.backgroundColor(this.sheetSchemeDark ? '#33FFFFFF' : '#1A000000')
+						.onClick(async (_event: ClickEvent, result: PasteButtonOnClickResult) => {
+							if (result !== PasteButtonOnClickResult.SUCCESS) {
+								this.getUIContext().getPromptAction().showToast({ message: $r('app.string.connect_paste_denied') });
+								return;
+							}
+							try {
+								const data = await pasteboard.getSystemPasteboard().getData();
+								const pasted = data.getPrimaryText().trim();
+								if (pasted === '') {
+									this.getUIContext().getPromptAction().showToast({ message: $r('app.string.connect_paste_empty') });
+									return;
+								}
+								if (/^\d{6}$/.test(pasted)) {
+									this.pairCode = pasted;
+								} else {
+									const normalized = normalizePairHost(pasted);
+									this.pairHost = normalized !== null ? normalized : pasted;
+								}
+							} catch (_e) {
+								this.getUIContext().getPromptAction().showToast({ message: $r('app.string.connect_paste_denied') });
+							}
+						})
+				}
+				.width('100%')
+				.alignItems(VerticalAlign.Center)
 				if (this.nearbyHosts.length > 0) {
 					Flex({ wrap: FlexWrap.Wrap }) {
 						ForEach(this.nearbyHosts, (host: NearbyLanHost) => {
 							Row({ space: 6 }) {
 								Circle({ width: 6, height: 6 })
 									.fill('#34D399')
-								Text(`${host.name} · ${host.address}`)
+								Text(host.name !== null && host.name !== ''
+									? `${host.name} · ${host.address}`
+									: host.address)
 									.fontSize(this.nativeFontSize(12))
 									.fontColor(this.sheetSchemeDark ? '#E5E7EB' : '#1F2937')
 							}
@@ -7217,7 +7758,7 @@ struct Index {
 							.borderRadius(999)
 							.backgroundColor(this.sheetSchemeDark ? '#1F2937' : '#ECFDF5')
 							.onClick(() => {
-								this.pairHost = `${host.address}:${host.pairPort}`;
+								this.pairHost = formatLanHostEndpoint(host);
 							})
 						}, (host: NearbyLanHost): string => host.address)
 					}
@@ -7259,12 +7800,46 @@ struct Index {
 						void this.submitPairSheet();
 					})
 			} else {
-				TextInput({ placeholder: $r('app.string.sheet_link_hint'), text: this.linkUrl })
-					.height(52)
-					.enterKeyType(EnterKeyType.Next)
-					.onChange((v: string) => {
-						this.linkUrl = v;
+				Row({ space: 8 }) {
+					TextInput({ placeholder: $r('app.string.sheet_link_hint'), text: this.linkUrl })
+						.height(52)
+						.layoutWeight(1)
+						.enterKeyType(EnterKeyType.Next)
+						.onChange((v: string) => {
+							this.linkUrl = v;
+						})
+					PasteButton({
+						icon: PasteIconStyle.LINES,
+						text: PasteDescription.PASTE,
+						buttonType: ButtonType.Capsule,
 					})
+						.height(40)
+						.padding({ left: 12, right: 12 })
+						.fontSize(this.nativeFontSize(13))
+						.iconSize(14)
+						.fontColor(this.sheetSchemeDark ? '#F5F5F5' : '#1F1F1F')
+						.iconColor(this.sheetSchemeDark ? '#F5F5F5' : '#1F1F1F')
+						.backgroundColor(this.sheetSchemeDark ? '#33FFFFFF' : '#1A000000')
+						.onClick(async (_event: ClickEvent, result: PasteButtonOnClickResult) => {
+							if (result !== PasteButtonOnClickResult.SUCCESS) {
+								this.getUIContext().getPromptAction().showToast({ message: $r('app.string.connect_paste_denied') });
+								return;
+							}
+							try {
+								const data = await pasteboard.getSystemPasteboard().getData();
+								const pasted = data.getPrimaryText().trim();
+								if (pasted === '') {
+									this.getUIContext().getPromptAction().showToast({ message: $r('app.string.connect_paste_empty') });
+									return;
+								}
+								this.linkUrl = pasted;
+							} catch (_e) {
+								this.getUIContext().getPromptAction().showToast({ message: $r('app.string.connect_paste_denied') });
+							}
+						})
+				}
+				.width('100%')
+				.alignItems(VerticalAlign.Center)
 				TextInput({ placeholder: $r('app.string.sheet_name_hint'), text: this.linkName })
 					.height(52)
 					.maxLength(32)
@@ -8499,6 +9074,7 @@ struct Index {
 			systemMaterial: this.sheetMaterial(),
 			onDisappear: () => {
 				this.sheetVisible = false;
+				this.startConnectLanScan();
 			},
 		};
 		if (this.apiLevel >= 14) {
@@ -8886,6 +9462,13 @@ struct Index {
 			getCredential: (key: string): Promise<string | null> => getCredential(key),
 			deleteCredential: (key: string): Promise<boolean> => deleteCredential(key),
 			authenticate: (title?: string): Promise<boolean> => this.authenticateNative(title),
+			isAuthAvailable: (): boolean => isSystemAuthAvailable(),
+			getSpeechCapabilities: (): string => this.getSpeechCapabilitiesJson(),
+			startDictation: (locale?: string): Promise<boolean> => this.bridgeStartDictation(locale),
+			stopDictation: (): void => this.bridgeStopDictation(),
+			speakText: (text: string, locale?: string, rate?: number, pitch?: number): Promise<boolean> =>
+				this.bridgeSpeakText(text, locale, rate, pitch),
+			stopSpeaking: (): void => this.bridgeStopSpeaking(),
 			reportSettingsAgentResult: (json: string, requestId: string): void => this.reportSettingsAgentResult(json, requestId),
 		};
 	}
@@ -9017,8 +9600,10 @@ struct Index {
 							'openCameraSettings', 'getCameraDiagnostics', 'setTabBarMaterial', 'setComposerState', 'setHeaderState', 'openPairSheet',
 							'openLinkSheet', 'closeConnectSheet', 'openSessionsSheet', 'setSessions', 'setConnectInfo', 'setHosts',
 							'setLiveView', 'notify', 'vibrate', 'haptic', 'setClipboard',
-							// Async credential & biometric surface.
-							'putCredential', 'getCredential', 'deleteCredential', 'authenticate', 'reportSettingsAgentResult'],
+							// Async credential, biometric & speech surface.
+							'putCredential', 'getCredential', 'deleteCredential', 'authenticate', 'isAuthAvailable',
+							'getSpeechCapabilities', 'startDictation', 'stopDictation', 'speakText', 'stopSpeaking',
+							'reportSettingsAgentResult'],
 						controller: this.controller,
 					})
 					.onPermissionRequest((event) => {
@@ -9060,7 +9645,7 @@ struct Index {
 								putCredential: (key: string, secret: string): Promise<boolean> => putCredential(key, secret),
 								getCredential: (key: string): Promise<string | null> => getCredential(key),
 								deleteCredential: (key: string): Promise<boolean> => deleteCredential(key),
-								authenticate: (title?: string): Promise<boolean> => authenticateUser(title),
+								authenticate: (title?: string): Promise<boolean> => this.authenticateNative(title),
 								reportSettingsAgentResult: (json: string, requestId: string): void => this.reportSettingsAgentResult(json, requestId),
 							});
 						}
@@ -9080,6 +9665,8 @@ struct Index {
 						// would outlive it. Until the new page's first push
 						// the honest answer is "no session to type into".
 						this.cLive = false;
+						this.cAskActive = false;
+						this.cApprovalActive = false;
 						this.hActive = false;
 						setTimeout(() => {
 							if (settleGen === this.connectSettleGen) {
@@ -9087,11 +9674,9 @@ struct Index {
 							}
 						}, 1200);
 						// Cold-start link stashed before the page mounted its handler.
-						// Drained through `consumeDeepLink()` rather than re-read: the
-						// page has normally taken it while mounting, so only a link
-						// that has not been delivered yet is pushed — a reload must not
-						// replay one the user already acted on.
-						const stashed = this.consumeDeepLink();
+						// Leave it stashed until pushDeepLink actually delivers it so
+						// deferred or failed pushes are never dropped.
+						const stashed = this.window.pendingDeepLink;
 						if (stashed !== '') {
 							this.pushDeepLink(stashed);
 						}
@@ -9105,6 +9690,34 @@ struct Index {
 					// trusted tap on the page's file input, which the native
 					// bar cannot produce (see presentAttachPicker). The
 					// shell presents its own picker instead.
+					.onLoadIntercept((event) => {
+						if (!event || !event.data) {
+							return false;
+						}
+						const reqUrl = event.data.getRequestUrl();
+						if (
+							reqUrl === '' ||
+							reqUrl === this.origin ||
+							reqUrl.startsWith(`${this.origin}/`) ||
+							reqUrl.startsWith('about:') ||
+							reqUrl.startsWith('data:') ||
+							reqUrl.startsWith('blob:')
+						) {
+							return false;
+						}
+						if (reqUrl.startsWith('http://') || reqUrl.startsWith('https://')) {
+							try {
+								const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+								if (ctx !== undefined) {
+									void ctx.startAbility({ action: 'ohos.want.action.viewData', uri: reqUrl });
+								}
+							} catch (e) {
+								console.warn(`[musepi] external link open failed: ${JSON.stringify(e)}`);
+							}
+							return true;
+						}
+						return true;
+					})
 					.onInterceptRequest((event) => {
 						if (!event) {
 							return null;
@@ -9180,8 +9793,9 @@ struct Index {
 					}
 					// Mount the native composer inside the chat pane so it can
 					// never overlap or absorb hit-tests over the wide-mode side
-					// rail (Settings) or draggable session column (+New Session).
-					if (this.cLive && this.activeTab === 1 && !this.settingsOpen) {
+					// rail (Settings), draggable session column (+New Session),
+					// or active interactive WebView Ask / Approval cards.
+					if (this.cLive && !this.cAskActive && !this.cApprovalActive && this.activeTab === 1 && !this.settingsOpen) {
 						Row()
 							.width('100%')
 							.height(this.insets().bottom + ((this.tabRowOpen && !this.sideRailOn()) ? BAR_HEIGHT : 8) + 94)

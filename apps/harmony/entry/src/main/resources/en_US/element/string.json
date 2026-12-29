@@ -17,6 +17,14 @@
       "value": "The computer this phone is connected to; tap to open the connect screen"
     },
     {
+      "name": "module_desc",
+      "value": "MusePi WebView shell"
+    },
+    {
+      "name": "ability_desc",
+      "value": "MusePi collaborator client"
+    },
+    {
       "name": "perm_internet_reason",
       "value": "Connect to the MusePi agent daemon"
     },
@@ -2182,6 +2190,21 @@
     { "name": "cap_delete_btn", "value": "Remove" },
     { "name": "cap_refresh_btn", "value": "Refresh" },
     { "name": "cap_badge_enabled", "value": "Enabled" },
-    { "name": "cap_badge_configured", "value": "Configured" }
+    { "name": "cap_badge_configured", "value": "Configured" },
+    { "name": "sessions_status_failed", "value": "Failed" },
+    { "name": "composer_mention_a11y", "value": "Mention (@)" },
+    { "name": "composer_slash_a11y", "value": "Slash commands (/)" },
+    { "name": "composer_send_a11y", "value": "Send message" },
+    { "name": "composer_stop_a11y", "value": "Stop generating" },
+    { "name": "connect_phase_connecting", "value": "Connecting…" },
+    { "name": "connect_phase_waiting", "value": "Waiting for host handshake…" },
+    { "name": "connect_phase_reconnecting", "value": "Reconnecting to host…" },
+    { "name": "connect_paste_empty", "value": "Clipboard is empty" },
+    { "name": "connect_paste_denied", "value": "Clipboard paste denied" },
+    { "name": "live_view_working", "value": "Agent is working…" },
+    { "name": "live_view_done", "value": "Done" },
+    { "name": "live_view_offline", "value": "Offline" },
+    { "name": "header_phase_approval", "value": "Approval required" },
+    { "name": "header_phase_tool", "value": "Running tool" }
   ]
 }

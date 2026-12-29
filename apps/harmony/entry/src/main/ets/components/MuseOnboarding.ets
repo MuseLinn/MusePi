@@ -1,4 +1,5 @@
 import { uiMaterial } from '@kit.ArkUI';
+import { accessibility } from '@kit.AccessibilityKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { triggerHaptic } from '../common/haptics';
 import { motionSpatialDefault } from '../common/motion-tokens';
@@ -56,8 +57,24 @@ export struct MuseOnboarding {
 		this.orbBreath = 1.0;
 	}
 
+	private isReducedMotionEnabled(): boolean {
+		try {
+			if (deviceInfo.sdkApiVersion >= 23) {
+				return accessibility.isAnimationReduceEnabledSync();
+			}
+		} catch (_e) {
+			// Ignore when accessibility service is unavailable
+		}
+		return false;
+	}
+
 	/** Continuous gentle floating/bobbing motion driven by ArkUI's native compositor. */
 	private startAmbientFloat(): void {
+		if (this.isReducedMotionEnabled()) {
+			this.floatPhase = 0;
+			this.orbBreath = 1.0;
+			return;
+		}
 		this.getUIContext().animateTo({
 			duration: 2800,
 			curve: Curve.EaseInOut,
@@ -240,6 +257,12 @@ export struct MuseOnboarding {
 
 	/** One-shot spring choreography triggered on mount and whenever the slide index changes. */
 	private animateSlideEntrance(): void {
+		if (this.isReducedMotionEnabled()) {
+			this.cardLift = 0;
+			this.cardOpacity = 1;
+			this.orbScale = 1;
+			return;
+		}
 		this.cardLift = 16;
 		this.cardOpacity = 0.2;
 		this.orbScale = 0.9;
@@ -920,7 +943,9 @@ export struct MuseOnboarding {
 
 	build() {
 		Stack({ alignContent: Alignment.Center }) {
-			this.ambientStarlight()
+			if (!this.isReducedMotionEnabled()) {
+				this.ambientStarlight()
+			}
 
 			Column() {
 			// Top bar: brand mark with geometryTransition anchor + Skip button (clears PC titlebar buttons).

@@ -32,12 +32,47 @@ interface PairParams {
 	code: string;
 }
 
+interface PairErrorBody {
+	code?: string;
+	message?: string;
+}
+
 interface PairReply {
 	result?: PairResult;
+	error?: PairErrorBody;
 }
 
 interface PairResult {
 	webLink?: string;
+}
+
+function localizedPairText(kind: string, isZh: boolean, detail: string = ''): string {
+	switch (kind) {
+		case 'unreachable':
+			return isZh ? '无法连接到电脑' : 'Cannot reach computer';
+		case 'timeout':
+			return isZh ? '配对码请求超时' : 'Pair code timed out';
+		case 'invalid_response':
+			return isZh ? '配对响应无效' : 'Invalid pair response';
+		case 'send_failed':
+			return isZh ? `配对请求失败（${detail}）` : `Pair request failed (${detail})`;
+		default:
+			return isZh ? '配对码无效或已过期' : 'Invalid or expired pair code';
+	}
+}
+
+export function extractPairServerErrorMessage(raw: string): string {
+	try {
+		const parsed = JSON.parse(raw) as PairReply;
+		const msg = parsed.error?.message;
+		if (typeof msg === 'string' && msg.trim() !== '') {
+			const cleaned = msg.trim();
+			return cleaned.length > 160 ? `${cleaned.slice(0, 159)}…` : cleaned;
+		}
+	} catch {
+		// Ignore malformed JSON; caller reports invalid response.
+	}
+	return '';
 }
 
 export class PairError extends Error {
@@ -84,10 +119,10 @@ export function normalizePairHost(raw: string): string | null {
  * Rejects with a PairError carrying the message the UI should show. The caller
  * decides how to present it; nothing here reads or stores the credential.
  */
-export function resolvePairCode(code: string, host: string): Promise<string> {
+export function resolvePairCode(code: string, host: string, isZh: boolean = true): Promise<string> {
 	const origin = normalizePairHost(host);
 	if (origin === null) {
-		return Promise.reject(new PairError('cannot reach computer'));
+		return Promise.reject(new PairError(localizedPairText('unreachable', isZh)));
 	}
 	return new Promise<string>((resolve, reject) => {
 		const socket = webSocket.createWebSocket();
@@ -102,33 +137,39 @@ export function resolvePairCode(code: string, host: string): Promise<string> {
 			fn();
 		};
 		const timer = setTimeout(() => {
-			finish(() => reject(new PairError('pair code timed out')));
+			finish(() => reject(new PairError(localizedPairText('timeout', isZh))));
 		}, TIMEOUT_MS);
 
 		socket.on('open', () => {
 			const params: PairParams = { code };
 			const request: PairRequest = { method: 'pair.resolve', params };
 			socket.send(JSON.stringify(request)).catch((e: BusinessError) => {
-				finish(() => reject(new PairError(`pair request failed: ${e.code}`)));
+				finish(() => reject(new PairError(localizedPairText('send_failed', isZh, `${e.code}`))));
 			});
 		});
 		// `message` is an AsyncCallback<string | ArrayBuffer>: the payload is the
 		// first argument, not an event object.
 		socket.on('message', (err: BusinessError, data: string | ArrayBuffer) => {
 			if (err) {
-				finish(() => reject(new PairError('invalid pair response')));
+				finish(() => reject(new PairError(localizedPairText('invalid_response', isZh))));
 				return;
 			}
 			const raw = typeof data === 'string' ? data : '';
 			let link = '';
+			let serverErrorMsg = '';
 			try {
 				const parsed = JSON.parse(raw) as PairReply;
 				const found = parsed.result;
 				if (found !== undefined && found.webLink !== undefined) {
 					link = found.webLink;
 				}
+				const errMsg = parsed.error?.message;
+				if (typeof errMsg === 'string' && errMsg.trim() !== '') {
+					const cleaned = errMsg.trim();
+					serverErrorMsg = cleaned.length > 160 ? `${cleaned.slice(0, 159)}…` : cleaned;
+				}
 			} catch {
-				finish(() => reject(new PairError('invalid pair response')));
+				finish(() => reject(new PairError(localizedPairText('invalid_response', isZh))));
 				return;
 			}
 			if (link !== '') {
@@ -136,17 +177,20 @@ export function resolvePairCode(code: string, host: string): Promise<string> {
 				// resolve; ArkTS does not narrow a captured mutable through it.
 				const accepted: string = link;
 				finish(() => resolve(accepted));
+			} else if (serverErrorMsg !== '') {
+				const preserved: string = serverErrorMsg;
+				finish(() => reject(new PairError(preserved)));
 			} else {
-				finish(() => reject(new PairError('invalid or expired pair code')));
+				finish(() => reject(new PairError(localizedPairText('invalid_code', isZh))));
 			}
 		});
 		socket.on('error', (e: BusinessError) => {
 			hilog.warn(DOMAIN, TAG, 'socket error: %{public}s', JSON.stringify(e));
-			finish(() => reject(new PairError('cannot reach computer')));
+			finish(() => reject(new PairError(localizedPairText('unreachable', isZh))));
 		});
 		socket.connect(`ws://${origin}`, (err: BusinessError) => {
 			if (err) {
-				finish(() => reject(new PairError('cannot reach computer')));
+				finish(() => reject(new PairError(localizedPairText('unreachable', isZh))));
 			}
 		});
 	});

@@ -70,9 +70,16 @@ interface RawBeaconPayload {
 	pairPort?: number;
 }
 
+interface DiscoveryProbePayload {
+	app: string;
+	v: number;
+	type: string;
+}
+
 export class LanDiscoveryScanner {
 	private udp: socket.UDPSocket | null = null;
 	private running = false;
+	private onFoundCb: ((host: NearbyLanHost) => void) | null = null;
 	private decoder = util.TextDecoder.create('utf-8');
 
 	isRunning(): boolean {
@@ -84,8 +91,38 @@ export class LanDiscoveryScanner {
 		await this.start(onFound);
 	}
 
+	private async sendDiscoveryProbe(): Promise<void> {
+		const current = this.udp;
+		if (!this.running || current === null) {
+			return;
+		}
+		const payload: DiscoveryProbePayload = {
+			app: 'musepi',
+			v: 1,
+			type: 'discover',
+		};
+		const target: socket.NetAddress = {
+			address: '255.255.255.255',
+			port: LAN_BEACON_PORT,
+			family: 1,
+		};
+		try {
+			await current.send({
+				data: JSON.stringify(payload),
+				address: target,
+			});
+		} catch (e) {
+			const err = e as BusinessError;
+			hilog.debug(DOMAIN, TAG, 'LAN discovery probe skipped: %{public}d %{public}s', err.code ?? -1, err.message ?? '');
+		}
+	}
+
 	async start(onFound: (host: NearbyLanHost) => void): Promise<void> {
+		// Always allow callers to rebind the active discovery callback (e.g.
+		// when switching from Connect tab to Pair sheet) and emit a fresh probe.
+		this.onFoundCb = onFound;
 		if (this.running) {
+			void this.sendDiscoveryProbe();
 			return;
 		}
 		this.running = true;
@@ -117,7 +154,9 @@ export class LanDiscoveryScanner {
 					pairPort: port,
 					lastSeenAt: Date.now(),
 				};
-				onFound(host);
+				if (this.onFoundCb !== null) {
+					this.onFoundCb(host);
+				}
 			} catch {
 				// Ignore non-MusePi LAN broadcast traffic on the same port.
 			}
@@ -130,6 +169,14 @@ export class LanDiscoveryScanner {
 				family: 1,
 			};
 			await udp.bind(bindAddr);
+			try {
+				await udp.setExtraOptions({ broadcast: true });
+			} catch (optErr) {
+				const err = optErr as BusinessError;
+				hilog.warn(DOMAIN, TAG, 'LAN discovery broadcast option unavailable: %{public}d %{public}s',
+					err.code ?? -1, err.message ?? '');
+			}
+			void this.sendDiscoveryProbe();
 		} catch (e) {
 			const err = e as BusinessError;
 			hilog.warn(DOMAIN, TAG, 'LAN discovery bind failed: %{public}d %{public}s', err.code ?? -1, err.message ?? '');
@@ -139,6 +186,7 @@ export class LanDiscoveryScanner {
 
 	async stop(): Promise<void> {
 		this.running = false;
+		this.onFoundCb = null;
 		const current = this.udp;
 		this.udp = null;
 		if (current !== null) {

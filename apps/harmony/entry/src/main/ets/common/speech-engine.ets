@@ -281,6 +281,8 @@ export class MuseSpeechEngine {
 	private lastError: string = '';
 	private requestCounter: number = 0;
 	private onUpdate: ((snap: SpeechEngineSnapshot) => void) | null = null;
+	private activeSpeakRequestId: string = '';
+	private onSpeakEnd: ((ok: boolean, error: string) => void) | null = null;
 
 	getSnapshot(): SpeechEngineSnapshot {
 		return {
@@ -321,17 +323,41 @@ export class MuseSpeechEngine {
 			onStart: (_requestId: string, _response: textToSpeech.StartResponse): void => {
 				this.emit('speaking');
 			},
-			onComplete: (_requestId: string, response: textToSpeech.CompleteResponse): void => {
+			onComplete: (requestId: string, response: textToSpeech.CompleteResponse): void => {
 				if (response.type === 1) {
 					this.emit('ready');
+					if (this.activeSpeakRequestId !== '' && requestId === this.activeSpeakRequestId) {
+						const cb = this.onSpeakEnd;
+						this.activeSpeakRequestId = '';
+						this.onSpeakEnd = null;
+						if (cb !== null) {
+							cb(true, '');
+						}
+					}
 				}
 			},
-			onStop: (_requestId: string, _response: textToSpeech.StopResponse): void => {
+			onStop: (requestId: string, _response: textToSpeech.StopResponse): void => {
 				this.emit('ready');
+				if (this.activeSpeakRequestId !== '' && requestId === this.activeSpeakRequestId) {
+					const cb = this.onSpeakEnd;
+					this.activeSpeakRequestId = '';
+					this.onSpeakEnd = null;
+					if (cb !== null) {
+						cb(true, '');
+					}
+				}
 			},
-			onError: (_requestId: string, errorCode: number, errorMessage: string): void => {
+			onError: (requestId: string, errorCode: number, errorMessage: string): void => {
 				hilog.warn(DOMAIN, TAG, 'TTS error %{public}d: %{public}s', errorCode, errorMessage);
 				this.emit('error', `${errorCode}: ${errorMessage}`);
+				if (this.activeSpeakRequestId !== '' && requestId === this.activeSpeakRequestId) {
+					const cb = this.onSpeakEnd;
+					this.activeSpeakRequestId = '';
+					this.onSpeakEnd = null;
+					if (cb !== null) {
+						cb(false, `${errorCode}: ${errorMessage}`);
+					}
+				}
 			},
 		};
 		engine.setListener(listener);
@@ -471,7 +497,69 @@ export class MuseSpeechEngine {
 		}
 	}
 
+	/** Synthesize and play arbitrary text (used by the WebView speech bridge). */
+	async speakText(
+		text: string,
+		voiceLocale: string,
+		appLocale: string,
+		customSpeed?: number,
+		customPitch?: number,
+		preferredPerson?: number,
+		onEnd?: (ok: boolean, error: string) => void,
+	): Promise<boolean> {
+		const trimmed = text.trim();
+		if (trimmed === '') {
+			return false;
+		}
+		const targetLang = resolveSpeechLanguage(voiceLocale, appLocale);
+		const ready = await this.ensureEngine(targetLang, preferredPerson);
+		if (!ready || this.engine === null) {
+			return false;
+		}
+		try {
+			if (this.engine.isBusy()) {
+				this.engine.stop();
+			}
+		} catch (_e) {
+			// ignore stop race
+		}
+		const speakLang = this.activeLanguage !== '' ? this.activeLanguage : targetLang;
+		const speed = customSpeed !== undefined ? clampSpeechSpeed(customSpeed) : 1.0;
+		const pitch = customPitch !== undefined ? clampSpeechPitch(customPitch) : 1.0;
+		const reqId = `musepi_tts_${Date.now()}_${++this.requestCounter}`;
+		this.activeSpeakRequestId = reqId;
+		this.onSpeakEnd = onEnd !== undefined ? onEnd : null;
+		const extraParams: Record<string, Object> = {
+			'speed': speed,
+			'volume': 1.2,
+			'pitch': pitch,
+			'languageContext': speakLang,
+			'audioType': 'pcm',
+			'playType': 1,
+			'soundChannel': 3,
+			'queueMode': 1,
+		};
+		const speakParams: textToSpeech.SpeakParams = {
+			requestId: reqId,
+			extraParams: extraParams,
+		};
+		try {
+			this.emit('speaking');
+			this.engine.speak(trimmed, speakParams);
+			return true;
+		} catch (e) {
+			const msg = (e as BusinessError).message ?? String(e);
+			hilog.warn(DOMAIN, TAG, 'TTS speakText failed: %{public}s', msg);
+			this.activeSpeakRequestId = '';
+			this.onSpeakEnd = null;
+			this.emit('error', msg);
+			return false;
+		}
+	}
+
 	stop(): void {
+		this.activeSpeakRequestId = '';
+		this.onSpeakEnd = null;
 		if (this.engine === null) {
 			return;
 		}
