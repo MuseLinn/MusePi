@@ -2582,6 +2582,26 @@ export const settings = {
 	"Backend for the tts tool: local on-device neural TTS (Kokoro-82M), Gemini 3.8 Flash TTS, or xAI Grok Voice":
 		"tts 工具的后端：本地端侧神经网络 TTS（Kokoro-82M）、Gemini 3.8 Flash TTS 或 xAI Grok Voice",
 	"Gemini 3.8 Flash TTS": "Gemini 3.8 Flash TTS",
+	"Gemini 3.8 Flash Lite TTS": "Gemini 3.8 Flash Lite TTS",
+	"Gemini TTS Model": "Gemini TTS 模型",
+	"Gemini 3.8 TTS model for speech generation and read-aloud (Free tier: 10 req/day)":
+		"用于语音生成与朗读的 Gemini 3.8 TTS 模型（免费额度：10 次/天）",
+	"Highest expressiveness, style directions & multi-speaker": "表现力最强，支持语气风格与多角色对话",
+	"Lower latency, lighter quota footprint": "更低延迟，配额开销更轻量",
+	"Gemini TTS Voice": "Gemini TTS 音色",
+	"Default preset voice for Gemini 3.8 Flash TTS": "Gemini 3.8 Flash TTS 的默认预设音色",
+	"Gemini Embedding 2 (Cloud)": "Gemini Embedding 2（云端）",
+	"Google gemini-embedding-2 (1536d MRL, 100+ languages; Free tier: 1,000 req/day via GEMINI_API_KEY)":
+		"Google gemini-embedding-2（1536 维 MRL，100+ 语言；支持 GEMINI_API_KEY 免费额度 1,000 次/天）",
+	"Gemini Embedding 001 (Cloud)": "Gemini Embedding 001（云端）",
+	"Google gemini-embedding-001 (1536d MRL; Free tier: 1,000 req/day via GEMINI_API_KEY)":
+		"Google gemini-embedding-001（1536 维 MRL；支持 GEMINI_API_KEY 免费额度 1,000 次/天）",
+	"Embedding model family (local ONNX or Gemini Cloud). Changing this rebuilds existing memory embeddings on next start.":
+		"向量模型系列（本地 ONNX 或 Gemini 云端）。改动后会在下次启动时重建已有的记忆向量。",
+	"Optional OpenAI-compatible or Gemini API base URL passed to Mnemopi":
+		"传递给 Mnemopi 的可选 OpenAI 兼容或 Gemini API 基础地址",
+	"Optional embedding API key passed to Mnemopi (Gemini variants inherit Providers / GEMINI_API_KEY automatically)":
+		"传递给 Mnemopi 的可选嵌入 API 密钥（Gemini 变体会自动继承提供商 / GEMINI_API_KEY）",
 	"Requires GEMINI_API_KEY (Free tier available); WAV output, style directions & multi-speaker":
 		"需要 GEMINI_API_KEY（支持免费额度）；输出 WAV，支持语气风格与多角色对话",
 	"Balance brevity and detail (default)": "平衡简洁与详细（默认）",

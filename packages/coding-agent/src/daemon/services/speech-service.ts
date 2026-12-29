@@ -20,6 +20,7 @@ import type {
 	TtsModelStatusResponse,
 	TtsRewriteResponse,
 } from "@musepi/pi-wire";
+import type { ModelRegistry } from "../../config/model-registry";
 import type { DaemonSessionHost } from "../session-host";
 import type { DaemonService } from "./types";
 
@@ -53,6 +54,7 @@ export class SpeechService implements DaemonService {
 	constructor(
 		private readonly host: Pick<DaemonSessionHost, "get"> & {
 			broadcast(payload: Record<string, unknown>): void;
+			ensureRegistry?: () => Promise<ModelRegistry | null | undefined>;
 		},
 	) {}
 
@@ -336,15 +338,64 @@ export class SpeechService implements DaemonService {
 	}
 
 	async ttsSynthesize(params: unknown): Promise<unknown> {
-		// TUI-parity speech synthesis: Kokoro-82M local model via the
-		// same tts-client worker the TUI uses.
+		// Speech synthesis: routes to Gemini 3.8 Flash TTS when `providers.tts`
+		// is "gemini" (and no explicit local `modelKey` is passed), otherwise
+		// uses Kokoro-82M / MeloTTS local models via the shared tts-client worker.
 		const p = (params ?? {}) as { text: string; modelKey?: string; voice?: string };
 		if (!p.text?.trim()) throw new Error("text required");
+		const { settings: appSettings } = await import("../../config/settings");
+		const ttsProvider = appSettings.get("providers.tts") as string | undefined;
+
+		if (ttsProvider === "gemini" && !p.modelKey) {
+			try {
+				const {
+					DEFAULT_GEMINI_TTS_MODEL,
+					DEFAULT_GEMINI_TTS_VOICE,
+					GEMINI_TTS_PRESET_VOICES,
+					synthesizeGeminiAudio,
+				} = await import("../../tools/gemini-tts");
+				const { decodeWav } = await import("../../tts/wav");
+				const registry = await this.host.ensureRegistry?.().catch(() => undefined);
+				const storage = registry?.authStorage;
+				const apiKey =
+					storage?.hasAuth("gemini") && registry
+						? registry.resolver("gemini")
+						: storage?.hasAuth("google") && registry
+							? registry.resolver("google")
+							: Bun.env.GEMINI_API_KEY?.trim() || Bun.env.GOOGLE_API_KEY?.trim() || undefined;
+				if (!apiKey) {
+					return {
+						audio: null,
+						sampleRate: 0,
+						error: "No Gemini API key configured (set GEMINI_API_KEY or configure Gemini in Providers)",
+					};
+				}
+				const model =
+					(appSettings.get("tts.geminiModel") as string | undefined)?.trim() || DEFAULT_GEMINI_TTS_MODEL;
+				const requestedVoice = p.voice?.trim();
+				const voice =
+					requestedVoice && (GEMINI_TTS_PRESET_VOICES as readonly string[]).includes(requestedVoice)
+						? requestedVoice
+						: (appSettings.get("tts.geminiVoice") as string | undefined)?.trim() || DEFAULT_GEMINI_TTS_VOICE;
+				const result = await synthesizeGeminiAudio({
+					apiKey,
+					params: { model, voice, text: p.text },
+					fetchImpl: fetch,
+				});
+				const decoded = decodeWav(result.bytes);
+				if (!decoded) {
+					return { audio: null, sampleRate: 0, error: "Invalid WAV audio returned by Gemini TTS" };
+				}
+				return { audio: Array.from(decoded.pcm), sampleRate: decoded.sampleRate };
+			} catch (err) {
+				return { audio: null, sampleRate: 0, error: err instanceof Error ? err.message : String(err) };
+			}
+		}
+
 		const { ttsClient } = await import("../../tts/tts-client");
 		const { resolveEnabledTtsModel } = await import("../../voice/engine-denylist");
 		// Default follows the user's config (`tts.localModel`, TUI
 		// parity) instead of the hardcoded model key.
-		const { settings: appSettings } = await import("../../config/settings");
 		const configured = appSettings.get("tts.localModel") as string | undefined;
 		// Engine components disabled from the plugin page fall back to
 		// the first enabled tier (resolveEnabledTtsModel) — same

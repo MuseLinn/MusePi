@@ -53,6 +53,68 @@ export function encodeWav(samples: Float32Array, sampleRate: number): Uint8Array
 	return new Uint8Array(buffer);
 }
 
+/**
+ * Decode a RIFF/WAVE PCM16 buffer into normalized mono Float32 PCM samples
+ * (`[-1, 1]`) and its sample rate. Scans subchunks cleanly so WAV files with
+ * extra metadata chunks (e.g. `LIST`, `JUNK`, `bext`) are accepted. Returns
+ * `null` for non-WAV, compressed, or non-16-bit payloads.
+ */
+export function decodeWav(bytes: Uint8Array): { pcm: Float32Array; sampleRate: number } | null {
+	if (bytes.byteLength < WAV_HEADER_BYTES) return null;
+	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+	const readTag = (offset: number): string =>
+		String.fromCharCode(bytes[offset]!, bytes[offset + 1]!, bytes[offset + 2]!, bytes[offset + 3]!);
+	if (readTag(0) !== "RIFF" || readTag(8) !== "WAVE") return null;
+
+	let audioFormat = 0;
+	let numChannels = 0;
+	let sampleRate = 0;
+	let bitsPerSample = 0;
+	let dataOffset = -1;
+	let dataSize = 0;
+
+	let offset = 12;
+	while (offset + 8 <= bytes.byteLength) {
+		const id = readTag(offset);
+		const size = view.getUint32(offset + 4, true);
+		const payloadStart = offset + 8;
+		if (id === "fmt " && size >= 16 && payloadStart + 16 <= bytes.byteLength) {
+			audioFormat = view.getUint16(payloadStart, true);
+			numChannels = view.getUint16(payloadStart + 2, true);
+			sampleRate = view.getUint32(payloadStart + 4, true);
+			bitsPerSample = view.getUint16(payloadStart + 14, true);
+		} else if (id === "data") {
+			dataOffset = payloadStart;
+			dataSize = Math.min(size, bytes.byteLength - payloadStart);
+			break;
+		}
+		offset = payloadStart + size + (size % 2);
+	}
+
+	if (
+		audioFormat !== PCM16_FORMAT ||
+		bitsPerSample !== BITS_PER_SAMPLE ||
+		numChannels < 1 ||
+		sampleRate <= 0 ||
+		dataOffset < 0
+	) {
+		return null;
+	}
+
+	const frameBytes = numChannels * 2;
+	const numFrames = Math.floor(dataSize / frameBytes);
+	const pcm = new Float32Array(numFrames);
+	for (let i = 0; i < numFrames; i += 1) {
+		const frameBase = dataOffset + i * frameBytes;
+		let sum = 0;
+		for (let ch = 0; ch < numChannels; ch += 1) {
+			sum += view.getInt16(frameBase + ch * 2, true) / 32_768;
+		}
+		pcm[i] = sum / numChannels;
+	}
+	return { pcm, sampleRate };
+}
+
 function writeAscii(view: DataView, offset: number, text: string): void {
 	for (let i = 0; i < text.length; i += 1) view.setUint8(offset + i, text.charCodeAt(i));
 }

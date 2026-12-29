@@ -189,6 +189,7 @@ import {
 	extractCustomMediaProvidersFromModelsConfig,
 	getExtensionMediaProviders,
 	IMAGE_PROVIDER_CHOICES,
+	IMAGE_PROVIDER_MODELS,
 	mergeCustomMediaProviders,
 	parseCustomMediaProviders,
 	VIDEO_PROVIDER_CHOICES,
@@ -1590,6 +1591,7 @@ export class DaemonServer {
 			new SpeechService({
 				get: sessionId => this.#host.get(sessionId),
 				broadcast: payload => this.#services.get<EventService>("events").broadcast(payload),
+				ensureRegistry: () => this.#host.ensureRegistry(),
 			}),
 		);
 		// Memory backend status/stats plus the workspace browser.
@@ -8755,7 +8757,10 @@ export class DaemonServer {
 				};
 				const hasBuiltinMediaAuth = (provider: string): boolean =>
 					provider === "gemini"
-						? storage.hasAuth("gemini") || storage.hasAuth("google") || Boolean(Bun.env.GOOGLE_API_KEY)
+						? storage.hasAuth("gemini") ||
+							storage.hasAuth("google") ||
+							Boolean(Bun.env.GEMINI_API_KEY) ||
+							Boolean(Bun.env.GOOGLE_API_KEY)
 						: storage.hasAuth(provider);
 				const builtin = [
 					...IMAGE_PROVIDER_CHOICES.map(choice => {
@@ -8770,7 +8775,11 @@ export class DaemonServer {
 							source: "builtin" as const,
 							authType: AUTH_TYPE[provider] ?? "apiKey",
 							configured,
-							models: defaultModel ? [defaultModel] : [],
+							models: IMAGE_PROVIDER_MODELS[provider]
+								? [...IMAGE_PROVIDER_MODELS[provider]!]
+								: defaultModel
+									? [defaultModel]
+									: [],
 						};
 					}),
 					...VIDEO_PROVIDER_CHOICES.map(choice => ({

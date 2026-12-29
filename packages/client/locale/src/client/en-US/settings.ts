@@ -3203,7 +3203,8 @@ export const settings = {
 	"settings.mediaProvider.openaiCodex": "Uses the connected Codex / ChatGPT subscription — no OpenAI API key needed.",
 	"settings.mediaProvider.antigravity": "Sign in with Google Antigravity — no API key needed.",
 	"settings.mediaProvider.xai": "Sign in with an xAI Grok account, or use XAI_API_KEY.",
-	"settings.mediaProvider.gemini": "A Gemini API key from Google AI Studio.",
+	"settings.mediaProvider.gemini":
+		"A Gemini API key from Google AI Studio (Nano Banana 3 image & Omni 1.2 Flash video).",
 	"settings.mediaProvider.openrouter": "An OpenRouter API key; its aggregated image models are available.",
 	"settings.mediaProvider.minimax": "A MiniMax API key, using the image-01 image models.",
 	"settings.mediaProvider.meta": "A Meta Model API key (LLM|… token) using Muse Image.",
@@ -3707,6 +3708,27 @@ export const settings = {
 	"Backend for the tts tool: local on-device neural TTS (Kokoro-82M), Gemini 3.8 Flash TTS, or xAI Grok Voice":
 		"Backend for the tts tool: local on-device neural TTS (Kokoro-82M), Gemini 3.8 Flash TTS, or xAI Grok Voice",
 	"Gemini 3.8 Flash TTS": "Gemini 3.8 Flash TTS",
+	"Gemini 3.8 Flash Lite TTS": "Gemini 3.8 Flash Lite TTS",
+	"Gemini TTS Model": "Gemini TTS Model",
+	"Gemini 3.8 TTS model for speech generation and read-aloud (Free tier: 10 req/day)":
+		"Gemini 3.8 TTS model for speech generation and read-aloud (Free tier: 10 req/day)",
+	"Highest expressiveness, style directions & multi-speaker":
+		"Highest expressiveness, style directions & multi-speaker",
+	"Lower latency, lighter quota footprint": "Lower latency, lighter quota footprint",
+	"Gemini TTS Voice": "Gemini TTS Voice",
+	"Default preset voice for Gemini 3.8 Flash TTS": "Default preset voice for Gemini 3.8 Flash TTS",
+	"Gemini Embedding 2 (Cloud)": "Gemini Embedding 2 (Cloud)",
+	"Google gemini-embedding-2 (1536d MRL, 100+ languages; Free tier: 1,000 req/day via GEMINI_API_KEY)":
+		"Google gemini-embedding-2 (1536d MRL, 100+ languages; Free tier: 1,000 req/day via GEMINI_API_KEY)",
+	"Gemini Embedding 001 (Cloud)": "Gemini Embedding 001 (Cloud)",
+	"Google gemini-embedding-001 (1536d MRL; Free tier: 1,000 req/day via GEMINI_API_KEY)":
+		"Google gemini-embedding-001 (1536d MRL; Free tier: 1,000 req/day via GEMINI_API_KEY)",
+	"Embedding model family (local ONNX or Gemini Cloud). Changing this rebuilds existing memory embeddings on next start.":
+		"Embedding model family (local ONNX or Gemini Cloud). Changing this rebuilds existing memory embeddings on next start.",
+	"Optional OpenAI-compatible or Gemini API base URL passed to Mnemopi":
+		"Optional OpenAI-compatible or Gemini API base URL passed to Mnemopi",
+	"Optional embedding API key passed to Mnemopi (Gemini variants inherit Providers / GEMINI_API_KEY automatically)":
+		"Optional embedding API key passed to Mnemopi (Gemini variants inherit Providers / GEMINI_API_KEY automatically)",
 	"Requires GEMINI_API_KEY (Free tier available); WAV output, style directions & multi-speaker":
 		"Requires GEMINI_API_KEY (Free tier available); WAV output, style directions & multi-speaker",
 	"Balance brevity and detail (default)": "Balance brevity and detail (default)",

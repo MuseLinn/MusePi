@@ -112,13 +112,28 @@ export function resolveLocalWavPath(outputPath: string): { wavPath: string; subs
 	return { wavPath: `${base}.wav`, substituted: true };
 }
 
-function readStringSetting(key: "providers.tts" | "tts.localModel" | "tts.localVoice"): string | undefined {
+function readStringSetting(
+	key: "providers.tts" | "tts.localModel" | "tts.localVoice" | "tts.geminiModel" | "tts.geminiVoice",
+): string | undefined {
 	try {
 		const value = settings.get(key);
 		return typeof value === "string" ? value : undefined;
 	} catch {
 		return undefined;
 	}
+}
+
+function readCtxOrGlobalSetting(
+	ctx: CustomToolContext,
+	key: "providers.tts" | "tts.geminiModel" | "tts.geminiVoice",
+): string | undefined {
+	try {
+		const value = ctx.settings?.get?.(key);
+		if (typeof value === "string" && value.trim()) return value.trim();
+	} catch {
+		// Fall through to global settings.
+	}
+	return readStringSetting(key)?.trim() || undefined;
 }
 
 async function synthesizeXai(
@@ -286,14 +301,17 @@ async function synthesizeGemini(
 	const timeoutSignal = AbortSignal.timeout(GEMINI_TTS_TIMEOUT_MS);
 	const combinedSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
 
+	const configuredModel = readCtxOrGlobalSetting(ctx, "tts.geminiModel");
+	const configuredVoice = readCtxOrGlobalSetting(ctx, "tts.geminiVoice");
+
 	let result: { bytes: Uint8Array; mimeType: string; model: string; voiceLabel: string; interactionId?: string };
 	try {
 		result = await synthesizeGeminiAudio({
 			apiKey,
 			params: {
-				model: params.model,
+				model: params.model?.trim() || configuredModel,
 				text: params.text,
-				voice: params.voice_id,
+				voice: params.voice_id?.trim() || configuredVoice,
 				style: params.style,
 				dialogue: params.dialogue,
 				speakers: params.speakers,

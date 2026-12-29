@@ -6698,6 +6698,52 @@ export const SETTINGS_SCHEMA = {
 			],
 		},
 	},
+	"tts.geminiModel": {
+		type: "enum",
+		values: ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"] as const,
+		default: "gemini-3.8-flash-tts",
+		ui: {
+			tab: "voice",
+			group: "Speech",
+			label: "Gemini TTS Model",
+			description: "Gemini 3.8 TTS model for speech generation and read-aloud (Free tier: 10 req/day)",
+			condition: { key: "providers.tts", equals: "gemini" },
+			options: [
+				{
+					value: "gemini-3.8-flash-tts",
+					label: "Gemini 3.8 Flash TTS",
+					description: "Highest expressiveness, style directions & multi-speaker",
+				},
+				{
+					value: "gemini-3.8-flash-lite-tts",
+					label: "Gemini 3.8 Flash Lite TTS",
+					description: "Lower latency, lighter quota footprint",
+				},
+			],
+		},
+	},
+	"tts.geminiVoice": {
+		type: "enum",
+		values: ["Kore", "Puck", "Charon", "Fenrir", "Aoede", "Leda", "Orus", "Zephyr"] as const,
+		default: "Kore",
+		ui: {
+			tab: "voice",
+			group: "Speech",
+			label: "Gemini TTS Voice",
+			description: "Default preset voice for Gemini 3.8 Flash TTS",
+			condition: { key: "providers.tts", equals: "gemini" },
+			options: [
+				{ value: "Kore", label: "Kore" },
+				{ value: "Puck", label: "Puck" },
+				{ value: "Charon", label: "Charon" },
+				{ value: "Fenrir", label: "Fenrir" },
+				{ value: "Aoede", label: "Aoede" },
+				{ value: "Leda", label: "Leda" },
+				{ value: "Orus", label: "Orus" },
+				{ value: "Zephyr", label: "Zephyr" },
+			],
+		},
+	},
 	"tts.localModel": {
 		type: "enum",
 		values: TTS_LOCAL_MODEL_VALUES,

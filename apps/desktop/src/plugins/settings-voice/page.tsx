@@ -147,7 +147,7 @@ export function SpeakAction({
 		setErr("");
 		void rpc
 			?.request<Record<string, unknown>>("settings.get", {
-				keys: ["tts.localVoice", "tts.rate", "tts.inputMode", "tts.enhanced"],
+				keys: ["providers.tts", "tts.geminiVoice", "tts.localVoice", "tts.rate", "tts.inputMode", "tts.enhanced"],
 			})
 			.then(
 				v =>
@@ -156,7 +156,12 @@ export function SpeakAction({
 							markdown,
 							rpc,
 							{
-								voice: typeof v["tts.localVoice"] === "string" ? (v["tts.localVoice"] as string) : undefined,
+								voice:
+									v["providers.tts"] === "gemini" && typeof v["tts.geminiVoice"] === "string"
+										? (v["tts.geminiVoice"] as string)
+										: typeof v["tts.localVoice"] === "string"
+											? (v["tts.localVoice"] as string)
+											: undefined,
 								rate: typeof v["tts.rate"] === "number" ? (v["tts.rate"] as number) : undefined,
 								mode:
 									typeof v["tts.inputMode"] === "string"
@@ -238,7 +243,7 @@ export function StreamPreviewAction({
 		let v: Record<string, unknown>;
 		try {
 			v = await rpc.request<Record<string, unknown>>("settings.get", {
-				keys: ["tts.localVoice", "tts.rate", "tts.inputMode", "tts.enhanced"],
+				keys: ["providers.tts", "tts.geminiVoice", "tts.localVoice", "tts.rate", "tts.inputMode", "tts.enhanced"],
 			});
 		} catch {
 			return;
@@ -246,7 +251,12 @@ export function StreamPreviewAction({
 		const speaker = createIncrementalSpeaker(
 			rpc,
 			{
-				voice: typeof v["tts.localVoice"] === "string" ? (v["tts.localVoice"] as string) : undefined,
+				voice:
+					v["providers.tts"] === "gemini" && typeof v["tts.geminiVoice"] === "string"
+						? (v["tts.geminiVoice"] as string)
+						: typeof v["tts.localVoice"] === "string"
+							? (v["tts.localVoice"] as string)
+							: undefined,
 				rate: typeof v["tts.rate"] === "number" ? (v["tts.rate"] as number) : undefined,
 				mode:
 					typeof v["tts.inputMode"] === "string"
@@ -363,6 +373,7 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 	const [previewModelKey, setPreviewModelKey] = useState("");
 	const [sttProvider, setSttProvider] = useState<"local" | "cloud">("local");
 	const [sttFallbackLocal, setSttFallbackLocal] = useState(true);
+	const [ttsProvider, setTtsProvider] = useState<string>("auto");
 	const stopRef = useRef<(() => void) | null>(null);
 	const [enrollmentOpen, setEnrollmentOpen] = useState(false);
 	const [hasVoiceProfile, setHasVoiceProfile] = useState(false);
@@ -410,7 +421,7 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 		if (!rpc) return;
 		void rpc
 			.request<Record<string, unknown> | null>("settings.get", {
-				keys: ["stt.wordReplacements", "stt.cleanupFillers", "stt.modelName"],
+				keys: ["stt.wordReplacements", "stt.cleanupFillers", "stt.modelName", "providers.tts"],
 			})
 			.then(values => {
 				pipelineRef.current = {
@@ -418,6 +429,9 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 					cleanup: values?.["stt.cleanupFillers"] !== false,
 				};
 				setPreviewModelKey(typeof values?.["stt.modelName"] === "string" ? values["stt.modelName"] : "");
+				if (typeof values?.["providers.tts"] === "string" && values["providers.tts"]) {
+					setTtsProvider(values["providers.tts"]);
+				}
 			})
 			.catch(() => {});
 	}, [rpc]);
@@ -610,6 +624,11 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 				]}
 				excludePrefixes={[...(sttOn ? [] : (["stt."] as const)), ...(ttsOn ? [] : (["tts.", "speech."] as const))]}
 				conditions={schemaConditions}
+				onChanged={(key, value) => {
+					if (key === "providers.tts" && typeof value === "string") {
+						setTtsProvider(value);
+					}
+				}}
 			/>
 			<GlobalDictationSettings rpc={rpc} />
 			{sttOn && <DictationPipelineSettings rpc={rpc} />}
@@ -661,7 +680,9 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 				<DisabledVoicePluginNote rpc={rpc} unitId="stt" copyKey="voice stt plugin disabled" />
 			)}
 			{ttsOn ? (
-				<TtsModelPickerCard rpc={rpc} hiddenTiers={ttsHiddenTiers} />
+				<Reveal open={ttsProvider === "auto" || ttsProvider === "local"}>
+					<TtsModelPickerCard rpc={rpc} hiddenTiers={ttsHiddenTiers} />
+				</Reveal>
 			) : (
 				<DisabledVoicePluginNote rpc={rpc} unitId="tts" copyKey="voice tts plugin disabled" />
 			)}

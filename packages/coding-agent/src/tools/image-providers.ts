@@ -99,6 +99,11 @@ export const DEFAULT_IMAGE_MODELS: Readonly<Record<string, string>> = {
 	meta: "muse-image-1.0",
 };
 
+/** Curated image model choices surfaced by `media.providers` for providers with multiple current options. */
+export const IMAGE_PROVIDER_MODELS: Readonly<Record<string, readonly string[]>> = {
+	gemini: ["gemini-nano-banana-3", "gemini-nano-banana-2.1"],
+};
+
 /** Resolve image model id: explicit tool arg > user `providers.imageModels[provider]` > built-in default. */
 export function resolveImageModel(
 	provider: ImageProvider,

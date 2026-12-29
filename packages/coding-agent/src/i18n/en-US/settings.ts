@@ -906,7 +906,28 @@ export const settings: TranslationMap = {
 	"settings.localDeviceSpeech.desc":
 		"Local on-device speech model. Parakeet TDT v3 (sherpa-onnx) is the SoTA default; Whisper base/small/large-v3-turbo tiers (transformers.js) trade size for multilingual coverage. Downloaded on first use.",
 	"settings.localEmbeddingModel.desc":
-		"Local embedding model family. en = stronger English model; multilingual = cross-language model. Changing this rebuilds existing memory embeddings on next start.",
+		"Embedding model family (local ONNX or Gemini Cloud). Changing this rebuilds existing memory embeddings on next start.",
+	"Embedding model family (local ONNX or Gemini Cloud). Changing this rebuilds existing memory embeddings on next start.":
+		"Embedding model family (local ONNX or Gemini Cloud). Changing this rebuilds existing memory embeddings on next start.",
+	"Gemini Embedding 2 (Cloud)": "Gemini Embedding 2 (Cloud)",
+	"Google gemini-embedding-2 (1536d MRL, 100+ languages; Free tier: 1,000 req/day via GEMINI_API_KEY)":
+		"Google gemini-embedding-2 (1536d MRL, 100+ languages; Free tier: 1,000 req/day via GEMINI_API_KEY)",
+	"Gemini Embedding 001 (Cloud)": "Gemini Embedding 001 (Cloud)",
+	"Google gemini-embedding-001 (1536d MRL; Free tier: 1,000 req/day via GEMINI_API_KEY)":
+		"Google gemini-embedding-001 (1536d MRL; Free tier: 1,000 req/day via GEMINI_API_KEY)",
+	"Optional OpenAI-compatible or Gemini API base URL passed to Mnemopi":
+		"Optional OpenAI-compatible or Gemini API base URL passed to Mnemopi",
+	"Optional embedding API key passed to Mnemopi (Gemini variants inherit Providers / GEMINI_API_KEY automatically)":
+		"Optional embedding API key passed to Mnemopi (Gemini variants inherit Providers / GEMINI_API_KEY automatically)",
+	"Gemini TTS Model": "Gemini TTS Model",
+	"Gemini 3.8 TTS model for speech generation and read-aloud (Free tier: 10 req/day)":
+		"Gemini 3.8 TTS model for speech generation and read-aloud (Free tier: 10 req/day)",
+	"Highest expressiveness, style directions & multi-speaker":
+		"Highest expressiveness, style directions & multi-speaker",
+	"Gemini 3.8 Flash Lite TTS": "Gemini 3.8 Flash Lite TTS",
+	"Lower latency, lighter quota footprint": "Lower latency, lighter quota footprint",
+	"Gemini TTS Voice": "Gemini TTS Voice",
+	"Default preset voice for Gemini 3.8 Flash TTS": "Default preset voice for Gemini 3.8 Flash TTS",
 	"settings.localRolloutSummarisationPipeline": "Local rollout summarisation pipeline (memory_summary.md)",
 	"settings.localSqliteRecallRetain": "Local SQLite recall/retain backend with optional embeddings",
 	"settings.localTts": "Local TTS",
@@ -1239,10 +1260,11 @@ export const settings: TranslationMap = {
 	"settings.openaiCodex": "OpenAI Codex",
 	"settings.openaiResponsesCodex.info": "OpenAI Responses and Codex response verbosity (low, medium, or high)",
 	"settings.optional": "Optional",
-	"settings.optionalEmbeddingApiKey": "Optional embedding API key passed to Mnemopi",
+	"settings.optionalEmbeddingApiKey":
+		"Optional embedding API key passed to Mnemopi (Gemini variants inherit Providers / GEMINI_API_KEY automatically)",
 	"settings.optionalLlmApiKey": "Optional LLM API key for Mnemopi remote mode",
 	"settings.optionalLlmModelName": "Optional LLM model name for Mnemopi remote mode",
-	"settings.optionalOpenaiCompatibleEmbedding": "Optional OpenAI-compatible embedding endpoint passed to Mnemopi",
+	"settings.optionalOpenaiCompatibleEmbedding": "Optional OpenAI-compatible or Gemini API base URL passed to Mnemopi",
 	"settings.optionalOpenaiCompatibleLlm": "Optional OpenAI-compatible LLM endpoint for Mnemopi remote mode",
 	"settings.optionalPathExact.info":
 		"Optional path to an exact Python executable. When set, automatic Python runtime discovery is skipped.",

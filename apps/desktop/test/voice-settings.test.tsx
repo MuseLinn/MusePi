@@ -264,7 +264,14 @@ describe("语音测试共用模拟会话视图", () => {
 			await new Promise(resolve => setTimeout(resolve, 0));
 		});
 		const get = fake.calls("settings.get")[0] as { keys: string[] };
-		expect(get.keys).toEqual(["tts.localVoice", "tts.rate", "tts.inputMode", "tts.enhanced"]);
+		expect(get.keys).toEqual([
+			"providers.tts",
+			"tts.geminiVoice",
+			"tts.localVoice",
+			"tts.rate",
+			"tts.inputMode",
+			"tts.enhanced",
+		]);
 		const synth = fake.calls("tts.synthesize")[0] as { text: string };
 		expect(typeof synth.text).toBe("string");
 		expect(synth.text.length).toBeGreaterThan(0);
