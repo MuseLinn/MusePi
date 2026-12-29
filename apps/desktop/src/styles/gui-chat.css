@@ -13211,7 +13211,7 @@ html.gui-vt-agent-island .gui-agent-info-head > .gui-agent-avatar.gui-bot-settin
 	--gui-si-footprint: calc(288px + var(--gui-card-gutter) * 2);
 }
 :root[data-chat-width="centered"] .gui-scenes[data-session-info-dock="open"] .gui-transcript {
-	padding-right: clamp(0px, calc(var(--gui-si-footprint) * 2 + 820px - 100%), var(--gui-si-footprint));
+	padding-right: calc(1.25rem + clamp(0px, calc(var(--gui-si-footprint) * 2 + 820px - 100%), var(--gui-si-footprint)));
 }
 :root[data-chat-width="centered"]
 	.gui-scenes[data-session-info-dock="open"]
@@ -13219,7 +13219,7 @@ html.gui-vt-agent-island .gui-agent-info-head > .gui-agent-avatar.gui-bot-settin
 	padding-right: calc(1.25rem + clamp(0px, calc(var(--gui-si-footprint) * 2 + 820px - 100%), var(--gui-si-footprint)));
 }
 :root[data-chat-width="full"] .gui-scenes[data-session-info-dock="open"] .gui-transcript {
-	padding-right: var(--gui-si-footprint);
+	padding-right: calc(1.25rem + var(--gui-si-footprint));
 }
 :root[data-chat-width="full"]
 	.gui-scenes[data-session-info-dock="open"]
