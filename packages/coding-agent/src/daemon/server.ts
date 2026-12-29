@@ -157,7 +157,6 @@ import planModeCompactInstructionsPrompt from "../prompts/system/plan-mode-compa
 };
 import { createRemoteApprovalProvider } from "../remote-access/approval-provider";
 import { agentRoleOf, sessionRowTitle } from "../session/agent-role";
-import type { PrewalkSnapshot } from "../session/agent-session-types";
 import { BlobStore, isBlobRef, resolveImageData } from "../session/blob-store";
 import type { CompactMode } from "../session/compact-modes";
 import { collectPendingToolCalls } from "../session/exit-diagnostics";
@@ -258,8 +257,6 @@ export async function sessionPromptInputs(
  *  macOS Screen Recording / Accessibility / Input permissions without
  *  spinning a new worker thread per call. The first call initializes the
  *  backend (worker thread stays resident for the daemon lifetime). */
-const EMPTY_PREWALK_SNAPSHOT: PrewalkSnapshot = { enabled: false, target: null, thinkingLevel: null };
-
 let desktopCapabilitiesSession: DesktopSession | undefined;
 async function getDesktopCapabilities() {
 	if (!desktopCapabilitiesSession) {
