@@ -1886,13 +1886,22 @@ export function ChatView({
 			dock.style.setProperty("--gui-dock-resize-seam-x", `${dockRect.left - origin.x}px`);
 			dock.style.setProperty("--gui-dock-resize-w", `${dockRect.width}px`);
 		};
+		let rafId = 0;
+		const schedule = (): void => {
+			if (rafId) return;
+			rafId = requestAnimationFrame(() => {
+				rafId = 0;
+				write();
+			});
+		};
 		write();
-		const observer = new ResizeObserver(write);
+		const observer = new ResizeObserver(schedule);
 		observer.observe(dock);
-		window.addEventListener("resize", write);
+		window.addEventListener("resize", schedule, { passive: true });
 		return () => {
+			if (rafId) cancelAnimationFrame(rafId);
 			observer.disconnect();
-			window.removeEventListener("resize", write);
+			window.removeEventListener("resize", schedule);
 		};
 	}, [terminalOpen, terminalPlacement, dockHeight]);
 	// The dock shell below stays mounted so open/close animates; the
@@ -5166,19 +5175,13 @@ export function ChatView({
 		const card = store ? chatColumnRef.current : welcomeCardRef.current;
 		const scenes = scenesRef.current;
 		if (!card || !scenes || typeof ResizeObserver === "undefined") return;
-		let rafId = 0;
-		const schedule = () => {
-			if (rafId) return;
-			rafId = requestAnimationFrame(() => {
-				rafId = 0;
-				measureComposerHost();
-			});
-		};
-		const observer = new ResizeObserver(schedule);
+		// `composerHost` is `position: absolute`, so syncing it directly inside
+		// ResizeObserver cannot resize `card`/`scenes` and eliminates the 1-frame
+		// rubber-band lag behind the chat column during live window/panel resizes.
+		const observer = new ResizeObserver(measureComposerHost);
 		observer.observe(card);
 		observer.observe(scenes);
 		return () => {
-			if (rafId) cancelAnimationFrame(rafId);
 			observer.disconnect();
 		};
 	}, [measureComposerHost, store, showWelcome, showChat]);

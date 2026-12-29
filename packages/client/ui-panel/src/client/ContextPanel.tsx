@@ -1004,6 +1004,8 @@ export function ContextPanel({
 	// `preferredWidth` clamped to the live layout cap (`widthCap`), so transient
 	// view switches or narrow windows never permanently shrink the panel.
 	const [preferredWidth, setPreferredWidth] = useState(() => panelWidth());
+	const preferredWidthRef = useRef(preferredWidth);
+	preferredWidthRef.current = preferredWidth;
 	const [widthCap, setWidthCap] = useState<number>(MAX_PANEL_WIDTH);
 	const width = Math.min(preferredWidth, widthCap);
 	// Maximize (openchamber fullscreen-surface / proma quick-window parity):
@@ -1371,13 +1373,30 @@ export function ContextPanel({
 			const cap = measureCap();
 			if (cap === null) return;
 			maxWidthRef.current = cap;
-			setWidthCap(prev => (prev === cap ? prev : cap));
+			// Only re-render when the effective clamped width actually changes;
+			// while preferredWidth fits comfortably inside cap, shrinking the
+			// window must not re-render the entire right panel subtree at 60Hz.
+			setWidthCap(prev => {
+				const pref = preferredWidthRef.current;
+				return Math.min(pref, prev) === Math.min(pref, cap) && prev >= pref && cap >= pref
+					? prev
+					: prev === cap
+						? prev
+						: cap;
+			});
 			const tooNarrow = !panelFits(cap);
 			setRoomTooNarrow(prev => (prev === tooNarrow ? prev : tooNarrow));
 		};
 		const schedule = (): void => {
-			// Skip redundant React state churn for a closed right panel during active drags.
-			if (!open && typeof document !== "undefined" && document.body?.classList.contains("gui-resizing")) return;
+			// Skip redundant React state churn for a closed right panel during active drags or OS resizes.
+			if (
+				!open &&
+				typeof document !== "undefined" &&
+				(document.body?.classList.contains("gui-resizing") ||
+					document.body?.classList.contains("gui-window-resizing"))
+			) {
+				return;
+			}
 			if (rafId) return;
 			rafId = requestAnimationFrame(measure);
 		};

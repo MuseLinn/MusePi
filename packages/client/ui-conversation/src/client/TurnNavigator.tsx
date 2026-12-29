@@ -521,14 +521,14 @@ export function TurnNavigator({
 			});
 		};
 		root.addEventListener("scroll", onScroll, { passive: true });
-		window.addEventListener("resize", computeActive);
+		window.addEventListener("resize", onScroll, { passive: true });
 		const mutation = new MutationObserver(onScroll);
 		mutation.observe(root, { subtree: true, childList: true });
 		const resize = new ResizeObserver(onScroll);
 		resize.observe(root);
 		return () => {
 			root.removeEventListener("scroll", onScroll);
-			window.removeEventListener("resize", computeActive);
+			window.removeEventListener("resize", onScroll);
 			mutation.disconnect();
 			resize.disconnect();
 			if (raf !== 0) cancelAnimationFrame(raf);

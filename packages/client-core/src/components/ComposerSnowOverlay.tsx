@@ -878,8 +878,10 @@ export function ComposerSnowCap({ season = "winter" }: { season?: SeasonId } = {
 				}
 				return false;
 			}
-			const parsedRadius = Number.parseFloat(getComputedStyle(shell).borderTopLeftRadius);
-			radius = Number.isFinite(parsedRadius) && parsedRadius > 0 ? parsedRadius : DEFAULT_SHELL_RADIUS;
+			if (width === 0) {
+				const parsedRadius = Number.parseFloat(getComputedStyle(shell).borderTopLeftRadius);
+				radius = Number.isFinite(parsedRadius) && parsedRadius > 0 ? parsedRadius : DEFAULT_SHELL_RADIUS;
+			}
 			dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, MAX_DPR));
 
 			if (nextWidth !== width) {
@@ -1713,7 +1715,6 @@ export function ComposerFrostCorners({
 		}
 
 		let resizeRafId = 0;
-		let resizeTrailing = false;
 		const ro =
 			typeof ResizeObserver !== "undefined"
 				? new ResizeObserver(() => {
@@ -1721,17 +1722,10 @@ export function ComposerFrostCorners({
 							paint(currentRef.current);
 							return;
 						}
-						if (resizeRafId) {
-							resizeTrailing = true;
-							return;
-						}
-						paint(currentRef.current);
+						if (resizeRafId) return;
 						resizeRafId = requestAnimationFrame(() => {
 							resizeRafId = 0;
-							if (resizeTrailing) {
-								resizeTrailing = false;
-								paint(currentRef.current);
-							}
+							paint(currentRef.current);
 						});
 					})
 				: null;

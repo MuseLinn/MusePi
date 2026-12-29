@@ -140,17 +140,21 @@ export function attachScrollShadow(
 			applyScrollEdgeState(el, effectiveScrollOptions(subs));
 			for (const current of subs) current.onMeasure?.(el);
 		};
+		let raf = 0;
+		const schedule = (): void => {
+			if (raf) return;
+			raf = requestAnimationFrame(() => {
+				raf = 0;
+				measure();
+			});
+		};
 		el.addEventListener("scroll", measure, { passive: true });
-		const ro = new ResizeObserver(measure);
+		const ro = new ResizeObserver(schedule);
 		ro.observe(el);
 		// 内容增长(流式 / 列表更新)不改 scrollTop 也触不到 ResizeObserver
 		// (容器尺寸没变)——子树变更 RAF 节流补测。只看 childList,不观察
 		// attribute:我们自己写 data 属性,观察 attribute 会自激循环。
-		let raf = 0;
-		const mo = new MutationObserver(() => {
-			cancelAnimationFrame(raf);
-			raf = requestAnimationFrame(measure);
-		});
+		const mo = new MutationObserver(schedule);
 		mo.observe(el, { childList: true, subtree: true });
 		const onVis = (): void => {
 			if (document.visibilityState === "visible") measure();
