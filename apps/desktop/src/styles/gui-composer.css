@@ -2741,7 +2741,7 @@
 }
 
 /* conversation.composer.dock 座位槽的挂载点：恒定 24px 高度消除统计胶囊
- * 加载/更新/清空时的任何垂直跳动。 */
+ * 加载/更新/清空时的任何垂直跳动；overflow: visible 允许胶囊 hover 阴影完整呈现。 */
 .gui-composer-below-dock {
 	display: flex;
 	align-items: center;
@@ -2753,7 +2753,7 @@
 	margin: 6px 10px 0;
 	min-width: 0;
 	max-width: 100%;
-	overflow: hidden;
+	overflow: visible;
 }
 .gui-composer-below-dock > * {
 	min-width: 0;

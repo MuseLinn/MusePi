@@ -647,7 +647,7 @@ function startMorphSpring(onFrame: (progress: number) => void, onComplete: () =>
 function Popover(props: {
 	open: boolean;
 	onClose(): void;
-	onMountedChange?(mounted: boolean): void;
+	onExited(): void;
 	anchorRef: { current: ElemLike | null };
 	pillLabel: ReactNode;
 	title: string;
@@ -655,36 +655,28 @@ function Popover(props: {
 	icon: ReactNode;
 	children: ReactNode;
 }): ReactNode {
-	const { open, onClose, onMountedChange, anchorRef, pillLabel, title, titleValue, icon, children } = props;
-	const [mounted, setMounted] = React.useState(open);
+	const { open, onClose, onExited, anchorRef, pillLabel, title, titleValue, icon, children } = props;
 	const [morphState, setMorphState] = React.useState<"opening" | "open" | "closing">(open ? "opening" : "closing");
 	const popRef = React.useRef<ElemLike | null>(null);
 	const bodyRef = React.useRef<ElemLike | null>(null);
 	const echoRef = React.useRef<ElemLike | null>(null);
 	const currentBoxRef = React.useRef<MorphBox | null>(null);
-
-	React.useLayoutEffect(() => {
-		if (open) {
-			setMounted(true);
-			setMorphState("opening");
-		}
-	}, [open]);
-
-	React.useLayoutEffect(() => {
-		onMountedChange?.(mounted);
-	}, [mounted, onMountedChange]);
+	const onCloseRef = React.useRef<(() => void) | null>(null);
+	const onExitedRef = React.useRef<(() => void) | null>(null);
+	onCloseRef.current = onClose;
+	onExitedRef.current = onExited;
 
 	React.useLayoutEffect(() => {
 		if (!open) return;
 		const onKey = (ev?: unknown): void => {
 			const key = (ev as { key?: string } | undefined)?.key;
-			if (key === "Escape") onClose();
+			if (key === "Escape") onCloseRef.current?.();
 		};
 		const onPointer = (ev?: unknown): void => {
 			const target = (ev as { target?: unknown } | undefined)?.target;
 			const insideAnchor = anchorRef.current?.contains?.(target) === true;
 			const insidePop = popRef.current?.contains?.(target) === true;
-			if (!insideAnchor && !insidePop) onClose();
+			if (!insideAnchor && !insidePop) onCloseRef.current?.();
 		};
 		document.addEventListener("keydown", onKey);
 		document.addEventListener("pointerdown", onPointer);
@@ -692,10 +684,9 @@ function Popover(props: {
 			document.removeEventListener("keydown", onKey);
 			document.removeEventListener("pointerdown", onPointer);
 		};
-	}, [open, onClose, anchorRef]);
+	}, [open, anchorRef]);
 
 	React.useLayoutEffect(() => {
-		if (!mounted) return;
 		const popEl = popRef.current;
 		const bodyEl = bodyRef.current;
 		const echoEl = echoRef.current;
@@ -762,24 +753,24 @@ function Popover(props: {
 		paintClose(0);
 		return startMorphSpring(paintClose, () => {
 			currentBoxRef.current = null;
-			setMounted(false);
+			onExitedRef.current?.();
 		});
-	}, [open, mounted, anchorRef]);
+	}, [open, anchorRef]);
 
-	if (!mounted) return null;
-	const isClosing = !open || morphState === "closing";
-	const popClassName = isClosing
-		? "mpstats-pop mpstats-pop--closing"
-		: morphState === "opening"
-			? "mpstats-pop mpstats-pop--morphing"
-			: "mpstats-pop";
+	const effectiveMorphState = !open ? "closing" : morphState === "closing" ? "opening" : morphState;
+	const popClassName =
+		effectiveMorphState === "closing"
+			? "mpstats-pop mpstats-pop--closing"
+			: effectiveMorphState === "opening"
+				? "mpstats-pop mpstats-pop--morphing"
+				: "mpstats-pop";
 	return React.createPortal(
 		React.createElement(
 			"div",
 			{
 				ref: popRef,
 				className: popClassName,
-				"data-morph-state": isClosing ? "closing" : morphState,
+				"data-morph-state": effectiveMorphState,
 				role: "dialog",
 				"aria-label": title,
 			},
@@ -820,18 +811,23 @@ function PopRow({ label, value }: { label: string; value: string }): ReactNode {
 
 // ── 胶囊 ────────────────────────────────────────────────────────────────
 
+interface PopoverConfig {
+	title: string;
+	titleValue?: string;
+	rows: readonly ReactNode[];
+}
+
 interface PillShellProps {
 	stat: StatId;
 	icon: ReactNode;
 	label: ReactNode;
 	ariaLabel: string;
 	open: boolean;
-	ghost?: boolean;
 	onToggle(): void;
 	/** false → 纯读数（span），true → 可点击（button + 弹窗）。 */
 	clickable: boolean;
 	anchorRef: { current: ElemLike | null };
-	dialog?: ReactNode;
+	popover?: PopoverConfig | null;
 }
 
 /** One-shot morph class: applies `mpstats-pill--morph-in` strictly once when
@@ -850,10 +846,29 @@ function useOneShotPillMorph(stat: StatId): { morphing: boolean; clearMorph: () 
 	return { morphing, clearMorph };
 }
 
-/** 一枚胶囊：可点击时是 button + 弹窗，否则只是静态读数。 */
+/** 一枚胶囊：可点击时是 button + 弹窗，否则只是静态读数。
+ *  由本组件统一拥有 `portalMounted`，保证弹窗门户卸载与原位胶囊 ghost 清除
+ *  落在同一次 React 提交内，消除收起着陆时的空帧闪烁。 */
 function PillShell(props: PillShellProps): ReactNode {
-	const { stat, icon, label, ariaLabel, open, ghost, onToggle, clickable, anchorRef, dialog } = props;
+	const { stat, icon, label, ariaLabel, open, onToggle, clickable, anchorRef, popover } = props;
 	const { morphing, clearMorph } = useOneShotPillMorph(stat);
+	const canPopover = clickable && popover != null;
+	const [portalMounted, setPortalMounted] = React.useState(canPopover && open);
+
+	if (canPopover && open && !portalMounted) {
+		setPortalMounted(true);
+	} else if (portalMounted && (!canPopover || (!open && isMotionReduced()))) {
+		setPortalMounted(false);
+	}
+
+	const openRef = React.useRef<boolean>(open);
+	openRef.current = open;
+	const handlePortalExited = (): void => {
+		if (!openRef.current) setPortalMounted(false);
+	};
+
+	const isPortalMounted = canPopover && (open || (portalMounted && !isMotionReduced()));
+	const ghost = isPortalMounted;
 	const morphCls = morphing ? " mpstats-pill--morph-in" : "";
 	const ghostCls = ghost ? " mpstats-pill--ghost" : "";
 	const inner = [icon, React.createElement("span", { className: "mpstats-pill-label", key: "l" }, label)];
@@ -888,7 +903,22 @@ function PillShell(props: PillShellProps): ReactNode {
 			},
 			...inner,
 		),
-		dialog ?? null,
+		isPortalMounted && popover
+			? React.createElement(
+					Popover,
+					{
+						open,
+						onClose: onToggle,
+						onExited: handlePortalExited,
+						anchorRef,
+						pillLabel: label,
+						title: popover.title,
+						titleValue: popover.titleValue,
+						icon,
+					},
+					...popover.rows,
+				)
+			: null,
 	);
 }
 
@@ -901,7 +931,6 @@ export function ActivityPill(props: {
 	anchorRef: { current: ElemLike | null };
 }): ReactNode {
 	const { stats, compact, open, onToggle, anchorRef } = props;
-	const [popMounted, setPopMounted] = React.useState(open);
 	const speed = formatSpeed(stats);
 	const icon = React.createElement(GaugeIcon);
 	if (compact) {
@@ -947,25 +976,10 @@ export function ActivityPill(props: {
 		label,
 		ariaLabel: speed === null ? counts : `${counts} · ${speed}`,
 		open,
-		ghost: clickable && (open || popMounted),
 		onToggle,
 		clickable,
 		anchorRef,
-		dialog: clickable
-			? React.createElement(
-					Popover,
-					{
-						open,
-						onClose: onToggle,
-						onMountedChange: setPopMounted,
-						anchorRef,
-						pillLabel: label,
-						title: counts,
-						icon,
-					},
-					...rows,
-				)
-			: null,
+		popover: clickable ? { title: counts, rows } : null,
 	});
 }
 
@@ -978,7 +992,6 @@ export function UsagePill(props: {
 	anchorRef: { current: ElemLike | null };
 }): ReactNode {
 	const { usage, compact, open, onToggle, anchorRef } = props;
-	const [popMounted, setPopMounted] = React.useState(open);
 	const icon = React.createElement(DatabaseIcon);
 	const hit = usage.cacheHitRate;
 	const hitText = hit !== null ? `缓存命中 ${formatHitRate(hit)}%` : null;
@@ -1027,23 +1040,13 @@ export function UsagePill(props: {
 		label,
 		ariaLabel: hitText === null ? totalText : `${totalText} · ${hitText}`,
 		open,
-		ghost: open || popMounted,
 		onToggle,
 		clickable: true,
 		anchorRef,
-		dialog: React.createElement(
-			Popover,
-			{
-				open,
-				onClose: onToggle,
-				onMountedChange: setPopMounted,
-				anchorRef,
-				pillLabel: label,
-				title: totalText,
-				titleValue: String(total),
-				icon,
-			},
-			...rows,
-		),
+		popover: {
+			title: totalText,
+			titleValue: String(total),
+			rows,
+		},
 	});
 }

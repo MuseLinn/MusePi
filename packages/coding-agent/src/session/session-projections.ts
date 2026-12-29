@@ -11,14 +11,17 @@
  * The split is the contract: the daemon owns computation, clients own only
  * per-key caching and rendering, so a client never folds events itself.
  */
-import type {
-	AgentEvent,
-	ContextUsageProjection,
-	SessionEntry,
-	SessionModeProjection,
-	SessionProjectionChange,
-	SessionProjectionSnapshot,
-	WireUsage,
+import {
+	type AgentEvent,
+	type ContextUsageProjection,
+	deriveWindowStats,
+	type SessionEntry,
+	type SessionModeProjection,
+	type SessionProjectionChange,
+	type SessionProjectionSnapshot,
+	type WindowStats,
+	type WireMessage,
+	type WireUsage,
 } from "@musepi/pi-wire";
 import { goalFromModeData } from "../goals/state";
 import { cacheHitRate } from "../modes/utils/cache-hit";
@@ -93,14 +96,12 @@ interface SessionEntryState {
 
 const SAMPLE_ON = new Set(["turn_end", "agent_end", "auto_compaction_end", "session_leaf_moved", "model_changed"]);
 
-function assistantOf(event: ProjectionEvent): { message: Extract<SessionEventMessage, { role: "assistant" }> } | null {
+function messageOf(event: ProjectionEvent): WireMessage | null {
 	if (event.type !== "message_end" && event.type !== "message_start" && event.type !== "message_update") return null;
 	const message = (event as { message?: unknown }).message;
-	if (!message || typeof message !== "object" || (message as { role?: unknown }).role !== "assistant") return null;
-	return { message: message as Extract<SessionEventMessage, { role: "assistant" }> };
+	if (!message || typeof message !== "object" || typeof (message as { role?: unknown }).role !== "string") return null;
+	return message as WireMessage;
 }
-
-type SessionEventMessage = import("@musepi/pi-wire").WireMessage;
 
 interface UsageTotals {
 	input: number;
@@ -116,9 +117,18 @@ interface ContextUsageState {
 	tokens: number;
 	contextWindow: number;
 	totals: UsageTotals;
+	windowStats: WindowStats;
+	/** In-window `toolCallId -> host assistant timestamp` map so live `toolResult`
+	 *  settlements pair with their calling step without rescanning the transcript. */
+	toolCallTimes: ReadonlyMap<string, number>;
+	/** Tool-call ids whose `toolResult` was already counted, preventing double-count
+	 *  on re-emitted `message_end` events. */
+	countedToolResults: ReadonlySet<string>;
 	/** Last counted assistant message: a re-emit of the same timestamp replaces
 	 *  its contribution instead of double-counting a retried attempt. */
-	last: { timestamp: number; usage: WireUsage } | null;
+	last: { timestamp: number; usage: WireUsage; windowDelta: WindowStats } | null;
+	/** Last counted non-synthetic user message timestamp to avoid double-counting re-emits. */
+	lastUserTimestamp: number | null;
 }
 
 const ZERO_TOTALS: UsageTotals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: 0 };
@@ -165,9 +175,63 @@ function sameTotals(a: UsageTotals, b: UsageTotals): boolean {
 	);
 }
 
+function windowStatsWith(base: WindowStats, delta: WindowStats): WindowStats {
+	return {
+		turns: base.turns + delta.turns,
+		steps: base.steps + delta.steps,
+		llmMs: base.llmMs + delta.llmMs,
+		toolMs: base.toolMs + delta.toolMs,
+		ttftMs: base.ttftMs + delta.ttftMs,
+		ttftSteps: base.ttftSteps + delta.ttftSteps,
+		decodeMs: base.decodeMs + delta.decodeMs,
+		decodeTokens: base.decodeTokens + delta.decodeTokens,
+	};
+}
+
+function windowStatsWithout(base: WindowStats, delta: WindowStats): WindowStats {
+	return {
+		turns: base.turns - delta.turns,
+		steps: base.steps - delta.steps,
+		llmMs: base.llmMs - delta.llmMs,
+		toolMs: base.toolMs - delta.toolMs,
+		ttftMs: base.ttftMs - delta.ttftMs,
+		ttftSteps: base.ttftSteps - delta.ttftSteps,
+		decodeMs: base.decodeMs - delta.decodeMs,
+		decodeTokens: base.decodeTokens - delta.decodeTokens,
+	};
+}
+
+function sameWindowStats(a: WindowStats | undefined, b: WindowStats | undefined): boolean {
+	if (a === b) return true;
+	if (!a || !b) return false;
+	return (
+		a.turns === b.turns &&
+		a.steps === b.steps &&
+		a.llmMs === b.llmMs &&
+		a.toolMs === b.toolMs &&
+		a.ttftMs === b.ttftMs &&
+		a.ttftSteps === b.ttftSteps &&
+		a.decodeMs === b.decodeMs &&
+		a.decodeTokens === b.decodeTokens
+	);
+}
+
+function collectAssistantToolCalls(
+	message: Extract<WireMessage, { role: "assistant" }>,
+	target: Map<string, number>,
+): void {
+	if (typeof message.stopReason !== "string" || message.stopReason.length === 0) return;
+	if (!Array.isArray(message.content)) return;
+	for (const part of message.content) {
+		if (part && typeof part === "object" && part.type === "toolCall" && typeof part.id === "string") {
+			target.set(part.id, message.timestamp);
+		}
+	}
+}
+
 function applyAssistant(
 	state: ContextUsageState,
-	message: { timestamp: number; usage: WireUsage; provider?: string; model: string },
+	message: Extract<WireMessage, { role: "assistant" }>,
 ): ContextUsageState {
 	const sameAsLast = state.last?.timestamp === message.timestamp;
 	const totals = sameAsLast
@@ -177,30 +241,121 @@ function applyAssistant(
 	// Model identity is `provider/id`; a live settlement without a provider
 	// keeps the last qualified reference instead of degrading to a bare id.
 	const model = message.provider ? `${message.provider}/${message.model}` : state.model;
-	if (sameTotals(totals, state.totals) && tokens === state.tokens && model === state.model && sameAsLast) return state;
+	const windowDelta = deriveWindowStats([{ type: "message", message }]);
+	const windowStats = sameAsLast
+		? windowStatsWith(windowStatsWithout(state.windowStats, state.last!.windowDelta), windowDelta)
+		: windowStatsWith(state.windowStats, windowDelta);
+	let toolCallTimes = state.toolCallTimes;
+	if (windowDelta.steps > 0 && Array.isArray(message.content)) {
+		let nextMap: Map<string, number> | null = null;
+		for (const part of message.content) {
+			if (part && typeof part === "object" && part.type === "toolCall" && typeof part.id === "string") {
+				if (toolCallTimes.get(part.id) !== message.timestamp) {
+					nextMap ??= new Map(toolCallTimes);
+					nextMap.set(part.id, message.timestamp);
+				}
+			}
+		}
+		if (nextMap) toolCallTimes = nextMap;
+	}
+	if (
+		sameTotals(totals, state.totals) &&
+		tokens === state.tokens &&
+		model === state.model &&
+		sameWindowStats(windowStats, state.windowStats) &&
+		toolCallTimes === state.toolCallTimes &&
+		sameAsLast
+	) {
+		return state;
+	}
 	return {
 		...state,
 		model,
 		tokens,
 		totals,
-		last: { timestamp: message.timestamp, usage: message.usage },
+		windowStats,
+		toolCallTimes,
+		last: { timestamp: message.timestamp, usage: message.usage, windowDelta },
 	};
+}
+
+function applyUser(state: ContextUsageState, message: Extract<WireMessage, { role: "user" }>): ContextUsageState {
+	if (message.synthetic) return state;
+	if (state.lastUserTimestamp === message.timestamp) return state;
+	return {
+		...state,
+		windowStats: { ...state.windowStats, turns: state.windowStats.turns + 1 },
+		lastUserTimestamp: message.timestamp,
+	};
+}
+
+function applyToolResult(
+	state: ContextUsageState,
+	message: Extract<WireMessage, { role: "toolResult" }>,
+): ContextUsageState {
+	const toolCallId = message.toolCallId;
+	if (typeof toolCallId !== "string" || state.countedToolResults.has(toolCallId)) return state;
+	const callTime = state.toolCallTimes.get(toolCallId);
+	if (callTime === undefined) return state;
+	const deltaMs = Math.max(0, message.timestamp - callTime);
+	const countedToolResults = new Set(state.countedToolResults);
+	countedToolResults.add(toolCallId);
+	const windowStats =
+		deltaMs > 0 ? { ...state.windowStats, toolMs: state.windowStats.toolMs + deltaMs } : state.windowStats;
+	return { ...state, windowStats, countedToolResults };
 }
 
 /** Fold a full snapshot once (cold open / daemon restart). */
 function seedFromEntries(entries: readonly SessionEntry[]): ContextUsageState {
-	let state: ContextUsageState = {
-		model: null,
-		tokens: 0,
-		contextWindow: 0,
-		totals: ZERO_TOTALS,
-		last: null,
-	};
+	const windowStats = deriveWindowStats(entries);
+	let model: string | null = null;
+	let tokens = 0;
+	let totals = ZERO_TOTALS;
+	let last: ContextUsageState["last"] = null;
+	let lastUserTimestamp: number | null = null;
+	const toolCallTimes = new Map<string, number>();
+	const countedToolResults = new Set<string>();
 	for (const entry of entries) {
-		if (entry.type !== "message" || entry.message.role !== "assistant") continue;
-		state = applyAssistant(state, entry.message);
+		if (entry.type !== "message") continue;
+		const message = entry.message;
+		if (message.role === "user") {
+			if (!message.synthetic) lastUserTimestamp = message.timestamp;
+			continue;
+		}
+		if (message.role === "assistant") {
+			if (message.usage) {
+				const sameAsLast = last?.timestamp === message.timestamp;
+				totals = sameAsLast
+					? totalsWith(totalsWithout(totals, last!.usage), message.usage)
+					: totalsWith(totals, message.usage);
+				tokens = promptSide(message.usage);
+				model = message.provider ? `${message.provider}/${message.model}` : model;
+				last = {
+					timestamp: message.timestamp,
+					usage: message.usage,
+					windowDelta: deriveWindowStats([entry]),
+				};
+			}
+			collectAssistantToolCalls(message, toolCallTimes);
+			continue;
+		}
+		if (message.role === "toolResult") {
+			if (typeof message.toolCallId === "string" && toolCallTimes.has(message.toolCallId)) {
+				countedToolResults.add(message.toolCallId);
+			}
+		}
 	}
-	return state;
+	return {
+		model,
+		tokens,
+		contextWindow: 0,
+		totals,
+		windowStats,
+		toolCallTimes,
+		countedToolResults,
+		last,
+		lastUserTimestamp,
+	};
 }
 
 function fromStats(
@@ -240,8 +395,11 @@ export const contextUsageProjectionDefinition: ProjectionDefinition<ContextUsage
 	},
 	apply: (state, event) => {
 		if (event.type === "message_end") {
-			const assistant = assistantOf(event);
-			return assistant ? applyAssistant(state, assistant.message) : state;
+			const message = messageOf(event);
+			if (!message) return state;
+			if (message.role === "assistant") return applyAssistant(state, message);
+			if (message.role === "user") return applyUser(state, message);
+			if (message.role === "toolResult") return applyToolResult(state, message);
 		}
 		return state;
 	},
@@ -261,6 +419,7 @@ export const contextUsageProjectionDefinition: ProjectionDefinition<ContextUsage
 				cost: state.totals.cost,
 				cacheHitRate: cacheHitRate(state.totals),
 			},
+			windowStats: state.windowStats,
 		};
 	},
 	viewEquals: (left, right) => {
@@ -279,7 +438,8 @@ export const contextUsageProjectionDefinition: ProjectionDefinition<ContextUsage
 			a.usage.cacheWrite === b.usage.cacheWrite &&
 			a.usage.totalTokens === b.usage.totalTokens &&
 			a.usage.cost === b.usage.cost &&
-			a.usage.cacheHitRate === b.usage.cacheHitRate
+			a.usage.cacheHitRate === b.usage.cacheHitRate &&
+			sameWindowStats(a.windowStats, b.windowStats)
 		);
 	},
 	sampleOn: SAMPLE_ON,

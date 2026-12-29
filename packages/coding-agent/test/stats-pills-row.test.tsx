@@ -28,6 +28,7 @@ afterAll(() => {
 });
 
 afterEach(() => {
+	vi.restoreAllMocks();
 	vi.useRealTimers();
 });
 
@@ -39,12 +40,14 @@ interface TestElement {
 	dispatchEvent(ev: unknown): boolean;
 	getAttribute(name: string): string | null;
 	querySelector(selector: string): TestElement | null;
+	remove(): void;
 }
 
 interface TestDocument {
 	documentElement: { classList: { add(token: string): void; remove(token: string): void } };
 	body: TestElement & {
 		appendChild(child: unknown): void;
+		removeChild(child: unknown): unknown;
 		contains(element: unknown): boolean;
 	};
 	head: { appendChild(child: unknown): void };
@@ -55,7 +58,14 @@ interface TestDocument {
 
 const doc = (globalThis as unknown as { document: TestDocument }).document;
 const view = globalThis as unknown as {
-	getComputedStyle(element: TestElement): { minHeight: string };
+	getComputedStyle(element: TestElement): {
+		minHeight: string;
+		height: string;
+		overflow: string;
+		transition: string;
+		transitionProperty: string;
+		animation: string;
+	};
 };
 
 interface UsageResponse {
@@ -355,6 +365,202 @@ describe("stats popover bidirectional spring morph and mutual exclusion", () => 
 			expect(button!.getAttribute("data-pill-ghost")).toBeNull();
 		} finally {
 			htmlEl.classList.remove("gui-motion-off");
+			await unmount(root);
+		}
+	});
+
+	it("allows hover box-shadow to overflow .gui-composer-below-dock while keeping fixed 24px height", async () => {
+		const style = doc.createElement("style");
+		style.textContent = await Bun.file(
+			new URL("../../../apps/desktop/src/styles/gui-composer.css", import.meta.url),
+		).text();
+		doc.head.appendChild(style);
+		const dock = doc.createElement("div");
+		dock.classList.add("gui-composer-below-dock");
+		doc.body.appendChild(dock);
+		try {
+			const computed = view.getComputedStyle(dock);
+			expect(computed.height).toBe("24px");
+			expect(computed.minHeight).toBe("24px");
+			expect(computed.overflow).toBe("visible");
+		} finally {
+			dock.remove();
+			style.remove();
+		}
+	});
+
+	it("omits opacity transition on .mpstats-pill so ghost removal restores opacity immediately while keeping morph-in animation", async () => {
+		const style = doc.createElement("style");
+		style.textContent = await Bun.file(
+			new URL("../src/plugins/style/stats-pills/ui/stats-pills.css", import.meta.url),
+		).text();
+		doc.head.appendChild(style);
+		const { container, root } = await mountStats([{ kind: "value", value: validResponse }]);
+		try {
+			const button = container.querySelector('[data-composer-stat="usage"] button');
+			expect(button === null).toBe(false);
+			const computed = view.getComputedStyle(button!);
+			expect(computed.transition).not.toContain("opacity");
+			expect(computed.transitionProperty).not.toContain("opacity");
+
+			button!.classList.add("mpstats-pill--morph-in");
+			expect(view.getComputedStyle(button!).animation).toContain("mpstats-pill-morph");
+		} finally {
+			await unmount(root);
+			style.remove();
+		}
+	});
+
+	it("clears pill ghost state atomically in the same commit as portal unmount on animated and reduced-motion close", async () => {
+		const container = doc.createElement("div");
+		doc.body.appendChild(container);
+		const root = createRoot(container as never);
+		const htmlEl = doc.documentElement;
+		const activityRpc = controlledRpc([{ kind: "value", value: validResponse }]);
+		const usageRpc = controlledRpc([{ kind: "value", value: validResponse }]);
+		const commitStates: Array<{ hasPortal: boolean; ghostAttr: string | null; hasGhostClass: boolean }> = [];
+		const recordCommit = (): void => {
+			const btn = container.querySelector('[data-composer-stat="usage"] button');
+			if (!btn) return;
+			commitStates.push({
+				hasPortal: doc.querySelector(".mpstats-pop") !== null,
+				ghostAttr: btn.getAttribute("data-pill-ghost"),
+				hasGhostClass: btn.classList.contains("mpstats-pill--ghost"),
+			});
+		};
+		try {
+			await act(async () => {
+				root.render(
+					React.createElement(
+						React.Profiler,
+						{ id: "stats-pills-atomic", onRender: recordCommit },
+						React.createElement(ActivityComponent, { rpc: activityRpc, sessionId: "s1" }),
+						React.createElement(UsageComponent, { rpc: usageRpc, sessionId: "s1" }),
+					),
+				);
+				await Promise.resolve();
+			});
+
+			const button = container.querySelector('[data-composer-stat="usage"] button')!;
+			commitStates.length = 0;
+
+			// Animated spring open -> settle -> close -> land: every commit must keep portal & ghost in lockstep.
+			await act(async () => {
+				flushSync(() => button.click());
+			});
+			await act(async () => {
+				await new Promise(resolve => setTimeout(resolve, 480));
+			});
+			await act(async () => {
+				flushSync(() => button.click());
+			});
+			await act(async () => {
+				await new Promise(resolve => setTimeout(resolve, 480));
+			});
+			expect(commitStates.some(s => s.hasPortal)).toBe(true);
+			expect(commitStates.at(-1)).toEqual({ hasPortal: false, ghostAttr: null, hasGhostClass: false });
+			for (const state of commitStates) {
+				expect(state.ghostAttr === "true").toBe(state.hasPortal);
+				expect(state.hasGhostClass).toBe(state.hasPortal);
+			}
+			expect(doc.querySelector(".mpstats-pop") === null).toBe(true);
+			expect(button.getAttribute("data-pill-ghost")).toBeNull();
+
+			// Reduced-motion (gui-motion-off) open -> close: same single-commit atomic invariant.
+			commitStates.length = 0;
+			htmlEl.classList.add("gui-motion-off");
+			await act(async () => {
+				flushSync(() => button.click());
+			});
+			expect(button.getAttribute("data-pill-ghost")).toBe("true");
+			expect(doc.querySelector(".mpstats-pop") === null).toBe(false);
+
+			await act(async () => {
+				flushSync(() => button.click());
+			});
+			expect(commitStates.some(s => s.hasPortal)).toBe(true);
+			expect(commitStates.at(-1)).toEqual({ hasPortal: false, ghostAttr: null, hasGhostClass: false });
+			for (const state of commitStates) {
+				expect(state.ghostAttr === "true").toBe(state.hasPortal);
+				expect(state.hasGhostClass).toBe(state.hasPortal);
+			}
+			expect(doc.querySelector(".mpstats-pop") === null).toBe(true);
+			expect(button.getAttribute("data-pill-ghost")).toBeNull();
+		} finally {
+			htmlEl.classList.remove("gui-motion-off");
+			await unmount(root);
+			container.remove();
+		}
+	});
+
+	it("interrupts a closing spring cleanly on rapid re-open and unmounts open popovers on session switch", async () => {
+		const { container, root, render } = await mountStats([{ kind: "value", value: validResponse }]);
+		const rafQueue = new Map<number, (time: number) => void>();
+		let nextRafId = 1;
+		let now = 0;
+		const flushFrame = async (dtMs: number): Promise<void> => {
+			now += dtMs;
+			const pending = Array.from(rafQueue.entries());
+			rafQueue.clear();
+			await act(async () => {
+				for (const [, cb] of pending) cb(now);
+			});
+		};
+		vi.spyOn(
+			globalThis as unknown as { requestAnimationFrame: (cb: (t: number) => void) => number },
+			"requestAnimationFrame",
+		).mockImplementation(cb => {
+			const id = nextRafId++;
+			rafQueue.set(id, cb);
+			return id;
+		});
+		vi.spyOn(
+			globalThis as unknown as { cancelAnimationFrame: (id: number) => void },
+			"cancelAnimationFrame",
+		).mockImplementation(id => {
+			rafQueue.delete(id);
+		});
+		try {
+			const button = container.querySelector('[data-composer-stat="usage"] button')!;
+
+			// Open and settle via deterministic rAF frames.
+			await act(async () => {
+				flushSync(() => button.click());
+			});
+			const initialDialog = doc.querySelector(".mpstats-pop");
+			expect(initialDialog === null).toBe(false);
+			for (let i = 0; i < 40 && rafQueue.size > 0; i++) {
+				await flushFrame(16);
+			}
+			expect(initialDialog!.getAttribute("data-morph-state")).toBe("open");
+
+			// Start closing, step 2 frames (mid-close), then immediately interrupt to re-open.
+			await act(async () => {
+				flushSync(() => button.click());
+			});
+			expect(initialDialog!.getAttribute("data-morph-state")).toBe("closing");
+			await flushFrame(16);
+			await flushFrame(16);
+			expect(doc.querySelector(".mpstats-pop")).toBe(initialDialog);
+			expect(button.getAttribute("data-pill-ghost")).toBe("true");
+
+			await act(async () => {
+				flushSync(() => button.click());
+			});
+			// Same portal DOM element stays mounted, immediately leaves closing state, and settles back open.
+			expect(doc.querySelector(".mpstats-pop")).toBe(initialDialog);
+			expect(initialDialog!.getAttribute("data-morph-state")).toBe("opening");
+			expect(button.getAttribute("data-pill-ghost")).toBe("true");
+
+			for (let i = 0; i < 40 && rafQueue.size > 0; i++) {
+				await flushFrame(16);
+			}
+			expect(initialDialog!.getAttribute("data-morph-state")).toBe("open");
+
+			// Session switch cleans up the mounted portal without leaving orphans in document.body.
+			await render("s2");
+			expect(doc.querySelector(".mpstats-pop") === null).toBe(true);
+		} finally {
 			await unmount(root);
 		}
 	});

@@ -14,12 +14,28 @@
 
 import { effectiveReserveTokens } from "@musepi/pi-agent-core/compaction";
 import { getSupportedEfforts } from "@musepi/pi-catalog/model-thinking";
-import { deriveWindowStats } from "@musepi/pi-wire";
+import { type ContextUsageProjection, deriveWindowStats, type SessionEntry, type WindowStats } from "@musepi/pi-wire";
 import { cacheHitRate } from "../../modes/utils/cache-hit";
 import { projectCompactionThreshold } from "../../session/compaction-threshold-view";
+import { contextUsageProjectionDefinition } from "../../session/session-projections";
 import type { DaemonSessionHost } from "../session-host";
 import { estimateSnapcompactSavings } from "../session-host";
 import type { DaemonService } from "./types";
+
+function hasWindowStats(value: unknown): value is WindowStats {
+	if (!value || typeof value !== "object") return false;
+	const stats = value as Record<string, unknown>;
+	return (
+		typeof stats.turns === "number" &&
+		typeof stats.steps === "number" &&
+		typeof stats.llmMs === "number" &&
+		typeof stats.toolMs === "number" &&
+		typeof stats.ttftMs === "number" &&
+		typeof stats.ttftSteps === "number" &&
+		typeof stats.decodeMs === "number" &&
+		typeof stats.decodeTokens === "number"
+	);
+}
 
 export class SessionInspectionService implements DaemonService {
 	readonly key = "session-inspection";
@@ -40,9 +56,56 @@ export class SessionInspectionService implements DaemonService {
 		if (!live) {
 			// Pure-read fallback (opencode parity): a history session nobody has
 			// activated yet still answers from its persisted projection — the
-			// ring already renders from exactly this value.
-			const projection = this.host.projectionsSnapshot(p.sessionId)?.values?.contextUsage;
-			return projection ?? null;
+			// ring and stats pills render from this value without activation.
+			const projection = this.host.projectionsSnapshot(p.sessionId)?.values?.contextUsage as
+				| ContextUsageProjection
+				| undefined;
+			if (projection) {
+				if (hasWindowStats(projection.windowStats)) return projection;
+				// Older/partial projection without `windowStats`: backfill from the
+				// persisted entry window without activating the session.
+				try {
+					const snap = await this.host.snapshot(p.sessionId, { tailEntries: 200 });
+					const entries = Array.isArray(snap?.entries) ? (snap.entries as readonly SessionEntry[]) : [];
+					return { ...projection, windowStats: deriveWindowStats(entries) };
+				} catch {
+					return projection;
+				}
+			}
+			// Cold open before projections are seeded (race with session.resume,
+			// >TAIL_ENTRIES tail read, or CLI JSONL history): read the persisted
+			// snapshot window pure-read and fold without activating.
+			try {
+				const snap = await this.host.snapshot(p.sessionId, { tailEntries: 200 });
+				const seeded = this.host.projectionsSnapshot(p.sessionId)?.values?.contextUsage as
+					| ContextUsageProjection
+					| undefined;
+				const entries = Array.isArray(snap?.entries) ? (snap.entries as readonly SessionEntry[]) : [];
+				if (seeded) {
+					return hasWindowStats(seeded.windowStats)
+						? seeded
+						: { ...seeded, windowStats: deriveWindowStats(entries) };
+				}
+				if (entries.length === 0) return null;
+				const folded = contextUsageProjectionDefinition.view(
+					contextUsageProjectionDefinition.init({ entries }),
+				) as ContextUsageProjection;
+				const snapModel = (snap?.state as { model?: { contextWindow?: unknown } } | undefined)?.model;
+				const snapContextWindow =
+					typeof snapModel?.contextWindow === "number" && snapModel.contextWindow > 0
+						? snapModel.contextWindow
+						: 0;
+				if (folded.contextWindow === 0 && snapContextWindow > 0) {
+					return {
+						...folded,
+						contextWindow: snapContextWindow,
+						percent: (folded.tokens / snapContextWindow) * 100,
+					};
+				}
+				return folded;
+			} catch {
+				return null;
+			}
 		}
 		const stats = live.agentSession.getSessionStats();
 		const usage = stats.contextUsage ?? null;

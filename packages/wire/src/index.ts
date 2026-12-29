@@ -11,6 +11,8 @@
  * JSON boundary and every `switch` keeps a tolerant `default:` branch.
  */
 
+import type { WindowStats } from "./window-stats";
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Content blocks
 // ═══════════════════════════════════════════════════════════════════════════
@@ -974,6 +976,8 @@ export interface ContextUsageProjection {
 		cost: number;
 		cacheHitRate: number | null;
 	};
+	/** Visible-window timing fold (`deriveWindowStats`), shared with `session.contextUsage.windowStats`. */
+	windowStats?: WindowStats;
 }
 
 /**
