@@ -42,8 +42,30 @@ const LOOKUP_TIMEOUT_MS = 5_000;
 const SELF_UPDATE_TIMEOUT_MS = 5 * 60_000;
 const PKG_UPDATE_TIMEOUT_MS = 10 * 60_000;
 const VERSION_REPROBE_TIMEOUT_MS = 15_000;
+const AFTER_EXIT_PIPE_GRACE_MS = 5_000;
+const MAX_UPDATER_OUTPUT_BYTES = 64 * 1024;
+const MAX_UPDATER_LINE_CHARS = 240;
+const MAX_UPDATER_TAIL_LINES = 12;
+const PROMPT_CARRY_CHARS = 64;
 const BUSY_POLL_MS = 2_000;
 const DRAIN_WAIT_MS = 2_000;
+
+/** Interactive prompts that hang headless updaters forever (OpenCode 1.x / Kilo / npm). */
+export const UNANSWERABLE_UPDATER_PROMPT_RE = /Install anyways\?|(?:^|\s)Proceed\?\s*\(y\/n\)|Continue\?\s*\[y\/N\]/i;
+// eslint-disable-next-line no-control-regex
+const BACK_TO_LINE_START_RE = /\x1b\[\d{3,}D/g;
+// eslint-disable-next-line no-control-regex
+const ANSI_ESCAPE_RE = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
+
+/** Strip ANSI escapes and resolve terminal carriage-return/cursor-back redraws to the latest visible frame. */
+export function plainUpdaterLine(raw: string): string {
+	const frames = raw.replace(BACK_TO_LINE_START_RE, "\r").replace(ANSI_ESCAPE_RE, "").split("\r");
+	for (let i = frames.length - 1; i >= 0; i--) {
+		const trimmed = frames[i]?.trim() ?? "";
+		if (trimmed) return trimmed.length > MAX_UPDATER_LINE_CHARS ? trimmed.slice(0, MAX_UPDATER_LINE_CHARS) : trimmed;
+	}
+	return "";
+}
 
 /** Isolated prefix for MusePi-managed CLI installs (shared by `installer.ts` and `detect.ts`). */
 export function managedLocalAgentsPrefix(agentDir: string = getAgentDir()): string {
@@ -101,6 +123,7 @@ export type CliUpdatePlan =
 	  };
 
 export type CliUpdateState = "available" | "waiting" | "updating" | "updated" | "failed";
+export type CliUpdatePhase = "waiting_turn" | "draining" | "running" | "verifying";
 
 export interface CliUpdateRow {
 	key: string;
@@ -109,6 +132,10 @@ export interface CliUpdateRow {
 	current: string;
 	latest: string;
 	state: CliUpdateState;
+	phase?: CliUpdatePhase;
+	startedAt?: number;
+	lastLine?: string;
+	outputTail?: readonly string[];
 	waitingFor?: string;
 	command: string;
 	manual?: boolean;
@@ -506,6 +533,7 @@ async function runPlanCommand(
 	args: readonly string[],
 	timeoutMs: number,
 	extraEnv?: Readonly<Record<string, string>>,
+	onLine?: (line: string) => void,
 ): Promise<CliCommandResult> {
 	const env: Record<string, string | undefined> = { ...process.env, ...(extraEnv ?? {}) };
 	const plan = planSpawn([program, ...args], env.PATH ?? "");
@@ -524,26 +552,103 @@ async function runPlanCommand(
 		return { ok: false, output: error instanceof Error ? error.message : String(error) };
 	}
 	let timedOut = false;
-	const timer = setTimeout(() => {
-		timedOut = true;
+	let stoppedReason: string | null = null;
+	let tailOutput = "";
+	const readers: Array<{ cancel(): Promise<unknown> }> = [];
+	const appendOutput = (line: string): void => {
+		tailOutput = tailOutput ? `${tailOutput}\n${line}` : line;
+		if (tailOutput.length > MAX_UPDATER_OUTPUT_BYTES) {
+			tailOutput = tailOutput.slice(-MAX_UPDATER_OUTPUT_BYTES);
+		}
+	};
+	const emitLine = (raw: string): void => {
+		const clean = plainUpdaterLine(raw);
+		if (!clean) return;
+		appendOutput(clean);
+		onLine?.(clean);
+	};
+	const killProc = (): void => {
 		try {
 			proc.kill();
 		} catch {
 			// process already exited
 		}
+	};
+	const cancelReaders = (): void => {
+		for (const reader of readers) {
+			void reader.cancel().catch(() => {});
+		}
+	};
+	const pump = async (stream: ReadableStream<Uint8Array> | null): Promise<void> => {
+		if (!stream) return;
+		const reader = stream.getReader();
+		readers.push(reader);
+		const decoder = new TextDecoder();
+		let pending = "";
+		let carry = "";
+		let lastCrEmitted = "";
+		try {
+			for (;;) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				const chunk = decoder.decode(value, { stream: true });
+				if (!chunk) continue;
+				carry = `${carry}${chunk}`.slice(-PROMPT_CARRY_CHARS);
+				if (stoppedReason === null && UNANSWERABLE_UPDATER_PROMPT_RE.test(carry)) {
+					stoppedReason =
+						"Updater prompted for interactive confirmation; run the update command in a terminal instead.";
+					killProc();
+					cancelReaders();
+					return;
+				}
+				pending += chunk;
+				let nl = pending.indexOf("\n");
+				while (nl !== -1) {
+					emitLine(pending.slice(0, nl));
+					pending = pending.slice(nl + 1);
+					lastCrEmitted = "";
+					nl = pending.indexOf("\n");
+				}
+				if (pending.includes("\r")) {
+					const frame = plainUpdaterLine(pending);
+					if (frame && frame !== lastCrEmitted) {
+						lastCrEmitted = frame;
+						onLine?.(frame);
+					}
+				}
+			}
+			pending += decoder.decode();
+			if (pending.trim()) emitLine(pending);
+		} catch {
+			// reader cancelled on exit grace / abort
+		}
+	};
+	const timer = setTimeout(() => {
+		timedOut = true;
+		killProc();
+		cancelReaders();
 	}, timeoutMs);
 	timer.unref?.();
+	let afterExitTimer: ReturnType<typeof setTimeout> | undefined;
 	try {
-		const [stdout, stderr, exitCode] = await Promise.all([
-			new Response(proc.stdout).text().catch(() => ""),
-			new Response(proc.stderr).text().catch(() => ""),
-			proc.exited.catch(() => -1),
-		]);
-		const output = `${stdout}\n${stderr}`.trim();
-		if (timedOut) return { ok: false, output: output || `Timed out after ${Math.round(timeoutMs / 1000)}s` };
-		return { ok: exitCode === 0, output };
+		const stdoutDone = pump(proc.stdout);
+		const stderrDone = pump(proc.stderr);
+		const exitCode = await proc.exited.catch(() => -1);
+		afterExitTimer = setTimeout(() => {
+			cancelReaders();
+		}, AFTER_EXIT_PIPE_GRACE_MS);
+		afterExitTimer.unref?.();
+		await Promise.all([stdoutDone, stderrDone]);
+		if (stoppedReason !== null) {
+			return { ok: false, output: tailOutput ? `${tailOutput}\n${stoppedReason}` : stoppedReason };
+		}
+		if (timedOut) {
+			return { ok: false, output: tailOutput || `Timed out after ${Math.round(timeoutMs / 1000)}s` };
+		}
+		return { ok: exitCode === 0, output: tailOutput.trim() };
 	} finally {
 		clearTimeout(timer);
+		if (afterExitTimer !== undefined) clearTimeout(afterExitTimer);
 	}
 }
 
@@ -606,6 +711,7 @@ export interface LocalAgentUpdateManagerOptions {
 		args: readonly string[],
 		timeoutMs: number,
 		env?: Readonly<Record<string, string>>,
+		onLine?: (line: string) => void,
 	) => Promise<CliCommandResult>;
 	reprobeVersion?: (foundPath: string, versionArgs: readonly string[]) => Promise<string | null>;
 	busyReason?: (engineId: string) => string | null;
@@ -622,12 +728,28 @@ interface UpdateJob {
 	engine: LocalAgentEngine;
 	plan: Exclude<CliUpdatePlan, { kind: "manual" }>;
 	state: "waiting" | "updating" | "updated" | "failed";
+	phase?: CliUpdatePhase;
+	startedAt?: number;
+	lastLine?: string;
+	outputTail: string[];
 	latest: string;
 	waitingFor?: string;
 	version?: string;
 	reason?: string;
 	endedAt?: number;
 	done: Promise<void>;
+}
+
+function recordJobLine(job: UpdateJob, raw: string): void {
+	const clean = plainUpdaterLine(raw);
+	if (!clean) return;
+	job.lastLine = clean;
+	if (job.outputTail.at(-1) !== clean) {
+		job.outputTail.push(clean);
+		if (job.outputTail.length > MAX_UPDATER_TAIL_LINES) {
+			job.outputTail.splice(0, job.outputTail.length - MAX_UPDATER_TAIL_LINES);
+		}
+	}
 }
 
 export class LocalAgentUpdateManager {
@@ -641,6 +763,7 @@ export class LocalAgentUpdateManager {
 		args: readonly string[],
 		timeoutMs: number,
 		env?: Readonly<Record<string, string>>,
+		onLine?: (line: string) => void,
 	) => Promise<CliCommandResult>;
 	readonly #reprobeVersion: (foundPath: string, versionArgs: readonly string[]) => Promise<string | null>;
 	readonly #busyReason: (engineId: string) => string | null;
@@ -736,6 +859,10 @@ export class LocalAgentUpdateManager {
 			command,
 			installKind: plan.kind,
 			...(plan.kind === "manual" ? { manual: true as const } : {}),
+			...(job?.phase ? { phase: job.phase } : {}),
+			...(job?.startedAt !== undefined ? { startedAt: job.startedAt } : {}),
+			...(job?.lastLine ? { lastLine: job.lastLine } : {}),
+			...(job?.outputTail.length ? { outputTail: [...job.outputTail] } : {}),
 			...(job?.waitingFor ? { waitingFor: job.waitingFor } : {}),
 			...(job?.version ? { version: job.version } : {}),
 			...(job?.reason ? { reason: job.reason } : {}),
@@ -817,6 +944,9 @@ export class LocalAgentUpdateManager {
 			engine,
 			plan,
 			state: this.#busyReason(target.engineId) ? "waiting" : "updating",
+			phase: this.#busyReason(target.engineId) ? "waiting_turn" : "running",
+			startedAt: this.#now(),
+			outputTail: [],
 			latest,
 			done: deferred.promise,
 		};
@@ -827,30 +957,41 @@ export class LocalAgentUpdateManager {
 				let releaseGate: (() => void) | null = null;
 				try {
 					job.state = "waiting";
+					job.phase = "waiting_turn";
 					releaseGate = await this.#waitUntilIdleAndGate(job);
 					job.state = "updating";
+					job.phase = "draining";
 					job.waitingFor = undefined;
 					this.#retireShared(target.engineId);
 					await this.#sleep(DRAIN_WAIT_MS);
 					const timeoutMs = plan.kind === "self" ? SELF_UPDATE_TIMEOUT_MS : PKG_UPDATE_TIMEOUT_MS;
 					const env = plan.kind === "brew-cask" || plan.kind === "managed" ? plan.env : undefined;
+					job.phase = "running";
 					logger.info("local-agent CLI update starting", {
 						engineId: target.engineId,
 						kind: plan.kind,
 						latest,
 					});
-					const res = await this.#run(plan.program, plan.args, timeoutMs, env);
+					const res = await this.#run(plan.program, plan.args, timeoutMs, env, line => recordJobLine(job, line));
 					if (!res.ok) {
+						if (job.outputTail.length === 0 && res.output) {
+							for (const raw of res.output.split(/\r?\n/)) {
+								recordJobLine(job, raw);
+							}
+						}
 						job.state = "failed";
-						job.reason = tailLine(res.output) || "update command exited with an error";
+						job.phase = undefined;
+						job.reason = plainUpdaterLine(tailLine(res.output)) || "update command exited with an error";
 						job.endedAt = this.#now();
 						return;
 					}
+					job.phase = "verifying";
 					const versionArgs = engine.versionArgs ?? ["--version"];
 					const probed = await this.#reprobeVersion(target.foundPath, versionArgs);
 					if (probed && isNewerVersion(probed, target.version)) {
 						this.#installed.set(target.engineId, probed);
 						job.state = "updated";
+						job.phase = undefined;
 						job.version = probed;
 						job.endedAt = this.#now();
 						this.#onUpdated();
@@ -859,17 +1000,20 @@ export class LocalAgentUpdateManager {
 					if (probed === target.version) {
 						this.#unreached.set(target.engineId, latest);
 						job.state = "failed";
+						job.phase = undefined;
 						job.reason = `still at ${probed}; package channel may not carry ${latest} yet`;
 						job.endedAt = this.#now();
 						return;
 					}
 					this.#installed.set(target.engineId, latest);
 					job.state = "updated";
+					job.phase = undefined;
 					job.version = probed ?? latest;
 					job.endedAt = this.#now();
 					this.#onUpdated();
 				} catch (error) {
 					job.state = "failed";
+					job.phase = undefined;
 					job.reason = error instanceof Error ? error.message : String(error);
 					job.endedAt = this.#now();
 				} finally {

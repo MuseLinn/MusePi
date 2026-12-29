@@ -11,8 +11,10 @@ import {
 	LocalAgentUpdateManager,
 	managedLocalAgentsBinDirs,
 	managedLocalAgentsPrefix,
+	plainUpdaterLine,
 	readBoundedJson,
 	resolveReleasePackage,
+	UNANSWERABLE_UPDATER_PROMPT_RE,
 } from "../../src/local-agents/updates";
 
 function makeFacts(overrides: Partial<InstallFacts> = {}): InstallFacts {
@@ -290,5 +292,88 @@ describe("LocalAgentUpdateManager", () => {
 		release();
 		release();
 		expect(busyLocalAgentReason("claude")).toBeNull();
+	});
+
+	test("plainUpdaterLine strips ANSI escapes and resolves carriage-return / cursor-back redraws", () => {
+		expect(plainUpdaterLine("\x1b[32mDownloading\x1b[0m\r\x1b[32mExtracting 100%\x1b[0m")).toBe("Extracting 100%");
+		expect(plainUpdaterLine("spinner-\x1b[999Ddone\n")).toBe("done");
+		expect(plainUpdaterLine("   \r   ")).toBe("");
+		expect(plainUpdaterLine("x".repeat(400)).length).toBe(240);
+		expect(UNANSWERABLE_UPDATER_PROMPT_RE.test("? Install anyways? (y/N)")).toBe(true);
+		expect(UNANSWERABLE_UPDATER_PROMPT_RE.test("Proceed? (y/n)")).toBe(true);
+		expect(UNANSWERABLE_UPDATER_PROMPT_RE.test("Downloaded 12 MB")).toBe(false);
+	});
+
+	test("reports live phase, startedAt, lastLine, and rolling outputTail while running and on failure", async () => {
+		let releaseRun!: () => void;
+		const runHold = new Promise<void>(resolve => {
+			releaseRun = resolve;
+		});
+		const manager = new LocalAgentUpdateManager({
+			now: () => 1_234_567,
+			facts: makeFacts(),
+			listTargets: async () => [
+				{ engineId: "claude", name: "Claude Code", foundPath: "/usr/local/bin/claude", version: "2.1.10" },
+			],
+			fetchLatest: async () => "2.1.25",
+			busyReason: () => null,
+			acquireGate: async () => () => {},
+			retireShared: () => {},
+			sleep: async () => {},
+			run: async (_program, _args, _timeout, _env, onLine) => {
+				onLine?.("Fetching manifest...");
+				onLine?.("\x1b[33mDownloading tarball\x1b[0m");
+				onLine?.("Downloading tarball");
+				await runHold;
+				return { ok: false, output: "Fetching manifest...\nDownloading tarball\nchecksum mismatch" };
+			},
+		});
+
+		await manager.list();
+		await manager.start("claude");
+		for (let i = 0; i < 20; i++) await Promise.resolve();
+		const running = (await manager.list())[0];
+		expect(running?.state).toBe("updating");
+		expect(running?.phase).toBe("running");
+		expect(running?.startedAt).toBe(1_234_567);
+		expect(running?.lastLine).toBe("Downloading tarball");
+		expect(running?.outputTail).toEqual(["Fetching manifest...", "Downloading tarball"]);
+
+		releaseRun();
+		await manager.settled();
+		const failed = (await manager.list())[0];
+		expect(failed?.state).toBe("failed");
+		expect(failed?.phase).toBeUndefined();
+		expect(failed?.reason).toContain("checksum mismatch");
+		expect(failed?.outputTail).toEqual(["Fetching manifest...", "Downloading tarball"]);
+	});
+
+	test("aborts a spawned updater that prints an unanswerable interactive prompt", async () => {
+		const startedAt = Date.now();
+		const manager = new LocalAgentUpdateManager({
+			facts: makeFacts(),
+			engines: [
+				{
+					...builtinLocalAgent("claude")!,
+					selfUpdateArgs: ["-e", "console.log('Install anyways?'); setInterval(() => {}, 1000)"],
+				},
+			],
+			listTargets: async () => [
+				{ engineId: "claude", name: "Claude Code", foundPath: process.execPath, version: "2.1.10" },
+			],
+			fetchLatest: async () => "2.1.25",
+			busyReason: () => null,
+			acquireGate: async () => () => {},
+			retireShared: () => {},
+			sleep: async () => {},
+		});
+
+		await manager.list();
+		await manager.start("claude");
+		await manager.settled();
+		const failed = (await manager.list())[0];
+		expect(failed?.state).toBe("failed");
+		expect(failed?.reason).toContain("interactive confirmation");
+		expect(Date.now() - startedAt).toBeLessThan(10_000);
 	});
 });

@@ -7,6 +7,7 @@ export * from "./Checkbox";
 export * from "./DialogFrame";
 export * from "./Disclosure";
 export * from "./FadeScroll";
+export * from "./FloatingNoticeCard";
 export * from "./FoldRegion";
 export * from "./GuiSelect";
 export * from "./HeightMorph";

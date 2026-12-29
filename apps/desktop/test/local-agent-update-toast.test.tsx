@@ -16,11 +16,12 @@ afterEach(async () => {
 	mounted.clear();
 	document.body.innerHTML = "";
 	localStorage.removeItem("musepi-cli-update-dismissed");
+	document.documentElement.classList.remove("gui-motion-off");
 });
 
-async function flush(frames = 4): Promise<void> {
+async function flush(frames = 4, delayMs = 5): Promise<void> {
 	await act(async () => {
-		for (let i = 0; i < frames; i++) await Bun.sleep(5);
+		for (let i = 0; i < frames; i++) await Bun.sleep(delayMs);
 	});
 }
 
@@ -30,17 +31,23 @@ function makeRpc(initialRows: CliUpdateRowView[]) {
 	const rpc = {
 		request: async (method: string, params: Record<string, unknown> = {}) => {
 			calls.push({ method, params });
-			if (method === "localAgents.updatesList") return { rows };
+			if (method === "localAgents.updatesList") return { rows: rows.map(r => ({ ...r })) };
 			if (method === "localAgents.updateStart") {
 				const target = rows.find(r => r.key === params.key);
 				if (!target) return { status: "unavailable" };
 				if (target.manual) return { status: "manual" };
 				target.state = "updating";
+				target.phase = "running";
+				target.startedAt = Date.now();
 				return { status: "started", row: { ...target } };
 			}
 			if (method === "localAgents.updateAll") {
 				const started = rows.filter(r => !r.manual && r.state === "available");
-				for (const item of started) item.state = "updating";
+				for (const item of started) {
+					item.state = "updating";
+					item.phase = "running";
+					item.startedAt = Date.now();
+				}
 				return { rows: started.map(r => ({ ...r })) };
 			}
 			if (method === "localAgents.list") return [];
@@ -48,7 +55,7 @@ function makeRpc(initialRows: CliUpdateRowView[]) {
 		},
 		addEventListener: () => () => {},
 	} as unknown as RpcClient;
-	return { rpc, calls };
+	return { rpc, calls, rows };
 }
 
 async function mountToast(rpc: RpcClient): Promise<HTMLElement> {
@@ -67,7 +74,7 @@ async function mountToast(rpc: RpcClient): Promise<HTMLElement> {
 }
 
 describe("LocalAgentUpdateToast", () => {
-	it("renders single-agent card on shared glass pane, starts update, and persists skip", async () => {
+	it("uses FloatingNoticeCard glass split + icon Button close and animates exit before unmounting", async () => {
 		const { rpc, calls } = makeRpc([
 			{
 				key: "claude",
@@ -82,10 +89,7 @@ describe("LocalAgentUpdateToast", () => {
 		]);
 		const host = await mountToast(rpc);
 		expect(host.querySelector(".gui-update-toast-pane.gui-liquid-glass") !== null).toBe(true);
-		const text = host.textContent ?? "";
-		expect(text).toContain("Claude Code");
-		expect(text).toContain("v2.1.340");
-		expect(text).toContain("v2.1.358");
+		expect(host.querySelector(".gui-update-toast-close.gui-pbtn") !== null).toBe(true);
 
 		await act(async () => {
 			host.querySelector<HTMLButtonElement>('[data-cli-update-start="claude"]')?.click();
@@ -93,7 +97,7 @@ describe("LocalAgentUpdateToast", () => {
 		await flush();
 		expect(calls.some(c => c.method === "localAgents.updateStart" && c.params.key === "claude")).toBe(true);
 
-		// Skip on a separate available toast persists dismissal.
+		// Skip on an available toast triggers closing class + inert immediately, then unmounts after exit.
 		const skipSetup = makeRpc([
 			{
 				key: "codex",
@@ -110,13 +114,91 @@ describe("LocalAgentUpdateToast", () => {
 		await act(async () => {
 			skipHost.querySelector<HTMLButtonElement>('[data-cli-update-skip="codex"]')?.click();
 		});
-		await flush();
+		const exiting = skipHost.querySelector<HTMLElement>("[data-cli-update-toast]");
+		expect(exiting !== null).toBe(true);
+		expect(exiting?.classList.contains("gui-update-toast--closing")).toBe(true);
+		expect(exiting?.hasAttribute("inert")).toBe(true);
+
+		await flush(4, 65);
 		expect(skipHost.querySelector("[data-cli-update-toast]") === null).toBe(true);
 		const saved = JSON.parse(localStorage.getItem("musepi-cli-update-dismissed") ?? "{}") as Record<string, string>;
 		expect(saved.codex).toBe("0.150.0");
 	});
 
-	it("renders aggregated multi-agent card, toggles Reveal list, and runs Update all", async () => {
+	it("allows closing active updates into background, revives on updated/failed, and closes terminal cards cleanly", async () => {
+		const { rpc, rows } = makeRpc([
+			{
+				key: "opencode",
+				engineId: "opencode",
+				name: "OpenCode",
+				current: "2.6.7",
+				latest: "2.7.0",
+				state: "updating",
+				phase: "running",
+				startedAt: Date.now() - 8_000,
+				lastLine: "Downloading @opencode/cli@2.7.0",
+				outputTail: ["Resolving @opencode/cli", "Downloading @opencode/cli@2.7.0"],
+				command: "opencode upgrade",
+				installKind: "self",
+			},
+		]);
+		const host = await mountToast(rpc);
+		expect(host.querySelector("[data-cli-update-phase]") !== null).toBe(true);
+		expect(host.querySelector("[data-cli-update-elapsed]")?.textContent).toMatch(/^\d+s$/);
+		expect(host.querySelector("[data-cli-update-live-log] code")?.textContent).toBe(
+			"Downloading @opencode/cli@2.7.0",
+		);
+
+		// Expand live output log.
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>("[data-cli-update-log-toggle]")?.click();
+		});
+		await flush();
+		expect(host.querySelector("[data-cli-update-log-box]")?.textContent).toContain("Resolving @opencode/cli");
+
+		// Close while updating hides to background without persisting skip.
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>(".gui-update-toast-close")?.click();
+		});
+		await flush(4, 65);
+		expect(host.querySelector("[data-cli-update-toast]") === null).toBe(true);
+		expect(localStorage.getItem("musepi-cli-update-dismissed")).toBeNull();
+
+		// Transitioning to failed revives the toast.
+		rows[0]!.state = "failed";
+		rows[0]!.phase = undefined;
+		rows[0]!.reason = "network reset";
+		await act(async () => {
+			await getLocalAgentUpdatesController(rpc).load({ fresh: false });
+		});
+		await flush();
+		expect(host.querySelector("[data-cli-update-toast]") !== null).toBe(true);
+		expect(host.textContent).toContain("network reset");
+
+		// Clicking close on a failed card actually dismisses it from view.
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>(".gui-update-toast-close")?.click();
+		});
+		await flush(4, 65);
+		expect(host.querySelector("[data-cli-update-toast]") === null).toBe(true);
+
+		// Transitioning to updated revives, and clicking close hides it cleanly too.
+		rows[0]!.state = "updated";
+		rows[0]!.version = "2.7.0";
+		rows[0]!.reason = undefined;
+		await act(async () => {
+			await getLocalAgentUpdatesController(rpc).load({ fresh: false });
+		});
+		await flush();
+		expect(host.querySelector("[data-cli-update-toast]") !== null).toBe(true);
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>(".gui-update-toast-close")?.click();
+		});
+		await flush(4, 65);
+		expect(host.querySelector("[data-cli-update-toast]") === null).toBe(true);
+	});
+
+	it("renders aggregated multi-agent card, shows queue progress title while updating, and toggles Reveal list", async () => {
 		const { rpc, calls } = makeRpc([
 			{
 				key: "claude",
@@ -155,6 +237,7 @@ describe("LocalAgentUpdateToast", () => {
 		});
 		await flush();
 		expect(calls.some(c => c.method === "localAgents.updateAll")).toBe(true);
+		expect(host.querySelector(".gui-update-toast-title")?.textContent).toMatch(/1\/2|1 of 2/);
 	});
 
 	it("renders manual copy-command affordance instead of Update button", async () => {

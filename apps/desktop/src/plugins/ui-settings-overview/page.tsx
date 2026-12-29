@@ -100,6 +100,7 @@ const EMPTY_CLI_UPDATES: LocalAgentUpdatesSnapshot = {
 	checking: false,
 	error: null,
 	dismissed: {},
+	hidden: {},
 };
 const EMPTY_QUOTA_SNAPSHOT: UsageQuotaSnapshot = {
 	data: null,

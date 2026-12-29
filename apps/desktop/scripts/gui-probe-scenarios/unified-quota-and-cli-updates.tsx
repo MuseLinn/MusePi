@@ -1,4 +1,7 @@
 import type { RpcClient } from "@musepi/client-core";
+import { getLocalAgentUpdatesController } from "@musepi/client-core/src/lib/local-agent-updates-store";
+import { ensureLiquidGlass } from "@musepi/client-core/src/lib/liquid-glass";
+import { LocalAgentUpdateToast } from "@musepi/client-ui-layout/src/client/LocalAgentUpdateToast";
 import { LocalAgentsPane } from "../../src/plugins/ui-settings-models/local-agents";
 import { type GuiScenario, mount } from "../gui-probe-helpers";
 
@@ -246,6 +249,99 @@ export default {
 			dialogHeight: { max: 360 },
 			descVisible: 1,
 			disclosureOpen: 0,
+		},
+	},
+	"local-agent-update-toast-progress": {
+		async render(root) {
+			ensureLiquidGlass();
+			const updatingRpc = {
+				request: async (method: string) => {
+					if (method === "localAgents.updatesList") {
+						return {
+							rows: [
+								{
+									key: "opencode",
+									engineId: "opencode",
+									name: "OpenCode",
+									current: "2.6.7",
+									latest: "2.7.0",
+									state: "updating",
+									phase: "running",
+									startedAt: Date.now() - 14_000,
+									lastLine: "Extracting @opencode/cli@2.7.0...",
+									outputTail: [
+										"Resolving latest release: v2.7.0",
+										"Downloading opencode-windows-x64.tar.gz",
+										"Verifying sha256 checksum",
+										"Extracting @opencode/cli@2.7.0...",
+									],
+									command: "opencode upgrade",
+									installKind: "self",
+								},
+							],
+						};
+					}
+					return {};
+				},
+				addEventListener: () => () => {},
+			} as unknown as RpcClient;
+			const failedRpc = {
+				request: async (method: string) => {
+					if (method === "localAgents.updatesList") {
+						return {
+							rows: [
+								{
+									key: "codex",
+									engineId: "codex",
+									name: "Codex",
+									current: "0.140.0",
+									latest: "0.150.0",
+									state: "failed",
+									reason: "Updater prompted for interactive confirmation; run the update command in a terminal instead.",
+									outputTail: ["Found existing installation", "Install anyways?"],
+									command: "codex update",
+									installKind: "self",
+								},
+							],
+						};
+					}
+					return {};
+				},
+				addEventListener: () => () => {},
+			} as unknown as RpcClient;
+			await mount(
+				<div style={{ display: "flex", flexDirection: "column", gap: 18, padding: 20 }}>
+					<style>{".probe-toast-stack .gui-update-toast { position: relative; right: auto; bottom: auto; }"}</style>
+					<div className="probe-toast-stack" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+						<LocalAgentUpdateToast rpc={updatingRpc} autoPoll={false} />
+						<LocalAgentUpdateToast rpc={failedRpc} autoPoll={false} />
+					</div>
+				</div>,
+				root,
+			);
+			await getLocalAgentUpdatesController(updatingRpc).load({ fresh: false });
+			await getLocalAgentUpdatesController(failedRpc).load({ fresh: false });
+			await new Promise(resolve => setTimeout(resolve, 60));
+			root.querySelector<HTMLButtonElement>("[data-cli-update-log-toggle]")?.click();
+			await new Promise(resolve => setTimeout(resolve, 260));
+		},
+		async measure(body) {
+			return {
+				toastCards: body.querySelectorAll("[data-cli-update-toast]").length,
+				closeButtons: body.querySelectorAll(".gui-update-toast-close.gui-pbtn").length,
+				liveLogCount: body.querySelectorAll("[data-cli-update-live-log]").length,
+				expandedLogBoxes: body.querySelectorAll(".gui-collapse--open [data-cli-update-log-box]").length,
+				phaseCount: body.querySelectorAll("[data-cli-update-phase]").length,
+				elapsedCount: body.querySelectorAll("[data-cli-update-elapsed]").length,
+			};
+		},
+		expect: {
+			toastCards: 2,
+			closeButtons: 2,
+			liveLogCount: 1,
+			expandedLogBoxes: 1,
+			phaseCount: 1,
+			elapsedCount: 1,
 		},
 	},
 } satisfies Record<string, GuiScenario>;

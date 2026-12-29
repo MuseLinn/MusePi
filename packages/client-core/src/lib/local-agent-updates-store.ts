@@ -14,6 +14,7 @@ import { getLocalAgentsController } from "./local-agents-store";
 import type { RpcClient } from "./rpc";
 
 export type CliUpdateState = "available" | "waiting" | "updating" | "updated" | "failed";
+export type CliUpdatePhase = "waiting_turn" | "draining" | "running" | "verifying";
 
 export interface CliUpdateRowView {
 	key: string;
@@ -22,6 +23,10 @@ export interface CliUpdateRowView {
 	current: string;
 	latest: string;
 	state: CliUpdateState;
+	phase?: CliUpdatePhase;
+	startedAt?: number;
+	lastLine?: string;
+	outputTail?: readonly string[];
 	waitingFor?: string;
 	command: string;
 	manual?: boolean;
@@ -36,6 +41,8 @@ export interface LocalAgentUpdatesSnapshot {
 	checking: boolean;
 	error: string | null;
 	dismissed: Record<string, string>;
+	/** Session-only hidden scope per key so active/done/failed toasts can be closed without blocking state transitions. */
+	hidden: Record<string, string>;
 }
 
 export interface LocalAgentUpdatesController {
@@ -45,6 +52,7 @@ export interface LocalAgentUpdatesController {
 	start(key: string): Promise<{ status: "started" | "manual" | "unavailable"; row?: CliUpdateRowView }>;
 	startAll(): Promise<CliUpdateRowView[]>;
 	dismiss(key: string, latest: string): void;
+	hideRows(rows: readonly CliUpdateRowView[]): void;
 	undismiss(key: string): void;
 	ensureBackgroundPolling(): () => void;
 }
@@ -52,7 +60,7 @@ export interface LocalAgentUpdatesController {
 const DISMISSED_STORAGE_KEY = "musepi-cli-update-dismissed";
 const STARTUP_DELAY_MS = 15_000;
 const PERIODIC_POLL_MS = 30 * 60_000;
-const ACTIVE_POLL_MS = 2_000;
+const ACTIVE_POLL_MS = 1_000;
 
 function readDismissed(): Record<string, string> {
 	try {
@@ -80,15 +88,25 @@ function writeDismissed(map: Record<string, string>): void {
 	}
 }
 
-function isRowVisible(row: CliUpdateRowView, dismissed: Record<string, string>): boolean {
-	if (row.state === "waiting" || row.state === "updating" || row.state === "updated" || row.state === "failed") {
-		return true;
-	}
-	return dismissed[row.key] !== row.latest;
+export function cliUpdateHideScope(row: CliUpdateRowView): string {
+	if (row.state === "waiting" || row.state === "updating") return `active:${row.latest}`;
+	if (row.state === "updated") return `updated:${row.version ?? row.latest}`;
+	if (row.state === "failed") return `failed:${row.latest}:${row.reason ?? ""}`;
+	return `available:${row.latest}`;
+}
+
+function isRowVisible(
+	row: CliUpdateRowView,
+	dismissed: Record<string, string>,
+	hidden: Record<string, string>,
+): boolean {
+	if (hidden[row.key] === cliUpdateHideScope(row)) return false;
+	if (row.state === "available") return dismissed[row.key] !== row.latest;
+	return true;
 }
 
 export function visibleCliUpdateRows(snapshot: LocalAgentUpdatesSnapshot): CliUpdateRowView[] {
-	return snapshot.rows.filter(row => isRowVisible(row, snapshot.dismissed));
+	return snapshot.rows.filter(row => isRowVisible(row, snapshot.dismissed, snapshot.hidden ?? {}));
 }
 
 const controllers = new WeakMap<RpcClient, LocalAgentUpdatesController>();
@@ -100,6 +118,7 @@ function createLocalAgentUpdatesController(rpc: RpcClient): LocalAgentUpdatesCon
 		checking: false,
 		error: null,
 		dismissed: readDismissed(),
+		hidden: {},
 	};
 	const listeners = new Set<() => void>();
 	const seenUpdated = new Set<string>();
@@ -191,6 +210,9 @@ function createLocalAgentUpdatesController(rpc: RpcClient): LocalAgentUpdatesCon
 			}>("localAgents.updateStart", { key });
 			const status = res?.status ?? "unavailable";
 			if (status === "started" && res?.row) {
+				const nextHidden = { ...snapshot.hidden };
+				delete nextHidden[res.row.key];
+				snapshot = { ...snapshot, hidden: nextHidden };
 				const nextRows = snapshot.rows.some(r => r.key === res.row!.key)
 					? snapshot.rows.map(r => (r.key === res.row!.key ? res.row! : r))
 					: [...snapshot.rows, res.row!];
@@ -208,6 +230,9 @@ function createLocalAgentUpdatesController(rpc: RpcClient): LocalAgentUpdatesCon
 			const res = await rpc.request<{ rows?: CliUpdateRowView[] }>("localAgents.updateAll", {});
 			const started = Array.isArray(res?.rows) ? res.rows : [];
 			if (started.length > 0) {
+				const nextHidden = { ...snapshot.hidden };
+				for (const r of started) delete nextHidden[r.key];
+				snapshot = { ...snapshot, hidden: nextHidden };
 				const byKey = new Map(started.map(r => [r.key, r]));
 				const nextRows = snapshot.rows.map(r => byKey.get(r.key) ?? r);
 				for (const r of started) {
@@ -226,6 +251,13 @@ function createLocalAgentUpdatesController(rpc: RpcClient): LocalAgentUpdatesCon
 		const next = { ...snapshot.dismissed, [key]: latest };
 		writeDismissed(next);
 		emit({ ...snapshot, dismissed: next });
+	};
+
+	const hideRows = (rowsToHide: readonly CliUpdateRowView[]): void => {
+		if (rowsToHide.length === 0) return;
+		const nextHidden = { ...snapshot.hidden };
+		for (const row of rowsToHide) nextHidden[row.key] = cliUpdateHideScope(row);
+		emit({ ...snapshot, hidden: nextHidden });
 	};
 
 	const undismiss = (key: string): void => {
@@ -280,6 +312,7 @@ function createLocalAgentUpdatesController(rpc: RpcClient): LocalAgentUpdatesCon
 		start,
 		startAll,
 		dismiss,
+		hideRows,
 		undismiss,
 		ensureBackgroundPolling,
 	};

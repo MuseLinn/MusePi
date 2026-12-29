@@ -90,6 +90,7 @@ const EMPTY_UPDATES_SNAPSHOT: LocalAgentUpdatesSnapshot = {
 	checking: false,
 	error: null,
 	dismissed: {},
+	hidden: {},
 };
 
 const PROFILE_ENGINE_IDS = ["claude", "codex", "devin", "cursor", "grok", "antigravity"] as const;
