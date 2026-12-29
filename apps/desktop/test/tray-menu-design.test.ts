@@ -201,4 +201,19 @@ describe("tray menu design", () => {
 		// totals line itself stays hidden until either total is nonzero.
 		expect(src).toContain("((usage.totalTokens ?? 0) > 0 || (usage.totalCost ?? 0) > 0)");
 	});
+
+	test("tray menu reuses unified usage reports (builtin + local-cli) and display mode", () => {
+		const src = read(MAIN);
+		expect(src).toContain("@musepi/client-core/src/lib/usage-quota-store");
+		expect(src).toContain("buildUsageRowsFromReports");
+		expect(src).toContain("QUOTA_DISPLAY_MODE_KEY");
+		expect(src).toContain("gui-tray-menu__source-chip");
+		expect(src).toContain("gui-tray-menu__stale-chip");
+		const server = read("packages/coding-agent/src/daemon/server.ts");
+		expect(server).toContain("#getTrayUsageReports()");
+		expect(server).toContain('get<UsageService>("usage")');
+		const tray = read("apps/desktop/electron/tray.cjs");
+		expect(tray).toContain("peakReportFraction");
+		expect(tray).toContain("snapshot.usage.reports");
+	});
 });

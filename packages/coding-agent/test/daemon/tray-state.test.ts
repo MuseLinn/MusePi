@@ -1,9 +1,10 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeBot, writeBotAvatarPhoto } from "../../src/bots/store";
 import { type DaemonConnection, DaemonServer, type DaemonSessionHost } from "../../src/daemon/server";
+import { LocalAgentsService } from "../../src/local-agents/service";
 
 interface TraySession {
 	id: string;
@@ -250,6 +251,113 @@ describe("tray.state ambient session projection", () => {
 			});
 		} finally {
 			rmSync(agentDir, { recursive: true, force: true });
+		}
+	});
+
+	test("tray.state surfaces builtin and local-cli subscription reports without a live session and caches polls", async () => {
+		let builtinCalls = 0;
+		let localCalls = 0;
+		const now = Date.now();
+		const localSpy = spyOn(LocalAgentsService.prototype, "quotaReports").mockImplementation(async () => {
+			localCalls += 1;
+			return [
+				{
+					provider: "codex",
+					fetchedAt: now,
+					limits: [
+						{
+							id: "codex-5h",
+							label: "5-hour",
+							scope: { provider: "codex", accountId: "work", windowId: "5h" },
+							window: { id: "5h", label: "5-hour", resetsAt: now + 7_200_000 },
+							amount: { unit: "percent", used: 62, usedFraction: 0.62, remainingFraction: 0.38 },
+						},
+					],
+					metadata: {
+						source: "local-cli",
+						engineId: "codex",
+						engineName: "Codex",
+						route: "codex:work",
+						profileName: "Work",
+						planType: "pro",
+					},
+				},
+			];
+		});
+		try {
+			const host = {
+				cwd: () => process.cwd(),
+				knownSessions: async () => [],
+				sessions: () => [],
+				get: () => undefined,
+				ensureRegistry: async () => ({
+					authStorage: {
+						fetchUsageReports: async () => {
+							builtinCalls += 1;
+							return [
+								{
+									provider: "anthropic",
+									fetchedAt: now,
+									limits: [
+										{
+											id: "anth-5h",
+											label: "5-hour",
+											scope: { accountId: "org-1", windowId: "5h" },
+											window: { id: "5h", label: "5-hour", resetsAt: now + 3_600_000 },
+											amount: { unit: "percent", used: 35, usedFraction: 0.35 },
+										},
+									],
+									metadata: { email: "dev@example.com", planType: "max" },
+								},
+							];
+						},
+						getAll: () => ({}),
+						usageProviderFor: () => undefined,
+						revalidateCredentials: async () => {},
+						listDisabledCredentials: async () => [],
+					},
+				}),
+				setCollabToolProvider: () => {},
+				setScheduledTaskProvider: () => {},
+				setOnExtensionNotification: () => {},
+				setPluginManagementProvider: () => {},
+				setOnBotsChanged: () => {},
+				setBotRoutineDisabler: () => {},
+				agentDir: () => "/nonexistent-tray-test-agent-dir",
+				setMcpAuthFlow: () => {},
+				setConnectorConnectPort: () => {},
+			} as unknown as DaemonSessionHost;
+			const server = new DaemonServer(host);
+			const conn = { id: "tray-usage-test", send: () => {} } as DaemonConnection;
+
+			const first = (await server.handle("tray.state", undefined, conn)) as {
+				usage?: {
+					reports?: Array<{ provider: string; metadata?: Record<string, unknown> }>;
+					plans?: Array<{ provider: string; label: string }>;
+					accounts?: Array<{ provider: string; plan?: string; windows: Array<{ label: string }> }>;
+				} | null;
+			};
+			const second = (await server.handle("tray.state", undefined, conn)) as typeof first;
+
+			expect(builtinCalls).toBe(1);
+			expect(localCalls).toBe(1);
+			expect(first.usage?.reports).toHaveLength(2);
+			expect(first.usage?.reports?.[0]).toMatchObject({
+				provider: "anthropic",
+				metadata: { source: "builtin", email: "dev@example.com", planType: "max" },
+			});
+			expect(first.usage?.reports?.[1]).toMatchObject({
+				provider: "codex",
+				metadata: { source: "local-cli", engineName: "Codex", profileName: "Work", planType: "pro" },
+			});
+			expect(first.usage?.plans).toEqual([
+				{ provider: "anthropic", label: "max" },
+				{ provider: "Codex", label: "pro" },
+			]);
+			expect(first.usage?.accounts?.map(a => a.provider)).toEqual(["anthropic", "Codex"]);
+			expect(second.usage?.reports).toEqual(first.usage?.reports);
+		} finally {
+			localSpy.mockRestore();
 		}
 	});
 });

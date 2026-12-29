@@ -447,10 +447,33 @@ function createTrayController({ onAction, onSnapshot }) {
 				{ label: `Token 总量: ${formatTokens(tokens)}`, enabled: false },
 				{ label: `费用: $${cost.toFixed(4)}`, enabled: false },
 			];
-			// /usage-style subscription summary (planType per reporting
-			// account) — only when the daemon could fetch report metadata.
+			// Unified subscription summary (builtin OAuth + local CLI):
+			// prefer normalized `usage.reports`, fall back to legacy `plans`.
+			const reports = Array.isArray(usage.reports) ? usage.reports : [];
 			const plans = Array.isArray(usage.plans) ? usage.plans : [];
-			if (plans.length > 0) {
+			if (reports.length > 0) {
+				usageSubmenu.push({ type: "separator" });
+				for (const r of reports) {
+					const name =
+						r.metadata && typeof r.metadata.engineName === "string" && r.metadata.engineName.trim()
+							? r.metadata.engineName.trim()
+							: r.provider;
+					const plan =
+						r.metadata && typeof r.metadata.planType === "string" && r.metadata.planType.trim()
+							? r.metadata.planType.trim()
+							: "";
+					const src = r.metadata && r.metadata.source === "local-cli" ? "本地 CLI" : "内置";
+					const peak = peakReportFraction(r);
+					const parts = [name];
+					if (plan && plan.toLowerCase() !== String(name).toLowerCase()) parts.push(plan);
+					parts.push(src);
+					if (peak !== null) parts.push(`${Math.round(peak * 100)}%`);
+					usageSubmenu.push({
+						label: `    ${truncate(parts.join(" · "), 42)}`,
+						enabled: false,
+					});
+				}
+			} else if (plans.length > 0) {
 				usageSubmenu.push({ type: "separator" });
 				for (const p of plans) {
 					usageSubmenu.push({
@@ -495,7 +518,22 @@ function createTrayController({ onAction, onSnapshot }) {
 			s: (snapshot.sessions ?? []).map(s => `${s.id}|${s.title}|${s.paused ? 1 : 0}|${s.timestamp}`),
 			a: (snapshot.approvals ?? []).map(a => `${a.id}|${a.sessionId}|${a.tool}|${a.prompt}`),
 			b: (snapshot.bots ?? []).map(b => `${b.id}|${b.name}|${b.title}|${b.state}|${b.sessionId}`),
-			u: snapshot.usage ? `${snapshot.usage.totalTokens}|${snapshot.usage.totalCost}` : "",
+			u: snapshot.usage
+				? {
+						t: snapshot.usage.totalTokens,
+						c: snapshot.usage.totalCost,
+						p: (snapshot.usage.plans ?? []).map(p => `${p.provider}|${p.label}`),
+						r: (snapshot.usage.reports ?? []).map(r => {
+							const src = r.metadata?.source ?? "builtin";
+							const route = r.metadata?.route ?? r.metadata?.profileId ?? r.metadata?.accountId ?? "";
+							const plan = r.metadata?.planType ?? "";
+							const stale = r.metadata?.stale ? 1 : 0;
+							const peak = peakReportFraction(r);
+							return `${src}|${r.provider}|${route}|${plan}|${stale}|${peak === null ? "" : Math.round(peak * 100)}`;
+						}),
+						ac: (snapshot.usage.accounts ?? []).map(a => `${a.provider}|${a.plan ?? ""}|${(a.windows ?? []).length}`),
+					}
+				: "",
 		});
 
 	const update = (rawSnapshot) => {
@@ -550,6 +588,34 @@ function formatTokens(n) {
 	if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
 	if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
 	return String(n);
+}
+
+/** Highest used fraction (0..1) across a UsageReport's limits, or null. */
+function peakReportFraction(report) {
+	const limits = Array.isArray(report?.limits) ? report.limits : [];
+	let peak = null;
+	for (const limit of limits) {
+		const amount = limit?.amount;
+		if (!amount || typeof amount !== "object") continue;
+		let frac = null;
+		if (typeof amount.usedFraction === "number" && Number.isFinite(amount.usedFraction)) {
+			frac = amount.usedFraction;
+		} else if (
+			typeof amount.used === "number" &&
+			typeof amount.limit === "number" &&
+			Number.isFinite(amount.used) &&
+			Number.isFinite(amount.limit) &&
+			amount.limit > 0
+		) {
+			frac = amount.used / amount.limit;
+		} else if (amount.unit === "percent" && typeof amount.used === "number" && Number.isFinite(amount.used)) {
+			frac = amount.used / 100;
+		} else if (typeof amount.remainingFraction === "number" && Number.isFinite(amount.remainingFraction)) {
+			frac = Math.max(0, 1 - amount.remainingFraction);
+		}
+		if (frac !== null && (peak === null || frac > peak)) peak = frac;
+	}
+	return peak;
 }
 
 module.exports = { createTrayController };

@@ -400,15 +400,26 @@
 
 .gui-tray-menu__provider-head {
 	display: flex;
-	align-items: baseline;
+	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
-	padding: 2px 0 4px;
+	padding: 2px 0 2px;
 }
 
 .gui-tray-menu__provider-name {
 	font-weight: 600;
 	font-size: 12px;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-tray-menu__provider-badges {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex-shrink: 0;
 }
 
 .gui-tray-menu__account-plan {
@@ -417,6 +428,41 @@
 	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
 	font-size: 10.5px;
 	opacity: 0.9;
+}
+
+.gui-tray-menu__source-chip,
+.gui-tray-menu__stale-chip {
+	padding: 0 5px;
+	border-radius: var(--radius-sm);
+	font-size: 10px;
+	line-height: 1.5;
+	background: color-mix(in oklab, var(--color-text) 9%, transparent);
+	color: color-mix(in oklab, var(--color-text) 78%, transparent);
+}
+
+.gui-tray-menu__source-chip[data-source="local-cli"] {
+	background: color-mix(in oklab, var(--color-accent) 13%, transparent);
+	color: var(--color-accent);
+}
+
+.gui-tray-menu__stale-chip {
+	background: color-mix(in oklab, #fbbf24 18%, transparent);
+	color: #f59e0b;
+}
+
+.gui-tray-menu__provider-account {
+	font-size: 10.5px;
+	opacity: 0.62;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	padding-bottom: 2px;
+}
+
+.gui-tray-menu__win-mode {
+	font-size: 10px;
+	font-weight: 500;
+	opacity: 0.72;
 }
 
 .gui-tray-menu__win-head {

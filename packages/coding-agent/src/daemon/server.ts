@@ -30,7 +30,7 @@ import type {
 import { getDashboardStats } from "@musepi/musepi-stats";
 import type { AgentEvent } from "@musepi/pi-agent-core";
 import { agentPauseGate } from "@musepi/pi-agent-core";
-import { resolveUsedFraction } from "@musepi/pi-ai";
+import { resolveUsedFraction, type UsageReport } from "@musepi/pi-ai";
 import { getOAuthProviders } from "@musepi/pi-ai/oauth";
 import { resolveModelCapabilities } from "@musepi/pi-catalog/identity";
 import { getBundledProviders } from "@musepi/pi-catalog/models";
@@ -755,6 +755,36 @@ export class DaemonServer {
 	}
 	/** L2 宿主服务注册表（P1 服务抽取）。服务的 case 委托入口见构造函数。 */
 	readonly #services = new HostServices();
+	/** Cached unified subscription quota reports for the 5s tray poll. */
+	#trayUsageCache: { expiresAt: number; reports: UsageReport[] } | null = null;
+	#trayUsageInflight: Promise<UsageReport[]> | null = null;
+	async #getTrayUsageReports(): Promise<UsageReport[]> {
+		const now = Date.now();
+		if (this.#trayUsageCache && this.#trayUsageCache.expiresAt > now) {
+			return this.#trayUsageCache.reports;
+		}
+		if (this.#trayUsageInflight) return this.#trayUsageInflight;
+		const run = (async (): Promise<UsageReport[]> => {
+			try {
+				const liveIds = Array.from(this.#host.sessions());
+				const liveSessionId = liveIds.find(
+					id => typeof this.#host.get(id)?.agentSession?.fetchUsageReports === "function",
+				);
+				const result = await this.#services
+					.get<UsageService>("usage")
+					.reports(liveSessionId ? { sessionId: liveSessionId } : {});
+				const reports = Array.isArray(result.reports) ? result.reports : [];
+				this.#trayUsageCache = { expiresAt: Date.now() + (reports.length > 0 ? 45_000 : 15_000), reports };
+				return reports;
+			} catch {
+				return this.#trayUsageCache?.reports ?? [];
+			} finally {
+				this.#trayUsageInflight = null;
+			}
+		})();
+		this.#trayUsageInflight = run;
+		return run;
+	}
 	/** Sessions with an in-flight reload; a second request is rejected instead of
 	 *  interleaving abort/switch/reminder work on the same AgentSession. */
 	readonly #reloadingSessions = new Set<string>();
@@ -4326,6 +4356,7 @@ export class DaemonServer {
 					totalTokens: number;
 					totalCost: number;
 					topModels: { name: string; cost: number }[];
+					reports?: UsageReport[];
 					plans?: { provider: string; label: string }[];
 					accounts?: {
 						provider: string;
@@ -4349,18 +4380,27 @@ export class DaemonServer {
 						totalCost: o.totalCost ?? 0,
 						topModels: (stats.byModel ?? []).slice(0, 3).map(m => ({ name: m.model, cost: m.totalCost })),
 					};
-					// /usage-aligned subscription summary: per provider, per
-					// limit-window (5h/7d/...), per CREDENTIAL (scope.accountId)
-					// — same bucketing the TUI/GUI /usage render. Each account
-					// contributes its most-burned fraction per window (the
-					// binding meter). Needs a live session's report pool.
-					const liveIds = Array.from(this.#host.sessions());
-					if (liveIds.length > 0) {
-						const live = this.#host.get(liveIds[0]);
-						const reports = live?.agentSession ? ((await live.agentSession.fetchUsageReports()) ?? []) : [];
+				} catch {
+					// stats unavailable (no session files yet) — still surface subscription quotas below
+				}
+				// Unified subscription quota pool (builtin OAuth + local CLI):
+				// reuse UsageService.reports() with a TTL cache so the 5s tray
+				// poll works without an active session and matches the client's
+				// aggregated subscription panel.
+				try {
+					const reports = await this.#getTrayUsageReports();
+					if (reports.length > 0) {
+						usage ??= { totalTokens: 0, totalCost: 0, topModels: [] };
+						usage.reports = reports;
 						const plans = reports
-							.filter(r => typeof r.metadata?.planType === "string")
-							.map(r => ({ provider: r.provider, label: String(r.metadata!.planType) }));
+							.filter(r => typeof r.metadata?.planType === "string" && r.metadata.planType.trim())
+							.map(r => ({
+								provider:
+									typeof r.metadata?.engineName === "string" && r.metadata.engineName.trim()
+										? r.metadata.engineName.trim()
+										: r.provider,
+								label: String(r.metadata!.planType),
+							}));
 						if (plans.length > 0) usage.plans = plans;
 						const accounts = reports.map((r, ri) => {
 							const windows = new Map<
@@ -4374,6 +4414,14 @@ export class DaemonServer {
 									>;
 								}
 							>();
+							const accountLabel =
+								typeof r.metadata?.profileName === "string" && r.metadata.profileName.trim()
+									? r.metadata.profileName.trim()
+									: typeof r.metadata?.email === "string" && r.metadata.email.trim()
+										? r.metadata.email.trim()
+										: typeof r.metadata?.accountLabel === "string" && r.metadata.accountLabel.trim()
+											? r.metadata.accountLabel.trim()
+											: undefined;
 							for (const limit of r.limits ?? []) {
 								const windowId = limit.window?.id ?? limit.scope?.windowId ?? "default";
 								const windowLabel = limit.window?.label ?? windowId;
@@ -4382,16 +4430,15 @@ export class DaemonServer {
 								const acctId = limit.scope?.accountId ?? `acct-${ri}`;
 								const acct = win.accounts.get(acctId) ?? {
 									label:
-										typeof r.metadata?.email === "string" && r.metadata.email
-											? r.metadata.email
-											: typeof acctId === "string" && acctId.startsWith("acct-")
-												? `account ${ri + 1}`
-												: acctId,
+										accountLabel ??
+										(typeof acctId === "string" && acctId.startsWith("acct-")
+											? `account ${ri + 1}`
+											: acctId),
 									used: 0,
 									fraction: 0,
 								};
 								const fraction = resolveUsedFraction(limit) ?? 0;
-								if (fraction > acct.fraction) {
+								if (fraction >= acct.fraction) {
 									acct.fraction = fraction;
 									acct.used = limit.amount?.used ?? acct.used;
 									acct.limit = limit.amount?.limit ?? acct.limit;
@@ -4403,7 +4450,10 @@ export class DaemonServer {
 								windows.set(key, win);
 							}
 							return {
-								provider: r.provider,
+								provider:
+									typeof r.metadata?.engineName === "string" && r.metadata.engineName.trim()
+										? r.metadata.engineName.trim()
+										: r.provider,
 								...(typeof r.metadata?.planType === "string" ? { plan: String(r.metadata.planType) } : {}),
 								windows: [...windows.values()].map(w => ({
 									label: w.label,
@@ -4415,7 +4465,7 @@ export class DaemonServer {
 						if (accounts.some(a => a.windows.some(w => w.accounts.length > 0))) usage.accounts = accounts;
 					}
 				} catch {
-					// stats unavailable (no session files yet) — tray omits Usage
+					// subscription reports unavailable — leave stats-only or null usage
 				}
 				// Recent Bots (DS tray parity): waiting/working/unread first,
 				// then most-recently-active — the projection owns ordering

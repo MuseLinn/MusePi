@@ -19,9 +19,26 @@
  * usage) scrolls internally only once content outgrows the cap.
  */
 
-import { ensureLiquidGlass } from "@musepi/client-core";
+import { ensureLiquidGlass, useLocale } from "@musepi/client-core";
 import { botFace } from "@musepi/client-core/src/lib/bot-face";
 import { THEME_BOOT_CACHE_KEY, type ThemeBootCache } from "@musepi/client-core/src/lib/theme";
+import {
+	fmtQuotaDuration,
+	formatQuotaPercent,
+	QUOTA_DISPLAY_MODE_CHANGED_EVENT,
+	QUOTA_DISPLAY_MODE_KEY,
+	type QuotaDisplayMode,
+	type QuotaReportSource,
+	quotaReportKey,
+	quotaUsedFraction,
+	readQuotaDisplayMode,
+	reportAccountLabel,
+	reportDisplayName,
+	reportPlanLabel,
+	reportSourceOf,
+	sortReportsByUrgency,
+	type UsageReportView,
+} from "@musepi/client-core/src/lib/usage-quota-store";
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import type { OrbState } from "@musepi/client-core/src/vendor/thinking-orbs";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
@@ -86,6 +103,7 @@ export interface TraySnapshot {
 		totalTokens?: number;
 		totalCost?: number;
 		topModels?: { name: string; cost: number }[];
+		reports?: UsageReportView[];
 		plans?: { provider: string; label: string }[];
 		accounts?: TrayAccountReport[];
 	};
@@ -157,45 +175,102 @@ function formatTokens(n?: number): string {
 	return String(n);
 }
 
-// ── Usage model: provider-grouped, credential-columned ──────────────────
-// The daemon emits one report per credential, so a provider with two
-// credentials appears twice in `accounts` — keying by provider alone would
-// collide. Merge the reports per provider, align their limit-windows, and
-// render each credential as a column with the aggregate at the far right
-// (the tray analogue of TUI /usage).
+// ── Usage model: unified reports first, legacy accounts fallback ────────
+// Newer daemons attach the normalized `UsageReportView[]` returned by
+// `UsageService.reports()` (builtin OAuth + local CLI quotas). Older
+// snapshots without `reports` fall back to the legacy provider-grouped
+// `accounts` projection.
 
-/** One limit-window row inside a provider group; `cells` are the
- *  side-by-side credential columns. */
+/** One limit-window row inside a provider group; `cells` hold the
+ *  credentials contributing to this window (worst drives the bar). */
 interface UsageWindowRow {
 	label: string;
 	windowLabel?: string;
 	cells: { cred: string; acct: TrayAccount }[];
 }
-interface UsageProviderRow {
+interface UsageCardRow {
+	key: string;
 	provider: string;
+	displayName: string;
 	plan?: string;
+	source?: QuotaReportSource;
+	account?: string;
+	stale?: boolean;
 	windows: UsageWindowRow[];
 }
 
-/** Sum of all credential fractions — TUI /usage orders providers by this. */
-function providerPressure(row: UsageProviderRow): number {
+function sourceBadgeLabel(source: QuotaReportSource, isZh: boolean): string {
+	return source === "local-cli" ? (isZh ? "本地 CLI" : "Local CLI") : isZh ? "内置" : "Built-in";
+}
+
+function buildUsageRowsFromReports(reports: readonly UsageReportView[], nowMs: number): UsageCardRow[] {
+	const sorted = sortReportsByUrgency(reports);
+	const rows: UsageCardRow[] = [];
+	for (const [ri, report] of sorted.entries()) {
+		const displayName = reportDisplayName(report);
+		const plan = reportPlanLabel(report) ?? undefined;
+		const account = reportAccountLabel(report) ?? undefined;
+		const source = reportSourceOf(report);
+		const stale = report.metadata?.stale === true;
+		const windows = new Map<string, UsageWindowRow>();
+		for (const limit of report.limits ?? []) {
+			const fraction = quotaUsedFraction(limit);
+			if (fraction === null) continue;
+			const windowId = limit.window?.id ?? limit.scope?.windowId ?? "default";
+			const windowLabel = limit.window?.label ?? (windowId !== "default" ? windowId : undefined);
+			const key = `${limit.label}|${windowId}`;
+			const row = windows.get(key) ?? { label: limit.label, windowLabel, cells: [] };
+			const resetsIn =
+				typeof limit.window?.resetsAt === "number" && Number.isFinite(limit.window.resetsAt) && limit.window.resetsAt > nowMs
+					? limit.window.resetsAt - nowMs
+					: undefined;
+			row.cells.push({
+				cred: account ?? limit.scope?.accountId ?? displayName,
+				acct: {
+					label: account ?? limit.scope?.accountId ?? displayName,
+					used: limit.amount?.used ?? Math.round(fraction * 100),
+					...(limit.amount?.limit !== undefined ? { limit: limit.amount.limit } : {}),
+					fraction,
+					...(resetsIn !== undefined ? { resetsIn } : {}),
+				},
+			});
+			windows.set(key, row);
+		}
+		const windowRows = [...windows.values()].filter(row => row.cells.length > 0);
+		if (windowRows.length === 0) continue;
+		rows.push({
+			key: quotaReportKey(report, ri),
+			provider: report.provider,
+			displayName,
+			...(plan && plan.toLowerCase() !== displayName.toLowerCase() ? { plan } : {}),
+			source,
+			...(account && account.toLowerCase() !== displayName.toLowerCase() ? { account } : {}),
+			...(stale ? { stale: true } : {}),
+			windows: windowRows,
+		});
+	}
+	return rows;
+}
+
+/** Sum of all credential fractions — legacy fallback ordering. */
+function providerPressure(row: UsageCardRow): number {
 	return row.windows.reduce(
 		(sum, w) => sum + w.cells.reduce((s, c) => s + (Number.isFinite(c.acct.fraction) ? c.acct.fraction : 0), 0),
 		0,
 	);
 }
 
-function buildUsageRows(accounts: TrayAccountReport[]): UsageProviderRow[] {
+function buildUsageRows(accounts: TrayAccountReport[]): UsageCardRow[] {
 	const byProvider = new Map<string, TrayAccountReport[]>();
 	for (const report of accounts) {
 		const list = byProvider.get(report.provider) ?? [];
 		list.push(report);
 		byProvider.set(report.provider, list);
 	}
-	const rows: UsageProviderRow[] = [];
+	const rows: UsageCardRow[] = [];
 	for (const [provider, reports] of byProvider) {
 		// Merge windows across credentials by (label, windowLabel), keeping
-		// first-seen order; each credential contributes one column.
+		// first-seen order; each credential contributes one entry.
 		const windows = new Map<string, UsageWindowRow>();
 		for (const report of reports) {
 			for (const win of report.windows ?? []) {
@@ -211,13 +286,15 @@ function buildUsageRows(accounts: TrayAccountReport[]): UsageProviderRow[] {
 			.map(row => ({ ...row, cells: row.cells.slice(0, 4) }))
 			.filter(row => row.cells.length > 0);
 		if (windowRows.length === 0) continue;
+		const plan = reports.map(r => r.plan).find(p => typeof p === "string" && p) ?? undefined;
 		rows.push({
+			key: `legacy:${provider}`,
 			provider,
-			plan: reports.map(r => r.plan).find(p => typeof p === "string" && p) ?? undefined,
+			displayName: provider,
+			...(plan && plan.toLowerCase() !== provider.toLowerCase() ? { plan } : {}),
 			windows: windowRows,
 		});
 	}
-	// Least-burned first, TUI /usage ordering.
 	return rows.sort((a, b) => providerPressure(a) - providerPressure(b) || a.provider.localeCompare(b.provider));
 }
 
@@ -232,6 +309,21 @@ function barWidth(fraction: number): string {
 }
 
 export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
+	const locale = useLocale();
+	const isZh = locale.toLowerCase().startsWith("zh");
+	const [displayMode, setDisplayMode] = useState<QuotaDisplayMode>(readQuotaDisplayMode);
+	useEffect(() => {
+		const syncMode = (): void => setDisplayMode(readQuotaDisplayMode());
+		const onStorage = (event: StorageEvent): void => {
+			if (!event.key || event.key === QUOTA_DISPLAY_MODE_KEY) syncMode();
+		};
+		window.addEventListener("storage", onStorage);
+		window.addEventListener(QUOTA_DISPLAY_MODE_CHANGED_EVENT, syncMode);
+		return () => {
+			window.removeEventListener("storage", onStorage);
+			window.removeEventListener(QUOTA_DISPLAY_MODE_CHANGED_EVENT, syncMode);
+		};
+	}, []);
 	// Shared scroll-edge feather: the middle area fades where content hides
 	// beyond it (same mechanism as every app list), instead of hard-cutting
 	// the last row against the footer border.
@@ -295,7 +387,12 @@ export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 	const approvals = Array.isArray(snap.approvals) ? snap.approvals : [];
 	const usage = snap.usage && typeof snap.usage === "object" ? snap.usage : null;
 	const active = Number.isFinite(snap.activeCount) ? (snap.activeCount ?? 0) : 0;
-	const usageRows = usage?.accounts ? buildUsageRows(usage.accounts) : [];
+	const usageRows =
+		Array.isArray(usage?.reports) && usage.reports.length > 0
+			? buildUsageRowsFromReports(usage.reports, Date.now())
+			: usage?.accounts
+				? buildUsageRows(usage.accounts)
+				: [];
 
 	return (
 		<div ref={rootRef} className="gui-tray-menu gui-liquid-glass gui-pane-ultrathick">
@@ -447,11 +544,31 @@ export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 							<div className="gui-tray-menu__empty">{t("general.noUsageData")}</div>
 						) : (
 							usageRows.map(row => (
-								<div key={row.provider} className="gui-tray-menu__provider">
+								<div key={row.key} className="gui-tray-menu__provider" data-quota-source={row.source}>
 									<div className="gui-tray-menu__provider-head">
-										<span className="gui-tray-menu__provider-name">{row.provider}</span>
-										{row.plan && <span className="gui-tray-menu__account-plan">{row.plan}</span>}
+										<span className="gui-tray-menu__provider-name">{row.displayName}</span>
+										<span className="gui-tray-menu__provider-badges">
+											{row.plan && <span className="gui-tray-menu__account-plan">{row.plan}</span>}
+											{row.source && (
+												<span className="gui-tray-menu__source-chip" data-source={row.source}>
+													{sourceBadgeLabel(row.source, isZh)}
+												</span>
+											)}
+											{row.stale && (
+												<span
+													className="gui-tray-menu__stale-chip"
+													title={isZh ? "最近刷新失败，显示缓存结果" : "Showing cached data"}
+												>
+													{isZh ? "缓存" : "Cached"}
+												</span>
+											)}
+										</span>
 									</div>
+									{row.account && (
+										<div className="gui-tray-menu__provider-account" title={row.account}>
+											{row.account}
+										</div>
+									)}
 									{row.windows.map((w, wi) => {
 										// One bar per window: the worst credential drives it
 										// (the binding constraint), every credential stays in
@@ -462,34 +579,47 @@ export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 											(best, c) => (c.acct.fraction > best.acct.fraction ? c : best),
 											w.cells[0]!,
 										);
-										const pct = Math.round(
-											(Number.isFinite(worst.acct.fraction) ? worst.acct.fraction : 0) * 100,
-										);
+										const usedFrac = Number.isFinite(worst.acct.fraction) ? worst.acct.fraction : 0;
+										const pctText =
+											formatQuotaPercent(usedFrac, displayMode)?.text ?? `${Math.round(usedFrac * 100)}%`;
 										const detail = w.cells
-											.map(c => `${c.cred}: ${Math.round(c.acct.fraction * 100)}%`)
+											.map(
+												c =>
+													`${c.cred}: ${formatQuotaPercent(c.acct.fraction, displayMode)?.text ?? `${Math.round(c.acct.fraction * 100)}%`}`,
+											)
 											.join(" · ");
 										const windowKey = `${w.label}|${w.windowLabel ?? ""}`;
+										const showMetaCred = !row.account || worst.cred !== row.account;
+										const metaParts = [
+											...(showMetaCred ? [worst.cred] : []),
+											...(worst.acct.resetsIn !== undefined && worst.acct.resetsIn > 0
+												? [fmtQuotaDuration(worst.acct.resetsIn)]
+												: []),
+										];
 										return (
 											<div key={`${windowKey}|${wi}`} className="gui-tray-menu__win" title={detail}>
 												<div className="gui-tray-menu__win-head">
 													<span className="gui-tray-menu__win-label">
 														{w.label}
-														{w.windowLabel && w.windowLabel !== w.label ? ` (${w.windowLabel})` : ""}
+														{w.windowLabel &&
+														w.windowLabel !== w.label &&
+														!w.label.toLowerCase().includes(w.windowLabel.toLowerCase())
+															? ` (${w.windowLabel})`
+															: ""}
 													</span>
-													<span className="gui-tray-menu__win-pct">{pct}%</span>
+													<span className="gui-tray-menu__win-pct">
+														{displayMode === "remaining" && (
+															<span className="gui-tray-menu__win-mode">{isZh ? "剩余" : "left"} </span>
+														)}
+														{pctText}
+													</span>
 												</div>
 												<div className="gui-tray-menu__limit-track">
-													<div
-														className={barClass(worst.acct.fraction)}
-														style={{ width: barWidth(worst.acct.fraction) }}
-													/>
+													<div className={barClass(usedFrac)} style={{ width: barWidth(usedFrac) }} />
 												</div>
-												<div className="gui-tray-menu__win-meta">
-													{worst.cred}
-													{worst.acct.resetsIn !== undefined
-														? ` · ${Math.ceil(worst.acct.resetsIn / 3_600_000)}h`
-														: ""}
-												</div>
+												{metaParts.length > 0 && (
+													<div className="gui-tray-menu__win-meta">{metaParts.join(" · ")}</div>
+												)}
 											</div>
 										);
 									})}
