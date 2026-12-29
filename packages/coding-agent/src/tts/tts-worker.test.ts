@@ -195,9 +195,15 @@ describe("tts worker error channel", () => {
 		expect(sent.some(m => m.type === "downloaded" && m.id === "r2")).toBe(false);
 	});
 
-	it("normalizes Chinese and ASCII semicolons to commas for natural Sherpa pauses", () => {
+	it("normalizes semicolons and prose dashes to commas while preserving math and ranges", () => {
 		expect(normalizeSherpaTtsText("不会被朗读；下一句")).toBe("不会被朗读，下一句");
 		expect(normalizeSherpaTtsText("first clause; second clause")).toBe("first clause， second clause");
+		expect(normalizeSherpaTtsText("做一个可拖动的杠杆交互演示 — 先按规范确认设计要点")).toBe(
+			"做一个可拖动的杠杆交互演示，先按规范确认设计要点",
+		);
+		expect(normalizeSherpaTtsText("核心概念——实时交互。")).toBe("核心概念，实时交互。");
+		expect(normalizeSherpaTtsText("结论 - 先验证再发布。")).toBe("结论，先验证再发布。");
+		expect(normalizeSherpaTtsText("3 - 2 = 1, 10–20 ms, foo-bar")).toBe("3 - 2 = 1, 10–20 ms, foo-bar");
 	});
 
 	it("pongs pings (worker liveness contract)", async () => {

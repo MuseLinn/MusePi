@@ -854,13 +854,14 @@ function VoiceSetupCard({
 	onDismiss(): void;
 	onNative?(): void;
 }): ReactNode {
+	const modelTag = state.size ? `${state.label} (${state.size})` : state.label;
 	return (
 		<div className="sh-voice-guide sh-voice-setup" role="alertdialog" aria-label={t("settings.voiceSetupTitle")}>
 			<p className="sh-voice-guide-title">{t("settings.voiceSetupTitle")}</p>
 			{state.phase === "prompt" && (
 				<>
 					<p className="sh-voice-guide-sub">
-						{t("settings.voiceSetupDesc", { model: state.label, size: state.size })}
+						{t("settings.voiceSetupDesc", { model: state.label, size: state.size || "—" })}
 					</p>
 					<p className="sh-voice-setup-note">{t("settings.voiceSetupNote")}</p>
 				</>
@@ -877,7 +878,7 @@ function VoiceSetupCard({
 						<div className="sh-voice-setup-bar-fill" style={{ width: `${state.percent}%` }} />
 					</div>
 					<p className="sh-voice-setup-note">
-						{state.label} · {state.percent > 0 ? `${state.percent}%` : t("settings.voiceSetupPreparing")}
+						{modelTag} · {state.percent > 0 ? `${state.percent}%` : t("settings.voiceSetupPreparing")}
 					</p>
 				</>
 			)}

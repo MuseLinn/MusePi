@@ -185,6 +185,12 @@ const zhVoice = {
 	"Summarize this meeting into three action items…": "帮我把这段会议纪要整理成三条待办事项…",
 	"sensevoice · 180 ms · cleaned": "sensevoice · 180 ms · 已清理",
 	"Copied to clipboard. Press Ctrl+V to paste manually.": "已复制到剪贴板，按 Ctrl+V 手动粘贴",
+	"Checking read-aloud model…": "正在检查朗读模型…",
+	"Read-aloud model required": "使用本地朗读前需要下载 {model}，之后可离线播报。",
+	"Read-aloud model ready": "朗读模型已就绪：{model}。",
+	"Downloading read-aloud model": "正在下载朗读模型：{model}",
+	"Read-aloud model download failed": "朗读模型下载失败，请检查网络后重试。",
+	"Download model": "下载模型",
 	"dictation-start": "听写开始",
 	"dictation-stop": "听写结束",
 } as const;
@@ -226,6 +232,10 @@ registerTranslations("en-US", {
 	"Click a voice to preview": "Click a voice to preview",
 	"Previewing voice…": "Previewing…",
 	"Download model to preview voices": "Download model to preview voices",
+	"Read-aloud model required": "Download {model} once for offline read-aloud.",
+	"Read-aloud model ready": "Read-aloud model ready: {model}.",
+	"Downloading read-aloud model": "Downloading read-aloud model: {model}",
+	"Read-aloud model download failed": "Read-aloud model download failed. Check your network and retry.",
 	"dictation-start": "Dictation start",
 	"dictation-stop": "Dictation stop",
 });

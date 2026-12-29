@@ -121,7 +121,7 @@ const TTS_SAMPLE_MARKDOWN = [
 	'const model = await downloadTtsModel("matcha-zh");',
 	"```",
 	"",
-	"上面的代码块在 sanitize 模式下会被整段跳过，不会被朗读。行内术语如 *neural TTS* 和 `sampleRate` 会保留在朗读中。语速可以在「朗读速率」里调整。",
+	"上面这段代码在净化模式下会自动略过。行内术语如 *neural TTS* 和 `sampleRate` 会保留在朗读中，语速可以在「朗读速率」里调整。",
 ].join("\n");
 
 const VOICE_TABS = ["voice"];

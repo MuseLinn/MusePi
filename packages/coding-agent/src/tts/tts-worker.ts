@@ -652,13 +652,25 @@ function clampSpeed(speed: number | undefined): number {
 }
 
 /**
- * Normalize punctuation that sherpa-onnx TTS lexicons (e.g. Matcha-TTS) do not
- * split or pause on. In Matcha's `matcha-tts-lexicon.cc`, `;` is emitted as a
- * non-splitting token so clauses run straight across it — converting `；` / `;`
- * to a comma produces a clean pause without changing meaning. Exported for tests.
+ * Normalize punctuation that sherpa-onnx TTS lexicons (e.g. Matcha-TTS /
+ * Kokoro-zh / espeak-ng) misread or fail to pause on:
+ * - `;` / `；`: Matcha's lexicon emits a non-splitting token so clauses run
+ *   straight across it → map to `，`.
+ * - Prose em-dashes / en-dashes (`—`, `——`, `―`, non-numeric `–`, and spaced
+ *   non-numeric ` - ` / ` -- `): lexicons map them to `-` and speak `"减"`
+ *   (minus) → map to `，` while keeping math subtraction (`3 - 2`) and ranges
+ *   (`10–20`) intact.
+ * Exported for tests.
  */
 export function normalizeSherpaTtsText(text: string): string {
-	return text.replace(/[；;]/g, "，");
+	return text
+		.replace(/[；;]/g, "，")
+		.replace(/\s*[—―]+\s*/g, "，")
+		.replace(/(?<!\d)\s*–+\s*(?!\d)/g, "，")
+		.replace(/(?<!\d)\s+-{1,2}\s+(?!\d)/g, "，")
+		.replace(/，\s*，+/g, "，")
+		.replace(/([。！？、：])\s*，/g, "$1")
+		.replace(/，\s*([。！？、：])/g, "$1");
 }
 
 async function isSherpaModelCachedOnDisk(modelKey: TtsLocalModelKey): Promise<boolean> {

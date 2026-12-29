@@ -76,8 +76,43 @@ describe("splitSpeakableSentences", () => {
 describe("sanitizeForSpeech", () => {
 	test("replaces fenced code with the localized placeholder, even in raw mode", () => {
 		const md = "结果如下：\n```ts\nconst x = 1;\n```\n完毕。";
-		expect(sanitizeForSpeech(md, "sanitize")).toBe("结果如下： 代码块 完毕。");
-		expect(sanitizeForSpeech(md, "raw")).toBe("结果如下： 代码块 完毕。");
+		expect(sanitizeForSpeech(md, "sanitize")).toBe("结果如下： 此处代码已略过。 完毕。");
+		expect(sanitizeForSpeech(md, "raw")).toBe("结果如下： 此处代码已略过。 完毕。");
+	});
+
+	test("replaces generative UI, diagram, and carousel fences with distinct placeholders", () => {
+		const md = [
+			"先看交互卡片：",
+			"```ui",
+			'root = Stack([Text("Demo")])',
+			"```",
+			"再看流程图：",
+			"```mermaid",
+			"graph TD; A-->B;",
+			"```",
+			"还有轮播：",
+			"```carousel",
+			"Slide 1",
+			"```",
+		].join("\n");
+		const out = sanitizeForSpeech(md, "sanitize");
+		expect(out).toContain("此处界面卡片已略过。");
+		expect(out).toContain("此处图表已略过。");
+		expect(out).toContain("此处轮播内容已略过。");
+		expect(out).not.toContain("Stack");
+		expect(out).not.toContain("graph TD");
+		expect(out).not.toContain("Slide 1");
+	});
+
+	test("normalizes prose em-dashes and spaced hyphens to pauses without touching math or ranges", () => {
+		expect(sanitizeForSpeech("做一个可拖动的杠杆交互演示 — 先按规范确认设计要点，再交执行。", "sanitize")).toBe(
+			"做一个可拖动的杠杆交互演示，先按规范确认设计要点，再交执行。",
+		);
+		expect(sanitizeForSpeech("核心概念——实时交互——很简单。", "raw")).toBe("核心概念，实时交互，很简单。");
+		expect(sanitizeForSpeech("结果是 3 - 2 = 1，区间 10–20 ms，标识 foo-bar。", "sanitize")).toBe(
+			"结果是 3 - 2 = 1，区间 10–20 ms，标识 foo-bar。",
+		);
+		expect(sanitizeForSpeech("结论 - 先验证再发布。", "sanitize")).toBe("结论，先验证再发布。");
 	});
 
 	test("speaks the link label and the bare URL's host, not the href", () => {

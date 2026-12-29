@@ -189,8 +189,8 @@ describe("createIncrementalSpeaker", () => {
 		await tick();
 		await tick();
 		const combined = fake.synthTexts().join(" ");
-		// Exactly one code-block placeholder (plus the literal word "代码块" in the prose).
-		expect(combined.match(/代码块/g)?.length ?? 0).toBe(2);
+		// Exactly one code-block omission cue.
+		expect(combined.match(/此处代码已略过。/g)?.length ?? 0).toBe(1);
 		expect(combined).toContain("上面的代码块会被跳过。");
 		expect(combined).toContain("语速可以调整。");
 		expect(combined).not.toContain("downloadTtsModel");
@@ -213,5 +213,23 @@ describe("createIncrementalSpeaker", () => {
 		speaker.feed("第一句。第二句。第三句。");
 		await tick();
 		expect(fake.synthTexts()).toEqual(["第一句。"]);
+	});
+
+	it("appends later assistant messages in the same turn without repeating earlier text or leaking ui fences", async () => {
+		const fake = new FakeRpc();
+		const speaker = make(fake);
+		const msg1 = "做一个可拖动的杠杆交互演示 — 先按规范确认设计要点，再交执行。";
+		speaker.feed(msg1);
+		await tick();
+		const msg2 = '下面给出交互卡片：\n```ui\nroot = Stack([Text("Demo")])\n```\n已完成。';
+		speaker.feed(`${msg1}\n\n${msg2}`);
+		speaker.finish();
+		await tick();
+		const texts = fake.synthTexts();
+		const combined = texts.join(" ");
+		expect(combined.match(/做一个可拖动的杠杆交互演示/g)?.length ?? 0).toBe(1);
+		expect(combined).not.toContain("—");
+		expect(combined).toContain("此处界面卡片已略过。");
+		expect(combined).not.toContain("Stack");
 	});
 });

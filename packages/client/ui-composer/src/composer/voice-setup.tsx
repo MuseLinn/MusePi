@@ -8,10 +8,11 @@
  *
  * Flow: mic click → stt.modelStatus (defaultKey/defaultCached, A2) → cached
  * ⇒ proceed straight into dictation; missing ⇒ open this dialog (prompt:
- * model label + size hint + 稍后/前往安装) → 前往安装 fires stt.modelDownload
- * and the dialog switches to a live progress bar riding the same global
- * stt.download* events as the settings voice page → done closes the dialog and
- * auto-starts the dictation the user originally asked for; error offers 重试.
+ * model label + size hint + 稍后/去设置切云端/前往安装) → 前往安装 fires
+ * stt.modelDownload and the dialog switches to a live progress bar riding the
+ * same global stt.download* events as the settings voice page → done closes
+ * the dialog and auto-starts the dictation the user originally asked for;
+ * error offers 重试 or switching to cloud STT in Settings → Voice.
  *
  * client-core ships the parity card: Composer.tsx `setup` state + VoiceSetupCard
  * (same wire flow, plus the device-native recognizer escape hatch). Both ride
@@ -22,21 +23,18 @@ import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { onDaemonEvents } from "@musepi/client-core/src/lib/daemon-events-hub";
+import { Button } from "@musepi/client-ui-primitives";
+import { TIER_META } from "@musepi/client-ui-settings-form/src/client/voice-model-picker";
 import { isSttDownloadEvent, type SttModelStatusResponse } from "@musepi/pi-wire";
+import {
+	Download as DownloadIconData,
+	Mic as MicIconData,
+	Settings2 as Settings2IconData,
+	TriangleAlert as TriangleAlertIconData,
+	X as XIconData,
+} from "lucide";
+import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-
-/** Size hints mirror stt/models.ts `sizeHint` (local UI data; the wire row
- *  stays { key, label, cached }). Kept in sync with plugins/settings-voice/page.tsx
- *  TIER_META — if a tier is added/renamed, update both. */
-const SIZE_HINTS: Record<string, string> = {
-	fast: "~60 MB",
-	balanced: "~190 MB",
-	turbo: "~600 MB",
-	parakeet: "~680 MB",
-	sensevoice: "~239 MB",
-	"qwen3-0.6b": "~940 MB",
-	"qwen3-1.7b": "~2.3 GB",
-};
 
 interface SetupState {
 	modelKey: string;
@@ -166,7 +164,7 @@ export function useVoiceSetupGate(opts: {
 		setSetup({
 			modelKey: defaultKey,
 			label: status.models.find(m => m.key === defaultKey)?.label ?? defaultKey,
-			size: SIZE_HINTS[defaultKey] ?? "",
+			size: TIER_META[defaultKey]?.size ?? "",
 			phase: downloading ? "downloading" : "prompt",
 			percent: 0,
 			loaded: 0,
@@ -175,11 +173,17 @@ export function useVoiceSetupGate(opts: {
 		});
 	}, [rpc, enabled]);
 
+	const openCloudSettings = useCallback((): void => {
+		setSetup(null);
+		window.dispatchEvent(new CustomEvent("musepi-gui-open-settings-section", { detail: "voice:dictation" }));
+	}, []);
+
 	const dialog = setup ? (
 		<VoiceSetupDialog
 			state={setup}
 			onInstall={() => startDownload(setup.modelKey)}
 			onRetry={() => startDownload(setup.modelKey)}
+			onSwitchCloud={openCloudSettings}
 			onDismiss={() => setSetup(null)}
 		/>
 	) : null;
@@ -191,11 +195,13 @@ function VoiceSetupDialog({
 	state,
 	onInstall,
 	onRetry,
+	onSwitchCloud,
 	onDismiss,
 }: {
 	state: SetupState;
 	onInstall(): void;
 	onRetry(): void;
+	onSwitchCloud(): void;
 	onDismiss(): void;
 }) {
 	const [dismissing, setDismissing] = useState(false);
@@ -210,13 +216,31 @@ function VoiceSetupDialog({
 				? `${state.percent}%`
 				: t("settings.voiceSetupPreparing");
 
+	const leadingIcon =
+		state.phase === "error" ? TriangleAlertIconData : state.phase === "downloading" ? DownloadIconData : MicIconData;
+
 	return (
-		<div className="gui-voice-setup" data-dismissing={dismissing ? "" : undefined} role="dialog" aria-modal="false">
+		<div
+			className="gui-voice-setup"
+			data-phase={state.phase}
+			data-dismissing={dismissing ? "" : undefined}
+			role="dialog"
+			aria-modal="false"
+		>
 			<div className="gui-voice-setup-head">
+				<span className="gui-voice-setup-icon" aria-hidden="true">
+					<MorphIcon icon={leadingIcon} size={14} spring="snappy" reducedMotion="user" />
+				</span>
 				<span className="gui-voice-setup-title">{t("settings.voiceSetupTitle")}</span>
-				<button type="button" className="gui-voice-setup-close" onClick={close} aria-label={t("settings.later")}>
-					✕
-				</button>
+				<Button
+					variant="ghost"
+					size="icon"
+					className="gui-voice-setup-close"
+					onClick={close}
+					aria-label={t("settings.later")}
+				>
+					<MorphIcon icon={XIconData} size={13} spring="snappy" reducedMotion="user" />
+				</Button>
 			</div>
 			<div className="gui-voice-setup-body">
 				{state.phase === "prompt" && (
@@ -246,19 +270,28 @@ function VoiceSetupDialog({
 				{state.phase === "error" && <p className="gui-voice-setup-desc">{state.error}</p>}
 			</div>
 			<div className="gui-voice-setup-actions">
-				<button type="button" className="gui-voice-setup-btn" onClick={close}>
-					{t("settings.later")}
-				</button>
-				{state.phase === "prompt" && (
-					<button type="button" className="gui-voice-setup-btn gui-voice-setup-btn-primary" onClick={onInstall}>
-						{t("settings.voiceSetupInstall")}
-					</button>
+				{(state.phase === "prompt" || state.phase === "error") && (
+					<Button variant="ghost" size="xs" className="gui-voice-setup-cloud" onClick={onSwitchCloud}>
+						<MorphIcon icon={Settings2IconData} size={12} spring="snappy" reducedMotion="user" />
+						{t("settings.voiceSetupSwitchCloud")}
+					</Button>
 				)}
-				{state.phase === "error" && (
-					<button type="button" className="gui-voice-setup-btn gui-voice-setup-btn-primary" onClick={onRetry}>
-						{t("settings.retry")}
-					</button>
-				)}
+				<div className="gui-voice-setup-actions-end">
+					<Button variant="secondary" size="xs" onClick={close}>
+						{t("settings.later")}
+					</Button>
+					{state.phase === "prompt" && (
+						<Button variant="primary" size="xs" onClick={onInstall}>
+							<MorphIcon icon={DownloadIconData} size={12} spring="snappy" reducedMotion="user" />
+							{t("settings.voiceSetupInstall")}
+						</Button>
+					)}
+					{state.phase === "error" && (
+						<Button variant="primary" size="xs" onClick={onRetry}>
+							{t("settings.retry")}
+						</Button>
+					)}
+				</div>
 			</div>
 		</div>
 	);

@@ -9,7 +9,10 @@ import type { RpcClient } from "../src/lib/rpc";
 class FakeRpc {
 	readonly requests: { method: string; params: unknown }[] = [];
 	readonly cached = new Set<string>();
+	readonly ttsCached = new Set<string>();
+	readonly settings: Record<string, unknown> = {};
 	defaultKey = "balanced";
+	defaultTtsKey = "matcha-zh";
 	private readonly listeners = new Set<(event: { payload: unknown }) => void>();
 
 	request<T>(method: string, params?: unknown): Promise<T> {
@@ -25,9 +28,54 @@ class FakeRpc {
 				defaultCached: this.cached.has(this.defaultKey),
 			} as T);
 		}
+		if (method === "tts.modelStatus") {
+			return Promise.resolve({
+				models: [
+					{ key: "matcha-zh", label: "Matcha-TTS 中文", cached: this.ttsCached.has("matcha-zh") },
+					{ key: "kokoro", label: "Kokoro-82M", cached: this.ttsCached.has("kokoro") },
+				],
+				downloads: [],
+				defaultKey: this.defaultTtsKey,
+			} as T);
+		}
+		if (method === "voice.runtimeStatus") {
+			return Promise.resolve({
+				platform: "win32",
+				arch: "x64",
+				cpu: { model: "Mock CPU", logicalCores: 16 },
+				gpus: [{ name: "NVIDIA GeForce RTX 4060", vendor: "nvidia", discrete: true, dmlDeviceId: 1 }],
+				cuda: { detected: false },
+				sherpa: {
+					runtimeSource: "bundled",
+					compiledProviders: ["CPU"],
+					activeProvider: "CPU",
+					numThreads: 4,
+				},
+				onnx: {
+					compiledProviders: ["CPU", "DirectML"],
+					activeProvider: "DirectML",
+					selectedDmlDeviceId: 1,
+				},
+				settings: { device: "auto", cpuThreads: 0, dmlDeviceId: 1, sherpaRuntimeDir: "" },
+				cloud: { edgeAvailable: true, geminiConfigured: false },
+			} as T);
+		}
+		if (method === "settings.get") {
+			const keys = (params as { keys?: string[] } | undefined)?.keys ?? [];
+			const out: Record<string, unknown> = {};
+			for (const key of keys) {
+				if (key in this.settings) out[key] = this.settings[key];
+			}
+			return Promise.resolve(out as T);
+		}
 		if (method === "settings.set") {
-			const { key, value } = params as { key: string; value: string };
-			if (key === "stt.modelName") this.defaultKey = value;
+			const { key, value } = params as { key: string; value: unknown };
+			this.settings[key] = value;
+			if (key === "stt.modelName" && typeof value === "string") this.defaultKey = value;
+			if (key === "tts.localModel" && typeof value === "string") this.defaultTtsKey = value;
+		}
+		if (method === "tts.synthesize") {
+			return Promise.resolve({ error: "mock-no-audio", sampleRate: 0 } as T);
 		}
 		if (method === "import.agents") return Promise.resolve([] as T);
 		return Promise.resolve({ ok: true } as T);
@@ -152,7 +200,10 @@ describe("onboarding voice setup", () => {
 		await mountVoiceStep();
 
 		expect(host.textContent).toContain("Recommended for multilingual input");
-		expect(host.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toContain("Whisper Small");
+		expect(
+			host.querySelector('.gui-obo-voice-model-select [role="radio"][aria-checked="true"]')?.textContent,
+		).toContain("Whisper Small");
+		expect(host.querySelector(".gui-obo-voice-runtime-pill")?.textContent).toContain("CPU · 4T");
 		expect(rpc.requests.some(request => request.method === "stt.modelDownload")).toBe(false);
 	});
 
@@ -161,7 +212,9 @@ describe("onboarding voice setup", () => {
 		rpc.defaultKey = "sensevoice";
 		await mountVoiceStep();
 
-		expect(host.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toContain("SenseVoiceSmall");
+		expect(
+			host.querySelector('.gui-obo-voice-model-select [role="radio"][aria-checked="true"]')?.textContent,
+		).toContain("SenseVoiceSmall");
 		expect(rpc.requests.some(request => request.method === "settings.set")).toBe(false);
 		expect(host.textContent).not.toContain("Recommended for multilingual input");
 	});
@@ -182,7 +235,45 @@ describe("onboarding voice setup", () => {
 		await act(async () => button("Next").click());
 		await act(async () => button("Back").click());
 		await flush();
-		expect(host.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toContain("SenseVoiceSmall");
+		expect(
+			host.querySelector('.gui-obo-voice-model-select [role="radio"][aria-checked="true"]')?.textContent,
+		).toContain("SenseVoiceSmall");
+	});
+
+	test("switches to Read Aloud tab to configure engine, preview, download local TTS, and toggle auto-read", async () => {
+		await mountVoiceStep();
+		await act(async () => button("Read Aloud").click());
+		await flush();
+
+		expect(host.textContent).toContain("Read-aloud engine");
+		expect(host.textContent).toContain("Edge Online");
+
+		// Zero-download audition against Edge engine
+		await act(async () => button("Preview").click());
+		await flush();
+		expect(rpc.requests.some(request => request.method === "tts.synthesize")).toBe(true);
+
+		// Toggle auto-read
+		const toggle = host.querySelector<HTMLButtonElement>('[role="switch"]');
+		expect(toggle).toBeTruthy();
+		await act(async () => toggle?.click());
+		expect(rpc.requests).toContainEqual({ method: "settings.set", params: { key: "tts.autoRead", value: true } });
+
+		// Switch to Local Offline and trigger model download
+		await act(async () => button("Local Offline").click());
+		await flush();
+		expect(rpc.requests).toContainEqual({ method: "settings.set", params: { key: "providers.tts", value: "local" } });
+		expect(host.querySelector(".gui-obo-voice-model-select")?.textContent).toContain("Matcha-TTS");
+
+		await act(async () => button("Download model").click());
+		expect(rpc.requests).toContainEqual({ method: "tts.modelDownload", params: { modelKey: "matcha-zh" } });
+		act(() => rpc.emit({ type: "tts.downloadProgress", modelKey: "matcha-zh", percent: 65 }));
+		expect(host.querySelector("progress")?.getAttribute("value")).toBe("65");
+
+		rpc.ttsCached.add("matcha-zh");
+		act(() => rpc.emit({ type: "tts.downloadDone", modelKey: "matcha-zh" }));
+		await flush();
+		expect(host.textContent).toContain("Read-aloud model ready");
 	});
 
 	test("permission denial and download failure remain actionable without blocking navigation", async () => {

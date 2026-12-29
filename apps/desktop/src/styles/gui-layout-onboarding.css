@@ -757,8 +757,13 @@ button.gui-onboarding-dot.gui-onboarding-dot--active {
 	font-weight: 500;
 }
 
+.gui-obo-voice-setup {
+	gap: 5px;
+	margin-top: 4px;
+}
+
 .gui-obo-voice-hero {
-	padding: 11px 12px;
+	padding: 5px 9px;
 	border: 1px solid color-mix(in oklab, var(--color-accent) 28%, var(--border));
 	border-radius: var(--radius-xl);
 	background: color-mix(in oklab, var(--color-accent) 7%, var(--obo-s));
@@ -767,7 +772,7 @@ button.gui-onboarding-dot.gui-onboarding-dot--active {
 .gui-obo-voice-hero-top {
 	display: flex;
 	align-items: center;
-	gap: 12px;
+	gap: 10px;
 }
 
 .gui-obo-voice-orb-slot {
@@ -782,7 +787,7 @@ button.gui-onboarding-dot.gui-onboarding-dot--active {
 	flex: 1;
 	min-width: 0;
 	flex-direction: column;
-	gap: 6px;
+	gap: 4px;
 }
 
 .gui-obo-voice-hero-head {
@@ -793,26 +798,82 @@ button.gui-onboarding-dot.gui-onboarding-dot--active {
 	gap: 6px;
 }
 
-.gui-obo-voice-modes {
+.gui-obo-voice-seg {
+	flex: none;
+}
+
+.gui-obo-voice-pills {
 	display: inline-flex;
 	flex-wrap: wrap;
+	align-items: center;
+	gap: 5px;
+}
+
+.gui-obo-voice-runtime-pill {
+	display: inline-flex;
+	align-items: center;
 	gap: 4px;
-}
-
-.gui-obo-voice-mode-btn {
+	padding: 2px 7px;
+	border: 1px solid color-mix(in oklab, var(--color-text) 12%, transparent);
 	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-surface-raised) 76%, transparent);
+	color: var(--color-text-muted);
+	font-size: 10.5px;
+	font-weight: 500;
+	white-space: nowrap;
 }
 
-.gui-obo-voice-mode-btn--active {
-	border-color: color-mix(in oklab, var(--color-accent) 68%, transparent);
-	background: var(--obo-ac);
-	color: var(--color-accent);
+.gui-obo-voice-stack {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+.gui-obo-voice-panel-morph {
+	width: 100%;
+}
+
+.gui-obo-voice-tts-row {
+	margin-top: 6px;
+}
+
+.gui-obo-voice-tts-seg {
+	max-width: 100%;
+}
+
+.gui-obo-voice-tts-local {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin-top: 8px;
+}
+
+.gui-obo-voice-tts-local-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.gui-obo-voice-tts-local-row .gui-obo-voice-model-select {
+	margin-top: 0;
+	flex: 1;
+	min-width: 0;
+}
+
+.gui-obo-voice-check-copy p.gui-obo-voice-error-copy {
+	color: var(--color-danger);
+}
+
+.gui-obo-voice-auto-row {
+	border: 1px solid color-mix(in oklab, var(--fg) 12%, transparent);
+	background: color-mix(in oklab, var(--color-surface-raised) 72%, transparent);
+	padding: 8px 11px;
 }
 
 .gui-obo-voice-hero-desc {
 	margin: 0;
-	font-size: 11.5px;
-	line-height: 1.45;
+	font-size: 11px;
+	line-height: 1.4;
 	color: var(--color-text-muted);
 }
 
@@ -850,6 +911,27 @@ button.gui-onboarding-dot.gui-onboarding-dot--active {
 	align-self: start;
 	justify-self: end;
 	white-space: nowrap;
+}
+
+.gui-obo-voice-setup .gui-obo-voice-check {
+	padding: 6px 10px;
+	gap: 1px 10px;
+}
+
+.gui-obo-voice-setup .gui-obo-voice-check-icon {
+	width: 26px;
+	height: 26px;
+}
+
+.gui-obo-voice-setup .gui-obo-voice-check-copy p {
+	margin-top: 2px;
+	font-size: 11px;
+	line-height: 1.35;
+}
+
+.gui-obo-voice-setup .gui-obo-voice-device,
+.gui-obo-voice-setup .gui-obo-voice-check .gui-obo-voice-model-select {
+	margin-top: 4px;
 }
 
 .gui-obo-launchpad { display: flex; flex-direction: column; gap: 7px; margin-bottom: 10px; }

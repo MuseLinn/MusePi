@@ -36,6 +36,7 @@ const CASCADE = [
 		"gui-taskcenter.css",
 		"gui-widgets.css",
 		"gui-misc.css",
+		"gui-layout-onboarding.css",
 	].map(file => path.join(STYLES, file)),
 ]
 	.map(file => fs.readFileSync(file, "utf8"))
@@ -45,6 +46,11 @@ interface Copy {
 	badge: string;
 	title: string;
 	body: string;
+	tabDictation: string;
+	tabReadAloud: string;
+	runtime: string;
+	liveReady: string;
+	heroDesc: string;
 	microphone: string;
 	modelSelect: string;
 	recommendation: string;
@@ -60,8 +66,13 @@ const COPIES: Record<"zh-CN" | "en-US", Copy> = {
 		badge: "首次启动设置",
 		title: "让语音输入可用",
 		body: "检查麦克风和识别模型。两项可以分别设置，也可以稍后到「设置 → 语音」完成。",
+		tabDictation: "语音听写",
+		tabReadAloud: "朗读播报",
+		runtime: "CPU · 4 线程",
+		liveReady: "语音已就绪",
+		heroDesc: "本地或云端听写，按住左/右 Alt 可全局输入。",
 		microphone: "麦克风",
-		modelSelect: "SenseVoiceSmall (INT8) · 推荐",
+		modelSelect: "SenseVoiceSmall (INT8) · ~239 MB · 推荐",
 		recommendation: "中文界面推荐：优化普通话、粤语和中英混合语音。",
 		voice: "我的声纹",
 		voiceStatus: "声纹已录制，语种识别会用它与你的声音比对。",
@@ -73,8 +84,13 @@ const COPIES: Record<"zh-CN" | "en-US", Copy> = {
 		badge: "First launch setup",
 		title: "Enable voice input",
 		body: "Check the microphone and the recognition model. They can be set separately, or finished later in Settings → Voice.",
+		tabDictation: "Dictation",
+		tabReadAloud: "Read Aloud",
+		runtime: "CPU · 4T",
+		liveReady: "Voice ready",
+		heroDesc: "Dictate locally or via cloud; hold Left/Right Alt anywhere.",
 		microphone: "Microphone",
-		modelSelect: "SenseVoiceSmall (INT8) · Recommended",
+		modelSelect: "SenseVoiceSmall (INT8) · ~239 MB · Recommended",
 		recommendation: "Recommended for the Chinese interface: Mandarin, Cantonese and mixed speech.",
 		voice: "Your voice",
 		voiceStatus: "Enrolled — used to match your voice for language detection.",
@@ -97,29 +113,52 @@ const step = (copy: Copy): string => `<div class="gui-onboarding-card" style="wi
 			</div>
 			<div class="gui-obo-step-body gui-fade-scroll">
 				<div class="gui-obo-voice-setup">
-					<section class="gui-obo-voice-check" data-state="granted">
-						<span class="gui-obo-voice-check-icon"></span>
-						<div class="gui-obo-voice-check-copy">
-							<div class="gui-obo-voice-check-title">${copy.microphone}</div>
-							<div class="gui-obo-voice-device"><div class="gui-voice-device-control"><div class="gui-voice-device"><button class="gui-btn" type="button"><span class="gui-voice-device-label">System default</span></button></div><div class="gui-voice-input-meter"><span style="width: 38%"></span></div></div></div>
+					<div class="gui-obo-voice-hero">
+						<div class="gui-obo-voice-hero-top">
+							<span class="gui-obo-voice-orb-slot" style="width:40px;height:40px;border-radius:999px"></span>
+							<div class="gui-obo-voice-hero-copy">
+								<div class="gui-obo-voice-hero-head">
+									<div class="gui-seg gui-obo-voice-seg" style="--seg-count:2;--seg-index:0">
+										<span class="gui-seg-thumb"></span>
+										<button class="gui-seg-item" type="button"><span class="gui-seg-item-label">${copy.tabDictation}</span></button>
+										<button class="gui-seg-item" type="button"><span class="gui-seg-item-label">${copy.tabReadAloud}</span></button>
+									</div>
+									<div class="gui-obo-voice-pills">
+										<span class="gui-obo-voice-runtime-pill">${copy.runtime}</span>
+										<span class="gui-obo-voice-live-pill gui-obo-voice-live-pill--ready"><i></i>${copy.liveReady}</span>
+									</div>
+								</div>
+								<p class="gui-obo-voice-hero-desc">${copy.heroDesc}</p>
+							</div>
 						</div>
-					</section>
-					<section class="gui-obo-voice-check" data-state="ready">
-						<span class="gui-obo-voice-check-icon"></span>
-						<div class="gui-obo-voice-check-copy">
-							<div class="gui-obo-voice-check-title">${copy.modelSelect.split(" · ")[0] ? "Recognition model" : ""}</div>
-							<button class="gui-select-trigger gui-obo-voice-model-select" type="button"><span class="gui-seg-item-label">${copy.modelSelect}</span></button>
-							<p class="gui-obo-voice-recommendation">${copy.recommendation}</p>
+					</div>
+					<div class="gui-obo-voice-panel-morph">
+						<div class="gui-obo-voice-stack">
+							<section class="gui-obo-voice-check" data-state="granted">
+								<span class="gui-obo-voice-check-icon"></span>
+								<div class="gui-obo-voice-check-copy">
+									<div class="gui-obo-voice-check-title">${copy.microphone}</div>
+									<div class="gui-obo-voice-device"><div class="gui-voice-device-control"><div class="gui-voice-device"><button class="gui-btn" type="button"><span class="gui-voice-device-label">System default</span></button></div><div class="gui-voice-input-meter"><span style="width: 38%"></span></div></div></div>
+								</div>
+							</section>
+							<section class="gui-obo-voice-check" data-state="ready">
+								<span class="gui-obo-voice-check-icon"></span>
+								<div class="gui-obo-voice-check-copy">
+									<div class="gui-obo-voice-check-title">Recognition model</div>
+									<button class="gui-select-trigger gui-obo-voice-model-select" type="button"><span class="gui-seg-item-label">${copy.modelSelect}</span></button>
+									<p class="gui-obo-voice-recommendation">${copy.recommendation}</p>
+								</div>
+							</section>
+							<section class="gui-obo-voice-check" data-state="ready">
+								<span class="gui-obo-voice-check-icon"></span>
+								<div class="gui-obo-voice-check-copy">
+									<div class="gui-obo-voice-check-title">${copy.voice}</div>
+									<p>${copy.voiceStatus}</p>
+								</div>
+								<button class="gui-btn" type="button">${copy.reEnroll}</button>
+							</section>
 						</div>
-					</section>
-					<section class="gui-obo-voice-check" data-state="ready">
-						<span class="gui-obo-voice-check-icon"></span>
-						<div class="gui-obo-voice-check-copy">
-							<div class="gui-obo-voice-check-title">${copy.voice}</div>
-							<p>${copy.voiceStatus}</p>
-						</div>
-						<button class="gui-btn" type="button">${copy.reEnroll}</button>
-					</section>
+					</div>
 				</div>
 			</div>
 			<div class="gui-onboarding-dots"><span class="gui-onboarding-dot"></span><span class="gui-onboarding-dot"></span><span class="gui-onboarding-dot"></span><span class="gui-onboarding-dot gui-onboarding-dot--active"></span><span class="gui-onboarding-dot"></span></div>

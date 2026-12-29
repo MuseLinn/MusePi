@@ -1567,11 +1567,8 @@ export function createIncrementalSpeaker(
 			// `before` so the opening fence stays at line start across chunks.
 			const fenceStart = unclosedFenceStart(pending);
 			const rawBefore = fenceStart === null ? pending : pending.slice(0, fenceStart);
-			const codeBlock = t("settings.speechPlaceholderCodeBlock");
 			const before =
-				options.enhanced && options.sessionId
-					? rawBefore
-					: rawBefore.replace(/```[\s\S]*?```/g, ` ${codeBlock} `).replace(/~~~[\s\S]*?~~~/g, ` ${codeBlock} `);
+				options.enhanced && options.sessionId ? rawBefore : replaceFencedBlocksForSpeech(rawBefore, false);
 			const segments = splitSpeakableSentences(before);
 			const ended = SENTENCE_END_RE.test(before);
 			const complete = ended ? segments : segments.slice(0, -1);
@@ -1661,17 +1658,58 @@ export function evaluateSubmitTrigger(
  * 本地化占位词（"代码块"），与 daemon speakable 流的"跳过代码"语义
  * 对齐但保留一个口语路标，听者不会困惑句子为什么跳了一段。 */
 
+/** Mirrors `UI_BLOCK_LANGUAGES` in `../ui-blocks/render.ts` without pulling
+ *  DOM/markdown helpers into the pure speech module. */
+const UI_BLOCK_FENCE_LANGS = new Set(["ui", "musepi-ui", "openui", "openui-lang"]);
+const DIAGRAM_FENCE_LANGS = new Set(["mermaid", "mmd"]);
+
+function fencedBlockPlaceholder(langRaw: string | undefined): string {
+	const lang = (langRaw ?? "").trim().toLowerCase();
+	if (UI_BLOCK_FENCE_LANGS.has(lang)) return t("settings.speechPlaceholderUiBlock");
+	if (DIAGRAM_FENCE_LANGS.has(lang)) return t("settings.speechPlaceholderDiagram");
+	if (lang === "carousel") return t("settings.speechPlaceholderCarousel");
+	return t("settings.speechPlaceholderCodeBlock");
+}
+
+/** Replace fenced code, declarative UI blocks (`ui`/`openui`), diagrams
+ *  (`mermaid`), and carousels with concise localized spoken cues. */
+function replaceFencedBlocksForSpeech(text: string, includeUnclosed = true): string {
+	const backtickRe = includeUnclosed
+		? /```([^\r\n`]*)(?:\r?\n)?[\s\S]*?(?:```|$)/g
+		: /```([^\r\n`]*)(?:\r?\n)?[\s\S]*?```/g;
+	const tildeRe = includeUnclosed
+		? /~~~([^\r\n~]*)(?:\r?\n)?[\s\S]*?(?:~~~|$)/g
+		: /~~~([^\r\n~]*)(?:\r?\n)?[\s\S]*?~~~/g;
+	return text
+		.replace(backtickRe, (_match, lang: string) => ` ${fencedBlockPlaceholder(lang)} `)
+		.replace(tildeRe, (_match, lang: string) => ` ${fencedBlockPlaceholder(lang)} `);
+}
+
+/** Convert prose em-dashes, en-dashes, horizontal bars, and spaced hyphens
+ *  into spoken pauses (`，`) so TTS engines never read `"—"` as `"减"` (minus),
+ *  while leaving math (`3 - 2`), ranges (`10–20`), and hyphenated words intact. */
+function normalizeSpokenDashes(text: string): string {
+	return text
+		.replace(/\s*[—―]+\s*/g, "，")
+		.replace(/(?<!\d)\s*–+\s*(?!\d)/g, "，")
+		.replace(/(?<!\d)\s+-{1,2}\s+(?!\d)/g, "，")
+		.replace(/，\s*，+/g, "，")
+		.replace(/([。！？；、：])\s*，/g, "$1")
+		.replace(/，\s*([。！？；、：])/g, "$1")
+		.replace(/^，\s*|\s*，$/g, "");
+}
+
 /**
  * Prepare assistant markdown for speech. `sanitize` strips markdown structure
- * (headings, list markers, blockquotes, tables, emphasis) and rewrites code
- * and links into spoken form; `raw` keeps the text but still replaces fenced
- * code with the placeholder; `summarize` keeps the first two sentences
- * (Chinese enders included). Pure, exported for contract tests.
+ * (headings, list markers, blockquotes, tables, emphasis) and rewrites code,
+ * generative UI blocks, diagrams, carousels, dashes, and links into spoken
+ * form; `raw` keeps the text while replacing fenced blocks and prose dashes;
+ * `summarize` keeps the first two sentences (Chinese enders included). Pure,
+ * exported for contract tests.
  */
 export function sanitizeForSpeech(text: string, mode: "raw" | "sanitize" | "summarize"): string {
-	const codeBlock = t("settings.speechPlaceholderCodeBlock");
-	let s = text.replace(/```[\s\S]*?(?:```|$)/g, ` ${codeBlock} `).replace(/~~~[\s\S]*?(?:~~~|$)/g, ` ${codeBlock} `);
-	if (mode === "raw") return s.replace(/\s+/g, " ").trim().slice(0, 20_000);
+	let s = replaceFencedBlocksForSpeech(text, true);
+	if (mode === "raw") return normalizeSpokenDashes(s.replace(/\s+/g, " ").trim()).slice(0, 20_000);
 	s = s
 		.split("\n")
 		.map(line => {
@@ -1716,6 +1754,7 @@ export function sanitizeForSpeech(text: string, mode: "raw" | "sanitize" | "summ
 		.replace(/[*~|]/g, "")
 		.replace(/\s+/g, " ")
 		.trim();
+	s = normalizeSpokenDashes(s);
 	if (mode === "summarize") {
 		// 轻量蒸馏：保留前两句（中英文句末都算）
 		const sentences = s.match(/[^。！？.!?]+[。！？.!?]?/g) ?? [s];

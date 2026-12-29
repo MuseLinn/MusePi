@@ -1380,11 +1380,12 @@ export function ChatView({
 	}, [voiceCall.rate]);
 	const autoSpeakerRef = useRef<IncrementalSpeaker | null>(null);
 	const autoSpeakerKeyRef = useRef<string | null>(null);
-	// The last assistant message already on screen when a session is opened is
+	const autoSpeakingIdRef = useRef<string | null>(null);
+	// The last assistant turn already on screen when a session is opened is
 	// history, not a new reply. Without this guard, enabling auto-read and
 	// switching sessions would read that old reply (or the whole last turn)
 	// aloud on mount.
-	const autoReadBaselineRef = useRef<{ sessionId: string; lastId: string | null } | null>(null);
+	const autoReadBaselineRef = useRef<{ sessionId: string; turnId: string | null; lastId: string | null } | null>(null);
 	useEffect(() => {
 		// When a live voice call is active, `useVoiceCall` (turn mode) or the
 		// daemon Talker (realtime mode) owns spoken output — never double-speak.
@@ -1392,6 +1393,7 @@ export function ChatView({
 			autoSpeakerRef.current?.stop();
 			autoSpeakerRef.current = null;
 			autoSpeakerKeyRef.current = null;
+			autoSpeakingIdRef.current = null;
 			return;
 		}
 		if (!snap) return;
@@ -1399,12 +1401,16 @@ export function ChatView({
 		const includeThinking = mode === "all";
 		const parts: string[] = [];
 		let lastId: string | null = null;
+		let turnId: string | null = null;
 		for (const e of snap.entries) {
 			if (e.type === "message" && e.message.role === "user") {
 				parts.length = 0; // turn boundary
+				turnId = e.id;
+				lastId = null;
 				continue;
 			}
 			if (e.type !== "message" || e.message.role !== "assistant") continue;
+			if (turnId === null) turnId = e.id;
 			lastId = e.id;
 			const blocks = e.message.content as { type?: string; text?: string; thinking?: string }[];
 			const text = blocks
@@ -1413,24 +1419,32 @@ export function ChatView({
 				.join(" ");
 			if (text.trim()) parts.push(text);
 		}
-		if (!lastId) return;
+		if (!lastId || !turnId) return;
 		const sid = store?.sessionId ?? "";
 		if (autoReadBaselineRef.current?.sessionId !== sid) {
-			autoReadBaselineRef.current = { sessionId: sid, lastId };
+			autoReadBaselineRef.current = { sessionId: sid, turnId, lastId };
 		}
-		// Skip a settled reply that was already present when the session
-		// opened. A reply that STARTED streaming while mounted already owns a
+		// Skip a settled turn that was already present when the session
+		// opened. A turn that STARTED streaming while mounted already owns a
 		// controller, so it must still reach finish() below.
 		if (
 			!snap.streaming &&
 			!snap.working &&
+			turnId === autoReadBaselineRef.current.turnId &&
 			lastId === autoReadBaselineRef.current.lastId &&
 			autoSpeakerRef.current === null
 		) {
 			return;
 		}
-		const key = `${sid}:${lastId}`;
+		const fullText = mode === "yield" ? (parts.at(-1) ?? "") : parts.join("\n\n");
+		// Key non-yield modes by turn so appending interim assistant messages
+		// (tool rounds, retries, follow-up narration) feeds only new text into
+		// the same IncrementalSpeaker instead of recreating it and re-reading
+		// the turn from the first message.
+		const key = mode === "yield" ? `${sid}:yield:${lastId}` : `${sid}:turn:${turnId}`;
+		autoSpeakingIdRef.current = lastId;
 		if (autoSpeakerKeyRef.current !== key) {
+			if (!fullText.trim()) return;
 			autoSpeakerRef.current?.stop();
 			stopSpeakRef.current?.(); // manual read-aloud must not overlap
 			stopSpeakRef.current = null;
@@ -1449,17 +1463,17 @@ export function ChatView({
 					sessionId: store?.sessionId,
 				},
 				activity => {
-					if (activity.phase === "speaking") setSpeakingId(lastId);
+					const targetId = autoSpeakingIdRef.current;
+					if (activity.phase === "speaking" && targetId) setSpeakingId(targetId);
 					else if (activity.phase === "done" || activity.phase === "stopped") {
-						setSpeakingId(prev => (prev === lastId ? null : prev));
+						setSpeakingId(prev => (prev === targetId ? null : prev));
 					} else if (activity.phase === "error") {
-						setSpeakingId(prev => (prev === lastId ? null : prev));
+						setSpeakingId(prev => (prev === targetId ? null : prev));
 						dispatchNotification("error", { lastMessage: activity.message });
 					}
 				},
 			);
 		}
-		const fullText = mode === "yield" ? (parts.at(-1) ?? "") : parts.join(" ");
 		if (fullText.trim()) autoSpeakerRef.current?.feed(fullText);
 		if (!snap.streaming && !snap.working) autoSpeakerRef.current?.finish();
 	}, [
