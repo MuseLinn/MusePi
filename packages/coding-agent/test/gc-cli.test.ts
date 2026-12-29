@@ -2029,4 +2029,180 @@ describe("runGc compression, spills, zstd blob safety, and stats WAL", () => {
 		check.close();
 		expect(msgOwners).toEqual([child]);
 	});
+
+	test("blob GC deduplicates hardlinked sidecar bytes on dry-run and apply", async () => {
+		const hash = hashFor("hardlink-blob");
+		const payload = "png-bytes-".repeat(128);
+		const expectedBytes = Buffer.byteLength(payload);
+		const canonical = await writeBlob(root, hash, payload);
+		const sidecar = `${canonical}.png`;
+		await fs.link(canonical, sidecar);
+		await agePath(canonical, 2);
+		await agePath(sidecar, 2);
+
+		const dryRun = await runGc({ agentDir: root, blobs: true, apply: false });
+		expect(dryRun.blobs?.wouldDelete).toBe(2);
+		expect(dryRun.blobs?.deleted).toBe(0);
+		expect(dryRun.blobs?.bytes).toBe(expectedBytes);
+		expect(await Bun.file(canonical).exists()).toBe(true);
+		expect(await Bun.file(sidecar).exists()).toBe(true);
+
+		const applied = await runGc({ agentDir: root, blobs: true, apply: true });
+		expect(applied.blobs?.wouldDelete).toBe(2);
+		expect(applied.blobs?.deleted).toBe(2);
+		expect(applied.blobs?.bytes).toBe(expectedBytes);
+		expect(await Bun.file(canonical).exists()).toBe(false);
+		expect(await Bun.file(sidecar).exists()).toBe(false);
+	});
+
+	test("compress dry-run reports raw candidate bytes in JSON and text output", async () => {
+		const cold = await writeSession(root, "project", "dry-compress", "complete", { ageDays: 20 });
+		await Bun.write(cold, `${await Bun.file(cold).text()}${"padding ".repeat(800)}\n`);
+		await agePath(cold, 20);
+		const coldSize = (await fs.stat(cold)).size;
+
+		const coldArtifacts = cold.slice(0, -".jsonl".length);
+		await fs.mkdir(coldArtifacts, { recursive: true });
+		const coldLog = path.join(coldArtifacts, "0.bash.log");
+		await Bun.write(coldLog, "log line\n".repeat(600));
+		await agePath(coldLog, 20);
+		const coldLogSize = (await fs.stat(coldLog)).size;
+
+		const result = await runGcCommand({
+			flags: {
+				agentDir: root,
+				compress: true,
+				compressAfterDays: 7,
+				compressMinBytes: 1024,
+				apply: false,
+			},
+		});
+
+		expect(result.compress?.wouldCompressSessions).toBe(1);
+		expect(result.compress?.wouldCompressArtifacts).toBe(1);
+		expect(result.compress?.wouldCompressBytes).toBe(coldSize + coldLogSize);
+		expect(result.compress?.savedBytes).toBe(0);
+		expect(writes.join("")).toContain("raw ");
+		expect(await Bun.file(cold).exists()).toBe(true);
+		expect(await Bun.file(coldLog).exists()).toBe(true);
+	});
+
+	test("spills GC sweeps aged orphan artifact dirs while protecting backed, journaled, draft, nested, fresh, and non-session dirs", async () => {
+		const projectDir = path.join(getSessionsDir(root), "project");
+		await fs.mkdir(projectDir, { recursive: true });
+		const oldDate = new Date(Date.now() - 2 * 86_400_000);
+		const makeAgedDir = async (name: string, files: Record<string, string> = {}, mtime: Date = oldDate) => {
+			const dir = path.join(projectDir, name);
+			await fs.mkdir(dir, { recursive: true });
+			for (const [rel, body] of Object.entries(files)) {
+				const target = path.join(dir, rel);
+				await fs.mkdir(path.dirname(target), { recursive: true });
+				await Bun.write(target, body);
+				await fs.utimes(target, mtime, mtime);
+			}
+			await fs.utimes(dir, mtime, mtime);
+			return dir;
+		};
+
+		const orphanWithSpillBody = "spill-payload-".repeat(200);
+		const orphanWithSpill = await makeAgedDir("2026-01-01T00-00-00-000Z_orphan-spill", {
+			"0.bash.log": orphanWithSpillBody,
+		});
+		const orphanEmpty = await makeAgedDir("2026-01-01T00-00-00-000Z_orphan-empty");
+
+		// Protected: sibling .jsonl transcript
+		const jsonlBacked = await makeAgedDir("2026-01-01T00-00-00-000Z_has-jsonl", { "0.bash.log": "keep" });
+		await Bun.write(
+			`${jsonlBacked}.jsonl`,
+			`${JSON.stringify({ type: "session", version: 3, id: "has-jsonl", timestamp: "2026-01-01T00:00:00.000Z", cwd: "/tmp" })}\n`,
+		);
+		await agePath(`${jsonlBacked}.jsonl`, 2);
+
+		// Protected: sibling .jsonl.zst transcript
+		const zstBacked = await makeAgedDir("2026-01-01T00-00-00-000Z_has-zst", { "0.bash.log": "keep" });
+		await Bun.write(
+			`${zstBacked}.jsonl`,
+			`${JSON.stringify({ type: "session", version: 3, id: "has-zst", timestamp: "2026-01-01T00:00:00.000Z", cwd: "/tmp" })}\n${"pad ".repeat(100)}\n`,
+		);
+		await compressFileToZst(`${zstBacked}.jsonl`, { minBytes: 64 });
+		await agePath(`${zstBacked}.jsonl.zst`, 2);
+
+		// Protected: sibling .jsonl.*.bak backup
+		const bakBacked = await makeAgedDir("2026-01-01T00-00-00-000Z_has-bak", { "0.bash.log": "keep" });
+		await Bun.write(`${bakBacked}.jsonl.1.bak`, "backup");
+
+		// Protected: matching journal file under <agentDir>/journal
+		const journalBacked = await makeAgedDir("2026-01-01T00-00-00-000Z_has-journal", { "0.bash.log": "keep" });
+		const journalDir = path.join(root, "journal");
+		await fs.mkdir(journalDir, { recursive: true });
+		await Bun.write(path.join(journalDir, "has-journal.journal.jsonl"), "{}\n");
+
+		// Protected: draft.txt and .draft-only
+		const draftTxtDir = await makeAgedDir("2026-01-01T00-00-00-000Z_has-draft", { "draft.txt": "wip" });
+		const draftMarkerDir = await makeAgedDir("2026-01-01T00-00-00-000Z_has-draft-marker", { ".draft-only": "" });
+
+		// Protected: nested .jsonl and .jsonl.zst
+		const nestedJsonlDir = await makeAgedDir("2026-01-01T00-00-00-000Z_has-nested-jsonl", { "sub.jsonl": "{}\n" });
+		const nestedZstDir = await makeAgedDir("2026-01-01T00-00-00-000Z_has-nested-zst", { "sub.jsonl.zst": "zst" });
+
+		// Protected: recently modified within write grace window
+		const freshOrphan = await makeAgedDir(
+			"2026-01-01T00-00-00-000Z_fresh-orphan",
+			{ "0.bash.log": "recent" },
+			new Date(),
+		);
+
+		// Protected: directory name does not match session artifact pattern
+		const nonSessionDir = await makeAgedDir("misc-cache-dir", { "0.bash.log": "keep" });
+
+		const dryRun = await runGc({ agentDir: root, spills: true, spillRetentionDays: 30, apply: false });
+		expect(dryRun.spills?.orphanDirsScanned).toBe(7);
+		expect(dryRun.spills?.wouldDeleteOrphanDirs).toBe(2);
+		expect(dryRun.spills?.deletedOrphanDirs).toBe(0);
+		expect(dryRun.spills?.orphanBytes).toBe(Buffer.byteLength(orphanWithSpillBody));
+		expect(dryRun.spills?.bytes).toBe(Buffer.byteLength(orphanWithSpillBody));
+		expect(
+			await fs.stat(orphanWithSpill).then(
+				() => true,
+				() => false,
+			),
+		).toBe(true);
+
+		const applied = await runGc({ agentDir: root, spills: true, spillRetentionDays: 30, apply: true });
+		expect(applied.spills?.deletedOrphanDirs).toBe(2);
+		expect(applied.spills?.orphanBytes).toBe(Buffer.byteLength(orphanWithSpillBody));
+		expect(applied.spills?.bytes).toBe(Buffer.byteLength(orphanWithSpillBody));
+		expect(
+			await fs.stat(orphanWithSpill).then(
+				() => true,
+				() => false,
+			),
+		).toBe(false);
+		expect(
+			await fs.stat(orphanEmpty).then(
+				() => true,
+				() => false,
+			),
+		).toBe(false);
+
+		for (const protectedDir of [
+			jsonlBacked,
+			zstBacked,
+			bakBacked,
+			journalBacked,
+			draftTxtDir,
+			draftMarkerDir,
+			nestedJsonlDir,
+			nestedZstDir,
+			freshOrphan,
+			nonSessionDir,
+		]) {
+			expect(
+				await fs.stat(protectedDir).then(
+					() => true,
+					() => false,
+				),
+			).toBe(true);
+		}
+	});
 });

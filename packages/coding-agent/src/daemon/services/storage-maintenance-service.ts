@@ -430,6 +430,7 @@ export class StorageMaintenanceService implements DaemonService {
 				compressedSessions: result.compress?.compressedSessions ?? 0,
 				compressedArtifacts: result.compress?.compressedArtifacts ?? 0,
 				deletedSpills: result.spills?.deleted ?? 0,
+				deletedOrphanDirs: result.spills?.deletedOrphanDirs ?? 0,
 				deletedBlobs: result.blobs?.deleted ?? 0,
 				errors: collectGcErrors(result).length,
 			});

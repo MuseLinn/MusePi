@@ -47,6 +47,7 @@ interface StorageGcResultPayload {
 		};
 		spills?: {
 			deleted?: number;
+			deletedOrphanDirs?: number;
 			bytes?: number;
 		};
 		blobs?: {
@@ -142,6 +143,7 @@ export function SessionStorageSection({ rpc }: { rpc: RpcClient | null }): React
 			(response?.result?.compress?.compressedSessions ?? 0) + (response?.result?.compress?.compressedArtifacts ?? 0);
 		const deletedCount =
 			(response?.result?.spills?.deleted ?? 0) +
+			(response?.result?.spills?.deletedOrphanDirs ?? 0) +
 			(response?.result?.blobs?.deleted ?? 0) +
 			(response?.result?.reports?.deleted ?? 0) +
 			(response?.result?.logs?.deleted ?? 0);

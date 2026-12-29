@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import type { Dirent, Stats } from "node:fs";
 import * as fs from "node:fs/promises";
+import * as os from "node:os";
 import * as path from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { withStatsSyncLock } from "@musepi/musepi-stats/aggregator";
@@ -19,6 +20,7 @@ import {
 	getSessionsDir,
 	getStatsDbPath,
 	readLines,
+	removeWithRetries,
 	resolveDerivedCacheDatabase,
 	resolveEquivalentPath,
 } from "@musepi/pi-utils";
@@ -45,6 +47,7 @@ const JSONL_ZST_GLOB = new Bun.Glob("**/*.jsonl.zst");
 const JSONL_GZ_GLOB = new Bun.Glob("**/*.jsonl.gz");
 const JSONL_BACKUP_GLOB = new Bun.Glob("**/*.jsonl.*.bak");
 const SPILL_LOG_RE = /^\d+\..*\.log(?:\.zst)?$/;
+const SESSION_ARTIFACT_DIR_RE = /^\d{4}-\d{2}-\d{2}T[^/\\]+_([A-Za-z0-9-]+)$/;
 const IMMUTABLE_PLAIN_ARTIFACT_RE = /\.(?:log|md)$/i;
 const ACTIVE_STATUSES: ReadonlySet<SessionStatus> = new Set(["pending", "interrupted", "unknown"]);
 const DAY_MS = 86_400_000;
@@ -96,6 +99,7 @@ export interface CompressGcResult {
 	wouldCompressSessions: number;
 	compressedArtifacts: number;
 	wouldCompressArtifacts: number;
+	wouldCompressBytes: number;
 	skippedActive: number;
 	skippedSmall: number;
 	savedBytes: number;
@@ -110,6 +114,10 @@ export interface SpillsGcResult {
 	deleted: number;
 	bytes: number;
 	skippedActive: number;
+	orphanDirsScanned: number;
+	wouldDeleteOrphanDirs: number;
+	deletedOrphanDirs: number;
+	orphanBytes: number;
 	errors: string[];
 }
 
@@ -514,6 +522,7 @@ async function collectBlobCandidates(blobDir: string): Promise<BlobCandidate[]> 
 	}
 
 	const byHash = new Map<string, BlobCandidate>();
+	const seenInodes = new Set<string>();
 	for (const entry of entries) {
 		const match = entry.match(BLOB_FILE_RE);
 		const hash = match?.[1];
@@ -524,7 +533,13 @@ async function collectBlobCandidates(blobDir: string): Promise<BlobCandidate[]> 
 		if (!stat.isFile()) continue;
 		const candidate = byHash.get(hash) ?? { hash, paths: [], bytes: 0, mtimeMs: stat.mtimeMs };
 		candidate.paths.push(file);
-		candidate.bytes += stat.size;
+		let physicalBytes = stat.size;
+		if (stat.nlink > 1 && stat.ino > 0) {
+			const inodeKey = `${stat.dev}:${stat.ino}`;
+			if (seenInodes.has(inodeKey)) physicalBytes = 0;
+			else seenInodes.add(inodeKey);
+		}
+		candidate.bytes += physicalBytes;
 		candidate.mtimeMs = Math.max(candidate.mtimeMs, stat.mtimeMs);
 		byHash.set(hash, candidate);
 	}
@@ -1582,6 +1597,7 @@ async function compressArtifactTree(
 				continue;
 			}
 			result.wouldCompressArtifacts += 1;
+			result.wouldCompressBytes += stat.size;
 			if (!apply) continue;
 			try {
 				const outcome = await compressFileToZst(fullPath, { level: 9, minBytes });
@@ -1637,6 +1653,7 @@ async function compressSingleSessionAndArtifacts(
 					result.skippedSmall += 1;
 				} else {
 					result.wouldCompressSessions += 1;
+					result.wouldCompressBytes += stat.size;
 					if (options.apply) {
 						try {
 							const outcome = await compressFileToZst(physical.path, { level: 9, minBytes: options.minBytes });
@@ -1676,6 +1693,7 @@ async function compressSingleSessionAndArtifacts(
 			continue;
 		}
 		result.wouldCompressSessions += 1;
+		result.wouldCompressBytes += stat.size;
 		if (!options.apply) continue;
 		try {
 			const outcome = await compressFileToZst(nestedPhysical.path, { level: 9, minBytes: options.minBytes });
@@ -1699,6 +1717,7 @@ async function runCompressGc(options: ResolvedGcOptions): Promise<CompressGcResu
 		wouldCompressSessions: 0,
 		compressedArtifacts: 0,
 		wouldCompressArtifacts: 0,
+		wouldCompressBytes: 0,
 		skippedActive: 0,
 		skippedSmall: 0,
 		savedBytes: 0,
@@ -1741,6 +1760,7 @@ export async function compressSessionsByIds(
 		wouldCompressSessions: 0,
 		compressedArtifacts: 0,
 		wouldCompressArtifacts: 0,
+		wouldCompressBytes: 0,
 		skippedActive: 0,
 		skippedSmall: 0,
 		savedBytes: 0,
@@ -1828,6 +1848,198 @@ async function sweepSpillsInArtifactDir(
 	}
 }
 
+interface OrphanDirInspection {
+	bytes: number;
+	maxMtimeMs: number;
+	hasDraft: boolean;
+	hasNestedSession: boolean;
+	hasSymlink: boolean;
+	hasError: boolean;
+}
+
+async function collectJournalSessionIds(
+	options: ResolvedGcOptions,
+	result: SpillsGcResult,
+): Promise<Set<string> | null> {
+	const journalDirs = [path.join(options.agentDir, "journal")];
+	if (path.resolve(options.agentDir) === path.resolve(getAgentDir())) {
+		journalDirs.push(path.join(process.env.MUSEPI_DAEMON_DIR || path.join(os.tmpdir(), "musepi-daemon"), "journal"));
+	}
+	const ids = new Set<string>();
+	for (const journalDir of journalDirs) {
+		let entries: string[];
+		try {
+			entries = await fs.readdir(journalDir);
+		} catch (error) {
+			if (codeOf(error) === "ENOENT") continue;
+			result.errors.push(`${journalDir}: ${errorMessage(error)}`);
+			return null;
+		}
+		for (const name of entries) {
+			const lower = name.toLowerCase();
+			if (!lower.endsWith(".journal.jsonl")) continue;
+			ids.add(lower.slice(0, -".journal.jsonl".length));
+		}
+	}
+	return ids;
+}
+
+async function inspectOrphanArtifactDir(root: string, result: SpillsGcResult): Promise<OrphanDirInspection | null> {
+	const rootStat = await fs.lstat(root).catch(error => {
+		if (codeOf(error) !== "ENOENT") result.errors.push(`${root}: ${errorMessage(error)}`);
+		return null;
+	});
+	if (!rootStat || rootStat.isSymbolicLink() || !rootStat.isDirectory()) return null;
+
+	const inspection: OrphanDirInspection = {
+		bytes: 0,
+		maxMtimeMs: rootStat.mtimeMs,
+		hasDraft: false,
+		hasNestedSession: false,
+		hasSymlink: false,
+		hasError: false,
+	};
+	const seenInodes = new Set<string>();
+	const stack = [root];
+	while (stack.length > 0) {
+		const current = stack.pop()!;
+		let entries: Dirent[];
+		try {
+			entries = await fs.readdir(current, { withFileTypes: true });
+		} catch (error) {
+			if (codeOf(error) !== "ENOENT") {
+				result.errors.push(`${current}: ${errorMessage(error)}`);
+				inspection.hasError = true;
+			}
+			continue;
+		}
+		for (const entry of entries) {
+			const fullPath = path.join(current, entry.name);
+			let stat: Stats;
+			try {
+				stat = await fs.lstat(fullPath);
+			} catch (error) {
+				if (codeOf(error) !== "ENOENT") {
+					result.errors.push(`${fullPath}: ${errorMessage(error)}`);
+					inspection.hasError = true;
+				}
+				continue;
+			}
+			inspection.maxMtimeMs = Math.max(inspection.maxMtimeMs, stat.mtimeMs);
+			if (stat.isSymbolicLink()) {
+				inspection.hasSymlink = true;
+				continue;
+			}
+			if (stat.isDirectory()) {
+				stack.push(fullPath);
+				continue;
+			}
+			if (!stat.isFile()) continue;
+			const lower = entry.name.toLowerCase();
+			if (lower === "draft.txt" || lower === ".draft-only") inspection.hasDraft = true;
+			if (lower.endsWith(SESSION_SUFFIX) || lower.endsWith(ZSTD_SESSION_SUFFIX)) {
+				inspection.hasNestedSession = true;
+			}
+			let physicalBytes = stat.size;
+			if (stat.nlink > 1 && stat.ino > 0) {
+				const inodeKey = `${stat.dev}:${stat.ino}`;
+				if (seenInodes.has(inodeKey)) physicalBytes = 0;
+				else seenInodes.add(inodeKey);
+			}
+			inspection.bytes += physicalBytes;
+		}
+	}
+	return inspection;
+}
+
+function hasSiblingTranscript(siblingFiles: ReadonlySet<string>, dirName: string): boolean {
+	const lower = dirName.toLowerCase();
+	if (siblingFiles.has(`${lower}${SESSION_SUFFIX}`)) return true;
+	if (siblingFiles.has(`${lower}${ZSTD_SESSION_SUFFIX}`)) return true;
+	const bakPrefix = `${lower}${SESSION_SUFFIX}.`;
+	for (const fileName of siblingFiles) {
+		if (fileName.startsWith(bakPrefix) && fileName.endsWith(".bak")) return true;
+	}
+	return false;
+}
+
+async function sweepOrphanArtifactDirs(
+	options: ResolvedGcOptions,
+	sessionsRoot: string,
+	graceCutoffMs: number,
+	locksDir: string,
+	result: SpillsGcResult,
+): Promise<void> {
+	let projectEntries: Dirent[];
+	try {
+		projectEntries = await fs.readdir(sessionsRoot, { withFileTypes: true });
+	} catch (error) {
+		if (codeOf(error) !== "ENOENT") result.errors.push(`${sessionsRoot}: ${errorMessage(error)}`);
+		return;
+	}
+	const journalIds = await collectJournalSessionIds(options, result);
+	if (!journalIds) return;
+	for (const projectEntry of projectEntries) {
+		const projectDir = path.join(sessionsRoot, projectEntry.name);
+		const projectStat = await fs.lstat(projectDir).catch(error => {
+			if (codeOf(error) !== "ENOENT") result.errors.push(`${projectDir}: ${errorMessage(error)}`);
+			return null;
+		});
+		if (!projectStat || projectStat.isSymbolicLink() || !projectStat.isDirectory()) continue;
+
+		let entries: Dirent[];
+		try {
+			entries = await fs.readdir(projectDir, { withFileTypes: true });
+		} catch (error) {
+			if (codeOf(error) !== "ENOENT") result.errors.push(`${projectDir}: ${errorMessage(error)}`);
+			continue;
+		}
+		const siblingFiles = new Set<string>();
+		for (const entry of entries) {
+			if (entry.isFile()) siblingFiles.add(entry.name.toLowerCase());
+		}
+
+		for (const entry of entries) {
+			const match = SESSION_ARTIFACT_DIR_RE.exec(entry.name);
+			const sessionId = match?.[1];
+			if (!sessionId) continue;
+			const fullPath = path.join(projectDir, entry.name);
+			const stat = await fs.lstat(fullPath).catch(error => {
+				if (codeOf(error) !== "ENOENT") result.errors.push(`${fullPath}: ${errorMessage(error)}`);
+				return null;
+			});
+			if (!stat || stat.isSymbolicLink() || !stat.isDirectory()) continue;
+			if (hasSiblingTranscript(siblingFiles, entry.name)) continue;
+			if (journalIds.has(sessionId.toLowerCase())) continue;
+
+			result.orphanDirsScanned += 1;
+			if (await hasLiveSessionOwner(sessionId, locksDir)) {
+				result.skippedActive += 1;
+				continue;
+			}
+			const info = await inspectOrphanArtifactDir(fullPath, result);
+			if (!info || info.hasError) continue;
+			if (info.hasDraft || info.hasNestedSession || info.hasSymlink) continue;
+			if (info.maxMtimeMs > graceCutoffMs) {
+				result.skippedActive += 1;
+				continue;
+			}
+
+			result.wouldDeleteOrphanDirs += 1;
+			result.orphanBytes += info.bytes;
+			result.bytes += info.bytes;
+			if (!options.apply) continue;
+			try {
+				await removeWithRetries(fullPath);
+				result.deletedOrphanDirs += 1;
+			} catch (error) {
+				if (codeOf(error) === "ENOENT") continue;
+				result.errors.push(`${fullPath}: ${errorMessage(error)}`);
+			}
+		}
+	}
+}
+
 async function runSpillsGc(options: ResolvedGcOptions): Promise<SpillsGcResult> {
 	const result: SpillsGcResult = {
 		retentionDays: options.spillRetentionDays,
@@ -1837,6 +2049,10 @@ async function runSpillsGc(options: ResolvedGcOptions): Promise<SpillsGcResult> 
 		deleted: 0,
 		bytes: 0,
 		skippedActive: 0,
+		orphanDirsScanned: 0,
+		wouldDeleteOrphanDirs: 0,
+		deletedOrphanDirs: 0,
+		orphanBytes: 0,
 		errors: [],
 	};
 	if (options.spillRetentionDays <= 0) return result;
@@ -1856,6 +2072,7 @@ async function runSpillsGc(options: ResolvedGcOptions): Promise<SpillsGcResult> 
 		await sweepSpillsInArtifactDir(artifactsDir, cutoffMs, options.apply, result);
 		if (options.apply) await pruneEmptyDir(artifactsDir);
 	}
+	await sweepOrphanArtifactDirs(options, sessionsRoot, graceCutoffMs, locksDir, result);
 	return result;
 }
 
@@ -2444,14 +2661,21 @@ function formatBytes(bytes: number): string {
 function renderText(result: GcResult): string {
 	const lines = [`GC ${result.apply ? "applied" : "dry-run"} (${result.agentDir})`];
 	if (result.spills) {
+		const orphanSummary =
+			result.spills.wouldDeleteOrphanDirs > 0 || result.spills.deletedOrphanDirs > 0
+				? `, ${result.spills.deletedOrphanDirs}/${result.spills.wouldDeleteOrphanDirs} orphan dirs (${formatBytes(result.spills.orphanBytes)})`
+				: "";
 		lines.push(
-			`spills: ${result.spills.deleted}/${result.spills.wouldDelete} deleted, ${formatBytes(result.spills.bytes)}, ${result.spills.skippedActive} active skipped, retention ${result.spills.retentionDays}d`,
+			`spills: ${result.spills.deleted}/${result.spills.wouldDelete} deleted, ${formatBytes(result.spills.bytes)}, ${result.spills.skippedActive} active skipped, retention ${result.spills.retentionDays}d${orphanSummary}`,
 		);
 		if (result.spills.errors.length > 0) lines.push(`spill errors: ${result.spills.errors.length}`);
 	}
 	if (result.compress) {
+		const sizeSummary = result.apply
+			? `saved ${formatBytes(result.compress.savedBytes)}`
+			: `raw ${formatBytes(result.compress.wouldCompressBytes)}`;
 		lines.push(
-			`compress: ${result.compress.compressedSessions}/${result.compress.wouldCompressSessions} sessions, ${result.compress.compressedArtifacts}/${result.compress.wouldCompressArtifacts} artifacts, saved ${formatBytes(result.compress.savedBytes)}`,
+			`compress: ${result.compress.compressedSessions}/${result.compress.wouldCompressSessions} sessions, ${result.compress.compressedArtifacts}/${result.compress.wouldCompressArtifacts} artifacts, ${sizeSummary}`,
 		);
 		if (result.compress.skippedActive > 0) lines.push(`compress skipped active: ${result.compress.skippedActive}`);
 		if (result.compress.errors.length > 0) lines.push(`compress errors: ${result.compress.errors.length}`);

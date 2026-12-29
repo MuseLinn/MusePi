@@ -228,7 +228,7 @@ import type { AuthStorage } from "../session/auth-storage";
 import type { SessionMemoryMode } from "../session/memory-mode";
 import { PREWALK_STATE_CUSTOM_TYPE } from "../session/messages";
 import { restorePrewalkFromJournal, toPersistedPrewalkState } from "../session/prewalk";
-import { plainPathOf, resolveExistingPhysicalPathSync } from "../session/session-compression";
+import { compressedPathOf, plainPathOf, resolveExistingPhysicalPathSync } from "../session/session-compression";
 import { sessionHeaderPreset } from "../session/session-entries";
 import type { SessionInfo, SessionStatus } from "../session/session-listing";
 import { subagentParentIdOf } from "../session/session-listing";
@@ -10921,12 +10921,18 @@ export class DaemonSessionHost {
 		// Turn-change snapshots: derived review history of a deleted session.
 		await removeWithRetries(turnChangesSidecarPath(sessionId, JOURNAL_DIR));
 		if (transcriptPath) {
-			// Exact path from the scan (subagent depth-3 transcripts) — the
-			// glob below only reaches depth 2. Absence is fine (adopted
-			// rows, already-cascaded children).
-			await removeWithRetries(transcriptPath);
+			// Exact path from the scan (including depth-3 subagent transcripts
+			// and any .jsonl.zst physical sibling) plus its artifacts dir — the
+			// glob below only reaches depth 2. Absence is fine (adopted rows,
+			// already-cascaded children).
+			const plain = plainPathOf(transcriptPath);
+			await removeWithRetries(plain);
+			await removeWithRetries(compressedPathOf(plain));
+			if (plain.endsWith(".jsonl")) {
+				await removeWithRetries(plain.slice(0, -".jsonl".length));
+			}
 		}
-		// SDK transcript files (`<sessionsDir>/<project>/<id>.jsonl`) and
+		// SDK transcript files (`<sessionsDir>/<project>/<id>.jsonl[.zst]`) and
 		// their artifacts dir (`<project>/<id>/` — subagent transcripts,
 		// tool logs) — the file-scan history (session.list / recent
 		// sessions) reads them via listAllSessions, not the journal.
@@ -10934,11 +10940,11 @@ export class DaemonSessionHost {
 		// in the history list (jsonl 复活). scanSync returns paths
 		// RELATIVE to the root, so join before unlinking — a bare
 		// relative unlink resolves against the daemon's cwd and fails.
+		// Pass `onlyFiles: false` because Bun.Glob defaults to files only
+		// and would otherwise skip every sibling artifacts directory.
 		const sessionsRoot = getSessionsDir();
 		try {
-			for (const f of new Bun.Glob(`*/*${sessionId}*`).scanSync(sessionsRoot)) {
-				// rm(recursive, force) covers both the transcript file and the
-				// artifacts dir, so no stat branch is needed.
+			for (const f of new Bun.Glob(`*/*${sessionId}*`).scanSync({ cwd: sessionsRoot, onlyFiles: false })) {
 				await removeWithRetries(path.join(sessionsRoot, f));
 			}
 		} catch {
