@@ -2,6 +2,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { SearchField, t } from "@musepi/client-core";
 import { onDaemonEvent } from "@musepi/client-core/src/lib/daemon-events-hub";
 import type { ElectronAPI } from "@musepi/client-core/src/lib/electron";
+import { playConfetti } from "@musepi/client-motion";
 import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import type { DragEvent, ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -166,9 +167,18 @@ export function PluginInstallDialog({
 		});
 	}, [rpc]);
 
+	const celebratedInstallIdRef = useRef<string | null>(null);
 	useEffect(() => {
-		if (view?.state !== "done") setApply(null);
-	}, [view?.state]);
+		if (view?.state !== "done") {
+			setApply(null);
+			return;
+		}
+		if (view.installId && celebratedInstallIdRef.current !== view.installId) {
+			celebratedInstallIdRef.current = view.installId;
+			const anchor = headAnchorRef.current ?? inputRef.current;
+			if (anchor) playConfetti(anchor, { count: 16, durationMs: 540 });
+		}
+	}, [view?.state, view?.installId]);
 
 	// Keep the newest output in view; a person watching an install reads the tail.
 	useEffect(() => {
@@ -185,6 +195,7 @@ export function PluginInstallDialog({
 	// Adoption is keyed on the spec still in the input, so an install the person
 	// has since replaced is not dragged back in front of them.
 	const adoptedRef = useRef<string | null>(null);
+	const headAnchorRef = useRef<HTMLDivElement | null>(null);
 	useEffect(() => {
 		if (!open || !rpc) return;
 		const wanted = spec.trim();
@@ -332,7 +343,7 @@ export function PluginInstallDialog({
 			className="gui-plugin-dialog gui-plugin-install-dialog"
 			morphKey={`${view ? "view" : "form"}:${lines.length > 0 ? "out" : ""}:${error ? "err" : ""}:${apply ? "apply" : ""}`}
 		>
-			<div className="gui-dialog-head">
+			<div ref={headAnchorRef} className="gui-dialog-head">
 				<Icon name="download" className="h-4 w-4 opacity-70" />
 				<span className="min-w-0 flex-1 truncate text-[14px] font-semibold">
 					{t("settings.pluginInstallTitle")}

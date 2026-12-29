@@ -15,7 +15,23 @@ export {
 	type TableRegionEvent,
 	type TableRegionQuote,
 } from "@musepi/client-markdown";
-export { motionDisabled } from "@musepi/client-motion/client";
+export {
+	attachInvisibleInk,
+	attachMagneticSheen,
+	type InvisibleInkController,
+	motionDisabled,
+	playAttentionBounce,
+	playComicPuff,
+	playConfetti,
+	playDisintegrate,
+	playGenie,
+	playGooeyMorph,
+	playPoof,
+	playRipple,
+	playSpark,
+	playSpeedline,
+	playStampThud,
+} from "@musepi/client-motion/client";
 export type {
 	MarketplaceCardAction,
 	MarketplaceCardEntry,

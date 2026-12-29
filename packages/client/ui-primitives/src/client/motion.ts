@@ -2,6 +2,7 @@ export * from "./FillWipeIcon";
 export * from "./FoldRegion";
 export * from "./HeightMorph";
 export * from "./IconSwap";
+export * from "./InvisibleInk";
 export * from "./Reveal";
 export * from "./SlidingIndicator";
 export * from "./StateIcon";

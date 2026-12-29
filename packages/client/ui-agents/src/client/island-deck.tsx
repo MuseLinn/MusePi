@@ -1,7 +1,7 @@
-import { motionDisabled } from "@musepi/client-core";
+import { motionDisabled, playAttentionBounce, playGooeyMorph } from "@musepi/client-core";
 import { HeightMorph, SlidingNumber, StatusText } from "@musepi/client-ui-primitives";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 
 /**
  * The agent island's pod deck.
@@ -79,8 +79,34 @@ export function IslandDeck({
 	const rootRef = useRef<HTMLDivElement | null>(null);
 	const prevHidden = useRef(hidden);
 	const prevPodCount = useRef(pods.length);
+	const prevAlertPodIdsRef = useRef<Set<string>>(new Set());
+	const prevGooCountRef = useRef(pods.length);
 	const pendingExit = useRef<HTMLDivElement | null>(null);
 	const activeExit = useRef<HTMLDivElement | null>(null);
+
+	useEffect(() => {
+		const alertIds = new Set(pods.filter(p => p.tone === "warn" || p.tone === "danger").map(p => p.id));
+		let addedAlert = false;
+		for (const id of alertIds) {
+			if (!prevAlertPodIdsRef.current.has(id)) addedAlert = true;
+		}
+		prevAlertPodIdsRef.current = alertIds;
+		if (addedAlert && !hidden && rootRef.current) {
+			playAttentionBounce(rootRef.current, { heightPx: 8, hops: 1, durationMs: 340 });
+		}
+	}, [pods, hidden]);
+
+	useEffect(() => {
+		const prevCount = prevGooCountRef.current;
+		prevGooCountRef.current = pods.length;
+		const toggledEmpty = (prevCount === 0 && pods.length > 0) || (prevCount > 0 && pods.length === 0);
+		if (toggledEmpty && bodyRef.current) {
+			// Apply gooey filter strictly to the inner non-glass rows box — never a backdrop-filter host.
+			const handle = playGooeyMorph(bodyRef.current, { durationMs: 300, blurPx: 4 });
+			return () => handle.cancel();
+		}
+		return undefined;
+	}, [pods.length]);
 
 	// Capture an out-of-flow visual snapshot before HeightMorph unmounts the
 	// rows when folding shut: otherwise the rows vanish on frame 0 and the

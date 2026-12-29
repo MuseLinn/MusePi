@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { useState } from "react";
+import { attachMagneticSheen } from "@musepi/client-motion/client";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { type TranslationKey, t } from "../../i18n/index.js";
 
 /**
@@ -39,6 +39,30 @@ const EXTRA_SUGGESTIONS: SuggestionDef[] = [
 	{ labelKey: "general.chipDrawDiagram", promptKey: "general.suggestDrawDiagram" },
 ];
 
+function SuggestionChipButton({
+	className,
+	style,
+	onClick,
+	children,
+}: {
+	className: string;
+	style?: CSSProperties;
+	onClick(): void;
+	children: ReactNode;
+}): ReactNode {
+	const btnRef = useRef<HTMLButtonElement | null>(null);
+	useEffect(() => {
+		const el = btnRef.current;
+		if (!el) return;
+		return attachMagneticSheen(el, { strengthPx: 2.5 });
+	}, []);
+	return (
+		<button ref={btnRef} type="button" className={className} style={style} onClick={onClick}>
+			{children}
+		</button>
+	);
+}
+
 export function SuggestionChips({
 	onPick,
 	compact = false,
@@ -57,15 +81,14 @@ export function SuggestionChips({
 					? `sh-suggest-chip sh-suggest-chip--expand${expanded ? "" : " sh-suggest-chip--leaving"}`
 					: "sh-suggest-chip";
 				return (
-					<button
+					<SuggestionChipButton
 						key={s.promptKey}
-						type="button"
 						className={cls}
 						style={extra && expanded ? { animationDelay: `${(i - collapsed.length) * 40}ms` } : undefined}
 						onClick={() => onPick(t(s.promptKey))}
 					>
 						{t(s.labelKey)}
-					</button>
+					</SuggestionChipButton>
 				);
 			})}
 			{!compact && (

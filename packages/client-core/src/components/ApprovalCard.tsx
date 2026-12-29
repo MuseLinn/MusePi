@@ -1,4 +1,4 @@
-import { t } from "@musepi/client-core";
+import { playStampThud, t } from "@musepi/client-core";
 import { FoldHead } from "@musepi/client-core/src/components/DockFold";
 import type { ApprovalRunOrigin } from "@musepi/client-core/src/lib/approval-request";
 import { haptic } from "@musepi/client-core/src/lib/haptic";
@@ -181,7 +181,13 @@ export function ApprovalCard({
 				: t("settings.approvalExpiresIn", { time: formatCountdown(remainingMs) });
 	const unattendedOriginText = runOriginLabel(runOrigin);
 	const { reason, origin, details } = splitPrompt(prompt);
-	const decide = (approved: boolean): void => {
+	const decide = (approved: boolean, target?: HTMLElement | null): void => {
+		if (target) {
+			playStampThud(target, {
+				color: approved ? "var(--success, #22c55e)" : "var(--danger, #ef4444)",
+				durationMs: 280,
+			});
+		}
 		sfxFor(approved ? "approval-ok" : "approval-deny");
 		haptic(approved ? 1 : 2);
 		onDecide(requestId, approved, note);
@@ -230,7 +236,10 @@ export function ApprovalCard({
 				onKeyDown={e => {
 					if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
 						e.preventDefault();
-						decide(true);
+						decide(
+							true,
+							e.currentTarget.closest(".gui-approval-card, .gui-approval-card--embedded") as HTMLElement | null,
+						);
 					}
 				}}
 				spellCheck={false}
@@ -241,7 +250,7 @@ export function ApprovalCard({
 				</p>
 			) : null}
 			<div className="gui-approval-actions">
-				<button type="button" className="gui-btn gui-btn-approve" onClick={() => decide(true)}>
+				<button type="button" className="gui-btn gui-btn-approve" onClick={e => decide(true, e.currentTarget)}>
 					{t("settings.approve")}
 				</button>
 				{!onceOnly && onAllowForSession ? (
@@ -252,7 +261,8 @@ export function ApprovalCard({
 						type="button"
 						className="gui-btn gui-btn-quiet"
 						title={t("settings.approveForSessionHint")}
-						onClick={() => {
+						onClick={e => {
+							playStampThud(e.currentTarget, { color: "var(--success, #22c55e)", durationMs: 280 });
 							sfxFor("approval-ok");
 							haptic(1);
 							onAllowForSession(requestId, tool, note);
@@ -268,7 +278,8 @@ export function ApprovalCard({
 						type="button"
 						className="gui-btn gui-btn-quiet"
 						title={`${t("settings.approveAlwaysHint")}: ${alwaysAllow.dirs.join(", ")}`}
-						onClick={() => {
+						onClick={e => {
+							playStampThud(e.currentTarget, { color: "var(--success, #22c55e)", durationMs: 280 });
 							sfxFor("approval-ok");
 							haptic(1);
 							onAlwaysAllow(requestId);
@@ -277,7 +288,7 @@ export function ApprovalCard({
 						{t("settings.approveAlways")}
 					</button>
 				) : null}
-				<button type="button" className="gui-btn gui-btn-stop" onClick={() => decide(false)}>
+				<button type="button" className="gui-btn gui-btn-stop" onClick={e => decide(false, e.currentTarget)}>
 					{t("settings.deny")}
 				</button>
 			</div>

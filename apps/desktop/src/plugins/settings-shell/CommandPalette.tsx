@@ -1,5 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { type TranslationKey, t, tLoose } from "@musepi/client-core";
+import { playSpeedline, type TranslationKey, t, tLoose } from "@musepi/client-core";
 import { Segmented, type SegmentedOption } from "@musepi/client-core/src/components/shell/Segmented";
 import { tFor } from "@musepi/client-core/src/i18n/index";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
@@ -365,7 +365,10 @@ export function CommandPalette({
 		return () => document.removeEventListener("keydown", onKey);
 	}, [open, onClose]);
 
-	const run = (fn: () => void): void => {
+	const run = (fn: () => void, sourceEl?: HTMLElement | null): void => {
+		const target =
+			sourceEl ?? (document.querySelector(".gui-palette-row--active, [aria-selected='true']") as HTMLElement | null);
+		if (target) playSpeedline(target, { durationMs: 220 });
 		tapFeedback();
 		fn();
 		onClose();
@@ -910,7 +913,7 @@ export function CommandPalette({
 															scrollActiveIntoViewRef.current = false;
 															setActive(idx);
 														}}
-														onClick={() => run(row.fn)}
+														onClick={event => run(row.fn, event.currentTarget)}
 													>
 														<span className="gui-palette-row-icon" aria-hidden="true">
 															<Icon name={row.icon as never} className="h-3.5 w-3.5" />
@@ -961,7 +964,11 @@ export function CommandPalette({
 										onChange={searchModel.setSelectedModel}
 									/>
 								</div>
-								<button type="button" className="gui-palette-config" onClick={() => run(onSettings)}>
+								<button
+									type="button"
+									className="gui-palette-config"
+									onClick={event => run(onSettings, event.currentTarget)}
+								>
 									<Icon name="settings-3" className="h-3.5 w-3.5" />
 									<span>{t("settings.settings")}</span>
 								</button>

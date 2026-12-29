@@ -1,6 +1,7 @@
 import { t } from "@musepi/client-locale/client";
+import { attachMagneticSheen } from "@musepi/client-motion";
 import { Check, Download, RefreshCw, Star } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { MarketplaceEntryIcon } from "./MarketplaceEntryIcon";
 import { hasDesignSystemContent, type MarketplaceCardAction, type MarketplaceCardEntry } from "./types";
 import "./marketplace-visual.css";
@@ -48,6 +49,13 @@ export function MarketplaceCard({
 	className,
 	index = 0,
 }: MarketplaceCardProps): ReactNode {
+	const cardRef = useRef<HTMLElement | null>(null);
+	useEffect(() => {
+		const el = cardRef.current;
+		if (!el) return;
+		return attachMagneticSheen(el, { strengthPx: 3 });
+	}, []);
+
 	const isInstalled = entry.installed === true;
 	const isBusy = entry.busy === true;
 	const hasUpdate = isInstalled && entry.updateAvailable === true;
@@ -83,6 +91,7 @@ export function MarketplaceCard({
 
 	return (
 		<article
+			ref={cardRef}
 			className={classes}
 			data-marketplace={entry.marketplace ?? ""}
 			data-marketplace-card={entry.name}

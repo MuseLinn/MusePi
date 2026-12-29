@@ -1,3 +1,4 @@
+import { playPoof } from "@musepi/client-core";
 import { t } from "@musepi/client-core/src/i18n/index.js";
 import { revealImageAnnotation } from "@musepi/client-core/src/lib/image-annotations";
 import type { DisplayContext } from "@musepi/client-core/src/messages/display-context";
@@ -150,6 +151,9 @@ function ImageQuoteGroupList({
 											aria-label={t("general.removeQuote")}
 											onClick={event => {
 												event.stopPropagation();
+												const target =
+													event.currentTarget.closest(".gui-quote-image-item") ?? event.currentTarget;
+												playPoof(target, { mode: "vanish" });
 												if (editingIndex === index) setEditingIndex(null);
 												onRemove(index);
 											}}
@@ -252,7 +256,11 @@ function QuoteEntry({
 				<button
 					type="button"
 					className="gui-quote-close"
-					onClick={onRemove}
+					onClick={event => {
+						const target = event.currentTarget.closest(".gui-quote-card") ?? event.currentTarget;
+						playPoof(target, { mode: "vanish" });
+						onRemove();
+					}}
 					title={t("general.removeQuote")}
 					aria-label={t("general.removeQuote")}
 				>

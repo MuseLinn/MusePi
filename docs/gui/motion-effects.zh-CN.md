@@ -58,6 +58,19 @@ MusePi 设计系统与动效体系按职责分为 5 类资产：
 | `stamp-thud` | 审批盖章 UX | 审批卡批准/拒绝定格、校验通过、任务归档 | `scale(1.32 → 0.95 → 1)` 干脆落定 + 同形圆角冲击环 | 直接显示最终徽章 |
 | `disintegrate` | 粒子化消散 | 通知中心删除/清空、历史条目移除 | 零依赖 WAAPI 化灰消散（`playDisintegrate`）；原有 `animejs` 调用点保留不动 | 160ms 短淡出 |
 
+## 已接入的产品表面
+
+- **`poof-random`**：用户消息飞入默认落地特效（`packages/client-core/src/lib/send-flight.ts`）。
+- **`poof-vanish`**：`GoalChip` 解除武装（`mode-chips.tsx`）、引用与图片批注移除（`quote-cards.tsx`）、排队消息删除（`queue-panel.tsx`）。
+- **`genie`**：内联排队列表收起吸入计数胶囊（`queue-panel.tsx`）。
+- **`attention-bounce`**：通知铃铛未读数增加（`bell.tsx`）、`IslandDeck` 新增警告/危险状态行（`island-deck.tsx`）。
+- **`gooey-morph`**：`IslandDeck` 状态行在空与非空之间切换时作用于内部非毛玻璃容器 `bodyRef.current`（`island-deck.tsx`，绝不挂在 `backdrop-filter` 宿主上）。
+- **`magnetic-sheen`**：插件市场卡片（`MarketplaceCard.tsx`）与欢迎页建议芯片（`SuggestionChips.tsx`）。
+- **`confetti`**：首次引导完成按钮（`OnboardingOverlay.tsx`）与插件安装成功（`PluginInstallDialog.tsx`）。
+- **`stamp-thud`**：审批卡片批准 / 本会话允许 / 始终允许 / 拒绝定格（`ApprovalCard.tsx`）。
+- **`speedline`**：命令面板快捷执行（`CommandPalette.tsx`）。
+- **`invisible-ink`**：以 `<InvisibleInk>` 复用原语导出于 `@musepi/client-ui-primitives/motion`（`InvisibleInk.tsx`）；密钥库（`ui-secrets/page.tsx`）严格保持只写安全契约，绝不拉取或显示明文密钥。
+
 ## 插件扩展能力缝
 
 插件通过 daemon 侧 `motion` 服务（`packages/coding-agent/src/extensibility/plugins/services/motion-service.ts`）贡献声明式曲线与落地特效：

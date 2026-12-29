@@ -1,3 +1,4 @@
+import { playPoof } from "@musepi/client-core";
 import { t } from "@musepi/client-core/src/i18n/index.js";
 import { Icon } from "@musepi/client-ui-primitives";
 import { Pause as PauseIconData, Target as TargetIconData } from "lucide";
@@ -35,7 +36,14 @@ export function GoalChip({
 						? `${t("general.goalMode")} · ${t("general.goalStatusPaused")} · ${objective} · ${t("general.clickDetails")}`
 						: `${t("general.goalMode")} · ${objective} · ${t("general.clickDetails")}`
 			}
-			onClick={armed ? onToggle : onOpen}
+			onClick={event => {
+				if (armed) {
+					playPoof(event.currentTarget, { mode: "vanish" });
+					onToggle();
+				} else {
+					onOpen();
+				}
+			}}
 		>
 			<MorphIcon
 				icon={paused ? PauseIconData : TargetIconData}

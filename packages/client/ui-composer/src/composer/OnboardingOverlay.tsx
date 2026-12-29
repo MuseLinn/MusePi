@@ -14,6 +14,7 @@
 import {
 	type ActiveUiThemeId,
 	isTopModal,
+	playConfetti,
 	type RpcClient,
 	Segmented,
 	type SegmentedOption,
@@ -800,8 +801,9 @@ function StepDemo({
 										variant="primary"
 										size="sm"
 										trailingIcon="arrow-right"
-										onClick={() => {
+										onClick={event => {
 											tapFeedback();
+											playConfetti(event.currentTarget, { count: 18, durationMs: 560 });
 											onFinish();
 										}}
 									>

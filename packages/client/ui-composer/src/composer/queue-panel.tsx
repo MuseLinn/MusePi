@@ -1,6 +1,7 @@
 import { closestCenter, DndContext, type DragEndEvent, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { playGenie, playPoof } from "@musepi/client-core";
 import { t } from "@musepi/client-core/src/i18n/index.js";
 import { animateFlip, captureRectsByKey, type FlipPoint } from "@musepi/client-core/src/lib/flip";
 import type { QueuedMessageItem, QueueGroup, QueueSnapshot } from "@musepi/client-core/src/lib/message-queue";
@@ -158,7 +159,14 @@ export function QueuePanel({
 					type="button"
 					className="gui-queue-inline__header"
 					aria-expanded={expanded}
-					onClick={onToggleExpanded}
+					onClick={event => {
+						if (expanded) {
+							const body = panelRef.current?.querySelector<HTMLElement>(".gui-queue-inline__body");
+							const countPill = event.currentTarget.querySelector<HTMLElement>(".gui-queue-inline__count");
+							if (body && countPill) playGenie(body, countPill, { durationMs: 260 });
+						}
+						onToggleExpanded?.();
+					}}
 				>
 					<span className="gui-queue-inline__title">{t("general.queuedMessages")}</span>
 					<span className="gui-queue-inline__count">{total}</span>
@@ -263,7 +271,11 @@ function SortableQueueItem({
 				className="gui-queue-send"
 				title={t("settings.delete")}
 				aria-label={t("settings.delete")}
-				onClick={onDelete}
+				onClick={event => {
+					const row = event.currentTarget.closest(".gui-queue-item") ?? event.currentTarget;
+					playPoof(row, { mode: "vanish" });
+					onDelete();
+				}}
 			>
 				<Icon name="delete-bin" className="h-3 w-3" />
 			</button>

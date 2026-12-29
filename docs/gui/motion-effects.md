@@ -58,6 +58,19 @@ All effects live in `@musepi/client-motion/effects`, require zero external libra
 | `stamp-thud` | Stamp UX | Approval card approve/deny lock-in, verification pass, task archive | `scale(1.32 → 0.95 → 1)` settle + matching border-radius ring | Immediate final badge |
 | `disintegrate` | Particle Erosion | Notification item delete & clear-all, history row removal | Zero-dep WAAPI dust erosion (`playDisintegrate`); existing `animejs` caller remains intact | 160ms short fade |
 
+## Wired product surfaces
+
+- **`poof-random`**: default message send-flight landing (`packages/client-core/src/lib/send-flight.ts`).
+- **`poof-vanish`**: `GoalChip` disarm (`mode-chips.tsx`), quote & image-annotation removal (`quote-cards.tsx`), queued message delete (`queue-panel.tsx`).
+- **`genie`**: inline queue collapse into the queue count pill (`queue-panel.tsx`).
+- **`attention-bounce`**: notification bell unread-count increment (`bell.tsx`) and new warn/danger pods (`island-deck.tsx`).
+- **`gooey-morph`**: `IslandDeck` inner non-glass rows box when transitioning between empty and populated (`island-deck.tsx`; never applied to a `backdrop-filter` surface).
+- **`magnetic-sheen`**: `MarketplaceCard` (`packages/client/ui-plugin-market/src/client/MarketplaceCard.tsx`) and `SuggestionChips` (`packages/client-core/src/components/shell/SuggestionChips.tsx`).
+- **`confetti`**: onboarding launch CTA (`OnboardingOverlay.tsx`) and plugin install completion (`PluginInstallDialog.tsx`).
+- **`stamp-thud`**: `ApprovalCard` approve / allow-for-session / always-allow / deny actions (`packages/client-core/src/components/ApprovalCard.tsx`).
+- **`speedline`**: `CommandPalette` execution (`CommandPalette.tsx`).
+- **`invisible-ink`**: shipped as `<InvisibleInk>` in `@musepi/client-ui-primitives/motion` (`InvisibleInk.tsx`). The secret vault (`ui-secrets/page.tsx`) remains intentionally write-only and never loads or reveals plaintext secret values.
+
 ## Plugin extensibility
 
 Plugins contribute declarative curves and landing effects via the daemon `motion` service (`packages/coding-agent/src/extensibility/plugins/services/motion-service.ts`):

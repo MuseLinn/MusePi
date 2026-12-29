@@ -1,4 +1,4 @@
-import { type RpcClient, SearchField, SlidingNumber, t, useLocale } from "@musepi/client-core";
+import { playAttentionBounce, type RpcClient, SearchField, SlidingNumber, t, useLocale } from "@musepi/client-core";
 import {
 	disintegrateAllNotificationCards,
 	disintegrateNotificationCards,
@@ -96,6 +96,13 @@ function NotificationCenterBell({ rpc }: { rpc?: RpcClient | null } = {}): React
 	const [query, setQuery] = useState("");
 	const [now, setNow] = useState(() => Date.now());
 	const triggerRef = useRef<HTMLButtonElement | null>(null);
+	const prevUnreadRef = useRef(unread);
+	useEffect(() => {
+		if (unread > prevUnreadRef.current && triggerRef.current) {
+			playAttentionBounce(triggerRef.current, { heightPx: 10, hops: 2, durationMs: 360 });
+		}
+		prevUnreadRef.current = unread;
+	}, [unread]);
 	const label = unread > 0 ? t("shell.notificationsWithUnread", { count: unread }) : t("shell.notifications");
 	const selected = selectedId === null ? null : (entries.find(entry => entry.id === selectedId) ?? null);
 
