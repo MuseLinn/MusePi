@@ -60,6 +60,8 @@ export const update = {
 	"update.cliActionWaiting": "Waiting for {reason}…",
 	"update.cliActionUpdated": "Updated to {version}",
 	"update.cliActionFailed": "Update failed",
+	"update.cliAlreadyInProgress": "Another update is already running in the background. Wait a moment and check again.",
+	"update.cliActionRecheck": "Check again",
 	"update.cliPhaseWaitingTurn": "Waiting for active turn…",
 	"update.cliPhaseDraining": "Stopping idle CLI session…",
 	"update.cliPhaseRunning": "Running update command…",

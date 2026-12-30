@@ -52,6 +52,9 @@ const DRAIN_WAIT_MS = 2_000;
 
 /** Interactive prompts that hang headless updaters forever (OpenCode 1.x / Kilo / npm). */
 export const UNANSWERABLE_UPDATER_PROMPT_RE = /Install anyways\?|(?:^|\s)Proceed\?\s*\(y\/n\)|Continue\?\s*\[y\/N\]/i;
+/** Vendor self-updater lock collision (e.g. Antigravity `agy update` while its own updater is running). */
+export const UPDATER_ALREADY_RUNNING_RE =
+	/update already in progress|another update(?:r)?(?: process)? is already running/i;
 // eslint-disable-next-line no-control-regex
 const BACK_TO_LINE_START_RE = /\x1b\[\d{3,}D/g;
 // eslint-disable-next-line no-control-regex
@@ -841,7 +844,11 @@ export class LocalAgentUpdateManager {
 		latest: string,
 	): CliUpdateRow | null {
 		const key = target.engineId;
-		const job = this.#liveJob(key);
+		let job = this.#liveJob(key);
+		if (job?.state === "failed" && !isNewerVersion(job.latest, target.version)) {
+			this.#jobs.delete(key);
+			job = undefined;
+		}
 		const after = this.#installed.get(key);
 		const current = after && isNewerVersion(after, target.version) ? after : target.version;
 		if (!job && (!isNewerVersion(latest, current) || this.#unreached.get(key) === latest)) {
@@ -973,11 +980,30 @@ export class LocalAgentUpdateManager {
 						latest,
 					});
 					const res = await this.#run(plan.program, plan.args, timeoutMs, env, line => recordJobLine(job, line));
+					const versionArgs = engine.versionArgs ?? ["--version"];
 					if (!res.ok) {
 						if (job.outputTail.length === 0 && res.output) {
 							for (const raw of res.output.split(/\r?\n/)) {
 								recordJobLine(job, raw);
 							}
+						}
+						if (UPDATER_ALREADY_RUNNING_RE.test(res.output)) {
+							job.phase = "verifying";
+							const probed = await this.#reprobeVersion(target.foundPath, versionArgs);
+							if (probed && isNewerVersion(probed, target.version)) {
+								this.#installed.set(target.engineId, probed);
+								job.state = "updated";
+								job.phase = undefined;
+								job.version = probed;
+								job.endedAt = this.#now();
+								this.#onUpdated();
+								return;
+							}
+							job.state = "failed";
+							job.phase = undefined;
+							job.reason = "another update is already in progress; wait a moment and check again";
+							job.endedAt = this.#now();
+							return;
 						}
 						job.state = "failed";
 						job.phase = undefined;
@@ -986,7 +1012,6 @@ export class LocalAgentUpdateManager {
 						return;
 					}
 					job.phase = "verifying";
-					const versionArgs = engine.versionArgs ?? ["--version"];
 					const probed = await this.#reprobeVersion(target.foundPath, versionArgs);
 					if (probed && isNewerVersion(probed, target.version)) {
 						this.#installed.set(target.engineId, probed);

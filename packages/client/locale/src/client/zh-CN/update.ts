@@ -60,6 +60,8 @@ export const update = {
 	"update.cliActionWaiting": "等待 {reason} 结束后更新…",
 	"update.cliActionUpdated": "已更新至 {version}",
 	"update.cliActionFailed": "更新失败",
+	"update.cliAlreadyInProgress": "后台已有更新任务运行，请稍候重新检查。",
+	"update.cliActionRecheck": "重新检查",
 	"update.cliPhaseWaitingTurn": "等待当前回合结束…",
 	"update.cliPhaseDraining": "正在释放旧进程…",
 	"update.cliPhaseRunning": "正在执行更新命令…",

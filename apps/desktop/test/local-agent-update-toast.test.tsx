@@ -258,4 +258,30 @@ describe("LocalAgentUpdateToast", () => {
 		expect(host.querySelector('[data-cli-update-copy="gemini"]') !== null).toBe(true);
 		expect(host.querySelector('[data-cli-update-start="gemini"]') === null).toBe(true);
 	});
+
+	it("renders calm re-check CTA when vendor updater reports update already in progress", async () => {
+		const { rpc, calls } = makeRpc([
+			{
+				key: "antigravity",
+				engineId: "antigravity",
+				name: "Antigravity",
+				current: "1.6.5",
+				latest: "1.6.6",
+				state: "failed",
+				reason: "another update is already in progress; wait a moment and check again",
+				outputTail: ["Checking for updates... (current version 1.6.5)", "Error: update already in progress"],
+				command: "agy update",
+				installKind: "self",
+			},
+		]);
+		const host = await mountToast(rpc);
+		expect(host.querySelector(".gui-update-toast-error")).toBeNull();
+		const recheck = host.querySelector<HTMLButtonElement>('[data-cli-update-recheck="antigravity"]')!;
+		expect(recheck).not.toBeNull();
+		await act(async () => {
+			recheck.click();
+		});
+		await flush();
+		expect(calls.some(c => c.method === "localAgents.updatesList" && c.params.fresh === true)).toBe(true);
+	});
 });

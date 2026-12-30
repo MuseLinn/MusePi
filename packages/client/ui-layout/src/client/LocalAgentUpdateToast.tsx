@@ -21,6 +21,11 @@ const EMPTY_SNAPSHOT: LocalAgentUpdatesSnapshot = {
 const NOOP_SUBSCRIBE = (): (() => void) => () => {};
 const UPDATED_AUTO_HIDE_MS = 6_000;
 const COPIED_RESET_MS = 2_000;
+const ALREADY_RUNNING_RE = /already in progress|already running/i;
+
+function isAlreadyRunningFailure(row: CliUpdateRowView): boolean {
+	return row.state === "failed" && ALREADY_RUNNING_RE.test(row.reason ?? "");
+}
 
 function motionOff(): boolean {
 	if (typeof window === "undefined") return true;
@@ -64,6 +69,7 @@ function statusLine(row: CliUpdateRowView): string | null {
 		return t("update.cliActionUpdated", { version: row.version ?? row.latest });
 	}
 	if (row.state === "failed") {
+		if (isAlreadyRunningFailure(row)) return t("update.cliAlreadyInProgress");
 		return row.reason ? `${t("update.cliActionFailed")}: ${row.reason}` : t("update.cliActionFailed");
 	}
 	return null;
@@ -218,6 +224,7 @@ export function LocalAgentUpdateToast({
 
 	if (single) {
 		const isActive = single.state === "updating" || single.state === "waiting";
+		const alreadyRunning = isAlreadyRunningFailure(single);
 		const hasTail = Boolean(single.outputTail && single.outputTail.length > 0);
 		const elapsedText = isActive && single.startedAt !== undefined ? formatElapsed(now - single.startedAt) : null;
 		const isCopied = copiedKey === single.key;
@@ -288,8 +295,15 @@ export function LocalAgentUpdateToast({
 
 				{single.state === "failed" ? (
 					<>
-						<div className="gui-update-toast-error" title={single.reason}>
-							{single.reason ? `${t("update.cliActionFailed")}: ${single.reason}` : t("update.cliActionFailed")}
+						<div
+							className={alreadyRunning ? "gui-update-toast-notes" : "gui-update-toast-error"}
+							title={single.reason}
+						>
+							{alreadyRunning
+								? t("update.cliAlreadyInProgress")
+								: single.reason
+									? `${t("update.cliActionFailed")}: ${single.reason}`
+									: t("update.cliActionFailed")}
 						</div>
 						{hasTail ? (
 							<>
@@ -319,6 +333,16 @@ export function LocalAgentUpdateToast({
 
 				{single.state === "available" || single.state === "failed" ? (
 					<div className="gui-update-toast-actions">
+						{alreadyRunning ? (
+							<Button
+								size="xs"
+								variant="primary"
+								data-cli-update-recheck={single.key}
+								onClick={() => void controller.load({ fresh: true })}
+							>
+								{t("update.cliActionRecheck")}
+							</Button>
+						) : null}
 						{single.manual ? (
 							<Button
 								size="xs"
@@ -332,7 +356,7 @@ export function LocalAgentUpdateToast({
 						) : (
 							<Button
 								size="xs"
-								variant="primary"
+								variant={alreadyRunning ? "secondary" : "primary"}
 								data-cli-update-start={single.key}
 								onClick={() => void controller.start(single.key)}
 							>

@@ -376,4 +376,67 @@ describe("LocalAgentUpdateManager", () => {
 		expect(failed?.reason).toContain("interactive confirmation");
 		expect(Date.now() - startedAt).toBeLessThan(10_000);
 	});
+
+	test("re-probes when vendor updater reports update already in progress and resolves to updated if upgraded", async () => {
+		const currentVersion = "1.6.5";
+		let updatedCount = 0;
+		const manager = new LocalAgentUpdateManager({
+			facts: makeFacts(),
+			listTargets: async () => [
+				{ engineId: "antigravity", name: "Antigravity", foundPath: "/usr/local/bin/agy", version: currentVersion },
+			],
+			fetchLatest: async () => "1.6.6",
+			busyReason: () => null,
+			acquireGate: async () => () => {},
+			retireShared: () => {},
+			sleep: async () => {},
+			run: async () => ({
+				ok: false,
+				output: "Checking for updates... (current version 1.6.5)\nError: update already in progress",
+			}),
+			reprobeVersion: async () => "1.6.6",
+			onUpdated: () => {
+				updatedCount += 1;
+			},
+		});
+
+		await manager.list();
+		await manager.start("antigravity");
+		await manager.settled();
+		const rows = await manager.list();
+		expect(rows[0]?.state).toBe("updated");
+		expect(rows[0]?.version).toBe("1.6.6");
+		expect(updatedCount).toBe(1);
+	});
+
+	test("clears stale failed job on re-check once background updater finishes installing latest version", async () => {
+		let currentVersion = "1.6.5";
+		const manager = new LocalAgentUpdateManager({
+			facts: makeFacts(),
+			listTargets: async () => [
+				{ engineId: "antigravity", name: "Antigravity", foundPath: "/usr/local/bin/agy", version: currentVersion },
+			],
+			fetchLatest: async () => "1.6.6",
+			busyReason: () => null,
+			acquireGate: async () => () => {},
+			retireShared: () => {},
+			sleep: async () => {},
+			run: async () => ({
+				ok: false,
+				output: "Checking for updates... (current version 1.6.5)\nError: update already in progress",
+			}),
+			reprobeVersion: async () => "1.6.5",
+		});
+
+		await manager.list();
+		await manager.start("antigravity");
+		await manager.settled();
+		const during = await manager.list();
+		expect(during[0]?.state).toBe("failed");
+		expect(during[0]?.reason).toContain("already in progress");
+
+		currentVersion = "1.6.6";
+		const after = await manager.list();
+		expect(after).toEqual([]);
+	});
 });
