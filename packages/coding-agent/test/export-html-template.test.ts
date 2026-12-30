@@ -48,6 +48,7 @@ const bundledDependencyStubs: Record<string, string> = {
 		'export const APP_NAME = "omp"; export const isEnoent = () => false; export const colorLuma = () => 0; export const relativeLuminance = () => 0; export const logger = { debug: () => {}, error: () => {}, info: () => {}, warn: () => {} }; export const adjustHsv = () => ({}); export const getCustomThemesDir = () => ""; export const renderMermaidAsciiSafe = async () => "";',
 	"../../render/theme/theme":
 		"export const getResolvedThemeColors = async () => ({}); export const getThemeExportColors = async () => ({});",
+	"../../session/session-compression": "export const plainPathOf = p => p;",
 	"../../session/session-loader": "export const loadEntriesFromFile = async () => [];",
 	"../../session/session-manager":
 		"export class SessionManager { static async open() { return new SessionManager(); } }",
