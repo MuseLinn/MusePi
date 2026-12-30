@@ -584,8 +584,8 @@ describe("agent island", () => {
 		expect(document.body.textContent ?? "").toContain("Hagen·统筹：已经按裁决改完，结论见附件。");
 		await unmount();
 
-		// Control: the same lines in a plain group room keep today's
-		// action-less form (the row-action wiring is DM-only).
+		// Control: in a plain group room, bot lines stay custom rows with
+		// quote/copy secondary actions (no reaction controls, no DM speak/save).
 		const { rpc: groupRpc } = makeRpc({
 			role: { id: "group", name: "Design room", ownerId: "room-1" },
 			room: {
@@ -603,8 +603,14 @@ describe("agent island", () => {
 		await act(async () => {});
 		await act(async () => {});
 		expect(group.host.querySelector(".tr-row--custom .tr-room-speaker")?.textContent).toBe("Hagen·统筹");
-		expect(group.host.querySelector(".tr-row--custom .tr-bot-more") === null).toBe(true);
-		expect(group.host.querySelectorAll(".tr-row--custom .tr-actions button").length).toBe(0);
+		expect(group.host.querySelector(".tr-row--custom [data-bot-reaction-button]") === null).toBe(true);
+		expect(group.host.querySelector(".tr-row--custom .tr-bot-more") !== null).toBe(true);
+		const groupActionTitles = [
+			...group.host.querySelectorAll<HTMLButtonElement>(".tr-row--custom .tr-actions button"),
+		].map(button => button.title);
+		expect(groupActionTitles).toContain(t("settings.quoteReply"));
+		expect(groupActionTitles).not.toContain(t("settings.readAloud"));
+		expect(groupActionTitles).not.toContain(t("settings.saveImage"));
 		await group.unmount();
 	});
 });

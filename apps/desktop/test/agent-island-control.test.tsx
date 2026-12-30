@@ -179,8 +179,28 @@ describe("agent island control", () => {
 			return { finished: Promise.resolve() };
 		};
 		try {
-			const { host, unmount } = await mount({
+			// Expanding a folded panel skips startViewTransition (live width
+			// resize runs via flySharedElementGhost + synchronized margin-left).
+			let expanded = 0;
+			const folded = await mount({
 				rightPanelOpen: false,
+				onExpandRightPanel: () => {
+					expanded += 1;
+				},
+				onToggleRightPanel: () => {},
+			});
+			const foldedIsland = folded.host.querySelector<HTMLButtonElement>(".gui-agent-island")!;
+			await act(async () => foldedIsland.click());
+			expect(expanded).toBe(1);
+			expect(calls).toBe(0);
+			await folded.unmount();
+
+			// Reset persisted panel tabs written by the folded click above so
+			// the next click switches tabs inside an already-open panel (no
+			// width change), which keeps the View Transition morph.
+			localStorage.removeItem(PANEL_KEY);
+			const { host, unmount } = await mount({
+				rightPanelOpen: true,
 				onExpandRightPanel: () => {},
 				onToggleRightPanel: () => {},
 			});
