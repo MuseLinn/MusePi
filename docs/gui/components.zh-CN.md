@@ -89,7 +89,7 @@ scope:
 | `@musepi/client-ui-settings` | settings extension、section 与 item 插槽 | 契约已落地 |
 | `@musepi/client-ui-sidebar` | sidebar-panel 插槽 | 契约已落地 |
 | `@musepi/client-locale` | 类型化词表、locale 偏好、编译期 en parity | 已落地 |
-| `@musepi/client-ui-primitives` | 共享控件与动效套件：`Button`、`Card`、`Checkbox`、`Switch`、`GuiSelect`、`PresetCombobox`、`SearchField`、`DialogFrame`、`MenuPopup`、`Disclosure`、`Reveal`（含 `useCollapse`）、`FoldRegion`、`HeightMorph`、`SlidingIndicator`、`ScrollEdgeBlur`、`IconSwap`、`StateIcon`、`StatTile`、`StackedMeter`、`InspectorCard`、`FadeScroll`、`SplitterGrip`、`LiquidPrismGauge`、`ChannelBrandIcon`、`useFlipList`、`useFloatingMenu` 与滚动边缘羽化（`useScrollShadow` / `useDeepScrollShadow`） | 已落地 |
+| `@musepi/client-ui-primitives` | 共享控件与动效套件：`Button`、`Card`、`Checkbox`、`Switch`、`GuiSelect`、`PresetCombobox`、`SearchField`、`DialogFrame`、`FloatingNoticeCard`（外框/面板玻璃分层 + `FLOATING_NOTICE_EXIT_MS`）、`MenuPopup`、`Disclosure`、`Reveal`（含 `useCollapse`）、`FoldRegion`、`HeightMorph`、`SlidingIndicator`、`ScrollEdgeBlur`、`IconSwap`、`StateIcon`、`StatTile`、`StackedMeter`、`InspectorCard`、`FadeScroll`、`SplitterGrip`、`LiquidPrismGauge`、`ChannelBrandIcon`、`useFlipList`、`useFloatingMenu` 与滚动边缘羽化（`useScrollShadow` / `useDeepScrollShadow`） | 已落地 |
 | `@musepi/client-ui-charts` | 零依赖响应式图表 | 已落地 |
 | `@musepi/client-ui-status` | `StatusText` 与交叉淡化样式 | 已落地 |
 | `@musepi/client-ui-plugin-market` | `MarketplaceGrid`、`MarketplaceCard`、`MarketplaceVersionChoice`、条目类型与市场偏好 | 已落地 |
