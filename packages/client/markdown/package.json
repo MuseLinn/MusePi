@@ -10,7 +10,7 @@
 		"./src/*": "./src/*"
 	},
 	"scripts": {
-		"check:types": "tsgo -p tsconfig.json --noEmit"
+		"check:types": "bun check --no-script -p tsconfig.json"
 	},
 	"dependencies": {
 		"@musepi/pi-utils": "workspace:*",

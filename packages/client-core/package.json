@@ -51,7 +51,7 @@
 		"prepack": "bun run build",
 		"test": "bun test --isolate --timeout=15000",
 		"check": "biome check . && bun run check:types",
-		"check:types": "tsgo -p tsconfig.json --noEmit",
+		"check:types": "bun check --no-script -p tsconfig.json",
 		"lint": "biome lint .",
 		"fix": "biome check --write --unsafe .",
 		"fmt": "biome format --write ."

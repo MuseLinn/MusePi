@@ -28,7 +28,7 @@
 		"@musepi/pi-coding-agent": "workspace:*"
 	},
 	"scripts": {
-		"check": "tsgo -p tsconfig.json --noEmit"
+		"check": "bun check --no-script -p tsconfig.json"
 	},
 	"musepi": {
 		"label": "MusePi Minimal Persona",

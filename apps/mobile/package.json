@@ -15,7 +15,7 @@
 		"android:launch": "adb shell am start -n com.musepi.mobile.debug/com.musepi.mobile.MainActivity",
 		"android:run": "bun run build:android:debug && bun run android:install && bun run android:launch",
 		"check": "biome check . && bun run check:types",
-		"check:types": "tsgo -p tsconfig.json --noEmit"
+		"check:types": "bun check --no-script -p tsconfig.json"
 	},
 	"dependencies": {
 		"@aparajita/capacitor-secure-storage": "^8.0.0",

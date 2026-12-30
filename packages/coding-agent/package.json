@@ -33,7 +33,7 @@
   "scripts": {
     "build": "bun scripts/build-binary.ts",
     "check": "biome check . && bun run check:types",
-    "check:types": "tsgo -p tsconfig.json --noEmit --incremental false",
+    "check:types": "bun check --no-script -p tsconfig.json",
     "lint": "biome lint .",
     "test": "bun ../../scripts/ci-test-ts.ts coding-agent-heavy --full",
     "fix": "biome check --write --unsafe . && bun run format-prompts",

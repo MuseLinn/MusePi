@@ -30,7 +30,7 @@
 	"types": "./src/index.ts",
 	"scripts": {
 		"check": "biome check . && bun run check:types",
-		"check:types": "tsgo -p tsconfig.json --noEmit",
+		"check:types": "bun check --no-script -p tsconfig.json",
 		"lint": "biome lint .",
 		"test": "bun test --parallel",
 		"fix": "biome check --write --unsafe .",

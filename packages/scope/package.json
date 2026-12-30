@@ -17,7 +17,7 @@
 		"@deepseek-ai/cordis": "catalog:"
 	},
 	"scripts": {
-		"check": "tsgo -p tsconfig.json --noEmit",
+		"check": "bun check --no-script -p tsconfig.json",
 		"test": "bun test"
 	}
 }
