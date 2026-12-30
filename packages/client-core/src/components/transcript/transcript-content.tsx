@@ -42,6 +42,7 @@ import { BotMessageMarker } from "../../tool-render/tools/bot-marker";
 import { browserActionLabel, type BrowserOperationAction } from "../../tool-render/tools/browser-activity";
 import { hasRunCodeStandaloneSurface } from "../../tool-render/tools/run-code.js";
 import { detailsRecord } from "../../tool-render/util.js";
+import type { WidgetRevisionInfo } from "./artifact-revisions";
 import { CanvasJumpCard, extractCanvasJumpBlocks } from "./canvas-jump";
 import { TurnErrorBody } from "./error-notice.js";
 import { fileTypeBadge } from "./file-badge.js";
@@ -2042,6 +2043,7 @@ function StreamingTextBlock({
 	live,
 	pending,
 	working,
+	supersededUiBlocks,
 	smoothStreaming,
 	onImagePreview,
 	onOpenBot,
@@ -2056,6 +2058,7 @@ function StreamingTextBlock({
 	/** The agent is still working on this turn — the automatic repair waits
 	 *  for it, a settled reply's diagnostics do not. */
 	working?: boolean;
+	supersededUiBlocks?: ReadonlySet<string>;
 	smoothStreaming?: boolean;
 	/** Forwarded to Markdown: prose pictures (markdown / ui-block) preview. */
 	onImagePreview?(img: HTMLImageElement): void;
@@ -2081,6 +2084,7 @@ function StreamingTextBlock({
 			pending={pending}
 			working={working}
 			repair="reply"
+			supersededUiBlocks={supersededUiBlocks}
 			smoothStreaming={smoothStreaming}
 			onImagePreview={onImagePreview}
 			onOpenBot={onOpenBot}
@@ -2129,6 +2133,9 @@ export function AssistantBody({
 	/** Open the bot an assistant-prose `@mention` names; absent = inert. */
 	onOpenBot,
 	roundModels,
+	widgetRevisions,
+	supersededUiBlocks,
+	canAutoRepairWidget,
 }: {
 	message: AssistantMessage;
 	results: ReadonlyMap<string, ToolResultMessage>;
@@ -2194,6 +2201,12 @@ export function AssistantBody({
 	botTime?: { text: string; iso?: string };
 	/** Open the bot an assistant-prose `@mention` names; absent = inert. */
 	onOpenBot?: (botName: string) => void;
+	/** Revision grouping metadata for `widget` calls sharing an id or title. */
+	widgetRevisions?: ReadonlyMap<string, WidgetRevisionInfo>;
+	/** ```ui block hashes replaced by a later repair turn. */
+	supersededUiBlocks?: ReadonlySet<string>;
+	/** Whether a specific widget tool call was observed live and may auto-repair. */
+	canAutoRepairWidget?: (toolCallId: string) => boolean;
 }): ReactNode {
 	// Caret goes on the LAST text block only (not the last block of any
 	// kind — a trailing thinking/tool block must not get the caret).
@@ -2342,6 +2355,7 @@ export function AssistantBody({
 						live={pending && i === lastTextIdx}
 						pending={pending}
 						working={working}
+						supersededUiBlocks={supersededUiBlocks}
 						smoothStreaming={smoothStreaming}
 						onImagePreview={
 							onPreviewImage
@@ -2404,6 +2418,12 @@ export function AssistantBody({
 							mediaOnly={!isArtifact && hasStandaloneRich}
 							onPreviewImage={onPreviewImage}
 							renderMcpApp={renderMcpApp}
+							widgetRevision={block.name === "widget" ? widgetRevisions?.get(block.id) : undefined}
+							canAutoRepairWidget={
+								block.name === "widget" && !pending && working !== true
+									? canAutoRepairWidget?.(block.id)
+									: false
+							}
 						/>,
 					);
 					continue;
@@ -2456,6 +2476,10 @@ export function AssistantBody({
 						mediaOnly={policyMediaOnly}
 						onPreviewImage={onPreviewImage}
 						renderMcpApp={renderMcpApp}
+						widgetRevision={block.name === "widget" ? widgetRevisions?.get(block.id) : undefined}
+						canAutoRepairWidget={
+							block.name === "widget" && !pending && working !== true ? canAutoRepairWidget?.(block.id) : false
+						}
 					/>,
 				);
 				continue;

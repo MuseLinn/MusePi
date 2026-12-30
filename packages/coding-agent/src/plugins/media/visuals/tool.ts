@@ -15,6 +15,7 @@ import type { AgentTool, AgentToolResult, AgentToolUpdateCallback } from "@musep
 import type { ToolExample } from "@musepi/pi-ai";
 import { awaitWidgetAnswer, type WidgetAnswer } from "@musepi/pi-coding-agent/tools/widget-answer";
 import { MAX_WIDGET_HTML } from "@musepi/pi-utils";
+import { normalizeWidgetId, preflightWidgetHtml } from "./preflight";
 import widgetDescription from "./prompt.md" with { type: "text" };
 import { WIDGET_RENDER_WHEN } from "./when";
 
@@ -74,6 +75,9 @@ export function renderPageImageSources(html: string): string[] {
 }
 
 const widgetSchema = type({
+	"id?": type("string").describe(
+		"Stable slug identifier when updating or fixing an existing page (e.g. 'lever-demo'). Reusing the same id groups revisions into one versioned card instead of stacking duplicates.",
+	),
 	"title?": type("string").describe("Page title (a heading, not a sentence)"),
 	"html?": type("string").describe(
 		'The page\'s HTML: a complete document with inline CSS. Ready classes in the app\'s look: .musepi-box, .musepi-muted, .musepi-table (around a <table>; scrolls sideways), .musepi-num, .musepi-badge[data-tone="success|warning|danger|info"], .musepi-dot, .musepi-bar (style="--value:62%;--color:var(--chart-2)"), .musepi-steps (an <ol>), .musepi-form/.musepi-field/.musepi-input/.musepi-switch/.musepi-segmented, .musepi-options/.musepi-option/.musepi-button (data-variant="outline"|"danger"). Theme vars: --bg, --bg-raised, --fg, --fg-muted, --border, --accent, --accent-fg, --color-success/warning/danger/info, --chart-1..5, --radius-*, --font-sans/mono. Size text in rem/em; never 100vh or height:100% on html/body; give a wide table .musepi-table and charts a fixed pixel height',
@@ -89,6 +93,8 @@ export interface WidgetToolDetails {
 	action: "page";
 	type: string;
 	data: Record<string, unknown>;
+	/** Optional stable slug tying revisions of the same page together. */
+	id?: string;
 	title?: string;
 	/** The page's HTML. */
 	html?: string;
@@ -160,6 +166,32 @@ export class WidgetTool implements AgentTool<typeof widgetSchema, WidgetToolDeta
 				isError: true,
 			};
 		}
+		const { id, error: idError } = normalizeWidgetId(params.id);
+		if (idError) {
+			return {
+				content: [{ type: "text", text: idError }],
+				isError: true,
+			};
+		}
+		// Run execution-free syntax/structure preflight before publishing or
+		// holding the turn on `awaitAnswer`, so broken markup bounces back in
+		// the same turn instead of rendering a blank card and triggering a
+		// redundant follow-up turn.
+		const preflightErrors = preflightWidgetHtml(html);
+		if (preflightErrors.length > 0) {
+			const retryHint = id
+				? `Fix the issue(s) and call widget again with the same id "${id}".`
+				: "Fix the issue(s) and call widget again with the same title (or add a stable id).";
+			return {
+				content: [
+					{
+						type: "text",
+						text: `widget (page) preflight failed:\n${preflightErrors.map(line => `- ${line}`).join("\n")}\n\n${retryHint}`,
+					},
+				],
+				isError: true,
+			};
+		}
 		const details: WidgetToolDetails = {
 			action: "page",
 			// A page IS the `html` widget's face: same sandbox, same
@@ -169,12 +201,14 @@ export class WidgetTool implements AgentTool<typeof widgetSchema, WidgetToolDeta
 			data: { html },
 			html,
 			images: renderPageImageSources(html),
+			...(id ? { id } : {}),
 			...(params.awaitAnswer === true ? { awaitAnswer: true } : {}),
 		};
 		if (title) details.title = title;
 		const rendersInChat =
-			`Rendered page${title ? ` "${title}"` : ""} (${html.length} characters). ` +
+			`Rendered page${title ? ` "${title}"` : ""}${id ? ` [id: ${id}]` : ""} (${html.length} characters). ` +
 			"Shown to the user in the chat above your reply. Don't announce, describe or restate the page; reply with only what it doesn't already say." +
+			(id ? ` Reuse id "${id}" when revising or fixing this page.` : "") +
 			(details.images?.length
 				? ` The page references ${details.images.length} local image(s), which the chat inlines for it.`
 				: "");

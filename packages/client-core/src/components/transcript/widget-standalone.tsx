@@ -15,7 +15,19 @@
 import { useFloatingMenu } from "@musepi/client-ui-primitives/client";
 import type { ToolResultMessage } from "@musepi/pi-wire";
 import { Check as CheckIconData, Code2 as Code2IconData, Copy as CopyIconData, Eye as EyeIconData } from "lucide";
-import { Check, Download, ImageDown, Images, LoaderCircle, Maximize2, MoreHorizontal, X } from "lucide-react";
+import {
+	Check,
+	ChevronDown,
+	ChevronRight,
+	Download,
+	History,
+	ImageDown,
+	Images,
+	LoaderCircle,
+	Maximize2,
+	MoreHorizontal,
+	X,
+} from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -27,6 +39,7 @@ import type { ToolRenderHost } from "../../tool-render/types";
 import { useWidgetRegistryVersion, widgetDef } from "../../widgets/registry";
 import { type WidgetSource, widgetSource } from "../../widgets/source";
 import { flyFrame, type MorphRect, motionDisabled } from "../image-morph";
+import type { WidgetRevisionInfo } from "./artifact-revisions";
 
 /** localStorage key for the standalone widget display. */
 export const WIDGET_STANDALONE_KEY = "musepi-gui-widget-standalone";
@@ -43,6 +56,7 @@ export function widgetStandaloneEnabled(): boolean {
 export interface WidgetPayload {
 	type: string;
 	data: Record<string, unknown>;
+	id?: string;
 	title?: string;
 }
 
@@ -58,6 +72,7 @@ export function widgetPayloadFromResult(result: ToolResultMessage | undefined): 
 	return {
 		type,
 		data: rec.data as Record<string, unknown>,
+		...(typeof rec.id === "string" && rec.id.length > 0 ? { id: rec.id } : {}),
 		...(typeof rec.title === "string" && rec.title.length > 0 ? { title: rec.title } : {}),
 	};
 }
@@ -84,6 +99,7 @@ export function latestWidgetFromEntries(entries: readonly unknown[]): WidgetPayl
 			found = {
 				type,
 				data: d.data as Record<string, unknown>,
+				...(typeof d.id === "string" && d.id.length > 0 ? { id: d.id } : {}),
 				...(typeof d.title === "string" && d.title.length > 0 ? { title: d.title } : {}),
 			};
 		} else if (msg.toolName === "run_code" && Array.isArray(d.widgets)) {
@@ -95,6 +111,7 @@ export function latestWidgetFromEntries(entries: readonly unknown[]): WidgetPayl
 				found = {
 					type,
 					data: rec.data as Record<string, unknown>,
+					...(typeof rec.id === "string" && rec.id.length > 0 ? { id: rec.id } : {}),
 					...(typeof rec.title === "string" && rec.title.length > 0 ? { title: rec.title } : {}),
 				};
 			}
@@ -395,16 +412,141 @@ function WidgetCardMenu({
 		</span>
 	);
 }
+/** Compact version pill (`v2`) that switches between immutable snapshots of
+ *  the same artifact right inside the card without stacking extra iframes. */
+function WidgetVersionSwitcher({
+	revision,
+	activeVersion,
+	onSelect,
+}: {
+	revision: WidgetRevisionInfo;
+	activeVersion: number;
+	onSelect(version: number): void;
+}): ReactNode {
+	const [open, setOpen] = useState(false);
+	const menu = useFloatingMenu(open, setOpen, { align: "right", material: false });
+	const isHistory = activeVersion !== revision.latestVersion;
+	const label = t("transcript.widgetVersionLabel", { version: String(activeVersion) });
+	const aria = t("transcript.widgetVersionSwitchAria", {
+		version: String(activeVersion),
+		total: String(revision.totalVersions),
+	});
+	return (
+		<span className="tv-widget-version-wrap">
+			<button
+				ref={menu.anchorRef}
+				type="button"
+				className={`tv-widget-version-btn${isHistory ? " tv-widget-version-btn--history" : ""}`}
+				aria-label={aria}
+				title={aria}
+				aria-haspopup="menu"
+				aria-expanded={open}
+				onClick={() => setOpen(v => !v)}
+			>
+				<History size={11} aria-hidden="true" />
+				<span>{label}</span>
+			</button>
+			{menu.renderMenu(
+				<div className="tv-widget-menu tv-widget-version-menu" role="menu">
+					{[...revision.versions].reverse().map(entry => {
+						const selected = entry.version === activeVersion;
+						const latest = entry.version === revision.latestVersion;
+						return (
+							<button
+								key={entry.toolCallId}
+								type="button"
+								role="menuitemradio"
+								aria-checked={selected}
+								onClick={() => {
+									onSelect(entry.version);
+									setOpen(false);
+								}}
+							>
+								<span className="tv-widget-version-item-label">
+									{t("transcript.widgetVersionLabel", { version: String(entry.version) })}
+									<span className="tv-widget-version-item-tag">
+										{t(latest ? "transcript.widgetVersionLatest" : "transcript.widgetVersionHistory")}
+									</span>
+								</span>
+								{selected && <Check size={12} aria-hidden="true" />}
+							</button>
+						);
+					})}
+				</div>,
+			)}
+		</span>
+	);
+}
+
+/** One-line collapsed placeholder for a widget revision superseded by a later
+ *  turn so the transcript keeps one live card while preserving audit access. */
+export function SupersededWidgetBar({
+	revision,
+	payload,
+	host,
+	className,
+}: {
+	revision: WidgetRevisionInfo;
+	payload: WidgetPayload;
+	host?: ToolRenderHost;
+	className?: string;
+}): ReactNode {
+	const [expanded, setExpanded] = useState(false);
+	const title = payload.title ?? revision.latestTitle ?? "";
+	const status = t(revision.repairedByLater ? "transcript.widgetSupersededRepaired" : "transcript.widgetSuperseded", {
+		latest: String(revision.latestVersion),
+	});
+	const toggleLabel = t(expanded ? "transcript.widgetHidePrevious" : "transcript.widgetShowPrevious", {
+		version: String(revision.version || 1),
+	});
+	return (
+		<div className={`tr-widget-superseded${className ? ` ${className}` : ""}`}>
+			<button
+				type="button"
+				className="tr-widget-superseded-bar"
+				aria-expanded={expanded}
+				onClick={() => setExpanded(v => !v)}
+			>
+				<span className="tr-widget-superseded-icon" aria-hidden="true">
+					{expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+				</span>
+				<span className="tr-widget-superseded-status">{status}</span>
+				{title && <span className="tr-widget-superseded-title">{title}</span>}
+				<span className="tr-widget-superseded-action">{toggleLabel}</span>
+			</button>
+			{expanded && <WidgetCard payload={payload} host={host} className="tr-widget-superseded-body" />}
+		</div>
+	);
+}
+
 /** One standalone widget card: shell + card menu + fullscreen affordance. */
 export function WidgetCard({
 	payload,
 	host,
 	className,
+	revision,
+	toolCallId,
+	allowRepair = false,
+	autoRepair = false,
 }: {
 	payload: WidgetPayload;
 	host?: ToolRenderHost;
 	className?: string;
+	revision?: WidgetRevisionInfo;
+	toolCallId?: string;
+	allowRepair?: boolean;
+	autoRepair?: boolean;
 }): ReactNode {
+	const hasVersions = Boolean(revision && revision.versions.length > 1);
+	const [selectedVersion, setSelectedVersion] = useState<number | null>(null);
+	const activeEntry =
+		hasVersions && selectedVersion !== null && revision
+			? (revision.versions.find(v => v.version === selectedVersion) ?? null)
+			: null;
+	const activePayload = activeEntry?.payload ?? payload;
+	const activeVersion = activeEntry?.version ?? revision?.latestVersion ?? 1;
+	const activeToolCallId = activeEntry?.toolCallId ?? toolCallId;
+	const isHistoryPreview = Boolean(hasVersions && revision && activeVersion !== revision.latestVersion);
 	const [fullscreen, setFullscreen] = useState(false);
 	const [reservedHeight, setReservedHeight] = useState<number | null>(null);
 	const [showCode, setShowCode] = useState(false);
@@ -414,10 +556,10 @@ export function WidgetCard({
 	const [copied, setCopied] = useState(false);
 	const cardRef = useRef<HTMLDivElement | null>(null);
 	useWidgetRegistryVersion();
-	const def = widgetDef(payload.type);
+	const def = widgetDef(activePayload.type);
 	if (!def) return null;
-	const title = payload.title ?? def.label ?? t((def.nameKey ?? "widget unknown") as never);
-	const source = widgetSource(payload);
+	const title = activePayload.title ?? def.label ?? t((def.nameKey ?? "widget unknown") as never);
+	const source = widgetSource(activePayload);
 	// "下载为图片"/"复制为图片" ride host capabilities, so those items are
 	// absent in hosts that have no rasterizer (plain browser, HTML export)
 	// rather than dead.
@@ -460,12 +602,27 @@ export function WidgetCard({
 		>
 			{!fullscreen && (
 				<InlineWidget
-					type={payload.type}
-					data={payload.data}
+					type={activePayload.type}
+					data={activePayload.data}
 					title={title}
 					sendPrompt={host?.sendPrompt}
 					rasterizeCard={host?.rasterizeCard}
 					codeView={showCode ? source : null}
+					headerBadge={
+						hasVersions && revision ? (
+							<WidgetVersionSwitcher
+								revision={revision}
+								activeVersion={activeVersion}
+								onSelect={ver => setSelectedVersion(ver === revision.latestVersion ? null : ver)}
+							/>
+						) : undefined
+					}
+					allowRepair={allowRepair && !isHistoryPreview}
+					autoRepair={autoRepair && !isHistoryPreview}
+					widgetId={activePayload.id}
+					widgetTitle={activePayload.title ?? title}
+					artifactKey={revision?.artifactKey}
+					toolCallId={activeToolCallId}
 					actions={
 						<>
 							<button
@@ -499,7 +656,7 @@ export function WidgetCard({
 			)}
 			{fullscreen && (
 				<WidgetFullscreen
-					payload={payload}
+					payload={activePayload}
 					host={host}
 					rasterizeCard={host?.rasterizeCard}
 					originRect={() => cardRef.current?.getBoundingClientRect() ?? null}

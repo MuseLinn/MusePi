@@ -43,9 +43,12 @@ Contract: `packages/coding-agent/test/visual-prompt.test.ts`.
 | `html` | page | The page document; receives the page kit, theme tokens, and `musepiSubmit`. |
 | `data` | no | Widget payload; merged over the type's defaults (and injected into a page as `window.musepiWidgetData`). |
 | `awaitAnswer` | no | The page asks the user to choose: the tool call holds the turn until `musepiSubmit` answers it, then the result carries `answer {text, data}` and the model continues. Aborting the turn settles it unanswered. |
+| `id` | no | Optional stable slug (`[a-z0-9][a-z0-9-]{0,63}`) for updating or repairing an existing page. Reusing `id` (or the same normalized title across non-answered revisions) groups revisions into one versioned card and collapses earlier copies instead of stacking duplicates. |
 | `title` | no | Card or page title (falls back to the type's i18n name). |
 | `data.task` | no | Optional runnable task attached to the card — MUST describe the card's own content (e.g. a ticker card's task refreshes rates); unrelated jobs are not allowed on display cards. |
 
 ## Output
 - Text summary (`widget · <type>`) in the transcript plus a structured details payload the GUI renders as the interactive card.
+- Before publishing (or holding on `awaitAnswer`), `preflight.ts` validates `<script>`/`<style>` tag closure, inline JavaScript syntax (via `Bun.Transpiler` when available, without executing code), and CSS brace balance. Preflight errors return `isError: true` in the same turn so the model repairs before the card is published.
+- On the client, sandboxed HTML faces capture initial script errors / empty renders and route bounded auto-repair requests through the hidden `ui-block-repair` channel (never firing when opening historical sessions).
 - Unknown/stale types degrade to an inline note; a widget render error is caught by the error boundary and never crashes the transcript.

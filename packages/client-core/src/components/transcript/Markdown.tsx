@@ -59,6 +59,7 @@ import { StreamInkFeatherController } from "../../lib/stream-ink-highlights";
 import { isMobileSurface } from "../../lib/surface";
 import {
 	applyAnswers,
+	applySupersededBlocks,
 	autoRepairFailedBlocks,
 	handleAnswerClick,
 	handleAnswerInput,
@@ -1742,6 +1743,7 @@ export const Markdown = memo(function Markdown({
 	pending = false,
 	working = false,
 	repair = "off",
+	supersededUiBlocks,
 	smoothStreaming,
 	allowHtml = false,
 	onImagePreview,
@@ -1764,6 +1766,8 @@ export const Markdown = memo(function Markdown({
 	 *  drafts, tool output, user text and document previews (`"off"`, the
 	 *  default) draw what parses and stay silent. */
 	repair?: "reply" | "off";
+	/** ```ui block hashes replaced by a later repair turn (collapsed in place). */
+	supersededUiBlocks?: ReadonlySet<string>;
 	/** display.smoothStreaming parity (TUI): false disables the reveal.
 	 *  Omitted → falls back to the `gui-chat-no-smooth` html class (the
 	 *  desktop chat pref), so peers and the web shell keep their behavior. */
@@ -2146,16 +2150,19 @@ export const Markdown = memo(function Markdown({
 		const root = rootRef.current;
 		if (!root || !render.html.includes("data-ui-block")) return;
 		applyAnswers(root);
+		applySupersededBlocks(root, supersededUiBlocks);
 		// A settled reply with a block that never drew asks for one repair by
 		// itself (GenUI auto-repair parity). It waits for the reply to settle
 		// AND the turn to end: a later tool round would otherwise be interrupted
 		// by a repair for an earlier answer. Only the reply surface takes part —
 		// a thinking draft or a tool's output is not the answer being repaired.
 		// One call repairs every failed block in this reply as a single message.
-		if (repair === "reply" && !streaming && !pending && !working) autoRepairFailedBlocks(root);
+		if (repair === "reply" && !streaming && !pending && !working) {
+			autoRepairFailedBlocks(root, supersededUiBlocks);
+		}
 		setAnswerMarks(() => applyAnswers(document));
 		return () => setAnswerMarks(null);
-	}, [text, render.html, streaming, pending, working, repair]);
+	}, [text, render.html, streaming, pending, working, repair, supersededUiBlocks]);
 
 	// Text typed into a block's field never reaches React: it belongs to the
 	// block's own answer state.

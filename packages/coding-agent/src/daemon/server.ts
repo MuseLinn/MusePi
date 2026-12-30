@@ -170,7 +170,10 @@ import {
 import type { ForeignSessionInfo, ForeignSessionSource } from "../session/foreign-session-store";
 import { importedRecord, loadImportLedger, recordImportedSession } from "../session/import-ledger";
 import {
+	countUiRepairChainAttempts,
 	hasUiBlockRepairSignature,
+	MAX_AUTO_UI_REPAIRS_PER_CHAIN,
+	normalizeUiBlockRepairDetails,
 	SKILL_PROMPT_MESSAGE_TYPE,
 	UI_BLOCK_REPAIR_MESSAGE_TYPE,
 } from "../session/messages";
@@ -6076,18 +6079,30 @@ export class DaemonServer {
 					text: string;
 					auto?: boolean;
 					signature?: string;
+					targetKind?: "ui-block" | "widget";
+					artifactKey?: string;
+					toolCallId?: string;
+					blockHash?: string;
+					chainId?: string;
+					attempt?: number;
 				};
 				const trimmed = typeof p.text === "string" ? p.text.trim() : "";
 				if (!trimmed) return { accepted: false };
 				this.#updateAdmission.assertAdmitted();
 				const live = this.#host.get(p.sessionId) ?? (await this.#host.activate(p.sessionId));
 				await this.#host.subscribe(p.sessionId, conn);
-				const auto = Boolean(p.auto);
-				const sig = typeof p.signature === "string" && p.signature.trim() ? p.signature.trim() : undefined;
-				if (auto) {
+				const details = normalizeUiBlockRepairDetails(p);
+				if (details.auto) {
 					if (live.agentSession.isStreaming) return { accepted: false, busy: true };
-					if (sig && hasUiBlockRepairSignature(live.agentSession.sessionManager.getEntries(), sig)) {
+					const entries = live.agentSession.sessionManager.getEntries();
+					if (details.signature && hasUiBlockRepairSignature(entries, details.signature)) {
 						return { accepted: true, duplicate: true };
+					}
+					if (
+						details.chainId &&
+						countUiRepairChainAttempts(entries, details.chainId) >= MAX_AUTO_UI_REPAIRS_PER_CHAIN
+					) {
+						return { accepted: true, limitReached: true };
 					}
 				}
 				void live.agentSession
@@ -6097,9 +6112,9 @@ export class DaemonServer {
 							content: trimmed,
 							display: false,
 							attribution: "agent",
-							details: { auto, ...(sig ? { signature: sig } : {}) },
+							details,
 						},
-						auto ? undefined : { streamingBehavior: "followUp" },
+						details.auto ? undefined : { streamingBehavior: "followUp" },
 					)
 					.catch(err => {
 						logger.warn("session.uiRepair background delivery failed", {

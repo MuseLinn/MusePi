@@ -121,7 +121,19 @@ export interface SessionClient {
 	sendPrompt(text: string, images?: ImageContent[]): Promise<void>;
 	/** Deliver a hidden renderer diagnostic (`display: false` custom message)
 	 *  asking the agent to repair a broken GenUI block without inserting a user bubble. */
-	sendUiRepair?(text: string, options?: { auto?: boolean; signature?: string }): Promise<void>;
+	sendUiRepair?(
+		text: string,
+		options?: {
+			auto?: boolean;
+			signature?: string;
+			targetKind?: "ui-block" | "widget";
+			artifactKey?: string;
+			toolCallId?: string;
+			blockHash?: string;
+			chainId?: string;
+			attempt?: number;
+		},
+	): Promise<void>;
 
 	/** Session-level config (thinking ladder) — sanitized host-side; the UI
 	 *  updates from the returned `state` broadcast, never optimistically. */
@@ -491,12 +503,30 @@ export class PeerClient {
 		});
 	}
 
-	async sendUiRepair(text: string, options?: { auto?: boolean; signature?: string }): Promise<void> {
+	async sendUiRepair(
+		text: string,
+		options?: {
+			auto?: boolean;
+			signature?: string;
+			targetKind?: "ui-block" | "widget";
+			artifactKey?: string;
+			toolCallId?: string;
+			blockHash?: string;
+			chainId?: string;
+			attempt?: number;
+		},
+	): Promise<void> {
 		this.#socket.send({
 			t: "ui-repair",
 			text,
 			auto: options?.auto,
 			signature: options?.signature,
+			targetKind: options?.targetKind,
+			artifactKey: options?.artifactKey,
+			toolCallId: options?.toolCallId,
+			blockHash: options?.blockHash,
+			chainId: options?.chainId,
+			attempt: options?.attempt,
 		});
 	}
 

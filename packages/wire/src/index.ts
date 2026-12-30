@@ -1300,7 +1300,18 @@ export type PeerFrame =
 	| { t: "prompt"; text: string; images?: ImageContent[] }
 	/** Host-initiated or manual GenUI repair diagnostic. Delivered as a hidden
 	 *  developer-facing custom message (`display: false`) instead of a user bubble. */
-	| { t: "ui-repair"; text: string; auto?: boolean; signature?: string }
+	| {
+			t: "ui-repair";
+			text: string;
+			auto?: boolean;
+			signature?: string;
+			targetKind?: "ui-block" | "widget";
+			artifactKey?: string;
+			toolCallId?: string;
+			blockHash?: string;
+			chainId?: string;
+			attempt?: number;
+	  }
 	/** Session-level config from a writable peer (thinking ladder; design 二期 F2).
 	 *  The host sanitizes via parseConfiguredThinkingLevel and mirrors the new
 	 *  state back through the regular `state` broadcast — the UI never

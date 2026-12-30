@@ -57,3 +57,37 @@ describe("widget face selection", () => {
 		).toBeNull();
 	});
 });
+
+describe("widget face runtime error reports", () => {
+	test("accepts bounded JS errors and empty-page flags from the owning frame", () => {
+		const msg = readWidgetFaceMessage(frame, frame, {
+			type: "musepi-widget-runtime-error",
+			errors: ["  ReferenceError: foo is not defined (line 12:4)  ", "", 42, "a", "b", "c", "d", "e"],
+			empty: true,
+		});
+		expect(msg).toEqual({
+			kind: "runtime-error",
+			errors: ["ReferenceError: foo is not defined (line 12:4)", "a", "b", "c", "d"],
+			empty: true,
+		});
+	});
+
+	test("accepts an empty render report with no JS errors", () => {
+		expect(
+			readWidgetFaceMessage(frame, frame, { type: "musepi-widget-runtime-error", errors: [], empty: true }),
+		).toEqual({ kind: "runtime-error", errors: [], empty: true });
+	});
+
+	test("ignores empty non-error reports and foreign frames", () => {
+		expect(
+			readWidgetFaceMessage(frame, frame, { type: "musepi-widget-runtime-error", errors: [], empty: false }),
+		).toBeNull();
+		expect(
+			readWidgetFaceMessage({} as MessageEventSource, frame, {
+				type: "musepi-widget-runtime-error",
+				errors: ["boom"],
+				empty: false,
+			}),
+		).toBeNull();
+	});
+});

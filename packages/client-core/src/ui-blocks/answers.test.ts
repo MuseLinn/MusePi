@@ -19,7 +19,16 @@ import {
 
 interface Sent {
 	text: string;
-	repair?: { auto: boolean; signature: string };
+	repair?: {
+		auto: boolean;
+		signature: string;
+		targetKind?: "ui-block" | "widget";
+		artifactKey?: string;
+		toolCallId?: string;
+		blockHash?: string;
+		chainId?: string;
+		attempt?: number;
+	};
 }
 
 const dispatched: Sent[] = [];
@@ -259,5 +268,84 @@ describe("automatic repair", () => {
 		// already spent its single chance.
 		autoRepairFailedBlocks(root as unknown as ParentNode);
 		expect(dispatched).toHaveLength(1);
+	});
+
+	test("skips automatic repair for blocks already superseded by a later repair", async () => {
+		const { rememberBlockFailure, autoRepairFailedBlocks } = await import("./answers");
+		const store = new Map<string, string>();
+		(globalThis as { localStorage?: unknown }).localStorage = {
+			getItem: (key: string) => store.get(key) ?? null,
+			setItem: (key: string, value: string) => void store.set(key, value),
+		};
+		dispatched.length = 0;
+		rememberBlockFailure("old-sup", 'root = Stack([Bogus("old")])', ["unknown component Bogus (superseded)"]);
+		autoRepairFailedBlocks(repairRoot(["old-sup"]), new Set(["old-sup"]));
+		expect(dispatched).toHaveLength(0);
+	});
+});
+
+describe("widget runtime repair", () => {
+	test("deduplicates by signature and enforces per-chain automatic attempt cap", async () => {
+		const { requestWidgetRepair } = await import("./answers");
+		const store = new Map<string, string>();
+		(globalThis as { localStorage?: unknown }).localStorage = {
+			getItem: (key: string) => store.get(key) ?? null,
+			setItem: (key: string, value: string) => void store.set(key, value),
+		};
+		dispatched.length = 0;
+
+		expect(
+			requestWidgetRepair({
+				toolCallId: "w1",
+				widgetId: "lever-cap",
+				title: "杠杆",
+				errors: ["ReferenceError: a is not defined"],
+				auto: true,
+			}),
+		).toBe(true);
+		expect(dispatched).toHaveLength(1);
+		expect(dispatched[0]?.text).toContain('id: "lever-cap"');
+		expect(dispatched[0]?.repair).toMatchObject({
+			auto: true,
+			targetKind: "widget",
+			artifactKey: "id:lever-cap",
+			toolCallId: "w1",
+			chainId: "widget:id:lever-cap",
+			attempt: 1,
+		});
+
+		// Same error signature cannot repeat even on a new call id.
+		expect(
+			requestWidgetRepair({
+				toolCallId: "w2",
+				widgetId: "lever-cap",
+				title: "杠杆",
+				errors: ["ReferenceError: a is not defined"],
+				auto: true,
+			}),
+		).toBe(false);
+
+		// Second distinct error uses attempt 2.
+		expect(
+			requestWidgetRepair({
+				toolCallId: "w3",
+				widgetId: "lever-cap",
+				title: "杠杆",
+				errors: ["TypeError: b is not a function"],
+				auto: true,
+			}),
+		).toBe(true);
+		expect(dispatched[1]?.repair?.attempt).toBe(2);
+
+		// Third distinct error hits the per-chain cap.
+		expect(
+			requestWidgetRepair({
+				toolCallId: "w4",
+				widgetId: "lever-cap",
+				title: "杠杆",
+				errors: ["SyntaxError: c"],
+				auto: true,
+			}),
+		).toBe(false);
 	});
 });

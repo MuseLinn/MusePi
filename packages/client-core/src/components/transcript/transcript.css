@@ -5244,6 +5244,62 @@ button.presence-pop-row:focus-visible {
 	width: 100%;
 }
 
+/* Superseded widget revision bar: keeps earlier turns compact (1 line) while
+ * leaving the old immutable snapshot one click away for inspection. */
+.tr-widget-superseded {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.tr-widget-superseded-bar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	min-height: 32px;
+	padding: 5px 10px;
+	border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--fg) 3%, transparent);
+	color: var(--fg-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-xs, 12px);
+	text-align: left;
+	cursor: pointer;
+	transition: background 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out;
+}
+.tr-widget-superseded-bar:hover,
+.tr-widget-superseded-bar:focus-visible {
+	background: color-mix(in oklab, var(--fg) 6%, transparent);
+	border-color: color-mix(in oklab, var(--fg) 20%, var(--border));
+	color: var(--fg);
+}
+.tr-widget-superseded-icon {
+	display: inline-flex;
+	flex: 0 0 auto;
+	color: var(--fg-faint, var(--fg-muted));
+}
+.tr-widget-superseded-status {
+	flex: 0 0 auto;
+	font-weight: 500;
+}
+.tr-widget-superseded-title {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	opacity: 0.8;
+}
+.tr-widget-superseded-action {
+	flex: 0 0 auto;
+	margin-left: auto;
+	color: var(--accent);
+	font-weight: 500;
+}
+.tr-widget-superseded-body {
+	width: 100%;
+}
+
 .tv-widget-actions {
 	margin-left: auto;
 	display: inline-flex;

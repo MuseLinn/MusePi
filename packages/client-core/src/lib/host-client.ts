@@ -454,13 +454,31 @@ export class HostClient implements SessionClient {
 		});
 	}
 
-	async sendUiRepair(text: string, options?: { auto?: boolean; signature?: string }): Promise<void> {
+	async sendUiRepair(
+		text: string,
+		options?: {
+			auto?: boolean;
+			signature?: string;
+			targetKind?: "ui-block" | "widget";
+			artifactKey?: string;
+			toolCallId?: string;
+			blockHash?: string;
+			chainId?: string;
+			attempt?: number;
+		},
+	): Promise<void> {
 		if (!this.#sessionId) return;
 		await this.#rpc("session.uiRepair", {
 			sessionId: this.#sessionId,
 			text,
 			auto: options?.auto,
 			signature: options?.signature,
+			targetKind: options?.targetKind,
+			artifactKey: options?.artifactKey,
+			toolCallId: options?.toolCallId,
+			blockHash: options?.blockHash,
+			chainId: options?.chainId,
+			attempt: options?.attempt,
 		});
 	}
 

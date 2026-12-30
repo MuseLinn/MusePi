@@ -2265,13 +2265,39 @@ function AppInner(): ReactNode {
 	// prompt, whereas renderer-originated repair diagnostics go through
 	// `session.uiRepair` (`display: false` custom message) so they never appear
 	// as a synthetic user bubble in Workbench or Bot mode.
-	const sendUiBlockAnswer = useRef<((text: string, repair?: { auto?: boolean; signature?: string }) => void) | null>(
-		null,
-	);
+	const sendUiBlockAnswer = useRef<
+		| ((
+				text: string,
+				repair?: {
+					auto?: boolean;
+					signature?: string;
+					targetKind?: "ui-block" | "widget";
+					artifactKey?: string;
+					toolCallId?: string;
+					blockHash?: string;
+					chainId?: string;
+					attempt?: number;
+				},
+		  ) => void)
+		| null
+	>(null);
 	useEffect(() => {
 		const onAnswer = (event: Event): void => {
-			const detail = (event as CustomEvent<{ text?: unknown; repair?: { auto?: boolean; signature?: string } }>)
-				.detail;
+			const detail = (
+				event as CustomEvent<{
+					text?: unknown;
+					repair?: {
+						auto?: boolean;
+						signature?: string;
+						targetKind?: "ui-block" | "widget";
+						artifactKey?: string;
+						toolCallId?: string;
+						blockHash?: string;
+						chainId?: string;
+						attempt?: number;
+					};
+				}>
+			).detail;
 			const text = typeof detail?.text === "string" ? detail.text : "";
 			if (text) sendUiBlockAnswer.current?.(text, detail?.repair);
 		};
@@ -9071,7 +9097,19 @@ function AppInner(): ReactNode {
 	// `session.uiRepair` so the daemon delivers a hidden (`display: false`)
 	// custom message with signature deduplication instead of a user bubble.
 	useEffect(() => {
-		sendUiBlockAnswer.current = (text: string, repair?: { auto?: boolean; signature?: string }): void => {
+		sendUiBlockAnswer.current = (
+			text: string,
+			repair?: {
+				auto?: boolean;
+				signature?: string;
+				targetKind?: "ui-block" | "widget";
+				artifactKey?: string;
+				toolCallId?: string;
+				blockHash?: string;
+				chainId?: string;
+				attempt?: number;
+			},
+		): void => {
 			if (repair) {
 				const client = rpcRef.current;
 				if (!client || !selectedId) return;
@@ -9081,6 +9119,12 @@ function AppInner(): ReactNode {
 						text,
 						auto: repair.auto,
 						signature: repair.signature,
+						targetKind: repair.targetKind,
+						artifactKey: repair.artifactKey,
+						toolCallId: repair.toolCallId,
+						blockHash: repair.blockHash,
+						chainId: repair.chainId,
+						attempt: repair.attempt,
 					})
 					.catch(err => {
 						console.error("[ui-block] repair failed:", err);

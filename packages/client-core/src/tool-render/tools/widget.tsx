@@ -41,7 +41,14 @@ export function InlineWidget({
 	answered = false,
 	rasterizeCard,
 	actions,
+	headerBadge,
 	codeView = null,
+	allowRepair = false,
+	autoRepair = false,
+	widgetId,
+	widgetTitle,
+	artifactKey,
+	toolCallId,
 }: {
 	type: string;
 	data: Record<string, unknown>;
@@ -57,9 +64,17 @@ export function InlineWidget({
 	 *  html 卡片的标注截图由它合成。 */
 	rasterizeCard?: (element: HTMLElement) => Promise<Blob | null>;
 	actions?: ReactNode;
+	/** Optional always-visible version badge/switcher placed beside the title. */
+	headerBadge?: ReactNode;
 	/** Source view: when set, the body renders this text instead of the
 	 *  registry component (null = normal UI view). */
 	codeView?: WidgetSource | null;
+	allowRepair?: boolean;
+	autoRepair?: boolean;
+	widgetId?: string;
+	widgetTitle?: string;
+	artifactKey?: string;
+	toolCallId?: string;
 }): ReactNode {
 	const [local, setLocal] = useState<Record<string, unknown>>(data);
 	const [answeredNow, setAnsweredNow] = useState(false);
@@ -100,6 +115,7 @@ export function InlineWidget({
 				<span className="tv-widget-dot" aria-hidden="true" />
 				<span className="tv-widget-title">{title}</span>
 				{!isPage && <span className="tv-widget-tag">{type}</span>}
+				{headerBadge}
 				<span className="tv-widget-actions">
 					{/* Faces portal their own head action here (the annotation entry),
 					 * so it sits with copy/menu/fullscreen instead of on its own row. */}
@@ -119,6 +135,12 @@ export function InlineWidget({
 								data={local}
 								update={patch => setLocal(prev => ({ ...prev, ...patch }))}
 								sendPrompt={submit}
+								allowRepair={allowRepair}
+								autoRepair={autoRepair}
+								widgetId={widgetId}
+								widgetTitle={widgetTitle ?? title}
+								artifactKey={artifactKey}
+								toolCallId={toolCallId}
 								annotateCapture={
 									// Resolve the element at capture time, not render time: on the
 									// first paint `rootRef` is still empty, and gating on it made

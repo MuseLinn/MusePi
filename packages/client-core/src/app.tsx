@@ -2857,8 +2857,21 @@ function Session({
 	// message) so they never appear as a synthetic user bubble.
 	useEffect(() => {
 		const onAnswer = (event: Event): void => {
-			const detail = (event as CustomEvent<{ text?: unknown; repair?: { auto?: boolean; signature?: string } }>)
-				.detail;
+			const detail = (
+				event as CustomEvent<{
+					text?: unknown;
+					repair?: {
+						auto?: boolean;
+						signature?: string;
+						targetKind?: "ui-block" | "widget";
+						artifactKey?: string;
+						toolCallId?: string;
+						blockHash?: string;
+						chainId?: string;
+						attempt?: number;
+					};
+				}>
+			).detail;
 			const text = typeof detail?.text === "string" ? detail.text : "";
 			if (!text) return;
 			if (detail?.repair && client.sendUiRepair) {

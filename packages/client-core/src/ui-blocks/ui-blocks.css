@@ -850,6 +850,47 @@
 	color: var(--fg-muted);
 }
 
+/* Collapsed disclosure wrapping a broken ```ui block superseded by a later
+ * repair turn so the transcript shows the repaired block cleanly. */
+.tr-ui-superseded {
+	margin: 6px 0;
+	border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--fg) 3%, transparent);
+}
+.tr-ui-superseded-summary {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 10px;
+	font-size: var(--ui-font-size-xs, 12px);
+	color: var(--fg-muted);
+	cursor: pointer;
+	list-style: none;
+}
+.tr-ui-superseded-summary::-webkit-details-marker {
+	display: none;
+}
+.tr-ui-superseded-summary:hover,
+.tr-ui-superseded-summary:focus-visible {
+	color: var(--fg);
+}
+.tr-ui-superseded-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.tr-ui-superseded-action {
+	flex: 0 0 auto;
+	margin-left: auto;
+	color: var(--accent);
+	font-weight: 500;
+}
+.tr-ui-superseded[open] > [data-ui-block] {
+	margin: 0 8px 8px;
+}
+
 /* ---- list / quote / link / divider / code ----
  * Text-and-reading blocks. None of them carries a frame: they sit on the
  * reply's own surface like Text does, and structure comes from the marker, the

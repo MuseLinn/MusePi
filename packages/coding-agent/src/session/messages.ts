@@ -354,11 +354,64 @@ export type NormalizedCustomMessagePayload<T = unknown> = Pick<
 /** Custom message type for hidden interrupted-thinking continuity context. */
 export const INTERRUPTED_THINKING_MESSAGE_TYPE = "interrupted-thinking";
 
-/** Custom message type for hidden GenUI block repair diagnostics.
- *  Delivered to the model as a developer-role message (`display: false`,
- *  `attribution: "agent"`) so broken UI blocks can self-heal without injecting
- *  synthetic user bubbles into the transcript. */
+/** Custom message type for hidden GenUI repair diagnostics (`ui` blocks and
+ *  sandboxed `widget` HTML pages). Delivered to the model as a developer-role
+ *  message (`display: false`, `attribution: "agent"`) so broken artifacts can
+ *  self-heal without injecting synthetic user bubbles into the transcript. */
 export const UI_BLOCK_REPAIR_MESSAGE_TYPE = "ui-block-repair";
+
+/** Maximum automatic repair turns allowed per artifact repair chain. */
+export const MAX_AUTO_UI_REPAIRS_PER_CHAIN = 2;
+
+export interface UiBlockRepairDetails {
+	auto: boolean;
+	signature?: string;
+	targetKind?: "ui-block" | "widget";
+	artifactKey?: string;
+	toolCallId?: string;
+	blockHash?: string;
+	chainId?: string;
+	attempt?: number;
+}
+
+function cleanOptionalField(value: unknown, maxLen: number): string | undefined {
+	if (typeof value !== "string") return undefined;
+	const trimmed = value.trim();
+	return trimmed ? trimmed.slice(0, maxLen) : undefined;
+}
+
+/** Sanitize repair metadata shared across daemon RPC and collab peer frames. */
+export function normalizeUiBlockRepairDetails(input: {
+	auto?: unknown;
+	signature?: unknown;
+	targetKind?: unknown;
+	artifactKey?: unknown;
+	toolCallId?: unknown;
+	blockHash?: unknown;
+	chainId?: unknown;
+	attempt?: unknown;
+}): UiBlockRepairDetails {
+	const targetKind = input.targetKind === "ui-block" || input.targetKind === "widget" ? input.targetKind : undefined;
+	const signature = cleanOptionalField(input.signature, 128);
+	const artifactKey = cleanOptionalField(input.artifactKey, 200);
+	const toolCallId = cleanOptionalField(input.toolCallId, 160);
+	const blockHash = cleanOptionalField(input.blockHash, 128);
+	const chainId = cleanOptionalField(input.chainId, 160);
+	const attempt =
+		typeof input.attempt === "number" && Number.isSafeInteger(input.attempt) && input.attempt >= 1
+			? input.attempt
+			: undefined;
+	return {
+		auto: Boolean(input.auto),
+		...(signature ? { signature } : {}),
+		...(targetKind ? { targetKind } : {}),
+		...(artifactKey ? { artifactKey } : {}),
+		...(toolCallId ? { toolCallId } : {}),
+		...(blockHash ? { blockHash } : {}),
+		...(chainId ? { chainId } : {}),
+		...(attempt !== undefined ? { attempt } : {}),
+	};
+}
 
 /** Whether the session already recorded an automatic repair for `signature`. */
 export function hasUiBlockRepairSignature(
@@ -379,6 +432,28 @@ export function hasUiBlockRepairSignature(
 		}
 	}
 	return false;
+}
+
+/** Count automatic repairs already recorded for `chainId`. */
+export function countUiRepairChainAttempts(
+	entries: readonly { type?: string; customType?: unknown; details?: unknown }[],
+	chainId: string,
+): number {
+	if (!chainId) return 0;
+	let count = 0;
+	for (const entry of entries) {
+		if (entry.type !== "custom_message" || entry.customType !== UI_BLOCK_REPAIR_MESSAGE_TYPE) continue;
+		const details = entry.details;
+		if (
+			details !== null &&
+			typeof details === "object" &&
+			(details as { auto?: unknown }).auto === true &&
+			(details as { chainId?: unknown }).chainId === chainId
+		) {
+			count += 1;
+		}
+	}
+	return count;
 }
 
 /** Metadata persisted with a hidden interrupted-thinking continuity message. */

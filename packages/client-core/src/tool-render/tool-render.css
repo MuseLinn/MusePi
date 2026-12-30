@@ -1794,13 +1794,67 @@
 		opacity: 0.7;
 	}
 }
-/* A failed annotation says why under the page: the overlay runs inside the
- * sandbox, so a silent no-op was the only signal this side ever had. */
+/* A failed annotation or sandbox runtime error says why under the page. */
 .tv-widget--page .gui-widget-html-error {
 	padding: 6px 10px;
 	border-top: 1px solid var(--tv-border);
 	font-size: 11.5px;
 	color: var(--tv-err);
+}
+.tv-widget--page .gui-widget-html-error-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+.tv-widget--page .gui-widget-html-error-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.tv-widget-version-wrap {
+	display: inline-flex;
+	flex: 0 0 auto;
+}
+.tv-widget-version-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 20px;
+	padding: 0 7px;
+	border: 1px solid color-mix(in srgb, var(--tv-fg, var(--fg)) 14%, transparent);
+	border-radius: var(--radius-full);
+	background: color-mix(in srgb, var(--tv-fg, var(--fg)) 6%, transparent);
+	color: var(--tv-muted, var(--fg-muted));
+	font-size: 11px;
+	font-family: var(--font-mono);
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+	transition: background 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out;
+}
+.tv-widget-version-btn:hover,
+.tv-widget-version-btn:focus-visible {
+	background: color-mix(in srgb, var(--tv-fg, var(--fg)) 11%, transparent);
+	color: var(--tv-fg, var(--fg));
+}
+.tv-widget-version-btn--history {
+	border-color: color-mix(in srgb, var(--tv-accent, var(--accent)) 45%, transparent);
+	color: var(--tv-accent, var(--accent));
+	background: color-mix(in srgb, var(--tv-accent, var(--accent)) 10%, transparent);
+}
+.tv-widget-version-menu button {
+	justify-content: space-between;
+	min-width: 120px;
+}
+.tv-widget-version-item-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.tv-widget-version-item-tag {
+	font-size: 10.5px;
+	color: var(--tv-muted, var(--fg-muted));
 }
 .tv-widget--page .gui-widget-html {
 	border-radius: 0;

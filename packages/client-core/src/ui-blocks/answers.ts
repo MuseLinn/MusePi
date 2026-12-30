@@ -47,6 +47,18 @@ export interface UiBlockRepairMeta {
 	auto: boolean;
 	/** Stable hash of the failing diagnostics so the host can deduplicate across devices. */
 	signature: string;
+	/** Which generative UI surface originated this repair. */
+	targetKind?: "ui-block" | "widget";
+	/** Stable artifact key (e.g. `id:lever-demo` or `title:...`) linking revisions. */
+	artifactKey?: string;
+	/** Tool call ID of the failing widget call, when `targetKind === "widget"`. */
+	toolCallId?: string;
+	/** Block hash of the failing ```ui block, when `targetKind === "ui-block"`. */
+	blockHash?: string;
+	/** Repair chain identifier capping retries across replacements. */
+	chainId?: string;
+	/** 1-based attempt number within `chainId`. */
+	attempt?: number;
 }
 
 export interface UiBlockAnswerDetail {
@@ -204,19 +216,112 @@ function repairTextMany(failures: readonly { source: string; errors: readonly st
 	return t("transcript.uiBlockRepairRequestMany", { count: String(failures.length), blocks });
 }
 
+const MAX_AUTO_REPAIRS_PER_CHAIN = 2;
+
+function readChainAttempts(): Record<string, number> {
+	try {
+		const raw = globalThis.localStorage?.getItem(`${REPAIR_STORAGE}.chains`);
+		const parsed: unknown = raw ? JSON.parse(raw) : {};
+		if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+		const out: Record<string, number> = {};
+		for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+			if (typeof v === "number" && Number.isSafeInteger(v) && v > 0) out[k] = v;
+		}
+		return out;
+	} catch {
+		return {};
+	}
+}
+
+function writeChainAttempts(map: Record<string, number>): void {
+	try {
+		const entries = Object.entries(map).slice(-50);
+		globalThis.localStorage?.setItem(`${REPAIR_STORAGE}.chains`, JSON.stringify(Object.fromEntries(entries)));
+	} catch {
+		// Storage unavailable: in-memory guard still prevents repeat attempts this page load.
+	}
+}
+
+/** Check whether a widget repair has already been sent for `key`. */
+export function isRepairSpent(key: string): boolean {
+	return key.length > 0 && sentRepairs.has(key);
+}
+
+/**
+ * Request a repair for a sandboxed `widget` HTML page that threw runtime errors
+ * or rendered empty. Shares the same storage deduplication and hidden
+ * `ui-block-repair` delivery channel as UI blocks.
+ *
+ * Returns true when a repair event was dispatched.
+ */
+export function requestWidgetRepair(input: {
+	toolCallId?: string;
+	widgetId?: string;
+	title?: string;
+	artifactKey?: string;
+	errors: readonly string[];
+	empty?: boolean;
+	auto: boolean;
+}): boolean {
+	if (input.auto && typeof document !== "undefined" && document.visibilityState === "hidden") return false;
+	const reasons = input.errors.length > 0 ? input.errors : input.empty ? [t("transcript.widgetEmptyError")] : [];
+	if (reasons.length === 0) return false;
+	const title = input.title?.trim() || input.widgetId?.trim() || t("settings.widget");
+	const artifactKey = input.artifactKey || (input.widgetId ? `id:${input.widgetId}` : `title:${title.toLowerCase()}`);
+	const chainId = `widget:${artifactKey}`;
+	const spentKey = input.toolCallId ? `widget:${input.toolCallId}` : `widget:${signature(reasons)}`;
+	if (sentRepairs.has(spentKey)) return false;
+
+	const sig = signature([chainId, ...reasons]);
+	const repaired = readRepaired();
+	const chains = readChainAttempts();
+	const priorAttempts = chains[chainId] ?? 0;
+
+	if (input.auto) {
+		if (repaired.includes(sig)) return false;
+		if (priorAttempts >= MAX_AUTO_REPAIRS_PER_CHAIN) return false;
+		repaired.push(sig);
+		chains[chainId] = priorAttempts + 1;
+		try {
+			globalThis.localStorage?.setItem(REPAIR_STORAGE, JSON.stringify(repaired.slice(-50)));
+		} catch {
+			// Still guarded in memory.
+		}
+		writeChainAttempts(chains);
+	}
+
+	sentRepairs.add(spentKey);
+	const errorText = reasons.join("\n");
+	const text = input.widgetId
+		? t("transcript.widgetRepairRequestWithId", { title, id: input.widgetId, errors: errorText })
+		: t("transcript.widgetRepairRequest", { title, errors: errorText });
+	emitRepair(text, {
+		auto: input.auto,
+		signature: sig,
+		targetKind: "widget",
+		artifactKey,
+		...(input.toolCallId ? { toolCallId: input.toolCallId } : {}),
+		chainId,
+		attempt: input.auto ? priorAttempts + 1 : undefined,
+	});
+	return true;
+}
+
 /**
  * Repair every failed block on this surface that has not been repaired before.
  * Called after a commit, only while the reply is settled: a streaming block is
  * still arriving and its errors are not final. One call sends one message for
  * the whole reply, so several failed blocks cost one turn rather than one each.
  */
-export function autoRepairFailedBlocks(root: ParentNode): void {
+export function autoRepairFailedBlocks(root: ParentNode, supersededHashes?: ReadonlySet<string>): void {
 	if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
 	const repaired = readRepaired();
 	const batch: Array<{ hash: string; failure: { source: string; errors: readonly string[] } }> = [];
 	for (const button of root.querySelectorAll<HTMLElement>("[data-ui-repair]")) {
 		const hash = button.getAttribute("data-ui-repair");
-		if (!hash || sentRepairs.has(hash) || batch.some(item => item.hash === hash)) continue;
+		if (!hash || supersededHashes?.has(hash) || sentRepairs.has(hash) || batch.some(item => item.hash === hash)) {
+			continue;
+		}
 		const failure = failures.get(hash);
 		if (!failure || failure.errors.length === 0) continue;
 		const key = signature(failure.errors);
@@ -231,12 +336,46 @@ export function autoRepairFailedBlocks(root: ParentNode): void {
 		// A browser without storage still gets one attempt this page load.
 	}
 	for (const item of batch) sentRepairs.add(item.hash);
-	const only = batch[0]?.failure;
+	const only = batch[0];
 	const batchSignature = signature(batch.flatMap(item => item.failure.errors));
-	emitRepair(batch.length === 1 && only ? repairText(only) : repairTextMany(batch.map(item => item.failure)), {
+	emitRepair(batch.length === 1 && only ? repairText(only.failure) : repairTextMany(batch.map(item => item.failure)), {
 		auto: true,
 		signature: batchSignature,
+		targetKind: "ui-block",
+		...(batch.length === 1 && only ? { blockHash: only.hash, chainId: `ui-block:${only.hash}` } : {}),
+		attempt: 1,
 	});
+}
+
+/**
+ * Collapse broken ```ui blocks that were superseded by a later repair turn into
+ * a compact one-line `<details>` disclosure (default closed) so the transcript
+ * never stacks both the broken diagnostics and the repaired output at full height.
+ */
+export function applySupersededBlocks(root: ParentNode, supersededHashes?: ReadonlySet<string>): void {
+	if (!supersededHashes || supersededHashes.size === 0 || typeof document === "undefined") return;
+	for (const host of root.querySelectorAll<HTMLElement>("[data-ui-block]")) {
+		const hash = host.dataset.uiBlock;
+		if (!hash || !supersededHashes.has(hash)) continue;
+		if (host.dataset.uiSuperseded === "true") continue;
+		host.dataset.uiSuperseded = "true";
+		if (host.parentElement?.classList.contains("tr-ui-superseded")) continue;
+		const parent = host.parentNode;
+		if (!parent) continue;
+		const details = document.createElement("details");
+		details.className = "tr-ui-superseded";
+		const summary = document.createElement("summary");
+		summary.className = "tr-ui-superseded-summary";
+		const label = document.createElement("span");
+		label.className = "tr-ui-superseded-label";
+		label.textContent = t("transcript.uiBlockSuperseded");
+		const action = document.createElement("span");
+		action.className = "tr-ui-superseded-action";
+		action.textContent = t("transcript.uiBlockShowOriginal");
+		summary.append(label, action);
+		parent.insertBefore(details, host);
+		details.append(summary, host);
+	}
 }
 
 /** Compose the message a block sends. Empty when nothing was chosen. */
@@ -387,7 +526,13 @@ export function handleAnswerClick(target: Element): boolean {
 		if (sentRepairs.has(hash)) return true;
 		sentRepairs.add(hash);
 		setRepairSpent(repair, true);
-		emitRepair(repairText(failure), { auto: false, signature: signature(failure.errors) });
+		emitRepair(repairText(failure), {
+			auto: false,
+			signature: signature(failure.errors),
+			targetKind: "ui-block",
+			blockHash: hash,
+			chainId: `ui-block:${hash}`,
+		});
 		return true;
 	}
 	const link = target.closest<HTMLElement>("[data-ui-link-send]");

@@ -16,12 +16,13 @@ import {
 import { ToolView } from "../../tool-render/ToolView";
 import type { ToolRenderHost, ToolResultImage } from "../../tool-render/types";
 import { detailsRecord } from "../../tool-render/util";
+import type { WidgetRevisionInfo } from "./artifact-revisions";
 import { ImageCardStack } from "./image-card-stack";
 import { ImageStatusGrid, type ImageStatusSlot } from "./image-status-grid";
 import { Markdown } from "./Markdown";
 import { isArtifactTool, resultPicturesOf, toolShotsOf } from "./tool-media";
 import { toolKind } from "./toolcard-shared";
-import { WidgetCard, widgetPayloadFromResult, widgetStandaloneEnabled } from "./widget-standalone";
+import { SupersededWidgetBar, WidgetCard, widgetPayloadFromResult, widgetStandaloneEnabled } from "./widget-standalone";
 
 /** Hoist a tool result's pictures out of the foldable card: the card keeps the
  *  text/log content (its ZCode summary), while the media renders inline in the
@@ -255,6 +256,10 @@ export interface ToolCardProps {
 	 *  Keeps `ToolCard` host-agnostic while allowing desktop/web shells to mount
 	 *  an inline `McpAppFrame` with an "open in side panel" action. */
 	renderMcpApp?: (meta: McpAppToolCardMeta) => ReactNode;
+	/** Revision grouping metadata for `widget` calls sharing an id or title. */
+	widgetRevision?: WidgetRevisionInfo;
+	/** True only for a live-observed, settled widget call eligible for auto-repair. */
+	canAutoRepairWidget?: boolean;
 }
 
 /** Widget cards render expanded by default (GUI setting
@@ -434,6 +439,8 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 		taskCardStyle,
 		mediaOnly,
 		onPreviewImage,
+		widgetRevision,
+		canAutoRepairWidget,
 	} = props;
 	const [summaryExpanded, setSummaryExpanded] = useState(false);
 	const [showAllMedia, setShowAllMedia] = useState(false);
@@ -491,7 +498,30 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 	// duplication bug.
 	if (name === "widget" && widgetStandaloneEnabled()) {
 		const payload = widgetPayloadFromResult(effectiveResult);
-		if (payload) return <WidgetCard payload={payload} host={host} className="tr-widget-inplace" />;
+		if (widgetRevision?.sameTurnSuperseded) return null;
+		if (payload && widgetRevision && !widgetRevision.isLatest) {
+			return (
+				<SupersededWidgetBar
+					revision={widgetRevision}
+					payload={payload}
+					host={host}
+					className="tr-widget-inplace"
+				/>
+			);
+		}
+		if (payload) {
+			return (
+				<WidgetCard
+					payload={payload}
+					host={host}
+					revision={widgetRevision}
+					toolCallId={toolCallId}
+					allowRepair={Boolean(host?.sendPrompt)}
+					autoRepair={canAutoRepairWidget === true}
+					className="tr-widget-inplace"
+				/>
+			);
+		}
 	}
 	const effectiveDetails = name === "run_code" ? detailsRecord(effectiveResult) : null;
 	const runCodeSubCalls = name === "run_code" ? extractRunCodeSubCalls(effectiveDetails) : [];

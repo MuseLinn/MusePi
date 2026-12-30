@@ -19,6 +19,7 @@ import {
 	resolveAnnotationOverlayTheme,
 } from "../annotation/index.js";
 import { t } from "../i18n/index.js";
+import { isRepairSpent, requestWidgetRepair } from "../ui-blocks/answers.js";
 import { WidgetHeadActionsSlot } from "./chrome.js";
 import { PAGE_KIT_CSS } from "./page-kit.js";
 
@@ -232,7 +233,9 @@ export type WidgetFaceMessage =
 	| { kind: "resource"; id: number; op: "list" | "read"; path: string }
 	/** What the reader highlighted inside the page. The host turns it into a
 	 *  chat quote — the page cannot reach the transcript itself. */
-	| { kind: "selection"; text: string };
+	| { kind: "selection"; text: string }
+	/** Initial script errors or an empty render reported after load settle. */
+	| { kind: "runtime-error"; errors: string[]; empty: boolean };
 
 /**
  * Route one postMessage from a sandbox face.
@@ -265,6 +268,18 @@ export function readWidgetFaceMessage(
 	) {
 		const op = (d as { op: "list" | "read" }).op;
 		return { kind: "resource", id: (d as { id: number }).id, op, path: (d as { path?: string }).path ?? "" };
+	}
+	if (d.type === "musepi-widget-runtime-error") {
+		const rawErrors = (d as { errors?: unknown }).errors;
+		const errors = Array.isArray(rawErrors)
+			? rawErrors
+					.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+					.map(item => item.trim().slice(0, 400))
+					.slice(0, 5)
+			: [];
+		const empty = (d as { empty?: unknown }).empty === true;
+		if (errors.length === 0 && !empty) return null;
+		return { kind: "runtime-error", errors, empty };
 	}
 	if (d.type === "musepi-widget-submit" && typeof d.text === "string" && d.text.length > 0) {
 		const data = readAnswerData(d.data);
@@ -398,6 +413,50 @@ document.documentElement.style.fontSize = ${JSON.stringify(`${baseFontPx}px`)};
 document.documentElement.style.setProperty("--page-rem", ${JSON.stringify(`${baseFontPx}px`)});
 window.musepiWidgetTokens = ${JSON.stringify(tokens)};
 window.DaimonCanvas = window.DaimonCanvas || { canvasId: ${JSON.stringify(canvasId)}, mountId: ${JSON.stringify(mountId)} };
+// Runtime error and blank-page probe installed before any user script runs.
+var musepiRuntimeErrors = [];
+var musepiRuntimeReported = false;
+function musepiPushRuntimeError(text) {
+  if (musepiRuntimeErrors.length >= 5) return;
+  var msg = String(text == null ? "" : text).trim();
+  if (!msg) return;
+  msg = msg.slice(0, 400);
+  if (musepiRuntimeErrors.indexOf(msg) === -1) musepiRuntimeErrors.push(msg);
+}
+window.addEventListener("error", function (e) {
+  // Ignore broken external subresource tags (<img>/<link>) that carry no JS message.
+  if (e && e.target && e.target !== window && !e.message && !e.error) return;
+  var parts = [];
+  if (e && e.error && e.error.message) parts.push(e.error.name ? e.error.name + ": " + e.error.message : e.error.message);
+  else if (e && e.message) parts.push(e.message);
+  if (e && typeof e.lineno === "number" && e.lineno > 0) {
+    parts.push("(line " + e.lineno + (typeof e.colno === "number" && e.colno > 0 ? ":" + e.colno : "") + ")");
+  }
+  musepiPushRuntimeError(parts.join(" "));
+}, true);
+window.addEventListener("unhandledrejection", function (e) {
+  var r = e && e.reason;
+  var msg = r instanceof Error ? (r.name ? r.name + ": " + r.message : r.message) : String(r == null ? "Unhandled promise rejection" : r);
+  musepiPushRuntimeError(msg);
+});
+function musepiIsPageEmpty() {
+  var body = document.body;
+  if (!body) return true;
+  if ((body.innerText || "").trim().length > 0) return false;
+  if (body.querySelector("svg, canvas, img, video, audio, iframe, button, input, select, textarea, [role='button']")) return false;
+  return true;
+}
+window.addEventListener("load", function () {
+  setTimeout(function () {
+    if (musepiRuntimeReported) return;
+    var empty = musepiIsPageEmpty();
+    if (musepiRuntimeErrors.length === 0 && !empty) return;
+    musepiRuntimeReported = true;
+    try {
+      parent.postMessage({ type: "musepi-widget-runtime-error", errors: musepiRuntimeErrors.slice(0, 5), empty: empty }, "*");
+    } catch (err) {}
+  }, 400);
+});
 // Page height probe for the widget frame. The root
 // box is at least the frame's viewport, so its scrollHeight can never shrink
 // below it; prefer body content (which can shrink), grow the frame for
@@ -763,6 +822,12 @@ export function HtmlCard({
 	interactive = true,
 	sendPrompt,
 	annotateCapture,
+	allowRepair = false,
+	autoRepair = false,
+	widgetId,
+	widgetTitle,
+	artifactKey,
+	toolCallId,
 }: {
 	data: Record<string, unknown>;
 	update(patch: Record<string, unknown>): void;
@@ -778,6 +843,14 @@ export function HtmlCard({
 	/** 统一标注(桌面渲染器提供卡片 rasterize 时才出现入口):宿主把卡片
 	 * 拍成图,标注截图的合成由本组件完成。缺省时隐藏标注按钮。 */
 	annotateCapture?: () => Promise<Blob | null>;
+	/** Whether runtime/empty errors expose a repair button. */
+	allowRepair?: boolean;
+	/** Whether a live settled card may automatically dispatch one repair. */
+	autoRepair?: boolean;
+	widgetId?: string;
+	widgetTitle?: string;
+	artifactKey?: string;
+	toolCallId?: string;
 }): ReactNode {
 	const raw = typeof data.html === "string" ? data.html : "";
 	const oversize = raw.length > MAX_HTML;
@@ -998,9 +1071,31 @@ export function HtmlCard({
 	// Nothing is painted until the page has laid out once: a dark-theme frame
 	// briefly shows the browser's white canvas when the timeline remounts it.
 	const [frameReady, setFrameReady] = useState(false);
+	const [runtimeError, setRuntimeError] = useState<{ errors: string[]; empty: boolean } | null>(null);
+	const repairSpentKey = toolCallId ? `widget:${toolCallId}` : "";
+	const [repairSent, setRepairSent] = useState(() => (repairSpentKey ? isRepairSpent(repairSpentKey) : false));
+	const autoRepairRef = useRef({ allowRepair, autoRepair, widgetId, widgetTitle, artifactKey, toolCallId });
+	autoRepairRef.current = { allowRepair, autoRepair, widgetId, widgetTitle, artifactKey, toolCallId };
 	useEffect(() => {
 		setFrameHeight(frameKey ? (rememberedFrameHeights.get(frameKey) ?? null) : null);
-	}, [frameKey]);
+		setRuntimeError(null);
+		setRepairSent(repairSpentKey ? isRepairSpent(repairSpentKey) : false);
+	}, [frameKey, repairSpentKey]);
+	// If a runtime/blank error arrived before the turn finished settling, fire
+	// the single automatic repair once `autoRepair` becomes true.
+	useEffect(() => {
+		if (!runtimeError || !allowRepair || !autoRepair || repairSent) return;
+		const sent = requestWidgetRepair({
+			toolCallId,
+			widgetId,
+			title: widgetTitle,
+			artifactKey,
+			errors: runtimeError.errors,
+			empty: runtimeError.empty,
+			auto: true,
+		});
+		if (sent) setRepairSent(true);
+	}, [runtimeError, allowRepair, autoRepair, repairSent, toolCallId, widgetId, widgetTitle, artifactKey]);
 	useEffect(() => {
 		if (!raw) return;
 		const onMsg = (e: MessageEvent): void => {
@@ -1062,6 +1157,22 @@ export function HtmlCard({
 				setFrameHeight(prev => (prev === height ? prev : height));
 			} else if (msg?.kind === "selection") {
 				setFaceSelection(msg.text);
+			} else if (msg?.kind === "runtime-error") {
+				const report = { errors: msg.errors, empty: msg.empty };
+				setRuntimeError(report);
+				const meta = autoRepairRef.current;
+				if (meta.allowRepair && meta.autoRepair) {
+					const sent = requestWidgetRepair({
+						toolCallId: meta.toolCallId,
+						widgetId: meta.widgetId,
+						title: meta.widgetTitle,
+						artifactKey: meta.artifactKey,
+						errors: report.errors,
+						empty: report.empty,
+						auto: true,
+					});
+					if (sent) setRepairSent(true);
+				}
 			} else if (msg?.kind === "resource") {
 				// The card asks for a file in its own workspace. No scope or no
 				// resolver means no capability: answer with a refusal rather than
@@ -1174,6 +1285,37 @@ export function HtmlCard({
 					...(interactive ? {} : { pointerEvents: "none" }),
 				}}
 			/>
+			{runtimeError && (
+				<div className="gui-widget-html-error gui-widget-html-error-row" role="status">
+					<span className="gui-widget-html-error-text">
+						{runtimeError.errors.length > 0
+							? `${t("transcript.widgetRuntimeError")}: ${runtimeError.errors[0]}`
+							: t("transcript.widgetEmptyError")}
+					</span>
+					{allowRepair && (
+						<button
+							type="button"
+							className="tr-ui-repair"
+							disabled={repairSent}
+							onClick={() => {
+								if (repairSent) return;
+								const sent = requestWidgetRepair({
+									toolCallId,
+									widgetId,
+									title: widgetTitle,
+									artifactKey,
+									errors: runtimeError.errors,
+									empty: runtimeError.empty,
+									auto: false,
+								});
+								if (sent) setRepairSent(true);
+							}}
+						>
+							{t(repairSent ? "transcript.uiBlockRepairSent" : "transcript.uiBlockRepair")}
+						</button>
+					)}
+				</div>
+			)}
 			{annotationError && (
 				<div className="gui-widget-html-error" role="status">
 					{annotationError}

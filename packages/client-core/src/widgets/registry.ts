@@ -72,6 +72,15 @@ export interface WidgetDef {
 		/** 统一标注:宿主把整张卡片 rasterize 成图(html 卡片用;桌面渲染器
 		 *  提供,棋盘/导出等无 rasterizer 的宿主不传,标注入口随之隐藏)。 */
 		annotateCapture?(): Promise<Blob | null>;
+		/** Whether a runtime/blank render error bar may offer a repair action. */
+		allowRepair?: boolean;
+		/** Whether a live settled card may automatically dispatch one repair. */
+		autoRepair?: boolean;
+		/** Optional artifact metadata attached to repair diagnostics. */
+		widgetId?: string;
+		widgetTitle?: string;
+		artifactKey?: string;
+		toolCallId?: string;
 	}): ReactNode;
 }
 

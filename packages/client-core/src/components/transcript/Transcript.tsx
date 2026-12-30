@@ -65,6 +65,7 @@ import type { PresentedFile } from "../../tool-render/presented.js";
 import { BotExchangeGroupMarker } from "../../tool-render/tools/bot-marker";
 import { ImageSideOpenContext } from "../image-actions-menu";
 import { ImageLightbox } from "../image-lightbox";
+import { computeArtifactRevisions, type WidgetRevisionInfo } from "./artifact-revisions";
 import { BashCard } from "./bash-card";
 import { BranchSummaryDivider } from "./branch-summary-divider";
 import { CompactionCard } from "./compaction-card";
@@ -1491,6 +1492,12 @@ interface EntryRowProps {
 	thinkingLevel?: string;
 	/** Multi-model breakdown when an orchestrated round ran >= 2 distinct models. */
 	roundModels?: readonly TurnModelUsageBreakdown[];
+	/** Revision grouping metadata for `widget` calls sharing an id or title. */
+	widgetRevisions?: ReadonlyMap<string, WidgetRevisionInfo>;
+	/** ```ui block hashes replaced by a later repair turn. */
+	supersededUiBlocks?: ReadonlySet<string>;
+	/** True only for a live-observed, settled widget call eligible for auto-repair. */
+	canAutoRepairWidget?: (toolCallId: string) => boolean;
 	onQuote?(text: string, messageId?: string): void;
 	onJumpToMessage?(messageId: string): void;
 	onEdit?(messageId: string, text: string): void;
@@ -2255,6 +2262,9 @@ const EntryRow = memo(function EntryRow({
 	renderTranscriptNode,
 	renderMcpApp,
 	errorAttempt,
+	widgetRevisions,
+	supersededUiBlocks,
+	canAutoRepairWidget,
 }: EntryRowProps): ReactNode {
 	const row = ((): ReactNode => {
 		switch (entry.type) {
@@ -2443,6 +2453,9 @@ const EntryRow = memo(function EntryRow({
 									renderMcpApp={renderMcpApp}
 									errorAttempt={errorAttempt}
 									onOpenBot={onOpenBot}
+									widgetRevisions={widgetRevisions}
+									supersededUiBlocks={supersededUiBlocks}
+									canAutoRepairWidget={canAutoRepairWidget}
 								/>
 							</Row>
 						);
@@ -2880,6 +2893,37 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		return { artifacts, files, sources, presented };
 	}, [entries, results, working]);
 	const turnArtifactsByFinal = turnSurfacesByFinal.artifacts;
+	const artifactRevisions = useMemo(() => computeArtifactRevisions(entries), [entries]);
+	// Track widget calls observed while a turn is actively running so opening
+	// an old historical session never fires an automatic repair turn.
+	const liveWidgetCallsRef = useRef<{ sessionKey: string | undefined; ids: Set<string> }>({
+		sessionKey,
+		ids: new Set(),
+	});
+	if (liveWidgetCallsRef.current.sessionKey !== sessionKey) {
+		liveWidgetCallsRef.current = { sessionKey, ids: new Set() };
+	}
+	if (working) {
+		for (const activeTool of activeTools.values()) {
+			if (activeTool.toolName === "widget") liveWidgetCallsRef.current.ids.add(activeTool.toolCallId);
+		}
+		for (let i = entries.length - 1; i >= 0; i -= 1) {
+			const e = entries[i];
+			if (e?.type !== "message") continue;
+			if (e.message.role === "user") break;
+			if (e.message.role === "assistant") {
+				for (const block of e.message.content) {
+					if (block.type === "toolCall" && block.name === "widget") {
+						liveWidgetCallsRef.current.ids.add(block.id);
+					}
+				}
+			}
+		}
+	}
+	const canAutoRepairWidget = useCallback(
+		(toolCallId: string): boolean => liveWidgetCallsRef.current.ids.has(toolCallId),
+		[],
+	);
 
 	// display.collapseCompacted parity: fold everything before the FIRST
 	// compaction divider behind a toggle row ("show pre-compaction
@@ -5206,6 +5250,9 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 							roomChainNext={roomChainNext}
 							thinkingLevel={thinkingLevel}
 							roundModels={roundModels}
+							widgetRevisions={artifactRevisions.widgetByCallId}
+							supersededUiBlocks={artifactRevisions.supersededUiBlocks}
+							canAutoRepairWidget={canAutoRepairWidget}
 							streamingLast={streamingLast}
 							disableReplyGuide={disableReplyGuide}
 							working={working}

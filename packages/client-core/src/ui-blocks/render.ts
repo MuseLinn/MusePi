@@ -531,6 +531,10 @@ const RENDERERS: Record<string, (node: UiBlockTree, ctx: RenderContext) => strin
 };
 
 /** Stable per-block identity: answers and the DOM are keyed by it. */
+export function hashUiBlockSource(source: string): string {
+	return hashOf(source);
+}
+
 function hashOf(source: string): string {
 	let hash = 0x811c9dc5;
 	for (let index = 0; index < source.length; index += 1) {

@@ -47,7 +47,10 @@ import { AgentLifecycleManager } from "../registry/agent-lifecycle";
 import { type AgentRef, AgentRegistry } from "../registry/agent-registry";
 import type { AgentSessionEvent } from "../session/agent-session";
 import {
+	countUiRepairChainAttempts,
 	hasUiBlockRepairSignature,
+	MAX_AUTO_UI_REPAIRS_PER_CHAIN,
+	normalizeUiBlockRepairDetails,
 	stripImagesFromMessage,
 	UI_BLOCK_REPAIR_MESSAGE_TYPE,
 	USER_INTERRUPT_LABEL,
@@ -765,7 +768,7 @@ export class CollabHost {
 				this.#handlePrompt(frame.text, frame.images, fromPeer);
 				break;
 			case "ui-repair":
-				this.#handleUiRepair(frame.text, frame.auto, frame.signature, fromPeer);
+				this.#handleUiRepair(frame, fromPeer);
 				break;
 			case "config":
 				this.#handleConfig(frame.thinkingLevel, frame.model, fromPeer);
@@ -1254,18 +1257,35 @@ export class CollabHost {
 			});
 	}
 
-	#handleUiRepair(text: string, auto: boolean | undefined, signature: string | undefined, fromPeer: number): void {
+	#handleUiRepair(
+		frame: {
+			text: string;
+			auto?: boolean;
+			signature?: string;
+			targetKind?: "ui-block" | "widget";
+			artifactKey?: string;
+			toolCallId?: string;
+			blockHash?: string;
+			chainId?: string;
+			attempt?: number;
+		},
+		fromPeer: number,
+	): void {
 		const peer = this.#peers.get(fromPeer);
 		if (!peer?.canWrite) {
 			this.#rejectReadOnly("repairing UI blocks", fromPeer);
 			return;
 		}
-		const trimmed = text.trim();
+		const trimmed = frame.text.trim();
 		if (!trimmed) return;
-		const sig = typeof signature === "string" && signature.trim() ? signature.trim() : undefined;
-		if (auto) {
+		const details = normalizeUiBlockRepairDetails(frame);
+		if (details.auto) {
 			if (this.#ctx.session.isStreaming) return;
-			if (sig && hasUiBlockRepairSignature(this.#ctx.session.sessionManager.getEntries(), sig)) return;
+			const entries = this.#ctx.session.sessionManager.getEntries();
+			if (details.signature && hasUiBlockRepairSignature(entries, details.signature)) return;
+			if (details.chainId && countUiRepairChainAttempts(entries, details.chainId) >= MAX_AUTO_UI_REPAIRS_PER_CHAIN) {
+				return;
+			}
 		}
 		this.#ctx.session
 			.promptCustomMessage(
@@ -1274,9 +1294,9 @@ export class CollabHost {
 					content: trimmed,
 					display: false,
 					attribution: "agent",
-					details: { auto: Boolean(auto), ...(sig ? { signature: sig } : {}) },
+					details,
 				},
-				auto ? undefined : { streamingBehavior: "followUp" },
+				details.auto ? undefined : { streamingBehavior: "followUp" },
 			)
 			.catch(err => {
 				logger.warn("collab peer ui-repair failed", { error: String(err) });
