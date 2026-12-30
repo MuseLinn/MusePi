@@ -982,7 +982,7 @@ export function GuiHeader({
 						</span>
 					</div>
 				) : sessionHome && store ? (
-					<div className="gui-header-breadcrumb" data-header-breadcrumb="true" data-gui-window-drag="off">
+					<div className="gui-header-breadcrumb" data-header-breadcrumb="true">
 						{botIdentity ? (
 							<span className="gui-header-bot-title" title={title}>
 								{botIdentity}

@@ -3809,11 +3809,6 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	max-width: min(52vw, 520px);
 	align-items: center;
 	gap: 4px;
-	cursor: grab;
-}
-
-.gui-header-breadcrumb:active {
-	cursor: grabbing;
 }
 
 .gui-breadcrumb-project {

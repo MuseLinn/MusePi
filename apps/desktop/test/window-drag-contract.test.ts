@@ -946,6 +946,90 @@ describe("window drag — one owner for the property", () => {
 		expect(await regionOf(".gui-pin-btn")).toBe("no-drag");
 	});
 
+	it("keeps single-session topbar and breadcrumb gap draggable after removing unsplit header split-drag", async () => {
+		const guiHeader = path.join(
+			path.resolve(SRC, "..", "..", ".."),
+			"packages/client/ui-layout/src/client/GuiHeader.tsx",
+		);
+		const headerSource = fs.readFileSync(guiHeader, "utf8");
+		const breadcrumbTag = jsxTags(headerSource, "GuiHeader.tsx").find(tag =>
+			tag.text.includes('className="gui-header-breadcrumb"'),
+		);
+		expect(breadcrumbTag === undefined).toBe(false);
+		expect(breadcrumbTag?.text.includes('data-gui-window-drag="off"')).toBe(false);
+
+		const chatCss = stripCssComments(fs.readFileSync(path.join(STYLES, "gui-chat.css"), "utf8"));
+		expect(chatCss).not.toMatch(/\.gui-header-breadcrumb\s*\{[^}]*cursor:\s*grab/s);
+		expect(chatCss).not.toMatch(/\.gui-header-breadcrumb:active\s*\{[^}]*cursor:\s*grabbing/s);
+
+		const appSource = fs.readFileSync(path.join(SRC, "app.tsx"), "utf8");
+		const topbarTag = jsxTags(appSource, "app.tsx").find(tag => tag.text.includes("gui-workbench-topbar"));
+		// `.gui-workbench-topbar` must NOT own `data-gui-window-drag="band"`:
+		// `#gui-right-panel-head-slot` follows `.gui-header` in DOM order, so an
+		// inherited drag region on the slot paints over the fixed bell button in
+		// Electron's DraggableRegions collector (`bell` became HTCAPTION).
+		expect(topbarTag?.text.includes("data-gui-window-drag")).toBe(false);
+
+		await load(`
+			<div class="gui-shell" data-ui-ready="true" style="width: 1280px; height: 800px; --gui-side-w: 256px; --gui-right-dock-w: 380px; --gui-global-controls-width: 194px; --gui-float-controls-width: 320px;">
+				<div class="gui-main relative flex min-h-0 flex-1">
+					<div class="gui-window-titleband" aria-hidden="true" data-gui-window-drag="band"></div>
+					<div class="gui-rail"><div class="gui-rail-top" aria-hidden="true"></div></div>
+					<div class="gui-side-keeper" data-panel="home">
+						<div class="gui-pane-side gui-pane-side--immersive flex h-full flex-shrink-0 flex-col overflow-hidden"></div>
+					</div>
+					<div class="gui-chat-col relative flex min-w-0 flex-1 flex-col">
+						<div class="gui-workbench-topbar" data-right-dock-lifted="true">
+							<header class="gui-header gui-header--session gui-header--dock-lifted flex flex-shrink-0 items-center gap-2 px-4" data-right-dock-lifted="true" style="--gui-side-w-visible: 256px">
+								<div class="gui-header-menu" data-gui-window-drag="off" style="left: 16px">
+									<button class="gui-header-menu-btn" type="button">M</button>
+									<button class="gui-header-command" data-gui-window-drag="off" type="button" style="width: 96px; height: 28px">Run</button>
+								</div>
+								<div class="gui-header-spacer" aria-hidden="true"></div>
+								<div class="flex min-w-0 flex-1 items-center gap-0.5">
+									<div class="gui-header-breadcrumb" data-header-breadcrumb="true">
+										<button class="gui-breadcrumb-project" type="button">MusePi</button>
+										<span class="gui-breadcrumb-sep">/</span>
+										<button class="gui-breadcrumb-title" type="button">Session</button>
+									</div>
+								</div>
+								<div class="ml-auto flex shrink-0 items-center gap-1">
+									<div class="gui-header-session-controls flex shrink-0 items-center gap-1" data-gui-window-drag="off">
+										<button class="gui-tool-btn h-7 w-7" id="hdr-more" type="button">:</button>
+									</div>
+									<div class="gui-header-global-controls flex shrink-0 items-center gap-1" data-gui-window-drag="off">
+										<button class="gui-tool-btn h-7 w-7" id="hdr-bell" type="button">B</button>
+									</div>
+								</div>
+							</header>
+							<div id="gui-right-panel-head-slot" class="gui-right-panel-head-slot">
+								<div class="gui-pane-head" data-gui-window-drag="band">
+									<div class="gui-pane-head-strip"><button role="tab" type="button">Tab</button></div>
+									<div class="gui-pane-head-tools"><button id="panel-add" type="button">+</button></div>
+								</div>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>`);
+		expect(await regionOf(".gui-header")).toBe("drag");
+		expect(await regionOf("#gui-right-panel-head-slot")).toBe("none");
+		expect(await regionOf(".gui-header-breadcrumb")).toBe("drag");
+		expect(await regionOf(".gui-breadcrumb-sep")).toBe("drag");
+		expect(await regionOf(".gui-breadcrumb-project")).toBe("no-drag");
+		expect(await regionOf(".gui-breadcrumb-title")).toBe("no-drag");
+		expect(await regionOf("#hdr-more")).toBe("no-drag");
+		expect(await regionOf("#hdr-bell")).toBe("no-drag");
+		expect(await regionOf("#panel-add")).toBe("no-drag");
+		const [blankLeft, blankMid, blankRight] = await probe([
+			[560, 19],
+			[680, 19],
+			[800, 19],
+		]);
+		for (const entry of [blankLeft, blankMid, blankRight])
+			expect({ hit: entry.hit, region: entry.region }).toEqual({ hit: entry.hit, region: "drag" });
+	});
+
 	it("never marks one element as both a band and an opt-out", () => {
 		// Scanned per JSX TAG, not per line: a formatter puts every attribute on
 		// its own line, and the contradiction only becomes visible when the
