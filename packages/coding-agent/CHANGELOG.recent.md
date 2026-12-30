@@ -27,6 +27,8 @@ Full history: https://muselinn.github.io/MusePi/changelog.html
   - EN: Expanded local and cloud speech capabilities: added local Qwen3-ASR (0.6B / 1.7B INT8) speech recognition, Kokoro-82M v1.1-zh multi-voice and Matcha-TTS Chinese synthesis, Edge Neural TTS, Gemini Transcribe 1 cloud STT and desktop read-aloud, plus Gemini embedding variants for memory search; Voice Settings is reorganized into a three-tab progressive layout with guided onboarding.
 - **互动组件预检自修复与文件差异快捷操作**：对话内生成的可视化组件支持渲染前预检、运行时自动修复与多版本产物折叠；读/写/编辑工具行支持悬浮快捷动作与路径直达，代码评审面板新增单次编辑差异模式与行号定位。
   - EN: Widget preflight auto-repair and inline file/diff actions: generated visual widgets run preflight validation, runtime auto-repair, and artifact revision folding; read/write/edit tool rows add hover quick actions and clickable paths, while ReviewPane supports single-edit diff inspection with line-anchored file reveal.
+- **会话分叉边界卡片与支线升级工作区选择**：通过整会话分叉、消息分叉或支线提问升级创建的新会话，会在分叉位置持久化一条默认收起、可展开的「会话已分叉」边界卡片，展示来源会话跳转链接与新建 Git worktree 的分支/路径信息（旧分叉会话自动在顶部合成只读来源提示），顶栏同步切换为「分叉自…」跳转按钮；右侧支线提问面板的升级按钮现提供「在当前工作区中继续」与「在新建 Worktree 中继续」，并修复升级后未自动切换至新会话的问题。
+  - EN: Conversation Forked boundary card and side-question promotion workspace picker: sessions created via full-session fork, message fork, or side-question promotion now persist a collapsed-by-default collapsible "Conversation Forked" boundary card showing the parent session jump link and optional Git worktree branch/path details (legacy forks synthesize the notice at the top), the header switches to a "Forked from..." jump pill for genuine forks, and the right-panel side-question promote button now offers "Continue in current workspace" vs "Continue in new worktree" while refreshing and opening the promoted session automatically.
 
 ### 改进
 
@@ -42,6 +44,8 @@ Full history: https://muselinn.github.io/MusePi/changelog.html
   - EN: [TUI] npm-first publishing, installation, and updates: include cross-family workspace dependencies (such as `@musepi/pi-tui`) ahead of their consumers during npm publishing with post-publish registry verification, declare `musepi.dist: "npm"` on `@musepi/pi-coding-agent`, ship `dist/docs-index.generated.txt` and resolve npm-installed bundled plugin roots, default `install.sh`, `install.ps1`, docs, and the website to npm with GitHub binary fallback, and check GitHub `channel-beta` when npm only serves a stable `latest` release.
 - **语音录音呼吸球上滑取消与折叠半开审批停靠**：移动端语音录音条现采用呼吸光球并支持触屏上滑 `56px`（含 `8px` 滞回触觉）取消录音，同时保留显式取消与完成按钮；HarmonyOS 折叠屏半开态下审批卡片固定停靠操作区不跨折痕，并为主区、输入区与对话流补充基于共享空间令牌的姿态过渡。
   - EN: Voice recording orb swipe-up-to-cancel and fold-half approval dock: the mobile voice recording bar now renders a breathing orb with a 56px touch swipe-up-to-cancel gesture (8px hysteresis detent) while keeping explicit discard and done buttons; HarmonyOS half-open fold postures now dock approval cards clear of horizontal and vertical hinges and animate pane transitions with the shared spatial motion token.
+- **[桌面] Electron 运行时与打包工具链升级**：桌面端升级至 Electron 45.8.3 与 electron-builder 26.18.0，跟进 Chromium / Node.js 运行时安全与渲染修复。
+  - EN: [Desktop] Electron runtime and packaging toolchain upgrade: upgraded the desktop shell to Electron 45.8.3 and electron-builder 26.18.0 for upstream Chromium and Node.js security and rendering fixes.
 
 ### 修复
 

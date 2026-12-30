@@ -496,6 +496,7 @@ export function PluginMcpPanel({
 	liveServers,
 	pluginActive,
 	rpc,
+	onViewAccounts,
 	onClose,
 }: {
 	declaredNames?: readonly string[];
@@ -503,6 +504,7 @@ export function PluginMcpPanel({
 	liveServers: readonly LiveMcpServerInfo[] | null;
 	pluginActive: boolean;
 	rpc: RpcClient | null;
+	onViewAccounts?(): void;
 	onClose(): void;
 }): ReactNode {
 	const [probeByServer, setProbeByServer] = useState<Record<string, ProbeState>>({});
@@ -547,8 +549,10 @@ export function PluginMcpPanel({
 			});
 	};
 
-	const statusLabel = (status: "connected" | "connecting" | "disconnected" | "unknown"): string => {
-		switch (status) {
+	const statusLabel = (srv: (typeof matched.servers)[number]): string => {
+		if (srv.needsSetup) return t("marketplace.pluginAuthNeedsSetup");
+		if (srv.authRequired) return t("marketplace.pluginAuthUnauthenticated");
+		switch (srv.status) {
 			case "connected":
 				return t("marketplace.pluginMcpStatusConnected");
 			case "connecting":
@@ -565,22 +569,32 @@ export function PluginMcpPanel({
 			{matched.servers.map(srv => {
 				const probe = probeByServer[srv.name] ?? { status: "idle" };
 				const target = srv.command ?? srv.url;
+				const needsAuth = srv.authRequired || srv.needsSetup;
 				return (
-					<div key={srv.name} className={`gui-plugin-mcp-card${srv.isError ? " gui-plugin-mcp-card--error" : ""}`}>
+					<div
+						key={srv.name}
+						className={`gui-plugin-mcp-card${srv.isError ? " gui-plugin-mcp-card--error" : needsAuth ? " gui-plugin-mcp-card--warn" : ""}`}
+					>
 						<div className="gui-plugin-mcp-head">
 							<span
 								className={`gui-ext-dot${
 									srv.status === "connected"
 										? ""
-										: srv.status === "disconnected"
-											? " gui-ext-dot--error"
-											: " gui-ext-dot--off"
+										: needsAuth
+											? " gui-ext-dot--warn"
+											: srv.status === "disconnected"
+												? " gui-ext-dot--error"
+												: " gui-ext-dot--off"
 								}`}
 							/>
 							<code className="gui-plugin-cap-name">{srv.name}</code>
 							{srv.transport && <span className="gui-ext-item-tag">{srv.transport}</span>}
-							<span className={`gui-ext-item-tag${srv.isError ? " gui-ext-item-tag--err" : ""}`}>
-								{statusLabel(srv.status)}
+							<span
+								className={`gui-ext-item-tag${
+									srv.isError ? " gui-ext-item-tag--err" : needsAuth ? " gui-ext-item-tag--warn" : ""
+								}`}
+							>
+								{statusLabel(srv)}
 							</span>
 						</div>
 						{target && (
@@ -608,6 +622,11 @@ export function PluginMcpPanel({
 							</div>
 						)}
 						<div className="gui-plugin-mcp-actions">
+							{needsAuth && onViewAccounts && (
+								<button type="button" className="gui-btn gui-btn--sm gui-btn-primary" onClick={onViewAccounts}>
+									{t("marketplace.pluginAuthGoToAccounts")}
+								</button>
+							)}
 							<button
 								type="button"
 								className="gui-btn gui-btn--sm"

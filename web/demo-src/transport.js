@@ -128,8 +128,29 @@ MockSocket.CLOSED = CLOSED;
 export function install({ url = "ws://127.0.0.1:9/demo" } = {}) {
 	try {
 		localStorage.setItem("musepi-gui-url", url);
+		localStorage.setItem(
+			"musepi-gui-hosts",
+			JSON.stringify([{ id: "demo", label: "Demo Sandbox", url, kind: "manual" }]),
+		);
+		localStorage.setItem("musepi-gui-target-id", "demo");
 	} catch {
 		/* storage unavailable — the socket swap still applies */
+	}
+	if (typeof window.fetch === "function") {
+		const realFetch = window.fetch.bind(window);
+		window.fetch = (input, init) => {
+			try {
+				const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input?.url;
+				if (raw && new URL(raw, location.href).pathname === "/__daemon.json") {
+					return Promise.resolve(
+						new Response("{}", { status: 200, headers: { "content-type": "application/json" } }),
+					);
+				}
+			} catch {
+				/* fall through to realFetch */
+			}
+			return realFetch(input, init);
+		};
 	}
 	window.WebSocket = MockSocket;
 }

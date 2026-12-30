@@ -63,15 +63,15 @@ describe("walkLeafPath — optimistic echo at a rewind branch point", () => {
 		expect(visible.map(e => (e as { id: string }).id)).toEqual(["user:1", "assistant:2", "user:optimistic-1"]);
 	});
 
-	it("a parentless echo (the old shape) cuts the chain and re-shows every sibling", () => {
+	it("a parentless optimistic echo at root completes cleanly when the true root is in window", () => {
 		const entries = [...BRANCHED, optimistic(null)];
 		const walk = walkLeafPath(entries, "user:optimistic-1");
-		expect(walk.complete).toBe(false);
+		expect(walk.complete).toBe(true);
 		const visible = filterVisibleEntries(entries, walk, new Set(walk.path.map(p => p.id)), {
 			pinnedToRoot: false,
 		});
-		// 链断 → 全显示:旧分支重新出现,正是实机“撤回后重发显示不正常”。
-		expect(visible).toHaveLength(entries.length);
+		// 回退到 root 后立刻重发:父链为空的回显保留自身,避免首帧闪回旧分支。
+		expect(visible.map(e => (e as { id: string }).id)).toEqual(["user:optimistic-1"]);
 	});
 });
 

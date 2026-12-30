@@ -52,8 +52,10 @@ function dictionaryFor(locale: string): Set<string> {
 	const keys = new Set<string>();
 	for (const name of readdirSync(dir)) {
 		if (!name.endsWith(".ts")) continue;
-		for (const match of readFileSync(join(dir, name), "utf8").matchAll(/^\s*"([^"]+)":/gm)) {
-			keys.add(match[1]!);
+		for (const match of readFileSync(join(dir, name), "utf8").matchAll(
+			/^\s*(?:"([^"]+)"|'([^']+)'|([A-Za-z_$][\w$]*)):/gm,
+		)) {
+			keys.add(match[1] ?? match[2] ?? match[3]!);
 		}
 	}
 	return keys;

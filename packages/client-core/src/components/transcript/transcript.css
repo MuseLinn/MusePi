@@ -1458,6 +1458,144 @@ button.tr-display-context-source:hover {
 	flex: none;
 }
 
+/* Conversation Forked boundary card (fork_boundary custom entry or legacy
+ * parentSession fallback). Quiet and collapsed by default; expanding reveals
+ * source session jump link, origin kind, and optional Git worktree details. */
+.tr-fork-boundary {
+	margin: 10px 0;
+	border: 1px solid color-mix(in oklab, var(--border) 82%, transparent);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--surface-elevated, var(--bg-soft, transparent)) 62%, transparent);
+}
+
+.tr-fork-boundary-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	padding: 8px 12px;
+	border: none;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--fg-muted, var(--fg-faint));
+	font-family: var(--font-sans, inherit);
+	font-size: 12.5px;
+	font-weight: 500;
+	text-align: left;
+	cursor: pointer;
+	transition:
+		color 120ms ease,
+		background-color 120ms ease;
+}
+
+.tr-fork-boundary-toggle:hover,
+.tr-fork-boundary-toggle:focus-visible {
+	color: var(--fg);
+	background: color-mix(in oklab, var(--fg) 4%, transparent);
+	outline: none;
+}
+
+.tr-fork-boundary-icon,
+.tr-fork-boundary-chevron {
+	flex: none;
+	opacity: 0.78;
+}
+
+.tr-fork-boundary-chevron {
+	transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tr-fork-boundary--open .tr-fork-boundary-chevron {
+	transform: rotate(180deg);
+}
+
+.tr-fork-boundary-collapse {
+	display: grid;
+	grid-template-rows: 0fr;
+	opacity: 0;
+	transition:
+		grid-template-rows 180ms cubic-bezier(0.22, 1, 0.36, 1),
+		opacity 140ms ease;
+}
+
+.tr-fork-boundary--open .tr-fork-boundary-collapse {
+	grid-template-rows: 1fr;
+	opacity: 1;
+}
+
+.tr-fork-boundary-body {
+	overflow: hidden;
+	padding: 0 12px;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	font-size: 12px;
+	color: var(--fg-muted, var(--fg-faint));
+}
+
+.tr-fork-boundary--open .tr-fork-boundary-body {
+	padding: 0 12px 10px;
+}
+
+.tr-fork-boundary-row,
+.tr-fork-boundary-note {
+	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	line-height: 1.5;
+}
+
+.tr-fork-boundary-parent-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	max-width: 100%;
+	padding: 2px 6px;
+	border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklab, var(--fg) 4%, transparent);
+	color: var(--fg);
+	font: inherit;
+	cursor: pointer;
+	transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.tr-fork-boundary-parent-btn:hover,
+.tr-fork-boundary-parent-btn:focus-visible {
+	border-color: color-mix(in oklab, var(--accent) 55%, var(--border));
+	background: color-mix(in oklab, var(--accent) 8%, transparent);
+	outline: none;
+}
+
+.tr-fork-boundary-parent-name {
+	font-weight: 500;
+	color: var(--fg);
+}
+
+.tr-fork-boundary-id,
+.tr-fork-boundary-path {
+	font-family: var(--font-mono);
+	font-size: 11px;
+	padding: 1px 5px;
+	border-radius: var(--radius-xs, var(--radius-sm));
+	background: color-mix(in oklab, var(--fg) 6%, transparent);
+	color: var(--fg);
+	word-break: break-all;
+}
+
+.tr-fork-boundary-meta {
+	color: var(--fg-faint);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tr-fork-boundary-chevron,
+	.tr-fork-boundary-collapse {
+		transition: none;
+	}
+}
+
 /* display.collapseCompacted parity: the fold row replacing the first
  * compaction divider is a full-width button with the divider chrome. */
 .tr-compacted-fold {

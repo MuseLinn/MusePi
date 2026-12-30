@@ -1,0 +1,5 @@
+# Consistency record for external-api.md / external-api.zh-CN.md
+# Blob hashes at last confirmed-consistent state. Edit one side -> update the other
+# in the same PR, then re-record: bun run verify-translation-pairing --write docs/external-api
+external-api.md: 9460b1bfe8b925edab6dfb21484366cfa97753e0
+external-api.zh-CN.md: 3c3a4eb69837ccb107cd4c7f139ec300c629c444

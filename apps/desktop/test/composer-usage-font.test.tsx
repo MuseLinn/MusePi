@@ -298,9 +298,9 @@ describe("Wave-12A Stream 2: Restored ContextRing & Provider Subscription Quota 
 		expect(fetchQuota).toHaveBeenCalledTimes(1);
 
 		// Source contract checks: SessionComposer mounts ContextRing whenever sessionId+rpc exists,
-		// and HeroComposer mounts ContextRing in quota mode.
+		// and HeroComposer mounts QuotaPillButton.
 		expect(SESSION_COMPOSER_SRC).toContain("(effectiveContextUsage != null || Boolean(sessionId && rpc))");
-		expect(HERO_COMPOSER_SRC).toContain('mode="quota"');
+		expect(HERO_COMPOSER_SRC).toContain("<QuotaPillButton");
 	});
 });
 

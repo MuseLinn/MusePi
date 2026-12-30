@@ -273,9 +273,11 @@ describe("Wave 17B.2 — Separate Per-Session Controls vs Global Controls", () =
 		expect(sessionCluster?.querySelector('[data-header-trigger="pause"]') !== null).toBe(true);
 		expect(sessionCluster?.querySelector('[data-header-trigger="global-pause"]') === null).toBe(true);
 
-		// Global controls live strictly inside [data-global-controls="true"].
-		expect(globalCluster?.querySelector('[data-header-trigger="global-pause"]') !== null).toBe(true);
-		expect(globalCluster?.querySelector('[data-header-trigger="mini-chat"]') !== null).toBe(true);
+		// Global pause and mini-chat live in the leading `.gui-header-menu` cluster (never per-session);
+		// `[data-global-controls="true"]` stays dedicated to the right-edge notification bell.
+		const leadingMenu = singleHost.querySelector(".gui-header-menu");
+		expect(leadingMenu?.querySelector('[data-header-trigger="global-pause"]') !== null).toBe(true);
+		expect(leadingMenu?.querySelector('[data-header-trigger="mini-chat"]') !== null).toBe(true);
 		expect(globalCluster?.querySelector('[data-header-trigger="pause"]') === null).toBe(true);
 		expect(globalCluster?.querySelector('[data-header-trigger="titleMenu"]') === null).toBe(true);
 
@@ -304,8 +306,8 @@ describe("Wave 17B.2 — Separate Per-Session Controls vs Global Controls", () =
 		expect(splitHost.querySelector('[data-header-trigger="titleMenu"]') === null).toBe(true);
 		expect(splitHost.querySelector('[data-header-trigger="pause"]') === null).toBe(true);
 		expect(splitHost.querySelector('[data-global-controls="true"]') !== null).toBe(true);
-		expect(splitHost.querySelector('[data-header-trigger="global-pause"]') !== null).toBe(true);
-		expect(splitHost.querySelector('[data-header-trigger="mini-chat"]') !== null).toBe(true);
+		expect(splitHost.querySelector('.gui-header-menu [data-header-trigger="global-pause"]') !== null).toBe(true);
+		expect(splitHost.querySelector('.gui-header-menu [data-header-trigger="mini-chat"]') !== null).toBe(true);
 	});
 });
 
@@ -314,15 +316,45 @@ describe("Wave 17B.3 — AGY Split Architecture: External Borderless Headers & F
 		const single = createSinglePane("s1", "One", "primary");
 		const twoCol = splitPane(single, "primary", "right", "s2", "Two");
 		const twoPlacements = computeSplitLeafPlacements(twoCol.root);
-		expect(twoPlacements.get("primary")).toEqual({ topRow: true, topLeft: true, topRight: false });
-		expect(twoPlacements.get(twoCol.newPaneId!)).toEqual({ topRow: true, topLeft: false, topRight: true });
+		expect(twoPlacements.get("primary")).toEqual({
+			topRow: true,
+			topLeft: true,
+			topRight: false,
+			bottomRow: true,
+			bottomLeft: true,
+		});
+		expect(twoPlacements.get(twoCol.newPaneId!)).toEqual({
+			topRow: true,
+			topLeft: false,
+			topRight: true,
+			bottomRow: true,
+			bottomLeft: false,
+		});
 
 		// Left + right-stacked (AGY Screenshot 5): left & right-top are top-row, right-bottom is stacked.
 		const threePane = splitPane(twoCol.root, twoCol.newPaneId!, "bottom", "s3", "Three");
 		const threePlacements = computeSplitLeafPlacements(threePane.root);
-		expect(threePlacements.get("primary")).toEqual({ topRow: true, topLeft: true, topRight: false });
-		expect(threePlacements.get(twoCol.newPaneId!)).toEqual({ topRow: true, topLeft: false, topRight: true });
-		expect(threePlacements.get(threePane.newPaneId!)).toEqual({ topRow: false, topLeft: false, topRight: false });
+		expect(threePlacements.get("primary")).toEqual({
+			topRow: true,
+			topLeft: true,
+			topRight: false,
+			bottomRow: true,
+			bottomLeft: true,
+		});
+		expect(threePlacements.get(twoCol.newPaneId!)).toEqual({
+			topRow: true,
+			topLeft: false,
+			topRight: true,
+			bottomRow: false,
+			bottomLeft: false,
+		});
+		expect(threePlacements.get(threePane.newPaneId!)).toEqual({
+			topRow: false,
+			topLeft: false,
+			topRight: false,
+			bottomRow: true,
+			bottomLeft: false,
+		});
 	});
 
 	it("renders WorkbenchSplitPaneHeader with breadcrumb, inline rename, per-session controls, and SideSessionView hideHeader", async () => {
@@ -405,18 +437,20 @@ describe("Wave 17B.3 — AGY Split Architecture: External Borderless Headers & F
 						<div class="gui-pane-side gui-pane-side--immersive flex h-full flex-shrink-0 flex-col overflow-hidden"></div>
 					</div>
 					<div class="gui-chat-col relative flex min-w-0 flex-1 flex-col" data-workbench-split="true">
-						<header class="gui-header gui-header--session gui-header--split flex flex-shrink-0 items-center gap-2 px-4">
-							<div class="gui-header-menu" data-gui-window-drag="off">
-								<button type="button" class="gui-header-menu-btn">M</button>
-							</div>
-							<div class="gui-header-spacer"></div>
-							<div class="flex min-w-0 flex-1 items-center gap-0.5"></div>
-							<div class="ml-auto flex shrink-0 items-center gap-1">
-								<div class="gui-header-global-controls flex shrink-0 items-center gap-1" data-global-controls="true" data-gui-window-drag="off">
-									<button type="button" class="gui-tool-btn">G</button>
+						<div class="gui-workbench-topbar gui-workbench-topbar--split">
+							<header class="gui-header gui-header--session gui-header--split flex flex-shrink-0 items-center gap-2 px-4">
+								<div class="gui-header-menu" data-gui-window-drag="off">
+									<button type="button" class="gui-header-menu-btn">M</button>
 								</div>
-							</div>
-						</header>
+								<div class="gui-header-spacer"></div>
+								<div class="flex min-w-0 flex-1 items-center gap-0.5"></div>
+								<div class="ml-auto flex shrink-0 items-center gap-1">
+									<div class="gui-header-global-controls flex shrink-0 items-center gap-1" data-global-controls="true" data-gui-window-drag="off">
+										<button type="button" class="gui-tool-btn">G</button>
+									</div>
+								</div>
+							</header>
+						</div>
 						<div class="gui-surface-area relative flex min-h-0 flex-1 flex-col">
 							<div class="gui-workbench-frame gui-workbench-stage relative flex h-full min-h-0 min-w-0 flex-1 flex-row" data-workbench-frame="true" data-split-active="true">
 								<div class="gui-workbench-panes relative flex h-full min-h-0 min-w-0 flex-1 flex-col">
@@ -464,7 +498,9 @@ describe("Wave 17B.3 — AGY Split Architecture: External Borderless Headers & F
 										</div>
 									</div>
 								</div>
-								<aside class="gui-workbench-right-dock flex" id="right-dock" style="width: 300px;"></aside>
+								<aside class="gui-workbench-right-dock flex" id="right-dock" style="width: 300px;">
+									<div class="gui-right-rail" id="right-rail"></div>
+								</aside>
 							</div>
 						</div>
 					</div>
@@ -493,6 +529,7 @@ describe("Wave 17B.3 — AGY Split Architecture: External Borderless Headers & F
 				headRb: rect("#head-rb"),
 				cardRb: rect("#card-rb"),
 				rightDock: rect("#right-dock"),
+				rightRail: rect("#right-rail"),
 				leftActionsOpacity: cs("#actions-left").opacity,
 				rtActionsOpacity: cs("#actions-rt").opacity,
 				rbActionsOpacity: cs("#actions-rb").opacity,
@@ -508,7 +545,7 @@ describe("Wave 17B.3 — AGY Split Architecture: External Borderless Headers & F
 		expect(metrics.headLeft.bottom).toBeLessThanOrEqual(metrics.cardLeft.top);
 		expect(metrics.cardLeft.top).toBe(metrics.rail.top);
 		expect(metrics.cardRt.top).toBe(metrics.rail.top);
-		expect(metrics.rightDock.top).toBe(metrics.rail.top);
+		expect(metrics.rightRail.top).toBe(metrics.rail.top);
 		expect(metrics.headLeftBorder).toBe("0px");
 		expect(metrics.dragRegion.trim()).toBe("drag");
 

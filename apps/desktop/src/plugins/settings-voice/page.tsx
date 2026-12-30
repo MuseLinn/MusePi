@@ -622,11 +622,11 @@ export function VoiceSection({
 	)}`;
 	const inputModeLabel =
 		ttsInputMode === "raw"
-			? tLoose("Raw text")
+			? t("Raw text")
 			: ttsInputMode === "summarize"
-				? tLoose("Summarized")
-				: tLoose("Sanitized (no code/markdown)");
-	const readAloudMeta = `${ttsRate}× · ${inputModeLabel}${ttsEnhanced ? ` · ${tLoose("Enhanced Speech Rewriting")}` : ""}`;
+				? t("Summarized")
+				: t("Sanitized (no code/markdown)");
+	const readAloudMeta = `${ttsRate}× · ${inputModeLabel}${ttsEnhanced ? ` · ${t("Enhanced Speech Rewriting")}` : ""}`;
 
 	return (
 		<div className="gui-voice-settings-page">

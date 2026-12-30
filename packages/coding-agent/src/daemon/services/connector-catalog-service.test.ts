@@ -88,6 +88,14 @@ else if (cmd === "auth") {
 						fields: [{ key: "API_KEY", label: "API key", type: "password", required: true }],
 					},
 				},
+				{
+					id: "pkce-client",
+					name: "PKCE Client",
+					description: "public client id without device endpoint",
+					server: { type: "http", url: "https://pkce.example/mcp" },
+					auth: { mode: "oauth" },
+					oauth: { clientId: "public-cid" },
+				},
 			],
 		}),
 		"utf8",
@@ -343,5 +351,60 @@ describe("ConnectorCatalogService", () => {
 
 		await expect(service.setReadOnly({ id: "missing", readOnly: true })).rejects.toThrow("unknown connector");
 		await expect(service.setReadOnly({ id: "beta", readOnly: "yes" })).rejects.toThrow("readOnly must be a boolean");
+	});
+
+	it("only routes pinned clientId without secret to device flow when deviceAuthorizationUrl is set", async () => {
+		const service = new ConnectorCatalogService({
+			cwd: () => "/workspace",
+			connectorsSnapshotForCwd: async () => ({ servers: [] }),
+			reloadConnectors: async () => undefined,
+			authStorage: async () => null,
+		});
+
+		const list = (await service.list()).connectors;
+		expect(list.find(row => row.id === "github")?.deviceAuth).toBe(true);
+		expect(list.find(row => row.id === "pkce-client")?.deviceAuth).toBe(false);
+
+		const githubConnect = await service.connect({ id: "github" });
+		expect(githubConnect.needsAuth).toBe(true);
+		expect(githubConnect.needsDeviceAuth).toBe(true);
+
+		const pkceConnect = await service.connect({ id: "pkce-client" });
+		expect(pkceConnect.needsAuth).toBe(true);
+		expect(pkceConnect.needsDeviceAuth).toBeUndefined();
+	});
+
+	it("ships google-drive disabled by default until encrypted OAuth client credentials are saved", async () => {
+		const service = new ConnectorCatalogService({
+			cwd: () => "/workspace",
+			connectorsSnapshotForCwd: async () => ({ servers: [] }),
+			reloadConnectors: async () => undefined,
+			authStorage: async () => null,
+		});
+
+		const row = (await service.list()).connectors.find(candidate => candidate.id === "google-drive");
+		expect(row).toMatchObject({
+			id: "google-drive",
+			enabled: false,
+			verified: "needs-app",
+			authMode: "oauth",
+			deviceAuth: false,
+			tokenSet: false,
+		});
+
+		const blocked = await service.connect({ id: "google-drive" });
+		expect(blocked).toMatchObject({ ok: false, id: "google-drive", needsTokenConfig: true, needsAuth: false });
+
+		await service.saveToken({
+			id: "google-drive",
+			values: { GOOGLE_CLIENT_ID: "cid-123.apps.googleusercontent.com", GOOGLE_CLIENT_SECRET: "secret-xyz" },
+		});
+		const ready = await service.connect({ id: "google-drive" });
+		expect(ready).toMatchObject({ ok: true, id: "google-drive", needsAuth: true });
+		expect(ready.needsDeviceAuth).toBeUndefined();
+		expect(ready.needsTokenConfig).toBeUndefined();
+
+		await service.disconnect({ id: "google-drive" });
+		expect(await readConnectorSecrets("google-drive")).toBeUndefined();
 	});
 });

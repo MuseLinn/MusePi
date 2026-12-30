@@ -400,14 +400,15 @@ import {
 	SCROLLBAR_STYLE_CHANGED_EVENT,
 } from "@musepi/client-ui-theme/skins";
 import type { ExtensionDestination } from "@musepi/pi-coding-agent/extensibility/destinations";
-import type {
-	AgentEvent,
-	MessageDisplayContext,
-	SessionEntry,
-	SessionPresence,
-	SttModelStatusResponse,
-	SubagentProgressPayload,
-	WorkspaceProject,
+import {
+	type AgentEvent,
+	type MessageDisplayContext,
+	readForkBoundaryData,
+	type SessionEntry,
+	type SessionPresence,
+	type SttModelStatusResponse,
+	type SubagentProgressPayload,
+	type WorkspaceProject,
 } from "@musepi/pi-wire";
 // Icon DATA, not components: `MorphIcon` consumes an `IconNode` (or a raw `d`
 // string), while `lucide-react` exports components it cannot read — passing one
@@ -2898,26 +2899,40 @@ function AppInner(): ReactNode {
 	// socket's verified hostId during initial boot.
 	const pendingProjectsMirrorRef = useRef<{ rpc: RpcClient; projects: WorkspaceProject[] } | null>(null);
 	const [multiHostIndex, setMultiHostIndex] = useState<MultiHostIndex>(() => loadMultiHostIndex(localStorage));
-	/** 当前会话的父会话（「父级」返回按钮数据源）：侧栏树（含远程/WSL 子会话）中
-	 *  选中节点的父节点。fork、顾问与子代理会话均可返回;无父 = null。 */
-	const activeParentSession = useMemo(() => {
+	/** 当前会话的父会话（「父级」返回按钮 / 「分叉自」跳转按钮数据源）：
+	 *  侧栏树（含远程/WSL 子会话）中选中节点的父节点；若树中未直接挂接（例如
+	 *  cross-worktree 分叉或 `/btw` 升级），则回退至快照中的 `fork_boundary`。 */
+	const activeParentSession = useMemo((): { id: string; label: string | null; isFork: boolean } | null => {
 		if (!selectedId) return null;
 		const stack: SessionListNode[] = [...tree];
 		while (stack.length > 0) {
 			const node = stack.pop()!;
 			for (const child of node.children) {
 				if (child.entry.id === selectedId) {
-					return { id: node.entry.id, label: node.entry.label ?? null };
+					const isFork = child.entry.subagent !== true && child.entry.advisor !== true;
+					return { id: node.entry.id, label: node.entry.label ?? null, isFork };
 				}
 			}
 			stack.push(...node.children);
 		}
 		const remoteMatch = findCachedSessionInMultiHostIndex(multiHostIndex, selectedId);
 		if (remoteMatch?.parent) {
-			return { id: remoteMatch.parent.id, label: remoteMatch.parent.label || null };
+			const isFork = remoteMatch.session.subagent !== true && remoteMatch.session.advisor !== true;
+			return { id: remoteMatch.parent.id, label: remoteMatch.parent.label || null, isFork };
+		}
+		const entries = store?.getSnapshot()?.entries ?? [];
+		for (let i = entries.length - 1; i >= 0; i--) {
+			const forkData = readForkBoundaryData(entries[i]!);
+			if (forkData) {
+				return {
+					id: forkData.parentSessionId,
+					label: forkData.parentTitle ?? null,
+					isFork: true,
+				};
+			}
 		}
 		return null;
-	}, [tree, multiHostIndex, selectedId]);
+	}, [tree, multiHostIndex, selectedId, store]);
 	/** 选中会话是否为顾问 transcript（本地或远程 session.tree 行的 advisor 标记）
 	 *  —— ChatView 据此把输入区换成只读说明条。 */
 	const selectedIsAdvisor = useMemo(() => {
@@ -7654,6 +7669,24 @@ function AppInner(): ReactNode {
 			clearHighlight();
 		};
 	}, []);
+
+	// Allow docked right-panel plugins (e.g., side-question promotion) to open a
+	// newly created/forked session and refresh the sidebar list.
+	useEffect(() => {
+		const onOpenSessionEvent = (event: Event): void => {
+			const detail = (event as CustomEvent<{ sessionId?: unknown; refresh?: unknown }>).detail;
+			const targetId = typeof detail?.sessionId === "string" ? detail.sessionId.trim() : "";
+			if (!targetId) return;
+			void (async () => {
+				if (detail?.refresh === true && rpc) {
+					await refreshSessions(rpc).catch(() => {});
+				}
+				await openSessionRef.current(targetId);
+			})();
+		};
+		window.addEventListener("musepi-gui-open-session", onOpenSessionEvent);
+		return () => window.removeEventListener("musepi-gui-open-session", onOpenSessionEvent);
+	}, [rpc, refreshSessions]);
 	// ── Reconnect restore ─────────────────────────────────────────────────
 	// A drop keeps the session selected (adoptIdleState leaves the idle
 	// transcript up), so this brings back exactly what was on screen. The

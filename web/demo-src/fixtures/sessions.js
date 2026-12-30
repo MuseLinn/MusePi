@@ -293,7 +293,65 @@ const settingsKeys = session({
 	],
 });
 
-const SESSIONS = [sidebarGroups, reviewPr, settingsKeys];
+const codeModeAndHosts = session({
+	id: "demo-code-mode-hosts",
+	title: "Code Mode 沙箱与多宿主机检查",
+	modeId: "work",
+	createdAt: now - 1 * DAY - 15 * MIN,
+	updatedAt: now - 6 * MIN,
+	entries: [
+		user("c1", null, "用 Code Mode 检查一下多宿主机部署与历史会话 Zstd 冷压缩状态。", now - 12 * MIN),
+		assistant(
+			"c2",
+			"c1",
+			now - 11 * MIN,
+			[
+				{
+					type: "thinking",
+					thinking: "直接通过 run_code 在 QuickJS-ng WASM 隔离沙箱里聚合宿主探针与压缩统计，避免多次往返。",
+				},
+				{
+					type: "text",
+					text: "我先在隔离沙箱里跑一次只读巡检，把三台宿主与冷压缩指标汇总出来。",
+				},
+				{
+					type: "toolCall",
+					id: "call-run-code-health",
+					name: "run_code",
+					arguments: {
+						code: "const hosts = await musepi.hosts.list();\nconst gc = await musepi.storage.stats();\nreturn { online: hosts.filter(h => h.online).map(h => h.name), compressed: gc.zstCount, savedMiB: gc.savedMiB };",
+					},
+					intent: "在 WASM 沙箱巡检宿主与冷压缩",
+				},
+			],
+			"toolUse",
+			[1_620, 198, 14_200, 0.0086],
+		),
+		toolResult(
+			"c3",
+			"c2",
+			now - 11 * MIN + 2_000,
+			"call-run-code-health",
+			"run_code",
+			'{\n  "online": ["local-desktop", "wsl2-ubuntu", "ssh-prod-edge"],\n  "compressed": 42,\n  "savedMiB": 186.4\n}',
+		),
+		assistant(
+			"c4",
+			"c3",
+			now - 10 * MIN,
+			[
+				{
+					type: "text",
+					text: "巡检完成（QuickJS-ng WASM + OS 级隔离，耗时 18ms）：\n\n- **在线宿主机**：`local-desktop`、`wsl2-ubuntu`、`ssh-prod-edge`\n- **会话冷压缩**：已压缩 **42** 份历史会话（`.jsonl.zst`），节省 **186.4 MiB**\n- **外部 API / MCP 网关**：默认关闭，按需在「设置 → 外部 API 与 MCP」启用\n\n需要把 `wsl2-ubuntu` 上的测试会话分屏拉到当前窗口吗？",
+				},
+			],
+			"stop",
+			[1_980, 146, 15_600, 0.0094],
+		),
+	],
+});
+
+const SESSIONS = [codeModeAndHosts, sidebarGroups, reviewPr, settingsKeys];
 
 function tree() {
 	return SESSIONS.map(item => ({
@@ -382,6 +440,7 @@ function resume(sessionId) {
 }
 
 const CONTEXT = {
+	"demo-code-mode-hosts": { tokens: 34_200, contextWindow: 1_000_000, percent: 3 },
 	"demo-sidebar-groups": { tokens: 128_400, contextWindow: 1_000_000, percent: 13 },
 	"demo-review-pr128": { tokens: 42_600, contextWindow: 1_000_000, percent: 4 },
 	"demo-settings-keys": { tokens: 18_900, contextWindow: 1_000_000, percent: 2 },

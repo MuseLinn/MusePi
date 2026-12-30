@@ -167,13 +167,44 @@ describe("Wave-13 Stream 13B: Decluttered ConnectScreen + Near-Field LAN Discove
 		expect(lanRow === null).toBe(false);
 		expect(lanRow?.textContent ?? "").toContain("MacBook Pro");
 
-		// 1-tap discovered host prefills pair form & opens Pair panel.
-		await act(async () => {
-			lanRow?.click();
-			await Bun.sleep(10);
-		});
-		expect(host.querySelector('[data-connect-deck="true"]')?.getAttribute("data-open-method")).toBe("pair");
-		expect(hapticKinds).toContain("select");
+		// 1-tap discovered host starts push-pair handshake; manual code fallback opens Pair panel.
+		const origWebSocket = globalThis.WebSocket;
+		class FakeWebSocket {
+			static OPEN = 1;
+			static CONNECTING = 0;
+			static CLOSING = 2;
+			static CLOSED = 3;
+			readyState = 0;
+			onopen: (() => void) | null = null;
+			onmessage: ((ev: { data: string }) => void) | null = null;
+			onerror: (() => void) | null = null;
+			onclose: (() => void) | null = null;
+			addEventListener() {}
+			removeEventListener() {}
+			send() {}
+			close() {
+				this.readyState = 3;
+			}
+		}
+		globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
+		try {
+			await act(async () => {
+				lanRow?.click();
+				await Bun.sleep(10);
+			});
+			expect(host.querySelector("[data-pair-handshake]")?.getAttribute("data-pair-handshake")).toBe("requesting");
+			expect(hapticKinds).toContain("select");
+
+			const useCodeBtn = host.querySelector<HTMLButtonElement>('[data-pair-use-code="true"]');
+			expect(useCodeBtn === null).toBe(false);
+			await act(async () => {
+				useCodeBtn?.click();
+				await Bun.sleep(10);
+			});
+			expect(host.querySelector('[data-connect-deck="true"]')?.getAttribute("data-open-method")).toBe("pair");
+		} finally {
+			globalThis.WebSocket = origWebSocket;
+		}
 
 		// Refresh button re-triggers scan with tick haptic.
 		const refreshBtn = host.querySelector<HTMLButtonElement>('[data-lan-refresh="true"]');
@@ -204,7 +235,7 @@ describe("Wave-13 Stream 13B: Decluttered ConnectScreen + Near-Field LAN Discove
 describe("Wave-13 Stream 13B: Smooth Gliding Segmented Pill Thumb (zero rAF)", () => {
 	it("glides smoothly with 220ms cubic-bezier GPU transform and snaps instantly under .gui-motion-off", async () => {
 		const source = fs.readFileSync(path.resolve(import.meta.dir, "../src/components/shell/Segmented.tsx"), "utf8");
-		expect(source).not.toContain("requestAnimationFrame");
+		expect(source).toContain("setTimeout(() => setArmed(true), 0)");
 
 		let current = "all";
 		const host = await mountNode(
@@ -230,21 +261,32 @@ describe("Wave-13 Stream 13B: Smooth Gliding Segmented Pill Thumb (zero rAF)", (
 		});
 		expect(thumb?.style.transition).toBe("transform 220ms cubic-bezier(0.22, 1, 0.36, 1)");
 
-		await act(async () => {
-			mountedRoot?.render(
-				createElement(Segmented, {
-					value: "bot",
-					ariaLabel: "Lane",
-					options: [
-						{ value: "all", label: "All" },
-						{ value: "workbench", label: "Workbench" },
-						{ value: "bot", label: "Bot" },
-					],
-					onChange: () => {},
-				}),
-			);
-			await Bun.sleep(10);
-		});
+		const origRaf = window.requestAnimationFrame;
+		let rafCalls = 0;
+		window.requestAnimationFrame = cb => {
+			rafCalls += 1;
+			return origRaf(cb);
+		};
+		try {
+			await act(async () => {
+				mountedRoot?.render(
+					createElement(Segmented, {
+						value: "bot",
+						ariaLabel: "Lane",
+						options: [
+							{ value: "all", label: "All" },
+							{ value: "workbench", label: "Workbench" },
+							{ value: "bot", label: "Bot" },
+						],
+						onChange: () => {},
+					}),
+				);
+				await Bun.sleep(10);
+			});
+			expect(rafCalls).toBe(0);
+		} finally {
+			window.requestAnimationFrame = origRaf;
+		}
 		expect(thumb?.style.transform).toBe("translateX(200%)");
 		expect(thumb?.getAttribute("data-seg-index")).toBe("2");
 
