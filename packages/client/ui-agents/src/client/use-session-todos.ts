@@ -2,19 +2,17 @@ import type { RpcClient } from "@musepi/client-core";
 import { todoPhasesFromEntries } from "@musepi/client-ui-composer/src/composer/todo-from-transcript";
 import type { TodoPhaseView } from "@musepi/client-ui-composer/src/composer/todo-panel";
 import type { SessionEntry } from "@musepi/pi-wire";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 /**
  * Session todo board: derived from the transcript, mutated through the daemon.
  *
- * The list is never polled — every `todo` tool result and every panel edit
- * (`user_todo_edit`) is a pushed transcript entry, so deriving from the entries
- * keeps the board current as the agent works. Mutations round-trip through
- * `session.todo`; the resulting entry lands on the transcript and the
- * derivation picks it up, so this hook keeps no second copy of the list.
- *
- * It replaces the composer's own `useModes` todo plumbing: the board moved into
- * the agent island, where session status lives.
+ * The list is never polled — every `todo` tool result arrives as a pushed
+ * transcript entry, while `session.todo` edits append a `user_todo_edit`
+ * entry on the daemon (not pushed as a live `entry` frame) and return the
+ * authoritative `{ todo }` phases. Keeping that response as an override keyed
+ * to the current transcript snapshot makes island edits reflect immediately
+ * without hiding newer transcript updates.
  */
 export interface SessionTodoBoard {
 	phases: TodoPhaseView[];
@@ -24,9 +22,31 @@ export interface SessionTodoBoard {
 	hasActive: boolean;
 	/** Current in-progress task text, else the first open task, else a phase name. */
 	current: string;
-	appendText: string;
-	setAppendText(value: string): void;
 	op(op: "append" | "start" | "done" | "drop" | "rm", content?: string, phase?: string): void;
+}
+
+interface TodoOverride {
+	sessionId: string;
+	basePhases: TodoPhaseView[];
+	phases: TodoPhaseView[];
+}
+
+function sameTodoPhases(a: readonly TodoPhaseView[], b: readonly TodoPhaseView[]): boolean {
+	if (a === b) return true;
+	if (a.length !== b.length) return false;
+	for (let i = 0; i < a.length; i++) {
+		const pa = a[i]!;
+		const pb = b[i]!;
+		if (pa.name !== pb.name || pa.done !== pb.done || pa.total !== pb.total || pa.tasks.length !== pb.tasks.length) {
+			return false;
+		}
+		for (let j = 0; j < pa.tasks.length; j++) {
+			const ta = pa.tasks[j]!;
+			const tb = pb.tasks[j]!;
+			if (ta.content !== tb.content || ta.status !== tb.status) return false;
+		}
+	}
+	return true;
 }
 
 export function useSessionTodos(
@@ -34,8 +54,19 @@ export function useSessionTodos(
 	sessionId: string | null,
 	entries: readonly SessionEntry[],
 ): SessionTodoBoard {
-	const phases = useMemo(() => todoPhasesFromEntries(entries), [entries]);
-	const [appendText, setAppendText] = useState("");
+	const derivedPhases = useMemo(() => todoPhasesFromEntries(entries), [entries]);
+	const [override, setOverride] = useState<TodoOverride | null>(null);
+	const sessionIdRef = useRef(sessionId);
+	sessionIdRef.current = sessionId;
+	const derivedPhasesRef = useRef(derivedPhases);
+	derivedPhasesRef.current = derivedPhases;
+	const mutationSeqRef = useRef(0);
+	const appliedSeqRef = useRef(0);
+
+	const phases =
+		override && override.sessionId === sessionId && sameTodoPhases(override.basePhases, derivedPhases)
+			? override.phases
+			: derivedPhases;
 
 	let total = 0;
 	let done = 0;
@@ -45,10 +76,7 @@ export function useSessionTodos(
 		total += phase.total;
 		done += phase.done;
 		for (const task of phase.tasks) {
-			if (task.status === "in_progress") {
-				hasActive = true;
-				if (current === "") current = task.content;
-			} else if (task.status !== "completed" && task.status !== "abandoned") {
+			if (task.status !== "completed" && task.status !== "abandoned") {
 				hasActive = true;
 				if (current === "") current = task.content;
 			}
@@ -59,10 +87,29 @@ export function useSessionTodos(
 	const op = useCallback(
 		(opName: "append" | "start" | "done" | "drop" | "rm", content?: string, phase?: string): void => {
 			if (!rpc || !sessionId) return;
-			void rpc.request("session.todo", { sessionId, op: opName, content, phase }).catch(() => {});
+			const targetSessionId = sessionId;
+			const basePhases = derivedPhasesRef.current;
+			const seq = ++mutationSeqRef.current;
+			void rpc
+				.request<{ todo?: TodoPhaseView[] }>("session.todo", {
+					sessionId: targetSessionId,
+					op: opName,
+					content,
+					phase,
+				})
+				.then(res => {
+					if (sessionIdRef.current !== targetSessionId) return;
+					if (!sameTodoPhases(derivedPhasesRef.current, basePhases)) return;
+					if (seq < appliedSeqRef.current) return;
+					if (Array.isArray(res?.todo)) {
+						appliedSeqRef.current = seq;
+						setOverride({ sessionId: targetSessionId, basePhases, phases: res.todo });
+					}
+				})
+				.catch(() => {});
 		},
 		[rpc, sessionId],
 	);
 
-	return { phases, total, done, hasActive, current, appendText, setAppendText, op };
+	return { phases, total, done, hasActive, current, op };
 }

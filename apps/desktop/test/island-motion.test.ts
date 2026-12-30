@@ -69,7 +69,13 @@ const FIXTURE = `
 								<span class="gui-island-pod-label">任务</span>
 							</button>
 							<div class="gui-island-pod-panel" role="region" aria-label="任务">
-								<div class="gui-island-todo">todo body</div>
+								<div class="gui-island-todo">
+									<div class="gui-todo-panel">
+										<div class="gui-todo-append">
+											<input class="gui-todo-append-input" placeholder="添加任务..." />
+										</div>
+									</div>
+								</div>
 							</div>
 						</div>
 					</div>
@@ -190,5 +196,64 @@ describe("island and DM capsule motion (real cascade)", () => {
 		expect(deck["transition-duration"]).toBe("0s");
 		const row = await styleOf(".gui-dm-close-row", ["animation-name"]);
 		expect(row["animation-name"]).toBe("none");
+	});
+
+	test("island pod panel intercepts pointer/wheel events with a single scroll container", async () => {
+		const head = await styleOf(".gui-chat-head", ["pointer-events"]);
+		expect(head["pointer-events"]).toBe("none");
+		const body = await styleOf(".gui-agent-island-body", ["pointer-events"]);
+		expect(body["pointer-events"]).toBe("auto");
+		const panel = await styleOf(".gui-island-pod-panel", ["pointer-events", "overflow-y", "overscroll-behavior-y"]);
+		expect(panel["pointer-events"]).toBe("auto");
+		expect(panel["overflow-y"]).toBe("auto");
+		expect(panel["overscroll-behavior-y"]).toBe("contain");
+		const todo = await styleOf(".gui-island-todo .gui-todo-panel", ["pointer-events", "overflow-y", "max-height"]);
+		expect(todo["pointer-events"]).toBe("auto");
+		expect(todo["overflow-y"]).toBe("visible");
+		expect(todo["max-height"]).toBe("none");
+		const input = await styleOf(".gui-todo-append-input", ["pointer-events"]);
+		expect(input["pointer-events"]).toBe("auto");
+	});
+
+	test("right panel margin-left sync resizes the chat column live while pinning the panel box", async () => {
+		const metrics = await page.evaluate(async () => {
+			const shell = document.createElement("div");
+			shell.className = "gui-shell";
+			shell.style.cssText = "display:flex;width:1200px;height:700px;position:fixed;left:0;top:0;z-index:9999;";
+			shell.innerHTML =
+				'<div class="gui-main" style="display:flex;flex:1;min-width:0;">' +
+				'<div class="gui-workbench-frame" style="display:flex;flex:1;min-width:0;">' +
+				'<div class="gui-workbench-panes" style="display:flex;flex:1;min-width:0;">' +
+				'<div class="gui-chat-surface" style="display:flex;flex:1;min-width:0;">' +
+				'<div class="gui-chat-column" id="chat-live" style="flex:1;min-width:0;"></div>' +
+				'<aside class="gui-pane-right gui-pane-right--inner" id="panel-live" style="width:288px;"></aside>' +
+				'<nav class="gui-right-rail" style="width:44px;flex:none;"></nav>' +
+				"</div></div></div></div>";
+			document.body.appendChild(shell);
+			const chat = shell.querySelector<HTMLElement>("#chat-live")!;
+			const panel = shell.querySelector<HTMLElement>("#panel-live")!;
+			const openWidth = chat.getBoundingClientRect().width;
+			const openPanelLeft = panel.getBoundingClientRect().left;
+			const anim = panel.animate([{ marginLeft: "0px" }, { marginLeft: "-288px" }], {
+				duration: 400,
+				easing: "linear",
+				fill: "both",
+			});
+			anim.pause();
+			anim.currentTime = 200;
+			await new Promise(r => requestAnimationFrame(r));
+			const midWidth = chat.getBoundingClientRect().width;
+			const midPanelLeft = panel.getBoundingClientRect().left;
+			anim.currentTime = 400;
+			await new Promise(r => requestAnimationFrame(r));
+			const closedWidth = chat.getBoundingClientRect().width;
+			anim.cancel();
+			shell.remove();
+			return { openWidth, midWidth, closedWidth, openPanelLeft, midPanelLeft };
+		});
+		expect(metrics.midWidth).toBeGreaterThan(metrics.openWidth);
+		expect(metrics.closedWidth).toBeGreaterThan(metrics.midWidth);
+		expect(metrics.closedWidth - metrics.openWidth).toBe(288);
+		expect(metrics.midPanelLeft).toBe(metrics.openPanelLeft);
 	});
 });

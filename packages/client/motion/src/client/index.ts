@@ -47,11 +47,18 @@ export {
 	springPhysics,
 	springProgress,
 } from "./spring-motion";
-export type { ClipMorphOptions, InterruptibleClipOptions, MorphOptions, SurfaceClipRect } from "./view-transition";
+export type {
+	ClipMorphOptions,
+	InterruptibleClipOptions,
+	MorphOptions,
+	SharedElementFlightOptions,
+	SurfaceClipRect,
+} from "./view-transition";
 export {
 	animateSurfaceClip,
 	cancelSurfaceClip,
 	clipPathForAnchor,
+	flySharedElementGhost,
 	morphSurfaceBack,
 	morphSurfaceClip,
 	morphSurfaceFrom,

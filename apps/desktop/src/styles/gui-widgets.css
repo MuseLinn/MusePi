@@ -5514,6 +5514,13 @@
 	margin-top: 12px;
 }
 
+.gui-notification-detail-ask > .gui-ask-card--question {
+	width: 100%;
+	max-width: none;
+	margin-left: 0;
+	margin-right: 0;
+}
+
 .gui-notification-detail-details {
 	margin-top: 12px;
 }

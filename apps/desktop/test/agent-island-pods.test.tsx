@@ -267,7 +267,7 @@ describe("island pods", () => {
 
 describe("island pod builders", () => {
 	it("todoIslandPod stays null while the board is empty or fully closed", () => {
-		const base = { phases: [], total: 0, done: 0, appendText: "", onAppendChange: () => {}, onOp: () => {} };
+		const base = { phases: [], total: 0, done: 0, onOp: () => {} };
 		expect(todoIslandPod({ ...base, hasActive: false, current: "" }) === null).toBe(true);
 		expect(
 			todoIslandPod({

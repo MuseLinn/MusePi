@@ -4461,6 +4461,14 @@ html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has
 	background-color: var(--bg);
 }
 
+/* Primary ChatView sits inside `.gui-split-pane-card`, which already owns the
+ * card frame and outer spacing; drop the standalone 8px vertical card gutter so
+ * its avatar island and floating composer align pixel-for-pixel with peer
+ * SideSessionView split panes. */
+.gui-split-leaf .gui-chat-column {
+	margin: 0;
+}
+
 .gui-split-leaf .gui-drag-strip {
 	display: none;
 }
@@ -11478,7 +11486,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	pointer-events: none;
 	background: none;
 }
-.gui-chat-head :is(button, .gui-surface-mode, .gui-mtree-panel) {
+.gui-chat-head :is(button, .gui-agent-island-body, .gui-surface-mode, .gui-mtree-panel) {
 	pointer-events: auto;
 }
 .gui-chat-head-left {
@@ -11502,11 +11510,11 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 		top: auto;
 		--gui-island-shift: translateX(0);
 		margin-right: auto;
+		flex: 0 1 auto;
 		min-width: 0;
-		max-width: calc(100% - 170px);
+		max-width: 100%;
 	}
 	.gui-agent-island {
-		height: 34px;
 		padding: 0 10px 0 8px;
 	}
 }
@@ -11521,12 +11529,12 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	top: auto;
 	--gui-island-shift: translateX(0);
 	margin-right: auto;
+	flex: 0 1 auto;
 	min-width: 0;
-	max-width: calc(100% - 170px);
+	max-width: 100%;
 }
 
 .gui-split-leaf .gui-agent-island {
-	height: 34px;
 	padding: 0 10px 0 8px;
 }
 /* ── Agent island ──────────────────────────────────────────────────────
@@ -11670,6 +11678,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	gap: 1px;
 	min-width: 0;
 	max-width: 100%;
+	overflow: hidden;
 }
 .gui-agent-island-line,
 .gui-agent-island-meta {
@@ -11678,6 +11687,12 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	gap: 6px;
 	min-width: 0;
 	max-width: 100%;
+	overflow: hidden;
+}
+.gui-agent-island-time {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 .gui-agent-island-meta {
 	gap: 5px;
@@ -11786,7 +11801,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	color: var(--color-text-muted);
 }
 .gui-agent-island-time {
-	flex: none;
+	flex: 0 1 auto;
+	min-width: 0;
 	overflow: hidden;
 	color: var(--color-text-faint);
 	text-overflow: ellipsis;
@@ -12106,10 +12122,12 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 .gui-island-pod-panel-exit {
 	border-top: 0.5px solid var(--border);
 	padding: 8px 11px 10px;
-	/* The overflow contract: one axis scrolls, the counterpart is explicit. */
+	/* The overflow contract: one axis scrolls, the counterpart is explicit,
+	 * and scroll chaining stops here instead of moving the transcript. */
 	max-height: min(46vh, 340px);
 	overflow-y: auto;
 	overflow-x: clip;
+	overscroll-behavior: contain;
 }
 /* Out-of-flow clone of the closing pod panel: keeps the content visible while
  * HeightMorph collapses the row, fading out over the next pod row. */
@@ -12448,9 +12466,13 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	outline: 2px solid var(--color-accent);
 	outline-offset: 1px;
 }
-/* The todo board keeps its own skin; the deck only trims its outer padding so
- * the rows start at the panel edge. */
+/* The todo board keeps its own skin; inside the island pod panel the outer
+ * panel is the single scroll container (no nested double scrollbar). */
 .gui-island-todo .gui-todo-panel {
+	min-width: 0;
+	max-width: none;
+	max-height: none;
+	overflow: visible;
 	padding: 0;
 }
 .gui-motion-off .gui-island-pod-chev {
@@ -13972,11 +13994,43 @@ body.gui-window-resizing .gui-scenes .gui-composer-wrap--floating {
 }
 
 .gui-side-session {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	min-height: 0;
 	height: 100%;
 	background: transparent;
+}
+.gui-side-session--peer .gui-side-session-body {
+	padding: calc(52px + var(--gui-island-deck-h, 0px)) 20px calc(var(--chat-composer-inset, 120px) + 16px);
+}
+.gui-side-session--peer .gui-side-session-approvals {
+	padding: 0 0 8px;
+	max-height: 46vh;
+}
+.gui-side-session--peer .gui-side-session-body[data-top-scroll="true"] {
+	-webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 36px);
+	mask-image: linear-gradient(to bottom, transparent 0, #000 36px);
+}
+.gui-side-session--peer .gui-side-session-body[data-bottom-scroll="true"] {
+	-webkit-mask-image: linear-gradient(to top, transparent 0, #000 20px);
+	mask-image: linear-gradient(to top, transparent 0, #000 20px);
+}
+.gui-side-session--peer .gui-side-session-body[data-top-scroll="true"][data-bottom-scroll="true"] {
+	-webkit-mask-image: linear-gradient(
+		to bottom,
+		transparent 0,
+		#000 36px,
+		#000 calc(100% - 20px),
+		transparent 100%
+	);
+	mask-image: linear-gradient(
+		to bottom,
+		transparent 0,
+		#000 36px,
+		#000 calc(100% - 20px),
+		transparent 100%
+	);
 }
 .gui-side-session-head {
 	display: flex;

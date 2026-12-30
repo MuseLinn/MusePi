@@ -150,8 +150,6 @@ function MockAgentIsland({
 				done: 2,
 				hasActive: true,
 				current: t("general.heroSampleTodo3"),
-				appendText: "",
-				onAppendChange: previewNoop,
 				onOp: previewNoop,
 			});
 			return pod ? [pod] : [];

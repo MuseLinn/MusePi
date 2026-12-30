@@ -575,8 +575,6 @@ const scenarios = {
 						done: 0,
 						hasActive: true,
 						current: "write the pod",
-						appendText: "",
-						onAppendChange: () => {},
 						onOp: () => {},
 					}),
 					podsMod.jobsIslandPod({

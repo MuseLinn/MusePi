@@ -1,7 +1,7 @@
 import { playConfetti, playDisintegrate } from "@musepi/client-core";
 import { t } from "@musepi/client-core/src/i18n/index.js";
 import { Icon, SlidingNumber, useFlipList } from "@musepi/client-ui-primitives";
-import { type ReactNode, useMemo, useRef } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 
 /** Per-status glyphs for the todo panel rows (TUI todo board parity). */
 const TODO_STATUS_ICONS: Record<string, string> = {
@@ -26,20 +26,27 @@ export interface TodoPhaseView {
 export function TodoPanel({
 	phases,
 	onOp,
-	appendText,
-	onAppendChange,
 }: {
 	phases: TodoPhaseView[];
 	onOp(op: "append" | "start" | "done" | "drop" | "rm", content?: string, phase?: string): void;
-	appendText: string;
-	onAppendChange(value: string): void;
 }): ReactNode {
 	const listRef = useRef<HTMLDivElement | null>(null);
+	const [draftsByPhase, setDraftsByPhase] = useState<Record<string, string>>({});
 	const taskKeys = useMemo(
 		() => phases.flatMap(phase => phase.tasks.map((task, i) => `${phase.name}:${task.content}:${i}`)),
 		[phases],
 	);
 	useFlipList(listRef, taskKeys);
+
+	const setPhaseDraft = (phaseName: string, value: string): void => {
+		setDraftsByPhase(prev => ({ ...prev, [phaseName]: value }));
+	};
+	const submitPhaseDraft = (phaseName: string): void => {
+		const text = (draftsByPhase[phaseName] ?? "").trim();
+		if (!text) return;
+		onOp("append", text, phaseName);
+		setPhaseDraft(phaseName, "");
+	};
 
 	return (
 		<div ref={listRef} className="gui-todo-panel" role="region" aria-label={t("transcript.todoList")}>
@@ -131,15 +138,12 @@ export function TodoPanel({
 					<div className="gui-todo-append">
 						<input
 							className="gui-todo-append-input"
-							value={appendText}
-							onChange={e => onAppendChange(e.target.value)}
+							value={draftsByPhase[phase.name] ?? ""}
+							onChange={e => setPhaseDraft(phase.name, e.target.value)}
 							onKeyDown={e => {
-								if (e.key === "Enter") {
+								if (e.key === "Enter" && !e.nativeEvent.isComposing) {
 									e.preventDefault();
-									if (appendText.trim()) {
-										onOp("append", appendText.trim(), phase.name);
-										onAppendChange("");
-									}
+									submitPhaseDraft(phase.name);
 								}
 							}}
 							placeholder={t("composer.addTask")}
@@ -150,13 +154,8 @@ export function TodoPanel({
 							className="gui-todo-act gui-todo-act--add"
 							title={t("peer.addTask")}
 							aria-label={t("peer.addTask")}
-							disabled={!appendText.trim()}
-							onClick={() => {
-								if (appendText.trim()) {
-									onOp("append", appendText.trim(), phase.name);
-									onAppendChange("");
-								}
-							}}
+							disabled={!(draftsByPhase[phase.name] ?? "").trim()}
+							onClick={() => submitPhaseDraft(phase.name)}
 						>
 							<Icon name="add" className="h-3 w-3" />
 						</button>

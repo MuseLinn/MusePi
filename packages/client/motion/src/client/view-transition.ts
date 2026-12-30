@@ -122,7 +122,7 @@ export interface MorphOptions {
 function transitionClasses(options: MorphOptions | undefined, surfaceOnlyDefault: boolean): string[] {
 	const classes: string[] = [];
 	if (options?.surfaceOnly ?? surfaceOnlyDefault) classes.push("gui-vt-surface-only");
-	if (options?.extraClass) classes.push(options.extraClass);
+	if (options?.extraClass) classes.push(...options.extraClass.split(/\s+/).filter(Boolean));
 	return classes;
 }
 
@@ -827,6 +827,162 @@ export function animateSurfaceClip(
 		})
 		.catch(() => {
 			// Cancelled by a mid-flight interruption; the replacement animation owns cleanup.
+		});
+
+	return { finished };
+}
+
+export interface SharedElementFlightOptions {
+	/** Key grouping flights that can interrupt and reverse each other. */
+	key?: string;
+	/** Explicit starting rect measured before a state flush changed layout. */
+	fromRect?: SurfaceClipRect & { width: number; height: number };
+	/** Explicit ending rect (e.g. predicted resting box after a live flex resize). */
+	toRect?: SurfaceClipRect & { width: number; height: number };
+	/** Element cloned as the flying ghost; defaults to `from`. */
+	source?: Element | null;
+	/** Called once the flight finishes or is cancelled. */
+	onFinished?: () => void;
+}
+
+interface HiddenFlightTarget {
+	element: HTMLElement;
+	prevOpacity: string;
+	prevAnimation: string;
+}
+
+interface ActiveSharedElementFlight {
+	id: number;
+	ghost: HTMLElement;
+	animation: Animation;
+	hidden: HiddenFlightTarget[];
+}
+
+const activeSharedElementFlights = new Map<string, ActiveSharedElementFlight>();
+let sharedElementFlightSequence = 0;
+
+function restoreHiddenFlightTargets(targets: readonly HiddenFlightTarget[]): void {
+	for (const target of targets) {
+		target.element.style.opacity = target.prevOpacity;
+		target.element.style.animation = target.prevAnimation;
+	}
+}
+
+function stripGhostAttributes(el: HTMLElement): void {
+	el.removeAttribute("id");
+	el.style.viewTransitionName = "none";
+	el.style.animation = "none";
+	for (const child of el.querySelectorAll<HTMLElement>("*")) {
+		if (child.hasAttribute("id")) child.removeAttribute("id");
+		child.style.viewTransitionName = "none";
+		if (child.classList.contains("gui-bot-settings-face--pop")) {
+			child.style.animation = "none";
+		}
+	}
+}
+
+/**
+ * Fly a fixed-position WAAPI clone between two elements without starting a
+ * `document.startViewTransition`. Used where the surrounding layout MUST resize
+ * live every frame (e.g. opening/closing the right panel from the avatar
+ * island alongside `animateSurfaceClip`'s synchronized `margin-left` animation),
+ * since a View Transition freezes `::view-transition-new(root)` at the final width.
+ */
+export function flySharedElementGhost(
+	from: Element | null,
+	to: Element | null,
+	options?: SharedElementFlightOptions,
+): { finished: Promise<void> } | undefined {
+	const key = options?.key ?? "default";
+	const prev = activeSharedElementFlights.get(key);
+	let interruptedRect: (SurfaceClipRect & { width: number; height: number }) | undefined;
+	if (prev) {
+		const live = prev.ghost.getBoundingClientRect();
+		if (live.width > 0 && live.height > 0) interruptedRect = live;
+		activeSharedElementFlights.delete(key);
+		prev.animation.cancel();
+		prev.ghost.remove();
+		restoreHiddenFlightTargets(prev.hidden);
+	}
+
+	const fromEl = from as HTMLElement | null;
+	const toEl = to as HTMLElement | null;
+	const sourceEl = (options?.source as HTMLElement | null | undefined) ?? fromEl;
+	if (motionDisabled() || !sourceEl || !toEl || typeof document === "undefined") {
+		options?.onFinished?.();
+		return undefined;
+	}
+
+	const fromRect = interruptedRect ?? options?.fromRect ?? fromEl?.getBoundingClientRect();
+	const toRect = options?.toRect ?? toEl.getBoundingClientRect();
+	if (!fromRect || fromRect.width === 0 || fromRect.height === 0 || toRect.width === 0 || toRect.height === 0) {
+		options?.onFinished?.();
+		return undefined;
+	}
+
+	const ghost = sourceEl.cloneNode(true) as HTMLElement;
+	if (typeof ghost.animate !== "function") {
+		options?.onFinished?.();
+		return undefined;
+	}
+
+	stripGhostAttributes(ghost);
+	const sourceCs = getComputedStyle(sourceEl);
+	ghost.setAttribute("aria-hidden", "true");
+	ghost.style.position = "fixed";
+	ghost.style.left = `${fromRect.left.toFixed(2)}px`;
+	ghost.style.top = `${fromRect.top.toFixed(2)}px`;
+	ghost.style.width = `${fromRect.width.toFixed(2)}px`;
+	ghost.style.height = `${fromRect.height.toFixed(2)}px`;
+	ghost.style.margin = "0";
+	ghost.style.pointerEvents = "none";
+	ghost.style.transformOrigin = "top left";
+	ghost.style.zIndex = "900";
+	ghost.style.willChange = "transform";
+	if (sourceCs.borderRadius) ghost.style.borderRadius = sourceCs.borderRadius;
+	document.body.appendChild(ghost);
+
+	const hidden: HiddenFlightTarget[] = [];
+	const endpoints = toEl !== fromEl ? [fromEl, toEl] : [fromEl];
+	for (const el of endpoints) {
+		if (!el) continue;
+		hidden.push({
+			element: el,
+			prevOpacity: el.style.opacity,
+			prevAnimation: el.style.animation,
+		});
+		el.style.opacity = "0";
+		el.style.animation = "none";
+	}
+
+	const motion = oneTakeMotion();
+	const dx = toRect.left - fromRect.left;
+	const dy = toRect.top - fromRect.top;
+	const sx = toRect.width / fromRect.width;
+	const sy = toRect.height / fromRect.height;
+	const animation = ghost.animate(
+		[
+			{ transform: "translate3d(0px, 0px, 0px) scale(1, 1)" },
+			{
+				transform: `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0px) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`,
+			},
+		],
+		{ duration: motion.durationMs, easing: motion.easing, fill: "both" },
+	);
+
+	const id = ++sharedElementFlightSequence;
+	activeSharedElementFlights.set(key, { id, ghost, animation, hidden });
+	const finished = animation.finished
+		.then(() => {
+			if (activeSharedElementFlights.get(key)?.id !== id) return;
+			activeSharedElementFlights.delete(key);
+			animation.cancel();
+			ghost.remove();
+			restoreHiddenFlightTargets(hidden);
+			options?.onFinished?.();
+		})
+		.catch(() => {
+			// Cancelled by a mid-flight interruption; the replacement flight owns cleanup.
 		});
 
 	return { finished };

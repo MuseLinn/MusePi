@@ -1152,6 +1152,23 @@
 	pointer-events: auto;
 }
 
+/* Question dock card matches the composer column width (openchamber
+ * ComposerFloatingPanel / opencode question dock parity) so descriptions
+ * stay crisp instead of wrapping into a narrow 400px box with a scrollbar. */
+.gui-ask-float > .gui-ask-card--question {
+	width: calc(100% - 32px);
+	max-width: 720px;
+	margin-left: 16px;
+	margin-right: 16px;
+	padding: 12px 14px;
+	gap: 10px;
+	border-radius: var(--radius-xl);
+}
+
+.gui-ask-float > .gui-ask-card--question.gui-ask-card--preview {
+	max-width: 780px;
+}
+
 /* Ask card (TUI ask parity): question + option rows or free-text input.
  * Floating card ABOVE the composer (openchamber QuestionCard / proma
  * AskUserBanner parity) — full composer width so long titles wrap instead
@@ -1839,26 +1856,24 @@
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
-	max-height: 300px;
+	max-height: min(46vh, 360px);
+	padding-right: 2px;
 	overflow-y: auto;
 	overflow-x: hidden;
 }
 
 .gui-ask-opt {
 	display: flex;
-	align-items: center;
-	gap: 6px;
+	align-items: flex-start;
+	gap: 9px;
 	position: relative;
-	flex-wrap: wrap;
 	width: 100%;
-	padding: 8px 12px;
+	padding: 9px 12px;
 	border-radius: var(--radius-lg);
 	border: 1px solid var(--border);
-	background: color-mix(in oklab, var(--color-text) 4%, transparent);
+	background: color-mix(in oklab, var(--color-text) 3.5%, transparent);
 	color: var(--color-text);
 	font-size: 13px;
-	/* Buttons default to text-align: center — the label has an explicit
-	 * left alignment but the description inherits and would center. */
 	text-align: left;
 	cursor: pointer;
 	transition: border-color 120ms ease, background 120ms ease;
@@ -1869,54 +1884,37 @@
 	background: color-mix(in oklab, var(--color-text) 6%, transparent);
 }
 
-/* Recommended option: a corner triangle in the top-right with a star
- * badge — never collides with the option label text at narrow widths
- * (the old inline pill reflowed into the label row). */
-/* Recommended option: a corner triangle in the top-right with a star
- * badge — never collides with the option label text at narrow widths
- * (the old inline pill reflowed into the label row). The triangle is a
- * full half-corner (clip-path), and the star sits on an opaque accent
- * disc so it never hangs into the transparent part of the fold. */
+.gui-ask-opt--other {
+	align-items: center;
+	background: transparent;
+	border-style: dashed;
+	border-color: color-mix(in oklab, var(--border) 90%, transparent);
+	color: var(--color-text-muted);
+}
+
+.gui-ask-opt--other:hover,
+.gui-ask-opt--other.gui-ask-opt--selected {
+	border-style: solid;
+	color: var(--color-text);
+}
+
+/* Recommended option: quiet inline accent pill next to the label (no corner
+ * ribbon clipping the rounded border or colliding with narrow widths). */
 .gui-ask-opt--rec {
 	border-color: color-mix(in oklab, var(--color-accent) 30%, var(--border));
 }
 
-/* Corner badge never covers the label: reserve the top-right corner. */
-.gui-ask-opt--rec .gui-ask-opt-label {
-	padding-right: 20px;
-}
-
-.gui-ask-opt-rec {
-	position: absolute;
-	top: -1px;
-	right: -1px;
-	width: 24px;
-	height: 24px;
-	color: var(--color-surface-raised);
-	pointer-events: none;
-}
-
-.gui-ask-opt-rec::before {
-	content: "";
-	position: absolute;
-	inset: 0;
-	/* Half-corner triangle: the accent-tinted top-right fold. */
-	background: color-mix(in oklab, var(--color-accent) 62%, transparent);
-	clip-path: polygon(100% 0, 0 0, 100% 100%);
-	border-top-right-radius: 10px;
-	pointer-events: none;
-}
-
-.gui-ask-opt-rec svg {
-	position: absolute;
-	top: 3px;
-	right: 3px;
-	width: 10px;
-	height: 10px;
-	padding: 1px;
-	border-radius: 50%;
-	background: var(--color-accent);
-	color: var(--color-surface-raised);
+.gui-ask-opt-rec-pill {
+	display: inline-flex;
+	align-items: center;
+	flex-shrink: 0;
+	padding: 1px 6px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	color: color-mix(in oklab, var(--color-accent) 82%, var(--color-text));
+	font-size: 10.5px;
+	font-weight: 600;
+	line-height: 15px;
 }
 
 /* Multi-question dialog: tab bar, selected option rows, summary review. */
@@ -1973,19 +1971,52 @@
 }
 
 .gui-ask-kbd-hint {
-	display: flex;
+	display: inline-flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: 5px;
+	gap: 4px 8px;
 	font-size: 10.5px;
 	color: var(--color-text-faint);
-	margin-top: -2px;
 }
 
-.gui-ask-kbd-hint span {
+.gui-ask-kbd-pair {
 	display: inline-flex;
 	align-items: center;
-	padding: 0 4px;
-	height: 16px;
+	gap: 4px;
+}
+
+.gui-ask-footer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 8px 12px;
+	margin-top: 8px;
+	padding-top: 8px;
+	border-top: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
+}
+
+.gui-ask-footer-meta {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px 10px;
+	min-width: 0;
+}
+
+.gui-ask-footer-actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-left: auto;
+	flex-shrink: 0;
+}
+
+.gui-ask-kbd-hint kbd {
+	display: inline-flex;
+	align-items: center;
+	padding: 0 5px;
+	height: 17px;
 	border-radius: var(--radius-sm);
 	border: 1px solid var(--border);
 	background: color-mix(in oklab, var(--color-text) 5%, transparent);
@@ -2063,9 +2094,9 @@
 }
 
 .gui-ask-opt-main {
+	position: relative;
 	display: flex;
 	align-items: flex-start;
-	gap: 4px;
 }
 
 .gui-ask-opt-main .gui-ask-opt {
@@ -2073,25 +2104,37 @@
 	min-width: 0;
 }
 
+/* Reserve trailing space for the note icon only when it is visible (hover,
+ * keyboard focus, filled note, or open editor) so resting option cards stay
+ * flush with the footer's right edge instead of leaving a dead gutter. */
+.gui-ask-opt-wrap:hover .gui-ask-opt,
+.gui-ask-opt-main:has(.gui-ask-row-note-btn:focus-visible, .gui-ask-row-note-btn--filled, .gui-ask-row-note-btn--open)
+	.gui-ask-opt {
+	padding-right: 36px;
+}
+
 .gui-ask-row-note-btn {
-	flex: none;
+	position: absolute;
+	top: 8px;
+	right: 8px;
 	display: grid;
 	place-items: center;
 	width: 24px;
 	height: 24px;
-	margin-top: 5px;
 	border-radius: var(--radius-md);
 	border: 1px solid transparent;
 	background: transparent;
 	color: var(--color-text-faint);
 	cursor: pointer;
 	opacity: 0;
+	pointer-events: none;
 	transition: opacity 120ms ease, color 120ms ease, background 120ms ease, border-color 120ms ease;
 }
 
 .gui-ask-opt-wrap:hover .gui-ask-row-note-btn,
 .gui-ask-row-note-btn:focus-visible {
 	opacity: 1;
+	pointer-events: auto;
 }
 
 .gui-ask-row-note-btn:hover {
@@ -2101,11 +2144,13 @@
 
 .gui-ask-row-note-btn--filled {
 	opacity: 1;
+	pointer-events: auto;
 	color: var(--color-accent);
 }
 
 .gui-ask-row-note-btn--open {
 	opacity: 1;
+	pointer-events: auto;
 	border-color: color-mix(in oklab, var(--color-accent) 40%, var(--border));
 	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
 	color: var(--color-text);
@@ -2173,15 +2218,58 @@
 	flex-shrink: 0;
 	width: 16px;
 	height: 16px;
+	margin-top: 2px;
 	color: var(--color-accent);
+}
+
+.gui-ask-opt--other .gui-ask-opt-check {
+	margin-top: 0;
+	color: var(--color-text-muted);
+}
+
+.gui-ask-opt--other.gui-ask-opt--selected .gui-ask-opt-check {
+	color: var(--color-accent);
+}
+
+.gui-ask-opt-ring {
+	display: block;
+	width: 13px;
+	height: 13px;
+	border-radius: var(--radius-full);
+	border: 1.5px solid color-mix(in oklab, var(--color-text) 28%, transparent);
+	transition: border-color 120ms ease;
+}
+
+.gui-ask-opt-box {
+	display: block;
+	width: 13px;
+	height: 13px;
+	border-radius: var(--radius-xs, var(--radius-sm));
+	border: 1.5px solid color-mix(in oklab, var(--color-text) 28%, transparent);
+	transition: border-color 120ms ease;
+}
+
+.gui-ask-opt:hover .gui-ask-opt-ring,
+.gui-ask-opt:hover .gui-ask-opt-box {
+	border-color: color-mix(in oklab, var(--color-accent) 55%, transparent);
+}
+
+.gui-ask-opt-content {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+	flex: 1;
 }
 
 .gui-ask-opt-label {
 	display: flex;
 	align-items: center;
+	flex-wrap: wrap;
 	gap: 6px;
 	min-width: 0;
-	flex: 1;
+	font-weight: 500;
+	line-height: 1.38;
 }
 
 /* Full option label rendering — never ellipsize: a truncated option name
@@ -2194,13 +2282,10 @@
 
 .gui-ask-opt-desc {
 	display: block;
-	flex-basis: 100%;
-	font-size: 11.5px;
-	line-height: 1.4;
-	color: var(--color-text-faint);
-	margin-top: 2px;
-	/* Justified multi-line description (user: 两端对齐比居中好). */
-	text-align: justify;
+	font-size: 12px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
+	text-align: left;
 }
 
 .gui-ask-summary {

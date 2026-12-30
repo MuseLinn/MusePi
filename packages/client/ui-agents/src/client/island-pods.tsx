@@ -42,8 +42,6 @@ export function todoIslandPod({
 	done,
 	hasActive,
 	current,
-	appendText,
-	onAppendChange,
 	onOp,
 }: {
 	phases: TodoPhaseView[];
@@ -51,8 +49,6 @@ export function todoIslandPod({
 	done: number;
 	hasActive: boolean;
 	current: string;
-	appendText: string;
-	onAppendChange(value: string): void;
 	onOp(op: "append" | "start" | "done" | "drop" | "rm", content?: string, phase?: string): void;
 }): IslandPodModel | null {
 	if (total === 0 || !hasActive) return null;
@@ -64,7 +60,7 @@ export function todoIslandPod({
 		panelLabel: t("transcript.todoList"),
 		panel: (
 			<div className="gui-island-todo">
-				<TodoPanel phases={phases} onOp={onOp} appendText={appendText} onAppendChange={onAppendChange} />
+				<TodoPanel phases={phases} onOp={onOp} />
 			</div>
 		),
 	};
@@ -670,13 +666,24 @@ export function worksIslandPod({
  *  person answers it; the row brings it into view. A bot's background ask
  *  reaches the person the same way — the turn is not parked, but the
  *  question is never silent. */
-export function asksIslandPod({ count, onJump }: { count: number; onJump(): void }): IslandPodModel | null {
+export function asksIslandPod({
+	count,
+	preview,
+	onJump,
+}: {
+	count: number;
+	/** First waiting question text so the jump row adds information instead of
+	 *  repeating the island pill's "等你回答" status line right above it. */
+	preview?: string;
+	onJump(): void;
+}): IslandPodModel | null {
 	if (count <= 0) return null;
+	const label = preview?.trim() || t("agents.asksWaiting");
 	return {
 		id: "asks",
 		dotTone: "warn",
 		icon: <MessageCircle size={14} />,
-		label: t("agents.asksWaiting"),
+		label,
 		count: count > 1 ? String(count) : undefined,
 		tone: "warn",
 		panelLabel: t("agents.asksWaiting"),
