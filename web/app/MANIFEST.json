@@ -1,18 +1,22 @@
 {
-	"builtAt": "2026-12-13T20:48:44.610Z",
-	"distHash": "sha256:4e7d1e1831117b76f3c3136b92f9b6b6a1bc752157a80a52396597034845cd06",
+	"builtAt": "2026-12-30T14:13:41.100Z",
+	"distHash": "sha256:b09e3fc7a7badcb9c5f20d3afcb40737244910adee4a19cdd237afc545193f97",
 	"distFiles": [
-		"0z0f7wmj.js",
-		"6n0wv5np.js",
-		"cqmt69ry.js",
+		"687vwgha.js",
+		"84nke5yd.js",
+		"87evjw16.js",
+		"8cqjm2ms.js",
+		"af7pdazz.js",
+		"aqfhxfv5.js",
+		"c31c5vvb.js",
 		"cz4zx2cm.js",
-		"dvh0rsmr.js",
-		"fmyy74f1.css",
+		"d5eqw7em.css",
+		"fonts/3100e775e861.woff2",
+		"fonts/c1df4596be50.woff2",
 		"index.html",
 		"pets/musepi.webp",
-		"sa3t7zb6.js",
-		"txbkdgkq.js"
+		"pynq6mvk.js"
 	],
-	"fileCount": 20,
-	"totalBytes": 26666058
+	"fileCount": 24,
+	"totalBytes": 14369668
 }

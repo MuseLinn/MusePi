@@ -920,11 +920,15 @@
   position: relative;
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
   padding: 3px;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--bg-1);
 }
+.mp-os-tabs::-webkit-scrollbar { display: none; }
 .mp-os-thumb {
   position: absolute;
   top: 3px;
@@ -1140,8 +1144,15 @@
   }
   .mp-pet-orbit { position: static; width: 44px; height: 44px; }
   .mp-pet-orbit svg { width: 38px; height: 38px; }
-  .mp-os-tabs { flex-wrap: wrap; justify-content: center; border-radius: 16px; }
-  .mp-os-tab { padding: 5px 11px; font-size: 12.5px; }
+  .mp-os-tabs {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    max-width: 100%;
+    scroll-snap-type: inline proximity;
+    border-radius: 999px;
+  }
+  .mp-os-tab { padding: 5px 8px; font-size: 11.5px; flex: none; scroll-snap-align: start; }
   .mp-os-thumb { display: none; }
   .mp-os-tab.is-active { background: rgba(255,255,255,0.1); }
 }

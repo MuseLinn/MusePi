@@ -33,6 +33,7 @@ function loadComponents() {
 				]);
 				return {
 					slot: item.slot,
+					...(item.key ? { key: item.key } : {}),
 					extensionId: item.extensionId,
 					label: item.label,
 					...(item.order !== undefined ? { order: item.order } : {}),
