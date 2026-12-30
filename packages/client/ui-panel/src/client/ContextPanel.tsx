@@ -1483,7 +1483,7 @@ export function ContextPanel({
 	// opened from the right rail.
 	const asSheet = layout !== "wide" && bot !== undefined;
 	const sheetOpen = asSheet && open;
-	const canPortalHead = open && !asSheet && !maximized && !panelTabs.split;
+	const canPortalHead = open && !asSheet && !panelTabs.split;
 	const [headSlotEl, setHeadSlotEl] = useState<HTMLElement | null>(() =>
 		canPortalHead && typeof document !== "undefined" ? document.getElementById("gui-right-panel-head-slot") : null,
 	);

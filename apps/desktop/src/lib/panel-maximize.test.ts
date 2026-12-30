@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
+	collapseMaximizedPanel,
 	exitPanelMaximized,
 	getPanelMaximized,
 	installPanelMaximizeController,
@@ -150,6 +151,93 @@ describe("portaled topbar maximize button", () => {
 			globalThis.Element = prevElement;
 			globalThis.HTMLElement = prevHTMLElement;
 			globalThis.MouseEvent = prevMouseEvent;
+		}
+	});
+});
+
+describe("single-session maximized header pin & collapse rect pin", () => {
+	it("starts body below topbar when #gui-right-panel-head-slot keeps .gui-pane-head and pins rect on collapse", () => {
+		const win = new Window();
+		const prevWindow = globalThis.window;
+		const prevDocument = globalThis.document;
+		const prevElement = globalThis.Element;
+		const prevHTMLElement = globalThis.HTMLElement;
+		globalThis.window = win as unknown as typeof window;
+		globalThis.document = win.document as unknown as Document;
+		globalThis.Element = win.Element as unknown as typeof Element;
+		globalThis.HTMLElement = win.HTMLElement as unknown as typeof HTMLElement;
+		try {
+			const frame = win.document.createElement("div");
+			frame.className = "gui-workbench-frame";
+			const topbar = win.document.createElement("div");
+			topbar.className = "gui-workbench-topbar";
+			topbar.getBoundingClientRect = (() => ({
+				left: 0,
+				top: 0,
+				right: 1280,
+				bottom: 42,
+				width: 1280,
+				height: 42,
+			})) as never;
+			const slot = win.document.createElement("div");
+			slot.id = "gui-right-panel-head-slot";
+			const head = win.document.createElement("div");
+			head.className = "gui-pane-head";
+			slot.appendChild(head);
+			topbar.appendChild(slot);
+
+			const surface = win.document.createElement("div");
+			surface.className = "gui-chat-surface";
+			const card = win.document.createElement("div");
+			card.className = "gui-chat-column";
+			card.getBoundingClientRect = (() => ({
+				left: 260,
+				top: 42,
+				right: 900,
+				bottom: 720,
+				width: 640,
+				height: 678,
+			})) as never;
+			const rail = win.document.createElement("div");
+			rail.className = "gui-right-rail";
+			rail.getBoundingClientRect = (() => ({
+				left: 1236,
+				top: 42,
+				right: 1280,
+				bottom: 720,
+				width: 44,
+				height: 678,
+			})) as never;
+			const panel = win.document.createElement("aside");
+			panel.className = "gui-pane-right--inner gui-pane-right--maximized";
+			surface.append(card, panel, rail);
+			frame.append(topbar, surface);
+			win.document.body.appendChild(frame);
+
+			measurePanelMaximizedGeometry(panel as unknown as HTMLElement);
+			expect(panel.style.getPropertyValue("--pane-max-left")).toBe("260px");
+			expect(panel.style.getPropertyValue("--pane-max-top")).toBe("42px");
+			expect(panel.style.getPropertyValue("--pane-max-width")).toBe("976px");
+			expect(panel.style.getPropertyValue("--pane-max-height")).toBe("678px");
+
+			// Simulate React flipping open=false (dropping maximized class & CSS vars)
+			panel.classList.remove("gui-pane-right--maximized");
+			panel.style.removeProperty("--pane-max-left");
+			panel.style.removeProperty("--pane-max-top");
+			collapseMaximizedPanel(panel as unknown as HTMLElement);
+			expect(panel.classList.contains("gui-pane-right--collapsing-max")).toBe(true);
+			expect(panel.style.left).toBe("260px");
+			expect(panel.style.top).toBe("42px");
+			expect(panel.style.width).toBe("976px");
+			expect(panel.style.height).toBe("678px");
+			expect(panel.style.transform).toBe("translateX(48px)");
+			exitPanelMaximized(panel as unknown as HTMLElement, { sync: false, restoreWidth: false });
+			expect(panel.classList.contains("gui-pane-right--collapsing-max")).toBe(false);
+		} finally {
+			globalThis.window = prevWindow;
+			globalThis.document = prevDocument;
+			globalThis.Element = prevElement;
+			globalThis.HTMLElement = prevHTMLElement;
 		}
 	});
 });

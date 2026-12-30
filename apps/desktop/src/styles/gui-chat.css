@@ -2691,6 +2691,45 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	padding-right: 0;
 }
 
+/* Single-session right-panel maximize: keep + / Split / Restore pinned in
+ * #gui-right-panel-head-slot at their exact topbar coordinates, expanding the
+ * strip left over the session breadcrumb while global controls float above. */
+:root[data-right-panel-maximized="true"] .gui-workbench-topbar:not(.gui-workbench-topbar--split) > .gui-header .gui-header-breadcrumb,
+:root[data-right-panel-maximized="true"] .gui-workbench-topbar:not(.gui-workbench-topbar--split) > .gui-header .gui-header-session-controls {
+	opacity: 0;
+	pointer-events: none;
+}
+
+:root[data-right-panel-maximized="true"] .gui-workbench-topbar:not(.gui-workbench-topbar--split) > #gui-right-panel-head-slot {
+	position: fixed;
+	top: 0;
+	left: var(--gui-panel-max-left, 0px);
+	right: var(--gui-global-controls-width, 0px);
+	width: auto;
+	height: var(--gui-header-h);
+	z-index: 855;
+	background-color: var(--color-surface);
+	border-left: 1px solid var(--border);
+	border-bottom: 1px solid var(--border);
+	border-top-left-radius: var(--radius-2xl);
+	box-sizing: border-box;
+}
+
+:root[data-right-panel-maximized="true"] .gui-workbench-topbar:not(.gui-workbench-topbar--split) > #gui-right-panel-head-slot > .gui-pane-head {
+	margin-right: 0;
+}
+
+:root[data-right-panel-maximized="true"] .gui-header-global-controls,
+:root[data-right-panel-maximized="true"] .gui-header-menu {
+	z-index: 870;
+}
+
+:root[data-right-panel-maximized="true"] .gui-workbench-frame[data-split-active="false"] .gui-pane-right--maximized {
+	border-top: 0;
+	border-top-left-radius: 0;
+	border-top-right-radius: 0;
+}
+
 .gui-header--split .gui-header-menu,
 .gui-header--split .gui-header-global-controls {
 	pointer-events: auto;
@@ -4608,6 +4647,7 @@ html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has
 	border: 0;
 	box-shadow: none;
 	overflow: visible;
+	pointer-events: auto;
 }
 :root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) > .gui-agent-dock {
 	top: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
@@ -4619,11 +4659,11 @@ html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has
 	border-bottom: 0;
 	box-sizing: border-box;
 	position: relative;
-	z-index: 2;
+	z-index: 21;
 	overflow: hidden;
 }
 :root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-inner > .gui-pane-head {
-	margin-right: calc(max(0px, calc(var(--gui-global-controls-width, 0px) - var(--gui-card-gutter, 8px))) - 44px);
+	margin-right: max(0px, calc(var(--gui-global-controls-width, 0px) - 44px));
 	padding-right: 6px;
 }
 :root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-columns {
@@ -9222,6 +9262,22 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	overflow: hidden !important;
 	contain: layout style paint;
 	will-change: left, top, width, height;
+}
+
+/* Keep a collapsing maximized panel pinned at its last overlay rect while
+ * sliding right and fading out (avoids snapping to top-left on open=false). */
+.gui-pane-right--collapsing-max {
+	position: fixed !important;
+	margin: 0 !important;
+	z-index: 850 !important;
+	display: flex !important;
+	visibility: visible !important;
+	overflow: hidden !important;
+	pointer-events: none !important;
+	border-radius: var(--radius-2xl);
+	border: 1px solid var(--border);
+	background-color: var(--color-surface) !important;
+	box-shadow: 0 16px 44px oklch(0 0 0 / 42%);
 }
 
 /* ── Maximized right-panel floating status capsule & expandable drawer ───
