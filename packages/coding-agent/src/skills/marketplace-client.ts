@@ -393,6 +393,7 @@ export async function querySkillMarket(q: MarketQuery = {}): Promise<SkillMarket
 			searchSkillsSh(q.keyword, q.pageSize ?? 24)
 				.then(r => {
 					entries.push(...r);
+					total += r.length;
 					liveSources.push("skills.sh");
 				})
 				.catch((e: unknown) => {

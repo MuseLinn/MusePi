@@ -727,22 +727,36 @@ export class MarketplaceService implements DaemonService {
 		return { ok: true };
 	}
 
-	/** RPC skills.install：从 git URL 安装技能到 user 级 skills 目录。 */
+	/** RPC skills.install：从 git URL 或本地目录安装技能到 user 级 skills 目录。 */
 	async installSkill(params: unknown) {
-		// Capability-center install flow (issue follow-up: skills were
-		// list/read/delete only — the user had no way to add one from the
-		// GUI). Installs into the user-level skills dir; local-path sources
-		// stay disabled (parseGitUrl is the fetch-and-write gate).
-		const p = (params ?? {}) as { url?: string; subdir?: string; name?: string; overwrite?: boolean };
-		if (!p.url) throw new Error("url is required (https git URL or owner/repo)");
-		const { installSkillFromGit } = await import("../../skills/install");
-		const result = await installSkillFromGit({
-			url: p.url,
-			subdir: p.subdir,
-			name: p.name,
-			overwrite: p.overwrite,
-			destRoot: path.join(getAgentDir(), "skills"),
-		});
+		const p = (params ?? {}) as {
+			url?: string;
+			localPath?: string;
+			subdir?: string;
+			name?: string;
+			overwrite?: boolean;
+		};
+		const destRoot = path.join(getAgentDir(), "skills");
+		let result: { name: string; dir: string };
+		if (p.localPath?.trim()) {
+			const { installSkillFromLocalDir } = await import("../../skills/install");
+			result = await installSkillFromLocalDir({
+				localPath: p.localPath,
+				name: p.name,
+				overwrite: p.overwrite,
+				destRoot,
+			});
+		} else {
+			if (!p.url) throw new Error("url or localPath is required");
+			const { installSkillFromGit } = await import("../../skills/install");
+			result = await installSkillFromGit({
+				url: p.url,
+				subdir: p.subdir,
+				name: p.name,
+				overwrite: p.overwrite,
+				destRoot,
+			});
+		}
 		this.#skillsCache = null;
 		// 同 deleteSkill：清 loadCapability 5s TTL 扫描缓存，新装技能立刻可见。
 		resetCapabilities();
