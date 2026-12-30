@@ -26,7 +26,6 @@ import * as path from "node:path";
 import { parseArgs } from "node:util";
 import { prompt, TempDir } from "@musepi/pi-utils";
 import { $ } from "bun";
-import { diffLines } from "diff";
 import { formatContent } from "./formatter";
 import {
 	commonPrefixLength,
@@ -747,7 +746,7 @@ function createSeededRng(seed: number): () => number {
 }
 
 function countChangedHunks(original: string, mutated: string): number {
-	const changes = diffLines(original, mutated);
+	const changes = Bun.diff.lines(original, mutated);
 	let hunks = 0;
 	let inChangedChunk = false;
 	for (const change of changes) {
@@ -764,7 +763,7 @@ function countChangedHunks(original: string, mutated: string): number {
 }
 
 function countChangedLines(original: string, mutated: string): number {
-	const changes = diffLines(original, mutated);
+	const changes = Bun.diff.lines(original, mutated);
 	let changedLines = 0;
 	for (const change of changes) {
 		if (!change.added && !change.removed) continue;
@@ -852,7 +851,7 @@ function resolveFormattedMutationInfo(
 	mutatedContent: string,
 	fallbackInfo: MutationInfo,
 ): MutationInfo | null {
-	const changes = diffLines(originalContent, mutatedContent);
+	const changes = Bun.diff.lines(originalContent, mutatedContent);
 	const hunks: DiffHunk[] = [];
 	let oldLine = 1;
 	let newLine = 1;

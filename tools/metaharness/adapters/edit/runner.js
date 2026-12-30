@@ -10,7 +10,6 @@ import * as path from "node:path";
 import { formatHashlineHeader, InMemorySnapshotStore, Tokenizer as HashlineTokenizer, } from "@musepi/hashline";
 import { formatSessionDumpText, RpcClient } from "@musepi/pi-coding-agent";
 import { prompt } from "@musepi/pi-utils";
-import { diffLines } from "diff";
 import { formatDirectory } from "@musepi/typescript-edit-benchmark/formatter";
 import { discoverSharedInfra, InProcessClient, } from "@musepi/typescript-edit-benchmark/in-process-client";
 import benchmarkRetryPrompt from "./prompts/benchmark-retry.md" with { type: "text" };
@@ -244,7 +243,7 @@ async function collectOriginalFileContents(cwd, files) {
 function buildMutationPreviewAgainstOriginal(original, current) {
     if (original === current)
         return null;
-    const changes = diffLines(original, current);
+    const changes = Bun.diff.lines(original, current);
     const preview = [];
     let origLineNum = 1;
     let newLineNum = 1;
@@ -419,7 +418,7 @@ async function evaluateMutationIntent(task, cwd, expectedDir) {
  * needed or the diff isn't expressible as straight insert/replace/delete ops.
  */
 function buildGuidedHashlinePatch(file, actual, expected) {
-    const changes = diffLines(actual, expected);
+    const changes = Bun.diff.lines(actual, expected);
     const actualLines = actual.split("\n");
     // File-trailing newline produces a phantom empty last entry that is not a
     // real line; the hashline grammar's line numbers count real lines only.

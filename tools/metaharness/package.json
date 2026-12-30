@@ -30,7 +30,6 @@
 		"@musepi/pi-catalog": "workspace:*",
 		"@musepi/pi-utils": "workspace:*",
 		"@musepi/typescript-edit-benchmark": "workspace:*",
-		"diff": "^9.0.0",
 		"@musepi/pi-natives": "workspace:*",
 		"react": "^19.1.0",
 		"react-dom": "^19.1.0",

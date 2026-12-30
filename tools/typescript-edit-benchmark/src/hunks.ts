@@ -9,7 +9,6 @@
  * answer. Prompt prose itself lives in the Handlebars templates under
  * `src/prompts/`; this module only supplies the block data.
  */
-import { diffLines } from "diff";
 
 /** Replace `oldLen` lines at `start` (0-based index into the input) with `newLines`. */
 export interface Placement {
@@ -92,7 +91,7 @@ export function placementsFromDiff(inputText: string, expectedText: string): Pla
 		pendingNewLines = [];
 	};
 
-	for (const change of diffLines(inputText, expectedText)) {
+	for (const change of Bun.diff.lines(inputText, expectedText)) {
 		const lines = splitDiffValue(change.value);
 		if (!change.added && !change.removed) {
 			flush();

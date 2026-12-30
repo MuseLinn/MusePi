@@ -36,7 +36,6 @@
 		"@musepi/hashline": "workspace:*",
 		"@musepi/pi-agent-core": "workspace:*",
 		"@musepi/pi-utils": "workspace:*",
-		"diff": "^9.0.0",
 		"@musepi/pi-natives": "workspace:*",
 		"prettier": "^3.9.5",
 		"regexp-tree": "^0.1.27",

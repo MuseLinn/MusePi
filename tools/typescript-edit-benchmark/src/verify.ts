@@ -4,7 +4,6 @@
  * Compares output files against expected fixtures with byte-for-byte equality.
  */
 import * as path from "node:path";
-import { diffLines } from "diff";
 import { formatContent } from "./formatter";
 import { listFiles } from "./shared";
 
@@ -28,7 +27,7 @@ function formatFileList(files: string[]): string {
 }
 
 function createCompactDiff(expected: string, actual: string, contextLines = 3): string {
-	const changes = diffLines(expected, actual);
+	const changes = Bun.diff.lines(expected, actual);
 	const output: string[] = [];
 	let lineNum = 1;
 
@@ -178,7 +177,7 @@ export async function verifyExpectedFileSubset(
 }
 
 function computeDiffStats(expected: string, actual: string): DiffStats {
-	const changes = diffLines(expected, actual);
+	const changes = Bun.diff.lines(expected, actual);
 	let linesChanged = 0;
 	let charsChanged = 0;
 
@@ -195,7 +194,7 @@ function computeDiffStats(expected: string, actual: string): DiffStats {
 }
 
 function computeIndentDistanceForDiff(expected: string, actual: string): number {
-	const changes = diffLines(expected, actual);
+	const changes = Bun.diff.lines(expected, actual);
 	let totalDistance = 0;
 	let samples = 0;
 	let pendingRemoved: string[] = [];
@@ -244,7 +243,7 @@ function normalizeBlankLines(text: string): string {
 }
 
 function restoreWhitespaceOnlyLineDiffs(expected: string, actual: string): string {
-	const changes = diffLines(expected, actual);
+	const changes = Bun.diff.lines(expected, actual);
 	const out: string[] = [];
 	let pendingRemoved: string[] = [];
 	let pendingAdded: string[] = [];

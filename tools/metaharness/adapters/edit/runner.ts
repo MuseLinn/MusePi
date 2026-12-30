@@ -25,7 +25,6 @@ import {
 } from "@musepi/typescript-edit-benchmark/in-process-client";
 import type { EditTask } from "@musepi/typescript-edit-benchmark/tasks";
 import { verifyExpectedFiles, verifyExpectedFileSubset } from "@musepi/typescript-edit-benchmark/verify";
-import { diffLines } from "diff";
 import benchmarkRetryPrompt from "./prompts/benchmark-retry.md" with { type: "text" };
 import benchmarkSystemPrompt from "./prompts/benchmark-system.md" with { type: "text" };
 import benchmarkTaskPrompt from "./prompts/benchmark-task.md" with { type: "text" };
@@ -355,7 +354,7 @@ async function collectOriginalFileContents(cwd: string, files: string[]): Promis
 function buildMutationPreviewAgainstOriginal(original: string, current: string): string | null {
 	if (original === current) return null;
 
-	const changes = diffLines(original, current);
+	const changes = Bun.diff.lines(original, current);
 	const preview: string[] = [];
 	let origLineNum = 1;
 	let newLineNum = 1;
@@ -596,7 +595,7 @@ async function evaluateMutationIntent(
  * needed or the diff isn't expressible as straight insert/replace/delete ops.
  */
 function buildGuidedHashlinePatch(file: string, actual: string, expected: string): string | null {
-	const changes = diffLines(actual, expected);
+	const changes = Bun.diff.lines(actual, expected);
 	const actualLines = actual.split("\n");
 	// File-trailing newline produces a phantom empty last entry that is not a
 	// real line; the hashline grammar's line numbers count real lines only.
