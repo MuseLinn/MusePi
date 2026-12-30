@@ -19,7 +19,7 @@ import { Segmented, type SegmentedOption, t, type TranslationKey } from "@musepi
 import { reportRequestFailure } from "@musepi/client-core/src/lib/report-request-failure";
 import { logoutProvider } from "@musepi/client-core/src/lib/rpc-commands";
 import { usePointerLight } from "@musepi/client-core/src/lib/use-pointer-light";
-import { useProviderCatalog, useProviderEvents } from "@musepi/client-core/src/lib/use-provider-catalog";
+import { useProviderCatalog } from "@musepi/client-core/src/lib/use-provider-catalog";
 import { Button, Card, Icon, Reveal } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -508,8 +508,7 @@ function MediaProviderItem({
 }
 
 export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
-	const providerEvent = useProviderEvents(rpc ?? null);
-	const { login, pendingLogins } = useProviderCatalog({ rpc: rpc ?? null, sessionId: null, providerEvent });
+	const { login, pendingLogins } = useProviderCatalog({ rpc: rpc ?? null, sessionId: null });
 	const [providers, setProviders] = useState<{
 		builtin: MediaProviderEntry[];
 		extension: MediaProviderEntry[];

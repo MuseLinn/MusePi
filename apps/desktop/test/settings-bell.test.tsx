@@ -104,13 +104,11 @@ async function mountSettingsColumn(components: unknown[]): Promise<HTMLElement> 
 					onToggleTerminal={() => {}}
 					project={null}
 					onAddProject={() => {}}
-					sessions={[]}
-					onSelectSession={() => {}}
 					onRenameSession={() => {}}
 					onOpenCollab={() => {}}
 					onDeleteSession={async () => true}
 				/>
-				<SettingsView rpc={rpc} sessionId={null} settingsShell={{ providerEvent: null, onBack: () => {} }} />
+				<SettingsView rpc={rpc} sessionId={null} settingsShell={{ onBack: () => {} }} />
 			</div>,
 		),
 	);

@@ -338,7 +338,7 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 		domain: "Cordis 设置外壳",
 		anchor: [{ pkg: "musepi-settings-shell", path: "index.ts" }, "（`settings.shell`）"],
 		declaration: [
-			"同文件头部；宿主经 `settingsShell` 通道注入事件流/返回/落点/开会话/实例 pill，无宿主备用壳，分区页仍由 `settings.section` 贡献",
+			"同文件头部；宿主经 `settingsShell` 通道注入返回/落点/开会话/实例 pill，无宿主备用壳，分区页仍由 `settings.section` 贡献",
 		],
 	},
 	{

@@ -158,11 +158,6 @@ describe("Wave 17B.1 — Retire Session Tabs & Recent Sessions Dropdown, AGY Bre
 				onToggleTerminal={() => {}}
 				project="D:/Projects/MusePi"
 				onAddProject={() => {}}
-				sessions={[{ id: "s0", label: "Legacy Recent", timestamp: 1 }]}
-				tabs={[
-					{ id: "sess-mem", label: "Memory Usage Check", working: false, unread: false },
-					{ id: "sess-other", label: "Other Tab", working: false, unread: false },
-				]}
 				sessionLabel="Windows Computer Memory Usage Check"
 				onRenameSession={(id, title) => renames.push([id, title])}
 				onOpenCollab={() => {}}
@@ -537,8 +532,6 @@ describe("Wave 17B.3 — AGY Split Architecture: External Borderless Headers & F
 
 describe("Wave 17B.4 — Header-Region Split Drag & Scoped Drop-Zone Magnet", () => {
 	it("initiates 4-way split drag when dragging the session header region and suppresses accidental clicks", async () => {
-		const moves: Array<{ tabId: string; clientX: number; clientY: number }> = [];
-		const ends: Array<{ tabId: string; cancelled: boolean }> = [];
 		let projectClicks = 0;
 
 		const host = await mount(
@@ -559,8 +552,6 @@ describe("Wave 17B.4 — Header-Region Split Drag & Scoped Drop-Zone Magnet", ()
 				onRenameSession={() => {}}
 				onOpenCollab={() => {}}
 				onDeleteSession={async () => true}
-				onHeaderSplitDragMove={p => moves.push({ tabId: p.tabId, clientX: p.clientX, clientY: p.clientY })}
-				onHeaderSplitDragEnd={p => ends.push({ tabId: p.tabId, cancelled: p.cancelled })}
 			/>,
 		);
 
@@ -581,8 +572,6 @@ describe("Wave 17B.4 — Header-Region Split Drag & Scoped Drop-Zone Magnet", ()
 			);
 		});
 
-		expect(moves).toEqual([]);
-		expect(ends).toEqual([]);
 		expect(projectClicks).toBe(0);
 	});
 

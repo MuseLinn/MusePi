@@ -67,7 +67,6 @@
     "@musepi/pi-catalog": "catalog:",
     "@musepi/pi-mnemopi": "catalog:",
     "@musepi/pi-natives": "catalog:",
-    "@musepi/pi-tool-select": "catalog:",
     "@musepi/pi-tui": "catalog:",
     "@musepi/pi-utils": "catalog:",
     "@musepi/pi-wire": "catalog:",

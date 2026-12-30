@@ -84,11 +84,7 @@ async function mount(initialSection: string): Promise<HTMLElement> {
 	roots.add(root);
 	await act(async () =>
 		root.render(
-			<SettingsView
-				rpc={rpcWithSettings()}
-				sessionId={null}
-				settingsShell={{ providerEvent: null, onBack: () => {}, initialSection }}
-			/>,
+			<SettingsView rpc={rpcWithSettings()} sessionId={null} settingsShell={{ onBack: () => {}, initialSection }} />,
 		),
 	);
 	await settle();

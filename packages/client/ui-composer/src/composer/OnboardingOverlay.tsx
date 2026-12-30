@@ -20,7 +20,6 @@ import {
 	type SegmentedOption,
 	setLocale,
 	SpotlightCard,
-	type StreamEvent,
 	t,
 	type ThemeCatalogItem,
 	type ThemePreference,
@@ -1672,8 +1671,6 @@ export function OnboardingOverlay({
 	slotHost,
 }: {
 	rpc: RpcClient | null;
-	/** @deprecated Login envelopes are consumed by useProviderLogin's own subscription now. */
-	providerEvent?: StreamEvent | null;
 	/** Slot renderer passed through to the import branch (see SlotHostProps). */
 	slotHost?: ComponentType<SlotHostProps>;
 }): ReactNode {

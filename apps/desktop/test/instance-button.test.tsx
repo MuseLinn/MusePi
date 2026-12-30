@@ -451,8 +451,6 @@ describe("the pill in the header", () => {
 					onToggleTerminal={() => {}}
 					project={null}
 					onAddProject={() => {}}
-					sessions={[]}
-					onSelectSession={() => {}}
 					onRenameSession={() => {}}
 					onOpenCollab={() => {}}
 					onDeleteSession={async () => true}
@@ -511,8 +509,6 @@ describe("the pill in the header", () => {
 					onToggleTerminal={() => {}}
 					project={null}
 					onAddProject={() => {}}
-					sessions={[]}
-					onSelectSession={() => {}}
 					onRenameSession={() => {}}
 					onOpenCollab={() => {}}
 					onDeleteSession={async () => true}
@@ -615,8 +611,6 @@ describe("the pill in the settings shell", () => {
 						onToggleTerminal={() => {}}
 						project={null}
 						onAddProject={() => {}}
-						sessions={[]}
-						onSelectSession={() => {}}
 						onRenameSession={() => {}}
 						onOpenCollab={() => {}}
 						onDeleteSession={async () => true}
@@ -634,7 +628,7 @@ describe("the pill in the settings shell", () => {
 							/>
 						}
 					/>
-					<SettingsView rpc={rpc} sessionId={null} settingsShell={{ providerEvent: null, onBack: () => {} }} />
+					<SettingsView rpc={rpc} sessionId={null} settingsShell={{ onBack: () => {} }} />
 				</div>,
 			);
 			await new Promise(resolve => setTimeout(resolve, 60));

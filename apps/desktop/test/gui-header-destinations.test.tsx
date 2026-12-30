@@ -2,7 +2,6 @@ import "./happy-dom-shim"; // MUST be first: the layout graph touches DOM global
 import { afterEach, describe, expect, it } from "bun:test";
 import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { GuiHeader } from "@musepi/client-ui-layout/src/client/GuiHeader";
-import type { SessionTabRow } from "@musepi/client-ui-sidebar/src/client/SessionTabsStrip";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
@@ -23,28 +22,6 @@ const rpc = {
 } as never;
 
 const store = new GuiSessionStore("s1", { entries: [], cursor: 0 }, "C:/Projects/MusePi Projects");
-
-const plainTabs = (): SessionTabRow[] => [
-	{ id: "s1", label: "会话甲", working: false, unread: false },
-	{ id: "s2", label: "会话乙", working: false, unread: false },
-];
-
-const botTabs = (): SessionTabRow[] => [
-	{
-		id: "b1",
-		label: "鲸娘",
-		working: false,
-		unread: false,
-		bot: { tint: "#4c8dff", face: <span className="stub-face" /> },
-	},
-	{
-		id: "b2",
-		label: "砥柱",
-		working: false,
-		unread: false,
-		bot: { tint: "#e0688a", face: <span className="stub-face" /> },
-	},
-];
 
 const roots: Root[] = [];
 
@@ -76,20 +53,9 @@ async function mountHeader(overrides: Record<string, unknown> = {}, searches = {
 				onToggleTerminal={() => {}}
 				project={null}
 				onAddProject={() => {}}
-				sessions={[{ id: "s0", label: "早前会话", timestamp: 1 }]}
-				onSelectSession={() => {}}
 				onRenameSession={() => {}}
 				onOpenCollab={() => {}}
 				onDeleteSession={async () => true}
-				tabs={plainTabs()}
-				onSelectTab={() => {}}
-				onKeepOpenTab={() => {}}
-				onCloseTab={() => {}}
-				onCloseOtherTabs={() => {}}
-				onArchiveTab={() => {}}
-				onExportSession={async () => true}
-				onOpenMiniChat={() => {}}
-				onReorderTabs={() => {}}
 				instanceControl={<button type="button" data-header-trigger="instance" />}
 				{...overrides}
 			/>,
@@ -114,8 +80,8 @@ describe("topbar session chrome by destination", () => {
 		expect(count(host, '[data-header-trigger="titleMenu"]')).toBe(1);
 	});
 
-	it("shows the AGY breadcrumb regardless of legacy tabs prop", async () => {
-		const host = await mountHeader({ tabs: [] });
+	it("shows the AGY breadcrumb on the sessions destination", async () => {
+		const host = await mountHeader();
 		expect(count(host, '[data-header-breadcrumb="true"]')).toBe(1);
 		expect(count(host, '[data-header-trigger="switcher"]')).toBe(0);
 		expect(count(host, ".gui-header-title-btn")).toBe(0);
@@ -128,7 +94,7 @@ describe("topbar session chrome by destination", () => {
 				<span>鲸娘</span>
 			</span>
 		);
-		const host = await mountHeader({ botLane: true, tabs: botTabs(), botIdentity: identity });
+		const host = await mountHeader({ botLane: true, botIdentity: identity });
 		expect(count(host, '[data-header-trigger="switcher"]')).toBe(0);
 		expect(count(host, ".gui-session-tabs")).toBe(0);
 		expect(count(host, '[data-header-trigger="titleMenu"]')).toBe(1);
@@ -143,7 +109,7 @@ describe("topbar session chrome by destination", () => {
 				<span>鲸娘</span>
 			</span>
 		);
-		const host = await mountHeader({ tabs: [], sessionLabel: "帮我清理缓存", botIdentity: identity });
+		const host = await mountHeader({ sessionLabel: "帮我清理缓存", botIdentity: identity });
 		expect(host.querySelector(".gui-header-bot-id")?.textContent).toContain("鲸娘");
 		expect(host.querySelector(".stub-avatar") !== null).toBe(true);
 		expect(host.querySelector('[data-header-breadcrumb="true"]')?.textContent ?? "").not.toContain("帮我清理缓存");
@@ -156,7 +122,7 @@ describe("topbar session chrome by destination", () => {
 				<span>鲸娘</span>
 			</span>
 		);
-		const host = await mountHeader({ store: null, botLane: true, tabs: [], botIdentity: identity });
+		const host = await mountHeader({ store: null, botLane: true, botIdentity: identity });
 		expect(count(host, '[data-header-trigger="switcher"]')).toBe(0);
 		expect(count(host, ".gui-session-tabs")).toBe(0);
 		expect(count(host, '[data-header-trigger="titleMenu"]')).toBe(0);
@@ -164,7 +130,7 @@ describe("topbar session chrome by destination", () => {
 	});
 
 	it("page destinations render no session breadcrumb, switcher, tabs or per-session controls", async () => {
-		const host = await mountHeader({ pageDestination: true, tabs: plainTabs() });
+		const host = await mountHeader({ pageDestination: true });
 		expect(count(host, '[data-header-trigger="switcher"]')).toBe(0);
 		expect(count(host, '[data-header-breadcrumb="true"]')).toBe(0);
 		expect(count(host, ".gui-session-tabs")).toBe(0);
@@ -178,7 +144,7 @@ describe("topbar session chrome by destination", () => {
 	});
 
 	it("split mode hides top-bar breadcrumb and per-session controls while keeping global controls", async () => {
-		const host = await mountHeader({ splitActive: true, tabs: plainTabs() });
+		const host = await mountHeader({ splitActive: true });
 		expect(count(host, '[data-header-breadcrumb="true"]')).toBe(0);
 		expect(count(host, '[data-session-controls="true"]')).toBe(0);
 		expect(count(host, '[data-header-trigger="titleMenu"]')).toBe(0);
@@ -186,7 +152,7 @@ describe("topbar session chrome by destination", () => {
 	});
 
 	it("settings keeps its section slot and hides session chrome", async () => {
-		const host = await mountHeader({ settingsActive: true, tabs: plainTabs() });
+		const host = await mountHeader({ settingsActive: true });
 		expect(count(host, "#gui-settings-header-title-slot")).toBe(1);
 		expect(count(host, '[data-header-trigger="switcher"]')).toBe(0);
 		expect(count(host, ".gui-session-tabs")).toBe(0);
@@ -234,7 +200,7 @@ describe("leading cluster carries the command capsule", () => {
 	});
 
 	it("keeps the capsule on a page destination where the centre row is bare", async () => {
-		const host = await mountHeader({ pageDestination: true, tabs: plainTabs() });
+		const host = await mountHeader({ pageDestination: true });
 		expect(count(host, ".gui-header-menu [data-header-trigger='command']")).toBe(1);
 		expect(count(host, ".gui-session-tabs")).toBe(0);
 		expect(count(host, ".gui-header-title")).toBe(0);

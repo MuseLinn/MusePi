@@ -69,7 +69,7 @@ async function mountSettings(components: unknown[], initialSection: string): Pro
 			<SettingsView
 				rpc={rpcWith(components) as never}
 				sessionId={null}
-				settingsShell={{ providerEvent: null, onBack: () => {}, initialSection }}
+				settingsShell={{ onBack: () => {}, initialSection }}
 			/>,
 		),
 	);
@@ -87,7 +87,7 @@ async function mountSessions(components: unknown[]): Promise<HTMLElement> {
 			<SettingsView
 				rpc={rpcWith(components) as never}
 				sessionId={null}
-				settingsShell={{ providerEvent: null, onBack: () => {}, initialSection: "sessions" }}
+				settingsShell={{ onBack: () => {}, initialSection: "sessions" }}
 			/>,
 		),
 	);

@@ -93,7 +93,7 @@ import {
 	setBrowserSession,
 } from "./managed-browser-host";
 import type { PanelShellProps } from "./panel-shell";
-import type { RpcClient, StreamEvent } from "./rpc";
+import type { RpcClient } from "./rpc";
 import { type ChainSelect, electChainWinner } from "./slot-core";
 import type { ExtensionDestinationItem, ExtensionItem, SlotComponent } from "./slot-registry";
 import { getLatestExtensionItems, useExtensionNav, useExtensionRegistry, useSlotComponents } from "./slot-registry";
@@ -422,11 +422,9 @@ export interface NotificationsPageNavigation {
 	onBack(): void;
 }
 /** Settings shell contract (settings.shell): the shell owns nav + section
- *  state; the host supplies only the live edges it cannot own (provider
- *  event stream, back action, landing section/row, session opening, the
- *  instance pill element). */
+ *  state; the host supplies only the live edges it cannot own (back action,
+ *  landing section/row, session opening, the instance pill element). */
 export interface SettingsShellChannel {
-	providerEvent?: StreamEvent | null;
 	onBack(): void;
 	initialSection?: string;
 	initialRow?: { section: string; key: string; nonce: number; group?: string } | null;

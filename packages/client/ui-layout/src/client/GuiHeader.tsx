@@ -38,7 +38,6 @@ import { SlotComponentHost } from "@musepi/client-core/src/lib/slot-host-engine"
 import { useStoreSelector } from "@musepi/client-core/src/lib/use-store";
 import { Icon } from "@musepi/client-ui-primitives";
 import { NOTIFICATIONS_BELL_SLOT } from "@musepi/client-ui-shell/client";
-import type { SessionTabRow } from "@musepi/client-ui-sidebar/src/client/SessionTabsStrip";
 import { Info as InfoIconData, Pause as PauseIconData, Play as PlayIconData, Square as SquareIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { CSSProperties, ReactNode } from "react";
@@ -223,10 +222,6 @@ export function GuiHeader({
 	onToggleTerminal(): void;
 	project: string | null;
 	onAddProject(): void;
-	/** Deprecated legacy prop retained optional for call-site compatibility. */
-	sessions?: { id: string; label: string; timestamp: number }[];
-	/** Deprecated legacy prop retained optional for call-site compatibility. */
-	onSelectSession?(id: string): void;
 	/** Persist a user-set session title (daemon session.rename). */
 	onRenameSession(sessionId: string, title: string): void;
 	/** Tree label of the active session — reflects renames. */
@@ -241,29 +236,6 @@ export function GuiHeader({
 	/** Split the active session horizontally (right) or vertically (down). */
 	onSplitRight?(): void;
 	onSplitDown?(): void;
-	/** @deprecated Unused: unsplit single-session headers no longer drag-to-split. */
-	onHeaderSplitDragMove?(payload: { tabId: string; label: string; clientX: number; clientY: number }): void;
-	/** @deprecated Unused: unsplit single-session headers no longer drag-to-split. */
-	onHeaderSplitDragEnd?(payload: {
-		tabId: string;
-		label: string;
-		clientX: number;
-		clientY: number;
-		cancelled: boolean;
-	}): void;
-	/** Deprecated tab-strip props retained optional for test/caller compatibility. */
-	tabs?: SessionTabRow[];
-	previewTabId?: string | null;
-	onSelectTab?(id: string): void;
-	onKeepOpenTab?(id: string): void;
-	onCloseTab?(id: string): void;
-	onCloseOtherTabs?(id: string): void;
-	onArchiveTab?(id: string): void;
-	onExportSession?(sessionId: string, title: string): Promise<boolean>;
-	onOpenMiniChat?(sessionId: string): void;
-	onReorderTabs?(activeId: string, overId: string): void;
-	onSplitRight?(sessionId: string): void;
-	onSplitDown?(sessionId: string): void;
 	instanceControl?: ReactNode;
 	onGoBack?(): void;
 	onGoForward?(): void;

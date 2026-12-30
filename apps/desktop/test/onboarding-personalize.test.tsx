@@ -39,7 +39,7 @@ function button(label: string): HTMLButtonElement {
 
 function showPersonalize(): void {
 	act(() => {
-		root.render(<OnboardingOverlay rpc={null} providerEvent={null} />);
+		root.render(<OnboardingOverlay rpc={null} />);
 	});
 	const lastStep = host.querySelectorAll(".gui-onboarding-dot").length - 1;
 	expect(lastStep).toBeGreaterThanOrEqual(0);

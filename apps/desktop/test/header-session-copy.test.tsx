@@ -113,8 +113,6 @@ async function renderHeader(entries: SessionEntry[]): Promise<Rendered> {
 				onToggleTerminal={() => {}}
 				project="D:/work"
 				onAddProject={() => {}}
-				sessions={[]}
-				onSelectSession={() => {}}
 				onRenameSession={() => {}}
 				onOpenCollab={() => {}}
 				onDeleteSession={async () => true}

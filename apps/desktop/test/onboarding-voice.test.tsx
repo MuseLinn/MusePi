@@ -126,7 +126,7 @@ async function flush(): Promise<void> {
 
 async function mountVoiceStep(): Promise<void> {
 	act(() => {
-		root.render(<OnboardingOverlay rpc={rpc as unknown as RpcClient} providerEvent={null} />);
+		root.render(<OnboardingOverlay rpc={rpc as unknown as RpcClient} />);
 	});
 	act(() => {
 		window.dispatchEvent(new CustomEvent("musepi-open-onboarding", { detail: { step: 3 } }));

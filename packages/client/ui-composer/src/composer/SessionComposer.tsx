@@ -293,7 +293,6 @@ export interface SessionComposerProps {
 	onSetThinking?(level: string | null): void;
 	onModelChange?(pick: ModelRef): void;
 	onAddProvider?(): void;
-	presetModelId?: string | null;
 	/** Whether this lane shows its compaction (the "compacting context" status
 	 *  line). A bot conversation hides it — the rewrite stays unnoticeable —
 	 *  while the workbench keeps the cancel affordance. Defaults to true. */
@@ -447,7 +446,6 @@ export function SessionComposer({
 	onSetThinking,
 	onModelChange,
 	onAddProvider,
-	presetModelId,
 	showsCompactionMarks = true,
 	voiceMode,
 	onToggleVoiceMode,
@@ -2672,7 +2670,6 @@ export function SessionComposer({
 							<ModelThinkingCapsule
 								rpc={rpc}
 								sessionId={sessionId}
-								presetModelId={presetModelId}
 								currentModelId={contextUsage?.model ?? null}
 								thinkingLevel={thinkingLevel}
 								thinkingConfigLevel={thinkingConfigLevel}

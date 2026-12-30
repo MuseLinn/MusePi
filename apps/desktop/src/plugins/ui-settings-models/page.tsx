@@ -38,7 +38,7 @@ interface SlotProps {
 	settingsSection?: { id: string; close(): void };
 }
 
-import { useProviderCatalog, useProviderEvents } from "@musepi/client-core/src/lib/use-provider-catalog";
+import { useProviderCatalog } from "@musepi/client-core/src/lib/use-provider-catalog";
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { Icon } from "@musepi/client-ui-primitives";
 import { CustomProviderPane } from "./custom-provider";
@@ -169,9 +169,7 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 	const locale = useLocale();
 	const isZh = locale.toLowerCase().startsWith("zh");
 	// The provider catalog and its login flows come from the shared hook, so
-	// this page owns no copy of that state; the daemon's auth envelopes are
-	// subscribed here because the page is mounted on its own.
-	const providerEvent = useProviderEvents(rpc ?? null);
+	// this page owns no copy of that state.
 	const {
 		providers,
 		apiProviders,
@@ -183,7 +181,7 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 		submitLoginInput,
 		cancelLogin,
 		reload,
-	} = useProviderCatalog({ rpc: rpc ?? null, sessionId: sessionId ?? null, providerEvent });
+	} = useProviderCatalog({ rpc: rpc ?? null, sessionId: sessionId ?? null });
 	const onLogin = login;
 	const onLogout = logout;
 	const onSubmitInput = submitLoginInput;

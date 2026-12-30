@@ -243,8 +243,6 @@ function Host({ section, starsMode = "ok" }: { section: string; starsMode?: "ok"
 				onToggleTerminal={() => {}}
 				project={null}
 				onAddProject={() => {}}
-				sessions={[]}
-				onSelectSession={() => {}}
 				onRenameSession={() => {}}
 				onOpenCollab={() => {}}
 				onDeleteSession={async () => true}
@@ -253,11 +251,7 @@ function Host({ section, starsMode = "ok" }: { section: string; starsMode?: "ok"
 			<div style={{ display: "flex", flex: 1, minHeight: 0 }}>
 				<div id="gui-settings-nav-slot" className="gui-settings-nav-slot" style={{ width: 256, height: "100%" }} />
 				<div style={{ display: "flex", flex: 1, minWidth: 0, flexDirection: "column", minHeight: 0 }}>
-					<SettingsView
-						rpc={rpc}
-						sessionId={null}
-						settingsShell={{ providerEvent: null, onBack: () => {}, initialSection: section }}
-					/>
+					<SettingsView rpc={rpc} sessionId={null} settingsShell={{ onBack: () => {}, initialSection: section }} />
 				</div>
 			</div>
 		</div>

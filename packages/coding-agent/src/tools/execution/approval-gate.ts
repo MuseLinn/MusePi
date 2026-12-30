@@ -5,15 +5,8 @@
  * `tools/approval.ts` decides the policy, this decides when to ask, what to ask, and
  * what a non-answer means. None of it is extension behaviour.
  *
- * It used to live inside `ExtensionToolWrapper` — the Track B wrapper — because that
- * wrapper is installed on every tool and was therefore a convenient place to run it.
- * The consequence is recorded in `sdk.ts`: the runner cannot be made optional without
- * removing tool approval with it, since the runner is where the UI context happened to
- * be reachable from.
- *
- * So the gate takes an {@link ApprovalHost} (four capabilities) instead of a runner.
- * A host with no extensions can still supply all four, which is what makes the runner
- * optional later.
+ * The gate reads approval settings from the tool context, so a host with no
+ * extensions can still run it.
  *
  * ORDER MATTERS and is the caller's responsibility: extension handlers run BEFORE this
  * gate so the gate judges the input that will actually execute. Approving one thing and

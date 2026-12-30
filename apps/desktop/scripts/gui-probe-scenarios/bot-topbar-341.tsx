@@ -8,7 +8,6 @@ import type { RpcClient } from "@musepi/client-core";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { OnboardingOverlay } from "@musepi/client-ui-composer/src/composer/OnboardingOverlay";
 import { GuiHeader } from "@musepi/client-ui-layout/src/client/GuiHeader";
-import type { SessionTabRow } from "@musepi/client-ui-sidebar/src/client/SessionTabsStrip";
 import BotPanel from "../../src/plugins/bot-lane/panel";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { clickText, countAll, mount, sleep } from "../gui-probe-helpers";
@@ -28,20 +27,7 @@ const rpc = {
 	addEventListener: () => () => {},
 } as unknown as RpcClient;
 
-function botRow(id: string, label: string, tint: string): SessionTabRow {
-	return {
-		id,
-		label,
-		working: false,
-		unread: false,
-		bot: {
-			tint,
-			face: <AgentAvatar size={16} preset="orb" seed={id} tint={tint} />,
-		},
-	};
-}
-
-function header(props: { botLane?: boolean; botIdentity?: React.ReactNode; tabs?: SessionTabRow[] }) {
+function header(props: { botLane?: boolean; botIdentity?: React.ReactNode }) {
 	return (
 		<GuiHeader
 			store={null}
@@ -58,20 +44,9 @@ function header(props: { botLane?: boolean; botIdentity?: React.ReactNode; tabs?
 			onToggleTerminal={() => {}}
 			project={null}
 			onAddProject={() => {}}
-			sessions={[]}
-			onSelectSession={() => {}}
 			onRenameSession={() => {}}
 			onOpenCollab={() => {}}
 			onDeleteSession={async () => true}
-			tabs={props.tabs}
-			onSelectTab={() => {}}
-			onKeepOpenTab={() => {}}
-			onCloseTab={() => {}}
-			onCloseOtherTabs={() => {}}
-			onArchiveTab={() => {}}
-			onExportSession={async () => true}
-			onOpenMiniChat={() => {}}
-			onReorderTabs={() => {}}
 		/>
 	);
 }
@@ -113,7 +88,6 @@ export default {
 				<div style={{ width: 900 }}>
 					{header({
 						botLane: true,
-						tabs: [botRow("s-whale", "鲸娘", "#4c8dff"), botRow("s-poet", "砥柱", "#e0688a")],
 					})}
 				</div>,
 				root,
@@ -150,12 +124,7 @@ export default {
 	"workbench-topbar-unchanged": {
 		capture: ".gui-header",
 		async render(root) {
-			await mount(
-				<div style={{ width: 900 }}>
-					{header({ tabs: [{ id: "s1", label: "Demo session", working: false, unread: false }] })}
-				</div>,
-				root,
-			);
+			await mount(<div style={{ width: 900 }}>{header({})}</div>, root);
 			await sleep(300);
 			root.querySelector<HTMLElement>(".gui-session-tab-ctl")?.click();
 			await sleep(400);

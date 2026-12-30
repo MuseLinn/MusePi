@@ -114,7 +114,7 @@ export default {
 					<SettingsView
 						rpc={rpc}
 						sessionId={null}
-						settingsShell={{ providerEvent: null, onBack: () => {}, initialSection: "probe-a" }}
+						settingsShell={{ onBack: () => {}, initialSection: "probe-a" }}
 					/>
 				</div>,
 				root,
@@ -159,7 +159,7 @@ export default {
 					<SettingsView
 						rpc={fillRpc}
 						sessionId={null}
-						settingsShell={{ providerEvent: null, onBack: () => {}, initialSection: "model" }}
+						settingsShell={{ onBack: () => {}, initialSection: "model" }}
 					/>
 				</div>,
 				root,
