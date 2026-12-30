@@ -70,6 +70,8 @@ const SENSITIVE_HEADERS = new Set([
 	"x-api-key",
 	"api-key",
 	"x-auth-token",
+	"x-github-token",
+	"x-access-token",
 ]);
 
 export interface ConnectorCatalogResult {

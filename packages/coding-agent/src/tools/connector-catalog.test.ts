@@ -142,6 +142,23 @@ describe("connector_catalog tool", () => {
 		expect((result.details as { request?: { status?: string } }).request?.status).toBe("declined");
 	});
 
+	it("treats a just-enabled connecting handshake as success", async () => {
+		const ctx = {
+			ui: { requestConnector: async () => "connect" as const },
+			connectorRequests: {
+				connect: async () => ({ ok: true, status: "connecting" as const }),
+			},
+		};
+		const result = await tool.execute(
+			"call-7b",
+			{ action: "request", id: "beta", purpose: "read the spec" },
+			undefined,
+			undefined,
+			ctx as never,
+		);
+		expect((result.details as { request?: { status?: string } }).request?.status).toBe("connected");
+	});
+
 	it("reports a row that needs the user instead of claiming success", async () => {
 		const ctx = {
 			ui: { requestConnector: async () => "connect" as const },

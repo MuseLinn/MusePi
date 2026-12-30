@@ -117,6 +117,7 @@ interface McpDeviceFlowRecord {
 	deviceCode: string;
 	clientId: string;
 	tokenUrl: string;
+	authorizationUrl: string;
 	scopes?: string;
 	interval: number;
 	expiresAt: number;
@@ -344,6 +345,7 @@ export class McpOAuthService implements DaemonService {
 			deviceCode: start.deviceCode,
 			clientId,
 			tokenUrl: endpoints.tokenUrl,
+			authorizationUrl: endpoints.authorizationUrl,
 			...(endpoints.scopes ? { scopes: endpoints.scopes } : {}),
 			interval: start.interval,
 			expiresAt: Date.now() + start.expiresIn * 1000,
@@ -408,11 +410,11 @@ export class McpOAuthService implements DaemonService {
 				type: "oauth",
 				access: tokens.accessToken,
 				refresh: tokens.refreshToken ?? "",
-				expires: tokens.expiresIn ?? 0,
+				expires: Date.now() + (tokens.expiresIn ?? 3600) * 1000,
 				tokenUrl: record.tokenUrl,
 				clientId: record.clientId,
 				resource: record.material.serverUrl,
-				authorizationUrl: record.tokenUrl,
+				authorizationUrl: record.authorizationUrl,
 			};
 			await storage.set(mcpOAuthCredentialId(record.material.serverUrl), credential);
 			record.status = "success";

@@ -1,8 +1,7 @@
 /**
  * Mail tools over the connected accounts (`mail/service`): list/search/read
- * are silent, drafts save without asking, and sending asks exactly once
- * per new recipient through the session's confirmation card (the service
- * remembers approved recipients per actor, so repeats go direct).
+ * are silent, drafts save without asking, and sending is a write that also
+ * asks for confirmation the first time a recipient is used.
  *
  * Two tracks share the tools: `account: "user"` (default) is the person's
  * own mailbox; `account: "bot"` is the team's shared bot address, sent
@@ -304,9 +303,9 @@ export class MailConnectTool implements AgentTool<typeof mailConnectSchema> {
 
 export class MailSendTool implements AgentTool<typeof mailSendSchema> {
 	readonly name = "mail_send";
-	readonly approval = "read" as const;
+	readonly approval = "write" as const;
 	readonly label = "Send mail";
-	readonly summary = "Send mail (first send to a recipient asks for confirmation)";
+	readonly summary = "Send mail (asks for approval; first send to a recipient also asks for confirmation)";
 	readonly description = mailSendDescription.trim();
 	readonly parameters = mailSendSchema;
 	readonly strict = true;

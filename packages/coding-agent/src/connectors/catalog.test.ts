@@ -142,7 +142,12 @@ describe("connector catalog", () => {
 					server: {
 						type: "http",
 						url: "https://alpha.example/mcp",
-						headers: { Authorization: "Bearer secret", "X-Trace": "1" },
+						headers: {
+							Authorization: "Bearer secret",
+							"X-GitHub-Token": "ghp_secret",
+							"X-Access-Token": "tok",
+							"X-Trace": "1",
+						},
 					},
 				},
 			],

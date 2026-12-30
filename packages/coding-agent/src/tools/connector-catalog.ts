@@ -142,7 +142,7 @@ export class ConnectorCatalogTool implements AgentTool<typeof connectorCatalogSc
 						? { id, status: "needs-user", reason: "This connector needs a token only you can supply." }
 						: result.needsApproval || result.needsCliAuth
 							? { id, status: "needs-user", reason: "This connector needs your approval for a local command." }
-							: result.status === "connected"
+							: result.ok && (result.status === "connected" || result.status === "connecting")
 								? { id, status: "connected" }
 								: { id, status: "error", reason: "The connector did not report a connection." };
 			const text =
