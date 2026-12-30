@@ -53,6 +53,7 @@ describe("CI runtime and delivery contracts", () => {
 		);
 		expect(setupSteps.length).toBeGreaterThan(0);
 		for (const { file, step } of setupSteps) {
+			expect(step.uses, file).toBe("oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6");
 			expect(step.with?.["bun-version-file"], file).toBe("package.json");
 			expect(step.with?.["bun-version"], file).toBeUndefined();
 		}
@@ -189,6 +190,7 @@ describe("CI runtime and delivery contracts", () => {
 			[".github/workflows/ci.yml", "release_github"],
 			[".github/workflows/gui-release.yml", "package_desktop"],
 			[".github/workflows/mobile-release.yml", "package_mobile"],
+			[".github/workflows/sync-models.yml", "sync"],
 		];
 		for (const [file, jobName] of cases) {
 			const steps = readYaml(file).jobs?.[jobName]?.steps ?? [];
@@ -287,6 +289,21 @@ describe("CI runtime and delivery contracts", () => {
 		const publish = workflow.jobs?.release_github;
 		expect(publish?.needs).toContain("release_gate");
 		expect(publish?.if).toContain("needs.release_gate.result == 'success'");
+	});
+
+	it("verifies BUN_BE_BUN=1 install and script execution in release binary smoke steps", () => {
+		const workflow = readYaml(".github/workflows/ci.yml");
+		for (const jobName of ["release_binary", "release_binary_darwin", "release_github_verify"]) {
+			const smokeRuns = allSteps(workflow.jobs?.[jobName])
+				.map(step => step.run ?? "")
+				.filter(run => run.includes("--smoke-test"));
+			expect(smokeRuns.length, jobName).toBeGreaterThan(0);
+			for (const run of smokeRuns) {
+				expect(run, jobName).toContain("BUN_BE_BUN=1");
+				expect(run, jobName).toContain("install --help");
+				expect(run, jobName).toContain("--no-orphans");
+			}
+		}
 	});
 
 	it("does not start a second CI run from the tag push that release.ts also emits", () => {
@@ -588,12 +605,22 @@ function requiredChecksInterpreter(): string | undefined {
 	return undefined;
 }
 
+function resolveClassifierBash(gitPath: string | null): string | null {
+	if (process.platform === "win32" && gitPath) {
+		const gitRoot = path.dirname(path.dirname(gitPath));
+		for (const candidate of [path.join(gitRoot, "bin", "bash.exe"), path.join(gitRoot, "usr", "bin", "bash.exe")]) {
+			if (fs.existsSync(candidate)) return candidate;
+		}
+	}
+	return Bun.which("bash");
+}
+
 describe("changes classifier", () => {
 	// The step's own script, run against throwaway repositories. The step must
 	// not re-parse the workflow to learn what "code" means: it refuses the
 	// matrix only when every changed path is documentation.
-	const bash = Bun.which("bash");
 	const git = Bun.which("git");
+	const bash = resolveClassifierBash(git);
 	const diffStep = readYaml(".github/workflows/ci.yml").jobs?.changes?.steps?.find(step => step.id === "diff");
 	const script = diffStep?.run ?? "";
 
@@ -649,8 +676,11 @@ describe("changes classifier", () => {
 		fs.writeFileSync(output, "");
 		// A Windows checkout can leave CRLF line endings in the YAML block
 		// scalar; bash would read backslash-CRLF continuations as escaped
-		// carriage returns. The runner script itself is LF, so normalize.
-		const result = Bun.spawnSync([shell, "-c", script.replaceAll("\r\n", "\n")], {
+		// carriage returns. Execute from a normalized LF script file rather than
+		// `-c` so Windows CreateProcessW never mangles multiline backticked text.
+		const scriptPath = path.join(path.dirname(work), "diff-step.sh");
+		fs.writeFileSync(scriptPath, script.replaceAll("\r\n", "\n"), "utf8");
+		const result = Bun.spawnSync([shell, scriptPath], {
 			cwd: work,
 			env: { ...process.env, GITHUB_OUTPUT: output, BASE_SHA: baseSha, IS_RELEASE: "false", ...extraEnv },
 			stdout: "pipe",

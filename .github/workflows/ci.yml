@@ -235,16 +235,16 @@ jobs:
    check:
       name: Type check & web build
       runs-on: ubuntu-22.04
-      # The workspace type check now includes 68 plugin projects; the cold
-      # host build plus every package's own program is the long pole.
-      timeout-minutes: 90
+      # The workspace type check covers 68 plugin projects; parallelized with
+      # `check_lint` so both overlap on separate hosted runners.
+      timeout-minutes: 30
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
          - uses: ./.github/actions/bun-install
          - name: Type check workspace
-           # Split from `check:tools` (see check_lint): `ci:check:full` ran
-           # the ~40 serial tool scripts and the tsgo/workspace checks in one
-           # job; they share nothing but the checkout, so they now overlap.
+           # Split from `check:tools` (see check_lint): the ~42 parallel tool
+           # checks and workspace type checks share nothing but the checkout,
+           # so they overlap.
            run: |
               bunx tsgo -b packages/coding-agent/tsconfig.plugin-host.json
               bun run --sequential --workspaces --if-present check
@@ -280,17 +280,13 @@ jobs:
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
          - uses: ./.github/actions/bun-install
-         - name: Documentation and changelog gates
-           run: |
-              bun run check:docs
-              bun run check:changelog-i18n
-              bun scripts/check-changelog-voice.ts
-              bun run verify-translation-pairing --strict
+         - name: Translation pairing gate (strict)
+           run: bun run verify-translation-pairing --strict
          - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
            with:
               distribution: temurin
               java-version: "21"
-         - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v5.0.2
+         - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
            with:
               path: .kimi-tmp/tla
               key: tla2tools-v1.7.4
@@ -1021,6 +1017,9 @@ jobs:
               runtime_dir="$(mktemp -d)"
               HOME="$runtime_dir/home" XDG_DATA_HOME="$runtime_dir/xdg" "${{ matrix.binary_path }}" --version
               HOME="$runtime_dir/home" XDG_DATA_HOME="$runtime_dir/xdg" "${{ matrix.binary_path }}" --smoke-test
+              BUN_BE_BUN=1 "${{ matrix.binary_path }}" install --help >/dev/null
+              printf 'console.log("be-bun-ok")\n' > "$runtime_dir/be-bun-probe.js"
+              BUN_BE_BUN=1 "${{ matrix.binary_path }}" --no-orphans "$runtime_dir/be-bun-probe.js" | grep -qx "be-bun-ok"
          - name: Smoke musl release binary on Alpine
            if: matrix.libc == 'musl'
            run: |
@@ -1032,6 +1031,9 @@ jobs:
                 runtime_dir="$(mktemp -d)"
                 HOME="$runtime_dir/home" XDG_DATA_HOME="$runtime_dir/xdg" musepi --version
                 HOME="$runtime_dir/home" XDG_DATA_HOME="$runtime_dir/xdg" musepi --smoke-test
+                BUN_BE_BUN=1 musepi install --help >/dev/null
+                printf "console.log(\"be-bun-ok\")\n" > "$runtime_dir/be-bun-probe.js"
+                BUN_BE_BUN=1 musepi --no-orphans "$runtime_dir/be-bun-probe.js" | grep -qx "be-bun-ok"
               '
          - name: Upload release binary artifact
            uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -1095,6 +1097,9 @@ jobs:
               runtime_dir="$(mktemp -d)"
               HOME="$runtime_dir/home" XDG_DATA_HOME="$runtime_dir/xdg" "${{ matrix.binary_path }}" --version
               HOME="$runtime_dir/home" XDG_DATA_HOME="$runtime_dir/xdg" "${{ matrix.binary_path }}" --smoke-test
+              BUN_BE_BUN=1 "${{ matrix.binary_path }}" install --help >/dev/null
+              printf 'console.log("be-bun-ok")\n' > "$runtime_dir/be-bun-probe.js"
+              BUN_BE_BUN=1 "${{ matrix.binary_path }}" --no-orphans "$runtime_dir/be-bun-probe.js" | grep -qx "be-bun-ok"
          # Darwin addons exist only on these runners; export them for the
          # release binary build. Non-darwin leaves reuse the native-addons artifact.
          - name: Upload darwin native addon artifact
@@ -1224,6 +1229,9 @@ jobs:
               runtime_dir="$(mktemp -d)"
               HOME="$runtime_dir/home" XDG_DATA_HOME="$runtime_dir/xdg" ./musepi-darwin-arm64 --version
               HOME="$runtime_dir/home" XDG_DATA_HOME="$runtime_dir/xdg" ./musepi-darwin-arm64 --smoke-test
+              BUN_BE_BUN=1 ./musepi-darwin-arm64 install --help >/dev/null
+              printf 'console.log("be-bun-ok")\n' > "$runtime_dir/be-bun-probe.js"
+              BUN_BE_BUN=1 ./musepi-darwin-arm64 --no-orphans "$runtime_dir/be-bun-probe.js" | grep -qx "be-bun-ok"
          - name: Assert signed release is not ad-hoc
            if: env.MACOS_SIGNING == 'true'
            run: |

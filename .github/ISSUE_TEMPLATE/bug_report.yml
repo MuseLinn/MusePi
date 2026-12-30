@@ -52,7 +52,7 @@ body:
     attributes:
       label: MusePi version
       description: Output of `musepi --version` or Desktop Settings → About
-      placeholder: "e.g. 0.8.5"
+      placeholder: "e.g. 0.9.0"
     validations:
       required: true
 
@@ -61,7 +61,7 @@ body:
     attributes:
       label: Bun version
       description: CLI only — output of `bun --version` (leave blank if using Desktop installer)
-      placeholder: "e.g. 1.3.x"
+      placeholder: "e.g. 1.5.x"
 
   - type: dropdown
     id: provider

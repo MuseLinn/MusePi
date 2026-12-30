@@ -83,7 +83,7 @@ const TITLE_TELLS: { pattern: RegExp; label: string }[] = [
 	},
 ];
 
-export interface VoiceProblem {
+interface VoiceProblem {
 	/** 1-based line number of the offending line. */
 	line: number;
 	/** The title text as written. */
