@@ -64,6 +64,25 @@ export function CapabilityCenterPage({
 	const [skillPane, setSkillPane] = useState<SkillPane>("discover");
 	const [plugins, setPlugins] = useState<PluginEntry[]>([]);
 	const [pluginsQuery, setPluginsQuery] = useState("");
+	const [marketQuery, setMarketQuery] = useState("");
+	const [marketCategory, setMarketCategory] = useState<string | null>(null);
+	const [marketRefreshToken, setMarketRefreshToken] = useState(0);
+	const [serviceCategories, setServiceCategories] = useState<Array<{ id: string; label: string }>>([]);
+	const [serviceHasMatches, setServiceHasMatches] = useState(false);
+	const handleCatalogMeta = useCallback(
+		(meta: { categories: Array<{ id: string; label: string }>; hasMatches: boolean }): void => {
+			setServiceCategories(prev =>
+				prev.length === meta.categories.length &&
+				prev.every(
+					(item, idx) => item.id === meta.categories[idx]?.id && item.label === meta.categories[idx]?.label,
+				)
+					? prev
+					: meta.categories,
+			);
+			setServiceHasMatches(prev => (prev === meta.hasMatches ? prev : meta.hasMatches));
+		},
+		[],
+	);
 	const [pluginsError, setPluginsError] = useState<string | null>(null);
 	// 「我安装的 N」的计数:只为标签上的数字,列表本身由 CapabilityCenter
 	// 自己拉取(它有 warnings/来源过滤等更完整的模型)。
@@ -319,6 +338,7 @@ export function CapabilityCenterPage({
 										rpc={rpc}
 										onApplyPrompt={applyPrompt}
 										embedded
+										embeddedMode="connected"
 										searchQuery={pluginsQuery}
 									/>
 								</div>
@@ -327,7 +347,31 @@ export function CapabilityCenterPage({
 					</div>
 					<div className={`gui-capability-pane${tab === "marketplace" ? " gui-capability-pane--on" : ""}`}>
 						<ScrollHeaderScope active={tab === "marketplace"}>
-							<MarketplaceView rpc={rpc} onApplyPrompt={applyPrompt} />
+							<MarketplaceView
+								rpc={rpc}
+								onApplyPrompt={applyPrompt}
+								searchQuery={marketQuery}
+								onSearchQueryChange={setMarketQuery}
+								selectedCategory={marketCategory}
+								onCategoryChange={setMarketCategory}
+								extraCategories={serviceCategories}
+								extraHasMatches={serviceHasMatches}
+								onRefreshExtra={() => setMarketRefreshToken(n => n + 1)}
+								extraSections={
+									<div className="gui-capability-connectors gui-capability-connectors--market">
+										<ConnectorsSettingsPage
+											rpc={rpc}
+											onApplyPrompt={applyPrompt}
+											embedded
+											embeddedMode="catalog"
+											searchQuery={marketQuery}
+											selectedCategory={marketCategory}
+											refreshToken={marketRefreshToken}
+											onCatalogMetaChange={handleCatalogMeta}
+										/>
+									</div>
+								}
+							/>
 						</ScrollHeaderScope>
 					</div>
 				</div>

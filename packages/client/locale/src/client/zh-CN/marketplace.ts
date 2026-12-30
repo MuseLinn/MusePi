@@ -80,6 +80,22 @@ export const marketplace = {
 	"marketplace.pluginMoreActions": "更多操作",
 	"marketplace.pluginMarkdownLoading": "正在读取文档…",
 	"marketplace.pluginAgentExtraRuntime": "运行时子代理",
+	"marketplace.sourcesToggle": "自定义源",
+	"marketplace.sourcesBack": "返回市场",
+	"marketplace.filterCategoryTitle": "类别",
+	"marketplace.packagesSectionTitle": "插件包",
+	"marketplace.connectedServices": "已连接服务",
+	"marketplace.skillsSectionTitle": "关联 Skills",
+	"marketplace.skillCountChip": "Skill ×{count}",
+	"marketplace.openSkillSource": "查看官方仓库",
+	"marketplace.copySkillInstall": "复制安装命令",
+	"marketplace.addPlugin": "添加",
+	"marketplace.catDev": "开发",
+	"marketplace.catDocs": "文档与知识",
+	"marketplace.catAi": "AI 与搜索",
+	"marketplace.catDesign": "设计",
+	"marketplace.catData": "数据",
+	"marketplace.catBusiness": "商业运营",
 } as const;
 
 /** Key union for the marketplace domain (source of truth). */

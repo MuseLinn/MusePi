@@ -160,7 +160,7 @@ describe("MarketplaceGrid data flow", () => {
 			expect(card?.getAttribute("data-busy")).toBe("false");
 			expect(div.textContent ?? "").toContain("github-mcp");
 			expect(div.querySelector(".mp-card-badge")).not.toBeNull();
-			expect(div.querySelector(".mp-btn--warn")).not.toBeNull();
+			expect(div.querySelector('[aria-haspopup="menu"]')).not.toBeNull();
 		} finally {
 			await unmount(root, div);
 		}
@@ -196,12 +196,17 @@ describe("MarketplaceGrid data flow", () => {
 			onAction: () => {},
 		});
 		try {
-			const chip = Array.from(div.querySelectorAll<HTMLButtonElement>(".mp-chip")).find(
-				button => button.textContent === "web",
-			);
-			expect(chip).not.toBeUndefined();
+			const trigger = div.querySelector<HTMLButtonElement>("[data-mp-category-trigger]");
+			expect(trigger).not.toBeNull();
 			await act(async () => {
-				chip?.click();
+				trigger?.click();
+			});
+			const webOption = Array.from(document.querySelectorAll<HTMLButtonElement>(".mp-filter-menu-item")).find(
+				button => button.textContent?.trim() === "web",
+			);
+			expect(webOption).not.toBeUndefined();
+			await act(async () => {
+				webOption?.click();
 			});
 			expect(div.querySelectorAll(".mp-card").length).toBe(1);
 

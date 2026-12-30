@@ -146,18 +146,17 @@ describe("MarketplaceCard", () => {
 		expect(html).toContain("mp-card-badge--update");
 	});
 
-	it("shows the install button by default when not installed", () => {
+	it("shows the add (+) button by default when not installed", () => {
 		const html = renderToStaticMarkup(<MarketplaceCard entry={makeEntry()} />);
-		// Buttons carry the localized label via t(); we assert on the
-		// distinguishing class instead of the literal string so the test
-		// survives locale changes.
+		expect(html).toContain("gui-pcard");
+		expect(html).toContain("gui-plugin-card");
 		expect(html).toContain("mp-btn--accent");
-		expect(html).not.toContain("mp-btn--warn");
+		expect(html).not.toContain('aria-haspopup="menu"');
 	});
 
-	it("shows the remove button instead when installed", () => {
+	it("shows the overflow menu trigger instead of add when installed", () => {
 		const html = renderToStaticMarkup(<MarketplaceCard entry={makeEntry({ installed: true })} />);
-		expect(html).toContain("mp-btn--warn");
+		expect(html).toContain('aria-haspopup="menu"');
 		expect(html).not.toContain("mp-btn--accent");
 	});
 
@@ -210,15 +209,13 @@ describe("MarketplaceGrid", () => {
 		expect(html).not.toContain("mp-section-title");
 	});
 
-	it("renders category filter chips when categories are present", () => {
+	it("renders the category filter dropdown trigger when categories are present", () => {
 		const html = renderToStaticMarkup(
 			<MarketplaceGrid
 				entries={[makeEntry({ category: "ai" }), makeEntry({ name: "github-mcp", category: "web" })]}
 			/>,
 		);
-		expect(html).toContain("mp-filter-bar");
-		expect(html).toContain(">ai<");
-		expect(html).toContain(">web<");
+		expect(html).toContain("data-mp-category-trigger");
 	});
 	it("marks a topic-discovered plugin as unreviewed and a curated one as curated", () => {
 		// The GitHub tag is the author's own claim, so the card has to say

@@ -2,6 +2,7 @@ export type {
 	MarketplaceCardAction,
 	MarketplaceCardEntry,
 	MarketplaceCardProps,
+	MarketplaceCategoryOption,
 	MarketplaceGridProps,
 	MarketplaceSource,
 	MarketplaceVersionChoiceProps,

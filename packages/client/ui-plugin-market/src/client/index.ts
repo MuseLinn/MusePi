@@ -6,7 +6,7 @@ export type { MarketplaceCollectionsProps } from "./MarketplaceCollections";
 export { MarketplaceCollections } from "./MarketplaceCollections";
 export type { MarketplaceEntryIconProps } from "./MarketplaceEntryIcon";
 export { MarketplaceEntryIcon } from "./MarketplaceEntryIcon";
-export type { MarketplaceGridProps } from "./MarketplaceGrid";
+export type { MarketplaceCategoryOption, MarketplaceGridProps } from "./MarketplaceGrid";
 export { MarketplaceGrid } from "./MarketplaceGrid";
 export type { MarketplaceVersionChoiceProps } from "./MarketplaceVersionChoice";
 export { MarketplaceVersionChoice } from "./MarketplaceVersionChoice";

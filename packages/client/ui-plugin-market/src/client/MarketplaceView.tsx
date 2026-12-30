@@ -3,6 +3,7 @@ import {
 	loadMarketplaceDetailPreference,
 	type MarketplaceCardAction,
 	type MarketplaceCardEntry,
+	type MarketplaceCategoryOption,
 	MarketplaceGrid,
 	saveMarketplaceDetailPreference,
 	t,
@@ -63,9 +64,25 @@ async function installViaPluginRpc(rpc: RpcClient, spec: string): Promise<{ vers
 export function MarketplaceView({
 	rpc,
 	onApplyPrompt,
+	searchQuery,
+	onSearchQueryChange,
+	selectedCategory,
+	onCategoryChange,
+	extraCategories,
+	extraSections,
+	extraHasMatches,
+	onRefreshExtra,
 }: {
 	rpc: RpcClient | null;
 	onApplyPrompt?: (text: string) => void;
+	searchQuery?: string;
+	onSearchQueryChange?: (value: string) => void;
+	selectedCategory?: string | null;
+	onCategoryChange?: (category: string | null) => void;
+	extraCategories?: readonly MarketplaceCategoryOption[];
+	extraSections?: ReactNode;
+	extraHasMatches?: boolean;
+	onRefreshExtra?: () => void;
 }): ReactNode {
 	const [detail, setDetail] = useState<MarketplaceDetailEntry | null>(() => loadMarketplaceDetailPreference());
 	const [detailError, setDetailError] = useState<string | null>(null);
@@ -362,6 +379,14 @@ export function MarketplaceView({
 				collectionEntries={bundledEntries}
 				onAction={handleAction}
 				onUpgradeAll={handleUpgradeAll}
+				searchQuery={searchQuery}
+				onSearchQueryChange={onSearchQueryChange}
+				selectedCategory={selectedCategory}
+				onCategoryChange={onCategoryChange}
+				extraCategories={extraCategories}
+				extraSections={extraSections}
+				extraHasMatches={extraHasMatches}
+				onRefreshExtra={onRefreshExtra}
 			/>
 			<MarketplaceDetailDialog
 				open={detail !== null}
