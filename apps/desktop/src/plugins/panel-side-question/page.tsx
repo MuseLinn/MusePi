@@ -28,6 +28,7 @@ import {
 	CornerDownRight,
 	CornerUpLeft,
 	ExternalLink,
+	Folder,
 	GitBranch,
 	Plus,
 	SendHorizontal,
@@ -95,6 +96,8 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 	const [elapsedMs, setElapsedMs] = useState(0);
 	const [editingTitle, setEditingTitle] = useState(false);
 	const [titleDraft, setTitleDraft] = useState("");
+	const [promoteMenuOpen, setPromoteMenuOpen] = useState(false);
+	const [promoting, setPromoting] = useState(false);
 	const taRef = useRef<HTMLTextAreaElement | null>(null);
 	const bodyRef = useRef<HTMLDivElement | null>(null);
 	const titleInputRef = useRef<HTMLInputElement | null>(null);
@@ -216,10 +219,44 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 		[rpc, sessionId],
 	);
 
-	const handlePromote = useCallback(async () => {
-		if (!rpc || !sessionId || btw.asking) return;
-		await promoteBtwToSession(rpc, sessionId, activeThread?.id);
-	}, [rpc, sessionId, btw.asking, activeThread?.id]);
+	const handlePromote = useCallback(
+		async (mode: "current" | "worktree" = "current") => {
+			if (!rpc || !sessionId || btw.asking || promoting) return;
+			setPromoteMenuOpen(false);
+			setPromoting(true);
+			try {
+				const res = await promoteBtwToSession(rpc, sessionId, activeThread?.id, { mode });
+				if (res.ok && res.sessionId) {
+					if (mode === "worktree") {
+						window.dispatchEvent(new CustomEvent("musepi-gui-projects-changed"));
+					}
+					window.dispatchEvent(
+						new CustomEvent("musepi-gui-open-session", {
+							detail: { sessionId: res.sessionId, refresh: true },
+						}),
+					);
+				} else if (res.error || res.errorCode) {
+					window.dispatchEvent(
+						new CustomEvent("musepi-gui-toast", {
+							detail: {
+								kind: "error",
+								title: t("transcript.btwPromoteFailed"),
+								message:
+									res.errorCode === "multi-folder"
+										? t("sessions.forkWorktreeMultiFolder")
+										: res.errorCode === "not-git"
+											? t("sessions.forkWorktreeNotGit")
+											: res.error || t("transcript.btwPromoteFailed"),
+							},
+						}),
+					);
+				}
+			} finally {
+				setPromoting(false);
+			}
+		},
+		[rpc, sessionId, btw.asking, promoting, activeThread?.id],
+	);
 
 	const handleCopyTurn = (turn: BtwTurn, idx: number): void => {
 		void navigator.clipboard?.writeText(turn.answer).catch(() => {});
@@ -361,17 +398,45 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 					/>
 				</div>
 				{sessionId && (
-					<button
-						type="button"
-						className="gui-btw-x"
-						data-btw-promote=""
-						disabled={!hasCompletedTurn || btw.asking || !rpc}
-						title={t("transcript.btwPromoteToSession")}
-						aria-label={t("transcript.btwPromoteToSession")}
-						onClick={() => void handlePromote()}
-					>
-						<ArrowUpRight size={14} />
-					</button>
+					<div className="gui-btw-promote-wrap">
+						<button
+							type="button"
+							className="gui-btw-x"
+							data-btw-promote=""
+							disabled={!hasCompletedTurn || btw.asking || promoting || !rpc}
+							title={t("transcript.btwPromoteToSession")}
+							aria-label={t("transcript.btwPromoteToSession")}
+							aria-haspopup="menu"
+							aria-expanded={promoteMenuOpen}
+							onClick={() => setPromoteMenuOpen(open => !open)}
+						>
+							<ArrowUpRight size={14} />
+						</button>
+						{promoteMenuOpen && (
+							<div className="gui-btw-promote-menu" role="menu" aria-label={t("transcript.btwPromoteToSession")}>
+								<button
+									type="button"
+									className="gui-btw-promote-item"
+									role="menuitem"
+									data-btw-promote-mode="current"
+									onClick={() => void handlePromote("current")}
+								>
+									<Folder size={13} aria-hidden="true" />
+									<span>{t("transcript.btwPromoteContinueCurrent")}</span>
+								</button>
+								<button
+									type="button"
+									className="gui-btw-promote-item"
+									role="menuitem"
+									data-btw-promote-mode="worktree"
+									onClick={() => void handlePromote("worktree")}
+								>
+									<GitBranch size={13} aria-hidden="true" />
+									<span>{t("transcript.btwPromoteContinueWorktree")}</span>
+								</button>
+							</div>
+						)}
+					</div>
 				)}
 				{sessionId && (
 					<button

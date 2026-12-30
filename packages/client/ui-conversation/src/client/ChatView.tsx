@@ -630,8 +630,8 @@ export function ChatView({
 	 *  mini 窗只保留 transcript + composer，两者都不渲染。 */
 	mini?: boolean;
 	/** 当前会话的父会话(fork 来源 / 子代理宿主)——非空时会话卡顶部行左缘
-	 * 渲染「父级」返回按钮。 */
-	parentSession?: { id: string; label: string | null } | null;
+	 * 渲染「父级」返回按钮（或真实分叉的「分叉自」跳转按钮）。 */
+	parentSession?: { id: string; label: string | null; isFork?: boolean } | null;
 	/** 切换主视图到父会话。 */
 	onOpenParentSession?(id: string): void;
 	/** 切换主视图到任意会话(子会话行点击)——app.tsx 的 openSession。 */
@@ -6473,15 +6473,31 @@ export function ChatView({
 												{parentSession && store && (
 													<button
 														type="button"
-														className="gui-parent-back"
-														title={parentSession.label ?? t("general.backParent")}
+														className={`gui-parent-back${parentSession.isFork ? " gui-parent-back--fork" : ""}`}
+														data-parent-fork={parentSession.isFork ? "true" : undefined}
+														title={
+															parentSession.isFork
+																? t("general.forkedFromWithName", {
+																		name: parentSession.label ?? parentSession.id,
+																	})
+																: (parentSession.label ?? t("general.backParent"))
+														}
 														onClick={() => onOpenParentSession?.(parentSession.id)}
 													>
-														<Icon name="arrow-go-back" className="h-3 w-3 flex-shrink-0" />
+														<Icon
+															name={parentSession.isFork ? "git-branch" : "arrow-go-back"}
+															className="h-3 w-3 flex-shrink-0"
+														/>
 														<span className="gui-parent-back-label">
-															{t("general.backParent")}
-															{parentSession.label ? ` · ${parentSession.label}` : ""}
+															{parentSession.isFork
+																? parentSession.label
+																	? t("general.forkedFromWithName", { name: parentSession.label })
+																	: t("general.forkedFrom")
+																: `${t("general.backParent")}${parentSession.label ? ` · ${parentSession.label}` : ""}`}
 														</span>
+														{parentSession.isFork && (
+															<Icon name="external-link" className="h-3 w-3 flex-shrink-0 opacity-70" />
+														)}
 													</button>
 												)}
 												{/* Voice conversation lives in the composer beside the
@@ -7007,6 +7023,8 @@ export function ChatView({
 																				renderMcpApp={renderMcpApp}
 																				onOpenCompaction={openCompaction}
 																				openCompactionEntryId={openCompactionEntryId}
+																				parentSession={parentSession}
+																				onOpenParentSession={onOpenParentSession}
 																				/* Codex 编辑预览 parity: the lightbox edit button
 																				 * opens the composer's sketch board with the image
 																				 * as its base layer (event channel — the board
@@ -7979,14 +7997,20 @@ export function ChatView({
 						onBranch={async (question: string, replyText: string): Promise<boolean> => {
 							if (!rpc) return true;
 							try {
-								const res = await rpc.request<{ ok?: boolean } | null>("session.btwBranch", {
-									sessionId: btwSessionId,
-									question,
-									replyText,
-								});
-								// Promote = close the card; the new session appears
-								// in the sidebar (session list refreshes via tree).
-								if (res?.ok === true) closeBtw(btwSessionId);
+								const res = await rpc.request<{ ok?: boolean; sessionId?: string | null } | null>(
+									"session.btwBranch",
+									{
+										sessionId: btwSessionId,
+										question,
+										replyText,
+									},
+								);
+								if (res?.ok === true) {
+									closeBtw(btwSessionId);
+									if (res.sessionId) {
+										await onForkSession?.(res.sessionId);
+									}
+								}
 							} catch {
 								// daemon rejected (busy/guard) — keep the card open
 							}

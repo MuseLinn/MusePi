@@ -877,11 +877,21 @@ export async function askBtwTurn(
 	}
 }
 
+export interface PromoteBtwResult {
+	ok: boolean;
+	sessionId?: string | null;
+	sessionFile?: string | null;
+	cwd?: string | null;
+	errorCode?: string;
+	error?: string;
+}
+
 export async function promoteBtwToSession(
 	rpc: BtwRequestClient,
 	sessionId: string,
 	threadId?: string | null,
-): Promise<{ ok: boolean; sessionId?: string | null; sessionFile?: string | null }> {
+	options?: { mode?: "current" | "worktree" },
+): Promise<PromoteBtwResult> {
 	const state = ensureState(sessionId);
 	const target = threadId
 		? (state.threads.find(t => t.id === threadId) ?? null)
@@ -904,18 +914,31 @@ export async function promoteBtwToSession(
 			ok?: boolean;
 			sessionId?: string | null;
 			sessionFile?: string | null;
+			cwd?: string | null;
+			errorCode?: string;
+			error?: string;
 		} | null>("session.btwBranch", {
 			sessionId,
 			question,
 			replyText: lastTurn.answer,
+			...(options?.mode === "worktree" ? { worktree: true } : {}),
 		});
 		if (res?.ok === true) {
 			if (state.viewMode === "floating") closeBtw(sessionId);
-			return { ok: true, sessionId: res.sessionId ?? null, sessionFile: res.sessionFile ?? null };
+			return {
+				ok: true,
+				sessionId: res.sessionId ?? null,
+				sessionFile: res.sessionFile ?? null,
+				cwd: res.cwd ?? null,
+			};
 		}
-		return { ok: false };
-	} catch {
-		return { ok: false };
+		return {
+			ok: false,
+			...(res?.errorCode ? { errorCode: res.errorCode } : {}),
+			...(res?.error ? { error: res.error } : {}),
+		};
+	} catch (err) {
+		return { ok: false, error: err instanceof Error ? err.message : String(err) };
 	}
 }
 
