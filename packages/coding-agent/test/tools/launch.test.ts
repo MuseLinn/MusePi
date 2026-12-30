@@ -64,7 +64,7 @@ async function publishCompletionOwner(
 	socket.once("connect", connected.resolve);
 	socket.once("error", responded.reject);
 	socket.on("data", chunk => {
-		buffer += chunk;
+		buffer += String(chunk);
 		if (buffer.includes("\n")) responded.resolve();
 	});
 	await connected.promise;
@@ -179,7 +179,7 @@ describe("daemon broker", () => {
 			let buffer = "";
 			socket.setEncoding("utf8");
 			socket.on("data", chunk => {
-				buffer += chunk;
+				buffer += String(chunk);
 				const newline = buffer.indexOf("\n");
 				if (newline < 0) return;
 				const request: unknown = JSON.parse(buffer.slice(0, newline));

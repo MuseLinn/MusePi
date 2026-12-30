@@ -68,7 +68,7 @@ async function measureBubble(body: ParentNode) {
 		bodyAlignItems: getComputedStyle(bodyEl).alignItems,
 		mdAlignSelf: cs.alignSelf,
 		rowGridColumns: getComputedStyle(row).gridTemplateColumns,
-		bodyGridColumn: getComputedStyle(bodyEl).gridColumnStart + " / " + getComputedStyle(bodyEl).gridColumnEnd,
+		bodyGridColumn: `${String(getComputedStyle(bodyEl).gridColumnStart)} / ${String(getComputedStyle(bodyEl).gridColumnEnd)}`,
 		bodyJustifySelf: getComputedStyle(bodyEl).justifySelf,
 		gutterDisplay: (() => {
 			const g = row.querySelector<HTMLElement>(".tr-gutter");
