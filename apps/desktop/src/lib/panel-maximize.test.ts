@@ -60,7 +60,7 @@ describe("seamAnchorRight", () => {
 });
 
 describe("split-mode maximize anchor", () => {
-	it("anchors to .gui-workbench-panes and clips top to .gui-split-pane-card when outside .gui-chat-surface", () => {
+	it("covers full .gui-workbench-panes including split headers when outside .gui-chat-surface", () => {
 		const win = new Window();
 		const doc = win.document;
 		const frame = doc.createElement("div");
@@ -99,9 +99,9 @@ describe("split-mode maximize anchor", () => {
 		expect(panelMaximizeColumn(panel as unknown as HTMLElement) === (panes as unknown as HTMLElement)).toBe(true);
 		measurePanelMaximizedGeometry(panel as unknown as HTMLElement);
 		expect(panel.style.getPropertyValue("--pane-max-left")).toBe("80px");
-		expect(panel.style.getPropertyValue("--pane-max-top")).toBe("48px");
+		expect(panel.style.getPropertyValue("--pane-max-top")).toBe("0px");
 		expect(panel.style.getPropertyValue("--pane-max-width")).toBe("900px");
-		expect(panel.style.getPropertyValue("--pane-max-height")).toBe("632px");
+		expect(panel.style.getPropertyValue("--pane-max-height")).toBe("680px");
 	});
 });
 

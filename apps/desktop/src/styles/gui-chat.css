@@ -11711,6 +11711,17 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
  * equal specificity, so this override is appended last to win. */
 .gui-pane-right--maximized {
 	margin: 0;
+	overflow: hidden;
+}
+
+.gui-pane-right--maximized > .gui-pane-inner > .gui-pane-head,
+.gui-pane-right--maximized .gui-pane-columns .gui-pane-head {
+	height: var(--gui-header-h);
+	min-height: var(--gui-header-h);
+	padding: 0 calc(var(--gui-global-controls-width, 0px) + 8px) 0 10px;
+	border-bottom: 1px solid var(--border);
+	box-sizing: border-box;
+	background-color: var(--color-surface);
 }
 
 /* ── Session info card (collapsed right panel's stand-in) ─────────────── */

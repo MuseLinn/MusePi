@@ -50,6 +50,7 @@ import {
 } from "@musepi/client-core/src/lib/managed-browser-host";
 import {
 	clearPanelMaximizedGeometry,
+	collapseMaximizedPanel,
 	exitPanelMaximized,
 	getPanelMaximized,
 	measurePanelMaximizedGeometry,
@@ -1452,7 +1453,7 @@ export function ContextPanel({
 	// expand/collapse animation anchor on re-open).
 	useLayoutEffect(() => {
 		if (open || !maximized) return;
-		exitPanelMaximized(panelRef.current, { sync: false, restoreWidth: false });
+		collapseMaximizedPanel(panelRef.current);
 	}, [open, maximized]);
 	// Reveal glow (dsh parity): re-activating the tab that is ALREADY on screen
 	// (rail click, shortcut) flashes the pane edge once so the click visibly
