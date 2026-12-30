@@ -97,7 +97,8 @@ export function hasValidWebhookSignature(
 	if (!/^\d{1,12}$/.test(timestamp)) return false;
 	const age = Math.abs(Math.floor(nowMs / 1000) - Number(timestamp));
 	if (age > WEBHOOK_SIGNATURE_TOLERANCE_SECONDS) return false;
-	const expected = createHmac("sha256", secret).update(`${id}.${timestamp}.`).update(raw).digest();
+	const hmacKey = secret.startsWith("whsec_") ? Buffer.from(secret.slice("whsec_".length), "base64") : secret;
+	const expected = createHmac("sha256", hmacKey).update(`${id}.${timestamp}.`).update(raw).digest();
 	let valid = false;
 	for (const entry of signature.split(" ")) {
 		if (!entry.startsWith("v1,")) continue;
@@ -415,7 +416,7 @@ async function readBoundedBytes(request: Request, max: number): Promise<Uint8Arr
 }
 
 const IDEMPOTENCY_MAX = 4_096;
-const IDEMPOTENCY_TTL_MS = 10 * 60_000;
+const IDEMPOTENCY_TTL_MS = 24 * 60 * 60_000;
 
 export interface WebhookServerDeps {
 	agentDir(): string;

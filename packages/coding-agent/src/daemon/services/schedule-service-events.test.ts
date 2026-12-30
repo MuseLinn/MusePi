@@ -216,3 +216,104 @@ describe("mail-triggered routines", () => {
 		}
 	});
 });
+
+describe("routine reliability", () => {
+	it("does not fake-fire an event-only routine as a schedule", async () => {
+		await freshConfigRoot();
+		saveCronTasks([channelTask()]);
+		const sent: string[] = [];
+		const service = eventService({ sent });
+		service.start();
+		try {
+			await flush();
+			expect(sent.length).toBe(0);
+			expect(loadCronTasks()[0]?.state.lastStatus).toBeUndefined();
+		} finally {
+			service.stop();
+		}
+	});
+
+	it("repairs a stuck running status after restart so inbound events can fire again", async () => {
+		await freshConfigRoot();
+		saveCronTasks([channelTask({ state: { createdAt: 1_000, lastStatus: "running" } })]);
+		const sent: string[] = [];
+		const service = eventService({ sent });
+		service.start();
+		try {
+			expect(loadCronTasks()[0]?.state.lastStatus).toBe("error");
+			expect(loadCronTasks()[0]?.state.lastError).toContain("restart");
+			expect(
+				service.noteChannelMessage({
+					channel: "telegram",
+					chatId: "-1001",
+					sender: "u42",
+					text: "please pay invoice 81",
+					messageId: "m-restart",
+					at: 2_000,
+				}),
+			).toEqual(["chan-1"]);
+			await flush();
+			expect(sent.length).toBe(1);
+		} finally {
+			service.stop();
+		}
+	});
+
+	it("queues a matching channel message that arrives while the routine is running", async () => {
+		await freshConfigRoot();
+		saveCronTasks([channelTask()]);
+		const sent: string[] = [];
+		let release: (() => void) | undefined;
+		const live: ScheduleLiveSession = {
+			agentSession: {
+				subscribe: l => {
+					release = () =>
+						l({
+							type: "agent_end",
+							messages: [{ role: "assistant", content: [{ type: "text", text: "done" }], stopReason: "stop" }],
+						} as unknown as AgentSessionEvent);
+					return () => {};
+				},
+				sendUserMessage: async text => {
+					sent.push(text);
+				},
+			},
+		};
+		const service = new ScheduleService({
+			createSession: async () => ({ sessionId: "run-session" }),
+			get: () => live,
+			deleteSession: async () => {},
+			onCronsChanged: () => {},
+		});
+		service.start();
+		try {
+			expect(
+				service.noteChannelMessage({
+					channel: "telegram",
+					chatId: "-1001",
+					text: "invoice one",
+					messageId: "q1",
+					at: 2_000,
+				}),
+			).toEqual(["chan-1"]);
+			await flush();
+			expect(sent.length).toBe(1);
+			expect(
+				service.noteChannelMessage({
+					channel: "telegram",
+					chatId: "-1001",
+					text: "invoice two",
+					messageId: "q2",
+					at: 3_000,
+				}),
+			).toEqual(["chan-1"]);
+			expect(sent.length).toBe(1);
+			release?.();
+			await flush();
+			expect(sent.length).toBe(2);
+			expect(sent[1]).toContain("invoice two");
+		} finally {
+			service.stop();
+		}
+	});
+});

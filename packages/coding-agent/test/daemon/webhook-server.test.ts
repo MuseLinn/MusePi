@@ -17,7 +17,7 @@ let server: BotWebhookServerHandle | null = null;
 let secret = "";
 const deliveries: Array<{ botId?: string; kind: string; note: string }> = [];
 
-function signSvix(id: string, timestamp: string, body: string, key: string): string {
+function signSvix(id: string, timestamp: string, body: string, key: string | Buffer): string {
 	const mac = createHmac("sha256", key).update(`${id}.${timestamp}.`).update(body).digest("base64");
 	return `v1,${mac}`;
 }
@@ -204,6 +204,11 @@ describe("bot webhook server", () => {
 				body,
 				now,
 			),
+		).toBe(true);
+		const standardSecret = `whsec_${Buffer.from("standard-webhooks-key").toString("base64")}`;
+		const standardSig = signSvix("m1", ts, body.toString(), Buffer.from("standard-webhooks-key"));
+		expect(
+			hasValidWebhookSignature({ id: "m1", timestamp: ts, signature: standardSig }, standardSecret, body, now),
 		).toBe(true);
 	});
 });
