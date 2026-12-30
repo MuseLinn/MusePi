@@ -188,6 +188,8 @@ export function SessionSidebar({
 	onQuickReply,
 	onOpenSearch,
 	onOpenMiniChat,
+	onSplitRight,
+	onSplitDown,
 	collapsed,
 	width,
 	onDeleteArchived,
@@ -299,6 +301,9 @@ export function SessionSidebar({
 	 *  picture-in-picture mini chat window (Electron); non-Electron hosts
 	 *  should fall back to opening the session in place. */
 	onOpenMiniChat?(sessionId: string): void;
+	/** Split a session from its row context menu (right or down). */
+	onSplitRight?(sessionId: string): void;
+	onSplitDown?(sessionId: string): void;
 	/** Daemon RPC client — the projects-tab ghost sweep probes each persisted
 	 *  folder with fs.stat; absent (non-Electron dev hosts) the sweep skips. */
 	rpc?: RpcClient;
@@ -3039,6 +3044,34 @@ export function SessionSidebar({
 																}
 															})();
 														},
+													},
+												]
+											: []),
+										...(onSplitRight || onSplitDown
+											? [
+													{
+														label: t("sessions.split"),
+														icon: "layout-column",
+														submenu: [
+															...(onSplitRight
+																? [
+																		{
+																			label: t("sessions.splitRight"),
+																			icon: "layout-right",
+																			onSelect: () => onSplitRight(sessionCtx.id),
+																		},
+																	]
+																: []),
+															...(onSplitDown
+																? [
+																		{
+																			label: t("sessions.splitDown"),
+																			icon: "layout-column",
+																			onSelect: () => onSplitDown(sessionCtx.id),
+																		},
+																	]
+																: []),
+														],
 													},
 												]
 											: []),

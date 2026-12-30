@@ -195,6 +195,8 @@ export {
  *  SlotComponentHost). Absent = every input slot renders nothing. */
 export interface SlotHostProps {
 	rpc: RpcClient | null;
+	/** Resident shell daemon RPC owning compiled plugin slots (when `rpc` is wrapped or remote). */
+	registryRpc?: RpcClient | null;
 	slot: string;
 	sessionId?: string | null;
 	cwd?: string;
@@ -251,6 +253,8 @@ export interface SessionComposerProps {
 	/** Open the right-panel background-jobs surface (host-owned tab). */
 	onOpenBackgroundJobs?(): void;
 	rpc: RpcClient;
+	/** Resident shell daemon RPC owning compiled plugin slots (when `rpc` is wrapped or remote). */
+	registryRpc?: RpcClient | null;
 	sessionId: string;
 	/** Input-slot renderer injected by the host shell (see SlotHostProps). */
 	slotHost?: ComponentType<SlotHostProps>;
@@ -455,20 +459,22 @@ export function SessionComposer({
 	onToggleVoiceCallMute,
 	onToggleVoiceCallSpeakerMute,
 	onOpenVoiceSettings,
+	registryRpc,
 	slotHost,
 	hideDecorations = false,
 	showPets,
 	shellHeader = null,
 }: SessionComposerProps): ReactNode {
 	const SlotHost = slotHost ?? NO_SLOT_HOST;
+	const slotRegistryRpc = registryRpc ?? rpc;
 	const petsAllowed = showPets ?? !hideDecorations;
 	const pet = useCompanionArt();
 	const petStageConfig = usePetStageConfig();
 	// composer 座位槽(dock / left / right):
 	// dock = 输入卡下方的整行(读数类内容,居中);left/right = 底部工具栏两端。
 	// list 语义 —— 扩展声明 conversation.composer.dock/left/right 槽位即注入组件。
-	const composerDockItems = useSlotComponents(rpc, COMPOSER_DOCK_SLOT);
-	const composerLeftItems = useSlotComponents(rpc, COMPOSER_LEFT_SLOT);
+	const composerDockItems = useSlotComponents(slotRegistryRpc, COMPOSER_DOCK_SLOT);
+	const composerLeftItems = useSlotComponents(slotRegistryRpc, COMPOSER_LEFT_SLOT);
 	const [text, setText] = useState(initialDraft ?? "");
 	// Report every change up to the entry so a mode flip keeps the draft.
 	useEffect(() => {
@@ -2415,13 +2421,13 @@ export function SessionComposer({
 							 * 不占用上方 dock 的状态行，也不会压在对话内容上。 */}
 							{composerDockItems.length > 0 && (
 								<div className="gui-composer-below-dock">
-									<SlotHost rpc={rpc} slot={COMPOSER_DOCK_SLOT} sessionId={sessionId} cwd={cwd} />
+									<SlotHost rpc={rpc} registryRpc={slotRegistryRpc} slot={COMPOSER_DOCK_SLOT} sessionId={sessionId} cwd={cwd} />
 								</div>
 							)}
 							{/* conversation.input.overlay / conversation.input.requestDraft / conversation.input.for 座位槽。 */}
-							<SlotHost rpc={rpc} slot={COMPOSER_OVERLAY_SLOT} sessionId={sessionId} cwd={cwd} />
-							<SlotHost rpc={rpc} slot={COMPOSER_REQUEST_DRAFT_SLOT} sessionId={sessionId} cwd={cwd} />
-							<SlotHost rpc={rpc} slot={COMPOSER_FOR_SLOT} sessionId={sessionId} cwd={cwd} />
+							<SlotHost rpc={rpc} registryRpc={slotRegistryRpc} slot={COMPOSER_OVERLAY_SLOT} sessionId={sessionId} cwd={cwd} />
+							<SlotHost rpc={rpc} registryRpc={slotRegistryRpc} slot={COMPOSER_REQUEST_DRAFT_SLOT} sessionId={sessionId} cwd={cwd} />
+							<SlotHost rpc={rpc} registryRpc={slotRegistryRpc} slot={COMPOSER_FOR_SLOT} sessionId={sessionId} cwd={cwd} />
 						</>
 					)
 				}
@@ -2502,18 +2508,18 @@ export function SessionComposer({
 				aboveRow={
 					<div className="gui-composer-above">
 						{/* conversation.input.dock 座位槽：输入卡上方的整行条目。 */}
-						<SlotHost rpc={rpc} slot={COMPOSER_INPUT_DOCK_SLOT} sessionId={sessionId} cwd={cwd} />
+						<SlotHost rpc={rpc} registryRpc={slotRegistryRpc} slot={COMPOSER_INPUT_DOCK_SLOT} sessionId={sessionId} cwd={cwd} />
 						{composerLeftItems.length > 0 || activeTask ? (
 							<div className="gui-composer-dock">
 								{/* conversation.input.left chips share the status row with the
 								 * queue/swarm chips. */}
-								<SlotHost rpc={rpc} slot={COMPOSER_LEFT_SLOT} sessionId={sessionId} cwd={cwd} />
+								<SlotHost rpc={rpc} registryRpc={slotRegistryRpc} slot={COMPOSER_LEFT_SLOT} sessionId={sessionId} cwd={cwd} />
 								{/* conversation.input.activity 座位槽:
 								 * 进行中的活动(子代理、后台任务)的扩展视图。 */}
-								<SlotHost rpc={rpc} slot={COMPOSER_ACTIVITY_SLOT} sessionId={sessionId} cwd={cwd} />
+								<SlotHost rpc={rpc} registryRpc={slotRegistryRpc} slot={COMPOSER_ACTIVITY_SLOT} sessionId={sessionId} cwd={cwd} />
 								{/* conversation.input.plan 座位槽:
 								 * 计划模式旁的扩展控件。 */}
-								<SlotHost rpc={rpc} slot={COMPOSER_PLAN_SLOT} sessionId={sessionId} cwd={cwd} />
+								<SlotHost rpc={rpc} registryRpc={slotRegistryRpc} slot={COMPOSER_PLAN_SLOT} sessionId={sessionId} cwd={cwd} />
 								{activeTask && (
 									<div className="gui-mode-row gui-mode-row--status">
 										<SwarmChip
@@ -2565,7 +2571,7 @@ export function SessionComposer({
 					<>
 						{/* conversation.input.attachments 座位槽:
 						 * 附件区——待发附件的清单、扫描、批量操作。 */}
-						<SlotHost rpc={rpc} slot={COMPOSER_ATTACHMENTS_SLOT} sessionId={sessionId} cwd={cwd} />
+						<SlotHost rpc={rpc} registryRpc={slotRegistryRpc} slot={COMPOSER_ATTACHMENTS_SLOT} sessionId={sessionId} cwd={cwd} />
 						<AttachMenu
 							goalMode={modes?.goalMode?.enabled === true || goalArmed}
 							planMode={modes?.planMode === true}
@@ -2635,7 +2641,7 @@ export function SessionComposer({
 						{/* conversation.input.model 座位槽:
 						 * 模型选择器旁的事实位——积分余额、模型配额、该模型的
 						 * 专属控件都挂这里,而不是挤进模型菜单里。 */}
-						<SlotHost rpc={rpc} slot={COMPOSER_MODEL_SLOT} sessionId={sessionId} cwd={cwd} />
+						<SlotHost rpc={rpc} registryRpc={slotRegistryRpc} slot={COMPOSER_MODEL_SLOT} sessionId={sessionId} cwd={cwd} />
 						{/* Design-style select (M3.7b §3, WorkBuddy footer-pill
 						 * parity): the pick writes via session.setDesignSystem;
 						 * the daemon injects the resolved system's brief
@@ -2671,13 +2677,13 @@ export function SessionComposer({
 					<>
 						{/* conversation.input.right 座位槽:
 						 * 扩展声明 conversation.input.right 槽位即注入工具栏右端。 */}
-						<SlotHost rpc={rpc} slot={COMPOSER_RIGHT_SLOT} sessionId={sessionId} cwd={cwd} />
+						<SlotHost rpc={rpc} registryRpc={slotRegistryRpc} slot={COMPOSER_RIGHT_SLOT} sessionId={sessionId} cwd={cwd} />
 						{/* Approval mode (input permission-picker):
 						 * the daemon re-reads tools.approvalMode on every tool call. */}
 						<ApprovalModeButton rpc={rpc} />
 						{/* conversation.input.permission 座位槽:
 						 * 权限模式旁——与「本次调用允许什么」相关的扩展控件。 */}
-						<SlotHost rpc={rpc} slot={COMPOSER_PERMISSION_SLOT} sessionId={sessionId} cwd={cwd} />
+						<SlotHost rpc={rpc} registryRpc={slotRegistryRpc} slot={COMPOSER_PERMISSION_SLOT} sessionId={sessionId} cwd={cwd} />
 						{(effectiveContextUsage != null || Boolean(sessionId && rpc)) && (
 							<ContextRing
 								percent={effectiveContextUsage?.percent ?? 0}

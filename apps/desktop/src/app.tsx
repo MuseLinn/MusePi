@@ -21,12 +21,6 @@ import {
 	archiveSession as writeArchivedSession,
 } from "@musepi/client-core";
 import { ActionToastStack } from "@musepi/client-core/src/components/ActionToast";
-import {
-	DEFERRED_DESKTOP_CSS_ID,
-	DEFERRED_DESKTOP_CSS_PATH,
-	ensureLazyStylesheet,
-	preloadLazyStylesheet,
-} from "@musepi/client-core/src/lib/lazy-css";
 import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
 import type { McpAuthRequest } from "@musepi/client-core/src/components/McpAuthCard";
 import {
@@ -35,7 +29,12 @@ import {
 	SplitDropOverlay,
 } from "@musepi/client-core/src/components/shell/SplitDropOverlay";
 import { laneOfHeader, showsCompactionMarks } from "@musepi/client-core/src/components/shell/session-lane";
-import { type ActionToastInput, pushActionToast } from "@musepi/client-core/src/lib/action-toast";
+import {
+	type ActionToastInput,
+	dismissActionToastSource,
+	dismissSessionCompletionToast,
+	pushActionToast,
+} from "@musepi/client-core/src/lib/action-toast";
 import { peekAgentRoleSeed, seedAgentRole } from "@musepi/client-core/src/lib/agent-role";
 import { type AgentSignalSource, agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
 import { applyAgentEvent } from "@musepi/client-core/src/lib/agent-transcripts";
@@ -164,11 +163,18 @@ import {
 	SIDEBAR_WIDTH_MAX_PX,
 	SIDEBAR_WIDTH_MIN_PX,
 } from "@musepi/client-core/src/lib/layout-metrics";
+import {
+	DEFERRED_DESKTOP_CSS_ID,
+	DEFERRED_DESKTOP_CSS_PATH,
+	ensureLazyStylesheet,
+	preloadLazyStylesheet,
+} from "@musepi/client-core/src/lib/lazy-css";
 import { setLocalAgentsCacheScope } from "@musepi/client-core/src/lib/local-agents-store";
 import { watchManagedBrowserBridge } from "@musepi/client-core/src/lib/managed-browser-bridge";
 import {
 	findNotificationHistoryBySource,
 	listNotificationHistory,
+	removeNotificationHistoryBySource,
 	subscribeNotificationHistory,
 } from "@musepi/client-core/src/lib/notification-history";
 import {
@@ -178,7 +184,12 @@ import {
 	subscribeNotificationSessionRequest,
 } from "@musepi/client-core/src/lib/notification-nav";
 import { mcpAuthRequests } from "@musepi/client-core/src/lib/notification-requests";
-import { dispatchNotification, dispatchScheduledRun } from "@musepi/client-core/src/lib/notify";
+import {
+	dispatchNotification,
+	dispatchScheduledRun,
+	documentUnfocused,
+	notifyWhileFocused,
+} from "@musepi/client-core/src/lib/notify";
 import {
 	SETTINGS_TOUR_EVENT,
 	showOnboardingSpotlight,
@@ -254,7 +265,13 @@ import {
 	swapPanes,
 } from "@musepi/client-core/src/lib/split-tree";
 import { detectClientSurface } from "@musepi/client-core/src/lib/surface";
-import { readHiddenSurfaces, readSurfaceOrder, surfaceById } from "@musepi/client-core/src/lib/surfaces/registry";
+import {
+	AGENT_INFO_SURFACE,
+	readHiddenSurfaces,
+	readSurfaceOrder,
+	sessionAgentTabDescriptor,
+	surfaceById,
+} from "@musepi/client-core/src/lib/surfaces/registry";
 import { isDockOpen, setDockOpen, toggleDockOpen } from "@musepi/client-core/src/lib/terminal-dock-state";
 import { usePanelTabs } from "@musepi/client-core/src/lib/use-panel-tabs";
 import { usePointerDrag } from "@musepi/client-core/src/lib/use-pointer-drag";
@@ -404,6 +421,7 @@ import {
 	LayoutDashboard,
 	LayoutPanelTop,
 	ListTodo,
+	Info as InfoIconData,
 	Pause as PauseIconData,
 	Play as PlayIconData,
 	Sparkles,
@@ -495,6 +513,7 @@ import {
 } from "./lib/rail-peek";
 import { grantRemoteAccessConsent, hasRemoteAccessConsent } from "./lib/remote-access-consent";
 import { RetainedSessionStores } from "./lib/retained-session-stores";
+import { readRightPanelSessionCollapsed, writeRightPanelCollapsed } from "./lib/right-panel-state";
 import { cleanupAction, cleanupCandidates, cleanupDays, cleanupEnabled, runCleanupOnce } from "./lib/session-cleanup";
 import {
 	isConnectionNotReadyError,
@@ -1047,22 +1066,40 @@ export interface SplitLeafPlacement {
 	readonly topRight: boolean;
 }
 
+export interface SplitLeafPlacement {
+	readonly topRow: boolean;
+	readonly topLeft: boolean;
+	readonly topRight: boolean;
+	readonly bottomLeft?: boolean;
+}
+
 export function computeSplitLeafPlacements(root: SplitNode): Map<string, SplitLeafPlacement> {
 	const map = new Map<string, SplitLeafPlacement>();
-	const walk = (node: SplitNode, topRow: boolean, leftEdge: boolean, rightEdge: boolean): void => {
+	const walk = (
+		node: SplitNode,
+		topRow: boolean,
+		bottomRow: boolean,
+		leftEdge: boolean,
+		rightEdge: boolean,
+	): void => {
 		if (node.kind === "leaf") {
-			map.set(node.id, { topRow, topLeft: topRow && leftEdge, topRight: topRow && rightEdge });
+			map.set(node.id, {
+				topRow,
+				topLeft: topRow && leftEdge,
+				topRight: topRow && rightEdge,
+				bottomLeft: bottomRow && leftEdge,
+			});
 			return;
 		}
 		if (node.direction === "row") {
-			walk(node.first, topRow, leftEdge, false);
-			walk(node.second, topRow, false, rightEdge);
+			walk(node.first, topRow, bottomRow, leftEdge, false);
+			walk(node.second, topRow, bottomRow, false, rightEdge);
 		} else {
-			walk(node.first, topRow, leftEdge, rightEdge);
-			walk(node.second, false, leftEdge, rightEdge);
+			walk(node.first, topRow, false, leftEdge, rightEdge);
+			walk(node.second, false, bottomRow, leftEdge, rightEdge);
 		}
 	};
-	walk(root, true, true, true);
+	walk(root, true, true, true, true);
 	return map;
 }
 
@@ -1126,6 +1163,8 @@ export function WorkbenchSplitPaneHeader({
 	canSplit = true,
 	paused = false,
 	onTogglePause,
+	sessionInfoOpen = false,
+	onToggleSessionInfo,
 	onOpenInIde,
 	onNavigateProjectHome,
 	onRenameSession,
@@ -1150,6 +1189,8 @@ export function WorkbenchSplitPaneHeader({
 	readonly canSplit?: boolean;
 	readonly paused?: boolean;
 	readonly onTogglePause?: () => void;
+	readonly sessionInfoOpen?: boolean;
+	readonly onToggleSessionInfo?: () => void;
 	readonly onOpenInIde?: () => void;
 	readonly onNavigateProjectHome?: () => void;
 	readonly onRenameSession?: (nextTitle: string) => void;
@@ -1366,6 +1407,28 @@ export function WorkbenchSplitPaneHeader({
 				data-gui-window-drag="off"
 				data-open={menuOpen ? "true" : undefined}
 			>
+				{onToggleSessionInfo ? (
+					<button
+						type="button"
+						data-split-pane-session-info="true"
+						className={`gui-split-pane-btn${sessionInfoOpen ? " gui-split-pane-btn--active" : ""}`}
+						title={sessionInfoOpen ? t("general.sessionInfoHide") : t("general.sessionInfoShow")}
+						aria-label={sessionInfoOpen ? t("general.sessionInfoHide") : t("general.sessionInfoShow")}
+						aria-pressed={sessionInfoOpen}
+						onClick={e => {
+							e.stopPropagation();
+							onToggleSessionInfo();
+						}}
+					>
+						<MorphIcon
+							icon={InfoIconData}
+							size={13}
+							spring="snappy"
+							reducedMotion="user"
+							className="h-3.5 w-3.5"
+						/>
+					</button>
+				) : null}
 				{onOpenInIde ? (
 					<button
 						type="button"
@@ -1624,9 +1687,13 @@ function WorkbenchRightDock({
 	useEffect(() => {
 		if (!panelSelectRequest || panelSelectRequest.nonce === handledSelectNonceRef.current) return;
 		handledSelectNonceRef.current = panelSelectRequest.nonce;
-		setActiveView(panelSelectRequest.id);
+		if (panelSelectRequest.id === AGENT_INFO_SURFACE && focusedSessionId) {
+			panelTabs.open(sessionAgentTabDescriptor(focusedSessionId, tabLabelFor(AGENT_INFO_SURFACE)));
+		} else {
+			setActiveView(panelSelectRequest.id);
+		}
 		if (!rightPanelOpen) onExpandRightPanel();
-	}, [panelSelectRequest, setActiveView, rightPanelOpen, onExpandRightPanel]);
+	}, [panelSelectRequest, focusedSessionId, panelTabs, tabLabelFor, setActiveView, rightPanelOpen, onExpandRightPanel]);
 
 	const [mounted, setMounted] = useState(rightPanelOpen);
 	if (rightPanelOpen && !mounted) setMounted(true);
@@ -1762,6 +1829,7 @@ const SIDE_WIDTH_MIN = SIDEBAR_WIDTH_MIN_PX;
 const SIDE_WIDTH_MAX = SIDEBAR_WIDTH_MAX_PX;
 const SIDE_WIDTH_DEFAULT = SIDEBAR_WIDTH_DEFAULT_PX;
 const SIDE_WIDTH_STORAGE_KEY = "musepi-gui-side-w";
+const RIGHT_PANEL_SURFACE_SELECTOR = ".gui-pane-right--inner";
 /** Rail destination pins (dsh panellist parity): null = everything pinned
  *  (factory state); a stored array is the pinned set, the rest live behind
  *  the rail's More menu. `home` is never unpinnable (AppRail enforces). */
@@ -2664,14 +2732,16 @@ function AppInner(): ReactNode {
 		const step = sideWidth * (coarse ? 0.1 : 0.02);
 		writeSideWidth(Math.round(Math.min(SIDE_WIDTH_MAX, Math.max(SIDE_WIDTH_MIN, sideWidth + direction * step))));
 	};
-	const [rightCollapsed, setRightCollapsed] = useState(() => localStorage.getItem("musepi-gui-right") === "0");
+	const [rightCollapsed, setRightCollapsed] = useState(() => readRightPanelSessionCollapsed(selectedId));
+	const activeRightPanelSessionIdRef = useRef<string | null>(selectedId);
 	const rightCollapsedRef = useRef(rightCollapsed);
 	rightCollapsedRef.current = rightCollapsed;
 	const rightTargetCollapsedRef = useRef(rightCollapsed);
 	const morphRightCollapsed = useCallback((next: boolean, opts?: { immediate?: boolean }): void => {
 		rightTargetCollapsedRef.current = next;
-		localStorage.setItem("musepi-gui-right", next ? "0" : "1");
-		const resolveSurface = (): HTMLElement | null => document.querySelector<HTMLElement>(".gui-pane-right--inner");
+		writeRightPanelCollapsed(activeRightPanelSessionIdRef.current, next);
+		const resolveSurface = (): HTMLElement | null =>
+			document.querySelector<HTMLElement>(RIGHT_PANEL_SURFACE_SELECTOR);
 		const resolveAnchor = (): HTMLButtonElement | null =>
 			document.querySelector<HTMLButtonElement>(".gui-right-rail-collapse");
 		// When the avatar-island shared-element View Transition owns this
@@ -2703,6 +2773,14 @@ function AppInner(): ReactNode {
 	// Session info card: one open choice per session, independent of the right
 	// panel's state — the card keeps its dock seat beside an open panel.
 	const sessionInfo = useSessionInfoCardVisibility({ sessionId: selectedId });
+	const [sessionInfoToggleNonce, setSessionInfoToggleNonce] = useState(0);
+	const togglePrimarySessionInfo = useCallback((): void => {
+		setSessionInfoToggleNonce(n => n + 1);
+	}, []);
+	const [sideInfoOpenIds, setSideInfoOpenIds] = useState<Record<string, boolean>>({});
+	const toggleSideSessionInfo = useCallback((sessionId: string): void => {
+		setSideInfoOpenIds(prev => ({ ...prev, [sessionId]: !prev[sessionId] }));
+	}, []);
 	const [project, setProject] = useState<string | null>(() => {
 		try {
 			return localStorage.getItem("musepi-gui-project");
@@ -3021,9 +3099,11 @@ function AppInner(): ReactNode {
 	pendingAsksRef.current = pendingAsks;
 
 	/** Insert/replace one ask in the queue, keeping arrival order. A NEW ask
-	 *  also raises a stamped centre note (meta.askRequestId, like an
-	 *  approval's) so it can be answered from the notification centre, and
-	 *  mirrors into the pending-ask registry the centre reads payloads from. */
+	 *  clears any stale completion toast for the same session, and raises a
+	 *  stamped centre note (meta.askRequestId) so it can be answered from the
+	 *  notification centre — unless the user is already focused on that exact
+	 *  session where the interactive AskCard just opened directly above the
+	 *  composer (Slack/Linear/OpenCode parity: no redundant corner toast). */
 	const upsertPendingAsk = useCallback((next: AskRequest & { sessionId?: string }): void => {
 		const isNew = !pendingAsksRef.current.some(item => item.requestId === next.requestId);
 		setPendingAsks(current => {
@@ -3034,23 +3114,40 @@ function AppInner(): ReactNode {
 			return copy;
 		});
 		registerPendingAsk(next);
+		if (next.sessionId) {
+			dismissSessionCompletionToast(next.sessionId);
+		}
 		if (isNew) {
+			const viewingFocusedSession =
+				next.sessionId !== undefined &&
+				next.sessionId === dockSessionIdRef.current &&
+				!documentUnfocused(typeof document === "undefined" ? undefined : document);
+			if (viewingFocusedSession && !notifyWhileFocused()) return;
+			const extraQuestions = (next.questions ?? [])
+				.slice(1)
+				.map(q => q.header?.trim() || q.question.trim())
+				.filter(Boolean);
 			dispatchNotification(
 				"question",
 				{ lastMessage: next.title },
 				{
 					sessionId: next.sessionId,
 					meta: { askRequestId: next.requestId },
-					details: next.title,
+					details: extraQuestions.length > 0 ? extraQuestions.join(" · ") : undefined,
 					dedupeKey: `ask:${next.sessionId ?? "?"}:${next.requestId}`,
 				},
 			);
 		}
 	}, []);
-	/** Drop one ask (answered here or settled by another device). */
+	/** Drop one ask (answered here or settled by another device), clearing its
+	 *  live toast and notification centre row to match approval cleanup. */
 	const removePendingAsk = useCallback((requestId: string): void => {
+		const removed = pendingAsksRef.current.find(item => item.requestId === requestId);
+		const key = `ask:${removed?.sessionId ?? "?"}:${requestId}`;
 		setPendingAsks(current => current.filter(item => item.requestId !== requestId));
 		unregisterPendingAsk(requestId);
+		removeNotificationHistoryBySource(key);
+		dismissActionToastSource(key);
 	}, []);
 	// MCP authorization card: one parked browser grant per session. It stays
 	// until the daemon reports a terminal state, so the settling frame carries
@@ -4530,6 +4627,30 @@ function AppInner(): ReactNode {
 		if (!leaf || leaf.id === "primary") return null;
 		return leaf.sessionId;
 	}, [splitState]);
+	// Per-session right-panel collapse state (dsh parity) outside split view.
+	// Inside split view all panes share ONE right-panel container, so switching
+	// focused panes keeps the dock open/collapsed state steady while switching
+	// its per-session tabs.
+	const splitActiveNow = splitState !== null && countLeafPanes(splitState.root) > 1;
+	const rightPanelSessionId = focusedSplitSessionId ?? selectedId;
+	activeRightPanelSessionIdRef.current = rightPanelSessionId;
+	const prevRightPanelSessionIdRef = useRef<string | null>(rightPanelSessionId);
+	const prevSplitActiveForRightPanelRef = useRef<boolean>(splitActiveNow);
+	useLayoutEffect(() => {
+		const wasSplit = prevSplitActiveForRightPanelRef.current;
+		prevSplitActiveForRightPanelRef.current = splitActiveNow;
+		if (splitActiveNow || wasSplit) {
+			prevRightPanelSessionIdRef.current = rightPanelSessionId;
+			return;
+		}
+		if (prevRightPanelSessionIdRef.current === rightPanelSessionId) return;
+		prevRightPanelSessionIdRef.current = rightPanelSessionId;
+		const nextCollapsed = readRightPanelSessionCollapsed(rightPanelSessionId);
+		rightTargetCollapsedRef.current = nextCollapsed;
+		if (rightCollapsedRef.current === nextCollapsed) return;
+		cancelSurfaceClip(document.querySelector<HTMLElement>(RIGHT_PANEL_SURFACE_SELECTOR));
+		setRightCollapsed(nextCollapsed);
+	}, [rightPanelSessionId, splitActiveNow]);
 	useEffect(() => {
 		const clearDrag = (): void => {
 			setActiveSidebarSessionDrag(null);
@@ -11443,6 +11564,29 @@ function AppInner(): ReactNode {
 		}
 		handleTabDragSplitEnd({ ...payload, tabId: alt.id, label: alt.label });
 	};
+	const findComposerDropHostAtPoint = (
+		clientX: number,
+		clientY: number,
+		targetEl: HTMLElement | null,
+	): HTMLElement | null => {
+		const closestHost = targetEl?.closest<HTMLElement>("[data-composer-session-drop='true']");
+		if (closestHost) return closestHost;
+		const root = splitViewportRef.current;
+		if (!root) return null;
+		const hosts = root.querySelectorAll<HTMLElement>("[data-composer-session-drop='true']");
+		for (const host of hosts) {
+			const boxEl =
+				host.closest(".gui-composer-wrap--hero") !== null
+					? (host.querySelector<HTMLElement>(".gui-composer") ?? host)
+					: host;
+			const rect = boxEl.getBoundingClientRect();
+			if (rect.width <= 0 || rect.height <= 0) continue;
+			if (clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) {
+				return host;
+			}
+		}
+		return null;
+	};
 	// HTML5 drag-and-drop bridge for left-sidebar session & bot rows:
 	// - Dropping onto the chat viewport splits (4-way) or replaces the target pane.
 	// - Hovering over a Workbench Composer defers cleanly so Composer highlights its
@@ -11452,7 +11596,9 @@ function AppInner(): ReactNode {
 		const payload = readSidebarSessionDragData(e.dataTransfer);
 		if (!payload) return;
 		const targetEl = e.target as HTMLElement | null;
-		if (!payload.isBot && targetEl?.closest("[data-composer-session-drop='true']")) {
+		if (!payload.isBot && findComposerDropHostAtPoint(e.clientX, e.clientY, targetEl)) {
+			e.preventDefault();
+			if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
 			setTabSplitDrag(prev => (prev === null ? prev : null));
 			return;
 		}
@@ -11494,8 +11640,20 @@ function AppInner(): ReactNode {
 		if (!hasSidebarSessionDrag(e.dataTransfer)) return;
 		const payload = readSidebarSessionDragData(e.dataTransfer);
 		const targetEl = e.target as HTMLElement | null;
-		if (payload && !payload.isBot && targetEl?.closest("[data-composer-session-drop='true']")) {
+		const matchedComposerHost =
+			payload && !payload.isBot ? findComposerDropHostAtPoint(e.clientX, e.clientY, targetEl) : null;
+		if (matchedComposerHost && payload) {
+			e.preventDefault();
+			e.stopPropagation();
+			setActiveSidebarSessionDrag(null);
 			setTabSplitDrag(null);
+			if (payload.sessionId && !targetEl?.closest("[data-composer-session-drop='true']")) {
+				matchedComposerHost.dispatchEvent(
+					new CustomEvent<SidebarSessionDragPayload>(COMPOSER_INSERT_SESSION_REF_EVENT, {
+						detail: payload,
+					}),
+				);
+			}
 			return;
 		}
 		e.preventDefault();
@@ -12316,6 +12474,8 @@ function AppInner(): ReactNode {
 								onQuickReply={quickReply}
 								onOpenSearch={openPalette}
 								onOpenMiniChat={openMiniChatFor}
+								onSplitRight={id => handleSplitSession(id, "right")}
+								onSplitDown={id => handleSplitSession(id, "bottom")}
 								unread={unreadSessions}
 								failed={failedSessions}
 								onToggleUnread={toggleUnread}
@@ -12488,6 +12648,22 @@ function AppInner(): ReactNode {
 							 * unmount) while settings fills the column, so the
 							 * transcript/virtual-list state survives the round-trip. */}
 							<SessionTabsWorkbenchContext.Provider value={workbenchContextValue}>
+								{(() => {
+									const rightDockLifted =
+										!rightCollapsed &&
+										!shell.chatColKeeperHidden &&
+										!settingsOpen &&
+										!boardOpen &&
+										!scheduledOpen &&
+										!capabilityOpen &&
+										!prBoardOpen &&
+										!artifactsOpen &&
+										!notificationsOpen &&
+										!(
+											contributedDestinationId !== null &&
+											(selectedId === null || (contributedDestinationId === "bot" && store === null))
+										);
+									return (
 								<GuiHeader
 									store={store}
 									rpc={rpc}
@@ -12527,11 +12703,14 @@ function AppInner(): ReactNode {
 										(selectedId === null && !settingsActive && !botLaneActive)
 									}
 									splitActive={isSplitActive}
+									rightDockLifted={rightDockLifted}
 									botIdentity={headerBotIdentity}
 									paused={pauseInfo.sessionId === selectedId && pauseInfo.paused}
 									pausedAt={pauseInfo.sessionId === selectedId ? pauseInfo.pausedAt : null}
 									onTogglePause={() => void togglePause()}
 									pauseDisabled={selectedId === null}
+									sessionInfoOpen={sessionInfo.open}
+									onToggleSessionInfo={togglePrimarySessionInfo}
 									globalPaused={globalPause.paused}
 									onToggleGlobalPause={() => void toggleGlobalPause()}
 									onNewSession={startNewTask}
@@ -12556,6 +12735,8 @@ function AppInner(): ReactNode {
 									remote={activeSessionRemote}
 									onOpenCollab={() => openRemoteAccess("session")}
 									onDeleteSession={deleteSession}
+									onSplitRight={selectedId ? () => handleSplitSession(selectedId, "right") : undefined}
+									onSplitDown={selectedId ? () => handleSplitSession(selectedId, "bottom") : undefined}
 									onHeaderSplitDragMove={handleSingleHeaderSplitDragMove}
 									onHeaderSplitDragEnd={handleSingleHeaderSplitDragEnd}
 									instanceControl={instanceControl}
@@ -12564,6 +12745,8 @@ function AppInner(): ReactNode {
 									canGoBack={canGoBackInHistory(navHistory)}
 									canGoForward={canGoForwardInHistory(navHistory)}
 								/>
+									);
+								})()}
 							</SessionTabsWorkbenchContext.Provider>
 							<div
 								className={
@@ -12587,6 +12770,7 @@ function AppInner(): ReactNode {
 												chatView={{
 													mini: isSplitActive,
 													focusedPanelSessionId: focusedSplitSessionId,
+													showPets: !isSplitActive || splitState?.focusedPaneId === "primary",
 													renderBotManagePane: props => <BotManagePane {...props} />,
 													renderComposer: props => (
 														<Composer
@@ -12695,6 +12879,8 @@ function AppInner(): ReactNode {
 													sessionTitle: activeSessionLabel,
 													sessionInfoOpen: sessionInfo.open,
 													onToggleSessionInfo: sessionInfo.toggle,
+													hideSessionInfoToggle: true,
+													sessionInfoToggleNonce,
 													sessionLoading: sessionLoadingStage === "skeleton",
 													sessionLoadingStage,
 													asks: activeAsks,
@@ -12853,12 +13039,18 @@ function AppInner(): ReactNode {
 																		!sideCollapsed &&
 																		activePanelPresent &&
 																		(!pageDestinationActive || secondTierPanelVisible);
+																	const rightDockLifted =
+																		!rightCollapsed &&
+																		!shell.chatColKeeperHidden &&
+																		!chatKeeperHidden;
 																	const splitFrameStyle = isSplitActive
 																		? ({
 																				"--gui-side-w-visible": sidebarDockedNow
 																					? "var(--gui-side-w)"
 																					: "0px",
-																				"--gui-right-dock-w": rightCollapsed ? "44px" : "332px",
+																				...(rightCollapsed
+																					? { "--gui-right-dock-w": "44px" }
+																					: {}),
 																			} as CSSProperties)
 																		: undefined;
 																	return (
@@ -12866,13 +13058,14 @@ function AppInner(): ReactNode {
 																			className="gui-workbench-frame gui-workbench-stage relative flex h-full min-h-0 min-w-0 flex-1 flex-row"
 																			data-workbench-frame="true"
 																			data-split-active={isSplitActive ? "true" : "false"}
+																			data-right-dock-lifted={rightDockLifted ? "true" : "false"}
 																			data-empty-home={selectedId === null ? "true" : "false"}
 																			style={splitFrameStyle}
 																		>
 																			<div
 																				ref={splitViewportRef}
 																				className="gui-workbench-panes relative flex h-full min-h-0 min-w-0 flex-1 flex-col"
-																				onDragOver={handleViewportDragOver}
+																				onDragOverCapture={handleViewportDragOver}
 																				onDragLeave={handleViewportDragLeave}
 																				onDrop={handleViewportDrop}
 																			>
@@ -12882,9 +13075,9 @@ function AppInner(): ReactNode {
 																						focusedPaneId={splitState.focusedPaneId}
 																						onFocusPane={paneId =>
 																							setSplitState(prev =>
-																								prev
+																								prev && prev.focusedPaneId !== paneId
 																									? { ...prev, focusedPaneId: paneId }
-																									: null,
+																									: prev,
 																							)
 																						}
 																						onResizeSplit={(splitId, ratio) =>
@@ -13045,6 +13238,12 @@ function AppInner(): ReactNode {
 																									data-split-pane-placement={
 																										placement.topRow ? "top-row" : "stacked"
 																									}
+																									data-top-left={
+																										placement.topLeft ? "true" : undefined
+																									}
+																									data-bottom-left={
+																										placement.bottomLeft ? "true" : undefined
+																									}
 																									data-focused={
 																										ctx.focused ? "true" : undefined
 																									}
@@ -13066,6 +13265,26 @@ function AppInner(): ReactNode {
 																										topRight={placement.topRight}
 																										canSplit={canSplitMore}
 																										paused={panePaused}
+																										sessionInfoOpen={
+																											isPrimary
+																												? sessionInfo.open
+																												: Boolean(
+																														targetSessionId &&
+																															sideInfoOpenIds[
+																																targetSessionId
+																															],
+																													)
+																										}
+																										onToggleSessionInfo={
+																											isPrimary
+																												? togglePrimarySessionInfo
+																												: targetSessionId
+																													? () =>
+																															toggleSideSessionInfo(
+																																targetSessionId,
+																															)
+																													: undefined
+																										}
 																										onTogglePause={
 																											targetSessionId
 																												? () =>
@@ -13176,6 +13395,7 @@ function AppInner(): ReactNode {
 																								sessionId={item.sessionId}
 																								label={item.label}
 																								hideHeader
+																								peerChrome
 																								rpc={getWrappedSideSessionRpc(
 																									resolveSessionOwnerRpc({
 																										sessionId: item.sessionId,
@@ -13190,7 +13410,68 @@ function AppInner(): ReactNode {
 																										fallbackRpc: rpc,
 																									}),
 																								)}
+																								registryRpc={uiRpc}
+																								slotHost={SlotComponentHost}
+																								showPets={
+																									splitState?.focusedPaneId ===
+																									item.paneId
+																								}
+																								sessionInfoOpen={Boolean(
+																									item.sessionId &&
+																										sideInfoOpenIds[item.sessionId],
+																								)}
+																								onToggleSessionInfo={
+																									item.sessionId
+																										? () =>
+																												toggleSideSessionInfo(
+																													item.sessionId!,
+																												)
+																										: undefined
+																								}
 																								activeSessionId={null}
+																								onOpenAgentInfo={() => {
+																									setSplitState(prev =>
+																										prev
+																											? {
+																													...prev,
+																													focusedPaneId:
+																														item.paneId,
+																												}
+																											: null,
+																									);
+																									setPanelSelect({
+																										id: AGENT_INFO_SURFACE,
+																										nonce: ++panelSelectNonce.current,
+																									});
+																									if (
+																										rightCollapsedRef.current ||
+																										rightTargetCollapsedRef.current
+																									)
+																										morphRightCollapsed(false);
+																								}}
+																								onOpenBackgroundJobs={() => {
+																									setSplitState(prev =>
+																										prev
+																											? {
+																													...prev,
+																													focusedPaneId:
+																														item.paneId,
+																												}
+																											: null,
+																									);
+																									setPanelSelect({
+																										id: "jobs",
+																										nonce: ++panelSelectNonce.current,
+																									});
+																									if (
+																										rightCollapsedRef.current ||
+																										rightTargetCollapsedRef.current
+																									)
+																										morphRightCollapsed(false);
+																								}}
+																								onAddProvider={() =>
+																									openSettings("providers")
+																								}
 																								onOpenSession={id => {
 																									const prevPrimaryId =
 																										store?.sessionId ?? null;

@@ -71,52 +71,70 @@ function readPanelTabs(storageKey: string): PanelTabState {
 }
 
 export function usePanelTabs(storageKey: string): UsePanelTabsResult {
-	const [state, setState] = useState<PanelTabState>(() => readPanelTabs(storageKey));
+	const [entry, setEntry] = useState<{ key: string; state: PanelTabState }>(() => ({
+		key: storageKey,
+		state: readPanelTabs(storageKey),
+	}));
 
-	// cwd arrives asynchronously on cold boot — the storage key changes after
-	// mount, so re-load instead of writing the old cwd's layout into the new.
+	// Synchronously expose the target key's saved tabs on render 0 of a key
+	// change so switching focused sessions never flashes or persists the
+	// previous session's tab strip into the next session's storage slot.
+	const activeState = entry.key === storageKey ? entry.state : readPanelTabs(storageKey);
+
+	// Keep the stored state synced to the current key once the switch commits.
 	useEffect(() => {
-		setState(readPanelTabs(storageKey));
+		setEntry(prev => (prev.key === storageKey ? prev : { key: storageKey, state: readPanelTabs(storageKey) }));
 	}, [storageKey]);
 
 	useEffect(() => {
+		if (entry.key !== storageKey) return;
 		try {
-			localStorage.setItem(storageKey, JSON.stringify(serializePanelTabs(state)));
+			localStorage.setItem(entry.key, JSON.stringify(serializePanelTabs(entry.state)));
 		} catch {
 			// Storage full / disabled — tab layout is cosmetic, never fatal.
 		}
-	}, [storageKey, state]);
+	}, [storageKey, entry]);
+
+	const mutate = useCallback(
+		(updater: (current: PanelTabState) => PanelTabState): void => {
+			setEntry(prev => {
+				const base = prev.key === storageKey ? prev.state : readPanelTabs(storageKey);
+				return { key: storageKey, state: updater(base) };
+			});
+		},
+		[storageKey],
+	);
 
 	const open = useCallback(
 		(descriptor: PanelTabDescriptor, options?: UpsertPanelTabOptions): void =>
-			setState(s => upsertPanelTab(s, descriptor, options)),
-		[],
+			mutate(s => upsertPanelTab(s, descriptor, options)),
+		[mutate],
 	);
-	const close = useCallback((id: string): void => setState(s => closePanelTab(s, id)), []);
-	const closeMany = useCallback((ids: readonly string[]): void => setState(s => closePanelTabs(s, ids)), []);
-	const duplicate = useCallback((id: string): void => setState(s => duplicatePanelTab(s, id)), []);
-	const activate = useCallback((id: string): void => setState(s => activatePanelTab(s, id)), []);
+	const close = useCallback((id: string): void => mutate(s => closePanelTab(s, id)), [mutate]);
+	const closeMany = useCallback((ids: readonly string[]): void => mutate(s => closePanelTabs(s, ids)), [mutate]);
+	const duplicate = useCallback((id: string): void => mutate(s => duplicatePanelTab(s, id)), [mutate]);
+	const activate = useCallback((id: string): void => mutate(s => activatePanelTab(s, id)), [mutate]);
 	const reorder = useCallback(
 		(fromId: string, toId: string): void =>
-			setState(s => {
+			mutate(s => {
 				const tabs = reorderPanelTabs(s.tabs, fromId, toId);
 				return tabs === s.tabs ? s : { ...s, tabs };
 			}),
-		[],
+		[mutate],
 	);
 	const setDirty = useCallback(
-		(id: string, dirty: boolean): void => setState(s => setPanelTabDirty(s, id, dirty)),
-		[],
+		(id: string, dirty: boolean): void => mutate(s => setPanelTabDirty(s, id, dirty)),
+		[mutate],
 	);
 	const moveToColumn = useCallback(
-		(id: string, column: PanelColumn): void => setState(s => movePanelTabToColumn(s, id, column)),
-		[],
+		(id: string, column: PanelColumn): void => mutate(s => movePanelTabToColumn(s, id, column)),
+		[mutate],
 	);
-	const setSplit = useCallback((split: boolean): void => setState(s => setPanelSplit(s, split)), []);
-	const setSplitRatio = useCallback((ratio: number): void => setState(s => setPanelSplitRatio(s, ratio)), []);
+	const setSplit = useCallback((split: boolean): void => mutate(s => setPanelSplit(s, split)), [mutate]);
+	const setSplitRatio = useCallback((ratio: number): void => mutate(s => setPanelSplitRatio(s, ratio)), [mutate]);
 
 	return {
-		...state,
+		...activeState,
 		open,
 		close,
 		closeMany,

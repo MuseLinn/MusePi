@@ -17,6 +17,7 @@ import {
 	type UsageMetricMode,
 	WELCOME_STATS_CHANGED_EVENT,
 	type WelcomeStatsMode,
+	welcomeStatsModeKey,
 } from "@musepi/client-core/src/lib/usage-insights";
 import { getUsageQuotaController, type UsageQuotaSnapshot } from "@musepi/client-core/src/lib/usage-quota-store";
 import { usePointerLight } from "@musepi/client-core/src/lib/use-pointer-light";
@@ -374,7 +375,7 @@ export function WelcomeStatsCard({
 		const syncMetric = (): void => setMetricModeState(readUsageMetricMode());
 		const onStorage = (ev: StorageEvent): void => {
 			if (ev.key === "musepi-gui-usage-stats") setCache(readCachedUsageMap());
-			if (ev.key === "musepi-gui-welcome-stats") syncMode();
+			if (ev.key === welcomeStatsModeKey()) syncMode();
 			if (ev.key === "musepi-gui-usage-metric-mode") syncMetric();
 		};
 		window.addEventListener(WELCOME_STATS_CHANGED_EVENT, syncMode);

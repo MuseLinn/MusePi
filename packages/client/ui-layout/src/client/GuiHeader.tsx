@@ -39,7 +39,7 @@ import { useStoreSelector } from "@musepi/client-core/src/lib/use-store";
 import { Icon } from "@musepi/client-ui-primitives";
 import { NOTIFICATIONS_BELL_SLOT } from "@musepi/client-ui-shell/client";
 import type { SessionTabRow } from "@musepi/client-ui-sidebar/src/client/SessionTabsStrip";
-import { Pause as PauseIconData, Play as PlayIconData, Square as SquareIconData } from "lucide";
+import { Info as InfoIconData, Pause as PauseIconData, Play as PlayIconData, Square as SquareIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { CSSProperties, ReactNode, PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -124,11 +124,14 @@ export function GuiHeader({
 	botLane = false,
 	pageDestination = false,
 	splitActive = false,
+	rightDockLifted = false,
 	botIdentity,
 	paused,
 	pausedAt,
 	onTogglePause,
 	pauseDisabled,
+	sessionInfoOpen,
+	onToggleSessionInfo,
 	globalPaused,
 	onToggleGlobalPause,
 	onNewSession,
@@ -148,6 +151,8 @@ export function GuiHeader({
 	remote,
 	onOpenCollab,
 	onDeleteSession,
+	onSplitRight,
+	onSplitDown,
 	onHeaderSplitDragMove,
 	onHeaderSplitDragEnd,
 	instanceControl,
@@ -184,6 +189,10 @@ export function GuiHeader({
 	 *  rounded card, so GuiHeader renders only the leading window cluster and
 	 *  the global top-right utility cluster (`全局暂停`, `迷你窗`, bell). */
 	splitActive?: boolean;
+	/** Right-panel tab bar is lifted into the topbar row alongside GuiHeader:
+	 *  header shrinks to stop at the right-panel seam so utility controls sit
+	 *  left of the seam and the lifted tab bar owns the top-right drag band. */
+	rightDockLifted?: boolean;
 	/** The current bot's face+name node for the minimal title seat. */
 	botIdentity?: ReactNode;
 	/** Per-session agent freeze (TUI `/pause` parity). */
@@ -192,6 +201,9 @@ export function GuiHeader({
 	onTogglePause?(): void;
 	/** No session open (welcome scene): nothing to freeze — button disabled. */
 	pauseDisabled?: boolean;
+	/** Per-session overview card open state (rendered in titlebar controls). */
+	sessionInfoOpen?: boolean;
+	onToggleSessionInfo?(): void;
 	/** Process-global freeze (daemon-wide, fullscreen overlay): engaged state. */
 	globalPaused?: boolean;
 	onToggleGlobalPause?(): void;
@@ -225,6 +237,9 @@ export function GuiHeader({
 	onOpenCollab(): void;
 	/** Permanently delete a session (journal + index). */
 	onDeleteSession(sessionId: string): Promise<boolean>;
+	/** Split the active session horizontally (right) or vertically (down). */
+	onSplitRight?(): void;
+	onSplitDown?(): void;
 	/** Header-region pointer drag-to-split callbacks (4-way drop zone). */
 	onHeaderSplitDragMove?(payload: { tabId: string; label: string; clientX: number; clientY: number }): void;
 	onHeaderSplitDragEnd?(payload: {
@@ -338,10 +353,19 @@ export function GuiHeader({
 		return observeResize(el, publish);
 	}, []);
 	useEffect(() => {
+		document.documentElement.style.setProperty("--gui-overlay-right-w", hasOverlay ? "150px" : "0px");
+	}, [hasOverlay]);
+	useEffect(() => {
 		const el = globalControlsRef.current;
 		if (!el) return;
 		let last = "";
+		let lastUtility = "";
 		const publish = () => {
+			const utility = `${el.offsetWidth + 8}px`;
+			if (utility !== lastUtility) {
+				lastUtility = utility;
+				document.documentElement.style.setProperty("--gui-global-utility-w", utility);
+			}
 			const total = el.offsetWidth + (hasOverlay ? 150 : 16) + 8;
 			const next = `${total}px`;
 			if (next === last) return;
@@ -353,6 +377,7 @@ export function GuiHeader({
 	}, [hasOverlay]);
 	const menuBtnRef = useRef<HTMLButtonElement | null>(null);
 	const [appMenuOpen, setAppMenuOpen] = useState(false);
+	const [splitMenuOpen, setSplitMenuOpen] = useState(false);
 	const [openInOpen, setOpenInOpen] = useState(false);
 	const [projOpen, setProjOpen] = useState(false);
 	const [editingTitle, setEditingTitle] = useState(false);
@@ -823,14 +848,17 @@ export function GuiHeader({
 		<header
 			className={`gui-header flex flex-shrink-0 items-center gap-2 px-4${
 				store ? " gui-header--session" : " gui-header--welcome"
-			}${splitActive ? " gui-header--split" : ""}`}
+			}${splitActive ? " gui-header--split" : ""}${rightDockLifted ? " gui-header--dock-lifted" : ""}`}
 			data-split-active={splitActive ? "true" : undefined}
+			data-right-dock-lifted={rightDockLifted ? "true" : undefined}
 			style={
 				{
 					// Right carve only: native titleBarOverlay hit area (win/linux).
+					// When the right-panel tab bar is lifted into the topbar row, CSS
+					// stops the header left of the dock seam instead of padding under it.
 					// Left clearance is the .gui-header-spacer's job (§5t) — never
 					// an inline paddingLeft guess.
-					...(hasOverlay ? { paddingRight: 150 } : {}),
+					...(hasOverlay && (!rightDockLifted || splitActive) ? { paddingRight: 150 } : {}),
 					"--gui-side-w-visible":
 						(sidebarDocked ?? (!sideCollapsed && panelAvailable)) ? "var(--gui-side-w)" : "0px",
 				} as CSSProperties
@@ -938,6 +966,37 @@ export function GuiHeader({
 						<kbd className="gui-header-command-key">{shellPlatform() === "darwin" ? "⌘K" : "Ctrl+K"}</kbd>
 					</button>
 				)}
+				{onToggleGlobalPause && (
+					<button
+						type="button"
+						data-header-trigger="global-pause"
+						data-gui-window-drag="off"
+						className={`gui-pause-btn gui-global-pause-btn gui-tool-btn--p2${globalPaused ? " gui-pause-btn--active" : ""}`}
+						title={globalPaused ? t("tools.resumeAllSessions") : t("tools.pauseAllSessions")}
+						aria-label={globalPaused ? t("tools.resumeAllSessions") : t("tools.pauseAllSessions")}
+						aria-pressed={globalPaused === true}
+						onClick={() => onToggleGlobalPause()}
+					>
+						<MorphIcon
+							icon={globalPaused ? PlayIconData : SquareIconData}
+							size={14}
+							spring="snappy"
+							reducedMotion="user"
+							className="h-3.5 w-3.5"
+						/>
+					</button>
+				)}
+				<button
+					type="button"
+					data-header-trigger="mini-chat"
+					data-gui-window-drag="off"
+					className="gui-tool-btn gui-tool-btn--p2 h-7 w-7"
+					title={t("general.miniChat")}
+					aria-label={t("general.miniChat")}
+					onClick={() => void openMiniChat()}
+				>
+					<Icon name="apps-2-ai" className="h-4 w-4" />
+				</button>
 			</div>
 			{/* §5t leading-cluster carve spacer: reserves the part of the fixed
 			 * float cluster (menu, history arrows, instance pill, command
@@ -1076,7 +1135,10 @@ export function GuiHeader({
 								portal
 								anchor={titleMenuBtnRef.current}
 								align="right"
-								onOpenChange={setTitleMenuOpen}
+								onOpenChange={open => {
+									setTitleMenuOpen(open);
+									if (!open) setSplitMenuOpen(false);
+								}}
 							>
 								{!botLane && (
 									<>
@@ -1113,6 +1175,62 @@ export function GuiHeader({
 											<Icon name="share-2" className="h-3.5 w-3.5" />
 											<span>{t("settings.shareCurrentSession")}</span>
 										</button>
+										{(onSplitRight || onSplitDown) && (
+											<div
+												className="gui-title-submenu-wrap"
+												onMouseEnter={() => setSplitMenuOpen(true)}
+												onMouseLeave={() => setSplitMenuOpen(false)}
+											>
+												<button
+													type="button"
+													className="gui-view-opt gui-title-submenu-trigger"
+													data-header-submenu="split"
+													aria-haspopup="menu"
+													aria-expanded={splitMenuOpen}
+													onClick={() => setSplitMenuOpen(v => !v)}
+												>
+													<Icon name="layout-column" className="h-3.5 w-3.5" />
+													<span>{t("sessions.split")}</span>
+													<Icon name="arrow-right-s" className="ml-auto h-3.5 w-3.5 opacity-60" />
+												</button>
+												{splitMenuOpen && (
+													<div className="gui-title-submenu gui-menu-popup gui-menu-popup--entered" role="menu">
+														{onSplitRight && (
+															<button
+																type="button"
+																role="menuitem"
+																className="gui-view-opt"
+																data-header-split-action="right"
+																onClick={() => {
+																	setSplitMenuOpen(false);
+																	setTitleMenuOpen(false);
+																	onSplitRight();
+																}}
+															>
+																<Icon name="layout-right" className="h-3.5 w-3.5" />
+																<span>{t("sessions.splitRight")}</span>
+															</button>
+														)}
+														{onSplitDown && (
+															<button
+																type="button"
+																role="menuitem"
+																className="gui-view-opt"
+																data-header-split-action="down"
+																onClick={() => {
+																	setSplitMenuOpen(false);
+																	setTitleMenuOpen(false);
+																	onSplitDown();
+																}}
+															>
+																<Icon name="layout-column" className="h-3.5 w-3.5" />
+																<span>{t("sessions.splitDown")}</span>
+															</button>
+														)}
+													</div>
+												)}
+											</div>
+										)}
 									</>
 								)}
 								<button
@@ -1439,6 +1557,26 @@ export function GuiHeader({
 								</MenuPopup>
 							</div>
 						)}
+						{!botLane && onToggleSessionInfo && (
+							<button
+								type="button"
+								data-header-trigger="session-info"
+								className={`gui-pause-btn gui-tool-btn--p2${sessionInfoOpen ? " gui-pause-btn--active" : ""}`}
+								title={sessionInfoOpen ? t("general.sessionInfoHide") : t("general.sessionInfoShow")}
+								aria-label={sessionInfoOpen ? t("general.sessionInfoHide") : t("general.sessionInfoShow")}
+								aria-pressed={sessionInfoOpen === true}
+								disabled={pauseDisabled === true}
+								onClick={() => onToggleSessionInfo()}
+							>
+								<MorphIcon
+									icon={InfoIconData}
+									size={14}
+									spring="snappy"
+									reducedMotion="user"
+									className="h-3.5 w-3.5"
+								/>
+							</button>
+						)}
 						{!botLane && onTogglePause && (
 							<button
 								type="button"
@@ -1476,43 +1614,15 @@ export function GuiHeader({
 					</div>
 				)}
 				{showSessionControls && <span className="gui-header-cluster-sep" aria-hidden="true" />}
-				{/* Global utility cluster: daemon-wide pause, mini-chat PiP, and
-				 * Notification Center bell right beside native OS window controls. */}
+				{/* Top-right utility cluster: Notification Center bell stays pinned
+				 * beside native OS window controls; global pause and mini-chat PiP
+				 * sit beside the command capsule in the leading cluster. */}
 				<div
 					ref={globalControlsRef}
 					className="gui-header-global-controls flex shrink-0 items-center gap-1"
 					data-global-controls="true"
 					data-gui-window-drag="off"
 				>
-					{onToggleGlobalPause && (
-						<button
-							type="button"
-							data-header-trigger="global-pause"
-							className={`gui-pause-btn gui-global-pause-btn gui-tool-btn--p2${globalPaused ? " gui-pause-btn--active" : ""}`}
-							title={globalPaused ? t("tools.resumeAllSessions") : t("tools.pauseAllSessions")}
-							aria-label={globalPaused ? t("tools.resumeAllSessions") : t("tools.pauseAllSessions")}
-							aria-pressed={globalPaused === true}
-							onClick={() => onToggleGlobalPause()}
-						>
-							<MorphIcon
-								icon={globalPaused ? PlayIconData : SquareIconData}
-								size={14}
-								spring="snappy"
-								reducedMotion="user"
-								className="h-3.5 w-3.5"
-							/>
-						</button>
-					)}
-					<button
-						type="button"
-						data-header-trigger="mini-chat"
-						className="gui-tool-btn gui-tool-btn--p2 h-7 w-7"
-						title={t("general.miniChat")}
-						aria-label={t("general.miniChat")}
-						onClick={() => void openMiniChat()}
-					>
-						<Icon name="apps-2-ai" className="h-4 w-4" />
-					</button>
 					<SlotComponentHost rpc={rpc} slot={NOTIFICATIONS_BELL_SLOT} />
 				</div>
 			</div>

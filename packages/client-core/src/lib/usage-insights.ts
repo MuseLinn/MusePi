@@ -10,6 +10,7 @@ export type QuotaPaceStatus = "idle" | "ok" | "tight" | "exhaust";
 
 export const DASHBOARD_CACHE_KEY = "musepi-gui-usage-stats";
 export const WELCOME_STATS_MODE_KEY = "musepi-gui-welcome-stats";
+export const WELCOME_STATS_MINI_MODE_KEY = "musepi-gui-welcome-stats-mini";
 export const WELCOME_STATS_CHANGED_EVENT = "musepi-welcome-stats-changed";
 export const USAGE_METRIC_MODE_KEY = "musepi-gui-usage-metric-mode";
 export const USAGE_METRIC_MODE_CHANGED_EVENT = "musepi-usage-metric-mode-changed";
@@ -215,9 +216,21 @@ export function formatShortEta(ms: number, locale: string): string {
 	return isZh ? `${mins}分钟` : `${mins}m`;
 }
 
+function isMiniWindowContext(): boolean {
+	try {
+		return typeof location !== "undefined" && new URLSearchParams(location.search).get("mini") === "1";
+	} catch {
+		return false;
+	}
+}
+
+export function welcomeStatsModeKey(): string {
+	return isMiniWindowContext() ? WELCOME_STATS_MINI_MODE_KEY : WELCOME_STATS_MODE_KEY;
+}
+
 export function readWelcomeStatsMode(): WelcomeStatsMode {
 	try {
-		const raw = localStorage.getItem(WELCOME_STATS_MODE_KEY);
+		const raw = localStorage.getItem(welcomeStatsModeKey());
 		if (raw === "compact" || raw === "expanded" || raw === "hidden") return raw;
 	} catch {
 		// localStorage unavailable
@@ -227,7 +240,7 @@ export function readWelcomeStatsMode(): WelcomeStatsMode {
 
 export function setWelcomeStatsMode(mode: WelcomeStatsMode): void {
 	try {
-		localStorage.setItem(WELCOME_STATS_MODE_KEY, mode);
+		localStorage.setItem(welcomeStatsModeKey(), mode);
 	} catch {
 		// localStorage unavailable
 	}

@@ -54,6 +54,7 @@ export const sessions = {
 	// ── Workbench session tabs & 4-way split panes ────────────────────────────
 	"sessions.pinTab": "固定标签页",
 	"sessions.unpinTab": "取消固定标签页",
+	"sessions.split": "分屏",
 	"sessions.splitRight": "向右分栏",
 	"sessions.splitDown": "向下分栏",
 	"sessions.closeTabsToRight": "关闭右侧标签页",

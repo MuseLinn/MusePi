@@ -1,5 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import { panelSeamX, seamAnchorRight } from "@musepi/client-core/src/lib/panel-maximize";
+import { Window } from "happy-dom";
+import {
+	measurePanelMaximizedGeometry,
+	panelMaximizeColumn,
+	panelSeamX,
+	seamAnchorRight,
+} from "@musepi/client-core/src/lib/panel-maximize";
 
 /**
  * The right panel's width grip sits in the middle of the gap between the scene
@@ -47,5 +53,51 @@ describe("seamAnchorRight", () => {
 		});
 		expect(seamAnchorRight({ right: 1000 }, null, null)).toEqual({ right: 1000 });
 		expect(seamAnchorRight(null, null, null)).toBeNull();
+	});
+});
+
+describe("split-mode maximize anchor", () => {
+	it("anchors to .gui-workbench-panes and clips top to .gui-split-pane-card when outside .gui-chat-surface", () => {
+		const win = new Window();
+		const doc = win.document;
+		const frame = doc.createElement("div");
+		frame.className = "gui-workbench-frame";
+		frame.setAttribute("data-split-active", "true");
+		const panes = doc.createElement("div");
+		panes.className = "gui-workbench-panes";
+		panes.getBoundingClientRect = (() => ({
+			left: 80,
+			top: 0,
+			width: 900,
+			height: 680,
+			right: 980,
+			bottom: 680,
+		})) as never;
+		const card = doc.createElement("div");
+		card.className = "gui-split-pane-card";
+		card.getBoundingClientRect = (() => ({
+			left: 80,
+			top: 48,
+			width: 446,
+			height: 632,
+			right: 526,
+			bottom: 680,
+		})) as never;
+		panes.appendChild(card);
+		const dock = doc.createElement("div");
+		dock.className = "gui-workbench-right-dock";
+		const panel = doc.createElement("aside");
+		panel.className = "gui-pane-right--inner";
+		dock.appendChild(panel);
+		frame.appendChild(panes);
+		frame.appendChild(dock);
+		doc.body.appendChild(frame);
+
+		expect(panelMaximizeColumn(panel as unknown as HTMLElement) === (panes as unknown as HTMLElement)).toBe(true);
+		measurePanelMaximizedGeometry(panel as unknown as HTMLElement);
+		expect(panel.style.getPropertyValue("--pane-max-left")).toBe("80px");
+		expect(panel.style.getPropertyValue("--pane-max-top")).toBe("48px");
+		expect(panel.style.getPropertyValue("--pane-max-width")).toBe("900px");
+		expect(panel.style.getPropertyValue("--pane-max-height")).toBe("632px");
 	});
 });

@@ -233,7 +233,10 @@ export function SplitPaneContainer({
 					data-split-session-id={node.sessionId ?? ""}
 					data-focused={focused ? "true" : undefined}
 					className={`gui-split-leaf relative flex min-h-0 min-w-0 flex-1 flex-col${focused ? " gui-split-leaf--focused" : ""}`}
-					onPointerDown={() => {
+					onPointerDownCapture={() => {
+						if (!isOnly && node.id !== focusedPaneId) onFocusPane(node.id);
+					}}
+					onFocusCapture={() => {
 						if (!isOnly && node.id !== focusedPaneId) onFocusPane(node.id);
 					}}
 				>

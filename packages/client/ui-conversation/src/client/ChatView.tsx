@@ -71,7 +71,11 @@ import {
 } from "@musepi/client-core/src/components/transcript/turn-trace";
 import { useWorkingNow } from "@musepi/client-core/src/components/transcript/use-working-now";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
-import { AGENT_ISLAND_TRANSITION, useAgentIdentity } from "@musepi/client-core/src/lib/agent-identity";
+import {
+	AGENT_ISLAND_TRANSITION,
+	formatAgentLastActivity,
+	useAgentIdentity,
+} from "@musepi/client-core/src/lib/agent-identity";
 import {
 	ADVISOR_AGENT_ROLE,
 	DEFAULT_AGENT_ROLE,
@@ -182,7 +186,7 @@ import { transcriptPathIds } from "@musepi/client-core/src/lib/turn-map-path";
 import { type UsePanelTabsResult, usePanelTabs } from "@musepi/client-core/src/lib/use-panel-tabs";
 import { usePointerDrag } from "@musepi/client-core/src/lib/use-pointer-drag";
 import { useStore } from "@musepi/client-core/src/lib/use-store";
-import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
+import { flySharedElementGhost, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
 import {
 	createIncrementalSpeaker,
 	type IncrementalSpeaker,
@@ -207,7 +211,7 @@ import {
 } from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
 import { BotIntro } from "@musepi/client-ui-agents/src/client/BotIntro";
 import { BotEngineBadge } from "@musepi/client-ui-agents/src/client/bot-engine-badge";
-import { IslandDeck, type IslandPodModel } from "@musepi/client-ui-agents/src/client/island-deck";
+import type { IslandPodModel } from "@musepi/client-ui-agents/src/client/island-deck";
 import {
 	approvalsIslandPod,
 	asksIslandPod,
@@ -241,6 +245,7 @@ import type { ReminderRow } from "@musepi/client-ui-composer/src/composer/Remind
 import { SessionComposer, type SessionComposerProps } from "@musepi/client-ui-composer/src/composer/SessionComposer";
 import type { ThinkingLevel } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import { CONVERSATION_CHAT_NODE_SLOT } from "@musepi/client-ui-conversation/client";
+import { AgentIsland } from "@musepi/client-ui-conversation/src/client/AgentIsland";
 import { AskPopover } from "@musepi/client-ui-conversation/src/client/AskPopover";
 import { BtwFloatingCard } from "@musepi/client-ui-conversation/src/client/BtwFloatingCard";
 import { ChatDropAnchor } from "@musepi/client-ui-conversation/src/client/ChatDropAnchor";
@@ -316,6 +321,7 @@ import {
 	captureWelcomeExitChrome,
 	playComposerBidirectionalMorph,
 } from "./composer-morph";
+import { focusPaneComposerOnBlankClick } from "./pane-composer-focus";
 import { useVoiceCall } from "./use-voice-call";
 
 type HeroComposerProps = ComponentProps<typeof HeroComposer>;
@@ -497,6 +503,9 @@ interface OpenTurnTraceState {
 	sessionId: string | null;
 }
 
+const PANEL_AGENT_AVATAR_SELECTOR =
+	".gui-pane-right--inner:not(.gui-pane-right--inner--closed) .gui-agent-info-head > .gui-agent-avatar";
+
 /** Keeps the 1s `useWorkingNow` tick scoped to the open trace dialog so a
  *  live trace refreshes smoothly without re-rendering all of `ChatView`. */
 function LiveTurnTracePanel({
@@ -599,11 +608,14 @@ export function ChatView({
 	sessionTitle,
 	sessionInfoOpen = false,
 	onToggleSessionInfo,
+	hideSessionInfoToggle = false,
+	sessionInfoToggleNonce,
 	connectionState,
 	onReconnect,
 	interruptedBanner,
 	renderComposer,
 	renderBotManagePane,
+	showPets,
 	useExtensionScrollbarSkins: useScrollbarSkins = () => {},
 }: {
 	store: GuiSessionStore | null;
@@ -699,6 +711,9 @@ export function ChatView({
 	/** Reveal a file in the right panel: the caller (App) opens the panel;
 	 *  ChatView relays the path into the ContextPanel/FilePane preview. */
 	onOpenFileInPanel?(path: string): void;
+	/** Override pixel companion pet visibility (forwarded into sessionComposerProps
+	 *  so split mode respects focus even when the composer-bar plugin claims the slot). */
+	showPets?: boolean;
 	/** Optional host renderer for hoisted MCP App (`ui://`) tool results. */
 	renderMcpApp?: (meta: McpAppToolCardMeta) => ReactNode;
 	/** Optional renderer for a named MCP App tab (`mcp-app:<server>/<tool>`) in the right panel. */
@@ -763,6 +778,10 @@ export function ChatView({
 	/** Session info card visibility (app.tsx persists one choice per session). */
 	sessionInfoOpen?: boolean;
 	onToggleSessionInfo?(): void;
+	/** Hide the in-head `(i)` toggle when the host titlebar owns the button. */
+	hideSessionInfoToggle?: boolean;
+	/** Monotonic nonce bumped when the host titlebar `(i)` button is clicked. */
+	sessionInfoToggleNonce?: number;
 	/** Daemon connection state for the island connection pod; absent or
 	 *  "open" shows nothing. */
 	connectionState?: "idle" | "connecting" | "open" | "closed";
@@ -1573,9 +1592,11 @@ export function ChatView({
 		() =>
 			agentSignalsFromSnapshot(snap, {
 				now: nowMs,
+				questions: asks.length,
+				awaitingInput: asks.length > 0,
 				...(turnOutcome ? { outcome: turnOutcome, justFinished: true } : {}),
 			}),
-		[snap, nowMs, turnOutcome],
+		[snap, nowMs, asks.length, turnOutcome],
 	);
 	// Avatar display toggle lives in Settings → appearance (musepi-gui-avatars).
 	// The per-row avatars are gone (one identity per conversation), so this now
@@ -1652,29 +1673,10 @@ export function ChatView({
 	// The island's second line pairs the live state with how long ago the last
 	// activity landed (the reference bot island's hierarchy). The 15s clock
 	// above keeps it current without a per-frame timer.
-	const agentLastActivity = useMemo(() => {
-		// The island second line is a relative clock, always spelled out in
-		// full ("1 小时前", never a bare "1/1" that reads as a counter).
-		const last = snap?.entries[snap.entries.length - 1];
-		if (!last) return null;
-		let at = 0;
-		try {
-			at = entryStartMs(last);
-		} catch {
-			return null;
-		}
-		if (!Number.isFinite(at) || at <= 0) return null;
-		const diff = Math.max(0, nowMs - at);
-		if (diff < 60_000) return t("transcript.justNow");
-		if (diff < 3_600_000) return t("transcript.minAgoWithCount", { count: String(Math.floor(diff / 60_000)) });
-		if (diff < 86_400_000) return t("transcript.hAgoWithCount", { count: String(Math.floor(diff / 3_600_000)) });
-		if (diff < 30 * 86_400_000)
-			return t("transcript.daysAgoWithCount", { count: String(Math.floor(diff / 86_400_000)) });
-		const date = new Date(at);
-		return Number.isNaN(date.getTime())
-			? null
-			: t("transcript.activityDate", { date: `${date.getMonth() + 1}/${date.getDate()}` });
-	}, [snap?.entries, nowMs]);
+	const agentLastActivity = useMemo(
+		() => formatAgentLastActivity(snap?.entries, nowMs),
+		[snap?.entries, nowMs],
+	);
 	/* Dual-mode tail presence collaboration badge & upward L2 glass popover body:
 	 * Workbench gets live trace split bar, active `task` subagents (clicking opens
 	 * the right-side SubagentPanel drawer), recent 5–6 steps piercing `run_code`
@@ -2427,29 +2429,85 @@ export function ChatView({
 		}
 		const avatar = agentIslandAvatarRef.current;
 		if (agentInfoExpanded && onToggleRightPanel) {
-			const panelAvatar = document.querySelector<HTMLElement>(
-				".gui-pane-right--inner:not(.gui-pane-right--inner--closed) .gui-agent-info-head > .gui-agent-avatar",
-			);
-			// Reverse one-take: the panel's face is the old snapshot and the
-			// island's face is the destination the browser morphs back into.
-			if (avatar && panelAvatar) {
-				morphSurfaceBack(panelAvatar, avatar, AGENT_ISLAND_TRANSITION, onToggleRightPanel, {
-					surfaceOnly: true,
-					// The avatar names in gui-chat.css exist only under this
-					// gesture's class, so unrelated morphs never capture them.
-					extraClass: "gui-vt-agent-island",
+			const panelAvatar = document.querySelector<HTMLElement>(PANEL_AGENT_AVATAR_SELECTOR);
+			// Drive the collapse through the live WAAPI clip + synchronized
+			// `margin-left` path instead of a View Transition so the main view
+			// width adjusts frame-by-frame alongside the avatar flight.
+			if (avatar && panelAvatar && !motionDisabled()) {
+				const panelEl = panelAvatar.closest<HTMLElement>(".gui-pane-right--inner");
+				// `animateSurfaceClip` marks the panel `pointerEvents: "none"` inline
+				// while collapsing, so a click arriving mid-close reverses back open.
+				const reversingOpen = panelEl?.style.pointerEvents === "none";
+				if (reversingOpen) {
+					onToggleRightPanel();
+					flySharedElementGhost(avatar, panelAvatar, {
+						key: AGENT_ISLAND_TRANSITION,
+						source: avatar,
+					});
+					return;
+				}
+				const fromRect = panelAvatar.getBoundingClientRect();
+				const avatarRect = avatar.getBoundingClientRect();
+				const islandBody = avatar.closest<HTMLElement>(".gui-agent-island-body");
+				const panelCs = panelEl ? getComputedStyle(panelEl) : null;
+				const currentMarginLeft = panelCs ? Number.parseFloat(panelCs.marginLeft) || 0 : 0;
+				const freedWidth = panelEl
+					? Math.max(
+							0,
+							panelEl.getBoundingClientRect().width +
+								(panelCs ? Number.parseFloat(panelCs.marginRight) || 0 : 0) +
+								currentMarginLeft,
+						)
+					: 0;
+				const centered = islandBody ? getComputedStyle(islandBody).position === "absolute" : false;
+				const dx = centered ? freedWidth / 2 : 0;
+				const toRect = {
+					top: avatarRect.top,
+					left: avatarRect.left + dx,
+					right: avatarRect.right + dx,
+					bottom: avatarRect.bottom,
+					width: avatarRect.width,
+					height: avatarRect.height,
+				};
+				onToggleRightPanel();
+				flySharedElementGhost(panelAvatar, avatar, {
+					key: AGENT_ISLAND_TRANSITION,
+					fromRect,
+					toRect,
+					source: panelAvatar,
 				});
 			} else {
 				onToggleRightPanel();
 			}
 			return;
 		}
+		const openingPanel = !rightPanelOpen;
 		const open = (): void => {
 			panelTabs.open(sessionAgentTabDescriptor(sessionId, tabLabelFor(AGENT_INFO_SURFACE)));
 			if (!rightPanelOpen) onExpandRightPanel?.();
 		};
-		// Without the avatar (avatars switched off, or the island unmounted in
-		// focus mode) the click is a plain state change.
+		// Expanding from the island uses the same live WAAPI clip + synchronized
+		// `margin-left` path as the right rail so the main column shrinks in
+		// real time (a View Transition freezes `::view-transition-new(root)`).
+		if (avatar && openingPanel) {
+			if (motionDisabled()) {
+				open();
+			} else {
+				const fromRect = avatar.getBoundingClientRect();
+				open();
+				const panelAvatar = document.querySelector<HTMLElement>(PANEL_AGENT_AVATAR_SELECTOR);
+				if (panelAvatar) {
+					flySharedElementGhost(avatar, panelAvatar, {
+						key: AGENT_ISLAND_TRANSITION,
+						fromRect,
+						source: avatar,
+					});
+				}
+			}
+			return;
+		}
+		// Switching tabs inside an already-open panel does not change width, so
+		// keep the shared-element View Transition morph.
 		if (avatar)
 			morphSurfaceFrom(avatar, AGENT_ISLAND_TRANSITION, open, {
 				surfaceOnly: true,
@@ -3889,6 +3947,7 @@ export function ChatView({
 		}),
 		asksIslandPod({
 			count: asks.length,
+			preview: asks[0]?.title,
 			onJump: () => window.dispatchEvent(new Event("musepi-gui-focus-asks")),
 		}),
 		connectionState !== undefined && connectionState !== "open"
@@ -3909,8 +3968,6 @@ export function ChatView({
 			done: todoBoard.done,
 			hasActive: todoBoard.hasActive,
 			current: todoBoard.current,
-			appendText: todoBoard.appendText,
-			onAppendChange: todoBoard.setAppendText,
 			onOp: todoBoard.op,
 		}),
 		worksIslandPod({
@@ -6019,13 +6076,38 @@ export function ChatView({
 	// still reads "show" and reopens it in one press instead of two. The header
 	// toggle is exempt: its own click owns the transition, and closing here
 	// first would swallow the reopen.
+	const handleSessionInfoToggle = useCallback((): void => {
+		if (!onToggleSessionInfo) return;
+		if (!sessionInfoNarrowRow) {
+			onToggleSessionInfo();
+			return;
+		}
+		// Narrow row: the float is the only seat, and it needs both the
+		// stored preference and an explicit request, so each click sets
+		// or clears the pair instead of reading back the rendered seat.
+		if (sessionInfoFloatChosen) setSessionInfoFloatRequested(false);
+		else setSessionInfoFloatRequested(true);
+		if (sessionInfoFloatChosen === sessionInfoOpen) onToggleSessionInfo();
+	}, [onToggleSessionInfo, sessionInfoNarrowRow, sessionInfoFloatChosen, sessionInfoOpen]);
+	const lastSessionInfoToggleNonceRef = useRef(sessionInfoToggleNonce ?? 0);
+	useEffect(() => {
+		if (sessionInfoToggleNonce === undefined) return;
+		if (sessionInfoToggleNonce === lastSessionInfoToggleNonceRef.current) return;
+		lastSessionInfoToggleNonceRef.current = sessionInfoToggleNonce;
+		handleSessionInfoToggle();
+	}, [sessionInfoToggleNonce, handleSessionInfoToggle]);
 	useEffect(() => {
 		if (!sessionInfoFloatOpen) return;
 		const onPointerDown = (event: PointerEvent): void => {
 			const target = event.target instanceof Element ? event.target : null;
 			const card = document.querySelector(".gui-session-info--float");
 			if (card?.contains(target)) return;
-			if (target?.closest(".gui-chat-info-toggle")) return;
+			if (
+				target?.closest(
+					".gui-chat-info-toggle, [data-split-pane-session-info], [data-header-trigger='session-info']",
+				)
+			)
+				return;
 			setSessionInfoFloatRequested(false);
 		};
 		const onKeyDown = (event: KeyboardEvent): void => {
@@ -6040,7 +6122,12 @@ export function ChatView({
 			if (!target) return;
 			const card = document.querySelector(".gui-session-info--float");
 			if (card?.contains(target)) return;
-			if (target.closest(".gui-chat-info-toggle")) return;
+			if (
+				target.closest(
+					".gui-chat-info-toggle, [data-split-pane-session-info], [data-header-trigger='session-info']",
+				)
+			)
+				return;
 			setSessionInfoFloatRequested(false);
 		};
 		document.addEventListener("pointerdown", onPointerDown, true);
@@ -6178,8 +6265,10 @@ export function ChatView({
 					if (!rightPanelOpen) onExpandRightPanel?.();
 				},
 				rpc,
+				registryRpc: slotRegistryRpc,
 				sessionId: activeSessionId ?? store.sessionId,
 				slotHost: SlotComponentHost,
+				...(showPets !== undefined ? { showPets } : {}),
 				cwd: store.cwd,
 				// Only a bot's own chat or a room can address other bots. A
 				// workbench (coder) session has nobody to name, so its "@" menu
@@ -6351,6 +6440,11 @@ export function ChatView({
 										}}
 										className="gui-chat-column flex min-h-0 min-w-0 flex-1 flex-col"
 										style={{ position: "relative", zIndex: 0 }}
+										onClick={e => {
+											if (!readOnly && !roomIsDirect) {
+												focusPaneComposerOnBlankClick(e, chatColumnRef.current);
+											}
+										}}
 									>
 										{/* Per-bot chat background layer （产品自选、无参考实现）:
 										 *  painted above the card surface, below every
@@ -6420,243 +6514,152 @@ export function ChatView({
 											 * are the stable hooks the geometry and role tests assert
 											 * on. */}
 											{viewMode === "chat" && (
-												<div
-													ref={islandBodyRef}
-													className={`gui-agent-island-body gui-liquid-glass gui-pane-regular${islandNotice ? " gui-pane-accent" : ""}`}
+												<AgentIsland
+													bodyRef={islandBodyRef}
+													avatarRef={agentIslandAvatarRef}
+													deckRef={islandDeckRef}
 													onMouseEnter={islandHoverEnter}
 													onMouseLeave={islandHoverLeave}
-												>
-													{/* DM room (#W236): the island position carries the two-bot
-													 * capsule alone — both faces + tinted names ⇄, viewer first,
-													 * no 「我」, no status line; the DM room shows no one's
-													 * presence. Segments stay clickable into each bot's 1v1.
-													 * A group room (W447) gets the sister capsule: member faces
-													 * (RoomFaceStack's 1/2/3 fan/3+N stack) + room name in one
-													 * centered pill — the same single-row form the DM head and
-													 * both references use for rooms — clicking opens the room's
-													 * details as the old island pill did. A DM whose peer was
-													 * deleted (one member left) falls through to the island pill. */}
-													{dmOverlay !== null || (roomIsDirect && roomMembers.length === 2) ? (
-														<BotDmCapsule
-															bots={viewerFirstMembers(
-																dmOverlay ? dmOverlay.members : roomMembers,
-																dmOverlay ? dmOverlay.viewerBotId : dmViewerBotId,
-															).map(member => {
-																const faceInfo = host.botFaceInfo?.(member.id);
-																return {
+													onFocus={islandHoverEnter}
+													working={snap?.working ?? false}
+													status={
+														snap?.approvals.length ? "waiting" : snap?.working ? "working" : "idle"
+													}
+													roleId={agentRole.id}
+													notice={islandNotice}
+													expanded={agentInfoExpanded}
+													onClick={toggleAgentInfo}
+													avatar={
+														showAvatars &&
+														(agentRole.id === "group" && roomMembers.length > 0 ? (
+															// A room is its members: a stack of faces says
+															// that where a single avatar would claim the
+															// room is one identity.
+															<RoomFaceStack
+																members={roomMembers.map(member => ({
 																	id: member.id,
-																	name: faceInfo?.name ?? dmBots[member.id]?.name ?? member.name,
-																	avatar: faceInfo?.avatar ?? dmBots[member.id]?.avatar,
-																	color: faceInfo?.color ?? dmBots[member.id]?.color,
-																};
-															})}
-															onOpenBot={botId => {
-																setDmOverlay(null);
-																void openBotChat(botId);
-															}}
-														/>
-													) : roomId && !roomIsDirect ? (
-														<BotRoomCapsule
-															members={roomMembers.map(member => ({
-																id: member.id,
-																name: dmBots[member.id]?.name ?? member.name,
-																avatar: dmBots[member.id]?.avatar,
-																color: dmBots[member.id]?.color,
-															}))}
-															roomName={room?.name?.trim() || agentIdentity.displayName}
-															label={
-																roomGoal && roomGoal.status !== "done" ? roomGoal.objective : undefined
-															}
-															pendingCount={islandDeckHidden ? islandPendingCount : 0}
-															expanded={agentInfoExpanded}
-															onOpen={toggleAgentInfo}
-														/>
-													) : (
-														<button
-															type="button"
-															className={`gui-agent-island${snap?.working ? " gui-agent-island--working" : ""}`}
-															data-agent-status={
-																snap?.approvals.length ? "waiting" : snap?.working ? "working" : "idle"
-															}
-															data-agent-role={agentRole.id}
-															data-notice={islandNotice ? islandNotice.kind : undefined}
-															onFocus={islandHoverEnter}
-															aria-expanded={agentInfoExpanded}
-															onClick={toggleAgentInfo}
-														>
-															<span ref={agentIslandAvatarRef} className="gui-agent-island-avatar">
-																{showAvatars &&
-																	(agentRole.id === "group" && roomMembers.length > 0 ? (
-																		// A room is its members: a stack of faces says
-																		// that where a single avatar would claim the
-																		// room is one identity.
-																		<RoomFaceStack
-																			members={roomMembers.map(member => ({
-																				id: member.id,
-																				name: dmBots[member.id]?.name ?? member.name,
-																				avatar: dmBots[member.id]?.avatar,
-																				color: dmBots[member.id]?.color,
-																			}))}
-																			direct={roomIsDirect}
-																			viewerId={dmViewerBotId}
-																			onOpenBot={botId => void openBotChat(botId)}
-																		/>
-																	) : (
-																		<span
-																			data-bot-face={sessionFace?.preset ?? ""}
-																			data-bot-face-style={sessionFace?.style ?? ""}
-																		>
-																			{/* A bot lane waits for the identity before drawing: seeding
-																			 *  on the session id (or the app-wide preset) while
-																			 *  `bot.get` is in flight painted a pink generic face
-																			 *  that disagreed with the pane's configured look. */}
-																			{agentRole.id === "bot" && !sessionFace ? (
-																				<span
-																					className="gui-agent-avatar gui-agent-avatar--pending"
-																					aria-hidden="true"
-																				/>
-																			) : (
-																				<AgentAvatar
-																					key={
-																						sessionBot
-																							? `${sessionBot.id}:${sessionBot.avatar ?? ""}`
-																							: store.sessionId
-																					}
-																					state={orb}
-																					pinnedMood={sessionBot?.defaultMood}
-																					size={28}
-																					signals={agentSignals}
-																					seed={
-																						sessionFace?.seed ??
-																						(agentRole.id === "bot"
-																							? (sessionBotId ?? undefined)
-																							: store.sessionId)
-																					}
-																					preset={sessionFace?.preset}
-																					style={sessionFace?.style}
-																					tint={sessionBot?.color}
-																					ink={sessionFace?.faceColor}
-																					material={sessionFace?.material}
-																					photoSrc={sessionPhoto}
-																				/>
-																			)}
-																		</span>
-																	))}
-															</span>
-															<span className="gui-agent-island-copy">
-																<span className="gui-agent-island-line">
-																	{/* A live room goal swaps into the pill's title line (the
-																	 * reference group-goal island): the objective is what the
-																	 * room is for right now; the room's name stays on the
-																	 * tooltip and in the settings pane. */}
+																	name: dmBots[member.id]?.name ?? member.name,
+																	avatar: dmBots[member.id]?.avatar,
+																	color: dmBots[member.id]?.color,
+																}))}
+																direct={roomIsDirect}
+																viewerId={dmViewerBotId}
+																onOpenBot={botId => void openBotChat(botId)}
+															/>
+														) : (
+															<span
+																data-bot-face={sessionFace?.preset ?? ""}
+																data-bot-face-style={sessionFace?.style ?? ""}
+															>
+																{/* A bot lane waits for the identity before drawing: seeding
+																 *  on the session id (or the app-wide preset) while
+																 *  `bot.get` is in flight painted a pink generic face
+																 *  that disagreed with the pane's configured look. */}
+																{agentRole.id === "bot" && !sessionFace ? (
 																	<span
-																		className="gui-agent-island-name"
-																		title={
-																			roomGoal && roomGoal.status !== "done" && !roomIsDirect
-																				? agentIdentity.displayName
-																				: undefined
+																		className="gui-agent-avatar gui-agent-avatar--pending"
+																		aria-hidden="true"
+																	/>
+																) : (
+																	<AgentAvatar
+																		key={
+																			sessionBot
+																				? `${sessionBot.id}:${sessionBot.avatar ?? ""}`
+																				: store.sessionId
 																		}
-																	>
-																		{roomGoal && roomGoal.status !== "done" && !roomIsDirect
-																			? roomGoal.objective
-																			: (dmRoomTitle ?? agentIdentity.displayName)}
-																	</span>
-																	{/* Engine badge after the name (dsbot header.js parity): only when bound; island faces stay mark-free (#W231). */}
-																	{!roomId && !roomGoal ? (
-																		<BotEngineBadge engine={sessionBot?.engine} />
-																	) : null}
-																	{!roomIsDirect &&
-																		agentIdentity.roleLabel !== agentIdentity.displayName && (
-																			<span className="gui-agent-role-tag">
-																				{agentIdentity.roleLabel}
-																			</span>
-																		)}
-																</span>
-																<span className="gui-agent-island-meta">
-																	{/* A notice REPLACES the state line rather than joining it.
-																	 * The island is 40px tall inside a 52px band; a third
-																	 * element would either wrap or eat the name's width.
-																	 * The notice is also the more urgent of the two — it
-																	 * is news, while the state is always there. */}
-																	{islandNotice ? (
-																		<span
-																			className="gui-agent-island-notice"
-																			data-kind={islandNotice.kind}
-																			title={islandNotice.title ?? islandNotice.text}
-																		>
-																			<Icon
-																				name={
-																					islandNotice.kind === "memory"
-																						? "database-2"
-																						: islandNotice.kind === "error"
-																							? "alert"
-																							: "check"
-																				}
-																				className="gui-agent-island-notice-icon"
-																				aria-hidden="true"
-																			/>
-																			<span className="gui-agent-island-notice-text">
-																				<StatusText text={islandNotice.text} inline role="none" />
-																			</span>
-																		</span>
-																	) : (
-																		<>
-																			<span className="gui-agent-island-dot" aria-hidden="true" />
-																			<span className="gui-agent-island-status">
-																				<StatusText
-																					text={agentIdentity.status.label}
-																					inline
-																					role="none"
-																				/>
-																			</span>
-																			{agentLastActivity && (
-																				<>
-																					<span
-																						className="gui-agent-island-sep"
-																						aria-hidden="true"
-																					/>
-																					<span className="gui-agent-island-time">
-																						{agentLastActivity}
-																					</span>
-																				</>
-																			)}
-																		</>
-																	)}
-																</span>
+																		state={orb}
+																		pinnedMood={sessionBot?.defaultMood}
+																		size={28}
+																		signals={agentSignals}
+																		seed={
+																			sessionFace?.seed ??
+																			(agentRole.id === "bot"
+																				? (sessionBotId ?? undefined)
+																				: store.sessionId)
+																		}
+																		preset={sessionFace?.preset}
+																		style={sessionFace?.style}
+																		tint={sessionBot?.color}
+																		ink={sessionFace?.faceColor}
+																		material={sessionFace?.material}
+																		photoSrc={sessionPhoto}
+																	/>
+																)}
 															</span>
-															<span className="gui-agent-island-go" aria-hidden="true">
-																<Icon name="arrow-right-s" className="h-3 w-3" />
-															</span>
-															{islandDeckHidden && islandPendingCount > 0 ? (
-																<span className="gui-agent-island-badge" aria-hidden="true">
-																	<SlidingNumber value={islandPendingCount} />
-																</span>
-															) : null}
-														</button>
-													)}
-													{/* DM room close (#W229): the liquid-glass button hung on the
-													 * island body's edge, revealed on island/capsule hover. A sibling
-													 * of the pill button (never nested inside it); same close logic
-													 * as the bottom-center capsule. */}
-													{dmOverlay ? (
-														<DmIslandCloseButton onClose={closeDmOverlay} />
-													) : roomIsDirect ? (
-														<DmIslandCloseButton onClose={closeDmRoom} />
-													) : null}
-													{/* Pod deck inside the same body: session status (waiting
-													 *  approval, todos, background jobs) as compact rows under
-													 *  the pill row, expanding in place; the deck morphs its
-													 *  height on the shared spring, so the BODY grows taller
-													 *  as one shape change. */}
-													<IslandDeck
-														pods={dmOverlay ? [] : allIslandPods}
-														hidden={islandDeckHidden}
-														openId={openIslandPod}
-														onToggle={id => setOpenIslandPod(open => (open === id ? null : id))}
-														deckRef={islandDeckRef}
-														onSettled={handleIslandDeckSettled}
-													/>
-												</div>
+														))
+													}
+													name={
+														roomGoal && roomGoal.status !== "done" && !roomIsDirect
+															? roomGoal.objective
+															: (dmRoomTitle ?? agentIdentity.displayName)
+													}
+													nameTitle={
+														roomGoal && roomGoal.status !== "done" && !roomIsDirect
+															? agentIdentity.displayName
+															: undefined
+													}
+													nameSuffix={!roomId && !roomGoal ? <BotEngineBadge engine={sessionBot?.engine} /> : null}
+													roleTag={
+														!roomIsDirect && agentIdentity.roleLabel !== agentIdentity.displayName
+															? agentIdentity.roleLabel
+															: null
+													}
+													statusLabel={agentIdentity.status.label}
+													lastActivity={agentLastActivity}
+													pendingCount={islandPendingCount}
+													deckHidden={islandDeckHidden}
+													pods={dmOverlay ? [] : allIslandPods}
+													openPodId={openIslandPod}
+													onTogglePod={id => setOpenIslandPod(open => (open === id ? null : id))}
+													onDeckSettled={handleIslandDeckSettled}
+													customPill={
+														dmOverlay !== null || (roomIsDirect && roomMembers.length === 2) ? (
+															<BotDmCapsule
+																bots={viewerFirstMembers(
+																	dmOverlay ? dmOverlay.members : roomMembers,
+																	dmOverlay ? dmOverlay.viewerBotId : dmViewerBotId,
+																).map(member => {
+																	const faceInfo = host.botFaceInfo?.(member.id);
+																	return {
+																		id: member.id,
+																		name: faceInfo?.name ?? dmBots[member.id]?.name ?? member.name,
+																		avatar: faceInfo?.avatar ?? dmBots[member.id]?.avatar,
+																		color: faceInfo?.color ?? dmBots[member.id]?.color,
+																	};
+																})}
+																onOpenBot={botId => {
+																	setDmOverlay(null);
+																	void openBotChat(botId);
+																}}
+															/>
+														) : roomId && !roomIsDirect ? (
+															<BotRoomCapsule
+																members={roomMembers.map(member => ({
+																	id: member.id,
+																	name: dmBots[member.id]?.name ?? member.name,
+																	avatar: dmBots[member.id]?.avatar,
+																	color: dmBots[member.id]?.color,
+																}))}
+																roomName={room?.name?.trim() || agentIdentity.displayName}
+																label={
+																	roomGoal && roomGoal.status !== "done"
+																		? roomGoal.objective
+																		: undefined
+																}
+																pendingCount={islandDeckHidden ? islandPendingCount : 0}
+																expanded={agentInfoExpanded}
+																onOpen={toggleAgentInfo}
+															/>
+														) : undefined
+													}
+													afterPill={
+														dmOverlay ? (
+															<DmIslandCloseButton onClose={closeDmOverlay} />
+														) : roomIsDirect ? (
+															<DmIslandCloseButton onClose={closeDmRoom} />
+														) : undefined
+													}
+												/>
 											)}
 											{/* A bot's own chat is where a private chat with ANOTHER bot
 											 *  starts: the reference puts it here, as a chip beside
@@ -6691,95 +6694,86 @@ export function ChatView({
 											 * direction): both are ways of looking at the same tree, so
 											 * they belong in one place. bot 与房间会话是单线对话：没有分支可画，
 											 * 也没有 leaf 可切，所以切换器在这里没有第二个选项。 */}
-											{toolLaneOf(agentRole) === "bot" ? null : (
-												<div className="gui-surface-mode" role="tablist">
+											<div className="gui-chat-head-right">
+												{toolLaneOf(agentRole) === "bot" ? null : (
+													<div className="gui-surface-mode" role="tablist">
+														<button
+															type="button"
+															role="tab"
+															aria-selected={viewMode === "chat"}
+															className={`gui-surface-mode-btn${viewMode === "chat" ? " gui-surface-mode-btn--on" : ""}`}
+															onClick={() => setViewMode("chat")}
+														>
+															<Icon name="chat-history" className="h-3 w-3" />
+															{t("transcript.surfaceChat")}
+														</button>
+														<button
+															type="button"
+															role="tab"
+															aria-selected={viewMode === "canvas"}
+															className={`gui-surface-mode-btn${viewMode === "canvas" ? " gui-surface-mode-btn--on" : ""}`}
+															onClick={() => setViewMode("canvas")}
+														>
+															<Icon name="apps-2-ai" className="h-3 w-3" />
+															{t("transcript.surfaceCanvas")}
+														</button>
+													</div>
+												)}
+												{/* Message-tree navigation sits in the header row, left of the
+												 * session-info toggle. The old absolute button floated over
+												 * the first transcript row and stole its hover/quote pill.
+												 * No onNavigateTo: a row click is a jump, not a leaf switch. */}
+												<MessageTreeButton
+													entries={snap?.entries ?? []}
+													onJump={entryId => requestJump({ entryId })}
+													onFork={
+														readOnly
+															? undefined
+															: (entry, text, includeTarget) =>
+																	void forkFromMessage(entry.id, text, includeTarget)
+													}
+													onRevertTo={
+														readOnly
+															? undefined
+															: entry => void rewindFromUserMessage(entry.id, userMessageText(entry))
+													}
+													onSwitchTo={
+														readOnly
+															? undefined
+															: entry => void switchToNode(entry.id, { backfillDraft: false })
+													}
+													activePathIds={onPathIds ?? undefined}
+												/>
+												{/* The session info card has no seat in the bot lane (its
+												 * facts are a coding workspace's), so its toggle goes too —
+												 * a button onto an absent card is a dead control. */}
+												{!hideSessionInfoToggle && onToggleSessionInfo && toolLaneOf(agentRole) !== "bot" && (
 													<button
 														type="button"
-														role="tab"
-														aria-selected={viewMode === "chat"}
-														className={`gui-surface-mode-btn${viewMode === "chat" ? " gui-surface-mode-btn--on" : ""}`}
-														onClick={() => setViewMode("chat")}
-													>
-														<Icon name="chat-history" className="h-3 w-3" />
-														{t("transcript.surfaceChat")}
-													</button>
-													<button
-														type="button"
-														role="tab"
-														aria-selected={viewMode === "canvas"}
-														className={`gui-surface-mode-btn${viewMode === "canvas" ? " gui-surface-mode-btn--on" : ""}`}
-														onClick={() => setViewMode("canvas")}
-													>
-														<Icon name="apps-2-ai" className="h-3 w-3" />
-														{t("transcript.surfaceCanvas")}
-													</button>
-												</div>
-											)}
-											{/* Message-tree navigation sits in the header row, left of the
-											 * session-info toggle. The old absolute button floated over
-											 * the first transcript row and stole its hover/quote pill.
-											 * No onNavigateTo: a row click is a jump, not a leaf switch. */}
-											<MessageTreeButton
-												entries={snap?.entries ?? []}
-												onJump={entryId => requestJump({ entryId })}
-												onFork={
-													readOnly
-														? undefined
-														: (entry, text, includeTarget) =>
-																void forkFromMessage(entry.id, text, includeTarget)
-												}
-												onRevertTo={
-													readOnly
-														? undefined
-														: entry => void rewindFromUserMessage(entry.id, userMessageText(entry))
-												}
-												onSwitchTo={
-													readOnly
-														? undefined
-														: entry => void switchToNode(entry.id, { backfillDraft: false })
-												}
-												activePathIds={onPathIds ?? undefined}
-											/>
-											{/* The session info card has no seat in the bot lane (its
-											 * facts are a coding workspace's), so its toggle goes too —
-											 * a button onto an absent card is a dead control. */}
-											{onToggleSessionInfo && toolLaneOf(agentRole) !== "bot" && (
-												<button
-													type="button"
-													className="gui-chat-info-toggle"
-													aria-pressed={sessionInfoVisible}
-													title={
-														sessionInfoVisible
-															? t("general.sessionInfoHide")
-															: t("general.sessionInfoShow")
-													}
-													aria-label={
-														sessionInfoVisible
-															? t("general.sessionInfoHide")
-															: t("general.sessionInfoShow")
-													}
-													onClick={() => {
-														if (!sessionInfoNarrowRow) {
-															onToggleSessionInfo();
-															return;
+														className="gui-chat-info-toggle"
+														aria-pressed={sessionInfoVisible}
+														title={
+															sessionInfoVisible
+																? t("general.sessionInfoHide")
+																: t("general.sessionInfoShow")
 														}
-														// Narrow row: the float is the only seat, and it needs both the
-														// stored preference and an explicit request, so each click sets
-														// or clears the pair instead of reading back the rendered seat.
-														if (sessionInfoFloatChosen) setSessionInfoFloatRequested(false);
-														else setSessionInfoFloatRequested(true);
-														if (sessionInfoFloatChosen === sessionInfoOpen) onToggleSessionInfo();
-													}}
-												>
-													<MorphIcon
-														icon={InfoIconData}
-														size={14}
-														spring="snappy"
-														reducedMotion="user"
-														aria-hidden
-													/>
-												</button>
-											)}
+														aria-label={
+															sessionInfoVisible
+																? t("general.sessionInfoHide")
+																: t("general.sessionInfoShow")
+														}
+														onClick={handleSessionInfoToggle}
+													>
+														<MorphIcon
+															icon={InfoIconData}
+															size={14}
+															spring="snappy"
+															reducedMotion="user"
+															aria-hidden
+														/>
+													</button>
+												)}
+											</div>
 										</div>
 										{/* Focus mode hides the whole transcript column (not just the
 										 * scroll container): the wrapper also carries flex:1, so

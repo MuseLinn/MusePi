@@ -23,6 +23,7 @@ interface SideSnapshot {
 	agentsProgress?: SubagentProgressPayload[];
 	roundDurations?: [number, number][];
 	pendingApprovals?: Array<{ requestId: string; tool: string; prompt?: string }>;
+	projections?: { values: Readonly<Record<string, unknown>>; seq: number };
 }
 
 async function loadSideSnapshot(rpc: RpcClient, sessionId: string): Promise<SideSnapshot | null> {
@@ -90,6 +91,7 @@ export function useSideSessionStore(
 						activeTools: initial.activeTools,
 						agentsProgress: initial.agentsProgress,
 						pendingApprovals: initial.pendingApprovals,
+						projections: initial.projections,
 					},
 					typeof initial.header?.cwd === "string" ? initial.header.cwd : "",
 					{

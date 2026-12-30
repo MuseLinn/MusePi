@@ -1483,6 +1483,27 @@ export function ContextPanel({
 	const panelClass = sheetOpen
 		? `ss-card bm-sheet gui-bot-manage-sheet${className ? ` ${className}` : ""}`
 		: `gui-pane-right gui-pane-right--inner${open && !asSheet ? "" : " gui-pane-right--inner--closed"}${maximized && open && !asSheet ? " gui-pane-right--maximized" : ""}${revealFlash ? " gui-pane-right--reveal" : ""}${className ? ` ${className}` : ""}`;
+	useLayoutEffect(() => {
+		const root = document.documentElement;
+		const docked = open && !asSheet;
+		root.dataset.rightPanelDocked = docked ? "true" : "false";
+		const panel = panelRef.current;
+		const publish = (): void => {
+			if (!docked) {
+				root.style.setProperty("--gui-right-dock-w", "44px");
+				return;
+			}
+			// Keep the docked width steady while maximized so the shell header,
+			// rail, and split pane headers never jump mid-morph.
+			if (maximized) return;
+			const measured = panel?.offsetWidth || 0;
+			const panelWidth = measured > 0 ? measured : Math.max(PANEL_WIDTH_COLLAPSE_PX, width);
+			root.style.setProperty("--gui-right-dock-w", `${panelWidth + 44}px`);
+		};
+		publish();
+		if (!docked || maximized || !panel) return;
+		return observeResize(panel, publish, { box: "border-box" });
+	}, [open, asSheet, maximized, width]);
 	// The width seam only exists while the panel is DOCKED. Maximized, the
 	// panel floats over the very card the seam is shared with, so the card's
 	// right edge sits under the panel and the "seam" is a line inside it —
@@ -3129,7 +3150,7 @@ export function ContextPanel({
 					) : maximized ? null : (
 						widthSeam
 					)}
-					<div className="flex h-full min-h-0 w-full flex-col">
+					<div className="gui-pane-inner flex h-full min-h-0 w-full flex-col">
 						{panelTabs.split ? (
 							<DndContext
 								sensors={splitSensors}
@@ -3239,13 +3260,15 @@ export function ContextPanel({
 															</>
 														}
 													/>
-													{colTab === null
-														? /* Empty column shows the guide (dsh default-page
-															 * parity): the same launchable entries as the
-															 * zero-tabs state, opening into THIS column. The
-															 * column droppable still accepts tab drops. */
-															renderEmptyState(col)
-														: renderPanelBody(colTab.surface, colTab)}
+													<div className="gui-pane-col-body">
+														{colTab === null
+															? /* Empty column shows the guide (dsh default-page
+																 * parity): the same launchable entries as the
+																 * zero-tabs state, opening into THIS column. The
+																 * column droppable still accepts tab drops. */
+																renderEmptyState(col)
+															: renderPanelBody(colTab.surface, colTab)}
+													</div>
 												</PanelColumnZone>
 											</Fragment>
 										);
@@ -3524,7 +3547,7 @@ function FloatPanel({
  *  while the panel switches shape. */
 function PanelHead({ strip, tools }: { strip: ReactNode; tools: ReactNode }): ReactNode {
 	return (
-		<div className="gui-pane-head">
+		<div className="gui-pane-head" data-gui-window-drag="band">
 			<div className="gui-pane-head-strip">{strip}</div>
 			<div className="gui-pane-head-tools">{tools}</div>
 		</div>
