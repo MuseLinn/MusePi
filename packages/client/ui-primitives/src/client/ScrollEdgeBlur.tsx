@@ -11,17 +11,19 @@ export interface ScrollEdgeBlurProps {
 	/**
 	 * Render 5 self-masked graduated blur layers (`1 → 2.5 → 5 → 9 → 14px`)
 	 * inside an unmasked wrapper with zero tint wash (default `true`). In
-	 * Chromium 145+ / Electron 45+, putting `mask-image` on a parent creates a
-	 * Backdrop Root that suppresses child `backdrop-filter`; pairing
-	 * `backdrop-filter` and `mask-image` per layer delivers continuous blur
-	 * with exact `ΔRGB = 0` against translucent card surfaces above or below
-	 * the scroller. Pass `progressive={false}` only to opt into the legacy
-	 * single-layer band.
+	 * Chromium 145+ / Electron 45+, putting `mask-image` or `opacity < 1` on a
+	 * parent creates a Backdrop Root that suppresses child `backdrop-filter`;
+	 * pairing `backdrop-filter`, `mask-image`, tight per-layer height, and
+	 * scroll-driven `opacity` on each layer individually delivers continuous
+	 * spatial blur and smooth scroll-linked reveal with exact `ΔRGB = 0`
+	 * against translucent card surfaces above or below the scroller. Pass
+	 * `progressive={false}` only to opt into the legacy single-layer band.
 	 *
-	 * Customize reach with CSS custom properties:
+	 * Customize reach and reveal ramp with CSS custom properties:
 	 * - `--edge-blur-top-solid` (falls back to `--edge-blur-solid`, default `0px`, e.g. top floating header height)
 	 * - `--edge-blur-end-solid` (default `0px`, bottom floating footer height; never inherits top header height)
 	 * - `--edge-blur-tail` (default `44px`, feather distance beyond solid zone)
+	 * - `--edge-blur-ramp` (default `36px`, scroll distance over which blur & dissolve ramp from `0 → 1`)
 	 */
 	progressive?: boolean;
 }

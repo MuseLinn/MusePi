@@ -1,22 +1,39 @@
 /* ── ScrollEdgeBlur: self-contained progressive scroll-edge blur ─────────
  * Owns `.gui-scroll-frame`, `.gui-edge-blur*`, 5-layer zero-tint progressive
- * blur, and `ScrollHeaderHost` floating-header dissolve so desktop and any
- * consumer importing `@musepi/client-ui-primitives` get complete styling.
+ * blur, scroll-driven offset ramp (`timeline-scope` + `scroll-timeline`), and
+ * `ScrollHeaderHost` floating-header dissolve so desktop and any consumer
+ * importing `@musepi/client-ui-primitives` get complete styling.
  *
- * In Chromium 145+ / Electron 45+, applying `mask-image` to a parent band
- * creates a Backdrop Root that suppresses child `backdrop-filter`. Keeping the
- * parent unmasked and pairing `backdrop-filter` + `mask-image` on each layer
- * produces a continuous progressive blur with zero tint wash (no color seam
- * against translucent L1/L2 card surfaces above or below the scroller).
+ * In Chromium 145+ / Electron 45+, applying `mask-image` OR `opacity < 1` to
+ * a parent band creates a Backdrop Root that suppresses child
+ * `backdrop-filter`. Keeping `.gui-edge-blur` unmasked at `opacity: 1` and
+ * pairing `backdrop-filter`, `mask-image`, tight per-layer height, and
+ * scroll-driven `opacity` on each layer individually produces both a
+ * continuous spatial gradient and a smooth scroll-linked fade-in/out with zero
+ * tint wash (no color seam against translucent L1/L2 card surfaces).
  *
- * Customize reach via:
+ * Customize reach and ramp via:
  *   --edge-blur-top-solid: solid full-blur zone at top (falls back to --edge-blur-solid, 0px default)
  *   --edge-blur-end-solid: solid full-blur zone at bottom (0px default; never inherits top header height)
  *   --edge-blur-tail:      graduated feather distance beyond the solid zone (44px default)
+ *   --edge-blur-ramp:      scroll distance over which blur & dissolve ramp from 0 → 1 (36px default)
  */
+
+@property --edge-dissolve-top-p {
+	syntax: "<number>";
+	inherits: false;
+	initial-value: 0;
+}
+
+@property --edge-dissolve-end-p {
+	syntax: "<number>";
+	inherits: false;
+	initial-value: 0;
+}
 
 .gui-scroll-frame {
 	position: relative;
+	--edge-blur-ramp: 36px;
 	/* Contain .gui-edge-blur (z-index: 5) inside this frame's own stacking
 	 * context so scroll-edge fade/blur bands never bleed over a parent card's
 	 * pointer-light border rim (::before). */
@@ -73,6 +90,8 @@
 	);
 }
 
+/* Baseline boolean reveal (fallback when scroll-driven animations are unavailable
+ * or reduced motion is enabled). */
 .gui-scroll-frame > .gui-edge-blur:not(.gui-edge-blur--overlay) {
 	display: block;
 	visibility: hidden;
@@ -83,8 +102,8 @@
 	visibility: visible;
 }
 
-/* The overlay form is positioned by the page; its own data-edge rules flip
- * `display` (capability center: below the measured tool row). */
+/* The overlay form is positioned by the page; its own data-edge/scroll rules
+ * flip `display` (capability center: full-width top/end progressive bands). */
 .gui-edge-blur--overlay {
 	display: none;
 }
@@ -120,7 +139,11 @@
 	background-image: none;
 }
 
-/* ── 5-layer zero-tint progressive blur stack (default) ───────────────── */
+/* ── 5-layer zero-tint progressive blur stack (default) ─────────────────
+ * Each layer's height is tightly clipped to the exact offset where its mask
+ * reaches `transparent`, eliminating wasted GPU Gaussian blur passes over
+ * fully masked tail pixels (42% less filtered area, ~64% less radius-weighted
+ * blur work when solid = 0px) while keeping the exact spatial gradient. */
 .gui-edge-blur.gui-edge-blur--progressive {
 	height: var(--edge-blur-size);
 	-webkit-mask-image: none;
@@ -140,14 +163,17 @@
 }
 
 .gui-edge-blur.gui-edge-blur--progressive .gui-edge-blur-layer {
-	inset: 0;
+	inset-inline: 0;
 	height: auto;
 	backdrop-filter: none;
 	-webkit-backdrop-filter: none;
 }
 
-/* Top edge progressive stack (1 → 2.5 → 5 → 9 → 14px). */
+/* Top edge progressive stack (1 → 2.5 → 5 → 9 → 14px), tightly bounded. */
 .gui-edge-blur--top.gui-edge-blur--progressive .gui-edge-blur-layer--p1 {
+	top: 0;
+	bottom: auto;
+	height: calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + var(--edge-blur-tail, 44px));
 	backdrop-filter: blur(1px);
 	-webkit-backdrop-filter: blur(1px);
 	-webkit-mask-image: linear-gradient(
@@ -165,75 +191,90 @@
 }
 
 .gui-edge-blur--top.gui-edge-blur--progressive .gui-edge-blur-layer--p2 {
+	top: 0;
+	bottom: auto;
+	height: calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + var(--edge-blur-tail, 44px) * 0.82);
 	backdrop-filter: blur(2.5px);
 	-webkit-backdrop-filter: blur(2.5px);
 	-webkit-mask-image: linear-gradient(
 		to bottom,
 		rgb(0 0 0 / 1) 0,
 		rgb(0 0 0 / 1) calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + var(--edge-blur-tail, 44px) * 0.36),
-		transparent calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + var(--edge-blur-tail, 44px) * 0.82)
+		transparent 100%
 	);
 	mask-image: linear-gradient(
 		to bottom,
 		rgb(0 0 0 / 1) 0,
 		rgb(0 0 0 / 1) calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + var(--edge-blur-tail, 44px) * 0.36),
-		transparent calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + var(--edge-blur-tail, 44px) * 0.82)
+		transparent 100%
 	);
 }
 
 .gui-edge-blur--top.gui-edge-blur--progressive .gui-edge-blur-layer--p3 {
+	top: 0;
+	bottom: auto;
+	height: calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + var(--edge-blur-tail, 44px) * 0.6);
 	backdrop-filter: blur(5px);
 	-webkit-backdrop-filter: blur(5px);
 	-webkit-mask-image: linear-gradient(
 		to bottom,
 		rgb(0 0 0 / 1) 0,
 		rgb(0 0 0 / 1) calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + var(--edge-blur-tail, 44px) * 0.14),
-		transparent calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + var(--edge-blur-tail, 44px) * 0.6)
+		transparent 100%
 	);
 	mask-image: linear-gradient(
 		to bottom,
 		rgb(0 0 0 / 1) 0,
 		rgb(0 0 0 / 1) calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + var(--edge-blur-tail, 44px) * 0.14),
-		transparent calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + var(--edge-blur-tail, 44px) * 0.6)
+		transparent 100%
 	);
 }
 
 .gui-edge-blur--top.gui-edge-blur--progressive .gui-edge-blur-layer--p4 {
+	top: 0;
+	bottom: auto;
+	height: calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + var(--edge-blur-tail, 44px) * 0.36);
 	backdrop-filter: blur(9px);
 	-webkit-backdrop-filter: blur(9px);
 	-webkit-mask-image: linear-gradient(
 		to bottom,
 		rgb(0 0 0 / 1) 0,
 		rgb(0 0 0 / 1) max(0px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) - 2px)),
-		transparent calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + var(--edge-blur-tail, 44px) * 0.36)
+		transparent 100%
 	);
 	mask-image: linear-gradient(
 		to bottom,
 		rgb(0 0 0 / 1) 0,
 		rgb(0 0 0 / 1) max(0px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) - 2px)),
-		transparent calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + var(--edge-blur-tail, 44px) * 0.36)
+		transparent 100%
 	);
 }
 
 .gui-edge-blur--top.gui-edge-blur--progressive .gui-edge-blur-layer--p5 {
+	top: 0;
+	bottom: auto;
+	height: calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + var(--edge-blur-tail, 44px) * 0.14);
 	backdrop-filter: blur(14px);
 	-webkit-backdrop-filter: blur(14px);
 	-webkit-mask-image: linear-gradient(
 		to bottom,
 		rgb(0 0 0 / 1) 0,
 		rgb(0 0 0 / 1) max(0px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) - 10px)),
-		transparent calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + var(--edge-blur-tail, 44px) * 0.14)
+		transparent 100%
 	);
 	mask-image: linear-gradient(
 		to bottom,
 		rgb(0 0 0 / 1) 0,
 		rgb(0 0 0 / 1) max(0px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) - 10px)),
-		transparent calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + var(--edge-blur-tail, 44px) * 0.14)
+		transparent 100%
 	);
 }
 
-/* End (bottom) edge progressive stack (mirrored `to top`). */
+/* End (bottom) edge progressive stack (mirrored `to top`), tightly bounded. */
 .gui-edge-blur--end.gui-edge-blur--progressive .gui-edge-blur-layer--p1 {
+	bottom: 0;
+	top: auto;
+	height: calc(var(--edge-blur-end-solid, 0px) + var(--edge-blur-tail, 44px));
 	backdrop-filter: blur(1px);
 	-webkit-backdrop-filter: blur(1px);
 	-webkit-mask-image: linear-gradient(
@@ -251,70 +292,82 @@
 }
 
 .gui-edge-blur--end.gui-edge-blur--progressive .gui-edge-blur-layer--p2 {
+	bottom: 0;
+	top: auto;
+	height: calc(var(--edge-blur-end-solid, 0px) + var(--edge-blur-tail, 44px) * 0.82);
 	backdrop-filter: blur(2.5px);
 	-webkit-backdrop-filter: blur(2.5px);
 	-webkit-mask-image: linear-gradient(
 		to top,
 		rgb(0 0 0 / 1) 0,
 		rgb(0 0 0 / 1) calc(var(--edge-blur-end-solid, 0px) + var(--edge-blur-tail, 44px) * 0.36),
-		transparent calc(var(--edge-blur-end-solid, 0px) + var(--edge-blur-tail, 44px) * 0.82)
+		transparent 100%
 	);
 	mask-image: linear-gradient(
 		to top,
 		rgb(0 0 0 / 1) 0,
 		rgb(0 0 0 / 1) calc(var(--edge-blur-end-solid, 0px) + var(--edge-blur-tail, 44px) * 0.36),
-		transparent calc(var(--edge-blur-end-solid, 0px) + var(--edge-blur-tail, 44px) * 0.82)
+		transparent 100%
 	);
 }
 
 .gui-edge-blur--end.gui-edge-blur--progressive .gui-edge-blur-layer--p3 {
+	bottom: 0;
+	top: auto;
+	height: calc(var(--edge-blur-end-solid, 0px) + var(--edge-blur-tail, 44px) * 0.6);
 	backdrop-filter: blur(5px);
 	-webkit-backdrop-filter: blur(5px);
 	-webkit-mask-image: linear-gradient(
 		to top,
 		rgb(0 0 0 / 1) 0,
 		rgb(0 0 0 / 1) calc(var(--edge-blur-end-solid, 0px) + var(--edge-blur-tail, 44px) * 0.14),
-		transparent calc(var(--edge-blur-end-solid, 0px) + var(--edge-blur-tail, 44px) * 0.6)
+		transparent 100%
 	);
 	mask-image: linear-gradient(
 		to top,
 		rgb(0 0 0 / 1) 0,
 		rgb(0 0 0 / 1) calc(var(--edge-blur-end-solid, 0px) + var(--edge-blur-tail, 44px) * 0.14),
-		transparent calc(var(--edge-blur-end-solid, 0px) + var(--edge-blur-tail, 44px) * 0.6)
+		transparent 100%
 	);
 }
 
 .gui-edge-blur--end.gui-edge-blur--progressive .gui-edge-blur-layer--p4 {
+	bottom: 0;
+	top: auto;
+	height: calc(var(--edge-blur-end-solid, 0px) + var(--edge-blur-tail, 44px) * 0.36);
 	backdrop-filter: blur(9px);
 	-webkit-backdrop-filter: blur(9px);
 	-webkit-mask-image: linear-gradient(
 		to top,
 		rgb(0 0 0 / 1) 0,
 		rgb(0 0 0 / 1) max(0px, calc(var(--edge-blur-end-solid, 0px) - 2px)),
-		transparent calc(var(--edge-blur-end-solid, 0px) + var(--edge-blur-tail, 44px) * 0.36)
+		transparent 100%
 	);
 	mask-image: linear-gradient(
 		to top,
 		rgb(0 0 0 / 1) 0,
 		rgb(0 0 0 / 1) max(0px, calc(var(--edge-blur-end-solid, 0px) - 2px)),
-		transparent calc(var(--edge-blur-end-solid, 0px) + var(--edge-blur-tail, 44px) * 0.36)
+		transparent 100%
 	);
 }
 
 .gui-edge-blur--end.gui-edge-blur--progressive .gui-edge-blur-layer--p5 {
+	bottom: 0;
+	top: auto;
+	height: calc(var(--edge-blur-end-solid, 0px) + var(--edge-blur-tail, 44px) * 0.14);
 	backdrop-filter: blur(14px);
 	-webkit-backdrop-filter: blur(14px);
 	-webkit-mask-image: linear-gradient(
 		to top,
 		rgb(0 0 0 / 1) 0,
 		rgb(0 0 0 / 1) max(0px, calc(var(--edge-blur-end-solid, 0px) - 10px)),
-		transparent calc(var(--edge-blur-end-solid, 0px) + var(--edge-blur-tail, 44px) * 0.14)
+		transparent 100%
 	);
 	mask-image: linear-gradient(
 		to top,
 		rgb(0 0 0 / 1) 0,
 		rgb(0 0 0 / 1) max(0px, calc(var(--edge-blur-end-solid, 0px) - 10px)),
-		transparent calc(var(--edge-blur-end-solid, 0px) + var(--edge-blur-tail, 44px) * 0.14)
+		transparent 100%
 	);
 }
 
@@ -353,7 +406,8 @@
 	pointer-events: auto;
 }
 
-/* Top edge dissolve only (`"top"`, bare attribute, or `"both"` with top only). */
+/* Baseline boolean dissolve masks (fallback when scroll-driven animations are
+ * unavailable or reduced motion is enabled). */
 .gui-scroll-frame--dissolve[data-edge-start] > [data-scroll-dissolve-target="top"],
 .gui-scroll-frame--dissolve[data-edge-start] > [data-scroll-dissolve-target=""],
 .gui-scroll-frame--dissolve[data-edge-start]:not([data-edge-end]) > [data-scroll-dissolve-target="both"],
@@ -379,7 +433,6 @@
 	);
 }
 
-/* Bottom edge dissolve only (`"end"`, or `"both"` with bottom only). */
 .gui-scroll-frame--dissolve[data-edge-end] > [data-scroll-dissolve-target="end"],
 .gui-scroll-frame--dissolve[data-edge-end]:not([data-edge-start]) > [data-scroll-dissolve-target="both"],
 .gui-scroll-frame--dissolve:has(> [data-bottom-scroll="true"]) > [data-scroll-dissolve-target="end"],
@@ -403,7 +456,6 @@
 	);
 }
 
-/* Both edges dissolved (`"both"` when top and bottom are both scrollable). */
 .gui-scroll-frame--dissolve[data-edge-start][data-edge-end] > [data-scroll-dissolve-target="both"],
 .gui-scroll-frame--dissolve:has(> [data-top-scroll="true"][data-bottom-scroll="true"])
 	> [data-scroll-dissolve-target="both"] {
@@ -429,4 +481,453 @@
 		rgb(0 0 0 / 0.12) calc(100% - 8px),
 		transparent 100%
 	);
+}
+
+/* ── Scroll-driven progressive ramp (compositor thread, zero JS churn) ──
+ * Each `.gui-edge-blur-layer` ramps its own opacity (never the parent wrapper,
+ * which would establish a Backdrop Root and kill child `backdrop-filter`).
+ * Progressive layers stagger entry/exit (`p1` first → `p5` last on top,
+ * mirrored on bottom), approximating true optical blur-radius growth from 0px
+ * to 14px with zero per-frame blur-radius re-rasterization. Layers strictly
+ * at 0% (and all layers when content does not overflow, leaving the timeline
+ * inactive) drop to `visibility: hidden` so idle edges spend zero GPU passes. */
+@keyframes gui-edge-blur-layer-in {
+	0% {
+		opacity: 0;
+		visibility: hidden;
+	}
+	0.1% {
+		visibility: visible;
+	}
+	100% {
+		opacity: 1;
+		visibility: visible;
+	}
+}
+
+@keyframes gui-edge-blur-layer-out {
+	0% {
+		opacity: 1;
+		visibility: visible;
+	}
+	99.9% {
+		visibility: visible;
+	}
+	100% {
+		opacity: 0;
+		visibility: hidden;
+	}
+}
+
+@keyframes gui-edge-dissolve-top-in {
+	from {
+		--edge-dissolve-top-p: 0;
+	}
+	to {
+		--edge-dissolve-top-p: 1;
+	}
+}
+
+@keyframes gui-edge-dissolve-end-out {
+	from {
+		--edge-dissolve-end-p: 1;
+	}
+	to {
+		--edge-dissolve-end-p: 0;
+	}
+}
+
+@supports ((animation-timeline: scroll()) and (animation-range: 0% 100%)) {
+	.gui-scroll-frame {
+		timeline-scope: --edge-scroll;
+	}
+
+	.gui-scroll-frame > [data-scroll-dissolve-target],
+	.gui-scroll-frame > [data-top-scroll],
+	.gui-scroll-frame > [data-bottom-scroll] {
+		scroll-timeline: --edge-scroll block;
+	}
+
+	/* Keep the wrapper unmasked, opaque, and visible so child layers ramp
+	 * smoothly without creating a parent Backdrop Root or display snap. */
+	.gui-scroll-frame > .gui-edge-blur:not(.gui-edge-blur--overlay) {
+		visibility: visible;
+	}
+
+	.gui-scroll-frame > .gui-edge-blur > .gui-edge-blur-layer {
+		opacity: 0;
+		visibility: hidden;
+	}
+
+	/* Top edge ramp (single-layer legacy and staggered 5-layer progressive). */
+	.gui-scroll-frame > .gui-edge-blur--top > .gui-edge-blur-layer {
+		animation: gui-edge-blur-layer-in linear both;
+		animation-timeline: --edge-scroll;
+		animation-range: 0px var(--edge-blur-ramp, 36px);
+	}
+
+	.gui-scroll-frame > .gui-edge-blur--top.gui-edge-blur--progressive > .gui-edge-blur-layer--p1 {
+		animation-range: 0px calc(var(--edge-blur-ramp, 36px) * 0.45);
+	}
+
+	.gui-scroll-frame > .gui-edge-blur--top.gui-edge-blur--progressive > .gui-edge-blur-layer--p2 {
+		animation-range: calc(var(--edge-blur-ramp, 36px) * 0.1) calc(var(--edge-blur-ramp, 36px) * 0.6);
+	}
+
+	.gui-scroll-frame > .gui-edge-blur--top.gui-edge-blur--progressive > .gui-edge-blur-layer--p3 {
+		animation-range: calc(var(--edge-blur-ramp, 36px) * 0.22) calc(var(--edge-blur-ramp, 36px) * 0.76);
+	}
+
+	.gui-scroll-frame > .gui-edge-blur--top.gui-edge-blur--progressive > .gui-edge-blur-layer--p4 {
+		animation-range: calc(var(--edge-blur-ramp, 36px) * 0.36) calc(var(--edge-blur-ramp, 36px) * 0.9);
+	}
+
+	.gui-scroll-frame > .gui-edge-blur--top.gui-edge-blur--progressive > .gui-edge-blur-layer--p5 {
+		animation-range: calc(var(--edge-blur-ramp, 36px) * 0.5) var(--edge-blur-ramp, 36px);
+	}
+
+	/* End (bottom) edge ramp (mirrored retreat toward `100%`). */
+	.gui-scroll-frame > .gui-edge-blur--end > .gui-edge-blur-layer {
+		animation: gui-edge-blur-layer-out linear both;
+		animation-timeline: --edge-scroll;
+		animation-range: calc(100% - var(--edge-blur-ramp, 36px)) 100%;
+	}
+
+	.gui-scroll-frame > .gui-edge-blur--end.gui-edge-blur--progressive > .gui-edge-blur-layer--p1 {
+		animation-range: calc(100% - var(--edge-blur-ramp, 36px) * 0.45) 100%;
+	}
+
+	.gui-scroll-frame > .gui-edge-blur--end.gui-edge-blur--progressive > .gui-edge-blur-layer--p2 {
+		animation-range: calc(100% - var(--edge-blur-ramp, 36px) * 0.6) calc(100% - var(--edge-blur-ramp, 36px) * 0.1);
+	}
+
+	.gui-scroll-frame > .gui-edge-blur--end.gui-edge-blur--progressive > .gui-edge-blur-layer--p3 {
+		animation-range: calc(100% - var(--edge-blur-ramp, 36px) * 0.76) calc(100% - var(--edge-blur-ramp, 36px) * 0.22);
+	}
+
+	.gui-scroll-frame > .gui-edge-blur--end.gui-edge-blur--progressive > .gui-edge-blur-layer--p4 {
+		animation-range: calc(100% - var(--edge-blur-ramp, 36px) * 0.9) calc(100% - var(--edge-blur-ramp, 36px) * 0.36);
+	}
+
+	.gui-scroll-frame > .gui-edge-blur--end.gui-edge-blur--progressive > .gui-edge-blur-layer--p5 {
+		animation-range: calc(100% - var(--edge-blur-ramp, 36px)) calc(100% - var(--edge-blur-ramp, 36px) * 0.5);
+	}
+
+	/* Chromium 145+ can hold the last frame of a `fill: both` scroll-timeline
+	 * animation when a list dynamically shrinks from overflowing to fitting
+	 * (e.g. search filtering). Force idle edges off cleanly when both scroll
+	 * shadow flags report non-overflowing. */
+	.gui-scroll-frame:has(> [data-top-scroll="false"][data-bottom-scroll="false"])
+		> .gui-edge-blur
+		> .gui-edge-blur-layer {
+		animation: none;
+		opacity: 0;
+		visibility: hidden;
+	}
+
+	/* Clear boolean dissolve overrides so registered `--edge-dissolve-*-p`
+	 * strength properties drive alpha fade live on every scroll pixel. Skip
+	 * the mask surface completely when `useScrollShadow` marks both edges
+	 * non-scrollable (`data-top-scroll="false" data-bottom-scroll="false"`). */
+	.gui-scroll-frame--dissolve[data-edge-start] > [data-scroll-dissolve-target],
+	.gui-scroll-frame--dissolve[data-edge-end] > [data-scroll-dissolve-target],
+	.gui-scroll-frame--dissolve:has(> [data-top-scroll="true"]) > [data-scroll-dissolve-target],
+	.gui-scroll-frame--dissolve:has(> [data-bottom-scroll="true"]) > [data-scroll-dissolve-target] {
+		-webkit-mask-image: none;
+		mask-image: none;
+	}
+
+	.gui-scroll-frame--dissolve > [data-scroll-dissolve-target="top"],
+	.gui-scroll-frame--dissolve > [data-scroll-dissolve-target=""] {
+		animation: gui-edge-dissolve-top-in linear both;
+		animation-timeline: --edge-scroll;
+		animation-range: 0px var(--edge-blur-ramp, 36px);
+	}
+
+	.gui-scroll-frame--dissolve > [data-scroll-dissolve-target="end"] {
+		animation: gui-edge-dissolve-end-out linear both;
+		animation-timeline: --edge-scroll;
+		animation-range: calc(100% - var(--edge-blur-ramp, 36px)) 100%;
+	}
+
+	.gui-scroll-frame--dissolve > [data-scroll-dissolve-target="both"] {
+		animation:
+			gui-edge-dissolve-top-in linear both,
+			gui-edge-dissolve-end-out linear both;
+		animation-timeline: --edge-scroll, --edge-scroll;
+		animation-range:
+			0px var(--edge-blur-ramp, 36px),
+			calc(100% - var(--edge-blur-ramp, 36px)) 100%;
+	}
+
+	/* Apply live mask-image on the element rule itself (Chromium resolves
+	 * animated @property custom properties live here, whereas keyframes freeze
+	 * `var()` references inside `mask-image` gradients at snapshot time). */
+	.gui-scroll-frame--dissolve > [data-scroll-dissolve-target="top"]:not([data-top-scroll="false"][data-bottom-scroll="false"]),
+	.gui-scroll-frame--dissolve > [data-scroll-dissolve-target=""]:not([data-top-scroll="false"][data-bottom-scroll="false"]) {
+		-webkit-mask-image: linear-gradient(
+			to bottom,
+			rgb(0 0 0 / calc(1 - var(--edge-dissolve-top-p))) 0,
+			rgb(0 0 0 / calc(1 - var(--edge-dissolve-top-p) * 0.88))
+				max(8px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) * 0.32)),
+			rgb(0 0 0 / calc(1 - var(--edge-dissolve-top-p) * 0.35))
+				max(18px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) * 0.85)),
+			rgb(0 0 0 / 1)
+				calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + min(24px, var(--edge-blur-tail, 44px) * 0.55)),
+			rgb(0 0 0 / 1) 100%
+		);
+		mask-image: linear-gradient(
+			to bottom,
+			rgb(0 0 0 / calc(1 - var(--edge-dissolve-top-p))) 0,
+			rgb(0 0 0 / calc(1 - var(--edge-dissolve-top-p) * 0.88))
+				max(8px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) * 0.32)),
+			rgb(0 0 0 / calc(1 - var(--edge-dissolve-top-p) * 0.35))
+				max(18px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) * 0.85)),
+			rgb(0 0 0 / 1)
+				calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + min(24px, var(--edge-blur-tail, 44px) * 0.55)),
+			rgb(0 0 0 / 1) 100%
+		);
+	}
+
+	.gui-scroll-frame--dissolve > [data-scroll-dissolve-target="end"]:not([data-top-scroll="false"][data-bottom-scroll="false"]) {
+		-webkit-mask-image: linear-gradient(
+			to top,
+			rgb(0 0 0 / calc(1 - var(--edge-dissolve-end-p))) 0,
+			rgb(0 0 0 / calc(1 - var(--edge-dissolve-end-p) * 0.88)) 8px,
+			rgb(0 0 0 / calc(1 - var(--edge-dissolve-end-p) * 0.35)) 18px,
+			rgb(0 0 0 / 1) 24px,
+			rgb(0 0 0 / 1) 100%
+		);
+		mask-image: linear-gradient(
+			to top,
+			rgb(0 0 0 / calc(1 - var(--edge-dissolve-end-p))) 0,
+			rgb(0 0 0 / calc(1 - var(--edge-dissolve-end-p) * 0.88)) 8px,
+			rgb(0 0 0 / calc(1 - var(--edge-dissolve-end-p) * 0.35)) 18px,
+			rgb(0 0 0 / 1) 24px,
+			rgb(0 0 0 / 1) 100%
+		);
+	}
+
+	.gui-scroll-frame--dissolve > [data-scroll-dissolve-target="both"]:not([data-top-scroll="false"][data-bottom-scroll="false"]) {
+		-webkit-mask-image: linear-gradient(
+			to bottom,
+			rgb(0 0 0 / calc(1 - var(--edge-dissolve-top-p))) 0,
+			rgb(0 0 0 / calc(1 - var(--edge-dissolve-top-p) * 0.88))
+				max(8px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) * 0.32)),
+			rgb(0 0 0 / calc(1 - var(--edge-dissolve-top-p) * 0.35))
+				max(18px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) * 0.85)),
+			rgb(0 0 0 / 1)
+				calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + min(24px, var(--edge-blur-tail, 44px) * 0.55)),
+			rgb(0 0 0 / 1) calc(100% - 24px),
+			rgb(0 0 0 / calc(1 - var(--edge-dissolve-end-p) * 0.35)) calc(100% - 18px),
+			rgb(0 0 0 / calc(1 - var(--edge-dissolve-end-p) * 0.88)) calc(100% - 8px),
+			rgb(0 0 0 / calc(1 - var(--edge-dissolve-end-p))) 100%
+		);
+		mask-image: linear-gradient(
+			to bottom,
+			rgb(0 0 0 / calc(1 - var(--edge-dissolve-top-p))) 0,
+			rgb(0 0 0 / calc(1 - var(--edge-dissolve-top-p) * 0.88))
+				max(8px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) * 0.32)),
+			rgb(0 0 0 / calc(1 - var(--edge-dissolve-top-p) * 0.35))
+				max(18px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) * 0.85)),
+			rgb(0 0 0 / 1)
+				calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + min(24px, var(--edge-blur-tail, 44px) * 0.55)),
+			rgb(0 0 0 / 1) calc(100% - 24px),
+			rgb(0 0 0 / calc(1 - var(--edge-dissolve-end-p) * 0.35)) calc(100% - 18px),
+			rgb(0 0 0 / calc(1 - var(--edge-dissolve-end-p) * 0.88)) calc(100% - 8px),
+			rgb(0 0 0 / calc(1 - var(--edge-dissolve-end-p))) 100%
+		);
+	}
+}
+
+/* Reduced motion collapses animation-duration to 0s globally in `gui-base.css`;
+ * switch back to crisp boolean scroll-edge state instead of freezing at 0%. */
+.gui-motion-off .gui-scroll-frame > .gui-edge-blur:not(.gui-edge-blur--overlay) {
+	visibility: hidden;
+}
+
+.gui-motion-off .gui-scroll-frame:has(> [data-top-scroll="true"]) > .gui-edge-blur--top,
+.gui-motion-off .gui-scroll-frame:has(> [data-bottom-scroll="true"]) > .gui-edge-blur--end {
+	visibility: visible;
+}
+
+.gui-motion-off .gui-scroll-frame > .gui-edge-blur > .gui-edge-blur-layer {
+	animation: none;
+	opacity: 1;
+	visibility: inherit;
+}
+
+.gui-motion-off .gui-scroll-frame--dissolve > [data-scroll-dissolve-target] {
+	animation: none;
+}
+
+.gui-motion-off .gui-scroll-frame--dissolve[data-edge-start] > [data-scroll-dissolve-target="top"],
+.gui-motion-off .gui-scroll-frame--dissolve[data-edge-start] > [data-scroll-dissolve-target=""],
+.gui-motion-off .gui-scroll-frame--dissolve[data-edge-start]:not([data-edge-end]) > [data-scroll-dissolve-target="both"],
+.gui-motion-off .gui-scroll-frame--dissolve:has(> [data-top-scroll="true"]) > [data-scroll-dissolve-target="top"],
+.gui-motion-off .gui-scroll-frame--dissolve:has(> [data-top-scroll="true"]) > [data-scroll-dissolve-target=""],
+.gui-motion-off .gui-scroll-frame--dissolve:has(> [data-top-scroll="true"]:not([data-bottom-scroll="true"]))
+	> [data-scroll-dissolve-target="both"] {
+	-webkit-mask-image: linear-gradient(
+		to bottom,
+		transparent 0,
+		rgb(0 0 0 / 0.12) max(8px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) * 0.32)),
+		rgb(0 0 0 / 0.65) max(18px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) * 0.85)),
+		rgb(0 0 0 / 1) calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + min(24px, var(--edge-blur-tail, 44px) * 0.55)),
+		rgb(0 0 0 / 1) 100%
+	);
+	mask-image: linear-gradient(
+		to bottom,
+		transparent 0,
+		rgb(0 0 0 / 0.12) max(8px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) * 0.32)),
+		rgb(0 0 0 / 0.65) max(18px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) * 0.85)),
+		rgb(0 0 0 / 1) calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + min(24px, var(--edge-blur-tail, 44px) * 0.55)),
+		rgb(0 0 0 / 1) 100%
+	);
+}
+
+.gui-motion-off .gui-scroll-frame--dissolve[data-edge-end] > [data-scroll-dissolve-target="end"],
+.gui-motion-off .gui-scroll-frame--dissolve[data-edge-end]:not([data-edge-start]) > [data-scroll-dissolve-target="both"],
+.gui-motion-off .gui-scroll-frame--dissolve:has(> [data-bottom-scroll="true"]) > [data-scroll-dissolve-target="end"],
+.gui-motion-off .gui-scroll-frame--dissolve:has(> [data-bottom-scroll="true"]:not([data-top-scroll="true"]))
+	> [data-scroll-dissolve-target="both"] {
+	-webkit-mask-image: linear-gradient(
+		to top,
+		transparent 0,
+		rgb(0 0 0 / 0.12) 8px,
+		rgb(0 0 0 / 0.65) 18px,
+		rgb(0 0 0 / 1) 24px,
+		rgb(0 0 0 / 1) 100%
+	);
+	mask-image: linear-gradient(
+		to top,
+		transparent 0,
+		rgb(0 0 0 / 0.12) 8px,
+		rgb(0 0 0 / 0.65) 18px,
+		rgb(0 0 0 / 1) 24px,
+		rgb(0 0 0 / 1) 100%
+	);
+}
+
+.gui-motion-off .gui-scroll-frame--dissolve[data-edge-start][data-edge-end] > [data-scroll-dissolve-target="both"],
+.gui-motion-off .gui-scroll-frame--dissolve:has(> [data-top-scroll="true"][data-bottom-scroll="true"])
+	> [data-scroll-dissolve-target="both"] {
+	-webkit-mask-image: linear-gradient(
+		to bottom,
+		transparent 0,
+		rgb(0 0 0 / 0.12) max(8px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) * 0.32)),
+		rgb(0 0 0 / 0.65) max(18px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) * 0.85)),
+		rgb(0 0 0 / 1) calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + min(24px, var(--edge-blur-tail, 44px) * 0.55)),
+		rgb(0 0 0 / 1) calc(100% - 24px),
+		rgb(0 0 0 / 0.65) calc(100% - 18px),
+		rgb(0 0 0 / 0.12) calc(100% - 8px),
+		transparent 100%
+	);
+	mask-image: linear-gradient(
+		to bottom,
+		transparent 0,
+		rgb(0 0 0 / 0.12) max(8px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) * 0.32)),
+		rgb(0 0 0 / 0.65) max(18px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) * 0.85)),
+		rgb(0 0 0 / 1) calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + min(24px, var(--edge-blur-tail, 44px) * 0.55)),
+		rgb(0 0 0 / 1) calc(100% - 24px),
+		rgb(0 0 0 / 0.65) calc(100% - 18px),
+		rgb(0 0 0 / 0.12) calc(100% - 8px),
+		transparent 100%
+	);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-scroll-frame > .gui-edge-blur:not(.gui-edge-blur--overlay) {
+		visibility: hidden;
+	}
+
+	.gui-scroll-frame:has(> [data-top-scroll="true"]) > .gui-edge-blur--top,
+	.gui-scroll-frame:has(> [data-bottom-scroll="true"]) > .gui-edge-blur--end {
+		visibility: visible;
+	}
+
+	.gui-scroll-frame > .gui-edge-blur > .gui-edge-blur-layer {
+		animation: none;
+		opacity: 1;
+		visibility: inherit;
+	}
+
+	.gui-scroll-frame--dissolve > [data-scroll-dissolve-target] {
+		animation: none;
+	}
+
+	.gui-scroll-frame--dissolve[data-edge-start] > [data-scroll-dissolve-target="top"],
+	.gui-scroll-frame--dissolve[data-edge-start] > [data-scroll-dissolve-target=""],
+	.gui-scroll-frame--dissolve[data-edge-start]:not([data-edge-end]) > [data-scroll-dissolve-target="both"],
+	.gui-scroll-frame--dissolve:has(> [data-top-scroll="true"]) > [data-scroll-dissolve-target="top"],
+	.gui-scroll-frame--dissolve:has(> [data-top-scroll="true"]) > [data-scroll-dissolve-target=""],
+	.gui-scroll-frame--dissolve:has(> [data-top-scroll="true"]:not([data-bottom-scroll="true"]))
+		> [data-scroll-dissolve-target="both"] {
+		-webkit-mask-image: linear-gradient(
+			to bottom,
+			transparent 0,
+			rgb(0 0 0 / 0.12) max(8px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) * 0.32)),
+			rgb(0 0 0 / 0.65) max(18px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) * 0.85)),
+			rgb(0 0 0 / 1) calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + min(24px, var(--edge-blur-tail, 44px) * 0.55)),
+			rgb(0 0 0 / 1) 100%
+		);
+		mask-image: linear-gradient(
+			to bottom,
+			transparent 0,
+			rgb(0 0 0 / 0.12) max(8px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) * 0.32)),
+			rgb(0 0 0 / 0.65) max(18px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) * 0.85)),
+			rgb(0 0 0 / 1) calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + min(24px, var(--edge-blur-tail, 44px) * 0.55)),
+			rgb(0 0 0 / 1) 100%
+		);
+	}
+
+	.gui-scroll-frame--dissolve[data-edge-end] > [data-scroll-dissolve-target="end"],
+	.gui-scroll-frame--dissolve[data-edge-end]:not([data-edge-start]) > [data-scroll-dissolve-target="both"],
+	.gui-scroll-frame--dissolve:has(> [data-bottom-scroll="true"]) > [data-scroll-dissolve-target="end"],
+	.gui-scroll-frame--dissolve:has(> [data-bottom-scroll="true"]:not([data-top-scroll="true"]))
+		> [data-scroll-dissolve-target="both"] {
+		-webkit-mask-image: linear-gradient(
+			to top,
+			transparent 0,
+			rgb(0 0 0 / 0.12) 8px,
+			rgb(0 0 0 / 0.65) 18px,
+			rgb(0 0 0 / 1) 24px,
+			rgb(0 0 0 / 1) 100%
+		);
+		mask-image: linear-gradient(
+			to top,
+			transparent 0,
+			rgb(0 0 0 / 0.12) 8px,
+			rgb(0 0 0 / 0.65) 18px,
+			rgb(0 0 0 / 1) 24px,
+			rgb(0 0 0 / 1) 100%
+		);
+	}
+
+	.gui-scroll-frame--dissolve[data-edge-start][data-edge-end] > [data-scroll-dissolve-target="both"],
+	.gui-scroll-frame--dissolve:has(> [data-top-scroll="true"][data-bottom-scroll="true"])
+		> [data-scroll-dissolve-target="both"] {
+		-webkit-mask-image: linear-gradient(
+			to bottom,
+			transparent 0,
+			rgb(0 0 0 / 0.12) max(8px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) * 0.32)),
+			rgb(0 0 0 / 0.65) max(18px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) * 0.85)),
+			rgb(0 0 0 / 1) calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + min(24px, var(--edge-blur-tail, 44px) * 0.55)),
+			rgb(0 0 0 / 1) calc(100% - 24px),
+			rgb(0 0 0 / 0.65) calc(100% - 18px),
+			rgb(0 0 0 / 0.12) calc(100% - 8px),
+			transparent 100%
+		);
+		mask-image: linear-gradient(
+			to bottom,
+			transparent 0,
+			rgb(0 0 0 / 0.12) max(8px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) * 0.32)),
+			rgb(0 0 0 / 0.65) max(18px, calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) * 0.85)),
+			rgb(0 0 0 / 1) calc(var(--edge-blur-top-solid, var(--edge-blur-solid, 0px)) + min(24px, var(--edge-blur-tail, 44px) * 0.55)),
+			rgb(0 0 0 / 1) calc(100% - 24px),
+			rgb(0 0 0 / 0.65) calc(100% - 18px),
+			rgb(0 0 0 / 0.12) calc(100% - 8px),
+			transparent 100%
+		);
+	}
 }

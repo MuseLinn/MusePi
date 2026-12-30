@@ -5365,6 +5365,10 @@
 	top: 0;
 }
 
+.gui-capability-scroll .gui-edge-blur--end {
+	bottom: 0;
+}
+
 .gui-capability-scroll[data-edge-start] .gui-edge-blur--top {
 	display: block;
 }
@@ -5372,6 +5376,49 @@
 .gui-capability-scroll[data-edge-end] .gui-edge-blur--end {
 	display: block;
 	bottom: 0;
+}
+
+@supports ((animation-timeline: scroll()) and (animation-range: 0% 100%)) {
+	/* Keep overlay bands mounted so scroll-driven layer opacity ramps smoothly
+	 * from 0px instead of popping out of `display: none` at `scrollTop > 2`. */
+	.gui-capability-scroll > .gui-edge-blur--overlay {
+		display: block;
+	}
+
+	/* Guard against Chromium keeping a stale `fill: both` scroll-timeline frame
+	 * when filtered capability lists shrink to fit the viewport. */
+	.gui-capability-scroll:not([data-edge-start]):not([data-edge-end])
+		> .gui-edge-blur--overlay
+		> .gui-edge-blur-layer {
+		animation: none;
+		opacity: 0;
+		visibility: hidden;
+	}
+
+	.gui-capability-scroll:not([data-edge-start]):not([data-edge-end]) > [data-scroll-dissolve-target] {
+		-webkit-mask-image: none;
+		mask-image: none;
+	}
+}
+
+.gui-motion-off .gui-capability-scroll > .gui-edge-blur--overlay {
+	display: none;
+}
+
+.gui-motion-off .gui-capability-scroll[data-edge-start] > .gui-edge-blur--top,
+.gui-motion-off .gui-capability-scroll[data-edge-end] > .gui-edge-blur--end {
+	display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-capability-scroll > .gui-edge-blur--overlay {
+		display: none;
+	}
+
+	.gui-capability-scroll[data-edge-start] > .gui-edge-blur--top,
+	.gui-capability-scroll[data-edge-end] > .gui-edge-blur--end {
+		display: block;
+	}
 }
 
 /* Tab 面板常驻挂载、display 切换：切 tab 不丢滚动位置/输入态/已拉数据；
