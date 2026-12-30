@@ -49,6 +49,8 @@ export interface ConnectorServiceDeps {
 		serverName: string,
 		params: MCPCompletionParams,
 	): Promise<MCPCompletionResult>;
+	/** Broadcast `extensions.changed` after selection/bot-off mutations. Optional for minimal mock hosts. */
+	onChanged?(): void;
 }
 
 export class ConnectorService implements DaemonService {
@@ -117,7 +119,9 @@ export class ConnectorService implements DaemonService {
 			throw new Error("servers must be an array of server names or null");
 		}
 		const servers = raw == null ? null : raw.filter((s): s is string => typeof s === "string" && s.length > 0);
-		return this.#deps.setSelection(sessionId, servers);
+		const result = await this.#deps.setSelection(sessionId, servers);
+		this.#deps.onChanged?.();
+		return result;
 	}
 
 	/**
@@ -157,12 +161,14 @@ export class ConnectorService implements DaemonService {
 		} catch {
 			// State is persisted; the next session default still picks it up.
 		}
+		this.#deps.onChanged?.();
 		return { ok: true, appliedToLive };
 	}
 
 	/**
 	 * RPC connectors.resources: aggregated MCP resources and URI templates
-	 * across connected servers for Composer `@` completion (`mcp://` URIs).
+	 * across connected servers allowed for this session (Workbench or Bot)
+	 * for Composer `@` completion (`mcp://` URIs).
 	 */
 	async resources(params: { sessionId?: unknown; cwd?: unknown; query?: unknown } = {}): Promise<{
 		resources: MCPResourceEntry[];
@@ -170,7 +176,11 @@ export class ConnectorService implements DaemonService {
 		const sessionId = typeof params?.sessionId === "string" && params.sessionId ? params.sessionId : undefined;
 		const cwd = typeof params?.cwd === "string" && params.cwd ? params.cwd : undefined;
 		const query = typeof params?.query === "string" ? params.query.trim().toLowerCase() : "";
-		const all = (await this.#deps.mcpResourcesSnapshot?.(sessionId, cwd)) ?? [];
+		const selected = sessionId ? this.#deps.readSelection(sessionId) : null;
+		const allowed = selected === null ? null : new Set(selected);
+		const all = ((await this.#deps.mcpResourcesSnapshot?.(sessionId, cwd)) ?? []).filter(
+			entry => allowed === null || allowed.has(entry.serverName),
+		);
 		const filtered = query
 			? all.filter(entry =>
 					`${entry.name}\n${entry.uri}\n${entry.description ?? ""}\n${entry.serverName}`
@@ -229,6 +239,10 @@ export class ConnectorService implements DaemonService {
 		}
 		const sessionId = typeof params?.sessionId === "string" && params.sessionId ? params.sessionId : undefined;
 		const cwd = typeof params?.cwd === "string" && params.cwd ? params.cwd : undefined;
+		const selected = sessionId ? this.#deps.readSelection(sessionId) : null;
+		if (selected !== null && !selected.includes(serverName)) {
+			return { values: [] };
+		}
 		const result = await this.#deps.mcpComplete?.(sessionId, cwd, serverName, {
 			ref,
 			argument: { name: arg.name, value: arg.value },

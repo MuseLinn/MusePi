@@ -1,5 +1,4 @@
 import { MCPManager } from "../mcp/manager";
-import type { MCPResourceReadResult } from "../mcp/types";
 import type { InternalResource, InternalUrl, ProtocolHandler } from "./types";
 
 function escapeRegex(text: string): string {
@@ -106,6 +105,56 @@ function formatAvailableResources(mcpManager: MCPManager): string {
 	return available || "  (none)";
 }
 
+export interface ResolvedMcpResource {
+	serverName: string;
+	uri: string;
+	content: string;
+}
+
+/**
+ * Resolve a resource URI against the supplied MCPManager, optionally scoped
+ * to a session's active connector allowlist (`allowedServers`). Shared by
+ * `McpProtocolHandler` and `@mcp://` prompt mention auto-injection so both
+ * paths enforce identical lookup and allowlist rules.
+ */
+export async function resolveMcpResourceContent(
+	mcpManager: MCPManager,
+	uri: string,
+	options?: { allowedServers?: ReadonlySet<string> },
+): Promise<ResolvedMcpResource | null> {
+	const allowed = options?.allowedServers;
+	const matchServer = (): string | undefined => {
+		const candidate = resolveTargetServer(mcpManager, uri);
+		if (!candidate) return undefined;
+		if (allowed && !allowed.has(candidate)) return undefined;
+		return candidate;
+	};
+	let targetServer = matchServer();
+	if (!targetServer) {
+		const servers = mcpManager.getConnectedServers().filter(name => !allowed || allowed.has(name));
+		await Promise.allSettled(servers.map(name => mcpManager.ensureServerResources(name)));
+		targetServer = matchServer();
+	}
+	if (!targetServer) return null;
+
+	const result = await mcpManager.readServerResource(targetServer, uri);
+	if (!result) return null;
+
+	const textParts: string[] = [];
+	for (const item of result.contents) {
+		if (item.text !== undefined && item.text !== null) {
+			textParts.push(item.text);
+		} else if (item.blob) {
+			textParts.push(`[Binary content: ${item.mimeType ?? "unknown"}, base64 length ${item.blob.length}]`);
+		}
+	}
+	return {
+		serverName: targetServer,
+		uri,
+		content: textParts.length > 0 ? textParts.join("\n---\n") : "(empty resource)",
+	};
+}
+
 /**
  * Protocol handler for MCP resources.
  *
@@ -124,45 +173,25 @@ export class McpProtocolHandler implements ProtocolHandler {
 		}
 
 		const uri = extractResourceUri(url);
-		let targetServer = resolveTargetServer(mcpManager, uri);
-		if (!targetServer) {
-			await Promise.allSettled(mcpManager.getConnectedServers().map(name => mcpManager.ensureServerResources(name)));
-			targetServer = resolveTargetServer(mcpManager, uri);
+		let resolved: ResolvedMcpResource | null;
+		try {
+			resolved = await resolveMcpResourceContent(mcpManager, uri);
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			throw new Error(`MCP resource read error: ${message}`);
 		}
-		if (!targetServer) {
+		if (!resolved) {
 			throw new Error(
 				`No MCP server has resource "${uri}".\n\nAvailable resources:\n${formatAvailableResources(mcpManager)}`,
 			);
 		}
 
-		let result: MCPResourceReadResult | undefined;
-		try {
-			result = await mcpManager.readServerResource(targetServer, uri);
-		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
-			throw new Error(`MCP resource read error: ${message}`);
-		}
-
-		if (!result) {
-			throw new Error(`Server "${targetServer}" returned no content for "${uri}".`);
-		}
-
-		const textParts: string[] = [];
-		for (const item of result.contents) {
-			if (item.text !== undefined && item.text !== null) {
-				textParts.push(item.text);
-			} else if (item.blob) {
-				textParts.push(`[Binary content: ${item.mimeType ?? "unknown"}, base64 length ${item.blob.length}]`);
-			}
-		}
-
-		const content = textParts.length > 0 ? textParts.join("\n---\n") : "(empty resource)";
 		return {
 			url: url.href,
-			content,
+			content: resolved.content,
 			contentType: "text/plain",
-			size: Buffer.byteLength(content, "utf-8"),
-			notes: [`MCP server: ${targetServer}`],
+			size: Buffer.byteLength(resolved.content, "utf-8"),
+			notes: [`MCP server: ${resolved.serverName}`],
 		};
 	}
 }

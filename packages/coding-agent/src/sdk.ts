@@ -4938,6 +4938,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			promptTemplates,
 			slashCommands,
 			extensionRunner,
+			getMCPManager: () => mcpManager,
 			// Modes v2:顶层会话才有热切换;子代理(restrictToolNames)继承父 resolved。
 			modeSwitcher: restrictToolNames ? undefined : switchMode,
 			// Modes v2 (§5.5):扩展 reload 后按源重挂 prompt 区块。

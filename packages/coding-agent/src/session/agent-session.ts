@@ -170,6 +170,7 @@ import type { HindsightSessionState } from "../hindsight/state";
 import { type LocalProtocolOptions, resolveLocalUrlToPath } from "../internal-urls";
 import type { IrcMessage } from "../irc/bus";
 import type { DaemonCompletionNotification } from "../launch/protocol";
+import type { MCPManager } from "../mcp/manager";
 import { MEMORY_RECALL_CHANGES_MESSAGE_TYPE } from "../memory-backend/recall-entry";
 import { resolveMemoryBackend } from "../memory-backend/resolve";
 import { shutdownMnemopiEmbedClient } from "../mnemopi/embed-client";
@@ -722,6 +723,7 @@ export class AgentSession {
 	#codexResetCoordinator: CodexAutoRedeemCoordinator;
 	// Extension system
 	#extensionRunner: ExtensionRunner | undefined = undefined;
+	#getMCPManager: (() => MCPManager | undefined) | undefined = undefined;
 	/**
 	 * P5 HMR / P0 自举 busy gate: session-level extension load, reload and
 	 * unload requested while the session is streaming are parked here and
@@ -1356,6 +1358,7 @@ export class AgentSession {
 		this.#collectPromptContexts = config.collectPromptContexts;
 		this.#reloadContextFiles = config.reloadContextFiles;
 		this.#extensionRunner = config.extensionRunner;
+		this.#getMCPManager = config.getMCPManager;
 		this.#cacheWarmer = config.cacheWarmer;
 		if (config.cacheWarmer) {
 			const warmer = config.cacheWarmer;
@@ -6975,6 +6978,8 @@ export class AgentSession {
 					autoResizeImages: this.settings.get("images.autoResize"),
 					useHashLines: resolveFileDisplayMode(this).hashLines,
 					snapshotStore: getFileSnapshotStore(this),
+					mcpManager: this.#getMCPManager?.(),
+					allowedMcpServers: this.#tools.getMCPServerAllowlist(),
 				});
 				for (const fileMentionMessage of fileMentionMessages) {
 					messages.push(await this.#normalizeAgentMessageImages(fileMentionMessage));

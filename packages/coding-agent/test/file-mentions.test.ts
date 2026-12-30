@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
+import type { MCPManager } from "@musepi/pi-coding-agent/mcp/manager";
 import { extractFileMentions, generateFileMentionMessages } from "@musepi/pi-coding-agent/utils/file-mentions";
 import { removeWithRetries } from "@musepi/pi-utils";
 
@@ -119,5 +120,100 @@ describe("generateFileMentionMessages path resolution", () => {
 			expect(file.content).toContain("binary file");
 			expect(file.content).not.toContain("\u0000");
 		}
+	});
+});
+
+function createFakeMcpManager(
+	servers: Record<
+		string,
+		{
+			resources: Array<{ uri: string; name: string }>;
+			contents: Record<string, string>;
+			throwOnRead?: boolean;
+		}
+	>,
+): MCPManager {
+	return {
+		getConnectedServers: () => Object.keys(servers),
+		getServerResources: (name: string) => {
+			const entry = servers[name];
+			if (!entry) return undefined;
+			return { resources: entry.resources, templates: [] };
+		},
+		ensureServerResources: async () => {},
+		readServerResource: async (name: string, uri: string) => {
+			const entry = servers[name];
+			if (!entry) return null;
+			if (entry.throwOnRead) throw new Error("unauthorized");
+			const text = entry.contents[uri];
+			if (text === undefined) return null;
+			return { contents: [{ uri, text }] };
+		},
+	} as unknown as MCPManager;
+}
+
+describe("generateFileMentionMessages mcp:// resolution", () => {
+	test("injects text from an allowed MCP server and skips disallowed ones", async () => {
+		const cwd = await createTempDir();
+		const mcpManager = createFakeMcpManager({
+			"connector:google-drive": {
+				resources: [{ uri: "gdrive://files/q3-report", name: "Q3 Report" }],
+				contents: { "gdrive://files/q3-report": "Revenue grew 24% YoY." },
+			},
+			"connector:notion": {
+				resources: [{ uri: "notion://pages/secret", name: "Secret" }],
+				contents: { "notion://pages/secret": "Should not be injected." },
+			},
+		});
+
+		const messages = await generateFileMentionMessages(
+			["mcp://gdrive://files/q3-report", "mcp://notion://pages/secret"],
+			cwd,
+			{ mcpManager, allowedMcpServers: new Set(["connector:google-drive"]) },
+		);
+		expect(messages).toHaveLength(1);
+		const message = messages[0];
+		if (message?.role !== "fileMention") {
+			throw new Error("expected file mention message");
+		}
+		expect(message.files).toHaveLength(1);
+		expect(message.files[0]?.path).toBe("mcp://gdrive://files/q3-report");
+		expect(message.files[0]?.content).toContain("Revenue grew 24% YoY.");
+	});
+
+	test("skips silently when manager is absent, resource is missing, or read throws", async () => {
+		const cwd = await createTempDir();
+		const mcpManager = createFakeMcpManager({
+			broken: {
+				resources: [{ uri: "broken://doc", name: "Doc" }],
+				contents: {},
+				throwOnRead: true,
+			},
+		});
+
+		expect(await generateFileMentionMessages(["mcp://gdrive://files/q3-report"], cwd)).toHaveLength(0);
+		expect(
+			await generateFileMentionMessages(["mcp://broken://doc", "mcp://missing://item"], cwd, { mcpManager }),
+		).toHaveLength(0);
+	});
+
+	test("truncates oversized MCP resource output cleanly", async () => {
+		const cwd = await createTempDir();
+		const bigText = Array.from({ length: 4000 }, (_, i) => `line-${i}: payload`).join("\n");
+		const mcpManager = createFakeMcpManager({
+			docs: {
+				resources: [{ uri: "docs://large", name: "Large" }],
+				contents: { "docs://large": bigText },
+			},
+		});
+
+		const messages = await generateFileMentionMessages(["mcp://docs://large"], cwd, { mcpManager });
+		expect(messages).toHaveLength(1);
+		const message = messages[0];
+		if (message?.role !== "fileMention") {
+			throw new Error("expected file mention message");
+		}
+		expect(message.files[0]?.content).toContain("line-0: payload");
+		expect(message.files[0]?.content).not.toContain("line-3999: payload");
 	});
 });

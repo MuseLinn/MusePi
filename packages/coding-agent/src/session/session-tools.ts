@@ -1985,6 +1985,11 @@ export class SessionTools {
 		return this.runToolRegistryMutation(() => this.#applyMCPServerAllowlist(snapshot));
 	}
 
+	/** Current per-session MCP server allowlist (`undefined` = unconfigured / all allowed). */
+	getMCPServerAllowlist(): ReadonlySet<string> | undefined {
+		return this.#mcpServerAllowlist;
+	}
+
 	async #applyMCPServerAllowlist(servers: readonly string[] | null): Promise<void> {
 		this.#mcpServerAllowlist = servers === null ? undefined : new Set(servers);
 		if (this.#host.isDisposed()) return;
