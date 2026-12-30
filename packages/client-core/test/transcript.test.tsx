@@ -1679,11 +1679,26 @@ describe("a failed call stays visible in a folded round", () => {
 		});
 		expect(recoveredOpen).toContain("command failed");
 
-		// When tools are hidden (e.g., Bot Lane / hideToolActivity), the failed call
-		// stays outside the fold so it is never silently swallowed.
+		// Hidden-tool lanes (e.g., Bot Lane / hideToolActivity) also fold
+		// recovered mid-turn failures under the header (failedCount) while
+		// keeping terminal/unrecovered failures outside the fold.
 		const hiddenToolsHtml = renderTranscript({ entries: failedRound(), working: false, hideToolActivity: true });
-		expect(hiddenToolsHtml).toContain("command failed");
-		expect(hiddenToolsHtml).not.toContain("data-activity-span");
+		expect(hiddenToolsHtml).toMatch(/1 个失败|1 failed/);
+		expect(hiddenToolsHtml).toContain("data-activity-span");
+		expect(hiddenToolsHtml).toContain('data-open="false"');
+		expect(hiddenToolsHtml).not.toContain("command failed");
+
+		const terminalEntries = failedRound();
+		terminalEntries[3] = {
+			...terminalEntries[3]!,
+			message: {
+				...(terminalEntries[3] as unknown as { message: Record<string, unknown> }).message,
+				stopReason: "error",
+			},
+		} as SessionEntry;
+		const terminalHiddenHtml = renderTranscript({ entries: terminalEntries, working: false, hideToolActivity: true });
+		expect(terminalHiddenHtml).toContain("command failed");
+		expect(terminalHiddenHtml).not.toContain("data-activity-span");
 	});
 
 	it("hides succeeded sibling tool calls in the same exempt failed row when tools are hidden or terminal", () => {
@@ -1746,7 +1761,17 @@ describe("a failed call stays visible in a folded round", () => {
 					timestamp: 103,
 				},
 			} as unknown as SessionEntry,
-			assistantEntry({ timestamp: 110, text: "已排查。" }),
+			{
+				...assistantEntry({ timestamp: 110, text: "已排查。" }),
+				message: {
+					...(
+						assistantEntry({ timestamp: 110, text: "已排查。" }) as unknown as {
+							message: Record<string, unknown>;
+						}
+					).message,
+					stopReason: "error",
+				},
+			} as SessionEntry,
 		];
 		const closedHtml = renderTranscript({ entries, working: false, hideToolActivity: true });
 		expect(closedHtml).toContain("Read SplitterGrip component");

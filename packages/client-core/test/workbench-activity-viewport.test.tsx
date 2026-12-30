@@ -41,7 +41,7 @@ function assistant(
 	id: string,
 	content: Array<Record<string, unknown>>,
 	ts: number,
-	stopReason: "toolUse" | "stop" = "toolUse",
+	stopReason: "toolUse" | "stop" | "error" = "toolUse",
 	duration = 4_000,
 ): SessionEntry {
 	return {
@@ -293,7 +293,7 @@ describe("Workbench chronological thinking and activity viewport", () => {
 					durationMs: 120,
 				},
 			} as unknown as SessionEntry,
-			assistant("afinal", [{ type: "text", text: "done" }], 3_000, "stop"),
+			assistant("afinal", [{ type: "text", text: "done" }], 3_000, "error"),
 		];
 
 		const host = await mountTranscript(entries, {
@@ -302,7 +302,7 @@ describe("Workbench chronological thinking and activity viewport", () => {
 			working: false,
 			defaultRoundFoldExpanded: false,
 		});
-		// Closed: only the failed tool survives on the exempt row; sibling thinking & grep stay hidden.
+		// Closed (terminal failure): only the failed tool survives on the exempt row; sibling thinking & grep stay hidden.
 		expect(host.textContent).toContain("ENOENT missing.ts");
 		expect(host.textContent).not.toContain("Needle");
 		expect(host.querySelectorAll(".tr-think-head")).toHaveLength(0);
@@ -421,16 +421,13 @@ describe("Workbench chronological thinking and activity viewport", () => {
 						const replyRole = classifyFoldEntry(recovered, recoveredFolds[0]!, 7, opts);
 						// Invariant: final text reply is never swallowed as process.
 						expect(replyRole).toBe("reply");
-						if (lane === "bot" || botChat || hideTools) {
-							// Invariant: hidden-tool lanes never hide any failed call.
-							expect(recRole).toBe("error-exempt");
-							expect(termRole).toBe("error-exempt");
-						} else if (isLiveFold) {
-							// Invariant: live workbench keeps failures inline inside the single rolling viewport.
+						if (isLiveFold) {
+							// Invariant: live folds keep failures inline inside the single rolling viewport.
 							expect(recRole).toBe("process");
 							expect(termRole).toBe("process");
 						} else {
-							// Invariant: settled workbench folds recovered mid-turn errors, keeps terminal errors outside.
+							// Invariant: across all lanes (workbench and bot), settled folds tuck recovered
+							// mid-turn errors under the header (failedCount) while terminal errors escape.
 							expect(recRole).toBe("process");
 							expect(termRole).toBe("error-exempt");
 						}

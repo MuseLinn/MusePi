@@ -329,8 +329,13 @@ function checkSegmentMutation(rawTokens: string[], depth = 0): string | undefine
 		return `mutating PowerShell cmdlet "${tokens[0]}"`;
 	}
 	if (cmd === "sed" || cmd === "perl") {
-		for (const arg of args) {
-			if (arg === "--" || arg === "-e") break;
+		for (let i = 0; i < args.length; i++) {
+			const arg = args[i]!;
+			if (arg === "--") break;
+			if (arg === "-e" || arg === "-f" || arg === "--expression" || arg === "--file") {
+				i += 1;
+				continue;
+			}
 			if (/^-[A-Za-z]*i/.test(arg) || arg === "--in-place" || arg.startsWith("--in-place=")) {
 				return `in-place ${cmd} edit`;
 			}

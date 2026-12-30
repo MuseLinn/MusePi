@@ -109,6 +109,9 @@ function isPrewalkImplementationAction(result: ToolResultMessage): boolean {
  */
 function isWorkspaceExplorationAction(result: ToolResultMessage): boolean {
 	if (result.isError) return false;
+	if (result.toolName === "memory" || result.toolName === "memory_search" || result.toolName === "memory_view") {
+		return false;
+	}
 	const details = result.details;
 	if (details && typeof details === "object") {
 		const pathLike =
@@ -117,15 +120,16 @@ function isWorkspaceExplorationAction(result: ToolResultMessage): boolean {
 			("url" in details && typeof details.url === "string" ? details.url : null);
 		if (pathLike && /^(?:skill|memory|rule|doc|help):\/\//i.test(pathLike)) return false;
 	}
-	const text = result.content
-		.filter((part): part is { type: "text"; text: string } => part.type === "text")
-		.map(part => part.text)
-		.join("\n");
-	if (result.toolName === "read" && /^(?:skill|memory|rule|doc|help):\/\//i.test(text.trim())) {
-		return false;
-	}
-	if (result.toolName === "memory" || result.toolName === "memory_search" || result.toolName === "memory_view") {
-		return false;
+	if (result.toolName === "read") {
+		// Inspect only the leading non-empty text chunk instead of joining the
+		// full file body just to test a URI scheme prefix.
+		for (const part of result.content) {
+			if (part.type !== "text") continue;
+			const head = part.text.slice(0, 64).trimStart();
+			if (!head) continue;
+			if (/^(?:skill|memory|rule|doc|help):\/\//i.test(head)) return false;
+			break;
+		}
 	}
 	return true;
 }
@@ -699,9 +703,13 @@ export class PrewalkCoordinator {
 			return;
 		}
 
+		// Legacy fallback path (disabled in Orchestrator mode while read-only locked).
+		if (this.#isOrchestrator && this.#readOnlyActive) {
+			return;
+		}
+
 		if (context.toolResults.some(result => result.toolName === "todo" && !result.isError)) this.#todoSeen = true;
 
-		const hasWorkspaceWork = context.toolResults.some(result => isWorkspaceExplorationAction(result));
 		if (this.#planInjected && hasToolResults) {
 			this.#continuePending = true;
 		} else if (this.#continuePending) {
@@ -716,18 +724,15 @@ export class PrewalkCoordinator {
 			});
 		}
 
-		// Legacy fallback path (disabled in Orchestrator mode while read-only locked).
-		if (this.#isOrchestrator && this.#readOnlyActive) {
-			return;
-		}
-
 		const todoGateOpen = this.#todoSeen || !this.#host.getActiveToolNames().includes("todo");
 		const action = todoGateOpen
 			? context.toolResults.find(result => isPrewalkImplementationAction(result))
 			: undefined;
 		if (!action) {
 			const shouldInjectPlanNudge = this.#isOrchestrator
-				? !this.#planInjected && !this.#readOnlyActive && hasWorkspaceWork
+				? !this.#planInjected &&
+					!this.#readOnlyActive &&
+					context.toolResults.some(result => isWorkspaceExplorationAction(result))
 				: !this.#planInjected;
 			if (shouldInjectPlanNudge) {
 				this.#planInjected = true;
@@ -898,7 +903,9 @@ export function restorePrewalkFromJournal(
 	modelRegistry: ModelRegistry,
 ): boolean {
 	let latest: PersistedPrewalkState | undefined;
-	for (const entry of session.sessionManager.getEntries()) {
+	const entries = session.sessionManager.getEntries();
+	for (let i = entries.length - 1; i >= 0; i--) {
+		const entry = entries[i]!;
 		if (entry.type !== "custom" || entry.customType !== PREWALK_STATE_CUSTOM_TYPE) continue;
 		const data = entry.data;
 		if (!data || typeof data !== "object" || Array.isArray(data)) continue;
@@ -916,6 +923,7 @@ export function restorePrewalkFromJournal(
 			...(target ? { target } : {}),
 			...(thinkingLevel ? { thinkingLevel } : {}),
 		};
+		break;
 	}
 	if (!latest?.armed) return false;
 	const resolved = resolvePrewalkTarget({

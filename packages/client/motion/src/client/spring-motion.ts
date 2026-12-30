@@ -155,33 +155,73 @@ export function springProgress(options: SpringOptions, elapsed: number): number 
 	return Math.max(0, Math.min(1, (value - from) / (to - from)));
 }
 
-/** Drive a spring via `requestAnimationFrame`. Returns a cancel function. */
+interface SpringRunner {
+	readonly started: number;
+	readonly maxDuration: number;
+	readonly evaluate: (elapsedS: number) => { value: number; velocity: number };
+	readonly onFrame: (value: number, elapsed: number, velocity: number) => void;
+	readonly onDone?: () => void;
+	stopped: boolean;
+}
+
+// Share one requestAnimationFrame driver across all active springs so coupled
+// width/height morphs (e.g. Dynamic Island `useMorphWidth` + `HeightMorph`)
+// step in lockstep within the same paint frame instead of scheduling separate
+// rAF callbacks.
+const activeSprings = new Set<SpringRunner>();
+let sharedSpringFrame = 0;
+
+function tickActiveSprings(): void {
+	sharedSpringFrame = 0;
+	const now = performance.now();
+	for (const runner of [...activeSprings]) {
+		if (runner.stopped) {
+			activeSprings.delete(runner);
+			continue;
+		}
+		const elapsed = (now - runner.started) / 1000;
+		const { value, velocity } = runner.evaluate(elapsed);
+		runner.onFrame(value, elapsed, velocity);
+		if (runner.stopped) {
+			activeSprings.delete(runner);
+			continue;
+		}
+		if (elapsed >= runner.maxDuration) {
+			runner.stopped = true;
+			activeSprings.delete(runner);
+			runner.onDone?.();
+		}
+	}
+	if (activeSprings.size > 0 && sharedSpringFrame === 0) {
+		sharedSpringFrame = requestAnimationFrame(tickActiveSprings);
+	}
+}
+
+/** Drive a spring via a shared `requestAnimationFrame` loop. Returns a cancel function. */
 export function animateSpring(
 	options: SpringOptions,
 	onFrame: (value: number, elapsed: number, velocity: number) => void,
 	onDone?: () => void,
 ): () => void {
-	const evaluate = compileSpring(options);
-	const maxDuration = options.maxDuration ?? 4;
-	const started = performance.now();
-	let frame = 0;
-	let stopped = false;
-	const step = (): void => {
-		if (stopped) return;
-		const elapsed = (performance.now() - started) / 1000;
-		const { value, velocity } = evaluate(elapsed);
-		onFrame(value, elapsed, velocity);
-		if (elapsed >= maxDuration) {
-			stopped = true;
-			onDone?.();
-			return;
-		}
-		frame = requestAnimationFrame(step);
+	const runner: SpringRunner = {
+		started: performance.now(),
+		maxDuration: options.maxDuration ?? 4,
+		evaluate: compileSpring(options),
+		onFrame,
+		onDone,
+		stopped: false,
 	};
-	frame = requestAnimationFrame(step);
+	activeSprings.add(runner);
+	if (sharedSpringFrame === 0) {
+		sharedSpringFrame = requestAnimationFrame(tickActiveSprings);
+	}
 	return (): void => {
-		stopped = true;
-		cancelAnimationFrame(frame);
+		runner.stopped = true;
+		activeSprings.delete(runner);
+		if (activeSprings.size === 0 && sharedSpringFrame !== 0) {
+			cancelAnimationFrame(sharedSpringFrame);
+			sharedSpringFrame = 0;
+		}
 	};
 }
 

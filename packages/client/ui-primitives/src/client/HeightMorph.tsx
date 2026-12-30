@@ -60,11 +60,12 @@ export function HeightMorph({
 	/** Set when children re-render or resize mid-flight so the next frame re-measures once. */
 	const dirty = useRef(false);
 	const el = ref.current;
-	// Capture the current visual height during render (before DOM commit).
-	// When interrupted mid-flight, prefer the exact live spring height so
-	// rapid expand ↔ collapse toggles reverse smoothly from where the box
-	// actually sits on screen instead of snapping back to a stale pre-flight value.
-	if (el) {
+	// Capture the current visual height during render only when a morph is
+	// actually starting (before DOM commit). Measuring on unrelated re-renders
+	// forced synchronous layout across every HeightMorph consumer (including
+	// IslandDeck inside ChatView). When interrupted mid-flight, prefer the exact
+	// live spring height so rapid expand ↔ collapse toggles reverse smoothly.
+	if (el && prevKey.current !== morphKey) {
 		if (morphing.current && liveHeight.current !== null) {
 			prevHeight.current = liveHeight.current;
 		} else {

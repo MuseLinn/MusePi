@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { type Agent, type AgentMessage, type AgentTurnEndContext, ThinkingLevel } from "@musepi/pi-agent-core";
 import type { AssistantMessage, Model, StopReason, ToolResultMessage } from "@musepi/pi-ai";
 import { buildModel } from "@musepi/pi-catalog/build";
+import { isBashCommandMutating } from "../src/session/orchestrator-guard";
 import {
 	isPrewalkInternalMessage,
 	PrewalkCoordinator,
@@ -438,5 +439,12 @@ describe("PrewalkCoordinator tool-driven Orchestrator & recovery", () => {
 		// Calling again is a no-op (idempotent).
 		await h.coordinator.prepareTurnForQueuedFollowUp(userTail);
 		expect(userTail.length).toBe(3);
+	});
+
+	it("catches in-place sed edits even when -i follows -e expression flags", () => {
+		expect(isBashCommandMutating("sed -e 's/a/b/' -i file.ts").mutating).toBe(true);
+		expect(isBashCommandMutating("sed -e 's/foo/bar/' file.ts").mutating).toBe(false);
+		expect(isBashCommandMutating("perl -e 'print \"info\"' file.ts").mutating).toBe(false);
+		expect(isBashCommandMutating("perl -e 's/a/b/' -i file.ts").mutating).toBe(true);
 	});
 });

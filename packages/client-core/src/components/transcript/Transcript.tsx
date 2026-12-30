@@ -75,7 +75,7 @@ import { finalArtifacts } from "./file-artifacts.js";
 import { type HeldScroll, holdRowPosition } from "./hold-scroll";
 import { IrcCard, ircPairKeyOf } from "./irc-message";
 import { livePhraseFor } from "./live-phrase";
-import { entryHasOmittedPayload } from "./omitted-payload.js";
+import { omittedEntryIdsForRow } from "./omitted-payload.js";
 import { type TranscriptPresentationPolicy, transcriptPresentationPolicy } from "./presentation-policy.js";
 import { collectQuoteMarks } from "./quote-anchor";
 import { QuoteHighlightLayer } from "./quote-highlight";
@@ -86,6 +86,7 @@ import {
 	classifyFoldEntry,
 	foldDefaultOpen,
 	foldExemptHas,
+	isFoldTurnRecovered,
 	type LiveTrimUnit,
 	planLiveActivityTrim,
 	type RoundFold,
@@ -819,6 +820,7 @@ const RowRailContext = createContext(false);
 /** Compact embedded transcripts (such as the read-only subagent drawer) omit
  *  swipe-to-reply unless an explicit `onQuote` callback is wired. */
 const SwipeReplyDisabledContext = createContext(false);
+const EMPTY_OMITTED_RESULT_IDS: ReadonlyMap<string, string> = new Map();
 
 /**
  * Lazy payload restore trigger: mounted next to a row whose entry carries
@@ -1645,6 +1647,7 @@ function entryRowEqual(prev: EntryRowProps, next: EntryRowProps): boolean {
 		prev.textOnly !== next.textOnly ||
 		prev.toolPolicy.hidden !== next.toolPolicy.hidden ||
 		prev.toolPolicy.summarize !== next.toolPolicy.summarize ||
+		prev.toolPolicy.suppressErrors !== next.toolPolicy.suppressErrors ||
 		prev.errorAttempt !== next.errorAttempt ||
 		prev.showTokenUsage !== next.showTokenUsage ||
 		prev.smoothStreaming !== next.smoothStreaming ||
@@ -2644,18 +2647,25 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		firstObj: unknown;
 		lastSealedObj: unknown;
 		map: Map<string, ToolResultMessage>;
+		omittedIds: Map<string, string>;
 	} | null>(null);
-	const results = useMemo(() => {
+	const { results, omittedResultIds } = useMemo(() => {
 		const len = entries.length;
 		const sealedTarget = len > 0 ? len - 1 : 0;
 		const prev = resultsCacheRef.current;
+		// When any prior toolResult carried an omission marker, skip the
+		// append-only reuse path so an in-place payload restore anywhere in
+		// the window refreshes `results` immediately.
 		const canReuse =
 			prev !== null &&
+			prev.omittedIds.size === 0 &&
 			prev.sealedLen <= sealedTarget &&
 			(prev.sealedLen === 0 || (prev.firstObj === entries[0] && prev.lastSealedObj === entries[prev.sealedLen - 1]));
 		let sealedMap = canReuse ? prev.map : new Map<string, ToolResultMessage>();
+		let sealedOmitted = canReuse ? prev.omittedIds : new Map<string, string>();
 		const sealedStart = canReuse ? prev.sealedLen : 0;
 		let mutatedSealed = !canReuse;
+		let mutatedOmitted = !canReuse;
 		for (let i = sealedStart; i < sealedTarget; i++) {
 			const entry = entries[i];
 			if (entry?.type === "message" && entry.message.role === "toolResult") {
@@ -2664,6 +2674,13 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 					mutatedSealed = true;
 				}
 				sealedMap.set(entry.message.toolCallId, entry.message);
+				if (omittedEntryIdsForRow(entry, EMPTY_OMITTED_RESULT_IDS).length > 0) {
+					if (!mutatedOmitted) {
+						sealedOmitted = new Map(sealedOmitted);
+						mutatedOmitted = true;
+					}
+					sealedOmitted.set(entry.message.toolCallId, entry.id);
+				}
 			}
 		}
 		resultsCacheRef.current = {
@@ -2671,16 +2688,22 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			firstObj: sealedTarget > 0 ? entries[0] : undefined,
 			lastSealedObj: sealedTarget > 0 ? entries[sealedTarget - 1] : undefined,
 			map: sealedMap,
+			omittedIds: sealedOmitted,
 		};
 		if (len > sealedTarget) {
 			const tail = entries[sealedTarget];
 			if (tail?.type === "message" && tail.message.role === "toolResult") {
 				const withTail = new Map(sealedMap);
 				withTail.set(tail.message.toolCallId, tail.message);
-				return withTail;
+				if (omittedEntryIdsForRow(tail, EMPTY_OMITTED_RESULT_IDS).length > 0) {
+					const withTailOmitted = new Map(sealedOmitted);
+					withTailOmitted.set(tail.message.toolCallId, tail.id);
+					return { results: withTail, omittedResultIds: withTailOmitted };
+				}
+				return { results: withTail, omittedResultIds: sealedOmitted };
 			}
 		}
-		return sealedMap;
+		return { results: sealedMap, omittedResultIds: sealedOmitted };
 	}, [entries]);
 
 	// For every assistant reply, the USER message that produced it — the
@@ -3593,6 +3616,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	//
 	// Folds, runs, anchors and branch topology keep ENTRY indexes; only the list
 	// position maps through `renderRows`/`renderPos`.
+	const useFoldSpan = liveTrim === null;
 	const useActivityViewport = !botChat && lane !== "bot" && liveTrim === null;
 
 	type InnerRenderRow =
@@ -3602,7 +3626,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		| { kind: "fold"; fold: RoundFold; key: string }
 		| { kind: "activity-span"; fold: RoundFold; rows: InnerRenderRow[]; isLive: boolean; key: string }
 		| { kind: "run"; run: ToolRunSummary; key: string }
-		| { kind: "thinking"; group: ThinkingGroupData; key: string }
+		| { kind: "thinking"; group: ThinkingGroupData; fold?: RoundFold; key: string }
 		| {
 				kind: "bot-exchange-group";
 				peers: { id: string; name: string }[];
@@ -3707,16 +3731,17 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			const fold = foldByHeader.get(index);
 			if (fold !== undefined && !hiddenBotExchangeIdxs.has(fold.endIdx)) {
 				flushSpan();
-				// The key carries the open state: this row's height depends on it.
+				// Stable key across open/closed so the header button keeps its
+				// DOM node (preserving the chevron rotation transition, focus,
+				// and the active scroll-hold anchor).
 				rows.push({
 					kind: "fold",
 					fold,
-					key: `fold:${fold.startIdx}:${foldOpenOf(fold) ? "open" : "closed"}`,
+					key: `fold:${fold.startIdx}`,
 				});
 			}
 			const entryFold = foldByEntry.get(index);
-			const inViewportProcess =
-				useActivityViewport && entryFold !== undefined && isProcessRowInFold(entryFold, index);
+			const inViewportProcess = useFoldSpan && entryFold !== undefined && isProcessRowInFold(entryFold, index);
 			if (!inViewportProcess) flushSpan();
 			const run = runByHeadIdx.get(index);
 			if (run !== undefined) {
@@ -3732,18 +3757,14 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 				// expanding it appeared to do nothing.
 				const trimmedAway =
 					liveTrim !== null && run.headIdx >= liveFromIdx && run.headIdx < liveTrim.firstVisibleIdx;
-				// The summary row stays in BOTH states: it is the control that
-				// re-folds the run, so dropping it while open left the reader with
-				// no way back and made the line they clicked vanish. The head
-				// stays mounted and the body grows under it.
-				if (!blocked && !ownerClosed && !trimmedAway) {
+				// Inside a FoldRegion activity-span, the span owns mount/collapse
+				// so the run stays mounted during the close animation and never
+				// pops out on frame 0; outside, keep the historical closed skip.
+				if (!blocked && !trimmedAway && (inViewportProcess || !ownerClosed)) {
 					const runRow: InnerRenderRow = {
 						kind: "run",
 						run,
-						// Same reason as the fold: the summary row is one line whether the
-						// run is open or closed, but keying it separately keeps the
-						// measurement honest if that ever changes.
-						key: `run:${run.key}:${runsExpanded.has(run.key) ? "open" : "closed"}`,
+						key: `run:${run.key}`,
 					};
 					if (inViewportProcess && entryFold !== undefined) pushSpanRow(entryFold, runRow);
 					else rows.push(runRow);
@@ -3753,8 +3774,8 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			if (thinkingGroup !== undefined) {
 				const owner = foldByEntry.get(index);
 				const trimmedAway = liveTrim !== null && index >= liveFromIdx && index < liveTrim.firstVisibleIdx;
-				if (!trimmedAway && (owner === undefined || foldOpenOf(owner))) {
-					rows.push({ kind: "thinking", group: thinkingGroup, key: `thinking:${thinkingGroup.id}` });
+				if (!trimmedAway) {
+					rows.push({ kind: "thinking", group: thinkingGroup, fold: owner, key: `thinking:${thinkingGroup.id}` });
 				}
 			}
 			if (entry.type === "message" && entry.message.role === "toolResult") {
@@ -3852,7 +3873,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		thinkingGroups,
 		liveTrim,
 		liveFromIdx,
-		useActivityViewport,
+		useFoldSpan,
 		working,
 		lane,
 		toolPolicy.hidden,
@@ -3889,7 +3910,10 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		};
 	}, []);
 	useEffect(() => {
-		const keys = new Set(renderRows.map(row => row.key));
+		const keys = new Set<string>();
+		for (const row of renderRows) {
+			if (row.kind === "entry") keys.add(row.key);
+		}
 		const prevSession = knownSessionRef.current;
 		const sessionChanged = prevSession !== sessionKey;
 		const promotedProvisional = Boolean(
@@ -5079,11 +5103,21 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		// The row's own answer: the setting applies, minus the two places where
 		// watching the work IS the point (an expanded fold, the live span).
 		const hiddenToolsPolicy: ToolActivityPolicy = { ...toolPolicy, hidden: true, summarize: false };
+		const hiddenRecoveredToolsPolicy: ToolActivityPolicy = {
+			...toolPolicy,
+			hidden: true,
+			summarize: false,
+			suppressErrors: true,
+		};
 		const shownToolsPolicy: ToolActivityPolicy = { ...toolPolicy, hidden: false };
-		const rowHideTools = toolPolicy.hidden && !foldOpen && absIdx < liveFromIdx;
-		const rowToolPolicy =
-			rowHideTools || exemptFoldClosedAssistant
-				? hiddenToolsPolicy
+		const rowHideTools = !insideActivitySpan && toolPolicy.hidden && !foldOpen && absIdx < liveFromIdx;
+		const foldRecovered = foldClosed && fold !== undefined && isFoldTurnRecovered(entries, fold, absIdx);
+		const rowToolPolicy = insideActivitySpan
+			? shownToolsPolicy
+			: rowHideTools || exemptFoldClosedAssistant
+				? foldRecovered
+					? hiddenRecoveredToolsPolicy
+					: hiddenToolsPolicy
 				: toolPolicy.hidden && (foldOpen || absIdx >= liveFromIdx)
 					? shownToolsPolicy
 					: toolPolicy;
@@ -5281,11 +5315,12 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			// empty): ChatView passes "" so every row of a turn is flush-left, and a
 			// hardcoded rail indented the ThinkingGroup 40/64px past the fold header
 			// and the reply it belongs to (W525).
-			return (
+			const content = (
 				<Row kind="assistant" gutter="" rail={agentGutter !== ""}>
 					<ThinkingGroup group={row.group} />
 				</Row>
 			);
+			return row.fold !== undefined ? <FoldRegion open={foldOpenOf(row.fold)}>{content}</FoldRegion> : content;
 		}
 		if (row.kind === "fold") {
 			// `liveProcessDetail`: while a round is still running (only
@@ -5354,6 +5389,20 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 				</Row>
 			);
 		};
+		const renderWithOmittedRestorers = (targetEntry: SessionEntry, node: ReactNode): ReactNode => {
+			const restore = host?.restoreEntryPayload;
+			if (!restore) return node;
+			const ids = omittedEntryIdsForRow(targetEntry, omittedResultIds);
+			if (ids.length === 0) return node;
+			return (
+				<>
+					{ids.map(id => (
+						<OmittedPayloadRestorer key={id} entryId={id} restore={restore} />
+					))}
+					{node}
+				</>
+			);
+		};
 		if (row.kind === "activity-span") {
 			const open = foldOpenOf(row.fold);
 			return (
@@ -5365,33 +5414,24 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 				>
 					<FoldRegion open={open}>
 						<ActivitySpanBody
-							render={() => (
-								<ActivityScrollViewport open={open} live={row.isLive}>
-									{row.rows.map(inner => {
-										if (inner.kind === "run") {
-											return <Fragment key={inner.key}>{renderRunRow(inner.run)}</Fragment>;
-										}
-										const item = entries[inner.entryIdx];
-										if (item === undefined) return null;
-										const node = renderEntryRow(inner.entryIdx, item, true);
-										return (
-											<Fragment key={inner.key}>
-												{host?.restoreEntryPayload && entryHasOmittedPayload(item) ? (
-													<>
-														<OmittedPayloadRestorer
-															entryId={item.id}
-															restore={host.restoreEntryPayload}
-														/>
-														{node}
-													</>
-												) : (
-													node
-												)}
-											</Fragment>
-										);
-									})}
-								</ActivityScrollViewport>
-							)}
+							render={() => {
+								const spanChildren = row.rows.map(inner => {
+									if (inner.kind === "run") {
+										return <Fragment key={inner.key}>{renderRunRow(inner.run)}</Fragment>;
+									}
+									const item = entries[inner.entryIdx];
+									if (item === undefined) return null;
+									const node = renderEntryRow(inner.entryIdx, item, true);
+									return <Fragment key={inner.key}>{renderWithOmittedRestorers(item, node)}</Fragment>;
+								});
+								return useActivityViewport ? (
+									<ActivityScrollViewport open={open} live={row.isLive}>
+										{spanChildren}
+									</ActivityScrollViewport>
+								) : (
+									spanChildren
+								);
+							}}
 						/>
 					</FoldRegion>
 				</div>
@@ -5403,14 +5443,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		const node = renderEntryRow(row.entryIdx, entry);
 		// Payload-omitted rows (heavy blocks shipped as empty shells) restore
 		// their full entry on first display — only window-mounted rows pay.
-		return host?.restoreEntryPayload && entryHasOmittedPayload(entry) ? (
-			<>
-				<OmittedPayloadRestorer entryId={entry.id} restore={host.restoreEntryPayload} />
-				{node}
-			</>
-		) : (
-			node
-		);
+		return renderWithOmittedRestorers(entry, node);
 	};
 
 	// Tail rows (stream, pre-stream ticker, unpaired running tools) belong to
