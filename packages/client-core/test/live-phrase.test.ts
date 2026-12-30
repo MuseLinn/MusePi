@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, it } from "bun:test";
 import { extractLiveSubCalls, livePhraseFor, phraseAt } from "../src/components/transcript/live-phrase";
 import { setLocale } from "../src/i18n/index.js";
+import { agentSignalsFromSnapshot } from "../src/lib/agent-signals";
 
 afterAll(() => {
 	setLocale("en-US");
@@ -158,5 +159,60 @@ describe("livePhraseFor run_code subCall piercing", () => {
 				partialResult: { details: { subCalls: [null, { name: "" }, { name: "read", running: true }] } },
 			}),
 		).toEqual([{ name: "read", running: true }]);
+	});
+
+	it("pierces run_code subCalls and statusEvents inside agentSignalsFromSnapshot for avatar islands", () => {
+		const subCallSig = agentSignalsFromSnapshot({
+			working: true,
+			activeTools: new Map([
+				[
+					"rc-1",
+					{
+						toolName: "run_code",
+						startedAt: 100,
+						partialResult: {
+							details: {
+								subCalls: [
+									{ name: "read", running: false },
+									{ name: "bash", running: true },
+								],
+							},
+						},
+					},
+				],
+			]),
+		});
+		expect(subCallSig.toolName).toBe("bash");
+		expect(subCallSig.activity).toBe("running-commands");
+
+		const statusSig = agentSignalsFromSnapshot({
+			working: true,
+			activeTools: new Map([
+				[
+					"rc-2",
+					{
+						toolName: "run_code",
+						startedAt: 200,
+						partialResult: {
+							details: {
+								statusEvents: [
+									{ op: "__subcall__", status: "running" },
+									{ tool: "grep", status: "running" },
+								],
+							},
+						},
+					},
+				],
+			]),
+		});
+		expect(statusSig.toolName).toBe("grep");
+		expect(statusSig.activity).toBe("searching");
+
+		const emptySig = agentSignalsFromSnapshot({
+			working: true,
+			activeTools: new Map([["rc-3", { toolName: "run_code", startedAt: 300 }]]),
+		});
+		expect(emptySig.toolName).toBe("run_code");
+		expect(emptySig.activity).toBe("working");
 	});
 });

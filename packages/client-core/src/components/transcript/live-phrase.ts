@@ -13,14 +13,17 @@
  */
 
 import { t } from "../../i18n/index.js";
-import { type StructuredToolKind, type ToolActivityKind, toolActivityKind } from "../../lib/tool-activity";
+import {
+	extractLiveRunCodeSubCalls,
+	type LiveSubCallSignal,
+	resolveActiveRunCodeSubCall,
+	type StructuredToolKind,
+	type ToolActivityKind,
+	toolActivityKind,
+} from "../../lib/tool-activity";
 
 /** A lightweight view of a `run_code` nested sub-call for live status piercing. */
-export interface TailSubCallSignal {
-	name: string;
-	running?: boolean;
-	args?: unknown;
-}
+export type TailSubCallSignal = LiveSubCallSignal;
 
 /** The facts the presence line reads. `Transcript` owns `working` / `streaming`;
  *  the host supplies `approvals` and `paused` because the transcript itself
@@ -124,56 +127,7 @@ function normalizeKey(name: string | null | undefined): string {
 
 /** Extract `run_code` sub-calls from explicit signal or streaming `partialResult.details.subCalls`. */
 export function extractLiveSubCalls(signals: Pick<TailSignals, "subCalls" | "partialResult">): TailSubCallSignal[] {
-	const raw =
-		Array.isArray(signals.subCalls) && signals.subCalls.length > 0
-			? signals.subCalls
-			: (() => {
-					const pr = signals.partialResult;
-					if (!pr || typeof pr !== "object") return undefined;
-					const details = (pr as { details?: unknown }).details;
-					if (!details || typeof details !== "object") return undefined;
-					const subCalls = (details as { subCalls?: unknown }).subCalls;
-					return Array.isArray(subCalls) ? subCalls : undefined;
-				})();
-	if (!raw) return [];
-	const out: TailSubCallSignal[] = [];
-	for (const item of raw) {
-		if (!item || typeof item !== "object") continue;
-		const rec = item as { name?: unknown; running?: unknown; args?: unknown };
-		if (typeof rec.name !== "string" || !rec.name.trim()) continue;
-		out.push({
-			name: rec.name.trim(),
-			running: rec.running === true,
-			...(rec.args !== undefined ? { args: rec.args } : {}),
-		});
-	}
-	return out;
-}
-
-function extractLiveStatusEvents(partialResult: unknown): TailSubCallSignal[] {
-	if (!partialResult || typeof partialResult !== "object") return [];
-	const details = (partialResult as { details?: unknown }).details;
-	if (!details || typeof details !== "object") return [];
-	const events = (details as { statusEvents?: unknown }).statusEvents;
-	if (!Array.isArray(events)) return [];
-	const out: TailSubCallSignal[] = [];
-	for (const item of events) {
-		if (!item || typeof item !== "object") continue;
-		const rec = item as { tool?: unknown; op?: unknown; status?: unknown };
-		const rawName =
-			typeof rec.tool === "string" && rec.tool.trim()
-				? rec.tool.trim()
-				: typeof rec.op === "string" && rec.op.trim()
-					? rec.op.trim()
-					: "";
-		if (!rawName || rawName === "__subcall__" || rawName === "timeout-pause" || rawName === "timeout-resume")
-			continue;
-		out.push({
-			name: rawName,
-			running: rec.status === "running",
-		});
-	}
-	return out;
+	return extractLiveRunCodeSubCalls(signals.partialResult, signals.subCalls ?? undefined);
 }
 
 /**
@@ -183,27 +137,7 @@ function extractLiveStatusEvents(partialResult: unknown): TailSubCallSignal[] {
  * of generic code execution.
  */
 function pierceRunCodeSubCall(signals: TailSignals): LivePhrase | null {
-	if (normalizeKey(signals.toolName) !== "runcode") return null;
-	const subs = extractLiveSubCalls(signals);
-	const statusCalls = extractLiveStatusEvents(signals.partialResult);
-	const all = [...subs, ...statusCalls];
-	if (all.length === 0) return null;
-	let chosen: TailSubCallSignal | undefined;
-	for (let i = statusCalls.length - 1; i >= 0; i--) {
-		if (statusCalls[i]!.running) {
-			chosen = statusCalls[i];
-			break;
-		}
-	}
-	if (!chosen) {
-		for (let i = subs.length - 1; i >= 0; i--) {
-			if (subs[i]!.running) {
-				chosen = subs[i];
-				break;
-			}
-		}
-	}
-	chosen ??= all[all.length - 1];
+	const chosen = resolveActiveRunCodeSubCall(signals.toolName, signals.partialResult, signals.subCalls ?? undefined);
 	if (!chosen) return null;
 	const special = SPECIALIZED_SUBCALL_PHRASES[normalizeKey(chosen.name)];
 	if (special) return { phase: special.phase, phrases: labels(special.keys) };

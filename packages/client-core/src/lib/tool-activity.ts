@@ -113,3 +113,93 @@ export function toolActivityKind(
 	}
 	return "working";
 }
+
+/** Lightweight view of an active `run_code` nested sub-call for live status piercing. */
+export interface LiveSubCallSignal {
+	name: string;
+	running?: boolean;
+	args?: unknown;
+}
+
+/** Extract `run_code` sub-calls from explicit input or streaming `partialResult.details.subCalls`. */
+export function extractLiveRunCodeSubCalls(
+	partialResult: unknown,
+	explicitSubCalls?: readonly LiveSubCallSignal[],
+): LiveSubCallSignal[] {
+	const raw =
+		Array.isArray(explicitSubCalls) && explicitSubCalls.length > 0
+			? explicitSubCalls
+			: (() => {
+					if (!partialResult || typeof partialResult !== "object") return undefined;
+					const details = (partialResult as { details?: unknown }).details;
+					if (!details || typeof details !== "object") return undefined;
+					const subCalls = (details as { subCalls?: unknown }).subCalls;
+					return Array.isArray(subCalls) ? subCalls : undefined;
+				})();
+	if (!raw) return [];
+	const out: LiveSubCallSignal[] = [];
+	for (const item of raw) {
+		if (!item || typeof item !== "object") continue;
+		const rec = item as { name?: unknown; running?: unknown; args?: unknown };
+		if (typeof rec.name !== "string" || !rec.name.trim()) continue;
+		out.push({
+			name: rec.name.trim(),
+			running: rec.running === true,
+			...(rec.args !== undefined ? { args: rec.args } : {}),
+		});
+	}
+	return out;
+}
+
+/** Extract non-control `run_code` status events from streaming `partialResult.details.statusEvents`. */
+export function extractLiveRunCodeStatusEvents(partialResult: unknown): LiveSubCallSignal[] {
+	if (!partialResult || typeof partialResult !== "object") return [];
+	const details = (partialResult as { details?: unknown }).details;
+	if (!details || typeof details !== "object") return [];
+	const events = (details as { statusEvents?: unknown }).statusEvents;
+	if (!Array.isArray(events)) return [];
+	const out: LiveSubCallSignal[] = [];
+	for (const item of events) {
+		if (!item || typeof item !== "object") continue;
+		const rec = item as { tool?: unknown; op?: unknown; status?: unknown };
+		const rawName =
+			typeof rec.tool === "string" && rec.tool.trim()
+				? rec.tool.trim()
+				: typeof rec.op === "string" && rec.op.trim()
+					? rec.op.trim()
+					: "";
+		if (!rawName || rawName === "__subcall__" || rawName === "timeout-pause" || rawName === "timeout-resume") {
+			continue;
+		}
+		out.push({
+			name: rawName,
+			running: rec.status === "running",
+		});
+	}
+	return out;
+}
+
+/**
+ * When `toolName` is `run_code` with streaming `subCalls` or `statusEvents`,
+ * return the latest running inner tool call (falling back to the latest entry)
+ * so islands, orbs, and live presence lines name the actual step instead of
+ * generic code execution.
+ */
+export function resolveActiveRunCodeSubCall(
+	toolName: string | null | undefined,
+	partialResult: unknown,
+	explicitSubCalls?: readonly LiveSubCallSignal[],
+): LiveSubCallSignal | null {
+	if (normalized(toolName ?? "") !== "runcode") return null;
+	const subs = extractLiveRunCodeSubCalls(partialResult, explicitSubCalls);
+	const statusCalls = extractLiveRunCodeStatusEvents(partialResult);
+	const all = [...subs, ...statusCalls];
+	if (all.length === 0) return null;
+	for (let i = statusCalls.length - 1; i >= 0; i--) {
+		if (statusCalls[i]!.running) return statusCalls[i]!;
+	}
+	for (let i = subs.length - 1; i >= 0; i--) {
+		if (subs[i]!.running) return subs[i]!;
+	}
+	return all[all.length - 1] ?? null;
+}

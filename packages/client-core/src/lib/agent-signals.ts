@@ -13,7 +13,7 @@
  *   - OrbState (ThinkingOrb)
  * Never feed one renderer's state enum into another.
  */
-import { toolActivityKind } from "@musepi/client-core/src/lib/tool-activity";
+import { resolveActiveRunCodeSubCall, toolActivityKind } from "@musepi/client-core/src/lib/tool-activity";
 import { entryStartMs, type SessionEntry } from "@musepi/pi-wire";
 import type { OrbState } from "../vendor/thinking-orbs";
 
@@ -157,7 +157,7 @@ export function activityVerbForTool(toolName: string | null | undefined): AgentA
 export interface AgentSignalSource {
 	working?: boolean;
 	streaming?: boolean;
-	activeTools?: ReadonlyMap<string, { toolName: string; startedAt?: number }>;
+	activeTools?: ReadonlyMap<string, { toolName: string; partialResult?: unknown; startedAt?: number }>;
 	approvals?: readonly unknown[];
 	agents?: readonly { status?: string; kind?: string }[];
 	state?: {
@@ -205,6 +205,9 @@ export function agentSignalsFromSnapshot(
 
 	const tools = [...(snap.activeTools?.values() ?? [])];
 	const lastTool = tools[tools.length - 1];
+	const effectiveToolName = lastTool
+		? (resolveActiveRunCodeSubCall(lastTool.toolName, lastTool.partialResult)?.name ?? lastTool.toolName)
+		: null;
 	const approvals = snap.approvals?.length ?? 0;
 	const questions = extras.questions ?? 0;
 	const paused = snap.state?.paused === true;
@@ -256,8 +259,8 @@ export function agentSignalsFromSnapshot(
 	return {
 		...extras,
 		phase,
-		activity: lastTool ? activityVerbForTool(lastTool.toolName) : undefined,
-		toolName: lastTool?.toolName ?? null,
+		activity: effectiveToolName ? activityVerbForTool(effectiveToolName) : undefined,
+		toolName: effectiveToolName,
 		startedAt: lastTool?.startedAt,
 		approvals,
 		questions: extras.questions ?? 0,
