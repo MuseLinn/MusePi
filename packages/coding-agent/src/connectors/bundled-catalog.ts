@@ -413,6 +413,60 @@ export const BUNDLED_CONNECTORS: readonly Seed[] = [
 		detailsZh: "Egnyte 工作区里的内容。给那些把文档放在 Egnyte 而不是消费级网盘的组织用。",
 		...oauth("https://mcp-server.egnyte.com/mcp"),
 	},
+	{
+		id: "google-drive",
+		name: "Google Drive",
+		category: "docs",
+		// Google's remote MCP endpoint does not support Dynamic Client
+		// Registration (DCR); users supply their own Google Cloud OAuth 2.0
+		// client credentials (stored encrypted in connector secrets).
+		verified: "needs-app",
+		docsUrl: "https://developers.google.com/workspace/drive/api/guides/about-sdk",
+		description: "Search, upload, download, and share Drive files.",
+		descriptionZh: "搜索、上传、下载与分享云端硬盘文件。",
+		details:
+			"Google Drive through Google's official remote MCP server (`drivemcp.googleapis.com`). Because Google remote MCP servers do not support Dynamic Client Registration, create a Desktop OAuth 2.0 client in Google Cloud Console (enable Drive API and Drive MCP API), enter its Client ID and Client Secret (stored encrypted), and then sign in via browser OAuth.",
+		detailsZh:
+			"通过 Google 官方远程 MCP 服务（`drivemcp.googleapis.com`）访问云端硬盘。由于 Google 远程 MCP 不支持动态客户端注册（DCR），请先在 Google Cloud Console 启用 Drive API 与 Drive MCP API 并创建桌面应用 OAuth 2.0 凭据，填入 Client ID 与 Client Secret（加密保存）后，即可一键浏览器 OAuth 登录。",
+		examples: [
+			"Find last quarter's budget and share it with Alex",
+			"Move this week's design exports into the Launch folder",
+			"Download the Q3 report as a PDF",
+		],
+		examplesZh: ["查找上季度的预算表并分享给 Alex", "把本周的设计导出移到 Launch 文件夹", "将 Q3 报告下载为 PDF"],
+		oauth: {
+			authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&prompt=consent",
+			tokenUrl: "https://oauth2.googleapis.com/token",
+			scopes: "https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.file",
+		},
+		tokenSchema: {
+			title: "Connect Google Drive",
+			description:
+				"Enter your Google Cloud Desktop OAuth 2.0 credentials (encrypted at rest). Enable Drive API and Drive MCP API in your GCP project.",
+			docUrl: "https://console.cloud.google.com/apis/credentials",
+			oauthClient: {
+				clientIdField: "GOOGLE_CLIENT_ID",
+				clientSecretField: "GOOGLE_CLIENT_SECRET",
+			},
+			fields: [
+				{
+					key: "GOOGLE_CLIENT_ID",
+					label: "OAuth Client ID",
+					type: "text",
+					required: true,
+					placeholder: "1234567890-xxxx.apps.googleusercontent.com",
+				},
+				{
+					key: "GOOGLE_CLIENT_SECRET",
+					label: "OAuth Client Secret",
+					type: "password",
+					required: true,
+					placeholder: "GOCSPX-...",
+				},
+			],
+		},
+		...oauth("https://drivemcp.googleapis.com/mcp/v1"),
+	},
 
 	// ── AI and search ──────────────────────────────────────────────────────
 	{

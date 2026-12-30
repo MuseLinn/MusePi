@@ -55,6 +55,8 @@ const MODES = [
 ];
 
 const EXTENSIONS = {
+	destinations: [],
+	slotKeys: [],
 	extensions: [
 		{
 			id: "skill:musepi-help",
@@ -74,19 +76,46 @@ const EXTENSIONS = {
 			state: "active",
 			enabled: true,
 		},
+		{
+			id: "plugin:musepi-mcp-client",
+			kind: "plugin",
+			name: "musepi-mcp-client",
+			displayName: "双栈 MCP 客户端",
+			description: "支持 2026-07-28 与旧协议自动协商及单工具预算淘汰",
+			state: "active",
+			enabled: true,
+		},
+		{
+			id: "plugin:musepi-tts",
+			kind: "plugin",
+			name: "musepi-tts",
+			displayName: "语音合成",
+			description: "Kokoro-82M / Matcha-TTS / Edge Neural / Gemini 朗读",
+			state: "active",
+			enabled: true,
+		},
+		{
+			id: "plugin:musepi-visuals",
+			kind: "plugin",
+			name: "musepi-visuals",
+			displayName: "互动组件",
+			description: "预检校验、运行时自修复与版本折叠",
+			state: "active",
+			enabled: true,
+		},
 	],
 };
 
 export const methods = {
 	"system.ping": () => ({ ok: true }),
 	"system.meta": () => ({
-		version: "0.7.1",
+		version: "0.9.1",
 		musepiVersion: null,
-		engineVersion: "0.7.1",
-		engine: "MusePi 0.7.1",
+		engineVersion: "0.9.1",
+		engine: "MusePi 0.9.1",
 		dataRoot: "/home/musepi",
 		configDir: "/home/musepi/.config/musepi",
-		runtime: "Bun",
+		runtime: "Bun 1.5",
 	}),
 	"system.prewarmStart": () => ({}),
 	"setup.status": () => ({
@@ -95,6 +124,7 @@ export const methods = {
 		modes: { count: MODES.length },
 		extensions: { active: EXTENSIONS.extensions.length, disabled: 0 },
 	}),
+	"extensions.nav": () => ({ destinations: [], slotKeys: [] }),
 	"extensions.list": () => EXTENSIONS,
 	// The welcome composer's picker reads a catalog; the demo has no providers,
 	// and anything but an array breaks its model seeding.

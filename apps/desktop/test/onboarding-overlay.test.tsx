@@ -137,19 +137,12 @@ describe("OnboardingOverlay desktop walkthrough (Wave-16 polished real component
 		expect(realOrbs.length).toBe(2);
 		expect(realOrbs[0]?.getAttribute("data-phase")).toBe("listening");
 
-		// Real Button tablist drives VoiceOrb phase synchronously across left hero and right slice.
-		const modeTabs = [...host.querySelectorAll<HTMLButtonElement>('.gui-obo-voice-modes [role="tab"]')];
-		expect(modeTabs.map(el => el.textContent?.trim())).toEqual(["Speech Dictation", "Voice Orb", "Read Aloud"]);
-		expect(modeTabs.every(el => el.classList.contains("gui-pbtn"))).toBe(true);
+		// Real Segmented radio group drives VoiceOrb phase synchronously across left hero and right slice.
+		const modeTabs = [...host.querySelectorAll<HTMLButtonElement>('.gui-obo-voice-seg [role="radio"]')];
+		expect(modeTabs.map(el => el.textContent?.trim())).toEqual(["Dictation", "Read Aloud"]);
 		expect(voiceHero?.getAttribute("data-voice-mode")).toBe("dictation");
 
 		act(() => modeTabs[1]?.click());
-		expect(voiceHero?.getAttribute("data-voice-mode")).toBe("orb");
-		expect(host.querySelector(".gui-obo-voice-slice .gui-voice-orb")?.getAttribute("data-phase")).toBe(
-			"transcribing",
-		);
-
-		act(() => modeTabs[2]?.click());
 		expect(voiceHero?.getAttribute("data-voice-mode")).toBe("read-aloud");
 		expect(host.querySelector(".gui-obo-voice-slice .gui-voice-orb")?.getAttribute("data-phase")).toBe("working");
 

@@ -540,6 +540,100 @@ code { font-family: var(--mono); }
   100% { transform: translate(12px, -10px) scale(0.95); opacity: 0.35; }
 }
 
+.mp-section-deferred {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 560px;
+}
+
+/* 微剧场 5：多宿主机 */
+.mp-stage-hosts { flex-direction: column; gap: 14px; }
+.fh-grid { display: flex; align-items: center; gap: 8px; }
+.fh-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: rgba(16, 16, 22, 0.92);
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.fh-node i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+.fh-node.is-on { color: var(--text); border-color: rgba(62, 197, 168, 0.36); }
+.fh-node.is-on i { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.fh-link {
+  width: 24px;
+  height: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  position: relative;
+  overflow: hidden;
+}
+.fh-link::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -50%;
+  width: 50%;
+  background: linear-gradient(90deg, transparent, var(--teal), transparent);
+  animation: fs-zip 2.4s linear infinite;
+}
+.fh-link.d2::after { animation-delay: 0.9s; }
+.fh-pill {
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--text-faint);
+}
+
+/* 微剧场 6：本地智能体与语音波形 */
+.mp-stage-voice { flex-direction: column; gap: 14px; }
+.fv-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 36px;
+}
+.fv-wave i {
+  width: 4px;
+  height: 14px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--accent-hi), var(--accent));
+  opacity: 0.85;
+  animation: fv-eq 1.4s ease-in-out infinite;
+}
+.fv-wave i:nth-child(2n) { height: 24px; animation-delay: -0.35s; }
+.fv-wave i:nth-child(3n) { height: 32px; animation-delay: -0.7s; }
+.fv-wave i:nth-child(5n) { height: 20px; animation-delay: -0.5s; }
+@keyframes fv-eq {
+  0%, 100% { transform: scaleY(0.55); opacity: 0.55; }
+  50% { transform: scaleY(1.1); opacity: 1; }
+}
+.fv-agents {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.fv-agents span {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: rgba(16, 16, 22, 0.9);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
 /* 微剧场 4：插件热重载 + 加密密钥 */
 .mp-stage-vault { flex-direction: column; gap: 10px; }
 .fv-chip {
@@ -903,7 +997,7 @@ code { font-family: var(--mono); }
   border-color: transparent;
 }
 
-/* ===== 极简 FAQ (+ -> ×) ===== */
+/* ===== 原生 <details> FAQ (+ -> ×) ===== */
 .mp-faq-card {
   border: 1px solid var(--line);
   border-radius: var(--r-xl);
@@ -919,12 +1013,14 @@ code { font-family: var(--mono); }
 .mp-faq-item { border-bottom: 1px solid var(--line); }
 .mp-faq-item:last-child { border-bottom: 0; }
 .mp-faq-q {
+  list-style: none;
   width: 100%;
   padding: 18px 26px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  cursor: pointer;
   background: transparent;
   border: 0;
   text-align: left;
@@ -933,6 +1029,7 @@ code { font-family: var(--mono); }
   color: var(--text);
   transition: background 150ms var(--ease);
 }
+.mp-faq-q::-webkit-details-marker { display: none; }
 .mp-faq-q:hover { background: rgba(255,255,255,0.02); }
 .mp-faq-q i {
   position: relative;
@@ -953,16 +1050,23 @@ code { font-family: var(--mono); }
   transform: translate(-50%, -50%);
 }
 .mp-faq-q i::after { transform: translate(-50%, -50%) rotate(90deg); }
-.mp-faq-q[aria-expanded="true"] i { transform: rotate(45deg); }
-.mp-faq-q[aria-expanded="true"] i::before,
-.mp-faq-q[aria-expanded="true"] i::after { background: var(--accent); }
-.mp-faq-a {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 260ms var(--spring);
+.mp-faq-item[open] > .mp-faq-q i { transform: rotate(45deg); }
+.mp-faq-item[open] > .mp-faq-q i::before,
+.mp-faq-item[open] > .mp-faq-q i::after { background: var(--accent); }
+.mp-faq-item::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
 }
-.mp-faq-a.is-open { grid-template-rows: 1fr; }
-.mp-faq-a-inner { overflow: hidden; }
+.mp-faq-item:not([open])::details-content { block-size: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .mp-faq-item::details-content {
+    transition: block-size, content-visibility, display;
+    transition-duration: 260ms;
+    transition-timing-function: var(--spring);
+    transition-behavior: allow-discrete;
+  }
+}
 .mp-faq-a p {
   padding: 0 26px 18px;
   font-size: 14px;
@@ -1057,6 +1161,8 @@ code { font-family: var(--mono); }
   .fq-fly,
   .fv-dot,
   .fv-chip.is-lock,
+  .fh-link::after,
+  .fv-wave i,
   .mp-pet-sprite-wrap,
   .mp-pet-sheet,
   .mp-pet-note,

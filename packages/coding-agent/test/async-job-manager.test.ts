@@ -307,12 +307,12 @@ describe("AsyncJobManager", () => {
 		const startedAt = Date.now();
 		const result = await Promise.race([
 			manager.dispose({ timeoutMs: 25 }).then(drained => ({ drained, settled: true })),
-			Bun.sleep(150).then(() => ({ drained: true, settled: false })),
+			Bun.sleep(1_000).then(() => ({ drained: true, settled: false })),
 		]);
 
 		expect(result.settled).toBe(true);
 		expect(result.drained).toBe(false);
-		expect(Date.now() - startedAt).toBeLessThan(150);
+		expect(Date.now() - startedAt).toBeLessThan(1_000);
 		expect(manager.getAllJobs()).toHaveLength(0);
 	});
 

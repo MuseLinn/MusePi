@@ -10218,6 +10218,7 @@ export class AgentSession {
 		sessionId: string,
 	): Promise<{ cancelled: boolean; sessionFile: string | undefined }> {
 		const previousSessionFile = this.sessionFile;
+		const previousTitle = this.sessionManager.getSessionName()?.trim() || undefined;
 		if (!this.sessionManager.getSessionFile()) {
 			throw new Error("Cannot branch /btw: session is not persisted");
 		}
@@ -10311,6 +10312,12 @@ export class AgentSession {
 			this.#clearSessionScopedToolState();
 
 			this.#rehydrateCheckpointRewindState();
+			this.sessionManager.appendCustomEntry("fork_boundary", {
+				source: "btw",
+				parentSessionId: sessionId,
+				...(previousTitle ? { parentTitle: previousTitle } : {}),
+				workspaceMode: "current",
+			});
 			this.sessionManager.appendMessage({
 				role: "user",
 				content: [{ type: "text", text: question }],
