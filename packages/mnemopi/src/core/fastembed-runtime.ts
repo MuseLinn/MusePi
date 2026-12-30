@@ -5,8 +5,8 @@ import {
 	getFastembedRuntimeDir,
 	installRuntimeModuleResolver,
 	logger,
-	type RuntimeInstallSpec,
 	resolveRuntimeModule,
+	type RuntimeInstallSpec,
 } from "@musepi/pi-utils";
 import type * as Fastembed from "fastembed";
 import packageManifest from "../../package.json" with { type: "json" };

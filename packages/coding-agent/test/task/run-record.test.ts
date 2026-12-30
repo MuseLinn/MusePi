@@ -7,7 +7,7 @@
  * one run, and two runs never merge into each other.
  */
 import { describe, expect, test } from "bun:test";
-import { isTerminal, RUN_HISTORY_LIMIT, RunRecorder, rollUpStatus } from "../../src/task/run-record";
+import { isTerminal, rollUpStatus, RUN_HISTORY_LIMIT, RunRecorder } from "../../src/task/run-record";
 import type { SubagentLifecyclePayload } from "../../src/task/types";
 
 function event(over: Partial<SubagentLifecyclePayload> & { id: string }): SubagentLifecyclePayload {

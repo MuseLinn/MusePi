@@ -1,5 +1,4 @@
 import { playAttentionBounce, type RpcClient, SearchField, SlidingNumber, t, useLocale } from "@musepi/client-core";
-import { observeResize } from "@musepi/client-ui-primitives/src/client/shared-resize";
 import {
 	disintegrateAllNotificationCards,
 	disintegrateNotificationCards,
@@ -23,6 +22,7 @@ import {
 	subscribeNotificationNoteRequest,
 } from "@musepi/client-core/src/lib/notification-nav";
 import { openScheduledTask } from "@musepi/client-core/src/lib/scheduled-task-nav";
+import { observeResize } from "@musepi/client-ui-primitives/src/client/shared-resize";
 import { CheckCheck as CheckCheckIcon, Trash2 as Trash2Icon } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";

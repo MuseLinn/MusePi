@@ -1,5 +1,4 @@
 import { afterEach, beforeEach } from "bun:test";
-
 import type { CompleteOptions, LlmBackend } from "@musepi/pi-mnemopi/core/llm-backends";
 import { resetHostLlmBackendForTests, setHostLlmBackend } from "@musepi/pi-mnemopi/core/llm-backends";
 import { resetDefaultInstanceForTests } from "@musepi/pi-mnemopi/core/memory";

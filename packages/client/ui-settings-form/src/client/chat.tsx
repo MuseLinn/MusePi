@@ -1,4 +1,4 @@
-import { CodeHighlightProvider, Segmented, type SegmentedOption, type TranslationKey, t } from "@musepi/client-core";
+import { CodeHighlightProvider, Segmented, type SegmentedOption, t, type TranslationKey } from "@musepi/client-core";
 import {
 	COLLAPSE_TIMINGS,
 	type CollapseTiming,

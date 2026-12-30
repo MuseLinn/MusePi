@@ -8,7 +8,7 @@
  * DOM rasterization.
  */
 import type { AgentPhase, AgentSignals } from "@musepi/client-core/src/lib/agent-signals";
-import { type BotFace, type BotFaceColor, type BotMaterial, botFace } from "@musepi/client-core/src/lib/bot-face";
+import { type BotFace, botFace, type BotFaceColor, type BotMaterial } from "@musepi/client-core/src/lib/bot-face";
 import { botFaceSignals, botFaceState } from "@musepi/client-core/src/lib/bot-face-state";
 import { isPhotoAvatar } from "@musepi/client-core/src/lib/bot-photo";
 import type { OrbState } from "@musepi/client-core/src/vendor/thinking-orbs";

@@ -40,8 +40,8 @@ export async function loadExtensionWidgets(items: readonly ExtensionWidgetArtifa
 				typeof exported === "function"
 					? exported
 					: exported &&
-							typeof exported === "object" &&
-							typeof (exported as { Component?: unknown }).Component === "function"
+						  typeof exported === "object" &&
+						  typeof (exported as { Component?: unknown }).Component === "function"
 						? (exported as { Component: unknown }).Component
 						: null;
 			if (Component === null) {

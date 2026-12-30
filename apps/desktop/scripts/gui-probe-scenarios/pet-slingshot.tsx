@@ -81,7 +81,15 @@ function PetSlingshotHarness() {
 						<div style={{ color: "var(--color-text)", fontSize: 14, minHeight: 28 }}>
 							弹弓蓄力中 · 右键任意伙伴「弹弓发射」或按住 Shift 拖拽
 						</div>
-						<div style={{ display: "flex", justifyContent: "space-between", marginTop: 10, fontSize: 12, color: "var(--color-text-muted)" }}>
+						<div
+							style={{
+								display: "flex",
+								justifyContent: "space-between",
+								marginTop: 10,
+								fontSize: 12,
+								color: "var(--color-text-muted)",
+							}}
+						>
 							<span>松手发射 · 撞倒叠罗汉</span>
 							<span>Esc 取消</span>
 						</div>

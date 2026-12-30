@@ -9,7 +9,11 @@
  * worker alive while connected (Chrome 116+); a chrome.alarms tick revives it
  * and re-dials after Chrome reaps it while disconnected.
  */
-import type { ExtToRelayMessage, RelayToExtMessage, TabSnapshot } from "../../coding-agent/src/tools/browser/relay/protocol";
+import type {
+	ExtToRelayMessage,
+	RelayToExtMessage,
+	TabSnapshot,
+} from "../../coding-agent/src/tools/browser/relay/protocol";
 
 const DEFAULT_PORT = 9224;
 const PING_INTERVAL_MS = 20_000;
@@ -106,7 +110,8 @@ async function restoreGroups(): Promise<void> {
 	if (!musepiGroupTitle) {
 		// Service worker restarted since the last group op; recover the title.
 		const stored = await chrome.storage.session.get({ musepiGroupTitle: "" }).catch(() => ({ musepiGroupTitle: "" }));
-		musepiGroupTitle = typeof stored.musepiGroupTitle === "string" && stored.musepiGroupTitle ? stored.musepiGroupTitle : null;
+		musepiGroupTitle =
+			typeof stored.musepiGroupTitle === "string" && stored.musepiGroupTitle ? stored.musepiGroupTitle : null;
 	}
 	if (!musepiGroupTitle) return;
 	const groups = await chrome.tabGroups.query({ title: musepiGroupTitle }).catch(() => []);

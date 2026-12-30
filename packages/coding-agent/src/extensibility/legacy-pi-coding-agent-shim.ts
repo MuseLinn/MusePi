@@ -40,18 +40,18 @@ import { EditTool } from "../edit";
 import { formatBytes } from "../render/render-utils";
 import type { CreateAgentSessionOptions, CreateAgentSessionResult, LoadExtensionsResult } from "../sdk";
 import {
+	createAgentSession as ompCreateAgentSession,
 	discoverContextFiles,
 	discoverPromptTemplates,
 	discoverSessionExtensionPaths,
 	discoverSkills,
-	createAgentSession as ompCreateAgentSession,
 } from "../sdk";
 import {
 	DEFAULT_MAX_BYTES,
 	DEFAULT_MAX_LINES,
-	type TruncationResult,
 	truncateHead,
 	truncateTail,
+	type TruncationResult,
 } from "../session/streaming-output";
 import type { Tool, ToolSession } from "../tools";
 import { BashTool } from "../tools/bash";

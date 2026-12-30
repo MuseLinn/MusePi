@@ -1,3 +1,6 @@
+import { BotDmCapsule } from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
+import { RoomFaceStack } from "@musepi/client-ui-agents/src/client/RoomFaceStack";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 /**
  * Conversation-chrome faces carry NO corner marks.
  *
@@ -13,9 +16,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
-import { BotDmCapsule } from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
-import { RoomFaceStack } from "@musepi/client-ui-agents/src/client/RoomFaceStack";
-import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 
 const bots = [
 	{ id: "chief", name: "Whale·主理人", avatar: "pet/heart", color: "#7c5cd6" },

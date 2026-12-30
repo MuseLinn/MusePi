@@ -1,10 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import {
 	resolveSpriteAnimation,
-	type SpritePackage,
 	spriteAmbientActions,
 	spriteBubbleTheme,
 	spriteCustomActions,
+	type SpritePackage,
 } from "@musepi/client-core/src/lib/companion";
 import { SpriteSheetArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import { renderToStaticMarkup } from "react-dom/server";

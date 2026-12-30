@@ -1,4 +1,4 @@
-import { play, type SoundName, setVolume, sounds } from "cuelume";
+import { play, setVolume, type SoundName, sounds } from "cuelume";
 
 /**
  * Curated interaction sounds (cuelume — Web Audio, no assets).

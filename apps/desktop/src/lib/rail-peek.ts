@@ -42,11 +42,7 @@ export function railPeekEligible(state: {
 export type PeekPhase = { phase: "closed" } | { phase: "open" | "closing"; panelId: string };
 
 export type PeekAction =
-	| { type: "open"; panelId: string }
-	| { type: "hold" }
-	| { type: "close" }
-	| { type: "dismiss" }
-	| { type: "elapsed" };
+	{ type: "open"; panelId: string } | { type: "hold" } | { type: "close" } | { type: "dismiss" } | { type: "elapsed" };
 
 export const PEEK_CLOSED: PeekPhase = { phase: "closed" };
 

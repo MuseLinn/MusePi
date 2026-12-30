@@ -94,13 +94,7 @@ function mixedSession(rounds: number): SessionEntry[] {
 			out.push(callEntry(`r${r}c${i}`, "read", { path: `pkg/f${r}-${i}.ts` }));
 			// Wildly varying result lengths — 1 line vs 30.
 			const lines = 1 + ((r * 13 + i * 29) % 30);
-			out.push(
-				resultEntry(
-					`r${r}c${i}`,
-					"read",
-					Array.from({ length: lines }, (_, k) => `line ${k}`).join("\n"),
-				),
-			);
+			out.push(resultEntry(`r${r}c${i}`, "read", Array.from({ length: lines }, (_, k) => `line ${k}`).join("\n")));
 		}
 		// Every fourth round gets a long reply (a multi-paragraph answer).
 		out.push(textEntry(r % 4 === 0 ? `${"较长的回答段落。".repeat(40)}` : "改好了。"));

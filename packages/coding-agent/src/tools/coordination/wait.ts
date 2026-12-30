@@ -13,10 +13,10 @@
  */
 
 import type { AgentToolResult, AgentToolUpdateCallback } from "@musepi/pi-agent-core";
+import type { ToolSession } from "..";
 import type { Settings } from "../../config/settings";
 import { IrcBus } from "../../irc/bus";
 import type { AgentRegistry } from "../../registry/agent-registry";
-import type { ToolSession } from "..";
 import {
 	buildJobResult,
 	noMatchingJobsResult,

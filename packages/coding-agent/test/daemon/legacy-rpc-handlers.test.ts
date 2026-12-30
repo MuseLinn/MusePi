@@ -65,6 +65,8 @@ describe("legacy host-bound RPC handlers", () => {
 		expect(await rpc("session.reactionToggle", { sessionId: "s1", entryId: "e1", emoji: "❤️" })).toEqual({
 			reactions: [{ emoji: "❤️", by: "user" }],
 		});
-		expect(calls).toEqual([{ method: "toggleUserReaction", params: { sessionId: "s1", entryId: "e1", emoji: "❤️" } }]);
+		expect(calls).toEqual([
+			{ method: "toggleUserReaction", params: { sessionId: "s1", entryId: "e1", emoji: "❤️" } },
+		]);
 	});
 });

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import {
 	type EngineOptionLabels,
-	type LocalEngineRowView,
 	localEngineOptions,
+	type LocalEngineRowView,
 } from "@musepi/client-ui-agents/src/client/model-picker";
 
 /**

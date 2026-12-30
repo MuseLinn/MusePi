@@ -208,8 +208,7 @@ const resumedSameProviderWithStaleThinkingContext: GenerateContext = {
 
 function markResponsesProviderSessionStateWarmed(providerSessionState: Map<string, ProviderSessionState>): void {
 	const state = providerSessionState.values().next().value as
-		| (ProviderSessionState & { nativeHistoryReplayWarmed: boolean })
-		| undefined;
+		(ProviderSessionState & { nativeHistoryReplayWarmed: boolean }) | undefined;
 	if (!state) throw new Error("Expected OpenAI Responses provider session state");
 	state.nativeHistoryReplayWarmed = true;
 }

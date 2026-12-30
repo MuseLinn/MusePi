@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import { getActiveProfile, getPluginsDir, pathIsWithin } from "@musepi/pi-utils";
-import { type PluginStaticInventory, parsePluginExperimental } from "@musepi/pi-wire";
+import { parsePluginExperimental, type PluginStaticInventory } from "@musepi/pi-wire";
 import { describePluginCapability } from "../management/capability-report";
 import { readInstalledPluginsRegistry } from "../marketplace/registry";
 import { parsePluginId } from "../marketplace/types";

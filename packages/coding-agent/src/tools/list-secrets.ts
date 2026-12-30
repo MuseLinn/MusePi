@@ -9,6 +9,7 @@
 import { type as arkType } from "@musepi/musepi-type";
 import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
 import type { SecretProviderSource } from "@musepi/pi-wire";
+import type { ToolSession } from ".";
 import listSecretsDescription from "../prompts/tools/list-secrets.md" with { type: "text" };
 import {
 	agentSecretEnvName,
@@ -22,7 +23,6 @@ import {
 	type SecretScope,
 } from "../secrets/agent-store";
 import { getSecretDirectory, type SecretDirectory } from "../secrets/directory";
-import type { ToolSession } from ".";
 import { toolResult } from "./tool-result";
 
 const listSecretsSchema = arkType({});

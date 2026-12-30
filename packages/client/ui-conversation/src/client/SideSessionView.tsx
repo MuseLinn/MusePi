@@ -16,6 +16,7 @@ import { botFace } from "@musepi/client-core/src/lib/bot-face";
 import { useBotPhoto } from "@musepi/client-core/src/lib/bot-photo";
 import { companionMoodFromSession, companionStateFromSignals } from "@musepi/client-core/src/lib/companion";
 import { onDaemonEvent } from "@musepi/client-core/src/lib/daemon-events-hub";
+import type { PanelTab } from "@musepi/client-core/src/lib/panel-tabs";
 import { subscribeSideSessionEvents } from "@musepi/client-core/src/lib/side-session-stores";
 import { detectClientSurface } from "@musepi/client-core/src/lib/surface";
 import { transcriptPathIds } from "@musepi/client-core/src/lib/turn-map-path";
@@ -37,7 +38,6 @@ import { useScrollShadow } from "@musepi/client-ui-primitives/client";
 import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
 import { observeResize } from "@musepi/client-ui-primitives/src/client/shared-resize";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
-import type { PanelTab } from "@musepi/client-core/src/lib/panel-tabs";
 import type { BotIdentity, ContextUsageProjection, SessionEntry, SessionModeProjection } from "@musepi/pi-wire";
 import { Info as InfoIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
@@ -298,7 +298,12 @@ function SideSessionBody({
 			const target = event.target instanceof Element ? event.target : null;
 			const card = sideRootRef.current?.querySelector(".gui-session-info--float");
 			if (card?.contains(target)) return;
-			if (target?.closest(".gui-chat-info-toggle, [data-split-pane-session-info], [data-header-trigger='session-info']")) return;
+			if (
+				target?.closest(
+					".gui-chat-info-toggle, [data-split-pane-session-info], [data-header-trigger='session-info']",
+				)
+			)
+				return;
 			onToggleSessionInfo();
 		};
 		const onKeyDown = (event: KeyboardEvent): void => {
@@ -762,7 +767,10 @@ function SideSessionBody({
 							onClick={() => onOpenAgentInfo?.()}
 							avatar={
 								showAvatars ? (
-									<span data-bot-face={sessionFace?.preset ?? ""} data-bot-face-style={sessionFace?.style ?? ""}>
+									<span
+										data-bot-face={sessionFace?.preset ?? ""}
+										data-bot-face-style={sessionFace?.style ?? ""}
+									>
 										{agentRole.id === "bot" && !sessionFace ? (
 											<span className="gui-agent-avatar gui-agent-avatar--pending" aria-hidden="true" />
 										) : (
@@ -789,9 +797,7 @@ function SideSessionBody({
 							}
 							name={agentIdentity.displayName}
 							nameSuffix={<BotEngineBadge engine={sessionBot?.engine} />}
-							roleTag={
-								agentIdentity.roleLabel !== agentIdentity.displayName ? agentIdentity.roleLabel : null
-							}
+							roleTag={agentIdentity.roleLabel !== agentIdentity.displayName ? agentIdentity.roleLabel : null}
 							statusLabel={agentIdentity.status.label}
 							lastActivity={agentLastActivity}
 							pendingCount={islandPendingCount}
@@ -827,7 +833,11 @@ function SideSessionBody({
 								</button>
 							</div>
 						)}
-						<MessageTreeButton entries={snap.entries} onJump={requestJump} activePathIds={onPathIds ?? undefined} />
+						<MessageTreeButton
+							entries={snap.entries}
+							onJump={requestJump}
+							activePathIds={onPathIds ?? undefined}
+						/>
 						{!peerChrome && onToggleSessionInfo && toolLaneOf(agentRole) !== "bot" ? (
 							<button
 								type="button"
@@ -940,9 +950,7 @@ function SideSessionBody({
 						rpc={rpc}
 						cwd={store.cwd}
 						title={label}
-						contextUsage={
-							(snap.projections?.get("contextUsage") as ContextUsageProjection | undefined) ?? null
-						}
+						contextUsage={(snap.projections?.get("contextUsage") as ContextUsageProjection | undefined) ?? null}
 						tabs={EMPTY_PANEL_TABS}
 						progress={snap.progress}
 						entries={snap.entries}
@@ -954,7 +962,10 @@ function SideSessionBody({
 			</div>
 
 			{peerChrome ? (
-				<div ref={composerWrapRef} className="gui-composer-wrap gui-composer-wrap--floating flex flex-col px-5 pb-1">
+				<div
+					ref={composerWrapRef}
+					className="gui-composer-wrap gui-composer-wrap--floating flex flex-col px-5 pb-1"
+				>
 					{approvalsDock ? <div className="gui-composer-dock-layer">{approvalsDock}</div> : null}
 					{composerNode}
 				</div>

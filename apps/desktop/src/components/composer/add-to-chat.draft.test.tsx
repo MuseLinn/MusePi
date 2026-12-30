@@ -2,8 +2,8 @@ import "../../../test/happy-dom-shim";
 import { afterEach, describe, expect, test } from "bun:test";
 import type { ComposerEditorHandle } from "@musepi/client-core/src/components/composer/composer-editor-types";
 import {
-	type AddToChatKey,
 	addFileToChat,
+	type AddToChatKey,
 	addToChatUnavailableReason,
 	registerAddToChatFiles,
 } from "@musepi/client-ui-composer/src/composer/add-to-chat";

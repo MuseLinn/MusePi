@@ -6,7 +6,7 @@
  * the two ordering policies they deliberately differ on.
  */
 import { describe, expect, test } from "bun:test";
-import { type LineageRow, lineageContinuations, projectAgentTree, subtreeFirstOrder } from "@musepi/pi-wire";
+import { lineageContinuations, type LineageRow, projectAgentTree, subtreeFirstOrder } from "@musepi/pi-wire";
 
 const row = (id: string, over: Partial<LineageRow> = {}): LineageRow => ({
 	id,

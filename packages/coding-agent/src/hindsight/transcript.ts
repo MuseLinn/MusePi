@@ -9,7 +9,7 @@
 
 import type { AssistantMessage } from "@musepi/pi-ai";
 import type { SessionEntry } from "../session/session-entries";
-import { type HindsightMessage, hasSubstantiveContent } from "./content";
+import { hasSubstantiveContent, type HindsightMessage } from "./content";
 
 export interface ReadonlySessionManagerLike {
 	getEntries(): SessionEntry[];

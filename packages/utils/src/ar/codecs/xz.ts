@@ -260,12 +260,10 @@ function armThumbDecode(bytes: Uint8Array, startOffset: number): void {
 
 function sparcDecode(bytes: Uint8Array, startOffset: number): void {
 	for (let index = 0; index + 4 <= bytes.byteLength; index += 4) {
-		if (
-			!(
-				(bytes[index] === 0x40 && (bytes[index + 1]! & 0xc0) === 0) ||
-				(bytes[index] === 0x7f && (bytes[index + 1]! & 0xc0) === 0xc0)
-			)
-		)
+		if (!(
+			(bytes[index] === 0x40 && (bytes[index + 1]! & 0xc0) === 0) ||
+			(bytes[index] === 0x7f && (bytes[index + 1]! & 0xc0) === 0xc0)
+		))
 			continue;
 		const source = (read32BE(bytes, index) << 2) >>> 0;
 		let destination = (source - startOffset - index) >>> 2;

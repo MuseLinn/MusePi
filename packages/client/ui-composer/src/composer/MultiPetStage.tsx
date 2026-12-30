@@ -22,9 +22,9 @@ import {
 } from "@musepi/client-core/src/lib/pet-bond";
 import {
 	applyPrismSpectrumAttributes,
-	type ConcretePetHabitatId,
 	computePetReleaseVelocity,
 	computeSlingshotLaunch,
+	type ConcretePetHabitatId,
 	createInitialPetActors,
 	dropActorFromAir,
 	HABITAT_PROPS,
@@ -39,8 +39,8 @@ import {
 	type PetStageSeasonId,
 	readPetStageConfig,
 	resolveHabitatForSeason,
-	SEASON_ACCESSORY_PROPS,
 	sampleSlingshotTrajectory,
+	SEASON_ACCESSORY_PROPS,
 	stackActorOnto,
 	stepPetStage,
 	unstackActor,
@@ -58,8 +58,8 @@ import { useSeasonalTouches } from "@musepi/client-ui-primitives";
 import { observeResize } from "@musepi/client-ui-primitives/src/client/shared-resize";
 import {
 	type CSSProperties,
-	type ReactNode,
 	type PointerEvent as ReactPointerEvent,
+	type ReactNode,
 	useEffect,
 	useMemo,
 	useRef,

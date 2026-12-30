@@ -1471,8 +1471,7 @@ function getValidationContext(tool: Tool): ValidationContext {
 }
 
 type ContextValidationResult =
-	| { success: true; value: unknown }
-	| { success: false; flatIssues: FlatIssue[]; messages: string[] };
+	{ success: true; value: unknown } | { success: false; flatIssues: FlatIssue[]; messages: string[] };
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);

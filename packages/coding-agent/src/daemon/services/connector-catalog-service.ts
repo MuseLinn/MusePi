@@ -51,11 +51,11 @@ import {
 	type ConnectorAuthMode,
 	type ConnectorCatalogEntry,
 	type ConnectorCliAccountState,
-	type ConnectorCliSpec,
-	type ConnectorTokenSchema,
 	connectorCliFingerprint,
+	type ConnectorCliSpec,
 	connectorCommandFingerprint,
 	connectorServerName,
+	type ConnectorTokenSchema,
 } from "../../connectors/types";
 import { lookupMcpOAuthCredentialForServer } from "../../mcp/oauth-credentials";
 import type { AuthStorage } from "../../session/auth-storage";

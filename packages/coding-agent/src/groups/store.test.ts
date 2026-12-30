@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	adminsOf,
-	type GroupIdentity,
 	goalRunAfterWrite,
+	type GroupIdentity,
 	groupWorkspaceDir,
 	listGroups,
 	mutateGroupTasks,

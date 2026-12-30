@@ -1,3 +1,6 @@
+import { HeaderBar } from "@musepi/client-core/src/components/shell/HeaderBar";
+import type { SessionClient } from "@musepi/client-core/src/lib/client";
+import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 /**
  * The phone's chat header under load: title plus the action buttons a bot
  * conversation can have at once.
@@ -12,9 +15,6 @@
  * width, and that no control is pushed out of the header band.
  */
 import type { ReactNode } from "react";
-import { HeaderBar } from "@musepi/client-core/src/components/shell/HeaderBar";
-import type { SessionClient } from "@musepi/client-core/src/lib/client";
-import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
 
@@ -81,9 +81,22 @@ function makeSnapshot(lane: LaneCase, sessions: WorkspaceSessionInfo[]) {
 	return {
 		phase: "live",
 		endedReason: null,
-		header: { type: "session", id: lane.id, timestamp: new Date().toISOString(), cwd: "/tmp/hagen", title: lane.title },
+		header: {
+			type: "session",
+			id: lane.id,
+			timestamp: new Date().toISOString(),
+			cwd: "/tmp/hagen",
+			title: lane.title,
+		},
 		entries: [],
-		state: { isStreaming: false, queuedMessageCount: 0, cwd: "/tmp/hagen", participants: [], sessionName: lane.title, contextUsage: { tokens: 12000, contextWindow: 128000, percent: 9 } },
+		state: {
+			isStreaming: false,
+			queuedMessageCount: 0,
+			cwd: "/tmp/hagen",
+			participants: [],
+			sessionName: lane.title,
+			contextUsage: { tokens: 12000, contextWindow: 128000, percent: 9 },
+		},
 		agents: [],
 		progress: new Map(),
 		lifecycle: new Map(),
@@ -144,13 +157,15 @@ function header(lane: LaneCase, props: { findOpen: boolean }): ReactNode {
 
 async function renderHeader(root: HTMLElement, lane: LaneCase, findOpen: boolean): Promise<void> {
 	await mount(
-		<div
-			className="sh-app"
-			data-surface="mobile"
-			style={{ width: "100%", height: 200, display: "flex", flexDirection: "column", background: "var(--bg)" }}
-		>
-			{header(lane, { findOpen })}
-		</div> as never,
+		(
+			<div
+				className="sh-app"
+				data-surface="mobile"
+				style={{ width: "100%", height: 200, display: "flex", flexDirection: "column", background: "var(--bg)" }}
+			>
+				{header(lane, { findOpen })}
+			</div>
+		) as never,
 		root,
 	);
 	await sleep(250);
@@ -182,7 +197,8 @@ function headerMeasure() {
 		switchBox: boxOf(switchBtn),
 		capsuleButtons: capsuleBtns.length,
 		headerButtonLabels: allBtns.map(b => b.getAttribute("aria-label") || b.title || (b.textContent || "").trim()),
-		allInside: headBox === undefined ? null : allBtns.every(b => b.getBoundingClientRect().right <= headBox.right + 1),
+		allInside:
+			headBox === undefined ? null : allBtns.every(b => b.getBoundingClientRect().right <= headBox.right + 1),
 		all44: allBtns.every(b => {
 			const r = b.getBoundingClientRect();
 			return r.height >= 40;

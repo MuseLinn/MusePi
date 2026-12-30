@@ -6,8 +6,8 @@ import {
 	listSplashMascotOptions,
 	readSplashMascot,
 	type SplashMascotMode,
-	type SplashMascotValue,
 	splashMascotModeOf,
+	type SplashMascotValue,
 	writeSplashMascot,
 } from "@musepi/client-core/src/lib/splash-mascot";
 import { usePointerLight } from "@musepi/client-core/src/lib/use-pointer-light";

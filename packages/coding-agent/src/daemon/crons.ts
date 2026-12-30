@@ -425,9 +425,7 @@ export function describeTarget(target: ScheduleTarget): string {
  *   genuinely independent per run and wrong for anything meant to build up.
  */
 export type ScheduleTarget =
-	| { kind: "session"; sessionId: string }
-	| { kind: "new_once"; createdSessionId?: string }
-	| { kind: "new" };
+	{ kind: "session"; sessionId: string } | { kind: "new_once"; createdSessionId?: string } | { kind: "new" };
 
 /** Values used when a target creates a conversation. */
 export interface ScheduleCreateSpec {

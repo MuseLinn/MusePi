@@ -53,8 +53,8 @@ import { ContextMenu, type ContextMenuItem } from "@musepi/client-ui-conversatio
 import { SelectionToolbar } from "@musepi/client-ui-conversation/src/client/SelectionToolbar";
 import { Icon } from "@musepi/client-ui-primitives";
 import {
-	EyeClosed as EyeClosedIconData,
 	Eye as EyeIconData,
+	EyeClosed as EyeClosedIconData,
 	EyeOff as EyeOffIconData,
 	Folder as FolderIconData,
 	FolderOpen as FolderOpenIconData,
@@ -64,11 +64,11 @@ import {
 	ChevronDown,
 	ChevronRight,
 	ExternalLink,
+	File as FileIcon,
 	FileArchive,
 	FileAudio,
 	FileCode,
 	FileCog,
-	File as FileIcon,
 	FileImage,
 	FileJson,
 	FileLock,
@@ -88,7 +88,7 @@ import {
 import { MorphIcon } from "morphicons/react";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type BuiltinViewerDeps, builtinFileViewers } from "../../lib/builtin-file-viewers";
+import { builtinFileViewers, type BuiltinViewerDeps } from "../../lib/builtin-file-viewers";
 import { openExternalUrl, openPathInFileManager } from "../../lib/electron";
 import {
 	loadDocxPreview,
@@ -117,7 +117,7 @@ import type { FileEditorSelection } from "./FileCodeEditor";
 import { FileDirectoryMenu } from "./FileDirectoryMenu";
 import type { FileMarkdownEditorHandle } from "./FileMarkdownEditor";
 import { FileOpenWith } from "./FileOpenWith";
-import { ImagePreview, imageElementToDataUrl } from "./FilePaneImagePreview";
+import { imageElementToDataUrl, ImagePreview } from "./FilePaneImagePreview";
 import { useMarkdownFileNavigation } from "./FilePaneMarkdownNav";
 import { FontPreview, MediaPreview, MermaidPreview } from "./FilePanePreviews";
 import type { PdfEditorSelection } from "./FilePdfPreview";

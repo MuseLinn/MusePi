@@ -1,3 +1,5 @@
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
+import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
 /**
  * Bot lane drag & list polish (#W478): the real BotLanePanel (and the right
  * BotManagePane hero) inside the real side-panel receipt, rendered with the
@@ -17,8 +19,6 @@
  * evidence beside them. Run at the desktop and narrow widths with --width.
  */
 import type { CSSProperties } from "react";
-import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
-import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
 import BotLanePanel from "../../src/plugins/bot-lane/panel";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
@@ -182,23 +182,23 @@ function laneRpc(bots: ProbeBot[], groups: ProbeGroup[], secs: ProbeSection[]) {
 const shell = (rpc: unknown) => {
 	const sideWidth = typeof window !== "undefined" && window.innerWidth < 1000 ? 180 : 256;
 	return (
-	<div className="gui-workspace-keeper" style={{ width: "100%", height: "100%", minHeight: 0 }}>
-		<div className="gui-main relative flex min-h-0 flex-1" style={{ height: "100%" }}>
-			<div
-				className="gui-side-keeper"
-				data-panel="bot"
-				style={{ "--gui-side-w": `${sideWidth}px`, height: "100%" } as CSSProperties}
-			>
-				<div data-contributed-panel="bot" data-promoted="true">
-					<BotLanePanel rpc={rpc as never} />
+		<div className="gui-workspace-keeper" style={{ width: "100%", height: "100%", minHeight: 0 }}>
+			<div className="gui-main relative flex min-h-0 flex-1" style={{ height: "100%" }}>
+				<div
+					className="gui-side-keeper"
+					data-panel="bot"
+					style={{ "--gui-side-w": `${sideWidth}px`, height: "100%" } as CSSProperties}
+				>
+					<div data-contributed-panel="bot" data-promoted="true">
+						<BotLanePanel rpc={rpc as never} />
+					</div>
+				</div>
+				<div className="gui-chat-col flex min-w-0 flex-1 flex-col">
+					<div className="gui-header flex h-12 flex-shrink-0 items-center px-4" />
+					<div className="gui-chat-column flex-1" />
 				</div>
 			</div>
-			<div className="gui-chat-col flex min-w-0 flex-1 flex-col">
-				<div className="gui-header flex h-12 flex-shrink-0 items-center px-4" />
-				<div className="gui-chat-column flex-1" />
-			</div>
 		</div>
-	</div>
 	);
 };
 
@@ -209,13 +209,7 @@ const plainBots = [mainTile, pinnedDesigner, rowUnread, rowWorking, rowLong, row
 const sectionBots = [mainTile, pinnedDesigner, rowUnread, rowWorking, rowLong, rowHr, rowArchived];
 
 /** Main bot UNPINNED: sits in the list with its crown + model badge. */
-const mainRowBots = [
-	{ ...mainTile, pinned: false },
-	pinnedDesigner,
-	pinnedOps,
-	rowUnread,
-	rowLong,
-];
+const mainRowBots = [{ ...mainTile, pinned: false }, pinnedDesigner, pinnedOps, rowUnread, rowLong];
 
 /** Every bot pinned: the list section has no rows. */
 const allPinnedBots = [mainTile, pinnedDesigner, pinnedOps];
@@ -262,7 +256,7 @@ function badgesOf(face: Element | null) {
 	const crown = face?.querySelector<HTMLElement>(".gui-agent-avatar-badge:not(.gui-agent-avatar-model-badge)") ?? null;
 	const model = face?.querySelector<HTMLElement>(".gui-agent-avatar-model-badge") ?? null;
 	return {
-		count: (face?.querySelectorAll(".gui-agent-avatar-badge").length ?? 0),
+		count: face?.querySelectorAll(".gui-agent-avatar-badge").length ?? 0,
 		crown: crown
 			? {
 					w: px(getComputedStyle(crown).width),
@@ -318,27 +312,27 @@ function laneMeasurement(body: ParentNode) {
 	const tileModel = mainTileFace?.querySelector<HTMLElement>(".gui-agent-avatar-model-badge");
 	const scrollTop = scroller?.scrollTop ?? 0;
 	const panelRect = panel?.getBoundingClientRect() ?? null;
-	const offenders = panel && panelRect
-		? [...panel.querySelectorAll<HTMLElement>("*")]
-				.filter(node => {
-					const rect = node.getBoundingClientRect();
-					if (rect.width === 0 || rect.height === 0) return false;
-					return rect.right > panelRect.right + 0.5 || rect.left < panelRect.left - 0.5;
-				})
-				.slice(0, 6)
-				.map(node => ({
-					cls: node.className.toString().slice(0, 80),
-					left: Math.round(node.getBoundingClientRect().left - panelRect.left),
-					right: Math.round(node.getBoundingClientRect().right - panelRect.left),
-					w: Math.round(node.getBoundingClientRect().width),
-				}))
-		: [];
+	const offenders =
+		panel && panelRect
+			? [...panel.querySelectorAll<HTMLElement>("*")]
+					.filter(node => {
+						const rect = node.getBoundingClientRect();
+						if (rect.width === 0 || rect.height === 0) return false;
+						return rect.right > panelRect.right + 0.5 || rect.left < panelRect.left - 0.5;
+					})
+					.slice(0, 6)
+					.map(node => ({
+						cls: node.className.toString().slice(0, 80),
+						left: Math.round(node.getBoundingClientRect().left - panelRect.left),
+						right: Math.round(node.getBoundingClientRect().right - panelRect.left),
+						w: Math.round(node.getBoundingClientRect().width),
+					}))
+			: [];
 	const nameMetrics = (row: HTMLElement | null) => {
 		const name = row?.querySelector<HTMLElement>(".gui-bot-row-name") ?? null;
 		const nameText = name?.querySelector<HTMLElement>(".gui-bot-row-name-text") ?? null;
 		const title = name?.querySelector<HTMLElement>(".gui-bot-row-title") ?? null;
-		const pill =
-			name?.querySelector<HTMLElement>(".gui-bot-row-main, .gui-bot-row-private") ?? null;
+		const pill = name?.querySelector<HTMLElement>(".gui-bot-row-main, .gui-bot-row-private") ?? null;
 		return {
 			text: nameText?.textContent ?? null,
 			nameW: boxOf(name)?.w ?? 0,
@@ -379,12 +373,10 @@ function laneMeasurement(body: ParentNode) {
 		nameLeftDelta: botNameLeft >= 0 && groupNameLeft >= 0 ? Math.abs(botNameLeft - groupNameLeft) : -1,
 		mainTitleDisplay: mainTitleEl ? getComputedStyle(mainTitleEl).display : null,
 		mainNameTextW: boxOf(mainRow?.querySelector(".gui-bot-row-name-text") ?? null)?.w ?? 0,
-		sectionArmedCount: sectionHeaders.filter(header =>
-			header.classList.contains("gui-bot-section-title--armed"),
-		).length,
-		sectionOverCount: sectionHeaders.filter(header =>
-			header.classList.contains("gui-bot-section-title--over"),
-		).length,
+		sectionArmedCount: sectionHeaders.filter(header => header.classList.contains("gui-bot-section-title--armed"))
+			.length,
+		sectionOverCount: sectionHeaders.filter(header => header.classList.contains("gui-bot-section-title--over"))
+			.length,
 		unpinHint: listZone?.querySelector("[data-bot-unpin-hint]") !== null,
 		panel: readElement(panel),
 		panelBox: {
@@ -411,10 +403,18 @@ function laneMeasurement(body: ParentNode) {
 			sections: sectionHeaders.length,
 		},
 		alignment: {
-			botNameLeft: firstRow && panelRect ? Math.round(firstRow.querySelector(".gui-bot-row-name")!.getBoundingClientRect().left - panelRect.left) : null,
-			groupNameLeft: groupRow && panelRect ? Math.round(groupRow.querySelector(".gui-bot-row-name")!.getBoundingClientRect().left - panelRect.left) : null,
-			botFaceLeft: firstRowFace && panelRect ? Math.round(firstRowFace.getBoundingClientRect().left - panelRect.left) : null,
-			groupFacesLeft: groupRowFace && panelRect ? Math.round(groupRowFace.getBoundingClientRect().left - panelRect.left) : null,
+			botNameLeft:
+				firstRow && panelRect
+					? Math.round(firstRow.querySelector(".gui-bot-row-name")!.getBoundingClientRect().left - panelRect.left)
+					: null,
+			groupNameLeft:
+				groupRow && panelRect
+					? Math.round(groupRow.querySelector(".gui-bot-row-name")!.getBoundingClientRect().left - panelRect.left)
+					: null,
+			botFaceLeft:
+				firstRowFace && panelRect ? Math.round(firstRowFace.getBoundingClientRect().left - panelRect.left) : null,
+			groupFacesLeft:
+				groupRowFace && panelRect ? Math.round(groupRowFace.getBoundingClientRect().left - panelRect.left) : null,
 			botFaceW: boxOf(firstRowFace)?.w ?? null,
 			groupFacesW: boxOf(groupRowFace)?.w ?? null,
 		},
@@ -437,14 +437,20 @@ function laneMeasurement(body: ParentNode) {
 		firstName: nameMetrics(firstRow),
 		rowBadges: {
 			crown: rowCrown
-				? { w: px(getComputedStyle(rowCrown).width), rect: boxOf(rowCrown), transform: getComputedStyle(rowCrown).transform }
+				? {
+						w: px(getComputedStyle(rowCrown).width),
+						rect: boxOf(rowCrown),
+						transform: getComputedStyle(rowCrown).transform,
+					}
 				: null,
 			model: rowModel
-				? { w: px(getComputedStyle(rowModel).width), rect: boxOf(rowModel), transform: getComputedStyle(rowModel).transform }
+				? {
+						w: px(getComputedStyle(rowModel).width),
+						rect: boxOf(rowModel),
+						transform: getComputedStyle(rowModel).transform,
+					}
 				: null,
-			unread: rowUnreadDot
-				? { w: px(getComputedStyle(rowUnreadDot).width), rect: boxOf(rowUnreadDot) }
-				: null,
+			unread: rowUnreadDot ? { w: px(getComputedStyle(rowUnreadDot).width), rect: boxOf(rowUnreadDot) } : null,
 		},
 		tile: {
 			height: boxOf(mainTileEl)?.h ?? 0,
@@ -482,7 +488,7 @@ function laneMeasurement(body: ParentNode) {
 				display: hiddenStyle?.display ?? null,
 				visible: hiddenZone ? hiddenZone.getBoundingClientRect().height > 0 : false,
 				text: hiddenZone?.textContent ?? null,
-				inScroll: hiddenZone ? scroller?.contains(hiddenZone) ?? false : null,
+				inScroll: hiddenZone ? (scroller?.contains(hiddenZone) ?? false) : null,
 			},
 		},
 		sections: sectionHeaders.map(header => ({
@@ -497,7 +503,8 @@ function laneMeasurement(body: ParentNode) {
 			scrollerScrollHeight: scroller?.scrollHeight ?? 0,
 			scrollerClientHeight: scroller?.clientHeight ?? 0,
 			horizontalOverflow: panel ? panel.scrollWidth > panel.clientWidth + 1 : false,
-			bodyHorizontalOverflow: body instanceof Document ? body.documentElement.scrollWidth > window.innerWidth + 1 : false,
+			bodyHorizontalOverflow:
+				body instanceof Document ? body.documentElement.scrollWidth > window.innerWidth + 1 : false,
 			scrollTop,
 			names,
 		},
@@ -537,8 +544,7 @@ const manageRpc = {
 		if (method === "presets.list") return { modes: [{ id: "work", label: "Work" }] };
 		if (method === "bot.persona") return { identity: "", soul: "", user: "" };
 		if (method === "cron.list") return { tasks: [], runs: [] };
-		if (method === "memory.workspace")
-			return { supported: true, files: [{ name: "MEMORY.md", size: 240 }] };
+		if (method === "memory.workspace") return { supported: true, files: [{ name: "MEMORY.md", size: 240 }] };
 		if (method === "notes.list")
 			return { notes: [{ id: "brief", body: "Keep the weekly brief short.\nNext: ship 0.8." }] };
 		return { ok: true };
@@ -548,7 +554,15 @@ const manageRpc = {
 const manageFrame = (
 	<div
 		className="gui-workspace-keeper"
-		style={{ width: 380, height: 720, background: "var(--color-background)", padding: 12, boxSizing: "border-box" } as CSSProperties}
+		style={
+			{
+				width: 380,
+				height: 720,
+				background: "var(--color-background)",
+				padding: 12,
+				boxSizing: "border-box",
+			} as CSSProperties
+		}
 	>
 		<div className="gui-side-panel" style={{ height: "100%" }}>
 			<PromptProvider>
@@ -685,8 +699,12 @@ export default {
 			await sleep(70);
 			const hidden = body.querySelector<HTMLElement>("[data-bot-zone='hidden']");
 			if (hidden) {
-				hidden.dispatchEvent(new DragEvent("dragenter", { bubbles: true, cancelable: true, dataTransfer: transfer }));
-				hidden.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: transfer }));
+				hidden.dispatchEvent(
+					new DragEvent("dragenter", { bubbles: true, cancelable: true, dataTransfer: transfer }),
+				);
+				hidden.dispatchEvent(
+					new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: transfer }),
+				);
 			}
 			await settle();
 			return laneMeasurement(body);

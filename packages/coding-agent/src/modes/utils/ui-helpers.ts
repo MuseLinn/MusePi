@@ -27,8 +27,8 @@ import {
 } from "../../modes/components/late-diagnostics-message";
 import {
 	groupedReadUsageCallIds,
-	ReadToolGroupComponent,
 	readArgsCollapseIntoGroup,
+	ReadToolGroupComponent,
 } from "../../modes/components/read-tool-group";
 import { SkillMessageComponent } from "../../modes/components/skill-message";
 import { StrippedToolCallsPlaceholder } from "../../modes/components/stripped-tool-calls-placeholder";

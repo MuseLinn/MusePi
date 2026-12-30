@@ -23,7 +23,7 @@
 import type { AgentTool, AgentToolContext } from "@musepi/pi-agent-core";
 import type { ComputerSafetyCheck } from "@musepi/pi-ai";
 import type { Settings } from "../../config/settings";
-import { type ApprovalMode, type ResolvedApproval, resolveApproval } from "../approval";
+import { type ApprovalMode, resolveApproval, type ResolvedApproval } from "../approval";
 import { resolveApprovalMode, resolveApprovalPolicies } from "../approval-mode";
 
 /** What the gate decided, so the caller can report it without re-deriving. */

@@ -39,7 +39,7 @@ import { isRpcHostUriResult, RpcHostUriBridge } from "./host-uris";
 import { MAX_RPC_FRAME_BYTES, MAX_RPC_REASSEMBLED_BYTES, RpcFrameEncoder } from "./rpc-frame";
 import { claimRpcInput, readRpcInputFrames } from "./rpc-input";
 import { pageRpcMessages, RPC_MESSAGES_PAGE_BUSY_ERROR, RpcMessagesPageError } from "./rpc-messages";
-import { RpcSubagentRegistry, readRpcSubagentTranscript } from "./rpc-subagents";
+import { readRpcSubagentTranscript, RpcSubagentRegistry } from "./rpc-subagents";
 import type {
 	RpcCommand,
 	RpcExtensionUIRequest,

@@ -1,13 +1,13 @@
 import { Segmented, type SegmentedOption, t } from "@musepi/client-core";
-import { Switch } from "@musepi/client-ui-settings-form";
-import type { ReactNode } from "react";
-import { Reveal } from "@musepi/client-ui-primitives";
 import {
+	Reveal,
 	type SeasonalMode,
 	useSeasonalTouches,
 	writeSeasonalEnabled,
 	writeSeasonalMode,
 } from "@musepi/client-ui-primitives";
+import { Switch } from "@musepi/client-ui-settings-form";
+import type { ReactNode } from "react";
 
 const SEASONAL_MODE_SEGMENTS: SegmentedOption<SeasonalMode>[] = [
 	{ value: "auto", label: t("general.auto") },
@@ -37,7 +37,11 @@ export default function SeasonalTouchesSettings(): ReactNode {
 					<div className="gui-settings-row-label">{t("settings.seasonalTouches")}</div>
 					<div className="gui-settings-row-desc">{t("settings.seasonalTouchesDesc")}</div>
 				</div>
-				<Switch checked={seasonal.enabled} onChange={() => writeSeasonalEnabled(!seasonal.enabled)} ariaLabel={t("settings.seasonalTouches")} />
+				<Switch
+					checked={seasonal.enabled}
+					onChange={() => writeSeasonalEnabled(!seasonal.enabled)}
+					ariaLabel={t("settings.seasonalTouches")}
+				/>
 			</div>
 			<Reveal open={seasonal.enabled}>
 				<div className="gui-settings-field">

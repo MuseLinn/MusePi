@@ -1,8 +1,8 @@
 import { t } from "@musepi/client-core";
 import type { OfficeDraft } from "@musepi/client-core/src/lib/office-documents";
 import {
-	type OfficeRestoreRequest,
 	officeLocation,
+	type OfficeRestoreRequest,
 	restoreOfficeElement,
 } from "@musepi/client-core/src/lib/office-dom";
 import type { OfficeQuoteAnchor } from "@musepi/pi-wire";

@@ -14,7 +14,11 @@ import { mount, readElement, sleep } from "../gui-probe-helpers";
 
 function fakeMount(panelId: string, label: string) {
 	return (
-		<div key={`${panelId}-mount`} className="gui-pane-side gui-contributed-slot gui-side-panel" data-mount-id={panelId}>
+		<div
+			key={`${panelId}-mount`}
+			className="gui-pane-side gui-contributed-slot gui-side-panel"
+			data-mount-id={panelId}
+		>
 			<div className="gui-side-panel-head">{label}</div>
 			<div className="gui-side-panel-scroll">{label} body</div>
 		</div>

@@ -26,7 +26,6 @@ import { modelsAreEqual } from "@musepi/pi-catalog/models";
 import { extractRetryHint, logger, prompt } from "@musepi/pi-utils";
 import type { ModelRegistry } from "../config/model-registry";
 import { formatModelStringWithRouting, resolveModelOverride } from "../config/model-resolver";
-
 import type { Settings } from "../config/settings";
 import type { RetryErrorUpdate } from "../extensibility/shared-events";
 import emptyStopRetryTemplate from "../prompts/system/empty-stop-retry.md" with { type: "text" };
@@ -34,8 +33,8 @@ import thinkingLoopRedirectTemplate from "../prompts/system/thinking-loop-redire
 import unexpectedStopRetryTemplate from "../prompts/system/unexpected-stop-retry.md" with { type: "text" };
 import {
 	AUTO_THINKING,
-	type ConfiguredThinkingLevel,
 	clampThinkingLevelToCeiling,
+	type ConfiguredThinkingLevel,
 	modelSupportsEffortCeiling,
 } from "../thinking";
 import type { AgentSessionEvent } from "./agent-session-events";
@@ -53,11 +52,11 @@ import {
 	getRetryFallbackChains,
 	getRetryFallbackRevertPolicy,
 	parseRetryFallbackSelector,
+	resolveRetryFallbackChainKey,
 	type RetryFallbackChains,
 	type RetryFallbackResolutionContext,
 	type RetryFallbackRevertPolicy,
 	type RetryFallbackSelector,
-	resolveRetryFallbackChainKey,
 	type ServingModel,
 	validateRetryFallbackChains,
 } from "./retry-fallback-chains";
@@ -227,8 +226,7 @@ export class TurnRecovery {
 	#fallbackRoutedFor: string | undefined;
 	/** Memoized bootstrap answer, for the window before anything has served. */
 	#bootstrapCache:
-		| { model: Model; level: ThinkingLevel | undefined; routed: boolean; value: ServingModel }
-		| undefined;
+		{ model: Model; level: ThinkingLevel | undefined; routed: boolean; value: ServingModel } | undefined;
 
 	constructor(host: TurnRecoveryHost, options: TurnRecoveryOptions = {}) {
 		this.#host = host;

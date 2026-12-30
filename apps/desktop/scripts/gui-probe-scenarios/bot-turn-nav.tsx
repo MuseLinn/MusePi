@@ -43,7 +43,13 @@ function rpcFor(role: { id: string; name?: string; ownerId?: string }) {
 	return {
 		request: async (method: string) =>
 			method === "session.list"
-				? [{ id: "session-1", agentRole: role, owner: role.ownerId ? { kind: "bot", id: role.ownerId } : undefined }]
+				? [
+						{
+							id: "session-1",
+							agentRole: role,
+							owner: role.ownerId ? { kind: "bot", id: role.ownerId } : undefined,
+						},
+					]
 				: method === "bot.get"
 					? { id: role.ownerId ?? "kimi", name: role.name ?? "Kimi", avatar: "punk:notes" }
 					: method === "models.list"

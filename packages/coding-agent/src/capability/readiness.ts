@@ -20,7 +20,6 @@
  */
 
 import { logger } from "@musepi/pi-utils";
-
 import type { Provider } from "./types.ts";
 
 // =============================================================================

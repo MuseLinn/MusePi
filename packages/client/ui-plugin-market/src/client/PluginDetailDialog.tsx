@@ -17,6 +17,15 @@ import {
 import { isSttDownloadEvent, isTtsDownloadEvent } from "@musepi/pi-wire";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
+	buildRichRulesGroups,
+	buildRichUiGroups,
+	computePluginContextUsage,
+	matchPluginMcpServers,
+	type PluginDetailTabId,
+	resolveActiveTab,
+	resolvePluginDetailTabs,
+} from "./plugin-detail-tabs";
+import {
 	PluginAgentsList,
 	PluginHooksPanel,
 	PluginMcpAppsList,
@@ -33,15 +42,6 @@ import {
 	PluginSkillsList,
 } from "./PluginDetailSections";
 import { PluginDetailTabs } from "./PluginDetailTabs";
-import {
-	buildRichRulesGroups,
-	buildRichUiGroups,
-	computePluginContextUsage,
-	matchPluginMcpServers,
-	type PluginDetailTabId,
-	resolveActiveTab,
-	resolvePluginDetailTabs,
-} from "./plugin-detail-tabs";
 import { SuggestedPromptsList } from "./SuggestedPromptsList";
 import {
 	builtinDescription,

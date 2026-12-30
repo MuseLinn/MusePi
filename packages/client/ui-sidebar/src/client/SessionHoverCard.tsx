@@ -7,8 +7,8 @@ import type { SessionSummary } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { type AskOutcome, NeedsMeRecap, NeedsMeSection } from "./NeedsMeCard";
 import { type NeedsMeAsk, type NeedsMeSnapshot, needsMeView } from "./needs-me-card";
+import { type AskOutcome, NeedsMeRecap, NeedsMeSection } from "./NeedsMeCard";
 
 /**
  * 会话悬浮卡：鼠标停在侧栏会话行上 ~350ms 后,在该行右侧浮出一张玻璃卡片,

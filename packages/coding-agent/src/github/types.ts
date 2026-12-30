@@ -1,10 +1,5 @@
 export type SupportedGithubEventName =
-	| "issue_comment"
-	| "pull_request_review_comment"
-	| "issues"
-	| "pull_request"
-	| "workflow_dispatch"
-	| "schedule";
+	"issue_comment" | "pull_request_review_comment" | "issues" | "pull_request" | "workflow_dispatch" | "schedule";
 
 export type GithubAuthorAssociation =
 	| "OWNER"

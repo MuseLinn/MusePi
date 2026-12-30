@@ -17,21 +17,18 @@ import type { AgentMessage, ResolvedThinkingLevel, ThinkingLevel } from "@musepi
 import type { Model, ToolExample } from "@musepi/pi-ai";
 import { formatSessionDumpText, RpcClient } from "@musepi/pi-coding-agent";
 import { prompt } from "@musepi/pi-utils";
-import { diffLines } from "diff";
 import { formatDirectory } from "@musepi/typescript-edit-benchmark/formatter";
 import {
 	discoverSharedInfra,
 	InProcessClient,
 	type SharedInfra,
 } from "@musepi/typescript-edit-benchmark/in-process-client";
+import type { EditTask } from "@musepi/typescript-edit-benchmark/tasks";
+import { verifyExpectedFiles, verifyExpectedFileSubset } from "@musepi/typescript-edit-benchmark/verify";
+import { diffLines } from "diff";
 import benchmarkRetryPrompt from "./prompts/benchmark-retry.md" with { type: "text" };
 import benchmarkSystemPrompt from "./prompts/benchmark-system.md" with { type: "text" };
 import benchmarkTaskPrompt from "./prompts/benchmark-task.md" with { type: "text" };
-import type { EditTask } from "@musepi/typescript-edit-benchmark/tasks";
-import {
-	verifyExpectedFileSubset,
-	verifyExpectedFiles,
-} from "@musepi/typescript-edit-benchmark/verify";
 
 const REPO_ROOT = path.resolve(import.meta.dir, "..", "..", "..", "..");
 const RUNS_DIR = path.join(REPO_ROOT, "runs");

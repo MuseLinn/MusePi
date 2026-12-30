@@ -1,3 +1,4 @@
+import { setReportedDesktopCapability } from "@musepi/client-core/src/lib/surface";
 /**
  * Desktop capability on a phone shell (HarmonyOS PC / MatePad Edge desktop mode).
  *
@@ -12,7 +13,6 @@
  */
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { setReportedDesktopCapability } from "@musepi/client-core/src/lib/surface";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { readElement, sleep } from "../gui-probe-helpers";
 

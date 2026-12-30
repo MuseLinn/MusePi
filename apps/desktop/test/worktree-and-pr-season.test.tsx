@@ -4,8 +4,8 @@ import type { RpcClient } from "@musepi/client-core";
 import { writeSeasonalEnabled, writeSeasonalMode } from "@musepi/client-ui-primitives/client";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { PrBoardPage } from "../src/plugins/pr-board/PrBoardPage";
 import { clearPrBoardCaches, PrCenter } from "../src/plugins/pr-board/pr-center";
+import { PrBoardPage } from "../src/plugins/pr-board/PrBoardPage";
 
 afterEach(() => {
 	document.body.innerHTML = "";
@@ -181,9 +181,8 @@ describe("PrBoardPage seasonal icon, single-row Segmented tabs, and SWR cache", 
 	});
 
 	test("classifies review agents, test file paths, and check elapsed durations", async () => {
-		const { formatElapsedDuration, isReviewAgentLogin, isTestFilePath } = await import(
-			"../src/plugins/pr-board/pr-center"
-		);
+		const { formatElapsedDuration, isReviewAgentLogin, isTestFilePath } =
+			await import("../src/plugins/pr-board/pr-center");
 		expect(isReviewAgentLogin("musepibot[bot]")).toBe(true);
 		expect(isReviewAgentLogin("copilot-pull-request-reviewer")).toBe(true);
 		expect(isReviewAgentLogin("chatgpt-codex-connector")).toBe(true);

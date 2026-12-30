@@ -7,7 +7,6 @@ import { SessionManager } from "@musepi/pi-coding-agent/session/session-manager"
 import { readTerminalBreadcrumbEntry } from "@musepi/pi-coding-agent/session/session-paths";
 import { getTerminalId } from "@musepi/pi-tui";
 import { getConfigRootDir, getTerminalSessionsDir, setAgentDir } from "@musepi/pi-utils";
-
 import { makeAssistantMessage } from "./helpers";
 
 const JSONL_SUFFIX = ".jsonl";

@@ -15,8 +15,8 @@ import {
 	hasSidebarSessionDrag,
 	readSidebarSessionDragData,
 	SessionTabsWorkbenchContext,
-	type SidebarSessionDragPayload,
 	setActiveSidebarSessionDrag,
+	type SidebarSessionDragPayload,
 } from "@musepi/client-core/src/lib/session-tabs";
 import { COMPOSER_MODEL_SLOT } from "@musepi/client-ui-composer/client";
 import {
@@ -24,10 +24,9 @@ import {
 	noteAddToChatFocus,
 	readAddToChatValue,
 } from "@musepi/client-ui-composer/src/composer/add-to-chat";
-import { seedSessionTitle } from "@musepi/client-ui-composer/src/composer/use-composer-marks";
 import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
-import { SessionComposer, type SessionComposerProps } from "@musepi/client-ui-composer/src/composer/SessionComposer";
 import { extractReferencedSessions } from "@musepi/client-ui-composer/src/composer/session-references";
+import { SessionComposer, type SessionComposerProps } from "@musepi/client-ui-composer/src/composer/SessionComposer";
 import { SharedComposerEditorHost } from "@musepi/client-ui-composer/src/composer/shared-editor-host";
 import {
 	type ComposerSurface,
@@ -35,6 +34,7 @@ import {
 	createSurfaceSend,
 } from "@musepi/client-ui-composer/src/composer/surface";
 import { useAttachments } from "@musepi/client-ui-composer/src/composer/use-attachments";
+import { seedSessionTitle } from "@musepi/client-ui-composer/src/composer/use-composer-marks";
 import {
 	clearWelcomeDraft,
 	hasStagedWelcomeLaunch,

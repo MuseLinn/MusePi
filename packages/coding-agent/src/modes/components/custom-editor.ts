@@ -16,9 +16,9 @@ import { isSettingsInitialized, settings } from "../../config/settings";
 import { fgOrPlain, theme } from "../../render/theme/theme";
 import {
 	attachmentSgr,
-	COMPOSER_TOKEN_REGEX,
 	chipLabel,
 	collapseImageMarkers,
+	COMPOSER_TOKEN_REGEX,
 	renderPlaceholders,
 } from "../composer-attachments";
 import { imageReferenceHyperlink } from "../image-references";

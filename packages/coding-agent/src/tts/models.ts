@@ -112,9 +112,7 @@ export interface SherpaMatchaTtsLocalModelSpec extends SherpaTtsLocalModelBase {
 }
 
 export type SherpaTtsLocalModelSpec =
-	| SherpaVitsTtsLocalModelSpec
-	| SherpaKokoroTtsLocalModelSpec
-	| SherpaMatchaTtsLocalModelSpec;
+	SherpaVitsTtsLocalModelSpec | SherpaKokoroTtsLocalModelSpec | SherpaMatchaTtsLocalModelSpec;
 
 export type TtsLocalModelSpec = KokoroTtsLocalModelSpec | SherpaTtsLocalModelSpec;
 

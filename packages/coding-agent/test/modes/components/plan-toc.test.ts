@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import {
 	joinPlanSections,
-	type PlanSection,
 	parsePlanSections,
+	type PlanSection,
 	sectionDeletionSpan,
 	stripInlineMarkdown,
 } from "@musepi/pi-coding-agent/modes/components/plan-toc";

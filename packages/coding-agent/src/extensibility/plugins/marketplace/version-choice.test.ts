@@ -20,7 +20,6 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import { removeSyncWithRetries } from "@musepi/pi-utils";
-
 import { MarketplaceManager } from "./manager";
 import { buildPluginId } from "./types";
 import { clearRemotePluginVersionsCache, listRemotePluginVersions, peekRemotePluginVersions } from "./version";

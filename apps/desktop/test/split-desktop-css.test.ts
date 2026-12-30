@@ -10,7 +10,7 @@ describe("splitDesktopCss", () => {
 	it("keeps global rules, @keyframes, @property, and core selectors in coreCss", () => {
 		const css = [
 			":root{--a:1}",
-			"@property --x{syntax:\"<angle>\";initial-value:0deg;inherits:false}",
+			'@property --x{syntax:"<angle>";initial-value:0deg;inherits:false}',
 			"@keyframes spin{to{transform:rotate(360deg)}}",
 			".gui-chat-head{display:flex}",
 			".gui-pane-side{width:240px}",

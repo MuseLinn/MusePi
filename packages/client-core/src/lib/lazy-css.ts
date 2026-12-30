@@ -79,7 +79,12 @@ export function slotNeedsDeferredCss(slot: string, id?: string): boolean {
 	if (slot === "app.sidebar.panel" || slot === "sidebar.panel") {
 		return id !== "home";
 	}
-	if (slot.startsWith("settings.") || slot.startsWith("panel.tab.") || slot.startsWith("board.") || slot.startsWith("taskcenter.")) {
+	if (
+		slot.startsWith("settings.") ||
+		slot.startsWith("panel.tab.") ||
+		slot.startsWith("board.") ||
+		slot.startsWith("taskcenter.")
+	) {
 		return true;
 	}
 	if (slot === "main" || slot === "app.main") {

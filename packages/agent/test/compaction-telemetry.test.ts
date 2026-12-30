@@ -9,8 +9,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import {
-	type CompactionPreparation,
 	compact,
+	type CompactionPreparation,
 	createFileOps,
 	DEFAULT_COMPACTION_SETTINGS,
 	generateBranchSummary,

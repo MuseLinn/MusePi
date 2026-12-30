@@ -9,7 +9,6 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { isEnoent, logger } from "@musepi/pi-utils";
 import * as git from "../../../utils/git";
-
 import type { MarketplaceCatalog, MarketplaceSourceType } from "./types";
 import { isValidNameSegment } from "./types";
 

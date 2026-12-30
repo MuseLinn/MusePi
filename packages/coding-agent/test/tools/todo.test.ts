@@ -13,9 +13,9 @@ import {
 	TODO_STRIKE_HOLD_FRAMES,
 	TODO_STRIKE_TOTAL_FRAMES,
 	type TodoItem,
+	todoMatchesAnyDescription,
 	type TodoPhase,
 	TodoTool,
-	todoMatchesAnyDescription,
 	todoToolRenderer,
 } from "@musepi/pi-coding-agent/tools";
 import type { Component } from "@musepi/pi-tui";

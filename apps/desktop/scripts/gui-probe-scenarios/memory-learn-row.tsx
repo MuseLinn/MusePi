@@ -14,9 +14,9 @@
  * ones.
  */
 import type { CSSProperties } from "react";
+import { ToolView } from "../../../../packages/client-core/src/tool-render/ToolView";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
-import { ToolView } from "../../../../packages/client-core/src/tool-render/ToolView";
 
 /** One settled `learn` call. */
 function learnCall(kind: "saved" | "unchanged" | "failed"): React.ReactNode {

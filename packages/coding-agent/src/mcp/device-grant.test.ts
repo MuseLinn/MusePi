@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
-	DeviceGrantError,
 	deviceAuthorizationUrl,
+	DeviceGrantError,
 	pollDeviceAuthorization,
 	startDeviceAuthorization,
 } from "./device-grant";

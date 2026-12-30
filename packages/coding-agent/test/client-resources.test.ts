@@ -3,8 +3,8 @@ import {
 	listResources,
 	listResourceTemplates,
 	readResource,
-	serverSupportsResourceSubscriptions,
 	serverSupportsResources,
+	serverSupportsResourceSubscriptions,
 	subscribeToResources,
 	unsubscribeFromResources,
 } from "@musepi/pi-coding-agent/mcp/client";

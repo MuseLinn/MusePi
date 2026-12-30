@@ -8,7 +8,7 @@ import { SlotComponentHost } from "@musepi/client-core/src/lib/slot-host-engine"
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { DialogFrame, Disclosure, Icon } from "@musepi/client-ui-primitives";
 import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
-import type { ReactNode, PointerEvent as ReactPointerEvent } from "react";
+import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ImChannelsManager } from "./ImChannelsManager";
 import { type PortalPointerState, type SignalPortalMode, SignalPortalOrb } from "./SignalPortalOrb";

@@ -11,8 +11,7 @@ import { act, type CSSProperties } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
 
-const BUSY =
-	"repeating-linear-gradient(45deg, #b3543f 0 24px, #3f6db3 24px 48px, #e0a94a 48px 72px)";
+const BUSY = "repeating-linear-gradient(45deg, #b3543f 0 24px, #3f6db3 24px 48px, #e0a94a 48px 72px)";
 
 type NoticeCb = (result: { latest?: string; current?: string; otaCapable?: boolean }) => void;
 
@@ -58,10 +57,7 @@ export default {
 			ensureLiquidGlass();
 			const stub = installElectronStub();
 			await mount(
-				<div
-					data-w479-update-stage=""
-					style={{ position: "fixed", inset: 0, background: BUSY } as CSSProperties}
-				>
+				<div data-w479-update-stage="" style={{ position: "fixed", inset: 0, background: BUSY } as CSSProperties}>
 					<UpdateToast />
 				</div>,
 				root,
@@ -85,8 +81,7 @@ export default {
 			return {
 				cardCount: body.querySelectorAll(".gui-update-toast").length,
 				wrapperBg: wcs?.backgroundColor ?? "",
-				wrapperBgTransparent:
-					wcs?.backgroundColor === "rgba(0, 0, 0, 0)" || wcs?.backgroundColor === "transparent",
+				wrapperBgTransparent: wcs?.backgroundColor === "rgba(0, 0, 0, 0)" || wcs?.backgroundColor === "transparent",
 				wrapperShadow: wcs?.boxShadow ?? "",
 				wrapperRadius: wcs?.borderTopLeftRadius ?? "",
 				paneHasGlassClass: pane?.classList.contains("gui-liquid-glass") ?? false,

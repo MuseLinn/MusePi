@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { DesktopToolError, desktopErrorFrom, parseDesktopError } from "../../src/tools/computer/errors";
+import { desktopErrorFrom, DesktopToolError, parseDesktopError } from "../../src/tools/computer/errors";
 import { ToolError } from "../../src/tools/tool-errors";
 
 describe("desktop error boundary", () => {

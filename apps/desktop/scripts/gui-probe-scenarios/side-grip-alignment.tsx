@@ -1,3 +1,4 @@
+import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
 /**
  * Where the side grip sits versus the seam it is supposed to run along.
  *
@@ -6,7 +7,6 @@
  * centre, which is the only triple that answers "is the handle on the divider".
  */
 import type { CSSProperties, ReactNode } from "react";
-import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
 
@@ -30,10 +30,7 @@ const shell = (railExpanded = false, sideWidth = 256, wideRail = false): ReactNo
 		<nav className={`gui-rail${wideRail ? " gui-rail--wide" : ""}`} aria-label="rail" style={{ paddingInline: 6 }}>
 			<div className="gui-rail-top" aria-hidden="true" />
 		</nav>
-		<div
-			className="gui-side-keeper"
-			data-panel="home"
-		>
+		<div className="gui-side-keeper" data-panel="home">
 			<div className="gui-resize-x gui-resize-x--side" role="separator" aria-orientation="vertical">
 				<SplitterGrip />
 			</div>

@@ -18,7 +18,6 @@ import { Service } from "@deepseek-ai/cordis";
 import { resolveExtensionWatchRoots } from "@musepi/pi-coding-agent/extensibility/plugins/hmr/roots";
 import { createHmrService, type HmrService } from "@musepi/pi-coding-agent/extensibility/plugins/hmr/service";
 import { getPluginsDir } from "@musepi/pi-utils";
-
 import { Config, type Config as ConfigShape } from "./config";
 
 /** Accept the schema's arrays and the legacy comma-separated form for direct calls. */

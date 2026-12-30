@@ -34,7 +34,6 @@
  */
 
 import type { AuthStorage, FetchImpl } from "@musepi/pi-ai";
-
 import { settings } from "../../../config/settings";
 import type { SearchResponse, SearchSource } from "../../../web/search/types";
 import { SearchProviderError } from "../../../web/search/types";

@@ -9,17 +9,17 @@ import { ExternalLink, PanelRightOpen } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useEffect, useState } from "react";
 import {
-	markdownCacheGet as cacheGet,
-	markdownCacheSet as cacheSet,
-	PluginMarkdownInspectorRow,
-	parentDirOf,
-} from "./PluginCapabilityInspectors";
-import {
 	type PluginContextUsage,
-	type RichCapabilityGroup,
 	resolvePanelOpenTarget,
+	type RichCapabilityGroup,
 	stripMarkdownFrontmatter,
 } from "./plugin-detail-tabs";
+import {
+	markdownCacheGet as cacheGet,
+	markdownCacheSet as cacheSet,
+	parentDirOf,
+	PluginMarkdownInspectorRow,
+} from "./PluginCapabilityInspectors";
 
 function formatNumber(n: number): string {
 	return n.toLocaleString("en-US");

@@ -26,8 +26,8 @@ import {
 	setPanelSplit,
 	setPanelSplitRatio,
 	setPanelTabDirty,
-	type UpsertPanelTabOptions,
 	upsertPanelTab,
+	type UpsertPanelTabOptions,
 } from "@musepi/client-core/src/lib/panel-tabs";
 import { useCallback, useEffect, useState } from "react";
 

@@ -185,9 +185,8 @@ describe("extension rpc + skills + toolviews", () => {
 		// own timeout fired before its first row rendered. The load-once cache
 		// is what makes repeated dispatch cheap — and the factory counter is
 		// the observable proof.
-		const { invokeExtensionRpc, invalidateExtensionLoadCache } = await import(
-			"../src/daemon/extension-artifact-compiler.js"
-		);
+		const { invokeExtensionRpc, invalidateExtensionLoadCache } =
+			await import("../src/daemon/extension-artifact-compiler.js");
 		const dir = await mkdtemp(path.join(tmpdir(), "ext-rpc-cache-"));
 		const modPath = `${dir}/counter.ts`;
 		// The counter lives on globalThis so it survives a module re-import:

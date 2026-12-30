@@ -203,10 +203,8 @@ export default {
 				dmOpened: receivedOpened.length > 0 ? receivedOpened[0]!.join(">") : "",
 				// Avatar centre vs name centre — the #W220 alignment fix.
 				avatarCenterDelta: Math.round(centerDelta),
-				bodyCenterDelta:
-					markerCx !== null && bodyCx !== null ? Math.round(Math.abs(markerCx - bodyCx)) : -999,
-				rootCenterDelta:
-					markerCx !== null && rootCx !== null ? Math.round(Math.abs(markerCx - rootCx)) : -999,
+				bodyCenterDelta: markerCx !== null && bodyCx !== null ? Math.round(Math.abs(markerCx - bodyCx)) : -999,
+				rootCenterDelta: markerCx !== null && rootCx !== null ? Math.round(Math.abs(markerCx - rootCx)) : -999,
 			};
 		},
 		expect: {

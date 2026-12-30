@@ -1,3 +1,4 @@
+import { withViewTransition } from "@musepi/client-core/src/lib/view-transition";
 /**
  * View-transition name scoping: a name exists only under its own gesture's
  * class, never under the generic transition window.
@@ -13,7 +14,6 @@
  * the helper, so the read lands inside the window.
  */
 import type { CSSProperties } from "react";
-import { withViewTransition } from "@musepi/client-core/src/lib/view-transition";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
 
@@ -59,7 +59,11 @@ function computedName(selector: string): string {
 
 let measured: Record<string, string> = {};
 
-async function drive(root: HTMLElement, extraClass?: string, variant: "both" | "island-only" | "head-only" = "both"): Promise<void> {
+async function drive(
+	root: HTMLElement,
+	extraClass?: string,
+	variant: "both" | "island-only" | "head-only" = "both",
+): Promise<void> {
 	measured = {};
 	await mount(scene(variant), root);
 	withViewTransition(() => {}, { surfaceOnly: true, ...(extraClass ? { extraClass } : {}) });
@@ -72,7 +76,11 @@ async function drive(root: HTMLElement, extraClass?: string, variant: "both" | "
 	await sleep(450);
 }
 
-const entry = (extraClass: string | undefined, expect: Record<string, string>, variant: "both" | "island-only" | "head-only" = "both") => ({
+const entry = (
+	extraClass: string | undefined,
+	expect: Record<string, string>,
+	variant: "both" | "island-only" | "head-only" = "both",
+) => ({
 	capture: "viewport",
 	async render(root: HTMLElement) {
 		await drive(root, extraClass, variant);

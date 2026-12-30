@@ -2,6 +2,7 @@ import { type } from "@musepi/musepi-type";
 import { Effort } from "@musepi/pi-catalog/effort";
 import { logger } from "@musepi/pi-utils";
 import { captureRequestHeaders, resolvePromptCacheKey } from "../auth-gateway/http";
+import type { AuthGatewayParsedRequest as ParsedRequest, AuthGatewayStreamControl } from "../auth-gateway/types";
 import * as AIError from "../error";
 import type {
 	AnthropicServerToolContent,
@@ -20,22 +21,19 @@ import type {
 import {
 	type AnthropicAssistantContentBlock,
 	type AnthropicMessage,
+	anthropicMessagesRequestSchema,
 	type AnthropicSystem,
 	type AnthropicTool,
 	type AnthropicToolChoice,
 	type AnthropicToolResultContent,
 	type AnthropicUserContentBlock,
-	anthropicMessagesRequestSchema,
 } from "./anthropic-messages-server-schema";
-import { isAnthropicServerToolHistoryBlock } from "./anthropic-wire";
-
 /**
  * Anthropic Messages API (https://docs.anthropic.com/en/api/messages) ↔ pi-ai
  * gateway translation. Inbound: foreign HTTP body → omp Context. Outbound:
  * omp AssistantMessage[Stream] → Anthropic-shaped JSON / SSE.
  */
-
-import type { AuthGatewayStreamControl, AuthGatewayParsedRequest as ParsedRequest } from "../auth-gateway/types";
+import { isAnthropicServerToolHistoryBlock } from "./anthropic-wire";
 
 export type { ParsedRequest };
 

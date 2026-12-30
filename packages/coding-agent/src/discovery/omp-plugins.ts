@@ -22,7 +22,7 @@ import { registerProvider } from "../capability";
 import { readDirEntries, readFile } from "../capability/fs";
 import { type GuiMotion, guiMotionCapability } from "../capability/gui-motion";
 import { type Hook, hookCapability } from "../capability/hook";
-import { type MCPServer, mcpCapability } from "../capability/mcp";
+import { mcpCapability, type MCPServer } from "../capability/mcp";
 import { type Prompt, promptCapability } from "../capability/prompt";
 import { type Rule, ruleCapability } from "../capability/rule";
 import { type Skill, skillCapability } from "../capability/skill";

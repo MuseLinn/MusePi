@@ -4,7 +4,7 @@ import * as fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { clearUnifiedKeysForTests, unlockMasterKeyInMemory, wrapMasterKey } from "@musepi/pi-utils/unified-master-key";
-import { SqliteAuthCredentialStore, serializeCredential } from "../src/auth/sqlite-credential-store";
+import { serializeCredential, SqliteAuthCredentialStore } from "../src/auth/sqlite-credential-store";
 import type { OAuthCredentials } from "../src/registry/oauth/types";
 
 const MCP = "mcp_oauth:profile:default:https://mcp.example/mcp";

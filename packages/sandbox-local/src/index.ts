@@ -29,10 +29,10 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Context } from "@deepseek-ai/cordis";
 import {
-	probe as defaultProbeLandlock,
 	LAUNCHER_BIN,
 	LAUNCHER_FAILURE_EXIT,
 	launcherPath as landlockLauncherPath,
+	probe as defaultProbeLandlock,
 } from "@deepseek-ai/node-addon-system/landlock-run";
 import z from "@deepseek-ai/schemastery";
 import type {

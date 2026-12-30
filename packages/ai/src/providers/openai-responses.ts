@@ -68,12 +68,12 @@ import {
 	resolveOpenAIReasoningEffortFallback,
 } from "./openai-reasoning-fallback";
 import type {
-	Tool as OpenAITool,
 	ReasoningEffort,
 	ResponseCreateParamsStreaming,
 	ResponseInput,
 	ResponseInputContent,
 	ResponseStreamEvent,
+	Tool as OpenAITool,
 } from "./openai-responses-wire";
 import {
 	applyCommonResponsesSamplingParams,
@@ -203,9 +203,7 @@ function isRetryableOpenAIResponsesStreamFailure(error: unknown): boolean {
 }
 
 interface OpenAIResponsesProviderSessionState
-	extends ProviderSessionState,
-		OpenAIStrictToolsState,
-		OpenAIReasoningEffortFallbackState {
+	extends ProviderSessionState, OpenAIStrictToolsState, OpenAIReasoningEffortFallbackState {
 	nativeHistoryReplayWarmed: boolean;
 	/** Stateful `previous_response_id` chain baselines, keyed by baseUrl/model/session. */
 	chains: Map<string, OpenAIResponsesChainState>;
@@ -280,8 +278,7 @@ export function peekOpenAIResponsesProviderSessionState(
 	providerSessionState: Map<string, ProviderSessionState>,
 ): OpenAIResponsesProviderSessionState | undefined {
 	return providerSessionState.get(`${OPENAI_RESPONSES_PROVIDER_SESSION_STATE_PREFIX}${model.provider}`) as
-		| OpenAIResponsesProviderSessionState
-		| undefined;
+		OpenAIResponsesProviderSessionState | undefined;
 }
 
 function isOpenAIResponsesStatefulEnabled(

@@ -1,3 +1,4 @@
+import { BotDirectMessageButton } from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
 /**
  * The private-chat entry that lives in a bot's own conversation.
  *
@@ -8,7 +9,6 @@
 import type { CSSProperties } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
-import { BotDirectMessageButton } from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
 
 const peers = [
 	{ id: "leo", name: "Leo·研发" },
@@ -18,16 +18,22 @@ const peers = [
 
 const host = (
 	<div
-		style={{
-			width: 520,
-			height: 260,
-			position: "relative",
-			background: "var(--color-background)",
-			padding: "12px 16px",
-		} as CSSProperties}
+		style={
+			{
+				width: 520,
+				height: 260,
+				position: "relative",
+				background: "var(--color-background)",
+				padding: "12px 16px",
+			} as CSSProperties
+		}
 	>
 		<div style={{ display: "flex", justifyContent: "flex-end" }}>
-			<BotDirectMessageButton rpc={{ request: async () => ({ ok: true }) } as never} fromBotId="hagen" others={peers} />
+			<BotDirectMessageButton
+				rpc={{ request: async () => ({ ok: true }) } as never}
+				fromBotId="hagen"
+				others={peers}
+			/>
 		</div>
 	</div>
 );

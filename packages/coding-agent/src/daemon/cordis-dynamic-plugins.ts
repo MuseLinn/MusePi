@@ -51,10 +51,10 @@ import type { Context, Fiber, Plugin } from "@deepseek-ai/cordis";
 import type { KeyId } from "@musepi/pi-tui";
 import { logger } from "@musepi/pi-utils";
 import {
+	parsePluginComponents,
 	type PluginCompatibility,
 	type PluginComponentDecl,
 	type PluginRuntimeInventory,
-	parsePluginComponents,
 } from "@musepi/pi-wire";
 import { getExtensionNameFromPath } from "../discovery/helpers";
 import { hasCordisListeners } from "../extensibility/extensions/bus-listeners";
@@ -1042,9 +1042,8 @@ export class CordisDynamicPluginRuntime {
 			// was registered past the throw, so there are no cleanups to run —
 			// but the state is meaningless now and must not outlive the attempt.
 			if (record.extension) {
-				const { disposeFailedPluginPrimitives } = await import(
-					"../extensibility/plugins/runtime/cordis-primitives"
-				);
+				const { disposeFailedPluginPrimitives } =
+					await import("../extensibility/plugins/runtime/cordis-primitives");
 				disposeFailedPluginPrimitives(record.extension);
 			}
 			record.status = "failed";

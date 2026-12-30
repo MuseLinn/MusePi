@@ -1,3 +1,4 @@
+import { avatarPresetId } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 /**
  * W559 — CUA identity capsule avatars + pure-arrow virtual pointer.
  *
@@ -9,12 +10,11 @@
  */
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { CuaIndicatorAvatarCapture, type CuaAvatarCapture, type CuaHolderEntry } from "../../src/cua-indicator-avatars";
-import { cuaAvatarSignature } from "../../src/lib/cua-avatar";
-import { avatarPresetId } from "@musepi/client-ui-composer/src/composer/avatar-presets";
-import glowHtmlBundle from "../../electron/glow.html" with { type: "text" };
 // @ts-expect-error -- main-process CJS carries no type declarations
 import indicatorCjs from "../../electron/computer-indicator.cjs";
+import glowHtmlBundle from "../../electron/glow.html" with { type: "text" };
+import { type CuaAvatarCapture, type CuaHolderEntry, CuaIndicatorAvatarCapture } from "../../src/cua-indicator-avatars";
+import { cuaAvatarSignature } from "../../src/lib/cua-avatar";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { sleep } from "../gui-probe-helpers";
 
@@ -199,10 +199,7 @@ async function renderAvatarScene(
 ): Promise<void> {
 	localStorage.setItem("musepi-gui-avatar", "orbs");
 	const stageWidth = Math.min(1080, Math.max(320, window.innerWidth - 60));
-	await mount(
-		<AvatarStage holders={holders} photoSources={opts.photoSources} stageWidth={stageWidth} />,
-		root,
-	);
+	await mount(<AvatarStage holders={holders} photoSources={opts.photoSources} stageWidth={stageWidth} />, root);
 	const expected = opts.expectedCaptures ?? holders.filter(h => h.botKnown !== false).length;
 	const deadline = Date.now() + 12_000;
 	while (Date.now() < deadline) {
@@ -219,15 +216,7 @@ const WAITING_ORB: CuaHolderEntry = {
 	activity: { working: true, phase: "awaiting-approval", tool: null, updatedAt: NOW + 1 },
 };
 
-function StateUpdateStage({
-	from,
-	to,
-	stageWidth,
-}: {
-	from: CuaHolderEntry;
-	to: CuaHolderEntry;
-	stageWidth: number;
-}) {
+function StateUpdateStage({ from, to, stageWidth }: { from: CuaHolderEntry; to: CuaHolderEntry; stageWidth: number }) {
 	const [holder, setHolder] = useState(from);
 	useEffect(() => {
 		const timer = window.setTimeout(() => setHolder(to), 1100);
@@ -296,22 +285,24 @@ function measureIndicator(body: ParentNode) {
 		imgObjectFit: imgStyle?.objectFit ?? "",
 		textTop: round(textTop),
 		avatarClearance: Number.isFinite(textTop) && Number.isFinite(avatarBottom) ? round(textTop - avatarBottom) : -999,
-		avatarPillOverlap: Number.isFinite(barRect?.top) && Number.isFinite(avatarBottom) ? round(avatarBottom - (barRect?.top ?? 0)) : -999,
+		avatarPillOverlap:
+			Number.isFinite(barRect?.top) && Number.isFinite(avatarBottom)
+				? round(avatarBottom - (barRect?.top ?? 0))
+				: -999,
 		barTop: round(barRect?.top ?? 0),
 		barBottom: round(barRect?.bottom ?? 0),
 		barMarginTop: barStyle?.marginTop ?? "",
 		bodyHeight: round(doc?.body?.getBoundingClientRect().height ?? 0),
 		scrollHeight: doc?.documentElement?.scrollHeight ?? 0,
-		monogram: doc?.querySelector<HTMLElement>(".hang:not(.hang--image), .ava:not(.ava--image)")?.textContent?.trim() ?? "",
+		monogram:
+			doc?.querySelector<HTMLElement>(".hang:not(.hang--image), .ava:not(.ava--image)")?.textContent?.trim() ?? "",
 		status: doc?.querySelector(".status")?.textContent?.trim() ?? "",
 		taskTitle: doc?.querySelector(".text-main")?.getAttribute("title") ?? "",
 		hasStop: doc?.querySelectorAll(".stop").length ?? 0,
 		hasLetGo: doc?.querySelectorAll(".go").length ?? 0,
 		barText: bar?.textContent?.replace(/\s+/g, " ").trim() ?? "",
 		captureNodes: body.querySelectorAll("[data-cua-avatar-capture]").length,
-		captureRevision: Number(
-			body.querySelector(".w559-stage")?.getAttribute("data-w559-capture-rev") ?? "0",
-		),
+		captureRevision: Number(body.querySelector(".w559-stage")?.getAttribute("data-w559-capture-rev") ?? "0"),
 	};
 }
 
@@ -322,7 +313,13 @@ function glowFrame(root: HTMLElement, accent: string): Promise<HTMLIFrameElement
 	return mount(
 		<div
 			className="w559-stage w559-glow-stage"
-			style={{ width: stageWidth, height: stageHeight, overflow: "hidden", background: "#161a22", position: "relative" }}
+			style={{
+				width: stageWidth,
+				height: stageHeight,
+				overflow: "hidden",
+				background: "#161a22",
+				position: "relative",
+			}}
 		>
 			<iframe
 				title="glow"
@@ -346,7 +343,10 @@ function glowFrame(root: HTMLElement, accent: string): Promise<HTMLIFrameElement
 	).then(() => root.querySelector<HTMLIFrameElement>("iframe[data-w559-glow]"));
 }
 
-async function bootGlow(root: HTMLElement, accent: string): Promise<{
+async function bootGlow(
+	root: HTMLElement,
+	accent: string,
+): Promise<{
 	win: Window;
 	bridge: { theme: (p: unknown) => void; target: (e: unknown) => void };
 }> {
@@ -395,9 +395,7 @@ function measureGlow(body: ParentNode) {
 		stage: body.querySelector(".w559-stage") !== null,
 		cursorLive: cursor?.classList.contains("is-live") ?? false,
 		clipPath: clip,
-		pureArrow: /polygon\(0(?:px|%) 0(?:px|%), 0(?:px|%) 100%, 26% 76%, 44% 68%, 100% 62%\)/i.test(
-			clip,
-		),
+		pureArrow: /polygon\(0(?:px|%) 0(?:px|%), 0(?:px|%) 100%, 26% 76%, 44% 68%, 100% 62%\)/i.test(clip),
 		pressScale: /matrix\(0\.89/.test(transform),
 		arrowBackground: before?.backgroundColor ?? "",
 		afterOpacity: after?.opacity ?? "",

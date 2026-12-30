@@ -12,9 +12,9 @@
  *  - the metadata rail and the footbar (count + updated time) exist.
  */
 import { ensureLiquidGlass } from "@musepi/client-core/src/lib/liquid-glass";
+import { PrCenter } from "../../src/plugins/pr-board/pr-center";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { countAll, measure, mount } from "../gui-probe-helpers";
-import { PrCenter } from "../../src/plugins/pr-board/pr-center";
 
 const pr = (number: number, title: string, over: Record<string, unknown> = {}) => ({
 	number,
@@ -302,11 +302,7 @@ const scenarios = {
 						aggregateRepos={["MuseLinn/MusePi", "other/repo", "ghost/repo"]}
 						picker={{
 							selection: "__all__",
-							repos: [
-								{ slug: "MuseLinn/MusePi", dir: "/repo" },
-								{ slug: "other/repo" },
-								{ slug: "ghost/repo" },
-							],
+							repos: [{ slug: "MuseLinn/MusePi", dir: "/repo" }, { slug: "other/repo" }, { slug: "ghost/repo" }],
 							locals: ["/local/notes"],
 							onSwitch: () => undefined,
 						}}
@@ -330,7 +326,9 @@ const scenarios = {
 				rows: countAll(body, ".gui-pr-list-row"),
 				repoTags: countAll(body, ".gui-pr-row-repo"),
 				failureNotes: countAll(body, ".gui-pr-aggregate-note"),
-				notesMentionGhost: body.querySelector(".gui-pr-aggregate-notes")?.textContent.includes("ghost/repo") ? 1 : 0,
+				notesMentionGhost: body.querySelector(".gui-pr-aggregate-notes")?.textContent.includes("ghost/repo")
+					? 1
+					: 0,
 				pickerShowsAll:
 					summary?.textContent.includes("全部仓库") || summary?.textContent.includes("All repositories") ? 1 : 0,
 				pickerGroupCount: countAll(body, ".gui-pr-repo-picker-group"),

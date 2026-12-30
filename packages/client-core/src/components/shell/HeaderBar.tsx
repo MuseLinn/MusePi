@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type TranslationKey, t } from "../../i18n/index.js";
+import { t, type TranslationKey } from "../../i18n/index.js";
 import { pushActionToast } from "../../lib/action-toast";
 import { useBackLayer } from "../../lib/back-stack";
 import { isPhotoAvatar, useBotPhotos } from "../../lib/bot-photo";
@@ -48,6 +48,7 @@ import { HostManager } from "./HostManager";
 import { LanguageToggle } from "./LanguageToggle";
 import { MobileAgentIsland } from "./MobileAgentIsland";
 import { phaseLabel } from "./phase-label";
+import { laneOf } from "./session-lane";
 import {
 	type LaneIdentity,
 	orphanIdentities,
@@ -55,7 +56,6 @@ import {
 	SessionsSheet,
 	setSessionPinned,
 } from "./SessionsSheet";
-import { laneOf } from "./session-lane";
 import { ThemeToggle } from "./ThemeToggle";
 import { thinkingLevelLabel } from "./thinking-level";
 
@@ -73,16 +73,7 @@ export function deleteLaneIdentity(
 
 /** Peer side panels reachable from the header nav. */
 export type PeerPanel =
-	| "board"
-	| "scheduled"
-	| "files"
-	| "changes"
-	| "utilities"
-	| "agents"
-	| "marketplace"
-	| "dock"
-	| "voice"
-	| "settings";
+	"board" | "scheduled" | "files" | "changes" | "utilities" | "agents" | "marketplace" | "dock" | "voice" | "settings";
 
 export interface HeaderBarProps {
 	client: SessionClient;

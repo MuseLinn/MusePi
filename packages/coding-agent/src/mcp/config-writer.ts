@@ -9,7 +9,6 @@ import * as path from "node:path";
 import { isEnoent } from "@musepi/pi-utils";
 import { withFileLock } from "@musepi/pi-utils/file-lock";
 import { invalidate as invalidateFsCache } from "../capability/fs";
-
 import { validateServerConfig } from "./config";
 import { MCP_CONFIG_SCHEMA_URL, type MCPConfigFile, type MCPServerConfig } from "./types";
 

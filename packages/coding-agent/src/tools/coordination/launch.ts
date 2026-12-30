@@ -9,6 +9,7 @@ import type { AgentToolResult } from "@musepi/pi-agent-core";
 import type { Component } from "@musepi/pi-tui";
 import { Text } from "@musepi/pi-tui";
 import { sanitizeText } from "@musepi/pi-utils";
+import type { ToolSession } from "..";
 import type { RenderResultOptions } from "../../extensibility/custom-tools/types";
 import { type DaemonBrokerClient, DaemonBrokerRejectedError, daemonClientForProject } from "../../launch/client";
 import type { DaemonOperation, DaemonRpcResult, DaemonSnapshot, DaemonSpec, DaemonState } from "../../launch/protocol";
@@ -21,8 +22,8 @@ import {
 	formatDuration,
 	formatExpandHint,
 	formatMoreItems,
-	PREVIEW_LIMITS,
 	pluralize,
+	PREVIEW_LIMITS,
 	previewLine,
 	replaceTabs,
 	shortenPath,
@@ -31,7 +32,6 @@ import {
 } from "../../render/render-utils";
 import type { Theme, ThemeColor } from "../../render/theme/theme";
 import { framedBlock, outputBlockContentWidth, renderStatusLine } from "../../tui";
-import type { ToolSession } from "..";
 import { styleTerminalRow } from "../terminal-output";
 import { ToolError } from "../tool-errors";
 

@@ -34,9 +34,27 @@ const listResult = {
 		action: "list",
 		counts: { all: 4, app: 2, artifact: 1, board: 1 },
 		items: [
-			{ id: "app:la_0123456789abcdef", kind: "app", category: "app", title: "晨间简报", owner: { kind: "bot", name: "小研" } },
-			{ id: "app:la_fedcba9876543210", kind: "app", category: "app", title: "发布清单", owner: { kind: "bot", name: "排障" } },
-			{ id: "artifact:/proj::artifacts/status", kind: "artifact", category: "artifact", title: "项目周报", owner: { kind: "workspace", name: "proj" } },
+			{
+				id: "app:la_0123456789abcdef",
+				kind: "app",
+				category: "app",
+				title: "晨间简报",
+				owner: { kind: "bot", name: "小研" },
+			},
+			{
+				id: "app:la_fedcba9876543210",
+				kind: "app",
+				category: "app",
+				title: "发布清单",
+				owner: { kind: "bot", name: "排障" },
+			},
+			{
+				id: "artifact:/proj::artifacts/status",
+				kind: "artifact",
+				category: "artifact",
+				title: "项目周报",
+				owner: { kind: "workspace", name: "proj" },
+			},
 			{ id: "board:main", kind: "board", category: "board", title: "指挥官看板", owner: { kind: "global" } },
 		],
 	},
@@ -89,7 +107,9 @@ export default {
 				foldHead: body.querySelector(".tv-head, .tv-chev") !== null,
 				preview: body.querySelector("[data-library-preview]")?.getAttribute("data-library-preview") ?? null,
 				cover: body.querySelector(".tv-library-cover") !== null,
-				openButton: btn ? { text: btn.textContent?.replace(/\s+/g, " ").trim(), rect: btn.getBoundingClientRect().toJSON() } : null,
+				openButton: btn
+					? { text: btn.textContent?.replace(/\s+/g, " ").trim(), rect: btn.getBoundingClientRect().toJSON() }
+					: null,
 			};
 		},
 	},

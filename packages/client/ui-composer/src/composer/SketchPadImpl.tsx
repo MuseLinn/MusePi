@@ -4,26 +4,26 @@ import {
 	acceptsShapeDrag,
 	caretWrapWidth,
 	exportCropRect,
-	MIN_DRAG,
 	measureTextWidth,
+	MIN_DRAG,
 	outlinePoints,
-	type ShapeTool,
 	scalePoints,
+	type ShapeTool,
 	shiftPoints,
 	strokeBox,
 	strokeExtent,
 	TEXT_DEFAULT_W,
 	TEXT_FONT_STACK,
-	type Tool,
 	textAutoBox,
 	textFontSize,
+	type Tool,
 } from "@musepi/client-core/src/lib/sketch-geometry";
 import {
 	nextStrokeId,
-	type SketchScene,
-	type SketchStroke,
 	sceneStrokesFor,
 	serializeScene,
+	type SketchScene,
+	type SketchStroke,
 } from "@musepi/client-core/src/lib/sketch-scene";
 import type Konva from "konva";
 import {

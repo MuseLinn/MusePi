@@ -31,7 +31,7 @@
  */
 
 import type { RpcClient } from "@musepi/client-core";
-import { fractionPercent, ProgressMeter, SlidingNumber, type TranslationKey, t, useLocale } from "@musepi/client-core";
+import { fractionPercent, ProgressMeter, SlidingNumber, t, type TranslationKey, useLocale } from "@musepi/client-core";
 import { formatLocalAgentModelLabel } from "@musepi/client-core/src/lib/acp-model-variants";
 import { copyToClipboard, openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import { fmtCost, fmtDuration } from "@musepi/client-core/src/lib/format";

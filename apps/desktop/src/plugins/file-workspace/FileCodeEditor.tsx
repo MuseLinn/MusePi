@@ -3,8 +3,8 @@ import type { EditorLocation } from "@musepi/client-core/src/lib/editor-navigati
 import {
 	adoptMonacoPeekModel,
 	disposeMonacoPeekModels,
-	type MonacoPeekBuffer,
 	markMonacoPeekFileSaved,
+	type MonacoPeekBuffer,
 	prepareMonacoDefinitionPeek,
 	prepareMonacoReferencesPeek,
 	registerMonacoLanguageFeatures,

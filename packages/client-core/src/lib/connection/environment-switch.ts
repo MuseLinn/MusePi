@@ -15,8 +15,8 @@ import {
 } from "./environment-identity";
 import {
 	type ConnectionTarget,
-	DEFAULT_DAEMON_PORT,
 	daemonPortOf,
+	DEFAULT_DAEMON_PORT,
 	isLoopbackUrl,
 	LOCAL_TARGET_ID,
 	stripToken,

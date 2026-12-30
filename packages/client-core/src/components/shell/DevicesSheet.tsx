@@ -5,8 +5,8 @@ import { t } from "../../i18n/index.js";
 import type { ConnectionPhase } from "../../lib/client";
 import {
 	addressParts,
-	HOSTS_CHANGED_EVENT,
 	hostIdForLink,
+	HOSTS_CHANGED_EVENT,
 	loadHosts,
 	loadResolvedHosts,
 	type ResolvedHost,

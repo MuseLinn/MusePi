@@ -99,8 +99,7 @@ describe("plugin service delivery", () => {
 		expect(result.extensions).toHaveLength(2);
 
 		const seen = (globalThis as { __svcProbe?: { seen: unknown } }).__svcProbe?.seen as
-			| { accounts?: string[] }
-			| undefined;
+			{ accounts?: string[] } | undefined;
 		expect((seen as { accounts?: string[] } | undefined)?.accounts).toEqual(["a", "b"]);
 	}, 30_000);
 	test("a consumer mounted before its provider is refused, and says who would provide it", async () => {

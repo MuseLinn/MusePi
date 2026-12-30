@@ -25,7 +25,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { getAgentDir, isEnoent, logger } from "@musepi/pi-utils";
 import { loadCapability } from "../capability";
-import { type MCPServer, mcpCapability } from "../capability/mcp";
+import { mcpCapability, type MCPServer } from "../capability/mcp";
 // The providers that read the other agents live here; importing it registers
 // them, which is what makes their servers visible here.
 import "../discovery/builtin";

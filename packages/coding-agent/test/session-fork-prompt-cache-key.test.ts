@@ -8,7 +8,7 @@ import { ModelRegistry } from "@musepi/pi-coding-agent/config/model-registry";
 import type { ScopedModel } from "@musepi/pi-coding-agent/config/model-resolver";
 import { Settings } from "@musepi/pi-coding-agent/config/settings";
 import { buildSessionOptions } from "@musepi/pi-coding-agent/main";
-import { type CreateAgentSessionOptions, createAgentSession } from "@musepi/pi-coding-agent/sdk";
+import { createAgentSession, type CreateAgentSessionOptions } from "@musepi/pi-coding-agent/sdk";
 import type { AgentSession } from "@musepi/pi-coding-agent/session/agent-session";
 import { AuthStorage } from "@musepi/pi-coding-agent/session/auth-storage";
 import { CURRENT_SESSION_VERSION, type SessionHeader } from "@musepi/pi-coding-agent/session/session-entries";

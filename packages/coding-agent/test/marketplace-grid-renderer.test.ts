@@ -8,7 +8,6 @@
  */
 
 import { describe, expect, it } from "bun:test";
-
 import { formatPluginGrid } from "@musepi/pi-coding-agent/extensibility/plugins/marketplace/grid-renderer";
 import type { MarketplacePluginEntry } from "@musepi/pi-coding-agent/extensibility/plugins/marketplace/types";
 

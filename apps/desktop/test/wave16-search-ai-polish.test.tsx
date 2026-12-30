@@ -7,8 +7,8 @@ import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { RpcClient } from "../src/lib/rpc";
 import { CommandPalette } from "../src/plugins/settings-shell/CommandPalette";
-import { SettingsNav } from "../src/plugins/settings-shell/SettingsNav";
 import { executeSearchAgentIntent, SEARCH_AGENT_MODEL_KEY } from "../src/plugins/settings-shell/search-agent";
+import { SettingsNav } from "../src/plugins/settings-shell/SettingsNav";
 import { setFieldValue } from "./input-driver";
 
 const roots: Root[] = [];

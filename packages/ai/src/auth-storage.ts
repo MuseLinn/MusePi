@@ -9,14 +9,14 @@
  */
 import { createHash } from "node:crypto";
 import { $env, $envExact, extractRetryHint, getAgentDbPath, logger } from "@musepi/pi-utils";
+import type { ApiKeyResolver } from "./auth-retry";
 import {
 	isSqliteCorruptionError,
 	resolveCredentialIdentityKey,
-	SqliteAuthCredentialStore,
 	serializeCredential,
+	SqliteAuthCredentialStore,
 	USAGE_REPORT_TTL_MS,
 } from "./auth/sqlite-credential-store";
-import type { ApiKeyResolver } from "./auth-retry";
 import * as AIError from "./error";
 import { isUsageLimitOutcome } from "./error/rate-limit";
 import { getProviderDefinition, PASTE_CODE_LOGIN_PROVIDERS } from "./registry";
@@ -70,11 +70,7 @@ import { umansUsageProvider } from "./usage/umans";
 import { xaiOauthUsageProvider } from "./usage/xai-oauth";
 import { zaiRankingStrategy, zaiUsageProvider } from "./usage/zai";
 
-export {
-	isSqliteBusyError,
-	isSqliteCorruptionError,
-	SqliteAuthCredentialStore,
-} from "./auth/sqlite-credential-store";
+export { isSqliteBusyError, isSqliteCorruptionError, SqliteAuthCredentialStore } from "./auth/sqlite-credential-store";
 
 const USAGE_RANKING_METRIC_EPSILON = 1e-9;
 /**

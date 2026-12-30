@@ -17,16 +17,7 @@ export type SessionId = string;
 export type ToolCallId = string;
 /** ACP tool category. */
 export type ToolKind =
-	| "read"
-	| "edit"
-	| "delete"
-	| "move"
-	| "search"
-	| "execute"
-	| "think"
-	| "fetch"
-	| "switch_mode"
-	| "other";
+	"read" | "edit" | "delete" | "move" | "search" | "execute" | "think" | "fetch" | "switch_mode" | "other";
 /** ACP tool execution state. */
 export type ToolCallStatus = "pending" | "in_progress" | "completed" | "failed";
 /** ACP prompt stop reason. */
@@ -63,8 +54,7 @@ export interface ResourceLink extends Meta {
 }
 /** Text or blob resource embedded in a prompt. */
 export type EmbeddedResourceValue = (
-	| { uri: string; text: string; mimeType?: string }
-	| { uri: string; blob: string; mimeType?: string }
+	{ uri: string; text: string; mimeType?: string } | { uri: string; blob: string; mimeType?: string }
 ) &
 	Meta;
 /** Embedded resource content block. */

@@ -7,19 +7,68 @@ import { type GuiScenario, mount, sleep } from "../gui-probe-helpers";
 
 function rowActors(catYShift = 0): PetActorState[] {
 	return [
-		{ id: "cat", petId: "pixel:cat", x: 56, vx: 0, dir: 1, yOffset: catYShift, vy: 0, mode: "idle", stackedOn: null, poseTimerMs: 2000, idleMs: 0, leapProgress: 0 },
-		{ id: "crab", petId: "pixel:crab", x: 162, vx: 0, dir: 1, yOffset: 0, vy: 0, mode: "idle", stackedOn: null, poseTimerMs: 2000, idleMs: 0, leapProgress: 0 },
-		{ id: "whale", petId: "pixel:deepy", x: 244, vx: 0, dir: -1, yOffset: 0, vy: 0, mode: "idle", stackedOn: null, poseTimerMs: 2000, idleMs: 0, leapProgress: 0 },
+		{
+			id: "cat",
+			petId: "pixel:cat",
+			x: 56,
+			vx: 0,
+			dir: 1,
+			yOffset: catYShift,
+			vy: 0,
+			mode: "idle",
+			stackedOn: null,
+			poseTimerMs: 2000,
+			idleMs: 0,
+			leapProgress: 0,
+		},
+		{
+			id: "crab",
+			petId: "pixel:crab",
+			x: 162,
+			vx: 0,
+			dir: 1,
+			yOffset: 0,
+			vy: 0,
+			mode: "idle",
+			stackedOn: null,
+			poseTimerMs: 2000,
+			idleMs: 0,
+			leapProgress: 0,
+		},
+		{
+			id: "whale",
+			petId: "pixel:deepy",
+			x: 244,
+			vx: 0,
+			dir: -1,
+			yOffset: 0,
+			vy: 0,
+			mode: "idle",
+			stackedOn: null,
+			poseTimerMs: 2000,
+			idleMs: 0,
+			leapProgress: 0,
+		},
 	];
 }
 
-const ROWS: Array<{ key: string; label: string; season: PetStageSeasonId | null; sling?: { actorId: string; pullDx: number; pullDy: number } }> = [
+const ROWS: Array<{
+	key: string;
+	label: string;
+	season: PetStageSeasonId | null;
+	sling?: { actorId: string; pullDx: number; pullDy: number };
+}> = [
 	{ key: "spring", label: "春季 · 樱花花垫 + 樱花发夹 + 春日樱盆（44px）", season: "spring" },
 	{ key: "summer", label: "夏季 · 翡翠草甸 + 萤火草尖 + 遮阳草帽 + 仙人掌", season: "summer" },
 	{ key: "autumn", label: "秋季 · 落叶厚毯 + 红枫发饰 + 纸灯笼", season: "autumn" },
 	{ key: "winter", label: "冬季 · 厚实积雪 + 毛线帽 + 暖心篝火", season: "winter" },
 	{ key: "none", label: "未开启季节主题 · 无头饰 + 热气咖啡", season: null },
-	{ key: "bankshot", label: "斜上方拉弓 · 向下反弹抛物线", season: "spring", sling: { actorId: "cat", pullDx: -42, pullDy: -40 } },
+	{
+		key: "bankshot",
+		label: "斜上方拉弓 · 向下反弹抛物线",
+		season: "spring",
+		sling: { actorId: "cat", pullDx: -42, pullDy: -40 },
+	},
 ];
 
 function SeasonsAndBankshotHarness() {
@@ -84,7 +133,13 @@ function SeasonsAndBankshotHarness() {
 						{ label: "引用到输入框", icon: "file-text", onSelect: () => {} },
 						{ divider: true, label: "旁路追问选区", icon: "sparkling", hint: "/btw", onSelect: () => {} },
 						{ label: "基于选区规划", icon: "git-branch", hint: "/plan", onSelect: () => {} },
-						{ divider: true, label: "压缩上下文", icon: "collapse-vertical", hint: "/compact", onSelect: () => {} },
+						{
+							divider: true,
+							label: "压缩上下文",
+							icon: "collapse-vertical",
+							hint: "/compact",
+							onSelect: () => {},
+						},
 						{ label: "引导设定目标", icon: "star", hint: "/guided-goal", onSelect: () => {} },
 					]}
 				/>

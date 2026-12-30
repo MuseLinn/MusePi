@@ -15,10 +15,7 @@ import { type IslandWorkView, workViewFor } from "../../../lib/notification-work
  */
 
 export type NotificationWorkAction =
-	| { type: "cancel" }
-	| { type: "resume" }
-	| { type: "abandon" }
-	| { type: "nudge"; text: string };
+	{ type: "cancel" } | { type: "resume" } | { type: "abandon" } | { type: "nudge"; text: string };
 
 export type NotificationWorkDecision = { ok: true } | { ok: false; reason: string };
 

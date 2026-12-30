@@ -50,6 +50,7 @@ import {
 } from "@musepi/pi-utils";
 import { interceptUnhandledRejections } from "@musepi/pi-utils/postmortem";
 import type {
+	AgentEvent as WireAgentEvent,
 	ConnectorRequestAnswerParams,
 	MessageDisplayContext,
 	SecretAnswerParams,
@@ -66,7 +67,6 @@ import type {
 	SecretSetParams,
 	SecretUpdateParams,
 	SessionEntry,
-	AgentEvent as WireAgentEvent,
 	WireMessage,
 } from "@musepi/pi-wire";
 import { messageKey } from "@musepi/sdk";
@@ -79,13 +79,13 @@ import { reset as resetCapabilities } from "../capability";
 import {
 	ChannelAccess,
 	ChannelCommandHandler,
+	channelFailureText,
 	type ChannelKind,
 	type ChannelMessageOrigin,
 	ChannelRegistry,
 	type ChannelReplyTarget,
 	ChannelStreamBridge,
 	ChannelTurnRouter,
-	channelFailureText,
 	DingtalkChannel,
 	DiscordChannel,
 	FeishuChannel,
@@ -104,7 +104,7 @@ import { loadChannelBindings, saveChannelBindings } from "../channels/bindings";
 import { BUILTIN_PLUGINS, loadChannelPlugins } from "../channels/plugins";
 import { deleteCpolarAuthtoken, storeCpolarAuthtoken } from "../collab/cpolar";
 import { CollabDeviceDirectory } from "../collab/device-directory";
-import { type ExposureStatus, exposureRegistry, LAN_EXPOSURE, lanExposureStatus } from "../collab/exposure";
+import { exposureRegistry, type ExposureStatus, LAN_EXPOSURE, lanExposureStatus } from "../collab/exposure";
 import { CollabHost } from "../collab/host";
 import { type LanBeaconHandle, startLanBeacon } from "../collab/lan-beacon";
 import {
@@ -153,9 +153,7 @@ import { presetsDir } from "../presets/locations";
 import guidedGoalInterviewPrompt from "../prompts/goals/guided-goal-interview.md" with { type: "text" };
 import manualContinuePrompt from "../prompts/system/manual-continue.md" with { type: "text" };
 import planModeApprovedPrompt from "../prompts/system/plan-mode-approved.md" with { type: "text" };
-import planModeCompactInstructionsPrompt from "../prompts/system/plan-mode-compact-instructions.md" with {
-	type: "text",
-};
+import planModeCompactInstructionsPrompt from "../prompts/system/plan-mode-compact-instructions.md" with { type: "text" };
 import { createRemoteApprovalProvider } from "../remote-access/approval-provider";
 import { agentRoleOf, sessionRowTitle } from "../session/agent-role";
 import type { PrewalkSnapshot } from "../session/agent-session-types";
@@ -545,13 +543,7 @@ import {
 } from "./webhook-server";
 import { type DaemonWsHandle, startDaemonWs } from "./ws-transport";
 
-export type {
-	DaemonConnection,
-	DaemonOptions,
-	IdleCandidate,
-	IdleDisposeDecision,
-	LiveSession,
-} from "./session-host";
+export type { DaemonConnection, DaemonOptions, IdleCandidate, IdleDisposeDecision, LiveSession } from "./session-host";
 export {
 	buildDaemonTurnIndex,
 	DaemonSessionHost,
@@ -3786,9 +3778,8 @@ export class DaemonServer {
 						return null;
 					}
 				};
-				const { parseChangelog, resolveStartupChangelogForDisplay, selectStartupChangelog } = await import(
-					"../utils/changelog"
-				);
+				const { parseChangelog, resolveStartupChangelogForDisplay, selectStartupChangelog } =
+					await import("../utils/changelog");
 				const p0 = (params as { force?: boolean; locale?: string; currentVersion?: string } | undefined) ?? {};
 				const currentVersion =
 					typeof p0.currentVersion === "string" && p0.currentVersion.trim()
@@ -3804,9 +3795,7 @@ export class DaemonServer {
 				}
 				const settings = await this.#settingsForRpc();
 				const mode = String(settings.get("startup.changelogMode") ?? "summary") as
-					| "summary"
-					| "expanded"
-					| "hidden";
+					"summary" | "expanded" | "hidden";
 				const changelog = await resolveStartupChangelogForDisplay({
 					mode,
 					currentVersion,
@@ -7033,8 +7022,7 @@ export class DaemonServer {
 						},
 						getFocusedSessionOwner: () => {
 							const header = focus?.agentSession?.sessionManager?.getHeader?.() as
-								| { owner?: { kind?: string; id?: string } }
-								| undefined;
+								{ owner?: { kind?: string; id?: string } } | undefined;
 							if (header?.owner?.kind && header.owner.id) return header.owner;
 							return null;
 						},

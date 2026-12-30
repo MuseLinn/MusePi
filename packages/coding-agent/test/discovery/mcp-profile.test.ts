@@ -17,7 +17,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { clearCache as clearFsCache } from "@musepi/pi-coding-agent/capability/fs";
-import { type MCPServer, mcpCapability } from "@musepi/pi-coding-agent/capability/mcp";
+import { mcpCapability, type MCPServer } from "@musepi/pi-coding-agent/capability/mcp";
 import { loadCapability } from "@musepi/pi-coding-agent/discovery";
 import { getConfigRootDir, removeWithRetries, setAgentDir } from "@musepi/pi-utils";
 

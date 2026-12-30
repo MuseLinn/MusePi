@@ -309,8 +309,7 @@ export async function* iterateWithIdleTimeout<T>(
 	// a deadline extension for pending local work loops without consuming it,
 	// and issuing a second next() while one is outstanding would drop an item.
 	let pendingNext:
-		| Promise<{ kind: "next"; result: IteratorResult<T> } | { kind: "error"; error: unknown }>
-		| undefined;
+		Promise<{ kind: "next"; result: IteratorResult<T> } | { kind: "error"; error: unknown }> | undefined;
 	try {
 		let raceCount = 0;
 		while (true) {

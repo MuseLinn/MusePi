@@ -1,3 +1,4 @@
+import { AppRail } from "@musepi/client-ui-layout/src/client/AppRail";
 /**
  * Where the rail's icons land, collapsed vs expanded.
  *
@@ -12,7 +13,6 @@
  * not move: the row may grow, the contents must stay put.
  */
 import type { CSSProperties, ReactNode } from "react";
-import { AppRail } from "@musepi/client-ui-layout/src/client/AppRail";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
 

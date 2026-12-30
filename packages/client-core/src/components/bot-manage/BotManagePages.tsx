@@ -25,7 +25,7 @@ import { shortenPath } from "../../lib/format";
 import { readFileAsDataURL } from "../../lib/image-resize";
 import type { RpcClient } from "../../lib/rpc";
 import { Segmented } from "../shell/Segmented";
-import { RoutineList, type RoutineView, routinesFor } from "./Routines";
+import { RoutineList, routinesFor, type RoutineView } from "./Routines";
 import { WorkspacePicker } from "./WorkspacePicker";
 
 export type BotManageRpc = {

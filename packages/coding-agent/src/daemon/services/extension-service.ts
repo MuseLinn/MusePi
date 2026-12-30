@@ -24,7 +24,6 @@ import {
 } from "../../capability/plugin-identity";
 import type { Settings } from "../../config/settings";
 import type { ExtensionDestination } from "../../extensibility/destinations";
-import type { LoadExtensionsResult, Extension as RuntimeExtension } from "../../extensibility/extensions/types";
 import {
 	extensionRemovalFacts,
 	extensionRemovalTarget,
@@ -33,6 +32,7 @@ import {
 	removeManagedExtension,
 } from "../../extensibility/extensions-center/removability";
 import type { Extension } from "../../extensibility/extensions-center/types";
+import type { Extension as RuntimeExtension, LoadExtensionsResult } from "../../extensibility/extensions/types";
 import {
 	readCompatibilityExemptions,
 	resolveCompatibilityPath,
@@ -818,9 +818,8 @@ export class ExtensionService implements DaemonService {
 			// by the extension name derived from an entry path. Resolving the package
 			// to its extension entries is what lets the two spellings meet.
 			const home = this.#deps.home?.() ?? os.homedir();
-			const { getEnabledPlugins, resolvePluginExtensionPaths } = await import(
-				"../../extensibility/plugins/runtime/loader"
-			);
+			const { getEnabledPlugins, resolvePluginExtensionPaths } =
+				await import("../../extensibility/plugins/runtime/loader");
 			const installedPlugins = await getEnabledPlugins(this.#deps.cwd(), { home }).catch(() => []);
 			const extensionNamesOfPackage = (packageName: string): string[] => {
 				const plugin = installedPlugins.find(p => p.name === packageName);
@@ -855,9 +854,8 @@ export class ExtensionService implements DaemonService {
 			const dir = this.#deps.modesDir?.() ?? presetsDir();
 			ensureModeTemplates(dir);
 			const definitions = new Map(listModeIds(dir).map(id => [id, loadModeFile(dir, id)]));
-			const { collectProfilePresetDefinitions } = await import(
-				"../../extensibility/plugins/profile/profile-presets"
-			);
+			const { collectProfilePresetDefinitions } =
+				await import("../../extensibility/plugins/profile/profile-presets");
 			for (const def of await collectProfilePresetDefinitions(this.#deps.cwd(), home)) {
 				if (!definitions.has(def.id)) definitions.set(def.id, def);
 			}

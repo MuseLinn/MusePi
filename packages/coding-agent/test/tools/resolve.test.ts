@@ -11,9 +11,9 @@ import {
 	PROPOSE_DEVICE_PATH,
 	REJECT_DEVICE_NAME,
 	REJECT_DEVICE_PATH,
+	resolutionDeviceUsage,
 	RESOLVE_DEVICE_NAME,
 	RESOLVE_DEVICE_PATH,
-	resolutionDeviceUsage,
 	resolveRenderer,
 	writeDeviceDispatch,
 } from "@musepi/pi-coding-agent/tools/resolve";

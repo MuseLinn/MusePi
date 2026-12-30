@@ -537,20 +537,18 @@ export class ProjectConfigService implements DaemonService {
 				}
 				return true;
 			})
-			.map(
-				(ext): ExtensionIntrospectionRow => ({
-					id: ext.id,
-					kind: ext.kind,
-					name: ext.name,
-					scope: ext.sourceScope,
-					effectiveScope: ext.effectiveScope,
-					enabled: ext.enabled,
-					budgetStatus: ext.budgetStatus,
-					tokenEstimate: ext.enabled ? ext.tokenEstimate.activeTokens : ext.tokenEstimate.fullTokens,
-					deepLink: ext.deepLink,
-					...(ext.description ? { description: ext.description.slice(0, 80) } : {}),
-				}),
-			);
+			.map((ext): ExtensionIntrospectionRow => ({
+				id: ext.id,
+				kind: ext.kind,
+				name: ext.name,
+				scope: ext.sourceScope,
+				effectiveScope: ext.effectiveScope,
+				enabled: ext.enabled,
+				budgetStatus: ext.budgetStatus,
+				tokenEstimate: ext.enabled ? ext.tokenEstimate.activeTokens : ext.tokenEstimate.fullTokens,
+				deepLink: ext.deepLink,
+				...(ext.description ? { description: ext.description.slice(0, 80) } : {}),
+			}));
 		return { projectId, extensions: rows };
 	}
 

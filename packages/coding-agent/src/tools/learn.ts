@@ -1,6 +1,7 @@
 import { type } from "@musepi/musepi-type";
 import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
 import { logger } from "@musepi/pi-utils";
+import type { ToolSession } from ".";
 import { sanitizeSkillName, writeManagedSkill } from "../autolearn/managed-skills";
 import { parkPendingLearning } from "../bots/learnings";
 import { isNameClaimedByAuthoredSkill } from "../extensibility/skills";
@@ -14,7 +15,6 @@ import { memoryDirectoryFor } from "../memory-backend/memory-directory";
 import { musememBackend } from "../memory-backend/musemem-backend";
 import { isMusememBackendId, supportsLearnTool } from "../memory-backend/types";
 import learnDescription from "../prompts/tools/learn.md" with { type: "text" };
-import type { ToolSession } from ".";
 import { toolIsRegistered } from "./tool-ownership";
 
 /** Offered only where every project recalls a global item; see {@link isGlobalMemoryScopeAvailable}. */

@@ -524,8 +524,7 @@ export class Editor implements Component, Focusable {
 	#autocompleteList?: SelectList;
 	#autocompleteState: "regular" | "force" | "assist" | null = null;
 	#textAssistReplacement:
-		| { line: number; startCol: number; endCol: number; original: string; cursorOffset: number }
-		| undefined;
+		{ line: number; startCol: number; endCol: number; original: string; cursorOffset: number } | undefined;
 	#autocompletePrefix: string = "";
 	#autocompleteRequestId: number = 0;
 	#autocompletePendingRequest: AutocompleteRequest | undefined;

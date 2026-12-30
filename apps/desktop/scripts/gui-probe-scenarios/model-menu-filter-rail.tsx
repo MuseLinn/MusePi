@@ -1,3 +1,4 @@
+import { ModelSelector } from "@musepi/client-ui-composer/src/composer/ModelSelector";
 /**
  * The model menu is a rail + a list, and a pin is a shortcut, not a move.
  *
@@ -13,7 +14,6 @@
  * ↑↓/click switching without doubling the list.
  */
 import type { CSSProperties } from "react";
-import { ModelSelector } from "@musepi/client-ui-composer/src/composer/ModelSelector";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
 
@@ -95,12 +95,14 @@ function snapshot(body: ParentNode) {
 		railIconCount: [...body.querySelectorAll("[data-rail-key]")].filter(
 			node => node.querySelector("svg") !== null || node.querySelector(".gui-model-brand-initials") !== null,
 		).length,
-		thumbWidth: Math.round(body.querySelector<HTMLElement>(".gui-model-rail-thumb")?.getBoundingClientRect().width ?? 0),
+		thumbWidth: Math.round(
+			body.querySelector<HTMLElement>(".gui-model-rail-thumb")?.getBoundingClientRect().width ?? 0,
+		),
 		railSelected: body.querySelectorAll(".gui-model-rail-item[aria-selected='true']").length,
 		activeKey: active?.getAttribute("data-rail-key") ?? "",
 		aligned,
 		coversRow: Math.abs(Math.round(thumb?.getBoundingClientRect().height ?? 0) - (active?.offsetHeight ?? 0)) <= 1,
-		
+
 		thumbOpacity: thumb ? Number(getComputedStyle(thumb).opacity) : -1,
 		thumbInlineOpacity: thumb?.style.opacity ?? "missing",
 		thumbTransform: thumb?.style.transform ?? "missing",
@@ -133,7 +135,9 @@ function snapshot(body: ParentNode) {
 			// so rects would differ by the scroll amount even when the placement is
 			// exactly right.
 			const placedX = Number.parseFloat(/translate3d\(\s*(-?[\d.]+)px/.exec(thumb.style.transform)?.[1] ?? "NaN");
-			const placedY = Number.parseFloat(/translate3d\(\s*-?[\d.]+px,\s*(-?[\d.]+)px/.exec(thumb.style.transform)?.[1] ?? "NaN");
+			const placedY = Number.parseFloat(
+				/translate3d\(\s*-?[\d.]+px,\s*(-?[\d.]+)px/.exec(thumb.style.transform)?.[1] ?? "NaN",
+			);
 			return {
 				dx: Math.round((placedX - active.offsetLeft) * 100) / 100,
 				dy: Math.round((placedY - active.offsetTop) * 100) / 100,
@@ -171,7 +175,9 @@ function snapshot(body: ParentNode) {
 			const pairs: Array<[string, HTMLElement, HTMLElement]> = [];
 			const rail = menu.querySelector<HTMLElement>(".gui-model-rail");
 			const thumb = menu.querySelector<HTMLElement>(".gui-model-rail-thumb");
-			const item = menu.querySelector<HTMLElement>("[data-rail-active]") ?? menu.querySelector<HTMLElement>(".gui-model-rail-item");
+			const item =
+				menu.querySelector<HTMLElement>("[data-rail-active]") ??
+				menu.querySelector<HTMLElement>(".gui-model-rail-item");
 			const row = menu.querySelector<HTMLElement>(".gui-model-opt");
 			const think = menu.querySelector<HTMLElement>(".gui-model-menu-think");
 			const search = menu.querySelector<HTMLElement>(".gui-model-menu-search");
@@ -256,18 +262,18 @@ const scenarios = {
 			await mount(
 				seat(
 					<ModelSelector
-					rpc={rpc}
-					sessionId={null}
-					presetId="alpha/a1"
-					onSelect={() => {}}
-					thinking={{
-						value: "medium",
-						resolved: null,
-						efforts: ["minimal", "low", "medium", "high", "max"],
-						ceiling: "high",
-						onCommit: () => {},
-					}}
-				/>,
+						rpc={rpc}
+						sessionId={null}
+						presetId="alpha/a1"
+						onSelect={() => {}}
+						thinking={{
+							value: "medium",
+							resolved: null,
+							efforts: ["minimal", "low", "medium", "high", "max"],
+							ceiling: "high",
+							onCommit: () => {},
+						}}
+					/>,
 				),
 				root,
 			);

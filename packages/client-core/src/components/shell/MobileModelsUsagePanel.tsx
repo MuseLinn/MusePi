@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type TranslationKey, t } from "../../i18n/index.js";
+import { t, type TranslationKey } from "../../i18n/index.js";
 import { useLocale } from "../../i18n/use-locale.js";
 import type { SessionClient } from "../../lib/client";
 import { hapticSemantic } from "../../lib/haptics";

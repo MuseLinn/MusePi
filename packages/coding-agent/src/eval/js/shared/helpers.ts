@@ -1,5 +1,4 @@
 import * as path from "node:path";
-
 import { ToolError } from "../../../tools/tool-errors";
 import type { JsStatusEvent } from "./types";
 

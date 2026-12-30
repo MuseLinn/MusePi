@@ -127,9 +127,15 @@ function measure(body: ParentNode) {
 		activityClass: row.querySelector<HTMLElement>(".gui-bot-row-activity")?.className ?? "",
 		name: row.querySelector(".gui-bot-row-name-text")?.textContent ?? "",
 		height: Math.round(row.getBoundingClientRect().height),
-		activityW: Math.round(row.querySelector<HTMLElement>(".gui-bot-row-activity")?.getBoundingClientRect().width ?? 0),
-		waitLabelW: Math.round(row.querySelector<HTMLElement>(".gui-bot-row-wait-label")?.getBoundingClientRect().width ?? 0),
-		waitTimeW: Math.round(row.querySelector<HTMLElement>(".gui-bot-row-wait-time")?.getBoundingClientRect().width ?? 0),
+		activityW: Math.round(
+			row.querySelector<HTMLElement>(".gui-bot-row-activity")?.getBoundingClientRect().width ?? 0,
+		),
+		waitLabelW: Math.round(
+			row.querySelector<HTMLElement>(".gui-bot-row-wait-label")?.getBoundingClientRect().width ?? 0,
+		),
+		waitTimeW: Math.round(
+			row.querySelector<HTMLElement>(".gui-bot-row-wait-time")?.getBoundingClientRect().width ?? 0,
+		),
 		textW: Math.round(row.querySelector<HTMLElement>(".gui-bot-row-text")?.getBoundingClientRect().width ?? 0),
 	}));
 	return {

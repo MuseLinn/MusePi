@@ -22,7 +22,6 @@
  */
 
 import { Service } from "@deepseek-ai/cordis";
-
 import { logger } from "@musepi/pi-utils";
 import { PLUGIN_SERVICE_NAMES } from "../services/plugin-carrier";
 

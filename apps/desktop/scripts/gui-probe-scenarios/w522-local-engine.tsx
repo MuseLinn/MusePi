@@ -1,11 +1,11 @@
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
+import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
 /**
  * W522 local-engine probe: engine-switch confirmation (local model, local
  * default, back to built-in), OpenCode model listing after a cached empty
  * discovery, and the local thinking-effort row. Real BotManagePane + real CSS.
  */
 import type { CSSProperties, ReactNode } from "react";
-import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
-import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
 
@@ -149,7 +149,9 @@ export default {
 			await waitFor(() => document.querySelector('[data-bot-picker-category="local:opencode"]') !== null);
 			document.querySelector<HTMLElement>('[data-bot-picker-category="local:opencode"]')?.click();
 			await sleep(120);
-			document.querySelector<HTMLElement>(`[data-bot-picker-kind="option"][data-bot-picker-value="${LOCAL_MODEL}"]`)?.click();
+			document
+				.querySelector<HTMLElement>(`[data-bot-picker-kind="option"][data-bot-picker-value="${LOCAL_MODEL}"]`)
+				?.click();
 			await waitFor(() => document.querySelector(".gui-dialog, [role='alertdialog']") !== null);
 			await sleep(320);
 		},
@@ -166,7 +168,9 @@ export default {
 			await waitFor(() => document.querySelector('[data-bot-picker-category="local:opencode"]') !== null);
 			document.querySelector<HTMLElement>('[data-bot-picker-category="local:opencode"]')?.click();
 			await sleep(120);
-			document.querySelector<HTMLElement>('[data-bot-picker-kind="option"][data-bot-picker-value="local:opencode"]')?.click();
+			document
+				.querySelector<HTMLElement>('[data-bot-picker-kind="option"][data-bot-picker-value="local:opencode"]')
+				?.click();
 			await waitFor(() => document.querySelector(".gui-dialog, [role='alertdialog']") !== null);
 			await sleep(320);
 		},
@@ -183,7 +187,9 @@ export default {
 			await waitFor(() => document.querySelector('[data-bot-picker-category="local:opencode"]') !== null);
 			document.querySelector<HTMLElement>('[data-bot-picker-category="builtin"]')?.click();
 			await sleep(150);
-			document.querySelector<HTMLElement>('[data-bot-picker-kind="option"][data-bot-picker-value="mock/alpha"]')?.click();
+			document
+				.querySelector<HTMLElement>('[data-bot-picker-kind="option"][data-bot-picker-value="mock/alpha"]')
+				?.click();
 			await waitFor(() => document.querySelector(".gui-dialog, [role='alertdialog']") !== null);
 			await sleep(320);
 		},
@@ -244,7 +250,8 @@ export default {
 				hasThinkingRow: row !== null,
 				valueText: row?.querySelector("[data-bot-thinking-value]")?.textContent?.trim() ?? null,
 				dots: row?.querySelectorAll(".gui-slider-dot").length ?? 0,
-				hasAutoRung: (row?.textContent ?? "").includes("自动") || (row?.textContent ?? "").toLowerCase().includes("auto"),
+				hasAutoRung:
+					(row?.textContent ?? "").includes("自动") || (row?.textContent ?? "").toLowerCase().includes("auto"),
 				detailSelectors: lastCalls
 					.filter(call => call.method === "models.detail")
 					.map(call => (call.params as { id?: string } | undefined)?.id ?? ""),

@@ -3096,10 +3096,7 @@ export interface ExtensionEventBusSurface {
 }
 
 export interface ExtensionRuntime
-	extends ExtensionRuntimeState,
-		ExtensionMediaRegistryState,
-		ExtensionDesignRegistryState,
-		ExtensionActions {
+	extends ExtensionRuntimeState, ExtensionMediaRegistryState, ExtensionDesignRegistryState, ExtensionActions {
 	/** The plugin generation these registrations belong to (the agent scope).
 	 *  A session copies it onto its ToolSession so scoped tool providers shadow
 	 *  the process-global default. */

@@ -26,9 +26,9 @@ import { haptic } from "../../lib/haptics";
 import { isTopModal, useModalFocus } from "../../lib/modal-focus";
 import {
 	type Responder,
+	roomAdmins,
 	type RoomSettingsValue,
 	type RoomTodo,
-	roomAdmins,
 	withRoomChange,
 } from "../../lib/room-settings";
 import { ConfirmDialog } from "../shell/ConfirmDialog";

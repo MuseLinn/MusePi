@@ -2,8 +2,8 @@ import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import {
 	applyPairedPluginTheme,
-	type ResolvedPluginTheme,
 	resolveActiveThemeId,
+	type ResolvedPluginTheme,
 	setPluginThemes,
 	useUiThemePreferences,
 } from "@musepi/client-core";

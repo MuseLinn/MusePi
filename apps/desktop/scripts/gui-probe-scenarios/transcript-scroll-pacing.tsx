@@ -23,7 +23,13 @@ const ni = () => new Date(nt()).toISOString();
 
 function userEntry(text: string): SessionEntry {
 	const ts = nt();
-	return { type: "message", id: `u-${ts}`, parentId: null, timestamp: ni(), message: { role: "user", content: text, timestamp: ts } };
+	return {
+		type: "message",
+		id: `u-${ts}`,
+		parentId: null,
+		timestamp: ni(),
+		message: { role: "user", content: text, timestamp: ts },
+	};
 }
 function callEntry(id: string, name: string, args: Record<string, unknown>): SessionEntry {
 	const ts = nt();
@@ -32,7 +38,14 @@ function callEntry(id: string, name: string, args: Record<string, unknown>): Ses
 		id: `a-${id}`,
 		parentId: null,
 		timestamp: ni(),
-		message: { role: "assistant", content: [{ type: "toolCall", id, name, arguments: args }], model: "t/m", usage: usage(), stopReason: "stop", timestamp: ts },
+		message: {
+			role: "assistant",
+			content: [{ type: "toolCall", id, name, arguments: args }],
+			model: "t/m",
+			usage: usage(),
+			stopReason: "stop",
+			timestamp: ts,
+		},
 	};
 }
 function resultEntry(id: string, name: string, text: string): SessionEntry {
@@ -42,7 +55,14 @@ function resultEntry(id: string, name: string, text: string): SessionEntry {
 		id: `r-${id}`,
 		parentId: null,
 		timestamp: ni(),
-		message: { role: "toolResult", toolCallId: id, toolName: name, content: [{ type: "text", text }], isError: false, timestamp: ts },
+		message: {
+			role: "toolResult",
+			toolCallId: id,
+			toolName: name,
+			content: [{ type: "text", text }],
+			isError: false,
+			timestamp: ts,
+		},
 	} as unknown as SessionEntry;
 }
 function textEntry(text: string): SessionEntry {
@@ -52,7 +72,14 @@ function textEntry(text: string): SessionEntry {
 		id: `t-${ts}`,
 		parentId: null,
 		timestamp: ni(),
-		message: { role: "assistant", content: [{ type: "text", text }], model: "t/m", usage: usage(), stopReason: "stop", timestamp: ts },
+		message: {
+			role: "assistant",
+			content: [{ type: "text", text }],
+			model: "t/m",
+			usage: usage(),
+			stopReason: "stop",
+			timestamp: ts,
+		},
 	};
 }
 

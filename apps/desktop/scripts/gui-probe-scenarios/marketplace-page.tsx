@@ -1,3 +1,4 @@
+import { MARKETPLACE_COLLECTIONS } from "@musepi/client-core/src/lib/marketplace-collections";
 /**
  * The marketplace page as it ships: the collections layer above the grid.
  *
@@ -7,9 +8,8 @@
  * below keep their own layout. Reading the JSX cannot show any of that.
  */
 import { MarketplaceGrid, resolveCollections } from "@musepi/client-ui-plugin-market/client";
-import type { ReactNode } from "react";
 import { MarketplaceDetailDialog } from "@musepi/client-ui-plugin-market/src/client/MarketplaceDetailDialog";
-import { MARKETPLACE_COLLECTIONS } from "@musepi/client-core/src/lib/marketplace-collections";
+import type { ReactNode } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { clickText, mount, readBox, sleep, typeInto } from "../gui-probe-helpers";
 
@@ -38,7 +38,12 @@ const ENTRIES = [
 	},
 	{ name: "papyrus", description: "带实时预览的论文编辑器", category: "docs", marketplace: "default" },
 	{ name: "pptx-maker", description: "描述一页页，拿到 .pptx", category: "docs", marketplace: "default" },
-	{ name: "spec-builder", description: "把模糊需求写成可执行的规格", category: "productivity", marketplace: "default" },
+	{
+		name: "spec-builder",
+		description: "把模糊需求写成可执行的规格",
+		category: "productivity",
+		marketplace: "default",
+	},
 	{ name: "code-review-sage", description: "审阅、整改、再检查", category: "testing", marketplace: "default" },
 ];
 

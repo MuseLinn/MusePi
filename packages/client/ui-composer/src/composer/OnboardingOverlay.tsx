@@ -11,7 +11,6 @@
  * again; the settings footer button reopens it on demand.
  */
 
-import { ensureDeferredDesktopCss } from "@musepi/client-core/src/lib/lazy-css";
 import {
 	type ActiveUiThemeId,
 	isTopModal,
@@ -19,13 +18,13 @@ import {
 	type RpcClient,
 	Segmented,
 	type SegmentedOption,
+	setLocale,
 	SpotlightCard,
 	type StreamEvent,
-	setLocale,
+	t,
 	type ThemeCatalogItem,
 	type ThemePreference,
 	type TranslationKey,
-	t,
 	type UiThemeId,
 	useAccentPreference,
 	useLocale,
@@ -47,6 +46,7 @@ import {
 	type InterfaceLayout,
 	readInterfaceLayout,
 } from "@musepi/client-core/src/lib/interface-layout";
+import { ensureDeferredDesktopCss } from "@musepi/client-core/src/lib/lazy-css";
 import { DONE_KEY, onboardingPending } from "@musepi/client-core/src/lib/onboarding";
 import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { reportRequestFailure } from "@musepi/client-core/src/lib/report-request-failure";
@@ -73,15 +73,15 @@ import { DeviceCode } from "@musepi/client-ui-composer/src/composer/DeviceCode";
 import { InterfaceLayoutPicker } from "@musepi/client-ui-composer/src/composer/InterfaceLayoutPicker";
 import {
 	OnboardingVoiceSetup,
-	type VoiceShowcaseMode,
 	voiceOrbPhaseForMode,
+	type VoiceShowcaseMode,
 } from "@musepi/client-ui-composer/src/composer/OnboardingVoiceSetup";
 import { PersonalizeSetup } from "@musepi/client-ui-composer/src/composer/PersonalizeSetup";
 import { VoiceOrb } from "@musepi/client-ui-composer/src/composer/VoiceOrb";
 import {
 	Button,
-	GuiSelect,
 	getFloatingMenuOpen,
+	GuiSelect,
 	Icon,
 	Reveal,
 	useFloatingMenu,
@@ -110,7 +110,7 @@ import {
 	Volume2 as Volume2Icon,
 } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
-import type { ComponentType, ReactNode, PointerEvent as ReactPointerEvent } from "react";
+import type { ComponentType, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ImportSessionsSetup } from "./ImportSessionsSetup";
 import type { SlotHostProps } from "./SessionComposer";
@@ -936,9 +936,7 @@ function ProviderSetup({
 		if (!rpc) return;
 		try {
 			const raw = (await rpc.request<unknown>("providers.list", {})) as
-				| BuiltinProviderInfo[]
-				| { oauth?: BuiltinProviderInfo[]; api?: ApiProviderInfo[] }
-				| null;
+				BuiltinProviderInfo[] | { oauth?: BuiltinProviderInfo[]; api?: ApiProviderInfo[] } | null;
 			let oauth: BuiltinProviderInfo[] = [];
 			let api: ApiProviderInfo[] = [];
 			if (Array.isArray(raw)) {

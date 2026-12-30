@@ -1,3 +1,5 @@
+import { BotChoicePicker, BotThinkingRow } from "@musepi/client-ui-agents/src/client/model-picker";
+import { ModelThinkingCapsule } from "@musepi/client-ui-composer/src/composer/ModelThinkingCapsule";
 /**
  * One model control, one menu — the thinking ladder lives INSIDE it.
  *
@@ -13,8 +15,6 @@
  * because a bot stores its level inside the model selector string.
  */
 import type { CSSProperties } from "react";
-import { ModelThinkingCapsule } from "@musepi/client-ui-composer/src/composer/ModelThinkingCapsule";
-import { BotChoicePicker, BotThinkingRow } from "@musepi/client-ui-agents/src/client/model-picker";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
 

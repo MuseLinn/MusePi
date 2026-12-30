@@ -178,8 +178,8 @@ import type {
 } from "../types";
 import { normalizeSystemPrompts } from "../utils";
 import {
-	type CursorExecResolvedCarrier,
 	clearStreamingPartialJson,
+	type CursorExecResolvedCarrier,
 	kCursorExecResolved,
 	kStreamingBlockIndex,
 	kStreamingBlockKind,

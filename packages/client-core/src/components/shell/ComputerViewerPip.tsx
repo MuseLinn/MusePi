@@ -1,7 +1,7 @@
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type TranslationKey, t } from "../../i18n/index.js";
+import { t, type TranslationKey } from "../../i18n/index.js";
 import type { SessionClient } from "../../lib/client";
 import { usePeerSelector } from "../../lib/use-peer";
 

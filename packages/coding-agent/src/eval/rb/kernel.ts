@@ -21,9 +21,9 @@ import RUNNER_SCRIPT from "./runner.rb" with { type: "text" };
 import {
 	enumerateRubyRuntimes,
 	filterEnv,
-	type RubyRuntime,
 	resolveExplicitRubyRuntime,
 	resolveRubyRuntime,
+	type RubyRuntime,
 } from "./runtime";
 
 export type { KernelExecuteResult, KernelRuntimeEnv, KernelShutdownResult } from "../kernel-base";

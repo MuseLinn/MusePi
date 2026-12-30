@@ -95,8 +95,16 @@ function feedFixture() {
 				<div className="gui-notification-group-rows">
 					<div className="gui-notification-item" data-stack="true">
 						<div className="gui-notification-card" data-stack="true">
-							<span className="gui-notification-stack-shell gui-liquid-glass" data-depth="1" aria-hidden="true" />
-							<span className="gui-notification-stack-shell gui-liquid-glass" data-depth="2" aria-hidden="true" />
+							<span
+								className="gui-notification-stack-shell gui-liquid-glass"
+								data-depth="1"
+								aria-hidden="true"
+							/>
+							<span
+								className="gui-notification-stack-shell gui-liquid-glass"
+								data-depth="2"
+								aria-hidden="true"
+							/>
 							<button
 								type="button"
 								className="gui-notification-row-open gui-notification-face gui-liquid-glass gui-notification-row-open--unread"
@@ -161,14 +169,27 @@ function isGlassTray(info: ReturnType<typeof trayGlass>): boolean {
 
 function rectOf(el: Element | null | undefined) {
 	const r = el?.getBoundingClientRect();
-	return r ? { left: Math.round(r.left * 10) / 10, top: Math.round(r.top * 10) / 10, right: Math.round(r.right * 10) / 10, bottom: Math.round(r.bottom * 10) / 10, width: Math.round(r.width * 10) / 10, height: Math.round(r.height * 10) / 10 } : null;
+	return r
+		? {
+				left: Math.round(r.left * 10) / 10,
+				top: Math.round(r.top * 10) / 10,
+				right: Math.round(r.right * 10) / 10,
+				bottom: Math.round(r.bottom * 10) / 10,
+				width: Math.round(r.width * 10) / 10,
+				height: Math.round(r.height * 10) / 10,
+			}
+		: null;
 }
 
 function measureDeck(body: ParentNode) {
 	const stack = body.querySelector<HTMLElement>(".gui-action-toasts");
 	const head = body.querySelector<HTMLElement>('.gui-action-toast[data-stack-index="0"]');
 	const panes = [...body.querySelectorAll<HTMLElement>(".gui-action-toast-pane")];
-	const followers = [...body.querySelectorAll<HTMLElement>('.gui-action-toast[data-stack-index="1"], .gui-action-toast[data-stack-index="2"]')];
+	const followers = [
+		...body.querySelectorAll<HTMLElement>(
+			'.gui-action-toast[data-stack-index="1"], .gui-action-toast[data-stack-index="2"]',
+		),
+	];
 	const shelf1 = body.querySelector<HTMLElement>('.gui-action-toast-stack-shelf[data-depth="1"]');
 	const shelf2 = body.querySelector<HTMLElement>('.gui-action-toast-stack-shelf[data-depth="2"]');
 	const h = rectOf(head);
@@ -214,9 +235,9 @@ function measureDeck(body: ParentNode) {
 		shelfStartsAtHeadBottom: Boolean(h && s1 && s1.top >= h.bottom - 2),
 		shelfRounded: Boolean(
 			shelf1Style &&
-				shelf2Style &&
-				parseFloat(shelf1Style.borderBottomLeftRadius) > 0 &&
-				parseFloat(shelf2Style.borderBottomLeftRadius) > 0,
+			shelf2Style &&
+			parseFloat(shelf1Style.borderBottomLeftRadius) > 0 &&
+			parseFloat(shelf2Style.borderBottomLeftRadius) > 0,
 		),
 		shelfClipNone: shelf1Style?.clipPath === "none" && shelf2Style?.clipPath === "none",
 		shelfGlass: isGlassTray(glass1) && isGlassTray(glass2),
@@ -355,7 +376,10 @@ export default {
 				shellRounded: shells.every(shell => parseFloat(getComputedStyle(shell).borderBottomLeftRadius) > 0),
 				shellGlass: glass.every(isGlassTray),
 				shellGlassContained: glass.every(
-					info => info?.trayOverflow === "hidden" && info.warpOverflow === "hidden" && info.warpRadius === info.trayRadius,
+					info =>
+						info?.trayOverflow === "hidden" &&
+						info.warpOverflow === "hidden" &&
+						info.warpRadius === info.trayRadius,
 				),
 				shell1Inset: c && b1 ? Math.round(b1.left - c.left) : -1,
 				shell2Inset: c && b2 ? Math.round(b2.left - c.left) : -1,

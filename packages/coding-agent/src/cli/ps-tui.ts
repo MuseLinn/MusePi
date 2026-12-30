@@ -6,7 +6,7 @@
  * `x` kill, `r` restart, `a` toggle all scopes, `q`/`esc`/`ctrl+c` quit.
  * Sub-views (info, logs): `esc`/`q` back.
  */
-import { type Component, matchesKey, ProcessTerminal, TUI, truncateToWidth } from "@musepi/pi-tui";
+import { type Component, matchesKey, ProcessTerminal, truncateToWidth, TUI } from "@musepi/pi-tui";
 import { formatDuration } from "@musepi/pi-utils";
 import chalk from "@musepi/pi-utils/chalk";
 import { closeDaemonClients, type DaemonBrokerClient } from "../launch/client";
@@ -24,8 +24,8 @@ import {
 	scopeClient,
 	scopeHeader,
 	TABLE_HEADER,
-	TERMINAL_STATES,
 	tableCells,
+	TERMINAL_STATES,
 } from "./ps-data";
 
 const REFRESH_MS = 2_000;

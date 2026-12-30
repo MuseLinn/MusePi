@@ -1,16 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import {
-	BUILTIN_PIXEL_PETS,
 	buildPixelPetCycleFrames,
 	buildPixelPetDesignPrompt,
+	BUILTIN_PIXEL_PETS,
 	clonePixelPetAsCustom,
 	compilePixelFrameToSvg,
 	compilePixelPetToSvgStates,
 	createBlankPixelPet,
 	deleteCustomPixelPet,
 	loadCustomPixelPets,
-	PIXEL_PET_DEFAULT_ID,
 	parsePixelPetFromText,
+	PIXEL_PET_DEFAULT_ID,
 	quantizeRgbaGridToPixelPet,
 	sanitizePixelPet,
 	upsertCustomPixelPet,

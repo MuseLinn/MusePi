@@ -16,13 +16,13 @@ import {
 	getUbuntuBaseFileName,
 	type MirrorFetch,
 	type NativeMirrorProbeEntry,
+	raceRuntimeMirrors,
+	resolveRuntimeMirrors,
 	type RuntimeArch,
 	type RuntimeArtifactManifest,
 	type RuntimeMirror,
 	type RuntimeMirrorRaceResult,
 	type RuntimeMirrorSelectionMode,
-	raceRuntimeMirrors,
-	resolveRuntimeMirrors,
 	UBUNTU_BASE_BYTES,
 	UBUNTU_BASE_SHA256,
 	UBUNTU_BASE_VERSION,
@@ -102,13 +102,9 @@ export interface LocalRuntimeCommandPreset {
 export interface HostPlatformHints {
 	platform: HostRuntimePlatform;
 	environmentSummaryKey:
-		| "settings.localLinux.envHarmony"
-		| "settings.localLinux.envAndroid"
-		| "settings.localLinux.envWeb";
+		"settings.localLinux.envHarmony" | "settings.localLinux.envAndroid" | "settings.localLinux.envWeb";
 	portForwardNoteKey:
-		| "settings.localLinux.forwardHarmony"
-		| "settings.localLinux.forwardAndroid"
-		| "settings.localLinux.forwardWeb";
+		"settings.localLinux.forwardHarmony" | "settings.localLinux.forwardAndroid" | "settings.localLinux.forwardWeb";
 	recommendedPort: number;
 	commands: readonly LocalRuntimeCommandPreset[];
 }
@@ -447,14 +443,7 @@ export function detectHostPlatformHints(options?: {
 // ── On-demand Local Linux Runtime native bridge & web fallback ───────────────
 
 export type RuntimeDownloadStage =
-	| "idle"
-	| "probing"
-	| "downloading"
-	| "verifying"
-	| "extracting"
-	| "ready"
-	| "error"
-	| "cancelled";
+	"idle" | "probing" | "downloading" | "verifying" | "extracting" | "ready" | "error" | "cancelled";
 
 export interface RuntimeDownloadProgress {
 	stage: RuntimeDownloadStage;

@@ -108,8 +108,7 @@ export interface FetchSnapshotOptions {
 }
 
 export type FetchSnapshotResult =
-	| { status: 200; snapshot: SnapshotResponse; generation: number }
-	| { status: 304; generation: number };
+	{ status: 200; snapshot: SnapshotResponse; generation: number } | { status: 304; generation: number };
 
 function parseGenerationTag(header: string | null): number | undefined {
 	if (!header) return undefined;

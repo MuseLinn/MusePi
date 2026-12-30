@@ -12,7 +12,7 @@
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { AstMatchStrictness, astMatch, FileType, type GlobMatch, glob } from "@musepi/pi-natives";
+import { astMatch, AstMatchStrictness, FileType, glob, type GlobMatch } from "@musepi/pi-natives";
 import chalk from "@musepi/pi-utils/chalk";
 import { getProjectDir } from "@musepi/pi-utils/dirs";
 import { BUILTIN_DEFAULTS_PROVIDER_ID, compileRuleCondition, type Rule, ruleCapability } from "../capability/rule";

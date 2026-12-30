@@ -23,8 +23,8 @@ import {
 	matchesKey,
 	routeSgrMouseInput,
 	type SgrMouseEvent,
-	type TUI,
 	truncateToWidth,
+	type TUI,
 	visibleWidth,
 } from "@musepi/pi-tui";
 import type { ModelRegistry } from "../../config/model-registry";
@@ -39,8 +39,8 @@ import {
 	buildBrowserItems,
 	ModelBrowser,
 	type ModelBrowserItem,
-	type RoleAssignments,
 	resolveRoleAssignments,
+	type RoleAssignments,
 	sortModelItems,
 	thinkingLevelGlyph,
 } from "./model-browser";
@@ -67,9 +67,7 @@ type RolesRow =
  * key), or the primary model a brand-new fallback chain protects.
  */
 type AssignTarget =
-	| { kind: "role"; role: string }
-	| { kind: "fallback"; role: string; index: number | null }
-	| { kind: "fallbackKey" };
+	{ kind: "role"; role: string } | { kind: "fallback"; role: string; index: number | null } | { kind: "fallbackKey" };
 
 /** A `--models` scope entry (mirrors the session's scoped model list). */
 export interface ScopedModelItem {

@@ -1,7 +1,6 @@
 import * as fs from "node:fs";
 import * as fsPromises from "node:fs/promises";
 import * as path from "node:path";
-
 import { type GitRepository, repo } from "./git";
 
 export interface ActiveRepoContext {

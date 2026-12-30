@@ -28,11 +28,7 @@ function row({
 	if (total > 0) {
 		const CELLS = 5;
 		const both = add > 0 && del > 0;
-		const addCells = both
-			? Math.max(1, Math.min(CELLS - 1, Math.round((add / total) * CELLS)))
-			: add > 0
-				? CELLS
-				: 0;
+		const addCells = both ? Math.max(1, Math.min(CELLS - 1, Math.round((add / total) * CELLS))) : add > 0 ? CELLS : 0;
 		const delCells = both ? CELLS - addCells : del > 0 ? CELLS : 0;
 		return (
 			<div className="gui-pr-row-probe" style={{ padding: 8 }}>
@@ -47,14 +43,16 @@ function row({
 					</span>
 					<span className="gui-pr-diff-add">+{add}</span>
 					<span className="gui-pr-diff-del">−{del}</span>
-					{changedFiles !== undefined ? (
-						<span className="gui-pr-diff-files">{changedFiles} files</span>
-					) : null}
+					{changedFiles !== undefined ? <span className="gui-pr-diff-files">{changedFiles} files</span> : null}
 				</span>
 			</div>
 		);
 	}
-	return <div className="gui-pr-row-probe" style={{ padding: 8 }}>none</div>;
+	return (
+		<div className="gui-pr-row-probe" style={{ padding: 8 }}>
+			none
+		</div>
+	);
 }
 
 const scenarios = {

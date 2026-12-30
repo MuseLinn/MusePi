@@ -28,8 +28,8 @@ import {
 	ptree,
 	readSseJson,
 	Snowflake,
-	USER_AGENT,
 	untilAborted,
+	USER_AGENT,
 } from "@musepi/pi-utils";
 import { isAuthenticated, type ModelRegistry } from "../config/model-registry";
 import { ModelsConfigFile } from "../config/models-config";
@@ -1370,8 +1370,7 @@ export const imageGenTool: CustomTool<typeof imageGenSchema, ImageGenToolDetails
 			);
 			const customImageById = new Map(customImageProviders.map(entry => [entry.id, entry]));
 			const configuredImageModels = ctx.settings?.get?.("providers.imageModels") as
-				| Readonly<Record<string, string>>
-				| undefined;
+				Readonly<Record<string, string>> | undefined;
 			const providerOrder = imageProviderOrder(
 				ctx.model,
 				params.provider,

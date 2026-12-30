@@ -19,9 +19,9 @@ import { t } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import {
 	type Responder,
+	roomAdmins,
 	type RoomSettingsValue,
 	type RoomTodo,
-	roomAdmins,
 } from "@musepi/client-core/src/lib/room-settings";
 
 export type { RoomSettingsValue, RoomTodo } from "@musepi/client-core/src/lib/room-settings";
@@ -33,7 +33,7 @@ import { botFace } from "@musepi/client-core/src/lib/bot-face";
 import { tintFromText } from "@musepi/client-core/src/lib/bot-tints";
 import type { SlotComponentBaseProps } from "@musepi/client-core/src/lib/slot-host-engine";
 import { withViewTransition } from "@musepi/client-core/src/lib/view-transition";
-import { RoutineList, type RoutineView, routinesFor } from "@musepi/client-ui-agents/src/client/Routines";
+import { RoutineList, routinesFor, type RoutineView } from "@musepi/client-ui-agents/src/client/Routines";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { GuiSelect } from "@musepi/client-ui-primitives";

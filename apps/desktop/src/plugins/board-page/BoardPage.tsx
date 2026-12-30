@@ -24,31 +24,31 @@ import { WorkspacePageHeader } from "@musepi/client-ui-layout/src/client/Workspa
 import { DialogFrame, Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { Bot as BotIconData, LoaderCircle as LoaderCircleIconData, Play as PlayIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
-import type { ReactNode, PointerEvent as ReactPointerEvent } from "react";
+import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import {
 	ACTIVE_KEY,
 	BASE_W,
-	BOARDS_KEY,
 	type BoardData,
+	BOARDS_KEY,
 	ensureBuiltinSeeds,
 	GAP,
 	type Ghost,
 	legacyWidgetData,
 	loadBoards,
+	makeAndPlace,
 	MAX_H,
+	mergeDaemonBoards,
 	MIN_H,
 	MIN_W,
-	makeAndPlace,
-	mergeDaemonBoards,
 	nextId,
 	resolveCollisions,
 	restoreBuiltinBoards,
-	SNAP_H,
-	SNAP_W,
 	sampleTag,
 	sanitizeBoard,
 	snap,
+	SNAP_H,
+	SNAP_W,
 	tickerFxPatch,
 	upgradeSampleWidget,
 } from "../../lib/board-model";

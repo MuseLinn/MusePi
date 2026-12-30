@@ -68,7 +68,15 @@ export default {
 		capture: ".gui-cron-dialog",
 		async render(root: HTMLElement) {
 			await mount(
-				<CronEditor open rpc={rpc} task={scheduleTask as never} busy={false} botNames={botNames} onCancel={() => {}} onSave={() => {}} />,
+				<CronEditor
+					open
+					rpc={rpc}
+					task={scheduleTask as never}
+					busy={false}
+					botNames={botNames}
+					onCancel={() => {}}
+					onSave={() => {}}
+				/>,
 				root,
 			);
 			await new Promise(resolve => setTimeout(resolve, 500));
@@ -107,7 +115,15 @@ export default {
 		capture: ".gui-cron-dialog",
 		async render(root: HTMLElement) {
 			await mount(
-				<CronEditor open rpc={rpc} task={chatTask as never} busy={false} botNames={botNames} onCancel={() => {}} onSave={() => {}} />,
+				<CronEditor
+					open
+					rpc={rpc}
+					task={chatTask as never}
+					busy={false}
+					botNames={botNames}
+					onCancel={() => {}}
+					onSave={() => {}}
+				/>,
 				root,
 			);
 			await new Promise(resolve => setTimeout(resolve, 500));

@@ -18,10 +18,10 @@ import * as path from "node:path";
 import {
 	type Api,
 	AuthStorage,
+	completeSimple,
 	type CompletionProbe,
 	type CompletionProbeInput,
 	type CredentialCompletionResult,
-	completeSimple,
 	type Model,
 } from "@musepi/pi-ai";
 import {

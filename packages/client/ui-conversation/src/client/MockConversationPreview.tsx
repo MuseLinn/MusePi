@@ -33,11 +33,11 @@ import {
 	Markdown,
 	nextStep,
 	type RpcClient,
-	STREAMING_REVEAL_FRAME_MS,
 	sliceGraphemes,
+	STREAMING_REVEAL_FRAME_MS,
+	t,
 	TAIL_RENDERERS,
 	ThemeWallpaperLayer,
-	t,
 } from "@musepi/client-core";
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";

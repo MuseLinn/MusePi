@@ -71,7 +71,8 @@ async function scrollBudget(el: HTMLElement | null, durationMs = 3000) {
 	});
 	gaps.shift();
 	const sorted = [...gaps].sort((a, b) => a - b);
-	const at = (p: number) => Math.round((sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] ?? 0) * 10) / 10;
+	const at = (p: number) =>
+		Math.round((sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] ?? 0) * 10) / 10;
 	const elapsed = performance.now() - start;
 	return {
 		fps: Math.round((frames / elapsed) * 1000 * 10) / 10,

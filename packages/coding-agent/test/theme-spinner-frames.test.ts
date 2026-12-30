@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { SPINNER_GLYPH_ADVANCE_MS, sharedSpinnerFrame } from "@musepi/pi-coding-agent/modes/components/tool-execution";
+import { sharedSpinnerFrame, SPINNER_GLYPH_ADVANCE_MS } from "@musepi/pi-coding-agent/modes/components/tool-execution";
 import { getThemeByName } from "@musepi/pi-coding-agent/render/theme/theme";
 import { getConfigRootDir, getCustomThemesDir, removeWithRetries, setAgentDir } from "@musepi/pi-utils";
 

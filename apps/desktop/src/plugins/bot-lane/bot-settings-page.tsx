@@ -37,10 +37,10 @@ import { Check, ChevronLeft, ChevronRight, List, Map as MapIcon, MoreHorizontal,
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hideBot, pinBot, setMainBot } from "./flags";
 import {
-	type BotRow,
-	type BotSectionRow,
 	botFaceSignals,
 	botFaceState,
+	type BotRow,
+	type BotSectionRow,
 	botSessionRowBelongs,
 	deleteConsequenceLines,
 	faceOf,
@@ -383,14 +383,13 @@ export default function BotSettingsPage({ rpc, onOpenSession }: SlotProps): Reac
 			}
 			let sessionCount: number | null = null;
 			try {
-				const rows =
-					await rpc.request<
-						Array<{
-							id: string;
-							owner?: { kind?: string; id?: string };
-							agentRole?: { id?: string; ownerId?: string };
-						}>
-					>("session.list");
+				const rows = await rpc.request<
+					Array<{
+						id: string;
+						owner?: { kind?: string; id?: string };
+						agentRole?: { id?: string; ownerId?: string };
+					}>
+				>("session.list");
 				const list = Array.isArray(rows) ? rows : [];
 				sessionCount = list.filter(row => botSessionRowBelongs(row, target.id)).length;
 			} catch {

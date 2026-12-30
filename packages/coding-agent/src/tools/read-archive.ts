@@ -26,7 +26,7 @@ import {
 	type SuffixMatchCache,
 } from "./read-path-resolution";
 import { isMultiRange, isRawSelector, type ParsedSelector, parseSel, selToOffsetLimit } from "./read-selector";
-import { ToolError, throwIfAborted } from "./tool-errors";
+import { throwIfAborted, ToolError } from "./tool-errors";
 import { toolResult } from "./tool-result";
 
 interface ResolvedArchiveReadPath {

@@ -1,5 +1,5 @@
 import { motionDisabled } from "@musepi/client-motion";
-import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode, PointerEvent as ReactPointerEvent } from "react";
+import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createThresholdHaptic } from "../../lib/haptic-moments";
 import { hapticSemantic } from "../../lib/haptics";

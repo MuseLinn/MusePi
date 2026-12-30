@@ -1,4 +1,4 @@
-import { Segmented, type SegmentedOption, type TranslationKey, t } from "@musepi/client-core";
+import { Segmented, type SegmentedOption, t, type TranslationKey } from "@musepi/client-core";
 import { Button, Checkbox, Icon } from "@musepi/client-ui-primitives";
 import { Plus, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -8,10 +8,10 @@ import {
 	PROXY_METHODS,
 	type ProxyDraftErrors,
 	type ProxyFieldDraft,
-	type ProxyRuleDraft,
-	type ProxyRuleErrorCode,
 	proxyHostError,
 	proxyPathError,
+	type ProxyRuleDraft,
+	type ProxyRuleErrorCode,
 	type SecretProxyMethod,
 	type SecretProxyScheme,
 } from "./proxy";

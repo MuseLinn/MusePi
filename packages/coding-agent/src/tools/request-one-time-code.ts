@@ -58,8 +58,7 @@ export class RequestOneTimeCodeTool implements AgentTool<typeof requestOneTimeCo
 
 		const minutes = Math.round(ONE_TIME_CODE_TTL_MS / 60_000);
 		const ui = this.session.uiContext as
-			| ({ requestOneTimeCode?: OneTimeCodeUIContext["requestOneTimeCode"] } & object)
-			| undefined;
+			({ requestOneTimeCode?: OneTimeCodeUIContext["requestOneTimeCode"] } & object) | undefined;
 		if (!ui?.requestOneTimeCode) {
 			const details: RequestOneTimeCodeDetails = { status: "cancelled", origin };
 			return toolResult<RequestOneTimeCodeDetails>(details)

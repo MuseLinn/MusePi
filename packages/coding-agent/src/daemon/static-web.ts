@@ -18,7 +18,7 @@ import type { AccessScope, RemoteAccessGrantStore } from "./access-grants";
 import { isPrivateAddress, lanRequested } from "./listen-scope";
 import { isAllowedLoopbackHostHeader, isAllowedLoopbackOrigin, isLoopbackHostname } from "./loopback-guard";
 import type { DaemonConnection } from "./server";
-import { RouteTable, rejectionForOrigin, requestEffectiveOrigin, type WebRouteRegistry } from "./web-routes";
+import { rejectionForOrigin, requestEffectiveOrigin, RouteTable, type WebRouteRegistry } from "./web-routes";
 
 export interface DaemonWebWsBridge {
 	onMessage(conn: DaemonConnection, text: string): void;

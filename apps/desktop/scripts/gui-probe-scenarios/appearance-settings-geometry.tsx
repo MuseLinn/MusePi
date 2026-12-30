@@ -15,10 +15,10 @@
  * three hero cards sharing one top and bottom edge.
  */
 import type { CSSProperties } from "react";
+import { SettingsNav } from "../../src/plugins/settings-shell/SettingsNav";
+import AppearanceSettingsPage from "../../src/plugins/ui-settings-appearance/page";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
-import AppearanceSettingsPage from "../../src/plugins/ui-settings-appearance/page";
-import { SettingsNav } from "../../src/plugins/settings-shell/SettingsNav";
 
 const noop = () => {};
 const shell = (

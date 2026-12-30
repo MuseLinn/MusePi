@@ -8,7 +8,7 @@ import {
 	visibleWidth,
 } from "@musepi/pi-tui";
 import { t } from "../../i18n/index.js";
-import { type ThemeColor, theme } from "../../render/theme/theme";
+import { theme, type ThemeColor } from "../../render/theme/theme";
 
 const FRAME_INTERVAL_MS = 85;
 const FRAME_COUNT = 34;
@@ -36,8 +36,7 @@ export interface CodexResetUsageSnapshot {
 
 /** A detected Codex quota event that can trigger the fireworks presentation. */
 export type CodexResetFireworksEvent =
-	| { kind: "unscheduled-weekly-reset" }
-	| { kind: "saved-reset-banked"; added: number; available: number };
+	{ kind: "unscheduled-weekly-reset" } | { kind: "saved-reset-banked"; added: number; available: number };
 
 interface CanvasCell {
 	glyph: string;

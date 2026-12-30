@@ -1,3 +1,8 @@
+import type { RpcClient } from "@musepi/client-core";
+import { ReactionEmojiPanel } from "@musepi/client-core/src/components/transcript/ReactionEmojiPanel";
+import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
+import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
+import type { SessionEntry } from "@musepi/pi-wire";
 /**
  * Full emoji reaction panel (#W373): the lazily-loaded emoji-mart picker
  * inside the transcript floating shell — search filters the grid, category
@@ -5,12 +10,7 @@
  * transcript quick row: six quick picks inline + the + opener.
  */
 import type { CSSProperties } from "react";
-import { ReactionEmojiPanel } from "@musepi/client-core/src/components/transcript/ReactionEmojiPanel";
-import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
-import type { RpcClient } from "@musepi/client-core";
-import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
-import type { SessionEntry } from "@musepi/pi-wire";
-import { countAll, mount, sleep, type GuiScenario } from "../gui-probe-helpers";
+import { countAll, type GuiScenario, mount, sleep } from "../gui-probe-helpers";
 
 const entries = [
 	{
@@ -36,7 +36,8 @@ const entries = [
 const rpc = {
 	request: async (method: string) => {
 		if (method.startsWith("models.list")) return [];
-		if (method === "session.list") return [{ id: "session-1", agentRole: { id: "bot", name: "Kimi", ownerId: "kimi" } }];
+		if (method === "session.list")
+			return [{ id: "session-1", agentRole: { id: "bot", name: "Kimi", ownerId: "kimi" } }];
 		if (method === "bot.get") return { id: "kimi", name: "Kimi" };
 		if (method === "settings.get") return {};
 		return {};
@@ -134,7 +135,11 @@ export default {
 		capture: "viewport",
 		async render(root) {
 			await mount(
-				<div style={{ width: 900, height: 640, display: "flex", background: "var(--color-background)" } as CSSProperties}>
+				<div
+					style={
+						{ width: 900, height: 640, display: "flex", background: "var(--color-background)" } as CSSProperties
+					}
+				>
 					<ChatView
 						store={store}
 						rpc={rpc}
@@ -166,7 +171,9 @@ export default {
 			const popup = body.querySelector(".gui-menu-popup");
 			const popupStyle = popup ? getComputedStyle(popup) : null;
 			const quoteButtons = [...body.querySelectorAll<HTMLButtonElement>("button")].filter(
-				button => (button.getAttribute("title") ?? "").includes("引用") || (button.getAttribute("title") ?? "").toLowerCase().includes("quote"),
+				button =>
+					(button.getAttribute("title") ?? "").includes("引用") ||
+					(button.getAttribute("title") ?? "").toLowerCase().includes("quote"),
 			);
 			const quotePaths = quoteButtons
 				.map(button => button.querySelector("svg path")?.getAttribute("d") ?? "")
@@ -179,7 +186,7 @@ export default {
 				popupHasGlass: popup?.classList.contains("gui-liquid-glass") ?? false,
 				popupBackground: popupStyle?.backgroundColor ?? "",
 				quoteBtnCount: quoteButtons.length,
-			quotePathHasSquareQuote: quotePaths.some(d => d.startsWith("M14 14a2 2 0 0 0 2-2V8h-2")),
+				quotePathHasSquareQuote: quotePaths.some(d => d.startsWith("M14 14a2 2 0 0 0 2-2V8h-2")),
 				quotePathSample: quotePaths[0]?.slice(0, 60) ?? "",
 			};
 		},

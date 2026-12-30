@@ -19,8 +19,8 @@ import {
 	type ToolChoice,
 	type ToolResultMessage,
 	type ToolResultProviderMetadata,
-	type TSchema,
 	toolWireSchema,
+	type TSchema,
 	validateToolArguments,
 } from "@musepi/pi-ai";
 import {
@@ -32,8 +32,8 @@ import {
 } from "@musepi/pi-ai/dialect";
 import * as AIError from "@musepi/pi-ai/error";
 import {
-	type CursorExecResolvedCarrier,
 	copyCursorExecResolved,
+	type CursorExecResolvedCarrier,
 	kCursorExecResolved,
 } from "@musepi/pi-ai/utils/block-symbols";
 import {

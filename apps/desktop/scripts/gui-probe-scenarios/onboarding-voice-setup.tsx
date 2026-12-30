@@ -82,7 +82,12 @@ export default {
 						border: "1px solid var(--border)",
 					}}
 				>
-					<OnboardingVoiceSetup rpc={rpc} selectedKey="sensevoice" onSelectedKey={() => {}} voiceMode="dictation" />
+					<OnboardingVoiceSetup
+						rpc={rpc}
+						selectedKey="sensevoice"
+						onSelectedKey={() => {}}
+						voiceMode="dictation"
+					/>
 				</div>,
 				root,
 			);

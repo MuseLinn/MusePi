@@ -26,19 +26,19 @@ import { Button, HeightMorph } from "@musepi/client-ui-primitives";
 import { CreditCard, KeyRound, Lock, LogIn, Plus, RefreshCw, Trash2, User } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
-import { proxyFieldErrorSummary } from "./ProxyFields";
-import { SecretProxyUsesPanel } from "./ProxyUsesPanel";
 import {
 	emptyProxyFieldDraft,
 	proxyFieldDraftFromView,
-	proxyRuleSummary,
 	proxyRulesSummary,
+	proxyRuleSummary,
 	proxyUsesFromPayload,
 	type SecretProxyConfig,
 	type SecretProxyUse,
 	validateProxyDraft,
 } from "./proxy";
 import { requestProxyUses } from "./proxy-wiring";
+import { proxyFieldErrorSummary } from "./ProxyFields";
+import { SecretProxyUsesPanel } from "./ProxyUsesPanel";
 import {
 	SecretCardForm,
 	SecretContactForm,
@@ -49,11 +49,11 @@ import {
 } from "./secret-forms";
 import {
 	type BotOption,
+	cardBrandLabel,
 	type CardFormState,
 	CONTACT_FIELD_KEYS,
 	CONTACT_FIELD_MAX,
 	type ContactFormState,
-	cardBrandLabel,
 	contactSummary,
 	type EditFormState,
 	emptyContactFields,
@@ -64,24 +64,25 @@ import {
 	type GrantFormState,
 	httpSchemeName,
 	type KindFilter,
-	type LoginFormState,
 	lastUsedText,
 	lockedReasonText,
 	loginAlsoOn,
 	loginExtraFields,
+	type LoginFormState,
 	luhnValid,
 	type McpGrant,
 	type McpServerOption,
 	MIN_PASSPHRASE_LENGTH,
 	MIN_SECRET_VALUE_LENGTH,
 	normalizeAlsoOnInput,
-	PROVIDER_KINDS,
+	parseHttpOrigins,
 	type ProtectionMode,
 	type ProtectionState,
-	type ProviderFormState,
-	parseHttpOrigins,
+	PROVIDER_KINDS,
 	providerFallbackLabel,
+	type ProviderFormState,
 	providerStatusText,
+	scopeLabel,
 	SECRET_NAME_PATTERN,
 	type SecretBots,
 	type SecretEntryView,
@@ -91,7 +92,6 @@ import {
 	type SecretProviderKind,
 	type SecretProviderStatusView,
 	type SecretStatusResult,
-	scopeLabel,
 	validateExtraRows,
 } from "./secret-model";
 

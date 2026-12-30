@@ -9,10 +9,10 @@
  * preference never pill-ing, and a threshold oscillation count.
  */
 import { ensureLiquidGlass } from "@musepi/client-core";
-import { writeComposerInputStyle } from "@musepi/client-core/src/lib/composer-input-style";
 import { ComposerFrame, type ComposerFrameAttachment } from "@musepi/client-core/src/lib/composer-frame";
+import { writeComposerInputStyle } from "@musepi/client-core/src/lib/composer-input-style";
 import { autosize } from "@musepi/client-ui-composer/src/composer/composer-autosize";
-import { useRef, type CSSProperties, type ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useRef } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
 

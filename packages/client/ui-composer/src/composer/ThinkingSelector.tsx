@@ -1,7 +1,7 @@
 import {
+	thinkingLabel,
 	ThinkingLadderSlider as LadderSlider,
 	type ThinkingLevel,
-	thinkingLabel,
 } from "@musepi/client-ui-settings-form";
 import { resolveThinkingBrandTone } from "@musepi/client-ui-settings-form/src/client/thinking-tone";
 import type { ReactNode } from "react";

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "bun:test";
-
 import type { FetchImpl } from "@musepi/pi-ai/types";
 import type { UsageFetchContext, UsageFetchParams } from "@musepi/pi-ai/usage";
 import { syntheticUsageProvider } from "@musepi/pi-ai/usage/synthetic";

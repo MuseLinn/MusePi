@@ -1,6 +1,6 @@
 import { t } from "@musepi/client-core";
-import { ToolView } from "@musepi/client-core/src/tool-render/ToolView.tsx";
 import { taskRenderer } from "@musepi/client-core/src/tool-render/tools/task.tsx";
+import { ToolView } from "@musepi/client-core/src/tool-render/ToolView.tsx";
 import { Check } from "lucide-react";
 import type { ReactNode } from "react";
 

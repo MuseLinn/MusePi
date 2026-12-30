@@ -11,10 +11,10 @@
  * label and reads as a layout bug that is not there.
  */
 import { t } from "@musepi/client-core";
-import AgentPresetPage from "../../src/plugins/ui-agent-preset/page";
-import NotificationsSettingsPage from "../../src/plugins/ui-account-notifications/page";
-import SubagentsSettingsPage from "../../src/plugins/ui-settings-subagent/page";
 import { act } from "react";
+import NotificationsSettingsPage from "../../src/plugins/ui-account-notifications/page";
+import AgentPresetPage from "../../src/plugins/ui-agent-preset/page";
+import SubagentsSettingsPage from "../../src/plugins/ui-settings-subagent/page";
 import { type GuiScenario, measure, mount, sleep } from "../gui-probe-helpers";
 
 /** Daemon stand-in carrying enough schema to render these pages' bodies: both

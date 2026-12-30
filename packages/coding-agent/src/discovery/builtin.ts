@@ -9,7 +9,7 @@ import { YAML } from "bun";
 import { getManagedSkillsDir, MANAGED_SKILLS_PROVIDER_ID } from "../autolearn/managed-skills";
 import { registerProvider } from "../capability";
 import { type ContextFile, contextFileCapability } from "../capability/context-file";
-import { type Extension, type ExtensionManifest, extensionCapability } from "../capability/extension";
+import { type Extension, extensionCapability, type ExtensionManifest } from "../capability/extension";
 import {
 	type ExtensionModule,
 	extensionModuleCapability,
@@ -20,7 +20,7 @@ import { readDirEntries, readFile } from "../capability/fs";
 import { type Hook, hookCapability } from "../capability/hook";
 import { hostPluginCapability } from "../capability/host-plugin";
 import { type Instruction, instructionCapability } from "../capability/instruction";
-import { type MCPServer, mcpCapability } from "../capability/mcp";
+import { mcpCapability, type MCPServer } from "../capability/mcp";
 import { type Prompt, promptCapability } from "../capability/prompt";
 import { type Rule, ruleCapability } from "../capability/rule";
 import { type Settings, settingsCapability } from "../capability/settings";
@@ -39,8 +39,8 @@ import {
 	getExtensionNameFromPath,
 	loadFilesFromDir,
 	parseRequestIdFormat,
-	SOURCE_PATHS,
 	scanSkillsFromDir,
+	SOURCE_PATHS,
 } from "./helpers";
 
 const PROVIDER_ID = "native";

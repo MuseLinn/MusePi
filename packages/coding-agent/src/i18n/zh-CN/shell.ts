@@ -57,7 +57,7 @@ export const shell = {
 	"shell.text2": "（子）",
 	"next step": "下一步",
 	"Esc done": "Esc 完成",
-	"new": "新建",
+	new: "新建",
 	"switch mode": "切换模式",
 	"skip setup": "跳过设置",
 	"external editor": "外部编辑器",

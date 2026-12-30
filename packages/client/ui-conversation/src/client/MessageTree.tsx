@@ -28,8 +28,8 @@ import {
 import {
 	computeTreeGraph,
 	TreeGutter,
-	TreeNodeRow,
 	treeGutterGeometry,
+	TreeNodeRow,
 } from "@musepi/client-ui-conversation/src/client/trajectory-tree";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { SessionEntry } from "@musepi/pi-wire";

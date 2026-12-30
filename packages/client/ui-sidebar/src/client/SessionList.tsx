@@ -25,8 +25,8 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { clearSessionHover, isUserFork, reportSessionHover, type SessionHoverPayload } from "./SessionHoverCard";
 import { flattenTree, sessionAncestorIds, sessionSortKey, sortSessionTree } from "./session-list-shared";
+import { clearSessionHover, isUserFork, reportSessionHover, type SessionHoverPayload } from "./SessionHoverCard";
 
 /** All session ids currently visible in split view panes (null in single-pane mode). */
 export const SplitVisibleSessionsContext = createContext<ReadonlySet<string> | null>(null);

@@ -7,9 +7,9 @@
  * declared transform transition — a snap or a mis-measure both fail.
  */
 import { useState } from "react";
+import { SettingsNav } from "../../src/plugins/settings-shell/SettingsNav";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { countAll, measure, mount, sleep } from "../gui-probe-helpers";
-import { SettingsNav } from "../../src/plugins/settings-shell/SettingsNav";
 
 function Harness() {
 	const [active, setActive] = useState<string>("appearance");

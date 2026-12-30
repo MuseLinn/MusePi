@@ -4,10 +4,10 @@ import {
 	type Keybinding,
 	type KeybindingDefinitions,
 	type KeybindingsConfig,
+	KeybindingsManager as TuiKeybindingsManager,
 	type KeyId,
 	setKeybindings,
 	TUI_KEYBINDINGS,
-	KeybindingsManager as TuiKeybindingsManager,
 } from "@musepi/pi-tui";
 import { getActiveProfile, getAgentDir, getProfileRootDir, isEnoent, logger } from "@musepi/pi-utils";
 import { JSONC, YAML } from "bun";

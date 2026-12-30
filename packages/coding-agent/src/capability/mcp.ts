@@ -5,8 +5,8 @@
  * All providers translate their native format to this shape.
  */
 
-import type { MCPProtocolMode, MCPRequestIdFormat } from "../mcp/types";
 import { defineCapability } from ".";
+import type { MCPProtocolMode, MCPRequestIdFormat } from "../mcp/types";
 import type { SourceMeta } from "./types";
 
 /**

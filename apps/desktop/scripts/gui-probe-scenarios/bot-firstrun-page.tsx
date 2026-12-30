@@ -1,3 +1,4 @@
+import { BotLaneLanding } from "@musepi/client-ui-agents/src/client/BotLaneLanding";
 /**
  * The bot lane's first-run page, and the rule that gates it.
  *
@@ -15,9 +16,8 @@
  * itself, which no stylesheet can express.
  */
 import type { CSSProperties } from "react";
-import { BotLaneFirstRun } from "../../src/plugins/bot-lane/BotLaneFirstRun";
-import { BotLaneLanding } from "@musepi/client-ui-agents/src/client/BotLaneLanding";
 import { botFirstRunVisible, laneOpenLeavesLane } from "../../src/lib/bot-lane-open";
+import { BotLaneFirstRun } from "../../src/plugins/bot-lane/BotLaneFirstRun";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
 
@@ -125,7 +125,11 @@ export default {
 				},
 			} as never;
 			await mount(
-				<div style={{ width: 900, height: 620, display: "flex", background: "var(--color-background)" } as CSSProperties}>
+				<div
+					style={
+						{ width: 900, height: 620, display: "flex", background: "var(--color-background)" } as CSSProperties
+					}
+				>
 					<BotLaneLanding
 						rpc={rpc}
 						onOpenBot={sessionId => {

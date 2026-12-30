@@ -19,7 +19,11 @@ const BAR_SPACE = 96;
 
 function phoneScene(children: React.ReactNode): React.ReactNode {
 	return (
-		<div className="sh-app" data-surface="mobile" style={{ width: 360, height: 780, display: "flex", flexDirection: "column" }}>
+		<div
+			className="sh-app"
+			data-surface="mobile"
+			style={{ width: 360, height: 780, display: "flex", flexDirection: "column" }}
+		>
 			{children}
 			{/* The floating pill, fixed the way the shell paints it. */}
 			<div className="sh-tabbar" style={{ height: 56 }} />
@@ -96,7 +100,11 @@ export default {
 			await mount(
 				phoneScene(
 					<main className="sh-main" style={{ flex: 1, minHeight: 0, display: "flex" }}>
-						<section className="sh-content" data-rail="false" style={{ flex: 1, minHeight: 0, overflow: "hidden", display: "flex" }}>
+						<section
+							className="sh-content"
+							data-rail="false"
+							style={{ flex: 1, minHeight: 0, overflow: "hidden", display: "flex" }}
+						>
 							<div className="sh-panel">
 								<MobileSettings />
 							</div>
@@ -170,11 +178,14 @@ export default {
 				hasIndicator: indicator !== null,
 				// After the flight the tile must sit on the NEW active slot.
 				landedOnActive:
-					r === undefined || s === undefined ? null : Math.abs(r.left - s.left) <= 1 && Math.abs(r.top - s.top) <= 1,
+					r === undefined || s === undefined
+						? null
+						: Math.abs(r.left - s.left) <= 1 && Math.abs(r.top - s.top) <= 1,
 				// The active button itself keeps a transparent fill: the tile is the
 				// only accent, or the two would double up mid-flight.
-				activeItemBackground:
-					getComputedStyle(body.querySelector<HTMLElement>(".sh-tabbar-item--active") as HTMLElement).backgroundColor,
+				activeItemBackground: getComputedStyle(
+					body.querySelector<HTMLElement>(".sh-tabbar-item--active") as HTMLElement,
+				).backgroundColor,
 			};
 		},
 		expect: {

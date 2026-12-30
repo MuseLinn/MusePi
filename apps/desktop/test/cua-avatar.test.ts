@@ -3,8 +3,8 @@ import { describe, expect, test } from "bun:test";
 import {
 	CUA_AVATAR_MAX_DATA_URL,
 	CUA_AVATAR_PHOTO_INPUT_MAX,
-	type CuaHolderEntry,
 	cuaAvatarSignature,
+	type CuaHolderEntry,
 	resolveCuaAvatar,
 } from "../src/lib/cua-avatar";
 

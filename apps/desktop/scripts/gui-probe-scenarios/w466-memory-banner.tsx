@@ -137,14 +137,15 @@ export default {
 			const page = body.querySelector<HTMLElement>(".gui-memory-backend-page")!;
 			const maintenance = body.querySelector<HTMLElement>(".gui-memory-maintenance")!;
 			const strip = body.querySelector<HTMLElement>(".gui-memory-strip")!;
-			const schema = page.querySelector<HTMLElement>(".gui-schema-card, .gui-settings-group-card, [class*='schema']");
+			const schema = page.querySelector<HTMLElement>(
+				".gui-schema-card, .gui-settings-group-card, [class*='schema']",
+			);
 			const workspace = body.querySelector<HTMLElement>(".gui-memory-workspace")!;
 			const p = page.getBoundingClientRect();
 			const m = maintenance.getBoundingClientRect();
 			const s = strip.getBoundingClientRect();
 			const w = workspace.getBoundingClientRect();
-			const bannerIcon =
-				strip.querySelector<HTMLElement>(".gui-memory-banner-icon svg") !== null;
+			const bannerIcon = strip.querySelector<HTMLElement>(".gui-memory-banner-icon svg") !== null;
 			const bannerActions = strip.querySelectorAll<HTMLElement>("button.gui-memory-action").length;
 			const facts = strip.querySelectorAll<HTMLElement>(".gui-memory-metric").length;
 			const grid = maintenance.querySelector<HTMLElement>(".gui-memory-status-grid");
@@ -169,8 +170,7 @@ export default {
 				hasSeparateGrid: grid !== null,
 				hasBackendSchema: schema !== null,
 				hasStatusText: /Local|本地/.test(pageText) && /运行中|Running|Ready|活跃/.test(pageText),
-				hasCounters:
-					pageText.includes("42") && pageText.includes("128") && pageText.includes("7"),
+				hasCounters: pageText.includes("42") && pageText.includes("128") && pageText.includes("7"),
 				hasFailure: maintenance.querySelectorAll("[data-memory-error], .gui-memory-status-note--error").length,
 			};
 		},

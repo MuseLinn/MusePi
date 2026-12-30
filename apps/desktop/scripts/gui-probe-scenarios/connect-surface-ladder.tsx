@@ -1,3 +1,4 @@
+import { ConnectScreen } from "@musepi/client-core/src/components/shell/ConnectScreen";
 /** The connect screen at phone size: does a card read as a surface? */
 /**
  * The connect screen at phone size: does a card read as a surface?
@@ -10,7 +11,6 @@
  */
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
-import { ConnectScreen } from "@musepi/client-core/src/components/shell/ConnectScreen";
 
 const lum = (c: string | null): number | null => {
 	if (!c) return null;

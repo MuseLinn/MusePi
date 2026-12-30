@@ -12,7 +12,7 @@
  */
 import { logger } from "@musepi/pi-utils";
 import { registerProvider } from "../capability";
-import { type MCPServer, mcpCapability } from "../capability/mcp";
+import { mcpCapability, type MCPServer } from "../capability/mcp";
 import type { LoadContext, LoadResult } from "../capability/types";
 import { loadConnectorCatalog } from "../connectors/catalog";
 import { projectConnectorServers } from "../connectors/runtime";

@@ -31,21 +31,21 @@ import {
 	removeManagedMcpOAuthCredential,
 	removeManagedMcpOAuthCredentials,
 } from "../../mcp/oauth-credentials";
-import { MCPOAuthFlow, type MCPStoredOAuthCredential, mcpOAuthCredentialId } from "../../mcp/oauth-flow";
+import { mcpOAuthCredentialId, MCPOAuthFlow, type MCPStoredOAuthCredential } from "../../mcp/oauth-flow";
 import {
 	clearSmitheryApiKey,
 	createSmitheryCliAuthSession,
 	getSmitheryApiKey,
 	getSmitheryLoginUrl,
 	pollSmitheryCliAuthSession,
-	type SmitheryCliPollResponse,
 	saveSmitheryApiKey,
+	type SmitheryCliPollResponse,
 } from "../../mcp/smithery-auth";
 import { SmitheryConnectError } from "../../mcp/smithery-connect";
 import {
+	searchSmitheryRegistry,
 	SmitheryRegistryError,
 	type SmitherySearchResult,
-	searchSmitheryRegistry,
 	toConfigName,
 } from "../../mcp/smithery-registry";
 import type {

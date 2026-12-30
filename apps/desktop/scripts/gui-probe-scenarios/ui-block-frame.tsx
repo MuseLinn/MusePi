@@ -33,7 +33,10 @@ function transcript(layout: "bubble" | "flat", sources: string[] = [SOURCE]) {
 						<div className="tr-prose">
 							<p>结论如下：</p>
 							{sources.map(source => (
-								<div key={source.slice(0, 24)} dangerouslySetInnerHTML={{ __html: renderUiBlockFence(source) }} />
+								<div
+									key={source.slice(0, 24)}
+									dangerouslySetInnerHTML={{ __html: renderUiBlockFence(source) }}
+								/>
 							))}
 						</div>
 					</div>

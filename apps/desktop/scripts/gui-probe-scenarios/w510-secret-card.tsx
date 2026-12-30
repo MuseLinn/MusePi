@@ -29,9 +29,12 @@ function metrics(): Record<string, unknown> {
 		formKind: form?.getAttribute("data-secret-form") ?? null,
 		title: document.querySelector(".gui-secret-title")?.textContent ?? null,
 		primaryButtons: countAll(document.body, ".gui-actions .gui-btn-primary, .gui-secret-actions .gui-btn-primary"),
-		numberMasked: number ? number.type === "password" && (number.getAttribute("style") ?? "").includes("text-security") : false,
+		numberMasked: number
+			? number.type === "password" && (number.getAttribute("style") ?? "").includes("text-security")
+			: false,
 		cvcMasked: cvc ? cvc.type === "password" : false,
-		brandHint: document.querySelector('[data-secret-form="card"] .gui-secret-field-hint')?.textContent?.trim() ?? null,
+		brandHint:
+			document.querySelector('[data-secret-form="card"] .gui-secret-field-hint')?.textContent?.trim() ?? null,
 		selectTrigger: document.querySelector(".gui-select-trigger")?.textContent?.trim() ?? null,
 		fieldsCount: countAll(document.body, "[data-secret-field]"),
 		allButtons: countAll(document.body, ".gui-secret-actions .gui-btn"),

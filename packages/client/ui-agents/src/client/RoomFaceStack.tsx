@@ -69,10 +69,7 @@ export function faceForRoomMember(member: RoomFace): {
 
 /** How many faces the island draws, and whether the rest are counted. */
 export type FaceLayout =
-	| { kind: "single" }
-	| { kind: "pair" }
-	| { kind: "fan" }
-	| { kind: "overflow"; shown: number; rest: number };
+	{ kind: "single" } | { kind: "pair" } | { kind: "fan" } | { kind: "overflow"; shown: number; rest: number };
 
 /**
  * The layout for a member count.

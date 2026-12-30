@@ -15,7 +15,7 @@
  */
 
 import type { RpcClient } from "@musepi/client-core";
-import { Segmented, type SegmentedOption, type TranslationKey, t } from "@musepi/client-core";
+import { Segmented, type SegmentedOption, t, type TranslationKey } from "@musepi/client-core";
 import { reportRequestFailure } from "@musepi/client-core/src/lib/report-request-failure";
 import { logoutProvider } from "@musepi/client-core/src/lib/rpc-commands";
 import { usePointerLight } from "@musepi/client-core/src/lib/use-pointer-light";

@@ -34,31 +34,31 @@ function island(notice: string | null): React.ReactNode {
 					data-agent-role="bot"
 					{...(notice ? { "data-notice": "memory" } : {})}
 				>
-				<span className="gui-agent-island-avatar">
-					<span className="gui-agent-avatar" style={{ width: 28, height: 28, display: "block" }} />
-				</span>
-				<span className="gui-agent-island-copy">
-					<span className="gui-agent-island-line">
-						<span className="gui-agent-island-name">Forge</span>
-						<span className="gui-agent-role-tag">Chief of Staff</span>
+					<span className="gui-agent-island-avatar">
+						<span className="gui-agent-avatar" style={{ width: 28, height: 28, display: "block" }} />
 					</span>
-					<span className="gui-agent-island-meta">
-						{notice ? (
-							<span className="gui-agent-island-notice" data-kind="memory">
-								<span className="gui-agent-island-notice-icon" />
-								<span className="gui-agent-island-notice-text">{notice}</span>
-							</span>
-						) : (
-							<>
-								<span className="gui-agent-island-dot" aria-hidden="true" />
-								<span className="gui-agent-island-status">空闲</span>
-								<span className="gui-agent-island-sep" aria-hidden="true" />
-								<span className="gui-agent-island-time">2h</span>
-							</>
-						)}
+					<span className="gui-agent-island-copy">
+						<span className="gui-agent-island-line">
+							<span className="gui-agent-island-name">Forge</span>
+							<span className="gui-agent-role-tag">Chief of Staff</span>
+						</span>
+						<span className="gui-agent-island-meta">
+							{notice ? (
+								<span className="gui-agent-island-notice" data-kind="memory">
+									<span className="gui-agent-island-notice-icon" />
+									<span className="gui-agent-island-notice-text">{notice}</span>
+								</span>
+							) : (
+								<>
+									<span className="gui-agent-island-dot" aria-hidden="true" />
+									<span className="gui-agent-island-status">空闲</span>
+									<span className="gui-agent-island-sep" aria-hidden="true" />
+									<span className="gui-agent-island-time">2h</span>
+								</>
+							)}
+						</span>
 					</span>
-				</span>
-				<span className="gui-agent-island-go" aria-hidden="true" />
+					<span className="gui-agent-island-go" aria-hidden="true" />
 				</button>
 			</div>
 		</div>
@@ -152,13 +152,7 @@ const scenarios = {
 		// The click stands in for the memory-write event landing: the GIF phase
 		// replays steps AFTER the static capture, so a mount timer would fire
 		// (and expire) before recording starts.
-		steps: [
-			{ waitMs: 700 },
-			{ click: ".gui-agent-island" },
-			{ waitMs: 1400 },
-			{ waitMs: 1500 },
-			{ waitMs: 900 },
-		],
+		steps: [{ waitMs: 700 }, { click: ".gui-agent-island" }, { waitMs: 1400 }, { waitMs: 1500 }, { waitMs: 900 }],
 		async render(root: HTMLElement) {
 			const { useEffect, useRef } = await import("react");
 			const { useIslandNotice } = await import("@musepi/client-core/src/lib/island-notice");
@@ -196,13 +190,15 @@ const scenarios = {
 					// transitioning (measured in the transition scenario).
 					<div
 						ref={tickRef}
-						style={{
-							position: "relative",
-							height: 64,
-							padding: "6px 12px",
-							background: "var(--bg)",
-							width: 720,
-						} as CSSProperties}
+						style={
+							{
+								position: "relative",
+								height: 64,
+								padding: "6px 12px",
+								background: "var(--bg)",
+								width: 720,
+							} as CSSProperties
+						}
 					>
 						<div ref={bodyRef} className="gui-agent-island-body">
 							<button
@@ -290,13 +286,15 @@ const scenarios = {
 					// states and the morph never runs. Absolute island body,
 					// real positioning, real measurement.
 					<div
-						style={{
-							position: "relative",
-							height: 64,
-							padding: "6px 12px",
-							background: "var(--bg)",
-							width: 720,
-						} as CSSProperties}
+						style={
+							{
+								position: "relative",
+								height: 64,
+								padding: "6px 12px",
+								background: "var(--bg)",
+								width: 720,
+							} as CSSProperties
+						}
 					>
 						<div ref={bodyRef} className="gui-agent-island-body">
 							<button
@@ -371,8 +369,7 @@ const scenarios = {
 				start,
 				end,
 				distinct: new Set(trace).size,
-				hasIntermediate:
-					lo !== null && hi !== null && trace.some(w => w > lo + 2 && w < hi - 2),
+				hasIntermediate: lo !== null && hi !== null && trace.some(w => w > lo + 2 && w < hi - 2),
 				hasNotice: body.querySelector(".gui-agent-island-notice") !== null,
 				traceHead: trace.slice(0, 12),
 			};
@@ -489,9 +486,8 @@ const scenarios = {
 		capture: "body",
 		async render(root: HTMLElement) {
 			const { IslandDeck } = await import("@musepi/client-ui-agents/src/client/island-deck");
-			const { connectionIslandPod, memoryIslandPod } = await import(
-				"@musepi/client-ui-agents/src/client/island-pods"
-			);
+			const { connectionIslandPod, memoryIslandPod } =
+				await import("@musepi/client-ui-agents/src/client/island-pods");
 			const pods = [
 				memoryIslandPod({ count: 12, onOpen: () => {} }),
 				connectionIslandPod({ state: "closed", onReconnect: () => {} }),
@@ -640,7 +636,11 @@ const scenarios = {
 				].filter((pod): pod is NonNullable<typeof pod> => pod !== null);
 				return (
 					<div style={{ position: "relative", height: 640, background: "var(--bg)", width: 720 } as CSSProperties}>
-						<IslandDeck pods={pods} openId={openId} onToggle={id => setOpenId(open => (open === id ? null : id))} />
+						<IslandDeck
+							pods={pods}
+							openId={openId}
+							onToggle={id => setOpenId(open => (open === id ? null : id))}
+						/>
 					</div>
 				);
 			}
@@ -824,8 +824,7 @@ const scenarios = {
 				start,
 				end,
 				distinct: new Set(trace).size,
-				hasIntermediate:
-					lo !== null && hi !== null && trace.some(h => h > lo + 2 && h < hi - 2),
+				hasIntermediate: lo !== null && hi !== null && trace.some(h => h > lo + 2 && h < hi - 2),
 				exitSeen: host?.dataset?.collapseExit === "1",
 				endHeight: end,
 			};
@@ -969,8 +968,7 @@ const scenarios = {
 				start,
 				end,
 				distinct: new Set(trace).size,
-				hasIntermediate:
-					lo !== null && hi !== null && trace.some(h => h > lo + 2 && h < hi - 2),
+				hasIntermediate: lo !== null && hi !== null && trace.some(h => h > lo + 2 && h < hi - 2),
 				exitSeen: host?.dataset?.collapseExit === "1",
 			};
 		},
@@ -1062,8 +1060,7 @@ const scenarios = {
 				start,
 				end,
 				distinct: new Set(trace).size,
-				hasIntermediate:
-					lo !== null && hi !== null && trace.some(w => w > lo + 2 && w < hi - 2),
+				hasIntermediate: lo !== null && hi !== null && trace.some(w => w > lo + 2 && w < hi - 2),
 				isDmCapsule: body.querySelector("[data-bot-dm-capsule]") !== null,
 			};
 		},

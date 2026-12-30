@@ -10,7 +10,7 @@ import { getCachedModelsDevPayload } from "@musepi/pi-catalog/provider-models/op
 import { getVariantAliasSources, resolveVariantAlias } from "@musepi/pi-catalog/variant-collapse";
 import { logger } from "@musepi/pi-utils";
 import { createLiveConfigHeaders, type HeaderSource } from "./model-config-values";
-import { type ModelPatch, mergeCompat, mergeRemoteCompactionConfig } from "./model-patch";
+import { mergeCompat, mergeRemoteCompactionConfig, type ModelPatch } from "./model-patch";
 import { parseModelString } from "./model-resolver";
 import type { ModelOverride, ProviderAuthMode } from "./models-config-schema";
 export interface CustomModelDefinitionLike extends ModelPatch {

@@ -49,18 +49,18 @@ const LIST = (
 				<div className="gui-pr-list-copy">
 					<span className="gui-pr-list-title">#{44 + index} DRAFT: replace software icons</span>
 					<span className="gui-pr-list-meta">
-				<span className="gui-pr-diff">
-					<span className="gui-pr-diff-bar">
-						{Array.from({ length: 5 }, (_, cell) => (
-							<span
-								key={cell}
-								className={`gui-pr-diff-cell${cell < 4 ? " gui-pr-diff-cell--add" : " gui-pr-diff-cell--del"}`}
-							/>
-						))}
-					</span>
-					<span className="gui-pr-diff-add">+74</span>
-					<span className="gui-pr-diff-del">−954</span>
-				</span>
+						<span className="gui-pr-diff">
+							<span className="gui-pr-diff-bar">
+								{Array.from({ length: 5 }, (_, cell) => (
+									<span
+										key={cell}
+										className={`gui-pr-diff-cell${cell < 4 ? " gui-pr-diff-cell--add" : " gui-pr-diff-cell--del"}`}
+									/>
+								))}
+							</span>
+							<span className="gui-pr-diff-add">+74</span>
+							<span className="gui-pr-diff-del">−954</span>
+						</span>
 						<span className="gui-pr-list-branches">cursor/tui-release-installer → main</span>
 					</span>
 				</div>

@@ -9,7 +9,7 @@ import {
 	libraryFileMime,
 	libraryLimitUtf8Bytes,
 } from "../src/files";
-import { type LibraryFileRef, libraryCategoryOf } from "../src/types";
+import { libraryCategoryOf, type LibraryFileRef } from "../src/types";
 
 describe("library file helpers", () => {
 	it("derives extensions and mimes without confusing dotted names", () => {

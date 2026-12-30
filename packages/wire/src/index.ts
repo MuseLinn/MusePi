@@ -340,9 +340,7 @@ export type SessionKind = "coding" | "bot" | "group";
  *  记录"谁在这条时间线上说过什么"。房间 id 指向 `groups/<id>/group.json`，
  *  与会话一一对应（一个房间一条时间线，不按轮次拆分）。 */
 export type SessionOwner =
-	| { kind: "project"; id: string }
-	| { kind: "bot"; id: string }
-	| { kind: "group"; id: string };
+	{ kind: "project"; id: string } | { kind: "bot"; id: string } | { kind: "group"; id: string };
 
 export interface SessionHeader {
 	type: "session";

@@ -8,9 +8,9 @@ import {
 	isOfficeKitError,
 	isSpreadsheet,
 	type OfficeExtension,
+	officeExtensionOf,
 	type OfficeFileResult,
 	type OfficeImagesResult,
-	officeExtensionOf,
 } from "../office/office-kit";
 import officeConvertDescription from "../prompts/tools/office_convert.md" with { type: "text" };
 import officeRecalculateDescription from "../prompts/tools/office_recalculate.md" with { type: "text" };

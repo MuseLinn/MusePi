@@ -1,6 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
-import { getLocalAgentUpdatesController } from "@musepi/client-core/src/lib/local-agent-updates-store";
 import { ensureLiquidGlass } from "@musepi/client-core/src/lib/liquid-glass";
+import { getLocalAgentUpdatesController } from "@musepi/client-core/src/lib/local-agent-updates-store";
 import { LocalAgentUpdateToast } from "@musepi/client-ui-layout/src/client/LocalAgentUpdateToast";
 import { LocalAgentsPane } from "../../src/plugins/ui-settings-models/local-agents";
 import { type GuiScenario, mount } from "../gui-probe-helpers";
@@ -131,7 +131,8 @@ function makeFakeRpc(): RpcClient {
 						drivable: true,
 						installSpec: {
 							canManagedInstall: false,
-							command: "curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | bash",
+							command:
+								"curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | bash",
 							docsUrl: "https://github.com/aaif-goose/goose",
 						},
 					},
@@ -297,7 +298,8 @@ export default {
 									current: "0.140.0",
 									latest: "0.150.0",
 									state: "failed",
-									reason: "Updater prompted for interactive confirmation; run the update command in a terminal instead.",
+									reason:
+										"Updater prompted for interactive confirmation; run the update command in a terminal instead.",
 									outputTail: ["Found existing installation", "Install anyways?"],
 									command: "codex update",
 									installKind: "self",
@@ -311,7 +313,9 @@ export default {
 			} as unknown as RpcClient;
 			await mount(
 				<div style={{ display: "flex", flexDirection: "column", gap: 18, padding: 20 }}>
-					<style>{".probe-toast-stack .gui-update-toast { position: relative; right: auto; bottom: auto; }"}</style>
+					<style>
+						{".probe-toast-stack .gui-update-toast { position: relative; right: auto; bottom: auto; }"}
+					</style>
 					<div className="probe-toast-stack" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
 						<LocalAgentUpdateToast rpc={updatingRpc} autoPoll={false} />
 						<LocalAgentUpdateToast rpc={failedRpc} autoPoll={false} />

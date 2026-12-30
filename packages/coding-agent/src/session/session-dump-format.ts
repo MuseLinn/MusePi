@@ -14,8 +14,8 @@ import { YAML } from "bun";
 import { canonicalizeMessage } from "../utils/thinking-display";
 import {
 	type BashExecutionMessage,
-	type BranchSummaryMessage,
 	bashExecutionToText,
+	type BranchSummaryMessage,
 	type CompactionSummaryMessage,
 	type CustomMessage,
 	type FileMentionMessage,

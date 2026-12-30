@@ -12,7 +12,7 @@ import { beforeEach, describe, expect, it } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { ExtensionRuntime } from "@musepi/pi-coding-agent/extensibility/extensions/loader";
-import { ExtensionRunner, emitSessionStartEvent } from "@musepi/pi-coding-agent/extensibility/extensions/runner";
+import { emitSessionStartEvent, ExtensionRunner } from "@musepi/pi-coding-agent/extensibility/extensions/runner";
 import { mountPlugin } from "@musepi/pi-coding-agent/extensibility/plugins/runtime/mount";
 import { SessionManager } from "@musepi/pi-coding-agent/session/session-manager";
 import { TempDir } from "@musepi/pi-utils";

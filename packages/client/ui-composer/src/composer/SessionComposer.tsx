@@ -18,8 +18,8 @@ import {
 } from "@musepi/client-core/src/lib/btw-store";
 import {
 	type CompanionMood,
-	type CompanionState,
 	companionPlacementShowsComposer,
+	type CompanionState,
 } from "@musepi/client-core/src/lib/companion";
 import type { ComposerAttachRef } from "@musepi/client-core/src/lib/composer-attach";
 import { ComposerFrame } from "@musepi/client-core/src/lib/composer-frame";
@@ -63,8 +63,6 @@ import {
 	COMPOSER_REQUEST_DRAFT_SLOT,
 	COMPOSER_RIGHT_SLOT,
 } from "@musepi/client-ui-composer/client";
-import { AttachMenu } from "@musepi/client-ui-composer/src/composer/AttachMenu";
-import { AutoresearchPanel } from "@musepi/client-ui-composer/src/composer/AutoresearchPanel";
 import {
 	EnhanceButton,
 	type EnhanceState,
@@ -76,16 +74,18 @@ import {
 } from "@musepi/client-ui-composer/src/composer/action-buttons";
 import { CompactionStatusLine } from "@musepi/client-ui-composer/src/composer/agent-status-line";
 import { ApprovalModeButton } from "@musepi/client-ui-composer/src/composer/approval-mode-button";
+import { AttachMenu } from "@musepi/client-ui-composer/src/composer/AttachMenu";
+import { AutoresearchPanel } from "@musepi/client-ui-composer/src/composer/AutoresearchPanel";
+import { attachmentChipActions } from "@musepi/client-ui-composer/src/composer/chip-actions";
 import { CompanionArt, SubagentMiniPets, useCompanionArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
+import { CompletionMenus, SlashNotice } from "@musepi/client-ui-composer/src/composer/completion-menus";
+import { autosize } from "@musepi/client-ui-composer/src/composer/composer-autosize";
+import { ContextUsageCard } from "@musepi/client-ui-composer/src/composer/context-dialog";
 import {
 	ContextRing,
 	fetchUsageQuotaView,
 	type UsageQuotaView,
 } from "@musepi/client-ui-composer/src/composer/ContextRing";
-import { attachmentChipActions } from "@musepi/client-ui-composer/src/composer/chip-actions";
-import { CompletionMenus, SlashNotice } from "@musepi/client-ui-composer/src/composer/completion-menus";
-import { autosize } from "@musepi/client-ui-composer/src/composer/composer-autosize";
-import { ContextUsageCard } from "@musepi/client-ui-composer/src/composer/context-dialog";
 import { DebugToolsPanel } from "@musepi/client-ui-composer/src/composer/DebugToolsPanel";
 import { DesignStyleSelect } from "@musepi/client-ui-composer/src/composer/design-styles";
 import {
@@ -96,9 +96,6 @@ import {
 import { insertComposerToken } from "@musepi/client-ui-composer/src/composer/insert-token";
 import { LargeTextPasteGesture } from "@musepi/client-ui-composer/src/composer/large-text-paste";
 import { LongPasteDialog } from "@musepi/client-ui-composer/src/composer/long-paste-dialog";
-import { useAgentPresets } from "@musepi/client-ui-composer/src/composer/ModelSelector";
-import { AgentPresetChip, ModelThinkingCapsule } from "@musepi/client-ui-composer/src/composer/ModelThinkingCapsule";
-import { MultiPetStage, usePetStageConfig } from "@musepi/client-ui-composer/src/composer/MultiPetStage";
 import { MagicKeywordTip } from "@musepi/client-ui-composer/src/composer/magic-keyword-tip";
 import {
 	deleteMentionTokenAfter,
@@ -108,14 +105,17 @@ import {
 	resolveMentionChip,
 } from "@musepi/client-ui-composer/src/composer/mention-token";
 import { PlanChip } from "@musepi/client-ui-composer/src/composer/mode-chips";
+import { useAgentPresets } from "@musepi/client-ui-composer/src/composer/ModelSelector";
+import { AgentPresetChip, ModelThinkingCapsule } from "@musepi/client-ui-composer/src/composer/ModelThinkingCapsule";
+import { MultiPetStage, usePetStageConfig } from "@musepi/client-ui-composer/src/composer/MultiPetStage";
 import { PlanPanel } from "@musepi/client-ui-composer/src/composer/plan-panel";
-import { QuotaPillButton } from "@musepi/client-ui-composer/src/composer/QuotaDisplay";
 import { QueuePanel } from "@musepi/client-ui-composer/src/composer/queue-panel";
+import { QuotaPillButton } from "@musepi/client-ui-composer/src/composer/QuotaDisplay";
 import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards";
 import { ScreenshotEditorDialog } from "@musepi/client-ui-composer/src/composer/ScreenshotEditorDialog";
-import { SketchPad } from "@musepi/client-ui-composer/src/composer/SketchPad";
 import { withSessionReferences } from "@musepi/client-ui-composer/src/composer/session-references";
 import { SharedComposerEditorSlot } from "@musepi/client-ui-composer/src/composer/shared-editor-host";
+import { SketchPad } from "@musepi/client-ui-composer/src/composer/SketchPad";
 import { SlashCommandTip } from "@musepi/client-ui-composer/src/composer/slash-command-tip";
 import { SwarmChip } from "@musepi/client-ui-composer/src/composer/status-chips";
 import { type ComposerSendPayload, useComposerSurface } from "@musepi/client-ui-composer/src/composer/surface";
@@ -155,9 +155,9 @@ import {
 } from "@musepi/client-ui-composer/src/composer/use-long-text-paste";
 import { useModes } from "@musepi/client-ui-composer/src/composer/use-modes";
 import { useSessionDesignSystem } from "@musepi/client-ui-composer/src/composer/use-session-design-system";
-import { VoiceCallPanel } from "@musepi/client-ui-composer/src/composer/VoiceCallPanel";
 import { VoiceOverlays } from "@musepi/client-ui-composer/src/composer/voice-overlays";
 import { useVoiceSetupGate } from "@musepi/client-ui-composer/src/composer/voice-setup";
+import { VoiceCallPanel } from "@musepi/client-ui-composer/src/composer/VoiceCallPanel";
 import { eventMatches, HeightMorph, Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import type { ModelRef } from "@musepi/pi-catalog/identity/ref";
@@ -2421,13 +2421,37 @@ export function SessionComposer({
 							 * 不占用上方 dock 的状态行，也不会压在对话内容上。 */}
 							{composerDockItems.length > 0 && (
 								<div className="gui-composer-below-dock">
-									<SlotHost rpc={rpc} registryRpc={slotRegistryRpc} slot={COMPOSER_DOCK_SLOT} sessionId={sessionId} cwd={cwd} />
+									<SlotHost
+										rpc={rpc}
+										registryRpc={slotRegistryRpc}
+										slot={COMPOSER_DOCK_SLOT}
+										sessionId={sessionId}
+										cwd={cwd}
+									/>
 								</div>
 							)}
 							{/* conversation.input.overlay / conversation.input.requestDraft / conversation.input.for 座位槽。 */}
-							<SlotHost rpc={rpc} registryRpc={slotRegistryRpc} slot={COMPOSER_OVERLAY_SLOT} sessionId={sessionId} cwd={cwd} />
-							<SlotHost rpc={rpc} registryRpc={slotRegistryRpc} slot={COMPOSER_REQUEST_DRAFT_SLOT} sessionId={sessionId} cwd={cwd} />
-							<SlotHost rpc={rpc} registryRpc={slotRegistryRpc} slot={COMPOSER_FOR_SLOT} sessionId={sessionId} cwd={cwd} />
+							<SlotHost
+								rpc={rpc}
+								registryRpc={slotRegistryRpc}
+								slot={COMPOSER_OVERLAY_SLOT}
+								sessionId={sessionId}
+								cwd={cwd}
+							/>
+							<SlotHost
+								rpc={rpc}
+								registryRpc={slotRegistryRpc}
+								slot={COMPOSER_REQUEST_DRAFT_SLOT}
+								sessionId={sessionId}
+								cwd={cwd}
+							/>
+							<SlotHost
+								rpc={rpc}
+								registryRpc={slotRegistryRpc}
+								slot={COMPOSER_FOR_SLOT}
+								sessionId={sessionId}
+								cwd={cwd}
+							/>
 						</>
 					)
 				}
@@ -2508,18 +2532,42 @@ export function SessionComposer({
 				aboveRow={
 					<div className="gui-composer-above">
 						{/* conversation.input.dock 座位槽：输入卡上方的整行条目。 */}
-						<SlotHost rpc={rpc} registryRpc={slotRegistryRpc} slot={COMPOSER_INPUT_DOCK_SLOT} sessionId={sessionId} cwd={cwd} />
+						<SlotHost
+							rpc={rpc}
+							registryRpc={slotRegistryRpc}
+							slot={COMPOSER_INPUT_DOCK_SLOT}
+							sessionId={sessionId}
+							cwd={cwd}
+						/>
 						{composerLeftItems.length > 0 || activeTask ? (
 							<div className="gui-composer-dock">
 								{/* conversation.input.left chips share the status row with the
 								 * queue/swarm chips. */}
-								<SlotHost rpc={rpc} registryRpc={slotRegistryRpc} slot={COMPOSER_LEFT_SLOT} sessionId={sessionId} cwd={cwd} />
+								<SlotHost
+									rpc={rpc}
+									registryRpc={slotRegistryRpc}
+									slot={COMPOSER_LEFT_SLOT}
+									sessionId={sessionId}
+									cwd={cwd}
+								/>
 								{/* conversation.input.activity 座位槽:
 								 * 进行中的活动(子代理、后台任务)的扩展视图。 */}
-								<SlotHost rpc={rpc} registryRpc={slotRegistryRpc} slot={COMPOSER_ACTIVITY_SLOT} sessionId={sessionId} cwd={cwd} />
+								<SlotHost
+									rpc={rpc}
+									registryRpc={slotRegistryRpc}
+									slot={COMPOSER_ACTIVITY_SLOT}
+									sessionId={sessionId}
+									cwd={cwd}
+								/>
 								{/* conversation.input.plan 座位槽:
 								 * 计划模式旁的扩展控件。 */}
-								<SlotHost rpc={rpc} registryRpc={slotRegistryRpc} slot={COMPOSER_PLAN_SLOT} sessionId={sessionId} cwd={cwd} />
+								<SlotHost
+									rpc={rpc}
+									registryRpc={slotRegistryRpc}
+									slot={COMPOSER_PLAN_SLOT}
+									sessionId={sessionId}
+									cwd={cwd}
+								/>
 								{activeTask && (
 									<div className="gui-mode-row gui-mode-row--status">
 										<SwarmChip
@@ -2571,7 +2619,13 @@ export function SessionComposer({
 					<>
 						{/* conversation.input.attachments 座位槽:
 						 * 附件区——待发附件的清单、扫描、批量操作。 */}
-						<SlotHost rpc={rpc} registryRpc={slotRegistryRpc} slot={COMPOSER_ATTACHMENTS_SLOT} sessionId={sessionId} cwd={cwd} />
+						<SlotHost
+							rpc={rpc}
+							registryRpc={slotRegistryRpc}
+							slot={COMPOSER_ATTACHMENTS_SLOT}
+							sessionId={sessionId}
+							cwd={cwd}
+						/>
 						<AttachMenu
 							goalMode={modes?.goalMode?.enabled === true || goalArmed}
 							planMode={modes?.planMode === true}
@@ -2641,7 +2695,13 @@ export function SessionComposer({
 						{/* conversation.input.model 座位槽:
 						 * 模型选择器旁的事实位——积分余额、模型配额、该模型的
 						 * 专属控件都挂这里,而不是挤进模型菜单里。 */}
-						<SlotHost rpc={rpc} registryRpc={slotRegistryRpc} slot={COMPOSER_MODEL_SLOT} sessionId={sessionId} cwd={cwd} />
+						<SlotHost
+							rpc={rpc}
+							registryRpc={slotRegistryRpc}
+							slot={COMPOSER_MODEL_SLOT}
+							sessionId={sessionId}
+							cwd={cwd}
+						/>
 						{/* Design-style select (M3.7b §3, WorkBuddy footer-pill
 						 * parity): the pick writes via session.setDesignSystem;
 						 * the daemon injects the resolved system's brief
@@ -2677,13 +2737,25 @@ export function SessionComposer({
 					<>
 						{/* conversation.input.right 座位槽:
 						 * 扩展声明 conversation.input.right 槽位即注入工具栏右端。 */}
-						<SlotHost rpc={rpc} registryRpc={slotRegistryRpc} slot={COMPOSER_RIGHT_SLOT} sessionId={sessionId} cwd={cwd} />
+						<SlotHost
+							rpc={rpc}
+							registryRpc={slotRegistryRpc}
+							slot={COMPOSER_RIGHT_SLOT}
+							sessionId={sessionId}
+							cwd={cwd}
+						/>
 						{/* Approval mode (input permission-picker):
 						 * the daemon re-reads tools.approvalMode on every tool call. */}
 						<ApprovalModeButton rpc={rpc} />
 						{/* conversation.input.permission 座位槽:
 						 * 权限模式旁——与「本次调用允许什么」相关的扩展控件。 */}
-						<SlotHost rpc={rpc} registryRpc={slotRegistryRpc} slot={COMPOSER_PERMISSION_SLOT} sessionId={sessionId} cwd={cwd} />
+						<SlotHost
+							rpc={rpc}
+							registryRpc={slotRegistryRpc}
+							slot={COMPOSER_PERMISSION_SLOT}
+							sessionId={sessionId}
+							cwd={cwd}
+						/>
 						{(effectiveContextUsage != null || Boolean(sessionId && rpc)) && (
 							<ContextRing
 								percent={effectiveContextUsage?.percent ?? 0}

@@ -14,13 +14,7 @@
  * root is capped at 320px so the card renders at the narrow column width.
  */
 import { HelperCard, type HelperCardData } from "@musepi/client-core/src/components/HelperCard";
-import {
-	type GuiScenario,
-	clickText,
-	countAll,
-	measure,
-	mount,
-} from "../gui-probe-helpers";
+import { clickText, countAll, type GuiScenario, measure, mount } from "../gui-probe-helpers";
 
 const SELECTORS = {
 	card: ".gui-helper-card",
@@ -64,9 +58,7 @@ const LONG_RESULT = [
 	"4. 0.8.1 · 稳定版 · 修复导出 HTML 时路径转义不完整，需要重启。",
 	"",
 	"最不确定的一项：0.8.2-beta.2 的修复是否合入了 0.8.3 的稳定版分支，现有发布说明没有明确写出，建议查看分支差异确认。",
-	"补充细节：".concat(
-		"该项同时涉及桌面端与移动端的会话缓存，需要分别核对两边的发布页面；".repeat(8),
-	),
+	"补充细节：".concat("该项同时涉及桌面端与移动端的会话缓存，需要分别核对两边的发布页面；".repeat(8)),
 	"https://example.com/releases/notes/security/RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
 ].join("\n");
 
@@ -138,19 +130,12 @@ function snap(body: ParentNode): Record<string, unknown> {
 		// Text inside the bounded scroll area must wrap, not get clipped sideways.
 		textClipPx: Math.max(
 			0,
-			...Array.from(
-				body.querySelectorAll<HTMLElement>(".gui-helper-text"),
-				el => el.scrollWidth - el.clientWidth,
-			),
+			...Array.from(body.querySelectorAll<HTMLElement>(".gui-helper-text"), el => el.scrollWidth - el.clientWidth),
 		),
 	};
 }
 
-async function mountHelper(
-	root: HTMLElement,
-	helper: HelperCardData,
-	onStop?: () => Promise<void>,
-): Promise<void> {
+async function mountHelper(root: HTMLElement, helper: HelperCardData, onStop?: () => Promise<void>): Promise<void> {
 	sizeRoot(root);
 	await mount(<HelperCard helper={helper} onStop={onStop} />, root);
 }

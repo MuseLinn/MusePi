@@ -37,7 +37,9 @@ function parseThinkingLevel(value: string): ResolvedThinkingLevel {
 	if ([ThinkingLevel.Off, ...THINKING_EFFORTS].includes(value as ResolvedThinkingLevel)) {
 		return value as ResolvedThinkingLevel;
 	}
-	return fail(`Invalid thinking level: ${value}. Valid levels: ${[ThinkingLevel.Off, ...THINKING_EFFORTS].join(", ")}`);
+	return fail(
+		`Invalid thinking level: ${value}. Valid levels: ${[ThinkingLevel.Off, ...THINKING_EFFORTS].join(", ")}`,
+	);
 }
 
 function parsePositiveInt(raw: string | undefined, flag: string, fallback: number): number {
@@ -113,7 +115,8 @@ async function resolveFixtures(fixturesArg: string | undefined): Promise<Resolve
 	const entries = await fs.readdir(temp.path(), { withFileTypes: true });
 	const directories = entries.filter(entry => entry.isDirectory());
 	const files = entries.filter(entry => entry.isFile());
-	const dir = directories.length === 1 && files.length === 0 ? path.join(temp.path(), directories[0]!.name) : temp.path();
+	const dir =
+		directories.length === 1 && files.length === 0 ? path.join(temp.path(), directories[0]!.name) : temp.path();
 	return { dir, cleanup: () => temp.remove() };
 }
 
@@ -294,7 +297,9 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 		const renderReport = (result: BenchmarkResult): string =>
 			format === "json" ? generateJsonReport(result) : generateReport(result);
 
-		const progress = values.quiet ? undefined : new LiveProgress(tasks.length * config.runsPerTask, config.runsPerTask);
+		const progress = values.quiet
+			? undefined
+			: new LiveProgress(tasks.length * config.runsPerTask, config.runsPerTask);
 		let latestResult = buildBenchmarkResult({
 			tasks,
 			config,

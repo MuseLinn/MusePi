@@ -76,9 +76,7 @@ export interface SherpaQwen3AsrSttModelSpec extends SttModelBase {
 }
 
 export type SherpaSttModelSpec =
-	| SherpaTransducerSttModelSpec
-	| SherpaSenseVoiceSttModelSpec
-	| SherpaQwen3AsrSttModelSpec;
+	SherpaTransducerSttModelSpec | SherpaSenseVoiceSttModelSpec | SherpaQwen3AsrSttModelSpec;
 
 export type SttModelSpec = TransformersSttModelSpec | SherpaSttModelSpec;
 

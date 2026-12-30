@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test";
 import {
 	nextStrokeId,
 	parseSketchScene,
-	type SketchScene,
-	type SketchStroke,
 	sceneHasImage,
 	sceneStrokesFor,
 	serializeScene,
+	type SketchScene,
+	type SketchStroke,
 } from "@musepi/client-core/src/lib/sketch-scene";
 
 /** A scene that exercises every stride the board stores: pen triplets (with

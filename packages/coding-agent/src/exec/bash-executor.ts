@@ -12,7 +12,7 @@ import { recordShellMinimization } from "../session/shell-minimizer-stats";
 import { OutputSink } from "../session/streaming-output";
 import { resolveApprovalMode } from "../tools/approval-mode";
 import { ConfinementRequiredError, needsConfinement, resolveSandboxMode } from "../tools/execution/confine";
-import { type ConfinementHost, confineArgv } from "../tools/execution/sandbox-provider";
+import { confineArgv, type ConfinementHost } from "../tools/execution/sandbox-provider";
 import { resolveOutputMaxColumns, resolveOutputSinkHeadBytes } from "../tools/output-meta";
 import { getOrCreateSnapshot } from "../utils/shell-snapshot";
 import { loadDirenvEnv } from "./direnv";

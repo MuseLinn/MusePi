@@ -40,8 +40,7 @@ async function installViaPluginRpc(rpc: RpcClient, spec: string): Promise<{ vers
 			timer = setTimeout(() => reject(new Error(`Timed out installing ${spec}`)), TOPIC_INSTALL_TIMEOUT_MS);
 			unlisten = onDaemonEvent(rpc, "plugins.install.state", event => {
 				const payload = event.payload as
-					| { type?: string; installId?: string; state?: string; message?: string; version?: string }
-					| undefined;
+					{ type?: string; installId?: string; state?: string; message?: string; version?: string } | undefined;
 				if (!payload || !installId || payload.installId !== installId) return;
 				if (payload.state === "done") resolve({ version: payload.version });
 				else if (payload.state === "failed") reject(new Error(payload.message || `Failed to install ${spec}`));

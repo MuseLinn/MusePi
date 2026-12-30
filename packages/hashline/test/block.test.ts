@@ -8,9 +8,9 @@ import {
 	InMemoryFilesystem,
 	InMemorySnapshotStore,
 	MismatchError,
+	parsePatch,
 	Patch,
 	Patcher,
-	parsePatch,
 	resolveBlockEdits,
 } from "@musepi/hashline";
 

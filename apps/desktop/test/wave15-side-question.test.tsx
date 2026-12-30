@@ -14,19 +14,19 @@ import {
 	promoteBtwToSession,
 	renameBtwThread,
 	resetBtwStoreMemory,
+	selectBtwThread,
 	SIDE_QUESTION_INSERT_REF_EVENT,
 	SIDE_QUESTION_JUMP_EVENT,
 	type SideQuestionJumpDetail,
 	type SideQuestionRefPayload,
-	selectBtwThread,
 } from "@musepi/client-core/src/lib/btw-store";
 import type { PanelShellProps } from "@musepi/client-core/src/lib/panel-shell";
 import { SessionComposer } from "@musepi/client-ui-composer/src/composer/SessionComposer";
 import { BtwFloatingCard } from "@musepi/client-ui-conversation/src/client/BtwFloatingCard";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { RightPanelEmptyHome } from "../src/plugins/panel/page";
 import SideQuestionPanelPage from "../src/plugins/panel-side-question/page";
+import { RightPanelEmptyHome } from "../src/plugins/panel/page";
 import { setFieldValue } from "./input-driver";
 
 let host: HTMLDivElement;

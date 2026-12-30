@@ -1,13 +1,7 @@
 import type { TinyLocalModelKey, TinyTitleLocalModelKey } from "./models";
 
 export type TinyTitleProgressStatus =
-	| "initiate"
-	| "download"
-	| "progress"
-	| "progress_total"
-	| "done"
-	| "ready"
-	| "error";
+	"initiate" | "download" | "progress" | "progress_total" | "done" | "ready" | "error";
 
 export interface TinyTitleProgressFileState {
 	loaded: number;

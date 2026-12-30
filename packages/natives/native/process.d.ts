@@ -14,4 +14,7 @@ export declare function isProcessRunning(pid: number): boolean;
  * Wait until the referenced pid exits, loading the native addon on first
  * use. Resolves `true` when the process is already unobservable.
  */
-export declare function waitForProcessExit(pid: number, options?: ProcessWaitOptions | undefined | null): Promise<boolean>;
+export declare function waitForProcessExit(
+	pid: number,
+	options?: ProcessWaitOptions | undefined | null,
+): Promise<boolean>;

@@ -32,8 +32,7 @@ describe("STTController speaker modes", () => {
 	let controller: STTController | undefined;
 	let onAudio: ((error: Error | null, samples: Float32Array) => void) | undefined;
 	let frontendEvents:
-		| { onPartial?(result: FrontendStreamResult): void; onSegment?(result: FrontendStreamResult): void }
-		| undefined;
+		{ onPartial?(result: FrontendStreamResult): void; onSegment?(result: FrontendStreamResult): void } | undefined;
 	let service: {
 		streamStart: ReturnType<typeof vi.fn>;
 		streamAudio: ReturnType<typeof vi.fn>;

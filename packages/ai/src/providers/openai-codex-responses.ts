@@ -382,9 +382,7 @@ type CodexEventItem =
 	| ResponseComputerToolCall
 	| ResponseOutputItem.ImageGenerationCall;
 type CodexOutputBlock =
-	| ThinkingContent
-	| TextContent
-	| (ToolCall & { [kStreamingPartialJson]: string; [kStreamingLastParseLen]?: number });
+	ThinkingContent | TextContent | (ToolCall & { [kStreamingPartialJson]: string; [kStreamingLastParseLen]?: number });
 
 interface CodexResponseUsage {
 	input_tokens?: number;
@@ -4500,8 +4498,7 @@ function convertMessages(model: Model<"openai-codex-responses">, context: Genera
 		if (msg.role === "user" || msg.role === "developer") {
 			const providerPayload = (msg as { providerPayload?: AssistantMessage["providerPayload"] }).providerPayload;
 			const historyItems = getOpenAIResponsesHistoryItems(providerPayload, model.provider) as
-				| Array<ResponseInput[number]>
-				| undefined;
+				Array<ResponseInput[number]> | undefined;
 			if (historyItems) {
 				const redactedHistoryItems = redactSensitiveInObject(historyItems).result as Array<ResponseInput[number]>;
 				const replayItems =

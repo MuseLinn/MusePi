@@ -32,9 +32,9 @@ import { type LiveEndpointer, StreamEndpointer } from "./endpointer";
 import {
 	getSttModelSpec,
 	type SherpaSttModelSpec,
+	sherpaSttRequiredFiles,
 	type SttModel,
 	type SttModelKey,
-	sherpaSttRequiredFiles,
 	type TransformersSttModelSpec,
 } from "./models";
 import {

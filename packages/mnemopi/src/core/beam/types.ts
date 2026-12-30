@@ -7,16 +7,7 @@ export type Metadata = Record<string, JsonValue>;
 export type MemoryScope = "global" | "session" | "channel" | string;
 export type TrustTier = "STATED" | "OBSERVED" | "INFERRED" | "SYSTEM" | string;
 export type Veracity =
-	| "unknown"
-	| "likely_true"
-	| "true"
-	| "false"
-	| "stated"
-	| "inferred"
-	| "tool"
-	| "imported"
-	| "contested"
-	| string;
+	"unknown" | "likely_true" | "true" | "false" | "stated" | "inferred" | "tool" | "imported" | "contested" | string;
 
 export interface BeamPluginManager {
 	emit?(event: BeamEvent): void | Promise<void>;

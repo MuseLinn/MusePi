@@ -1,8 +1,8 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import {
-	ApprovalModelPicker,
 	approvalModelOptions,
+	ApprovalModelPicker,
 } from "@musepi/client-ui-settings-form/src/client/approval-model-picker";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";

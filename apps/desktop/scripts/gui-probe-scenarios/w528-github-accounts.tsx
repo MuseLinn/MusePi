@@ -1,3 +1,4 @@
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 /**
  * W528: Settings → Git connected-account rows with the real GitSection and CSS.
  *
@@ -9,7 +10,6 @@
  *    identity (`42+bot@users.noreply.github.com`) in the identity list.
  */
 import { act } from "react";
-import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import GitSection from "../../src/plugins/settings-git/page";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
@@ -145,7 +145,8 @@ function measure(body: ParentNode) {
 		calls: ctx?.calls ?? [],
 		identities,
 		identityEmails: identities.map(identity => `${identity.name} <${identity.email}>`),
-		topCardText: body.querySelector(".gui-github-card")?.parentElement?.textContent?.replace(/\s+/g, " ").trim() ?? "",
+		topCardText:
+			body.querySelector(".gui-github-card")?.parentElement?.textContent?.replace(/\s+/g, " ").trim() ?? "",
 	};
 }
 

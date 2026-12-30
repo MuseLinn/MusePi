@@ -90,7 +90,8 @@ const dashboard = {
 const usageRpc = {
 	request: async (method: string, params?: { range?: string }) => {
 		if (method === "stats.sync") return {};
-		if (method === "stats.dashboard") return params?.range === "1y" ? { ...dashboard, timeSeries: series } : dashboard;
+		if (method === "stats.dashboard")
+			return params?.range === "1y" ? { ...dashboard, timeSeries: series } : dashboard;
 		throw new Error(`unexpected ${method}`);
 	},
 } as unknown as RpcClient;
@@ -105,7 +106,8 @@ const ledgerDayStart = (daysAgo: number): number => {
 const ledgerRpc = {
 	request: async (method: string, params?: { range?: string }) => {
 		if (method === "stats.sync") return {};
-		if (method === "stats.dashboard") return params?.range === "1y" ? { ...dashboard, timeSeries: series } : dashboard;
+		if (method === "stats.dashboard")
+			return params?.range === "1y" ? { ...dashboard, timeSeries: series } : dashboard;
 		if (method === "usage.overview") {
 			return {
 				range: { id: "7d", unit: "day", count: 7, stride: 1 },
@@ -190,7 +192,8 @@ const ledgerRpc = {
 				],
 			};
 		}
-		if (method === "usage.reports") return { reports: [], unreportedAccounts: [], disabledCredentials: [], reloginDeadlines: [] };
+		if (method === "usage.reports")
+			return { reports: [], unreportedAccounts: [], disabledCredentials: [], reloginDeadlines: [] };
 		throw new Error(`unexpected ${method}`);
 	},
 } as unknown as RpcClient;
@@ -526,12 +529,30 @@ export default {
 					cost: 0.006,
 				})),
 				modelSeries: [
-					{ timestamp: today - 2 * DAY, model: "opencode-go/muse-ember-1.1", provider: "magpie", requests: 18, tokens: 900_000 },
-					{ timestamp: today - DAY, model: "opencode-go/muse-ember-1.1", provider: "magpie", requests: 23, tokens: 1_341_200 },
+					{
+						timestamp: today - 2 * DAY,
+						model: "opencode-go/muse-ember-1.1",
+						provider: "magpie",
+						requests: 18,
+						tokens: 900_000,
+					},
+					{
+						timestamp: today - DAY,
+						model: "opencode-go/muse-ember-1.1",
+						provider: "magpie",
+						requests: 23,
+						tokens: 1_341_200,
+					},
 					{ timestamp: today - DAY, model: "agnes-3.0-flash", provider: "agnes", requests: 22, tokens: 800_000 },
 					{ timestamp: today, model: "agnes-3.0-flash", provider: "agnes", requests: 18, tokens: 597_700 },
 					{ timestamp: today, model: "opencode", provider: "local", requests: 4, tokens: 333_400 },
-					{ timestamp: today, model: "deepseek-v4.1-flash-free", provider: "opencode-zen", requests: 1, tokens: 100_000 },
+					{
+						timestamp: today,
+						model: "deepseek-v4.1-flash-free",
+						provider: "opencode-zen",
+						requests: 1,
+						tokens: 100_000,
+					},
 				],
 				sessionCount: 9,
 			};
@@ -540,7 +561,12 @@ export default {
 					if (method === "stats.sync") return {};
 					if (method === "stats.dashboard") return params?.range === "1y" ? boardsDashboard : boardsDashboard;
 					if (method === "usage.overview") {
-						return { range: { id: "7d", unit: "day", count: 7, stride: 1 }, buckets: [], total: {}, previous: 1_180_000 };
+						return {
+							range: { id: "7d", unit: "day", count: 7, stride: 1 },
+							buckets: [],
+							total: {},
+							previous: 1_180_000,
+						};
 					}
 					if (method === "usage.byOwner") {
 						return {

@@ -44,10 +44,22 @@ interface AppRecord {
 function appHtml(version: number): string {
 	const stats =
 		version >= 3
-			? [["128", "新增会话"], ["4.8k", "活跃任务"], ["99.2%", "运行成功"]]
+			? [
+					["128", "新增会话"],
+					["4.8k", "活跃任务"],
+					["99.2%", "运行成功"],
+				]
 			: version === 2
-				? [["96", "新增会话"], ["3.2k", "活跃任务"], ["98.6%", "运行成功"]]
-				: [["12", "新增会话"], ["800", "活跃任务"], ["95%", "运行成功"]];
+				? [
+						["96", "新增会话"],
+						["3.2k", "活跃任务"],
+						["98.6%", "运行成功"],
+					]
+				: [
+						["12", "新增会话"],
+						["800", "活跃任务"],
+						["95%", "运行成功"],
+					];
 	const sub =
 		version >= 3
 			? "今天的三个关键数字，30 秒读完。"
@@ -224,7 +236,9 @@ function createWorld(options: WorldOptions = {}): World {
 		createdAt: now - 6 * DAY,
 		updatedAt: now - DAY,
 		rev: 0,
-		revisions: [{ rev: 0, at: now - DAY, source: source2, artifactKind: "component", renderer: "react-component", bytes: 900 }],
+		revisions: [
+			{ rev: 0, at: now - DAY, source: source2, artifactKind: "component", renderer: "react-component", bytes: 900 },
+		],
 		source: source2,
 		createdBy: "user",
 	};
@@ -235,7 +249,15 @@ function createWorld(options: WorldOptions = {}): World {
 
 	// ── Artifacts ─────────────────────────────────────────────────────
 	const addArtifact = (
-		base: { cwd: string; dir: string; title: string; description?: string; owner: LibraryItem["owner"]; updatedAt: number; errors?: string[] },
+		base: {
+			cwd: string;
+			dir: string;
+			title: string;
+			description?: string;
+			owner: LibraryItem["owner"];
+			updatedAt: number;
+			errors?: string[];
+		},
 		ref: { entry: string; kind: string; renderer: string; exports?: string[] },
 		doc?: Doc,
 	): void => {
@@ -254,22 +276,50 @@ function createWorld(options: WorldOptions = {}): World {
 		if (doc) world.artifactDocs.set(id, doc);
 	};
 	addArtifact(
-		{ cwd: CWD_BOT, dir: "morning-brief", title: "晨间简报", description: "每日关键数字的一页简报", owner: hagen, updatedAt: now - 2 * HOUR },
+		{
+			cwd: CWD_BOT,
+			dir: "morning-brief",
+			title: "晨间简报",
+			description: "每日关键数字的一页简报",
+			owner: hagen,
+			updatedAt: now - 2 * HOUR,
+		},
 		{ entry: "index.html", kind: "page", renderer: "html", exports: ["default"] },
 		{ content: appHtml(3), renderer: "html", artifactKind: "page" },
 	);
 	addArtifact(
-		{ cwd: "/repo", dir: "docs/roadmap", title: "路线图", description: "下一季度计划", owner: workspace, updatedAt: now - 4 * HOUR },
+		{
+			cwd: "/repo",
+			dir: "docs/roadmap",
+			title: "路线图",
+			description: "下一季度计划",
+			owner: workspace,
+			updatedAt: now - 4 * HOUR,
+		},
 		{ entry: "README.md", kind: "deck", renderer: "markdown" },
 		{ content: ROADMAP_MD, renderer: "markdown", artifactKind: "deck" },
 	);
 	addArtifact(
-		{ cwd: "/repo", dir: "design/poster", title: "发布海报", description: "v0.9 发布倒计时", owner: workspace, updatedAt: now - 3 * HOUR },
+		{
+			cwd: "/repo",
+			dir: "design/poster",
+			title: "发布海报",
+			description: "v0.9 发布倒计时",
+			owner: workspace,
+			updatedAt: now - 3 * HOUR,
+		},
 		{ entry: "index.html", kind: "poster", renderer: "html", exports: ["default"] },
 		{ content: POSTER_HTML, renderer: "html", artifactKind: "poster" },
 	);
 	addArtifact(
-		{ cwd: "/repo", dir: "tools/chart-builder", title: "数据看板生成器", description: "把 CSV 变成可分享的图表页", owner: workspace, updatedAt: now - DAY },
+		{
+			cwd: "/repo",
+			dir: "tools/chart-builder",
+			title: "数据看板生成器",
+			description: "把 CSV 变成可分享的图表页",
+			owner: workspace,
+			updatedAt: now - DAY,
+		},
 		{ entry: "index.html", kind: "component", renderer: "react-component" },
 		{ content: COMPONENT_SOURCE, renderer: "react-component", artifactKind: "component" },
 	);
@@ -281,7 +331,10 @@ function createWorld(options: WorldOptions = {}): World {
 		owner: workspace,
 		updatedAt: now - 2 * DAY,
 		artifact: { cwd: "/repo", dir: "drafts/broken", entry: "index.html", kind: "", renderer: "" },
-		errors: ['artifact.manifest.json: entry "index.html" not found', "kind: expected one of page, component, poster, deck"],
+		errors: [
+			'artifact.manifest.json: entry "index.html" not found',
+			"kind: expected one of page, component, poster, deck",
+		],
 	});
 
 	// ── Boards ────────────────────────────────────────────────────────
@@ -308,10 +361,7 @@ function createWorld(options: WorldOptions = {}): World {
 	);
 
 	// ── Files ─────────────────────────────────────────────────────────
-	const addFile = (
-		item: Omit<LibraryItem, "kind">,
-		read: Omit<LibraryReadFileResult, "kind" | "item">,
-	): void => {
+	const addFile = (item: Omit<LibraryItem, "kind">, read: Omit<LibraryReadFileResult, "kind" | "item">): void => {
 		const full = { ...item, kind: "file" as const } as LibraryItem;
 		world.baseItems.push(full);
 		world.fileReads.set(full.id, read);
@@ -334,7 +384,15 @@ function createWorld(options: WorldOptions = {}): World {
 			title: "handbook.md",
 			owner: workspace,
 			updatedAt: now - 2 * DAY,
-			file: { root: "/repo", rel: "notes/handbook.md", name: "handbook.md", ext: "md", size: 3200, scope: "workspace", path: "/repo/notes/handbook.md" },
+			file: {
+				root: "/repo",
+				rel: "notes/handbook.md",
+				name: "handbook.md",
+				ext: "md",
+				size: 3200,
+				scope: "workspace",
+				path: "/repo/notes/handbook.md",
+			},
 		},
 		{ text: HANDBOOK_MD },
 	);
@@ -345,7 +403,16 @@ function createWorld(options: WorldOptions = {}): World {
 			title: "cover.svg",
 			owner: workspace,
 			updatedAt: now - DAY,
-			file: { root: "/repo", rel: "assets/cover.svg", name: "cover.svg", ext: "svg", size: 4821, mime: "image/svg+xml", scope: "workspace", path: "/repo/assets/cover.svg" },
+			file: {
+				root: "/repo",
+				rel: "assets/cover.svg",
+				name: "cover.svg",
+				ext: "svg",
+				size: 4821,
+				mime: "image/svg+xml",
+				scope: "workspace",
+				path: "/repo/assets/cover.svg",
+			},
 		},
 		{ dataUrl: COVER_URL, mime: "image/svg+xml" },
 	);
@@ -356,7 +423,16 @@ function createWorld(options: WorldOptions = {}): World {
 			title: "demo.mp4",
 			owner: workspace,
 			updatedAt: now - 3 * DAY,
-			file: { root: "/repo", rel: "media/demo.mp4", name: "demo.mp4", ext: "mp4", size: 2_400_000, mime: "video/mp4", scope: "workspace", path: "/repo/media/demo.mp4" },
+			file: {
+				root: "/repo",
+				rel: "media/demo.mp4",
+				name: "demo.mp4",
+				ext: "mp4",
+				size: 2_400_000,
+				mime: "video/mp4",
+				scope: "workspace",
+				path: "/repo/media/demo.mp4",
+			},
 		},
 		{ dataUrl: VIDEO_URL, mime: "video/mp4" },
 	);
@@ -367,7 +443,16 @@ function createWorld(options: WorldOptions = {}): World {
 			title: "theme.mp3",
 			owner: hagen,
 			updatedAt: now - 5 * DAY,
-			file: { root: "/repo", rel: "media/theme.mp3", name: "theme.mp3", ext: "mp3", size: 640_000, mime: "audio/mpeg", scope: "workspace", path: "/repo/media/theme.mp3" },
+			file: {
+				root: "/repo",
+				rel: "media/theme.mp3",
+				name: "theme.mp3",
+				ext: "mp3",
+				size: 640_000,
+				mime: "audio/mpeg",
+				scope: "workspace",
+				path: "/repo/media/theme.mp3",
+			},
 		},
 		{ dataUrl: AUDIO_URL, mime: "audio/mpeg" },
 	);
@@ -378,7 +463,15 @@ function createWorld(options: WorldOptions = {}): World {
 			title: "export.bin",
 			owner: workspace,
 			updatedAt: now - 7 * DAY,
-			file: { root: "/repo", rel: "data/export.bin", name: "export.bin", ext: "bin", size: 9_400_000, scope: "workspace", path: "/repo/data/export.bin" },
+			file: {
+				root: "/repo",
+				rel: "data/export.bin",
+				name: "export.bin",
+				ext: "bin",
+				size: 9_400_000,
+				scope: "workspace",
+				path: "/repo/data/export.bin",
+			},
 		},
 		{ tooLarge: true },
 	);
@@ -413,9 +506,16 @@ function clone<T>(value: T): T {
 
 function appItem(world: World, app: LibraryApp): LibraryItem {
 	const owner: LibraryItem["owner"] = app.ownerBotId
-		? botOwner(app.ownerBotId, app.ownerBotId === "hagen" ? "Hagen" : app.ownerBotId, app.ownerBotId === "hagen" ? "#d9a441" : undefined)
+		? botOwner(
+				app.ownerBotId,
+				app.ownerBotId === "hagen" ? "Hagen" : app.ownerBotId,
+				app.ownerBotId === "hagen" ? "#d9a441" : undefined,
+			)
 		: app.source
-			? workspaceOwner(app.source.cwd === "/repo" ? "/repo" : app.source.cwd, app.source.cwd === "/repo" ? "MusePi" : app.source.cwd.split("/").pop() || app.source.cwd)
+			? workspaceOwner(
+					app.source.cwd === "/repo" ? "/repo" : app.source.cwd,
+					app.source.cwd === "/repo" ? "MusePi" : app.source.cwd.split("/").pop() || app.source.cwd,
+				)
 			: { kind: "global" };
 	const revMeta = app.revisions.find(revision => revision.rev === app.rev) ?? app.revisions[app.revisions.length - 1];
 	return {
@@ -462,7 +562,9 @@ function ownerNames(item: LibraryItem): string {
 }
 
 function listResult(world: World, params: Record<string, unknown>): LibraryListResult {
-	const query = String(params.query ?? "").trim().toLowerCase();
+	const query = String(params.query ?? "")
+		.trim()
+		.toLowerCase();
 	const items = buildItems(world).filter(item => {
 		if (!query) return true;
 		const haystack = [
@@ -565,7 +667,9 @@ function saveApp(world: World, params: Record<string, unknown>): { app: LibraryA
 	const artifactItem = world.baseItems.find(
 		item => item.kind === "artifact" && item.artifact?.cwd === cwd && item.artifact?.dir === dir,
 	);
-	const name = String(params.name ?? artifactItem?.title ?? dir).trim().slice(0, 80);
+	const name = String(params.name ?? artifactItem?.title ?? dir)
+		.trim()
+		.slice(0, 80);
 	const entry = artifactItem?.artifact?.entry ?? "index.html";
 	const app: LibraryApp = {
 		id: APP_NEW,
@@ -575,7 +679,16 @@ function saveApp(world: World, params: Record<string, unknown>): { app: LibraryA
 		createdAt: now,
 		updatedAt: now,
 		rev: 0,
-		revisions: [{ rev: 0, at: now, source: { cwd, dir, entry }, artifactKind: doc.artifactKind, renderer: doc.renderer, bytes: doc.content.length }],
+		revisions: [
+			{
+				rev: 0,
+				at: now,
+				source: { cwd, dir, entry },
+				artifactKind: doc.artifactKind,
+				renderer: doc.renderer,
+				bytes: doc.content.length,
+			},
+		],
 		source: { cwd, dir, entry },
 		createdBy: "user",
 	};
@@ -597,7 +710,14 @@ function updateApp(world: World, params: Record<string, unknown>): { app: Librar
 		updatedAt: now,
 		revisions: [
 			...record.app.revisions,
-			{ rev: nextRev, at: now, source: record.app.source, artifactKind: doc.artifactKind, renderer: doc.renderer, bytes: doc.content.length },
+			{
+				rev: nextRev,
+				at: now,
+				source: record.app.source,
+				artifactKind: doc.artifactKind,
+				renderer: doc.renderer,
+				bytes: doc.content.length,
+			},
 		],
 	};
 	record.docs.set(nextRev, doc);
@@ -733,7 +853,9 @@ interface ProbeContext {
 const ctx: ProbeContext = { world: null };
 
 function itemEl(id: string): HTMLElement | null {
-	return [...document.querySelectorAll<HTMLElement>("[data-library-id]")].find(el => el.dataset.libraryId === id) ?? null;
+	return (
+		[...document.querySelectorAll<HTMLElement>("[data-library-id]")].find(el => el.dataset.libraryId === id) ?? null
+	);
 }
 
 async function openItem(id: string): Promise<void> {
@@ -1072,7 +1194,10 @@ const scenarios = {
 			await sleep(250);
 		},
 		async measure() {
-			return { ...snapshot(ctx.world), hasBoardSummary: document.querySelector(".gui-lib-stat-value")?.textContent?.trim() ?? null };
+			return {
+				...snapshot(ctx.world),
+				hasBoardSummary: document.querySelector(".gui-lib-stat-value")?.textContent?.trim() ?? null,
+			};
 		},
 		expect: {
 			...pageBase,
@@ -1301,9 +1426,9 @@ const scenarios = {
 			return {
 				...snapshot(ctx.world),
 				bridgeCalls: ctx.world?.bridge?.calls ?? [],
-				actionsAfter: [...document.querySelectorAll<HTMLElement>("[data-library-detail] [data-library-action]")].map(
-					el => el.dataset.libraryAction,
-				),
+				actionsAfter: [
+					...document.querySelectorAll<HTMLElement>("[data-library-detail] [data-library-action]"),
+				].map(el => el.dataset.libraryAction),
 				notice: document.querySelector("[data-library-notice]")?.textContent?.trim() ?? null,
 			};
 		},

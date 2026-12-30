@@ -152,8 +152,8 @@ function isRealCapacitorNativeBridge(): boolean {
 	const cap = readCapacitorRuntime();
 	return Boolean(
 		win.androidBridge !== undefined ||
-			win.webkit?.messageHandlers?.bridge !== undefined ||
-			(cap && Array.isArray(cap.PluginHeaders) && cap.PluginHeaders.length > 0),
+		win.webkit?.messageHandlers?.bridge !== undefined ||
+		(cap && Array.isArray(cap.PluginHeaders) && cap.PluginHeaders.length > 0),
 	);
 }
 

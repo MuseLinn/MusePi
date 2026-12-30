@@ -9,8 +9,8 @@ import { Settings } from "@musepi/pi-coding-agent/config/settings";
 import type { ToolSession } from "@musepi/pi-coding-agent/tools";
 import {
 	buildSearchDateQualifier,
-	GithubTool,
 	getOrFetchPrDiff,
+	GithubTool,
 	parsePrUnifiedDiff,
 	parseSearchDateBound,
 	resolveDefaultRepoMemoized,

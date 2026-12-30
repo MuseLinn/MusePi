@@ -6,7 +6,6 @@ import {
 	PANEL_WIDTH_MIN_PX,
 	RAIL_WIDTH_PX,
 } from "@musepi/client-core/src/lib/layout-metrics";
-
 import { sidebarDrawerThreshold } from "../src/lib/sidebar-drawer";
 
 /**

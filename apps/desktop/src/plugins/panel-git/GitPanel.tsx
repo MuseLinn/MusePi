@@ -6,7 +6,7 @@
  */
 
 import type { RpcClient } from "@musepi/client-core";
-import { CodeHighlightProvider, DiffBlock, SearchField, type TranslationKey, t } from "@musepi/client-core";
+import { CodeHighlightProvider, DiffBlock, SearchField, t, type TranslationKey } from "@musepi/client-core";
 import { type MonacoDiffContent, MonacoDiffEditor } from "@musepi/client-core/src/components/MonacoDiffEditor";
 import { consumeRequestedGitRoot, GIT_ROOT_EVENT } from "@musepi/client-core/src/lib/git-root";
 import { invalidateGitStatus, onGitStatusChanged } from "@musepi/client-core/src/lib/git-status-cache";

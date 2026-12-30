@@ -6,8 +6,8 @@
  * the ring popover and /context card fed by engine-reported local readings.
  */
 import { Transcript } from "@musepi/client-core/src/components/transcript/Transcript";
-import { ContextRing } from "@musepi/client-ui-composer/src/composer/ContextRing";
 import { ContextUsageCard } from "@musepi/client-ui-composer/src/composer/context-dialog";
+import { ContextRing } from "@musepi/client-ui-composer/src/composer/ContextRing";
 import type { AssistantMessage, SessionEntry } from "@musepi/pi-wire";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
@@ -115,10 +115,13 @@ function popMetrics(body: ParentNode) {
 		popPresent: true,
 		popWidth: Math.round(rect.width),
 		popHeight: Math.round(rect.height),
-		popViewportOk: rect.left >= 0 && rect.right <= window.innerWidth && rect.top >= 0 && rect.bottom <= window.innerHeight,
+		popViewportOk:
+			rect.left >= 0 && rect.right <= window.innerWidth && rect.top >= 0 && rect.bottom <= window.innerHeight,
 		popOverflowX: Math.max(pop.scrollWidth - pop.clientWidth, 0),
 		popGroups: pop.querySelectorAll(".tr-usage-pop-group").length,
-		popGroupLabels: [...pop.querySelectorAll(".tr-usage-pop-group-label")].map(node => node.textContent?.trim() ?? ""),
+		popGroupLabels: [...pop.querySelectorAll(".tr-usage-pop-group-label")].map(
+			node => node.textContent?.trim() ?? "",
+		),
 		popRows: rows,
 		popTotal: pop.querySelector(".tr-usage-pop-total-value")?.textContent?.trim() ?? null,
 		popHasLocalProvider: rows.includes("提供方=local"),
@@ -208,7 +211,8 @@ function ringMetrics(body: ParentNode) {
 	return {
 		ringPopPresent: true,
 		ringPopWidth: Math.round(rect.width),
-		ringPopViewportOk: rect.left >= 0 && rect.right <= window.innerWidth && rect.top >= 0 && rect.bottom <= window.innerHeight,
+		ringPopViewportOk:
+			rect.left >= 0 && rect.right <= window.innerWidth && rect.top >= 0 && rect.bottom <= window.innerHeight,
 		ringPopOverflowX: Math.max(pop.scrollWidth - pop.clientWidth, 0),
 		ringPopText: text,
 		ringHasWindow: text.includes("128K") || text.includes("200K"),

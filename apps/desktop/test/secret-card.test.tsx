@@ -4,9 +4,9 @@ import { setLocale } from "@musepi/client-core";
 import {
 	type SecretAnswer,
 	SecretCard,
-	type SecretRequest,
 	secretHelpUrl,
 	secretHttpFromPayload,
+	type SecretRequest,
 	secretSiteHost,
 	secretSiteMonogram,
 } from "@musepi/client-core/src/components/SecretCard";

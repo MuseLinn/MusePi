@@ -31,19 +31,19 @@ import type {
 import type { ToolExample } from "@musepi/pi-ai";
 import type { Component } from "@musepi/pi-tui";
 import { prompt } from "@musepi/pi-utils";
+import type { ToolSession } from "..";
 import type { RenderResultOptions } from "../../extensibility/custom-tools/types";
 import processDescription from "../../prompts/tools/process.md" with { type: "text" };
 import type { AgentRegistry } from "../../registry/agent-registry";
 import type { Theme } from "../../render/theme/theme";
-import type { ToolSession } from "..";
 import { jobsRenderCall, jobsRenderResult } from "./jobs";
 import {
 	executeLaunch,
 	type LaunchParams,
 	type LaunchRenderArgs,
-	type LaunchToolDetails,
 	launchRenderCall,
 	launchRenderResult,
+	type LaunchToolDetails,
 } from "./launch";
 import { messagingRenderCall, messagingRenderResult } from "./messaging";
 import {

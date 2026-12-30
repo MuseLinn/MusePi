@@ -17,8 +17,8 @@ import {
 	spanOf,
 	spanRange,
 	summarizeRows,
-	type UsageRange,
 	usageLedgerFor,
+	type UsageRange,
 } from "./usage-ledger";
 
 /**

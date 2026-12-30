@@ -3,14 +3,14 @@ import { getLocaleSnapshot, SearchField, t } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { copyToClipboard, openPathInFileManager } from "@musepi/client-core/src/lib/electron";
 import {
-	type ExternalExecutableProbeResult,
 	externalAgentBinary,
+	type ExternalExecutableProbeResult,
 } from "@musepi/client-core/src/lib/external-agent-config";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import {
-	type ExtensionItem,
 	extensionDescription,
 	extensionDisplayName,
+	type ExtensionItem,
 	useExtensionRegistry,
 } from "@musepi/client-core/src/lib/slot-registry";
 import { ContextMenu, type ContextMenuItem } from "@musepi/client-ui-conversation/src/client/ContextMenu";
@@ -21,8 +21,6 @@ import { Switch } from "@musepi/client-ui-settings-form";
 import { ConfigFormRenderer } from "@musepi/client-ui-settings-form/src/client/ConfigFormRenderer";
 import { coerceConfigValues, type PluginStaticInventory, resolveLocalizedText } from "@musepi/pi-wire";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PluginDetailDialog } from "./PluginDetailDialog";
-import { PluginPackageDialog } from "./PluginPackageDialog";
 import { hasMissingRequiredConfig, matchPluginMcpServers } from "./plugin-detail-tabs";
 import {
 	checkPluginUpdates,
@@ -31,6 +29,8 @@ import {
 	readPluginPackages,
 	upgradePlugin,
 } from "./plugin-management";
+import { PluginDetailDialog } from "./PluginDetailDialog";
+import { PluginPackageDialog } from "./PluginPackageDialog";
 import { usePluginMcpStatus } from "./use-plugin-mcp-status";
 
 /**

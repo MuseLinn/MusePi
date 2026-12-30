@@ -37,8 +37,7 @@ describe("SpeechEnhancer rewriting", () => {
 			"**Spoken text**",
 		);
 		const options = completeSimpleMock.mock.calls[0]?.[2] as
-			| { disableReasoning?: boolean; maxTokens?: number }
-			| undefined;
+			{ disableReasoning?: boolean; maxTokens?: number } | undefined;
 
 		expect(rewritten).toBe("Spoken text");
 		expect(options).toMatchObject({ disableReasoning: true, maxTokens: 1536 });

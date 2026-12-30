@@ -7,7 +7,7 @@ import { AuthStorage } from "@musepi/pi-ai";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 import { ModelRegistry } from "@musepi/pi-coding-agent/config/model-registry";
 import { Settings } from "@musepi/pi-coding-agent/config/settings";
-import { type CustomTool, createAgentSession } from "@musepi/pi-coding-agent/sdk";
+import { createAgentSession, type CustomTool } from "@musepi/pi-coding-agent/sdk";
 import { SessionManager } from "@musepi/pi-coding-agent/session/session-manager";
 import { removeSyncWithRetries, Snowflake } from "@musepi/pi-utils";
 

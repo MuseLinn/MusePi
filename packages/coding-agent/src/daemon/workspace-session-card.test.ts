@@ -127,6 +127,11 @@ describe("workspace cards carry the lane", () => {
 			dm?: boolean;
 		}>;
 		expect(cards.find(c => c.id === dm.sessionId)).toMatchObject({ kind: "group", dm: true });
-		expect(Object.hasOwn(cards.find(c => c.id === plain.sessionId)!, "dm")).toBe(false);
+		expect(
+			Object.hasOwn(
+				cards.find(c => c.id === plain.sessionId)!,
+				"dm",
+			),
+		).toBe(false);
 	}, 30000);
 });

@@ -581,21 +581,19 @@ export function buildSessionContext(
 				messages.splice(
 					i + 1,
 					0,
-					...interrupted.map(
-						(call): AgentMessage => ({
-							role: "toolResult",
-							toolCallId: call.id,
-							toolName: call.name,
-							content: [
-								{
-									type: "text",
-									text: "Interrupted before this call recorded a result. It may already have run — verify the current state before retrying.",
-								},
-							],
-							isError: true,
-							timestamp: typeof message.timestamp === "number" ? message.timestamp : Date.now(),
-						}),
-					),
+					...interrupted.map((call): AgentMessage => ({
+						role: "toolResult",
+						toolCallId: call.id,
+						toolName: call.name,
+						content: [
+							{
+								type: "text",
+								text: "Interrupted before this call recorded a result. It may already have run — verify the current state before retrying.",
+							},
+						],
+						isError: true,
+						timestamp: typeof message.timestamp === "number" ? message.timestamp : Date.now(),
+					})),
 				);
 				for (const call of interrupted) pairedToolResultIds.add(call.id);
 			}

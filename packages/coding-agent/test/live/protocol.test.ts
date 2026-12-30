@@ -4,8 +4,8 @@ import {
 	buildLiveSessionPayload,
 	buildSessionClose,
 	buildSessionContextAppend,
-	CONTEXT_CHUNK_BYTES,
 	chunkLiveContext,
+	CONTEXT_CHUNK_BYTES,
 	LIVE_MODEL,
 	parseLiveServerEvent,
 } from "../../src/live/protocol";

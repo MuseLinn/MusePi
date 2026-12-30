@@ -259,9 +259,8 @@ export class PluginInstallService implements DaemonService {
 			getMarketplacesRegistryPath,
 			getPluginsCacheDir,
 		} = await import("../../extensibility/plugins/marketplace");
-		const { clearPluginRootsAndCaches, resolveOrDefaultProjectRegistryPath } = await import(
-			"../../discovery/helpers"
-		);
+		const { clearPluginRootsAndCaches, resolveOrDefaultProjectRegistryPath } =
+			await import("../../discovery/helpers");
 		const manager = new MarketplaceManager({
 			marketplacesRegistryPath: getMarketplacesRegistryPath(),
 			installedRegistryPath: getInstalledPluginsRegistryPath(),

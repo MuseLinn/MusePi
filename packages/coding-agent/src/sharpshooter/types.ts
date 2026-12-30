@@ -9,12 +9,7 @@
 
 /** Decision categories a delta may claim. Consolidation maps them onto the three memory files. */
 export type SharpshooterDeltaKind =
-	| "architecture_decision"
-	| "product_decision"
-	| "style_decision"
-	| "constraint"
-	| "rejected_approach"
-	| "correction";
+	"architecture_decision" | "product_decision" | "style_decision" | "constraint" | "rejected_approach" | "correction";
 
 /**
  * Provenance of a delta: stated outright in the user's prompt, or resolved from a

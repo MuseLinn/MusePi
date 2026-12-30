@@ -195,7 +195,8 @@ export interface AnthropicNativeCompactionResponse {
 }
 
 export interface AnthropicNativeCompactionOptions
-	extends Pick<
+	extends
+		Pick<
 			SimpleStreamOptions,
 			| "initiatorOverride"
 			| "metadata"

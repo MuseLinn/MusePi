@@ -52,7 +52,10 @@ export default {
 	"mention-chip-actionable": {
 		capture: ".gui-transcript",
 		async render(root: HTMLElement) {
-			await mount(frame(() => undefined), root);
+			await mount(
+				frame(() => undefined),
+				root,
+			);
 			await new Promise(resolve => requestAnimationFrame(() => resolve(null)));
 		},
 		async measure(body: ParentNode) {

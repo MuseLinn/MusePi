@@ -14,8 +14,8 @@ import {
 import { ArrowLeftRight, Columns2, Rows2, X } from "lucide-react";
 import {
 	type KeyboardEvent as ReactKeyboardEvent,
-	type ReactNode,
 	type PointerEvent as ReactPointerEvent,
+	type ReactNode,
 	useCallback,
 	useEffect,
 	useRef,

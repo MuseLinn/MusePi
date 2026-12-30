@@ -388,9 +388,8 @@ export class SpeechService implements DaemonService {
 
 		if (ttsProvider === "edge" && !p.modelKey) {
 			try {
-				const { DEFAULT_EDGE_TTS_VOICE, isEdgeTtsVoiceId, synthesizeEdgeAudio } = await import(
-					"../../tts/edge-tts"
-				);
+				const { DEFAULT_EDGE_TTS_VOICE, isEdgeTtsVoiceId, synthesizeEdgeAudio } =
+					await import("../../tts/edge-tts");
 				const requestedVoice = p.voice?.trim();
 				const configuredVoice = (appSettings.get("tts.edgeVoice") as string | undefined)?.trim();
 				const voice = isEdgeTtsVoiceId(requestedVoice)

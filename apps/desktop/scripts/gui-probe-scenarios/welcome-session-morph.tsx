@@ -1,7 +1,7 @@
-import { type CSSProperties, useState } from "react";
 import { captureSendFlight } from "@musepi/client-core/src/lib/send-flight";
 import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
+import { type CSSProperties, useState } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
 
@@ -157,7 +157,11 @@ function MorphHarness() {
 									boxShadow: "0 8px 24px rgba(0,0,0,0.08)",
 								}}
 							>
-								<textarea className="musepi-composer-editor flex-1 resize-none bg-transparent" rows={1} style={{ height: 24 }} />
+								<textarea
+									className="musepi-composer-editor flex-1 resize-none bg-transparent"
+									rows={1}
+									style={{ height: 24 }}
+								/>
 							</div>
 						</div>
 					);
@@ -209,7 +213,9 @@ const scenarios = {
 			const fwdRadiusMid = Number.parseFloat(fwdMid?.shellRect?.r ?? "0");
 			return {
 				samples: sampled,
-				forwardStartedMorph: Boolean(fwd0?.shellRect && fwd0.sceneMorphAttr === "1" && fwd0.composerMorphingAttr === "1"),
+				forwardStartedMorph: Boolean(
+					fwd0?.shellRect && fwd0.sceneMorphAttr === "1" && fwd0.composerMorphingAttr === "1",
+				),
 				forwardMidInterpolated: Boolean(fwdMid?.shellRect && fwdMid.shellRect.h > 48 && fwdMid.shellRect.h < 124),
 				forwardRadiusSmooth: fwdRadiusMid >= 21.5 && fwdRadiusMid <= 24.5,
 				forwardFlightVisible: Boolean(fwd0?.flightRect || fwdMid?.flightRect),

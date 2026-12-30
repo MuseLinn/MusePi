@@ -61,7 +61,11 @@ const rpc = {
 			return {
 				path: "/home/u/Downloads",
 				entries: [
-					{ name: "grok-bot-export-whale.json", path: "/home/u/Downloads/grok-bot-export-whale.json", isDir: false },
+					{
+						name: "grok-bot-export-whale.json",
+						path: "/home/u/Downloads/grok-bot-export-whale.json",
+						isDir: false,
+					},
 					{ name: "notes.txt", path: "/home/u/Downloads/notes.txt", isDir: false },
 				],
 			};

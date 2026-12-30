@@ -84,8 +84,7 @@ export class BrowserHandoffTool implements AgentTool<typeof browserHandoffSchema
 		}
 		const origin = activeOwnedTabOrigin(this.session) ?? requestedOrigin;
 		const ui = this.session.uiContext as
-			| ({ requestBrowserHandoff?: BrowserHandoffUIContext["requestBrowserHandoff"] } & object)
-			| undefined;
+			({ requestBrowserHandoff?: BrowserHandoffUIContext["requestBrowserHandoff"] } & object) | undefined;
 		if (!ui?.requestBrowserHandoff) {
 			return textResult({
 				ok: false,

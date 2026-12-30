@@ -4,8 +4,8 @@ import { setLocale, t } from "@musepi/client-core";
 import {
 	ProxyApprovalCard,
 	type SecretProxyApprovalDecision,
-	type SecretProxyApprovalRequest,
 	secretProxyApprovalFromPayload,
+	type SecretProxyApprovalRequest,
 } from "@musepi/client-core/src/components/ProxyApprovalCard";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";

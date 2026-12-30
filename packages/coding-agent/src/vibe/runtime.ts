@@ -133,10 +133,7 @@ interface VibeTombstoneRevocationEvent extends VibeLifecycleBase {
 }
 
 type VibeLifecycleEvent =
-	| VibeSpawnLifecycleEvent
-	| VibeTurnLifecycleEvent
-	| VibeTombstoneLifecycleEvent
-	| VibeTombstoneRevocationEvent;
+	VibeSpawnLifecycleEvent | VibeTurnLifecycleEvent | VibeTombstoneLifecycleEvent | VibeTombstoneRevocationEvent;
 
 interface VibeRestoreCandidate {
 	spawn: VibeSpawnLifecycleEvent;

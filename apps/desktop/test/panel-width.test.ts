@@ -2,8 +2,8 @@ import { describe, expect, it } from "bun:test";
 import {
 	getPanelOccupancy,
 	MAX_PANEL_WIDTH,
-	MIN_CHAT_WIDTH,
 	maxPanelWidth,
+	MIN_CHAT_WIDTH,
 	PANEL_CARD_GUTTER_PX,
 	PANEL_SEAM_GAP_PX,
 	PANEL_WIDTH_COLLAPSE_PX,

@@ -3,8 +3,8 @@ import { setLocale } from "../src/i18n";
 import {
 	browserCallStats,
 	browserOperationGroups,
-	browserOperationStatus,
 	browserOperationsOf,
+	browserOperationStatus,
 	browserStepChanges,
 } from "../src/tool-render/tools/browser-activity";
 

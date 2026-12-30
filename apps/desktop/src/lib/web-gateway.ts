@@ -21,8 +21,7 @@ export interface WebGatewayProbeResult {
 }
 
 export type WebGatewayLoginResult =
-	| { ok: true }
-	| { ok: false; status: number; reason: "invalid" | "rate_limited" | "network" };
+	{ ok: true } | { ok: false; status: number; reason: "invalid" | "rate_limited" | "network" };
 
 /** True when the document runs over HTTP(S) (outside Electron `file://`). */
 export function isWebHostedDocument(loc?: Pick<Location, "protocol">): boolean {

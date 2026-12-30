@@ -22,8 +22,8 @@ import {
 	replaceTabs,
 	routeSgrMouseInput,
 	type SgrMouseEvent,
-	type TUI,
 	truncateToWidth,
+	type TUI,
 	visibleWidth,
 	wrapTextWithAnsi,
 } from "@musepi/pi-tui";

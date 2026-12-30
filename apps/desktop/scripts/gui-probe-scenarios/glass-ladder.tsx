@@ -66,11 +66,8 @@ export default {
 			await sleep(120);
 			const bg = (id: string) => getComputedStyle(document.getElementById(id)!).backgroundColor;
 			const frostBlur = (id: string) =>
-				blurPx(
-					getComputedStyle(document.querySelector(`#${id} .gui-liquid-glass-frost`)!).backdropFilter,
-				);
-			const bandShadow = (id: string) =>
-				getComputedStyle(document.getElementById(id)!, "::after").boxShadow;
+				blurPx(getComputedStyle(document.querySelector(`#${id} .gui-liquid-glass-frost`)!).backdropFilter);
+			const bandShadow = (id: string) => getComputedStyle(document.getElementById(id)!, "::after").boxShadow;
 			reads = {
 				thinBg: bg("pane-thin"),
 				thickBg: bg("pane-ultrathick"),

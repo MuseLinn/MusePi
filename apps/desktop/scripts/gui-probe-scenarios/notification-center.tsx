@@ -1,13 +1,10 @@
-import type { ReactNode } from "react";
 import { ActionToastStack } from "@musepi/client-core/src/components/ActionToast";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
+import { ensureLiquidGlass } from "@musepi/client-core/src/lib/liquid-glass";
+import { clearNotificationHistory, recordNotificationHistory } from "@musepi/client-core/src/lib/notification-history";
+import type { ReactNode } from "react";
 import NotificationCenter from "../../src/plugins/notification-center/bell";
 import NotificationInbox from "../../src/plugins/notification-center/page";
-import {
-	clearNotificationHistory,
-	recordNotificationHistory,
-} from "@musepi/client-core/src/lib/notification-history";
-import { ensureLiquidGlass } from "@musepi/client-core/src/lib/liquid-glass";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
 
@@ -100,15 +97,13 @@ function stackMeasure(body: ParentNode): Record<string, unknown> {
 				// is a rounded tray — not a clipped real card whose square clip
 				// box / frost glow showed behind the head's corner arcs (W456).
 				peekBelow: shellBoxes[1] && cardBox ? Math.round(shellBoxes[1].bottom - cardBox.bottom) : null,
-				shellOverActions:
-					shellBoxes[1] && actionsBox ? Math.round(shellBoxes[1].bottom - actionsBox.top) : null,
+				shellOverActions: shellBoxes[1] && actionsBox ? Math.round(shellBoxes[1].bottom - actionsBox.top) : null,
 				shelfRounded:
 					shells[1] && shells[1].checkVisibility({ visibilityProperty: true })
 						? getComputedStyle(shells[1]).clipPath === "none" &&
 							parseFloat(getComputedStyle(shells[1]).borderBottomLeftRadius) > 0
 						: null,
-				stepsInward:
-					shellBoxes.length === 2 ? Math.round(shellBoxes[0].width - shellBoxes[1].width) : null,
+				stepsInward: shellBoxes.length === 2 ? Math.round(shellBoxes[0].width - shellBoxes[1].width) : null,
 				glassTray: shellGlass,
 			},
 		},
@@ -118,8 +113,7 @@ function stackMeasure(body: ParentNode): Record<string, unknown> {
 		peekBelow: shellBoxes[1] && cardBox ? Math.round(shellBoxes[1].bottom - cardBox.bottom) : null,
 		shellTopInset: shellBoxes[0] && cardBox ? Math.round(shellBoxes[0].top - cardBox.top) : null,
 		actionsGap: actionsBox && cardBox ? Math.round(actionsBox.top - cardBox.bottom) : null,
-		shellOverActions:
-			shellBoxes[1] && actionsBox ? Math.round(shellBoxes[1].bottom - actionsBox.top) : null,
+		shellOverActions: shellBoxes[1] && actionsBox ? Math.round(shellBoxes[1].bottom - actionsBox.top) : null,
 		shellLeftInset: shellBoxes[0] && cardBox ? Math.round(shellBoxes[0].left - cardBox.left) : null,
 		// Inside the head card near its bottom edge: the face must win over
 		// both shells (they span this area geometrically).
@@ -129,10 +123,10 @@ function stackMeasure(body: ParentNode): Record<string, unknown> {
 		hitBelowCard: cardBox ? hitAt(centerX, cardBox.bottom + 3) : null,
 		// Two px under the pill's top edge: if a shell paints over the pill,
 		// the shell answers here instead of the button.
-		hitPillTop:
-			pillBox ? hitAt(Math.round(pillBox.left + pillBox.width / 2), pillBox.top + 2) : null,
-		hitPillCenter:
-			pillBox ? hitAt(Math.round(pillBox.left + pillBox.width / 2), pillBox.top + pillBox.height / 2) : null,
+		hitPillTop: pillBox ? hitAt(Math.round(pillBox.left + pillBox.width / 2), pillBox.top + 2) : null,
+		hitPillCenter: pillBox
+			? hitAt(Math.round(pillBox.left + pillBox.width / 2), pillBox.top + pillBox.height / 2)
+			: null,
 		cardZ: card ? getComputedStyle(card).zIndex : null,
 		faceZ: face ? getComputedStyle(face).zIndex : null,
 		shellZ: shells.map(shell => getComputedStyle(shell).zIndex),
@@ -432,7 +426,9 @@ const scenarios = {
 			const probe = JSON.parse(document.getElementById("root")!.dataset.probeJson ?? "{}");
 			return {
 				elements: {
-					card: card ? { box: { w: Math.round(box!.width), left: Math.round(box!.left), h: Math.round(box!.height) } } : null,
+					card: card
+						? { box: { w: Math.round(box!.width), left: Math.round(box!.left), h: Math.round(box!.height) } }
+						: null,
 				},
 				rows: body.querySelectorAll(".gui-action-toast").length,
 				hiddenRight: typeof probe.hiddenRight === "number" ? Math.round(probe.hiddenRight) : null,
@@ -488,8 +484,7 @@ const scenarios = {
 				// How far the deepest shell's bottom edge sits below the head's.
 				peekBelow: shellBoxes[1] && cardBox ? Math.round(shellBoxes[1].bottom - cardBox.bottom) : null,
 				// Each shell narrower than the one above it.
-				stepsInward:
-					shellBoxes.length === 2 ? Math.round(shellBoxes[0].width - shellBoxes[1].width) : null,
+				stepsInward: shellBoxes.length === 2 ? Math.round(shellBoxes[0].width - shellBoxes[1].width) : null,
 			});
 			return {
 				elements: {
@@ -608,7 +603,12 @@ const scenarios = {
 			clearNotificationHistory();
 			pushActionToast({ kind: "info", title: "Compacting context", message: "Summarising the earlier turns…" });
 			pushActionToast({ kind: "warning", message: "Dictation is off" });
-			pushActionToast({ kind: "error", title: "Reload failed", message: "The session could not be reloaded", details: "TypeError: boom" });
+			pushActionToast({
+				kind: "error",
+				title: "Reload failed",
+				message: "The session could not be reloaded",
+				details: "TypeError: boom",
+			});
 			// The bell is mounted beside the deck so the scenario can measure BOTH
 			// surfaces in one frame: the point is that a live card and a sheet row
 			// are one column, and that can only be checked with both on screen.
@@ -642,9 +642,7 @@ const scenarios = {
 					width: Math.round(box.width),
 					top: Math.round(box.top),
 					transform: style.transform === "none" ? null : style.transform,
-					faceVisible: getComputedStyle(
-						card.querySelector(".gui-notification-face") ?? card,
-					).visibility,
+					faceVisible: getComputedStyle(card.querySelector(".gui-notification-face") ?? card).visibility,
 				};
 			});
 			const head = boxes.find(box => box.index === "0");
@@ -706,8 +704,8 @@ const scenarios = {
 			// most of done by 90ms — integer rounding called it "final" while
 			// it was still a pixel out (measured false failures, animated=2).
 			const tops = (): number[] =>
-				Array.from(body.querySelectorAll<HTMLElement>(".gui-action-toast")).map(card =>
-					Math.round(card.getBoundingClientRect().top * 10) / 10,
+				Array.from(body.querySelectorAll<HTMLElement>(".gui-action-toast")).map(
+					card => Math.round(card.getBoundingClientRect().top * 10) / 10,
 				);
 			const stack = body.querySelector<HTMLElement>(".gui-action-toasts");
 			const collapsed = tops();
@@ -730,21 +728,18 @@ const scenarios = {
 			return {
 				elements: {
 					deck: Object.assign(readElement(stack ?? null) ?? {}, {
-					// Interpolated positions at 90ms that match neither endpoint.
-					animated: at90.filter((top, i) => top !== at0[i] && top !== at270[i]).length,
-					// Pane padding (12px each side) is all that may lie between
-					// the card edge and the face box.
-					faceFillDelta:
-						cardBoxNow && faceBoxNow ? Math.round(cardBoxNow.width - faceBoxNow.width) : null,
-					// The trailing border box ends at the pane's content edge:
-					// only the pane's own 12px right padding lies beyond it
-					// (the trailing column's 20px close-control reservation is
-					// padding INSIDE that box).
-					trailingGap:
-						cardBoxNow && trailingBoxNow
-							? Math.round(cardBoxNow.right - trailingBoxNow.right)
-							: null,
-				}),
+						// Interpolated positions at 90ms that match neither endpoint.
+						animated: at90.filter((top, i) => top !== at0[i] && top !== at270[i]).length,
+						// Pane padding (12px each side) is all that may lie between
+						// the card edge and the face box.
+						faceFillDelta: cardBoxNow && faceBoxNow ? Math.round(cardBoxNow.width - faceBoxNow.width) : null,
+						// The trailing border box ends at the pane's content edge:
+						// only the pane's own 12px right padding lies beyond it
+						// (the trailing column's 20px close-control reservation is
+						// padding INSIDE that box).
+						trailingGap:
+							cardBoxNow && trailingBoxNow ? Math.round(cardBoxNow.right - trailingBoxNow.right) : null,
+					}),
 				},
 				collapsed,
 				at0,

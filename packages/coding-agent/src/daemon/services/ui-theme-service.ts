@@ -24,7 +24,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { getAgentDir, getPluginsDir, logger } from "@musepi/pi-utils";
-import { SVG_MAX_BYTES_SINGLE, sanitizeWallpaperSvg, svgDataUrl } from "@musepi/pi-utils/svg-sanitize";
+import { sanitizeWallpaperSvg, SVG_MAX_BYTES_SINGLE, svgDataUrl } from "@musepi/pi-utils/svg-sanitize";
 import {
 	normalizeSyntaxTokens,
 	normalizeThemeMode,

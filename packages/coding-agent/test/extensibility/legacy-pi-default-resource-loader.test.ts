@@ -4,9 +4,9 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { Settings } from "@musepi/pi-coding-agent/config/settings";
 import {
+	createAgentSession as legacyCreateAgentSession,
 	DefaultPackageManager,
 	DefaultResourceLoader,
-	createAgentSession as legacyCreateAgentSession,
 } from "@musepi/pi-coding-agent/extensibility/legacy-pi-coding-agent-shim";
 import type { Skill } from "@musepi/pi-coding-agent/extensibility/skills";
 import type { CreateAgentSessionOptions, CreateAgentSessionResult } from "@musepi/pi-coding-agent/sdk";

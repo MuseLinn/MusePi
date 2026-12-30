@@ -11,33 +11,33 @@ import {
 } from "@musepi/pi-agent-core";
 import {
 	AGGRESSIVE_SHAKE_CONFIG,
-	AUTO_HANDOFF_THRESHOLD_FOCUS,
 	applyShakeRegions,
-	CompactionCancelledError,
-	type CompactionDetails,
-	type CompactionPreparation,
-	type CompactionResult,
+	AUTO_HANDOFF_THRESHOLD_FOCUS,
 	calculateContextTokens,
 	collectShakeRegions,
 	compact,
+	CompactionCancelledError,
 	compactionContextTokens,
+	type CompactionDetails,
+	type CompactionPreparation,
+	type CompactionResult,
+	type CompactionSettings as EngineCompactionSettings,
 	computeFileLists,
 	createCompactionSummaryMessage,
 	DEFAULT_SHAKE_CONFIG,
-	type CompactionSettings as EngineCompactionSettings,
 	effectiveReserveTokens,
 	isTranscriptUsageAnchor,
 	NativeCompactionError,
 	prepareCompaction,
-	RESCUE_SHAKE_CONFIG,
 	remotePreserveReusable,
+	RESCUE_SHAKE_CONFIG,
 	resolveBudgetReserveTokens,
 	resolveThresholdTokens,
 	type ShakeConfig,
 	type ShakeRegion,
-	type SummaryOptions,
 	shouldCompact,
 	shouldUseProviderNativeCompaction,
+	type SummaryOptions,
 	upsertFileOperations,
 } from "@musepi/pi-agent-core/compaction";
 import {
@@ -65,12 +65,8 @@ import type { MemoryBackendOperationContext } from "../memory-backend/types";
 import type { NonMessageTokenSource } from "../modes/utils/context-usage";
 import { computeNonMessageTokens } from "../modes/utils/context-usage";
 import { createPlanReadMatcher } from "../plan-mode/plan-protection";
-import experimentalContextNotesReminderPrompt from "../prompts/system/experimental-context-notes-reminder.md" with {
-	type: "text",
-};
-import experimentalContextRolloverPrompt from "../prompts/system/experimental-context-rollover.md" with {
-	type: "text",
-};
+import experimentalContextNotesReminderPrompt from "../prompts/system/experimental-context-notes-reminder.md" with { type: "text" };
+import experimentalContextRolloverPrompt from "../prompts/system/experimental-context-rollover.md" with { type: "text" };
 import type { ConfiguredThinkingLevel } from "../thinking";
 import type { AgentSessionEvent } from "./agent-session-events";
 import type { ContextUsageBreakdown, HandoffResult, SessionHandoffOptions } from "./agent-session-types";
@@ -1705,8 +1701,7 @@ export class SessionMaintenance {
 			this.#host.closeCodexProviderSessionsForHistoryRewrite();
 		}
 		const savedCompactionEntry = newEntries.find(e => e.type === "compaction" && e.id === entryId) as
-			| CompactionEntry
-			| undefined;
+			CompactionEntry | undefined;
 		if (this.#host.extensionRunner && savedCompactionEntry) {
 			const compactEmit = this.#host.extensionRunner.emit({
 				type: "session_compact",
@@ -3078,8 +3073,7 @@ export class SessionMaintenance {
 		// Extensions must see the entry that is now active, not (only) the one
 		// this rebuild just superseded — mirror the regular append path's hook.
 		const rebuiltEntry = this.#host.sessionManager.getEntries().find(e => e.id === rebuiltEntryId) as
-			| CompactionEntry
-			| undefined;
+			CompactionEntry | undefined;
 		if (this.#host.extensionRunner && rebuiltEntry) {
 			await this.#host.extensionRunner.emit({
 				type: "session_compact",

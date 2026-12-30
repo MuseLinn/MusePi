@@ -53,14 +53,7 @@ export interface JTDRef {
 export interface JTDEmpty {}
 
 export type JTDSchema =
-	| JTDType
-	| JTDEnum
-	| JTDElements
-	| JTDValues
-	| JTDProperties
-	| JTDDiscriminator
-	| JTDRef
-	| JTDEmpty;
+	JTDType | JTDEnum | JTDElements | JTDValues | JTDProperties | JTDDiscriminator | JTDRef | JTDEmpty;
 
 // Type guards
 

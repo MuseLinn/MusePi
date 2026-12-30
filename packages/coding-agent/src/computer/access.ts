@@ -12,7 +12,7 @@
 import { logger } from "@musepi/pi-utils";
 import type { ExtensionUIContext } from "../extensibility/extensions/types";
 import { t } from "../i18n";
-import { ToolAbortError, ToolError, throwIfAborted } from "../tools/tool-errors";
+import { throwIfAborted, ToolAbortError, ToolError } from "../tools/tool-errors";
 import {
 	computerAccessDisplayName,
 	computerAppKey,

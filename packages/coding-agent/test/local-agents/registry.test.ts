@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { bindableEngines, DRIVABLE_KINDS, validateEngineBinding } from "../../src/local-agents/binding";
-import { BUILTIN_LOCAL_AGENTS, badgeOf } from "../../src/local-agents/registry";
+import { badgeOf, BUILTIN_LOCAL_AGENTS } from "../../src/local-agents/registry";
 
 describe("builtin registry contract (dsbot 24-CLI alignment)", () => {
 	it("carries exactly the 24 dsbot CLIs with unique ids", () => {

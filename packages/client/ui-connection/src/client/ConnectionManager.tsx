@@ -27,10 +27,10 @@ import {
 	type CatalogHost,
 	classifySshFailureKind,
 	hasManagedLifecycle,
-	type ManagedTargetStatus,
 	managedFailureText,
 	managedRowState,
 	managedStartBlocker,
+	type ManagedTargetStatus,
 	remoteInstallCommand,
 	shellBridge,
 	targetFromCatalogHost,
@@ -42,15 +42,15 @@ import {
 	type ConnectionTarget,
 	type ConnectionTargetKind,
 	createTarget,
-	DEFAULT_DAEMON_PORT,
 	daemonPortOf,
+	DEFAULT_DAEMON_PORT,
 	isForwardedKind,
 	type ReverseForward,
 	stripToken,
 	suggestForwardedPort,
-	type TargetLocation,
 	targetAxes,
 	targetCommand,
+	type TargetLocation,
 	targetPublishHint,
 } from "@musepi/client-core/src/lib/connection/targets";
 import {
@@ -1059,10 +1059,10 @@ export function ConnectionManager({
 									setAdvancedOpen(
 										Boolean(
 											target.candidates?.length ||
-												target.reverseForwards?.length ||
-												(target.kind !== "manual" &&
-													(target.token ||
-														(target.url && target.url !== `ws://127.0.0.1:${DEFAULT_DAEMON_PORT}`))),
+											target.reverseForwards?.length ||
+											(target.kind !== "manual" &&
+												(target.token ||
+													(target.url && target.url !== `ws://127.0.0.1:${DEFAULT_DAEMON_PORT}`))),
 										),
 									);
 									setAdding(true);

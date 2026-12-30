@@ -10,8 +10,8 @@ import { ExtensionRunner } from "@musepi/pi-coding-agent/extensibility/extension
 import { AgentSession } from "@musepi/pi-coding-agent/session/agent-session";
 import { AuthStorage } from "@musepi/pi-coding-agent/session/auth-storage";
 import {
-	type CustomMessage,
 	convertToLlm,
+	type CustomMessage,
 	INTERRUPTED_THINKING_MESSAGE_TYPE,
 	USER_INTERRUPT_LABEL,
 } from "@musepi/pi-coding-agent/session/messages";

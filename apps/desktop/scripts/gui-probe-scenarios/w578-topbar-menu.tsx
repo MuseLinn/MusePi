@@ -1,3 +1,6 @@
+import type { RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
+import { InstanceButton } from "@musepi/client-ui-connection/src/client/InstanceButton";
+import { GuiHeader } from "@musepi/client-ui-layout/src/client/GuiHeader";
 /**
  * W578 — top-bar control shapes/baseline + instance menu hierarchy.
  *
@@ -14,9 +17,6 @@
  *    surface can be checked visually for text show-through.
  */
 import type { ReactNode } from "react";
-import type { RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
-import { InstanceButton } from "@musepi/client-ui-connection/src/client/InstanceButton";
-import { GuiHeader } from "@musepi/client-ui-layout/src/client/GuiHeader";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { countAll, mount, readElement, sleep } from "../gui-probe-helpers";
 
@@ -73,9 +73,9 @@ function Stage({ hosts }: { hosts: RemoteHost[] }): ReactNode {
 					background: "repeating-linear-gradient(45deg, #111 0 10px, #ffe45c 10px 20px)",
 				}}
 			>
-				probe backdrop · probe backdrop · probe backdrop · probe backdrop · probe backdrop · probe
-				backdrop · probe backdrop · probe backdrop · probe backdrop · probe backdrop · probe backdrop ·
-				probe backdrop · probe backdrop · probe backdrop · probe backdrop · probe backdrop
+				probe backdrop · probe backdrop · probe backdrop · probe backdrop · probe backdrop · probe backdrop · probe
+				backdrop · probe backdrop · probe backdrop · probe backdrop · probe backdrop · probe backdrop · probe
+				backdrop · probe backdrop · probe backdrop · probe backdrop
 			</div>
 			<div aria-hidden="true" style={{ width: 308, flexShrink: 0 }} />
 			<GuiHeader
@@ -164,7 +164,8 @@ function topbarGeometry(body: ParentNode) {
 		capsuleCenterY: centerY(capsule),
 		menuBtnCenterY: centerY(menuBtn),
 		headerCenterY: headerBox ? round1(headerBox.top + headerBox.height / 2) : -1,
-		pillCenterVsHeader: pillBox && headerBox ? round1(pillBox.top + pillBox.height / 2 - (headerBox.top + headerBox.height / 2)) : -1,
+		pillCenterVsHeader:
+			pillBox && headerBox ? round1(pillBox.top + pillBox.height / 2 - (headerBox.top + headerBox.height / 2)) : -1,
 		capsuleCenterVsHeader:
 			capsuleBox && headerBox
 				? round1(capsuleBox.top + capsuleBox.height / 2 - (headerBox.top + headerBox.height / 2))
@@ -239,7 +240,9 @@ function menuGeometry(body: ParentNode) {
 		menuTop: box ? round1(box.top) : -1,
 		menuBottom: box ? round1(box.bottom) : -1,
 		menuRight: box ? round1(box.right) : -1,
-		insideViewport: Boolean(box && box.left >= 0 && box.right <= window.innerWidth && box.top >= 0 && box.bottom <= window.innerHeight),
+		insideViewport: Boolean(
+			box && box.left >= 0 && box.right <= window.innerWidth && box.top >= 0 && box.bottom <= window.innerHeight,
+		),
 		menuOverflowY: style?.overflowY ?? "",
 		menuMaxHeight: style?.maxHeight ?? "",
 		menuMaxHeightPx: Number.parseFloat(style?.maxHeight ?? "0"),

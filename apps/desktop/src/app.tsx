@@ -1,34 +1,34 @@
 import {
-	ExpectedDisconnects,
+	archiveSession as writeArchivedSession,
 	ensureLiquidGlass,
+	ExpectedDisconnects,
 	getLocaleSnapshot,
 	isSessionArchived,
 	type ResolvedPluginTheme,
-	RpcClient,
 	resolveToolRenderer,
-	type StreamEvent,
+	RpcClient,
 	setLocale,
 	setPluginThemes,
 	setPromptSuggestion,
+	type StreamEvent,
 	subscribeLocale,
+	t,
 	type ThemeLoadError,
 	ThemeWallpaperLayer,
-	type TranslationKey,
-	t,
 	toolCallTitle,
+	type TranslationKey,
 	UI_BLOCK_ANSWER_EVENT,
 	unarchiveSession,
-	archiveSession as writeArchivedSession,
 } from "@musepi/client-core";
 import { ActionToastStack } from "@musepi/client-core/src/components/ActionToast";
 import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
 import type { McpAuthRequest } from "@musepi/client-core/src/components/McpAuthCard";
+import { laneOfHeader, showsCompactionMarks } from "@musepi/client-core/src/components/shell/session-lane";
 import {
 	computeSplitDropZone,
 	type SplitDropCenterMode,
 	SplitDropOverlay,
 } from "@musepi/client-core/src/components/shell/SplitDropOverlay";
-import { laneOfHeader, showsCompactionMarks } from "@musepi/client-core/src/components/shell/session-lane";
 import {
 	type ActionToastInput,
 	dismissActionToastSource,
@@ -36,7 +36,7 @@ import {
 	pushActionToast,
 } from "@musepi/client-core/src/lib/action-toast";
 import { peekAgentRoleSeed, seedAgentRole } from "@musepi/client-core/src/lib/agent-role";
-import { type AgentSignalSource, agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
+import { agentSignalsFromSnapshot, type AgentSignalSource } from "@musepi/client-core/src/lib/agent-signals";
 import { applyAgentEvent } from "@musepi/client-core/src/lib/agent-transcripts";
 import { applyAppearancePrefs } from "@musepi/client-core/src/lib/appearance";
 import { isPhotoAvatar, useBotPhotos } from "@musepi/client-core/src/lib/bot-photo";
@@ -95,11 +95,11 @@ import {
 	type ProjectLocationBinding,
 	pruneMultiHostIndex,
 	resolveVerifiedHostId,
-	type SessionHostMap,
 	saveMultiHostIndex,
 	saveProjectBindings,
 	saveProjectHostSetups,
 	saveSessionHostMap,
+	type SessionHostMap,
 	setSessionHost,
 	upsertHostSnapshot,
 	upsertProjectBinding,
@@ -108,8 +108,8 @@ import { NodeConnectionPool, type NodeRpcLike } from "@musepi/client-core/src/li
 import {
 	applyTargetStatus,
 	dockerTransportOf,
-	type ManagedTargetStatus,
 	managedStartBlocker,
+	type ManagedTargetStatus,
 	pruneTargetStatuses,
 	remoteDaemonPort,
 	shellBridge,
@@ -119,16 +119,16 @@ import {
 	dropTarget,
 	loadChosenTargetId,
 	loadStoredTargets,
-	loadTargetStatuses,
 	loadTargets,
+	loadTargetStatuses,
 	resolveActiveTargetId,
 	saveChosenTargetId,
 	saveTargetStatuses,
 	settledStatuses,
 	statusesAfterTargetEdit,
 	storeTarget,
-	type TargetStatusMap,
 	targetMatchesEndpoint,
+	type TargetStatusMap,
 } from "@musepi/client-core/src/lib/connection/target-store";
 import {
 	type ConnectionTarget,
@@ -204,9 +204,9 @@ import { captureSelectionContext, captureSelectionText } from "@musepi/client-co
 import { createSendCorrelation, guiClientId, sendRequestIdentity } from "@musepi/client-core/src/lib/send-identity";
 import { buildSessionMarkdown, markdownFileName } from "@musepi/client-core/src/lib/session-markdown";
 import {
-	type CompanionBubbleKind,
 	clearRoundDurations,
 	clearUnviewedCompletions,
+	type CompanionBubbleKind,
 	dispatchCompanionActivity,
 	GuiSessionStore,
 } from "@musepi/client-core/src/lib/session-store";
@@ -228,12 +228,12 @@ import {
 	readSidebarSessionDragData,
 	removeTabId,
 	reorderTabIds,
-	SessionTabsWorkbenchContext,
-	type SidebarSessionDragPayload,
 	savePinnedTabIds,
 	savePreviewTabId,
 	saveTabIds,
+	SessionTabsWorkbenchContext,
 	setActiveSidebarSessionDrag,
+	type SidebarSessionDragPayload,
 	type TabSplitDragPayload,
 	toggleChatReadingWidth,
 	togglePinTabId,
@@ -256,11 +256,11 @@ import {
 	movePaneToEdge,
 	moveSessionToPane,
 	resetRatio,
+	setSplitRatio,
 	type SplitDirection,
 	type SplitDropZone,
 	type SplitEdge,
 	type SplitNode,
-	setSplitRatio,
 	splitPane,
 	swapPanes,
 } from "@musepi/client-core/src/lib/split-tree";
@@ -343,9 +343,9 @@ import {
 	readGettingStarted,
 	writeGettingStarted,
 } from "@musepi/client-ui-conversation/src/client/GettingStartedPanel";
+import { useSessionInfoCardVisibility } from "@musepi/client-ui-conversation/src/client/session-info-card";
 import { SideSessionView } from "@musepi/client-ui-conversation/src/client/SideSessionView";
 import { SplitPaneContainer } from "@musepi/client-ui-conversation/src/client/SplitPaneContainer";
-import { useSessionInfoCardVisibility } from "@musepi/client-ui-conversation/src/client/session-info-card";
 import { AnnouncementOverlay } from "@musepi/client-ui-layout/src/client/AnnouncementOverlay";
 import {
 	AppRail,
@@ -416,19 +416,19 @@ import {
 	CalendarClock,
 	House as HouseNode,
 	HousePlus,
+	Info as InfoIconData,
 	Layers,
 	Layers2,
 	LayoutDashboard,
 	LayoutPanelTop,
 	ListTodo,
-	Info as InfoIconData,
 	Pause as PauseIconData,
 	Play as PlayIconData,
 	Sparkles,
 	Star,
 } from "lucide";
 import { MorphIcon } from "morphicons/react";
-import type { CSSProperties, DragEvent as ReactDragEvent, ReactNode, PointerEvent as ReactPointerEvent } from "react";
+import type { CSSProperties, DragEvent as ReactDragEvent, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import {
 	lazy,
 	Suspense,
@@ -444,7 +444,7 @@ import {
 import { createPortal, flushSync } from "react-dom";
 // Loaded for its host-table registration: compiled input-card artifacts bind
 // to `window.MusePiHostModules.composer`.
-import { COMPOSER_INSERT_SESSION_REF_EVENT, Composer } from "./components/Composer";
+import { Composer, COMPOSER_INSERT_SESSION_REF_EVENT } from "./components/Composer";
 import { WebGatewayAuthGate } from "./components/WebGatewayAuthGate";
 import { type CuaAvatarCapture, type CuaHolderEntry, CuaIndicatorAvatarCapture } from "./cua-indicator-avatars";
 import { createAppOpenBridge } from "./lib/app-install";
@@ -502,7 +502,7 @@ import {
 	pushNavPlace,
 } from "./lib/nav-history";
 import { registerPendingAsk, unregisterPendingAsk } from "./lib/notification-asks";
-import { type RailItemDecoration, railDestinationsFrom } from "./lib/rail-destinations";
+import { railDestinationsFrom, type RailItemDecoration } from "./lib/rail-destinations";
 import {
 	contributedPanelActive,
 	contributedSidebarPanels,
@@ -543,12 +543,12 @@ import {
 	PANEL_TAB_SLOT_PREFIX,
 	prefetchExtensionRegistry,
 	preloadSlotModules,
+	selectSidebarPanelComponent,
 	SETTINGS_SHELL_SLOT,
 	SHELL_OVERLAY_SLOT,
 	SIDEBAR_PANEL_SLOT_PREFIX,
 	SlotComponentHost,
 	SlotComponentMount,
-	selectSidebarPanelComponent,
 	useExtensionDestinations,
 	useExtensionNav,
 	useExtensionScrollbarSkins,
@@ -1076,13 +1076,7 @@ export interface SplitLeafPlacement {
 
 export function computeSplitLeafPlacements(root: SplitNode): Map<string, SplitLeafPlacement> {
 	const map = new Map<string, SplitLeafPlacement>();
-	const walk = (
-		node: SplitNode,
-		topRow: boolean,
-		bottomRow: boolean,
-		leftEdge: boolean,
-		rightEdge: boolean,
-	): void => {
+	const walk = (node: SplitNode, topRow: boolean, bottomRow: boolean, leftEdge: boolean, rightEdge: boolean): void => {
 		if (node.kind === "leaf") {
 			map.set(node.id, {
 				topRow,
@@ -1695,7 +1689,15 @@ function WorkbenchRightDock({
 			setActiveView(panelSelectRequest.id);
 		}
 		if (!rightPanelOpen) onExpandRightPanel();
-	}, [panelSelectRequest, focusedSessionId, panelTabs, tabLabelFor, setActiveView, rightPanelOpen, onExpandRightPanel]);
+	}, [
+		panelSelectRequest,
+		focusedSessionId,
+		panelTabs,
+		tabLabelFor,
+		setActiveView,
+		rightPanelOpen,
+		onExpandRightPanel,
+	]);
 
 	const [mounted, setMounted] = useState(rightPanelOpen);
 	if (rightPanelOpen && !mounted) setMounted(true);
@@ -5408,8 +5410,7 @@ function AppInner(): ReactNode {
 				// notifications setting (musepi-gui-notify).
 				if (!isForActiveSessionClient) return;
 				const payload = event.payload as
-					| { type?: string; message?: { role?: string; content?: unknown } }
-					| undefined;
+					{ type?: string; message?: { role?: string; content?: unknown } } | undefined;
 				if (event.kind === "approval-request") {
 					storeRef.current?.apply(event);
 					return;
@@ -9939,8 +9940,7 @@ function AppInner(): ReactNode {
 					// only details.inputEvents — forward each new one to the
 					// glow overlay so it highlights the operation target.
 					const latest = tools.findLast(t => t.toolName === "computer")?.partialResult as
-						| { details?: { inputEvents?: unknown[] } }
-						| undefined;
+						{ details?: { inputEvents?: unknown[] } } | undefined;
 					const input = latest?.details?.inputEvents?.[0];
 					if (input) {
 						const key = JSON.stringify(input);
@@ -12168,8 +12168,8 @@ function AppInner(): ReactNode {
 			? status === "connecting"
 			: Boolean(
 					effectiveHostId &&
-						(poolStates[effectiveHostId] === "connecting" ||
-							(targetHostProbe?.hostId === effectiveHostId && targetHostProbe.status === "checking")),
+					(poolStates[effectiveHostId] === "connecting" ||
+						(targetHostProbe?.hostId === effectiveHostId && targetHostProbe.status === "checking")),
 				);
 	const multiHostSummaryLabel = (() => {
 		if (store || connTargets.length <= 1) return undefined;
@@ -12655,97 +12655,101 @@ function AppInner(): ReactNode {
 											(selectedId === null || (contributedDestinationId === "bot" && store === null))
 										);
 									return (
-								<div
-									className={`gui-workbench-topbar${isSplitActive ? " gui-workbench-topbar--split" : ""}`}
-									data-right-dock-lifted={rightDockLifted ? "true" : undefined}
-								>
-									<GuiHeader
-									store={store}
-									rpc={rpc}
-									sideCollapsed={
-										pageDestinationActive && !secondTierPanelVisible
-											? false
-											: narrowSidebarOpen
-												? false
-												: sideCollapsed
-									}
-									panelAvailable={!pageDestinationActive || secondTierPanelVisible}
-									// Narrow windows run the sidebar as an overlay drawer: it
-									// leaves the flow, so the leading-cluster spacer must not
-									// subtract its width there (W438).
-									// A contributed destination that has not registered its panel yet
-									// leaves the sidebar slot 0px wide: reporting it as docked made the
-									// header spacer assume the missing sidebar already covered the
-									// leading cluster, so the bot title overlapped the command capsule.
-									sidebarDocked={
-										!sidebarDrawer &&
-										!sideCollapsed &&
-										activePanelPresent &&
-										(!pageDestinationActive || secondTierPanelVisible)
-									}
-									settingsActive={settingsActive}
-									botLane={botLaneActive}
-									// Board / task center / capability / PR / artifacts /
-									// notifications / plugin pages own the column with their own
-									// workspace header: no session title, switcher or tabs in the
-									// topbar there (W438). Empty Home hides the workspace title
-									// (`MusePi / Projects`) so the wallpaper breathes cleanly to
-									// the top bar; split view hides the duplicate top tab strip
-									// because the unified workbench frame owns the single shared
-									// header row directly above each split column & right dock.
-									pageDestination={
-										(pageSurfaceActive && !botLaneActive) ||
-										(selectedId === null && !settingsActive && !botLaneActive)
-									}
-									splitActive={isSplitActive}
-									rightDockLifted={rightDockLifted}
-									botIdentity={headerBotIdentity}
-									paused={pauseInfo.sessionId === selectedId && pauseInfo.paused}
-									pausedAt={pauseInfo.sessionId === selectedId ? pauseInfo.pausedAt : null}
-									onTogglePause={() => void togglePause()}
-									pauseDisabled={selectedId === null}
-									sessionInfoOpen={sessionInfo.open}
-									onToggleSessionInfo={togglePrimarySessionInfo}
-									globalPaused={globalPause.paused}
-									onToggleGlobalPause={() => void toggleGlobalPause()}
-									onNewSession={startNewTask}
-									onNavigateProjectHome={navigateToProjectHome}
-									onOpenSettings={openSettings}
-									onToggleSidebar={toggleSidebar}
-									onToggleRightPanel={toggleRightPanel}
-									onToggleFocusMode={() =>
-										withViewTransition(() => setFocusMode(v => !v), {
-											surfaceOnly: true,
-											extraClass: "gui-vt-focus",
-										})
-									}
-									onOpenShortcuts={() => setShortcutsOpen(true)}
-									onOpenSearch={openPalette}
-									terminalOpen={bottomTerminal}
-									onToggleTerminal={toggleTerminalDock}
-									project={project}
-									onAddProject={addProject}
-									onRenameSession={renameSession}
-									sessionLabel={activeSessionLabel}
-									remote={activeSessionRemote}
-									onOpenCollab={() => openRemoteAccess("session")}
-									onDeleteSession={deleteSession}
-									onSplitRight={selectedId ? () => handleSplitSession(selectedId, "right") : undefined}
-									onSplitDown={selectedId ? () => handleSplitSession(selectedId, "bottom") : undefined}
-									instanceControl={instanceControl}
-									onGoBack={goNavBack}
-									onGoForward={goNavForward}
-										canGoBack={canGoBackInHistory(navHistory)}
-										canGoForward={canGoForwardInHistory(navHistory)}
-									/>
-									{rightDockLifted && !isSplitActive ? (
 										<div
-											id="gui-right-panel-head-slot"
-											ref={rightHeadSlotRef}
-											className="gui-right-panel-head-slot"
-										/>
-									) : null}
-								</div>
+											className={`gui-workbench-topbar${isSplitActive ? " gui-workbench-topbar--split" : ""}`}
+											data-right-dock-lifted={rightDockLifted ? "true" : undefined}
+										>
+											<GuiHeader
+												store={store}
+												rpc={rpc}
+												sideCollapsed={
+													pageDestinationActive && !secondTierPanelVisible
+														? false
+														: narrowSidebarOpen
+															? false
+															: sideCollapsed
+												}
+												panelAvailable={!pageDestinationActive || secondTierPanelVisible}
+												// Narrow windows run the sidebar as an overlay drawer: it
+												// leaves the flow, so the leading-cluster spacer must not
+												// subtract its width there (W438).
+												// A contributed destination that has not registered its panel yet
+												// leaves the sidebar slot 0px wide: reporting it as docked made the
+												// header spacer assume the missing sidebar already covered the
+												// leading cluster, so the bot title overlapped the command capsule.
+												sidebarDocked={
+													!sidebarDrawer &&
+													!sideCollapsed &&
+													activePanelPresent &&
+													(!pageDestinationActive || secondTierPanelVisible)
+												}
+												settingsActive={settingsActive}
+												botLane={botLaneActive}
+												// Board / task center / capability / PR / artifacts /
+												// notifications / plugin pages own the column with their own
+												// workspace header: no session title, switcher or tabs in the
+												// topbar there (W438). Empty Home hides the workspace title
+												// (`MusePi / Projects`) so the wallpaper breathes cleanly to
+												// the top bar; split view hides the duplicate top tab strip
+												// because the unified workbench frame owns the single shared
+												// header row directly above each split column & right dock.
+												pageDestination={
+													(pageSurfaceActive && !botLaneActive) ||
+													(selectedId === null && !settingsActive && !botLaneActive)
+												}
+												splitActive={isSplitActive}
+												rightDockLifted={rightDockLifted}
+												botIdentity={headerBotIdentity}
+												paused={pauseInfo.sessionId === selectedId && pauseInfo.paused}
+												pausedAt={pauseInfo.sessionId === selectedId ? pauseInfo.pausedAt : null}
+												onTogglePause={() => void togglePause()}
+												pauseDisabled={selectedId === null}
+												sessionInfoOpen={sessionInfo.open}
+												onToggleSessionInfo={togglePrimarySessionInfo}
+												globalPaused={globalPause.paused}
+												onToggleGlobalPause={() => void toggleGlobalPause()}
+												onNewSession={startNewTask}
+												onNavigateProjectHome={navigateToProjectHome}
+												onOpenSettings={openSettings}
+												onToggleSidebar={toggleSidebar}
+												onToggleRightPanel={toggleRightPanel}
+												onToggleFocusMode={() =>
+													withViewTransition(() => setFocusMode(v => !v), {
+														surfaceOnly: true,
+														extraClass: "gui-vt-focus",
+													})
+												}
+												onOpenShortcuts={() => setShortcutsOpen(true)}
+												onOpenSearch={openPalette}
+												terminalOpen={bottomTerminal}
+												onToggleTerminal={toggleTerminalDock}
+												project={project}
+												onAddProject={addProject}
+												onRenameSession={renameSession}
+												sessionLabel={activeSessionLabel}
+												remote={activeSessionRemote}
+												onOpenCollab={() => openRemoteAccess("session")}
+												onDeleteSession={deleteSession}
+												onSplitRight={
+													selectedId ? () => handleSplitSession(selectedId, "right") : undefined
+												}
+												onSplitDown={
+													selectedId ? () => handleSplitSession(selectedId, "bottom") : undefined
+												}
+												instanceControl={instanceControl}
+												onGoBack={goNavBack}
+												onGoForward={goNavForward}
+												canGoBack={canGoBackInHistory(navHistory)}
+												canGoForward={canGoForwardInHistory(navHistory)}
+											/>
+											{rightDockLifted && !isSplitActive ? (
+												<div
+													id="gui-right-panel-head-slot"
+													ref={rightHeadSlotRef}
+													className="gui-right-panel-head-slot"
+												/>
+											) : null}
+										</div>
 									);
 								})()}
 							</SessionTabsWorkbenchContext.Provider>
@@ -13049,9 +13053,7 @@ function AppInner(): ReactNode {
 																				"--gui-side-w-visible": sidebarDockedNow
 																					? "var(--gui-side-w)"
 																					: "0px",
-																				...(rightCollapsed
-																					? { "--gui-right-dock-w": "44px" }
-																					: {}),
+																				...(rightCollapsed ? { "--gui-right-dock-w": "44px" } : {}),
 																			} as CSSProperties)
 																		: undefined;
 																	return (
@@ -13274,9 +13276,9 @@ function AppInner(): ReactNode {
 																												? sessionInfo.open
 																												: Boolean(
 																														targetSessionId &&
-																															sideInfoOpenIds[
-																																targetSessionId
-																															],
+																														sideInfoOpenIds[
+																															targetSessionId
+																														],
 																													)
 																										}
 																										onToggleSessionInfo={
@@ -13417,12 +13419,11 @@ function AppInner(): ReactNode {
 																								registryRpc={uiRpc}
 																								slotHost={SlotComponentHost}
 																								showPets={
-																									splitState?.focusedPaneId ===
-																									item.paneId
+																									splitState?.focusedPaneId === item.paneId
 																								}
 																								sessionInfoOpen={Boolean(
 																									item.sessionId &&
-																										sideInfoOpenIds[item.sessionId],
+																									sideInfoOpenIds[item.sessionId],
 																								)}
 																								onToggleSessionInfo={
 																									item.sessionId
@@ -13438,8 +13439,7 @@ function AppInner(): ReactNode {
 																										prev
 																											? {
 																													...prev,
-																													focusedPaneId:
-																														item.paneId,
+																													focusedPaneId: item.paneId,
 																												}
 																											: null,
 																									);
@@ -13458,8 +13458,7 @@ function AppInner(): ReactNode {
 																										prev
 																											? {
 																													...prev,
-																													focusedPaneId:
-																														item.paneId,
+																													focusedPaneId: item.paneId,
 																												}
 																											: null,
 																									);
@@ -13473,9 +13472,7 @@ function AppInner(): ReactNode {
 																									)
 																										morphRightCollapsed(false);
 																								}}
-																								onAddProvider={() =>
-																									openSettings("providers")
-																								}
+																								onAddProvider={() => openSettings("providers")}
 																								onOpenSession={id => {
 																									const prevPrimaryId =
 																										store?.sessionId ?? null;

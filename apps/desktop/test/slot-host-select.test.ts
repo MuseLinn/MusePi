@@ -2,10 +2,10 @@ import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
 import {
 	mergeListSeatEntries,
-	type SlotComponent,
 	selectLaunchablePanelTabs,
 	selectPanelTabComponent,
 	selectTranscriptNodeComponents,
+	type SlotComponent,
 } from "../src/lib/slot-host";
 
 /** Minimal SlotComponent fixture — only entryKinds/order matter for dispatch. */

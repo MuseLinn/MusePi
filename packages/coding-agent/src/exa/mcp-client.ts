@@ -1,7 +1,7 @@
 import type { TSchema } from "@musepi/pi-ai";
 import { $env, logger } from "@musepi/pi-utils";
 import type { CustomTool, CustomToolResult } from "../extensibility/custom-tools/types";
-import { type CallMcpOptions, callMCP } from "../mcp/json-rpc";
+import { callMCP, type CallMcpOptions } from "../mcp/json-rpc";
 import type { ExaSearchResponse, MCPCallResponse, MCPTool, MCPToolsResponse, MCPToolWrapperConfig } from "./types";
 
 type MCPWrappedToolDetails = {

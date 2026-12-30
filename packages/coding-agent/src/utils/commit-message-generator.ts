@@ -6,7 +6,6 @@ import type { ThinkingLevel } from "@musepi/pi-agent-core";
 import type { Api, Model } from "@musepi/pi-ai";
 import { completeSimple } from "@musepi/pi-ai";
 import { logger, prompt } from "@musepi/pi-utils";
-
 import type { ModelRegistry } from "../config/model-registry";
 import { getModelMatchPreferences, resolveModelRoleValue } from "../config/model-resolver";
 import type { Settings } from "../config/settings";

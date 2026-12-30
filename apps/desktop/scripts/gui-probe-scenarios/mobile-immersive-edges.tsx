@@ -54,11 +54,22 @@ function conversation(rounds: number): SessionEntry[] {
 /** The phone shell, reduced to the boxes the feather depends on. */
 function phone(children: React.ReactNode): React.ReactNode {
 	return (
-		<div className="sh-app" data-surface="mobile" style={{ width: 390, height: 844, display: "flex", flexDirection: "column" }}>
+		<div
+			className="sh-app"
+			data-surface="mobile"
+			style={{ width: 390, height: 844, display: "flex", flexDirection: "column" }}
+		>
 			<header className="sh-header" style={{ minHeight: 56, flex: "none" }} />
 			<main className="sh-main" style={{ flex: 1, minHeight: 0, display: "flex" }}>
-				<section className="sh-content" data-rail="false" style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden" }}>
-					<div className="sh-transcript" style={{ display: "flex", flexDirection: "column", minHeight: 0, height: "100%" }}>
+				<section
+					className="sh-content"
+					data-rail="false"
+					style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden" }}
+				>
+					<div
+						className="sh-transcript"
+						style={{ display: "flex", flexDirection: "column", minHeight: 0, height: "100%" }}
+					>
 						{children}
 					</div>
 				</section>

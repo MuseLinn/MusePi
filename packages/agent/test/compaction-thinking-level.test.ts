@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test, vi } from "bun:test";
 import type { AgentMessage } from "@musepi/pi-agent-core";
 import {
-	type CompactionPreparation,
 	compact,
+	type CompactionPreparation,
 	createFileOps,
 	DEFAULT_COMPACTION_SETTINGS,
 	generateHandoff,

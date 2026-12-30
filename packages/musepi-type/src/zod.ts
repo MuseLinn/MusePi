@@ -1,5 +1,5 @@
 import { type OmpErrors, OmpTypeError } from "./errors";
-import { type EmbeddableSchema, embed, type IR, IR_BRAND, type PropIR } from "./ir";
+import { embed, type EmbeddableSchema, type IR, IR_BRAND, type PropIR } from "./ir";
 import { type NarrowContext, type Type, type } from "./type";
 
 interface OptionalSchemaMarker {
@@ -26,8 +26,7 @@ export interface ZodLikeIssue {
 }
 
 export type ZodLikeSafeParseResult<Out> =
-	| { success: true; data: Out }
-	| { success: false; error: { message: string; issues: ZodLikeIssue[] } };
+	{ success: true; data: Out } | { success: false; error: { message: string; issues: ZodLikeIssue[] } };
 
 /** A callable omptype schema carrying the Zod-v4-style fluent surface. */
 export interface ZodLikeSchema<out Out> extends Type<Out, unknown> {

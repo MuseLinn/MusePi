@@ -15,7 +15,7 @@ import {
 	verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { setLocale, type TranslationKey, t, tLoose } from "@musepi/client-core";
+import { setLocale, t, tLoose, type TranslationKey } from "@musepi/client-core";
 import { GuiSelect, Icon, PresetCombobox, Reveal } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-primitives/src/client/Switch";
 import { type ReactNode, useState } from "react";
@@ -316,16 +316,7 @@ function resolveChoices(item: SchemaItem, current: readonly string[]): SchemaCho
  * that contain commas (bash patterns, prompt text).
  */
 export type SettingsControl =
-	| "toggle"
-	| "select"
-	| "ladder"
-	| "number"
-	| "chips"
-	| "ordered"
-	| "list"
-	| "json-list"
-	| "record"
-	| "text";
+	"toggle" | "select" | "ladder" | "number" | "chips" | "ordered" | "list" | "json-list" | "record" | "text";
 
 export function settingsControl(item: SchemaItem): SettingsControl {
 	if (item.type === "boolean") return "toggle";
@@ -831,8 +822,8 @@ export function SchemaSettings({
 													) : control === "record" ? (
 														<RecordInput item={item} value={value} onChange={commit} />
 													) : item.ui?.inputKind === "directory" ||
-														item.ui?.inputKind === "file" ||
-														item.ui?.inputKind === "executable" ? (
+													  item.ui?.inputKind === "file" ||
+													  item.ui?.inputKind === "executable" ? (
 														<CommittedPathField
 															key={`${item.key}:${String(value)}`}
 															name={item.key}

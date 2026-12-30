@@ -184,8 +184,7 @@ async function mintZaiApiKey(oauthAccessToken: string, fetchImpl: FetchImpl): Pr
 	const keyRecord =
 		existing ??
 		(unwrapEnvelope(await postJson(keysUrl, { name: KEY_NAME }, auth, fetchImpl), "api key create") as
-			| Record<string, unknown>
-			| undefined);
+			Record<string, unknown> | undefined);
 
 	const apiKey = trimmedString(keyRecord?.apiKey);
 	if (!apiKey) {
@@ -253,8 +252,7 @@ export class ZaiOAuthFlow extends OAuthCallbackFlow {
 		}
 
 		const data = unwrapEnvelope(body, "token exchange") as
-			| { zai?: { access_token?: unknown }; user?: { email?: unknown; id?: unknown } }
-			| undefined;
+			{ zai?: { access_token?: unknown }; user?: { email?: unknown; id?: unknown } } | undefined;
 		const oauthAccessToken = trimmedString(data?.zai?.access_token);
 		if (!oauthAccessToken) {
 			throw new AIError.OAuthError("Z.ai token response missing access token", {

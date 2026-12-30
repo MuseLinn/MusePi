@@ -112,12 +112,10 @@ function choices(reviewAvailable: boolean): PermissionChoice[] {
 			detail: t("agents.botManagePermissionInheritDetail"),
 			tone: "normal",
 		},
-		...availableLevels(reviewAvailable).map(
-			(tier): PermissionChoice => ({
-				value: tier.value,
-				...LEVEL_COPY[tier.value],
-			}),
-		),
+		...availableLevels(reviewAvailable).map((tier): PermissionChoice => ({
+			value: tier.value,
+			...LEVEL_COPY[tier.value],
+		})),
 	];
 }
 
@@ -349,12 +347,10 @@ export function BotPermissionPane({
 							value={current ?? ""}
 							options={all
 								.filter(choice => choice.value !== null)
-								.map(
-									(choice): BotChoiceOption => ({
-										value: choice.value as string,
-										label: choice.label,
-									}),
-								)}
+								.map((choice): BotChoiceOption => ({
+									value: choice.value as string,
+									label: choice.label,
+								}))}
 							onChange={next => onChange(next === "" ? undefined : (next as BotPermission))}
 							inheritLabel={t("agents.botManagePermissionInherit")}
 							placeholder={t("agents.botManagePermissionInherit")}

@@ -139,8 +139,7 @@ async function discover(serverUrl: string): Promise<{
 				`${origin}/.well-known/oauth-protected-resource`,
 			];
 	let resourceMetadata:
-		| { authorization_servers?: string[]; scopes_supported?: string[]; resource?: string }
-		| undefined;
+		{ authorization_servers?: string[]; scopes_supported?: string[]; resource?: string } | undefined;
 	for (const candidate of prmCandidates) {
 		resourceMetadata = await json(candidate);
 		if (resourceMetadata) break;
@@ -159,8 +158,7 @@ async function discover(serverUrl: string): Promise<{
 		`${asUrl.origin}/.well-known/openid-configuration`,
 	];
 	let metadata:
-		| { registration_endpoint?: string; authorization_endpoint?: string; token_endpoint?: string }
-		| undefined;
+		{ registration_endpoint?: string; authorization_endpoint?: string; token_endpoint?: string } | undefined;
 	for (const candidate of asCandidates) {
 		metadata = await json(candidate);
 		if (metadata) break;

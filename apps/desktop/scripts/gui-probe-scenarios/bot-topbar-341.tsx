@@ -6,9 +6,9 @@
  */
 import type { RpcClient } from "@musepi/client-core";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { OnboardingOverlay } from "@musepi/client-ui-composer/src/composer/OnboardingOverlay";
 import { GuiHeader } from "@musepi/client-ui-layout/src/client/GuiHeader";
 import type { SessionTabRow } from "@musepi/client-ui-sidebar/src/client/SessionTabsStrip";
-import { OnboardingOverlay } from "@musepi/client-ui-composer/src/composer/OnboardingOverlay";
 import BotPanel from "../../src/plugins/bot-lane/panel";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { clickText, countAll, mount, sleep } from "../gui-probe-helpers";
@@ -41,11 +41,7 @@ function botRow(id: string, label: string, tint: string): SessionTabRow {
 	};
 }
 
-function header(props: {
-	botLane?: boolean;
-	botIdentity?: React.ReactNode;
-	tabs?: SessionTabRow[];
-}) {
+function header(props: { botLane?: boolean; botIdentity?: React.ReactNode; tabs?: SessionTabRow[] }) {
 	return (
 		<GuiHeader
 			store={null}

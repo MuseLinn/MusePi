@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
-	type CustomStreamSimpleFn,
 	clearCustomApis,
+	type CustomStreamSimpleFn,
 	getCustomApi,
 	registerCustomApi,
 	unregisterCustomApis,

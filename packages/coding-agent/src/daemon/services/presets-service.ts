@@ -234,9 +234,8 @@ export class PresetsService implements DaemonService {
 	}
 
 	async remove(params: unknown): Promise<unknown> {
-		const { listModeIds, loadModeFile, modeFilePath, MODE_ID_PATTERN, BUILTIN_MODE_TEMPLATES } = await import(
-			"../../presets/resolve"
-		);
+		const { listModeIds, loadModeFile, modeFilePath, MODE_ID_PATTERN, BUILTIN_MODE_TEMPLATES } =
+			await import("../../presets/resolve");
 		const p = (params ?? {}) as { id: string };
 		if (!MODE_ID_PATTERN.test(p.id)) throw new Error(`invalid mode id: ${p.id}`);
 		// 内置预设(work/chat/design/creator)不可删。
@@ -292,12 +291,10 @@ export class PresetsService implements DaemonService {
 		// extension modes, and read-only markdown agents discovered from
 		// workspace `.agents/agents/*.md` and installed plugin `agents/*.md`
 		// directories. File/profile/extension presets win an id collision.
-		const { listModeIds, loadModeFile, ensureModeTemplates, BUILTIN_MODE_TEMPLATES } = await import(
-			"../../presets/resolve"
-		);
-		const { readDefaultPresetId, collectProfilePresetDefinitions } = await import(
-			"../../extensibility/plugins/profile/profile-presets"
-		);
+		const { listModeIds, loadModeFile, ensureModeTemplates, BUILTIN_MODE_TEMPLATES } =
+			await import("../../presets/resolve");
+		const { readDefaultPresetId, collectProfilePresetDefinitions } =
+			await import("../../extensibility/plugins/profile/profile-presets");
 		const { listHostExtensionModes } = await import("../../extensibility/extensions/host-modes");
 		const p = (params ?? {}) as { cwd?: string };
 		const cwd = typeof p.cwd === "string" && p.cwd.trim() ? p.cwd.trim() : this.host.cwd();

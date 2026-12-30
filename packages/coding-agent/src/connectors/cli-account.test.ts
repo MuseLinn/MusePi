@@ -3,10 +3,10 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import {
+	claimSetupLink,
 	type CliAccountRunner,
 	CliAccountService,
 	type CliLoginProgress,
-	claimSetupLink,
 	foldLoginLine,
 	linkHostAllowed,
 	parseCheckResult,

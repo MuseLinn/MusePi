@@ -28,13 +28,13 @@ import type { ConnectionPhase } from "../../lib/client";
 import { formatWhen } from "../../lib/format";
 import { hapticSemantic } from "../../lib/haptics";
 import {
-	HOSTS_CHANGED_EVENT,
 	hostIdForLink,
+	HOSTS_CHANGED_EVENT,
 	hostSubtitle,
 	loadResolvedHosts,
-	type ResolvedHost,
 	removeHost,
 	renameHost,
+	type ResolvedHost,
 } from "../../lib/hosts";
 import {
 	type DiscoveredHost,

@@ -33,7 +33,10 @@ export default {
 			];
 			const ref = { current: marks };
 			const view = new EditorView({
-				state: EditorState.create({ doc, extensions: [EditorView.lineWrapping, marksField(ref), referenceAtomicRanges(ref)] }),
+				state: EditorState.create({
+					doc,
+					extensions: [EditorView.lineWrapping, marksField(ref), referenceAtomicRanges(ref)],
+				}),
 				parent: host,
 			});
 			view.requestMeasure();

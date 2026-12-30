@@ -1,15 +1,15 @@
 import { SearchField, t, tLoose } from "@musepi/client-core";
-import { Pencil, Trash2 } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
 import {
 	bindingLabel,
 	isOverridden,
 	normalizeEvent,
+	setBinding,
+	type ShortcutEntry,
 	SHORTCUTS,
 	SHORTCUTS_CHANGED_EVENT,
-	type ShortcutEntry,
-	setBinding,
 } from "@musepi/client-ui-primitives";
+import { Pencil, Trash2 } from "lucide-react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 
 /**
  * 设置 → 快捷键: searchable list where every row is
@@ -83,11 +83,7 @@ export default function ShortcutsSettingsPage(): ReactNode {
 	return (
 		<>
 			<div className="mb-3 mt-2.5">
-				<SearchField
-					value={query}
-					onChange={setQuery}
-					placeholder={tLoose("general.shortcutSearchPlaceholder")}
-				/>
+				<SearchField value={query} onChange={setQuery} placeholder={tLoose("general.shortcutSearchPlaceholder")} />
 			</div>
 			{conflict && (
 				<p className="gui-error" role="alert">
@@ -99,50 +95,50 @@ export default function ShortcutsSettingsPage(): ReactNode {
 					{g.key !== "" && <div className="gui-settings-group-label">{tLoose(g.key)}</div>}
 					<div className="gui-settings-group-card">
 						{g.items.map(row => (
-						<div
-							key={row.id}
-							className={`gui-settings-field${capturing === row.id ? " gui-settings-field--capturing" : ""}`}
-						>
-							<span className="gui-settings-field-label">
-								{tLoose(row.labelKey)}
-								{isOverridden(row.id) && (
-									<em className="gui-sc-modified">{tLoose("general.shortcutModified")}</em>
-								)}
-							</span>
-							<span className="gui-settings-field-hint">{tLoose(row.descKey)}</span>
-							<div className="gui-settings-field-control">
-								{capturing === row.id ? (
-									<kbd className="gui-kbd gui-kbd--capturing">{tLoose("general.shortcutCaptureHint")}</kbd>
-								) : (
-									<kbd className="gui-kbd">{bindingLabel(row.id)}</kbd>
-								)}
-								{row.editable && capturing !== row.id && (
-									<button
-										type="button"
-										className="gui-btn gui-btn--icon"
-										title={tLoose("general.shortcutEdit")}
-										aria-label={tLoose("general.shortcutEdit")}
-										onClick={() => {
-											setConflict(null);
-											setCapturing(row.id);
-										}}
-									>
-										<Pencil size={14} />
-									</button>
-								)}
-								{row.editable && isOverridden(row.id) && (
-									<button
-										type="button"
-										className="gui-btn gui-btn--icon"
-										title={tLoose("general.shortcutReset")}
-										aria-label={tLoose("general.shortcutReset")}
-										onClick={() => setBinding(row.id, null)}
-									>
-										<Trash2 size={14} />
-									</button>
-								)}
+							<div
+								key={row.id}
+								className={`gui-settings-field${capturing === row.id ? " gui-settings-field--capturing" : ""}`}
+							>
+								<span className="gui-settings-field-label">
+									{tLoose(row.labelKey)}
+									{isOverridden(row.id) && (
+										<em className="gui-sc-modified">{tLoose("general.shortcutModified")}</em>
+									)}
+								</span>
+								<span className="gui-settings-field-hint">{tLoose(row.descKey)}</span>
+								<div className="gui-settings-field-control">
+									{capturing === row.id ? (
+										<kbd className="gui-kbd gui-kbd--capturing">{tLoose("general.shortcutCaptureHint")}</kbd>
+									) : (
+										<kbd className="gui-kbd">{bindingLabel(row.id)}</kbd>
+									)}
+									{row.editable && capturing !== row.id && (
+										<button
+											type="button"
+											className="gui-btn gui-btn--icon"
+											title={tLoose("general.shortcutEdit")}
+											aria-label={tLoose("general.shortcutEdit")}
+											onClick={() => {
+												setConflict(null);
+												setCapturing(row.id);
+											}}
+										>
+											<Pencil size={14} />
+										</button>
+									)}
+									{row.editable && isOverridden(row.id) && (
+										<button
+											type="button"
+											className="gui-btn gui-btn--icon"
+											title={tLoose("general.shortcutReset")}
+											aria-label={tLoose("general.shortcutReset")}
+											onClick={() => setBinding(row.id, null)}
+										>
+											<Trash2 size={14} />
+										</button>
+									)}
+								</div>
 							</div>
-						</div>
 						))}
 					</div>
 				</section>

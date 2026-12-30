@@ -147,7 +147,7 @@ function hasVisibleBackground(surface: ComposerSurfaceSnapshot): boolean {
 	const bg = surface.backgroundColor;
 	return Boolean(
 		(bg && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)") ||
-			(surface.backgroundImage && surface.backgroundImage !== "none"),
+		(surface.backgroundImage && surface.backgroundImage !== "none"),
 	);
 }
 

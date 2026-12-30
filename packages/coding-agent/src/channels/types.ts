@@ -9,16 +9,7 @@
  * its session operations. Huawei today-screen is push-only (task results). */
 
 export type ChannelKind =
-	| "wechat"
-	| "discord"
-	| "huawei-today"
-	| "feishu"
-	| "lark"
-	| "telegram"
-	| "slack"
-	| "wecom"
-	| "dingtalk"
-	| "qq";
+	"wechat" | "discord" | "huawei-today" | "feishu" | "lark" | "telegram" | "slack" | "wecom" | "dingtalk" | "qq";
 
 /** Extract the base platform key from a single- or multi-instance channel id
  *  (e.g. `feishu#2` → `feishu`, `wechat` → `wechat`). */

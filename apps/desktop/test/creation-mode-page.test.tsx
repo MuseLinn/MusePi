@@ -4,7 +4,7 @@ import "./happy-dom-shim"; // MUST be first: component module graphs define HTML
 // that reference it, avoiding the TDZ crash under bun's module evaluation order.
 import "@lobehub/icons";
 import { afterAll, describe, expect, test } from "bun:test";
-import { setLocale, type TranslationKey, t } from "@musepi/client-core";
+import { setLocale, t, type TranslationKey } from "@musepi/client-core";
 import {
 	applyChip,
 	buildProjectMetadata,

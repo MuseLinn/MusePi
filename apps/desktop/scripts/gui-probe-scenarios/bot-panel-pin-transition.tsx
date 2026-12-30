@@ -160,7 +160,10 @@ function snapshotCenters(): Record<string, number> {
 		ghostDxVsZone: ghostRect ? centerX(ghostRect) - centerX(zoneRect) : 9999,
 		mainDxVsAside: mainRect ? centerX(mainRect) - asideCx : 9999,
 		zoneDxVsAside: centerX(zoneRect) - asideCx,
-		blockDxVsAside: blockLeft !== undefined && blockRight !== undefined ? Math.round((blockLeft + blockRight) / 2) - asideCx : 9999,
+		blockDxVsAside:
+			blockLeft !== undefined && blockRight !== undefined
+				? Math.round((blockLeft + blockRight) / 2) - asideCx
+				: 9999,
 		zoneW: Math.round(zoneRect.width),
 		zoneInset: zone.offsetWidth - zone.clientWidth,
 	};
@@ -225,7 +228,8 @@ export default {
 				// centre it would jump to if the preview died at drop.
 				pendingGhostPresent,
 				pendingTileCols,
-				mainTileHeldDuringPending: mainTileLeftDuringPending === mainTileLeftDuringDrag && mainTileLeftDuringDrag >= 0,
+				mainTileHeldDuringPending:
+					mainTileLeftDuringPending === mainTileLeftDuringDrag && mainTileLeftDuringDrag >= 0,
 				// The window itself never cross-fades (surface-only), and the
 				// zones carry their names only under this gesture's class.
 				surfaceOnlyDuringVt,

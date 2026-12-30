@@ -14,7 +14,6 @@ import {
 	prompt,
 	writeFileAtomic,
 } from "@musepi/pi-utils";
-
 import type { ModelRegistry } from "../config/model-registry";
 import { getModelMatchPreferences, resolveModelRoleValue } from "../config/model-resolver";
 import type { Settings } from "../config/settings";
@@ -33,13 +32,13 @@ import {
 	enqueueGlobalWatermark,
 	heartbeatGlobalJob,
 	listStage1OutputsForGlobal,
-	type MemoryThread,
 	markGlobalPhase2Failed,
 	markGlobalPhase2FailedUnowned,
 	markGlobalPhase2Succeeded,
 	markStage1Failed,
 	markStage1SucceededNoOutput,
 	markStage1SucceededWithOutput,
+	type MemoryThread,
 	openMemoryDb,
 	type Stage1Claim,
 	type Stage1OutputRow,

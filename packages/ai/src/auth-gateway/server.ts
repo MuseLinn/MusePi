@@ -43,10 +43,10 @@ import {
 	withCors,
 } from "./http";
 import type {
-	AuthGatewayServerHandle,
-	AuthGatewayServerOptions,
 	AuthGatewayFormatModule as FormatModule,
 	AuthGatewayParsedRequest as ParsedFormatRequest,
+	AuthGatewayServerHandle,
+	AuthGatewayServerOptions,
 } from "./types";
 import { DEFAULT_AUTH_GATEWAY_BIND } from "./types";
 

@@ -12,9 +12,9 @@ import {
 	type Tokenizer,
 } from "@musepi/pi-agent-core";
 import {
-	type CompactionResult,
 	compact,
 	compactionContextTokens,
+	type CompactionResult,
 	createCompactionSummaryMessage,
 	estimateTranscriptTokens,
 	NativeCompactionError,
@@ -33,14 +33,13 @@ import type {
 	ServiceTier,
 	SimpleStreamOptions,
 } from "@musepi/pi-ai";
-
 import { isUsageLimitOutcome, resolveModelServiceTier, streamSimple } from "@musepi/pi-ai";
 import * as AIError from "@musepi/pi-ai/error";
 import { modelsAreEqual } from "@musepi/pi-catalog/models";
 import { extractHttpStatusFromError, extractRetryHint, logger } from "@musepi/pi-utils";
 import {
-	ADVISOR_DEFAULT_TOOL_NAMES,
 	AdviseTool,
+	ADVISOR_DEFAULT_TOOL_NAMES,
 	type AdvisorAgent,
 	type AdvisorConfig,
 	AdvisorEmissionGuard,
@@ -50,8 +49,8 @@ import {
 	AdvisorRuntime,
 	type AdvisorRuntimeStatus,
 	type AdvisorSeverity,
-	AdvisorTranscriptRecorder,
 	advisorTranscriptFilename,
+	AdvisorTranscriptRecorder,
 	buildAdvisorQuarantineSourceText,
 	formatAdvisorBatchContent,
 	getOrCreateAdvisorProviderSessionId,
@@ -314,8 +313,7 @@ export class SessionAdvisors {
 	#advisorContextPrompt: string | undefined;
 	#advisorStreamFn: StreamFn | undefined;
 	#transformProviderContext:
-		| ((context: GenerateContext, model: Model) => GenerateContext | Promise<GenerateContext>)
-		| undefined;
+		((context: GenerateContext, model: Model) => GenerateContext | Promise<GenerateContext>) | undefined;
 	#advisors: ActiveAdvisor[] = [];
 	#advisorConfigs: AdvisorConfig[] | undefined;
 	#advisorStatuses = new Map<string, { name: string; status: AdvisorRuntimeStatus }>();

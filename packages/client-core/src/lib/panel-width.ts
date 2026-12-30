@@ -62,10 +62,7 @@ export function maxPanelWidth(
  *  (`.gui-chat-column` and `.gui-pane-right--inner` both carry the gutter). */
 export const PANEL_SEAM_GAP_PX = CARD_GUTTER_PX * 2;
 
-export {
-	PANEL_WIDTH_COLLAPSE_PX,
-	PANEL_WIDTH_DEFAULT_PX,
-} from "@musepi/client-core/src/lib/layout-metrics";
+export { PANEL_WIDTH_COLLAPSE_PX, PANEL_WIDTH_DEFAULT_PX } from "@musepi/client-core/src/lib/layout-metrics";
 
 /** Does the room left for the panel still hold a usable surface? */
 export function panelFits(available: number): boolean {

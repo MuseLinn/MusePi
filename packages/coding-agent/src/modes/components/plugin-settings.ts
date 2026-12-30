@@ -77,8 +77,7 @@ function toggleValueLabels(): Record<string, string> {
  * paths type-safe end-to-end (list rendering, value lookup, detail callback).
  */
 export type PluginListEntry =
-	| { kind: "npm"; plugin: InstalledPlugin }
-	| { kind: "marketplace"; plugin: InstalledPluginSummary };
+	{ kind: "npm"; plugin: InstalledPlugin } | { kind: "marketplace"; plugin: InstalledPluginSummary };
 
 export interface PluginListCallbacks {
 	onNpmSelect: (plugin: InstalledPlugin) => void;

@@ -21,9 +21,9 @@ import {
 	normalize,
 	renderMany,
 	resolveShape,
+	type Shape,
 	SHAPE_VARIANT_NAMES,
 	SHAPE_VARIANTS,
-	type Shape,
 	type ShapeTarget,
 	type ShapeVariantName,
 } from "@musepi/snapcompact";

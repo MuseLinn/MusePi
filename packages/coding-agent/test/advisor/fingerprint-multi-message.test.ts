@@ -15,7 +15,6 @@
 // re-rendered (full replay); absence means only the new tail shipped.
 import { describe, expect, it } from "bun:test";
 import type { AgentMessage } from "@musepi/pi-agent-core";
-
 import { type AdvisorAgent, AdvisorRuntime, type AdvisorRuntimeHost } from "../../src/advisor/runtime";
 
 function mkMsg(

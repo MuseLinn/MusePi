@@ -24,8 +24,8 @@ import {
 	getOrFetchPr,
 	getOrFetchPrDiff,
 	githubIssueJsonWithStateReasonFallback,
-	type PrDiffFile,
 	parsePositiveDecimalInt,
+	type PrDiffFile,
 	resolveDefaultRepoMemoized,
 } from "../tools/gh";
 import { type CacheStatus, formatFreshnessNote } from "../tools/github-cache";

@@ -6,10 +6,10 @@ import {
 	loadSpritePackages,
 	resolveSpriteAnimation,
 	resolveSvgSetState,
-	type SpritePackage,
-	SVG_SET_STATES,
 	saveSpritePackages,
 	setCompanionArtId,
+	type SpritePackage,
+	SVG_SET_STATES,
 } from "../src/lib/companion";
 import {
 	applyCompanionDesign,

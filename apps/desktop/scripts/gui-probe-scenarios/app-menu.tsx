@@ -1,3 +1,6 @@
+import type { AppMenuActions } from "@musepi/client-ui-layout/src/client/AppMenu";
+import { AppMenu } from "@musepi/client-ui-layout/src/client/AppMenu";
+import { MenuPopup } from "@musepi/client-ui-primitives/client";
 /**
  * The application menu, rendered and driven with real pointer events.
  *
@@ -8,9 +11,6 @@
  * measurement rather than in a screenshot nobody can read.
  */
 import { useState } from "react";
-import type { AppMenuActions } from "@musepi/client-ui-layout/src/client/AppMenu";
-import { AppMenu } from "@musepi/client-ui-layout/src/client/AppMenu";
-import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
 
@@ -105,7 +105,8 @@ const scenarios = {
 						flyoutLeft: flyout ? Math.round(flyout.getBoundingClientRect().left) : -1,
 						rowRight: list
 							? Math.round(
-									(list.querySelector(".gui-app-menu-row--group")?.getBoundingClientRect().right ?? 0) as number,
+									(list.querySelector(".gui-app-menu-row--group")?.getBoundingClientRect().right ??
+										0) as number,
 								)
 							: -1,
 					},
@@ -144,8 +145,18 @@ const scenarios = {
 				// Real overlap with the menu that opened it. A flyout flipped to
 				// the card's left side is clear of it even though its left edge is
 				// far to the left — only an intersection counts as covering.
-				overlapX: parent && flyout ? Math.round(Math.max(0, Math.min(parent.right, flyout.right) - Math.max(parent.left, flyout.left))) : -1,
-				beside: parent && flyout ? (flyout.left >= parent.right - 1 ? "right" : flyout.right <= parent.left + 1 ? "left" : "over") : "none",
+				overlapX:
+					parent && flyout
+						? Math.round(Math.max(0, Math.min(parent.right, flyout.right) - Math.max(parent.left, flyout.left)))
+						: -1,
+				beside:
+					parent && flyout
+						? flyout.left >= parent.right - 1
+							? "right"
+							: flyout.right <= parent.left + 1
+								? "left"
+								: "over"
+						: "none",
 				// And it aligns with the row it belongs to, not the card's top.
 				rowAlignY: row && flyout ? Math.round(flyout.top - row.top) : -1,
 			};

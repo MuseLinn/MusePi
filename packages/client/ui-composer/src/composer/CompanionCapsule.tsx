@@ -19,10 +19,10 @@ import {
 	BUILTIN_AORA_ART_ID,
 	BUILTIN_VECTOR_ART_ID,
 	type CompanionArtDescriptor,
+	companionCapsuleName,
 	type CompanionCapsuleStyle,
 	type CompanionSessionCard,
 	type CompanionState,
-	companionCapsuleName,
 	type SpriteMood,
 } from "@musepi/client-core/src/lib/companion";
 import type { CompanionAccessory } from "@musepi/client-core/src/lib/companion-decor";
@@ -30,8 +30,8 @@ import { useMorphWidth } from "@musepi/client-core/src/lib/scene-morph";
 import {
 	type CSSProperties,
 	type MouseEvent as ReactMouseEvent,
-	type ReactNode,
 	type PointerEvent as ReactPointerEvent,
+	type ReactNode,
 	useEffect,
 	useRef,
 	useState,

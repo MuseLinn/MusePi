@@ -44,8 +44,8 @@ import {
 } from "@musepi/pi-utils";
 import { verifySqliteDatabase } from "@musepi/pi-utils/sqlite-verify";
 import {
-	type CompressGcResult,
 	collectGcErrors,
+	type CompressGcResult,
 	compressSessionsByIds,
 	type GcCommandFlags,
 	type GcResult,

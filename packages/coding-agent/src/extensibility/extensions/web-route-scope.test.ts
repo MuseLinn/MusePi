@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { NamespaceRegistry, namespaceOf, PLUGIN_ROUTE_ROOT, scopeRoute } from "./web-route-scope";
+import { namespaceOf, NamespaceRegistry, PLUGIN_ROUTE_ROOT, scopeRoute } from "./web-route-scope";
 
 const handler = async (): Promise<Response> => new Response("ok");
 

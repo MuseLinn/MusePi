@@ -8,7 +8,6 @@
  */
 
 import { isDeepseekModelIdOrName } from "@musepi/pi-catalog/identity";
-
 import { createInbandScanner } from "../dialect/factory";
 import { QwenXmlInbandScanner } from "../dialect/qwen-xml";
 import { ThinkingInbandScanner } from "../dialect/thinking";

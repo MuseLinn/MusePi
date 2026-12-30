@@ -90,10 +90,7 @@ const scenarios = {
 			// wait for it to actually leave the tree before measuring formOpen).
 			for (let attempt = 0; attempt < 40; attempt++) {
 				await sleep(50);
-				if (
-					calls.some(call => call.method === "session.create") &&
-					!document.querySelector(".gui-bot-settings")
-				)
+				if (calls.some(call => call.method === "session.create") && !document.querySelector(".gui-bot-settings"))
 					break;
 			}
 			return undefined;
@@ -104,9 +101,7 @@ const scenarios = {
 				// presets and persona when it opens, and those are not this check's
 				// subject. `expect` compares arrays exactly, so the slice is taken
 				// here rather than asking the comparator for a subsequence rule.
-				calls: calls
-					.map(call => call.method)
-					.slice(calls.findIndex(call => call.method === "bot.get")),
+				calls: calls.map(call => call.method).slice(calls.findIndex(call => call.method === "bot.get")),
 				// What the write actually carried: a name is required, and this is
 				// the one field a person sees before saving. The draft face/colour
 				// are randomised on open (#W276), so assert presence, not values.
@@ -132,15 +127,7 @@ const scenarios = {
 			// then open the chat. The dialog also lists models/presets/persona on
 			// open, so the assertion is the TAIL of the log rather than the whole
 			// of it — what matters is that the write precedes the session.
-			calls: [
-				"bot.get",
-				"bot.upsert",
-				"bot.flags",
-				"session.create",
-				"group.list",
-				"bot.sections",
-				"bot.list",
-			],
+			calls: ["bot.get", "bot.upsert", "bot.flags", "session.create", "group.list", "bot.sections", "bot.list"],
 			opened: ["session-from-create"],
 			formOpen: false,
 			// The suggested name/id are the store's defaults for a first bot;

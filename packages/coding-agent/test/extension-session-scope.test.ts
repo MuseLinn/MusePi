@@ -16,9 +16,9 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { ExtensionRuntime } from "@musepi/pi-coding-agent/extensibility/extensions/loader";
 import {
-	ExtensionRunner,
 	emitSessionShutdownEvent,
 	emitSessionStartEvent,
+	ExtensionRunner,
 } from "@musepi/pi-coding-agent/extensibility/extensions/runner";
 import type { Extension } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import { disposePluginPrimitives } from "@musepi/pi-coding-agent/extensibility/plugins/runtime/cordis-primitives";

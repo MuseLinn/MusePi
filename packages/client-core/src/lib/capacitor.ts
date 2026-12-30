@@ -920,8 +920,7 @@ export async function getSystemBarInsets(): Promise<NativeInsets | undefined> {
 				return await insets.getSystemBars();
 			}
 			return (await window.Capacitor?.nativePromise?.("Insets", "getSystemBars")) as
-				| { top: number; bottom: number }
-				| undefined;
+				{ top: number; bottom: number } | undefined;
 		} catch {
 			// plugin absent — fall through
 		}

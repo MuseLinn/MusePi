@@ -3,11 +3,11 @@ import {
 	type EngineOptionLabels,
 	engineSwitchNotes,
 	engineSwitchSummary,
-	type LocalEngineRowView,
 	localEngineDefaultModelLabel,
 	localEngineEffortSelector,
 	localEngineOptions,
 	localEngineRouteParts,
+	type LocalEngineRowView,
 	requiresBotEngineSwitch,
 } from "@musepi/client-ui-agents/src/client/model-picker";
 

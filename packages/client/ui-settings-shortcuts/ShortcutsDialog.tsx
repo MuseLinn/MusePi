@@ -17,18 +17,18 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { t } from "@musepi/client-core";
+import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import {
 	bindingLabel,
 	DialogFrame,
 	getEntry,
 	Icon,
+	type ShortcutEntry,
 	SHORTCUTS,
 	SHORTCUTS_CHANGED_EVENT,
-	type ShortcutEntry,
 } from "@musepi/client-ui-primitives";
 import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 
 /**
  * Keyboard-shortcuts reference (openchamber `HelpDialog` parity).

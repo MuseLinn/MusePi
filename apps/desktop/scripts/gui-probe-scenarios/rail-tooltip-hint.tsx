@@ -1,10 +1,10 @@
+import { RailTooltip } from "@musepi/client-ui-primitives/src/client/RailTooltip";
 /**
  * The right panel's collapse hint: action label plus the live keycaps, on one
  * line. Rendered through the real `RailTooltip`, so the screenshot shows the
  * shipped surface and the measurement shows the keycap row.
  */
 import { type ReactNode, useState } from "react";
-import { RailTooltip } from "@musepi/client-ui-primitives/src/client/RailTooltip";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
 

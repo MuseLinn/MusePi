@@ -1,4 +1,4 @@
-import { type TranslationKey, t } from "@musepi/client-core";
+import { t, type TranslationKey } from "@musepi/client-core";
 import { placeTooltip, TOOLTIP_SHOW_DELAY_MS, TOOLTIP_TOUCH_DELAY_MS } from "@musepi/client-core/src/lib/tooltips";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";

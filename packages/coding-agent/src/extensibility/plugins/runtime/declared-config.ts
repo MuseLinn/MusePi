@@ -7,13 +7,13 @@
  * form's write invisible to every reader, so a configured plugin silently ran
  * on its defaults.
  */
-import { type ConfigFieldDesc, coerceConfigValues } from "@musepi/pi-wire";
+import { coerceConfigValues, type ConfigFieldDesc } from "@musepi/pi-wire";
 import { pluginEntryId } from "../../../capability/plugin-identity";
 import type { Settings } from "../../../config/settings";
 import { getExtensionNameFromPath } from "../../../discovery/helpers";
 import { isVolatileRef, isVolatileSchema, makeVolatileRef } from "../../../plugin-config";
-import { readExtensionPluginMeta } from "../../extensions/plugin-manifest";
 import { readPluginConfigStore } from "../../extensions-center/plugin-config-store";
+import { readExtensionPluginMeta } from "../../extensions/plugin-manifest";
 
 /** A plugin package's declared config fields and their coerced values. */
 export interface DeclaredPluginConfig {

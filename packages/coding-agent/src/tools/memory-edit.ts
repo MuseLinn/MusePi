@@ -1,7 +1,7 @@
 import { type } from "@musepi/musepi-type";
 import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
-import memoryEditDescription from "../prompts/tools/memory-edit.md" with { type: "text" };
 import type { ToolSession } from ".";
+import memoryEditDescription from "../prompts/tools/memory-edit.md" with { type: "text" };
 import { toolIsRegistered } from "./tool-ownership";
 
 const memoryEditSchema = type({

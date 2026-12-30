@@ -67,8 +67,8 @@ import {
 	normalizeRegion,
 	type Point,
 	type Region,
-	type RgbaPixel,
 	regionSize,
+	type RgbaPixel,
 	type ShotStroke,
 	type ShotTool,
 } from "@musepi/client-core/src/lib/screenshot-editor-utils";

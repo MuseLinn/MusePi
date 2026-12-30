@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { discoverBundledPluginPaths } from "../src/discovery/builtin";
-import { readExtensionPluginMeta } from "../src/extensibility/extensions/plugin-manifest";
 import { loadAllExtensions } from "../src/extensibility/extensions-center/state-manager";
+import { readExtensionPluginMeta } from "../src/extensibility/extensions/plugin-manifest";
 import { STT_MODELS } from "../src/stt/models";
 import { TTS_LOCAL_MODELS, TTS_LOCAL_VOICE_VALUES } from "../src/tts/models";
 

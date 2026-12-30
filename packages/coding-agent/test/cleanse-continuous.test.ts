@@ -43,13 +43,11 @@ describe("cleanse continuous loop", () => {
 				},
 				dispatch: async assignments => {
 					dispatches += 1;
-					return assignments.map(
-						(assignment, index): CleanseAgentOutcome => ({
-							name: `CleanseW${dispatches}A${index + 1}`,
-							success: true,
-							output: assignment.groups.map(group => group.file).join(", "),
-						}),
-					);
+					return assignments.map((assignment, index): CleanseAgentOutcome => ({
+						name: `CleanseW${dispatches}A${index + 1}`,
+						success: true,
+						output: assignment.groups.map(group => group.file).join(", "),
+					}));
 				},
 			},
 		);

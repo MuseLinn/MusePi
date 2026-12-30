@@ -77,7 +77,7 @@ export function captureQuoteAnchor(root: Element, range: Range): ChatQuoteAnchor
 export function locateQuote(stream: string, anchor: ChatQuoteAnchor): number | null {
 	if (!anchor.text) return null;
 	const occurrences: number[] = [];
-	for (let index = stream.indexOf(anchor.text); index !== -1 && occurrences.length < MAX_OCCURRENCES; ) {
+	for (let index = stream.indexOf(anchor.text); index !== -1 && occurrences.length < MAX_OCCURRENCES;) {
 		occurrences.push(index);
 		index = stream.indexOf(anchor.text, index + 1);
 	}

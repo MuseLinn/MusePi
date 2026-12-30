@@ -3,8 +3,8 @@ import type { SessionData } from "../src/export/html";
 import {
 	buildShareSnapshot,
 	normalizeShareServerUrl,
-	SERVER_MAX_SEALED_BYTES,
 	sealToFit,
+	SERVER_MAX_SEALED_BYTES,
 	shareSession,
 } from "../src/export/share";
 import { SecretObfuscator } from "../src/secrets/obfuscator";

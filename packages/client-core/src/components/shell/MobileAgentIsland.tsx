@@ -10,7 +10,7 @@ import { ADVISOR_AGENT_ROLE, DEFAULT_AGENT_ROLE } from "../../lib/agent-role";
 import type { AgentSignals } from "../../lib/agent-signals";
 import { isHighRiskApproval } from "../../lib/approval-risk";
 import { useBackLayer } from "../../lib/back-stack";
-import { type BotFaceColor, type BotMaterial, botFace } from "../../lib/bot-face";
+import { botFace, type BotFaceColor, type BotMaterial } from "../../lib/bot-face";
 import { isPhotoAvatar, useBotPhoto } from "../../lib/bot-photo";
 import { tintFromText } from "../../lib/bot-tints";
 import type { ExtendedApprovalRequest, PendingAskRequest, SessionClient } from "../../lib/client";

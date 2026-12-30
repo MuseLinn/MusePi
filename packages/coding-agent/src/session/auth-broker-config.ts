@@ -24,8 +24,8 @@
 import { AuthBrokerError } from "@musepi/pi-ai/auth-broker";
 import {
 	type AuthBrokerClientConfig,
-	type DiscoverAuthStorageOptions,
 	discoverAuthStorage as discoverAuthStorageShared,
+	type DiscoverAuthStorageOptions,
 	getAuthBrokerTokenFilePath,
 	resolveAuthBrokerConfig as resolveAuthBrokerConfigShared,
 } from "@musepi/pi-ai/auth-broker/discover";

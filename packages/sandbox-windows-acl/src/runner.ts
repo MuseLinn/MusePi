@@ -47,7 +47,6 @@
 import { closeSync, existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { SUBPROCESS_CONTROL_ENV, SUBPROCESS_CONTROL_FD } from "@musepi/sandbox";
-
 import { win32 } from "./ffi.ts";
 import { AclSandbox, assertTempRootOutsideWorkspace } from "./index.ts";
 import { tempWriteSid, workspaceWriteSid } from "./workspace-sid.ts";

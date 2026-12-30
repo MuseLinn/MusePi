@@ -1,9 +1,9 @@
 import { type } from "@musepi/musepi-type";
 import type { AgentTool, AgentToolContext, AgentToolResult, AgentToolUpdateCallback } from "@musepi/pi-agent-core";
 import { prompt } from "@musepi/pi-utils";
+import type { ToolSession } from ".";
 import checkpointDescription from "../prompts/tools/checkpoint.md" with { type: "text" };
 import rewindDescription from "../prompts/tools/rewind.md" with { type: "text" };
-import type { ToolSession } from ".";
 
 export type { CheckpointState, CompletedRewindState } from "./contract";
 

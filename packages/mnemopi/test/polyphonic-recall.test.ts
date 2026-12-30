@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { type BeamMemoryState, initBeam } from "@musepi/pi-mnemopi/core/beam";
 import {
-	PolyphonicRecallEngine,
 	polyphonicRecall,
+	PolyphonicRecallEngine,
 	polyphonicRecallIsEnabled,
 } from "@musepi/pi-mnemopi/core/polyphonic-recall";
 import { closeQuietly, openDatabase } from "@musepi/pi-mnemopi/db";

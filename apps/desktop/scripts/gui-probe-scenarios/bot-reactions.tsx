@@ -1,3 +1,5 @@
+import { Transcript } from "@musepi/client-core/src/components/transcript/Transcript";
+import { initTooltips } from "@musepi/client-core/src/lib/tooltips";
 /**
  * Bot-chat message reactions (W372 + W440):
  * 1. `bot-reactions-server` — server reactions render aggregated chips
@@ -12,8 +14,6 @@
  *    class and no placeholder; the hover controls stay in `.tr-actions`.
  */
 import { setLocale } from "@musepi/client-locale";
-import { Transcript } from "@musepi/client-core/src/components/transcript/Transcript";
-import { initTooltips } from "@musepi/client-core/src/lib/tooltips";
 import type { SessionEntry } from "@musepi/pi-wire";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
@@ -158,15 +158,15 @@ function rowDock(row: HTMLElement | null) {
 		chipBottomOutset: chipBox && edgeBox ? Math.round(chipBox.bottom - edgeBox.bottom) : null,
 		chipStraddlesEdge: Boolean(
 			firstChipBox &&
-				chipBox &&
-				edgeBox &&
-				firstChipBox.top < edgeBox.bottom - 4 &&
-				Math.abs(edgeBox.bottom - firstChipBox.top) <= 16 &&
-				chipBox.bottom > edgeBox.bottom + 4 &&
-				// One row straddles 12px past the edge; a wrapped dock's lower
-				// lines live fully below the bubble (no text-overlap), so only
-				// its top line is bounded by the straddle tolerance.
-				(firstChipBox.top !== chipBox.top || Math.abs(chipBox.bottom - edgeBox.bottom) <= 16),
+			chipBox &&
+			edgeBox &&
+			firstChipBox.top < edgeBox.bottom - 4 &&
+			Math.abs(edgeBox.bottom - firstChipBox.top) <= 16 &&
+			chipBox.bottom > edgeBox.bottom + 4 &&
+			// One row straddles 12px past the edge; a wrapped dock's lower
+			// lines live fully below the bubble (no text-overlap), so only
+			// its top line is bounded by the straddle tolerance.
+			(firstChipBox.top !== chipBox.top || Math.abs(chipBox.bottom - edgeBox.bottom) <= 16),
 		),
 		// A 2px ring in the canvas colour separates the pill from the bubble /
 		// canvas, plus an inner highlight gradient for sticker volume.
@@ -256,10 +256,7 @@ export default {
 		capture: ".gui-transcript",
 		async render(root: HTMLElement) {
 			try {
-				localStorage.setItem(
-					"musepi.botReactions.v2",
-					JSON.stringify({ "probe-session:bp-a1": ["🙏"] }),
-				);
+				localStorage.setItem("musepi.botReactions.v2", JSON.stringify({ "probe-session:bp-a1": ["🙏"] }));
 			} catch {}
 			await mount(frame(false), root);
 			await new Promise(resolve => setTimeout(resolve, 250));
@@ -409,11 +406,11 @@ export default {
 				tooltipPointerEvents: tip ? getComputedStyle(tip).pointerEvents : "",
 				tooltipInViewport: Boolean(
 					tipBox &&
-						tipBox.width > 0 &&
-						tipBox.left >= 0 &&
-						tipBox.right <= window.innerWidth &&
-						tipBox.top >= 0 &&
-						tipBox.bottom <= window.innerHeight,
+					tipBox.width > 0 &&
+					tipBox.left >= 0 &&
+					tipBox.right <= window.innerWidth &&
+					tipBox.top >= 0 &&
+					tipBox.bottom <= window.innerHeight,
 				),
 				tooltipHitThrough: !(underTip && underTip.closest(".gui-tooltip")),
 				chipDescribedBy: chip?.getAttribute("aria-describedby") ?? "",

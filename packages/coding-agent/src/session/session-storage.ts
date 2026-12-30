@@ -14,7 +14,7 @@ import {
 	unlinkCompressedSibling,
 	unlinkCompressedSiblingSync,
 } from "./session-compression";
-import { overlayTitleSlotContent, type SessionTitleUpdate, serializeTitleSlot } from "./session-title-slot";
+import { overlayTitleSlotContent, serializeTitleSlot, type SessionTitleUpdate } from "./session-title-slot";
 
 const utf8Decoder = new TextDecoder("utf-8");
 

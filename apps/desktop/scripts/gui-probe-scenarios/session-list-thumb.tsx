@@ -1,3 +1,5 @@
+import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
+import { SessionSidebar } from "@musepi/client-ui-sidebar/src/client/SessionSidebar";
 /**
  * The session list's traveling thumb (shared useSlidingThumb mechanism):
  * switching the open session slides one wash instead of repainting a
@@ -9,8 +11,6 @@
 import { useState } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { countAll, measure, mount, sleep } from "../gui-probe-helpers";
-import { SessionSidebar } from "@musepi/client-ui-sidebar/src/client/SessionSidebar";
-import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
 
 const node = (id: string, label: string, hoursAgo: number): SessionListNode => ({
 	entry: {

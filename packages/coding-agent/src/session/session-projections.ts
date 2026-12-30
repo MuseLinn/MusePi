@@ -84,10 +84,7 @@ export interface ProjectionHandle<S> {
  * `session_mode_changed` is published after an RPC writes a switch.
  */
 export type ProjectionEvent =
-	| AgentEvent
-	| { type: "entry"; entry: SessionEntry }
-	| { type: "model_changed" }
-	| { type: "session_mode_changed" };
+	AgentEvent | { type: "entry"; entry: SessionEntry } | { type: "model_changed" } | { type: "session_mode_changed" };
 interface SessionEntryState {
 	states: Map<string, unknown>;
 	views: Map<string, unknown>;

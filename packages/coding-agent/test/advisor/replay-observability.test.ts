@@ -7,7 +7,6 @@
 import { describe, expect, it, vi } from "bun:test";
 import type { AgentMessage } from "@musepi/pi-agent-core";
 import { logger } from "@musepi/pi-utils";
-
 import {
 	type AdvisorAgent,
 	AdvisorOutputQuarantinedError,

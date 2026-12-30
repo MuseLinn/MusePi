@@ -11,7 +11,7 @@ import {
 } from "../commit/git/diff";
 import type { FileDiff, FileHunks, NumstatEntry } from "../commit/types";
 import { REJECT_PROMPT_COMMAND } from "../exec/non-interactive-env";
-import { ToolAbortError, ToolError, throwIfAborted } from "../tools/tool-errors";
+import { throwIfAborted, ToolAbortError, ToolError } from "../tools/tool-errors";
 import {
 	githubAuthEnvDelta,
 	redactGithubAuthText,

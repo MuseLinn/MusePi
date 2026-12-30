@@ -9,8 +9,8 @@ import {
 	type Loader,
 	TERMINAL,
 	Text,
-	type TUI,
 	truncateToWidth,
+	type TUI,
 	visibleWidth,
 } from "@musepi/pi-tui";
 import { sanitizeText } from "@musepi/pi-utils";

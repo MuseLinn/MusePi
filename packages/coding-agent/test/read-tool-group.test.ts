@@ -4,8 +4,8 @@ import * as url from "node:url";
 import { resetSettingsForTest, Settings, settings } from "@musepi/pi-coding-agent/config/settings";
 import { getDefault } from "@musepi/pi-coding-agent/config/settings-schema";
 import {
-	ReadToolGroupComponent,
 	readArgsCollapseIntoGroup,
+	ReadToolGroupComponent,
 } from "@musepi/pi-coding-agent/modes/components/read-tool-group";
 import * as themeModule from "@musepi/pi-coding-agent/render/theme/theme";
 

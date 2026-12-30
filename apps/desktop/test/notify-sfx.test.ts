@@ -43,9 +43,9 @@ import {
 import {
 	ALL_SOUNDS,
 	DEFAULT_SFX,
-	SFX_EVENTS,
 	setSoundFor,
 	setVolumePref,
+	SFX_EVENTS,
 	soundEnabled,
 	soundFor,
 	volumePref,

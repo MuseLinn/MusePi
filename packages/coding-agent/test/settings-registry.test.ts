@@ -8,8 +8,8 @@ import {
 	getUi,
 	hasUi,
 	SETTING_TABS,
-	SETTINGS_SCHEMA,
 	type SettingPath,
+	SETTINGS_SCHEMA,
 } from "@musepi/pi-coding-agent/config/settings-schema";
 import { getSettingsForTab } from "@musepi/pi-coding-agent/modes/components/settings-defs";
 

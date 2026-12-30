@@ -7,8 +7,8 @@ import {
 	normalizeProxyPathPrefix,
 	PROXY_MAX_RULES,
 	proxyFieldDraftFromView,
-	proxyRuleSummary,
 	proxyRulesSummary,
+	proxyRuleSummary,
 	proxyUsesFromPayload,
 	validateProxyDraft,
 } from "../src/plugins/ui-secrets/proxy";

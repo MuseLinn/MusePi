@@ -27,7 +27,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { loadCapability } from "../capability";
 import { type ContextFile, contextFileCapability } from "../capability/context-file";
-import { type MCPServer, mcpCapability } from "../capability/mcp";
+import { mcpCapability, type MCPServer } from "../capability/mcp";
 import { type Rule, ruleCapability } from "../capability/rule";
 import { type Skill, skillCapability } from "../capability/skill";
 // Importing the builtin registry registers every discovery provider.

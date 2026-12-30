@@ -33,9 +33,9 @@ import { getAgentDir } from "@musepi/pi-utils";
 import { normalizeGithubScopeList, parseGithubScopesHeader } from "../utils/github-scopes";
 import {
 	currentGitTokenVaultBackend,
+	getGitTokenVault,
 	GitTokenVaultError,
 	type GitTokenVaultErrorCode,
-	getGitTokenVault,
 	gitTokenVaultErrorText,
 } from "./git-token-vault";
 

@@ -34,7 +34,11 @@ const ENTRIES = [
 	{ scope: "thread", text: "这次先只看记忆弹窗，别动其他面板。" },
 ];
 
-function dialog(options: { summary?: string; entries?: Array<{ scope: string; text: string }>; showEntries?: boolean }) {
+function dialog(options: {
+	summary?: string;
+	entries?: Array<{ scope: string; text: string }>;
+	showEntries?: boolean;
+}) {
 	const groups = ["project", "thread"].filter(scope => options.entries?.some(entry => entry.scope === scope));
 	return (
 		<div className="gui-mem-backdrop" style={{ position: "static", padding: 24 } as CSSProperties}>

@@ -1,5 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { getLocaleSnapshot, type TranslationKey, tFor, tLoose } from "@musepi/client-core/src/i18n/index";
+import { getLocaleSnapshot, tFor, tLoose, type TranslationKey } from "@musepi/client-core/src/i18n/index";
 import { TextSearchIndex } from "@musepi/client-core/src/lib/text-search";
 import { useEffect, useState } from "react";
 

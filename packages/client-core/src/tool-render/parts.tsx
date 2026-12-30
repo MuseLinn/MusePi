@@ -4,8 +4,8 @@
  */
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { escapeHtml, highlightToCodeHtml } from "../components/transcript/highlight.js";
 import { useCodeHighlight } from "../components/transcript/highlight-context.js";
+import { escapeHtml, highlightToCodeHtml } from "../components/transcript/highlight.js";
 import { t } from "../i18n/index.js";
 import { diffWords } from "./diff-words.js";
 import { diffLayoutPref } from "./parts-shared";

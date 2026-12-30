@@ -130,8 +130,7 @@ async function renderPet(root: HTMLElement, opts: W568Opts): Promise<void> {
 	root.style.height = "360px";
 	root.style.position = "relative";
 	const extra = document.createElement("style");
-	extra.textContent =
-		"#root .pet-window { width: 100%; height: 100%; } #root .pet-window__stage { min-width: 0; }";
+	extra.textContent = "#root .pet-window { width: 100%; height: 100%; } #root .pet-window__stage { min-width: 0; }";
 	document.head.appendChild(extra);
 	const desiredTheme = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
 	const store: PetProbeStore = {
@@ -251,9 +250,7 @@ async function renderPet(root: HTMLElement, opts: W568Opts): Promise<void> {
 				const bar = root.querySelector<HTMLElement>(".pet-window__quickbar");
 				if (bar) dropFiles(bar, opts.attachments);
 				await waitFor(
-					() =>
-						(root.querySelectorAll(".pet-window__quickbar-attachment").length ?? 0) >=
-						(opts.attachments ?? 0),
+					() => (root.querySelectorAll(".pet-window__quickbar-attachment").length ?? 0) >= (opts.attachments ?? 0),
 				);
 				await sleep(900);
 			}
@@ -377,9 +374,8 @@ function measurePet(): Record<string, unknown> {
 		menuVisible,
 		menuRowCount: root.querySelectorAll(".pet-window__quickbar-menu-row").length,
 		attachmentCount: root.querySelectorAll(".pet-window__quickbar-attachment").length,
-		attachmentNamesInField: root.querySelectorAll(
-			".pet-window__quickbar-field .pet-window__quickbar-attachment-name",
-		).length,
+		attachmentNamesInField: root.querySelectorAll(".pet-window__quickbar-field .pet-window__quickbar-attachment-name")
+			.length,
 		attachmentsOutsideField:
 			root.querySelectorAll(".pet-window__quickbar-attachment").length -
 			root.querySelectorAll(".pet-window__quickbar-field .pet-window__quickbar-attachment").length,
@@ -562,4 +558,3 @@ export default {
 		},
 	},
 } satisfies Record<string, GuiScenario>;
-

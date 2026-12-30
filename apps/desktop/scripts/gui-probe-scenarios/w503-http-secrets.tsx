@@ -1,10 +1,10 @@
+import { t } from "@musepi/client-core";
+import { SecretCard } from "@musepi/client-core/src/components/SecretCard";
 /**
  * W503 HTTP injection probe: SecretCard footer/identity plus Vault add/list
  * states with HTTP delivery, real stylesheets, light+dark, wide and narrow.
  */
 import type { CSSProperties } from "react";
-import { t } from "@musepi/client-core";
-import { SecretCard } from "@musepi/client-core/src/components/SecretCard";
 import SecretsSettingsPage from "../../src/plugins/ui-secrets/page";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
@@ -82,7 +82,10 @@ function makeRpc(status: unknown = UNLOCKED, entries: unknown[] = ENTRIES) {
 const shell = (rpc: unknown) => {
 	const contentMax = typeof window !== "undefined" && window.innerWidth < 1000 ? "560px" : "840px";
 	return (
-		<div className="gui-settings-main" style={{ width: "100%", height: "100%", background: "var(--color-background)" }}>
+		<div
+			className="gui-settings-main"
+			style={{ width: "100%", height: "100%", background: "var(--color-background)" }}
+		>
 			<div className="gui-settings-surface" style={{ height: "100%", margin: 12 }}>
 				<div
 					className="gui-settings-content"
@@ -98,9 +101,8 @@ const shell = (rpc: unknown) => {
 
 function metaOf(body: ParentNode, name: string): string {
 	return (
-		body
-			.querySelector<HTMLElement>(`[data-secret-name="${name}"] .gui-secret-row-meta-line`)
-			?.textContent?.trim() ?? ""
+		body.querySelector<HTMLElement>(`[data-secret-name="${name}"] .gui-secret-row-meta-line`)?.textContent?.trim() ??
+		""
 	);
 }
 
@@ -113,9 +115,7 @@ function vaultMeasure(body: ParentNode) {
 	);
 	const save = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
 	return {
-		rows: [...body.querySelectorAll<HTMLElement>("[data-secret-name]")].map(
-			node => node.dataset.secretName ?? "",
-		),
+		rows: [...body.querySelectorAll<HTMLElement>("[data-secret-name]")].map(node => node.dataset.secretName ?? ""),
 		httpRows: body.querySelectorAll('[data-secret-http="true"]').length,
 		httpApiMeta: metaOf(body, "HTTP_API"),
 		httpHeaderMeta: metaOf(body, "HTTP_HEADER"),
@@ -128,7 +128,8 @@ function vaultMeasure(body: ParentNode) {
 		formText,
 		headerValue: form?.querySelector<HTMLInputElement>('[data-secret-field="http-header"]')?.value ?? null,
 		originsValue: form?.querySelector<HTMLInputElement>('[data-secret-field="http-origins"]')?.value ?? null,
-		addSecretDisabled: body.querySelector<HTMLButtonElement>(".gui-secret-listhead-actions .gui-btn-primary")?.disabled ?? false,
+		addSecretDisabled:
+			body.querySelector<HTMLButtonElement>(".gui-secret-listhead-actions .gui-btn-primary")?.disabled ?? false,
 		replaceDisabled:
 			body.querySelector<HTMLButtonElement>('[data-secret-name="HTTP_API"] [data-secret-action="replace"]')
 				?.disabled ?? false,

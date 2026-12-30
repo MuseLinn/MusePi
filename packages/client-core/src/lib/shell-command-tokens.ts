@@ -8,15 +8,7 @@
 import { type FileTarget, isInlineCodeFilePath } from "../components/transcript/path-refs.js";
 
 export type ShellTokenKind =
-	| "plain"
-	| "command"
-	| "flag"
-	| "operator"
-	| "string"
-	| "env"
-	| "variable"
-	| "comment"
-	| "path";
+	"plain" | "command" | "flag" | "operator" | "string" | "env" | "variable" | "comment" | "path";
 
 export interface ShellToken {
 	kind: ShellTokenKind;

@@ -19,7 +19,7 @@ import {
 	Volume2,
 	X,
 } from "lucide-react";
-import type { CSSProperties, KeyboardEvent, ReactNode, PointerEvent as ReactPointerEvent, RefObject } from "react";
+import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { t } from "../../i18n/index.js";
 import { pushActionToast } from "../../lib/action-toast";
@@ -57,9 +57,9 @@ import { usePeerSelector } from "../../lib/use-peer";
 import type { VoiceCapture } from "../../lib/voice";
 import { startVoiceCapture, transcribeAudio } from "../../lib/voice";
 import { createVoiceCancelTracker } from "../../lib/voice-cancel-gesture";
-import { ComposerFrostCorners, ComposerSnowCap } from "../ComposerSnowOverlay";
-import { ComposerEditor } from "../composer/ComposerEditor";
 import type { ComposerEditorHandle } from "../composer/composer-editor-types";
+import { ComposerEditor } from "../composer/ComposerEditor";
+import { ComposerFrostCorners, ComposerSnowCap } from "../ComposerSnowOverlay";
 import { shouldShowChatLoading } from "../transcript/render-units";
 import { AsyncJobBar } from "./AsyncJobBar";
 import { ContextRing } from "./ContextRing";

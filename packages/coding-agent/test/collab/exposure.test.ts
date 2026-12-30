@@ -9,10 +9,10 @@ import {
 	BaseExposure,
 	type ExposureCapabilities,
 	ExposureRegistry,
+	exposureRegistry,
 	type ExposureStartOptions,
 	type ExposureStartResult,
 	type ExposureStatus,
-	exposureRegistry,
 	lanExposureStatus,
 } from "@musepi/pi-coding-agent/collab/exposure";
 

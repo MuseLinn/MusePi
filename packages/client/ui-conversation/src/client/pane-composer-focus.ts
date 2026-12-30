@@ -49,10 +49,7 @@ const NON_BLANK_SELECTOR = [
 
 /** Focus the composer editor inside `root` when the user clicks a blank region
  *  of the session pane without creating a text selection. */
-export function focusPaneComposerOnBlankClick(
-	event: ReactMouseEvent<HTMLElement>,
-	root: HTMLElement | null,
-): boolean {
+export function focusPaneComposerOnBlankClick(event: ReactMouseEvent<HTMLElement>, root: HTMLElement | null): boolean {
 	if (!root || event.button !== 0 || event.defaultPrevented) return false;
 	const target = event.target;
 	if (!(target instanceof Element) || !root.contains(target)) return false;

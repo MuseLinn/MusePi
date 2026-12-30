@@ -24,8 +24,8 @@ import {
 	READ_METADATA_IGNORED_WARNING,
 	REGISTER_PUT_TAKES_NO_BODY,
 	REM_TAKES_NO_BODY,
-	REPLACE_PAIR_COALESCED_WARNING,
 	repeatedSnapshotRowMessage,
+	REPLACE_PAIR_COALESCED_WARNING,
 	SNAPSHOT_ROWS_AUTO_PUT_WARNING,
 } from "./messages";
 import { isReadMetadataLine, stripOneLeadingHashlinePrefix } from "./prefixes";

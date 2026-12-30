@@ -6,7 +6,7 @@
  */
 import { ReplyGuide } from "@musepi/client-core/src/components/transcript/ReplyGuide";
 import { useEffect, useRef } from "react";
-import { countAll, mount, sleep, type GuiScenario } from "../gui-probe-helpers";
+import { countAll, type GuiScenario, mount, sleep } from "../gui-probe-helpers";
 
 function Section({ title, blocks = 6 }: { title: string; blocks?: number }) {
 	return (

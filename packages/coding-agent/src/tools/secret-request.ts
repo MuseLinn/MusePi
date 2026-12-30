@@ -9,6 +9,7 @@
 
 import { type as arkType } from "@musepi/musepi-type";
 import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
+import type { ToolSession } from ".";
 import secretRequestDescription from "../prompts/tools/secret-request.md" with { type: "text" };
 import { redactAgentSecretText } from "../secrets/agent-runtime";
 import {
@@ -25,7 +26,6 @@ import {
 	performSecretHttpRequest,
 	type SecretHttpResponse,
 } from "../secrets/http-injection";
-import type { ToolSession } from ".";
 import { ToolError } from "./tool-errors";
 import { toolResult } from "./tool-result";
 

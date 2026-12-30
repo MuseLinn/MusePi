@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { type MCPServer, mcpCapability } from "@musepi/pi-coding-agent/capability/mcp";
+import { mcpCapability, type MCPServer } from "@musepi/pi-coding-agent/capability/mcp";
 import { loadCapability } from "@musepi/pi-coding-agent/discovery";
 import { removeWithRetries } from "@musepi/pi-utils";
 

@@ -37,7 +37,7 @@ import {
 	X,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { getLocaleSnapshot, setLocale, type TranslationKey, t } from "../../i18n/index.js";
+import { getLocaleSnapshot, setLocale, t, type TranslationKey } from "../../i18n/index.js";
 import { useLocale } from "../../i18n/use-locale.js";
 import { useBackLayer } from "../../lib/back-stack";
 import {
@@ -53,9 +53,9 @@ import {
 	hostIdForLink,
 	hostSubtitle,
 	loadResolvedHosts,
-	type ResolvedHost,
 	removeHost,
 	renameHost,
+	type ResolvedHost,
 } from "../../lib/hosts.js";
 import {
 	DEFAULT_LOCAL_RUNTIME_PORTS,
@@ -77,6 +77,7 @@ import {
 } from "../../lib/native-speech";
 import { stageLeavingScene } from "../../lib/scene-morph";
 import { TextSearchIndex } from "../../lib/text-search";
+import { resolveThemePresetLabel } from "../../lib/theme-preset-labels";
 import {
 	ACCENT_PRESETS,
 	type AccentPreference,
@@ -93,7 +94,6 @@ import {
 	useUiThemePreferences,
 	useWallpapersEnabled,
 } from "../../lib/theme.js";
-import { resolveThemePresetLabel } from "../../lib/theme-preset-labels";
 import { formatCompactCount } from "../../lib/usage-insights";
 import { VoicePanel } from "../panels/VoicePanel";
 import { LocalRuntimePanel } from "./LocalRuntimePanel";
@@ -1894,12 +1894,7 @@ function describeDeterministicAction(action: DeterministicSettingsAction): strin
 }
 
 export type MobileActionableSettingKey =
-	| "theme"
-	| "accent"
-	| "fontScale"
-	| "language"
-	| "requireAuth"
-	| "notifications";
+	"theme" | "accent" | "fontScale" | "language" | "requireAuth" | "notifications";
 
 export type MobileActionableControlKind = "segmented" | "select" | "toggle";
 export type MobileActionableValue = string | boolean;

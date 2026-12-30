@@ -14,7 +14,7 @@
  */
 import { t } from "@musepi/client-core";
 import { ApprovalCard } from "@musepi/client-core/src/components/ApprovalCard";
-import { type GuiScenario, countAll, measure, mount, readElement } from "../gui-probe-helpers";
+import { countAll, type GuiScenario, measure, mount, readElement } from "../gui-probe-helpers";
 
 /**
  * The prompts below are built from the SAME translation keys the daemon uses, so
@@ -60,7 +60,13 @@ export default {
 	"approval-card-exec": {
 		async render(root) {
 			await mount(
-				<ApprovalCard requestId="r1" tool="bash" prompt={CMD_PROMPT} onDecide={() => {}} onAllowForSession={() => {}} />,
+				<ApprovalCard
+					requestId="r1"
+					tool="bash"
+					prompt={CMD_PROMPT}
+					onDecide={() => {}}
+					onAllowForSession={() => {}}
+				/>,
 				root,
 			);
 		},
@@ -118,15 +124,7 @@ export default {
 
 	"approval-card-mcp-origin": {
 		async render(root) {
-			await mount(
-				<ApprovalCard
-					requestId="r3"
-					tool="mcpsearch"
-					prompt={MCP_PROMPT}
-					onDecide={() => {}}
-				/>,
-				root,
-			);
+			await mount(<ApprovalCard requestId="r3" tool="mcpsearch" prompt={MCP_PROMPT} onDecide={() => {}} />, root);
 		},
 		async measure(body) {
 			// `Origin:` is real prompt data, so it has to survive into the card

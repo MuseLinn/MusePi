@@ -11,7 +11,7 @@ import {
 	streamCursor,
 	type ToolCallState,
 } from "@musepi/pi-ai/providers/cursor";
-import { streamCursor as lazyStreamCursor, setCursorProviderModule } from "@musepi/pi-ai/providers/register-builtins";
+import { setCursorProviderModule, streamCursor as lazyStreamCursor } from "@musepi/pi-ai/providers/register-builtins";
 import type {
 	AssistantMessage,
 	CursorExecHandlers,

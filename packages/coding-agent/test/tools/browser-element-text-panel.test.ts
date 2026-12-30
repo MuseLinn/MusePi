@@ -4,7 +4,7 @@ import { toolWireSchema, validateJsonSchemaValue } from "@musepi/pi-ai/utils/sch
 import { Settings } from "@musepi/pi-coding-agent/config/settings";
 import type { ToolSession } from "@musepi/pi-coding-agent/sdk";
 import { BrowserTool } from "@musepi/pi-coding-agent/tools/browser";
-import { type PageTextSnapshot, pageTextCode } from "@musepi/pi-coding-agent/tools/browser/page-text";
+import { pageTextCode, type PageTextSnapshot } from "@musepi/pi-coding-agent/tools/browser/page-text";
 import { createElementSnapshot } from "@musepi/pi-coding-agent/tools/browser/snapshots";
 import * as supervisor from "@musepi/pi-coding-agent/tools/browser/tab-supervisor";
 

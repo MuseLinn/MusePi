@@ -1,3 +1,4 @@
+import type { RpcClient } from "@musepi/client-core";
 /**
  * W502: real ChatView dock wiring for the W504 credential cards.
  *
@@ -6,7 +7,6 @@
  * the rendered card, the answer RPC payload, and the real takeover call.
  */
 import * as managedBrowser from "@musepi/client-core/src/lib/managed-browser-host";
-import type { RpcClient } from "@musepi/client-core";
 import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
 import type { SessionEntry } from "@musepi/pi-wire";
@@ -364,11 +364,7 @@ export default {
 				},
 			});
 			await sleep(350);
-			await clickText(
-				document.body,
-				".gui-cred-card--handoff button.gui-btn-primary",
-				"接管浏览器",
-			);
+			await clickText(document.body, ".gui-cred-card--handoff button.gui-btn-primary", "接管浏览器");
 			for (let i = 0; i < 40; i++) {
 				if (document.querySelector(".gui-cred-chip--active")) break;
 				await sleep(50);

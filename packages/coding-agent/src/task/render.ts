@@ -30,8 +30,8 @@ import {
 	type FindingDetails,
 	type FindingPriority,
 	getPriorityInfo,
-	PRIORITY_LABELS,
 	parseFindingDetails,
+	PRIORITY_LABELS,
 	type SubmitReviewDetails,
 } from "../tools/review";
 import { framedBlock, renderStatusLine } from "../tui";

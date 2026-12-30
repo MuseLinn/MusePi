@@ -10,6 +10,7 @@ import type {
 import type { Component } from "@musepi/pi-tui";
 import { ImageProtocol, TERMINAL } from "@musepi/pi-tui";
 import { getProjectDir, isEnoent, logger, prompt } from "@musepi/pi-utils";
+import type { ToolSession } from ".";
 import { botNameForListing } from "../bots/store";
 import type { Settings } from "../config/settings";
 import { applyDirenvPreflight, type BashMinimization, type BashResult, executeBash } from "../exec/bash-executor";
@@ -49,7 +50,6 @@ import {
 	resolveAgentGithubAuth,
 } from "../utils/github-agent-auth";
 import { getSixelLineMask } from "../utils/sixel";
-import type { ToolSession } from ".";
 import { truncateForPrompt } from "./approval";
 import { type BashInteractiveResult, runInteractiveBashPty } from "./bash-interactive";
 import { checkBashInterception } from "./bash-interceptor";

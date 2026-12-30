@@ -17,9 +17,7 @@ export interface CommitProposal {
 }
 
 export type HunkSelector =
-	| { type: "all" }
-	| { type: "indices"; indices: number[] }
-	| { type: "lines"; start: number; end: number };
+	{ type: "all" } | { type: "indices"; indices: number[] } | { type: "lines"; start: number; end: number };
 
 export interface FileChange {
 	path: string;

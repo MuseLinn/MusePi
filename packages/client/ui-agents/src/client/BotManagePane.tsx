@@ -22,7 +22,7 @@ import {
 	parentManagePage,
 } from "@musepi/client-core/src/components/bot-manage/BotManagePages";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
-import { type BotFaceColor, type BotMaterial, botFace } from "@musepi/client-core/src/lib/bot-face";
+import { botFace, type BotFaceColor, type BotMaterial } from "@musepi/client-core/src/lib/bot-face";
 import { setCachedBotPhoto, useBotPhoto } from "@musepi/client-core/src/lib/bot-photo";
 import { encodeBotAvatar, randomPreset, randomStyleFor, tintFromText } from "@musepi/client-core/src/lib/bot-tints";
 import type { ComputerControl } from "@musepi/client-core/src/lib/computer-control";
@@ -48,20 +48,20 @@ import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Pencil, Settings } from "lucide-react";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BotAppearancePicker } from "./appearance";
+import { BotLookTabs } from "./bot-look-tabs";
+import { type BotThinkingSuffix, joinBotModel, splitBotModel } from "./bot-model-level";
 import { BotActivityPane } from "./BotActivityPane";
 import { BotAvatarLibrary } from "./BotAvatarLibrary";
 import { BotChannelsPane } from "./BotChannelsPane";
 import { BotComputerPane } from "./BotComputerPane";
 import { BotPermissionPane } from "./BotPermissionPane";
-import { BotLookTabs } from "./bot-look-tabs";
-import { type BotThinkingSuffix, joinBotModel, splitBotModel } from "./bot-model-level";
 import { useEngineSwitchDialog } from "./EngineSwitchDialog";
 import {
 	type BotChoiceOption,
 	BotChoicePicker,
+	botModelCategories,
 	BotThinkingRow,
 	BUILTIN_MODEL_CATEGORY,
-	botModelCategories,
 	engineSwitchLocaleLabels,
 	engineSwitchSummary,
 	inheritLabel,

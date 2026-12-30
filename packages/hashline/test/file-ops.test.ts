@@ -3,9 +3,9 @@ import {
 	computeFileHash,
 	InMemoryFilesystem,
 	InMemorySnapshotStore,
+	parsePatch,
 	Patch,
 	Patcher,
-	parsePatch,
 } from "@musepi/hashline";
 
 const PATH = "src/old.ts";

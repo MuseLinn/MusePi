@@ -33,8 +33,8 @@ import {
 	commonSuffixLength,
 	LANGUAGE_BY_EXTENSION,
 	mergeNearbyPlacements,
-	type Placement,
 	pickFence,
+	type Placement,
 	placementsFromDiff,
 	type RenderedHunk,
 	renderHunks,
@@ -506,13 +506,7 @@ function buildIdentifierPrompt(
 
 /** Mutations whose fixtures read as natural instructions instead of raw before/after patches. */
 type StructuralKind =
-	| "case-label"
-	| "duplicate-block"
-	| "move-block"
-	| "wrap-if"
-	| "swap-blocks"
-	| "swap-lines"
-	| "swap-if-else";
+	"case-label" | "duplicate-block" | "move-block" | "wrap-if" | "swap-blocks" | "swap-lines" | "swap-if-else";
 
 const STRUCTURAL_KINDS: Record<string, StructuralKind> = {
 	"remove-case-label": "case-label",

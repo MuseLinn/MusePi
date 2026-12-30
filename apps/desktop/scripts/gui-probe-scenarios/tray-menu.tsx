@@ -150,12 +150,13 @@ function measureRoot(body: ParentNode): Record<string, unknown> {
 			h: Math.round(rect.height),
 			innerW: Math.round(tRect?.width ?? 0),
 			innerH: Math.round(tRect?.height ?? 0),
-			kind: svg ? "svg" : img ? "img" : canvas ? "canvas" : child?.className ?? "none",
+			kind: svg ? "svg" : img ? "img" : canvas ? "canvas" : (child?.className ?? "none"),
 		};
 	});
 	const petShell = body.querySelector<SVGElement>(".gui-pet-svg__shell");
 	const petShellFill = petShell ? getComputedStyle(petShell).fill : null;
-	const allFacesSized = faceBoxes.length === 5 && faceBoxes.every(b => b.w > 0 && b.h > 0 && b.innerW > 0 && b.innerH > 0);
+	const allFacesSized =
+		faceBoxes.length === 5 && faceBoxes.every(b => b.w > 0 && b.h > 0 && b.innerW > 0 && b.innerH > 0);
 	const petShellPainted =
 		typeof petShellFill === "string" &&
 		petShellFill !== "none" &&

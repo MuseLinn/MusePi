@@ -11,11 +11,11 @@ import { describe, expect, test } from "bun:test";
 import {
 	capWindowEnd,
 	resolveTranscriptWindow,
+	tailWindowStart,
 	TRANSCRIPT_FIRST_FRAME_ROWS,
 	TRANSCRIPT_WINDOW_MAX,
 	TRANSCRIPT_WINDOW_SIZE,
 	TRANSCRIPT_WINDOW_STEP,
-	tailWindowStart,
 	windowAfterPrepend,
 	windowAround,
 	windowEarlier,

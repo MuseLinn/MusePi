@@ -7,9 +7,9 @@ import type {
 	ToolApprovalDecision,
 } from "@musepi/pi-agent-core";
 import { prompt, untilAborted } from "@musepi/pi-utils";
+import type { ToolSession } from ".";
 import githubDescription from "../prompts/tools/github.md" with { type: "text" };
 import * as git from "../utils/git";
-import type { ToolSession } from ".";
 import { buildTextResult, normalizeOptionalString, requireNonEmpty, resolveGitHubRepo } from "./gh-common";
 import { executePrCheckout, executePrCreate, executePrPush } from "./gh-pr-checkout";
 import { executeRunWatch } from "./gh-run-watch";

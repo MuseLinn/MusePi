@@ -1,6 +1,6 @@
 import { ensureLiquidGlass } from "@musepi/client-core";
-import type { CSSProperties } from "react";
 import { ComposerFrame } from "@musepi/client-core/src/lib/composer-frame";
+import type { CSSProperties } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
 
@@ -201,7 +201,9 @@ export default {
 						box: { w: Math.round(headRect.width), h: Math.round(headRect.height) },
 						insideShell: headRect.top >= shellRect.top && headRect.bottom <= frameRect.top + 1,
 						chipCount: chips.length,
-						sameRow: chips.every(c => Math.abs(c.getBoundingClientRect().top - chips[0].getBoundingClientRect().top) <= 1),
+						sameRow: chips.every(
+							c => Math.abs(c.getBoundingClientRect().top - chips[0].getBoundingClientRect().top) <= 1,
+						),
 						// Fills on the tray, never panes: a nested backdrop-filter would
 						// sample the tray's own fill and bend nothing.
 						paneChips: chips.filter(c => c.classList.contains("gui-liquid-glass")).length,

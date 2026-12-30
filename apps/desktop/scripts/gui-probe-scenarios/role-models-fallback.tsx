@@ -42,7 +42,16 @@ const CATALOG = Array.from({ length: 24 }, (_, i) => ({
 	available: i < 3,
 	modelCount: 3,
 	models: [
-		{ id: "m1", name: "M1", reasoning: true, text: true, vision: false, video: false, imageGen: false, videoGen: false },
+		{
+			id: "m1",
+			name: "M1",
+			reasoning: true,
+			text: true,
+			vision: false,
+			video: false,
+			imageGen: false,
+			videoGen: false,
+		},
 	],
 })).sort(() => 0);
 CATALOG.push(...CATALOG.splice(0, 3));
@@ -135,13 +144,9 @@ export default {
 			}
 			await sleep(250);
 			railFeather =
-				rail !== null &&
-				rail.dataset.bottomScroll === "true" &&
-				getComputedStyle(rail).maskImage !== "none";
+				rail !== null && rail.dataset.bottomScroll === "true" && getComputedStyle(rail).maskImage !== "none";
 			bodyFeather =
-				body !== null &&
-				body.dataset.bottomScroll === "true" &&
-				getComputedStyle(body).maskImage !== "none";
+				body !== null && body.dataset.bottomScroll === "true" && getComputedStyle(body).maskImage !== "none";
 
 			// Cycle strip pinned OUTSIDE the scroller (TUI parity: always
 			// visible), with its bottom flush to the pane's bottom edge.
@@ -195,12 +200,11 @@ export default {
 			);
 			allEntry?.click();
 			await sleep(500);
-			const blockNames = [...document.querySelectorAll<HTMLElement>(".gui-model-provider-name")].map(
-				el => (el.textContent ?? "").trim(),
+			const blockNames = [...document.querySelectorAll<HTMLElement>(".gui-model-provider-name")].map(el =>
+				(el.textContent ?? "").trim(),
 			);
 			allModelsFirstBlocks = blockNames.slice(0, 4).join("|");
-			allModelsHasBrandIcon =
-				document.querySelector(".gui-model-provider-block-head .gui-model-rail-logo") !== null;
+			allModelsHasBrandIcon = document.querySelector(".gui-model-provider-block-head .gui-model-rail-logo") !== null;
 		},
 		measure() {
 			return {

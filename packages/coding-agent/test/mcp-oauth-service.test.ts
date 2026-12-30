@@ -27,7 +27,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { McpOAuthService } from "../src/daemon/services/mcp-oauth-service";
-import { type MCPStoredOAuthCredential, mcpOAuthCredentialId } from "../src/mcp/oauth-flow";
+import { mcpOAuthCredentialId, type MCPStoredOAuthCredential } from "../src/mcp/oauth-flow";
 import { AuthStorage, SqliteAuthCredentialStore } from "../src/session/auth-storage";
 import { isolateAgentDirForTest, restoreAgentDirForTest } from "./helpers/isolate-agent-dir";
 

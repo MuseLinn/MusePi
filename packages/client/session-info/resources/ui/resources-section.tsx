@@ -22,7 +22,7 @@
  * 但正是「这个数字是谁、在多核机器上怎么读」的答案。
  */
 
-import { type ResourceSampleView, resourceRows } from "./resource-rows";
+import { resourceRows, type ResourceSampleView } from "./resource-rows";
 import "./resources-section.css";
 
 // ── 平台面 ──────────────────────────────────────────────────────────────

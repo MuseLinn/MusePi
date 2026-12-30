@@ -19,7 +19,7 @@ import {
 	setAgentDir,
 } from "@musepi/pi-utils";
 import "@musepi/pi-coding-agent/discovery/claude-plugins";
-import { type MCPServer, mcpCapability } from "@musepi/pi-coding-agent/capability/mcp";
+import { mcpCapability, type MCPServer } from "@musepi/pi-coding-agent/capability/mcp";
 import type { Skill } from "@musepi/pi-coding-agent/capability/skill";
 import type { SlashCommand } from "@musepi/pi-coding-agent/capability/slash-command";
 

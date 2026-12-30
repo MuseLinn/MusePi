@@ -4,7 +4,6 @@ import { type } from "@musepi/musepi-type";
 import { completeSimple, Effort, retryTransientCompletion } from "@musepi/pi-ai";
 import { clampThinkingLevelForModel } from "@musepi/pi-catalog/model-thinking";
 import { prompt, withFileLock } from "@musepi/pi-utils";
-
 import type { ModelRegistry } from "../config/model-registry";
 import type { Settings } from "../config/settings";
 import { redactMemorySecrets as redactSecrets } from "../memory-backend/redact";

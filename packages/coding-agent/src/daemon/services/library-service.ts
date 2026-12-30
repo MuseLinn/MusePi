@@ -43,6 +43,7 @@ import {
 	type LibraryAppUpdateParams,
 	type LibraryArtifactRef,
 	type LibraryCategory,
+	libraryCategoryOf,
 	type LibraryCounts,
 	type LibraryFileRef,
 	type LibraryItem,
@@ -52,7 +53,6 @@ import {
 	type LibraryReadParams,
 	type LibraryReadResult,
 	type LibrarySkillRef,
-	libraryCategoryOf,
 } from "@musepi/library";
 import {
 	LIBRARY_FILE_IMAGE_MAX_BYTES,

@@ -15,9 +15,9 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { type AskAnswer, AskCard, type AskDialogQuestion, type AskRequest } from "./components/AskCard";
 import { AgentDrawer } from "./components/agents/AgentDrawer";
 import { AgentsPanel } from "./components/agents/AgentsPanel";
+import { type AskAnswer, AskCard, type AskDialogQuestion, type AskRequest } from "./components/AskCard";
 import {
 	BrowserHandoffCard,
 	type BrowserHandoffDecision,
@@ -61,14 +61,14 @@ import {
 	SKIP_KEY,
 } from "./components/shell/ConnectScreen";
 import { DevicesSheet } from "./components/shell/DevicesSheet";
-import { FindSheet, findEntryIdForHit } from "./components/shell/FindSheet";
+import { findEntryIdForHit, FindSheet } from "./components/shell/FindSheet";
 import { HeaderBar, type PeerPanel } from "./components/shell/HeaderBar";
 import { type InspectorTab, MobileInspectorPane } from "./components/shell/MobileInspectorPane";
 import { MobileSplitSidebar, projectBasename, useMobileSplitMode } from "./components/shell/MobileSplitSidebar";
 import { type MobileTab, MobileTabBar, mobileTabDirection } from "./components/shell/MobileTabBar";
 import { PullToRefresh } from "./components/shell/PullToRefresh";
-import { type LaneIdentity, parseLaneIdentities } from "./components/shell/SessionsSheet";
 import { laneOf, toolLaneOfLane } from "./components/shell/session-lane";
+import { type LaneIdentity, parseLaneIdentities } from "./components/shell/SessionsSheet";
 import { ThemeWallpaperLayer } from "./components/shell/ThemeWallpaperLayer";
 import { Toasts } from "./components/shell/Toasts";
 import { TranscriptSkeleton } from "./components/shell/TranscriptSkeleton";
@@ -105,8 +105,8 @@ import {
 	isMobileShell,
 	isNativeShell,
 	MOBILE_NOTIFICATION_ID,
-	SHORTCUT_EVENT,
 	setNotificationLink,
+	SHORTCUT_EVENT,
 } from "./lib/capacitor";
 import { type ConnectionPhase, type InteractiveRequest, PeerClient, type PendingAskRequest } from "./lib/client";
 import { isCompatShell } from "./lib/compat-shell";
@@ -140,8 +140,8 @@ import { isMobileSurface, setReportedDesktopCapability } from "./lib/surface";
 import {
 	applySyncedThemePreference,
 	isFollowDesktopThemeEnabled,
-	type SyncedThemePreference,
 	setPluginThemes,
+	type SyncedThemePreference,
 } from "./lib/theme";
 import type { ResolvedPluginTheme, ThemeLoadError } from "./lib/theme-plugin";
 import { useTts } from "./lib/tts";
@@ -710,7 +710,7 @@ function MobileBtwOverlay({ client, sessionId }: { client: SessionClient; sessio
 	const [draft, setDraft] = useState("");
 	const btwRpc = useMemo(
 		() => ({
-			request: <T = unknown>(method: string, params?: Record<string, unknown>): Promise<T> =>
+			request: <T = unknown,>(method: string, params?: Record<string, unknown>): Promise<T> =>
 				client.rpc<T>(method, params),
 			subscribe:
 				client instanceof HostClient

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { getLocaleSnapshot, type RpcClient, setLocale, t } from "@musepi/client-core";
 import type { PanelShellProps } from "@musepi/client-core/src/lib/panel-shell";
 import { EMPTY_PANEL_TAB_STATE, serializePanelTabs, upsertPanelTab } from "@musepi/client-core/src/lib/panel-tabs";
-import { type UsePanelTabsResult, usePanelTabs } from "@musepi/client-core/src/lib/use-panel-tabs";
+import { usePanelTabs, type UsePanelTabsResult } from "@musepi/client-core/src/lib/use-panel-tabs";
 import { BLANK_PANEL_SURFACE } from "@musepi/client-ui-panel/src/client/ContextPanel";
 import { act, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";

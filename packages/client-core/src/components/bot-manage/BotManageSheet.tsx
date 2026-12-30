@@ -56,7 +56,7 @@ import {
 	botManageTitle,
 	parentManagePage,
 } from "./BotManagePages";
-import { CollapsibleRoutinesSummary, type RoutineView, routinesFor } from "./Routines";
+import { CollapsibleRoutinesSummary, routinesFor, type RoutineView } from "./Routines";
 import "../../styles/bot-manage-hub.css";
 
 const DRAG_DISMISS_PX = 120;

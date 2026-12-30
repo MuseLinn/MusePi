@@ -82,9 +82,13 @@ export default {
 					<div style={{ display: "flex", alignItems: "center", gap: 10 }}>
 						<span style={{ fontSize: 12, color: "var(--color-text-muted)", width: 72 }}>Native</span>
 						<WorkbenchEngineSwitcher rpc={rpc} sessionId={null} engine="native" />
-						<span style={{ fontSize: 12, color: "var(--color-text-muted)", width: 72, marginLeft: 16 }}>Local</span>
+						<span style={{ fontSize: 12, color: "var(--color-text-muted)", width: 72, marginLeft: 16 }}>
+							Local
+						</span>
 						<WorkbenchEngineSwitcher rpc={rpc} sessionId={null} engine="local:opencode" />
-						<span style={{ fontSize: 12, color: "var(--color-text-muted)", width: 72, marginLeft: 16 }}>Locked</span>
+						<span style={{ fontSize: 12, color: "var(--color-text-muted)", width: 72, marginLeft: 16 }}>
+							Locked
+						</span>
 						<WorkbenchEngineSwitcher rpc={rpc} sessionId="probe-acp" engine="local:opencode" hasMessages />
 					</div>
 					<div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -105,7 +109,9 @@ export default {
 			await new Promise(r => setTimeout(r, 80));
 		},
 		async measure(body: HTMLElement) {
-			const nativeTrigger = body.querySelector<HTMLButtonElement>("[data-workbench-engine-trigger][data-runtime='native']");
+			const nativeTrigger = body.querySelector<HTMLButtonElement>(
+				"[data-workbench-engine-trigger][data-runtime='native']",
+			);
 			const popover = body.querySelector<HTMLElement>("[data-workbench-local-model-popover]");
 			const family = body.querySelector<HTMLElement>("[data-workbench-local-model-family='gemini-4-hydrogen']");
 			const pills = family ? [...family.querySelectorAll<HTMLButtonElement>(".gui-acp-effort-pill")] : [];

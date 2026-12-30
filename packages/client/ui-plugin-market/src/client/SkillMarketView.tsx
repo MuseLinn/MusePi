@@ -1,5 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { isTopModal, Markdown, SearchField, type TranslationKey, t, useModalFocus } from "@musepi/client-core";
+import { isTopModal, Markdown, SearchField, t, type TranslationKey, useModalFocus } from "@musepi/client-core";
 import { onDaemonEvent } from "@musepi/client-core/src/lib/daemon-events-hub";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import {
@@ -75,14 +75,7 @@ type SortKey = "downloads" | "stars" | "installs";
 
 /** 安装状态机（daemon M2-2.2）暴露给 GUI 的状态集合。 */
 type InstallEventState =
-	| "inspecting"
-	| "downloading"
-	| "verifying"
-	| "awaiting-approval"
-	| "installing"
-	| "done"
-	| "failed"
-	| "cancelled";
+	"inspecting" | "downloading" | "verifying" | "awaiting-approval" | "installing" | "done" | "failed" | "cancelled";
 
 /** 本视图一次只跟一个安装（卡片角标锁）。状态经 marketplace.install.state
  *  事件推进，install RPC 只拿 installId（daemon 15s RPC 超时装不下大包）。 */

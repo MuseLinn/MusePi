@@ -1,17 +1,17 @@
 import { t } from "@musepi/client-core";
+import { GuiSelect } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { GuiSelect } from "@musepi/client-ui-primitives";
 import {
 	applyScrollbarSkin,
 	getScrollbarSkin,
 	getScrollbarSkins,
 	readScrollbarStyle,
+	saveImportedSkin,
 	SCROLLBAR_SKINS_CHANGED_EVENT,
 	SCROLLBAR_STYLE_CHANGED_EVENT,
 	SCROLLBAR_STYLE_KEY,
 	type ScrollbarSkin,
-	saveImportedSkin,
 	validateImportedSkin,
 } from "./skins";
 

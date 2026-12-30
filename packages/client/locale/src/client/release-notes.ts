@@ -7,7 +7,7 @@
  * itself lives in the `release` domain dictionaries, and the canonical Chinese
  * parse tokens are derived from those same values.
  */
-import { type TranslationKey, tFor } from "./index.js";
+import { tFor, type TranslationKey } from "./index.js";
 
 export type ReleaseCategory = "added" | "changed" | "fixed";
 

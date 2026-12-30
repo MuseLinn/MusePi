@@ -88,7 +88,7 @@ import {
 	subscribeHost,
 	takeoverAgentOp,
 } from "@musepi/client-core/src/lib/managed-browser-host";
-import { type SuggestionStepKey, stepSuggestionIndex } from "@musepi/client-core/src/lib/suggestion-nav";
+import { stepSuggestionIndex, type SuggestionStepKey } from "@musepi/client-core/src/lib/suggestion-nav";
 import { annotationOverlayLabels, widgetHostTheme } from "@musepi/client-core/src/widgets/html";
 import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { Icon, useFloatingMenu, useGuiModalOpen } from "@musepi/client-ui-primitives";

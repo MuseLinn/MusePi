@@ -44,8 +44,7 @@ function countCredentialRows(dbPath: string, provider: string): number {
 	const db = new Database(dbPath, { readonly: true });
 	try {
 		const row = db.prepare("SELECT COUNT(*) AS count FROM auth_credentials WHERE provider = ?").get(provider) as
-			| { count?: number }
-			| undefined;
+			{ count?: number } | undefined;
 		return row?.count ?? 0;
 	} finally {
 		db.close();
@@ -84,8 +83,7 @@ function readAuthSchemaVersion(dbPath: string): number | null {
 	const db = new Database(dbPath, { readonly: true });
 	try {
 		const row = db.prepare("SELECT version FROM auth_schema_version WHERE id = 1").get() as
-			| { version?: number }
-			| undefined;
+			{ version?: number } | undefined;
 		return typeof row?.version === "number" ? row.version : null;
 	} finally {
 		db.close();
@@ -96,8 +94,7 @@ function readTableSql(dbPath: string, tableName: string): string | null {
 	const db = new Database(dbPath, { readonly: true });
 	try {
 		const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(tableName) as
-			| { sql?: string | null }
-			| undefined;
+			{ sql?: string | null } | undefined;
 		return row?.sql ?? null;
 	} finally {
 		db.close();

@@ -81,8 +81,7 @@ export interface ProjectRemoteContainer {
 }
 
 export type ProjectContainerListResult =
-	| { ok: true; containers: readonly ProjectRemoteContainer[] }
-	| { ok: false; reason?: string; error?: string };
+	{ ok: true; containers: readonly ProjectRemoteContainer[] } | { ok: false; reason?: string; error?: string };
 
 export const DEFAULT_PROJECT_LOCATION: ProjectLocationChoice = {
 	location: "local",

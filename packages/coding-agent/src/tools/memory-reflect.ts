@@ -1,9 +1,9 @@
 import { type } from "@musepi/musepi-type";
 import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
 import { logger, untilAborted } from "@musepi/pi-utils";
+import type { ToolSession } from ".";
 import { ensureBankExists } from "../hindsight/bank";
 import reflectDescription from "../prompts/tools/reflect.md" with { type: "text" };
-import type { ToolSession } from ".";
 import { toolIsRegistered } from "./tool-ownership";
 
 const memoryReflectSchema = type({

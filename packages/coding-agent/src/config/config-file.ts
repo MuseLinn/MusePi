@@ -54,8 +54,7 @@ function migrateJsonToYml(jsonPath: string, ymlPath: string) {
 }
 
 export type ConfigSchemaSource =
-	| { readonly kind: "eager"; readonly schema: Type }
-	| { readonly kind: "deferred"; readonly resolve: () => Type };
+	{ readonly kind: "eager"; readonly schema: Type } | { readonly kind: "deferred"; readonly resolve: () => Type };
 
 export interface IConfigFile<T> {
 	readonly id: string;

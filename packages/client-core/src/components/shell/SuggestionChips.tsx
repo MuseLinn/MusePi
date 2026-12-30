@@ -1,6 +1,6 @@
 import { attachMagneticSheen } from "@musepi/client-motion/client";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
-import { type TranslationKey, t } from "../../i18n/index.js";
+import { t, type TranslationKey } from "../../i18n/index.js";
 
 /**
  * Empty-state draft suggestion chips (openchamber DraftPresetChips parity,

@@ -14,10 +14,10 @@ import {
 	GAZE_YAW_SHAPE_DEG,
 	GAZE_YAW_SPHERE_DEG,
 	gazeAbsorbForShape,
-	HP_TX_ABSORB,
-	HP_TY_ABSORB,
 	headphonePose2D,
 	headphonesAllowedForBody,
+	HP_TX_ABSORB,
+	HP_TY_ABSORB,
 } from "@musepi/client-core/src/lib/companion-gaze-follow";
 
 describe("companion follow absorb — r22 constants", () => {

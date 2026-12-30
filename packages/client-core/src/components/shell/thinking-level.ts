@@ -1,4 +1,4 @@
-import { type TranslationKey, t } from "../../i18n/index.js";
+import { t, type TranslationKey } from "../../i18n/index.js";
 
 /**
  * Thinking ladder, display order (TUI `--thinking` parity). `auto` is the

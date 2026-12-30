@@ -1,10 +1,10 @@
+import { t } from "@musepi/client-core";
 /**
  * W510 Vault probe: payment-card and contact rows, the Add card / Add contact
  * forms, the 5-way type filter and the Edit access panels, in the real
  * settings surface and stylesheet, light+dark, desktop and narrow.
  */
 import type { CSSProperties } from "react";
-import { t } from "@musepi/client-core";
 import SecretsSettingsPage from "../../src/plugins/ui-secrets/page";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
@@ -186,7 +186,10 @@ function metrics(body: ParentNode): Record<string, unknown> {
 		editHolder: active?.querySelector<HTMLInputElement>('[data-secret-field="edit-card-holder"]')?.value ?? null,
 		contactRows: active?.querySelectorAll("[data-secret-contact-row]").length ?? 0,
 		saveVisible:
-			saveRect !== undefined && saveRect.top >= 0 && saveRect.bottom <= window.innerHeight + 1 && saveRect.height > 0,
+			saveRect !== undefined &&
+			saveRect.top >= 0 &&
+			saveRect.bottom <= window.innerHeight + 1 &&
+			saveRect.height > 0,
 		lockedTitle: (body.textContent ?? "").includes("保险库已锁定"),
 		horizontalOverflow: content ? content.scrollWidth > content.clientWidth + 1 : false,
 		pageOverflow: document.documentElement.scrollWidth > window.innerWidth + 1,
@@ -313,7 +316,9 @@ export default {
 		capture: ".gui-settings-main",
 		async render(root) {
 			await renderList(root);
-			root.querySelector<HTMLButtonElement>('[data-secret-name="VISA_PERSONAL"] [data-secret-action="edit"]')?.click();
+			root
+				.querySelector<HTMLButtonElement>('[data-secret-name="VISA_PERSONAL"] [data-secret-action="edit"]')
+				?.click();
 			await sleep(260);
 		},
 		measure: metrics,
@@ -330,7 +335,9 @@ export default {
 		capture: ".gui-settings-main",
 		async render(root) {
 			await renderList(root);
-			root.querySelector<HTMLButtonElement>('[data-secret-name="HOME_ADDRESS"] [data-secret-action="edit"]')?.click();
+			root
+				.querySelector<HTMLButtonElement>('[data-secret-name="HOME_ADDRESS"] [data-secret-action="edit"]')
+				?.click();
 			await sleep(260);
 		},
 		measure: metrics,

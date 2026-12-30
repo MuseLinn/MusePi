@@ -15,8 +15,8 @@ import {
 	findLanIpv4,
 	isRfc1918,
 	isTailscaleIpv4,
-	LocalShareManager,
 	listLanIpv4,
+	LocalShareManager,
 	rankLanIpv4,
 	shareCandidateUrls,
 } from "@musepi/pi-coding-agent/collab/local-share";

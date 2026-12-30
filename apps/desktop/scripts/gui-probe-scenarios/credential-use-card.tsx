@@ -12,13 +12,7 @@
  * root is capped at 320px so the card renders at the narrow dock width.
  */
 import { CredentialUseCard } from "@musepi/client-core/src/components/CredentialUseCard";
-import {
-	type GuiScenario,
-	clickText,
-	countAll,
-	measure,
-	mount,
-} from "../gui-probe-helpers";
+import { clickText, countAll, type GuiScenario, measure, mount } from "../gui-probe-helpers";
 
 const SELECTORS = {
 	card: ".gui-cred-card",

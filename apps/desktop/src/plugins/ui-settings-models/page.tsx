@@ -1,5 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { SearchField, Segmented, SpotlightCard, type TranslationKey, t, useLocale } from "@musepi/client-core";
+import { SearchField, Segmented, SpotlightCard, t, type TranslationKey, useLocale } from "@musepi/client-core";
 import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
 import { animateFlip, captureRectsByKey } from "@musepi/client-core/src/lib/flip";
 import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";

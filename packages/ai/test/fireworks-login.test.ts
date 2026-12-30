@@ -10,7 +10,6 @@
  * a "no deployments" state.
  */
 import { describe, expect, it } from "bun:test";
-
 import { loginFireworks } from "@musepi/pi-ai/registry/fireworks";
 import type { FetchImpl } from "@musepi/pi-catalog/types";
 

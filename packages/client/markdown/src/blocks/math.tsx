@@ -18,7 +18,7 @@
 
 import { Check, Copy } from "lucide";
 import { MorphIcon } from "morphicons/react";
-import { type CSSProperties, createElement, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { createElement, type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { MarkdownBlockProps } from "../registry";
 import { sanitizeMarkdownHtml } from "../sanitize";
 

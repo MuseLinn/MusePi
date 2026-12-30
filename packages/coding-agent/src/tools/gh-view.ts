@@ -1,7 +1,7 @@
 import type { AgentToolResult } from "@musepi/pi-agent-core";
+import type { ToolSession } from ".";
 import type { Settings } from "../config/settings";
 import * as git from "../utils/git";
-import type { ToolSession } from ".";
 import type { GhToolDetails } from "./gh";
 import {
 	appendRepoFlag,

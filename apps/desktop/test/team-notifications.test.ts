@@ -5,8 +5,8 @@ import {
 	groupTransitions,
 	learningIsNew,
 	startTeamActivityWatcher,
-	type WorkSnapshot,
 	workFingerprint,
+	type WorkSnapshot,
 	workTransition,
 } from "../src/lib/team-notifications";
 

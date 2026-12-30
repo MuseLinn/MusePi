@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { duplicateBot, readBot, writeBot } from "../src/bots/store";
 import { BotService } from "../src/daemon/services/bot-service";
-import { type ListAllPresetsDeps, listAllPresets, presetUsableIn } from "../src/daemon/services/presets-service";
+import { listAllPresets, type ListAllPresetsDeps, presetUsableIn } from "../src/daemon/services/presets-service";
 
 /**
  * listAllPresets is the single enumeration point: file > profile >

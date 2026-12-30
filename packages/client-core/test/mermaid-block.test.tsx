@@ -28,7 +28,8 @@ const LABELS: MarkdownBlockLabels = {
 	resetZoom: "Switch to 100%",
 };
 
-const SAMPLE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 200" width="800" height="200"><rect width="800" height="200" /></svg>';
+const SAMPLE_SVG =
+	'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 200" width="800" height="200"><rect width="800" height="200" /></svg>';
 const SAMPLE_ASCII = '<pre class="tr-mermaid-ascii">A --&gt; B</pre>';
 
 let mountedRoot: Root | null = null;
@@ -173,7 +174,9 @@ describe("MarkdownMermaidBlock", () => {
 		// Fullscreen zoom operates independently from the inline block.
 		const fsSvg = overlay!.querySelector<SVGElement>(".tr-mm-lb-svg svg")!;
 		vi.spyOn(fsSvg, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 800, 200));
-		const fsZoomIn = overlay!.querySelector<HTMLButtonElement>(`.tr-mm-lb-zoombar button[aria-label="${LABELS.zoomIn}"]`)!;
+		const fsZoomIn = overlay!.querySelector<HTMLButtonElement>(
+			`.tr-mm-lb-zoombar button[aria-label="${LABELS.zoomIn}"]`,
+		)!;
 		act(() => {
 			fsZoomIn.click();
 		});

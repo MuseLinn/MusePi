@@ -388,10 +388,7 @@ type SessionBeforeEvent = Extract<
 >;
 
 type SessionBeforeEventResult =
-	| SessionBeforeSwitchResult
-	| SessionBeforeBranchResult
-	| SessionBeforeCompactResult
-	| SessionBeforeTreeResult;
+	SessionBeforeSwitchResult | SessionBeforeBranchResult | SessionBeforeCompactResult | SessionBeforeTreeResult;
 
 type RunnerEmitResult<TEvent extends RunnerEmitEvent> = TEvent extends { type: "session_before_switch" }
 	? SessionBeforeSwitchResult | undefined
@@ -2374,8 +2371,7 @@ export class ExtensionRunner {
 			try {
 				this.#synthesizeEvent(name, dispatchArgs);
 				const hookCallback = (hooks[hookIndex] as { callback?: unknown } | undefined)?.callback as
-					| Record<symbol, unknown>
-					| undefined;
+					Record<symbol, unknown> | undefined;
 				const execute = this.runtime.handlerExecutor;
 				if (execute === undefined || hookCallback?.[EXECUTOR_WRAPPED_HOOK] === true) {
 					return await callback(...dispatchArgs);
@@ -2504,8 +2500,7 @@ export class ExtensionRunner {
 		const currentEvent: ToolResultEvent = { ...event };
 		const state = { event: currentEvent, modified: false };
 		const patch = (await this.#serial("tool_result", currentEvent, this.createContext(), state)) as
-			| ToolResultEventResult
-			| undefined;
+			ToolResultEventResult | undefined;
 		// A `ctx.on` listener returns its patch; the facade's wrapper applied it to `state`. Both
 		// paths must produce the same rewritten result.
 		if (!state.modified && patch) {
@@ -2624,8 +2619,7 @@ export class ExtensionRunner {
 		}
 		const state = { messages: currentMessages };
 		const patch = (await this.#serial("context", null, this.createContext(), state)) as
-			| { messages?: AgentMessage[] }
-			| undefined;
+			{ messages?: AgentMessage[] } | undefined;
 		// A `ctx.on` listener returns the replacement array; the facade's wrapper wrote it into
 		// `state`. Either way the caller sees the same chain result.
 		if (patch?.messages !== undefined) state.messages = patch.messages;

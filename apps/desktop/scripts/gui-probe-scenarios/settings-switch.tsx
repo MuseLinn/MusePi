@@ -7,7 +7,7 @@
  */
 import type { RpcClient } from "@musepi/client-core";
 import { SettingsView } from "../../src/plugins/settings-shell/SettingsView";
-import { clickText, countAll, mount, sleep, type GuiScenario } from "../gui-probe-helpers";
+import { clickText, countAll, type GuiScenario, mount, sleep } from "../gui-probe-helpers";
 
 function fixtureCode(tag: string): string {
 	return [

@@ -7,11 +7,14 @@
  * retry interaction (covered by the boundary unit tests) and copy-to-clipboard.
  */
 import { ErrorBoundary as GuiErrorBoundary } from "@musepi/client-core";
-import { CustomProviderForm, type CustomProviderDraft } from "@musepi/client-ui-composer/src/composer/CustomProviderForm";
-import { CustomProviderPane } from "../../src/plugins/ui-settings-models/custom-provider";
 import { LongErrorText } from "@musepi/client-core/src/components/transcript/long-error-text";
+import {
+	type CustomProviderDraft,
+	CustomProviderForm,
+} from "@musepi/client-ui-composer/src/composer/CustomProviderForm";
 import { ErrorBoundary, RegionBoundary } from "@musepi/client-ui-layout/src/client/ErrorBoundary";
-import { type GuiScenario, clickText, countAll, measure, mount } from "../gui-probe-helpers";
+import { CustomProviderPane } from "../../src/plugins/ui-settings-models/custom-provider";
+import { clickText, countAll, type GuiScenario, measure, mount } from "../gui-probe-helpers";
 
 const LONG_TEXT = `${"provider failure body line. ".repeat(120)}ENDTAIL`;
 
@@ -124,7 +127,9 @@ export default {
 		async render(root) {
 			await mount(
 				<div style={{ width: "520px" }}>
-					<LongErrorText text={LONG_TEXT}>{visible => <div className="probe-long-text">{visible}</div>}</LongErrorText>
+					<LongErrorText text={LONG_TEXT}>
+						{visible => <div className="probe-long-text">{visible}</div>}
+					</LongErrorText>
 				</div>,
 				root,
 			);
@@ -147,7 +152,9 @@ export default {
 		async render(root) {
 			await mount(
 				<div style={{ width: "520px" }}>
-					<LongErrorText text={LONG_TEXT}>{visible => <div className="probe-long-text">{visible}</div>}</LongErrorText>
+					<LongErrorText text={LONG_TEXT}>
+						{visible => <div className="probe-long-text">{visible}</div>}
+					</LongErrorText>
 				</div>,
 				root,
 			);

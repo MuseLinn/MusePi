@@ -3,8 +3,8 @@ import { resetSettingsForTest, Settings } from "@musepi/pi-coding-agent/config/s
 import {
 	getUi,
 	SETTING_TABS,
-	SETTINGS_SCHEMA,
 	type SettingPath,
+	SETTINGS_SCHEMA,
 	type SettingTab,
 	TAB_GROUPS,
 } from "@musepi/pi-coding-agent/config/settings-schema";

@@ -84,7 +84,10 @@ function makeFixture(initialRooms: Room[]) {
 function fixture(initialRooms: Room[]) {
 	const ctx = makeFixture(initialRooms);
 	const view = (
-		<div className="gui-shell" style={{ display: "flex", width: 420, height: 660, background: "var(--color-background)" }}>
+		<div
+			className="gui-shell"
+			style={{ display: "flex", width: 420, height: 660, background: "var(--color-background)" }}
+		>
 			<div
 				className="gui-side-keeper"
 				data-panel="bot"
@@ -163,10 +166,10 @@ const SCENARIOS = {
 				groupGhostFaces: body.querySelectorAll("[data-group-ghost='design'] .gui-bot-room-ghost-face").length,
 				groupGhostName: body.querySelector("[data-group-ghost='design'] .gui-bot-tile-name")?.textContent ?? "",
 				botGhost: body.querySelector("[data-bot-ghost]") !== null,
-				sourceDragging: body
-					.querySelector("[data-group-id='design']")
-					?.classList.contains("gui-bot-row--dragging"),
-				hiddenArmed: body.querySelector("[data-bot-zone='hidden']")?.classList.contains("gui-bot-drop-hidden--armed"),
+				sourceDragging: body.querySelector("[data-group-id='design']")?.classList.contains("gui-bot-row--dragging"),
+				hiddenArmed: body
+					.querySelector("[data-bot-zone='hidden']")
+					?.classList.contains("gui-bot-drop-hidden--armed"),
 				listArmed: body.querySelector("[data-bot-zone='list']")?.classList.contains("gui-bot-list--armed"),
 			};
 		},
@@ -186,10 +189,7 @@ const SCENARIOS = {
 	"w452-room-drag-pinned-mid": {
 		capture: "viewport",
 		async render(root: HTMLElement) {
-			const { view } = fixture([
-				room("recent", "最近的组"),
-				room("design", "Design Room", { pinned: true }),
-			]);
+			const { view } = fixture([room("recent", "最近的组"), room("design", "Design Room", { pinned: true })]);
 			await mount(view, root);
 			await sleep(300);
 			const row = root.querySelector<HTMLElement>("[data-group-id='design']")!;
@@ -211,10 +211,10 @@ const SCENARIOS = {
 				listOver: body.querySelector("[data-bot-zone='list']")?.classList.contains("gui-bot-list--over"),
 				tilesArmed: body.querySelector("[data-bot-zone='tiles']")?.classList.contains("gui-bot-tiles--armed"),
 				tilesOver: body.querySelector("[data-bot-zone='tiles']")?.classList.contains("gui-bot-tiles--over"),
-				hiddenArmed: body.querySelector("[data-bot-zone='hidden']")?.classList.contains("gui-bot-drop-hidden--armed"),
-				sourceDragging: body
-					.querySelector("[data-group-id='design']")
-					?.classList.contains("gui-bot-row--dragging"),
+				hiddenArmed: body
+					.querySelector("[data-bot-zone='hidden']")
+					?.classList.contains("gui-bot-drop-hidden--armed"),
+				sourceDragging: body.querySelector("[data-group-id='design']")?.classList.contains("gui-bot-row--dragging"),
 			};
 		},
 		expect: {
@@ -278,7 +278,9 @@ const SCENARIOS = {
 			await dragDrop(row, zone, [GROUP_TYPE]);
 		},
 		measure(body: ParentNode) {
-			const ctx = (window as unknown as Record<string, { upserts: Array<Record<string, unknown>>; rooms: () => Room[] }>).__w452;
+			const ctx = (
+				window as unknown as Record<string, { upserts: Array<Record<string, unknown>>; rooms: () => Room[] }>
+			).__w452;
 			return {
 				roomOrder: [...body.querySelectorAll<HTMLElement>("[data-group-id]")].map(n => n.dataset.groupId),
 				upsertCount: ctx.upserts.length,
@@ -352,9 +354,7 @@ const SCENARIOS = {
 			const { view } = fixture([room("design", "Design Room", { pinned: true }), room("recent", "最近的组")]);
 			await mount(view, root);
 			await sleep(300);
-			const trigger = root.querySelector<HTMLElement>(
-				"[data-group-id='design'] [data-group-action='more']",
-			);
+			const trigger = root.querySelector<HTMLElement>("[data-group-id='design'] [data-group-action='more']");
 			if (trigger) {
 				await act(async () => trigger.click());
 				await sleep(300);
@@ -406,10 +406,11 @@ const SCENARIOS = {
 				groupGhost: body.querySelector("[data-group-ghost]") !== null,
 				tilesArmed: body.querySelector("[data-bot-zone='tiles']")?.classList.contains("gui-bot-tiles--armed"),
 				tilesOver: body.querySelector("[data-bot-zone='tiles']")?.classList.contains("gui-bot-tiles--over"),
-				hiddenArmed: body.querySelector("[data-bot-zone='hidden']")?.classList.contains("gui-bot-drop-hidden--armed"),
-				roomSourceNotDragging: body
-					.querySelector("[data-group-id='recent']")
-					?.classList.contains("gui-bot-row--dragging") === false,
+				hiddenArmed: body
+					.querySelector("[data-bot-zone='hidden']")
+					?.classList.contains("gui-bot-drop-hidden--armed"),
+				roomSourceNotDragging:
+					body.querySelector("[data-group-id='recent']")?.classList.contains("gui-bot-row--dragging") === false,
 			};
 		},
 		expect: {

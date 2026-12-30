@@ -10,9 +10,9 @@
  * copy changes do not turn them red.
  */
 import { t } from "@musepi/client-core";
-import { useState } from "react";
 import { GettingStartedCapsule } from "@musepi/client-ui-conversation/src/client/GettingStartedCapsule";
 import { GettingStartedPanel } from "@musepi/client-ui-conversation/src/client/GettingStartedPanel";
+import { useState } from "react";
 import { countAll, type GuiScenario, measure, mount, sleep } from "../gui-probe-helpers";
 
 /** Controlled capsule for the popover scenario (the shell owns this state). */
@@ -95,7 +95,8 @@ const scenarios = {
 			await sleep(1200);
 		},
 		async measure(body: ParentNode) {
-			const capsule = body.querySelector<HTMLElement>(".gui-getting-started-capsule")?.getBoundingClientRect() ?? null;
+			const capsule =
+				body.querySelector<HTMLElement>(".gui-getting-started-capsule")?.getBoundingClientRect() ?? null;
 			const popover =
 				body.querySelector<HTMLElement>(".gui-getting-started-popover")?.getBoundingClientRect() ?? null;
 			return {

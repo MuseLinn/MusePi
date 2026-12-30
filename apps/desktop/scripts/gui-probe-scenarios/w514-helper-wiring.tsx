@@ -179,7 +179,9 @@ function metrics(): Record<string, unknown> {
 		stackWidth: stack ? Math.round(stack.getBoundingClientRect().width) : 0,
 		cardWidths: cards.map(card => Math.round(card.getBoundingClientRect().width)),
 		cardOverflow: cards.reduce((max, card) => Math.max(max, card.scrollWidth - card.clientWidth), 0),
-		cardsOverflowX: cards.map(card => Math.round(card.getBoundingClientRect().right - (stack?.getBoundingClientRect().right ?? 0))).filter(v => v > 1).length,
+		cardsOverflowX: cards
+			.map(card => Math.round(card.getBoundingClientRect().right - (stack?.getBoundingClientRect().right ?? 0)))
+			.filter(v => v > 1).length,
 		stopCalls: current?.stopCalls.length ?? 0,
 		stopCallHasSessionId: Boolean(current?.stopCalls[0] && Object.hasOwn(current.stopCalls[0], "sessionId")),
 		stopCallHelperId: typeof current?.stopCalls[0]?.helperId === "string" ? current?.stopCalls[0]?.helperId : null,
@@ -243,7 +245,9 @@ export default {
 				sessionId: capture.sessionId,
 				payload: helperPayload("probe-h2", "Runner", LONG_TASK, "stopped"),
 			});
-			await waitFor(() => document.querySelector<HTMLElement>(".gui-helper-card")?.dataset.helperStatus === "stopped");
+			await waitFor(
+				() => document.querySelector<HTMLElement>(".gui-helper-card")?.dataset.helperStatus === "stopped",
+			);
 			document.querySelector<HTMLButtonElement>(".gui-helper-toggle")?.click();
 			await sleep(250);
 			return undefined;
@@ -288,7 +292,9 @@ export default {
 					result: "当前发布说明里涉及安全修复的版本是 v1.2.4 与 v1.3.1；已核对对应的 CVE 条目。",
 				}),
 			});
-			await waitFor(() => document.querySelector<HTMLElement>(".gui-helper-card")?.dataset.helperStatus === "completed");
+			await waitFor(
+				() => document.querySelector<HTMLElement>(".gui-helper-card")?.dataset.helperStatus === "completed",
+			);
 			document.querySelector<HTMLButtonElement>(".gui-helper-toggle")?.click();
 			await sleep(250);
 			return undefined;

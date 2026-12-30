@@ -24,11 +24,7 @@ export type Api = KnownApi | (string & {});
 
 /** Canonical thinking transport used by a model. */
 export type ThinkingControlMode =
-	| "effort"
-	| "budget"
-	| "google-level"
-	| "anthropic-adaptive"
-	| "anthropic-budget-effort";
+	"effort" | "budget" | "google-level" | "anthropic-adaptive" | "anthropic-budget-effort";
 
 /** Per-model thinking capabilities used to clamp and map user-facing effort levels. */
 export interface ThinkingConfig {
@@ -832,11 +828,7 @@ export type ResolvedDevinCompat = Required<DevinCompat>;
 
 /** Sparse, user-authored compat overrides for a given API (models.json / config vocabulary). */
 export type CompatConfigOf<TApi extends Api> = TApi extends
-	| "openai-completions"
-	| "openrouter"
-	| "openai-responses"
-	| "azure-openai-responses"
-	| "openai-codex-responses"
+	"openai-completions" | "openrouter" | "openai-responses" | "azure-openai-responses" | "openai-codex-responses"
 	? OpenAICompat
 	: TApi extends "anthropic-messages"
 		? AnthropicCompat
@@ -914,14 +906,7 @@ export type ModelPromptCache = Partial<Record<"short" | "long", number>>;
  * `"deepseek-v3"`; Kimi K2 through K3 share `"kimi-k2"`.
  */
 export type ModelTokenizer =
-	| "claude-v3"
-	| "claude-v47"
-	| "claude-v5"
-	| "claude-v5-sonnet"
-	| "qwen3"
-	| "deepseek-v3"
-	| "kimi-k2"
-	| "glm5";
+	"claude-v3" | "claude-v47" | "claude-v5" | "claude-v5-sonnet" | "qwen3" | "deepseek-v3" | "kimi-k2" | "glm5";
 
 // Model interface for the unified model system
 export interface Model<TApi extends Api = Api> {
@@ -1076,8 +1061,10 @@ export interface Model<TApi extends Api = Api> {
  * vocabulary of `buildModel`. Identical to `Model` except `compat` carries the
  * sparse override shape and nothing is resolved yet.
  */
-export interface ModelSpec<TApi extends Api = Api>
-	extends Omit<Model<TApi>, "compat" | "compatConfig" | "requiresGlyphTokenization" | "supportsComputerUseConfig"> {
+export interface ModelSpec<TApi extends Api = Api> extends Omit<
+	Model<TApi>,
+	"compat" | "compatConfig" | "requiresGlyphTokenization" | "supportsComputerUseConfig"
+> {
 	/** Sparse compatibility overrides; resolved into `Model.compat` by `buildModel`. */
 	compat?: CompatConfigOf<TApi>;
 }

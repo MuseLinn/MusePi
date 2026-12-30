@@ -54,46 +54,42 @@ const bots = [
  * the real shell does not have.
  */
 const panel = (
-	<div
-		className="gui-side-keeper"
-		data-panel="bot"
-		style={{ "--gui-side-w": "280px", height: 560 } as CSSProperties}
-	>
+	<div className="gui-side-keeper" data-panel="bot" style={{ "--gui-side-w": "280px", height: 560 } as CSSProperties}>
 		<BotLanePanel
 			rpc={
 				{
 					request: async (method: string) =>
-					method === "bot.list"
-						? bots
-						: method === "group.list"
-							? [
-									{
-										id: "design",
-										name: "设计组",
-										memberIds: ["hagen", "ruanqing"],
-										members: [
-											{ id: "hagen", name: "Hagen·统筹" },
-											{ id: "ruanqing", name: "阮青·画师" },
-										],
-										responder: { kind: "member", botId: "hagen" },
-										sessionId: null,
-										activity: { text: "已确认调研范围，下一步整理参考实现", working: false, updatedAt: 1 },
-									},
-									{
-										id: "dm",
-										name: "Hagen ↔ 阮青",
-										memberIds: ["hagen", "ruanqing"],
-										members: [
-											{ id: "hagen", name: "Hagen·统筹" },
-											{ id: "ruanqing", name: "阮青·画师" },
-										],
-										responder: { kind: "member", botId: "ruanqing" },
-										dm: true,
-										sessionId: null,
-										activity: null,
-									},
-								]
-							: null,
+						method === "bot.list"
+							? bots
+							: method === "group.list"
+								? [
+										{
+											id: "design",
+											name: "设计组",
+											memberIds: ["hagen", "ruanqing"],
+											members: [
+												{ id: "hagen", name: "Hagen·统筹" },
+												{ id: "ruanqing", name: "阮青·画师" },
+											],
+											responder: { kind: "member", botId: "hagen" },
+											sessionId: null,
+											activity: { text: "已确认调研范围，下一步整理参考实现", working: false, updatedAt: 1 },
+										},
+										{
+											id: "dm",
+											name: "Hagen ↔ 阮青",
+											memberIds: ["hagen", "ruanqing"],
+											members: [
+												{ id: "hagen", name: "Hagen·统筹" },
+												{ id: "ruanqing", name: "阮青·画师" },
+											],
+											responder: { kind: "member", botId: "ruanqing" },
+											dm: true,
+											sessionId: null,
+											activity: null,
+										},
+									]
+								: null,
 				} as never
 			}
 		/>
@@ -102,11 +98,7 @@ const panel = (
 
 /** The lane on a fresh profile: no bots, so the intro is the whole panel. */
 const firstRun = (
-	<div
-		className="gui-side-keeper"
-		data-panel="bot"
-		style={{ "--gui-side-w": "280px", height: 420 } as CSSProperties}
-	>
+	<div className="gui-side-keeper" data-panel="bot" style={{ "--gui-side-w": "280px", height: 420 } as CSSProperties}>
 		<BotLanePanel
 			rpc={
 				{
@@ -158,8 +150,11 @@ const scenarios = {
 					second: readElement(rows[1] ?? null),
 					third: readElement(rows[2] ?? null),
 					mainTile: readElement(tiles[0] ?? null),
-				mainTileFace: readElement(tiles[0]?.querySelector("[data-bot-face]") ?? null),
-				rowFace: readElement(rows.find(row => (row as HTMLElement).dataset.botId === "fangxu")?.querySelector("[data-bot-face]") ?? null),
+					mainTileFace: readElement(tiles[0]?.querySelector("[data-bot-face]") ?? null),
+					rowFace: readElement(
+						rows.find(row => (row as HTMLElement).dataset.botId === "fangxu")?.querySelector("[data-bot-face]") ??
+							null,
+					),
 					dropSlot: readElement(slot),
 					groupRow: readElement(body.querySelector(".gui-bot-row[data-group-id]")),
 					groupFaces: readElement(body.querySelector(".gui-group-faces")),
@@ -229,8 +224,9 @@ const scenarios = {
 				].map(node => (node ? getComputedStyle(node).fontSize : "")),
 				nameLefts: [
 					Math.round(
-						body.querySelector<HTMLElement>(".gui-bot-row[data-group-id] .gui-bot-row-name")?.getBoundingClientRect()
-							.left ?? 0,
+						body
+							.querySelector<HTMLElement>(".gui-bot-row[data-group-id] .gui-bot-row-name")
+							?.getBoundingClientRect().left ?? 0,
 					),
 					...rows.map(row =>
 						Math.round(row.querySelector<HTMLElement>(".gui-bot-row-name")?.getBoundingClientRect().left ?? 0),
@@ -288,7 +284,9 @@ const scenarios = {
 				rowText: row?.querySelector(".gui-bot-row-name")?.textContent ?? "",
 				// The last 40px of the row: with one trigger, the name may use the
 				// space three buttons used to take.
-				nameWidth: Math.round(row?.querySelector<HTMLElement>(".gui-bot-row-name")?.getBoundingClientRect().width ?? 0),
+				nameWidth: Math.round(
+					row?.querySelector<HTMLElement>(".gui-bot-row-name")?.getBoundingClientRect().width ?? 0,
+				),
 			};
 		},
 		expect: {
@@ -349,7 +347,11 @@ const scenarios = {
 				{ id: "c", name: "Gamma", pinned: true, activity: null },
 			];
 			await mount(
-				<div className="gui-side-keeper" data-panel="bot" style={{ "--gui-side-w": "280px", height: 560 } as CSSProperties}>
+				<div
+					className="gui-side-keeper"
+					data-panel="bot"
+					style={{ "--gui-side-w": "280px", height: 560 } as CSSProperties}
+				>
 					<BotLanePanel
 						rpc={
 							{
@@ -417,7 +419,11 @@ const scenarios = {
 				},
 			];
 			await mount(
-				<div className="gui-side-keeper" data-panel="bot" style={{ "--gui-side-w": "280px", height: 520 } as CSSProperties}>
+				<div
+					className="gui-side-keeper"
+					data-panel="bot"
+					style={{ "--gui-side-w": "280px", height: 520 } as CSSProperties}
+				>
 					<BotLanePanel
 						rpc={
 							{
@@ -432,7 +438,9 @@ const scenarios = {
 		},
 		async measure(body: ParentNode) {
 			const listed = () => ({
-				bots: [...body.querySelectorAll<HTMLElement>(".gui-bot-row[data-bot-id]")].map(row => row.dataset.botId ?? ""),
+				bots: [...body.querySelectorAll<HTMLElement>(".gui-bot-row[data-bot-id]")].map(
+					row => row.dataset.botId ?? "",
+				),
 				rooms: [...body.querySelectorAll<HTMLElement>("[data-group-id]")].map(row => row.dataset.groupId ?? ""),
 			});
 			const resting = listed();
@@ -484,7 +492,12 @@ const scenarios = {
 				{ id: "quiet", name: "没说过话的", activity: null, purpose: "整理资料" },
 				// Pinned AND unread: the dot has to survive being lifted out of the
 				// list into a tile, which is where a row-only marker lost it.
-				{ id: "pinned-fresh", name: "置顶且有新消息", pinned: true, activity: { text: "刚回", working: false, updatedAt: 9_500 } },
+				{
+					id: "pinned-fresh",
+					name: "置顶且有新消息",
+					pinned: true,
+					activity: { text: "刚回", working: false, updatedAt: 9_500 },
+				},
 			];
 			const rooms = [
 				{
@@ -529,11 +542,18 @@ const scenarios = {
 			localStorage.setItem("musepi-bot-seen:read", "2000");
 			localStorage.setItem("musepi-room-seen:read-room", "9000");
 			await mount(
-				<div className="gui-side-keeper" data-panel="bot" style={{ "--gui-side-w": "280px", height: 480 } as CSSProperties}>
+				<div
+					className="gui-side-keeper"
+					data-panel="bot"
+					style={{ "--gui-side-w": "280px", height: 480 } as CSSProperties}
+				>
 					<BotLanePanel
-						rpc={{
-							request: async (method: string) => (method === "bot.list" ? rows : method === "group.list" ? rooms : null),
-						} as never}
+						rpc={
+							{
+								request: async (method: string) =>
+									method === "bot.list" ? rows : method === "group.list" ? rooms : null,
+							} as never
+						}
 					/>
 				</div>,
 				root,
@@ -617,7 +637,11 @@ const scenarios = {
 			// The pinned room is given the OLDER activity, so a list that merely
 			// sorted by recency would put it second.
 			await mount(
-				<div className="gui-side-keeper" data-panel="bot" style={{ "--gui-side-w": "280px", height: 520 } as CSSProperties}>
+				<div
+					className="gui-side-keeper"
+					data-panel="bot"
+					style={{ "--gui-side-w": "280px", height: 520 } as CSSProperties}
+				>
 					<BotLanePanel
 						rpc={
 							{

@@ -1,8 +1,8 @@
 /** Minimal one-turn Codex app-server JSON-RPC adapter. */
 
 import {
-	type ExternalProcessFactory,
 	externalDisposeGrace,
+	type ExternalProcessFactory,
 	spawnExternalProcess,
 } from "@musepi/pi-coding-agent/task/external-cli";
 import type { ExternalSubagentContext, ExternalSubagentResult } from "@musepi/pi-coding-agent/task/types";

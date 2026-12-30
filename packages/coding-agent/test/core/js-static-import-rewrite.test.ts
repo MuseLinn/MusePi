@@ -1,5 +1,4 @@
 import { describe, expect, it } from "bun:test";
-
 import { rewriteImports, wrapCode } from "@musepi/pi-coding-agent/eval/js/context-manager";
 import { indirectEval } from "@musepi/pi-coding-agent/eval/js/shared/indirect-eval";
 

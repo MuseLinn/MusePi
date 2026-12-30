@@ -92,7 +92,15 @@ function MultiPetPrismHarness() {
 							<div style={{ color: "var(--color-text)", fontSize: 14, minHeight: 28 }}>
 								还有什么遗漏的事项？多只像素伙伴叠在输入框上沿啦
 							</div>
-							<div style={{ display: "flex", justifyContent: "space-between", marginTop: 10, fontSize: 12, color: "var(--color-text-muted)" }}>
+							<div
+								style={{
+									display: "flex",
+									justifyContent: "space-between",
+									marginTop: 10,
+									fontSize: 12,
+									color: "var(--color-text-muted)",
+								}}
+							>
 								<span>+ · Gemini · 极速</span>
 								<span>多宠舞台 · 叠罗汉 · z Z 休眠 · 棱镜底边</span>
 							</div>
@@ -141,7 +149,9 @@ async function renderShowcase(root: HTMLElement): Promise<void> {
 	const menu = document.body.querySelector<HTMLElement>(".gui-menu-popup");
 	if (menu) {
 		const rect = menu.getBoundingClientRect();
-		window.dispatchEvent(new MouseEvent("contextmenu", { clientX: rect.left + 40, clientY: rect.top + 28, bubbles: true }));
+		window.dispatchEvent(
+			new MouseEvent("contextmenu", { clientX: rect.left + 40, clientY: rect.top + 28, bubbles: true }),
+		);
 		await sleep(160);
 	}
 }

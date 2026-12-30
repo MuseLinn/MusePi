@@ -20,13 +20,13 @@
 import { getAgentDir } from "@musepi/pi-utils";
 import { type BotIdentity, listBots, readBot } from "../../bots/store";
 import { type RoomTurnResult, runRoomTurn } from "../../groups/room-turn";
-import { type RouteMember, type RouteResult, resolveAutoChoice, routeMessage } from "../../groups/routing";
+import { resolveAutoChoice, type RouteMember, routeMessage, type RouteResult } from "../../groups/routing";
 import {
 	deleteGroup,
+	goalRunAfterWrite,
 	type GroupGoalStatus,
 	type GroupIdentity,
 	type GroupTodo,
-	goalRunAfterWrite,
 	invalidGroupIdMessage,
 	isValidGroupId,
 	listGroups,

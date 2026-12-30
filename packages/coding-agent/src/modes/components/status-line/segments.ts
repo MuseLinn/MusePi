@@ -18,7 +18,7 @@ import {
 	getContextUsageThemeColor,
 } from "../../../render/context-thresholds";
 import { shortenPath, TRUNCATE_LENGTHS, truncateToWidth } from "../../../render/render-utils";
-import { type ThemeColor, theme } from "../../../render/theme/theme";
+import { theme, type ThemeColor } from "../../../render/theme/theme";
 import { fileHyperlink } from "../../../tui/hyperlink";
 import { getSessionAccentAnsi, getSessionAccentHex } from "../../../utils/session-color";
 import { sanitizeStatusText } from "../../shared";

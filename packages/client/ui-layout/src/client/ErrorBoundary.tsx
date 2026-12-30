@@ -1,4 +1,4 @@
-import { type ErrorBoundaryProps, ErrorBoundary as GuiErrorBoundary } from "@musepi/client-core";
+import { ErrorBoundary as GuiErrorBoundary, type ErrorBoundaryProps } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { BootRecoveryActions } from "./StartupSplash";
 

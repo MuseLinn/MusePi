@@ -3,7 +3,6 @@
  */
 
 import { afterEach, describe, expect, it } from "bun:test";
-
 import { EnvBackend } from "@musepi/pi-coding-agent/plugin-credentials/backends/env-backend";
 
 const PREFIX = "MUSPI_PLUGIN_CRED_";

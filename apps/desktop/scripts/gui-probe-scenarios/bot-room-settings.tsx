@@ -6,9 +6,9 @@
  * four rules with the chosen one visibly selected.
  */
 import type { CSSProperties } from "react";
+import { RoomSettingsPane } from "../../src/plugins/bot-lane/room-settings";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
-import { RoomSettingsPane } from "../../src/plugins/bot-lane/room-settings";
 
 const room = {
 	id: "design",
@@ -47,14 +47,16 @@ const directRoom = {
 
 const directHost = (
 	<div
-		style={{
-			display: "flex",
-			justifyContent: "flex-end",
-			width: 760,
-			height: 720,
-			background: "var(--color-background)",
-			padding: 12,
-		} as CSSProperties}
+		style={
+			{
+				display: "flex",
+				justifyContent: "flex-end",
+				width: 760,
+				height: 720,
+				background: "var(--color-background)",
+				padding: 12,
+			} as CSSProperties
+		}
 	>
 		<RoomSettingsPane
 			rpc={{ request: async () => null } as never}
@@ -69,17 +71,18 @@ const directHost = (
 	</div>
 );
 
-
 const host = (
 	<div
-		style={{
-			display: "flex",
-			justifyContent: "flex-end",
-			width: 760,
-			height: 720,
-			background: "var(--color-background)",
-			padding: 12,
-		} as CSSProperties}
+		style={
+			{
+				display: "flex",
+				justifyContent: "flex-end",
+				width: 760,
+				height: 720,
+				background: "var(--color-background)",
+				padding: 12,
+			} as CSSProperties
+		}
 	>
 		<RoomSettingsPane
 			rpc={
@@ -91,9 +94,21 @@ const host = (
 										// Two of this room's bots, one routine each, plus one
 										// from a bot OUTSIDE the room: the filter is membership,
 										// not "any routine that exists".
-										{ id: "r1", name: "每日梳理配色", enabled: true, botId: "leo", state: { nextRunAt: Date.now() + 3_600_000 } },
+										{
+											id: "r1",
+											name: "每日梳理配色",
+											enabled: true,
+											botId: "leo",
+											state: { nextRunAt: Date.now() + 3_600_000 },
+										},
 										{ id: "r2", name: "周五出周报", enabled: false, botId: "hagen", state: {} },
-										{ id: "r3", name: "别人的任务", enabled: true, botId: "outsider", state: { nextRunAt: Date.now() } },
+										{
+											id: "r3",
+											name: "别人的任务",
+											enabled: true,
+											botId: "outsider",
+											state: { nextRunAt: Date.now() },
+										},
 									],
 									runs: [],
 								}
@@ -158,7 +173,10 @@ const scenarios = {
 				// room's own members as its options.
 				pickerOptions: picker ? [...picker.options].map(option => option.value) : [],
 				pickerHeight: picker ? Math.round(picker.getBoundingClientRect().height) : 0,
-				noticeText: (dialog?.querySelector<HTMLTextAreaElement>(".gui-room-settings-textarea")?.value ?? "").slice(0, 12),
+				noticeText: (dialog?.querySelector<HTMLTextAreaElement>(".gui-room-settings-textarea")?.value ?? "").slice(
+					0,
+					12,
+				),
 				// Members: the room's three plus the one bot that could join, each
 				// ticked state readable from `aria-checked`.
 				// Visibility: a switch, and the only row whose control is not a
@@ -229,7 +247,9 @@ const scenarios = {
 					done: node.classList.contains("gui-room-settings-todo--done"),
 				})),
 
-				memberIds: [...(dialog?.querySelectorAll<HTMLElement>("[data-member]") ?? [])].map(node => node.dataset.member ?? ""),
+				memberIds: [...(dialog?.querySelectorAll<HTMLElement>("[data-member]") ?? [])].map(
+					node => node.dataset.member ?? "",
+				),
 				tickedMembers: [...(dialog?.querySelectorAll<HTMLElement>("[aria-checked='true'][data-member]") ?? [])].map(
 					node => node.dataset.member ?? "",
 				),
@@ -325,11 +345,19 @@ const scenarios = {
 			// time made a second click undo the first one's effect — a defect in the
 			// test double, not in the pane.
 			let tasks = [
-				{ id: "r1", name: "每日梳理配色", enabled: true, botId: "leo", state: { nextRunAt: Date.now() + 3_600_000 } },
+				{
+					id: "r1",
+					name: "每日梳理配色",
+					enabled: true,
+					botId: "leo",
+					state: { nextRunAt: Date.now() + 3_600_000 },
+				},
 				{ id: "r2", name: "周五出周报", enabled: false, botId: "hagen", state: {} },
 			];
 			const monitor = (
-				<div style={{ width: 760, height: 720, background: "var(--color-background)", padding: 12 } as CSSProperties}>
+				<div
+					style={{ width: 760, height: 720, background: "var(--color-background)", padding: 12 } as CSSProperties}
+				>
 					<RoomSettingsPane
 						rpc={
 							{
@@ -385,7 +413,9 @@ const scenarios = {
 			const calls = JSON.parse(raw || "[]") as Array<{ method: string; params: unknown }>;
 			const writes = calls.filter(call => call.method !== "cron.list");
 			// The states the reply re-derived into: r1 was on, r2 was paused.
-			const toggles = [...(body.querySelectorAll<HTMLElement>("[data-routine-id] [data-routine-action='toggle']") ?? [])];
+			const toggles = [
+				...(body.querySelectorAll<HTMLElement>("[data-routine-id] [data-routine-action='toggle']") ?? []),
+			];
 			return {
 				elements: {
 					hint: readElement(body.querySelector<HTMLElement>("[data-rule-hint='dm']") ?? null),
@@ -428,10 +458,18 @@ const scenarios = {
 	"bot-room-settings-toggle-isolation": {
 		async render(root: HTMLElement) {
 			const tasks = [
-				{ id: "r1", name: "每日梳理配色", enabled: true, botId: "leo", state: { nextRunAt: Date.now() + 3_600_000 } },
+				{
+					id: "r1",
+					name: "每日梳理配色",
+					enabled: true,
+					botId: "leo",
+					state: { nextRunAt: Date.now() + 3_600_000 },
+				},
 			];
 			const hanging = (
-				<div style={{ width: 760, height: 720, background: "var(--color-background)", padding: 12 } as CSSProperties}>
+				<div
+					style={{ width: 760, height: 720, background: "var(--color-background)", padding: 12 } as CSSProperties}
+				>
 					<RoomSettingsPane
 						rpc={
 							{
@@ -444,7 +482,10 @@ const scenarios = {
 							} as never
 						}
 						room={room}
-						bots={[{ id: "hagen", name: "Hagen·统筹" }, { id: "leo", name: "Leo·研发" }]}
+						bots={[
+							{ id: "hagen", name: "Hagen·统筹" },
+							{ id: "leo", name: "Leo·研发" },
+						]}
 						onClose={() => {}}
 						onOpenBot={() => {}}
 					/>
@@ -467,8 +508,8 @@ const scenarios = {
 		},
 		async measure(body: ParentNode) {
 			// The Save button is the pane's own commit; `busy` is what disables it.
-			const save = [...body.querySelectorAll<HTMLButtonElement>(".gui-btn")].find(button =>
-				(button.textContent ?? "").trim().length > 0 && button.hasAttribute("disabled"),
+			const save = [...body.querySelectorAll<HTMLButtonElement>(".gui-btn")].find(
+				button => (button.textContent ?? "").trim().length > 0 && button.hasAttribute("disabled"),
 			);
 			const saveButtons = [...body.querySelectorAll<HTMLButtonElement>(".gui-btn")].map(button => ({
 				text: (button.textContent ?? "").trim(),
@@ -502,7 +543,9 @@ const scenarios = {
 			const calls: Array<{ method: string; params: unknown }> = [];
 			const roomWithAdmins = { ...room, adminIds: ["leo"] };
 			const monitor = (
-				<div style={{ width: 760, height: 720, background: "var(--color-background)", padding: 12 } as CSSProperties}>
+				<div
+					style={{ width: 760, height: 720, background: "var(--color-background)", padding: 12 } as CSSProperties}
+				>
 					<RoomSettingsPane
 						rpc={
 							{

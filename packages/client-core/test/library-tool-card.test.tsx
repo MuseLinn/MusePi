@@ -9,13 +9,13 @@ import { join } from "node:path";
 import { act, type ComponentType, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { openLibraryFromChat } from "../src/components/transcript/canvas-jump";
-import { ToolCard } from "../src/components/transcript/ToolCard";
 import { isArtifactTool } from "../src/components/transcript/tool-media";
+import { ToolCard } from "../src/components/transcript/ToolCard";
 import { getLocaleSnapshot, setLocale, t } from "../src/i18n/index.js";
 import { TOOL_RENDER_CARD_LABELS, TOOL_RENDER_CARD_TOOLS } from "../src/tool-render/card-tools";
 import { resolveToolRenderer, toolCallTitle } from "../src/tool-render/registry";
-import { ToolView } from "../src/tool-render/ToolView";
 import { libraryRenderer } from "../src/tool-render/tools/library";
+import { ToolView } from "../src/tool-render/ToolView";
 import type { ToolRenderProps, ToolResultLike } from "../src/tool-render/types";
 
 const INITIAL_LOCALE = getLocaleSnapshot();

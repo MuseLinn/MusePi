@@ -6,10 +6,10 @@ import {
 	type Clipboard,
 	InMemoryFilesystem,
 	InMemorySnapshotStore,
-	Patch,
-	Patcher,
 	parsePatch,
 	parsePatchStreaming,
+	Patch,
+	Patcher,
 	resolveBlockEdits,
 } from "@musepi/hashline";
 

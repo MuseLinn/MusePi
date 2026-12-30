@@ -20,17 +20,7 @@ export function formatModelRoleAlias(role: string): string {
 }
 
 export type ModelRole =
-	| "default"
-	| "smol"
-	| "executor"
-	| "slow"
-	| "vision"
-	| "plan"
-	| "designer"
-	| "commit"
-	| "tiny"
-	| "task"
-	| "advisor";
+	"default" | "smol" | "executor" | "slow" | "vision" | "plan" | "designer" | "commit" | "tiny" | "task" | "advisor";
 
 export interface ModelRoleInfo {
 	tag?: string;

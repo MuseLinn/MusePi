@@ -15,7 +15,7 @@
  * returns the original JSON.
  */
 
-import { formatPct, mergeInto, type ProfileNode, type RenderTreeContext, renderProfileNode } from "./profile-tree";
+import { formatPct, mergeInto, type ProfileNode, renderProfileNode, type RenderTreeContext } from "./profile-tree";
 
 /** Matches paths the read tool should treat as V8 CPU profiles. */
 export function isCpuProfilePath(filePath: string): boolean {

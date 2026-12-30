@@ -1,7 +1,6 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-
 import { postmortem, Snowflake, untilAborted, withTimeout } from "@musepi/pi-utils";
 import type { HTMLElement } from "@musepi/pi-utils/dom";
 import type {
@@ -29,11 +28,11 @@ import {
 	markHandled,
 	observeBrowserRunPromise,
 	resolvePredicateTimeout,
-	type WaitPredicateOptions,
 	waitForRun,
+	type WaitPredicateOptions,
 	withBrowserPromiseCombinatorTracking,
 } from "../run-scope";
-import { ToolAbortError, ToolError, throwIfAborted } from "../tool-errors";
+import { throwIfAborted, ToolAbortError, ToolError } from "../tool-errors";
 import {
 	type AriaSnapshotOptions,
 	assertSelectorString,

@@ -4,7 +4,6 @@
 import { scheduler } from "node:timers/promises";
 import { ptree } from "@musepi/pi-utils";
 import type TurndownService from "@musepi/pi-utils/turndown";
-
 import type { AgentStorage } from "../../session/agent-storage";
 import { ToolAbortError } from "../../tools/tool-errors";
 

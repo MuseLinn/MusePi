@@ -7,7 +7,7 @@
  * surfaced like normal skills, but every write here is confined to
  * `getManagedSkillsDir()` — auto-management can never touch authored skills.
  */
-import { existsSync, constants as fsConstants, readdirSync, type Stats } from "node:fs";
+import { constants as fsConstants, existsSync, readdirSync, type Stats } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { getAgentDir, isEnoent } from "@musepi/pi-utils";

@@ -1,3 +1,6 @@
+import { t } from "@musepi/client-core";
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
+import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
 /**
  * W549: Bot runtime/model picker as a left agent rail + right model list,
  * aligned with the workbench ModelSelector rail.
@@ -9,9 +12,6 @@
  * captured at wide + narrow widths in dark + light themes.
  */
 import type { CSSProperties, ReactNode } from "react";
-import { t } from "@musepi/client-core";
-import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
-import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
 
@@ -30,7 +30,12 @@ type ProbeBot = Omit<typeof baseBot, "model"> & { model?: string; engine?: strin
 
 const BUILTIN_MODELS = [
 	{ id: "alpha", name: "Alpha", provider: "mock", providerLabel: "Mock" },
-	{ id: "magpie/deepseek-v4.1-flash-1214", name: "magpie / DeepSeek V4.1 Flash", provider: "magpie", providerLabel: "Magpie" },
+	{
+		id: "magpie/deepseek-v4.1-flash-1214",
+		name: "magpie / DeepSeek V4.1 Flash",
+		provider: "magpie",
+		providerLabel: "Magpie",
+	},
 ];
 
 const LOCAL_ROWS = [
@@ -58,7 +63,15 @@ const LOCAL_ROWS = [
 		models: ["gpt-5-codex", "gpt-4.1"],
 	},
 	{ id: "kimi", name: "Kimi Code", kind: "acp", detected: false, loginState: null, drivable: true },
-	{ id: "qwen", name: "Qwen Code", kind: "acp", command: "/usr/bin/qwen", detected: true, loginState: true, drivable: true },
+	{
+		id: "qwen",
+		name: "Qwen Code",
+		kind: "acp",
+		command: "/usr/bin/qwen",
+		detected: true,
+		loginState: true,
+		drivable: true,
+	},
 	{
 		id: "long-agent",
 		name: "Super Long Local Agent Engine Name With Extra Words",
@@ -110,7 +123,8 @@ function frame(child: ReactNode): ReactNode {
 }
 
 async function clickCategory(id: string): Promise<void> {
-	for (let i = 0; i < 40 && document.querySelector(`[data-bot-picker-category="${id}"]`) === null; i++) await sleep(50);
+	for (let i = 0; i < 40 && document.querySelector(`[data-bot-picker-category="${id}"]`) === null; i++)
+		await sleep(50);
 	document.querySelector<HTMLElement>(`[data-bot-picker-category="${id}"]`)?.click();
 	await sleep(250);
 }
@@ -197,8 +211,9 @@ function pickerMetrics(): Record<string, unknown> {
 		footerCount: footer ? footer.querySelectorAll("button").length : 0,
 		triggerText: trigger?.textContent ?? "",
 		emptyText: document.querySelector(".gui-bot-picker-empty")?.textContent ?? "",
-		currentCategory: document.querySelector<HTMLElement>('[data-bot-picker-category][aria-selected="true"]')
-			?.dataset.botPickerCategory ?? "",
+		currentCategory:
+			document.querySelector<HTMLElement>('[data-bot-picker-category][aria-selected="true"]')?.dataset
+				.botPickerCategory ?? "",
 		statusDots: [...document.querySelectorAll<HTMLElement>("[data-bot-picker-category]")].map(
 			el => `${el.dataset.botPickerCategory}:${el.dataset.botPickerCategoryDot ?? "none"}`,
 		),
@@ -355,10 +370,7 @@ export default {
 			...fit,
 			activeCategory: "local:long-agent",
 			headText: "Super Long Local Agent Engine Name With Extra Words",
-			optionValues: [
-				"local:long-agent",
-				"local:long-agent/very/long/model/id-with-many-segments-and-a-long-name",
-			],
+			optionValues: ["local:long-agent", "local:long-agent/very/long/model/id-with-many-segments-and-a-long-name"],
 			headingOverflowX: 0,
 			headingHeight: { min: 16 },
 			footerCount: 1,

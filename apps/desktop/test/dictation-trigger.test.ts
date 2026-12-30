@@ -7,9 +7,7 @@ import { createRequire } from "node:module";
 
 const requireCjs = createRequire(import.meta.url);
 const { DictationTriggerMachine } = requireCjs("../electron/dictation-trigger.cjs") as {
-	DictationTriggerMachine: new (
-		mode: string,
-	) => {
+	DictationTriggerMachine: new (mode: string) => {
 		handle(event: "press" | "release" | "cancel", now: number): string | null;
 		handleTimeout(now: number): string | null;
 		reset(): void;

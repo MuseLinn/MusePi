@@ -1,5 +1,4 @@
 import { describe, expect, it } from "bun:test";
-
 import { RequestIdAllocator } from "../../src/mcp/request-id";
 
 describe("RequestIdAllocator", () => {

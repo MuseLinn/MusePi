@@ -14,7 +14,8 @@ import { mount, sleep } from "../gui-probe-helpers";
 // scenario is self-contained).
 import greetingHtml from "./widget-fullscreen-greeting.txt" with { type: "text" };
 
-const TALL_HTML = "<!doctype html><html><head><meta charset='utf-8'><style>body{margin:0;font-family:sans-serif}</style></head><body><div style='height:2000px;background:linear-gradient(#234,#456)'>tall</div></body></html>";
+const TALL_HTML =
+	"<!doctype html><html><head><meta charset='utf-8'><style>body{margin:0;font-family:sans-serif}</style></head><body><div style='height:2000px;background:linear-gradient(#234,#456)'>tall</div></body></html>";
 
 function TickingCard({ html }: { html: string }) {
 	const [, setTick] = useState(0);

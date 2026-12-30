@@ -9,8 +9,8 @@ import {
 	fitProjectCard,
 	LIST_MAX_HEIGHT,
 	measureCard,
-	ProjectHoverCard,
 	placeProjectCard,
+	ProjectHoverCard,
 	ROW_HEIGHT,
 } from "@musepi/client-ui-sidebar/src/client/ProjectHoverCard";
 import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";

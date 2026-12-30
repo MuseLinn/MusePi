@@ -13,9 +13,7 @@
 import * as nodeFs from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-
 import { isEnoent } from "@musepi/pi-utils";
-
 import { isValidNameSegment } from "./types";
 
 // Reject anything that could be used for path traversal or shell injection in

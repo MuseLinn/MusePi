@@ -31,8 +31,8 @@ import {
 	familyVersion,
 	findVersionViolations,
 	HARMONY_APP_CONFIG_PATH,
-	RELEASED_FAMILY,
 	readHarmonyAppVersion,
+	RELEASED_FAMILY,
 	VERSION_FAMILIES,
 } from "./version-families.ts";
 

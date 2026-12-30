@@ -1,6 +1,5 @@
 import { type ApiKey, type FetchImpl, withAuth } from "@musepi/pi-ai";
 import * as AIError from "@musepi/pi-ai/error";
-
 import { getDiagnostics } from "./diagnostics";
 import { EXTRACTION_SYSTEM_PROMPT, EXTRACTION_USER_TEMPLATE } from "./prompts";
 

@@ -1,3 +1,4 @@
+import { type SessionTabRow, SessionTabsStrip } from "@musepi/client-ui-sidebar/src/client/SessionTabsStrip";
 /**
  * Session tab strip settle (FLIP): when the tab order changes by state
  * (reorder drop, neighbour shifts on close), tabs slide from their previous
@@ -5,7 +6,6 @@
  * itself; this pins the post-change snap.
  */
 import { useState } from "react";
-import { SessionTabsStrip, type SessionTabRow } from "@musepi/client-ui-sidebar/src/client/SessionTabsStrip";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { clickText, mount, sleep } from "../gui-probe-helpers";
 

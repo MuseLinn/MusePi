@@ -17,8 +17,8 @@ import {
 import {
 	clearStreamingPartialJson,
 	kStreamingPartialJson,
-	type StreamingPartialJsonCarrier,
 	setStreamingPartialJson,
+	type StreamingPartialJsonCarrier,
 } from "@musepi/pi-ai/utils/block-symbols";
 import { calculateCost } from "@musepi/pi-catalog/models";
 import { parseStreamingJson, readSseJson } from "@musepi/pi-utils";

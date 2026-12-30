@@ -1,6 +1,6 @@
 import type { ImageContent } from "@musepi/pi-ai";
 import { logger } from "@musepi/pi-utils";
-import { type BlobPutResult, blobExtensionForImageMimeType } from "../session/blob-store";
+import { blobExtensionForImageMimeType, type BlobPutResult } from "../session/blob-store";
 import { fileHyperlink } from "../tui/hyperlink";
 
 const kImageDims = Symbol("omp.imageDimensions");

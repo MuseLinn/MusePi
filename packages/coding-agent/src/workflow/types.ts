@@ -270,8 +270,9 @@ export interface WorkflowContext<TState extends Record<string, unknown> = Record
 }
 
 /** Internal context handle returned by `createWorkflowContext` with lifecycle cleanup and event hook. */
-export interface WorkflowContextHandle<TState extends Record<string, unknown> = Record<string, unknown>>
-	extends WorkflowContext<TState> {
+export interface WorkflowContextHandle<
+	TState extends Record<string, unknown> = Record<string, unknown>,
+> extends WorkflowContext<TState> {
 	/** Emit a low-level workflow lifecycle event (used by the runner). */
 	emitEvent(event: WorkflowEvent): void;
 	/** Release any internal timeout timer associated with this context. */

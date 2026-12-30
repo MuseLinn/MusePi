@@ -227,8 +227,7 @@ describe("selector setting side effects", () => {
 
 		controller.showModelSelector();
 		const hub = captured as
-			| { handleInput(data: string): void; render(width: number): string[]; dispose(): void }
-			| undefined;
+			{ handleInput(data: string): void; render(width: number): string[]; dispose(): void } | undefined;
 		if (!hub) throw new Error("Expected model hub overlay to be shown");
 		try {
 			hub.handleInput("\x1b[A"); // All models → Roles.
@@ -892,8 +891,7 @@ describe("selector setting side effects", () => {
 
 		controller.showModelSelector();
 		const hub = captured as
-			| { handleInput(data: string): void; render(width: number): string[]; dispose(): void }
-			| undefined;
+			{ handleInput(data: string): void; render(width: number): string[]; dispose(): void } | undefined;
 		if (!hub) throw new Error("Expected model hub overlay to be shown");
 		try {
 			hub.handleInput("\n");

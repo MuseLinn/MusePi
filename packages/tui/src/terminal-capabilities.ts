@@ -27,15 +27,7 @@ export enum NotifyProtocol {
 }
 
 export type TerminalId =
-	| "kitty"
-	| "ghostty"
-	| "wezterm"
-	| "iterm2"
-	| "vscode"
-	| "alacritty"
-	| "warp"
-	| "base"
-	| "trueColor";
+	"kitty" | "ghostty" | "wezterm" | "iterm2" | "vscode" | "alacritty" | "warp" | "base" | "trueColor";
 
 const CMUX_NOTIFICATION_TITLE = "MusePi";
 const CMUX_SURFACE_ID_PATTERN = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu;

@@ -54,10 +54,12 @@ export function logCost(
 	const conn = getConn(dbPath);
 	try {
 		conn
-			.query(`
+			.query(
+				`
 				INSERT INTO cost_entries (session_id, memory_count, token_count, estimated_cost_usd, model, timestamp)
 				VALUES (?, ?, ?, ?, ?, ?)
-			`)
+			`,
+			)
 			.run(sessionId, memoryCount, tokenCount, estimatedCostUsd, model, localIsoTimestamp(new Date()));
 	} finally {
 		conn.close();
@@ -70,18 +72,22 @@ export function getCostStats(sessionId?: string, dbPath?: string): CostStats {
 		const row = (
 			sessionId
 				? conn
-						.query(`
+						.query(
+							`
 						SELECT COUNT(*) as calls, SUM(memory_count) as total_memories,
 							SUM(token_count) as total_tokens, SUM(estimated_cost_usd) as total_cost
 						FROM cost_entries WHERE session_id = ?
-					`)
+					`,
+						)
 						.get(sessionId)
 				: conn
-						.query(`
+						.query(
+							`
 						SELECT COUNT(*) as calls, SUM(memory_count) as total_memories,
 							SUM(token_count) as total_tokens, SUM(estimated_cost_usd) as total_cost
 						FROM cost_entries
-					`)
+					`,
+						)
 						.get()
 		) as AggregateRow | null;
 

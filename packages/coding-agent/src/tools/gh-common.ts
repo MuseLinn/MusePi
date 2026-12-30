@@ -1,8 +1,8 @@
 import * as path from "node:path";
 import type { AgentToolResult } from "@musepi/pi-agent-core";
 import { untilAborted } from "@musepi/pi-utils";
-import * as git from "../utils/git";
 import type { ToolSession } from ".";
+import * as git from "../utils/git";
 import type { GhToolDetails } from "./gh";
 import type { GhLabel, GhUser } from "./gh-types";
 import { ToolError } from "./tool-errors";

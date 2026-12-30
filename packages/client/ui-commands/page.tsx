@@ -1,7 +1,7 @@
 import { t } from "@musepi/client-core";
+import type { RpcClient } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
-import type { RpcClient } from "@musepi/client-core";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */

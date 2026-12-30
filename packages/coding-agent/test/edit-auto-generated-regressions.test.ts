@@ -339,8 +339,7 @@ it("agent-loop propagates explicit isError from a tool result to the wire", asyn
 		await session.prompt("trigger self-error");
 
 		const toolResult = session.state.messages.find(m => m.role === "toolResult") as
-			| { isError?: boolean; content: Array<{ type: string; text?: string }> }
-			| undefined;
+			{ isError?: boolean; content: Array<{ type: string; text?: string }> } | undefined;
 		expect(toolResult).toBeDefined();
 		expect(toolResult?.isError).toBe(true);
 		const text = toolResult?.content?.find(c => c.type === "text")?.text ?? "";

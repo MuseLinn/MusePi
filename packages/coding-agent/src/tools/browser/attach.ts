@@ -1,7 +1,7 @@
 import * as net from "node:net";
 import { Process, ProcessStatus } from "@musepi/pi-natives";
 import type { Browser, Page } from "puppeteer-core";
-import { ToolError, throwIfAborted } from "../tool-errors";
+import { throwIfAborted, ToolError } from "../tool-errors";
 
 const ATTACH_TARGET_SKIP_PATTERN =
 	/request[\s_-]?handler|devtools|background[\s_-]?(?:page|host)|service[\s_-]?worker/i;

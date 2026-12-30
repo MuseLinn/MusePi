@@ -5,8 +5,8 @@ import {
 	composerPlaceholder,
 	motionDisabled,
 	springEasing,
-	ThemeWallpaperLayer,
 	t,
+	ThemeWallpaperLayer,
 	useLocale,
 } from "@musepi/client-core";
 import { ANNOTATION_ATTACH_EVENT, type AnnotationAttachDetail } from "@musepi/client-core/src/annotation/index";
@@ -56,17 +56,11 @@ import {
 } from "@musepi/client-core/src/messages/display-context";
 import { WelcomeBackdrop } from "@musepi/client-ui-brand/welcome-backdrop";
 import { COMPOSER_INPUT_DOCK_SLOT } from "@musepi/client-ui-composer/client";
-import { AttachMenu } from "@musepi/client-ui-composer/src/composer/AttachMenu";
 import { FocusButton, VoiceButton } from "@musepi/client-ui-composer/src/composer/action-buttons";
 import { ApprovalModeButton } from "@musepi/client-ui-composer/src/composer/approval-mode-button";
-import { CompanionArt, useCompanionArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
-import {
-	type CreationMessage,
-	CreationModeRow,
-	type CreationRailHandle,
-	type CreationRailState,
-} from "@musepi/client-ui-composer/src/composer/CreationModeRow";
+import { AttachMenu } from "@musepi/client-ui-composer/src/composer/AttachMenu";
 import { attachmentChipActions } from "@musepi/client-ui-composer/src/composer/chip-actions";
+import { CompanionArt, useCompanionArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import { CompletionMenus } from "@musepi/client-ui-composer/src/composer/completion-menus";
 import { autosize } from "@musepi/client-ui-composer/src/composer/composer-autosize";
 import {
@@ -75,6 +69,12 @@ import {
 	nextSelection,
 	useConnectors,
 } from "@musepi/client-ui-composer/src/composer/connector-panel";
+import {
+	type CreationMessage,
+	CreationModeRow,
+	type CreationRailHandle,
+	type CreationRailState,
+} from "@musepi/client-ui-composer/src/composer/CreationModeRow";
 import { DesignStyleSelect } from "@musepi/client-ui-composer/src/composer/design-styles";
 import { DesignSystemRail } from "@musepi/client-ui-composer/src/composer/design-system-rail";
 import {
@@ -84,19 +84,20 @@ import {
 import { insertComposerToken } from "@musepi/client-ui-composer/src/composer/insert-token";
 import { LongPasteDialog } from "@musepi/client-ui-composer/src/composer/long-paste-dialog";
 import { MemoryModeChip, type SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
-import { isDefaultAgentPreset, useAgentPresets } from "@musepi/client-ui-composer/src/composer/ModelSelector";
-import { AgentPresetChip, ModelThinkingCapsule } from "@musepi/client-ui-composer/src/composer/ModelThinkingCapsule";
-import { MultiPetStage, usePetStageConfig } from "@musepi/client-ui-composer/src/composer/MultiPetStage";
 import {
 	deleteMentionTokenAfter,
 	deleteMentionTokenBefore,
 	expandMentionTokens,
 	resolveMentionChip,
 } from "@musepi/client-ui-composer/src/composer/mention-token";
+import { isDefaultAgentPreset, useAgentPresets } from "@musepi/client-ui-composer/src/composer/ModelSelector";
+import { AgentPresetChip, ModelThinkingCapsule } from "@musepi/client-ui-composer/src/composer/ModelThinkingCapsule";
+import { MultiPetStage, usePetStageConfig } from "@musepi/client-ui-composer/src/composer/MultiPetStage";
 import { QuotaPillButton } from "@musepi/client-ui-composer/src/composer/QuotaDisplay";
 import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards";
 import { type ReminderRow, RemindersPanel } from "@musepi/client-ui-composer/src/composer/RemindersPanel";
 import { ScreenshotEditorDialog } from "@musepi/client-ui-composer/src/composer/ScreenshotEditorDialog";
+import { withSessionReferences } from "@musepi/client-ui-composer/src/composer/session-references";
 import {
 	fmtQuotaDuration,
 	type SlotHostProps,
@@ -109,13 +110,12 @@ import {
 	type UsageReportView,
 	type UsageUnreportedAccountView,
 } from "@musepi/client-ui-composer/src/composer/SessionComposer";
-import { SketchPad } from "@musepi/client-ui-composer/src/composer/SketchPad";
-import { withSessionReferences } from "@musepi/client-ui-composer/src/composer/session-references";
 import { SharedComposerEditorSlot } from "@musepi/client-ui-composer/src/composer/shared-editor-host";
+import { SketchPad } from "@musepi/client-ui-composer/src/composer/SketchPad";
 import { StartFromPicker } from "@musepi/client-ui-composer/src/composer/start-from-picker";
 import { type ComposerSendPayload, useComposerSurface } from "@musepi/client-ui-composer/src/composer/surface";
-import type { ThinkingLevel } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import { TemplateRail } from "@musepi/client-ui-composer/src/composer/template-rail";
+import type { ThinkingLevel } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import {
 	attachmentFiles,
 	attachmentImageParts,
@@ -140,13 +140,13 @@ import {
 import { resolveOrchestratorRoleDisplay } from "@musepi/client-ui-composer/src/composer/use-mode-toggles";
 import { VoiceOverlays } from "@musepi/client-ui-composer/src/composer/voice-overlays";
 import { useVoiceSetupGate } from "@musepi/client-ui-composer/src/composer/voice-setup";
-import { WelcomeStatsCard } from "@musepi/client-ui-composer/src/composer/WelcomeStatsCard";
 import {
 	readWelcomeDraft,
 	stageWelcomeLaunch,
 	subscribeWelcomeDraftRestore,
 	writeWelcomeMeta,
 } from "@musepi/client-ui-composer/src/composer/welcome-draft-store";
+import { WelcomeStatsCard } from "@musepi/client-ui-composer/src/composer/WelcomeStatsCard";
 import {
 	HERO_AGENT_PRESET_SLOT,
 	HERO_BRAND_MARK_SLOT,
@@ -1119,8 +1119,7 @@ export function HeroComposer({
 			setSwitchingBranch(true);
 			try {
 				const res = (await rpc.request("git.checkout", { cwd: project, branch })) as
-					| { ok: boolean; error?: string }
-					| undefined;
+					{ ok: boolean; error?: string } | undefined;
 				if (res && "error" in res && res.error) {
 					window.dispatchEvent(new CustomEvent("musepi-gui-toast", { detail: res.error }));
 				} else if (res?.ok) {
@@ -2942,7 +2941,7 @@ export function HeroComposer({
 							<div className="gui-quota-note">…</div>
 						</>
 					) : usagePanel.data &&
-						(usagePanel.data.reports.length > 0 ||
+					  (usagePanel.data.reports.length > 0 ||
 							usagePanel.data.unreportedAccounts.length > 0 ||
 							usagePanel.data.disabledCredentials.length > 0 ||
 							usagePanel.data.reloginDeadlines.length > 0) ? (

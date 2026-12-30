@@ -12,7 +12,7 @@ import "./happy-dom-shim"; // MUST be first: Office modules define HTMLElement s
  * should be.
  */
 import { afterEach, describe, expect, it } from "bun:test";
-import { type BuiltinViewerDeps, builtinFileViewers, looksLikeText } from "../src/lib/builtin-file-viewers";
+import { builtinFileViewers, type BuiltinViewerDeps, looksLikeText } from "../src/lib/builtin-file-viewers";
 import {
 	registerFileViewer,
 	renderWithViewers,

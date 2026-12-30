@@ -1,3 +1,4 @@
+import { type ReactionEntryView, Transcript } from "@musepi/client-core/src/components/transcript/Transcript";
 /**
  * W479 bot-chat clock & unread contract.
  *
@@ -11,10 +12,6 @@
  * checks geometry against each row's bubble instead of a fixed pixel.
  */
 import { setLocale } from "@musepi/client-locale";
-import {
-	type ReactionEntryView,
-	Transcript,
-} from "@musepi/client-core/src/components/transcript/Transcript";
 import type { SessionEntry } from "@musepi/pi-wire";
 import type { CSSProperties, ReactNode } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
@@ -170,7 +167,9 @@ function metrics(body: ParentNode) {
 		const unread = row.querySelector<HTMLElement>(".tr-bot-unread");
 		const clock = text ?? unread;
 		const bodyEl = row.querySelector<HTMLElement>(":scope > .tr-body");
-		const bubble = bodyEl?.querySelector<HTMLElement>(":scope > .tr-md, :scope > .tr-room-line .tr-room-main > .tr-md");
+		const bubble = bodyEl?.querySelector<HTMLElement>(
+			":scope > .tr-md, :scope > .tr-room-line .tr-room-main > .tr-md",
+		);
 		const dock = row.querySelector<HTMLElement>("[data-bot-reaction-dock]");
 		const clockBox = clock?.getBoundingClientRect();
 		const bubbleBox = bubble?.getBoundingClientRect();
@@ -187,8 +186,7 @@ function metrics(body: ParentNode) {
 			timeTag: text?.tagName.toLowerCase() ?? null,
 			clockDisplay: clock ? getComputedStyle(clock).display : null,
 			insideBody: Boolean(clock && bodyEl && clock.parentElement === bodyEl),
-			clockTopMinusBubbleBottom:
-				clockBox && bubbleBox ? round1(clockBox.top - bubbleBox.bottom) : null,
+			clockTopMinusBubbleBottom: clockBox && bubbleBox ? round1(clockBox.top - bubbleBox.bottom) : null,
 			clockTopMinusDockBottom: clockBox && dockBox ? round1(clockBox.top - dockBox.bottom) : null,
 			userRightDeltaToBubbleRight:
 				kind === "user" && clockBox && bubbleBox ? round1(clockBox.right - bubbleBox.right) : null,
@@ -212,17 +210,15 @@ function metrics(body: ParentNode) {
 		times: readRows.map(row => row.time).filter((time): time is string => time !== null),
 		unreadTexts: readRows.map(row => row.unread).filter((text): text is string => text !== null),
 		timeTexts: readRows.filter(row => row.time !== null).map(row => row.time),
-		allTimes24Hour: readRows
-			.filter(row => row.time !== null)
-			.every(row => /^\d{2}:\d{2}$/.test(row.time ?? "")),
-		allClocksInsideBody: clocks.length > 0 && clocks.every(clock => clock.parentElement?.classList.contains("tr-body")),
+		allTimes24Hour: readRows.filter(row => row.time !== null).every(row => /^\d{2}:\d{2}$/.test(row.time ?? "")),
+		allClocksInsideBody:
+			clocks.length > 0 && clocks.every(clock => clock.parentElement?.classList.contains("tr-body")),
 		allClocksBelowBubble: timedRows.every(
 			row => row.clockTopMinusBubbleBottom !== null && row.clockTopMinusBubbleBottom >= -0.5,
 		),
-		allClocksBelowDock:
-			rows.some(row => row.querySelector("[data-bot-reaction-dock]") !== null)
-				? timedRows.every(row => row.clockTopMinusDockBottom === null || row.clockTopMinusDockBottom >= -0.5)
-				: true,
+		allClocksBelowDock: rows.some(row => row.querySelector("[data-bot-reaction-dock]") !== null)
+			? timedRows.every(row => row.clockTopMinusDockBottom === null || row.clockTopMinusDockBottom >= -0.5)
+			: true,
 		allUserClocksRightAligned: timedRows
 			.filter(row => row.kind === "user")
 			.every(row => row.userRightDeltaToBubbleRight !== null && Math.abs(row.userRightDeltaToBubbleRight) <= 1.2),
@@ -232,9 +228,9 @@ function metrics(body: ParentNode) {
 		dockCount: body.querySelectorAll("[data-bot-reaction-dock]").length,
 		noHorizontalOverflow: Boolean(
 			trRoot &&
-				transcript &&
-				trRoot.scrollWidth <= trRoot.clientWidth + 1 &&
-				transcript.getBoundingClientRect().right <= window.innerWidth + 1,
+			transcript &&
+			trRoot.scrollWidth <= trRoot.clientWidth + 1 &&
+			transcript.getBoundingClientRect().right <= window.innerWidth + 1,
 		),
 		rows: readRows,
 	};

@@ -5,7 +5,7 @@ import { resetSettingsForTest } from "@musepi/pi-coding-agent/config/settings";
 import { AgentStorage } from "@musepi/pi-coding-agent/session/agent-storage";
 import { getConfigRootDir, setAgentDir, TempDir } from "@musepi/pi-utils";
 import { settingsRegistry } from "../src/config/settings-registry";
-import { isCredential, SETTINGS_SCHEMA, type SettingPath } from "../src/config/settings-schema";
+import { isCredential, type SettingPath, SETTINGS_SCHEMA } from "../src/config/settings-schema";
 import { HINDSIGHT_SETTING_CREDENTIALS, HINDSIGHT_SETTING_ROWS } from "../src/hindsight/settings";
 import { MNEMOPI_SETTING_CREDENTIALS, MNEMOPI_SETTING_ROWS } from "../src/mnemopi/settings";
 import { getSettingDef } from "../src/modes/components/settings-defs";

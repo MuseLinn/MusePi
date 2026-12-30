@@ -34,10 +34,4 @@ export {
 	type TableRegionEvent,
 	type TableRegionQuote,
 } from "./table-region";
-export {
-	advanceTail,
-	EMPTY_TAIL,
-	graphemeSpans,
-	type TailEffect,
-	type TailState,
-} from "./tail-effect";
+export { advanceTail, EMPTY_TAIL, graphemeSpans, type TailEffect, type TailState } from "./tail-effect";

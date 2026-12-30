@@ -11,21 +11,21 @@
  */
 import * as path from "node:path";
 import {
-	type ApplyResult,
 	applyEdits,
+	type ApplyResult,
 	type Clipboard,
-	type Cursor,
 	computeFileHash,
+	type Cursor,
 	type Edit,
 	forkClipboard,
-	Patch as HashlinePatch,
 	hasBlockEdit,
 	MismatchError,
 	missingSnapshotTagMessage,
 	normalizeToLF,
+	parsePatchStreaming,
+	Patch as HashlinePatch,
 	type Patch,
 	type PatchSection,
-	parsePatchStreaming,
 	Recovery,
 	resolveBlockEdits,
 	resolveClipboardEdits,
@@ -320,7 +320,7 @@ function buildStreamingSectionDiff(
 	// number and the edits sit contiguously (a replace lays down its replacement
 	// inserts then its range deletes; block ops expand to the same shape). Group
 	// on that boundary so each op stays intact and ordered.
-	for (let i = 0; i < resolved.length; ) {
+	for (let i = 0; i < resolved.length;) {
 		const opLine = resolved[i].lineNum;
 		const deletes: number[] = [];
 		const inserts: string[] = [];

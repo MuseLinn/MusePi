@@ -20,7 +20,7 @@
  * that outlived a format change.
  */
 
-import { TEXT_MIN_W, type TextMeasure, type Tool, textAutoBox, textFontSize } from "./sketch-geometry";
+import { TEXT_MIN_W, textAutoBox, textFontSize, type TextMeasure, type Tool } from "./sketch-geometry";
 
 /** Box a legacy two-number text anchor migrates to. The old format measured
  *  its label at paint time with no wrap width, so the closest honest reading

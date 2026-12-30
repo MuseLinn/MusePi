@@ -20,8 +20,8 @@ import * as path from "node:path";
 import { getPluginsDir, isEnoent, normalizeFrontmatterKeys, parseFrontmatter } from "@musepi/pi-utils";
 import { registerProvider } from "../capability";
 import { readFile } from "../capability/fs";
-import { type MCPServer, mcpCapability } from "../capability/mcp";
-import { type Skill, type SkillFrontmatter, skillCapability } from "../capability/skill";
+import { mcpCapability, type MCPServer } from "../capability/mcp";
+import { type Skill, skillCapability, type SkillFrontmatter } from "../capability/skill";
 import type { LoadContext, LoadResult } from "../capability/types";
 import {
 	type AgentPluginManifest,

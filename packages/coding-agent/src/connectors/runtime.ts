@@ -14,9 +14,9 @@ import type { MCPServer } from "../capability/mcp";
 import type { SourceMeta } from "../capability/types";
 import {
 	type ConnectorCatalogEntry,
-	type ConnectorStateFile,
 	connectorCommandFingerprint,
 	connectorServerName,
+	type ConnectorStateFile,
 } from "./types";
 
 const CONNECTOR_PROVIDER_ID = "connector-catalog";

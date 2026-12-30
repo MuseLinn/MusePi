@@ -43,9 +43,9 @@ import {
 } from "@musepi/client-core/src/lib/voice";
 import { VoiceButton } from "@musepi/client-ui-composer/src/composer/action-buttons";
 import { SpeakerEnrollment } from "@musepi/client-ui-composer/src/composer/speaker-enrollment";
+import { VoiceOverlays } from "@musepi/client-ui-composer/src/composer/voice-overlays";
 import { VoiceInputDevicePicker } from "@musepi/client-ui-composer/src/composer/VoiceInputDevicePicker";
 import { VoiceOrb } from "@musepi/client-ui-composer/src/composer/VoiceOrb";
-import { VoiceOverlays } from "@musepi/client-ui-composer/src/composer/voice-overlays";
 import {
 	MockComposer,
 	MockConversationPreview,

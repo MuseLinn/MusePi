@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ToolView } from "../src/tool-render/ToolView";
 import { taskRenderer } from "../src/tool-render/tools/task";
+import { ToolView } from "../src/tool-render/ToolView";
 
 /** Settled task batch: 2 done, 1 failed, 1 aborted, total wall time. */
 const SETTLED = {

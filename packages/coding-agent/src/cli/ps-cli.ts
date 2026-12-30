@@ -27,8 +27,8 @@ import {
 	type PsDaemonRow,
 	scopeHeader,
 	TABLE_HEADER,
-	TERMINAL_STATES,
 	tableCells,
+	TERMINAL_STATES,
 } from "./ps-data";
 import { runPsTop } from "./ps-tui";
 

@@ -1,12 +1,12 @@
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 /**
  * Visual of the bot settings dialog after the look pass: live-recolored
  * avatar, concrete Aora styles, circular tint dots, no outer colour box.
  */
 import type { CSSProperties } from "react";
+import { BotSettingsDialog } from "../../src/plugins/bot-lane/settings";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
-import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
-import { BotSettingsDialog } from "../../src/plugins/bot-lane/settings";
 
 const bot = {
 	id: "hagen",
@@ -49,7 +49,8 @@ const scenarios = {
 			const frame =
 				body.querySelector<HTMLElement>(".gui-dialog--bot-settings") ??
 				document.querySelector<HTMLElement>(".gui-dialog--bot-settings");
-			const dialog = body.querySelector<HTMLElement>(".gui-bot-settings") ?? document.querySelector(".gui-bot-settings");
+			const dialog =
+				body.querySelector<HTMLElement>(".gui-bot-settings") ?? document.querySelector(".gui-bot-settings");
 			const frameBox = frame?.getBoundingClientRect();
 			const visible = (el: Element | null | undefined) => {
 				if (!el || !frameBox) return false;
@@ -85,7 +86,9 @@ const scenarios = {
 					personaClippedStrip: Boolean(
 						personaBox && personaVisibleHeight > 0 && personaVisibleHeight < 40 && personaBox.height > 60,
 					),
-					usesSharedField: Boolean(dialog?.querySelector(".gui-field") && dialog?.querySelector("textarea.gui-input")),
+					usesSharedField: Boolean(
+						dialog?.querySelector(".gui-field") && dialog?.querySelector("textarea.gui-input"),
+					),
 				},
 			};
 		},

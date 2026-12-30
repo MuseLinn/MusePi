@@ -43,13 +43,13 @@ import { loadAllMCPConfigs } from "../../mcp/config";
 import { readMCPConfigFile } from "../../mcp/config-writer";
 import { DeviceGrantError, pollDeviceAuthorization, startDeviceAuthorization } from "../../mcp/device-grant";
 import {
-	type AuthDetectionResult,
 	analyzeAuthError,
+	type AuthDetectionResult,
 	discoverOAuthEndpoints,
 	fetchResourceMetadataScopes,
 	type OAuthEndpoints,
 } from "../../mcp/oauth-discovery";
-import { MCPOAuthFlow, type MCPStoredOAuthCredential, mcpOAuthCredentialId } from "../../mcp/oauth-flow";
+import { mcpOAuthCredentialId, MCPOAuthFlow, type MCPStoredOAuthCredential } from "../../mcp/oauth-flow";
 import type { MCPHttpServerConfig, MCPServerConfig, MCPServerConnection, MCPSseServerConfig } from "../../mcp/types";
 import type { AuthStorage } from "../../session/auth-storage";
 import type { DaemonService } from "./types";

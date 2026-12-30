@@ -10,7 +10,7 @@ import { preloadPluginRoots } from "@musepi/pi-coding-agent/discovery/helpers";
 import { LspTool } from "@musepi/pi-coding-agent/lsp";
 import * as lspClient from "@musepi/pi-coding-agent/lsp/client";
 import * as lspConfig from "@musepi/pi-coding-agent/lsp/config";
-import { getServersForFile, type LspConfig, loadConfig } from "@musepi/pi-coding-agent/lsp/config";
+import { getServersForFile, loadConfig, type LspConfig } from "@musepi/pi-coding-agent/lsp/config";
 import {
 	applyTextEditsToString,
 	applyWorkspaceEdit,
@@ -25,8 +25,8 @@ import {
 	type DeleteFile,
 	type Diagnostic,
 	type LspClient,
-	type LspToolDetails,
 	lspSchema,
+	type LspToolDetails,
 	type RenameFile,
 	type ServerConfig,
 	type SymbolInformation,

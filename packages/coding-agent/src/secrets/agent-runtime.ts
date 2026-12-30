@@ -18,9 +18,9 @@ import { logger } from "@musepi/pi-utils";
 import {
 	agentSecretEnvName,
 	getAgentSecretStore,
+	secretBotIncludes,
 	type SecretEntryView,
 	type SecretScope,
-	secretBotIncludes,
 	secretScopeIncludes,
 } from "./agent-store";
 import { getSecretDirectory, type SecretDirectory } from "./directory";

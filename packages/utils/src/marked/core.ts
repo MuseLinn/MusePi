@@ -273,9 +273,7 @@ export interface TokenizerExtensionWithTokenType extends TokenizerExtension {
 }
 
 export type TokenizerAndRendererExtension =
-	| TokenizerExtensionWithTokenType
-	| RendererExtension
-	| (TokenizerExtensionWithTokenType & RendererExtension);
+	TokenizerExtensionWithTokenType | RendererExtension | (TokenizerExtensionWithTokenType & RendererExtension);
 
 /** Overrides for built-in tokenizer methods. */
 export interface TokenizerObject {

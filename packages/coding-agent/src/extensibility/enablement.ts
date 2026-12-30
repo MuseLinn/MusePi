@@ -33,12 +33,7 @@ export type EnablementPredicate = () => boolean;
  * service only — which is why this is its own type rather than a derived one.
  */
 export type SubsystemSwitchKey =
-	| "stt.enabled"
-	| "tts.autoRead"
-	| "browser.enabled"
-	| "computer.enabled"
-	| "lsp.enabled"
-	| "shell.enabled";
+	"stt.enabled" | "tts.autoRead" | "browser.enabled" | "computer.enabled" | "lsp.enabled" | "shell.enabled";
 
 /**
  * Whether a subsystem's own switch reads as on.

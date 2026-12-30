@@ -26,12 +26,12 @@ import {
 	foldSpan,
 	materializeToolRunSpan,
 	type RoundFold,
-	type RoundScansState,
 	roundFoldFromSpan,
 	roundScansIncremental,
+	type RoundScansState,
 	type ToolRunSpan,
-	type ToolRunSummary,
 	toolRunSpansInRange,
+	type ToolRunSummary,
 } from "./round-collapse.js";
 import { transcriptTurnStartsAt } from "./row-kinds.js";
 

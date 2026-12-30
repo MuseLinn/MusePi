@@ -1,5 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { type TranslationKey, t } from "@musepi/client-core";
+import { t, type TranslationKey } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 

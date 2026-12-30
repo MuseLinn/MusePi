@@ -17,7 +17,7 @@
  * a private chat has no group goal or board to misplace.
  */
 import { t } from "@musepi/client-core";
-import { type RoomSettingsValue, roomAdmins, roomDisplayName } from "@musepi/client-core/src/lib/room-settings";
+import { roomAdmins, roomDisplayName, type RoomSettingsValue } from "@musepi/client-core/src/lib/room-settings";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";

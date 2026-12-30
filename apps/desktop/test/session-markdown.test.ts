@@ -3,8 +3,8 @@ import {
 	buildSessionMarkdown,
 	finalAssistantText,
 	hasSessionConversation,
-	type MarkdownLabels,
 	markdownFileName,
+	type MarkdownLabels,
 } from "@musepi/client-core/src/lib/session-markdown";
 import type { SessionEntry } from "@musepi/pi-wire";
 

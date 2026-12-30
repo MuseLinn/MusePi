@@ -9,7 +9,6 @@
  */
 import { type ApiKey, type AuthStorage, type FetchImpl, withAuth } from "@musepi/pi-ai";
 import { $env } from "@musepi/pi-utils";
-
 import type { SearchResponse, SearchSource } from "../../../web/search/types";
 import { SearchProviderError } from "../../../web/search/types";
 import { formatQuery, parseSearchQuery, type QuerySyntax, type StructuredQuery } from "../query";

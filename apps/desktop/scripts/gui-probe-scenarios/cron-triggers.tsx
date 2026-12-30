@@ -1,3 +1,4 @@
+import { CronEditor } from "../../src/plugins/scheduled-tasks/ScheduledTasksPage";
 /**
  * CronEditor multi-trigger surface: the trigger list (schedule + watch rows),
  * the add-trigger menu (schedule presets + watch form), and the watch
@@ -6,7 +7,6 @@
  */
 import type { GuiScenario } from "../gui-probe-helpers";
 import { clickText, countAll, mount, sleep } from "../gui-probe-helpers";
-import { CronEditor } from "../../src/plugins/scheduled-tasks/ScheduledTasksPage";
 
 const stubRpc = {
 	request(method: string): Promise<unknown> {

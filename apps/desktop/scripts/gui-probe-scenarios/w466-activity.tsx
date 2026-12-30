@@ -156,7 +156,9 @@ function stats(body: ParentNode) {
 	const tr = body.querySelector<HTMLElement>(".gui-transcript");
 	return {
 		thinkGroups: thinkGroups.length,
-		thinkGroupLabels: thinkGroups.map(group => group.querySelector<HTMLElement>(".tr-think-group-label")?.textContent?.trim() ?? ""),
+		thinkGroupLabels: thinkGroups.map(
+			group => group.querySelector<HTMLElement>(".tr-think-group-label")?.textContent?.trim() ?? "",
+		),
 		thinkBlocks: thinkBlocks.length,
 		groupExpanded: thinkGroups.map(group => group.getAttribute("data-open") === "true"),
 		foldLabel: fold?.querySelector<HTMLElement>(".tr-round-fold-label")?.textContent?.trim() ?? null,
@@ -179,7 +181,17 @@ export default {
 		async render(root: HTMLElement) {
 			await mount(
 				<div style={{ width: "100%", height: 760, background: "var(--color-background)" }}>
-					{transcript([...PROCESS, finalReply(1, "把改动和测试结果写进发布说明，最终答复保持简洁。", "发布说明已整理：补充了测试修复，并把活动过程收敛成可展开的思考组。")], false)}
+					{transcript(
+						[
+							...PROCESS,
+							finalReply(
+								1,
+								"把改动和测试结果写进发布说明，最终答复保持简洁。",
+								"发布说明已整理：补充了测试修复，并把活动过程收敛成可展开的思考组。",
+							),
+						],
+						false,
+					)}
 				</div>,
 				root,
 			);
@@ -197,7 +209,17 @@ export default {
 		async render(root: HTMLElement) {
 			await mount(
 				<div style={{ width: "100%", height: 760, background: "var(--color-background)" }}>
-					{transcript([...PROCESS, finalReply(1, "把改动和测试结果写进发布说明，最终答复保持简洁。", "发布说明已整理：补充了测试修复，并把活动过程收敛成可展开的思考组。")], false)}
+					{transcript(
+						[
+							...PROCESS,
+							finalReply(
+								1,
+								"把改动和测试结果写进发布说明，最终答复保持简洁。",
+								"发布说明已整理：补充了测试修复，并把活动过程收敛成可展开的思考组。",
+							),
+						],
+						false,
+					)}
 				</div>,
 				root,
 			);

@@ -116,8 +116,7 @@ describe("/security", () => {
 			label: "reproduction",
 		});
 		const sarifRuns = updatedBundle?.sarif?.runs as
-			| Array<{ results: Array<{ properties?: Record<string, unknown> }> }>
-			| undefined;
+			Array<{ results: Array<{ properties?: Record<string, unknown> }> }> | undefined;
 		const sarifResult = sarifRuns?.[0]?.results.find(result => result.properties?.findingId === finding.id);
 		expect(sarifResult?.properties?.validation).toBe("validated");
 	});

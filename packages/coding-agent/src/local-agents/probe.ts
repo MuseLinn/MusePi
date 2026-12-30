@@ -13,8 +13,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { SessionConfigOption } from "@musepi/pi-utils/acp";
-import { type AcpAgentSpec, AcpDriver, type AcpInitializeInfo, acpEffortLevels } from "./acp-driver";
-import { defaultRunVersion, findExecutable, type ProbeRunner, parseCliVersion } from "./detect";
+import { type AcpAgentSpec, AcpDriver, acpEffortLevels, type AcpInitializeInfo } from "./acp-driver";
+import { defaultRunVersion, findExecutable, parseCliVersion, type ProbeRunner } from "./detect";
 import type { LocalAgentKind } from "./registry";
 import { expandHome } from "./service";
 

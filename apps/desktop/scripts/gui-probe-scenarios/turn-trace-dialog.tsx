@@ -1,3 +1,4 @@
+import type { TraceStep, TurnTrace } from "@musepi/client-core/src/components/transcript/turn-trace";
 /**
  * W466: the turn trace as a formal dialog over the conversation.
  *
@@ -13,7 +14,6 @@
  * by the dialog box.
  */
 import { TurnTracePanel } from "@musepi/client-core/src/components/transcript/TurnTracePanel";
-import type { TraceStep, TurnTrace } from "@musepi/client-core/src/components/transcript/turn-trace";
 import { DialogFrame } from "@musepi/client-ui-primitives";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readBox, sleep } from "../gui-probe-helpers";
@@ -23,13 +23,75 @@ const trace: TurnTrace = {
 	endedAt: 16 * 60_000,
 	live: true,
 	steps: [
-		{ id: "m1", kind: "model", label: "group/deepseek-v4.1-flash", startedAt: 1_000, durationMs: 5_100, status: "ok", offsetPct: 0, widthPct: 1, tokens: { input: 61_000, output: 643, cached: 0 }, cost: 0.04 },
-		{ id: "c1", kind: "tool", label: "read", detail: "D:/Projects", startedAt: 7_000, durationMs: 52, status: "ok", offsetPct: 1, widthPct: 1 },
-		{ id: "c2", kind: "tool", label: "bash", detail: "ls /d/Projects/*/skills/kimix-website", startedAt: 9_000, durationMs: 87_000, status: "ok", offsetPct: 1, widthPct: 9 },
-		{ id: "m2", kind: "model", label: "group/deepseek-v4.1-flash", startedAt: 100_000, durationMs: 4_000, status: "ok", offsetPct: 10, widthPct: 1, tokens: { input: 8_200, output: 787, cached: 0 } },
-		{ id: "c3", kind: "tool", label: "bash", detail: 'cd "C:/Users/universe/.kimi-code"', startedAt: 110_000, durationMs: 284, status: "error", offsetPct: 11, widthPct: 1 },
+		{
+			id: "m1",
+			kind: "model",
+			label: "group/deepseek-v4.1-flash",
+			startedAt: 1_000,
+			durationMs: 5_100,
+			status: "ok",
+			offsetPct: 0,
+			widthPct: 1,
+			tokens: { input: 61_000, output: 643, cached: 0 },
+			cost: 0.04,
+		},
+		{
+			id: "c1",
+			kind: "tool",
+			label: "read",
+			detail: "D:/Projects",
+			startedAt: 7_000,
+			durationMs: 52,
+			status: "ok",
+			offsetPct: 1,
+			widthPct: 1,
+		},
+		{
+			id: "c2",
+			kind: "tool",
+			label: "bash",
+			detail: "ls /d/Projects/*/skills/kimix-website",
+			startedAt: 9_000,
+			durationMs: 87_000,
+			status: "ok",
+			offsetPct: 1,
+			widthPct: 9,
+		},
+		{
+			id: "m2",
+			kind: "model",
+			label: "group/deepseek-v4.1-flash",
+			startedAt: 100_000,
+			durationMs: 4_000,
+			status: "ok",
+			offsetPct: 10,
+			widthPct: 1,
+			tokens: { input: 8_200, output: 787, cached: 0 },
+		},
+		{
+			id: "c3",
+			kind: "tool",
+			label: "bash",
+			detail: 'cd "C:/Users/universe/.kimi-code"',
+			startedAt: 110_000,
+			durationMs: 284,
+			status: "error",
+			offsetPct: 11,
+			widthPct: 1,
+		},
 		// The call the turn is waiting on right now.
-		{ id: "c4", kind: "tool", label: "bash", detail: "bun test", startedAt: 700_000, durationMs: 260_000, status: "ok", running: true, offsetPct: 72, widthPct: 27 },
+		{
+			id: "c4",
+			kind: "tool",
+			label: "bash",
+			detail: "bun test",
+			startedAt: 700_000,
+			durationMs: 260_000,
+			status: "ok",
+			running: true,
+			offsetPct: 72,
+			widthPct: 27,
+		},
 	],
 	totals: {
 		modelMs: 791_000,
@@ -125,12 +187,7 @@ function stage(traceData: TurnTrace, onClose?: () => void) {
 					<div className="tr-gutter" />
 				</div>
 			</div>
-			<DialogFrame
-				open
-				onClose={onClose ?? (() => {})}
-				label="本轮轨迹"
-				className="gui-dialog--turn-trace"
-			>
+			<DialogFrame open onClose={onClose ?? (() => {})} label="本轮轨迹" className="gui-dialog--turn-trace">
 				<div className="gui-turn-trace-body">
 					<TurnTracePanel trace={traceData} onClose={onClose} />
 				</div>
@@ -196,7 +253,10 @@ export default {
 	"turn-trace-dialog": {
 		capture: "viewport",
 		async render(root) {
-			await mount(stage(trace, () => {}), root);
+			await mount(
+				stage(trace, () => {}),
+				root,
+			);
 			await sleep(380);
 		},
 		measure: measureDialog,
@@ -220,7 +280,10 @@ export default {
 	"turn-trace-long": {
 		capture: "viewport",
 		async render(root) {
-			await mount(stage(longTrace(), () => {}), root);
+			await mount(
+				stage(longTrace(), () => {}),
+				root,
+			);
 			await sleep(320);
 			// DialogFrame portals to document.body, not the mount container.
 			const scroller = document.querySelector<HTMLElement>(".tr-trace-scroll");

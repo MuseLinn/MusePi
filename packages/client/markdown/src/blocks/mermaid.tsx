@@ -14,7 +14,16 @@
 
 import { Check, Copy, Download, Maximize2, Minus, Plus, X, ZoomIn, ZoomOut } from "lucide";
 import { MorphIcon } from "morphicons/react";
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	type CSSProperties,
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { createPortal } from "react-dom";
 import type { MarkdownBlockProps } from "../registry";
 import { sanitizeMarkdownHtml, sanitizeMermaidSvg } from "../sanitize";

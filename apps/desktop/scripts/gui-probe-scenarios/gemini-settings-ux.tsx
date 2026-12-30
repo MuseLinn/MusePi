@@ -40,7 +40,9 @@ function checkSegClipped(body: ParentNode): boolean {
 	};
 	const segs = Array.from(body.querySelectorAll<HTMLElement>(".gui-seg")).filter(seg => !isHidden(seg));
 	for (const seg of segs) {
-		const card = seg.closest<HTMLElement>(".gui-settings-group-card, .gui-media-probe-shell, .gui-gemini-probe-shell");
+		const card = seg.closest<HTMLElement>(
+			".gui-settings-group-card, .gui-media-probe-shell, .gui-gemini-probe-shell",
+		);
 		if (card && seg.getBoundingClientRect().right > card.getBoundingClientRect().right + 1) {
 			return true;
 		}
@@ -60,7 +62,9 @@ function checkResetButtonsHuggingLabels(body: ParentNode): boolean {
 	const buttons = Array.from(body.querySelectorAll<HTMLButtonElement>(".gui-settings-row-reset"));
 	if (buttons.length === 0) return false;
 	return buttons.every(btn => {
-		const labelSpan = btn.closest(".gui-settings-row-label")?.querySelector<HTMLElement>(".gui-settings-row-label-text");
+		const labelSpan = btn
+			.closest(".gui-settings-row-label")
+			?.querySelector<HTMLElement>(".gui-settings-row-label-text");
 		if (!labelSpan) return false;
 		const gap = btn.getBoundingClientRect().left - labelSpan.getBoundingClientRect().right;
 		return gap >= -2 && gap <= 24;
@@ -92,7 +96,8 @@ const VOICE_SCHEMA = [
 				{
 					value: "gemini",
 					label: "Gemini 3.8 Flash TTS",
-					description: "Requires GEMINI_API_KEY (Free tier available); WAV output, style directions & multi-speaker",
+					description:
+						"Requires GEMINI_API_KEY (Free tier available); WAV output, style directions & multi-speaker",
 				},
 				{
 					value: "xai",
@@ -519,7 +524,8 @@ const MEMORY_SCHEMA = [
 				{
 					value: "gemini-2",
 					label: "Gemini Embedding 2 (Cloud)",
-					description: "Google gemini-embedding-2 (1536d MRL, 100+ languages; Free tier: 1,000 req/day via GEMINI_API_KEY)",
+					description:
+						"Google gemini-embedding-2 (1536d MRL, 100+ languages; Free tier: 1,000 req/day via GEMINI_API_KEY)",
 				},
 				{
 					value: "gemini-001",
@@ -537,7 +543,8 @@ const MEMORY_SCHEMA = [
 			tab: "memory",
 			group: "Mnemopi",
 			label: "Mnemopi Embedding Model",
-			description: "Advanced: explicit embedding model id that overrides the variant. Leave empty to use mnemopi.embeddingVariant.",
+			description:
+				"Advanced: explicit embedding model id that overrides the variant. Leave empty to use mnemopi.embeddingVariant.",
 			condition: { key: "memory.backend", equals: "mnemopi" },
 		},
 	},
@@ -694,7 +701,9 @@ export default {
 			const reveal = body.querySelector<HTMLElement>(".gui-dictation-reveal");
 			const card = reveal?.closest<HTMLElement>(".gui-settings-group-card") ?? null;
 			const cardRect = card?.getBoundingClientRect() ?? null;
-			const rows = reveal ? Array.from(reveal.querySelectorAll<HTMLElement>(".gui-collapse-inner > .gui-settings-row")) : [];
+			const rows = reveal
+				? Array.from(reveal.querySelectorAll<HTMLElement>(".gui-collapse-inner > .gui-settings-row"))
+				: [];
 			const previewWrap = reveal?.querySelector<HTMLElement>(".gui-global-hud-preview-wrap") ?? null;
 			const previewHead = reveal?.querySelector<HTMLElement>(".gui-global-hud-preview-head") ?? null;
 			const previewStage = reveal?.querySelector<HTMLElement>(".gui-global-hud-preview-stage") ?? null;
@@ -750,7 +759,9 @@ export default {
 				const subnav = root.querySelector<HTMLElement>(".gui-voice-subnav");
 				const card = root.querySelector<HTMLElement>(".gui-dictation-history-card");
 				if (!subnav || !card) return "";
-				return String(Math.round((card.getBoundingClientRect().top - subnav.getBoundingClientRect().bottom) * 10) / 10);
+				return String(
+					Math.round((card.getBoundingClientRect().top - subnav.getBoundingClientRect().bottom) * 10) / 10,
+				);
 			};
 			root.dataset.historyGapMid = readGap();
 			await sleep(460);
@@ -761,8 +772,7 @@ export default {
 			const rootEl = shell?.parentElement ?? null;
 			const gapMid = Number(rootEl?.dataset.historyGapMid ?? "NaN");
 			const gapSettled = Number(rootEl?.dataset.historyGapSettled ?? "NaN");
-			const gapJumpPx =
-				Number.isFinite(gapMid) && Number.isFinite(gapSettled) ? Math.abs(gapSettled - gapMid) : 999;
+			const gapJumpPx = Number.isFinite(gapMid) && Number.isFinite(gapSettled) ? Math.abs(gapSettled - gapMid) : 999;
 			return {
 				elements: {
 					check: {
@@ -892,7 +902,12 @@ export default {
 				if (rect.height === 0) return true;
 				if (!reveal) return false;
 				const cs = getComputedStyle(reveal);
-				return cs.height === "0px" || cs.opacity === "0" || cs.visibility === "hidden" || reveal.getAttribute("aria-hidden") === "true";
+				return (
+					cs.height === "0px" ||
+					cs.opacity === "0" ||
+					cs.visibility === "hidden" ||
+					reveal.getAttribute("aria-hidden") === "true"
+				);
 			});
 			const auditionBtns = Array.from(body.querySelectorAll<HTMLButtonElement>(".gui-voice-audition-btn")).filter(
 				btn => btn.getBoundingClientRect().width > 36 && btn.getBoundingClientRect().height >= 26,
@@ -951,12 +966,15 @@ export default {
 			await sleep(450);
 		},
 		measure(body: ParentNode) {
-			const nativeRadios = Array.from(body.querySelectorAll<HTMLInputElement>('.gui-stt-picker input[type="radio"]'));
+			const nativeRadios = Array.from(
+				body.querySelectorAll<HTMLInputElement>('.gui-stt-picker input[type="radio"]'),
+			);
 			const noRawNativeRadios =
 				nativeRadios.length > 0 && nativeRadios.every(el => getComputedStyle(el).opacity === "0");
 			const readModeCollapse =
-				body.querySelector<HTMLElement>('[data-setting-key="tts.readMode"]')?.closest<HTMLElement>(".gui-collapse") ??
-				null;
+				body
+					.querySelector<HTMLElement>('[data-setting-key="tts.readMode"]')
+					?.closest<HTMLElement>(".gui-collapse") ?? null;
 			const readModeVisibleWhenAutoReadOn =
 				readModeCollapse !== null && readModeCollapse.getAttribute("aria-hidden") === "false";
 			return {
@@ -1065,5 +1083,4 @@ export default {
 			},
 		},
 	},
-
 } satisfies Record<string, GuiScenario>;

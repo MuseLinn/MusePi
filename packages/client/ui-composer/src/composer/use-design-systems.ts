@@ -1,5 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { type TranslationKey, t } from "@musepi/client-core";
+import { t, type TranslationKey } from "@musepi/client-core";
 import { useEffect, useState } from "react";
 
 /**

@@ -17,8 +17,8 @@ import {
 	ANTIGRAVITY_VARIANT_COLLAPSE_TABLE,
 	collapseEffortVariants,
 	collapseEffortVariantsAcrossProviders,
-	DEVIN_VARIANT_COLLAPSE_TABLE,
 	deriveThinkingPairFamilies,
+	DEVIN_VARIANT_COLLAPSE_TABLE,
 	GEMINI_CLI_VARIANT_COLLAPSE_TABLE,
 	getVariantAliasSources,
 	isVariantCollapsedSpec,
@@ -628,21 +628,19 @@ describe("Devin tier routing", () => {
 			"swe-1-7-medium",
 			"swe-1-7",
 		];
-		const specs = rawIds.map(
-			(id): ModelSpec<"devin-agent"> => ({
-				id,
-				name: id,
-				api: "devin-agent",
-				provider: "devin",
-				baseUrl: "https://server.codeium.com",
-				reasoning: true,
-				input: ["text"],
-				supportsTools: true,
-				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-				contextWindow: 200_000,
-				maxTokens: 64_000,
-			}),
-		);
+		const specs = rawIds.map((id): ModelSpec<"devin-agent"> => ({
+			id,
+			name: id,
+			api: "devin-agent",
+			provider: "devin",
+			baseUrl: "https://server.codeium.com",
+			reasoning: true,
+			input: ["text"],
+			supportsTools: true,
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			contextWindow: 200_000,
+			maxTokens: 64_000,
+		}));
 
 		const collapsed = collapseEffortVariants(specs, DEVIN_VARIANT_COLLAPSE_TABLE);
 		expect(collapsed.map(model => model.id).sort()).toEqual(["claude-fable-5", "swe-1-7"]);

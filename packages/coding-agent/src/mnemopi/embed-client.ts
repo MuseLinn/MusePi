@@ -6,11 +6,11 @@ import {
 	logWorkerMessage,
 	resolveWorkerSpawnCmd,
 	SMOKE_TEST_TIMEOUT_MS,
-	type SpawnedSubprocess,
 	smokeTestWorker,
+	type SpawnedSubprocess,
 	spawnWorkerOrUnavailable,
-	type WorkerHandle,
 	workerEnvFromParent,
+	type WorkerHandle,
 } from "../subprocess/worker-client";
 import type { MnemopiEmbedModelId, MnemopiEmbedWorkerInbound, MnemopiEmbedWorkerOutbound } from "./embed-protocol";
 import { connectSharedMnemopiEmbedServer } from "./embed-shared";

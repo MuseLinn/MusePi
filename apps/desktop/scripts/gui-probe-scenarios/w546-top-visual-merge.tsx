@@ -13,9 +13,9 @@ import { ApprovalCard } from "@musepi/client-core/src/components/ApprovalCard";
 import { ComputerViewerPipView } from "@musepi/client-core/src/components/shell/ComputerViewerPip";
 import type { CSSProperties, ReactElement } from "react";
 import { useEffect, useState } from "react";
-import glowHtmlBundle from "../../electron/glow.html" with { type: "text" };
 // @ts-expect-error -- main-process CJS carries no type declarations
 import indicatorCjs from "../../electron/computer-indicator.cjs";
+import glowHtmlBundle from "../../electron/glow.html" with { type: "text" };
 import type { GuiScenario } from "../gui-probe-helpers";
 import { countAll, mount, sleep } from "../gui-probe-helpers";
 
@@ -305,7 +305,10 @@ async function renderStage(root: HTMLElement, options: StageOptions): Promise<vo
 	}
 	if (options.glow && active) {
 		await mountGlow(root, {
-			accent: typeof holders[0] === "object" && holders[0] !== null ? String((holders[0] as { color?: string }).color ?? "#4c8dff") : "#4c8dff",
+			accent:
+				typeof holders[0] === "object" && holders[0] !== null
+					? String((holders[0] as { color?: string }).color ?? "#4c8dff")
+					: "#4c8dff",
 			target: { kind: "click", title: "保存" },
 		});
 	}
@@ -456,7 +459,14 @@ export default {
 	"w546-stage-waiting": {
 		capture: ".w546-stage",
 		async render(root) {
-			await renderStage(root, { active: true, holders: [WAITING], glow: true, pip: "chip", blocked: true, approval: true });
+			await renderStage(root, {
+				active: true,
+				holders: [WAITING],
+				glow: true,
+				pip: "chip",
+				blocked: true,
+				approval: true,
+			});
 		},
 		measure: measureStage,
 		expect: {

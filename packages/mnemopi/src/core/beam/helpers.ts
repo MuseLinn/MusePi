@@ -406,12 +406,14 @@ export function inMemoryVecSearch(db: Database, queryEmbedding: readonly number[
 	if (queryEmbedding.length === 0) return [];
 	try {
 		const rows = db
-			.query(`
+			.query(
+				`
 				SELECT em.rowid, me.memory_id, me.embedding_json
 				FROM memory_embeddings me
 				JOIN episodic_memory em ON me.memory_id = em.id
 				LIMIT 10000
-			`)
+			`,
+			)
 			.all() as Record<string, unknown>[];
 		const index = buildExactVectorIndex(
 			rows.map(row => ({ id: Number(row.rowid), vector: decodeVector(String(row.embedding_json ?? "")) })),
@@ -432,14 +434,16 @@ export function workingMemoryVecSearch(
 	try {
 		const limit = process.env.MNEMOPI_BEAM_MODE ? 500_000 : 50_000;
 		const rows = db
-			.query(`
+			.query(
+				`
 				SELECT wm.id, me.embedding_json
 				FROM memory_embeddings me
 				JOIN working_memory wm ON me.memory_id = wm.id
 				WHERE wm.superseded_by IS NULL
 				  AND (wm.valid_until IS NULL OR wm.valid_until > ?)
 				LIMIT ?
-			`)
+			`,
+			)
 			.all(now.toISOString(), limit) as Record<string, unknown>[];
 		const index = buildExactVectorIndex(
 			rows.map(row => ({ id: String(row.id), vector: decodeVector(String(row.embedding_json ?? "")) })),

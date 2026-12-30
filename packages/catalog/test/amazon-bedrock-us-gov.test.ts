@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { MODELS_DEV_PROVIDER_DESCRIPTORS, mapModelsDevToModels } from "@musepi/pi-catalog/provider-models";
+import { mapModelsDevToModels, MODELS_DEV_PROVIDER_DESCRIPTORS } from "@musepi/pi-catalog/provider-models";
 
 /**
  * Contract: bare Anthropic Claude foundation rows from models.dev/stencil.so

@@ -4,11 +4,11 @@ import {
 	closeSurfaceTab,
 	reorderSurfaceTabs,
 	restoreSurfaceTabs,
+	serializeSurfaceTabs,
 	type SurfaceTab,
 	SurfaceTabPanels,
 	type SurfaceTabState,
 	SurfaceTabStrip,
-	serializeSurfaceTabs,
 } from "@musepi/client-ui-layout/src/client/surface-tabs";
 import { renderToStaticMarkup } from "react-dom/server";
 

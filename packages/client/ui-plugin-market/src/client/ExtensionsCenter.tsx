@@ -1,12 +1,12 @@
 import type { RpcClient } from "@musepi/client-core";
-import { type TranslationKey, t, useLocale } from "@musepi/client-core";
+import { t, type TranslationKey, useLocale } from "@musepi/client-core";
 import { dismissActionToastSource, pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { ConfigFormSlotMount, useUnhostedSlots } from "@musepi/client-core/src/lib/slot-host-engine";
 import {
-	type ExtensionItem,
 	extensionDescription,
 	extensionDisplayName,
+	type ExtensionItem,
 	type ProviderInfo,
 	type SlotComponent,
 	useExtensionRegistry,
@@ -15,8 +15,8 @@ import { addTextToChat } from "@musepi/client-ui-composer/src/composer/add-to-ch
 import { DiagnosticsView } from "@musepi/client-ui-plugin-market/src/client/CapabilityCenter";
 import { HeightMorph, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
-import { SETTINGS_ITEM_SLOT_PREFIX } from "@musepi/client-ui-settings/client";
 import { Switch } from "@musepi/client-ui-settings-form";
+import { SETTINGS_ITEM_SLOT_PREFIX } from "@musepi/client-ui-settings/client";
 import type { LocalizedPluginText } from "@musepi/pi-wire";
 import { ChevronDown as ChevronDownIconData, ChevronRight as ChevronRightIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";

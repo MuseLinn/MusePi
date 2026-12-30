@@ -7,7 +7,7 @@
 import * as path from "node:path";
 import { isEnoent, peekFile } from "@musepi/pi-utils";
 import { LRUCache } from "@musepi/pi-utils/lru";
-import { settings as globalSettings, isSettingsInitialized, type Settings } from "../config/settings";
+import { isSettingsInitialized, type Settings, settings as globalSettings } from "../config/settings";
 import { getDefault } from "../config/settings-schema";
 import { ToolError } from "./tool-errors";
 

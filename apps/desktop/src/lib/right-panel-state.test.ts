@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
 	MAX_RIGHT_PANEL_SESSIONS,
+	readRightPanelDefaultCollapsed,
+	readRightPanelSessionCollapsed,
 	RIGHT_PANEL_BY_SESSION_KEY,
 	RIGHT_PANEL_DEFAULT_KEY,
 	type RightPanelStorageLike,
-	readRightPanelDefaultCollapsed,
-	readRightPanelSessionCollapsed,
 	writeRightPanelCollapsed,
 } from "./right-panel-state";
 

@@ -591,7 +591,8 @@ describe("Mnemopi backend lifecycle", () => {
 		await resumed.forceRetainCurrentSession();
 
 		const rows = resumed.memory.beam.db
-			.prepare<{ content: string; retainedThroughUserTurn: number }, [string]>(`
+			.prepare<{ content: string; retainedThroughUserTurn: number }, [string]>(
+				`
 				SELECT
 					content,
 					CAST(json_extract(metadata_json, '$.retained_through_user_turn') AS INTEGER)
@@ -600,7 +601,8 @@ describe("Mnemopi backend lifecycle", () => {
 				WHERE source = 'coding-agent-transcript'
 				  AND json_extract(metadata_json, '$.session_id') = ?
 				ORDER BY rowid
-			`)
+			`,
+			)
 			.all(TEST_SESSION_ID);
 		expect(rows.map(row => row.content.match(/turn \d+/g))).toEqual([
 			["turn 1", "turn 2"],
@@ -633,13 +635,15 @@ describe("Mnemopi backend lifecycle", () => {
 		await resumed.maybeRetainOnAgentEnd([] as never);
 
 		const rows = resumed.memory.beam.db
-			.prepare<{ content: string }, [string]>(`
+			.prepare<{ content: string }, [string]>(
+				`
 				SELECT content
 				FROM working_memory
 				WHERE source = 'coding-agent-transcript'
 				  AND json_extract(metadata_json, '$.session_id') = ?
 				ORDER BY rowid
-			`)
+			`,
+			)
 			.all(TEST_SESSION_ID);
 		expect(rows).toHaveLength(4);
 		expect(rows.at(-1)?.content.match(/turn \d+/g)).toEqual(["turn 7", "turn 8"]);

@@ -35,8 +35,8 @@ import {
 	ensureDistinctReplacement,
 	findNonMatchingReplacement,
 	generateDeterministicReplacement,
-	type RegexMatchContext,
 	regexHasUnresolvableShortMatchFallback,
+	type RegexMatchContext,
 	regexRematchesInContext,
 } from "./replacement";
 

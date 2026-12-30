@@ -9,8 +9,8 @@ import {
 	DEFAULT_MIN_USER_TURNS,
 	DEFAULT_REGENERATE_AFTER_TURNS,
 	isSummaryStale,
-	type SummarySignature,
 	summaryGate,
+	type SummarySignature,
 } from "../session/session-summary";
 import { collectTurns, countUserTurns } from "../session/summary-transcript";
 

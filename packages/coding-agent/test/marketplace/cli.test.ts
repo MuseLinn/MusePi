@@ -1,5 +1,4 @@
 import { describe, expect, it } from "bun:test";
-
 // Import from the zero-dep classify module — plugin-cli.ts transitively loads native addons.
 import { classifyInstallTarget } from "@musepi/pi-coding-agent/cli/classify-install-target";
 

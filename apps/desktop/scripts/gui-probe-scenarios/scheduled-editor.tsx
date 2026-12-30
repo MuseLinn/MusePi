@@ -54,18 +54,13 @@ const longTask = {
 
 function editor(task: unknown) {
 	return (
-		<CronEditor
-			open
-			rpc={stubRpc as never}
-			task={task as never}
-			busy={false}
-			onCancel={() => {}}
-			onSave={() => {}}
-		/>
+		<CronEditor open rpc={stubRpc as never} task={task as never} busy={false} onCancel={() => {}} onSave={() => {}} />
 	);
 }
 
-function rectOf(el: Element | null): { top: number; bottom: number; left: number; right: number; w: number; h: number } | null {
+function rectOf(
+	el: Element | null,
+): { top: number; bottom: number; left: number; right: number; w: number; h: number } | null {
 	if (!el) return null;
 	const r = el.getBoundingClientRect();
 	return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, w: r.width, h: r.height };
@@ -85,8 +80,15 @@ function readLayout(): Record<string, unknown> {
 	const rightBox = rectOf(right);
 	const wide = window.innerWidth >= 1100;
 	const sideBySide =
-		leftBox !== null && rightBox !== null && rightBox.left >= leftBox.right - 1 && Math.abs(leftBox.top - rightBox.top) <= 2;
-	const stacked = leftBox !== null && rightBox !== null && rightBox.top >= leftBox.bottom - 1 && Math.abs(leftBox.left - rightBox.left) <= 1;
+		leftBox !== null &&
+		rightBox !== null &&
+		rightBox.left >= leftBox.right - 1 &&
+		Math.abs(leftBox.top - rightBox.top) <= 2;
+	const stacked =
+		leftBox !== null &&
+		rightBox !== null &&
+		rightBox.top >= leftBox.bottom - 1 &&
+		Math.abs(leftBox.left - rightBox.left) <= 1;
 	const checkboxes = [...document.querySelectorAll<HTMLElement>(".gui-cron-dialog [role='checkbox']")];
 	// Layout height (offsetHeight), not the transformed rect: the dialog's
 	// entrance scales the panel while it settles, and a mid-animation rect
@@ -147,8 +149,7 @@ function readLayout(): Record<string, unknown> {
 			scroller !== null &&
 			dialog.scrollWidth <= dialog.clientWidth + 1 &&
 			scroller.scrollWidth <= scroller.clientWidth + 1,
-		footerVisible:
-			footBox !== null && dialogBox !== null && footBox.bottom <= dialogBox.bottom + 1 && footBox.h > 36,
+		footerVisible: footBox !== null && dialogBox !== null && footBox.bottom <= dialogBox.bottom + 1 && footBox.h > 36,
 		headerVisible: headBox !== null && titleBox !== null && titleBox.h > 0 && headBox.h > 32,
 		titlePresent: title !== null && (title.textContent ?? "").trim().length > 0,
 		descPresent: desc !== null && (desc.textContent ?? "").trim().length > 0,
@@ -157,7 +158,10 @@ function readLayout(): Record<string, unknown> {
 		dialogRadius: dialogStyle?.borderRadius ?? "",
 		scrollerFlex: scrollerStyle?.flex ?? "",
 		footerInsideDialog:
-			footBox !== null && dialogBox !== null && footBox.top > dialogBox.top && footBox.bottom <= dialogBox.bottom + 1,
+			footBox !== null &&
+			dialogBox !== null &&
+			footBox.top > dialogBox.top &&
+			footBox.bottom <= dialogBox.bottom + 1,
 	};
 }
 
@@ -212,7 +216,10 @@ const scenarios = {
 				...base,
 				scrolled: scroller ? scroller.scrollTop > 0 : false,
 				contentScrolls: scroller ? scroller.scrollHeight > scroller.clientHeight : false,
-				headStillAtTop: headBox !== null && base.head !== null && Math.abs(headBox.top - (base.head as { top: number }).top) <= 1,
+				headStillAtTop:
+					headBox !== null &&
+					base.head !== null &&
+					Math.abs(headBox.top - (base.head as { top: number }).top) <= 1,
 				footStillAtBottom:
 					footBox !== null &&
 					base.foot !== null &&
@@ -262,7 +269,16 @@ const scenarios = {
 							return s.overflowY === "auto" || s.overflowY === "scroll";
 						})()
 					: false,
-				menuBox: menuBox ? { top: Math.round(menuBox.top), bottom: Math.round(menuBox.bottom), left: Math.round(menuBox.left), right: Math.round(menuBox.right), w: Math.round(menuBox.w), h: Math.round(menuBox.h) } : null,
+				menuBox: menuBox
+					? {
+							top: Math.round(menuBox.top),
+							bottom: Math.round(menuBox.bottom),
+							left: Math.round(menuBox.left),
+							right: Math.round(menuBox.right),
+							w: Math.round(menuBox.w),
+							h: Math.round(menuBox.h),
+						}
+					: null,
 				viewport: { w: window.innerWidth, h: window.innerHeight },
 			};
 		},
@@ -291,7 +307,8 @@ const scenarios = {
 				focusVisible: first?.matches(":focus-visible") ?? false,
 				focusRing:
 					(s !== null && (parseFloat(s.outlineWidth) > 0 || s.outlineStyle !== "none")) ||
-					(b !== null && (b.boxShadow !== "none" || (parseFloat(b.outlineWidth) > 0 && b.outlineStyle !== "none"))),
+					(b !== null &&
+						(b.boxShadow !== "none" || (parseFloat(b.outlineWidth) > 0 && b.outlineStyle !== "none"))),
 			};
 		},
 		expect: {

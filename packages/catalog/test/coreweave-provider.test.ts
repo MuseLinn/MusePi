@@ -3,8 +3,8 @@ import { getBundledModels } from "@musepi/pi-catalog/models";
 import { DEFAULT_MODEL_PER_PROVIDER, PROVIDER_DESCRIPTORS } from "@musepi/pi-catalog/provider-models/descriptors";
 import {
 	coreWeaveModelManagerOptions,
-	MODELS_DEV_PROVIDER_DESCRIPTORS,
 	mapModelsDevToModels,
+	MODELS_DEV_PROVIDER_DESCRIPTORS,
 } from "@musepi/pi-catalog/provider-models/openai-compat";
 import type { FetchImpl } from "@musepi/pi-catalog/types";
 

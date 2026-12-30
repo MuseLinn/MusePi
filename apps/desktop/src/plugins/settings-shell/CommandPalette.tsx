@@ -1,5 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { playSpeedline, type TranslationKey, t, tLoose } from "@musepi/client-core";
+import { playSpeedline, t, tLoose, type TranslationKey } from "@musepi/client-core";
 import { Segmented, type SegmentedOption } from "@musepi/client-core/src/components/shell/Segmented";
 import { tFor } from "@musepi/client-core/src/i18n/index";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
@@ -16,7 +16,6 @@ import { ArrowUp, LayoutGrid, Loader2, MessageSquare, Rocket, Search, Sparkles, 
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { navGroups, SearchAgentCard } from "./SettingsNav";
 import {
 	executeSearchAgentIntent,
 	formatShortModelLabel,
@@ -26,6 +25,7 @@ import {
 	searchBilingualSettings,
 	useSearchAgentModel,
 } from "./search-agent";
+import { navGroups, SearchAgentCard } from "./SettingsNav";
 
 type PaletteTab = "all" | "actions" | "sessions";
 

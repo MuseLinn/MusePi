@@ -15,7 +15,6 @@ import { FileSessionStorage, type WriteTextAtomicOptions } from "@musepi/pi-codi
 import type { SessionTitleUpdate } from "@musepi/pi-coding-agent/session/session-title-slot";
 import { resetSessionTitleIndexForTests } from "@musepi/pi-coding-agent/session/title-index";
 import { getConfigRootDir, removeSyncWithRetries, setAgentDir } from "@musepi/pi-utils";
-
 import { makeAssistantMessage } from "./helpers";
 
 class CountingTitleSlotStorage extends FileSessionStorage {

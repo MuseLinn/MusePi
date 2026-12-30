@@ -9,13 +9,13 @@ import { loadEntriesFromFile } from "../../session/session-loader";
 import { SessionManager } from "../../session/session-manager";
 import { HIDDEN_BY_DEFAULT_ENTRY_TYPES } from "../../session/transcript-records";
 import type { ExportThemeNames } from "./args";
-import templateCssPath from "./template.css" with { type: "file" };
 import templateHtmlPath from "./template.html" with { type: "file" };
 import templateJsPath from "./template.js" with { type: "file" };
 // Pre-built React tool renderers: built by `gen:tool-views` (`bun run gen:tool-views`),
 // run automatically by root `prepare` on install and by `prepack` at publish.
 import toolViewsJsPath from "./tool-views.generated.js" with { type: "file" };
 import { webExportThemeVars } from "./web-palette";
+import templateCssPath from "./template.css" with { type: "file" };
 
 export { type ExportThemeNames, parseExportArgs } from "./args";
 

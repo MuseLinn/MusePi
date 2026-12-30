@@ -7,6 +7,7 @@ import * as natives from "@musepi/pi-natives";
 import type { Component } from "@musepi/pi-tui";
 import { Text } from "@musepi/pi-tui";
 import { formatGroupedPaths, hasFsCode, isEnoent, prompt, untilAborted } from "@musepi/pi-utils";
+import type { ToolSession } from ".";
 import type { RenderResultOptions } from "../extensibility/custom-tools/types";
 import { InternalUrlRouter } from "../internal-urls";
 import { splitMemoryGlobPattern } from "../internal-urls/memory-protocol";
@@ -31,13 +32,12 @@ import {
 	PREVIEW_LIMITS,
 } from "../render/render-utils";
 import type { Theme } from "../render/theme/theme";
-import { type TruncationResult, truncateHead } from "../session/streaming-output";
+import { truncateHead, type TruncationResult } from "../session/streaming-output";
 import { isScoutSpawnable } from "../task/spawn-policy";
 import { Ellipsis, fileHyperlink, renderFileList, renderStatusLine, renderTreeList, truncateToWidth } from "../tui";
-import type { ToolSession } from ".";
 import { applyListLimit } from "./list-limit";
 import { formatFullOutputReference, type OutputMeta } from "./output-meta";
-import { ToolAbortError, ToolError, throwIfAborted } from "./tool-errors";
+import { throwIfAborted, ToolAbortError, ToolError } from "./tool-errors";
 import { toolResult } from "./tool-result";
 
 const findSchema = type({

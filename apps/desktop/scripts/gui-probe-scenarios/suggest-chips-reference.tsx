@@ -56,9 +56,8 @@ const scenarios = {
 		measure(body) {
 			const chip = body.querySelector<HTMLElement>(".gui-suggest-chip");
 			const btn =
-				[...body.querySelectorAll<HTMLElement>(".gui-btn")].find(
-					el => !el.classList.contains("gui-btn-primary"),
-				) ?? null;
+				[...body.querySelectorAll<HTMLElement>(".gui-btn")].find(el => !el.classList.contains("gui-btn-primary")) ??
+				null;
 			const input = body.querySelector<HTMLElement>(".gui-input");
 			const styleOf = (el: HTMLElement | null) => (el ? getComputedStyle(el) : null);
 			const chipStyle = styleOf(chip);
@@ -78,8 +77,8 @@ const scenarios = {
 					btnBorder: btnStyle?.borderWidth ?? "",
 					usesControlWell:
 						(btnStyle?.boxShadow ?? "").includes("var(--control-rim)") ||
-						(inputStyle?.boxShadow ?? "").includes("inset 0 1px 0") &&
-							!(inputStyle?.boxShadow ?? "").includes("inset 0 -1px 0"),
+						((inputStyle?.boxShadow ?? "").includes("inset 0 1px 0") &&
+							!(inputStyle?.boxShadow ?? "").includes("inset 0 -1px 0")),
 				},
 			};
 		},

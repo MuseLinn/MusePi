@@ -218,8 +218,7 @@ let providerInFlightRootOverride: string | undefined;
 let providerInFlightHeartbeatMsOverride: number | undefined;
 let providerInFlightHeartbeatFlushTimeoutMsOverride: number | undefined;
 let providerInFlightHeartbeatWriterOverride:
-	| ((writeProviderInFlightInfo: () => Promise<void>) => Promise<void>)
-	| undefined;
+	((writeProviderInFlightInfo: () => Promise<void>) => Promise<void>) | undefined;
 let providerInFlightLeaseRemoverOverride: ((leasePath: string) => Promise<void>) | undefined;
 let providerInFlightWaitObserverOverride: ((provider: string) => void) | undefined;
 

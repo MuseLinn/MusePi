@@ -33,9 +33,9 @@ import {
 	type OneshotRetryOptions,
 	retryTransientCompletion,
 	type ServiceTier,
+	shouldSendServiceTier,
 	type SimpleStreamOptions,
 	type StopReason,
-	shouldSendServiceTier,
 	type ToolChoice,
 	type Usage,
 } from "@musepi/pi-ai";
@@ -46,8 +46,8 @@ import {
 	type Span,
 	SpanKind,
 	SpanStatusCode,
-	type Tracer,
 	trace,
+	type Tracer,
 } from "@opentelemetry/api";
 import { AgentRunCollector, type AgentRunCoverage, type AgentRunSummary, type ToolStatus } from "./run-collector";
 import type { AgentTool } from "./types";
@@ -210,8 +210,7 @@ export interface CostEstimatorContext {
  *   undefined                      — no opinion; nothing emitted
  */
 export type CostEstimate =
-	| { readonly usd: number; readonly inputUsd?: number; readonly outputUsd?: number }
-	| { readonly unavailable: string };
+	{ readonly usd: number; readonly inputUsd?: number; readonly outputUsd?: number } | { readonly unavailable: string };
 
 export interface CostDelta {
 	readonly conversationId: string | undefined;

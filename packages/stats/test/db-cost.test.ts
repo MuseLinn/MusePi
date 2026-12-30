@@ -93,14 +93,16 @@ describe("stats GPT cost correction", () => {
 
 		const database = new Database(getStatsDbPath());
 		database
-			.prepare(`
+			.prepare(
+				`
 				INSERT INTO messages (
 					session_file, entry_id, folder, model, provider, api, timestamp,
 					duration, ttft, stop_reason, error_message,
 					input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, total_tokens, premium_requests,
 					cost_input, cost_output, cost_cache_read, cost_cache_write, cost_total
 				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			`)
+			`,
+			)
 			.run(
 				"/tmp/session.jsonl",
 				"backfilled",

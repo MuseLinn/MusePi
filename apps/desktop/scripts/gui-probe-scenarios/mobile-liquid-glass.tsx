@@ -10,7 +10,13 @@ export default {
 		async render(root: HTMLElement) {
 			ensureLiquidGlass();
 			await mount(
-				<div style={{ width: "100%", height: 260, background: "repeating-linear-gradient(90deg, #345 0 24px, #cda 24px 48px)" }}>
+				<div
+					style={{
+						width: "100%",
+						height: 260,
+						background: "repeating-linear-gradient(90deg, #345 0 24px, #cda 24px 48px)",
+					}}
+				>
 					<MobileTabBar active="connect" chatAvailable onChange={() => {}} />
 				</div>,
 				root,
@@ -23,15 +29,25 @@ export default {
 			const frost = bar.querySelector<HTMLElement>(".gui-liquid-glass-frost");
 			const items = [...bar.querySelectorAll<HTMLElement>("button")];
 			return {
-				elements: { bar: { box: { w: Math.round(bar.getBoundingClientRect().width), h: Math.round(bar.getBoundingClientRect().height) } } },
-				material: getComputedStyle(bar).backgroundColor !== "rgba(0, 0, 0, 0)" && getComputedStyle(bar).isolation === "isolate",
+				elements: {
+					bar: {
+						box: {
+							w: Math.round(bar.getBoundingClientRect().width),
+							h: Math.round(bar.getBoundingClientRect().height),
+						},
+					},
+				},
+				material:
+					getComputedStyle(bar).backgroundColor !== "rgba(0, 0, 0, 0)" &&
+					getComputedStyle(bar).isolation === "isolate",
 				edge: getComputedStyle(bar, "::after").boxShadow.includes("inset"),
 				warpCount: bar.querySelectorAll(".gui-liquid-glass-warp").length,
 				frostBlur: frost ? getComputedStyle(frost).backdropFilter : "none",
 				frostBlurOk: frost ? getComputedStyle(frost).backdropFilter.includes("blur") : false,
 				touchTargets: items.length,
 				touchTargetsOk: items.length === 3 && items.every(item => item.getBoundingClientRect().height >= 48),
-				fitsViewport: bar.getBoundingClientRect().left >= 0 && bar.getBoundingClientRect().right <= window.innerWidth,
+				fitsViewport:
+					bar.getBoundingClientRect().left >= 0 && bar.getBoundingClientRect().right <= window.innerWidth,
 			};
 		},
 		expect: {

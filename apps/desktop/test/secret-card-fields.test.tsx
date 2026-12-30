@@ -4,8 +4,8 @@ import { setLocale } from "@musepi/client-core";
 import {
 	type SecretAnswer,
 	SecretCard,
-	type SecretRequest,
 	secretHttpSchemeLabel,
+	type SecretRequest,
 } from "@musepi/client-core/src/components/SecretCard";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";

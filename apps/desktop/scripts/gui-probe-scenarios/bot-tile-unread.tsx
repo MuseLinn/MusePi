@@ -36,8 +36,7 @@ const pane = (
 		<BotLanePanel
 			rpc={
 				{
-					request: async (method: string) =>
-						method === "bot.list" ? bots : method === "group.list" ? [] : null,
+					request: async (method: string) => (method === "bot.list" ? bots : method === "group.list" ? [] : null),
 				} as never
 			}
 		/>
@@ -136,7 +135,9 @@ export default {
 			const paneBox = pane?.getBoundingClientRect();
 			const tileBox = tile?.getBoundingClientRect();
 			const offset =
-				paneBox && tileBox ? Math.round((tileBox.left + tileBox.right) / 2 - (paneBox.left + paneBox.right) / 2) : null;
+				paneBox && tileBox
+					? Math.round((tileBox.left + tileBox.right) / 2 - (paneBox.left + paneBox.right) / 2)
+					: null;
 			return {
 				elements: { tile: readElement(tile ?? null) },
 				tiles: body.querySelectorAll("[data-bot-tile]").length,

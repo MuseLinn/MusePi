@@ -7,13 +7,13 @@ import { DialogFrame, HeightMorph } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { RefreshCw } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { PluginDetailTabs } from "./PluginDetailTabs";
 import {
 	looksLikeMarkdown,
 	type PluginDetailTabId,
 	resolveActiveTab,
 	resolvePluginDetailTabs,
 } from "./plugin-detail-tabs";
+import { PluginDetailTabs } from "./PluginDetailTabs";
 import { SuggestedPromptsList } from "./SuggestedPromptsList";
 import "./gui-marketplace-detail.css";
 

@@ -1,6 +1,5 @@
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, it, vi } from "bun:test";
-
 import { AuthStorage, SqliteAuthCredentialStore } from "@musepi/pi-ai/auth-storage";
 import { convertMessages } from "@musepi/pi-ai/providers/openai-completions";
 import { getOAuthProviders } from "@musepi/pi-ai/registry/oauth";

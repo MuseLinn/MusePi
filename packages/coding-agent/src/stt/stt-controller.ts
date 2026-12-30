@@ -4,7 +4,7 @@ import { settings } from "../config/settings";
 import { resolveEnabledSttModel } from "../voice/engine-denylist";
 import type { GateState, SpeakerMode } from "../voice/frontend/gate";
 import { getVoiceFrontendService } from "../voice/frontend/service";
-import { type SttStreamHandle, sttClient } from "./asr-client";
+import { sttClient, type SttStreamHandle } from "./asr-client";
 import { downloadSttModel, isSttModelCached } from "./downloader";
 import { evaluateSubmitTrigger } from "./submit-trigger";
 

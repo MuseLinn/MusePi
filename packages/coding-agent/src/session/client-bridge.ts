@@ -42,8 +42,7 @@ export interface ClientBridgePermissionOption {
 }
 
 export type ClientBridgePermissionOutcome =
-	| { outcome: "cancelled" }
-	| { outcome: "selected"; optionId: string; kind?: ClientBridgePermissionOptionKind };
+	{ outcome: "cancelled" } | { outcome: "selected"; optionId: string; kind?: ClientBridgePermissionOptionKind };
 
 export interface ClientBridgeTerminalExitStatus {
 	exitCode?: number | null;

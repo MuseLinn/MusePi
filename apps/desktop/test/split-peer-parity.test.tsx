@@ -43,16 +43,10 @@ for (const [key, value] of Object.entries({
 
 import type { RpcClient } from "@musepi/client-core";
 import { formatAgentLastActivity } from "@musepi/client-core/src/lib/agent-identity";
-import {
-	EMPTY_PANEL_TAB_STATE,
-	serializePanelTabs,
-	upsertPanelTab,
-} from "@musepi/client-core/src/lib/panel-tabs";
-import { registerSideSessionStore, unregisterSideSessionStore } from "@musepi/client-core/src/lib/side-session-stores";
+import { EMPTY_PANEL_TAB_STATE, serializePanelTabs, upsertPanelTab } from "@musepi/client-core/src/lib/panel-tabs";
 import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
-import {
-	useSlotComponents,
-} from "@musepi/client-core/src/lib/slot-registry";
+import { registerSideSessionStore, unregisterSideSessionStore } from "@musepi/client-core/src/lib/side-session-stores";
+import { useSlotComponents } from "@musepi/client-core/src/lib/slot-registry";
 import {
 	readWelcomeStatsMode,
 	setWelcomeStatsMode,
@@ -61,22 +55,22 @@ import {
 	welcomeStatsModeKey,
 } from "@musepi/client-core/src/lib/usage-insights";
 import { usePanelTabs } from "@musepi/client-core/src/lib/use-panel-tabs";
+import { COMPOSER_BAR_SLOT, COMPOSER_DOCK_SLOT } from "@musepi/client-ui-composer/client";
 import {
 	insertReferenceIntoAddToChat,
 	readAddToChatValue,
 	registerAddToChatDraft,
 } from "@musepi/client-ui-composer/src/composer/add-to-chat";
-import { COMPOSER_BAR_SLOT, COMPOSER_DOCK_SLOT } from "@musepi/client-ui-composer/client";
-import { lookupSessionTitle, seedSessionTitle } from "@musepi/client-ui-composer/src/composer/use-composer-marks";
-import { parseHighlightSpans } from "@musepi/client-ui-composer/src/composer/token-spans";
 import {
 	SessionComposer,
 	type SessionComposerProps,
 	type SlotHostProps,
 } from "@musepi/client-ui-composer/src/composer/SessionComposer";
+import { parseHighlightSpans } from "@musepi/client-ui-composer/src/composer/token-spans";
+import { lookupSessionTitle, seedSessionTitle } from "@musepi/client-ui-composer/src/composer/use-composer-marks";
+import { focusPaneComposerOnBlankClick } from "@musepi/client-ui-conversation/src/client/pane-composer-focus";
 import { SideSessionView } from "@musepi/client-ui-conversation/src/client/SideSessionView";
 import { SplitPaneContainer } from "@musepi/client-ui-conversation/src/client/SplitPaneContainer";
-import { focusPaneComposerOnBlankClick } from "@musepi/client-ui-conversation/src/client/pane-composer-focus";
 import { GuiHeader } from "@musepi/client-ui-layout/src/client/GuiHeader";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { act } from "react";
@@ -389,13 +383,17 @@ describe("split-pane peer parity", () => {
 		localStorage.setItem(
 			keyA,
 			JSON.stringify(
-				serializePanelTabs(upsertPanelTab(EMPTY_PANEL_TAB_STATE, { surface: "diff", target: null, label: "Changes" })),
+				serializePanelTabs(
+					upsertPanelTab(EMPTY_PANEL_TAB_STATE, { surface: "diff", target: null, label: "Changes" }),
+				),
 			),
 		);
 		localStorage.setItem(
 			keyB,
 			JSON.stringify(
-				serializePanelTabs(upsertPanelTab(EMPTY_PANEL_TAB_STATE, { surface: "files", target: null, label: "Files" })),
+				serializePanelTabs(
+					upsertPanelTab(EMPTY_PANEL_TAB_STATE, { surface: "files", target: null, label: "Files" }),
+				),
 			),
 		);
 
@@ -600,11 +598,7 @@ describe("split-pane peer parity", () => {
 				onClosePane={() => {}}
 				renderPane={leaf => (
 					<div>
-						<button
-							type="button"
-							data-stop-btn={leaf.id}
-							onPointerDown={e => e.stopPropagation()}
-						>
+						<button type="button" data-stop-btn={leaf.id} onPointerDown={e => e.stopPropagation()}>
 							{leaf.label}
 						</button>
 					</div>

@@ -209,8 +209,7 @@ describe("ast_edit tool schema", () => {
 
 			const text = previewResult.content.find(content => content.type === "text")?.text ?? "";
 			const details = previewResult.details as
-				| { totalReplacements?: number; fileReplacements?: Array<{ path: string; count: number }> }
-				| undefined;
+				{ totalReplacements?: number; fileReplacements?: Array<{ path: string; count: number }> } | undefined;
 
 			// Multi-level tree output: `# packages/pkg-…/src/`, `## root.ts#<hash>`, then a
 			// nested `## nested/` directory with `### child.ts#<hash>` under it.

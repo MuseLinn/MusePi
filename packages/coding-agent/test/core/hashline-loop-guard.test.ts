@@ -4,8 +4,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { resetSettingsForTest, Settings } from "@musepi/pi-coding-agent/config/settings";
 import {
-	type ExecuteHashlineSingleOptions,
 	executeHashlineSingle,
+	type ExecuteHashlineSingleOptions,
 	formatHashlineHeader,
 	getFileSnapshotStore as getFileReadCache,
 } from "@musepi/pi-coding-agent/edit";

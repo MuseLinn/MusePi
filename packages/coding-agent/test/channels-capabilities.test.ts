@@ -901,8 +901,8 @@ describe("materializeIncomingFiles and cross-device approval sync", () => {
 			const seenKinds: string[] = [];
 			const createFake = () => {
 				let sink:
-					| ((kind: string, from: string, text: string, images?: never, meta?: never) => Promise<void>)
-					| null = null;
+					((kind: string, from: string, text: string, images?: never, meta?: never) => Promise<void>) | null =
+					null;
 				let state: "off" | "connected" = "off";
 				return {
 					kind: "feishu" as const,

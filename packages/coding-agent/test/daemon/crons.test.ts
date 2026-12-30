@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import {
-	type ChatTrigger,
-	type CronSchedule,
-	type CronTask,
 	channelTriggerMatches,
+	type ChatTrigger,
 	chatTriggerMatches,
 	checkWatchTrigger,
 	computeNextRun,
 	createSpecOf,
+	type CronSchedule,
+	type CronTask,
 	mailTriggerMatches,
 	mergeCronTask,
 	nextCronScheduleRuns,

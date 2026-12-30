@@ -1,3 +1,5 @@
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
+import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
 /**
  * Visual of the right-hand bot pane: default identity, then the inline
  * appearance editor after the avatar is clicked.
@@ -5,8 +7,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
-import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
-import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 
 const bot = {
 	id: "hagen",
@@ -28,8 +28,7 @@ const rpc = {
 		if (method === "presets.list") return { modes: [{ id: "work", label: "Work" }] };
 		if (method === "bot.persona") return { identity: "", soul: "", user: "" };
 		if (method === "cron.list") return { tasks: [], runs: [] };
-		if (method === "memory.workspace")
-			return { supported: true, files: [{ name: "MEMORY.md", size: 240 }] };
+		if (method === "memory.workspace") return { supported: true, files: [{ name: "MEMORY.md", size: 240 }] };
 		if (method === "notes.list")
 			return { notes: [{ id: "brief", body: "Keep the weekly brief short.\nNext: ship 0.8." }] };
 		return { ok: true };
@@ -126,7 +125,9 @@ function measureCompactPop() {
 	const stage = pop?.querySelector<HTMLElement>(".gui-bot-look-family-stage")?.getBoundingClientRect();
 	const dot = pop?.querySelector<HTMLElement>(".gui-bot-color")?.getBoundingClientRect();
 	const tabs = pop?.querySelector<HTMLElement>(".gui-bot-look-pop-tabs");
-	const segItems = tabs ? [...tabs.querySelectorAll<HTMLElement>("[role='radio'], [data-segmented-item], button")] : [];
+	const segItems = tabs
+		? [...tabs.querySelectorAll<HTMLElement>("[role='radio'], [data-segmented-item], button")]
+		: [];
 	const activeSeg = segItems.find(el => el.getAttribute("aria-checked") === "true" || el.dataset.selected === "true");
 	const idleSeg = segItems.find(el => el !== activeSeg);
 	const reset = pop?.querySelector<HTMLElement>("[data-bot-look-reset-default]");

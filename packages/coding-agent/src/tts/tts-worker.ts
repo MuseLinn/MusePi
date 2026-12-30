@@ -110,8 +110,7 @@ interface TransformersEnv {
 
 /** A loaded TTS engine instance plus its engine tag, cached per tier key. */
 type TtsSynthesizer =
-	| { engine: "kokoro"; instance: KokoroTtsInstance }
-	| { engine: "sherpa"; instance: SherpaOfflineTts };
+	{ engine: "kokoro"; instance: KokoroTtsInstance } | { engine: "sherpa"; instance: SherpaOfflineTts };
 
 const models = new Map<TtsLocalModelKey, Promise<TtsSynthesizer>>();
 let synthesizeQueue = Promise.resolve();

@@ -22,8 +22,8 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import type { StreamFn } from "@musepi/pi-agent-core";
 import {
-	type CompactionPreparation,
 	compact,
+	type CompactionPreparation,
 	createFileOps,
 	DEFAULT_COMPACTION_SETTINGS,
 } from "@musepi/pi-agent-core/compaction";

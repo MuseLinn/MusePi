@@ -2,7 +2,7 @@ import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { type HapticKind, haptic, hapticSemantic, SEMANTIC_HAPTIC_FALLBACKS } from "../src/lib/haptics";
+import { haptic, type HapticKind, hapticSemantic, SEMANTIC_HAPTIC_FALLBACKS } from "../src/lib/haptics";
 
 GlobalRegistrator.register();
 

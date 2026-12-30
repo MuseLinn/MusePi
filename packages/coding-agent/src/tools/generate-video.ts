@@ -103,8 +103,7 @@ export const generateVideoTool: CustomTool<typeof generateVideoSchema, VideoGene
 
 			const configuredOrder = ctx.settings?.get?.("providers.videoOrder") as readonly VideoProvider[] | undefined;
 			const configuredModels = ctx.settings?.get?.("providers.videoModels") as
-				| Readonly<Record<string, string>>
-				| undefined;
+				Readonly<Record<string, string>> | undefined;
 			const legacyMedia = parseCustomMediaProviders(ctx.settings?.get?.("providers.customMedia"));
 			const modelsConfigMedia = extractCustomMediaProvidersFromModelsConfig(ModelsConfigFile.tryLoad().value);
 			const customVideoProviders = mergeCustomMediaProviders(legacyMedia, modelsConfigMedia).filter(entry =>

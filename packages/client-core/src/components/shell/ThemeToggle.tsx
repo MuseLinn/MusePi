@@ -1,7 +1,7 @@
 import { type LucideIcon, Monitor, Moon, Sun } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { type TranslationKey, t } from "../../i18n/index.js";
+import { t, type TranslationKey } from "../../i18n/index.js";
 import { type ThemePreference, useThemePreference } from "../../lib/theme";
 import { Segmented, type SegmentedOption } from "./Segmented";
 

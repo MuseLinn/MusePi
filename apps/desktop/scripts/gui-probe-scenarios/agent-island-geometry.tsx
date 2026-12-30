@@ -1,3 +1,4 @@
+import { MockConversationPreview } from "@musepi/client-ui-conversation/src/client/MockConversationPreview";
 /**
  * The chat's agent island is a FIXED 40px pill that has to sit inside the
  * 52px band the scroller reserves for it. Its avatar is the one part of the
@@ -16,7 +17,6 @@
 import type { CSSProperties } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
-import { MockConversationPreview } from "@musepi/client-ui-conversation/src/client/MockConversationPreview";
 
 const framed = (
 	<div style={{ width: 720, height: 560, position: "relative" } as CSSProperties}>

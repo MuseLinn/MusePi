@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import type { ClientRect } from "@dnd-kit/core";
 import {
+	panelDropPointer,
 	type PanelDropQuery,
 	type PanelDropZone,
-	panelDropPointer,
 	resolvePanelDrop,
 } from "@musepi/client-core/src/lib/panel-tab-dnd";
 

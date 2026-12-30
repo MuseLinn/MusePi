@@ -18,16 +18,7 @@ import { entryStartMs, type SessionEntry } from "@musepi/pi-wire";
 import type { OrbState } from "../vendor/thinking-orbs";
 
 export type AgentPhase =
-	| "starting"
-	| "idle"
-	| "thinking"
-	| "streaming"
-	| "tool"
-	| "awaiting-user"
-	| "done"
-	| "error"
-	| "paused"
-	| "closing";
+	"starting" | "idle" | "thinking" | "streaming" | "tool" | "awaiting-user" | "done" | "error" | "paused" | "closing";
 
 /** The verbs Aora's adapter vocabulary already speaks. */
 export type AgentActivityVerb =

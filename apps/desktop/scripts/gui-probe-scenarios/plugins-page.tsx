@@ -7,8 +7,8 @@
  * experimental group).
  */
 import type { RpcClient } from "@musepi/client-core";
-import type { ReactNode } from "react";
 import { UnifiedPluginsView } from "@musepi/client-ui-plugin-market/src/client/UnifiedPluginsView";
+import type { ReactNode } from "react";
 import CapabilityCenterPage from "../../src/plugins/capability-center/page";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { clickText, mount, readBox } from "../gui-probe-helpers";
@@ -125,7 +125,8 @@ const RICH_ANDROID_EXTENSION = builtin({
 	id: "plugin-module:musepi-android-emulator",
 	name: "musepi-android-emulator",
 	displayName: "Android 设备中心",
-	description: "集成 Android CLI、设备中心与 Compose 预览：管理模拟器与真机、标注截图、检查布局树、运行应用、读取 logcat 并渲染 Jetpack Compose @Preview。",
+	description:
+		"集成 Android CLI、设备中心与 Compose 预览：管理模拟器与真机、标注截图、检查布局树、运行应用、读取 logcat 并渲染 Jetpack Compose @Preview。",
 	icon: "brand:android",
 	version: "0.9.0",
 	packageName: "musepi-android-emulator",
@@ -164,7 +165,18 @@ const RICH_ANDROID_EXTENSION = builtin({
 	],
 	declared: {
 		manifests: ["musepi-cordis"],
-		counts: { skills: 4, agents: 0, rules: 0, commands: 0, mcpServers: 0, hooks: 0, extensions: 1, slots: 2, uiModules: 3, assets: 0 },
+		counts: {
+			skills: 4,
+			agents: 0,
+			rules: 0,
+			commands: 0,
+			mcpServers: 0,
+			hooks: 0,
+			extensions: 1,
+			slots: 2,
+			uiModules: 3,
+			assets: 0,
+		},
 		items: {
 			skills: ["android-cli", "android-device-hub", "android-emulator", "compose-preview"],
 			agents: [],
@@ -188,10 +200,35 @@ const RICH_ANDROID_EXTENSION = builtin({
 		],
 		fileViewers: [{ extensions: [".apk"], label: "Android 设备中心", panelSlot: "panel.tab.android-emulator" }],
 		skillDetails: [
-			{ name: "android-cli", description: "Use the android CLI together with MusePi's android_emulator tool to inspect layouts and run projects.", filePath: "/pkg/android/skills/android-cli/SKILL.md", indexTokens: 120, fullTokens: 780 },
-			{ name: "android-device-hub", description: "Manage Android emulators and connected physical devices in the Android Device Hub panel.", filePath: "/pkg/android/skills/android-device-hub/SKILL.md", indexTokens: 110, fullTokens: 640 },
-			{ name: "android-emulator", description: "Visually debug an Android app with an emulator or ADB device.", filePath: "/pkg/android/skills/android-emulator/SKILL.md", indexTokens: 135, fullTokens: 820 },
-			{ name: "compose-preview", description: "Discover and render Jetpack Compose @Preview functions inside the workspace.", filePath: "/pkg/android/skills/compose-preview/SKILL.md", indexTokens: 135, fullTokens: 590 },
+			{
+				name: "android-cli",
+				description:
+					"Use the android CLI together with MusePi's android_emulator tool to inspect layouts and run projects.",
+				filePath: "/pkg/android/skills/android-cli/SKILL.md",
+				indexTokens: 120,
+				fullTokens: 780,
+			},
+			{
+				name: "android-device-hub",
+				description: "Manage Android emulators and connected physical devices in the Android Device Hub panel.",
+				filePath: "/pkg/android/skills/android-device-hub/SKILL.md",
+				indexTokens: 110,
+				fullTokens: 640,
+			},
+			{
+				name: "android-emulator",
+				description: "Visually debug an Android app with an emulator or ADB device.",
+				filePath: "/pkg/android/skills/android-emulator/SKILL.md",
+				indexTokens: 135,
+				fullTokens: 820,
+			},
+			{
+				name: "compose-preview",
+				description: "Discover and render Jetpack Compose @Preview functions inside the workspace.",
+				filePath: "/pkg/android/skills/compose-preview/SKILL.md",
+				indexTokens: 135,
+				fullTokens: 590,
+			},
 		],
 		metadata: {
 			author: "MusePi Android Tools",
@@ -205,13 +242,51 @@ const RICH_ANDROID_EXTENSION = builtin({
 		commands: [],
 		settings: [],
 		slots: ["panel.tab.android-emulator", "panel.tab.android-compose-preview"],
-		rpc: ["sdkStatus", "devices", "start", "stop", "frame", "screenshot", "annotatedScreen", "tap", "swipe", "key", "text", "install", "launch", "run", "uiTree", "layout", "logcat", "previewList", "previewRender"],
+		rpc: [
+			"sdkStatus",
+			"devices",
+			"start",
+			"stop",
+			"frame",
+			"screenshot",
+			"annotatedScreen",
+			"tap",
+			"swipe",
+			"key",
+			"text",
+			"install",
+			"launch",
+			"run",
+			"uiTree",
+			"layout",
+			"logcat",
+			"previewList",
+			"previewRender",
+		],
 		systemPromptSections: [],
 		subagents: [],
 		widgets: [],
 		services: [],
-		counts: { tools: 1, toolViews: 1, commands: 0, settings: 0, slots: 2, rpc: 19, systemPromptSections: 0, subagents: 0, widgets: 0, services: 0 },
-		toolDetails: [{ name: "android_emulator", label: "Android Device Hub", description: "Inspect and operate Android devices, emulators, and Compose previews via the android CLI.", tokens: 420 }],
+		counts: {
+			tools: 1,
+			toolViews: 1,
+			commands: 0,
+			settings: 0,
+			slots: 2,
+			rpc: 19,
+			systemPromptSections: 0,
+			subagents: 0,
+			widgets: 0,
+			services: 0,
+		},
+		toolDetails: [
+			{
+				name: "android_emulator",
+				label: "Android Device Hub",
+				description: "Inspect and operate Android devices, emulators, and Compose previews via the android CLI.",
+				tokens: 420,
+			},
+		],
 		slotDetails: [
 			{ slot: "panel.tab.android-emulator", label: "Android 设备中心", availability: "on-demand" },
 			{ slot: "panel.tab.android-compose-preview", label: "Compose 预览", availability: "on-demand" },
@@ -256,7 +331,11 @@ function fakePageRpc(extensions: Record<string, unknown>[] = EXTENSIONS): RpcCli
 					return { available: true, path: "C:/Android/Sdk/emulator/emulator.exe", version: "2 AVD(s)" };
 				}
 				if (key === "androidCliPath") {
-					return { available: true, path: "C:/Android/Sdk/cmdline-tools/latest/bin/android.bat", version: "android 1.0" };
+					return {
+						available: true,
+						path: "C:/Android/Sdk/cmdline-tools/latest/bin/android.bat",
+						version: "android 1.0",
+					};
 				}
 				return {
 					available: true,

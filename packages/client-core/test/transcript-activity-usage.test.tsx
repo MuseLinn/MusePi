@@ -10,8 +10,8 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { AssistantMessage, SessionEntry } from "@musepi/pi-wire";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { Transcript } from "../src/components/transcript/Transcript";
 import { toolActivityPolicy } from "../src/components/transcript/tool-activity-policy";
+import { Transcript } from "../src/components/transcript/Transcript";
 import { hasVisibleAssistantBody, showsTurnUsage } from "../src/components/transcript/transcript-content";
 import { getLocaleSnapshot, setLocale } from "../src/i18n/index.js";
 

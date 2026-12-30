@@ -10,7 +10,7 @@
  */
 
 import type { RpcClient } from "@musepi/client-core";
-import { fmtDuration, type TranslationKey, t } from "@musepi/client-core";
+import { fmtDuration, t, type TranslationKey } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { onDaemonEvents, onStreamKinds } from "@musepi/client-core/src/lib/daemon-events-hub";
 import {
@@ -273,8 +273,7 @@ export function BotActivityPane({
 		});
 		try {
 			const res = (await rpc.request("helper.stop", { helperId, sessionId })) as
-				| { ok?: boolean; error?: string }
-				| undefined;
+				{ ok?: boolean; error?: string } | undefined;
 			if (res && res.ok === false) {
 				throw new Error(res.error || t("agents.botActivityError"));
 			}

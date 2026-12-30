@@ -1101,8 +1101,7 @@ describe("AgentSession message pipeline", () => {
 				.find(c => c.type === "toolCall") as { arguments?: unknown } | undefined;
 			expect(toolCallBlock?.arguments).toEqual({ command: "echo revised" });
 			const toolResult = messages.find(m => m.role === "toolResult") as
-				| { content: Array<{ type: string; text?: string }> }
-				| undefined;
+				{ content: Array<{ type: string; text?: string }> } | undefined;
 			const text = toolResult?.content.find(block => block.type === "text")?.text ?? "";
 			expect(text).toContain("revised");
 			expect(text).not.toContain("original");

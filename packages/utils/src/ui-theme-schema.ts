@@ -50,15 +50,7 @@ export interface ThemeSyntaxTokens {
 }
 
 export type SyntaxTokenRole =
-	| "comment"
-	| "keyword"
-	| "function"
-	| "variable"
-	| "string"
-	| "number"
-	| "type"
-	| "operator"
-	| "punctuation";
+	"comment" | "keyword" | "function" | "variable" | "string" | "number" | "type" | "operator" | "punctuation";
 
 export const SYNTAX_TOKEN_ROLES: readonly SyntaxTokenRole[] = [
 	"comment",

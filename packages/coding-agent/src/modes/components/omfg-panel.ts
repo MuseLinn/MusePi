@@ -5,14 +5,7 @@ import { getMarkdownTheme, theme } from "../../render/theme/theme";
 import { DynamicBorder } from "./dynamic-border";
 
 export type OmfgPanelState =
-	| "generating"
-	| "validating"
-	| "confirming"
-	| "saving"
-	| "saved"
-	| "rejected"
-	| "aborted"
-	| "error";
+	"generating" | "validating" | "confirming" | "saving" | "saved" | "rejected" | "aborted" | "error";
 
 interface OmfgPanelComponentOptions {
 	complaint: string;

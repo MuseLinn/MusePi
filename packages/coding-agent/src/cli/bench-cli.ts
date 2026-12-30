@@ -28,10 +28,10 @@ import {
 } from "../config/model-resolver";
 import { buildServiceTierByFamily, serviceTierForAllFamilies, serviceTierSettingToTier } from "../config/service-tier";
 import { Settings } from "../config/settings";
-import cachePrefixTemplate from "../prompts/bench/cache-prefix.md" with { type: "text" };
-import cachePrefixChunk from "../prompts/bench/cache-prefix-chunk.md" with { type: "text" };
-import cacheSuffixTemplate from "../prompts/bench/cache-suffix.md" with { type: "text" };
 import benchPrompt from "../prompts/bench.md" with { type: "text" };
+import cachePrefixChunk from "../prompts/bench/cache-prefix-chunk.md" with { type: "text" };
+import cachePrefixTemplate from "../prompts/bench/cache-prefix.md" with { type: "text" };
+import cacheSuffixTemplate from "../prompts/bench/cache-suffix.md" with { type: "text" };
 import { discoverAuthStorage, loadCliExtensionProviders } from "../sdk";
 import {
 	concreteThinkingLevel,
@@ -105,10 +105,7 @@ export interface BenchRunFailure {
 export type BenchRunResult = BenchRunSuccess | BenchRunFailure;
 
 export type CacheObservation =
-	| "prompt_cache_read_observed"
-	| "prompt_cache_write_observed"
-	| "response_cache_hit_observed"
-	| "no_provider_proof";
+	"prompt_cache_read_observed" | "prompt_cache_write_observed" | "response_cache_hit_observed" | "no_provider_proof";
 
 export interface BenchCacheUsage {
 	inputTokens: number;

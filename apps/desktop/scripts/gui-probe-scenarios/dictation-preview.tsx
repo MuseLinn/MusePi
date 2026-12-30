@@ -1,7 +1,7 @@
 import { ComposerEditor, type ComposerEditorHandle } from "@musepi/client-core";
 import { createElement } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
-import { mount, measure } from "../gui-probe-helpers";
+import { measure, mount } from "../gui-probe-helpers";
 
 /** The dictation's provisional paint: the words are real document text, shown
  *  muted until the dictation is committed. This scenario checks the two things

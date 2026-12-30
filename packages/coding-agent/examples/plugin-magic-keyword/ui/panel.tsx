@@ -11,11 +11,7 @@
  * actually holds and a stale write is refused instead of clobbering.
  */
 declare const React: {
-	createElement: (
-		type: unknown,
-		props?: Record<string, unknown>,
-		...children: unknown[]
-	) => React.ReactNode;
+	createElement: (type: unknown, props?: Record<string, unknown>, ...children: unknown[]) => React.ReactNode;
 	useEffect: (fn: () => void | (() => void), deps?: unknown[]) => void;
 	useState: <T>(initial: T) => [T, (v: T | ((prev: T) => T)) => void];
 };
@@ -117,11 +113,7 @@ export default function DeepdivePanel({ extensionCall, configForm }: PanelProps)
 		React.createElement(
 			"div",
 			{ style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" } },
-			React.createElement(
-				"div",
-				{ style: { fontWeight: 600, fontSize: "13px" } },
-				"深度分析关键词",
-			),
+			React.createElement("div", { style: { fontWeight: 600, fontSize: "13px" } }, "深度分析关键词"),
 			React.createElement(
 				"button",
 				{
@@ -141,11 +133,7 @@ export default function DeepdivePanel({ extensionCall, configForm }: PanelProps)
 			"在输入框里单独输入 deepdive 并提交，即向模型追加一条隐藏的深度分析提示。",
 		),
 		info
-			? React.createElement(
-					"div",
-					{ style: { fontSize: "10.5px", color: "var(--color-text-faint, #889)" } },
-					info,
-				)
+			? React.createElement("div", { style: { fontSize: "10.5px", color: "var(--color-text-faint, #889)" } }, info)
 			: null,
 	);
 }

@@ -10,7 +10,7 @@ import { APP_NAME, getProjectDir } from "@musepi/pi-utils";
 import chalk from "@musepi/pi-utils/chalk";
 import type { PluginStaticInventory } from "@musepi/pi-wire";
 import { resolveOrDefaultProjectRegistryPath } from "../discovery/helpers";
-import { PluginManager, parseSettingValue, validateSetting } from "../extensibility/plugins";
+import { parseSettingValue, PluginManager, validateSetting } from "../extensibility/plugins";
 import type { PluginCapabilityReport } from "../extensibility/plugins/management/capability-report";
 import {
 	getInstalledPluginsRegistryPath,

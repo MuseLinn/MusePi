@@ -13,6 +13,7 @@ import {
 	isSyncEnvelope,
 	parseGitHubSyncTarget,
 	type ScryptCost,
+	sealSyncPayload,
 	SYNC_PASSPHRASE_REF,
 	SYNC_REMOTE_TOKEN_REF,
 	SyncChangedSinceUndoError,
@@ -23,7 +24,6 @@ import {
 	SyncPlanChangedError,
 	SyncPublicRepoError,
 	SyncSecretStore,
-	sealSyncPayload,
 	unsealSyncPayload,
 	WebDavSyncBackend,
 } from "../../src/daemon/sync";

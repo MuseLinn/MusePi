@@ -6,14 +6,13 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
 import {
 	accountToPluginCredentialId,
 	EnvBackend,
 	getPluginCredentialManager,
 	InMemoryBackend,
-	PluginCredentialManager,
 	pluginCredentialIdToAccount,
+	PluginCredentialManager,
 	resetPluginCredentialManager,
 	SecureStorageBackend,
 } from "@musepi/pi-coding-agent/plugin-credentials";

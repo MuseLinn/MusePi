@@ -4,9 +4,8 @@ import type { SessionEntry } from "@musepi/pi-wire";
 
 GlobalRegistrator.register();
 
-const { captureQuoteAnchor, collectQuoteMarks, findQuoteRoot, locateQuote, resolveQuoteAnchor } = await import(
-	"../src/components/transcript/quote-anchor"
-);
+const { captureQuoteAnchor, collectQuoteMarks, findQuoteRoot, locateQuote, resolveQuoteAnchor } =
+	await import("../src/components/transcript/quote-anchor");
 
 afterAll(() => {
 	void GlobalRegistrator.unregister();

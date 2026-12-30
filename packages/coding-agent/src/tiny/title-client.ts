@@ -8,8 +8,8 @@ import {
 	type RefCountedWorkerHandle,
 	resolveWorkerSpawnCmd,
 	SMOKE_TEST_TIMEOUT_MS,
-	type SpawnedSubprocess,
 	smokeTestWorker,
+	type SpawnedSubprocess,
 	spawnWorkerOrUnavailable,
 	workerEnvFromParent,
 } from "../subprocess/worker-client";

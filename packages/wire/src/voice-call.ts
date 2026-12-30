@@ -18,14 +18,7 @@ export type VoiceCallStartMode = "auto" | VoiceCallMode;
 export type VoiceCallSurface = "workbench" | "bot" | "group";
 
 export type VoiceCallPhase =
-	| "connecting"
-	| "listening"
-	| "thinking"
-	| "working"
-	| "speaking"
-	| "muted"
-	| "error"
-	| "ended";
+	"connecting" | "listening" | "thinking" | "working" | "speaking" | "muted" | "error" | "ended";
 
 export interface VoiceCallTranscriptLine {
 	id: string;

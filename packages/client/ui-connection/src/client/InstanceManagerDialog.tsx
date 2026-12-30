@@ -22,12 +22,12 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { resolveSwitchActiveHost } from "@musepi/client-core/src/lib/connection/environment-switch";
-import { ensureDeferredDesktopCss } from "@musepi/client-core/src/lib/lazy-css";
 import { type PairRouteTag, parsePairLink, targetFromPairLink } from "@musepi/client-core/src/lib/connection/pair-link";
 import { connectionPresentation } from "@musepi/client-core/src/lib/connection/presentation";
 import type { CatalogHost } from "@musepi/client-core/src/lib/connection/remote-lifecycle";
 import { type ConnectionTarget, stripToken } from "@musepi/client-core/src/lib/connection/targets";
 import { useHostCatalog } from "@musepi/client-core/src/lib/connection/use-host-catalog";
+import { ensureDeferredDesktopCss } from "@musepi/client-core/src/lib/lazy-css";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import type { RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
 import { Button, DialogFrame, Icon } from "@musepi/client-ui-primitives";

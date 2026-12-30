@@ -1,9 +1,6 @@
 import { setLocale } from "@musepi/client-core";
 import { ComposerSnowCap } from "@musepi/client-core/src/components/ComposerSnowOverlay";
-import {
-	type PetActorState,
-	writePetStageConfig,
-} from "@musepi/client-core/src/lib/pet-stage";
+import { type PetActorState, writePetStageConfig } from "@musepi/client-core/src/lib/pet-stage";
 import {
 	BUILTIN_PIXEL_PETS,
 	compilePixelFrameToSvg,
@@ -12,8 +9,8 @@ import {
 	svgTextToDataUrl,
 } from "@musepi/client-core/src/lib/pixel-pets";
 import { MultiPetStage } from "@musepi/client-ui-composer/src/composer/MultiPetStage";
-import { PetStageSettingsSection } from "../../src/plugins/ui-companion/pet-stage-section";
 import PetSettingsPage from "../../src/plugins/ui-companion/page";
+import { PetStageSettingsSection } from "../../src/plugins/ui-companion/pet-stage-section";
 import AppearanceSettingsPage from "../../src/plugins/ui-settings-appearance/page";
 import { type GuiScenario, mount, sleep } from "../gui-probe-helpers";
 
@@ -30,10 +27,62 @@ function MascotAndCompanionHarness() {
 		["pixel:musepi", "pixel:deepy", "pixel:crab", "pixel:cat"].includes(p.id),
 	);
 	const stageActors: PetActorState[] = [
-		{ id: "m", petId: "pixel:musepi", x: 52, vx: 0, dir: 1, yOffset: 0, vy: 0, mode: "idle", stackedOn: null, poseTimerMs: 2000, idleMs: 0, leapProgress: 0 },
-		{ id: "w", petId: "pixel:deepy", x: 140, vx: 0, dir: 1, yOffset: 0, vy: 0, mode: "idle", stackedOn: null, poseTimerMs: 2000, idleMs: 0, leapProgress: 0 },
-		{ id: "c", petId: "pixel:crab", x: 224, vx: 0, dir: 1, yOffset: 0, vy: 0, mode: "idle", stackedOn: null, poseTimerMs: 2000, idleMs: 0, leapProgress: 0 },
-		{ id: "k", petId: "pixel:cat", x: 306, vx: 0, dir: -1, yOffset: 0, vy: 0, mode: "idle", stackedOn: null, poseTimerMs: 2000, idleMs: 0, leapProgress: 0 },
+		{
+			id: "m",
+			petId: "pixel:musepi",
+			x: 52,
+			vx: 0,
+			dir: 1,
+			yOffset: 0,
+			vy: 0,
+			mode: "idle",
+			stackedOn: null,
+			poseTimerMs: 2000,
+			idleMs: 0,
+			leapProgress: 0,
+		},
+		{
+			id: "w",
+			petId: "pixel:deepy",
+			x: 140,
+			vx: 0,
+			dir: 1,
+			yOffset: 0,
+			vy: 0,
+			mode: "idle",
+			stackedOn: null,
+			poseTimerMs: 2000,
+			idleMs: 0,
+			leapProgress: 0,
+		},
+		{
+			id: "c",
+			petId: "pixel:crab",
+			x: 224,
+			vx: 0,
+			dir: 1,
+			yOffset: 0,
+			vy: 0,
+			mode: "idle",
+			stackedOn: null,
+			poseTimerMs: 2000,
+			idleMs: 0,
+			leapProgress: 0,
+		},
+		{
+			id: "k",
+			petId: "pixel:cat",
+			x: 306,
+			vx: 0,
+			dir: -1,
+			yOffset: 0,
+			vy: 0,
+			mode: "idle",
+			stackedOn: null,
+			poseTimerMs: 2000,
+			idleMs: 0,
+			leapProgress: 0,
+		},
 	];
 
 	return (
@@ -94,7 +143,9 @@ function MascotAndCompanionHarness() {
 				<div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>
 					同台比例对比（44px）：缪灵 · 小深鲸 · 珊瑚蟹 · 墨团猫
 				</div>
-				<div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 12, marginBottom: 56 }}>
+				<div
+					style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 12, marginBottom: 56 }}
+				>
 					{comparisons.map(pet => {
 						const url = svgTextToDataUrl(
 							compilePixelFrameToSvg(
@@ -239,7 +290,12 @@ export default {
 			await mount(
 				<div
 					data-probe-creator=""
-					style={{ width: 820, padding: "18px 24px 28px", background: "var(--color-bg)", color: "var(--color-text)" }}
+					style={{
+						width: 820,
+						padding: "18px 24px 28px",
+						background: "var(--color-bg)",
+						color: "var(--color-text)",
+					}}
 				>
 					<PetSettingsPage rpc={null} />
 				</div>,

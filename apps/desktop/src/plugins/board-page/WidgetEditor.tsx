@@ -2,8 +2,8 @@ import { t } from "@musepi/client-core/src/i18n/index.js";
 import {
 	paletteWidgetDefs,
 	useWidgetRegistryVersion,
-	type WidgetField,
 	widgetDef,
+	type WidgetField,
 } from "@musepi/client-core/src/widgets/registry";
 import { GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";

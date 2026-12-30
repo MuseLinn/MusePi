@@ -1,3 +1,5 @@
+import type { ComputerControl } from "@musepi/client-core/src/lib/computer-control";
+import { ComputerWindow } from "@musepi/client-ui-agents/src/client/ComputerWindow";
 /**
  * The "this computer" window: four tabs over one screen, a fixed workplace.
  *
@@ -12,8 +14,6 @@
  *    "continue", never "take over" — that is the whole point of the enum.
  */
 import type { CSSProperties } from "react";
-import { ComputerWindow } from "@musepi/client-ui-agents/src/client/ComputerWindow";
-import type { ComputerControl } from "@musepi/client-core/src/lib/computer-control";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readBox } from "../gui-probe-helpers";
 

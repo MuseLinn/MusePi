@@ -1,5 +1,5 @@
 import type { RpcClient, TranslationKey } from "@musepi/client-core";
-import { SESSION_OUTCOME_LABEL_KEYS, SearchField, Segmented, t, useArchivedSessions } from "@musepi/client-core";
+import { SearchField, Segmented, SESSION_OUTCOME_LABEL_KEYS, t, useArchivedSessions } from "@musepi/client-core";
 import { projectLabels } from "@musepi/client-core/src/lib/project-label";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { Switch } from "@musepi/client-ui-settings-form";
@@ -11,8 +11,8 @@ import {
 	CLEANUP_ACTION_KEY,
 	CLEANUP_DAYS_KEY,
 	CLEANUP_KEY,
-	cleanupCandidates,
 	cleanupAction as readCleanupAction,
+	cleanupCandidates,
 	cleanupDays as readCleanupDays,
 	cleanupEnabled as readCleanupEnabled,
 	runCleanupOnce,
@@ -33,18 +33,18 @@ import {
 	filterViews,
 	formatSessionTime,
 	matchesSessionText,
-	PROJECT_ALL,
-	PROJECT_NONE,
 	pageSlice,
 	pageTotal,
+	PROJECT_ALL,
+	PROJECT_NONE,
 	projectOptions,
 	type SessionFilters,
 	type SessionOutcome,
 	type SessionSort,
 	type SessionSortKey,
 	type SessionView,
-	type StatusFilter,
 	sortViews,
+	type StatusFilter,
 	toggleAll,
 } from "./model";
 import type { SessionLastPrompts, SessionListRow, SessionMessage, SessionSearchResult } from "./types";

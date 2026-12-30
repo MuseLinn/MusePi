@@ -1694,8 +1694,7 @@ export class SqliteAuthCredentialStore implements AuthCredentialStore {
 		}
 		if (!isCodexBlock) this.#deleteExpiredCredentialBlocksStmt.run(nowMs);
 		const row = this.#getCredentialBlockStmt.get(credentialId, providerKey, blockScope, nowMs) as
-			| { blocked_until_ms?: number; updated_at?: number }
-			| undefined;
+			{ blocked_until_ms?: number; updated_at?: number } | undefined;
 		return typeof row?.blocked_until_ms === "number" ? row.blocked_until_ms : undefined;
 	}
 
@@ -1707,8 +1706,7 @@ export class SqliteAuthCredentialStore implements AuthCredentialStore {
 		}
 		if (!isCodexBlock) this.#deleteExpiredCredentialBlocksStmt.run(nowMs);
 		const row = this.#getCredentialBlockStmt.get(credentialId, providerKey, blockScope, nowMs) as
-			| { blocked_until_ms?: number; updated_at?: number }
-			| undefined;
+			{ blocked_until_ms?: number; updated_at?: number } | undefined;
 		if (typeof row?.blocked_until_ms !== "number") return undefined;
 		const memoryReconcileAfter =
 			this.#credentialBlockReconcileAfter.get(`${credentialId}\0${providerKey}\0${blockScope}`) ?? 0;
@@ -1829,8 +1827,7 @@ export class SqliteAuthCredentialStore implements AuthCredentialStore {
 			for (const entry of entries) {
 				const bucket = Math.floor(entry.recordedAt / USAGE_HISTORY_BUCKET_MS);
 				const last = this.#lastUsageHistoryStmt.get(entry.provider, entry.accountKey, entry.limitId) as
-					| { id: number; recorded_at: number }
-					| undefined;
+					{ id: number; recorded_at: number } | undefined;
 				if (last && Math.floor(last.recorded_at / USAGE_HISTORY_BUCKET_MS) === bucket) {
 					this.#updateUsageHistoryStmt.run(
 						entry.recordedAt,

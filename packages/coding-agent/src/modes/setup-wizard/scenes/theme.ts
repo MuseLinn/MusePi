@@ -15,9 +15,9 @@ import {
 	getSelectListTheme,
 	isLightTheme,
 	previewTheme,
-	type SymbolPreset,
 	setColorBlindMode,
 	setSymbolPreset,
+	type SymbolPreset,
 	theme,
 } from "../../../render/theme/theme";
 import type { SetupScene, SetupSceneController, SetupSceneHost } from "./types";

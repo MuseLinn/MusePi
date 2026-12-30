@@ -1,15 +1,15 @@
 import type { RpcClient } from "@musepi/client-core";
+import { filePreviewBuffers } from "@musepi/client-core/src/lib/file-workspace";
+import { SurfaceTabStrip } from "@musepi/client-ui-layout/src/client/surface-tabs";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { act } from "react";
+import { FilePane } from "../../src/plugins/file-workspace/FilePane";
 import { ArtifactsPanel } from "../../src/plugins/panel-artifacts/panel";
 import { GitPanel } from "../../src/plugins/panel-git/GitPanel";
 import { NotesPane } from "../../src/plugins/panel-notes/NotesPane";
-import { SurfaceTabStrip } from "@musepi/client-ui-layout/src/client/surface-tabs";
 import { ReviewPane } from "../../src/plugins/panel-review/ReviewPane";
-import { filePreviewBuffers } from "@musepi/client-core/src/lib/file-workspace";
-import { FilePane } from "../../src/plugins/file-workspace/FilePane";
-import { clickText, countAll, measure, mount, sleep, type GuiScenario } from "../gui-probe-helpers";
+import { clickText, countAll, type GuiScenario, measure, mount, sleep } from "../gui-probe-helpers";
 
 /**
  * Right-panel tab heads at docked-panel widths. Two defects these pin down:
@@ -250,9 +250,7 @@ export default {
 					type: "message",
 					message: {
 						role: "assistant",
-						content: [
-							{ type: "toolCall", id: "c1", name: "edit", arguments: { content: "[src/a.ts]" } },
-						],
+						content: [{ type: "toolCall", id: "c1", name: "edit", arguments: { content: "[src/a.ts]" } }],
 						timestamp: 101,
 					},
 				}),
@@ -300,7 +298,12 @@ export default {
 						return {
 							available: true,
 							root: "/workspace",
-							worktree: { linked: true, gitDir: "/workspace/.git/worktrees/wt", commonDir: "/workspace/.git", mainRoot: "/workspace" },
+							worktree: {
+								linked: true,
+								gitDir: "/workspace/.git/worktrees/wt",
+								commonDir: "/workspace/.git",
+								mainRoot: "/workspace",
+							},
 							head: { branch: "feature/review", detached: false, commit: "1111111", shortCommit: "1111111" },
 							base: { ref: "refs/heads/main", source: "local", forkPoint: "2222222" },
 							upstream: { ahead: 2, behind: 1 },

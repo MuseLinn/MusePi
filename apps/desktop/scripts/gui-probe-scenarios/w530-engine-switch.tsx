@@ -33,9 +33,7 @@ const codexSignedOut: LocalEngineRowView = {
 	models: ["gpt-5-codex"],
 };
 
-function summaryFor(
-	kind: "local-model" | "local-default" | "builtin-model" | "builtin-default" | "long",
-) {
+function summaryFor(kind: "local-model" | "local-default" | "builtin-model" | "builtin-default" | "long") {
 	const labels = engineSwitchLocaleLabels();
 	switch (kind) {
 		case "local-model":
@@ -68,13 +66,7 @@ function scenario(kind: Parameters<typeof summaryFor>[0], botName = "Hagen") {
 	return {
 		async render(root: HTMLElement) {
 			await mount(
-				<EngineSwitchDialog
-					open
-					botName={botName}
-					summary={summary}
-					onCancel={() => {}}
-					onConfirm={() => {}}
-				/>,
+				<EngineSwitchDialog open botName={botName} summary={summary} onCancel={() => {}} onConfirm={() => {}} />,
 				root,
 			);
 			await sleep(360);

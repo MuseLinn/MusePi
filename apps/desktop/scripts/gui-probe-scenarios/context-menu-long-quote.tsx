@@ -25,7 +25,13 @@ export default {
 							{ divider: true, label: "旁路追问选区", icon: "sparkling", hint: "/btw", onSelect: () => {} },
 							{ label: "基于选区规划", icon: "git-branch", hint: "/plan", onSelect: () => {} },
 							{ label: "沉淀为记忆", icon: "star-fill", onSelect: () => {} },
-							{ divider: true, label: "压缩上下文", icon: "collapse-vertical", hint: "/compact", onSelect: () => {} },
+							{
+								divider: true,
+								label: "压缩上下文",
+								icon: "collapse-vertical",
+								hint: "/compact",
+								onSelect: () => {},
+							},
 							{ label: "引导设定目标", icon: "star", hint: "/guided-goal", onSelect: () => {} },
 						]}
 					/>

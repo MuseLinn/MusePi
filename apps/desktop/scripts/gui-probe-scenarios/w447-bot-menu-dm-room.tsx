@@ -1,3 +1,7 @@
+import type { RpcClient } from "@musepi/client-core";
+import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
+import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
+import type { SessionEntry } from "@musepi/pi-wire";
 /**
  * W447: bot-lane header/menu and room vouches.
  *
@@ -11,10 +15,6 @@
  */
 import type { CSSProperties } from "react";
 import { act } from "react";
-import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
-import type { RpcClient } from "@musepi/client-core";
-import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
-import type { SessionEntry } from "@musepi/pi-wire";
 import BotLanePanel from "../../src/plugins/bot-lane/panel";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
@@ -222,7 +222,8 @@ const scenarios = {
 				replaceLabels: items.map(node => (node.textContent ?? "").trim()),
 				flatTargets: body.querySelectorAll("[data-bot-replace-target]").length,
 				pinItemPresent: body.querySelector("[data-bot-action='menu-pin']") !== null,
-				readItemPresent: body.querySelector("[data-bot-action='menu-read'], [data-bot-action='menu-unread']") !== null,
+				readItemPresent:
+					body.querySelector("[data-bot-action='menu-read'], [data-bot-action='menu-unread']") !== null,
 				dialogPresent: body.querySelector(".gui-dialog--replace-main") !== null,
 			};
 		},
@@ -252,9 +253,7 @@ const scenarios = {
 			return {
 				dialogPresent: dialog !== null,
 				candidateIds: options.map(node => node.getAttribute("data-replace-candidate")),
-				candidateNames: options.map(
-					node => node.querySelector(".gui-replace-main-name")?.textContent ?? "",
-				),
+				candidateNames: options.map(node => node.querySelector(".gui-replace-main-name")?.textContent ?? ""),
 				candidateFaces: options.filter(
 					node => node.querySelector(".gui-replace-main-face .gui-agent-avatar") !== null,
 				).length,

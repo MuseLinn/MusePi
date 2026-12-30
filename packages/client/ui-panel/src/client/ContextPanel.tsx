@@ -10,7 +10,7 @@ import {
 	useSensors,
 } from "@dnd-kit/core";
 import type { RpcClient } from "@musepi/client-core";
-import { AgentsPanel, SlidingNumber, setActivePanelFocus, type TranslationKey, t } from "@musepi/client-core";
+import { AgentsPanel, setActivePanelFocus, SlidingNumber, t, type TranslationKey } from "@musepi/client-core";
 import { sessionArtifactFiles } from "@musepi/client-core/src/lib/artifact-index";
 import {
 	browserPanelDescriptor,
@@ -32,9 +32,9 @@ import { copyToClipboard, openExternalUrl } from "@musepi/client-core/src/lib/el
 import {
 	discardFilePreviewBuffer,
 	FILE_WORKSPACE_SURFACE,
-	type FileWorkspaceHost,
 	filePreviewBuffers,
 	filePreviewWorkspacePath,
+	type FileWorkspaceHost,
 } from "@musepi/client-core/src/lib/file-workspace";
 import { fmtCost } from "@musepi/client-core/src/lib/format";
 import {
@@ -61,22 +61,22 @@ import {
 	subscribePanelMaximize,
 } from "@musepi/client-core/src/lib/panel-maximize";
 import type { PanelShellProps } from "@musepi/client-core/src/lib/panel-shell";
-import { type PanelDropZone, panelDropPointer, resolvePanelDrop } from "@musepi/client-core/src/lib/panel-tab-dnd";
+import { panelDropPointer, type PanelDropZone, resolvePanelDrop } from "@musepi/client-core/src/lib/panel-tab-dnd";
 import {
 	closePanelTabs,
 	nudgePanelSplitRatio,
 	PANEL_SPLIT_DIVIDER_PX,
 	type PanelColumn,
-	type PanelTab,
 	panelSplitRatio,
 	panelSplitRatioAt,
+	type PanelTab,
 	panelTabId,
 	tabsInColumn,
 } from "@musepi/client-core/src/lib/panel-tabs";
 import {
 	MAX_PANEL_WIDTH,
-	MIN_PANEL_WIDTH,
 	maxPanelWidth,
+	MIN_PANEL_WIDTH,
 	PANEL_WIDTH_COLLAPSE_PX,
 	PANEL_WIDTH_DEFAULT_PX,
 	panelFits,
@@ -97,10 +97,10 @@ import {
 	agentTabDescriptor,
 	isInspectorSurface,
 	panelWidth,
-	SURFACES,
 	surfaceById,
 	surfaceLaneHidden,
 	surfaceRequiresSession,
+	SURFACES,
 	writePanelWidth,
 } from "@musepi/client-core/src/lib/surfaces/registry";
 import { type PointerDragHandlers, usePointerDrag } from "@musepi/client-core/src/lib/use-pointer-drag";
@@ -129,8 +129,8 @@ import {
 	useScrollShadow,
 } from "@musepi/client-ui-primitives";
 import { FadeScroll } from "@musepi/client-ui-primitives/client";
-import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
 import { observeResize } from "@musepi/client-ui-primitives/src/client/shared-resize";
+import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
 import { restrictToXAxis } from "@musepi/client-ui-settings-form";
 import type { AgentSnapshot, ContextUsageProjection, WireMessage } from "@musepi/pi-wire";
 import {
@@ -1175,7 +1175,9 @@ export function ContextPanel({
 			observeNode(panel);
 			if (!surface) return;
 			observeNode(surface);
-			surface.querySelectorAll<HTMLElement>(`${SCENE_CARD_SELECTOR}, ${SESSION_INFO_SEAT_SELECTOR}`).forEach(observeNode);
+			surface
+				.querySelectorAll<HTMLElement>(`${SCENE_CARD_SELECTOR}, ${SESSION_INFO_SEAT_SELECTOR}`)
+				.forEach(observeNode);
 		};
 		const schedule = (): void => {
 			if (frame) return;
@@ -1482,9 +1484,7 @@ export function ContextPanel({
 	const sheetOpen = asSheet && open;
 	const canPortalHead = open && !asSheet && !maximized && !panelTabs.split;
 	const [headSlotEl, setHeadSlotEl] = useState<HTMLElement | null>(() =>
-		canPortalHead && typeof document !== "undefined"
-			? document.getElementById("gui-right-panel-head-slot")
-			: null,
+		canPortalHead && typeof document !== "undefined" ? document.getElementById("gui-right-panel-head-slot") : null,
 	);
 	useLayoutEffect(() => {
 		if (!canPortalHead) {
@@ -3365,7 +3365,9 @@ export function ContextPanel({
 													<button
 														type="button"
 														title={maximized ? t("settings.restorePanel") : t("settings.maximizePanel")}
-														aria-label={maximized ? t("settings.restorePanel") : t("settings.maximizePanel")}
+														aria-label={
+															maximized ? t("settings.restorePanel") : t("settings.maximizePanel")
+														}
 														aria-pressed={maximized}
 														data-panel-maximize
 														className="gui-pane-tool"

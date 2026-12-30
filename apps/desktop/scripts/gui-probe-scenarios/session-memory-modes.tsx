@@ -1,15 +1,27 @@
-import type { CSSProperties, ReactNode } from "react";
+import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import { SessionSidebar } from "@musepi/client-ui-sidebar/src/client/SessionSidebar";
 import { SidebarToggleButton } from "@musepi/client-ui-sidebar/src/client/SidebarToggleButton";
-import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
+import type { CSSProperties, ReactNode } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
 
 const shell = (): ReactNode => (
-	<div className="gui-main relative flex min-h-0 flex-1" style={{ width: 1100, height: 700, "--gui-side-w": "300px" } as CSSProperties}>
-		<div className="gui-rail"><div className="gui-rail-top" /></div>
+	<div
+		className="gui-main relative flex min-h-0 flex-1"
+		style={{ width: 1100, height: 700, "--gui-side-w": "300px" } as CSSProperties}
+	>
+		<div className="gui-rail">
+			<div className="gui-rail-top" />
+		</div>
 		<div className="gui-side-keeper" data-panel="home">
-			<SidebarToggleButton collapsed={false} panelId="home" onToggle={() => {}} sessions={[]} onSelectSession={() => {}} onNewSession={() => {}} />
+			<SidebarToggleButton
+				collapsed={false}
+				panelId="home"
+				onToggle={() => {}}
+				sessions={[]}
+				onSelectSession={() => {}}
+				onNewSession={() => {}}
+			/>
 			<SessionSidebar
 				nodes={[]}
 				sessionMeta={new Map()}
@@ -106,7 +118,9 @@ const scenarios = {
 				...elements.row,
 				direction: getComputedStyle(body.querySelector(".gui-project-row")!).flexDirection,
 				sameRow: chipReadings.every(chip => chip?.box.top === chipReadings[0]?.box.top),
-				leftAligned: ["normal", "flex-start"].includes(getComputedStyle(body.querySelector(".gui-project-row")!).justifyContent),
+				leftAligned: ["normal", "flex-start"].includes(
+					getComputedStyle(body.querySelector(".gui-project-row")!).justifyContent,
+				),
 				sharedMaterial: new Set(chipReadings.map(chip => chip?.background)).size === 1,
 				// These chips sit ON the tray's pane, so none of them is a pane; a
 				// nested one would put a displacement map on an opaque child.

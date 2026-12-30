@@ -22,12 +22,12 @@ import { Badge, CodeBlock, ResultImages, ResultText, type Tone } from "../parts"
 import type { ToolRenderer, ToolRenderProps } from "../types";
 import { detailsRecord, homePath, isRecord, num, str, truncate } from "../util";
 import {
-	type BrowserOperation,
 	browserActionLabel,
 	browserCallStats,
+	type BrowserOperation,
 	browserOperationGroups,
-	browserOperationStatus,
 	browserOperationsOf,
+	browserOperationStatus,
 	browserStepChanges,
 } from "./browser-activity";
 import { StepChanges, StepReceipt } from "./browser-step-changes";

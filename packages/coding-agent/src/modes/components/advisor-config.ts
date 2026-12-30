@@ -26,8 +26,8 @@ import {
 	type SelectItem,
 	SelectList,
 	type SgrMouseEvent,
-	type TUI,
 	truncateToWidth,
+	type TUI,
 } from "@musepi/pi-tui";
 import {
 	ADVISOR_DEFAULT_TOOL_NAMES,

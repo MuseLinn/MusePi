@@ -23,9 +23,9 @@ import {
 	setOneTimeCodeVaultForTest,
 } from "../src/secrets/one-time-code-vault";
 import { BrowserTool } from "../src/tools/browser";
+import { BrowserHandoffTool } from "../src/tools/browser-handoff";
 import * as oneTimeCodeFill from "../src/tools/browser/one-time-code-fill";
 import { getTabsMapForTest } from "../src/tools/browser/tab-supervisor";
-import { BrowserHandoffTool } from "../src/tools/browser-handoff";
 import type { ToolSession } from "../src/tools/contract";
 import { RequestOneTimeCodeTool } from "../src/tools/request-one-time-code";
 

@@ -2,8 +2,8 @@ import { describe, expect, it } from "bun:test";
 import {
 	type ActionStorage,
 	DEFAULT_ACTION_ICON,
-	type ProjectAction,
 	parseProjectActions,
+	type ProjectAction,
 	readProjectActions,
 	resolveProjectActionIcon,
 	writeProjectActions,

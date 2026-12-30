@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { t } from "../i18n/index.js";
 import { markedImageOrigin, markImageOrigin, unmarkImageOrigin, veilImageOrigin } from "../lib/image-origin.js";
 import { isTopModal, useModalFocus } from "../lib/modal-focus";
+import { useImageSideOpen } from "./image-actions-menu.js";
 import {
 	canOpenImageInTab,
 	copyImageItem,
@@ -12,7 +13,6 @@ import {
 	type ImageActionItem,
 	openImageItemInTab,
 } from "./image-actions.js";
-import { useImageSideOpen } from "./image-actions-menu.js";
 import { flyFrame, flyImageFrame, type ImageFlightInfo, type MorphRect, motionDisabled } from "./image-morph.js";
 import "./image-lightbox.css";
 

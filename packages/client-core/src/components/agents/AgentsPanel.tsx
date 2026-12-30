@@ -4,9 +4,6 @@ import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState
 import { t } from "../../i18n/index.js";
 import { fmtCost, fmtTokens, relTime } from "../../lib/format";
 import { buildAgentRail } from "./rail-tree";
-import { SwarmBoardTab } from "./SwarmBoardTab";
-import { SwarmGraphTab } from "./SwarmGraphTab";
-import { SwarmOverviewTab } from "./SwarmOverviewTab";
 import {
 	deriveSwarmBoard,
 	deriveSwarmSummary,
@@ -20,6 +17,9 @@ import {
 	type SwarmThreadStatus,
 	toolStartMs,
 } from "./status";
+import { SwarmBoardTab } from "./SwarmBoardTab";
+import { SwarmGraphTab } from "./SwarmGraphTab";
+import { SwarmOverviewTab } from "./SwarmOverviewTab";
 import "./agents.css";
 
 export type { SwarmBoardMessage, SwarmGoal, SwarmHubTab, SwarmThread, SwarmThreadItem, SwarmThreadStatus };

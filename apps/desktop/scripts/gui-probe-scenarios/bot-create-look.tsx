@@ -1,13 +1,13 @@
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 /**
  * Visual of the create-bot dialog after the look redesign: live preview,
  * one name field, circular tint dots. Not a behaviour check — that lives
  * in bot-create.tsx.
  */
 import type { CSSProperties } from "react";
+import { BotSettingsDialog } from "../../src/plugins/bot-lane/settings";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
-import { BotSettingsDialog } from "../../src/plugins/bot-lane/settings";
-import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 
 const rpc = {
 	request: async (method: string) => {
@@ -16,7 +16,9 @@ const rpc = {
 		if (method === "presets.list") return { modes: [{ id: "work", label: "Work" }] };
 		if (method === "bot.avatarGenerate")
 			return {
-				candidates: ["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII="],
+				candidates: [
+					"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=",
+				],
 				failures: [],
 			};
 		return { ok: true };
@@ -30,13 +32,7 @@ const scenarios = {
 			await mount(
 				<div style={{ width: 900, height: 920, background: "var(--color-background)" } as CSSProperties}>
 					<PromptProvider>
-						<BotSettingsDialog
-							rpc={rpc}
-							bot={{ id: "draft-bot", name: "" }}
-							draft
-							open
-							onClose={() => {}}
-						/>
+						<BotSettingsDialog rpc={rpc} bot={{ id: "draft-bot", name: "" }} draft open onClose={() => {}} />
 					</PromptProvider>
 				</div>,
 				root,
@@ -56,7 +52,8 @@ const scenarios = {
 			return undefined;
 		},
 		measure(body) {
-			const dialog = body.querySelector<HTMLElement>(".gui-bot-settings") ?? document.querySelector(".gui-bot-settings");
+			const dialog =
+				body.querySelector<HTMLElement>(".gui-bot-settings") ?? document.querySelector(".gui-bot-settings");
 			const tools = dialog?.querySelector(".gui-bot-colors-tools");
 			return {
 				elements: {
@@ -78,13 +75,7 @@ const scenarios = {
 			await mount(
 				<div style={{ width: 900, height: 920, background: "var(--color-background)" } as CSSProperties}>
 					<PromptProvider>
-						<BotSettingsDialog
-							rpc={rpc}
-							bot={{ id: "draft-bot", name: "" }}
-							draft
-							open
-							onClose={() => {}}
-						/>
+						<BotSettingsDialog rpc={rpc} bot={{ id: "draft-bot", name: "" }} draft open onClose={() => {}} />
 					</PromptProvider>
 				</div>,
 				root,
@@ -114,22 +105,24 @@ const scenarios = {
 			return undefined;
 		},
 		measure(body) {
-			const picker = body.querySelector<HTMLElement>(".gui-color-picker") ?? document.querySelector(".gui-color-picker");
+			const picker =
+				body.querySelector<HTMLElement>(".gui-color-picker") ?? document.querySelector(".gui-color-picker");
 			const popup = body.querySelector<HTMLElement>(".gui-menu-popup") ?? document.querySelector(".gui-menu-popup");
-			const dialog = body.querySelector<HTMLElement>(".gui-bot-settings") ?? document.querySelector(".gui-bot-settings");
+			const dialog =
+				body.querySelector<HTMLElement>(".gui-bot-settings") ?? document.querySelector(".gui-bot-settings");
 			const heroFace = dialog?.querySelector<HTMLElement>(".gui-bot-settings-face") ?? null;
 			const style = popup ? getComputedStyle(popup) : null;
 			const a = picker?.getBoundingClientRect();
 			const b = heroFace?.getBoundingClientRect();
 			const overlapsHero = Boolean(
 				a &&
-					b &&
-					a.width > 0 &&
-					b.width > 0 &&
-					a.left < b.right &&
-					a.right > b.left &&
-					a.top < b.bottom &&
-					a.bottom > b.top,
+				b &&
+				a.width > 0 &&
+				b.width > 0 &&
+				a.left < b.right &&
+				a.right > b.left &&
+				a.top < b.bottom &&
+				a.bottom > b.top,
 			);
 			return {
 				elements: {
@@ -153,13 +146,7 @@ const scenarios = {
 			await mount(
 				<div style={{ width: 900, height: 920, background: "var(--color-background)" } as CSSProperties}>
 					<PromptProvider>
-						<BotSettingsDialog
-							rpc={rpc}
-							bot={{ id: "draft-bot", name: "" }}
-							draft
-							open
-							onClose={() => {}}
-						/>
+						<BotSettingsDialog rpc={rpc} bot={{ id: "draft-bot", name: "" }} draft open onClose={() => {}} />
 					</PromptProvider>
 				</div>,
 				root,
@@ -186,7 +173,8 @@ const scenarios = {
 			return undefined;
 		},
 		measure(body) {
-			const dialog = body.querySelector<HTMLElement>(".gui-bot-settings") ?? document.querySelector(".gui-bot-settings");
+			const dialog =
+				body.querySelector<HTMLElement>(".gui-bot-settings") ?? document.querySelector(".gui-bot-settings");
 			return {
 				elements: {
 					dialog: readElement(dialog),

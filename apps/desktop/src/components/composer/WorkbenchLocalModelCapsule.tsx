@@ -26,8 +26,8 @@ import { type ThinkingLevel, ThinkingSection } from "@musepi/client-ui-composer/
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { thinkingLabel } from "@musepi/client-ui-settings-form";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { SessionEngineResponse } from "./WorkbenchEngineSwitcher";
 import { AcpCheckSvg, AcpChevronSvg, AcpLockSvg, useSessionEngineState } from "./workbench-engine-shared";
+import type { SessionEngineResponse } from "./WorkbenchEngineSwitcher";
 import "../../styles/gui-acp-switcher.css";
 
 const WELCOME_THINKING_STORAGE_KEY = "musepi-gui-welcome-thinking";

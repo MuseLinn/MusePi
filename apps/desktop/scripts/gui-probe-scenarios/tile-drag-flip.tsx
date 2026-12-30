@@ -25,9 +25,20 @@ interface FakeBot {
 
 function freshDb(): FakeBot[] {
 	return [
-		{ id: "chief", name: "Whale·主理人", main: true, pinned: true, activity: { text: "刚整理完", working: false, updatedAt: 9_000 } },
+		{
+			id: "chief",
+			name: "Whale·主理人",
+			main: true,
+			pinned: true,
+			activity: { text: "刚整理完", working: false, updatedAt: 9_000 },
+		},
 		{ id: "other", name: "阮青·画师", pinned: true, activity: { text: "在画图", working: false, updatedAt: 8_000 } },
-		{ id: "fangxu", name: "方叙·编导", pinned: false, activity: { text: "等你确认", working: false, updatedAt: 7_000 } },
+		{
+			id: "fangxu",
+			name: "方叙·编导",
+			pinned: false,
+			activity: { text: "等你确认", working: false, updatedAt: 7_000 },
+		},
 	];
 }
 
@@ -50,11 +61,7 @@ function makeRpc(db: FakeBot[]) {
 }
 
 const pane = (db: FakeBot[]) => (
-	<div
-		className="gui-side-keeper"
-		data-panel="bot"
-		style={{ "--gui-side-w": "300px", height: 640 } as CSSProperties}
-	>
+	<div className="gui-side-keeper" data-panel="bot" style={{ "--gui-side-w": "300px", height: 640 } as CSSProperties}>
 		<BotLanePanel rpc={makeRpc(db)} />
 	</div>
 );

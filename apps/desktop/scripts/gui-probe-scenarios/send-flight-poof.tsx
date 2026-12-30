@@ -42,7 +42,9 @@ function SendFlightPoofStage(): ReactNode {
 				<div style={{ fontSize: 12, opacity: 0.7 }}>Sidebar 260px</div>
 			</aside>
 			<div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
-				<header style={{ height: 48, flexShrink: 0, borderBottom: "1px solid var(--border)", padding: "12px 16px" }}>
+				<header
+					style={{ height: 48, flexShrink: 0, borderBottom: "1px solid var(--border)", padding: "12px 16px" }}
+				>
 					<span style={{ fontSize: 12, opacity: 0.7 }}>Header 48px</span>
 				</header>
 				<div className="gui-scenes" style={{ position: "relative", flex: 1, minHeight: 0 }}>
@@ -111,7 +113,10 @@ function SendFlightPoofStage(): ReactNode {
 											<div className="tr-row tr-row--assistant">
 												<div className="tr-gutter" />
 												<div className="tr-body">
-													<div className="tr-ghost-working" style={{ fontSize: 13, opacity: 0.78, padding: "8px 0" }}>
+													<div
+														className="tr-ghost-working"
+														style={{ fontSize: 13, opacity: 0.78, padding: "8px 0" }}
+													>
 														正在仔细思考 · 0:00
 													</div>
 												</div>
@@ -145,7 +150,9 @@ const scenarios = {
 			const restBubbles = Array.from(
 				body.querySelectorAll<HTMLElement>(".tr-row--user .tr-md:not(.tr-send-flight-ghost)"),
 			);
-			const visibleRestBubbles = restBubbles.filter(el => Number.parseFloat(getComputedStyle(el).opacity || "1") > 0.05).length;
+			const visibleRestBubbles = restBubbles.filter(
+				el => Number.parseFloat(getComputedStyle(el).opacity || "1") > 0.05,
+			).length;
 			const restBubble = restBubbles[0] ?? null;
 			const clone = body.querySelector<HTMLElement>(".tr-send-flight-ghost--text");
 			const poofLayer = body.querySelector<HTMLElement>(".mp-fx-layer");

@@ -5,8 +5,8 @@ import * as path from "node:path";
 import { formatHashlineHeader } from "@musepi/hashline";
 import { resetSettingsForTest, Settings } from "@musepi/pi-coding-agent/config/settings";
 import {
-	type ExecuteHashlineSingleOptions,
 	executeHashlineSingle,
+	type ExecuteHashlineSingleOptions,
 	getFileSnapshotStore,
 } from "@musepi/pi-coding-agent/edit";
 import type { ToolSession } from "@musepi/pi-coding-agent/tools";

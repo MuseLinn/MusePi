@@ -1,3 +1,4 @@
+import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
 /**
  * Settings nav slot width follows the seam drag transiently.
  *
@@ -13,7 +14,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
-import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
 
 function scene(): ReactNode {
 	return (

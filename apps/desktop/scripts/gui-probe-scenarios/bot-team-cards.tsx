@@ -10,9 +10,9 @@
  * generic card and the summary goes back to `name({...})`).
  */
 import type { CSSProperties } from "react";
+import { ToolView } from "../../../../packages/client-core/src/tool-render/ToolView";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
-import { ToolView } from "../../../../packages/client-core/src/tool-render/ToolView";
 
 interface Sample {
 	id: string;
@@ -36,7 +36,15 @@ const SAMPLES: Sample[] = [
 				{ id: "chief", name: "Chief", title: "Lead", main: true, self: true },
 				{ id: "writer", name: "Writer", title: "画师" },
 			],
-			groups: [{ id: "design", name: "Design", memberIds: ["chief", "writer"], memberNames: ["Chief", "Writer"], responderKind: "member" }],
+			groups: [
+				{
+					id: "design",
+					name: "Design",
+					memberIds: ["chief", "writer"],
+					memberNames: ["Chief", "Writer"],
+					responderKind: "member",
+				},
+			],
 		}),
 	},
 	{
@@ -85,7 +93,17 @@ const SAMPLES: Sample[] = [
 		id: "profile",
 		name: "manage_bot_profile",
 		args: { action: "get" },
-		result: json({ ok: true, id: "chief", name: "Chief", avatar: "orbs", color: "#2563eb", persona: { identity: "", soul: "", user: "" }, families: [], styles: {}, colors: [] }),
+		result: json({
+			ok: true,
+			id: "chief",
+			name: "Chief",
+			avatar: "orbs",
+			color: "#2563eb",
+			persona: { identity: "", soul: "", user: "" },
+			families: [],
+			styles: {},
+			colors: [],
+		}),
 	},
 ];
 

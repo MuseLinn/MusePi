@@ -47,7 +47,7 @@ import { CodexDriver } from "./codex-driver";
 import { findExecutable } from "./detect";
 import { LOCAL_ACP_API, LOCAL_ENGINE_PREFIX, LOCAL_PROVIDER_ID } from "./identity";
 import { bridgeToolSpecs, type McpBridgeHandle, startMcpBridge } from "./mcp-bridge";
-import { clampApprovalModeForDriver, type NormalizedApprovalMode, normalizeApprovalMode } from "./permission-bridge";
+import { clampApprovalModeForDriver, normalizeApprovalMode, type NormalizedApprovalMode } from "./permission-bridge";
 import { ExternalSubagentBridge, type LiveExternalSubagentSummary, type LocalSubagentUpdate } from "./subagent-bridge";
 import { type LocalPromptOutcome, parseUsageUpdate } from "./usage";
 

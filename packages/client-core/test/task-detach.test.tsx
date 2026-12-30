@@ -3,8 +3,8 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { getLocaleSnapshot, setLocale } from "../src/i18n/index.js";
-import { ToolView } from "../src/tool-render/ToolView";
 import { taskRenderer } from "../src/tool-render/tools/task";
+import { ToolView } from "../src/tool-render/ToolView";
 import type { ToolRenderHost, ToolRenderProps } from "../src/tool-render/types";
 
 GlobalRegistrator.register();

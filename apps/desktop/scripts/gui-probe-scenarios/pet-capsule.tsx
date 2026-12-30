@@ -1,3 +1,7 @@
+import { getLocaleSnapshot, setLocale, t } from "@musepi/client-core";
+import type { CompanionActivity, CompanionArtDescriptor } from "@musepi/client-core/src/lib/companion";
+import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
+import { GuiHeader } from "@musepi/client-ui-layout/src/client/GuiHeader";
 /**
  * W480 — 「迷你界面和伙伴」设置页 + 桌宠胶囊样式探针。
  *
@@ -9,13 +13,9 @@
  */
 import * as React from "react";
 import { useEffect } from "react";
-import { t, getLocaleSnapshot, setLocale } from "@musepi/client-core";
-import type { CompanionActivity, CompanionArtDescriptor } from "@musepi/client-core/src/lib/companion";
-import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
-import { GuiHeader } from "@musepi/client-ui-layout/src/client/GuiHeader";
-import PetSettingsPage from "../../src/plugins/ui-companion/page";
-import * as companionPlugin from "../../src/plugins/ui-companion/index";
 import { SettingsView } from "../../src/plugins/settings-shell/SettingsView";
+import * as companionPlugin from "../../src/plugins/ui-companion/index";
+import PetSettingsPage from "../../src/plugins/ui-companion/page";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { countAll, mount, sleep } from "../gui-probe-helpers";
 
@@ -55,7 +55,13 @@ function petRegistration(): { id: string; label: string; icon?: string; order?: 
 	let reg: { id: string; label: string; icon?: string; order?: number; keywords?: readonly string[] } | null = null;
 	companionPlugin.apply({
 		slots: {
-			register(component: { id: string; label: string; icon?: string; order?: number; keywords?: readonly string[] }) {
+			register(component: {
+				id: string;
+				label: string;
+				icon?: string;
+				order?: number;
+				keywords?: readonly string[];
+			}) {
 				reg = component;
 			},
 		},
@@ -276,7 +282,9 @@ function measureSettings(body: ParentNode) {
 	return {
 		pageTitle: pageTitle?.textContent?.trim() ?? "",
 		navLabel: textOf(root, ".gui-settings-nav--active .gui-settings-nav-label"),
-		sectionTitles: root ? [...root.querySelectorAll<HTMLElement>(".gui-settings-section-title")].map(n => n.textContent?.trim() ?? "") : [],
+		sectionTitles: root
+			? [...root.querySelectorAll<HTMLElement>(".gui-settings-section-title")].map(n => n.textContent?.trim() ?? "")
+			: [],
 		rowLabels: rows.map(row => textOf(row, ".gui-settings-row-label")),
 		rowCount: rows.length,
 		modeTriggerText: modeTrigger?.textContent?.trim() ?? "",
@@ -298,13 +306,8 @@ function measureSettings(body: ParentNode) {
 					preview.getBoundingClientRect().left >= contentRect.left - 1
 				: false,
 		overflowingRows,
-		noHorizontalOverflow:
-			root && content ? content.scrollWidth <= content.clientWidth + 1 : false,
-		bodyText:
-			content
-				?.textContent?.replace(/\s+/g, " ")
-				.trim()
-				.slice(0, 240) ?? "",
+		noHorizontalOverflow: root && content ? content.scrollWidth <= content.clientWidth + 1 : false,
+		bodyText: content?.textContent?.replace(/\s+/g, " ").trim().slice(0, 240) ?? "",
 	};
 }
 
@@ -377,8 +380,22 @@ function measureComposer(body: ParentNode) {
 		frameOverflow: frameStyle?.overflow ?? "",
 		petWidth: Math.round(petBox?.width ?? 0),
 		petHeight: Math.round(petBox?.height ?? 0),
-		petRect: petBox ? { x: Math.round(petBox.x), y: Math.round(petBox.y), width: Math.round(petBox.width), height: Math.round(petBox.height) } : null,
-		petSvgRect: svgBox ? { x: Math.round(svgBox.x), y: Math.round(svgBox.y), width: Math.round(svgBox.width), height: Math.round(svgBox.height) } : null,
+		petRect: petBox
+			? {
+					x: Math.round(petBox.x),
+					y: Math.round(petBox.y),
+					width: Math.round(petBox.width),
+					height: Math.round(petBox.height),
+				}
+			: null,
+		petSvgRect: svgBox
+			? {
+					x: Math.round(svgBox.x),
+					y: Math.round(svgBox.y),
+					width: Math.round(svgBox.width),
+					height: Math.round(svgBox.height),
+				}
+			: null,
 		petOpacity: petStyle?.opacity ?? "",
 		petDisplay: petStyle?.display ?? "",
 		petZIndex: petStyle?.zIndex ?? "",
@@ -424,7 +441,13 @@ type PetWindowOpts = {
 	style: "classic" | "pure" | "muse";
 	expand?: "hover" | "focus" | "composer";
 	bot?: { id: string; name: string } | null;
-	sessions?: Array<{ sessionId: string; title: string; phase: "working"; statusText: string; bot?: { id: string; name: string } }>;
+	sessions?: Array<{
+		sessionId: string;
+		title: string;
+		phase: "working";
+		statusText: string;
+		bot?: { id: string; name: string };
+	}>;
 	pet?: CompanionArtDescriptor;
 	badgeCount?: number;
 	locale?: "zh-CN" | "en-US";
@@ -452,7 +475,15 @@ async function renderPetWindow(root: HTMLElement, opts: PetWindowOpts): Promise<
 	const desiredTheme = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
 
 	const store: PetProbeStore = {
-		calls: { hitbox: [], rect: [], windowSize: [], quickCommands: [], composerFocus: [], focusedMain: 0, bubblesAdvance: 0 },
+		calls: {
+			hitbox: [],
+			rect: [],
+			windowSize: [],
+			quickCommands: [],
+			composerFocus: [],
+			focusedMain: 0,
+			bubblesAdvance: 0,
+		},
 		listeners: {},
 	};
 	(window as unknown as { __w480PetProbe: PetProbeStore }).__w480PetProbe = store;
@@ -531,8 +562,12 @@ async function renderPetWindow(root: HTMLElement, opts: PetWindowOpts): Promise<
 	};
 	await import("../../src/pet-main");
 	await sleep(350);
-	const pet: CompanionArtDescriptor =
-		opts.pet ?? { mode: "vector", kind: "builtin", id: "musepi-note-bot", renderer: "note" };
+	const pet: CompanionArtDescriptor = opts.pet ?? {
+		mode: "vector",
+		kind: "builtin",
+		id: "musepi-note-bot",
+		renderer: "note",
+	};
 	store.listeners.activity?.({
 		mood: "rest",
 		theme: desiredTheme,
@@ -548,7 +583,8 @@ async function renderPetWindow(root: HTMLElement, opts: PetWindowOpts): Promise<
 	if (opts.expand === "hover") {
 		store.listeners.proximity?.(true);
 		store.listeners.hover?.(true);
-		const pillWidth = (): number => Math.round(root.querySelector<HTMLElement>(".gui-pet-capsule")?.getBoundingClientRect().width ?? 0);
+		const pillWidth = (): number =>
+			Math.round(root.querySelector<HTMLElement>(".gui-pet-capsule")?.getBoundingClientRect().width ?? 0);
 		await sleep(40);
 		const midWidth = pillWidth();
 		await sleep(580);
@@ -609,8 +645,7 @@ function measurePetWindow() {
 	const lastRect = calls.rect[calls.rect.length - 1] ?? null;
 	const reportedWindow = calls.windowSize[calls.windowSize.length - 1] ?? null;
 	const bodyBox = capsule ? pillBox : classicBox;
-	const visibleArea =
-		parseFloat(quickbarStyle?.opacity ?? "1") > 0.05 && quickbarStyle?.visibility !== "hidden";
+	const visibleArea = parseFloat(quickbarStyle?.opacity ?? "1") > 0.05 && quickbarStyle?.visibility !== "hidden";
 	const windowRect = rootEl?.getBoundingClientRect();
 	const windowSize = {
 		width: Math.round(windowRect?.width ?? window.innerWidth),
@@ -664,37 +699,39 @@ function measurePetWindow() {
 					Math.abs(lastHitbox.width - bodyBox.width) <= 1 &&
 					Math.abs(lastHitbox.height - bodyBox.height) <= 1
 				: false,
-		hitboxCoversQuickbar: lastHitbox !== null && quickbarBox !== null && visibleArea ? covers(lastHitbox, quickbarBox) : false,
+		hitboxCoversQuickbar:
+			lastHitbox !== null && quickbarBox !== null && visibleArea ? covers(lastHitbox, quickbarBox) : false,
 		hitboxCoversBadge: lastHitbox !== null && badgeBox !== null ? covers(lastHitbox, badgeBox) : false,
 		hitboxArea: lastHitbox ? lastHitbox.width * lastHitbox.height : 0,
 		windowArea: windowSize.width * windowSize.height,
-		hitboxRatio: lastHitbox ? +((lastHitbox.width * lastHitbox.height) / (windowSize.width * windowSize.height)).toFixed(4) : 0,
+		hitboxRatio: lastHitbox
+			? +((lastHitbox.width * lastHitbox.height) / (windowSize.width * windowSize.height)).toFixed(4)
+			: 0,
 		windowSizeReport: reportedWindow,
 		morphMidWidth: store.morph?.midWidth ?? null,
 		morphEndWidth: store.morph?.endWidth ?? null,
-		morphAnimated:
-			store.morph !== undefined && Math.abs(store.morph.midWidth - store.morph.endWidth) >= 2,
+		morphAnimated: store.morph !== undefined && Math.abs(store.morph.midWidth - store.morph.endWidth) >= 2,
 		quickbarComputedHeight: quickbar ? getComputedStyle(quickbar).height : null,
 		quickbarInlineHeight: quickbar?.style.height ?? null,
 		quickbarClass: quickbar?.className ?? null,
 		windowMatchesReport:
-			reportedWindow !== null && windowSize.width === reportedWindow.width && windowSize.height === reportedWindow.height,
-		reportedWindowFitsSmall:
-			reportedWindow !== null && reportedWindow.width <= 260 && reportedWindow.height <= 210,
+			reportedWindow !== null &&
+			windowSize.width === reportedWindow.width &&
+			windowSize.height === reportedWindow.height,
+		reportedWindowFitsSmall: reportedWindow !== null && reportedWindow.width <= 260 && reportedWindow.height <= 210,
 		reportedWindowExpandedHeight: reportedWindow?.height ?? null,
-		topBlankPx:
-			pillBox && windowRect ? Math.round(pillBox.y - windowRect.top) : null,
-		bottomGapPx:
-			windowRect
-				? Math.round(
-						windowRect.bottom -
-							Math.max(
-								pillBox ? pillBox.y + pillBox.height : -Infinity,
-								visibleArea && quickbarBox ? quickbarBox.y + quickbarBox.height : -Infinity,
-							),
-					)
-				: null,
-		bodyEqualsPill: pillBox !== null && lastRect !== null ? JSON.stringify(pillBox) === JSON.stringify(lastRect) : false,
+		topBlankPx: pillBox && windowRect ? Math.round(pillBox.y - windowRect.top) : null,
+		bottomGapPx: windowRect
+			? Math.round(
+					windowRect.bottom -
+						Math.max(
+							pillBox ? pillBox.y + pillBox.height : -Infinity,
+							visibleArea && quickbarBox ? quickbarBox.y + quickbarBox.height : -Infinity,
+						),
+				)
+			: null,
+		bodyEqualsPill:
+			pillBox !== null && lastRect !== null ? JSON.stringify(pillBox) === JSON.stringify(lastRect) : false,
 		windowSize,
 		quickCommands: calls.quickCommands.slice(),
 		composerFocus: calls.composerFocus.slice(),
@@ -706,7 +743,8 @@ function measurePetWindow() {
 		// pill + right-side badge must fit: half of 320 minus 12px slack.
 		pillFitsFixedWindow: (pillBox?.width ?? 0) <= 248,
 		quickbarFitsFixedWindow: (quickbarBox?.width ?? 0) <= 320,
-		quickbarBottomMargin: quickbarBox && windowRect ? Math.round(windowRect.bottom - (quickbarBox.y + quickbarBox.height)) : null,
+		quickbarBottomMargin:
+			quickbarBox && windowRect ? Math.round(windowRect.bottom - (quickbarBox.y + quickbarBox.height)) : null,
 	};
 }
 
@@ -1013,4 +1051,3 @@ export default {
 // Keep helper imports referenced for scenarios that set locale explicitly.
 void setLocale;
 void t;
-

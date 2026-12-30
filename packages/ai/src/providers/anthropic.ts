@@ -75,9 +75,6 @@ import {
 	calculateAnthropicRetryDelayMs,
 } from "./anthropic-client";
 import {
-	type ToolInputSchema as AnthropicToolInputSchema,
-	type Tool as AnthropicWireTool,
-	type Usage as AnthropicWireUsage,
 	COMPACTION_BETA,
 	type CompactionBlockParam,
 	type ContentBlockParam,
@@ -87,6 +84,9 @@ import {
 	type MessageParam,
 	type RawMessageStreamEvent,
 	type TextBlockParam,
+	type Tool as AnthropicWireTool,
+	type ToolInputSchema as AnthropicToolInputSchema,
+	type Usage as AnthropicWireUsage,
 } from "./anthropic-wire";
 import {
 	CLAUDE_CODE_MAX_OUTPUT_TOKENS,
@@ -990,8 +990,7 @@ type AnthropicImageSource =
 	| { type: "file"; file_id: string };
 
 type AnthropicToolResultContent =
-	| string
-	| Array<{ type: "text"; text: string } | { type: "image"; source: AnthropicImageSource }>;
+	string | Array<{ type: "text"; text: string } | { type: "image"; source: AnthropicImageSource }>;
 
 /**
  * Convert content blocks to Anthropic API format
@@ -4362,12 +4361,10 @@ function buildAnthropicBaseToolInputSchema(tool: Tool): Record<string, unknown> 
 }
 
 function buildAnthropicToolSchemaPlans(tools: Tool[], disableStrictTools = false): AnthropicToolSchemaPlan[] {
-	const plans = tools.map(
-		(tool): AnthropicToolSchemaPlan => ({
-			inputSchema: buildAnthropicBaseToolInputSchema(tool) as AnthropicToolInputSchema,
-			strict: false,
-		}),
-	);
+	const plans = tools.map((tool): AnthropicToolSchemaPlan => ({
+		inputSchema: buildAnthropicBaseToolInputSchema(tool) as AnthropicToolInputSchema,
+		strict: false,
+	}));
 	if (NO_STRICT || disableStrictTools) return plans;
 
 	const candidateIndexes = tools.flatMap((tool, index) => {

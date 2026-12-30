@@ -21,7 +21,7 @@ import type { ToolSession } from "../tools";
 import { isIrcEnabled } from "../tools/coordination";
 import { buildOutputValidator } from "../tools/output-schema-validator";
 import { trackLateCleanup } from "../utils/late-cleanup";
-import { type DiscoveryResult, discoverAgents, getAgent } from "./discovery";
+import { discoverAgents, type DiscoveryResult, getAgent } from "./discovery";
 import { type ExecutorOptions, resolveParentPromptCacheKey, runSubprocess } from "./executor";
 import { runExternalSubagent } from "./external";
 import {

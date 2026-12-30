@@ -11,6 +11,7 @@ import type {
 import type { ToolExample } from "@musepi/pi-ai";
 import { type Component, Text } from "@musepi/pi-tui";
 import { isEnoent, prompt } from "@musepi/pi-utils";
+import type { ToolSession } from ".";
 import {
 	type DapBreakpointRecord,
 	type DapCapabilities,
@@ -25,12 +26,12 @@ import {
 	type DapModule,
 	type DapResolvedAdapter,
 	type DapScope,
+	dapSessionManager,
 	type DapSessionSummary,
 	type DapSource,
 	type DapStackFrame,
 	type DapThread,
 	type DapVariable,
-	dapSessionManager,
 	getAdapterConfigs,
 	getAvailableAdapters,
 	type LaunchProgramKind,
@@ -52,7 +53,6 @@ import {
 import type { Theme } from "../render/theme/theme";
 import { renderStatusLine } from "../tui";
 import { CachedOutputBlock, markFramedBlockComponent } from "../tui/output-block";
-import type { ToolSession } from ".";
 import { truncateForPrompt } from "./approval";
 import type { OutputMeta } from "./output-meta";
 import { ToolError } from "./tool-errors";

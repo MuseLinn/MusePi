@@ -7,9 +7,9 @@ import { type FileViewer, registerFileViewer, VIEWER_PRIORITY } from "./file-vie
 import {
 	extractMcpAppHtml,
 	listMcpApps,
+	matchMcpAppsForFile,
 	type McpAppDescriptor,
 	type McpAppsRpc,
-	matchMcpAppsForFile,
 	readMcpAppResource,
 } from "./mcp-apps-client";
 

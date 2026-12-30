@@ -7,7 +7,7 @@
 import { tryParseJson } from "@musepi/pi-utils";
 import { registerProvider } from "../capability";
 import { readFile } from "../capability/fs";
-import { type MCPServer, mcpCapability } from "../capability/mcp";
+import { mcpCapability, type MCPServer } from "../capability/mcp";
 import type { LoadContext, LoadResult } from "../capability/types";
 import { createSourceMeta, expandEnvVarsDeep, getProjectPath } from "./helpers";
 

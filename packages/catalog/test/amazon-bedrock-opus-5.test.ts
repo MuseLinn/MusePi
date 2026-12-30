@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildBedrockCompat } from "@musepi/pi-catalog/compat/bedrock";
-import { MODELS_DEV_PROVIDER_DESCRIPTORS, mapModelsDevToModels } from "@musepi/pi-catalog/provider-models";
+import { mapModelsDevToModels, MODELS_DEV_PROVIDER_DESCRIPTORS } from "@musepi/pi-catalog/provider-models";
 import type { ModelSpec } from "@musepi/pi-catalog/types";
 import { dropUnsupportedBedrockGeoIds } from "../scripts/generated-policies";
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
-	BlobStore,
 	blobExtensionForImageMimeType,
+	BlobStore,
 	externalizeImageData,
 	parseBlobRef,
 	resolveImageData,

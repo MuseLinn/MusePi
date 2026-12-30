@@ -8,7 +8,7 @@
  * this filter understands.
  */
 import { readConnectorState } from "./state";
-import { type ConnectorStateFile, connectorIdFromServerName } from "./types";
+import { connectorIdFromServerName, type ConnectorStateFile } from "./types";
 
 /** Connector ids switched off for this bot, from a connector state file. */
 export function connectorOffSetForBot(state: ConnectorStateFile, botId: string): Set<string> {

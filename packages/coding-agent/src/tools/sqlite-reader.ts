@@ -137,9 +137,7 @@ export type SqliteRowLookup = { kind: "pk"; column: string; type: string } | { k
  * - `atLeast`: a lower bound; counting was capped before reaching the end.
  */
 export type TableRowCount =
-	| { kind: "exact"; rows: number }
-	| { kind: "estimate"; rows: number }
-	| { kind: "atLeast"; rows: number };
+	{ kind: "exact"; rows: number } | { kind: "estimate"; rows: number } | { kind: "atLeast"; rows: number };
 
 export interface SqliteTableSummary {
 	name: string;

@@ -10,7 +10,7 @@ import {
 	type RpcSessionChangeResult,
 	type RpcSessionChangeSession,
 } from "@musepi/pi-coding-agent/modes/rpc/rpc-mode";
-import { RpcSubagentRegistry, readRpcSubagentTranscript } from "@musepi/pi-coding-agent/modes/rpc/rpc-subagents";
+import { readRpcSubagentTranscript, RpcSubagentRegistry } from "@musepi/pi-coding-agent/modes/rpc/rpc-subagents";
 import type { RpcSubagentFrame } from "@musepi/pi-coding-agent/modes/rpc/rpc-types";
 import {
 	type AgentProgress,

@@ -1,3 +1,4 @@
+import { SessionSidebar } from "@musepi/client-ui-sidebar/src/client/SessionSidebar";
 /**
  * The keeper with all panes mounted, as `app.tsx` renders it.
  *
@@ -15,10 +16,9 @@
  *    keeper visibility rules govern it like any pane.
  */
 import type { CSSProperties, ReactNode } from "react";
+import { SlotComponentMount } from "../../src/lib/slot-host";
 import { CapabilitySidePanel } from "../../src/plugins/capability-panel/CapabilitySidePanel";
 import { ScheduledTasksPanel } from "../../src/plugins/scheduled-panel/ScheduledTasksPanel";
-import { SessionSidebar } from "@musepi/client-ui-sidebar/src/client/SessionSidebar";
-import { SlotComponentMount } from "../../src/lib/slot-host";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { measure, mount } from "../gui-probe-helpers";
 
@@ -31,11 +31,7 @@ const HOME_PANE =
  *  alone decides which one the stylesheet promotes. */
 const keeper = (panel: string, children: ReactNode) => (
 	<div className="gui-main" style={{ width: 1200, height: 900 }}>
-		<div
-			className="gui-side-keeper"
-			data-panel={panel}
-			style={{ "--gui-side-w": `${PANE_W}px` } as CSSProperties}
-		>
+		<div className="gui-side-keeper" data-panel={panel} style={{ "--gui-side-w": `${PANE_W}px` } as CSSProperties}>
 			{children}
 		</div>
 	</div>
@@ -43,7 +39,14 @@ const keeper = (panel: string, children: ReactNode) => (
 
 const sessionPane = (
 	// @ts-expect-error probe fixture: the callbacks are never invoked
-	<SessionSidebar nodes={[]} sessionMeta={new Map()} selectedId={null} onSelect={noop} onNewSession={noop} collapsed={false} />
+	<SessionSidebar
+		nodes={[]}
+		sessionMeta={new Map()}
+		selectedId={null}
+		onSelect={noop}
+		onNewSession={noop}
+		collapsed={false}
+	/>
 );
 
 /** A daemon-side compile failure for the scheduled panel, as the registry
@@ -72,13 +75,14 @@ const scenarios = {
 		capture: ".gui-main",
 		async render(root: HTMLElement) {
 			await mount(
-				keeper("home", (
+				keeper(
+					"home",
 					<>
 						{sessionPane}
 						<ScheduledTasksPanel collapsed={false} />
 						<CapabilitySidePanel collapsed={false} />
-					</>
-				)),
+					</>,
+				),
 				root,
 			);
 		},
@@ -93,13 +97,14 @@ const scenarios = {
 		capture: ".gui-main",
 		async render(root: HTMLElement) {
 			await mount(
-				keeper("home", (
+				keeper(
+					"home",
 					<>
 						{sessionPane}
 						<SlotComponentMount item={failedScheduled} rpc={null} collapsed={false} width={PANE_W} />
 						<CapabilitySidePanel collapsed={false} />
-					</>
-				)),
+					</>,
+				),
 				root,
 			);
 			await new Promise(resolve => setTimeout(resolve, 80));
@@ -118,13 +123,14 @@ const scenarios = {
 		capture: ".gui-main",
 		async render(root: HTMLElement) {
 			await mount(
-				keeper("scheduled", (
+				keeper(
+					"scheduled",
 					<>
 						{sessionPane}
 						<SlotComponentMount item={failedScheduled} rpc={null} collapsed={false} width={PANE_W} />
 						<CapabilitySidePanel collapsed={false} />
-					</>
-				)),
+					</>,
+				),
 				root,
 			);
 			await new Promise(resolve => setTimeout(resolve, 80));

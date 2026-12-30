@@ -98,11 +98,7 @@ interface WireToolUseBlock {
 	input: Record<string, unknown>;
 }
 type WireBlock =
-	| WireThinkingBlock
-	| WireTextBlock
-	| WireRedactedBlock
-	| WireToolUseBlock
-	| { type: string; [key: string]: unknown };
+	WireThinkingBlock | WireTextBlock | WireRedactedBlock | WireToolUseBlock | { type: string; [key: string]: unknown };
 
 describe("Anthropic prior-turn thinking preservation (#2257, #2265)", () => {
 	it("preserves the prior thinking block as native `thinking` across compatible endpoints", () => {

@@ -11,9 +11,9 @@ import {
 	DEEP_LINK_EVENT,
 	dispatchHarmonyIntent,
 	SESSION_ACTION_EVENT,
-	SHORTCUT_EVENT,
 	setNativeBackDepth,
 	setupDeepLinkHandler,
+	SHORTCUT_EVENT,
 } from "../src/lib/capacitor";
 import { readFilePreview } from "../src/lib/file-preview";
 import { HostClient } from "../src/lib/host-client";

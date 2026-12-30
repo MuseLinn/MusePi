@@ -24,11 +24,11 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { getAgentDir } from "@musepi/pi-utils";
 import {
+	sanitizeSvg,
 	SVG_MAX_BYTES_STATE,
 	SVG_SET_STATES,
-	type SvgSetState,
-	sanitizeSvg,
 	svgDataUrl,
+	type SvgSetState,
 } from "@musepi/pi-utils/svg-sanitize";
 import type { DaemonService } from "./types";
 

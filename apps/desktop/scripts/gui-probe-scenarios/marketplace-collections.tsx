@@ -6,8 +6,7 @@
  * sheet is a compact list or a stretched dialog. The assertions pin the
  * geometry those two depend on.
  */
-import { MarketplaceCollections } from "@musepi/client-ui-plugin-market/client";
-import { resolveCollections } from "@musepi/client-ui-plugin-market/client";
+import { MarketplaceCollections, resolveCollections } from "@musepi/client-ui-plugin-market/client";
 import type { ReactNode } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { clickText, mount, readBox } from "../gui-probe-helpers";
@@ -60,13 +59,7 @@ const scenarios = {
 		capture: ".gui-page-card",
 		async render(root: HTMLElement) {
 			await mount(
-				stage(
-					<MarketplaceCollections
-						collections={resolved}
-						onAction={() => {}}
-						onOpenEntry={() => {}}
-					/>,
-				),
+				stage(<MarketplaceCollections collections={resolved} onAction={() => {}} onOpenEntry={() => {}} />),
 				root,
 			);
 		},
@@ -95,13 +88,7 @@ const scenarios = {
 		capture: ".gui-page-card",
 		async render(root: HTMLElement) {
 			await mount(
-				stage(
-					<MarketplaceCollections
-						collections={resolved}
-						onAction={() => {}}
-						onOpenEntry={() => {}}
-					/>,
-				),
+				stage(<MarketplaceCollections collections={resolved} onAction={() => {}} onOpenEntry={() => {}} />),
 				root,
 			);
 			await clickText(root, ".mpc-card--hero", "从研究到成果");

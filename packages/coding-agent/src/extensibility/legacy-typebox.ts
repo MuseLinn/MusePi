@@ -3,9 +3,9 @@ import { IR_BRAND } from "@musepi/musepi-type/ir";
 import {
 	type AnySchema,
 	type ObjectOpts,
+	type TUnsafe,
 	Type as OmpType,
 	type TypeBuilder as OmpTypeBuilder,
-	type TUnsafe,
 } from "@musepi/musepi-type/typebox";
 import { upgradeJsonSchemaTo202012, validateJsonSchemaValue } from "@musepi/pi-ai/utils/schema";
 

@@ -7,7 +7,7 @@ import { getManagedSkillsDir, writeManagedSkill } from "@musepi/pi-coding-agent/
 import { botSkillsDir, parkPendingLearning, removePendingLearning } from "@musepi/pi-coding-agent/bots/learnings";
 import { writeBot } from "@musepi/pi-coding-agent/bots/store";
 import { type SettingPath, Settings } from "@musepi/pi-coding-agent/config/settings";
-import { resetActiveSkillsForTests, type Skill, setActiveSkills } from "@musepi/pi-coding-agent/extensibility/skills";
+import { resetActiveSkillsForTests, setActiveSkills, type Skill } from "@musepi/pi-coding-agent/extensibility/skills";
 import type { HindsightSessionState } from "@musepi/pi-coding-agent/hindsight/state";
 import type { MnemopiSessionState } from "@musepi/pi-coding-agent/mnemopi/state";
 import { createTools, type ToolSession } from "@musepi/pi-coding-agent/tools";

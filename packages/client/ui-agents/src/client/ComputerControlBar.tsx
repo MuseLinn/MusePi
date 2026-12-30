@@ -11,8 +11,8 @@
  */
 import { t } from "@musepi/client-core";
 import {
-	type ComputerControl,
 	canTakeOver,
+	type ComputerControl,
 	controlAction,
 	controlStateKey,
 } from "@musepi/client-core/src/lib/computer-control";

@@ -1,3 +1,6 @@
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
+import { BotLaneLanding } from "@musepi/client-ui-agents/src/client/BotLaneLanding";
+import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
 /**
  * W457 follow-ups: bot right panel, computer entries, inline edit geometry,
  * settings subpage chrome/controls, bot-lane landing and pinned tiles.
@@ -7,9 +10,6 @@
  * the reported defects; the after run must clear every expectation.
  */
 import type { CSSProperties, ReactNode } from "react";
-import { BotLaneLanding } from "@musepi/client-ui-agents/src/client/BotLaneLanding";
-import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
-import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import BotLanePanel from "../../src/plugins/bot-lane/panel";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
@@ -33,11 +33,9 @@ const rpc = {
 		if (method === "models.listAvailable")
 			return [{ id: "alpha", name: "Alpha", provider: "mock", providerLabel: "Mock" }];
 		if (method === "presets.list") return { modes: [{ id: "work", label: "Work" }] };
-		if (method === "bot.persona")
-			return { identity: "身份", soul: "保持每周简报简短。", user: "用户偏好中文。" };
+		if (method === "bot.persona") return { identity: "身份", soul: "保持每周简报简短。", user: "用户偏好中文。" };
 		if (method === "cron.list") return { tasks: [], runs: [] };
-		if (method === "memory.workspace")
-			return { supported: true, files: [{ name: "MEMORY.md", size: 240 }] };
+		if (method === "memory.workspace") return { supported: true, files: [{ name: "MEMORY.md", size: 240 }] };
 		if (method === "notes.list")
 			return { notes: [{ id: "brief", body: "Keep the weekly brief short.\nNext: ship 0.8." }] };
 		if (method === "computer.capabilities")
@@ -94,7 +92,14 @@ function round(value: number): number {
 function boxOf(el: Element | null | undefined) {
 	if (!el) return null;
 	const r = el.getBoundingClientRect();
-	return { x: round(r.x), y: round(r.y), w: round(r.width), h: round(r.height), right: round(r.right), bottom: round(r.bottom) };
+	return {
+		x: round(r.x),
+		y: round(r.y),
+		w: round(r.width),
+		h: round(r.height),
+		right: round(r.right),
+		bottom: round(r.bottom),
+	};
 }
 
 function textMetrics(el: Element | null | undefined) {
@@ -138,7 +143,9 @@ function scrollCulprits(panel: HTMLElement | null): string[] {
 		const now = panel.scrollWidth;
 		el.style.display = prev;
 		if (now < base) {
-			out.push(`${el.tagName.toLowerCase()}.${el.className || "-"} ::${base}->${now} ps=${getComputedStyle(el, "::before").content}/${getComputedStyle(el, "::after").content}`);
+			out.push(
+				`${el.tagName.toLowerCase()}.${el.className || "-"} ::${base}->${now} ps=${getComputedStyle(el, "::before").content}/${getComputedStyle(el, "::after").content}`,
+			);
 		}
 	}
 	return out.slice(0, 12);
@@ -171,7 +178,9 @@ function inlineSnapshot(root: ParentNode, which: "name" | "title") {
 		viewBox: boxOf(view),
 		inputBox: boxOf(input),
 		fieldBox: boxOf(field),
-		text: view ? { ...textMetrics(view), text: view.textContent ?? "", align: getComputedStyle(view).textAlign } : null,
+		text: view
+			? { ...textMetrics(view), text: view.textContent ?? "", align: getComputedStyle(view).textAlign }
+			: null,
 		inputText: input
 			? { ...textMetrics(input), value: (input as HTMLInputElement).value, align: getComputedStyle(input).textAlign }
 			: null,
@@ -256,7 +265,10 @@ function panelFixture(): ReactNode {
 		addEventListener: () => () => {},
 	} as never;
 	return (
-		<div className="gui-shell" style={{ display: "flex", width: 420, height: 700, background: "var(--color-background)" }}>
+		<div
+			className="gui-shell"
+			style={{ display: "flex", width: 420, height: 700, background: "var(--color-background)" }}
+		>
 			<div
 				className="gui-side-keeper"
 				data-panel="bot"
@@ -358,7 +370,8 @@ export default {
 		},
 		measure(body: ParentNode) {
 			const name = inlineSnapshot(body, "name");
-			const before = body.querySelector<HTMLElement>("[data-w457-panel]")?.parentElement?.parentElement?.dataset.nameBefore;
+			const before =
+				body.querySelector<HTMLElement>("[data-w457-panel]")?.parentElement?.parentElement?.dataset.nameBefore;
 			let beforeBox: Record<string, number> | null = null;
 			try {
 				beforeBox = before ? JSON.parse(before) : null;
@@ -372,11 +385,11 @@ export default {
 				beforeBox,
 				sameBox: Boolean(
 					beforeBox &&
-						box &&
-						beforeBox.x === box.x &&
-						beforeBox.y === box.y &&
-						beforeBox.w === box.w &&
-						beforeBox.h === box.h,
+					box &&
+					beforeBox.x === box.x &&
+					beforeBox.y === box.y &&
+					beforeBox.w === box.w &&
+					beforeBox.h === box.h,
 				),
 				// The title below does not move when name editing swaps in place.
 				titleBox: boxOf(body.querySelector("[data-bot-manage-title]")),
@@ -396,7 +409,10 @@ export default {
 			await sleep(220);
 		},
 		measure(body: ParentNode) {
-			return { ...inlineSnapshot(body, "title"), editing: Boolean(body.querySelector("[data-bot-manage-title-input]")) };
+			return {
+				...inlineSnapshot(body, "title"),
+				editing: Boolean(body.querySelector("[data-bot-manage-title-input]")),
+			};
 		},
 	},
 	"w457-bot-computer-page": {
@@ -450,7 +466,9 @@ export default {
 			const panel = body.querySelector<HTMLElement>("[data-w457-panel]");
 			const page = body.querySelector<HTMLElement>('[data-bot-manage-page="settings"]');
 			const back = body.querySelector<HTMLElement>("[data-bot-manage-back]");
-			const controls = page ? [...page.querySelectorAll<HTMLElement>("input, textarea, select, [role='switch'], .gui-select-trigger")] : [];
+			const controls = page
+				? [...page.querySelectorAll<HTMLElement>("input, textarea, select, [role='switch'], .gui-select-trigger")]
+				: [];
 			// The workspace field is owned by 补漏 W458; exclude its legacy input
 			// from this count so this probe stays valid before and after that lands.
 			const legacyInputs = page
@@ -472,7 +490,9 @@ export default {
 				guiSelectCount: page?.querySelectorAll(".gui-select-trigger").length ?? -1,
 				switchCount: page?.querySelectorAll("[role='switch']").length ?? -1,
 				segmentedCount: page?.querySelectorAll(".gui-seg").length ?? -1,
-				controlClasses: controls.map(el => `${el.tagName.toLowerCase()}.${el.className || "-"}:${el.getAttribute("role") ?? ""}`),
+				controlClasses: controls.map(
+					el => `${el.tagName.toLowerCase()}.${el.className || "-"}:${el.getAttribute("role") ?? ""}`,
+				),
 				workspacePickerPresent: page?.querySelector("[data-workspace-picker]") !== null,
 				workspaceFieldUntouched: page?.querySelectorAll("[data-bot-manage-workspace]").length ?? -1,
 			};

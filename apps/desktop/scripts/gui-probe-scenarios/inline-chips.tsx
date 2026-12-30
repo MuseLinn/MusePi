@@ -4,10 +4,10 @@
  * mention) and user plain text (prose path + bare URL), real stylesheets.
  */
 import type { CSSProperties } from "react";
-import type { GuiScenario } from "../gui-probe-helpers";
-import { mount, readElement } from "../gui-probe-helpers";
 import { Markdown } from "../../../../packages/client-core/src/components/transcript/Markdown";
 import { UserMsgContent } from "../../../../packages/client-core/src/components/transcript/transcript-content";
+import type { GuiScenario } from "../gui-probe-helpers";
+import { mount, readElement } from "../gui-probe-helpers";
 
 const ASSISTANT = [
 	"结果在 variant-padfix/front-end-board.kicad_pcb，运行 `fill_zones.py` 后按 `src/main.ts:42` 复核，细节问 @marvin。",

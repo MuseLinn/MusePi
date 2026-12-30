@@ -3,7 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { KeybindingsManager, setKeyHintPlatform } from "@musepi/pi-coding-agent/config/keybindings";
 import { getThemeByName, initTheme, type Theme, theme } from "@musepi/pi-coding-agent/render/theme/theme";
-import { getKeybindings, setKeybindings, type KeybindingsManager as TuiKeybindingsManager } from "@musepi/pi-tui";
+import { getKeybindings, type KeybindingsManager as TuiKeybindingsManager, setKeybindings } from "@musepi/pi-tui";
 import {
 	dedupeParseErrors,
 	expandKeyHint,

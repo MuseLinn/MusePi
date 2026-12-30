@@ -7,10 +7,10 @@
  * unit test cannot see.
  */
 import type { RpcClient } from "@musepi/client-core";
-import type { GuiScenario } from "../gui-probe-helpers";
-import { mount, readBox } from "../gui-probe-helpers";
 import CollabDevicesSection from "../../src/plugins/ui-collab-devices/page";
 import DeepseekChatImportBlock from "../../src/plugins/ui-deepseek-import/page";
+import type { GuiScenario } from "../gui-probe-helpers";
+import { mount, readBox } from "../gui-probe-helpers";
 
 const DEVICES = [
 	{
@@ -41,7 +41,13 @@ const DEVICES = [
 const fakeRpc = {
 	request: async (method: string) => {
 		if (method === "deepseekChat.limits") {
-			return { maxSessions: 1000, maxUploadBytes: 5368709120, maxEntryBytes: 268435456, maxTitleBytes: 80, accountAvailable: true };
+			return {
+				maxSessions: 1000,
+				maxUploadBytes: 5368709120,
+				maxEntryBytes: 268435456,
+				maxTitleBytes: 80,
+				accountAvailable: true,
+			};
 		}
 		if (method === "remote-access.devices") return { devices: DEVICES };
 		return {};
@@ -70,7 +76,9 @@ const scenarios = {
 			const rows = [...body.querySelectorAll<HTMLElement>(".gui-collab-device")];
 			return {
 				deepseekVisible: deepseek !== null && (readBox(deepseek)?.h ?? 0) > 60,
-				deepseekHasImportButton: [...body.querySelectorAll("button")].some(b => b.textContent?.includes("deepseekChatImport") || b.className.includes("gui-btn-primary")),
+				deepseekHasImportButton: [...body.querySelectorAll("button")].some(
+					b => b.textContent?.includes("deepseekChatImport") || b.className.includes("gui-btn-primary"),
+				),
 				deviceRows: rows.length,
 				onlineDotLit: body.querySelector(".gui-collab-device-dot.is-on") !== null,
 				revokeButtons: body.querySelectorAll(".gui-collab-device-revoke").length,

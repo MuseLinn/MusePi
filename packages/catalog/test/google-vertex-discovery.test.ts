@@ -2,8 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { resolveProviderModels } from "@musepi/pi-catalog/model-manager";
 import { googleVertexModelManagerOptions } from "@musepi/pi-catalog/provider-models/google";
 import {
-	MODELS_DEV_PROVIDER_DESCRIPTORS,
 	mapModelsDevToModels,
+	MODELS_DEV_PROVIDER_DESCRIPTORS,
 } from "@musepi/pi-catalog/provider-models/openai-compat";
 
 const googleVertexModelsDevPayload = {

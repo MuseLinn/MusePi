@@ -1340,8 +1340,7 @@ describe("agentLoop with AgentMessage", () => {
 		const tracedToolCall = assistantWithToolCall?.content.find(content => content.type === "toolCall");
 
 		const firstRequestToolSchema = mock.calls[0]?.context.tools?.[0]?.parameters as
-			| { properties?: Record<string, unknown>; required?: string[] }
-			| undefined;
+			{ properties?: Record<string, unknown>; required?: string[] } | undefined;
 		expect(firstRequestToolSchema?.properties).toMatchObject({
 			value: { type: "string" },
 			[INTENT_FIELD]: { type: "string" },

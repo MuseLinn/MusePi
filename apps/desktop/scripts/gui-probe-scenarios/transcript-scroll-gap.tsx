@@ -101,11 +101,7 @@ function longSession(rounds: number): SessionEntry[] {
 			out.push(callEntry(`r${r}-read${i}`, "read", { path: `packages/client-core/src/file-${r}-${i}.ts` }));
 			const lines = 1 + ((r * 7 + i * 13) % 24);
 			out.push(
-				resultEntry(
-					`r${r}-read${i}`,
-					"read",
-					Array.from({ length: lines }, (_, k) => `line ${k}`).join("\n"),
-				),
+				resultEntry(`r${r}-read${i}`, "read", Array.from({ length: lines }, (_, k) => `line ${k}`).join("\n")),
 			);
 		}
 		out.push(textEntry(r % 3 === 0 ? "改好了。" : `第 ${r} 轮说明：${"细节。".repeat(r % 8)}`));

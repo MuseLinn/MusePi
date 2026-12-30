@@ -7,10 +7,10 @@
  * identity at all.
  */
 import { t } from "@musepi/client-core";
+import { RoomFaceStack } from "@musepi/client-ui-agents/src/client/RoomFaceStack";
 import type { CSSProperties } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
-import { RoomFaceStack } from "@musepi/client-ui-agents/src/client/RoomFaceStack";
 
 const all = [
 	{ id: "hagen", name: "Hagen" },
@@ -124,7 +124,7 @@ const scenarios = {
 			// The face is a way in, so its name says what pressing it does — naming
 			// only the bot left the gesture undiscoverable.
 			labels: [t("agents.botDirectOpen", { name: "Hagen" }), t("agents.botDirectOpen", { name: "Leo" })],
-			opened: "[\"leo\"]",
+			opened: '["leo"]',
 		},
 	},
 } satisfies Record<string, GuiScenario>;

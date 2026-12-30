@@ -30,7 +30,7 @@ import {
 	renderTableList,
 	resolveTableRowLookup,
 } from "./sqlite-reader";
-import { ToolError, throwIfAborted } from "./tool-errors";
+import { throwIfAborted, ToolError } from "./tool-errors";
 import { toolResult } from "./tool-result";
 
 interface ResolvedSqliteReadPath {

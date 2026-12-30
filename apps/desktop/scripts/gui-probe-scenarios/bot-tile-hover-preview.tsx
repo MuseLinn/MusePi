@@ -108,7 +108,8 @@ function previewMeasurements(body: ParentNode) {
 		// Inside the pane horizontally (edge-tile clamp), edge to edge.
 		insidePaneX:
 			previewBox && keeperBox
-				? previewBox.left >= keeperBox.left - 1 && previewBox.left + previewBox.w <= keeperBox.left + keeperBox.w + 1
+				? previewBox.left >= keeperBox.left - 1 &&
+					previewBox.left + previewBox.w <= keeperBox.left + keeperBox.w + 1
 				: false,
 		// Floating over the list, not pushing it: the first row still paints
 		// at its own place while the card overlaps its band.

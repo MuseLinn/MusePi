@@ -5,7 +5,7 @@ import { PASTE_CODE_LOGIN_PROVIDERS } from "@musepi/pi-ai";
 import { getOAuthProviders } from "@musepi/pi-ai/oauth";
 import type { OAuthProvider } from "@musepi/pi-ai/oauth/types";
 import type { Component, OverlayHandle } from "@musepi/pi-tui";
-import { Loader, Spacer, setTuiTight, Text } from "@musepi/pi-tui";
+import { Loader, setTuiTight, Spacer, Text } from "@musepi/pi-tui";
 import { getAgentDbPath, getAgentDir, getProjectDir, normalizePathForComparison } from "@musepi/pi-utils";
 import {
 	type AdvisorConfigScope,
@@ -68,8 +68,8 @@ import {
 import { toSessionPinAccounts } from "../../slash-commands/helpers/session-pin";
 import {
 	AUTO_THINKING,
-	type ConfiguredThinkingLevel,
 	concreteThinkingLevel,
+	type ConfiguredThinkingLevel,
 	parseConfiguredThinkingLevel,
 } from "../../thinking";
 import {

@@ -44,7 +44,7 @@ import {
 } from "./config/model-resolver";
 import { ModelsConfigFile } from "./config/models-config";
 import { serviceTierSettingToTier } from "./config/service-tier";
-import { getDefault, type SettingPath, Settings, type SettingValue, settings } from "./config/settings";
+import { getDefault, type SettingPath, Settings, settings, type SettingValue } from "./config/settings";
 import { resolveInheritedProjectDirectories } from "./daemon/services/workspace-registry";
 import { readSessionOwner, sessionLocksDir } from "./daemon/session-owner-lock";
 import { initializeWithSettings } from "./discovery";
@@ -78,9 +78,9 @@ import { AgentLifecycleManager } from "./registry/agent-lifecycle";
 import { resolveSeason, setActiveSeason } from "./render/theme/seasonal";
 import { initTheme, stopThemeWatcher } from "./render/theme/theme";
 import {
+	createAgentSession,
 	type CreateAgentSessionOptions,
 	type CreateAgentSessionResult,
-	createAgentSession,
 	discoverAuthStorage,
 	loadSessionExtensions,
 } from "./sdk";
@@ -682,9 +682,7 @@ function isForeignSessionImport(parsed: Pick<Args, "fromClaude" | "fromCodex">):
 }
 
 type MissingCwdMoveResult =
-	| { status: "not-needed" }
-	| { status: "declined" }
-	| { status: "moved"; manager: SessionManager };
+	{ status: "not-needed" } | { status: "declined" } | { status: "moved"; manager: SessionManager };
 
 async function moveMissingCwdSessionIfNeeded(
 	sessionArg: string,

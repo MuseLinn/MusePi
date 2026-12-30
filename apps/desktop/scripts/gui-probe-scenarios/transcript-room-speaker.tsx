@@ -1,3 +1,4 @@
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 /**
  * A room's line says who said it, and carries their face.
  *
@@ -9,7 +10,6 @@
  * is missing — invisible to a row-count check.
  */
 import type { CustomMessageEntry } from "@musepi/pi-wire";
-import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
 

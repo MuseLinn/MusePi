@@ -96,8 +96,7 @@ type _CheckExhaustive =
 		: ["ApiOptionsMap doesn't extend Record<KnownApi, StreamOptions>"];
 true satisfies _CheckExhaustive;
 export type OptionsForApi<TApi extends Api> =
-	| StreamOptions
-	| (TApi extends keyof ApiOptionsMap ? ApiOptionsMap[TApi] : never);
+	StreamOptions | (TApi extends keyof ApiOptionsMap ? ApiOptionsMap[TApi] : never);
 
 export interface TokenTaskBudget {
 	type: "tokens";
@@ -1296,9 +1295,7 @@ export interface ToolNoteExample {
 	note?: string;
 }
 export type ToolExample<TArgs = Record<string, unknown>> =
-	| ToolCallExample<TArgs>
-	| ToolCompareExample<TArgs>
-	| ToolNoteExample;
+	ToolCallExample<TArgs> | ToolCompareExample<TArgs> | ToolNoteExample;
 
 export interface Tool<TParameters extends TSchema = TSchema> {
 	name: string;

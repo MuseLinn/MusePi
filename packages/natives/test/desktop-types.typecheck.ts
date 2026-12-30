@@ -10,9 +10,9 @@ import {
 	type CaptureRegion,
 	type DesktopCapture,
 	type DesktopControlState,
+	desktopEscapeStops,
 	type DesktopSession,
 	type DesktopSessionOptions,
-	desktopEscapeStops,
 	forgetDesktopEscapeStops,
 } from "../native/index.js";
 

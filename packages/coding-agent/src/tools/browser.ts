@@ -23,7 +23,7 @@ import { fillLoginIntoPage } from "./browser/login-fill";
 import { managedBrowserBridgeUrl, managedBrowserEnabled } from "./browser/managed-bridge";
 import { type BrowserNavigationResult, navigationActionCode } from "./browser/navigation";
 import * as oneTimeCodeFill from "./browser/one-time-code-fill";
-import { type PageTextSnapshot, pageTextCode } from "./browser/page-text";
+import { pageTextCode, type PageTextSnapshot } from "./browser/page-text";
 import { assertSafeBrowserDestination } from "./browser/policy";
 import {
 	acquireBrowser,
@@ -61,8 +61,8 @@ import type {
 	ScreenshotResult,
 } from "./browser/tab-protocol";
 import {
-	type AcquireTabResult,
 	acquireTab,
+	type AcquireTabResult,
 	activateManagedPanel,
 	activateTabTarget,
 	dropHeadlessTabs,
@@ -79,15 +79,11 @@ import { type BrowserVisualCrop, resolveVisualCrop } from "./browser/visual-crop
 import { type BrowserWaitResult, pageWaitCode } from "./browser/wait";
 import type { ToolSession } from "./contract";
 import type { OutputMeta } from "./output-meta";
-import { ToolAbortError, ToolError, throwIfAborted } from "./tool-errors";
+import { throwIfAborted, ToolAbortError, ToolError } from "./tool-errors";
 import { toolResult } from "./tool-result";
 import { clampTimeout } from "./tool-timeouts";
 
-export {
-	type AriaSnapshotOptions,
-	buildAriaSnapshotScript,
-	parseAriaRefSelector,
-} from "./browser/aria/aria-snapshot";
+export { type AriaSnapshotOptions, buildAriaSnapshotScript, parseAriaRefSelector } from "./browser/aria/aria-snapshot";
 export { cmuxSnapshotToObservation, mapWaitUntil, resolveCmuxKind, serializeEval } from "./browser/cmux/rpc";
 export { CmuxSocketClient } from "./browser/cmux/socket-client";
 export { extractReadableFromHtml, type ReadableFormat, type ReadableResult } from "./browser/readable";
@@ -1442,8 +1438,7 @@ export class BrowserTool implements AgentTool<typeof browserSchema, BrowserToolD
 	 */
 	async #confirmCredentialUse(ask: CredentialUseAsk): Promise<CredentialUseDecision> {
 		const ui = this.session.uiContext as
-			| ({ requestCredentialUse?: (input: CredentialUseAsk) => Promise<CredentialUseDecision> } & object)
-			| undefined;
+			({ requestCredentialUse?: (input: CredentialUseAsk) => Promise<CredentialUseDecision> } & object) | undefined;
 		if (typeof ui?.requestCredentialUse !== "function") {
 			throw new ToolError(
 				"This host cannot confirm card or contact use interactively, so nothing was typed into the page.",

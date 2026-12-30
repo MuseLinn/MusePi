@@ -1,7 +1,7 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
-import { bindingLabel, getEntry, SHORTCUTS, setBinding } from "@musepi/client-ui-primitives";
+import { bindingLabel, getEntry, setBinding, SHORTCUTS } from "@musepi/client-ui-primitives";
 import { ShortcutsDialog } from "@musepi/client-ui-settings-shortcuts/ShortcutsDialog";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";

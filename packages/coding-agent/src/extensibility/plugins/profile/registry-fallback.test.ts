@@ -2,8 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { parseInstallSpec } from "../management/spec-classifier";
 import {
 	attributeFailure,
-	NPMMIRROR_REGISTRY,
 	normalizeRegistry,
+	NPMMIRROR_REGISTRY,
 	OFFICIAL_NPM_REGISTRY,
 	registryArgument,
 	registryPlan,

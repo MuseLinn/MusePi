@@ -61,8 +61,7 @@ export interface ExprFailure {
 
 /** The outcome of resolving one expression. */
 export type ExprOutcome =
-	| { readonly kind: "value"; readonly value: unknown }
-	| { readonly kind: "failed"; readonly failure: ExprFailure };
+	{ readonly kind: "value"; readonly value: unknown } | { readonly kind: "failed"; readonly failure: ExprFailure };
 
 /**
  * Evaluate one expression against a context, in the reference loader's shape.

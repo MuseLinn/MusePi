@@ -59,8 +59,8 @@ import { type ActivitySessionEntry, aggregateBotActivity } from "../../bots/acti
 import {
 	botSkillsDir,
 	listBotSkillNames,
-	type PendingLearning,
 	parkPendingLearning,
+	type PendingLearning,
 	readBotSkills,
 	readPendingLearnings,
 	removePendingLearning,
@@ -92,10 +92,10 @@ import {
 	type BotComputerLevel,
 	type BotDefaultMood,
 	type BotFlags,
-	type BotIdentity,
-	type BotWorkSurface,
 	botHasAvatarPhoto,
+	type BotIdentity,
 	botWorkspaceDir,
+	type BotWorkSurface,
 	deleteBot,
 	deleteBotAvatarLibraryPhoto,
 	deleteBotAvatarPhoto,
@@ -135,7 +135,7 @@ import { sanitizeCustomLocalAgents } from "../../local-agents/custom";
 import type { LocalDiscoverySource } from "../../local-agents/local-discovery";
 import { sanitizeLocalAgentProfiles } from "../../local-agents/profiles";
 import { readApprovalGrants, removeApprovalGrant } from "../approval-grants-store";
-import { type CronRun, type CronTask, createSpecOf, targetOf } from "../crons";
+import { createSpecOf, type CronRun, type CronTask, targetOf } from "../crons";
 import type { DaemonService } from "./types";
 
 /** The host surface delete needs; structural so the service stays unit-testable. */
@@ -1452,9 +1452,8 @@ export class BotService implements DaemonService {
 	 *  single-JSON fields `parseBotPackage` maps conservatively. Content
 	 *  read happens only here, on the explicit import step. */
 	async localDiscoveryPackage(params: { source?: unknown } = {}): Promise<Record<string, unknown>> {
-		const { LOCAL_DISCOVERY_SOURCE_IDS, readLocalDiscoveryPackage } = await import(
-			"../../local-agents/local-discovery"
-		);
+		const { LOCAL_DISCOVERY_SOURCE_IDS, readLocalDiscoveryPackage } =
+			await import("../../local-agents/local-discovery");
 		const source = params.source;
 		if (typeof source !== "string" || !(LOCAL_DISCOVERY_SOURCE_IDS as readonly string[]).includes(source)) {
 			throw new Error(`bot.localDiscoveryPackage: source must be one of: ${LOCAL_DISCOVERY_SOURCE_IDS.join(", ")}`);

@@ -3,7 +3,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
-import { ReplyGuide, readingBand } from "@musepi/client-core/src/components/transcript/ReplyGuide";
+import { readingBand, ReplyGuide } from "@musepi/client-core/src/components/transcript/ReplyGuide";
 import { applyAppearancePrefs, EDITOR_FONT_KEY } from "@musepi/client-core/src/lib/appearance";
 import { ContextRing, fetchUsageQuotaView } from "@musepi/client-ui-composer/src/composer/ContextRing";
 import * as React from "react";

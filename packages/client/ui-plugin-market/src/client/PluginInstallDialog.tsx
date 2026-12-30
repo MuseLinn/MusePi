@@ -136,8 +136,7 @@ export function PluginInstallDialog({
 		});
 		const unlistenOutput = onDaemonEvent(rpc, "plugins.install.output", event => {
 			const payload = event.payload as
-				| { type?: string; installId?: string; stream?: "stdout" | "stderr"; text?: string }
-				| undefined;
+				{ type?: string; installId?: string; stream?: "stdout" | "stderr"; text?: string } | undefined;
 			if (!payload || payload.installId !== activeId) return;
 			if (payload.stream === undefined || payload.text === undefined) return;
 			setLines(current => {

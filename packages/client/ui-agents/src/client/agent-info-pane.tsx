@@ -24,7 +24,7 @@ import { ModelSelector } from "@musepi/client-ui-composer/src/composer/ModelSele
 import { orchestratorBadgeLabel } from "@musepi/client-ui-composer/src/composer/ModelThinkingCapsule";
 import { useModeToggles } from "@musepi/client-ui-composer/src/composer/use-mode-toggles";
 import { Icon, type IconName, Reveal, ScrollFloatingHeader } from "@musepi/client-ui-primitives";
-import { clampLadderValue, ThinkingLadderSlider as LadderSlider, thinkingLabel } from "@musepi/client-ui-settings-form";
+import { clampLadderValue, thinkingLabel, ThinkingLadderSlider as LadderSlider } from "@musepi/client-ui-settings-form";
 import type { ContextUsageProjection } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";

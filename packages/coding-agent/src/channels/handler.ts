@@ -7,8 +7,8 @@ import {
 	type ChannelIncomingFile,
 	type ChannelIncomingMeta,
 	type ChannelPlatformEvent,
-	type ChannelSentMessage,
 	channelPlatformOf,
+	type ChannelSentMessage,
 } from "./types";
 
 /** Originating IM channel metadata forwarded alongside inbound prompts. */

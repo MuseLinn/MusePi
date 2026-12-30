@@ -40,8 +40,18 @@ const registryRpc = {
 				version: 1,
 				extensions: [],
 				components: [
-					{ slot: COMPOSER_DOCK_SLOT, id: "activity", extensionId: "musepi-stats-pills", code: "export default () => null;" },
-					{ slot: COMPOSER_DOCK_SLOT, id: "usage", extensionId: "musepi-stats-pills", code: "export default () => null;" },
+					{
+						slot: COMPOSER_DOCK_SLOT,
+						id: "activity",
+						extensionId: "musepi-stats-pills",
+						code: "export default () => null;",
+					},
+					{
+						slot: COMPOSER_DOCK_SLOT,
+						id: "usage",
+						extensionId: "musepi-stats-pills",
+						code: "export default () => null;",
+					},
 				],
 			};
 		}
@@ -54,7 +64,12 @@ const registryRpc = {
 					isStreaming: false,
 					projections: {
 						values: {
-							contextUsage: { tokens: 12000, contextWindow: 128000, percent: 9.4, model: "opencode-go/muse-ember-1.1" },
+							contextUsage: {
+								tokens: 12000,
+								contextWindow: 128000,
+								percent: 9.4,
+								model: "opencode-go/muse-ember-1.1",
+							},
 						},
 						seq: 1,
 					},
@@ -89,10 +104,16 @@ function ProbeSlotHost({ slot, registryRpc: r }: SlotHostProps): React.ReactNode
 	if (slot !== COMPOSER_DOCK_SLOT || r !== registryRpc) return null;
 	return (
 		<div style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 11.5, color: "var(--color-text-muted)" }}>
-			<span className="gui-stat-pill" style={{ padding: "2px 8px", borderRadius: 999, border: "1px solid var(--border)" }}>
+			<span
+				className="gui-stat-pill"
+				style={{ padding: "2px 8px", borderRadius: 999, border: "1px solid var(--border)" }}
+			>
 				12 turns · 206.9 tok/s
 			</span>
-			<span className="gui-stat-pill" style={{ padding: "2px 8px", borderRadius: 999, border: "1px solid var(--border)" }}>
+			<span
+				className="gui-stat-pill"
+				style={{ padding: "2px 8px", borderRadius: 999, border: "1px solid var(--border)" }}
+			>
 				167.4K tokens
 			</span>
 		</div>
@@ -109,7 +130,13 @@ function ProbePanelTools(): React.ReactNode {
 				<MorphIcon icon={Columns2IconData} size={14} spring="snappy" reducedMotion="user" className="h-3.5 w-3.5" />
 			</button>
 			<button type="button" className="gui-pane-tool" aria-label="Maximize panel">
-				<MorphIcon icon={Maximize2IconData} size={14} spring="snappy" reducedMotion="user" className="h-3.5 w-3.5" />
+				<MorphIcon
+					icon={Maximize2IconData}
+					size={14}
+					spring="snappy"
+					reducedMotion="user"
+					className="h-3.5 w-3.5"
+				/>
 			</button>
 		</>
 	);
@@ -179,21 +206,45 @@ function SplitParityScene(): React.ReactNode {
 					data-right-dock-lifted="true"
 					style={{ height: 40 }}
 				>
-					<div className="gui-header-menu" style={{ position: "fixed", left: 16, top: 6, height: 28, display: "flex", alignItems: "center", gap: 4 }}>
+					<div
+						className="gui-header-menu"
+						style={{
+							position: "fixed",
+							left: 16,
+							top: 6,
+							height: 28,
+							display: "flex",
+							alignItems: "center",
+							gap: 4,
+						}}
+					>
 						<button type="button" data-header-trigger="command" className="gui-header-command">
 							<Icon name="search" className="h-3.5 w-3.5" />
 							<span className="gui-header-command-label">运行命令</span>
 						</button>
-						<button type="button" data-header-trigger="global-pause" className="gui-pause-btn gui-global-pause-btn gui-tool-btn--p2">
+						<button
+							type="button"
+							data-header-trigger="global-pause"
+							className="gui-pause-btn gui-global-pause-btn gui-tool-btn--p2"
+						>
 							□
 						</button>
-						<button type="button" data-header-trigger="mini-chat" className="gui-tool-btn gui-tool-btn--p2 h-7 w-7">
+						<button
+							type="button"
+							data-header-trigger="mini-chat"
+							className="gui-tool-btn gui-tool-btn--p2 h-7 w-7"
+						>
 							◎
 						</button>
 					</div>
 					<div className="ml-auto flex shrink-0 items-center gap-1">
-						<div className="gui-header-global-controls flex shrink-0 items-center gap-1" style={{ width: 28, justifyContent: "flex-end" }}>
-							<span className="gui-tool-btn gui-tool-btn--p2 inline-flex h-7 w-7 items-center justify-center">♢</span>
+						<div
+							className="gui-header-global-controls flex shrink-0 items-center gap-1"
+							style={{ width: 28, justifyContent: "flex-end" }}
+						>
+							<span className="gui-tool-btn gui-tool-btn--p2 inline-flex h-7 w-7 items-center justify-center">
+								♢
+							</span>
 						</div>
 					</div>
 				</header>
@@ -213,16 +264,39 @@ function SplitParityScene(): React.ReactNode {
 					boxSizing: "border-box",
 				}}
 			>
-				<div className="gui-split-tree" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 0, flex: "1 1 0", minWidth: 0, minHeight: 0 }}>
-					<div className="gui-split-leaf" data-pane="left" style={{ display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 }}>
-						<div className="gui-split-pane-shell gui-split-pane-shell--top-row gui-split-pane-shell--focused flex min-h-0 min-w-0 flex-1 flex-col" data-top-left="true" data-bottom-left="true">
+				<div
+					className="gui-split-tree"
+					style={{
+						display: "grid",
+						gridTemplateColumns: "1fr 1fr",
+						gap: 0,
+						flex: "1 1 0",
+						minWidth: 0,
+						minHeight: 0,
+					}}
+				>
+					<div
+						className="gui-split-leaf"
+						data-pane="left"
+						style={{ display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 }}
+					>
+						<div
+							className="gui-split-pane-shell gui-split-pane-shell--top-row gui-split-pane-shell--focused flex min-h-0 min-w-0 flex-1 flex-col"
+							data-top-left="true"
+							data-bottom-left="true"
+						>
 							<div className="gui-split-pane-header gui-split-pane-header--top-row gui-split-pane-header--focused">
 								<div className="gui-split-pane-identity">
 									<span className="gui-split-pane-indicator" />
 									<span className="gui-split-pane-title">MusePi / 运行环境与模型</span>
 								</div>
 								<div className="gui-split-pane-actions">
-									<button type="button" data-split-pane-session-info="true" className="gui-split-pane-btn" aria-label="Session info">
+									<button
+										type="button"
+										data-split-pane-session-info="true"
+										className="gui-split-pane-btn"
+										aria-label="Session info"
+									>
 										<MorphIcon icon={InfoIconData} size={13} spring="snappy" reducedMotion="user" />
 									</button>
 									<button type="button" className="gui-split-pane-btn" aria-label="Open in IDE">
@@ -230,8 +304,26 @@ function SplitParityScene(): React.ReactNode {
 									</button>
 								</div>
 							</div>
-							<div className="gui-split-pane-card" style={{ display: "flex", flex: 1, minHeight: 0, flexDirection: "column", position: "relative" }}>
-								<div className="gui-chat-column" style={{ display: "flex", flex: 1, minHeight: 0, flexDirection: "column", position: "relative" }}>
+							<div
+								className="gui-split-pane-card"
+								style={{
+									display: "flex",
+									flex: 1,
+									minHeight: 0,
+									flexDirection: "column",
+									position: "relative",
+								}}
+							>
+								<div
+									className="gui-chat-column"
+									style={{
+										display: "flex",
+										flex: 1,
+										minHeight: 0,
+										flexDirection: "column",
+										position: "relative",
+									}}
+								>
 									<div className="gui-chat-head">
 										<div className="gui-chat-head-left" />
 										<AgentIsland
@@ -251,11 +343,21 @@ function SplitParityScene(): React.ReactNode {
 										/>
 										<div className="gui-chat-head-right">
 											<div className="gui-surface-mode" role="tablist">
-												<button type="button" role="tab" aria-selected="true" className="gui-surface-mode-btn gui-surface-mode-btn--on">
+												<button
+													type="button"
+													role="tab"
+													aria-selected="true"
+													className="gui-surface-mode-btn gui-surface-mode-btn--on"
+												>
 													<Icon name="chat-history" className="h-3 w-3" />
 													对话
 												</button>
-												<button type="button" role="tab" aria-selected="false" className="gui-surface-mode-btn">
+												<button
+													type="button"
+													role="tab"
+													aria-selected="false"
+													className="gui-surface-mode-btn"
+												>
 													<Icon name="apps-2-ai" className="h-3 w-3" />
 													地图
 												</button>
@@ -263,9 +365,16 @@ function SplitParityScene(): React.ReactNode {
 											<MessageTreeButton entries={rightEntries} onJump={() => {}} />
 										</div>
 									</div>
-									<div className="gui-transcript" style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "52px 20px 140px" }}>
+									<div
+										className="gui-transcript"
+										style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "52px 20px 140px" }}
+									>
 										<div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 14 }}>
-											<div style={{ padding: "8px 14px", borderRadius: 14, background: "var(--accent-muted)" }}>hello?</div>
+											<div
+												style={{ padding: "8px 14px", borderRadius: 14, background: "var(--accent-muted)" }}
+											>
+												hello?
+											</div>
 										</div>
 									</div>
 									<div className="gui-composer-wrap gui-composer-wrap--floating flex flex-col px-5 pb-1">
@@ -290,7 +399,17 @@ function SplitParityScene(): React.ReactNode {
 						</div>
 					</div>
 
-					<div className="gui-split-leaf gui-split-leaf--focused" data-pane="right" style={{ display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0, borderLeft: "1px solid var(--border)" }}>
+					<div
+						className="gui-split-leaf gui-split-leaf--focused"
+						data-pane="right"
+						style={{
+							display: "flex",
+							flexDirection: "column",
+							minWidth: 0,
+							minHeight: 0,
+							borderLeft: "1px solid var(--border)",
+						}}
+					>
 						<div className="gui-split-pane-shell gui-split-pane-shell--top-row flex min-h-0 min-w-0 flex-1 flex-col">
 							<div className="gui-split-pane-header gui-split-pane-header--top-row gui-split-pane-header--top-right">
 								<div className="gui-split-pane-identity">
@@ -298,7 +417,12 @@ function SplitParityScene(): React.ReactNode {
 									<span className="gui-split-pane-title">MusePi / 是否在使用acp运行时</span>
 								</div>
 								<div className="gui-split-pane-actions" style={{ opacity: 1 }}>
-									<button type="button" data-split-pane-session-info="true" className="gui-split-pane-btn" aria-label="Session info">
+									<button
+										type="button"
+										data-split-pane-session-info="true"
+										className="gui-split-pane-btn"
+										aria-label="Session info"
+									>
 										<MorphIcon icon={InfoIconData} size={13} spring="snappy" reducedMotion="user" />
 									</button>
 									<button type="button" className="gui-split-pane-btn" aria-label="Open in IDE">
@@ -309,7 +433,16 @@ function SplitParityScene(): React.ReactNode {
 									</button>
 								</div>
 							</div>
-							<div className="gui-split-pane-card" style={{ display: "flex", flex: 1, minHeight: 0, flexDirection: "column", position: "relative" }}>
+							<div
+								className="gui-split-pane-card"
+								style={{
+									display: "flex",
+									flex: 1,
+									minHeight: 0,
+									flexDirection: "column",
+									position: "relative",
+								}}
+							>
 								<SideSessionView
 									sessionId="probe-split-right"
 									label="是否在使用acp运行时"
@@ -332,7 +465,10 @@ function SplitParityScene(): React.ReactNode {
 							<div className="gui-pane-head" data-gui-window-drag="band">
 								<div className="gui-pane-head-strip">
 									<div className="gui-surface-tabs flex items-center gap-1">
-										<span className="gui-surface-tab gui-surface-tab--active" style={{ padding: "3px 10px", fontSize: 12, whiteSpace: "nowrap" }}>
+										<span
+											className="gui-surface-tab gui-surface-tab--active"
+											style={{ padding: "3px 10px", fontSize: 12, whiteSpace: "nowrap" }}
+										>
 											本回合改动
 										</span>
 									</div>
@@ -341,7 +477,10 @@ function SplitParityScene(): React.ReactNode {
 									<ProbePanelTools />
 								</div>
 							</div>
-							<div className="gui-pane-body-wrap" style={{ padding: 12, fontSize: 12, color: "var(--color-text-muted)" }}>
+							<div
+								className="gui-pane-body-wrap"
+								style={{ padding: 12, fontSize: 12, color: "var(--color-text-muted)" }}
+							>
 								本会话还没有文件改动
 							</div>
 						</div>
@@ -379,27 +518,53 @@ function SingleDockLiftedScene(): React.ReactNode {
 					data-right-dock-lifted="true"
 					style={{ height: 40 }}
 				>
-					<div className="gui-header-menu" style={{ position: "fixed", left: 16, top: 6, height: 28, display: "flex", alignItems: "center", gap: 4 }}>
+					<div
+						className="gui-header-menu"
+						style={{
+							position: "fixed",
+							left: 16,
+							top: 6,
+							height: 28,
+							display: "flex",
+							alignItems: "center",
+							gap: 4,
+						}}
+					>
 						<button type="button" data-header-trigger="command" className="gui-header-command">
 							<Icon name="search" className="h-3.5 w-3.5" />
 							<span className="gui-header-command-label">运行命令</span>
 						</button>
-						<button type="button" data-header-trigger="global-pause" className="gui-pause-btn gui-global-pause-btn gui-tool-btn--p2">
+						<button
+							type="button"
+							data-header-trigger="global-pause"
+							className="gui-pause-btn gui-global-pause-btn gui-tool-btn--p2"
+						>
 							□
 						</button>
-						<button type="button" data-header-trigger="mini-chat" className="gui-tool-btn gui-tool-btn--p2 h-7 w-7">
+						<button
+							type="button"
+							data-header-trigger="mini-chat"
+							className="gui-tool-btn gui-tool-btn--p2 h-7 w-7"
+						>
 							◎
 						</button>
 					</div>
-					<span className="gui-breadcrumb-title" style={{ marginLeft: 184 }}>MusePi / 运行环境与模型</span>
+					<span className="gui-breadcrumb-title" style={{ marginLeft: 184 }}>
+						MusePi / 运行环境与模型
+					</span>
 					<div className="ml-auto flex shrink-0 items-center gap-1">
 						<div className="gui-header-session-controls flex shrink-0 items-center gap-1">
 							<span className="gui-tool-btn inline-flex h-7 w-7 items-center justify-center">⋯</span>
 							<span className="gui-pause-btn inline-flex h-7 w-7 items-center justify-center">i</span>
 							<span className="gui-pause-btn inline-flex h-7 w-7 items-center justify-center">⏸</span>
 						</div>
-						<div className="gui-header-global-controls flex shrink-0 items-center gap-1" style={{ width: 28, justifyContent: "flex-end" }}>
-							<span className="gui-tool-btn gui-tool-btn--p2 inline-flex h-7 w-7 items-center justify-center">♢</span>
+						<div
+							className="gui-header-global-controls flex shrink-0 items-center gap-1"
+							style={{ width: 28, justifyContent: "flex-end" }}
+						>
+							<span className="gui-tool-btn gui-tool-btn--p2 inline-flex h-7 w-7 items-center justify-center">
+								♢
+							</span>
 						</div>
 					</div>
 				</header>
@@ -407,7 +572,10 @@ function SingleDockLiftedScene(): React.ReactNode {
 					<div className="gui-pane-head" data-gui-window-drag="band">
 						<div className="gui-pane-head-strip">
 							<div className="gui-surface-tabs flex items-center gap-1">
-								<span className="gui-surface-tab gui-surface-tab--active" style={{ padding: "3px 10px", fontSize: 12, whiteSpace: "nowrap" }}>
+								<span
+									className="gui-surface-tab gui-surface-tab--active"
+									style={{ padding: "3px 10px", fontSize: 12, whiteSpace: "nowrap" }}
+								>
 									本回合改动
 								</span>
 							</div>
@@ -422,7 +590,15 @@ function SingleDockLiftedScene(): React.ReactNode {
 				className="gui-workbench-frame"
 				data-split-active="false"
 				data-right-dock-lifted="true"
-				style={{ display: "flex", flexDirection: "row", flex: "1 1 0%", minHeight: 0, minWidth: 0, marginTop: 0, marginRight: "var(--gui-card-gutter)" }}
+				style={{
+					display: "flex",
+					flexDirection: "row",
+					flex: "1 1 0%",
+					minHeight: 0,
+					minWidth: 0,
+					marginTop: 0,
+					marginRight: "var(--gui-card-gutter)",
+				}}
 			>
 				<div className="gui-chat-surface flex min-h-0 flex-1 flex-col">
 					<div className="flex min-h-0 flex-1">
@@ -431,7 +607,10 @@ function SingleDockLiftedScene(): React.ReactNode {
 						</div>
 						<aside className="gui-pane-right--inner flex min-h-0 flex-none flex-col" style={{ width: 288 }}>
 							<div className="gui-pane-inner flex h-full min-h-0 w-full flex-col">
-								<div className="gui-pane-body-wrap" style={{ padding: 12, fontSize: 12, color: "var(--color-text-muted)" }}>
+								<div
+									className="gui-pane-body-wrap"
+									style={{ padding: 12, fontSize: 12, color: "var(--color-text-muted)" }}
+								>
 									本会话还没有文件改动
 								</div>
 							</div>
@@ -473,8 +652,13 @@ function EmptyHomeLiftedScene(): React.ReactNode {
 						style={{ height: 40 }}
 					>
 						<div className="ml-auto flex shrink-0 items-center gap-1">
-							<div className="gui-header-global-controls flex shrink-0 items-center gap-1" style={{ width: 28, justifyContent: "flex-end" }}>
-								<span className="gui-tool-btn gui-tool-btn--p2 inline-flex h-7 w-7 items-center justify-center">♢</span>
+							<div
+								className="gui-header-global-controls flex shrink-0 items-center gap-1"
+								style={{ width: 28, justifyContent: "flex-end" }}
+							>
+								<span className="gui-tool-btn gui-tool-btn--p2 inline-flex h-7 w-7 items-center justify-center">
+									♢
+								</span>
 							</div>
 						</div>
 					</header>
@@ -492,25 +676,42 @@ function EmptyHomeLiftedScene(): React.ReactNode {
 					data-split-active="false"
 					data-right-dock-lifted="true"
 					data-empty-home="true"
-					style={{ display: "flex", flexDirection: "row", flex: "1 1 0%", minHeight: 0, minWidth: 0, marginTop: 0, marginRight: "var(--gui-card-gutter)" }}
+					style={{
+						display: "flex",
+						flexDirection: "row",
+						flex: "1 1 0%",
+						minHeight: 0,
+						minWidth: 0,
+						marginTop: 0,
+						marginRight: "var(--gui-card-gutter)",
+					}}
 				>
 					<div className="gui-chat-surface flex min-h-0 flex-1 flex-col">
 						<div className="flex min-h-0 flex-1">
 							<div className="gui-scenes relative min-h-0 min-w-0 flex-1">
 								<div className="gui-scene gui-scene-welcome flex h-full w-full flex-col">
-									<div className="gui-welcome-card flex min-h-0 flex-1 flex-col" style={{ background: "oklch(0.95 0.04 125)", padding: 24 }}>
+									<div
+										className="gui-welcome-card flex min-h-0 flex-1 flex-col"
+										style={{ background: "oklch(0.95 0.04 125)", padding: 24 }}
+									>
 										Empty Home Wallpaper
 									</div>
 								</div>
 							</div>
 							<aside className="gui-pane-right--inner flex min-h-0 flex-none flex-col" style={{ width: 288 }}>
 								<div className="gui-pane-inner flex h-full min-h-0 w-full flex-col">
-									<div className="gui-pane-body-wrap" style={{ padding: 12, fontSize: 12, color: "var(--color-text-muted)" }}>
+									<div
+										className="gui-pane-body-wrap"
+										style={{ padding: 12, fontSize: 12, color: "var(--color-text-muted)" }}
+									>
 										搜索功能、文件、产物或输入 URL…
 									</div>
 								</div>
 							</aside>
-							<div className="gui-right-rail flex flex-col items-center py-2" style={{ width: 44, flex: "none" }}>
+							<div
+								className="gui-right-rail flex flex-col items-center py-2"
+								style={{ width: 44, flex: "none" }}
+							>
 								<button type="button" className="gui-right-rail-btn" aria-label="Changes">
 									<Icon name="git-branch" className="h-4 w-4" />
 								</button>
@@ -543,17 +744,19 @@ function RightPanelSplitLiftedScene({ panelWidth = 360 }: { panelWidth?: number 
 	return (
 		<div
 			data-probe-shell={panelWidth === 360 ? "right-panel-split" : "right-panel-narrow"}
-			style={{
-				position: "fixed",
-				inset: 0,
-				display: "flex",
-				flexDirection: "column",
-				width: "100vw",
-				height: "100vh",
-				background: "var(--bg)",
-				...SHARED_PROBE_VARS,
-				"--gui-right-dock-w": `${panelWidth + 44}px`,
-			} as React.CSSProperties}
+			style={
+				{
+					position: "fixed",
+					inset: 0,
+					display: "flex",
+					flexDirection: "column",
+					width: "100vw",
+					height: "100vh",
+					background: "var(--bg)",
+					...SHARED_PROBE_VARS,
+					"--gui-right-dock-w": `${panelWidth + 44}px`,
+				} as React.CSSProperties
+			}
 		>
 			<div className="gui-workbench-topbar" data-right-dock-lifted="true">
 				<header
@@ -567,7 +770,9 @@ function RightPanelSplitLiftedScene({ panelWidth = 360 }: { panelWidth?: number 
 							className="gui-header-global-controls flex shrink-0 items-center gap-1"
 							style={{ width: 28, justifyContent: "flex-end" }}
 						>
-							<span className="gui-tool-btn gui-tool-btn--p2 inline-flex h-7 w-7 items-center justify-center">♢</span>
+							<span className="gui-tool-btn gui-tool-btn--p2 inline-flex h-7 w-7 items-center justify-center">
+								♢
+							</span>
 						</div>
 					</div>
 				</header>
@@ -610,7 +815,10 @@ function RightPanelSplitLiftedScene({ panelWidth = 360 }: { panelWidth?: number 
 						<div className="gui-scenes relative min-h-0 min-w-0 flex-1" style={{ padding: 20, fontSize: 13 }}>
 							Chat transcript area
 						</div>
-						<aside className="gui-pane-right--inner flex min-h-0 flex-none flex-col" style={{ width: panelWidth }}>
+						<aside
+							className="gui-pane-right--inner flex min-h-0 flex-none flex-col"
+							style={{ width: panelWidth }}
+						>
 							<div className="gui-pane-inner flex h-full min-h-0 w-full flex-col">
 								{panelWidth >= 340 ? (
 									<div className="gui-pane-columns">
@@ -632,7 +840,10 @@ function RightPanelSplitLiftedScene({ panelWidth = 360 }: { panelWidth?: number 
 													</button>
 												</div>
 											</div>
-											<div className="gui-pane-col-body" style={{ padding: 12, fontSize: 12, color: "var(--color-text-muted)" }}>
+											<div
+												className="gui-pane-col-body"
+												style={{ padding: 12, fontSize: 12, color: "var(--color-text-muted)" }}
+											>
 												左栏内容
 											</div>
 										</div>
@@ -653,13 +864,19 @@ function RightPanelSplitLiftedScene({ panelWidth = 360 }: { panelWidth?: number 
 													<ProbePanelTools />
 												</div>
 											</div>
-											<div className="gui-pane-col-body" style={{ padding: 12, fontSize: 12, color: "var(--color-text-muted)" }}>
+											<div
+												className="gui-pane-col-body"
+												style={{ padding: 12, fontSize: 12, color: "var(--color-text-muted)" }}
+											>
 												右栏内容
 											</div>
 										</div>
 									</div>
 								) : (
-									<div className="gui-pane-body-wrap" style={{ padding: 12, fontSize: 12, color: "var(--color-text-muted)" }}>
+									<div
+										className="gui-pane-body-wrap"
+										style={{ padding: 12, fontSize: 12, color: "var(--color-text-muted)" }}
+									>
 										窄单栏内容
 									</div>
 								)}
@@ -707,28 +924,46 @@ function MatrixStateScene({
 		<div
 			data-probe-shell="matrix"
 			data-matrix-mode={mode}
-			style={{
-				position: "fixed",
-				inset: 0,
-				display: "flex",
-				flexDirection: "column",
-				width: "100vw",
-				height: "100vh",
-				background: "var(--bg)",
-				...SHARED_PROBE_VARS,
-				"--gui-right-dock-w": `${dockW}px`,
-			} as React.CSSProperties}
+			style={
+				{
+					position: "fixed",
+					inset: 0,
+					display: "flex",
+					flexDirection: "column",
+					width: "100vw",
+					height: "100vh",
+					background: "var(--bg)",
+					...SHARED_PROBE_VARS,
+					"--gui-right-dock-w": `${dockW}px`,
+				} as React.CSSProperties
+			}
 		>
-			<div className={`gui-workbench-topbar${isSplit ? " gui-workbench-topbar--split" : ""}`} data-right-dock-lifted={isLifted ? "true" : undefined}>
+			<div
+				className={`gui-workbench-topbar${isSplit ? " gui-workbench-topbar--split" : ""}`}
+				data-right-dock-lifted={isLifted ? "true" : undefined}
+			>
 				<header
 					className={`gui-header flex flex-shrink-0 items-center gap-2 px-4${
-						mode === "empty-home-closed" || mode === "empty-home-open" ? " gui-header--welcome" : " gui-header--session"
+						mode === "empty-home-closed" || mode === "empty-home-open"
+							? " gui-header--welcome"
+							: " gui-header--session"
 					}${isSplit ? " gui-header--split" : ""}${isLifted ? " gui-header--dock-lifted" : ""}`}
 					data-split-active={isSplit ? "true" : undefined}
 					data-right-dock-lifted={isLifted ? "true" : undefined}
 					style={{ height: 40 }}
 				>
-					<div className="gui-header-menu" style={{ position: "fixed", left: 16, top: 6, height: 28, display: "flex", alignItems: "center", gap: 4 }}>
+					<div
+						className="gui-header-menu"
+						style={{
+							position: "fixed",
+							left: 16,
+							top: 6,
+							height: 28,
+							display: "flex",
+							alignItems: "center",
+							gap: 4,
+						}}
+					>
 						<button type="button" data-header-trigger="command" className="gui-header-command">
 							<Icon name="search" className="h-3.5 w-3.5" />
 							<span className="gui-header-command-label">运行命令</span>
@@ -740,22 +975,38 @@ function MatrixStateScene({
 						</span>
 					) : null}
 					<div className="ml-auto flex shrink-0 items-center gap-1">
-						{!isSplit && (mode === "single-closed" || mode === "single-open" || mode === "single-narrow" || mode === "right-panel-split") ? (
+						{!isSplit &&
+						(mode === "single-closed" ||
+							mode === "single-open" ||
+							mode === "single-narrow" ||
+							mode === "right-panel-split") ? (
 							<div className="gui-header-session-controls flex shrink-0 items-center gap-1">
 								<span className="gui-tool-btn inline-flex h-7 w-7 items-center justify-center">⋯</span>
 								<span className="gui-pause-btn inline-flex h-7 w-7 items-center justify-center">i</span>
 								<span className="gui-pause-btn inline-flex h-7 w-7 items-center justify-center">⏸</span>
 							</div>
 						) : null}
-						<div className="gui-header-global-controls flex shrink-0 items-center gap-1" style={{ width: 28, justifyContent: "flex-end" }}>
-							<span className="gui-tool-btn gui-tool-btn--p2 inline-flex h-7 w-7 items-center justify-center">♢</span>
+						<div
+							className="gui-header-global-controls flex shrink-0 items-center gap-1"
+							style={{ width: 28, justifyContent: "flex-end" }}
+						>
+							<span className="gui-tool-btn gui-tool-btn--p2 inline-flex h-7 w-7 items-center justify-center">
+								♢
+							</span>
 						</div>
 					</div>
 				</header>
 				{isLifted && !isSplit ? (
 					<div className="gui-right-panel-head-slot">
 						{mode !== "right-panel-split" ? (
-							<div className="gui-pane-head"><div className="gui-pane-head-strip"><span>改动</span></div><div className="gui-pane-head-tools"><ProbePanelTools /></div></div>
+							<div className="gui-pane-head">
+								<div className="gui-pane-head-strip">
+									<span>改动</span>
+								</div>
+								<div className="gui-pane-head-tools">
+									<ProbePanelTools />
+								</div>
+							</div>
 						) : null}
 					</div>
 				) : null}
@@ -766,15 +1017,34 @@ function MatrixStateScene({
 					data-split-active={isSplit ? "true" : "false"}
 					data-right-dock-lifted={panelOpen ? "true" : "false"}
 					data-empty-home={mode === "empty-home-closed" || mode === "empty-home-open" ? "true" : "false"}
-					style={{ display: "flex", flexDirection: "row", flex: "1 1 0%", minHeight: 0, minWidth: 0, marginRight: "var(--gui-card-gutter)" }}
+					style={{
+						display: "flex",
+						flexDirection: "row",
+						flex: "1 1 0%",
+						minHeight: 0,
+						minWidth: 0,
+						marginRight: "var(--gui-card-gutter)",
+					}}
 				>
 					{isSplit ? (
-						<div className="gui-split-tree" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 0, flex: "1 1 0", minWidth: 0, minHeight: 0 }}>
+						<div
+							className="gui-split-tree"
+							style={{
+								display: "grid",
+								gridTemplateColumns: "1fr 1fr",
+								gap: 0,
+								flex: "1 1 0",
+								minWidth: 0,
+								minHeight: 0,
+							}}
+						>
 							<div className="gui-split-leaf">
 								<div className="gui-split-pane-shell gui-split-pane-shell--top-row flex min-h-0 flex-1 flex-col">
 									<div className="gui-split-pane-header gui-split-pane-header--top-row">
 										<span className="gui-split-pane-title">Pane A</span>
-										<div className="gui-split-pane-actions"><span className="gui-split-pane-btn">i</span></div>
+										<div className="gui-split-pane-actions">
+											<span className="gui-split-pane-btn">i</span>
+										</div>
 									</div>
 									<div className="gui-split-pane-card flex-1" />
 								</div>
@@ -783,7 +1053,10 @@ function MatrixStateScene({
 								<div className="gui-split-pane-shell gui-split-pane-shell--top-row flex min-h-0 flex-1 flex-col">
 									<div className="gui-split-pane-header gui-split-pane-header--top-row gui-split-pane-header--top-right">
 										<span className="gui-split-pane-title">Pane B</span>
-										<div className="gui-split-pane-actions"><span className="gui-split-pane-btn">i</span><span className="gui-split-pane-btn">×</span></div>
+										<div className="gui-split-pane-actions">
+											<span className="gui-split-pane-btn">i</span>
+											<span className="gui-split-pane-btn">×</span>
+										</div>
 									</div>
 									<div className="gui-split-pane-card flex-1" />
 								</div>
@@ -793,23 +1066,49 @@ function MatrixStateScene({
 						<div className="gui-scenes relative min-h-0 min-w-0 flex-1" />
 					)}
 					{panelOpen ? (
-						<aside className="gui-pane-right--inner flex min-h-0 flex-none flex-col" style={{ width: panelWidth }}>
+						<aside
+							className="gui-pane-right--inner flex min-h-0 flex-none flex-col"
+							style={{ width: panelWidth }}
+						>
 							<div className="gui-pane-inner flex h-full min-h-0 w-full flex-col">
 								{mode === "right-panel-split" ? (
 									<div className="gui-pane-columns">
 										<div className="gui-pane-col" style={{ flexGrow: 0.5 }}>
-											<div className="gui-pane-head"><div className="gui-pane-head-strip"><span>概览</span></div><div className="gui-pane-head-tools"><button type="button" className="gui-pane-tool">+</button></div></div>
+											<div className="gui-pane-head">
+												<div className="gui-pane-head-strip">
+													<span>概览</span>
+												</div>
+												<div className="gui-pane-head-tools">
+													<button type="button" className="gui-pane-tool">
+														+
+													</button>
+												</div>
+											</div>
 											<div className="gui-pane-col-body" />
 										</div>
 										<div className="gui-pane-split-divider" />
 										<div className="gui-pane-col gui-pane-col--second" style={{ flexGrow: 0.5 }}>
-											<div className="gui-pane-head"><div className="gui-pane-head-strip"><span>概览</span></div><div className="gui-pane-head-tools"><ProbePanelTools /></div></div>
+											<div className="gui-pane-head">
+												<div className="gui-pane-head-strip">
+													<span>概览</span>
+												</div>
+												<div className="gui-pane-head-tools">
+													<ProbePanelTools />
+												</div>
+											</div>
 											<div className="gui-pane-col-body" />
 										</div>
 									</div>
 								) : isSplit ? (
 									<>
-										<div className="gui-pane-head"><div className="gui-pane-head-strip"><span>改动</span></div><div className="gui-pane-head-tools"><ProbePanelTools /></div></div>
+										<div className="gui-pane-head">
+											<div className="gui-pane-head-strip">
+												<span>改动</span>
+											</div>
+											<div className="gui-pane-head-tools">
+												<ProbePanelTools />
+											</div>
+										</div>
 										<div className="gui-pane-body-wrap" />
 									</>
 								) : (
@@ -821,7 +1120,9 @@ function MatrixStateScene({
 					<div className="gui-right-rail flex flex-col items-center py-2" style={{ width: 44, flex: "none" }} />
 				</div>
 			) : (
-				<div className="flex-1" style={{ padding: 20 }}>Settings content</div>
+				<div className="flex-1" style={{ padding: 20 }}>
+					Settings content
+				</div>
 			)}
 			<ProbeWinOverlay />
 		</div>
@@ -1141,7 +1442,10 @@ export default {
 					...Array.from(document.querySelectorAll<HTMLElement>(".gui-pane-head-tools")).map(el => {
 						const r = el.getBoundingClientRect();
 						const clipHost = el.closest<HTMLElement>(".gui-pane-head");
-						const cr = clipHost && getComputedStyle(clipHost).overflow !== "visible" ? clipHost.getBoundingClientRect() : null;
+						const cr =
+							clipHost && getComputedStyle(clipHost).overflow !== "visible"
+								? clipHost.getBoundingClientRect()
+								: null;
 						const right = cr ? Math.min(r.right, cr.right) : r.right;
 						const left = cr ? Math.max(r.left, cr.left) : r.left;
 						return {

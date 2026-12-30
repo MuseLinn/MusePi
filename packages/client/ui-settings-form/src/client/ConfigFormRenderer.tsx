@@ -1,8 +1,8 @@
-import { Segmented, type TranslationKey, t, tLoose } from "@musepi/client-core";
+import { Segmented, t, tLoose, type TranslationKey } from "@musepi/client-core";
 import {
 	type ExternalEnvironmentIssue,
-	type ExternalExecutableProbeResult,
 	externalEnvironmentIssue,
+	type ExternalExecutableProbeResult,
 } from "@musepi/client-core/src/lib/external-agent-config";
 import { Disclosure, GuiSelect, Icon, PresetCombobox } from "@musepi/client-ui-primitives";
 import { Switch, TextListEditor } from "@musepi/client-ui-settings-form";

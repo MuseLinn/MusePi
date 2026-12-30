@@ -14,11 +14,11 @@ import { isMarkdownPath } from "../render/theme/theme";
 import {
 	DEFAULT_MAX_BYTES,
 	noTruncResult,
-	type TruncationResult,
 	truncateHead,
 	truncateHeadBytes,
+	type TruncationResult,
 } from "../session/streaming-output";
-import { buildLineEntriesWithBlockContext, type LineEntry, lineEntriesToPlainText } from "../utils/block-context";
+import { buildLineEntriesWithBlockContext, lineEntriesToPlainText, type LineEntry } from "../utils/block-context";
 import { resolveFileDisplayMode } from "../utils/file-display-mode";
 import type { ToolSession } from "./contract";
 import type { ReadToolDetails } from "./read";

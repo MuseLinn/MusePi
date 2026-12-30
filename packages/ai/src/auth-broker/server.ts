@@ -18,8 +18,8 @@ import { AuthBrokerRefresher, type AuthBrokerRefresherSchedule } from "./refresh
 import type {
 	ClientUsageReportRequest,
 	CredentialBlockResponse,
-	CredentialBlockSnapshot,
 	CredentialBlocksDeleteResponse,
+	CredentialBlockSnapshot,
 	CredentialDisableResponse,
 	CredentialRefreshResponse,
 	CredentialUploadResponse,

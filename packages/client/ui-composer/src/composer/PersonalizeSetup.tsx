@@ -1,8 +1,8 @@
-import { type TranslationKey, t, tLoose } from "@musepi/client-core";
+import { t, tLoose, type TranslationKey } from "@musepi/client-core";
 import { dispatchPetChanged } from "@musepi/client-core/src/lib/companion-events";
 import { dispatchUserAvatarChanged } from "@musepi/client-core/src/lib/user-avatar";
 import { Switch } from "@musepi/client-ui-settings-form";
-import { CircleCheck as CircleCheckIconData, Circle as CircleIconData } from "lucide";
+import { Circle as CircleIconData, CircleCheck as CircleCheckIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useEffect, useState } from "react";
 import "../i18n-companion-style";
@@ -12,13 +12,13 @@ import {
 	BUILTIN_AORA_ART_ID,
 	BUILTIN_SPRITE_PRESETS,
 	BUILTIN_VECTOR_ART_ID,
-	type CompanionArtFormat,
 	companionArtForId,
+	type CompanionArtFormat,
 	companionArtId,
 	loadSpritePackages,
-	type SpritePackage,
 	setCompanionArtFormat,
 	setCompanionArtId,
+	type SpritePackage,
 } from "@musepi/client-core/src/lib/companion";
 import {
 	COMPANION_ACCESSORIES,

@@ -109,7 +109,11 @@ export function AgentIsland({
 						</span>
 						<span className="gui-agent-island-meta">
 							{notice ? (
-								<span className="gui-agent-island-notice" data-kind={notice.kind} title={notice.title ?? notice.text}>
+								<span
+									className="gui-agent-island-notice"
+									data-kind={notice.kind}
+									title={notice.title ?? notice.text}
+								>
 									<Icon
 										name={
 											notice.kind === "memory" ? "database-2" : notice.kind === "error" ? "alert" : "check"

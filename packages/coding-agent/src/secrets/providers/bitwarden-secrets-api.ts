@@ -13,13 +13,7 @@ import { createDecipheriv, createHmac, hkdfSync, timingSafeEqual } from "node:cr
 import type { ProviderFetch, ProviderFetchResponse } from "./types";
 
 export type BwsFailure =
-	| "refused"
-	| "rate-limited"
-	| "cant-connect"
-	| "unreadable"
-	| "malformed"
-	| "timeout"
-	| "cancelled";
+	"refused" | "rate-limited" | "cant-connect" | "unreadable" | "malformed" | "timeout" | "cancelled";
 
 export class BwsApiError extends Error {
 	readonly failure: BwsFailure;

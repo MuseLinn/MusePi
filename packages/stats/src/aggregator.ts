@@ -3,8 +3,6 @@ import * as path from "node:path";
 import { getStatsDbPath, workerHostEntry } from "@musepi/pi-utils";
 import { withFileLock } from "@musepi/pi-utils/file-lock";
 import {
-	getRecentErrors as dbGetRecentErrors,
-	getRecentRequests as dbGetRecentRequests,
 	getBehaviorByModel,
 	getBehaviorOverall,
 	getBehaviorTimeSeries,
@@ -17,6 +15,8 @@ import {
 	getOverallStats,
 	getProviderHourlyBurn,
 	getProviderTimeSeries,
+	getRecentErrors as dbGetRecentErrors,
+	getRecentRequests as dbGetRecentRequests,
 	getSessionCount,
 	getStatsByAgentType,
 	getStatsByFolder,
@@ -35,7 +35,7 @@ import {
 	updateToolResults,
 	updateUserMessageLinks,
 } from "./db";
-import { getSessionEntry, listAllSessionFiles, type ParseSessionResult, parseSessionFile } from "./parser";
+import { getSessionEntry, listAllSessionFiles, parseSessionFile, type ParseSessionResult } from "./parser";
 import type { SyncWorkerRequest, SyncWorkerResponse } from "./sync-worker";
 // Coding-agent binary/bundle workers route through the CLI entrypoint with a
 // hidden argv mode, so the compiled binary and npm bundle only need one

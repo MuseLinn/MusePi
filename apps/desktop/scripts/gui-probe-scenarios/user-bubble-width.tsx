@@ -70,7 +70,10 @@ async function measureBubble(body: ParentNode) {
 		rowGridColumns: getComputedStyle(row).gridTemplateColumns,
 		bodyGridColumn: getComputedStyle(bodyEl).gridColumnStart + " / " + getComputedStyle(bodyEl).gridColumnEnd,
 		bodyJustifySelf: getComputedStyle(bodyEl).justifySelf,
-		gutterDisplay: (() => { const g = row.querySelector<HTMLElement>(".tr-gutter"); return g ? getComputedStyle(g).display : "(none)"; })(),
+		gutterDisplay: (() => {
+			const g = row.querySelector<HTMLElement>(".tr-gutter");
+			return g ? getComputedStyle(g).display : "(none)";
+		})(),
 		mdDisplay: cs.display,
 		// What the text wants on one line, at its own computed font.
 		neededWidth: naturalTextWidth(p),

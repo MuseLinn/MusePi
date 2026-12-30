@@ -283,8 +283,8 @@ export function SearchAgentCard({
 		state.status === "offline" ? t("settings.searchAgentOfflineTitle") : t("settings.searchAgentUnresponsive");
 	const hasFallback = Boolean(
 		onApplyLocalFallback &&
-			state.localFallback &&
-			(state.localFallback.hasLocalActions || state.localFallback.targetSection),
+		state.localFallback &&
+		(state.localFallback.hasLocalActions || state.localFallback.targetSection),
 	);
 	return (
 		<div className="gui-search-agent-card" role="alert" data-search-agent-state={state.status}>

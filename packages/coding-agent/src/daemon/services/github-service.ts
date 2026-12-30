@@ -60,9 +60,9 @@ import {
 	ghPath,
 	lookupGithubIdentityWithGh,
 	parseRepoList,
-	type RepoListRow,
 	readGhToken,
 	remoteOriginFor,
+	type RepoListRow,
 	runGh,
 	validRepoSlug,
 	writeGhToken,
@@ -1233,8 +1233,7 @@ export class GitHubService implements DaemonService {
 		const provider = slashIdx > 0 ? providerOrModel!.slice(0, slashIdx).trim().toLowerCase() : undefined;
 		if (!provider) return undefined;
 		const authStorage = this.host.registry?.()?.authStorage as
-			| { getApiKey?: (p: string) => Promise<string | undefined> }
-			| undefined;
+			{ getApiKey?: (p: string) => Promise<string | undefined> } | undefined;
 		if (!authStorage?.getApiKey) return undefined;
 		try {
 			const val = await authStorage.getApiKey(provider);

@@ -19,16 +19,16 @@ import {
 	createCustomMessage,
 	defaultConvertToLlm,
 } from "./messages";
-import branchSummaryPrompt from "./prompts/branch-summary.md" with { type: "text" };
 import branchSummaryPreamble from "./prompts/branch-summary-preamble.md" with { type: "text" };
+import branchSummaryPrompt from "./prompts/branch-summary.md" with { type: "text" };
 import {
 	computeFileLists,
 	createFileOps,
 	extractFileOpsFromMessage,
 	type FileOperations,
-	SUMMARIZATION_SYSTEM_PROMPT,
 	serializeConversationForSummary,
 	stripReadSelector,
+	SUMMARIZATION_SYSTEM_PROMPT,
 	truncateToolResultForSummary,
 	upsertFileOperations,
 } from "./utils";

@@ -1,3 +1,4 @@
+import { ChartTip } from "@musepi/client-ui-charts/client";
 /**
  * ChartTip hierarchy: bucket title (quiet), total (loud), series rows
  * (one shared text size, tabular numeric columns right-aligned on fixed
@@ -7,7 +8,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
-import { ChartTip } from "@musepi/client-ui-charts/client";
 
 function scene(): ReactNode {
 	return (
@@ -75,9 +75,12 @@ function measureTip() {
 		shareRightSpread: spread(shares.map(b => b?.right ?? -1)),
 		// One text size across name/value/share: the old <b>/<small> pairing
 		// shrank the share and shouted the value inside the same row.
-		rowFontSizeSpread: spread([fontSizeOf("[data-chart-tip-name]"), fontSizeOf("[data-chart-tip-value]"), fontSizeOf("[data-chart-tip-share]")]),
-		dotCenterOffset:
-			dot && row0 ? Math.round(Math.abs(dot.top + dot.height / 2 - (row0.top + row0.height / 2))) : -1,
+		rowFontSizeSpread: spread([
+			fontSizeOf("[data-chart-tip-name]"),
+			fontSizeOf("[data-chart-tip-value]"),
+			fontSizeOf("[data-chart-tip-share]"),
+		]),
+		dotCenterOffset: dot && row0 ? Math.round(Math.abs(dot.top + dot.height / 2 - (row0.top + row0.height / 2))) : -1,
 		titleFontSize: titleEl ? Number.parseFloat(getComputedStyle(titleEl).fontSize) : -1,
 		totalFontSize: totalEl ? Number.parseFloat(getComputedStyle(totalEl).fontSize) : -1,
 	};

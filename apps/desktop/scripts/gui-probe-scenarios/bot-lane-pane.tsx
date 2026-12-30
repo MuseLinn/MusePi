@@ -1,9 +1,9 @@
-import type { CSSProperties } from "react";
 import { AppRail } from "@musepi/client-ui-layout/src/client/AppRail";
+import { SidebarToggleButton } from "@musepi/client-ui-sidebar/src/client/SidebarToggleButton";
+import type { CSSProperties } from "react";
+import BotPanel from "../../src/plugins/bot-lane/panel";
 import { CapabilitySidePanel } from "../../src/plugins/capability-panel/CapabilitySidePanel";
 import { ScheduledTasksPanel } from "../../src/plugins/scheduled-panel/ScheduledTasksPanel";
-import { SidebarToggleButton } from "@musepi/client-ui-sidebar/src/client/SidebarToggleButton";
-import BotPanel from "../../src/plugins/bot-lane/panel";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
 
@@ -23,11 +23,7 @@ import { mount, readElement } from "../gui-probe-helpers";
 const PANE_W = 256;
 
 const rail = (
-	<div
-		className="gui-rail"
-		style={{ "--gui-rail-w": "52px" } as CSSProperties}
-		aria-label="rail"
-	>
+	<div className="gui-rail" style={{ "--gui-rail-w": "52px" } as CSSProperties} aria-label="rail">
 		<div className="gui-rail-top" aria-hidden="true" />
 		<div className="gui-rail-scroll">
 			<button type="button" className="gui-rail-btn" data-rail-destination="home" data-rail-panel="home">

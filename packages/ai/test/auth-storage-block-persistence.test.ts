@@ -29,8 +29,7 @@ function readAuthSchemaVersion(dbPath: string): number | null {
 	const db = new Database(dbPath, { readonly: true });
 	try {
 		const row = db.prepare("SELECT version FROM auth_schema_version WHERE id = 1").get() as
-			| { version?: number }
-			| undefined;
+			{ version?: number } | undefined;
 		return typeof row?.version === "number" ? row.version : null;
 	} finally {
 		db.close();
@@ -91,9 +90,7 @@ function readLegacyCodexSharedBlock(
 					AND blocked_until_ms > ?`,
 			)
 			.get(credentialId, CODEX_PROVIDER_KEY, nowMs) as
-			| { blocked_until_ms: number; updated_at: number }
-			| null
-			| undefined;
+			{ blocked_until_ms: number; updated_at: number } | null | undefined;
 		return row ?? undefined;
 	} finally {
 		db.close();

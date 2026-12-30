@@ -17,10 +17,10 @@ import {
 	parseLocalRuntimePort,
 	probeLocalLinuxDaemon,
 	probeLocalRuntimeMirrors,
-	type RuntimeDownloadProgress,
 	readSavedLocalRuntimePort,
 	removeOnDemandLocalRuntime,
 	resolveLocalRuntimePorts,
+	type RuntimeDownloadProgress,
 	writeSavedLocalRuntimePort,
 } from "../src/lib/local-runtime";
 import { setFieldValue } from "./input-driver";

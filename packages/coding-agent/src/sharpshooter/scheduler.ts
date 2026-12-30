@@ -1,11 +1,9 @@
 import { logger } from "@musepi/pi-utils";
-
 import type { ModelRegistry } from "../config/model-registry";
 import type { Settings } from "../config/settings";
 import { runSharpshooterConsolidation } from "./consolidate";
 import { readSharpshooterState, sharpshooterBankDir } from "./paths";
 import { sharpshooterQueueDepth } from "./queue";
-
 import { cfgSharpshooterIntervalMinutes } from "./settings";
 
 const SCHEDULER_TICK_MS = 60_000;

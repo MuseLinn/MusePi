@@ -5,9 +5,9 @@ import {
 	cardDir,
 	listCardResources,
 	MAX_RESOURCE_BYTES,
-	ResourceScopeError,
 	readCardText,
 	resolveCardPath,
+	ResourceScopeError,
 } from "../src/board/resources";
 
 /**

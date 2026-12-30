@@ -15,20 +15,20 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { removeWithRetries, VERSION } from "@musepi/pi-utils";
-import { SETTINGS_SCHEMA, Settings } from "../../src/config/settings";
+import { Settings, SETTINGS_SCHEMA } from "../../src/config/settings";
 import {
 	type ChangelogEntry,
 	formatChangelogVersion,
 	formatStartupChangelogSummary,
 	getNewEntries,
 	parseChangelog,
-	RECENT_CHANGELOG_ENTRY_LIMIT,
 	readLastChangelogVersion,
+	RECENT_CHANGELOG_ENTRY_LIMIT,
 	renderChangelogEntries,
 	resolveStartupChangelogForDisplay,
+	selectStartupChangelog,
 	STARTUP_CHANGELOG_FULL_HINT,
 	STARTUP_CHANGELOG_MAX_BYTES,
-	selectStartupChangelog,
 	writeLastChangelogVersion,
 } from "../../src/utils/changelog";
 

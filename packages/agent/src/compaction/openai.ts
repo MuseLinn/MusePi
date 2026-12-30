@@ -16,12 +16,12 @@
  */
 
 import { ProviderHttpError } from "@musepi/pi-ai/error";
-import { applyCodexResponsesLiteShape } from "@musepi/pi-ai/providers/openai-codex/request-transformer";
 import {
 	createOpenAICodexCompactionRequestContext,
 	createOpenAICodexCompatibilityMetadata,
 	getCodexAttestationHeader,
 } from "@musepi/pi-ai/providers/openai-codex-responses";
+import { applyCodexResponsesLiteShape } from "@musepi/pi-ai/providers/openai-codex/request-transformer";
 import {
 	hoistInterleavedResponsesToolBatchMessages,
 	parseAzureDeploymentNameMap,

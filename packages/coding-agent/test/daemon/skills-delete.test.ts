@@ -7,8 +7,8 @@ import { getAgentDir, setAgentDir } from "@musepi/pi-utils/dirs";
 import {
 	MarketplaceService,
 	resolveSkillDeleteTarget,
-	type SkillListItem,
 	skillDeleteBlockReason,
+	type SkillListItem,
 } from "../../src/daemon/services/marketplace-service";
 
 function skill(partial: Partial<SkillListItem> & Pick<SkillListItem, "name">): SkillListItem {

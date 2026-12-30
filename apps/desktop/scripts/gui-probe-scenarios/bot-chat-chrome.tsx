@@ -1,3 +1,12 @@
+import { t } from "@musepi/client-core";
+import type { RpcClient } from "@musepi/client-core";
+import type { PanelTab } from "@musepi/client-core/src/lib/panel-tabs";
+import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
+import type { UsePanelTabsResult } from "@musepi/client-core/src/lib/use-panel-tabs";
+import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
+import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
+import { ContextPanel } from "@musepi/client-ui-panel/src/client/ContextPanel";
+import type { SessionEntry } from "@musepi/pi-wire";
 /**
  * A bot's chat, on the bot lane: the island names the bot and the right panel
  * describes THAT identity.
@@ -16,15 +25,6 @@
  * merely mounted somewhere in the tree.
  */
 import type { CSSProperties } from "react";
-import { t } from "@musepi/client-core";
-import type { SessionEntry } from "@musepi/pi-wire";
-import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
-import { ContextPanel } from "@musepi/client-ui-panel/src/client/ContextPanel";
-import type { PanelTab } from "@musepi/client-core/src/lib/panel-tabs";
-import type { RpcClient } from "@musepi/client-core";
-import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
-import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
-import type { UsePanelTabsResult } from "@musepi/client-core/src/lib/use-panel-tabs";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
 

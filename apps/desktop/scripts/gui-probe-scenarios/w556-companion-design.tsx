@@ -1,3 +1,6 @@
+import type { CompanionArtDescriptor, SpritePackage } from "@musepi/client-core/src/lib/companion";
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
+import { CompanionCapsuleWindow } from "@musepi/client-ui-composer/src/composer/CompanionCapsule";
 /**
  * W556: companion agent designs + multi-state SVG capsule with the real
  * PetSettingsPage / CompanionCapsuleWindow and stylesheets.
@@ -7,10 +10,7 @@
  * and the desktop capsule rendering idle/working/waiting/failed SVG states.
  */
 import { act } from "react";
-import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
-import type { CompanionArtDescriptor, SpritePackage } from "@musepi/client-core/src/lib/companion";
 import PetSettingsPage from "../../src/plugins/ui-companion/page";
-import { CompanionCapsuleWindow } from "@musepi/client-ui-composer/src/composer/CompanionCapsule";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
 
@@ -218,7 +218,11 @@ async function renderCapsules(root: HTMLElement): Promise<void> {
 			}}
 		>
 			{states.map(entry => (
-				<div key={entry.name} data-w556-capsule={entry.name} style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "center" }}>
+				<div
+					key={entry.name}
+					data-w556-capsule={entry.name}
+					style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "center" }}
+				>
 					<CompanionCapsuleWindow
 						kind="pure"
 						art={art}

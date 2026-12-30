@@ -4,9 +4,9 @@ import * as path from "node:path";
 import type { AgentMessage } from "@musepi/pi-agent-core";
 import { formatSessionDumpText, SessionManager } from "@musepi/pi-coding-agent";
 import { TempDir } from "@musepi/pi-utils";
+import type { EditTask } from "@musepi/typescript-edit-benchmark/tasks";
 import { generateReport } from "./report";
 import { buildBenchmarkResult, type TaskRunResult, writeConversationDump } from "./runner";
-import type { EditTask } from "@musepi/typescript-edit-benchmark/tasks";
 
 const tempDirs: TempDir[] = [];
 

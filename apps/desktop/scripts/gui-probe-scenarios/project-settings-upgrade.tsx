@@ -1,10 +1,14 @@
 import type { RpcClient } from "@musepi/client-core";
 import { LiquidPrismGauge } from "@musepi/client-ui-primitives";
 import type { ExtensionManifestEntry, ProjectTokenBudgetReport, WorkspaceProject } from "@musepi/pi-wire";
-import { mount } from "../gui-probe-helpers";
 import ProjectSettingsPage from "../../src/plugins/ui-settings-project/page";
+import { mount } from "../gui-probe-helpers";
 
-function makeFixtures(): { project: WorkspaceProject; extensions: ExtensionManifestEntry[]; budget: ProjectTokenBudgetReport } {
+function makeFixtures(): {
+	project: WorkspaceProject;
+	extensions: ExtensionManifestEntry[];
+	budget: ProjectTokenBudgetReport;
+} {
 	const project = {
 		id: "proj-1",
 		name: "MusePi",
@@ -19,7 +23,10 @@ function makeFixtures(): { project: WorkspaceProject; extensions: ExtensionManif
 		kind: "skill",
 		name: `skill-${i}`,
 		displayName: i === 0 ? "musepi-ui-design-guide" : i === 1 ? "musepi-gui-visual-probe" : `skill-${i}`,
-		description: i === 0 ? "UI clarification protocol, primitive selection, and performance redlines." : `Reusable workflow skill #${i}`,
+		description:
+			i === 0
+				? "UI clarification protocol, primitive selection, and performance redlines."
+				: `Reusable workflow skill #${i}`,
 		sourceScope: i === 0 ? "project" : "global",
 		effectiveScope: i === 0 ? "project" : "global",
 		globalEnabled: true,
@@ -99,29 +106,91 @@ function makeFixtures(): { project: WorkspaceProject; extensions: ExtensionManif
 		approximate: true,
 		autoDegradeOverBudget: true,
 		budgets: { rulesMaxTokens: 20000, extensionsMaxTokens: 20000 },
-		rules: { usedTokens: 8145, limitTokens: 20000, percent: 40.7, overBudget: false, includedCount: 1, demotedCount: 1, excludedCount: 0, disabledCount: 0 },
-		extensions: { usedTokens: 21306, limitTokens: 20000, percent: 106.5, overBudget: true, includedCount: 17, demotedCount: 0, excludedCount: 2, disabledCount: 1 },
-		skills: { usedTokens: 15693, limitTokens: 20000, percent: 78.5, percentOfCombined: 78.5, includedCount: 16, demotedCount: 0, excludedCount: 1, disabledCount: 1 },
-		mcp: { usedTokens: 5613, limitTokens: 20000, percent: 28.1, percentOfCombined: 28.1, includedCount: 1, demotedCount: 0, excludedCount: 1, disabledCount: 0 },
+		rules: {
+			usedTokens: 8145,
+			limitTokens: 20000,
+			percent: 40.7,
+			overBudget: false,
+			includedCount: 1,
+			demotedCount: 1,
+			excludedCount: 0,
+			disabledCount: 0,
+		},
+		extensions: {
+			usedTokens: 21306,
+			limitTokens: 20000,
+			percent: 106.5,
+			overBudget: true,
+			includedCount: 17,
+			demotedCount: 0,
+			excludedCount: 2,
+			disabledCount: 1,
+		},
+		skills: {
+			usedTokens: 15693,
+			limitTokens: 20000,
+			percent: 78.5,
+			percentOfCombined: 78.5,
+			includedCount: 16,
+			demotedCount: 0,
+			excludedCount: 1,
+			disabledCount: 1,
+		},
+		mcp: {
+			usedTokens: 5613,
+			limitTokens: 20000,
+			percent: 28.1,
+			percentOfCombined: 28.1,
+			includedCount: 1,
+			demotedCount: 0,
+			excludedCount: 1,
+			disabledCount: 0,
+		},
 		overBudget: true,
 		items: [
 			...rules.map(r => ({
-				id: r.id, kind: "rule" as const, name: r.name, displayName: r.displayName,
-				scope: r.sourceScope, effectiveScope: r.effectiveScope,
-				indexTokens: r.tokenEstimate.indexTokens, fullTokens: r.tokenEstimate.fullTokens, activeTokens: r.tokenEstimate.activeTokens,
-				budgetStatus: r.budgetStatus, budgetReason: r.budgetReason, alwaysApply: true, deepLink: r.deepLink,
+				id: r.id,
+				kind: "rule" as const,
+				name: r.name,
+				displayName: r.displayName,
+				scope: r.sourceScope,
+				effectiveScope: r.effectiveScope,
+				indexTokens: r.tokenEstimate.indexTokens,
+				fullTokens: r.tokenEstimate.fullTokens,
+				activeTokens: r.tokenEstimate.activeTokens,
+				budgetStatus: r.budgetStatus,
+				budgetReason: r.budgetReason,
+				alwaysApply: true,
+				deepLink: r.deepLink,
 			})),
 			...skills.map(s => ({
-				id: s.id, kind: "skill" as const, name: s.name, displayName: s.displayName,
-				scope: s.sourceScope, effectiveScope: s.effectiveScope, parentPluginId: s.parentPluginId,
-				indexTokens: s.tokenEstimate.indexTokens, fullTokens: s.tokenEstimate.fullTokens, activeTokens: s.tokenEstimate.activeTokens,
-				budgetStatus: s.budgetStatus, budgetReason: s.budgetReason, deepLink: s.deepLink,
+				id: s.id,
+				kind: "skill" as const,
+				name: s.name,
+				displayName: s.displayName,
+				scope: s.sourceScope,
+				effectiveScope: s.effectiveScope,
+				parentPluginId: s.parentPluginId,
+				indexTokens: s.tokenEstimate.indexTokens,
+				fullTokens: s.tokenEstimate.fullTokens,
+				activeTokens: s.tokenEstimate.activeTokens,
+				budgetStatus: s.budgetStatus,
+				budgetReason: s.budgetReason,
+				deepLink: s.deepLink,
 			})),
 			...mcps.map(m => ({
-				id: m.id, kind: "mcp" as const, name: m.name, displayName: m.displayName,
-				scope: m.sourceScope, effectiveScope: m.effectiveScope,
-				indexTokens: m.tokenEstimate.indexTokens, fullTokens: m.tokenEstimate.fullTokens, activeTokens: m.tokenEstimate.activeTokens,
-				budgetStatus: m.budgetStatus, budgetReason: m.budgetReason, deepLink: m.deepLink,
+				id: m.id,
+				kind: "mcp" as const,
+				name: m.name,
+				displayName: m.displayName,
+				scope: m.sourceScope,
+				effectiveScope: m.effectiveScope,
+				indexTokens: m.tokenEstimate.indexTokens,
+				fullTokens: m.tokenEstimate.fullTokens,
+				activeTokens: m.tokenEstimate.activeTokens,
+				budgetStatus: m.budgetStatus,
+				budgetReason: m.budgetReason,
+				deepLink: m.deepLink,
 			})),
 		],
 		demotedItems: [],

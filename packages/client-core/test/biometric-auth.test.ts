@@ -12,8 +12,8 @@ import {
 	authenticateSystem,
 	getSystemAuthAvailability,
 	isSystemAuthAvailable,
-	REQUIRE_AUTH_PREF_KEY,
 	readRequireAuthPref,
+	REQUIRE_AUTH_PREF_KEY,
 	requireSystemAuthIfEnabled,
 	writeRequireAuthPref,
 } from "../src/lib/biometric-auth";

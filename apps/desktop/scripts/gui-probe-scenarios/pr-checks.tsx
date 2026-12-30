@@ -13,9 +13,9 @@
  * the rows must key by position, never by name alone.
  */
 import type { ReactNode } from "react";
+import { checkBucketClass } from "../../src/plugins/pr-board/pr-center";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { countAll, mount, readElement } from "../gui-probe-helpers";
-import { checkBucketClass } from "../../src/plugins/pr-board/pr-center";
 
 type Bucket = "pass" | "fail" | "pending" | "skipping" | "cancel" | undefined;
 

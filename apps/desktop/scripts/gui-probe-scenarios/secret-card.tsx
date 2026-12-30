@@ -13,15 +13,7 @@
  * Hold-to-reveal is checked by the component's own test instead.
  */
 import { SecretCard } from "@musepi/client-core/src/components/SecretCard";
-import {
-	type GuiScenario,
-	clickText,
-	countAll,
-	measure,
-	mount,
-	readElement,
-	typeInto,
-} from "../gui-probe-helpers";
+import { clickText, countAll, type GuiScenario, measure, mount, readElement, typeInto } from "../gui-probe-helpers";
 
 const SELECTORS = {
 	card: ".gui-secret-card",
@@ -113,9 +105,7 @@ function w518Snap(body: ParentNode): Record<string, unknown> {
 		botOptions,
 		allowBotText: body.querySelector("[data-secret-allow-bot]")?.textContent ?? null,
 		replaceBotText: body.querySelector("[data-secret-replace-bot]")?.textContent ?? null,
-		replaceButtonPresent: [...body.querySelectorAll("button")].some(
-			item => item.textContent?.trim() === "替换值",
-		),
+		replaceButtonPresent: [...body.querySelectorAll("button")].some(item => item.textContent?.trim() === "替换值"),
 		primaryText: body.querySelector(".gui-btn-primary")?.textContent ?? null,
 		primaryDisabled: body.querySelector<HTMLButtonElement>(".gui-btn-primary")?.disabled ?? false,
 		fieldLabels: [...body.querySelectorAll(".gui-secret-field-label")].map(el => el.textContent),

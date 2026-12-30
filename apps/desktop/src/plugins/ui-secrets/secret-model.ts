@@ -4,7 +4,7 @@
  * helpers only format metadata the daemon already returned.
  */
 
-import { type SegmentedOption, type TranslationKey, t } from "@musepi/client-core";
+import { type SegmentedOption, t, type TranslationKey } from "@musepi/client-core";
 import { formatWhen } from "@musepi/client-core/src/lib/format";
 import type { ProxyFieldDraft, SecretProxyConfig } from "./proxy";
 

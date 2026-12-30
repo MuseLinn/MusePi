@@ -153,7 +153,10 @@ function clickIncludes(scope: ParentNode, label: string): void {
 	button?.click();
 }
 
-async function renderVault(root: HTMLElement, options: { entries?: unknown[]; uses?: unknown[] } = {}): Promise<{
+async function renderVault(
+	root: HTMLElement,
+	options: { entries?: unknown[]; uses?: unknown[] } = {},
+): Promise<{
 	rpc: ReturnType<typeof makeRpc>;
 }> {
 	localStorage.clear();
@@ -304,18 +307,36 @@ export default {
 				noteHasFallback: note.includes("回落到 env"),
 				overflowPx: formOverflow(form, editor),
 				debugOverflow: (() => {
-					const parts = [form, editor, body.querySelector("[data-secret-proxy-rule]")].map(
-						node => (node ? node.scrollWidth - node.clientWidth : -1),
+					const parts = [form, editor, body.querySelector("[data-secret-proxy-rule]")].map(node =>
+						node ? node.scrollWidth - node.clientWidth : -1,
 					);
 					const offenders = [...(form?.querySelectorAll<HTMLElement>("*") ?? [])]
 						.filter(node => node.scrollWidth > node.clientWidth + 1)
 						.map(node => `${node.tagName}.${node.className}:${node.scrollWidth - node.clientWidth}`);
 					const button = body.querySelector<HTMLElement>(".gui-secret-proxy-rule-remove");
 					const row = body.querySelector<HTMLElement>(".gui-secret-proxy-rule-row");
-					const info = button && row ? {
-						button: { css: getComputedStyle(button).cssText, width: getComputedStyle(button).width, minWidth: getComputedStyle(button).minWidth, padding: getComputedStyle(button).padding, boxSizing: getComputedStyle(button).boxSizing, client: button.clientWidth, scroll: button.scrollWidth, rect: button.getBoundingClientRect().width },
-						row: { dispatch: getComputedStyle(row).display, cols: getComputedStyle(row).gridTemplateColumns, client: row.clientWidth, scroll: row.scrollWidth, rect: row.getBoundingClientRect().width },
-					} : null;
+					const info =
+						button && row
+							? {
+									button: {
+										css: getComputedStyle(button).cssText,
+										width: getComputedStyle(button).width,
+										minWidth: getComputedStyle(button).minWidth,
+										padding: getComputedStyle(button).padding,
+										boxSizing: getComputedStyle(button).boxSizing,
+										client: button.clientWidth,
+										scroll: button.scrollWidth,
+										rect: button.getBoundingClientRect().width,
+									},
+									row: {
+										dispatch: getComputedStyle(row).display,
+										cols: getComputedStyle(row).gridTemplateColumns,
+										client: row.clientWidth,
+										scroll: row.scrollWidth,
+										rect: row.getBoundingClientRect().width,
+									},
+								}
+							: null;
 					return { parts, offenders, info };
 				})(),
 			};
@@ -341,10 +362,7 @@ export default {
 				editor.querySelector<HTMLInputElement>('[data-secret-field="add-proxy-rule-0-host"]'),
 				"api.github.com",
 			);
-			setNativeValue(
-				editor.querySelector<HTMLInputElement>('[data-secret-field="add-proxy-rule-0-path"]'),
-				"/v1",
-			);
+			setNativeValue(editor.querySelector<HTMLInputElement>('[data-secret-field="add-proxy-rule-0-path"]'), "/v1");
 			await sleep(100);
 			clickExact(editor, "Header");
 			await sleep(150);
@@ -374,9 +392,12 @@ export default {
 				headerValue: body.querySelector<HTMLInputElement>('[data-secret-field="add-proxy-header"]')?.value ?? null,
 				headerVisible: body.querySelector('[data-secret-field="add-proxy-header"]') !== null,
 				rules: countAll(body, "[data-secret-proxy-rule]"),
-				rule0Host: body.querySelector<HTMLInputElement>('[data-secret-field="add-proxy-rule-0-host"]')?.value ?? null,
-				rule0Path: body.querySelector<HTMLInputElement>('[data-secret-field="add-proxy-rule-0-path"]')?.value ?? null,
-				rule1Host: body.querySelector<HTMLInputElement>('[data-secret-field="add-proxy-rule-1-host"]')?.value ?? null,
+				rule0Host:
+					body.querySelector<HTMLInputElement>('[data-secret-field="add-proxy-rule-0-host"]')?.value ?? null,
+				rule0Path:
+					body.querySelector<HTMLInputElement>('[data-secret-field="add-proxy-rule-0-path"]')?.value ?? null,
+				rule1Host:
+					body.querySelector<HTMLInputElement>('[data-secret-field="add-proxy-rule-1-host"]')?.value ?? null,
 				selectedMethods: [...(body.querySelectorAll<HTMLElement>("[data-secret-proxy-method]") ?? [])]
 					.filter(node => node.getAttribute("aria-checked") === "true")
 					.map(node => `${node.dataset.secretProxyMethodRule}:${node.dataset.secretProxyMethod}`),
@@ -405,10 +426,7 @@ export default {
 				editor.querySelector<HTMLInputElement>('[data-secret-field="add-proxy-rule-0-host"]'),
 				"https://api.github.com",
 			);
-			setNativeValue(
-				editor.querySelector<HTMLInputElement>('[data-secret-field="add-proxy-rule-0-path"]'),
-				"v1",
-			);
+			setNativeValue(editor.querySelector<HTMLInputElement>('[data-secret-field="add-proxy-rule-0-path"]'), "v1");
 			await sleep(100);
 			editor.querySelector<HTMLButtonElement>('[data-secret-proxy-method="GET"]')?.click();
 			await sleep(100);
@@ -479,10 +497,13 @@ export default {
 					lastRule: readElement(body.querySelector("[data-secret-proxy-rule='4']")),
 				},
 				rules: countAll(body, "[data-secret-proxy-rule]"),
-				countText: body.querySelector(".gui-secret-proxy-rules-meta .gui-settings-field-hint")?.textContent?.trim() ?? null,
+				countText:
+					body.querySelector(".gui-secret-proxy-rules-meta .gui-settings-field-hint")?.textContent?.trim() ?? null,
 				addDisabled: body.querySelector<HTMLButtonElement>("[data-secret-proxy-add-rule]")?.disabled ?? null,
-				lastHost: body.querySelector<HTMLInputElement>('[data-secret-field="add-proxy-rule-4-host"]')?.value ?? null,
-				lastPath: body.querySelector<HTMLInputElement>('[data-secret-field="add-proxy-rule-4-path"]')?.value ?? null,
+				lastHost:
+					body.querySelector<HTMLInputElement>('[data-secret-field="add-proxy-rule-4-host"]')?.value ?? null,
+				lastPath:
+					body.querySelector<HTMLInputElement>('[data-secret-field="add-proxy-rule-4-path"]')?.value ?? null,
 				overflowPx: formOverflow(form, editor),
 			};
 		},
@@ -515,7 +536,13 @@ export default {
 						purpose: "团队门户",
 						scope: "all",
 						kind: "login",
-						login: { site: "example.com", hosts: [], exactHost: false, username: "me@example.com", hasTotp: false },
+						login: {
+							site: "example.com",
+							hosts: [],
+							exactHost: false,
+							username: "me@example.com",
+							hasTotp: false,
+						},
 						delivery: "env",
 						createdAt: NOW - 86_400_000,
 						updatedAt: NOW - 86_400_000,

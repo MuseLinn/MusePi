@@ -5,7 +5,7 @@
  */
 import { getProjectDir, getSSHConfigPath } from "@musepi/pi-utils";
 import { reset as resetCapabilities } from "../../capability";
-import { type SSHHost, sshCapability } from "../../capability/ssh";
+import { sshCapability, type SSHHost } from "../../capability/ssh";
 import { loadCapability } from "../../discovery";
 import { theme } from "../../render/theme/theme";
 import { addSSHHost, readSSHConfigFile, removeSSHHost, type SSHHostConfig } from "../../ssh/config-writer";

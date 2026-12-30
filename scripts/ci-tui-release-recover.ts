@@ -65,9 +65,7 @@ export interface RecoveryDecision {
  * lookup failed or cannot attribute shared beta-channel assets to this tag.
  */
 export type TuiReleaseAssetEvidence =
-	| { status: "published"; assets: string[] }
-	| { status: "absent" }
-	| { status: "unknown"; detail: string };
+	{ status: "published"; assets: string[] } | { status: "absent" } | { status: "unknown"; detail: string };
 
 const PUBLISH_JOB = "Publish GitHub release";
 const METADATA_JOB = "Resolve release metadata";

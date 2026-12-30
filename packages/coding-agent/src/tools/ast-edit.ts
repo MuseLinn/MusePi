@@ -3,10 +3,11 @@ import { formatHashlineHeader } from "@musepi/hashline";
 import { type } from "@musepi/musepi-type";
 import type { AgentTool, AgentToolContext, AgentToolResult, AgentToolUpdateCallback } from "@musepi/pi-agent-core";
 import type { ToolExample } from "@musepi/pi-ai";
-import { type AstReplaceChange, type AstReplaceFileChange, astEdit } from "@musepi/pi-natives";
+import { astEdit, type AstReplaceChange, type AstReplaceFileChange } from "@musepi/pi-natives";
 import type { Component } from "@musepi/pi-tui";
 import { replaceTabs, Text } from "@musepi/pi-tui";
 import { $envpos, prompt, untilAborted } from "@musepi/pi-utils";
+import type { ToolSession } from ".";
 import { canonicalSnapshotKey, getFileSnapshotStore } from "../edit/file-snapshot-store";
 import { normalizeToLF } from "../edit/normalize";
 import type { RenderResultOptions } from "../extensibility/custom-tools/types";
@@ -33,7 +34,6 @@ import {
 	truncateToWidth,
 } from "../tui";
 import { resolveFileDisplayMode } from "../utils/file-display-mode";
-import type { ToolSession } from ".";
 import { truncateForPrompt } from "./approval";
 import { resolveApprovalMode } from "./approval-mode";
 import { resolveSandboxMode } from "./execution/confine";

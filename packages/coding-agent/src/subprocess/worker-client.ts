@@ -38,9 +38,7 @@ export type WorkerLogMessage = {
 
 /** Minimal outbound contract shared by every worker: `pong`, `error`, `log`. */
 export type WorkerOutboundBase =
-	| { type: "pong"; id: string }
-	| { type: "error"; id: string; error: string }
-	| WorkerLogMessage;
+	{ type: "pong"; id: string } | { type: "error"; id: string; error: string } | WorkerLogMessage;
 
 /**
  * Parent-side view of a worker subprocess: send typed inbound messages,

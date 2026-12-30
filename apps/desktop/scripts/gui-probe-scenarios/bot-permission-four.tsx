@@ -55,7 +55,10 @@ export default {
 	"bot-permission-four": {
 		capture: ".gui-permission-probe",
 		async render(root: HTMLElement) {
-			await mount(frame(true, () => undefined), root);
+			await mount(
+				frame(true, () => undefined),
+				root,
+			);
 			await new Promise(resolve => setTimeout(resolve, 150));
 		},
 		async measure(root: HTMLElement) {
@@ -76,7 +79,10 @@ export default {
 	"bot-permission-no-reviewer": {
 		capture: ".gui-permission-probe",
 		async render(root: HTMLElement) {
-			await mount(frame(false, () => undefined), root);
+			await mount(
+				frame(false, () => undefined),
+				root,
+			);
 			await new Promise(resolve => setTimeout(resolve, 150));
 		},
 		async measure(root: HTMLElement) {

@@ -4,15 +4,15 @@
  * (the board canvas inside the board destination) keep the back control.
  */
 import type { ReactNode } from "react";
-import type { GuiScenario } from "../gui-probe-helpers";
-import { mount, readBox, sleep } from "../gui-probe-helpers";
 import { BOARDS_KEY } from "../../src/lib/board-model";
-import { CapabilityCenterPage } from "../../src/plugins/capability-center/page";
 import { BoardPage } from "../../src/plugins/board-page/BoardPage";
+import { CapabilityCenterPage } from "../../src/plugins/capability-center/page";
 import NotificationInbox from "../../src/plugins/notification-center/page";
 import { ArtifactsPage } from "../../src/plugins/panel-artifacts/page";
 import { PrBoardPage } from "../../src/plugins/pr-board/PrBoardPage";
 import { ScheduledTasksPage } from "../../src/plugins/scheduled-tasks/ScheduledTasksPage";
+import type { GuiScenario } from "../gui-probe-helpers";
+import { mount, readBox, sleep } from "../gui-probe-helpers";
 
 const rpc = (handlers: Record<string, unknown>) =>
 	({
@@ -113,12 +113,7 @@ const scenarios = {
 		capture: ".gui-page-card",
 		async render(root: HTMLElement) {
 			await mount(
-				page(
-					<CapabilityCenterPage
-						rpc={null}
-						page={{ tab: "skills", onTabChange() {}, onBack() {} }}
-					/>,
-				),
+				page(<CapabilityCenterPage rpc={null} page={{ tab: "skills", onTabChange() {}, onBack() {} }} />),
 				root,
 			);
 			await sleep(120);
@@ -151,7 +146,8 @@ const scenarios = {
 		measure(body: ParentNode) {
 			return {
 				...facts(body),
-				boardCanvasPresent: body.querySelector(".gui-board-grid") !== null || body.querySelector(".gui-board") !== null,
+				boardCanvasPresent:
+					body.querySelector(".gui-board-grid") !== null || body.querySelector(".gui-board") !== null,
 			};
 		},
 		expect: {

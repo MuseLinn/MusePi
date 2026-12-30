@@ -1,3 +1,4 @@
+import { AppRail, type RailItem } from "@musepi/client-ui-layout/src/client/AppRail";
 /**
  * The app rail's traveling thumb (shared useSlidingThumb mechanism):
  * switching destinations slides one wash between rail rows instead of
@@ -11,7 +12,6 @@
 import { useState } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { countAll, measure, mount, sleep } from "../gui-probe-helpers";
-import { AppRail, type RailItem } from "@musepi/client-ui-layout/src/client/AppRail";
 
 function Harness() {
 	const [active, setActive] = useState("home");
@@ -24,7 +24,13 @@ function Harness() {
 			active: active === "scheduled",
 			onSelect: () => setActive("scheduled"),
 		},
-		{ id: "board", label: "Board", icon: "layout-column", active: active === "board", onSelect: () => setActive("board") },
+		{
+			id: "board",
+			label: "Board",
+			icon: "layout-column",
+			active: active === "board",
+			onSelect: () => setActive("board"),
+		},
 		{
 			id: "prboard",
 			label: "PRs",

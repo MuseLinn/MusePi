@@ -1,3 +1,4 @@
+import type { RpcClient } from "@musepi/client-core";
 /**
  * DM room form (#W229):
  * 1. `dm-capsule-segments` — both capsule segments are buttons into that
@@ -17,7 +18,6 @@
  */
 import { Transcript } from "@musepi/client-core/src/components/transcript/Transcript";
 import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
-import type { RpcClient } from "@musepi/client-core";
 import { BotDmCapsule, DmCloseCapsule } from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
 import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
 import type { SessionEntry } from "@musepi/pi-wire";
@@ -98,7 +98,14 @@ const laneEntries = [
 			provider: "agnes",
 			model: "agnes-3.0-flash",
 			api: "openai-completions",
-			usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, totalTokens: 15, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+			usage: {
+				input: 10,
+				output: 5,
+				cacheRead: 0,
+				cacheWrite: 0,
+				totalTokens: 15,
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+			},
 			stopReason: "stop",
 		},
 	},
@@ -119,7 +126,9 @@ function actionsFrame(entries: SessionEntry[], directRoom: boolean) {
 					botChat
 					directRoom={directRoom}
 					onQuote={() => {}}
-					roomAvatar={botId => <span data-probe-face={botId} style={{ display: "block", width: 18, height: 18 }} />}
+					roomAvatar={botId => (
+						<span data-probe-face={botId} style={{ display: "block", width: 18, height: 18 }} />
+					)}
 					roomSpeakerTint={() => "#0ea371"}
 				/>
 			</div>
@@ -241,7 +250,14 @@ const markerLaneEntries = [
 			provider: "agnes",
 			model: "agnes-3.0-flash",
 			api: "openai-completions",
-			usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, totalTokens: 15, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+			usage: {
+				input: 10,
+				output: 5,
+				cacheRead: 0,
+				cacheWrite: 0,
+				totalTokens: 15,
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+			},
 			stopReason: "stop",
 		},
 	},
@@ -325,7 +341,15 @@ function DmQuoteSwitch({
 	return (
 		<div
 			className="gui-dm-probe-chat"
-			style={{ width: 900, height: 640, display: "flex", flexDirection: "column", background: "var(--color-background)" } as CSSProperties}
+			style={
+				{
+					width: 900,
+					height: 640,
+					display: "flex",
+					flexDirection: "column",
+					background: "var(--color-background)",
+				} as CSSProperties
+			}
 		>
 			<button
 				type="button"
@@ -437,12 +461,9 @@ export default {
 			return {
 				capsuleShown: capsule !== null,
 				// Absolute bottom = clearance (0) + 12 from the WRAP's bottom edge.
-				bottomOffset:
-					sBox && cBox ? Math.round(sBox.bottom - cBox.bottom) : -1,
+				bottomOffset: sBox && cBox ? Math.round(sBox.bottom - cBox.bottom) : -1,
 				centerOffset:
-					sBox && cBox
-						? Math.round(Math.abs(cBox.left + cBox.width / 2 - (sBox.left + sBox.width / 2)))
-						: -1,
+					sBox && cBox ? Math.round(Math.abs(cBox.left + cBox.width / 2 - (sBox.left + sBox.width / 2))) : -1,
 				closeClicked: segClosed > 0,
 			};
 		},
@@ -477,21 +498,17 @@ export default {
 				reactionButtons: body.querySelectorAll("[data-bot-reaction-button]").length,
 				morePresent: body.querySelector(".tr-row--dm.tr-row--assistant .tr-bot-more") !== null,
 				// Quote (primary) + more toggle ride the DM row's action bar.
-				customRowActionButtons: body.querySelectorAll(".tr-row--dm.tr-row--assistant .tr-actions button")
-					.length,
+				customRowActionButtons: body.querySelectorAll(".tr-row--dm.tr-row--assistant .tr-actions button").length,
 				// #W236+#W253: both bots' bubbles share one left edge (lead
 				// column reserved on every bot line, person line excluded —
 				// it has no lead column by design).
-				bubbleLeftsAgree:
-					lefts.length >= 2 && Math.max(...lefts) - Math.min(...lefts) <= 1,
+				bubbleLeftsAgree: lefts.length >= 2 && Math.max(...lefts) - Math.min(...lefts) <= 1,
 				// The lead face sits one column (20px avatar + 8px gap) left
 				// of the bubble it leads.
 				faceAtBubbleLeft:
 					visibleLead !== undefined &&
 					firstMd !== null &&
-					Math.abs(
-						firstMd.getBoundingClientRect().left - visibleLead.getBoundingClientRect().left - 28,
-					) <= 2,
+					Math.abs(firstMd.getBoundingClientRect().left - visibleLead.getBoundingClientRect().left - 28) <= 2,
 				dmBubbleHasSurface: firstMd ? getComputedStyle(firstMd).backgroundColor !== "rgba(0, 0, 0, 0)" : false,
 				// #W253 chain: hagen's two lines name once (head) and lead
 				// once (tail); the chained head lead stays reserved-invisible.
@@ -555,9 +572,7 @@ export default {
 		async measure(body: ParentNode) {
 			const personBubble = body.querySelector<HTMLElement>(".tr-row--user .tr-room-main > .tr-md");
 			const personRow = personBubble?.closest(".tr-row");
-			const botBubbles = [
-				...body.querySelectorAll<HTMLElement>(".tr-room.tr-row--custom .tr-room-main > .tr-md"),
-			];
+			const botBubbles = [...body.querySelectorAll<HTMLElement>(".tr-room.tr-row--custom .tr-room-main > .tr-md")];
 			const lefts = botBubbles.map(el => Math.round(el.getBoundingClientRect().left));
 			return {
 				personRightAligned:
@@ -565,8 +580,9 @@ export default {
 					personRow != null &&
 					Math.abs(personRow.getBoundingClientRect().right - personBubble.getBoundingClientRect().right) <= 2,
 				botBubbleLeftsAgree: lefts.length >= 2 && Math.max(...lefts) - Math.min(...lefts) <= 1,
-				botBubbleHasSurface:
-					botBubbles[0] ? getComputedStyle(botBubbles[0]).backgroundColor !== "rgba(0, 0, 0, 0)" : false,
+				botBubbleHasSurface: botBubbles[0]
+					? getComputedStyle(botBubbles[0]).backgroundColor !== "rgba(0, 0, 0, 0)"
+					: false,
 			};
 		},
 		expect: {
@@ -668,9 +684,7 @@ export default {
 			quoteDiag.enteredDm = root.querySelector("[data-bot-dm-capsule]") !== null;
 			const quoteBtn = [
 				...root.querySelectorAll<HTMLButtonElement>(".tr-row--dm.tr-row--assistant .tr-actions button"),
-			].find(
-				button => button.title.includes("引用"),
-			);
+			].find(button => button.title.includes("引用"));
 			quoteDiag.quoteBtnFound = quoteBtn !== undefined;
 			quoteBtn?.click();
 			// Landing re-resolves the lane role and remounts the composer slot;
@@ -680,9 +694,7 @@ export default {
 				await new Promise(resolve => setTimeout(resolve, 200));
 			}
 			// The quote rides as a grouped chip; open it to show its entry.
-			root
-				.querySelector<HTMLElement>('.gui-quote-chip[data-quote-kind="chat-quote"]')
-				?.click();
+			root.querySelector<HTMLElement>('.gui-quote-chip[data-quote-kind="chat-quote"]')?.click();
 			await new Promise(resolve => setTimeout(resolve, 500));
 		},
 		async measure(body: ParentNode) {

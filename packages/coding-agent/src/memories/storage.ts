@@ -121,17 +121,21 @@ ON CONFLICT(id) DO UPDATE SET
 }
 
 function ensureStage1Job(db: Database, threadId: string): void {
-	db.prepare(`
+	db.prepare(
+		`
 INSERT OR IGNORE INTO jobs (kind, job_key, status, retry_remaining, input_watermark, last_success_watermark)
 VALUES (?, ?, 'pending', ?, 0, 0)
-`).run(STAGE1_KIND, threadId, DEFAULT_RETRY_REMAINING);
+`,
+	).run(STAGE1_KIND, threadId, DEFAULT_RETRY_REMAINING);
 }
 
 function ensureGlobalJob(db: Database, cwd: string): void {
-	db.prepare(`
+	db.prepare(
+		`
 INSERT OR IGNORE INTO jobs (kind, job_key, status, retry_remaining, input_watermark, last_success_watermark)
 VALUES (?, ?, 'pending', ?, 0, 0)
-`).run(GLOBAL_KIND, globalJobKey(cwd), DEFAULT_RETRY_REMAINING);
+`,
+	).run(GLOBAL_KIND, globalJobKey(cwd), DEFAULT_RETRY_REMAINING);
 }
 
 export function claimStage1Jobs(
@@ -212,14 +216,14 @@ export function claimStage1Jobs(
 		if (nowSec - row.updated_at < minIdleSec) continue;
 		if (runningCount >= runningConcurrencyCap) break;
 		const stage1 = db.prepare("SELECT source_updated_at FROM stage1_outputs WHERE thread_id = ?").get(row.id) as
-			| { source_updated_at?: number }
-			| undefined;
+			{ source_updated_at?: number } | undefined;
 		if ((stage1?.source_updated_at ?? 0) >= row.updated_at) continue;
 		ensureStage1Job(db, row.id);
 		const ownershipToken = crypto.randomUUID();
 		const leaseUntil = nowSec + leaseSeconds;
 		const claimed = db
-			.prepare(`
+			.prepare(
+				`
 UPDATE jobs
 SET status = 'running', worker_id = ?, ownership_token = ?, started_at = ?, finished_at = NULL,
 	lease_until = ?, retry_at = NULL, last_error = NULL, input_watermark = ?,
@@ -239,7 +243,8 @@ WHERE kind = ? AND job_key = ?
 			AND (retry_at IS NULL OR retry_at <= ?)
 		)
 	)
-`)
+`,
+			)
 			.run(
 				workerId,
 				ownershipToken,
@@ -278,7 +283,8 @@ export function enqueueGlobalWatermark(
 ): void {
 	const forceDirtyWhenNotAdvanced = params?.forceDirtyWhenNotAdvanced ?? false;
 	ensureGlobalJob(db, cwd);
-	db.prepare(`
+	db.prepare(
+		`
 UPDATE jobs
 SET
 	input_watermark = CASE
@@ -304,7 +310,8 @@ SET
 		ELSE retry_at
 	END
 WHERE kind = ? AND job_key = ?
-`).run(
+`,
+	).run(
 		sourceUpdatedAt,
 		sourceUpdatedAt,
 		sourceUpdatedAt,
@@ -343,14 +350,17 @@ export function markStage1SucceededWithOutput(
 			.get(STAGE1_KIND, threadId, ownershipToken) as { ok?: number } | undefined;
 		if (!matched?.ok) return false;
 
-		db.prepare(`
+		db.prepare(
+			`
 UPDATE jobs
 SET status = 'done', finished_at = ?, lease_until = NULL, retry_at = NULL,
 	last_error = NULL, last_success_watermark = input_watermark
 WHERE kind = ? AND job_key = ? AND ownership_token = ?
-`).run(nowSec, STAGE1_KIND, threadId, ownershipToken);
+`,
+		).run(nowSec, STAGE1_KIND, threadId, ownershipToken);
 
-		db.prepare(`
+		db.prepare(
+			`
 INSERT INTO stage1_outputs (thread_id, source_updated_at, raw_memory, rollout_summary, rollout_slug, generated_at)
 VALUES (?, ?, ?, ?, ?, ?)
 ON CONFLICT(thread_id) DO UPDATE SET
@@ -360,7 +370,8 @@ ON CONFLICT(thread_id) DO UPDATE SET
 	rollout_slug = excluded.rollout_slug,
 	generated_at = excluded.generated_at
 WHERE excluded.source_updated_at >= stage1_outputs.source_updated_at
-`).run(threadId, sourceUpdatedAt, rawMemory, rolloutSummary, rolloutSlug, nowSec);
+`,
+		).run(threadId, sourceUpdatedAt, rawMemory, rolloutSummary, rolloutSlug, nowSec);
 
 		enqueueGlobalWatermark(db, sourceUpdatedAt, cwd, { forceDirtyWhenNotAdvanced: true });
 		return true;
@@ -381,12 +392,14 @@ export function markStage1SucceededNoOutput(
 			.get(STAGE1_KIND, threadId, ownershipToken) as { ok?: number } | undefined;
 		if (!matched?.ok) return false;
 
-		db.prepare(`
+		db.prepare(
+			`
 UPDATE jobs
 SET status = 'done', finished_at = ?, lease_until = NULL, retry_at = NULL,
 	last_error = NULL, last_success_watermark = input_watermark
 WHERE kind = ? AND job_key = ? AND ownership_token = ?
-`).run(nowSec, STAGE1_KIND, threadId, ownershipToken);
+`,
+		).run(nowSec, STAGE1_KIND, threadId, ownershipToken);
 
 		db.prepare("DELETE FROM stage1_outputs WHERE thread_id = ?").run(threadId);
 		enqueueGlobalWatermark(db, sourceUpdatedAt, cwd, { forceDirtyWhenNotAdvanced: true });
@@ -401,13 +414,15 @@ export function markStage1Failed(
 ): boolean {
 	const { threadId, ownershipToken, retryDelaySeconds, reason, nowSec } = params;
 	const result = db
-		.prepare(`
+		.prepare(
+			`
 UPDATE jobs
 SET status = 'error', finished_at = ?, lease_until = NULL, retry_at = ?,
 	retry_remaining = CASE WHEN retry_remaining > 0 THEN retry_remaining - 1 ELSE 0 END,
 	last_error = ?
 WHERE kind = ? AND job_key = ? AND status = 'running' AND ownership_token = ?
-`)
+`,
+		)
 		.run(nowSec, nowSec + retryDelaySeconds, reason, STAGE1_KIND, threadId, ownershipToken);
 	return Number(result.changes ?? 0) > 0;
 }
@@ -436,7 +451,8 @@ export function tryClaimGlobalPhase2Job(
 	if (!pre) return { kind: "skipped_not_dirty" };
 	const ownershipToken = crypto.randomUUID();
 	const claimed = db
-		.prepare(`
+		.prepare(
+			`
 UPDATE jobs
 SET status = 'running', worker_id = ?, ownership_token = ?, started_at = ?, finished_at = NULL,
 	lease_until = ?, retry_at = NULL, last_error = NULL
@@ -445,7 +461,8 @@ WHERE kind = ? AND job_key = ?
 	AND (input_watermark IS NOT NULL AND (last_success_watermark IS NULL OR input_watermark > last_success_watermark))
 	AND retry_remaining > 0
 	AND (retry_at IS NULL OR retry_at <= ?)
-`)
+`,
+		)
 		.run(workerId, ownershipToken, nowSec, nowSec + leaseSeconds, GLOBAL_KIND, jobKey, nowSec, nowSec);
 	if (Number(claimed.changes ?? 0) > 0) {
 		const row = db
@@ -503,11 +520,13 @@ export function heartbeatGlobalJob(
 ): boolean {
 	const { ownershipToken, leaseSeconds, nowSec, cwd } = params;
 	const result = db
-		.prepare(`
+		.prepare(
+			`
 UPDATE jobs
 SET lease_until = ?
 WHERE kind = ? AND job_key = ? AND status = 'running' AND ownership_token = ?
-`)
+`,
+		)
 		.run(nowSec + leaseSeconds, GLOBAL_KIND, globalJobKey(cwd), ownershipToken);
 	return Number(result.changes ?? 0) > 0;
 }
@@ -517,7 +536,8 @@ WHERE kind = ? AND job_key = ? AND status = 'running' AND ownership_token = ?
 // project's data written into its memory directory (see #369).
 export function listStage1OutputsForGlobal(db: Database, limit: number, cwd: string): Stage1OutputRow[] {
 	const rows = db
-		.prepare(`
+		.prepare(
+			`
 SELECT o.thread_id, o.source_updated_at, o.raw_memory, o.rollout_summary, o.rollout_slug, o.generated_at, t.cwd
 FROM stage1_outputs o
 LEFT JOIN threads t ON t.id = o.thread_id
@@ -525,7 +545,8 @@ WHERE (TRIM(COALESCE(o.raw_memory, '')) != '' OR TRIM(COALESCE(o.rollout_summary
   AND t.cwd = ?
 ORDER BY o.source_updated_at DESC
 LIMIT ?
-`)
+`,
+		)
 		.all(cwd, limit) as Array<{
 		thread_id: string;
 		source_updated_at: number;
@@ -552,7 +573,8 @@ export function markGlobalPhase2Succeeded(
 ): boolean {
 	const { ownershipToken, newWatermark, nowSec, cwd } = params;
 	const result = db
-		.prepare(`
+		.prepare(
+			`
 UPDATE jobs
 SET status = 'done', finished_at = ?, lease_until = NULL, retry_at = NULL,
 	last_error = NULL,
@@ -562,7 +584,8 @@ SET status = 'done', finished_at = ?, lease_until = NULL, retry_at = NULL,
 		ELSE last_success_watermark
 	END
 WHERE kind = ? AND job_key = ? AND status = 'running' AND ownership_token = ?
-`)
+`,
+		)
 		.run(nowSec, newWatermark, newWatermark, newWatermark, GLOBAL_KIND, globalJobKey(cwd), ownershipToken);
 	return Number(result.changes ?? 0) > 0;
 }
@@ -573,13 +596,15 @@ export function markGlobalPhase2Failed(
 ): boolean {
 	const { ownershipToken, retryDelaySeconds, reason, nowSec, cwd } = params;
 	const result = db
-		.prepare(`
+		.prepare(
+			`
 UPDATE jobs
 SET status = 'error', finished_at = ?, lease_until = NULL, retry_at = ?,
 	retry_remaining = CASE WHEN retry_remaining > 0 THEN retry_remaining - 1 ELSE 0 END,
 	last_error = ?
 WHERE kind = ? AND job_key = ? AND status = 'running' AND ownership_token = ?
-`)
+`,
+		)
 		.run(nowSec, nowSec + retryDelaySeconds, reason, GLOBAL_KIND, globalJobKey(cwd), ownershipToken);
 	return Number(result.changes ?? 0) > 0;
 }
@@ -590,14 +615,16 @@ export function markGlobalPhase2FailedUnowned(
 ): boolean {
 	const { retryDelaySeconds, reason, nowSec, cwd } = params;
 	const result = db
-		.prepare(`
+		.prepare(
+			`
 UPDATE jobs
 SET status = 'error', finished_at = ?, lease_until = NULL, retry_at = ?,
 	retry_remaining = CASE WHEN retry_remaining > 0 THEN retry_remaining - 1 ELSE 0 END,
 	last_error = ?
 WHERE kind = ? AND job_key = ? AND status = 'running'
 	AND (ownership_token IS NULL OR lease_until IS NULL OR lease_until <= ?)
-`)
+`,
+		)
 		.run(nowSec, nowSec + retryDelaySeconds, reason, GLOBAL_KIND, globalJobKey(cwd), nowSec);
 	return Number(result.changes ?? 0) > 0;
 }

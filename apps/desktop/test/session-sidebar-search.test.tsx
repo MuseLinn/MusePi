@@ -2,10 +2,10 @@ import "./dom-shim"; // MUST be first: GUI components touch peer-client element 
 import { describe, expect, test } from "bun:test";
 import { t } from "@musepi/client-core";
 import { GroupedSessionList } from "@musepi/client-ui-sidebar/src/client/GroupedSessionList";
+import { filterSessionTree } from "@musepi/client-ui-sidebar/src/client/session-list-shared";
 import { SessionList, type SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
 import { SessionSearchBar } from "@musepi/client-ui-sidebar/src/client/SessionSearchBar";
 import { SessionSidebar } from "@musepi/client-ui-sidebar/src/client/SessionSidebar";
-import { filterSessionTree } from "@musepi/client-ui-sidebar/src/client/session-list-shared";
 import { createRef } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 

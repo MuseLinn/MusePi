@@ -25,8 +25,8 @@ import {
 	validateBotAvatar,
 } from "../bots/look";
 import {
-	type BotIdentity,
 	botHasAvatarPhoto,
+	type BotIdentity,
 	isAvatarInlinePhotoInput,
 	isAvatarPhotoFilePath,
 	normalizeAndWriteBotAvatarPhotoFromFile,

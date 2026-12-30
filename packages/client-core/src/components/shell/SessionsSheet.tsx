@@ -30,7 +30,7 @@ import { createPortal } from "react-dom";
 import { getLocaleSnapshot, t } from "../../i18n/index.js";
 import { pushActionToast } from "../../lib/action-toast";
 import { useBackLayer } from "../../lib/back-stack";
-import { type BotFaceColor, type BotMaterial, botFace } from "../../lib/bot-face";
+import { botFace, type BotFaceColor, type BotMaterial } from "../../lib/bot-face";
 import { isPhotoAvatar, useBotPhotos } from "../../lib/bot-photo";
 import { tintFromText } from "../../lib/bot-tints";
 import type { SessionClient } from "../../lib/client";

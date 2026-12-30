@@ -245,12 +245,10 @@ export async function listOmpExtensionRoots(ctx: LoadContext): Promise<OmpExtens
 		if (scopedConfigured !== undefined) {
 			candidates = [
 				...candidates,
-				...scopedConfigured.map(
-					(raw): InjectedRoot => ({
-						path: resolveAgainst(raw, ctx),
-						level: scopedRoots?.configuredLevel ?? "user",
-					}),
-				),
+				...scopedConfigured.map((raw): InjectedRoot => ({
+					path: resolveAgainst(raw, ctx),
+					level: scopedRoots?.configuredLevel ?? "user",
+				})),
 				...installedPlugins,
 			];
 		} else {

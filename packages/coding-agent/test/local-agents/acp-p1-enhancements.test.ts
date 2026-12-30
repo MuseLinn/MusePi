@@ -6,8 +6,8 @@ import {
 	disposeLocalDriversForSession,
 	getLocalSessionState,
 	localAgentModel,
-	type RemoteLocalAgentEvent,
 	registerLocalAcpDriver,
+	type RemoteLocalAgentEvent,
 	steerLocalSession,
 } from "../../src/local-agents/provider";
 import type { ToolSession } from "../../src/tools";

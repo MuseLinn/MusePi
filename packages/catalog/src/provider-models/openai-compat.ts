@@ -1975,8 +1975,7 @@ function createSiliconFlowModelManagerOptions(
 						// capabilities and canonical limits from any bundled upstream/reseller
 						// entry — but never its pricing, which is provider-specific.
 						const canonical = resolveModelReference(defaults.id, canonicalReferences) as
-							| ModelSpec<"openai-completions">
-							| undefined;
+							ModelSpec<"openai-completions"> | undefined;
 						if (!canonical) {
 							return defaults;
 						}

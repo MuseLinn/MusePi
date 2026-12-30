@@ -1,9 +1,9 @@
 import {
 	publishTableRegionEvent,
+	t,
 	TABLE_REGION_EVENT,
 	type TableRegionEvent,
 	type TableRegionQuote,
-	t,
 } from "@musepi/client-core";
 import { captureQuoteAnchor, findQuoteRoot } from "@musepi/client-core/src/components/transcript/quote-anchor";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";

@@ -11,8 +11,8 @@ import {
 	getSessionsDir,
 	removeSyncWithRetries,
 	resolveEquivalentPath,
-	Snowflake,
 	setAgentDir,
+	Snowflake,
 } from "@musepi/pi-utils";
 
 describe("loadEntriesFromFile", () => {

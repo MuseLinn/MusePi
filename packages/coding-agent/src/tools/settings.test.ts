@@ -12,8 +12,7 @@ async function run(tool: SettingsTool, params: Record<string, unknown>) {
 	return {
 		text: (result.content as Array<{ text: string }>)[0]?.text ?? "",
 		details: result.details as
-			| { count: number; rows?: Array<{ key: string; value: unknown; configured: boolean }> }
-			| undefined,
+			{ count: number; rows?: Array<{ key: string; value: unknown; configured: boolean }> } | undefined,
 	};
 }
 

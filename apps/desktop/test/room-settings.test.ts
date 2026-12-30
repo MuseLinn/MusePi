@@ -2,9 +2,9 @@ import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
 import {
 	memberRefusal,
-	type RoomSettingsValue,
 	responderFor,
 	roomAdmins,
+	type RoomSettingsValue,
 	todoElementFor,
 	withRoomChange,
 } from "../src/plugins/bot-lane/room-settings";

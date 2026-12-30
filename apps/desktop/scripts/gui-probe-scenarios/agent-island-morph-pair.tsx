@@ -1,3 +1,4 @@
+import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
 /**
  * W444: the island avatar → panel head avatar shared-element morph, run as a
  * REAL view transition (not a static naming fixture).
@@ -13,7 +14,6 @@
  * samples the view-transition animations while the window is live.
  */
 import { useState } from "react";
-import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
 
@@ -45,13 +45,13 @@ function PairHost(): React.ReactNode {
 					<span className="gui-agent-island-name">Kimi</span>
 				</span>
 			</div>
-			<div
-				className={`gui-pane-right--inner${open ? "" : " gui-pane-right--inner--closed"}`}
-				style={{ width: 320 }}
-			>
+			<div className={`gui-pane-right--inner${open ? "" : " gui-pane-right--inner--closed"}`} style={{ width: 320 }}>
 				<div className="gui-bot-manage">
 					<header className="gui-agent-info-head gui-bot-manage-head" data-bot-face="punk">
-						<span className="gui-agent-avatar gui-bot-settings-face--pop" style={{ width: 72, height: 72, display: "block" }} />
+						<span
+							className="gui-agent-avatar gui-bot-settings-face--pop"
+							style={{ width: 72, height: 72, display: "block" }}
+						/>
 						<span className="gui-agent-info-identity">
 							<span className="gui-agent-info-name">Kimi</span>
 						</span>
@@ -122,7 +122,9 @@ const scenarios = {
 			const openNames = claimants();
 			const openHtmlClass = document.documentElement.classList.contains(CLASS);
 			await sleep(420);
-			const openSettled = !root.querySelector(".gui-pane-right--inner")?.classList.contains("gui-pane-right--inner--closed");
+			const openSettled = !root
+				.querySelector(".gui-pane-right--inner")
+				?.classList.contains("gui-pane-right--inner--closed");
 
 			// CLOSE: head folds back into the island. morphSurfaceBack names
 			// the island inline for the new snapshot and clears the head.

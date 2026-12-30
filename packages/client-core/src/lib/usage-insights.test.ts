@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import {
 	billableTokensOf,
-	CLASSIC_BOOKS,
 	cacheHitRateFromBuckets,
+	CLASSIC_BOOKS,
 	forecastQuotaLimit,
 	formatTokenBookEquivalent,
 	inferQuotaWindowMs,

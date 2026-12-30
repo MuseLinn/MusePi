@@ -17,7 +17,7 @@ import { t } from "@musepi/client-core";
 import { applyDictationPostprocess, parseWordReplacements } from "@musepi/client-core/src/lib/dictation-postprocess";
 import { Button } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
-import { X as CloseIconData, Plus as PlusIconData } from "lucide";
+import { Plus as PlusIconData, X as CloseIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 

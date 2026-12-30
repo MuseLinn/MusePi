@@ -8,7 +8,6 @@
 //     matching the old security contract.
 import { describe, expect, it } from "bun:test";
 import type { AgentMessage } from "@musepi/pi-agent-core";
-
 import { renderAdvisorDeltaChunks } from "../../src/advisor/delta-split";
 import { formatSessionHistoryMarkdown } from "../../src/session/session-history-format";
 

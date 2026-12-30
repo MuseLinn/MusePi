@@ -1,6 +1,5 @@
 import { describe, expect, it } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ProgressMeter, ProgressSegments } from "../src/components/progress/ProgressMeter";
 import {
 	capRunningFraction,
 	clampFraction,
@@ -8,6 +7,7 @@ import {
 	fractionPercent,
 	UNFINISHED_PROGRESS_CAP,
 } from "../src/components/progress/progress";
+import { ProgressMeter, ProgressSegments } from "../src/components/progress/ProgressMeter";
 
 describe("progress math", () => {
 	it("floors an unfinished percentage so it never reads full", () => {

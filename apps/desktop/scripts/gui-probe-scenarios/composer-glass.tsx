@@ -1,3 +1,4 @@
+import { ensureLiquidGlass } from "@musepi/client-core";
 /**
  * The composer's liquid-glass material: does the pane's own displacement filter
  * actually bend its backdrop, and does it land on the pane's boundary?
@@ -9,7 +10,6 @@
  * (Chromium drops a non-square feImage here), and the region equal to the pane.
  */
 import type { CSSProperties, ReactNode } from "react";
-import { ensureLiquidGlass } from "@musepi/client-core";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
 
@@ -37,12 +37,7 @@ const shell = (width = 820): ReactNode => (
 			 * inner card repeats the material's 1px edge — exactly the app's
 			 * structure. */}
 			<div className="gui-composer-shell gui-liquid-glass">
-				<div
-					className="gui-composer-frame"
-					data-chat-input="true"
-					data-composer-input=""
-					style={{ height: 140 }}
-				>
+				<div className="gui-composer-frame" data-chat-input="true" data-composer-input="" style={{ height: 140 }}>
 					<textarea readOnly placeholder="描述你想完成的任务..." style={{ resize: "none" }} />
 					<div className="gui-composer-row">
 						<div className="gui-composer-left">

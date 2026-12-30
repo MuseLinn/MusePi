@@ -11,10 +11,10 @@ import {
 	companionArtIdForFormat,
 	DEFAULT_COMPANION_ART_ID,
 	DEFAULT_SPRITE_ART_ID,
-	type SpritePackage,
 	setCompanionArtFormat,
 	setCompanionArtId,
 	spriteMoodOfState,
+	type SpritePackage,
 } from "@musepi/client-core/src/lib/companion";
 
 const PETDEX_KEY = "musepi-gui-petdex";

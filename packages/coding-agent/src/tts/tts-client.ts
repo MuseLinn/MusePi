@@ -7,8 +7,8 @@ import {
 	type RefCountedWorkerHandle,
 	resolveWorkerSpawnCmd,
 	SMOKE_TEST_TIMEOUT_MS,
-	type SpawnedSubprocess,
 	smokeTestWorker,
+	type SpawnedSubprocess,
 	spawnWorkerOrUnavailable,
 } from "../subprocess/worker-client";
 import { tinyWorkerEnv } from "../tiny/title-client";

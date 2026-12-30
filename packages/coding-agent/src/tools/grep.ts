@@ -10,7 +10,7 @@ import type {
 	AgentToolUpdateCallback,
 	ToolTier,
 } from "@musepi/pi-agent-core";
-import { type GrepMatch, GrepOutputMode, type GrepResult, grep } from "@musepi/pi-natives";
+import { grep, type GrepMatch, GrepOutputMode, type GrepResult } from "@musepi/pi-natives";
 import type { Component } from "@musepi/pi-tui";
 import { Text } from "@musepi/pi-tui";
 import { prompt, untilAborted } from "@musepi/pi-utils";
@@ -20,6 +20,7 @@ import {
 	openArchive,
 	parseArchivePathCandidates,
 } from "@musepi/pi-utils/ar";
+import type { ToolSession } from ".";
 import { recordFileSnapshot, recordSeenLinesFromBody } from "../edit/file-snapshot-store";
 import type { RenderResultOptions } from "../extensibility/custom-tools/types";
 import type { LocalProtocolOptions } from "../internal-urls/local-protocol";
@@ -54,7 +55,7 @@ import {
 } from "../render/render-utils";
 import type { Theme } from "../render/theme/theme";
 import { snapcompactRecoveryHint } from "../session/snapcompact-recovery";
-import { DEFAULT_MAX_COLUMN, type TruncationResult, truncateHead, truncateLine } from "../session/streaming-output";
+import { DEFAULT_MAX_COLUMN, truncateHead, truncateLine, type TruncationResult } from "../session/streaming-output";
 import { isScoutSpawnable } from "../task/spawn-policy";
 import {
 	Ellipsis,
@@ -68,7 +69,6 @@ import {
 	uriHyperlink,
 } from "../tui";
 import { resolveFileDisplayMode } from "../utils/file-display-mode";
-import type { ToolSession } from ".";
 import { materializeReadUrlToFile, parseReadUrlTarget } from "./fetch";
 import { createFileRecorder, formatResultPath } from "./file-recorder";
 import { classifyGroupedLines, formatGroupedFiles, groupLineIndicesByBlank } from "./grouped-file-output";
@@ -1573,11 +1573,11 @@ export class GrepTool implements AgentTool<typeof searchSchema, GrepToolDetails>
 				const displayText = displayLines.join("\n");
 				const truncated = Boolean(
 					fileLimitReached ||
-						perFileLimitReached ||
-						totalMatchLimitReached ||
-						result.limitReached ||
-						truncation.truncated ||
-						linesTruncated,
+					perFileLimitReached ||
+					totalMatchLimitReached ||
+					result.limitReached ||
+					truncation.truncated ||
+					linesTruncated,
 				);
 				const details: GrepToolDetails = {
 					scopePath,

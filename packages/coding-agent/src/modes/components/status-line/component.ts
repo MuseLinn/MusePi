@@ -2,9 +2,9 @@ import * as path from "node:path";
 import type { AgentMessage } from "@musepi/pi-agent-core";
 import type { AssistantMessage, UsageLimit, UsageReport } from "@musepi/pi-ai";
 import {
+	claudeComposerStyle,
 	type Component,
 	type ComposerStyle,
-	claudeComposerStyle,
 	padding,
 	truncateToWidth,
 	visibleWidth,

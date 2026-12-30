@@ -1,8 +1,8 @@
 import { afterAll, describe, expect, it } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { renderToStaticMarkup } from "react-dom/server";
-import { TurnTracePanel } from "../src/components/transcript/TurnTracePanel";
 import type { TurnTrace } from "../src/components/transcript/turn-trace";
+import { TurnTracePanel } from "../src/components/transcript/TurnTracePanel";
 
 GlobalRegistrator.register();
 afterAll(() => GlobalRegistrator.unregister());

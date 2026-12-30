@@ -95,8 +95,7 @@ export default {
 				providerId: "opencode-go",
 				url: "https://opencode.ai/console/device?user_code=ABCD-EFGH",
 				userCode: "ABCD-EFGH",
-				instructions:
-					"Open this URL, confirm the code ABCD-EFGH matches, and pick the workspace to sign in to.",
+				instructions: "Open this URL, confirm the code ABCD-EFGH matches, and pick the workspace to sign in to.",
 			});
 			emit("provider-progress", {
 				providerId: "opencode-go",

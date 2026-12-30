@@ -1,14 +1,14 @@
-import type { CSSProperties, ReactNode } from "react";
-import { AppRail } from "@musepi/client-ui-layout/src/client/AppRail";
-import { CapabilitySidePanel } from "../../src/plugins/capability-panel/CapabilitySidePanel";
-import { ScheduledTasksPanel } from "../../src/plugins/scheduled-panel/ScheduledTasksPanel";
-import { SidebarToggleButton } from "@musepi/client-ui-sidebar/src/client/SidebarToggleButton";
-import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
 import { publishCapabilityNav } from "@musepi/client-core/src/lib/capability-nav";
 import { publishTaskNav } from "@musepi/client-core/src/lib/scheduled-task-nav";
+import { morphSurfaceClip, withViewTransition } from "@musepi/client-core/src/lib/view-transition";
+import { AppRail } from "@musepi/client-ui-layout/src/client/AppRail";
+import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
+import { SidebarToggleButton } from "@musepi/client-ui-sidebar/src/client/SidebarToggleButton";
+import type { CSSProperties, ReactNode } from "react";
+import { CapabilitySidePanel } from "../../src/plugins/capability-panel/CapabilitySidePanel";
+import { ScheduledTasksPanel } from "../../src/plugins/scheduled-panel/ScheduledTasksPanel";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
-import { morphSurfaceClip, withViewTransition } from "@musepi/client-core/src/lib/view-transition";
 
 const PANE_W = 256;
 
@@ -310,7 +310,8 @@ const scenarios = {
 			// Freeze at the mid frame so the screenshot shows the geometry the
 			// assertions describe instead of the settled end state.
 			for (const animation of document.getAnimations()) {
-				const pseudo = (animation as unknown as { effect?: { pseudoElement?: string | null } }).effect?.pseudoElement;
+				const pseudo = (animation as unknown as { effect?: { pseudoElement?: string | null } }).effect
+					?.pseudoElement;
 				if (pseudo && pseudo.includes("view-transition")) {
 					animation.pause();
 					animation.currentTime = 140;
@@ -383,7 +384,13 @@ const scenarios = {
 			const anchor = body.querySelector<HTMLButtonElement>(".gui-sidebar-toggle")!;
 			const readGroup = () => {
 				const style = getComputedStyle(document.documentElement, "::view-transition-group(gui-sidebar-surface)");
-				return { top: style.top, left: style.left, width: style.width, height: style.height, transform: style.transform };
+				return {
+					top: style.top,
+					left: style.left,
+					width: style.width,
+					height: style.height,
+					transform: style.transform,
+				};
 			};
 			const readClip = () => {
 				const style = getComputedStyle(document.documentElement, "::view-transition-new(gui-sidebar-surface)");
@@ -405,7 +412,8 @@ const scenarios = {
 			const midGroup = readGroup();
 			const midClip = readClip();
 			for (const animation of document.getAnimations()) {
-				const pseudo = (animation as unknown as { effect?: { pseudoElement?: string | null } }).effect?.pseudoElement;
+				const pseudo = (animation as unknown as { effect?: { pseudoElement?: string | null } }).effect
+					?.pseudoElement;
 				if (pseudo && pseudo.includes("view-transition")) {
 					animation.pause();
 					animation.currentTime = 140;
@@ -434,7 +442,12 @@ const scenarios = {
 			const geometry = () => {
 				const box = (el: Element) => {
 					const r = el.getBoundingClientRect();
-					return { left: Math.round(r.left), top: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
+					return {
+						left: Math.round(r.left),
+						top: Math.round(r.top),
+						w: Math.round(r.width),
+						h: Math.round(r.height),
+					};
 				};
 				const style = getComputedStyle(pane);
 				return {
@@ -486,11 +499,22 @@ const scenarios = {
 			await sleep(260);
 			const readGroup = () => {
 				const style = getComputedStyle(document.documentElement, "::view-transition-group(gui-sidebar-surface)");
-				return { top: style.top, left: style.left, width: style.width, height: style.height, transform: style.transform };
+				return {
+					top: style.top,
+					left: style.left,
+					width: style.width,
+					height: style.height,
+					transform: style.transform,
+				};
 			};
 			const readPane = () => {
 				const box = pane.getBoundingClientRect();
-				return { left: Math.round(box.left), top: Math.round(box.top), w: Math.round(box.width), h: Math.round(box.height) };
+				return {
+					left: Math.round(box.left),
+					top: Math.round(box.top),
+					w: Math.round(box.width),
+					h: Math.round(box.height),
+				};
 			};
 			morphSurfaceClip(
 				pane,
@@ -533,9 +557,7 @@ const scenarios = {
 				if (!frame.active) return false;
 				const group = frame.group as { left: string; top: string };
 				const paneNow = frame.pane as { left: number; top: number };
-				return (
-					Number.parseFloat(group.left) !== paneNow.left || Number.parseFloat(group.top) !== paneNow.top
-				);
+				return Number.parseFloat(group.left) !== paneNow.left || Number.parseFloat(group.top) !== paneNow.top;
 			});
 			return { surface, frames, mismatchedFrames: mismatched.length, firstFrame: frames[0] };
 		},
@@ -621,11 +643,14 @@ const scenarios = {
 				await sleep(at === 0 ? 0 : 30);
 				frames.push({ at, pane: paneRect(), ...samplePseudo() });
 			}
-			return { frames, surfaceBox: {
-				top: document.documentElement.style.getPropertyValue("--gui-vt-surface-top"),
-				left: document.documentElement.style.getPropertyValue("--gui-vt-surface-left"),
-				width: document.documentElement.style.getPropertyValue("--gui-vt-surface-w"),
-			} };
+			return {
+				frames,
+				surfaceBox: {
+					top: document.documentElement.style.getPropertyValue("--gui-vt-surface-top"),
+					left: document.documentElement.style.getPropertyValue("--gui-vt-surface-left"),
+					width: document.documentElement.style.getPropertyValue("--gui-vt-surface-w"),
+				},
+			};
 		},
 	},
 	"peek-frames": {
@@ -691,7 +716,8 @@ const scenarios = {
 			);
 			await sleep(90);
 			for (const animation of document.getAnimations()) {
-				const pseudo = (animation as unknown as { effect?: { pseudoElement?: string | null } }).effect?.pseudoElement;
+				const pseudo = (animation as unknown as { effect?: { pseudoElement?: string | null } }).effect
+					?.pseudoElement;
 				if (pseudo && pseudo.includes("view-transition")) {
 					animation.pause();
 					animation.currentTime = 90;
@@ -729,7 +755,11 @@ const scenarios = {
 			await sleep(300);
 			const read = (el: HTMLElement) => {
 				const box = el.getBoundingClientRect();
-				return { left: Math.round(box.left * 10) / 10, right: Math.round(box.right * 10) / 10, w: Math.round(box.width * 10) / 10 };
+				return {
+					left: Math.round(box.left * 10) / 10,
+					right: Math.round(box.right * 10) / 10,
+					w: Math.round(box.width * 10) / 10,
+				};
 			};
 			const samples: Array<Record<string, unknown>> = [];
 			morphSurfaceClip(

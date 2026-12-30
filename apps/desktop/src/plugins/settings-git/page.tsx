@@ -1078,8 +1078,8 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 							{userAvatarMode === "custom" && customAvatarUrl ? (
 								<img src={customAvatarUrl} alt="" className="gui-avatar-preview-img" />
 							) : (userAvatarMode === "github" || userAvatarMode === "auto") &&
-								(auth?.avatarUrl || githubAvatarUrl) &&
-								!avatarFailed ? (
+							  (auth?.avatarUrl || githubAvatarUrl) &&
+							  !avatarFailed ? (
 								<img
 									src={auth?.avatarUrl ?? githubAvatarUrl ?? ""}
 									alt=""

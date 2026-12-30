@@ -21,9 +21,7 @@ export interface ChannelPairingRequest {
 }
 
 export type ChannelAccessDecision =
-	| { action: "allow" }
-	| { action: "ignore" }
-	| { action: "pair"; code: string; reply: string };
+	{ action: "allow" } | { action: "ignore" } | { action: "pair"; code: string; reply: string };
 
 interface PairingFile {
 	pending: ChannelPairingRequest[];

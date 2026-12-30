@@ -12,7 +12,7 @@
 import { type } from "@musepi/musepi-type";
 import { logger, structuredCloneJSON } from "@musepi/pi-utils";
 import { resolvePromptCacheKey } from "../auth-gateway/http";
-import type { AuthGatewayStreamControl, AuthGatewayParsedRequest as ParsedRequest } from "../auth-gateway/types";
+import type { AuthGatewayParsedRequest as ParsedRequest, AuthGatewayStreamControl } from "../auth-gateway/types";
 import * as AIError from "../error";
 import type {
 	AssistantMessage,
@@ -35,8 +35,8 @@ import {
 	type OpenAIResponsesInputContent,
 	type OpenAIResponsesOutputContent,
 	type OpenAIResponsesReasoningItem,
-	type OpenAIResponsesTool,
 	openaiResponsesRequestSchema,
+	type OpenAIResponsesTool,
 } from "./openai-responses-server-schema";
 import { encodeTextSignatureV1, parseTextSignature } from "./openai-shared";
 
@@ -180,9 +180,7 @@ function inputContentParts(blocks: OpenAIResponsesInputContent[] | string | unde
 }
 
 type OutputBlockUnion =
-	| { type: "output_text"; text: string }
-	| { type: "text"; text: string }
-	| { type: "refusal"; refusal: string };
+	{ type: "output_text"; text: string } | { type: "text"; text: string } | { type: "refusal"; refusal: string };
 
 function outputTextOf(
 	blocks: OpenAIResponsesOutputContent[] | string | undefined,
@@ -651,11 +649,7 @@ type ComputerCallOutputItem = {
 };
 
 type OutputItem =
-	| ReasoningOutputItem
-	| MessageOutputItem
-	| FunctionCallOutputItem
-	| CustomToolCallOutputItem
-	| ComputerCallOutputItem;
+	ReasoningOutputItem | MessageOutputItem | FunctionCallOutputItem | CustomToolCallOutputItem | ComputerCallOutputItem;
 
 type ResponseStatus = "completed" | "in_progress" | "failed" | "incomplete";
 

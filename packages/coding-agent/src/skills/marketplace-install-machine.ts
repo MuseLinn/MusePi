@@ -37,14 +37,7 @@ import { extractZipEntries, fetchBytes } from "./marketplace-install";
 import { hashSkillDirectory, writeSkillSource } from "./skill-source";
 
 export type MarketplaceInstallState =
-	| "inspecting"
-	| "downloading"
-	| "verifying"
-	| "awaiting-approval"
-	| "installing"
-	| "done"
-	| "failed"
-	| "cancelled";
+	"inspecting" | "downloading" | "verifying" | "awaiting-approval" | "installing" | "done" | "failed" | "cancelled";
 
 export type MarketplaceInstallFailureKind = "network" | "script-declined" | "invalid" | "conflict" | "unknown";
 

@@ -165,8 +165,7 @@ async function boot(root: HTMLElement): Promise<{
 	root.style.height = "290px";
 	root.style.position = "relative";
 	const extra = document.createElement("style");
-	extra.textContent =
-		"#root .pet-window { width: 100%; height: 100%; } #root .pet-window__stage { min-width: 0; }";
+	extra.textContent = "#root .pet-window { width: 100%; height: 100%; } #root .pet-window__stage { min-width: 0; }";
 	document.head.appendChild(extra);
 	const desiredTheme = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
 	const store: Store = {
@@ -385,9 +384,7 @@ function summarize(store: Store, root: HTMLElement) {
 	const quickbarStyle = q(".pet-window__quickbar") ? getComputedStyle(q(".pet-window__quickbar")!) : null;
 	const ps = store.samples;
 	const screenTops = ps.map(s => (s.pill ? Math.round((s.win.y + s.pill.y) * 10) / 10 : null));
-	const screenBottoms = ps.map(s =>
-		s.pill ? Math.round((s.win.y + s.pill.y + s.pill.height) * 10) / 10 : null,
-	);
+	const screenBottoms = ps.map(s => (s.pill ? Math.round((s.win.y + s.pill.y + s.pill.height) * 10) / 10 : null));
 	const distinctTops = [...new Set(screenTops)];
 	const distinctBottoms = [...new Set(screenBottoms)];
 	let maxStep = 0;
@@ -399,14 +396,11 @@ function summarize(store: Store, root: HTMLElement) {
 	const reportHeights = [...new Set(store.reports.map(r => r.height))];
 	const reportWidths = [...new Set(store.reports.map(r => r.width))];
 	const winHeights = [...new Set(ps.map(s => s.win.height))];
-	const reportsDuringSampling =
-		ps.length >= 2 ? (ps[ps.length - 1]!.reports - ps[0]!.reports) : 0;
+	const reportsDuringSampling = ps.length >= 2 ? ps[ps.length - 1]!.reports - ps[0]!.reports : 0;
 	const first = ps[0];
 	const last = ps[ps.length - 1];
 	const anchorBottomDelta =
-		first?.pill && last?.pill
-			? Math.round((last.win.y + last.pill.y - (first.win.y + first.pill.y)) * 10) / 10
-			: 0;
+		first?.pill && last?.pill ? Math.round((last.win.y + last.pill.y - (first.win.y + first.pill.y)) * 10) / 10 : 0;
 	const visibleArea = quickbarStyle !== null && parseFloat(quickbarStyle.opacity) > 0.05;
 	// Paint/overflow coverage: every visible box must lie inside the window.
 	const boxes: Array<[string, ProbeRect | null, boolean]> = [
@@ -450,8 +444,7 @@ function summarize(store: Store, root: HTMLElement) {
 	const quickbarEl = q(".pet-window__quickbar");
 	const lead = local(".pet-window__quickbar-btn--lead");
 	const send = local(".pet-window__quickbar-btn--send");
-	const leadBelowText =
-		lead !== null && textarea !== null ? lead.y >= textarea.y + textarea.height - 0.5 : false;
+	const leadBelowText = lead !== null && textarea !== null ? lead.y >= textarea.y + textarea.height - 0.5 : false;
 	return {
 		reports: store.reports.length,
 		reportsDuringSampling,
@@ -467,8 +460,7 @@ function summarize(store: Store, root: HTMLElement) {
 		samples: ps.length,
 		bounds: store.bounds,
 		windowMatchesReport:
-			Math.abs(rootRect.width - store.bounds.width) <= 1 &&
-			Math.abs(rootRect.height - store.bounds.height) <= 1,
+			Math.abs(rootRect.width - store.bounds.width) <= 1 && Math.abs(rootRect.height - store.bounds.height) <= 1,
 		windowWidth: Math.round(rootRect.width),
 		windowHeight: Math.round(rootRect.height),
 		hoverSends: store.hoverSends,
@@ -557,7 +549,9 @@ async function scenarioRun(root: HTMLElement, opts: RunOpts): Promise<void> {
 		if (opts.kind === "extreme") {
 			const bar = root.querySelector<HTMLElement>(".pet-window__quickbar");
 			if (bar) dropFiles(bar, opts.attachments);
-			await waitFor(() => (root.querySelectorAll(".pet-window__quickbar-attachment").length ?? 0) >= opts.attachments);
+			await waitFor(
+				() => (root.querySelectorAll(".pet-window__quickbar-attachment").length ?? 0) >= opts.attachments,
+			);
 			await sleep(500);
 			if (opts.menu) {
 				root.querySelector<HTMLButtonElement>(".pet-window__quickbar-btn--lead")?.click();

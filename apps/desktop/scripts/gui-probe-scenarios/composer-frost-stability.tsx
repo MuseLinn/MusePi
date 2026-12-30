@@ -14,8 +14,8 @@
  *     per frame changes the branches under the curve.
  */
 import { ensureLiquidGlass } from "@musepi/client-core";
-import type { CSSProperties } from "react";
 import { ComposerFrame } from "@musepi/client-core/src/lib/composer-frame";
+import type { CSSProperties } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
 

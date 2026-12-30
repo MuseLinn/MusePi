@@ -1,5 +1,5 @@
 import { untilAborted } from "@musepi/pi-utils";
-import { ToolError, throwIfAborted } from "../tool-errors";
+import { throwIfAborted, ToolError } from "../tool-errors";
 
 /**
  * Marks a run-scoped promise as observed without changing its behavior for awaited callers.

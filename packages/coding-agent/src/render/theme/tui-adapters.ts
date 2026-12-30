@@ -1,6 +1,6 @@
 import {
-	type HighlightColors as NativeHighlightColors,
 	highlightCode as nativeHighlightCode,
+	type HighlightColors as NativeHighlightColors,
 	supportsLanguage as nativeSupportsLanguage,
 } from "@musepi/pi-natives";
 import type { EditorTheme, MarkdownTheme, SelectListTheme, SettingsListTheme, SymbolTheme } from "@musepi/pi-tui";

@@ -46,9 +46,7 @@ async function renderSheet(root: HTMLElement, hits: unknown[], query: string): P
 	document.body.appendChild(host);
 	const { createRoot } = await import("react-dom/client");
 	const reactRoot = createRoot(host);
-	reactRoot.render(
-		<FindSheet client={fakeClient(hits)} sessionId="s1" open onClose={() => {}} onJump={() => {}} />,
-	);
+	reactRoot.render(<FindSheet client={fakeClient(hits)} sessionId="s1" open onClose={() => {}} onJump={() => {}} />);
 	await sleep(120);
 	if (query) {
 		const input = document.querySelector<HTMLInputElement>(".sh-find-field input");
@@ -88,8 +86,7 @@ export default {
 				longSnippetClamped:
 					snippetStyle === null
 						? null
-						: snippetStyle.webkitLineClamp === "2" ||
-							snippetStyle.getPropertyValue("line-clamp") === "2",
+						: snippetStyle.webkitLineClamp === "2" || snippetStyle.getPropertyValue("line-clamp") === "2",
 				// It also must not overflow its row horizontally.
 				noHorizontalOverflow:
 					card === null

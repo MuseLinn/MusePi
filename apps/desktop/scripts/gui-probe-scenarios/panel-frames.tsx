@@ -1,3 +1,7 @@
+import type { RpcClient } from "@musepi/client-core";
+import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
+import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
+import type { SessionEntry } from "@musepi/pi-wire";
 /**
  * Panel outer-frame audit (#W344): computed frame styles of the three
  * workspace surfaces that share the L1 card recipe —
@@ -6,10 +10,6 @@
  * is read from computed styles, not eyeballed from screenshots.
  */
 import type { CSSProperties } from "react";
-import type { SessionEntry } from "@musepi/pi-wire";
-import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
-import type { RpcClient } from "@musepi/client-core";
-import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import BotPanel from "../../src/plugins/bot-lane/panel";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
@@ -98,8 +98,7 @@ const chatEntries = [
 const chatRpc = {
 	request: async (method: string) => {
 		if (method.startsWith("models.list")) return [];
-		if (method === "session.list")
-			return [{ id: "session-1", agentRole: { id: "coder" }, owner: undefined }];
+		if (method === "session.list") return [{ id: "session-1", agentRole: { id: "coder" }, owner: undefined }];
 		return {};
 	},
 	addEventListener: () => () => {},

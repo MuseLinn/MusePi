@@ -7,13 +7,13 @@
  * Run: bun packages/coding-agent/bench/session-tree-nav.bench.ts
  */
 
+import { buildSessionContext } from "../src/session/session-context";
 // Both imports moved when the session modules were split: the entry type into
 // `session-entries`, the context builder into `session-context`. The bench kept
 // pointing at the old home and had been failing to resolve ever since — nothing
 // imports a bench, and `bench/` sat outside the tsconfig program, so the rot was
 // silent. It is covered now that the directory is type-checked.
 import type { SessionEntry } from "../src/session/session-entries";
-import { buildSessionContext } from "../src/session/session-context";
 
 // ─── Synthetic session ───────────────────────────────────────────────────────
 

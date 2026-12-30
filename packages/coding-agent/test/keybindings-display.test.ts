@@ -5,7 +5,7 @@ import {
 	setKeyHintPlatform,
 } from "@musepi/pi-coding-agent/config/keybindings";
 import { keyText } from "@musepi/pi-coding-agent/extensibility/legacy-pi-coding-agent-shim";
-import { getKeybindings, setKeybindings, type KeybindingsManager as TuiKeybindingsManager } from "@musepi/pi-tui";
+import { getKeybindings, type KeybindingsManager as TuiKeybindingsManager, setKeybindings } from "@musepi/pi-tui";
 
 describe("KeybindingsManager.getDisplayString", () => {
 	beforeEach(() => setKeyHintPlatform("linux"));

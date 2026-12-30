@@ -49,8 +49,8 @@ import {
 	replaceMemoryBackendProvider,
 } from "../../../memory-backend/providers";
 import { EventBus } from "../../../utils/event-bus";
-import type { ExtensionAPI } from "../../extensions/types";
 import { getPluginConfigPath } from "../../extensions-center/plugin-config-store";
+import type { ExtensionAPI } from "../../extensions/types";
 import { PluginRuntime } from "../../plugin-runtime/plugin-api";
 import type { HmrRestartRequirement, HmrService } from "../hmr/service";
 import { HOST_SCOPE_SERVICES, providedServices, type ServiceRegistry } from "./cordis-entry";

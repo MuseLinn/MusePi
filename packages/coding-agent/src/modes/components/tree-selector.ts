@@ -23,7 +23,7 @@ import {
 } from "../../modes/utils/keybinding-matchers";
 import { toPathList } from "../../render/path-utils";
 import { shortenPath } from "../../render/render-utils";
-import { type ThemeColor, theme } from "../../render/theme/theme";
+import { theme, type ThemeColor } from "../../render/theme/theme";
 import type { SessionEntry, SessionTreeNode } from "../../session/session-entries";
 import { isHiddenByDefaultEntry } from "../../session/transcript-records";
 import { canonicalizeMessage } from "../../utils/thinking-display";

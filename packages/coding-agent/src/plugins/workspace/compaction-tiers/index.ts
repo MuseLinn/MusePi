@@ -1,7 +1,6 @@
 import type { Model } from "@musepi/pi-ai";
 import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import { isVolatileRef } from "@musepi/pi-coding-agent/plugin-config";
-
 import type { Config } from "./config";
 
 export { Config } from "./config";

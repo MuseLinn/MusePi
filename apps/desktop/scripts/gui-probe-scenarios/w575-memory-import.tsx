@@ -1,3 +1,5 @@
+import { setLocale, t } from "@musepi/client-core";
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 /**
  * W575: Settings → 会话与记忆 → 记忆 import-from-another-assistant entry and
  * dialog states, rendered with the real page/plugin and stylesheets.
@@ -8,8 +10,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { setLocale, t } from "@musepi/client-core";
-import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import MemorySettingsPage from "../../src/plugins/memory/page";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { readBox, readElement, sleep } from "../gui-probe-helpers";
@@ -206,7 +206,8 @@ export default {
 		capture: "viewport",
 		async render(root: HTMLElement) {
 			await mountPage(root);
-		},		measure(body: ParentNode) {
+		},
+		measure(body: ParentNode) {
 			const section = body.querySelector<HTMLElement>("[data-memory-import-section]")!;
 			const button = section?.querySelector<HTMLButtonElement>("[data-memory-import-open]");
 			return {

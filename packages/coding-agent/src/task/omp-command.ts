@@ -1,5 +1,4 @@
 import process from "node:process";
-
 import { $env } from "@musepi/pi-utils";
 
 interface OmpCommand {

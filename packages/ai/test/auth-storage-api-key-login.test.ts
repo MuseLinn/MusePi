@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "bun:
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-
 import { AuthStorage, SqliteAuthCredentialStore } from "@musepi/pi-ai/auth-storage";
 import * as deepseekModule from "@musepi/pi-ai/registry/deepseek";
 import * as kagiModule from "@musepi/pi-ai/registry/kagi";
@@ -16,8 +15,7 @@ function countCredentialRows(dbPath: string, provider: string): number {
 	const db = new Database(dbPath, { readonly: true });
 	try {
 		const row = db.prepare("SELECT COUNT(*) AS count FROM auth_credentials WHERE provider = ?").get(provider) as
-			| { count?: number }
-			| undefined;
+			{ count?: number } | undefined;
 		return row?.count ?? 0;
 	} finally {
 		db.close();

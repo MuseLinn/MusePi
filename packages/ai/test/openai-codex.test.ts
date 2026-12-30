@@ -3,9 +3,9 @@ import {
 	createOpenAICodexAuthorizationUrl,
 	formatOpenAICodexTokenEndpointError,
 } from "@musepi/pi-ai/oauth/openai-codex";
+import { convertOpenAICodexResponsesTools } from "@musepi/pi-ai/providers/openai-codex-responses";
 import { type RequestBody, transformRequestBody } from "@musepi/pi-ai/providers/openai-codex/request-transformer";
 import { CodexApiError, parseCodexError } from "@musepi/pi-ai/providers/openai-codex/response-handler";
-import { convertOpenAICodexResponsesTools } from "@musepi/pi-ai/providers/openai-codex-responses";
 import type { Tool } from "@musepi/pi-ai/types";
 import { OPENAI_HEADER_VALUES } from "@musepi/pi-catalog/wire/codex";
 import { createCodexModel } from "./helpers";

@@ -438,7 +438,7 @@ function tryParseJson(text: string): unknown {
 function bracedObjects(text: string): string[] {
 	const found: string[] = [];
 	let unbalanced = 0;
-	for (let at = text.indexOf("{"); at >= 0 && unbalanced < 50; ) {
+	for (let at = text.indexOf("{"); at >= 0 && unbalanced < 50;) {
 		let depth = 0;
 		let quoted = false;
 		let end = -1;

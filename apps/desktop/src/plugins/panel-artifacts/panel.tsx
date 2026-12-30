@@ -1,5 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { Markdown, SearchField, type TranslationKey, t } from "@musepi/client-core";
+import { Markdown, SearchField, t, type TranslationKey } from "@musepi/client-core";
 import { extBadge } from "@musepi/client-core/src/components/transcript/FileCards";
 import {
 	type ArtifactRow,

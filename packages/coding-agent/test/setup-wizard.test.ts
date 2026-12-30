@@ -8,9 +8,9 @@ import {
 	CURRENT_SETUP_VERSION,
 	markSetupWizardComplete,
 	runSetupWizard,
+	selectSetupScenes,
 	type SetupScene,
 	type SetupSceneHost,
-	selectSetupScenes,
 } from "@musepi/pi-coding-agent/modes/setup-wizard";
 import { providersSetupScene } from "@musepi/pi-coding-agent/modes/setup-wizard/scenes/providers";
 import { themeSetupScene } from "@musepi/pi-coding-agent/modes/setup-wizard/scenes/theme";

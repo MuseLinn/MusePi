@@ -13,6 +13,7 @@
 
 import { type as arkType } from "@musepi/musepi-type";
 import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
+import type { ToolSession } from ".";
 import { botNameForListing } from "../bots/store";
 import type { ExtensionUIContext } from "../extensibility/extensions/types";
 import requestLoginDescription from "../prompts/tools/request-login.md" with { type: "text" };
@@ -31,7 +32,6 @@ import {
 } from "../secrets/agent-store";
 import { getSecretDirectory, providerCardHint, type SecretDirectory } from "../secrets/directory";
 import { rankByRelevance } from "../secrets/relevance";
-import type { ToolSession } from ".";
 import { ToolError } from "./tool-errors";
 import { toolResult } from "./tool-result";
 

@@ -10,9 +10,7 @@ import { SessionManager } from "@musepi/pi-coding-agent/session/session-manager"
 import { resetSessionTitleIndexForTests } from "@musepi/pi-coding-agent/session/title-index";
 import { getConfigRootDir, setAgentDir } from "@musepi/pi-utils";
 import { stripOuterDoubleQuotes } from "../../src/render/path-utils";
-
 // -- helpers ----------------------------------------------------------------
-
 import { makeAssistantMessage } from "./helpers";
 
 function getHeader(entries: unknown[]): SessionHeader | undefined {

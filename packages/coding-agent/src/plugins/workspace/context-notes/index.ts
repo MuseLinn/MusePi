@@ -8,8 +8,8 @@ import {
 	renderContextNotes,
 } from "@musepi/pi-coding-agent/session/context-notes";
 import { createCustomMessage } from "@musepi/pi-coding-agent/session/messages";
-import contextNotesDescription from "./context-notes.md" with { type: "text" };
 import contextNotesTextDescription from "./context-notes-text.md" with { type: "text" };
+import contextNotesDescription from "./context-notes.md" with { type: "text" };
 import newContextDescription from "./new-context.md" with { type: "text" };
 
 export const name = "musepi-context-notes";

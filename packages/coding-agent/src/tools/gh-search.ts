@@ -1,6 +1,6 @@
 import type { AgentToolResult } from "@musepi/pi-agent-core";
-import * as git from "../utils/git";
 import type { ToolSession } from ".";
+import * as git from "../utils/git";
 import type { GhToolDetails } from "./gh";
 import {
 	buildTextResult,

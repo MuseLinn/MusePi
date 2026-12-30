@@ -1,7 +1,6 @@
 import { Database } from "bun:sqlite";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-
 import { formatHashlineHeader, stripHashlinePrefixes } from "@musepi/hashline";
 import { type } from "@musepi/musepi-type";
 import type {
@@ -14,8 +13,8 @@ import type {
 import { type Component, Text } from "@musepi/pi-tui";
 import { isEnoent, isRecord, prompt, untilAborted } from "@musepi/pi-utils";
 import {
-	type ArchiveMemberContent,
 	archiveFormatFromPath,
+	type ArchiveMemberContent,
 	isWritableArchiveFormat,
 	parseArchivePathCandidates,
 	readArchiveEntries,
@@ -78,7 +77,7 @@ import { invalidateFsScanAfterWrite } from "./fs-cache-invalidation";
 import { type OutputMeta, outputMeta } from "./output-meta";
 import { enforcePlanModeWrite, resolvePlanPath, unwrapHashlineHeaderPath } from "./plan-mode-guard";
 import type { ToolActivityContext, ToolActivitySummary } from "./renderers";
-import { dispatchReportIssueDevice, REPORT_ISSUE_DEVICE_NAME, renderReportIssueDeviceCall } from "./report-tool-issue";
+import { dispatchReportIssueDevice, renderReportIssueDeviceCall, REPORT_ISSUE_DEVICE_NAME } from "./report-tool-issue";
 import { dispatchResolutionDevice, isResolutionDeviceName, renderResolutionDeviceCall } from "./resolve";
 import {
 	deleteRowByKey,
@@ -97,8 +96,8 @@ import {
 	renderXdevCall,
 	renderXdevResult,
 	resolveXdevTool,
-	type XdevDispatch,
 	xdevActivitySummary,
+	type XdevDispatch,
 	xdevListing,
 } from "./xdev";
 

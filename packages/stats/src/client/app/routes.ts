@@ -13,16 +13,7 @@ import {
 import type React from "react";
 
 export type DashboardSection =
-	| "overview"
-	| "requests"
-	| "errors"
-	| "models"
-	| "providers"
-	| "tools"
-	| "costs"
-	| "behavior"
-	| "projects"
-	| "gain";
+	"overview" | "requests" | "errors" | "models" | "providers" | "tools" | "costs" | "behavior" | "projects" | "gain";
 
 export interface DashboardRoute {
 	id: DashboardSection;

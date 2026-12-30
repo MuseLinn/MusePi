@@ -4,8 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
 	readRetryBanner,
 	readUnansweredCandidate,
-	SessionErrorDock,
 	scheduleUnansweredRechecks,
+	SessionErrorDock,
 	UNANSWERED_AFTER_MS,
 	UNANSWERED_RECHECK_DELAYS_MS,
 } from "../src/components/transcript/session-error-dock";

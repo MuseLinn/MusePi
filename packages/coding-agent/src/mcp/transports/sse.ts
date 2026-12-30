@@ -12,7 +12,7 @@ import type {
 import { toJsonRpcError } from "../../mcp/types";
 import { RequestIdAllocator } from "../request-id";
 import { createMCPTimeout, getNeverAbortSignal, resolveMCPTimeoutMs } from "../timeout";
-import { type MCPFetchInit, mcpFetch } from "./header-policy";
+import { mcpFetch, type MCPFetchInit } from "./header-policy";
 
 interface MCPTimeoutOperation {
 	signal?: AbortSignal;

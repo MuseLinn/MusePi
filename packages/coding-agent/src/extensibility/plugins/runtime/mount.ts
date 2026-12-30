@@ -30,7 +30,6 @@
  */
 
 import { type Context, Service } from "@deepseek-ai/cordis";
-
 import { runWithToolProviderOwner } from "../../../tools/tool-ownership";
 import type { EventBus } from "../../../utils/event-bus";
 import type { DynamicExtensionLoadErrorCode } from "../../extensions/dynamic-extension-error";

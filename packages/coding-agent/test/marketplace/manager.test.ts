@@ -2,7 +2,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, spyOn
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-
 import { listOmpExtensionRoots } from "@musepi/pi-coding-agent/discovery/omp-extension-roots";
 import { PluginManager } from "@musepi/pi-coding-agent/extensibility/plugins/management/manager";
 import {

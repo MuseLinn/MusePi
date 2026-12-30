@@ -19,7 +19,7 @@ import { resolveLocalUrlToFile } from "../internal-urls/local-protocol";
 import { normalizeLocalScheme } from "../render/path-utils";
 import type { Theme } from "../render/theme/theme";
 import type { OutputMeta } from "../tools/output-meta";
-import { ToolAbortError, throwIfAborted } from "../tools/tool-errors";
+import { throwIfAborted, ToolAbortError } from "../tools/tool-errors";
 import { extractMCPAppMeta, isToolVisibleToModel, type MCPAppMeta } from "./apps";
 import { callTool } from "./client";
 import { renderMCPCall, renderMCPResult } from "./render";

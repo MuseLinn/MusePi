@@ -12,8 +12,8 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { getCapability, invalidateCapabilityCache, listCapabilities } from "../src/capability";
-import { discoverExtensionPaths } from "../src/extensibility/extensions/loader";
 import { loadAllExtensions } from "../src/extensibility/extensions-center/state-manager";
+import { discoverExtensionPaths } from "../src/extensibility/extensions/loader";
 import { createHmrService } from "../src/extensibility/plugins/hmr/service";
 import { resetHostRoot } from "../src/extensibility/plugins/runtime/host-root";
 import {

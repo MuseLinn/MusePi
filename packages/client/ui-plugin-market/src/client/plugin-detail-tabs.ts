@@ -20,15 +20,7 @@ import type {
 } from "@musepi/pi-wire";
 
 export type PluginDetailTabId =
-	| "overview"
-	| "skills"
-	| "mcp"
-	| "ui"
-	| "agents"
-	| "hooks"
-	| "rules"
-	| "components"
-	| "config";
+	"overview" | "skills" | "mcp" | "ui" | "agents" | "hooks" | "rules" | "components" | "config";
 
 export interface PluginDetailTab {
 	readonly id: PluginDetailTabId;

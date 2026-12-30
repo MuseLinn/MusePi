@@ -1,3 +1,5 @@
+import { InstanceButton } from "@musepi/client-ui-connection/src/client/InstanceButton";
+import { GuiHeader } from "@musepi/client-ui-layout/src/client/GuiHeader";
 /**
  * The instance pill in the header's leading seat.
  *
@@ -12,8 +14,6 @@
  *  - disconnected paints the offline tint on the whole pill.
  */
 import type { ReactNode } from "react";
-import { GuiHeader } from "@musepi/client-ui-layout/src/client/GuiHeader";
-import { InstanceButton } from "@musepi/client-ui-connection/src/client/InstanceButton";
 import { SettingsView } from "../../src/plugins/settings-shell/SettingsView";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { countAll, measure, mount, readElement, sleep } from "../gui-probe-helpers";
@@ -161,7 +161,7 @@ function pillGeometry(body: ParentNode) {
 		forwardDisabled: forward?.disabled ?? null,
 		arrowsInCluster: Boolean(
 			body.querySelector(".gui-header-menu")?.contains(back) &&
-				body.querySelector(".gui-header-menu")?.contains(forward),
+			body.querySelector(".gui-header-menu")?.contains(forward),
 		),
 		pillInCluster: body.querySelector(".gui-header-menu")?.contains(pill) ?? false,
 		capsule: readElement(capsule),
@@ -285,7 +285,11 @@ const scenarios = {
 						}
 					/>
 					<div id="gui-settings-nav-slot" style={{ width: 256 }} />
-					<SettingsView rpc={settingsRpc} sessionId={null} settingsShell={{ providerEvent: null, onBack: () => {} }} />
+					<SettingsView
+						rpc={settingsRpc}
+						sessionId={null}
+						settingsShell={{ providerEvent: null, onBack: () => {} }}
+					/>
 				</div>,
 				root,
 			);
@@ -306,7 +310,11 @@ const scenarios = {
 			const pageTitle = body.querySelector<HTMLElement>(".gui-settings-page-title");
 			const pageTitleStyle = pageTitle ? getComputedStyle(pageTitle) : null;
 			return {
-				elements: measure(body, { pill: '[data-header-trigger="instance"]', header: ".gui-header", pageTitle: ".gui-settings-page-title" }),
+				elements: measure(body, {
+					pill: '[data-header-trigger="instance"]',
+					header: ".gui-header",
+					pageTitle: ".gui-settings-page-title",
+				}),
 				insideHeader: Boolean(h && p && p.left >= h.left - 90 && p.top >= h.top - 4 && p.bottom <= h.bottom + 10),
 				pillInCluster: body.querySelector(".gui-header-menu")?.contains(pill ?? null) ?? false,
 				pillCount: countAll(body, '[data-header-trigger="instance"]'),

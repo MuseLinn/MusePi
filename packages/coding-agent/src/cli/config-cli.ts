@@ -15,8 +15,8 @@ import {
 	isCredential,
 	type SettingPath,
 	Settings,
-	type SettingValue,
 	settings,
+	type SettingValue,
 	validateProviderMaxInFlightRequests,
 } from "../config/settings";
 import { settingsRegistry } from "../config/settings-registry";

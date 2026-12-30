@@ -1,16 +1,16 @@
 import type { RpcClient } from "@musepi/client-core";
-import { type TranslationKey, t } from "@musepi/client-core";
+import { t, type TranslationKey } from "@musepi/client-core";
 import {
 	defaultTemplate,
 	eventEnabled,
 	inAppToastEnabled,
 	loadNotifyTemplates,
 	NOTIFY_EVENTS,
-	type NotifyEvent,
-	type NotifyTemplates,
 	notifyEnabled,
+	type NotifyEvent,
 	notifySfxEvent,
 	notifySoundEnabled,
+	type NotifyTemplates,
 	notifyWhileFocused,
 	saveEventPrefs,
 	saveNotifyTemplates,
@@ -25,12 +25,12 @@ import {
 	type QuietHours,
 	quietHoursPref,
 	SELECTABLE_SOUNDS,
-	SFX_EVENTS,
-	type SfxChoice,
-	type SfxEvent,
 	setQuietHoursPref,
 	setSoundFor,
 	setVolumePref,
+	SFX_EVENTS,
+	type SfxChoice,
+	type SfxEvent,
 	soundFor,
 	volumePref,
 } from "@musepi/client-core/src/lib/sfx";

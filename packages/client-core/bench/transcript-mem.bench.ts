@@ -1,3 +1,5 @@
+import type { SessionEntry } from "@musepi/pi-wire";
+import { buildTurnRenderUnits, hasPendingAsk } from "../src/components/transcript/render-units";
 /**
  * M1.11 transcript 虚拟化 mem-bench 基线实测。
  *
@@ -17,16 +19,8 @@
  *
  * 运行: cd packages/client-core && bun run bench/transcript-mem.bench.ts
  */
-import {
-	buildRoundFolds,
-	isInsideFold,
-} from "../src/components/transcript/round-collapse";
-import {
-	buildTurnRenderUnits,
-	hasPendingAsk,
-} from "../src/components/transcript/render-units";
+import { buildRoundFolds, isInsideFold } from "../src/components/transcript/round-collapse";
 import { lastUserMessageTs } from "../src/components/transcript/transcript-content";
-import type { SessionEntry } from "@musepi/pi-wire";
 
 // ── 合成会话生成 ─────────────────────────────────────────────────────────────
 
@@ -47,7 +41,6 @@ function mulberry32(seed: number) {
 		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 	};
 }
-
 
 function genText(rand: () => number, words: number): string {
 	// 逐字符生成(而非共享 rope 切片),保证内存测量诚实 —— 真实会话的
@@ -211,7 +204,6 @@ function benchSize(rounds: number): Row {
 		windowEntries: windowed.length,
 	};
 }
-
 
 // ── 主流程 ───────────────────────────────────────────────────────────────────
 

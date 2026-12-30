@@ -146,8 +146,12 @@ export default {
 			await sleep(400);
 		},
 		measure(body: ParentNode) {
-			const chips = [...body.querySelectorAll<HTMLElement>("[data-bot-team-chip]")].map(el => el.dataset.botTeamChip);
-			const groups = [...body.querySelectorAll<HTMLElement>("[data-bot-team-group]")].map(el => el.dataset.botTeamGroup);
+			const chips = [...body.querySelectorAll<HTMLElement>("[data-bot-team-chip]")].map(
+				el => el.dataset.botTeamChip,
+			);
+			const groups = [...body.querySelectorAll<HTMLElement>("[data-bot-team-group]")].map(
+				el => el.dataset.botTeamGroup,
+			);
 			const rows = [...body.querySelectorAll<HTMLElement>("[data-bot-team-row]")].map(el => el.dataset.botTeamRow);
 			return {
 				elements: measure(body, SELECTORS),
@@ -161,7 +165,8 @@ export default {
 				groupOrder: groups.join(","),
 				emptyGroupVisible: body.querySelector(SELECTORS.emptyGroup) !== null,
 				countText: body.querySelector(SELECTORS.count)?.textContent?.trim() ?? "",
-				countMatches: body.querySelector(SELECTORS.count)?.textContent === `${t("settings.botTeamAllBots")} · ${bots.length}`,
+				countMatches:
+					body.querySelector(SELECTORS.count)?.textContent === `${t("settings.botTeamAllBots")} · ${bots.length}`,
 				overflowX: viewOverflow(body),
 			};
 		},
@@ -192,8 +197,12 @@ export default {
 			await sleep(300);
 		},
 		measure(body: ParentNode) {
-			const lanes = [...body.querySelectorAll<HTMLElement>("[data-bot-team-lane]")].map(el => el.dataset.botTeamLane);
-			const cards = [...body.querySelectorAll<HTMLElement>("[data-bot-team-card]")].map(el => el.dataset.botTeamCard);
+			const lanes = [...body.querySelectorAll<HTMLElement>("[data-bot-team-lane]")].map(
+				el => el.dataset.botTeamLane,
+			);
+			const cards = [...body.querySelectorAll<HTMLElement>("[data-bot-team-card]")].map(
+				el => el.dataset.botTeamCard,
+			);
 			return {
 				elements: measure(body, SELECTORS),
 				mapPresent: body.querySelector(SELECTORS.map) !== null,
@@ -270,7 +279,12 @@ export default {
 				menuItems: body.querySelectorAll(".gui-bot-team-menu .gui-menu-item").length,
 				menuBox: rect ? { w: Math.round(rect.width), h: Math.round(rect.height) } : null,
 				menuInsideViewport:
-					rect !== null && rect !== undefined && rect.left >= 0 && rect.right <= window.innerWidth && rect.top >= 0 && rect.bottom <= window.innerHeight,
+					rect !== null &&
+					rect !== undefined &&
+					rect.left >= 0 &&
+					rect.right <= window.innerWidth &&
+					rect.top >= 0 &&
+					rect.bottom <= window.innerHeight,
 			};
 		},
 		expect: {

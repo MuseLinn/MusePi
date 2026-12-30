@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { InvalidInstallSpecError, installSpecFor, parseInstallSpec } from "./spec-classifier";
+import { installSpecFor, InvalidInstallSpecError, parseInstallSpec } from "./spec-classifier";
 
 /**
  * The classifier decides which branch of the install runs, and each branch has a

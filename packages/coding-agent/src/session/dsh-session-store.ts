@@ -234,8 +234,7 @@ function surfaceOpOf(record: Record<string, unknown>): SurfaceOp | undefined {
 
 /** One record's surface operation, as this reader needs it. */
 type SurfaceOp =
-	| { readonly op: "append" }
-	| { readonly op: "replace"; readonly startSeq: number; readonly endSeq: number };
+	{ readonly op: "append" } | { readonly op: "replace"; readonly startSeq: number; readonly endSeq: number };
 
 /** One message with the seq of the record that contributed it. */
 export interface SurfaceNode {

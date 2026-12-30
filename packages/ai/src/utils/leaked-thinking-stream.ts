@@ -38,8 +38,8 @@ import {
 	clearStreamingPartialJson,
 	copyCursorExecResolved,
 	getStreamingPartialJson,
-	type StreamingPartialJsonCarrier,
 	setStreamingPartialJson,
+	type StreamingPartialJsonCarrier,
 } from "./block-symbols";
 import { AssistantMessageEventStream } from "./event-stream";
 import { StreamMarkupHealing, type StreamMarkupHealingEvent } from "./stream-markup-healing";

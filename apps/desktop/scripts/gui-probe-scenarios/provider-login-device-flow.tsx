@@ -61,7 +61,13 @@ const rpc = {
 						{ id: "opencode-zen", name: "OpenCode Zen", available: true, loginKind: "oauth", loggedIn: false },
 					],
 					api: [
-						{ id: "opencode-go", name: "OpenCode Go", modelCount: 3, models: ["muse-ember-1.1-free"], configured: false },
+						{
+							id: "opencode-go",
+							name: "OpenCode Go",
+							modelCount: 3,
+							models: ["muse-ember-1.1-free"],
+							configured: false,
+						},
 					],
 				};
 			case "providers.login":
@@ -160,8 +166,7 @@ async function driveToWaiting(root: HTMLElement): Promise<void> {
 		providerId: "opencode-go",
 		url: "https://opencode.ai/console/device?user_code=ABCD-EFGH",
 		userCode: "ABCD-EFGH",
-		instructions:
-			"Open this URL, confirm the code ABCD-EFGH matches, and pick the workspace to sign in to.",
+		instructions: "Open this URL, confirm the code ABCD-EFGH matches, and pick the workspace to sign in to.",
 	});
 	emit("provider-progress", {
 		providerId: "opencode-go",

@@ -931,9 +931,8 @@ describe("added media providers", () => {
 		}) as CustomToolContext;
 
 	it("lists MiniMax and Meta as built-in image providers", async () => {
-		const { AUTO_IMAGE_PROVIDER_ORDER, IMAGE_PROVIDER_CHOICES } = await import(
-			"@musepi/pi-coding-agent/tools/image-providers"
-		);
+		const { AUTO_IMAGE_PROVIDER_ORDER, IMAGE_PROVIDER_CHOICES } =
+			await import("@musepi/pi-coding-agent/tools/image-providers");
 		const values = IMAGE_PROVIDER_CHOICES.map(choice => choice.value);
 		expect(values).toContain("minimax");
 		expect(values).toContain("meta");

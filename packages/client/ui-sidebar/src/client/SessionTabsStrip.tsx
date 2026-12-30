@@ -5,13 +5,13 @@ import {
 	type ChatReadingWidth,
 	computeTabDropInsertIndex,
 	SessionTabsWorkbenchContext,
+	tabDropInsertToOverId,
 	type TabSlotGeometry,
 	type TabSplitDragPayload,
-	tabDropInsertToOverId,
 } from "@musepi/client-core/src/lib/session-tabs";
 import { ContextMenu, type ContextMenuItem } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { Icon } from "@musepi/client-ui-primitives";
-import type { ReactNode, PointerEvent as ReactPointerEvent } from "react";
+import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 /** Firefox reports wheel deltas in lines rather than pixels. */
@@ -785,8 +785,8 @@ export function SessionTabsStrip(props: SessionTabsStripProps): ReactNode {
 	const isSingleBreadcrumb = tabs.length === 1 && activeId === tabs[0]?.id;
 	const showQuickActions = Boolean(
 		resolvedActions.onNewSession ||
-			resolvedActions.onToggleChatWidth ||
-			(activeId && (resolvedActions.onSplitRight || resolvedActions.onSplitDown)),
+		resolvedActions.onToggleChatWidth ||
+		(activeId && (resolvedActions.onSplitRight || resolvedActions.onSplitDown)),
 	);
 
 	return (

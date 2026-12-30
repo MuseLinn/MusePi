@@ -195,8 +195,7 @@ export class AssistantMessageComponent extends Container {
 	// Fast-path state: reuse Markdown children when message shape is stable during streaming.
 	#fastPathKey: string | undefined;
 	#fastPathItems:
-		| Array<{ md: Markdown; contentIndex: number; blockType: "text" | "thinking"; lastText: string }>
-		| undefined;
+		Array<{ md: Markdown; contentIndex: number; blockType: "text" | "thinking"; lastText: string }> | undefined;
 	/** Live "thinking" pulse shown in place of a hidden thinking block while it
 	 *  streams; undefined when not animating. Driven by {@link #thinkingDotsTimer}. */
 	#thinkingDots: Text | undefined;
@@ -742,8 +741,8 @@ export class AssistantMessageComponent extends Container {
 		// Determine if we should capture Markdown instances for next fast path
 		const shouldCapture = this.#canFastPath(message);
 		const captureItems:
-			| Array<{ md: Markdown; contentIndex: number; blockType: "text" | "thinking"; lastText: string }>
-			| undefined = shouldCapture ? [] : undefined;
+			Array<{ md: Markdown; contentIndex: number; blockType: "text" | "thinking"; lastText: string }> | undefined =
+			shouldCapture ? [] : undefined;
 
 		const hasVisibleContent = message.content.some(
 			c =>

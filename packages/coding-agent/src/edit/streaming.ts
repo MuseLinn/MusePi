@@ -20,8 +20,8 @@ import {
 	containsRecognizableHashlineOperations,
 	END_PATCH_MARKER,
 	forkClipboard,
-	type PatchSection as HashlineInputSection,
 	Patch as HashlinePatch,
+	type PatchSection as HashlineInputSection,
 	type SnapshotStore,
 } from "@musepi/hashline";
 import type { Theme } from "../render/theme/theme";

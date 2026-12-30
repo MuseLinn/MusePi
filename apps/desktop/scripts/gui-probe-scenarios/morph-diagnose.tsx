@@ -1,17 +1,16 @@
+import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
 /**
  * Diagnose shared-surface morphs from inside the page: a sampler records
  * the transition window (marker class, animation count, dialog opacity)
  * every 25ms after the click, so the probe's own settle waits cannot hide
  * whether the browser actually ran the one-take.
  */
-import { DialogFrame } from "@musepi/client-ui-primitives";
+import { DialogFrame, SHORTCUTS } from "@musepi/client-ui-primitives";
+import { ShortcutsDialog } from "@musepi/client-ui-settings-shortcuts/ShortcutsDialog";
 import { useEffect, useRef, useState } from "react";
-import { SHORTCUTS } from "@musepi/client-ui-primitives";
 import ShortcutsSettingsPage from "../../../../packages/client/ui-settings-shortcuts/page";
 import { CommandPalette } from "../../src/plugins/settings-shell/CommandPalette";
-import { ShortcutsDialog } from "@musepi/client-ui-settings-shortcuts/ShortcutsDialog";
-import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
-import { type GuiScenario, clickText, countAll, mount } from "../gui-probe-helpers";
+import { clickText, countAll, type GuiScenario, mount } from "../gui-probe-helpers";
 
 const MANY_SESSIONS = Array.from({ length: 30 }, (_, i) => ({ id: `s-${i}`, label: `Session number ${i}` }));
 
@@ -70,9 +69,7 @@ function MorphHost({ framed, reopen = false }: { framed: boolean; reopen?: boole
 			const anims = document.getAnimations();
 			const names = anims
 				.map(a => {
-					const t = (a.effect as KeyframeEffect | null)?.target as
-						| (Node & { pseudoElement?: string })
-						| null;
+					const t = (a.effect as KeyframeEffect | null)?.target as (Node & { pseudoElement?: string }) | null;
 					const name = (a as { animationName?: string }).animationName ?? "";
 					return `${name}|${t?.pseudoElement ?? String(t)}`;
 				})
@@ -92,15 +89,10 @@ function MorphHost({ framed, reopen = false }: { framed: boolean; reopen?: boole
 				style={{ width: "220px", height: "64px" }}
 				onClick={event => {
 					startedAt.current = performance.now();
-					morphSurfaceFrom(
-						event.currentTarget,
-						"connector-surface",
-						() => setOpen(true),
-						{
-							onFinished: () =>
-								setSamples(prev => [...prev, `finished@${Math.round(performance.now() - startedAt.current)}ms`]),
-						},
-					);
+					morphSurfaceFrom(event.currentTarget, "connector-surface", () => setOpen(true), {
+						onFinished: () =>
+							setSamples(prev => [...prev, `finished@${Math.round(performance.now() - startedAt.current)}ms`]),
+					});
 				}}
 			>
 				open probe

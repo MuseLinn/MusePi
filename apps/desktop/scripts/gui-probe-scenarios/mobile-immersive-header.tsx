@@ -28,7 +28,13 @@ function fakeClient(): never {
 	const snapshot = {
 		phase: "live",
 		endedReason: null,
-		header: { type: "session", id: "s-1", timestamp: "2026-12-03T00:00:00Z", cwd: "/Users/muse/projects/musepi", title: "relay reconnect audit" },
+		header: {
+			type: "session",
+			id: "s-1",
+			timestamp: "2026-12-03T00:00:00Z",
+			cwd: "/Users/muse/projects/musepi",
+			title: "relay reconnect audit",
+		},
 		entries: [],
 		state: {
 			isStreaming: false,
@@ -146,14 +152,14 @@ const scenarios = {
 					if (header === null || app === null) return true;
 					// Resolve the scrim's first stop by painting it into a probe box.
 					const probe = document.createElement("div");
-					probe.style.background = (scrim?.backgroundImage ?? "").match(/rgb[a]?\([^)]*\)|oklab\([^)]*\)|oklch\([^)]*\)/g)?.[0] ?? "";
+					probe.style.background =
+						(scrim?.backgroundImage ?? "").match(/rgb[a]?\([^)]*\)|oklab\([^)]*\)|oklch\([^)]*\)/g)?.[0] ?? "";
 					document.body.appendChild(probe);
 					const scrimFirst = getComputedStyle(probe).backgroundColor;
 					probe.remove();
 					const ground = getComputedStyle(app).backgroundColor;
 					// Compare channel-wise; a 1-unit rounding difference is invisible.
-					const nums = (value: string): number[] =>
-						(value.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+					const nums = (value: string): number[] => (value.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
 					const a = nums(scrimFirst);
 					const b = nums(ground);
 					if (a.length < 3 || b.length < 3) return true;
@@ -169,7 +175,8 @@ const scenarios = {
 				iconBackground: iconStyle?.backgroundColor ?? null,
 				iconBorderRadius: iconStyle?.borderTopLeftRadius ?? null,
 				iconsShareCapsuleRadius:
-					capsuleRadius !== null && icons.every(icon => getComputedStyle(icon).borderTopLeftRadius === capsuleRadius),
+					capsuleRadius !== null &&
+					icons.every(icon => getComputedStyle(icon).borderTopLeftRadius === capsuleRadius),
 				capsuleGlassBackground: capsuleStyle?.backgroundColor ?? null,
 				capsuleHasBackdrop: (capsuleStyle?.backdropFilter ?? "none") !== "none",
 				capsuleHeight: capsule === null ? 0 : Math.round(capsule.getBoundingClientRect().height),

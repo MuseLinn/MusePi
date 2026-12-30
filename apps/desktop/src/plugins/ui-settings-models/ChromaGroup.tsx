@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode, PointerEvent as ReactPointerEvent } from "react";
+import type { HTMLAttributes, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useRef } from "react";
 
 /**

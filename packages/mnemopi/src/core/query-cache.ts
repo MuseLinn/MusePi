@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { type Env, enhancedRecallEnabled } from "../config";
+import { enhancedRecallEnabled, type Env } from "../config";
 import { openDatabase } from "../db";
 import { cosineSimilarity } from "./vector-math";
 

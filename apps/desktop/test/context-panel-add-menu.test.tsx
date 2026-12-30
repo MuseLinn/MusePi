@@ -1,6 +1,6 @@
 import "./happy-dom-shim";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { getLocaleSnapshot, setLocale, type TranslationKey, t } from "@musepi/client-core";
+import { getLocaleSnapshot, setLocale, t, type TranslationKey } from "@musepi/client-core";
 import {
 	attachElement,
 	closeTab,
@@ -15,7 +15,7 @@ import {
 import { EMPTY_PANEL_TAB_STATE, serializePanelTabs, upsertPanelTab } from "@musepi/client-core/src/lib/panel-tabs";
 import { type GuiSessionState, GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { agentTabDescriptor, SURFACES } from "@musepi/client-core/src/lib/surfaces/registry";
-import { type UsePanelTabsResult, usePanelTabs } from "@musepi/client-core/src/lib/use-panel-tabs";
+import { usePanelTabs, type UsePanelTabsResult } from "@musepi/client-core/src/lib/use-panel-tabs";
 import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
 import { ContextPanel } from "@musepi/client-ui-panel/src/client/ContextPanel";
 import type { AgentSnapshot } from "@musepi/pi-wire";

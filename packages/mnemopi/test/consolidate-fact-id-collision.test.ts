@@ -100,11 +100,13 @@ describe("consolidate_fact id collision behavior", () => {
 		withDb((_path, cons) => {
 			const legacyId = "cf_Eve_is_a_lawyer";
 			cons.conn
-				.query(`
+				.query(
+					`
 					INSERT INTO consolidated_facts
 					(id, subject, predicate, object, confidence, mention_count, first_seen, last_seen, sources_json, veracity)
 					VALUES (?, 'Eve', 'is', 'a lawyer', 0.5, 1, '2026-01-01T00:00:00', '2026-01-01T00:00:00', '[]', 'stated')
-				`)
+				`,
+				)
 				.run(legacyId);
 
 			const result = cons.consolidateFact("Eve", "is", "a lawyer", "stated", "mem_new");

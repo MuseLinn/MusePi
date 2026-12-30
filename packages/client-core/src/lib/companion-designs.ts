@@ -7,17 +7,17 @@
  * with the shared SVG allowlist before it can become a package. The host stamps
  * provenance (`source: "agent"`) — manifests cannot spoof it.
  */
-import { SVG_MAX_BYTES_STATE, sanitizeSvg, svgDataUrl } from "@musepi/pi-utils/svg-sanitize";
+import { sanitizeSvg, SVG_MAX_BYTES_STATE, svgDataUrl } from "@musepi/pi-utils/svg-sanitize";
 import {
-	type CompanionState,
 	companionArtId,
+	type CompanionState,
 	loadSpritePackages,
+	saveSpritePackages,
+	setCompanionArtId,
 	type SpritePackage,
 	SVG_SET_MAX_STATES,
 	SVG_SET_STATES,
 	type SvgSetState,
-	saveSpritePackages,
-	setCompanionArtId,
 } from "./companion";
 import { dispatchPetChanged } from "./companion-events";
 

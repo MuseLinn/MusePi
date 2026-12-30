@@ -26,8 +26,8 @@ import applyPatchGrammar from "./modes/apply-patch.lark" with { type: "text" };
 // inline correctly — keep these files in sync with packages/hashline/src/.
 import hashlineGrammar from "./modes/hashline-grammar.lark" with { type: "text" };
 import hashlineDescription from "./modes/hashline-prompt.md" with { type: "text" };
-import { executePatchSingle, type PatchEditEntry, type PatchParams, patchEditSchema } from "./modes/patch";
-import { executeReplace, type ReplaceBatchParams, type ReplaceParams, replaceEditSchema } from "./modes/replace";
+import { executePatchSingle, type PatchEditEntry, patchEditSchema, type PatchParams } from "./modes/patch";
+import { executeReplace, type ReplaceBatchParams, replaceEditSchema, type ReplaceParams } from "./modes/replace";
 import { type EditToolDetails, type EditToolPerFileResult, getLspBatchRequest, type LspBatchRequest } from "./renderer";
 import { pruneOversizedEditSnapshots } from "./snapshot-details";
 import { EDIT_MODE_STRATEGIES } from "./streaming";
@@ -47,10 +47,7 @@ export * from "./snapshot-details";
 export * from "./streaming";
 
 type TInput =
-	| typeof replaceEditSchema
-	| typeof patchEditSchema
-	| typeof hashlineEditParamsSchema
-	| typeof applyPatchSchema;
+	typeof replaceEditSchema | typeof patchEditSchema | typeof hashlineEditParamsSchema | typeof applyPatchSchema;
 
 type HashlineParams = typeof hashlineEditParamsSchema.infer;
 

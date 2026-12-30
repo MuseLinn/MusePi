@@ -11,7 +11,7 @@ import { CustomToolAdapter } from "../extensibility/custom-tools/wrapper";
 import { EXTENSION_META_TOOL_NAMES } from "../extensibility/extension-meta-tools";
 import type { ExtensionRunner, SourceInfo, ToolInfo } from "../extensibility/extensions";
 import { ExtensionToolWrapper } from "../extensibility/extensions/wrapper";
-import { loadSkillsWithRoots, type Skill, type SkillWarning, setActiveSkills } from "../extensibility/skills";
+import { loadSkillsWithRoots, setActiveSkills, type Skill, type SkillWarning } from "../extensibility/skills";
 import { type LocalProtocolOptions, XD_URL_PREFIX } from "../internal-urls";
 import { deduplicateMCPToolsByName } from "../mcp/tool-bridge";
 import { resolveMemoryBackend } from "../memory-backend/resolve";
@@ -26,7 +26,7 @@ import { directToolNamesForMode } from "../tools/run-code-callable";
 import { supportsExternalThinking } from "../tools/think";
 import { getToolsAllowlist, isToolAllowedByAllowlist } from "../tools/tool-allowlist";
 import { ToolAbortError, ToolError } from "../tools/tool-errors";
-import { isMountableUnderXdev, listXdevTools, type XdevState, xdevDocsFor, xdevEntries } from "../tools/xdev";
+import { isMountableUnderXdev, listXdevTools, xdevDocsFor, xdevEntries, type XdevState } from "../tools/xdev";
 import { type EditMode, resolveEditMode } from "../utils/edit-mode";
 import { type InspectImageMode, isInspectImageToolActive } from "../utils/inspect-image-mode";
 import { formatLocalCalendarDate } from "../utils/local-date";
@@ -852,8 +852,7 @@ export class SessionTools {
 						throw new ToolAbortError("Permission request cancelled");
 					}
 					type PermissionRaceResult =
-						| { kind: "permission"; outcome: ClientBridgePermissionOutcome }
-						| { kind: "aborted" };
+						{ kind: "permission"; outcome: ClientBridgePermissionOutcome } | { kind: "aborted" };
 					const { promise: abortPromise, resolve: resolveAbort } = Promise.withResolvers<PermissionRaceResult>();
 					const onAbort = () => resolveAbort({ kind: "aborted" });
 					signal?.addEventListener("abort", onAbort, { once: true });
@@ -1558,8 +1557,7 @@ export class SessionTools {
 			// lags a flip in either direction. Per-read lazy sync is the backstop.
 			const syncReadDescription = (available: boolean): void => {
 				const readTool = this.#toolRegistry.get("read") as
-					| { syncInspectImageState?: (available?: boolean) => boolean }
-					| undefined;
+					{ syncInspectImageState?: (available?: boolean) => boolean } | undefined;
 				readTool?.syncInspectImageState?.(available);
 			};
 			const active = this.getEnabledToolNames();

@@ -4,8 +4,8 @@ import {
 	isRecoverableReleaseTag,
 	isTuiBinaryAsset,
 	recoverTuiRelease,
-	type TuiReleaseAssetEvidence,
 	tuiAssetReleaseTag,
+	type TuiReleaseAssetEvidence,
 } from "./ci-tui-release-recover";
 
 function job(name: string, status: string, conclusion: string | null, id = 1) {

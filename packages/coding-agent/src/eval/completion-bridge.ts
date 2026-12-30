@@ -17,7 +17,6 @@ import { instrumentedCompleteSimple, resolveTelemetry } from "@musepi/pi-agent-c
 import { type Api, Effort, type Model, type Tool } from "@musepi/pi-ai";
 import { getSupportedEfforts } from "@musepi/pi-catalog/model-thinking";
 import { extractTextContent, extractToolCall, parseJsonPayload } from "../commit/utils";
-
 import {
 	expandRoleAlias,
 	formatModelString,

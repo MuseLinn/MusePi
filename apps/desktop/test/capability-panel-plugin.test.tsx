@@ -7,9 +7,9 @@ import { EXTENSION_SLOT_DECLARATION } from "@musepi/collab-proto/extension-slots
 import type { ExtensionAPI, ExtensionComponent } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import {
 	CAPABILITY_PANEL_SLOT,
+	selectSidebarPanelComponent,
 	SIDEBAR_PANEL_SLOT_PREFIX,
 	type SlotComponent,
-	selectSidebarPanelComponent,
 } from "../src/lib/slot-host";
 import { apply } from "../src/plugins/capability-panel/index";
 import CapabilityPanel from "../src/plugins/capability-panel/page";

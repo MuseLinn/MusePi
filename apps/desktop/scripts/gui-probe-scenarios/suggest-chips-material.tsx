@@ -21,8 +21,8 @@
  */
 import { ensureLiquidGlass } from "@musepi/client-core";
 import type { RpcClient } from "@musepi/client-core";
-import type { CSSProperties } from "react";
 import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
+import type { CSSProperties } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
 
@@ -74,9 +74,7 @@ export default {
 			await frame();
 			await sleep(70);
 			// Mid-reveal: the pane must already be fully opaque and unfiltered.
-			const midPaneOpacity = Math.min(
-				...chips(body).map(chip => Number.parseFloat(getComputedStyle(chip).opacity)),
-			);
+			const midPaneOpacity = Math.min(...chips(body).map(chip => Number.parseFloat(getComputedStyle(chip).opacity)));
 			const midPaneFilters = chips(body)
 				.map(chip => getComputedStyle(chip).filter)
 				.filter(filter => filter !== "none");

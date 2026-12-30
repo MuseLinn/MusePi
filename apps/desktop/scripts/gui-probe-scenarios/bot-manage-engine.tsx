@@ -1,3 +1,5 @@
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
+import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
 /**
  * Bot manage pane engine picker + model settings local-agents area:
  * the agent-rail picker opened on the bound local category with Codex's
@@ -5,11 +7,9 @@
  * an unset model, and the global Local Agents management rows.
  */
 import type { CSSProperties, ReactNode } from "react";
+import { LocalAgentsPane } from "../../src/plugins/ui-settings-models/local-agents";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
-import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
-import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
-import { LocalAgentsPane } from "../../src/plugins/ui-settings-models/local-agents";
 
 const baseBot = {
 	id: "hagen",
@@ -23,7 +23,15 @@ const baseBot = {
 };
 
 const localRows = [
-	{ id: "opencode", name: "OpenCode", kind: "acp", command: "/usr/bin/opencode", detected: true, loginState: true, drivable: true },
+	{
+		id: "opencode",
+		name: "OpenCode",
+		kind: "acp",
+		command: "/usr/bin/opencode",
+		detected: true,
+		loginState: true,
+		drivable: true,
+	},
 	{
 		id: "codex",
 		name: "Codex",
@@ -81,7 +89,8 @@ function frame(child: ReactNode): ReactNode {
 async function openEngineLocal(bot: typeof baseBot & { engine?: string }): Promise<void> {
 	const host = document.body;
 	host.querySelector<HTMLElement>('[data-bot-picker="model"]')?.click();
-	for (let i = 0; i < 30 && host.querySelector('[data-bot-picker-category="local:codex"]') === null; i++) await sleep(50);
+	for (let i = 0; i < 30 && host.querySelector('[data-bot-picker-category="local:codex"]') === null; i++)
+		await sleep(50);
 	host.querySelector<HTMLElement>("[data-bot-picker-category='local:codex']")?.click();
 	await sleep(250);
 }
@@ -163,8 +172,24 @@ export default {
 				request: async (method: string) => {
 					if (method === "localAgents.list" || method === "localAgents.refresh")
 						return [
-							{ id: "claude", name: "Claude Code", kind: "claude", command: "/bin/claude", version: "2.1.340", signedIn: true, drivable: false },
-							{ id: "codex", name: "Codex", kind: "codex", command: "/bin/codex", version: "0.42.0", signedIn: false, drivable: true },
+							{
+								id: "claude",
+								name: "Claude Code",
+								kind: "claude",
+								command: "/bin/claude",
+								version: "2.1.340",
+								signedIn: true,
+								drivable: false,
+							},
+							{
+								id: "codex",
+								name: "Codex",
+								kind: "codex",
+								command: "/bin/codex",
+								version: "0.42.0",
+								signedIn: false,
+								drivable: true,
+							},
 						];
 					if (method === "localAgents.customList") return [];
 					return { ok: true };

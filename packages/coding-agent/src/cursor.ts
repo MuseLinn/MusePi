@@ -9,12 +9,12 @@ import type {
 	AgentToolUpdateCallback,
 } from "@musepi/pi-agent-core";
 import type {
+	CursorExecHandlers as ICursorExecHandlers,
 	CursorMcpCall,
 	CursorMcpResource,
 	CursorMcpResourceContent,
 	CursorShellStreamCallbacks,
 	CursorTodoSnapshot,
-	CursorExecHandlers as ICursorExecHandlers,
 	ToolResultMessage,
 } from "@musepi/pi-ai";
 import {

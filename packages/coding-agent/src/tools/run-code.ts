@@ -49,7 +49,7 @@ import type { ToolSession } from "./contract";
 import { resolveEvalBackends } from "./eval-backends";
 import type { OutputMeta } from "./output-meta";
 import { callableRunCodeToolNames, RUN_CODE_ALLOWLIST_SET } from "./run-code-callable";
-import { type RunCodeToolSignatureSource, renderRunCodeToolsDeclaration } from "./run-code-signatures";
+import { renderRunCodeToolsDeclaration, type RunCodeToolSignatureSource } from "./run-code-signatures";
 import { ToolAbortError, ToolError } from "./tool-errors";
 import { toolResult } from "./tool-result";
 import { clampTimeout, TOOL_TIMEOUTS } from "./tool-timeouts";

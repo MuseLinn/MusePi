@@ -85,7 +85,10 @@ function PointerLightOverlaysHarness() {
 					justifyContent: "space-between",
 				}}
 			>
-				<div className="gui-mode-row gui-mode-row--status" style={{ display: "flex", alignItems: "center", gap: 10 }}>
+				<div
+					className="gui-mode-row gui-mode-row--status"
+					style={{ display: "flex", alignItems: "center", gap: 10 }}
+				>
 					<span className="gui-mode-chip">并行子代理 · 4 运行中</span>
 					<SubagentMiniPets count={4} size={22} forceShow />
 				</div>

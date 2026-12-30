@@ -1,3 +1,4 @@
+import { PrCenter } from "../../src/plugins/pr-board/pr-center";
 /**
  * The issues subtab of the PR/issue board, rendered from the REAL
  * PrCenter against a stub RPC (companion to pr-board.tsx, which covers
@@ -8,7 +9,6 @@
  */
 import type { GuiScenario } from "../gui-probe-helpers";
 import { countAll, measure, mount } from "../gui-probe-helpers";
-import { PrCenter } from "../../src/plugins/pr-board/pr-center";
 
 const issue = (number: number, title: string, over: Record<string, unknown> = {}) => ({
 	number,

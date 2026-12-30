@@ -4,10 +4,4 @@
  * Moved to @musepi/collab-proto (pure wire transport, shared with the peer).
  * Re-exported here so existing import sites (`./crypto`) keep working.
  */
-export {
-	generateRoomKey,
-	generateWriteToken,
-	importRoomKey,
-	open,
-	seal,
-} from "@musepi/collab-proto";
+export { generateRoomKey, generateWriteToken, importRoomKey, open, seal } from "@musepi/collab-proto";

@@ -103,9 +103,7 @@ export function mnemopiDebugEnabled(): boolean {
 
 export function resolveEmbeddingProvider(
 	provider:
-		| MnemopiEmbeddingProvider
-		| ((texts: readonly string[]) => EmbeddingOutput | Promise<EmbeddingOutput>)
-		| undefined,
+		MnemopiEmbeddingProvider | ((texts: readonly string[]) => EmbeddingOutput | Promise<EmbeddingOutput>) | undefined,
 ): MnemopiEmbeddingProvider | undefined {
 	if (provider === undefined) {
 		return undefined;

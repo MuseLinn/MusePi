@@ -1,5 +1,8 @@
 import { Markdown } from "@musepi/client-core/src/components/transcript/Markdown";
-import { VoiceCallEventDivider, VoiceCallSummaryCard } from "@musepi/client-core/src/components/transcript/VoiceCallCard";
+import {
+	VoiceCallEventDivider,
+	VoiceCallSummaryCard,
+} from "@musepi/client-core/src/components/transcript/VoiceCallCard";
 import { SendOrStopButton } from "@musepi/client-ui-composer/src/composer/action-buttons";
 import { VoiceCallPanel } from "@musepi/client-ui-composer/src/composer/VoiceCallPanel";
 import type { VoiceCallStateSnapshot } from "@musepi/pi-wire";
@@ -27,7 +30,13 @@ const LIVE_CALL: VoiceCallStateSnapshot = {
 	inputLevel: 0.42,
 	outputLevel: 0.68,
 	lines: [
-		{ id: "u1", role: "user", text: "帮我把 TS、JS、CSS 和 MD 的实心底框去掉，另外普通行内代码不要渲染成胶囊。", timestamp: 1, final: true },
+		{
+			id: "u1",
+			role: "user",
+			text: "帮我把 TS、JS、CSS 和 MD 的实心底框去掉，另外普通行内代码不要渲染成胶囊。",
+			timestamp: 1,
+			final: true,
+		},
 		{
 			id: "a1",
 			role: "assistant",
@@ -115,7 +124,14 @@ function ProbeScene() {
 					onEnd={() => {}}
 				/>
 				<VoiceCallPanel
-					call={{ ...LIVE_CALL, callId: "call-probe-2", surface: "bot", title: "小紫", phase: "listening", mode: "turn" }}
+					call={{
+						...LIVE_CALL,
+						callId: "call-probe-2",
+						surface: "bot",
+						title: "小紫",
+						phase: "listening",
+						mode: "turn",
+					}}
 					collapsed={true}
 					onToggleCollapse={() => {}}
 					onToggleMute={() => {}}
@@ -125,7 +141,9 @@ function ProbeScene() {
 			</div>
 
 			<div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-				<div style={{ fontSize: 12, opacity: 0.65 }}>4. 输入框主按钮三态复用（空草稿语音 / 有草稿发送 / 工作中停止）</div>
+				<div style={{ fontSize: 12, opacity: 0.65 }}>
+					4. 输入框主按钮三态复用（空草稿语音 / 有草稿发送 / 工作中停止）
+				</div>
 				<div style={{ display: "flex", alignItems: "center", gap: 18 }}>
 					<div style={{ display: "flex", alignItems: "center", gap: 8 }}>
 						<span style={{ fontSize: 12, opacity: 0.7 }}>空草稿</span>

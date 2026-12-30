@@ -239,16 +239,9 @@ export {
 	jobTypeLabel,
 	useAsyncJobs,
 } from "./lib/async-jobs";
-export {
-	getBuiltinThemeProfile,
-	getBuiltinThemeSyntax,
-} from "./lib/builtin-themes";
+export { getBuiltinThemeProfile, getBuiltinThemeSyntax } from "./lib/builtin-themes";
 export { type ComposerPlaceholderInput, composerPlaceholder } from "./lib/composer-placeholder";
-export {
-	type BotMigrateOptions,
-	type BotMigrationResult,
-	migrateBotBetweenNodes,
-} from "./lib/connection/bot-migrate";
+export { type BotMigrateOptions, type BotMigrationResult, migrateBotBetweenNodes } from "./lib/connection/bot-migrate";
 export {
 	NodeConnectionPool,
 	type NodeConnectionPoolOptions,
@@ -335,12 +328,7 @@ export {
 	useArchivedSessions,
 	writeArchivedSessions,
 } from "./lib/session-archive";
-export {
-	SLIDING_TRACK_LENGTH,
-	SlidingNumber,
-	type SlidingNumberProps,
-	spinDelta,
-} from "./lib/sliding-number";
+export { SLIDING_TRACK_LENGTH, SlidingNumber, type SlidingNumberProps, spinDelta } from "./lib/sliding-number";
 export {
 	animateSpring,
 	COMPACT_MORPH_SPRING,
@@ -438,18 +426,10 @@ export {
 	readMCPAppHostContext,
 	sanitizeExternalLinkUrl,
 } from "./mcp-apps/protocol";
-export {
-	type McpAppToolCardMeta,
-	mcpAppMetaFromResult,
-	parseMcpToolIdentity,
-} from "./mcp-apps/tool-card-meta";
+export { type McpAppToolCardMeta, mcpAppMetaFromResult, parseMcpToolIdentity } from "./mcp-apps/tool-card-meta";
 export * from "./tool-render";
 export { DiffBlock, type DiffLayout } from "./tool-render/parts";
-export {
-	UI_BLOCK_ANSWER_EVENT,
-	type UiBlockAnswerDetail,
-	type UiBlockRepairMeta,
-} from "./ui-blocks/answers";
+export { UI_BLOCK_ANSWER_EVENT, type UiBlockAnswerDetail, type UiBlockRepairMeta } from "./ui-blocks/answers";
 export { type ExtensionWidgetArtifact, loadExtensionWidgets } from "./widgets/extension-widgets";
 export type { BoardWidget, WidgetDef, WidgetField, WidgetTone } from "./widgets/registry";
 export {

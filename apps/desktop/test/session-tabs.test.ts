@@ -22,10 +22,10 @@ import {
 	pinPreviewTab,
 	removeTabId,
 	reorderTabIds,
-	SESSION_PREVIEW_TAB_ID_KEY,
-	SESSION_TAB_IDS_KEY,
 	savePreviewTabId,
 	saveTabIds,
+	SESSION_PREVIEW_TAB_ID_KEY,
+	SESSION_TAB_IDS_KEY,
 	tabIdAtIndex,
 } from "@musepi/client-core/src/lib/session-tabs";
 

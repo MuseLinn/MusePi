@@ -9,10 +9,10 @@ import {
 	isPluginLaneEntry,
 	manageablePluginCount,
 	officialPluginsFor,
-	type PluginPackageEntry,
 	packageKeyOf,
 	packageLabelOf,
 	pluginGroupOf,
+	type PluginPackageEntry,
 	pluginSurface,
 } from "@musepi/client-ui-plugin-market/src/client/UnifiedPluginsView";
 import type { ExtensionItem } from "../src/lib/slot-host";

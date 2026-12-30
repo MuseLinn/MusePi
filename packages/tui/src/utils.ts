@@ -1,12 +1,12 @@
 import {
 	Ellipsis,
-	type ExtractSegmentsResult,
 	extractSegments as nativeExtractSegments,
+	type ExtractSegmentsResult,
 	setHangulCompatJamoWidthOverride as nativeSetHangulCompatJamoWidthOverride,
+	type SliceResult,
 	sliceWithWidth as nativeSliceWithWidth,
 	truncateToWidth as nativeTruncateToWidth,
 	wrapTextWithAnsi as nativeWrapTextWithAnsi,
-	type SliceResult,
 } from "@musepi/pi-natives";
 import { DEFAULT_TAB_WIDTH } from "@musepi/pi-utils";
 

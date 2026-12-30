@@ -3,9 +3,9 @@
  * writes), and the collapsed multi state — real stylesheets, both themes.
  */
 import type { CSSProperties } from "react";
+import { TurnFilesCard } from "../../../../packages/client-core/src/components/transcript/turn-files-card";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
-import { TurnFilesCard } from "../../../../packages/client-core/src/components/transcript/turn-files-card";
 
 const MULTI = [
 	{ path: "src/main.ts", added: 120, removed: 40, hasDiff: true },

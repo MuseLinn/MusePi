@@ -18,9 +18,9 @@ import {
 	loadExtensions,
 } from "@musepi/pi-coding-agent/extensibility/extensions/loader";
 import {
+	emitSessionStartEvent,
 	EXTENSION_HANDLER_TIMEOUT_MS,
 	ExtensionRunner,
-	emitSessionStartEvent,
 	SESSION_SHUTDOWN_HANDLER_TIMEOUT_MS,
 	testSetExtensionHandlerTimeoutMs,
 	testSetSessionShutdownHandlerTimeoutMs,

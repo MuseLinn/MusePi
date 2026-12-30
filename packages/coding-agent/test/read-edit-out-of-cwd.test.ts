@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import type { AgentToolResult } from "@musepi/pi-agent-core";
 import { Settings } from "@musepi/pi-coding-agent/config/settings";
-import { EditTool, type ExecuteHashlineSingleOptions, executeHashlineSingle } from "@musepi/pi-coding-agent/edit";
+import { EditTool, executeHashlineSingle, type ExecuteHashlineSingleOptions } from "@musepi/pi-coding-agent/edit";
 import type { ToolSession } from "@musepi/pi-coding-agent/tools";
 import type { ReadToolDetails } from "@musepi/pi-coding-agent/tools/read";
 import { ReadTool } from "@musepi/pi-coding-agent/tools/read";

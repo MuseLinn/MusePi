@@ -11,8 +11,8 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import {
-	type AgentRole,
 	agentDisplayName,
+	type AgentRole,
 	agentRoleLabel,
 	DEFAULT_AGENT_ROLE,
 	useAgentRole,

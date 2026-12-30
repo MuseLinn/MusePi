@@ -10,9 +10,7 @@
 export type ScheduleTargetChoice = "this_chat" | "new_once" | "new" | "bot";
 
 export type ScheduleTarget =
-	| { kind: "session"; sessionId: string }
-	| { kind: "new_once"; createdSessionId?: string }
-	| { kind: "new" };
+	{ kind: "session"; sessionId: string } | { kind: "new_once"; createdSessionId?: string } | { kind: "new" };
 
 /** What a stored target means to a reader picking from a list. A set
  *  `create.botId` reads as the `bot` choice — except beside a pinned

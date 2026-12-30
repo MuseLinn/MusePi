@@ -12,12 +12,6 @@
 
 import type { SessionInfoSlotData } from "@musepi/client-ui-slots";
 import {
-	DEFERRED_DESKTOP_CSS_ID,
-	DEFERRED_DESKTOP_CSS_PATH,
-	ensureLazyStylesheet,
-	slotNeedsDeferredCss,
-} from "./lazy-css";
-import {
 	EXTENSION_SLOT_DECLARATION,
 	EXTENSION_SLOT_NAMES,
 	slotKindOf,
@@ -27,22 +21,22 @@ import type { SessionEntry } from "@musepi/pi-wire";
 import * as React from "react";
 import {
 	Children,
+	cloneElement,
 	Component,
 	type ComponentType,
-	cloneElement,
 	createContext,
 	createElement,
 	createRef,
-	Fragment,
 	forwardRef,
+	Fragment,
 	lazy,
 	memo,
 	Profiler,
 	PureComponent,
 	type ReactNode,
+	startTransition,
 	StrictMode,
 	Suspense,
-	startTransition,
 	use,
 	useActionState,
 	useCallback,
@@ -63,9 +57,9 @@ import {
 	useSyncExternalStore,
 	useTransition,
 } from "react";
-import { jsx, jsxs } from "react/jsx-runtime";
 import * as ReactDOM from "react-dom";
 import * as ReactDOMClient from "react-dom/client";
+import { jsx, jsxs } from "react/jsx-runtime";
 import { ErrorBoundary, formatGuiErrorDetails, InlineError } from "../components/common/error-boundary";
 import {
 	bindTranslationNamespace,
@@ -85,6 +79,12 @@ import { importCompiledModule, resolveArtifactUrl } from "./artifact-module";
 import type { FileWorkspaceHost } from "./file-workspace";
 import { fmtTokens } from "./format";
 import { exposeHostModules, registerHostModule } from "./host-modules";
+import {
+	DEFERRED_DESKTOP_CSS_ID,
+	DEFERRED_DESKTOP_CSS_PATH,
+	ensureLazyStylesheet,
+	slotNeedsDeferredCss,
+} from "./lazy-css";
 import {
 	browserTabsForSession,
 	createTab,

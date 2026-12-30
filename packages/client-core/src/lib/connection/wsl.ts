@@ -28,9 +28,7 @@ export interface WslDistro {
 }
 
 export type WslDetection =
-	| { status: "ok"; distros: WslDistro[] }
-	| { status: "unsupported" }
-	| { status: "unavailable"; error: string };
+	{ status: "ok"; distros: WslDistro[] } | { status: "unsupported" } | { status: "unavailable"; error: string };
 
 /**
  * Runs `wsl.exe -l -q` and resolves its stdout.

@@ -383,29 +383,25 @@ export function useCompletion({
 			// Bots first in the source order, because "who answers this" is the
 			// question a bot/room message is usually asking; ranking also places
 			// the bot group at the top.
-			...(canMentionBots ? (atBots ?? []) : []).map(
-				(b): AtCandidate => ({
-					kind: "bot",
-					id: b.id,
-					name: b.name,
-					...(b.title ? { title: b.title } : {}),
-					...(b.avatar ? { avatar: b.avatar } : {}),
-					...(b.color ? { color: b.color } : {}),
-					...(b.mascotFaceColor !== undefined ? { mascotFaceColor: b.mascotFaceColor } : {}),
-					...(b.material !== undefined ? { material: b.material } : {}),
-				}),
-			),
+			...(canMentionBots ? (atBots ?? []) : []).map((b): AtCandidate => ({
+				kind: "bot",
+				id: b.id,
+				name: b.name,
+				...(b.title ? { title: b.title } : {}),
+				...(b.avatar ? { avatar: b.avatar } : {}),
+				...(b.color ? { color: b.color } : {}),
+				...(b.mascotFaceColor !== undefined ? { mascotFaceColor: b.mascotFaceColor } : {}),
+				...(b.material !== undefined ? { material: b.material } : {}),
+			})),
 			...(atSessions ?? [])
 				.filter(s => s.id !== sessionId && s.subagent !== true && s.advisor !== true)
-				.map(
-					(s): AtCandidate => ({
-						kind: "session",
-						id: s.id,
-						name: sessionRowLabel(s, sessionLabels),
-						cwd: s.cwd,
-						updatedAt: s.updatedAt,
-					}),
-				),
+				.map((s): AtCandidate => ({
+					kind: "session",
+					id: s.id,
+					name: sessionRowLabel(s, sessionLabels),
+					cwd: s.cwd,
+					updatedAt: s.updatedAt,
+				})),
 			...(atEntries ?? []).map((e): AtCandidate => ({ kind: "file", ...e })),
 		],
 		atQuery,

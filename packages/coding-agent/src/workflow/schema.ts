@@ -42,8 +42,7 @@ export class WorkflowSchemaValidationError extends Error {
 }
 
 export type WorkflowSchemaValidationOutcome<T = unknown> =
-	| { ok: true; value: T }
-	| { ok: false; issues: WorkflowSchemaIssue[]; summary: string };
+	{ ok: true; value: T } | { ok: false; issues: WorkflowSchemaIssue[]; summary: string };
 
 export interface CompiledWorkflowSchema {
 	readonly jsonSchema: WorkflowJsonSchema;

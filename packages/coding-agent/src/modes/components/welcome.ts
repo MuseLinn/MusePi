@@ -12,8 +12,8 @@ import { getLocale, t } from "../../i18n/index.js";
 import type { SceneName } from "../../render/theme/seasonal";
 import { SeasonalArtComponent } from "../../render/theme/seasonal-banner";
 import { theme } from "../../render/theme/theme";
-import tipsText from "./tips.txt" with { type: "text" };
 import tipsZhText from "./tips-zh.txt" with { type: "text" };
+import tipsText from "./tips.txt" with { type: "text" };
 
 /** Tips embedded at build time, one per line; blanks dropped. */
 const TIPS: readonly string[] = tipsText

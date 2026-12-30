@@ -20,8 +20,8 @@ import {
 	type LocalAgentUpdatesSnapshot,
 } from "@musepi/client-core/src/lib/local-agent-updates-store";
 import {
-	type LocalAgentRow as DetectedRow,
 	getLocalAgentsController,
+	type LocalAgentRow as DetectedRow,
 	type LocalAgentsSnapshot,
 } from "@musepi/client-core/src/lib/local-agents-store";
 import { getUsageQuotaController, type UsageQuotaSnapshot } from "@musepi/client-core/src/lib/usage-quota-store";

@@ -7,8 +7,8 @@ import {
 	ensureRuntimeInstalled,
 	getTinyModelsCacheDir,
 	isCompiledBinary,
-	type RuntimeInstallPhase,
 	resolveRuntimeModule,
+	type RuntimeInstallPhase,
 } from "@musepi/pi-utils";
 import packageJson from "../../package.json" with { type: "json" };
 import { resolveExternalSherpaRuntimeDir } from "../voice/runtime-probe";
@@ -230,12 +230,10 @@ export function loadSourceSherpaRuntime(sourceUrl: string): SherpaRuntime {
 			try {
 				return createRequire(entry)(entry);
 			} catch (candidateError) {
-				if (
-					!(
-						candidateError instanceof Error &&
-						candidateError.message.startsWith("Could not find sherpa-onnx-node. Tried")
-					)
-				) {
+				if (!(
+					candidateError instanceof Error &&
+					candidateError.message.startsWith("Could not find sherpa-onnx-node. Tried")
+				)) {
 					throw candidateError;
 				}
 			}

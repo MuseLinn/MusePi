@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { secretBotIncludes } from "../agent-store";
 import { ProviderDirectory } from "./directory";
-import { MAX_PROJECTED_NAME_LENGTH, PROVIDER_PREFIX, projectProviderItems, providerNameSlug } from "./projection";
+import { MAX_PROJECTED_NAME_LENGTH, projectProviderItems, PROVIDER_PREFIX, providerNameSlug } from "./projection";
 import { ProviderManager } from "./store";
 import {
 	type CredentialProvider,

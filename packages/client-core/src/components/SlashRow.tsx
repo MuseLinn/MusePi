@@ -1,4 +1,4 @@
-import { type TranslationKey, t } from "@musepi/client-core";
+import { t, type TranslationKey } from "@musepi/client-core";
 import { Command as CommandIconData, Lightbulb as LightbulbIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactElement } from "react";

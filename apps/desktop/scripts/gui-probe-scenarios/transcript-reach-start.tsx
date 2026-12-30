@@ -28,7 +28,11 @@ function conversation(rounds: number): SessionEntry[] {
 			id: `u-${ts}`,
 			parentId: null,
 			timestamp: ni(),
-			message: { role: "user", content: `第 ${r} 轮：请检查这块界面的滚动是否连续，并确认长会话能一路读回开头。`, timestamp: ts },
+			message: {
+				role: "user",
+				content: `第 ${r} 轮：请检查这块界面的滚动是否连续，并确认长会话能一路读回开头。`,
+				timestamp: ts,
+			},
 		});
 		const ats = nt();
 		out.push({
@@ -56,7 +60,10 @@ const scenarios = {
 			const { Transcript } = await import("@musepi/client-core/src/components/transcript/Transcript");
 			await mount(
 				(
-					<div className="gui-transcript" style={{ width: "100%", maxWidth: 900, height: 520, overflow: "auto", padding: "12px 20px" }}>
+					<div
+						className="gui-transcript"
+						style={{ width: "100%", maxWidth: 900, height: 520, overflow: "auto", padding: "12px 20px" }}
+					>
 						<Transcript
 							entries={conversation(210) as never}
 							stream={null}

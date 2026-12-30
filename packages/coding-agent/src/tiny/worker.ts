@@ -1,9 +1,9 @@
 import * as path from "node:path";
 import type {
 	ProgressInfo,
+	StoppingCriteria as TransformersStoppingCriteria,
 	TextGenerationPipeline,
 	TextGenerationStringOutput,
-	StoppingCriteria as TransformersStoppingCriteria,
 } from "@huggingface/transformers";
 import { getTinyModelsCacheDir, prompt } from "@musepi/pi-utils";
 import titleSystemPrompt from "../prompts/system/title-system.md" with { type: "text" };

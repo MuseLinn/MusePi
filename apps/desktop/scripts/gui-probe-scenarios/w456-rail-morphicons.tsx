@@ -1,3 +1,5 @@
+import { AppRail } from "@musepi/client-ui-layout/src/client/AppRail";
+import { Bell, BellRing, House as HouseNode, HousePlus, Layers, Layers2 } from "lucide";
 /**
  * W456 primary rail morphicons: 问题与拉取请求 (prboard), 产物 (artifacts) and
  * 收件箱 (notifications) now carry the same idle→current glyph morph as the
@@ -6,8 +8,6 @@
  * SAME path in both rails, a morph renders a different current path.
  */
 import type { CSSProperties } from "react";
-import { Bell, BellRing, House as HouseNode, HousePlus, Layers, Layers2 } from "lucide";
-import { AppRail } from "@musepi/client-ui-layout/src/client/AppRail";
 import { railDestinationsFrom } from "../../src/lib/rail-destinations";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";

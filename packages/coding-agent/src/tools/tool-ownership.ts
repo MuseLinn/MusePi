@@ -22,8 +22,8 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { AgentTool } from "@musepi/pi-agent-core";
-import { isCapabilityActive } from "../extensibility/capability-activation";
 import type { ToolSession } from ".";
+import { isCapabilityActive } from "../extensibility/capability-activation";
 
 /** Domain/id pair naming the component that owns a tool. */
 export interface ToolOwner {

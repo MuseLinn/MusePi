@@ -24,7 +24,6 @@ import {
 	updateExternalApiConfig,
 	updateExternalApiToken,
 } from "../external-api/store";
-
 import type { DaemonService } from "./types";
 
 export class ExternalApiService implements DaemonService {

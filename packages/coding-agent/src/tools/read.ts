@@ -44,10 +44,10 @@ import { snapcompactRecoveryHint } from "../session/snapcompact-recovery";
 import {
 	DEFAULT_MAX_BYTES,
 	DEFAULT_MAX_LINES,
-	type TruncationResult,
 	truncateHead,
 	truncateHeadBytes,
 	truncateLine,
+	type TruncationResult,
 } from "../session/streaming-output";
 import { buildLineEntriesWithBlockContext, lineEntriesToPlainText } from "../utils/block-context";
 import { isCpuProfilePath, renderCpuProfile } from "../utils/cpuprofile";
@@ -59,7 +59,7 @@ import {
 	webpExclusionForModel,
 } from "../utils/image-loading";
 import { isInspectImageToolActive } from "../utils/inspect-image-mode";
-import { CONVERTIBLE_EXTENSIONS, convertFileWithMarkit } from "../utils/markit";
+import { convertFileWithMarkit, CONVERTIBLE_EXTENSIONS } from "../utils/markit";
 import { isSampleProfilePath, renderSampleProfile } from "../utils/sample-profile";
 import { buildDirectoryTree, type DirectoryTree } from "../workspace-tree";
 import {
@@ -110,7 +110,7 @@ import { readSqlite, resolveSqliteReadPath } from "./read-sqlite";
 import { isProseSummaryPath, renderSummary, routeReadThroughBridge, trySummarize } from "./read-summary";
 import { REPORT_ISSUE_DEVICE_NAME, reportIssueDeviceUsage } from "./report-tool-issue";
 import { isResolutionDeviceName, resolutionDeviceUsage } from "./resolve";
-import { ToolAbortError, ToolError, throwIfAborted } from "./tool-errors";
+import { throwIfAborted, ToolAbortError, ToolError } from "./tool-errors";
 import { toolResult } from "./tool-result";
 import { xdevDocs, xdevListing } from "./xdev";
 
@@ -1458,8 +1458,7 @@ export class ReadTool implements AgentTool<typeof readSchema, ReadToolDetails> {
 					}
 
 					let capturedDisplayContent:
-						| { text: string; startLine: number; lineNumbers?: Array<number | null> }
-						| undefined;
+						{ text: string; startLine: number; lineNumbers?: Array<number | null> } | undefined;
 					let emittedHashlineHeader = false;
 					const formatText = (text: string, startNum: number): string => {
 						const lineCount = countTextLines(text);

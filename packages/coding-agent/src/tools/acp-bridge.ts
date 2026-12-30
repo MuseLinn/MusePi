@@ -8,9 +8,9 @@
  * never be pushed into the editor.
  */
 
+import type { ToolSession } from ".";
 import { FileChangeType, notifyWorkspaceWatchedFiles } from "../lsp/client";
 import { isInternalUrlPath } from "../render/path-utils";
-import type { ToolSession } from ".";
 import { invalidateFsScanAfterWrite } from "./fs-cache-invalidation";
 import { resolvePlanPath, targetsLocalSandbox } from "./plan-mode-guard";
 import { ToolError } from "./tool-errors";

@@ -28,7 +28,7 @@ import {
 	stripInternalDetailsFields,
 } from "./messages";
 import { plainPathOf } from "./session-compression";
-import { type BuildSessionContextOptions, buildSessionContext, type SessionContext } from "./session-context";
+import { buildSessionContext, type BuildSessionContextOptions, type SessionContext } from "./session-context";
 import {
 	type BranchSummaryEntry,
 	type CompactionEntry,
@@ -47,11 +47,11 @@ import {
 	type ServiceTierChangeEntry,
 	type SessionEntry,
 	type SessionHeader,
+	sessionHeaderPreset,
 	type SessionInitEntry,
 	type SessionMessageEntry,
 	type SessionTitleSource,
 	type SessionTreeNode,
-	sessionHeaderPreset,
 	type ThinkingLevelChangeEntry,
 	TITLE_CHANGE_ENTRY_TYPE,
 	type TitleChangeEntry,
@@ -81,7 +81,7 @@ import {
 	type SessionStorage,
 	type SessionStorageWriter,
 } from "./session-storage";
-import { type SessionTitleUpdate, serializeTitleSlot } from "./session-title-slot";
+import { serializeTitleSlot, type SessionTitleUpdate } from "./session-title-slot";
 import {
 	additionalWorkspaceDirectories,
 	normalizeSessionWorkspace,
@@ -2177,12 +2177,7 @@ export class SessionManager {
 	 */
 	appendMessage(
 		message:
-			| Message
-			| CustomMessage
-			| HookMessage
-			| BashExecutionMessage
-			| PythonExecutionMessage
-			| FileMentionMessage,
+			Message | CustomMessage | HookMessage | BashExecutionMessage | PythonExecutionMessage | FileMentionMessage,
 	): string {
 		const entry: SessionMessageEntry = { type: "message", ...this.#freshEntryFields(), message };
 		this.#recordEntry(entry);
@@ -2195,12 +2190,7 @@ export class SessionManager {
 	 */
 	appendMessageToBranch(
 		message:
-			| Message
-			| CustomMessage
-			| HookMessage
-			| BashExecutionMessage
-			| PythonExecutionMessage
-			| FileMentionMessage,
+			Message | CustomMessage | HookMessage | BashExecutionMessage | PythonExecutionMessage | FileMentionMessage,
 		parentId: string | null,
 	): string {
 		if (parentId !== null && !this.#index.has(parentId)) throw new Error(`Entry ${parentId} not found`);

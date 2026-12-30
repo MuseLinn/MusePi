@@ -25,7 +25,7 @@ import {
 import type { PromptTemplate } from "../config/prompt-templates";
 import { buildServiceTierByFamily, resolveSubagentServiceTier } from "../config/service-tier";
 import { Settings } from "../config/settings";
-import { SETTINGS_SCHEMA, type SettingPath } from "../config/settings-schema";
+import { type SettingPath, SETTINGS_SCHEMA } from "../config/settings-schema";
 import { connectorServerNameForScope, toolsForConnectorScopes } from "../connectors/scope";
 import type { ToolPathWithSource } from "../extensibility/custom-tools";
 import type { CustomTool } from "../extensibility/custom-tools/types";
@@ -43,7 +43,7 @@ import subagentSystemPromptTemplate from "../prompts/system/subagent-system-prom
 import submitReminderTemplate from "../prompts/system/subagent-yield-reminder.md" with { type: "text" };
 import { AgentLifecycleManager, type AgentReviver } from "../registry/agent-lifecycle";
 import { AgentRegistry } from "../registry/agent-registry";
-import { type CreateAgentSessionOptions, createAgentSession, discoverAuthStorage } from "../sdk";
+import { createAgentSession, type CreateAgentSessionOptions, discoverAuthStorage } from "../sdk";
 import type { AgentSession, AgentSessionEvent, Prewalk } from "../session/agent-session";
 import type { ArtifactManager } from "../session/artifacts";
 import { ASYNC_RESULT_MESSAGE_TYPE } from "../session/async-job-delivery";
@@ -963,10 +963,7 @@ export function createSubagentSettings(
 	// would fail closed on the first prompt, so `inherit` falls back to yolo.
 	// `task.approvalMode: yolo` keeps the historical headless behavior.
 	const inheritedApprovalMode = (baseSettings.get("tools.approvalMode") ?? "yolo") as
-		| "always-ask"
-		| "write"
-		| "review"
-		| "yolo";
+		"always-ask" | "write" | "review" | "yolo";
 	const subagentApprovalMode =
 		baseSettings.get("task.approvalMode") === "yolo" || !parentHasUI ? "yolo" : inheritedApprovalMode;
 	return Settings.isolated(

@@ -13,7 +13,7 @@ import { formatPathRelativeToCwd, resolveToCwd } from "../render/path-utils";
 import { type Theme, theme } from "../render/theme/theme";
 import type { ToolSession } from "../tools";
 import { truncateForPrompt } from "../tools/approval";
-import { ToolAbortError, ToolError, throwIfAborted } from "../tools/tool-errors";
+import { throwIfAborted, ToolAbortError, ToolError } from "../tools/tool-errors";
 import { clampTimeout } from "../tools/tool-timeouts";
 import {
 	applyWorkspaceEditWithLsp,
@@ -41,14 +41,14 @@ import {
 	REFERENCES_RETRY_COUNT,
 	REFERENCES_RETRY_DELAY_MS,
 	SINGLE_DIAGNOSTICS_WAIT_TIMEOUT_MS,
-	WORKSPACE_SYMBOL_LIMIT,
 	waitForDiagnostics,
+	WORKSPACE_SYMBOL_LIMIT,
 } from "./diagnostics";
 import {
 	applyEditsThenRename,
 	flattenWorkspaceTextEdits,
-	type RenameReferenceEdit,
 	rangesOverlap,
+	type RenameReferenceEdit,
 	sortAndValidateTextEdits,
 } from "./edits";
 import { detectLspmux } from "./lspmux";
@@ -74,8 +74,8 @@ import {
 	type LocationLink,
 	type LspClient,
 	type LspParams,
-	type LspToolDetails,
 	lspSchema,
+	type LspToolDetails,
 	type ServerConfig,
 	type SymbolInformation,
 	type TextEdit,

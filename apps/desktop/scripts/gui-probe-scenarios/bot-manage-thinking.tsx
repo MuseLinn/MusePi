@@ -1,3 +1,5 @@
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
+import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
 /**
  * The bot manage pane's inline thinking ladder: a real BotManagePane whose
  * model carries a four-rung ladder (models.detail stubbed), showing the
@@ -7,8 +9,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
-import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
-import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 
 const bot = {
 	id: "hagen",
@@ -99,10 +99,8 @@ function measureThinking() {
 		// rung readout shares the label's line and ends flush with the row's
 		// right edge, and the slider block sits below it full-width. Any
 		// regression to the old single squeezed flex row breaks these.
-		labelValueTopGap:
-			labelBox && valueBox ? Math.round(Math.abs(labelBox.top - valueBox.top)) : -1,
-		sliderBelowValueGap:
-			valueBox && sliderBox ? Math.round(sliderBox.top - valueBox.bottom) : -1,
+		labelValueTopGap: labelBox && valueBox ? Math.round(Math.abs(labelBox.top - valueBox.top)) : -1,
+		sliderBelowValueGap: valueBox && sliderBox ? Math.round(sliderBox.top - valueBox.bottom) : -1,
 		valueRightGap: rowBox && valueBox ? Math.round(rowBox.right - valueBox.right) : -1,
 		sliderWidthShare:
 			rowBox && sliderBox && rowBox.width > 0 ? Math.round((sliderBox.width / rowBox.width) * 100) : 0,
@@ -118,17 +116,13 @@ function measureThinking() {
 		grooveRadius: radiusOf(groove),
 		grooveH: groove instanceof HTMLElement ? Math.round(groove.getBoundingClientRect().height) : -1,
 		grooveLeftGap:
-			groove instanceof HTMLElement && cardBox
-				? Math.round(groove.getBoundingClientRect().left - cardBox.left)
-				: -1,
+			groove instanceof HTMLElement && cardBox ? Math.round(groove.getBoundingClientRect().left - cardBox.left) : -1,
 		grooveBottomGap:
 			groove instanceof HTMLElement && cardBox
 				? Math.round(cardBox.bottom - groove.getBoundingClientRect().bottom)
 				: -1,
-		labelTriggerLeftGap:
-			labelBox && triggerBox ? Math.round(Math.abs(labelBox.left - triggerBox.left)) : -1,
-		triggerCardTopGap:
-			triggerBox && cardBox ? Math.round(triggerBox.top - cardBox.top) : -1,
+		labelTriggerLeftGap: labelBox && triggerBox ? Math.round(Math.abs(labelBox.left - triggerBox.left)) : -1,
+		triggerCardTopGap: triggerBox && cardBox ? Math.round(triggerBox.top - cardBox.top) : -1,
 	};
 }
 

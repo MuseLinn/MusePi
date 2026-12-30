@@ -6,8 +6,8 @@ import {
 	cancelActiveDictation,
 	evaluateSubmitTrigger,
 	getVoiceInputDevice,
-	type SttSubmitTrigger,
 	startDictationOpts,
+	type SttSubmitTrigger,
 } from "@musepi/client-core/src/lib/voice";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 

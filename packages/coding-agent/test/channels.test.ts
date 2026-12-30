@@ -7,7 +7,7 @@ import { saveChannelBindings } from "../src/channels/bindings";
 import { chunkText } from "../src/channels/chunk";
 import { DiscordChannel } from "../src/channels/discord";
 import { feishuInboundImageUrl } from "../src/channels/feishu";
-import { ChannelCommandHandler, type ChannelOps, channelFailureText } from "../src/channels/handler";
+import { ChannelCommandHandler, channelFailureText, type ChannelOps } from "../src/channels/handler";
 import {
 	buildHuaweiTodayPayload,
 	HUAWEI_TODAY_DEFAULT_URL,

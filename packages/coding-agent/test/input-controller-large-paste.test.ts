@@ -1,17 +1,16 @@
-import { removeWithRetries } from "@musepi/pi-utils";
+import { afterEach, describe, expect, it, vi } from "bun:test";
 /**
  * Large-paste menu: when a paste reaches the configured `paste.largeMenuThreshold` line count,
  * the editor's `onLargePaste` hook routes through `InputController.handleLargePaste`, which offers
  * to attach the text as an `<attachment>` block, save it to a `local://` file, or paste it inline.
  * Below the threshold (or when disabled) the editor keeps its default collapse-to-`[Paste]`-marker behavior.
  */
-
-import { afterEach, describe, expect, it, vi } from "bun:test";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { InputController } from "@musepi/pi-coding-agent/modes/controllers/input-controller";
 import type { InteractiveModeContext } from "@musepi/pi-coding-agent/modes/types";
+import { removeWithRetries } from "@musepi/pi-utils";
 
 function createContext(options?: { threshold?: number; choice?: string; artifactsDir?: string }) {
 	const insertPaste = vi.fn();

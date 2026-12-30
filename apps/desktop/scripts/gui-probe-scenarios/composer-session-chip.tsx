@@ -27,7 +27,12 @@ export default {
 			root.appendChild(host);
 
 			const marks: EditorMark[] = [
-				{ from: 0, to: RAW.length, className: "gui-ta-ref", revealAs: { label: "Three.js:实现3d动态骑自行车", kind: "session" } },
+				{
+					from: 0,
+					to: RAW.length,
+					className: "gui-ta-ref",
+					revealAs: { label: "Three.js:实现3d动态骑自行车", kind: "session" },
+				},
 			];
 			const ref = { current: marks };
 			const view = new EditorView({

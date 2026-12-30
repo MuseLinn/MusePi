@@ -22,7 +22,7 @@ export {
 	throwWin32,
 } from "@musepi/win32-process";
 
-type Koffi = typeof import("koffi")["default"];
+type Koffi = (typeof import("koffi"))["default"];
 type Ptr = ReturnType<Koffi["pointer"]>;
 
 const requireKoffi = createLazyRequire<Koffi>("koffi", import.meta.url);

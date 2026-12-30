@@ -3,12 +3,12 @@ import { sessionMemoryPolicy } from "../session/memory-mode";
 import { memoryDirectoryFor } from "./memory-directory";
 import { resolveMemoryBackend } from "./resolve";
 import {
+	memoryBackendCapabilities,
 	type MemoryBackendId,
 	type MemoryBackendOperationContext,
 	type MemoryBackendSaveInput,
 	type MemoryBackendSearchOptions,
 	type MemoryRuntimeContext,
-	memoryBackendCapabilities,
 } from "./types";
 export function createMemoryRuntimeContext(context: MemoryBackendOperationContext): MemoryRuntimeContext {
 	const settings = context.session?.settings;

@@ -2,9 +2,9 @@ import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { t } from "@musepi/client-core";
 import {
+	customProviderDraftFrom,
 	CustomProviderForm,
 	type CustomProviderPayload,
-	customProviderDraftFrom,
 	emptyCustomProviderDraft,
 } from "@musepi/client-ui-composer/src/composer/CustomProviderForm";
 import { act } from "react";

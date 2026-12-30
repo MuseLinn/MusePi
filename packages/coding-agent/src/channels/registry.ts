@@ -6,12 +6,12 @@ import {
 	type ChannelCapabilities,
 	type ChannelHost,
 	type ChannelKind,
+	channelPlatformOf,
 	type ChannelRegistryOptions,
 	type ChannelSentMessage,
 	type ChannelStatus,
 	type ChannelStreamOptions,
 	type ChannelStreamSession,
-	channelPlatformOf,
 	defaultChannelCapabilities,
 } from "./types";
 

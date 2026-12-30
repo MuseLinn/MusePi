@@ -1,7 +1,7 @@
+import { ActionToastStack } from "@musepi/client-core/src/components/ActionToast";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { ensureLiquidGlass } from "@musepi/client-core/src/lib/liquid-glass";
-import { ActionToastStack } from "@musepi/client-core/src/components/ActionToast";
-import { measure, mount, sleep, type GuiScenario } from "../gui-probe-helpers";
+import { type GuiScenario, measure, mount, sleep } from "../gui-probe-helpers";
 
 /**
  * The collapsed notification deck under the bell (#W456).
@@ -43,7 +43,11 @@ export default {
 		async measure(body) {
 			const stack = body.querySelector<HTMLElement>(".gui-action-toasts");
 			const head = body.querySelector<HTMLElement>('.gui-action-toast[data-stack-index="0"]');
-			const followers = [...body.querySelectorAll<HTMLElement>('.gui-action-toast[data-stack-index="1"], .gui-action-toast[data-stack-index="2"]')];
+			const followers = [
+				...body.querySelectorAll<HTMLElement>(
+					'.gui-action-toast[data-stack-index="1"], .gui-action-toast[data-stack-index="2"]',
+				),
+			];
 			const shelf1 = body.querySelector<HTMLElement>('.gui-action-toast-stack-shelf[data-depth="1"]');
 			const shelf2 = body.querySelector<HTMLElement>('.gui-action-toast-stack-shelf[data-depth="2"]');
 			const pane = head?.querySelector<HTMLElement>(".gui-action-toast-pane");
@@ -82,17 +86,17 @@ export default {
 			const glassTray = (glass: ReturnType<typeof glassOf>) =>
 				Boolean(
 					glass &&
-						glass.glassClass &&
-						glass.hasWarp &&
-						glass.hasFrost &&
-						glass.frostBackdrop.includes("blur(") &&
-						glass.warpOverflow === "hidden" &&
-						glass.trayOverflow === "hidden" &&
-						parseFloat(glass.trayRadius) > 0 &&
-						parseFloat(glass.warpRadius) === parseFloat(glass.trayRadius) &&
-						glass.trayClip === "none" &&
-						glass.edgeShadow !== "none" &&
-						glass.edgeShadow.includes("inset"),
+					glass.glassClass &&
+					glass.hasWarp &&
+					glass.hasFrost &&
+					glass.frostBackdrop.includes("blur(") &&
+					glass.warpOverflow === "hidden" &&
+					glass.trayOverflow === "hidden" &&
+					parseFloat(glass.trayRadius) > 0 &&
+					parseFloat(glass.warpRadius) === parseFloat(glass.trayRadius) &&
+					glass.trayClip === "none" &&
+					glass.edgeShadow !== "none" &&
+					glass.edgeShadow.includes("inset"),
 				);
 			return {
 				elements: measure(body, {
@@ -133,9 +137,7 @@ export default {
 				headClippedToRadius: pane ? getComputedStyle(pane).overflow === "hidden" : false,
 				// The close control and its ring stay inside the glass pane.
 				closeInsidePane:
-					pn && cl && cl.right <= pn.right + 0.5 && cl.bottom <= pn.bottom + 0.5 && cl.top >= pn.top - 0.5
-						? 1
-						: 0,
+					pn && cl && cl.right <= pn.right + 0.5 && cl.bottom <= pn.bottom + 0.5 && cl.top >= pn.top - 0.5 ? 1 : 0,
 			};
 		},
 		expect: {

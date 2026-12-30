@@ -793,13 +793,20 @@ function resolveCssColorOnce(raw: string): string | null {
 	if (!colorResolveProbe || !colorResolveProbe.isConnected) {
 		colorResolveProbe = document.createElement("div");
 		colorResolveProbe.setAttribute("aria-hidden", "true");
-		colorResolveProbe.style.cssText = "position:fixed;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;contain:strict";
+		colorResolveProbe.style.cssText =
+			"position:fixed;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;contain:strict";
 		document.body.appendChild(colorResolveProbe);
 	}
 	colorResolveProbe.style.color = "";
 	colorResolveProbe.style.color = raw;
 	const resolvedColor = getComputedStyle(colorResolveProbe).color;
-	if (!resolvedColor || (!resolvedColor.startsWith("rgb") && !resolvedColor.startsWith("oklab(") && !resolvedColor.startsWith("oklch(") && !resolvedColor.startsWith("color("))) {
+	if (
+		!resolvedColor ||
+		(!resolvedColor.startsWith("rgb") &&
+			!resolvedColor.startsWith("oklab(") &&
+			!resolvedColor.startsWith("oklch(") &&
+			!resolvedColor.startsWith("color("))
+	) {
 		return null;
 	}
 	return resolvedColor;

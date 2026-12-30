@@ -440,8 +440,7 @@ function redactShareEntry(
 				// Custom messages keep the text/image contract; the shared redactor
 				// accepts the wider tool-result union.
 				content: redactShareContent(o, entry.content, sharedRegexSecretValues) as
-					| string
-					| (TextContent | ImageContent)[],
+					string | (TextContent | ImageContent)[],
 				details: undefined,
 			};
 		case "custom":
@@ -532,9 +531,7 @@ function redactShareMessage(
 				...message,
 				details: undefined,
 				content: redactShareContent(o, message.content, sharedRegexSecretValues) as (
-					| TextContent
-					| ImageContent
-					| VideoContent
+					TextContent | ImageContent | VideoContent
 				)[],
 			};
 		case "assistant":

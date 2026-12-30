@@ -1,4 +1,4 @@
-import { type RpcClient, Transcript, t } from "@musepi/client-core";
+import { type RpcClient, t, Transcript } from "@musepi/client-core";
 import { useSideSessionStore } from "@musepi/client-core/src/lib/use-side-session-store";
 import { useStore } from "@musepi/client-core/src/lib/use-store";
 import type { ToolRenderHost } from "@musepi/client-core/src/tool-render/types";

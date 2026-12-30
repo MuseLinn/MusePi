@@ -1,3 +1,5 @@
+import { BotAppearancePicker } from "@musepi/client-ui-agents/src/client/appearance";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 /**
  * The main bot's crown and the pinned default expression, rendered.
  *
@@ -8,8 +10,6 @@
  * current face wearing each.
  */
 import type { ReactNode } from "react";
-import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
-import { BotAppearancePicker } from "@musepi/client-ui-agents/src/client/appearance";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
 
@@ -28,9 +28,7 @@ const row = (main: boolean): ReactNode => (
 		<span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
 			<span style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600 }}>
 				{main ? "Chief" : "Scout"}
-				{main ? (
-					<span style={{ fontSize: 11, color: "var(--color-text-muted)" }}>主 Bot</span>
-				) : null}
+				{main ? <span style={{ fontSize: 11, color: "var(--color-text-muted)" }}>主 Bot</span> : null}
 			</span>
 			<span style={{ color: "var(--color-text-muted)", fontSize: 12 }}>
 				{main ? "pinned: waiting" : "automatic"}

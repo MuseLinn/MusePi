@@ -15,7 +15,7 @@
  * whose child cannot be proven dead blocks a retry outright.
  */
 import { planSpawn } from "../connectors/cli";
-import { classifyLoginProbe, type DetectDeps, defaultRunVersion, findExecutable } from "./detect";
+import { classifyLoginProbe, defaultRunVersion, type DetectDeps, findExecutable } from "./detect";
 import { type LocalAgentProfile, profileEnvFor } from "./profiles";
 import { builtinLocalAgent, type LocalAgentEngine } from "./registry";
 
@@ -292,14 +292,7 @@ export function guidedRowFields(
 }
 
 export type LoginRunState =
-	| "idle"
-	| "starting"
-	| "waiting"
-	| "submitting"
-	| "completed"
-	| "failed"
-	| "cancelled"
-	| "expired";
+	"idle" | "starting" | "waiting" | "submitting" | "completed" | "failed" | "cancelled" | "expired";
 
 /** Snapshot as served to the polling UI. State spelling follows dsbot's
  *  snapshotOf: a completed round reads `complete`; `error` carries the

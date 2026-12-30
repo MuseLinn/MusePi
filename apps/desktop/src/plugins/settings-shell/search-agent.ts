@@ -5,8 +5,8 @@ import {
 	setAccentPreference,
 	setLocale,
 	setThemePreference,
-	type TranslationKey,
 	t,
+	type TranslationKey,
 } from "@musepi/client-core";
 import { readInterfaceLayout, setInterfaceLayout } from "@musepi/client-core/src/lib/interface-layout";
 import { setSessionTabsEnabled } from "@musepi/client-core/src/lib/session-tabs";
@@ -162,8 +162,7 @@ export function useSearchAgentModel(rpc: RpcClient | null | undefined): {
 					return;
 				}
 				const resolvedMap = res.resolvedRoleModels as
-					| Record<string, { id?: string } | null | undefined>
-					| undefined;
+					Record<string, { id?: string } | null | undefined> | undefined;
 				const candidateId = resolvedMap?.smol?.id ?? resolvedMap?.default?.id;
 				if (typeof candidateId === "string" && candidateId.trim()) {
 					const asComposite = normalizeProviderModelId(candidateId);

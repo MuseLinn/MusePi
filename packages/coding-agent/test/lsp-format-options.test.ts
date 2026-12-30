@@ -3,7 +3,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { detectIndentFromContent, resolveFormatOptions } from "@musepi/pi-coding-agent/lsp/format-options";
-import { getProjectDir, removeWithRetries, Snowflake, setProjectDir } from "@musepi/pi-utils";
+import { getProjectDir, removeWithRetries, setProjectDir, Snowflake } from "@musepi/pi-utils";
 
 /**
  * Regression coverage for issue #2329 — the LSP format-on-write path used to

@@ -1,3 +1,5 @@
+import { AppRail, RailCommunityLinks, UserAccountButton } from "@musepi/client-ui-layout/src/client/AppRail";
+import { House as HouseNode, HousePlus, LayoutDashboard, LayoutPanelTop } from "lucide";
 /**
  * Left edges of the rail's three bands: header, destinations, footer.
  *
@@ -8,9 +10,6 @@
  * states, which is the fact the eye actually reads as "aligned".
  */
 import type { ReactNode } from "react";
-import { House as HouseNode, HousePlus, LayoutDashboard, LayoutPanelTop } from "lucide";
-import { AppRail, RailCommunityLinks } from "@musepi/client-ui-layout/src/client/AppRail";
-import { UserAccountButton } from "@musepi/client-ui-layout/src/client/AppRail";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
 
@@ -38,20 +37,14 @@ const rail = (expanded: boolean): ReactNode => (
 		expanded={expanded}
 		onToggleExpanded={() => {}}
 		community={<RailCommunityLinks expanded={expanded} />}
-		account={
-			<UserAccountButton
-				rpc={null}
-				cwd="."
-				connected
-				onOpenSettings={() => {}}
-				onDisconnect={() => {}}
-			/>
-		}
+		account={<UserAccountButton rpc={null} cwd="." connected onOpenSettings={() => {}} onDisconnect={() => {}} />}
 	/>
 );
 
 const shell = (expanded: boolean) => (
-	<div className="gui-main" style={{ width: 900, height: 700, padding: 8 }}>{rail(expanded)}</div>
+	<div className="gui-main" style={{ width: 900, height: 700, padding: 8 }}>
+		{rail(expanded)}
+	</div>
 );
 
 /** Left edge of a band's leading glyph, relative to the rail's content box. */
@@ -135,14 +128,24 @@ function bandEdges(body: ParentNode) {
 			const b = body.querySelector<HTMLElement>(".gui-rail-brand");
 			const m = body.querySelector<HTMLElement>(".gui-rail-brand-mark");
 			if (!b || !m) return null;
-			const bb = b.getBoundingClientRect(), mb = m.getBoundingClientRect();
+			const bb = b.getBoundingClientRect(),
+				mb = m.getBoundingClientRect();
 			const cs = getComputedStyle(b);
 			return {
-				brandLeft: Math.round((bb.left - (body.querySelector(".gui-rail") as HTMLElement).getBoundingClientRect().left) * 100) / 100,
+				brandLeft:
+					Math.round(
+						(bb.left - (body.querySelector(".gui-rail") as HTMLElement).getBoundingClientRect().left) * 100,
+					) / 100,
 				padL: cs.paddingLeft,
 				borderL: cs.borderLeftWidth,
 				markW: Math.round(mb.width),
-				markCentre: Math.round((mb.left + mb.width / 2 - (body.querySelector(".gui-rail") as HTMLElement).getBoundingClientRect().left) * 100) / 100,
+				markCentre:
+					Math.round(
+						(mb.left +
+							mb.width / 2 -
+							(body.querySelector(".gui-rail") as HTMLElement).getBoundingClientRect().left) *
+							100,
+					) / 100,
 			};
 		})(),
 		headComputed: (() => {

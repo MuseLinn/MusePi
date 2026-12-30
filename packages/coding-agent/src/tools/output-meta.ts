@@ -17,7 +17,7 @@ import { getDefault, type Settings } from "../config/settings";
 import { formatGroupedDiagnosticMessages } from "../lsp/utils";
 import { formatBytes, wrapBrackets } from "../render/render-utils";
 import type { Theme } from "../render/theme/theme";
-import { type OutputSummary, type TruncationResult, truncateMiddle, truncateTail } from "../session/streaming-output";
+import { type OutputSummary, truncateMiddle, truncateTail, type TruncationResult } from "../session/streaming-output";
 import { renderError } from "./tool-errors";
 
 /**
@@ -50,9 +50,7 @@ export interface TruncationMeta {
  * Source resolution info for the output.
  */
 export type SourceMeta =
-	| { type: "path"; value: string }
-	| { type: "url"; value: string }
-	| { type: "internal"; value: string };
+	{ type: "path"; value: string } | { type: "url"; value: string } | { type: "internal"; value: string };
 
 /**
  * LSP diagnostic info (for edit/write tools).

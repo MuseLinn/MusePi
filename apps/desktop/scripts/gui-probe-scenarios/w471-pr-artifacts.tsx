@@ -65,7 +65,9 @@ const prBoardStub = {
 			case "github.prStatus":
 				return Promise.resolve({ pr: null });
 			case "github.prs":
-				return Promise.resolve({ prs: [pr(57, "fix(desktop): repo picker floats above its rail"), pr(44, "docs: team page notes")] });
+				return Promise.resolve({
+					prs: [pr(57, "fix(desktop): repo picker floats above its rail"), pr(44, "docs: team page notes")],
+				});
 			case "git.status":
 				return Promise.resolve({ branch: "main", ahead: 0 });
 			case "git.branches":
@@ -213,7 +215,8 @@ function prMetrics(body: ParentNode) {
 		activeHasCheck: active ? active.querySelector(".gui-pr-repo-picker-check svg, svg:last-child") !== null : false,
 		checkSlotCount: checkSlots.length,
 		checkColumnAligned:
-			checkRight !== undefined && checkSlots.every(slot => Math.abs(slot.getBoundingClientRect().right - checkRight) < 1),
+			checkRight !== undefined &&
+			checkSlots.every(slot => Math.abs(slot.getBoundingClientRect().right - checkRight) < 1),
 		iconColumnAligned:
 			iconLeft !== undefined && iconSlots.every(slot => Math.abs(slot.getBoundingClientRect().left - iconLeft) < 1),
 		triggerAriaExpanded: trigger?.getAttribute("aria-expanded") ?? null,
@@ -375,7 +378,10 @@ export default {
 	"w471-artifacts-many": {
 		capture: ".gui-page-card",
 		async render(root: HTMLElement) {
-			await mount(page(<ArtifactsPage rpc={artifactsStub(manyArtifacts) as never} cwd="/w" onBack={() => {}} />), root);
+			await mount(
+				page(<ArtifactsPage rpc={artifactsStub(manyArtifacts) as never} cwd="/w" onBack={() => {}} />),
+				root,
+			);
 			for (let i = 0; i < 40; i++) {
 				if (root.querySelector(".gui-art-card")) break;
 				await sleep(50);

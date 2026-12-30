@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import {
 	type AtCandidate,
-	type AtCompletionEntry,
 	atCandidateGroup,
+	type AtCompletionEntry,
 	loadAtCompletionEntries,
 	rankAtCandidates,
 	rankAtCompletionEntries,

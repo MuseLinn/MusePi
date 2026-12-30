@@ -1,3 +1,7 @@
+import { t, type TranslationKey } from "@musepi/client-core";
+import type { SlotComponent } from "@musepi/client-core/src/lib/slot-registry";
+import { surfaceById } from "@musepi/client-core/src/lib/surfaces/registry";
+import { RightRail } from "@musepi/client-ui-layout/src/client/RightRail";
 /**
  * The right rail in the bot lane vs the workbench, fed the full shipped
  * panel-tab contribution set.
@@ -12,10 +16,6 @@
  * absent only in the bot lane.
  */
 import type { ReactNode } from "react";
-import { t, type TranslationKey } from "@musepi/client-core";
-import type { SlotComponent } from "@musepi/client-core/src/lib/slot-registry";
-import { surfaceById } from "@musepi/client-core/src/lib/surfaces/registry";
-import { RightRail } from "@musepi/client-ui-layout/src/client/RightRail";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
 

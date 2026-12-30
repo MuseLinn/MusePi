@@ -79,10 +79,7 @@ export default {
 	"plugin-components": {
 		capture: ".gui-plugin-dialog",
 		async render(root: HTMLElement) {
-			await mount(
-				<PluginDetailDialog open item={item} rpc={null} onClose={() => {}} onError={() => {}} />,
-				root,
-			);
+			await mount(<PluginDetailDialog open item={item} rpc={null} onClose={() => {}} onError={() => {}} />, root);
 			await sleep(400);
 		},
 		async measure(body: Document) {

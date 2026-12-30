@@ -7,8 +7,8 @@
  *  hover card, not inline under the tool call. */
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { ProgressSegments, type ProgressTone } from "../../components/progress/ProgressMeter";
 import { capRunningFraction, clampFraction } from "../../components/progress/progress";
+import { ProgressSegments, type ProgressTone } from "../../components/progress/ProgressMeter";
 import { t } from "../../i18n/index.js";
 import { punkAvatarUri } from "../../lib/punk-gen.js";
 import { AgentLink, Badge, Note, Output, ResultText, Row } from "../parts";

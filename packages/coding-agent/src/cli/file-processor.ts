@@ -9,7 +9,7 @@ import chalk from "@musepi/pi-utils/chalk";
 import { resolveReadPath } from "../render/path-utils";
 import { formatBytes } from "../render/render-utils";
 import { formatDimensionNote, resizeImage } from "../utils/image-resize";
-import { CONVERTIBLE_EXTENSIONS, convertFileWithMarkit } from "../utils/markit";
+import { convertFileWithMarkit, CONVERTIBLE_EXTENSIONS } from "../utils/markit";
 
 // Keep CLI startup responsive and avoid OOM when users pass huge files.
 // If a file exceeds these limits, we include it as a path-only <file/> block.

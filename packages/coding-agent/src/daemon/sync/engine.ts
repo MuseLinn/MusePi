@@ -26,6 +26,8 @@ import {
 	isEligibleOAuthProvider,
 	mergeKeepingOwnSettings,
 	partEnabled,
+	splitModelsConfigForSync,
+	stripKeepOwnSettings,
 	type SyncApiKeyEntry,
 	type SyncBundle,
 	type SyncBundlePart,
@@ -34,8 +36,6 @@ import {
 	type SyncPartKey,
 	type SyncProviderDef,
 	type SyncState,
-	splitModelsConfigForSync,
-	stripKeepOwnSettings,
 	syncStateKeyOf,
 } from "./bundle";
 import {

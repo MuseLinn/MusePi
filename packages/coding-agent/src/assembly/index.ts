@@ -26,11 +26,7 @@ export type {
 	Surface,
 	TerminalProvider,
 } from "./types.ts";
-export {
-	AssemblyVerifyError,
-	filterExtensionPaths,
-	getSessionState,
-} from "./verify.ts";
+export { AssemblyVerifyError, filterExtensionPaths, getSessionState } from "./verify.ts";
 
 const ASSEMBLY_MANIFEST_FILENAME = "assembly.toml";
 const ASSEMBLY_DIR = ".musepi";

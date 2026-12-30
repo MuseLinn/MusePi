@@ -1,3 +1,4 @@
+import { Transcript } from "@musepi/client-core/src/components/transcript/Transcript";
 /**
  * W483 failed-turn copy + technical details (desktop 860 and narrow 390).
  *
@@ -9,7 +10,6 @@
  * sentence and keeps code + original behind the shared Disclosure.
  */
 import { setLocale, t } from "@musepi/client-core/src/i18n/index.js";
-import { Transcript } from "@musepi/client-core/src/components/transcript/Transcript";
 import type { SessionEntry } from "@musepi/pi-wire";
 import type { CSSProperties, ReactNode } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
@@ -61,10 +61,7 @@ const abortedWithOriginal = [
 		errorMessage: "aborted by user",
 	}),
 ];
-const abortedWithoutOriginal = [
-	userMessage(),
-	assistantMessage({ id: "w483-a-empty", stopReason: "aborted" }),
-];
+const abortedWithoutOriginal = [userMessage(), assistantMessage({ id: "w483-a-empty", stopReason: "aborted" })];
 const errorShort = [
 	userMessage(),
 	assistantMessage({ id: "w483-a-err-short", stopReason: "error", errorMessage: SHORT_ORIGINAL }),

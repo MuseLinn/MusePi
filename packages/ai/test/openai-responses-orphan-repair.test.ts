@@ -30,8 +30,7 @@ describe("repairOrphanResponsesToolCalls", () => {
 
 		const repaired = repairOrphanResponsesToolCalls(input);
 		const output = repaired.find(item => (item as { type?: string }).type === "custom_tool_call_output") as
-			| { call_id?: string }
-			| undefined;
+			{ call_id?: string } | undefined;
 		expect(output?.call_id).toBe("call_c");
 	});
 

@@ -7,8 +7,8 @@ import { copyToClipboard } from "../../lib/electron";
 import {
 	MEMORY_IMPORT_MAX_TEXT_CHARS,
 	MEMORY_IMPORT_PROVIDERS,
-	type MemoryImportProviderId,
 	memoryImportProvider,
+	type MemoryImportProviderId,
 } from "./import-providers";
 
 export interface MemoryImportResult {

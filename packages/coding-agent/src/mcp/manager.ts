@@ -30,7 +30,7 @@ import {
 	subscribeToResources,
 	unsubscribeFromResources,
 } from "./client";
-import { type LoadMCPConfigsResult, loadAllMCPConfigs, validateServerConfig } from "./config";
+import { loadAllMCPConfigs, type LoadMCPConfigsResult, validateServerConfig } from "./config";
 import {
 	lookupMcpOAuthCredential,
 	type MCPOAuthCredentialLookup,

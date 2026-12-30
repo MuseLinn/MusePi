@@ -3,8 +3,8 @@ import * as os from "node:os";
 import {
 	createTerminalPtyLauncher,
 	resolveDefaultTerminalShell,
-	SessionTerminals,
 	sanitizeWindowsPowerShellEnv,
+	SessionTerminals,
 	type TerminalLaunchRequest,
 	TerminalLimitError,
 	TerminalUserControlError,

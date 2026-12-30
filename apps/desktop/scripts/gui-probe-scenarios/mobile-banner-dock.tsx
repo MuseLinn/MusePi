@@ -44,12 +44,12 @@ const scenarios = {
 				<div style={{ position: "relative", height: "780px" }}>
 					{headerMarkup()}
 					<Banners
-					phase="reconnecting"
-					endedReason={null}
-					blocking={false}
-					onRejoin={() => {}}
-					onNewLink={() => {}}
-				/>
+						phase="reconnecting"
+						endedReason={null}
+						blocking={false}
+						onRejoin={() => {}}
+						onNewLink={() => {}}
+					/>
 				</div>,
 				root,
 			);
@@ -90,12 +90,12 @@ const scenarios = {
 				<div style={{ position: "relative", height: "780px" }}>
 					{headerMarkup()}
 					<Banners
-					phase="connecting"
-					endedReason={null}
-					blocking={false}
-					onRejoin={() => {}}
-					onNewLink={() => {}}
-				/>
+						phase="connecting"
+						endedReason={null}
+						blocking={false}
+						onRejoin={() => {}}
+						onNewLink={() => {}}
+					/>
 				</div>,
 				root,
 			);

@@ -5,9 +5,9 @@
  */
 import type { SessionEntry } from "@musepi/pi-wire";
 import type { CSSProperties } from "react";
+import { Transcript } from "../../../../packages/client-core/src/components/transcript/Transcript";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
-import { Transcript } from "../../../../packages/client-core/src/components/transcript/Transcript";
 
 const ENTRIES = [
 	{
@@ -55,13 +55,40 @@ export default {
 			await mount(
 				<div style={{ width: 900, background: "var(--color-background)", padding: 16 } as CSSProperties}>
 					<div data-lane-frame="workbench">
-						<Transcript entries={ENTRIES} stream={null} streamDone activeTools={new Map()} working={false} lane="workbench" sessionKey="wb-1" />
+						<Transcript
+							entries={ENTRIES}
+							stream={null}
+							streamDone
+							activeTools={new Map()}
+							working={false}
+							lane="workbench"
+							sessionKey="wb-1"
+						/>
 					</div>
 					<div data-lane-frame="bot">
-						<Transcript entries={ENTRIES} stream={null} streamDone activeTools={new Map()} working={false} lane="bot" botChat sessionKey="bot-1" />
+						<Transcript
+							entries={ENTRIES}
+							stream={null}
+							streamDone
+							activeTools={new Map()}
+							working={false}
+							lane="bot"
+							botChat
+							sessionKey="bot-1"
+						/>
 					</div>
 					<div data-lane-frame="group">
-						<Transcript entries={ENTRIES} stream={null} streamDone activeTools={new Map()} working={false} lane="bot" botChat directRoom sessionKey="grp-1" />
+						<Transcript
+							entries={ENTRIES}
+							stream={null}
+							streamDone
+							activeTools={new Map()}
+							working={false}
+							lane="bot"
+							botChat
+							directRoom
+							sessionKey="grp-1"
+						/>
 					</div>
 				</div>,
 				root,

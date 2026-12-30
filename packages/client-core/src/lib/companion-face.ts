@@ -104,18 +104,7 @@ export const COMPANION_INTERACTIONS = [
 export type CompanionInteraction = (typeof COMPANION_INTERACTIONS)[number];
 
 export type EyeShape =
-	| "open"
-	| "closed"
-	| "happy"
-	| "half"
-	| "wide"
-	| "squint"
-	| "tense"
-	| "sad"
-	| "bored"
-	| "dizzy"
-	| "cross"
-	| "star";
+	"open" | "closed" | "happy" | "half" | "wide" | "squint" | "tense" | "sad" | "bored" | "dizzy" | "cross" | "star";
 
 /* ------------------------------------------------------- expression data */
 

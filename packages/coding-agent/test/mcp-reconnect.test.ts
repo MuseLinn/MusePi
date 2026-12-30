@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "bun:test";
 import type { MCPReconnect } from "@musepi/pi-coding-agent/mcp/tool-bridge";
 import {
-	DeferredMCPTool,
 	deduplicateMCPToolsByName,
+	DeferredMCPTool,
 	isRetriableConnectionError,
 	MCPTool,
 } from "@musepi/pi-coding-agent/mcp/tool-bridge";

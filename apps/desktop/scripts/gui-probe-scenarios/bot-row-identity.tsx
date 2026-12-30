@@ -51,7 +51,8 @@ function pane(width: number) {
 			<BotLanePanel
 				rpc={
 					{
-						request: async (method: string) => (method === "bot.list" ? bots : method === "group.list" ? [] : null),
+						request: async (method: string) =>
+							method === "bot.list" ? bots : method === "group.list" ? [] : null,
 					} as never
 				}
 			/>
@@ -196,7 +197,9 @@ export default {
 			localStorage.clear();
 			await mount(pane(420), root);
 			await new Promise(resolve => setTimeout(resolve, 200));
-			const search = root.querySelector<HTMLInputElement>(".gui-bot-search input, .gui-side-panel input[type='search']");
+			const search = root.querySelector<HTMLInputElement>(
+				".gui-bot-search input, .gui-side-panel input[type='search']",
+			);
 			if (search) {
 				const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
 				setter?.call(search, "旧");

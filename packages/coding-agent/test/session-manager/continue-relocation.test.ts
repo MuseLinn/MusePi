@@ -8,7 +8,6 @@ import { loadEntriesFromFile } from "@musepi/pi-coding-agent/session/session-loa
 import { SessionManager } from "@musepi/pi-coding-agent/session/session-manager";
 import { getTerminalId } from "@musepi/pi-tui";
 import { getConfigRootDir, getTerminalSessionsDir, setAgentDir } from "@musepi/pi-utils";
-
 import { makeAssistantMessage } from "./helpers";
 
 function getHeader(entries: unknown[]): SessionHeader | undefined {

@@ -6,9 +6,9 @@ import {
 	resolveEvalUrlRoots,
 } from "../backend";
 import {
-	readSetting,
 	namespaceSessionId as sharedNamespace,
 	readInterpreterSetting as sharedReadInterpreterSetting,
+	readSetting,
 	toExecutorBackendResult,
 } from "../backend-helpers";
 import { executePython, type PythonExecutorOptions } from "./executor";

@@ -9,7 +9,7 @@ import {
 	type SessionStorageIndexEntry,
 } from "@musepi/pi-coding-agent/session/indexed-session-storage";
 import { FileSessionStorage } from "@musepi/pi-coding-agent/session/session-storage";
-import { type SessionTitleUpdate, serializeTitleSlot } from "@musepi/pi-coding-agent/session/session-title-slot";
+import { serializeTitleSlot, type SessionTitleUpdate } from "@musepi/pi-coding-agent/session/session-title-slot";
 
 class ControlledTitleUpdateBackend implements SessionStorageBackend {
 	readonly #sessionPath: string;

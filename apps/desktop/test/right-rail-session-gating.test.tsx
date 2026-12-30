@@ -1,6 +1,6 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs touch DOM globals at evaluation time.
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { getLocaleSnapshot, setLocale, type TranslationKey, t } from "@musepi/client-core";
+import { getLocaleSnapshot, setLocale, t, type TranslationKey } from "@musepi/client-core";
 import { SURFACE_HIDDEN_KEY, surfaceById } from "@musepi/client-core/src/lib/surfaces/registry";
 import { RightRail } from "@musepi/client-ui-layout/src/client/RightRail";
 import { act, createElement } from "react";

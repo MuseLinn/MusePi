@@ -14,7 +14,7 @@ import { WidgetCard, type WidgetPayload } from "../../components/transcript/widg
 import { t } from "../../i18n/index.js";
 import { fmtDuration } from "../../lib/format";
 import { Badges, CodeBlock, InvalidArg, Output, ResultImages, ResultVideo, ResultVideos } from "../parts";
-import { type PresentedFile, PresentFilesCard, parsePresentedFiles } from "../presented";
+import { parsePresentedFiles, type PresentedFile, PresentFilesCard } from "../presented";
 import type { ToolRenderer, ToolRenderProps, ToolResultBlock, ToolResultLike } from "../types";
 import { detailsRecord, isRecord, num, resultImagesOf, resultTextOf, str, truncate } from "../util";
 

@@ -16,11 +16,7 @@
 import { haptic } from "@musepi/client-core/src/lib/haptic";
 
 export type VisualEffectPrefKey =
-	| "ambientReceding"
-	| "microOptical"
-	| "circadianTone"
-	| "sensoryFeedback"
-	| "spatialContinuity";
+	"ambientReceding" | "microOptical" | "circadianTone" | "sensoryFeedback" | "spatialContinuity";
 type AgentAuraState = "idle" | "thinking" | "tool" | "approval";
 type FocusModeState = "idle" | "typing" | "streaming";
 export type SensoryCueKind = "tap" | "settle" | "complete" | "error";
@@ -292,9 +288,9 @@ export function syncAgentAuraFromSnapshot(snap: AuraSnapshotLike | null | undefi
 	const root = document.documentElement;
 	const hasApproval = Boolean(
 		snap?.pendingApproval ||
-			(snap?.pendingApprovals &&
-				((typeof snap.pendingApprovals.length === "number" && snap.pendingApprovals.length > 0) ||
-					(typeof snap.pendingApprovals.size === "number" && snap.pendingApprovals.size > 0))),
+		(snap?.pendingApprovals &&
+			((typeof snap.pendingApprovals.length === "number" && snap.pendingApprovals.length > 0) ||
+				(typeof snap.pendingApprovals.size === "number" && snap.pendingApprovals.size > 0))),
 	);
 	const hasTools = Boolean(snap?.activeTools && (snap.activeTools.size ?? 0) > 0);
 	const busy = Boolean(snap?.streaming || snap?.working);
@@ -316,8 +312,8 @@ function isComposerInputTarget(target: EventTarget | null): boolean {
 	if (!(target instanceof Element)) return false;
 	return Boolean(
 		target.closest(".gui-composer-frame") ||
-			target.closest(".musepi-composer-editor") ||
-			target.closest(".gui-composer-shell"),
+		target.closest(".musepi-composer-editor") ||
+		target.closest(".gui-composer-shell"),
 	);
 }
 

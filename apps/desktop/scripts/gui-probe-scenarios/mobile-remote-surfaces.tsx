@@ -60,8 +60,7 @@ export default {
 				headFits: head === null || head === undefined ? null : head.scrollWidth <= head.clientWidth + 1,
 				headScrollWidth: head?.scrollWidth ?? null,
 				headClientWidth: head?.clientWidth ?? null,
-				prefsInsideCard:
-					cardRight === null || prefsRight === null ? null : prefsRight <= cardRight + 1,
+				prefsInsideCard: cardRight === null || prefsRight === null ? null : prefsRight <= cardRight + 1,
 			};
 		},
 		expect: {
@@ -125,7 +124,9 @@ export default {
 		async render(root: HTMLElement) {
 			const { Banners } = await import("@musepi/client-core/src/components/shell/Banners");
 			await mount(
-				phoneScene(<Banners phase="reconnecting" endedReason={null} onRejoin={() => {}} onNewLink={() => {}} />) as never,
+				phoneScene(
+					<Banners phase="reconnecting" endedReason={null} onRejoin={() => {}} onNewLink={() => {}} />,
+				) as never,
 				root,
 			);
 			await sleep(120);
@@ -157,7 +158,13 @@ export default {
 			const { Banners } = await import("@musepi/client-core/src/components/shell/Banners");
 			await mount(
 				phoneScene(
-					<Banners phase="ended" endedReason="no such room" onRejoin={() => {}} onNewLink={() => {}} blocking={false} />,
+					<Banners
+						phase="ended"
+						endedReason="no such room"
+						onRejoin={() => {}}
+						onNewLink={() => {}}
+						blocking={false}
+					/>,
 				) as never,
 				root,
 			);

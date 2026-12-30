@@ -1,3 +1,9 @@
+import { t } from "@musepi/client-core";
+import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { InstanceButton } from "@musepi/client-ui-connection/src/client/InstanceButton";
+import { GuiHeader } from "@musepi/client-ui-layout/src/client/GuiHeader";
+import type { SessionTabRow } from "@musepi/client-ui-sidebar/src/client/SessionTabsStrip";
 /**
  * #W438 top-bar audit: session chrome only on the Sessions destination,
  * bot-lane switcher removed, command capsule beside the leading cluster,
@@ -7,12 +13,6 @@
  * (position:fixed left:16) lands at the same coordinates as the app shell.
  */
 import type { ComponentType, CSSProperties, ReactNode } from "react";
-import { t } from "@musepi/client-core";
-import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
-import { InstanceButton } from "@musepi/client-ui-connection/src/client/InstanceButton";
-import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
-import { GuiHeader } from "@musepi/client-ui-layout/src/client/GuiHeader";
-import type { SessionTabRow } from "@musepi/client-ui-sidebar/src/client/SessionTabsStrip";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
 
@@ -206,10 +206,8 @@ function clusters(body: ParentNode) {
 	const titleRect = title?.getBoundingClientRect();
 	const tabsRect = tabs?.getBoundingClientRect();
 	const centerLeft = Math.min(titleRect?.left ?? Infinity, tabsRect?.left ?? Infinity);
-	const overlapsCenter =
-		menuRect && Number.isFinite(centerLeft) ? menuRect.right > centerLeft + 0.5 : false;
-	const spacing =
-		menuRect && Number.isFinite(centerLeft) ? Math.round(centerLeft - menuRect.right) : null;
+	const overlapsCenter = menuRect && Number.isFinite(centerLeft) ? menuRect.right > centerLeft + 0.5 : false;
+	const spacing = menuRect && Number.isFinite(centerLeft) ? Math.round(centerLeft - menuRect.right) : null;
 	return {
 		commandInLeadingCluster: menuCluster?.contains(command ?? null) ?? false,
 		commandIndexAfterInstance: Boolean(
@@ -221,7 +219,12 @@ function clusters(body: ParentNode) {
 		commandTxt: command?.textContent?.trim() ?? "",
 		commandKey: q(".gui-header-command-key")?.textContent?.trim() ?? "",
 		commandRect: cmdRect
-			? { x: Math.round(cmdRect.x), y: Math.round(cmdRect.y), w: Math.round(cmdRect.width), h: Math.round(cmdRect.height) }
+			? {
+					x: Math.round(cmdRect.x),
+					y: Math.round(cmdRect.y),
+					w: Math.round(cmdRect.width),
+					h: Math.round(cmdRect.height),
+				}
 			: null,
 		instanceRect: pillRect ? { x: Math.round(pillRect.x), w: Math.round(pillRect.width) } : null,
 		clusterRect: menuRect
@@ -287,7 +290,7 @@ function stageMetrics(body: ParentNode) {
 	const idNameBox = identityName?.getBoundingClientRect();
 	const idOffset =
 		idArtBox && idNameBox
-			? +((idArtBox.top + idArtBox.height / 2) - (idNameBox.top + idNameBox.height / 2)).toFixed(1)
+			? +(idArtBox.top + idArtBox.height / 2 - (idNameBox.top + idNameBox.height / 2)).toFixed(1)
 			: null;
 	return {
 		elements: {
@@ -375,10 +378,7 @@ export default {
 	"bot header minimal": {
 		capture: "viewport",
 		async render(root: HTMLElement) {
-			await mount(
-				stage({ destination: "bot", botLane: true, tabs: [], botIdentity }),
-				root,
-			);
+			await mount(stage({ destination: "bot", botLane: true, tabs: [], botIdentity }), root);
 			await sleep(500);
 		},
 		measure: stageMetrics,

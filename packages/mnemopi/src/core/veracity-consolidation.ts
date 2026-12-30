@@ -270,11 +270,13 @@ export class VeracityConsolidator {
 				if (source !== undefined && source !== null && source !== "" && !sources.includes(source))
 					sources.push(source);
 				this.conn
-					.query(`
+					.query(
+						`
 						UPDATE consolidated_facts
 						SET confidence = ?, mention_count = ?, last_seen = ?, sources_json = ?, veracity = ?, updated_at = ?
 						WHERE id = ?
-					`)
+					`,
+					)
 					.run(newConfidence, newCount, now, JSON.stringify(sources), veracity, now, existing.id);
 				return {
 					subject,
@@ -299,11 +301,13 @@ export class VeracityConsolidator {
 			const baseConfidence = weight * 0.5;
 			const sources = source !== undefined && source !== null && source !== "" ? [source] : [];
 			this.conn
-				.query(`
+				.query(
+					`
 					INSERT INTO consolidated_facts
 					(id, subject, predicate, object, confidence, mention_count, first_seen, last_seen, sources_json, veracity)
 					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-				`)
+				`,
+				)
 				.run(factId, subject, predicate, object, baseConfidence, 1, now, now, JSON.stringify(sources), veracity);
 			for (const conflict of conflicts) this.recordConflict(factId, conflict.id, "contradiction", false);
 			return {
@@ -375,18 +379,22 @@ export class VeracityConsolidator {
 		const rows =
 			subject !== undefined && subject !== null
 				? (this.conn
-						.query(`
+						.query(
+							`
 							SELECT * FROM consolidated_facts
 							WHERE subject = ? AND confidence >= ? AND superseded_by IS NULL
 							ORDER BY confidence DESC, mention_count DESC
-						`)
+						`,
+						)
 						.all(subject, minConfidence) as ConsolidatedFactRow[])
 				: (this.conn
-						.query(`
+						.query(
+							`
 							SELECT * FROM consolidated_facts
 							WHERE confidence >= ? AND superseded_by IS NULL
 							ORDER BY confidence DESC, mention_count DESC
-						`)
+						`,
+						)
 						.all(minConfidence) as ConsolidatedFactRow[]);
 		return rows.map(row => ({
 			subject: row.subject,
@@ -418,18 +426,22 @@ export class VeracityConsolidator {
 	runConsolidationPass(): void {
 		this.serializedWrite(() => {
 			const primaryRows = this.conn
-				.query(`
+				.query(
+					`
 					SELECT * FROM consolidated_facts
 					WHERE mention_count > 2 AND superseded_by IS NULL
 					ORDER BY mention_count DESC
-				`)
+				`,
+				)
 				.all() as ConsolidatedFactRow[];
 			for (const row of primaryRows) {
 				const conflicts = this.conn
-					.query(`
+					.query(
+						`
 						SELECT * FROM consolidated_facts
 						WHERE subject = ? AND predicate = ? AND object != ? AND superseded_by IS NULL
-					`)
+					`,
+					)
 					.all(row.subject, row.predicate, row.object) as ConsolidatedFactRow[];
 				for (const conflict of conflicts) {
 					if (row.confidence > conflict.confidence) this.resolveConflictByFacts(row.id, conflict.id);

@@ -17,9 +17,9 @@
  * current treatment can be looked at rather than argued about.
  */
 import type { CSSProperties } from "react";
+import { ToolView } from "../../../../packages/client-core/src/tool-render/ToolView";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
-import { ToolView } from "../../../../packages/client-core/src/tool-render/ToolView";
 
 interface Sample {
 	id: string;

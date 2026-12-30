@@ -1,7 +1,7 @@
 import type { AgentMessage, Tokenizer } from "@musepi/pi-agent-core";
 import type { CompactionSettings } from "@musepi/pi-agent-core/compaction";
 import { effectiveReserveTokens, resolveThresholdTokens } from "@musepi/pi-agent-core/compaction";
-import type { Tool as AiTool, Model } from "@musepi/pi-ai";
+import type { Model, Tool as AiTool } from "@musepi/pi-ai";
 import { toolWireSchema } from "@musepi/pi-ai/utils/schema";
 import { formatNumber } from "@musepi/pi-utils";
 import type { Skill } from "../../extensibility/skills";

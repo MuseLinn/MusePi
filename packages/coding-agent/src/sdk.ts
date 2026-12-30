@@ -76,7 +76,7 @@ import type { ConnectorConnectOutcome } from "./connectors/connect-outcome";
 import { CursorExecHandlers, type CursorMcpResourceAdapter } from "./cursor";
 import { createBridgeEditTool, createBridgeGrepFactory } from "./cursor-bridge-tools";
 import { PRODUCT_SKILL_NAMES } from "./plugins/prompt/product-skills/index";
-import { type CollabToolHandle, collabTool } from "./tools/collab";
+import { collabTool, type CollabToolHandle } from "./tools/collab";
 import type { PluginManagementHandle } from "./tools/plugin-manager";
 import { jsonSchemaToTsType } from "./tools/run-code-signatures";
 import { type ScheduledTaskHandle, scheduleTaskTool } from "./tools/schedule-task";
@@ -94,8 +94,8 @@ import { disposeAllRubyKernelSessions, disposeRubyKernelSessionsByOwner } from "
 import { defaultEvalSessionId } from "./eval/session-id";
 import {
 	type CustomCommandsLoadResult,
-	type LoadedCustomCommand,
 	loadCustomCommands as loadCustomCommandsInternal,
+	type LoadedCustomCommand,
 } from "./extensibility/custom-commands";
 import { discoverCustomToolPaths, loadCustomTools, type ToolPathWithSource } from "./extensibility/custom-tools";
 import type { CustomTool, CustomToolContext, CustomToolSessionEvent } from "./extensibility/custom-tools/types";
@@ -107,13 +107,13 @@ import {
 import {
 	discoverAndLoadExtensions,
 	discoverExtensionPaths,
+	emitSessionStartEvent,
 	type ExtensionContext,
 	type ExtensionFactory,
 	type ExtensionModeDefinition,
 	ExtensionRunner,
 	ExtensionToolWrapper,
 	type ExtensionUIContext,
-	emitSessionStartEvent,
 	type LoadExtensionsResult,
 	loadPluginFromFactory,
 	pluginHostOwner,
@@ -134,9 +134,9 @@ import {
 } from "./extensibility/plugins/runtime/session-loader";
 import {
 	loadSkillsWithRoots as loadSkillsWithRootsInternal,
+	setActiveSkills,
 	type Skill,
 	type SkillWarning,
-	setActiveSkills,
 } from "./extensibility/skills";
 import { type FileSlashCommand, loadSlashCommands as loadSlashCommandsInternal } from "./extensibility/slash-commands";
 import { isBlockedMcpName, type ProjectPromptOverlay } from "./extensibility/token-budget";
@@ -203,8 +203,8 @@ import { CacheWarmer } from "./session/cache-warmer";
 import { createInterruptedTurnAbortMessage } from "./session/exit-diagnostics";
 import { memoryToolNamesForMode, normalizeMemoryMode, type SessionMemoryMode } from "./session/memory-mode";
 import {
-	type CustomMessage,
 	convertToLlm,
+	type CustomMessage,
 	LSP_LATE_DIAGNOSTIC_MESSAGE_TYPE,
 	replaceLlmImagesWithText,
 	USER_INTERRUPT_LABEL,
@@ -214,8 +214,8 @@ import { clampProviderContextImages } from "./session/provider-image-budget";
 import {
 	expandDefaultRetryFallbackChains,
 	findRetryFallbackCandidates,
-	type RetryFallbackResolutionContext,
 	resolveRetryFallbackChainKey,
+	type RetryFallbackResolutionContext,
 } from "./session/retry-fallback-chains";
 import { getRestorableSessionModels } from "./session/session-context";
 import { SessionManager } from "./session/session-manager";
@@ -226,8 +226,8 @@ import { createSnapcompactSavingsRecorder } from "./session/snapcompact-savings-
 import { closeAllConnections } from "./ssh/connection-manager";
 import { unmountAll } from "./ssh/sshfs-mount";
 import {
-	type BuildSystemPromptResult,
 	buildSystemPrompt as buildSystemPromptInternal,
+	type BuildSystemPromptResult,
 	loadProjectContextFiles as loadContextFilesInternal,
 	projectSystemPromptToolMetadata,
 } from "./system-prompt";
@@ -239,8 +239,8 @@ import { isScoutSpawnable } from "./task/spawn-policy";
 import type { StructuredSubagentSchemaMode } from "./task/types";
 import {
 	AUTO_THINKING,
-	type ConfiguredThinkingLevel,
 	concreteThinkingLevel,
+	type ConfiguredThinkingLevel,
 	parseConfiguredThinkingLevel,
 	parseThinkingLevel,
 	resolveProvisionalAutoLevel,
@@ -254,27 +254,27 @@ import {
 	createOrchestratorTools,
 	createTools,
 	createVibeTools,
-	type DeferredDiagnosticsEntry,
 	defaultLoadModeForToolName,
+	type DeferredDiagnosticsEntry,
 	discoverStartupLspServers,
 	EditTool,
 	EvalTool,
+	getSearchTools,
 	GlobTool,
 	GrepTool,
-	getSearchTools,
 	HIDDEN_TOOLS,
 	isMountableUnderXdev,
-	type LspStartupServerInfo,
 	listXdevTools,
+	type LspStartupServerInfo,
 	ReadTool,
 	releaseComputerSessionsForOwner,
 	resolveMountedXdevExecutable,
 	supportsExternalThinking,
 	type Tool,
 	type ToolSession,
+	warmupLspServers,
 	WebSearchTool,
 	WriteTool,
-	warmupLspServers,
 	xdevDocsAll,
 	xdevEntries,
 } from "./tools";

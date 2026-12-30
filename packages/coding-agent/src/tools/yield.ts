@@ -12,8 +12,8 @@ import {
 	sanitizeSchemaForStrictMode,
 	tryEnforceStrictSchema,
 } from "@musepi/pi-ai/utils/schema";
-import { subprocessToolRegistry } from "../task/subprocess-tool-registry";
 import type { ToolSession } from ".";
+import { subprocessToolRegistry } from "../task/subprocess-tool-registry";
 import { buildOutputValidator, formatAllValidationIssues } from "./output-schema-validator";
 
 const YIELD_RESULT_FORMAT_HINT =

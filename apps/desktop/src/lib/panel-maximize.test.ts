@@ -1,11 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import { Window } from "happy-dom";
 import {
 	measurePanelMaximizedGeometry,
 	panelMaximizeColumn,
 	panelSeamX,
 	seamAnchorRight,
 } from "@musepi/client-core/src/lib/panel-maximize";
+import { Window } from "happy-dom";
 
 /**
  * The right panel's width grip sits in the middle of the gap between the scene

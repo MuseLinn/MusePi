@@ -19,8 +19,8 @@ import {
 	type Constructor,
 	type Def,
 	distributeFilter,
-	type EmbeddableSchema,
 	embed,
+	type EmbeddableSchema,
 	expectedOf,
 	hasMorph,
 	type IR,
@@ -28,8 +28,8 @@ import {
 	isSimpleIR,
 	keyOf,
 	markThisOnlyResolver,
-	type PropIR,
 	parseDef,
+	type PropIR,
 	registerAssignability,
 	type TupleIR,
 } from "./ir";
@@ -560,7 +560,8 @@ const EMPTY_META: TypeMeta = {};
 const ARK_COMPAT_SCOPE = Object.freeze({ internal: Object.freeze({ name: "ark" as const }) });
 
 interface InternalType
-	extends Type<unknown, unknown>,
+	extends
+		Type<unknown, unknown>,
 		FluentMethods<unknown, unknown>,
 		ObjectMethods<Record<PropertyKey, unknown>, unknown> {
 	(data: unknown): unknown;
@@ -2813,10 +2814,7 @@ function preformattedKeyword(name: string): PreformattedKeyword {
 }
 
 type MatchDefault<input = unknown, output = unknown> =
-	| "assert"
-	| "never"
-	| "reject"
-	| ((input: input, ...args: readonly unknown[]) => output);
+	"assert" | "never" | "reject" | ((input: input, ...args: readonly unknown[]) => output);
 
 type MatchCaseOutput<cases> = {
 	[key in keyof cases]: cases[key] extends (...args: never[]) => infer output ? output : never;

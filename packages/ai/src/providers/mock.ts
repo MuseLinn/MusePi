@@ -109,8 +109,7 @@ export interface MockResponse {
 
 /** Handler resolved per call: static script or function. */
 export type MockHandler =
-	| MockResponse
-	| ((context: GenerateContext, options?: SimpleStreamOptions) => MockResponse | Promise<MockResponse>);
+	MockResponse | ((context: GenerateContext, options?: SimpleStreamOptions) => MockResponse | Promise<MockResponse>);
 
 /**
  * A source of handlers, one per call.

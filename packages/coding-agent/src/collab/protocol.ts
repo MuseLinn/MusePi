@@ -9,6 +9,7 @@
 
 import type { ImageContent, Model } from "@musepi/pi-ai";
 import type {
+	AgentSnapshot as WireAgentSnapshot,
 	BusChannel,
 	CollabUiRequest,
 	Participant,
@@ -17,7 +18,6 @@ import type {
 	SessionOwner,
 	SessionState,
 	ToolApprovalRequest,
-	AgentSnapshot as WireAgentSnapshot,
 } from "@musepi/pi-wire";
 import { DEFAULT_RELAY_URL, ENVELOPE_HEADER_LENGTH, ROOM_ID_BYTES } from "@musepi/pi-wire";
 import type { ContextUsage } from "../extensibility/extensions/types";

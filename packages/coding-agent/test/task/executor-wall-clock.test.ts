@@ -462,10 +462,7 @@ describe("runSubprocess wall clock (task.maxRuntimeMs)", () => {
 		};
 		let listenerRef: ((event: AgentSessionEvent) => void) | undefined;
 		let lastAssistantMessage:
-			| typeof firstAssistantMessage
-			| typeof rejectedYieldMessage
-			| typeof validYieldMessage
-			| undefined;
+			typeof firstAssistantMessage | typeof rejectedYieldMessage | typeof validYieldMessage | undefined;
 		let waitForIdleCalls = 0;
 		let abortCount = 0;
 		let abortCountBeforeRejectedYieldExecutionEnd: number | undefined;
@@ -597,10 +594,7 @@ describe("runSubprocess wall clock (task.maxRuntimeMs)", () => {
 		};
 		let listenerRef: ((event: AgentSessionEvent) => void) | undefined;
 		let lastAssistantMessage:
-			| typeof firstAssistantMessage
-			| typeof incrementalYieldMessage
-			| typeof followingAssistantMessage
-			| undefined;
+			typeof firstAssistantMessage | typeof incrementalYieldMessage | typeof followingAssistantMessage | undefined;
 		let waitForIdleCalls = 0;
 		let abortCount = 0;
 		let abortCountBeforeYieldExecutionEnd: number | undefined;

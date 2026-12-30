@@ -1,6 +1,6 @@
 import { OmpTypeError } from "./errors";
 import type { Def, EmbeddableSchema } from "./ir";
-import { type NarrowContext, type Type as OmpType, type ToJsonSchemaOptions, type } from "./type";
+import { type NarrowContext, type ToJsonSchemaOptions, type Type as OmpType, type } from "./type";
 
 export interface Meta {
 	title?: string;
@@ -42,8 +42,7 @@ export interface TypeBoxValidationFailure {
 }
 
 export type TypeBoxSafeParseResult<T> =
-	| { success: true; data: T }
-	| { success: false; error: TypeBoxValidationFailure };
+	{ success: true; data: T } | { success: false; error: TypeBoxValidationFailure };
 
 interface LegacyTypeBoxCompat<T> {
 	/** TypeBox compatibility validator used by legacy extension loaders. */

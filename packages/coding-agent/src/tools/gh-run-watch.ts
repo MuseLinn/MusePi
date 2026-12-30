@@ -1,7 +1,7 @@
 import { scheduler } from "node:timers/promises";
 import type { AgentToolResult, AgentToolUpdateCallback } from "@musepi/pi-agent-core";
-import * as git from "../utils/git";
 import type { ToolSession } from ".";
+import * as git from "../utils/git";
 import type {
 	GhRunWatchFailedLogDetails,
 	GhRunWatchJobDetails,
@@ -35,7 +35,7 @@ import type {
 	GhRunSnapshot,
 	GithubInput,
 } from "./gh-types";
-import { ToolError, throwIfAborted } from "./tool-errors";
+import { throwIfAborted, ToolError } from "./tool-errors";
 
 export const RUN_WATCH_INTERVAL_DEFAULT = 3;
 export const RUN_WATCH_INTERVAL_SLOW = 15;

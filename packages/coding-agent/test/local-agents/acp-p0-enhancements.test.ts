@@ -8,8 +8,8 @@ import { createDaemonPermissionBridge } from "../../src/local-agents/permission-
 import {
 	disposeLocalDriversForSession,
 	localAgentModel,
-	type RemoteLocalAgentEvent,
 	registerLocalAcpDriver,
+	type RemoteLocalAgentEvent,
 } from "../../src/local-agents/provider";
 import { builtinLocalAgent } from "../../src/local-agents/registry";
 import type { ClientBridge } from "../../src/session/client-bridge";

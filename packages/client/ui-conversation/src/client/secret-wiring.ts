@@ -1,7 +1,7 @@
 import {
 	type SecretAnswer,
-	type SecretRequest,
 	secretHttpFromPayload,
+	type SecretRequest,
 } from "@musepi/client-core/src/components/SecretCard";
 import type { SecretAnswerParams, SecretRequestPayload } from "@musepi/pi-wire";
 

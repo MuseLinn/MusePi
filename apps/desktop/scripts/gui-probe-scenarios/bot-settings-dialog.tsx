@@ -1,3 +1,4 @@
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 /**
  * A bot's settings dialog, rendered with the real stylesheets.
  *
@@ -7,10 +8,9 @@
  * the failure mode of a two-column layout in a narrow dialog.
  */
 import type { CSSProperties } from "react";
+import { BotSettingsDialog } from "../../src/plugins/bot-lane/settings";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
-import { BotSettingsDialog } from "../../src/plugins/bot-lane/settings";
-import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 
 const baseBot = {
 	id: "hagen",
@@ -23,8 +23,7 @@ const baseBot = {
 
 const engineProbeRpc = () => ({
 	request: async (method: string) => {
-		if (method === "bot.get")
-			return { ...baseBot, engine: "local:opencode" };
+		if (method === "bot.get") return { ...baseBot, engine: "local:opencode" };
 		if (method === "bot.persona") return { identity: "统筹", soul: "先确认再动手。", user: "林，常驻上海。" };
 		if (method === "cron.list") return { tasks: [], runs: [] };
 		if (method === "models.listAvailable")
@@ -32,7 +31,14 @@ const engineProbeRpc = () => ({
 		if (method === "presets.list") return { modes: [{ id: "work", label: "Work" }] };
 		if (method === "localAgents.list" || method === "localAgents.refresh")
 			return [
-				{ id: "opencode", name: "OpenCode", kind: "acp", command: "/usr/bin/opencode", detected: true, loginState: true },
+				{
+					id: "opencode",
+					name: "OpenCode",
+					kind: "acp",
+					command: "/usr/bin/opencode",
+					detected: true,
+					loginState: true,
+				},
 				{
 					id: "codex",
 					name: "Codex",
@@ -58,19 +64,25 @@ const paneFor = (bot: typeof baseBot) => (
 							method === "cron.list"
 								? {
 										tasks: [
-											{ id: "r1", name: "每日梳理配色", enabled: true, botId: "hagen", state: { nextRunAt: Date.now() + 5_400_000 } },
+											{
+												id: "r1",
+												name: "每日梳理配色",
+												enabled: true,
+												botId: "hagen",
+												state: { nextRunAt: Date.now() + 5_400_000 },
+											},
 											// Another bot's routine: the dialog is about THIS bot.
 											{ id: "r2", name: "别人的任务", enabled: true, botId: "leo", state: {} },
 										],
 										runs: [],
 									}
 								: method === "bot.persona"
-								? { identity: "统筹", soul: "先确认再动手。", user: "林，常驻上海。" }
-								: method === "models.listAvailable"
-								? [{ id: "mock-model", name: "Mock Model", provider: "mock", providerLabel: "Mock" }]
-								: method === "presets.list"
-									? { modes: [{ id: "work", label: "Work" }] }
-									: { ok: true },
+									? { identity: "统筹", soul: "先确认再动手。", user: "林，常驻上海。" }
+									: method === "models.listAvailable"
+										? [{ id: "mock-model", name: "Mock Model", provider: "mock", providerLabel: "Mock" }]
+										: method === "presets.list"
+											? { modes: [{ id: "work", label: "Work" }] }
+											: { ok: true },
 					} as never
 				}
 				bot={bot}
@@ -236,8 +248,8 @@ const scenarios = {
 			const raw = body.querySelector<HTMLElement>("[data-call-log]")?.textContent ?? "[]";
 			const calls = JSON.parse(raw || "[]") as Array<{ method: string; params: unknown }>;
 			const sections = [...body.querySelectorAll<HTMLElement>(".gui-bot-look-section")];
-			const tilesPerSection = sections.map(section =>
-				section.querySelectorAll(".gui-bot-look-flat button[role='radio']").length,
+			const tilesPerSection = sections.map(
+				section => section.querySelectorAll(".gui-bot-look-flat button[role='radio']").length,
 			);
 			const tiles = [...body.querySelectorAll<HTMLElement>(".gui-bot-look-flat button[role='radio']")];
 			const stages = [...body.querySelectorAll<HTMLElement>(".gui-bot-look-family-stage")];
@@ -252,7 +264,10 @@ const scenarios = {
 			// A tile is only usable if the art inside it has a real box: the
 			// pet/orb renderers size themselves, and a zero-height stage is a
 			// row of blank tiles that still measures as present.
-			const smallestStage = stages.reduce((min, node) => Math.min(min, node.getBoundingClientRect().height), Infinity);
+			const smallestStage = stages.reduce(
+				(min, node) => Math.min(min, node.getBoundingClientRect().height),
+				Infinity,
+			);
 			return {
 				elements: {
 					grid: readElement(body.querySelector(".gui-bot-look-flat-scroll")),
@@ -262,10 +277,8 @@ const scenarios = {
 				tiles: tiles.length,
 				everySectionHasTiles: tilesPerSection.every(count => count >= 1),
 				selected: selectedTiles.length,
-				selectedInLastSection:
-					clicked && sections[sections.length - 1]?.contains(clicked) ? 1 : 0,
-				writtenMatchesClick:
-					written !== null && clickedFace !== null && written.includes(clickedFace) ? 1 : 0,
+				selectedInLastSection: clicked && sections[sections.length - 1]?.contains(clicked) ? 1 : 0,
+				writtenMatchesClick: written !== null && clickedFace !== null && written.includes(clickedFace) ? 1 : 0,
 				stageHeight: Number.isFinite(smallestStage) ? Math.round(smallestStage) : 0,
 				written,
 			};
@@ -364,7 +377,9 @@ const scenarios = {
 			await new Promise(resolve => setTimeout(resolve, 140));
 			const openState = {
 				expanded: host.querySelector<HTMLElement>("[data-bot-picker='model']")?.getAttribute("aria-expanded"),
-				groups: [...host.querySelectorAll<HTMLElement>(".gui-bot-picker-group")].map(node => node.textContent ?? ""),
+				groups: [...host.querySelectorAll<HTMLElement>(".gui-bot-picker-group")].map(
+					node => node.textContent ?? "",
+				),
 				rows: host.querySelectorAll<HTMLElement>("[data-bot-picker-kind='option']").length,
 			};
 			await pick("other/flash");
@@ -451,7 +466,9 @@ const scenarios = {
 		async measure(body: ParentNode) {
 			const panel = body.querySelector<HTMLElement>(".gui-bot-picker-panel");
 			const options = [...body.querySelectorAll<HTMLElement>("[data-bot-picker-kind='option']")];
-			const selected = [...body.querySelectorAll<HTMLElement>("[data-bot-picker-kind='option'][aria-selected='true']")];
+			const selected = [
+				...body.querySelectorAll<HTMLElement>("[data-bot-picker-kind='option'][aria-selected='true']"),
+			];
 			const search = body.querySelector<HTMLInputElement>(".gui-bot-picker-input");
 			return {
 				elements: {
@@ -459,7 +476,9 @@ const scenarios = {
 					firstOption: readElement(options[0] ?? null),
 					search: readElement(search),
 				},
-				groups: [...body.querySelectorAll<HTMLElement>(".gui-bot-picker-group")].map(node => node.textContent ?? ""),
+				groups: [...body.querySelectorAll<HTMLElement>(".gui-bot-picker-group")].map(
+					node => node.textContent ?? "",
+				),
 				// Exactly one catalog row is marked, and it is the stored model.
 				selected: selected.map(node => node.dataset.botPickerValue ?? ""),
 				// The search field is where the keyboard lands, so typing narrows
@@ -551,7 +570,13 @@ const scenarios = {
 			// the whole current list. A seed rebuilt per call would make a second
 			// press undo the first one's effect.
 			let tasks = [
-				{ id: "r1", name: "每日梳理配色", enabled: true, botId: "hagen", state: { nextRunAt: Date.now() + 5_400_000 } },
+				{
+					id: "r1",
+					name: "每日梳理配色",
+					enabled: true,
+					botId: "hagen",
+					state: { nextRunAt: Date.now() + 5_400_000 },
+				},
 			];
 			const monitored = (
 				<div style={{ width: 900, height: 700, background: "var(--color-background)" } as CSSProperties}>
@@ -721,7 +746,10 @@ const scenarios = {
 			const fillBox = fill?.getBoundingClientRect();
 			const ratio = gaugeBox && fillBox && gaugeBox.width > 0 ? (fillBox.width / gaugeBox.width) * 100 : 0;
 			return {
-				elements: { gauge: readElement(gauge), preview: readElement(body.querySelector(".gui-bot-memory-preview")) },
+				elements: {
+					gauge: readElement(gauge),
+					preview: readElement(body.querySelector(".gui-bot-memory-preview")),
+				},
 				tone: gauge?.dataset.botMemoryGauge ?? "",
 				files: files.map(node => node.dataset.botMemoryFile ?? ""),
 				// The fill must actually fill: a zero-width bar inside a visible track

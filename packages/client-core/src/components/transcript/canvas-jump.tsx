@@ -128,11 +128,7 @@ export function openContentFromChat(kind: string, content: unknown, key?: string
 	);
 }
 
-export {
-	canOpenReviewFromChat,
-	type OpenReviewRequest,
-	openReviewFromChat,
-} from "../../lib/open-file-panel.js";
+export { canOpenReviewFromChat, type OpenReviewRequest, openReviewFromChat } from "../../lib/open-file-panel.js";
 
 /** Subscribe to content delivered to `tabId` via {@link openContentFromChat}. */
 export function subscribePanelContent(tabId: string, handler: (content: unknown) => void): () => void {

@@ -1,5 +1,5 @@
 import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
-import { PanelLeftClose as PanelLeftCloseIconData, PanelLeft as PanelLeftIconData } from "lucide";
+import { PanelLeft as PanelLeftIconData, PanelLeftClose as PanelLeftCloseIconData } from "lucide";
 import { Archive, ChevronRight, Loader2, Pencil, Plus, Search, Square, Trash2 } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";

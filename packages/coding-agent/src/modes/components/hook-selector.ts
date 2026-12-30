@@ -15,8 +15,8 @@ import {
 	replaceTabs,
 	Spacer,
 	Text,
-	type TUI,
 	truncateToWidth,
+	type TUI,
 	visibleWidth,
 	wrapTextWithAnsi,
 } from "@musepi/pi-tui";
@@ -27,7 +27,7 @@ import {
 	matchesSelectDown,
 	matchesSelectUp,
 } from "../../modes/utils/keybinding-matchers";
-import { getMarkdownTheme, type ThemeColor, theme } from "../../render/theme/theme";
+import { getMarkdownTheme, theme, type ThemeColor } from "../../render/theme/theme";
 import { CountdownTimer } from "./countdown-timer";
 import { DynamicBorder } from "./dynamic-border";
 import { renderSegmentTrack } from "./segment-track";

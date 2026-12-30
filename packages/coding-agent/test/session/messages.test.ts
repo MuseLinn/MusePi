@@ -2,8 +2,8 @@ import { describe, expect, it } from "bun:test";
 import type { AgentMessage } from "@musepi/pi-agent-core";
 import type { AssistantMessage } from "@musepi/pi-ai";
 import {
-	type CustomMessage,
 	convertToLlm,
+	type CustomMessage,
 	INTERRUPTED_THINKING_MESSAGE_TYPE,
 	replaceLlmImagesWithText,
 	SKILL_PROMPT_MESSAGE_TYPE,

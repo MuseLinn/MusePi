@@ -6,8 +6,8 @@ import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { resolveActiveSection, SECTION_ALIAS } from "../src/lib/settings-nav";
-import { navGroups, SettingsNav } from "../src/plugins/settings-shell/SettingsNav";
 import { searchBilingualSettings } from "../src/plugins/settings-shell/search-agent";
+import { navGroups, SettingsNav } from "../src/plugins/settings-shell/SettingsNav";
 
 const roots: Root[] = [];
 const hosts: HTMLElement[] = [];

@@ -9,7 +9,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { RouteTable, rejectionForOrigin } from "./web-routes";
+import { rejectionForOrigin, RouteTable } from "./web-routes";
 
 /** A handler that echoes its own name, so the winner is visible. */
 function named(name: string) {

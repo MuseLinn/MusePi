@@ -28,8 +28,8 @@ import {
 	QUOTA_DISPLAY_MODE_CHANGED_EVENT,
 	QUOTA_DISPLAY_MODE_KEY,
 	type QuotaDisplayMode,
-	type QuotaReportSource,
 	quotaReportKey,
+	type QuotaReportSource,
 	quotaUsedFraction,
 	readQuotaDisplayMode,
 	reportAccountLabel,
@@ -221,7 +221,9 @@ function buildUsageRowsFromReports(reports: readonly UsageReportView[], nowMs: n
 			const key = `${limit.label}|${windowId}`;
 			const row = windows.get(key) ?? { label: limit.label, windowLabel, cells: [] };
 			const resetsIn =
-				typeof limit.window?.resetsAt === "number" && Number.isFinite(limit.window.resetsAt) && limit.window.resetsAt > nowMs
+				typeof limit.window?.resetsAt === "number" &&
+				Number.isFinite(limit.window.resetsAt) &&
+				limit.window.resetsAt > nowMs
 					? limit.window.resetsAt - nowMs
 					: undefined;
 			row.cells.push({

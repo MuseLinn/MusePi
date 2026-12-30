@@ -16,9 +16,9 @@ import { act, type ReactNode, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
 	readStartupMode,
+	shouldAutoRestoreOnBoot,
 	STARTUP_MODE_CHANGED_EVENT,
 	STARTUP_MODE_KEY,
-	shouldAutoRestoreOnBoot,
 	writeStartupMode,
 } from "../src/app";
 import { ACTIVE_SESSION_KEY } from "../src/lib/boot-restore";

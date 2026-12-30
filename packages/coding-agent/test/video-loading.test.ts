@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 import type { Model, VideoContent } from "@musepi/pi-ai";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { TempDir } from "@musepi/pi-utils";
-
 import { fileUrlPath, normalizeModelContextVideos } from "../src/utils/video-loading";
 
 function model(input: Array<"text" | "image" | "video">): Model<"google-generative-ai"> {

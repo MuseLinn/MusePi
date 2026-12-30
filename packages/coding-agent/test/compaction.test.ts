@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import * as path from "node:path";
 import { type AgentMessage, Tokenizer } from "@musepi/pi-agent-core";
 import {
-	type CompactionSettings,
 	calculateContextTokens,
 	compact,
 	compactionContextTokens,
+	type CompactionSettings,
 	DEFAULT_COMPACTION_SETTINGS,
 	findCutPoint,
 	getLastAssistantUsage,

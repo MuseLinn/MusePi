@@ -58,8 +58,14 @@ declare const chrome: {
 		onRemoved: ChromeEvent<(tabId: number, removeInfo: { windowId: number }) => void>;
 	};
 	tabGroups: {
-		query(queryInfo: { title?: string; windowId?: number }): Promise<Array<{ id: number; windowId: number; title?: string }>>;
-		update(groupId: number, updateProperties: { title?: string; color?: string; collapsed?: boolean }): Promise<unknown>;
+		query(queryInfo: {
+			title?: string;
+			windowId?: number;
+		}): Promise<Array<{ id: number; windowId: number; title?: string }>>;
+		update(
+			groupId: number,
+			updateProperties: { title?: string; color?: string; collapsed?: boolean },
+		): Promise<unknown>;
 	};
 	windows: {
 		update(windowId: number, updateInfo: { focused?: boolean }): Promise<unknown>;

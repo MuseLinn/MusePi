@@ -26,7 +26,7 @@ import {
 	useState,
 } from "react";
 import { copyToClipboard, openMiniChat, pickFile, saveText } from "../../lib/electron";
-import { type BotWaitingFor, botRowSubtitle, botStatusKind, botWaitingParts } from "./status";
+import { botRowSubtitle, botStatusKind, type BotWaitingFor, botWaitingParts } from "./status";
 
 function botAcpRuntimeIndicator(engine: string | undefined | null, working: boolean): ReactNode {
 	const id = engineBadgeId(engine);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { isConnectorApproved, projectConnectorServers } from "./runtime";
-import { type ConnectorCatalogEntry, type ConnectorStateFile, connectorCommandFingerprint } from "./types";
+import { type ConnectorCatalogEntry, connectorCommandFingerprint, type ConnectorStateFile } from "./types";
 
 const alpha: ConnectorCatalogEntry = {
 	id: "alpha",

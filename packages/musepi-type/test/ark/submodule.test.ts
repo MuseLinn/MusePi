@@ -3,8 +3,8 @@ import {
 	type BoundModule,
 	type Module,
 	type Scope,
-	type Submodule,
 	scope,
+	type Submodule,
 	type Type,
 	type,
 } from "@musepi/musepi-type/ark";

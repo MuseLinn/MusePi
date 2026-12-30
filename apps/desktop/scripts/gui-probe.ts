@@ -1089,7 +1089,7 @@ async function encodeScenarioMp4(args: {
  * resize in this headless Chrome, which collapses floating menus mid-recording.
  */
 type ProbePage = Awaited<
-	ReturnType<Awaited<ReturnType<typeof import("puppeteer-core")["default"]["launch"]>>["newPage"]>
+	ReturnType<Awaited<ReturnType<(typeof import("puppeteer-core"))["default"]["launch"]>>["newPage"]>
 >;
 
 interface ScenarioStep {
@@ -1423,7 +1423,7 @@ async function runCli(argv: string[]): Promise<void> {
 	await Bun.write(join(outDir, ".probe-keep"), "");
 	let exitCode = 0;
 	let server: { url: string; stop: () => void } | undefined;
-	let browser: Awaited<ReturnType<typeof import("puppeteer-core")["default"]["launch"]>> | undefined;
+	let browser: Awaited<ReturnType<(typeof import("puppeteer-core"))["default"]["launch"]>> | undefined;
 	try {
 		const bundleName = await bundleScenario(scenarioPath, workDir);
 		server = serveWorkDir(workDir);

@@ -37,8 +37,8 @@ import { createAnthropicFileClient } from "../blob-broker/provider-files-anthrop
 import { createGeminiProviderFileClient } from "../blob-broker/provider-files-gemini";
 import { createOpenAIFileClient } from "../blob-broker/provider-files-openai";
 import {
-	type BlobBrokerSavingsStatus,
 	blobBrokerSavingsJournalPath,
+	type BlobBrokerSavingsStatus,
 	readBlobBrokerSavingsStatus,
 } from "../blob-broker/savings";
 import { providerFileCachePath, resolveBlobBrokerConfigs } from "../blob-broker/service";
@@ -185,11 +185,7 @@ export interface ImagesErrorResult {
 }
 
 export type ImagesCommandResult =
-	| ImagesStatusResult
-	| ImagesDoctorResult
-	| ImagesProbeResult
-	| ImagesPurgeResult
-	| ImagesErrorResult;
+	ImagesStatusResult | ImagesDoctorResult | ImagesProbeResult | ImagesPurgeResult | ImagesErrorResult;
 
 const BINARY_BY_DESTINATION: Readonly<Partial<Record<BlobDestinationId, string>>> = {
 	cloudflared: "cloudflared",

@@ -10,7 +10,7 @@ import {
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { RpcClient } from "@musepi/client-core";
-import { SlidingNumber, type TranslationKey, t } from "@musepi/client-core";
+import { SlidingNumber, t, type TranslationKey } from "@musepi/client-core";
 import { FILE_WORKSPACE_SURFACE } from "@musepi/client-core/src/lib/file-workspace";
 import { selectLaunchablePanelTabs, selectPanelTabComponent } from "@musepi/client-core/src/lib/slot-core";
 import { SlotComponentHost } from "@musepi/client-core/src/lib/slot-host-engine";
@@ -18,11 +18,11 @@ import { extTabGlyph, extTabMorphPair, surfaceMorphPair } from "@musepi/client-c
 import {
 	readHiddenSurfaces,
 	readSurfaceOrder,
-	SURFACES,
-	type SurfaceDescriptor,
-	type SurfaceProps,
 	surfaceById,
+	type SurfaceDescriptor,
 	surfaceLaneHidden,
+	type SurfaceProps,
+	SURFACES,
 	surfaceVisible,
 	writeHiddenSurfaces,
 	writeSurfaceOrder,

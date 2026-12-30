@@ -1,14 +1,14 @@
 import { Marked, type Renderer, type Tokens } from "@musepi/pi-utils/marked";
 import {
+	AlignJustify as NoLinesGlyphData,
 	Check as CheckGlyphData,
 	CircleAlert as CircleAlertIconData,
 	Copy as CopyGlyphData,
 	Info as InfoIconData,
 	Lightbulb as LightbulbIconData,
 	ListOrdered as LinesGlyphData,
-	AlignJustify as NoLinesGlyphData,
-	StretchHorizontal as NoWrapGlyphData,
 	ShieldAlert as ShieldAlertIconData,
+	StretchHorizontal as NoWrapGlyphData,
 	TriangleAlert as TriangleAlertIconData,
 	WrapText as WrapGlyphData,
 } from "lucide";
@@ -24,7 +24,7 @@ interface MorphIconElement extends HTMLElement {
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { getLocaleSnapshot, type TranslationKey, t } from "../../i18n/index.js";
+import { getLocaleSnapshot, t, type TranslationKey } from "../../i18n/index.js";
 import { openFileInPanel } from "../../lib/open-file-panel.js";
 
 const ADVISORY_SEV_KEY: Record<string, TranslationKey> = {
@@ -44,10 +44,10 @@ const ALERT_ICON_SVG: Record<GithubAlertKind, string> = {
 import {
 	advanceTail,
 	EMPTY_TAIL,
+	markdownBlockDef,
 	type MarkdownBlockLabels,
 	type MarkdownTableCellPayload,
 	type MarkdownTablePayload,
-	markdownBlockDef,
 	setBlockGlyph,
 	type TailState,
 } from "@musepi/client-markdown";
@@ -65,15 +65,14 @@ import {
 	setAnswerMarks,
 } from "../../ui-blocks/answers.js";
 import { isUiBlockLanguage, renderUiBlockFence, splitOpenUiFence } from "../../ui-blocks/render.js";
-import type { ImageActionItem } from "../image-actions.js";
 import { ImageActionsMenu } from "../image-actions-menu.js";
+import type { ImageActionItem } from "../image-actions.js";
 import { flyFrame, motionDisabled } from "../image-morph";
 import { fileTypeBadge } from "./file-badge.js";
 import { escapeHtml, highlightToCodeHtml } from "./highlight";
 import { useCodeHighlight } from "./highlight-context";
 import { parseInlineRefs } from "./inline-refs";
 import { isLocalImageSrc, localImagePath } from "./local-image.js";
-import { MarkdownCarousel } from "./MarkdownCarousel";
 import {
 	type GithubAlertKind,
 	githubAlertLabel,
@@ -81,6 +80,7 @@ import {
 	renderLucideIconSvg,
 	splitCarouselSlides,
 } from "./markdown-shared";
+import { MarkdownCarousel } from "./MarkdownCarousel";
 import { displayMathSource, isKatexReady, mathExtensions, preloadKatex, renderDisplayHtml } from "./math";
 import {
 	diagramBlockSource,
@@ -580,9 +580,7 @@ const md = new Marked({
 					const advisor = /advisor="([^"]+)"/i.exec(attrs)?.[1] ?? "";
 					const note = escapeHtml(unescapeHtml((m[2] ?? "").trim()));
 					const sev = (/^(blocker|concern|nit)$/.test(severity) ? severity : "nit") as
-						| "blocker"
-						| "concern"
-						| "nit";
+						"blocker" | "concern" | "nit";
 					out.push(
 						`<aside class="tr-advisory tr-advisory--${sev}">` +
 							`<div class="tr-advisory-head">` +

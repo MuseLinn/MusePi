@@ -1,4 +1,4 @@
-import { type TranslationKey, t } from "@musepi/client-core";
+import { t, type TranslationKey } from "@musepi/client-core";
 import { Button } from "@musepi/client-ui-primitives";
 import { RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";

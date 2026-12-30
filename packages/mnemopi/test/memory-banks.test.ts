@@ -3,9 +3,9 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-	BankManager,
 	bankDbPath,
 	bankExists,
+	BankManager,
 	createBank,
 	deleteBank,
 	getBank,

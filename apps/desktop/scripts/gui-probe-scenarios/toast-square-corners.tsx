@@ -23,8 +23,7 @@ export default {
 						position: "relative",
 						width: 900,
 						height: 420,
-						background:
-							"repeating-linear-gradient(45deg, #b3543f 0 26px, #3f6db3 26px 52px, #e0a94a 52px 78px)",
+						background: "repeating-linear-gradient(45deg, #b3543f 0 26px, #3f6db3 26px 52px, #e0a94a 52px 78px)",
 						overflow: "hidden",
 					}}
 				>

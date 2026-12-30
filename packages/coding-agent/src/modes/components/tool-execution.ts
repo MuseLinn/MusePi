@@ -6,8 +6,8 @@ import {
 	Container,
 	getImageDimensions,
 	Image,
-	ImageProtocol,
 	imageFallback,
+	ImageProtocol,
 	type NativeScrollbackLiveRegion,
 	Spacer,
 	TERMINAL,
@@ -1128,8 +1128,7 @@ export class ToolExecutionComponent extends Container implements NativeScrollbac
 
 			// Check for multi-file edit results
 			const perFileResults = this.#result?.details?.perFileResults as
-				| Array<{ path: string; isError?: boolean }>
-				| undefined;
+				Array<{ path: string; isError?: boolean }> | undefined;
 			if (perFileResults && perFileResults.length > 1) {
 				// Multi-file: render each file as its own Box (identical to separate tool calls)
 				this.#contentBox.setBgFn(undefined);
@@ -1450,8 +1449,7 @@ export class ToolExecutionComponent extends Container implements NativeScrollbac
 	#isBenignSkip(): boolean {
 		if (this.#isPartial || !this.#result) return false;
 		const details = this.#result.details as
-			| { __synthetic?: boolean; __interrupted?: boolean; source?: string; execution?: string }
-			| undefined;
+			{ __synthetic?: boolean; __interrupted?: boolean; source?: string; execution?: string } | undefined;
 		if (details?.source !== "interrupt_skipped") return false;
 		return details.__synthetic === true || (details.__interrupted === true && details.execution === "started");
 	}

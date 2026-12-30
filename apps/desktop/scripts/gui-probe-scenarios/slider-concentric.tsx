@@ -45,7 +45,8 @@ function measureBox(body: ParentNode, index: number) {
 	return {
 		knobVsDot: Math.abs(knobCenter - centerX(activeDot)),
 		knobVsCap: Math.abs(knobCenter - (index === 0 ? capLeft : index === 2 ? capRight : centerX(activeDot))),
-		knobOutsideGroove: grooveRect && knobRect ? Math.max(0, grooveRect.left - knobRect.left, knobRect.right - grooveRect.right) : -1,
+		knobOutsideGroove:
+			grooveRect && knobRect ? Math.max(0, grooveRect.left - knobRect.left, knobRect.right - grooveRect.right) : -1,
 		knobLuminance: knob ? Math.round(luminanceOf(getComputedStyle(knob).backgroundColor) * 100) / 100 : -1,
 	};
 }

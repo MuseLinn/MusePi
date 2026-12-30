@@ -163,8 +163,7 @@ export function activeHelperCount(botId: string, agentDir: string = getAgentDir(
 }
 
 export type ReserveHelperResult =
-	| { ok: true; record: BotHelperRecord; created: boolean }
-	| { ok: false; reason: "full"; active: number };
+	{ ok: true; record: BotHelperRecord; created: boolean } | { ok: false; reason: "full"; active: number };
 
 /**
  * Check the per-bot active cap and reserve a slot in one synchronous step.

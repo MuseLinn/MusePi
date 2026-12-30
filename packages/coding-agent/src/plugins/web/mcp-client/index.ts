@@ -1,6 +1,5 @@
 import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import type { MCPServerConfig } from "@musepi/pi-coding-agent/mcp/types";
-
 import type { Config } from "./config";
 
 export { Config } from "./config";

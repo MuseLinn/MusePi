@@ -4,10 +4,10 @@ import {
 	LIVE_BUDGET_CEILING,
 	LIVE_BUDGET_FLOOR,
 	LIVE_BUDGET_POLICY,
-	type LiveBudgetMemorySample,
-	type LiveBudgetState,
 	liveBudgetMemoryMetrics,
+	type LiveBudgetMemorySample,
 	liveBudgetPressure,
+	type LiveBudgetState,
 	nextLiveBudgetState,
 	normalizeLiveBudgetPolicy,
 } from "../../src/daemon/live-budget";

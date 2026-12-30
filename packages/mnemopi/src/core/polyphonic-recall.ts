@@ -227,7 +227,8 @@ export class PolyphonicRecallEngine {
 		let rows: EmbeddingRow[] = [];
 		try {
 			rows = this.db
-				.query(`
+				.query(
+					`
 					SELECT me.memory_id, me.embedding_json, 'working' AS embedding_tier
 					FROM memory_embeddings me
 					JOIN working_memory wm ON wm.id = me.memory_id
@@ -242,7 +243,8 @@ export class PolyphonicRecallEngine {
 						AND (em.valid_until IS NULL OR em.valid_until > ?)
 						AND (em.session_id = ? OR em.scope = 'global')
 					LIMIT 50000
-				`)
+				`,
+				)
 				.all(now, this.sessionId, now, this.sessionId) as EmbeddingRow[];
 		} catch {
 			return [];
@@ -356,7 +358,8 @@ export class PolyphonicRecallEngine {
 		let rows: TemporalRow[] = [];
 		try {
 			rows = this.db
-				.query(`
+				.query(
+					`
 					SELECT id, timestamp, importance
 					FROM working_memory
 					WHERE timestamp > ?
@@ -365,7 +368,8 @@ export class PolyphonicRecallEngine {
 						AND (session_id = ? OR scope = 'global')
 					ORDER BY timestamp DESC
 					LIMIT 20
-				`)
+				`,
+				)
 				.all(weekAgo, new Date().toISOString(), this.sessionId) as TemporalRow[];
 		} catch {
 			return [];
@@ -504,7 +508,8 @@ export class PolyphonicRecallEngine {
 	private lookupMemory(memoryId: string): MemoryHydrationRow | null {
 		const now = new Date().toISOString();
 		const working = this.db
-			.query(`
+			.query(
+				`
 				SELECT id, content, source, timestamp, session_id, importance, metadata_json, veracity,
 					memory_type, recall_count, last_recalled, valid_until, superseded_by, scope,
 					author_id, author_type, channel_id, trust_tier, created_at, 'working' AS tier_name
@@ -513,11 +518,13 @@ export class PolyphonicRecallEngine {
 					AND superseded_by IS NULL
 					AND (valid_until IS NULL OR valid_until > ?)
 					AND (session_id = ? OR scope = 'global')
-			`)
+			`,
+			)
 			.get(memoryId, now, this.sessionId) as MemoryHydrationRow | null;
 		if (working !== null) return working;
 		return this.db
-			.query(`
+			.query(
+				`
 				SELECT id, content, source, timestamp, session_id, importance, metadata_json, veracity,
 					memory_type, recall_count, last_recalled, valid_until, superseded_by, scope,
 					author_id, author_type, channel_id, trust_tier, created_at, rowid, summary_of,
@@ -527,7 +534,8 @@ export class PolyphonicRecallEngine {
 					AND superseded_by IS NULL
 					AND (valid_until IS NULL OR valid_until > ?)
 					AND (session_id = ? OR scope = 'global')
-			`)
+			`,
+			)
 			.get(memoryId, now, this.sessionId) as MemoryHydrationRow | null;
 	}
 }

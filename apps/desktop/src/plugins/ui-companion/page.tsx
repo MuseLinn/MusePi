@@ -4,17 +4,17 @@ import {
 	Segmented,
 	type SegmentedOption,
 	SpotlightCard,
-	type TranslationKey,
 	t,
+	type TranslationKey,
 } from "@musepi/client-core";
 import {
 	applyCompanionDesign,
 	buildCompanionDesignPackage,
 	type CompanionDesignCandidate,
 	type CompanionDesignError,
-	type CompanionDesignUndo,
 	companionDesignPackageId,
 	companionDesignPrompt,
+	type CompanionDesignUndo,
 	parseCompanionDesignList,
 	SVG_SET_PREVIEW_STATE,
 	undoCompanionDesignApplication,
@@ -22,7 +22,7 @@ import {
 import { dispatchPetChanged, PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
 import { openNewChat } from "@musepi/client-core/src/lib/notification-nav";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
-import { SVG_MAX_BYTES_SINGLE, type SvgSanitizeError, sanitizeSvg, svgDataUrl } from "@musepi/pi-utils/svg-sanitize";
+import { sanitizeSvg, SVG_MAX_BYTES_SINGLE, svgDataUrl, type SvgSanitizeError } from "@musepi/pi-utils/svg-sanitize";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { prefillComposer } from "../../lib/composer-prefill";
@@ -37,23 +37,30 @@ import {
 	COMPANION_SCALE_MAX,
 	COMPANION_SCALE_MIN,
 	type CompanionArtDescriptor,
-	type CompanionArtFormat,
-	type CompanionCapsuleStyle,
-	type CompanionPlacement,
-	type CompanionState,
 	companionArtForId,
+	type CompanionArtFormat,
 	companionArtId,
 	companionArtIdForFormat,
+	type CompanionCapsuleStyle,
 	companionCapsuleStyle,
 	companionEnabled,
 	companionMicroReactionsEnabled,
+	type CompanionPlacement,
 	companionPlacement,
 	companionPlacementShowsDesktop,
 	companionScale,
+	type CompanionState,
 	companionSubagentMinisEnabled,
 	loadSpritePackages,
 	measureSpriteAtlas,
 	measureSpriteSheet,
+	saveSpritePackages,
+	setCompanionArtFormat,
+	setCompanionArtId,
+	setCompanionCapsuleStyle,
+	setCompanionMicroReactionsEnabled,
+	setCompanionScale,
+	setCompanionSubagentMinisEnabled,
 	SPRITE_COLUMNS,
 	SPRITE_CONTENT_TARGET_H,
 	type SpriteAtlasGeometry,
@@ -63,13 +70,6 @@ import {
 	type SpritePackageProvenance,
 	SVG_SET_STATES,
 	type SvgSetState,
-	saveSpritePackages,
-	setCompanionArtFormat,
-	setCompanionArtId,
-	setCompanionCapsuleStyle,
-	setCompanionMicroReactionsEnabled,
-	setCompanionScale,
-	setCompanionSubagentMinisEnabled,
 } from "@musepi/client-core/src/lib/companion";
 // The card previews (BuiltinCompanionArt's gloss/accessory) still read the
 // decor record; the EDITING controls moved to general.tsx CompanionDecorSection.
@@ -83,18 +83,18 @@ import {
 } from "@musepi/client-core/src/lib/companion-decor";
 import { PET_BODY_IDS } from "@musepi/client-core/src/lib/pet-bodies";
 import {
-	BUILTIN_PIXEL_PETS,
 	buildPixelPetDesignPrompt,
+	BUILTIN_PIXEL_PETS,
 	clonePixelPetAsCustom,
 	compilePixelPetToSvgStates,
 	createBlankPixelPet,
 	deleteCustomPixelPet,
 	findPixelPetById,
 	loadCustomPixelPets,
+	parsePixelPetFromText,
 	type PixelPetDefinition,
 	type PixelPetFrameName,
 	type PixelPetSource,
-	parsePixelPetFromText,
 	quantizeRgbaGridToPixelPet,
 	upsertCustomPixelPet,
 } from "@musepi/client-core/src/lib/pixel-pets";
@@ -1062,21 +1062,19 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 			renderer: "aora",
 			source: "preset",
 		},
-		...BUILTIN_SPRITE_PRESETS.map(
-			(p): CompanionGridEntry => ({
-				id: p.id,
-				name: t(p.displayName as TranslationKey),
-				description: t(p.description as TranslationKey),
-				mode: "sprite",
-				src: p.spritesheetPath,
-				width: p.width,
-				height: p.height,
-				rows: p.rows,
-				contentH: p.contentH,
-				smooth: p.smooth,
-				source: "preset",
-			}),
-		),
+		...BUILTIN_SPRITE_PRESETS.map((p): CompanionGridEntry => ({
+			id: p.id,
+			name: t(p.displayName as TranslationKey),
+			description: t(p.description as TranslationKey),
+			mode: "sprite",
+			src: p.spritesheetPath,
+			width: p.width,
+			height: p.height,
+			rows: p.rows,
+			contentH: p.contentH,
+			smooth: p.smooth,
+			source: "preset",
+		})),
 		...BUILTIN_PIXEL_ENTRIES,
 	];
 	const customPixelEntries: CompanionGridEntry[] = useMemo(
@@ -1360,7 +1358,7 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 										) : selectedEntry?.renderer === "aora" ? (
 											<AoraAvatar size={42} still />
 										) : selectedEntry &&
-											(selectedEntry.mode !== "vector" || selectedEntry.renderer !== "note") ? (
+										  (selectedEntry.mode !== "vector" || selectedEntry.renderer !== "note") ? (
 											<SpriteSheetArt
 												mood="rest"
 												src={selectedEntry.src}
@@ -1789,7 +1787,7 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 										initialPet={lastEditingPixelPet}
 										canDelete={Boolean(
 											lastEditingPixelPet.custom &&
-												customPixelPets.some(item => item.id === lastEditingPixelPet.id),
+											customPixelPets.some(item => item.id === lastEditingPixelPet.id),
 										)}
 										onSave={saved => {
 											const next = upsertCustomPixelPet(saved);
@@ -1826,7 +1824,7 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 									) : selectedEntry?.pixelPet ? (
 										<AnimatedPixelPet pet={selectedEntry.pixelPet} state={studioMood} size={32} />
 									) : selectedEntry &&
-										(selectedEntry.mode !== "vector" || selectedEntry.renderer !== "note") ? (
+									  (selectedEntry.mode !== "vector" || selectedEntry.renderer !== "note") ? (
 										<SpriteSheetArt
 											mood="rest"
 											src={selectedEntry.src}

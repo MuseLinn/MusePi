@@ -6,7 +6,6 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { RpcClient } from "../src/lib/rpc";
 import { CommandPalette } from "../src/plugins/settings-shell/CommandPalette";
-import { SettingsNav } from "../src/plugins/settings-shell/SettingsNav";
 import {
 	normalizeProviderModelId,
 	readSearchAgentModel,
@@ -15,6 +14,7 @@ import {
 	searchBilingualSettings,
 	writeSearchAgentModel,
 } from "../src/plugins/settings-shell/search-agent";
+import { SettingsNav } from "../src/plugins/settings-shell/SettingsNav";
 import { setFieldValue } from "./input-driver";
 
 const roots: Root[] = [];

@@ -257,9 +257,8 @@ describe("entry components", () => {
 
 	test("voice engine fibers change model catalogs and fallback", async () => {
 		const { service } = fixture;
-		const { enabledSttModels, enabledTtsModels, resolveEnabledSttModel, resolveEnabledTtsModel } = await import(
-			"../../src/voice/engine-denylist"
-		);
+		const { enabledSttModels, enabledTtsModels, resolveEnabledSttModel, resolveEnabledTtsModel } =
+			await import("../../src/voice/engine-denylist");
 		await service.setComponentEnabled({ id: "stt", component: "whisper", enabled: false });
 		await service.setComponentEnabled({ id: "tts", component: "melotts-zh", enabled: false });
 		expect(enabledSttModels().map(model => model.key)).toEqual([

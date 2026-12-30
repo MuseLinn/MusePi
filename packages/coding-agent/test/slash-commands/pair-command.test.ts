@@ -97,12 +97,10 @@ describe("/pair slash command (mobile app binding)", () => {
 		const spec = lookupBuiltinSlashCommand("pair");
 		expect(spec).toBeDefined();
 		const hosting = spec?.getTuiAutocompleteDescription?.({ ctx: { collabHost: fakeHost() } } as
-			| BuiltinSlashCommandRuntime
-			| never) as string | undefined;
+			BuiltinSlashCommandRuntime | never) as string | undefined;
 		expect(hosting?.startsWith("Pair:")).toBe(true);
 		const idle = spec?.getTuiAutocompleteDescription?.({ ctx: {} } as BuiltinSlashCommandRuntime) as
-			| string
-			| undefined;
+			string | undefined;
 		expect(idle?.startsWith("Pair:")).toBe(true);
 		expect(idle).not.toBe(hosting);
 	});

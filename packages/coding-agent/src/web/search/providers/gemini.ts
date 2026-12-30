@@ -11,7 +11,6 @@
 import { type AuthStorage, type FetchImpl, type OAuthAccess, withOAuthAccess } from "@musepi/pi-ai";
 import { getAntigravityUserAgent, getGeminiCliHeaders } from "@musepi/pi-catalog/wire/gemini-headers";
 import { fetchWithRetry, USER_AGENT } from "@musepi/pi-utils";
-
 import type { SearchCitation, SearchResponse, SearchSource } from "../../../web/search/types";
 import { SearchProviderError } from "../../../web/search/types";
 import { formatQuery, GOOGLE_QUERY_SYNTAX, parseSearchQuery, type StructuredQuery } from "../query";

@@ -1,6 +1,5 @@
 import { type AssistantMessage, completeSimple } from "@musepi/pi-ai";
 import { logger, prompt } from "@musepi/pi-utils";
-
 import type { ModelRegistry } from "../config/model-registry";
 import { resolveRoleSelection } from "../config/model-resolver";
 import type { Settings } from "../config/settings";

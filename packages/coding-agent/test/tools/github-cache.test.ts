@@ -19,7 +19,7 @@ import {
 	putCached,
 	resetForTests as resetCacheForTests,
 } from "@musepi/pi-coding-agent/tools/github-cache";
-import { ToolAbortError, throwIfAborted } from "@musepi/pi-coding-agent/tools/tool-errors";
+import { throwIfAborted, ToolAbortError } from "@musepi/pi-coding-agent/tools/tool-errors";
 import * as git from "@musepi/pi-coding-agent/utils/git";
 import { removeWithRetries } from "@musepi/pi-utils";
 

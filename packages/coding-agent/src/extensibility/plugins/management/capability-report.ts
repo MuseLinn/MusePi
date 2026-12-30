@@ -34,7 +34,7 @@ import type { CompatFormatSummary } from "../compat/format-providers";
 import type { DshBundleInventory } from "../dsh/dsh-bundle";
 import { ensureCompatService } from "../runtime/root-services";
 import type { InstalledPlugin } from "../runtime/types";
-import { type SlotScanResult, scanPluginSlots } from "./slot-static-scanner";
+import { scanPluginSlots, type SlotScanResult } from "./slot-static-scanner";
 import { buildPluginStaticInventory } from "./static-inventory";
 
 /** How a plugin fared against this host's runtime. */

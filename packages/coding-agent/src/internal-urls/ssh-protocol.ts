@@ -20,13 +20,13 @@
  * (main.ts) before any tool resolves.
  */
 import * as capability from "../capability";
-import { type SSHHost, sshCapability } from "../capability/ssh";
+import { sshCapability, type SSHHost } from "../capability/ssh";
 import type { SSHConnectionTarget } from "../ssh/connection-manager";
 import {
 	listRemoteDir,
+	readRemoteFile,
 	type RemoteDirEntry,
 	type RemotePathKind,
-	readRemoteFile,
 	statRemotePath,
 	writeRemoteFile,
 } from "../ssh/file-transfer";

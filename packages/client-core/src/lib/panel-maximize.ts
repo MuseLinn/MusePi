@@ -62,7 +62,14 @@ function dockedBodyRect(panel: HTMLElement, base: DOMRect): BoxRect {
 			};
 		}
 	}
-	return { left: base.left, top: base.top, width: base.width, height: base.height, right: base.right, bottom: base.bottom };
+	return {
+		left: base.left,
+		top: base.top,
+		width: base.width,
+		height: base.height,
+		right: base.right,
+		bottom: base.bottom,
+	};
 }
 
 function createRestoreSpacer(panel: HTMLElement, widthPx: string): HTMLDivElement | null {

@@ -1,9 +1,9 @@
 import { ProgressMeter, t } from "@musepi/client-core";
 import { fmtCost, fmtDuration } from "@musepi/client-core/src/lib/format";
-import type { ReactNode } from "react";
-import { useState } from "react";
 import { Reveal } from "@musepi/client-ui-primitives";
 import type { SessionInfoSlotData } from "@musepi/client-ui-slots";
+import type { ReactNode } from "react";
+import { useState } from "react";
 
 /** The one projection this section renders; declared here so the plugin depends on
  *  what it uses rather than on the host's whole slot interface. */

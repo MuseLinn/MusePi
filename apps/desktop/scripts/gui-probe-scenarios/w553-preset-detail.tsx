@@ -1,3 +1,4 @@
+import { t } from "@musepi/client-core";
 /**
  * W553 preset detail dialog: fixed header + independent body scrolling,
  * grouped tan cards, structured settings overrides (giant tools.disabled
@@ -7,7 +8,6 @@
  * (380×620), dark + light.
  */
 import type { ReactNode } from "react";
-import { t } from "@musepi/client-core";
 import AgentPresetPage from "../../src/plugins/ui-agent-preset/page";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
@@ -85,7 +85,8 @@ const NESTED_OBJECT = {
 		maxToolCalls: 24,
 		inherited: true,
 	},
-	"long.nested.key.with.many.segments.that.must.wrap.cleanly": "value-with-a-long-token-0123456789abcdefghijklmnopqrstuvwxyz",
+	"long.nested.key.with.many.segments.that.must.wrap.cleanly":
+		"value-with-a-long-token-0123456789abcdefghijklmnopqrstuvwxyz",
 };
 
 const rows = [
@@ -127,9 +128,31 @@ const rows = [
 		promptComplete: false,
 		settingsKeys: ["concurrency", "extensions.enabled"],
 	},
-	{ id: "chat", label: "对话模式", extends: [], hasPrompt: true, promptComplete: false, settingsKeys: [], builtin: true },
-	{ id: "cycle-a", label: "循环预设", extends: ["cycle-b"], hasPrompt: false, promptComplete: false, settingsKeys: [] },
-	{ id: "cycle-b", label: "循环预设 B", extends: ["cycle-a", "ghost"], hasPrompt: false, promptComplete: false, settingsKeys: [] },
+	{
+		id: "chat",
+		label: "对话模式",
+		extends: [],
+		hasPrompt: true,
+		promptComplete: false,
+		settingsKeys: [],
+		builtin: true,
+	},
+	{
+		id: "cycle-a",
+		label: "循环预设",
+		extends: ["cycle-b"],
+		hasPrompt: false,
+		promptComplete: false,
+		settingsKeys: [],
+	},
+	{
+		id: "cycle-b",
+		label: "循环预设 B",
+		extends: ["cycle-a", "ghost"],
+		hasPrompt: false,
+		promptComplete: false,
+		settingsKeys: [],
+	},
 	{ id: "blank", label: "空白预设", extends: [], hasPrompt: false, promptComplete: false, settingsKeys: [] },
 ];
 
@@ -322,9 +345,9 @@ function detailMetrics(): Record<string, unknown> {
 		containerOverflowX = Math.max(containerOverflowX, el.scrollWidth - el.clientWidth);
 	}
 	const maxScroll = body ? Math.max(0, body.scrollHeight - body.clientHeight) : 0;
-	const headerChips = [...(dialog?.querySelectorAll<HTMLElement>(".gui-modes-view-summary .gui-provider-chip") ?? [])].map(
-		chip => chip.textContent?.trim() ?? "",
-	);
+	const headerChips = [
+		...(dialog?.querySelectorAll<HTMLElement>(".gui-modes-view-summary .gui-provider-chip") ?? []),
+	].map(chip => chip.textContent?.trim() ?? "");
 	const settingsRows = [...(dialog?.querySelectorAll<HTMLElement>(".gui-modes-setting") ?? [])];
 	const toolsSetting = dialog?.querySelector<HTMLElement>('[data-modes-setting="tools.disabled"]');
 	const promptBlocks = [...(dialog?.querySelectorAll<HTMLElement>(".gui-modes-prompt-block") ?? [])];
@@ -388,9 +411,10 @@ function detailMetrics(): Record<string, unknown> {
 		headerChips,
 		ariaLabelledBy: dialog?.getAttribute("aria-labelledby") ?? "",
 		ariaDescribedBy: dialog?.getAttribute("aria-describedby") ?? "",
-		closeButtonLabel: dialog?.querySelector<HTMLButtonElement>(".gui-modes-view-close")?.getAttribute("aria-label") ?? "",
+		closeButtonLabel:
+			dialog?.querySelector<HTMLButtonElement>(".gui-modes-view-close")?.getAttribute("aria-label") ?? "",
 		chainRows: chainRows.length,
-		chainRootChips: dialog?.querySelectorAll('[data-modes-chain-root] .gui-provider-chip').length ?? 0,
+		chainRootChips: dialog?.querySelectorAll("[data-modes-chain-root] .gui-provider-chip").length ?? 0,
 		chainParentLabels: dialog?.querySelectorAll(".gui-modes-chain-rel").length ?? 0,
 		chainRow: readElement(chainRows[0] ?? null),
 		promptBlocks: promptBlocks.length,
@@ -411,14 +435,16 @@ function detailMetrics(): Record<string, unknown> {
 		emptyValueKinds,
 		emptyCopyCount: dialog?.querySelectorAll(".gui-modes-empty").length ?? 0,
 		extensionsChips: extChips.length,
-		extensionsCoreOnly:
-			dialog?.querySelector(".gui-modes-empty--inset")?.textContent?.includes(t("settings.modesExtensionsNone"))
-				? 1
-				: 0,
-		extensionsAllNote:
-			dialog?.querySelector(".gui-modes-inline-note")?.textContent?.includes(t("settings.modesExtensionsAll"))
-				? 1
-				: 0,
+		extensionsCoreOnly: dialog
+			?.querySelector(".gui-modes-empty--inset")
+			?.textContent?.includes(t("settings.modesExtensionsNone"))
+			? 1
+			: 0,
+		extensionsAllNote: dialog
+			?.querySelector(".gui-modes-inline-note")
+			?.textContent?.includes(t("settings.modesExtensionsAll"))
+			? 1
+			: 0,
 		alerts: alerts.length,
 		cycleAlert: dialog?.querySelectorAll('[data-modes-diagnostic="cycle"]').length ?? 0,
 		missingAlert: dialog?.querySelectorAll('[data-modes-diagnostic="missing"]').length ?? 0,

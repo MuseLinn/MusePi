@@ -62,8 +62,8 @@ import {
 	findClosestSequenceMatch,
 	findContextLine,
 	findMatch,
-	type SequenceSearchResult,
 	seekSequence,
+	type SequenceSearchResult,
 } from "./replace";
 
 export type Operation = "create" | "delete" | "update";

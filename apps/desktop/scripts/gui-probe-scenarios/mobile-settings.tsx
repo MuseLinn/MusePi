@@ -26,7 +26,10 @@ export default {
 				section =>
 					section.querySelector("h3")?.textContent?.trim() ||
 					section.getAttribute("aria-label")?.trim() ||
-					section.closest(".ms-settings-category")?.querySelector(".ms-settings-category-label")?.textContent?.trim() ||
+					section
+						.closest(".ms-settings-category")
+						?.querySelector(".ms-settings-category-label")
+						?.textContent?.trim() ||
 					"",
 			);
 			const rows = [...body.querySelectorAll<HTMLElement>(".sh-mobile-setting-row")];
@@ -85,7 +88,8 @@ export default {
 				storageNavHasValue:
 					([...body.querySelectorAll<HTMLElement>(".sh-mobile-setting-row")]
 						.find(row => row.textContent?.includes("存储与隐私"))
-						?.querySelector(".sh-setting-row-value")?.textContent?.trim().length ?? 0) > 0,
+						?.querySelector(".sh-setting-row-value")
+						?.textContent?.trim().length ?? 0) > 0,
 				// Page height against the phone viewport: the whole point of the
 				// sub-pages was that the hub stopped being 3138px tall.
 				pageHeight: Math.round(screen?.getBoundingClientRect().height ?? 0),

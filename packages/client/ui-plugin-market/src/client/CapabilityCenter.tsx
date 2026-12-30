@@ -20,8 +20,8 @@ import { Switch } from "@musepi/client-ui-settings-form";
 import type { LocalizedPluginText } from "@musepi/pi-wire";
 import {
 	Check as CheckIconData,
-	CircleCheck as CircleCheckIconData,
 	Circle as CircleIconData,
+	CircleCheck as CircleCheckIconData,
 	ExternalLink as ExternalLinkIconData,
 } from "lucide";
 import { MorphIcon } from "morphicons/react";

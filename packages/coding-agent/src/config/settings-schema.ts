@@ -420,12 +420,7 @@ interface RecordDef<T> extends CredentialMarker {
 }
 
 type SettingDef =
-	| BooleanDef
-	| StringDef
-	| NumberDef
-	| EnumDef<readonly string[]>
-	| ArrayDef<unknown>
-	| RecordDef<unknown>;
+	BooleanDef | StringDef | NumberDef | EnumDef<readonly string[]> | ArrayDef<unknown> | RecordDef<unknown>;
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Schema Definition

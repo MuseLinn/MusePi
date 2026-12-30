@@ -1,3 +1,4 @@
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 /**
  * W543: Settings → Git repository identity bindings with the real GitSection
  * and CSS.
@@ -11,7 +12,6 @@
  *    the empty state.
  */
 import { act } from "react";
-import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import GitSection from "../../src/plugins/settings-git/page";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
@@ -43,7 +43,10 @@ function canonicalKey(repo: string): string {
 		.replace(/^[^@/]+@/, "")
 		.replace(/^([^/:]+):\d*/, "$1:");
 	const [host, ...rest] = withoutScheme.split("/");
-	return `remote:${(host ?? "github.com").replace(/:$/, "").toLowerCase()}/${rest.join("/").replace(/\.git$/i, "").toLowerCase()}`;
+	return `remote:${(host ?? "github.com").replace(/:$/, "").toLowerCase()}/${rest
+		.join("/")
+		.replace(/\.git$/i, "")
+		.toLowerCase()}`;
 }
 
 function makeRpc() {
@@ -213,12 +216,18 @@ function measure(body: ParentNode) {
 		bindings: rows,
 		bindingCount: rows.length,
 		boundAccount: rows[0]?.text.includes("@human") ? "human" : "",
-		overrideVisible: rows.some(row => row.text.includes("Overrides host active @bot") || row.text.includes("主机当前账号 @bot")),
+		overrideVisible: rows.some(
+			row => row.text.includes("Overrides host active @bot") || row.text.includes("主机当前账号 @bot"),
+		),
 		noreplyVisible: rows.some(row => row.text.includes("7+human@users.noreply.github.com")),
-		emptyState: body.textContent?.includes("No repository bindings yet") || body.textContent?.includes("还没有仓库绑定") || false,
-		fallbackText: [...body.querySelectorAll<HTMLElement>(".gui-settings-row-desc")]
-			.map(node => node.textContent?.replace(/\s+/g, " ").trim() ?? "")
-			.find(text => text.includes("@bot")) ?? "",
+		emptyState:
+			body.textContent?.includes("No repository bindings yet") ||
+			body.textContent?.includes("还没有仓库绑定") ||
+			false,
+		fallbackText:
+			[...body.querySelectorAll<HTMLElement>(".gui-settings-row-desc")]
+				.map(node => node.textContent?.replace(/\s+/g, " ").trim() ?? "")
+				.find(text => text.includes("@bot")) ?? "",
 		form: {
 			hasInput: input !== null,
 			hasSelect: select !== null,
@@ -250,7 +259,13 @@ export default {
 			bindingCount: 2,
 			boundAccount: "human",
 			noreplyVisible: true,
-			calls: ["github.authStatus", "github.accountList", "github.repoBindingList", "git.identity", "github.repoBindingSet"],
+			calls: [
+				"github.authStatus",
+				"github.accountList",
+				"github.repoBindingList",
+				"git.identity",
+				"github.repoBindingSet",
+			],
 		},
 	},
 	"w543-repo-bindings-clear": {
@@ -260,7 +275,13 @@ export default {
 		expect: {
 			bindingCount: 0,
 			emptyState: true,
-			calls: ["github.authStatus", "github.accountList", "github.repoBindingList", "git.identity", "github.repoBindingClear"],
+			calls: [
+				"github.authStatus",
+				"github.accountList",
+				"github.repoBindingList",
+				"git.identity",
+				"github.repoBindingClear",
+			],
 		},
 	},
 } satisfies Record<string, GuiScenario>;

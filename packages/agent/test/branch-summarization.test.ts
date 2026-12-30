@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { Tokenizer } from "@musepi/pi-agent-core";
 import {
-	type GenerateBranchSummaryOptions,
 	generateBranchSummary,
+	type GenerateBranchSummaryOptions,
 	prepareBranchEntries,
 	type SessionEntry,
 } from "@musepi/pi-agent-core/compaction";

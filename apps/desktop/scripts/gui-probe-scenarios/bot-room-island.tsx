@@ -1,3 +1,4 @@
+import { PunkAvatar } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 /**
  * A room's header island: the room IS its members.
  *
@@ -8,7 +9,6 @@
 import type { CSSProperties } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
-import { PunkAvatar } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 
 const members = [
 	{ id: "hagen", name: "Hagen·统筹" },
@@ -32,28 +32,31 @@ const island = (
 			} as CSSProperties
 		}
 	>
-		<div className="gui-chat-head" style={{ flex: 1, height: 44, display: "flex", alignItems: "center" } as CSSProperties}>
-		<div className="gui-chat-head-left" />
-		<button type="button" className="gui-agent-island" data-agent-role="group">
-			<span className="gui-agent-island-avatar">
-				<span className="gui-room-faces">
-					{members.map(member => (
-						<span key={member.id} className="gui-room-face">
-							<PunkAvatar size={22} seed={member.id} />
-						</span>
-					))}
+		<div
+			className="gui-chat-head"
+			style={{ flex: 1, height: 44, display: "flex", alignItems: "center" } as CSSProperties}
+		>
+			<div className="gui-chat-head-left" />
+			<button type="button" className="gui-agent-island" data-agent-role="group">
+				<span className="gui-agent-island-avatar">
+					<span className="gui-room-faces">
+						{members.map(member => (
+							<span key={member.id} className="gui-room-face">
+								<PunkAvatar size={22} seed={member.id} />
+							</span>
+						))}
+					</span>
 				</span>
-			</span>
-			<span className="gui-agent-island-copy">
-				<span className="gui-agent-island-line">
-					<span className="gui-agent-island-name">设计组</span>
+				<span className="gui-agent-island-copy">
+					<span className="gui-agent-island-line">
+						<span className="gui-agent-island-name">设计组</span>
+					</span>
+					<span className="gui-agent-island-meta">
+						<span className="gui-agent-island-dot" aria-hidden="true" />
+						<span className="gui-agent-island-status">空闲</span>
+					</span>
 				</span>
-				<span className="gui-agent-island-meta">
-					<span className="gui-agent-island-dot" aria-hidden="true" />
-					<span className="gui-agent-island-status">空闲</span>
-				</span>
-			</span>
-		</button>
+			</button>
 		</div>
 	</div>
 );
@@ -74,7 +77,10 @@ const directIsland = (
 			} as CSSProperties
 		}
 	>
-		<div className="gui-chat-head" style={{ flex: 1, height: 44, display: "flex", alignItems: "center" } as CSSProperties}>
+		<div
+			className="gui-chat-head"
+			style={{ flex: 1, height: 44, display: "flex", alignItems: "center" } as CSSProperties}
+		>
 			<button type="button" className="gui-agent-island" data-agent-role="group">
 				<span className="gui-agent-island-avatar">
 					<span className="gui-room-faces">

@@ -38,9 +38,7 @@ const baseBots = [
 ];
 
 function makeFixture(options: FixtureOptions = {}) {
-	const bots = baseBots.map(bot =>
-		bot.id === "alice" ? { ...bot, currentSessionId: options.aliceSessionId } : bot,
-	);
+	const bots = baseBots.map(bot => (bot.id === "alice" ? { ...bot, currentSessionId: options.aliceSessionId } : bot));
 	const rooms = [
 		{
 			id: "design",
@@ -67,7 +65,10 @@ function makeFixture(options: FixtureOptions = {}) {
 		addEventListener: () => () => {},
 	} as never;
 	return (
-		<div className="gui-shell" style={{ display: "flex", width: 420, height: 660, background: "var(--color-background)" }}>
+		<div
+			className="gui-shell"
+			style={{ display: "flex", width: 420, height: 660, background: "var(--color-background)" }}
+		>
 			<div
 				className="gui-side-keeper"
 				data-panel="bot"
@@ -319,8 +320,7 @@ const SCENARIOS = {
 				draftEmptyCount: draft?.textContent?.includes("0") ?? false,
 				defaultTitleText: body.querySelector("[data-bot-group='unsectioned']")?.textContent ?? "",
 				defaultTitleLast: orderOf(body).lastIndexOf("default") > orderOf(body).indexOf("section:draft"),
-				sectionTitleDeltaX:
-					roomTitle && sectionTitle ? Math.round((sectionTitle.x - roomTitle.x) * 10) / 10 : null,
+				sectionTitleDeltaX: roomTitle && sectionTitle ? Math.round((sectionTitle.x - roomTitle.x) * 10) / 10 : null,
 				sectionTitleW: sectionTitle?.w ?? null,
 				sectionTitleHeight: sectionTitle?.height ?? null,
 				sectionChevronPresent: body.querySelector("[data-bot-section='musepi'] .gui-bot-section-chevron") !== null,
@@ -447,7 +447,8 @@ const SCENARIOS = {
 				deletePresent: body.querySelector("[data-section-action='menu-delete']") !== null,
 				upPresent: body.querySelector("[data-section-action='menu-up']") !== null,
 				downPresent: body.querySelector("[data-section-action='menu-down']") !== null,
-				sectionMoreTrigger: body.querySelector("[data-bot-section='musepi'] [data-bot-action='section-more']") !== null,
+				sectionMoreTrigger:
+					body.querySelector("[data-bot-section='musepi'] [data-bot-action='section-more']") !== null,
 			};
 		},
 		expect: {

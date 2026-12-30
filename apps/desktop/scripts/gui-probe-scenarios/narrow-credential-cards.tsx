@@ -12,13 +12,7 @@
 import { BrowserHandoffCard } from "@musepi/client-core/src/components/BrowserHandoffCard";
 import { CredentialUseCard } from "@musepi/client-core/src/components/CredentialUseCard";
 import { OneTimeCodeCard } from "@musepi/client-core/src/components/OneTimeCodeCard";
-import {
-	type GuiScenario,
-	clickText,
-	countAll,
-	mount,
-	readElement,
-} from "../gui-probe-helpers";
+import { clickText, countAll, type GuiScenario, mount, readElement } from "../gui-probe-helpers";
 
 const noop = async (): Promise<void> => {};
 
@@ -41,10 +35,7 @@ function cardOverflow(body: ParentNode): number {
 	const card = body.querySelector<HTMLElement>(".gui-cred-card");
 	const wrap = body.querySelector<HTMLElement>(".gui-cred-wrap");
 	if (!card) return 0;
-	return Math.max(
-		card.scrollWidth - card.clientWidth,
-		wrap ? wrap.scrollWidth - wrap.clientWidth : 0,
-	);
+	return Math.max(card.scrollWidth - card.clientWidth, wrap ? wrap.scrollWidth - wrap.clientWidth : 0);
 }
 
 function snap(body: ParentNode): Record<string, unknown> {
@@ -80,9 +71,7 @@ function snap(body: ParentNode): Record<string, unknown> {
 		chipText: chip?.textContent ?? null,
 		chipPresent: chip !== null,
 		chipBelowHeading:
-			chipRect !== undefined && headingRect !== undefined
-				? chipRect.top >= headingRect.bottom - 1
-				: false,
+			chipRect !== undefined && headingRect !== undefined ? chipRect.top >= headingRect.bottom - 1 : false,
 		titleAttrs: countAll(body, "[title]"),
 		primaryCount: countAll(body, ".gui-btn-primary"),
 		overflowPx: cardOverflow(body),

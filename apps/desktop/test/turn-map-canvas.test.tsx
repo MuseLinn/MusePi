@@ -8,8 +8,8 @@ import {
 	DRAG_CLICK_WINDOW_MS,
 	TmInspector,
 	TmNodeCard,
-	TurnMapCanvas,
 	turnEndEventOf,
+	TurnMapCanvas,
 	turnUserEventOf,
 } from "@musepi/client-ui-conversation/src/client/TurnMapCanvas";
 import { act } from "react";

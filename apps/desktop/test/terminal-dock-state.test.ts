@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
-	type DockOpens,
 	dockKey,
+	type DockOpens,
 	isDockOpen,
 	setDockOpen,
 	toggleDockOpen,

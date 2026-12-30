@@ -15,7 +15,6 @@
  * 一条 transcript 里。成员在自己的会话里跑，房间只做汇总，两边都干净。
  */
 import { logger } from "@musepi/pi-utils";
-
 import type { RouteResult } from "../groups/routing";
 
 /** 一条要写进房间时间线的消息。 */

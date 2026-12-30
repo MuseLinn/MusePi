@@ -10,7 +10,6 @@ import * as crypto from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-
 import { isEnoent, logger, pathIsWithin } from "@musepi/pi-utils";
 import * as git from "../../../utils/git";
 import { codexPluginIcon } from "../compat/codex-plugin-icon";
@@ -19,7 +18,6 @@ import { compatibilityGateForExtensionPath, pluginCompatibilityWarning } from ".
 import { adaptThirdPartyCordisPlugin } from "../compat/third-party-cordis";
 import { normalizePluginRuntimeConfig } from "../profile/runtime-config";
 import type { PluginRuntimeConfig } from "../runtime/types";
-
 import { cachePlugin } from "./cache";
 import { defaultMarketplaceCatalog, withDefaultMarketplaces } from "./default-marketplaces";
 import { readMarketplacePluginDetail } from "./detail";
@@ -48,8 +46,8 @@ import { normalizeSourcePath, pluginSourceIdentity, samePluginSource } from "./s
 import { resolvePluginSource } from "./source-resolver";
 import type {
 	InstalledPluginEntry,
-	InstalledPluginSummary,
 	InstalledPluginsRegistry,
+	InstalledPluginSummary,
 	MarketplaceCatalog,
 	MarketplaceCatalogMetadata,
 	MarketplacePluginEntry,
@@ -61,8 +59,8 @@ import { buildPluginId, parsePluginId } from "./types";
 import {
 	isNewerVersion,
 	listRemotePluginVersions,
-	type PluginVersionRef,
 	peekRemotePluginVersions,
+	type PluginVersionRef,
 	sortVersionRefs,
 } from "./version";
 

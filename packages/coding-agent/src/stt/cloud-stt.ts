@@ -180,11 +180,7 @@ export function resolveCloudSttEndpoint(baseUrl?: string, model?: string): strin
 }
 
 export type CloudSttEnvKeySource =
-	| "OPENAI_API_KEY"
-	| "GROQ_API_KEY"
-	| "SILICONFLOW_API_KEY"
-	| "GEMINI_API_KEY"
-	| "GOOGLE_API_KEY";
+	"OPENAI_API_KEY" | "GROQ_API_KEY" | "SILICONFLOW_API_KEY" | "GEMINI_API_KEY" | "GOOGLE_API_KEY";
 
 export function detectCloudSttEnvKey(baseUrl?: string, model?: string): CloudSttEnvKeySource | null {
 	if (isGeminiSttTarget(baseUrl, model)) {

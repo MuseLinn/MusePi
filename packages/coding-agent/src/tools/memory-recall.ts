@@ -1,9 +1,9 @@
 import { type } from "@musepi/musepi-type";
 import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
 import { logger, untilAborted } from "@musepi/pi-utils";
+import type { ToolSession } from ".";
 import { formatCurrentTime, formatMemories } from "../hindsight/content";
 import recallDescription from "../prompts/tools/recall.md" with { type: "text" };
-import type { ToolSession } from ".";
 import { toolIsRegistered } from "./tool-ownership";
 
 const memoryRecallSchema = type({

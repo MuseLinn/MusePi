@@ -39,8 +39,10 @@ const CASCADE = ["gui-base.css", "gui-settings.css", "gui-chat.css"]
 const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 const { SliderTrack } = require("@musepi/client-ui-settings-form/src/client/LadderSliderBase");
-const { ThinkingLadderSlider: LadderSlider, SettingsLadderSlider: SettingsLadder } =
-	require("@musepi/client-ui-settings-form");
+const {
+	ThinkingLadderSlider: LadderSlider,
+	SettingsLadderSlider: SettingsLadder,
+} = require("@musepi/client-ui-settings-form");
 
 /** A drag state as the hook would hand it to the track at rung `value`. */
 const slider = (value: number, dragging = false) => ({

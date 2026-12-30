@@ -10,8 +10,8 @@ import type { Model, ToolExample } from "@musepi/pi-ai";
 import type { AgentSession, AgentSessionEvent, AuthStorage, SessionStats } from "@musepi/pi-coding-agent";
 import {
 	AgentRegistry,
-	type CreateAgentSessionResult,
 	createAgentSession,
+	type CreateAgentSessionResult,
 	discoverAuthStorage,
 	ModelRegistry,
 	SessionManager,

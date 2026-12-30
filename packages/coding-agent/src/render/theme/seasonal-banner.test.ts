@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { getScene } from "./seasonal";
 import {
 	renderSceneRows,
-	SeasonalArtComponent,
 	sceneCellHeight,
 	sceneCellHeightForWidth,
 	sceneCellWidth,
+	SeasonalArtComponent,
 } from "./seasonal-banner";
 import { initThemeSync } from "./theme";
 

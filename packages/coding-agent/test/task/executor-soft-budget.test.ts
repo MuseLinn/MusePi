@@ -58,8 +58,7 @@ function createMockSession(
 	let disposeCount = 0;
 	let promptIndex = 0;
 	let ircWakeTurnObserver:
-		| ((records: CustomMessage[]) => ((error?: unknown) => void | Promise<void>) | undefined)
-		| undefined;
+		((records: CustomMessage[]) => ((error?: unknown) => void | Promise<void>) | undefined) | undefined;
 
 	const emit = (event: AgentSessionEvent) => {
 		for (const listener of [...listeners]) listener(event);

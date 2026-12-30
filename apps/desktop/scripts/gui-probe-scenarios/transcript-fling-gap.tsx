@@ -96,9 +96,7 @@ function session(rounds: number): SessionEntry[] {
 		for (let i = 0; i < 3; i++) {
 			out.push(callEntry(`r${r}c${i}`, "read"));
 			const lines = 1 + ((r * 17 + i * 23) % 26);
-			out.push(
-				resultEntry(`r${r}c${i}`, "read", Array.from({ length: lines }, (_, k) => `line ${k}`).join("\n")),
-			);
+			out.push(resultEntry(`r${r}c${i}`, "read", Array.from({ length: lines }, (_, k) => `line ${k}`).join("\n")));
 		}
 		out.push(textEntry(r % 5 === 0 ? "较长的回答。".repeat(30) : "改好了。"));
 	}

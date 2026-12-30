@@ -14,6 +14,7 @@ import {
 	SessionErrorDock,
 	SlidingNumber,
 	springEasing,
+	t,
 	ThemeWallpaperLayer,
 	Transcript,
 	type TranscriptAnchor,
@@ -21,7 +22,6 @@ import {
 	type TranscriptNodeInjection,
 	type TranslationKey,
 	type TurnIndexItem,
-	t,
 	useAsyncJobs,
 } from "@musepi/client-core";
 import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
@@ -62,13 +62,13 @@ import {
 import type { SecretAnswer, SecretRequest } from "@musepi/client-core/src/components/SecretCard";
 import { openNoteFromChat, openPlanFromChat } from "@musepi/client-core/src/components/transcript/canvas-jump";
 import { hasTruncatedLeadingTurn } from "@musepi/client-core/src/components/transcript/round-collapse";
-import { TurnTracePanel } from "@musepi/client-core/src/components/transcript/TurnTracePanel";
 import {
 	buildTurnTrace,
 	resolveTurnTraceEndIdx,
 	type TurnTrace,
 	type TurnTraceTarget,
 } from "@musepi/client-core/src/components/transcript/turn-trace";
+import { TurnTracePanel } from "@musepi/client-core/src/components/transcript/TurnTracePanel";
 import { useWorkingNow } from "@musepi/client-core/src/components/transcript/use-working-now";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import {
@@ -152,7 +152,7 @@ import {
 import type { BotManagePaneProps } from "@musepi/client-core/src/lib/panel-shell";
 import { panelTabId, toolPanelTabDescriptor } from "@musepi/client-core/src/lib/panel-tabs";
 import { getPanelOccupancy, panelRowWidth, subscribePanelOccupancy } from "@musepi/client-core/src/lib/panel-width";
-import { type PendingToolCallWire, pendingToolCallsNotice } from "@musepi/client-core/src/lib/pending-tool-calls";
+import { pendingToolCallsNotice, type PendingToolCallWire } from "@musepi/client-core/src/lib/pending-tool-calls";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { rasterizeToBlob } from "@musepi/client-core/src/lib/rasterize";
 import type { RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
@@ -183,7 +183,7 @@ import {
 } from "@musepi/client-core/src/lib/surfaces/registry";
 import { setDockOpen } from "@musepi/client-core/src/lib/terminal-dock-state";
 import { transcriptPathIds } from "@musepi/client-core/src/lib/turn-map-path";
-import { type UsePanelTabsResult, usePanelTabs } from "@musepi/client-core/src/lib/use-panel-tabs";
+import { usePanelTabs, type UsePanelTabsResult } from "@musepi/client-core/src/lib/use-panel-tabs";
 import { usePointerDrag } from "@musepi/client-core/src/lib/use-pointer-drag";
 import { useStore } from "@musepi/client-core/src/lib/use-store";
 import { flySharedElementGhost, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
@@ -200,17 +200,17 @@ import {
 } from "@musepi/client-core/src/messages/display-context";
 import { PRESENTED_DELIVERABLES_TYPE, presentedFilesFromEntry } from "@musepi/client-core/src/tool-render/presented";
 import { knowledgeShowOf } from "@musepi/client-core/src/tool-render/tools/knowledge";
+import { BotEngineBadge } from "@musepi/client-ui-agents/src/client/bot-engine-badge";
 import {
 	BotDirectMessageButton,
 	BotDmCapsule,
 	BotRoomCapsule,
+	directRoomId,
 	DmCloseCapsule,
 	DmIslandCloseButton,
-	directRoomId,
 	ensureDirectRoom,
 } from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
 import { BotIntro } from "@musepi/client-ui-agents/src/client/BotIntro";
-import { BotEngineBadge } from "@musepi/client-ui-agents/src/client/bot-engine-badge";
 import type { IslandPodModel } from "@musepi/client-ui-agents/src/client/island-deck";
 import {
 	approvalsIslandPod,
@@ -236,8 +236,8 @@ import { useSessionTodos } from "@musepi/client-ui-agents/src/client/use-session
 import { COMPOSER_BAR_SLOT } from "@musepi/client-ui-composer/client";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
-import type { CreationMessage } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
 import { flushPendingConnectorSelection } from "@musepi/client-ui-composer/src/composer/connector-panel";
+import type { CreationMessage } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
 import type { GoalDetail } from "@musepi/client-ui-composer/src/composer/goal-detail-card";
 import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import type { SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
@@ -259,19 +259,19 @@ import {
 } from "@musepi/client-ui-conversation/src/client/MemoryDialog";
 import { MessageTreeButton } from "@musepi/client-ui-conversation/src/client/MessageTree";
 import { SaveImageDialog } from "@musepi/client-ui-conversation/src/client/SaveImageDialog";
-import { SelectionToolbar } from "@musepi/client-ui-conversation/src/client/SelectionToolbar";
-import {
-	SessionArtifactPreviewDialog,
-	type SessionArtifactPreviewRequest,
-} from "@musepi/client-ui-conversation/src/client/SessionArtifactPreviewDialog";
-import { type BreadcrumbSegment, SessionTreeNav } from "@musepi/client-ui-conversation/src/client/SessionTreeNav";
 import { secretAnswerToParams } from "@musepi/client-ui-conversation/src/client/secret-wiring";
+import { SelectionToolbar } from "@musepi/client-ui-conversation/src/client/SelectionToolbar";
 import {
 	SESSION_INFO_DOCK_MIN_ROW_PX,
 	SESSION_INFO_PANEL_ROW_PX,
 	SessionInfoCard,
 	sessionInfoSeat,
 } from "@musepi/client-ui-conversation/src/client/session-info-card";
+import {
+	SessionArtifactPreviewDialog,
+	type SessionArtifactPreviewRequest,
+} from "@musepi/client-ui-conversation/src/client/SessionArtifactPreviewDialog";
+import { type BreadcrumbSegment, SessionTreeNav } from "@musepi/client-ui-conversation/src/client/SessionTreeNav";
 import {
 	activeSubagentsOf,
 	BotTailDetail,
@@ -285,8 +285,8 @@ import { PANEL_SHELL_SLOT, PANEL_TAB_SLOT_PREFIX } from "@musepi/client-ui-layou
 import { RightRail } from "@musepi/client-ui-layout/src/client/RightRail";
 import { DialogFrame, Icon, Reveal, StatusText } from "@musepi/client-ui-primitives";
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
-import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
 import { observeResize } from "@musepi/client-ui-primitives/src/client/shared-resize";
+import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import {
 	type AttachmentGetResult,
@@ -315,10 +315,10 @@ import {
 } from "react";
 import { BotDmOverlay } from "./BotDmOverlay";
 import {
-	type ComposerMorphSnapshot,
 	cancelActiveComposerMorph,
 	captureComposerMorphSnapshot,
 	captureWelcomeExitChrome,
+	type ComposerMorphSnapshot,
 	playComposerBidirectionalMorph,
 } from "./composer-morph";
 import { focusPaneComposerOnBlankClick } from "./pane-composer-focus";
@@ -1673,10 +1673,7 @@ export function ChatView({
 	// The island's second line pairs the live state with how long ago the last
 	// activity landed (the reference bot island's hierarchy). The 15s clock
 	// above keeps it current without a per-frame timer.
-	const agentLastActivity = useMemo(
-		() => formatAgentLastActivity(snap?.entries, nowMs),
-		[snap?.entries, nowMs],
-	);
+	const agentLastActivity = useMemo(() => formatAgentLastActivity(snap?.entries, nowMs), [snap?.entries, nowMs]);
 	/* Dual-mode tail presence collaboration badge & upward L2 glass popover body:
 	 * Workbench gets live trace split bar, active `task` subagents (clicking opens
 	 * the right-side SubagentPanel drawer), recent 5–6 steps piercing `run_code`
@@ -6164,8 +6161,7 @@ export function ChatView({
 				snap?.state as
 					| {
 							localAgent?:
-								| import("@musepi/client-core/src/lib/session-engine-store").SessionLocalAgentInfo
-								| null;
+								import("@musepi/client-core/src/lib/session-engine-store").SessionLocalAgentInfo | null;
 					  }
 					| undefined
 			)?.localAgent ?? null,
@@ -6522,9 +6518,7 @@ export function ChatView({
 													onMouseLeave={islandHoverLeave}
 													onFocus={islandHoverEnter}
 													working={snap?.working ?? false}
-													status={
-														snap?.approvals.length ? "waiting" : snap?.working ? "working" : "idle"
-													}
+													status={snap?.approvals.length ? "waiting" : snap?.working ? "working" : "idle"}
 													roleId={agentRole.id}
 													notice={islandNotice}
 													expanded={agentInfoExpanded}
@@ -6598,7 +6592,9 @@ export function ChatView({
 															? agentIdentity.displayName
 															: undefined
 													}
-													nameSuffix={!roomId && !roomGoal ? <BotEngineBadge engine={sessionBot?.engine} /> : null}
+													nameSuffix={
+														!roomId && !roomGoal ? <BotEngineBadge engine={sessionBot?.engine} /> : null
+													}
 													roleTag={
 														!roomIsDirect && agentIdentity.roleLabel !== agentIdentity.displayName
 															? agentIdentity.roleLabel
@@ -6747,32 +6743,34 @@ export function ChatView({
 												{/* The session info card has no seat in the bot lane (its
 												 * facts are a coding workspace's), so its toggle goes too —
 												 * a button onto an absent card is a dead control. */}
-												{!hideSessionInfoToggle && onToggleSessionInfo && toolLaneOf(agentRole) !== "bot" && (
-													<button
-														type="button"
-														className="gui-chat-info-toggle"
-														aria-pressed={sessionInfoVisible}
-														title={
-															sessionInfoVisible
-																? t("general.sessionInfoHide")
-																: t("general.sessionInfoShow")
-														}
-														aria-label={
-															sessionInfoVisible
-																? t("general.sessionInfoHide")
-																: t("general.sessionInfoShow")
-														}
-														onClick={handleSessionInfoToggle}
-													>
-														<MorphIcon
-															icon={InfoIconData}
-															size={14}
-															spring="snappy"
-															reducedMotion="user"
-															aria-hidden
-														/>
-													</button>
-												)}
+												{!hideSessionInfoToggle &&
+													onToggleSessionInfo &&
+													toolLaneOf(agentRole) !== "bot" && (
+														<button
+															type="button"
+															className="gui-chat-info-toggle"
+															aria-pressed={sessionInfoVisible}
+															title={
+																sessionInfoVisible
+																	? t("general.sessionInfoHide")
+																	: t("general.sessionInfoShow")
+															}
+															aria-label={
+																sessionInfoVisible
+																	? t("general.sessionInfoHide")
+																	: t("general.sessionInfoShow")
+															}
+															onClick={handleSessionInfoToggle}
+														>
+															<MorphIcon
+																icon={InfoIconData}
+																size={14}
+																spring="snappy"
+																reducedMotion="user"
+																aria-hidden
+															/>
+														</button>
+													)}
 											</div>
 										</div>
 										{/* Focus mode hides the whole transcript column (not just the

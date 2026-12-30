@@ -1,3 +1,5 @@
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
+import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
 /**
  * #W435 picker polish (W549 agent rail): the local engine categories' single
  * settings door, the thinking ladder moved out of the model list onto the
@@ -8,11 +10,9 @@
  * overflow, list-as-only-scroller, rail clipping, thinking-row seat.
  */
 import type { CSSProperties, ReactNode } from "react";
-import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
-import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
+import { BotSettingsDialog } from "../../src/plugins/bot-lane/settings";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
-import { BotSettingsDialog } from "../../src/plugins/bot-lane/settings";
 
 const baseBot = {
 	id: "hagen",
@@ -30,7 +30,15 @@ const MODEL_ROWS = [
 ];
 
 const LOCAL_ROWS = [
-	{ id: "opencode", name: "OpenCode", kind: "acp", command: "/usr/bin/opencode", detected: true, loginState: true, drivable: true },
+	{
+		id: "opencode",
+		name: "OpenCode",
+		kind: "acp",
+		command: "/usr/bin/opencode",
+		detected: true,
+		loginState: true,
+		drivable: true,
+	},
 	{
 		id: "codex",
 		name: "Codex",
@@ -53,11 +61,52 @@ const LOCAL_ROWS = [
 			"gpt-4.1-mini",
 		],
 	},
-	{ id: "kimi", name: "Kimi Code", kind: "acp", command: "/usr/bin/kimi", detected: true, loginState: true, drivable: true },
-	{ id: "claude", name: "Claude Code", kind: "claude", command: "/usr/bin/claude", detected: true, loginState: true, drivable: true, models: ["sonnet", "opus"] },
-	{ id: "gemini", name: "Gemini CLI", kind: "acp", command: "/usr/bin/gemini", detected: true, loginState: false, drivable: true },
-	{ id: "qwen", name: "Qwen Code", kind: "acp", command: "/usr/bin/qwen", detected: true, loginState: true, drivable: true },
-	{ id: "cursor", name: "Cursor Agent", kind: "acp", command: "/usr/bin/cursor-agent", detected: true, loginState: true, drivable: true },
+	{
+		id: "kimi",
+		name: "Kimi Code",
+		kind: "acp",
+		command: "/usr/bin/kimi",
+		detected: true,
+		loginState: true,
+		drivable: true,
+	},
+	{
+		id: "claude",
+		name: "Claude Code",
+		kind: "claude",
+		command: "/usr/bin/claude",
+		detected: true,
+		loginState: true,
+		drivable: true,
+		models: ["sonnet", "opus"],
+	},
+	{
+		id: "gemini",
+		name: "Gemini CLI",
+		kind: "acp",
+		command: "/usr/bin/gemini",
+		detected: true,
+		loginState: false,
+		drivable: true,
+	},
+	{
+		id: "qwen",
+		name: "Qwen Code",
+		kind: "acp",
+		command: "/usr/bin/qwen",
+		detected: true,
+		loginState: true,
+		drivable: true,
+	},
+	{
+		id: "cursor",
+		name: "Cursor Agent",
+		kind: "acp",
+		command: "/usr/bin/cursor-agent",
+		detected: true,
+		loginState: true,
+		drivable: true,
+	},
 ];
 
 function settingsRpc(bot: Record<string, unknown>) {
@@ -154,8 +203,9 @@ function pickerMetrics(): Record<string, unknown> {
 		footerButtons: buttons.map(button => button.textContent?.trim() ?? ""),
 		footerCount: buttons.length,
 		thinkingInsideList: panel?.querySelector(".gui-model-think") !== null,
-		activeCategory: document.querySelector<HTMLElement>('[data-bot-picker-category][aria-selected="true"]')?.dataset
-			.botPickerCategory ?? "",
+		activeCategory:
+			document.querySelector<HTMLElement>('[data-bot-picker-category][aria-selected="true"]')?.dataset
+				.botPickerCategory ?? "",
 		headCategory:
 			document.querySelector<HTMLElement>("[data-bot-picker-category-head]")?.dataset.botPickerCategoryHead ?? "",
 		panelText: panel?.textContent ?? "",

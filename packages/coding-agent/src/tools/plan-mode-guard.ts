@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { HL_FILE_HASH_LENGTH, HL_FILE_HASH_SEP, HL_FILE_PREFIX, HL_FILE_SUFFIX } from "@musepi/hashline";
+import type { ToolSession } from ".";
 import {
 	type LocalProtocolOptions,
 	resolveLocalRoot,
@@ -8,7 +9,6 @@ import {
 	resolveVaultUrlToPath,
 } from "../internal-urls";
 import { normalizeLocalScheme, resolveToCwd } from "../render/path-utils";
-import type { ToolSession } from ".";
 import { ToolError } from "./tool-errors";
 
 const VAULT_SCHEME_PREFIX = "vault:";

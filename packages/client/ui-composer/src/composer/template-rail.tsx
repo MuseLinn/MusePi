@@ -1,5 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { type TranslationKey, t } from "@musepi/client-core";
+import { t, type TranslationKey } from "@musepi/client-core";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";

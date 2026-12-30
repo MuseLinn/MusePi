@@ -963,11 +963,9 @@ describe("ACP event mapper", () => {
 
 			expectAcpNotifications(updates);
 			const toolCall = updates.find(update => update.update.sessionUpdate === "tool_call")?.update as
-				| { rawInput?: unknown; content?: unknown }
-				| undefined;
+				{ rawInput?: unknown; content?: unknown } | undefined;
 			const finalUpdate = updates.find(update => update.update.sessionUpdate === "tool_call_update")?.update as
-				| { content?: unknown }
-				| undefined;
+				{ content?: unknown } | undefined;
 
 			expect(toolCall?.rawInput).toEqual({ command: "echo hi" });
 			expect(toolCall?.rawInput).not.toEqual({ input: { command: "echo hi" } });

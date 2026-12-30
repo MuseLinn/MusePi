@@ -14,8 +14,8 @@ import {
 	type GeminiModel,
 	isAnthropicAdaptiveGenAtLeast,
 	type OpenAIModel,
-	type ParsedModel,
 	parseAnthropicModel,
+	type ParsedModel,
 	parseKnownModel,
 	parseOpenAIModel,
 	semverEqual,
@@ -914,12 +914,7 @@ export function mapEffortToAnthropicAdaptiveEffort<TApi extends Api>(
 ): "low" | "medium" | "high" | "xhigh" | "max" | "adaptive" {
 	const supported = requireSupportedEffort(model, effort);
 	return (model.thinking?.effortMap?.[supported] ?? supported) as
-		| "low"
-		| "medium"
-		| "high"
-		| "xhigh"
-		| "max"
-		| "adaptive";
+		"low" | "medium" | "high" | "xhigh" | "max" | "adaptive";
 }
 
 /**

@@ -202,7 +202,9 @@ function validateSvgText(svg: string, surface: string, errors: string[], warning
 		errors.push(`wallpapers.${surface}: file does not contain an <svg> root element`);
 	}
 	if (/<\s*(?:script|foreignobject|iframe|object|embed)\b/i.test(svg)) {
-		errors.push(`wallpapers.${surface}: SVG contains forbidden active element (<script>/<foreignObject>/<iframe>/<object>/<embed>)`);
+		errors.push(
+			`wallpapers.${surface}: SVG contains forbidden active element (<script>/<foreignObject>/<iframe>/<object>/<embed>)`,
+		);
 	}
 	if (/\son[a-z]+\s*=/i.test(svg)) {
 		errors.push(`wallpapers.${surface}: SVG contains forbidden event handler attribute (on*=)`);
@@ -222,7 +224,9 @@ function validateSvgText(svg: string, surface: string, errors: string[], warning
 			errors.push(`wallpapers.${surface}: SVG <style> must not contain url(...)`);
 		}
 		if (/@keyframes\b/i.test(styleBody) && !/prefers-reduced-motion/i.test(styleBody)) {
-			warnings.push(`wallpapers.${surface}: animated SVG <style> should include @media (prefers-reduced-motion: reduce)`);
+			warnings.push(
+				`wallpapers.${surface}: animated SVG <style> should include @media (prefers-reduced-motion: reduce)`,
+			);
 		}
 	}
 	for (const match of svg.matchAll(/\s(?:href|xlink:href)\s*=\s*["']([^"']*)["']/gi)) {
@@ -305,7 +309,9 @@ export function validateThemeFile(filePath: string): ThemeValidationResult {
 		if (bg && fg) {
 			const ratio = contrastRatio(fg, bg);
 			if (ratio < 4.5) {
-				errors.push(`Low contrast: seeds.foreground on seeds.background is ${ratio.toFixed(2)}:1 (require >= 4.5:1)`);
+				errors.push(
+					`Low contrast: seeds.foreground on seeds.background is ${ratio.toFixed(2)}:1 (require >= 4.5:1)`,
+				);
 			}
 		}
 		if (card && fg) {
@@ -317,7 +323,9 @@ export function validateThemeFile(filePath: string): ThemeValidationResult {
 		if (bg && primary) {
 			const ratio = contrastRatio(primary, bg);
 			if (ratio < 3.0) {
-				warnings.push(`Low accent contrast: seeds.primary on seeds.background is ${ratio.toFixed(2)}:1 (recommended >= 3.0:1)`);
+				warnings.push(
+					`Low accent contrast: seeds.primary on seeds.background is ${ratio.toFixed(2)}:1 (recommended >= 3.0:1)`,
+				);
 			}
 		}
 	}

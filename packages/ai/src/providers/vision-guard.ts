@@ -1,7 +1,6 @@
 import { isDashscopeCompatibleModeUrl, modelMatchesHost } from "@musepi/pi-catalog/hosts";
 import { isDeepseekModelIdOrName, isQwenModelId } from "@musepi/pi-catalog/identity";
 import { $env } from "@musepi/pi-utils";
-
 import type { ImageContent, Model, TextContent, VideoContent } from "../types";
 
 export const NON_VISION_IMAGE_PLACEHOLDER = "[image omitted: model does not support vision]";

@@ -12,8 +12,8 @@ defineGlobal("localStorage", {
 });
 
 import {
-	BOARDS_KEY,
 	type BoardData,
+	BOARDS_KEY,
 	ensureBuiltinSeeds,
 	markBuiltin,
 	mergeDaemonBoards,

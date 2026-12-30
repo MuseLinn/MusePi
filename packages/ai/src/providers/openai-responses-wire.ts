@@ -2207,9 +2207,7 @@ export declare namespace ResponseFileSearchToolCall {
  * preferred for models that support it.
  */
 export type ResponseFormatTextConfig =
-	| ResponseFormatText
-	| ResponseFormatTextJSONSchemaConfig
-	| ResponseFormatJSONObject;
+	ResponseFormatText | ResponseFormatTextJSONSchemaConfig | ResponseFormatJSONObject;
 /**
  * JSON Schema response format. Used to generate structured JSON responses. Learn
  * more about
@@ -2301,9 +2299,7 @@ export interface ResponseFunctionCallArgumentsDoneEvent {
  * A piece of message content, such as text, an image, or a file.
  */
 export type ResponseFunctionCallOutputItem =
-	| ResponseInputTextContent
-	| ResponseInputImageContent
-	| ResponseInputFileContent;
+	ResponseInputTextContent | ResponseInputImageContent | ResponseInputFileContent;
 /**
  * An array of content outputs (text, image, file) for the function tool call.
  */

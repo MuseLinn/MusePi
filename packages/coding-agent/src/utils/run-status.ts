@@ -39,9 +39,7 @@ export type BlockedStatus = { readonly state: "blocked"; readonly kind: BlockedK
  * - `error`: the turn failed; `msg` says why.
  */
 export type RunStatus =
-	| { readonly state: "idle" | "working" | "done" }
-	| BlockedStatus
-	| { readonly state: "error"; readonly msg?: string };
+	{ readonly state: "idle" | "working" | "done" } | BlockedStatus | { readonly state: "error"; readonly msg?: string };
 
 /** The run's own status, as the event flow reports it; `blocked` comes only from open dialogs. */
 export type RunFlowStatus = Exclude<RunStatus, BlockedStatus>;

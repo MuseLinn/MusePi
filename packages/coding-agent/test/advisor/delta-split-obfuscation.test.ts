@@ -3,7 +3,6 @@
 // details.diff and custom message content — matching the old single-block path.
 import { describe, expect, it } from "bun:test";
 import type { AgentMessage } from "@musepi/pi-agent-core";
-
 import { type AdvisorObfuscator, renderAdvisorDeltaChunks } from "../../src/advisor/delta-split";
 
 function chunksToText(chunks: AgentMessage[] | null): string | null {

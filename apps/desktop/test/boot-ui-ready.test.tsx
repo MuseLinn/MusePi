@@ -3,12 +3,12 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
-	type BootUiGateInput,
 	bootUiBlockers,
+	type BootUiGateInput,
 	destinationSettled,
 	firstScreenSurfaceReady,
-	SURFACE_PAINT_FRAMES,
 	splashSettledFor,
+	SURFACE_PAINT_FRAMES,
 	UI_READY_FALLBACK_MS,
 	useBootUiGate,
 } from "../src/lib/boot-ui-ready";

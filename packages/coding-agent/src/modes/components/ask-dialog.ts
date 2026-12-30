@@ -10,8 +10,8 @@ import {
 	type Tab,
 	TabBar,
 	Text,
-	type TUI,
 	truncateToWidth,
+	type TUI,
 	wrapTextWithAnsi,
 } from "@musepi/pi-tui";
 import type {

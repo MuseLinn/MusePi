@@ -1,3 +1,4 @@
+import { AppRail } from "@musepi/client-ui-layout/src/client/AppRail";
 /**
  * The bot destination on the rail: does its glyph actually morph?
  *
@@ -13,14 +14,11 @@
  * static icon fails here rather than passing on a colour assertion.
  */
 import type { CSSProperties } from "react";
-import { AppRail } from "@musepi/client-ui-layout/src/client/AppRail";
 import { railDestinationsFrom } from "../../src/lib/rail-destinations";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
 
-const builtin = [
-	{ id: "home", label: "rail sessions", icon: "chat-1", value: { panelId: "home", order: 0 } },
-] as never;
+const builtin = [{ id: "home", label: "rail sessions", icon: "chat-1", value: { panelId: "home", order: 0 } }] as never;
 
 const destinations = (activeBot: boolean) =>
 	railDestinationsFrom(

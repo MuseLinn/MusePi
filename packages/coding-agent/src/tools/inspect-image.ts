@@ -11,15 +11,14 @@ import {
 } from "@musepi/pi-ai";
 import { prompt } from "@musepi/pi-utils";
 import { extractTextContent } from "../commit/utils";
-
 import {
 	expandRoleAlias,
 	extractExplicitThinkingSelector,
 	getModelMatchPreferences,
 	resolveModelFromString,
 } from "../config/model-resolver";
-import inspectImageDescription from "../prompts/tools/inspect-image.md" with { type: "text" };
 import inspectImageSystemPromptTemplate from "../prompts/tools/inspect-image-system.md" with { type: "text" };
+import inspectImageDescription from "../prompts/tools/inspect-image.md" with { type: "text" };
 import { concreteThinkingLevel, resolveThinkingLevelForModel, toReasoningEffort } from "../thinking";
 import {
 	ImageInputTooLargeError,

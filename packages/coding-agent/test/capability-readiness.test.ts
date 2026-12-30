@@ -8,7 +8,6 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-
 import type { LoadContext, LoadResult, Provider } from "@musepi/pi-coding-agent/capability";
 import {
 	getReadiness,

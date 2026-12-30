@@ -19,14 +19,7 @@ export type RuntimeMirrorSelectionMode = "auto" | "global" | "china" | "custom";
 export type RuntimeArch = "aarch64" | "x86_64";
 
 export type RuntimeMirrorId =
-	| "github-releases"
-	| "cloudflare-r2"
-	| "tuna"
-	| "aliyun"
-	| "huawei"
-	| "alpine-cdn"
-	| "ubuntu-cdn"
-	| "custom";
+	"github-releases" | "cloudflare-r2" | "tuna" | "aliyun" | "huawei" | "alpine-cdn" | "ubuntu-cdn" | "custom";
 
 export type RuntimeMirrorLabelKey =
 	| "shell.localRuntime.mirrorNameGithub"

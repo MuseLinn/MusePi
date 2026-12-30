@@ -2,9 +2,9 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
 	BaseExposure,
 	type ExposureCapabilities,
+	exposureRegistry,
 	type ExposureStartOptions,
 	type ExposureStartResult,
-	exposureRegistry,
 } from "@musepi/pi-coding-agent/collab/exposure";
 import { resetSettingsForTest, Settings, settings } from "@musepi/pi-coding-agent/config/settings";
 import { type DaemonConnection, DaemonServer, type DaemonSessionHost } from "../../src/daemon/server";

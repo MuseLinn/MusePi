@@ -40,10 +40,7 @@ function PetBadgesHarness() {
 				position: "relative",
 			}}
 		>
-			<div
-				className="gui-pet-unlock-toast"
-				style={{ position: "static", marginBottom: 14, width: "fit-content" }}
-			>
+			<div className="gui-pet-unlock-toast" style={{ position: "static", marginBottom: 14, width: "fit-content" }}>
 				<img src={iconUrl} alt="" width={18} height={18} />
 				<span>解锁新徽章 · 极光彩蛋</span>
 				<span className="tabular-nums" style={{ color: "var(--color-accent)", fontWeight: 600 }}>

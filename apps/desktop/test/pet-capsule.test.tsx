@@ -11,17 +11,17 @@ import { getLocaleSnapshot, setLocale, t } from "@musepi/client-core";
 import {
 	COMPANION_CAPSULE_STYLE_KEY,
 	type CompanionArtDescriptor,
-	type CompanionSessionCard,
 	companionCapsuleName,
 	companionCapsuleStyle,
+	type CompanionSessionCard,
 	setCompanionCapsuleStyle,
 } from "@musepi/client-core/src/lib/companion";
 import {
 	CompanionCapsule,
-	CompanionCapsuleWindow,
 	companionCapsuleDisplayName,
 	companionCapsuleExpanded,
 	companionCapsuleKindOf,
+	CompanionCapsuleWindow,
 	companionPresetDisplayName,
 	unionCompanionCapsuleRects,
 	useCompanionWindowFocus,

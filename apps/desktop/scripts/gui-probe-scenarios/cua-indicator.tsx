@@ -1,3 +1,6 @@
+// @ts-expect-error -- main-process CJS carries no type declarations
+import indicatorCjs from "../../electron/computer-indicator.cjs";
+import glowHtmlBundle from "../../electron/glow.html" with { type: "text" };
 /**
  * CUA identity surfaces (#W326): the holders indicator bar (real
  * indicatorHtml output over a busy backdrop) and the glow corner bot
@@ -6,9 +9,6 @@
  */
 import type { GuiScenario } from "../gui-probe-helpers";
 import { countAll, mount, sleep } from "../gui-probe-helpers";
-import glowHtmlBundle from "../../electron/glow.html" with { type: "text" };
-// @ts-expect-error -- main-process CJS carries no type declarations
-import indicatorCjs from "../../electron/computer-indicator.cjs";
 
 const glowHtml = glowHtmlBundle as unknown as string;
 
@@ -16,8 +16,7 @@ const { indicatorHtml } = indicatorCjs as {
 	indicatorHtml(entries: unknown[], labels: Record<string, string>): string;
 };
 
-const BUSY =
-	"repeating-linear-gradient(45deg, #b3543f 0 26px, #3f6db3 26px 52px, #e0a94a 52px 78px)";
+const BUSY = "repeating-linear-gradient(45deg, #b3543f 0 26px, #3f6db3 26px 52px, #e0a94a 52px 78px)";
 
 const entry = {
 	botId: "bot-1",

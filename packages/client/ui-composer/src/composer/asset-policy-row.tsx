@@ -1,11 +1,11 @@
 import type { RpcClient } from "@musepi/client-core";
-import { type TranslationKey, t } from "@musepi/client-core";
+import { t, type TranslationKey } from "@musepi/client-core";
 import {
 	ASSET_POLICIES,
+	chipForDraft,
 	CREATION_PLATFORMS,
 	type CreationChip,
 	type CreationDraft,
-	chipForDraft,
 	MEDIA_ASPECTS,
 	MEDIA_DURATIONS,
 } from "@musepi/client-core/src/lib/creation";

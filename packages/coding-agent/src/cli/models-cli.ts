@@ -17,7 +17,7 @@ import { formatNumber, getProjectDir } from "@musepi/pi-utils";
 import chalk from "@musepi/pi-utils/chalk";
 import { ModelRegistry } from "../config/model-registry";
 import { Settings } from "../config/settings";
-import { discoverAndLoadExtensions, ExtensionRunner, emitSessionShutdownEvent } from "../extensibility/extensions";
+import { discoverAndLoadExtensions, emitSessionShutdownEvent, ExtensionRunner } from "../extensibility/extensions";
 import { discoverAuthStorage } from "../sdk";
 import { SessionManager } from "../session/session-manager";
 import { EventBus } from "../utils/event-bus";

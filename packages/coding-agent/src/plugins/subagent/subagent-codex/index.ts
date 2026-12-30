@@ -1,16 +1,15 @@
 import type { PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import {
-	type ExternalProcessFactory,
-	type ExternalProductConfig,
 	externalEnvironment,
 	externalExecutable,
 	externalModel,
+	type ExternalProcessFactory,
+	type ExternalProductConfig,
 	externalTask,
 } from "@musepi/pi-coding-agent/task/external-cli";
 import { registerExternalExecutableProbe } from "@musepi/pi-coding-agent/task/external-executable-probe";
 import type { ExternalSubagentExecutor } from "@musepi/pi-coding-agent/task/types";
 import { runCodexAppServer } from "./app-server";
-
 import type { Config } from "./config";
 
 export { Config } from "./config";

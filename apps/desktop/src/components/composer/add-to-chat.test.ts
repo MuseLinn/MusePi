@@ -1,10 +1,10 @@
 import "../../../test/happy-dom-shim";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
+	addFileToChat,
 	type AddToChatDraftApi,
 	type AddToChatFile,
 	type AddToChatKey,
-	addFileToChat,
 	addToChatUnavailableReason,
 	noteAddToChatFocus,
 	registerAddToChatDraft,

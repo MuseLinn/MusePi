@@ -1,7 +1,7 @@
 import "./happy-dom-shim";
 import { beforeEach, describe, expect, it } from "bun:test";
 import * as path from "node:path";
-import { t as clientCoreT, listNotificationHistory } from "@musepi/client-core";
+import { listNotificationHistory, t as clientCoreT } from "@musepi/client-core";
 import { peekAgentRoleSeed, seedAgentRole } from "@musepi/client-core/src/lib/agent-role";
 import { EXTENSION_HOST_MODULES } from "@musepi/collab-proto/extension-host-modules";
 import { compileComponentModule } from "../../../packages/coding-agent/src/daemon/extension-artifact-compiler";

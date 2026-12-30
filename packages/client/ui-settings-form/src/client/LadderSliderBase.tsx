@@ -1,5 +1,5 @@
 import { t } from "@musepi/client-core";
-import type { CSSProperties, ReactNode, PointerEvent as ReactPointerEvent } from "react";
+import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useCallback, useId, useRef, useState } from "react";
 import { THINKING_LEVELS, thinkingLabel } from "./thinking-selector-shared";
 import { computeThinkingEnergy, THINKING_STAR_PARTICLES, type ThinkingBrandTone } from "./thinking-tone";

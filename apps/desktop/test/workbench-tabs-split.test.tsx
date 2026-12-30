@@ -13,8 +13,8 @@ import {
 	isPinnedTab,
 	loadPinnedTabIds,
 	orderTabsWithPinned,
-	SessionTabsWorkbenchContext,
 	savePinnedTabIds,
+	SessionTabsWorkbenchContext,
 	togglePinTabId,
 } from "@musepi/client-core/src/lib/session-tabs";
 import {

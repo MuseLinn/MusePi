@@ -1,6 +1,6 @@
 import "./happy-dom-shim";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { type TranslationKey, t } from "@musepi/client-core";
+import { t, type TranslationKey } from "@musepi/client-core";
 import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";

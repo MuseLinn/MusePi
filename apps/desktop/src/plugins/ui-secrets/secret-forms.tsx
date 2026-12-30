@@ -10,11 +10,11 @@ import type { ReactNode } from "react";
 import { SecretProxyFields } from "./ProxyFields";
 import {
 	type BotOption,
+	cardBrandLabel,
+	cardBrandPreview,
 	type CardFormState,
 	CONTACT_FIELD_UI,
 	type ContactFormState,
-	cardBrandLabel,
-	cardBrandPreview,
 	deliveryHint,
 	deliveryOptions,
 	type EditFormState,

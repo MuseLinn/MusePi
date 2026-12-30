@@ -38,8 +38,8 @@ import {
 	type VoiceCallSummaryDetails,
 } from "@musepi/pi-wire";
 import {
-	type CSSProperties,
 	createContext,
+	type CSSProperties,
 	Fragment,
 	memo,
 	type ReactNode,
@@ -70,8 +70,8 @@ import { BranchSummaryDivider } from "./branch-summary-divider";
 import { CompactionCard } from "./compaction-card";
 import { TurnErrorBody } from "./error-notice";
 import { planErrorSurfaces } from "./error-surfaces";
-import type { FileCardItem } from "./FileCards";
 import { finalArtifacts } from "./file-artifacts.js";
+import type { FileCardItem } from "./FileCards";
 import { type HeldScroll, holdRowPosition } from "./hold-scroll";
 import { IrcCard, ircPairKeyOf } from "./irc-message";
 import { livePhraseFor } from "./live-phrase";
@@ -80,8 +80,8 @@ import { type TranscriptPresentationPolicy, transcriptPresentationPolicy } from 
 import { collectQuoteMarks } from "./quote-anchor";
 import { QuoteHighlightLayer } from "./quote-highlight";
 import { ReactionEmojiPanel } from "./ReactionEmojiPanel.js";
-import { ReplyGuide } from "./ReplyGuide.js";
 import { roundTimerKeyByRow } from "./render-units";
+import { ReplyGuide } from "./ReplyGuide.js";
 import {
 	classifyFoldEntry,
 	foldDefaultOpen,
@@ -93,7 +93,6 @@ import {
 	type ToolRunSummary,
 } from "./round-collapse";
 import { classifyTranscriptRow, hasTextBlock } from "./row-kinds";
-import { formatSwipeQuoteSnippet, SwipeReplyRow } from "./SwipeReplyRow";
 import {
 	anchorActionAfterContentChange,
 	initialFollowing,
@@ -101,10 +100,10 @@ import {
 	reconcileFollowingForContentAnchor,
 	resolveFollowingAfterScroll,
 	shouldShowBackToBottom,
-	type TimelineScrollMetrics,
-	type TimelineUserScrollIntent,
 	timelineKeyboardScrollIntent,
+	type TimelineScrollMetrics,
 	timelineTouchScrollIntent,
+	type TimelineUserScrollIntent,
 	timelineWheelScrollIntent,
 } from "./scroll-anchor";
 import {
@@ -115,9 +114,10 @@ import {
 	type SessionScrollAnchor,
 } from "./session-scroll-memory";
 import { pickStickyUserEntry, type StickyUserCandidate } from "./sticky-user-message";
+import { formatSwipeQuoteSnippet, SwipeReplyRow } from "./SwipeReplyRow";
 import { TailPresence } from "./TailPresence";
+import { type ToolActivityPolicy, toolActivityPolicy, type ToolLane } from "./tool-activity-policy";
 import { ToolCard } from "./ToolCard";
-import { type ToolActivityPolicy, type ToolLane, toolActivityPolicy } from "./tool-activity-policy";
 import {
 	ActivityScrollViewport,
 	AdvisorBlock,
@@ -130,28 +130,28 @@ import {
 	MsgContent,
 	msgText,
 	quietSince,
-	RoundFoldHeader,
 	readLiveCustomMessage,
+	RoundFoldHeader,
 	showsTurnUsage,
 	ThinkingGroup,
 	type ThinkingGroupData,
 	type ThinkingGroupItem,
 	ToolRunLine,
 	type TranscriptNodeInjection,
+	transcriptNodeKind,
 	TtsrBlock,
 	type TurnModelUsageBreakdown,
-	transcriptNodeKind,
 	UserMsgContent,
 } from "./transcript-content";
 import { TRANSCRIPT_PREFS_CHANGED_EVENT } from "./transcript-prefs.js";
 import {
 	resolveTranscriptWindow,
+	tailWindowStart,
 	TRANSCRIPT_FIRST_FRAME_ROWS,
 	TRANSCRIPT_WINDOW_AHEAD_VIEWPORTS,
 	TRANSCRIPT_WINDOW_MIN_AHEAD_PX,
 	TRANSCRIPT_WINDOW_SIZE,
 	type TranscriptWindowBounds,
-	tailWindowStart,
 	windowAfterPrepend,
 	windowAround,
 	windowEarlier,
@@ -3620,8 +3620,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	const useActivityViewport = !botChat && lane !== "bot" && liveTrim === null;
 
 	type InnerRenderRow =
-		| { kind: "run"; run: ToolRunSummary; key: string }
-		| { kind: "entry"; entryIdx: number; key: string };
+		{ kind: "run"; run: ToolRunSummary; key: string } | { kind: "entry"; entryIdx: number; key: string };
 	type RenderRow =
 		| { kind: "fold"; fold: RoundFold; key: string }
 		| { kind: "activity-span"; fold: RoundFold; rows: InnerRenderRow[]; isLive: boolean; key: string }

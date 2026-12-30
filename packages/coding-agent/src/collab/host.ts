@@ -19,8 +19,8 @@ import type {
 	CollabUiRequest,
 	CollabUiRequestDraft,
 	CollabUiResponseValue,
-	ToolApprovalRequest,
 	SessionEntry as WireSessionEntry,
+	ToolApprovalRequest,
 } from "@musepi/pi-wire";
 import { WIDGET_TYPES } from "../board/catalog.js";
 import { type BoardRecord, readBoards, validateBoards, writeBoards } from "../board/store.js";

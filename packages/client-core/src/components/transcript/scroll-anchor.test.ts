@@ -11,8 +11,8 @@ import {
 	resolveFollowingAfterScroll,
 	shouldAdjustVirtualizerForItemSizeChange,
 	shouldShowBackToBottom,
-	type TimelineScrollMetrics,
 	timelineKeyboardScrollIntent,
+	type TimelineScrollMetrics,
 	timelineTouchScrollIntent,
 	timelineWheelScrollIntent,
 } from "./scroll-anchor";

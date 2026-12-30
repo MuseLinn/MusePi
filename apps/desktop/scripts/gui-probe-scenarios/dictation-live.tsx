@@ -1,7 +1,7 @@
 import { ComposerEditor } from "@musepi/client-core";
-import { createElement } from "react";
 import { VoiceButton, VoiceStatusStrip } from "@musepi/client-ui-composer/src/composer/action-buttons";
-import { mount, measure } from "../gui-probe-helpers";
+import { createElement } from "react";
+import { measure, mount } from "../gui-probe-helpers";
 
 /** The composer in its live-dictation shape: status strip + the editor that
  *  paints the volatile preview. This is the exact composition SessionComposer
@@ -96,7 +96,6 @@ export default {
 				// After the dictation ended nothing may still be painted as a guess.
 				provisional: body.querySelectorAll(".musepi-composer-editor__preview").length,
 				// The capsule carries both, inside the control they describe.
-
 			};
 		},
 		expect: {

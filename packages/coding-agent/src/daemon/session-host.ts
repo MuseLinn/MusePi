@@ -55,7 +55,7 @@ import {
 	type WireMessage,
 } from "@musepi/pi-wire";
 import type { SessionStreamEvent } from "@musepi/sdk";
-import { MaterializedView, messageKey, type Static, type sessionSnapshot } from "@musepi/sdk";
+import { MaterializedView, messageKey, type sessionSnapshot, type Static } from "@musepi/sdk";
 import { buildPartHandoff, PART_HANDOFF_CUSTOM_TYPE, type PartSwitchReason } from "../bots/handoff";
 import {
 	extractAttachmentRefLines,
@@ -104,12 +104,12 @@ import {
 	appendPendingReactionNotesToManager,
 	normalizeReaction,
 	type ReactionEntry,
-	type ReactionNote,
-	ReactionNotesStore,
-	ReactionsStore,
 	reactionKey,
+	type ReactionNote,
 	reactionNoteContent,
 	reactionNoteDetails,
+	ReactionNotesStore,
+	ReactionsStore,
 } from "../bots/reactions";
 import { placeBotInSection, readBotSections, writeBotSections } from "../bots/sections";
 import { pickBotSessions, pickGroupSessions } from "../bots/session-lookup";
@@ -117,8 +117,8 @@ import { judgeBotPartAction } from "../bots/steward";
 import {
 	type BotAvatarPhotoMime,
 	type BotCodeMode,
-	type BotIdentity,
 	botHasAvatarPhoto,
+	type BotIdentity,
 	botNameForListing,
 	botWorkspaceDir,
 	deleteBot,
@@ -172,8 +172,8 @@ import { resolveAutoChoice, routeMessage } from "../groups/routing";
 import {
 	adminsOf,
 	deleteGroup,
-	type GroupIdentity,
 	goalRunAfterWrite,
+	type GroupIdentity,
 	groupWorkspaceDir,
 	isDirectRoom,
 	listGroups,
@@ -281,14 +281,14 @@ import type { TodoPhase } from "../tools/todo";
 import {
 	TURN_SNAPSHOT_MAX_FILE_BYTES,
 	TurnChangeRecorder,
-	type TurnSummary,
 	turnChangesSidecarPath,
+	type TurnSummary,
 } from "./changes-snapshot";
 import { validateProjectMetadata, writeProjectMirror } from "./creation";
 import { createExtensionManagerTools } from "./extension-lifecycle-tools";
 import { pauseSidecarPath, readPauseSidecar, writePauseSidecar } from "./pause-sidecar";
 import { createExtensionRuntimeTools } from "./plugin-runtime-tools";
-import { type UsageLedgerRecord, usageLedgerFor, usageRowForEntry } from "./services/usage-ledger";
+import { usageLedgerFor, type UsageLedgerRecord, usageRowForEntry } from "./services/usage-ledger";
 import { inferSessionOwnership } from "./session-list-kind";
 import { deriveSessionPresence } from "./session-presence";
 import { summarySidecarPath } from "./summary-sidecar";
@@ -625,7 +625,7 @@ export { snapshotFromJsonl };
 import { collectReviewContext } from "../approval/context";
 import type { ApprovalLedger } from "../approval/ledger";
 import { copyFor } from "../approval/matrix";
-import { type ReviewDeps, reviewApproval } from "../approval/review";
+import { reviewApproval, type ReviewDeps } from "../approval/review";
 import type { ApprovalRunOrigin } from "../approval/types";
 import { botConnectorOffSet } from "../connectors/bot-filter";
 import type { ConnectorConnectOutcome } from "../connectors/connect-outcome";
@@ -672,18 +672,18 @@ import {
 	type LiveBudgetAction,
 	type LiveBudgetDiagnostics,
 	type LiveBudgetEvictionRecord,
+	liveBudgetMemoryMetrics,
 	type LiveBudgetMemorySample,
 	type LiveBudgetPolicy,
 	type LiveBudgetPressureReading,
 	type LiveBudgetState,
 	type LiveDisposalReason,
-	liveBudgetMemoryMetrics,
 	nextLiveBudgetState,
 	normalizeLiveBudgetPolicy,
 	sampleLiveBudgetMemory,
 } from "./live-budget";
 import { type McpAuthFlowPort, type McpAuthRequest, runMcpAuthorization } from "./mcp-auth-bridge";
-import { acquireSessionOwnerLock, type SessionOwnerLock, sessionLocksDir } from "./session-owner-lock";
+import { acquireSessionOwnerLock, sessionLocksDir, type SessionOwnerLock } from "./session-owner-lock";
 import { type MaterializedRow, ViewStore, viewStorePath } from "./view-store";
 
 export interface DaemonOptions {
@@ -5313,8 +5313,7 @@ export class DaemonSessionHost {
 			for (const entry of entries) {
 				if (entry.type !== "message") continue;
 				const msg = entry.message as
-					| { role?: unknown; content?: unknown; timestamp?: unknown; displayContext?: unknown }
-					| undefined;
+					{ role?: unknown; content?: unknown; timestamp?: unknown; displayContext?: unknown } | undefined;
 				if (!msg) continue;
 				if (msg.role === "user") {
 					const contexts = Array.isArray(msg.displayContext)
@@ -5932,9 +5931,7 @@ export class DaemonSessionHost {
 		persistedHeader: Record<string, unknown> | undefined,
 	): { route: string | undefined; effort?: string } {
 		const owner = (persistedHeader?.owner ?? live?.agentSession.sessionManager.getHeader()?.owner) as
-			| SessionOwner
-			| null
-			| undefined;
+			SessionOwner | null | undefined;
 		if (owner?.kind === "bot" && owner.id) {
 			const bot = readBot(owner.id, this.agentDir());
 			if (bot?.engine && localEngineIdOf(bot.engine)) {
@@ -6020,8 +6017,7 @@ export class DaemonSessionHost {
 			throw new Error(`Unknown session: ${sessionId}`);
 		}
 		const header = (persisted?.header ?? live?.agentSession.sessionManager.getHeader()) as
-			| (Record<string, unknown> & { owner?: SessionOwner | null })
-			| undefined;
+			(Record<string, unknown> & { owner?: SessionOwner | null }) | undefined;
 		const owner = header?.owner;
 		if (owner?.kind === "bot") {
 			throw new Error("Bot sessions inherit their runtime from bot settings; update the bot via bot.upsert");
@@ -8626,8 +8622,7 @@ export class DaemonSessionHost {
 		for (const row of rows) {
 			const live = this.#sessions.get(row.sessionId);
 			const agentSession = live?.agentSession as
-				| { isStreaming?: boolean; sessionName?: string; cwd?: string }
-				| undefined;
+				{ isStreaming?: boolean; sessionName?: string; cwd?: string } | undefined;
 			// A card's lane is its owner, and a phone cannot look the owner's name up:
 			// it has no `bot.list`. Reading it here (the same cached reader
 			// `session.list` uses) puts the name on the one artifact every client gets.
@@ -10388,8 +10383,7 @@ export class DaemonSessionHost {
 				const stateRec = fallback.state as unknown as Record<string, unknown>;
 				const persistedModel = (
 					persisted.state as
-						| { model?: { id?: string; name?: string; provider?: string; contextWindow?: number } }
-						| undefined
+						{ model?: { id?: string; name?: string; provider?: string; contextWindow?: number } } | undefined
 				)?.model;
 				if (derived.model) {
 					const sameModel =

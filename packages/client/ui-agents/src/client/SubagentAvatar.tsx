@@ -1,4 +1,4 @@
-import { type AgentSignals, activityVerbForTool, orbStateFromSignals } from "@musepi/client-core/src/lib/agent-signals";
+import { activityVerbForTool, type AgentSignals, orbStateFromSignals } from "@musepi/client-core/src/lib/agent-signals";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import type { AgentSnapshot, SubagentProgressPayload } from "@musepi/pi-wire";
 import type { ReactNode } from "react";

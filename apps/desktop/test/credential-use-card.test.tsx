@@ -1,12 +1,12 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define DOM-backed modules at evaluation time.
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { CREDENTIAL_CARD_SETTLED_LINGER_MS } from "@musepi/client-core/src/components/credential-card-shared";
 import {
 	CredentialUseCard,
 	type CredentialUseDecision,
 	type CredentialUseRequest,
 } from "@musepi/client-core/src/components/CredentialUseCard";
-import { CREDENTIAL_CARD_SETTLED_LINGER_MS } from "@musepi/client-core/src/components/credential-card-shared";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 

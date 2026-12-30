@@ -1,3 +1,5 @@
+import { SessionsSheet } from "@musepi/client-core/src/components/shell/SessionsSheet";
+import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 /**
  * The phone's session sheet, with the lane under it.
  *
@@ -10,8 +12,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
-import { SessionsSheet } from "@musepi/client-core/src/components/shell/SessionsSheet";
-import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 
 const session = (id: string, title: string, owner?: { kind: "bot" | "group"; id: string }): WorkspaceSessionInfo => ({
 	id,

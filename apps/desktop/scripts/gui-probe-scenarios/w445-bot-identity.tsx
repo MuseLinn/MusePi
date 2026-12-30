@@ -1,3 +1,10 @@
+import { ActionToastStack } from "@musepi/client-core/src/components/ActionToast";
+import { dismissActionToast, getToasts, pushActionToast } from "@musepi/client-core/src/lib/action-toast";
+import { botFace } from "@musepi/client-core/src/lib/bot-face";
+import type { CompanionActivity } from "@musepi/client-core/src/lib/companion";
+import { clearNotificationHistory } from "@musepi/client-core/src/lib/notification-history";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 /**
  * W445: bot identity (face + tinted name) on the two places that used to show
  * only a generic glyph / session title:
@@ -11,13 +18,6 @@
  * the origin glyph / rely on their title with no sender row added.
  */
 import { act } from "react";
-import { ActionToastStack } from "@musepi/client-core/src/components/ActionToast";
-import { dismissActionToast, getToasts, pushActionToast } from "@musepi/client-core/src/lib/action-toast";
-import { botFace } from "@musepi/client-core/src/lib/bot-face";
-import type { CompanionActivity } from "@musepi/client-core/src/lib/companion";
-import { clearNotificationHistory } from "@musepi/client-core/src/lib/notification-history";
-import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
-import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { CompanionBubbles } from "../../src/companion-bubbles";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
@@ -231,9 +231,7 @@ const scenarios = {
 				cardsWithSender: sent.length,
 				sendersWithFace: sent.filter(card => card.hasFace).length,
 				sendersTinted: sent.filter(card => Boolean(card.senderColor)).length,
-				plainCardHasSender: cards.some(
-					card => card.title.includes("主工作台会话") && card.senderName !== null,
-				),
+				plainCardHasSender: cards.some(card => card.title.includes("主工作台会话") && card.senderName !== null),
 			};
 		},
 		expect: {

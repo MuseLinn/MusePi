@@ -1,5 +1,4 @@
 import type { Database } from "bun:sqlite";
-
 import { embeddingDim, type VecType } from "../config";
 import { closeQuietly, type DatabasePath, openDatabase } from "../db";
 

@@ -7,7 +7,6 @@
  */
 
 import { describe, expect, it } from "bun:test";
-
 import { resolvePluginIcon } from "@musepi/pi-coding-agent/extensibility/plugins/marketplace/icon-resolver";
 
 describe("resolvePluginIcon", () => {

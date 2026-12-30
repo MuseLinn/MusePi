@@ -13,11 +13,11 @@ import type { AgentSignals } from "@musepi/client-core/src/lib/agent-signals";
 import {
 	activeCompanionArt,
 	type CompanionArtDescriptor,
+	companionEnabled,
 	type CompanionInteraction,
 	type CompanionPlacement,
-	type CompanionState,
-	companionEnabled,
 	companionScale,
+	type CompanionState,
 	companionSubagentMinisEnabled,
 	effectiveCompanionPlacement,
 	migrateSpritePackageContent,
@@ -32,8 +32,8 @@ import {
 } from "@musepi/client-core/src/lib/companion";
 import {
 	type BeadCell,
-	type BodyPointLike,
 	beadHolesFromFace,
+	type BodyPointLike,
 	buildBeadGrid,
 	classifyBeadIvory,
 } from "@musepi/client-core/src/lib/companion-beads";
@@ -58,8 +58,8 @@ import {
 	companionStateDirection,
 	DEFAULT_DRIFT_MS,
 	driftMsForState,
-	FACE_BOX,
 	type Face,
+	FACE_BOX,
 	faceFor,
 	interactionDirection,
 	lerpFace,
@@ -105,8 +105,8 @@ import {
 	type PixelPetFrameName,
 } from "@musepi/client-core/src/lib/pixel-pets";
 import {
-	type CSSProperties,
 	type AnimationEvent as ReactAnimationEvent,
+	type CSSProperties,
 	type ReactNode,
 	type RefObject,
 	useEffect,

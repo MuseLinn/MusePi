@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
 import {
 	PLAY_SPLASH_EVENT,
-	SPLASH_SEEN_KEY,
-	SPLASH_VERSION,
 	showOnboardingSpotlight,
 	showOnboardingTour,
+	SPLASH_SEEN_KEY,
+	SPLASH_VERSION,
 } from "@musepi/client-core/src/lib/onboarding";
 import { OnboardingSpotlight } from "@musepi/client-ui-composer/src/composer/OnboardingSpotlight";
 import { SplashCurtain } from "@musepi/client-ui-composer/src/composer/SplashCurtain";

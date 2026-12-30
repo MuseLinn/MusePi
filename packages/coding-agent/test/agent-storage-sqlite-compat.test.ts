@@ -11,8 +11,7 @@ function readSchemaVersion(dbPath: string): number | null {
 	const db = new Database(dbPath, { readonly: true });
 	try {
 		const row = db.prepare("SELECT version FROM schema_version ORDER BY version DESC LIMIT 1").get() as
-			| { version?: number }
-			| undefined;
+			{ version?: number } | undefined;
 		return typeof row?.version === "number" ? row.version : null;
 	} finally {
 		db.close();

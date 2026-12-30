@@ -1,3 +1,5 @@
+import { t } from "@musepi/client-core";
+import { GuiHeader } from "@musepi/client-ui-layout/src/client/GuiHeader";
 /**
  * W456 settings pages: real SettingsView + resident GuiHeader + real tab pages.
  *
@@ -14,10 +16,8 @@
  */
 import { useEffect } from "react";
 import type { ReactNode } from "react";
-import { t } from "@musepi/client-core";
-import { GuiHeader } from "@musepi/client-ui-layout/src/client/GuiHeader";
-import AppearanceSettingsPage from "../../src/plugins/ui-settings-appearance/page";
 import { SettingsView } from "../../src/plugins/settings-shell/SettingsView";
+import AppearanceSettingsPage from "../../src/plugins/ui-settings-appearance/page";
 import GeneralSettingsPage from "../../src/plugins/ui-settings-general/page";
 import ModelSettingsPage from "../../src/plugins/ui-settings-models/page";
 import OverviewSettingsPage from "../../src/plugins/ui-settings-overview/page";
@@ -206,10 +206,13 @@ function installGlobals(starsMode: "ok" | "fail") {
 }
 
 function Host({ section, starsMode = "ok" }: { section: string; starsMode?: "ok" | "fail" }): ReactNode {
-	useEffect(() => () => {
-		const win = window as unknown as Record<string, unknown>;
-		if (typeof win.__W456RealFetch === "function") globalThis.fetch = win.__W456RealFetch as typeof fetch;
-	}, []);
+	useEffect(
+		() => () => {
+			const win = window as unknown as Record<string, unknown>;
+			if (typeof win.__W456RealFetch === "function") globalThis.fetch = win.__W456RealFetch as typeof fetch;
+		},
+		[],
+	);
 	const rpc = (window as unknown as { __W456Rpc?: unknown }).__W456Rpc as never;
 	return (
 		<div

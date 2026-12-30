@@ -12,7 +12,7 @@
  */
 
 import { ApplyPatchError } from "../diff";
-import { type ApplyPatchOptions, type ApplyPatchResult, applyPatch, type PatchInput } from "../modes/patch";
+import { applyPatch, type ApplyPatchOptions, type ApplyPatchResult, type PatchInput } from "../modes/patch";
 import { parseApplyPatch } from "./parser";
 
 export * from "./parser";

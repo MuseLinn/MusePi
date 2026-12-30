@@ -12,8 +12,7 @@ import type { CSSProperties } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
 
-const BUSY =
-	"repeating-linear-gradient(45deg, #b3543f 0 24px, #3f6db3 24px 48px, #e0a94a 48px 72px)";
+const BUSY = "repeating-linear-gradient(45deg, #b3543f 0 24px, #3f6db3 24px 48px, #e0a94a 48px 72px)";
 
 function clearToasts(): void {
 	for (const toast of getToasts()) dismissActionToast(toast.id);
@@ -67,8 +66,7 @@ export default {
 				cardCount: body.querySelectorAll(".sh-toast").length,
 				shelfCount: body.querySelectorAll(".sh-toast-stack-shelf").length,
 				wrapperBg: wcs?.backgroundColor ?? "",
-				wrapperBgTransparent:
-					wcs?.backgroundColor === "rgba(0, 0, 0, 0)" || wcs?.backgroundColor === "transparent",
+				wrapperBgTransparent: wcs?.backgroundColor === "rgba(0, 0, 0, 0)" || wcs?.backgroundColor === "transparent",
 				wrapperShadow: wcs?.boxShadow ?? "",
 				paneBg: pcs?.backgroundColor ?? "",
 				paneRadius: pcs?.borderTopLeftRadius ?? "",

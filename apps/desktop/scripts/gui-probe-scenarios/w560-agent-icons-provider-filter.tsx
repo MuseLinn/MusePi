@@ -1,3 +1,7 @@
+import { t } from "@musepi/client-core";
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
+import { BotEngineBadge } from "@musepi/client-ui-agents/src/client/bot-engine-badge";
+import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
 /**
  * W560: built-in provider filter strip in the Bot model picker + LobeHub
  * product icons for every mapped local agent engine.
@@ -8,10 +12,6 @@
  * sheet showing every engine mark at the real 19px disc geometry.
  */
 import type { CSSProperties, ReactNode } from "react";
-import { t } from "@musepi/client-core";
-import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
-import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
-import { BotEngineBadge } from "@musepi/client-ui-agents/src/client/bot-engine-badge";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
 
@@ -40,8 +40,24 @@ const BUILTIN_MODELS = [
 ];
 
 const SMALL_LOCAL_ROWS = [
-	{ id: "opencode", name: "OpenCode", kind: "acp", command: "/usr/bin/opencode", detected: true, loginState: true, drivable: true },
-	{ id: "codex", name: "Codex", kind: "codex", command: "/usr/bin/codex", detected: true, loginState: false, drivable: true },
+	{
+		id: "opencode",
+		name: "OpenCode",
+		kind: "acp",
+		command: "/usr/bin/opencode",
+		detected: true,
+		loginState: true,
+		drivable: true,
+	},
+	{
+		id: "codex",
+		name: "Codex",
+		kind: "codex",
+		command: "/usr/bin/codex",
+		detected: true,
+		loginState: false,
+		drivable: true,
+	},
 	{ id: "kimi", name: "Kimi Code", kind: "acp", detected: false, loginState: null, drivable: true },
 ];
 
@@ -171,7 +187,12 @@ function pickerMetrics(): Record<string, unknown> {
 		viewportWidth: window.innerWidth,
 		viewportHeight: window.innerHeight,
 		panelRect: panelRect
-			? { x: Math.round(panelRect.x), y: Math.round(panelRect.y), w: Math.round(panelRect.width), h: Math.round(panelRect.height) }
+			? {
+					x: Math.round(panelRect.x),
+					y: Math.round(panelRect.y),
+					w: Math.round(panelRect.width),
+					h: Math.round(panelRect.height),
+				}
 			: null,
 		panelOverflowLeft: panelRect ? Math.max(0, Math.round(-panelRect.left)) : 0,
 		panelOverflowRight: panelRect ? Math.max(0, Math.round(panelRect.right - window.innerWidth)) : 0,
@@ -187,21 +208,23 @@ function pickerMetrics(): Record<string, unknown> {
 		providerScrollWidth: providers ? Math.round(providers.scrollWidth) : 0,
 		providerClientWidth: providers ? Math.round(providers.clientWidth) : 0,
 		providerScrollsX: providers && providers.scrollWidth > providers.clientWidth + 1 ? 1 : 0,
-		providerRowRightOverflow: providerRect && panelRect ? Math.max(0, Math.round(providerRect.right - panelRect.right)) : 0,
+		providerRowRightOverflow:
+			providerRect && panelRect ? Math.max(0, Math.round(providerRect.right - panelRect.right)) : 0,
 		providerRowHeight: providerRect ? Math.round(providerRect.height) : 0,
 		providerChipIds: chips.map(chip => chip.dataset.botPickerProvider ?? ""),
-		providerChipLabels: chips.map(chip => chip.querySelector(".gui-bot-picker-provider-label")?.textContent?.trim() ?? ""),
+		providerChipLabels: chips.map(
+			chip => chip.querySelector(".gui-bot-picker-provider-label")?.textContent?.trim() ?? "",
+		),
 		providerChipCounts: chips.map(chip => chip.dataset.botPickerProviderCount ?? ""),
-		providerChecked: chips.filter(chip => chip.getAttribute("aria-checked") === "true").map(chip => chip.dataset.botPickerProvider ?? ""),
+		providerChecked: chips
+			.filter(chip => chip.getAttribute("aria-checked") === "true")
+			.map(chip => chip.dataset.botPickerProvider ?? ""),
 		providerCheckedCount: chips.filter(chip => chip.getAttribute("aria-checked") === "true").length,
 		providerChipTabStops: chips.filter(chip => chip.tabIndex === 0).map(chip => chip.dataset.botPickerProvider ?? ""),
 		providerChipRoles: chips.map(chip => chip.getAttribute("role") ?? ""),
 		providerIconSvgs: providers?.querySelectorAll(".gui-bot-picker-provider-icon svg").length ?? 0,
 		providerIcons: providers?.querySelectorAll(".gui-bot-picker-provider-icon").length ?? 0,
-		providerChipHeight: Math.max(
-			0,
-			...chips.map(chip => Math.round(chip.getBoundingClientRect().height)),
-		),
+		providerChipHeight: Math.max(0, ...chips.map(chip => Math.round(chip.getBoundingClientRect().height))),
 		providerChipOnCount: providers?.querySelectorAll(".gui-bot-picker-provider-chip--on").length ?? 0,
 		optionValues: options.map(row => row.dataset.botPickerValue ?? ""),
 		optionCount: options.length,
@@ -209,11 +232,15 @@ function pickerMetrics(): Record<string, unknown> {
 		pinnedValues: pinned.map(row => row.dataset.botPickerValue ?? ""),
 		inheritCount: inherit ? 1 : 0,
 		searchValue: document.querySelector<HTMLInputElement>(".gui-bot-picker-input")?.value ?? "",
-		activeCategory: document.querySelector<HTMLElement>("[data-bot-picker-category-head]")?.dataset.botPickerCategoryHead ?? "",
+		activeCategory:
+			document.querySelector<HTMLElement>("[data-bot-picker-category-head]")?.dataset.botPickerCategoryHead ?? "",
 		railCategories: document.querySelectorAll("[data-bot-picker-category]").length,
 		railEngineBadges: rail?.querySelectorAll("[data-bot-engine-badge]").length ?? 0,
-		railEngineBrandSvgs: rail?.querySelectorAll("[data-bot-engine-badge] .gui-bot-engine-badge-glyph svg").length ?? 0,
-		railEngineMonograms: [...(rail?.querySelectorAll<HTMLElement>("[data-bot-picker-category] [data-bot-engine-badge]") ?? [])]
+		railEngineBrandSvgs:
+			rail?.querySelectorAll("[data-bot-engine-badge] .gui-bot-engine-badge-glyph svg").length ?? 0,
+		railEngineMonograms: [
+			...(rail?.querySelectorAll<HTMLElement>("[data-bot-picker-category] [data-bot-engine-badge]") ?? []),
+		]
 			.filter(badge => badge.querySelector(".gui-bot-engine-badge-mono") !== null)
 			.map(badge => badge.dataset.botEngineBadge ?? ""),
 		triggerText: document.querySelector<HTMLElement>('[data-bot-picker="model"]')?.textContent?.trim() ?? "",
@@ -273,7 +300,15 @@ function EngineStrip(): ReactNode {
 						style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, padding: "4px 2px" }}
 					>
 						<BotEngineBadge engine={`local:${engine.id}`} />
-						<span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 11.5 }}>
+						<span
+							style={{
+								minWidth: 0,
+								overflow: "hidden",
+								textOverflow: "ellipsis",
+								whiteSpace: "nowrap",
+								fontSize: 11.5,
+							}}
+						>
 							{engine.name}
 						</span>
 					</div>
@@ -310,14 +345,7 @@ export default {
 			providerOverflowY: "hidden",
 			providerScrollsX: 1,
 			providerChipIds: ["__all__", "anthropic", "openai", "deepseek", "moonshot", "google"],
-			providerChipLabels: [
-				t("agents.botModelProviderAll"),
-				"Anthropic",
-				"OpenAI",
-				"DeepSeek",
-				"Moonshot",
-				"Google",
-			],
+			providerChipLabels: [t("agents.botModelProviderAll"), "Anthropic", "OpenAI", "DeepSeek", "Moonshot", "Google"],
 			providerChipCounts: ["8", "2", "2", "2", "1", "1"],
 			providerChipRoles: ["radio", "radio", "radio", "radio", "radio", "radio"],
 			providerChecked: ["__all__"],
@@ -389,7 +417,12 @@ export default {
 	"w560-rail-all-engines": {
 		capture: "viewport",
 		async render(root) {
-			await openPicker(root, { ...baseBot, engine: "local:claude" }, ALL_ENGINE_ROWS, '[data-bot-picker-category="local:iflow"]');
+			await openPicker(
+				root,
+				{ ...baseBot, engine: "local:claude" },
+				ALL_ENGINE_ROWS,
+				'[data-bot-picker-category="local:iflow"]',
+			);
 		},
 		measure: pickerMetrics,
 		expect: {

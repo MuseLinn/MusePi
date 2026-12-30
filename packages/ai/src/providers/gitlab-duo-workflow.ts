@@ -398,15 +398,7 @@ export interface GitLabDuoWorkflowStreamState {
 }
 
 type GitLabDuoWorkflowSocketResult =
-	| "closed"
-	| "terminal"
-	| "approval"
-	| "action"
-	| "pause"
-	| "timeout"
-	| "step_limit"
-	| "retryable_error"
-	| "stalled";
+	"closed" | "terminal" | "approval" | "action" | "pause" | "timeout" | "step_limit" | "retryable_error" | "stalled";
 
 export interface GitLabAvailableModel {
 	name?: string | null;
@@ -915,12 +907,12 @@ function markGitLabDuoWorkflowSettingsEnsured(apiKey: string, baseUrl: string, c
 function hasGitLabDuoWorkflowExplicitNamespace(options: GitLabDuoWorkflowOptions): boolean {
 	return Boolean(
 		nonEmptyString(options.rootNamespaceId) ??
-			nonEmptyString(options.namespaceId) ??
-			nonEmptyString(Bun.env.GITLAB_DUO_NAMESPACE_ID) ??
-			nonEmptyString(options.projectId) ??
-			nonEmptyString(options.projectPath) ??
-			nonEmptyString(Bun.env.GITLAB_DUO_PROJECT_ID) ??
-			nonEmptyString(Bun.env.GITLAB_DUO_PROJECT_PATH),
+		nonEmptyString(options.namespaceId) ??
+		nonEmptyString(Bun.env.GITLAB_DUO_NAMESPACE_ID) ??
+		nonEmptyString(options.projectId) ??
+		nonEmptyString(options.projectPath) ??
+		nonEmptyString(Bun.env.GITLAB_DUO_PROJECT_ID) ??
+		nonEmptyString(Bun.env.GITLAB_DUO_PROJECT_PATH),
 	);
 }
 
@@ -1847,10 +1839,7 @@ function defaultGitLabDuoWorkflowWebSocketFactory(
 	options: GitLabDuoWorkflowWebSocketFactoryOptions,
 ): GitLabDuoWorkflowWebSocketLike {
 	return new (
-		WebSocket as unknown as new (
-			url: string,
-			options: Bun.WebSocketOptions,
-		) => GitLabDuoWorkflowWebSocketLike
+		WebSocket as unknown as new (url: string, options: Bun.WebSocketOptions) => GitLabDuoWorkflowWebSocketLike
 	)(url, { headers: options.headers });
 }
 
@@ -2037,14 +2026,7 @@ export function runGitLabDuoWorkflowSocket(
 }
 
 type GitLabDuoWorkflowMessageResult =
-	| "continue"
-	| "terminal"
-	| "approval"
-	| "action"
-	| "pause"
-	| "step_limit"
-	| "retryable_error"
-	| "stalled";
+	"continue" | "terminal" | "approval" | "action" | "pause" | "step_limit" | "retryable_error" | "stalled";
 
 type GitLabDuoWorkflowCheckpointKind = "text" | "thinking";
 
@@ -2061,8 +2043,7 @@ interface GitLabDuoWorkflowCheckpointBoundaryEntry {
 }
 
 type GitLabDuoWorkflowCheckpointEntry =
-	| GitLabDuoWorkflowCheckpointAgentEntry
-	| GitLabDuoWorkflowCheckpointBoundaryEntry;
+	GitLabDuoWorkflowCheckpointAgentEntry | GitLabDuoWorkflowCheckpointBoundaryEntry;
 
 interface GitLabDuoWorkflowContextUsage {
 	used: number;

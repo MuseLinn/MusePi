@@ -1,3 +1,4 @@
+import { ImageCardStack } from "@musepi/client-core/src/components/transcript/image-card-stack";
 /**
  * The image stack, in the places it actually appears.
  *
@@ -12,7 +13,6 @@
 import type { CSSProperties } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
-import { ImageCardStack } from "@musepi/client-core/src/components/transcript/image-card-stack";
 
 /** 1×1 PNGs, so the cards resolve without a host. */
 const PNG =
@@ -43,7 +43,9 @@ export default {
 			// A STACK is one box: the cards fan INSIDE the frame by a few pixels of
 			// lift per layer (`pos * 12`), so "inside" has to allow that offset —
 			// a 2px tolerance called a correct fan an overflow.
-			const insideFrame = boxes.every(box => !target || (box.top >= target.top - 24 && box.bottom <= target.bottom + 24));
+			const insideFrame = boxes.every(
+				box => !target || (box.top >= target.top - 24 && box.bottom <= target.bottom + 24),
+			);
 			const sameCentre = boxes.length > 1 && Math.abs(boxes[0]!.top - boxes[1]!.top) < 120;
 			return {
 				elements: { stack: readElement(body.querySelector(".tr-img-stack")), card: readElement(cards[0] ?? null) },

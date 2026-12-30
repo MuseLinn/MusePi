@@ -1,3 +1,4 @@
+import { Transcript } from "@musepi/client-core/src/components/transcript/Transcript";
 /**
  * W525: transcript activity fold alignment, blank work rows in bot chat,
  * per-turn usage row (no duplicate clock) and the upgraded usage popover.
@@ -15,10 +16,9 @@
  *    banner preview; measures the mock 活动 fold row against the reply text.
  */
 import type { AssistantMessage, SessionEntry } from "@musepi/pi-wire";
-import { Transcript } from "@musepi/client-core/src/components/transcript/Transcript";
+import AppearanceSettingsPage from "../../src/plugins/ui-settings-appearance/page";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
-import AppearanceSettingsPage from "../../src/plugins/ui-settings-appearance/page";
 
 const BASE = Date.UTC(2026, 11, 18, 13, 2, 0);
 let seq = 0;
@@ -102,7 +102,10 @@ function finalReply(text: string): SessionEntry {
 			role: "assistant",
 			provider: "openrouter",
 			model: "deepseek/deepseek-v4.1-flash",
-			content: [{ type: "thinking", thinking: "整理窗口、坐标与无障碍结果，确认最终答复。" }, { type: "text", text }],
+			content: [
+				{ type: "thinking", thinking: "整理窗口、坐标与无障碍结果，确认最终答复。" },
+				{ type: "text", text },
+			],
 			usage: usage(1400, 341, 82700, 1200),
 			stopReason: "stop",
 			timestamp: ts(),
@@ -206,7 +209,8 @@ function rowMetrics(body: ParentNode) {
 	);
 	const replyRow = replyRows.at(-1) ?? null;
 	const replyBubble = replyRow?.querySelector<HTMLElement>(".tr-body > .tr-md") ?? null;
-	const fold = body.querySelector<HTMLElement>(".tr-round-fold-wrap") ?? body.querySelector<HTMLElement>(".tr-round-fold");
+	const fold =
+		body.querySelector<HTMLElement>(".tr-round-fold-wrap") ?? body.querySelector<HTMLElement>(".tr-round-fold");
 	const foldHeader = body.querySelector<HTMLElement>(".tr-round-fold");
 	const foldIcon = body.querySelector<HTMLElement>(".tr-round-fold-icon");
 	const foldWrapRow = fold?.closest<HTMLElement>(".tr-row");
@@ -248,7 +252,9 @@ function rowMetrics(body: ParentNode) {
 		foldHeaderLeft: leftOf(foldHeader),
 		foldIconLeft: leftOf(foldIcon),
 		foldLeftDeltaFromBubble:
-			leftOf(foldHeader) !== null && leftOf(replyBubble) !== null ? leftOf(foldHeader)! - leftOf(replyBubble)! : null,
+			leftOf(foldHeader) !== null && leftOf(replyBubble) !== null
+				? leftOf(foldHeader)! - leftOf(replyBubble)!
+				: null,
 		foldIconDeltaFromReply:
 			leftOf(foldIcon) !== null && leftOf(replyBubble) !== null ? leftOf(foldIcon)! - leftOf(replyBubble)! : null,
 		thinkRowLeft: leftOf(thinkRow),
@@ -267,9 +273,12 @@ function rowMetrics(body: ParentNode) {
 			: null,
 		usageHeight: usageRect ? Math.round(usageRect.height) : 0,
 		usageValueWeight: usage
-			? (getComputedStyle(usage.querySelector('.tr-usage-item[data-usage-item="input"] .tr-usage-value') ?? usage).fontWeight ?? null)
+			? (getComputedStyle(usage.querySelector('.tr-usage-item[data-usage-item="input"] .tr-usage-value') ?? usage)
+					.fontWeight ?? null)
 			: null,
-		usageLabelWeight: usage ? (getComputedStyle(usage.querySelector(".tr-usage-label") ?? usage).fontWeight ?? null) : null,
+		usageLabelWeight: usage
+			? (getComputedStyle(usage.querySelector(".tr-usage-label") ?? usage).fontWeight ?? null)
+			: null,
 		usageText,
 		usageHasClock: /\b\d{1,2}:\d{2}\b/.test(usageText),
 		replyHasBotTime: replyRow?.querySelector(".tr-bot-time") !== null,
@@ -293,17 +302,22 @@ function popMetrics(body: ParentNode) {
 		popTop: Math.round(rect.top),
 		popBottom: Math.round(rect.bottom),
 		popOverflowX: Math.max(pop.scrollWidth - pop.clientWidth, 0),
-		popViewportOk: rect.left >= 0 && rect.right <= window.innerWidth && rect.top >= 0 && rect.bottom <= window.innerHeight,
+		popViewportOk:
+			rect.left >= 0 && rect.right <= window.innerWidth && rect.top >= 0 && rect.bottom <= window.innerHeight,
 		popRole: pop.getAttribute("role"),
 		popAriaLabel: pop.getAttribute("aria-label"),
 		popTitle: pop.querySelector(".tr-usage-pop-title")?.textContent?.trim() ?? null,
 		popTitleWeight: getComputedStyle(pop.querySelector(".tr-usage-pop-title") ?? pop).fontWeight ?? null,
 		popGroupLabelWeight: getComputedStyle(pop.querySelector(".tr-usage-pop-group-label") ?? pop).fontWeight ?? null,
-		popValueWeight: getComputedStyle(pop.querySelector(".tr-usage-pop-value:not(.tr-usage-pop-value--wrap)") ?? pop).fontWeight ?? null,
+		popValueWeight:
+			getComputedStyle(pop.querySelector(".tr-usage-pop-value:not(.tr-usage-pop-value--wrap)") ?? pop).fontWeight ??
+			null,
 		popLabelWeight: getComputedStyle(pop.querySelector(".tr-usage-pop-label") ?? pop).fontWeight ?? null,
 		popTotal: pop.querySelector(".tr-usage-pop-total-value")?.textContent?.trim() ?? null,
 		popGroups: pop.querySelectorAll(".tr-usage-pop-group").length,
-		popGroupLabels: [...pop.querySelectorAll(".tr-usage-pop-group-label")].map(node => node.textContent?.trim() ?? ""),
+		popGroupLabels: [...pop.querySelectorAll(".tr-usage-pop-group-label")].map(
+			node => node.textContent?.trim() ?? "",
+		),
 		popRows: [...pop.querySelectorAll(".tr-usage-pop-row")].map(row => ({
 			label: row.querySelector(".tr-usage-pop-label")?.textContent?.trim() ?? "",
 			value: row.querySelector(".tr-usage-pop-value")?.textContent?.trim() ?? "",

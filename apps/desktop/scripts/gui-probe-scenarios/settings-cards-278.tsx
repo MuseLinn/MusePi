@@ -7,17 +7,16 @@
  * pages rendered its rows flat under section titles (cardCount 0).
  */
 import type { CSSProperties, ReactNode } from "react";
-import AppearanceSettingsPage from "../../src/plugins/ui-settings-appearance/page";
+import ShortcutsSettingsPage from "../../../../packages/client/ui-settings-shortcuts/page";
 import BrowserSection from "../../src/plugins/settings-browser/page";
-import { VoiceSection } from "../../src/plugins/settings-voice/page";
-import PetSettingsPage from "../../src/plugins/ui-companion/page";
 import GitSection from "../../src/plugins/settings-git/page";
 import { SessionMemorySection } from "../../src/plugins/settings-session-memory/page";
-import ShortcutsSettingsPage from "../../../../packages/client/ui-settings-shortcuts/page";
+import { VoiceSection } from "../../src/plugins/settings-voice/page";
+import PetSettingsPage from "../../src/plugins/ui-companion/page";
+import AppearanceSettingsPage from "../../src/plugins/ui-settings-appearance/page";
 import ContextSettingsPage from "../../src/plugins/ui-settings-context/page";
 import type { GuiScenario } from "../gui-probe-helpers";
-import { sleep } from "../gui-probe-helpers";
-import { mount } from "../gui-probe-helpers";
+import { mount, sleep } from "../gui-probe-helpers";
 
 function Frame({ children }: { children: ReactNode }): ReactNode {
 	return (

@@ -13,7 +13,7 @@ import * as path from "node:path";
 import { Markit } from "@musepi/pi-coding-agent/markit";
 import { convertBufferWithMarkit, convertFileWithMarkit } from "@musepi/pi-coding-agent/utils/markit";
 import { pruneMarkitConversionCache } from "@musepi/pi-coding-agent/utils/markit-cache";
-import { __resetDirsFromEnvForTests, getAgentDir, Snowflake, setAgentDir } from "@musepi/pi-utils";
+import { __resetDirsFromEnvForTests, getAgentDir, setAgentDir, Snowflake } from "@musepi/pi-utils";
 
 function restoreEnv(key: string, value: string | undefined): void {
 	if (value === undefined) {

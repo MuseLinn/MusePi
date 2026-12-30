@@ -30,7 +30,11 @@ export default {
 		capture: "viewport",
 		async render(root) {
 			await mount(
-				<div className="sh-app" data-surface="mobile" style={{ position: "relative", height: "100%", width: "100%" }}>
+				<div
+					className="sh-app"
+					data-surface="mobile"
+					style={{ position: "relative", height: "100%", width: "100%" }}
+				>
 					{/* The chat behind the modal: composer and a couple of messages. */}
 					<section className="sh-content" data-rail="false">
 						<div className="sh-transcript">

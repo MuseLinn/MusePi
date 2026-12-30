@@ -10,6 +10,7 @@
 
 import { type as arkType } from "@musepi/musepi-type";
 import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
+import type { ToolSession } from ".";
 import { botNameForListing } from "../bots/store";
 import type { ExtensionUIContext } from "../extensibility/extensions/types";
 import requestSecretDescription from "../prompts/tools/request-secret.md" with { type: "text" };
@@ -17,15 +18,15 @@ import { notifyAgentSecretSaved } from "../secrets/agent-runtime";
 import {
 	type AgentSecretAlternative,
 	type AgentSecretAnswer,
+	agentSecretEnvName,
 	type AgentSecretRequest,
 	type AgentSecretUIContext,
-	agentSecretEnvName,
 	getAgentSecretStore,
+	secretBotIncludes,
 	type SecretDelivery,
 	type SecretEntryView,
 	type SecretHttpConfig,
 	type SecretScope,
-	secretBotIncludes,
 	secretScopeIncludes,
 	validateSecretName,
 } from "../secrets/agent-store";
@@ -33,7 +34,6 @@ import { getSecretDirectory, providerCardHint, type SecretDirectory } from "../s
 import { normalizeSecretHttpConfig } from "../secrets/http-injection";
 import { ProviderError } from "../secrets/providers/types";
 import { rankByRelevance } from "../secrets/relevance";
-import type { ToolSession } from ".";
 import { ToolError } from "./tool-errors";
 import { toolResult } from "./tool-result";
 

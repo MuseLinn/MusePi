@@ -244,8 +244,7 @@ export function normalizeSkillHubDetail(slug: string, meta: unknown, files: unkn
 	const sk = (m.skill ?? {}) as Record<string, unknown>;
 	const lv = m.latestVersion as { version?: unknown } | undefined;
 	const sec = m.securityReports as
-		| Record<string, { status?: unknown; statusText?: unknown; reportUrl?: unknown }>
-		| undefined;
+		Record<string, { status?: unknown; statusText?: unknown; reportUrl?: unknown }> | undefined;
 	const f = (files ?? {}) as { files?: unknown[] };
 	return {
 		slug,

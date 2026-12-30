@@ -41,11 +41,10 @@ export interface PressableProps {
  * `onPointerDown` fires on the way down, which is what a press is; `click`
  * fires after release, too late to feel attached to the finger.
  */
-export function pressableProps({
-	tone = "default",
-	disabled = false,
-	onPointerDown,
-}: PressableProps = {}): Record<string, unknown> {
+export function pressableProps({ tone = "default", disabled = false, onPointerDown }: PressableProps = {}): Record<
+	string,
+	unknown
+> {
 	return {
 		[PRESSABLE_ATTR]: tone,
 		onPointerDown: (event: React.PointerEvent<HTMLElement>) => {

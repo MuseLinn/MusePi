@@ -22,7 +22,7 @@
  * Sizes (50/500/5000 lines) × edit batch (1/8 anchors) so the O(N) split cost
  * in `verifyAnchorContent` and the O(K) anchor walk both surface.
  */
-import { InMemorySnapshotStore, parsePatch, RECOVERY_SESSION_REPLAY_WARNING, Recovery } from "../src";
+import { InMemorySnapshotStore, parsePatch, Recovery, RECOVERY_SESSION_REPLAY_WARNING } from "../src";
 
 const ITERATIONS = Number(Bun.env.HASHLINE_BENCH_ITERATIONS ?? "5000");
 const PATH = "/tmp/__hashline-recovery-bench__.ts";

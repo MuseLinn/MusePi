@@ -6,8 +6,8 @@ GlobalRegistrator.register();
 import { afterAll, afterEach, expect, it } from "bun:test";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { ComposerEditor } from "./ComposerEditor";
 import type { ComposerEditorHandle } from "./composer-editor-types";
+import { ComposerEditor } from "./ComposerEditor";
 
 afterAll(() => {
 	void GlobalRegistrator.unregister();

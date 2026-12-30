@@ -1,6 +1,6 @@
 import { buildModel } from "./build";
-import MODELS from "./models.json" with { type: "json" };
 import MODELS_DEV_REF from "./models-dev-ref.json" with { type: "json" };
+import MODELS from "./models.json" with { type: "json" };
 import type { Api, KnownProvider, Model, ModelSpec, TokenCost, Usage } from "./types";
 
 /**
@@ -60,9 +60,7 @@ export function getBundledModelsDevCapabilities(): Map<string, Model<Api>> {
 	const capabilities = new Map<string, Model<Api>>();
 	for (const [id, row] of Object.entries(MODELS_DEV_REF)) {
 		const input = (Array.isArray(row.input) && row.input.length > 0 ? row.input : ["text"]) as (
-			| "text"
-			| "image"
-			| "video"
+			"text" | "image" | "video"
 		)[];
 		capabilities.set(
 			id,

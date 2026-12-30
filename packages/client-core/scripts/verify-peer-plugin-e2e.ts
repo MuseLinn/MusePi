@@ -82,9 +82,8 @@ const secret = new Uint8Array(keyBytes.byteLength + writeToken.byteLength);
 secret.set(keyBytes, 0);
 secret.set(writeToken, keyBytes.byteLength);
 
-const { encodeBase64Url, importRoomKey, packEnvelope, seal, unpackEnvelope, open, COLLAB_PROTO } = await import(
-	"@musepi/collab-proto"
-);
+const { encodeBase64Url, importRoomKey, packEnvelope, seal, unpackEnvelope, open, COLLAB_PROTO } =
+	await import("@musepi/collab-proto");
 const cryptoKey = await importRoomKey(keyBytes);
 const link = `${relay.url.replace(/^ws:\/\/localhost/, "ws://127.0.0.1")}/r/${ROOM}.${encodeBase64Url(secret)}`;
 

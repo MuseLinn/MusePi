@@ -20,8 +20,8 @@ import {
 	loadUserSuggestions,
 	resetSuggestions,
 	resolveSuggestion,
-	type StoredSuggestion,
 	saveSuggestions,
+	type StoredSuggestion,
 } from "@musepi/client-core/src/lib/suggestions";
 import { Button, Icon } from "@musepi/client-ui-primitives";
 import { restrictToYAxis } from "@musepi/client-ui-settings-form";

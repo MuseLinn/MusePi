@@ -347,8 +347,8 @@ export function extractGenericAcpSubagentUpdates(update: SessionUpdate): LocalSu
 		(SUBAGENT_TOOL_TITLE_RE.test(title) &&
 			Boolean(
 				(typeof rawInput?.prompt === "string" && rawInput.prompt.trim()) ||
-					(typeof rawInput?.description === "string" && rawInput.description.trim()) ||
-					(typeof rawInput?.task === "string" && rawInput.task.trim()),
+				(typeof rawInput?.description === "string" && rawInput.description.trim()) ||
+				(typeof rawInput?.task === "string" && rawInput.task.trim()),
 			));
 	if (!looksLikeSubagentTool) return undefined;
 

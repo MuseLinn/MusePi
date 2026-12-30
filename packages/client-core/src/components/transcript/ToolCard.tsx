@@ -4,9 +4,8 @@ import { memo, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
 import { messageText } from "../../lib/format";
 import { collapseStyle, useCollapseHeight } from "../../lib/use-collapse.js";
-import { type McpAppToolCardMeta, mcpAppMetaFromResult } from "../../mcp-apps/tool-card-meta";
+import { mcpAppMetaFromResult, type McpAppToolCardMeta } from "../../mcp-apps/tool-card-meta";
 import { ResultVideo } from "../../tool-render/parts";
-import { ToolView } from "../../tool-render/ToolView";
 import { BotMessageMarker, messageBotPeer } from "../../tool-render/tools/bot-marker";
 import {
 	extractRunCodeRichDisplay,
@@ -14,6 +13,7 @@ import {
 	type RunCodeSubCall,
 	stripRunCodeRichDisplay,
 } from "../../tool-render/tools/run-code";
+import { ToolView } from "../../tool-render/ToolView";
 import type { ToolRenderHost, ToolResultImage } from "../../tool-render/types";
 import { detailsRecord } from "../../tool-render/util";
 import { ImageCardStack } from "./image-card-stack";

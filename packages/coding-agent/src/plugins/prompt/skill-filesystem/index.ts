@@ -5,7 +5,6 @@ import * as path from "node:path";
 import type { ExtensionSkillDeclaration, PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import { stringArrayFromRow } from "@musepi/pi-coding-agent/extensibility/plugins/row-config";
 import { parseFrontmatter } from "@musepi/pi-utils";
-
 import type { Config } from "./config";
 
 export { Config } from "./config";

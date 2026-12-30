@@ -1,3 +1,4 @@
+import { UserMsgContent } from "@musepi/client-core/src/components/transcript/transcript-content";
 /**
  * Locale proof for the attachment chip: the stored pointer is the wire grammar
  * (`[Image #1]`), and the chip's copy follows the active language — the same
@@ -5,7 +6,6 @@
  * stored text changing.
  */
 import { setLocale } from "@musepi/client-locale";
-import { UserMsgContent } from "@musepi/client-core/src/components/transcript/transcript-content";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
 
@@ -18,7 +18,12 @@ async function renderIn(root: HTMLElement, locale: string): Promise<void> {
 	root.style.width = "620px";
 	root.style.padding = "24px";
 	await mount(
-		<UserMsgContent content="see [Image #1] and [Attachment:app.ts] here" plain collapse={false} displayContext={REFS} />,
+		<UserMsgContent
+			content="see [Image #1] and [Attachment:app.ts] here"
+			plain
+			collapse={false}
+			displayContext={REFS}
+		/>,
 		root,
 	);
 	setLocale(locale);

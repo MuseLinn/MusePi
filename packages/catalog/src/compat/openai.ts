@@ -456,7 +456,7 @@ export function buildOpenAICompat(spec: ModelSpec<"openai-completions">): Resolv
 				: isXiaomiMimo
 					? XIAOMI_MIMO_STREAM_IDLE_TIMEOUT_MS
 					: spec.reasoning &&
-							(isKimiK26ModelId(spec.id) ||
+						  (isKimiK26ModelId(spec.id) ||
 								isMoonshotKimiK3 ||
 								(isMoonshotKimi && matchesKimiK27CodeFamily(spec)))
 						? KIMI_REASONING_STREAM_IDLE_TIMEOUT_MS

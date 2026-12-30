@@ -6,9 +6,9 @@
  * kinds coexist in one room.
  */
 import { afterAll, describe, expect, it } from "bun:test";
-import { generateRoomId, generateRoomKey, importRoomKey, CollabSocket as ProtoSocket } from "@musepi/collab-proto";
+import { CollabSocket as ProtoSocket, generateRoomId, generateRoomKey, importRoomKey } from "@musepi/collab-proto";
 import type { CollabFrame } from "@musepi/pi-coding-agent/collab/protocol";
-import { type CollabSocketOptions, CollabSocket as HostSocket } from "@musepi/pi-coding-agent/collab/relay-client";
+import { CollabSocket as HostSocket, type CollabSocketOptions } from "@musepi/pi-coding-agent/collab/relay-client";
 import { type RelayServerHandle, startRelayServer } from "@musepi/pi-coding-agent/collab/relay-server";
 
 const servers: RelayServerHandle[] = [];

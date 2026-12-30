@@ -5,11 +5,11 @@ import {
 	installSpec,
 	isCompatibleWithRuntime,
 	isExactIndexVersion,
+	parsePluginIndex,
+	parsePluginIndexJson,
 	type PluginIndex,
 	type PluginIndexEntry,
 	type PluginIndexVersion,
-	parsePluginIndex,
-	parsePluginIndexJson,
 	selectDefaultVersion,
 } from "@musepi/pi-coding-agent/extensibility/plugins/marketplace";
 

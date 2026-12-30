@@ -116,9 +116,9 @@ export default {
 						topInset: bodyBox ? Math.round(bodyBox.bottom - chipBox.top) : null,
 						straddles: Boolean(
 							bodyBox &&
-								chipBox.top < bodyBox.bottom - 4 &&
-								chipBox.bottom > bodyBox.bottom + 4 &&
-								Math.abs(chipBox.bottom - bodyBox.bottom) <= 16,
+							chipBox.top < bodyBox.bottom - 4 &&
+							chipBox.bottom > bodyBox.bottom + 4 &&
+							Math.abs(chipBox.bottom - bodyBox.bottom) <= 16,
 						),
 						ring2px: /0px 0px 0px 2px/.test(style.boxShadow),
 						volume: style.backgroundImage.includes("linear-gradient"),

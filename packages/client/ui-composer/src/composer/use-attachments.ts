@@ -7,7 +7,7 @@ import {
 	readFileAsDataURL,
 	resizeImageDataUrl,
 } from "@musepi/client-core/src/lib/image-resize";
-import { parseSketchScene, type SketchScene, sceneHasImage } from "@musepi/client-core/src/lib/sketch-scene";
+import { parseSketchScene, sceneHasImage, type SketchScene } from "@musepi/client-core/src/lib/sketch-scene";
 import {
 	type AddToChatFile,
 	type AddToChatImage,

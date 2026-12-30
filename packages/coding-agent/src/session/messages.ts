@@ -343,8 +343,7 @@ export type CustomMessageContent = string | (TextContent | ImageContent)[];
 
 /** Public input accepted by `pi.sendMessage` and `AgentSession.sendCustomMessage`. */
 export type CustomMessagePayload<T = unknown> =
-	| string
-	| Partial<Pick<CustomMessage<T>, "customType" | "content" | "display" | "details" | "attribution">>;
+	string | Partial<Pick<CustomMessage<T>, "customType" | "content" | "display" | "details" | "attribution">>;
 
 /** Custom message payload after applying runtime defaults. */
 export type NormalizedCustomMessagePayload<T = unknown> = Pick<

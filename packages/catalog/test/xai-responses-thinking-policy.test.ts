@@ -2,8 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { Effort } from "@musepi/pi-catalog/effort";
 import MODELS_JSON from "@musepi/pi-catalog/models.json" with { type: "json" };
 import {
-	MODELS_DEV_PROVIDER_DESCRIPTORS,
 	mapModelsDevToModels,
+	MODELS_DEV_PROVIDER_DESCRIPTORS,
 } from "@musepi/pi-catalog/provider-models/openai-compat";
 import type { ModelSpec } from "@musepi/pi-catalog/types";
 import { applyGeneratedModelPolicies } from "../scripts/generated-policies";

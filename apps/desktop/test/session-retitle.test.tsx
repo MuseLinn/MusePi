@@ -127,9 +127,9 @@ async function mount(element: ReactNode): Promise<() => void> {
 }
 
 function rowEl(text: string): HTMLElement {
-	const el = Array.from(document.querySelectorAll("#app .gui-session-row")).find(b => b.textContent?.includes(text)) as
-		| HTMLElement
-		| undefined;
+	const el = Array.from(document.querySelectorAll("#app .gui-session-row")).find(b =>
+		b.textContent?.includes(text),
+	) as HTMLElement | undefined;
 	if (!el) throw new Error(`session row not found: ${text}`);
 	return el;
 }

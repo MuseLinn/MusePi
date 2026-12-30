@@ -13,8 +13,7 @@ import { type GroupSnapshot, groupSnapshotFor } from "../../../lib/notification-
  */
 
 export type NotificationGroupAction =
-	| { type: "goalStatus"; status: "active" | "paused" | "done" }
-	| { type: "hold"; held: boolean };
+	{ type: "goalStatus"; status: "active" | "paused" | "done" } | { type: "hold"; held: boolean };
 
 export type NotificationGroupDecision = { ok: true } | { ok: false; reason: string };
 

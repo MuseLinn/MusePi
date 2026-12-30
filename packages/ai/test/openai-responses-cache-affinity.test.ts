@@ -12,7 +12,6 @@ import { stream as streamModel, streamSimple } from "@musepi/pi-ai/stream";
 import type { FetchImpl, GenerateContext, Model, ProviderSessionState, SimpleStreamOptions } from "@musepi/pi-ai/types";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { buildOpenAIResponsesCompat } from "@musepi/pi-catalog/compat/openai";
-
 import { getBundledModel } from "@musepi/pi-catalog/models";
 import { withEnv } from "./helpers";
 

@@ -98,8 +98,7 @@ export function sameMessageContent(left: AgentMessage, right: AgentMessage): boo
  * stale message between newer entries on the live branch.
  */
 export type TurnPersistencePlan =
-	| { kind: "ok"; toPersist: readonly number[] }
-	| { kind: "out-of-order"; messageIndex: number };
+	{ kind: "ok"; toPersist: readonly number[] } | { kind: "out-of-order"; messageIndex: number };
 
 /**
  * Decide what to do with a turn's messages relative to what's already on the

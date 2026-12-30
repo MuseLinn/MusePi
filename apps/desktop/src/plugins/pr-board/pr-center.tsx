@@ -17,7 +17,7 @@
  */
 
 import type { RpcClient } from "@musepi/client-core";
-import { Markdown, relTime, SearchField, type TranslationKey, t } from "@musepi/client-core";
+import { Markdown, relTime, SearchField, t, type TranslationKey } from "@musepi/client-core";
 import { dispatchDeepLink } from "@musepi/client-core/src/lib/deep-link/registry";
 import { copyToClipboard, openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import { openFileInPanel } from "@musepi/client-core/src/lib/open-file-panel";
@@ -44,7 +44,7 @@ import {
 	Sparkles as SparklesIconData,
 } from "lucide";
 import { MorphIcon } from "morphicons/react";
-import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, PointerEvent as ReactPointerEvent } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { FeedbackActionButton } from "../../components/FeedbackActionButton";
 

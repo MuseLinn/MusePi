@@ -17,8 +17,7 @@ import type { CSSProperties, ReactNode } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
 
-const BUSY =
-	"repeating-linear-gradient(45deg, #b3543f 0 24px, #3f6db3 24px 48px, #e0a94a 48px 72px)";
+const BUSY = "repeating-linear-gradient(45deg, #b3543f 0 24px, #3f6db3 24px 48px, #e0a94a 48px 72px)";
 const SOFT =
 	"linear-gradient(135deg, color-mix(in oklab, var(--color-accent) 26%, var(--color-bg)), var(--color-bg) 54%, color-mix(in oklab, var(--color-warning) 24%, var(--color-bg)))";
 
@@ -111,14 +110,12 @@ function measureToast(body: ParentNode) {
 		cardCount: body.querySelectorAll(".gui-action-toast").length,
 		shelfCount: body.querySelectorAll(".gui-action-toast-stack-shelf").length,
 		wrapperBg: wcs?.backgroundColor ?? "",
-		wrapperBgTransparent:
-			wcs?.backgroundColor === "rgba(0, 0, 0, 0)" || wcs?.backgroundColor === "transparent",
+		wrapperBgTransparent: wcs?.backgroundColor === "rgba(0, 0, 0, 0)" || wcs?.backgroundColor === "transparent",
 		wrapperShadow: wcs?.boxShadow ?? "",
 		wrapperRadius: wcs?.borderTopLeftRadius ?? "",
 		wrapperOverflow: wcs?.overflow ?? "",
 		paneBg: pcs?.backgroundColor ?? "",
-		paneBgTransparent:
-			pcs?.backgroundColor === "rgba(0, 0, 0, 0)" || pcs?.backgroundColor === "transparent",
+		paneBgTransparent: pcs?.backgroundColor === "rgba(0, 0, 0, 0)" || pcs?.backgroundColor === "transparent",
 		paneRadius: pcs?.borderTopLeftRadius ?? "",
 		paneOverflow: pcs?.overflow ?? "",
 		paneShadow: pcs?.boxShadow ?? "",
@@ -145,11 +142,11 @@ function measureToast(body: ParentNode) {
 			const stageBox = rectOf(stageEl);
 			return Boolean(
 				stageBox &&
-					wrapperBox &&
-					wrapperBox.left >= stageBox.left - 0.5 &&
-					wrapperBox.top >= stageBox.top - 0.5 &&
-					wrapperBox.right <= stageBox.right + 0.5 &&
-					wrapperBox.bottom <= stageBox.bottom + 0.5,
+				wrapperBox &&
+				wrapperBox.left >= stageBox.left - 0.5 &&
+				wrapperBox.top >= stageBox.top - 0.5 &&
+				wrapperBox.right <= stageBox.right + 0.5 &&
+				wrapperBox.bottom <= stageBox.bottom + 0.5,
 			);
 		})(),
 		closeInsidePane: (() => {
@@ -157,10 +154,10 @@ function measureToast(body: ParentNode) {
 			const closeBox = rectOf(close);
 			return Boolean(
 				paneBox &&
-					closeBox &&
-					closeBox.right <= paneBox.right + 0.5 &&
-					closeBox.bottom <= paneBox.bottom + 0.5 &&
-					closeBox.top >= paneBox.top - 0.5,
+				closeBox &&
+				closeBox.right <= paneBox.right + 0.5 &&
+				closeBox.bottom <= paneBox.bottom + 0.5 &&
+				closeBox.top >= paneBox.top - 0.5,
 			);
 		})(),
 	};

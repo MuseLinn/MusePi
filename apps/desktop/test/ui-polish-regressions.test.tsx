@@ -495,9 +495,8 @@ describe("UI polish regressions", () => {
 	});
 
 	it("parses minified CSS seconds (.28s) to 280ms in oneTakeMotion", async () => {
-		const { oneTakeMotion, parseCssDurationMs } = await import(
-			"../../../packages/client/motion/src/client/motion-tokens"
-		);
+		const { oneTakeMotion, parseCssDurationMs } =
+			await import("../../../packages/client/motion/src/client/motion-tokens");
 		expect(parseCssDurationMs(".28s", 280)).toBe(280);
 		expect(parseCssDurationMs("0.32s", 280)).toBe(320);
 		expect(parseCssDurationMs("280ms", 280)).toBe(280);

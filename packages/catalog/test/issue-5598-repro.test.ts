@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
-	MODELS_DEV_PROVIDER_DESCRIPTORS,
 	mapModelsDevToModels,
+	MODELS_DEV_PROVIDER_DESCRIPTORS,
 } from "@musepi/pi-catalog/provider-models/openai-compat";
 
 // Z.AI GLM coding-plan token costs all showed as "Free" (issue #5598): the `zai`

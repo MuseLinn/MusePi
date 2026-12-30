@@ -48,6 +48,7 @@ import type {
 	ExtensionNotificationMessage,
 	ExtensionPromptSection,
 	ExtensionRpcHandler,
+	ExtensionRuntime as IExtensionRuntime,
 	ExtensionScrollbarSkin,
 	ExtensionSendFlightCurve,
 	ExtensionService,
@@ -55,7 +56,6 @@ import type {
 	ExtensionSkillDeclaration,
 	ExtensionUiThemeInput,
 	ExtensionWidget,
-	ExtensionRuntime as IExtensionRuntime,
 	MediaProviderConfig,
 	MessageRenderer,
 	PluginContextNamespaces,
@@ -714,8 +714,7 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 						themePaths: Array<{ path: string; extensionPath: string }>;
 					};
 					const patch = result as
-						| { skillPaths?: string[]; promptPaths?: string[]; themePaths?: string[] }
-						| undefined;
+						{ skillPaths?: string[]; promptPaths?: string[]; themePaths?: string[] } | undefined;
 					for (const path of patch?.skillPaths ?? []) {
 						state.skillPaths.push({ path, extensionPath: this.extension.path });
 					}

@@ -1655,9 +1655,9 @@ function chatTriggerValid(t: ScheduleTrigger): boolean {
 	// trigger would run on every bot message in every room.
 	return Boolean(
 		t.fromBotId?.trim() ||
-			t.channel?.trim() ||
-			t.contains?.some(phrase => phrase.trim() !== "") ||
-			(t.where && Object.keys(t.where).length > 0),
+		t.channel?.trim() ||
+		t.contains?.some(phrase => phrase.trim() !== "") ||
+		(t.where && Object.keys(t.where).length > 0),
 	);
 }
 
@@ -1670,11 +1670,11 @@ function channelTriggerValid(t: ScheduleTrigger): boolean {
 		regexOk &&
 		Boolean(
 			t.channel?.trim() ||
-				t.chat?.trim() ||
-				t.sender?.trim() ||
-				t.contains?.some(phrase => phrase.trim() !== "") ||
-				t.regex?.trim() ||
-				(t.where && Object.keys(t.where).length > 0),
+			t.chat?.trim() ||
+			t.sender?.trim() ||
+			t.contains?.some(phrase => phrase.trim() !== "") ||
+			t.regex?.trim() ||
+			(t.where && Object.keys(t.where).length > 0),
 		)
 	);
 }
@@ -1702,8 +1702,8 @@ function inboundTriggerValid(t: ScheduleTrigger): boolean {
 		(!t.regex?.trim() || regexCompiles(t.regex)) &&
 		Boolean(
 			t.contains?.some(phrase => phrase.trim() !== "") ||
-				t.regex?.trim() ||
-				(t.where && Object.values(t.where).some(values => values.some(v => v.trim() !== ""))),
+			t.regex?.trim() ||
+			(t.where && Object.values(t.where).some(values => values.some(v => v.trim() !== ""))),
 		)
 	);
 }

@@ -1,8 +1,8 @@
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented, t } from "@musepi/client-core";
 import { onDaemonEvents } from "@musepi/client-core/src/lib/daemon-events-hub";
-import { ensureDeferredDesktopCss } from "@musepi/client-core/src/lib/lazy-css";
 import { openExternalUrl } from "@musepi/client-core/src/lib/electron";
+import { ensureDeferredDesktopCss } from "@musepi/client-core/src/lib/lazy-css";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { QrCode } from "@musepi/client-core/src/lib/qrcode";
 import {
@@ -88,9 +88,7 @@ interface FieldSpec {
 type PlatformEntryId = "feishu-group" | string;
 
 type ManagerView =
-	| { mode: "setup"; platform: PlatformEntryId; createNew?: boolean }
-	| { mode: "detail"; kind: string }
-	| null;
+	{ mode: "setup"; platform: PlatformEntryId; createNew?: boolean } | { mode: "detail"; kind: string } | null;
 
 export interface ImChannelsManagerProps {
 	rpc: RpcClient | null;

@@ -135,8 +135,7 @@ describe("classifyUnexpectedStop", () => {
 			sessionId: "session-1",
 		});
 		const options = completeSimpleMock.mock.calls[0]?.[2] as
-			| { disableReasoning?: boolean; maxTokens?: number }
-			| undefined;
+			{ disableReasoning?: boolean; maxTokens?: number } | undefined;
 
 		expect(result).toBe(true);
 		expect(options).toMatchObject({ disableReasoning: true, maxTokens: 1024 });

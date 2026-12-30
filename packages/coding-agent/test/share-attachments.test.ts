@@ -4,10 +4,10 @@ import {
 	buildShareSnapshot,
 	computeAttachmentStats,
 	MAX_SHARE_ATTACHMENT_BYTES,
-	SERVER_MAX_SEALED_BYTES,
-	ShareTooLargeError,
 	sealToFit,
+	SERVER_MAX_SEALED_BYTES,
 	shareSession,
+	ShareTooLargeError,
 } from "../src/export/share";
 import { SecretObfuscator } from "../src/secrets/obfuscator";
 import type { SessionEntry } from "../src/session/session-entries";

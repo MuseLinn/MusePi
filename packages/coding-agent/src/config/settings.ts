@@ -48,11 +48,11 @@ import { isSearchProviderId, SEARCH_PROVIDER_ORDER } from "../web/search/types";
 import { settingsRegistry } from "./settings-registry";
 import {
 	type BashInterceptorRule,
+	getDefault,
 	type GroupPrefix,
 	type GroupTypeMap,
-	getDefault,
-	SETTINGS_SCHEMA,
 	type SettingPath,
+	SETTINGS_SCHEMA,
 	type SettingValue,
 } from "./settings-schema";
 

@@ -18,7 +18,11 @@ const PIXEL =
 
 const stage = (state: "live" | "idle" | "retained") => (
 	<div style={{ width: 340, padding: 12, background: "var(--color-background)" } as CSSProperties}>
-		<div className="bm-computer-stage" data-live={state === "live" ? "" : undefined} data-empty={state === "idle" ? "" : undefined}>
+		<div
+			className="bm-computer-stage"
+			data-live={state === "live" ? "" : undefined}
+			data-empty={state === "idle" ? "" : undefined}
+		>
 			{state === "idle" ? (
 				<div className="bm-computer-idle">
 					<span className="bm-computer-idle-text">现在没有在用它的电脑</span>
@@ -59,16 +63,14 @@ const scenarios = {
 				aspectRatio: box && box.h > 0 ? Number((box.w / box.h).toFixed(2)) : null,
 				// The frame fills the stage exactly: `object-fit: cover` crops
 				// rather than letterboxing, so no background shows through.
-				frameFillsStage: box && img ? Math.round(img.w) === Math.round(box.w) && Math.round(img.h) === Math.round(box.h) : false,
+				frameFillsStage:
+					box && img ? Math.round(img.w) === Math.round(box.w) && Math.round(img.h) === Math.round(box.h) : false,
 				liveBadge: body.querySelectorAll(".bm-computer-live").length,
 				// The badge sits inside the stage's bottom-right corner.
 				badgeInside: (() => {
 					const badge = readBox(body.querySelector(".bm-computer-live"));
 					if (!badge || !box) return false;
-					return (
-						badge.left + badge.w <= box.left + box.w + 1 &&
-						badge.top + badge.h <= box.top + box.h + 1
-					);
+					return badge.left + badge.w <= box.left + box.w + 1 && badge.top + badge.h <= box.top + box.h + 1;
 				})(),
 			};
 		},

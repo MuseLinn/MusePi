@@ -18,10 +18,10 @@ import {
 	XDEV_DOCS_PER_DEVICE_CAP,
 	XDEV_DOCS_TOTAL_BUDGET,
 	XDEV_EXTERNAL_DESCRIPTION_CAP,
-	type XdevState,
 	xdevDocs,
 	xdevDocsAll,
 	xdevEntries,
+	type XdevState,
 } from "@musepi/pi-coding-agent/tools/xdev";
 import { removeWithRetries } from "@musepi/pi-utils";
 

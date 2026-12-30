@@ -59,12 +59,6 @@ export function WelcomeBackdrop(): React.JSX.Element | null {
 	useEffect(() => subscribeWelcomeBackdrop(() => setPref(readWelcomeBackdrop())), []);
 	if (!pref.on) return null;
 	return (
-		<DotMatrixMark
-			text={pref.text}
-			className="gui-welcome-mark"
-			gridGap={9}
-			dotRadius={1.55}
-			accentChance={0.012}
-		/>
+		<DotMatrixMark text={pref.text} className="gui-welcome-mark" gridGap={9} dotRadius={1.55} accentChance={0.012} />
 	);
 }

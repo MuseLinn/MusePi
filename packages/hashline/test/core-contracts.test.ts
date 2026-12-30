@@ -6,10 +6,10 @@ import {
 	formatHashlineHeader,
 	InMemoryFilesystem,
 	InMemorySnapshotStore,
+	parsePatch,
 	Patch,
 	Patcher,
 	type PatchSection,
-	parsePatch,
 	Recovery,
 	type SplitOptions,
 } from "@musepi/hashline";

@@ -1,6 +1,6 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { GrepOutputMode, grep } from "../native/index.js";
+import { grep, GrepOutputMode } from "../native/index.js";
 
 const ITERATIONS = Number(Bun.env.GREP_BENCH_ITERATIONS ?? "50");
 const CONCURRENCY = 2;

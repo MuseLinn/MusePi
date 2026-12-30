@@ -1,4 +1,4 @@
-import { type RunCommandHookOptions, runCommandHook } from "./executor";
+import { runCommandHook, type RunCommandHookOptions } from "./executor";
 import { selectHookGroups } from "./matcher";
 import { mergeHookOutputs } from "./merge";
 import type { CommandHookConfig, CommandHookEvent, HookDialect, HookRunRecord, MergedHookOutcome } from "./types";

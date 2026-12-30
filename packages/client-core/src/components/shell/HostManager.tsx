@@ -8,18 +8,18 @@ import type { ConnectionPhase } from "../../lib/client";
 import { hapticSemantic } from "../../lib/haptics";
 import {
 	addressParts,
-	HOSTS_CHANGED_EVENT,
 	hostIdForLink,
+	HOSTS_CHANGED_EVENT,
 	loadHosts,
 	loadResolvedHosts,
-	type ResolvedHost,
 	removeHost,
 	renameHost,
+	type ResolvedHost,
 	resolveHost,
 	routesSuffix,
 } from "../../lib/hosts";
 import { isTopModal, useModalFocus } from "../../lib/modal-focus";
-import { type HostProbeStatus, hasHostFingerprintChanged, truthfulHostStatus } from "./DevicesSheet";
+import { hasHostFingerprintChanged, type HostProbeStatus, truthfulHostStatus } from "./DevicesSheet";
 import { phaseLabel } from "./phase-label";
 
 function pathLabel(host: ResolvedHost): string {

@@ -40,13 +40,7 @@ export default {
 			await sleep(950);
 			return undefined;
 		},
-		steps: [
-			{ waitMs: 3800 },
-			{ waitMs: 4700 },
-			{ waitMs: 4400 },
-			{ waitMs: 5000 },
-			{ waitMs: 4000 },
-		],
+		steps: [{ waitMs: 3800 }, { waitMs: 4700 }, { waitMs: 4400 }, { waitMs: 5000 }, { waitMs: 4000 }],
 		async measure(body) {
 			const pointer = body.querySelector<HTMLElement>(".gui-hero-pointer");
 			const arrow = body.querySelector<HTMLElement>(".gui-hero-pointer-arrow");

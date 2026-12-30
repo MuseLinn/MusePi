@@ -5,6 +5,7 @@
  */
 import { type as arkType } from "@musepi/musepi-type";
 import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
+import type { ToolSession } from ".";
 import { botNameForListing } from "../bots/store";
 import type { ExtensionUIContext } from "../extensibility/extensions/types";
 import requestContactDescription from "../prompts/tools/request-contact.md" with { type: "text" };
@@ -13,12 +14,11 @@ import {
 	type AgentSecretRequest,
 	type AgentSecretUIContext,
 	getAgentSecretStore,
-	type SecretContactView,
 	secretBotIncludes,
+	type SecretContactView,
 	secretScopeIncludes,
 	validateSecretName,
 } from "../secrets/agent-store";
-import type { ToolSession } from ".";
 import { ToolError } from "./tool-errors";
 import { toolResult } from "./tool-result";
 

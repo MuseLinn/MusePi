@@ -5,7 +5,7 @@ import { resolvePromptCacheKey } from "../auth-gateway/http";
  * Parsed inbound OpenAI chat-completions request, ready to feed into pi-ai
  * `stream(model, context, options)`.
  */
-import type { AuthGatewayStreamControl, AuthGatewayParsedRequest as ParsedRequest } from "../auth-gateway/types";
+import type { AuthGatewayParsedRequest as ParsedRequest, AuthGatewayStreamControl } from "../auth-gateway/types";
 import * as AIError from "../error";
 import type {
 	AssistantMessage,
@@ -24,10 +24,10 @@ import type {
 import {
 	type OpenAIChatContentPart,
 	type OpenAIChatMessage,
+	openaiChatRequestSchema,
 	type OpenAIChatTool,
 	type OpenAIChatToolCall,
 	type OpenAIChatToolChoice,
-	openaiChatRequestSchema,
 } from "./openai-chat-server-schema";
 
 export type { ParsedRequest };

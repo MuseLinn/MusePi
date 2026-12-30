@@ -18,7 +18,11 @@ const PANE_W = 256;
 
 const keeper = (panel: ReactNode) => (
 	<div className="gui-main" style={{ width: 900, height: 620 }}>
-		<div className="gui-side-keeper" data-panel="scheduled" style={{ "--gui-side-w": `${PANE_W}px` } as CSSProperties}>
+		<div
+			className="gui-side-keeper"
+			data-panel="scheduled"
+			style={{ "--gui-side-w": `${PANE_W}px` } as CSSProperties}
+		>
 			{panel}
 		</div>
 	</div>

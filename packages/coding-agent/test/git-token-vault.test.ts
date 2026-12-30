@@ -4,9 +4,9 @@ import * as os from "node:os";
 import * as path from "node:path";
 import {
 	createPlatformGitTokenVault,
-	GitTokenVaultError,
 	getGitTokenVault,
 	gitTokenDpapiDir,
+	GitTokenVaultError,
 	LinuxSecretServiceGitTokenVault,
 	MacKeychainGitTokenVault,
 	setGitTokenVaultForTests,

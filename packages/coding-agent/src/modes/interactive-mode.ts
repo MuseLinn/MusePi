@@ -24,15 +24,15 @@ import type {
 	SlashCommand,
 } from "@musepi/pi-tui";
 import {
-	Container,
 	clearRenderCache,
+	Container,
 	getComposerStyle,
 	Loader,
 	Markdown,
 	ProcessTerminal,
-	Spacer,
 	setTerminalTextSizing,
 	setTuiTight,
+	Spacer,
 	TERMINAL,
 	Text,
 	TUI,
@@ -81,7 +81,7 @@ import type { CompactOptions } from "../extensibility/extensions/types";
 import type { Skill } from "../extensibility/skills";
 import { loadSlashCommands } from "../extensibility/slash-commands";
 import { fingerprintToolEvidence, shouldSuppressContinuation, type ToolEvidence } from "../goals/continuation-evidence";
-import { type GoalModeState, goalFromModeData } from "../goals/state";
+import { goalFromModeData, type GoalModeState } from "../goals/state";
 import { t } from "../i18n/index.js";
 import { copyLocalArtifacts, resolveLocalUrlToPath } from "../internal-urls";
 import { LSP_STARTUP_EVENT_CHANNEL, type LspStartupEvent } from "../lsp/startup-events";
@@ -97,14 +97,12 @@ import { humanizePlanTitle, type PlanApprovalDetails, resolvePlanTitle } from ".
 import { resolvePlanModelTransition } from "../plan-mode/model-transition";
 import guidedGoalInterviewPrompt from "../prompts/goals/guided-goal-interview.md" with { type: "text" };
 import planModeApprovedPrompt from "../prompts/system/plan-mode-approved.md" with { type: "text" };
-import planModeCompactInstructionsPrompt from "../prompts/system/plan-mode-compact-instructions.md" with {
-	type: "text",
-};
+import planModeCompactInstructionsPrompt from "../prompts/system/plan-mode-compact-instructions.md" with { type: "text" };
 import { type AgentRegistry, MAIN_AGENT_ID } from "../registry/agent-registry";
 import { normalizeLocalScheme } from "../render/path-utils";
 import { replaceTabs, TRUNCATE_LENGTHS, truncateToWidth } from "../render/render-utils";
 import { clearMermaidCache } from "../render/theme/mermaid-cache";
-import { type ShimmerPalette, shimmerEnabled, shimmerSegments, shimmerText } from "../render/theme/shimmer";
+import { shimmerEnabled, type ShimmerPalette, shimmerSegments, shimmerText } from "../render/theme/shimmer";
 import type { Theme } from "../render/theme/theme";
 import {
 	getActiveSeason,
@@ -131,7 +129,7 @@ import type { SessionContext } from "../session/session-context";
 import { getRecentSessions } from "../session/session-listing";
 import type { SessionManager } from "../session/session-manager";
 import type { ShakeMode } from "../session/shake-types";
-import { BUILTIN_SLASH_COMMAND_RESERVED_NAMES, buildTuiBuiltinSlashCommands } from "../slash-commands/builtin-registry";
+import { buildTuiBuiltinSlashCommands, BUILTIN_SLASH_COMMAND_RESERVED_NAMES } from "../slash-commands/builtin-registry";
 import { formatDuration } from "../slash-commands/helpers/format";
 import { STTController, type SttState } from "../stt";
 import { discoverTitleSystemPromptFile, resolvePromptInput } from "../system-prompt";
@@ -190,7 +188,7 @@ import { type PlanReviewAnnotationState, PlanReviewOverlay } from "./components/
 import { StatusLineComponent } from "./components/status-line";
 import type { ToolExecutionHandle } from "./components/tool-execution";
 import { TranscriptContainer } from "./components/transcript-container";
-import { WelcomeComponent, type LspServerInfo as WelcomeLspServerInfo } from "./components/welcome";
+import { type LspServerInfo as WelcomeLspServerInfo, WelcomeComponent } from "./components/welcome";
 import { BtwController } from "./controllers/btw-controller";
 import { CommandController } from "./controllers/command-controller";
 import { EventController } from "./controllers/event-controller";

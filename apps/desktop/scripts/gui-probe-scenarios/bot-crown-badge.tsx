@@ -59,8 +59,7 @@ const rowBots: FixtureBot[] = [
 
 const rpcFor = (fixture: FixtureBot[]) =>
 	({
-		request: async (method: string) =>
-			method === "bot.list" ? fixture : method === "group.list" ? [] : null,
+		request: async (method: string) => (method === "bot.list" ? fixture : method === "group.list" ? [] : null),
 		addEventListener: () => () => {},
 	}) as never;
 

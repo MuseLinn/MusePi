@@ -5,8 +5,8 @@ import * as path from "node:path";
 import { Effort } from "@musepi/pi-catalog/effort";
 import { resolveProviderModels } from "@musepi/pi-catalog/model-manager";
 import {
-	MODELS_DEV_PROVIDER_DESCRIPTORS,
 	mapModelsDevToModels,
+	MODELS_DEV_PROVIDER_DESCRIPTORS,
 	umansModelManagerOptions,
 } from "@musepi/pi-catalog/provider-models/openai-compat";
 import type { FetchImpl, ModelSpec } from "@musepi/pi-catalog/types";

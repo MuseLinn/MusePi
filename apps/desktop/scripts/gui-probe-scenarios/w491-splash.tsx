@@ -6,11 +6,7 @@
  * Run at desktop and narrow widths, light and dark:
  *   bun apps/desktop/scripts/gui-probe.ts apps/desktop/scripts/gui-probe-scenarios/w491-splash.tsx --theme dark,light --width 1180 --height 900
  */
-import {
-	type BootPhase,
-	type BootStatus,
-	StartupSplash,
-} from "@musepi/client-ui-layout/src/client/StartupSplash";
+import { type BootPhase, type BootStatus, StartupSplash } from "@musepi/client-ui-layout/src/client/StartupSplash";
 import type { ReactNode } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";

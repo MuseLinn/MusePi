@@ -11,7 +11,7 @@
  */
 
 import type { RpcClient } from "@musepi/client-core";
-import { ThemeWallpaperLayer, t } from "@musepi/client-core";
+import { t, ThemeWallpaperLayer } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { seedAgentRole } from "@musepi/client-core/src/lib/agent-role";
 import { applyBotPackage, freeBotId, parseBotPackage } from "@musepi/client-core/src/lib/bot-identity";

@@ -12,8 +12,8 @@ import type { ToolExample } from "@musepi/pi-ai";
 import { widgetTonesWith, widgetTypesWith } from "@musepi/pi-coding-agent/board/catalog";
 import {
 	listCardResources,
-	ResourceScopeError,
 	readCardText,
+	ResourceScopeError,
 	writeCardText,
 } from "@musepi/pi-coding-agent/board/resources";
 import { readBoards, validateBoards, writeBoards } from "@musepi/pi-coding-agent/board/store";

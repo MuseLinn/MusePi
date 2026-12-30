@@ -5,11 +5,11 @@
  * relevant capabilities at `initialize` time.
  */
 import type {
-	PermissionOption as AcpPermissionOption,
-	TerminalHandle as AcpTerminalHandle,
 	AgentSideConnection,
 	ClientCapabilities,
+	PermissionOption as AcpPermissionOption,
 	RequestPermissionRequest,
+	TerminalHandle as AcpTerminalHandle,
 	ToolCallUpdate,
 } from "@musepi/pi-utils/acp";
 import type {

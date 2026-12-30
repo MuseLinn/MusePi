@@ -8,7 +8,7 @@ import {
 	withAuth,
 } from "@musepi/pi-ai";
 import { ProviderHttpError } from "@musepi/pi-ai/error";
-import { type CompleteOptions, callHostLlm, getHostLlmBackend } from "./llm-backends";
+import { callHostLlm, type CompleteOptions, getHostLlmBackend } from "./llm-backends";
 import {
 	getMnemopiRuntimeOptions,
 	isPiAiModel,

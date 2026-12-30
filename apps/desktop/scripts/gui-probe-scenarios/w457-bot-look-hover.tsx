@@ -1,3 +1,5 @@
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
+import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
 /**
  * W457 hover evidence for the bot hero face editor: hover the avatar and the
  * dedicated pencil button must become visible (opacity 1, pointer-events auto).
@@ -5,8 +7,6 @@
  * final static PNG; the resting measurement asserts the button exists.
  */
 import type { CSSProperties } from "react";
-import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
-import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
 

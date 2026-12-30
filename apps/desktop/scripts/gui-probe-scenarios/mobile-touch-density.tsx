@@ -17,7 +17,7 @@
  * behaves differently from a flex one.
  */
 import { MobileSettings } from "@musepi/client-core/src/components/shell/MobileSettings";
-import { MobileTabBar, type MobileTab } from "@musepi/client-core/src/components/shell/MobileTabBar";
+import { type MobileTab, MobileTabBar } from "@musepi/client-core/src/components/shell/MobileTabBar";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
 
@@ -230,7 +230,12 @@ const scenarios = {
 			const sizes = buttons.map(node => {
 				const rect = node.getBoundingClientRect();
 				const hit = hitBox(node);
-				return { w: Math.round(rect.width), h: Math.round(rect.height), hitW: Math.round(hit.w), hitH: Math.round(hit.h) };
+				return {
+					w: Math.round(rect.width),
+					h: Math.round(rect.height),
+					hitW: Math.round(hit.w),
+					hitH: Math.round(hit.h),
+				};
 			});
 			return {
 				elements: { first: readElement(buttons[0] ?? null) },
@@ -300,13 +305,13 @@ const scenarios = {
 		// orientation — it would just be the wrong question.
 		expect: {
 			floorOk: true,
-			...isLandscapeWindow()
+			...(isLandscapeWindow()
 				? {
 						// The width is the point: a third of the screen is the defect.
 						widthShare: { min: 60 },
 						settingsWidth: { min: 480 },
 					}
-				: {},
+				: {}),
 		},
 	},
 } satisfies Record<string, GuiScenario>;

@@ -18,14 +18,14 @@ import {
 	TimelineOverview,
 	type TimelineRange,
 } from "@musepi/client-ui-conversation/src/client/TimelineOverview";
-import { turnEndEventOf, turnUserEventOf } from "@musepi/client-ui-conversation/src/client/TurnMapCanvas";
 import {
 	computeTreeGraph,
 	TRAJ_MAX_INDENT,
 	TreeGutter,
-	TreeNodeRow,
 	treeGutterGeometry,
+	TreeNodeRow,
 } from "@musepi/client-ui-conversation/src/client/trajectory-tree";
+import { turnEndEventOf, turnUserEventOf } from "@musepi/client-ui-conversation/src/client/TurnMapCanvas";
 import { Icon } from "@musepi/client-ui-primitives";
 import { FadeScroll } from "@musepi/client-ui-primitives/client";
 import {

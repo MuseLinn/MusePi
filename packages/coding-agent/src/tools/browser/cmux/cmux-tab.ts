@@ -14,11 +14,11 @@ import {
 	markBrowserRunRejection,
 	observeBrowserRunPromise,
 	resolvePredicateTimeout,
-	type WaitPredicateOptions,
 	waitForRun,
+	type WaitPredicateOptions,
 	withBrowserPromiseCombinatorTracking,
 } from "../../run-scope";
-import { ToolAbortError, ToolError, throwIfAborted } from "../../tool-errors";
+import { throwIfAborted, ToolAbortError, ToolError } from "../../tool-errors";
 import { type AriaSnapshotOptions, assertSelectorString, buildAriaSnapshotScript } from "../aria/aria-snapshot";
 import { DEFAULT_VIEWPORT } from "../launch";
 import { BrowserOperationTracker, operationResultDetails, redactBrowserUrl } from "../operation-activity";
@@ -39,8 +39,8 @@ import {
 	type CmuxGeometry,
 	type CmuxScreenshotResult,
 	type CmuxSnapshotResult,
-	type CmuxUrlGetResult,
 	cmuxSnapshotToObservation,
+	type CmuxUrlGetResult,
 	GEOMETRY_SCRIPT,
 	mapWaitUntil,
 	serializeEvalWithEnvelope,

@@ -4,9 +4,9 @@
  * its preview, and the local-discovery block.
  */
 import type { CSSProperties } from "react";
+import MigrationSettingsPage from "../../../../packages/client/ui-settings-migration/page";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
-import MigrationSettingsPage from "../../../../packages/client/ui-settings-migration/page";
 
 const GROC_DOC = JSON.stringify({
 	format: "grok-bot-export",
@@ -55,7 +55,16 @@ function grokProbeRpc() {
 					: method === "bot.list"
 						? [{ id: "desk", name: "Desk" }]
 						: method === "fs.list"
-							? { path: "/home/u", entries: [{ name: "grok-bot-export-desk.json", path: "/home/u/Downloads/grok-bot-export-desk.json", isDir: false }] }
+							? {
+									path: "/home/u",
+									entries: [
+										{
+											name: "grok-bot-export-desk.json",
+											path: "/home/u/Downloads/grok-bot-export-desk.json",
+											isDir: false,
+										},
+									],
+								}
 							: method === "fs.read"
 								? { content: GROC_DOC }
 								: { ok: true },
@@ -111,7 +120,9 @@ export default {
 				box.dispatchEvent(new Event("input", { bubbles: true }));
 			}
 			await new Promise(resolve => setTimeout(resolve, 200));
-			const previewBtn = [...host.querySelectorAll<HTMLElement>("button")].find(b => b.textContent?.includes("预览将要导入"))!;
+			const previewBtn = [...host.querySelectorAll<HTMLElement>("button")].find(b =>
+				b.textContent?.includes("预览将要导入"),
+			)!;
 			previewBtn?.click();
 			await new Promise(resolve => setTimeout(resolve, 400));
 		},

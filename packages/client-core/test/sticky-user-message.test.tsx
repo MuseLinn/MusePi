@@ -6,9 +6,8 @@ import { createRoot, type Root } from "react-dom/client";
 
 GlobalRegistrator.register();
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
-const { pickStickyUserEntry, StickyUserMessage, visibleEntryRange } = await import(
-	"../src/components/transcript/sticky-user-message"
-);
+const { pickStickyUserEntry, StickyUserMessage, visibleEntryRange } =
+	await import("../src/components/transcript/sticky-user-message");
 
 afterAll(() => {
 	void GlobalRegistrator.unregister();

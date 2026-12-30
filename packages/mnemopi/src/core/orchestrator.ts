@@ -2,9 +2,9 @@ import type { BeamMemoryState, RecallOptions, RecallResult } from "./beam/types"
 import { embedQuery } from "./embeddings";
 import {
 	type PolyphonicMemoryResult,
-	type PolyphonicRecallOptions,
 	polyphonicRecall,
 	polyphonicRecallIsEnabled,
+	type PolyphonicRecallOptions,
 } from "./polyphonic-recall";
 
 export interface OrchestratorBeam extends BeamMemoryState {
@@ -13,8 +13,7 @@ export interface OrchestratorBeam extends BeamMemoryState {
 }
 
 export interface OrchestrateRecallOptions
-	extends Omit<RecallOptions, "queryEmbedding">,
-		Omit<PolyphonicRecallOptions, "queryEmbedding"> {
+	extends Omit<RecallOptions, "queryEmbedding">, Omit<PolyphonicRecallOptions, "queryEmbedding"> {
 	readonly queryEmbedding?: readonly number[] | Float32Array | null;
 	readonly enhanced?: boolean;
 	readonly forcePolyphonic?: boolean;

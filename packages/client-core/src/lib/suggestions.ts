@@ -1,4 +1,4 @@
-import { type TranslationKey, t } from "@musepi/client-core";
+import { t, type TranslationKey } from "@musepi/client-core";
 
 /**
  * Empty-state composer draft suggestions (openchamber DraftPresetChips
@@ -39,8 +39,7 @@ export const EXTRA_SUGGESTIONS: SuggestionDef[] = [
 
 /** A stored suggestion: builtin (i18n-keyed) or custom (literal text). */
 export type StoredSuggestion =
-	| { labelKey: TranslationKey; promptKey: TranslationKey }
-	| { label: string; prompt: string };
+	{ labelKey: TranslationKey; promptKey: TranslationKey } | { label: string; prompt: string };
 
 export const SUGGESTIONS_STORAGE_KEY = "musepi-gui-suggestions";
 export const SUGGESTIONS_CHANGED_EVENT = "musepi-gui-suggestions-changed";

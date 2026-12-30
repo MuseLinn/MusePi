@@ -1,3 +1,8 @@
+import { ToolCard } from "@musepi/client-core/src/components/transcript/ToolCard";
+import { Transcript } from "@musepi/client-core/src/components/transcript/Transcript";
+import { getLocaleSnapshot, setLocale } from "@musepi/client-core/src/i18n/index.js";
+import { ToolView } from "@musepi/client-core/src/tool-render/ToolView";
+import type { AssistantMessage, SessionEntry } from "@musepi/pi-wire";
 /**
  * W487 — tool card visual language probe.
  *
@@ -13,11 +18,6 @@
  * dark. `--dsf 1` keeps the sandboxed preview iframe at real scale.
  */
 import type { CSSProperties, ReactNode } from "react";
-import type { AssistantMessage, SessionEntry } from "@musepi/pi-wire";
-import { Transcript } from "@musepi/client-core/src/components/transcript/Transcript";
-import { ToolCard } from "@musepi/client-core/src/components/transcript/ToolCard";
-import { ToolView } from "@musepi/client-core/src/tool-render/ToolView";
-import { getLocaleSnapshot, setLocale } from "@musepi/client-core/src/i18n/index.js";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
 
@@ -73,7 +73,12 @@ const UPDATE = {
 		content: [{ type: "text", text: "Updated app 晨间简报 — Version 4" }],
 		details: {
 			action: "update",
-			app: app({ name: "晨间简报 · 周报", description: "每周一把本周进展汇成一页，含指标与待办。", rev: 3, pinnedRev: 2 }),
+			app: app({
+				name: "晨间简报 · 周报",
+				description: "每周一把本周进展汇成一页，含指标与待办。",
+				rev: 3,
+				pinnedRev: 2,
+			}),
 			preview: preview(2),
 		},
 	},
@@ -103,8 +108,20 @@ const LIST = {
 			action: "list",
 			counts: { all: 12, app: 3, board: 2, artifact: 2, doc: 1, image: 0, video: 0, audio: 0, file: 1, skill: 3 },
 			items: [
-				{ id: `app:${APP_ID}`, kind: "app", category: "app", title: "晨间简报", owner: { kind: "bot", name: "小研" } },
-				{ id: `app:${APP_ID_2}`, kind: "app", category: "app", title: "发布清单", owner: { kind: "bot", name: "排障" } },
+				{
+					id: `app:${APP_ID}`,
+					kind: "app",
+					category: "app",
+					title: "晨间简报",
+					owner: { kind: "bot", name: "小研" },
+				},
+				{
+					id: `app:${APP_ID_2}`,
+					kind: "app",
+					category: "app",
+					title: "发布清单",
+					owner: { kind: "bot", name: "排障" },
+				},
 				{
 					id: "artifact:/proj::artifacts/status",
 					kind: "artifact",
@@ -113,11 +130,35 @@ const LIST = {
 					owner: { kind: "workspace", name: "proj" },
 				},
 				{ id: "board:main", kind: "board", category: "board", title: "指挥官看板", owner: { kind: "global" } },
-				{ id: "file:/proj::notes/roadmap.md", kind: "file", category: "doc", title: "路线图", owner: { kind: "workspace", name: "proj" } },
-				{ id: "skill:bot-a:design-review", kind: "skill", category: "skill", title: "视觉走查", owner: { kind: "bot", name: "小研" } },
-				{ id: "app:la_bbbbbbbbbbbbbbbb", kind: "app", category: "app", title: "周报助手", owner: { kind: "bot", name: "小研" } },
+				{
+					id: "file:/proj::notes/roadmap.md",
+					kind: "file",
+					category: "doc",
+					title: "路线图",
+					owner: { kind: "workspace", name: "proj" },
+				},
+				{
+					id: "skill:bot-a:design-review",
+					kind: "skill",
+					category: "skill",
+					title: "视觉走查",
+					owner: { kind: "bot", name: "小研" },
+				},
+				{
+					id: "app:la_bbbbbbbbbbbbbbbb",
+					kind: "app",
+					category: "app",
+					title: "周报助手",
+					owner: { kind: "bot", name: "小研" },
+				},
 				{ id: "board:ops", kind: "board", category: "board", title: "发布节奏", owner: { kind: "global" } },
-				{ id: "file:/proj::assets/cover.png", kind: "file", category: "image", title: "封面图", owner: { kind: "workspace", name: "proj" } },
+				{
+					id: "file:/proj::assets/cover.png",
+					kind: "file",
+					category: "image",
+					title: "封面图",
+					owner: { kind: "workspace", name: "proj" },
+				},
 			],
 		},
 	},
@@ -134,7 +175,8 @@ const LIBRARY_ERROR = {
 
 const BASH_RUNNING = {
 	args: { command: "bun test packages/client-core/test/tool-view.test.tsx" },
-	partial: "$ bun test packages/client-core/test/tool-view.test.tsx\n(pass) ToolView xd:// dispatches > renders successful execute-mode xdev writes",
+	partial:
+		"$ bun test packages/client-core/test/tool-view.test.tsx\n(pass) ToolView xd:// dispatches > renders successful execute-mode xdev writes",
 };
 
 const BASH_OK = {
@@ -156,7 +198,7 @@ const BASH_ERROR = {
 		content: [
 			{
 				type: "text",
-				text: "(fail) ToolView xd:// dispatches > renders xd://resolve apply cards\nerror: expect(received).toContain(expected)\nExpected to contain: \"tv-badge--ok\"\nReceived: \"tv-badge--warn\"\n  at tool-view.test.tsx:61:24\n\n 1 fail\n 15 pass",
+				text: '(fail) ToolView xd:// dispatches > renders xd://resolve apply cards\nerror: expect(received).toContain(expected)\nExpected to contain: "tv-badge--ok"\nReceived: "tv-badge--warn"\n  at tool-view.test.tsx:61:24\n\n 1 fail\n 15 pass',
 			},
 		],
 		isError: true,
@@ -190,7 +232,11 @@ function Stage({ children }: { children: ReactNode }) {
 function Cards({ children }: { children: ReactNode }) {
 	return (
 		<div className="gui-transcript">
-			<div className="tr-root" data-message-layout="flat" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+			<div
+				className="tr-root"
+				data-message-layout="flat"
+				style={{ display: "flex", flexDirection: "column", gap: 10 }}
+			>
 				<div style={{ fontSize: 12.5, color: "var(--color-text-muted)" }}>小研 · 刚刚</div>
 				{children}
 			</div>
@@ -439,9 +485,10 @@ function measureCommon(body: ParentNode) {
 		previewPresent: preview !== null,
 		previewRenderer: preview?.getAttribute("data-library-preview") ?? "",
 		previewBox: boxOf(preview),
-		previewRatio: preview && previewStyle
-			? +(preview.getBoundingClientRect().width / Math.max(1, preview.getBoundingClientRect().height)).toFixed(2)
-			: 0,
+		previewRatio:
+			preview && previewStyle
+				? +(preview.getBoundingClientRect().width / Math.max(1, preview.getBoundingClientRect().height)).toFixed(2)
+				: 0,
 		previewIframe: iframe != null,
 		previewSandbox: iframe?.getAttribute("sandbox") ?? "",
 		previewIframeSize: iframe

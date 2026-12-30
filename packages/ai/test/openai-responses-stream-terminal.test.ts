@@ -606,8 +606,7 @@ describe("processResponsesStream: terminal events", () => {
 		expect((block as unknown as Record<string, unknown>).partialJson).toBeUndefined();
 
 		const end = emitted.find(e => e.type === "toolcall_end") as
-			| { toolCall: { arguments: Record<string, unknown> } }
-			| undefined;
+			{ toolCall: { arguments: Record<string, unknown> } } | undefined;
 		expect(end?.toolCall.arguments).toEqual({ input: patch });
 	});
 

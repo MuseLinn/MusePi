@@ -22,7 +22,6 @@ import {
 	discoverWorkflows,
 	findWorkflowByName,
 	runWorkflow,
-	WORKFLOWS_RELATIVE_DIR,
 	type WorkflowAgentRunner,
 	type WorkflowDiscoveryWarning,
 	type WorkflowEvent,
@@ -30,6 +29,7 @@ import {
 	type WorkflowMetadata,
 	type WorkflowPhaseRecord,
 	type WorkflowRunResult,
+	WORKFLOWS_RELATIVE_DIR,
 } from "../workflow";
 import { truncateForPrompt } from "./approval";
 import type { ToolSession } from "./contract";

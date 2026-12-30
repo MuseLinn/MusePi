@@ -4,7 +4,10 @@ import type {
 } from "@musepi/client-core/src/components/composer/composer-editor-types";
 import { readPasteImageMention } from "@musepi/client-core/src/lib/composer-prefs";
 import { noteAddToChatFocus, registerAddToChatDraft } from "@musepi/client-ui-composer/src/composer/add-to-chat";
-import { spliceMentionToken, spliceMentionTokenAfterSelection } from "@musepi/client-ui-composer/src/composer/mention-token";
+import {
+	spliceMentionToken,
+	spliceMentionTokenAfterSelection,
+} from "@musepi/client-ui-composer/src/composer/mention-token";
 import { insertPastedPlainText } from "@musepi/client-ui-composer/src/composer/paste-text";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useCallback, useEffect, useRef } from "react";

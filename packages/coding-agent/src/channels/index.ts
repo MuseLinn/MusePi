@@ -17,11 +17,7 @@ export {
 	type ChannelOps,
 	channelFailureText,
 } from "./handler";
-export {
-	buildHuaweiTodayPayload,
-	HuaweiTodayChannel,
-	truncateHuaweiTodayText,
-} from "./huawei-today";
+export { buildHuaweiTodayPayload, HuaweiTodayChannel, truncateHuaweiTodayText } from "./huawei-today";
 export { type IncomingAudioTranscriber, MAX_INCOMING_FILE_BYTES, materializeIncomingFiles } from "./inbox";
 export { QqChannel } from "./qq";
 export { ChannelRegistry } from "./registry";

@@ -42,7 +42,6 @@ import type {
 } from "@musepi/client-core/src/lib/slot-host-engine";
 import {
 	ConfigFormSlotMount,
-	SlotComponentHost as EngineSlotComponentHost,
 	ERROR_FALLBACK_SLOT,
 	GUI_SLOT_HOSTS,
 	hostReactBindings,
@@ -51,6 +50,7 @@ import {
 	preloadSlotComponent,
 	publishSlotHost,
 	resolveManagedBrowserPanelTab,
+	SlotComponentHost as EngineSlotComponentHost,
 	SlotComponentMount,
 	useExtensionDestinations,
 	useExtensionToolViews,

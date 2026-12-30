@@ -42,7 +42,7 @@
  */
 import * as fs from "node:fs/promises";
 import type { SessionEntry, SessionHeader, SessionState, WireMessage } from "@musepi/pi-wire";
-import { messageKey, type Static, type sessionSnapshot } from "@musepi/sdk";
+import { messageKey, type sessionSnapshot, type Static } from "@musepi/sdk";
 import { readPersistedMessageQueueCount } from "../session/queued-message-store";
 
 /** Session file title-slot line (SESSION_TITLE_SLOT_ENTRY_TYPE) — header

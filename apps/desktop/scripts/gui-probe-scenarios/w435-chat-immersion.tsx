@@ -1,3 +1,7 @@
+import type { RpcClient } from "@musepi/client-core";
+import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
+import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
+import type { SessionEntry } from "@musepi/pi-wire";
 /**
  * #W435 immersive chat stream audit: a real ChatView (bot lane and workbench)
  * inside the real glass workspace with a left pane card, so the chat column's
@@ -5,10 +9,6 @@
  * cards around it.
  */
 import type { CSSProperties, ReactNode } from "react";
-import type { RpcClient } from "@musepi/client-core";
-import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
-import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
-import type { SessionEntry } from "@musepi/pi-wire";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
 
@@ -87,11 +87,28 @@ function stage(bot: boolean): ReactNode {
 	return (
 		<div
 			className="gui-main"
-			style={{ width: 1180, height: 700, display: "flex", gap: 8, boxSizing: "border-box", padding: "0 8px 8px 0" } as CSSProperties}
+			style={
+				{
+					width: 1180,
+					height: 700,
+					display: "flex",
+					gap: 8,
+					boxSizing: "border-box",
+					padding: "0 8px 8px 0",
+				} as CSSProperties
+			}
 		>
 			<div
 				className="gui-pane-side gui-side-panel"
-				style={{ width: 250, margin: "8px 0 0 8px", borderRadius: 16, flexShrink: 0, background: "var(--color-surface)", boxShadow: "var(--gui-card-shadow)", border: "1px solid var(--border)" }}
+				style={{
+					width: 250,
+					margin: "8px 0 0 8px",
+					borderRadius: 16,
+					flexShrink: 0,
+					background: "var(--color-surface)",
+					boxShadow: "var(--gui-card-shadow)",
+					border: "1px solid var(--border)",
+				}}
 			>
 				<div className="gui-pane-drag" />
 				<div style={{ padding: 16, fontSize: 13 }}>会话 / 项目 / 分组列表（外壳对照）</div>
@@ -120,7 +137,13 @@ function stage(bot: boolean): ReactNode {
 			</div>
 			<div
 				className="gui-pane-right--inner gui-float-card"
-				style={{ width: 230, margin: "8px 0 0 0", flexShrink: 0, background: "var(--color-surface)", border: "1px solid var(--border)" }}
+				style={{
+					width: 230,
+					margin: "8px 0 0 0",
+					flexShrink: 0,
+					background: "var(--color-surface)",
+					border: "1px solid var(--border)",
+				}}
 			>
 				<div style={{ padding: 16, fontSize: 13 }}>右侧面板（卡片对照）</div>
 			</div>
@@ -174,8 +197,12 @@ function measureChat(body: ParentNode): Record<string, unknown> {
 	const fadeEnd = q(".gui-chat-fade--end");
 	const column = q(".gui-chat-column");
 	const transcriptWrap = q(".gui-transcript-wrap");
-	const outside = document.elementsFromPoint(40, 320).map(el => `${el.tagName}.${(el as HTMLElement).className}`.slice(0, 60));
-	const inside = document.elementsFromPoint(634, 320).map(el => `${el.tagName}.${(el as HTMLElement).className}`.slice(0, 60));
+	const outside = document
+		.elementsFromPoint(40, 320)
+		.map(el => `${el.tagName}.${(el as HTMLElement).className}`.slice(0, 60));
+	const inside = document
+		.elementsFromPoint(634, 320)
+		.map(el => `${el.tagName}.${(el as HTMLElement).className}`.slice(0, 60));
 	return {
 		elements: {
 			main: styleOf(q(".gui-main")),

@@ -7,8 +7,8 @@ import { createExternalCandidate } from "../src/stt/eval/external-candidate";
 import { decideGate, type GateDecision } from "../src/stt/eval/gate";
 import { levenshteinRate } from "../src/stt/eval/metrics";
 import {
-	type BenchmarkRow,
 	benchmarkAcceptanceFailures,
+	type BenchmarkRow,
 	mergeBenchmarkRows,
 	summarizeBenchmark,
 } from "../src/stt/eval/report";

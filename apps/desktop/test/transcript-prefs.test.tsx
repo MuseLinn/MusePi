@@ -5,7 +5,7 @@
  */
 import "./happy-dom-shim"; // MUST be first: installs the DOM globals.
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { Transcript, t } from "@musepi/client-core";
+import { t, Transcript } from "@musepi/client-core";
 import {
 	presentationPolicyFor,
 	transcriptPresentationPolicy,

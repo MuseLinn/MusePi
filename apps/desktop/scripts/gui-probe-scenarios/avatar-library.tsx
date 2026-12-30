@@ -8,7 +8,8 @@ import { BotAvatarLibrary } from "@musepi/client-ui-agents/src/client/BotAvatarL
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, typeInto } from "../gui-probe-helpers";
 
-const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+const PNG =
+	"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const ENTRIES = [
 	{ name: "photo-m2abc123-a1b2c3d4.png", mime: "image/png", bytes: 68, modifiedAt: 3 },
 	{ name: "photo-m2abc122-b2c3d4e5.jpg", mime: "image/jpeg", bytes: 90, modifiedAt: 2 },
@@ -20,7 +21,8 @@ const errors: string[] = [];
 function stubRpc(withEntries: boolean): RpcClient {
 	return {
 		request: async (method: string) => {
-			if (method === "bot.avatarLibraryList") return { entries: withEntries ? ENTRIES : [], total: withEntries ? ENTRIES.length : 0 };
+			if (method === "bot.avatarLibraryList")
+				return { entries: withEntries ? ENTRIES : [], total: withEntries ? ENTRIES.length : 0 };
 			if (method === "bot.avatarLibraryRead") return { dataUrl: PNG };
 			if (method === "bot.avatarLibraryAdd") return { entries: [ENTRIES[0]], errors: [] };
 			if (method === "bot.avatarLibrarySetCurrent") return { token: "photo", dataUrl: PNG };

@@ -109,12 +109,7 @@ export interface NgspiceCirInspection {
 }
 
 export type ArtifactInspection =
-	| StlInspection
-	| StepInspection
-	| DxfInspection
-	| TouchstoneInspection
-	| NgspiceRawInspection
-	| NgspiceCirInspection;
+	StlInspection | StepInspection | DxfInspection | TouchstoneInspection | NgspiceRawInspection | NgspiceCirInspection;
 
 export interface InspectOptions {
 	maxSegments?: number;

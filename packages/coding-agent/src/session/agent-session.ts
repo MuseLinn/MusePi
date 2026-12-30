@@ -18,7 +18,6 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { isPromise } from "node:util/types";
-
 import type { Clipboard, InMemorySnapshotStore } from "@musepi/hashline";
 import {
 	type AfterToolCallContext,
@@ -46,10 +45,10 @@ import {
 	type ToolChoiceDirective,
 } from "@musepi/pi-agent-core";
 import {
-	type CompactionPreparation,
-	type CompactionResult,
 	calculatePromptTokens,
 	collectEntriesForBranchSummary,
+	type CompactionPreparation,
+	type CompactionResult,
 	generateBranchSummary,
 	type ShakeConfig,
 } from "@musepi/pi-agent-core/compaction";
@@ -189,9 +188,7 @@ import interruptedThinkingTemplate from "../prompts/system/interrupted-thinking.
 import planModeActivePrompt from "../prompts/system/plan-mode-active.md" with { type: "text" };
 import planModeClearedPrompt from "../prompts/system/plan-mode-cleared.md" with { type: "text" };
 import planModeReferencePrompt from "../prompts/system/plan-mode-reference.md" with { type: "text" };
-import planModeToolDecisionReminderPrompt from "../prompts/system/plan-mode-tool-decision-reminder.md" with {
-	type: "text",
-};
+import planModeToolDecisionReminderPrompt from "../prompts/system/plan-mode-tool-decision-reminder.md" with { type: "text" };
 import rewindReportTemplate from "../prompts/system/rewind-report.md" with { type: "text" };
 import sideChannelNoToolsReminder from "../prompts/system/side-channel-no-tools.md" with { type: "text" };
 import vibeModeActivePrompt from "../prompts/system/vibe-mode-active.md" with { type: "text" };
@@ -299,9 +296,9 @@ import {
 	overlayLiveResetCredits,
 	planCodexResetRedemptions,
 	REDEEM_RETRY_DEFER_MS,
-	SWEEP_MIN_INTERVAL_MS,
 	shouldEvaluateCodexAutoRedeem,
 	shouldPromptCodexAutoRedeem,
+	SWEEP_MIN_INTERVAL_MS,
 } from "./codex-auto-reset";
 import { recordCredentialPin, seedCredentialPins } from "./credential-pin";
 import { EvalRunner, type EvalRunnerHost } from "./eval-runner";
@@ -327,9 +324,9 @@ import { normalizeMemoryMode, type SessionMemoryMode } from "./memory-mode";
 import {
 	type BashExecutionMessage,
 	buildReplanTitleContext,
+	convertToLlm,
 	type CustomMessage,
 	type CustomMessagePayload,
-	convertToLlm,
 	dedupeEphemeralReply,
 	demoteInterruptedThinking,
 	didSessionMessagesChange,
@@ -343,9 +340,9 @@ import {
 	normalizeCustomMessagePayload,
 	PREWALK_STATE_CUSTOM_TYPE,
 	type PythonExecutionMessage,
+	sanitizeAssistantForReparentedHistory,
 	SILENT_ABORT_MARKER,
 	SKILL_PROMPT_MESSAGE_TYPE,
-	sanitizeAssistantForReparentedHistory,
 	USER_INTERRUPT_LABEL,
 } from "./messages";
 import { ModelControls, type ModelControlsHost } from "./model-controls";
@@ -473,10 +470,7 @@ type MessageEndPersistenceSlot = {
 type PostPromptSkipReason = "aborted" | "stale-generation";
 
 type AgentContinueSkipReason =
-	| PostPromptSkipReason
-	| "session-unavailable"
-	| "should-continue-false"
-	| "post-restore-unavailable";
+	PostPromptSkipReason | "session-unavailable" | "should-continue-false" | "post-restore-unavailable";
 
 type ScheduledAgentContinueOptions = {
 	delayMs?: number;
@@ -707,8 +701,7 @@ export class AgentSession {
 
 	readonly #irc: IrcBridge;
 	#ircWakeTurnObserver:
-		| ((records: CustomMessage[]) => ((error?: unknown) => void | Promise<void>) | undefined)
-		| undefined;
+		((records: CustomMessage[]) => ((error?: unknown) => void | Promise<void>) | undefined) | undefined;
 	// Agent identity (registry id) used for IRC routing and job ownership.
 	#agentId: string | undefined;
 	/** The identity this session's memory belongs to, when it is not a folder. */
@@ -744,8 +737,7 @@ export class AgentSession {
 	 * mode-capable factory (embedded SDK consumers, subagents).
 	 */
 	#modeSwitcher:
-		| ((modeId: string | null, opts?: { hot?: boolean }) => Promise<{ ok: boolean; error?: string }>)
-		| undefined;
+		((modeId: string | null, opts?: { hot?: boolean }) => Promise<{ ok: boolean; error?: string }>) | undefined;
 	/** Modes v2 (§5.5): extension-reload → composer re-sync callback (SDK-wired). */
 	#onExtensionPromptSectionsChanged: ((entryPaths: string[]) => void) | undefined;
 	/** Modes v2 (§5.5): composer revision included in the prompt rebuild signature. */
@@ -2778,12 +2770,7 @@ export class AgentSession {
 
 	#appendSessionMessage(
 		message:
-			| Message
-			| CustomMessage
-			| HookMessage
-			| BashExecutionMessage
-			| PythonExecutionMessage
-			| FileMentionMessage,
+			Message | CustomMessage | HookMessage | BashExecutionMessage | PythonExecutionMessage | FileMentionMessage,
 	): string {
 		const cache = this.#persistedMessageKeys;
 		const wasFresh = cache !== undefined && cache.anchor === this.#persistedMessageKeysAnchor();

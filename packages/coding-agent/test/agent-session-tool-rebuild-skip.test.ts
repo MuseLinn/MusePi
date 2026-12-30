@@ -9,7 +9,7 @@ import type { CustomTool } from "@musepi/pi-coding-agent/extensibility/custom-to
 import type { ExtensionRunner } from "@musepi/pi-coding-agent/extensibility/extensions";
 import { PromptComposer } from "@musepi/pi-coding-agent/prompts/composer";
 import { AgentSession } from "@musepi/pi-coding-agent/session/agent-session";
-import { type CustomMessage, convertToLlm } from "@musepi/pi-coding-agent/session/messages";
+import { convertToLlm, type CustomMessage } from "@musepi/pi-coding-agent/session/messages";
 import { SessionManager } from "@musepi/pi-coding-agent/session/session-manager";
 import {
 	collectMountedMCPToolRoutes,

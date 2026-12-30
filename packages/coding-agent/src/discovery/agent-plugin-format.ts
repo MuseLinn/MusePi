@@ -269,8 +269,7 @@ interface AgentPluginMcpServer {
  *   skipped with a warning (spec §7.2.2 rule 3).
  */
 type AgentPluginMcpResult =
-	| { status: "disabled"; reason: string }
-	| { status: "ok"; servers: AgentPluginMcpServer[]; warnings: string[] };
+	{ status: "disabled"; reason: string } | { status: "ok"; servers: AgentPluginMcpServer[]; warnings: string[] };
 
 interface AgentPluginMcpOptions {
 	/** Filesystem-resolved plugin root. */

@@ -8,8 +8,8 @@ import "./happy-dom-shim";
  */
 import { describe, expect, test } from "bun:test";
 import {
-	type ComputerControlState,
 	canTakeOver,
+	type ComputerControlState,
 	controlAction,
 	controlStateKey,
 } from "@musepi/client-core/src/lib/computer-control";

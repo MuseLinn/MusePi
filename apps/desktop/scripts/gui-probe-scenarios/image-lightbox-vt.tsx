@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
 import { ImageLightbox, Markdown, unmarkImageOrigin } from "@musepi/client-core";
 import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
+import { useRef, useState } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
 
@@ -144,9 +144,7 @@ export default {
 					const anim = document
 						.getAnimations()
 						.find(a =>
-							(a.effect as unknown as { pseudoElement?: string | null } | null)?.pseudoElement?.includes(
-								needle,
-							),
+							(a.effect as unknown as { pseudoElement?: string | null } | null)?.pseudoElement?.includes(needle),
 						);
 					if (anim && anim.currentTime !== null && Number(anim.currentTime) > minMs) return;
 					await sleep(16);

@@ -31,6 +31,7 @@ import {
 	visibleWidth,
 } from "@musepi/pi-tui";
 import { prompt, untilAborted } from "@musepi/pi-utils";
+import type { ToolSession } from ".";
 import type { RenderResultOptions } from "../extensibility/custom-tools/types";
 import type { ExtensionUISelectItem } from "../extensibility/extensions";
 import askDescription from "../prompts/tools/ask.md" with { type: "text" };
@@ -38,7 +39,6 @@ import { formatErrorMessage, formatMeta, formatTitle } from "../render/render-ut
 import { getMarkdownTheme, type Theme, theme } from "../render/theme/theme";
 import { vocalizer } from "../tts/vocalizer";
 import { framedBlock, outputBlockContentWidth, renderStatusLine } from "../tui";
-import type { ToolSession } from ".";
 import { ToolAbortError, ToolError } from "./tool-errors";
 
 // =============================================================================

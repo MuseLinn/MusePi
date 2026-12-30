@@ -13,7 +13,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { loadExtensions } from "../src/extensibility/extensions/loader";
-import { ExtensionRunner, emitSessionStartEvent } from "../src/extensibility/extensions/runner";
+import { emitSessionStartEvent, ExtensionRunner } from "../src/extensibility/extensions/runner";
 
 /** An extension whose `session_start` handler records that it ran. */
 async function extensionRecordingStart(): Promise<{ entry: string; dir: string; hits: () => number }> {

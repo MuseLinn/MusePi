@@ -3,8 +3,8 @@ import { getBundledModel } from "@musepi/pi-catalog/models";
 import {
 	expandDefaultRetryFallbackChains,
 	findRetryFallbackCandidates,
-	type RetryFallbackResolutionContext,
 	resolveRetryFallbackChainKey,
+	type RetryFallbackResolutionContext,
 } from "@musepi/pi-coding-agent/session/retry-fallback-chains";
 
 function createContext(

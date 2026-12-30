@@ -2,11 +2,7 @@
 
 export { ERROR_INSUFFICIENT_BUFFER } from "./abi.ts";
 export * from "./errors.ts";
-export type {
-	CurrentTokenProcessBindings,
-	NativePtr,
-	Win32ProcessBindings,
-} from "./ffi.ts";
+export type { CurrentTokenProcessBindings, NativePtr, Win32ProcessBindings } from "./ffi.ts";
 export {
 	allocPtrSlot,
 	allocUint32,

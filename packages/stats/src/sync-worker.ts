@@ -11,14 +11,12 @@
  * for issue #1011 / PR #1027, where the worker silently failed to load).
  */
 
-import { type ParseSessionResult, parseSessionFile } from "./parser";
+import { parseSessionFile, type ParseSessionResult } from "./parser";
 
 export type SyncWorkerRequest = { kind?: "parse"; sessionFile: string; fromOffset: number } | { kind: "ping" };
 
 export type SyncWorkerResponse =
-	| { ok: true; kind?: "parse"; result: ParseSessionResult }
-	| { ok: true; kind: "pong" }
-	| { ok: false; error: string };
+	{ ok: true; kind?: "parse"; result: ParseSessionResult } | { ok: true; kind: "pong" } | { ok: false; error: string };
 
 declare const self: Worker & {
 	onmessage: ((event: MessageEvent<SyncWorkerRequest>) => void) | null;

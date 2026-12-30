@@ -6,8 +6,8 @@ import { ensureLanCertificate } from "./cert";
 import { CpolarExposure } from "./cpolar";
 import {
 	type ExposureRegistry,
-	type ExposureStatus,
 	exposureRegistry,
+	type ExposureStatus,
 	lanExposureStatus,
 	type ShareExposure,
 } from "./exposure";

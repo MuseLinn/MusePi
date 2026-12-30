@@ -41,8 +41,8 @@ import {
 	storeTarget,
 } from "@musepi/client-core/src/lib/connection/target-store";
 import {
-	DEFAULT_DAEMON_PORT,
 	daemonPortOf,
+	DEFAULT_DAEMON_PORT,
 	isLoopbackUrl,
 	LOCAL_TARGET_ID,
 	localTargetUrl,
@@ -52,7 +52,6 @@ import {
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { openScheduledTaskNewForBot } from "@musepi/client-core/src/lib/scheduled-task-nav";
 import { BotAppearancePicker } from "@musepi/client-ui-agents/src/client/appearance";
-import { BotAvatarLibrary } from "@musepi/client-ui-agents/src/client/BotAvatarLibrary";
 import { BotEngineBadge } from "@musepi/client-ui-agents/src/client/bot-engine-badge";
 import { BotLookTabs } from "@musepi/client-ui-agents/src/client/bot-look-tabs";
 import {
@@ -60,13 +59,14 @@ import {
 	joinBotModel,
 	splitBotModel,
 } from "@musepi/client-ui-agents/src/client/bot-model-level";
+import { BotAvatarLibrary } from "@musepi/client-ui-agents/src/client/BotAvatarLibrary";
 import { useEngineSwitchDialog } from "@musepi/client-ui-agents/src/client/EngineSwitchDialog";
 import {
 	type BotChoiceOption,
 	BotChoicePicker,
+	botModelCategories,
 	BotThinkingRow,
 	BUILTIN_MODEL_CATEGORY,
-	botModelCategories,
 	engineSwitchLocaleLabels,
 	engineSwitchSummary,
 	inheritLabel,
@@ -97,7 +97,7 @@ import {
 import { writeBotFlags } from "./flags";
 import enUS from "./locale/en-US.json";
 import zhCN from "./locale/zh-CN.json";
-import { RoutineList, type RoutineView, routinesFor } from "./routines";
+import { RoutineList, routinesFor, type RoutineView } from "./routines";
 
 type AcpCopyKey = keyof typeof enUS.acp;
 

@@ -224,8 +224,7 @@ describe("auto thinking classifier helpers", () => {
 			model: baseModel,
 		});
 		const options = completeSimpleMock.mock.calls[0]?.[2] as
-			| { disableReasoning?: boolean; maxTokens?: number }
-			| undefined;
+			{ disableReasoning?: boolean; maxTokens?: number } | undefined;
 
 		expect(effort).toBe(Effort.High);
 		expect(options).toMatchObject({ disableReasoning: true, maxTokens: 1024 });

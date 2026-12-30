@@ -10,8 +10,7 @@
  */
 import { Segmented } from "@musepi/client-core";
 import type { CSSProperties } from "react";
-import { useState } from "react";
-import { act } from "react";
+import { act, useState } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readBox, sleep } from "../gui-probe-helpers";
 

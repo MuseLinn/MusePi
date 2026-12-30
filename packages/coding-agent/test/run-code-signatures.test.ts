@@ -15,8 +15,8 @@ import type { ToolSession } from "@musepi/pi-coding-agent/tools";
 import { callableRunCodeToolNames, RUN_CODE_TOOL_ALLOWLIST } from "@musepi/pi-coding-agent/tools/run-code-callable";
 import {
 	jsonSchemaToTsType,
-	RUN_CODE_DECLARATION_MAX_CHARS,
 	renderRunCodeToolsDeclaration,
+	RUN_CODE_DECLARATION_MAX_CHARS,
 } from "@musepi/pi-coding-agent/tools/run-code-signatures";
 import { removeSyncWithRetries, Snowflake } from "@musepi/pi-utils";
 

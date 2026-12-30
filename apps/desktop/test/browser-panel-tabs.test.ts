@@ -8,8 +8,8 @@ import type { ManagedTab } from "@musepi/client-core/src/lib/managed-browser-hos
 import {
 	EMPTY_PANEL_TAB_STATE,
 	type PanelTab,
-	type PanelTabState,
 	panelTabId,
+	type PanelTabState,
 } from "@musepi/client-core/src/lib/panel-tabs";
 
 function managedTab(id: string, overrides?: Partial<ManagedTab>): ManagedTab {

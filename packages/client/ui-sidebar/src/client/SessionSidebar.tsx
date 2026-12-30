@@ -2,10 +2,10 @@ import type { RpcClient } from "@musepi/client-core";
 import { playDisintegrate, playStampThud, t, useArchivedSessions } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import {
-	type HostPresenceState,
 	hostIconName,
-	type ProjectLocationBinding,
+	type HostPresenceState,
 	partitionRemoteSessionsByProject,
+	type ProjectLocationBinding,
 	type SecondaryHostSection,
 } from "@musepi/client-core/src/lib/connection/multi-host-sidebar";
 import type { ConnectionTargetKind } from "@musepi/client-core/src/lib/connection/targets";
@@ -57,6 +57,7 @@ import {
 	lastFocusable,
 	ProjectHoverCard,
 } from "@musepi/client-ui-sidebar/src/client/ProjectHoverCard";
+import { filterSessionTree } from "@musepi/client-ui-sidebar/src/client/session-list-shared";
 import { SessionHoverCard } from "@musepi/client-ui-sidebar/src/client/SessionHoverCard";
 import {
 	hasCollapsedSubtrees,
@@ -64,13 +65,12 @@ import {
 	SessionList,
 	type SessionListNode,
 	type SessionStatus,
+	setAllSubtreesCollapsed,
 	SplitGroupHoverContext,
 	SplitVisibleSessionsContext,
-	setAllSubtreesCollapsed,
 	useHasCollapsedSubtrees,
 } from "@musepi/client-ui-sidebar/src/client/SessionList";
 import { SessionSearchBar } from "@musepi/client-ui-sidebar/src/client/SessionSearchBar";
-import { filterSessionTree } from "@musepi/client-ui-sidebar/src/client/session-list-shared";
 import type { SessionDirectoryInfo, SessionPresence, WorkspaceProject } from "@musepi/pi-wire";
 import {
 	ChevronsDownUp as ChevronsDownUpIconData,

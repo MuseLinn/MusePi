@@ -1,3 +1,4 @@
+import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 /**
  * Branch-chip menu scroll jitter (workbench empty state).
  *
@@ -9,7 +10,6 @@
  * signature is a stable rect with a monotonically advancing scrollTop.
  */
 import { act } from "react";
-import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import { type GuiScenario, mount, sleep } from "../gui-probe-helpers";
 
 const BRANCHES = Array.from({ length: 60 }, (_, i) => `feature/branch-${String(i).padStart(2, "0")}`);
@@ -87,7 +87,13 @@ const scenario: GuiScenario = {
 	async render(root) {
 		await mount(
 			<div style={{ width: 1000, height: 620, background: "var(--color-surface)" }}>
-				<HeroComposer onSubmit={() => {}} rpc={rpc} project="D:/repo" onProject={() => {}} presetModelId="mock/alpha" />
+				<HeroComposer
+					onSubmit={() => {}}
+					rpc={rpc}
+					project="D:/repo"
+					onProject={() => {}}
+					presetModelId="mock/alpha"
+				/>
 			</div>,
 			root,
 		);
@@ -97,10 +103,17 @@ const scenario: GuiScenario = {
 			b.textContent?.includes("main"),
 		);
 		if (!chip) {
-			const seen = [...document.querySelectorAll<HTMLElement>("button.gui-project-chip")].map(
-				b => JSON.stringify(b.textContent),
+			const seen = [...document.querySelectorAll<HTMLElement>("button.gui-project-chip")].map(b =>
+				JSON.stringify(b.textContent),
 			);
-			throw new Error(`branch chip not found; project chips: ${seen.join(" | ")} | all buttons: ${[...document.querySelectorAll("button")].slice(0, 8).map(b => b.textContent).join(" | ")}`);
+			throw new Error(
+				`branch chip not found; project chips: ${seen.join(" | ")} | all buttons: ${[
+					...document.querySelectorAll("button"),
+				]
+					.slice(0, 8)
+					.map(b => b.textContent)
+					.join(" | ")}`,
+			);
 		}
 		await act(async () => {
 			openedAtMs = performance.now();

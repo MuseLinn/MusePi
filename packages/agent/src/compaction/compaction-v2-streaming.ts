@@ -9,7 +9,6 @@
 
 import type { Api, CodexCompactionContext, FetchImpl, Model, ProviderSessionState } from "@musepi/pi-ai";
 import * as AIError from "@musepi/pi-ai/error";
-import { applyCodexResponsesLiteShape } from "@musepi/pi-ai/providers/openai-codex/request-transformer";
 import {
 	createOpenAICodexCompactionRequestContext,
 	createOpenAICodexCompatibilityMetadata,
@@ -18,6 +17,7 @@ import {
 	openCodexCompactionEventStream,
 	peekCodexEffortControls,
 } from "@musepi/pi-ai/providers/openai-codex-responses";
+import { applyCodexResponsesLiteShape } from "@musepi/pi-ai/providers/openai-codex/request-transformer";
 import {
 	planStableOpenAIEffort,
 	resolveOpenAIEffortControlState,

@@ -1,5 +1,5 @@
 import * as path from "node:path";
-import { type SummaryResult, summarizeCode } from "@musepi/pi-natives";
+import { summarizeCode, type SummaryResult } from "@musepi/pi-natives";
 import { LRUCache } from "@musepi/pi-utils/lru";
 import { isMarkdownPath } from "../render/theme/theme";
 import { resolveFileDisplayMode } from "../utils/file-display-mode";

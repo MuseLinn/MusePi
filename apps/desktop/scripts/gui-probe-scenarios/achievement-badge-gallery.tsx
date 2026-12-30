@@ -49,7 +49,12 @@ export default {
 		async render(root) {
 			setLocale("zh-CN");
 			await mount(
-				<AchievementBadgeGallery open onClose={() => {}} initialBadgeId="night_owl" initialPose={{ pitch: -5, yaw: -8 }} />,
+				<AchievementBadgeGallery
+					open
+					onClose={() => {}}
+					initialBadgeId="night_owl"
+					initialPose={{ pitch: -5, yaw: -8 }}
+				/>,
 				root,
 			);
 			const res = await waitForAllBadges();
@@ -80,7 +85,12 @@ export default {
 		async render(root) {
 			setLocale("zh-CN");
 			await mount(
-				<AchievementBadgeGallery open onClose={() => {}} initialBadgeId="night_owl" initialPose={{ pitch: 0, yaw: 76 }} />,
+				<AchievementBadgeGallery
+					open
+					onClose={() => {}}
+					initialBadgeId="night_owl"
+					initialPose={{ pitch: 0, yaw: 76 }}
+				/>,
 				root,
 			);
 			const res = await waitForAllBadges();
@@ -101,7 +111,12 @@ export default {
 		async render(root) {
 			setLocale("zh-CN");
 			await mount(
-				<AchievementBadgeGallery open onClose={() => {}} initialBadgeId="night_owl" initialPose={{ pitch: -5, yaw: 172 }} />,
+				<AchievementBadgeGallery
+					open
+					onClose={() => {}}
+					initialBadgeId="night_owl"
+					initialPose={{ pitch: -5, yaw: 172 }}
+				/>,
 				root,
 			);
 			const res = await waitForAllBadges();
@@ -122,7 +137,12 @@ export default {
 		async render(root) {
 			setLocale("zh-CN");
 			await mount(
-				<AchievementBadgeGallery open onClose={() => {}} initialBadgeId="streak_100" initialPose={{ pitch: -5, yaw: -8 }} />,
+				<AchievementBadgeGallery
+					open
+					onClose={() => {}}
+					initialBadgeId="streak_100"
+					initialPose={{ pitch: -5, yaw: -8 }}
+				/>,
 				root,
 			);
 			await waitForAllBadges();

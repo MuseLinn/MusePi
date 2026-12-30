@@ -14,7 +14,6 @@
 
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-
 import { getPluginsDir, isEnoent, logger, tryParseJson } from "@musepi/pi-utils";
 
 export { getMarketplacesRegistryPath } from "@musepi/pi-utils";

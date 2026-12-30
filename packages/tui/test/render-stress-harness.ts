@@ -6,8 +6,8 @@ import { ProcessTerminal } from "@musepi/pi-tui/terminal";
 import {
 	type Component,
 	CURSOR_MARKER,
-	type Focusable,
 	findCommittedPrefixResync,
+	type Focusable,
 	type OverlayAnchor,
 	type OverlayHandle,
 	type OverlayOptions,
@@ -49,14 +49,7 @@ type TerminalMode = "normal" | "unknown" | "intermittentUnknown" | "staleBottom"
 type GeometryMode = "small" | "large";
 type EnvMode = "plain" | "tmux" | "herdr" | "termux" | "appleTerminal" | "iterm2" | "wsl" | "vteNoSync" | "ghostty";
 export type ScenarioTag =
-	| "small"
-	| "large"
-	| "tmux"
-	| "herdr"
-	| "strictScrollback"
-	| "unknownViewport"
-	| "foregroundStream"
-	| "ed3Risk";
+	"small" | "large" | "tmux" | "herdr" | "strictScrollback" | "unknownViewport" | "foregroundStream" | "ed3Risk";
 const ENV_KEYS = [
 	"TMUX",
 	"STY",

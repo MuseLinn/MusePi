@@ -26,9 +26,7 @@ const row = (number: number, checked: boolean): ReactNode => (
 		>
 			{checked ? <span>✓</span> : null}
 		</span>
-		<span className="min-w-0 flex-1 truncate">
-			#{number} DRAFT: replace software icons
-		</span>
+		<span className="min-w-0 flex-1 truncate">#{number} DRAFT: replace software icons</span>
 	</button>
 );
 

@@ -3,8 +3,8 @@ import type { AssistantMessage, SessionEntry } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import "./transcript-dom-shim";
-import { isBranchFormingEntry, msgText, Transcript } from "../src/components/transcript/Transcript";
 import type { ToolLane } from "../src/components/transcript/tool-activity-policy";
+import { isBranchFormingEntry, msgText, Transcript } from "../src/components/transcript/Transcript";
 import { t } from "../src/i18n/index.js";
 import type { ActiveTool } from "../src/lib/client";
 

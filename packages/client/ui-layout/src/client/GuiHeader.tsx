@@ -1,5 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { t, unarchiveSession, archiveSession as writeArchivedSession } from "@musepi/client-core";
+import { archiveSession as writeArchivedSession, t, unarchiveSession } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { onStreamKind } from "@musepi/client-core/src/lib/daemon-events-hub";
 import {
@@ -11,8 +11,8 @@ import {
 import {
 	copyToClipboard,
 	listOpenInApps,
-	type OpenInApp,
 	openExternalUrl,
+	type OpenInApp,
 	openMiniChat,
 	openWith,
 	projectName,
@@ -30,8 +30,8 @@ import {
 	buildSessionMarkdown,
 	finalAssistantText,
 	hasSessionConversation,
-	type MarkdownLabels,
 	markdownFileName,
+	type MarkdownLabels,
 } from "@musepi/client-core/src/lib/session-markdown";
 import type { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { SlotComponentHost } from "@musepi/client-core/src/lib/slot-host-engine";
@@ -982,11 +982,7 @@ export function GuiHeader({
 						</span>
 					</div>
 				) : sessionHome && store ? (
-					<div
-						className="gui-header-breadcrumb"
-						data-header-breadcrumb="true"
-						data-gui-window-drag="off"
-					>
+					<div className="gui-header-breadcrumb" data-header-breadcrumb="true" data-gui-window-drag="off">
 						{botIdentity ? (
 							<span className="gui-header-bot-title" title={title}>
 								{botIdentity}
@@ -1140,7 +1136,10 @@ export function GuiHeader({
 													<Icon name="arrow-right-s" className="ml-auto h-3.5 w-3.5 opacity-60" />
 												</button>
 												{splitMenuOpen && (
-													<div className="gui-title-submenu gui-menu-popup gui-menu-popup--entered" role="menu">
+													<div
+														className="gui-title-submenu gui-menu-popup gui-menu-popup--entered"
+														role="menu"
+													>
 														{onSplitRight && (
 															<button
 																type="button"

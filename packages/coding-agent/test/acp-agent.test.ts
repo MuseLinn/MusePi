@@ -603,8 +603,7 @@ describe("ACP agent", () => {
 		expectAcpStructure(zNewSessionResponse, created);
 		expect(created.modes?.availableModes.map(mode => mode.id)).toEqual(["default", "plan"]);
 		const initialModeConfig = created.configOptions?.find(option => option.id === "mode") as
-			| { currentValue?: unknown; options?: Array<{ value: string }> }
-			| undefined;
+			{ currentValue?: unknown; options?: Array<{ value: string }> } | undefined;
 		expect(initialModeConfig?.currentValue).toBe("default");
 		expect(initialModeConfig?.options?.map(option => option.value)).toEqual(["default", "plan"]);
 
@@ -634,8 +633,7 @@ describe("ACP agent", () => {
 		const currentModeConfig =
 			configNotification?.update.sessionUpdate === "config_option_update"
 				? (configNotification.update.configOptions.find(option => option.id === "mode") as
-						| { currentValue?: unknown }
-						| undefined)
+						{ currentValue?: unknown } | undefined)
 				: undefined;
 		expect(currentModeConfig?.currentValue).toBe("plan");
 
@@ -726,8 +724,7 @@ describe("ACP agent", () => {
 			throw new Error("expected config_option_update after plan approval");
 		}
 		const modeConfig = configUpdate.update.configOptions.find(option => option.id === "mode") as
-			| { currentValue?: unknown }
-			| undefined;
+			{ currentValue?: unknown } | undefined;
 		expect(modeConfig?.currentValue).toBe("default");
 
 		harness.abortController.abort();
@@ -814,8 +811,7 @@ describe("ACP agent", () => {
 			throw new Error("expected config_option_update");
 		}
 		const thinkingConfig = firstUpdate.configOptions.find(option => option.id === "thinking") as
-			| { currentValue?: unknown }
-			| undefined;
+			{ currentValue?: unknown } | undefined;
 		expect(thinkingConfig?.currentValue).toBe("high");
 
 		// Setting to the same level must not produce a redundant notification.
@@ -903,8 +899,7 @@ describe("ACP agent", () => {
 		// The response still carries the fresh configOptions tree so the caller
 		// gets the new state without relying on the notification.
 		const thinkingOption = response.configOptions.find(option => option.id === "thinking") as
-			| { currentValue?: unknown }
-			| undefined;
+			{ currentValue?: unknown } | undefined;
 		expect(thinkingOption?.currentValue).toBe("high");
 
 		harness.abortController.abort();
@@ -940,8 +935,7 @@ describe("ACP agent", () => {
 			throw new Error("expected config_option_update");
 		}
 		const modelConfig = firstUpdate.configOptions.find(option => option.id === "model") as
-			| { currentValue?: unknown }
-			| undefined;
+			{ currentValue?: unknown } | undefined;
 		expect(modelConfig?.currentValue).toBe(`${TEST_MODELS[1]!.provider}/${TEST_MODELS[1]!.id}`);
 
 		// Setting to the same model must not produce a redundant notification.
@@ -980,8 +974,7 @@ describe("ACP agent", () => {
 		expectAcpNotifications(configUpdates);
 
 		const modelOption = response.configOptions.find(option => option.id === "model") as
-			| { currentValue?: unknown }
-			| undefined;
+			{ currentValue?: unknown } | undefined;
 		expect(modelOption?.currentValue).toBe(`${TEST_MODELS[1]!.provider}/${TEST_MODELS[1]!.id}`);
 
 		harness.abortController.abort();

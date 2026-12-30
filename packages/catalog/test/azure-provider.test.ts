@@ -4,8 +4,8 @@ import { buildOpenAIResponsesCompat } from "@musepi/pi-catalog/compat/openai";
 import { Effort } from "@musepi/pi-catalog/effort";
 import {
 	DEFAULT_MODEL_PER_PROVIDER,
-	MODELS_DEV_PROVIDER_DESCRIPTORS,
 	mapModelsDevToModels,
+	MODELS_DEV_PROVIDER_DESCRIPTORS,
 	PROVIDER_DESCRIPTORS,
 } from "@musepi/pi-catalog/provider-models";
 import type { ModelSpec } from "@musepi/pi-catalog/types";

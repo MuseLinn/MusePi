@@ -10,7 +10,6 @@ import { type } from "@musepi/musepi-type";
 import * as zod from "@musepi/musepi-type/zod";
 import { getAgentDir, getProjectDir, isEnoent, logger } from "@musepi/pi-utils";
 import { getConfigDirs } from "../../config";
-
 import { execCommand } from "../../exec/exec";
 // Runtime self-reference: dereference this namespace only inside loader functions to keep the index.ts cycle safe.
 import * as PiCodingAgent from "../../index";
@@ -21,8 +20,8 @@ import type {
 	CustomCommand,
 	CustomCommandAPI,
 	CustomCommandFactory,
-	CustomCommandSource,
 	CustomCommandsLoadResult,
+	CustomCommandSource,
 	LoadedCustomCommand,
 } from "./types";
 

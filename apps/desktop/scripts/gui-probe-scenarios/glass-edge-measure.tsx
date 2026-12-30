@@ -56,8 +56,7 @@ function scene(backdrop: string) {
 	);
 }
 
-const BUSY_DARK =
-	"repeating-linear-gradient(45deg, #232833 0 26px, #141821 26px 52px, #2c3342 52px 78px)";
+const BUSY_DARK = "repeating-linear-gradient(45deg, #232833 0 26px, #141821 26px 52px, #2c3342 52px 78px)";
 
 function makeScenario(backdrop: string) {
 	return {
@@ -73,9 +72,7 @@ function makeScenario(backdrop: string) {
 			return undefined;
 		},
 		async measure(body: ParentNode) {
-			const pane = body.querySelector<HTMLElement>(
-				'.gui-action-toast[data-stack-index="0"] .gui-action-toast-pane',
-			);
+			const pane = body.querySelector<HTMLElement>('.gui-action-toast[data-stack-index="0"] .gui-action-toast-pane');
 			const r = pane?.getBoundingClientRect();
 			const cs = pane ? getComputedStyle(pane) : null;
 			const rootStyle = getComputedStyle(document.documentElement);

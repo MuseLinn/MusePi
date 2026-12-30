@@ -17,21 +17,22 @@
  *  - composer-switch-live: frame -> pill -> frame while mounted.
  */
 import { ensureLiquidGlass } from "@musepi/client-core";
-import editorCssText from "@musepi/client-core/src/styles/composer-editor.css" with { type: "text" };
 import type { ComposerEditorHandle } from "@musepi/client-core/src/components/composer/composer-editor-types";
-import { writeComposerInputStyle } from "@musepi/client-core/src/lib/composer-input-style";
 import { ComposerFrame, type ComposerFrameAttachment } from "@musepi/client-core/src/lib/composer-frame";
+import { writeComposerInputStyle } from "@musepi/client-core/src/lib/composer-input-style";
 import { autosize } from "@musepi/client-ui-composer/src/composer/composer-autosize";
 import { ComposerEditorStack } from "@musepi/client-ui-composer/src/composer/editor-stack";
-import { createRoot } from "react-dom/client";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { createRoot } from "react-dom/client";
 import AppearanceSettingsPage from "../../src/plugins/ui-settings-appearance/page";
 import type { GuiScenario } from "../gui-probe-helpers";
+import editorCssText from "@musepi/client-core/src/styles/composer-editor.css" with { type: "text" };
 
 const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 
-const TINY_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+const TINY_PNG =
+	"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 function probeWidth(): number {
 	// #root is shrink-to-fit in the probe page; give the stage an explicit
@@ -399,9 +400,7 @@ const scenarios = {
 		capture: "[data-w574-stage]",
 		async render(root: HTMLElement) {
 			root.dataset.probeFlow = "";
-			await renderComposer("pill", "你好", [
-				{ id: 1, dataUrl: TINY_PNG, mimeType: "image/png", name: "shot.png" },
-			]);
+			await renderComposer("pill", "你好", [{ id: 1, dataUrl: TINY_PNG, mimeType: "image/png", name: "shot.png" }]);
 		},
 		measure: () => frameStyle(),
 		expect: {

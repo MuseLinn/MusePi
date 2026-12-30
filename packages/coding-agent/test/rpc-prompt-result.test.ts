@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
-	RpcExtensionUserMessageTracker,
 	reportLocalOnlyPromptResult,
+	RpcExtensionUserMessageTracker,
 	watchAndReportLocalOnlyPromptResult,
 } from "@musepi/pi-coding-agent/modes/rpc/rpc-mode";
 import type { ExtensionActions } from "../src/extensibility/extensions/types";

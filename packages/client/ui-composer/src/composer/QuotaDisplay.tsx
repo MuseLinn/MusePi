@@ -646,7 +646,7 @@ export function QuotaRosterCard({
 			{loading && reports.length === 0 ? (
 				<div className="gui-quota-note">{isZh ? "正在读取订阅额度…" : "Loading quotas…"}</div>
 			) : data &&
-				(reports.length > 0 ||
+			  (reports.length > 0 ||
 					data.unreportedAccounts.length > 0 ||
 					data.disabledCredentials.length > 0 ||
 					data.reloginDeadlines.length > 0) ? (

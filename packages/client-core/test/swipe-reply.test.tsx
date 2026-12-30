@@ -6,12 +6,12 @@ import { createRoot } from "react-dom/client";
 import {
 	formatSwipeQuoteSnippet,
 	rubberBandSwipe,
+	shouldExcludeSwipeTarget,
 	SWIPE_DECAY,
 	SWIPE_MAX_OFFSET,
 	SWIPE_QUOTE_MAX_CHARS,
 	SWIPE_THRESHOLD,
 	SwipeReplyRow,
-	shouldExcludeSwipeTarget,
 } from "../src/components/transcript/SwipeReplyRow";
 import { Transcript } from "../src/components/transcript/Transcript";
 import * as haptics from "../src/lib/haptics";

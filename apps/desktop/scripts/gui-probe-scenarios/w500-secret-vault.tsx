@@ -1,3 +1,4 @@
+import { t } from "@musepi/client-core";
 /**
  * W500 Vault settings page probe: real SecretsSettingsPage in the real settings
  * surface/stylesheet, light+dark, desktop and narrow.
@@ -10,7 +11,6 @@
  *  - locked vault: add-login/add-secret disabled.
  */
 import type { CSSProperties } from "react";
-import { t } from "@musepi/client-core";
 import SecretsSettingsPage from "../../src/plugins/ui-secrets/page";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
@@ -182,7 +182,9 @@ function measure(body: ParentNode) {
 		stripeMeta: metaOf(stripeRow),
 		acmeMeta: metaOf(acmeRow),
 		gitlabMeta: metaOf(gitlabRow),
-		gitlabTwoFa: gitlabRow?.querySelector("[data-secret-2fa]") !== undefined && gitlabRow?.querySelector("[data-secret-2fa]") !== null,
+		gitlabTwoFa:
+			gitlabRow?.querySelector("[data-secret-2fa]") !== undefined &&
+			gitlabRow?.querySelector("[data-secret-2fa]") !== null,
 		searchPlaceholder: search?.getAttribute("placeholder") ?? null,
 		searchValue: search?.value ?? null,
 		formExists: form !== null,
@@ -194,7 +196,10 @@ function measure(body: ParentNode) {
 		exactChecked: exact?.getAttribute("aria-checked") ?? null,
 		scopeHint: (form?.textContent ?? "").includes("对所有会话生效"),
 		saveButtonVisible:
-			saveRect !== undefined && saveRect.top >= 0 && saveRect.bottom <= window.innerHeight + 1 && saveRect.height > 0,
+			saveRect !== undefined &&
+			saveRect.top >= 0 &&
+			saveRect.bottom <= window.innerHeight + 1 &&
+			saveRect.height > 0,
 		contentScrollTop: content?.scrollTop ?? 0,
 		contentScrollable: content ? content.scrollHeight > content.clientHeight + 1 : false,
 		horizontalOverflow: body

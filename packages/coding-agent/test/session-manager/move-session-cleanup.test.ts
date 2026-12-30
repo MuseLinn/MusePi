@@ -5,7 +5,6 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { cleanupEmptyMoveSession, SessionManager } from "@musepi/pi-coding-agent/session/session-manager";
 import { getConfigRootDir, setAgentDir } from "@musepi/pi-utils";
-
 import { makeAssistantMessage } from "./helpers";
 
 describe("move-session cleanup tracking", () => {

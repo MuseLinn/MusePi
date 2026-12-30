@@ -155,9 +155,9 @@ const scenarios = {
 				await sleep(160);
 				const remaining = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
 				// Mirror TurnNavigator.computeActive's fall-through exactly.
-				const markers = [...body.querySelectorAll<HTMLElement>(
-					".tr-row[data-turn-start-ts], .tr-round-fold[data-turn-start-ts]",
-				)];
+				const markers = [
+					...body.querySelectorAll<HTMLElement>(".tr-row[data-turn-start-ts], .tr-round-fold[data-turn-start-ts]"),
+				];
 				const rootTop = scroller.getBoundingClientRect().top;
 				// TurnNavigator: min(READING_LINE_MAX_PX=96, 20% of the pane).
 				const line = Math.min(96, scroller.clientHeight * 0.2);

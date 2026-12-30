@@ -48,7 +48,6 @@
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { Win32Error } from "@musepi/win32-process";
-
 import { appendGrantJournal, grantWrite, revokeWrite } from "./acl.ts";
 import type { NativePtr, Win32Bindings } from "./ffi.ts";
 import { allocPtrSlot, decodePtr, isNullPtr, throwLastError, win32 } from "./ffi.ts";

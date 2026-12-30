@@ -9,8 +9,8 @@ import {
 	clearStreamingPartialJson,
 	copyCursorExecResolved,
 	getStreamingPartialJson,
-	type StreamingPartialJsonCarrier,
 	setStreamingPartialJson,
+	type StreamingPartialJsonCarrier,
 } from "../utils/block-symbols";
 import { AssistantMessageEventStream } from "../utils/event-stream";
 import { buildStringArgsResolver } from "./coercion";

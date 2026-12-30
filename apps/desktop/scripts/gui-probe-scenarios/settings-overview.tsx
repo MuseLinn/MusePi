@@ -35,7 +35,12 @@ const healthyRpc = () =>
 			providerLabel: i < 6 ? "DeepSeek" : i < 10 ? "Magpie" : "Custom",
 		})),
 		"stats.dashboard": {
-			overall: { totalInputTokens: 1000, totalOutputTokens: 500, totalCacheReadTokens: 200, totalCacheWriteTokens: 100 },
+			overall: {
+				totalInputTokens: 1000,
+				totalOutputTokens: 500,
+				totalCacheReadTokens: 200,
+				totalCacheWriteTokens: 100,
+			},
 			timeSeries: [{ timestamp: Date.now(), tokens: 1800, requests: 3 }],
 		},
 	});

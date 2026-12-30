@@ -9,11 +9,11 @@
  * preference (one-line capsule: full shell + frame radius, footer folded).
  */
 import { ensureLiquidGlass } from "@musepi/client-core";
-import editorCssText from "@musepi/client-core/src/styles/composer-editor.css" with { type: "text" };
 import { writeComposerInputStyle } from "@musepi/client-core/src/lib/composer-input-style";
 import { SessionComposer } from "@musepi/client-ui-composer/src/composer/SessionComposer";
 import { createRoot } from "react-dom/client";
 import type { GuiScenario } from "../gui-probe-helpers";
+import editorCssText from "@musepi/client-core/src/styles/composer-editor.css" with { type: "text" };
 
 const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 

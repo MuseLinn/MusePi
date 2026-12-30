@@ -6,7 +6,7 @@
  * width, that the inactive chat tab is visibly unavailable rather than
  * silently dead, and that every target is a finger.
  */
-import { MobileTabBar, type MobileTab } from "@musepi/client-core/src/components/shell/MobileTabBar";
+import { type MobileTab, MobileTabBar } from "@musepi/client-core/src/components/shell/MobileTabBar";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
 

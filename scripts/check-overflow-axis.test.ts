@@ -16,9 +16,9 @@ import {
 	auditSettledRelease,
 	collectDeclarations,
 	HORIZONTAL_SCROLLERS,
-	SETTLED_RELEASE_SELECTORS,
 	scanStylesheets,
 	selectStylesheets,
+	SETTLED_RELEASE_SELECTORS,
 	unusedAllowlistEntries,
 } from "./check-overflow-axis";
 

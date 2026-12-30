@@ -2,13 +2,13 @@
 // transitive via @babel/generator/helper-module-imports); the benchmark is
 // runtime-validated, type precision here is not worth the version pinning.
 import generate from "@babel/generator";
-import { type ParserPlugin, parse } from "@babel/parser";
+import { parse, type ParserPlugin } from "@babel/parser";
 import traverse, { type Binding, type NodePath } from "@babel/traverse";
 import * as t from "@babel/types";
 import {
 	generate as generateRegex,
-	parse as parseRegex,
 	type NodePath as RegexNodePath,
+	parse as parseRegex,
 	traverse as traverseRegex,
 } from "regexp-tree";
 import type { AstRegExp, Quantifier as RegexQuantifier } from "regexp-tree/ast";

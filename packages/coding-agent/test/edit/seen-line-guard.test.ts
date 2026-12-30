@@ -3,7 +3,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { Settings } from "@musepi/pi-coding-agent/config/settings";
-import { type ExecuteHashlineSingleOptions, executeHashlineSingle } from "@musepi/pi-coding-agent/edit";
+import { executeHashlineSingle, type ExecuteHashlineSingleOptions } from "@musepi/pi-coding-agent/edit";
 import { canonicalSnapshotKey, getFileSnapshotStore } from "@musepi/pi-coding-agent/edit/file-snapshot-store";
 import { DEFAULT_MAX_BYTES } from "@musepi/pi-coding-agent/session/streaming-output";
 import type { ToolSession } from "@musepi/pi-coding-agent/tools";

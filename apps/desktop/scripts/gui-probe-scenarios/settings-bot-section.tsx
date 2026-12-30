@@ -129,7 +129,8 @@ export default {
 				emptyGroupVisible: body.querySelector(SELECTORS.emptyGroup) !== null,
 				avatarCount: body.querySelectorAll("[data-bot-team-row] .gui-agent-avatar").length,
 				countText: body.querySelector(SELECTORS.count)?.textContent?.trim() ?? "",
-				countMatches: body.querySelector(SELECTORS.count)?.textContent === `${t("settings.botTeamAllBots")} · ${bots.length}`,
+				countMatches:
+					body.querySelector(SELECTORS.count)?.textContent === `${t("settings.botTeamAllBots")} · ${bots.length}`,
 				overflowX: overflowX(view),
 			};
 		},

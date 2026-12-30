@@ -25,7 +25,7 @@ import type {
 } from "./computer/protocol";
 import { type ComputerController, ComputerSupervisor, registerComputerController } from "./computer/supervisor";
 import type { ToolSession } from "./index";
-import { ToolError, throwIfAborted } from "./tool-errors";
+import { throwIfAborted, ToolError } from "./tool-errors";
 import { clampTimeout } from "./tool-timeouts";
 
 // Image transports that cannot preserve native screenshot detail resize frames

@@ -1,3 +1,5 @@
+import { BotEngineBadge } from "@musepi/client-ui-agents/src/client/bot-engine-badge";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 /**
  * Engine badge in the chat-head pill (BotEngineBadge after the island
  * name, dsbot header.js parity) and beside names on compact faces.
@@ -9,8 +11,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
-import { BotEngineBadge } from "@musepi/client-ui-agents/src/client/bot-engine-badge";
-import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 
 function scene(): ReactNode {
 	return (
@@ -28,7 +28,11 @@ function scene(): ReactNode {
 			}
 		>
 			{/* Island-shaped head: face (mark-free) + name line + engine badge. */}
-			<div className="gui-agent-island" data-engine-head="bound" style={{ display: "flex", alignItems: "center", gap: 10 }}>
+			<div
+				className="gui-agent-island"
+				data-engine-head="bound"
+				style={{ display: "flex", alignItems: "center", gap: 10 }}
+			>
 				<span className="gui-agent-island-avatar">
 					<AgentAvatar state="listening" preset="pet" style="heart" size={28} seed="chief" tint="#7c5cd6" />
 				</span>
@@ -40,7 +44,11 @@ function scene(): ReactNode {
 				</span>
 			</div>
 			{/* Built-in bot (no engine binding): no badge after the name. */}
-			<div className="gui-agent-island" data-engine-head="builtin" style={{ display: "flex", alignItems: "center", gap: 10 }}>
+			<div
+				className="gui-agent-island"
+				data-engine-head="builtin"
+				style={{ display: "flex", alignItems: "center", gap: 10 }}
+			>
 				<span className="gui-agent-island-avatar">
 					<AgentAvatar state="listening" preset="pet" style="heart" size={28} seed="fangxu" tint="#5b8def" />
 				</span>
@@ -52,7 +60,11 @@ function scene(): ReactNode {
 				</span>
 			</div>
 			{/* Monogram fallback (custom engine id ships no LobeHub brand mark). */}
-			<div className="gui-agent-island" data-engine-head="mono" style={{ display: "flex", alignItems: "center", gap: 10 }}>
+			<div
+				className="gui-agent-island"
+				data-engine-head="mono"
+				style={{ display: "flex", alignItems: "center", gap: 10 }}
+			>
 				<span className="gui-agent-island-avatar">
 					<AgentAvatar state="listening" preset="pet" style="heart" size={28} seed="leo" tint="#3da35d" />
 				</span>

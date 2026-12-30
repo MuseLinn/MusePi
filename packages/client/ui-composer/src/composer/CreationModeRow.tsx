@@ -3,12 +3,12 @@ import { t } from "@musepi/client-core";
 import {
 	applyChip,
 	buildProjectMetadata,
+	chipForDraft,
 	CREATION_CHIP_LABEL_KEYS,
 	CREATION_CHIPS,
 	CREATION_PLACEHOLDER_KEYS,
 	type CreationChip,
 	type CreationDraft,
-	chipForDraft,
 	DEFAULT_CREATION_DRAFT,
 	hydrateDraftFromMetadata,
 } from "@musepi/client-core/src/lib/creation";

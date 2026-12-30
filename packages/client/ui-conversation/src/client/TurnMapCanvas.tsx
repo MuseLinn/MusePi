@@ -20,9 +20,9 @@ import {
 	TURN_LANE_GAP,
 	TURN_NODE_H,
 	TURN_NODE_W,
+	turnDisplayLabel,
 	type TurnMapDirection,
 	type TurnMapNode,
-	turnDisplayLabel,
 	visibleTurnMapNodes,
 } from "@musepi/client-core/src/lib/turn-map-layout";
 import { Icon, type IconName } from "@musepi/client-ui-primitives";

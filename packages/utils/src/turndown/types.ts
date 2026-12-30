@@ -53,9 +53,7 @@ export interface ResolvedTurndownOptions {
 
 /** A tag name, list of tag names, or predicate selecting nodes for a rule. */
 export type RuleFilter =
-	| string
-	| readonly string[]
-	| ((node: TurndownNode, options: ResolvedTurndownOptions) => boolean);
+	string | readonly string[] | ((node: TurndownNode, options: ResolvedTurndownOptions) => boolean);
 
 /** Produces Markdown for a matched node and its already-converted children. */
 export type ReplacementFunction = (content: string, node: TurndownNode, options: ResolvedTurndownOptions) => string;

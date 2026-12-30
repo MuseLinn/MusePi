@@ -1,8 +1,8 @@
 import {
+	blankCell,
 	BufferLine,
 	type BufferState,
 	BufferView,
-	blankCell,
 	type CellAttributes,
 	type CellData,
 	defaultAttributes,

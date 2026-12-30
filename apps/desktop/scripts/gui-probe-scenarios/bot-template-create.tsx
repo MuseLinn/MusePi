@@ -1,3 +1,4 @@
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 /**
  * Creating a bot from a template.
  *
@@ -8,7 +9,6 @@
  * fine in a screenshot and fails the person at the only moment it matters.
  */
 import type { CSSProperties } from "react";
-import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import { BotSettingsDialog } from "../../src/plugins/bot-lane/settings";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
@@ -31,7 +31,10 @@ const scenarios = {
 													description: "Reads sources, checks claims.",
 													title: "Researcher",
 													color: "#0ea5e9",
-													persona: { identity: "You are a research assistant.", soul: "Prefer primary sources." },
+													persona: {
+														identity: "You are a research assistant.",
+														soul: "Prefer primary sources.",
+													},
 												},
 												{ id: "coder", name: "Coder", description: "Implements changes." },
 											];
@@ -65,7 +68,9 @@ const scenarios = {
 		async measure(body: ParentNode) {
 			const trigger = body.querySelector<HTMLElement>("[data-bot-picker='template']");
 			const nameInput = body.querySelector<HTMLInputElement>(".gui-bot-settings-name-input");
-			const hints = [...body.querySelectorAll<HTMLElement>(".gui-bot-settings-hint")].map(node => node.textContent ?? "");
+			const hints = [...body.querySelectorAll<HTMLElement>(".gui-bot-settings-hint")].map(
+				node => node.textContent ?? "",
+			);
 			return {
 				elements: {
 					trigger: readElement(trigger),

@@ -5,12 +5,12 @@ import { join } from "node:path";
 import {
 	appendPendingReactionNotesToManager,
 	normalizeReaction,
-	type ReactionNote,
-	ReactionNotesStore,
-	ReactionsStore,
 	reactionKey,
+	type ReactionNote,
 	reactionNoteContent,
 	reactionNoteDetails,
+	ReactionNotesStore,
+	ReactionsStore,
 } from "./reactions";
 
 let dirs: string[] = [];

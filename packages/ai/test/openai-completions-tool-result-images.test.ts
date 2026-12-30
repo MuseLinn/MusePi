@@ -205,8 +205,7 @@ describe("openai-completions convertMessages", () => {
 
 		const messages = convertMessages(model, context, compat);
 		const assistantParam = messages.find(message => message.role === "assistant") as
-			| { role: "assistant"; content: unknown; tool_calls?: Array<{ id: string }> }
-			| undefined;
+			{ role: "assistant"; content: unknown; tool_calls?: Array<{ id: string }> } | undefined;
 
 		expect(assistantParam?.tool_calls).toHaveLength(1);
 		expect(assistantParam?.content).toBe("");
@@ -255,8 +254,7 @@ describe("openai-completions convertMessages", () => {
 
 		const messages = convertMessages(model, context, compat);
 		const assistantParam = messages.find(message => message.role === "assistant") as
-			| { role: "assistant"; tool_calls?: Array<{ id: string }> }
-			| undefined;
+			{ role: "assistant"; tool_calls?: Array<{ id: string }> } | undefined;
 		expect(assistantParam).toBeDefined();
 		expect(assistantParam?.tool_calls).toBeDefined();
 		const generatedId = assistantParam!.tool_calls![0].id;
@@ -304,8 +302,7 @@ describe("openai-completions convertMessages", () => {
 
 		const messages = convertMessages(model, context, compat);
 		const assistantParam = messages.find(message => message.role === "assistant") as
-			| { role: "assistant"; tool_calls?: Array<{ function: { arguments: string } }> }
-			| undefined;
+			{ role: "assistant"; tool_calls?: Array<{ function: { arguments: string } }> } | undefined;
 		expect(assistantParam).toBeDefined();
 		expect(assistantParam?.tool_calls).toBeDefined();
 		const serializedArgs = assistantParam!.tool_calls![0].function.arguments;

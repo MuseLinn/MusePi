@@ -1,5 +1,4 @@
 import type { Database } from "bun:sqlite";
-
 import { dbPath } from "../config";
 import { closeQuietly, openDatabase, transaction } from "../db";
 

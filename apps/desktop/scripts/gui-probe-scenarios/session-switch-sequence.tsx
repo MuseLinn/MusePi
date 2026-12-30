@@ -1,3 +1,6 @@
+import type { SessionEntry } from "@musepi/pi-wire";
+import { type CSSProperties, Profiler } from "react";
+import { Transcript } from "../../../../packages/client-core/src/components/transcript/Transcript";
 /**
  * Whole-window switch sequence (#W413): ChatView mounted at each lane
  * landing (workbench → bot → DM), full window capture per step. The island
@@ -6,10 +9,7 @@
  */
 import { seedAgentRole } from "../../../../packages/client-core/src/lib/agent-role";
 import { GuiSessionStore } from "../../../../packages/client-core/src/lib/session-store";
-import { Transcript } from "../../../../packages/client-core/src/components/transcript/Transcript";
 import { ChatView } from "../../../../packages/client/ui-conversation/src/client/ChatView";
-import type { SessionEntry } from "@musepi/pi-wire";
-import { Profiler, type CSSProperties } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
 
@@ -32,13 +32,17 @@ function entriesWith(text: string): SessionEntry[] {
 	] as unknown as SessionEntry[];
 }
 
-import { deriveTurnsUncached } from "../../../../packages/client-core/src/components/transcript/turn-derive";
-import { buildTurnIndex } from "../../../../packages/client-core/src/components/transcript/turn-index";
 import { planErrorSurfaces } from "../../../../packages/client-core/src/components/transcript/error-surfaces";
 import { collectQuoteMarks } from "../../../../packages/client-core/src/components/transcript/quote-anchor";
 import { roundTimerKeyByRow } from "../../../../packages/client-core/src/components/transcript/render-units";
 import { lastUserMessageTs } from "../../../../packages/client-core/src/components/transcript/transcript-content";
-import { filterVisibleEntries, walkLeafPath, EMPTY_TRUSTED_WALK } from "../../../../packages/client-core/src/lib/leaf-walk";
+import { deriveTurnsUncached } from "../../../../packages/client-core/src/components/transcript/turn-derive";
+import { buildTurnIndex } from "../../../../packages/client-core/src/components/transcript/turn-index";
+import {
+	EMPTY_TRUSTED_WALK,
+	filterVisibleEntries,
+	walkLeafPath,
+} from "../../../../packages/client-core/src/lib/leaf-walk";
 import { todoPhasesFromEntries } from "../../../../packages/client/ui-composer/src/composer/todo-from-transcript";
 
 /** ~8001-entry journal for the real-browser cold-mount timing (#W417). */
@@ -112,7 +116,11 @@ function makeRpc(settingsDelayMs = 0) {
 			if (method === "group.list")
 				return [{ id: "room-dm", name: "DM", dm: true, memberIds: ["kimi", "hagen"], adminIds: ["kimi"] }];
 			if (method === "bot.get") return { id: "kimi", name: "Kimi", avatar: "punk:notes", color: "#4f7cff" };
-			if (method === "bot.list") return [{ id: "kimi", name: "Kimi" }, { id: "hagen", name: "Hagen" }];
+			if (method === "bot.list")
+				return [
+					{ id: "kimi", name: "Kimi" },
+					{ id: "hagen", name: "Hagen" },
+				];
 			if (method === "bot.avatarRead") return { dataUrl: "data:image/png;base64,iVBORw0KGgo=" };
 			if (method === "settings.get") return {};
 			return {};
@@ -234,9 +242,7 @@ function laneMeasure(body: ParentNode, expectedLane: string, expectedText: strin
 		chatColumnWidth: columnBox ? Math.round(columnBox.width) : null,
 		// A collapsed column/island is a layout failure even when the text
 		// exists in the DOM: the narrow run once passed with a 20px island.
-		layoutUsable:
-			(islandBox?.width ?? 0) >= 80 &&
-			(columnBox?.width ?? 0) >= 240,
+		layoutUsable: (islandBox?.width ?? 0) >= 80 && (columnBox?.width ?? 0) >= 240,
 	};
 }
 

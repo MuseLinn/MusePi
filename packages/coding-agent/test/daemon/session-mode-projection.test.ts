@@ -3,7 +3,7 @@
 // the live fields would make the journal one of two authorities.
 import { describe, expect, test } from "bun:test";
 import type { SessionEntry } from "@musepi/pi-wire";
-import { SessionProjectionRegistry, sessionModeProjectionDefinition } from "../../src/session/session-projections";
+import { sessionModeProjectionDefinition, SessionProjectionRegistry } from "../../src/session/session-projections";
 
 function modeEntry(mode: string, data?: Record<string, unknown>): SessionEntry {
 	return {

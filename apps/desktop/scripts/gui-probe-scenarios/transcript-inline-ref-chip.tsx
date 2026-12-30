@@ -1,3 +1,4 @@
+import { UserMsgContent } from "@musepi/client-core/src/components/transcript/transcript-content";
 /**
  * Transcript chip audit: the sent-message bubble draws the same icon+label
  * chip the composer shows. The stored pointer is the wire grammar the model and
@@ -6,7 +7,6 @@
  */
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
-import { UserMsgContent } from "@musepi/client-core/src/components/transcript/transcript-content";
 
 export default {
 	"transcript-inline-ref-chip": {

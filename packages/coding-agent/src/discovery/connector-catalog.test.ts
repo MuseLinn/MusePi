@@ -5,7 +5,7 @@ import * as path from "node:path";
 import { getAgentDir } from "@musepi/pi-utils";
 import { isolateAgentDirForTest, restoreAgentDirForTest } from "../../test/helpers/isolate-agent-dir";
 import { loadCapability } from "../capability";
-import { type MCPServer, mcpCapability } from "../capability/mcp";
+import { mcpCapability, type MCPServer } from "../capability/mcp";
 import { setConnectorEnabled } from "../connectors/state";
 import "./connector-catalog";
 

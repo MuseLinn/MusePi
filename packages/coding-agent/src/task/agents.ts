@@ -16,7 +16,6 @@ import scoutMd from "../prompts/agents/scout.md" with { type: "text" };
 import securityReviewerMd from "../prompts/agents/security-reviewer.md" with { type: "text" };
 import taskMd from "../prompts/agents/task.md" with { type: "text" };
 import { AUTO_THINKING } from "../thinking";
-
 import type { AgentDefinition, AgentSource } from "./types";
 
 interface AgentFrontmatter {

@@ -7,6 +7,7 @@
 import type { AgentToolResult } from "@musepi/pi-agent-core";
 import type { Component } from "@musepi/pi-tui";
 import { Text } from "@musepi/pi-tui";
+import type { ToolSession } from "..";
 import type { AsyncJob, AsyncJobManager } from "../../async";
 import { settings } from "../../config/settings";
 import type { RenderResultOptions } from "../../extensibility/custom-tools/types";
@@ -25,7 +26,6 @@ import { shimmerEnabled, shimmerText } from "../../render/theme/shimmer";
 import type { Theme } from "../../render/theme/theme";
 import { USER_INTERRUPT_LABEL } from "../../session/messages";
 import { Ellipsis, Hasher, type RenderCache, renderStatusLine, renderTreeList, truncateToWidth } from "../../tui";
-import type { ToolSession } from "..";
 import type {
 	AgentActivitySnapshot,
 	CancelOutcome,

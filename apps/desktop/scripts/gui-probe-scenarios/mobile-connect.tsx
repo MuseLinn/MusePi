@@ -53,7 +53,7 @@ export default {
 				}),
 			].filter(
 				(rule): rule is CSSStyleRule =>
-				"selectorText" in rule && /\[data-pressable\][^{]*:active/.test((rule as CSSStyleRule).selectorText),
+					"selectorText" in rule && /\[data-pressable\][^{]*:active/.test((rule as CSSStyleRule).selectorText),
 			);
 			const pressScale = pressRules
 				.map(rule => /scale\(([\d.]+)\)/.exec(rule.style.transform)?.[1])
@@ -89,9 +89,13 @@ export default {
 				// card collapsed to a narrow strip and every label stacked one
 				// character per line: the row was still 56px tall.
 				firstRowWidth: Math.round(rect?.width ?? 0),
-				cardWidth: Math.round(body.querySelector<HTMLElement>(".sh-connect-card")?.getBoundingClientRect().width ?? 0),
+				cardWidth: Math.round(
+					body.querySelector<HTMLElement>(".sh-connect-card")?.getBoundingClientRect().width ?? 0,
+				),
 				screenWidth: Math.round(screen?.clientWidth ?? 0),
-				sectionsWidth: Math.round(body.querySelector<HTMLElement>(".sh-connect-methods")?.getBoundingClientRect().width ?? 0),
+				sectionsWidth: Math.round(
+					body.querySelector<HTMLElement>(".sh-connect-methods")?.getBoundingClientRect().width ?? 0,
+				),
 				cardDisplay: getComputedStyle(body.querySelector(".sh-connect-card") ?? document.body).display,
 				cardFlexDir: getComputedStyle(body.querySelector(".sh-connect-card") ?? document.body).flexDirection,
 				cardPad: getComputedStyle(body.querySelector(".sh-connect-card") ?? document.body).padding,
@@ -99,7 +103,18 @@ export default {
 				methodsDisplay: getComputedStyle(body.querySelector(".sh-connect-methods") ?? document.body).display,
 				innerWidth: window.innerWidth,
 				matches840: window.matchMedia("(min-width: 840px)").matches,
-				rowColors: rows.slice(0,3).map(r => { const cs = getComputedStyle(r); const t = r.querySelector(".sh-connect-method-title"); return { cls: r.className.split(" ").join("."), color: cs.color, opacity: cs.opacity, titleColor: t ? getComputedStyle(t).color : null, disabled: r instanceof HTMLButtonElement ? r.disabled : null, ariaDisabled: r.getAttribute("aria-disabled") }; }),
+				rowColors: rows.slice(0, 3).map(r => {
+					const cs = getComputedStyle(r);
+					const t = r.querySelector(".sh-connect-method-title");
+					return {
+						cls: r.className.split(" ").join("."),
+						color: cs.color,
+						opacity: cs.opacity,
+						titleColor: t ? getComputedStyle(t).color : null,
+						disabled: r instanceof HTMLButtonElement ? r.disabled : null,
+						ariaDisabled: r.getAttribute("aria-disabled"),
+					};
+				}),
 				// Press response facts.
 				pressScale: pressScale ?? "none",
 				pressTransition: getComputedStyle(first ?? document.body).transition,
@@ -131,8 +146,20 @@ export default {
 					onConnect={() => {}}
 					localRuntimeAutoProbe={false}
 					previewDiscoveredHosts={[
-						{ id: "192.168.31.12:8301", name: "Studio-PC", address: "192.168.31.12", pairPort: 8301, lastSeenAt: Date.now() },
-						{ id: "192.168.31.48:8301", name: "MacBook-Pro", address: "192.168.31.48", pairPort: 8301, lastSeenAt: Date.now() },
+						{
+							id: "192.168.31.12:8301",
+							name: "Studio-PC",
+							address: "192.168.31.12",
+							pairPort: 8301,
+							lastSeenAt: Date.now(),
+						},
+						{
+							id: "192.168.31.48:8301",
+							name: "MacBook-Pro",
+							address: "192.168.31.48",
+							pairPort: 8301,
+							lastSeenAt: Date.now(),
+						},
 					]}
 				/>,
 				root,
@@ -161,7 +188,13 @@ export default {
 	"mobile-connect-handshake": {
 		async render(root: HTMLElement) {
 			localStorage.setItem("musepi.mobile.onboarding.done.v1", "1");
-			const host = { id: "192.168.31.12:8301", name: "Studio-PC", address: "192.168.31.12", pairPort: 8301, lastSeenAt: Date.now() };
+			const host = {
+				id: "192.168.31.12:8301",
+				name: "Studio-PC",
+				address: "192.168.31.12",
+				pairPort: 8301,
+				lastSeenAt: Date.now(),
+			};
 			await mount(
 				<ConnectScreen
 					defaultName="我的手机"

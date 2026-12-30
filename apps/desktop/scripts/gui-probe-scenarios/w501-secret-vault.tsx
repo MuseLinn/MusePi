@@ -1,10 +1,10 @@
+import { t } from "@musepi/client-core";
 /**
  * W501 Vault probe: per-bot grants + login extensions (extra fields, alsoOn,
  * edit/authorize panel) in the real settings surface and stylesheet, light+dark,
  * desktop and narrow.
  */
 import type { CSSProperties } from "react";
-import { t } from "@musepi/client-core";
 import SecretsSettingsPage from "../../src/plugins/ui-secrets/page";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
@@ -153,7 +153,8 @@ function baseMeasure(body: ParentNode) {
 	const content = body.querySelector<HTMLElement>(".gui-settings-content");
 	const row = (name: string) => rowByName(body, name);
 	const tagOf = (name: string) => row(name)?.querySelector("[data-secret-bots-tag]")?.textContent?.trim() ?? null;
-	const detailOf = (name: string) => row(name)?.querySelector("[data-secret-login-detail]")?.textContent?.trim() ?? null;
+	const detailOf = (name: string) =>
+		row(name)?.querySelector("[data-secret-login-detail]")?.textContent?.trim() ?? null;
 	const metaOf = (name: string) => row(name)?.querySelector(".gui-secret-row-meta-line")?.textContent?.trim() ?? "";
 	const editButtons = [...body.querySelectorAll<HTMLButtonElement>('[data-secret-action="edit"]')];
 	const addLogin = body.querySelector<HTMLButtonElement>('[data-secret-action="add-login"]');
@@ -197,11 +198,16 @@ function panelMeasure(body: ParentNode) {
 		...baseMeasure(body),
 		editPanel: panel?.getAttribute("data-secret-edit-form") ?? null,
 		loginForm: loginForm?.getAttribute("data-secret-form") ?? null,
-		botsMode: radios.length > 0 ? (radios.find(radio => radio.getAttribute("aria-checked") === "true")?.textContent?.trim() ?? null) : null,
+		botsMode:
+			radios.length > 0
+				? (radios.find(radio => radio.getAttribute("aria-checked") === "true")?.textContent?.trim() ?? null)
+				: null,
 		botChecks: botChecks.map(button => `${button.dataset.secretBot}:${button.getAttribute("aria-checked")}`),
 		extraRows: extraRows.length,
 		alsoRows: alsoRows.length,
-		extraValueTypes: extraRows.map(row => row.querySelector<HTMLInputElement>('[data-secret-field$="-extra-value"]')?.type ?? null),
+		extraValueTypes: extraRows.map(
+			row => row.querySelector<HTMLInputElement>('[data-secret-field$="-extra-value"]')?.type ?? null,
+		),
 		extraPlaceholders: extraRows.map(
 			row => row.querySelector<HTMLInputElement>('[data-secret-field$="-extra-value"]')?.placeholder ?? null,
 		),
@@ -210,11 +216,15 @@ function panelMeasure(body: ParentNode) {
 		hasClearTotp: form?.querySelector('[data-secret-field="edit-clear-totp"]') !== null,
 		// The edit panel never carries a login-password input; masked extra-field
 		// values (type=password) are expected and counted separately.
-		hasPasswordField: form?.querySelector('[data-secret-field="login-password"], [data-secret-field="edit-password"]') !== null,
+		hasPasswordField:
+			form?.querySelector('[data-secret-field="login-password"], [data-secret-field="edit-password"]') !== null,
 		passwordInputs: form?.querySelectorAll('input[type="password"]').length ?? 0,
 		alsoOnValue: form?.querySelector<HTMLInputElement>('[data-secret-field$="-also-on"]')?.value ?? null,
 		saveVisible:
-			saveRect !== undefined && saveRect.top >= 0 && saveRect.bottom <= window.innerHeight + 1 && saveRect.height > 0,
+			saveRect !== undefined &&
+			saveRect.top >= 0 &&
+			saveRect.bottom <= window.innerHeight + 1 &&
+			saveRect.height > 0,
 		contentScrollTop: content?.scrollTop ?? 0,
 	};
 }
@@ -249,8 +259,14 @@ async function fillAddLoginExtras(root: HTMLElement): Promise<void> {
 	form.querySelector<HTMLButtonElement>('[data-secret-action="login-extra-add"]')?.click();
 	await sleep(60);
 	const rows = [...form.querySelectorAll<HTMLElement>("[data-secret-extra-row]")];
-	setNativeValue(rows[0]?.querySelector<HTMLInputElement>('[data-secret-field="login-extra-label"]') ?? null, "Account ID");
-	setNativeValue(rows[0]?.querySelector<HTMLInputElement>('[data-secret-field="login-extra-value"]') ?? null, "acct-42");
+	setNativeValue(
+		rows[0]?.querySelector<HTMLInputElement>('[data-secret-field="login-extra-label"]') ?? null,
+		"Account ID",
+	);
+	setNativeValue(
+		rows[0]?.querySelector<HTMLInputElement>('[data-secret-field="login-extra-value"]') ?? null,
+		"acct-42",
+	);
 	await sleep(40);
 	rows[0]?.querySelector<HTMLButtonElement>('[data-secret-field="login-extra-hidden"]')?.click();
 	await sleep(40);

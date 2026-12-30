@@ -3,8 +3,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import type { AgentToolResult } from "@musepi/pi-agent-core";
 import { getWorktreeDir, hashPath, isEnoent } from "@musepi/pi-utils";
-import * as git from "../utils/git";
 import type { ToolSession } from ".";
+import * as git from "../utils/git";
 import type { GhPrCheckoutSummary, GhToolDetails } from "./gh";
 import {
 	appendRepoFlag,
@@ -23,7 +23,7 @@ import { formatShortSha } from "./gh-format";
 import type { GhPrViewData, GhRepoViewData, GithubInput } from "./gh-types";
 import { GH_PR_FIELDS_NO_COMMENTS } from "./gh-view";
 import { invalidateAllForNumber } from "./github-cache";
-import { ToolError, throwIfAborted } from "./tool-errors";
+import { throwIfAborted, ToolError } from "./tool-errors";
 
 export const GH_REPO_CLONE_FIELDS = ["nameWithOwner", "sshUrl", "url"];
 export const GH_PR_CHECKOUT_FIELDS = [

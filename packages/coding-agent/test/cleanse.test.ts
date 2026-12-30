@@ -13,8 +13,8 @@ import type {
 	CleanseDiagnostic,
 	CleanseDiagnosticReport,
 } from "@musepi/pi-coding-agent/cleanse/types";
-import { createProgressReporter } from "@musepi/pi-coding-agent/cli/progress-reporter";
 import { resolveCliArgv } from "@musepi/pi-coding-agent/cli-commands";
+import { createProgressReporter } from "@musepi/pi-coding-agent/cli/progress-reporter";
 import { removeWithRetries } from "@musepi/pi-utils";
 
 afterEach(() => {
@@ -253,13 +253,11 @@ describe("cleanse orchestration", () => {
 				dispatch: async assignments => {
 					dispatches += 1;
 					assignmentCount = assignments.length;
-					return assignments.map(
-						(assignment, index): CleanseAgentOutcome => ({
-							name: `CleanseW1A${index + 1}`,
-							success: true,
-							output: assignment.groups.map(group => group.file).join(", "),
-						}),
-					);
+					return assignments.map((assignment, index): CleanseAgentOutcome => ({
+						name: `CleanseW1A${index + 1}`,
+						success: true,
+						output: assignment.groups.map(group => group.file).join(", "),
+					}));
 				},
 			},
 		);

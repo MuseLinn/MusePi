@@ -9,9 +9,8 @@
 import * as os from "node:os";
 import * as path from "node:path";
 import { getProjectDir, logger } from "@musepi/pi-utils";
-
 import type { Settings } from "../config/settings";
-import { clearCache as clearFsCache, findRepoRoot, cacheStats as fsCacheStats, invalidate as invalidateFs } from "./fs";
+import { cacheStats as fsCacheStats, clearCache as clearFsCache, findRepoRoot, invalidate as invalidateFs } from "./fs";
 import { resolveEffectiveDisabledExtensions } from "./plugin-identity";
 import * as readiness from "./readiness.ts";
 import type {
@@ -581,10 +580,6 @@ export function cacheStats(): { content: number; dir: number } {
 // Re-exports
 // =============================================================================
 
-export type {
-	CapabilityReadiness,
-	ProviderReadiness,
-	ReadinessState,
-} from "./readiness.ts";
+export type { CapabilityReadiness, ProviderReadiness, ReadinessState } from "./readiness.ts";
 export * as readiness from "./readiness.ts";
 export type * from "./types";

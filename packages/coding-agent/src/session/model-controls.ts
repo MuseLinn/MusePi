@@ -26,9 +26,9 @@ import type { Settings } from "../config/settings";
 import { containsUltrathink } from "../modes/ultrathink";
 import {
 	AUTO_THINKING,
-	type ConfiguredThinkingLevel,
 	clampAutoThinkingEffort,
 	clampThinkingLevelToCeiling,
+	type ConfiguredThinkingLevel,
 	resolveProvisionalAutoLevel,
 	resolveThinkingLevelForModel,
 	shouldDisableReasoning,

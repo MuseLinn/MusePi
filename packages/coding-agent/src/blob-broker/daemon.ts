@@ -24,6 +24,7 @@ import {
 	BLOB_BROKER_WORKER_ARG,
 	type BlobBrokerDoctorRequest,
 	type BlobBrokerDoctorResponse,
+	blobBrokerEndpoint,
 	type BlobBrokerInfo,
 	type BlobBrokerProbeRequest,
 	type BlobBrokerProbeResponse,
@@ -31,7 +32,6 @@ import {
 	type BlobBrokerPurgeResponse,
 	type BlobBrokerStatus,
 	type BlobBrokerWorkerConfig,
-	blobBrokerEndpoint,
 	type EnsureBlobResponse,
 } from "./protocol";
 import type { BlobPublication } from "./publication";

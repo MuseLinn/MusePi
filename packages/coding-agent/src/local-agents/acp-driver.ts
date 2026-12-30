@@ -342,15 +342,7 @@ export interface AcpDriverHooks {
 
 export class AcpDriverError extends Error {
 	readonly code:
-		| "not-found"
-		| "exited"
-		| "protocol"
-		| "timeout"
-		| "unavailable"
-		| "auth"
-		| "rate-limit"
-		| "billing"
-		| "provider";
+		"not-found" | "exited" | "protocol" | "timeout" | "unavailable" | "auth" | "rate-limit" | "billing" | "provider";
 	readonly resetsAt?: number;
 	readonly retryAfterMs?: number;
 	readonly transient?: boolean;

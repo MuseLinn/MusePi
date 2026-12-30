@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
-	SVG_MAX_BYTES_SINGLE,
-	SVG_MAX_DIMENSION,
-	type SvgSanitizeError,
 	sanitizeSvg,
 	sanitizeWallpaperSvg,
+	SVG_MAX_BYTES_SINGLE,
+	SVG_MAX_DIMENSION,
 	svgDataUrl,
+	type SvgSanitizeError,
 	svgSanitizeMessage,
 } from "./svg-sanitize";
 

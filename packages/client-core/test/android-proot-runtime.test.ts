@@ -18,8 +18,8 @@ import {
 	subscribeLocalRuntimeEvents,
 } from "../src/lib/local-runtime";
 import {
-	BUILTIN_RUNTIME_MIRRORS,
 	buildBuiltinRuntimeMirrors,
+	BUILTIN_RUNTIME_MIRRORS,
 	DEFAULT_RUNTIME_MANIFEST,
 	resolveRuntimeMirrors,
 } from "../src/lib/runtime-mirrors";

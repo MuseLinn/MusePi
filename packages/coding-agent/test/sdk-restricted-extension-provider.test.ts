@@ -5,7 +5,7 @@ import * as path from "node:path";
 import { createAssistantMessageEventStream, getCustomApi } from "@musepi/pi-ai";
 import { ModelRegistry } from "@musepi/pi-coding-agent/config/model-registry";
 import { Settings } from "@musepi/pi-coding-agent/config/settings";
-import { type CreateAgentSessionOptions, createAgentSession, type ExtensionFactory } from "@musepi/pi-coding-agent/sdk";
+import { createAgentSession, type CreateAgentSessionOptions, type ExtensionFactory } from "@musepi/pi-coding-agent/sdk";
 import { AuthStorage } from "@musepi/pi-coding-agent/session/auth-storage";
 import { SessionManager } from "@musepi/pi-coding-agent/session/session-manager";
 import { removeSyncWithRetries, Snowflake } from "@musepi/pi-utils";

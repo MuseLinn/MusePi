@@ -13,7 +13,6 @@
  * a heading over an empty body.
  */
 import { logger } from "@musepi/pi-utils";
-
 import { readBot, readBotPersona } from "./store";
 
 /** Heading + body for one part, or nothing when the file is empty. */

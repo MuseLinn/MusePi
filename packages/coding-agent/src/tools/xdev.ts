@@ -30,7 +30,7 @@
  * wrapped tool's own renderer with the decoded inner args.
  */
 import type { AgentToolContext, AgentToolResult, AgentToolUpdateCallback, ToolLoadMode } from "@musepi/pi-agent-core";
-import { type Tool as AiTool, jsonSchemaToTypeScript, toolWireSchema, validateToolArguments } from "@musepi/pi-ai";
+import { jsonSchemaToTypeScript, type Tool as AiTool, toolWireSchema, validateToolArguments } from "@musepi/pi-ai";
 import { type Component, Container, Text } from "@musepi/pi-tui";
 import { parseStreamingJson } from "@musepi/pi-utils";
 import type { RenderResultOptions } from "../extensibility/custom-tools/types";

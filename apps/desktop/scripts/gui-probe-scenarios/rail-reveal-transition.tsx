@@ -1,3 +1,5 @@
+import { withViewTransition } from "@musepi/client-core/src/lib/view-transition";
+import { AppRail } from "@musepi/client-ui-layout/src/client/AppRail";
 /**
  * What a destination click actually starts.
  *
@@ -11,10 +13,8 @@
  * the defect IS "a transition was started at all".
  */
 import type { CSSProperties, ReactNode } from "react";
-import { AppRail } from "@musepi/client-ui-layout/src/client/AppRail";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
-import { withViewTransition } from "@musepi/client-core/src/lib/view-transition";
 
 type Call = { surfaceOnly: boolean; classes: string[] };
 

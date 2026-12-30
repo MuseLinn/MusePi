@@ -1,6 +1,7 @@
 import * as path from "node:path";
 import { type } from "@musepi/musepi-type";
 import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
+import type { ToolSession } from ".";
 import {
 	deleteManagedSkill,
 	getManagedSkillsDir,
@@ -11,7 +12,6 @@ import {
 import { botSkillsDir, parkPendingLearning, readPendingLearnings } from "../bots/learnings";
 import { isNameClaimedByAuthoredSkill } from "../extensibility/skills";
 import manageSkillDescription from "../prompts/tools/manage-skill.md" with { type: "text" };
-import type { ToolSession } from ".";
 
 const manageSkillSchema = type({
 	action: "'create' | 'update' | 'delete' | 'list'",

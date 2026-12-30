@@ -44,9 +44,9 @@ import {
 	type GoogleThinkingLevel,
 	hasMeaningfulGoogleContent,
 	isThinkingPart,
-	MAX_EMPTY_STREAM_RETRIES,
 	mapStopReasonString,
 	mapToolChoice,
+	MAX_EMPTY_STREAM_RETRIES,
 	nextToolCallId,
 	pushBlockEndEvent,
 	pushToolCallEvents,
@@ -92,9 +92,7 @@ function isPlanningLeakPrefix(text: string): boolean {
 }
 
 type BufferedPlanningResult =
-	| { kind: "incomplete" }
-	| { kind: "plain"; visibleText: string }
-	| { kind: "leak"; visibleText: string };
+	{ kind: "incomplete" } | { kind: "plain"; visibleText: string } | { kind: "leak"; visibleText: string };
 
 function isPlanningLeakObject(parsed: unknown, toolNames: Set<string>): boolean {
 	if (!parsed || typeof parsed !== "object") return false;
@@ -299,8 +297,7 @@ export function getAntigravityProviderSessionState(
 ): AntigravityProviderSessionState | undefined {
 	if (!providerSessionState) return undefined;
 	let existing = providerSessionState.get(ANTIGRAVITY_PROVIDER_SESSION_STATE_KEY) as
-		| AntigravityProviderSessionState
-		| undefined;
+		AntigravityProviderSessionState | undefined;
 	if (!existing) {
 		existing = {
 			close: () => {},

@@ -5,8 +5,6 @@ import type { PluginRuntimeInventory, PluginStaticInventory } from "@musepi/pi-w
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MarketplaceDetailDialog } from "./MarketplaceDetailDialog";
-import { PluginDetailDialog } from "./PluginDetailDialog";
-import { PluginPackageDialog } from "./PluginPackageDialog";
 import {
 	buildPluginRulesGroups,
 	buildPluginUiGroups,
@@ -21,6 +19,8 @@ import {
 	resolvePluginDetailTabs,
 	stripMarkdownFrontmatter,
 } from "./plugin-detail-tabs";
+import { PluginDetailDialog } from "./PluginDetailDialog";
+import { PluginPackageDialog } from "./PluginPackageDialog";
 import { SuggestedPromptsList } from "./SuggestedPromptsList";
 
 const emptyCounts: PluginStaticInventory["counts"] = {

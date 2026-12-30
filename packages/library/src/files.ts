@@ -9,7 +9,7 @@
  *
  * Browser-safe: no Node APIs and no filesystem access.
  */
-import { type LibraryFileRef, type LibraryItemCategory, libraryCategoryOf } from "./types";
+import { libraryCategoryOf, type LibraryFileRef, type LibraryItemCategory } from "./types";
 
 /** Inline text preview cap (fs.read parity: 512 KiB). */
 export const LIBRARY_FILE_TEXT_MAX_BYTES = 512 * 1024;

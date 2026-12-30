@@ -66,8 +66,7 @@ describe("ast_grep parse errors", () => {
 
 			const text = result.content.find(content => content.type === "text")?.text ?? "";
 			const details = result.details as
-				| { parseErrors?: string[]; parseErrorsTotal?: number; matchCount?: number }
-				| undefined;
+				{ parseErrors?: string[]; parseErrorsTotal?: number; matchCount?: number } | undefined;
 
 			expect(details?.matchCount).toBe(0);
 			expect(details?.parseErrors?.length).toBe(20);

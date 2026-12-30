@@ -24,9 +24,7 @@ export interface MailConnectPasswordInput {
 }
 
 export type MailConnectOAuthOutcome =
-	| { status: "pending" }
-	| { status: "done"; flowId: string; address: string }
-	| { status: "error"; error: string };
+	{ status: "pending" } | { status: "done"; flowId: string; address: string } | { status: "error"; error: string };
 
 /** How long a settled line stays before the host clears it. */
 const SETTLED_LINGER_MS = 1600;

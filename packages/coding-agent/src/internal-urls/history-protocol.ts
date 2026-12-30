@@ -27,8 +27,8 @@ import { listAllSessions } from "../session/session-listing";
 import { loadSessionMessagesReadOnly } from "../session/session-loader";
 import { sessionFilesFromDisk } from "./registry-helpers";
 import {
-	type SnapcompactArchiveSpan,
 	snapcompactArchiveItems,
+	type SnapcompactArchiveSpan,
 	snapcompactArchiveSpanFromBranch,
 } from "./snapcompact-archive";
 import type { InternalResource, InternalUrl, ProtocolHandler, ResolveContext, UrlCompletion } from "./types";

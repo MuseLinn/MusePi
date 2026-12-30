@@ -63,8 +63,7 @@ export class SessionInspectionService implements DaemonService {
 			// activated yet still answers from its persisted projection — the
 			// ring and stats pills render from this value without activation.
 			const projection = this.host.projectionsSnapshot(p.sessionId)?.values?.contextUsage as
-				| ContextUsageProjection
-				| undefined;
+				ContextUsageProjection | undefined;
 			if (projection) {
 				if (hasWindowStats(projection.windowStats)) return projection;
 				// Older/partial projection without `windowStats`: backfill from the
@@ -83,8 +82,7 @@ export class SessionInspectionService implements DaemonService {
 			try {
 				const snap = await this.host.snapshot(p.sessionId, { tailEntries: 200 });
 				const seeded = this.host.projectionsSnapshot(p.sessionId)?.values?.contextUsage as
-					| ContextUsageProjection
-					| undefined;
+					ContextUsageProjection | undefined;
 				const entries = Array.isArray(snap?.entries) ? (snap.entries as readonly SessionEntry[]) : [];
 				if (seeded) {
 					return hasWindowStats(seeded.windowStats)

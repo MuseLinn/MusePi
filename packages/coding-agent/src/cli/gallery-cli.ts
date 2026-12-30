@@ -14,7 +14,7 @@ import { Settings } from "../config/settings";
 import { ToolExecutionComponent } from "../modes/components/tool-execution";
 import { initTheme, theme } from "../render/theme/theme";
 import { toolRenderers } from "../tools/renderers";
-import { type GalleryFixture, type GalleryResult, galleryFixtures } from "./gallery-fixtures";
+import { type GalleryFixture, galleryFixtures, type GalleryResult } from "./gallery-fixtures";
 import { captureGalleryScreenshots } from "./gallery-screenshot";
 
 /** Lifecycle states the gallery renders, in display order. */
@@ -99,8 +99,7 @@ function fakeToolFor(name: string, fixture: GalleryFixture | undefined): AgentTo
 	const tool: Record<string, unknown> = { name, label: fixture.label ?? name, mode: fixture.editMode };
 	if (fixture.customRendered) {
 		const renderer = toolRenderers[fixture.renderer ?? name] as
-			| { renderCall?: unknown; renderResult?: unknown; mergeCallAndResult?: unknown; inline?: unknown }
-			| undefined;
+			{ renderCall?: unknown; renderResult?: unknown; mergeCallAndResult?: unknown; inline?: unknown } | undefined;
 		if (renderer) {
 			tool.renderCall = renderer.renderCall;
 			tool.renderResult = renderer.renderResult;

@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { acquireLocalAgentUpdateGate, busyLocalAgentReason } from "../../src/local-agents/provider";
 import { builtinLocalAgent } from "../../src/local-agents/registry";
 import {
+	classifyCliInstall,
 	CLI_UPDATE_CHECK_EVERY_MS,
 	CLI_UPDATE_OPEN_FLOOR_MS,
-	classifyCliInstall,
 	fetchGithubLatest,
 	fetchNpmLatest,
 	type InstallFacts,

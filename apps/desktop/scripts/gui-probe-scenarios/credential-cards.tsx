@@ -12,14 +12,7 @@
  */
 import { BrowserHandoffCard } from "@musepi/client-core/src/components/BrowserHandoffCard";
 import { OneTimeCodeCard } from "@musepi/client-core/src/components/OneTimeCodeCard";
-import {
-	type GuiScenario,
-	clickText,
-	countAll,
-	measure,
-	mount,
-	typeInto,
-} from "../gui-probe-helpers";
+import { clickText, countAll, type GuiScenario, measure, mount, typeInto } from "../gui-probe-helpers";
 
 const SELECTORS = {
 	card: ".gui-cred-card",

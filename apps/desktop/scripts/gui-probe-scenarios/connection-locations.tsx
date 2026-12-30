@@ -12,18 +12,10 @@
  * chips appear only for a container.
  */
 import { t } from "@musepi/client-core";
+import { localTarget } from "@musepi/client-core/src/lib/connection/targets";
 import { ConnectionManager } from "@musepi/client-ui-connection/src/client/ConnectionManager";
 import { InstanceManagerDialog } from "@musepi/client-ui-connection/src/client/InstanceManagerDialog";
-import { localTarget } from "@musepi/client-core/src/lib/connection/targets";
-import {
-	clickText,
-	countAll,
-	type GuiScenario,
-	measure,
-	mount,
-	readBox,
-	readElement,
-} from "../gui-probe-helpers";
+import { clickText, countAll, type GuiScenario, measure, mount, readBox, readElement } from "../gui-probe-helpers";
 
 const manager = () => (
 	<ConnectionManager

@@ -1,7 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import * as os from "node:os";
 import * as path from "node:path";
-
 import type {
 	AxNode,
 	AxQuery,
@@ -28,10 +27,10 @@ import {
 	bindRunFacade,
 	markHandled,
 	resolvePredicateTimeout,
-	type WaitPredicateOptions,
 	waitForRun,
+	type WaitPredicateOptions,
 } from "../run-scope";
-import { ToolAbortError, ToolError, throwIfAborted } from "../tool-errors";
+import { throwIfAborted, ToolAbortError, ToolError } from "../tool-errors";
 import type { ApplicationEntry } from "./app-provider";
 import {
 	annotateRunning,
@@ -42,7 +41,7 @@ import {
 	resolveApp,
 	resolveDirectLaunchTarget,
 } from "./apps";
-import { DesktopToolError, desktopErrorFrom } from "./errors";
+import { desktopErrorFrom, DesktopToolError } from "./errors";
 import {
 	type ComputerInputEvent,
 	type ComputerScreenshot,

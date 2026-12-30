@@ -17,9 +17,9 @@ import {
 import type { MCPManager } from "@musepi/pi-coding-agent/mcp/manager";
 import { initializeExtensions } from "@musepi/pi-coding-agent/modes/runtime-init";
 import {
+	createAgentSession,
 	type CreateAgentSessionOptions,
 	type CustomTool,
-	createAgentSession,
 	discoverAuthStorage,
 	type ExtensionFactory,
 } from "@musepi/pi-coding-agent/sdk";

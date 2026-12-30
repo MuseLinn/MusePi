@@ -44,7 +44,7 @@ import { DEFAULT_TTS_VOICE } from "./models";
 import { SpeakableStream } from "./speakable";
 import { BlockAccumulator, type SpeechEnhancer } from "./speech-enhancer";
 import { createStreamingPlayer, DUCK_GAIN } from "./streaming-player";
-import { type TtsStreamHandle, ttsClient } from "./tts-client";
+import { ttsClient, type TtsStreamHandle } from "./tts-client";
 import { resampleLinearPcm } from "./wav";
 
 /** Quiet time on the delta stream before the buffered partial is spoken. */

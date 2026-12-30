@@ -391,11 +391,13 @@ function calculateNoCacheInputCost(provider: string, modelId: string, tokens: Co
 
 function backfillMissingCatalogCosts(database: Database): void {
 	const rows = database
-		.prepare(`
+		.prepare(
+			`
 			SELECT id, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens
 			FROM messages
 			WHERE cost_total = 0 AND total_tokens > 0
-		`)
+		`,
+		)
 		.all() as CostBackfillRow[];
 
 	if (rows.length === 0) return;
@@ -426,11 +428,13 @@ function backfillMissingCatalogCosts(database: Database): void {
 
 function backfillNoCacheInputCosts(database: Database): void {
 	const rows = database
-		.prepare(`
+		.prepare(
+			`
 			SELECT id, provider, model, input_tokens, cache_read_tokens, cache_write_tokens
 			FROM messages
 			WHERE cost_no_cache_input IS NULL
-		`)
+		`,
+		)
 		.all() as NoCacheInputCostBackfillRow[];
 	if (rows.length === 0) return;
 
@@ -1202,8 +1206,7 @@ export function getCostTimeSeries(days = 90, cutoff?: number | null): CostTimeSe
  */
 function backfillUserMessages(database: Database): void {
 	const row = database.prepare("SELECT value FROM meta WHERE key = ?").get(USER_MESSAGES_BACKFILL_KEY) as
-		| { value: string }
-		| undefined;
+		{ value: string } | undefined;
 	if (!shouldResetBackfill(row?.value)) return;
 
 	database.run("DELETE FROM user_messages");
@@ -1223,8 +1226,7 @@ function backfillUserMessages(database: Database): void {
  */
 function backfillToolCalls(database: Database): void {
 	const row = database.prepare("SELECT value FROM meta WHERE key = ?").get(TOOL_CALLS_BACKFILL_KEY) as
-		| { value: string }
-		| undefined;
+		{ value: string } | undefined;
 	if (!shouldResetBackfill(row?.value)) return;
 
 	database.run("DELETE FROM tool_calls");
@@ -1245,8 +1247,7 @@ function backfillToolCalls(database: Database): void {
  */
 function backfillAgentType(database: Database): void {
 	const row = database.prepare("SELECT value FROM meta WHERE key = ?").get(AGENT_TYPE_BACKFILL_KEY) as
-		| { value: string }
-		| undefined;
+		{ value: string } | undefined;
 	if (row?.value !== BACKFILL_PENDING) return;
 
 	const sessionFiles = database.prepare("SELECT DISTINCT session_file FROM messages").all() as {
@@ -1282,8 +1283,7 @@ function backfillAgentType(database: Database): void {
  */
 function backfillForkDuplicates(database: Database): void {
 	const row = database.prepare("SELECT value FROM meta WHERE key = ?").get(FORK_DEDUPE_KEY) as
-		| { value: string }
-		| undefined;
+		{ value: string } | undefined;
 	if (row?.value === BACKFILL_COMPLETE) return;
 
 	const markComplete = database.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)");
@@ -1315,8 +1315,7 @@ function backfillForkDuplicates(database: Database): void {
  */
 function repairUserMessageLinks(database: Database): void {
 	const row = database.prepare("SELECT value FROM meta WHERE key = ?").get(USER_MESSAGE_LINKS_REPAIR_KEY) as
-		| { value: string }
-		| undefined;
+		{ value: string } | undefined;
 	if (!shouldResetBackfill(row?.value)) return;
 
 	database.run("DELETE FROM file_offsets");
@@ -1337,8 +1336,7 @@ function repairUserMessageLinks(database: Database): void {
  */
 function backfillPriorityPremiumRequests(database: Database): void {
 	const row = database.prepare("SELECT value FROM meta WHERE key = ?").get(PRIORITY_PREMIUM_REQUESTS_BACKFILL_KEY) as
-		| { value: string }
-		| undefined;
+		{ value: string } | undefined;
 	if (!shouldResetBackfill(row?.value)) return;
 
 	database.run("DELETE FROM file_offsets");

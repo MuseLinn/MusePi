@@ -6,6 +6,7 @@ import type { PanelShellProps } from "@musepi/client-core/src/lib/panel-shell";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ManagedBrowserHost, PORTAL_OVERLAY_EVENT } from "../src/plugins/browser-ui/ManagedBrowserHost";
+import { ARTIFACT_PREVIEW_EVENT, ArtifactEntryView } from "../src/plugins/panel-artifacts/panel";
 import {
 	computeLeftPortalTooltipPosition,
 	parseQuickUrlInput,
@@ -13,7 +14,6 @@ import {
 	RightPanelEmptyHome,
 	RightPanelPortalTooltip,
 } from "../src/plugins/panel/page";
-import { ARTIFACT_PREVIEW_EVENT, ArtifactEntryView } from "../src/plugins/panel-artifacts/panel";
 import { setFieldValue } from "./input-driver";
 
 let host: HTMLDivElement;

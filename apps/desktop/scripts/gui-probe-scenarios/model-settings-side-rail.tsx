@@ -16,10 +16,7 @@ import { mount, readElement } from "../gui-probe-helpers";
 /** The page.tsx rail markup, verbatim classes (roles tab split pane). */
 function fixture() {
 	return (
-		<div
-			className="gui-settings-content--fill"
-			style={{ width: "100%", height: 640 } as CSSProperties}
-		>
+		<div className="gui-settings-content--fill" style={{ width: "100%", height: 640 } as CSSProperties}>
 			<div className="gui-model-pane-body">
 				<div className="gui-model-rail-wrap">
 					<nav className="gui-model-side-rail" aria-label="角色模型">

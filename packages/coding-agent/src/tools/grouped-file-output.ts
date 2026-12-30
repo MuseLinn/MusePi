@@ -1,5 +1,4 @@
 import path from "node:path";
-
 import { buildPathTree, isUrlLikePath, type PathTreeInput, walkPathTree } from "@musepi/pi-utils";
 
 // =============================================================================

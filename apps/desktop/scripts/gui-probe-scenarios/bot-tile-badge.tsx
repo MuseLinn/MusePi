@@ -58,8 +58,7 @@ type TileFixtureBot = Omit<(typeof bots)[number], "engine"> & { engine?: string 
 
 const rpcFor = (fixture: readonly TileFixtureBot[]) =>
 	({
-		request: async (method: string) =>
-			method === "bot.list" ? fixture : method === "group.list" ? [] : null,
+		request: async (method: string) => (method === "bot.list" ? fixture : method === "group.list" ? [] : null),
 	}) as never;
 
 const pane = (width: number, collapsed = false, fixture: readonly TileFixtureBot[] = bots) => (
@@ -138,7 +137,9 @@ function measureTile(body: ParentNode) {
 	const tile = body.querySelector<HTMLElement>('[data-bot-tile="main"]');
 	const engine = engineBadgeGeometry(tile);
 	// The other tile face (no engine binding) must carry no engine badge.
-	const plainTile = body.querySelector<HTMLElement>('[data-bot-id="fangxu"] .gui-bot-tile-name, [data-bot-id="fangxu"]');
+	const plainTile = body.querySelector<HTMLElement>(
+		'[data-bot-id="fangxu"] .gui-bot-tile-name, [data-bot-id="fangxu"]',
+	);
 	const plainEngineCount = body.querySelectorAll("[data-bot-id='fangxu'] [data-bot-engine-badge]").length;
 	const face = tile?.querySelector<HTMLElement>(".gui-agent-avatar");
 	const badgeEl = face?.querySelector<HTMLElement>(".gui-agent-avatar-badge:not(.gui-agent-avatar-model-badge)");
@@ -156,7 +157,7 @@ function measureTile(body: ParentNode) {
 	const mc = modelDisc ? centre(modelDisc.getBoundingClientRect()) : null;
 	// Three-corner system: crown TL, model BL, unread BR — no shared corner.
 	const shareCorner = (a: { x: number; y: number } | null, b: { x: number; y: number } | null) =>
-		Boolean(a && b && fc && (a.x < fc.x) === (b.x < fc.x) && (a.y < fc.y) === (b.y < fc.y));
+		Boolean(a && b && fc && a.x < fc.x === b.x < fc.x && a.y < fc.y === b.y < fc.y);
 	return {
 		...badge,
 		modelPresent: model.present,

@@ -98,30 +98,15 @@ function SliderGallery(): React.ReactNode {
 		>
 			<div>
 				<div style={{ fontSize: 12, opacity: 0.72, marginBottom: 6 }}>Gemini (energy + starfield)</div>
-				<LadderSlider
-					efforts={["low", "medium", "high", "xhigh"]}
-					value={g}
-					brandTone="gemini"
-					onCommit={setG}
-				/>
+				<LadderSlider efforts={["low", "medium", "high", "xhigh"]} value={g} brandTone="gemini" onCommit={setG} />
 			</div>
 			<div>
 				<div style={{ fontSize: 12, opacity: 0.72, marginBottom: 6 }}>Claude (warm tint)</div>
-				<LadderSlider
-					efforts={["low", "medium", "high", "xhigh"]}
-					value={c}
-					brandTone="claude"
-					onCommit={setC}
-				/>
+				<LadderSlider efforts={["low", "medium", "high", "xhigh"]} value={c} brandTone="claude" onCommit={setC} />
 			</div>
 			<div>
 				<div style={{ fontSize: 12, opacity: 0.72, marginBottom: 6 }}>DeepSeek (ocean tint)</div>
-				<LadderSlider
-					efforts={["low", "medium", "high", "xhigh"]}
-					value={d}
-					brandTone="deepseek"
-					onCommit={setD}
-				/>
+				<LadderSlider efforts={["low", "medium", "high", "xhigh"]} value={d} brandTone="deepseek" onCommit={setD} />
 			</div>
 			<div>
 				<div style={{ fontSize: 12, opacity: 0.72, marginBottom: 6 }}>OpenAI / Default (auto)</div>
@@ -142,10 +127,7 @@ function PixelPetGallery(): React.ReactNode {
 	const [mood, setMood] = useState<"idle" | "working" | "happy" | "sleep">("working");
 	return (
 		<div className="gui-prism-pixel-probe" style={{ display: "grid", gap: 16, maxWidth: 700 }}>
-			<div
-				className="gui-pet-studio"
-				style={{ marginBottom: 0 }}
-			>
+			<div className="gui-pet-studio" style={{ marginBottom: 0 }}>
 				<div className="gui-pet-studio__stage">
 					<div className="gui-pet-studio__canvas">
 						<AnimatedPixelPet pet={pet} state={mood} size={56} />
@@ -154,7 +136,9 @@ function PixelPetGallery(): React.ReactNode {
 						<span className="gui-pet-studio__title">
 							{pet.name}
 							{pet.source === "musepi" && <span className="gui-pet-source-badge">MusePi</span>}
-							{pet.source === "mit" && <span className="gui-pet-source-badge gui-pet-source-badge--mit">MIT</span>}
+							{pet.source === "mit" && (
+								<span className="gui-pet-source-badge gui-pet-source-badge--mit">MIT</span>
+							)}
 						</span>
 						<span className="gui-pet-studio__desc">{pet.description}</span>
 					</div>
@@ -232,7 +216,8 @@ function StreamAndCaretPreview(): React.ReactNode {
 				}}
 			>
 				<p id="ink-demo-p">
-					Streaming prose uses zero DOM mutations via CSS.highlights to feather incoming tokens smoothly across five opacity steps.
+					Streaming prose uses zero DOM mutations via CSS.highlights to feather incoming tokens smoothly across
+					five opacity steps.
 				</p>
 			</div>
 			<div

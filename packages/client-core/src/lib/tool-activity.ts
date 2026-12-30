@@ -31,16 +31,7 @@ export type ToolActivityKind =
 /** A structured kind a caller may already know: MusePi's `ToolKind`, or an
  *  ACP tool call's own `kind`. Anything else is ignored. */
 export type StructuredToolKind =
-	| "diff"
-	| "search"
-	| "image"
-	| "edit"
-	| "delete"
-	| "move"
-	| "execute"
-	| "read"
-	| "fetch"
-	| "other";
+	"diff" | "search" | "image" | "edit" | "delete" | "move" | "execute" | "read" | "fetch" | "other";
 
 const STRUCTURED: Record<string, ToolActivityKind> = {
 	diff: "writing",

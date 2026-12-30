@@ -1,3 +1,4 @@
+import { SidebarToggleButton } from "@musepi/client-ui-sidebar/src/client/SidebarToggleButton";
 /**
  * Second-tier panel fold/expand toggle (#W493): real `SidebarToggleButton`
  * inside real shell-pane markup and the real cascade, covering the four
@@ -7,7 +8,6 @@
  * Run: bun apps/desktop/scripts/gui-probe.ts apps/desktop/scripts/gui-probe-scenarios/w493-sidebar-toggle.tsx --theme dark,light --width 1180 --height 760
  */
 import type { CSSProperties, ReactNode } from "react";
-import { SidebarToggleButton } from "@musepi/client-ui-sidebar/src/client/SidebarToggleButton";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
 
@@ -42,11 +42,7 @@ const SCHEDULED_PANE = (
 	>
 		<div className="gui-pane-drag flex h-9 flex-shrink-0 items-center justify-end pr-2" />
 		<div className="gui-side-panel-head">
-			<button
-				type="button"
-				className="gui-side-panel-primary"
-				style={{ height: "var(--gui-side-panel-control-h)" }}
-			>
+			<button type="button" className="gui-side-panel-primary" style={{ height: "var(--gui-side-panel-control-h)" }}>
 				＋ 新建例行任务
 			</button>
 		</div>
@@ -71,10 +67,7 @@ const CONTRIBUTED_PANE = (
 const CHAT_COLUMN = (
 	<div className="gui-chat-col relative flex min-w-0 flex-1 flex-col">
 		<div className="gui-header flex h-12 flex-shrink-0 items-center px-4" />
-		<div
-			className="gui-chat-surface flex min-h-0 flex-1 flex-col"
-			style={{ margin: "var(--gui-card-gutter)" }}
-		>
+		<div className="gui-chat-surface flex min-h-0 flex-1 flex-col" style={{ margin: "var(--gui-card-gutter)" }}>
 			<div className="gui-page-card flex min-h-0 flex-1 flex-col">
 				<header className="gui-workspace-header">
 					<div className="gui-workspace-header-main">
@@ -158,18 +151,13 @@ function measure(body: ParentNode) {
 		keeperZ: kStyle?.zIndex ?? "",
 		toggleBox,
 		headBox,
-		toggleCenteredOnControlLine:
-			!!toggleBox && !!headBox && Math.abs(toggleBox.cy - (headBox.y + 15)) <= 1.5,
+		toggleCenteredOnControlLine: !!toggleBox && !!headBox && Math.abs(toggleBox.cy - (headBox.y + 15)) <= 1.5,
 		controlClearsToggle: !!controlBox && !!toggleBox && controlBox.x >= toggleBox.right + 5,
 		controlCenterY: controlBox?.cy ?? null,
 		headPadLeft: head ? getComputedStyle(head).paddingLeft : null,
 		dragH: drag ? getComputedStyle(drag).height : null,
 		paneZ: pane ? getComputedStyle(pane).zIndex : null,
-		hitAtToggle: hitAtToggle?.closest(".gui-sidebar-toggle")
-			? "toggle"
-			: hitAtToggle?.className
-				? "other"
-				: "",
+		hitAtToggle: hitAtToggle?.closest(".gui-sidebar-toggle") ? "toggle" : hitAtToggle?.className ? "other" : "",
 		overlay400Covers: overlayHit(400),
 		overlay2500Covers: overlayHit(2500),
 		workspaceHeaderPadLeft: workspaceHeader ? getComputedStyle(workspaceHeader).paddingLeft : null,

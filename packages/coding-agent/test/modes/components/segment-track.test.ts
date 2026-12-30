@@ -4,7 +4,7 @@ import {
 	resolveSegmentPalette,
 	type TrackSegment,
 } from "@musepi/pi-coding-agent/modes/components/segment-track";
-import { initTheme, type ThemeColor, theme } from "@musepi/pi-coding-agent/render/theme/theme";
+import { initTheme, theme, type ThemeColor } from "@musepi/pi-coding-agent/render/theme/theme";
 
 beforeAll(async () => {
 	await initTheme();

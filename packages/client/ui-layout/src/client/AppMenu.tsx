@@ -1,4 +1,4 @@
-import { type TranslationKey, t } from "@musepi/client-core";
+import { t, type TranslationKey } from "@musepi/client-core";
 import { openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import { Icon, type IconName, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { type ReactNode, useCallback, useState } from "react";

@@ -4,14 +4,7 @@ import { registerApp } from "@larksuiteoapi/node-sdk";
 export type FeishuEdition = "feishu" | "lark";
 
 export type FeishuRegistrationState =
-	| "starting"
-	| "waiting_scan"
-	| "domain_switched"
-	| "connected"
-	| "expired"
-	| "denied"
-	| "cancelled"
-	| "error";
+	"starting" | "waiting_scan" | "domain_switched" | "connected" | "expired" | "denied" | "cancelled" | "error";
 
 export interface FeishuRegistrationSnapshot {
 	id: string;

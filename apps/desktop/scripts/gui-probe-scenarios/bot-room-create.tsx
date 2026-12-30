@@ -11,9 +11,9 @@
  * the choice is valid.
  */
 import type { CSSProperties } from "react";
+import { CreateRoomDialog } from "../../src/plugins/bot-lane/create-room";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
-import { CreateRoomDialog } from "../../src/plugins/bot-lane/create-room";
 
 const candidates = [
 	{ id: "hagen", name: "Hagen·统筹" },
@@ -31,15 +31,7 @@ const scenarios = {
 	"bot-room-create": {
 		async render(root: HTMLElement) {
 			await mount(
-				host(
-					<CreateRoomDialog
-						open
-						candidates={candidates}
-						busy={false}
-						onClose={() => {}}
-						onCreate={() => {}}
-					/>,
-				),
+				host(<CreateRoomDialog open candidates={candidates} busy={false} onClose={() => {}} onCreate={() => {}} />),
 				root,
 			);
 		},

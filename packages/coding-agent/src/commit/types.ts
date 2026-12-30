@@ -2,26 +2,10 @@
  * Types for the musepi commit pipeline.
  */
 export type CommitType =
-	| "feat"
-	| "fix"
-	| "refactor"
-	| "perf"
-	| "docs"
-	| "test"
-	| "build"
-	| "ci"
-	| "chore"
-	| "style"
-	| "revert";
+	"feat" | "fix" | "refactor" | "perf" | "docs" | "test" | "build" | "ci" | "chore" | "style" | "revert";
 
 export type ChangelogCategory =
-	| "Breaking Changes"
-	| "Added"
-	| "Changed"
-	| "Deprecated"
-	| "Removed"
-	| "Fixed"
-	| "Security";
+	"Breaking Changes" | "Added" | "Changed" | "Deprecated" | "Removed" | "Fixed" | "Security";
 
 export const CHANGELOG_CATEGORIES: ChangelogCategory[] = [
 	"Breaking Changes",

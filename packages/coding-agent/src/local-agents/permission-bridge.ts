@@ -297,8 +297,8 @@ function raceWithAbort<T>(work: Promise<T>, signal: AbortSignal | undefined): Pr
 export function createDaemonPermissionBridge(opts: DaemonPermissionBridgeOptions): ClientBridge {
 	const hasElicitationUi = Boolean(
 		opts.externalBridge?.requestElicitation ||
-			opts.approvals?.uiContext?.askDialog ||
-			opts.approvals?.uiContext?.select,
+		opts.approvals?.uiContext?.askDialog ||
+		opts.approvals?.uiContext?.select,
 	);
 	return {
 		capabilities: {

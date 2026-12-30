@@ -1,4 +1,4 @@
-import { BlurText, motionDisabled, playPoof, playSpeedline, ThemeWallpaperLayer, t } from "@musepi/client-core";
+import { BlurText, motionDisabled, playPoof, playSpeedline, t, ThemeWallpaperLayer } from "@musepi/client-core";
 import { PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
 import {
 	readSplashMascot,

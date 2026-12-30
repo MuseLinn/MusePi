@@ -20,7 +20,7 @@ import {
 	type ComputerWorkerOutbound,
 	type RunErrorPayload,
 } from "./protocol";
-import { type ComputerProviderSlot, computerProviders as defaultComputerProviders } from "./provider-slot";
+import { computerProviders as defaultComputerProviders, type ComputerProviderSlot } from "./provider-slot";
 
 export {
 	type ComputerProvider,

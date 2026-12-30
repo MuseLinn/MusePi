@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
-	type BenchmarkRow,
 	benchmarkAcceptanceFailures,
+	type BenchmarkRow,
 	mergeBenchmarkRows,
 	summarizeBenchmark,
 } from "@musepi/pi-coding-agent/stt/eval/report";

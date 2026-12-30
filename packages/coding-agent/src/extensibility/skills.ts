@@ -10,7 +10,7 @@ import {
 import { skillCapability } from "../capability/skill";
 import type { SourceMeta } from "../capability/types";
 import type { SkillsSettings } from "../config/settings";
-import { type Skill as CapabilitySkill, loadCapability } from "../discovery";
+import { loadCapability, type Skill as CapabilitySkill } from "../discovery";
 import { compareSkillOrder, scanSkillsFromDir } from "../discovery/helpers";
 import { currentOmpExtensionRootFingerprint } from "../discovery/omp-extension-roots";
 import autoloadTemplate from "../prompts/skills/autoload.md" with { type: "text" };
@@ -542,7 +542,7 @@ function startsWithLocalExecutionPrefix(trimmedStart: string): boolean {
 	const sigilLength = trimmedStart.charCodeAt(1) === 36 /* $ */ ? 2 : 1;
 	const next = trimmedStart.charCodeAt(sigilLength);
 	if (Number.isNaN(next)) return true;
-	return next === 32 /* space */ || next === 9 /* tab */ || next === 10 /* LF */ || next === 13 /* CR */;
+	return next === 32 /* space */ || next === 9 /* tab */ || next === 10 /* LF */ || next === 13; /* CR */
 }
 
 export type SkillInvocationKind = "user" | "autoload";

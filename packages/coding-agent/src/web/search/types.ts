@@ -399,9 +399,7 @@ export interface PerplexityResponseFormatRegex {
 }
 
 export type PerplexityResponseFormat =
-	| PerplexityResponseFormatText
-	| PerplexityResponseFormatJSONSchema
-	| PerplexityResponseFormatRegex;
+	PerplexityResponseFormatText | PerplexityResponseFormatJSONSchema | PerplexityResponseFormatRegex;
 
 export interface PerplexityParameterSpec {
 	type: string;

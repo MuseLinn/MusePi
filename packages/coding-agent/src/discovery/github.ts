@@ -25,7 +25,6 @@ import { type Prompt, promptCapability } from "../capability/prompt";
 import { type Rule, ruleCapability } from "../capability/rule";
 import { type Skill, skillCapability } from "../capability/skill";
 import type { LoadContext, LoadResult, SourceMeta } from "../capability/types";
-
 import {
 	buildRuleFromMarkdown,
 	calculateDepth,

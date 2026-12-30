@@ -49,9 +49,9 @@ import {
 	type Model,
 	OPENAI_MAX_OUTPUT_TOKENS,
 	type ServiceTier,
+	shouldSendServiceTier,
 	type StopReason,
 	type StreamOptions,
-	shouldSendServiceTier,
 	type TextContent,
 	type TextSignatureV1,
 	type ThinkingContent,
@@ -3166,8 +3166,7 @@ export async function processResponsesStream<TApi extends Api>(
 					entry?.block.type === "thinking"
 						? entry.block
 						: (output.content.find(b => b.type === "thinking" && (b as ThinkingContent).itemId === item.id) as
-								| ThinkingContent
-								| undefined);
+								ThinkingContent | undefined);
 				if (reasoningBlock) {
 					reasoningBlock.thinking = finalizeReasoningThinking(item, reasoningBlock.thinking);
 					reasoningBlock.thinkingSignature = JSON.stringify(item);

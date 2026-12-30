@@ -1,3 +1,9 @@
+import { t } from "@musepi/client-core";
+import { HeaderBar } from "@musepi/client-core/src/components/shell/HeaderBar";
+import type { PeerSnapshot, SessionClient } from "@musepi/client-core/src/lib/client";
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
+import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
+import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 /**
  * The mobile/narrow bot-manage sheet: the real HeaderBar opener, the
  * paged details home, and a pushed knowledge page.
@@ -9,14 +15,8 @@
  * right-panel scenario instead.
  */
 import type { CSSProperties, ReactNode } from "react";
-import { t } from "@musepi/client-core";
-import { HeaderBar } from "@musepi/client-core/src/components/shell/HeaderBar";
-import type { PeerSnapshot, SessionClient } from "@musepi/client-core/src/lib/client";
-import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
-import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
-import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 
 const bot = {
 	id: "hagen",
@@ -48,18 +48,27 @@ async function request(method: string, params?: unknown): Promise<unknown> {
 	if (method === "bot.get" || method === "bot.list") return method === "bot.list" ? [bot] : { ...bot };
 	if (method === "bot.upsert") return { ...bot, ...(params as object) };
 	if (method === "bot.persona") return { identity: "", soul: "Keep the weekly brief short.", user: "" };
-	if (method === "cron.list") return { tasks: [{ id: "r1", name: "Morning check-in", enabled: true, botId: "hagen" }] };
-	if (method === "cron.toggle") return { tasks: [{ id: "r1", name: "Morning check-in", enabled: false, botId: "hagen" }] };
+	if (method === "cron.list")
+		return { tasks: [{ id: "r1", name: "Morning check-in", enabled: true, botId: "hagen" }] };
+	if (method === "cron.toggle")
+		return { tasks: [{ id: "r1", name: "Morning check-in", enabled: false, botId: "hagen" }] };
 	if (method === "cron.runNow") return { ok: true };
 	if (method === "models.listAvailable")
 		return [
 			{ id: "alpha", name: "Alpha", provider: "mock", providerLabel: "Mock" },
 			{ id: "beta", name: "Beta Long Name That Must Not Push The Row", provider: "mock", providerLabel: "Mock" },
 		];
-	if (method === "presets.list") return { modes: [{ id: "work", label: "Work" }, { id: "chat", label: "Chat" }] };
+	if (method === "presets.list")
+		return {
+			modes: [
+				{ id: "work", label: "Work" },
+				{ id: "chat", label: "Chat" },
+			],
+		};
 	if (method === "memory.workspace") return { supported: true, files: [{ name: "MEMORY.md", size: 240 }] };
 	if (method === "memory.workspaceRead") return { content: "Hagen remembers the 0.8.0 plan." };
-	if (method === "notes.list") return { notes: [{ id: "brief", body: "Keep the weekly brief short.\nNext: ship 0.8." }] };
+	if (method === "notes.list")
+		return { notes: [{ id: "brief", body: "Keep the weekly brief short.\nNext: ship 0.8." }] };
 	if (method === "group.list") return [];
 	return { ok: true };
 }
@@ -308,7 +317,9 @@ export default {
 				},
 				rowCount: rows.length,
 				// The selected row is the one already stored on the identity.
-				selected: rows.filter(row => row.getAttribute("aria-checked") === "true").map(row => row.dataset.botPickerValue),
+				selected: rows
+					.filter(row => row.getAttribute("aria-checked") === "true")
+					.map(row => row.dataset.botPickerValue),
 			};
 		},
 		expect: {
@@ -344,8 +355,10 @@ export default {
 				},
 				// A catalog name longer than the row must wrap inside it, not push
 				// the row wider than the card.
-				overflowsCard: long && page ? long.getBoundingClientRect().right > page.getBoundingClientRect().right + 1 : null,
-				labelWiderThanRow: label && long ? label.getBoundingClientRect().width > long.getBoundingClientRect().width : null,
+				overflowsCard:
+					long && page ? long.getBoundingClientRect().right > page.getBoundingClientRect().right + 1 : null,
+				labelWiderThanRow:
+					label && long ? label.getBoundingClientRect().width > long.getBoundingClientRect().width : null,
 			};
 		},
 		expect: {
@@ -393,7 +406,9 @@ export default {
 		capture: ".gui-bot-manage",
 		async render(root) {
 			await mount(
-				<div style={{ width: 390, height: 844, background: "var(--color-background)", padding: 12 } as CSSProperties}>
+				<div
+					style={{ width: 390, height: 844, background: "var(--color-background)", padding: 12 } as CSSProperties}
+				>
 					<PromptProvider>
 						<BotManagePane rpc={rpc as never} bot={bot} onOpenKnowledge={() => {}} />
 					</PromptProvider>

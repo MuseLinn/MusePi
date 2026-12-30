@@ -720,7 +720,11 @@ export function OnboardingVoiceSetup({
 							</Button>
 						</SpotlightCard>
 
-						<SpotlightCard className="gui-obo-toggle-row gui-obo-voice-auto-row" glowSize={190} restingOpacity={0}>
+						<SpotlightCard
+							className="gui-obo-toggle-row gui-obo-voice-auto-row"
+							glowSize={190}
+							restingOpacity={0}
+						>
 							<div>
 								<div className="gui-obo-voice-check-title">{t("settings.onboardingVoiceAutoRead")}</div>
 								<p className="gui-obo-voice-hero-desc">{t("settings.onboardingVoiceAutoReadDesc")}</p>

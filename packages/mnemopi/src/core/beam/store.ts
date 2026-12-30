@@ -399,11 +399,13 @@ export function reconcileEmbeddingModel(beam: BeamMemoryState): void {
 					.query("SELECT DISTINCT model FROM memory_embeddings WHERE model IS NOT ?")
 					.all(active) as { model: string | null }[];
 				const live = beam.db
-					.query(`
+					.query(
+						`
 						SELECT id AS memoryId, COALESCE(embed_text, content) AS content FROM working_memory WHERE superseded_by IS NULL
 						UNION ALL
 						SELECT id AS memoryId, content FROM episodic_memory WHERE superseded_by IS NULL
-					`)
+					`,
+					)
 					.all() as EmbedItem[];
 
 				// Embed the whole corpus before touching anything stored. embed() handles the provider's

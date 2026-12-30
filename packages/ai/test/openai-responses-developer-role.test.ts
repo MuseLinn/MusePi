@@ -1,5 +1,4 @@
 import { describe, expect, it } from "bun:test";
-
 import { buildOpenAIResponsesCompat } from "@musepi/pi-catalog/compat/openai";
 
 describe("resolveOpenAIResponsesCompat supportsDeveloperRole", () => {

@@ -50,14 +50,7 @@ const SECURITY_WORKFLOW_FINGERPRINT = createSecurityWorkflowFingerprint([
 ]);
 
 export type SecurityOperationPhase =
-	| "queued"
-	| "preparing"
-	| "reviewing"
-	| "publishing"
-	| "completed"
-	| "partial"
-	| "cancelled"
-	| "failed";
+	"queued" | "preparing" | "reviewing" | "publishing" | "completed" | "partial" | "cancelled" | "failed";
 
 export interface SecurityOperationSnapshot {
 	operationId: string;

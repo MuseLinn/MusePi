@@ -5,7 +5,7 @@ import { type Api, type AssistantMessage, Effort, type Model } from "@musepi/pi-
 import { getBundledModel } from "@musepi/pi-catalog/models";
 import { ModelRegistry } from "@musepi/pi-coding-agent/config/model-registry";
 import { Settings } from "@musepi/pi-coding-agent/config/settings";
-import { type CreateAgentSessionResult, createAgentSession } from "@musepi/pi-coding-agent/sdk";
+import { createAgentSession, type CreateAgentSessionResult } from "@musepi/pi-coding-agent/sdk";
 import { AgentSession } from "@musepi/pi-coding-agent/session/agent-session";
 import { AuthStorage } from "@musepi/pi-coding-agent/session/auth-storage";
 import { getRestorableSessionModels } from "@musepi/pi-coding-agent/session/session-context";

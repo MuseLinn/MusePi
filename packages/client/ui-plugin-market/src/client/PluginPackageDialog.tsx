@@ -22,9 +22,20 @@ import { ConfigFormSlotMount } from "@musepi/client-core/src/lib/slot-host-engin
 import type { ExtensionItem, SlotComponent } from "@musepi/client-core/src/lib/slot-registry";
 import { PluginIcon } from "@musepi/client-ui-plugin-market/src/client/PluginIcon";
 import { DialogFrame, HeightMorph, Icon, ScrollEdgeBlur } from "@musepi/client-ui-primitives";
-import { SETTINGS_EXTENSION_SLOT, SETTINGS_ITEM_SLOT_PREFIX } from "@musepi/client-ui-settings/client";
 import { Switch } from "@musepi/client-ui-settings-form";
+import { SETTINGS_EXTENSION_SLOT, SETTINGS_ITEM_SLOT_PREFIX } from "@musepi/client-ui-settings/client";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+	buildRichRulesGroups,
+	buildRichUiGroups,
+	computePluginContextUsage,
+	matchPluginMcpServers,
+	mergeRuntimeInventories,
+	type PluginDetailTabId,
+	resolveActiveTab,
+	resolvePluginDetailTabs,
+} from "./plugin-detail-tabs";
+import { formatUpdateRange, type InstalledPluginUpdate } from "./plugin-management";
 import {
 	PluginAgentsList,
 	PluginHooksPanel,
@@ -42,17 +53,6 @@ import {
 	PluginSkillsList,
 } from "./PluginDetailSections";
 import { PluginDetailTabs } from "./PluginDetailTabs";
-import {
-	buildRichRulesGroups,
-	buildRichUiGroups,
-	computePluginContextUsage,
-	matchPluginMcpServers,
-	mergeRuntimeInventories,
-	type PluginDetailTabId,
-	resolveActiveTab,
-	resolvePluginDetailTabs,
-} from "./plugin-detail-tabs";
-import { formatUpdateRange, type InstalledPluginUpdate } from "./plugin-management";
 import { SuggestedPromptsList } from "./SuggestedPromptsList";
 import { type PluginPackageEntry, sourceLevelLabel } from "./UnifiedPluginsView";
 import { usePluginMcpStatus } from "./use-plugin-mcp-status";

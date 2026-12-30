@@ -33,6 +33,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { MuseBrandMark } from "./MuseBrandMark";
 import { PullToRefresh } from "./PullToRefresh";
 import { Segmented } from "./Segmented";
+import { laneOf } from "./session-lane";
 import {
 	bodyNames,
 	buildSessionTree,
@@ -45,12 +46,11 @@ import {
 	rubberBandSwipe,
 	SESSION_LONG_PRESS_MS,
 	SessionContextMenu,
+	suggestedBotName,
 	SWIPE_PIN_PX,
 	SWIPE_THRESHOLD_PX,
-	suggestedBotName,
 	usePinnedSessions,
 } from "./SessionsSheet";
-import { laneOf } from "./session-lane";
 import "../../styles/mobile-split.css";
 
 const KNOWN_AVATAR_PRESETS = AVATAR_PRESETS.map(preset => preset.id);

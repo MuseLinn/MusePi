@@ -25,8 +25,10 @@ describe("Foundation smoke test", () => {
 
 			// Query it back
 			const row = db
-				.query(`SELECT id, content, source, timestamp, session_id, importance, veracity, created_at
-					FROM working_memory WHERE id = ?`)
+				.query(
+					`SELECT id, content, source, timestamp, session_id, importance, veracity, created_at
+					FROM working_memory WHERE id = ?`,
+				)
 				.get(id) as {
 				id: string;
 				content: string;

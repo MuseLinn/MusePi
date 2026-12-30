@@ -28,14 +28,13 @@ import { slashCommandCapability } from "../capability/slash-command";
 import type { CustomTool } from "../capability/tool";
 import { toolCapability } from "../capability/tool";
 import type { LoadContext, LoadResult, SourceMeta } from "../capability/types";
-
 import {
 	buildExtensionModuleItems,
 	createSourceMeta,
 	discoverExtensionModulePaths,
 	loadFilesFromDir,
-	SOURCE_PATHS,
 	scanSkillsFromDir,
+	SOURCE_PATHS,
 } from "./helpers";
 import { resolvePluginStdioPaths } from "./substitute-plugin-root";
 

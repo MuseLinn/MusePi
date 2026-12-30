@@ -1,5 +1,5 @@
 import type { AgentProgress, AgentSnapshot, SubagentLifecyclePayload, SubagentProgressPayload } from "@musepi/pi-wire";
-import { type TranslationKey, t } from "../../i18n/index.js";
+import { t, type TranslationKey } from "../../i18n/index.js";
 import { fmtDuration } from "../../lib/format";
 
 /** Active views in the 4-Tab Swarm Collaboration Hub. */

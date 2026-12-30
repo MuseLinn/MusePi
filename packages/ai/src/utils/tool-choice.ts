@@ -5,11 +5,7 @@ import type { ToolChoice } from "../types";
 
 /** OpenAI Completions API tool choice format */
 export type OpenAICompletionsToolChoice =
-	| "auto"
-	| "none"
-	| "required"
-	| { type: "function"; function: { name: string } }
-	| undefined;
+	"auto" | "none" | "required" | { type: "function"; function: { name: string } } | undefined;
 
 /** OpenAI Responses API tool choice format (flat structure) */
 export type OpenAIResponsesToolChoice =

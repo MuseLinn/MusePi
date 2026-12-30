@@ -1,7 +1,7 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import type { Subprocess } from "bun";
 import type { ReadableStreamDefaultReader } from "stream/web";
+import type { Subprocess } from "bun";
 import type { CandidateRequest, CandidateResult, SpeechCandidate } from "./candidate";
 
 interface ExternalCandidateOptions {

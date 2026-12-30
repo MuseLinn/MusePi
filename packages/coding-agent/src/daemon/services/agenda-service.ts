@@ -2,14 +2,14 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
-	type CaldavFetch,
 	caldavDeleteEvent,
 	caldavDiscoverCalendars,
+	type CaldavFetch,
 	caldavPutEvent,
 	caldavSyncCalendar,
 	type DiscoveredCaldavCalendar,
 } from "../caldav";
-import { type ExportableCronTask, type ExternalCalendarEvent, exportIcsCalendar, parseIcsEvents } from "../ics";
+import { type ExportableCronTask, exportIcsCalendar, type ExternalCalendarEvent, parseIcsEvents } from "../ics";
 import type { DaemonService } from "./types";
 
 /**

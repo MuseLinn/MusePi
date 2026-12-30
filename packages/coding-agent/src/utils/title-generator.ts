@@ -3,13 +3,11 @@
  */
 import { dlopen, FFIType, ptr } from "bun:ffi";
 import * as path from "node:path";
-
 import { type Api, type AssistantMessage, completeSimple, type Model } from "@musepi/pi-ai";
 import { StreamMarkupHealing } from "@musepi/pi-ai/utils/stream-markup-healing";
 import { isConPTYHosted } from "@musepi/pi-tui";
 import { isTerminalHeadless, logger, prompt } from "@musepi/pi-utils";
 import type { ModelRegistry } from "../config/model-registry";
-
 import { resolveRoleSelection } from "../config/model-resolver";
 import type { Settings } from "../config/settings";
 import titleMarkerInstruction from "../prompts/system/title-marker-instruction.md" with { type: "text" };

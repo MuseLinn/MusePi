@@ -8,7 +8,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { BotComputerPane } from "@musepi/client-ui-agents/src/client/BotComputerPane";
 import BrowserSection from "../../src/plugins/settings-browser/page";
-import { countAll, mount, sleep, type GuiScenario } from "../gui-probe-helpers";
+import { countAll, type GuiScenario, mount, sleep } from "../gui-probe-helpers";
 
 const PNG_1PX =
 	"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=";
