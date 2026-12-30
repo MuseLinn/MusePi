@@ -66,4 +66,44 @@ describe("pointer-light-bus", () => {
 			card.remove();
 		}
 	});
+
+	test("does not re-read sibling rects on transform transitions or unrelated container scrolls", async () => {
+		const card = document.createElement("div");
+		const otherScroller = document.createElement("div");
+		let reads = 0;
+		card.getBoundingClientRect = () => {
+			reads += 1;
+			return {
+				left: 100,
+				top: 100,
+				width: 200,
+				height: 100,
+				right: 300,
+				bottom: 200,
+				x: 100,
+				y: 100,
+				toJSON() {},
+			} as DOMRect;
+		};
+		document.body.append(card, otherScroller);
+		const dispose = registerPointerLightSurface(card, { glowSize: 160, nearDistance: 160, restingOpacity: 0 });
+		try {
+			window.dispatchEvent(new PointerEvent("pointermove", { clientX: 150, clientY: 140 }));
+			await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
+			const afterSeed = reads;
+			expect(afterSeed).toBeGreaterThanOrEqual(1);
+
+			const tx = new Event("transitionrun", { bubbles: true }) as TransitionEvent;
+			Object.defineProperty(tx, "propertyName", { value: "transform" });
+			card.dispatchEvent(tx);
+			otherScroller.dispatchEvent(new Event("scroll"));
+			window.dispatchEvent(new PointerEvent("pointermove", { clientX: 160, clientY: 145 }));
+			await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
+			expect(reads).toBe(afterSeed);
+		} finally {
+			dispose();
+			card.remove();
+			otherScroller.remove();
+		}
+	});
 });

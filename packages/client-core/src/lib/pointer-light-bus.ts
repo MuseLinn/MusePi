@@ -243,7 +243,7 @@ class PointerLightBus {
 		window.addEventListener("pointercancel", this.#onPointerUpOrCancel, { passive: true });
 		window.addEventListener("contextmenu", this.#onContextMenu, { passive: true, capture: true });
 		window.addEventListener("pointerleave", this.#onPointerLeave, { passive: true });
-		window.addEventListener("scroll", this.#onInvalidateAll, { capture: true, passive: true });
+		window.addEventListener("scroll", this.#onScroll, { capture: true, passive: true });
 		window.addEventListener("resize", this.#onInvalidateAll, { passive: true });
 		window.addEventListener("transitionrun", this.#onTransitionRun, { capture: true, passive: true });
 		window.addEventListener("transitionend", this.#onTransitionEnd, { capture: true, passive: true });
@@ -275,7 +275,7 @@ class PointerLightBus {
 		window.removeEventListener("pointercancel", this.#onPointerUpOrCancel);
 		window.removeEventListener("contextmenu", this.#onContextMenu, { capture: true });
 		window.removeEventListener("pointerleave", this.#onPointerLeave);
-		window.removeEventListener("scroll", this.#onInvalidateAll, true);
+		window.removeEventListener("scroll", this.#onScroll, true);
 		window.removeEventListener("resize", this.#onInvalidateAll);
 		window.removeEventListener("transitionrun", this.#onTransitionRun, true);
 		window.removeEventListener("transitionend", this.#onTransitionEnd, true);
@@ -289,12 +289,14 @@ class PointerLightBus {
 
 	#isLayoutTransition(event: TransitionEvent): boolean {
 		const prop = event.propertyName;
+		// Intentionally omit `transform`: card hover lifts (`translateY(-1px)`)
+		// are compositor-only on the hovered element and must not force
+		// synchronous getBoundingClientRect() across every surface on every frame.
 		return (
 			prop === "height" ||
 			prop === "max-height" ||
 			prop === "width" ||
 			prop === "max-width" ||
-			prop === "transform" ||
 			prop === "margin-top" ||
 			prop === "padding-top"
 		);
@@ -376,6 +378,24 @@ class PointerLightBus {
 		this.#resetAll();
 	};
 
+	#onScroll = (event: Event): void => {
+		const target = event.target;
+		if (target instanceof Element) {
+			let hit = false;
+			for (const entry of this.#entries) {
+				if (target.contains(entry.element)) {
+					entry.dirty = true;
+					hit = true;
+				}
+			}
+			if (hit && !this.#blurred && !document.hidden && this.#pointerX > -9000 && !this.#isResizing()) {
+				this.#schedule();
+			}
+			return;
+		}
+		this.#onInvalidateAll();
+	};
+
 	#onInvalidateAll = (): void => {
 		for (const entry of this.#entries) {
 			entry.dirty = true;
@@ -428,7 +448,14 @@ class PointerLightBus {
 		const forceRead = this.#activeTransitionTargets.size > 0;
 		for (const entry of this.#entries) {
 			if (!entry.element.isConnected) continue;
-			if (entry.element.closest("[hidden], [inert]")) {
+			// Skip `[hidden]` / `[inert]` AND `display: none` subtrees (inactive keep-alive
+			// tabs) without triggering synchronous layout reads across hidden cards.
+			// Check `[hidden]/[inert]` first so DOM shims whose `checkVisibility()` always
+			// returns `true` still skip them accurately.
+			const isHidden =
+				Boolean(entry.element.closest("[hidden], [inert]")) ||
+				(typeof entry.element.checkVisibility === "function" && !entry.element.checkVisibility());
+			if (isHidden) {
 				entry.rect = null;
 				entry.dirty = true;
 				continue;

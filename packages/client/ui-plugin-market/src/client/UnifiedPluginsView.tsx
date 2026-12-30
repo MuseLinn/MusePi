@@ -21,7 +21,7 @@ import { Card, GuiSelect, Icon, ScrollFloatingHeader } from "@musepi/client-ui-p
 import { Switch } from "@musepi/client-ui-settings-form";
 import { ConfigFormRenderer } from "@musepi/client-ui-settings-form/src/client/ConfigFormRenderer";
 import { coerceConfigValues, type PluginStaticInventory, resolveLocalizedText } from "@musepi/pi-wire";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hasMissingRequiredConfig, matchPluginMcpServers } from "./plugin-detail-tabs";
 import {
 	checkPluginUpdates,
@@ -691,14 +691,15 @@ function ModulePluginCard({
 	);
 }
 
-/** List and grid variants intentionally export the same card implementation. */
-export function ModuleRow(props: ModuleCardProps): ReactNode {
+/** List and grid variants intentionally export the same card implementation,
+ *  memoized so typing in search or toggling one plugin skips unchanged siblings. */
+export const ModuleRow = memo(function ModuleRow(props: ModuleCardProps): ReactNode {
 	return <ModulePluginCard {...props} />;
-}
+});
 
-export function ModuleCard(props: ModuleCardProps): ReactNode {
+export const ModuleCard = memo(function ModuleCard(props: ModuleCardProps): ReactNode {
 	return <ModulePluginCard {...props} />;
-}
+});
 
 function PackagePluginCard({
 	pkg,
@@ -1018,15 +1019,44 @@ export function UnifiedPluginsView({
 		[plugins, modules],
 	);
 	const { servers: liveMcpServers } = usePluginMcpStatus(rpc, hasAnyDeclaredMcp);
-	const moduleHasMcpError = (e: ExtensionItem): boolean =>
-		matchPluginMcpServers(
-			e.declared?.items.mcpServers,
-			e.declared?.mcpDetails,
-			liveMcpServers,
-			e.state === "active" && !e.loadError,
-		).hasError;
-	const packageHasMcpError = (p: PluginPackageEntry): boolean =>
-		matchPluginMcpServers(p.declared?.items.mcpServers, p.declared?.mcpDetails, liveMcpServers, p.enabled).hasError;
+	const mcpErrorByModuleId = useMemo(() => {
+		const out = new Set<string>();
+		if (!liveMcpServers || liveMcpServers.length === 0) return out;
+		for (const e of modules) {
+			if ((e.declared?.items.mcpServers.length ?? 0) === 0 && (e.declared?.mcpDetails?.length ?? 0) === 0) {
+				continue;
+			}
+			if (
+				matchPluginMcpServers(
+					e.declared?.items.mcpServers,
+					e.declared?.mcpDetails,
+					liveMcpServers,
+					e.state === "active" && !e.loadError,
+				).hasError
+			) {
+				out.add(e.id);
+			}
+		}
+		return out;
+	}, [modules, liveMcpServers]);
+	const mcpErrorByPackageName = useMemo(() => {
+		const out = new Set<string>();
+		if (!liveMcpServers || liveMcpServers.length === 0) return out;
+		for (const p of plugins) {
+			if ((p.declared?.items.mcpServers.length ?? 0) === 0 && (p.declared?.mcpDetails?.length ?? 0) === 0) {
+				continue;
+			}
+			if (
+				matchPluginMcpServers(p.declared?.items.mcpServers, p.declared?.mcpDetails, liveMcpServers, p.enabled)
+					.hasError
+			) {
+				out.add(p.name);
+			}
+		}
+		return out;
+	}, [plugins, liveMcpServers]);
+	const moduleHasMcpError = (e: ExtensionItem): boolean => mcpErrorByModuleId.has(e.id);
+	const packageHasMcpError = (p: PluginPackageEntry): boolean => mcpErrorByPackageName.has(p.name);
 	// 分组：官方 = 内置插件单元；已安装 = 插件包 + 用户级模块。
 	const normalizedQuery = query.trim().toLocaleLowerCase();
 	// 两个模式的官方清单不同层：list（manage）只收可启停/可配置项，
@@ -1124,9 +1154,13 @@ export function UnifiedPluginsView({
 	// 唯一条目，模块收进包详情弹层的「包含的组件」。模块路径在包目录下即归
 	// 该包（module path = <pkg>/index.ts）。未归属任何已安装包的插件模块
 	// 保留自己的行（裸加载的 plugin 不经 node_modules）。
+	const packagePaths = useMemo(() => filteredPackages.map(p => p.path).filter(Boolean), [filteredPackages]);
 	const packagedModules = useMemo(
-		() => installedModules.filter(e => filteredPackages.some(p => isPathInside(e.path, p.path))),
-		[installedModules, filteredPackages],
+		() =>
+			packagePaths.length === 0
+				? []
+				: installedModules.filter(e => packagePaths.some(pkgPath => isPathInside(e.path, pkgPath))),
+		[installedModules, packagePaths],
 	);
 	const standaloneModules = useMemo(() => {
 		const packaged = new Set(packagedModules.map(e => e.id));
@@ -1180,16 +1214,24 @@ export function UnifiedPluginsView({
 			value: filteredPackages.length + standaloneModules.length,
 		},
 	];
-	const scopeMatches = (e: ExtensionItem): boolean => {
-		if (scope === null) return true;
-		if (scope === "session") return sessionNames.has(e.name);
-		if (scope === "global") return !sessionNames.has(e.name);
-		if (scope === "experimental") return e.experimental === true;
-		return false;
-	};
-	const scopedOfficial = scope === "installed" ? [] : official.filter(scopeMatches);
-	const scopedSession = scopedOfficial.filter(e => sessionNames.has(e.name));
-	const scopedGlobal = scopedOfficial.filter(e => !sessionNames.has(e.name));
+	const scopedOfficial = useMemo(() => {
+		if (scope === "installed") return [];
+		if (scope === null) return official;
+		return official.filter(e => {
+			if (scope === "session") return sessionNames.has(e.name);
+			if (scope === "global") return !sessionNames.has(e.name);
+			if (scope === "experimental") return e.experimental === true;
+			return false;
+		});
+	}, [scope, official, sessionNames]);
+	const scopedSession = useMemo(
+		() => scopedOfficial.filter(e => sessionNames.has(e.name)),
+		[scopedOfficial, sessionNames],
+	);
+	const scopedGlobal = useMemo(
+		() => scopedOfficial.filter(e => !sessionNames.has(e.name)),
+		[scopedOfficial, sessionNames],
+	);
 	const showInstalled = scope === null || scope === "installed";
 
 	// 当前详情弹层打开的包 + 归属它的模块与设置组件。
@@ -1273,16 +1315,21 @@ export function UnifiedPluginsView({
 		return out;
 	};
 
-	const toggleModule = (e: ExtensionItem): void => {
-		if (!rpc || busyId) return;
-		setBusyId(e.id);
-		void rpc
-			.request("extensions.setEnabled", { id: e.id, enabled: e.state !== "active" })
-			.then(() => onError(null))
-			.catch((err: unknown) => onError(err instanceof Error ? err.message : String(err)))
-			.finally(() => setBusyId(null));
-		// daemon 广播 extensions.changed → registry 单例重拉，不本地乐观更新。
-	};
+	const busyIdRef = useRef<string | null>(null);
+	busyIdRef.current = busyId;
+	const toggleModule = useCallback(
+		(e: ExtensionItem): void => {
+			if (!rpc || busyIdRef.current) return;
+			setBusyId(e.id);
+			void rpc
+				.request("extensions.setEnabled", { id: e.id, enabled: e.state !== "active" })
+				.then(() => onError(null))
+				.catch((err: unknown) => onError(err instanceof Error ? err.message : String(err)))
+				.finally(() => setBusyId(null));
+			// daemon 广播 extensions.changed → registry 单例重拉，不本地乐观更新。
+		},
+		[rpc, onError],
+	);
 
 	// 双清空才是真空态：任一链路有货就展示统一清单。能力中心按 manage 层
 	// 计数——只有只读库存时不该声称「已加载插件」。

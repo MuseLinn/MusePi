@@ -10,6 +10,7 @@ import {
 } from "@musepi/client-core/src/lib/capability-nav";
 import { onDaemonEvent } from "@musepi/client-core/src/lib/daemon-events-hub";
 import { summarizeSlotError } from "@musepi/client-core/src/lib/slot-host-engine";
+import { useExtensionRegistry } from "@musepi/client-core/src/lib/slot-registry";
 import { WorkspacePageHeader } from "@musepi/client-ui-layout/src/client/WorkspacePageHeader";
 import { CapabilityCenter } from "@musepi/client-ui-plugin-market/src/client/CapabilityCenter";
 import { MarketplaceView } from "@musepi/client-ui-plugin-market/src/client/MarketplaceView";
@@ -20,12 +21,14 @@ import {
 import { RulesOverviewPane } from "@musepi/client-ui-plugin-market/src/client/RulesOverviewPane";
 import { SkillMarketView } from "@musepi/client-ui-plugin-market/src/client/SkillMarketView";
 import {
+	isPluginLaneEntry,
+	manageablePluginCount,
 	type PluginPackageEntry as PluginEntry,
 	UnifiedPluginsView,
 } from "@musepi/client-ui-plugin-market/src/client/UnifiedPluginsView";
 import { ScrollEdgeBlur, ScrollHeaderHost, ScrollHeaderScope } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ConnectorsSettingsPage from "../connectors-settings/page";
 
 /** First-class Skills / Plugins / Marketplace page owned by the desktop Cordis plugin.
@@ -63,6 +66,26 @@ export function CapabilityCenterPage({
 	// (我安装的 is the other half). 市场 stays as its own tab because the
 	// settings-side 扩展控制中心 still links here for plugin sources.
 	const [skillPane, setSkillPane] = useState<SkillPane>("discover");
+	// Keep-alive lazy mounting: mount heavy panes only on first visit so initial
+	// open does not render 200+ hidden cards or fire ~7 off-screen RPCs, while
+	// visited panes stay mounted for instant 0ms switch-back with state intact.
+	const [visited, setVisited] = useState<ReadonlySet<string>>(() => {
+		const initial = new Set<string>([tab]);
+		if (tab === "skills") initial.add("skill:discover");
+		return initial;
+	});
+	useEffect(() => {
+		setVisited(prev => {
+			const needTab = !prev.has(tab);
+			const skillKey = tab === "skills" ? `skill:${skillPane}` : null;
+			const needSkill = skillKey !== null && !prev.has(skillKey);
+			if (!needTab && !needSkill) return prev;
+			const next = new Set(prev);
+			next.add(tab);
+			if (skillKey) next.add(skillKey);
+			return next;
+		});
+	}, [tab, skillPane]);
 	const [plugins, setPlugins] = useState<PluginEntry[]>([]);
 	const [pluginsQuery, setPluginsQuery] = useState("");
 	const [marketQuery, setMarketQuery] = useState("");
@@ -92,10 +115,21 @@ export function CapabilityCenterPage({
 	// 插件 tab 的可管理条目数：由 UnifiedPluginsView 按它实际展示的清单上报
 	// （官方 manage 层 + 插件包 + 未归属模块），不再用 plugins.packages 的
 	// 安装包数量冒充——那个值在没有市场安装时是 0，与页面内容不符。
-	const [pluginCount, setPluginCount] = useState(0);
+	const registryData = useExtensionRegistry(rpc);
+	const fallbackPluginCount = useMemo(() => {
+		const modules = (registryData?.extensions ?? []).filter(isPluginLaneEntry);
+		return manageablePluginCount(modules, plugins, "list");
+	}, [registryData, plugins]);
+	const [pluginCount, setPluginCount] = useState<number | null>(null);
+	const effectivePluginCount = pluginCount ?? fallbackPluginCount;
 	// 全部库存页签的计数（库存模式下由 UnifiedPluginsView 上报完整库存口径）：
 	// 两页签各带计数时，管理面是库存子集这件事不用打开就看得见（#W189）。
-	const [inventoryCount, setInventoryCount] = useState(0);
+	const [inventoryCount, setInventoryCount] = useState<number | null>(null);
+	const fallbackInventoryCount = useMemo(() => {
+		const modules = (registryData?.extensions ?? []).filter(isPluginLaneEntry);
+		return manageablePluginCount(modules, plugins, "cards");
+	}, [registryData, plugins]);
+	const effectiveInventoryCount = inventoryCount ?? fallbackInventoryCount;
 	const bodyRef = useRef<HTMLDivElement | null>(null);
 	const [atStart, setAtStart] = useState(false);
 	const [atEnd, setAtEnd] = useState(false);
@@ -158,9 +192,7 @@ export function CapabilityCenterPage({
 
 	useEffect(() => {
 		loadInstalledCount();
-		// skillPane 也要在依赖里:在「我安装的」里卸载/装完技能后切回
-		// 「发现」,标签上的 N 必须已重读,而不是停留在切走前的旧值。
-	}, [skillPane, loadInstalledCount]);
+	}, [loadInstalledCount]);
 
 	// 三个 tab 面板常驻挂载（gui-capability-pane 用 display 切换），
 	// 插件清单在 mount 时即拉取——切到插件 tab 时列表已就绪（持久化 +
@@ -227,8 +259,8 @@ export function CapabilityCenterPage({
 	// copy of the RPC data. The compiled plugin binds `capability-nav`
 	// through the host module table, so page and panel share one store.
 	useEffect(() => {
-		publishCapabilityNav({ tab, skillsCount: installedCount, pluginsCount: pluginCount });
-	}, [tab, installedCount, pluginCount]);
+		publishCapabilityNav({ tab, skillsCount: installedCount, pluginsCount: effectivePluginCount });
+	}, [tab, installedCount, effectivePluginCount]);
 	useEffect(
 		() =>
 			subscribeCapabilityNavAction(action => {
@@ -285,8 +317,11 @@ export function CapabilityCenterPage({
 					<Segmented<CapabilityPluginsMode>
 						value={pluginsMode}
 						options={[
-							{ value: "manage", label: t("tools.pluginsModeManageWithCount", { count: pluginCount }) },
-							{ value: "inventory", label: t("tools.pluginsModeInventoryWithCount", { count: inventoryCount }) },
+							{ value: "manage", label: t("tools.pluginsModeManageWithCount", { count: effectivePluginCount }) },
+							{
+								value: "inventory",
+								label: t("tools.pluginsModeInventoryWithCount", { count: effectiveInventoryCount }),
+							},
 						]}
 						onChange={next => onPluginsModeChange?.(next)}
 						ariaLabel={t("tools.capabilityCenter")}
@@ -306,19 +341,25 @@ export function CapabilityCenterPage({
 					 * （display none→block 会重放 keyframes）。 */}
 					<div className={`gui-capability-pane${tab === "skills" ? " gui-capability-pane--on" : ""}`}>
 						<div className={`gui-capability-pane${skillPane === "discover" ? " gui-capability-pane--on" : ""}`}>
-							<ScrollHeaderScope active={tab === "skills" && skillPane === "discover"}>
-								<SkillMarketView rpc={rpc} onInstalled={loadInstalledCount} />
-							</ScrollHeaderScope>
+							{visited.has("skill:discover") && (
+								<ScrollHeaderScope active={tab === "skills" && skillPane === "discover"}>
+									<SkillMarketView rpc={rpc} onInstalled={loadInstalledCount} />
+								</ScrollHeaderScope>
+							)}
 						</div>
 						<div className={`gui-capability-pane${skillPane === "installed" ? " gui-capability-pane--on" : ""}`}>
-							<ScrollHeaderScope active={tab === "skills" && skillPane === "installed"}>
-								<CapabilityCenter rpc={rpc} />
-							</ScrollHeaderScope>
+							{visited.has("skill:installed") && (
+								<ScrollHeaderScope active={tab === "skills" && skillPane === "installed"}>
+									<CapabilityCenter rpc={rpc} onCountChange={setInstalledCount} />
+								</ScrollHeaderScope>
+							)}
 						</div>
 						<div className={`gui-capability-pane${skillPane === "rules" ? " gui-capability-pane--on" : ""}`}>
-							<ScrollHeaderScope active={tab === "skills" && skillPane === "rules"}>
-								<RulesOverviewPane rpc={rpc} onCountChange={setRulesCount} />
-							</ScrollHeaderScope>
+							{visited.has("skill:rules") && (
+								<ScrollHeaderScope active={tab === "skills" && skillPane === "rules"}>
+									<RulesOverviewPane rpc={rpc} onCountChange={setRulesCount} />
+								</ScrollHeaderScope>
+							)}
 						</div>
 					</div>
 					<div className={`gui-capability-pane${tab === "plugins" ? " gui-capability-pane--on" : ""}`}>
@@ -327,63 +368,67 @@ export function CapabilityCenterPage({
 						 * 均由 UnifiedPluginsView 按各自完整口径独立上报，任意模式进入都不会显示 0。 */}
 						{/* key 按模式隔离：搜索词、范围筛选等视图状态各自独立，
 						 * 切页签不串扰（#W189）。插件包数据在父级 state，切模式不丢。 */}
-						<ScrollHeaderScope active={tab === "plugins"}>
-							<UnifiedPluginsView
-								key={pluginsMode}
-								rpc={rpc}
-								plugins={plugins}
-								pluginsError={pluginsError}
-								variant={pluginsMode === "inventory" ? "cards" : "list"}
-								searchQuery={pluginsMode === "manage" ? pluginsQuery : undefined}
-								onSearchQueryChange={pluginsMode === "manage" ? setPluginsQuery : undefined}
-								onTogglePackage={togglePlugin}
-								onOpenMarketplace={() => onTabChange("marketplace")}
-								onError={reportPluginsError}
-								onApplyPrompt={applyPrompt}
-								onCountChange={setPluginCount}
-								onInventoryCountChange={setInventoryCount}
-							/>
-							{pluginsMode === "manage" && (
-								<div className="gui-capability-connectors">
-									<ConnectorsSettingsPage
-										rpc={rpc}
-										onApplyPrompt={applyPrompt}
-										embedded
-										embeddedMode="connected"
-										searchQuery={pluginsQuery}
-									/>
-								</div>
-							)}
-						</ScrollHeaderScope>
-					</div>
-					<div className={`gui-capability-pane${tab === "marketplace" ? " gui-capability-pane--on" : ""}`}>
-						<ScrollHeaderScope active={tab === "marketplace"}>
-							<MarketplaceView
-								rpc={rpc}
-								onApplyPrompt={applyPrompt}
-								searchQuery={marketQuery}
-								onSearchQueryChange={setMarketQuery}
-								selectedCategory={marketCategory}
-								onCategoryChange={setMarketCategory}
-								extraCategories={serviceCategories}
-								extraHasMatches={serviceHasMatches}
-								onRefreshExtra={() => setMarketRefreshToken(n => n + 1)}
-								extraSections={
-									<div className="gui-capability-connectors gui-capability-connectors--market">
+						{visited.has("plugins") && (
+							<ScrollHeaderScope active={tab === "plugins"}>
+								<UnifiedPluginsView
+									key={pluginsMode}
+									rpc={rpc}
+									plugins={plugins}
+									pluginsError={pluginsError}
+									variant={pluginsMode === "inventory" ? "cards" : "list"}
+									searchQuery={pluginsMode === "manage" ? pluginsQuery : undefined}
+									onSearchQueryChange={pluginsMode === "manage" ? setPluginsQuery : undefined}
+									onTogglePackage={togglePlugin}
+									onOpenMarketplace={() => onTabChange("marketplace")}
+									onError={reportPluginsError}
+									onApplyPrompt={applyPrompt}
+									onCountChange={setPluginCount}
+									onInventoryCountChange={setInventoryCount}
+								/>
+								{pluginsMode === "manage" && (
+									<div className="gui-capability-connectors">
 										<ConnectorsSettingsPage
 											rpc={rpc}
 											onApplyPrompt={applyPrompt}
 											embedded
-											embeddedMode="catalog"
-											searchQuery={marketQuery}
-											selectedCategory={marketCategory}
-											refreshToken={marketRefreshToken}
-											onCatalogMetaChange={handleCatalogMeta}
+											embeddedMode="connected"
+											searchQuery={pluginsQuery}
 										/>
 									</div>
-								}
-							/>
-						</ScrollHeaderScope>
+								)}
+							</ScrollHeaderScope>
+						)}
+					</div>
+					<div className={`gui-capability-pane${tab === "marketplace" ? " gui-capability-pane--on" : ""}`}>
+						{visited.has("marketplace") && (
+							<ScrollHeaderScope active={tab === "marketplace"}>
+								<MarketplaceView
+									rpc={rpc}
+									onApplyPrompt={applyPrompt}
+									searchQuery={marketQuery}
+									onSearchQueryChange={setMarketQuery}
+									selectedCategory={marketCategory}
+									onCategoryChange={setMarketCategory}
+									extraCategories={serviceCategories}
+									extraHasMatches={serviceHasMatches}
+									onRefreshExtra={() => setMarketRefreshToken(n => n + 1)}
+									extraSections={
+										<div className="gui-capability-connectors gui-capability-connectors--market">
+											<ConnectorsSettingsPage
+												rpc={rpc}
+												onApplyPrompt={applyPrompt}
+												embedded
+												embeddedMode="catalog"
+												searchQuery={marketQuery}
+												selectedCategory={marketCategory}
+												refreshToken={marketRefreshToken}
+												onCatalogMetaChange={handleCatalogMeta}
+											/>
+										</div>
+									}
+								/>
+							</ScrollHeaderScope>
+						)}
 					</div>
 				</div>
 				<ScrollEdgeBlur edge="top" overlay progressive />

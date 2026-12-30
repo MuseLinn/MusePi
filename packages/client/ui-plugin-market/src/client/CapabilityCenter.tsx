@@ -1040,13 +1040,18 @@ function InstalledSkillsPane({
 
 	const counts = useMemo(() => {
 		const list = skills ?? [];
-		return {
-			total: list.length,
-			official: list.filter(s => s.source.startsWith("managed") || skillLevel(s) === "builtin").length,
-			user: list.filter(s => skillLevel(s) === "user").length,
-			project: list.filter(s => skillLevel(s) === "project").length,
-			disabled: list.filter(s => s.ignored).length,
-		};
+		let official = 0;
+		let user = 0;
+		let project = 0;
+		let disabled = 0;
+		for (const s of list) {
+			const lvl = skillLevel(s);
+			if (s.source.startsWith("managed") || lvl === "builtin") official += 1;
+			if (lvl === "user") user += 1;
+			else if (lvl === "project") project += 1;
+			if (s.ignored) disabled += 1;
+		}
+		return { total: list.length, official, user, project, disabled };
 	}, [skills]);
 
 	const filtered = useMemo(() => {
@@ -1492,7 +1497,13 @@ function InstalledSkillsPane({
 	);
 }
 
-export function CapabilityCenter({ rpc }: { rpc: RpcClient | null }): ReactNode {
+export function CapabilityCenter({
+	rpc,
+	onCountChange,
+}: {
+	rpc: RpcClient | null;
+	onCountChange?(n: number): void;
+}): ReactNode {
 	const [screen, setScreen] = useState<"installed" | "acquire">("installed");
 
 	// MarketplaceGrid's duck-typed client + action routing (same shape the
@@ -1544,7 +1555,7 @@ export function CapabilityCenter({ rpc }: { rpc: RpcClient | null }): ReactNode 
 
 	return (
 		<div className="gui-cap">
-			<InstalledSkillsPane rpc={rpc} onAcquire={() => setScreen("acquire")} />
+			<InstalledSkillsPane rpc={rpc} onCountChange={onCountChange} onAcquire={() => setScreen("acquire")} />
 		</div>
 	);
 }
