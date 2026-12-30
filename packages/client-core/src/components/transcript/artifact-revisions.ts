@@ -214,32 +214,53 @@ export function computeArtifactRevisions(entries: readonly unknown[]): ArtifactR
 
 		for (const rawBlock of content) {
 			const block = asRecord(rawBlock);
-			if (block?.type !== "toolCall" || block.name !== "widget") continue;
-			const toolCallId = typeof block.id === "string" ? block.id : "";
-			if (!toolCallId) continue;
-			const args = asRecord(block.arguments);
-			const result = resultsByCallId.get(toolCallId);
-			const details = asRecord(result?.details);
-			const payload = widgetPayloadFromResult(result);
-			const id = payload?.id ?? (typeof args?.id === "string" ? args.id : undefined);
-			const title = payload?.title ?? (typeof args?.title === "string" ? args.title : undefined);
-			const awaitAnswer = details?.awaitAnswer === true || args?.awaitAnswer === true;
-			const answered = asRecord(details?.answer) !== null;
-			const key = widgetArtifactKey({ id, title, awaitAnswer, answered });
-			if (!key) continue;
-			let group = callsByKey.get(key);
-			if (!group) {
-				group = [];
-				callsByKey.set(key, group);
+			if (block?.type !== "toolCall") continue;
+			const blockName = typeof block.name === "string" ? block.name : "";
+			const blockId = typeof block.id === "string" ? block.id : "";
+			if (!blockId) continue;
+
+			const recordWidgetCall = (
+				toolCallId: string,
+				args: Record<string, unknown> | null,
+				result: ToolResultMessage | undefined,
+			): void => {
+				const details = asRecord(result?.details);
+				const payload = widgetPayloadFromResult(result);
+				const id = payload?.id ?? (typeof args?.id === "string" ? args.id : undefined);
+				const title = payload?.title ?? (typeof args?.title === "string" ? args.title : undefined);
+				const awaitAnswer = details?.awaitAnswer === true || args?.awaitAnswer === true;
+				const answered = asRecord(details?.answer) !== null;
+				const key = widgetArtifactKey({ id, title, awaitAnswer, answered });
+				if (!key) return;
+				let group = callsByKey.get(key);
+				if (!group) {
+					group = [];
+					callsByKey.set(key, group);
+				}
+				group.push({
+					toolCallId,
+					turnIndex,
+					inRepairTurn,
+					timestamp,
+					key,
+					payload,
+				});
+			};
+
+			if (blockName === "widget") {
+				recordWidgetCall(blockId, asRecord(block.arguments), resultsByCallId.get(blockId));
+			} else if (blockName === "run_code") {
+				const runDetails = asRecord(resultsByCallId.get(blockId)?.details);
+				const subCalls = Array.isArray(runDetails?.subCalls) ? runDetails.subCalls : [];
+				for (const rawSub of subCalls) {
+					const sub = asRecord(rawSub);
+					if (sub?.name !== "widget") continue;
+					const subId = typeof sub.toolCallId === "string" ? sub.toolCallId : "";
+					if (!subId) continue;
+					const subResult = asRecord(sub.result) as unknown as ToolResultMessage | null;
+					recordWidgetCall(subId, asRecord(sub.args), subResult ?? undefined);
+				}
 			}
-			group.push({
-				toolCallId,
-				turnIndex,
-				inRepairTurn,
-				timestamp,
-				key,
-				payload,
-			});
 		}
 	}
 

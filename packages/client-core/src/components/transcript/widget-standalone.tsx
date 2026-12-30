@@ -102,18 +102,38 @@ export function latestWidgetFromEntries(entries: readonly unknown[]): WidgetPayl
 				...(typeof d.id === "string" && d.id.length > 0 ? { id: d.id } : {}),
 				...(typeof d.title === "string" && d.title.length > 0 ? { title: d.title } : {}),
 			};
-		} else if (msg.toolName === "run_code" && Array.isArray(d.widgets)) {
-			for (const w of d.widgets) {
-				if (typeof w !== "object" || w === null) continue;
-				const rec = w as Record<string, unknown>;
-				const type = typeof rec.type === "string" ? rec.type : "";
-				if (!type || typeof rec.data !== "object" || rec.data === null) continue;
-				found = {
-					type,
-					data: rec.data as Record<string, unknown>,
-					...(typeof rec.id === "string" && rec.id.length > 0 ? { id: rec.id } : {}),
-					...(typeof rec.title === "string" && rec.title.length > 0 ? { title: rec.title } : {}),
-				};
+		} else if (msg.toolName === "run_code") {
+			if (Array.isArray(d.widgets)) {
+				for (const w of d.widgets) {
+					if (typeof w !== "object" || w === null) continue;
+					const rec = w as Record<string, unknown>;
+					const type = typeof rec.type === "string" ? rec.type : "";
+					if (!type || typeof rec.data !== "object" || rec.data === null) continue;
+					found = {
+						type,
+						data: rec.data as Record<string, unknown>,
+						...(typeof rec.id === "string" && rec.id.length > 0 ? { id: rec.id } : {}),
+						...(typeof rec.title === "string" && rec.title.length > 0 ? { title: rec.title } : {}),
+					};
+				}
+			}
+			if (Array.isArray(d.subCalls)) {
+				for (const subRaw of d.subCalls) {
+					if (typeof subRaw !== "object" || subRaw === null) continue;
+					const sub = subRaw as { name?: unknown; result?: unknown };
+					if (sub.name !== "widget" || typeof sub.result !== "object" || sub.result === null) continue;
+					const subRes = sub.result as { isError?: unknown; details?: unknown };
+					if (subRes.isError === true || typeof subRes.details !== "object" || subRes.details === null) continue;
+					const sd = subRes.details as Record<string, unknown>;
+					const type = typeof sd.type === "string" ? sd.type : "";
+					if (!type || typeof sd.data !== "object" || sd.data === null) continue;
+					found = {
+						type,
+						data: sd.data as Record<string, unknown>,
+						...(typeof sd.id === "string" && sd.id.length > 0 ? { id: sd.id } : {}),
+						...(typeof sd.title === "string" && sd.title.length > 0 ? { title: sd.title } : {}),
+					};
+				}
 			}
 		}
 	}

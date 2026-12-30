@@ -258,8 +258,12 @@ export interface ToolCardProps {
 	renderMcpApp?: (meta: McpAppToolCardMeta) => ReactNode;
 	/** Revision grouping metadata for `widget` calls sharing an id or title. */
 	widgetRevision?: WidgetRevisionInfo;
+	/** Full revision lookup table threaded into `run_code` nested `widget` sub-calls. */
+	widgetRevisions?: ReadonlyMap<string, WidgetRevisionInfo>;
 	/** True only for a live-observed, settled widget call eligible for auto-repair. */
 	canAutoRepairWidget?: boolean;
+	/** Per-call live-observed lookup threaded into `run_code` nested `widget` sub-calls. */
+	canAutoRepairWidgetFor?: (toolCallId: string) => boolean;
 }
 
 /** Widget cards render expanded by default (GUI setting
@@ -321,6 +325,27 @@ function imageSlotFromSubCall(sub: RunCodeSubCall, parentRunning: boolean): Imag
 	};
 }
 
+/** Sub-call count above which hoisted `run_code` visual cards paginate. */
+const SUB_CALL_LIST_LIMIT = 24;
+const SUB_CALL_LIST_INITIAL = 20;
+
+function RunCodeSubCallList({ nodes }: { nodes: readonly ReactNode[] }): ReactNode {
+	const [limit, setLimit] = useState(SUB_CALL_LIST_INITIAL);
+	if (nodes.length <= SUB_CALL_LIST_LIMIT) return <>{nodes}</>;
+	const shown = nodes.slice(0, limit);
+	const remaining = nodes.length - shown.length;
+	return (
+		<>
+			{shown}
+			{remaining > 0 ? (
+				<button type="button" className="tv-expand tr-subcall-more" onClick={() => setLimit(prev => prev * 2)}>
+					{t("tools.runCodeShowMoreCalls", { count: String(remaining) })}
+				</button>
+			) : null}
+		</>
+	);
+}
+
 /** Render `run_code` nested visual/artifact sub-calls by reusing the exact same
  *  `ImageStatusGrid` (for 2+ consecutive `generate_image` calls) and `<ToolCard>`
  *  stack as non-PTC turns — zero duplicated card implementations. */
@@ -333,9 +358,15 @@ function renderRunCodeSubCalls(
 		taskCardStyle?: "swarm" | "classic";
 		onPreviewImage?: ToolCardProps["onPreviewImage"];
 		renderMcpApp?: ToolCardProps["renderMcpApp"];
+		widgetRevisions?: ReadonlyMap<string, WidgetRevisionInfo>;
+		canAutoRepairWidgetFor?: (toolCallId: string) => boolean;
 	},
 ): ReactNode[] {
-	const visible = subCalls.filter(sub => sub.name !== "present");
+	const visible = subCalls.filter(sub => {
+		if (sub.name === "present") return false;
+		if (sub.name === "widget" && opts.widgetRevisions?.get(sub.toolCallId)?.sameTurnSuperseded) return false;
+		return true;
+	});
 	const nodes: ReactNode[] = [];
 	for (let i = 0; i < visible.length; i++) {
 		const sub = visible[i]!;
@@ -363,6 +394,11 @@ function renderRunCodeSubCalls(
 		}
 		const subRunning = opts.parentRunning && sub.running === true;
 		const subMediaOnly = opts.mediaOnly === true && !isArtifactTool(sub.name) && !isVideoTool(sub.name);
+		const subWidgetRev = sub.name === "widget" ? opts.widgetRevisions?.get(sub.toolCallId) : undefined;
+		const subCanAutoRepair =
+			sub.name === "widget" && !subRunning && !opts.parentRunning
+				? opts.canAutoRepairWidgetFor?.(sub.toolCallId) === true
+				: false;
 		nodes.push(
 			<ToolCard
 				key={sub.toolCallId}
@@ -379,6 +415,8 @@ function renderRunCodeSubCalls(
 				mediaOnly={subMediaOnly}
 				onPreviewImage={opts.onPreviewImage}
 				renderMcpApp={opts.renderMcpApp}
+				widgetRevision={subWidgetRev}
+				canAutoRepairWidget={subCanAutoRepair}
 			/>,
 		);
 	}
@@ -440,7 +478,9 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 		mediaOnly,
 		onPreviewImage,
 		widgetRevision,
+		widgetRevisions,
 		canAutoRepairWidget,
+		canAutoRepairWidgetFor,
 	} = props;
 	const [summaryExpanded, setSummaryExpanded] = useState(false);
 	const [showAllMedia, setShowAllMedia] = useState(false);
@@ -536,6 +576,8 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 					taskCardStyle,
 					onPreviewImage,
 					renderMcpApp: props.renderMcpApp,
+					widgetRevisions,
+					canAutoRepairWidgetFor,
 				})
 			: [];
 	const runCodeHasImageSlots = (runCodeRich?.imageSlots.length ?? 0) > 0;
@@ -581,7 +623,7 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 	];
 	const hoistedRunCodeNodes =
 		runCodeSubNodes.length > 0 ? (
-			runCodeSubNodes
+			<RunCodeSubCallList nodes={runCodeSubNodes} />
 		) : runCodeHasLegacySurface && runCodeRich ? (
 			<>
 				{runCodeRich.imageSlots.length > 0 && (

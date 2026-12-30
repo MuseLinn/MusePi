@@ -32,6 +32,7 @@ export interface TurnFileChange {
 export type TurnFileBlocks = readonly { type: string; id?: string; name?: string; arguments?: unknown }[];
 
 const DIFF_TOOLS = new Set(["edit", "apply_patch"]);
+const WRITE_STATUS_TOOLS = new Set(["write", "edit", "apply_patch", "generate_image"]);
 
 interface DiffRow {
 	path: string;
@@ -62,32 +63,105 @@ function diffRows(details: unknown): DiffRow[] {
 	return [{ path: str(details.path) ?? "?", diff, ...diffStats(diff) }];
 }
 
+function statusEventWritePaths(event: Record<string, unknown>): string[] {
+	const paths: string[] = [];
+	const push = (value: unknown): void => {
+		const p = str(value);
+		if (p && !paths.includes(p)) paths.push(p);
+	};
+	if (Array.isArray(event.paths)) {
+		for (const raw of event.paths) push(raw);
+	}
+	push(event.path);
+	return paths;
+}
+
+function statusEventFileDiffs(event: Record<string, unknown>): DiffRow[] {
+	const raw = Array.isArray(event.fileDiffs) ? event.fileDiffs : [];
+	const rows: DiffRow[] = [];
+	for (const item of raw) {
+		if (!isRecord(item)) continue;
+		const diff = str(item.diff);
+		const p = str(item.path);
+		if (!diff || !p) continue;
+		rows.push({ path: p, diff, ...diffStats(diff) });
+	}
+	return rows;
+}
+
 export function collectTurnFiles(
 	blocks: TurnFileBlocks,
 	resultOf: (toolCallId: string) => { isError?: boolean; details?: unknown } | undefined,
 ): TurnFileChange[] {
 	const stats = new Map<string, DiffRow & { diffs: string[] }>();
+	const syntheticBlocks: { type: "toolCall"; id: string; name: string; arguments: unknown }[] = [];
+	const syntheticStatus = new Map<string, boolean>();
+	let syntheticIdx = 0;
+
+	const addDiffRow = (row: DiffRow): void => {
+		const seen = stats.get(row.path);
+		if (seen === undefined) {
+			stats.set(row.path, { ...row, diffs: [row.diff] });
+			return;
+		}
+		seen.added += row.added;
+		seen.removed += row.removed;
+		seen.diffs.push(row.diff);
+	};
+
 	for (const block of blocks) {
-		if (block.type !== "toolCall" || block.name === undefined || !DIFF_TOOLS.has(block.name)) continue;
+		if (block.type !== "toolCall" || block.name === undefined) continue;
 		const id = block.id ?? "";
 		if (!id) continue;
 		const result = resultOf(id);
-		if (result === undefined || result.isError === true) continue;
-		for (const row of diffRows(result.details)) {
-			const seen = stats.get(row.path);
-			if (seen === undefined) {
-				stats.set(row.path, { ...row, diffs: [row.diff] });
-				continue;
+		if (block.name === "run_code") {
+			const details = isRecord(result?.details) ? result.details : undefined;
+			const events = Array.isArray(details?.statusEvents) ? details.statusEvents : [];
+			for (const rawEvent of events) {
+				if (!isRecord(rawEvent)) continue;
+				const tool = str(rawEvent.tool) ?? str(rawEvent.op) ?? "";
+				if (!WRITE_STATUS_TOOLS.has(tool)) continue;
+				const ok = !(
+					rawEvent.ok === false ||
+					rawEvent.hasError === true ||
+					rawEvent.isError === true ||
+					str(rawEvent.status) === "error"
+				);
+				if (ok && DIFF_TOOLS.has(tool)) {
+					for (const row of statusEventFileDiffs(rawEvent)) addDiffRow(row);
+				}
+				const writePaths = statusEventWritePaths(rawEvent);
+				for (const p of writePaths) {
+					const synId = `${id}#rc-${syntheticIdx++}`;
+					syntheticBlocks.push({
+						type: "toolCall",
+						id: synId,
+						name: tool === "apply_patch" ? "write" : tool,
+						arguments: { path: p },
+					});
+					syntheticStatus.set(synId, ok);
+				}
 			}
-			seen.added += row.added;
-			seen.removed += row.removed;
-			seen.diffs.push(row.diff);
+			continue;
 		}
+		syntheticBlocks.push({ type: "toolCall", id, name: block.name, arguments: block.arguments });
+		if (!DIFF_TOOLS.has(block.name)) continue;
+		if (result === undefined || result.isError === true) continue;
+		for (const row of diffRows(result.details)) addDiffRow(row);
 	}
-	const artifacts = finalArtifacts(blocks, id => {
+
+	const isSuccess = (id: string): boolean => {
+		if (syntheticStatus.has(id)) return syntheticStatus.get(id) === true;
 		const result = resultOf(id);
 		return result !== undefined && result.isError !== true;
-	});
+	};
+	const isFailure = (id: string): boolean => {
+		if (syntheticStatus.has(id)) return syntheticStatus.get(id) === false;
+		const result = resultOf(id);
+		return result !== undefined && result.isError === true;
+	};
+
+	const artifacts = finalArtifacts(syntheticBlocks, isSuccess);
 	const files: TurnFileChange[] = artifacts.map(artifact => {
 		const row = stats.get(artifact.path);
 		return {
@@ -104,12 +178,8 @@ export function collectTurnFiles(
 	// same artifactPaths reading as the success set — no invented data.
 	const succeeded = new Set(files.map(file => file.path));
 	const failedSeen = new Set<string>();
-	for (const block of blocks) {
-		if (block.type !== "toolCall" || block.name === undefined) continue;
-		const id = block.id ?? "";
-		if (!id) continue;
-		const result = resultOf(id);
-		if (result === undefined || result.isError !== true) continue;
+	for (const block of syntheticBlocks) {
+		if (!isFailure(block.id)) continue;
 		for (const path of artifactPaths(block.name, block.arguments)) {
 			if (succeeded.has(path) || failedSeen.has(path)) continue;
 			failedSeen.add(path);

@@ -2904,8 +2904,26 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		liveWidgetCallsRef.current = { sessionKey, ids: new Set() };
 	}
 	if (working) {
+		const recordSubWidgets = (details: unknown): void => {
+			if (!details || typeof details !== "object") return;
+			const subs = (details as { subCalls?: unknown }).subCalls;
+			if (!Array.isArray(subs)) return;
+			for (const rawSub of subs) {
+				if (!rawSub || typeof rawSub !== "object") continue;
+				const sub = rawSub as { name?: unknown; toolCallId?: unknown };
+				if (sub.name === "widget" && typeof sub.toolCallId === "string" && sub.toolCallId) {
+					liveWidgetCallsRef.current.ids.add(sub.toolCallId);
+				}
+			}
+		};
 		for (const activeTool of activeTools.values()) {
 			if (activeTool.toolName === "widget") liveWidgetCallsRef.current.ids.add(activeTool.toolCallId);
+			else if (activeTool.toolName === "run_code") {
+				const pr = activeTool.partialResult;
+				if (pr && typeof pr === "object" && "details" in pr) {
+					recordSubWidgets((pr as { details?: unknown }).details);
+				}
+			}
 		}
 		for (let i = entries.length - 1; i >= 0; i -= 1) {
 			const e = entries[i];
@@ -2915,6 +2933,8 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 				for (const block of e.message.content) {
 					if (block.type === "toolCall" && block.name === "widget") {
 						liveWidgetCallsRef.current.ids.add(block.id);
+					} else if (block.type === "toolCall" && block.name === "run_code") {
+						recordSubWidgets(results.get(block.id)?.details);
 					}
 				}
 			}

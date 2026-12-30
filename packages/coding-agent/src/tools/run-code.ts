@@ -59,9 +59,14 @@ export { directToolNamesForMode, RUN_CODE_TOOL_ALLOWLIST } from "./run-code-call
 export { RUN_CODE_ALLOWLIST_SET };
 
 /** Model-facing result cap, in Unicode code points (not UTF-16 units, not
- *  bytes): astral characters count once. Aligned with the reference
- *  harness's 8000-code-point result ceiling. */
+ *  bytes): astral characters count once. Keeps head + tail so trailing error
+ *  stacks and final summaries survive truncation. */
 export const RUN_CODE_MAX_CODEPOINTS = 8000;
+/** Cap persisted statusEvents per run_code call so large loops never bloat session JSONL. */
+export const RUN_CODE_MAX_STATUS_EVENTS = 250;
+const RUN_CODE_STATUS_HEAD_KEEP = 50;
+const RUN_CODE_STATUS_TAIL_KEEP = RUN_CODE_MAX_STATUS_EVENTS - RUN_CODE_STATUS_HEAD_KEEP;
+const RUN_CODE_UPDATE_THROTTLE_MS = 100;
 
 export function truncateRunCodeOutput(
 	text: string,
@@ -71,10 +76,37 @@ export function truncateRunCodeOutput(
 	if (codePoints.length <= maxCodePoints) {
 		return { text, truncated: false, totalCodePoints: codePoints.length };
 	}
+	const headCount = Math.ceil(maxCodePoints * 0.6);
+	const tailCount = Math.max(0, maxCodePoints - headCount);
+	const head = codePoints.slice(0, headCount).join("");
+	const tail = tailCount > 0 ? codePoints.slice(-tailCount).join("") : "";
+	const omitted = codePoints.length - headCount - tailCount;
 	return {
-		text: `${codePoints.slice(0, maxCodePoints).join("")}\n…[run_code output truncated: showing ${maxCodePoints} of ${codePoints.length} code points]`,
+		text: `${head}\n…[run_code output truncated: omitted ${omitted} of ${codePoints.length} code points (showing head ${headCount} + tail ${tailCount})]…\n${tail}`,
 		truncated: true,
 		totalCodePoints: codePoints.length,
+	};
+}
+
+function upsertStatusEventList(events: EvalStatusEvent[], event: EvalStatusEvent): void {
+	const callId = typeof event.toolCallId === "string" ? event.toolCallId : "";
+	if (callId) {
+		const idx = events.findIndex(item => item.toolCallId === callId);
+		if (idx >= 0) {
+			events[idx] = { ...events[idx], ...event };
+			return;
+		}
+	}
+	events.push(event);
+}
+
+function capStatusEvents(events: readonly EvalStatusEvent[]): { events: EvalStatusEvent[]; total: number } {
+	if (events.length <= RUN_CODE_MAX_STATUS_EVENTS) {
+		return { events: [...events], total: events.length };
+	}
+	return {
+		events: [...events.slice(0, RUN_CODE_STATUS_HEAD_KEEP), ...events.slice(-RUN_CODE_STATUS_TAIL_KEEP)],
+		total: events.length,
 	};
 }
 
@@ -107,6 +139,7 @@ export type RunCodeToolDetails = {
 	exitCode?: number;
 	durationMs?: number;
 	statusEvents?: EvalStatusEvent[];
+	totalStatusEvents?: number;
 	subCalls?: RunCodeSubCallRecord[];
 	isError?: boolean;
 };
@@ -202,18 +235,52 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 		}
 		session.assertEvalExecutionAllowed?.();
 
+		const rawTimeout = params.timeout ?? TOOL_TIMEOUTS.run_code.default;
 		const timeoutMs =
-			clampTimeout(
-				"run_code",
-				params.timeout ?? TOOL_TIMEOUTS.run_code.default,
-				session.settings.get("tools.maxTimeout"),
-			) * 1000;
+			rawTimeout === 0 ? 0 : clampTimeout("run_code", rawTimeout, session.settings.get("tools.maxTimeout")) * 1000;
 		const idle = timeoutMs > 0 ? new IdleTimeout(timeoutMs) : undefined;
 		const combinedSignal = signal && idle ? AbortSignal.any([signal, idle.signal]) : (signal ?? idle?.signal);
 		const statusEvents: EvalStatusEvent[] = [];
 		const collectedSubCalls: RunCodeSubCallRecord[] = [];
 		const startedAt = Date.now();
 		const callableNames = this.#callableNames(session.codeMode);
+		let lastUpdateAt = 0;
+		let updateTimer: NodeJS.Timeout | undefined;
+		const emitProgress = (force = false): void => {
+			if (!onUpdate) return;
+			const now = Date.now();
+			const dispatch = (): void => {
+				lastUpdateAt = Date.now();
+				const capped = capStatusEvents(statusEvents);
+				onUpdate({
+					content: [{ type: "text", text: "" }],
+					details: {
+						durationMs: Date.now() - startedAt,
+						statusEvents: capped.events,
+						...(capped.total > capped.events.length ? { totalStatusEvents: capped.total } : {}),
+						subCalls: collectedSubCalls.map(item => ({ ...item })),
+					},
+				});
+			};
+			if (force || now - lastUpdateAt >= RUN_CODE_UPDATE_THROTTLE_MS) {
+				if (updateTimer) {
+					clearTimeout(updateTimer);
+					updateTimer = undefined;
+				}
+				dispatch();
+				return;
+			}
+			if (!updateTimer) {
+				updateTimer = setTimeout(
+					() => {
+						updateTimer = undefined;
+						dispatch();
+					},
+					Math.max(0, RUN_CODE_UPDATE_THROTTLE_MS - (now - lastUpdateAt)),
+				);
+				updateTimer.unref?.();
+			}
+		};
 		let result: ExecutorBackendResult;
 		try {
 			result = await this.#backend.execute(params.code, {
@@ -285,23 +352,25 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 							if (idx >= 0) collectedSubCalls[idx] = next;
 							else collectedSubCalls.push(next);
 						}
-						onUpdate?.({
-							content: [{ type: "text", text: "" }],
-							details: {
-								durationMs: Date.now() - startedAt,
-								statusEvents: [...statusEvents],
-								subCalls: collectedSubCalls.map(item => ({ ...item })),
-							},
-						});
+						emitProgress(phase === "start" || phase === "done");
 						return;
 					}
-					statusEvents.push(event);
+					upsertStatusEventList(statusEvents, event);
+					emitProgress(statusEvents.length === 1);
 				},
 			});
 		} finally {
+			if (updateTimer) {
+				clearTimeout(updateTimer);
+				updateTimer = undefined;
+			}
 			idle?.dispose();
 		}
 
+		const settledStatusEvents = statusEvents.map(event =>
+			event.status === "running" ? { ...event, status: "done", ok: event.ok !== false } : event,
+		);
+		const cappedStatus = capStatusEvents(settledStatusEvents);
 		const settledSubCalls = collectedSubCalls.map(item => (item.running ? { ...item, running: false } : item));
 		const { text, truncated, totalCodePoints } = truncateRunCodeOutput(result.output);
 		const failed = result.cancelled || (result.exitCode !== undefined && result.exitCode !== 0);
@@ -310,7 +379,8 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 			totalCodePoints,
 			exitCode: result.exitCode,
 			durationMs: Date.now() - startedAt,
-			...(statusEvents.length > 0 ? { statusEvents } : {}),
+			...(cappedStatus.events.length > 0 ? { statusEvents: cappedStatus.events } : {}),
+			...(cappedStatus.total > cappedStatus.events.length ? { totalStatusEvents: cappedStatus.total } : {}),
 			...(settledSubCalls.length > 0 ? { subCalls: settledSubCalls } : {}),
 			...(failed ? { isError: true } : {}),
 		};

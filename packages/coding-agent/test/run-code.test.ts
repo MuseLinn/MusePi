@@ -4,14 +4,17 @@ import type { Settings } from "../src/config/settings";
 import type { ExecutorBackend, ExecutorBackendExecOptions, ExecutorBackendResult } from "../src/eval/backend";
 import { callSessionTool } from "../src/eval/js/tool-bridge";
 import { ExtensionToolWrapper } from "../src/extensibility/extensions/wrapper";
+import { initTheme, theme } from "../src/render/theme/theme";
 import type { ToolSession } from "../src/tools";
 import { BUILTIN_TOOLS } from "../src/tools";
 import {
 	directToolNamesForMode,
+	RUN_CODE_MAX_STATUS_EVENTS,
 	RUN_CODE_TOOL_ALLOWLIST,
 	RunCodeTool,
 	truncateRunCodeOutput,
 } from "../src/tools/run-code";
+import { runCodeToolRenderer } from "../src/tools/run-code-render";
 
 function settings(values: Record<string, unknown> = {}): Settings {
 	return { get: (key: string) => values[key] } as unknown as Settings;
@@ -123,14 +126,14 @@ describe("run_code allowlist gate (bridge)", () => {
 });
 
 describe("truncateRunCodeOutput", () => {
-	test("caps at 8000 code points, astral characters count once", () => {
-		const text = "😀".repeat(9000);
+	test("caps at 8000 code points preserving head (60%) and tail (40%), astral characters count once", () => {
+		const text = `${"😀".repeat(5000)}${"🎯".repeat(4000)}`;
 		const result = truncateRunCodeOutput(text);
 		expect(result.truncated).toBe(true);
 		expect(result.totalCodePoints).toBe(9000);
-		expect([...result.text].length).toBeGreaterThan(8000);
-		expect([...result.text].slice(0, 8000).every(ch => ch === "😀")).toBe(true);
-		expect(result.text).toContain("truncated");
+		expect([...result.text].slice(0, 4800).every(ch => ch === "😀")).toBe(true);
+		expect([...result.text].slice(-3200).every(ch => ch === "🎯")).toBe(true);
+		expect(result.text).toContain("omitted 1000 of 9000 code points");
 	});
 
 	test("short output passes through untouched", () => {
@@ -167,9 +170,70 @@ describe("RunCodeTool", () => {
 		expect(seen[0]?.context).toBe(context);
 		expect(seen[0]?.session).toBe(session);
 		const text = (result.content[0] as { text: string }).text;
-		expect([...text].slice(0, 8000).every(ch => ch === "😀")).toBe(true);
+		expect([...text].slice(0, 4800).every(ch => ch === "😀")).toBe(true);
+		expect([...text].slice(-3200).every(ch => ch === "😀")).toBe(true);
 		expect(result.details?.truncated).toBe(true);
 		expect(result.details?.totalCodePoints).toBe(9000);
+	});
+
+	test("timeout: 0 disables the idle timeout instead of clamping to 1 second", async () => {
+		const { backend, seen } = fakeBackend("ok");
+		const tool = new RunCodeTool(stubSession({ codeMode: "hybrid" }), { backend });
+		await tool.execute("id", { code: "1", timeout: 0 });
+		expect(seen[0]?.idleTimeoutMs).toBeUndefined();
+	});
+
+	test("upserts statusEvents by toolCallId, streams non-visual updates, and caps persisted events at 250", async () => {
+		const updates: Array<{ details?: Record<string, unknown> }> = [];
+		const backend: ExecutorBackend = {
+			id: "js",
+			label: "JS",
+			highlightLang: "javascript",
+			isAvailable: async () => true,
+			execute: async (_code, opts) => {
+				for (let i = 0; i < RUN_CODE_MAX_STATUS_EVENTS + 30; i++) {
+					const callId = `c-${i}`;
+					opts.onStatus?.({
+						op: "read",
+						tool: "read",
+						toolCallId: callId,
+						status: "running",
+						summary: `f${i}.ts`,
+					});
+					opts.onStatus?.({
+						op: "read",
+						tool: "read",
+						toolCallId: callId,
+						status: "done",
+						ok: true,
+						durationMs: 5,
+						summary: `f${i}.ts`,
+					});
+				}
+				return {
+					output: "done",
+					exitCode: 0,
+					cancelled: false,
+					truncated: false,
+					artifactId: undefined,
+					totalLines: 1,
+					totalBytes: 4,
+					outputLines: 1,
+					outputBytes: 4,
+					displayOutputs: [],
+				};
+			},
+		};
+		const tool = new RunCodeTool(stubSession({ codeMode: "hybrid" }), { backend });
+		const res = await tool.execute("id", { code: "loop()" }, undefined, partial =>
+			updates.push(partial as { details?: Record<string, unknown> }),
+		);
+		expect(updates.length).toBeGreaterThan(0);
+		expect(res.details?.totalStatusEvents).toBe(RUN_CODE_MAX_STATUS_EVENTS + 30);
+		expect(res.details?.statusEvents?.length).toBe(RUN_CODE_MAX_STATUS_EVENTS);
+		expect(res.details?.statusEvents?.[0]?.toolCallId).toBe("c-0");
+		expect(res.details?.statusEvents?.[0]?.status).toBe("done");
+		expect(res.details?.statusEvents?.at(-1)?.toolCallId).toBe(`c-${RUN_CODE_MAX_STATUS_EVENTS + 29}`);
 	});
 
 	test("code-only forwards toolAllowAll instead of the allowlist", async () => {
@@ -338,5 +402,143 @@ describe("code-only bridge gate", () => {
 		expect(events.some(e => e.op === "__subcall__" && e.phase === "done" && e.name === "mcp__demo__chart")).toBe(
 			true,
 		);
+	});
+
+	test("enriches non-visual statusEvents with tool, summary, durationMs, ok, redacted args, fileDiffs, and browserMeta", async () => {
+		const events: Array<Record<string, unknown>> = [];
+		const toolsMap = new Map<string, AgentTool>([
+			[
+				"bash",
+				{
+					name: "bash",
+					label: "bash",
+					description: "",
+					parameters: {},
+					execute: async () => ({
+						content: [{ type: "text", text: "boom" }],
+						details: { exitCode: 2 },
+					}),
+				} as unknown as AgentTool,
+			],
+			[
+				"edit",
+				{
+					name: "edit",
+					label: "edit",
+					description: "",
+					parameters: {},
+					execute: async () => ({
+						content: [{ type: "text", text: "edited" }],
+						details: { path: "src/a.ts", diff: "@@ -1 +1 @@\n-old\n+new" },
+					}),
+				} as unknown as AgentTool,
+			],
+			[
+				"browser",
+				{
+					name: "browser",
+					label: "browser",
+					description: "",
+					parameters: {},
+					execute: async () => ({
+						content: [{ type: "text", text: "ok" }],
+						details: {
+							action: "read",
+							url: "https://example.com",
+							pageText: { url: "https://example.com/guide", title: "Guide" },
+						},
+					}),
+				} as unknown as AgentTool,
+			],
+		]);
+		const session = { cwd: "/repo", getToolByName: (name: string) => toolsMap.get(name) } as unknown as ToolSession;
+		const emitStatus = (event: Record<string, unknown>) => events.push(event);
+
+		await callSessionTool(
+			"bash",
+			{ command: "exit 2", apiKey: "secret-123" },
+			{ session, toolAllowAll: true, emitStatus },
+		);
+		await callSessionTool("edit", { path: "src/a.ts" }, { session, toolAllowAll: true, emitStatus });
+		await callSessionTool("browser", { action: "read" }, { session, toolAllowAll: true, emitStatus });
+
+		const bashStart = events.find(e => e.tool === "bash" && e.status === "running");
+		const bashDone = events.find(e => e.tool === "bash" && e.status === "error");
+		expect(bashStart?.toolCallId).toBe(bashDone?.toolCallId);
+		expect(bashDone?.ok).toBe(false);
+		expect(bashDone?.summary).toContain("exit 2");
+		expect(typeof bashDone?.durationMs).toBe("number");
+		expect(String(bashDone?.argsPreview)).toContain("<hidden>");
+		expect(String(bashDone?.argsPreview)).not.toContain("secret-123");
+
+		const editDone = events.find(e => e.tool === "edit" && e.status === "done");
+		expect(editDone?.fileDiffs).toEqual([{ path: "src/a.ts", diff: "@@ -1 +1 @@\n-old\n+new" }]);
+
+		const browserDone = events.find(e => e.tool === "browser" && e.status === "done");
+		expect(browserDone?.browserMeta).toEqual({
+			action: "read",
+			url: "https://example.com",
+			pageText: { url: "https://example.com/guide", title: "Guide" },
+		});
+	});
+
+	test("serializes concurrent write calls targeting the same path via write barrier", async () => {
+		const order: string[] = [];
+		const writeTool = {
+			name: "write",
+			label: "write",
+			description: "",
+			parameters: {},
+			execute: async (_id: string, args: { content: string }) => {
+				order.push(`start:${args.content}`);
+				await Bun.sleep(args.content === "first" ? 30 : 5);
+				order.push(`end:${args.content}`);
+				return { content: [{ type: "text", text: "ok" }] };
+			},
+		} as unknown as AgentTool;
+		const session = { cwd: "/repo", getToolByName: () => writeTool } as unknown as ToolSession;
+		await Promise.all([
+			callSessionTool("write", { path: "same.txt", content: "first" }, { session, toolAllowAll: true }),
+			callSessionTool("write", { path: "same.txt", content: "second" }, { session, toolAllowAll: true }),
+		]);
+		const firstThenSecond =
+			JSON.stringify(order) === JSON.stringify(["start:first", "end:first", "start:second", "end:second"]);
+		const secondThenFirst =
+			JSON.stringify(order) === JSON.stringify(["start:second", "end:second", "start:first", "end:first"]);
+		expect(firstThenSecond || secondThenFirst).toBe(true);
+	});
+});
+
+describe("runCodeToolRenderer (TUI)", () => {
+	test("renders summary badges, tail omission for large loops, and error status", async () => {
+		await initTheme(false);
+		const events = Array.from({ length: 12 }, (_, i) => ({
+			op: "read",
+			tool: "read",
+			toolCallId: `r-${i}`,
+			status: i === 11 ? "error" : "done",
+			ok: i !== 11,
+			durationMs: 12,
+			summary: `src/file-${i}.ts`,
+			...(i === 11 ? { error: "ENOENT\nsecond line" } : {}),
+		}));
+		const comp = runCodeToolRenderer.renderResult(
+			{
+				content: [{ type: "text", text: "line1\tcol" }],
+				details: { statusEvents: events, durationMs: 250, truncated: true, exitCode: 1, isError: true },
+				isError: true,
+			},
+			{ expanded: false, isPartial: false },
+			theme,
+			{ title: "Scan files", code: "const x: string = await tools.read({ path: 'a.ts' });" },
+		);
+		const rendered = comp.render(100).join("\n");
+		expect(rendered).toContain("Scan files");
+		expect(rendered).toContain("4 earlier calls");
+		expect(rendered).toContain("file-11.ts");
+		expect(rendered).toContain("ENOENT");
+		expect(rendered).toContain("exit 1");
+		expect(rendered).toContain("head + tail preserved");
+		expect(rendered).not.toContain("\t");
 	});
 });

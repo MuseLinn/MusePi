@@ -150,23 +150,60 @@ export function extractLiveSubCalls(signals: Pick<TailSignals, "subCalls" | "par
 	return out;
 }
 
+function extractLiveStatusEvents(partialResult: unknown): TailSubCallSignal[] {
+	if (!partialResult || typeof partialResult !== "object") return [];
+	const details = (partialResult as { details?: unknown }).details;
+	if (!details || typeof details !== "object") return [];
+	const events = (details as { statusEvents?: unknown }).statusEvents;
+	if (!Array.isArray(events)) return [];
+	const out: TailSubCallSignal[] = [];
+	for (const item of events) {
+		if (!item || typeof item !== "object") continue;
+		const rec = item as { tool?: unknown; op?: unknown; status?: unknown };
+		const rawName =
+			typeof rec.tool === "string" && rec.tool.trim()
+				? rec.tool.trim()
+				: typeof rec.op === "string" && rec.op.trim()
+					? rec.op.trim()
+					: "";
+		if (!rawName || rawName === "__subcall__" || rawName === "timeout-pause" || rawName === "timeout-resume")
+			continue;
+		out.push({
+			name: rawName,
+			running: rec.status === "running",
+		});
+	}
+	return out;
+}
+
 /**
- * When the active tool is `run_code` (PTC) with streaming `subCalls`, pierce
- * through to the latest running sub-call (falling back to the latest entry)
- * so the presence line names the actual step instead of generic code execution.
+ * When the active tool is `run_code` (PTC) with streaming `subCalls` or
+ * `statusEvents`, pierce through to the latest running inner call (falling
+ * back to the latest entry) so the presence line names the actual step instead
+ * of generic code execution.
  */
 function pierceRunCodeSubCall(signals: TailSignals): LivePhrase | null {
 	if (normalizeKey(signals.toolName) !== "runcode") return null;
 	const subs = extractLiveSubCalls(signals);
-	if (subs.length === 0) return null;
+	const statusCalls = extractLiveStatusEvents(signals.partialResult);
+	const all = [...subs, ...statusCalls];
+	if (all.length === 0) return null;
 	let chosen: TailSubCallSignal | undefined;
-	for (let i = subs.length - 1; i >= 0; i--) {
-		if (subs[i]!.running) {
-			chosen = subs[i];
+	for (let i = statusCalls.length - 1; i >= 0; i--) {
+		if (statusCalls[i]!.running) {
+			chosen = statusCalls[i];
 			break;
 		}
 	}
-	chosen ??= subs[subs.length - 1];
+	if (!chosen) {
+		for (let i = subs.length - 1; i >= 0; i--) {
+			if (subs[i]!.running) {
+				chosen = subs[i];
+				break;
+			}
+		}
+	}
+	chosen ??= all[all.length - 1];
 	if (!chosen) return null;
 	const special = SPECIALIZED_SUBCALL_PHRASES[normalizeKey(chosen.name)];
 	if (special) return { phase: special.phase, phrases: labels(special.keys) };

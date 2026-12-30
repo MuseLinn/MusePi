@@ -118,6 +118,14 @@ export function upsertStatusEvent(events: EvalStatusEvent[], event: EvalStatusEv
 			return;
 		}
 	}
+	if (typeof event.toolCallId === "string" && event.toolCallId.length > 0) {
+		const callId = event.toolCallId;
+		const idx = events.findIndex(e => e.toolCallId === callId);
+		if (idx >= 0) {
+			events[idx] = { ...events[idx], ...event };
+			return;
+		}
+	}
 	events.push(event);
 }
 

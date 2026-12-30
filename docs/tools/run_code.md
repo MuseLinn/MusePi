@@ -79,7 +79,9 @@ declare const tools: {
 
 ## Limits and errors
 
-- Model-visible output cap: 8000 code points (`RUN_CODE_MAX_CODEPOINTS`), counted in Unicode code points, not UTF-16 units or bytes.
-- Timeout defaults to the eval default and clamps through `tools.maxTimeout`; `0` disables the idle timeout.
+- Model-visible output cap: 8000 code points (`RUN_CODE_MAX_CODEPOINTS`), counted in Unicode code points, not UTF-16 units or bytes; truncation preserves head (60%) and tail (40%) so trailing stack traces and final summaries remain visible.
+- `timeout: 0` disables the idle timeout (other values clamp via `TOOL_TIMEOUTS.run_code` and `tools.maxTimeout`).
+- `statusEvents` upsert in place by `toolCallId`, stream live via throttled `onUpdate` for all inner tools (not only visual sub-tools), cap persisted entries at `RUN_CODE_MAX_STATUS_EVENTS` (250: first 50 + last 200, recording `totalStatusEvents` when capped), and carry enriched `tool`, `status`, `ok`, `durationMs`, `summary`, redacted `argsPreview`, `outputPreview`, `fileDiffs` (for `edit`/`apply_patch`), and `browserMeta` (for `browser`).
+- Concurrent `Promise.all` writes (`write`/`edit`/`apply_patch`) targeting the same resolved path serialize through a per-path write barrier.
 - Script-side rejections name the mode: in hybrid/script a non-allowlisted call lists the callable set plus `mcp__*`; in code-only only the internal bridges refuse, pointing at the real tool name.
 - Runtime exceptions surface as backend output with a non-zero exit code (`details.isError`), not as protocol errors.

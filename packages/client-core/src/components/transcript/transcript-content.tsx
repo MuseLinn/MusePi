@@ -2419,10 +2419,14 @@ export function AssistantBody({
 							onPreviewImage={onPreviewImage}
 							renderMcpApp={renderMcpApp}
 							widgetRevision={block.name === "widget" ? widgetRevisions?.get(block.id) : undefined}
+							widgetRevisions={block.name === "run_code" ? widgetRevisions : undefined}
 							canAutoRepairWidget={
 								block.name === "widget" && !pending && working !== true
 									? canAutoRepairWidget?.(block.id)
 									: false
+							}
+							canAutoRepairWidgetFor={
+								block.name === "run_code" && !pending && working !== true ? canAutoRepairWidget : undefined
 							}
 						/>,
 					);
@@ -2477,8 +2481,12 @@ export function AssistantBody({
 						onPreviewImage={onPreviewImage}
 						renderMcpApp={renderMcpApp}
 						widgetRevision={block.name === "widget" ? widgetRevisions?.get(block.id) : undefined}
+						widgetRevisions={block.name === "run_code" ? widgetRevisions : undefined}
 						canAutoRepairWidget={
 							block.name === "widget" && !pending && working !== true ? canAutoRepairWidget?.(block.id) : false
+						}
+						canAutoRepairWidgetFor={
+							block.name === "run_code" && !pending && working !== true ? canAutoRepairWidget : undefined
 						}
 					/>,
 				);

@@ -35,15 +35,10 @@ export function collectTurnSources(
 	resultOf: (toolCallId: string) => { isError?: boolean; details?: unknown } | undefined,
 ): TurnSources {
 	const pages = new Map<string, TurnSourcePage>();
-	for (const block of blocks) {
-		if (block.type !== "toolCall" || block.name !== "browser") continue;
-		const id = block.id ?? "";
-		if (!id) continue;
-		const result = resultOf(id);
-		if (result === undefined || result.isError === true) continue;
-		const details = isRecord(result.details) ? result.details : undefined;
-		const fallbackUrl = details ? str(details.url) : null;
-		const action = details ? str(details.action) : null;
+	const ingestBrowserDetails = (details: Record<string, unknown> | undefined): void => {
+		if (!details) return;
+		const fallbackUrl = str(details.url);
+		const action = str(details.action);
 		const ensurePage = (url: string, title?: string): TurnSourcePage => {
 			let page = pages.get(url);
 			if (page === undefined) {
@@ -54,7 +49,7 @@ export function collectTurnSources(
 			return page;
 		};
 		if (action === "open" && fallbackUrl) ensurePage(fallbackUrl).opens += 1;
-		if (action === "read" && details) {
+		if (action === "read") {
 			const pageText = isRecord(details.pageText) ? details.pageText : undefined;
 			const url = pageText ? (str(pageText.url) ?? fallbackUrl) : fallbackUrl;
 			const title = pageText ? (str(pageText.title) ?? undefined) : undefined;
@@ -64,7 +59,7 @@ export function collectTurnSources(
 		// projection is the step card's field set. Keyed by operation id so the
 		// parser still decides which steps count.
 		const rawById = new Map<string, Record<string, unknown>>();
-		const rawOperations = details !== undefined && Array.isArray(details.operations) ? details.operations : [];
+		const rawOperations = Array.isArray(details.operations) ? details.operations : [];
 		for (const raw of rawOperations) {
 			if (isRecord(raw)) {
 				const rawId = str(raw.id);
@@ -81,6 +76,36 @@ export function collectTurnSources(
 			const page = ensurePage(url, operation.pageTitle);
 			if (operation.action === "observe") page.read = true;
 			if (operation.action === "goto") page.opens += 1;
+		}
+	};
+
+	for (const block of blocks) {
+		if (block.type !== "toolCall") continue;
+		const id = block.id ?? "";
+		if (!id) continue;
+		if (block.name === "browser") {
+			const result = resultOf(id);
+			if (result === undefined || result.isError === true) continue;
+			ingestBrowserDetails(isRecord(result.details) ? result.details : undefined);
+		} else if (block.name === "run_code") {
+			const details = isRecord(resultOf(id)?.details)
+				? (resultOf(id)?.details as Record<string, unknown>)
+				: undefined;
+			if (!details) continue;
+			const events = Array.isArray(details.statusEvents) ? details.statusEvents : [];
+			for (const rawEvent of events) {
+				if (!isRecord(rawEvent)) continue;
+				const tool = str(rawEvent.tool) ?? str(rawEvent.op) ?? "";
+				if (tool !== "browser" || rawEvent.ok === false || rawEvent.hasError === true) continue;
+				ingestBrowserDetails(isRecord(rawEvent.browserMeta) ? rawEvent.browserMeta : undefined);
+			}
+			const subCalls = Array.isArray(details.subCalls) ? details.subCalls : [];
+			for (const rawSub of subCalls) {
+				if (!isRecord(rawSub) || rawSub.name !== "browser") continue;
+				const subRes = isRecord(rawSub.result) ? rawSub.result : undefined;
+				if (!subRes || subRes.isError === true) continue;
+				ingestBrowserDetails(isRecord(subRes.details) ? subRes.details : undefined);
+			}
 		}
 	}
 	const list = [...pages.values()];

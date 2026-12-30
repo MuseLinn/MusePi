@@ -3145,3 +3145,151 @@
 	color: var(--tv-err);
 	font-size: 10px;
 }
+
+/* ---- run_code interactive inner-call trace ---- */
+
+.tv-rc-calls {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+.tv-rc-call {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--tv-fg) 3.5%, transparent);
+}
+
+.tv-rc-call--err {
+	background: color-mix(in oklab, var(--tv-err) 7%, transparent);
+}
+
+.tv-rc-call-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	padding: 4px 8px;
+	font-size: 12px;
+	line-height: 1.4;
+}
+
+.tv-rc-call-head--btn {
+	width: 100%;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.tv-rc-call-head--btn:hover,
+.tv-rc-call-head--btn:focus-visible {
+	background: color-mix(in oklab, var(--tv-fg) 5.5%, transparent);
+}
+
+.tv-rc-glyph {
+	flex: none;
+	width: 12px;
+	text-align: center;
+	font-size: 11px;
+	color: var(--tv-ok);
+}
+
+.tv-rc-glyph.tv-rc-call--run {
+	color: var(--tv-accent);
+}
+
+.tv-rc-glyph.tv-rc-call--err {
+	color: var(--tv-err);
+}
+
+.tv-rc-tool {
+	flex: none;
+	font-family: var(--tv-mono);
+	font-size: 11.5px;
+	font-weight: 500;
+	color: var(--tv-fg);
+}
+
+.tv-rc-mcp {
+	display: inline-flex;
+	align-items: baseline;
+}
+
+.tv-rc-mcp-ns {
+	color: var(--tv-muted);
+}
+
+.tv-rc-mcp-dot {
+	color: var(--tv-faint);
+}
+
+.tv-rc-detail {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--tv-muted);
+	font-size: 11.5px;
+}
+
+.tv-rc-dur {
+	flex: none;
+	margin-left: auto;
+	color: var(--tv-faint);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.tv-rc-call-body {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 0 8px 8px 26px;
+}
+
+.tv-rc-omitted {
+	font-size: 11.5px;
+	padding: 2px 4px;
+}
+
+.tv-rc-code-sum {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.tv-rc-copy {
+	margin-left: auto;
+	padding: 2px 8px;
+	border: 1px solid var(--tv-border);
+	border-radius: var(--radius-sm);
+	background: var(--tv-raised);
+	color: var(--tv-muted);
+	font-size: 11px;
+	line-height: 1.4;
+	cursor: pointer;
+}
+
+.tv-rc-copy:hover,
+.tv-rc-copy:focus-visible {
+	color: var(--tv-fg);
+	border-color: var(--tv-ring);
+}
+
+.tv-rc-copy--done {
+	color: var(--tv-ok);
+	border-color: color-mix(in oklab, var(--tv-ok) 45%, transparent);
+}
+
+.tr-subcall-more {
+	align-self: flex-start;
+	margin-top: 2px;
+}

@@ -644,8 +644,19 @@ function chunkToString(chunk: unknown, encoding?: BufferEncoding): string {
 	return String(chunk);
 }
 
+/** Collapse oversized base64 image payloads dumped via `console.log(toolResult)`
+ *  so accidental logging cannot exhaust the model-facing output budget. */
+function redactConsoleBase64(text: string): string {
+	if (text.length < 140) return text;
+	return text
+		.replace(/("data"\s*:\s*['"]?)[A-Za-z0-9+/=]{120,}(['"]?)/g, "$1[base64 omitted]$2")
+		.replace(/(data:image\/[a-zA-Z0-9.+-]+;base64,)[A-Za-z0-9+/=]{120,}/g, "$1[base64 omitted]")
+		.replace(/(data:\s*['"])[A-Za-z0-9+/=]{120,}(['"])/g, "$1[base64 omitted]$2");
+}
+
 function formatConsoleArgs(args: unknown[]): string {
-	return args
+	const text = args
 		.map(arg => (typeof arg === "string" ? arg : util.inspect(arg, { depth: 6, colors: false, breakLength: 120 })))
 		.join(" ");
+	return redactConsoleBase64(text);
 }

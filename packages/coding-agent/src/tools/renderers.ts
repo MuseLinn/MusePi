@@ -37,6 +37,7 @@ import { recallToolRenderer, reflectToolRenderer, retainToolRenderer } from "./m
 import { orchestratorToolRenderer } from "./orchestrator";
 import { readToolRenderer } from "./read";
 import { resolveRenderer } from "./resolve";
+import { runCodeToolRenderer } from "./run-code-render";
 import { thinkToolRenderer } from "./think";
 import { todoToolRenderer } from "./todo";
 import { createVibeToolRenderer } from "./vibe";
@@ -114,6 +115,7 @@ export const toolRenderers: Record<string, ToolRenderer> = {
 	computer: computerToolRenderer as ToolRenderer,
 	debug: debugToolRenderer as ToolRenderer,
 	eval: evalToolRenderer as ToolRenderer,
+	run_code: runCodeToolRenderer as ToolRenderer,
 	edit: editToolRenderer as ToolRenderer,
 	apply_patch: editToolRenderer as ToolRenderer,
 	glob: globToolRenderer as ToolRenderer,
