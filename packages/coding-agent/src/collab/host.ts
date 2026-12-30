@@ -16,6 +16,7 @@ import type { ImageContent, TextContent } from "@musepi/pi-ai";
 import { logger } from "@musepi/pi-utils";
 import type {
 	BusChannel,
+	CollabAskRequest,
 	CollabUiRequest,
 	CollabUiRequestDraft,
 	CollabUiResponseValue,
@@ -278,6 +279,12 @@ export interface CollabApprovalProvider {
 	subscribe(listener: () => void): () => void;
 }
 
+/** Host-owned ask state exposed to writable remote devices. */
+export interface CollabAskProvider {
+	list(): CollabAskRequest[];
+	subscribe(listener: () => void): () => void;
+}
+
 /**
  * Peer-safe projection of `extensions.list` — the ONE shape a collab peer
  * (any hello-admitted share-link holder, read-only included) may receive.
@@ -459,6 +466,9 @@ export class CollabHost {
 	#approvals?: CollabApprovalProvider;
 	#approvalUnsubscribe?: () => void;
 	#pendingApprovals = new Map<string, ToolApprovalRequest>();
+	#asks?: CollabAskProvider;
+	#askUnsubscribe?: () => void;
+	#pendingAsks = new Map<string, CollabAskRequest>();
 	#focusActive: boolean;
 	#socket: CollabSocket | null = null;
 	#link = "";
@@ -501,10 +511,16 @@ export class CollabHost {
 	 */
 	deviceDirectory: CollabDeviceDirectory = new CollabDeviceDirectory();
 
-	constructor(ctx: InteractiveModeContext, mode: CollabHostMode = "session", approvals?: CollabApprovalProvider) {
+	constructor(
+		ctx: InteractiveModeContext,
+		mode: CollabHostMode = "session",
+		approvals?: CollabApprovalProvider,
+		asks?: CollabAskProvider,
+	) {
 		this.#ctx = ctx;
 		this.#mode = mode;
 		this.#approvals = approvals;
+		this.#asks = asks;
 		this.#focusActive = mode === "session";
 	}
 
@@ -697,6 +713,8 @@ export class CollabHost {
 		}
 		this.#approvalUnsubscribe = this.#approvals?.subscribe(() => this.#syncApprovals());
 		this.#syncApprovals();
+		this.#askUnsubscribe = this.#asks?.subscribe(() => this.#syncAsks());
+		this.#syncAsks();
 		this.#updateStatusSegment();
 	}
 
@@ -722,6 +740,9 @@ export class CollabHost {
 		this.#approvalUnsubscribe?.();
 		this.#approvalUnsubscribe = undefined;
 		this.#pendingApprovals.clear();
+		this.#askUnsubscribe?.();
+		this.#askUnsubscribe = undefined;
+		this.#pendingAsks.clear();
 		clearTimeout(this.#stateDebounce ?? undefined);
 		this.#stateDebounce = null;
 		clearTimeout(this.#agentsDebounce ?? undefined);
@@ -966,6 +987,9 @@ export class CollabHost {
 			for (const request of this.#pendingApprovals.values()) {
 				socket.send({ t: "approval-request", request }, fromPeer);
 			}
+			for (const request of this.#pendingAsks.values()) {
+				socket.send({ t: "ask-request", request }, fromPeer);
+			}
 		}
 	}
 
@@ -1003,6 +1027,7 @@ export class CollabHost {
 			this.#sessionId = "";
 			this.#focusActive = false;
 			this.#syncApprovals();
+			this.#syncAsks();
 			this.#ctx.session.emitNotice("info", "Collab focus returned to the workspace directory", "collab");
 			this.#updateStatusSegment();
 			return;
@@ -1058,6 +1083,7 @@ export class CollabHost {
 		};
 		this.#focusActive = true;
 		this.#syncApprovals();
+		this.#syncAsks();
 		this.#scheduleStateBroadcast();
 		this.#scheduleAgentsBroadcast();
 		return true;
@@ -1118,6 +1144,7 @@ export class CollabHost {
 		}
 		if (typeof frame.requestId === "string" && frame.requestId) {
 			this.#ctx.workspace?.resolveAsk?.(frame.requestId, frame.answer ?? frame.value ?? null);
+			this.#syncAsks();
 			return;
 		}
 		if (typeof frame.reqId === "number") {
@@ -1181,6 +1208,22 @@ export class CollabHost {
 			}
 		}
 		this.#pendingApprovals = next;
+	}
+
+	#syncAsks(): void {
+		const next = new Map<string, CollabAskRequest>();
+		if (this.#focusActive) {
+			for (const request of this.#asks?.list() ?? []) next.set(request.requestId, request);
+		}
+		for (const requestId of this.#pendingAsks.keys()) {
+			if (!next.has(requestId)) this.#sendWritablePeers({ t: "ask-request-end", requestId });
+		}
+		for (const request of next.values()) {
+			if (!this.#pendingAsks.has(request.requestId)) {
+				this.#sendWritablePeers({ t: "ask-request", request });
+			}
+		}
+		this.#pendingAsks = next;
 	}
 
 	/**

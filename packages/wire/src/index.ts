@@ -1318,6 +1318,29 @@ export type CollabUiRequestDraft =
 export type CollabUiRequest = CollabUiRequestDraft & { reqId: number };
 
 /** A tool call awaiting an operator decision on the authoritative host. */
+/** A pending ask the host wants a writable peer to answer. */
+export type CollabAskRequest =
+	| {
+			requestId: string;
+			title: string;
+			options: string[] | null;
+			multi: boolean;
+			mode: "select" | "input";
+			timeoutMs?: number;
+			initialIndex?: number;
+			helpText?: string;
+			disabledIndices?: readonly number[];
+			prefill?: string;
+	  }
+	| {
+			requestId: string;
+			title: string;
+			mode: "dialog";
+			questions: unknown[] | null;
+			timeoutMs?: number;
+			helpText?: string;
+	  };
+
 export interface ToolApprovalRequest {
 	requestId: string;
 	tool: string;
@@ -1376,6 +1399,7 @@ export type PeerFrame =
 	| { t: "config"; thinkingLevel?: string; model?: string }
 	| { t: "ui-response"; reqId: number; value?: CollabUiResponseValue }
 	| { t: "approval-response"; requestId: string; approved: boolean }
+	| { t: "ask-response"; requestId: string; answer?: unknown }
 	| { t: "abort" }
 	| { t: "agent-cmd"; cmd: "chat" | "kill" | "revive"; agentId: string; text?: string }
 	| { t: "fetch-transcript"; reqId: number; agentId: string; fromByte: number }
@@ -1440,6 +1464,8 @@ export type HostFrame =
 	| { t: "ui-request-end"; reqId: number }
 	| { t: "approval-request"; request: ToolApprovalRequest }
 	| { t: "approval-request-end"; requestId: string }
+	| { t: "ask-request"; request: CollabAskRequest }
+	| { t: "ask-request-end"; requestId: string }
 	/** Targeted reply to fetch-transcript; `text` is decoded JSONL from `fromByte`, `newSize` the next offset base. */
 	| { t: "transcript"; reqId: number; text: string; newSize: number; error?: string }
 	/** Targeted reply to rpc-request; `ok:false` carries the failure reason. */
@@ -1672,8 +1698,11 @@ export interface SessionDirectoryInfo {
  *   answered by the `ui-response` peer frame. Peers that predate the
  *   grammar would silently drop `ui-request` (asks hang forever on the
  *   host), so they must be rejected at hello.
+ * - `4`: daemon ask cards travel as `ask-request`/`ask-request-end` and are
+ *   answered with `ask-response`. A v3 peer would drop those frames and
+ *   leave the host waiting, so hello rejects the older protocol.
  */
-export const COLLAB_PROTO = 3;
+export const COLLAB_PROTO = 4;
 
 /** Parameter key used for intent tracing (e.g. prompt explanation/reasoning) */
 export const INTENT_FIELD = "i";

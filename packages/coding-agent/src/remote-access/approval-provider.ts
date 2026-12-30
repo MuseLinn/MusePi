@@ -1,6 +1,6 @@
-import type { ToolApprovalRequest } from "@musepi/pi-wire";
-import type { CollabApprovalProvider } from "../collab/host";
-import type { ApprovalBridge } from "../daemon/approval-bridge";
+import type { CollabAskRequest, ToolApprovalRequest } from "@musepi/pi-wire";
+import type { CollabApprovalProvider, CollabAskProvider } from "../collab/host";
+import { type ApprovalBridge, askRequestPayload } from "../daemon/approval-bridge";
 
 export interface RemoteApprovalSession {
 	sessionId: string;
@@ -39,6 +39,39 @@ export function createRemoteApprovalProvider(getFocus: () => RemoteApprovalSessi
 		},
 		resolve(requestId, approved) {
 			return getFocus()?.approvals.resolve(requestId, approved) ?? false;
+		},
+		subscribe(listener) {
+			listeners.add(listener);
+			refresh();
+			return () => listeners.delete(listener);
+		},
+		refresh,
+	};
+}
+
+export interface RemoteAskProvider extends CollabAskProvider {
+	refresh(): void;
+}
+
+/** Adapt the focused daemon session's pending asks to the remote-access host. */
+export function createRemoteAskProvider(getFocus: () => RemoteApprovalSession | null): RemoteAskProvider {
+	const listeners = new Set<() => void>();
+	let focus: RemoteApprovalSession | null = null;
+	let unsubscribe: (() => void) | undefined;
+	const notify = (): void => {
+		for (const listener of listeners) listener();
+	};
+	const refresh = (): void => {
+		const next = getFocus();
+		if (next === focus) return;
+		unsubscribe?.();
+		focus = next;
+		unsubscribe = focus?.approvals.subscribe(notify);
+		notify();
+	};
+	return {
+		list(): CollabAskRequest[] {
+			return [...(getFocus()?.approvals.pendingAsks.values() ?? [])].map(askRequestPayload);
 		},
 		subscribe(listener) {
 			listeners.add(listener);

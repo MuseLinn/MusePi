@@ -345,6 +345,73 @@ describe("Wave 1 unified RPC, group routing & approval/ask/handoff contracts", (
 		}
 	});
 
+	it("forwards a pending dialog ask to a writable peer and resolves the peer answer", async () => {
+		installInMemoryRelay();
+		try {
+			await withIsolatedRelay(async () => {
+				const cwd = makeTempDir("collab-asks-");
+				const pending = new Map<
+					string,
+					{ requestId: string; title: string; mode: "dialog"; questions: unknown[] }
+				>();
+				const listeners = new Set<() => void>();
+				const seen: string[] = [];
+				const host = new CollabHost(
+					makeCtx(cwd, {
+						listWorkspaceSessions: async () => [],
+						subscribeWorkspace: () => () => {},
+						switchWorkspaceSession: async () => true,
+						resolveAsk: (requestId: string, answer: unknown) => {
+							seen.push(`ask:${requestId}:${JSON.stringify(answer)}`);
+							pending.delete(requestId);
+							for (const fn of listeners) fn();
+							return true;
+						},
+					}),
+					"session",
+					undefined,
+					{
+						list: () => [...pending.values()],
+						subscribe: listener => {
+							listeners.add(listener);
+							return () => listeners.delete(listener);
+						},
+					},
+				);
+				await host.start("ws://localhost:8787");
+				try {
+					const peer = await joinPeer(host.link, true);
+					try {
+						expect((await peer.nextFrame()).t).toBe("welcome");
+						pending.set("ask-1", {
+							requestId: "ask-1",
+							title: "Layout",
+							mode: "dialog",
+							questions: [{ id: "layout", question: "Keep?", options: [{ label: "Yes" }] }],
+						});
+						for (const fn of listeners) fn();
+						const frame = await peer.nextFrame();
+						expect(frame.t).toBe("ask-request");
+						peer.socket.send({
+							t: "ask-response",
+							requestId: "ask-1",
+							answer: { kind: "submit", results: [] },
+						} as unknown as CollabFrame);
+						await new Promise(resolve => setTimeout(resolve, 60));
+						expect(seen).toEqual(['ask:ask-1:{"kind":"submit","results":[]}']);
+						expect((await peer.nextFrame()).t).toBe("ask-request-end");
+					} finally {
+						peer.socket.close();
+					}
+				} finally {
+					await host.stop("done");
+				}
+			});
+		} finally {
+			uninstallInMemoryRelay();
+		}
+	});
+
 	it("supports terminal.read tail slicing, forwards terminal-event frames, and cleans up on disconnect", async () => {
 		const fakeCore = {
 			get: (id: string) =>

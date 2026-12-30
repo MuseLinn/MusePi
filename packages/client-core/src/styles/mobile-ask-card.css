@@ -1,0 +1,400 @@
+/* Phone ask cards. The mobile entry does not load the desktop GUI sheets that
+ * size `.gui-ask-card` and `.remixicon`. An SVG with only a viewBox then grows
+ * to the dock width, and the question, options, and submit stay unreachable. */
+
+.remixicon {
+	width: 1em;
+	height: 1em;
+	flex: none;
+}
+
+.remixicon.h-3,
+.remixicon.w-3 {
+	width: 12px;
+	height: 12px;
+}
+
+.remixicon.h-3\.5,
+.remixicon.w-3\.5 {
+	width: 14px;
+	height: 14px;
+}
+
+.sh-dock-stack .gui-ask-card {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	width: 100%;
+	max-width: none;
+	margin: 0;
+	padding: 12px;
+	border-radius: var(--radius-xl);
+	opacity: 1;
+}
+
+.sh-dock-stack .gui-ask-card-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: var(--control-height-touch);
+	color: var(--color-text);
+}
+
+.sh-dock-stack .gui-ask-card-title {
+	flex: 1;
+	min-width: 0;
+	font-size: var(--ui-font-size);
+	font-weight: 600;
+	line-height: 1.4;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.sh-dock-stack .gui-ask-card-badge {
+	flex-shrink: 0;
+	padding: 1px 6px;
+	border-radius: var(--radius-full);
+	background: var(--bg-inset);
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-variant-numeric: tabular-nums;
+}
+
+.sh-dock-stack .gui-ask-card-chevron {
+	flex-shrink: 0;
+	width: 16px;
+	height: 16px;
+	opacity: 0.6;
+}
+
+.sh-dock-stack .gui-ask-card-chevron--open {
+	transform: rotate(180deg);
+}
+
+.sh-dock-stack .gui-ask-card-x {
+	display: grid;
+	place-items: center;
+	flex-shrink: 0;
+	width: var(--control-height-touch);
+	height: var(--control-height-touch);
+	border: none;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+}
+
+.sh-dock-stack .gui-ask-countdown {
+	flex-shrink: 0;
+	font-size: var(--ui-font-size-xs);
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text-muted);
+}
+
+.sh-dock-stack .gui-ask-countdown--urgent {
+	color: var(--color-warning, var(--color-danger));
+	font-weight: 600;
+}
+
+.sh-dock-stack .gui-ask-help,
+.sh-dock-stack .gui-ask-multi-hint {
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.4;
+	color: var(--color-text-muted);
+}
+
+.sh-dock-stack .gui-ask-body,
+.sh-dock-stack .gui-ask-opts,
+.sh-dock-stack .gui-ask-opt-wrap,
+.sh-dock-stack .gui-ask-summary {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.sh-dock-stack .gui-ask-opts {
+	gap: 8px;
+	max-height: min(42vh, 360px);
+	overflow-y: auto;
+	overflow-x: hidden;
+}
+
+.sh-dock-stack .gui-ask-opt-main {
+	position: relative;
+	display: flex;
+	align-items: stretch;
+}
+
+.sh-dock-stack .gui-ask-opt {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	width: 100%;
+	min-height: var(--control-height-touch);
+	padding: 10px 44px 10px 12px;
+	border-radius: var(--radius-lg);
+	border: 1px solid var(--border);
+	background: color-mix(in oklab, var(--color-text) 3.5%, transparent);
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	text-align: left;
+}
+
+.sh-dock-stack .gui-ask-opt--other {
+	align-items: center;
+	padding-right: 12px;
+	border-style: dashed;
+	color: var(--color-text-muted);
+}
+
+.sh-dock-stack .gui-ask-opt--selected,
+.sh-dock-stack .gui-ask-opt--rec {
+	border-color: color-mix(in oklab, var(--color-accent) 45%, var(--border));
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+}
+
+.sh-dock-stack .gui-ask-opt--disabled {
+	opacity: 0.45;
+}
+
+.sh-dock-stack .gui-ask-opt-check {
+	display: grid;
+	place-items: center;
+	flex-shrink: 0;
+	width: 18px;
+	height: 18px;
+	margin-top: 2px;
+	color: var(--color-accent);
+}
+
+.sh-dock-stack .gui-ask-opt-ring,
+.sh-dock-stack .gui-ask-opt-box {
+	display: block;
+	width: 14px;
+	height: 14px;
+	border: 1.5px solid color-mix(in oklab, var(--color-text) 28%, transparent);
+}
+
+.sh-dock-stack .gui-ask-opt-ring {
+	border-radius: var(--radius-full);
+}
+
+.sh-dock-stack .gui-ask-opt-box {
+	border-radius: var(--radius-sm);
+}
+
+.sh-dock-stack .gui-ask-opt-content {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+	flex: 1;
+}
+
+.sh-dock-stack .gui-ask-opt-label {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+	font-weight: 550;
+	line-height: 1.35;
+}
+
+.sh-dock-stack .gui-ask-opt-label > span:first-child {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.sh-dock-stack .gui-ask-opt-desc {
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.4;
+	color: var(--color-text-muted);
+}
+
+.sh-dock-stack .gui-ask-opt-rec-pill {
+	display: inline-flex;
+	align-items: center;
+	padding: 1px 6px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	color: var(--color-text);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.sh-dock-stack .gui-ask-row-note-btn {
+	position: absolute;
+	top: 0;
+	right: 0;
+	display: grid;
+	place-items: center;
+	width: var(--control-height-touch);
+	height: var(--control-height-touch);
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+}
+
+.sh-dock-stack .gui-ask-row-note-btn--filled,
+.sh-dock-stack .gui-ask-row-note-btn--open {
+	color: var(--color-accent);
+}
+
+.sh-dock-stack .gui-ask-note-editor,
+.sh-dock-stack .gui-ask-note-line,
+.sh-dock-stack .gui-ask-reveal {
+	margin-left: 8px;
+}
+
+.sh-dock-stack .gui-ask-note-line {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
+}
+
+.sh-dock-stack .gui-ask-textarea,
+.sh-dock-stack .gui-input {
+	width: 100%;
+	min-height: var(--control-height-touch);
+	padding: 10px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--bg-raised);
+	color: var(--color-text);
+	font: inherit;
+}
+
+.sh-dock-stack .gui-ask-tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.sh-dock-stack .gui-ask-tab {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 36px;
+	padding: 6px 12px;
+	border-radius: var(--radius-full);
+	border: 1px solid transparent;
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 550;
+}
+
+.sh-dock-stack .gui-ask-tab--active {
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	border-color: color-mix(in oklab, var(--color-accent) 40%, transparent);
+	color: var(--color-text);
+}
+
+.sh-dock-stack .gui-ask-progress {
+	margin-left: auto;
+	align-self: center;
+	font-size: 11px;
+	color: var(--color-text-muted);
+}
+
+.sh-dock-stack .gui-ask-footer {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding-top: 8px;
+	border-top: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
+}
+
+.sh-dock-stack .gui-ask-footer-meta {
+	display: none;
+}
+
+.sh-dock-stack .gui-ask-footer-actions,
+.sh-dock-stack .gui-ask-summary-actions,
+.sh-dock-stack .gui-ask-card .flex {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-left: auto;
+}
+
+.sh-dock-stack .gui-ask-card .gui-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: var(--control-height-touch);
+	padding: 8px 14px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--bg-raised);
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+}
+
+.sh-dock-stack .gui-ask-card .gui-btn-primary {
+	border-color: transparent;
+	background: var(--color-accent);
+	color: var(--color-accent-fg, #fff);
+	font-weight: 600;
+}
+
+.sh-dock-stack .gui-ask-card .gui-btn:disabled {
+	opacity: 0.5;
+}
+
+.sh-dock-stack .gui-ask-dialog-preview {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.sh-dock-stack .gui-ask-dialog-preview-pane {
+	max-height: 180px;
+	overflow: auto;
+	padding: 8px 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+}
+
+.sh-dock-stack .gui-ask-summary-row {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	width: 100%;
+	min-height: var(--control-height-touch);
+	padding: 8px 10px;
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	text-align: left;
+	color: var(--color-text);
+}
+
+.sh-dock-stack .gui-ask-summary-q {
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	color: var(--color-text-muted);
+}
+
+.sh-dock-stack .gui-ask-chat-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 36px;
+	padding: 4px 8px;
+	border: 0;
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+}
+
+.sh-dock-stack {
+	max-height: min(58vh, 520px);
+}

@@ -11,6 +11,7 @@ import type { ImageContent, Model } from "@musepi/pi-ai";
 import type {
 	AgentSnapshot as WireAgentSnapshot,
 	BusChannel,
+	CollabAskRequest,
 	CollabUiRequest,
 	Participant,
 	PeerFrame,
@@ -134,6 +135,8 @@ export type CollabFrame =
 	| { t: "ui-request-end"; reqId: number }
 	| { t: "approval-request"; request: ToolApprovalRequest }
 	| { t: "approval-request-end"; requestId: string }
+	| { t: "ask-request"; request: CollabAskRequest }
+	| { t: "ask-request-end"; requestId: string }
 	/** Targeted reply to fetch-transcript; `error` marks a terminal read failure that peers must surface without hot retrying. */
 	| { t: "transcript"; reqId: number; text: string; newSize: number; error?: string }
 	/** Targeted reply to rpc-request; `ok:false` carries the failure reason. */

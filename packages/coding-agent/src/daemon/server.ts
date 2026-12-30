@@ -154,7 +154,7 @@ import guidedGoalInterviewPrompt from "../prompts/goals/guided-goal-interview.md
 import manualContinuePrompt from "../prompts/system/manual-continue.md" with { type: "text" };
 import planModeApprovedPrompt from "../prompts/system/plan-mode-approved.md" with { type: "text" };
 import planModeCompactInstructionsPrompt from "../prompts/system/plan-mode-compact-instructions.md" with { type: "text" };
-import { createRemoteApprovalProvider } from "../remote-access/approval-provider";
+import { createRemoteApprovalProvider, createRemoteAskProvider } from "../remote-access/approval-provider";
 import { agentRoleOf, sessionRowTitle } from "../session/agent-role";
 import type { PrewalkSnapshot } from "../session/agent-session-types";
 import { BlobStore, isBlobRef, resolveImageData } from "../session/blob-store";
@@ -7047,6 +7047,7 @@ export class DaemonServer {
 				const focusSession = (): CollabSessionLike =>
 					(focus?.agentSession as unknown as CollabSessionLike | undefined) ?? noopCollabSession;
 				const remoteApprovals = createRemoteApprovalProvider(() => focus);
+				const remoteAsks = createRemoteAskProvider(() => focus);
 				const peerConns = new Map<number, DaemonConnection>();
 				const peerTerminals = new Map<number, Set<string>>();
 				let collabHostRef: CollabHost | null = null;
@@ -7128,6 +7129,7 @@ export class DaemonServer {
 							}
 							focus = next;
 							remoteApprovals.refresh();
+							remoteAsks.refresh();
 							return true;
 						},
 						// Remote peers manage the
@@ -7465,7 +7467,7 @@ export class DaemonServer {
 						if (shareRef && this.#collab === shareRef) void this.#stopShare("share time limit reached");
 					},
 				});
-				const collabHost = new CollabHost(stubCtx as never, collabMode, remoteApprovals);
+				const collabHost = new CollabHost(stubCtx as never, collabMode, remoteApprovals, remoteAsks);
 				collabHostRef = collabHost;
 				collabHost.deviceDirectory = await this.#resolveDeviceDirectory();
 				collabHost.onEnded = reason => {

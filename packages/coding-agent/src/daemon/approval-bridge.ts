@@ -1148,6 +1148,7 @@ export function createApprovalBridge(
 						record.resolve(undefined);
 						onAskResolved?.(requestId);
 						rememberAsk(requestId);
+						notifyApprovals();
 					},
 					askBackstopMs(record),
 				);
@@ -1157,9 +1158,11 @@ export function createApprovalBridge(
 					record.resolve(undefined);
 					onAskResolved?.(requestId);
 					rememberAsk(requestId);
+					notifyApprovals();
 				};
 				dialogOptions?.signal?.addEventListener("abort", onAbort, { once: true });
 				onAsk(record);
+				notifyApprovals();
 				return await promise;
 			}
 			const isOnceOnly = dialogOptions?.onceOnly === true;
@@ -1402,6 +1405,7 @@ export function createApprovalBridge(
 					record.resolve(undefined);
 					onAskResolved?.(requestId);
 					rememberAsk(requestId);
+					notifyApprovals();
 				},
 				askBackstopMs(record),
 			);
@@ -1411,9 +1415,11 @@ export function createApprovalBridge(
 				record.resolve(undefined);
 				onAskResolved?.(requestId);
 				rememberAsk(requestId);
+				notifyApprovals();
 			};
 			dialogOptions?.signal?.addEventListener("abort", onAbort, { once: true });
 			onAsk(record);
+			notifyApprovals();
 			return await promise;
 		},
 		notify: () => {},
@@ -1460,10 +1466,12 @@ export function createApprovalBridge(
 					record.resolve(undefined);
 					onAskResolved?.(requestId);
 					rememberAsk(requestId);
+					notifyApprovals();
 				},
 				askBackstopMs(record),
 			);
 			onAsk(record);
+			notifyApprovals();
 			return await promise;
 		},
 		async requestSecret(request: AgentSecretRequest) {
@@ -1869,6 +1877,7 @@ export function createApprovalBridge(
 			record.resolve(choice);
 			onAskResolved?.(requestId);
 			rememberAsk(requestId);
+			notifyApprovals();
 			return true;
 		},
 		pendingSecrets,

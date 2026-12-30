@@ -474,6 +474,54 @@ describe("PeerClient frame apply", () => {
 		expect(viewer.approvalRequest).toBeNull();
 	});
 
+	it("surfaces a dialog ask and answers it with ask-response", async () => {
+		const sent: PeerFrame[] = [];
+		const sendSpy = vi.spyOn(CollabSocket.prototype, "send").mockImplementation((frame: PeerFrame) => {
+			sent.push(frame);
+		});
+		try {
+			const client = liveClient();
+			client.applyFrameForTest({
+				t: "ask-request",
+				request: {
+					requestId: "ask-1",
+					title: "Layout",
+					mode: "dialog",
+					questions: [{ id: "layout", question: "Keep the composer?", options: [{ label: "Yes" }] }],
+				},
+			});
+			expect(client.getSnapshot().pendingAsks?.map(ask => ask.requestId)).toEqual(["ask-1"]);
+			await client.rpc("session.askAnswer", {
+				requestId: "ask-1",
+				answer: { kind: "submit", results: [] },
+			});
+			expect(sent).toEqual([{ t: "ask-response", requestId: "ask-1", answer: { kind: "submit", results: [] } }]);
+			client.applyFrameForTest({ t: "ask-request-end", requestId: "ask-1" });
+			expect(client.getSnapshot().pendingAsks).toEqual([]);
+		} finally {
+			sendSpy.mockRestore();
+		}
+	});
+
+	it("ignores asks on a read-only link and clears them on welcome", () => {
+		const request = {
+			requestId: "ask-ro",
+			title: "Layout",
+			mode: "dialog" as const,
+			questions: [{ id: "layout", question: "Keep the composer?", options: [{ label: "Yes" }] }],
+		};
+		const viewer = new PeerClient(LINK, "viewer");
+		viewer.applyFrameForTest(welcomeFrame(0, true));
+		viewer.applyFrameForTest({ t: "ask-request", request });
+		expect(viewer.getSnapshot().pendingAsks ?? []).toEqual([]);
+
+		const client = liveClient();
+		client.applyFrameForTest({ t: "ask-request", request });
+		expect(client.getSnapshot().pendingAsks?.length).toBe(1);
+		client.applyFrameForTest(welcomeFrame(0));
+		expect(client.getSnapshot().pendingAsks ?? []).toEqual([]);
+	});
+
 	it("clears approvals when a session ends or the peer returns to the workspace directory", () => {
 		const request = { requestId: "approval-expired", tool: "bash", args: null, prompt: "Allow bash" };
 		const ended = liveClient();

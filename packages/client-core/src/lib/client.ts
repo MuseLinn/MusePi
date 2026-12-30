@@ -12,6 +12,7 @@ import { COLLAB_PROTO, CollabSocket, encodeBase64Url, importRoomKey, parseCollab
 import {
 	type AgentSnapshot,
 	type AssistantMessage,
+	type CollabAskRequest,
 	type CollabUiRequest,
 	type CollabUiResponseValue,
 	entryStartMs,
@@ -397,6 +398,9 @@ export class PeerClient {
 	#uiRequestQueue: CollabUiRequest[] = [];
 	#approvalRequest: ApprovalRequest | null = null;
 	#approvalQueue: ApprovalRequest[] = [];
+	#pendingAsks: PendingAskRequest[] = [];
+	#askReqIds = new Map<number, string>();
+	#askSeq = 0;
 	#snapshot: PeerSnapshot;
 	/** Non-null while a window flush of listener notifications is pending. */
 	#flushTimer: Timer | null = null;
@@ -591,6 +595,17 @@ export class PeerClient {
 	}
 
 	sendUiResponse(reqId: number, value?: CollabUiResponseValue): void {
+		const askId = this.#askReqIds.get(reqId);
+		if (askId) {
+			this.#socket.send({ t: "ask-response", requestId: askId, answer: value ?? null });
+			if (this.#uiRequest?.reqId === reqId) {
+				if (this.#uiRequest.kind === "select" && this.#uiRequest.selectionMarker === "checkbox") {
+					this.#uiRequestPending = true;
+				}
+				this.#commit();
+			}
+			return;
+		}
 		this.#socket.send({ t: "ui-response", reqId, value });
 		if (this.#uiRequest?.reqId === reqId) {
 			// Multi-select (checkbox) questions run a host-side toggle loop:
@@ -625,6 +640,7 @@ export class PeerClient {
 	selectWorkspaceSession(sessionId: string | null): void {
 		this.#focusedSessionId = sessionId;
 		this.#clearApprovals();
+		this.#clearAsks();
 		// Both a focus switch and a return to the draft discard the previous
 		// session's rendered state. The next welcome (or workspace directory)
 		// must never leave the old transcript visible under a new title.
@@ -741,6 +757,15 @@ export class PeerClient {
 	 * (e.g. longer deadlines for `stt.transcribe`, or `0` to disable).
 	 */
 	rpc<T>(method: string, params?: unknown, opts?: { timeoutMs?: number }): Promise<T> {
+		if (method === "session.askAnswer") {
+			const record =
+				params && typeof params === "object" ? (params as { requestId?: unknown; answer?: unknown }) : {};
+			if (typeof record.requestId !== "string" || !record.requestId) {
+				return Promise.reject(new Error("session.askAnswer: requestId required"));
+			}
+			this.#socket.send({ t: "ask-response", requestId: record.requestId, answer: record.answer ?? null });
+			return Promise.resolve({ ok: true } as T);
+		}
 		const reqId = ++this.#rpcSeq;
 		const { promise, resolve, reject } = Promise.withResolvers<T>();
 		const pending: PendingRpc = {
@@ -871,6 +896,7 @@ export class PeerClient {
 		this.#pendingRpcs.clear();
 		this.#clearUiRequests();
 		this.#clearApprovals();
+		this.#clearAsks();
 		this.#commit();
 		this.#socket.close();
 	}
@@ -940,6 +966,7 @@ export class PeerClient {
 				this.#hostModels = Array.isArray(frame.models) ? frame.models : [];
 				this.#clearUiRequests();
 				this.#clearApprovals();
+				this.#clearAsks();
 				// A reconnect must re-ask for the session it was reading, and only
 				// AFTER the host has admitted this peer — a `workspace-select` sent
 				// alongside `hello` races the admission, so the host dropped it and
@@ -1047,6 +1074,13 @@ export class PeerClient {
 				if (this.#approvalRequest?.requestId === frame.requestId) this.#showNextApproval();
 				else this.#approvalQueue = this.#approvalQueue.filter(request => request.requestId !== frame.requestId);
 				break;
+			case "ask-request":
+				if (this.#readOnly) break;
+				this.#upsertAsk(frame.request);
+				break;
+			case "ask-request-end":
+				this.#dropAsk(frame.requestId);
+				break;
 			case "transcript": {
 				const pending = this.#pendingTranscripts.get(frame.reqId);
 				if (pending) {
@@ -1093,6 +1127,7 @@ export class PeerClient {
 				// to KEEP.
 				if (this.#focusedSessionId === null) {
 					this.#clearApprovals();
+					this.#clearAsks();
 					this.#setPhase("workspace");
 				} else if (this.#refocusOnWelcome) {
 					// The host has now processed our hello, so a select lands.
@@ -1324,6 +1359,68 @@ export class PeerClient {
 		this.#approvalQueue = [];
 	}
 
+	#clearAsks(): void {
+		this.#pendingAsks = [];
+		this.#askReqIds.clear();
+	}
+
+	#upsertAsk(request: CollabAskRequest): void {
+		const pending: PendingAskRequest = {
+			requestId: request.requestId,
+			title: request.title,
+			mode: request.mode,
+			...(request.mode !== "dialog" && request.options ? { options: request.options } : {}),
+			...(request.mode !== "dialog" && request.multi ? { multi: true } : {}),
+			...(request.mode === "input" && request.prefill ? { prefill: request.prefill } : {}),
+			...(request.mode === "dialog" && Array.isArray(request.questions) ? { questions: request.questions } : {}),
+		};
+		const index = this.#pendingAsks.findIndex(item => item.requestId === request.requestId);
+		if (index >= 0) {
+			const next = [...this.#pendingAsks];
+			next[index] = pending;
+			this.#pendingAsks = next;
+		} else {
+			this.#pendingAsks = [...this.#pendingAsks, pending];
+		}
+		if (request.mode === "dialog") return;
+		let reqId = [...this.#askReqIds.entries()].find(([, id]) => id === request.requestId)?.[0];
+		if (reqId === undefined) {
+			reqId = ++this.#askSeq;
+			this.#askReqIds.set(reqId, request.requestId);
+		}
+		const ui: CollabUiRequest =
+			request.mode === "select"
+				? {
+						kind: "select",
+						title: request.title,
+						options: request.options ?? [],
+						selectionMarker: request.multi ? "checkbox" : "radio",
+						reqId,
+					}
+				: {
+						kind: "editor",
+						title: request.title,
+						...(request.prefill ? { prefill: request.prefill } : {}),
+						reqId,
+					};
+		if (this.#uiRequest && this.#uiRequest.reqId !== reqId) {
+			this.#uiRequestQueue = [...this.#uiRequestQueue, ui];
+		} else {
+			this.#uiRequest = ui;
+			this.#uiRequestPending = false;
+		}
+	}
+
+	#dropAsk(requestId: string): void {
+		this.#pendingAsks = this.#pendingAsks.filter(item => item.requestId !== requestId);
+		for (const [reqId, mapped] of this.#askReqIds) {
+			if (mapped !== requestId) continue;
+			this.#askReqIds.delete(reqId);
+			if (this.#uiRequest?.reqId === reqId) this.#showNextUiRequest();
+			else this.#uiRequestQueue = this.#uiRequestQueue.filter(item => item.reqId !== reqId);
+		}
+	}
+
 	#showNextApproval(): void {
 		const [next, ...rest] = this.#approvalQueue;
 		this.#approvalRequest = next ?? null;
@@ -1354,6 +1451,7 @@ export class PeerClient {
 			approvalRequest: this.#approvalRequest,
 			hostModels: this.#hostModels,
 			approvals: this.#approvalRequest ? [this.#approvalRequest, ...this.#approvalQueue] : [],
+			pendingAsks: this.#pendingAsks,
 		};
 	}
 

@@ -12,6 +12,7 @@ import "./styles/composer-editor.css";
 import "./styles/fonts.css";
 import "./styles/base.css";
 import "./styles/mobile.css";
+import "./styles/mobile-ask-card.css";
 import "./styles/fold-posture.css";
 import "./styles/overlay-fallback.css";
 import * as i18n from "./i18n";

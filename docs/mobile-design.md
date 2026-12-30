@@ -873,6 +873,8 @@ trap 拦截**所有**属性访问（含 `then`）并路由到桥接层。原 `se
 - 启动优先级：显式 hash → 原生冷启动深链 → `/__daemon.json` 本地 HostClient → 最近保存的 Peer 主机。连接代数与取消标记防止慢探测覆盖用户的新连接。
 - CollabSocket 自己负责 live／reconnecting 状态的重连。应用层只在 Peer 已 ended，或允许自动恢复的空状态下响应回前台／online；HostClient 不重复建连。用户主动退出后，自动恢复保持关闭，直到下一次显式连接。
 - 可写 Peer 通过 `approval-request`／`approval-response` 处理工具审批。daemon ApprovalBridge 是唯一结算方；主机完成后所有设备同步清除请求。只读 Peer 不接收审批，welcome、会话结束、工作区目录与取消聚焦都会清理过期请求。
+- 可写 Peer 通过 `ask-request`／`ask-request-end` 接收焦点会话上未回答的询问，对话卡用 `ask-response` 交回 `session.askAnswer` 同形的答案。协作协议版本因此升到 4：旧 Peer 会丢掉这些帧，询问会一直挂起。只读 Peer 不接收询问。
+- 手机入口加载 `styles/mobile-ask-card.css`，给询问卡标题、选项和提交按钮排版。选项行和关闭控件不低于 44px。头图标在缺少桌面工具类时仍保持固定尺寸，避免图标撑满停靠区、挡住作答。询问停靠区排在输入框上方；输入框已经为悬浮 Tab 栏留出底部空间，停靠区若排在输入框之后，提交按钮会落到 Tab 栏下面。
 - 桌面分享对话框使用 `RemoteAccessDialog` 与 `remote-access.start/status/stop/pair.generate`。旧 `collab.*` RPC、`/collab` 深链和协议包保持兼容，不建立第二套分享状态。
 
 ## 14. 2026-11-08 界面与生命周期专项核对
