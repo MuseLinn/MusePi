@@ -19,7 +19,6 @@
 
 import * as fs from "node:fs";
 import * as os from "node:os";
-import YAML from "yaml";
 import { discoverMarkdownAgentPresets, findMarkdownAgentPreset } from "../../presets/markdown-agents";
 import { listAllPresets, PresetRegistry, presetUsableIn } from "../../presets/registry";
 import type { DaemonSessionHost } from "../session-host";
@@ -386,7 +385,7 @@ export class PresetsService implements DaemonService {
 		}
 		const home = this.#home();
 		const profile = (await collectProfilePresetDefinitions(cwd, home)).find(def => def.id === id);
-		if (profile) return { id, document: YAML.stringify(profile), source: "profile" };
+		if (profile) return { id, document: `${Bun.YAML.stringify(profile, null, 2)}\n`, source: "profile" };
 		const mode = listHostExtensionModes().find(entry => entry.mode.id === id)?.mode;
 		if (mode) {
 			const document = {
@@ -396,7 +395,7 @@ export class PresetsService implements DaemonService {
 					text: typeof section.text === "string" ? section.text : "<dynamic>",
 				})),
 			};
-			return { id, document: YAML.stringify(document), source: "extension" };
+			return { id, document: `${Bun.YAML.stringify(document, null, 2)}\n`, source: "extension" };
 		}
 		const mdAgent = findMarkdownAgentPreset(id, cwd, home);
 		if (mdAgent) {

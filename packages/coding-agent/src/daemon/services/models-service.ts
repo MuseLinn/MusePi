@@ -18,7 +18,6 @@ import * as path from "node:path";
 import { PROVIDER_REGISTRY } from "@musepi/pi-ai/registry";
 import { resolveModelCapabilities } from "@musepi/pi-catalog/identity";
 import { getSupportedEfforts } from "@musepi/pi-catalog/model-thinking";
-import YAML from "yaml";
 import { pickDefaultAvailableModel, resolveProviderModelReference } from "../../config/model-resolver";
 import { ModelsConfigFile } from "../../config/models-config";
 import type { DaemonSessionHost } from "../session-host";
@@ -73,7 +72,7 @@ export class ModelsService implements DaemonService {
 		const filePath = ModelsConfigFile.path();
 		try {
 			const raw = fs.readFileSync(filePath, "utf8");
-			return YAML.parse(raw) as { providers?: Record<string, unknown> };
+			return Bun.YAML.parse(raw) as { providers?: Record<string, unknown> };
 		} catch {
 			return { providers: {} };
 		}
@@ -288,7 +287,7 @@ export class ModelsService implements DaemonService {
 		let config: { providers?: Record<string, unknown> } = {};
 		try {
 			const raw = fs.readFileSync(filePath, "utf8");
-			config = YAML.parse(raw) as { providers?: Record<string, unknown> };
+			config = Bun.YAML.parse(raw) as { providers?: Record<string, unknown> };
 		} catch {
 			// no file yet — start fresh
 		}
@@ -333,7 +332,7 @@ export class ModelsService implements DaemonService {
 		entry.models = [...byId.values()];
 		providers[p.provider.name] = entry;
 		fs.mkdirSync(path.dirname(filePath), { recursive: true });
-		fs.writeFileSync(filePath, YAML.stringify({ providers }, null, 2));
+		fs.writeFileSync(filePath, `${Bun.YAML.stringify({ providers }, null, 2)}\n`);
 		// mtime changed → registry reloads the custom models on refresh().
 		await registry.refresh();
 		this.host.broadcastModelsChanged();
@@ -350,7 +349,7 @@ export class ModelsService implements DaemonService {
 		let config: { providers?: Record<string, unknown> } = {};
 		try {
 			const raw = fs.readFileSync(filePath, "utf8");
-			config = YAML.parse(raw) as { providers?: Record<string, unknown> };
+			config = Bun.YAML.parse(raw) as { providers?: Record<string, unknown> };
 		} catch {
 			return { ok: true }; // nothing to remove
 		}
@@ -364,7 +363,7 @@ export class ModelsService implements DaemonService {
 		} else {
 			delete providers[p.providerName];
 		}
-		fs.writeFileSync(filePath, YAML.stringify({ providers }, null, 2));
+		fs.writeFileSync(filePath, `${Bun.YAML.stringify({ providers }, null, 2)}\n`);
 		await registry.refresh();
 		this.host.broadcastModelsChanged();
 		return { ok: true };

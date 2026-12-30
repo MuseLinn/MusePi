@@ -17,7 +17,6 @@ import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { AuthCredential, StoredAuthCredential } from "@musepi/pi-ai";
-import YAML from "yaml";
 import {
 	ALL_SYNC_PARTS,
 	DEFAULT_SYNC_CONFIG,
@@ -259,12 +258,14 @@ export function createFilesystemSyncDataPort(deps: {
 	return {
 		readModelsConfig(): Record<string, unknown> {
 			if (!fs.existsSync(deps.modelsConfigPath)) return {};
-			const parsed = YAML.parse(fs.readFileSync(deps.modelsConfigPath, "utf8")) as { providers?: unknown } | null;
+			const parsed = Bun.YAML.parse(fs.readFileSync(deps.modelsConfigPath, "utf8")) as {
+				providers?: unknown;
+			} | null;
 			return isObjectRecord(parsed?.providers) ? parsed.providers : {};
 		},
 		async writeModelsConfig(providers: Record<string, unknown>): Promise<void> {
 			fs.mkdirSync(path.dirname(deps.modelsConfigPath), { recursive: true });
-			writeFileAtomic(deps.modelsConfigPath, YAML.stringify({ providers }, null, 2), 0o600);
+			writeFileAtomic(deps.modelsConfigPath, `${Bun.YAML.stringify({ providers }, null, 2)}\n`, 0o600);
 		},
 		listStoredCredentials(): StoredAuthCredential[] {
 			return deps.getAuthStorage?.()?.listStoredCredentials() ?? [];
@@ -279,7 +280,7 @@ export function createFilesystemSyncDataPort(deps: {
 			const live = deps.getLiveSettings?.();
 			if (live) return { ...live.getRawSettings() };
 			if (!fs.existsSync(deps.settingsConfigPath)) return {};
-			const parsed = YAML.parse(fs.readFileSync(deps.settingsConfigPath, "utf8")) as unknown;
+			const parsed = Bun.YAML.parse(fs.readFileSync(deps.settingsConfigPath, "utf8")) as unknown;
 			return isObjectRecord(parsed) ? parsed : {};
 		},
 		async writeSettings(next: Record<string, unknown>): Promise<void> {
@@ -292,7 +293,7 @@ export function createFilesystemSyncDataPort(deps: {
 				return;
 			}
 			fs.mkdirSync(path.dirname(deps.settingsConfigPath), { recursive: true });
-			writeFileAtomic(deps.settingsConfigPath, YAML.stringify(next, null, 2), 0o600);
+			writeFileAtomic(deps.settingsConfigPath, `${Bun.YAML.stringify(next, null, 2)}\n`, 0o600);
 		},
 		onApplied: deps.onApplied,
 	};

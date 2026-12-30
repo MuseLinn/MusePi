@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import YAML from "yaml";
 import { ModelRegistry } from "../../src/config/model-registry";
 import { ModelsConfigFile } from "../../src/config/models-config";
 import { ModelsService } from "../../src/daemon/services/models-service";
@@ -35,7 +34,7 @@ describe("models.add display label", () => {
 		};
 
 		await service.add({ provider: { ...base, label: "My Gateway" } });
-		const written = YAML.parse(readFileSync(modelsPath, "utf8")) as {
+		const written = Bun.YAML.parse(readFileSync(modelsPath, "utf8")) as {
 			providers: Record<string, { label?: string }>;
 		};
 		expect(written.providers["my-gw"]?.label).toBe("My Gateway");
@@ -45,7 +44,7 @@ describe("models.add display label", () => {
 		expect(registry.getProviderLabel("my-gw")).toBe("My Gateway");
 
 		await service.add({ provider: { ...base, label: null } });
-		const cleared = YAML.parse(readFileSync(modelsPath, "utf8")) as {
+		const cleared = Bun.YAML.parse(readFileSync(modelsPath, "utf8")) as {
 			providers: Record<string, { label?: string }>;
 		};
 		expect("label" in (cleared.providers["my-gw"] ?? {})).toBe(false);
