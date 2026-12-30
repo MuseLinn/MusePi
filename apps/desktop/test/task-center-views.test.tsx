@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { CronEditor, ScheduledTasksPage } from "../src/plugins/scheduled-tasks/ScheduledTasksPage";
-import { TaskCalendarView } from "../src/plugins/scheduled-tasks/TaskCenterViews";
+import { TaskBoardView, TaskCalendarView } from "../src/plugins/scheduled-tasks/TaskCenterViews";
 
 const today = new Date();
 const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
@@ -309,5 +309,67 @@ describe("ended tasks and run sources", () => {
 		});
 		expect(document.querySelector(".gui-scheduled-run-source")?.textContent).toBe("Files change");
 		expect(document.querySelector(".gui-scheduled-run-note")?.textContent).toBe("files changed: /repo/CHANGELOG.md");
+	});
+});
+
+describe("bot display and calendar delegation", () => {
+	test("TaskBoardView resolves bot-<uuid> cwd to bot name + avatar and shortens unknown bot IDs", async () => {
+		const botId = "bot-01a2be0e-e4e7-7726-9657-4a93fdea828a";
+		mount(
+			createElement(TaskBoardView, {
+				tasks: [],
+				sessions: [
+					{
+						id: "s1",
+						label: "Daily brief",
+						cwd: `/home/u/.musepi/bots/${botId}`,
+						working: false,
+						needsYou: false,
+						failed: false,
+						paused: false,
+					},
+					{
+						id: "s2",
+						label: "Repo work",
+						cwd: "/work/MusePi",
+						working: false,
+						needsYou: false,
+						failed: false,
+						paused: false,
+					},
+				],
+				botNames: { [botId]: "Miso" },
+				botIdentities: { [botId]: { name: "Miso", avatar: "cat", color: "#d49b6a" } },
+			}),
+		);
+		const pills = Array.from(host!.querySelectorAll(".gui-taskboard-proj-pill")).map(el => el.textContent?.trim());
+		expect(pills).toContain("Miso");
+		expect(pills.some(text => text?.includes(botId))).toBe(false);
+		expect(host!.querySelector(".gui-taskboard-card-meta .gui-task-bot-chip")?.textContent).toContain("Miso");
+	});
+
+	test("TaskCalendarView delegates an agenda item to the default Agent or a named Bot", async () => {
+		const delegated: Array<{ id: string; botId?: string }> = [];
+		const item = { id: "a1", title: "Review release notes", date: iso, time: "14:00", notes: "v0.9.5", done: false };
+		mount(
+			createElement(TaskCalendarView, {
+				tasks: [],
+				runs: [],
+				agendaItems: [item],
+				botNames: { b1: "Echo" },
+				botIdentities: { b1: { name: "Echo", avatar: "fox" } },
+				onDelegateAgenda: (ag, botId) => {
+					delegated.push({ id: ag.id, botId });
+				},
+			}),
+		);
+		await act(async () => host!.querySelector<HTMLButtonElement>(".gui-taskcal-cell--today")?.click());
+		const trigger = host!.querySelector<HTMLButtonElement>('button[aria-label="Hand off to Agent / Bot"]');
+		expect(trigger !== null).toBe(true);
+		await act(async () => trigger?.click());
+		const options = Array.from(document.querySelectorAll<HTMLButtonElement>(".gui-taskcal-delegate-item"));
+		expect(options.length).toBe(2);
+		await act(async () => options[1]?.click());
+		expect(delegated).toEqual([{ id: "a1", botId: "b1" }]);
 	});
 });

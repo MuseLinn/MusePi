@@ -1166,10 +1166,91 @@
 	background: color-mix(in oklab, var(--color-surface) 78%, transparent);
 }
 
+.gui-taskcal-quickadd-wrap {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
 .gui-taskcal-quickadd {
 	display: flex;
 	align-items: center;
 	gap: 6px;
+}
+
+.gui-taskcal-quickadd-notes {
+	width: 100%;
+	min-height: 48px;
+	padding: 6px 9px;
+	border: 1px solid color-mix(in oklab, var(--border) 82%, transparent);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-surface) 80%, transparent);
+	color: var(--color-text);
+	font: inherit;
+	font-size: 12px;
+	line-height: 1.45;
+	resize: vertical;
+	outline: none;
+	box-sizing: border-box;
+}
+
+.gui-taskcal-quickadd-notes:focus {
+	border-color: color-mix(in oklab, var(--color-accent) 55%, var(--border));
+}
+
+.gui-taskcal-agenda-edit {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 8px;
+}
+
+.gui-taskcal-agenda-edit-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 6px;
+}
+
+.gui-taskcal-agenda-edit-trigger {
+	background: transparent;
+	border: 0;
+	padding: 0;
+	text-align: left;
+	cursor: pointer;
+	color: inherit;
+}
+
+.gui-taskcal-delegate-menu {
+	padding: 4px;
+	min-width: 176px;
+}
+
+.gui-taskcal-delegate-list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.gui-taskcal-delegate-item {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	padding: 6px 10px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	font-size: 12px;
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-taskcal-delegate-item:hover,
+.gui-taskcal-delegate-item:focus-visible {
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	outline: none;
 }
 
 .gui-taskcal-quickadd-input {
@@ -1497,6 +1578,9 @@
 }
 
 .gui-taskboard-proj-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
 	padding: 3px 9px;
 	border: 1px solid color-mix(in oklab, var(--color-border) 70%, transparent);
 	border-radius: var(--radius-full);
@@ -1506,6 +1590,19 @@
 	line-height: 1.4;
 	cursor: pointer;
 	transition: background 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out;
+}
+
+.gui-task-bot-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+	max-width: 168px;
+	vertical-align: middle;
+}
+
+.gui-task-bot-chip--inline {
+	margin-right: 6px;
 }
 
 .gui-taskboard-proj-pill:hover {

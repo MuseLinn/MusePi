@@ -550,6 +550,7 @@ export function ScheduledTasksPage({
 					title?: string;
 					label?: string;
 					cwd?: string;
+					botId?: string;
 					updatedAt?: string;
 					timestamp?: string;
 					working?: boolean;
@@ -567,6 +568,7 @@ export function ScheduledTasksPage({
 						id: row.id,
 						label: row.title || row.label || "",
 						cwd: row.cwd,
+						...(typeof row.botId === "string" && row.botId ? { botId: row.botId } : {}),
 						updatedAt: row.updatedAt ?? row.timestamp,
 						working: Boolean(row.working || row.presence?.working),
 						needsYou,
@@ -952,6 +954,8 @@ export function ScheduledTasksPage({
 						}))}
 						agendaItems={agendaItems}
 						feeds={calendarFeeds}
+						botNames={botNames}
+						botIdentities={botIdentities}
 						onSelectTask={openTask}
 						onCreateForDate={date =>
 							openNew({ name: "", schedule: { kind: "once", date, time: "09:00" }, prompt: "" })
@@ -993,6 +997,26 @@ export function ScheduledTasksPage({
 								prompt: item.notes ? `${item.title}\n${item.notes}` : item.title,
 							})
 						}
+						onDelegateAgenda={async (item, botId) => {
+							if (!rpc) return;
+							const prompt = t("settings.taskCalDelegatePrompt", {
+								date: item.date,
+								time: item.time ? ` ${item.time}` : "",
+								title: item.title,
+								notes: item.notes ? `\n${item.notes}` : "",
+							});
+							try {
+								const res = (await rpc.request("session.create", botId ? { botId } : {})) as {
+									sessionId?: string;
+								} | null;
+								if (!res?.sessionId) return;
+								await rpc.request("session.send", { sessionId: res.sessionId, text: prompt });
+								onOpenSession?.(res.sessionId);
+							} catch {
+								// Fallback: open a prefilled welcome composer when direct creation fails.
+								window.dispatchEvent(new CustomEvent("musepi-fix-plugin", { detail: { prompt } }));
+							}
+						}}
 						onAddFeed={async input => {
 							if (!rpc) return;
 							const res = (await rpc.request("agenda.feedAdd", input)) as { feeds?: TaskCalendarFeed[] } | null;
@@ -1067,6 +1091,8 @@ export function ScheduledTasksPage({
 					<TaskBoardView
 						tasks={tasks}
 						sessions={visibleBoardSessions}
+						botNames={botNames}
+						botIdentities={botIdentities}
 						onSelectTask={openTask}
 						onOpenSession={onOpenSession}
 						onArchiveSession={(sessionId, cwd) => archiveSession(sessionId, cwd)}

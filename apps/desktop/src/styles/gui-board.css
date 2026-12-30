@@ -920,7 +920,9 @@
 .gui-board-focus-card .gui-widget-html-wrap,
 .gui-board-focus-card .gui-widget-html,
 .gui-board-home-preview-cell .gui-widget-html-wrap,
-.gui-board-home-preview-cell .gui-widget-html {
+.gui-board-home-preview-cell .gui-widget-html,
+.gui-pin-card .gui-widget-html-wrap,
+.gui-pin-card .gui-widget-html {
 	height: 100% !important;
 }
 
@@ -945,7 +947,8 @@
  * (tool-render.css); board surfaces drop it. */
 .gui-board-card .gui-widget-html-tools,
 .gui-board-focus-card .gui-widget-html-tools,
-.gui-board-home-preview-cell .gui-widget-html-tools {
+.gui-board-home-preview-cell .gui-widget-html-tools,
+.gui-pin-card .gui-widget-html-tools {
 	display: none;
 }
 

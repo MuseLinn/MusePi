@@ -13726,6 +13726,14 @@ function AppInner(): ReactNode {
 																				// right away.
 																				const trimmed = text.trim();
 																				if (!trimmed) {
+																					setWelcomeModeId(current =>
+																						current === "creator" ? "work" : current,
+																					);
+																					stageWelcomeLaunch({
+																						text: t("settings.boardChatCreateTemplate"),
+																						attachments: [],
+																					});
+																					restoreWelcomeLaunch("");
 																					startNewTask();
 																					return;
 																				}
@@ -13759,6 +13767,14 @@ function AppInner(): ReactNode {
 																	// right away.
 																	const trimmed = text.trim();
 																	if (!trimmed) {
+																		setWelcomeModeId(current =>
+																			current === "creator" ? "work" : current,
+																		);
+																		stageWelcomeLaunch({
+																			text: t("settings.boardChatCreateTemplate"),
+																			attachments: [],
+																		});
+																		restoreWelcomeLaunch("");
 																		startNewTask();
 																		return;
 																	}

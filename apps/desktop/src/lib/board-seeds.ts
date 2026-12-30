@@ -194,7 +194,7 @@ function clockPage(): string {
   }
   paint();setInterval(paint,1000);
 })();`,
-		`.list{display:flex;flex-direction:column;gap:4px;justify-content:flex-end}
+		`.list{display:flex;flex-direction:column;gap:4px;justify-content:flex-start;min-height:0;overflow-y:auto}
 .mitem{display:flex;align-items:center;gap:8px;width:100%;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--ink);font:inherit;padding:5px 8px;cursor:pointer;text-align:left;transition:background 120ms ease,border-color 120ms ease}
 .mitem:hover{background:var(--well)}
 .mitem.is-on{background:var(--well);border-color:color-mix(in oklab,var(--ac) 35%,transparent)}
@@ -216,14 +216,25 @@ function fxPage(): string {
 		</div>
 		<table class="tbl" id="rows"></table>`,
 		`(function(){
+  var D=window.__WIDGET_DATA__||{};
   var pairs=[
     {code:"USD",name:"美元",rate:7.0921,delta:-0.12,pts:[7.12,7.115,7.108,7.112,7.102,7.098,7.092]},
     {code:"EUR",name:"欧元",rate:7.7430,delta:0.08,pts:[7.71,7.72,7.718,7.73,7.735,7.739,7.743]},
     {code:"JPY",name:"100日元",rate:4.7120,delta:-0.05,pts:[4.73,4.725,4.728,4.72,4.718,4.715,4.712]},
     {code:"GBP",name:"英镑",rate:9.0412,delta:0.21,pts:[9.00,9.01,9.008,9.02,9.026,9.035,9.041]}
   ];
-  var active=0;
+  function applyLive(src){
+    var r=src&&src.fxRates;if(!r||typeof r!=="object")return;
+    pairs.forEach(function(item){
+      var v=Number(r[item.code]);
+      if(isFinite(v)&&v>0){item.rate=v;item.live=true}
+    });
+  }
+  applyLive(D);
+  var active=Math.max(0,Math.min(pairs.length-1,Number(D.active)||0));
   var amtEl=document.getElementById("amt");
+  if(D.amt!=null&&isFinite(Number(D.amt)))amtEl.value=String(D.amt);
+  function save(){if(window.musepiSaveState)window.musepiSaveState({active:active,amt:Number(amtEl.value)||0})}
   function fmtPct(v){return (v>=0?"+":"−")+Math.abs(v).toFixed(2)+"%"}
   function paint(){
     var p=pairs[active];
@@ -231,24 +242,26 @@ function fxPage(): string {
     pairs.forEach(function(item,i){
       var b=document.createElement("button");b.type="button";
       b.className="tab"+(i===active?" is-on":"");b.textContent=item.code;
-      b.addEventListener("click",function(){active=i;paint()});
+      b.addEventListener("click",function(){active=i;save();paint()});
       tabs.appendChild(b);
     });
     document.getElementById("rate").textContent=p.rate.toFixed(4);
     var d=document.getElementById("delta");
-    d.textContent=fmtPct(p.delta);d.className="pill "+(p.delta>=0?"pill--up":"pill--down");
+    d.textContent=p.live?"实时":fmtPct(p.delta);d.className="pill "+(p.live?"pill--up":(p.delta>=0?"pill--up":"pill--down"));
     var amt=Math.max(0,Number(amtEl.value)||0);
     var scale=p.code==="JPY"?amt/100:amt;
     document.getElementById("eq").textContent="= ¥"+(scale*p.rate).toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2});
     var rows=document.getElementById("rows");rows.innerHTML="";
     pairs.filter(function(_,i){return i!==active}).forEach(function(item){
       var tr=document.createElement("tr");tr.className="is-row";
-      tr.innerHTML='<td>'+item.name+' <span class="sub">'+item.code+'</span></td><td class="num">'+item.rate.toFixed(4)+'</td><td class="num '+(item.delta>=0?"up":"down")+'" style="width:62px">'+fmtPct(item.delta)+'</td>';
-      tr.addEventListener("click",function(){active=pairs.indexOf(item);paint()});
+      tr.innerHTML='<td>'+item.name+' <span class="sub">'+item.code+'</span></td><td class="num">'+item.rate.toFixed(4)+'</td><td class="num '+(item.delta>=0?"up":"down")+'" style="width:62px">'+(item.live?"实时":fmtPct(item.delta))+'</td>';
+      tr.addEventListener("click",function(){active=pairs.indexOf(item);save();paint()});
       rows.appendChild(tr);
     });
   }
-  amtEl.addEventListener("input",paint);
+  var amtTimer=0;
+  amtEl.addEventListener("input",function(){paint();clearTimeout(amtTimer);amtTimer=setTimeout(save,280)});
+  window.addEventListener("musepi-widget-data",function(){applyLive(window.__WIDGET_DATA__||{});paint()});
   paint();
 })();`,
 		`.conv{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;background:var(--well);border:1px solid var(--line)}
@@ -548,6 +561,7 @@ function todayPage(): string {
   var items=(Array.isArray(D.items)?D.items:[]).map(function(it,i){return {id:i+1,text:String(it.text||it),done:!!it.done,hi:!!it.hi}});
   var seq=items.length+1,flt="all";
   var list=document.getElementById("list"),draft=document.getElementById("draft");
+  function save(){if(window.musepiSaveState)window.musepiSaveState({items:items.map(function(x){return {text:x.text,done:x.done,hi:x.hi}})})}
   function paint(){
     var doneCount=items.filter(function(x){return x.done}).length;
     document.getElementById("count").textContent=doneCount+" / "+items.length;
@@ -558,21 +572,21 @@ function todayPage(): string {
     vis.forEach(function(it){
       var li=document.createElement("li");li.className="trow"+(it.done?" done":"");
       var cb=document.createElement("button");cb.type="button";cb.className="tcb";cb.textContent=it.done?"✓":"";
-      cb.addEventListener("click",function(){it.done=!it.done;paint()});
+      cb.addEventListener("click",function(){it.done=!it.done;save();paint()});
       var tx=document.createElement("span");tx.className="ttx";tx.textContent=it.text;
       li.appendChild(cb);
       if(it.hi){var dot=document.createElement("span");dot.className="dot dot--warn";dot.title="高优";li.appendChild(dot)}
       li.appendChild(tx);
       var del=document.createElement("button");del.type="button";del.className="tdel";del.textContent="×";del.setAttribute("aria-label","移除");
-      del.addEventListener("click",function(){items=items.filter(function(x){return x.id!==it.id});paint()});
+      del.addEventListener("click",function(){items=items.filter(function(x){return x.id!==it.id});save();paint()});
       li.appendChild(del);
       list.appendChild(li);
     });
   }
-  function add(){var v=(draft.value||"").trim();if(!v)return;items.unshift({id:++seq,text:v,done:false,hi:flt==="hi"});draft.value="";paint()}
+  function add(){var v=(draft.value||"").trim();if(!v)return;items.unshift({id:++seq,text:v,done:false,hi:flt==="hi"});draft.value="";save();paint()}
   document.getElementById("add").addEventListener("click",add);
   draft.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();add()}});
-  document.getElementById("clear").addEventListener("click",function(){items=items.filter(function(x){return !x.done});paint()});
+  document.getElementById("clear").addEventListener("click",function(){items=items.filter(function(x){return !x.done});save();paint()});
   Array.prototype.forEach.call(document.querySelectorAll("#flt .tab"),function(b){b.addEventListener("click",function(){flt=b.getAttribute("data-f")||"all";paint()})});
   paint();
 })();`,
@@ -673,19 +687,21 @@ function notesPage(): string {
 		<textarea class="npad grow" id="pad" aria-label="快速便签"></textarea>
 		<div class="row sub"><span id="cnt">0 字</span><span>会话内实时可编辑</span></div>`,
 		`(function(){
-  var notes=[
+  var D=window.__WIDGET_DATA__||{};
+  var notes=Array.isArray(D.notes)&&D.notes.length===3?D.notes.slice():[
     "将看板首页预览全部替换为零 iframe 纯 DOM 缩略图，首屏零白闪。",
     "深浅两套主题都需要验证卡片阴影层次和文本对比度。",
     "发布前跑一次 check:types 与 gui-probe 亮暗双主题巡检。"
   ];
-  var cur=0,pad=document.getElementById("pad"),copy=document.getElementById("copy");
+  var cur=Math.max(0,Math.min(2,Number(D.cur)||0)),pad=document.getElementById("pad"),copy=document.getElementById("copy"),saveTimer=0;
+  function save(){if(window.musepiSaveState)window.musepiSaveState({notes:notes.slice(),cur:cur})}
   function paint(){
     pad.value=notes[cur];
     document.getElementById("cnt").textContent=pad.value.length+" 字";
     Array.prototype.forEach.call(document.querySelectorAll("#tabs .tab"),function(b){b.classList.toggle("is-on",Number(b.getAttribute("data-k"))===cur)});
   }
-  pad.addEventListener("input",function(){notes[cur]=pad.value;document.getElementById("cnt").textContent=pad.value.length+" 字"});
-  Array.prototype.forEach.call(document.querySelectorAll("#tabs .tab"),function(b){b.addEventListener("click",function(){cur=Number(b.getAttribute("data-k"))||0;paint()})});
+  pad.addEventListener("input",function(){notes[cur]=pad.value;document.getElementById("cnt").textContent=pad.value.length+" 字";clearTimeout(saveTimer);saveTimer=setTimeout(save,300)});
+  Array.prototype.forEach.call(document.querySelectorAll("#tabs .tab"),function(b){b.addEventListener("click",function(){cur=Number(b.getAttribute("data-k"))||0;save();paint()})});
   copy.addEventListener("click",function(){
     if(navigator.clipboard)navigator.clipboard.writeText(notes[cur]).catch(function(){});
     copy.textContent="已复制";setTimeout(function(){copy.textContent="复制"},1200);
@@ -935,7 +951,8 @@ function releasePage(): string {
 		<div class="steps grow" id="steps"></div>
 		<div class="row sub"><span>点击任意阶段切换进度</span><span>所有门禁均离线演示</span></div>`,
 		`(function(){
-  var stages=["代码冻结","回归测试","灰度发布","监控观察","全量完成"],done=2;
+  var D=window.__WIDGET_DATA__||{};
+  var stages=["代码冻结","回归测试","灰度发布","监控观察","全量完成"],done=typeof D.done==="number"?Math.max(0,Math.min(stages.length-1,D.done)):2;
   function paint(){
     document.getElementById("pct").textContent=(done+1)+" / "+stages.length+" 阶段";
     var el=document.getElementById("steps");el.innerHTML="";
@@ -943,7 +960,7 @@ function releasePage(): string {
       var b=document.createElement("button");b.type="button";
       b.className="st"+(i<done?" is-done":i===done?" is-now":"");
       b.innerHTML='<span class="snum num">'+(i<done?"✓":i+1)+'</span><span class="sname">'+name+'</span>';
-      b.addEventListener("click",function(){done=i;paint()});
+      b.addEventListener("click",function(){done=i;if(window.musepiSaveState)window.musepiSaveState({done:done});paint()});
       el.appendChild(b);
     });
   }
@@ -971,13 +988,15 @@ function habitsPage(): string {
 		</div>
 		<div class="hlist grow" id="hlist"></div>`,
 		`(function(){
-  var ml=1250,goal=2000;
-  var habits=[
+  var D=window.__WIDGET_DATA__||{};
+  var ml=typeof D.ml==="number"&&isFinite(D.ml)?D.ml:1250,goal=2000;
+  var habits=Array.isArray(D.habits)?D.habits.map(function(h){return {name:String(h.name||""),done:!!h.done}}):[
     {name:"早间拉伸 10 分钟",done:true},
     {name:"深度阅读 30 分钟",done:true},
     {name:"户外散步 20 分钟",done:false},
     {name:"23:30 前放下手机",done:false}
   ];
+  function save(){if(window.musepiSaveState)window.musepiSaveState({ml:ml,habits:habits})}
   function paint(){
     document.getElementById("wpct").textContent=ml.toLocaleString("zh-CN")+" / "+goal.toLocaleString("zh-CN")+" ml";
     document.getElementById("wbar").style.width=Math.min(100,Math.round(ml/goal*100))+"%";
@@ -985,14 +1004,14 @@ function habitsPage(): string {
     habits.forEach(function(h){
       var b=document.createElement("button");b.type="button";b.className="hbtn"+(h.done?" is-done":"");
       b.innerHTML='<span class="hdot">'+(h.done?"✓":"")+'</span><span>'+h.name+'</span>';
-      b.addEventListener("click",function(){h.done=!h.done;paint()});
+      b.addEventListener("click",function(){h.done=!h.done;save();paint()});
       el.appendChild(b);
     });
   }
-  document.getElementById("drink").addEventListener("click",function(){ml=ml>=goal?250:ml+250;paint()});
+  document.getElementById("drink").addEventListener("click",function(){ml=ml>=goal?250:ml+250;save();paint()});
   paint();
 })();`,
-		`.hlist{display:flex;flex-direction:column;gap:6px;justify-content:flex-end}
+		`.hlist{display:flex;flex-direction:column;gap:6px;justify-content:flex-start;min-height:0;overflow-y:auto}
 .hbtn{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--well);color:var(--ink);font:inherit;font-size:12px;cursor:pointer;text-align:left;transition:background 140ms ease,border-color 140ms ease}
 .hbtn:hover{background:var(--well2)}
 .hbtn.is-done{border-color:color-mix(in oklab,var(--ok) 35%,transparent);background:color-mix(in oklab,var(--ok) 10%,transparent);color:var(--ink2)}
@@ -1092,7 +1111,9 @@ function woodblockPage(): string {
 			<div class="kpi"><div class="kpi-k">心静度</div><div class="kpi-v up" id="calm">0%</div></div>
 		</div>`,
 		`(function(){
-  var cnt=0,combo=0,last=0,sound=false,ac=null;
+  var D=window.__WIDGET_DATA__||{};
+  var cnt=typeof D.cnt==="number"&&isFinite(D.cnt)?Math.max(0,Math.floor(D.cnt)):0,combo=0,last=0,sound=false,ac=null,saveTimer=0;
+  function save(){clearTimeout(saveTimer);saveTimer=setTimeout(function(){if(window.musepiSaveState)window.musepiSaveState({cnt:cnt})},250)}
   var stage=document.getElementById("stage"),body=document.getElementById("body"),mallet=document.getElementById("mallet"),rip=document.getElementById("rip"),floats=document.getElementById("floats");
   function tone(){
     if(!sound)return;
@@ -1109,7 +1130,7 @@ function woodblockPage(): string {
     document.getElementById("calm").textContent=Math.min(100,cnt*2)+"%";
   }
   function knock(){
-    var now=Date.now();combo=now-last<950?combo+1:1;last=now;cnt+=1;paint();tone();
+    var now=Date.now();combo=now-last<950?combo+1:1;last=now;cnt+=1;paint();save();tone();
     body.style.transform="scale(0.96,0.93)";mallet.style.transform="rotate(-24deg)";
     setTimeout(function(){body.style.transform="scale(1)";mallet.style.transform="rotate(0deg)"},95);
     rip.classList.remove("go");void rip.offsetWidth;rip.classList.add("go");
@@ -1120,7 +1141,8 @@ function woodblockPage(): string {
   stage.addEventListener("keydown",function(e){if(e.key===" "||e.key==="Enter"){e.preventDefault();knock()}});
   var snd=document.getElementById("snd");
   snd.addEventListener("click",function(){sound=!sound;snd.textContent=sound?"音效开":"音效关";snd.classList.toggle("is-on",sound)});
-  document.getElementById("rst").addEventListener("click",function(){cnt=0;combo=0;paint()});
+  document.getElementById("rst").addEventListener("click",function(){cnt=0;combo=0;paint();if(window.musepiSaveState)window.musepiSaveState({cnt:0})});
+  paint();
 })();`,
 		`.stage{position:relative;display:flex;align-items:center;justify-content:center;cursor:pointer;outline:none;border-radius:12px;background:radial-gradient(60% 70% at 50% 60%,color-mix(in oklab,var(--ac) 12%,transparent),transparent 78%)}
 .fish{width:198px;height:112px;display:block;user-select:none}

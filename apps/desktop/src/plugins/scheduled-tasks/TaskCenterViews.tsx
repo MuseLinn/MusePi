@@ -5,10 +5,68 @@ import { tintFromText } from "@musepi/client-core/src/lib/bot-tints";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { Checkbox, DialogFrame, Icon } from "@musepi/client-ui-primitives";
+import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
 
 const BOT_FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
+
+export type TaskBotIdentity = { name: string; avatar?: string; color?: string };
+
+const BOT_DIR_RE = /^bot-[0-9a-f-]{6,}$/i;
+
+function extractBotIdFromCwd(cwd?: string): string | null {
+	if (!cwd) return null;
+	const leaf = boardProjectName(cwd);
+	return leaf && BOT_DIR_RE.test(leaf) ? leaf : null;
+}
+
+function shortBotFallback(botId: string): string {
+	const suffix = botId.startsWith("bot-") ? botId.slice(4, 10) : botId.slice(0, 6);
+	return `Bot · ${suffix}`;
+}
+
+function TaskBotChip({
+	botId,
+	botIdentities,
+	botNames,
+	size = 14,
+	className,
+}: {
+	botId: string;
+	botIdentities?: Readonly<Record<string, TaskBotIdentity>>;
+	botNames?: Readonly<Record<string, string>>;
+	size?: number;
+	className?: string;
+}): ReactNode {
+	const botInfo = botIdentities?.[botId];
+	const label = botNames?.[botId] ?? botInfo?.name ?? shortBotFallback(botId);
+	if (!botInfo) {
+		return (
+			<span className={className ? `gui-task-bot-chip ${className}` : "gui-task-bot-chip"}>
+				<Icon name="robot-2" className="h-3 w-3 flex-shrink-0 opacity-75" />
+				<span className="truncate">{label}</span>
+			</span>
+		);
+	}
+	const face = botFace({ id: botId, avatar: botInfo.avatar }, BOT_FACE_IDS);
+	const tint = botInfo.color ?? tintFromText(botInfo.name);
+	return (
+		<span className={className ? `gui-task-bot-chip ${className}` : "gui-task-bot-chip"}>
+			<AgentAvatar
+				state="listening"
+				size={size}
+				preset={face.preset}
+				seed={face.seed}
+				style={face.style}
+				tint={tint}
+			/>
+			<span className="truncate" style={{ color: tint }}>
+				{label}
+			</span>
+		</span>
+	);
+}
 
 /**
  * Task-center views (proma automation-calendar absorption): a calendar
@@ -290,6 +348,8 @@ export function TaskCalendarView({
 	runs,
 	agendaItems = [],
 	feeds = [],
+	botNames,
+	botIdentities,
 	onSelectTask,
 	onCreateForDate,
 	onRunNow,
@@ -299,6 +359,7 @@ export function TaskCalendarView({
 	onToggleAgenda,
 	onDeleteAgenda,
 	onPromoteAgendaToTask,
+	onDelegateAgenda,
 	onAddFeed,
 	onDiscoverCaldav,
 	onSyncFeeds,
@@ -311,6 +372,8 @@ export function TaskCalendarView({
 	runs: TaskCalendarRun[];
 	agendaItems?: TaskCalendarAgendaItem[];
 	feeds?: TaskCalendarFeed[];
+	botNames?: Readonly<Record<string, string>>;
+	botIdentities?: Readonly<Record<string, TaskBotIdentity>>;
 	onSelectTask?(id: string): void;
 	onCreateForDate?(isoDate: string): void;
 	onRunNow?(id: string): void;
@@ -326,6 +389,7 @@ export function TaskCalendarView({
 	onToggleAgenda?(id: string, done?: boolean): void | Promise<void>;
 	onDeleteAgenda?(id: string): void | Promise<void>;
 	onPromoteAgendaToTask?(item: TaskCalendarAgendaItem): void;
+	onDelegateAgenda?(item: TaskCalendarAgendaItem, botId?: string): void | Promise<void>;
 	onAddFeed?(input: {
 		kind?: "ics" | "caldav";
 		name: string;
@@ -364,6 +428,18 @@ export function TaskCalendarView({
 	const [showFeeds, setShowFeeds] = useState(true);
 	const [quickTitle, setQuickTitle] = useState("");
 	const [quickTime, setQuickTime] = useState("");
+	const [quickNotes, setQuickNotes] = useState("");
+	const [showQuickNotes, setShowQuickNotes] = useState(false);
+	const [editingAgendaId, setEditingAgendaId] = useState<string | null>(null);
+	const [editTitle, setEditTitle] = useState("");
+	const [editTime, setEditTime] = useState("");
+	const [editNotes, setEditNotes] = useState("");
+	const [delegateMenu, setDelegateMenu] = useState<{ item: TaskCalendarAgendaItem; anchor: HTMLElement } | null>(null);
+	const [delegatingId, setDelegatingId] = useState<string | null>(null);
+	const delegateBots = useMemo(
+		() => Object.entries(botIdentities ?? {}).sort((a, b) => a[1].name.localeCompare(b[1].name)),
+		[botIdentities],
+	);
 	const [feedsOpen, setFeedsOpen] = useState(false);
 	const [feedKind, setFeedKind] = useState<"ics" | "caldav">("ics");
 	const [caldavPreset, setCaldavPreset] = useState<"icloud" | "fastmail" | "nextcloud" | "custom">("icloud");
@@ -491,9 +567,43 @@ export function TaskCalendarView({
 		const title = quickTitle.trim();
 		if (!title || !onUpsertAgenda) return;
 		const time = /^\d{2}:\d{2}$/.test(quickTime.trim()) ? quickTime.trim() : undefined;
-		void onUpsertAgenda({ title, date: activeIso, ...(time ? { time } : {}) });
+		const notes = quickNotes.trim() || undefined;
+		void onUpsertAgenda({ title, date: activeIso, ...(time ? { time } : {}), ...(notes ? { notes } : {}) });
 		setQuickTitle("");
 		setQuickTime("");
+		setQuickNotes("");
+		setShowQuickNotes(false);
+	};
+
+	const startEditAgenda = (item: TaskCalendarAgendaItem): void => {
+		setEditingAgendaId(item.id);
+		setEditTitle(item.title);
+		setEditTime(item.time ?? "");
+		setEditNotes(item.notes ?? "");
+	};
+
+	const saveEditAgenda = (item: TaskCalendarAgendaItem): void => {
+		const title = editTitle.trim();
+		if (!title || !onUpsertAgenda) return;
+		const time = /^\d{2}:\d{2}$/.test(editTime.trim()) ? editTime.trim() : undefined;
+		const notes = editNotes.trim() || undefined;
+		void onUpsertAgenda({
+			id: item.id,
+			title,
+			date: item.date,
+			...(time ? { time } : {}),
+			...(notes ? { notes } : {}),
+		});
+		setEditingAgendaId(null);
+	};
+
+	const triggerDelegate = (item: TaskCalendarAgendaItem, botId?: string): void => {
+		setDelegateMenu(null);
+		if (!onDelegateAgenda) return;
+		setDelegatingId(item.id);
+		void Promise.resolve(onDelegateAgenda(item, botId)).finally(() =>
+			setDelegatingId(prev => (prev === item.id ? null : prev)),
+		);
 	};
 
 	const selectCaldavPreset = (preset: "icloud" | "fastmail" | "nextcloud" | "custom"): void => {
@@ -782,37 +892,58 @@ export function TaskCalendarView({
 					</div>
 					<div className="gui-taskcal-side-scroll">
 						{onUpsertAgenda && (
-							<div className="gui-taskcal-quickadd">
-								<input
-									type="text"
-									className="gui-taskcal-quickadd-input"
-									value={quickTitle}
-									onChange={e => setQuickTitle(e.target.value)}
-									onKeyDown={e => {
-										if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-											e.preventDefault();
-											submitQuickAgenda();
-										}
-									}}
-									placeholder={t("settings.taskCalQuickAddPlaceholder")}
-								/>
-								<input
-									type="time"
-									className="gui-taskcal-quickadd-time"
-									value={quickTime}
-									onChange={e => setQuickTime(e.target.value)}
-									aria-label={t("settings.taskCalQuickAddTime")}
-								/>
-								<button
-									type="button"
-									className="gui-taskcal-icon-btn"
-									disabled={!quickTitle.trim()}
-									title={t("settings.taskCalQuickAddBtn")}
-									aria-label={t("settings.taskCalQuickAddBtn")}
-									onClick={submitQuickAgenda}
-								>
-									<Icon name="add" className="h-3.5 w-3.5" />
-								</button>
+							<div className="gui-taskcal-quickadd-wrap">
+								<div className="gui-taskcal-quickadd">
+									<input
+										type="text"
+										className="gui-taskcal-quickadd-input"
+										value={quickTitle}
+										onChange={e => setQuickTitle(e.target.value)}
+										onKeyDown={e => {
+											if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+												e.preventDefault();
+												submitQuickAgenda();
+											}
+										}}
+										placeholder={t("settings.taskCalQuickAddPlaceholder")}
+									/>
+									<input
+										type="time"
+										className="gui-taskcal-quickadd-time"
+										value={quickTime}
+										onChange={e => setQuickTime(e.target.value)}
+										aria-label={t("settings.taskCalQuickAddTime")}
+									/>
+									<button
+										type="button"
+										className={`gui-taskcal-icon-btn${showQuickNotes ? " gui-taskcal-icon-btn--synced" : ""}`}
+										title={t("settings.taskCalNotesToggle")}
+										aria-label={t("settings.taskCalNotesToggle")}
+										aria-pressed={showQuickNotes}
+										onClick={() => setShowQuickNotes(v => !v)}
+									>
+										<Icon name="sticky-note" className="h-3.5 w-3.5" />
+									</button>
+									<button
+										type="button"
+										className="gui-taskcal-icon-btn"
+										disabled={!quickTitle.trim()}
+										title={t("settings.taskCalQuickAddBtn")}
+										aria-label={t("settings.taskCalQuickAddBtn")}
+										onClick={submitQuickAgenda}
+									>
+										<Icon name="add" className="h-3.5 w-3.5" />
+									</button>
+								</div>
+								{showQuickNotes && (
+									<textarea
+										className="gui-taskcal-quickadd-notes"
+										rows={2}
+										value={quickNotes}
+										onChange={e => setQuickNotes(e.target.value)}
+										placeholder={t("settings.taskCalQuickAddNotesPlaceholder")}
+									/>
+								)}
 							</div>
 						)}
 						{!hasSelectedContent ? (
@@ -843,6 +974,65 @@ export function TaskCalendarView({
 													item.externalUid && writableFeed && item.externalFeedId === writableFeed.id,
 												);
 												const pushing = pushingAgendaId === item.id;
+												const editing = editingAgendaId === item.id;
+												const delegating = delegatingId === item.id;
+												if (editing) {
+													return (
+														<div
+															key={item.id}
+															className="gui-agent-card gui-taskcal-day-card gui-taskcal-agenda-edit"
+														>
+															<div className="gui-taskcal-quickadd">
+																<input
+																	type="text"
+																	className="gui-taskcal-quickadd-input"
+																	value={editTitle}
+																	onChange={e => setEditTitle(e.target.value)}
+																	onKeyDown={e => {
+																		if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+																			e.preventDefault();
+																			saveEditAgenda(item);
+																		} else if (e.key === "Escape") {
+																			setEditingAgendaId(null);
+																		}
+																	}}
+																	autoFocus
+																/>
+																<input
+																	type="time"
+																	className="gui-taskcal-quickadd-time"
+																	value={editTime}
+																	onChange={e => setEditTime(e.target.value)}
+																	aria-label={t("settings.taskCalQuickAddTime")}
+																/>
+															</div>
+															<textarea
+																className="gui-taskcal-quickadd-notes"
+																rows={2}
+																value={editNotes}
+																onChange={e => setEditNotes(e.target.value)}
+																placeholder={t("settings.taskCalQuickAddNotesPlaceholder")}
+															/>
+															<div className="gui-taskcal-agenda-edit-actions">
+																<button
+																	type="button"
+																	className="gui-btn"
+																	onClick={() => setEditingAgendaId(null)}
+																>
+																	{t("settings.cancel")}
+																</button>
+																<button
+																	type="button"
+																	className="gui-btn gui-btn--primary"
+																	disabled={!editTitle.trim()}
+																	onClick={() => saveEditAgenda(item)}
+																>
+																	{t("settings.taskCalSaveAgenda")}
+																</button>
+															</div>
+														</div>
+													);
+												}
 												return (
 													<div
 														key={item.id}
@@ -853,15 +1043,39 @@ export function TaskCalendarView({
 															onChange={next => void onToggleAgenda?.(item.id, next)}
 															aria-label={item.title}
 														/>
-														<div className="gui-taskcal-agenda-body">
+														<button
+															type="button"
+															className="gui-taskcal-agenda-body gui-taskcal-agenda-edit-trigger"
+															onClick={() => {
+																if (onUpsertAgenda) startEditAgenda(item);
+															}}
+															title={onUpsertAgenda ? t("settings.taskCalEditAgenda") : undefined}
+														>
 															<span className="gui-taskcal-agenda-title">{item.title}</span>
 															{(item.time || item.notes) && (
 																<span className="gui-taskcal-agenda-meta">
 																	{[item.time, item.notes].filter(Boolean).join(" · ")}
 																</span>
 															)}
-														</div>
+														</button>
 														<div className="gui-taskcal-day-actions">
+															{onDelegateAgenda && (
+																<button
+																	type="button"
+																	className="gui-taskcal-icon-btn"
+																	disabled={delegating}
+																	title={t("settings.taskCalDelegate")}
+																	aria-label={t("settings.taskCalDelegate")}
+																	onClick={e => {
+																		const anchor = e.currentTarget;
+																		setDelegateMenu(prev =>
+																			prev?.item.id === item.id ? null : { item, anchor },
+																		);
+																	}}
+																>
+																	<Icon name="sparkling" className="h-3.5 w-3.5" />
+																</button>
+															)}
 															{writableFeed && onUpsertExternalEvent && (
 																<button
 																	type="button"
@@ -1020,6 +1234,18 @@ export function TaskCalendarView({
 																<strong>{task.name || t("settings.scheduledUntitled")}</strong>
 															</span>
 															<span className="gui-taskcal-day-task-meta">
+																{(() => {
+																	const destBotId = task.create?.botId ?? task.botId;
+																	return destBotId ? (
+																		<TaskBotChip
+																			botId={destBotId}
+																			botIdentities={botIdentities}
+																			botNames={botNames}
+																			size={13}
+																			className="gui-task-bot-chip--inline"
+																		/>
+																	) : null;
+																})()}
 																{taskTriggersLabel(task)}
 															</span>
 														</button>
@@ -1333,6 +1559,53 @@ export function TaskCalendarView({
 					</div>
 				</div>
 			</DialogFrame>
+			<MenuPopup
+				open={delegateMenu !== null}
+				portal
+				anchor={delegateMenu?.anchor ?? null}
+				align="right"
+				className="gui-taskcal-delegate-menu"
+				onOpenChange={next => {
+					if (!next) setDelegateMenu(null);
+				}}
+			>
+				{delegateMenu && (
+					<div className="gui-taskcal-delegate-list">
+						<button
+							type="button"
+							className="gui-taskcal-delegate-item"
+							onClick={() => triggerDelegate(delegateMenu.item)}
+						>
+							<Icon name="sparkling" className="h-3.5 w-3.5 flex-shrink-0" />
+							<span className="truncate">{t("settings.taskCalDelegateDefault")}</span>
+						</button>
+						{delegateBots.map(([botId, bot]) => {
+							const face = botFace({ id: botId, avatar: bot.avatar }, BOT_FACE_IDS);
+							const tint = bot.color ?? tintFromText(bot.name);
+							return (
+								<button
+									key={botId}
+									type="button"
+									className="gui-taskcal-delegate-item"
+									onClick={() => triggerDelegate(delegateMenu.item, botId)}
+								>
+									<AgentAvatar
+										state="listening"
+										size={16}
+										preset={face.preset}
+										seed={face.seed}
+										style={face.style}
+										tint={tint}
+									/>
+									<span className="truncate" style={{ color: tint }}>
+										{botNames?.[botId] ?? bot.name}
+									</span>
+								</button>
+							);
+						})}
+					</div>
+				)}
+			</MenuPopup>
 		</div>
 	);
 }
@@ -1342,6 +1615,7 @@ export interface BoardSessionItem {
 	id: string;
 	label: string;
 	cwd?: string;
+	botId?: string;
 	updatedAt?: string;
 	working: boolean;
 	needsYou: boolean;
@@ -1349,6 +1623,17 @@ export interface BoardSessionItem {
 	pendingQuestions?: number;
 	failed: boolean;
 	paused: boolean;
+}
+
+function boardSessionBotId(session: BoardSessionItem): string | null {
+	return session.botId || extractBotIdFromCwd(session.cwd);
+}
+
+function boardSessionGroupKey(session: BoardSessionItem): string | null {
+	const botId = boardSessionBotId(session);
+	if (botId) return `bot:${botId}`;
+	const proj = boardProjectName(session.cwd);
+	return proj ? `proj:${proj}` : null;
 }
 
 function boardProjectName(cwd?: string): string | null {
@@ -1376,6 +1661,8 @@ function boardSessionAge(ts?: string): string {
 export function TaskBoardView({
 	tasks,
 	sessions = [],
+	botNames,
+	botIdentities,
 	onSelectTask,
 	onToggle,
 	onDelete,
@@ -1384,6 +1671,8 @@ export function TaskBoardView({
 }: {
 	tasks: TaskCenterTask[];
 	sessions?: BoardSessionItem[];
+	botNames?: Readonly<Record<string, string>>;
+	botIdentities?: Readonly<Record<string, TaskBotIdentity>>;
 	onSelectTask?(id: string): void;
 	onToggle?(id: string): void;
 	onDelete?(id: string): void;
@@ -1393,19 +1682,30 @@ export function TaskBoardView({
 	const [kindFilter, setKindFilter] = useState<"all" | "sessions" | "tasks">("all");
 	const [projectFilter, setProjectFilter] = useState<string>("all");
 
-	const projectNames = useMemo(() => {
-		const set = new Set<string>();
+	const filterGroups = useMemo(() => {
+		const map = new Map<string, { key: string; botId?: string; label: string }>();
 		for (const s of sessions) {
-			const name = boardProjectName(s.cwd);
-			if (name) set.add(name);
+			const key = boardSessionGroupKey(s);
+			if (!key || map.has(key)) continue;
+			if (key.startsWith("bot:")) {
+				const botId = key.slice(4);
+				const label = botNames?.[botId] ?? botIdentities?.[botId]?.name ?? shortBotFallback(botId);
+				map.set(key, { key, botId, label });
+			} else {
+				const label = key.slice(5);
+				map.set(key, { key, label });
+			}
 		}
-		return [...set].sort((a, b) => a.localeCompare(b));
-	}, [sessions]);
+		return [...map.values()].sort((a, b) => {
+			if (Boolean(a.botId) !== Boolean(b.botId)) return a.botId ? -1 : 1;
+			return a.label.localeCompare(b.label);
+		});
+	}, [sessions, botNames, botIdentities]);
 
 	const filteredSessions = useMemo(() => {
 		if (kindFilter === "tasks") return [];
 		if (projectFilter === "all") return sessions;
-		return sessions.filter(s => boardProjectName(s.cwd) === projectFilter);
+		return sessions.filter(s => boardSessionGroupKey(s) === projectFilter);
 	}, [sessions, kindFilter, projectFilter]);
 
 	const filteredTasks = useMemo(() => {
@@ -1473,7 +1773,7 @@ export function TaskBoardView({
 						{ value: "tasks", label: t("settings.boardFilterTasks") },
 					]}
 				/>
-				{projectNames.length >= 2 && kindFilter !== "tasks" && (
+				{filterGroups.length >= 2 && kindFilter !== "tasks" && (
 					<div className="gui-taskboard-proj-filters">
 						<button
 							type="button"
@@ -1482,14 +1782,23 @@ export function TaskBoardView({
 						>
 							{t("settings.boardAllProjects")}
 						</button>
-						{projectNames.map(name => (
+						{filterGroups.map(group => (
 							<button
-								key={name}
+								key={group.key}
 								type="button"
-								className={`gui-taskboard-proj-pill${projectFilter === name ? " gui-taskboard-proj-pill--active" : ""}`}
-								onClick={() => setProjectFilter(name)}
+								className={`gui-taskboard-proj-pill${projectFilter === group.key ? " gui-taskboard-proj-pill--active" : ""}`}
+								onClick={() => setProjectFilter(group.key)}
 							>
-								{name}
+								{group.botId ? (
+									<TaskBotChip
+										botId={group.botId}
+										botIdentities={botIdentities}
+										botNames={botNames}
+										size={14}
+									/>
+								) : (
+									group.label
+								)}
 							</button>
 						))}
 					</div>
@@ -1510,7 +1819,8 @@ export function TaskBoardView({
 								) : (
 									<>
 										{col.sessions.map(session => {
-											const proj = boardProjectName(session.cwd);
+											const botId = boardSessionBotId(session);
+											const proj = botId ? null : boardProjectName(session.cwd);
 											const age = boardSessionAge(session.updatedAt);
 											const reasonBadge =
 												col.key === "needsYou"
@@ -1541,7 +1851,15 @@ export function TaskBoardView({
 															</span>
 														</span>
 														<span className="gui-taskboard-card-meta">
-															{proj ? (
+															{botId ? (
+																<TaskBotChip
+																	botId={botId}
+																	botIdentities={botIdentities}
+																	botNames={botNames}
+																	size={13}
+																	className="gui-taskboard-card-proj"
+																/>
+															) : proj ? (
 																<span className="gui-taskboard-card-proj">
 																	<Icon name="folder-3" className="h-3 w-3 flex-shrink-0" />
 																	<span className="truncate">{proj}</span>
@@ -1585,7 +1903,21 @@ export function TaskBoardView({
 															{task.name || t("settings.scheduledUntitled")}
 														</span>
 													</span>
-													<span className="gui-taskboard-card-sched">{taskTriggersLabel(task)}</span>
+													<span className="gui-taskboard-card-sched">
+														{(() => {
+															const destBotId = task.create?.botId ?? task.botId;
+															return destBotId ? (
+																<TaskBotChip
+																	botId={destBotId}
+																	botIdentities={botIdentities}
+																	botNames={botNames}
+																	size={13}
+																	className="gui-task-bot-chip--inline"
+																/>
+															) : null;
+														})()}
+														{taskTriggersLabel(task)}
+													</span>
 													{task.state.nextRunAt && task.enabled && (
 														<span className="gui-taskboard-card-next">
 															{t("settings.scheduledNext")} {fmtNextRunAt(task.state.nextRunAt)}

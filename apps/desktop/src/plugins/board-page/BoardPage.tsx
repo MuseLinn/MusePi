@@ -516,6 +516,7 @@ const BoardCanvasCard = memo(function BoardCanvasCard({
 	onDelete,
 	onViewTask,
 	onUpdateData,
+	onSendPrompt,
 	onUpgradeSample,
 }: {
 	widget: BoardWidget;
@@ -537,6 +538,7 @@ const BoardCanvasCard = memo(function BoardCanvasCard({
 	onDelete(id: string): void;
 	onViewTask?: (w: BoardWidget) => void;
 	onUpdateData(id: string, patch: Record<string, unknown>): void;
+	onSendPrompt?(widget: BoardWidget, text: string, payload?: unknown): void;
 	onUpgradeSample(id: string): void;
 }): ReactNode {
 	return (
@@ -559,7 +561,14 @@ const BoardCanvasCard = memo(function BoardCanvasCard({
 					<WidgetFit>
 						<WidgetErrorBoundary>
 							<WidgetScopeContext.Provider value={{ boardId, widgetId: widget.id }}>
-								<def.Component data={data} update={patch => onUpdateData(widget.id, patch)} />
+								<def.Component
+									data={data}
+									update={patch => onUpdateData(widget.id, patch)}
+									sendPrompt={
+										onSendPrompt ? (text, payload) => onSendPrompt(widget, text, payload) : undefined
+									}
+									allowRepeatSubmit
+								/>
 							</WidgetScopeContext.Provider>
 						</WidgetErrorBoundary>
 					</WidgetFit>
@@ -973,9 +982,25 @@ export function BoardPage({
 					const board = activeRef.current;
 					if (!board) return;
 					const patchById: Record<string, Record<string, unknown>> = {};
+					const usd = feed.rates?.USD;
+					const jpy = feed.rates?.JPY;
+					const gbp = feed.rates?.GBP;
+					const fxRates: Record<string, number> = {
+						...(typeof usd === "number" && usd > 0 ? { USD: Number((1 / usd).toFixed(4)) } : {}),
+						EUR: Number((1 / eur).toFixed(4)),
+						...(typeof jpy === "number" && jpy > 0 ? { JPY: Number((100 / jpy).toFixed(4)) } : {}),
+						...(typeof gbp === "number" && gbp > 0 ? { GBP: Number((1 / gbp).toFixed(4)) } : {}),
+					};
 					for (const w of board.widgets) {
-						if (w.type !== "ticker") continue;
-						patchById[w.id] = tickerFxPatch(w.data, 1 / eur);
+						if (w.type === "ticker") {
+							patchById[w.id] = tickerFxPatch(w.data, 1 / eur);
+						} else if (sampleTag(w)?.id === "fx") {
+							const prevData =
+								w.data.data && typeof w.data.data === "object" && !Array.isArray(w.data.data)
+									? (w.data.data as Record<string, unknown>)
+									: {};
+							patchById[w.id] = { data: { ...prevData, fxRates } };
+						}
 					}
 					if (Object.keys(patchById).length === 0) return;
 					const nextBoards = boardsRef.current.map(b =>
@@ -1583,6 +1608,17 @@ export function BoardPage({
 								onDelete={removeWidget}
 								onViewTask={widgetHasTask(w.data) ? openTaskModal : undefined}
 								onUpdateData={updateWidgetData}
+								onSendPrompt={
+									onChatCreate
+										? (widget, text, payload) => {
+												const suffix =
+													payload !== undefined
+														? `\n\n${typeof payload === "string" ? payload : JSON.stringify(payload)}`
+														: "";
+												onChatCreate(`${widget.title ? `[${widget.title}] ` : ""}${text}${suffix}`);
+											}
+										: undefined
+								}
 								onUpgradeSample={upgradeSample}
 							/>
 						);
@@ -1732,6 +1768,20 @@ export function BoardPage({
 													updateWidgetData(focusWidget.id, patch);
 													setFocusWidget(f => (f ? { ...f, data: { ...f.data, ...patch } } : f));
 												}}
+												sendPrompt={
+													onChatCreate
+														? (text, payload) => {
+																const suffix =
+																	payload !== undefined
+																		? `\n\n${typeof payload === "string" ? payload : JSON.stringify(payload)}`
+																		: "";
+																onChatCreate(
+																	`${focusWidget.title ? `[${focusWidget.title}] ` : ""}${text}${suffix}`,
+																);
+															}
+														: undefined
+												}
+												allowRepeatSubmit
 											/>
 										</WidgetErrorBoundary>
 									</WidgetFit>
