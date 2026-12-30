@@ -16,7 +16,7 @@ import {
 import { ContextMenu, type ContextMenuItem } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { kindGlyph, PluginIcon } from "@musepi/client-ui-plugin-market/src/client/PluginIcon";
 import { PluginInstallDialog } from "@musepi/client-ui-plugin-market/src/client/PluginInstallDialog";
-import { GuiSelect, Icon, ScrollFloatingHeader } from "@musepi/client-ui-primitives";
+import { Card, GuiSelect, Icon, ScrollFloatingHeader } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { ConfigFormRenderer } from "@musepi/client-ui-settings-form/src/client/ConfigFormRenderer";
 import { coerceConfigValues, type PluginStaticInventory, resolveLocalizedText } from "@musepi/pi-wire";
@@ -433,7 +433,9 @@ function PluginHorizontalCard({
 	onOpen(): void;
 }): ReactNode {
 	return (
-		<div
+		<Card
+			variant="interactive"
+			padding="sm"
 			className="gui-plugin-card"
 			role="button"
 			tabIndex={0}
@@ -459,7 +461,7 @@ function PluginHorizontalCard({
 				{actions}
 				<Icon name="arrow-right-s" className="h-3.5 w-3.5 shrink-0 opacity-40" />
 			</div>
-		</div>
+		</Card>
 	);
 }
 

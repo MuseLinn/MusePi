@@ -14,7 +14,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { pushActionToast, SearchField, t, useLocale } from "@musepi/client-core";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { DeviceCode } from "@musepi/client-ui-composer/src/composer/DeviceCode";
-import { Button, DialogFrame, Disclosure } from "@musepi/client-ui-primitives";
+import { Button, Card, DialogFrame, Disclosure } from "@musepi/client-ui-primitives";
 import { McpServersSection } from "@musepi/client-ui-settings-form/src/client/mcp-servers";
 import { useMcpOAuth } from "@musepi/client-ui-settings-form/src/client/use-mcp-oauth";
 import { Copy, CornerDownLeft } from "lucide-react";
@@ -838,7 +838,13 @@ ${connector.category ?? ""}`.toLowerCase();
 		);
 		if (embedded) {
 			return (
-				<div key={connector.id} data-connector-id={connector.id} className="gui-plugin-card gui-connector-card">
+				<Card
+					key={connector.id}
+					data-connector-id={connector.id}
+					variant="interactive"
+					padding="sm"
+					className="gui-plugin-card gui-connector-card"
+				>
 					<button type="button" className="gui-connector-main" onClick={() => openDetail(connector)}>
 						<span className="gui-plugin-card-icon" aria-hidden="true">
 							{renderGlyph(connector, "row")}
@@ -862,7 +868,7 @@ ${connector.category ?? ""}`.toLowerCase();
 							</Button>
 						)}
 					</div>
-				</div>
+				</Card>
 			);
 		}
 		return (
