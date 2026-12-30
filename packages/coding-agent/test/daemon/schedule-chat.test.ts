@@ -3,7 +3,7 @@
  * task through the same occurrence path as a due schedule; the run's own
  * output never re-fires it (running guard + target-bot window).
  */
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
 	type ScheduleLiveSession,
 	ScheduleService,
@@ -13,20 +13,32 @@ import type { AgentSessionEvent } from "../../src/session/agent-session-events";
 import { isolateConfigRootForTest, restoreConfigRootForTest } from "../helpers/isolate-agent-dir";
 
 let isolated: string;
-beforeAll(async () => {
+beforeEach(async () => {
 	isolated = await isolateConfigRootForTest("schedule-chat-");
 });
-afterAll(async () => {
+afterEach(async () => {
 	await restoreConfigRootForTest(isolated);
 });
 
 type Listener = (event: AgentSessionEvent) => void;
 
-function liveSession(holdTurn = false): ScheduleLiveSession & { prompts: string[] } {
+function liveSession(holdTurn = false): ScheduleLiveSession & { prompts: string[]; finishHeldTurn: () => void } {
 	const listeners = new Set<Listener>();
 	const prompts: string[] = [];
+	let releaseHeld: (() => void) | undefined;
+	const emitEnd = () => {
+		const event = {
+			type: "agent_end",
+			messages: [{ role: "assistant", content: [{ type: "text", text: "done" }], stopReason: "stop" }],
+		} as unknown as AgentSessionEvent;
+		for (const listener of [...listeners]) listener(event);
+	};
 	return {
 		prompts,
+		finishHeldTurn() {
+			releaseHeld?.();
+			releaseHeld = undefined;
+		},
 		agentSession: {
 			subscribe(listener: Listener) {
 				listeners.add(listener);
@@ -34,12 +46,12 @@ function liveSession(holdTurn = false): ScheduleLiveSession & { prompts: string[
 			},
 			async sendUserMessage(text: string) {
 				prompts.push(text);
-				if (holdTurn) return;
-				const event = {
-					type: "agent_end",
-					messages: [{ role: "assistant", content: [{ type: "text", text: "done" }], stopReason: "stop" }],
-				} as unknown as AgentSessionEvent;
-				for (const listener of [...listeners]) listener(event);
+				if (holdTurn) {
+					await new Promise<void>(resolve => {
+						releaseHeld = resolve;
+					});
+				}
+				emitEnd();
 			},
 		},
 	};
@@ -117,13 +129,11 @@ describe("ScheduleService chat triggers", () => {
 		}
 	});
 
-	test("a second matching message while the run is in flight does not re-fire", async () => {
+	test("a second matching message while the run is in flight queues instead of overlapping", async () => {
 		const live = liveSession(true);
 		const service = new ScheduleService(depsFor(live));
 		service.start();
 		try {
-			// Unique phrase per test: the isolated config dir persists tasks
-			// across this file's cases, and a shared phrase would cross-fire.
 			addChatTask(service, "held", { triggers: [{ kind: "chat", contains: ["heldspark"] }] });
 			service.noteChatMessage(chatEvent({ text: "heldspark please" }));
 			await flush();
@@ -131,7 +141,13 @@ describe("ScheduleService chat triggers", () => {
 			service.noteChatMessage(chatEvent({ text: "heldspark again" }));
 			await flush();
 			expect(live.prompts.length).toBe(1);
+			live.finishHeldTurn();
+			await flush();
+			expect(live.prompts.length).toBe(2);
+			live.finishHeldTurn();
+			await settled(service, "held");
 		} finally {
+			live.finishHeldTurn();
 			service.stop();
 		}
 	});
