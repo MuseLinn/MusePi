@@ -890,7 +890,7 @@ export function notificationLink(): string | null {
  * landscape cutout sits on the side; a shell that cannot report them leaves
  * them undefined and the CSS falls back to env(safe-area-inset-*).
  */
-export type NativeInsets = { top: number; bottom: number; left?: number; right?: number };
+export type NativeInsets = { top: number; bottom: number; left?: number; right?: number; ime?: number };
 
 /**
  * Fetch system-bar insets from the active shell. Returns dp/vp values

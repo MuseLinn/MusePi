@@ -107,6 +107,7 @@ export function mirrorLiveActivity(snap: LiveActivitySnapshot): void {
 		approvalRequestId: snap.approval?.requestId ?? "",
 		approveLabel: snap.approval?.approveLabel ?? "",
 		denyLabel: snap.approval?.denyLabel ?? "",
+		sessionId: snap.sessionId ?? "",
 	};
 	try {
 		const directUpdate = getLiveActivityPlugin()?.update;
@@ -167,11 +168,24 @@ export function onNativeApprovalAction(handler: (requestId: string, approve: boo
 
 	window.addEventListener("musepi:approval-action", onEvent);
 	document.addEventListener("visibilitychange", onVisibility);
+	let listenerHandle: { remove(): Promise<void> } | null = null;
+	if (typeof plugin?.addListener === "function") {
+		void plugin
+			.addListener("approvalAction", () => {
+				void drain();
+			})
+			.then(handle => {
+				if (disposed) void handle.remove().catch(() => {});
+				else listenerHandle = handle;
+			})
+			.catch(() => {});
+	}
 	void drain();
 	return () => {
 		disposed = true;
 		window.removeEventListener("musepi:approval-action", onEvent);
 		document.removeEventListener("visibilitychange", onVisibility);
+		if (listenerHandle) void listenerHandle.remove().catch(() => {});
 	};
 }
 

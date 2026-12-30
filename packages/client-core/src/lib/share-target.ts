@@ -8,6 +8,7 @@
  */
 
 import { isNativeShell } from "./capacitor";
+import { getShareTargetPlugin } from "./capacitor-plugins";
 
 export const SHARE_RECEIVED_EVENT = "musepi:share-received";
 const NATIVE_SHARE_SIGNAL_EVENT = "musepi:share-available";
@@ -135,5 +136,16 @@ export async function setupShareTargetHandler(): Promise<void> {
 	window.addEventListener(NATIVE_SHARE_SIGNAL_EVENT, () => {
 		void drainNativeShares();
 	});
+	// Capacitor 8 delivers `shareReceived` through addListener. The native
+	// queue is drained by consumePendingShare, so the listener only wakes
+	// the drain — enqueueing the event payload would duplicate items.
+	const plugin = getShareTargetPlugin();
+	if (typeof plugin?.addListener === "function") {
+		void plugin
+			.addListener("shareReceived", () => {
+				void drainNativeShares();
+			})
+			.catch(() => {});
+	}
 	await drainNativeShares();
 }

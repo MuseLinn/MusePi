@@ -55,6 +55,13 @@
                 <data android:mimeType="image/*" />
             </intent-filter>
 
+            <!-- Gallery apps commonly share several images with ACTION_SEND_MULTIPLE. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+
             <!-- Launcher long-press shortcuts are registered dynamically in
                  MainActivity.registerDynamicShortcuts() so intents always use
                  context.getPackageName() across release and .debug builds. -->

@@ -53,6 +53,9 @@ public class BiometricAuthPlugin extends Plugin {
 
 	@PluginMethod
 	public void authenticate(PluginCall call) {
+		// Keep the Capacitor call alive across the system prompt so a
+		// configuration change cannot drop the JS promise.
+		call.setKeepAlive(true);
 		Activity activity = getActivity();
 		if (activity == null) {
 			resolveAuth(call, false, "Activity unavailable");
@@ -204,6 +207,7 @@ public class BiometricAuthPlugin extends Plugin {
 		if (!authenticated && error != null && !error.isEmpty()) {
 			result.put("error", error);
 		}
+		call.setKeepAlive(false);
 		call.resolve(result);
 	}
 }

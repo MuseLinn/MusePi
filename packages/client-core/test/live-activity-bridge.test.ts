@@ -85,6 +85,7 @@ describe("live-activity shell bridge routing", () => {
 				approvalRequestId: "req-99",
 				approveLabel: "Approve",
 				denyLabel: "Deny",
+				sessionId: "",
 			});
 		} finally {
 			restore();
@@ -137,9 +138,12 @@ describe("Android Live Updates native contract", () => {
 		expect(plugin).toContain("setRequestPromotedOngoing(true)");
 		expect(plugin).toContain("setShortCriticalText(");
 		expect(plugin).toContain("musepi:approval-action");
+		expect(plugin).toContain("musepi://session/");
 		expect(receiver).toContain("LiveActivityPlugin.enqueueApprovalAction(");
 		expect(activity).toContain("registerPlugin(LiveActivityPlugin.class);");
+		expect(activity).toContain('sendBackProgress("commit"');
 		expect(manifest).toContain('android:name=".LiveActivityActionReceiver"');
 		expect(manifest).toContain("android.permission.POST_PROMOTED_NOTIFICATIONS");
+		expect(manifest).toContain("android.intent.action.SEND_MULTIPLE");
 	});
 });

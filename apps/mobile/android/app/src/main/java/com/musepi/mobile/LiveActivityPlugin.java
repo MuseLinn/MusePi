@@ -101,6 +101,7 @@ public class LiveActivityPlugin extends Plugin {
 		if (phase == null) phase = "thinking";
 		String rawTitle = trimToEmpty(call.getString("title", ""));
 		String rawDetail = trimToEmpty(call.getString("detail", ""));
+		String sessionId = trimToEmpty(call.getString("sessionId", ""));
 		String defaultTitle = ctx.getString(R.string.app_name);
 		String title = rawTitle.isEmpty() ? defaultTitle : rawTitle;
 		String detail = rawDetail.isEmpty() ? title : rawDetail;
@@ -137,7 +138,9 @@ public class LiveActivityPlugin extends Plugin {
 		boolean isThinking = "thinking".equals(phase);
 		String channelId = isApproval ? CHANNEL_APPROVAL_ID : CHANNEL_LIVE_ID;
 
-		Intent launchIntent = new Intent(ctx, MainActivity.class);
+		Intent launchIntent = sessionId.isEmpty()
+			? new Intent(ctx, MainActivity.class)
+			: new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("musepi://session/" + android.net.Uri.encode(sessionId)), ctx, MainActivity.class);
 		launchIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
 		int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT;
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {

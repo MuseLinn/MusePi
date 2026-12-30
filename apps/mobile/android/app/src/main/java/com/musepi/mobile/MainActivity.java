@@ -88,6 +88,10 @@ public class MainActivity extends BridgeActivity {
 
 		@Override
 		public void handleOnBackPressed() {
+			// JS listens for `commit` to clear the predictive-back preview
+			// transform. Without this phase the sheet stays scaled/translated
+			// after a completed gesture.
+			sendBackProgress("commit", 1f, lastBackEdge);
 			setEnabled(false);
 			try {
 				getOnBackPressedDispatcher().onBackPressed();
@@ -288,18 +292,15 @@ public class MainActivity extends BridgeActivity {
 	}
 
 	private static boolean isShareSend(Intent intent) {
-		return intent != null && Intent.ACTION_SEND.equals(intent.getAction());
+		if (intent == null) return false;
+		String action = intent.getAction();
+		return Intent.ACTION_SEND.equals(action) || Intent.ACTION_SEND_MULTIPLE.equals(action);
 	}
 
 	private boolean hasSharedStream(Intent intent) {
-		if (extractStreamUri(intent) != null) return true;
-		ClipData clip = intent.getClipData();
-		if (clip != null) {
-			for (int i = 0; i < clip.getItemCount(); i++) {
-				if (clip.getItemAt(i).getUri() != null) return true;
-			}
-		}
-		return false;
+		List<Uri> uris = new ArrayList<>();
+		collectStreamUris(intent, uris);
+		return !uris.isEmpty();
 	}
 
 	@SuppressWarnings("deprecation")
@@ -382,11 +383,24 @@ public class MainActivity extends BridgeActivity {
 		return trimmed.isEmpty() ? null : trimmed;
 	}
 
-	private JSArray readSharedImages(Intent intent) {
-		JSArray out = new JSArray();
-		List<Uri> uris = new ArrayList<>();
-		Uri stream = extractStreamUri(intent);
-		if (stream != null) uris.add(stream);
+	@SuppressWarnings("deprecation")
+	private static void collectStreamUris(Intent intent, List<Uri> uris) {
+		if (Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction())) {
+			ArrayList<Uri> extra;
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+				extra = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri.class);
+			} else {
+				extra = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+			}
+			if (extra != null) {
+				for (Uri uri : extra) {
+					if (uri != null && !uris.contains(uri)) uris.add(uri);
+				}
+			}
+		} else {
+			Uri stream = extractStreamUri(intent);
+			if (stream != null && !uris.contains(stream)) uris.add(stream);
+		}
 		ClipData clip = intent.getClipData();
 		if (clip != null) {
 			for (int i = 0; i < clip.getItemCount(); i++) {
@@ -396,6 +410,12 @@ public class MainActivity extends BridgeActivity {
 				}
 			}
 		}
+	}
+
+	private JSArray readSharedImages(Intent intent) {
+		JSArray out = new JSArray();
+		List<Uri> uris = new ArrayList<>();
+		collectStreamUris(intent, uris);
 		if (uris.isEmpty()) return out;
 		ContentResolver resolver = getContentResolver();
 		String intentMime = intent.getType();

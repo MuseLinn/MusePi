@@ -213,4 +213,31 @@ describe("projectLiveActivity", () => {
 		expect(liveActivitySignature(a)).toBe(liveActivitySignature(b));
 		expect(liveActivitySignature(a)).not.toBe(liveActivitySignature(c));
 	});
+
+	test("copies a trimmed sessionId onto the snapshot and into the signature", () => {
+		const snap = projectLiveActivity({
+			working: true,
+			streaming: false,
+			activeTools: new Map(),
+			approvalRequest: null,
+			uiRequest: null,
+			title: "Chat",
+			wasActive: false,
+			labels: LABELS,
+			sessionId: "  sess-9  ",
+		});
+		expect(snap.sessionId).toBe("sess-9");
+		const other = projectLiveActivity({
+			working: true,
+			streaming: false,
+			activeTools: new Map(),
+			approvalRequest: null,
+			uiRequest: null,
+			title: "Chat",
+			wasActive: false,
+			labels: LABELS,
+			sessionId: "sess-8",
+		});
+		expect(liveActivitySignature(snap)).not.toBe(liveActivitySignature(other));
+	});
 });

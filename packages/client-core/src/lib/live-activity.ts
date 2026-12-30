@@ -28,6 +28,8 @@ export interface LiveActivitySnapshot {
 	readonly detail: string;
 	readonly stepCount: number;
 	readonly approval?: LiveActivityApproval;
+	/** Focused host session; Android uses this for the notification tap deep link. */
+	readonly sessionId?: string;
 }
 
 export interface LiveActivityLabels {
@@ -48,6 +50,7 @@ export interface LiveActivityInput {
 	readonly title: string;
 	readonly wasActive: boolean;
 	readonly labels: LiveActivityLabels;
+	readonly sessionId?: string | null;
 }
 
 /**
@@ -62,6 +65,12 @@ export interface LiveActivityInput {
  *   6. `idle`
  */
 export function projectLiveActivity(input: LiveActivityInput): LiveActivitySnapshot {
+	const snap = projectLiveActivityState(input);
+	const sessionId = input.sessionId?.trim();
+	return sessionId ? { ...snap, sessionId } : snap;
+}
+
+function projectLiveActivityState(input: LiveActivityInput): LiveActivitySnapshot {
 	const { working, streaming, activeTools, approvalRequest, uiRequest, title, wasActive, labels } = input;
 
 	if (approvalRequest) {
@@ -136,5 +145,5 @@ export function projectLiveActivity(input: LiveActivityInput): LiveActivitySnaps
 
 /** Stable signature for deduplicating native bridge pushes during streaming. */
 export function liveActivitySignature(snap: LiveActivitySnapshot): string {
-	return `${snap.phase}|${snap.active ? 1 : 0}|${snap.title}|${snap.detail}|${snap.stepCount}|${snap.approval?.requestId ?? ""}`;
+	return `${snap.phase}|${snap.active ? 1 : 0}|${snap.title}|${snap.detail}|${snap.stepCount}|${snap.approval?.requestId ?? ""}|${snap.sessionId ?? ""}`;
 }
