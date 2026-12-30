@@ -993,6 +993,7 @@ export const general = {
 	"general.skillMarketPreviewVersion": "Latest version",
 	"general.skillMarketPreviewFiles": "Files",
 	"general.skillMarketPreviewSecurity": "Security audit",
+	"general.skillMarketAuditReport": "View report",
 	"general.skillMarketPreviewAuthor": "Author",
 	"general.skillMarketPreviewStars": "Stars",
 	"general.skillMarketPreviewDownloads": "Downloads",

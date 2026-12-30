@@ -101,6 +101,52 @@ const INSTALL_STATE_LABEL_KEYS: Record<Exclude<InstallEventState, "done" | "fail
 
 const PAGE_SIZE = 12;
 const FEATURED_SIZE = 4;
+const MAX_TOOLTIP_CHARS = 160;
+
+/** Normalize whitespace and cap native `title` tooltips so multi-kilobyte
+ *  catalog descriptions never expand into viewport-height OS popups. */
+export function clampTooltipText(raw: string, maxChars = MAX_TOOLTIP_CHARS): string {
+	const normalized = raw.replace(/\s+/g, " ").trim();
+	if (!normalized || maxChars <= 0) return "";
+	const chars = Array.from(normalized);
+	if (chars.length <= maxChars) return normalized;
+	return `${chars.slice(0, maxChars).join("").trimEnd()}…`;
+}
+
+function safeExternalUrl(raw?: string): string | null {
+	if (!raw) return null;
+	try {
+		const parsed = new URL(raw.trim());
+		return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.toString() : null;
+	} catch {
+		return null;
+	}
+}
+
+function urlHostname(url: string): string {
+	try {
+		return new URL(url).hostname;
+	} catch {
+		return url;
+	}
+}
+
+type AuditTone = "safe" | "warn" | "danger" | "neutral";
+
+function classifyAuditTone(status?: string, statusText?: string): AuditTone {
+	const text = `${status ?? ""} ${statusText ?? ""}`.trim().toLowerCase();
+	if (!text) return "neutral";
+	if (/(?:critical|malicious|danger|unsafe|blocked|high[\s_-]?risk|高危|恶意|危险|阻断)/.test(text)) {
+		return "danger";
+	}
+	if (/(?:no[\s_-]?risk|risk[\s_-]?free|无风险|安全|passed|clean|safe|\bok\b|通过|未发现)/.test(text)) {
+		return "safe";
+	}
+	if (/(?:warn|medium|suspicious|risk|注意|可疑|中危|风险)/.test(text)) {
+		return "warn";
+	}
+	return "neutral";
+}
 
 /** Compact 1,284-style number for the result-count line. */
 function fmtCount(n: number): string {
@@ -742,7 +788,7 @@ function SkillGlyph({ entry, size }: { entry: SkillEntry; size?: number }): Reac
 	return (
 		<span
 			className={`gui-skill-market-glyph gui-skill-market-glyph--fallback${size ? " gui-skill-market-glyph--lg" : ""}`}
-			style={{ background: `oklch(0.28 0.06 ${hue})`, ...box }}
+			style={{ background: `oklch(0.28 0.06 ${hue})`, color: `oklch(0.96 0.015 ${hue})`, ...box }}
 		>
 			{entry.name.slice(0, 1)}
 		</span>
@@ -835,7 +881,7 @@ function FeaturedCard({
 		<article
 			className="gui-skill-market-fcard gui-skill-market-clickable"
 			onClick={onOpen}
-			title={entry.descriptionZh || entry.description || entry.name}
+			title={clampTooltipText(entry.descriptionZh || entry.description || entry.name)}
 		>
 			{/* 角上动作放进顶行（不再绝对定位）：长名字的最后几个字曾被角标压住。 */}
 			<div className="gui-skill-market-fcard-h">
@@ -885,7 +931,7 @@ function SkillCard({
 		<article
 			className="gui-skill-market-card gui-skill-market-clickable"
 			onClick={onOpen}
-			title={entry.descriptionZh || entry.description || entry.name}
+			title={clampTooltipText(entry.descriptionZh || entry.description || entry.name)}
 		>
 			<div className="gui-skill-market-card-h">
 				<SkillGlyph entry={entry} />
@@ -1141,11 +1187,22 @@ export function SkillPreviewDialog({
 	const metaText = [sourceLabel, entry.author].filter(Boolean).join(" · ");
 	const downloads = entry.downloads ?? entry.installs;
 	// 内容 tab 对两个来源是不同东西：skills.sh 给 SKILL.md 正文，SkillHub 只给文件清单。
-	const tabItems: [PreviewTab, string][] = [
-		["overview", t("tools.skillTabOverview")],
-		["content", entry.source === "skills.sh" ? t("tools.skillTabSkillmd") : t("general.skillMarketPreviewFiles")],
+	const tabItems: { id: PreviewTab; label: string; count?: number }[] = [
+		{ id: "overview", label: t("tools.skillTabOverview") },
+		{
+			id: "content",
+			label: entry.source === "skills.sh" ? t("tools.skillTabSkillmd") : t("general.skillMarketPreviewFiles"),
+			...(entry.source !== "skills.sh" && files.length > 0 ? { count: files.length } : {}),
+		},
 	];
-	if (security.length > 0) tabItems.push(["security", t("general.skillMarketPreviewSecurity")]);
+	if (security.length > 0) {
+		tabItems.push({
+			id: "security",
+			label: t("general.skillMarketPreviewSecurity"),
+			count: security.length,
+		});
+	}
+	const homepageUrl = safeExternalUrl(entry.homepage);
 
 	return createPortal(
 		<div
@@ -1155,9 +1212,9 @@ export function SkillPreviewDialog({
 			aria-label={entry.name}
 		>
 			<div className="gui-cap-drawer-backdrop" onClick={requestClose} />
-			<div ref={drawerRef} className="gui-cap-drawer" tabIndex={-1}>
-				<div className="gui-cap-drawer-head">
-					<SkillGlyph entry={entry} size={40} />
+			<div ref={drawerRef} className="gui-cap-drawer gui-skill-market-preview" tabIndex={-1}>
+				<div className="gui-cap-drawer-head gui-skill-market-preview-head">
+					<SkillGlyph entry={entry} size={44} />
 					<div className="gui-cap-drawer-titles">
 						<div className="gui-cap-drawer-name">{entry.name}</div>
 						<div className="gui-cap-drawer-meta">
@@ -1176,78 +1233,96 @@ export function SkillPreviewDialog({
 						<Icon name="close" className="h-4 w-4" />
 					</button>
 				</div>
-				<div className="gui-cap-drawer-actions">
+				<div className="gui-cap-drawer-actions gui-skill-market-preview-actions">
 					{installed ? (
-						<button type="button" className="gui-btn gui-cap-drawer-primary" disabled>
+						<button
+							type="button"
+							className="gui-btn gui-cap-drawer-primary gui-skill-market-preview-cta"
+							disabled
+						>
 							<Icon name="check" className="h-3.5 w-3.5" /> {t("general.skillMarketInstalled")}
 						</button>
 					) : (
-						<button type="button" className="gui-btn gui-cap-drawer-primary" disabled={busy} onClick={onInstall}>
+						<button
+							type="button"
+							className="gui-btn gui-cap-drawer-primary gui-skill-market-preview-cta"
+							disabled={busy}
+							onClick={onInstall}
+						>
+							<Icon name="download" className="h-3.5 w-3.5" />
 							{busy ? t("tools.installing") : t("general.skillMarketInstall")}
 						</button>
 					)}
-					{entry.homepage ? (
+					{homepageUrl ? (
 						<a
 							className="gui-btn gui-skill-market-preview-link"
-							href={entry.homepage}
+							href={homepageUrl}
 							target="_blank"
 							rel="noreferrer"
 						>
+							<Icon name="global" className="h-3.5 w-3.5" />
 							{t("general.skillMarketHomepage")}
 						</a>
 					) : null}
 				</div>
 				{error ? <div className="gui-ext-plugins-error">{error}</div> : null}
-				<div className="gui-cap-drawer-tabs" role="tablist">
-					{tabItems.map(([id, label]) => (
+				<div className="gui-cap-drawer-tabs gui-skill-market-preview-tabs" role="tablist">
+					{tabItems.map(item => (
 						<button
-							key={id}
+							key={item.id}
 							type="button"
 							role="tab"
-							aria-selected={tab === id}
-							className={`gui-cap-drawer-tab${tab === id ? " gui-cap-drawer-tab--on" : ""}`}
-							onClick={() => setTab(id)}
+							aria-selected={tab === item.id}
+							className={`gui-cap-drawer-tab${tab === item.id ? " gui-cap-drawer-tab--on" : ""}`}
+							onClick={() => setTab(item.id)}
 						>
-							{label}
+							<span>{item.label}</span>
+							{typeof item.count === "number" ? (
+								<span className="gui-skill-market-tab-count">{item.count}</span>
+							) : null}
 						</button>
 					))}
 				</div>
-				<div className="gui-cap-drawer-body">
+				<div className="gui-cap-drawer-body gui-skill-market-preview-body">
 					{tab === "overview" ? (
 						<div className="gui-cap-drawer-overview">
 							{description ? (
-								<>
+								<section className="gui-skill-market-section">
 									<div className="gui-cap-drawer-section">{t("tools.skillOverviewSummary")}</div>
 									<p className="gui-cap-drawer-section-text" data-skill-summary>
 										{description}
 									</p>
-								</>
+								</section>
 							) : null}
-							<div className="gui-cap-drawer-section">{t("tools.skillKvSourceGroup")}</div>
-							<div className="gui-cap-drawer-kv">
-								<span className="gui-cap-drawer-kv-key">{t("tools.skillKvSource")}</span>
-								<span className="gui-cap-drawer-kv-val">{sourceLabel}</span>
-								<span className="gui-cap-drawer-kv-key">{t("general.skillMarketPreviewVersion")}</span>
-								<span className="gui-cap-drawer-kv-val">{version ? `v${version}` : "—"}</span>
-								{entry.author ? (
-									<>
-										<span className="gui-cap-drawer-kv-key">{t("general.skillMarketPreviewAuthor")}</span>
-										<span className="gui-cap-drawer-kv-val">{entry.author}</span>
-									</>
-								) : null}
-								{typeof entry.stars === "number" ? (
-									<>
-										<span className="gui-cap-drawer-kv-key">{t("general.skillMarketPreviewStars")}</span>
-										<span className="gui-cap-drawer-kv-val">{fmtCount(entry.stars)}</span>
-									</>
-								) : null}
-								{typeof downloads === "number" ? (
-									<>
-										<span className="gui-cap-drawer-kv-key">{t("general.skillMarketPreviewDownloads")}</span>
-										<span className="gui-cap-drawer-kv-val">{fmtCount(downloads)}</span>
-									</>
-								) : null}
-							</div>
+							<section className="gui-skill-market-section">
+								<div className="gui-cap-drawer-section">{t("tools.skillKvSourceGroup")}</div>
+								<div className="gui-skill-market-kv-card">
+									<div className="gui-cap-drawer-kv">
+										<span className="gui-cap-drawer-kv-key">{t("tools.skillKvSource")}</span>
+										<span className="gui-cap-drawer-kv-val">{sourceLabel}</span>
+										<span className="gui-cap-drawer-kv-key">{t("general.skillMarketPreviewVersion")}</span>
+										<span className="gui-cap-drawer-kv-val">{version ? `v${version}` : "—"}</span>
+										{entry.author ? (
+											<>
+												<span className="gui-cap-drawer-kv-key">{t("general.skillMarketPreviewAuthor")}</span>
+												<span className="gui-cap-drawer-kv-val">{entry.author}</span>
+											</>
+										) : null}
+										{typeof entry.stars === "number" ? (
+											<>
+												<span className="gui-cap-drawer-kv-key">{t("general.skillMarketPreviewStars")}</span>
+												<span className="gui-cap-drawer-kv-val">{fmtCount(entry.stars)}</span>
+											</>
+										) : null}
+										{typeof downloads === "number" ? (
+											<>
+												<span className="gui-cap-drawer-kv-key">{t("general.skillMarketPreviewDownloads")}</span>
+												<span className="gui-cap-drawer-kv-val">{fmtCount(downloads)}</span>
+											</>
+										) : null}
+									</div>
+								</div>
+							</section>
 						</div>
 					) : null}
 					{tab === "content" ? (
@@ -1255,7 +1330,9 @@ export function SkillPreviewDialog({
 							<p className="gui-skill-market-note">{t("general.skillMarketPreviewLoading")}</p>
 						) : entry.source === "skills.sh" ? (
 							markdown ? (
-								<Markdown text={markdown} />
+								<div className="gui-plugin-readme">
+									<Markdown text={markdown} allowHtml />
+								</div>
 							) : (
 								<p className="gui-skill-market-note">{t("general.skillMarketPreviewNone")}</p>
 							)
@@ -1267,7 +1344,7 @@ export function SkillPreviewDialog({
 								<ul>
 									{files.slice(0, PREVIEW_FILE_LIMIT).map(f => (
 										<li key={f.path}>
-											{f.path}
+											<span className="gui-skill-market-preview-path">{f.path}</span>
 											{f.size > 0 ? (
 												<span className="gui-skill-market-preview-size">{formatBytes(f.size)}</span>
 											) : null}
@@ -1281,22 +1358,40 @@ export function SkillPreviewDialog({
 						)
 					) : null}
 					{tab === "security" ? (
-						<div className="gui-skill-market-preview-files">
-							<ul>
-								{security.map((s, i) => (
-									<li key={i}>
-										{s.statusText ?? s.status ?? "?"}
-										{s.reportUrl ? (
-											<>
-												{" · "}
-												<a href={s.reportUrl} target="_blank" rel="noreferrer">
-													{s.reportUrl}
-												</a>
-											</>
+						<div className="gui-skill-audit-list">
+							{security.map((s, i) => {
+								const label = s.statusText ?? s.status ?? "—";
+								const tone = classifyAuditTone(s.status, s.statusText);
+								const reportHref = safeExternalUrl(s.reportUrl);
+								return (
+									<div key={i} className={`gui-skill-audit-card gui-skill-audit-card--${tone}`}>
+										<div className="gui-skill-audit-status">
+											<span className={`gui-skill-audit-badge gui-skill-audit-badge--${tone}`}>
+												<Icon
+													name={tone === "safe" ? "shield" : "alert"}
+													className="h-3.5 w-3.5 shrink-0"
+												/>
+												<span>{label}</span>
+											</span>
+											{reportHref ? (
+												<span className="gui-skill-audit-host" title={urlHostname(reportHref)}>
+													{urlHostname(reportHref)}
+												</span>
+											) : null}
+										</div>
+										{reportHref ? (
+											<a
+												className="gui-skill-audit-link"
+												href={reportHref}
+												target="_blank"
+												rel="noreferrer"
+											>
+												{t("general.skillMarketAuditReport")}
+											</a>
 										) : null}
-									</li>
-								))}
-							</ul>
+									</div>
+								);
+							})}
 						</div>
 					) : null}
 				</div>

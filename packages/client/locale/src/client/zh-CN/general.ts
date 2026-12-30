@@ -968,6 +968,7 @@ export const general = {
 	"general.skillMarketPreviewVersion": "最新版本",
 	"general.skillMarketPreviewFiles": "文件清单",
 	"general.skillMarketPreviewSecurity": "安全审计",
+	"general.skillMarketAuditReport": "查看报告",
 	"general.skillMarketPreviewAuthor": "作者",
 	"general.skillMarketPreviewStars": "收藏",
 	"general.skillMarketPreviewDownloads": "下载",

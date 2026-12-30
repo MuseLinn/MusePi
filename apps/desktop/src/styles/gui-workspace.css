@@ -6098,51 +6098,231 @@
 }
 
 /* ── 技能市场预览：外壳直接复用 gui-cap-drawer*（「我安装的」技能详情
- * 抽屉），这里只补市场侧独有的两处排版 —— 头部 40px 字形与文件清单卡片。
- * 不要再给预览写一套平行的弹窗尺寸/头部/正文规则：两个入口各写一份，样式
- * 就一定会漂成两种。 */
+ * 抽屉），这里收紧头部/动作条并升级概览键值卡、文件清单与安全审计行。 */
+.gui-skill-market-preview {
+	box-shadow: var(--glass-float-shadow, var(--glass-shadow));
+}
+
+.gui-skill-market-preview-head {
+	align-items: center;
+	gap: 12px;
+	padding: 18px 18px 14px;
+}
+
 .gui-skill-market-glyph--lg {
 	border-radius: var(--radius-lg);
 	font-size: 16px;
 }
 
+/* 紧凑双按钮动作行：避免被拉成满宽色块。 */
+.gui-skill-market-preview-actions {
+	justify-content: flex-start;
+	gap: 8px;
+	padding: 0 18px 14px;
+}
+
+.gui-skill-market-preview-actions .gui-btn {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	height: 32px;
+	padding: 0 14px;
+	border-radius: var(--radius-lg);
+	font-size: 12.5px;
+	font-weight: 500;
+}
+
+.gui-skill-market-preview-cta {
+	box-shadow: 0 1px 2px color-mix(in oklab, #000 18%, transparent);
+}
+
 /* 动作行的次级链接（来源主页）用按钮外观，去掉锚点默认下划线。 */
 .gui-skill-market-preview-link {
-	justify-content: center;
 	text-decoration: none;
 }
 
-/* 文件清单与审计条目：玻璃底上垫一张 paper 卡片，等宽行距便于扫路径。 */
+.gui-skill-market-preview-tabs {
+	gap: 4px;
+	padding: 0 18px;
+}
+
+.gui-skill-market-preview-tabs .gui-cap-drawer-tab {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.gui-skill-market-tab-count {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 18px;
+	height: 16px;
+	padding: 0 5px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 9%, transparent);
+	color: var(--color-text-faint);
+	font-size: 10.5px;
+	font-variant-numeric: tabular-nums;
+	line-height: 1;
+}
+
+.gui-cap-drawer-tab--on .gui-skill-market-tab-count {
+	background: color-mix(in oklab, var(--color-accent) 18%, transparent);
+	color: color-mix(in oklab, var(--color-accent) 82%, var(--color-text));
+}
+
+.gui-skill-market-preview-body {
+	padding: 16px 18px 18px;
+}
+
+.gui-skill-market-section {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.gui-skill-market-kv-card {
+	padding: 12px 14px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-surface) 48%, transparent);
+}
+
+/* 文件清单：玻璃底上垫一张轻表面卡片，路径与字节数分栏对齐。 */
 .gui-skill-market-preview-files ul {
 	margin: 6px 0 0;
-	padding: 8px 10px;
+	padding: 6px;
 	list-style: none;
-	border: 1px solid color-mix(in oklab, var(--color-text-faint) 14%, transparent);
-	border-radius: var(--radius-md);
-	background: color-mix(in oklab, var(--color-surface) 45%, transparent);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-surface) 48%, transparent);
 	font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
 	font-size: var(--ui-font-size-xs);
 	line-height: 18px;
 	color: var(--color-text-muted);
-	overflow-wrap: anywhere;
 }
 
-/* 每行 = 路径 + 右侧字节数；路径先换行，尺寸不折行。 */
 .gui-skill-market-preview-files ul li {
 	display: flex;
 	align-items: baseline;
 	justify-content: space-between;
-	gap: 10px;
+	gap: 12px;
+	padding: 5px 8px;
+	border-radius: var(--radius-md);
+}
+
+.gui-skill-market-preview-files ul li:hover {
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
+}
+
+.gui-skill-market-preview-path {
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
 
 .gui-skill-market-preview-size {
 	flex: none;
 	color: var(--color-text-faint);
+	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
 }
 
 .gui-skill-market-preview-files a {
 	color: var(--color-accent);
+}
+
+/* 安全审计卡片：状态徽章与域名左对齐不折行，长签名报告 URL 折叠为紧凑外链。 */
+.gui-skill-audit-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.gui-skill-audit-card {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 10px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-surface) 50%, transparent);
+}
+
+.gui-skill-audit-status {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 4px;
+	min-width: 0;
+}
+
+.gui-skill-audit-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 9px;
+	border-radius: var(--radius-full);
+	font-size: 12px;
+	font-weight: 550;
+	line-height: 1.3;
+	white-space: nowrap;
+	background: color-mix(in oklab, var(--color-text) 9%, transparent);
+	color: var(--color-text);
+}
+
+.gui-skill-audit-badge--safe {
+	background: color-mix(in oklab, var(--color-success, #22c55e) 15%, transparent);
+	color: color-mix(in oklab, var(--color-success, #22c55e) 76%, var(--color-text));
+}
+
+.gui-skill-audit-badge--warn {
+	background: color-mix(in oklab, var(--color-warning, #f59e0b) 16%, transparent);
+	color: color-mix(in oklab, var(--color-warning, #f59e0b) 76%, var(--color-text));
+}
+
+.gui-skill-audit-badge--danger {
+	background: color-mix(in oklab, var(--color-danger, #ef4444) 16%, transparent);
+	color: color-mix(in oklab, var(--color-danger, #ef4444) 76%, var(--color-text));
+}
+
+.gui-skill-audit-host {
+	max-width: 100%;
+	padding-left: 2px;
+	font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+	font-size: 11px;
+	color: var(--color-text-faint);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-skill-audit-link {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	height: 28px;
+	padding: 0 11px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-surface-raised) 80%, transparent);
+	color: var(--color-text);
+	font-size: 12px;
+	font-weight: 500;
+	text-decoration: none;
+	white-space: nowrap;
+	transition:
+		background-color 140ms var(--spring),
+		border-color 140ms var(--spring);
+}
+
+.gui-skill-audit-link:hover {
+	border-color: color-mix(in oklab, var(--color-accent) 45%, var(--border));
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+	color: color-mix(in oklab, var(--color-accent) 82%, var(--color-text));
 }
 
 .gui-skill-market-dialog-h {

@@ -1,7 +1,7 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
 import { afterAll, describe, expect, test } from "bun:test";
 import { setLocale } from "@musepi/client-core";
-import { SkillPreviewDialog } from "@musepi/client-ui-plugin-market/src/client/SkillMarketView";
+import { clampTooltipText, SkillPreviewDialog } from "@musepi/client-ui-plugin-market/src/client/SkillMarketView";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { RpcClient } from "../src/lib/rpc";
@@ -175,6 +175,61 @@ describe("SkillPreviewDialog 外壳 = 技能详情抽屉", () => {
 		expect(rootEl?.querySelector(".gui-cap-drawer .gui-cap-drawer-actions") === null).toBe(false);
 		expect(rootEl?.querySelectorAll(".gui-cap-drawer-tabs .gui-cap-drawer-tab").length).toBeGreaterThanOrEqual(2);
 		expect(rootEl?.querySelector(".gui-cap-drawer-body") === null).toBe(false);
+		await act(async () => root.unmount());
+		host.remove();
+	});
+
+	test("clamps multi-kilobyte tooltips and collapses signed audit report URLs", async () => {
+		const raw = `  WPS Office 全家桶\n\n${"v5.1 更新说明 ".repeat(80)}  `;
+		const clamped = clampTooltipText(raw);
+		expect(clamped.length).toBeLessThanOrEqual(161);
+		expect(clamped.endsWith("…")).toBe(true);
+		expect(clamped.includes("\n")).toBe(false);
+
+		const signedUrl =
+			"https://static.cloudsec.tencent.com/html-report-v2/2026/12/02/report.html?q-sign-algorithm=sha1&q-signature=deadbeef";
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		await act(async () => {
+			root.render(
+				createElement(SkillPreviewDialog, {
+					rpc: makeRpc({
+						latestVersion: "1.0.11",
+						security: [
+							{ status: "safe", statusText: "安全，无风险", reportUrl: signedUrl },
+							{ status: "warn", statusText: "注意", reportUrl: "javascript:alert(1)" },
+						],
+					}),
+					entry: entryOf(cases[0]),
+					installed: false,
+					busy: false,
+					onInstall: () => {},
+					onClose: () => {},
+				}),
+			);
+		});
+		await act(async () => {
+			await Promise.resolve();
+		});
+		const secTab = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(btn =>
+			btn.textContent?.includes("安全审计"),
+		);
+		expect(secTab !== undefined).toBe(true);
+		await act(async () => {
+			secTab?.click();
+		});
+		const cards = Array.from(document.querySelectorAll<HTMLElement>(".gui-skill-audit-card"));
+		expect(cards).toHaveLength(2);
+		expect(cards[0]?.textContent).toContain("安全，无风险");
+		expect(cards[0]?.textContent).toContain("static.cloudsec.tencent.com");
+		expect(cards[0]?.textContent).toContain("查看报告");
+		expect(cards[0]?.textContent).not.toContain("q-signature");
+		const safeLink = cards[0]?.querySelector<HTMLAnchorElement>(".gui-skill-audit-link");
+		expect(safeLink?.getAttribute("href")).toBe(signedUrl);
+		expect(cards[0]?.querySelector(".gui-skill-audit-badge--safe") !== null).toBe(true);
+		expect(cards[1]?.querySelector(".gui-skill-audit-badge--warn") !== null).toBe(true);
+		expect(cards[1]?.querySelector(".gui-skill-audit-link") === null).toBe(true);
 		await act(async () => root.unmount());
 		host.remove();
 	});
