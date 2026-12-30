@@ -6,16 +6,13 @@ import { AuthStorage } from "@musepi/pi-ai";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 import { ModelRegistry } from "@musepi/pi-coding-agent/config/model-registry";
 import { Settings } from "@musepi/pi-coding-agent/config/settings";
+import { activateCapability, isCapabilityActive } from "@musepi/pi-coding-agent/extensibility/capability-activation";
 import type { CustomTool } from "@musepi/pi-coding-agent/extensibility/custom-tools/types";
 import { BUILTIN_PRESET_MODES } from "@musepi/pi-coding-agent/presets/builtin-modes";
 import { BUILTIN_MODE_TEMPLATES, resolveMode, validateMode } from "@musepi/pi-coding-agent/presets/resolve";
 import { createAgentSession } from "@musepi/pi-coding-agent/sdk";
 import type { AgentSession } from "@musepi/pi-coding-agent/session/agent-session";
 import { SessionManager } from "@musepi/pi-coding-agent/session/session-manager";
-import {
-	activateCapability,
-	isCapabilityActive,
-} from "@musepi/pi-coding-agent/extensibility/capability-activation";
 import { BUILTIN_TOOLS, createTools, type ToolSession } from "@musepi/pi-coding-agent/tools";
 import { removeSyncWithRetries } from "@musepi/pi-utils";
 import { enUS } from "../../src/i18n/en-US/index";
