@@ -29,7 +29,10 @@ import "@musepi/client-core/src/styles/overlay-fallback.css";
 
 /** Preload's electronAPI (types live in lib/electron.ts); we only need the
  *  pin-top toggle and dismiss here — accessed via a narrow local cast. */
-type PinAPI = { pinTopToggle?(): Promise<unknown>; pinDismiss?(): Promise<unknown> };
+type PinAPI = {
+	pinTopToggle?(): Promise<{ ok?: boolean; pinned?: boolean } | unknown>;
+	pinDismiss?(): Promise<unknown>;
+};
 const pinAPI = (window as unknown as { electronAPI?: PinAPI }).electronAPI;
 
 // Same host contract the main window publishes: compiled plugin cards read
@@ -89,7 +92,7 @@ function PinApp(): ReactNode {
 	}, []);
 	const def: WidgetDef | undefined = ready ? widgetDef(type) : undefined;
 	const Comp = def?.Component;
-	const [pinned, setPinned] = useState(true);
+	const [pinned, setPinned] = useState(() => params.get("pinned") !== "0");
 	if (!ready) return null;
 	return (
 		<div className="gui-pin" data-tone={def?.tone ?? "default"}>
@@ -99,13 +102,16 @@ function PinApp(): ReactNode {
 				<div className="gui-pin-actions">
 					<button
 						type="button"
-						className="gui-pin-btn"
+						className={`gui-pin-btn${pinned ? " gui-pin-btn--active" : ""}`}
 						title={pinned ? "取消置顶" : "置顶"}
 						aria-label={pinned ? "取消置顶" : "置顶"}
+						aria-pressed={pinned}
 						onClick={() => {
-							const next = !pinned;
-							setPinned(next);
-							void pinAPI?.pinTopToggle?.();
+							void pinAPI?.pinTopToggle?.().then(res => {
+								const state = res as { ok?: boolean; pinned?: boolean } | undefined;
+								if (state && typeof state.pinned === "boolean") setPinned(state.pinned);
+								else setPinned(prev => !prev);
+							});
 						}}
 					>
 						<Icon name={"pushpin" as IconName} className="h-4 w-4" />
@@ -128,10 +134,6 @@ function PinApp(): ReactNode {
 			</div>
 			{Comp ? (
 				<div className="gui-pin-card">
-					{/* No WidgetFit: the pinned window is sized to the card's
-					 * aspect — the widget surface bleeds edge-to-edge (kimi
-					 * desktop card parity). Widgets are fluid (height:100%)
-					 * and adapt; overflow is clipped like a real card. */}
 					<WidgetErrorBoundary>
 						<Comp data={data} update={() => {}} />
 					</WidgetErrorBoundary>

@@ -3083,21 +3083,24 @@ function writePinStore(records) {
 	}
 }
 
+const PIN_PAD_X = 24; // 12px left + 12px right shadow margin (.gui-pin inset)
+const PIN_PAD_Y = 26; // 10px top + 16px bottom shadow margin (.gui-pin inset)
+
 /** Create one pinned-widget window from a stored payload. */
 function createPinWindow(payload) {
 	const title = (payload && typeof payload.title === "string" ? payload.title : "Widget").slice(0, 60);
 	const type = payload && typeof payload.type === "string" ? payload.type : "widget";
-	// Desktop-card sizing: keep the card's board aspect, scaled down to a
-	// comfortable desktop-card width (kimi 固定至桌面 cards are ~500-560px).
-	const pw = Number(payload && payload.w) || 300;
+	// Desktop-card sizing: add outer transparent shadow padding so the inner
+	// .gui-pin-card preserves the board card's exact aspect & readable height.
+	const pw = Number(payload && payload.w) || 340;
 	const ph = Number(payload && payload.h) || 240;
-	const scale = Math.min(1, 560 / Math.max(pw, 1));
-	const w = Math.max(220, Math.round(pw * scale));
-	const h = Math.max(180, Math.round(ph * scale));
+	const scale = Math.min(1, 680 / Math.max(pw, 1), 540 / Math.max(ph, 1));
+	const cardW = Math.max(240, Math.min(960, Math.round(pw * scale)));
+	const cardH = Math.max(168, Math.min(720, Math.round(ph * scale)));
+	const w = cardW + PIN_PAD_X;
+	const h = cardH + PIN_PAD_Y;
 	const data = payload && typeof payload.data === "object" && payload.data !== null ? JSON.stringify(payload.data) : "";
-	// A plugin card carries its compiled renderer: the pin window is its own
-	// renderer process and cannot read extensions.list. Persisted with the
-	// record so restored windows render the same type.
+	const initialPinned = payload?.pinned !== false;
 	const widget =
 		payload &&
 		typeof payload.widget === "object" &&
@@ -3109,45 +3112,52 @@ function createPinWindow(payload) {
 	const win = new BrowserWindow({
 		width: w,
 		height: h,
+		minWidth: 220 + PIN_PAD_X,
+		minHeight: 152 + PIN_PAD_Y,
+		maxWidth: 960 + PIN_PAD_X,
+		maxHeight: 780 + PIN_PAD_Y,
 		frame: false,
 		transparent: true,
+		backgroundColor: "#00000000",
+		hasShadow: false,
 		resizable: true,
+		maximizable: false,
+		fullscreenable: false,
 		title: `MusePi · ${title}`,
-		alwaysOnTop: true,
+		alwaysOnTop: initialPinned,
 		skipTaskbar: true,
 		webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, "preload.cjs") },
 	});
-	win.setAlwaysOnTop(true, "floating");
+	win.setAlwaysOnTop(initialPinned, "floating");
 	win._pinKey = payload.key;
 	PIN_WINS.add(win);
-	// Restore the persisted position (clamped to a display work area so an
-	// unplugged monitor can't strand the window off-screen) and the
-	// always-on-top choice. Default: top-left of the primary display.
 	if (Number.isFinite(payload?.x) && Number.isFinite(payload?.y)) {
 		const wa = screen.getDisplayMatching({ x: payload.x, y: payload.y, width: w, height: h }).workArea;
 		const px = Math.min(Math.max(payload.x, wa.x - w + 80), wa.x + wa.width - 80);
 		const py = Math.min(Math.max(payload.y, wa.y), wa.y + wa.height - 60);
 		win.setPosition(Math.round(px), Math.round(py));
 	}
-	if (payload?.pinned === false) win.setAlwaysOnTop(false, "floating");
-	// Persist position changes (debounced — drags fire move continuously)
-	// so a restart restores the user's layout.
 	let pinPosTimer = null;
-	win.on("move", () => {
+	const persistBounds = () => {
 		if (pinPosTimer) return;
 		pinPosTimer = setTimeout(() => {
 			pinPosTimer = null;
 			if (win.isDestroyed()) return;
 			const [wx, wy] = win.getPosition();
+			const [ww, wh] = win.getSize();
 			const records = readPinStore();
 			const rec = records.find(r => r.key === win._pinKey);
 			if (rec) {
 				rec.x = wx;
 				rec.y = wy;
+				rec.w = Math.max(220, ww - PIN_PAD_X);
+				rec.h = Math.max(152, wh - PIN_PAD_Y);
 				writePinStore(records);
 			}
 		}, 150);
-	});
+	};
+	win.on("move", persistBounds);
+	win.on("resize", persistBounds);
 	win.on("closed", () => {
 		PIN_WINS.delete(win);
 		if (pinPosTimer) {
@@ -3155,12 +3165,8 @@ function createPinWindow(payload) {
 			pinPosTimer = null;
 		}
 	});
-	// loadFile passes query through url.format(), which percent-encodes
-	// values — encodeURIComponent here would DOUBLE-encode (renderer would
-	// parse back the encoded string and JSON.parse would throw, silently
-	// falling back to widget defaults). Pass the raw JSON.
 	win.loadFile(path.join(DIST_DIR, "pin.html"), {
-		query: { type, title, data, ...(widget ? { widget } : {}) },
+		query: { type, title, data, pinned: initialPinned ? "1" : "0", ...(widget ? { widget } : {}) },
 	});
 	return win;
 }

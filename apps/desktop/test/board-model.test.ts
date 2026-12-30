@@ -15,12 +15,15 @@ import {
 	BASE_W,
 	type BoardData,
 	BOARDS_KEY,
+	compactBoard,
 	ensureBuiltinSeeds,
 	forkBoard,
+	isBoardTidy,
 	markBuiltin,
 	mergeDaemonBoards,
 	nextId,
 	overlaps,
+	packBoard,
 	resolveCollisions,
 	restoreBuiltinBoards,
 	sanitizeBoard,
@@ -171,6 +174,40 @@ describe("forkBoard", () => {
 		expect(copy.widgets.length).toBe(src.widgets.length);
 		expect(copy.widgets[0]!.id).not.toBe(src.widgets[0]!.id);
 		expect(copy.widgets[0]!.data).not.toBe(src.widgets[0]!.data);
+	});
+});
+
+describe("compactBoard / packBoard / isBoardTidy", () => {
+	it("resolves secondary cascades cleanly with zero remaining overlaps", () => {
+		const a = widget("a", 0, 0, 300, 120);
+		const b = widget("b", 0, 60, 300, 120);
+		const c = widget("c", 0, 160, 300, 120);
+		const d = widget("d", 0, 260, 300, 120);
+		const out = resolveCollisions([a, b, c, d], a, "a");
+		for (let i = 0; i < out.length; i++) {
+			for (let j = i + 1; j < out.length; j++) {
+				expect(overlaps(out[i]!.pos, out[j]!.pos)).toBe(false);
+			}
+		}
+	});
+
+	it("compacts vertical gaps and packs scattered cards inside BASE_W", () => {
+		const w1 = widget("w1", 0, 180, 356, 200);
+		const w2 = widget("w2", 700, 420, 356, 200);
+		const w3 = widget("w3", 120, 800, 356, 200);
+		expect(isBoardTidy([w1, w2, w3])).toBe(false);
+		const compacted = compactBoard([w1, w2, w3]);
+		expect(compacted.find(w => w.id === "w1")!.pos.y).toBe(0);
+		const packed = packBoard([w1, w2, w3]);
+		expect(isBoardTidy(packed)).toBe(true);
+		for (let i = 0; i < packed.length; i++) {
+			const cur = packed[i]!;
+			expect(cur.pos.x).toBeGreaterThanOrEqual(0);
+			expect(cur.pos.x + cur.pos.w).toBeLessThanOrEqual(BASE_W);
+			for (let j = i + 1; j < packed.length; j++) {
+				expect(overlaps(cur.pos, packed[j]!.pos)).toBe(false);
+			}
+		}
 	});
 });
 

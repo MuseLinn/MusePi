@@ -402,25 +402,112 @@ export function overlaps(
 	return a.x < b.x + b.w - g && a.x + a.w - g > b.x && a.y < b.y + b.h - g && a.y + a.h - g > b.y;
 }
 
+/** Push colliding widgets down iteratively until zero overlaps remain. */
 export function resolveCollisions(widgets: BoardWidget[], moved: BoardWidget, excludeId: string): BoardWidget[] {
 	const next = widgets.map(w => ({ ...w, pos: { ...w.pos } }));
-	const seen = new Set<string>([excludeId]);
-	const stack: { id: string; pos: BoardWidget["pos"] }[] = [{ id: excludeId, pos: moved.pos }];
-	let guard = 0;
-	while (stack.length > 0 && guard++ < 400) {
-		const cur = stack.shift();
-		if (!cur) break;
-		for (const w of next) {
-			if (w.id === excludeId || w.id === cur.id || seen.has(w.id)) continue;
-			if (overlaps(w.pos, cur.pos)) {
-				const ny = cur.pos.y + cur.pos.h + GAP;
-				w.pos = { ...w.pos, y: ny };
-				seen.add(w.id);
-				stack.push({ id: w.id, pos: w.pos });
+	const anchor = next.find(w => w.id === excludeId);
+	if (anchor) anchor.pos = { ...moved.pos };
+
+	const maxPasses = Math.max(12, next.length * 4);
+	for (let pass = 0; pass < maxPasses; pass++) {
+		let changed = false;
+		const ordered = [...next].sort((a, b) => {
+			if (a.id === excludeId) return -1;
+			if (b.id === excludeId) return 1;
+			return a.pos.y - b.pos.y || a.pos.x - b.pos.x;
+		});
+		for (let i = 0; i < ordered.length; i++) {
+			const cur = ordered[i]!;
+			for (let j = i + 1; j < ordered.length; j++) {
+				const other = ordered[j]!;
+				if (other.id === excludeId) continue;
+				if (overlaps(cur.pos, other.pos)) {
+					const targetY = cur.pos.y + cur.pos.h + GAP;
+					if (other.pos.y < targetY) {
+						other.pos = { ...other.pos, y: targetY };
+						changed = true;
+					}
+				}
 			}
 		}
+		if (!changed) break;
 	}
 	return next;
+}
+
+/** Pull widgets vertically upward into empty space while preserving each card's x column. */
+export function compactBoard(widgets: BoardWidget[]): BoardWidget[] {
+	const placed: BoardWidget[] = [];
+	const ordered = widgets
+		.map(w => ({ ...w, pos: { ...w.pos } }))
+		.sort((a, b) => a.pos.y - b.pos.y || a.pos.x - b.pos.x);
+	for (const w of ordered) {
+		let y = 0;
+		for (const p of placed) {
+			const horizOverlap = w.pos.x < p.pos.x + p.pos.w + GAP - 4 && w.pos.x + w.pos.w > p.pos.x - (GAP - 4);
+			if (horizOverlap && p.pos.y + p.pos.h + GAP > y) {
+				y = p.pos.y + p.pos.h + GAP;
+			}
+		}
+		w.pos = { ...w.pos, y };
+		placed.push(w);
+	}
+	const byId = new Map(placed.map(w => [w.id, w]));
+	return widgets.map(w => byId.get(w.id) ?? w);
+}
+
+/** Skyline 2D bin-packer over BASE_W: keeps reading order and interlocks smaller
+ *  cards into the lowest free horizontal span with zero overlaps. */
+export function packBoard(widgets: BoardWidget[]): BoardWidget[] {
+	if (widgets.length === 0) return [];
+	const ordered = [...widgets].sort(
+		(a, b) => a.pos.y - b.pos.y || b.pos.w * b.pos.h - a.pos.w * a.pos.h || a.pos.x - b.pos.x,
+	);
+	const placed: BoardWidget[] = [];
+	const candidatesX = (w: number): number[] => {
+		const xs = new Set<number>([0]);
+		for (const p of placed) {
+			const right = p.pos.x + p.pos.w + GAP;
+			if (right + w <= BASE_W) xs.add(right);
+		}
+		return [...xs].sort((a, b) => a - b);
+	};
+	for (const orig of ordered) {
+		const w = Math.min(orig.pos.w, BASE_W);
+		const h = orig.pos.h;
+		let best = { x: 0, y: Number.POSITIVE_INFINITY };
+		for (const x of candidatesX(w)) {
+			let y = 0;
+			for (const p of placed) {
+				const hitsX = x < p.pos.x + p.pos.w + GAP - 4 && x + w > p.pos.x - (GAP - 4);
+				if (hitsX && p.pos.y + p.pos.h + GAP > y) {
+					y = p.pos.y + p.pos.h + GAP;
+				}
+			}
+			if (y < best.y || (y === best.y && x < best.x)) {
+				best = { x, y };
+			}
+		}
+		placed.push({
+			...orig,
+			pos: { x: Math.round(best.x), y: Math.round(best.y), w: Math.round(w), h: Math.round(h) },
+		});
+	}
+	const byId = new Map(placed.map(w => [w.id, w]));
+	return widgets.map(w => byId.get(w.id) ?? w);
+}
+
+/** True when zero overlaps exist, all cards fit within BASE_W, and packing changes nothing. */
+export function isBoardTidy(widgets: BoardWidget[]): boolean {
+	for (let i = 0; i < widgets.length; i++) {
+		const a = widgets[i]!;
+		if (a.pos.x < 0 || a.pos.y < 0 || a.pos.x + a.pos.w > BASE_W) return false;
+		for (let j = i + 1; j < widgets.length; j++) {
+			if (overlaps(a.pos, widgets[j]!.pos)) return false;
+		}
+	}
+	const packed = packBoard(widgets);
+	return packed.every((w, i) => w.pos.x === widgets[i]!.pos.x && w.pos.y === widgets[i]!.pos.y);
 }
 
 export function snap(v: number): number {

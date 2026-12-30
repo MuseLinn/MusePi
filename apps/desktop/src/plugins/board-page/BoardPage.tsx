@@ -21,10 +21,10 @@ import {
 } from "@musepi/client-core/src/widgets/task-run";
 import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { WorkspacePageHeader } from "@musepi/client-ui-layout/src/client/WorkspacePageHeader";
-import { DialogFrame, Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
+import { Card, DialogFrame, Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { Bot as BotIconData, LoaderCircle as LoaderCircleIconData, Play as PlayIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
-import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
+import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	ACTIVE_KEY,
@@ -35,6 +35,7 @@ import {
 	forkBoard,
 	GAP,
 	type Ghost,
+	isBoardTidy,
 	legacyWidgetData,
 	loadBoards,
 	makeAndPlace,
@@ -43,11 +44,11 @@ import {
 	MIN_H,
 	MIN_W,
 	nextId,
+	packBoard,
 	resolveCollisions,
 	restoreBuiltinBoards,
 	sampleTag,
 	sanitizeBoard,
-	snap,
 	SNAP_H,
 	SNAP_W,
 	tickerFxPatch,
@@ -509,7 +510,6 @@ const BoardCanvasCard = memo(function BoardCanvasCard({
 	rect,
 	onSelect,
 	onPointerDown,
-	onRename,
 	onRun,
 	onFocus,
 	onPin,
@@ -531,7 +531,6 @@ const BoardCanvasCard = memo(function BoardCanvasCard({
 	rect: { x: number; y: number; w: number; h: number };
 	onSelect(id: string): void;
 	onPointerDown(e: ReactPointerEvent, w: BoardWidget, mode: "move" | "resize" | "resize-w" | "resize-h"): void;
-	onRename(id: string, title: string): void;
 	onRun(w: BoardWidget): void;
 	onFocus(w: BoardWidget): void;
 	onPin(w: BoardWidget): void;
@@ -542,57 +541,21 @@ const BoardCanvasCard = memo(function BoardCanvasCard({
 }): ReactNode {
 	return (
 		<div
-			className={`gui-board-card${dimmed ? " gui-board-card--dimmed" : ""}${dragging ? " gui-board-card--dragging" : ""}${selected ? " gui-board-card--selected" : ""}`}
+			className={`gui-board-card${dimmed ? " gui-board-card--dimmed" : ""}${dragging ? " gui-board-card--dragging" : ""}${editMode ? " gui-board-card--edit" : ""}${selected ? " gui-board-card--selected" : ""}`}
 			data-board-widget={widget.id}
 			data-tone={def.tone ?? "default"}
 			style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
 			onClick={editMode ? () => onSelect(widget.id) : undefined}
 		>
-			<div className="gui-board-card-inner">
-				<div className="gui-board-card-head" onPointerDown={e => onPointerDown(e, widget, "move")}>
-					<input
-						className="gui-board-card-title"
-						value={widget.title}
-						onChange={e => onRename(widget.id, e.target.value)}
-						aria-label={t("settings.widgetTitle")}
-					/>
-					<div className="gui-board-card-actions">
-						{hasTask(widget.data) && (
-							<button
-								type="button"
-								className={`gui-board-card-act${running ? " gui-board-card-act--running" : ""}`}
-								aria-label={t("settings.widgetRun")}
-								title={t("settings.widgetRun")}
-								onPointerDown={e => e.stopPropagation()}
-								onClick={() => onRun(widget)}
-							>
-								<MorphIcon
-									icon={running ? LoaderCircleIconData : PlayIconData}
-									size={14}
-									spring="snappy"
-									reducedMotion="user"
-									className="h-3.5 w-3.5"
-								/>
-							</button>
-						)}
-						<button
-							type="button"
-							className="gui-board-card-act"
-							aria-label={t("settings.widgetFocus")}
-							title={t("settings.widgetFocus")}
-							onPointerDown={e => e.stopPropagation()}
-							onClick={() => onFocus(widget)}
-						>
-							<Icon name="fullscreen" className="h-3.5 w-3.5" />
-						</button>
-						<CardMenuButton
-							onPin={() => onPin(widget)}
-							onDelete={() => onDelete(widget.id)}
-							onViewTask={onViewTask ? () => onViewTask(widget) : undefined}
-						/>
-					</div>
-				</div>
-				<div className="gui-board-card-body">
+			<Card
+				as="div"
+				variant="interactive"
+				padding="none"
+				className="gui-board-card-inner"
+				glowSize={240}
+				nearDistance={120}
+			>
+				<div className="gui-board-card-body" style={dragging ? { pointerEvents: "none" } : undefined}>
 					<WidgetFit>
 						<WidgetErrorBoundary>
 							<WidgetScopeContext.Provider value={{ boardId, widgetId: widget.id }}>
@@ -605,10 +568,54 @@ const BoardCanvasCard = memo(function BoardCanvasCard({
 				<div className="gui-board-card-resize-e" onPointerDown={e => onPointerDown(e, widget, "resize-w")} />
 				<div className="gui-board-card-resize-s" onPointerDown={e => onPointerDown(e, widget, "resize-h")} />
 				<div className="gui-board-card-resize" onPointerDown={e => onPointerDown(e, widget, "resize")} />
-				<span className="gui-board-card-size">
-					{rect.w} × {rect.h}
-				</span>
+			</Card>
+			<div className="gui-board-card-head">
+				<button
+					type="button"
+					className="gui-board-card-drag-grip"
+					aria-label={widget.title}
+					title={widget.title}
+					onPointerDown={e => onPointerDown(e, widget, "move")}
+				/>
+				<div className="gui-board-card-actions">
+					{hasTask(widget.data) && (
+						<button
+							type="button"
+							className={`gui-board-card-act${running ? " gui-board-card-act--running" : ""}`}
+							aria-label={t("settings.widgetRun")}
+							title={t("settings.widgetRun")}
+							onPointerDown={e => e.stopPropagation()}
+							onClick={() => onRun(widget)}
+						>
+							<MorphIcon
+								icon={running ? LoaderCircleIconData : PlayIconData}
+								size={14}
+								spring="snappy"
+								reducedMotion="user"
+								className="h-3.5 w-3.5"
+							/>
+						</button>
+					)}
+					<button
+						type="button"
+						className="gui-board-card-act"
+						aria-label={t("settings.widgetFocus")}
+						title={t("settings.widgetFocus")}
+						onPointerDown={e => e.stopPropagation()}
+						onClick={() => onFocus(widget)}
+					>
+						<Icon name="fullscreen" className="h-3.5 w-3.5" />
+					</button>
+					<CardMenuButton
+						onPin={() => onPin(widget)}
+						onDelete={() => onDelete(widget.id)}
+						onViewTask={onViewTask ? () => onViewTask(widget) : undefined}
+					/>
+				</div>
 			</div>
+			<span className="gui-board-card-size">
+				{Math.round(rect.w)} × {Math.round(rect.h)}
+			</span>
 		</div>
 	);
 });
@@ -1045,81 +1052,15 @@ export function BoardPage({
 		return () => document.removeEventListener("keydown", onKey, true);
 	}, [focusOpen, closeFocus, focusRef]);
 
-	const isTidy = (widgets: BoardWidget[]): boolean => {
-		const pos = widgets.map(w => w.pos);
-		for (let i = 0; i < pos.length; i++) {
-			for (let j = i + 1; j < pos.length; j++) {
-				const a = pos[i]!;
-				const b = pos[j]!;
-				if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) return false;
-			}
-		}
-		const rows = new Map<number, BoardWidget[]>();
-		for (const w of widgets) {
-			const key = Math.round(w.pos.y / 44);
-			const list = rows.get(key) ?? [];
-			list.push(w);
-			rows.set(key, list);
-		}
-		const width = BASE_W - GAP;
-		for (const [, ws] of rows) {
-			const maxRight = Math.max(...ws.map(w => w.pos.x + w.pos.w));
-			if (maxRight < width * 0.9) return false;
-		}
-		return true;
-	};
-
-	const shelfPack = (widgets: BoardWidget[]): BoardWidget[] => {
-		const width = BASE_W - GAP;
-		const remaining = [...widgets].sort((a, b) => b.pos.h - a.pos.h);
-		const placed: BoardWidget[] = [];
-		let y = 0;
-		while (remaining.length > 0) {
-			const shelfH = remaining[0]!.pos.h;
-			let x = 0;
-			const rowItems: BoardWidget[] = [];
-			let i = 0;
-			while (i < remaining.length) {
-				const w = remaining[i]!;
-				if (w.pos.h > shelfH) {
-					i++;
-					continue;
-				}
-				if (x + w.pos.w <= width) {
-					rowItems.push({ ...w, pos: { x, y, w: w.pos.w, h: w.pos.h } });
-					x += w.pos.w + 12;
-					remaining.splice(i, 1);
-				} else {
-					i++;
-				}
-			}
-			let gap = x;
-			let gi = 0;
-			while (gi < remaining.length) {
-				const w = remaining[gi]!;
-				if (w.pos.h <= shelfH && gap + w.pos.w <= width) {
-					rowItems.push({ ...w, pos: { x: gap, y, w: w.pos.w, h: w.pos.h } });
-					gap += w.pos.w + 12;
-					remaining.splice(gi, 1);
-				} else {
-					gi++;
-				}
-			}
-			placed.push(...rowItems);
-			y += shelfH + 12;
-		}
-		return placed;
-	};
-
 	const organizeBoard = (id: string): void => {
 		const board = boardsRef.current.find(b => b.id === id);
 		if (!board || board.widgets.length === 0) return;
-		if (isTidy(board.widgets)) {
+		if (isBoardTidy(board.widgets)) {
 			showStatus(t("settings.boardAlreadyTidy"));
 			return;
 		}
 		tapFeedback(2);
-		updateBoard(id, { widgets: shelfPack(board.widgets) });
+		updateBoard(id, { widgets: packBoard(board.widgets) });
 	};
 
 	const refreshBoards = (): void => {
@@ -1167,7 +1108,7 @@ export function BoardPage({
 		};
 	}, []);
 
-	/** Screen pointer -> canvas base coordinates, corrected for scroll offset and padding. */
+	/** Screen pointer -> un-snapped canvas base coordinates, corrected for scroll offset and padding. */
 	const pointerToPx = useCallback((clientX: number, clientY: number): { x: number; y: number } => {
 		const el = canvasRef.current;
 		if (!el) return { x: 0, y: 0 };
@@ -1177,8 +1118,8 @@ export function BoardPage({
 		const padTop = Number.parseFloat(cs.paddingTop) || 0;
 		const scale = canvasScaleRef.current || 1;
 		return {
-			x: snap((clientX - rect.left - padLeft + el.scrollLeft) / scale),
-			y: snap((clientY - rect.top - padTop + el.scrollTop) / scale),
+			x: (clientX - rect.left - padLeft + el.scrollLeft) / scale,
+			y: (clientY - rect.top - padTop + el.scrollTop) / scale,
 		};
 	}, []);
 
@@ -1195,25 +1136,27 @@ export function BoardPage({
 		const onMove = (e: PointerEvent): void => {
 			const s = dragState.current;
 			if (!s) return;
-			if (!s.moved && Math.hypot(e.clientX - s.start.x, e.clientY - s.start.y) < 6) return;
+			const p = pointerToPx(e.clientX, e.clientY);
+			const rawDx = p.x - s.start.x;
+			const rawDy = p.y - s.start.y;
+			if (!s.moved && Math.hypot(rawDx, rawDy) < 5) return;
 			if (!s.moved) {
 				s.moved = true;
 				setGhost({ id: s.id, rect: { ...s.from } });
 			}
-			const p = pointerToPx(e.clientX, e.clientY);
-			const dx = Math.round((p.x - s.start.x) / SNAP_W) * SNAP_W;
-			const dy = Math.round((p.y - s.start.y) / SNAP_H) * SNAP_H;
 			const canvasEl = canvasRef.current;
 			const scale = canvasScaleRef.current || 1;
-			const canvasH = canvasEl ? Math.floor(Math.max(canvasEl.clientHeight, canvasEl.scrollHeight) / scale) : 0;
+			const viewH = canvasEl ? Math.floor(Math.max(canvasEl.clientHeight, canvasEl.scrollHeight) / scale) : 0;
+			const maxBottom = Math.max(viewH, s.from.y + s.from.h + 240);
 			const clampX = (x: number, w: number): number => Math.max(0, Math.min(x, BASE_W - w));
-			const clampY = (y: number, h: number): number => Math.max(0, Math.min(y, Math.max(0, canvasH - h)));
-			const hCeil = Math.min(MAX_H, Math.max(MIN_H, Math.floor((canvasH - s.from.y + GAP) / SNAP_H) * SNAP_H - GAP));
-			const rect =
+			const clampY = (y: number, h: number): number => Math.max(0, Math.min(y, Math.max(0, maxBottom - h)));
+			const hCeil = Math.min(MAX_H, Math.max(MIN_H, maxBottom - s.from.y));
+
+			const liveRect =
 				s.mode === "move"
 					? {
-							x: clampX(s.from.x + dx, s.from.w),
-							y: clampY(s.from.y + dy, s.from.h),
+							x: clampX(s.from.x + rawDx, s.from.w),
+							y: clampY(s.from.y + rawDy, s.from.h),
 							w: s.from.w,
 							h: s.from.h,
 						}
@@ -1221,7 +1164,7 @@ export function BoardPage({
 						? {
 								x: s.from.x,
 								y: s.from.y,
-								w: Math.max(MIN_W, Math.min(s.from.w + dx, BASE_W - s.from.x)),
+								w: Math.max(MIN_W, Math.min(s.from.w + rawDx, BASE_W - s.from.x)),
 								h: s.from.h,
 							}
 						: s.mode === "resize-h"
@@ -1229,16 +1172,45 @@ export function BoardPage({
 									x: s.from.x,
 									y: s.from.y,
 									w: s.from.w,
-									h: Math.max(MIN_H, Math.min(s.from.h + dy, hCeil)),
+									h: Math.max(MIN_H, Math.min(s.from.h + rawDy, hCeil)),
 								}
 							: {
 									x: s.from.x,
 									y: s.from.y,
-									w: Math.max(MIN_W, Math.min(s.from.w + dx, BASE_W - s.from.x)),
-									h: Math.max(MIN_H, Math.min(s.from.h + dy, hCeil)),
+									w: Math.max(MIN_W, Math.min(s.from.w + rawDx, BASE_W - s.from.x)),
+									h: Math.max(MIN_H, Math.min(s.from.h + rawDy, hCeil)),
 								};
-			setGhost({ id: s.id, rect });
-			setDragRect({ id: s.id, rect });
+
+			const snapW = (w: number): number =>
+				Math.max(MIN_W, Math.min(Math.round((w + GAP) / SNAP_W) * SNAP_W - GAP, BASE_W - s.from.x));
+			const snapH = (h: number): number =>
+				Math.max(MIN_H, Math.min(Math.round((h + GAP) / SNAP_H) * SNAP_H - GAP, MAX_H));
+			const ghostRect =
+				s.mode === "move"
+					? {
+							x: clampX(Math.round(liveRect.x / SNAP_W) * SNAP_W, s.from.w),
+							y: clampY(Math.round(liveRect.y / SNAP_H) * SNAP_H, s.from.h),
+							w: s.from.w,
+							h: s.from.h,
+						}
+					: s.mode === "resize-w"
+						? { x: s.from.x, y: s.from.y, w: snapW(liveRect.w), h: s.from.h }
+						: s.mode === "resize-h"
+							? { x: s.from.x, y: s.from.y, w: s.from.w, h: snapH(liveRect.h) }
+							: { x: s.from.x, y: s.from.y, w: snapW(liveRect.w), h: snapH(liveRect.h) };
+
+			setDragRect({ id: s.id, rect: liveRect });
+			const prevGhost = ghostRef.current;
+			if (
+				!prevGhost ||
+				prevGhost.id !== s.id ||
+				prevGhost.rect.x !== ghostRect.x ||
+				prevGhost.rect.y !== ghostRect.y ||
+				prevGhost.rect.w !== ghostRect.w ||
+				prevGhost.rect.h !== ghostRect.h
+			) {
+				setGhost({ id: s.id, rect: ghostRect });
+			}
 		};
 		const onUp = (): void => {
 			const s = dragState.current;
@@ -1443,17 +1415,18 @@ export function BoardPage({
 		}
 	};
 
-	const onCanvasPointerMove = (e: ReactPointerEvent<HTMLDivElement>): void => {
-		const el = e.currentTarget;
-		const rect = el.getBoundingClientRect();
-		el.style.setProperty("--cg-x", `${Math.round(e.clientX - rect.left)}px`);
-		el.style.setProperty("--cg-y", `${Math.round(e.clientY - rect.top)}px`);
-	};
+	const liveWidgets = useMemo(() => {
+		if (!active) return [];
+		if (!ghost) return active.widgets;
+		const moved = active.widgets.find(w => w.id === ghost.id);
+		if (!moved) return active.widgets;
+		return resolveCollisions(active.widgets, { ...moved, pos: ghost.rect }, ghost.id);
+	}, [active, ghost]);
 
 	const surfaceHeight = useMemo(() => {
-		if (!active || active.widgets.length === 0) return undefined;
-		return Math.max(...active.widgets.map(w => w.pos.y + w.pos.h)) + 24;
-	}, [active]);
+		if (liveWidgets.length === 0) return undefined;
+		return Math.max(...liveWidgets.map(w => w.pos.y + w.pos.h)) + 28;
+	}, [liveWidgets]);
 
 	if (!active) {
 		const home = (
@@ -1551,14 +1524,17 @@ export function BoardPage({
 					</div>
 				}
 			/>
-			<div className="gui-board-canvas" ref={canvasRef} onPointerMove={onCanvasPointerMove}>
+			<div className="gui-board-canvas" ref={canvasRef}>
 				<div
 					className="gui-board-surface"
-					style={{
-						width: BASE_W,
-						height: surfaceHeight,
-						transform: `scale(${canvasScale})`,
-					}}
+					style={
+						{
+							width: BASE_W,
+							height: surfaceHeight,
+							transform: `scale(${canvasScale})`,
+							"--board-scale": String(canvasScale),
+						} as CSSProperties
+					}
 				>
 					{active.widgets.length === 0 && (
 						<div className="gui-board-empty">
@@ -1576,7 +1552,7 @@ export function BoardPage({
 							style={{ left: ghost.rect.x, top: ghost.rect.y, width: ghost.rect.w, height: ghost.rect.h }}
 						/>
 					)}
-					{active.widgets.map(w => {
+					{liveWidgets.map(w => {
 						const resolved = resolveBoardWidget(w);
 						if (!resolved) return null;
 						const { def, data } = resolved;
@@ -1601,7 +1577,6 @@ export function BoardPage({
 								rect={rect}
 								onSelect={setSelectedWidgetId}
 								onPointerDown={onPointerDown}
-								onRename={renameWidget}
 								onRun={runTask}
 								onFocus={openFocus}
 								onPin={pinWidget}
@@ -1613,7 +1588,6 @@ export function BoardPage({
 						);
 					})}
 				</div>
-				<div className="gui-chroma-glow" aria-hidden="true" />
 			</div>
 			{genOpen && !genBusy && (
 				<DialogFrame
@@ -1685,8 +1659,8 @@ export function BoardPage({
 					onClick={closeFocus}
 				>
 					<div
-						className="gui-board-focus-card gui-liquid-glass"
-						data-tone={focusResolved?.def.tone ?? "default"}
+						className="gui-board-focus-card"
+						data-tone="default"
 						style={{ ...focusCardSize(), viewTransitionName: boardSurfaceName(focusWidget.id) }}
 						onClick={e => e.stopPropagation()}
 					>

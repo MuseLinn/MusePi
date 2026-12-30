@@ -631,16 +631,17 @@
 	display: flex;
 	box-sizing: border-box;
 	border-radius: var(--radius-xl);
-	transition: opacity 140ms ease, left 120ms ease-out, top 120ms ease-out, width 120ms ease-out, height 120ms ease-out;
+	overflow: visible;
+	transition: opacity 140ms ease, left 160ms cubic-bezier(0.22, 1, 0.36, 1), top 160ms cubic-bezier(0.22, 1, 0.36, 1), width 160ms cubic-bezier(0.22, 1, 0.36, 1), height 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .gui-board-card--dragging {
 	transition: none;
-	z-index: 6;
+	z-index: 8;
 }
 
 .gui-board-card--dimmed {
-	opacity: 0.35;
+	opacity: 0.45;
 }
 
 .gui-board-card-inner {
@@ -648,15 +649,15 @@
 	flex-direction: column;
 	width: 100%;
 	height: 100%;
-	border: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+	padding: 0;
 	border-radius: var(--radius-xl);
-	background: var(--color-surface-raised);
-	box-shadow:
-		0 2px 10px -2px rgba(0, 0, 0, 0.14),
-		inset 0 1px 0 color-mix(in oklab, var(--color-text) 5%, transparent);
 	overflow: hidden;
 	contain: layout style;
-	transition: box-shadow 180ms ease, border-color 180ms ease;
+}
+
+.gui-board-card--dragging .gui-board-card-inner {
+	box-shadow: 0 18px 42px -10px rgba(0, 0, 0, 0.42);
+	border-color: color-mix(in oklab, var(--color-accent) 48%, var(--border));
 }
 
 /* Card tones (dark/blue/light) live in gui-tone.css: one ramp plus four tone
@@ -673,62 +674,84 @@
 	box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
 }
 
-/* Card head = drag handle (except the title input). */
+/* Card head overlay: pointer-events: none across the strip so every button
+ * and tab inside the widget iframe top bar remains 100% clickable. Only the
+ * compact floating drag grip (top-center) and action pill (top-right seam)
+ * accept pointer input, and both counter-scale with --board-scale so they
+ * keep a crisp native 1:1 size regardless of canvas zoom. */
 .gui-board-card-head {
-	/* Floating overlay strip: the widget bleeds to the full card (kimi
-	 * desktop parity) and the head hovers above its top edge — draggable
-	 * (move) and revealing the actions on card hover. */
 	position: absolute;
 	top: 0;
 	left: 0;
 	right: 0;
-	z-index: 5;
-	display: flex;
-	align-items: center;
-	justify-content: flex-end;
-	gap: 6px;
-	padding: 6px 8px;
-	cursor: grab;
-	user-select: none;
+	height: 0;
+	z-index: 10;
+	pointer-events: none;
 }
 
-.gui-board-card-head:active {
+.gui-board-card-drag-grip {
+	position: absolute;
+	top: -7px;
+	left: 50%;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 44px;
+	height: 14px;
+	padding: 0;
+	border: 1px solid color-mix(in oklab, var(--border) 90%, transparent);
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-surface-raised) 96%, transparent);
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+	cursor: grab;
+	pointer-events: auto;
+	opacity: 0;
+	transform: translateX(-50%) scale(calc(1 / var(--board-scale, 1)));
+	transform-origin: top center;
+	transition: opacity 140ms ease, border-color 120ms ease;
+}
+
+.gui-board-card-drag-grip::before {
+	content: "";
+	width: 18px;
+	height: 2.5px;
+	border-radius: 999px;
+	background: var(--color-text-faint);
+}
+
+.gui-board-card-drag-grip:hover {
+	border-color: color-mix(in oklab, var(--color-accent) 48%, var(--border));
+}
+
+.gui-board-card-drag-grip:active {
 	cursor: grabbing;
 }
 
-.gui-board-card-title {
-	display: none;
-	flex: 1;
-	min-width: 0;
-	background: transparent;
-	border: none;
-	outline: none;
-	color: var(--color-text);
-	font-size: var(--ui-font-size-sm);
-	font-weight: 500;
-	padding: 2px 6px;
-	border-radius: var(--radius-md);
-}
-
-.gui-board-card-title:hover,
-.gui-board-card-title:focus {
-	background: var(--color-surface-sunken);
-}
-
 .gui-board-card-actions {
+	position: absolute;
+	top: -12px;
+	right: 8px;
 	display: flex;
+	align-items: center;
 	gap: 2px;
 	opacity: 0;
-	transition: opacity 120ms ease;
-	background: color-mix(in oklab, var(--color-surface-raised) 92%, transparent);
-	border: 1px solid color-mix(in oklab, var(--color-border) 80%, transparent);
-	box-shadow: 0 2px 6px color-mix(in srgb, var(--color-shadow) 14%, transparent);
+	pointer-events: auto;
+	transform: scale(calc(1 / var(--board-scale, 1)));
+	transform-origin: top right;
+	transition: opacity 140ms ease;
+	background: color-mix(in oklab, var(--color-surface-raised) 96%, transparent);
+	border: 1px solid color-mix(in oklab, var(--border) 92%, transparent);
+	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.24);
 	border-radius: var(--radius-lg);
 	padding: 2px;
 }
 
-.gui-board-card-inner:hover .gui-board-card-actions,
-.gui-board-card-actions:has(:focus-visible) {
+.gui-board-card:hover .gui-board-card-actions,
+.gui-board-card:hover .gui-board-card-drag-grip,
+.gui-board-card:has(:focus-visible) .gui-board-card-actions,
+.gui-board-card:has(:focus-visible) .gui-board-card-drag-grip,
+.gui-board-card--edit .gui-board-card-drag-grip,
+.gui-board-card--dragging .gui-board-card-drag-grip {
 	opacity: 1;
 }
 
@@ -786,15 +809,15 @@
 	position: relative;
 }
 
-/* Ghost frame: predicted footprint + grid wireframe while interacting. */
+/* Ghost frame: magnetic snapped target slot animating crisply to the grid. */
 .gui-board-ghost {
 	position: absolute;
-	border: 2px dashed var(--board-ghost-bd);
+	border: 1.5px dashed var(--board-ghost-bd);
 	border-radius: var(--radius-xl);
-	background: color-mix(in oklab, var(--color-accent) 6%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 9%, transparent);
 	pointer-events: none;
-	z-index: 3;
-	transition: left 40ms linear, top 40ms linear, width 40ms linear, height 40ms linear;
+	z-index: 2;
+	transition: left 130ms cubic-bezier(0.22, 1, 0.36, 1), top 130ms cubic-bezier(0.22, 1, 0.36, 1), width 130ms cubic-bezier(0.22, 1, 0.36, 1), height 130ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Focus modal (放大). */
@@ -821,26 +844,32 @@
 }
 
 .gui-board-focus-card {
-	/* Width/height come from the card's board aspect ratio (focusCardStyle)
-	 * — never stretch one axis alone. */
+	/* Unified MusePi dialog grammar (DialogFrame / PluginDetailDialog):
+	 * elevated raised surface, hairline rim, single midline header. */
+	position: relative;
 	width: min(760px, 88vw);
 	max-height: 86vh;
-	overflow-y: auto;
-	/* Flex column so the body's flex:1 fills below the head — the widget
-	 * then spans the whole modal instead of its natural height. */
+	overflow: hidden;
 	display: flex;
 	flex-direction: column;
 	border-radius: var(--radius-2xl);
-	padding: 16px;
+	border: 1px solid var(--border);
+	background: var(--color-surface-raised) !important;
+	box-shadow:
+		0 24px 64px -12px rgba(0, 0, 0, 0.45),
+		0 2px 10px -2px rgba(0, 0, 0, 0.24);
+	padding: 0;
 	box-sizing: border-box;
-	overflow-x: clip;
 }
 
 .gui-board-focus-head {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	margin-bottom: 10px;
+	gap: 10px;
+	padding: 12px 16px;
+	border-bottom: 1px solid var(--border);
+	flex-shrink: 0;
 }
 
 .gui-board-focus-title {
@@ -850,24 +879,29 @@
 	border: 1px solid transparent;
 	border-radius: var(--radius-md);
 	padding: 2px 6px;
+	margin-left: -6px;
 	color: var(--color-text);
 	min-width: 0;
-	flex: 0 1 auto;
+	flex: 1 1 auto;
+	outline: none;
 }
 
-.gui-board-focus-title:focus {
+.gui-board-focus-title:not([readonly]):hover {
+	background: var(--color-surface-sunken);
+}
+
+.gui-board-focus-title:not([readonly]):focus-visible {
 	border-color: color-mix(in oklab, var(--color-accent) 45%, transparent);
-	outline: none;
+	background: var(--color-surface-sunken);
 }
 
 .gui-board-focus-body {
 	display: flex;
 	flex-direction: column;
-	/* Fill the modal below the head — without a definite height the
-	 * WidgetFit height:100% chain collapses and the widget renders at
-	 * its natural height, overflowing the framed container. */
 	flex: 1;
 	min-height: 0;
+	padding: 12px 16px 16px;
+	background: var(--color-surface-raised);
 }
 
 @keyframes gui-fade-in {
@@ -1815,22 +1849,29 @@ button[title]:has(svg):not(:has(span)):not(.gui-composer-ico):not(.gui-composer-
  * was removed — users found the pixelation noisy; those page swaps now run
  * the standard gui-view-enter blur transition like every other surface. */
 
-/* Live pixel-size readout (kimi RESIZE parity: 356 × 252). */
+/* Live pixel-size readout, counter-scaled to stay crisp at any canvas zoom. */
 .gui-board-card-size {
 	position: absolute;
-	right: 22px;
+	right: 12px;
 	bottom: 6px;
+	padding: 1px 6px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-surface-raised) 92%, transparent);
+	border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
 	font-size: 10.5px;
 	font-variant-numeric: tabular-nums;
-	color: var(--color-text-faint);
+	color: var(--color-text-muted);
 	opacity: 0;
+	transform: scale(calc(1 / var(--board-scale, 1)));
+	transform-origin: bottom right;
 	transition: opacity 120ms ease;
 	pointer-events: none;
 	user-select: none;
+	z-index: 9;
 }
 
-.gui-board-card-inner:hover .gui-board-card-size,
-.gui-board-card-inner:active .gui-board-card-size {
+.gui-board-card:hover .gui-board-card-size,
+.gui-board-card--dragging .gui-board-card-size {
 	opacity: 1;
 }
 
