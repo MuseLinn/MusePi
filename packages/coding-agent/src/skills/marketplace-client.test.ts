@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { installSkillFromLocalDir } from "./install";
 import { querySkillMarket, topSkillHub } from "./marketplace-client";
+import { extractFrontmatterDescription, previewSkillsShSkill } from "./marketplace-install";
 import { readSkillSource } from "./skill-source";
 
 /**
@@ -98,8 +99,78 @@ describe("skills.sh totals and local folder install", () => {
 			pageSize: 15,
 		});
 		expect(res.total).toBe(2);
-		expect(res.entries.map(e => e.id)).toEqual(["skills.sh:alpha", "skills.sh:beta"]);
+		expect(res.entries.map(e => e.id)).toEqual(["skills.sh:owner/repo/alpha", "skills.sh:owner/repo/beta"]);
 		expect(res.liveSources).toEqual(["skills.sh"]);
+	});
+
+	it("keeps same-slug skills from different sources distinct and guards non-GitHub installUrl", async () => {
+		spyOn(globalThis, "fetch").mockResolvedValue(
+			new Response(
+				JSON.stringify({
+					skills: [
+						{
+							id: "open.feishu.cn/lark-event",
+							skillId: "lark-event",
+							name: "lark-event",
+							source: "open.feishu.cn",
+							installs: 100,
+						},
+						{
+							id: "larksuite/cli/lark-event",
+							skillId: "lark-event",
+							name: "lark-event",
+							source: "larksuite/cli",
+							installs: 50,
+						},
+					],
+				}),
+				{ headers: { "content-type": "application/json" } },
+			),
+		);
+
+		const res = await querySkillMarket({ keyword: "lark", sources: ["skills.sh"], sortBy: "installs", pageSize: 16 });
+		expect(res.entries.map(e => e.id)).toEqual([
+			"skills.sh:open.feishu.cn/lark-event",
+			"skills.sh:larksuite/cli/lark-event",
+		]);
+		expect(res.entries[0]?.installUrl).toBeUndefined();
+		expect(res.entries[0]?.homepage).toBe("https://open.feishu.cn");
+		expect(res.entries[1]?.installUrl).toBe("https://github.com/larksuite/cli");
+		expect(res.entries[1]?.homepage).toBe("https://skills.sh/larksuite/cli/lark-event");
+	});
+
+	it("previews well-known domain skills and GitHub skills under skills/ subdir with frontmatter description", async () => {
+		const calls: string[] = [];
+		spyOn(globalThis, "fetch").mockImplementation((async (input: string | URL | Request) => {
+			const url = String(input);
+			calls.push(url);
+			if (url === "https://open.feishu.cn/.well-known/skills/lark-event/SKILL.md") {
+				return new Response('---\nname: lark-event\ndescription: "Feishu event stream"\n---\n# Lark Event\n', {
+					status: 200,
+				});
+			}
+			if (
+				url ===
+				"https://raw.githubusercontent.com/vercel-labs/agent-skills/main/skills/react-best-practices/SKILL.md"
+			) {
+				return new Response("---\nname: react-best-practices\ndescription: React perf rules\n---\n# React\n", {
+					status: 200,
+				});
+			}
+			return new Response("Not Found", { status: 404 });
+		}) as unknown as typeof fetch);
+
+		const feishu = await previewSkillsShSkill("open.feishu.cn", "lark-event");
+		expect(feishu?.description).toBe("Feishu event stream");
+		expect(feishu?.content).toContain("# Lark Event");
+
+		const vercel = await previewSkillsShSkill("vercel-labs/agent-skills", "vercel-react-best-practices");
+		expect(vercel?.description).toBe("React perf rules");
+		expect(vercel?.content).toContain("# React");
+		expect(extractFrontmatterDescription("---\ndescription: >\n  line one\n  line two\n---\n")).toBe(
+			"line one line two",
+		);
+		expect(calls.some(u => u.includes("/.well-known/skills/lark-event/SKILL.md"))).toBe(true);
 	});
 
 	it("installs a local skill folder with SKILL.md and records local provenance", async () => {

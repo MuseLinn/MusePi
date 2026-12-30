@@ -108,8 +108,9 @@ const INSTALL_STATE_LABEL_KEYS: Record<Exclude<InstallEventState, "done" | "fail
 	"awaiting-approval": "general.skillMarketInstallStateAwaitingApproval",
 };
 
-const PAGE_SIZE = 15;
+const PAGE_SIZE = 16;
 const FEATURED_SIZE = 4;
+const SKILLS_SH_QUICK_QUERIES = ["react", "nextjs", "testing", "ui", "supabase", "lark"] as const;
 const MAX_TOOLTIP_CHARS = 160;
 
 /** Normalize whitespace and cap native `title` tooltips so multi-kilobyte
@@ -360,6 +361,7 @@ export function SkillMarketView({ rpc, onInstalled }: { rpc: RpcClient | null; o
 		return () => clearTimeout(id);
 	}, [load]);
 
+	const isSkillsShIdle = source === "skills.sh" && keyword.trim().length < 2;
 	const showFeatured = source !== "skills.sh" && !keyword.trim() && !category;
 	const shownFeatured = useMemo(
 		() => (showFeatured ? featured.slice(featuredOffset, featuredOffset + FEATURED_SIZE) : []),
@@ -654,14 +656,18 @@ export function SkillMarketView({ rpc, onInstalled }: { rpc: RpcClient | null; o
 				</section>
 			) : null}
 
-			<section className="gui-skill-market-section">
+			<section className={`gui-skill-market-section${isSkillsShIdle ? " gui-skill-market-section--grow" : ""}`}>
 				<div className="gui-skill-market-section-h">
-					<span className="gui-skill-market-section-title">{t("general.skillMarketRecommended")}</span>
+					<span className="gui-skill-market-section-title">
+						{isSkillsShIdle ? t("general.skillMarketSourceSkills") : t("general.skillMarketRecommended")}
+					</span>
 					<span className="gui-skill-market-count">
-						{t("general.skillMarketSummary", {
-							sources: String(pageData?.liveSources?.length ?? 0),
-							total: fmtCount(total),
-						})}
+						{isSkillsShIdle
+							? t("general.skillMarketSearchOnlyBadge")
+							: t("general.skillMarketSummary", {
+									sources: String(pageData?.liveSources?.length ?? 0),
+									total: fmtCount(total),
+								})}
 					</span>
 				</div>
 				{source !== "skills.sh" && (
@@ -692,8 +698,33 @@ export function SkillMarketView({ rpc, onInstalled }: { rpc: RpcClient | null; o
 					</div>
 				)}
 				{entries.length === 0 && !loading ? (
-					source === "skills.sh" && keyword.trim().length < 2 ? (
-						<div className="gui-skill-market-note">{t("general.skillMarketSearchSkillsMin")}</div>
+					isSkillsShIdle ? (
+						<div className="gui-skill-market-search-empty">
+							<span className="gui-skill-market-search-empty-icon" aria-hidden="true">
+								<Icon name="search" className="h-5 w-5" />
+							</span>
+							<p className="gui-skill-market-search-empty-hint">{t("general.skillMarketSearchSkillsMin")}</p>
+							<div className="gui-skill-market-search-empty-quick">
+								<span className="gui-skill-market-search-empty-label">
+									{t("general.skillMarketSearchSkillsQuick")}
+								</span>
+								<div className="gui-skill-market-search-empty-chips">
+									{SKILLS_SH_QUICK_QUERIES.map(q => (
+										<button
+											key={q}
+											type="button"
+											className="gui-skill-market-chip"
+											onClick={() => {
+												setKeyword(q);
+												setPage(1);
+											}}
+										>
+											{q}
+										</button>
+									))}
+								</div>
+							</div>
+						</div>
 					) : (
 						<div className="gui-skill-market-note">{t("general.skillMarketEmpty")}</div>
 					)
@@ -739,11 +770,16 @@ export function SkillMarketView({ rpc, onInstalled }: { rpc: RpcClient | null; o
 
 			{/* 底部状态栏 (设计稿 01):已启用 N · 已停用 M · 来源 K 个市场 */}
 			<div className="gui-skill-market-status">
-				{t("general.skillMarketStatus", {
-					enabled: String(installed.enabled),
-					disabled: String(installed.disabled),
-					sources: String(pageData?.liveSources?.length ?? 0),
-				})}
+				{isSkillsShIdle
+					? t("general.skillMarketStatusNoSource", {
+							enabled: String(installed.enabled),
+							disabled: String(installed.disabled),
+						})
+					: t("general.skillMarketStatus", {
+							enabled: String(installed.enabled),
+							disabled: String(installed.disabled),
+							sources: String(pageData?.liveSources?.length ?? 0),
+						})}
 			</div>
 
 			{addPrefill ? (
@@ -943,8 +979,14 @@ function SkillCard({
 	onCancel(): void;
 	onOpen(): void;
 }): ReactNode {
+	const hasDescription = Boolean((entry.descriptionZh || entry.description || "").trim());
+	const descText = hasDescription
+		? entry.descriptionZh || entry.description
+		: entry.author
+			? t("general.skillMarketFromSource", { source: entry.author })
+			: "";
 	const meta: string[] = [];
-	if (entry.author) meta.push(entry.author);
+	if (entry.author && hasDescription) meta.push(entry.author);
 	if (typeof entry.stars === "number") meta.push(`★ ${fmtCount(entry.stars)}`);
 	if (typeof entry.downloads === "number") meta.push(`↓ ${fmtCount(entry.downloads)}`);
 	if (typeof entry.installs === "number" && !entry.downloads) meta.push(`↓ ${fmtCount(entry.installs)}`);
@@ -955,7 +997,9 @@ function SkillCard({
 			padding="sm"
 			className="gui-plugin-card gui-skill-pcard"
 			onClick={onOpen}
-			title={clampTooltipText(entry.descriptionZh || entry.description || entry.name)}
+			title={clampTooltipText(
+				entry.descriptionZh || entry.description || (entry.author ? `${entry.name} (${entry.author})` : entry.name),
+			)}
 			role="button"
 			tabIndex={0}
 			onKeyDown={ev => {
@@ -974,9 +1018,15 @@ function SkillCard({
 					<span className="gui-skill-pcard-title">{entry.name}</span>
 					{entry.version ? <span className="gui-skill-pcard-ver">v{entry.version}</span> : null}
 				</div>
-				<div className="gui-plugin-card-desc">{entry.descriptionZh || entry.description || "—"}</div>
+				{descText ? (
+					<div className={`gui-plugin-card-desc${hasDescription ? "" : " gui-skill-pcard-source-desc"}`}>
+						{descText}
+					</div>
+				) : null}
 				<div className="gui-plugin-card-foot">
-					{entry.verified ? <span className="gui-skill-market-badge">{t("general.skillMarketVerified")}</span> : null}
+					{entry.verified ? (
+						<span className="gui-skill-market-badge">{t("general.skillMarketVerified")}</span>
+					) : null}
 					<span className="gui-skill-market-meta">{meta.join(" · ")}</span>
 				</div>
 			</div>
@@ -1188,6 +1238,7 @@ export function SkillPreviewDialog({
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
 	const [markdown, setMarkdown] = useState<string | null>(null);
+	const [previewDescription, setPreviewDescription] = useState<string | null>(null);
 	const [detail, setDetail] = useState<PreviewDetail | null>(null);
 	const [tab, setTab] = useState<PreviewTab>("overview");
 	const [closing, setClosing] = useState(false);
@@ -1200,10 +1251,11 @@ export function SkillPreviewDialog({
 		setLoading(true);
 		setError(null);
 		setMarkdown(null);
+		setPreviewDescription(null);
 		setDetail(null);
 		setTab("overview");
 		void rpc
-			.request<{ content?: string | null; detail?: unknown }>("skills.marketplace.preview", {
+			.request<{ content?: string | null; description?: string; detail?: unknown }>("skills.marketplace.preview", {
 				source: entry.source,
 				slug: entry.slug,
 				...(entry.repo ? { repo: entry.repo } : {}),
@@ -1212,6 +1264,7 @@ export function SkillPreviewDialog({
 				if (!alive) return;
 				if (entry.source === "skills.sh") {
 					setMarkdown(res?.content ?? null);
+					setPreviewDescription(res?.description ?? null);
 				} else {
 					setDetail((res?.detail ?? null) as PreviewDetail | null);
 				}
@@ -1259,7 +1312,13 @@ export function SkillPreviewDialog({
 	// 描述粘住：detail 拉回的更全描述优先，回落搜索条目自带的描述；只在
 	// 概览 tab 渲染一处 —— 加载完成不得比加载中信息更少，detail 与 entry
 	// 同文也不得重复两段。
-	const description = detail?.descriptionZh || detail?.description || entry.descriptionZh || entry.description || "";
+	const description =
+		detail?.descriptionZh ||
+		detail?.description ||
+		previewDescription ||
+		entry.descriptionZh ||
+		entry.description ||
+		"";
 	const version = detail?.latestVersion || entry.version;
 	const files = detail?.files ?? [];
 	const security = detail?.security ?? [];
@@ -1385,19 +1444,25 @@ export function SkillPreviewDialog({
 										<span className="gui-cap-drawer-kv-val">{version ? `v${version}` : "—"}</span>
 										{entry.author ? (
 											<>
-												<span className="gui-cap-drawer-kv-key">{t("general.skillMarketPreviewAuthor")}</span>
+												<span className="gui-cap-drawer-kv-key">
+													{t("general.skillMarketPreviewAuthor")}
+												</span>
 												<span className="gui-cap-drawer-kv-val">{entry.author}</span>
 											</>
 										) : null}
 										{typeof entry.stars === "number" ? (
 											<>
-												<span className="gui-cap-drawer-kv-key">{t("general.skillMarketPreviewStars")}</span>
+												<span className="gui-cap-drawer-kv-key">
+													{t("general.skillMarketPreviewStars")}
+												</span>
 												<span className="gui-cap-drawer-kv-val">{fmtCount(entry.stars)}</span>
 											</>
 										) : null}
 										{typeof downloads === "number" ? (
 											<>
-												<span className="gui-cap-drawer-kv-key">{t("general.skillMarketPreviewDownloads")}</span>
+												<span className="gui-cap-drawer-kv-key">
+													{t("general.skillMarketPreviewDownloads")}
+												</span>
 												<span className="gui-cap-drawer-kv-val">{fmtCount(downloads)}</span>
 											</>
 										) : null}
@@ -1461,12 +1526,7 @@ export function SkillPreviewDialog({
 											) : null}
 										</div>
 										{reportHref ? (
-											<a
-												className="gui-skill-audit-link"
-												href={reportHref}
-												target="_blank"
-												rel="noreferrer"
-											>
+											<a className="gui-skill-audit-link" href={reportHref} target="_blank" rel="noreferrer">
 												{t("general.skillMarketAuditReport")}
 											</a>
 										) : null}

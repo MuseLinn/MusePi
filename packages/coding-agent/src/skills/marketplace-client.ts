@@ -295,6 +295,12 @@ interface SkillsShRow {
 	source?: string;
 }
 
+const GITHUB_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+function isGitHubRepoSlug(source: string | undefined): source is string {
+	return typeof source === "string" && GITHUB_REPO_RE.test(source);
+}
+
 export async function searchSkillsSh(query: string, limit = 24): Promise<SkillMarketEntry[]> {
 	// The endpoint rejects short queries outright (400), so don't burn a call.
 	const q = query.trim();
@@ -305,22 +311,23 @@ export async function searchSkillsSh(query: string, limit = 24): Promise<SkillMa
 	if (!Array.isArray(obj.skills)) return [];
 	return (obj.skills as SkillsShRow[]).map(r => {
 		const slug = r.skillId ?? r.name ?? r.id ?? "";
+		const isGh = isGitHubRepoSlug(r.source);
+		const entryKey = r.id && r.id.length > 0 ? r.id : slug;
 		return {
-			id: `skills.sh:${slug}`,
+			id: `skills.sh:${entryKey}`,
 			source: "skills.sh" as const,
 			slug,
 			name: r.name ?? slug,
 			description: "",
 			author: r.source,
 			installs: num(r.installs),
-			// skills.sh exposes the GitHub repo as the install target and a
-			// canonical page per skill. The skill id is the repo-relative
-			// folder — installs must pass it as `subdir` (multi-skill repos
-			// otherwise hit the ambiguous-SKILL.md error) and previews read
-			// SKILL.md straight from the repo.
+			// skills.sh exposes either a GitHub repo (`owner/repo`) or a
+			// well-known domain (`open.feishu.cn`). Only GitHub repos map to a
+			// git install URL and a skills.sh detail page; domain sources host
+			// their catalog at `/.well-known/skills/`.
 			repo: r.source,
-			installUrl: r.source ? `https://github.com/${r.source}` : undefined,
-			homepage: r.id ? `${SKILLS_SH_BASE}/${r.id}` : undefined,
+			installUrl: isGh ? `https://github.com/${r.source}` : undefined,
+			homepage: isGh && r.id ? `${SKILLS_SH_BASE}/${r.id}` : r.source ? `https://${r.source}` : undefined,
 		};
 	});
 }
