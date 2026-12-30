@@ -104,7 +104,9 @@ export function ScrollFloatingHeader({ children }: { children: ReactNode }): Rea
 	const host = useContext(ScrollHeaderContext);
 	const active = useContext(ScrollHeaderScopeContext);
 	if (host === null) return children;
-	if (!host.container) return null;
+	// The overlay node is attached by a ref, so SSR and the first client
+	// render have no portal target. Keep the toolbar inline until then.
+	if (!host.container) return children;
 	return createPortal(
 		<div className="gui-scroll-floating-header-slot" hidden={!active}>
 			{children}

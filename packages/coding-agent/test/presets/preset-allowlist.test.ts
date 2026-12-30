@@ -12,6 +12,10 @@ import { BUILTIN_MODE_TEMPLATES, resolveMode, validateMode } from "@musepi/pi-co
 import { createAgentSession } from "@musepi/pi-coding-agent/sdk";
 import type { AgentSession } from "@musepi/pi-coding-agent/session/agent-session";
 import { SessionManager } from "@musepi/pi-coding-agent/session/session-manager";
+import {
+	activateCapability,
+	isCapabilityActive,
+} from "@musepi/pi-coding-agent/extensibility/capability-activation";
 import { BUILTIN_TOOLS, createTools, type ToolSession } from "@musepi/pi-coding-agent/tools";
 import { removeSyncWithRetries } from "@musepi/pi-utils";
 import { enUS } from "../../src/i18n/en-US/index";
@@ -201,6 +205,15 @@ describe("preset allowlist narrowing across the tool assembly", () => {
 		}
 	});
 
+	it("rebuilds the chat slate after a prior runtime released the bash capability", async () => {
+		const release = activateCapability("tool", "bash");
+		release();
+		expect(isCapabilityActive("tool", "bash")).toBe(false);
+		const session = await bootSession({ modeId: "chat" });
+		expect(session.getActiveToolNames()).toContain("bash");
+		expect(session.getToolByName("bash")).toBeDefined();
+	});
+
 	it("chat preset hides non-kept builtins and MCP/custom tools, and work restores the full slate", async () => {
 		const session = await bootSession({
 			modeId: "chat",
@@ -286,7 +299,7 @@ describe("preset allowlist narrowing across the tool assembly", () => {
 			const match = line.match(/^ {2}([A-Za-z_$][A-Za-z0-9_$]*)\(args:/);
 			if (match?.[1]) names.push(match[1]);
 		}
-		expect(names.sort()).toEqual(["bash", "run_code"]);
+		expect(names.sort()).toEqual(["bash"]);
 		const declaration = description.slice(start);
 		expect(declaration).not.toContain("mcp__demo__lookup");
 		expect(declaration).not.toContain("plugin_search");

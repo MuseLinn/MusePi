@@ -97,6 +97,7 @@ import {
 	loadCustomCommands as loadCustomCommandsInternal,
 	type LoadedCustomCommand,
 } from "./extensibility/custom-commands";
+import { isCapabilityActive } from "./extensibility/capability-activation";
 import { discoverCustomToolPaths, loadCustomTools, type ToolPathWithSource } from "./extensibility/custom-tools";
 import type { CustomTool, CustomToolContext, CustomToolSessionEvent } from "./extensibility/custom-tools/types";
 import {
@@ -165,6 +166,7 @@ import {
 	discoverBundledSessionPromptPluginPaths,
 	ensureBundledPluginsLoaded,
 	ensureHostHalfPluginsLoaded,
+	resetBundledPluginsLoaded,
 } from "./plugins-runtime/loader";
 import { readAssetPolicy } from "./presets/asset-policy";
 import { readDesignSystemSelection, registerExtensionDesignSystem } from "./presets/design-systems";
@@ -2814,7 +2816,6 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			}
 			pruneDisabledToolsFromSlate();
 		}
-
 		// Modes v1(§4.3/决策 #10):预设扩展白名单过滤 —— 三态:
 		// extensions undefined = 全部启用;[] = 仅内置核心;数组 = 白名单。
 		// 扩展 id = 发现路径 basename(loader.createPluginRecord 无独立 id 字段)。
@@ -2942,6 +2943,35 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		// it listens; every other host — TUI, ACP, SDK, print — mounts them here,
 		// before the first session resolves a backend, so both paths agree.
 		await ensureHostHalfPluginsLoaded(cwd, settings);
+		// The bundled loader mounts once per process. A disposed runtime can
+		// release `tool/bash` while that loader still reports loaded, so the
+		// next session would build its slate with bash inactive. Remount, then
+		// rebuild the builtins the first createTools pass omitted.
+		if (!isCapabilityActive("tool", "bash")) {
+			resetBundledPluginsLoaded();
+			await ensureBundledPluginsLoaded(cwd, settings);
+		}
+		{
+			const previousBuiltIns = [...toolRegistry.keys()];
+			const previousXdev = toolSession.xdev;
+			const rebuilt = await createTools(toolSession, options.toolNames);
+			// createTools allocates a new xd:// state only when this pass mounts
+			// builtins. A leftover object from the pre-plugin pass is stale: chat
+			// disables that transport, and its builtInNames no longer match the
+			// rebuilt top-level slate.
+			const rebuiltNames = new Set(rebuilt.map(tool => tool.name));
+			if (toolSession.xdev && toolSession.xdev !== previousXdev) {
+				for (const name of toolSession.xdev.builtInNames) rebuiltNames.add(name);
+			} else if (toolSession.xdev === previousXdev) {
+				toolSession.xdev = undefined;
+			}
+			for (const name of previousBuiltIns) {
+				if (!rebuiltNames.has(name)) toolRegistry.delete(name);
+			}
+			builtInToolNames.length = 0;
+			builtInToolNames.push(...rebuiltNames);
+			pruneDisabledToolsFromSlate();
+		}
 		// A caller-supplied `preloadedExtensions` runtime may be a minimal stub
 		// (tests do exactly that, and the SDK documents accepting one when no
 		// extension hooks fire), so read the keywords off the records rather than
