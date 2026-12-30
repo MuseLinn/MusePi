@@ -67,9 +67,10 @@ function hasStyle(extensionId: string, slot: string): boolean {
 
 /** Add a contribution's stylesheet once. Its bytes come from the host either
  *  inline or as a URL, and both end up as one `<style>` the slot can rely on. */
-function addStyle(artifact: ExtensionArtifact): void {
+async function addStyle(rpc: ArtifactRpc, artifact: ExtensionArtifact): Promise<void> {
 	if (hasStyle(artifact.extensionId, artifact.slot)) return;
-	const css = artifact.css ?? "";
+	let css = artifact.css ?? "";
+	if (css.trim() === "" && artifact.cssUrl) css = (await fetchArtifactText(rpc, artifact.cssUrl)) ?? "";
 	if (css.trim() === "") return;
 	const style = document.createElement("style");
 	style.setAttribute("data-slot-css", `${artifact.extensionId}:${artifact.slot}`);
@@ -77,25 +78,90 @@ function addStyle(artifact: ExtensionArtifact): void {
 	document.head.appendChild(style);
 }
 
-/**
- * The module body to import.
- *
- * Inline delivery ships the source; URL delivery ships a location. A URL is only
- * worth asking for when this device can actually reach the host's artifact origin
- * (a phone on the same Wi-Fi can; one on a relay often cannot) — an unreachable URL
- * is worse than a larger response, because the slot silently stays empty either
- * way and only the inline form is guaranteed.
- */
-async function moduleSource(artifact: ExtensionArtifact): Promise<string | null> {
-	if (artifact.code && artifact.code.trim() !== "") return artifact.code;
-	if (!artifact.url) return null;
+const ARTIFACT_PATH_PREFIX = "/extensions/artifacts/";
+const ARTIFACT_KEY = /^[A-Za-z0-9_.-]+$/;
+/** Matches the host page size for `extensions.artifact`. */
+const ARTIFACT_PAGE_BYTES = 512 * 1024;
+
+/** Artifact key from a published module or stylesheet URL, or null when the URL is not an artifact. */
+function artifactKey(rawUrl: string): string | null {
 	try {
-		const response = await fetch(artifact.url);
-		if (!response.ok) return null;
-		return await response.text();
+		const pathname = new URL(rawUrl, "https://localhost").pathname;
+		if (!pathname.startsWith(ARTIFACT_PATH_PREFIX)) return null;
+		const key = pathname.slice(ARTIFACT_PATH_PREFIX.length);
+		return ARTIFACT_KEY.test(key) ? key : null;
 	} catch {
 		return null;
 	}
+}
+
+function decodeBase64(body: string): Uint8Array {
+	const binary = atob(body);
+	const bytes = new Uint8Array(binary.length);
+	for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+	return bytes;
+}
+
+/**
+ * Read one published artifact over the peer RPC.
+ *
+ * The phone page origin does not serve `/extensions/artifacts/*`, and the host
+ * artifact server listens on loopback, so an HTTP fetch of the published URL
+ * fails on device. The collab lane pages the same bytes.
+ */
+async function readArtifact(rpc: ArtifactRpc, key: string): Promise<string | null> {
+	const chunks: Uint8Array[] = [];
+	let offset = 0;
+	for (let page = 0; page < 64; page++) {
+		const answer = await rpc<{
+			body?: string;
+			nextOffset?: number;
+			done?: boolean;
+		}>("extensions.artifact", { key, offset, limit: ARTIFACT_PAGE_BYTES });
+		if (typeof answer?.body !== "string") return null;
+		chunks.push(decodeBase64(answer.body));
+		const next = typeof answer.nextOffset === "number" ? answer.nextOffset : offset;
+		if (answer.done === true || next <= offset) break;
+		offset = next;
+	}
+	const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+	const joined = new Uint8Array(total);
+	let cursor = 0;
+	for (const chunk of chunks) {
+		joined.set(chunk, cursor);
+		cursor += chunk.length;
+	}
+	return new TextDecoder().decode(joined);
+}
+
+async function fetchArtifactText(rpc: ArtifactRpc, rawUrl: string): Promise<string | null> {
+	try {
+		const response = await fetch(rawUrl);
+		if (response.ok) return await response.text();
+	} catch {
+		// Loopback artifact URLs are rewritten by the desktop shell; a phone
+		// page cannot fetch them. The RPC below is the reachable path.
+	}
+	const key = artifactKey(rawUrl);
+	if (!key) return null;
+	try {
+		return await readArtifact(rpc, key);
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The module body to import.
+ *
+ * Inline delivery ships the source. URL delivery ships a location: try HTTP
+ * first (desktop web, same origin), then `extensions.artifact` when that fetch
+ * cannot reach the host.
+ */
+async function moduleSource(rpc: ArtifactRpc, artifact: ExtensionArtifact): Promise<string | null> {
+	if (artifact.code && artifact.code.trim() !== "") return artifact.code;
+	if (!artifact.url) return null;
+	return await fetchArtifactText(rpc, artifact.url);
 }
 
 /**
@@ -112,7 +178,12 @@ export async function mountHostExtensions(
 		host?: MusePiCompatHost;
 		/** Restrict to these slots; absent means every slot the host publishes. */
 		slots?: readonly string[];
-		/** Ask for URLs instead of inline source. */
+		/**
+		 * Ask for URLs instead of inline source. The collab shell sets this:
+		 * inlining every compiled module exceeds the relay frame cap and drops
+		 * the host. Module bodies then load over `extensions.artifact` when the
+		 * page cannot fetch the published URL.
+		 */
 		preferUrl?: boolean;
 	} = {},
 ): Promise<MountResult> {
@@ -158,12 +229,12 @@ export async function mountHostExtensions(
 	const failed: Array<{ extensionId: string; reason: string }> = [];
 	for (const item of items) {
 		try {
-			const source = await moduleSource(item);
+			const source = await moduleSource(rpc, item);
 			if (source === null) {
 				failed.push({ extensionId: item.extensionId, reason: "no module source" });
 				continue;
 			}
-			addStyle(item);
+			await addStyle(rpc, item);
 			// A blob URL per attempt: the module is evaluated once, then the URL is
 			// released. Keeping it alive would leak one entry per contribution per
 			// reconnect.

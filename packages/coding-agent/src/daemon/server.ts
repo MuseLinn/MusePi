@@ -7274,6 +7274,11 @@ export class DaemonServer {
 							if (!service) throw new Error("extensions.list: extension service unavailable");
 							return service.list(params);
 						},
+						readExtensionArtifact: async (key: string) => {
+							const body = this.#artifacts?.read(key);
+							if (body === undefined) throw new Error("extensions.artifact: unknown artifact");
+							return body;
+						},
 						extensionSlots: async () => {
 							const service = this.#services.get<ExtensionService>("extensions");
 							if (!service) throw new Error("extensions.slots: extension service unavailable");

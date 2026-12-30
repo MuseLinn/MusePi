@@ -870,6 +870,107 @@ describe("collab peer rpc: host extension distribution", () => {
 		});
 	});
 
+	it("falls back to URL delivery when an inline extensions.list would drop the host", async () => {
+		await withIsolatedRelay(async () => {
+			const seen: Array<Record<string, unknown>> = [];
+			const huge = "x".repeat(9 * 1024 * 1024);
+			const extHost = await hostWithExtensions({
+				listExtensions: async (params: Record<string, unknown>) => {
+					seen.push(params);
+					if (params.delivery === "url") {
+						return {
+							extensions: [{ id: "ext-a", name: "ext-a" }],
+							components: [
+								{
+									extensionId: "ext-a",
+									slot: "conversation.composer.dock",
+									url: "http://127.0.0.1:4317/extensions/artifacts/slot-a",
+								},
+							],
+							version: "2:deadbeef",
+						};
+					}
+					return {
+						extensions: [{ id: "ext-a", name: "ext-a" }],
+						components: [{ extensionId: "ext-a", slot: "conversation.composer.dock", code: huge }],
+						version: "2:deadbeef",
+					};
+				},
+				extensionSlots: async () => slotsAnswer,
+			});
+			try {
+				const peer = await joinAsPeer(extHost.link, "rpc-test");
+				peerCleanups.push(() => peer.close());
+				const res = await peer.rpc("extensions.list", {});
+				expect(res.ok).toBe(true);
+				const data = res.data as { components: Array<{ code?: string; url?: string }> };
+				expect(data.components[0]?.url).toContain("/extensions/artifacts/slot-a");
+				expect(data.components[0]?.code).toBeUndefined();
+				expect(seen).toEqual([{}, { delivery: "url" }]);
+				const ping = await peer.rpc("ping");
+				expect(ping.ok).toBe(true);
+			} finally {
+				await extHost.stop("extensions oversized test done");
+			}
+		});
+	});
+
+	it("refuses an oversized rpc result and keeps the host connected", async () => {
+		await withIsolatedRelay(async () => {
+			const extHost = await hostWithExtensions({
+				listExtensions: async () => ({
+					extensions: [],
+					components: [{ extensionId: "ext-a", slot: "main", code: "y".repeat(9 * 1024 * 1024) }],
+				}),
+				extensionSlots: async () => slotsAnswer,
+			});
+			try {
+				const peer = await joinAsPeer(extHost.link, "rpc-test");
+				peerCleanups.push(() => peer.close());
+				const res = await peer.rpc("extensions.list", { delivery: "url" });
+				expect(res.ok).toBe(false);
+				expect(String(res.error)).toContain("collab frame cap");
+				const ping = await peer.rpc("ping");
+				expect(ping.ok).toBe(true);
+			} finally {
+				await extHost.stop("extensions cap test done");
+			}
+		});
+	});
+
+	it("pages a published extension artifact for a peer that cannot fetch the loopback URL", async () => {
+		await withIsolatedRelay(async () => {
+			const body = "export default function Dock() { return null; }";
+			const extHost = await hostWithExtensions({
+				listExtensions: async () => listAnswer,
+				readExtensionArtifact: async (key: string) => {
+					if (key !== "slot-a") throw new Error("extensions.artifact: unknown artifact");
+					return body;
+				},
+				extensionSlots: async () => slotsAnswer,
+			});
+			try {
+				const peer = await joinAsPeer(extHost.link, "rpc-test");
+				peerCleanups.push(() => peer.close());
+				const res = await peer.rpc("extensions.artifact", { key: "slot-a", offset: 0, limit: 16 });
+				expect(res.ok).toBe(true);
+				const page = res.data as { body: string; done: boolean; nextOffset: number; size: number };
+				expect(page.done).toBe(false);
+				expect(page.size).toBe(Buffer.byteLength(body, "utf8"));
+				expect(Buffer.from(page.body, "base64").toString("utf8")).toBe(body.slice(0, 16));
+				const rest = await peer.rpc("extensions.artifact", { key: "slot-a", offset: page.nextOffset });
+				expect(rest.ok).toBe(true);
+				const tail = rest.data as { body: string; done: boolean };
+				expect(tail.done).toBe(true);
+				expect(Buffer.from(tail.body, "base64").toString("utf8")).toBe(body.slice(16));
+				const bad = await peer.rpc("extensions.artifact", { key: "../slot-a" });
+				expect(bad.ok).toBe(false);
+			} finally {
+				await extHost.stop("extensions artifact test done");
+			}
+		});
+	});
+
 	it("answers an error rather than crashing when the host has no extension service", async () => {
 		await withIsolatedRelay(async () => {
 			const extHost = await hostWithExtensions({});

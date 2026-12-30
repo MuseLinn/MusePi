@@ -3373,8 +3373,9 @@ function Session({
 			resetSlotSnapshot();
 			await loadSlotSnapshot(client);
 			if (!alive) return;
-			await mountHostExtensions((method, params) =>
-				client.rpc(method, params as Record<string, unknown> | undefined),
+			await mountHostExtensions(
+				(method, params) => client.rpc(method, params as Record<string, unknown> | undefined),
+				{ preferUrl: true },
 			);
 		})();
 		return () => {

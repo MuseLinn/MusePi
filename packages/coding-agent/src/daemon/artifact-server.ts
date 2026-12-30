@@ -43,6 +43,12 @@ export interface ArtifactServerHandle {
 	 * new bytes under the new key instead).
 	 */
 	prunePrefix(prefix: string, except?: ReadonlySet<string>): void;
+	/**
+	 * Published body for `key`, or `undefined` when the key is unknown.
+	 * Collab peers cannot reach this loopback origin, so the host reads the
+	 * same bytes here and pages them over the relay.
+	 */
+	read(key: string): string | undefined;
 	/** Answer one artifact request (mounted on a host's route table). */
 	handle(request: Request, options?: { trustGatewayOrigin?: boolean }): Response;
 	/** Publish under another origin — the daemon web server's, when it is the
@@ -121,6 +127,14 @@ export function startArtifactServer(
 			const etag = `W/"${info.size}-${Math.trunc(info.mtimeMs)}"`;
 			entries.set(key, { file, etag, contentType });
 			return `${origin}${ARTIFACT_PATH}${key}`;
+		},
+		read(key) {
+			if (!ARTIFACT_KEY.test(key)) return undefined;
+			const entry = entries.get(key);
+			if (!entry) return undefined;
+			if (entry.body !== undefined) return entry.body;
+			if (entry.file !== undefined) return readFileSync(entry.file, "utf8");
+			return undefined;
 		},
 		prunePrefix(prefix, except) {
 			for (const key of [...entries.keys()]) {

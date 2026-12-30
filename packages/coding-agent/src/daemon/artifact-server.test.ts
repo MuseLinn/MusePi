@@ -27,6 +27,9 @@ it("serves a published module with an ETag and revalidates it to 304", async () 
 
 		const missing = await fetch(new URL("/extensions/artifacts/absent", url));
 		expect(missing.status).toBe(404);
+		expect(server.read("slot-abc")).toBe("export const A = 1;");
+		expect(server.read("absent")).toBeUndefined();
+		expect(server.read("../slot-abc")).toBeUndefined();
 
 		// Stylesheets are resources too, with their own content type.
 		const cssUrl = server.publish("slot-abc-css", ".card{color:red}", "text/css; charset=utf-8");

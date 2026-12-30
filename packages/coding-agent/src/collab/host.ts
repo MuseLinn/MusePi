@@ -119,6 +119,20 @@ const TRANSCRIPT_ENTRY_TOO_LARGE_ERROR = `transcript entry exceeds transcript fe
  */
 const SNAPSHOT_CHUNK_BYTES = 512 * 1024;
 /**
+ * Relay closes the sender above 16 MiB. An `extensions.list` that inlines every
+ * compiled module is larger than that, and the close drops the host socket, so
+ * every peer sees `host disconnected`. Stay well under the relay cap: seal and
+ * the envelope add bytes the JSON length does not count.
+ */
+export const COLLAB_RPC_RESULT_BYTES = 8 * 1024 * 1024;
+/** One `extensions.artifact` page. Matches the attachment page so a phone on a strict proxy still receives the module. */
+const ARTIFACT_PAGE_BYTES = 512 * 1024;
+const ARTIFACT_KEY = /^[A-Za-z0-9_.-]+$/;
+
+function collabJsonBytes(value: unknown): number {
+	return Buffer.byteLength(JSON.stringify(value), "utf8");
+}
+/**
  * Outcome of {@link CollabHost.requestPeerUi}. `answered` carries the peer's
  * response (an `undefined` value is a genuine peer cancel); `unavailable`
  * means the collab channel went away (teardown, relay drop) or the request was
@@ -225,6 +239,12 @@ export interface CollabWorkspaceContext {
 	 * payload. Read-only; absent on hosts with no extension service.
 	 */
 	listExtensions?(params: Record<string, unknown>): Promise<unknown>;
+	/**
+	 * One published extension artifact body (`extensions.artifact`). The
+	 * loopback artifact origin is unreachable from a phone, so a peer that
+	 * received URL delivery reads the module through this call.
+	 */
+	readExtensionArtifact?(key: string): Promise<string>;
 	/** Read-only slot seat snapshot (`extensions.slots`): placement only, no code. */
 	extensionSlots?(): Promise<unknown>;
 	/** Sandboxed workspace tree via FileService.tree (.gitignore-aware, capped). */
@@ -1596,8 +1616,22 @@ export class CollabHost {
 	 * carrying the same `reqId` (mirrors the fetch-transcript reply path).
 	 */
 	async #handleRpcRequest(frame: Extract<CollabFrame, { t: "rpc-request" }>, fromPeer: number): Promise<void> {
-		const reply = (ok: boolean, data?: unknown, error?: string) =>
-			this.#socket?.send({ t: "rpc-result", reqId: frame.reqId, ok, data, error }, fromPeer);
+		const reply = (ok: boolean, data?: unknown, error?: string) => {
+			const result = { t: "rpc-result" as const, reqId: frame.reqId, ok, data, error };
+			if (ok && collabJsonBytes(result) > COLLAB_RPC_RESULT_BYTES) {
+				this.#socket?.send(
+					{
+						t: "rpc-result",
+						reqId: frame.reqId,
+						ok: false,
+						error: "rpc result exceeds collab frame cap",
+					},
+					fromPeer,
+				);
+				return;
+			}
+			this.#socket?.send(result, fromPeer);
+		};
 		const peer = this.#peers.get(fromPeer);
 		if (!peer) return; // never said hello
 		if (!peer.canWrite && CollabHost.#RPC_MUTATING[frame.method]) {
@@ -1971,7 +2005,37 @@ export class CollabHost {
 				if (!this.#ctx.workspace?.listExtensions) {
 					throw new Error("extensions.list: workspace mode required");
 				}
-				return peerSafeExtensionsList(await this.#ctx.workspace.listExtensions(p));
+				const listExtensions = this.#ctx.workspace.listExtensions;
+				let projected = peerSafeExtensionsList(await listExtensions(p));
+				// Inline module bodies for the full composition exceed the relay
+				// frame cap. URL delivery publishes each module and answers with
+				// locations; the peer then reads bodies through extensions.artifact.
+				if (p.delivery !== "url" && collabJsonBytes(projected) > COLLAB_RPC_RESULT_BYTES) {
+					projected = peerSafeExtensionsList(await listExtensions({ ...p, delivery: "url" }));
+				}
+				return projected;
+			}
+			case "extensions.artifact": {
+				if (!this.#ctx.workspace?.readExtensionArtifact) {
+					throw new Error("extensions.artifact: workspace mode required");
+				}
+				const key = typeof p.key === "string" ? p.key : "";
+				if (!ARTIFACT_KEY.test(key)) throw new Error("extensions.artifact: key required");
+				const body = await this.#ctx.workspace.readExtensionArtifact(key);
+				const bytes = Buffer.from(body, "utf8");
+				const rawLimit = typeof p.limit === "number" && Number.isFinite(p.limit) ? p.limit : ARTIFACT_PAGE_BYTES;
+				const limit = Math.max(1, Math.min(Math.floor(rawLimit), ARTIFACT_PAGE_BYTES));
+				const rawOffset = typeof p.offset === "number" && Number.isFinite(p.offset) ? Math.floor(p.offset) : 0;
+				const offset = Math.max(0, Math.min(rawOffset, bytes.length));
+				const slice = bytes.subarray(offset, Math.min(bytes.length, offset + limit));
+				return {
+					key,
+					offset,
+					nextOffset: offset + slice.length,
+					size: bytes.length,
+					done: offset + slice.length >= bytes.length,
+					body: Buffer.from(slice).toString("base64"),
+				};
 			}
 			case "extensions.slots": {
 				if (!this.#ctx.workspace?.extensionSlots) {

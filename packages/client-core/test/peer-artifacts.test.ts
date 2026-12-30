@@ -130,6 +130,46 @@ describe("peer mounts host extensions", () => {
 		expect(asked.length).toBe(1);
 	});
 
+	test("reads a URL-delivered module over extensions.artifact when the fetch fails", async () => {
+		const { host } = fakeHost();
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const source = "export default function Dock() {}";
+		const rpc = (async (method: string, params?: unknown) => {
+			calls.push({ method, params });
+			if (method === "extensions.list") {
+				return {
+					components: [
+						{
+							extensionId: "dock",
+							slot: "panel.shell",
+							url: "http://127.0.0.1:4317/extensions/artifacts/slot-dock",
+						},
+					],
+				};
+			}
+			if (method === "extensions.artifact") {
+				return {
+					body: Buffer.from(source, "utf8").toString("base64"),
+					nextOffset: source.length,
+					done: true,
+				};
+			}
+			throw new Error(`unexpected ${method}`);
+		}) as ArtifactRpc;
+		const originalFetch = globalThis.fetch;
+		globalThis.fetch = (async () => {
+			throw new Error("loopback unreachable");
+		}) as unknown as typeof fetch;
+		try {
+			const result = await mountHostExtensions(rpc, { host, preferUrl: true });
+			expect(result.mounted.length + result.failed.length).toBe(1);
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+		expect(calls.some(call => call.method === "extensions.artifact")).toBe(true);
+		expect(calls.find(call => call.method === "extensions.artifact")?.params).toMatchObject({ key: "slot-dock" });
+	});
+
 	test("asks for URLs only when told the artifact origin is reachable", async () => {
 		const { host } = fakeHost();
 		const seen: unknown[] = [];

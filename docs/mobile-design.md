@@ -860,6 +860,7 @@ trap 拦截**所有**属性访问（含 `then`）并路由到桥接层。原 `se
 - 会话里带 `ui://` 资源的 MCP 工具在手机上挂载交互式 `McpAppFrame`，通过 collab / daemon 的 `mcp.apps.readResource` 拉取 HTML，并用 `mcp.apps.callTool` / `updateModelContext` 回写。加载失败给出重试，不再只显示 URI 预览条。
 - 工作区终端在 `terminal.attach` 之后消费宿主推送的 `terminal-event`（`terminal-output` / `terminal-exit` / `terminal-state`），合并触发 `terminal.read`。attach 已回放尾部，因此不把事件 payload 直接追加进缓冲区。旧宿主不推送事件时，仍以较慢的安全轮询刷新。
 - Live Updates 通知点击走 `musepi://session/<id>`，打开当前焦点会话。系统分享同时接受 `ACTION_SEND` 与图库常用的 `ACTION_SEND_MULTIPLE`。
+- 手机壳通过 collab 拉取宿主插件时请求 `extensions.list` 的 `delivery: "url"`。内联全部编译模块会超过中继 16 MiB 帧上限，宿主套接字被关闭，手机会停在重连。页面源站提供不了 `/extensions/artifacts/*`，回环产物地址也到不了手机，因此模块和样式再经 `extensions.artifact` 按页读取。单条 RPC 结果若仍超过 8 MiB，宿主返回错误并保持连接。
 
 ## 13. 主机管理、恢复与远程审批
 
