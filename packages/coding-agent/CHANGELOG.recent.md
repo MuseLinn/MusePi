@@ -3,6 +3,57 @@
 Generated from `packages/coding-agent/CHANGELOG.musepi.md` (latest 10 releases) by `bun run gen:recent-changelog`.
 Full history: https://muselinn.github.io/MusePi/changelog.html
 
+## [0.9.1] - 2026-12-30
+
+### 新功能
+
+- **Code Mode 隔离沙箱执行与实时观测**：`run_code` 接入 QuickJS-ng WASM 沙箱、干跑校验与系统级进程隔离，支持后台运行、按任务热切换 Code Mode 与编排器纯代码执行；桌面端与终端复用统一渲染视图，虚拟形象岛实时穿透展示子调用信号。
+  - EN: Code Mode isolated execution and live telemetry: run_code now runs with QuickJS-ng WASM sandboxing, dry-run validation, OS-level confinement, background execution, session hot-switching via setCodeMode, and code-only orchestrator support; desktop and TUI share unified renderers while the avatar island surfaces live sub-call activity.
+- **统一外部 API、OpenAI 兼容接口与双栈 MCP 网关**：新增默认关闭的外部访问网关（REST、SSE、OpenAPI 3.1、OpenAI 兼容接口与双栈 MCP），提供加盐哈希作用域令牌、私有 Bot 隔离、只记录元数据的审计日志、幂等运行账本与「设置 → 外部 API 与 MCP」管理页；MCP 客户端支持 2026-07-28 与旧协议双栈自动协商、单工具预算精确淘汰与真实工具数上报。
+  - EN: Unified External API, OpenAI-compatible, and dual-stack MCP gateway: added a default-off external gateway (REST, SSE, OpenAPI 3.1, OpenAI-compatible endpoints, and dual-stack MCP) with salted scoped tokens, private-bot isolation, metadata-only audit logs, idempotent run ledgers, and a Settings → External API & MCP management page; the MCP client adds automatic 2026-07-28/legacy protocol negotiation, per-tool budget eviction, and accurate tool counts.
+- **局域网一键推送配对与跨端实时终端**：桌面、Android 与鸿蒙三端接入局域网近场雷达与推送确认配对（发起连接后桌面弹窗一键放行），并新增跨端终端输出读取与实时流桥接；移动端同步升级配对管理、Bot 中心、群聊、审批与工作区交互体验。
+  - EN: LAN push-to-approve pairing and live terminal streaming: desktop, Android, and HarmonyOS gain proximity-radar discovery with push-to-approve pairing confirmation dialogs, plus a remote terminal read and live-streaming bridge; mobile also upgrades pairing, device management, Bot hub, rooms, composer, approvals, and workspace views.
+- **跨端呼吸岛与锁屏一步审批**：移动端顶栏呼吸岛支持思考、工具、待审批与完成四态节奏与触觉反馈，并可在审批卡片内直接允许或拒绝；鸿蒙实况窗同步区分四态配色与提醒；Android 16 起将运行中的会话提升为 Live Updates 实时通知，审批态提供通知栏「允许 / 拒绝」快捷操作。
+  - EN: Cross-platform breathing island and lock-screen approvals: MobileAgentIsland now renders distinct thinking, tool, approval, and idle phases with transition haptics and one-tap approve/deny buttons; HarmonyOS Live View reflects all four phases with color, mute, and haptic cues; Android promotes active turns to Live Updates on API 36+ and exposes Approve/Deny notification actions.
+- **本地智能体托管安装与统一订阅配额双环**：本地智能体中心支持一键托管安装、自动版本检测、回合间隙安全升级与实时进度浮层，并重绘品牌图标、分段视图与表单弹窗；用量中心整合内置与本地智能体订阅配额为双环卡片，新增按模型、Bot 与项目分组的排行榜视图。
+  - EN: Managed local-agent CLI hub and unified subscription quota rings: the Local Agents settings hub adds one-click managed CLI installation, version checks, turn-gated updates with live progress toasts, brand icons, segmented views, and modal forms; Usage unifies built-in and local-agent subscription quotas with dual-ring cards alongside grouped model, Bot, and project leaderboards.
+- **插件能力检视器、主题一键预览与配置输入增强**：插件详情与市场页分签展示完整 README、建议提示词、技能、智能体、Hook、MCP 状态告警、侧栏 MCP 应用入口及主题色板一键切换，并支持直接点击整行提示词发起对话；配置表单新增路径浏览与实时探测、密钥脱敏输入、预设下拉与高级折叠区。
+  - EN: Plugin capability inspectors, theme swatches, and upgraded config inputs: plugin and marketplace detail views add split tabs for full READMEs, clickable starter prompts, skills, agents, hooks, MCP status/probe alerts, MCP App sidebar launch, and one-click theme swatches; config forms gain path pickers with live executable probing, masked secret inputs, preset comboboxes, and collapsible advanced groups.
+- **会话冷压缩、媒体瘦身与自动存储回收**：历史非活跃会话自动进行透明 Zstd 冷压缩（`.jsonl.zst` / `.md.zst`）并支持硬链接分叉，大尺寸截图与文档渲染图入库前自动规范化瘦身，守护进程定期清理过期溢出与孤儿产物并回收数据库空闲页；桌面端新增「存储占用」视图与一键归档压缩。
+  - EN: Session cold compression, media normalization, and automatic storage GC: inactive sessions transparently cold-compress with Zstd (.jsonl.zst / .md.zst) with hardlink forks, oversized screenshots and document renders are normalized before blob storage, the daemon periodically sweeps expired spills and orphan artifacts while vacuuming free pages, and desktop adds a Storage Usage card with one-click archive compression.
+- **触点光源与高危审批长按蓄力环**：移动端玻璃卡片与按压控件现跟随手指触点实时呈现微光，并在抬手后柔和消退；当服务端评审判定工具审批为高危或建议拒绝时，允许按钮切换为带分档触觉反馈的长按蓄力环确认，低中风险仍保持一键放行。
+  - EN: Touch-contact lighting and risk-graded hold-to-confirm approvals: mobile glass cards and pressables now illuminate from the finger contact point and decay after release; high-risk, critical, or reject-recommended tool approvals switch the Approve control to a hold-to-confirm charging ring with stepped tick haptics while normal approvals stay one-tap.
+- **离线与云端语音能力全面扩展**：新增本地 Qwen3-ASR（0.6B / 1.7B INT8）语音识别、Kokoro-82M v1.1-zh 多音色与 Matcha-TTS 中文离线合成、Edge Neural TTS 以及 Gemini Transcribe 1 云端转写与朗读支持，记忆检索同步支持 Gemini 向量模型；语音设置重整为三标签渐进展开与首次引导流程。
+  - EN: Expanded local and cloud speech capabilities: added local Qwen3-ASR (0.6B / 1.7B INT8) speech recognition, Kokoro-82M v1.1-zh multi-voice and Matcha-TTS Chinese synthesis, Edge Neural TTS, Gemini Transcribe 1 cloud STT and desktop read-aloud, plus Gemini embedding variants for memory search; Voice Settings is reorganized into a three-tab progressive layout with guided onboarding.
+- **互动组件预检自修复与文件差异快捷操作**：对话内生成的可视化组件支持渲染前预检、运行时自动修复与多版本产物折叠；读/写/编辑工具行支持悬浮快捷动作与路径直达，代码评审面板新增单次编辑差异模式与行号定位。
+  - EN: Widget preflight auto-repair and inline file/diff actions: generated visual widgets run preflight validation, runtime auto-repair, and artifact revision folding; read/write/edit tool rows add hover quick actions and clickable paths, while ReviewPane supports single-edit diff inspection with line-anchored file reveal.
+
+### 改进
+
+- **二进制瘦身、启动提速与 Bun 1.5 原生能力升级**：通过打破 UI 原语循环引用将内置工具视图包缩小 30.5%，并启用安全 CLI 裁剪、完整压缩与 ESM 零深度字节码，Windows 独立可执行文件体积下降 18.4%、冷启动与冒烟测试提速 4 倍以上；同时以 Bun 1.5 原生 diff、YAML 解析、ANSI 清理、流式模型下载与孤儿进程防泄漏替代外部依赖。
+  - EN: Smaller binaries, faster startup, and Bun 1.5 native upgrades: breaking a UI-primitives barrel cycle cut the bundled tool-views bundle by 30.5%, and enabling safe CLI trim, full minification, and ESM depth-0 bytecode reduced the Windows standalone executable by 18.4% with over 4x faster startup and smoke times; diffing, YAML config I/O, ANSI stripping, streaming model downloads, and orphan-safe worker spawning now use native Bun 1.5 primitives.
+- **鸿蒙跨桥转场、单层模糊与回合落定微光**：在鸿蒙原生会话列表中点选会话时，标题可沿共享轨迹顺滑飞入顶栏，原生半模态打开期间自动暂停底层网页模糊以保持清晰层级；对话流中新增工具卡从尾行位置轻柔展开，回合结束时最新回复仅扫过一次柔和微光。
+  - EN: HarmonyOS bridged transition, single-layer blur, and turn-settled sheen: picking a session in the HarmonyOS native list or sheet now seeds a shared-element title flight into the web header while native sheets pause underlying WebView backdrop-filter to avoid double-blur; running tool cards ease in from the transcript tail and the final assistant reply receives a single subtle sheen pass when a turn settles.
+- **桌面端缩放流畅度、渐进式滚动虚化与经典动效升级**：非核心桌面样式拆分为按需延迟加载，窗口缩放期间合并 ResizeObserver、平滑过渡并消除强制重排卡顿；滚动边缘虚化升级为合成器驱动的渐进式遮罩，工作台接入启动烟雾交接、欢迎页双向变形飞行、经典微动效与透明设置导览；项目设置升级预算视图并展示插件/全局/工作区来源徽标，回滚时保留欢迎页引用与已勾选模式。
+  - EN: Smoother desktop resizing, compositor scroll-edge blur, and classic motion polish: non-core desktop stylesheets load lazily while pooled ResizeObservers and layout containment eliminate window-resize jank; scroll-edge blur upgrades to compositor-driven progressive ramps across desktop and mobile; the workbench adds a brand-mark poof boot hand-off, bidirectional welcome composer morph, classic micro-effects, and a transparent Settings tour; project settings upgrades its token budget view with source badges, and rollbacks preserve welcome quotes and armed modes.
+- **统一三端动效参数、阈值触觉与 Android 预测性返回**：CSS、JS 弹簧与鸿蒙原生端改为共享同一套动效参数（消除 `--spring-snappy` 结尾跳变），下拉刷新与会话抽屉拖拽越过阈值时提供防抖语义触觉反馈，Android 端侧滑返回支持实时缩放预览与取消弹簧回弹。
+  - EN: Unified motion parameters, threshold haptics, and Android predictive back: CSS, JS springs, and HarmonyOS now share one motion scheme (fixing the `--spring-snappy` end snap), pull-to-refresh and session sheet drags fire hysteresis-latched semantic haptics on threshold crossings, and Android edge-back previews live scaling with spring rebound on cancel.
+- **[终端] TUI 发布、下载与更新优先走 npm**：修复跨版本线依赖（`@musepi/pi-tui`）随主版本发布时的遗漏并增加发布后 registry 校验，标注 `@musepi/pi-coding-agent` 为 npm 分发通道；补齐 npm 安装形态的内置文档索引与插件发现路径；`install.sh`、`install.ps1`、官网与安装指引改为优先通过 npm 安装和更新，并保留 GitHub 预编译二进制作为回退，修复 beta 更新通道在 npm 仅发布稳定版时跳过 `channel-beta` 的问题。
+  - EN: [TUI] npm-first publishing, installation, and updates: include cross-family workspace dependencies (such as `@musepi/pi-tui`) ahead of their consumers during npm publishing with post-publish registry verification, declare `musepi.dist: "npm"` on `@musepi/pi-coding-agent`, ship `dist/docs-index.generated.txt` and resolve npm-installed bundled plugin roots, default `install.sh`, `install.ps1`, docs, and the website to npm with GitHub binary fallback, and check GitHub `channel-beta` when npm only serves a stable `latest` release.
+- **语音录音呼吸球上滑取消与折叠半开审批停靠**：移动端语音录音条现采用呼吸光球并支持触屏上滑 `56px`（含 `8px` 滞回触觉）取消录音，同时保留显式取消与完成按钮；HarmonyOS 折叠屏半开态下审批卡片固定停靠操作区不跨折痕，并为主区、输入区与对话流补充基于共享空间令牌的姿态过渡。
+  - EN: Voice recording orb swipe-up-to-cancel and fold-half approval dock: the mobile voice recording bar now renders a breathing orb with a 56px touch swipe-up-to-cancel gesture (8px hysteresis detent) while keeping explicit discard and done buttons; HarmonyOS half-open fold postures now dock approval cards clear of horizontal and vertical hinges and animate pane transitions with the shared spatial motion token.
+
+### 修复
+
+- **桌面工作台分屏、顶栏控件与提问交互修复**：固定全局顶栏按钮边缘消除通知铃铛偏移并禁用未分屏单会话标题栏误拖，对齐分屏窗格与右栏标签高度，修正会话拖拽命中区与多会话右栏/待办滚动隔离；改进 AskCard 布局与后台通知聚焦、Mermaid 内联缩放与全屏灯箱、自定义角色模型展示、概览卡片浮动排版、冷会话目标/规划模式激活、Bot 省略图片恢复以及 Bash 退出码为 0 时误显错误徽标等问题。
+  - EN: Desktop workbench split, chrome, and transcript fixes: pinned global header controls to eliminate notification-bell drift and disabled accidental drag on unsplit headers, aligned split-pane chrome and right-panel tabs, fixed drag-drop targeting and per-session right-panel/todo isolation, and resolved issues with AskCard layout and focus, Mermaid inline zoom/lightbox, custom role model display, floating overview cards, cold-session goal/plan activation, omitted Bot images, and error badges shown on zero bash exit codes.
+- **语音听写快捷键、朗读分段与本地代理更新修复**：修复听写空格捕获竞态并支持纯修饰键快捷键、改键期间暂停监听、中日韩字数触发自动提交并还原输入框焦点，以及设置变更后重置提交触发器；改进流式朗读的分号停顿与代码块边界、补齐 Kokoro 中文离线模型依赖数据文件；修复本地代理并发更新锁竞争、配对撤销持久化、历史会话模型/思考档位读取与 GitLab 抓取异步等待。
+  - EN: Dictation shortcut, streaming TTS, and daemon runtime fixes: fixed dictation Space capture races, added modifier-only shortcut support, paused hooks during rebind, counted CJK words for release submit triggers with composer focus return, and reset submitTrigger on settings change; improved streaming TTS semicolon pauses and code-fence boundaries while shipping required Kokoro Chinese espeak-ng data; fixed concurrent local-agent updater locks, pairing revocation persistence, historical session model/thinking inspection, and GitLab scraper async handling.
+- **[鸿蒙] 鸿蒙会话删除、深链、局域网扫描与引导修复**：修复鸿蒙端会话删除、深链跳转、局域网扫描、输入框桥接、设置智能体结果回传、引导页按钮重叠与文字裁切，以及本地语音不可用提示本地化问题。
+  - EN: [HarmonyOS] Session deletion, deep link, LAN scan, and onboarding fixes: fixed HarmonyOS session deletion, deep links, LAN scanning, composer bridge, settings-agent result reporting, onboarding skip overlap and card text clipping, and localized native-speech unavailable errors.
+- **[移动端] Android 导航、状态栏与桥接稳定性修复**：加固 Android 状态栏同步、返回栈深度、胶囊标签滑动、场景转场、桌面快捷方式、小组件与本地化，修复引导期底栏遮挡，并统一 Capacitor 自定义插件注册与传输桥接。
+  - EN: [Mobile] Android navigation, system bar, and bridge stability fixes: hardened Android system-bar sync, back-stack depth, tab-capsule glide, scene transitions, shortcuts, widgets, and localization, hid the tab bar cleanly during onboarding, and unified Capacitor custom plugin registration and transport bridges.
+
 ## [0.9.0] - 2026-12-28
 
 ### 新功能
@@ -225,24 +276,3 @@ Full history: https://muselinn.github.io/MusePi/changelog.html
 
 - **CI 门禁、插件多语言元数据与官网文案**：为 `DaemonServer` 新增可选 host hook 防护（修复无完整 mock host 的 3 个 `coding-agent` 测试桶失败），为 `ui-settings-project` 补齐中英文 `meta` 标题/描述，同步更新 `agent-island-pods` 与 `appearance-hero` 陈旧断言，并移除官网误导性的“自带 Key / 不抽成”表述与 `#faq-q4` 下载统计说明。
   - EN: CI gates, plugin locale metadata, and landing page copy: guarded optional host hooks on `DaemonServer` (fixing 3 `coding-agent` CI test buckets on partial mock hosts), added `meta` title/description to `ui-settings-project` locales, updated drifted `agent-island-pods` and `appearance-hero` assertions, and removed misleading BYO-key copy and the `#faq-q4` raw-download FAQ from the landing page.
-
-## [0.8.4] - 2026-12-23
-
-### 新功能
-
-- **内联图片操作菜单、GitHub Runner 回退链与内置迁移/自动化技能**：为正文图片与图片叠卡新增右上角悬停 `⋮` 操作菜单（在标签页中打开 / 复制图片 / 保存图片），Lightbox 同步补齐复制与标签页打开按钮；`musepi github run` 新增 `--fallback-models` 并默认切换至 `opencode-go/muse-ember-1.1`（配活跃免费回退链）；新增 `musepi-migrate` 与 `musepi-automation` 两个内置技能（产品技能 7 → 9）。
-  - EN: Inline image actions, GitHub runner fallback chain, and migration/automation skills: added a hover `⋮` overflow menu on prose images and image card stacks (Open in tab / Copy image / Save image) plus matching Lightbox actions; added `--fallback-models` to `musepi github run` and switched the workflow default to `opencode-go/muse-ember-1.1` with active free fallbacks; added the `musepi-migrate` and `musepi-automation` built-in skills (7 → 9 product skills).
-- **会话树关联回退规划器、纯函数会话树 ViewModel 与自动模型目录同步工作流**：`changes-snapshot.ts` 新增 `turnEntryId` 树节点锚点与纯函数 `computeRevertPlan`；新增纯函数 `buildSessionTreeViewModel` 与分支安全 `revertPathEntryIds`；新增每日定时刷新 `models.json` 并自动提 PR 的 `.github/workflows/sync-models.yml`。
-  - EN: Tree-linked revert planner, pure session-tree ViewModel, and automated catalog sync: added `turnEntryId` tree anchors and pure `computeRevertPlan` in `changes-snapshot.ts`; added pure `buildSessionTreeViewModel` and branch-safe `revertPathEntryIds`; added `.github/workflows/sync-models.yml` to refresh `models.json` daily via PR.
-
-### 性能
-
-- **会话快照重载荷剥离、冷启动 I/O 并行化与 `file-index.db` 防膨胀治理**：统一 `session.resume` 活会话与冷历史路径的 `omitHeavyEntryPayloads`（40 轮重型合成快照 `9.86 MB → 13.05 KB`，`-99.87%`）并并行化 `readPauseSidecar` 与 `AppendJournal.readTailSeq`；修复 `FileIndexService` 事务计数器 `tx = 0` 未重置、补充噪音目录/文件过滤与 `256 MiB` 水位线、开启 `auto_vacuum = INCREMENTAL` 并增加 `compact()`（`incremental_vacuum` + `wal_checkpoint(TRUNCATE)`）。
-  - EN: Live snapshot omission, parallel resume I/O, and `file-index.db` hygiene: unified `omitHeavyEntryPayloads` across live and cold `session.resume` paths (`9.86 MB → 13.05 KB`, `-99.87%` on a 40-turn heavy snapshot) and parallelized `readPauseSidecar` with `AppendJournal.readTailSeq`; fixed `FileIndexService` missing `tx = 0` reset, expanded skip lists and added a `256 MiB` cap, enabled `auto_vacuum = INCREMENTAL`, and added `compact()` (`incremental_vacuum` + `wal_checkpoint(TRUNCATE)`).
-- **桌面安装包与运行时瘦身**：显式 externalize `@musepi/pi-coding-agent/*` 子路径防止 8 个内置插件内联 `models.json`（staged `plugins/` `45.91 MB → 4.62 MB`，`-89.9%`）；过滤 `node-pty` 非当前平台/架构 prebuilds 与 `.pdb`（`26.75 MB → 5.05 MB`，`-81.1%`）；收敛 `electronLanguages` 至 `en-US` / `zh-CN` / `zh-TW`；将 `[profile.local]` 设为 `strip = "symbols"`；懒加载 `RemoteAccessDialog`（冷启动 entry `1.94 MB → 1.89 MB`）；新增 `apps/desktop/scripts/check-bundle-budget.ts` 守卫。
-  - EN: Desktop packaging and bundle diet: explicitly externalized `@musepi/pi-coding-agent/*` subpaths so bundled plugins no longer inline `models.json` (staged `plugins/` `45.91 MB → 4.62 MB`, `-89.9%`); filtered foreign `node-pty` prebuilds and `.pdb` symbols (`26.75 MB → 5.05 MB`, `-81.1%`); bounded `electronLanguages` to `en-US`/`zh-CN`/`zh-TW`; set `[profile.local]` `strip = "symbols"`; lazy-loaded `RemoteAccessDialog` (cold-boot entry `1.94 MB → 1.89 MB`); added `apps/desktop/scripts/check-bundle-budget.ts`.
-
-### 修复
-
-- **伙伴动画、CI 门禁、插件多语言与官网静态文案**：补齐伙伴 bob 顶点守恒拉伸与受 `obsidian-prism` 启发的 3 阶段眨眼/双击眨眼辅助函数 `blinkStageAt`；修复 `DaemonServer` 可选 host hook 空指针防护、`ui-settings-project` 多语言 `meta` 与类型、`bun.lock` catalog 同步，更新 `agent-island-pods` 与 `appearance-hero` 陈旧断言；同步清理官网 `faq.a3` 静态 HTML 回退文案并移除 `#faq-q4` 下载统计说明。
-  - EN: Companion motion, CI gates, plugin locales, and static landing copy: added volume-conserving top-of-bob stretch and an `obsidian-prism`-inspired 3-stage `blinkStageAt` helper with periodic double-blinks; fixed `DaemonServer` optional host-hook guards, `ui-settings-project` locale `meta` and typing, and `bun.lock` catalog sync; updated drifted `agent-island-pods` and `appearance-hero` assertions; aligned static `faq.a3` fallback copy and removed `#faq-q4`.
