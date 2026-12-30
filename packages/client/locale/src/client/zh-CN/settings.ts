@@ -1649,6 +1649,7 @@ export const settings = {
 	"settings.defaultModel": "新会话默认模型",
 	"settings.setDefaultModel": "设为新会话默认模型",
 	"settings.askInputPlaceholder": "输入你的回答…",
+	"settings.askOtherOption": "其他（自行输入）",
 	"settings.askAutoSubmitIn": "将在 {time} 后自动提交",
 	"settings.noAnswer": "未回答",
 	"settings.selectMultiple": "可多选",
@@ -1728,6 +1729,7 @@ export const settings = {
 	"settings.mcpOpenAuthorization": "打开授权页",
 	"settings.noMcpServers": "暂无 MCP 服务器",
 	"settings.connectors": "连接器",
+	"settings.externalApi": "外部 API 与 MCP",
 	"settings.connectorsDesc": "连接远端 MCP 服务或托管 CLI；连接后它的工具会自动出现。",
 	"settings.mailTitle": "邮箱",
 	"settings.mailDesc":

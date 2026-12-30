@@ -403,7 +403,7 @@ import {
 	setVersionExemption,
 } from "../extensibility/plugins/compat/compatibility-store";
 import { mergePluginTrackRows, uninstallIdentityOf } from "../extensibility/plugins/profile/plugin-management";
-import { buildProjectPromptOverlay } from "../extensibility/token-budget";
+import { buildProjectPromptOverlay, estimateTextTokens } from "../extensibility/token-budget";
 import { setKnowledgeChangeListener } from "../knowledge/store";
 import { disposeSharedAcpServers } from "../local-agents/provider";
 import { LocalAgentsService } from "../local-agents/service";
@@ -424,6 +424,7 @@ import {
 } from "./approval-bridge";
 import { type ArtifactServerHandle, startArtifactServer, tryStartArtifactServer } from "./artifact-server";
 import type { InboundEventLike } from "./crons";
+import { type ExternalApiGatewayController, startExternalApiServer } from "./external-api/gateway";
 import { applyPendingFullRestore } from "./full-backup";
 import { applyPluginChangeToSessions, type LiveApplySummary, type LiveApplyTarget } from "./live-plugin-apply";
 import { startBotMcpServer } from "./mcp-server";
@@ -458,6 +459,7 @@ import { DiagnosticsService } from "./services/diagnostics-service";
 import { EditorService } from "./services/editor-service";
 import { EventService } from "./services/event-service";
 import { ExtensionService } from "./services/extension-service";
+import { ExternalApiService } from "./services/external-api-service";
 import { FileService } from "./services/file-service";
 import { FullBackupService } from "./services/full-backup-service";
 import { GitContextService } from "./services/git-context-service";
@@ -632,6 +634,7 @@ export class DaemonServer {
 	 *  binds; null when it could not). Reported to the settings face so the
 	 *  person can point an MCP client at this bot. */
 	#botMcpUrl: string | null = null;
+	#externalApi: ExternalApiGatewayController | null = null;
 	/** Loopback bot-webhook base URL (set by startDaemon after the webhook
 	 *  listener binds; null when it could not). Reported to the settings
 	 *  face next to each bot's inbound path. */
@@ -667,6 +670,10 @@ export class DaemonServer {
 
 	getBotMcpUrl(): string | null {
 		return this.#botMcpUrl;
+	}
+
+	setExternalApi(controller: ExternalApiGatewayController | null): void {
+		this.#externalApi = controller;
 	}
 
 	setBotWebhookUrl(url: string | null): void {
@@ -1009,6 +1016,12 @@ export class DaemonServer {
 		// ArchiveService 无宿主依赖：归档落 agent dir 下，随会话隔离走。
 		this.#services.register(new ArchiveService());
 		this.#services.register(new StorageMaintenanceService({ agentDir: () => this.#host.agentDir() }));
+		this.#services.register(
+			new ExternalApiService(
+				() => this.#host.agentDir(),
+				() => this.#externalApi,
+			),
+		);
 		// FullBackupService：整安装加密备份（#W350）——导出读 agentDir、
 		// preview 只写 .backups job 目录、commit 只写 pending 标记；真正的
 		// 数据替换在下次启动 applyPendingFullRestore（见 startDaemon）。
@@ -1791,8 +1804,12 @@ export class DaemonServer {
 					const { workspaces } = await this.#services.get<WorkspaceService>("workspaces").listWorkspaces();
 					return workspaces.find(w => w.id === projectId)?.root;
 				},
-				listBaseExtensions: async () => {
+				listBaseExtensions: async (_projectId, primaryRoot) => {
 					const all = await this.#services.get<ExtensionService>("extensions").getExtensions();
+					const mcpManager =
+						typeof this.#host.mcpManagerForCwd === "function"
+							? (this.#host.mcpManagerForCwd(primaryRoot ?? this.#host.cwd()) ?? null)
+							: null;
 					const out: BaseExtensionSnapshot[] = [];
 					const seen = new Set<string>();
 					for (const ext of all) {
@@ -1814,6 +1831,25 @@ export class DaemonServer {
 									? "project"
 									: "global";
 						const approxIndex = Math.max(8, Math.ceil((name.length + (ext.description?.length ?? 0)) / 3));
+						const knownTools =
+							kind === "mcp" ? await mcpManager?.getKnownServerTools?.(name).catch(() => undefined) : undefined;
+						const mcpToolMetrics =
+							knownTools !== undefined
+								? knownTools.map(tool => ({
+										name: tool.name,
+										tokens: Math.max(
+											1,
+											estimateTextTokens(
+												JSON.stringify({
+													name: tool.name,
+													description: tool.description ?? "",
+													inputSchema: tool.inputSchema,
+												}),
+											),
+										),
+									}))
+								: undefined;
+						const realMcpTokens = mcpToolMetrics?.reduce((sum, item) => sum + item.tokens, 0);
 						out.push({
 							id,
 							kind,
@@ -1829,10 +1865,15 @@ export class DaemonServer {
 							indexTokens: approxIndex,
 							fullTokens:
 								kind === "mcp"
-									? Math.max(approxIndex, 320)
+									? realMcpTokens !== undefined
+										? Math.max(approxIndex, realMcpTokens)
+										: Math.max(approxIndex, 320)
 									: kind === "rule"
 										? Math.max(approxIndex, 240)
 										: approxIndex,
+							...(mcpToolMetrics !== undefined
+								? { toolCount: mcpToolMetrics.length, tools: mcpToolMetrics }
+								: {}),
 							...(kind === "skill"
 								? { sourceUri: `skill://${name}` }
 								: kind === "rule"
@@ -4442,9 +4483,7 @@ export class DaemonServer {
 								const acct = win.accounts.get(acctId) ?? {
 									label:
 										accountLabel ??
-										(typeof acctId === "string" && acctId.startsWith("acct-")
-											? `account ${ri + 1}`
-											: acctId),
+										(typeof acctId === "string" && acctId.startsWith("acct-") ? `account ${ri + 1}` : acctId),
 									used: 0,
 									fraction: 0,
 								};
@@ -10187,6 +10226,30 @@ export class DaemonServer {
 			case "bot.mcpEndpoint": {
 				return this.#services.get<BotService>("bots").mcpEndpoint();
 			}
+			case "externalApi.status": {
+				return this.#services.get<ExternalApiService>("externalApi").status();
+			}
+			case "externalApi.updateConfig": {
+				return this.#services.get<ExternalApiService>("externalApi").updateConfig((params ?? {}) as never);
+			}
+			case "externalApi.createToken": {
+				return this.#services.get<ExternalApiService>("externalApi").createToken((params ?? {}) as never);
+			}
+			case "externalApi.updateToken": {
+				return this.#services.get<ExternalApiService>("externalApi").updateToken((params ?? {}) as never);
+			}
+			case "externalApi.revokeToken": {
+				return this.#services.get<ExternalApiService>("externalApi").revokeToken((params ?? {}) as never);
+			}
+			case "externalApi.audit": {
+				return this.#services.get<ExternalApiService>("externalApi").audit((params ?? {}) as never);
+			}
+			case "externalApi.auditClear": {
+				return this.#services.get<ExternalApiService>("externalApi").auditClear();
+			}
+			case "externalApi.runs": {
+				return this.#services.get<ExternalApiService>("externalApi").runs((params ?? {}) as never);
+			}
 			case "bot.webhookSecret": {
 				return this.#services.get<BotService>("bots").webhookSecret((params ?? {}) as { id?: unknown });
 			}
@@ -10658,6 +10721,20 @@ export async function startDaemon(
 		return null;
 	});
 	server.setBotMcpUrl(botMcp?.url ?? null);
+	// Unified external API gateway (REST + SSE + OpenAI compat + OpenAPI + MCP),
+	// default OFF until enabled in Settings -> External API.
+	const externalApi = await startExternalApiServer({
+		agentDir: () => host.agentDir(),
+		handlesFor: botId => host.botMcpToolHandles(botId),
+		cancelWork: async workId => {
+			await host.cancelWorkById(workId);
+			return { ok: true };
+		},
+	}).catch(error => {
+		logger.warn("external API gateway unavailable", { error: String(error) });
+		return null;
+	});
+	server.setExternalApi(externalApi);
 	// Bot webhook surface: loopback-only trigger endpoints (per-bot secrets,
 	// bot.webhookSecret* routes). Public reachability is the person's own
 	// tunnel; the listener itself never binds wide. Non-fatal when unbindable.
@@ -10787,6 +10864,7 @@ export async function startDaemon(
 			}
 			unregisterArtifacts?.();
 			if (botMcp) await botMcp.close();
+			if (externalApi) await externalApi.close();
 			if (botWebhook) await botWebhook.close();
 			if (wsHandle) await wsHandle.close();
 			if (webHandle) await webHandle.close();

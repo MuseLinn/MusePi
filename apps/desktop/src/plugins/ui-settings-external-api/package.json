@@ -1,0 +1,15 @@
+{
+	"name": "musepi-ui-settings-external-api",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Global Settings page for MusePi's unified external API gateway (REST, SSE, OpenAI compat, OpenAPI, and dual-stack MCP).",
+	"type": "module",
+	"musepi": {
+		"icon": "🔌",
+		"label": "MusePi External API Settings",
+		"description": "Manage gateway status, endpoints, client snippets, scoped tokens, runs, and audit logs.",
+		"extensions": [
+			"./index.ts"
+		]
+	}
+}

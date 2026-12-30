@@ -1740,6 +1740,7 @@ export function isVoiceFrontendStreamEvent(value: unknown): value is VoiceFronte
 }
 
 export * from "./bot-identity";
+export * from "./external-api";
 export * from "./foreign-sources";
 export * from "./plugin-inventory";
 export * from "./project-config";

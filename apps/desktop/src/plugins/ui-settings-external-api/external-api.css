@@ -1,0 +1,434 @@
+/* External API & MCP global settings page — uses theme tokens (`--fg*`, `--accent`, `--border`, `--radius-*`). */
+
+.gui-extapi-page {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	color: var(--fg);
+}
+
+.gui-extapi-header {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.gui-extapi-title {
+	margin: 0;
+	font-size: 20px;
+	font-weight: 650;
+	letter-spacing: -0.015em;
+	color: var(--fg);
+}
+
+.gui-extapi-subtitle {
+	margin: 4px 0 0;
+	font-size: 12.5px;
+	line-height: 1.5;
+	color: var(--fg-muted);
+}
+
+.gui-extapi-badge {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 10px;
+	border-radius: var(--radius-full);
+	font-size: 11.5px;
+	font-weight: 600;
+	border: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
+	background: color-mix(in oklab, var(--fg) 5%, transparent);
+	color: var(--fg-muted);
+}
+
+.gui-extapi-badge[data-state="running"] {
+	color: #16a34a;
+	border-color: color-mix(in oklab, #16a34a 35%, transparent);
+	background: color-mix(in oklab, #16a34a 10%, transparent);
+}
+
+.gui-extapi-badge[data-state="error"] {
+	color: #dc2626;
+	border-color: color-mix(in oklab, #dc2626 35%, transparent);
+	background: color-mix(in oklab, #dc2626 10%, transparent);
+}
+
+.gui-extapi-dot {
+	width: 7px;
+	height: 7px;
+	border-radius: var(--radius-full);
+	background: currentColor;
+}
+
+.gui-extapi-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 14px;
+	padding: 10px 0;
+}
+
+.gui-extapi-row + .gui-extapi-row {
+	border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+}
+
+.gui-extapi-row-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.gui-extapi-row-label {
+	font-size: 13px;
+	font-weight: 560;
+	color: var(--fg);
+}
+
+.gui-extapi-row-hint {
+	font-size: 11.5px;
+	line-height: 1.45;
+	color: var(--fg-muted);
+}
+
+.gui-extapi-bind {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: 10px;
+	padding-top: 10px;
+	border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+}
+
+.gui-extapi-field {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 140px;
+	flex: 1 1 160px;
+}
+
+.gui-extapi-field--port {
+	flex: 0 0 110px;
+	min-width: 100px;
+}
+
+.gui-extapi-field > span {
+	font-size: 11.5px;
+	color: var(--fg-muted);
+}
+
+.gui-extapi-input {
+	height: 32px;
+	padding: 0 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--fg) 3%, transparent);
+	color: var(--fg);
+	font-size: 12.5px;
+}
+
+.gui-extapi-input:focus-visible {
+	outline: 1.5px solid var(--accent);
+	outline-offset: -1px;
+}
+
+.gui-extapi-warn {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	margin-top: 8px;
+	padding: 8px 10px;
+	border-radius: var(--radius-md);
+	border: 1px solid color-mix(in oklab, #d97706 40%, transparent);
+	background: color-mix(in oklab, #d97706 10%, transparent);
+	color: var(--fg);
+	font-size: 12px;
+	line-height: 1.45;
+}
+
+.gui-extapi-endpoints {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.gui-extapi-endpoint {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 7px 10px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--fg) 4%, transparent);
+}
+
+.gui-extapi-endpoint-label {
+	flex: 0 0 120px;
+	font-size: 11.5px;
+	color: var(--fg-muted);
+}
+
+.gui-extapi-endpoint code {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-size: 12px;
+	color: var(--fg);
+}
+
+.gui-extapi-snippets {
+	margin-top: 10px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.gui-extapi-snippet-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+
+.gui-extapi-snippet-head .gui-seg {
+	width: auto;
+	flex: 0 0 auto;
+}
+
+.gui-extapi-snippet-head .gui-seg-item {
+	white-space: nowrap;
+	padding-inline: 12px;
+	color: var(--fg-muted);
+}
+
+.gui-extapi-snippet-head .gui-seg-item[aria-selected="true"],
+.gui-extapi-snippet-head .gui-seg-item[aria-checked="true"],
+.gui-extapi-snippet-head .gui-seg-item[data-active="true"] {
+	color: var(--fg);
+}
+
+.gui-extapi-pre {
+	margin: 0;
+	padding: 10px 12px;
+	border-radius: var(--radius-md);
+	border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+	background: color-mix(in oklab, var(--fg) 4%, transparent);
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-size: 11.5px;
+	line-height: 1.5;
+	color: var(--fg);
+	overflow-x: auto;
+	white-space: pre;
+}
+
+.gui-extapi-reveal {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 12px 14px;
+	border-radius: var(--radius-lg);
+	border: 1px solid color-mix(in oklab, #16a34a 45%, transparent);
+	background: color-mix(in oklab, #16a34a 9%, transparent);
+}
+
+.gui-extapi-reveal-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	font-size: 13px;
+}
+
+.gui-extapi-reveal-code {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.gui-extapi-reveal-code code {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-size: 12px;
+	padding: 6px 8px;
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklab, var(--fg) 6%, transparent);
+}
+
+.gui-extapi-form {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 12px;
+	margin-bottom: 10px;
+	border-radius: var(--radius-md);
+	border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+	background: color-mix(in oklab, var(--fg) 2.5%, transparent);
+}
+
+.gui-extapi-group {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.gui-extapi-group-label {
+	font-size: 11.5px;
+	font-weight: 560;
+	color: var(--fg-muted);
+}
+
+.gui-extapi-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.gui-extapi-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 4px 9px;
+	border-radius: var(--radius-full);
+	border: 1px solid var(--border);
+	background: color-mix(in oklab, var(--fg) 3%, transparent);
+	color: var(--fg);
+	font-size: 12px;
+	cursor: pointer;
+	user-select: none;
+}
+
+.gui-extapi-chip[data-warn="true"] {
+	border-color: color-mix(in oklab, #d97706 45%, transparent);
+}
+
+.gui-extapi-limits {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	padding-top: 8px;
+}
+
+.gui-extapi-form-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+}
+
+.gui-extapi-token-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 10px 0;
+}
+
+.gui-extapi-token-row + .gui-extapi-token-row {
+	border-top: 1px solid color-mix(in oklab, var(--border) 58%, transparent);
+}
+
+.gui-extapi-token-main {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+}
+
+.gui-extapi-token-title {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 7px;
+	font-size: 13px;
+	font-weight: 560;
+}
+
+.gui-extapi-tag {
+	display: inline-flex;
+	align-items: center;
+	padding: 1px 6px;
+	border-radius: var(--radius-sm);
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-size: 11px;
+	color: var(--fg-muted);
+	background: color-mix(in oklab, var(--fg) 6%, transparent);
+}
+
+.gui-extapi-tag--err {
+	color: #dc2626;
+	background: color-mix(in oklab, #dc2626 12%, transparent);
+}
+
+.gui-extapi-tag--ok {
+	color: #16a34a;
+	background: color-mix(in oklab, #16a34a 12%, transparent);
+}
+
+.gui-extapi-token-actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+}
+
+.gui-extapi-disclosure-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	width: 100%;
+	padding: 2px 0;
+	font-size: 13px;
+	font-weight: 560;
+	color: var(--fg);
+	cursor: pointer;
+}
+
+.gui-extapi-disclosure-body {
+	margin-top: 8px;
+	padding-top: 8px;
+	border-top: 1px solid color-mix(in oklab, var(--border) 58%, transparent);
+}
+
+.gui-extapi-disclosure-tools {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 8px 0;
+}
+
+.gui-extapi-btn-inline {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.gui-extapi-empty {
+	padding: 10px 0 4px;
+	font-size: 12px;
+	color: var(--fg-faint);
+}
+
+.gui-extapi-card-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	margin-bottom: 8px;
+}
+
+.gui-extapi-card-title {
+	margin: 0;
+	font-size: 13.5px;
+	font-weight: 600;
+	color: var(--fg);
+}

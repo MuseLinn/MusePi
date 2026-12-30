@@ -738,6 +738,7 @@ const PLUGIN_OWNED_SECTIONS: ReadonlySet<string> = new Set([
 	"pet",
 	"migration",
 	"connectors",
+	"external-api",
 	"subagents",
 	"bots",
 	"modes",
@@ -816,6 +817,7 @@ export function navGroups(
 				{ id: "browser", icon: "compass-3", label: t("settings.browser"), enabled: true },
 				{ id: "skills", icon: "sparkling", label: t("tools.extensionsPlugins"), enabled: true },
 				{ id: "connectors", icon: "plug", label: t("settings.connectors"), enabled: true },
+				{ id: "external-api", icon: "plug", label: t("settings.externalApi"), enabled: true },
 				{ id: "subagents", icon: "user", label: t("settings.tasksSubagents"), enabled: true, advanced: true },
 				{ id: "bots", icon: "robot", label: t("settings.botManagement"), enabled: true, advanced: true },
 				{

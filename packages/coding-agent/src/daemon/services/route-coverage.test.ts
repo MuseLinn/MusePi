@@ -27,6 +27,7 @@ import { DiagnosticsService } from "./diagnostics-service";
 import { EditorService } from "./editor-service";
 import { EventService } from "./event-service";
 import { ExtensionService } from "./extension-service";
+import { ExternalApiService } from "./external-api-service";
 import { FileService } from "./file-service";
 import { FullBackupService } from "./full-backup-service";
 import { GitContextService } from "./git-context-service";
@@ -465,6 +466,12 @@ function buildRegistry(): HostServices {
 			agentDir: () => join(mkdtempSync(join(tmpdir(), "musepi-storage-")), "agent"),
 			autoRun: false,
 		}),
+	);
+	services.register(
+		new ExternalApiService(
+			() => "",
+			() => null,
+		),
 	);
 	// FullBackupService：仅认领路由（本测试不触备份流程），目录指向隔离 temp。
 	services.register(

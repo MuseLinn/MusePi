@@ -818,6 +818,27 @@ export function getBotWebhookPortFile(): string {
 	return dirs.rootSubdir(path.join("run", "webhook.port"), "state");
 }
 
+/**
+ * Get the port file of the unified external API gateway
+ * (~/.musepi/run/api.port). Honors `MUSEPI_EXTERNAL_API_PORT_FILE`.
+ */
+export function getExternalApiPortFile(): string {
+	const override = process.env.MUSEPI_EXTERNAL_API_PORT_FILE;
+	if (override) return override;
+	return dirs.rootSubdir(path.join("run", "api.port"), "state");
+}
+
+/**
+ * Get the local auto-discovery file for the unified external API gateway
+ * (~/.musepi/run/api-endpoint.json, mode 0600, never holds tokens).
+ * Honors `MUSEPI_EXTERNAL_API_DISCOVERY_FILE`.
+ */
+export function getExternalApiDiscoveryFile(): string {
+	const override = process.env.MUSEPI_EXTERNAL_API_DISCOVERY_FILE;
+	if (override) return override;
+	return dirs.rootSubdir(path.join("run", "api-endpoint.json"), "state");
+}
+
 /** Get the natives directory (~/.musepi/natives). */
 export function getNativesDir(): string {
 	return dirs.rootSubdir("natives", "cache");

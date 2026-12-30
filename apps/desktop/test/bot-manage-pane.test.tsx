@@ -1083,6 +1083,7 @@ describe("BotManagePane integrations disclosure and RoutineList", () => {
 		await act(async () => summary.click());
 		await flush(4);
 		expect(summary.getAttribute("aria-expanded")).toBe("true");
+		expect(container.querySelector("[data-bot-mcp-open-global]")).not.toBeNull();
 		expect(container.querySelector("[data-bot-mcp-token]")?.textContent).toBe("••••••••••••");
 
 		await act(async () => container.querySelector<HTMLButtonElement>("[data-bot-mcp-reveal]")?.click());
@@ -1102,6 +1103,70 @@ describe("BotManagePane integrations disclosure and RoutineList", () => {
 			botId: bot.id,
 			off: false,
 		});
+	});
+
+	it("links to global External API settings, gates legacy token revoke behind confirm, and clears token on bot switch", async () => {
+		let revokeCalls = 0;
+		let resolveBot2Token: ((value: { token: string | null }) => void) | undefined;
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				if (method === "bot.get")
+					return { ...((params as { id: string }).id === bot.id ? bot : { ...bot, id: "bot-2", name: "Bot 2" }) };
+				if (method === "models.listAvailable") return [];
+				if (method === "presets.list") return { modes: [] };
+				if (method === "localAgents.list") return [];
+				if (method === "connectors.list") return { servers: [] };
+				if (method === "bot.mcpToken") {
+					if ((params as { id: string }).id === bot.id) return { token: "mp_bot1_legacy" };
+					return new Promise<{ token: string | null }>(resolve => {
+						resolveBot2Token = resolve;
+					});
+				}
+				if (method === "bot.mcpTokenRevoke") {
+					revokeCalls += 1;
+					return { ok: true };
+				}
+				if (method === "bot.webhookSecret") return { secret: null };
+				if (method === "bot.webhookEndpoint") return { url: null };
+				return { ok: true };
+			},
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotManagePane rpc={rpc as never} bot={bot} sessionId="sess-1" />
+			</PromptProvider>,
+		);
+		await until(() => container.querySelector("[data-bot-integrations-meta]")?.textContent === "MCP", "mcp loaded");
+		await act(async () =>
+			container.querySelector<HTMLButtonElement>("[data-bot-integrations] .bm-disclosure-summary")?.click(),
+		);
+		await flush(4);
+		expect(container.querySelector("[data-bot-mcp-open-global]")).not.toBeNull();
+		expect(container.querySelector("[data-bot-mcp-issue]")).toBeNull();
+
+		await act(async () => container.querySelector<HTMLButtonElement>("[data-bot-mcp-revoke]")?.click());
+		await flush(2);
+		expect(revokeCalls).toBe(0);
+		const confirmBtn = Array.from(document.body.querySelectorAll("button")).find(
+			b => b.textContent?.trim() === t("agents.botMcpRevoke") && !b.hasAttribute("data-bot-mcp-revoke"),
+		);
+		expect(confirmBtn).toBeDefined();
+		await act(async () => confirmBtn!.click());
+		await until(() => revokeCalls === 1, "revoke after confirm");
+		await until(() => container.querySelector("[data-bot-mcp-token]") === null, "token cleared after revoke");
+
+		const rerenderRoot = Array.from(mounted).at(-1);
+		await act(async () =>
+			rerenderRoot?.render(
+				<PromptProvider>
+					<BotManagePane rpc={rpc as never} bot={{ ...bot, id: "bot-2", name: "Bot 2" }} sessionId="sess-2" />
+				</PromptProvider>,
+			),
+		);
+		await flush(2);
+		expect(container.querySelector("[data-bot-mcp-token]")).toBeNull();
+		resolveBot2Token?.({ token: null });
+		await flush(2);
 	});
 
 	it("renders full RoutineList on the routines subpage with runNow, switch toggle, and live refresh", async () => {

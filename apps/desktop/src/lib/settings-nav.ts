@@ -43,6 +43,7 @@ export type SectionId =
 	| "subagents"
 	| "commands"
 	| "connectors"
+	| "external-api"
 	| "secrets"
 	| "hooks"
 	| "indexes"
@@ -56,7 +57,7 @@ export type SectionId =
  *  through SECTION_ALIAS to reach a page. Kept in the type so `openSettings`
  *  call sites stay exhaustive, and OUT of SectionId so no call site can treat
  *  one as directly renderable. */
-export type SectionAlias = "providers" | "plugins" | "sessions" | "memory" | "suggestions" | "mcp" | "composer";
+export type SectionAlias = "providers" | "plugins" | "sessions" | "memory" | "suggestions" | "mcp" | "composer" | "api";
 
 /** What a caller may ask the settings pane to open. */
 export type SectionRequest = SectionId | SectionAlias;
@@ -82,6 +83,7 @@ export const SECTION_ALIAS: Record<SectionAlias, SectionId> = {
 	// hand-configured servers as one of its sources. The old id keeps
 	// deep links landing on the page that now holds them.
 	mcp: "connectors",
+	api: "external-api",
 };
 
 /** Section the pane lands on when nothing valid was requested: the

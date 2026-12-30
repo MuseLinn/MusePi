@@ -106,6 +106,7 @@ export const ALLOWED_SETTINGS_SECTIONS = new Set([
 	"subagents",
 	"commands",
 	"connectors",
+	"external-api",
 	"secrets",
 	"hooks",
 	"indexes",
