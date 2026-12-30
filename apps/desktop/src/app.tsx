@@ -314,7 +314,11 @@ import type { ReminderRow } from "@musepi/client-ui-composer/src/composer/Remind
 import { SplashCurtain } from "@musepi/client-ui-composer/src/composer/SplashCurtain";
 import type { ThinkingLevel } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import { uploadAttachmentFiles } from "@musepi/client-ui-composer/src/composer/use-attachments";
-import { commitWelcomeLaunch, restoreWelcomeLaunch } from "@musepi/client-ui-composer/src/composer/welcome-draft-store";
+import {
+	commitWelcomeLaunch,
+	restoreWelcomeLaunch,
+	stageWelcomeLaunch,
+} from "@musepi/client-ui-composer/src/composer/welcome-draft-store";
 import { ConnectDialog } from "@musepi/client-ui-connection/src/client/ConnectDialog";
 import { ConnectionGate } from "@musepi/client-ui-connection/src/client/ConnectionGate";
 import { InstanceButton } from "@musepi/client-ui-connection/src/client/InstanceButton";
@@ -3577,7 +3581,8 @@ function AppInner(): ReactNode {
 				.then(res => {
 					if (!alive) return;
 					const modes = res?.modes;
-					setWelcomeModes(Array.isArray(modes) && modes.length > 0 ? modes : WELCOME_MODES_FALLBACK);
+					const visible = Array.isArray(modes) ? modes.filter(mode => mode.id !== "creator") : [];
+					setWelcomeModes(visible.length > 0 ? visible : WELCOME_MODES_FALLBACK);
 				})
 				.catch(err => {
 					console.warn("[gui] modes.list failed; falling back to builtin modes", err);
@@ -3586,7 +3591,7 @@ function AppInner(): ReactNode {
 			void rpc
 				.request<{ id: string }>("presets.getDefault", {})
 				.then(res => {
-					if (alive) setWelcomeModeId(res.id);
+					if (alive) setWelcomeModeId(res.id === "creator" ? "work" : res.id);
 				})
 				.catch(() => {});
 		};
@@ -3755,6 +3760,17 @@ function AppInner(): ReactNode {
 			// falls back to the default page, so this layer only rejects non-strings
 			// (a DOM event that reached an `onX={openSettings}` prop).
 			const target = typeof section === "string" && section.length > 0 ? section : undefined;
+			if ((target === "connectors" || target === "mcp") && capabilityAvailable) {
+				setSettingsOpen(false);
+				setLeavingSettings(false);
+				setCapabilityTab("plugins");
+				setCapabilityPluginsMode("manage");
+				viewSwapRef.current("capability");
+				if (rowKey) {
+					window.dispatchEvent(new CustomEvent("musepi-focus-extension", { detail: { kind: "mcp", id: rowKey } }));
+				}
+				return;
+			}
 			setSettingsRow(null);
 			// Settings takes the surface from every destination, including a
 			// plugin one (its own page never renders behind the shell). The
@@ -4240,6 +4256,15 @@ function AppInner(): ReactNode {
 					openSettings("skills", name);
 				},
 				openMcp: serverName => {
+					if (capabilityAvailable) {
+						setCapabilityTab("plugins");
+						setCapabilityPluginsMode("manage");
+						viewSwapRef.current("capability");
+						window.dispatchEvent(
+							new CustomEvent("musepi-focus-extension", { detail: { kind: "mcp", id: serverName } }),
+						);
+						return;
+					}
 					openSettings("connectors", serverName);
 				},
 				openPanel: (panelId, options) => {
@@ -9181,27 +9206,27 @@ function AppInner(): ReactNode {
 		[createSession, sendPrompt, project],
 	);
 
-	/** Settings → 智能体 → 预设 新建输入框:send only the natural-language
-	 *  requirement. The Creator preset owns the design/save workflow in its
-	 *  system prompt, so operational instructions never become user text. */
+	/** Settings → 智能体 → 预设 新建输入框: stay in the normal `work` preset
+	 *  and invoke `/skill:musepi-plugin-dev`, which admits the creation ring
+	 *  tools on demand without switching to a dedicated creator mode. */
 	const onPresetCreate = useCallback(
 		(text: string): void => {
 			const trimmed = text.trim();
 			if (!trimmed) return;
 			closeSettings();
-			void createAndSend(trimmed, "creator");
+			void createAndSend(`/skill:musepi-plugin-dev ${trimmed}`, "work");
 		},
 		[createAndSend, closeSettings],
 	);
 
-	/** Plugin pages → 「让 Agent 创建插件」: reuse the welcome blank instead of
-	 *  creating a session. The Creator preset is armed on the welcome chip and
-	 *  the person types the request, so the preset's prompt owns the interview
-	 *  and no session exists until the first send. */
+	/** Plugin pages → 「让 Agent 创建插件」: open the welcome blank prefilled
+	 *  with `/skill:musepi-plugin-dev ` instead of forcing a creator preset. */
 	useEffect(() => {
 		const onCreatePlugin = (): void => {
 			closeSettings();
-			setWelcomeModeId("creator");
+			setWelcomeModeId(current => (current === "creator" ? "work" : current));
+			stageWelcomeLaunch({ text: "/skill:musepi-plugin-dev ", attachments: [] });
+			restoreWelcomeLaunch("");
 			startNewTask();
 		};
 		window.addEventListener("musepi-create-plugin", onCreatePlugin);

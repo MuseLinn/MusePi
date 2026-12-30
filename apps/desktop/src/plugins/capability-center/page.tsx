@@ -25,6 +25,7 @@ import {
 import { ScrollEdgeBlur, ScrollHeaderHost, ScrollHeaderScope } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import ConnectorsSettingsPage from "../connectors-settings/page";
 
 /** First-class Skills / Plugins / Marketplace page owned by the desktop Cordis plugin.
  *  The tab UNION lives in `lib/capability-nav` so the second-tier panel and
@@ -309,6 +310,11 @@ export function CapabilityCenterPage({
 								onCountChange={pluginsMode === "manage" ? setPluginCount : undefined}
 								onInventoryCountChange={setInventoryCount}
 							/>
+							{pluginsMode === "manage" && (
+								<div className="gui-capability-connectors">
+									<ConnectorsSettingsPage rpc={rpc} onApplyPrompt={applyPrompt} embedded />
+								</div>
+							)}
 						</ScrollHeaderScope>
 					</div>
 					<div className={`gui-capability-pane${tab === "marketplace" ? " gui-capability-pane--on" : ""}`}>

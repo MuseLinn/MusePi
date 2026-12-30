@@ -483,12 +483,6 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 			},
 			{
 				"slot": "settings.section",
-				"source": "apps/desktop/src/plugins/connectors-settings/index.ts",
-				"plugin": "musepi-connectors-settings",
-				"id": "connectors"
-			},
-			{
-				"slot": "settings.section",
 				"source": "apps/desktop/src/plugins/index-library/index.ts",
 				"plugin": "musepi-index-library",
 				"id": "indexes"

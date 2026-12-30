@@ -27,6 +27,8 @@ import { copyToClipboard, openExternalUrl } from "../../lib/electron";
 interface SlotProps {
 	rpc?: RpcClient | null;
 	onApplyPrompt?: (arg: string) => void;
+	/** Rendered inside Capability Center → Plugins rather than as a standalone Settings page. */
+	embedded?: boolean;
 }
 
 import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
@@ -239,7 +241,7 @@ function connectorAuthLabel(connector: CatalogConnector): string {
 	return t("settings.connectorsAuthNone");
 }
 
-export default function ConnectorsSettingsPage({ rpc, onApplyPrompt }: SlotProps): ReactNode {
+export default function ConnectorsSettingsPage({ rpc, onApplyPrompt, embedded = false }: SlotProps): ReactNode {
 	const [connectors, setConnectors] = useState<CatalogConnector[] | null>(null);
 	const [query, setQuery] = useState("");
 	const [detailId, setDetailId] = useState<string | null>(null);
@@ -280,6 +282,21 @@ export default function ConnectorsSettingsPage({ rpc, onApplyPrompt }: SlotProps
 	}, []);
 
 	const importButtonRef = useRef<HTMLButtonElement | null>(null);
+
+	useEffect(() => {
+		const onFocus = (event: Event): void => {
+			const detail = (event as CustomEvent<{ kind?: string; id?: string }>).detail;
+			if (detail?.kind !== "mcp" || !detail.id) return;
+			const targetId = detail.id.startsWith("connector:") ? detail.id.slice("connector:".length) : detail.id;
+			const match = connectors?.find(item => item.id === targetId);
+			if (match) {
+				setDetailId(match.id);
+				setDetailConnector(match);
+			}
+		};
+		window.addEventListener("musepi-focus-extension", onFocus);
+		return () => window.removeEventListener("musepi-focus-extension", onFocus);
+	}, [connectors]);
 
 	/** Closing is the same shared surface travelling back to the card. */
 	const closeDetail = useCallback((): void => {
@@ -1254,11 +1271,10 @@ ${connector.category ?? ""}`.toLowerCase();
 	};
 	return (
 		<>
-			<div className="min-w-0">
+			<div className={embedded ? "gui-settings-section-divider min-w-0" : "min-w-0"}>
+				{embedded && <h3 className="gui-settings-section-title">{t("settings.connectors")}</h3>}
 				<p className="gui-settings-page-desc">{t("settings.connectorsDesc")}</p>
 			</div>
-
-			<MailAccountsSection rpc={rpc ?? null} />
 
 			{/* The device sign-in owns its own dialog so it cannot hide behind a
 			    row; closing it cancels the pending flow rather than stranding it. */}
@@ -1286,14 +1302,16 @@ ${connector.category ?? ""}`.toLowerCase();
 					placeholder={t("settings.connectorsSearch")}
 					ariaLabel={t("settings.connectorsSearch")}
 				/>
-				<Button
-					ref={importButtonRef}
-					onClick={event => {
-						morphSurfaceFrom(event.currentTarget, "connector-import", () => setImportOpen(true));
-					}}
-				>
-					{t("settings.connectorsImport")}
-				</Button>
+				{!embedded && (
+					<Button
+						ref={importButtonRef}
+						onClick={event => {
+							morphSurfaceFrom(event.currentTarget, "connector-import", () => setImportOpen(true));
+						}}
+					>
+						{t("settings.connectorsImport")}
+					</Button>
+				)}
 				<Button onClick={() => void refresh()}>{t("settings.connectorsRefresh")}</Button>
 			</div>
 
@@ -1392,7 +1410,8 @@ ${connector.category ?? ""}`.toLowerCase();
 			>
 				{detailConnector && renderDetail(detailConnector)}
 			</DialogFrame>
-			<McpServersSection rpc={rpc ?? null} />
+			<MailAccountsSection rpc={rpc ?? null} />
+			<McpServersSection rpc={rpc ?? null} defaultOpen={!embedded} onImport={() => setImportOpen(true)} />
 		</>
 	);
 }

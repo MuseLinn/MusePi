@@ -231,7 +231,8 @@ export class McpServersService implements DaemonService {
 	 *
 	 * No token or header ever crosses the wire.
 	 */
-	async list(): Promise<{ servers: McpServerSummary[] }> {
+	async list(): Promise<{ configPath: string; servers: McpServerSummary[] }> {
+		const configPath = this.#configPath();
 		const config = await this.#read();
 		const owned = Object.entries(config.mcpServers ?? {}).map(([name, server]) => ({
 			...summarize(name, server),
@@ -242,7 +243,7 @@ export class McpServersService implements DaemonService {
 		const servers = [...owned, ...discovered.filter(server => !known.has(server.name))].sort((a, b) =>
 			a.name.localeCompare(b.name),
 		);
-		return { servers };
+		return { configPath, servers };
 	}
 
 	/**
