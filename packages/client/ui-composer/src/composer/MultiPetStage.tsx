@@ -22,14 +22,18 @@ import {
 } from "@musepi/client-core/src/lib/pet-bond";
 import {
 	applyPrismSpectrumAttributes,
+	computeDragTiltDeg,
 	computePetReleaseVelocity,
 	computeSlingshotLaunch,
 	type ConcretePetHabitatId,
 	createInitialPetActors,
 	dropActorFromAir,
+	findStackSnapTarget,
+	getTowerMemberIds,
 	HABITAT_PROPS,
 	isNightHour,
 	launchActorThrow,
+	moveActorWithTower,
 	PET_STAGE_CHANGED_EVENT,
 	PET_STAGE_THROW_SPEED_THRESHOLD,
 	type PetActorState,
@@ -38,6 +42,7 @@ import {
 	type PetStageConfig,
 	type PetStageSeasonId,
 	readPetStageConfig,
+	resolveDragEncounter,
 	resolveHabitatForSeason,
 	sampleSlingshotTrajectory,
 	SEASON_ACCESSORY_PROPS,
@@ -147,6 +152,7 @@ function actorTransformString(
 	slingPulled: boolean,
 	slingDx: number,
 	slingDy: number,
+	dragTiltDeg = 0,
 ): string {
 	const scaleX = actor.dir === -1 ? -1 : 1;
 	const sx = isCarried ? scaleX * 1.12 : isSlingTarget && slingPulled ? scaleX * 0.94 : scaleX;
@@ -155,7 +161,7 @@ function actorTransformString(
 		? Math.max(-32, Math.min(32, actor.vx * 0.055))
 		: isSlingTarget && slingPulled
 			? Math.max(-24, Math.min(24, ((Math.atan2(slingDy, slingDx) * 180) / Math.PI) * 0.25))
-			: 0;
+			: dragTiltDeg;
 	return `translate3d(${actor.x.toFixed(2)}px, ${actor.yOffset.toFixed(2)}px, 0) rotate(${rotDeg.toFixed(1)}deg) scale(${sx}, ${sy})`;
 }
 
@@ -324,6 +330,9 @@ export function MultiPetStage({
 	} | null>(null);
 	const dragRef = useRef(dragging);
 	dragRef.current = dragging;
+	const dragSmoothVxRef = useRef(0);
+	const dragLastBumpAtRef = useRef(0);
+	const dragLastPassAtRef = useRef(0);
 	const actorsRef = useRef<PetActorState[]>(actors);
 	// Never overwrite actorsRef from stale React state on unrelated re-renders
 	// (e.g. emote auto-clear at 1050ms or composer keystrokes): rAF and
@@ -399,10 +408,21 @@ export function MultiPetStage({
 		const sling = slingRef.current;
 		const slingLaunch = sling ? computeSlingshotLaunch(sling.pullDx, sling.pullDy) : null;
 		const slingPulled = slingLaunch ? Math.hypot(slingLaunch.dx, slingLaunch.dy) >= 10 : false;
+		const activeDrag = dragRef.current;
+		const draggedTower =
+			activeDrag && activeDrag.moved && !sling?.pulling
+				? new Set(getTowerMemberIds(list, activeDrag.id))
+				: null;
+		const baseTilt = draggedTower ? computeDragTiltDeg(dragSmoothVxRef.current) : 0;
 		for (const actor of list) {
 			const el = actorElsRef.current.get(actor.id);
 			if (!el) continue;
 			const isSlingTarget = Boolean(sling && sling.actorId === actor.id);
+			const tiltDeg = draggedTower?.has(actor.id)
+				? actor.id === activeDrag?.id
+					? baseTilt
+					: baseTilt * 0.65
+				: 0;
 			el.style.transform = actorTransformString(
 				actor,
 				actor.mode === "carried",
@@ -411,6 +431,7 @@ export function MultiPetStage({
 				slingPulled,
 				slingLaunch?.dx ?? 0,
 				slingLaunch?.dy ?? 0,
+				tiltDeg,
 			);
 		}
 	};
@@ -581,6 +602,7 @@ export function MultiPetStage({
 			return;
 		}
 		if (armed && armed.actorId !== actor.id) setSlingshot(null);
+		dragSmoothVxRef.current = 0;
 		const now = performance.now();
 		setDragging({
 			id: actor.id,
@@ -642,11 +664,30 @@ export function MultiPetStage({
 		const nextY = Math.max(-220, Math.min(0, cur.origY + dy));
 		if (cur.moved) {
 			const prev = actorsRef.current;
-			const next = prev.map(a =>
-				a.id === actorId
-					? { ...a, x: nextX, yOffset: nextY, vx: 0, vy: 0, stackedOn: null, mode: "idle" as const }
-					: a,
-			);
+			const samples = cur.samples;
+			const sTail = samples[samples.length - 1];
+			const sPrev = samples[samples.length - 2];
+			const instantVx =
+				sTail && sPrev && sTail.t > sPrev.t ? ((sTail.x - sPrev.x) / (sTail.t - sPrev.t)) * 1000 : 0;
+			const smoothVx = dragSmoothVxRef.current * 0.4 + instantVx * 0.6;
+			dragSmoothVxRef.current = Math.max(-900, Math.min(900, smoothVx));
+
+			// Move the dragged pet AND keep any riders stacked above it in formation.
+			let next = moveActorWithTower(prev, actorId, nextX, nextY, dragSmoothVxRef.current);
+
+			// Low-altitude drag encounter: fast swipes bump passersby aside; slow passes greet.
+			const nowMs = performance.now();
+			const encounter = resolveDragEncounter(next, actorId, dragSmoothVxRef.current);
+			if (encounter.kind === "bump" && nowMs - dragLastBumpAtRef.current > 750) {
+				dragLastBumpAtRef.current = nowMs;
+				next = encounter.actors;
+				showEmote(encounter.hitId, "!");
+			} else if (encounter.kind === "pass" && nowMs - dragLastPassAtRef.current > 1400) {
+				dragLastPassAtRef.current = nowMs;
+				next = encounter.actors;
+				showEmote(encounter.hitId, "♪");
+			}
+
 			actorsRef.current = next;
 			applyActorsToDom(next);
 			if (actorDiscreteSig(next) !== actorDiscreteSig(prev)) {
@@ -718,6 +759,7 @@ export function MultiPetStage({
 		const cur = dragRef.current;
 		if (!cur || cur.id !== actorId || cur.pointerId !== e.pointerId) return;
 		const now = performance.now();
+		dragSmoothVxRef.current = 0;
 		// Do NOT push a synthetic pointerup sample: holding still in mid-air
 		// after a fast drag must decay to zero velocity, not bridge the pause.
 		setDragging(null);
@@ -760,20 +802,16 @@ export function MultiPetStage({
 			return;
 		}
 
-		// Calm drop: if already touching another pet near the rim, stack immediately;
-		// if released from mid-air, free-fall under gravity and stack on landing.
+		// Calm drop: snap onto the nearest eligible column top (ground pet OR tower top);
+		// otherwise free-fall under gravity from mid-air or settle cleanly on the rim.
 		commitActors(prev => {
-			if (dropY >= -6) {
-				const target = prev.find(
-					other => other.id !== actorId && !other.stackedOn && Math.abs(other.x - dropX) < 30,
-				);
-				if (target) {
-					const stacked = stackActorOnto(prev, actorId, target.id);
-					if (stacked.stacked) {
-						recordPetInteraction("stack");
-						showEmote(actorId, "★");
-						return stacked.actors;
-					}
+			const target = findStackSnapTarget(prev, actorId, dropX, dropY);
+			if (target) {
+				const stacked = stackActorOnto(prev, actorId, target.id);
+				if (stacked.stacked) {
+					recordPetInteraction("stack");
+					showEmote(actorId, "★");
+					return stacked.actors;
 				}
 			}
 			return dropY < -4 ? dropActorFromAir(prev, actorId, dropX, dropY) : unstackActor(prev, actorId, dropX);

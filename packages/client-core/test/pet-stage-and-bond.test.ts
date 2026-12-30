@@ -10,16 +10,21 @@ import {
 	resolvePetBondLevel,
 } from "../src/lib/pet-bond";
 import {
+	computeDragTiltDeg,
 	computePetReleaseVelocity,
 	computeSlingshotLaunch,
 	createInitialPetActors,
 	dropActorFromAir,
+	findStackSnapTarget,
+	getTowerMemberIds,
 	hasRider,
 	launchActorThrow,
+	moveActorWithTower,
 	PET_SLINGSHOT_MAX_PULL,
 	PET_STAGE_DAY_SLEEP_MS,
 	PET_STAGE_MAX_STACK,
 	PET_STAGE_NIGHT_SLEEP_MS,
+	resolveDragEncounter,
 	resolveHabitatForSeason,
 	sampleSlingshotTrajectory,
 	SEASON_ACCESSORY_PROPS,
@@ -343,5 +348,76 @@ describe("perf-tier detection", () => {
 		expect(resolvePerfTier({ deviceMemory: 4, hardwareConcurrency: 4 })).toBe("performance");
 		expect(resolvePerfTier({ deviceMemory: 16, hardwareConcurrency: 16 })).toBe("quality");
 		expect(resolvePerfTier({ explicit: "balanced", deviceMemory: 2 })).toBe("balanced");
+	});
+});
+
+describe("pet-stage drag, tower sync, tilt, encounter, and snap-to-top", () => {
+	it("carries riders above a dragged middle/base actor while detaching from below", () => {
+		const initial = createInitialPetActors(["pixel:cat", "pixel:crab", "pixel:deepy"], 260);
+		const [a, b, c] = initial;
+		const s1 = stackActorOnto(initial, b!.id, a!.id).actors;
+		const s2 = stackActorOnto(s1, c!.id, b!.id).actors;
+
+		expect(getTowerMemberIds(s2, a!.id)).toEqual([a!.id, b!.id, c!.id]);
+		expect(getTowerMemberIds(s2, b!.id)).toEqual([b!.id, c!.id]);
+
+		// Dragging middle pet `b` detaches it from `a`, carries `c` along in formation.
+		const moved = moveActorWithTower(s2, b!.id, 180, -30, 120);
+		const movedA = moved.find(x => x.id === a!.id)!;
+		const movedB = moved.find(x => x.id === b!.id)!;
+		const movedC = moved.find(x => x.id === c!.id)!;
+		expect(movedA.mode).toBe("idle");
+		expect(movedB.stackedOn).toBeNull();
+		expect(movedB.x).toBe(180);
+		expect(movedB.yOffset).toBe(-30);
+		expect(movedC.stackedOn).toBe(b!.id);
+		expect(movedC.x).toBe(180);
+		expect(movedC.yOffset).toBeLessThan(movedB.yOffset);
+	});
+
+	it("computes damped drag tilt clamped to [-14, 14] degrees", () => {
+		expect(computeDragTiltDeg(0)).toBe(0);
+		expect(computeDragTiltDeg(Number.NaN)).toBe(0);
+		expect(computeDragTiltDeg(300)).toBeCloseTo(-6.6, 2);
+		expect(computeDragTiltDeg(5000)).toBe(-14);
+		expect(computeDragTiltDeg(-5000)).toBe(14);
+	});
+
+	it("snaps calm drops onto existing tower tops as well as ground pets", () => {
+		const initial = createInitialPetActors(["pixel:cat", "pixel:crab", "pixel:deepy"], 260);
+		const [a, b, c] = initial;
+		const stacked = stackActorOnto(initial, b!.id, a!.id).actors;
+		const topB = stacked.find(x => x.id === b!.id)!;
+
+		// Drop `c` calmly near `topB`'s landing slot -> snaps onto `b` (the tower top), never `a`.
+		const target = findStackSnapTarget(stacked, c!.id, topB.x + 8, topB.yOffset - 22);
+		expect(target?.id).toBe(b!.id);
+
+		// Dragging the base `a` never snaps onto its own rider `b`.
+		const selfSnap = findStackSnapTarget(stacked, a!.id, topB.x, topB.yOffset - 25);
+		expect(selfSnap).toBeNull();
+	});
+
+	it("bumps passersby on fast low swipes and greets on slow passes", () => {
+		const base = createInitialPetActors(["pixel:cat", "pixel:crab"], 220);
+		const positioned = base.map((p, i) => ({ ...p, x: i === 0 ? 100 : 120, yOffset: 0 }));
+		const [mover, other] = positioned;
+
+		const bump = resolveDragEncounter(positioned, mover!.id, 420);
+		expect(bump.kind).toBe("bump");
+		if (bump.kind === "bump") {
+			expect(bump.hitId).toBe(other!.id);
+			expect(bump.actors.find(x => x.id === other!.id)?.mode).toBe("thrown");
+		}
+
+		const pass = resolveDragEncounter(positioned, mover!.id, 80);
+		expect(pass.kind).toBe("pass");
+		if (pass.kind === "pass") {
+			expect(pass.hitId).toBe(other!.id);
+			expect(pass.actors.find(x => x.id === other!.id)?.dir).toBe(-1);
+		}
+
+		const highDrag = positioned.map(p => (p.id === mover!.id ? { ...p, yOffset: -60 } : p));
+		expect(resolveDragEncounter(highDrag, mover!.id, 420).kind).toBe("none");
 	});
 });

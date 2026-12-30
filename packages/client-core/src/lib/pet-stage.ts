@@ -17,6 +17,11 @@ export const PET_STAGE_MAX_CAST = 4;
 export const PET_STAGE_MAX_STACK = 5;
 export const PET_STAGE_SLOT_WIDTH = 44;
 export const PET_STAGE_STACK_OFFSET_Y = 25;
+export const PET_DRAG_BUMP_SPEED = 220;
+export const PET_DRAG_MAX_TILT_DEG = 14;
+export const PET_DRAG_PASS_DIST_X = 34;
+export const PET_SNAP_DIST_X = 36;
+export const PET_SNAP_DIST_Y = 44;
 export const PET_STAGE_DAY_SLEEP_MS = 45_000;
 export const PET_STAGE_NIGHT_SLEEP_MS = 30_000;
 export const PET_STAGE_GRAVITY = 1320;
@@ -353,6 +358,138 @@ function isDescendant(actors: readonly PetActorState[], candidateId: string, anc
 
 export function hasRider(actors: readonly PetActorState[], actorId: string): boolean {
 	return actors.some(a => a.stackedOn === actorId);
+}
+
+/** Return `actorId` and every rider stacked above it (bottom-up order). */
+export function getTowerMemberIds(actors: readonly PetActorState[], actorId: string): string[] {
+	const ids: string[] = [actorId];
+	const seen = new Set<string>(ids);
+	let cur = actorId;
+	while (true) {
+		const child = actors.find(a => a.stackedOn === cur && !seen.has(a.id));
+		if (!child) return ids;
+		seen.add(child.id);
+		ids.push(child.id);
+		cur = child.id;
+	}
+}
+
+/** Smoothed pointer-drag tilt angle (degrees), damped & clamped to [-14, 14]. */
+export function computeDragTiltDeg(vxPxPerSec: number): number {
+	if (!Number.isFinite(vxPxPerSec) || vxPxPerSec === 0) return 0;
+	const raw = -vxPxPerSec * 0.022;
+	return Math.max(-PET_DRAG_MAX_TILT_DEG, Math.min(PET_DRAG_MAX_TILT_DEG, raw));
+}
+
+/**
+ * Move `actorId` during pointer drag while keeping every rider stacked above it
+ * attached in formation, detaching only from any pet beneath `actorId`.
+ */
+export function moveActorWithTower(
+	actors: readonly PetActorState[],
+	actorId: string,
+	nextX: number,
+	nextY: number,
+	vx = 0,
+): PetActorState[] {
+	const moved = actors.map(a =>
+		a.id === actorId
+			? {
+					...a,
+					x: nextX,
+					yOffset: nextY,
+					vx,
+					vy: 0,
+					stackedOn: null,
+					mode: hasRider(actors, actorId) ? ("carried" as PetActorMode) : ("idle" as PetActorMode),
+				}
+			: a,
+	);
+	return syncStackPositions(moved);
+}
+
+/**
+ * Find the closest eligible tower top (ground pet or stacked top) within snap
+ * range so calm drops latch smoothly onto any stack column.
+ */
+export function findStackSnapTarget(
+	actors: readonly PetActorState[],
+	actorId: string,
+	dropX: number,
+	dropY: number,
+): PetActorState | null {
+	const draggedIds = new Set(getTowerMemberIds(actors, actorId));
+	const riderHeight = draggedIds.size - 1;
+	let best: PetActorState | null = null;
+	let bestDist = Number.POSITIVE_INFINITY;
+
+	for (const candidate of actors) {
+		if (draggedIds.has(candidate.id)) continue;
+		// Only evaluate column tops (nothing already riding on this pet).
+		if (hasRider(actors, candidate.id)) continue;
+		if (stackDepthOf(actors, candidate.id) + 1 + riderHeight >= PET_STAGE_MAX_STACK) continue;
+
+		const expectedY = candidate.yOffset - PET_STAGE_STACK_OFFSET_Y;
+		const dx = Math.abs(candidate.x - dropX);
+		const dy = Math.abs(expectedY - dropY);
+		if (dx > PET_SNAP_DIST_X || dy > PET_SNAP_DIST_Y) continue;
+		const dist = Math.hypot(dx, dy);
+		if (dist < bestDist) {
+			bestDist = dist;
+			best = candidate;
+		}
+	}
+	return best;
+}
+
+export type DragEncounterResult =
+	| { kind: "none"; actors: PetActorState[] }
+	| { kind: "bump"; hitId: string; actors: PetActorState[] }
+	| { kind: "pass"; hitId: string; actors: PetActorState[] };
+
+/**
+ * Resolve low-altitude drag interactions when a dragged pet sweeps past a
+ * free ground companion: fast swipes knock the passerby aside, slow passes
+ * turn it to greet.
+ */
+export function resolveDragEncounter(
+	actors: readonly PetActorState[],
+	draggedId: string,
+	dragVxPxPerSec: number,
+): DragEncounterResult {
+	const dragged = actors.find(a => a.id === draggedId);
+	if (!dragged || dragged.yOffset < -26) return { kind: "none", actors: [...actors] };
+	const towerIds = new Set(getTowerMemberIds(actors, draggedId));
+	const hit = actors.find(
+		other =>
+			!towerIds.has(other.id) &&
+			!other.stackedOn &&
+			other.mode !== "thrown" &&
+			Math.abs(other.yOffset) <= 8 &&
+			Math.abs(other.x - dragged.x) <= PET_DRAG_PASS_DIST_X,
+	);
+	if (!hit) return { kind: "none", actors: [...actors] };
+
+	const speed = Math.abs(dragVxPxPerSec);
+	if (speed >= PET_DRAG_BUMP_SPEED) {
+		const dir: 1 | -1 = dragVxPxPerSec >= 0 ? 1 : -1;
+		const knockVx = dir * Math.min(340, Math.max(150, speed * 0.58));
+		const next = launchActorThrow(actors, hit.id, knockVx, -210, hit.x, hit.yOffset);
+		return { kind: "bump", hitId: hit.id, actors: next };
+	}
+	const faceDir: 1 | -1 = dragged.x < hit.x ? -1 : 1;
+	const next = actors.map(a =>
+		a.id === hit.id
+			? {
+					...a,
+					dir: faceDir,
+					mode: hasRider(actors, hit.id) ? ("carried" as PetActorMode) : ("idle" as PetActorMode),
+					poseTimerMs: 1200,
+					idleMs: 0,
+				}
+			: a,
+	);
+	return { kind: "pass", hitId: hit.id, actors: next };
 }
 
 /** Stack `actorId` onto the top of `targetId`'s column (up to PET_STAGE_MAX_STACK). */
