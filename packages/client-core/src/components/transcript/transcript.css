@@ -1916,24 +1916,44 @@ button.tr-display-context-source:hover {
 	font-size: var(--tr-code-size, calc(var(--tr-font-size, 14px) - 0.5px));
 }
 
-/* Fenced code blocks now carry a header (language tag + copy button). */
+/* Fenced code blocks carry a sticky header (language tag + optional long-block
+ * fold + line numbers, wrap, copy). `overflow: clip` keeps rounded corners
+ * clipped without breaking `position: sticky` inside the outer scroll container. */
 .tr-code {
 	margin: var(--tr-code-gap, 6px) 0;
 	border: 1px solid var(--border);
 	border-radius: var(--radius);
-	overflow: hidden;
+	overflow: clip;
 	background: var(--bg-inset);
 }
 
 .tr-code-head {
+	position: sticky;
+	top: 0;
+	z-index: 4;
 	display: flex;
 	align-items: center;
 	gap: 8px;
 	justify-content: space-between;
 	min-height: 32px;
 	padding: 3px 6px 3px 10px;
+	border-radius: var(--radius) var(--radius) 0 0;
 	border-bottom: 1px solid var(--border);
-	background: var(--bg);
+	background: color-mix(in oklab, var(--bg) 92%, transparent);
+	backdrop-filter: blur(8px);
+}
+
+.tr-code--folded .tr-code-head {
+	border-radius: var(--radius);
+	border-bottom-color: transparent;
+}
+
+.tr-code-lines-badge {
+	margin-left: 6px;
+	font-size: 10.5px;
+	letter-spacing: 0;
+	color: var(--fg-faint);
+	opacity: 0.78;
 }
 
 .tr-code-lang {
@@ -1951,7 +1971,7 @@ button.tr-display-context-source:hover {
 
 /* Actions stay out of the way until the block is engaged: hover, or keyboard
  * focus inside the group (`:has(:focus-visible)`, never `:focus-within` — a
- * pointer press must not summon them). Touch devices keep them visible. */
+ * pointer press must not summon them). Folded blocks keep expand visible. */
 .tr-code-actions {
 	display: flex;
 	flex: none;
@@ -1962,6 +1982,7 @@ button.tr-display-context-source:hover {
 }
 
 .tr-code:hover .tr-code-actions,
+.tr-code--folded .tr-code-actions,
 .tr-code-actions:has(.tr-code-btn:focus-visible) {
 	opacity: 1;
 }
