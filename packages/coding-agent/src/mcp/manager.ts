@@ -1,3 +1,12 @@
+/** Safe auth metadata for one MCP server (no tokens, headers, or raw bodies). */
+export interface MCPServerAuthInfo {
+	authType?: "oauth" | "apikey";
+	authenticated?: boolean;
+	authRequired: boolean;
+	scopes?: string[];
+	authDomain?: string;
+}
+
 /**
  * MCP Server Manager.
  *
@@ -36,6 +45,7 @@ import {
 	type MCPOAuthCredentialLookup,
 	selectMcpOAuthRefreshMaterial,
 } from "./oauth-credentials";
+import { analyzeAuthError } from "./oauth-discovery";
 import { type MCPStoredOAuthCredential, refreshMCPOAuthToken } from "./oauth-flow";
 import type { McpConnectionStatusEvent } from "./startup-events";
 import type { MCPToolDetails } from "./tool-bridge";
@@ -218,6 +228,15 @@ export type MCPAuthHandler = (
 	signal?: AbortSignal,
 ) => Promise<MCPServerConfig | undefined>;
 
+/** Safe auth metadata for one MCP server (no tokens, headers, or raw bodies). */
+export interface MCPServerAuthInfo {
+	authType?: "oauth" | "apikey";
+	authenticated?: boolean;
+	authRequired: boolean;
+	scopes?: string[];
+	authDomain?: string;
+}
+
 /**
  * MCP Server Manager.
  *
@@ -245,6 +264,7 @@ export class MCPManager {
 	#tools: CustomTool<TSchema, MCPToolDetails>[] = [];
 	#pendingConnections = new Map<string, Promise<MCPServerConnection>>();
 	#pendingToolLoads = new Map<string, Promise<ToolLoadResult>>();
+	#lastErrors = new Map<string, string>();
 	#sources = new Map<string, SourceMeta>();
 	#authStorage: AuthStorage | null = null;
 	#authHandler?: MCPAuthHandler;
@@ -591,6 +611,7 @@ export class MCPManager {
 					}
 
 					this.#pendingConnections.delete(name);
+					this.#lastErrors.delete(name);
 					this.#connections.set(name, connection);
 					this.#serverConfigs.set(name, config);
 
@@ -666,6 +687,7 @@ export class MCPManager {
 					if (this.#pendingToolLoads.get(name) !== toolsPromise) return;
 					this.#pendingToolLoads.delete(name);
 					const message = error instanceof Error ? error.message : String(error);
+					this.#lastErrors.set(name, message);
 					onStatus?.(createMcpStartupFailure(name, message, sources[name]));
 					if (!allowBackgroundLogging || reportedErrors.has(name)) return;
 					logger.error("MCP tool load failed", { path: `mcp:${name}`, error: message });
@@ -720,6 +742,7 @@ export class MCPManager {
 				} else if (task.tracked.status === "rejected") {
 					const message =
 						task.tracked.reason instanceof Error ? task.tracked.reason.message : String(task.tracked.reason);
+					this.#lastErrors.set(name, message);
 					errors.set(name, message);
 					reportedErrors.add(name);
 				} else {
@@ -905,6 +928,47 @@ export class MCPManager {
 	}
 
 	/**
+	 * Auth status snapshot for a known server: detects missing OAuth grants and
+	 * 401/WWW-Authenticate failures without returning credentials or raw errors.
+	 */
+	getServerAuthInfo(name: string): MCPServerAuthInfo {
+		const config = this.#serverConfigs.get(name) ?? this.#connections.get(name)?.config;
+		const status = this.getConnectionStatus(name);
+		const authType = config?.auth?.type;
+		const serverUrl = config && (config.type === "http" || config.type === "sse") ? config.url : undefined;
+		let authDomain: string | undefined;
+		if (serverUrl) {
+			try {
+				authDomain = new URL(serverUrl).hostname;
+			} catch {
+				authDomain = undefined;
+			}
+		}
+		const hasStoredOAuth = config !== undefined && lookupMcpOAuthCredential(this.#authStorage, config) !== undefined;
+		const lastError = this.#lastErrors.get(name);
+		const detection =
+			status === "disconnected" && lastError ? analyzeAuthError(new Error(lastError), serverUrl) : undefined;
+		const rawScopes = detection?.scopes ?? config?.oauth?.scopes;
+		const scopes = rawScopes
+			? rawScopes
+					.split(/\s+/)
+					.map(s => s.trim())
+					.filter(Boolean)
+			: undefined;
+		const authRequired =
+			status === "disconnected" && ((authType === "oauth" && !hasStoredOAuth) || detection?.requiresAuth === true);
+		const authenticated =
+			authType === "oauth" || hasStoredOAuth ? hasStoredOAuth && !(detection?.requiresAuth === true) : undefined;
+		return {
+			...(authType ? { authType } : {}),
+			...(authenticated !== undefined ? { authenticated } : {}),
+			authRequired,
+			...(scopes && scopes.length > 0 ? { scopes } : {}),
+			...(authDomain ? { authDomain } : {}),
+		};
+	}
+
+	/**
 	 * M4 P1: every known server name (discovered configs ∪ live connections),
 	 * sorted for a stable wire shape. The connector surface lists from this —
 	 * servers that failed discovery still appear, with their real status.
@@ -1067,6 +1131,7 @@ export class MCPManager {
 		this.#pendingReconnections.delete(name);
 		this.#sources.delete(name);
 		this.#serverConfigs.delete(name);
+		this.#lastErrors.delete(name);
 		this.#pendingResourceRefresh.delete(name);
 		this.#reconnectHistory.delete(name);
 		// A deliberate disconnect must stop the background probe (oh-my-pi #11803).
@@ -1109,6 +1174,7 @@ export class MCPManager {
 		this.#pendingResourceRefresh.clear();
 		this.#sources.clear();
 		this.#serverConfigs.clear();
+		this.#lastErrors.clear();
 		this.#tools = [];
 		this.#subscribedResources.clear();
 		this.#reconnectHistory.clear();
@@ -1353,6 +1419,7 @@ export class MCPManager {
 				}
 
 				const msg = error instanceof Error ? error.message : String(error);
+				this.#lastErrors.set(name, msg);
 				if (attempt < delays.length) {
 					logger.debug("MCP reconnect attempt failed, retrying", {
 						path: `mcp:${name}`,
@@ -1407,6 +1474,7 @@ export class MCPManager {
 			throw new Error(`Server "${name}" was disconnected during reconnection`);
 		}
 
+		this.#lastErrors.delete(name);
 		this.#connections.set(name, connection);
 
 		// Wire auth refresh for HTTP-like transports, and reconnect for any transport.

@@ -61,7 +61,12 @@ export function PluginDetailTabs({
 					>
 						<span>{t(PLUGIN_TAB_LABEL_KEYS[tab.id])}</span>
 						{tab.count !== undefined && <span className="gui-plugin-tab-count">{tab.count}</span>}
-						{tab.alert && <span className="gui-plugin-tab-alert" aria-hidden="true" />}
+						{tab.alert && (
+							<span
+								className={`gui-plugin-tab-alert${tab.alertTone === "warn" ? " gui-plugin-tab-alert--warn" : ""}`}
+								aria-hidden="true"
+							/>
+						)}
 					</button>
 				);
 			})}

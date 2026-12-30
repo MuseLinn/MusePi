@@ -502,6 +502,16 @@ export interface ConnectorServerInfo {
 	transport: "stdio" | "http" | "sse";
 	/** manager 权威健康态——不凭配置显示「已连接」。 */
 	status: "connected" | "connecting" | "disconnected";
+	/** Auth kind declared by config, when any. */
+	authType?: "oauth" | "apikey";
+	/** Whether an OAuth credential is currently stored and not rejected. */
+	authenticated?: boolean;
+	/** True when disconnected due to missing OAuth grant or auth challenge. */
+	authRequired?: boolean;
+	/** OAuth scopes reported by config or auth challenge (non-secret). */
+	scopes?: string[];
+	/** Hostname of the target server endpoint (query strings stripped). */
+	authDomain?: string;
 	/** Catalog connector id when this server belongs to one (`connector:<id>`). */
 	connectorId?: string;
 	/** Bot ids this connector is switched off for (per-bot opt-out). */
@@ -9134,7 +9144,17 @@ export class DaemonSessionHost {
 			const config = manager.getServerConfig(name);
 			const transport =
 				config?.type ?? (config && "command" in config && config.command ? ("stdio" as const) : ("http" as const));
-			return { name, transport, status: manager.getConnectionStatus(name) };
+			const auth = manager.getServerAuthInfo(name);
+			return {
+				name,
+				transport,
+				status: manager.getConnectionStatus(name),
+				...(auth.authType ? { authType: auth.authType } : {}),
+				...(auth.authenticated !== undefined ? { authenticated: auth.authenticated } : {}),
+				...(auth.authRequired ? { authRequired: true } : {}),
+				...(auth.scopes ? { scopes: auth.scopes } : {}),
+				...(auth.authDomain ? { authDomain: auth.authDomain } : {}),
+			};
 		});
 	}
 
