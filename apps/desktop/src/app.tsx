@@ -13023,7 +13023,7 @@ function AppInner(): ReactNode {
 																	<button
 																		type="button"
 																		className="gui-interrupted-banner-btn"
-																		aria-label="忽略提示"
+																		aria-label={t("settings.dismiss")}
 																		onClick={() => {
 																			const targetId = selectedId;
 																			setDismissedInterruptedIds(prev => {
@@ -13033,7 +13033,7 @@ function AppInner(): ReactNode {
 																			});
 																		}}
 																	>
-																		忽略
+																		{t("settings.dismiss")}
 																	</button>
 																</div>
 															</div>
