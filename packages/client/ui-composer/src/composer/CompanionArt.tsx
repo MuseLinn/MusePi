@@ -886,6 +886,7 @@ function Mascot({
 	bead,
 	beadSize,
 	still = false,
+	paused = false,
 }: {
 	mood: SpriteMood;
 	/** Session state (companion.ts CompanionState). Optional — without it the sprite
@@ -909,6 +910,8 @@ function Mascot({
 	beadSize?: number;
 	/** Static thumbnail mode: paints rest pose once with no rAF loop or effects. */
 	still?: boolean;
+	/** Pause the live silhouette (accessories stay) without the still thumbnail. */
+	paused?: boolean;
 }): ReactNode {
 	const bodyName = resolveBodyName(body);
 	const glossOn = finish ? finish === "metallic" || finish === "fluffy" : gloss;
@@ -942,6 +945,7 @@ function Mascot({
 			bodyName={bodyName}
 			bead={bead}
 			beadSize={beadSize}
+			paused={paused}
 		/>
 	);
 }
@@ -1089,6 +1093,7 @@ function LiveCompanionArt({
 	bodyName,
 	bead,
 	beadSize,
+	paused = false,
 }: {
 	mood: SpriteMood;
 	state?: CompanionState | null;
@@ -1103,10 +1108,12 @@ function LiveCompanionArt({
 	bodyName: string;
 	bead?: boolean;
 	beadSize?: number;
+	/** Rest pose with no rAF; accessories stay on the live silhouette. */
+	paused?: boolean;
 }): ReactNode {
 	const gradientSeed = useId().replace(/[^a-zA-Z0-9]/g, "");
 	const gradients = useMemo(() => petGradientIds(gradientSeed), [gradientSeed]);
-	const refs = useMascotEngine(mood, gazeRef, interaction, state, tier, gestureRef, bodyName, false);
+	const refs = useMascotEngine(mood, gazeRef, interaction, state, tier, gestureRef, bodyName, paused);
 	const bodyRef = useRef<SVGGElement | null>(null);
 	return (
 		<svg
@@ -1134,7 +1141,7 @@ function LiveCompanionArt({
 				bead={bead}
 				beadSize={beadSize}
 				gradients={gradients}
-				still={false}
+				still={paused}
 			/>
 		</svg>
 	);
@@ -1623,6 +1630,7 @@ export function BuiltinCompanionArt({
 	bead,
 	beadSize,
 	still = false,
+	paused = false,
 }: {
 	mood: SpriteMood;
 	/** Session state — see Mascot. Omit for legacy 7-mood rendering. */
@@ -1643,6 +1651,8 @@ export function BuiltinCompanionArt({
 	beadSize?: number;
 	/** Static thumbnail mode: paints rest pose once with no rAF loop. */
 	still?: boolean;
+	/** Pause the live silhouette while keeping accessories. */
+	paused?: boolean;
 }): ReactNode {
 	return (
 		<Mascot
@@ -1659,6 +1669,7 @@ export function BuiltinCompanionArt({
 			bead={bead}
 			beadSize={beadSize}
 			still={still}
+			paused={paused}
 		/>
 	);
 }
@@ -2178,7 +2189,7 @@ export function CompanionArt({
 					body={body}
 					bead={bead}
 					beadSize={beadSize}
-					still={sleeping || frozen}
+					paused={sleeping || frozen}
 				/>
 			</div>
 		);
