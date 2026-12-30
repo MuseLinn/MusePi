@@ -5,9 +5,7 @@
  */
 import { BUILTIN_PRESET_MODES } from "@musepi/pi-coding-agent/presets/builtin-modes";
 
-export const WELCOME_MODES_FALLBACK: { id: string; label: string }[] = BUILTIN_PRESET_MODES.filter(
-	mode => mode.id !== "creator",
-).map(mode => ({
+export const WELCOME_MODES_FALLBACK: { id: string; label: string }[] = BUILTIN_PRESET_MODES.map(mode => ({
 	id: mode.id,
 	label: mode.label,
 }));

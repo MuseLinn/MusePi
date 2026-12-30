@@ -213,11 +213,12 @@ export class PresetRegistry {
 			touched.add(mid);
 			return this.lookup(mid, scope);
 		};
-		if (load(modeId) === undefined) {
+		const effectiveModeId = modeId === "creator" && load("creator") === undefined ? "work" : modeId;
+		if (load(effectiveModeId) === undefined) {
 			const available = listModeIds(dir).join(", ") || "none";
 			throw new ModeError(`未找到预设(available: ${available})`, modeId);
 		}
-		const out = resolveMode(modeId, load);
+		const out = resolveMode(effectiveModeId, load);
 		for (const mid of touched) {
 			// Pure profile/session/static modes have no file to stamp; their
 			// layers invalidate through fingerprints and `invalidateAll`.

@@ -131,10 +131,6 @@ describe("built-in preset plugin composition", () => {
 			{ name: "musepi-preset-design" },
 			{ name: "musepi-product-skills" },
 		]);
-		expect(BUILTIN_MODE_TEMPLATES.creator?.plugins).toEqual([
-			{ name: "musepi-preset-creator" },
-			{ name: "musepi-product-skills" },
-		]);
 		expect(BUILTIN_MODE_TEMPLATES.chat?.plugins).toEqual([{ name: "musepi-preset-chat" }]);
 		expect(BUILTIN_TEMPLATE_REVISION).toBe(24);
 	});

@@ -37,7 +37,6 @@ import { SessionManager } from "@musepi/pi-coding-agent/session/session-manager"
 import { discoverBundledPluginPaths, discoverBundledPresetPluginPackages } from "../src/discovery/builtin";
 import type { PluginAPI } from "../src/extensibility/extensions/types";
 import { chatPersonaSections } from "../src/plugins/prompt/preset-chat/index";
-import { creatorPersonaSections } from "../src/plugins/prompt/preset-creator/index";
 import { designPersonaSections } from "../src/plugins/prompt/preset-design/index";
 
 const PACKAGE_ROOT = path.resolve(import.meta.dir, "../src/plugins/prompt");
@@ -45,7 +44,6 @@ const PACKAGE_ROOT = path.resolve(import.meta.dir, "../src/plugins/prompt");
 const CHAT_PERSONA_HEAD = "你是一名简洁的对话助手。";
 const DESIGN_ROLE_HEAD = "你是一名资深 UI/UX 设计师。";
 const DESIGN_WORKFLOW_HEAD = "五步工作流:";
-const CREATOR_PERSONA_HEAD = "你是一名 MusePi 插件与预设创作者。";
 
 let home: string;
 let modeDir: string;
@@ -104,7 +102,6 @@ describe("preset composition owns selection, packages own persona text", () => {
 		for (const [id, packageName] of [
 			["chat", "musepi-preset-chat"],
 			["design", "musepi-preset-design"],
-			["creator", "musepi-preset-creator"],
 		] as const) {
 			const def = BUILTIN_MODE_TEMPLATES[id]!;
 			expect(def.prompt ?? []).toEqual([]);
@@ -122,18 +119,17 @@ describe("preset composition owns selection, packages own persona text", () => {
 		expect(personaFile("preset-design", "brief.md")).toContain("简报协议");
 		expect(personaFile("preset-design", "artifact.md")).toContain("artifact.manifest.json");
 		expect(personaFile("preset-design", "boundary.md")).toContain("--radius-");
-		expect(personaFile("preset-creator", "persona.md")).toContain(CREATOR_PERSONA_HEAD);
 	});
 
 	it("discovers persona packages for presets but keeps them out of ambient sessions", async () => {
 		const presetPackages = await discoverBundledPresetPluginPackages();
-		for (const name of ["musepi-preset-chat", "musepi-preset-design", "musepi-preset-creator"]) {
+		for (const name of ["musepi-preset-chat", "musepi-preset-design"]) {
 			expect(presetPackages.has(name)).toBe(true);
 		}
 		const ambient = await discoverBundledPluginPaths();
 		// The discovery pass is shared; the manifest flag is what keeps a
 		// preset-only package from loading in every session.
-		for (const name of ["preset-chat", "preset-design", "preset-creator"]) {
+		for (const name of ["preset-chat", "preset-design"]) {
 			expect(ambient.some(entry => entry.includes(`plugins/prompt/${name}/`))).toBe(false);
 		}
 	});
@@ -155,16 +151,6 @@ describe("preset composition owns selection, packages own persona text", () => {
 		expect(designTexts[4]).toEqual(designTier9[4]);
 		expect(designTexts[3]).toContain("artifact.manifest.json");
 		expect(designTexts[3]).toContain("标为无效并列出具体错误");
-		// Creator's persona was rewritten for the installable-package model rather
-		// than extended from revision 9: the current text routes creation through
-		// read-only inspection plus `plugin_manager`, so pin what it must state
-		// instead of claiming a prefix the rewrite deliberately dropped.
-		expect(creatorPersonaSections).toHaveLength(1);
-		expect(creatorPersonaSections[0]!.text).toContain("cordis_inspect");
-		expect(creatorPersonaSections[0]!.text).toContain("plugin_manager");
-		expect(creatorPersonaSections[0]!.text).not.toContain("cordis_define");
-		expect(creatorPersonaSections[0]!.text).toContain("插件市场");
-		expect(creatorPersonaSections[0]!.text).not.toContain("presets.save");
 	});
 
 	it("registers the sections from the package's Cordis entry", async () => {
@@ -287,11 +273,9 @@ describe("session lifecycle", () => {
 		expect(prompt).not.toContain(DESIGN_WORKFLOW_HEAD);
 	});
 
-	it("gives creator its persona package and no design persona", async () => {
+	it("falls back retired creator preset sessions cleanly to work", async () => {
 		const session = await createWithMode("creator");
 		const prompt = session.systemPrompt.join("\n");
-		expect(prompt).toContain(CREATOR_PERSONA_HEAD);
 		expect(prompt).not.toContain(DESIGN_ROLE_HEAD);
-		expect(occurrences(prompt, CREATOR_PERSONA_HEAD)).toBe(1);
 	});
 });
