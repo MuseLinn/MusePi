@@ -1,6 +1,15 @@
 import type { RpcClient } from "@musepi/client-core";
-import { isTopModal, Markdown, SearchField, t, type TranslationKey, useModalFocus } from "@musepi/client-core";
+import {
+	isTopModal,
+	Markdown,
+	SearchField,
+	Segmented,
+	t,
+	type TranslationKey,
+	useModalFocus,
+} from "@musepi/client-core";
 import { onDaemonEvent } from "@musepi/client-core/src/lib/daemon-events-hub";
+import { pickDirectory } from "@musepi/client-core/src/lib/electron";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import {
 	type InstalledMarketIndex,
@@ -8,7 +17,7 @@ import {
 	marketEntryInstalled,
 	rememberSkillMarketIcons,
 } from "@musepi/client-core/src/lib/skill-market";
-import { GuiSelect, Icon, ScrollFloatingHeader } from "@musepi/client-ui-primitives";
+import { Card, GuiSelect, Icon, ScrollFloatingHeader } from "@musepi/client-ui-primitives";
 import { formatBytes } from "@musepi/pi-utils/format";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -99,7 +108,7 @@ const INSTALL_STATE_LABEL_KEYS: Record<Exclude<InstallEventState, "done" | "fail
 	"awaiting-approval": "general.skillMarketInstallStateAwaitingApproval",
 };
 
-const PAGE_SIZE = 12;
+const PAGE_SIZE = 15;
 const FEATURED_SIZE = 4;
 const MAX_TOOLTIP_CHARS = 160;
 
@@ -317,15 +326,22 @@ export function SkillMarketView({ rpc, onInstalled }: { rpc: RpcClient | null; o
 
 	// The grid query. Any filter change resets paging to 1 — keeping the old
 	// page would silently show an out-of-range (empty) window.
+	const effectiveSort: SortKey = source === "skills.sh" ? "installs" : sortBy;
 	const load = useCallback((): void => {
 		if (!rpc) return;
+		if (source === "skills.sh" && keyword.trim().length < 2) {
+			setPageData({ entries: [], total: 0, liveSources: [], failures: [] });
+			setLoadError(null);
+			setLoading(false);
+			return;
+		}
 		setLoading(true);
 		void rpc
 			.request<MarketPage>("skills.marketplace.query", {
 				keyword: keyword.trim() || undefined,
-				category: category || undefined,
+				category: source === "skills.sh" ? undefined : category || undefined,
 				sources: source === "all" ? undefined : [source],
-				sortBy,
+				sortBy: effectiveSort,
 				pageSize: PAGE_SIZE,
 				page,
 			})
@@ -336,7 +352,7 @@ export function SkillMarketView({ rpc, onInstalled }: { rpc: RpcClient | null; o
 			})
 			.catch((e: unknown) => setLoadError(e instanceof Error ? e.message : String(e)))
 			.finally(() => setLoading(false));
-	}, [rpc, keyword, category, source, sortBy, page]);
+	}, [rpc, keyword, category, source, effectiveSort, page]);
 
 	useEffect(() => {
 		// Debounce the keyword so typing does not fire one RPC per keystroke.
@@ -344,16 +360,22 @@ export function SkillMarketView({ rpc, onInstalled }: { rpc: RpcClient | null; o
 		return () => clearTimeout(id);
 	}, [load]);
 
-	const entries = pageData?.entries ?? [];
+	const showFeatured = source !== "skills.sh" && !keyword.trim() && !category;
+	const shownFeatured = useMemo(
+		() => (showFeatured ? featured.slice(featuredOffset, featuredOffset + FEATURED_SIZE) : []),
+		[showFeatured, featured, featuredOffset],
+	);
+	const featuredIds = useMemo(() => new Set(shownFeatured.map(entry => entry.id)), [shownFeatured]);
+	const entries = useMemo(() => {
+		const raw = pageData?.entries ?? [];
+		if (!showFeatured || featuredIds.size === 0 || page !== 1) return raw;
+		return raw.filter(entry => !featuredIds.has(entry.id));
+	}, [pageData, showFeatured, featuredIds, page]);
 	const total = pageData?.total ?? 0;
 	const failures = useMemo(() => {
 		const all = [...(pageData?.failures ?? [])];
 		return all.length > 0 ? all.join(" · ") : null;
 	}, [pageData]);
-	const shownFeatured = useMemo(
-		() => featured.slice(featuredOffset, featuredOffset + FEATURED_SIZE),
-		[featured, featuredOffset],
-	);
 	const hasMore = page * PAGE_SIZE < total;
 	const maxPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -534,17 +556,22 @@ export function SkillMarketView({ rpc, onInstalled }: { rpc: RpcClient | null; o
 						]}
 					/>
 					<GuiSelect<SortKey>
-						value={sortBy}
+						value={effectiveSort}
 						onChange={v => {
 							setSortBy(v);
 							setPage(1);
 						}}
+						disabled={source === "skills.sh"}
 						ariaLabel={t("general.skillMarketSort")}
-						options={[
-							{ value: "downloads", label: t("general.skillMarketSortDownloads") },
-							{ value: "stars", label: t("general.skillMarketSortStars") },
-							{ value: "installs", label: t("general.skillMarketSortInstalls") },
-						]}
+						options={
+							source === "skills.sh"
+								? [{ value: "installs", label: t("general.skillMarketSortInstalls") }]
+								: [
+										{ value: "downloads", label: t("general.skillMarketSortDownloads") },
+										{ value: "stars", label: t("general.skillMarketSortStars") },
+										{ value: "installs", label: t("general.skillMarketSortInstalls") },
+									]
+						}
 					/>
 					<button type="button" className="gui-skill-market-add" onClick={() => setAddPrefill({})}>
 						<Icon name="add" className="h-3.5 w-3.5 shrink-0" />
@@ -628,30 +655,8 @@ export function SkillMarketView({ rpc, onInstalled }: { rpc: RpcClient | null; o
 			) : null}
 
 			<section className="gui-skill-market-section">
-				{/* 推荐套件行:左侧来源 pill,右侧 来自 N 个市场 · 共 M 个技能 */}
 				<div className="gui-skill-market-section-h">
 					<span className="gui-skill-market-section-title">{t("general.skillMarketRecommended")}</span>
-					<div className="gui-skill-market-pills">
-						{(
-							[
-								["tools.all", t("general.skillMarketSourceAll")],
-								["skillhub", t("general.skillMarketSourceSkillhub")],
-								["skills.sh", t("general.skillMarketSourceSkills")],
-							] as [SourceFilter, string][]
-						).map(([id, label]) => (
-							<button
-								key={id}
-								type="button"
-								className={`gui-skill-market-pill${source === id ? " gui-skill-market-pill--on" : ""}`}
-								onClick={() => {
-									setSource(id);
-									setPage(1);
-								}}
-							>
-								{label}
-							</button>
-						))}
-					</div>
 					<span className="gui-skill-market-count">
 						{t("general.skillMarketSummary", {
 							sources: String(pageData?.liveSources?.length ?? 0),
@@ -659,34 +664,36 @@ export function SkillMarketView({ rpc, onInstalled }: { rpc: RpcClient | null; o
 						})}
 					</span>
 				</div>
-				<div className="gui-skill-market-chips">
-					<button
-						type="button"
-						className={`gui-skill-market-chip${category === "" ? " gui-skill-market-chip--on" : ""}`}
-						onClick={() => {
-							setCategory("");
-							setPage(1);
-						}}
-					>
-						{t("general.skillMarketAllCategories")}
-					</button>
-					{categories.map(c => (
+				{source !== "skills.sh" && (
+					<div className="gui-skill-market-chips">
 						<button
-							key={c.key}
 							type="button"
-							className={`gui-skill-market-chip${category === c.key ? " gui-skill-market-chip--on" : ""}`}
+							className={`gui-skill-market-chip${category === "" ? " gui-skill-market-chip--on" : ""}`}
 							onClick={() => {
-								setCategory(c.key);
+								setCategory("");
 								setPage(1);
 							}}
 						>
-							{c.name}
+							{t("general.skillMarketAllCategories")}
 						</button>
-					))}
-				</div>
+						{categories.map(c => (
+							<button
+								key={c.key}
+								type="button"
+								className={`gui-skill-market-chip${category === c.key ? " gui-skill-market-chip--on" : ""}`}
+								onClick={() => {
+									setCategory(c.key);
+									setPage(1);
+								}}
+							>
+								{c.name}
+							</button>
+						))}
+					</div>
+				)}
 				{entries.length === 0 && !loading ? (
-					source === "skills.sh" && !keyword.trim() ? (
-						<div className="gui-skill-market-note">{t("general.skillMarketSearchSkills")}</div>
+					source === "skills.sh" && keyword.trim().length < 2 ? (
+						<div className="gui-skill-market-note">{t("general.skillMarketSearchSkillsMin")}</div>
 					) : (
 						<div className="gui-skill-market-note">{t("general.skillMarketEmpty")}</div>
 					)
@@ -878,15 +885,36 @@ function FeaturedCard({
 	onOpen(): void;
 }): ReactNode {
 	return (
-		<article
-			className="gui-skill-market-fcard gui-skill-market-clickable"
+		<Card
+			as="article"
+			variant="interactive"
+			padding="sm"
+			className="gui-plugin-card gui-skill-pcard gui-skill-pcard--featured"
 			onClick={onOpen}
 			title={clampTooltipText(entry.descriptionZh || entry.description || entry.name)}
+			role="button"
+			tabIndex={0}
+			onKeyDown={ev => {
+				if (ev.target !== ev.currentTarget) return;
+				if (ev.key === "Enter" || ev.key === " ") {
+					ev.preventDefault();
+					onOpen();
+				}
+			}}
 		>
-			{/* 角上动作放进顶行（不再绝对定位）：长名字的最后几个字曾被角标压住。 */}
-			<div className="gui-skill-market-fcard-h">
+			<div className="gui-plugin-card-icon">
 				<SkillGlyph entry={entry} />
-				<span className="gui-skill-market-fcard-name">{entry.name}</span>
+			</div>
+			<div className="gui-plugin-card-content">
+				<div className="gui-plugin-card-name">{entry.name}</div>
+				<div className="gui-plugin-card-desc">{entry.descriptionZh || entry.description || "—"}</div>
+				{entry.author ? (
+					<div className="gui-plugin-card-foot">
+						<span className="gui-skill-market-meta">{entry.author}</span>
+					</div>
+				) : null}
+			</div>
+			<div className="gui-plugin-card-actions">
 				<CardAddButton
 					entry={entry}
 					installed={installed}
@@ -896,13 +924,7 @@ function FeaturedCard({
 					onOpen={onOpen}
 				/>
 			</div>
-			<p className="gui-skill-market-fcard-desc">{entry.descriptionZh || entry.description}</p>
-			{entry.author ? (
-				<footer className="gui-skill-market-card-f">
-					<span className="gui-skill-market-meta">{entry.author}</span>
-				</footer>
-			) : null}
-		</article>
+		</Card>
 	);
 }
 
@@ -926,16 +948,39 @@ function SkillCard({
 	if (typeof entry.stars === "number") meta.push(`★ ${fmtCount(entry.stars)}`);
 	if (typeof entry.downloads === "number") meta.push(`↓ ${fmtCount(entry.downloads)}`);
 	if (typeof entry.installs === "number" && !entry.downloads) meta.push(`↓ ${fmtCount(entry.installs)}`);
-	if (entry.version) meta.push(`v${entry.version}`);
 	return (
-		<article
-			className="gui-skill-market-card gui-skill-market-clickable"
+		<Card
+			as="article"
+			variant="interactive"
+			padding="sm"
+			className="gui-plugin-card gui-skill-pcard"
 			onClick={onOpen}
 			title={clampTooltipText(entry.descriptionZh || entry.description || entry.name)}
+			role="button"
+			tabIndex={0}
+			onKeyDown={ev => {
+				if (ev.target !== ev.currentTarget) return;
+				if (ev.key === "Enter" || ev.key === " ") {
+					ev.preventDefault();
+					onOpen();
+				}
+			}}
 		>
-			<div className="gui-skill-market-card-h">
+			<div className="gui-plugin-card-icon">
 				<SkillGlyph entry={entry} />
-				<span className="gui-skill-market-card-name">{entry.name}</span>
+			</div>
+			<div className="gui-plugin-card-content">
+				<div className="gui-plugin-card-name gui-skill-pcard-head">
+					<span className="gui-skill-pcard-title">{entry.name}</span>
+					{entry.version ? <span className="gui-skill-pcard-ver">v{entry.version}</span> : null}
+				</div>
+				<div className="gui-plugin-card-desc">{entry.descriptionZh || entry.description || "—"}</div>
+				<div className="gui-plugin-card-foot">
+					{entry.verified ? <span className="gui-skill-market-badge">{t("general.skillMarketVerified")}</span> : null}
+					<span className="gui-skill-market-meta">{meta.join(" · ")}</span>
+				</div>
+			</div>
+			<div className="gui-plugin-card-actions">
 				<CardAddButton
 					entry={entry}
 					installed={installed}
@@ -945,14 +990,7 @@ function SkillCard({
 					onOpen={onOpen}
 				/>
 			</div>
-			<p className="gui-skill-market-card-desc">{entry.descriptionZh || entry.description}</p>
-			{/* 认证徽章下移到脚注行：顶行留给名字，脚注与已安装卡片的
-			 * 「标签 + 说明」同构（左徽章、右淡色文字）。 */}
-			<footer className="gui-skill-market-card-f">
-				{entry.verified ? <span className="gui-skill-market-badge">{t("general.skillMarketVerified")}</span> : null}
-				<span className="gui-skill-market-meta">{meta.join(" · ")}</span>
-			</footer>
-		</article>
+		</Card>
 	);
 }
 
@@ -976,24 +1014,36 @@ function AddSkillDialog({
 	onClose(): void;
 	onDone(name: string): void;
 }): ReactNode {
+	const [mode, setMode] = useState<"git" | "local">(initialUrl ? "git" : "git");
 	const [url, setUrl] = useState(initialUrl);
+	const [localPath, setLocalPath] = useState("");
 	const [name, setName] = useState(initialName);
 	const [busy, setBusy] = useState(false);
 	const [err, setErr] = useState<{ text: string; canOverwrite: boolean } | null>(null);
 	const { closing, dialogRef, requestClose } = useDialogLifecycle(onClose);
 
+	const sourceValue = mode === "local" ? localPath.trim() : url.trim();
+
+	const chooseLocalFolder = async (): Promise<void> => {
+		const picked = await pickDirectory();
+		if (picked) {
+			setLocalPath(picked);
+			setErr(null);
+		}
+	};
+
 	const install = (overwrite: boolean): void => {
-		if (!rpc || !url.trim() || busy) return;
+		if (!rpc || !sourceValue || busy) return;
 		setBusy(true);
 		setErr(null);
 		void rpc
 			.request<{ ok: boolean; name: string }>("skills.install", {
-				url: url.trim(),
+				...(mode === "local" ? { localPath: sourceValue } : { url: sourceValue }),
 				...(name.trim() ? { name: name.trim() } : {}),
 				...(overwrite ? { overwrite: true } : {}),
 			})
 			.then(res => {
-				onDone(res?.name ?? (name.trim() || url.trim()));
+				onDone(res?.name ?? (name.trim() || sourceValue));
 				requestClose();
 			})
 			.catch((e: unknown) => {
@@ -1018,17 +1068,48 @@ function AddSkillDialog({
 				onClick={ev => ev.stopPropagation()}
 			>
 				<div className="gui-skill-market-dialog-h">{t("general.addSkill")}</div>
-				<input
-					className="gui-skill-market-dialog-input"
-					value={url}
-					autoFocus
-					spellCheck={false}
-					placeholder={t("general.skillMarketAddUrl")}
-					onChange={ev => setUrl(ev.target.value)}
-					onKeyDown={ev => {
-						if (ev.key === "Enter") install(false);
+				<Segmented<"git" | "local">
+					value={mode}
+					onChange={next => {
+						setMode(next);
+						setErr(null);
 					}}
+					ariaLabel={t("general.addSkill")}
+					options={[
+						{ value: "git", label: t("general.skillMarketAddGitTab") },
+						{ value: "local", label: t("general.skillMarketAddLocalTab") },
+					]}
 				/>
+				{mode === "git" ? (
+					<input
+						className="gui-skill-market-dialog-input"
+						value={url}
+						autoFocus
+						spellCheck={false}
+						placeholder={t("general.skillMarketAddUrl")}
+						onChange={ev => setUrl(ev.target.value)}
+						onKeyDown={ev => {
+							if (ev.key === "Enter") install(false);
+						}}
+					/>
+				) : (
+					<div className="gui-skill-market-local-row">
+						<input
+							className="gui-skill-market-dialog-input"
+							value={localPath}
+							autoFocus
+							spellCheck={false}
+							placeholder={t("general.skillMarketAddLocalPath")}
+							onChange={ev => setLocalPath(ev.target.value)}
+							onKeyDown={ev => {
+								if (ev.key === "Enter") install(false);
+							}}
+						/>
+						<button type="button" className="gui-skill-market-page" onClick={() => void chooseLocalFolder()}>
+							{t("general.skillMarketPickFolder")}
+						</button>
+					</div>
+				)}
 				<input
 					className="gui-skill-market-dialog-input"
 					value={name}
@@ -1052,7 +1133,7 @@ function AddSkillDialog({
 					<button
 						type="button"
 						className="gui-skill-market-add"
-						disabled={busy || !url.trim()}
+						disabled={busy || !sourceValue}
 						onClick={() => install(false)}
 					>
 						{busy ? t("tools.installing") : t("general.addSkill")}

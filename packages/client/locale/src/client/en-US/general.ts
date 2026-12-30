@@ -998,6 +998,11 @@ export const general = {
 	"general.skillMarketPreviewStars": "Stars",
 	"general.skillMarketPreviewDownloads": "Downloads",
 	"general.skillMarketSearchSkills": "skills.sh is a search source — type a keyword to query its catalog",
+	"general.skillMarketSearchSkillsMin": "skills.sh is search-only — enter at least 2 characters",
+	"general.skillMarketAddGitTab": "Git / URL",
+	"general.skillMarketAddLocalTab": "Local folder",
+	"general.skillMarketAddLocalPath": "Choose or enter a local folder containing SKILL.md",
+	"general.skillMarketPickFolder": "Browse",
 	// 能力中心 → 技能 tab 的子分段（发现 / 我安装的 N）。
 	"general.discover": "Discover",
 	"general.installedWithCount": "Installed {count}",

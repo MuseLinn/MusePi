@@ -14,7 +14,7 @@ import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { lookupSkillMarketIcon } from "@musepi/client-core/src/lib/skill-market";
 import { extensionDisplayName } from "@musepi/client-core/src/lib/slot-registry";
 import { morphSurfaceFrom, surfaceName, withViewTransition } from "@musepi/client-core/src/lib/view-transition";
-import { GuiSelect, Icon, ScrollFloatingHeader } from "@musepi/client-ui-primitives";
+import { Card, GuiSelect, Icon, ScrollFloatingHeader } from "@musepi/client-ui-primitives";
 import { StateIcon } from "@musepi/client-ui-primitives/src/client/StateIcon";
 import { Switch } from "@musepi/client-ui-settings-form";
 import type { LocalizedPluginText } from "@musepi/pi-wire";
@@ -50,7 +50,7 @@ import { createPortal } from "react-dom";
 
 /** Install provenance recorded by the daemon (`.musepi-skill.json`). */
 interface SkillMarketMeta {
-	source: "skillhub" | "skills.sh" | "git";
+	source: "skillhub" | "skills.sh" | "git" | "local";
 	slug?: string;
 	repo?: string;
 	url?: string;
@@ -171,6 +171,7 @@ function skillLevelLabel(s: SkillRow): string {
 
 /** 卡片副行:`官方 · SkillHub · v2.1.0` 的同一根线索在列表视图复用。 */
 function skillOriginLabel(s: SkillRow): string {
+	if (s.market?.source === "local") return t("tools.skillOriginLocal");
 	const provider = s._source?.providerName ?? s._source?.provider ?? s.source;
 	if (s.source.startsWith("managed")) return t("tools.skillOriginOfficial");
 	if (s.filePath === "") return t("tools.skillOriginExtension");
@@ -1281,15 +1282,19 @@ function InstalledSkillsPane({
 							{filtered.map(s => {
 								const picked = selected.has(s.name);
 								return (
-									<div
+									<Card
 										key={s.name}
+										as="div"
+										variant="interactive"
+										padding="sm"
 										role="button"
 										tabIndex={0}
 										style={{ viewTransitionName: skillSurfaceName(s.name) }}
 										data-capability-skill={s.name}
-										className={`gui-cap-card${picked ? " gui-cap-card--picked" : ""}${s.ignored ? " gui-cap-card--off" : ""}`}
+										className={`gui-plugin-card gui-skill-pcard${picked ? " gui-cap-card--picked" : ""}${s.ignored ? " gui-cap-card--off" : ""}`}
 										onClick={() => (manage ? toggleSelected(s.name) : openSkillDrawer(s.name))}
 										onKeyDown={e => {
+											if (e.target !== e.currentTarget) return;
 											if (e.key === "Enter" || e.key === " ") {
 												e.preventDefault();
 												if (manage) toggleSelected(s.name);
@@ -1302,9 +1307,33 @@ function InstalledSkillsPane({
 												{picked && <Icon name="check" className="h-3 w-3" />}
 											</span>
 										)}
-										<div className="gui-cap-card-top">
-											<SkillGlyph skill={s} size={30} />
-											<span className="gui-cap-card-name">{s.name}</span>
+										<div className="gui-plugin-card-icon">
+											<SkillGlyph skill={s} size={32} />
+										</div>
+										<div className="gui-plugin-card-content">
+											<div className="gui-plugin-card-name">{s.name}</div>
+											<div className="gui-plugin-card-desc">{s.description || "—"}</div>
+											<div className="gui-plugin-card-foot">
+												{updates?.get(s.name)?.updateAvailable === true && (
+													<span className="gui-ext-item-tag gui-ext-item-tag--gui">
+														{t("tools.skillUpdateAvailable")}
+													</span>
+												)}
+												{s.ignored ? (
+													<span className="gui-ext-item-tag gui-ext-item-tag--err">
+														{t("tools.skillDisabled")}
+													</span>
+												) : (
+													<span className="gui-ext-item-tag gui-ext-item-tag--gui">
+														{t("tools.skillEnabled")}
+													</span>
+												)}
+												<span className="gui-cap-card-meta">
+													{skillLevelLabel(s)} · {skillOriginLabel(s)} · {skillVersionLabel(s)}
+												</span>
+											</div>
+										</div>
+										<div className="gui-plugin-card-actions">
 											<button
 												type="button"
 												className="gui-cap-card-menu"
@@ -1317,31 +1346,7 @@ function InstalledSkillsPane({
 												<Icon name="more-2" className="h-3.5 w-3.5" />
 											</button>
 										</div>
-										<div className="gui-cap-card-desc">{s.description || "—"}</div>
-										{/* 三行结构（顶行 / 描述 / 脚注）与市场卡片一致：状态标签在左、
-										 * 淡色 meta 在右。曾把 级别·来源·版本 单列一行、再把「内置 ·
-										 * 随客户端分发 · 不可卸载」塞进脚注 —— 同一件事说两遍，还把
-										 * 脚注挤到贴着下边框。不可卸载的说明留在详情抽屉的风险块里。 */}
-										<div className="gui-cap-card-foot">
-											{updates?.get(s.name)?.updateAvailable === true && (
-												<span className="gui-ext-item-tag gui-ext-item-tag--gui">
-													{t("tools.skillUpdateAvailable")}
-												</span>
-											)}
-											{s.ignored ? (
-												<span className="gui-ext-item-tag gui-ext-item-tag--err">
-													{t("tools.skillDisabled")}
-												</span>
-											) : (
-												<span className="gui-ext-item-tag gui-ext-item-tag--gui">
-													{t("tools.skillEnabled")}
-												</span>
-											)}
-											<span className="gui-cap-card-meta">
-												{skillLevelLabel(s)} · {skillOriginLabel(s)} · {skillVersionLabel(s)}
-											</span>
-										</div>
-									</div>
+									</Card>
 								);
 							})}
 						</div>

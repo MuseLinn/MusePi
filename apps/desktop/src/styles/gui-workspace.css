@@ -1145,7 +1145,7 @@
 
 /* 列宽与间距走自定义属性：网格与卡片共用，避免数字两处漂移。 */
 :root {
-	--cap-card-min: 220px;
+	--cap-card-min: 272px;
 	--cap-card-gap: 12px;
 	/* First-class page geometry. One inset for the title row AND everything
 	 * under it, so a destination's title, its body and the next destination's
@@ -1156,12 +1156,112 @@
 	--gui-page-head-bottom: 10px;
 }
 
+/* Unified skill cards built on `<Card>` (`.gui-pcard.gui-plugin-card`) so
+ * Discover, Installed, Plugin Management, and Plugin Market share one card
+ * grammar (elevation, radius, hover lift, pointer light, content alignment). */
+.gui-pcard.gui-skill-pcard {
+	position: relative;
+	align-items: flex-start;
+	min-height: 92px;
+	padding: 12px 14px;
+}
+
+.gui-pcard.gui-skill-pcard .gui-plugin-card-icon {
+	width: 34px;
+	height: 34px;
+	border-radius: var(--radius-lg);
+	background: transparent;
+}
+
+.gui-pcard.gui-skill-pcard .gui-plugin-card-content {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+	flex: 1;
+	align-self: stretch;
+}
+
+.gui-pcard.gui-skill-pcard .gui-plugin-card-desc {
+	min-height: 32px;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+
+.gui-pcard.gui-skill-pcard .gui-plugin-card-foot {
+	margin-top: auto;
+	padding-top: 2px;
+	min-width: 0;
+}
+
+.gui-skill-pcard-head {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+	min-width: 0;
+}
+
+.gui-skill-pcard-title {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-skill-pcard-ver {
+	flex: none;
+	font-size: 11px;
+	font-weight: 500;
+	color: var(--color-text-faint);
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-pcard.gui-skill-pcard .gui-plugin-card-actions {
+	flex: none;
+	align-self: flex-start;
+}
+
+.gui-pcard.gui-skill-pcard--featured {
+	background: color-mix(in oklab, var(--color-accent) 4%, var(--color-surface-raised));
+}
+
+.gui-pcard.gui-skill-pcard.gui-cap-card--picked {
+	border-color: var(--color-accent);
+	box-shadow:
+		inset 0 0 0 1px var(--color-accent),
+		var(--glass-card-shadow);
+}
+
+.gui-pcard.gui-skill-pcard.gui-cap-card--off {
+	opacity: 0.62;
+}
+
+.gui-skill-market-local-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.gui-skill-market-local-row .gui-skill-market-dialog-input {
+	flex: 1;
+	min-width: 0;
+}
+
+.gui-skill-market-local-row .gui-skill-market-page {
+	flex: none;
+	height: 34px;
+	padding: 0 12px;
+}
+
 .gui-cap-grid,
 .gui-skill-market-featured,
 .gui-skill-market-grid {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--cap-card-min)), 1fr));
 	gap: var(--cap-card-gap);
+	padding: 2px 2px 8px;
 }
 
 .gui-cap-card,
@@ -5542,7 +5642,7 @@
  * carries an opaque raised fill. */
 .gui-capability-page .gui-select-trigger {
 	height: var(--control-height-field);
-	min-width: 132px;
+	min-width: 108px;
 	border: 1px solid var(--control-hairline);
 	border-radius: var(--radius-lg);
 	background: var(--control-fill);
@@ -5671,8 +5771,8 @@
 
 /* 发现页搜索框:表面与几何来自共享 `.gui-search`,这里只决定行内伸缩。 */
 .gui-skill-market-search {
-	flex: 1 1 220px;
-	min-width: 160px;
+	flex: 1 1 160px;
+	min-width: 140px;
 }
 
 .gui-skill-market-warn {
