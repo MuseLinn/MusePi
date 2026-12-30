@@ -15,7 +15,7 @@
  *
  *   closed                 → workspace visible, no slot
  *   open                   → slot mounted, sidebar + chat keepers hidden
- *   open + leavingSettings → same, nav slot flagged for its blur-out
+ *   open + leavingSettings → same, nav slot flagged for its fade-out
  *   closed (after leave)   → identical to closed (keepers reveal, slot gone)
  *   page destination       → sidebar keeper hidden only (the page owns the
  *                            surface; the chat column keeps rendering it)
@@ -30,7 +30,7 @@
  * What an open-settings request does, given the shell's current flags
  * (app.tsx's `openSettings` is the single caller):
  *
- *   closed              → "open": the blur-out + timer path lands the pane
+ *   closed              → "open": the fade-out + timer path lands the pane
  *                         on the target (or the default when targetless).
  *   open + target       → "switch": the shell is already up (overview quick
  *                         links, bell/palette deep links), so the request
@@ -58,7 +58,7 @@ export interface SettingsShellState {
 	settingsActive: boolean;
 	/** Render the portal-target div in the sidebar slot. */
 	navSlotMounted: boolean;
-	/** Nav slot plays the 150ms blur-out (close transition window). */
+	/** Nav slot plays the 150ms fade-out (close transition window). */
 	navSlotLeaving: boolean;
 	/** Sidebar keeper display:none (session list state preserved). */
 	sideKeeperHidden: boolean;

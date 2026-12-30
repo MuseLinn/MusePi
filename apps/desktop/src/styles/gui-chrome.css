@@ -1118,6 +1118,8 @@
 	gap: 6px;
 	width: 100%;
 	min-height: 32px;
+	content-visibility: auto;
+	contain-intrinsic-size: auto 32px;
 	text-align: left;
 	padding: 5px 10px 5px 12px;
 	margin-block: 1px;

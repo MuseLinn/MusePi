@@ -630,10 +630,17 @@
  * inner at all four corners. */
 .gui-board-card {
 	position: absolute;
+	left: 0;
+	top: 0;
 	display: flex;
 	box-sizing: border-box;
 	border-radius: var(--radius-xl);
-	transition: opacity 140ms ease, left 120ms ease-out, top 120ms ease-out, width 120ms ease-out, height 120ms ease-out;
+	transition: opacity 140ms ease, transform 120ms ease-out;
+	will-change: transform;
+}
+
+.gui-board-card--dragging {
+	transition: opacity 140ms ease;
 }
 
 .gui-board-card--dimmed {
@@ -790,7 +797,10 @@
 	background: color-mix(in oklab, var(--color-accent) 6%, transparent);
 	pointer-events: none;
 	z-index: 3;
-	transition: left 40ms linear, top 40ms linear, width 40ms linear, height 40ms linear;
+	left: 0;
+	top: 0;
+	transition: transform 40ms linear, width 40ms linear, height 40ms linear;
+	will-change: transform;
 }
 
 /* Focus modal (放大). */
@@ -1849,12 +1859,12 @@ button[title]:has(svg):not(:has(span)):not(.gui-composer-ico):not(.gui-composer-
 	gap: 4px;
 }
 
-/* View swap (the standard surface transition app-wide): blur-out 150ms,
- * then the target mounts with a blur-in 300ms. */
+/* View swap (the standard surface transition app-wide): fade-out 150ms,
+ * then the target mounts with a fade-in 300ms. */
 /* 常驻挂载 keeper(2026-09-23):alt 页面(看板/任务/智能体/能力中心)与
  * 设置页打开时,chat 工作区只隐藏(display:none)不卸载——返回时长会话的
- * 转录/虚拟列表/折叠状态全部保留,不再整树重挂重载。返回时的 blur-in
- * 靠 class 切换重新触发(元素常驻,animation 属性重新应用即重播)。 */
+ * 转录/虚拟列表/折叠状态全部保留,不再整树重挂重载。返回时的 opacity
+ * 揭示靠 class 切换重新触发(元素常驻,animation 属性重新应用即重播)。 */
 .gui-chat-keeper {
 	position: absolute;
 	inset: 0;
@@ -1881,7 +1891,7 @@ button[title]:has(svg):not(:has(span)):not(.gui-composer-ico):not(.gui-composer-
  * column — an offscreen rasterization of a surface that already existed, and
  * the most expensive thing about returning from Settings. Opacity is
  * compositor-only: same gentle reveal, none of the per-frame re-raster. A real
- * view entrance keeps the blur (`.gui-view-enter`). */
+ * view entrance uses the same compositor path (`.gui-view-enter`). */
 @keyframes gui-keeper-reveal {
 	from {
 		opacity: 0;
@@ -1904,7 +1914,7 @@ button[title]:has(svg):not(:has(span)):not(.gui-composer-ico):not(.gui-composer-
 }
 
 .gui-view-leave {
-	animation: gui-view-blur-out 150ms ease-in forwards;
+	animation: gui-view-leave-out 150ms ease-in forwards;
 	/* The outgoing frame must never intercept input while it fades. */
 	pointer-events: none;
 	/* Keep the leaving frame's surface at full view size — without flex
@@ -1918,11 +1928,9 @@ button[title]:has(svg):not(:has(span)):not(.gui-composer-ico):not(.gui-composer-
 
 .gui-view-enter {
 	/* NO fill-mode: the animation ends back at the static style, so the
-	 * element carries NO filter afterwards (fill:forwards would keep a
-	 * blur(0px) filter layer alive — on the real compositor that can
-	 * leave the surface looking frosted even though CDP screenshots are
-	 * clean). Height keeps the inner flex-1 surface chain intact. */
-	animation: gui-view-blur-in 300ms var(--spring);
+	 * element carries no residual transform afterwards. Height keeps the
+	 * inner flex-1 surface chain intact. */
+	animation: gui-view-enter-in 300ms var(--spring);
 	/* Flex-1 inside the chat column (below the header) — height:100%
 	 * overflowed the window by the header height, clipping the bottom
 	 * of every view's rounded surface (board create bar was cut off). */
@@ -1940,12 +1948,11 @@ button[title]:has(svg):not(:has(span)):not(.gui-composer-ico):not(.gui-composer-
 	min-height: 0;
 }
 
-/* The view transition is the app's one full-surface blur: `filter: blur()`
- * re-rasterizes the whole surface every frame, and at 300ms that is ~18 of
- * them. It must therefore follow the same motion contract as every other
- * animation — the switch and the OS setting both turn it into the instant
- * swap, which also makes "is the lag animation or layout?" testable by
- * flipping the switch.
+/* The view transition is the app's one full-surface swap: 300ms in, 150ms
+ * out, both animating opacity and a short translate on the compositor. It
+ * must follow the same motion contract as every other animation — the
+ * switch and the OS setting both turn it into the instant swap, which also
+ * makes "is the lag animation or layout?" testable by flipping the switch.
  *
  * The leave classes need `opacity: 0` as well as `animation: none`: their
  * entry animates TO opacity 0 with `fill: forwards`, so dropping the
@@ -1975,6 +1982,16 @@ button[title]:has(svg):not(:has(span)):not(.gui-composer-ico):not(.gui-composer-
 		animation: none;
 		opacity: 0;
 	}
+
+	.gui-board-card,
+	.gui-board-ghost {
+		transition: none;
+	}
+}
+
+.gui-motion-off .gui-board-card,
+.gui-motion-off .gui-board-ghost {
+	transition: none;
 }
 
 /* Settings shell — slot replacement (2026-09-24, retires the old
@@ -2021,13 +2038,13 @@ button[title]:has(svg):not(:has(span)):not(.gui-composer-ico):not(.gui-composer-
 	 * workspace glass layer; a second scrim here stacked on top of it and
 	 * read darker than the shell (settings/main 色差). */
 	background: transparent;
-	animation: gui-view-blur-in 300ms var(--spring);
+	animation: gui-view-enter-in 300ms var(--spring);
 }
-/* Close path: the nav slot blurs out in place (150ms) while the workspace
+/* Close path: the nav slot fades out in place (150ms) while the workspace
  * is still hidden — flex:1 from .gui-view-leave would grow it across the
  * row, so the leave animation gets its own class. */
 .gui-slot-leave {
-	animation: gui-view-blur-out 150ms ease-in forwards;
+	animation: gui-view-leave-out 150ms ease-in forwards;
 	pointer-events: none;
 }
 
@@ -2047,10 +2064,10 @@ button[title]:has(svg):not(:has(span)):not(.gui-composer-ico):not(.gui-composer-
  *
  * NO enter animation here. This class toggles `display`, and a `display`
  * change restarts any animation on the element: carrying the shared
- * `.gui-view-blur-in` on the base class replayed a 300ms `blur(10px)` over the
- * WHOLE chat column every time settings closed — a full-column offscreen
- * rasterization for a surface that was merely hidden, not entering. The
- * surfaces that really enter (`.gui-view-enter`, `.gui-chat-keeper--enter`,
+ * a shared entrance on the base class replayed a 300ms animation over the
+ * WHOLE chat column every time settings closed — for a surface that was
+ * merely hidden, not entering. The surfaces that really enter
+ * (`.gui-view-enter`, `.gui-chat-keeper--enter`,
  * `.gui-workspace-keeper--enter`) opt in with their own modifier; the sidebar
  * keeper next to this one has no animation for the same reason. */
 .gui-chat-col-keeper {

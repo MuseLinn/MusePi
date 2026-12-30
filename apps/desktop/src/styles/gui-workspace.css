@@ -6424,14 +6424,25 @@ button.traj-error-note:hover {
 .tm-nav-viewport {
 	position: absolute;
 	top: 1px;
-	left: 1px;
+	left: 0;
 	width: calc(100% - 2px);
 	height: calc(100% - 2px);
 	border-radius: var(--radius-sm);
 	border: 1px solid color-mix(in oklab, var(--color-accent) 65%, transparent);
 	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
 	pointer-events: none;
-	transition: left 120ms ease-out, width 120ms ease-out;
+	transition: transform 120ms ease-out, width 120ms ease-out;
+	will-change: transform;
+}
+
+.gui-motion-off .tm-nav-viewport {
+	transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tm-nav-viewport {
+		transition: none;
+	}
 }
 
 /* 离路径的剪影条目:同一个「旁支后退」语义,缩略图也要说实话。 */

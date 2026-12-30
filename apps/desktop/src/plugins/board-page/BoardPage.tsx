@@ -620,8 +620,7 @@ export function BoardPage({
 	const [selectedWidgetId, setSelectedWidgetId] = useState<string | null>(null);
 
 	// View-swap transition: the leaving view keeps rendering with a
-	// blur-out for 150ms, then the target view mounts with a blur-in
-	// (dot-matrix particle reassembly is approximated by the blur sweep).
+	// fade-out for 150ms, then the target view mounts with a fade-in.
 	const [leaving, setLeaving] = useState<"home" | "board" | null>(null);
 	const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const viewSwap = (next: () => void, from: "home" | "board"): void => {
@@ -819,7 +818,7 @@ export function BoardPage({
 		};
 	}, [rpc, boardsReady, activeId]);
 
-	// Maximized-card close: brief blur-out before unmounting.
+	// Maximized-card close: brief fade-out before unmounting.
 	const [focusClosing, setFocusClosing] = useState(false);
 	/** The board card the focused widget grew out of. */
 	const focusOrigin = useRef<HTMLElement | null>(null);
@@ -1369,7 +1368,11 @@ export function BoardPage({
 					{ghost && (
 						<div
 							className="gui-board-ghost"
-							style={{ left: ghost.rect.x, top: ghost.rect.y, width: ghost.rect.w, height: ghost.rect.h }}
+							style={{
+								width: ghost.rect.w,
+								height: ghost.rect.h,
+								transform: `translate(${ghost.rect.x}px, ${ghost.rect.y}px)`,
+							}}
 						/>
 					)}
 					{active.widgets.map(w => {
@@ -1382,14 +1385,13 @@ export function BoardPage({
 						return (
 							<div
 								key={w.id}
-								className={`gui-board-card${dimmed ? " gui-board-card--dimmed" : ""}${editMode && selectedWidgetId === w.id ? " gui-board-card--selected" : ""}`}
+								className={`gui-board-card${dimmed ? " gui-board-card--dimmed" : ""}${editMode && selectedWidgetId === w.id ? " gui-board-card--selected" : ""}${dragRect?.id === w.id ? " gui-board-card--dragging" : ""}`}
 								data-board-widget={w.id}
 								data-tone={def.tone ?? "default"}
 								style={{
-									left: dragRect?.id === w.id ? dragRect.rect.x : w.pos.x,
-									top: dragRect?.id === w.id ? dragRect.rect.y : w.pos.y,
 									width: dragRect?.id === w.id ? dragRect.rect.w : w.pos.w,
 									height: dragRect?.id === w.id ? dragRect.rect.h : w.pos.h,
+									transform: `translate(${dragRect?.id === w.id ? dragRect.rect.x : w.pos.x}px, ${dragRect?.id === w.id ? dragRect.rect.y : w.pos.y}px)`,
 								}}
 								onClick={editMode ? () => setSelectedWidgetId(w.id) : undefined}
 							>

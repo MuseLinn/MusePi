@@ -40,7 +40,7 @@ gui-main (flex ROW)
                  margin-inline:auto(openchamber SettingsPageLayout parity)
 ```
 
-- **工作区 keeper**:真实 `SessionSidebar`(`.gui-side-keeper`)与聊天列 header + surface(`.gui-chat-col-keeper`)在壳层激活期间保持挂载、仅 display:none——关闭设置恢复它们(分组展开态/转录/虚拟列表全部保留)。恢复 keeper 不是「进入」:列 keeper 不播任何动画,alt 页面的 keeper 只用透明度淡入。入场放在 keeper 基础类上会每次显现都重播,因为 `display` 变化会重启动画;在那里共用视图模糊,等于每次关闭设置都做一次整列 `filter: blur(10px)`。真正进入的视图保留模糊。槽位与 keeper 的决策表在 `src/lib/settings-shell.ts`,契约测试 `test/settings-shell.test.tsx`;动效分工由 `test/keeper-entrance-motion.test.ts` 守住。
+- **工作区 keeper**:真实 `SessionSidebar`(`.gui-side-keeper`)与聊天列 header + surface(`.gui-chat-col-keeper`)在壳层激活期间保持挂载、仅 display:none——关闭设置恢复它们(分组展开态/转录/虚拟列表全部保留)。恢复 keeper 不是「进入」:列 keeper 不播任何动画,alt 页面的 keeper 只用透明度淡入。入场放在 keeper 基础类上会每次显现都重播,因为 `display` 变化会重启动画;在那里共用视图模糊,等于每次关闭设置都做一次整列 `filter: blur(10px)`。真正进入的视图走合成器上的透明度与位移。槽位与 keeper 的决策表在 `src/lib/settings-shell.ts`,契约测试 `test/settings-shell.test.tsx`;动效分工由 `test/keeper-entrance-motion.test.ts` 守住。
 - **已退役**:`.gui-settings-host`(聊天列绝对定位覆盖层)——侧栏不再与第二根导航列并排漂浮;设置导航就是侧栏槽位的内容。
 - **插件拥有的壳层**:壳本身是内置 `settings-shell` 插件(`plugins/settings-shell/SettingsView.tsx` + `SettingsNav.tsx`),占据 `settings.shell` 槽位;`app.tsx` 挂该槽位并注入 `settingsShell` 通道(provider 事件、返回、落点分区/行、开会话/建新会话、实例 pill)。分区页仍是壳内渲染的 `settings.section` 贡献,访问过的分区在壳实例内保活(上限 8,最久未访问逐出)。停用插件即移除设置面——宿主不保留备用壳。
 

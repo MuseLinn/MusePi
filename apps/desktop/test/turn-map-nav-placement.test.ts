@@ -41,10 +41,10 @@ describe("map turn strip placement CSS", () => {
 		expect(band).toMatch(/height:\s*100%/);
 		expect(band).toMatch(/width:\s*auto/);
 		const viewport = ruleBlock(".tm-nav-viewport");
-		// 视口窗走横条几何(left/width),两个方向共用。
-		expect(viewport).toMatch(/left:\s*1px/);
+		// 视口窗走横条几何(transform/width),两个方向共用。
+		expect(viewport).toMatch(/left:\s*0/);
 		expect(viewport).toMatch(/height:\s*calc\(100% - 2px\)/);
-		expect(viewport).toMatch(/transition:\s*left 120ms ease-out, width 120ms ease-out/);
+		expect(viewport).toMatch(/transition:\s*transform 120ms ease-out, width 120ms ease-out/);
 	});
 
 	test("topbar starts at the card gutter and stays above the strip", () => {

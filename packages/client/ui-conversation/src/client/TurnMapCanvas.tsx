@@ -1034,7 +1034,13 @@ export function TurnMapCanvas({
 							/>
 						))}
 						{viewportBand && (
-							<span className="tm-nav-viewport" style={{ left: viewportBand.start, width: viewportBand.size }} />
+							<span
+								className="tm-nav-viewport"
+								style={{
+									width: viewportBand.size,
+									transform: `translateX(${viewportBand.start}px)`,
+								}}
+							/>
 						)}
 					</div>
 					<div

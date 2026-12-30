@@ -210,27 +210,27 @@
 /* A surface replacing another must not ALSO change size while the outgoing one
  * fades: the two frames overlap for the length of the swap, so a 0.985 → 1 scale
  * on the incoming surface read as the whole window flashing — the reported
- * flicker when a destination was clicked. Blur and opacity carry the transition;
- * geometry stays put. */
-@keyframes gui-view-blur-in {
+ * flicker when a destination was clicked. Opacity and a short translate carry
+ * the transition on the compositor; geometry stays put. */
+@keyframes gui-view-enter-in {
 	from {
 		opacity: 0;
-		filter: blur(10px);
+		transform: translateY(6px);
 	}
 	to {
 		opacity: 1;
-		filter: blur(0);
+		transform: none;
 	}
 }
 
-@keyframes gui-view-blur-out {
+@keyframes gui-view-leave-out {
 	from {
 		opacity: 1;
-		filter: blur(0);
+		transform: none;
 	}
 	to {
 		opacity: 0;
-		filter: blur(8px);
+		transform: translateY(4px);
 	}
 }
 
@@ -240,7 +240,7 @@
 	animation: gui-focus-zoom 300ms var(--spring);
 }
 
-/* Maximized-card exit: brief blur-out before unmounting. */
+/* Maximized-card exit: brief fade and scale-out before unmounting. */
 .gui-board-focus--closing {
 	animation: gui-focus-out 150ms ease-in forwards;
 }
@@ -249,7 +249,6 @@
 	to {
 		opacity: 0;
 		transform: scale(0.97);
-		filter: blur(6px);
 	}
 }
 

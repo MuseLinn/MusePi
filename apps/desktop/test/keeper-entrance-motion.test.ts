@@ -7,10 +7,9 @@ import * as path from "node:path";
  *
  * `display` change restarts any animation on the element, so an animation on a
  * keeper's base class replays every time the keeper is shown again. The chat
- * column keeper did exactly that with the shared `.gui-view-blur-in`
- * (`filter: blur(10px)` → `blur(0)`): closing Settings replayed a 300ms
- * full-column blur over header + transcript + composer — an offscreen
- * rasterization of a surface that was merely hidden, not entering.
+ * column keeper did exactly that with a shared full-column entrance:
+ * closing Settings replayed a 300ms animation over header + transcript +
+ * composer for a surface that was merely hidden, not entering.
  *
  * The contract: an element that toggles `display` to hide itself carries no
  * `animation` in its own rule. Surfaces that really enter opt in with a
@@ -63,17 +62,21 @@ describe("keeper display toggles and entrance animations", () => {
 		for (const selector of [".gui-chat-keeper--enter", ".gui-workspace-keeper--enter"]) {
 			const body = ruleBody(css, selector);
 			expect(body).toContain("gui-keeper-reveal");
+			expect(body).not.toContain("gui-view-enter-in");
 			expect(body).not.toContain("gui-view-blur-in");
 		}
 	});
 
-	test("a real view entrance keeps the blur", () => {
-		expect(ruleBody(css, ".gui-view-enter")).toContain("gui-view-blur-in");
+	test("a real view entrance uses compositor-only opacity and translate", () => {
+		const body = ruleBody(css, ".gui-view-enter");
+		expect(body).toContain("gui-view-enter-in");
+		expect(body).not.toContain("gui-view-blur-in");
+		expect(body).not.toContain("filter:");
 	});
 
 	test("the full-surface view transition follows the motion contract", () => {
-		// `filter: blur()` re-rasterizes the whole surface every frame; it must
-		// not run for a user who asked for reduced motion, in either form.
+		// The switch and the OS setting both collapse the entrance to an
+		// instant swap, in either form.
 		for (const selector of [
 			".gui-motion-off .gui-view-enter",
 			".gui-motion-off .gui-chat-keeper--enter",
