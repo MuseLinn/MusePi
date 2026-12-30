@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MusePi — 不只聊天。真动手。</title>
-  <meta name="description" content="本地开源 AI 工作台。写代码、组 Bot 团队、审文档、跨端续跑——就在你这台机器上。Apache-2.0。" />
+  <meta name="description" content="本地开源 AI 工作台。桌面、终端、Android 与鸿蒙全端同脑；支持多宿主机部署、本地智能体托管、Code Mode 沙箱与外部 API / 双栈 MCP 网关。Apache-2.0。" />
   <meta name="theme-color" content="#08080a" />
   <meta name="color-scheme" content="dark" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="MusePi — 不只聊天。真动手。" />
-  <meta property="og:description" content="本地开源 AI 工作台。写代码、组团队、审文档、跨端续跑。Apache-2.0。" />
+  <meta property="og:description" content="桌面、终端、Android 与鸿蒙全端同脑。多宿主机部署、Bot 团队、Code Mode 沙箱与外部 API / MCP 网关。Apache-2.0。" />
   <meta property="og:url" content="https://muselinn.github.io/MusePi/" />
   <meta property="og:image" content="https://muselinn.github.io/MusePi/assets/og-card.jpg" />
   <meta property="og:image:width" content="1200" />
@@ -20,7 +20,7 @@
   <meta property="og:locale:alternate" content="en_US" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="MusePi — 不只聊天。真动手。" />
-  <meta name="twitter:description" content="本地开源 AI 工作台。写代码、组团队、审文档、跨端续跑。Apache-2.0。" />
+  <meta name="twitter:description" content="桌面、终端、Android 与鸿蒙全端同脑。多宿主机部署、Bot 团队、Code Mode 沙箱与外部 API / MCP 网关。Apache-2.0。" />
   <meta name="twitter:image" content="https://muselinn.github.io/MusePi/assets/og-card.jpg" />
   <link rel="canonical" href="https://muselinn.github.io/MusePi/" />
   <link rel="alternate" hreflang="zh-CN" href="./index.html" />
@@ -37,7 +37,7 @@
   <!-- ===== 极简顶栏 ===== -->
   <header class="mp-topbar" id="topbar">
     <div class="mp-topbar-inner">
-      <a class="mp-brand" href="#home" aria-label="MusePi" data-i18n-aria="brand.aria">
+      <a class="mp-brand" href="#home" aria-label="MusePi 首页" data-i18n-aria="brand.aria">
         <img class="mp-brand-mark" src="./assets/musepi-mark-128.png" alt="" width="24" height="24" />
         <span class="mp-brand-word">MusePi</span>
         <span class="mp-brand-ver" data-release-version>v0.9.1</span>
@@ -70,7 +70,7 @@
   </header>
 
   <main id="main">
-    <!-- ===== 首屏：开放式动态交互剧场（Hex 精神 + MusePi 气质） ===== -->
+    <!-- ===== 首屏：开放式动态交互剧场 ===== -->
     <section class="mp-hero" id="home">
       <div class="mp-hero-ambient" aria-hidden="true">
         <span class="mp-mote m1"></span>
@@ -85,10 +85,10 @@
         <!-- motion-frames 极简画框角标 -->
         <div class="mp-stage-chrome" aria-hidden="true">
           <span class="mp-chrome-stamp">MUSEPI STUDIO <i></i></span>
-          <span class="mp-chrome-right"><span class="mp-chrome-rule"></span>APACHE-2.0 · 0.8.5</span>
+          <span class="mp-chrome-right"><span class="mp-chrome-rule"></span>APACHE-2.0 · <span data-release-version>v0.9.1</span></span>
         </div>
 
-        <!-- 交互剧场：Hex 风格 3D 叠层真实产品微窗口 + 发光活体主角迸射灵感火花 -->
+        <!-- 交互剧场：3D 叠层真实产品微窗口 + 发光活体主角迸射灵感火花 -->
         <div class="mp-theatre mp-theatre--collage" id="mp-theatre" data-scene="fork" data-playing="true">
           <div class="mp-theatre-glow" aria-hidden="true"></div>
           <div class="mp-motion-rings" aria-hidden="true">
@@ -97,25 +97,25 @@
             <span class="mp-mring r3"></span>
           </div>
 
-          <!-- 后台真实产品微窗口叠层（Hex 式景深与因果张力） -->
+          <!-- 后台真实产品微窗口叠层 -->
           <div class="mp-collage-back" aria-hidden="true">
             <div class="mp-win mp-win--gh">
-              <div class="mp-win-head"><span class="mp-win-dot is-ok"></span><b>MuseLinn/MusePi</b><em>now</em></div>
-              <div class="mp-win-title"><b>#412</b> @musepi fix flaky test</div>
-              <div class="mp-win-meta"><span class="mp-wtag is-ok">5.6s ✓</span><span>opencode-go · SHA256</span></div>
+              <div class="mp-win-head"><span class="mp-win-dot is-ok"></span><b>WSL2 · Docker · SSH</b><em>online</em></div>
+              <div class="mp-win-title"><b>3 hosts</b> cross-host split ready</div>
+              <div class="mp-win-meta"><span class="mp-wtag is-ok">live ✓</span><span>LAN radar · E2EE push</span></div>
             </div>
             <div class="mp-win mp-win--bot">
-              <div class="mp-win-head"><span class="mp-dm-dots"><i style="background:#3ec5a8"></i><i style="background:#a284ff"></i></span><b>#release-0.8</b><em>DM ×2</em></div>
-              <div class="mp-win-line"><b class="is-teal">Coder</b> 已改好，请看回退方案</div>
-              <div class="mp-win-line is-muted"><b>Review</b> 树锚点通过，零覆盖 ✓</div>
+              <div class="mp-win-head"><span class="mp-dm-dots"><i style="background:#3ec5a8"></i><i style="background:#a284ff"></i></span><b>#release-0.9</b><em>Feishu · Slack</em></div>
+              <div class="mp-win-line"><b class="is-teal">Coder</b> <span data-i18n="collage.botLine1">已发流式卡，待点击审批</span></div>
+              <div class="mp-win-line is-muted"><b>Review</b> <span data-i18n="collage.botLine2">双向状态已同步 ✓</span></div>
             </div>
             <div class="mp-win mp-win--diff">
-              <div class="mp-win-head"><span class="mp-win-dot"></span><b>TurnFilesCard</b><em>+42 −9</em></div>
-              <div class="mp-win-code"><span class="is-add">+ turnEntryId</span><span class="is-del">− flat seq</span></div>
+              <div class="mp-win-head"><span class="mp-win-dot"></span><b>run_code</b><em>QuickJS WASM</em></div>
+              <div class="mp-win-code"><span class="is-add">+ OS confined</span><span class="is-del">4 sub-calls ✓</span></div>
             </div>
             <div class="mp-win mp-win--budget">
-              <div class="mp-win-head"><span class="mp-win-dot is-teal"></span><b>Token Budget</b><em>56%</em></div>
-              <div class="mp-win-bars"><i style="width:58%;background:var(--accent)"></i><i style="width:72%;background:var(--teal)"></i><i style="width:42%;background:var(--violet)"></i></div>
+              <div class="mp-win-head"><span class="mp-win-dot is-teal"></span><b>MCP 2026-07-28</b><em>Zstd GC</em></div>
+              <div class="mp-win-bars"><i style="width:52%;background:var(--accent)"></i><i style="width:74%;background:var(--teal)"></i><i style="width:38%;background:var(--violet)"></i></div>
             </div>
           </div>
 
@@ -136,56 +136,56 @@
             </button>
           </div>
 
-          <!-- 前景焦点：MusePi 实时输入卡（被主角能量火花击中） -->
+          <!-- 前景焦点：MusePi 实时输入卡 -->
           <div class="mp-hero-composer" aria-hidden="true">
             <div class="mp-hc-head">
               <span class="mp-hc-app"><i></i>MusePi</span>
-              <span class="mp-hc-sub" data-i18n="hc.sub">branch · diff · runner</span>
+              <span class="mp-hc-sub" data-i18n="hc.sub">multi-host · wasm · mcp</span>
             </div>
             <div class="mp-hc-prompt">
-              <span class="mp-hc-text" id="mp-hc-text" data-i18n="hc.prompt">分叉！修改！验证！直接发版！</span><span class="mp-hc-caret"></span>
+              <span class="mp-hc-text" id="mp-hc-text" data-i18n="hc.prompt">规划！沙箱执行！跨端审批！</span><span class="mp-hc-caret"></span>
               <span class="mp-hc-sparks"><i></i><i></i><i></i><i></i><i></i></span>
             </div>
             <div class="mp-hc-foot">
-              <span class="mp-hc-model">muse-ember-1.1 <em>High</em></span>
+              <span class="mp-hc-model">orchestrator · <em>Code Mode</em></span>
               <span class="mp-hc-send">↑</span>
             </div>
           </div>
 
-          <!-- 场景 0：对话分叉（局部浮动卡片） -->
+          <!-- 场景 0：分叉与编排 -->
           <div class="mp-scene-layer is-active" data-layer="fork" aria-hidden="false">
             <article class="mp-float mp-float--lt">
               <div class="mp-float-prompt">
                 <span class="mp-float-dot"></span>
-                <span data-i18n="sc.fork.prompt">侧栏按今天 / 7 天分组，别动行组件</span>
+                <span data-i18n="sc.fork.prompt">双模型编排：只读规划 → 执行 → 审查</span>
               </div>
               <div class="mp-float-thinking">
                 <i></i><i></i><i></i>
-                <span data-i18n="sc.fork.think">思考中 · 0.9s</span>
+                <span data-i18n="sc.fork.think">规划中 · 0.9s</span>
               </div>
             </article>
             <article class="mp-float mp-float--rt">
               <div class="mp-float-tree">
-                <span class="mp-node is-done">u1</span>
+                <span class="mp-node is-done">plan</span>
                 <span class="mp-edge"></span>
-                <span class="mp-node is-dim">a2</span>
+                <span class="mp-node is-dim">alt</span>
                 <span class="mp-edge is-live"></span>
-                <span class="mp-node is-active">b2</span>
+                <span class="mp-node is-active">run</span>
               </div>
-              <p class="mp-float-diff"><code>SessionSidebar.tsx</code> <em class="is-add">+28</em> <em class="is-del">-6</em></p>
+              <p class="mp-float-diff"><code>turnEntryId</code> <em class="is-add">+28</em> <em class="is-del">-6</em></p>
             </article>
             <article class="mp-float mp-float--rb mp-float--pill">
               <span class="mp-ok">✓</span>
-              <span data-i18n="sc.fork.done">原分支保留 · 随时切换</span>
+              <span data-i18n="sc.fork.done">分支可切换 · 回退前校验外部冲突</span>
             </article>
           </div>
 
-          <!-- 场景 1：Bot 团队接力 -->
+          <!-- 场景 1：Bot 与 IM 实时审批 -->
           <div class="mp-scene-layer" data-layer="squad" aria-hidden="true">
             <article class="mp-float mp-float--lt">
-              <div class="mp-float-tag"># release-0.8</div>
-              <p class="mp-float-line"><b>Chief</b> <span class="mp-mention">@Coder</span> <span data-i18n="sc.squad.m1">拆出移动端下载链接</span></p>
-              <p class="mp-float-line is-delay"><b class="is-teal">Coder</b> <span class="mp-mention is-v">@Review</span> <span data-i18n="sc.squad.m2">已写好，帮忙看下回退</span></p>
+              <div class="mp-float-tag"># release-0.9</div>
+              <p class="mp-float-line"><b>Chief</b> <span class="mp-mention">@Coder</span> <span data-i18n="sc.squad.m1">跑完回归发飞书审批卡</span></p>
+              <p class="mp-float-line is-delay"><b class="is-teal">Coder</b> <span class="mp-mention is-v">@Review</span> <span data-i18n="sc.squad.m2">已推流式卡片，等待点击放行</span></p>
             </article>
             <article class="mp-float mp-float--rt mp-float--squad">
               <div class="mp-squad-avatars">
@@ -193,37 +193,37 @@
                 <span class="mp-sq-pet" data-companion-slot="pixel:deepy"></span>
                 <span class="mp-sq-pet" data-companion-slot="pixel:cat"></span>
               </div>
-              <div class="mp-float-sub" data-i18n="sc.squad.sub">@musepi runner · 5.6s 实跑</div>
+              <div class="mp-float-sub" data-i18n="sc.squad.sub">飞书 · Slack · Telegram · 双向同步</div>
             </article>
             <article class="mp-float mp-float--lb mp-float--capsule">
               <span class="mp-dm-dots"><i style="background:#3ec5a8"></i><i style="background:#9b7bf7"></i></span>
-              <span data-i18n="sc.squad.dm">Coder ↔ Review · 2 条私聊不刷屏</span>
+              <span data-i18n="sc.squad.dm">Coder ↔ Review · 私聊自动收成胶囊</span>
             </article>
           </div>
 
-          <!-- 场景 2：代码 / 文档精确引用 -->
+          <!-- 场景 2：Code Mode 沙箱与精确引用 -->
           <div class="mp-scene-layer" data-layer="quote" aria-hidden="true">
             <article class="mp-float mp-float--lt mp-float--code">
-              <div class="mp-float-file">build-site-stats.ts</div>
-              <div class="mp-cl"><span>19</span><s class="is-del">- assets.reduce(sum)</s></div>
-              <div class="mp-cl is-sweep"><span>20</span><span class="is-add">+ filter(isRealInstaller)</span></div>
-              <div class="mp-cl is-sweep is-d2"><span>21</span><span class="is-add">+ return counted.total</span></div>
+              <div class="mp-float-file">run_code · QuickJS-ng</div>
+              <div class="mp-cl"><span>01</span><s class="is-del">dry-run schema check</s></div>
+              <div class="mp-cl is-sweep"><span>02</span><span class="is-add">+ OS confined worker</span></div>
+              <div class="mp-cl is-sweep is-d2"><span>03</span><span class="is-add">+ 4 sub-calls · ok</span></div>
             </article>
             <article class="mp-float mp-float--rt mp-float--pill">
               <span class="mp-accent">❝</span>
-              <span data-i18n="sc.quote.chip">已引用第 20–21 行</span>
+              <span data-i18n="sc.quote.chip">支持热切换 · 岛内实时穿透子调用</span>
             </article>
             <article class="mp-float mp-float--rb mp-float--chips">
-              <span>Code</span><span>PDF</span><span>DOCX</span><span>XLSX</span><span>PPTX</span>
+              <span>WASM</span><span>Monaco</span><span>PDF</span><span>DOCX</span><span>XLSX</span>
             </article>
           </div>
 
-          <!-- 场景 3：桌面 / 终端 / 手机同脑 -->
+          <!-- 场景 3：全端与多宿主 -->
           <div class="mp-scene-layer" data-layer="sync" aria-hidden="true">
             <article class="mp-float mp-float--lt mp-float--tui">
-              <div class="mp-tl"><span class="mp-accent">$</span> musepi --resume atlas</div>
-              <div class="mp-tl is-d1"><span class="mp-ok">✓</span> 5 pass · 12ms</div>
-              <div class="mp-tl is-d2"><span class="mp-accent">⟳</span> plugin reloaded<span class="mp-caret"></span></div>
+              <div class="mp-tl"><span class="mp-accent">$</span> musepi --host wsl2</div>
+              <div class="mp-tl is-d1"><span class="mp-ok">✓</span> Docker · SSH · 3 online</div>
+              <div class="mp-tl is-d2"><span class="mp-accent">⟳</span> live terminal stream<span class="mp-caret"></span></div>
             </article>
             <article class="mp-float mp-float--rt mp-float--sync">
               <span class="mp-sync-pill is-on">Desktop</span>
@@ -236,67 +236,68 @@
             </article>
             <article class="mp-float mp-float--lb mp-float--pill">
               <span class="mp-float-dot is-ok"></span>
-              <span data-i18n="sc.sync.tag">同一个后台 · 局域网扫码加密</span>
+              <span data-i18n="sc.sync.tag">近场雷达推送配对 · 端到端加密</span>
             </article>
           </div>
 
-          <!-- 场景 4：本地密钥保险箱与热重载 -->
+          <!-- 场景 4：网关与语音 -->
           <div class="mp-scene-layer" data-layer="vault" aria-hidden="true">
             <article class="mp-float mp-float--lt mp-float--vault">
               <div class="mp-vault-lock">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="11" width="16" height="9" rx="2"/><path class="mp-lock-shackle" d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-                <span>AES-256-GCM</span>
+                <span>REST · OpenAI · MCP</span>
               </div>
-              <div class="mp-vault-env">$MUSEPI_SECRET_GH</div>
+              <div class="mp-vault-env">2026-07-28 · salted token</div>
             </article>
             <article class="mp-float mp-float--rt mp-float--pill">
               <span class="mp-ok">●</span>
-              <span data-i18n="sc.vault.ok">密钥不落明文，仅进程内注入</span>
+              <span data-i18n="sc.vault.ok">离线 Qwen3-ASR · Kokoro · Gemini</span>
             </article>
             <article class="mp-float mp-float--rb mp-float--pill">
               <span class="mp-accent">⟳</span>
-              <span data-i18n="sc.vault.budget">项目级覆写 · Token 预算仪表盘</span>
+              <span data-i18n="sc.vault.budget">Zstd 冷压缩 · 统一配额双环</span>
             </article>
           </div>
 
-          <!-- 场景 5：伙伴登场（围绕主角的 6 只像素精灵展开庆祝轨道） -->
+          <!-- 场景 5：伙伴登场 -->
           <div class="mp-scene-layer" data-layer="pets" aria-hidden="true">
             <article class="mp-float mp-float--bottom mp-float--pill">
               <span class="mp-accent">✦</span>
-              <span data-i18n="sc.pets.tag">雪碧图 · 像素精灵 · 矢量球体 · 在线可画</span>
+              <span data-i18n="sc.pets.tag">25+ 内置造型 · 拼豆像素 · 4×4 雪碧图</span>
             </article>
           </div>
         </div>
 
-        <!-- 极简场景切换条（可点、可暂停，带进度细线） -->
+        <!-- 极简场景切换条 -->
         <div class="mp-scene-bar" role="tablist" aria-label="演示场景" data-i18n-aria="stage.scenesAria">
-          <button class="mp-scene-pill is-active" type="button" role="tab" aria-selected="true" data-scene-btn="fork"><span data-i18n="sc.fork.label">对话分叉</span><i></i></button>
-          <button class="mp-scene-pill" type="button" role="tab" aria-selected="false" data-scene-btn="squad"><span data-i18n="sc.squad.label">Bot 团队</span><i></i></button>
-          <button class="mp-scene-pill" type="button" role="tab" aria-selected="false" data-scene-btn="quote"><span data-i18n="sc.quote.label">精确引用</span><i></i></button>
-          <button class="mp-scene-pill" type="button" role="tab" aria-selected="false" data-scene-btn="sync"><span data-i18n="sc.sync.label">终端同脑</span><i></i></button>
-          <button class="mp-scene-pill" type="button" role="tab" aria-selected="false" data-scene-btn="vault"><span data-i18n="sc.vault.label">本机密钥</span><i></i></button>
-          <button class="mp-scene-pill" type="button" role="tab" aria-selected="false" data-scene-btn="pets"><span data-i18n="sc.pets.label">伙伴登场</span><i></i></button>
-          <button class="mp-play-toggle" id="mp-play-toggle" type="button" aria-label="暂停动画" data-i18n-aria="stage.pauseAria">
+          <button class="mp-scene-pill is-active" type="button" role="tab" aria-selected="true" data-scene-btn="fork"><span data-i18n="sc.fork.label">分叉与编排</span><i></i></button>
+          <button class="mp-scene-pill" type="button" role="tab" aria-selected="false" tabindex="-1" data-scene-btn="squad"><span data-i18n="sc.squad.label">Bot 与 IM</span><i></i></button>
+          <button class="mp-scene-pill" type="button" role="tab" aria-selected="false" tabindex="-1" data-scene-btn="quote"><span data-i18n="sc.quote.label">Code Mode</span><i></i></button>
+          <button class="mp-scene-pill" type="button" role="tab" aria-selected="false" tabindex="-1" data-scene-btn="sync"><span data-i18n="sc.sync.label">全端多宿主</span><i></i></button>
+          <button class="mp-scene-pill" type="button" role="tab" aria-selected="false" tabindex="-1" data-scene-btn="vault"><span data-i18n="sc.vault.label">网关与语音</span><i></i></button>
+          <button class="mp-scene-pill" type="button" role="tab" aria-selected="false" tabindex="-1" data-scene-btn="pets"><span data-i18n="sc.pets.label">伙伴登场</span><i></i></button>
+          <button class="mp-play-toggle" id="mp-play-toggle" type="button" aria-label="暂停或播放动画" data-i18n-aria="stage.pauseAria">
             <svg class="ico-pause" viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><rect x="3.5" y="2.5" width="3" height="11" rx="1"/><rect x="9.5" y="2.5" width="3" height="11" rx="1"/></svg>
             <svg class="ico-play" viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M4.5 2.8l8.5 5.2-8.5 5.2z"/></svg>
           </button>
         </div>
 
-        <!-- 极简主标题 + 一句话 -->
+        <!-- 主标题 + 一句话 -->
         <div class="mp-hero-copy">
-          <h1 class="mp-hero-title" data-i18n="hero.title">不只聊天。<span class="mp-accent">真动手。</span></h1>
-          <p class="mp-hero-sub" data-i18n="hero.sub">本地开源 AI 工作台。写代码、组团队、审文档、跨端续跑——就在你这台机器上。</p>
+          <h1 class="mp-hero-title" data-i18n="hero.title">不只聊天。<span class="mp-accent mp-serif-accent">真动手。</span></h1>
+          <p class="mp-hero-sub" data-i18n="hero.sub">桌面、终端、Android 与鸿蒙全端同脑的开源 AI 工作台。多宿主机部署、本地智能体、Code Mode 沙箱与外部 API / MCP 网关。</p>
         </div>
 
-        <!-- Hex 式清爽分平台安装卡 -->
+        <!-- 分平台安装卡 -->
         <div class="mp-install" id="install">
           <div class="mp-os-tabs" role="tablist" aria-label="选择平台" data-i18n-aria="dl.aria">
             <span class="mp-os-thumb" id="mp-os-thumb" aria-hidden="true"></span>
             <button class="mp-os-tab is-active" type="button" role="tab" aria-selected="true" data-os="mac">macOS</button>
-            <button class="mp-os-tab" type="button" role="tab" aria-selected="false" data-os="win">Windows</button>
-            <button class="mp-os-tab" type="button" role="tab" aria-selected="false" data-os="linux">Linux</button>
-            <button class="mp-os-tab" type="button" role="tab" aria-selected="false" data-os="android">Android</button>
-            <button class="mp-os-tab" type="button" role="tab" aria-selected="false" data-os="cli">CLI</button>
+            <button class="mp-os-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-os="win">Windows</button>
+            <button class="mp-os-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-os="linux">Linux</button>
+            <button class="mp-os-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-os="android">Android</button>
+            <button class="mp-os-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-os="harmony">HarmonyOS</button>
+            <button class="mp-os-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-os="cli">CLI</button>
           </div>
 
           <div class="mp-install-card">
@@ -322,7 +323,7 @@
           <p class="mp-hero-foot">
             <span>Apache-2.0</span>
             <i>·</i>
-            <span data-i18n="strip.providers">60+ 模型 · 直连官网/本地</span>
+            <span data-i18n="strip.providers">60+ 模型 · 直连官网/本地 · Bun 1.5</span>
             <i>·</i>
             <a href="./app/index.html" target="_blank" rel="noopener" data-i18n="hero.sandboxLink">打开完整沙盒 ↗</a>
           </p>
@@ -330,20 +331,20 @@
       </div>
     </section>
 
-    <!-- ===== 4 格核心事实条（极简发丝分割） ===== -->
+    <!-- ===== 4 格核心事实条 ===== -->
     <section class="mp-facts-sec">
       <div class="mp-container">
         <div class="mp-facts mp-reveal">
           <div><strong data-i18n="fact.1.t">完全开源</strong><span data-i18n="fact.1.s">Apache-2.0 · 无黑盒</span></div>
-          <div><strong data-i18n="fact.2.t">本地优先</strong><span data-i18n="fact.2.s">会话与密钥留在本机</span></div>
-          <div><strong data-i18n="fact.3.t">多模型直连</strong><span data-i18n="fact.3.s">直连各家 API · 本地可跑</span></div>
+          <div><strong data-i18n="fact.2.t">本地优先</strong><span data-i18n="fact.2.s">会话、密钥与冷压缩留在本机</span></div>
+          <div><strong data-i18n="fact.3.t">多宿主机</strong><span data-i18n="fact.3.s">WSL · Docker · SSH · 局域网雷达</span></div>
           <div><strong data-i18n="fact.4.t">全端同脑</strong><span data-i18n="fact.4.s">桌面 · 终端 · Android · 鸿蒙</span></div>
         </div>
       </div>
     </section>
 
-    <!-- ===== Code-to-Video 三幕动态原理片（纯 CSS @keyframes · 零视频流量） ===== -->
-    <section class="mp-section mp-reel-sec" id="reel" aria-labelledby="reel-heading">
+    <!-- ===== Code-to-Video 三幕动态原理片 ===== -->
+    <section class="mp-section mp-reel-sec mp-section-deferred" id="reel" aria-labelledby="reel-heading">
       <div class="mp-container">
         <div class="mp-reel-head mp-reveal">
           <div>
@@ -353,9 +354,9 @@
           </div>
           <div class="mp-reel-ctrl">
             <div class="mp-reel-tabs" role="tablist" aria-label="原理片章节" data-i18n-aria="reel.tabsAria">
-              <button class="mp-reel-tab is-active" type="button" role="tab" aria-selected="true" data-reel-btn="0">01 <em>Workbench</em></button>
-              <button class="mp-reel-tab" type="button" role="tab" aria-selected="false" data-reel-btn="1">02 <em>Automate</em></button>
-              <button class="mp-reel-tab" type="button" role="tab" aria-selected="false" data-reel-btn="2">03 <em>Extend</em></button>
+              <button class="mp-reel-tab is-active" type="button" role="tab" aria-selected="true" data-reel-btn="0">01 <em>Multi-Host</em></button>
+              <button class="mp-reel-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-reel-btn="1">02 <em>Sandbox</em></button>
+              <button class="mp-reel-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-reel-btn="2">03 <em>Gateway</em></button>
             </div>
             <button class="mp-play-toggle" id="mp-reel-toggle" type="button" aria-label="暂停原理片" data-i18n-aria="reel.pauseAria">
               <svg class="ico-pause" viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><rect x="3.5" y="2.5" width="3" height="11" rx="1"/><rect x="9.5" y="2.5" width="3" height="11" rx="1"/></svg>
@@ -366,24 +367,24 @@
 
         <div class="mp-reel-frame mp-reveal" id="mp-reel" data-act="0" data-playing="true">
           <div class="mp-reel-topbar" aria-hidden="true">
-            <span class="mp-reel-rec"><i></i><span id="mp-reel-label">ACT 01 / WORKBENCH</span></span>
+            <span class="mp-reel-rec"><i></i><span id="mp-reel-label">ACT 01 / MULTI-HOST</span></span>
             <span class="mp-reel-tc"><span id="mp-reel-clock">00:00</span> / 00:18</span>
           </div>
 
-          <!-- Act 0: 会话树锚点与安全文件回退 -->
+          <!-- Act 0: 多宿主机工作台与本地智能体中心 -->
           <div class="mp-reel-scene is-active" data-reel-scene="0" aria-hidden="false">
             <div class="mp-reel-copy">
               <span class="mp-reel-num">01</span>
-              <h3 data-i18n="reel.a1.t">分叉、回退与代码变更同一棵树</h3>
-              <p data-i18n="reel.a1.p">每轮文件快照绑定 `turnEntryId` 树节点：沿当前活跃分支聚合，隔离兄弟分支；回退前预检外部冲突，避免盲目覆盖。</p>
-              <div class="mp-reel-tags"><span>turnEntryId</span><span>computeRevertPlan</span><span>TurnFilesCard</span></div>
+              <h3 data-i18n="reel.a1.t">多宿主机统一工作台与本地智能体</h3>
+              <p data-i18n="reel.a1.p">一键离线部署 WSL / Docker / SSH 实例并跨主机分屏协同；托管 Claude Code、Codex、OpenCode 与 Grok，统一呈现双环订阅配额与安全会话树回退。</p>
+              <div class="mp-reel-tags"><span>WSL/Docker/SSH</span><span>Local Agents</span><span>turnEntryId</span></div>
             </div>
             <div class="mp-reel-canvas mp-rc-tree" aria-hidden="true">
               <div class="rc-grid"></div>
-              <div class="rc-node n1">u1 · prompt</div>
-              <div class="rc-node n2">a1 · edit (+28/-6)</div>
-              <div class="rc-node n3 is-ghost">b1 · sibling kept</div>
-              <div class="rc-node n4 is-hot">a2 · revert plan ✓</div>
+              <div class="rc-node n1">local · desktop</div>
+              <div class="rc-node n2">wsl2 · offline ok</div>
+              <div class="rc-node n3 is-ghost">ssh · remote bot</div>
+              <div class="rc-node n4 is-hot">quota rings · synced ✓</div>
               <svg class="rc-wires" viewBox="0 0 380 220" preserveAspectRatio="none" fill="none">
                 <path class="rc-w-base" d="M70 50 H170 C200 50 205 110 235 110 H315" />
                 <path class="rc-w-branch" d="M170 50 C200 50 205 170 235 170 H305" />
@@ -393,40 +394,40 @@
             </div>
           </div>
 
-          <!-- Act 1: GitHub Runner @musepi & 例行任务 -->
+          <!-- Act 1: Code Mode 隔离沙箱、全栈语音与 IM 审批 -->
           <div class="mp-reel-scene" data-reel-scene="1" aria-hidden="true">
             <div class="mp-reel-copy">
               <span class="mp-reel-num">02</span>
-              <h3 data-i18n="reel.a2.t">评论区 @musepi，5.6 秒拉起预编译 Runner</h3>
-              <p data-i18n="reel.a2.p">GitHub Actions 自动拉取 SHA-256 校验的 `musepi-linux-x64` 二进制（免编译），默认主模型加免费回退链；本地例行任务支持零 Token 预检。</p>
-              <div class="mp-reel-tags"><span>@musepi</span><span>SHA256SUMS</span><span>opencode-go</span></div>
+              <h3 data-i18n="reel.a2.t">Code Mode 隔离沙箱、语音与跨端审批</h3>
+              <p data-i18n="reel.a2.p">run_code 运行在 QuickJS-ng WASM 与系统级隔离环境；接入 Qwen3-ASR / Kokoro / Gemini 离线与云端语音，飞书、Slack、Telegram 实时推流卡片并双向同步审批。</p>
+              <div class="mp-reel-tags"><span>QuickJS WASM</span><span>Qwen3-ASR</span><span>IM Approvals</span></div>
             </div>
             <div class="mp-reel-canvas mp-rc-runner" aria-hidden="true">
               <div class="rc-grid"></div>
-              <div class="rc-step s1"><b>#comment</b><span>@musepi fix flaky test</span></div>
+              <div class="rc-step s1"><b>run_code</b><span>dry-run · OS confined</span></div>
               <div class="rc-arrow a1"></div>
-              <div class="rc-step s2"><b>sha256sum</b><span>musepi-linux-x64 · OK</span></div>
+              <div class="rc-step s2"><b>voice &amp; IM</b><span>Qwen3-ASR · Feishu card</span></div>
               <div class="rc-arrow a2"></div>
-              <div class="rc-step s3 is-ok"><b>runner · 5.6s</b><span>fallback ready · done ✓</span></div>
+              <div class="rc-step s3 is-ok"><b>approved ✓</b><span>synced desktop ↔ phone</span></div>
               <div class="rc-meter"><i></i></div>
             </div>
           </div>
 
-          <!-- Act 2: 项目级 Token 预算与本地插件拷贝 -->
+          <!-- Act 2: 外部 API / 双栈 MCP 网关、插件检视与冷压缩 -->
           <div class="mp-reel-scene" data-reel-scene="2" aria-hidden="true">
             <div class="mp-reel-copy">
               <span class="mp-reel-num">03</span>
-              <h3 data-i18n="reel.a3.t">项目级上下文隔离、预算仪表盘与原生插件</h3>
-              <p data-i18n="reel.a3.p">按项目热覆写技能/规则/MCP 并可视化 Token 预算，超限自动降级；本地目录默认拷贝安装，MCP Apps 严格按 `aux_pane` 分组挂载。</p>
-              <div class="mp-reel-tags"><span>projectConfig</span><span>token-budget</span><span>aux_pane</span></div>
+              <h3 data-i18n="reel.a3.t">外部 API / 双栈 MCP 网关与冷压缩</h3>
+              <p data-i18n="reel.a3.p">默认关闭的本地网关统一暴露 REST、OpenAI 与 MCP 2026-07-28，支持单工具预算精确淘汰、插件能力检视器、会话 Zstd 冷压缩与 Bun 1.5 原生瘦身提速。</p>
+              <div class="mp-reel-tags"><span>MCP 2026-07-28</span><span>Zstd GC</span><span>Bun 1.5</span></div>
             </div>
             <div class="mp-reel-canvas mp-rc-budget" aria-hidden="true">
               <div class="rc-grid"></div>
-              <div class="rc-bar-row"><span>Skills</span><div class="rc-track"><i class="b1"></i></div><em>18%</em></div>
-              <div class="rc-bar-row"><span>Rules</span><div class="rc-track"><i class="b2"></i></div><em>24%</em></div>
-              <div class="rc-bar-row"><span>MCP</span><div class="rc-track"><i class="b3"></i></div><em>14%</em></div>
+              <div class="rc-bar-row"><span>REST</span><div class="rc-track"><i class="b1"></i></div><em>SSE</em></div>
+              <div class="rc-bar-row"><span>OpenAI</span><div class="rc-track"><i class="b2"></i></div><em>compat</em></div>
+              <div class="rc-bar-row"><span>MCP</span><div class="rc-track"><i class="b3"></i></div><em>dual</em></div>
               <div class="rc-pill-row">
-                <span>builtin</span><span>global</span><span>repo</span><span class="is-hi">local</span>
+                <span>tokens</span><span>audit</span><span>zstd</span><span class="is-hi">−18.4%</span>
               </div>
             </div>
           </div>
@@ -440,11 +441,11 @@
       </div>
     </section>
 
-    <!-- ===== 2×2 局部功能微剧场（每张卡只展示一个活的局部） ===== -->
-    <section class="mp-section" id="features">
+    <!-- ===== 2×3 局部功能微剧场 ===== -->
+    <section class="mp-section mp-section-deferred" id="features">
       <div class="mp-container">
         <div class="mp-features mp-reveal">
-          <!-- 1. 对话树 -->
+          <!-- 1. 对话树与双模型编排 -->
           <article class="mp-feat">
             <div class="mp-feat-stage mp-stage-tree" aria-hidden="true">
               <svg viewBox="0 0 360 120" fill="none">
@@ -461,12 +462,29 @@
                 </circle>
               </svg>
             </div>
-            <h2 data-i18n="feat.1.t">随时分叉重来</h2>
-            <p data-i18n="feat.1.p">聊歪了不用从头打。点一下任意节点，另起一条线试新思路。</p>
-            <span class="mp-feat-tag">tree · undo · context cost</span>
+            <h2 data-i18n="feat.1.t">随时分叉与双模型编排</h2>
+            <p data-i18n="feat.1.p">聊歪了点任意节点另起分支；复杂任务交给规划 → 执行 → 审查双模型闭环，并支持回退前冲突预检。</p>
+            <span class="mp-feat-tag">tree · planner/executor/reviewer · revert</span>
           </article>
 
-          <!-- 2. Bot 团队 -->
+          <!-- 2. 多宿主机与跨端同脑 -->
+          <article class="mp-feat">
+            <div class="mp-feat-stage mp-stage-hosts" aria-hidden="true">
+              <div class="fh-grid">
+                <span class="fh-node is-on"><i></i>WSL2</span>
+                <span class="fh-link"></span>
+                <span class="fh-node is-on"><i></i>Docker</span>
+                <span class="fh-link d2"></span>
+                <span class="fh-node"><i></i>SSH</span>
+              </div>
+              <div class="fh-pill">Desktop ⇄ Android · HarmonyOS · LAN E2EE</div>
+            </div>
+            <h2 data-i18n="feat.2.t">多宿主机与跨端同脑</h2>
+            <p data-i18n="feat.2.p">一键离线部署 WSL / Docker / SSH，支持跨宿主分屏与 Bot 转移；手机与鸿蒙内置本地 Linux 运行时与雷达推送配对。</p>
+            <span class="mp-feat-tag">WSL · Docker · SSH · Android · HarmonyOS</span>
+          </article>
+
+          <!-- 3. Bot 团队与 IM 实时审批 -->
           <article class="mp-feat">
             <div class="mp-feat-stage mp-stage-squad" aria-hidden="true">
               <div class="fs-row">
@@ -478,15 +496,15 @@
               </div>
               <div class="fs-capsule">
                 <span class="mp-dm-dots"><i style="background:#3ec5a8"></i><i style="background:#9b7bf7"></i></span>
-                <span>Coder ↔ Review · DM</span>
+                <span>Feishu · Slack · Telegram · approve</span>
               </div>
             </div>
-            <h2 data-i18n="feat.2.t">会接力的队伍</h2>
-            <p data-i18n="feat.2.p">派活给 Coder，叫 Review 把关。它们间的私聊自动收成小胶囊，不刷屏。</p>
-            <span class="mp-feat-tag">82+ avatars · #group · @mention</span>
+            <h2 data-i18n="feat.3.t">Bot 团队与 IM 实时审批</h2>
+            <p data-i18n="feat.3.p">多 Bot 群聊私聊收成小胶囊；接入飞书、Slack、Telegram、Discord 等多账号渠道，流式卡片与审批操作双向同步。</p>
+            <span class="mp-feat-tag">Feishu · Slack · Telegram · Discord · DM</span>
           </article>
 
-          <!-- 3. 精确引用 -->
+          <!-- 4. Code Mode 沙箱与精确引用 -->
           <article class="mp-feat">
             <div class="mp-feat-stage mp-stage-quote" aria-hidden="true">
               <div class="fq-doc">
@@ -497,47 +515,62 @@
                 </div>
                 <div class="fq-bar m"></div>
               </div>
-              <div class="fq-fly">❝ L20–21</div>
+              <div class="fq-fly">❝ WASM · L20</div>
             </div>
-            <h2 data-i18n="feat.3.t">指哪行，引哪行</h2>
-            <p data-i18n="feat.3.p">代码、Diff、PDF、Word、Excel 同处打开，划一下就能丢回对话继续聊。</p>
-            <span class="mp-feat-tag">Monaco · Diff · PDF · Office</span>
+            <h2 data-i18n="feat.4.t">Code Mode 沙箱与精确引用</h2>
+            <p data-i18n="feat.4.p">run_code 在 QuickJS-ng WASM 与系统级隔离下安全运行并支持热切换；代码、Diff、PDF 与 Office 同屏划选直引对话。</p>
+            <span class="mp-feat-tag">QuickJS WASM · OS confine · Monaco · Office</span>
           </article>
 
-          <!-- 4. 热重载与密钥 -->
+          <!-- 5. 本地智能体与全栈语音 -->
+          <article class="mp-feat">
+            <div class="mp-feat-stage mp-stage-voice" aria-hidden="true">
+              <div class="fv-wave" aria-hidden="true">
+                <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+              </div>
+              <div class="fv-agents">
+                <span>Claude</span><span>Codex</span><span>OpenCode</span>
+              </div>
+            </div>
+            <h2 data-i18n="feat.5.t">本地智能体与全栈语音</h2>
+            <p data-i18n="feat.5.p">一键托管安装外部 CLI 并以双环卡片统一查看订阅配额；内置 Qwen3-ASR、Kokoro 中文、Gemini 转写与实时双工通话。</p>
+            <span class="mp-feat-tag">Claude · Codex · OpenCode · Qwen3-ASR · Kokoro</span>
+          </article>
+
+          <!-- 6. 外部 API / MCP 网关与热插拔 -->
           <article class="mp-feat">
             <div class="mp-feat-stage mp-stage-vault" aria-hidden="true">
               <div class="fv-chip is-plug">
                 <span class="fv-dot"></span>
-                <span>plugins/my-tool</span>
-                <em class="fv-state">reloaded</em>
+                <span>mcp 2026-07-28</span>
+                <em class="fv-state">dual-stack</em>
               </div>
               <div class="fv-chip is-lock">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-                <span>$MUSEPI_SECRET_GH</span>
+                <span>Zstd GC · salted token</span>
               </div>
             </div>
-            <h2 data-i18n="feat.4.t">边跑边换零件</h2>
-            <p data-i18n="feat.4.p">插件改完保存即重载；密钥加密留在本机，只在命令里临时注入环境变量。</p>
-            <span class="mp-feat-tag">Cordis · MCP · AES-256-GCM</span>
+            <h2 data-i18n="feat.6.t">外部 API / MCP 网关与热插拔</h2>
+            <p data-i18n="feat.6.p">默认关闭的本地网关统一暴露 REST、OpenAI 与双栈 MCP；插件能力检视器支持一键主题预览，历史会话自动 Zstd 冷压缩。</p>
+            <span class="mp-feat-tag">REST · OpenAI · MCP 2026-07-28 · Zstd GC</span>
           </article>
         </div>
       </div>
     </section>
 
     <!-- ===== 伙伴舞台（无框开放陈列） ===== -->
-    <section class="mp-section mp-section--open" id="companions">
+    <section class="mp-section mp-section--open mp-section-deferred" id="companions">
       <div class="mp-container">
         <div class="mp-stage-head mp-reveal">
           <div>
             <h2 class="mp-h2" data-i18n="pet.h2">陪你干活的小家伙</h2>
-            <p class="mp-sub" data-i18n="pet.desc">重绘品牌雪碧图、6 只像素精灵、5 套矢量轮廓——还能自己导入或在线像素手绘。</p>
+            <p class="mp-sub" data-i18n="pet.desc">25+ 内置造型、拼豆（Bead）像素模式、4×4 雪碧图与实时矢量表情——支持导入与在线手绘。</p>
           </div>
           <div class="mp-pet-states" role="tablist" aria-label="伙伴状态" data-i18n-aria="pet.states.aria">
             <button class="mp-pet-state is-active" type="button" role="tab" aria-selected="true" data-pet-state="idle" data-i18n="pet.state.idle">待机</button>
-            <button class="mp-pet-state" type="button" role="tab" aria-selected="false" data-pet-state="working" data-i18n="pet.state.working">干活</button>
-            <button class="mp-pet-state" type="button" role="tab" aria-selected="false" data-pet-state="happy" data-i18n="pet.state.happy">开心</button>
-            <button class="mp-pet-state" type="button" role="tab" aria-selected="false" data-pet-state="sleep" data-i18n="pet.state.sleep">打盹</button>
+            <button class="mp-pet-state" type="button" role="tab" aria-selected="false" tabindex="-1" data-pet-state="working" data-i18n="pet.state.working">干活</button>
+            <button class="mp-pet-state" type="button" role="tab" aria-selected="false" tabindex="-1" data-pet-state="happy" data-i18n="pet.state.happy">开心</button>
+            <button class="mp-pet-state" type="button" role="tab" aria-selected="false" tabindex="-1" data-pet-state="sleep" data-i18n="pet.state.sleep">打盹</button>
           </div>
         </div>
 
@@ -553,8 +586,8 @@
       </div>
     </section>
 
-    <!-- ===== 开源实况（极简真实数据） ===== -->
-    <section class="mp-section" id="opensource">
+    <!-- ===== 开源实况 ===== -->
+    <section class="mp-section mp-section-deferred" id="opensource">
       <div class="mp-container">
         <div class="mp-os-head mp-reveal">
           <div>
@@ -615,8 +648,8 @@
       </div>
     </section>
 
-    <!-- ===== 开源与定制（简洁一段） ===== -->
-    <section class="mp-section mp-section--compact" id="plan">
+    <!-- ===== 开源与定制 ===== -->
+    <section class="mp-section mp-section--compact mp-section-deferred" id="plan">
       <div class="mp-container mp-container--narrow">
         <div class="mp-plan mp-reveal">
           <div>
@@ -634,32 +667,39 @@
       </div>
     </section>
 
-    <!-- ===== 极简 FAQ（+ / × 折叠） ===== -->
-    <section class="mp-section mp-section--compact" id="faq">
+    <!-- ===== 原生 <details> FAQ 折叠 ===== -->
+    <section class="mp-section mp-section--compact mp-section-deferred" id="faq" aria-labelledby="faq-heading">
       <div class="mp-container mp-container--narrow">
         <div class="mp-faq-card mp-reveal">
-          <h2 class="mp-faq-title" data-i18n="faq.h2">几个常见疑问</h2>
-          <div class="mp-faq-item">
-            <button class="mp-faq-q" type="button" aria-expanded="false" aria-controls="faq-a1" id="faq-q1">
+          <h2 class="mp-faq-title" id="faq-heading" data-i18n="faq.h2">几个常见疑问</h2>
+          <details class="mp-faq-item">
+            <summary class="mp-faq-q">
               <span data-i18n="faq.q1">收费吗？接定制吗？</span>
               <i aria-hidden="true"></i>
-            </button>
-            <div class="mp-faq-a" id="faq-a1" aria-hidden="true"><div class="mp-faq-a-inner"><p data-i18n="faq.a1">现在核心全部 Apache-2.0 免费开源，未来商业形态与定价待定。定制或企业部署请联系 <code>universe_yuan@icloud.com</code>。</p></div></div>
-          </div>
-          <div class="mp-faq-item">
-            <button class="mp-faq-q" type="button" aria-expanded="false" aria-controls="faq-a2" id="faq-q2">
+            </summary>
+            <div class="mp-faq-a"><p data-i18n="faq.a1">现在核心全部 Apache-2.0 免费开源，未来商业形态与定价待定。定制或企业部署请联系 <code>universe_yuan@icloud.com</code>。</p></div>
+          </details>
+          <details class="mp-faq-item">
+            <summary class="mp-faq-q">
               <span data-i18n="faq.q2">支持哪些系统？</span>
               <i aria-hidden="true"></i>
-            </button>
-            <div class="mp-faq-a" id="faq-a2" aria-hidden="true"><div class="mp-faq-a-inner"><p data-i18n="faq.a2">macOS（Apple Silicon）、Windows 10/11（x64 / ARM64）、Linux（AppImage / deb）、Android（测试版 APK）和终端 CLI。AppImage 若缺 FUSE 2，加 <code>APPIMAGE_EXTRACT_AND_RUN=1</code> 启动或改用 <code>.deb</code>。</p></div></div>
-          </div>
-          <div class="mp-faq-item">
-            <button class="mp-faq-q" type="button" aria-expanded="false" aria-controls="faq-a3" id="faq-q3">
+            </summary>
+            <div class="mp-faq-a"><p data-i18n="faq.a2">macOS（Apple Silicon）、Windows 10/11（x64 / ARM64）、Linux（AppImage / deb）、Android（内置 PRoot Linux 的签名版 APK）、HarmonyOS（ArkTS 原生壳，内置 Linux 运行时）和终端 CLI。AppImage 若缺 FUSE 2，加 <code>APPIMAGE_EXTRACT_AND_RUN=1</code> 启动或改用 <code>.deb</code>。</p></div>
+          </details>
+          <details class="mp-faq-item">
+            <summary class="mp-faq-q">
               <span data-i18n="faq.q3">需要自己配 Key 吗？数据去哪了？</span>
               <i aria-hidden="true"></i>
-            </button>
-            <div class="mp-faq-a" id="faq-a3" aria-hidden="true"><div class="mp-faq-a-inner"><p data-i18n="faq.a3">支持 60+ 模型与本地 Ollama / LM Studio，直接走你自己的 API 配置或本地模型，不中转。会话与密钥默认只存本机；手机通过局域网扫码端到端加密配对。</p></div></div>
-          </div>
+            </summary>
+            <div class="mp-faq-a"><p data-i18n="faq.a3">支持 60+ 模型与本地 Ollama / LM Studio，直接走你自己的 API 配置或本地模型，不中转。会话与密钥默认只存本机并自动 Zstd 冷压缩；局域网雷达推送配对全程端到端加密，外部 API / MCP 网关默认关闭。</p></div>
+          </details>
+          <details class="mp-faq-item">
+            <summary class="mp-faq-q">
+              <span data-i18n="faq.q4">支持 Claude Code、Codex 这些外部 CLI 吗？</span>
+              <i aria-hidden="true"></i>
+            </summary>
+            <div class="mp-faq-a"><p data-i18n="faq.a4">支持。本地智能体中心可一键托管安装与安全升级 Claude Code、Codex、OpenCode、Grok 等运行时，在工作台与 Bot 车道统一调度，并与内置配额聚合为双环订阅视图。</p></div>
+          </details>
         </div>
       </div>
     </section>

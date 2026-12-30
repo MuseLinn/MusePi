@@ -693,6 +693,8 @@ jobs:
            run: |
               sudo apt-get update
               sudo apt-get install -y xvfb
+         - name: Build desktop Tailwind stylesheet
+           run: bun --cwd=apps/desktop run build:tailwind
          - name: Test GUI client packages (TS)
            env:
               MUSEPI_TEST_CONCURRENCY: "4"

@@ -1,4 +1,4 @@
-import "./dom-shim"; // MUST be first: GUI components touch peer-client element classes / the icon sprite at import time.
+import "./happy-dom-shim"; // MUST be first: ScrollHeaderHost populates its portal ref on mount.
 import { describe, expect, test } from "bun:test";
 import { t } from "@musepi/client-core";
 import { GroupedSessionList } from "@musepi/client-ui-sidebar/src/client/GroupedSessionList";
@@ -6,7 +6,8 @@ import { filterSessionTree } from "@musepi/client-ui-sidebar/src/client/session-
 import { SessionList, type SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
 import { SessionSearchBar } from "@musepi/client-ui-sidebar/src/client/SessionSearchBar";
 import { SessionSidebar } from "@musepi/client-ui-sidebar/src/client/SessionSidebar";
-import { createRef } from "react";
+import { act, createRef } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 
 /**
@@ -46,29 +47,40 @@ function sidebarHtml(options: {
 	sessionMeta?: Map<string, Meta>;
 	unread?: ReadonlySet<string>;
 }): string {
-	return renderToStaticMarkup(
-		<SessionSidebar
-			nodes={options.nodes}
-			sessionMeta={options.sessionMeta ?? new Map<string, Meta>()}
-			selectedId={null}
-			onSelect={() => {}}
-			onNewSession={() => {}}
-			onDisconnect={() => {}}
-			onOpenConnect={() => {}}
-			onOpenSettings={() => {}}
-			onOpenSearch={() => {}}
-			collapsed={false}
-			onDeleteArchived={async () => true}
-			unread={options.unread}
-			connected
-			daemonUrl="ws://localhost:8300"
-			onReconnect={() => {}}
-			hosts={[]}
-			onSwitchHost={() => {}}
-			onAddHost={() => {}}
-			onRemoveHost={() => {}}
-		/>,
-	);
+	const host = document.createElement("div");
+	document.body.appendChild(host);
+	const root = createRoot(host);
+	try {
+		act(() => {
+			root.render(
+				<SessionSidebar
+					nodes={options.nodes}
+					sessionMeta={options.sessionMeta ?? new Map<string, Meta>()}
+					selectedId={null}
+					onSelect={() => {}}
+					onNewSession={() => {}}
+					onDisconnect={() => {}}
+					onOpenConnect={() => {}}
+					onOpenSettings={() => {}}
+					onOpenSearch={() => {}}
+					collapsed={false}
+					onDeleteArchived={async () => true}
+					unread={options.unread}
+					connected
+					daemonUrl="ws://localhost:8300"
+					onReconnect={() => {}}
+					hosts={[]}
+					onSwitchHost={() => {}}
+					onAddHost={() => {}}
+					onRemoveHost={() => {}}
+				/>,
+			);
+		});
+		return host.innerHTML;
+	} finally {
+		act(() => root.unmount());
+		host.remove();
+	}
 }
 
 function barHtml(overrides: { open?: boolean; query?: string; matchCount?: number } = {}): string {

@@ -22,6 +22,17 @@ const SLASH_GUI_NATIVE: ReadonlySet<string> = new Set(["usage", "context", "guid
 
 /** How many sessions the "@" menu offers before the query narrows them. */
 const AT_SESSION_LIMIT = 50;
+/** How many MCP resources the "@" menu offers before the query narrows them. */
+const AT_RESOURCE_LIMIT = 40;
+
+export interface AtResourceEntry {
+	serverName: string;
+	uri: string;
+	name: string;
+	description?: string;
+	mimeType?: string;
+	isTemplate?: boolean;
+}
 
 /**
  * Text and caret for an "@" menu pick.
@@ -169,9 +180,13 @@ export function useCompletion({
 	// drops a scan that resolves after the switch.
 	const atEntriesRequestRef = useRef(0);
 	const atSessionsRequestRef = useRef(0);
+	const atResourcesRequestRef = useRef(0);
+	const [atResources, setAtResources] = useState<AtResourceEntry[] | null>(null);
 	useEffect(() => {
 		atEntriesRequestRef.current += 1;
+		atResourcesRequestRef.current += 1;
 		setAtEntries(null);
+		setAtResources(null);
 	}, [sessionId, cwd, extraRoots]);
 	/** Session candidates for the "@" menu — loaded on first open, so a
 	 *  session is referenced the same way a file is. */
@@ -371,6 +386,21 @@ export function useCompletion({
 					})
 					.catch(() => {});
 			}
+			if (!atResources && rpc) {
+				const request = ++atResourcesRequestRef.current;
+				void rpc
+					.request<{ resources?: AtResourceEntry[] }>("connectors.resources", {
+						...(sessionId ? { sessionId } : {}),
+						...(cwd ? { cwd } : {}),
+					})
+					.then(res => {
+						if (atResourcesRequestRef.current !== request) return;
+						setAtResources(Array.isArray(res?.resources) ? res.resources : []);
+					})
+					.catch(() => {
+						if (atResourcesRequestRef.current === request) setAtResources([]);
+					});
+			}
 		} else {
 			setAtOpen(false);
 		}
@@ -402,6 +432,15 @@ export function useCompletion({
 					cwd: s.cwd,
 					updatedAt: s.updatedAt,
 				})),
+			...(atResources ?? []).map((r): AtCandidate => ({
+				kind: "resource",
+				serverName: r.serverName,
+				uri: r.uri,
+				name: r.name,
+				...(r.description ? { description: r.description } : {}),
+				...(r.mimeType ? { mimeType: r.mimeType } : {}),
+				...(r.isTemplate ? { isTemplate: true } : {}),
+			})),
 			...(atEntries ?? []).map((e): AtCandidate => ({ kind: "file", ...e })),
 		],
 		atQuery,
@@ -409,7 +448,13 @@ export function useCompletion({
 	// A picker is not a directory listing: cap the session half so a long
 	// history cannot push the file half out of the menu.
 	let sessionSlots = AT_SESSION_LIMIT;
+	let resourceSlots = AT_RESOURCE_LIMIT;
 	const atFilter = atRanked.filter(candidate => {
+		if (candidate.kind === "resource") {
+			if (resourceSlots <= 0) return false;
+			resourceSlots -= 1;
+			return true;
+		}
 		if (candidate.kind !== "session") return true;
 		if (sessionSlots <= 0) return false;
 		sessionSlots -= 1;
@@ -419,9 +464,10 @@ export function useCompletion({
 	const insertAt = (candidate: AtCandidate | string): void => {
 		const ta = taRef.current;
 		if (!ta) return;
-		// A session inserts a read-tool-resolvable URL; a file inserts its path
-		// (absolute for additional roots, whose relative path would resolve
-		// against the wrong directory).
+		// A session inserts a read-tool-resolvable URL; a resource inserts its
+		// standard `mcp://<uri>` reference; a file inserts its path (absolute
+		// for additional roots, whose relative path would resolve against the
+		// wrong directory).
 		const inserted =
 			typeof candidate === "string"
 				? candidate
@@ -432,7 +478,11 @@ export function useCompletion({
 						candidate.name
 					: candidate.kind === "session"
 						? `history://${candidate.id}`
-						: (candidate.insertPath ?? candidate.path);
+						: candidate.kind === "resource"
+							? candidate.uri.startsWith("mcp://")
+								? candidate.uri
+								: `mcp://${candidate.uri}`
+							: (candidate.insertPath ?? candidate.path);
 		// Replace the "@query" token in place: the @ may sit mid-line after
 		// Chinese text or punctuation, so the split runs through its anchor.
 		const { next, caret } = applyAtInsertion(ta.value, atAnchor, atQuery, inserted);

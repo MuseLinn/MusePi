@@ -612,8 +612,9 @@
     }
   }
 
+  var heroInView = true;
   function heroTick(now) {
-    if (reduceMotion) { heroAnim.raf = 0; return; }
+    if (reduceMotion || !heroInView) { heroAnim.raf = 0; return; }
     var dt = Math.min(Math.max(now - heroAnim.lastNow, 0), 64);
     heroAnim.lastNow = now;
     if (!document.hidden) {
@@ -659,9 +660,15 @@
     heroAnim.raf = window.requestAnimationFrame(heroTick);
   }
   function startHeroLoop() {
-    if (reduceMotion || heroAnim.raf || !heroEye0) return;
+    if (reduceMotion || !heroInView || heroAnim.raf || !heroEye0) return;
     heroAnim.lastNow = performance.now();
     heroAnim.raf = window.requestAnimationFrame(heroTick);
+  }
+  function stopHeroLoop() {
+    if (heroAnim.raf) {
+      window.cancelAnimationFrame(heroAnim.raf);
+      heroAnim.raf = 0;
+    }
   }
 
   function fireSpark(scene) {
@@ -693,6 +700,7 @@
       var on = btn.getAttribute("data-scene-btn") === active;
       btn.classList.toggle("is-active", on);
       btn.setAttribute("aria-selected", on ? "true" : "false");
+      btn.setAttribute("tabindex", on ? "0" : "-1");
       var bar = btn.querySelector("i");
       if (bar && on) {
         bar.style.animation = "none";
@@ -705,10 +713,10 @@
   }
 
   function scheduleNext() {
-    if (sceneTimer) window.clearTimeout(sceneTimer);
-    if (!playing) return;
+    if (sceneTimer) { window.clearTimeout(sceneTimer); sceneTimer = null; }
+    if (!playing || !heroInView || document.hidden) return;
     sceneTimer = window.setTimeout(function () {
-      if (!document.hidden && playing) {
+      if (!document.hidden && playing && heroInView) {
         showScene(SCENES[(sceneIdx + 1) % SCENES.length], false);
       }
       scheduleNext();
@@ -725,10 +733,30 @@
     scheduleNext();
   }
 
+  function wireTablistKeyboard(buttons, onActivate) {
+    if (!buttons || !buttons.length) return;
+    buttons.forEach(function (btn, idx) {
+      btn.addEventListener("keydown", function (ev) {
+        var next = -1;
+        if (ev.key === "ArrowRight") next = (idx + 1) % buttons.length;
+        else if (ev.key === "ArrowLeft") next = (idx - 1 + buttons.length) % buttons.length;
+        else if (ev.key === "Home") next = 0;
+        else if (ev.key === "End") next = buttons.length - 1;
+        if (next < 0) return;
+        ev.preventDefault();
+        buttons[next].focus();
+        onActivate(buttons[next]);
+      });
+    });
+  }
+
   sceneBtns.forEach(function (btn) {
     btn.addEventListener("click", function () {
       showScene(btn.getAttribute("data-scene-btn"), true);
     });
+  });
+  wireTablistKeyboard(sceneBtns, function (btn) {
+    showScene(btn.getAttribute("data-scene-btn"), true);
   });
 
   if (mascotBtn) {
@@ -770,14 +798,21 @@
       assetKey: "linux-appimage",
     },
     android: {
-      zh: ["下载 Android 测试版", "arm64 · .apk"],
-      en: ["Download Android Beta", "arm64 · .apk"],
-      cmd: "MusePi Android pairs over LAN QR with your desktop daemon (E2EE)",
+      zh: ["下载 Android 签名版", "内置 PRoot Linux · 雷达推送配对 · Live Updates"],
+      en: ["Download Android APK", "Built-in PRoot Linux · radar push pairing · Live Updates"],
+      cmd: "局域网近场雷达发现主机 → 桌面弹窗一键放行（E2EE）",
+      cmdEn: "LAN proximity radar → desktop push-to-approve pairing (E2EE)",
       assetKey: "android",
     },
+    harmony: {
+      zh: ["HarmonyOS 原生壳", "ArkTS NEXT · 内置 Linux 运行时 · 实况窗呼吸岛"],
+      en: ["HarmonyOS Native Shell", "ArkTS NEXT · built-in Linux runtime · Live View island"],
+      cmd: "git clone https://github.com/MuseLinn/MusePi.git && cd MusePi/apps/harmony",
+      assetKey: "harmony",
+    },
     cli: {
-      zh: ["终端 TUI / CLI", "Bun 全局安装（npm 源）· 备选 npm"],
-      en: ["Terminal TUI / CLI", "Global Bun install (npm) · npm alt"],
+      zh: ["终端 TUI / CLI", "Bun 1.5 原生加速 · 独立二进制瘦身 18.4%"],
+      en: ["Terminal TUI / CLI", "Bun 1.5 native · 18.4% smaller standalone binary"],
       cmd: "bun install -g @musepi/pi-coding-agent",
       assetKey: "npm",
     },
@@ -810,7 +845,10 @@
     if (!latestStats) return fallback;
     if (osKey === "android") {
       return (latestStats.latestMobile && latestStats.latestMobile.asset && latestStats.latestMobile.asset.url) ||
-        "https://github.com/MuseLinn/MusePi/releases/tag/mobile-v0.8.2";
+        "https://github.com/MuseLinn/MusePi/releases?q=mobile-v";
+    }
+    if (osKey === "harmony") {
+      return "https://github.com/MuseLinn/MusePi/releases?q=harmony-v";
     }
     var assets = (latestStats.latestDesktop && latestStats.latestDesktop.assets) || [];
     var re = ASSET_MATCHERS[OS_CFG[osKey].assetKey];
@@ -818,7 +856,7 @@
     return (hit && hit.url) || fallback;
   }
 
-  function selectOs(key) {
+  function selectOs(key, shouldScroll) {
     if (!OS_CFG[key]) key = "mac";
     activeOs = key;
     var cfg = OS_CFG[key];
@@ -830,8 +868,8 @@
         : pair[1];
     }
     if (instCmd) {
-      instCmd.textContent = key === "android" && lang() === "zh"
-        ? "局域网扫码连接桌面后台，全程端到端加密"
+      instCmd.textContent = key === "android"
+        ? (lang() === "en" ? cfg.cmdEn : cfg.cmd)
         : cfg.cmd;
     }
     if (dlMain) dlMain.href = resolveAssetUrl(key);
@@ -843,13 +881,20 @@
       var on = btn.getAttribute("data-os") === key;
       btn.classList.toggle("is-active", on);
       btn.setAttribute("aria-selected", on ? "true" : "false");
+      btn.setAttribute("tabindex", on ? "0" : "-1");
       if (on) activeTab = btn;
     });
     positionOsThumb(activeTab);
+    if (shouldScroll && activeTab && activeTab.scrollIntoView) {
+      activeTab.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
   }
 
   osTabs.forEach(function (btn) {
-    btn.addEventListener("click", function () { selectOs(btn.getAttribute("data-os")); });
+    btn.addEventListener("click", function () { selectOs(btn.getAttribute("data-os"), true); });
+  });
+  wireTablistKeyboard(osTabs, function (btn) {
+    selectOs(btn.getAttribute("data-os"), true);
   });
   window.addEventListener("resize", function () {
     positionOsThumb(osTabs.filter(function (b) { return b.getAttribute("data-os") === activeOs; })[0]);
@@ -1059,17 +1104,20 @@
     updateReadout(findCompanion(selectedCompanionKey) || roster[0]);
   }
 
-  petStateBtns.forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      petState = btn.getAttribute("data-pet-state") || "idle";
-      petStateBtns.forEach(function (b) {
-        var on = b === btn;
-        b.classList.toggle("is-active", on);
-        b.setAttribute("aria-selected", on ? "true" : "false");
-      });
-      renderPetParade();
+  function activatePetState(btn) {
+    petState = btn.getAttribute("data-pet-state") || "idle";
+    petStateBtns.forEach(function (b) {
+      var on = b === btn;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+      b.setAttribute("tabindex", on ? "0" : "-1");
     });
+    renderPetParade();
+  }
+  petStateBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () { activatePetState(btn); });
   });
+  wireTablistKeyboard(petStateBtns, activatePetState);
 
   fetch(COMPANIONS_URL)
     .then(function (r) { return r.ok ? r.json() : null; })
@@ -1230,19 +1278,6 @@
     .then(function (data) { if (data) applyStats(data); })
     .catch(function () {});
 
-  /* ---------- FAQ 手风琴 (+ -> ×) ---------- */
-  document.querySelectorAll(".mp-faq-q").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      var panel = document.getElementById(btn.getAttribute("aria-controls"));
-      var open = btn.getAttribute("aria-expanded") !== "true";
-      btn.setAttribute("aria-expanded", open ? "true" : "false");
-      if (panel) {
-        panel.classList.toggle("is-open", open);
-        panel.setAttribute("aria-hidden", open ? "false" : "true");
-      }
-    });
-  });
-
   /* ---------- 顶栏滚动 & Scroll Progress Fallback & 移动菜单 & Reveal ---------- */
   var topbar = document.getElementById("topbar");
   var scrollProgress = document.getElementById("mp-scroll-progress");
@@ -1264,17 +1299,18 @@
   var reelBtns = Array.prototype.slice.call(document.querySelectorAll("[data-reel-btn]"));
   var reelScenes = Array.prototype.slice.call(document.querySelectorAll("[data-reel-scene]"));
   var reelProgs = Array.prototype.slice.call(document.querySelectorAll("[data-reel-prog]"));
-  var REEL_LABELS = ["ACT 01 / WORKBENCH", "ACT 02 / AUTOMATE", "ACT 03 / EXTEND"];
+  var REEL_LABELS = ["ACT 01 / MULTI-HOST", "ACT 02 / SANDBOX & VOICE", "ACT 03 / GATEWAY & SCALE"];
   var REEL_ACT_MS = 6000;
   var reelAct = 0;
   var reelPlaying = !reduceMotion;
+  var reelInView = true;
   var reelTimer = null;
 
   function renderReel(idx) {
     reelAct = ((idx % 3) + 3) % 3;
     if (reelFrame) {
       reelFrame.setAttribute("data-act", String(reelAct));
-      reelFrame.setAttribute("data-playing", reelPlaying ? "true" : "false");
+      reelFrame.setAttribute("data-playing", reelPlaying && reelInView ? "true" : "false");
     }
     if (reelLabel) reelLabel.textContent = REEL_LABELS[reelAct];
     if (reelClock) reelClock.textContent = "00:" + String(reelAct * 6).padStart(2, "0");
@@ -1282,6 +1318,7 @@
       var active = i === reelAct;
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-selected", active ? "true" : "false");
+      btn.setAttribute("tabindex", active ? "0" : "-1");
     });
     reelScenes.forEach(function (scene, i) {
       var active = i === reelAct;
@@ -1297,7 +1334,7 @@
   }
   function scheduleReel() {
     if (reelTimer) { clearTimeout(reelTimer); reelTimer = null; }
-    if (!reelPlaying || !reelFrame) return;
+    if (!reelPlaying || !reelInView || document.hidden || !reelFrame) return;
     reelTimer = setTimeout(function () {
       renderReel(reelAct + 1);
       scheduleReel();
@@ -1309,6 +1346,10 @@
         renderReel(Number(btn.getAttribute("data-reel-btn")) || 0);
         scheduleReel();
       });
+    });
+    wireTablistKeyboard(reelBtns, function (btn) {
+      renderReel(Number(btn.getAttribute("data-reel-btn")) || 0);
+      scheduleReel();
     });
     if (reelToggle) {
       reelToggle.setAttribute("data-paused", reelPlaying ? "false" : "true");
@@ -1323,6 +1364,43 @@
     renderReel(0);
     scheduleReel();
   }
+
+  /* 离屏与标签页隐藏时暂停首屏 RAF 与定时器，节约资源 */
+  var homeSection = document.getElementById("home");
+  var reelSection = document.getElementById("reel");
+  if ("IntersectionObserver" in window) {
+    if (homeSection) {
+      new IntersectionObserver(function (entries) {
+        var visible = entries[0] ? entries[0].isIntersecting : true;
+        heroInView = visible;
+        if (visible && !document.hidden) {
+          startHeroLoop();
+          scheduleNext();
+        } else {
+          stopHeroLoop();
+          if (sceneTimer) { window.clearTimeout(sceneTimer); sceneTimer = null; }
+        }
+      }, { rootMargin: "200px" }).observe(homeSection);
+    }
+    if (reelSection && reelFrame) {
+      new IntersectionObserver(function (entries) {
+        reelInView = entries[0] ? entries[0].isIntersecting : true;
+        reelFrame.setAttribute("data-playing", reelPlaying && reelInView ? "true" : "false");
+        scheduleReel();
+      }, { rootMargin: "120px" }).observe(reelSection);
+    }
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) {
+      stopHeroLoop();
+      if (sceneTimer) { window.clearTimeout(sceneTimer); sceneTimer = null; }
+      if (reelTimer) { clearTimeout(reelTimer); reelTimer = null; }
+    } else {
+      startHeroLoop();
+      scheduleNext();
+      scheduleReel();
+    }
+  });
 
   var navToggle = document.getElementById("nav-toggle");
   var nav = document.getElementById("mp-nav");

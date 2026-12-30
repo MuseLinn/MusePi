@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <code>musepi</code> CLI · Electron desktop GUI · Cordis plugins · daemon service
+  <code>Desktop workbench</code> · <code>TUI / CLI</code> · <code>Android &amp; HarmonyOS</code> · <code>Multi-Host</code> · <code>Code Mode</code> · <code>External API &amp; MCP</code>
 </p>
 
 <p align="center">
@@ -32,7 +32,7 @@
 
 ---
 
-MusePi combines a coding agent, an Electron workbench, a terminal UI, and remote clients. The desktop app includes an editable file workspace, review tools, a managed browser, a desktop pet, and a capability center for first-party and third-party Cordis plugins. MusePi is independently versioned; reference projects are absorption sources only, never version-alignment targets.
+MusePi is a local-first AI workbench spanning desktop, terminal UI, Android, and HarmonyOS (with on-device Linux runtimes). It unifies multi-host remote deployments (WSL / Docker / SSH), managed local agents (Claude Code, Codex, OpenCode, Grok), editable files and review tools, a managed browser subagent, a Cordis capability center, isolated Code Mode execution, and a default-off External API / OpenAI / dual-stack MCP gateway. MusePi is independently versioned; reference projects are absorption sources only, never version-alignment targets.
 
 ## Install
 
@@ -41,8 +41,8 @@ MusePi combines a coding agent, an Electron workbench, a terminal UI, and remote
 Download version-matched desktop installers and Android packages from the [releases page](https://github.com/MuseLinn/MusePi/releases). The [MusePi website](https://muselinn.github.io/MusePi/) provides bilingual download guides.
 
 - **Desktop:** macOS `.dmg`, Windows per-user `setup.exe`, Linux `.AppImage` / `.deb`. An AppImage needs `libfuse.so.2` (FUSE 2) to mount. On a system with only FUSE 3, run `APPIMAGE_EXTRACT_AND_RUN=1 ./MusePi-*.AppImage`, or install the `.deb`.
-- **Android:** install the arm64 APK from the `mobile-v*` release and pair with a host on the local network.
-- **HarmonyOS:** the NEXT WebView shell in `apps/harmony` builds with DevEco Studio; no prebuilt package is published yet.
+- **Android:** install the signed arm64 APK from the `mobile-v*` release with a built-in PRoot Ubuntu 24.04 local Linux runtime, LAN proximity-radar push-to-approve pairing, Live Updates lock-screen approvals, and encrypted Sync.
+- **HarmonyOS:** ArkTS NEXT shell in `apps/harmony` with a built-in Linux VM runtime, Live View breathing island, fold-half approval dock, and native proximity-radar push pairing (build with DevEco Studio or install the unsigned universal HAP from `harmony-v*` releases).
 - **Terminal:** install and update `musepi` from the npm channel using `bun install -g` or the one-line auto-installer (which installs Bun if missing and falls back to the standalone GitHub binary only when needed).
 
 Recommended (npm channel):
@@ -101,21 +101,21 @@ See [docs/github-runner.md](docs/github-runner.md) for security, authorization, 
 
 ### Desktop workbench
 
-- **Agent workspace:** session history and branching, provider-qualified model selection, slash commands, shell commands, file and session references, approvals, context compaction, and task tracking.
-- **Editable files:** tabs, a non-modal file tree, Monaco-based editing, Markdown editing, document and media viewers, selection references, Git changes, issues, and pull requests.
-- **Customizable shell:** theme, accent, density, liquid-glass surfaces, Knowledge Work / Software Engineering interface layouts, shared pointer-light 1px edge glow, smooth CodeMirror typing caret, GPU energy thinking slider with brand tinting, command palette, configurable shortcuts, right-side surfaces, terminal tabs, and a managed in-app browser.
-- **Usage insights and onboarding:** collapsible empty-state stats card with classic-book token equivalents, total/billable token scope, linear quota-depletion forecasts, click-to-focus model trends, and an animated interactive setup guide.
-- **Voice, privacy, and notifications:** streaming dictation in composers, Windows hold-to-talk, per-session persistent/incognito/temporary memory modes, and an in-memory notification center that keeps toast history for the application session.
-- **Desktop companion:** complete 3-mode system — the redesigned champagne-gold MusePi brand spritesheet (8×9 RGBA grid), 6 built-in minimal pixel pets (starting with **Miu / 缪灵**, plus custom pixel editor and JSON import/export), and accent-tinted vector body contours — with non-persistent typing/workflow micro-reactions, caret-anchored seasonal snow shedding, status bubbles, tray controls, and cross-window activity updates.
-- **Capability center:** manage skills, plugins, and marketplace packages. Official modules and external packages use the Cordis lifecycle and shared component availability rather than separate package switches.
-- **Remote access:** collaborate through encrypted links, connect remote daemon instances, and use mobile clients to manage sessions.
-- **Bot lane and automations:** bot teams with a main bot, pinned sections, direct messages and group rooms; four code-mode tiers (off / hybrid / script / code-only) plus follow-global; routines with schedule and watch triggers; per-bot computer-operation tiers and graduated preset templates.
+- **Agent workspace & orchestrator:** session history and branching, `history://current` recovery, `provider/id` model routing, dual-model orchestrator (planner / executor / reviewer), slash and shell commands, structured file and session quotes, interactive widgets with preflight auto-repair and revision folding, approvals, context compaction, and task tracking.
+- **Multi-host & remote deployment:** unified local and remote instance sidebar, cross-host split panes and Bot transfers, one-click offline WSL / Docker / SSH deployment, LAN proximity-radar push-to-approve pairing, encrypted Sync, and live remote terminal streaming.
+- **Local agents & unified quotas:** managed one-click CLI install, version checks, and turn-gated updates for external runtimes (Claude Code, Codex, OpenCode, Grok) inside workbench and Bot lanes, paired with unified built-in and local-agent subscription dual-ring quota cards and grouped model, Bot, and project leaderboards.
+- **Editable files & review:** tabs, a non-modal file tree, Monaco and Markdown editing, PDF, Office, and media viewers, hover quick actions and single-edit diff review with line-anchored file reveal, Git changes, issues, and pull requests.
+- **Customizable shell & motion:** theme, accent, density, liquid-glass surfaces, compositor scroll-edge progressive blur, Knowledge Work / Software Engineering interface layouts, shared pointer-light 1px edge glow, smooth CodeMirror typing caret, GPU energy thinking slider with brand tinting, classic micro-effects and welcome composer morph, command palette, configurable shortcuts, right-side surfaces, terminal tabs, and a managed browser subagent.
+- **Desktop companion:** complete 3-mode system — the champagne-gold MusePi brand spritesheet (8×9 RGBA grid), 6 built-in minimal pixel pets (starting with **Miu / 缪灵**, plus custom pixel editor and JSON import/export), and 20+ accent-tinted vector body contours — with non-persistent typing/workflow micro-reactions, caret-anchored seasonal snow shedding, status bubbles, tray controls, and cross-window activity updates.
+- **Voice, IM channels & storage:** offline and cloud speech (Qwen3-ASR, Kokoro-82M / Matcha-TTS, Edge Neural TTS, Gemini Transcribe 1), two-layer live voice calls, hold-to-talk dictation, per-session persistent/incognito/temporary memory modes, multi-account IM channels (Feishu/Lark, Slack, Telegram, Discord, WeCom, DingTalk, QQ, WeChat) with live streaming cards and clickable cross-device approvals, plus transparent Zstd session cold compression, media normalization, and automatic storage GC.
+- **Capability center & plugins:** Cordis plugin lifecycle, marketplace and same-source one-click upgrades, capability inspectors (full README, clickable starter prompts, skills, agents, hooks, MCP health alerts, MCP App sidebars, one-click theme swatches), and path/secret/preset config inputs.
+- **Bot lane & automations:** bot teams with a main bot, pinned sections, direct messages and group rooms, cross-host work surfaces, routines with schedule and watch triggers, per-bot computer-operation tiers, and graduated preset templates.
 
-### Agent engine
+### Agent engine & gateway
 
-- Multiple model providers and routing controls; LSP and DAP integration; parallel subagents; session memory; ACP; and local or remote collaboration.
-- File, search, shell, code-intelligence, browser, desktop, GitHub, image, speech, memory, and skill tools. Optional tools remain controlled by settings and extension scope.
-- Presets combine extension selection, prompt sections, and settings. Session presets lock after the first turn.
+- **Code Mode isolated execution:** `run_code` runs with QuickJS-ng WASM sandboxing, dry-run validation, OS-level confinement, background execution, session hot-switching (`setCodeMode`), code-only orchestrator parity, and unified desktop/TUI renderers.
+- **External API & dual-stack MCP gateway:** default-off local HTTP gateway exposing REST + SSE, OpenAPI 3.1, OpenAI-compatible chat, and dual-stack MCP (`2026-07-28` + legacy) with salted scoped tokens, private-bot isolation, metadata-only audit logs, idempotent run ledgers, and per-tool MCP token budget eviction.
+- **Core runtime:** multiple model providers and routing controls, LSP and DAP integration, parallel subagents, built-in browser subagent, session memory (with Gemini embeddings), ACP, presets (locked after the first turn), and Bun 1.5 native runtime optimizations.
 
 Detailed behavior belongs to the living documents under `docs/`, not to a feature inventory in this README.
 
@@ -152,6 +152,7 @@ flowchart LR
 | --- | --- |
 | `apps/desktop` | Electron shell, desktop renderer, official GUI plugins, installer and updater |
 | `packages/client-core` | Shared React components, transcript, widgets, i18n, and collab web UI |
+| `packages/client/*` | Modular UI primitives, motion kernel, themes, charts, slots, plugin market, and locale packages |
 | `packages/coding-agent` | CLI, daemon (L2 host services over one RPC dispatcher), sessions, tools, bundled Cordis plugins, and extension runtime |
 | `apps/mobile`, `apps/harmony` | Android and HarmonyOS shells |
 | `packages/collab-proto`, `packages/wire`, `packages/sdk` | Transport, persisted contracts, and client SDK |
@@ -175,7 +176,7 @@ bun run test             # repository test runner
 bun run lint             # Bun lint and Rust lint
 ```
 
-Bun 1.5 ships built-in `bun check`, `bun lint`, and `bun fmt`. Because this repository defines scripts with those names, the bare commands keep running the package scripts, which delegate to `bun check --no-script`, `bun lint --no-script`, and `bun fmt --no-script` (configured in `bunfig.toml`). Keep using the package scripts above for repository gates: `bun run check` also runs tool checks and Rust fmt/clippy when Rust inputs changed (or under CI). `tsgo` (pinned TypeScript 7.0 native preview) remains only for `.d.ts` declaration emit (`packages/coding-agent/tsconfig.plugin-host.json` and `scripts/npm-publish.ts`). `bun compile` (Bun 1.5's experimental ahead-of-time compiler) is not used by the release binary pipeline.
+Bun 1.5 ships built-in `bun check`, `bun lint`, and `bun fmt`. Because this repository defines scripts with those names, the bare commands keep running the package scripts, which delegate to `bun check --no-script`, `bun lint --no-script`, and `bun fmt --no-script` (configured in `bunfig.toml`). Keep using the package scripts above for repository gates: `bun run check` also runs tool checks and Rust fmt/clippy when Rust inputs changed (or under CI). `tsgo` (pinned TypeScript 7.0 native preview) remains only for `.d.ts` declaration emit (`packages/coding-agent/tsconfig.plugin-host.json` and `scripts/npm-publish.ts`). Default release binaries use Bun 1.5 safe CLI trim, full minification, and ESM depth-0 bytecode (keeping `BUN_BE_BUN=1` intact with automatic host-Bun fallback), while experimental `--aot` (`bun compile`) remains opt-in.
 
 Useful entry points:
 

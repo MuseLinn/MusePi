@@ -1,47 +1,47 @@
 {
   "repo": "MuseLinn/MusePi",
-  "generatedAt": "2026-12-20T16:56:04.408Z",
+  "generatedAt": "2026-12-30T13:59:07.198Z",
   "stars": 23,
   "forks": 2,
   "license": "Apache-2.0",
-  "pushedAt": "2026-12-20T04:16:28Z",
-  "releasesCount": 65,
+  "pushedAt": "2026-12-30T13:34:20Z",
+  "releasesCount": 73,
   "downloads": {
-    "total": 2575,
+    "total": 2809,
     "byMonth": [
       {
         "month": "2026-08",
-        "downloads": 198,
+        "downloads": 200,
         "releases": 9
       },
       {
         "month": "2026-09",
-        "downloads": 1214,
+        "downloads": 1223,
         "releases": 31
       },
       {
         "month": "2026-10",
-        "downloads": 507,
+        "downloads": 509,
         "releases": 10
       },
       {
         "month": "2026-11",
-        "downloads": 454,
+        "downloads": 455,
         "releases": 9
       },
       {
         "month": "2026-12",
-        "downloads": 202,
-        "releases": 6
+        "downloads": 422,
+        "releases": 14
       }
     ],
     "byPlatform": {
-      "macos": 315,
-      "windows": 586,
-      "linux": 578,
+      "macos": 349,
+      "windows": 630,
+      "linux": 662,
       "android": 162,
-      "cli": 769,
-      "other": 165
+      "cli": 831,
+      "other": 175
     }
   },
   "starHistory": [
@@ -128,117 +128,117 @@
   ],
   "npm": {
     "package": "@musepi/pi-coding-agent",
-    "lastMonth": 339
+    "lastMonth": 833
   },
   "latestDesktop": {
-    "tag": "v0.8.2",
-    "publishedAt": "2026-12-17T18:01:33Z",
-    "url": "https://github.com/MuseLinn/MusePi/releases/tag/v0.8.2",
+    "tag": "v0.9.0",
+    "publishedAt": "2026-12-29T06:23:40Z",
+    "url": "https://github.com/MuseLinn/MusePi/releases/tag/v0.9.0",
     "assets": [
       {
-        "name": "MusePi-0.8.2-arm64-mac.zip",
-        "size": 847450561,
-        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.8.2/MusePi-0.8.2-arm64-mac.zip",
-        "downloads": 3,
-        "platform": "macos"
-      },
-      {
-        "name": "MusePi-0.8.2-setup.exe",
-        "size": 775271936,
-        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.8.2/MusePi-0.8.2-setup.exe",
-        "downloads": 7,
-        "platform": "windows"
-      },
-      {
-        "name": "MusePi-0.8.2-arm64.AppImage",
-        "size": 785624675,
-        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.8.2/MusePi-0.8.2-arm64.AppImage",
-        "downloads": 3,
-        "platform": "linux"
-      },
-      {
-        "name": "MusePi-0.8.2-x86_64.AppImage",
-        "size": 784949266,
-        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.8.2/MusePi-0.8.2-x86_64.AppImage",
-        "downloads": 3,
-        "platform": "linux"
-      },
-      {
-        "name": "MusePi-0.8.2-amd64.deb",
-        "size": 717871440,
-        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.8.2/MusePi-0.8.2-amd64.deb",
-        "downloads": 2,
-        "platform": "linux"
-      },
-      {
-        "name": "MusePi-0.8.2-arm64.deb",
-        "size": 701069308,
-        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.8.2/MusePi-0.8.2-arm64.deb",
-        "downloads": 2,
-        "platform": "linux"
-      },
-      {
-        "name": "MusePi-0.8.2-arm64.dmg",
-        "size": 845014173,
-        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.8.2/MusePi-0.8.2-arm64.dmg",
-        "downloads": 4,
-        "platform": "macos"
-      },
-      {
-        "name": "MusePi-0.8.2-arm64-setup.exe",
-        "size": 746934784,
-        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.8.2/MusePi-0.8.2-arm64-setup.exe",
-        "downloads": 2,
-        "platform": "windows"
-      },
-      {
-        "name": "musepi-windows-x64.exe",
-        "size": 201143296,
-        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.8.2/musepi-windows-x64.exe",
-        "downloads": 2,
+        "name": "musepi-linux-musl-arm64",
+        "size": 221310480,
+        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.9.0/musepi-linux-musl-arm64",
+        "downloads": 1,
         "platform": "cli"
       },
       {
         "name": "musepi-linux-musl-x64",
-        "size": 191620632,
-        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.8.2/musepi-linux-musl-x64",
-        "downloads": 1,
-        "platform": "cli"
-      },
-      {
-        "name": "musepi-linux-musl-arm64",
-        "size": 189209816,
-        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.8.2/musepi-linux-musl-arm64",
-        "downloads": 1,
-        "platform": "cli"
-      },
-      {
-        "name": "musepi-linux-x64",
-        "size": 233134256,
-        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.8.2/musepi-linux-x64",
+        "size": 236232272,
+        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.9.0/musepi-linux-musl-x64",
         "downloads": 1,
         "platform": "cli"
       },
       {
         "name": "musepi-browser-relay-extension.zip",
         "size": 4436,
-        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.8.2/musepi-browser-relay-extension.zip",
-        "downloads": 4,
+        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.9.0/musepi-browser-relay-extension.zip",
+        "downloads": 5,
         "platform": "other"
       },
       {
         "name": "musepi-darwin-arm64",
-        "size": 172184048,
-        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.8.2/musepi-darwin-arm64",
+        "size": 222685760,
+        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.9.0/musepi-darwin-arm64",
         "downloads": 2,
         "platform": "cli"
       },
       {
         "name": "musepi-linux-arm64",
-        "size": 196856824,
-        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.8.2/musepi-linux-arm64",
+        "size": 232312240,
+        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.9.0/musepi-linux-arm64",
         "downloads": 1,
         "platform": "cli"
+      },
+      {
+        "name": "musepi-windows-x64.exe",
+        "size": 248767488,
+        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.9.0/musepi-windows-x64.exe",
+        "downloads": 3,
+        "platform": "cli"
+      },
+      {
+        "name": "musepi-linux-x64",
+        "size": 285448720,
+        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.9.0/musepi-linux-x64",
+        "downloads": 1,
+        "platform": "cli"
+      },
+      {
+        "name": "MusePi-0.9.0-setup.exe",
+        "size": 928039936,
+        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.9.0/MusePi-0.9.0-setup.exe",
+        "downloads": 5,
+        "platform": "windows"
+      },
+      {
+        "name": "MusePi-0.9.0-x86_64.AppImage",
+        "size": 807371006,
+        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.9.0/MusePi-0.9.0-x86_64.AppImage",
+        "downloads": 1,
+        "platform": "linux"
+      },
+      {
+        "name": "MusePi-0.9.0-arm64-mac.zip",
+        "size": 896196626,
+        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.9.0/MusePi-0.9.0-arm64-mac.zip",
+        "downloads": 1,
+        "platform": "macos"
+      },
+      {
+        "name": "MusePi-0.9.0-arm64.AppImage",
+        "size": 804614330,
+        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.9.0/MusePi-0.9.0-arm64.AppImage",
+        "downloads": 1,
+        "platform": "linux"
+      },
+      {
+        "name": "MusePi-0.9.0-arm64.deb",
+        "size": 730951436,
+        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.9.0/MusePi-0.9.0-arm64.deb",
+        "downloads": 1,
+        "platform": "linux"
+      },
+      {
+        "name": "MusePi-0.9.0-arm64-setup.exe",
+        "size": 892633600,
+        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.9.0/MusePi-0.9.0-arm64-setup.exe",
+        "downloads": 1,
+        "platform": "windows"
+      },
+      {
+        "name": "MusePi-0.9.0-amd64.deb",
+        "size": 756298088,
+        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.9.0/MusePi-0.9.0-amd64.deb",
+        "downloads": 1,
+        "platform": "linux"
+      },
+      {
+        "name": "MusePi-0.9.0-arm64.dmg",
+        "size": 893606979,
+        "url": "https://github.com/MuseLinn/MusePi/releases/download/v0.9.0/MusePi-0.9.0-arm64.dmg",
+        "downloads": 1,
+        "platform": "macos"
       }
     ]
   },
@@ -256,38 +256,38 @@
   },
   "recentChanges": [
     {
-      "title": "wake idle turn on newest-message thumbs-up (W581)",
-      "tag": "f85ecf4",
-      "url": "https://github.com/MuseLinn/MusePi/commit/f85ecf4a1aa7a1df3897c7fcad12bc1b2024e2d7",
-      "date": "2026-12-20T04:14:42Z",
+      "title": "declare @capacitor/core dependency for isolated Bun installs",
+      "tag": "d29e1ef",
+      "url": "https://github.com/MuseLinn/MusePi/commit/d29e1ef5fc323ddb98cbb945e46c016c3cdf68de",
+      "date": "2026-12-30T13:22:56Z",
       "kind": "commit"
     },
     {
-      "title": "W580 move MCP, side-question and media copy into locale dictionaries",
-      "tag": "c58177b",
-      "url": "https://github.com/MuseLinn/MusePi/commit/c58177bc4db37e54cc536434cc0ef8643fe93cbd",
-      "date": "2026-12-20T03:51:59Z",
+      "title": "enable safe CLI trim, full minify, and ESM depth-0 bytecode by default",
+      "tag": "05eac7b",
+      "url": "https://github.com/MuseLinn/MusePi/commit/05eac7ba302ef0d48015a1aff0673cdd41140ba8",
+      "date": "2026-12-30T12:50:43Z",
       "kind": "commit"
     },
     {
-      "title": "sync tests and locales with the media/panel batch behavior",
-      "tag": "b8a8c73",
-      "url": "https://github.com/MuseLinn/MusePi/commit/b8a8c73de165be16cf1d19e628df2ad2dedacd43",
-      "date": "2026-12-19T21:41:27Z",
+      "title": "break ui-primitives barrel cycle to shrink tool-views bundle",
+      "tag": "700b7e1",
+      "url": "https://github.com/MuseLinn/MusePi/commit/700b7e185e5a7e3ca10b9f86c472203f324fc861",
+      "date": "2026-12-30T12:45:52Z",
       "kind": "commit"
     },
     {
-      "title": "clear media batch type errors blocking the release gate",
-      "tag": "854a254",
-      "url": "https://github.com/MuseLinn/MusePi/commit/854a2540dc847714bcfbb34a704b4167cede6e31",
-      "date": "2026-12-19T20:41:35Z",
+      "title": "use Bun.stripANSI in terminals, --no-orphans for workers, and --trim release flag",
+      "tag": "4cfde29",
+      "url": "https://github.com/MuseLinn/MusePi/commit/4cfde292bb0f9ec9f530fe79a49812266d6d47e0",
+      "date": "2026-12-30T12:08:57Z",
       "kind": "commit"
     },
     {
-      "title": "translate autoResume and videoOrder schema strings in both dictionaries",
-      "tag": "8374583",
-      "url": "https://github.com/MuseLinn/MusePi/commit/837458324f7644211e7f2e304d88f661386062c2",
-      "date": "2026-12-19T20:32:10Z",
+      "title": "await htmlToBasicMarkdown in gitlab MR scraper and clear restrict-plus-operands",
+      "tag": "8d3a88d",
+      "url": "https://github.com/MuseLinn/MusePi/commit/8d3a88ddf97eef32186a431fad2fa425ac245b0c",
+      "date": "2026-12-30T12:08:25Z",
       "kind": "commit"
     }
   ]

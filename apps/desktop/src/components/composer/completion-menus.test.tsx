@@ -86,4 +86,25 @@ describe("CompletionMenus @ list", () => {
 		const div = menu(entries, "");
 		expect(div.querySelector(".gui-at-meta")?.textContent).toContain("api");
 	});
+
+	it("renders MCP resource rows with their own section heading and server/uri metadata", () => {
+		const div = menu(
+			[
+				entries[0]!,
+				{
+					kind: "resource",
+					serverName: "connector:google-drive",
+					uri: "gdrive://files/q3",
+					name: "Q3 Report",
+				},
+				entries[1]!,
+			],
+			"",
+		);
+		expect(div.querySelectorAll('[role="option"]')).toHaveLength(3);
+		expect(div.querySelectorAll(".gui-at-section")).toHaveLength(3);
+		const rows = [...div.querySelectorAll('[role="option"]')].map(node => node.textContent ?? "");
+		expect(rows[1]).toContain("Q3 Report");
+		expect(rows[1]).toContain("connector:google-drive · gdrive://files/q3");
+	});
 });
