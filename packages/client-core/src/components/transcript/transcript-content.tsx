@@ -460,6 +460,8 @@ export function transcriptNodeKind(entry: SessionEntry): string {
 			return "compaction";
 		case "branch_summary":
 			return "branch_summary";
+		case "custom":
+			return typeof entry.customType === "string" && entry.customType ? `custom:${entry.customType}` : "custom";
 		case "model_change":
 			return "model_change";
 		case "thinking_level_change":

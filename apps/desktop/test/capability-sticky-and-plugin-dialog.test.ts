@@ -134,7 +134,8 @@ describe("capability sticky toolbar and plugin dialog geometry", () => {
 
 		// Verify zero tint wash AND top-edge dissolve: over empty translucent card
 		// background below the toolbar (away from subpixel text antialiasing),
-		// hiding the entire progressive band must yield byte-for-byte identical pixels (ΔRGB = 0).
+		// hiding the entire progressive band must leave pixels identical within
+		// 1-LSB software Skia rounding on GPU-less CI runners.
 		await page.evaluate(() => {
 			const body = document.querySelector<HTMLElement>("#body")!;
 			const pane = body.querySelector<HTMLElement>(".gui-ext-plugins")!;
@@ -149,6 +150,31 @@ describe("capability sticky toolbar and plugin dialog geometry", () => {
 			document.querySelector<HTMLElement>("#top-blur")!.style.display = "none";
 		});
 		const emptyWithoutBand = await page.screenshot({ clip: { x: 0, y: 60, width: 900, height: 50 } });
+		const maxEmptyDelta = await page.evaluate(
+			async ({ a, b }) => {
+				const decode = async (b64: string) => {
+					const img = new Image();
+					img.src = `data:image/png;base64,${b64}`;
+					await img.decode();
+					const canvas = document.createElement("canvas");
+					canvas.width = img.width;
+					canvas.height = img.height;
+					const ctx = canvas.getContext("2d")!;
+					ctx.drawImage(img, 0, 0);
+					return ctx.getImageData(0, 0, img.width, img.height).data;
+				};
+				const pa = await decode(a);
+				const pb = await decode(b);
+				if (pa.length !== pb.length) return 255;
+				let max = 0;
+				for (let i = 0; i < pa.length; i++) {
+					const d = Math.abs(pa[i]! - pb[i]!);
+					if (d > max) max = d;
+				}
+				return max;
+			},
+			{ a: Buffer.from(emptyWithBand).toString("base64"), b: Buffer.from(emptyWithoutBand).toString("base64") },
+		);
 
 		expect(Math.abs(scrolled.toolbarTop - atTop.toolbarTop)).toBeLessThanOrEqual(0.5);
 		expect(atTop.backdropFilter).toBe("none");
@@ -161,7 +187,7 @@ describe("capability sticky toolbar and plugin dialog geometry", () => {
 		expect(scrolled.scrollWidth).toBeLessThanOrEqual(scrolled.clientWidth + 1);
 		expect(parseFloat(scrolled.bodyScrollPaddingTop)).toBeGreaterThanOrEqual(atTop.toolbarHeight);
 		expect(Buffer.compare(withBlur, withoutBlur)).not.toBe(0);
-		expect(Buffer.compare(emptyWithBand, emptyWithoutBand)).toBe(0);
+		expect(maxEmptyDelta).toBeLessThanOrEqual(1);
 	});
 
 	it("keeps plugin dialog flex morph chain bounded with zero horizontal overflow", async () => {

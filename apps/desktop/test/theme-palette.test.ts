@@ -93,7 +93,7 @@ describe("every color theme supplies its own accent", () => {
 		expect(ts).toContain("applyUiTheme();");
 		const applyUi = rule(ts, "function applyUiTheme(): void {");
 		expect(applyUi === null, "theme flips must re-materialize the inline accent").toBe(false);
-		expect(applyUi).toContain("applyAccent()");
+		expect(applyUi).toMatch(/applyAccent\((?:true)?\)/);
 		const pet = read("packages/client-core/src/lib/companion-palette.ts");
 		expect(pet.toLowerCase()).toContain("normalize");
 		expect(pet).toContain("chroma-js cannot parse those");

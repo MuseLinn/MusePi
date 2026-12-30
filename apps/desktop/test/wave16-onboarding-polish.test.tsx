@@ -237,19 +237,14 @@ describe("Wave-16 Stream 16A onboarding polish", () => {
 		expect(text).toContain("语音听写与朗读播报");
 		expect(text).not.toContain("全双工");
 
-		const modeTabs = [...host.querySelectorAll<HTMLButtonElement>('.gui-obo-voice-modes [role="tab"]')];
-		expect(modeTabs.map(el => el.textContent?.trim())).toEqual(["语音听写", "语音光球", "朗读播报"]);
+		const modeTabs = [...host.querySelectorAll<HTMLButtonElement>('.gui-obo-voice-seg [role="radio"]')];
+		expect(modeTabs.map(el => el.textContent?.trim())).toEqual(["语音听写", "朗读播报"]);
 
 		// Real VoiceOrb renders in both panes and switches phase truthfully per mode.
 		expect(host.querySelectorAll(".gui-voice-orb").length).toBe(2);
 		expect(host.querySelector(".gui-obo-voice-slice .gui-voice-orb")?.getAttribute("data-phase")).toBe("listening");
 
 		act(() => modeTabs[1]!.click());
-		expect(host.querySelector(".gui-obo-voice-slice .gui-voice-orb")?.getAttribute("data-phase")).toBe(
-			"transcribing",
-		);
-
-		act(() => modeTabs[2]!.click());
 		expect(host.querySelector(".gui-obo-voice-slice .gui-voice-orb")?.getAttribute("data-phase")).toBe("working");
 		expect(host.querySelector(".gui-obo-voice-slice")?.textContent).toContain("TTS 朗读播报");
 	});

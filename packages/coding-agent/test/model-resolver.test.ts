@@ -948,7 +948,7 @@ describe("isModelRoleAliasValue (side-channel selector routing)", () => {
 });
 describe("resolveAgentPrewalkPattern", () => {
 	test("agent definition alone decides: true → default target, pattern → custom, false/absent → off", () => {
-		expect(resolveAgentPrewalkPattern({ agentPrewalk: true })).toBe("@smol");
+		expect(resolveAgentPrewalkPattern({ agentPrewalk: true })).toBe("@executor");
 		expect(resolveAgentPrewalkPattern({ agentPrewalk: "@very-smol" })).toBe("@very-smol");
 		expect(resolveAgentPrewalkPattern({ agentPrewalk: false })).toBeUndefined();
 		expect(resolveAgentPrewalkPattern({})).toBeUndefined();
@@ -957,7 +957,7 @@ describe("resolveAgentPrewalkPattern", () => {
 	test("settings override wins over the agent definition", () => {
 		expect(resolveAgentPrewalkPattern({ settingsOverride: "off", agentPrewalk: true })).toBeUndefined();
 		expect(resolveAgentPrewalkPattern({ settingsOverride: "off", agentPrewalk: "@very-smol" })).toBeUndefined();
-		expect(resolveAgentPrewalkPattern({ settingsOverride: "on", agentPrewalk: false })).toBe("@smol");
+		expect(resolveAgentPrewalkPattern({ settingsOverride: "on", agentPrewalk: false })).toBe("@executor");
 		expect(resolveAgentPrewalkPattern({ settingsOverride: "openai/gpt-4o", agentPrewalk: false })).toBe(
 			"openai/gpt-4o",
 		);
@@ -965,11 +965,11 @@ describe("resolveAgentPrewalkPattern", () => {
 
 	test("override 'on' keeps the agent's custom target when one is defined", () => {
 		expect(resolveAgentPrewalkPattern({ settingsOverride: "on", agentPrewalk: "@very-smol" })).toBe("@very-smol");
-		expect(resolveAgentPrewalkPattern({ settingsOverride: "on" })).toBe("@smol");
+		expect(resolveAgentPrewalkPattern({ settingsOverride: "on" })).toBe("@executor");
 	});
 
 	test("blank override falls through to the agent definition", () => {
-		expect(resolveAgentPrewalkPattern({ settingsOverride: "  ", agentPrewalk: true })).toBe("@smol");
+		expect(resolveAgentPrewalkPattern({ settingsOverride: "  ", agentPrewalk: true })).toBe("@executor");
 		expect(resolveAgentPrewalkPattern({ settingsOverride: "", agentPrewalk: false })).toBeUndefined();
 	});
 });

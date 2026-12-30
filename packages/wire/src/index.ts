@@ -432,6 +432,59 @@ export interface ThinkingLevelChangeEntry extends EntryBase {
 	thinkingLevel?: string | null;
 }
 
+/** `customType` marker for durable fork-provenance boundaries (ignored by LLM context). */
+export const FORK_BOUNDARY_CUSTOM_TYPE = "fork_boundary";
+
+export type ForkBoundarySource = "session" | "message" | "btw";
+
+export interface ForkBoundaryData {
+	/** How the child session diverged from its parent. */
+	source: ForkBoundarySource;
+	/** Source session ID. */
+	parentSessionId: string;
+	/** Display title of the source session captured at fork time. */
+	parentTitle?: string;
+	/** Whether the fork stayed in the parent folder or created a Git worktree. */
+	workspaceMode?: "current" | "worktree";
+	/** Worktree directory created for `workspaceMode === "worktree"`. */
+	worktreePath?: string;
+	/** Git branch checked out for `workspaceMode === "worktree"`. */
+	worktreeBranch?: string;
+	/** Entry/message ID targeted by `session.forkAt`. */
+	forkedAtMessageId?: string;
+}
+
+/** Narrow a `SessionEntry` to its `fork_boundary` payload when present and valid. */
+export function readForkBoundaryData(entry: {
+	type?: string;
+	customType?: string;
+	data?: unknown;
+}): ForkBoundaryData | null {
+	if (entry.type !== "custom" || entry.customType !== FORK_BOUNDARY_CUSTOM_TYPE) return null;
+	if (!entry.data || typeof entry.data !== "object") return null;
+	const raw = entry.data as Record<string, unknown>;
+	const source = raw.source;
+	if (source !== "session" && source !== "message" && source !== "btw") return null;
+	if (typeof raw.parentSessionId !== "string" || !raw.parentSessionId.trim()) return null;
+	const workspaceMode =
+		raw.workspaceMode === "current" || raw.workspaceMode === "worktree" ? raw.workspaceMode : undefined;
+	return {
+		source,
+		parentSessionId: raw.parentSessionId.trim(),
+		...(typeof raw.parentTitle === "string" && raw.parentTitle.trim() ? { parentTitle: raw.parentTitle.trim() } : {}),
+		...(workspaceMode ? { workspaceMode } : {}),
+		...(typeof raw.worktreePath === "string" && raw.worktreePath.trim()
+			? { worktreePath: raw.worktreePath.trim() }
+			: {}),
+		...(typeof raw.worktreeBranch === "string" && raw.worktreeBranch.trim()
+			? { worktreeBranch: raw.worktreeBranch.trim() }
+			: {}),
+		...(typeof raw.forkedAtMessageId === "string" && raw.forkedAtMessageId.trim()
+			? { forkedAtMessageId: raw.forkedAtMessageId.trim() }
+			: {}),
+	};
+}
+
 export type SessionEntry =
 	| MessageEntry
 	| CustomMessageEntry

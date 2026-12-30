@@ -88,13 +88,12 @@ async function fileRows(filePath: string): Promise<{ role: string; text: string 
 		.split("\n")
 		.filter(l => l?.trim())
 		.slice(1) // header
-		.map(l => {
-			const rec = JSON.parse(l) as { type?: string; message?: WireMessage };
-			return {
-				role: rec.message?.role ?? "?",
-				text: rec.message ? String((rec.message.content[0] as { text: string }).text) : "?",
-			};
-		});
+		.map(l => JSON.parse(l) as { type?: string; message?: WireMessage })
+		.filter(rec => rec.type === "message")
+		.map(rec => ({
+			role: rec.message?.role ?? "?",
+			text: rec.message ? String((rec.message.content[0] as { text: string }).text) : "?",
+		}));
 }
 
 describe("daemon session.forkAt", () => {
@@ -184,6 +183,20 @@ describe("daemon session.forkAt", () => {
 				{ role: "user", text: "第一轮 A" },
 				{ role: "assistant", text: "助手回复 A" },
 			]);
+			// The fork persists a `fork_boundary` custom entry at the branch point
+			// (ignored by LLM context and snapshot message rows).
+			const forkBeforeLines = (await fs.promises.readFile(forkBefore, "utf8"))
+				.trim()
+				.split("\n")
+				.map(line => JSON.parse(line) as { type?: string; customType?: string; data?: Record<string, unknown> });
+			const boundary = forkBeforeLines.find(rec => rec.type === "custom" && rec.customType === "fork_boundary");
+			expect(boundary?.data).toMatchObject({
+				source: "message",
+				parentSessionId: sessionId,
+				workspaceMode: "current",
+				forkedAtMessageId: `user:${tB}`,
+			});
+
 			// The fork's own snapshot matches the truncated transcript.
 			const snapB = await call("session.resume", { sessionId: fb.sessionId });
 			expect(rows(snapB.snapshot)).toEqual([
@@ -391,8 +404,9 @@ ${sdkLines.join("\n")}
 			.split("\n")
 			.filter(l => l?.trim())
 			.slice(1)
-			.map(l => {
-				const rec = JSON.parse(l) as { type?: string; message?: SeedMessage };
+			.map(l => JSON.parse(l) as { type?: string; message?: SeedMessage })
+			.filter(rec => rec.type === "message")
+			.map(rec => {
 				const first = rec.message?.content?.[0] as { text?: string } | undefined;
 				return {
 					type: rec.type,

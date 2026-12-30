@@ -752,6 +752,7 @@ export const general = {
 	"general.slashCompletionHints": "↓↑ navigate · Enter select · Esc close",
 	"general.atGroupBots": "Bots",
 	"general.atGroupSessions": "Sessions",
+	"general.atGroupResources": "Resources",
 	"general.atGroupFiles": "Files",
 	"general.atToday": "today",
 	"general.atYesterday": "yesterday",

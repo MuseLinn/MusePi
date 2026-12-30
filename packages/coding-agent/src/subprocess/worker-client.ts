@@ -138,6 +138,9 @@ export function workerEnvFromParent(overlay?: Record<string, string>): Record<st
 		const value = base[key];
 		if (typeof value === "string") merged[key] = value;
 	}
+	// Bun 1.5 `--no-orphans` injects this flag into `process.env`; strip it so
+	// detached daemons/brokers do not silently inherit parent-death kills.
+	delete merged.BUN_FEATURE_FLAG_NO_ORPHANS;
 	if (overlay) {
 		for (const key in overlay) merged[key] = overlay[key];
 	}
