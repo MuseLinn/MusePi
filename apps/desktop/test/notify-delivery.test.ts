@@ -264,6 +264,35 @@ describe("approval and completion notes carry the identity a surface needs", () 
 		const entry = listNotificationHistory().find(row => row.message.includes("LOYO RMSE 0.96"));
 		expect(entry?.sessionId).toBe("sess-d");
 	});
+
+	it("clears a stale completion toast for the same session when a new turn starts", async () => {
+		const s1 = new GuiSessionStore("sess-e", { entries: [], cursor: 0 }, "/tmp/proj");
+		const s2 = new GuiSessionStore("sess-f", { entries: [], cursor: 0 }, "/tmp/proj");
+		s1.apply({
+			kind: "event",
+			seq: 1,
+			payload: {
+				type: "agent_end",
+				messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "turn 1 done" }] }],
+			},
+		} as never);
+		await settle();
+		expect(getToasts().some(toast => toast.sessionId === "sess-e" && toast.dedupeKey === "notify:completion")).toBe(
+			true,
+		);
+		// Starting a turn in a different session keeps sess-e's toast intact.
+		s2.apply({ kind: "event", seq: 1, payload: { type: "agent_start" } } as never);
+		await settle();
+		expect(getToasts().some(toast => toast.sessionId === "sess-e" && toast.dedupeKey === "notify:completion")).toBe(
+			true,
+		);
+		// Starting a new turn in sess-e clears the obsolete completion toast.
+		s1.apply({ kind: "event", seq: 2, payload: { type: "agent_start" } } as never);
+		await settle();
+		expect(getToasts().some(toast => toast.sessionId === "sess-e" && toast.dedupeKey === "notify:completion")).toBe(
+			false,
+		);
+	});
 });
 
 describe("test notification", () => {

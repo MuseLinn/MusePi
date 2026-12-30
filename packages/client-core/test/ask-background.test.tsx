@@ -109,4 +109,58 @@ describe("ask renderer — background questions", () => {
 		const body = render(Body, { name: "ask", args: ARGS, result: errored } as ToolRenderProps);
 		expect(body).toContain("The user did not answer the background question.");
 	});
+
+	it("omits raw internal question ids and shows a localized recommended badge", () => {
+		const body = render(Body, {
+			name: "ask",
+			args: {
+				questions: [
+					{
+						id: "tower_scope",
+						question: "How many floors?",
+						options: [
+							{ label: "6-floor mini", description: "Core loop first" },
+							{ label: "10-floor plus", description: "Longer run" },
+						],
+						recommended: 0,
+					},
+				],
+			},
+			result: {
+				content: [],
+				details: {
+					results: [
+						{
+							id: "tower_scope",
+							question: "How many floors?",
+							options: ["6-floor mini", "10-floor plus"],
+							selectedOptions: ["6-floor mini (Recommended)"],
+						},
+					],
+				},
+			},
+		} as ToolRenderProps);
+		expect(body).not.toContain("[tower_scope]");
+		expect(body).toContain("Recommended");
+		expect(body).not.toContain("★");
+		expect(body).toContain("●");
+	});
+
+	it("renders a human-friendly header chip instead of the internal id", () => {
+		const body = render(Body, {
+			name: "ask",
+			args: {
+				questions: [
+					{
+						id: "tower_scope",
+						header: "Scope",
+						question: "How many floors?",
+						options: [{ label: "6 floors" }],
+					},
+				],
+			},
+		} as ToolRenderProps);
+		expect(body).toContain("Scope");
+		expect(body).not.toContain("[tower_scope]");
+	});
 });

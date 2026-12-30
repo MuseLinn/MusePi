@@ -10,7 +10,11 @@
  */
 
 import type { StreamEvent } from "@musepi/client-core";
-import { dismissActionToastSource, pushActionToast } from "@musepi/client-core/src/lib/action-toast";
+import {
+	dismissActionToastSource,
+	dismissSessionCompletionToast,
+	pushActionToast,
+} from "@musepi/client-core/src/lib/action-toast";
 import type { ApprovalRequest } from "@musepi/client-core/src/lib/approval-request";
 import { dispatchPetActivity } from "@musepi/client-core/src/lib/companion-events";
 import {
@@ -1838,6 +1842,10 @@ export class GuiSessionStore {
 				// (user report). Only agent_end / authoritative state
 				// frames end a run.
 				this.#working = true;
+				// A previous turn's completion toast for this session is now
+				// obsolete — clear it so "已完成任务" never sits above a live
+				// turn's "需要输入" or working state.
+				dismissSessionCompletionToast(this.#sessionId);
 				break;
 			case "turn_end":
 				// Mid-run boundary: streaming pauses, the run does not.

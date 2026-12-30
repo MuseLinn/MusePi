@@ -19,7 +19,9 @@ import {
 } from "@musepi/client-core/src/lib/agent-role";
 import { type AgentSignals, orbStateFromSignals } from "@musepi/client-core/src/lib/agent-signals";
 import { thinkingOrbStateFromSession } from "@musepi/client-core/src/lib/companion";
+import { TOOL_RENDER_CARD_LABELS } from "@musepi/client-core/src/tool-render/card-tools";
 import type { OrbState } from "@musepi/client-core/src/vendor/thinking-orbs/index";
+import { entryStartMs, type SessionEntry } from "@musepi/pi-wire";
 import type { GuiSessionState } from "./session-store";
 
 /** CSS `view-transition-name` shared by the island (old snapshot) and the
@@ -40,13 +42,18 @@ interface AgentRunStatus {
  *  the tool name is the realtime activity the island exists to surface. */
 function agentRunStatus(
 	snap: Pick<GuiSessionState, "approvals" | "working"> | null | undefined,
-	signals?: Pick<AgentSignals, "toolName">,
+	signals?: Pick<AgentSignals, "toolName" | "questions">,
 ): AgentRunStatus {
 	if ((snap?.approvals.length ?? 0) > 0) {
 		return { key: "waiting", label: t("general.agentIslandWaiting") };
 	}
+	if ((signals?.questions ?? 0) > 0) {
+		return { key: "waiting", label: t("agents.asksWaiting") };
+	}
 	if (snap?.working === true) {
-		const tool = signals?.toolName?.trim();
+		const rawTool = signals?.toolName?.trim();
+		const labelKey = rawTool ? TOOL_RENDER_CARD_LABELS[rawTool] : undefined;
+		const tool = labelKey ? t(labelKey) : rawTool;
 		return {
 			key: "working",
 			label: tool ? t("general.agentIslandRunningTool", { tool }) : t("general.agentIslandWorking"),
@@ -61,6 +68,28 @@ export interface AgentIdentity {
 	roleLabel: string;
 	status: AgentRunStatus;
 	orb: OrbState;
+}
+
+export function formatAgentLastActivity(entries: readonly SessionEntry[] | undefined, nowMs: number): string | null {
+	const last = entries?.[entries.length - 1];
+	if (!last) return null;
+	let at = 0;
+	try {
+		at = entryStartMs(last);
+	} catch {
+		return null;
+	}
+	if (!Number.isFinite(at) || at <= 0) return null;
+	const diff = Math.max(0, nowMs - at);
+	if (diff < 60_000) return t("transcript.justNow");
+	if (diff < 3_600_000) return t("transcript.minAgoWithCount", { count: String(Math.floor(diff / 60_000)) });
+	if (diff < 86_400_000) return t("transcript.hAgoWithCount", { count: String(Math.floor(diff / 3_600_000)) });
+	if (diff < 30 * 86_400_000)
+		return t("transcript.daysAgoWithCount", { count: String(Math.floor(diff / 86_400_000)) });
+	const date = new Date(at);
+	return Number.isNaN(date.getTime())
+		? null
+		: t("transcript.activityDate", { date: `${date.getMonth() + 1}/${date.getDate()}` });
 }
 
 export function useAgentIdentity(

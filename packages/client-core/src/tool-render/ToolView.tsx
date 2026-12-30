@@ -220,11 +220,14 @@ export function ToolView(props: ToolViewProps): ReactNode {
 	}, [props.running, props.startedAt]);
 	const elapsedMs =
 		props.running === true && props.startedAt !== undefined ? Math.max(0, clock - props.startedAt) : null;
-	// Visible state readout beside the argument: running carries the live
-	// elapsed time, a failure its own word, and a cut-off call its interruption.
-	// Success needs no word — the green dot and the result body already say it.
-	const meta =
-		props.running === true
+	// Visible state readout beside the argument: a live `ask` is waiting on the
+	// user rather than executing compute; other running calls carry their live
+	// elapsed time; failures and interruptions carry their own words. Success
+	// needs no word — the green dot and the result body already say it.
+	const isAwaitingAsk = props.running === true && name === "ask";
+	const meta = isAwaitingAsk
+		? t("agents.asksWaiting")
+		: props.running === true
 			? `${t("tools.running")}${elapsedMs === null ? "" : ` · ${fmtDuration(elapsedMs)}`}`
 			: isError
 				? t("tools.failed")
@@ -271,7 +274,9 @@ export function ToolView(props: ToolViewProps): ReactNode {
 			 *  status/result dots follow. It used to trail the argument, so a
 			 *  tool card folded at the opposite edge from 思考过程 / 活动. */}
 			<span className="tv-chev" aria-hidden="true" />
-			{status === "run" ? (
+			{isAwaitingAsk ? (
+				<span className="tv-status tv-status--waiting" aria-label={t("agents.asksWaiting")} />
+			) : status === "run" ? (
 				<span className="tv-spin" aria-label={t("tools.running")} />
 			) : (
 				<span className={`tv-status tv-status--${status}`} aria-hidden="true" />
@@ -328,7 +333,7 @@ export function ToolView(props: ToolViewProps): ReactNode {
 			)}
 			{meta !== null && (
 				<span
-					className={`tv-meta${props.running === true ? " tv-meta--run" : ""}${isError ? " tv-meta--err" : ""}${props.interrupted === true ? " tv-meta--warn" : ""}`}
+					className={`tv-meta${isAwaitingAsk ? " tv-meta--warn" : props.running === true ? " tv-meta--run" : ""}${isError ? " tv-meta--err" : ""}${props.interrupted === true ? " tv-meta--warn" : ""}`}
 				>
 					{meta}
 				</span>
@@ -354,12 +359,16 @@ export function ToolView(props: ToolViewProps): ReactNode {
 				{hasIntentHead && (
 					<div className="tv-intent tv-body-call">
 						<span className="tv-body-call-name">{title}</span>
-						<span className="tv-arg-sep" aria-hidden="true">
-							{" · "}
-						</span>
-						<span className="tv-body-call-sum">
-							<renderer.Summary {...renderProps} />
-						</span>
+						{name !== "ask" && (
+							<>
+								<span className="tv-arg-sep" aria-hidden="true">
+									{" · "}
+								</span>
+								<span className="tv-body-call-sum">
+									<renderer.Summary {...renderProps} />
+								</span>
+							</>
+						)}
 					</div>
 				)}
 				{props.interrupted && <div className="tv-interrupted">{t("tools.callInterrupted")}</div>}

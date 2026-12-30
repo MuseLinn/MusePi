@@ -15,6 +15,7 @@ interface AskOption {
 interface AskQuestion {
 	id: string;
 	question: string;
+	header?: string;
 	options: AskOption[];
 	multi: boolean;
 	recommended?: number;
@@ -30,11 +31,28 @@ interface AskAnswer {
 	timedOut?: boolean;
 }
 
-/** The TUI appends this to the recommended option's label before selection. */
-const RECOMMENDED_SUFFIX = ` (${t("composer.text")})`;
+const STATIC_RECOMMENDED_SUFFIXES = [" (Recommended)", "（推荐）"] as const;
 
+/** TUI appends ` (Recommended)` / ` (推荐)` / `（推荐）` to the recommended
+ *  option's label before selection. Strip all known forms so selected labels
+ *  match raw option labels across locales. */
 function stripRecommended(label: string): string {
-	return label.endsWith(RECOMMENDED_SUFFIX) ? label.slice(0, -RECOMMENDED_SUFFIX.length) : label;
+	for (const suffix of STATIC_RECOMMENDED_SUFFIXES) {
+		if (label.endsWith(suffix)) return label.slice(0, -suffix.length);
+	}
+	const text = t("composer.text");
+	if (text) {
+		const parenSuffix = ` (${text})`;
+		if (label.endsWith(parenSuffix)) return label.slice(0, -parenSuffix.length);
+		const bareSuffix = ` ${text}`;
+		if (label.endsWith(bareSuffix)) return label.slice(0, -bareSuffix.length);
+	}
+	const recommended = t("composer.recommended");
+	if (recommended) {
+		const recSuffix = ` (${recommended})`;
+		if (label.endsWith(recSuffix)) return label.slice(0, -recSuffix.length);
+	}
+	return label;
 }
 
 /** Bare strings become labels; entries without a string label are dropped. */
@@ -74,6 +92,7 @@ function normalizeQuestions(raw: unknown): AskQuestion[] {
 		out.push({
 			id: str(entry.id) ?? "?",
 			question: str(entry.question) ?? "",
+			header: str(entry.header) ?? undefined,
 			options: normalizeOptions(entry.options),
 			multi: entry.multi === true,
 			recommended: num(entry.recommended) ?? undefined,
@@ -233,10 +252,11 @@ function chosenAnswer(question: AskQuestion, answers: AskAnswer[] | null): strin
 
 function QuestionBlock({ q, answer }: { q: AskQuestion; answer: AskAnswer | undefined }): ReactNode {
 	const selected = new Set(answer?.selectedOptions);
+	const headerChip = q.header?.trim();
 	return (
 		<div className="tv-list">
 			<Row>
-				{q.id !== "?" && <span className="tv-faint">[{q.id}] </span>}
+				{headerChip && <Badge>{headerChip}</Badge>}
 				{q.question ? <span>{q.question}</span> : <InvalidArg what="question" />}
 				{q.multi && <Badge>{t("composer.multi")}</Badge>}
 			</Row>
@@ -246,9 +266,7 @@ function QuestionBlock({ q, answer }: { q: AskQuestion; answer: AskAnswer | unde
 				return (
 					<Row key={i} k={<span className={isSelected ? "tv-ok-text" : undefined}>{marker}</span>}>
 						<span className={answer && !isSelected ? "tv-muted" : undefined}>{opt.label}</span>
-						{/* The corner star on the live ask card already marks the
-						 * recommended option — a text badge here is redundant. */}
-						{i === q.recommended && <Badge tone="accent">★</Badge>}
+						{i === q.recommended && <Badge tone="accent">{t("composer.recommended")}</Badge>}
 						{opt.description && <span className="tv-muted"> — {opt.description}</span>}
 					</Row>
 				);

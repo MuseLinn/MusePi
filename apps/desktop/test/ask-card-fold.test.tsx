@@ -4,6 +4,7 @@ import "./happy-dom-shim";
  * one-line header so a tall dialog does not cover the transcript.
  */
 import { describe, expect, it, vi } from "bun:test";
+import { t } from "@musepi/client-core";
 import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
 import { AskCard } from "@musepi/client-core/src/components/AskCard";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -74,5 +75,58 @@ describe("AskCard folding", () => {
 		// The option buttons are real controls, present while expanded.
 		expect(html).toContain("JWT");
 		expect(html).toContain("Session");
+	});
+
+	it("keeps footer actions outside the scrolling options list and localizes Other + recommended", () => {
+		const html = renderToStaticMarkup(
+			<AskCard
+				ask={dialogAsk({
+					questions: [
+						{
+							id: "tower_scope",
+							question: "三渲二魔塔做多少层比较合适？",
+							options: [
+								{ label: "6 层迷你完整版", description: "核心循环完整" },
+								{ label: "10 层进阶版", description: "路线更丰富" },
+							],
+							recommended: 0,
+						},
+					],
+				})}
+				onAnswer={() => {}}
+			/>,
+		);
+		expect(html).toContain("gui-ask-card--question");
+		expect(html).toContain("gui-ask-opt-rec-pill");
+		expect(html).toContain(t("composer.recommended"));
+		expect(html).not.toContain('gui-ask-opt-rec"');
+		expect(html).toContain(t("settings.askOtherOption"));
+		const doc = document.createElement("div");
+		doc.innerHTML = html;
+		const opts = doc.querySelector(".gui-ask-opts");
+		const footer = doc.querySelector(".gui-ask-footer");
+		expect(opts).not.toBeNull();
+		expect(footer).not.toBeNull();
+		expect(opts?.contains(footer)).toBe(false);
+		expect(footer?.textContent).toContain(t("settings.submit2"));
+		expect(footer?.textContent).toContain(t("settings.cancel"));
+		expect(footer?.textContent).toContain(t("settings.chatAbout"));
+	});
+
+	it("localizes the wire Other option in select mode", () => {
+		const html = renderToStaticMarkup(
+			<AskCard
+				ask={{
+					requestId: "r-select",
+					title: "Pick one",
+					mode: "select",
+					options: ["Option A", "Other (type your own)"],
+					multi: false,
+					questions: null,
+				}}
+				onAnswer={() => {}}
+			/>,
+		);
+		expect(html).toContain(t("settings.askOtherOption"));
 	});
 });

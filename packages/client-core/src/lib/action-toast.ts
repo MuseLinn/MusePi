@@ -204,11 +204,30 @@ export function dismissActionToast(id: number): void {
 
 /** Clear a recovered source without disturbing unrelated persistent errors. */
 export function dismissActionToastSource(dedupeKey: string): void {
-	const dismissed = toasts.filter(toast => toast.dedupeKey === dedupeKey);
-	if (dismissed.length === 0) return;
-	for (const toast of dismissed) pausedRemaining.delete(toast.id);
-	toasts = toasts.filter(toast => toast.dedupeKey !== dedupeKey);
+	dismissActionToastWhere(toast => toast.dedupeKey === dedupeKey);
+}
+
+/** Clear every live toast matching a predicate (single pass over `toasts`). */
+export function dismissActionToastWhere(predicate: (toast: ActionToast) => boolean): void {
+	let kept: ActionToast[] | null = null;
+	for (let i = 0; i < toasts.length; i++) {
+		const toast = toasts[i]!;
+		if (predicate(toast)) {
+			if (!kept) kept = toasts.slice(0, i);
+			pausedRemaining.delete(toast.id);
+		} else if (kept) {
+			kept.push(toast);
+		}
+	}
+	if (!kept) return;
+	toasts = kept;
 	emit();
+}
+
+/** Clear any stale turn-completion toast for a session that just resumed work
+ *  or opened a waiting question. */
+export function dismissSessionCompletionToast(sessionId: string): void {
+	dismissActionToastWhere(toast => toast.sessionId === sessionId && toast.dedupeKey === "notify:completion");
 }
 
 export function subscribeActionToasts(listener: () => void): () => void {

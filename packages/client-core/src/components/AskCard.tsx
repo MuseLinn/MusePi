@@ -118,7 +118,48 @@ export interface AskDialogSubmit {
 	results: AskDialogResultItem[];
 }
 
-const OTHER_LABEL = "Other (type your own)";
+/** One compact keyboard hint strip (single source for keycaps so the card
+ *  never duplicates Enter / Esc markup across modes). */
+function AskKbdHint({ items }: { items: ReadonlyArray<{ key: string; label: string }> }): ReactNode {
+	return (
+		<span className="gui-ask-kbd-hint" aria-hidden>
+			{items.map(item => (
+				<span className="gui-ask-kbd-pair" key={`${item.key}:${item.label}`}>
+					<kbd>{item.key}</kbd>
+					{item.label}
+				</span>
+			))}
+		</span>
+	);
+}
+
+function AskFooter({
+	hints,
+	leading,
+	actions,
+}: {
+	hints: ReadonlyArray<{ key: string; label: string }>;
+	leading?: ReactNode;
+	actions?: ReactNode;
+}): ReactNode {
+	return (
+		<div className="gui-ask-footer">
+			<div className="gui-ask-footer-meta">
+				{leading}
+				<AskKbdHint items={hints} />
+			</div>
+			{actions && <div className="gui-ask-footer-actions">{actions}</div>}
+		</div>
+	);
+}
+
+function askHints(showTabNav: boolean, submitLabel: string): Array<{ key: string; label: string }> {
+	const base = [
+		{ key: "Enter", label: submitLabel },
+		{ key: "Esc", label: t("settings.cancel") },
+	];
+	return showTabNav ? [{ key: "← →", label: t("settings.switchQuestion") }, ...base] : base;
+}
 
 /** localStorage key for in-flight multi-question draft answers — survives
  *  session switches/relaunches until the ask resolves (openchamber
@@ -602,6 +643,7 @@ export function AskCard({
 				<div className="gui-ask-opts">
 					{(ask.options ?? []).map((label, i) => {
 						const disabled = ask.disabledIndices?.includes(i) === true;
+						const other = isOther(label);
 						return (
 							<button
 								key={label}
@@ -609,21 +651,34 @@ export function AskCard({
 								className={`gui-ask-opt${disabled ? " gui-ask-opt--disabled" : ""}`}
 								disabled={disabled}
 								onClick={() => {
-									if (isOther(label)) setOtherMode(true);
+									if (other) setOtherMode(true);
 									else answerAndClear(label);
 								}}
 							>
-								<Icon name="arrow-right-s" className="h-3.5 w-3.5 flex-none opacity-60" />
-								<span className="min-w-0 flex-1 text-left">{label}</span>
+								<span className="gui-ask-opt-check" aria-hidden="true">
+									{other ? (
+										<Icon name="pencil" className="h-3 w-3 opacity-75" />
+									) : (
+										<span className="gui-ask-opt-ring" />
+									)}
+								</span>
+								<span className="gui-ask-opt-content">
+									<span className="gui-ask-opt-label">
+										<span>{other ? t("settings.askOtherOption") : label}</span>
+									</span>
+								</span>
 							</button>
 						);
 					})}
 				</div>
-				<div className="flex justify-end">
-					<button type="button" className="gui-btn" onClick={() => answerAndClear(null)}>
-						{t("settings.cancel")}
-					</button>
-				</div>
+				<AskFooter
+					hints={[{ key: "Esc", label: t("settings.cancel") }]}
+					actions={
+						<button type="button" className="gui-btn" onClick={() => answerAndClear(null)}>
+							{t("settings.cancel")}
+						</button>
+					}
+				/>
 			</>
 		);
 	};
@@ -650,19 +705,24 @@ export function AskCard({
 							</span>
 						</button>
 					))}
-					<div className="gui-ask-summary-actions">
-						<button type="button" className="gui-btn" onClick={() => answerAndClear(null)}>
-							{t("settings.cancel")}
-						</button>
-						<button
-							type="button"
-							className="gui-btn gui-btn-primary"
-							disabled={questions.some((_, i) => !hasAnswer(i))}
-							onClick={submitDialog}
-						>
-							{t("settings.submit2")}
-						</button>
-					</div>
+					<AskFooter
+						hints={askHints(true, t("settings.submit2"))}
+						actions={
+							<>
+								<button type="button" className="gui-btn" onClick={() => answerAndClear(null)}>
+									{t("settings.cancel")}
+								</button>
+								<button
+									type="button"
+									className="gui-btn gui-btn-primary"
+									disabled={questions.some((_, i) => !hasAnswer(i))}
+									onClick={submitDialog}
+								>
+									{t("settings.submit2")}
+								</button>
+							</>
+						}
+					/>
 				</div>
 			);
 		}
@@ -696,38 +756,44 @@ export function AskCard({
 								<div className="gui-ask-opt-main">
 									<button
 										type="button"
+										aria-pressed={selected}
 										className={`gui-ask-opt${selected ? " gui-ask-opt--selected" : ""}${
 											hasPreview && hasOptPreview && previewOption === opt ? " gui-ask-opt--previewed" : ""
 										}${recommended ? " gui-ask-opt--rec" : ""}`}
 										onClick={() => toggleOption(qIndex, opt.label)}
 									>
-										{recommended && (
-											<span
-												className="gui-ask-opt-rec"
-												aria-label={t("composer.recommended")}
-												title={t("composer.recommended")}
-											>
-												<Icon name="star-fill" className="h-2.5 w-2.5" />
-											</span>
-										)}
-										<span className={`gui-ask-opt-check${selected ? " gui-ask-opt-check--on" : ""}`}>
+										<span
+											className={`gui-ask-opt-check${selected ? " gui-ask-opt-check--on" : ""}${
+												q.multi ? " gui-ask-opt-check--multi" : ""
+											}`}
+											aria-hidden="true"
+										>
 											{q.multi ? (
 												selected ? (
 													<Icon name="checkbox-multiple" className="h-3.5 w-3.5" />
-												) : null
+												) : (
+													<span className="gui-ask-opt-box" />
+												)
 											) : selected ? (
 												<Icon name="checkbox-circle" className="h-3.5 w-3.5" />
-											) : null}
-										</span>
-										<span className="gui-ask-opt-label">
-											<span className="min-w-0 flex-1">{opt.label}</span>
-											{hasOptPreview && !hasPreview && (
-												<span className="gui-ask-opt-preview-tag" title={opt.preview}>
-													<Icon name="eye" className="h-3 w-3" />
-												</span>
+											) : (
+												<span className="gui-ask-opt-ring" />
 											)}
 										</span>
-										{opt.description && <span className="gui-ask-opt-desc">{opt.description}</span>}
+										<span className="gui-ask-opt-content">
+											<span className="gui-ask-opt-label">
+												<span>{opt.label}</span>
+												{recommended && (
+													<span className="gui-ask-opt-rec-pill">{t("composer.recommended")}</span>
+												)}
+												{hasOptPreview && !hasPreview && (
+													<span className="gui-ask-opt-preview-tag" title={opt.preview}>
+														<Icon name="eye" className="h-3 w-3" />
+													</span>
+												)}
+											</span>
+											{opt.description && <span className="gui-ask-opt-desc">{opt.description}</span>}
+										</span>
 									</button>
 									<button
 										type="button"
@@ -767,11 +833,21 @@ export function AskCard({
 						<div className="gui-ask-opt-main">
 							<button
 								type="button"
-								className={`gui-ask-opt${a.otherMode ? " gui-ask-opt--selected" : ""}`}
+								aria-pressed={a.otherMode}
+								className={`gui-ask-opt gui-ask-opt--other${a.otherMode ? " gui-ask-opt--selected" : ""}`}
 								onClick={() => enterOther(qIndex)}
 							>
-								<Icon name="arrow-right-s" className="h-3.5 w-3.5 flex-none opacity-60" />
-								<span className="min-w-0 flex-1 text-left">{OTHER_LABEL}</span>
+								<span
+									className={`gui-ask-opt-check${a.otherMode ? " gui-ask-opt-check--on" : ""}`}
+									aria-hidden="true"
+								>
+									<Icon name="pencil" className="h-3 w-3" />
+								</span>
+								<span className="gui-ask-opt-content">
+									<span className="gui-ask-opt-label">
+										<span>{t("settings.askOtherOption")}</span>
+									</span>
+								</span>
 							</button>
 							<button
 								type="button"
@@ -792,6 +868,15 @@ export function AskCard({
 									value={a.custom}
 									placeholder={t("settings.askInputPlaceholder")}
 									onChange={value => setOtherText(qIndex, value)}
+									onKeyDown={e => {
+										if (!shouldSubmitAskEnter(e)) return;
+										e.preventDefault();
+										if (questions.length === 1) {
+											if (a.custom.trim()) submitDialog();
+										} else if (a.custom.trim()) {
+											setActiveTab(qIndex + 1);
+										}
+									}}
 								/>
 							</div>
 						)}
@@ -815,7 +900,11 @@ export function AskCard({
 							</div>
 						)}
 					</div>
-					<div className="gui-ask-opt-row">
+				</div>
+				{/* Footer lives outside .gui-ask-opts so Submit / Cancel / Chat
+				 * about this never scroll out of reach behind long descriptions. */}
+				<AskFooter
+					leading={
 						<button
 							type="button"
 							className="gui-ask-chat-btn"
@@ -825,26 +914,28 @@ export function AskCard({
 							<Icon name="chat-1" className="h-3 w-3" />
 							<span>{t("settings.chatAbout")}</span>
 						</button>
-					</div>
-					{/* Single-question dialog: no tab bar (the Submit tab only
-					 * exists for multi-question/multi-select), so the submit
-					 * button lives inline here. */}
-					{questions.length === 1 && (
-						<div className="gui-ask-summary-actions">
-							<button type="button" className="gui-btn" onClick={() => answerAndClear(null)}>
-								{t("settings.cancel")}
-							</button>
-							<button
-								type="button"
-								className="gui-btn gui-btn-primary"
-								disabled={!hasAnswer(qIndex)}
-								onClick={submitDialog}
-							>
-								{t("settings.submit2")}
-							</button>
-						</div>
-					)}
-				</div>
+					}
+					hints={
+						totalTabs > 2 ? askHints(true, t("settings.submitSummary")) : askHints(false, t("settings.submit2"))
+					}
+					actions={
+						questions.length === 1 ? (
+							<>
+								<button type="button" className="gui-btn" onClick={() => answerAndClear(null)}>
+									{t("settings.cancel")}
+								</button>
+								<button
+									type="button"
+									className="gui-btn gui-btn-primary"
+									disabled={!hasAnswer(qIndex)}
+									onClick={submitDialog}
+								>
+									{t("settings.submit2")}
+								</button>
+							</>
+						) : undefined
+					}
+				/>
 			</>
 		);
 		if (!hasPreview) return optionsCol;
@@ -868,7 +959,7 @@ export function AskCard({
 
 	return (
 		<div
-			className={`gui-ask-card gui-liquid-glass${enteredCls ? " gui-ask-card--entered" : ""}${
+			className={`gui-ask-card gui-liquid-glass gui-ask-card--question${enteredCls ? " gui-ask-card--entered" : ""}${
 				closing ? " gui-ask-card--closing" : ""
 			}${
 				isDialog && !isSubmitTab && (currentQuestion?.options.some(o => o.preview?.trim()) ?? false)
@@ -945,30 +1036,6 @@ export function AskCard({
 									total: String(questions.length),
 								})}
 							</span>
-						</div>
-					)}
-					{/* Keyboard hint matches the mode: multi-question shows tab
-					 * navigation + submit-on-summary; single-question (no tab
-					 * bar) shows Enter submits directly. */}
-					{isDialog && (
-						<div className="gui-ask-kbd-hint" aria-hidden>
-							{totalTabs > 2 ? (
-								<>
-									<span>← →</span>
-									{t("settings.switchQuestion")}
-									<span>Enter</span>
-									{t("settings.submitSummary")}
-									<span>Esc</span>
-									{t("settings.cancel")}
-								</>
-							) : (
-								<>
-									<span>Enter</span>
-									{t("settings.submit2")}
-									<span>Esc</span>
-									{t("settings.cancel")}
-								</>
-							)}
 						</div>
 					)}
 					{/* Keyed by the active tab so switching re-mounts the body and

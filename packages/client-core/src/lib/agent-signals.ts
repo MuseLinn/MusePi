@@ -215,10 +215,11 @@ export function agentSignalsFromSnapshot(
 	const tools = [...(snap.activeTools?.values() ?? [])];
 	const lastTool = tools[tools.length - 1];
 	const approvals = snap.approvals?.length ?? 0;
+	const questions = extras.questions ?? 0;
 	const paused = snap.state?.paused === true;
 	const phase: AgentPhase = paused
 		? "paused"
-		: approvals > 0
+		: approvals > 0 || questions > 0 || extras.awaitingInput === true
 			? "awaiting-user"
 			: snap.streaming
 				? "streaming"
