@@ -1275,18 +1275,14 @@
 .gui-pcard.gui-rule-card {
 	display: block;
 	padding: 0;
+	overflow: hidden;
 }
 
-.gui-rule-card-row {
+.gui-rule-head-row {
 	display: flex;
-	align-items: flex-start;
-	gap: 6px;
+	align-items: center;
+	gap: 4px;
 	padding-right: 10px;
-}
-
-.gui-rule-card-main {
-	flex: 1;
-	min-width: 0;
 }
 
 .gui-rule-actions {
@@ -1294,15 +1290,16 @@
 	align-items: center;
 	gap: 4px;
 	flex: none;
-	padding-top: 16px;
 }
 
 .gui-rule-summary {
 	display: flex;
 	align-items: center;
 	gap: 10px;
+	flex: 1 1 auto;
+	min-width: 0;
 	width: 100%;
-	padding: 10px 12px;
+	padding: 11px 8px 11px 12px;
 	border: 0;
 	border-radius: var(--radius-xl);
 	background: transparent;
@@ -1357,15 +1354,27 @@
 
 .gui-rule-chev {
 	display: inline-flex;
+	align-items: center;
+	justify-content: center;
 	flex: none;
+	width: 20px;
 	color: var(--color-text-faint);
 }
 
 .gui-rule-body {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
-	padding: 0 0 12px 52px;
+	gap: 10px;
+	padding: 12px 16px 14px;
+	border-top: 1px solid var(--border);
+	background: color-mix(in oklab, var(--color-text) 2%, transparent);
+}
+
+.gui-rule-meta-bar {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px 8px;
 }
 
 .gui-rule-path {
@@ -1373,6 +1382,10 @@
 	font-size: 11px;
 	color: var(--color-text-faint);
 	overflow-wrap: anywhere;
+}
+
+.gui-rule-md {
+	min-width: 0;
 }
 
 .gui-rule-note {

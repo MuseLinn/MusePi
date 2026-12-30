@@ -1868,7 +1868,23 @@ button.tr-display-context-source:hover {
 .tr-md ul,
 .tr-md ol {
 	margin: 8px 0;
-	padding-left: 24px;
+	padding-left: 22px;
+}
+
+.tr-md ul {
+	list-style-type: disc;
+}
+
+.tr-md ol {
+	list-style-type: decimal;
+}
+
+.tr-md ul ul {
+	list-style-type: circle;
+}
+
+.tr-md ul ul ul {
+	list-style-type: square;
 }
 
 /* List items get real leading, not just a 2px gap: a wrapped bullet at 2px

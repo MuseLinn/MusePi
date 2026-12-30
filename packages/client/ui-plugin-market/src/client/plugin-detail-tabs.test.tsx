@@ -16,6 +16,7 @@ import {
 	matchPluginThemes,
 	mergeRuntimeInventories,
 	nextTabIndex,
+	parseMarkdownFrontmatter,
 	resolveActiveTab,
 	resolvePanelOpenTarget,
 	resolvePluginDetailTabs,
@@ -319,6 +320,12 @@ describe("plugin-detail-tabs pure helpers", () => {
 	test("stripMarkdownFrontmatter removes leading YAML block cleanly", () => {
 		expect(stripMarkdownFrontmatter("---\nname: demo\ndescription: hi\n---\n\n# Body\n")).toBe("# Body\n");
 		expect(stripMarkdownFrontmatter("# Plain\n")).toBe("# Plain\n");
+	});
+
+	test("parseMarkdownFrontmatter extracts flat metadata tags and strips the block", () => {
+		const parsed = parseMarkdownFrontmatter("---\ntrigger: always_on\nalwaysApply: true\n---\n\n# Rules\n");
+		expect(parsed.meta).toEqual({ trigger: "always_on", alwaysApply: "true" });
+		expect(parsed.body).toBe("# Rules\n");
 	});
 });
 

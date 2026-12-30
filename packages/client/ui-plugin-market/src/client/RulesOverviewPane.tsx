@@ -3,9 +3,11 @@ import { Markdown, SearchField, t, useLocale } from "@musepi/client-core";
 import { dispatchDeepLink } from "@musepi/client-core/src/lib/deep-link/registry";
 import { copyToClipboard, openPathInFileManager } from "@musepi/client-core/src/lib/electron";
 import { extensionDisplayName, useExtensionRegistry } from "@musepi/client-core/src/lib/slot-registry";
-import { Card, Disclosure, ScrollFloatingHeader } from "@musepi/client-ui-primitives";
+import { Card, Reveal, ScrollFloatingHeader } from "@musepi/client-ui-primitives";
 import { BookOpen, Check, ChevronDown, ChevronRight, Copy, ExternalLink, FileText, FolderOpen } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { parseMarkdownFrontmatter } from "./plugin-detail-tabs";
+import { parentDirOf } from "./PluginCapabilityInspectors";
 
 interface ContextRuleFile {
 	path: string;
@@ -40,7 +42,8 @@ function RuleRowCard({ rule, rpc }: { rule: AggregatedRule; rpc: RpcClient | nul
 	const [loading, setLoading] = useState(false);
 	const [copied, setCopied] = useState(false);
 
-	const toggle = (next: boolean): void => {
+	const toggle = (): void => {
+		const next = !open;
 		setOpen(next);
 		if (!next || !rule.filePath || !rpc || content !== null || loading) return;
 		setLoading(true);
@@ -58,50 +61,38 @@ function RuleRowCard({ rule, rpc }: { rule: AggregatedRule; rpc: RpcClient | nul
 		window.setTimeout(() => setCopied(false), 1400);
 	};
 
+	const parsed = useMemo(() => (content ? parseMarkdownFrontmatter(content) : null), [content]);
+	const metaEntries = parsed
+		? Object.entries(parsed.meta).filter(([k]) => k === "trigger" || k === "globs" || k === "alwaysApply")
+		: [];
 	const badge = rule.kind === "context" ? contextLevelLabel(rule.level) : (rule.pluginName ?? t("settings.plugins"));
+	const showBodyPath = Boolean(rule.filePath && rule.description && rule.description !== rule.filePath);
 
 	return (
-		<Card as="article" variant="interactive" padding="sm" className="gui-plugin-card gui-rule-card">
-			<div className="gui-rule-card-row">
-				<div className="gui-rule-card-main">
-					<Disclosure
-						open={open}
-						onOpenChange={toggle}
-						summaryClassName="gui-rule-summary"
-						summary={
-							<>
-								<span className="gui-rule-icon" aria-hidden="true">
-									{rule.kind === "context" ? <FileText size={15} /> : <BookOpen size={15} />}
-								</span>
-								<span className="gui-rule-copy">
-									<span className="gui-rule-head">
-										<span className="gui-rule-name">{rule.name}</span>
-										<span className="gui-ext-item-tag">{badge}</span>
-									</span>
-									<span className="gui-rule-sub">{rule.description || rule.subtitle}</span>
-								</span>
-								<span className="gui-rule-chev" aria-hidden="true">
-									{open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-								</span>
-							</>
-						}
-					>
-						<div className="gui-rule-body">
-							{rule.filePath && <code className="gui-rule-path">{rule.filePath}</code>}
-							{!rule.filePath ? (
-								<p className="gui-rule-note">{rule.description || t("tools.noContent")}</p>
-							) : loading ? (
-								<p className="gui-rule-note">{t("marketplace.pluginMarkdownLoading")}</p>
-							) : content ? (
-								<div className="gui-plugin-readme">
-									<Markdown text={content} allowHtml />
-								</div>
-							) : (
-								<p className="gui-rule-note">{t("tools.noContent")}</p>
-							)}
-						</div>
-					</Disclosure>
-				</div>
+		<Card
+			as="article"
+			variant="interactive"
+			padding="sm"
+			className={`gui-plugin-card gui-rule-card${open ? " gui-rule-card--open" : ""}`}
+		>
+			<div className="gui-rule-head-row">
+				<button type="button" className="gui-rule-summary" aria-expanded={open} onClick={toggle}>
+					<span className="gui-rule-icon" aria-hidden="true">
+						{rule.kind === "context" ? <FileText size={15} /> : <BookOpen size={15} />}
+					</span>
+					<span className="gui-rule-copy">
+						<span className="gui-rule-head">
+							<span className="gui-rule-name">{rule.name}</span>
+							<span className="gui-ext-item-tag">{badge}</span>
+						</span>
+						<span className="gui-rule-sub" title={rule.description || rule.subtitle}>
+							{rule.description || rule.subtitle}
+						</span>
+					</span>
+					<span className="gui-rule-chev" aria-hidden="true">
+						{open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+					</span>
+				</button>
 				<div className="gui-rule-actions">
 					{rule.filePath && (
 						<>
@@ -138,6 +129,31 @@ function RuleRowCard({ rule, rpc }: { rule: AggregatedRule; rpc: RpcClient | nul
 					)}
 				</div>
 			</div>
+			<Reveal open={open}>
+				<div className="gui-rule-body">
+					{(showBodyPath || metaEntries.length > 0) && (
+						<div className="gui-rule-meta-bar">
+							{showBodyPath && <code className="gui-rule-path">{rule.filePath}</code>}
+							{metaEntries.map(([k, v]) => (
+								<span key={k} className="gui-ext-item-tag">
+									{k}: {v}
+								</span>
+							))}
+						</div>
+					)}
+					{!rule.filePath ? (
+						<p className="gui-rule-note">{rule.description || t("tools.noContent")}</p>
+					) : loading ? (
+						<p className="gui-rule-note">{t("marketplace.pluginMarkdownLoading")}</p>
+					) : parsed?.body ? (
+						<div className="gui-rule-md">
+							<Markdown text={parsed.body} basePath={parentDirOf(rule.filePath)} allowHtml />
+						</div>
+					) : (
+						<p className="gui-rule-note">{t("tools.noContent")}</p>
+					)}
+				</div>
+			</Reveal>
 		</Card>
 	);
 }
