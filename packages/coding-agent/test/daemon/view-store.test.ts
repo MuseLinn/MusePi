@@ -637,4 +637,23 @@ describe("ViewStore incremental projection (P1-13)", () => {
 		expect(writes.filter(w => w.kind === "full")).toHaveLength(2);
 		expect(store.search("again")).toHaveLength(1);
 	});
+
+	test("firstUserMessages batches the earliest user text for many sessions", () => {
+		const store = tempStore();
+		const now = Date.now();
+		store.upsert(
+			"s1",
+			snapshot("s1", [
+				{ role: "user", content: "first s1", timestamp: now - 4000 },
+				{ role: "assistant", content: "reply", timestamp: now - 3000 } as unknown as WireMessage,
+				{ role: "user", content: "later s1", timestamp: now - 2000 },
+			]),
+		);
+		store.upsert("s2", snapshot("s2", [{ role: "user", content: "first s2", timestamp: now - 1000 }]));
+		expect(store.firstUserMessages(["s1", "s2", "missing"])).toEqual({
+			s1: "first s1",
+			s2: "first s2",
+		});
+		expect(store.firstUserMessage("s1")).toBe("first s1");
+	});
 });

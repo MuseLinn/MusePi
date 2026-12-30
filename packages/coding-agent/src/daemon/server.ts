@@ -27,14 +27,11 @@ import type {
 	LibraryListParams,
 	LibraryReadParams,
 } from "@musepi/library";
-import { getDashboardStats } from "@musepi/musepi-stats";
 import type { AgentEvent } from "@musepi/pi-agent-core";
 import { agentPauseGate } from "@musepi/pi-agent-core";
 import { resolveUsedFraction, type UsageReport } from "@musepi/pi-ai";
-import { getOAuthProviders } from "@musepi/pi-ai/oauth";
 import { resolveModelCapabilities } from "@musepi/pi-catalog/identity";
-import { getBundledProviders } from "@musepi/pi-catalog/models";
-import { DesktopSession, getWorkProfile } from "@musepi/pi-natives";
+import type { DesktopSession } from "@musepi/pi-natives";
 import {
 	getAgentDir,
 	getApprovalAuditPath,
@@ -265,6 +262,7 @@ const EMPTY_PREWALK_SNAPSHOT: PrewalkSnapshot = { enabled: false, target: null, 
 let desktopCapabilitiesSession: DesktopSession | undefined;
 async function getDesktopCapabilities() {
 	if (!desktopCapabilitiesSession) {
+		const { DesktopSession } = await import("@musepi/pi-natives");
 		desktopCapabilitiesSession = new DesktopSession();
 		await desktopCapabilitiesSession.listDisplays().catch(() => {});
 	}
@@ -524,7 +522,7 @@ import {
 	JOURNAL_DIR,
 	MAX_REQUEST_BYTES,
 	modesOf,
-	omitHeavyEntryPayloads,
+	pageHistoryEntries,
 	PAIR_PORT,
 	renderDebugTranscript,
 	SOCKET_DIR,
@@ -1608,6 +1606,8 @@ export class DaemonServer {
 				projectionsSnapshot: sessionId => this.#host.projectionsSnapshot(sessionId),
 				cronSessionIds: () => this.#services.get<ScheduleService>("schedule").sessionIds(),
 				firstUserMessage: sessionId => this.#services.get<ViewStoreService>("views").firstUserMessage(sessionId),
+				firstUserMessages: sessionIds =>
+					this.#services.get<ViewStoreService>("views").firstUserMessages(sessionIds),
 				deletedWorkspaces: () => this.#services.get<WorkspaceService>("workspaces").deletedWorkspaces(),
 				...(typeof this.#host.getSessionEngine === "function"
 					? { getSessionEngine: sessionId => this.#host.getSessionEngine(sessionId) }
@@ -4058,6 +4058,10 @@ export class DaemonServer {
 						? (params as { sessionId: string }).sessionId
 						: null;
 				const rows = only === null ? listed : listed.filter(r => r.sessionId === only);
+				const untitledIds = rows
+					.filter(r => !r.title && this.#host.get(r.sessionId)?.autoTitle !== false)
+					.map(r => r.sessionId);
+				const firstPrompts = this.#services.get<ViewStoreService>("views").firstUserMessages(untitledIds);
 				// 子代理数(侧栏会话行展开):来自磁盘名册的父子关系,而不是注册表
 				// ——一次性子代理跑完即 unregister,注册表口径会让历史会话的
 				// chevron 消失,子会话再也展不开。
@@ -4141,7 +4145,7 @@ export class DaemonServer {
 							firstUserMessage:
 								r.title || this.#host.get(r.sessionId)?.autoTitle === false
 									? undefined
-									: this.#services.get<ViewStoreService>("views").firstUserMessage(r.sessionId),
+									: firstPrompts[r.sessionId],
 							role: agentRole,
 						}),
 					};
@@ -4338,6 +4342,12 @@ export class DaemonServer {
 				// Auxiliary sessions remain inspectable through session.list, but
 				// ambient surfaces show only user-facing main conversations.
 				const mainSessionIds = new Set(known.filter(r => !r.subagent && !r.advisor).map(r => r.sessionId));
+				const trayUntitledIds = known
+					.filter(
+						r => mainSessionIds.has(r.sessionId) && !r.title && this.#host.get(r.sessionId)?.autoTitle !== false,
+					)
+					.map(r => r.sessionId);
+				const trayFirstPrompts = this.#services.get<ViewStoreService>("views").firstUserMessages(trayUntitledIds);
 				const sessions = known
 					.filter(r => mainSessionIds.has(r.sessionId))
 					.map(r => ({
@@ -4356,9 +4366,7 @@ export class DaemonServer {
 						source: cronIds.has(r.sessionId) ? "cron" : undefined,
 						title:
 							r.title ??
-							(this.#host.get(r.sessionId)?.autoTitle !== false
-								? this.#services.get<ViewStoreService>("views").firstUserMessage(r.sessionId)
-								: undefined),
+							(this.#host.get(r.sessionId)?.autoTitle !== false ? trayFirstPrompts[r.sessionId] : undefined),
 					}));
 				const approvals: Array<{
 					id: string;
@@ -4414,6 +4422,7 @@ export class DaemonServer {
 					}[];
 				} | null = null;
 				try {
+					const { getDashboardStats } = await import("@musepi/musepi-stats");
 					const stats = await getDashboardStats(null);
 					const o = stats.overall;
 					usage = {
@@ -5088,21 +5097,25 @@ export class DaemonServer {
 				// Readiness answers "is anything usable", so an extension's own
 				// pool counts: its providers work while AuthStorage stays empty.
 				const oauthLoggedIn = registry
-					? getOAuthProviders().some(
-							info =>
-								storage?.has(info.storeCredentialsAs ?? info.id) === true ||
-								registry.hasRuntimeCredentials(info.id) ||
-								registry.hasRuntimeCredentials(info.storeCredentialsAs ?? info.id),
-						)
+					? (await import("@musepi/pi-ai/oauth"))
+							.getOAuthProviders()
+							.some(
+								info =>
+									storage?.has(info.storeCredentialsAs ?? info.id) === true ||
+									registry.hasRuntimeCredentials(info.id) ||
+									registry.hasRuntimeCredentials(info.storeCredentialsAs ?? info.id),
+							)
 					: false;
 				const apiConfigured = registry
-					? getBundledProviders().some(id => storage?.has(id) === true || registry.hasRuntimeCredentials(id))
+					? (await import("@musepi/pi-catalog/models"))
+							.getBundledProviders()
+							.some(id => storage?.has(id) === true || registry.hasRuntimeCredentials(id))
 					: false;
 				// 自定义供应商（models.yml providers 块）与 models.listCustom 同源
 				// 读取；文件缺失/损坏按 0 处理——就绪态不做诊断，只回答"有没有"。
 				let customCount = 0;
 				try {
-					const raw = fs.readFileSync(ModelsConfigFile.path(), "utf8");
+					const raw = await Bun.file(ModelsConfigFile.path()).text();
 					const parsed = YAML.parse(raw) as { providers?: Record<string, unknown> } | null;
 					customCount = Object.keys(parsed?.providers ?? {}).length;
 				} catch {
@@ -5703,60 +5716,24 @@ export class DaemonServer {
 				// dropped, the fold is purely a client-side window.
 				const p = (params ?? {}) as { sessionId: string; beforeId?: string; maxMessages?: number };
 				const max = Math.min(Math.max(Number.isFinite(p.maxMessages) ? (p.maxMessages ?? 500) : 500, 1), 1000);
+				if (typeof this.#host.historyPage === "function") {
+					return this.#host.historyPage(p.sessionId, { beforeId: p.beforeId, maxMessages: max });
+				}
 				const snap = (await this.#host.snapshot(p.sessionId)) as { entries?: unknown[] } | null;
 				const entries = Array.isArray(snap?.entries) ? snap.entries : [];
-				let start = entries.length;
-				if (p.beforeId) {
-					// LAST-occurrence match: the paging client anchors at its
-					// oldest LOADED entry, which is always the most recently
-					// materialized one carrying that id — an earlier duplicate
-					// (retried journal record, re-emitted custom message)
-					// belongs to history the client already paged past, so a
-					// first-match findIndex would hand back a fully-overlapped
-					// page and the cursor would never move (P0-3).
-					let idx = -1;
-					for (let i = entries.length - 1; i >= 0; i--) {
-						if ((entries[i] as { id?: unknown } | null)?.id === p.beforeId) {
-							idx = i;
-							break;
-						}
-					}
-					if (idx === -1) {
-						// Stale cursor — journal compaction swallowed the
-						// anchor, resume swapped the view, or a cross-version
-						// snapshot. NEVER silently fall back to the latest
-						// page: it fully overlaps what the client holds, the
-						// client-side dedup drops every entry, the cursor
-						// never advances and every scroll re-issues the same
-						// zero-progress RPC. Report the staleness so the
-						// client re-anchors instead (P0-3).
-						return { entries: [], hasMore: false, remaining: 0, nextBeforeId: null, stale: true };
-					}
-					start = idx;
-				}
-				const from = Math.max(0, start - max);
-				const page = omitHeavyEntryPayloads(entries.slice(from, start));
-				return {
-					entries: page,
-					hasMore: from > 0,
-					remaining: from,
-					// Explicit next anchor — the client adopts it even when the
-					// page turns out to be fully overlapped, so a duplicate-id
-					// boundary still makes monotone progress (P0-3).
-					nextBeforeId: (page[0] as { id?: unknown } | undefined)?.id ?? null,
-					stale: false,
-				};
+				return pageHistoryEntries(entries, p.beforeId, max);
 			}
 			case "session.compaction": {
 				const p = (params ?? {}) as { sessionId?: unknown; entryId?: unknown };
 				if (typeof p.sessionId !== "string") throw new Error("sessionId required");
 				if (typeof p.entryId !== "string") throw new Error("entryId required");
-				const snap = (await this.#host.snapshot(p.sessionId)) as { entries?: unknown[] } | null;
-				const entries = Array.isArray(snap?.entries) ? snap.entries : [];
-				const entry = entries.findLast(
-					candidate => (candidate as { id?: unknown; type?: unknown } | null)?.id === p.entryId,
-				);
-				return { entry: entry && (entry as { type?: unknown }).type === "compaction" ? entry : null };
+				const found =
+					typeof this.#host.entryById === "function"
+						? await this.#host.entryById(p.sessionId, p.entryId)
+						: ((await this.#host.snapshot(p.sessionId)) as { entries?: unknown[] } | null)?.entries?.findLast(
+								candidate => (candidate as { id?: unknown } | null)?.id === p.entryId,
+							);
+				return { entry: found && (found as { type?: unknown }).type === "compaction" ? found : null };
 			}
 			case "session.entryPayload": {
 				// Lazy restore for payload-omitted snapshot entries (see
@@ -5772,8 +5749,10 @@ export class DaemonServer {
 			case "session.turns": {
 				const p = (params ?? {}) as { sessionId?: unknown; beforeTurn?: unknown; limit?: unknown };
 				if (typeof p.sessionId !== "string") throw new Error("sessionId required");
-				const snap = (await this.#host.snapshot(p.sessionId)) as { entries?: unknown[] } | null;
-				const entries = Array.isArray(snap?.entries) ? snap.entries : [];
+				const entries =
+					typeof this.#host.turnEntries === "function"
+						? await this.#host.turnEntries(p.sessionId)
+						: (((await this.#host.snapshot(p.sessionId)) as { entries?: unknown[] } | null)?.entries ?? []);
 				const turns = buildDaemonTurnIndex(entries);
 				if (p.beforeTurn === undefined && p.limit === undefined) {
 					return { turns, totalEntries: entries.length };
@@ -8683,6 +8662,7 @@ export class DaemonServer {
 				// Work-scheduling flamegraph (getWorkProfile) — the SVG is
 				// returned for inline rendering (TUI writes it to /tmp + opens
 				// the browser; the GUI renders the same SVG in the panel).
+				const { getWorkProfile } = await import("@musepi/pi-natives");
 				const profile = getWorkProfile(30);
 				return { svg: profile.svg ?? null, sampleCount: profile.sampleCount };
 			}
@@ -8771,7 +8751,7 @@ export class DaemonServer {
 					settings: this.#debugSessionSettings(live),
 					rawSseText: this.#debugRawSseText(live),
 					cpuProfile,
-					workProfile: getWorkProfile(30),
+					workProfile: (await import("@musepi/pi-natives")).getWorkProfile(30),
 				});
 				return { path: result.path, files: result.files, summary: cpuProfile.markdown };
 			}

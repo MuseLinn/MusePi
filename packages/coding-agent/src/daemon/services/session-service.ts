@@ -122,6 +122,8 @@ export interface SessionServiceDeps {
 	cronSessionIds(): Set<string>;
 	/** 标题兜底（ViewStoreService.firstUserMessage——autoTitle 会话）。 */
 	firstUserMessage(sessionId: string): string;
+	/** 批量标题兜底；缺省时回退逐条 firstUserMessage。 */
+	firstUserMessages?(sessionIds: readonly string[]): Record<string, string>;
 	/** 已删工作区证据：树的列表投影与 session.list 同一口径（已删工作区的
 	 *  会话不出现在任何列表）。 */
 	deletedWorkspaces?(): Promise<DeletedWorkspaces>;
@@ -198,6 +200,12 @@ export class SessionService implements DaemonService {
 			return kind !== "bot" && kind !== "group";
 		});
 		const cronIds = this.#deps.cronSessionIds();
+		const untitledIds = rows
+			.filter(r => !r.title && this.#deps.resolveLive?.(r.sessionId)?.autoTitle !== false)
+			.map(r => r.sessionId);
+		const firstPrompts =
+			this.#deps.firstUserMessages?.(untitledIds) ??
+			Object.fromEntries(untitledIds.map(id => [id, this.#deps.firstUserMessage(id)]));
 		const nodes = new Map<
 			string,
 			{
@@ -223,9 +231,7 @@ export class SessionService implements DaemonService {
 		for (const r of rows) {
 			const title =
 				r.title ??
-				(this.#deps.resolveLive?.(r.sessionId)?.autoTitle !== false
-					? this.#deps.firstUserMessage(r.sessionId)
-					: undefined);
+				(this.#deps.resolveLive?.(r.sessionId)?.autoTitle !== false ? firstPrompts[r.sessionId] : undefined);
 			nodes.set(r.sessionId, {
 				entry: {
 					type: "session",

@@ -107,6 +107,27 @@ describe("ViewStore.loadTail", () => {
 		expect(reopened.loadTail("s-new", 2)).toBeUndefined();
 		reopened.close();
 	});
+
+	it("pages history from session_entries without requiring a full snapshot load", () => {
+		const store = new ViewStore(tempDbPath());
+		const entries = Array.from({ length: 10 }, (_, i) => entry(i, `text ${i}`));
+		store.upsert("s1", snapshotWith(entries), null, { force: true });
+
+		const tail = store.loadHistoryPage("s1", undefined, 3);
+		expect(tail?.stale).toBe(false);
+		expect(tail?.entries.map(e => (e as { id: string }).id)).toEqual(["e7", "e8", "e9"]);
+		expect(tail?.hasMore).toBe(true);
+		expect(tail?.remaining).toBe(7);
+		expect(tail?.nextBeforeId).toBe("e7");
+
+		const older = store.loadHistoryPage("s1", "e7", 3);
+		expect(older?.entries.map(e => (e as { id: string }).id)).toEqual(["e4", "e5", "e6"]);
+		expect(older?.nextBeforeId).toBe("e4");
+
+		const stale = store.loadHistoryPage("s1", "gone", 3);
+		expect(stale).toEqual({ entries: [], hasMore: false, remaining: 0, nextBeforeId: null, stale: true });
+		store.close();
+	});
 });
 
 describe("scanSnapshotTail", () => {

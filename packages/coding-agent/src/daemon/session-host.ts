@@ -28,7 +28,7 @@ import * as path from "node:path";
 import type { AgentEvent } from "@musepi/pi-agent-core";
 import { AgentPauseGate } from "@musepi/pi-agent-core";
 import { getSupportedEfforts } from "@musepi/pi-catalog/model-thinking";
-import { DesktopSession } from "@musepi/pi-natives";
+import type { DesktopSession } from "@musepi/pi-natives";
 import {
 	getAgentDir,
 	getFileIndexDbPath,
@@ -445,6 +445,7 @@ async function botSessionPromptInputs(
 let desktopCapabilitiesSession: DesktopSession | undefined;
 async function getDesktopCapabilities() {
 	if (!desktopCapabilitiesSession) {
+		const { DesktopSession } = await import("@musepi/pi-natives");
 		desktopCapabilitiesSession = new DesktopSession();
 		await desktopCapabilitiesSession.listDisplays().catch(() => {});
 	}
@@ -1043,6 +1044,45 @@ function omitBlock(block: unknown, entryId: string): unknown {
 		}
 	}
 	return block;
+}
+
+export interface HistoryPage {
+	entries: unknown[];
+	hasMore: boolean;
+	remaining: number;
+	nextBeforeId: string | null;
+	stale: boolean;
+}
+
+/** Page `entries` before `beforeId` (LAST occurrence) and omit heavy payloads on the page only. */
+export function pageHistoryEntries(
+	entries: readonly unknown[],
+	beforeId: string | undefined,
+	max: number,
+): HistoryPage {
+	let start = entries.length;
+	if (beforeId) {
+		let idx = -1;
+		for (let i = entries.length - 1; i >= 0; i--) {
+			if ((entries[i] as { id?: unknown } | null)?.id === beforeId) {
+				idx = i;
+				break;
+			}
+		}
+		if (idx === -1) {
+			return { entries: [], hasMore: false, remaining: 0, nextBeforeId: null, stale: true };
+		}
+		start = idx;
+	}
+	const from = Math.max(0, start - max);
+	const page = omitHeavyEntryPayloads(entries.slice(from, start));
+	return {
+		entries: page,
+		hasMore: from > 0,
+		remaining: from,
+		nextBeforeId: (page[0] as { id?: unknown } | undefined)?.id ? String((page[0] as { id: unknown }).id) : null,
+		stale: false,
+	};
 }
 
 /** Copy-on-write omission pass; entries without heavy blocks return as-is. */
@@ -8678,6 +8718,10 @@ export class DaemonSessionHost {
 	/** Compact workspace cards: live sessions first, then journal + SDK history. */
 	async listWorkspaceSessions(): Promise<WorkspaceSessionInfo[]> {
 		const rows = await this.knownSessions();
+		const untitledIds = rows
+			.filter(row => !row.title && this.get(row.sessionId)?.autoTitle !== false)
+			.map(row => row.sessionId);
+		const firstPrompts = this.#store.firstUserMessages(untitledIds);
 		const out: WorkspaceSessionInfo[] = [];
 		for (const row of rows) {
 			const live = this.#sessions.get(row.sessionId);
@@ -8695,9 +8739,7 @@ export class DaemonSessionHost {
 				title:
 					(
 						row.title ??
-						(this.get(row.sessionId)?.autoTitle !== false
-							? this.#store.firstUserMessage(row.sessionId)
-							: undefined) ??
+						(this.get(row.sessionId)?.autoTitle !== false ? firstPrompts[row.sessionId] : undefined) ??
 						undefined
 					)?.slice(0, 80) ?? null,
 				cwd: row.cwd || agentSession?.cwd || null,
@@ -10481,6 +10523,30 @@ export class DaemonSessionHost {
 	 * almost always target near-tail rows), then the full snapshot paths.
 	 * Last occurrence wins (duplicate-id regime, same as history paging).
 	 */
+	async historyPage(sessionId: string, options: { beforeId?: string; maxMessages: number }): Promise<HistoryPage> {
+		await this.#ensureDirectRoomHistory(sessionId);
+		const live = this.#sessions.get(sessionId);
+		if (live) {
+			return pageHistoryEntries(live.view.snapshot().entries, options.beforeId, options.maxMessages);
+		}
+		const stored = this.#store.loadHistoryPage(sessionId, options.beforeId, options.maxMessages);
+		if (stored) {
+			return { ...stored, entries: omitHeavyEntryPayloads(stored.entries) };
+		}
+		const snap = await this.snapshot(sessionId);
+		return pageHistoryEntries(snap.entries ?? [], options.beforeId, options.maxMessages);
+	}
+
+	async turnEntries(sessionId: string): Promise<unknown[]> {
+		await this.#ensureDirectRoomHistory(sessionId);
+		const live = this.#sessions.get(sessionId);
+		if (live) return live.view.snapshot().entries;
+		const stored = this.#store.loadEntries(sessionId);
+		if (stored) return stored;
+		const snap = await this.snapshot(sessionId);
+		return snap.entries ?? [];
+	}
+
 	async entryById(sessionId: string, entryId: string): Promise<unknown> {
 		const byId = (entries: readonly unknown[]): unknown => {
 			for (let i = entries.length - 1; i >= 0; i--) {
