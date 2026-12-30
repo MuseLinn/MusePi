@@ -113,4 +113,42 @@ describe("Opt-in Bun 1.5 AOT compilation", () => {
 		expect(nonHostResult.exitCode).not.toBe(0);
 		expect(nonHostResult.stderr.toString()).toContain("matching host platform/arch");
 	});
+
+	it("forwards --trim in buildCompileConfig and dry-run output", async () => {
+		expect(
+			buildCompileConfig({
+				repoRoot,
+				entrypoint: "cli.ts",
+				outfile: "musepi.exe",
+				transformersVersion: "4.2.0",
+				target: "bun-windows-x64",
+				trim: true,
+			}),
+		).toMatchObject({
+			target: "bun-windows-x64",
+			outfile: "musepi.exe",
+			trim: true,
+		});
+		expect(
+			buildCompileConfig({
+				repoRoot,
+				entrypoint: "cli.ts",
+				outfile: "musepi.exe",
+				transformersVersion: "4.2.0",
+				aot: true,
+				trim: true,
+			}),
+		).toMatchObject({
+			aot: true,
+			aotAllowCodeFromDisk: true,
+			trim: true,
+		});
+
+		const result = await $`bun scripts/ci-release-build-binaries.ts --dry-run --trim --targets win32-x64`
+			.cwd(repoRoot)
+			.quiet()
+			.nothrow();
+		expect(result.exitCode).toBe(0);
+		expect(result.text()).toContain("DRY RUN Bun.build target=bun-windows-x64 trim=true");
+	});
 });

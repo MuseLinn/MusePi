@@ -157,6 +157,15 @@ export function workerEnvFromParent(overlay?: Record<string, string>): Record<st
  * worker never blocks process exit. `exitLabel` prefixes the worker-error
  * message surfaced for an unexpected (non-intentional) exit.
  */
+/** Inject `--no-orphans` for non-detached source-tree Bun worker spawns so crashed/exited parents never leak workers. */
+export function withNoOrphansForWorker(cmd: readonly string[], detached: boolean | undefined): string[] {
+	if (detached || isCompiledBinary() || cmd.length < 2) return [...cmd];
+	const exe = path.basename(cmd[0] ?? "").toLowerCase();
+	if (exe !== "bun" && exe !== "bun.exe") return [...cmd];
+	if (cmd.includes("--no-orphans")) return [...cmd];
+	return [cmd[0]!, "--no-orphans", ...cmd.slice(1)];
+}
+
 export function createWorkerSubprocess<Outbound>(options: {
 	spawnCommand: WorkerSpawnCommand;
 	env: Record<string, string>;
@@ -181,7 +190,7 @@ export function createWorkerSubprocess<Outbound>(options: {
 		void drainStderrCapture(stderrCapture, options.exitLabel, stderrTail).finally(() => stderrDrained.resolve());
 	};
 	const proc = Bun.spawn({
-		cmd: options.spawnCommand.cmd,
+		cmd: withNoOrphansForWorker(options.spawnCommand.cmd, options.detached),
 		cwd: options.spawnCommand.cwd,
 		detached: options.detached,
 		env: options.env,

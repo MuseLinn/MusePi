@@ -138,12 +138,11 @@ const RAW_TAIL_CHARS = 256 * 1024;
 const TEXT_LOG_CHARS = 256 * 1024;
 const TITLE_MAX_CHARS = 120;
 
-// CSI, OSC and single-character escapes, then leftover control chars.
-const ANSI_PATTERN = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]|\x1b/g;
+// Strip ANSI escape sequences natively, then leftover control chars.
 const CONTROL_PATTERN = /[\x00-\x08\x0b-\x1f\x7f]/g;
 
 function stripAnsi(data: string): string {
-	return data.replace(ANSI_PATTERN, "").replace(CONTROL_PATTERN, "");
+	return Bun.stripANSI(data).replace(CONTROL_PATTERN, "");
 }
 
 function appendCapped(current: string, addition: string, cap: number): { text: string; dropped: number } {
