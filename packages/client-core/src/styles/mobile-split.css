@@ -889,7 +889,7 @@
 	border-radius: var(--radius-full);
 	border: 0.5px solid color-mix(in srgb, var(--border) 80%, transparent);
 	background: color-mix(in srgb, var(--fg) 5%, transparent);
-	color: var(--muted);
+	color: var(--fg-muted);
 	font-size: 12px;
 	font-weight: 500;
 	white-space: nowrap;

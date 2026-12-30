@@ -8,3 +8,7 @@ category: 修复
   - EN: Keyboard inset correction: the composer inset updates again after the IME finishes showing or hiding, including the system IME height.
 - **[移动端] 多图分享**：从图库一次分享多张图片可以进入输入框附件。
   - EN: Multi-image share: sharing several gallery images at once attaches them in the composer.
+- **[移动端] 会话筛选可读**：浅色主题下会话列表的状态筛选文字改用正文弱化色，不再和背景糊在一起。
+  - EN: Readable session filters: status chips on the phone session list use the muted text color on the light theme.
+- **[移动端] 工作中占位省略**：手机输入框在回合进行中时，过长的占位文案以省略号收尾，不再贴上停止按钮。
+  - EN: Working placeholder ellipsis: a long in-progress composer placeholder ends with an ellipsis instead of running into the Stop button.

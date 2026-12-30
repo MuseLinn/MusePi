@@ -1917,10 +1917,12 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 }
 
 .sh-composer-inner[data-collapsible="true"][data-expanded="false"] .musepi-composer-editor__placeholder {
-	display: flex;
-	align-items: center;
+	/* Block, not flex: text-overflow ellipsis does not apply to a flex
+	 * container, so a long working placeholder was clipped mid-word against
+	 * the Stop button. */
+	display: block;
 	min-height: 32px;
-	padding: 0 2px;
+	padding: 6px 8px 6px 2px;
 	line-height: 20px;
 	white-space: nowrap;
 	text-overflow: ellipsis;
@@ -4020,8 +4022,15 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
+	gap: 8px;
 	min-height: 20px;
 	padding: 0 2px;
+}
+.sh-connect-section-title {
+	min-width: 0;
+}
+.sh-connect-section-title .sh-field-label {
+	text-wrap: balance;
 }
 .sh-connect-count {
 	min-width: 22px;
@@ -4376,6 +4385,7 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 		 * that predates the padding this block now keeps. */
 		max-width: 100%;
 		font-size: clamp(26px, 7.5vw, 34px);
+		text-wrap: balance;
 	}
 	.sh-connect-hero p {
 		max-width: 340px;
