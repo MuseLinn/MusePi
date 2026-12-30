@@ -5,27 +5,16 @@ import {
 	readCapabilityNav,
 	subscribeCapabilityNav,
 } from "@musepi/client-core/src/lib/capability-nav";
+import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
 import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import { type ReactNode, useState, useSyncExternalStore } from "react";
 
 /**
- * Capability-center SECOND-TIER PANEL — the same rail sidebar slot the home
- * session list and the task center's task panel use. It replaces the three
- * in-page tab buttons that used to sit in `WorkspacePageHeader.tabs`: a
- * destination owns one navigation column, and the content column renders
- * only the selected pane.
- *
- * Markup follows `gui-side-panel.css`: one full-width primary action, one
- * compact search row, flat named sections, full-width hover rows with a
- * single accent for selection, and a one-line empty hint. No destination
- * heading (the content header already owns it), no nested card faces.
- *
- * Data comes from the page through `lib/capability-nav` — one `page.tab`
- * source, one selected row. This component sends actions; the page owns the
- * tab state and every RPC. The Cordis contribution is
- * `sidebar.panel.capability` (`src/plugins/capability-panel/`); direct mounts
- * and contract tests may pass `width`/`collapsed` explicitly, but a slot
- * mount inherits `--gui-side-w` from the keeper.
+ * Capability-center SECOND-TIER PANEL — shares the rail sidebar slot and
+ * header rhythm with the home session list and Bot lane: destination title
+ * (`能力中心`) sits beside the fold toggle with a compact `+` action button,
+ * and a `useSlidingThumb` wash glides smoothly between `技能` / `插件` /
+ * `插件市场` rows.
  */
 
 interface CapabilityEntry {
@@ -55,6 +44,8 @@ export function CapabilitySidePanel({
 
 	const q = query.trim().toLowerCase();
 	const visible = q ? entries.filter(entry => entry.label.toLowerCase().includes(q)) : entries;
+	const activeVisible = visible.some(entry => entry.id === nav.tab) ? nav.tab : null;
+	const navThumb = useSlidingThumb(activeVisible);
 
 	// Capsule form: add plus the three tab glyphs, selected ringed.
 	if (collapsed) {
@@ -102,57 +93,63 @@ export function CapabilitySidePanel({
 			aria-label={t("tools.capabilityCenter")}
 		>
 			<div className="gui-pane-drag flex h-9 flex-shrink-0 items-center justify-end pr-2" />
-			<div className="gui-side-panel-head">
-				{/* No panel heading: the destination title already lives in the
-				 * content header. The primary action is a real entry point into
-				 * the marketplace, not a second copy of the tab row. */}
-				<button
-					type="button"
-					className="gui-side-panel-primary"
-					onClick={() => emitCapabilityNavAction({ type: "add" })}
-				>
-					<Icon name="add" className="h-3.5 w-3.5" />
-					<span>{t("tools.capabilityPanelAdd")}</span>
-				</button>
-				<div className="gui-side-panel-tools">
-					<label className="gui-side-panel-search">
-						<Icon name="search" className="h-3.5 w-3.5 shrink-0" />
-						<input
-							value={query}
-							onChange={event => setQuery(event.target.value)}
-							placeholder={t("settings.search")}
-							aria-label={t("tools.capabilityPanelSearch")}
-						/>
-					</label>
+			<div className="gui-side-panel-head gui-bot-head gui-capability-head">
+				<span className="gui-bot-head-title">{t("tools.capabilityCenter")}</span>
+				<div className="gui-bot-head-actions">
+					<button
+						type="button"
+						className="gui-side-panel-primary gui-capability-head-add"
+						title={t("tools.capabilityPanelAdd")}
+						aria-label={t("tools.capabilityPanelAdd")}
+						onClick={() => emitCapabilityNavAction({ type: "add" })}
+					>
+						<Icon name="add" className="h-3.5 w-3.5" />
+					</button>
 				</div>
 			</div>
-			<div className="gui-side-panel-scroll">
+			<div className="gui-side-panel-tools gui-capability-search-row">
+				<label className="gui-side-panel-search">
+					<Icon name="search" className="h-3.5 w-3.5 shrink-0" />
+					<input
+						value={query}
+						onChange={event => setQuery(event.target.value)}
+						placeholder={t("settings.search")}
+						aria-label={t("tools.capabilityPanelSearch")}
+					/>
+				</label>
+			</div>
+			<div className="gui-side-panel-scroll" onScroll={navThumb.onScroll}>
 				{visible.length === 0 ? (
 					<div className="gui-side-panel-empty">
 						<div className="gui-side-panel-empty-title">{t("tools.capabilityPanelNoMatches")}</div>
 					</div>
 				) : (
-					<div className="gui-side-panel-section" role="tablist">
+					<div className="gui-side-panel-section gui-capability-nav-list" role="tablist" ref={navThumb.setRoot}>
 						<div className="gui-side-panel-section-title">
 							<Icon name="star" className="h-3.5 w-3.5 shrink-0" />
 							<span>{t("tools.capabilityPanelBrowse")}</span>
 							<span className="gui-side-panel-count">{visible.length}</span>
 						</div>
-						{visible.map(entry => (
-							<button
-								key={entry.id}
-								type="button"
-								role="tab"
-								data-capability-tab={entry.id}
-								aria-selected={nav.tab === entry.id}
-								className={`gui-side-panel-row${nav.tab === entry.id ? " gui-side-panel-row--active" : ""}`}
-								onClick={() => emitCapabilityNavAction({ type: "select", tab: entry.id })}
-							>
-								<Icon name={entry.icon} className="gui-side-panel-row-meta h-3.5 w-3.5 shrink-0" />
-								<span className="gui-side-panel-row-label">{entry.label}</span>
-								{entry.count !== null && <span className="gui-side-panel-count">{entry.count}</span>}
-							</button>
-						))}
+						<span className="gui-slide-thumb" ref={navThumb.thumbRef} aria-hidden="true" />
+						{visible.map(entry => {
+							const active = nav.tab === entry.id;
+							return (
+								<button
+									key={entry.id}
+									type="button"
+									role="tab"
+									data-capability-tab={entry.id}
+									data-thumb-active={active ? "" : undefined}
+									aria-selected={active}
+									className={`gui-side-panel-row${active ? " gui-side-panel-row--active" : ""}`}
+									onClick={() => emitCapabilityNavAction({ type: "select", tab: entry.id })}
+								>
+									<Icon name={entry.icon} className="gui-side-panel-row-meta h-3.5 w-3.5 shrink-0" />
+									<span className="gui-side-panel-row-label">{entry.label}</span>
+									{entry.count !== null && <span className="gui-side-panel-count">{entry.count}</span>}
+								</button>
+							);
+						})}
 					</div>
 				)}
 			</div>

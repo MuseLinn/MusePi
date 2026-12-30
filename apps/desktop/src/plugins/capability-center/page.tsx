@@ -249,13 +249,16 @@ export function CapabilityCenterPage({
 		return () => window.removeEventListener("musepi-focus-extension", onFocus);
 	}, []);
 
+	const headerMeta =
+		tab === "skills"
+			? { icon: "sparkling" as const, title: t("tools.skillsTab") }
+			: tab === "plugins"
+				? { icon: "plug" as const, title: t("settings.plugins") }
+				: { icon: "plug-2" as const, title: t("peer.marketplace") };
+
 	return (
 		<div className="gui-agents-center gui-capability-page">
-			<WorkspacePageHeader
-				icon="star"
-				title={t("tools.capabilityCenter")}
-				description={t("tools.capabilityCenterDesc")}
-			/>
+			<WorkspacePageHeader icon={headerMeta.icon} title={headerMeta.title} />
 			{/* 技能子分段条放在滚动体外：主 tab 已移到二级左栏，这个二级分段
 			 * 仍属于内容列，各面板工具行才能以统一偏移吸顶（subtabs 若在滚动
 			 * 体内，吸顶偏移随面板层级而变）。 */}

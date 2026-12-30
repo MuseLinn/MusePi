@@ -1670,6 +1670,51 @@ html.gui-vt-bot-pin .gui-bot-list {
 	color: var(--color-accent);
 }
 
+/* Capability-center left panel mirrors the Bot lane header (`能力中心` + compact
+ * `+` button beside the fold toggle) and glides selection via `useSlidingThumb`. */
+.gui-capability-slot .gui-capability-head > .gui-bot-head-title {
+	flex: 1;
+	width: auto;
+}
+
+.gui-capability-head-add {
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+}
+
+.gui-capability-head-add:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--color-text-muted) 14%, transparent);
+	color: var(--color-text);
+}
+
+.gui-capability-search-row {
+	flex-shrink: 0;
+	padding: 0 var(--gui-side-panel-inset) var(--gui-side-panel-inset);
+}
+
+.gui-capability-nav-list {
+	position: relative;
+	--slide-thumb-bg: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	--slide-thumb-shadow: none;
+	--slide-thumb-radius: var(--radius-md);
+}
+
+.gui-capability-nav-list .gui-side-panel-row {
+	position: relative;
+	z-index: 1;
+}
+
+.gui-capability-nav-list .gui-side-panel-row--active,
+.gui-capability-nav-list .gui-side-panel-row--active:hover {
+	background: transparent;
+	color: var(--color-accent);
+}
+
 /* ── Sliding selection thumb (shared rail wash) ─────────────────────────
  * The traveling highlight every single-select rail shares: one absolutely
  * positioned tile that `useSlidingThumb` (lib/use-sliding-thumb.ts) places
