@@ -565,10 +565,12 @@ describe("Wave 17B.4 — Header-Region Split Drag & Scoped Drop-Zone Magnet", ()
 		);
 
 		const dragHeader = host.querySelector<HTMLElement>('[data-session-drag-header="sess-drag"]');
-		expect(dragHeader !== null).toBe(true);
+		expect(dragHeader === null).toBe(true);
 
+		const breadcrumb = host.querySelector<HTMLElement>('[data-header-breadcrumb="true"]');
+		expect(breadcrumb !== null).toBe(true);
 		await act(async () => {
-			dragHeader?.dispatchEvent(
+			breadcrumb?.dispatchEvent(
 				new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1, clientX: 200, clientY: 24 }),
 			);
 			window.dispatchEvent(
@@ -579,8 +581,8 @@ describe("Wave 17B.4 — Header-Region Split Drag & Scoped Drop-Zone Magnet", ()
 			);
 		});
 
-		expect(moves).toEqual([{ tabId: "sess-drag", clientX: 340, clientY: 180 }]);
-		expect(ends).toEqual([{ tabId: "sess-drag", cancelled: false }]);
+		expect(moves).toEqual([]);
+		expect(ends).toEqual([]);
 		expect(projectClicks).toBe(0);
 	});
 

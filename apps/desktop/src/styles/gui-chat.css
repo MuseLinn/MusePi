@@ -2638,12 +2638,29 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	border-bottom: none;
 }
 
+.gui-header:not(.gui-header--split) {
+	padding-right: calc(var(--gui-global-controls-width, 0px) + 8px);
+}
+
 .gui-header--split {
 	pointer-events: none;
+	padding-right: 0;
 }
 
 .gui-header--split .gui-header-menu,
 .gui-header--split .gui-header-global-controls {
+	pointer-events: auto;
+}
+
+/* Single window-anchored right cluster: stays at one fixed coordinate across
+ * empty home, single session (right panel open/closed), split view, settings,
+ * and page destinations — zero horizontal shift on layout toggles. */
+.gui-header-global-controls {
+	position: fixed;
+	top: 0;
+	right: calc(var(--gui-overlay-right-w, 0px) + var(--gui-chrome-right-gap, 8px));
+	height: var(--gui-header-h);
+	z-index: 25;
 	pointer-events: auto;
 }
 
@@ -2654,20 +2671,6 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 
 :root:not([data-right-panel-docked="false"]) .gui-header--dock-lifted:not(.gui-header--split) .gui-header-cluster-sep {
 	display: none;
-}
-
-:root:not([data-right-panel-docked="false"]) .gui-header--dock-lifted:not(.gui-header--split) .gui-header-global-controls {
-	position: fixed;
-	top: 0;
-	right: var(--gui-overlay-right-w, 0px);
-	height: var(--gui-header-h);
-	padding-right: 8px;
-	z-index: 25;
-	pointer-events: auto;
-}
-
-:root[data-right-panel-docked="false"] .gui-header--dock-lifted:not(.gui-header--split) {
-	padding-right: calc(16px + var(--gui-overlay-right-w, 0px));
 }
 
 /* ── Floating controls (openchamber TitlebarLeftControls parity) ─────── */
@@ -4054,9 +4057,11 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 }
 
 .gui-split-pane-header--top-right {
-	padding-right: calc(
-		10px + max(0px, calc(var(--gui-global-controls-width, 0px) - var(--gui-right-dock-w, 0px) - var(--gui-card-gutter, 8px)))
+	margin-right: max(
+		0px,
+		calc(var(--gui-global-controls-width, 0px) - var(--gui-right-dock-w, 0px) - var(--gui-card-gutter, 8px))
 	);
+	padding-right: 10px;
 }
 
 .gui-split-pane-header--stacked {

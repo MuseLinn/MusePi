@@ -41,8 +41,11 @@ import { NOTIFICATIONS_BELL_SLOT } from "@musepi/client-ui-shell/client";
 import type { SessionTabRow } from "@musepi/client-ui-sidebar/src/client/SessionTabsStrip";
 import { Info as InfoIconData, Pause as PauseIconData, Play as PlayIconData, Square as SquareIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
-import type { CSSProperties, ReactNode, PointerEvent as ReactPointerEvent } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+
+const CHROME_RIGHT_GAP_PX = 8;
+const WIN_OVERLAY_WIDTH_PX = 150;
 
 /** Known open-in app ids → built-in oc-icon fallback (shown when the
  *  shell couldn't extract a real icon, e.g. WindowsApps aliases like
@@ -153,8 +156,6 @@ export function GuiHeader({
 	onDeleteSession,
 	onSplitRight,
 	onSplitDown,
-	onHeaderSplitDragMove,
-	onHeaderSplitDragEnd,
 	instanceControl,
 	onGoBack,
 	onGoForward,
@@ -240,8 +241,9 @@ export function GuiHeader({
 	/** Split the active session horizontally (right) or vertically (down). */
 	onSplitRight?(): void;
 	onSplitDown?(): void;
-	/** Header-region pointer drag-to-split callbacks (4-way drop zone). */
+	/** @deprecated Unused: unsplit single-session headers no longer drag-to-split. */
 	onHeaderSplitDragMove?(payload: { tabId: string; label: string; clientX: number; clientY: number }): void;
+	/** @deprecated Unused: unsplit single-session headers no longer drag-to-split. */
 	onHeaderSplitDragEnd?(payload: {
 		tabId: string;
 		label: string;
@@ -352,25 +354,27 @@ export function GuiHeader({
 		publish();
 		return observeResize(el, publish);
 	}, []);
-	useEffect(() => {
-		document.documentElement.style.setProperty("--gui-overlay-right-w", hasOverlay ? "150px" : "0px");
-	}, [hasOverlay]);
-	useEffect(() => {
+	useLayoutEffect(() => {
+		const root = document.documentElement;
+		const overlayW = hasOverlay ? WIN_OVERLAY_WIDTH_PX : 0;
+		root.style.setProperty("--gui-overlay-right-w", `${overlayW}px`);
+		root.style.setProperty("--gui-chrome-right-gap", `${CHROME_RIGHT_GAP_PX}px`);
 		const el = globalControlsRef.current;
 		if (!el) return;
 		let last = "";
 		let lastUtility = "";
 		const publish = () => {
-			const utility = `${el.offsetWidth + 8}px`;
+			const utility = `${el.offsetWidth + CHROME_RIGHT_GAP_PX}px`;
 			if (utility !== lastUtility) {
 				lastUtility = utility;
-				document.documentElement.style.setProperty("--gui-global-utility-w", utility);
+				root.style.setProperty("--gui-global-utility-w", utility);
 			}
-			const total = el.offsetWidth + (hasOverlay ? 150 : 16) + 8;
+			// Distance from the window's right edge to the fixed global cluster's left edge.
+			const total = el.offsetWidth + overlayW + CHROME_RIGHT_GAP_PX;
 			const next = `${total}px`;
 			if (next === last) return;
 			last = next;
-			document.documentElement.style.setProperty("--gui-global-controls-width", next);
+			root.style.setProperty("--gui-global-controls-width", next);
 		};
 		publish();
 		return observeResize(el, publish);
@@ -384,8 +388,6 @@ export function GuiHeader({
 	const [draftTitle, setDraftTitle] = useState("");
 	const cancelRenameRef = useRef(false);
 	const renameInputRef = useRef<HTMLInputElement | null>(null);
-	const didHeaderDragRef = useRef(false);
-	const dragCleanupRef = useRef<(() => void) | null>(null);
 	const openInDir = store?.cwd ?? project ?? "";
 	const [devRunning, setDevRunning] = useState(false);
 	const [devStopping, setDevStopping] = useState(false);
@@ -602,7 +604,6 @@ export function GuiHeader({
 		input.focus();
 		input.select();
 	}, [editingTitle]);
-	useEffect(() => () => dragCleanupRef.current?.(), []);
 
 	const { prompt } = usePrompt();
 	const beginInlineRename = (): void => {
@@ -626,51 +627,6 @@ export function GuiHeader({
 	const cancelInlineRename = (): void => {
 		cancelRenameRef.current = true;
 		setEditingTitle(false);
-	};
-	const beginHeaderSplitDrag = (e: ReactPointerEvent<HTMLDivElement>): void => {
-		if (e.button !== 0 || editingTitle || !store || !onHeaderSplitDragMove || !onHeaderSplitDragEnd) return;
-		if (e.target instanceof HTMLElement && e.target.closest("input, textarea")) return;
-		const startX = e.clientX;
-		const startY = e.clientY;
-		const sessionId = store.sessionId;
-		const dragLabel = title;
-		let active = false;
-		didHeaderDragRef.current = false;
-		dragCleanupRef.current?.();
-		const finish = (clientX: number, clientY: number, cancelled: boolean): void => {
-			cleanup();
-			if (active) {
-				onHeaderSplitDragEnd({ tabId: sessionId, label: dragLabel, clientX, clientY, cancelled });
-			}
-		};
-		const onMove = (ev: PointerEvent): void => {
-			if (!active) {
-				if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
-				active = true;
-				didHeaderDragRef.current = true;
-			}
-			onHeaderSplitDragMove({ tabId: sessionId, label: dragLabel, clientX: ev.clientX, clientY: ev.clientY });
-		};
-		const onUp = (ev: PointerEvent): void => finish(ev.clientX, ev.clientY, false);
-		const onCancel = (ev: PointerEvent): void => finish(ev.clientX, ev.clientY, true);
-		const onKey = (ev: KeyboardEvent): void => {
-			if (ev.key === "Escape") finish(startX, startY, true);
-		};
-		const onBlur = (): void => finish(startX, startY, true);
-		const cleanup = (): void => {
-			window.removeEventListener("pointermove", onMove);
-			window.removeEventListener("pointerup", onUp);
-			window.removeEventListener("pointercancel", onCancel);
-			window.removeEventListener("keydown", onKey);
-			window.removeEventListener("blur", onBlur);
-			if (dragCleanupRef.current === cleanup) dragCleanupRef.current = null;
-		};
-		dragCleanupRef.current = cleanup;
-		window.addEventListener("pointermove", onMove);
-		window.addEventListener("pointerup", onUp);
-		window.addEventListener("pointercancel", onCancel);
-		window.addEventListener("keydown", onKey);
-		window.addEventListener("blur", onBlur);
 	};
 
 	/** Export the active session transcript as a downloadable Markdown file
@@ -853,12 +809,10 @@ export function GuiHeader({
 			data-right-dock-lifted={rightDockLifted ? "true" : undefined}
 			style={
 				{
-					// Right carve only: native titleBarOverlay hit area (win/linux).
-					// When the right-panel tab bar is lifted into the topbar row, CSS
-					// stops the header left of the dock seam instead of padding under it.
-					// Left clearance is the .gui-header-spacer's job (§5t) — never
-					// an inline paddingLeft guess.
-					...(hasOverlay && (!rightDockLifted || splitActive) ? { paddingRight: 150 } : {}),
+					// Right clearance is owned by CSS against the single fixed
+					// `.gui-header-global-controls` cluster (zero horizontal drift
+					// across panel open/close, split, settings, and empty home).
+					// Left clearance is the .gui-header-spacer's job (§5t).
 					"--gui-side-w-visible":
 						(sidebarDocked ?? (!sideCollapsed && panelAvailable)) ? "var(--gui-side-w)" : "0px",
 				} as CSSProperties
@@ -1031,15 +985,7 @@ export function GuiHeader({
 					<div
 						className="gui-header-breadcrumb"
 						data-header-breadcrumb="true"
-						data-session-drag-header={store.sessionId}
 						data-gui-window-drag="off"
-						onPointerDown={beginHeaderSplitDrag}
-						onClickCapture={event => {
-							if (!didHeaderDragRef.current) return;
-							didHeaderDragRef.current = false;
-							event.preventDefault();
-							event.stopPropagation();
-						}}
 					>
 						{botIdentity ? (
 							<span className="gui-header-bot-title" title={title}>

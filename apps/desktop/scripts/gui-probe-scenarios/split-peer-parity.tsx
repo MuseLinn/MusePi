@@ -150,6 +150,7 @@ const SHARED_PROBE_VARS = {
 	"--gui-card-gutter": "8px",
 	"--gui-shell-rail-gap": "8px",
 	"--gui-overlay-right-w": "150px",
+	"--gui-chrome-right-gap": "8px",
 	"--gui-global-utility-w": "36px",
 	"--gui-global-controls-width": "186px",
 	"--gui-right-dock-w": "332px",
@@ -161,12 +162,12 @@ function SplitParityScene(): React.ReactNode {
 		<div
 			data-probe-shell="split"
 			style={{
-				position: "relative",
+				position: "fixed",
+				inset: 0,
 				display: "flex",
 				flexDirection: "column",
-				width: "100%",
-				minWidth: 1320,
-				height: 680,
+				width: "100vw",
+				height: "100vh",
 				background: "var(--bg)",
 				...SHARED_PROBE_VARS,
 			}}
@@ -175,7 +176,7 @@ function SplitParityScene(): React.ReactNode {
 				className="gui-header gui-header--session gui-header--split gui-header--dock-lifted flex flex-shrink-0 items-center gap-2 px-4"
 				data-split-active="true"
 				data-right-dock-lifted="true"
-				style={{ height: 40, paddingRight: 150 }}
+				style={{ height: 40 }}
 			>
 				<div className="gui-header-menu" style={{ position: "fixed", left: 16, top: 6, height: 28, display: "flex", alignItems: "center", gap: 4 }}>
 					<button type="button" data-header-trigger="command" className="gui-header-command">
@@ -662,6 +663,145 @@ function RightPanelSplitLiftedScene({ panelWidth = 360 }: { panelWidth?: number 
 	);
 }
 
+function MatrixStateScene({
+	mode,
+}: {
+	mode:
+		| "empty-home-closed"
+		| "empty-home-open"
+		| "single-closed"
+		| "single-open"
+		| "single-narrow"
+		| "right-panel-split"
+		| "split-2-closed"
+		| "split-2-open"
+		| "settings";
+}): React.ReactNode {
+	const isSettings = mode === "settings";
+	const isSplit = mode === "split-2-closed" || mode === "split-2-open";
+	const panelOpen =
+		mode === "empty-home-open" ||
+		mode === "single-open" ||
+		mode === "single-narrow" ||
+		mode === "right-panel-split" ||
+		mode === "split-2-open";
+	const panelWidth = mode === "right-panel-split" ? 360 : mode === "single-narrow" ? 220 : 288;
+	const isLifted = panelOpen && !isSettings;
+	const dockW = panelOpen ? panelWidth + 44 : 44;
+	return (
+		<div
+			data-probe-shell="matrix"
+			data-matrix-mode={mode}
+			style={{
+				position: "fixed",
+				inset: 0,
+				display: "flex",
+				flexDirection: "column",
+				width: "100vw",
+				height: "100vh",
+				background: "var(--bg)",
+				...SHARED_PROBE_VARS,
+				"--gui-right-dock-w": `${dockW}px`,
+			} as React.CSSProperties}
+		>
+			<header
+				className={`gui-header flex flex-shrink-0 items-center gap-2 px-4${
+					mode === "empty-home-closed" || mode === "empty-home-open" ? " gui-header--welcome" : " gui-header--session"
+				}${isSplit ? " gui-header--split" : ""}${isLifted ? " gui-header--dock-lifted" : ""}`}
+				data-split-active={isSplit ? "true" : undefined}
+				data-right-dock-lifted={isLifted ? "true" : undefined}
+				style={{ height: 40 }}
+			>
+				<div className="gui-header-menu" style={{ position: "fixed", left: 16, top: 6, height: 28, display: "flex", alignItems: "center", gap: 4 }}>
+					<button type="button" data-header-trigger="command" className="gui-header-command">
+						<Icon name="search" className="h-3.5 w-3.5" />
+						<span className="gui-header-command-label">运行命令</span>
+					</button>
+				</div>
+				{!isSplit && mode !== "empty-home-closed" && mode !== "empty-home-open" ? (
+					<span className="gui-breadcrumb-title" style={{ marginLeft: 140 }}>
+						{mode === "settings" ? "设置" : "MusePi / 运行环境与模型"}
+					</span>
+				) : null}
+				<div className="ml-auto flex shrink-0 items-center gap-1">
+					{!isSplit && (mode === "single-closed" || mode === "single-open" || mode === "single-narrow" || mode === "right-panel-split") ? (
+						<div className="gui-header-session-controls flex shrink-0 items-center gap-1">
+							<span className="gui-tool-btn inline-flex h-7 w-7 items-center justify-center">⋯</span>
+							<span className="gui-pause-btn inline-flex h-7 w-7 items-center justify-center">i</span>
+							<span className="gui-pause-btn inline-flex h-7 w-7 items-center justify-center">⏸</span>
+						</div>
+					) : null}
+					<div className="gui-header-global-controls flex shrink-0 items-center gap-1" style={{ width: 28, justifyContent: "flex-end" }}>
+						<span className="gui-tool-btn gui-tool-btn--p2 inline-flex h-7 w-7 items-center justify-center">♢</span>
+					</div>
+				</div>
+			</header>
+			{mode !== "settings" ? (
+				<div
+					className="gui-workbench-frame"
+					data-split-active={isSplit ? "true" : "false"}
+					data-right-dock-lifted={panelOpen ? "true" : "false"}
+					data-empty-home={mode === "empty-home-closed" || mode === "empty-home-open" ? "true" : "false"}
+					style={{ display: "flex", flexDirection: "row", flex: "1 1 0%", minHeight: 0, minWidth: 0, marginRight: "var(--gui-card-gutter)" }}
+				>
+					{isSplit ? (
+						<div className="gui-split-tree" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 0, flex: "1 1 0", minWidth: 0, minHeight: 0 }}>
+							<div className="gui-split-leaf">
+								<div className="gui-split-pane-shell gui-split-pane-shell--top-row flex min-h-0 flex-1 flex-col">
+									<div className="gui-split-pane-header gui-split-pane-header--top-row">
+										<span className="gui-split-pane-title">Pane A</span>
+										<div className="gui-split-pane-actions"><span className="gui-split-pane-btn">i</span></div>
+									</div>
+									<div className="gui-split-pane-card flex-1" />
+								</div>
+							</div>
+							<div className="gui-split-leaf">
+								<div className="gui-split-pane-shell gui-split-pane-shell--top-row flex min-h-0 flex-1 flex-col">
+									<div className="gui-split-pane-header gui-split-pane-header--top-row gui-split-pane-header--top-right">
+										<span className="gui-split-pane-title">Pane B</span>
+										<div className="gui-split-pane-actions"><span className="gui-split-pane-btn">i</span><span className="gui-split-pane-btn">×</span></div>
+									</div>
+									<div className="gui-split-pane-card flex-1" />
+								</div>
+							</div>
+						</div>
+					) : (
+						<div className="gui-scenes relative min-h-0 min-w-0 flex-1" />
+					)}
+					{panelOpen ? (
+						<aside className="gui-pane-right--inner flex min-h-0 flex-none flex-col" style={{ width: panelWidth }}>
+							<div className="gui-pane-inner flex h-full min-h-0 w-full flex-col">
+								{mode === "right-panel-split" ? (
+									<div className="gui-pane-columns">
+										<div className="gui-pane-col" style={{ flexGrow: 0.5 }}>
+											<div className="gui-pane-head"><div className="gui-pane-head-strip"><span>概览</span></div><div className="gui-pane-head-tools"><button type="button" className="gui-pane-tool">+</button></div></div>
+											<div className="gui-pane-col-body" />
+										</div>
+										<div className="gui-pane-split-divider" />
+										<div className="gui-pane-col gui-pane-col--second" style={{ flexGrow: 0.5 }}>
+											<div className="gui-pane-head"><div className="gui-pane-head-strip"><span>概览</span></div><div className="gui-pane-head-tools"><ProbePanelTools /></div></div>
+											<div className="gui-pane-col-body" />
+										</div>
+									</div>
+								) : (
+									<>
+										<div className="gui-pane-head"><div className="gui-pane-head-strip"><span>改动</span></div><div className="gui-pane-head-tools"><ProbePanelTools /></div></div>
+										<div className="gui-pane-body-wrap" />
+									</>
+								)}
+							</div>
+						</aside>
+					) : null}
+					<div className="gui-right-rail flex flex-col items-center py-2" style={{ width: 44, flex: "none" }} />
+				</div>
+			) : (
+				<div className="flex-1" style={{ padding: 20 }}>Settings content</div>
+			)}
+			<ProbeWinOverlay />
+		</div>
+	);
+}
+
 export default {
 	"split-peer-parity": {
 		preset: "desktop",
@@ -915,6 +1055,128 @@ export default {
 			head: { present: true },
 			globalCtrl: { present: true },
 			headClearBellGap: { value: { min: -1 } },
+		},
+	},
+	"chrome-invariants-matrix": {
+		preset: "desktop",
+		width: 1280,
+		height: 640,
+		capture: '[data-probe-shell="matrix"]',
+		async render(root) {
+			const modes = [
+				"empty-home-closed",
+				"empty-home-open",
+				"single-closed",
+				"single-open",
+				"single-narrow",
+				"right-panel-split",
+				"split-2-closed",
+				"split-2-open",
+				"settings",
+			] as const;
+			const rows: Array<{
+				mode: string;
+				bellLeft: number;
+				bellRight: number;
+				overlayLeft: number;
+				leftClusterLeft: number;
+				maxOverlap: number;
+			}> = [];
+			const overlaps = (a: ReturnType<typeof rectOf>, b: ReturnType<typeof rectOf>) => {
+				if (!a || !b) return 0;
+				const ix = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+				const iy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+				return ix > 0 && iy > 0 ? ix : 0;
+			};
+			for (const mode of modes) {
+				const open =
+					mode === "empty-home-open" ||
+					mode === "single-open" ||
+					mode === "single-narrow" ||
+					mode === "right-panel-split" ||
+					mode === "split-2-open";
+				document.documentElement.dataset.rightPanelDocked = open ? "true" : "false";
+				await mount(<MatrixStateScene mode={mode} />, root);
+				await sleep(60);
+				const bell = rectOf(document, ".gui-header-global-controls");
+				const overlay = rectOf(document, '[data-probe-win-overlay="true"]');
+				const leftCluster = rectOf(document, ".gui-header-menu");
+				const candidates = [
+					rectOf(document, ".gui-header-session-controls"),
+					rectOf(document, ".gui-split-pane-header--top-right .gui-split-pane-actions"),
+					...Array.from(document.querySelectorAll<HTMLElement>(".gui-pane-head-tools")).map(el => {
+						const r = el.getBoundingClientRect();
+						const clipHost = el.closest<HTMLElement>(".gui-pane-head");
+						const cr = clipHost && getComputedStyle(clipHost).overflow !== "visible" ? clipHost.getBoundingClientRect() : null;
+						const right = cr ? Math.min(r.right, cr.right) : r.right;
+						const left = cr ? Math.max(r.left, cr.left) : r.left;
+						return {
+							top: Math.round(r.top),
+							bottom: Math.round(r.bottom),
+							left: Math.round(left),
+							right: Math.round(right),
+							height: Math.round(r.height),
+							width: Math.max(0, Math.round(right - left)),
+							centerX: Math.round((left + right) / 2),
+						};
+					}),
+				];
+				let maxOverlap = 0;
+				for (const box of candidates) {
+					maxOverlap = Math.max(maxOverlap, overlaps(box, bell), overlaps(box, overlay));
+				}
+				rows.push({
+					mode,
+					bellLeft: bell?.left ?? -1,
+					bellRight: bell?.right ?? -1,
+					overlayLeft: overlay?.left ?? -1,
+					leftClusterLeft: leftCluster?.left ?? -1,
+					maxOverlap,
+				});
+			}
+			// Keep final screenshot in single-open state.
+			document.documentElement.dataset.rightPanelDocked = "true";
+			await mount(<MatrixStateScene mode="single-open" />, root);
+			await sleep(80);
+			(root as HTMLElement & { __matrixRows?: typeof rows }).__matrixRows = rows;
+		},
+		async measure(body) {
+			const matrixRoot = body.querySelector<HTMLElement>("[data-probe-shell='matrix']")?.parentElement as
+				| (HTMLElement & {
+						__matrixRows?: Array<{
+							mode: string;
+							bellLeft: number;
+							bellRight: number;
+							overlayLeft: number;
+							leftClusterLeft: number;
+							maxOverlap: number;
+						}>;
+				  })
+				| null;
+			const rows = matrixRoot?.__matrixRows ?? [];
+			const bellLefts = rows.map(r => r.bellLeft);
+			const bellRights = rows.map(r => r.bellRight);
+			const leftClusters = rows.map(r => r.leftClusterLeft);
+			const first = rows[0];
+			return {
+				elements: {
+					stateCount: { value: rows.length },
+					bellLeftDrift: { value: rows.length ? Math.max(...bellLefts) - Math.min(...bellLefts) : 999 },
+					bellRightDrift: { value: rows.length ? Math.max(...bellRights) - Math.min(...bellRights) : 999 },
+					leftClusterDrift: { value: rows.length ? Math.max(...leftClusters) - Math.min(...leftClusters) : 999 },
+					bellClearOverlayGap: { value: first ? first.overlayLeft - first.bellRight : -999 },
+					maxOverlapPx: { value: rows.length ? Math.max(...rows.map(r => r.maxOverlap)) : 999 },
+				},
+				rows,
+			};
+		},
+		expect: {
+			stateCount: { value: 9 },
+			bellLeftDrift: { value: 0 },
+			bellRightDrift: { value: 0 },
+			leftClusterDrift: { value: 0 },
+			bellClearOverlayGap: { value: 8 },
+			maxOverlapPx: { value: 0 },
 		},
 	},
 } satisfies Record<string, GuiScenario>;

@@ -11549,21 +11549,6 @@ function AppInner(): ReactNode {
 		}
 		handleSplitSession(payload.tabId, dropEdge, hit.targetPaneId, payload.label);
 	};
-	const handleSingleHeaderSplitDragMove = (payload: TabSplitDragPayload): void => {
-		const primaryId = store?.sessionId ?? null;
-		const alt = resolveAlternateSplitCandidate(new Set(primaryId ? [primaryId] : []));
-		if (!alt) return;
-		handleTabDragSplitMove({ ...payload, tabId: alt.id, label: alt.label });
-	};
-	const handleSingleHeaderSplitDragEnd = (payload: TabSplitDragPayload & { readonly cancelled: boolean }): void => {
-		const primaryId = store?.sessionId ?? null;
-		const alt = resolveAlternateSplitCandidate(new Set(primaryId ? [primaryId] : []));
-		if (!alt) {
-			setTabSplitDrag(null);
-			return;
-		}
-		handleTabDragSplitEnd({ ...payload, tabId: alt.id, label: alt.label });
-	};
 	const findComposerDropHostAtPoint = (
 		clientX: number,
 		clientY: number,
@@ -12737,8 +12722,6 @@ function AppInner(): ReactNode {
 									onDeleteSession={deleteSession}
 									onSplitRight={selectedId ? () => handleSplitSession(selectedId, "right") : undefined}
 									onSplitDown={selectedId ? () => handleSplitSession(selectedId, "bottom") : undefined}
-									onHeaderSplitDragMove={handleSingleHeaderSplitDragMove}
-									onHeaderSplitDragEnd={handleSingleHeaderSplitDragEnd}
 									instanceControl={instanceControl}
 									onGoBack={goNavBack}
 									onGoForward={goNavForward}
