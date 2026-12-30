@@ -18,6 +18,7 @@
  */
 import { afterAll, beforeEach } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { patchHappyDomSelectionChange } from "./happy-dom-selectionchange";
 
 GlobalRegistrator.register();
 await import("react-dom/client");
@@ -34,10 +35,14 @@ function ensureDom(): void {
 	const hasDocument = typeof globalThis.document !== "undefined";
 	if (!hasDocument && typeof globalThis.window === "object") return;
 	const usable = GlobalRegistrator.isRegistered && hasDocument && typeof globalThis.window?.matchMedia === "function";
-	if (usable) return;
+	if (usable) {
+		patchHappyDomSelectionChange();
+		return;
+	}
 	try {
 		if (GlobalRegistrator.isRegistered) GlobalRegistrator.unregister();
 		GlobalRegistrator.register();
+		patchHappyDomSelectionChange();
 	} catch {
 		// A suite owns a non-configurable global (its own stubs); leave it alone
 		// rather than failing the test on the harness's cleanup.
@@ -51,6 +56,7 @@ afterAll(() => {
 	try {
 		if (GlobalRegistrator.isRegistered) GlobalRegistrator.unregister();
 		GlobalRegistrator.register();
+		patchHappyDomSelectionChange();
 	} catch {
 		// Same: never fail a suite because the next one's globals are in the way.
 	}

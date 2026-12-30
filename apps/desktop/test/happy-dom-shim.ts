@@ -9,6 +9,7 @@
  * evaluates it before everything else the test pulls in.
  */
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { patchHappyDomSelectionChange } from "./happy-dom-selectionchange";
 
 // A suite that unregisters the shared DOM in its afterAll leaves later files
 // without it; `isRegistered` can still read true while the globals are gone.
@@ -22,6 +23,7 @@ if (!domUsable) {
 	if (GlobalRegistrator.isRegistered) GlobalRegistrator.unregister();
 	GlobalRegistrator.register();
 }
+patchHappyDomSelectionChange();
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
 // Outside Electron `openExternalUrl()` falls back to `window.open()`, and
