@@ -267,6 +267,7 @@ export interface MCPServerCapabilities {
 	tools?: { listChanged?: boolean };
 	resources?: { subscribe?: boolean; listChanged?: boolean };
 	prompts?: { listChanged?: boolean };
+	completions?: Record<string, unknown>;
 	logging?: Record<string, never>;
 	experimental?: Record<string, unknown>;
 	extensions?: Record<string, unknown>;
@@ -291,6 +292,8 @@ export interface MCPInitializeResult {
 export interface MCPToolAnnotations {
 	/** The tool changes nothing; safe to run without asking. */
 	readOnlyHint?: boolean;
+	/** The tool may perform destructive updates (only meaningful when `readOnlyHint` is not true). */
+	destructiveHint?: boolean;
 	/** Running it twice is the same as running it once. */
 	idempotentHint?: boolean;
 	/** It can reach beyond the server's own data. */
@@ -323,6 +326,29 @@ export function isReadOnlyMCPTool(tool: MCPToolDefinition): boolean {
 /** Drop every tool that is not marked read-only. */
 export function filterReadOnlyTools(tools: readonly MCPToolDefinition[]): MCPToolDefinition[] {
 	return tools.filter(isReadOnlyMCPTool);
+}
+
+/**
+ * Map MCP tool annotations (2025-11-25) onto MusePi's approval tier.
+ *
+ * - `readOnlyHint: true` (without `destructiveHint: true`) → `"read"`.
+ * - Explicit `destructiveHint: true` → `"exec"` so `write`/`review`/`always-ask`
+ *   modes require confirmation or approval-model review instead of auto-running.
+ * - Unannotated tools stay `"write"` (matching existing MusePi defaults rather
+ *   than treating the MCP spec's default `destructiveHint: true` as an escalation).
+ */
+export function resolveMCPToolApproval(tool: MCPToolDefinition): "read" | "write" | { tier: "exec"; reason: string } {
+	const annotations = tool.annotations;
+	if (annotations?.readOnlyHint === true && annotations.destructiveHint !== true) {
+		return "read";
+	}
+	if (annotations?.destructiveHint === true) {
+		return {
+			tier: "exec",
+			reason: `MCP tool "${tool.name}" declares destructiveHint: true`,
+		};
+	}
+	return "write";
 }
 
 /** tools/list response */
@@ -527,6 +553,34 @@ export interface MCPResourceReadParams {
 /** Params for resources/subscribe and resources/unsubscribe */
 export interface MCPResourceSubscribeParams {
 	uri: string;
+}
+
+// =============================================================================
+// MCP Completion Types (spec 2025-11-25, `completion/complete`)
+// =============================================================================
+
+/** Target reference for argument autocompletion. */
+export type MCPCompletionRef = { type: "ref/resource"; uri: string } | { type: "ref/prompt"; name: string };
+
+/** Params for `completion/complete`. */
+export interface MCPCompletionParams {
+	ref: MCPCompletionRef;
+	argument: {
+		name: string;
+		value: string;
+	};
+	context?: {
+		arguments?: Record<string, string>;
+	};
+}
+
+/** Result of `completion/complete`. */
+export interface MCPCompletionResult {
+	completion: {
+		values: string[];
+		total?: number;
+		hasMore?: boolean;
+	};
 }
 
 // =============================================================================

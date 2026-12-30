@@ -162,6 +162,8 @@ GUI 如实反映这层包含关系：设置里只有一个入口「连接器」�
 | `connectors.catalog.list` | 目录行，带启用状态与实时 `connected` / `connecting` / `disconnected`；可选 `query`。 |
 | `connectors.catalog.detail` | 单行及其 OAuth 提示。 |
 | `connectors.catalog.refresh` | 丢弃 5 秒目录缓存并重新扫描所有来源。 |
+| `connectors.resources` | 汇总已连接 MCP 服务器的资源与 URI 模板（供 Composer `@` 补全插入 `mcp://` URI）；可选 `sessionId`、`cwd`、`query`。 |
+| `connectors.complete` | 向已连接 MCP 服务器转发标准 `completion/complete` 请求（支持 `ref/resource` 与 `ref/prompt`）。 |
 | `connectors.connect` | 回答这个连接器能否启用。OAuth 条目没有已存授权时返回 `{ needsAuth }`（或 `{ needsDeviceAuth }`）且不改变任何状态；无授权条目直接启用、重载 manager 并返回 `{ serverName, needsAuth: false, status }`；stdio 条目在带 `approve: true` 调用前返回 `{ needsApproval, command, args, envKeys }`。 |
 | `connectors.disconnect` | 禁用一个连接器并重载。 |
 | `connectors.setEnabled` | 对上述两个操作的显式开关。登录成功后客户端用 `enabled: true` 调用它：授权已存在，同一条 `connect` 路径完成启用，所以失败的授权不会留下一个启用态。 |

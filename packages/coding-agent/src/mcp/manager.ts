@@ -7,6 +7,17 @@ export interface MCPServerAuthInfo {
 	authDomain?: string;
 }
 
+/** One flattened MCP resource or URI template entry across connected servers. */
+export interface MCPResourceEntry {
+	serverName: string;
+	uri: string;
+	name: string;
+	title?: string;
+	description?: string;
+	mimeType?: string;
+	isTemplate?: boolean;
+}
+
 /**
  * MCP Server Manager.
  *
@@ -24,6 +35,7 @@ import type { CustomTool } from "../extensibility/custom-tools/types";
 import { mcpGrantedKeys, mcpServerTarget } from "../secrets/mcp-grants";
 import { type AuthStorage, REMOTE_REFRESH_SENTINEL } from "../session/auth-storage";
 import {
+	complete as requestMcpCompletion,
 	connectToServer,
 	disconnectServer,
 	getLastToolsCacheHint,
@@ -54,6 +66,8 @@ import type { MCPToolCache } from "./tool-cache";
 import { setGeneratedHeader } from "./transports/header-policy";
 import type {
 	MCPAuthChallenge,
+	MCPCompletionParams,
+	MCPCompletionResult,
 	MCPGetPromptResult,
 	MCPPrompt,
 	MCPRequestOptions,
@@ -235,6 +249,17 @@ export interface MCPServerAuthInfo {
 	authRequired: boolean;
 	scopes?: string[];
 	authDomain?: string;
+}
+
+/** One flattened MCP resource or URI template entry across connected servers. */
+export interface MCPResourceEntry {
+	serverName: string;
+	uri: string;
+	name: string;
+	title?: string;
+	description?: string;
+	mimeType?: string;
+	isTemplate?: boolean;
 }
 
 /**
@@ -1684,6 +1709,56 @@ export class MCPManager {
 			resources: connection.resources ?? [],
 			templates: connection.resourceTemplates ?? [],
 		};
+	}
+
+	/**
+	 * Aggregate cached resources and URI templates across all connected servers
+	 * in a deterministic order for Composer `@` completion and discovery surfaces.
+	 */
+	getAllResources(): MCPResourceEntry[] {
+		const entries: MCPResourceEntry[] = [];
+		for (const [serverName, connection] of this.#connections) {
+			for (const resource of connection.resources ?? []) {
+				entries.push({
+					serverName,
+					uri: resource.uri,
+					name: resource.title ?? resource.name,
+					...(resource.title ? { title: resource.title } : {}),
+					...(resource.description ? { description: resource.description } : {}),
+					...(resource.mimeType ? { mimeType: resource.mimeType } : {}),
+				});
+			}
+			for (const template of connection.resourceTemplates ?? []) {
+				entries.push({
+					serverName,
+					uri: template.uriTemplate,
+					name: template.title ?? template.name,
+					...(template.title ? { title: template.title } : {}),
+					...(template.description ? { description: template.description } : {}),
+					...(template.mimeType ? { mimeType: template.mimeType } : {}),
+					isTemplate: true,
+				});
+			}
+		}
+		entries.sort((a, b) => {
+			if (a.serverName !== b.serverName) return a.serverName < b.serverName ? -1 : 1;
+			if (Boolean(a.isTemplate) !== Boolean(b.isTemplate)) return a.isTemplate ? 1 : -1;
+			return a.uri < b.uri ? -1 : a.uri > b.uri ? 1 : 0;
+		});
+		return entries;
+	}
+
+	/**
+	 * Request argument completions (`completion/complete`) from a connected server.
+	 */
+	async completeServer(
+		name: string,
+		params: MCPCompletionParams,
+		options?: MCPRequestOptions,
+	): Promise<MCPCompletionResult> {
+		const connection = this.#connections.get(name);
+		if (!connection) return { completion: { values: [] } };
+		return requestMcpCompletion(connection, params, options);
 	}
 
 	/**

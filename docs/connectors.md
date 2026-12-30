@@ -178,6 +178,8 @@ Sign-in is one action. A row whose catalog entry pins a client id without a clie
 | `connectors.catalog.list` | Catalog rows with enablement and live `connected` / `connecting` / `disconnected` status; optional `query`. |
 | `connectors.catalog.detail` | One row plus its OAuth hints. |
 | `connectors.catalog.refresh` | Drop the 5 s catalog cache and re-scan every source. |
+| `connectors.resources` | Aggregated MCP resources and URI templates across connected servers (`mcp://` URIs for Composer `@` completion); optional `sessionId`, `cwd`, `query`. |
+| `connectors.complete` | Forward standard MCP `completion/complete` to a connected server for a `ref/resource` or `ref/prompt` argument. |
 | `connectors.connect` | Answer whether a connector can be enabled. An OAuth row without a stored grant returns `{ needsAuth }` (or `{ needsDeviceAuth }`) and changes nothing; an open row enables, reloads managers, and returns `{ serverName, needsAuth: false, status }`; a stdio entry returns `{ needsApproval, command, args, envKeys }` until called with `approve: true`. |
 | `connectors.disconnect` | Disable one connector and reload. |
 | `connectors.setEnabled` | Explicit toggle over the same two operations. The client calls it with `enabled: true` after a sign-in lands: with the grant stored, the same `connect` path enables the row, so a failed flow never leaves it enabled. |

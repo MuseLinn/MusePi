@@ -217,7 +217,9 @@ import {
 } from "../local-agents/provider";
 import { builtinLocalAgent } from "../local-agents/registry";
 import type { MCPManager, MCPServerConfig } from "../mcp";
+import type { MCPResourceEntry } from "../mcp/manager";
 import { MCP_CONNECTION_STATUS_EVENT_CHANNEL, type McpConnectionStatusEvent } from "../mcp/startup-events";
+import type { MCPCompletionParams, MCPCompletionResult } from "../mcp/types";
 import { onMemoryActivity } from "../memory-backend/activity";
 import { initializeExtensions } from "../modes/runtime-init";
 import { computeContextBreakdown } from "../modes/utils/context-usage";
@@ -9079,6 +9081,25 @@ export class DaemonSessionHost {
 	async connectorsSnapshotForCwd(cwd: string): Promise<{ servers: ConnectorServerInfo[] }> {
 		const manager = await this.ensureMcpManagerForCwd(cwd);
 		return { servers: this.#connectorServersFromManager(manager) };
+	}
+
+	/** Resolve cached MCP resources and URI templates for a session or cwd without spawning new managers unnecessarily. */
+	async mcpResourcesSnapshot(sessionId: string | undefined, cwd: string | undefined): Promise<MCPResourceEntry[]> {
+		const resolvedCwd = (sessionId ? this.#sessions.get(sessionId)?.cwd : undefined) ?? cwd;
+		const manager = resolvedCwd ? this.#mcpManagers.get(resolvedCwd) : undefined;
+		return manager ? manager.getAllResources() : [];
+	}
+
+	/** Forward MCP `completion/complete` to a live workspace manager's connected server. */
+	async mcpComplete(
+		sessionId: string | undefined,
+		cwd: string | undefined,
+		serverName: string,
+		params: MCPCompletionParams,
+	): Promise<MCPCompletionResult> {
+		const resolvedCwd = (sessionId ? this.#sessions.get(sessionId)?.cwd : undefined) ?? cwd;
+		const manager = resolvedCwd ? this.#mcpManagers.get(resolvedCwd) : undefined;
+		return manager ? manager.completeServer(serverName, params) : { completion: { values: [] } };
 	}
 
 	/**
