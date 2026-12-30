@@ -37,6 +37,13 @@ describe("omitHeavyEntryPayloads", () => {
 		expect(block.omitted).toEqual({ entryId: "e2", bytes: 4 });
 	});
 
+	it("keeps blob:sha256: image refs intact instead of omitting them", () => {
+		const ref = `blob:sha256:${"a".repeat(64)}`;
+		const entry = msgEntry("e2b", [{ type: "image", data: ref, mimeType: "image/png" }]);
+		const [out] = omitHeavyEntryPayloads([entry]);
+		expect(out).toBe(entry);
+	});
+
 	it("omits oversized thinking blocks and string-carried entry content", () => {
 		const thinking = msgEntry("e3", [{ type: "thinking", thinking: big }]);
 		const [outThinking] = omitHeavyEntryPayloads([thinking]);

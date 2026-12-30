@@ -239,6 +239,11 @@ export interface ExtensionUIDialogOptions {
 	 */
 	purpose?: "approval";
 	/**
+	 * Raw tool identifier for approval-purpose selects (display title is localized
+	 * and must never be parsed back for policy matching or UI badges).
+	 */
+	toolName?: string;
+	/**
 	 * The tool call's resolved arguments, set by the approval wrapper on
 	 * approval-purpose selects only. Hosts that offer folder-grant
 	 * "always allow" (#W360 item 1) match grants against these paths; the

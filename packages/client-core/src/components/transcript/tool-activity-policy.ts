@@ -32,6 +32,9 @@ export interface ToolActivityPolicy {
 	readonly summarize: boolean;
 	/** The lane this policy was resolved for. */
 	readonly lane: ToolLane;
+	/** Set on a closed, recovered round fold so mid-turn self-corrected errors
+	 *  stay tucked under the fold header instead of leaking into the reply. */
+	readonly suppressErrors?: boolean;
 }
 
 export interface ToolActivityPreferences {
@@ -74,5 +77,6 @@ export function toolResultFailed(result: ToolResultLike | undefined): boolean {
  */
 export function toolRowHidden(policy: ToolActivityPolicy, result: ToolResultLike | undefined): boolean {
 	if (!policy.hidden) return false;
+	if (policy.suppressErrors) return true;
 	return !toolResultFailed(result);
 }

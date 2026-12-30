@@ -293,6 +293,14 @@ export function secretProxyApprovalPayload(record: PendingProxyApproval): Secret
 	};
 }
 
+/** Resolve the raw tool name for an approval select, preferring structured
+ *  `dialogOptions.toolName` over parsing a localized prompt header. */
+function extractApprovalToolName(title: string, explicitToolName?: string): string | undefined {
+	const direct = typeof explicitToolName === "string" ? explicitToolName.trim() : "";
+	if (direct) return direct;
+	return /^(?:Allow tool|允许工具)\s*[:：]\s*(\S+)/.exec(title)?.[1];
+}
+
 /** Wire payload for an `approval-request` push. Shared by the live broadcast,
  *  the subscribe-time replay and the resume snapshot so all three surfaces
  *  carry the same shape. */
@@ -1158,7 +1166,7 @@ export function createApprovalBridge(
 			// A tool this session already allowed answers without a card unless the
 			// action carries a onceOnly safety ceiling. The decision is still recorded
 			// so the transcript shows why it passed.
-			const allowedTool = /^Allow tool: (\S+)/.exec(title)?.[1];
+			const allowedTool = extractApprovalToolName(title, dialogOptions?.toolName);
 			if (!isOnceOnly && allowedTool && allowedTools.has(allowedTool)) {
 				rememberApproval(`session-allow-${allowedTool}`, true, "allowed for this session");
 				return "Approve";
@@ -1239,12 +1247,10 @@ export function createApprovalBridge(
 			const expiresAt = approvalTimeoutMs > 0 ? now + approvalTimeoutMs : undefined;
 			const requestId = `daemon-approval-${now}-${++counter}`;
 			const { promise, resolve } = Promise.withResolvers<{ approved: boolean; note?: string }>();
-			// The rendered prompt starts with `Allow tool: <name>` (approval.ts
-			// formatApprovalPrompt) — parse the tool name for the contract.
-			const toolMatch = /^Allow tool: (\S+)/.exec(title);
+			// Prefer structured `dialogOptions.toolName` over parsing localized prompt text.
 			const record: PendingApproval = {
 				requestId,
-				tool: toolMatch?.[1] ?? "unknown",
+				tool: allowedTool ?? "unknown",
 				prompt: title,
 				args: dialogOptions?.toolArgs,
 				...(currentOrigin ? { origin: currentOrigin } : {}),

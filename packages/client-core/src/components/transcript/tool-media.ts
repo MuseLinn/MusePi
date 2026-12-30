@@ -33,8 +33,20 @@ const ARTIFACT_TOOLS: ReadonlySet<string> = new Set([
 	"generate_video",
 ]);
 
+/** Tools whose screenshots are intermediate agent observations rather than
+ *  user-facing deliverables. They still render inside their tool card when
+ *  process rows are visible, but never hoist out into a closed fold or a
+ *  hidden-tool bot chat stream. */
+const OBSERVATION_MEDIA_TOOLS: ReadonlySet<string> = new Set(["browser", "computer"]);
+
 export function isArtifactTool(name: string): boolean {
 	return ARTIFACT_TOOLS.has(name);
+}
+
+/** True when a tool's produced images belong in the standalone reply flow
+ *  (e.g. `generate_image`, `read` image) rather than inside its tool card. */
+export function isDeliverableMediaTool(name: string): boolean {
+	return !OBSERVATION_MEDIA_TOOLS.has(name);
 }
 
 /** Pictures a result carries: content image blocks plus `details.images`
@@ -49,6 +61,13 @@ export function resultPicturesOf(result: ToolResultLike | undefined): ToolResult
 		pictures.push({ type: "image", data: entry.data, mimeType: entry.mimeType });
 	}
 	return pictures;
+}
+
+/** Pictures eligible to stay visible outside a closed fold or when tool
+ *  activity is hidden. Observation-only step screenshots stay inside their
+ *  tool card instead of flooding the conversation flow. */
+export function resultDeliverablePicturesOf(name: string, result: ToolResultLike | undefined): ToolResultImage[] {
+	return isDeliverableMediaTool(name) ? resultPicturesOf(result) : [];
 }
 
 /** Screenshots the card lifts out of its body. Only the `computer` tool keeps

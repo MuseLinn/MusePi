@@ -535,13 +535,18 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 		mediaResult = { ...mediaResult, details: { ...details, screenshots: [], screenshotCount: shotSrcs.length } };
 	}
 	const mediaItems = [
-		...images.map((img, i) => ({
-			// Persisted images over the blob threshold keep a `blob:sha256:` ref;
-			// ImageCardStack resolves it through the host (lib/blob-image).
-			src: img.data.startsWith("blob:") ? img.data : `data:${img.mimeType};base64,${img.data}`,
-			mimeType: img.mimeType,
-			alt: t("tools.toolResultWithCount", { count: String(i + 1) }),
-		})),
+		...images
+			// Omitted snapshot blocks ship with empty `data` until the host
+			// restores the full `toolResult` entry; skip them instead of
+			// synthesizing an empty `data:<mime>;base64,` URL that fails decode.
+			.filter(img => img.data.length > 0)
+			.map((img, i) => ({
+				// Persisted images over the blob threshold keep a `blob:sha256:` ref;
+				// ImageCardStack resolves it through the host (lib/blob-image).
+				src: img.data.startsWith("blob:") ? img.data : `data:${img.mimeType};base64,${img.data}`,
+				mimeType: img.mimeType,
+				alt: t("tools.toolResultWithCount", { count: String(i + 1) }),
+			})),
 		...shotSrcs.map((src, i) => ({ src, alt: t("tools.computerScreenshotWithCount", { count: String(i + 1) }) })),
 	];
 	const hoistedRunCodeNodes =
@@ -629,10 +634,14 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 				host={host}
 				taskCardStyle={taskCardStyle}
 				/* ZCode parity: live tools open while they run, fold when done;
-				 * artifacts (widget/board cards) stay open per the user setting;
+				 * live `ask` stays folded to one line because the interactive
+				 * AskCard already sits docked directly below it (opencode
+				 * question_row parity); artifacts stay open per user setting;
 				 * a cut-off call opens so its interruption note is readable. */
-				defaultOpen={isArtifact ? artifactDefaultOpen : running === true || interrupted === true}
-				collapseWhenDone={!isArtifact}
+				defaultOpen={
+					isArtifact ? artifactDefaultOpen : (running === true && name !== "ask") || interrupted === true
+				}
+				collapseWhenDone={!isArtifact && name !== "ask"}
 			/>
 			{hasCappedSummary ? (
 				<button

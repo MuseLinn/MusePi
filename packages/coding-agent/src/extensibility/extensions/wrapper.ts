@@ -418,6 +418,7 @@ export class ExtensionToolWrapper<TParameters extends TSchema = TSchema, TDetail
 				try {
 					choice = await uiContext.select(safetyPrompt, [approveLabel, denyLabel], {
 						purpose: "approval",
+						toolName: this.tool.name,
 						toolArgs: resolvedArgs,
 						...(resolved.onceOnly ? { onceOnly: true } : {}),
 						...(reviewSummary ? { review: reviewSummary } : {}),

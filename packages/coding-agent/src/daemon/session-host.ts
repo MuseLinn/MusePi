@@ -225,6 +225,7 @@ import { presetsDir } from "../presets/locations";
 import { PresetRegistry } from "../presets/registry";
 import { previewLine, TRUNCATE_LENGTHS } from "../render/render-utils";
 import type { AuthStorage } from "../session/auth-storage";
+import { isBlobRef } from "../session/blob-store";
 import type { SessionMemoryMode } from "../session/memory-mode";
 import { PREWALK_STATE_CUSTOM_TYPE } from "../session/messages";
 import { restorePrewalkFromJournal, toPersistedPrewalkState } from "../session/prewalk";
@@ -1021,7 +1022,12 @@ interface OmittedBlock {
 function omitBlock(block: unknown, entryId: string): unknown {
 	if (!block || typeof block !== "object") return block;
 	const record = block as Record<string, unknown>;
-	if (record.type === "image" && typeof record.data === "string" && record.data.length > 0) {
+	if (
+		record.type === "image" &&
+		typeof record.data === "string" &&
+		record.data.length > 0 &&
+		!isBlobRef(record.data)
+	) {
 		return { ...record, data: "", omitted: { entryId, bytes: record.data.length } } satisfies OmittedBlock;
 	}
 	const textKey =
@@ -5113,6 +5119,7 @@ export class DaemonSessionHost {
 							advisorLockedOff: true,
 							botLane: true,
 							botId: bot.id,
+							...(bot.name ? { agentDisplayName: bot.name } : {}),
 							codeMode: sessionCodeMode,
 						}
 					: sessionCodeMode !== "off"
@@ -7285,6 +7292,7 @@ export class DaemonSessionHost {
 							advisorLockedOff: true,
 							botLane: true,
 							botId: resumedBotId,
+							...(resumedBotIdentity?.name ? { agentDisplayName: resumedBotIdentity.name } : {}),
 							codeMode: resumedCodeModeOn,
 						}
 					: resumedCodeModeOn !== "off"

@@ -190,4 +190,17 @@ describe("browser tool description — managed browser channel", () => {
 		const tool = new BrowserTool(makeSession({ "browser.gui": false }));
 		expect(tool.description).not.toContain("Managed browser channel");
 	});
+
+	it("tells bot-lane sessions the browser runtime is sandboxed and warns about Uint8Array / page.evaluate", () => {
+		const botSession = { ...makeSession({}), botLane: true } as ToolSession;
+		const botDesc = new BrowserTool(botSession).description;
+		expect(botDesc).toContain("sandboxed browser runtime");
+		expect(botDesc).not.toContain("full Node access — not sandboxed");
+		expect(botDesc).toContain("Uint8Array");
+		expect(botDesc).toContain("page.evaluate");
+
+		const wbDesc = new BrowserTool(makeSession({})).description;
+		expect(wbDesc).toContain("full Node access — not sandboxed");
+		expect(wbDesc).not.toContain("sandboxed browser runtime");
+	});
 });

@@ -220,6 +220,38 @@ describe("onceOnly safety ceiling on bridge and ApprovalService", () => {
 		expect(service.approve({ sessionId: "sess-1", requestId: req.requestId })).toEqual({ ok: true });
 		expect(await selectPromise).toBe("Approve");
 	});
+
+	it("extracts tool name from localized Chinese prompts and structured toolName (never 'unknown')", async () => {
+		const requests: PendingApproval[] = [];
+		const bridge = createApprovalBridge(
+			record => requests.push(record),
+			() => {},
+		);
+
+		const p1 = bridge.uiContext.select("允许工具: write\n原因: 需要写入文件", ["批准", "拒绝"], {
+			purpose: "approval",
+		});
+		expect(requests[0]?.tool).toBe("write");
+		bridge.resolve(requests[0]!.requestId, false);
+		await p1;
+
+		const p2 = bridge.uiContext.select("需要确认某个自定义操作", ["批准", "拒绝"], {
+			purpose: "approval",
+			toolName: "browser",
+		});
+		expect(requests[1]?.tool).toBe("browser");
+		bridge.allowedTools.add("browser");
+		bridge.resolve(requests[1]!.requestId, true);
+		await p2;
+
+		// Session-allow matches structured toolName even when prompt text is localized.
+		const p3 = bridge.uiContext.select("允许工具: browser", ["批准", "拒绝"], {
+			purpose: "approval",
+			toolName: "browser",
+		});
+		expect(await p3).toBe("Approve");
+		expect(requests).toHaveLength(2);
+	});
 });
 
 describe("ApprovalService approval.rules.* RPCs", () => {

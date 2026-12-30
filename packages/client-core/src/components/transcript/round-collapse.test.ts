@@ -5,12 +5,14 @@ import {
 	artifactRowSet,
 	buildRoundFolds,
 	buildToolRuns,
+	classifyFoldEntry,
 	foldDefaultOpen,
 	hasTruncatedLeadingTurn,
 	isInsideFold,
 	type RoundFold,
 } from "./round-collapse";
 import { classifyTranscriptRow } from "./row-kinds";
+import { toolActivityPolicy, toolRowHidden } from "./tool-activity-policy";
 
 /** Minimal EntryBase fields shared by every SessionEntry. */
 const base = { parentId: null, timestamp: "0" };
@@ -225,6 +227,81 @@ describe("buildRoundFolds output exemption (artifact cards and produced pictures
 		const folds = buildRoundFolds(entries, false);
 		expect(folds[0]!.exempt).not.toContain(1);
 		expect(isInsideFold(folds, 1)).toBe(true);
+	});
+
+	test("observation screenshots from browser and computer stay folded instead of hoisting outside", () => {
+		for (const toolName of ["browser", "computer"]) {
+			const entries = [
+				userMsg(),
+				assistantToolCall("obs1", toolName),
+				withId({
+					type: "message",
+					message: {
+						role: "toolResult",
+						toolCallId: "obs1",
+						toolName,
+						content: [
+							{ type: "text", text: "ok" },
+							{ type: "image", data: "Zm9v", mimeType: "image/png" },
+						],
+						isError: false,
+						timestamp: 1,
+					},
+				}),
+				assistantText("done"),
+			];
+			const folds = buildRoundFolds(entries, false);
+			expect(folds[0]!.exempt).not.toContain(1);
+			expect(isInsideFold(folds, 1)).toBe(true);
+		}
+	});
+
+	test("bot mode folds recovered mid-turn errors while keeping terminal errors outside", () => {
+		const recoveredEntries = [
+			userMsg(),
+			assistantToolCall("b1", "browser"),
+			richResult("b1", "browser", { isError: true }),
+			assistantText("recovered answer"),
+		];
+		const recoveredFolds = buildRoundFolds(recoveredEntries, false);
+		expect(recoveredFolds[0]!.failedCount).toBe(1);
+		expect(
+			classifyFoldEntry(recoveredEntries, recoveredFolds[0]!, 1, {
+				lane: "bot",
+				botChat: true,
+				hideTools: true,
+				isLiveFold: false,
+			}),
+		).toBe("process");
+
+		const terminalEntries = [
+			userMsg(),
+			assistantToolCall("b2", "browser"),
+			richResult("b2", "browser", { isError: true }),
+			withId({
+				type: "message",
+				message: {
+					role: "assistant",
+					content: [{ type: "text", text: "boom" }],
+					stopReason: "error",
+					timestamp: 1,
+				},
+			}),
+		];
+		const terminalFolds = buildRoundFolds(terminalEntries, false);
+		expect(
+			classifyFoldEntry(terminalEntries, terminalFolds[0]!, 1, {
+				lane: "bot",
+				botChat: true,
+				hideTools: true,
+				isLiveFold: false,
+			}),
+		).toBe("error-exempt");
+
+		const botPolicy = toolActivityPolicy({ hideToolActivity: false, toolCallSummary: false }, "bot");
+		const errResult = { content: [], isError: true };
+		expect(toolRowHidden(botPolicy, errResult)).toBe(false);
+		expect(toolRowHidden({ ...botPolicy, suppressErrors: true }, errResult)).toBe(true);
 	});
 });
 

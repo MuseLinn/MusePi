@@ -72,6 +72,7 @@ import {
 	releaseManagedAgent,
 	releaseTab,
 	runInTab,
+	shouldRestrictBrowserHostAccess,
 	stopTabLoading,
 } from "./browser/tab-supervisor";
 import { type BrowserVisualCrop, resolveVisualCrop } from "./browser/visual-crop";
@@ -537,8 +538,12 @@ export class BrowserTool implements AgentTool<typeof browserSchema, BrowserToolD
 	get description(): string {
 		// The managed-browser paragraph is injected ONLY on that channel — a
 		// CLI/TUI run must not be told about a browser panel it cannot see.
+		// Match the sandbox notice to `shouldRestrictBrowserHostAccess` so
+		// bot-lane sessions and restricted subagents are never told they have
+		// full Node access.
 		this.#description ??= prompt.render(browserDescription, {
 			managedBrowser: managedBrowserEnabled(this.session.settings),
+			restrictHostAccess: shouldRestrictBrowserHostAccess(this.session),
 		});
 		return this.#description;
 	}

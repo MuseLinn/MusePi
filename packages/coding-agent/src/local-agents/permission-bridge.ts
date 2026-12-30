@@ -372,6 +372,7 @@ export function createDaemonPermissionBridge(opts: DaemonPermissionBridgeOptions
 			if (signal?.aborted) return { outcome: "cancelled" };
 			const selectPromise = ui.select(prompt, ["Approve", "Deny"], {
 				purpose: "approval",
+				toolName: sanitizeToolToken(toolCall.toolName || toolCall.title || toolCall.toolCallId),
 				toolArgs: toolCall.rawInput,
 				...(signal ? { signal } : {}),
 				...(reviewSummary ? { review: reviewSummary } : {}),

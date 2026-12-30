@@ -89,14 +89,17 @@ const UPLOAD_MAX_FILES = 20;
  *  attach timeout + margin); a miss fails the CDP call instead of hanging. */
 const GUEST_READY_TIMEOUT_MS = 15_000;
 /** capturePage() never settles for an uncomposited guest — cap the wait. */
-const CAPTURE_TIMEOUT_MS = 1_500;
+const CAPTURE_TIMEOUT_MS = 3_000;
 /** A closed tab's guest is disposed only after the renderer actually unmounts
  *  its element (`guest-gone` from the ref detach). This is the fallback when
  *  that report never arrives (renderer dead/busy) — disposing earlier makes
  *  the webview's disconnectedCallback throw "Invalid guestInstanceId". */
 const GUEST_GONE_TIMEOUT_MS = 2_000;
-/** Gap before the single screenshot retry (cold guest first-frame miss). */
-const CAPTURE_RETRY_MS = 220;
+/** Gap before a screenshot retry (cold guest first-frame miss). */
+const CAPTURE_RETRY_MS = 250;
+/** Longer gap after requesting the renderer to reveal a hidden panel so the
+ *  guest can mount and produce a composited frame before retry. */
+const CAPTURE_REVEAL_RETRY_MS = 450;
 
 /** Agent-action highlight lifetime (proma parity: a blue box on the element
  *  the agent is about to act on, cleared automatically). */
@@ -2284,10 +2287,11 @@ class ManagedBrowserController {
 			}
 			let image = null;
 			let lastError = null;
-			for (let attempt = 0; attempt < 2 && image === null; attempt++) {
+			let revealed = false;
+			for (let attempt = 0; attempt < 3 && image === null; attempt++) {
 				let timer;
 				try {
-					image = await Promise.race([
+					const captured = await Promise.race([
 						wc.capturePage(),
 						new Promise((_resolve, reject) => {
 							timer = setTimeout(
@@ -2296,9 +2300,23 @@ class ManagedBrowserController {
 							);
 						}),
 					]);
+					if (!captured || (typeof captured.isEmpty === "function" && captured.isEmpty())) {
+						throw new Error("Page.captureScreenshot returned an empty frame");
+					}
+					image = captured;
 				} catch (error) {
 					lastError = error;
-					await new Promise((resolve) => setTimeout(resolve, CAPTURE_RETRY_MS));
+					if (attempt < 2) {
+						let waitMs = CAPTURE_RETRY_MS;
+						if (!this.panelVisible && !revealed) {
+							revealed = true;
+							// Hidden guests may have no composited surface yet; surface
+							// the panel (matching the CDP lane below) before retrying.
+							this.emitState({ agentActivity: true });
+							waitMs = CAPTURE_REVEAL_RETRY_MS;
+						}
+						await new Promise((resolve) => setTimeout(resolve, waitMs));
+					}
 				} finally {
 					clearTimeout(timer);
 				}

@@ -43,4 +43,32 @@ describe("managed browser host-ready barrier", () => {
 			"PAGE2",
 		]);
 	});
+
+	it("reveals a hidden panel and retries Page.captureScreenshot after an empty frame", async () => {
+		const controller = new ManagedBrowserController();
+		controller.panelVisible = false;
+		const emitted = [];
+		controller.emitState = extra => emitted.push(extra);
+		const replies = [];
+		controller.reply = (_conn, _msg, result) => replies.push(result);
+		controller.replyError = (_conn, _msg, message) => replies.push({ error: message });
+
+		let calls = 0;
+		const fakeTab = {
+			id: 1,
+			wc: {
+				isDestroyed: () => false,
+				capturePage: async () => {
+					calls += 1;
+					if (calls === 1) return { isEmpty: () => true };
+					return { isEmpty: () => false, toPNG: () => Buffer.from("png-bytes") };
+				},
+			},
+		};
+
+		await controller.forwardToPage({}, { id: 7, method: "Page.captureScreenshot", params: {} }, fakeTab);
+		expect(calls).toBe(2);
+		expect(emitted).toEqual([{ agentActivity: true }]);
+		expect(replies).toEqual([{ data: Buffer.from("png-bytes").toString("base64") }]);
+	});
 });

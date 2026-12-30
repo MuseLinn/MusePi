@@ -27,7 +27,7 @@ import { diffStats } from "../../tool-render/tools/edit";
 import { isRecord } from "../../tool-render/util";
 import { DEFAULT_PRESENTATION_POLICY, type TranscriptPresentationPolicy } from "./presentation-policy";
 import { classifyTranscriptRow, hasTextBlock, isProgressUpdateRow, transcriptTurnStartsAt } from "./row-kinds";
-import { isArtifactTool, resultPicturesOf } from "./tool-media";
+import { isArtifactTool, resultDeliverablePicturesOf } from "./tool-media";
 import type { FoldedReplies } from "./transcript-prefs";
 
 // The advisor grouping rule lives in row-kinds (the one turn-start
@@ -77,7 +77,7 @@ export function artifactRowSet(entries: readonly SessionEntry[]): Set<number> {
 		}
 		const owner = owners.get(callId);
 		if (owner === undefined) return;
-		if (resultPicturesOf(message).length > 0) {
+		if (resultDeliverablePicturesOf(message.toolName, message).length > 0) {
 			rows.add(owner);
 			return;
 		}
@@ -377,7 +377,7 @@ function scanEntryIntoState(entry: SessionEntry, index: number, state: RoundScan
 	}
 	const owner = state.owners.get(callId);
 	if (owner === undefined) return;
-	if (resultPicturesOf(message).length > 0 || isRichRunCodeResult(message)) {
+	if (resultDeliverablePicturesOf(message.toolName, message).length > 0 || isRichRunCodeResult(message)) {
 		state.directArtifactRows.add(owner);
 		state.artifactRows.add(owner);
 	}
@@ -466,7 +466,10 @@ export function roundScansIncremental(
 					artifactRows.delete(owner);
 				}
 			}
-		} else if (owner !== undefined && (resultPicturesOf(message).length > 0 || isRichRunCodeResult(message))) {
+		} else if (
+			owner !== undefined &&
+			(resultDeliverablePicturesOf(message.toolName, message).length > 0 || isRichRunCodeResult(message))
+		) {
 			artifactRows = new Set(state.artifactRows);
 			artifactRows.add(owner);
 		}
@@ -953,6 +956,20 @@ export function foldExemptHas(fold: RoundFold, idx: number): boolean {
 	return foldSetsOf(fold).exempt.has(idx);
 }
 
+/** True when a mid-turn entry sits before a successful final assistant text
+ *  reply in the same fold, so its error was recovered rather than terminal. */
+export function isFoldTurnRecovered(entries: readonly SessionEntry[], fold: RoundFold, idx: number): boolean {
+	const finalEntry = entries[fold.finalIdx];
+	return (
+		fold.finalIdx > idx &&
+		finalEntry?.type === "message" &&
+		finalEntry.message.role === "assistant" &&
+		finalEntry.message.stopReason !== "error" &&
+		finalEntry.message.stopReason !== "aborted" &&
+		hasTextBlock(finalEntry.message.content)
+	);
+}
+
 export function classifyFoldEntry(
 	entries: readonly SessionEntry[],
 	fold: RoundFold,
@@ -988,22 +1005,11 @@ export function classifyFoldEntry(
 	if (sets.outputExempt.has(idx)) return "output-exempt";
 
 	if (sets.exempt.has(idx)) {
-		const keepAllFailuresOutside = opts.botChat || opts.lane === "bot" || opts.hideTools;
-		if (keepAllFailuresOutside) return "error-exempt";
 		if (opts.isLiveFold) return "process";
-		// In Workbench with tool cards visible, recovered mid-turn errors stay
-		// chronologically inside the unified activity viewport (surfaced on the
-		// unified activity viewport (surfaced on the header via failedCount).
+		// Across all lanes (workbench and bot), recovered mid-turn errors stay
+		// tucked inside the fold (surfaced on the header via failedCount).
 		// Only terminal/unrecovered errors escape outside the fold.
-		const finalEntry = entries[fold.finalIdx];
-		const recovered =
-			fold.finalIdx > idx &&
-			finalEntry?.type === "message" &&
-			finalEntry.message.role === "assistant" &&
-			finalEntry.message.stopReason !== "error" &&
-			finalEntry.message.stopReason !== "aborted" &&
-			hasTextBlock(finalEntry.message.content);
-		return recovered ? "process" : "error-exempt";
+		return isFoldTurnRecovered(entries, fold, idx) ? "process" : "error-exempt";
 	}
 
 	return "process";

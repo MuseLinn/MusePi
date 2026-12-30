@@ -1,9 +1,17 @@
 /* Multi-image message card stack (craft-agents ImageCardStack parity):
  * all images of one message collapse into a single 240px interactive
  * stack. Top card drags to flip (wrap), tap opens the lightbox. */
+.tr-tool-media-wrap {
+	align-self: stretch;
+	width: 100%;
+	max-width: 100%;
+}
+
 .tr-img-stack {
 	position: relative;
+	align-self: stretch;
 	width: 100%;
+	max-width: 100%;
 	height: 240px;
 	margin-top: 8px;
 }
@@ -99,5 +107,6 @@
 	font-family: var(--font-ui);
 	font-size: 11.5px;
 	line-height: 18px;
+	white-space: nowrap;
 	pointer-events: none;
 }

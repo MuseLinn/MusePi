@@ -55,7 +55,7 @@ import type { RoundFold, ToolRunSummary } from "./round-collapse";
 import { ToolCard } from "./ToolCard";
 import { splitThinkingSentences } from "./thinking-sentences";
 import { type ToolActivityPolicy, toolRowHidden } from "./tool-activity-policy";
-import { isArtifactTool, resultPicturesOf } from "./tool-media";
+import { isArtifactTool, resultDeliverablePicturesOf, resultPicturesOf } from "./tool-media";
 import type { TurnFileChange } from "./turn-files.js";
 import { TurnFilesCard } from "./turn-files-card.js";
 import type { TurnSources } from "./turn-sources.js";
@@ -2391,7 +2391,7 @@ export function AssistantBody({
 					const produced = results.get(block.id);
 					const isArtifact = isArtifactTool(block.name);
 					const hasStandaloneRich =
-						resultPicturesOf(produced).length > 0 ||
+						resultDeliverablePicturesOf(block.name, produced).length > 0 ||
 						(block.name === "run_code" && hasRunCodeStandaloneSurface(detailsRecord(produced)));
 					// A failed call is the reason the turn went wrong, so the fold
 					// shows it rather than swallowing it with the rest of the process.
@@ -2434,7 +2434,7 @@ export function AssistantBody({
 					const isArtifact = isArtifactTool(block.name);
 					const isSingleImageGen = block.name === "generate_image";
 					const hasStandaloneRich =
-						resultPicturesOf(effective).length > 0 ||
+						resultDeliverablePicturesOf(block.name, effective).length > 0 ||
 						(block.name === "run_code" && hasRunCodeStandaloneSurface(detailsRecord(effective)));
 					if (!isArtifact && !isSingleImageGen && !hasStandaloneRich) continue;
 					policyMediaOnly = !isArtifact && !(isSingleImageGen && !result);
@@ -2585,7 +2585,7 @@ export function hasVisibleAssistantBody(
 						: undefined;
 				const effective = produced ?? livePartial;
 				if (isArtifactTool(block.name) || block.name === "generate_image") return true;
-				if (resultPicturesOf(effective).length > 0) return true;
+				if (resultDeliverablePicturesOf(block.name, effective).length > 0) return true;
 				if (block.name === "run_code" && hasRunCodeStandaloneSurface(detailsRecord(effective))) return true;
 				break;
 			}
