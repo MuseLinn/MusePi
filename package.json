@@ -136,6 +136,7 @@
 		"lint": "bun run --parallel lint:ts lint:rs",
 		"lint:ts": "bun run --parallel lint:tools && bun run --workspaces --if-present lint",
 		"lint:tools": "bun lint --no-script --quiet .",
+		"lint:type-aware": "bun lint --no-script --type-aware --quiet --rule '@typescript-eslint/unbound-method: off' .",
 		"lint:rs": "bun scripts/run-rs-task.ts lint:rs",
 		"fmt": "bun run --parallel fmt:ts fmt:rs",
 		"fmt:ts": "bun run fmt:tools && bun run --workspaces --if-present fmt",

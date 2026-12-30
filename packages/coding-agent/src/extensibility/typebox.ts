@@ -631,8 +631,7 @@ function tEnum<T extends Record<string, string | number> | readonly (string | nu
 		list = values;
 	} else {
 		list = [];
-		for (const key in values) {
-			const value = values[key];
+		for (const [key, value] of Object.entries(values)) {
 			if (!(isArrayIndexKey(key) && typeof value === "string")) {
 				list.push(value as string | number);
 			}

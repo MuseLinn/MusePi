@@ -68,7 +68,11 @@ interface CheckResult {
 
 async function runOne(check: ToolCheck): Promise<CheckResult> {
 	const start = performance.now();
-	const proc = Bun.spawn([...check.cmd], {
+	const argv =
+		check.cmd[0] === "bun" && !check.cmd.includes("--no-orphans")
+			? ["bun", "--no-orphans", ...check.cmd.slice(1)]
+			: [...check.cmd];
+	const proc = Bun.spawn(argv, {
 		stdout: "pipe",
 		stderr: "pipe",
 		env: process.env,

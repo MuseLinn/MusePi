@@ -499,7 +499,11 @@ async function runTestCommand(testCommand: TestCommand): Promise<void> {
 
 	const env = buildChildEnv();
 	for (let attempt = 1; ; attempt++) {
-		const proc = Bun.spawn(testCommand.command, {
+		const argv =
+			testCommand.command[0] === "bun" && !testCommand.command.includes("--no-orphans")
+				? ["bun", "--no-orphans", ...testCommand.command.slice(1)]
+				: testCommand.command;
+		const proc = Bun.spawn(argv, {
 			cwd,
 			env,
 			stdout: "inherit",
@@ -891,7 +895,11 @@ export async function runTestCommandsInParallel(commands: TestCommand[], concurr
 	async function runAttempt(
 		testCommand: TestCommand,
 	): Promise<{ exitCode: number; output: string; timedOut: boolean }> {
-		const proc = Bun.spawn(testCommand.command, {
+		const argv =
+			testCommand.command[0] === "bun" && !testCommand.command.includes("--no-orphans")
+				? ["bun", "--no-orphans", ...testCommand.command.slice(1)]
+				: testCommand.command;
+		const proc = Bun.spawn(argv, {
 			cwd: path.join(repoRoot, testCommand.cwd),
 			env,
 			stdout: "pipe",

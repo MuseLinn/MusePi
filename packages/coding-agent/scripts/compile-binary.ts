@@ -36,12 +36,15 @@ export interface CodingAgentCompileOptions {
 	 *  disk-based plugins/extensions at runtime. Defaults to `true` when
 	 *  `aot` is enabled because MusePi extracts native addons to disk. */
 	readonly aotAllowCodeFromDisk?: boolean;
+	/** Opt into Bun 1.5 runtime API trimming (`--trim`) to shrink compiled binaries. */
+	readonly trim?: boolean;
 }
 
 /** Bun 1.5 extends `CompileBuildOptions` with experimental AOT options not yet listed in `bun-types`. */
 export interface CodingAgentCompileBuildOptions extends Bun.CompileBuildOptions {
 	readonly aot?: boolean;
 	readonly aotAllowCodeFromDisk?: boolean;
+	readonly trim?: boolean;
 }
 
 /** Validate and construct the `compile` block passed to `Bun.build`. */
@@ -56,6 +59,7 @@ export function buildCompileConfig(options: CodingAgentCompileOptions): CodingAg
 			outfile: options.outfile,
 			aot: true,
 			aotAllowCodeFromDisk: options.aotAllowCodeFromDisk ?? true,
+			...(options.trim ? { trim: true } : {}),
 			autoloadBunfig: false,
 			autoloadDotenv: false,
 			autoloadTsconfig: false,
@@ -69,6 +73,7 @@ export function buildCompileConfig(options: CodingAgentCompileOptions): CodingAg
 				? { target: options.target }
 				: {}),
 		outfile: options.outfile,
+		...(options.trim ? { trim: true } : {}),
 		autoloadBunfig: false,
 		autoloadDotenv: false,
 		autoloadTsconfig: false,

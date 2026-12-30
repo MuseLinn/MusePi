@@ -76,6 +76,7 @@ async function runCommand(
 async function main(): Promise<void> {
 	const crossBuild = resolveCrossBuild(Bun.env.CROSS_TARGET);
 	const useAot = Bun.env.MUSEPI_COMPILE_AOT === "1";
+	const useTrim = Bun.env.MUSEPI_COMPILE_TRIM === "1";
 	if (useAot && crossBuild) {
 		throw new Error("MUSEPI_COMPILE_AOT=1 cannot be combined with CROSS_TARGET. Build on the target host instead.");
 	}
@@ -104,6 +105,7 @@ async function main(): Promise<void> {
 				target: crossBuild?.target,
 				executablePath: Bun.env.BUN_COMPILE_EXECUTABLE_PATH || undefined,
 				aot: useAot,
+				trim: useTrim,
 				skipBuiltinCodesign: shouldAdhocSign,
 			});
 

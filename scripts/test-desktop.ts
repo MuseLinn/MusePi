@@ -72,7 +72,7 @@ if (import.meta.main) {
 	const script = manifest.scripts?.test;
 	if (!script) throw new Error("apps/desktop/package.json has no `test` script");
 
-	const child = Bun.spawn(["bun", ...commandFor(script, process.argv.slice(2))], {
+	const child = Bun.spawn(["bun", "--no-orphans", ...commandFor(script, process.argv.slice(2))], {
 		cwd: packageDir,
 		stdin: "inherit",
 		stdout: "inherit",
