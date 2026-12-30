@@ -122,6 +122,42 @@
 .tr-md-carousel-dot:focus-visible { background: color-mix(in oklab, var(--color-text) 62%, transparent); }
 .tr-md-carousel-dot:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .tr-md-carousel-dot--active { width: 18px; background: var(--color-accent); }
+/* Presentational HTML emitted on allowHtml surfaces (plugin/skill READMEs & PRs). */
+.tr-md img {
+	max-width: 100%;
+	height: auto;
+}
+.tr-md :is(p, div, h1, h2, h3, h4, h5, h6)[align="center"] > img,
+.tr-md :is(p, div, h1, h2, h3, h4, h5, h6)[align="center"] > a > img,
+.tr-md center img,
+.tr-md :is(h1, h2, h3, h4, h5, h6, p) > img[width],
+.tr-md img[style*="vertical-align"] {
+	display: inline-block;
+}
+.tr-md center {
+	display: block;
+	text-align: center;
+}
+.tr-md details {
+	margin: 8px 0;
+	padding: 8px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-surface) 40%, transparent);
+}
+.tr-md details > summary {
+	cursor: pointer;
+	font-weight: 500;
+	color: var(--color-text);
+}
+.tr-md kbd {
+	padding: 1px 5px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xs);
+	background: var(--color-surface-raised);
+	font-family: var(--font-mono);
+	font-size: 0.88em;
+}
 .tr-md-carousel-counter {
 	font-family: var(--font-mono);
 	font-size: var(--ui-font-size-2xs, 11px);

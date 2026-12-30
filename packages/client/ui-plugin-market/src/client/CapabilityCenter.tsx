@@ -642,7 +642,7 @@ function SkillDrawer({
 					)}
 					{tab === "skillmd" &&
 						(detail ? (
-							<Markdown text={detail.content} basePath={basePath} />
+							<Markdown text={detail.content} basePath={basePath} allowHtml />
 						) : (
 							<div className="text-[12px] text-[var(--color-text-faint)]">{t("tools.noContent")}</div>
 						))}

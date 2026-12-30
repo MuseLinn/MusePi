@@ -213,7 +213,7 @@ export function PluginMarkdownInspectorRow({
 					{loading ? (
 						<div className="gui-plugin-cap-desc">{t("marketplace.pluginMarkdownLoading")}</div>
 					) : body ? (
-						<Markdown text={body} basePath={filePath ? parentDirOf(filePath) : undefined} />
+						<Markdown text={body} basePath={filePath ? parentDirOf(filePath) : undefined} allowHtml />
 					) : (
 						<div className="gui-plugin-cap-desc">{description ?? t("tools.noContent")}</div>
 					)}

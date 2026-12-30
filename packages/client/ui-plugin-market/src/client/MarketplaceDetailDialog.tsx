@@ -154,7 +154,7 @@ export function MarketplaceDetailDialog({
 										<h3>{t("peer.pluginDetailIntro")}</h3>
 										{looksLikeMarkdown(description) ? (
 											<div className="gui-plugin-readme">
-												<Markdown text={description} />
+												<Markdown text={description} allowHtml />
 											</div>
 										) : (
 											<p className="gui-marketplace-detail-prose">{description}</p>

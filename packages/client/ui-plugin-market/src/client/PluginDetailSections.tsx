@@ -193,7 +193,7 @@ export function PluginReadmeSection({
 				<span className="gui-ext-detail-label">{t("tools.pluginReadmeSection")}</span>
 			</div>
 			<div className="gui-plugin-readme">
-				<Markdown text={content} basePath={targetPath ? parentDirOf(targetPath) : undefined} />
+				<Markdown text={content} basePath={targetPath ? parentDirOf(targetPath) : undefined} allowHtml />
 			</div>
 		</section>
 	);
