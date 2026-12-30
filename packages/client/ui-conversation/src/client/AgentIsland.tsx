@@ -95,6 +95,7 @@ export function AgentIsland({
 					onFocus={onFocus}
 					aria-expanded={expanded}
 					onClick={onClick}
+					aria-label={pendingCount > 0 ? `${name} · ${statusLabel} · ${pendingCount}` : `${name} · ${statusLabel}`}
 				>
 					<span ref={avatarRef} className="gui-agent-island-avatar">
 						{avatar}

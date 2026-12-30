@@ -188,6 +188,36 @@ function ToastItem({
 				<span className="sh-toast-copy">
 					{toast.title && <span className="sh-toast-title">{toast.title}</span>}
 					<span className="sh-toast-msg">{toast.message}</span>
+					{(toast.cancelLabel || toast.actionLabel) && (
+						<span className="sh-toast-actions">
+							{toast.cancelLabel ? (
+								<button
+									type="button"
+									className="sh-btn"
+									onClick={event => {
+										event.stopPropagation();
+										toast.onCancel?.();
+										onDismiss(toast);
+									}}
+								>
+									{toast.cancelLabel}
+								</button>
+							) : null}
+							{toast.actionLabel ? (
+								<button
+									type="button"
+									className="sh-btn sh-btn-primary"
+									onClick={event => {
+										event.stopPropagation();
+										toast.onAction?.();
+										onDismiss(toast);
+									}}
+								>
+									{toast.actionLabel}
+								</button>
+							) : null}
+						</span>
+					)}
 				</span>
 				{/* The deck's count on the head card, as on desktop: the peeking edges
 				 * say "there is more", the pill says how much, and pressed it toggles

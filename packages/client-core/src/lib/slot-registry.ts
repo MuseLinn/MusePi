@@ -430,6 +430,12 @@ export function syncPluginLoadErrorToasts(extensions: readonly ExtensionItem[]):
 				group: `plugin-failure:${pluginId}`,
 				meta: { pluginId, pluginName, phase },
 				url: `/capability?tab=plugins&plugin=${encodeURIComponent(pluginId)}`,
+				actionLabel: t("tools.openPlugins"),
+				onAction: () => {
+					window.dispatchEvent(
+						new CustomEvent("musepi-open-capability", { detail: { tab: "plugins", plugin: pluginId } }),
+					);
+				},
 				dedupeKey,
 			});
 		} else if (!ext.loadError && ext.state === "active") {

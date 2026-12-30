@@ -67,6 +67,8 @@ export const peer = {
 	"peer.fileName": "文件名",
 	"peer.content": "内容",
 	"peer.selectFilePreview": "选择文件以查看预览",
+	"peer.noFilesYet": "这个工作区还没有文件",
+	"peer.fileSearchFailed": "文件搜索失败",
 	"peer.previewTruncated": "仅显示前 256 KB",
 	"peer.previewBinary.info": "无法内联预览（{mime}）",
 	"peer.fileUnavailable": "文件已不存在",

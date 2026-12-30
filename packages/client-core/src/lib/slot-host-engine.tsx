@@ -786,6 +786,12 @@ export function reportSlotLoadError(item: SlotItemLike, error: string): void {
 		group: `plugin-failure:${pluginId}`,
 		meta: { pluginId, pluginName, phase: "slot-mount", slot: item.slot },
 		url: `/capability?tab=plugins&plugin=${encodeURIComponent(pluginId)}`,
+		actionLabel: t("tools.openPlugins"),
+		onAction: () => {
+			window.dispatchEvent(
+				new CustomEvent("musepi-open-capability", { detail: { tab: "plugins", plugin: pluginId } }),
+			);
+		},
 		dedupeKey,
 	});
 }

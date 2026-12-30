@@ -46,7 +46,7 @@
 	transition: opacity 140ms ease, background 140ms ease;
 }
 .gui-pin:hover .gui-pin-drag,
-.gui-pin-drag:focus-within {
+.gui-pin-drag:has(:focus-visible) {
 	opacity: 1;
 	/* Immersive hover: no background band — only the icon buttons
 	 * surface, styled like the app's other icon buttons. */
@@ -74,7 +74,7 @@
 }
 
 .gui-pin-drag:hover .gui-pin-actions,
-.gui-pin-actions:focus-within {
+.gui-pin-actions:has(:focus-visible) {
 	opacity: 1;
 	transform: translateY(0);
 }

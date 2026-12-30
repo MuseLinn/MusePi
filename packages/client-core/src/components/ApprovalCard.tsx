@@ -1,6 +1,8 @@
 import { playStampThud, t } from "@musepi/client-core";
 import { FoldHead } from "@musepi/client-core/src/components/DockFold";
+import { HoldConfirmButton } from "@musepi/client-core/src/components/shell/HoldConfirmButton";
 import type { ApprovalRunOrigin } from "@musepi/client-core/src/lib/approval-request";
+import { isHighRiskApproval } from "@musepi/client-core/src/lib/approval-risk";
 import { haptic } from "@musepi/client-core/src/lib/haptic";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import { Clock, ShieldAlert } from "lucide-react";
@@ -163,6 +165,7 @@ export function ApprovalCard({
 	}, [requestId]);
 	// Note is per-card: a fresh approval starts with an empty field.
 	const [note, setNote] = useState("");
+	const [detailsOpen, setDetailsOpen] = useState(false);
 	const [now, setNow] = useState(() => Date.now());
 	useEffect(() => {
 		if (expiresAt === undefined) return;
@@ -195,38 +198,52 @@ export function ApprovalCard({
 	const body = collapsed ? null : (
 		<>
 			{review ? (
-				<p
-					className="gui-approval-reason"
+				<div
+					className="gui-approval-review"
 					role="status"
 					data-review-decision={review.decision}
 					data-review-risk={review.riskLevel ?? undefined}
-					style={{
-						borderLeft: `2px solid ${review.decision === "reject" ? "var(--color-danger, #c44)" : "var(--color-text-faint)"}`,
-						paddingLeft: 8,
-						fontSize: 12,
-						opacity: 0.92,
-					}}
 				>
-					{[
-						review.decision === "reject" ? t("settings.approvalReviewSuggestedDeny") : null,
-						review.model,
-						review.riskLevel === "low"
-							? t("settings.approvalRiskLow")
-							: review.riskLevel === "medium"
-								? t("settings.approvalRiskMedium")
-								: review.riskLevel === "high"
-									? t("settings.approvalRiskHigh")
-									: review.riskLevel === "critical"
-										? t("settings.approvalRiskCritical")
-										: null,
-						review.reason,
-					]
-						.filter(Boolean)
-						.join(" · ")}
-				</p>
+					<div className="gui-approval-review-head">
+						{review.decision === "reject" ? (
+							<span className="gui-approval-review-badge gui-approval-review-badge--deny">
+								{t("settings.approvalReviewSuggestedDeny")}
+							</span>
+						) : null}
+						{review.riskLevel === "low" ? (
+							<span className="gui-approval-review-badge">{t("settings.approvalRiskLow")}</span>
+						) : review.riskLevel === "medium" ? (
+							<span className="gui-approval-review-badge">{t("settings.approvalRiskMedium")}</span>
+						) : review.riskLevel === "high" ? (
+							<span className="gui-approval-review-badge gui-approval-review-badge--warn">
+								{t("settings.approvalRiskHigh")}
+							</span>
+						) : review.riskLevel === "critical" ? (
+							<span className="gui-approval-review-badge gui-approval-review-badge--deny">
+								{t("settings.approvalRiskCritical")}
+							</span>
+						) : null}
+						{review.model ? <span className="gui-approval-review-model">{review.model}</span> : null}
+					</div>
+					{review.reason ? <p className="gui-approval-review-reason">{review.reason}</p> : null}
+				</div>
 			) : null}
 			{reason && <p className="gui-approval-reason">{reason}</p>}
-			{details && <pre className="gui-approval-prompt">{details}</pre>}
+			{details ? (
+				<>
+					<pre className={`gui-approval-prompt${detailsOpen ? " gui-approval-prompt--open" : ""}`}>{details}</pre>
+					{details.split("\n").length > 4 || details.length > 180 ? (
+						<button
+							type="button"
+							className="gui-approval-expand"
+							aria-expanded={detailsOpen}
+							onClick={() => setDetailsOpen(open => !open)}
+						>
+							{detailsOpen ? t("tools.approvalHideFullCommand") : t("tools.approvalShowFullCommand")}
+						</button>
+					) : null}
+				</>
+			) : null}
 			<textarea
 				className="gui-approval-note"
 				value={note}
@@ -250,9 +267,12 @@ export function ApprovalCard({
 				</p>
 			) : null}
 			<div className="gui-approval-actions">
-				<button type="button" className="gui-btn gui-btn-approve" onClick={e => decide(true, e.currentTarget)}>
-					{t("settings.approve")}
-				</button>
+				<HoldConfirmButton
+					requireHold={isHighRiskApproval({ review })}
+					className="gui-btn gui-btn-approve"
+					label={isHighRiskApproval({ review }) ? t("tools.approvalHoldHint") : t("settings.approve")}
+					onConfirm={() => decide(true)}
+				/>
 				{!onceOnly && onAllowForSession ? (
 					// A quieter control than Approve: it is the same decision
 					// extended in time, not a bigger one, and its scope is what

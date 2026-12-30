@@ -48,6 +48,8 @@ export interface MarkdownBlockLabels {
 	readonly lineNumbers: string;
 	readonly moreFormats: string;
 	readonly renderingDiagram: string;
+	readonly diagramFailed?: string;
+	readonly copyFailed?: string;
 	readonly resetWidth: string;
 	readonly widen: string;
 	readonly wrapLines: string;

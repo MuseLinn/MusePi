@@ -785,6 +785,11 @@
 	border-color: var(--border-strong);
 }
 
+.sh-btn:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
 /* `.sh-btn` already presses at the contract's 0.97, but it also carries the
  * shared "primary button" skin, which is a several-sided 2D press
  * (translate + shadow drop) rather than a scale. The phone's contract is one
@@ -2600,8 +2605,14 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	border-radius: var(--radius);
 }
 
-.sh-ask-option:hover {
+.sh-ask-option:hover,
+.sh-ask-option:focus-visible {
 	border-color: var(--ring);
+}
+
+.sh-ask-option:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
 }
 
 .sh-ask-option-checked {
@@ -3170,6 +3181,13 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 
 /* The copy column owns the card's height ceiling, so a headline and a long
  * body scroll together inside the card instead of growing it past the cap. */
+.sh-toast-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 6px;
+	margin-top: 8px;
+}
+
 .sh-toast-copy {
 	flex: 1;
 	min-width: 0;
@@ -8395,6 +8413,10 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 }
 
 .sh-composer-error {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 8px;
 	max-width: 880px;
 	margin: 0 auto 8px;
 	padding: 8px 12px;

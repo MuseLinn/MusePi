@@ -6400,7 +6400,7 @@ button.gui-group-detail-member:hover {
 }
 
 .gui-bot-avatar-library-tile-wrap:hover .gui-bot-avatar-library-delete,
-.gui-bot-avatar-library-tile-wrap:focus-within .gui-bot-avatar-library-delete {
+.gui-bot-avatar-library-tile-wrap:has(.gui-bot-avatar-library-delete:focus-visible) .gui-bot-avatar-library-delete {
 	opacity: 1;
 	transform: scale(1);
 }

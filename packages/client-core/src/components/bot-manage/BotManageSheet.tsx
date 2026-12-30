@@ -238,6 +238,7 @@ export function BotManageSheet({
 	// ── Tab 1: Routines + Activity ────────────────────────────────────────────
 	const [routines, setRoutines] = useState<RoutineView[] | null>(null);
 	const [routinesFailed, setRoutinesFailed] = useState(false);
+	const [routinesReloadNonce, setRoutinesReloadNonce] = useState(0);
 	const [routineBusy, setRoutineBusy] = useState(false);
 
 	const [activityRunning, setActivityRunning] = useState<BotActivityItem[]>([]);
@@ -300,7 +301,7 @@ export function BotManageSheet({
 		return () => {
 			alive = false;
 		};
-	}, [client, bot.id, open]);
+	}, [client, bot.id, open, routinesReloadNonce]);
 
 	// Fetch unified bot activity when Tasks tab is active.
 	useEffect(() => {
@@ -968,6 +969,7 @@ export function BotManageSheet({
 										setPage({ id: "routines" });
 										haptic(8);
 									}}
+									onRetry={() => setRoutinesReloadNonce(n => n + 1)}
 								/>
 
 								{activityRunning.length > 0 ? (

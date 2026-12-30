@@ -142,6 +142,7 @@ export function FindSheet({
 	const [hits, setHits] = useState<FindHit[] | null>(null);
 	const [searching, setSearching] = useState(false);
 	const [failed, setFailed] = useState(false);
+	const [retryNonce, setRetryNonce] = useState(0);
 	const sheetRef = useModalFocus<HTMLDivElement>(open);
 	/** Guards against a slow answer for an older query overwriting a newer one. */
 	const tokenRef = useRef(0);
@@ -208,7 +209,7 @@ export function FindSheet({
 				});
 		}, QUERY_DEBOUNCE_MS);
 		return () => clearTimeout(timer);
-	}, [client, open, query, sessionId]);
+	}, [client, open, query, sessionId, retryNonce]);
 
 	useEffect(() => {
 		if (!open) return;
@@ -314,6 +315,12 @@ export function FindSheet({
 								</li>
 							))}
 						</ul>
+					) : failed ? (
+						<div className="sh-find-empty">
+							<button type="button" className="sh-btn" onClick={() => setRetryNonce(n => n + 1)}>
+								{t("settings.retry")}
+							</button>
+						</div>
 					) : (
 						<div className="sh-find-empty" aria-hidden>
 							<Search size={20} className="sh-find-empty-icon" />

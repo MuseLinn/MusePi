@@ -340,6 +340,7 @@ function NotificationCenterBell({ rpc }: { rpc?: RpcClient | null } = {}): React
 							now={now}
 							variant="popover"
 							emptyMessage={query ? t("shell.notificationNoMatches") : undefined}
+							emptyHint={query ? undefined : t("shell.notificationEmptyHint")}
 						/>
 						{entries.length > 0 && (
 							<div className="gui-notification-foot gui-liquid-glass">

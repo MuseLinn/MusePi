@@ -183,7 +183,7 @@ export interface SessionErrorBannerProps {
 	raw?: string | undefined;
 	/** Trailing metadata, e.g. how many attempts were spent. */
 	meta?: ReactNode;
-	/** Offered when there is no text to show, e.g. a link to the runtime status. */
+	/** Recovery control shown under the banner body, even when `raw` is present. */
 	action?: ReactNode;
 }
 
@@ -208,9 +208,7 @@ export function SessionErrorBanner({ title, raw, meta, action }: SessionErrorBan
 					{visible => <div className="tr-error-banner-text">{visible}</div>}
 				</LongErrorText>
 			) : null}
-			{!text && action !== undefined && action !== null ? (
-				<div className="tr-error-banner-action">{action}</div>
-			) : null}
+			{action !== undefined && action !== null ? <div className="tr-error-banner-action">{action}</div> : null}
 		</div>
 	);
 }

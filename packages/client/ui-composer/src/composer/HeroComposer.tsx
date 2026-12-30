@@ -2250,29 +2250,30 @@ export function HeroComposer({
 				</div>
 			)}
 			{onMemoryModeChange && <MemoryModeChip value={memoryMode} onChange={onMemoryModeChange} />}
-			{connectorServers.length > 0 && (
-				<ConnectorChip
-					open={connectorsOpen}
-					onToggle={() => setConnectorsOpen(v => !v)}
-					anchorRef={connectorsAnchorRef}
-					serverCount={connectorServers.length}
-					chosenCount={connectorChosen}
-					menu={renderConnectorsMenu(
-						<ConnectorPanel
-							snapshot={connectorSnapshot}
-							loadFailed={connectorsLoadFailed}
-							onToggleServer={name =>
-								connectorSnapshot && setConnectorSelection(nextSelection(connectorSnapshot, name))
-							}
-							onToggleServers={names =>
-								setConnectorSelection(names.length === connectorSnapshot?.servers.length ? null : names)
-							}
-							onSelectAll={() => setConnectorSelection([])}
-							onUseAll={() => setConnectorSelection(null)}
-						/>,
-					)}
-				/>
-			)}
+			<ConnectorChip
+				open={connectorsOpen}
+				onToggle={() => setConnectorsOpen(v => !v)}
+				anchorRef={connectorsAnchorRef}
+				serverCount={connectorServers.length}
+				chosenCount={connectorChosen}
+				menu={renderConnectorsMenu(
+					<ConnectorPanel
+						snapshot={connectorSnapshot}
+						loadFailed={connectorsLoadFailed}
+						onToggleServer={name =>
+							connectorSnapshot && setConnectorSelection(nextSelection(connectorSnapshot, name))
+						}
+						onToggleServers={names =>
+							setConnectorSelection(names.length === connectorSnapshot?.servers.length ? null : names)
+						}
+						onSelectAll={() => setConnectorSelection([])}
+						onUseAll={() => setConnectorSelection(null)}
+						onManage={() =>
+							window.dispatchEvent(new CustomEvent("musepi-gui-open-settings-section", { detail: "connectors" }))
+						}
+					/>,
+				)}
+			/>
 		</div>
 	) : null;
 

@@ -1044,7 +1044,7 @@ function Body({ args, result, host }: ToolRenderProps): ReactNode {
 	const scriptLang = detectScriptLang(code);
 	const codeMeta: string[] = [];
 	if (title) codeMeta.push(title);
-	codeMeta.push(scriptLang.tag);
+	codeMeta.push(t("tools.runCodeViewSource", { count: String(code.split("\n").length), lang: scriptLang.tag }));
 	if (durationMs !== null && durationMs >= 0) codeMeta.push(fmtDuration(durationMs));
 	if (background) codeMeta.push(t("tools.runCodeBackground"));
 	if (isError) {
@@ -1086,7 +1086,10 @@ function Body({ args, result, host }: ToolRenderProps): ReactNode {
 			{showOutputText ? <Output text={outputText} maxLines={16} error={isError} /> : null}
 			{truncated ? <div className="tv-muted">{t("tools.outputTruncated")}</div> : null}
 			{outputLogPath ? <OutputLogRow path={outputLogPath} host={host} /> : null}
-			<details className="tv-disclosure" open={isError && !showOutputText && !preflightError ? true : undefined}>
+			<details
+				className="tv-disclosure"
+				open={result === undefined || isError || code.split("\n").length <= 12 ? true : undefined}
+			>
 				<summary className="tv-rc-code-sum">
 					<span>{codeMeta.join(" · ")}</span>
 					<span className="tv-rc-code-actions">

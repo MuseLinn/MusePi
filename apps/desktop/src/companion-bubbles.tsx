@@ -1017,7 +1017,7 @@ export function CompanionBubbles(): ReactNode {
 					<button
 						type="button"
 						className="pet-bubble__dismiss"
-						aria-label="dismiss"
+						aria-label={t("settings.petBubblesHide")}
 						onClick={e => {
 							e.stopPropagation();
 							runAction(() => dismissCard(c));
@@ -1117,6 +1117,7 @@ export function CompanionBubbles(): ReactNode {
 					key={replyKey}
 					className={`pet-bubble pet-bubble--${b.kind}${caption ? " pet-bubble--caption" : ""}`}
 					data-actions={2 + (b.sessionId ? 1 : 0) + (b.requestId ? 1 : 0)}
+					data-approval={b.requestId ? "" : undefined}
 					data-exiting={exiting.has(replyKey) ? "" : undefined}
 					style={staggerStyle(replyKey)}
 					onClick={() =>
@@ -1129,7 +1130,7 @@ export function CompanionBubbles(): ReactNode {
 					<button
 						type="button"
 						className="pet-bubble__dismiss"
-						aria-label="dismiss"
+						aria-label={t("settings.petBubblesHide")}
 						onClick={e => {
 							e.stopPropagation();
 							dismissBubble(b);

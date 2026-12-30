@@ -871,6 +871,8 @@ export const agents = {
 	"agents.groupNameFromMembers": "Leave empty to name it after the members",
 	"agents.groupRoutines": "Routines",
 	"agents.botRoutinesEmpty": "This bot has no routines yet.",
+	"agents.botRoutinesLoading": "Loading routines…",
+	"agents.botRoutinesLoadFailed": "Could not load routines",
 	"agents.groupRoutinesEmpty": "None of this room's bots has a routine yet.",
 	"agents.botRoutinesNew": "New routine",
 	"agents.groupRoutinesPaused": "Paused",

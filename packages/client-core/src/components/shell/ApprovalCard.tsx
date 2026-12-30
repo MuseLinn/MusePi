@@ -125,7 +125,7 @@ export function ApprovalCard({ client }: { client: SessionClient }): ReactNode {
 							className="sh-btn-icon"
 							style={{ minWidth: 32, minHeight: 32 }}
 							disabled={safeIndex <= 0}
-							aria-label={t("tools.islandPodPrev")}
+							aria-label={t("tools.approvalQueuePrev")}
 							onClick={() => setQueueIndex(i => Math.max(0, i - 1))}
 						>
 							<ChevronLeft size={14} aria-hidden />
@@ -138,7 +138,7 @@ export function ApprovalCard({ client }: { client: SessionClient }): ReactNode {
 							className="sh-btn-icon"
 							style={{ minWidth: 32, minHeight: 32 }}
 							disabled={safeIndex >= items.length - 1}
-							aria-label={t("tools.islandPodNext")}
+							aria-label={t("tools.approvalQueueNext")}
 							onClick={() => setQueueIndex(i => Math.min(items.length - 1, i + 1))}
 						>
 							<ChevronRight size={14} aria-hidden />

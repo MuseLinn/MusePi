@@ -62,6 +62,7 @@ export const sessions = {
 	"sessions.swapPanes": "交换分栏",
 	"sessions.closePane": "关闭分栏",
 	"sessions.resetSplitRatio": "双击恢复 50/50 均分",
+	"sessions.resizeSplit": "调整分栏宽度",
 	"sessions.dropSplitLeft": "向左分栏",
 	"sessions.dropSplitRight": "向右分栏",
 	"sessions.dropSplitTop": "向上分栏",

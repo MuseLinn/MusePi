@@ -600,9 +600,17 @@ export function AskCard({
 							if (shouldSubmitAskEnter(e) && custom.trim()) answerAndClear(custom.trim());
 						}}
 					/>
-					<div className="flex justify-end">
+					<div className="flex justify-end gap-2">
 						<button type="button" className="gui-btn" onClick={() => answerAndClear(null)}>
 							{t("settings.cancel")}
+						</button>
+						<button
+							type="button"
+							className="gui-btn gui-btn-primary"
+							disabled={!custom.trim()}
+							onClick={() => answerAndClear(custom.trim())}
+						>
+							{t("settings.confirm")}
 						</button>
 					</div>
 				</>
@@ -919,11 +927,11 @@ export function AskCard({
 						totalTabs > 2 ? askHints(true, t("settings.submitSummary")) : askHints(false, t("settings.submit2"))
 					}
 					actions={
-						questions.length === 1 ? (
-							<>
-								<button type="button" className="gui-btn" onClick={() => answerAndClear(null)}>
-									{t("settings.cancel")}
-								</button>
+						<>
+							<button type="button" className="gui-btn" onClick={() => answerAndClear(null)}>
+								{t("settings.cancel")}
+							</button>
+							{questions.length === 1 ? (
 								<button
 									type="button"
 									className="gui-btn gui-btn-primary"
@@ -932,8 +940,25 @@ export function AskCard({
 								>
 									{t("settings.submit2")}
 								</button>
-							</>
-						) : undefined
+							) : questions.every((_, i) => hasAnswer(i)) ? (
+								<button
+									type="button"
+									className="gui-btn gui-btn-primary"
+									onClick={() => setActiveTab(questions.length)}
+								>
+									{t("settings.submit2")}
+								</button>
+							) : (
+								<button
+									type="button"
+									className="gui-btn gui-btn-primary"
+									disabled={!hasAnswer(qIndex)}
+									onClick={() => setActiveTab(Math.min(qIndex + 1, questions.length))}
+								>
+									{t("settings.next")}
+								</button>
+							)}
+						</>
 					}
 				/>
 			</>

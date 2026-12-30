@@ -560,7 +560,7 @@
 	display:flex;
 	width:var(--gui-composer-pet-size, clamp(48px, 5.2cqw + 30px, 64px));
 	height:var(--gui-composer-pet-size, clamp(48px, 5.2cqw + 30px, 64px));
-	filter:drop-shadow(0 2px 6px #00000047);
+	filter:none;
 	align-items: flex-end;
 	justify-content:flex-end;
 	/* Flush with the input's top edge it is perched on: the box is very nearly
@@ -620,7 +620,7 @@
 .gui-composer-pet--hover
 {
 	transform:translateY(-2px) scale(1.06);
-	filter:drop-shadow(0 4px 10px #00000059);
+	filter:none;
 }
 .gui-composer-pet--hop
 {

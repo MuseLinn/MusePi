@@ -1336,7 +1336,9 @@ ${connector.category ?? ""}`.toLowerCase();
 				</div>
 			)}
 
-			{connectors === null ? null : visible.length === 0 ? (
+			{connectors === null ? (
+				<div className="gui-settings-row">{t("settings.loading2")}</div>
+			) : visible.length === 0 ? (
 				<div className="gui-settings-row">{t("settings.connectorsEmpty")}</div>
 			) : (
 				<>

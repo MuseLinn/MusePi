@@ -1567,7 +1567,8 @@
 }
 
 .pet-bubble:hover .pet-bubble__actions,
-.pet-bubble:focus-within .pet-bubble__actions {
+.pet-bubble:has(.pet-bubble__action:focus-visible) .pet-bubble__actions,
+.pet-bubble[data-approval] .pet-bubble__actions {
 	width: max-content;
 	opacity: 1;
 	pointer-events: auto;
@@ -1805,7 +1806,7 @@
 }
 
 .pet-bubble:hover .pet-bubble__dismiss,
-.pet-bubble:focus-within .pet-bubble__dismiss,
+.pet-bubble:has(.pet-bubble__dismiss:focus-visible) .pet-bubble__dismiss,
 .pet-bubble__dismiss:focus-visible {
 	opacity: 1;
 	transition-delay: 0ms;

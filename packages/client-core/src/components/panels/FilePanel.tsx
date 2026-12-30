@@ -161,6 +161,8 @@ export function FilePanel({ client, cwd, readOnly, hostKey, initialFile }: FileP
 	const [searchQuery, setSearchQuery] = useState("");
 	const [searchHits, setSearchHits] = useState<SearchHit[] | null>(null);
 	const [searching, setSearching] = useState(false);
+	const [searchFailed, setSearchFailed] = useState(false);
+	const [searchRetryNonce, setSearchRetryNonce] = useState(0);
 
 	const workspaceRoot = cwd ?? rootPath;
 	const workspaceRootRef = useRef(workspaceRoot);
@@ -197,6 +199,7 @@ export function FilePanel({ client, cwd, readOnly, hostKey, initialFile }: FileP
 		setSearchQuery("");
 		setSearchHits(null);
 		setSearching(false);
+		setSearchFailed(false);
 	}, [bindingKey, setPreviewOwned]);
 
 	// The last preview owns an object URL until it is replaced or unmounted.
@@ -279,12 +282,14 @@ export function FilePanel({ client, cwd, readOnly, hostKey, initialFile }: FileP
 			searchSeqRef.current += 1;
 			setSearchHits(null);
 			setSearching(false);
+			setSearchFailed(false);
 			return;
 		}
 		const epoch = epochRef.current;
 		const targetBinding = bindingRef.current;
 		const seq = ++searchSeqRef.current;
 		setSearching(true);
+		setSearchFailed(false);
 		const timer = setTimeout(() => {
 			void client
 				.rpc<unknown>("index.search", { query, limit: 25 })
@@ -293,12 +298,14 @@ export function FilePanel({ client, cwd, readOnly, hostKey, initialFile }: FileP
 						return;
 					}
 					setSearchHits(parseSearchHits(res, workspaceRootRef.current));
+					setSearchFailed(false);
 				})
 				.catch(() => {
 					if (epoch !== epochRef.current || seq !== searchSeqRef.current || targetBinding !== bindingRef.current) {
 						return;
 					}
 					setSearchHits([]);
+					setSearchFailed(true);
 				})
 				.finally(() => {
 					if (epoch === epochRef.current && seq === searchSeqRef.current && targetBinding === bindingRef.current) {
@@ -307,7 +314,7 @@ export function FilePanel({ client, cwd, readOnly, hostKey, initialFile }: FileP
 				});
 		}, 180);
 		return () => clearTimeout(timer);
-	}, [client, searchQuery]);
+	}, [client, searchQuery, searchRetryNonce]);
 
 	const del = useCallback((entry: WorkspaceEntry): void => {
 		setPendingDelete(entry);
@@ -430,6 +437,13 @@ export function FilePanel({ client, cwd, readOnly, hostKey, initialFile }: FileP
 					{searchQuery.trim() !== "" ? (
 						searching ? (
 							<p className="sh-panel-state">{t("settings.loading2")}</p>
+						) : searchFailed ? (
+							<div className="sh-panel-state">
+								<p className="sh-panel-error">{t("peer.fileSearchFailed")}</p>
+								<button type="button" className="sh-btn" onClick={() => setSearchRetryNonce(n => n + 1)}>
+									{t("settings.retry")}
+								</button>
+							</div>
 						) : (searchHits?.length ?? 0) === 0 ? (
 							<p className="sh-panel-state">{t("tools.composerNoMatches")}</p>
 						) : (
@@ -453,8 +467,10 @@ export function FilePanel({ client, cwd, readOnly, hostKey, initialFile }: FileP
 												})
 											}
 										>
-											{hit.path}
-											{hit.line !== undefined ? `:${hit.line}` : ""}
+											<span title={hit.path}>
+												{hit.path}
+												{hit.line !== undefined ? `:${hit.line}` : ""}
+											</span>
 										</button>
 									</li>
 								))}
@@ -462,6 +478,8 @@ export function FilePanel({ client, cwd, readOnly, hostKey, initialFile }: FileP
 						)
 					) : tree === null ? (
 						<p className="sh-panel-state">{t("settings.loading2")}</p>
+					) : flatRows.length === 0 ? (
+						<p className="sh-panel-state">{t("peer.noFilesYet")}</p>
 					) : (
 						<ul className="sh-tree">
 							{treeWindow.padTop > 0 && <li aria-hidden style={{ height: treeWindow.padTop }} />}
@@ -646,6 +664,7 @@ function TreeRow({
 				<button
 					type="button"
 					className={`sh-tree-name${selected ? " sh-tree-name--selected" : ""}`}
+					title={node.path}
 					onClick={() => (node.isDir ? onToggle(node) : onOpen(node))}
 				>
 					{node.name}

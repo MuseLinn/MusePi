@@ -159,35 +159,38 @@ function ActionToastItem({
 				 *  where it stays readable. The bell is the one place a note is read in
 				 *  full, so "show me this one" must not open a second, card-local
 				 *  detail the list knows nothing about. */}
-				<button
-					type="button"
-					className="gui-notification-face gui-notification-face--live"
-					onClick={() => {
-						openNotificationNote(toast.id);
-						onDismiss(toast);
-					}}
-				>
-					{/* The shared face: the same component the bell's rows render, so a
-					 *  live card and the row it becomes cannot drift apart. */}
-					<NotificationFace
-						origin={originFromKey(toast.dedupeKey, "app")}
-						kind={toast.kind}
-						title={headline}
-						message={toast.message}
-						details={toast.details}
-						time={stamp}
-						unread
-						senderLabel={sender?.label ?? toast.meta?.memberLabel}
-						senderColor={sender?.color}
-						avatar={sender?.avatar}
-					/>
+				<div className="gui-notification-face gui-notification-face--live">
+					<button
+						type="button"
+						className="gui-notification-face-open"
+						onClick={() => {
+							openNotificationNote(toast.id);
+							onDismiss(toast);
+						}}
+					>
+						{/* The shared face: the same component the bell's rows render, so a
+						 *  live card and the row it becomes cannot drift apart. */}
+						<NotificationFace
+							origin={originFromKey(toast.dedupeKey, "app")}
+							kind={toast.kind}
+							title={headline}
+							message={toast.message}
+							details={toast.details}
+							time={stamp}
+							unread
+							senderLabel={sender?.label ?? toast.meta?.memberLabel}
+							senderColor={sender?.color}
+							avatar={sender?.avatar}
+						/>
+					</button>
 					{(toast.cancelLabel || toast.actionLabel) && (
 						<span className="gui-action-toast-actions">
 							{toast.cancelLabel && (
 								<button
 									type="button"
 									className="gui-action-toast-cancel"
-									onClick={() => {
+									onClick={event => {
+										event.stopPropagation();
 										toast.onCancel?.();
 										onDismiss(toast);
 									}}
@@ -199,7 +202,8 @@ function ActionToastItem({
 								<button
 									type="button"
 									className="gui-action-toast-btn"
-									onClick={() => {
+									onClick={event => {
+										event.stopPropagation();
 										toast.onAction?.();
 										onDismiss(toast);
 									}}
@@ -209,7 +213,7 @@ function ActionToastItem({
 							)}
 						</span>
 					)}
-				</button>
+				</div>
 				<button
 					type="button"
 					className="gui-action-toast-close"

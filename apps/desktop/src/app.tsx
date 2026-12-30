@@ -10745,7 +10745,10 @@ function AppInner(): ReactNode {
 						new CustomEvent("musepi-gui-toast", { detail: t("settings.gettingStartedCapabilityUnavailable") }),
 					);
 				}
-			} else opened = false;
+			} else if (id === "connectors") openSettings("connectors");
+			else if (id === "companion") openSettings("pet");
+			else if (id === "memory") openSettings("memory");
+			else opened = false;
 			// Factual steps (provider / firstChat / voice / task) do NOT complete
 			// on arrival: their seeds are the only completion path, so opening
 			// the page alone never false-completes them. Visit steps
@@ -12432,7 +12435,11 @@ function AppInner(): ReactNode {
 							onPointerEnter={peekEligible ? holdPeek : undefined}
 							onPointerLeave={peekEligible ? closePeek : undefined}
 							onClickCapture={event => {
-								if (narrowSidebarOpen && event.target instanceof Element && event.target.closest("button")) {
+								if (
+									narrowSidebarOpen &&
+									event.target instanceof Element &&
+									event.target.closest(".gui-session-row-main")
+								) {
 									setNarrowSidebarOpen(false);
 								}
 								if (event.target instanceof Element && event.target.closest(".gui-sidebar-toggle")) return;

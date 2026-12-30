@@ -70,6 +70,8 @@ export const peer = {
 	"peer.fileName": "File name",
 	"peer.content": "Content",
 	"peer.selectFilePreview": "Select a file to preview",
+	"peer.noFilesYet": "No files in this workspace yet",
+	"peer.fileSearchFailed": "File search failed",
 	"peer.previewTruncated": "Showing the first 256 KB",
 	"peer.previewBinary.info": "No inline preview for {mime}",
 	"peer.fileUnavailable": "This file is no longer available",

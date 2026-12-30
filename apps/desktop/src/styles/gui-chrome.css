@@ -2513,7 +2513,7 @@
 	transition: opacity 0.12s ease, color 0.12s ease, background 0.12s ease;
 }
 .gui-filepane-vrow:hover .gui-filepane-open-btn,
-.gui-filepane-vrow:focus-within .gui-filepane-open-btn {
+.gui-filepane-vrow:has(.gui-filepane-open-btn:focus-visible) .gui-filepane-open-btn {
 	opacity: 1;
 }
 .gui-filepane-open-btn:hover {

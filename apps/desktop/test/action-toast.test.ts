@@ -223,7 +223,7 @@ describe("ActionToastStack", () => {
 		});
 		const stack = document.querySelector(".gui-action-toasts") as HTMLElement;
 		expect(stack.getAttribute("data-deck")).toBe("true");
-		const face = rows()[0]!.querySelector<HTMLButtonElement>(".gui-notification-face--live")!;
+		const face = rows()[0]!.querySelector<HTMLButtonElement>(".gui-notification-face-open")!;
 		act(() => face.focus());
 		expect(stack.getAttribute("data-deck") === null).toBe(true);
 		const firstId = Number(rows()[0]!.dataset.toastId);
@@ -662,7 +662,7 @@ describe("a live card is the note", () => {
 		};
 		window.addEventListener("musepi-open-notification-note", listener);
 		try {
-			act(() => card.querySelector<HTMLButtonElement>(".gui-notification-face--live")?.click());
+			act(() => card.querySelector<HTMLButtonElement>(".gui-notification-face-open")?.click());
 		} finally {
 			window.removeEventListener("musepi-open-notification-note", listener);
 		}

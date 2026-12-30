@@ -610,7 +610,7 @@ const SessionRow = memo(function SessionRow({
 				) : (
 					<span
 						className="gui-session-title"
-						title={onRename ? t("settings.renameTask") : undefined}
+						title={label}
 						onDoubleClick={event => {
 							if (!onRename) return;
 							event.preventDefault();

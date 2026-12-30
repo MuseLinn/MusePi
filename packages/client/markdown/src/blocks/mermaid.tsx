@@ -152,6 +152,7 @@ function MermaidBlock({
 	const [resolved, setResolved] = useState<string | null>(usable ? (svg ?? null) : null);
 	const [failed, setFailed] = useState(false);
 	const [copied, setCopied] = useState(false);
+	const [copyFailed, setCopyFailed] = useState(false);
 	const [full, setFull] = useState(false);
 	const copyTimer = useRef<number | null>(null);
 	const inlineRef = useRef<HTMLDivElement | null>(null);
@@ -189,11 +190,20 @@ function MermaidBlock({
 	);
 
 	const copySource = useCallback((): void => {
-		void navigator.clipboard.writeText(diagram).then(() => {
-			setCopied(true);
-			if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
-			copyTimer.current = window.setTimeout(() => setCopied(false), 1400);
-		});
+		void navigator.clipboard.writeText(diagram).then(
+			() => {
+				setCopied(true);
+				setCopyFailed(false);
+				if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+				copyTimer.current = window.setTimeout(() => setCopied(false), 1400);
+			},
+			() => {
+				setCopied(false);
+				setCopyFailed(true);
+				if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+				copyTimer.current = window.setTimeout(() => setCopyFailed(false), 1800);
+			},
+		);
 	}, [diagram]);
 
 	const safeResolved = useMemo(() => (resolved === null ? null : sanitizeMermaidSvg(resolved)), [resolved]);
@@ -206,8 +216,25 @@ function MermaidBlock({
 	const resetLabel = labels.resetZoom ?? "100%";
 
 	if (failed && fallback) {
-		// Every renderer gave up: show the source, as a plain fence would.
-		return <span dangerouslySetInnerHTML={{ __html: sanitizeMarkdownHtml(fallback(diagram)) }} />;
+		return (
+			<div className="tr-mermaid-block tr-mermaid-block--failed">
+				<p className="tr-mermaid-failed" role="status">
+					{labels.diagramFailed ?? labels.renderingDiagram}
+				</p>
+				<div className="tr-mermaid-bar">
+					<button
+						type="button"
+						className="tr-code-btn tr-mermaid-copy"
+						aria-label={copyFailed ? (labels.copyFailed ?? labels.copy) : copied ? labels.copied : labels.copy}
+						title={copyFailed ? (labels.copyFailed ?? labels.copy) : copied ? labels.copied : labels.copy}
+						onClick={copySource}
+					>
+						<MorphIcon icon={copied ? Check : Copy} size={14} spring="snappy" />
+					</button>
+				</div>
+				<span dangerouslySetInnerHTML={{ __html: sanitizeMarkdownHtml(fallback(diagram)) }} />
+			</div>
+		);
 	}
 
 	return (
@@ -216,8 +243,8 @@ function MermaidBlock({
 				<button
 					type="button"
 					className="tr-code-btn tr-mermaid-copy"
-					aria-label={copied ? labels.copied : labels.copy}
-					title={copied ? labels.copied : labels.copy}
+					aria-label={copyFailed ? (labels.copyFailed ?? labels.copy) : copied ? labels.copied : labels.copy}
+					title={copyFailed ? (labels.copyFailed ?? labels.copy) : copied ? labels.copied : labels.copy}
 					onClick={copySource}
 				>
 					<MorphIcon icon={copied ? Check : Copy} size={14} spring="snappy" />

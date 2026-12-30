@@ -1879,9 +1879,15 @@
 	transition: border-color 120ms ease, background 120ms ease;
 }
 
-.gui-ask-opt:hover {
+.gui-ask-opt:hover,
+.gui-ask-opt:focus-visible {
 	border-color: color-mix(in oklab, var(--color-accent) 40%, var(--border));
 	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+}
+
+.gui-ask-opt:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
 }
 
 .gui-ask-opt--other {

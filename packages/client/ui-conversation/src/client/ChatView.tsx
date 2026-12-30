@@ -2420,7 +2420,7 @@ export function ChatView({
 		// changed?" — should land there rather than in the identity pane. A nested
 		// button inside the island would be invalid markup, so the island's own
 		// handler carries it.
-		if (islandNotice?.kind === "memory") {
+		if (islandNotice?.kind === "memory" && (snap?.approvals.length ?? 0) === 0) {
 			openMemoryDialog(agentIslandAvatarRef.current);
 			return;
 		}
@@ -4462,6 +4462,8 @@ export function ChatView({
 	const [findHits, setFindHits] = useState<readonly FindHit[]>([]);
 	const [findIndex, setFindIndex] = useState(-1);
 	const [findSearching, setFindSearching] = useState(false);
+	const [findFailed, setFindFailed] = useState(false);
+	const [findRetryNonce, setFindRetryNonce] = useState(0);
 	const findSessionId = store?.sessionId ?? null;
 	// Monotonic request token: a slow reply for an abandoned query must not
 	// land on top of a newer one — the debounce alone doesn't order the RPCs.
@@ -4474,9 +4476,11 @@ export function ChatView({
 			setFindHits([]);
 			setFindIndex(-1);
 			setFindSearching(false);
+			setFindFailed(false);
 			return;
 		}
 		setFindSearching(true);
+		setFindFailed(false);
 		const timer = setTimeout(() => {
 			void rpc
 				.request<{ matches: { timestamp: number; content: string }[] }>("session.search", {
@@ -4497,22 +4501,25 @@ export function ChatView({
 					// already typed should reveal something.
 					setFindIndex(hits.length > 0 ? 0 : -1);
 					setFindSearching(false);
+					setFindFailed(false);
 				})
 				.catch(() => {
 					if (token !== findTokenRef.current) return;
 					setFindHits([]);
 					setFindIndex(-1);
 					setFindSearching(false);
+					setFindFailed(true);
 				});
 		}, 200);
 		return () => clearTimeout(timer);
-	}, [findOpen, findQuery, rpc, findSessionId]);
+	}, [findOpen, findQuery, rpc, findSessionId, findRetryNonce]);
 	const openFind = useCallback((): void => setFindOpen(true), []);
 	const closeFind = useCallback((): void => {
 		setFindOpen(false);
 		setFindQuery("");
 		setFindHits([]);
 		setFindIndex(-1);
+		setFindFailed(false);
 	}, []);
 	// The window-level ⌘F handler (app.tsx) owns the binding so it composes with
 	// every other shortcut in one chain; ChatView takes the dispatch.
@@ -6604,7 +6611,7 @@ export function ChatView({
 													lastActivity={agentLastActivity}
 													pendingCount={islandPendingCount}
 													deckHidden={islandDeckHidden}
-													pods={dmOverlay ? [] : allIslandPods}
+													pods={allIslandPods}
 													openPodId={openIslandPod}
 													onTogglePod={id => setOpenIslandPod(open => (open === id ? null : id))}
 													onDeckSettled={handleIslandDeckSettled}
@@ -7450,6 +7457,8 @@ export function ChatView({
 												index={findIndex}
 												query={findQuery}
 												searching={findSearching}
+												failed={findFailed}
+												onRetry={() => setFindRetryNonce(n => n + 1)}
 												onQuery={setFindQuery}
 												onPrev={() => stepFind(-1)}
 												onNext={() => stepFind(1)}

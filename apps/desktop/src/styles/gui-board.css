@@ -724,7 +724,7 @@
 }
 
 .gui-board-card-inner:hover .gui-board-card-actions,
-.gui-board-card-actions:focus-within {
+.gui-board-card-actions:has(:focus-visible) {
 	opacity: 1;
 }
 
@@ -742,12 +742,14 @@
 	transition: background 120ms ease, color 120ms ease;
 }
 
-.gui-board-card-act:hover {
+.gui-board-card-act:hover,
+.gui-board-card-act:focus-visible {
 	background: var(--color-surface-sunken);
 	color: var(--color-text);
 }
 
-.gui-board-card-act:last-child:hover {
+.gui-board-card-act:last-child:hover,
+.gui-board-card-act:last-child:focus-visible {
 	background: var(--color-danger-soft);
 	color: var(--color-danger);
 }

@@ -490,6 +490,7 @@ export default function OverviewSettingsPage({ rpc, cwd }: SlotProps): ReactNode
 		{ section: "session-memory", label: t("settings.sessionMemory"), icon: "brain" },
 		{ section: "appearance", label: t("settings.appearance"), icon: "palette" },
 		{ section: "shortcuts", label: t("general.shortcuts"), icon: "command" },
+		{ section: "pet", label: t("settings.agentCompanion"), icon: "sparkling" },
 	];
 
 	const renderCard = (card: GlanceCard): ReactNode => {

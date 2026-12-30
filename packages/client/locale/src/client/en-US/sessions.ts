@@ -64,6 +64,7 @@ export const sessions = {
 	"sessions.swapPanes": "Swap panes",
 	"sessions.closePane": "Close pane",
 	"sessions.resetSplitRatio": "Double-click to reset 50/50",
+	"sessions.resizeSplit": "Resize panes",
 	"sessions.dropSplitLeft": "Split Left",
 	"sessions.dropSplitRight": "Split Right",
 	"sessions.dropSplitTop": "Split Up",

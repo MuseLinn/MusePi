@@ -27,22 +27,26 @@ export function ChatFind({
 	index,
 	query,
 	searching,
+	failed = false,
 	onQuery,
 	onPrev,
 	onNext,
 	onClose,
 	onJumpTo,
+	onRetry,
 }: {
 	hits: readonly FindHit[];
 	/** Index into `hits` of the selected hit, -1 when nothing is selected. */
 	index: number;
 	query: string;
 	searching: boolean;
+	failed?: boolean;
 	onQuery(next: string): void;
 	onPrev(): void;
 	onNext(): void;
 	onClose(): void;
 	onJumpTo(hit: FindHit): void;
+	onRetry?(): void;
 }): ReactNode {
 	const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -83,9 +87,11 @@ export function ChatFind({
 		? "…"
 		: !query.trim()
 			? ""
-			: hits.length === 0
-				? t("general.noResults")
-				: `${index + 1}/${hits.length}`;
+			: failed
+				? t("general.searchFailed")
+				: hits.length === 0
+					? t("general.noResults")
+					: `${index + 1}/${hits.length}`;
 
 	return (
 		<div className="gui-find" role="search" aria-label={t("general.findChat")}>
@@ -133,11 +139,15 @@ export function ChatFind({
 					<X size={13} />
 				</button>
 			</div>
-			{current && (
+			{failed && onRetry ? (
+				<button type="button" className="gui-find-preview" onClick={onRetry}>
+					{t("settings.retry")}
+				</button>
+			) : current ? (
 				<button type="button" className="gui-find-preview" onClick={reveal} title={t("general.jumpMatch")}>
 					{current.snippet}
 				</button>
-			)}
+			) : null}
 		</div>
 	);
 }

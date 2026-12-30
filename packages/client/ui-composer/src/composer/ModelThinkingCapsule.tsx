@@ -107,7 +107,11 @@ export function ModelThinkingCapsule({
 				{orchestratorArmed && (
 					<span
 						className="gui-model-capsule-orchestrator"
-						title={orchestratorTarget ? `编排模式已开启 → 执行模型 ${orchestratorTarget}` : "编排模式已开启"}
+						title={
+							orchestratorTarget
+								? t("settings.orchestratorArmedWithTarget", { target: orchestratorTarget })
+								: t("settings.orchestratorArmedTitle")
+						}
 					>
 						<Icon name="git-branch" className="h-3 w-3" />
 						<span>{orchestratorPhaseLabel}</span>

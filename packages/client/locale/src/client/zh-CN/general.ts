@@ -729,6 +729,7 @@ export const general = {
 	// Slash-completion tags + hints (rich menu).
 	"general.tagWorkspace": "工作区",
 	"general.slashCompletionHints": "↓↑ 导航 · Enter 选择 · Esc 关闭",
+	"general.slashNoMatches": "没有匹配的命令",
 	"general.atGroupBots": "Bot",
 	"general.atGroupSessions": "会话",
 	"general.atGroupFiles": "文件",
@@ -846,6 +847,7 @@ export const general = {
 	"general.noReply": "无应答",
 	"general.noReplyDetail": "会话已空闲，这条消息没有收到任何回应。",
 	"general.checkAgain": "重新检查",
+	"general.searchFailed": "搜索失败",
 	// 工具注册表时间线注入行（扩展/插件热插拔，display-only custom_message）。
 	"general.toolsUpdated": "工具已更新",
 	"general.toolsAddedWithCount": "+{count} 新增",

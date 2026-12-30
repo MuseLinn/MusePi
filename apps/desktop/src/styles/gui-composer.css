@@ -124,6 +124,64 @@
 	overflow-x: clip;
 }
 
+.gui-approval-prompt--open {
+	max-height: 40vh;
+}
+
+.gui-approval-expand {
+	align-self: flex-start;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+}
+
+.gui-approval-expand:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}
+
+.gui-approval-review {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding-left: 8px;
+	border-left: 2px solid var(--color-text-faint);
+}
+
+.gui-approval-review[data-review-decision="reject"] {
+	border-left-color: var(--color-danger);
+}
+
+.gui-approval-review-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.gui-approval-review-badge {
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-secondary);
+}
+
+.gui-approval-review-badge--warn {
+	color: var(--color-warning, var(--color-text));
+}
+
+.gui-approval-review-badge--deny {
+	color: var(--color-danger);
+}
+
+.gui-approval-review-model,
+.gui-approval-review-reason {
+	margin: 0;
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
+}
+
 .gui-approval-note {
 	display: block;
 	width: 100%;
@@ -5320,9 +5378,12 @@ textarea.gui-input,
 .gui-send-btn:hover:not(:disabled),
 .gui-composer-queue:hover,
 .gui-project-chip:hover,
+.gui-project-chip:focus-visible,
 .gui-memory-chip:hover,
+.gui-memory-chip:focus-visible,
 .gui-memory-chip[aria-expanded="true"],
 .gui-connector-chip:hover,
+.gui-connector-chip:focus-visible,
 .gui-connector-chip--open {
 	color: var(--color-text);
 	background-color: var(--glass-on-pane-tint-hover);
@@ -5848,9 +5909,12 @@ textarea.gui-input,
 }
 
 .gui-project-chip:hover,
+.gui-project-chip:focus-visible,
 .gui-connector-chip:hover,
+.gui-connector-chip:focus-visible,
 .gui-connector-chip--open,
 .gui-memory-chip:hover,
+.gui-memory-chip:focus-visible,
 .gui-memory-chip[aria-expanded="true"] {
 	color: var(--color-text);
 }

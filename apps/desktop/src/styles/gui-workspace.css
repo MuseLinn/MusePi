@@ -3163,8 +3163,8 @@
 }
 
 .traj-row:focus-visible .traj-event-jump,
-.traj-trow:focus-within .traj-trow-actions,
-.traj-turn-group:focus-within .traj-turn-actions {
+.traj-trow:has(.traj-trow-action:focus-visible) .traj-trow-actions,
+.traj-turn-group:has(.traj-turn-actions button:focus-visible) .traj-turn-actions {
 	opacity: 1;
 }
 

@@ -2148,7 +2148,15 @@ export function Composer({ client, draftScope = "", onOpenChanges }: ComposerPro
 		<>
 			{sendError && (
 				<p className="sh-composer-error" role="alert">
-					{sendError}
+					<span>{sendError}</span>
+					<button
+						type="button"
+						className="sh-btn-icon"
+						aria-label={t("settings.clear")}
+						onClick={() => setSendError(null)}
+					>
+						×
+					</button>
 				</p>
 			)}
 			{outbox && live && (
@@ -2697,10 +2705,12 @@ export function Composer({ client, draftScope = "", onOpenChanges }: ComposerPro
 								}}
 								onClick={() => void send()}
 								disabled={!canSend}
+								aria-busy={sending || undefined}
 								title={uploadingFiles ? t("general.attachmentUploadPending") : t("composer.send")}
 								aria-label={t("composer.send")}
 							>
-								<SendHorizontal size={15} /> <span className="sh-btn-label">{t("settings.send")}</span>
+								{sending ? <MatrixLoader className="sh-send-matrix" /> : <SendHorizontal size={15} />}{" "}
+								<span className="sh-btn-label">{t("settings.send")}</span>
 							</button>
 						) : null}
 					</div>

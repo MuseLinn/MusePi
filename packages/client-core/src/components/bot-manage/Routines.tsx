@@ -190,6 +190,7 @@ export function CollapsibleRoutinesSummary({
 	onRunNow,
 	onNew,
 	onOpenAll,
+	onRetry,
 }: {
 	routines: readonly RoutineView[];
 	loading?: boolean;
@@ -200,14 +201,15 @@ export function CollapsibleRoutinesSummary({
 	onRunNow?(routine: RoutineView): void;
 	onNew?(): void;
 	onOpenAll?(): void;
+	onRetry?(): void;
 }): ReactNode {
 	const [expanded, setExpanded] = useState(defaultExpanded);
 	const bodyId = useId();
 	const count = routines.length;
 	const summaryLabel = loading
-		? t("agents.botsMemoryLoading")
+		? t("agents.botRoutinesLoading")
 		: failed
-			? t("agents.botsLoadFailed")
+			? t("agents.botRoutinesLoadFailed")
 			: count === 0
 				? t("agents.botHubScheduledEmpty")
 				: count === 1
@@ -232,12 +234,19 @@ export function CollapsibleRoutinesSummary({
 				<div id={bodyId} className="bm-hub-routines-card bm-page" data-bot-hub-routines-body="">
 					<RoutineList
 						routines={routines}
-						emptyHint={failed ? t("agents.botsLoadFailed") : t("agents.botRoutinesEmpty")}
+						emptyHint={failed ? t("agents.botRoutinesLoadFailed") : t("agents.botRoutinesEmpty")}
 						busy={busy}
 						onNew={onNew}
 						onToggle={onToggle}
 						onRunNow={onRunNow}
 					/>
+					{failed && onRetry ? (
+						<div className="bm-hub-routines-footer">
+							<button type="button" className="bm-hub-link-btn" onClick={onRetry}>
+								{t("settings.retry")}
+							</button>
+						</div>
+					) : null}
 					{onOpenAll ? (
 						<div className="bm-hub-routines-footer">
 							<button

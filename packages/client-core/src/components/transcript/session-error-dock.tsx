@@ -184,6 +184,19 @@ export function SessionErrorDock({ entries, working, verifyTranscript }: Session
 						? undefined
 						: t("general.retryAttemptWithCount", { count: String(banner.attempt) })
 				}
+				action={
+					verifyTranscript === undefined ? undefined : (
+						<button
+							type="button"
+							className="tr-error-fold-toggle"
+							onClick={() => {
+								void Promise.resolve(verifyTranscript());
+							}}
+						>
+							{t("general.checkAgain")}
+						</button>
+					)
+				}
 			/>
 		);
 	}

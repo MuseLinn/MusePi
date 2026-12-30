@@ -852,6 +852,8 @@ export const agents = {
 	"agents.groupNameFromMembers": "留空即按成员命名",
 	"agents.groupRoutines": "例行任务",
 	"agents.botRoutinesEmpty": "这个 bot 还没有例行任务。",
+	"agents.botRoutinesLoading": "正在加载例行任务…",
+	"agents.botRoutinesLoadFailed": "无法加载例行任务",
 	"agents.groupRoutinesEmpty": "房间里还没有 bot 设定例行任务。",
 	"agents.botRoutinesNew": "新建例行任务",
 	"agents.groupRoutinesPaused": "已暂停",

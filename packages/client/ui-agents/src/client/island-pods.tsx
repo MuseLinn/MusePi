@@ -822,6 +822,11 @@ export function approvalsIslandPod({
 									embedded
 								/>
 							))}
+							{items.length > 6 ? (
+								<button type="button" className="gui-btn gui-btn-quiet" onClick={onJump}>
+									{t("tools.islandApprovalsMore", { count: String(items.length - 6) })}
+								</button>
+							) : null}
 						</div>
 					),
 				}

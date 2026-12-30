@@ -249,13 +249,19 @@ export function CompletionMenus({
 	}, [slashIdx, atIdx, slashOpen, atOpen]);
 	return (
 		<>
-			{slashOpen && slashItems.length > 0 && (
+			{slashOpen && (
 				<div className="gui-slash-menu gui-slash-menu--rich" ref={menuRef}>
-					<div className="gui-slash-rows">
-						{slashItems.map((c, i) => (
-							<SlashRow key={c.name} item={c} active={i === slashIdx} onClick={() => onPickSlash(c.name)} />
-						))}
-					</div>
+					{slashItems.length > 0 ? (
+						<div className="gui-slash-rows">
+							{slashItems.map((c, i) => (
+								<SlashRow key={c.name} item={c} active={i === slashIdx} onClick={() => onPickSlash(c.name)} />
+							))}
+						</div>
+					) : (
+						<div className="gui-slash-empty" role="status">
+							{t("general.slashNoMatches")}
+						</div>
+					)}
 					<div className="gui-slash-footer">{t("general.slashCompletionHints")}</div>
 				</div>
 			)}

@@ -106,6 +106,24 @@ export const GETTING_STARTED_STEPS = [
 		label: "settings.gettingStartedCapability",
 		blurb: "settings.gettingStartedCapabilityBlurb",
 	},
+	{
+		id: "connectors",
+		group: "more",
+		label: "settings.gettingStartedConnectors",
+		blurb: "settings.gettingStartedConnectorsBlurb",
+	},
+	{
+		id: "companion",
+		group: "more",
+		label: "settings.gettingStartedCompanion",
+		blurb: "settings.gettingStartedCompanionBlurb",
+	},
+	{
+		id: "memory",
+		group: "more",
+		label: "settings.gettingStartedMemory",
+		blurb: "settings.gettingStartedMemoryBlurb",
+	},
 ] as const satisfies readonly {
 	id: string;
 	group: GettingStartedGroupId;

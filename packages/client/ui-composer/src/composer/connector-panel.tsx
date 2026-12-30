@@ -287,7 +287,16 @@ export function ConnectorPanel({
 		return <div className="gui-connector-panel gui-connector-panel--empty">{t("tools.connectorsLoading")}</div>;
 	}
 	if (snapshot.servers.length === 0) {
-		return <div className="gui-connector-panel gui-connector-panel--empty">{t("tools.connectorsNone")}</div>;
+		return (
+			<div className="gui-connector-panel gui-connector-panel--empty">
+				<span>{t("tools.connectorsNone")}</span>
+				{onManage ? (
+					<button type="button" className="gui-connector-link" onClick={onManage}>
+						{t("tools.connectorsManage")}
+					</button>
+				) : null}
+			</div>
+		);
 	}
 
 	const allChecked = snapshot.servers.every(server => isChecked(snapshot, server.name));

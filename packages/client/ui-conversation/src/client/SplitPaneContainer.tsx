@@ -11,6 +11,7 @@ import {
 	type SplitLeafNode,
 	type SplitNode,
 } from "@musepi/client-core/src/lib/split-tree";
+import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
 import { ArrowLeftRight, Columns2, Rows2, X } from "lucide-react";
 import {
 	type KeyboardEvent as ReactKeyboardEvent,
@@ -286,8 +287,8 @@ export function SplitPaneContainer({
 					aria-valuenow={Math.round(clamped * 100)}
 					aria-valuemin={20}
 					aria-valuemax={80}
-					aria-label={t("sessions.resetSplitRatio")}
-					title={t("sessions.resetSplitRatio")}
+					aria-label={t("sessions.resizeSplit")}
+					title={`${t("sessions.resizeSplit")} · ${t("sessions.resetSplitRatio")}`}
 					tabIndex={0}
 					data-split-handle-id={node.id}
 					data-dragging={isDragging ? "true" : undefined}
@@ -304,6 +305,7 @@ export function SplitPaneContainer({
 					onKeyDown={e => handleDividerKeyDown(e, node.id, node.direction, clamped)}
 				>
 					<span aria-hidden="true" className="gui-split-handle-line" />
+					<SplitterGrip orientation={isRow ? "vertical" : "horizontal"} />
 				</div>
 				<div className="flex min-h-0 min-w-0" style={{ flexBasis: secondPct, flexGrow: 1, flexShrink: 1 }}>
 					{renderNode(node.second)}

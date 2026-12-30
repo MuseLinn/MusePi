@@ -750,6 +750,7 @@ export const general = {
 	// Slash-completion tags + hints (rich menu).
 	"general.tagWorkspace": "Workspace",
 	"general.slashCompletionHints": "↓↑ navigate · Enter select · Esc close",
+	"general.slashNoMatches": "No matching commands",
 	"general.atGroupBots": "Bots",
 	"general.atGroupSessions": "Sessions",
 	"general.atGroupFiles": "Files",
@@ -869,6 +870,7 @@ export const general = {
 	"general.noReply": "No reply",
 	"general.noReplyDetail": "The session is idle and nothing came back for this message.",
 	"general.checkAgain": "Check again",
+	"general.searchFailed": "Search failed",
 	// Tool-registry timeline injection row (extension/plugin hot-toggle; display-only custom_message).
 	"general.toolsUpdated": "Tools updated",
 	"general.toolsAddedWithCount": "+{count} added",

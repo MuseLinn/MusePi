@@ -2916,7 +2916,18 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	white-space: nowrap;
 }
 .gui-header-command-key {
-	display: none;
+	display: inline-flex;
+	align-items: center;
+	padding: 0 5px;
+	border-radius: var(--radius-sm);
+	font-size: 10px;
+	color: var(--color-text-faint);
+}
+
+@media (max-width: 720px) {
+	.gui-header-command-key {
+		display: none;
+	}
 }
 
 /* §5t leading-cluster carve spacer: the float cluster is position:fixed, so
