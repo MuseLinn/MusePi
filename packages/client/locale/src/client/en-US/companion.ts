@@ -41,4 +41,6 @@ export const companion = {
 	"session switch": "session switch",
 	"stop current turn": "stop current turn",
 	"tool result arrived": "tool result arrived",
+	"companion.composerPetHover": "Tap to say hi",
+	"companion.composerPetPoke": "Hey!",
 } as const satisfies Record<CompanionKey, string>;

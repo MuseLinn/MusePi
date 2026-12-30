@@ -135,31 +135,22 @@ function measureSurfaceBox(node: HTMLElement): SurfaceBox {
 }
 
 /**
- * Shared-surface bidirectional spring morph for the welcome stats pill <-> card.
- * Animates width, height, and effective border-radius simultaneously on ONE
- * liquid-glass container so collapsing contracts smoothly into the pill instead
- * of unmounting the card and shrinking an invisible wrapper.
+ * Shared-surface pill ↔ card morph. The layout jumps to the target size once;
+ * the visual travel is a compositor transform so the spring never writes
+ * width/height (those force layout every frame).
  */
 function useWelcomeStatsSurfaceMorph(ref: RefObject<HTMLDivElement | null>, morphKey: string): void {
 	const prevKey = useRef(morphKey);
 	const prevBox = useRef<SurfaceBox | null>(null);
 	const liveBox = useRef<SurfaceBox | null>(null);
-	const liveVelocity = useRef({ width: 0, height: 0 });
 	const morphing = useRef(false);
-	const dirty = useRef(false);
 
 	const el = ref.current;
-	if (el) {
-		if (morphing.current && liveBox.current) {
-			prevBox.current = liveBox.current;
-		} else {
-			prevBox.current = measureSurfaceBox(el);
-		}
+	if (el && !morphing.current) {
+		prevBox.current = measureSurfaceBox(el);
+	} else if (morphing.current && liveBox.current) {
+		prevBox.current = liveBox.current;
 	}
-
-	useLayoutEffect(() => {
-		if (morphing.current) dirty.current = true;
-	});
 
 	useLayoutEffect(() => {
 		const node = ref.current;
@@ -168,146 +159,65 @@ function useWelcomeStatsSurfaceMorph(ref: RefObject<HTMLDivElement | null>, morp
 		const from = prevBox.current;
 		if (!from) return;
 
-		const prevWillChange = node.style.willChange;
-		node.style.transition = "none";
-		node.style.width = "";
-		node.style.height = "";
-		node.style.borderRadius = "";
-		node.style.overflow = "";
-		void node.offsetHeight;
+		node.style.transform = "";
+		node.style.willChange = "";
 		const target = measureSurfaceBox(node);
-
 		const dw = target.width - from.width;
 		const dh = target.height - from.height;
-		if (Math.abs(dw) < 1 && Math.abs(dh) < 1) {
-			liveBox.current = null;
-			liveVelocity.current = { width: 0, height: 0 };
-			node.style.transition = "";
-			return;
-		}
-		if (motionDisabled()) {
-			liveBox.current = null;
-			liveVelocity.current = { width: 0, height: 0 };
-			node.style.transition = "";
-			return;
-		}
+		if (Math.abs(dw) < 1 && Math.abs(dh) < 1) return;
+		if (motionDisabled() || target.width < 1 || target.height < 1) return;
 
-		const rawNormVel =
-			Math.abs(dh) >= Math.abs(dw)
-				? dh !== 0
-					? liveVelocity.current.height / dh
-					: 0
-				: dw !== 0
-					? liveVelocity.current.width / dw
-					: 0;
-		const initialVelocity = Number.isFinite(rawNormVel) ? Math.max(-6, Math.min(6, rawNormVel)) : 0;
-
-		morphing.current = true;
-		dirty.current = false;
-		liveBox.current = from;
-		node.dataset.morphing = "true";
-		node.style.width = `${from.width}px`;
-		node.style.height = `${from.height}px`;
-		node.style.borderRadius = `${from.radius}px`;
-		node.style.overflow = "hidden";
-		node.style.willChange = "width, height, border-radius";
-		void node.offsetHeight;
-
-		let ro: ResizeObserver | undefined;
-		if (typeof ResizeObserver !== "undefined") {
-			ro = new ResizeObserver(() => {
-				if (morphing.current) dirty.current = true;
-			});
-			for (const child of node.children) ro.observe(child);
-		}
-
-		let fromBox = { ...from };
-		let targetBox = { ...target };
+		const scaleX = from.width / target.width;
+		const scaleY = from.height / target.height;
 		const expanding = dh > 0 || (Math.abs(dh) < 1 && dw > 0);
 		const settleS = expanding ? SURFACE_EXPAND_SETTLE_S : SURFACE_COLLAPSE_SETTLE_S;
 		const travel = Math.max(Math.abs(dw), Math.abs(dh));
 		const spring: SpringOptions = {
 			from: 0,
 			to: 1,
-			velocity: initialVelocity,
+			velocity: 0,
 			visualDuration: settleS,
 			bounce: expanding ? morphBounce(travel) : 0,
 			maxDuration: settleS * 3,
 		};
+
+		morphing.current = true;
+		liveBox.current = from;
+		node.dataset.morphing = "true";
+		node.style.transformOrigin = "50% 0%";
+		node.style.willChange = "transform";
+		node.style.transform = `translate3d(0, 0, 0) scale(${scaleX}, ${scaleY})`;
 
 		let settled = false;
 		const settle = (interrupted = false): void => {
 			if (settled) return;
 			settled = true;
 			stop?.();
-			ro?.disconnect();
 			morphing.current = false;
-			dirty.current = false;
-			if (!interrupted) {
-				liveBox.current = null;
-				liveVelocity.current = { width: 0, height: 0 };
-			}
 			delete node.dataset.morphing;
-			node.style.width = "";
-			node.style.height = "";
-			node.style.borderRadius = "";
-			node.style.transition = "";
-			node.style.overflow = "";
-			node.style.willChange = prevWillChange;
+			node.style.transform = "";
+			node.style.transformOrigin = "";
+			node.style.willChange = "";
+			prevBox.current = interrupted && liveBox.current ? liveBox.current : measureSurfaceBox(node);
+			liveBox.current = null;
 		};
 
 		let stop: (() => void) | undefined;
 		stop = animateSpring(
 			spring,
-			(progress: number, _elapsed: number, velocity: number) => {
-				if (dirty.current && progress < 1) {
-					dirty.current = false;
-					const pinnedW = node.style.width;
-					const pinnedH = node.style.height;
-					const pinnedR = node.style.borderRadius;
-					node.style.width = "";
-					node.style.height = "";
-					node.style.borderRadius = "";
-					const natural = measureSurfaceBox(node);
-					node.style.width = pinnedW;
-					node.style.height = pinnedH;
-					node.style.borderRadius = pinnedR;
-					if (
-						natural.height > 0 &&
-						(Math.abs(natural.height - targetBox.height) > 1 || Math.abs(natural.width - targetBox.width) > 1)
-					) {
-						const denom = Math.max(0.05, 1 - progress);
-						const curW = fromBox.width + (targetBox.width - fromBox.width) * progress;
-						const curH = fromBox.height + (targetBox.height - fromBox.height) * progress;
-						const curR = fromBox.radius + (targetBox.radius - fromBox.radius) * progress;
-						targetBox = natural;
-						fromBox = {
-							width: (curW - targetBox.width * progress) / denom,
-							height: (curH - targetBox.height * progress) / denom,
-							radius: (curR - targetBox.radius * progress) / denom,
-						};
-					}
-				}
-				const nextW = Math.max(0, fromBox.width + (targetBox.width - fromBox.width) * progress);
-				const nextH = Math.max(0, fromBox.height + (targetBox.height - fromBox.height) * progress);
-				const rawR = Math.max(0, fromBox.radius + (targetBox.radius - fromBox.radius) * progress);
-				const nextR = nextH > 0 ? Math.min(rawR, nextH / 2) : rawR;
-				liveBox.current = { width: nextW, height: nextH, radius: nextR };
-				liveVelocity.current = {
-					width: (targetBox.width - fromBox.width) * velocity,
-					height: (targetBox.height - fromBox.height) * velocity,
+			(progress: number) => {
+				const sx = scaleX + (1 - scaleX) * progress;
+				const sy = scaleY + (1 - scaleY) * progress;
+				liveBox.current = {
+					width: target.width * sx,
+					height: target.height * sy,
+					radius: target.radius,
 				};
-				node.style.width = `${nextW}px`;
-				node.style.height = `${nextH}px`;
-				node.style.borderRadius = `${nextR}px`;
-				const remW = Math.abs(targetBox.width - fromBox.width) * Math.abs(progress - 1);
-				const remH = Math.abs(targetBox.height - fromBox.height) * Math.abs(progress - 1);
-				const moving = Math.max(Math.abs(liveVelocity.current.width), Math.abs(liveVelocity.current.height));
-				if (remW < 0.5 && remH < 0.5 && moving < 4) settle(false);
+				node.style.transform = `translate3d(0, 0, 0) scale(${sx}, ${sy})`;
+				if (Math.abs(1 - sx) < 0.004 && Math.abs(1 - sy) < 0.004) settle();
 			},
-			() => settle(false),
+			() => settle(),
 		);
-
 		return () => settle(true);
 	}, [morphKey, ref]);
 }
@@ -369,6 +279,17 @@ export function WelcomeStatsCard({
 		restingOpacity: 0,
 	});
 	useWelcomeStatsSurfaceMorph(surfaceRef, `${mode}:${tab}`);
+	useEffect(() => {
+		const node = surfaceRef.current;
+		if (!node || typeof IntersectionObserver === "undefined") return;
+		const observer = new IntersectionObserver(entries => {
+			const visible = entries.some(entry => entry.isIntersecting);
+			if (visible) delete node.dataset.offscreen;
+			else node.dataset.offscreen = "true";
+		});
+		observer.observe(node);
+		return () => observer.disconnect();
+	}, []);
 
 	useEffect(() => {
 		const syncMode = (): void => setMode(readWelcomeStatsMode());
@@ -885,12 +806,9 @@ export function WelcomeStatsCard({
 										</div>
 										<button
 											type="button"
-											className="gui-welcome-stats__kpi gui-welcome-stats__eng-only"
+											className="gui-welcome-stats__kpi gui-welcome-stats__kpi-button gui-welcome-stats__eng-only"
 											aria-pressed={cacheScope === "top" && topModelCacheHit !== null}
-											style={{
-												textAlign: "left",
-												cursor: topModelCacheHit !== null ? "pointer" : "default",
-											}}
+											data-interactive={topModelCacheHit !== null ? "true" : undefined}
 											title={
 												isZh
 													? "点击切换全局平均 / 主力模型缓存命中率"
@@ -1020,7 +938,7 @@ export function WelcomeStatsCard({
 												<span className="gui-welcome-stats__model-bar">
 													<span
 														style={{
-															width: `${Math.max(4, (row.tokens / breakdownPeak) * 100)}%`,
+															transform: `scaleX(${Math.max(0.04, row.tokens / breakdownPeak)})`,
 															background: color,
 														}}
 													/>
@@ -1059,6 +977,7 @@ export function WelcomeStatsCard({
 					mode === "expanded" ? " gui-welcome-stats-surface--expanded" : " gui-welcome-stats-surface--compact"
 				}`}
 				data-mode={mode}
+				data-scene={scene}
 			>
 				{content}
 			</div>

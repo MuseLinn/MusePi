@@ -36,6 +36,8 @@ export const companion = {
 	"session switch": "切换会话",
 	"stop current turn": "停止当前任务",
 	"tool result arrived": "工具执行结果返回",
+	"companion.composerPetHover": "点一下打招呼",
+	"companion.composerPetPoke": "嘿！",
 } as const;
 
 /** Key union for the companion (桌宠/伙伴) domain (source of truth). */

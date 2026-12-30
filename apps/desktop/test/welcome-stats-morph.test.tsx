@@ -82,10 +82,11 @@ describe("WelcomeStatsCard shared-surface bidirectional pill <-> card morph", ()
 			const surfaceAfterExpand = host.querySelector<HTMLDivElement>(".gui-welcome-stats-surface");
 			expect(surfaceAfterExpand).toBe(surface);
 			expect(surface?.dataset.mode).toBe("expanded");
+			expect(surface?.dataset.scene).toBe(scene);
 			expect(surface?.dataset.morphing).toBe("true");
-			expect(surface?.style.width).toBe("260px");
-			expect(surface?.style.height).toBe("28px");
-			expect(surface?.style.borderRadius).toBe("14px");
+			expect(surface?.style.width).toBe("");
+			expect(surface?.style.height).toBe("");
+			expect(surface?.style.transform.includes("scale(")).toBe(true);
 
 			// Let the expand spring travel past its origin before collapsing so collapse has real distance to morph.
 			await new Promise(resolve => setTimeout(resolve, 45));
@@ -99,9 +100,9 @@ describe("WelcomeStatsCard shared-surface bidirectional pill <-> card morph", ()
 			expect(surfaceAfterCollapse).toBe(surface);
 			expect(surface?.dataset.mode).toBe("compact");
 			expect(surface?.dataset.morphing).toBe("true");
-			expect(Number.parseFloat(surface?.style.width ?? "0")).toBeGreaterThan(260);
-			expect(Number.parseFloat(surface?.style.height ?? "0")).toBeGreaterThan(28);
-			expect(surface?.style.borderRadius).not.toBe("");
+			expect(surface?.style.width).toBe("");
+			expect(surface?.style.height).toBe("");
+			expect(surface?.style.transform.includes("scale(")).toBe(true);
 		});
 	}
 
@@ -118,6 +119,7 @@ describe("WelcomeStatsCard shared-surface bidirectional pill <-> card morph", ()
 		expect(surface.dataset.morphing).toBeUndefined();
 		expect(surface.style.width).toBe("");
 		expect(surface.style.height).toBe("");
+		expect(surface.style.transform).toBe("");
 	});
 
 	it("uses shared surface classes and token-based radii in gui-welcome-stats.css", () => {

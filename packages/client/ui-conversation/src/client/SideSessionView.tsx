@@ -710,17 +710,17 @@ function SideSessionBody({
 				...(registryRpc !== undefined ? { registryRpc } : {}),
 				...(slotHost !== undefined ? { slotHost } : {}),
 				...(showPets !== undefined ? { showPets } : {}),
+				companionMood: companionMoodFromSession({
+					working: snap.working,
+					streaming: snap.streaming,
+					hasApprovals: snap.approvals.length > 0,
+				}),
+				companionState: companionStateFromSignals(agentSignals),
 				...(peerChrome
 					? {
 							contextUsage:
 								(snap.projections?.get("contextUsage") as ContextUsageProjection | undefined) ?? null,
 							sessionMode: (snap.projections?.get("sessionMode") as SessionModeProjection | undefined) ?? null,
-							companionMood: companionMoodFromSession({
-								working: snap.working,
-								streaming: snap.streaming,
-								hasApprovals: snap.approvals.length > 0,
-							}),
-							companionState: companionStateFromSignals(agentSignals),
 							keepModelChip: false,
 							showsCompactionMarks: toolLaneOf(agentRole) !== "bot",
 							onOpenBackgroundJobs,

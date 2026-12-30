@@ -320,6 +320,9 @@ function ComposerPet({ children }: { children: ReactNode | ((s: ComposerPetState
 				hovered ? " gui-composer-pet--hover" : ""
 			}${hopping ? " gui-composer-pet--hop" : ""}`}
 			aria-hidden
+			data-hovered={hovered ? "true" : undefined}
+			data-hopping={hopping ? "true" : undefined}
+			data-reaction={reaction ?? undefined}
 			onPointerEnter={() => setHovered(true)}
 			onPointerLeave={() => setHovered(false)}
 			onPointerDown={e => {
@@ -344,6 +347,11 @@ function ComposerPet({ children }: { children: ReactNode | ((s: ComposerPetState
 			}}
 		>
 			{typeof children === "function" ? children({ hovered, hopping, reaction }) : children}
+			{hovered || hopping ? (
+				<span className="gui-composer-pet__hint" aria-hidden>
+					{hopping ? t("companion.composerPetPoke") : t("companion.composerPetHover")}
+				</span>
+			) : null}
 		</div>
 	);
 }

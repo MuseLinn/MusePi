@@ -1,6 +1,7 @@
 import { type BlinkStage, blinkStageAt } from "@musepi/client-core/src/lib/companion-motion";
 import {
 	buildPixelPetCycleFrames,
+	integerPixelPetSize,
 	type PixelPetDefinition,
 	type PixelPetFrameName,
 } from "@musepi/client-core/src/lib/pixel-pets";
@@ -21,7 +22,12 @@ function prefersReducedMotion(): boolean {
 }
 
 function isHiddenSubtree(el: HTMLElement | null): boolean {
-	return Boolean(el && (!el.isConnected || el.closest("[hidden], [inert]")));
+	return Boolean(
+		el &&
+		(!el.isConnected ||
+			el.closest("[hidden], [inert]") ||
+			el.closest("[data-offscreen='true'], [data-paused='true']")),
+	);
 }
 
 interface BlinkSubscriber {
@@ -81,6 +87,7 @@ export function AnimatedPixelPet({
 	state = "idle",
 	size = 44,
 	paused = false,
+	fill = false,
 	className = "",
 	style,
 	alt,
@@ -89,6 +96,8 @@ export function AnimatedPixelPet({
 	state?: PixelPetFrameName;
 	size?: number;
 	paused?: boolean;
+	/** Fill the host box (composer dock) and snap to an integer pixel scale. */
+	fill?: boolean;
 	className?: string;
 	style?: CSSProperties;
 	alt?: string;
@@ -97,6 +106,28 @@ export function AnimatedPixelPet({
 	const imgRef = useRef<HTMLImageElement | null>(null);
 	const [frameIdx, setFrameIdx] = useState(0);
 	const [blinkStage, setBlinkStage] = useState<BlinkStage>("open");
+	const [hostBox, setHostBox] = useState(size);
+	const display = integerPixelPetSize(pet, fill ? hostBox : size);
+
+	useEffect(() => {
+		if (!fill) {
+			setHostBox(size);
+			return;
+		}
+		const node = imgRef.current?.parentElement ?? imgRef.current;
+		if (!node || typeof ResizeObserver === "undefined") {
+			setHostBox(size);
+			return;
+		}
+		const read = (): void => {
+			const box = Math.min(node.clientWidth || size, node.clientHeight || size);
+			setHostBox(box > 0 ? box : size);
+		};
+		read();
+		const ro = new ResizeObserver(read);
+		ro.observe(node);
+		return () => ro.disconnect();
+	}, [fill, size]);
 
 	useEffect(() => {
 		setBlinkStage("open");
@@ -113,26 +144,12 @@ export function AnimatedPixelPet({
 		setFrameIdx(0);
 		if (paused || cycle.urls.length <= 1 || typeof window === "undefined") return;
 		if (prefersReducedMotion()) return;
-		let timer = 0;
-		let current = 0;
-		let cancelled = false;
-		const tick = (): void => {
-			if (cancelled) return;
-			const waitMs = cycle.durationsMs[current] ?? 420;
-			timer = window.setTimeout(() => {
-				if (cancelled) return;
-				if (!document.hidden && !prefersReducedMotion() && !isHiddenSubtree(imgRef.current)) {
-					current = (current + 1) % cycle.urls.length;
-					setFrameIdx(current);
-				}
-				tick();
-			}, waitMs);
-		};
-		tick();
-		return () => {
-			cancelled = true;
-			if (timer) window.clearTimeout(timer);
-		};
+		return subscribeFrameCycle({
+			durationsMs: cycle.durationsMs,
+			frameCount: cycle.urls.length,
+			isHidden: () => document.hidden || prefersReducedMotion() || isHiddenSubtree(imgRef.current),
+			onFrame: setFrameIdx,
+		});
 	}, [cycle, paused]);
 
 	const src = cycle.urls[frameIdx % cycle.urls.length] ?? cycle.urls[0]!;
@@ -146,12 +163,12 @@ export function AnimatedPixelPet({
 			ref={imgRef}
 			src={src}
 			alt={alt ?? pet.name}
-			width={size}
-			height={size}
-			className={`gui-pixel-stage${animClass}${className ? ` ${className}` : ""}`}
+			width={display.width}
+			height={display.height}
+			className={`gui-pixel-stage${animClass}${fill ? " gui-pixel-stage--fill" : ""}${className ? ` ${className}` : ""}`}
 			style={{
-				width: size,
-				height: size,
+				width: display.width,
+				height: display.height,
 				imageRendering: "pixelated",
 				objectFit: "contain",
 				...blinkStyle,
@@ -160,7 +177,55 @@ export function AnimatedPixelPet({
 			draggable={false}
 			data-pixel-pet={pet.id}
 			data-pixel-state={state}
+			data-pixel-scale={display.scale}
 			data-blink-stage={blinkStage}
 		/>
 	);
+}
+
+interface FrameCycleSubscriber {
+	durationsMs: readonly number[];
+	frameCount: number;
+	index: number;
+	elapsed: number;
+	isHidden: () => boolean;
+	onFrame: (next: number) => void;
+}
+
+const frameCycleSubscribers = new Set<FrameCycleSubscriber>();
+let frameCycleTimer = 0;
+const FRAME_CYCLE_TICK_MS = 50;
+
+function ensureFrameCycleTicker(): void {
+	if (frameCycleTimer || typeof window === "undefined" || frameCycleSubscribers.size === 0) return;
+	frameCycleTimer = window.setInterval(() => {
+		if (frameCycleSubscribers.size === 0) {
+			window.clearInterval(frameCycleTimer);
+			frameCycleTimer = 0;
+			return;
+		}
+		if (document.hidden || prefersReducedMotion()) return;
+		for (const sub of frameCycleSubscribers) {
+			if (sub.isHidden() || sub.frameCount <= 1) continue;
+			sub.elapsed += FRAME_CYCLE_TICK_MS;
+			const waitMs = sub.durationsMs[sub.index] ?? 420;
+			if (sub.elapsed < waitMs) continue;
+			sub.elapsed = 0;
+			sub.index = (sub.index + 1) % sub.frameCount;
+			sub.onFrame(sub.index);
+		}
+	}, FRAME_CYCLE_TICK_MS);
+}
+
+function subscribeFrameCycle(sub: Omit<FrameCycleSubscriber, "index" | "elapsed">): () => void {
+	const entry: FrameCycleSubscriber = { ...sub, index: 0, elapsed: 0 };
+	frameCycleSubscribers.add(entry);
+	ensureFrameCycleTicker();
+	return () => {
+		frameCycleSubscribers.delete(entry);
+		if (frameCycleSubscribers.size === 0 && frameCycleTimer && typeof window !== "undefined") {
+			window.clearInterval(frameCycleTimer);
+			frameCycleTimer = 0;
+		}
+	};
 }

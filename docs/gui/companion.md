@@ -119,6 +119,8 @@ Onboarding lists the vector companion first, then built-in Petdex presets, then 
 
 The orb perched on the composer is `.gui-composer-pet`, sized by the container clamp above. It is interactive: the slot was historically a `pointer-events: none` ornament, and the current contract gives it a hit area, hover and press reactions, and the poke axis in §12.
 
+The docked pet hides while the composer or welcome surface is focused, so typing, attachments, and footer actions stay clear. Hover and poke show a pointer-inert hint above the hit box; the hint never takes the caret. Pixel companions on this perch fill the clamp, snap to an integer multiple of their grid (`image-rendering: pixelated`), and play `idle` / `working` / `happy` / `sleep` from `pixelFrameFromCompanion`: poke and hover are `happy`, live work is `working`, drowsy is `sleep`, and waiting or error stay awake on `idle`. Welcome, session, bot, and workbench composers share this perch. The docked box carries no drop-shadow or hover filter; motion is transform and opacity, and it stops under `gui-motion-off` or `prefers-reduced-motion`.
+
 **Placement (W551).** `musepi-gui-pet-mode` stores `input`, `desktop`, or `both` (composer and floating companion together; old values keep meaning, unknown falls back to `input`). Composer visibility follows `companionPlacementShowsComposer` (`input` | `both`); desktop window, activity/dismissal, drag/dock, capsule style and preview follow `companionPlacementShowsDesktop` (`desktop` | `both`). Without the Electron pet bridge, `both` degrades to `input` (`resolveCompanionPlacement`); `desktop` stays legacy. Settings offers all three; its style row is `Companion format` (`Vector companion` / `Spritesheet`).
 
 ## 11. The desktop pet window

@@ -350,6 +350,24 @@
 	transform-origin: 50% 100%;
 }
 
+.gui-pixel-stage--fill {
+	max-width: 100%;
+	max-height: 100%;
+}
+
+.gui-composer-pet > .gui-pet-react-wrap--pixel {
+	display: flex;
+	width: 100%;
+	height: 100%;
+	aspect-ratio: auto;
+	align-items: flex-end;
+	justify-content: flex-end;
+}
+
+.gui-composer-pet .gui-pixel-stage {
+	filter: none;
+}
+
 .gui-pixel-anim--idle {
 	animation: gui-pixel-breathe 2.4s ease-in-out infinite;
 }
@@ -367,27 +385,29 @@
 }
 
 @keyframes gui-pixel-breathe {
-	0%, 100% { transform: translate3d(0, 0, 0) scale(1, 1); }
-	50% { transform: translate3d(0, -1px, 0) scale(1.02, 0.98); }
+	0%, 100% { transform: translate3d(0, 0, 0); }
+	50% { transform: translate3d(0, -1px, 0); }
 }
 
 @keyframes gui-pixel-work {
 	0%, 100% { transform: translate3d(0, 0, 0); }
-	50% { transform: translate3d(0, -2.5px, 0); }
+	50% { transform: translate3d(0, -2px, 0); }
 }
 
 @keyframes gui-pixel-happy {
-	0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-	35% { transform: translate3d(0, -4px, 0) scale(1.05, 0.95); }
-	70% { transform: translate3d(0, 0, 0) scale(0.97, 1.03); }
+	0%, 100% { transform: translate3d(0, 0, 0); }
+	35% { transform: translate3d(0, -3px, 0); }
+	70% { transform: translate3d(0, -1px, 0); }
 }
 
 @keyframes gui-pixel-sleep {
-	0%, 100% { transform: translate3d(0, 0, 0) scale(1, 1); opacity: 0.92; }
-	50% { transform: translate3d(0, 1px, 0) scale(1.03, 0.96); opacity: 0.84; }
+	0%, 100% { transform: translate3d(0, 0, 0); opacity: 0.92; }
+	50% { transform: translate3d(0, 1px, 0); opacity: 0.84; }
 }
 
-.gui-motion-off .gui-pixel-stage {
+.gui-motion-off .gui-pixel-stage,
+[data-offscreen="true"] .gui-pixel-stage,
+[data-paused="true"] .gui-pixel-stage {
 	animation: none;
 }
 

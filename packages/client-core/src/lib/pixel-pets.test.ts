@@ -8,9 +8,11 @@ import {
 	compilePixelPetToSvgStates,
 	createBlankPixelPet,
 	deleteCustomPixelPet,
+	integerPixelPetSize,
 	loadCustomPixelPets,
 	parsePixelPetFromText,
 	PIXEL_PET_DEFAULT_ID,
+	pixelFrameFromCompanion,
 	quantizeRgbaGridToPixelPet,
 	sanitizePixelPet,
 	upsertCustomPixelPet,
@@ -71,6 +73,17 @@ describe("pixel-pets", () => {
 	});
 
 	test("persists custom pixel pets and compiles all built-in pets to svgset data URLs", () => {
+		expect(pixelFrameFromCompanion({ mood: "waiting" })).toBe("idle");
+		expect(pixelFrameFromCompanion({ mood: "error" })).toBe("idle");
+		expect(pixelFrameFromCompanion({ mood: "waiting", state: "drowsy" })).toBe("idle");
+		expect(pixelFrameFromCompanion({ mood: "error", state: "drowsy" })).toBe("idle");
+		expect(pixelFrameFromCompanion({ state: "writing" })).toBe("working");
+		expect(pixelFrameFromCompanion({ state: "searching" })).toBe("working");
+		expect(pixelFrameFromCompanion({ state: "drowsy" })).toBe("sleep");
+		expect(pixelFrameFromCompanion({ state: "celebrate" })).toBe("happy");
+		expect(pixelFrameFromCompanion({ mood: "hover" })).toBe("happy");
+		expect(pixelFrameFromCompanion({ mood: "working", interaction: "startled" })).toBe("happy");
+		expect(integerPixelPetSize({ width: 16, height: 14 }, 48)).toEqual({ scale: 3, width: 48, height: 42 });
 		expect(PIXEL_PET_DEFAULT_ID).toBe("pixel:musepi");
 		expect(BUILTIN_PIXEL_PETS.some(p => p.id === "pixel:musepi" && p.source === "musepi" && p.name === "缪灵")).toBe(
 			true,

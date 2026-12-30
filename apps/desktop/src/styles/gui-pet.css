@@ -560,7 +560,8 @@
 	display:flex;
 	width:var(--gui-composer-pet-size, clamp(48px, 5.2cqw + 30px, 64px));
 	height:var(--gui-composer-pet-size, clamp(48px, 5.2cqw + 30px, 64px));
-	filter:drop-shadow(0 2px 6px #00000047);
+	box-shadow: none;
+	filter: none;
 	align-items: flex-end;
 	justify-content:flex-end;
 	/* Flush with the input's top edge it is perched on: the box is very nearly
@@ -571,7 +572,7 @@
 	 * whatever the panel puts there. */
 	right:6px;
 	transform-origin:50% 100%;
-	transition:transform .18s cubic-bezier(.22,1,.36,1),filter .18s cubic-bezier(.22,1,.36,1);
+	transition:transform .18s cubic-bezier(.22,1,.36,1);
 	-webkit-tap-highlight-color:transparent;
 }
 .gui-composer-pet>.gui-pet
@@ -619,20 +620,67 @@
 }
 .gui-composer-pet--hover
 {
-	transform:translateY(-2px) scale(1.06);
-	filter:drop-shadow(0 4px 10px #00000059);
+	transform:translate3d(0, -2px, 0) scale(1.04);
+}
+.gui-composer-pet--hover:has(.gui-pet-react-wrap--pixel)
+{
+	transform:translate3d(0, -2px, 0);
+}
+.gui-composer-pet__hint
+{
+	position:absolute;
+	left:50%;
+	bottom:calc(100% + 4px);
+	transform:translateX(-50%);
+	padding:2px 8px;
+	border-radius:var(--radius-full);
+	border:1px solid color-mix(in oklab, var(--border) 70%, transparent);
+	background:color-mix(in oklab, var(--color-surface-raised, var(--card)) 92%, transparent);
+	color:var(--color-text);
+	font-size:11px;
+	line-height:1.3;
+	white-space:nowrap;
+	pointer-events:none;
+	z-index:2;
 }
 .gui-composer-pet--hop
 {
 	animation:gui-pet-composer-hop .5s cubic-bezier(.34,1.56,.64,1);
 }
+.gui-composer-pet--hop:has(.gui-pet-react-wrap--pixel)
+{
+	animation-name:gui-pet-composer-hop-pixel;
+}
 @keyframes gui-pet-composer-hop
 {
-	0%{transform:translateY(0) scale(1)}
-	22%{transform:translateY(-8px) scale(1.04,1.08)}
-	45%{transform:translateY(0) scale(1.07,.93)}
-	68%{transform:translateY(-3px) scale(1,.99)}
-	100%{transform:translateY(0) scale(1)}
+	0%{transform:translate3d(0,0,0) scale(1)}
+	22%{transform:translate3d(0,-8px,0) scale(1.04,1.08)}
+	45%{transform:translate3d(0,0,0) scale(1.07,.93)}
+	68%{transform:translate3d(0,-3px,0) scale(1,.99)}
+	100%{transform:translate3d(0,0,0) scale(1)}
+}
+@keyframes gui-pet-composer-hop-pixel
+{
+	0%{transform:translate3d(0,0,0)}
+	22%{transform:translate3d(0,-8px,0)}
+	45%{transform:translate3d(0,0,0)}
+	68%{transform:translate3d(0,-3px,0)}
+	100%{transform:translate3d(0,0,0)}
+}
+.gui-motion-off .gui-composer-pet,
+.gui-motion-off .gui-composer-pet--hop
+{
+	animation:none;
+	transition:none;
+}
+@media (prefers-reduced-motion: reduce)
+{
+	.gui-composer-pet,
+	.gui-composer-pet--hop
+	{
+		animation:none;
+		transition:none;
+	}
 }
 /* Narrow composers keep the full face at the 46px micro threshold. */
 @container (max-width: 380px)
