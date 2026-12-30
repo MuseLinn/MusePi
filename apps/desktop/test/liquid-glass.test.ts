@@ -102,6 +102,7 @@ describe("liquid-glass warp wiring", () => {
 		const src = read(LIB);
 		// The filter is created lazily inside the resize path, not at attach.
 		expect(src).toContain("if (width < 2 || height < 2) return;");
-		expect(src).toContain("new ResizeObserver");
+		expect(src).toContain("observeResize(");
+		expect(read("packages/client/ui-primitives/src/client/shared-resize.ts")).toContain("new ResizeObserver");
 	});
 });
