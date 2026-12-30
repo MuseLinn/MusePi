@@ -2199,6 +2199,7 @@ export const tools = {
 	"tools.islandPodTodos": "待办",
 	"tools.islandPodTools": "{count} 个工具",
 	"tools.islandPodApprovals": "{count} 项审批",
+	"tools.islandPendingCount": "{count} 项待处理",
 	"tools.islandPodGoal": "目标",
 	"tools.islandPodHold": "已暂停",
 	"tools.islandPodLearnings": "{count} 条待审记忆",

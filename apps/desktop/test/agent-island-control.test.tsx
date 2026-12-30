@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test"
 import { setLocale } from "@musepi/client-core";
 import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { AGENT_INFO_SURFACE } from "@musepi/client-core/src/lib/surfaces/registry";
+import { AgentIsland } from "@musepi/client-ui-conversation/src/client/AgentIsland";
 import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { act } from "react";
@@ -157,6 +158,41 @@ describe("agent island control", () => {
 		expect(island?.textContent).toContain("空闲");
 		expect(island?.getAttribute("title") === null).toBe(true);
 		await unmount();
+	});
+
+	it("includes the pending count in the accessible name without replacing the visible reading", async () => {
+		const host = document.createElement("div");
+		document.body.append(host);
+		const root = createRoot(host);
+		await act(async () => {
+			root.render(
+				<AgentIsland
+					working={false}
+					status="idle"
+					roleId="coder"
+					expanded={false}
+					onClick={() => {}}
+					avatar={<span />}
+					name="助手"
+					roleTag="编码"
+					statusLabel="空闲"
+					pendingCount={2}
+					deckHidden
+					pods={[]}
+					openPodId={null}
+					onTogglePod={() => {}}
+				/>,
+			);
+		});
+		const island = host.querySelector<HTMLButtonElement>(".gui-agent-island");
+		expect(island?.getAttribute("aria-label") === null).toBe(true);
+		expect(island?.textContent).toContain("助手");
+		expect(island?.textContent).toContain("空闲");
+		expect(island?.textContent).toContain("2 项待处理");
+		await act(async () => {
+			root.unmount();
+		});
+		host.remove();
 	});
 
 	it("morphs the island into the Agent tab's identity head", async () => {

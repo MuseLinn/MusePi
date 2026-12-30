@@ -2260,6 +2260,7 @@ export const tools = {
 	"tools.islandPodTodos": "Todos",
 	"tools.islandPodTools": "{count} tools",
 	"tools.islandPodApprovals": "{count} approvals",
+	"tools.islandPendingCount": "{count} pending",
 	"tools.islandPodGoal": "Goal",
 	"tools.islandPodHold": "On hold",
 	"tools.islandPodLearnings": "{count} learnings",

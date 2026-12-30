@@ -7,6 +7,7 @@
  * badge, and expandable `IslandDeck`.
  */
 
+import { t } from "@musepi/client-core";
 import { IslandDeck, type IslandPodModel } from "@musepi/client-ui-agents/src/client/island-deck";
 import { Icon, SlidingNumber, StatusText } from "@musepi/client-ui-primitives";
 import type { ReactNode, RefObject } from "react";
@@ -95,7 +96,6 @@ export function AgentIsland({
 					onFocus={onFocus}
 					aria-expanded={expanded}
 					onClick={onClick}
-					aria-label={pendingCount > 0 ? `${name} · ${statusLabel} · ${pendingCount}` : `${name} · ${statusLabel}`}
 				>
 					<span ref={avatarRef} className="gui-agent-island-avatar">
 						{avatar}
@@ -145,6 +145,9 @@ export function AgentIsland({
 					<span className="gui-agent-island-go" aria-hidden="true">
 						<Icon name="arrow-right-s" className="h-3 w-3" />
 					</span>
+					{pendingCount > 0 ? (
+						<span className="sr-only">{t("tools.islandPendingCount", { count: String(pendingCount) })}</span>
+					) : null}
 					{deckHidden && pendingCount > 0 ? (
 						<span className="gui-agent-island-badge" aria-hidden="true">
 							<SlidingNumber value={pendingCount} />

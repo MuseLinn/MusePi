@@ -11,7 +11,10 @@
  */
 import { t } from "@musepi/client-core";
 import { GettingStartedCapsule } from "@musepi/client-ui-conversation/src/client/GettingStartedCapsule";
-import { GettingStartedPanel } from "@musepi/client-ui-conversation/src/client/GettingStartedPanel";
+import {
+	GETTING_STARTED_STEPS,
+	GettingStartedPanel,
+} from "@musepi/client-ui-conversation/src/client/GettingStartedPanel";
 import { useState } from "react";
 import { countAll, type GuiScenario, measure, mount, sleep } from "../gui-probe-helpers";
 
@@ -19,7 +22,14 @@ import { countAll, type GuiScenario, measure, mount, sleep } from "../gui-probe-
 function CapsuleDemo() {
 	const [open, setOpen] = useState(false);
 	return (
-		<GettingStartedCapsule done={0} total={10} streakCurrent={0} pending open={open} onOpenChange={setOpen}>
+		<GettingStartedCapsule
+			done={0}
+			total={GETTING_STARTED_STEPS.length}
+			streakCurrent={0}
+			pending
+			open={open}
+			onOpenChange={setOpen}
+		>
 			<GettingStartedPanel />
 		</GettingStartedCapsule>
 	);
@@ -61,9 +71,9 @@ const scenarios = {
 			// One next step, not ten equal chores: a single hero action, a
 			// single tinted list row, and a blurb on every row.
 			nextRowCount: 1,
-			blurbCount: 10,
+			blurbCount: GETTING_STARTED_STEPS.length,
 			heroCount: 1,
-			rowCount: 10,
+			rowCount: GETTING_STARTED_STEPS.length,
 			heroTitle: t("settings.gettingStartedProvider"),
 			// The floating panel itself must not overflow its frame.
 			panel: { "box.w": { max: 400 } },
@@ -117,7 +127,7 @@ const scenarios = {
 			};
 		},
 		expect: {
-			rowCount: 10,
+			rowCount: GETTING_STARTED_STEPS.length,
 			popoverFlippedUp: true,
 			popoverInViewport: true,
 		},
