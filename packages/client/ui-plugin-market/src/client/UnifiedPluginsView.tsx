@@ -1036,13 +1036,11 @@ export function UnifiedPluginsView({
 		() => plugins.filter(p => matchesQuery([p.name, p.description, p.path], normalizedQuery)),
 		[plugins, normalizedQuery],
 	);
-	// Sidebar badge: every manageable entry this pane can show — official
-	// manage lane + installed packages + user-level modules not owned by a
-	// package. Search filtering must not move it.
-	const totalPluginCount = useMemo(
-		() => manageablePluginCount(modules, plugins, variant),
-		[modules, plugins, variant],
-	);
+	// Sidebar badge & tab counts: always compute both pools regardless of the
+	// active variant so switching straight into either tab never shows `0` on
+	// its sibling pill. Search filtering must not move either count.
+	const managePluginCount = useMemo(() => manageablePluginCount(modules, plugins, "list"), [modules, plugins]);
+	const inventoryPluginCount = useMemo(() => manageablePluginCount(modules, plugins, "cards"), [modules, plugins]);
 	// Track B rows are not plugins; say where their removal still lives instead
 	// of silently dropping them from this list.
 	const legacyExtensionCount = useMemo(
@@ -1050,11 +1048,11 @@ export function UnifiedPluginsView({
 		[data],
 	);
 	useEffect(() => {
-		onCountChange?.(totalPluginCount);
-	}, [onCountChange, totalPluginCount]);
+		onCountChange?.(managePluginCount);
+	}, [onCountChange, managePluginCount]);
 	useEffect(() => {
-		if (variant === "cards") onInventoryCountChange?.(totalPluginCount);
-	}, [variant, totalPluginCount, onInventoryCountChange]);
+		onInventoryCountChange?.(inventoryPluginCount);
+	}, [inventoryPluginCount, onInventoryCountChange]);
 	const detailItem = detailId ? (modules.find(e => e.id === detailId) ?? null) : null;
 
 	// Deep-link focus (`app://plugin/<id>`): open the matching plugin detail dialog once loaded.

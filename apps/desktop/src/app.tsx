@@ -1023,7 +1023,7 @@ function ChatSurfaceShell({ leave, children }: { leave?: boolean; children: Reac
 				 * this the strip above the card was dead. It must be a SIBLING of
 				 * the surface: a band inside it would turn the card draggable. */}
 				<div className="gui-drag-strip" aria-hidden />
-				<div className="gui-chat-surface flex min-h-0 flex-1 flex-col" style={{ margin: "var(--gui-card-gutter)" }}>
+				<div className="gui-chat-surface flex min-h-0 flex-1 flex-col">
 					<div className="gui-page-card flex min-h-0 flex-1 flex-col">
 						<RegionBoundary scope="page">{children}</RegionBoundary>
 					</div>
@@ -13695,10 +13695,7 @@ function AppInner(): ReactNode {
 													 * mounted for its blur-out, then chat enters. */
 													<div className="gui-view-leave">
 														<div className="gui-chat-col relative flex min-w-0 flex-1 flex-col">
-															<div
-																className="gui-chat-surface flex min-h-0 flex-1 flex-col"
-																style={{ margin: "var(--gui-card-gutter)" }}
-															>
+															<div className="gui-chat-surface flex min-h-0 flex-1 flex-col">
 																<div className="gui-page-card flex min-h-0 flex-1 flex-col">
 																	<SlotComponentHost
 																		rpc={rpc}

@@ -4424,10 +4424,10 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 }
 
 /* ── Unified 4-Column Shell Alignment & AGY Workbench Frame ── */
-.gui-main:has(.gui-workbench-frame) > .gui-rail {
+.gui-main:has(:is(.gui-workbench-frame, .gui-page-card)) > .gui-rail {
 	margin: calc(var(--gui-header-h) + var(--gui-shell-inset-top)) var(--gui-shell-rail-gap) var(--gui-shell-inset-bottom) var(--gui-card-gutter);
 }
-.gui-shell .gui-main:has(.gui-workbench-frame) :is(
+.gui-shell .gui-main:has(:is(.gui-workbench-frame, .gui-page-card)) :is(
 	.gui-side-keeper[data-panel="home"] > .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot):not(.gui-contributed-slot),
 	.gui-side-keeper[data-panel="scheduled"] > .gui-scheduled-slot,
 	.gui-side-keeper[data-panel="capability"] > .gui-capability-slot,
@@ -4436,13 +4436,13 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	height: calc(100% - var(--gui-header-h) - var(--gui-shell-inset-top) - var(--gui-shell-inset-bottom));
 	margin: calc(var(--gui-header-h) + var(--gui-shell-inset-top)) 0 var(--gui-shell-inset-bottom) 0;
 }
-.gui-shell .gui-main:has(.gui-workbench-frame) > .gui-side-keeper[data-peek="true"] > .gui-pane-side {
+.gui-shell .gui-main:has(:is(.gui-workbench-frame, .gui-page-card)) > .gui-side-keeper[data-peek="true"] > .gui-pane-side {
 	top: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
 	bottom: var(--gui-shell-inset-bottom);
 	left: 0;
 }
-.gui-shell .gui-main:has(.gui-workbench-frame) > .gui-side-keeper > .gui-sidebar-toggle { left: var(--gui-side-panel-inset); }
-.gui-main:has(.gui-workbench-frame) .gui-resize-x--side {
+.gui-shell .gui-main:has(:is(.gui-workbench-frame, .gui-page-card)) > .gui-side-keeper > .gui-sidebar-toggle { left: var(--gui-side-panel-inset); }
+.gui-main:has(:is(.gui-workbench-frame, .gui-page-card)) .gui-resize-x--side {
 	top: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
 	bottom: var(--gui-shell-inset-bottom);
 }
@@ -4455,14 +4455,14 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	border-radius: var(--radius-2xl);
 	border: 1px solid var(--border);
 	background-color: var(--bg);
-	box-shadow: 0 1px 2px color-mix(in oklab, var(--fg) 5%, transparent), 0 4px 12px color-mix(in oklab, var(--fg) 4%, transparent);
+	box-shadow: var(--glass-card-shadow);
 	overflow: hidden;
 }
-.gui-main:has(.gui-workbench-frame) > .gui-rail,
-.gui-main:has(.gui-workbench-frame) .gui-side-keeper > .gui-pane-side,
-.gui-main:has(.gui-workbench-frame) [data-contributed-panel] > .gui-pane-side {
+.gui-main:has(:is(.gui-workbench-frame, .gui-page-card)) > .gui-rail,
+.gui-main:has(:is(.gui-workbench-frame, .gui-page-card)) .gui-side-keeper > .gui-pane-side,
+.gui-main:has(:is(.gui-workbench-frame, .gui-page-card)) [data-contributed-panel] > .gui-pane-side {
 	border: 1px solid var(--border);
-	box-shadow: 0 1px 2px color-mix(in oklab, var(--fg) 5%, transparent), 0 4px 12px color-mix(in oklab, var(--fg) 4%, transparent);
+	box-shadow: var(--glass-card-shadow);
 }
 .gui-shell .gui-rail,
 .gui-shell .gui-right-rail,
@@ -4471,8 +4471,8 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 .gui-shell .gui-settings-nav-col {
 	background-color: var(--theme-sidebar-bg, var(--bg));
 }
-.gui-main:has(.gui-pane-side--collapsed) .gui-workbench-frame,
-.gui-main:has(.gui-side-keeper--peek) .gui-workbench-frame { margin-left: 0; }
+.gui-main:has(.gui-pane-side--collapsed) :is(.gui-workbench-frame, .gui-page-card),
+.gui-main:has(.gui-side-keeper--peek) :is(.gui-workbench-frame, .gui-page-card) { margin-left: 0; }
 .gui-workbench-stage,
 .gui-workbench-panes { min-width: 0; min-height: 0; }
 .gui-workbench-right-dock { margin: 0; gap: 0; }
@@ -11670,9 +11670,10 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
  * gutter, same `.gui-float-card` radius/shadow tokens (REA: ChatGPT's
  * PageSurface owns a single inset + radius for every destination). */
 .gui-page-card {
-	margin: var(--gui-card-gutter);
+	margin: var(--gui-shell-inset-top) var(--gui-card-gutter) var(--gui-shell-inset-bottom) var(--gui-shell-rail-gap);
 	border-radius: var(--radius-2xl);
-	box-shadow: var(--gui-card-shadow);
+	border: 1px solid var(--border);
+	box-shadow: var(--glass-card-shadow);
 	background-color: var(--color-surface);
 	overflow: hidden;
 }

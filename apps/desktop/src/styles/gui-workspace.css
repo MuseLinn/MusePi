@@ -5357,6 +5357,15 @@
 	scroll-padding-top: calc(var(--scroll-header-h, 56px) + 8px);
 }
 
+/* CapabilityCenterPage owns the single scroller (`.gui-capability-body`, with
+ * `--gui-page-inset` side room). Removing nested overflow clipping inside it
+ * stops installed-skill and plugin-card hover shadows / -1px lifts from being
+ * sliced on left, right, or top edges — matching `发现` (SkillMarketView). */
+.gui-capability-page :is(.gui-ext-list-scroll, .gui-cap-grid-wrap) {
+	overflow: visible;
+	padding: 4px 0 12px;
+}
+
 /* Capability scroll edges bind `--edge-blur-top-solid` to the live floating header
  * height (published by ScrollHeaderHost); progressive blur layers and the
  * zero-tint color-continuity contract live in `ScrollEdgeBlur.css`. */

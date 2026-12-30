@@ -293,8 +293,8 @@ export function CapabilityCenterPage({
 					</div>
 					<div className={`gui-capability-pane${tab === "plugins" ? " gui-capability-pane--on" : ""}`}>
 						{/* 唯一插件管理面：manage 模式是可启停/可配置层，inventory 模式是
-						 * 原设置里的全部库存（只读包、预设专用 persona）。侧栏计数锚在
-						 * 管理面口径，库存模式下不回写。 */}
+						 * 原设置里的全部库存（只读包、预设专用 persona）。两种口径的计数
+						 * 均由 UnifiedPluginsView 按各自完整口径独立上报，任意模式进入都不会显示 0。 */}
 						{/* key 按模式隔离：搜索词、范围筛选等视图状态各自独立，
 						 * 切页签不串扰（#W189）。插件包数据在父级 state，切模式不丢。 */}
 						<ScrollHeaderScope active={tab === "plugins"}>
@@ -310,7 +310,7 @@ export function CapabilityCenterPage({
 								onOpenMarketplace={() => onTabChange("marketplace")}
 								onError={reportPluginsError}
 								onApplyPrompt={applyPrompt}
-								onCountChange={pluginsMode === "manage" ? setPluginCount : undefined}
+								onCountChange={setPluginCount}
 								onInventoryCountChange={setInventoryCount}
 							/>
 							{pluginsMode === "manage" && (
