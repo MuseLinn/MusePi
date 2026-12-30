@@ -95,6 +95,20 @@ const stubRpc = {
 						{ name: "test", bucket: "fail" },
 					],
 				});
+			case "settings.get":
+				return Promise.resolve({
+					"session.summary.model": "",
+					knownRoleIds: ["smol", "tiny"],
+					resolvedRoleModels: {
+						smol: { id: "gpt-5-mini", provider: "openai" },
+						tiny: { id: "haiku-4", provider: "anthropic" },
+					},
+				});
+			case "models.listAvailable":
+				return Promise.resolve([
+					{ id: "gpt-5-mini", provider: "openai" },
+					{ id: "haiku-4", provider: "anthropic" },
+				]);
 			case "github.repoInfo":
 				// Origin slug per project dir: /repo has one, the rest fall back
 				// to their directory basename in the picker.
@@ -150,7 +164,8 @@ const scenarios = {
 					list: ".gui-pr-list",
 				}),
 				rows: countAll(body, ".gui-pr-list-row"),
-				aiGenerate: countAll(body, ".gui-pr-ai-summary button"),
+				aiGenerate: countAll(body, ".gui-pr-ai-summary-idle button.gui-pbtn"),
+				aiModelChip: countAll(body, ".gui-pr-ai-model-chip"),
 				checkItems: countAll(body, ".gui-pr-check-item"),
 				checkToggles: countAll(body, ".gui-pr-checks-toggle"),
 				labelChips: countAll(body, ".gui-pr-label-chip"),
@@ -168,6 +183,7 @@ const scenarios = {
 			// generate button and no generated text (and no RPC — the
 			// unit test locks the no-call-on-mount half).
 			aiGenerate: 1,
+			aiModelChip: 1,
 			sortThumbDy: { max: 2 },
 			sortThumbTransition: "transform, opacity",
 			// The flat duplicate rollup list is gone; the single toggle list
@@ -375,6 +391,71 @@ const scenarios = {
 		expect: {
 			listToggles: 1,
 			detailW: { min: 800 },
+		},
+	},
+	/** Expanded saved-view form in the 208px rail + mixed bulk dock (open + merged). */
+	"pr-board-saved-view-and-bulk": {
+		capture: ".pr-board-probe",
+		async render(root: HTMLElement) {
+			localStorage.setItem("musepi-gui-prcenter-pr-scope:/repo", "all");
+			const mixedRpc = {
+				request(method: string, params?: { cwd?: string; repo?: string }): Promise<unknown> {
+					if (method === "github.prs") {
+						return Promise.resolve({
+							prs: [
+								pr(138, "fix(ci): remaining workflow failures", {
+									state: "MERGED",
+									author: { login: "musepibot[bot]" },
+								}),
+								pr(132, "Bring Android mobile to feature parity", { isDraft: true }),
+								pr(135, "feat(composer): render live Markdown", { isDraft: true }),
+								pr(136, "Keep right-panel browser drags smooth"),
+							],
+						});
+					}
+					return stubRpc.request(method, params);
+				},
+			};
+			await mount(
+				<div className="pr-board-probe" style={{ width: 1480, height: 760 }}>
+					{/* biome-ignore lint/suspicious/noExplicitAny: probe stub, not the product RPC */}
+					<PrCenter rpc={mixedRpc as any} cwd="/repo" />
+				</div>,
+				root,
+			);
+			for (let i = 0; i < 40; i++) {
+				if (root.querySelector(".gui-pr-detail-title")) break;
+				await new Promise(r => setTimeout(r, 50));
+			}
+			// Expand the saved-view form in the left rail.
+			root.querySelector<HTMLButtonElement>(".gui-pr-save-view-btn")?.click();
+			// Check 3 mixed PRs (#138 MERGED, #132 OPEN draft, #135 OPEN draft).
+			const checks = [...root.querySelectorAll<HTMLElement>(".gui-pr-row-check-host")];
+			checks[0]?.click();
+			checks[1]?.click();
+			checks[2]?.click();
+			await new Promise(r => setTimeout(r, 380));
+		},
+		async measure(body: ParentNode) {
+			const rail = body.querySelector(".gui-pr-scope-tree")?.getBoundingClientRect();
+			const saveForm = body.querySelector(".gui-pr-save-view-form")?.getBoundingClientRect();
+			const saveInput = body.querySelector(".gui-pr-save-view-input")?.getBoundingClientRect();
+			const dock = body.querySelector(".gui-pr-bulk")?.getBoundingClientRect();
+			const listShell = body.querySelector(".gui-pr-list-shell")?.getBoundingClientRect();
+			const dockText = body.querySelector(".gui-pr-bulk")?.textContent ?? "";
+			return {
+				saveFormFitsRail:
+					rail && saveInput && saveForm && saveInput.right <= rail.right && saveForm.right <= rail.right ? 1 : 0,
+				dockFitsList: dock && listShell && dock.right <= listShell.right + 1 ? 1 : 0,
+				dockHasBreakdown: dockText.includes("3") && dockText.includes("2") && dockText.includes("1") ? 1 : 0,
+				dockHeight: dock ? Math.round(dock.height) : -1,
+			};
+		},
+		expect: {
+			saveFormFitsRail: 1,
+			dockFitsList: 1,
+			dockHasBreakdown: 1,
+			dockHeight: { max: 76 },
 		},
 	},
 } satisfies Record<string, GuiScenario>;

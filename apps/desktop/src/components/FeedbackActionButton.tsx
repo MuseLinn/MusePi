@@ -31,6 +31,8 @@ export interface FeedbackActionButtonProps {
 	successLabel?: string;
 	errorLabel?: string;
 	idleIcon: MorphIconSource;
+	/** Optional custom leading node rendered only during `idle` (e.g. a bot avatar). */
+	idleNode?: Exclude<ReactNode, string | number>;
 	successIcon?: MorphIconSource;
 	errorIcon?: MorphIconSource;
 	variant?: ButtonVariant;
@@ -81,6 +83,7 @@ export function FeedbackActionButton({
 	successLabel = "已完成",
 	errorLabel = "失败",
 	idleIcon,
+	idleNode,
 	successIcon = CheckIconData,
 	errorIcon = TriangleAlertIconData,
 	variant,
@@ -167,13 +170,17 @@ export function FeedbackActionButton({
 			title={title}
 			aria-busy={phase === "loading"}
 			leadingIcon={
-				<MorphIcon
-					icon={icon}
-					size={14}
-					spring="snappy"
-					reducedMotion="user"
-					className={phase === "loading" ? "animate-spin" : undefined}
-				/>
+				phase === "idle" && idleNode !== undefined ? (
+					idleNode
+				) : (
+					<MorphIcon
+						icon={icon}
+						size={14}
+						spring="snappy"
+						reducedMotion="user"
+						className={phase === "loading" ? "animate-spin" : undefined}
+					/>
+				)
 			}
 			{...dataAttrs}
 			onClick={() => void handleClick()}

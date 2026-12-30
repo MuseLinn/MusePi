@@ -169,11 +169,21 @@ describe("PrBoardPage seasonal icon, single-row Segmented tabs, and SWR cache", 
 			await Promise.resolve();
 		});
 
-		const botAvatar = container.querySelector(".gui-pr-avatar--bot");
-		const imgAvatar = container.querySelector<HTMLImageElement>("img.gui-pr-avatar--img");
+		const botAvatar = container.querySelector<HTMLImageElement>("img.gui-pr-avatar--bot-img");
+		const humanAvatar = [...container.querySelectorAll<HTMLImageElement>("img.gui-pr-avatar--img")].find(
+			img => img.getAttribute("src") === "https://github.com/MuseLinn.png?size=64",
+		);
 		expect(Boolean(botAvatar)).toBe(true);
-		expect(botAvatar?.textContent?.trim()).toBe("π");
-		expect(imgAvatar?.getAttribute("src")).toBe("https://github.com/MuseLinn.png?size=64");
+		expect(botAvatar?.getAttribute("src")).toBe("https://avatars.githubusercontent.com/in/6286636?v=4");
+		expect(Boolean(humanAvatar)).toBe(true);
+
+		// Error fallback degrades cleanly to the MusePi brand badge (π).
+		await act(async () => {
+			botAvatar?.dispatchEvent(new Event("error"));
+		});
+		const fallbackBot = container.querySelector(".gui-pr-avatar--bot");
+		expect(Boolean(fallbackBot)).toBe(true);
+		expect(fallbackBot?.textContent?.trim()).toBe("π");
 
 		await act(async () => {
 			root.unmount();
