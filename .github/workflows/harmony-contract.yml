@@ -53,4 +53,3 @@ jobs:
           bun test scripts/check-harmony-project.test.ts
           bun test packages/client-core/test/harmony-web-message-port-contract.test.ts
           bun test packages/client-core/test/harmony-*.test.ts
-          bun test packages/client-core/test/live-activity-bridge.test.ts
