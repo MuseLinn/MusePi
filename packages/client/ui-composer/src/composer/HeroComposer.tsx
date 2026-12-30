@@ -40,7 +40,7 @@ import {
 } from "@musepi/client-core/src/lib/suggestions";
 import { clampThinkingChipLevel } from "@musepi/client-core/src/lib/thinking-chip";
 import { isUsageCommand } from "@musepi/client-core/src/lib/usage-command";
-import type { SttSubmitTrigger } from "@musepi/client-core/src/lib/voice";
+import { STT_SUBMIT_TRIGGERS, type SttSubmitTrigger } from "@musepi/client-core/src/lib/voice";
 import {
 	readWelcomeGreeting,
 	resolveWelcomeGreeting,
@@ -141,6 +141,12 @@ import { resolveOrchestratorRoleDisplay } from "@musepi/client-ui-composer/src/c
 import { VoiceOverlays } from "@musepi/client-ui-composer/src/composer/voice-overlays";
 import { useVoiceSetupGate } from "@musepi/client-ui-composer/src/composer/voice-setup";
 import { WelcomeStatsCard } from "@musepi/client-ui-composer/src/composer/WelcomeStatsCard";
+import {
+	readWelcomeDraft,
+	stageWelcomeLaunch,
+	subscribeWelcomeDraftRestore,
+	writeWelcomeMeta,
+} from "@musepi/client-ui-composer/src/composer/welcome-draft-store";
 import {
 	HERO_AGENT_PRESET_SLOT,
 	HERO_BRAND_MARK_SLOT,
@@ -635,7 +641,7 @@ export function HeroComposer({
 		return () => window.removeEventListener("musepi-gui-insert-text", onInsert);
 	}, []);
 	// Quoted selections and annotations share the session composer's context chips.
-	const [quotes, setQuotes] = useState<DisplayContext[]>([]);
+	const [quotes, setQuotes] = useState<DisplayContext[]>(() => readWelcomeDraft().quotes);
 	useEffect(() => {
 		syncImageAnnotations(quotes);
 	}, [quotes]);
@@ -710,31 +716,55 @@ export function HeroComposer({
 	// its shape. The first sent message applies the mode (goal: the
 	// message text becomes the objective; plan: session opens in plan
 	// mode). A second tap disarms.
-	const [planArmed, setPlanArmed] = useState(false);
-	const [goalArmed, setGoalArmed] = useState(false);
-	const [guidedArmed, setGuidedArmed] = useState(false);
+	const [planArmed, setPlanArmed] = useState<boolean>(() => readWelcomeDraft().armed.planArmed);
+	const [goalArmed, setGoalArmed] = useState<boolean>(
+		() => memoryMode === "persistent" && readWelcomeDraft().armed.goalArmed,
+	);
+	const [guidedArmed, setGuidedArmed] = useState<boolean>(
+		() => memoryMode === "persistent" && readWelcomeDraft().armed.guidedArmed,
+	);
+	useEffect(() => {
+		writeWelcomeMeta(quotes, { planArmed, goalArmed, guidedArmed });
+	}, [quotes, planArmed, goalArmed, guidedArmed]);
+	useEffect(() => {
+		return subscribeWelcomeDraftRestore(restored => {
+			setText(restored.text);
+			setQuotes(restored.quotes);
+			setPlanArmed(restored.armed.planArmed);
+			setGoalArmed(memoryMode === "persistent" && restored.armed.goalArmed);
+			setGuidedArmed(memoryMode === "persistent" && restored.armed.guidedArmed);
+			requestAnimationFrame(() => autosize(taRef.current));
+		});
+	}, [memoryMode]);
 	const [prewalkArmed, setPrewalkArmed] = useState<boolean | null>(null);
 	const [prewalkTargetLabel, setPrewalkTargetLabel] = useState<string | null>(null);
 	useEffect(() => {
 		if (!rpc) return;
 		let alive = true;
-		void rpc
-			.request<{
-				"prewalk.enabled"?: boolean;
-				modelRoles?: Record<string, string>;
-				resolvedRoleModels?: {
-					executor?: { id?: string; name?: string } | null;
-					smol?: { id?: string; name?: string } | null;
-				};
-			}>("settings.get", { keys: ["prewalk.enabled", "modelRoles", "resolvedRoleModels"] })
-			.then(res => {
-				if (!alive) return;
-				setPrewalkArmed(prev => (prev === null ? Boolean(res?.["prewalk.enabled"]) : prev));
-				setPrewalkTargetLabel(resolveOrchestratorRoleDisplay(res?.modelRoles, res?.resolvedRoleModels).targetLabel);
-			})
-			.catch(() => {});
+		const load = (): void => {
+			void rpc
+				.request<{
+					"prewalk.enabled"?: boolean;
+					modelRoles?: Record<string, string>;
+					resolvedRoleModels?: {
+						executor?: { id?: string; name?: string } | null;
+						smol?: { id?: string; name?: string } | null;
+					};
+				}>("settings.get", { keys: ["prewalk.enabled", "modelRoles", "resolvedRoleModels"] })
+				.then(res => {
+					if (!alive) return;
+					setPrewalkArmed(prev => (prev === null ? Boolean(res?.["prewalk.enabled"]) : prev));
+					setPrewalkTargetLabel(
+						resolveOrchestratorRoleDisplay(res?.modelRoles, res?.resolvedRoleModels).targetLabel,
+					);
+				})
+				.catch(() => {});
+		};
+		load();
+		window.addEventListener("musepi-gui-model-roles-changed", load);
 		return () => {
 			alive = false;
+			window.removeEventListener("musepi-gui-model-roles-changed", load);
 		};
 	}, [rpc]);
 	const [pluginHomeWallpaperLoaded, setPluginHomeWallpaperLoaded] = useState(false);
@@ -815,7 +845,11 @@ export function HeroComposer({
 				.then(v => {
 					setSttEnabled(v?.["stt.enabled"] !== false);
 					const t = v?.["stt.submitTrigger"];
-					if (typeof t === "string" && t !== "never") setSttSubmitTrigger(t as SttSubmitTrigger);
+					setSttSubmitTrigger(
+						typeof t === "string" && (STT_SUBMIT_TRIGGERS as readonly string[]).includes(t)
+							? (t as SttSubmitTrigger)
+							: "never",
+					);
 					setWordReplacements(typeof v?.["stt.wordReplacements"] === "string" ? v["stt.wordReplacements"] : "");
 					setCleanupFillers(v?.["stt.cleanupFillers"] !== false);
 					setSttModelKey(typeof v?.["stt.modelName"] === "string" ? v["stt.modelName"] : "");
@@ -1730,6 +1764,17 @@ export function HeroComposer({
 			return;
 		}
 		const imageParts = attachmentImageParts(attachments);
+		const rawDraftText = text.trim() === trimmed ? text : trimmed;
+		stageWelcomeLaunch({
+			text: rawDraftText,
+			attachments,
+			quotes,
+			armed: {
+				planArmed,
+				goalArmed: memoryMode === "persistent" && goalArmed,
+				guidedArmed: memoryMode === "persistent" && guidedArmed,
+			},
+		});
 		captureSendFlight(
 			formRef.current ?? taRef.current?.dom?.closest(".gui-composer-shell, .gui-composer-frame"),
 			trimmed,
