@@ -984,4 +984,34 @@ describe("CI contract coverage", () => {
 		const steps = allSteps(readYaml(".github/workflows/ci.yml").jobs?.check);
 		expect(steps.some(step => step.run?.includes("scripts/ci-contract.test.ts"))).toBe(true);
 	});
+
+	it("uses LLVM lld on Linux Bazel runners, scopes PR cache fallback, and batches x64 addon builds", () => {
+		const action = Bun.YAML.parse(
+			fs.readFileSync(path.join(repoRoot, ".github/actions/bazel-cache/action.yml"), "utf8"),
+		) as { runs?: { steps?: Array<WorkflowStep & { name?: string; if?: string }> } };
+		const actionSteps = action.runs?.steps ?? [];
+
+		const lldStep = actionSteps.find(step => step.name === "Ensure LLVM lld linker on Linux");
+		expect(lldStep?.if).toBe("runner.os == 'Linux'");
+		expect(lldStep?.run).toContain("command -v ld.lld");
+		expect(lldStep?.run).toContain("apt-get install -y --no-install-recommends lld");
+
+		const backendStep = actionSteps.find(step => step.id === "backend");
+		expect(backendStep?.env?.CONFIG_HASH).toContain("'.github/actions/bazel-cache/action.yml'");
+		expect(backendStep?.env?.EVENT_NAME).toBe("${{ github.event_name }}");
+		expect(backendStep?.run).toContain("bazel-disk-v3-");
+		expect(backendStep?.run).toContain('if [ "$EVENT_NAME" = "pull_request" ]; then');
+		expect(backendStep?.run).toContain('echo "$scope_prefix"');
+
+		const restoreStep = actionSteps.find(step => step.id === "restore");
+		expect(restoreStep?.with?.["restore-keys"]).toBe("${{ steps.backend.outputs.restore-keys }}");
+
+		const nativeSteps = readYaml(".github/workflows/ci.yml").jobs?.native_addons_x64?.steps ?? [];
+		const addonRun =
+			nativeSteps.find(step => (step as WorkflowStep & { name?: string }).name === "Build native addons (x64 gnu)")
+				?.run ?? "";
+		expect(addonRun).not.toContain("for target in");
+		expect(addonRun).toContain("//:natives-linux-x64-baseline");
+		expect(addonRun).toContain("//:natives-linux-x64-modern");
+	});
 });

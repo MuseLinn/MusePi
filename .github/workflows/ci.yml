@@ -453,12 +453,9 @@ jobs:
               set -eo pipefail
               if [ "$(ulimit -Sn)" != unlimited ] && [ "$(ulimit -Sn)" -lt 65536 ]; then ulimit -Sn 65536 || true; fi
               # 每组 job 构建自己的平台子集（磁盘约束，见 job 注释）
-              : > "$RUNNER_TEMP/bazel-build.log"
-              for target in \
-                natives-linux-x64-baseline \
-                natives-linux-x64-modern; do
-                bazelisk --bazelrc="${{ steps.cache.outputs.rc }}" build "//:$target" 2>&1 | tee -a "$RUNNER_TEMP/bazel-build.log"
-              done
+              bazelisk --bazelrc="${{ steps.cache.outputs.rc }}" build \
+                //:natives-linux-x64-baseline \
+                //:natives-linux-x64-modern 2>&1 | tee "$RUNNER_TEMP/bazel-build.log"
          - name: Save prebuilt x64 native addons
            if: ${{ steps.prebuilt.outputs.cache-hit != 'true' && (needs.changes.outputs.engine == 'true' || needs.changes.outputs.gui == 'true' || needs.changes.outputs.tui == 'true' || needs.changes.outputs.native == 'true') }}
            uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -18,6 +18,11 @@ description: >
    the save — without the source component the first archive for a config
    generation would permanently shadow newer source states).
 
+   Linux runners ensure LLVM lld is installed so rules_cc auto-selects
+   -fuse-ld=lld instead of falling back to the deprecated GNU gold linker.
+   Read-only pull_request restores also add a scope-level fallback prefix
+   so PRs touching Bazel config reuse the latest main disk-cache archive.
+
 inputs:
    scope:
       description: Disk-cache key discriminator shared by compatible consumers
@@ -46,12 +51,29 @@ outputs:
 runs:
    using: composite
    steps:
+      - name: Ensure LLVM lld linker on Linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+           set -euo pipefail
+           # rules_cc's unix_cc_configure probes lld before gold; stock ubuntu-22.04
+           # runners ship binutils ld.gold without lld, causing rustc's deprecated
+           # gold warning and slower links on host rust_test/exec actions. Installing
+           # lld lets rules_cc auto-select -fuse-ld=lld without leaking host flags
+           # into hermetic zig/msvc cross toolchains.
+           if command -v ld.lld >/dev/null 2>&1; then
+             exit 0
+           fi
+           sudo apt-get update -qq
+           sudo apt-get install -y --no-install-recommends lld
+
       - name: Detect bazel cache backend
         id: backend
         shell: bash
         env:
-           CONFIG_HASH: ${{ hashFiles('Cargo.toml', 'Cargo.lock', 'MODULE.bazel', 'MODULE.bazel.lock', 'rust-toolchain.toml', 'rustfmt.toml', '.bazelrc', '.bazelignore', '.bazelversion', 'bazel/**') }}
+           CONFIG_HASH: ${{ hashFiles('Cargo.toml', 'Cargo.lock', 'MODULE.bazel', 'MODULE.bazel.lock', 'rust-toolchain.toml', 'rustfmt.toml', '.bazelrc', '.bazelignore', '.bazelversion', 'bazel/**', '.github/actions/bazel-cache/action.yml') }}
            SOURCE_HASH: ${{ hashFiles('crates/**', 'BUILD.bazel') }}
+           EVENT_NAME: ${{ github.event_name }}
         run: |
            set -euo pipefail
            remote=false
@@ -60,13 +82,20 @@ runs:
            elif [ -n "${BAZEL_REMOTE_USER:-}" ] || [ -n "${BAZEL_REMOTE_PASSWORD:-}" ]; then
              echo "::warning::BAZEL_REMOTE_USER or BAZEL_REMOTE_PASSWORD is set without the other; falling back to local disk cache"
            fi
-           key="bazel-disk-v3-${{ inputs.scope }}-${{ runner.os }}-${{ runner.arch }}-$CONFIG_HASH-$SOURCE_HASH"
-           prefix="bazel-disk-v3-${{ inputs.scope }}-${{ runner.os }}-${{ runner.arch }}-$CONFIG_HASH-"
+           scope_prefix="bazel-disk-v3-${{ inputs.scope }}-${{ runner.os }}-${{ runner.arch }}-"
+           key="${scope_prefix}$CONFIG_HASH-$SOURCE_HASH"
+           prefix="${scope_prefix}$CONFIG_HASH-"
            xwin_key="xwin-cache-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bazel/toolchains/msvc/sysroot.bzl') }}"
            {
              echo "remote=$remote"
              echo "cache-key=$key"
              echo "cache-prefix=$prefix"
+             echo "restore-keys<<EOF"
+             echo "$prefix"
+             if [ "$EVENT_NAME" = "pull_request" ]; then
+               echo "$scope_prefix"
+             fi
+             echo "EOF"
              echo "xwin-cache-key=$xwin_key"
            } >> "$GITHUB_OUTPUT"
 
@@ -77,8 +106,7 @@ runs:
         with:
            path: ~/.cache/omp-bazel-disk
            key: ${{ steps.backend.outputs.cache-key }}
-           restore-keys: |
-              ${{ steps.backend.outputs.cache-prefix }}
+           restore-keys: ${{ steps.backend.outputs.restore-keys }}
 
       - name: Restore xwin download cache
         id: restore-xwin
