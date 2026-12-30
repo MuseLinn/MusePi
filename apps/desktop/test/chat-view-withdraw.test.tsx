@@ -178,7 +178,9 @@ describe("ChatView withdraw", () => {
 		expect(transcriptText(host)).not.toContain("second answer");
 		// The dock names the target of the move and offers the single undo.
 		expect(dockOffered(host)).toBe(true);
-		expect(host.querySelector(`.gui-revert-dock [title="${t("general.undoJump")}"]`) === null).toBe(false);
+		const restore = host.querySelector<HTMLButtonElement>(".gui-revert-dock .gui-revert-dock-restore");
+		expect(restore !== null).toBe(true);
+		expect(restore?.textContent).toContain(t("tools.restore"));
 	}, 20000);
 
 	it("holds the guarantee when the local chain is cut (live sessions omit parentId)", async () => {
@@ -232,7 +234,7 @@ describe("ChatView withdraw", () => {
 		// Undo jumps back to the leaf the withdraw came from.
 		leaf = { leafId: "a2", path: ["u1", "a1", "u2", "a2"], pathEntries: [] };
 		await act(async () =>
-			host.querySelector<HTMLButtonElement>(`.gui-revert-dock [title="${t("general.undoJump")}"]`)!.click(),
+			host.querySelector<HTMLButtonElement>(".gui-revert-dock .gui-revert-dock-restore")!.click(),
 		);
 		await act(async () => Bun.sleep(240));
 
