@@ -129,6 +129,9 @@ export function connectorToMCPServer(
 		const oauth: NonNullable<MCPServer["oauth"]> = {};
 		if (clientId) oauth.clientId = clientId;
 		if (clientSecret) oauth.clientSecret = clientSecret;
+		if (entry.oauth?.authorizationUrl) oauth.authorizationUrl = entry.oauth.authorizationUrl;
+		if (entry.oauth?.tokenUrl) oauth.tokenUrl = entry.oauth.tokenUrl;
+		if (entry.oauth?.scopes) oauth.scopes = entry.oauth.scopes;
 		if (entry.oauth?.callbackPort !== undefined) oauth.callbackPort = entry.oauth.callbackPort;
 		if (entry.oauth?.callbackPath) oauth.callbackPath = entry.oauth.callbackPath;
 		if (entry.oauth?.deviceAuthorizationUrl) oauth.deviceAuthorizationUrl = entry.oauth.deviceAuthorizationUrl;

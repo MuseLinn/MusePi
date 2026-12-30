@@ -139,7 +139,7 @@ describe("Python tool bridge HTTP server", () => {
 		});
 		const session = makeSession(new Map([["read", readTool]]));
 		const info = await ensurePyToolBridge();
-		const statusEvents: Array<{ op: string }> = [];
+		const statusEvents: Array<{ op: string; status?: string }> = [];
 		const unregister = registerPyToolBridge("status-session", "run-status", {
 			toolSession: session,
 			emitStatus: event => statusEvents.push(event),
@@ -155,8 +155,11 @@ describe("Python tool bridge HTTP server", () => {
 			// timeout-pause/resume are watchdog-control events on the same
 			// channel; production consumers drop them before rendering.
 			const toolEvents = statusEvents.filter(event => !isEvalTimeoutControlEvent(event));
-			expect(toolEvents).toHaveLength(1);
-			expect(toolEvents[0]!.op).toBe("read");
+			expect(toolEvents).toHaveLength(2);
+			expect(toolEvents.map(event => ({ op: event.op, status: event.status }))).toEqual([
+				{ op: "read", status: "running" },
+				{ op: "read", status: "done" },
+			]);
 		} finally {
 			unregister();
 		}
