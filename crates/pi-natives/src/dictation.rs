@@ -23,7 +23,9 @@ impl DictationKeyMonitor {
 	#[napi(constructor)]
 	pub fn new(
 		accelerator: String,
-		#[napi(ts_arg_type = "(error: Error | null, event: \"press\" | \"release\" | \"cancel\") => void")]
+		#[napi(
+			ts_arg_type = "(error: Error | null, event: \"press\" | \"release\" | \"cancel\") => void"
+		)]
 		callback: DictationCallback,
 	) -> Result<Self> {
 		#[cfg(windows)]
@@ -151,13 +153,13 @@ pub struct ModifierBits(pub u8);
 	allow(dead_code, reason = "Windows VK modifier bitmask; exercised by tests off-Windows")
 )]
 impl ModifierBits {
-	pub const LCTRL: u8 = 1 << 0;
-	pub const RCTRL: u8 = 1 << 1;
 	pub const LALT: u8 = 1 << 2;
-	pub const RALT: u8 = 1 << 3;
+	pub const LCTRL: u8 = 1 << 0;
 	pub const LSHIFT: u8 = 1 << 4;
-	pub const RSHIFT: u8 = 1 << 5;
 	pub const LWIN: u8 = 1 << 6;
+	pub const RALT: u8 = 1 << 3;
+	pub const RCTRL: u8 = 1 << 1;
+	pub const RSHIFT: u8 = 1 << 5;
 	pub const RWIN: u8 = 1 << 7;
 
 	pub const fn from_vk(vk: u32) -> Option<u8> {
@@ -226,7 +228,9 @@ fn parse_modifier_token(token: &str) -> Option<ModifierReq> {
 		"rightshift" | "rshift" => (ModifierKind::Shift, ModifierSide::Right),
 		"super" | "meta" | "win" => (ModifierKind::Super, ModifierSide::Either),
 		"leftsuper" | "leftmeta" | "leftwin" | "lwin" => (ModifierKind::Super, ModifierSide::Left),
-		"rightsuper" | "rightmeta" | "rightwin" | "rwin" => (ModifierKind::Super, ModifierSide::Right),
+		"rightsuper" | "rightmeta" | "rightwin" | "rwin" => {
+			(ModifierKind::Super, ModifierSide::Right)
+		},
 		_ => return None,
 	};
 	Some(ModifierReq { kind, side })
@@ -240,9 +244,16 @@ impl HoldChord {
 	pub fn parse(accelerator: &str) -> std::result::Result<Self, String> {
 		let mut modifiers: Vec<ModifierReq> = Vec::new();
 		let mut key = None;
-		for token in accelerator.split('+').map(str::trim).filter(|token| !token.is_empty()) {
+		for token in accelerator
+			.split('+')
+			.map(str::trim)
+			.filter(|token| !token.is_empty())
+		{
 			if let Some(modifier) = parse_modifier_token(token) {
-				if let Some(existing) = modifiers.iter_mut().find(|entry| entry.kind == modifier.kind) {
+				if let Some(existing) = modifiers
+					.iter_mut()
+					.find(|entry| entry.kind == modifier.kind)
+				{
 					*existing = modifier;
 				} else {
 					modifiers.push(modifier);
@@ -442,10 +453,16 @@ impl HoldChordMonitor {
 			KeyEventKind::Up => {
 				if self.active && !self.chord.all_modifiers_held(event.held_modifiers) {
 					self.active = false;
-					self.dirty = event.held_modifiers.any_required_down(self.chord.modifiers());
+					self.dirty = event
+						.held_modifiers
+						.any_required_down(self.chord.modifiers());
 					return Some(DictationTransition::Release);
 				}
-				if self.dirty && !event.held_modifiers.any_required_down(self.chord.modifiers()) {
+				if self.dirty
+					&& !event
+						.held_modifiers
+						.any_required_down(self.chord.modifiers())
+				{
 					self.dirty = false;
 				}
 			},
@@ -507,15 +524,19 @@ mod windows_hook {
 	}
 
 	fn send_menu_masked_release(vk: u32, scan_code: u32, flags: u32) -> bool {
-		let extended = if flags & LLKHF_EXTENDED != 0 { KEYEVENTF_EXTENDEDKEY } else { 0 };
+		let extended = if flags & LLKHF_EXTENDED != 0 {
+			KEYEVENTF_EXTENDEDKEY
+		} else {
+			0
+		};
 		let input = |w_vk: u16, w_scan: u16, dw_flags: u32| INPUT {
-			r#type: INPUT_KEYBOARD,
+			r#type:    INPUT_KEYBOARD,
 			Anonymous: INPUT_0 {
 				ki: KEYBDINPUT {
-					wVk: w_vk,
-					wScan: w_scan,
-					dwFlags: dw_flags,
-					time: 0,
+					wVk:         w_vk,
+					wScan:       w_scan,
+					dwFlags:     dw_flags,
+					time:        0,
 					dwExtraInfo: 0,
 				},
 			},
@@ -526,7 +547,8 @@ mod windows_hook {
 			input(vk as u16, scan_code as u16, KEYEVENTF_KEYUP | extended),
 		];
 		// SAFETY: `inputs` is a valid contiguous slice of INPUT structures.
-		let sent = unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), size_of::<INPUT>() as i32) };
+		let sent =
+			unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), size_of::<INPUT>() as i32) };
 		sent as usize == inputs.len()
 	}
 
@@ -698,17 +720,21 @@ mod macos_hook {
 	fn parse_chord(accelerator: &str) -> std::result::Result<MacChord, String> {
 		let mut modifiers = CGEventFlags::empty();
 		let mut keycode: Option<u32> = None;
-		for token in accelerator.split('+').map(str::trim).filter(|token| !token.is_empty()) {
+		for token in accelerator
+			.split('+')
+			.map(str::trim)
+			.filter(|token| !token.is_empty())
+		{
 			match token.to_ascii_lowercase().as_str() {
-				"commandorcontrol" | "command" | "cmd" | "super" | "meta" | "win"
-				| "leftsuper" | "leftmeta" | "leftwin" | "lwin"
-				| "rightsuper" | "rightmeta" | "rightwin" | "rwin" => {
+				"commandorcontrol" | "command" | "cmd" | "super" | "meta" | "win" | "leftsuper"
+				| "leftmeta" | "leftwin" | "lwin" | "rightsuper" | "rightmeta" | "rightwin"
+				| "rwin" => {
 					modifiers |= CGEventFlags::MaskCommand;
 				},
-				"control" | "ctrl" | "leftcontrol" | "leftctrl" | "lctrl"
-				| "rightcontrol" | "rightctrl" | "rctrl" => modifiers |= CGEventFlags::MaskControl,
-				"alt" | "option" | "opt" | "leftalt" | "leftoption" | "lalt"
-				| "rightalt" | "rightoption" | "ralt" => modifiers |= CGEventFlags::MaskAlternate,
+				"control" | "ctrl" | "leftcontrol" | "leftctrl" | "lctrl" | "rightcontrol"
+				| "rightctrl" | "rctrl" => modifiers |= CGEventFlags::MaskControl,
+				"alt" | "option" | "opt" | "leftalt" | "leftoption" | "lalt" | "rightalt"
+				| "rightoption" | "ralt" => modifiers |= CGEventFlags::MaskAlternate,
 				"shift" | "leftshift" | "lshift" | "rightshift" | "rshift" => {
 					modifiers |= CGEventFlags::MaskShift;
 				},
@@ -722,8 +748,11 @@ mod macos_hook {
 		}
 		if modifiers.is_empty() {
 			if let Some(code) = keycode
-				&& [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90]
-					.contains(&code)
+				&& [
+					122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79,
+					80, 90,
+				]
+				.contains(&code)
 			{
 				return Ok(MacChord { keycode: Some(code), modifiers });
 			}
@@ -946,7 +975,8 @@ mod macos_hook {
 					// SAFETY: context_ptr stays allocated until Drop joins this
 					// thread.
 					let context_ref = unsafe { &*(context_ptr as *const MacMonitorContext) };
-					// kCGEventKeyDown (10) | kCGEventKeyUp (11) | kCGEventFlagsChanged (12) mask bits.
+					// kCGEventKeyDown (10) | kCGEventKeyUp (11) |
+					// kCGEventFlagsChanged (12) mask bits.
 					let mask: u64 = (1 << 10) | (1 << 11) | (1 << 12);
 					let callback_fn: CGEventTapCallBack = Some(observe);
 					// SAFETY: listen-only session tap; the callback only reads
@@ -1068,7 +1098,9 @@ mod linux_hook {
 	fn keysyms_for(token: &str) -> Option<(u8, Vec<Keysym>)> {
 		// (group_id, keysyms): group_id deduplicates same modifier kind.
 		match token.to_ascii_lowercase().as_str() {
-			"commandorcontrol" | "command" | "cmd" | "control" | "ctrl" => Some((0, vec![0xffe3, 0xffe4])),
+			"commandorcontrol" | "command" | "cmd" | "control" | "ctrl" => {
+				Some((0, vec![0xffe3, 0xffe4]))
+			},
 			"leftcontrol" | "leftctrl" | "lctrl" => Some((0, vec![0xffe3])),
 			"rightcontrol" | "rightctrl" | "rctrl" => Some((0, vec![0xffe4])),
 			"alt" | "option" | "opt" => Some((1, vec![0xffe9, 0xffea])),
@@ -1170,7 +1202,11 @@ mod linux_hook {
 
 		let mut modifier_entries: Vec<(u8, Vec<Keycode>)> = Vec::new();
 		let mut main_key: Option<Keysym> = None;
-		for token in accelerator.split('+').map(str::trim).filter(|token| !token.is_empty()) {
+		for token in accelerator
+			.split('+')
+			.map(str::trim)
+			.filter(|token| !token.is_empty())
+		{
 			if let Some((group_id, symbols)) = keysyms_for(token) {
 				let codes = keycodes_for(&symbols);
 				if codes.is_empty() {
@@ -1196,7 +1232,10 @@ mod linux_hook {
 			let main_keycode = *main_codes
 				.first()
 				.ok_or_else(|| format!("dictation key not found on this keyboard: {accelerator}"))?;
-			return Ok(LinuxChord { main_keycode: Some(main_keycode), modifier_groups: Vec::new() });
+			return Ok(LinuxChord {
+				main_keycode:    Some(main_keycode),
+				modifier_groups: Vec::new(),
+			});
 		}
 		if main_key.is_none() && modifier_entries.len() == 1 && modifier_entries[0].0 == 2 {
 			return Err("shift alone cannot be a dictation shortcut".into());
@@ -1211,7 +1250,10 @@ mod linux_hook {
 		} else {
 			None
 		};
-		let modifier_groups = modifier_entries.into_iter().map(|(_, codes)| codes).collect();
+		let modifier_groups = modifier_entries
+			.into_iter()
+			.map(|(_, codes)| codes)
+			.collect();
 		Ok(LinuxChord { main_keycode, modifier_groups })
 	}
 
@@ -1392,13 +1434,10 @@ mod tests {
 	fn parses_supported_accelerators_and_rejects_bare_keys() {
 		let chord = HoldChord::parse("CommandOrControl+Alt+Space").unwrap();
 		assert_eq!(chord.key(), Some(0x20));
-		assert_eq!(
-			chord.modifiers(),
-			&[
-				ModifierReq { kind: ModifierKind::Control, side: ModifierSide::Either },
-				ModifierReq { kind: ModifierKind::Alt, side: ModifierSide::Either },
-			]
-		);
+		assert_eq!(chord.modifiers(), &[
+			ModifierReq { kind: ModifierKind::Control, side: ModifierSide::Either },
+			ModifierReq { kind: ModifierKind::Alt, side: ModifierSide::Either },
+		]);
 		assert!(HoldChord::parse("Control+Shift+F4").is_ok());
 		assert!(HoldChord::parse("F8").is_ok());
 		assert!(HoldChord::parse("Alt").is_ok());
@@ -1452,7 +1491,10 @@ mod tests {
 		assert_eq!(monitor.reduce(event(0x20, KeyEventKind::Up)), None);
 
 		let mut monitor_alt = HoldChordMonitor::new(chord);
-		assert_eq!(monitor_alt.reduce(event(0x20, KeyEventKind::Down)), Some(DictationTransition::Press));
+		assert_eq!(
+			monitor_alt.reduce(event(0x20, KeyEventKind::Down)),
+			Some(DictationTransition::Press)
+		);
 		assert_eq!(
 			monitor_alt.reduce(mod_event(0xa4, KeyEventKind::Up, ModifierBits::LCTRL)),
 			Some(DictationTransition::Release)
@@ -1481,10 +1523,7 @@ mod tests {
 			monitor.reduce(mod_event(0xa4, KeyEventKind::Down, ModifierBits::LALT)),
 			Some(DictationTransition::Press)
 		);
-		assert_eq!(
-			monitor.reduce(mod_event(0xa4, KeyEventKind::Down, ModifierBits::LALT)),
-			None
-		);
+		assert_eq!(monitor.reduce(mod_event(0xa4, KeyEventKind::Down, ModifierBits::LALT)), None);
 		assert_eq!(
 			monitor.reduce(mod_event(0xa4, KeyEventKind::Up, 0)),
 			Some(DictationTransition::Release)
@@ -1497,10 +1536,7 @@ mod tests {
 		let mut monitor = HoldChordMonitor::new(chord);
 
 		// Right Alt never triggers LeftAlt binding.
-		assert_eq!(
-			monitor.reduce(mod_event(0xa5, KeyEventKind::Down, ModifierBits::RALT)),
-			None
-		);
+		assert_eq!(monitor.reduce(mod_event(0xa5, KeyEventKind::Down, ModifierBits::RALT)), None);
 		assert_eq!(monitor.reduce(mod_event(0xa5, KeyEventKind::Up, 0)), None);
 
 		// Alt+Tab cancels active hold and cleans dirty on release.
@@ -1529,10 +1565,7 @@ mod tests {
 			)),
 			Some(DictationTransition::Cancel)
 		);
-		assert_eq!(
-			monitor.reduce(mod_event(0xa0, KeyEventKind::Up, ModifierBits::LALT)),
-			None
-		);
+		assert_eq!(monitor.reduce(mod_event(0xa0, KeyEventKind::Up, ModifierBits::LALT)), None);
 		assert_eq!(monitor.reduce(mod_event(0xa4, KeyEventKind::Up, 0)), None);
 
 		// Clean press/release after Shift cancel.
@@ -1553,10 +1586,7 @@ mod tests {
 		assert!(chord.masks_windows_menu());
 		let mut monitor = HoldChordMonitor::new(chord);
 
-		assert_eq!(
-			monitor.reduce(mod_event(0xa2, KeyEventKind::Down, ModifierBits::LCTRL)),
-			None
-		);
+		assert_eq!(monitor.reduce(mod_event(0xa2, KeyEventKind::Down, ModifierBits::LCTRL)), None);
 		assert_eq!(
 			monitor.reduce(mod_event(
 				0xa4,
@@ -1570,7 +1600,8 @@ mod tests {
 			monitor.reduce(mod_event(0xa4, KeyEventKind::Up, ModifierBits::LCTRL)),
 			Some(DictationTransition::Release)
 		);
-		// Re-pressing Alt without releasing Ctrl stays dirty (no accidental restart).
+		// Re-pressing Alt without releasing Ctrl stays dirty (no accidental
+		// restart).
 		assert_eq!(
 			monitor.reduce(mod_event(
 				0xa4,
@@ -1579,16 +1610,10 @@ mod tests {
 			)),
 			None
 		);
-		assert_eq!(
-			monitor.reduce(mod_event(0xa4, KeyEventKind::Up, ModifierBits::LCTRL)),
-			None
-		);
+		assert_eq!(monitor.reduce(mod_event(0xa4, KeyEventKind::Up, ModifierBits::LCTRL)), None);
 		assert_eq!(monitor.reduce(mod_event(0xa2, KeyEventKind::Up, 0)), None);
 		// Fresh clean combo triggers again.
-		assert_eq!(
-			monitor.reduce(mod_event(0xa2, KeyEventKind::Down, ModifierBits::LCTRL)),
-			None
-		);
+		assert_eq!(monitor.reduce(mod_event(0xa2, KeyEventKind::Down, ModifierBits::LCTRL)), None);
 		assert_eq!(
 			monitor.reduce(mod_event(
 				0xa4,
