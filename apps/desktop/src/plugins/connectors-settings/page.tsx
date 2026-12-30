@@ -822,6 +822,49 @@ ${connector.category ?? ""}`.toLowerCase();
 			flow?.kind === "waiting";
 		const description =
 			useChineseDescription && connector.descriptionZh ? connector.descriptionZh : connector.description;
+		const statusChips = (
+			<>
+				{connector.verified === "needs-app" && (
+					<span className="gui-provider-chip gui-connector-pill--warn">{t("settings.connectorsNeedsApp")}</span>
+				)}
+				{connector.status !== "disconnected" && (
+					<span
+						className={`gui-provider-chip${connector.status === "connected" ? " gui-connector-pill--ok" : " gui-connector-pill--warn"}`}
+					>
+						{statusLabel(connector.status)}
+					</span>
+				)}
+			</>
+		);
+		if (embedded) {
+			return (
+				<div key={connector.id} data-connector-id={connector.id} className="gui-plugin-card gui-connector-card">
+					<button type="button" className="gui-connector-main" onClick={() => openDetail(connector)}>
+						<span className="gui-plugin-card-icon" aria-hidden="true">
+							{renderGlyph(connector, "row")}
+						</span>
+						<span className="gui-plugin-card-content">
+							<span className="gui-plugin-card-name">{connector.name}</span>
+							<span className="gui-plugin-card-desc">{description}</span>
+							{(connector.verified === "needs-app" || connector.status !== "disconnected") && (
+								<span className="gui-plugin-card-foot">{statusChips}</span>
+							)}
+						</span>
+					</button>
+					<div className="gui-plugin-card-actions">
+						{connector.enabled ? (
+							<Button variant="ghost" size="sm" onClick={() => openDetail(connector)}>
+								{t("settings.connectorsManage")}
+							</Button>
+						) : (
+							<Button variant="ghost" size="sm" disabled={busy} onClick={() => void connect(connector)}>
+								{busy ? t("settings.connectorsStatusConnecting") : t("settings.connectorsConnect")}
+							</Button>
+						)}
+					</div>
+				</div>
+			);
+		}
 		return (
 			<div key={connector.id} data-connector-id={connector.id} className="gui-agent-card gui-connector-card">
 				<button type="button" className="gui-connector-main" onClick={() => openDetail(connector)}>
@@ -831,18 +874,7 @@ ${connector.category ?? ""}`.toLowerCase();
 					<span className="gui-connector-text">
 						<span className="gui-connector-title">
 							<span className="gui-connector-name">{connector.name}</span>
-							{connector.verified === "needs-app" && (
-								<span className="gui-provider-chip gui-connector-pill--warn">
-									{t("settings.connectorsNeedsApp")}
-								</span>
-							)}
-							{connector.status !== "disconnected" && (
-								<span
-									className={`gui-provider-chip${connector.status === "connected" ? " gui-connector-pill--ok" : " gui-connector-pill--warn"}`}
-								>
-									{statusLabel(connector.status)}
-								</span>
-							)}
+							{statusChips}
 						</span>
 						<span className="gui-connector-desc">{description}</span>
 					</span>

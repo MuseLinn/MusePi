@@ -71,7 +71,7 @@ export const DEFAULT_AUTO_POINTER_LIGHT_SELECTOR = [
 	".gui-overview-card",
 	".gui-overview-link",
 	".gui-knowledge-card",
-	".gui-plugin-cards",
+	".gui-plugin-card",
 	".gui-agent-card",
 	".gui-cap-card",
 	".gui-skill-market-card",

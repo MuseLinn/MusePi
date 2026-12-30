@@ -5413,53 +5413,45 @@
 	height: 1px;
 	background: var(--border);
 }
-/* 能力中心：有限的插件列表用无外框的紧凑行；设置里的完整库存保留
- * 整块表面与分隔线，两个入口一眼可分。 */
-.gui-ext-plugins[data-variant="list"] .gui-plugin-cards {
-	border: 0;
-	border-radius: 0;
-	background: transparent;
-}
-@media (min-width: 720px) {
-	.gui-ext-plugins[data-variant="list"] .gui-plugin-cards {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 2px 12px;
-	}
-}
-.gui-ext-plugins[data-variant="list"] .gui-plugin-card {
-	margin-inline: 0;
-	padding-left: 8px;
-	padding-right: 8px;
-	border-radius: var(--radius-lg);
-}
-/* Round highlight only: a full-width separator under it would cut the corners. */
-.gui-ext-plugins[data-variant="list"] .gui-plugin-card + .gui-plugin-card,
-.gui-ext-plugins[data-variant="list"] .gui-plugin-card + .gui-plugin-card::before {
-	border-top: 0;
-	content: none;
-}
-/* Settings keeps the full inventory as a multi-card grid: each entry owns its
- * surface, while the capability center stays a compact management list. */
-.gui-ext-plugins[data-variant="cards"] .gui-plugin-cards {
+/* 能力中心（管理面 + 全部库存）与内嵌连接器统一采用同一套响应式卡片网格，
+ * 每张 .gui-plugin-card 独立承接边框、圆角、悬停底色与近场追光（避免把
+ * .gui-plugin-cards 容器误当成卡片画整列边框竖线）。 */
+.gui-ext-plugins .gui-plugin-cards,
+.gui-capability-connectors .gui-connector-grid {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
 	gap: 10px;
+	margin-top: 6px;
 	border: 0;
 	border-radius: 0;
 	background: transparent;
+	box-shadow: none;
 	overflow: visible;
 }
-.gui-ext-plugins[data-variant="cards"] .gui-plugin-card {
+.gui-ext-plugins .gui-plugin-card,
+.gui-capability-connectors .gui-plugin-card {
+	margin-inline: 0;
+	min-height: 60px;
+	padding: 10px 12px;
 	border: 1px solid var(--border);
 	border-radius: var(--radius-lg);
 	background: var(--color-surface);
+	box-shadow: none;
 	transition:
 		background 120ms ease,
 		border-color 120ms ease;
 }
-.gui-ext-plugins[data-variant="cards"] .gui-plugin-card:hover {
+.gui-ext-plugins .gui-plugin-card::before,
+.gui-ext-plugins .gui-plugin-card + .gui-plugin-card::before {
+	content: none;
+	border-top: 0;
+}
+.gui-ext-plugins .gui-plugin-card:hover,
+.gui-capability-connectors .gui-plugin-card:hover {
 	background: var(--color-surface-raised);
+}
+.gui-ext-plugins .gui-plugin-cards > .gui-ext-package-head {
+	grid-column: 1 / -1;
 }
 .gui-ext-plugins-scope {
 	padding: 2px 2px 8px;
@@ -12379,32 +12371,8 @@ body.gui-resizing {
 	border-color: color-mix(in oklab, oklch(0.68 0.15 150) 30%, transparent);
 }
 
-/* Embedded inside Capability Center → Plugins: adopt UnifiedPluginsView's
- * borderless compact 2-column row anatomy instead of heavy settings cards. */
-.gui-capability-connectors .gui-connector-grid {
-	gap: 2px 12px;
-}
-
-.gui-capability-connectors .gui-connector-card {
-	min-height: 56px;
-	padding: 8px;
-	border: 0;
-	border-radius: var(--radius-lg);
-	background: transparent;
-	box-shadow: none;
-}
-
-.gui-capability-connectors .gui-connector-card:hover {
-	background: var(--color-surface-raised);
-}
-
-.gui-capability-connectors .gui-connector-icon {
-	width: 32px;
-	height: 32px;
-	border: 0.5px solid var(--border);
-	border-radius: var(--radius-lg);
-	background: transparent;
-}
+/* Embedded connectors share `.gui-plugin-card` above (no `.gui-agent-card`
+ * override that could leave orphaned pointer-light bands on borderless rows). */
 
 .gui-connector-name {
 	overflow: hidden;

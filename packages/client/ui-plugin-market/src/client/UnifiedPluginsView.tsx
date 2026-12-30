@@ -1466,7 +1466,7 @@ export function UnifiedPluginsView({
 							<div className="gui-ext-group-title">
 								{t("tools.extPluginsConfig")} · {grouped.settings.length}
 							</div>
-							{renderGroupedRows(grouped.settings)}
+							<div className="gui-plugin-cards">{renderGroupedRows(grouped.settings)}</div>
 						</div>
 					)}
 					{grouped.experimental.length > 0 && (
@@ -1474,7 +1474,7 @@ export function UnifiedPluginsView({
 							<div className="gui-ext-group-title">
 								{t("tools.extPluginsExperimental")} · {grouped.experimental.length}
 							</div>
-							{renderGroupedRows(grouped.experimental)}
+							<div className="gui-plugin-cards">{renderGroupedRows(grouped.experimental)}</div>
 						</div>
 					)}
 					{grouped.official.length > 0 && (
@@ -1482,7 +1482,7 @@ export function UnifiedPluginsView({
 							<div className="gui-ext-group-title">
 								{t("tools.extPluginsBundled")} · {grouped.official.length}
 							</div>
-							{renderGroupedRows(grouped.official)}
+							<div className="gui-plugin-cards">{renderGroupedRows(grouped.official)}</div>
 						</div>
 					)}
 					{heldBack.length > 0 && (
@@ -1491,17 +1491,19 @@ export function UnifiedPluginsView({
 								{t("tools.extPluginsMoreOfficial")} · {heldBack.length}
 							</div>
 							<div className="gui-ext-plugins-scope">{t("tools.extPluginsMoreOfficialHint")}</div>
-							{heldBack.map(e => (
-								<ModuleRow
-									key={e.id}
-									e={e}
-									rpc={rpc}
-									busy={busyId !== null}
-									mcpError={moduleHasMcpError(e)}
-									onToggle={toggleModule}
-									onOpen={item => setDetailId(item.id)}
-								/>
-							))}
+							<div className="gui-plugin-cards">
+								{heldBack.map(e => (
+									<ModuleRow
+										key={e.id}
+										e={e}
+										rpc={rpc}
+										busy={busyId !== null}
+										mcpError={moduleHasMcpError(e)}
+										onToggle={toggleModule}
+										onOpen={item => setDetailId(item.id)}
+									/>
+								))}
+							</div>
 						</div>
 					)}
 					{(grouped.installed.length > 0 || filteredPackages.length > 0 || standaloneModules.length > 0) && (
@@ -1510,41 +1512,43 @@ export function UnifiedPluginsView({
 								{t("tools.extPluginsInstalled")} ·{" "}
 								{grouped.installed.length + filteredPackages.length + standaloneModules.length}
 							</div>
-							{filteredPackages.map(p => (
-								<PackagePluginCard
-									key={p.path}
-									pkg={p}
-									update={updatesByName.get(p.name)}
-									mcpError={packageHasMcpError(p)}
-									uninstallBusy={uninstallBusy}
-									onOpen={() => setPackageDetail(p)}
-									onToggle={() => onTogglePackage(p)}
-									onUninstall={() => uninstallWithConfirm(p)}
-									onCheckUpdates={rpc && !checkingUpdates ? runCheckUpdates : undefined}
-								/>
-							))}
-							{grouped.installed.map(e => (
-								<ModuleRow
-									key={e.id}
-									e={e}
-									rpc={rpc}
-									busy={busyId !== null}
-									mcpError={moduleHasMcpError(e)}
-									onToggle={toggleModule}
-									onOpen={item => setDetailId(item.id)}
-								/>
-							))}
-							{standaloneModules.map(e => (
-								<ModuleRow
-									key={e.id}
-									e={e}
-									rpc={rpc}
-									busy={busyId !== null}
-									mcpError={moduleHasMcpError(e)}
-									onToggle={toggleModule}
-									onOpen={item => setDetailId(item.id)}
-								/>
-							))}
+							<div className="gui-plugin-cards">
+								{filteredPackages.map(p => (
+									<PackagePluginCard
+										key={p.path}
+										pkg={p}
+										update={updatesByName.get(p.name)}
+										mcpError={packageHasMcpError(p)}
+										uninstallBusy={uninstallBusy}
+										onOpen={() => setPackageDetail(p)}
+										onToggle={() => onTogglePackage(p)}
+										onUninstall={() => uninstallWithConfirm(p)}
+										onCheckUpdates={rpc && !checkingUpdates ? runCheckUpdates : undefined}
+									/>
+								))}
+								{grouped.installed.map(e => (
+									<ModuleRow
+										key={e.id}
+										e={e}
+										rpc={rpc}
+										busy={busyId !== null}
+										mcpError={moduleHasMcpError(e)}
+										onToggle={toggleModule}
+										onOpen={item => setDetailId(item.id)}
+									/>
+								))}
+								{standaloneModules.map(e => (
+									<ModuleRow
+										key={e.id}
+										e={e}
+										rpc={rpc}
+										busy={busyId !== null}
+										mcpError={moduleHasMcpError(e)}
+										onToggle={toggleModule}
+										onOpen={item => setDetailId(item.id)}
+									/>
+								))}
+							</div>
 						</div>
 					)}
 				</div>
