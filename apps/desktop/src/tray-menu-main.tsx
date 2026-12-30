@@ -199,8 +199,8 @@ interface UsageCardRow {
 	windows: UsageWindowRow[];
 }
 
-function sourceBadgeLabel(source: QuotaReportSource, isZh: boolean): string {
-	return source === "local-cli" ? (isZh ? "本地 CLI" : "Local CLI") : isZh ? "内置" : "Built-in";
+function sourceBadgeLabel(source: QuotaReportSource): string {
+	return source === "local-cli" ? t("general.usageSourceLocalCli") : t("general.usageSourceBuiltin");
 }
 
 function buildUsageRowsFromReports(reports: readonly UsageReportView[], nowMs: number): UsageCardRow[] {
@@ -311,8 +311,7 @@ function barWidth(fraction: number): string {
 }
 
 export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
-	const locale = useLocale();
-	const isZh = locale.toLowerCase().startsWith("zh");
+	useLocale();
 	const [displayMode, setDisplayMode] = useState<QuotaDisplayMode>(readQuotaDisplayMode);
 	useEffect(() => {
 		const syncMode = (): void => setDisplayMode(readQuotaDisplayMode());
@@ -537,7 +536,9 @@ export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 						<div className="gui-tray-menu__sec-title">{t("tools.usage")}</div>
 						{usageRows.length > 0 && ((usage.totalTokens ?? 0) > 0 || (usage.totalCost ?? 0) > 0) && (
 							<div className="gui-tray-menu__totals">
-								<span>Token {formatTokens(usage.totalTokens)}</span>
+								<span>
+									{t("general.usageTokensLabel")} {formatTokens(usage.totalTokens)}
+								</span>
 								<span className="gui-tray-menu__totals-sep">·</span>
 								<span>${(Number.isFinite(usage.totalCost) ? usage.totalCost! : 0).toFixed(4)}</span>
 							</div>
@@ -553,15 +554,12 @@ export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 											{row.plan && <span className="gui-tray-menu__account-plan">{row.plan}</span>}
 											{row.source && (
 												<span className="gui-tray-menu__source-chip" data-source={row.source}>
-													{sourceBadgeLabel(row.source, isZh)}
+													{sourceBadgeLabel(row.source)}
 												</span>
 											)}
 											{row.stale && (
-												<span
-													className="gui-tray-menu__stale-chip"
-													title={isZh ? "最近刷新失败，显示缓存结果" : "Showing cached data"}
-												>
-													{isZh ? "缓存" : "Cached"}
+												<span className="gui-tray-menu__stale-chip" title={t("general.usageCachedTooltip")}>
+													{t("general.usageCachedBadge")}
 												</span>
 											)}
 										</span>
@@ -611,7 +609,9 @@ export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 													</span>
 													<span className="gui-tray-menu__win-pct">
 														{displayMode === "remaining" && (
-															<span className="gui-tray-menu__win-mode">{isZh ? "剩余" : "left"} </span>
+															<span className="gui-tray-menu__win-mode">
+																{t("general.usageRemainingPrefix")}{" "}
+															</span>
 														)}
 														{pctText}
 													</span>

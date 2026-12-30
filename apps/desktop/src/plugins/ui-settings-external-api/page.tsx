@@ -356,15 +356,15 @@ export function ExternalApiSettingsPage({ rpc }: SlotProps): ReactNode {
 	const snippetText = useMemo(() => {
 		const mcpUrl = status.mcpUrl ?? `http://${status.host}:${status.port}/mcp`;
 		const baseUrl = status.baseUrl ?? `http://${status.host}:${status.port}`;
-		const placeholder = createdToken?.token ?? "<mp_live_token>";
+		const bearerToken = createdToken?.token ?? "<mp_live_token>";
 		if (snippetKind === "claude") {
-			return `claude mcp add --transport http musepi ${mcpUrl} --header "Authorization: Bearer ${placeholder}"`;
+			return `claude mcp add --transport http musepi ${mcpUrl} --header "Authorization: Bearer ${bearerToken}"`;
 		}
 		if (snippetKind === "codex") {
 			return `codex mcp add musepi --url ${mcpUrl} --bearer-token-env-var MUSEPI_API_TOKEN`;
 		}
 		if (snippetKind === "curl") {
-			return `curl -H "Authorization: Bearer ${placeholder}" ${baseUrl}/v1/bots`;
+			return `curl -H "Authorization: Bearer ${bearerToken}" ${baseUrl}/v1/bots`;
 		}
 		return JSON.stringify(
 			{
@@ -372,7 +372,7 @@ export function ExternalApiSettingsPage({ rpc }: SlotProps): ReactNode {
 					musepi: {
 						type: "http",
 						url: mcpUrl,
-						headers: { Authorization: `Bearer ${placeholder}` },
+						headers: { Authorization: `Bearer ${bearerToken}` },
 					},
 				},
 			},

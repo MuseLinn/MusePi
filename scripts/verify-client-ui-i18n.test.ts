@@ -75,6 +75,13 @@ describe("findUiI18nViolations", () => {
 		expect(vs).toHaveLength(0);
 	});
 
+	test("accepts IEC binary size units and ms as immutable tokens", () => {
+		const vs = probe(
+			`export function fmt(n: number) { return <span>{n}ms</span>; } export const u = ["KiB", "MiB", "GiB", "TiB"];`,
+		);
+		expect(vs).toHaveLength(0);
+	});
+
 	test("does not flag non-copy variable names holding literals", () => {
 		// By design only copy-named bindings are inspected; a plain `token`
 		// carrying a non-copy value stays out of scope.

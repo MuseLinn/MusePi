@@ -1,5 +1,5 @@
 /**
- * Per-session right-panel collapse persistence (dsh `ui-sidebar-right` parity).
+ * Per-session right-panel collapse persistence.
  *
  * Each session remembers its own collapsed/open state in a bounded LRU map;
  * sessions that have never toggled inherit the latest manual default stored

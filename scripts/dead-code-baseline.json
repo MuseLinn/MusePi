@@ -55,6 +55,7 @@
 	"exports packages/coding-agent/src/plugins/workspace/compaction-summary/ui/summary-panel.tsx apply",
 	"exports packages/coding-agent/src/plugins/workspace/compaction-summary/ui/summary-panel.tsx default",
 	"exports packages/coding-agent/test/helpers/isolate-agent-dir.ts resetAgentStoresForTest",
+	"exports packages/coding-agent/test/helpers/settings-test-state.ts restoreEnvValue",
 	"exports packages/mnemopi/test/setup.ts disableLocalLlmForTests",
 	"exports packages/mnemopi/test/setup.ts resetModuleStateForTests",
 	"exports packages/mnemopi/test/setup.ts withLocalLlm",

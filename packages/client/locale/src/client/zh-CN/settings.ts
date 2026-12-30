@@ -4555,6 +4555,19 @@ export const settings = {
 		"选择离线本地转录（零接口费用）或 OpenAI 兼容的云端语音识别 API（中英混说与专有名词精度更高）。",
 	"Local (On-device)": "本地模型（离线）",
 	"Run local SenseVoice / Whisper / Parakeet models": "运行本地 SenseVoice / Whisper / Parakeet 模型",
+	"Local on-device speech model. Whisper base/small/large-v3-turbo tiers (transformers.js) are multilingual — Chinese ready (Whisper small is the default); SenseVoiceSmall (sherpa-onnx, INT8) is Chinese-optimized for Mandarin/Cantonese and mixed zh/en speech (auto/zh/en/yue/ja/ko); Parakeet TDT v3 (sherpa-onnx) tops accuracy/speed for English and European languages but does not support Chinese; Qwen3-ASR 0.6B / 1.7B (sherpa-onnx, INT8) offer flagship Chinese, dialect, and 52-language code-switching accuracy (~940 MB / ~2.3 GB). Downloaded on first use.":
+		"端侧本地语音模型。Whisper base/small/large-v3-turbo（transformers.js）多语言、中文可用（默认 Whisper small）；SenseVoiceSmall（sherpa-onnx, INT8）面向普通话/粤语及中英混说优化（auto/zh/en/yue/ja/ko）；Parakeet TDT v3（sherpa-onnx）英语与欧洲语言精度/速度最佳但不支持中文；Qwen3-ASR 0.6B / 1.7B（sherpa-onnx, INT8）提供旗舰级中文、方言与 52 语种混说识别精度（约 940 MB / 2.3 GB）。首次使用时下载。",
+	"Run local SenseVoice / Qwen3-ASR / Whisper / Parakeet models":
+		"运行本地 SenseVoice / Qwen3-ASR / Whisper / Parakeet 模型",
+	"Local Voice CPU Threads": "本地语音 CPU 线程数",
+	"CPU threads for Sherpa-ONNX local speech workers (0 = auto, 2–4 recommended)":
+		"Sherpa-ONNX 本地语音工作进程的 CPU 线程数（0 = 自动，建议 2–4）",
+	"DirectML GPU Adapter": "DirectML 显卡适配器",
+	"Windows DirectML adapter index for ONNX Runtime (-1 = auto-select discrete GPU)":
+		"Windows ONNX Runtime 的 DirectML 显卡索引（-1 = 自动选择独立显卡）",
+	"External Sherpa CUDA Runtime Directory": "外置 Sherpa CUDA 运行时目录",
+	"Optional path to a prebuilt sherpa-onnx CUDA runtime directory (e.g. k2-fsa Windows CUDA release). Leave empty to use the bundled runtime.":
+		"可选的预构建 sherpa-onnx CUDA 运行时目录路径（如 k2-fsa Windows CUDA 发布包）；留空则使用内置运行时。",
 	"Cloud (OpenAI-compatible)": "云端 API（OpenAI 兼容）",
 	"Use OpenAI, Groq, SiliconFlow, or any /audio/transcriptions API":
 		"接入 OpenAI、Groq、SiliconFlow 或任意 /audio/transcriptions 兼容接口",

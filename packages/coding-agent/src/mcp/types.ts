@@ -188,7 +188,7 @@ export const MCP_PROTOCOL_VERSION = "2025-11-25";
 /** Latest stateless MCP specification revision (`server/discover`, `_meta` envelopes). */
 export const MCP_MODERN_PROTOCOL_VERSION = "2026-07-28";
 
-/** Per-server protocol negotiation mode (mirrors opencode / hermes-agent). */
+/** Per-server protocol negotiation mode: auto-negotiate, pin legacy handshake, or pin 2026-07-28. */
 export type MCPProtocolMode = "auto" | "legacy" | "2026-07-28";
 
 /** Handshake-era revisions accepted during `initialize` negotiation (newest-first). */

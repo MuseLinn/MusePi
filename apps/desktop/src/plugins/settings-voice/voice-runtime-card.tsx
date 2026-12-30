@@ -165,12 +165,12 @@ export function VoiceRuntimeCard({ rpc }: VoiceRuntimeCardProps): ReactNode {
 	const sherpaBadgeText = status
 		? status.sherpa.activeProvider === "cpu"
 			? `${t("tools.voiceRuntimeBadgeCpu")} · ${status.sherpa.numThreads} ${t("tools.voiceRuntimeThreadsUnit")}`
-			: `${status.sherpa.activeProvider.toUpperCase()} GPU`
+			: `${status.sherpa.activeProvider.toUpperCase()} ${t("tools.voiceRuntimeBadgeGpu")}`
 		: "…";
 
 	const onnxBadgeText = status
 		? status.onnx.activeProvider === "dml"
-			? `DirectML${selectedGpuName ? ` · ${selectedGpuName}` : ""}`
+			? `${t("tools.voiceRuntimeBadgeDirectMl")}${selectedGpuName ? ` · ${selectedGpuName}` : ""}`
 			: status.onnx.activeProvider === "cpu"
 				? t("tools.voiceRuntimeBadgeCpu")
 				: status.onnx.activeProvider.toUpperCase()

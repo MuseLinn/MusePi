@@ -224,6 +224,7 @@
 	line-height: 1.5;
 	color: var(--fg);
 	overflow-x: auto;
+	overflow-y: clip;
 	white-space: pre;
 }
 

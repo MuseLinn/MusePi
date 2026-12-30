@@ -2301,6 +2301,8 @@ export const tools = {
 	"tools.voiceRuntimeSherpaLabel": "Sherpa-ONNX (Matcha / Kokoro ZH / Qwen3-ASR / SenseVoice)",
 	"tools.voiceRuntimeOnnxLabel": "ONNX Runtime (Kokoro EN / Whisper / Tiny)",
 	"tools.voiceRuntimeBadgeCpu": "CPU",
+	"tools.voiceRuntimeBadgeGpu": "GPU",
+	"tools.voiceRuntimeBadgeDirectMl": "DirectML",
 	"tools.voiceRuntimeFallbackCudaReady":
 		"Discrete GPU and CUDA Toolkit detected, but bundled sherpa-onnx is CPU-only; set an external CUDA runtime directory below.",
 	"tools.voiceRuntimeFallbackNoCuda":

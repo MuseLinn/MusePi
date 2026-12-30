@@ -2239,6 +2239,8 @@ export const tools = {
 	"tools.voiceRuntimeSherpaLabel": "Sherpa-ONNX（Matcha / Kokoro 中文 / Qwen3-ASR / SenseVoice）",
 	"tools.voiceRuntimeOnnxLabel": "ONNX Runtime（Kokoro 英文 / Whisper / 微型模型）",
 	"tools.voiceRuntimeBadgeCpu": "CPU",
+	"tools.voiceRuntimeBadgeGpu": "GPU",
+	"tools.voiceRuntimeBadgeDirectMl": "DirectML",
 	"tools.voiceRuntimeFallbackCudaReady":
 		"已检测到独显与 CUDA 环境，但当前内置 sherpa-onnx 仅含 CPU 后端；可在下方指定外置 CUDA 运行时目录。",
 	"tools.voiceRuntimeFallbackNoCuda":

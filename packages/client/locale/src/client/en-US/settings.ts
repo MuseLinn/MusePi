@@ -4771,6 +4771,19 @@ export const settings = {
 		"Choose on-device local transcription (offline, zero API cost) or an OpenAI-compatible cloud ASR API (higher accuracy for mixed zh/en and technical terms).",
 	"Local (On-device)": "Local (On-device)",
 	"Run local SenseVoice / Whisper / Parakeet models": "Run local SenseVoice / Whisper / Parakeet models",
+	"Local on-device speech model. Whisper base/small/large-v3-turbo tiers (transformers.js) are multilingual — Chinese ready (Whisper small is the default); SenseVoiceSmall (sherpa-onnx, INT8) is Chinese-optimized for Mandarin/Cantonese and mixed zh/en speech (auto/zh/en/yue/ja/ko); Parakeet TDT v3 (sherpa-onnx) tops accuracy/speed for English and European languages but does not support Chinese; Qwen3-ASR 0.6B / 1.7B (sherpa-onnx, INT8) offer flagship Chinese, dialect, and 52-language code-switching accuracy (~940 MB / ~2.3 GB). Downloaded on first use.":
+		"Local on-device speech model. Whisper base/small/large-v3-turbo tiers (transformers.js) are multilingual — Chinese ready (Whisper small is the default); SenseVoiceSmall (sherpa-onnx, INT8) is Chinese-optimized for Mandarin/Cantonese and mixed zh/en speech (auto/zh/en/yue/ja/ko); Parakeet TDT v3 (sherpa-onnx) tops accuracy/speed for English and European languages but does not support Chinese; Qwen3-ASR 0.6B / 1.7B (sherpa-onnx, INT8) offer flagship Chinese, dialect, and 52-language code-switching accuracy (~940 MB / ~2.3 GB). Downloaded on first use.",
+	"Run local SenseVoice / Qwen3-ASR / Whisper / Parakeet models":
+		"Run local SenseVoice / Qwen3-ASR / Whisper / Parakeet models",
+	"Local Voice CPU Threads": "Local Voice CPU Threads",
+	"CPU threads for Sherpa-ONNX local speech workers (0 = auto, 2–4 recommended)":
+		"CPU threads for Sherpa-ONNX local speech workers (0 = auto, 2–4 recommended)",
+	"DirectML GPU Adapter": "DirectML GPU Adapter",
+	"Windows DirectML adapter index for ONNX Runtime (-1 = auto-select discrete GPU)":
+		"Windows DirectML adapter index for ONNX Runtime (-1 = auto-select discrete GPU)",
+	"External Sherpa CUDA Runtime Directory": "External Sherpa CUDA Runtime Directory",
+	"Optional path to a prebuilt sherpa-onnx CUDA runtime directory (e.g. k2-fsa Windows CUDA release). Leave empty to use the bundled runtime.":
+		"Optional path to a prebuilt sherpa-onnx CUDA runtime directory (e.g. k2-fsa Windows CUDA release). Leave empty to use the bundled runtime.",
 	"Cloud (OpenAI-compatible)": "Cloud (OpenAI-compatible)",
 	"Use OpenAI, Groq, SiliconFlow, or any /audio/transcriptions API":
 		"Use OpenAI, Groq, SiliconFlow, or any /audio/transcriptions API",
