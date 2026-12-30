@@ -17,7 +17,9 @@ import { type AuthStorage, REMOTE_REFRESH_SENTINEL } from "../session/auth-stora
 import {
 	connectToServer,
 	disconnectServer,
+	getLastToolsCacheHint,
 	getPrompt,
+	listenForToolChanges,
 	listPrompts,
 	listResources,
 	listResourceTemplates,
@@ -655,7 +657,7 @@ export class MCPManager {
 					const customTools = MCPTool.fromTools(connection, serverTools, reconnect);
 					this.#replaceServerTools(name, customTools);
 					void this.#onToolsChanged?.(this.#tools);
-					void this.toolCache?.set(name, config, serverTools);
+					void this.toolCache?.set(name, config, serverTools, getLastToolsCacheHint(connection));
 
 					onStatus?.({ type: "connected", serverName: name });
 					await this.#loadServerResourcesAndPrompts(name, connection);
@@ -956,6 +958,19 @@ export class MCPManager {
 		options?: { oauth?: boolean; serverName?: string },
 	): Promise<MCPServerConfig> {
 		return this.#resolveAuthConfig(config, options);
+	}
+
+	/**
+	 * Return known tool definitions for a server without opening a new connection:
+	 * prefers the live connection's `tools`, falling back to `MCPToolCache` when
+	 * the server config is known. Returns `undefined` when neither is available.
+	 */
+	async getKnownServerTools(name: string): Promise<MCPToolDefinition[] | undefined> {
+		const live = this.#connections.get(name)?.tools;
+		if (live !== undefined) return live;
+		const config = this.#serverConfigs.get(name);
+		if (!config || !this.toolCache) return undefined;
+		return (await this.toolCache.get(name, config)) ?? undefined;
 	}
 
 	/**
@@ -1412,7 +1427,7 @@ export class MCPManager {
 			const serverTools = await listTools(connection);
 			const reconnect = (options?: { authChallenge?: MCPAuthChallenge }) => this.reconnectServer(name, options);
 			const customTools = MCPTool.fromTools(connection, serverTools, reconnect);
-			void this.toolCache?.set(name, config, serverTools);
+			void this.toolCache?.set(name, config, serverTools, getLastToolsCacheHint(connection));
 			this.#replaceServerTools(name, customTools);
 			void this.#onToolsChanged?.(this.#tools);
 			void this.#loadServerResourcesAndPrompts(name, connection);
@@ -1431,6 +1446,14 @@ export class MCPManager {
 	 * Shared between initial connection and reconnection.
 	 */
 	async #loadServerResourcesAndPrompts(name: string, connection: MCPServerConnection): Promise<void> {
+		if (connection.stateless && connection.capabilities.tools?.listChanged) {
+			try {
+				await listenForToolChanges(connection);
+			} catch (error) {
+				logger.debug("Failed to subscribe to MCP tool changes", { path: `mcp:${name}`, error });
+			}
+		}
+
 		if (serverSupportsResources(connection.capabilities)) {
 			try {
 				await this.refreshServerResources(name);
@@ -1463,7 +1486,7 @@ export class MCPManager {
 		const serverTools = await listTools(connection);
 		const reconnect = () => this.reconnectServer(name);
 		const customTools = MCPTool.fromTools(connection, serverTools, reconnect);
-		void this.toolCache?.set(name, connection.config, serverTools);
+		void this.toolCache?.set(name, connection.config, serverTools, getLastToolsCacheHint(connection));
 
 		// Replace tools from this server
 		this.#replaceServerTools(name, customTools);

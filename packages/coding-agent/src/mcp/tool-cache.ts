@@ -15,6 +15,8 @@ type MCPToolCachePayload = {
 	version: number;
 	configHash: string;
 	tools: MCPToolDefinition[];
+	/** Optional server-hinted expiration epoch in ms (honored in addition to agent.db TTL). */
+	expiresAtMs?: number;
 };
 
 function stableClone(value: unknown): unknown {
@@ -74,6 +76,7 @@ export class MCPToolCache {
 		if (parsed.version !== CACHE_VERSION) return null;
 		if (typeof parsed.configHash !== "string") return null;
 		if (!Array.isArray(parsed.tools)) return null;
+		if (typeof parsed.expiresAtMs === "number" && Date.now() >= parsed.expiresAtMs) return null;
 
 		let currentHash: string;
 		try {
@@ -88,7 +91,16 @@ export class MCPToolCache {
 		return parsed.tools as MCPToolDefinition[];
 	}
 
-	async set(serverName: string, config: MCPServerConfig, tools: MCPToolDefinition[]): Promise<void> {
+	async set(
+		serverName: string,
+		config: MCPServerConfig,
+		tools: MCPToolDefinition[],
+		options?: { ttlMs?: number; cacheScope?: "private" | "shared" },
+	): Promise<void> {
+		if (options?.cacheScope === "private") return;
+		if (typeof options?.ttlMs === "number" && (!Number.isFinite(options.ttlMs) || options.ttlMs <= 0)) return;
+		const effectiveTtlMs =
+			typeof options?.ttlMs === "number" ? Math.min(CACHE_TTL_MS, Math.floor(options.ttlMs)) : CACHE_TTL_MS;
 		let configHash: string;
 		try {
 			configHash = await hashConfig(config);
@@ -101,6 +113,7 @@ export class MCPToolCache {
 			version: CACHE_VERSION,
 			configHash,
 			tools,
+			...(effectiveTtlMs < CACHE_TTL_MS ? { expiresAtMs: Date.now() + effectiveTtlMs } : {}),
 		};
 
 		let serialized: string;
@@ -111,7 +124,7 @@ export class MCPToolCache {
 			return;
 		}
 
-		const expiresAtSec = Math.floor((Date.now() + CACHE_TTL_MS) / 1000);
+		const expiresAtSec = Math.floor((Date.now() + effectiveTtlMs) / 1000);
 		this.storage.setCache(cacheKey(serverName), serialized, expiresAtSec);
 	}
 }

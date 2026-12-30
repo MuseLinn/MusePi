@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/can1357/oh-my-pi/main/packages/coding-agent/src/config/mcp-schema.json",
+  "$id": "https://raw.githubusercontent.com/MuseLinn/MusePi/main/packages/coding-agent/src/config/mcp-schema.json",
   "title": "MusePi MCP configuration",
   "description": "Schema for mcp.json, .mcp.json, .musepi/mcp.json, and ~/.musepi/agent/mcp.json used by the MusePi coding agent.",
   "type": "object",
@@ -112,6 +112,11 @@
         "enabled": {
           "type": "boolean",
           "description": "Whether MusePi should try to connect this server."
+        },
+        "protocol": {
+          "type": "string",
+          "enum": ["auto", "legacy", "2026-07-28"],
+          "description": "MCP protocol negotiation mode (default: \"auto\"). \"auto\" tries initialize (<= 2025-11-25) first and falls back to stateless server/discover (2026-07-28) when rejected as modern-only; \"legacy\" disables 2026-07-28 fallback; \"2026-07-28\" probes server/discover directly."
         },
         "readOnlyTools": {
           "type": "boolean",

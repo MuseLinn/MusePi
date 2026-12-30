@@ -90,12 +90,14 @@ async function rpc(
 	method: string,
 	params?: Record<string, unknown>,
 	id: number | string = 1,
-): Promise<{ status: number; body: any; sessionId: string | null }> {
+	extraHeaders: Record<string, string> = {},
+): Promise<{ status: number; body: any; sessionId: string | null; protocolVersion: string | null }> {
 	const res = await fetch(`${server!.url}`, {
 		method: "POST",
 		headers: {
 			"content-type": "application/json",
 			...(token ? { authorization: `Bearer ${token}` } : {}),
+			...extraHeaders,
 		},
 		body: JSON.stringify({ jsonrpc: "2.0", id, method, ...(params ? { params } : {}) }),
 	});
@@ -103,6 +105,7 @@ async function rpc(
 		status: res.status,
 		body: await res.json().catch(() => null),
 		sessionId: res.headers.get("mcp-session-id"),
+		protocolVersion: res.headers.get("mcp-protocol-version"),
 	};
 }
 
@@ -135,9 +138,28 @@ describe("bot MCP server", () => {
 		expect(init.body.result.protocolVersion).toBe("2025-03-26");
 		expect(init.body.result.serverInfo.name).toBe("musepi");
 
+		const initLatest = await rpc(chiefToken, "initialize", { protocolVersion: "2025-11-25" });
+		expect(initLatest.status).toBe(200);
+		expect(initLatest.body.result.protocolVersion).toBe("2025-11-25");
+
+		const initUnknown = await rpc(chiefToken, "initialize", { protocolVersion: "2099-01-01" });
+		expect(initUnknown.status).toBe(200);
+		expect(initUnknown.body.result.protocolVersion).toBe("2025-11-25");
+
+		const badHeader = await fetch(server!.url, {
+			method: "POST",
+			headers: {
+				"content-type": "application/json",
+				authorization: `Bearer ${chiefToken}`,
+				"mcp-protocol-version": "2099-01-01",
+			},
+			body: JSON.stringify({ jsonrpc: "2.0", id: 99, method: "ping", params: {} }),
+		});
+		expect(badHeader.status).toBe(400);
+
 		const listed = await rpc(chiefToken, "tools/list", {});
-		const names = (listed.body.result.tools as Array<{ name: string }>).map(t => t.name);
-		expect(names).toEqual([
+		const tools = listed.body.result.tools as Array<{ name: string; annotations?: { readOnlyHint?: boolean } }>;
+		expect(tools.map(t => t.name)).toEqual([
 			"list_bots",
 			"message_bot",
 			"delegate_bot",
@@ -146,6 +168,8 @@ describe("bot MCP server", () => {
 			"schedule_task",
 			"bot_get",
 		]);
+		expect(tools.find(t => t.name === "list_bots")?.annotations?.readOnlyHint).toBe(true);
+		expect(tools.find(t => t.name === "message_bot")?.annotations?.readOnlyHint).toBe(false);
 	});
 
 	it("refuses missing and wrong bearer tokens with 401", async () => {
@@ -213,6 +237,67 @@ describe("bot MCP server", () => {
 		expect(other.body.result.isError).toBe(true);
 		const main = await rpc(chiefToken, "tools/call", { name: "bot_get", arguments: { bot: "writer" } });
 		expect(JSON.parse(main.body.result.content[0].text)).toMatchObject({ ok: true });
+	});
+
+	it("supports 2026-07-28 server/discover, _meta validation, resultType and cache hints", async () => {
+		const probeWithoutMeta = await rpc(chiefToken, "server/discover", {});
+		expect(probeWithoutMeta.status).toBe(404);
+		expect(probeWithoutMeta.body.error.code).toBe(-32601);
+
+		const modernMeta = {
+			"io.modelcontextprotocol/protocolVersion": "2026-07-28",
+			"io.modelcontextprotocol/clientCapabilities": {},
+			"io.modelcontextprotocol/clientInfo": { name: "test-client", version: "1.0.0" },
+		};
+		const discovered = await rpc(chiefToken, "server/discover", { _meta: modernMeta });
+		expect(discovered.status).toBe(200);
+		expect(discovered.protocolVersion).toBe("2026-07-28");
+		expect(discovered.body.result).toMatchObject({
+			resultType: "ok",
+			capabilities: { tools: {} },
+			serverInfo: { name: "musepi", version: "1" },
+			cacheScope: "public",
+			ttlMs: 60_000,
+		});
+		expect(discovered.body.result.supportedVersions).toContain("2026-07-28");
+		expect(discovered.body.result.supportedVersions).toContain("2025-11-25");
+
+		const missingMeta = await rpc(chiefToken, "tools/list", {}, 2, { "mcp-protocol-version": "2026-07-28" });
+		expect(missingMeta.status).toBe(400);
+		expect(missingMeta.body.error.code).toBe(-32602);
+
+		const modernList = await rpc(chiefToken, "tools/list", { _meta: modernMeta }, 3, {
+			"mcp-protocol-version": "2026-07-28",
+		});
+		expect(modernList.status).toBe(200);
+		expect(modernList.protocolVersion).toBe("2026-07-28");
+		expect(modernList.body.result).toMatchObject({
+			resultType: "ok",
+			ttlMs: 60_000,
+			cacheScope: "private",
+		});
+		expect(modernList.body.result.tools).toHaveLength(7);
+	});
+
+	it("rejects browser Origin and spoofed Host headers and marks responses no-store", async () => {
+		const withOrigin = await rpc(chiefToken, "ping", {}, 1, { origin: "https://evil.example" });
+		expect(withOrigin.status).toBe(403);
+
+		const badHost = await rpc(chiefToken, "ping", {}, 2, { host: `attacker.example:${server!.port}` });
+		expect(badHost.status).toBe(403);
+
+		const ok = await fetch(server!.url, {
+			method: "POST",
+			headers: { "content-type": "application/json", authorization: `Bearer ${chiefToken}` },
+			body: JSON.stringify({ jsonrpc: "2.0", id: 3, method: "ping", params: {} }),
+		});
+		expect(ok.status).toBe(200);
+		expect(ok.headers.get("cache-control")).toBe("no-store");
+
+		const badArgs = await rpc(chiefToken, "tools/call", { name: "list_bots", arguments: ["bad"] });
+		expect(badArgs.body.error.code).toBe(-32602);
+		const nullArgs = await rpc(chiefToken, "tools/call", { name: "list_bots", arguments: null });
+		expect(nullArgs.body.error.code).toBe(-32602);
 	});
 
 	it("unknown methods and tools are JSON-RPC errors, not crashes", async () => {

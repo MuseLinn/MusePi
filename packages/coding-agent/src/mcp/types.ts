@@ -1,8 +1,10 @@
 /**
  * MCP (Model Context Protocol) type definitions.
  *
- * Based on MCP specification 2025-03-26:
- * https://modelcontextprotocol.io/specification/2025-03-26/
+ * Based on dual-stack MCP specifications:
+ * - Stateless `2026-07-28` (`server/discover`, `params._meta`, `subscriptions/listen`)
+ * - Handshake `2024-11-05`–`2025-11-25` (`initialize`, Streamable HTTP)
+ * https://modelcontextprotocol.io/specification/2025-11-25/
  */
 
 // =============================================================================
@@ -66,6 +68,15 @@ export type MCPRequestIdFormat = "string" | "number";
 interface MCPServerConfigBase {
 	/** Whether this server is enabled (default: true) */
 	enabled?: boolean;
+	/**
+	 * Protocol negotiation mode (default: `"auto"`).
+	 * - `"auto"`: try the `initialize` handshake (<= `2025-11-25`) first and
+	 *   fall back to stateless `server/discover` (`2026-07-28`) when the server
+	 *   rejects `initialize` as modern-only.
+	 * - `"legacy"`: handshake only (`2024-11-05`..`2025-11-25`).
+	 * - `"2026-07-28"`: stateless `server/discover` only.
+	 */
+	protocol?: MCPProtocolMode;
 	/**
 	 * Mount only tools the server marks `readOnlyHint`.
 	 *
@@ -174,6 +185,57 @@ export interface MCPConfigFile {
  */
 export const MCP_PROTOCOL_VERSION = "2025-11-25";
 
+/** Latest stateless MCP specification revision (`server/discover`, `_meta` envelopes). */
+export const MCP_MODERN_PROTOCOL_VERSION = "2026-07-28";
+
+/** Per-server protocol negotiation mode (mirrors opencode / hermes-agent). */
+export type MCPProtocolMode = "auto" | "legacy" | "2026-07-28";
+
+/** Handshake-era revisions accepted during `initialize` negotiation (newest-first). */
+export const MCP_HANDSHAKE_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"] as const;
+
+/** All protocol revisions accepted in `MCP-Protocol-Version` HTTP headers (newest-first). */
+export const MCP_SUPPORTED_PROTOCOL_VERSIONS = [
+	MCP_MODERN_PROTOCOL_VERSION,
+	...MCP_HANDSHAKE_PROTOCOL_VERSIONS,
+] as const;
+
+const HANDSHAKE_PROTOCOL_SET = new Set<string>(MCP_HANDSHAKE_PROTOCOL_VERSIONS);
+const SUPPORTED_PROTOCOL_SET = new Set<string>(MCP_SUPPORTED_PROTOCOL_VERSIONS);
+
+/** Return the client's requested handshake revision when supported, else `2025-11-25`. */
+export function negotiateMCPProtocolVersion(requested: unknown): string {
+	return typeof requested === "string" && HANDSHAKE_PROTOCOL_SET.has(requested) ? requested : MCP_PROTOCOL_VERSION;
+}
+
+/** True when an `MCP-Protocol-Version` header value is a known supported revision. */
+export function isSupportedMCPProtocolVersion(version: string): boolean {
+	return SUPPORTED_PROTOCOL_SET.has(version);
+}
+
+/** Build the self-contained `params._meta` envelope required by MCP `2026-07-28`. */
+export function buildModernRequestMeta(
+	capabilities: MCPClientCapabilities,
+	clientInfo: MCPImplementation,
+): Record<string, unknown> {
+	return {
+		"io.modelcontextprotocol/protocolVersion": MCP_MODERN_PROTOCOL_VERSION,
+		"io.modelcontextprotocol/clientCapabilities": capabilities,
+		"io.modelcontextprotocol/clientInfo": clientInfo,
+	};
+}
+
+/** True when a failed `initialize` exchange indicates a `2026-07-28` stateless-only server. */
+export function isModernOnlyHandshakeError(error: unknown): boolean {
+	const msg = error instanceof Error ? error.message : String(error);
+	return (
+		/initialize is not supported/i.test(msg) ||
+		/method not found/i.test(msg) ||
+		msg.includes("-32601") ||
+		msg.includes(MCP_MODERN_PROTOCOL_VERSION)
+	);
+}
+
 /** Official MCP Apps extension identifier (SEP-1865, spec 2026-01-26). */
 export const MCP_APPS_EXTENSION_ID = "io.modelcontextprotocol/ui";
 
@@ -261,6 +323,10 @@ export function filterReadOnlyTools(tools: readonly MCPToolDefinition[]): MCPToo
 export interface MCPToolsListResult {
 	tools: MCPToolDefinition[];
 	nextCursor?: string;
+	/** Optional server-provided cache TTL hint in milliseconds. */
+	ttlMs?: number;
+	/** Optional server-provided cache scope hint (`"private"` skips persistent caching). */
+	cacheScope?: "private" | "shared";
 }
 
 /** tools/call params */
@@ -366,6 +432,10 @@ export interface MCPServerConnection {
 	serverInfo: MCPImplementation;
 	/** Server capabilities */
 	capabilities: MCPServerCapabilities;
+	/** Negotiated MCP protocol revision (e.g. `"2025-11-25"` or `"2026-07-28"`). */
+	protocolVersion?: string;
+	/** True when connected to a stateless `2026-07-28` server (requests carry `params._meta`). */
+	stateless?: boolean;
 	/** Cached tools (populated on demand) */
 	tools?: MCPToolDefinition[];
 	/** Source metadata (for display) */

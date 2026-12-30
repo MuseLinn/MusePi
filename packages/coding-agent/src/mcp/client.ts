@@ -39,13 +39,84 @@ import type {
 	MCPToolsListResult,
 	MCPTransport,
 } from "./types";
-import { MCP_PROTOCOL_VERSION } from "./types";
+import {
+	buildModernRequestMeta,
+	isModernOnlyHandshakeError,
+	MCP_MODERN_PROTOCOL_VERSION,
+	MCP_PROTOCOL_VERSION,
+	type MCPClientCapabilities,
+} from "./types";
 
 /** Client info sent during initialization */
 const CLIENT_INFO = {
-	name: "omp-coding-agent",
+	name: "musepi",
 	version: "1.0.0",
 };
+
+export interface MCPToolsCacheHint {
+	ttlMs?: number;
+	cacheScope?: "private" | "shared";
+}
+
+const toolsCacheHints = new WeakMap<MCPServerConnection, MCPToolsCacheHint>();
+
+/** Return optional `ttlMs` / `cacheScope` hints observed on the last `tools/list`. */
+export function getLastToolsCacheHint(connection: MCPServerConnection): MCPToolsCacheHint | undefined {
+	return toolsCacheHints.get(connection);
+}
+
+function buildClientCapabilities(): MCPClientCapabilities {
+	return {
+		roots: { listChanged: false },
+		extensions: buildMCPAppsClientCapability(),
+	};
+}
+
+function withConnectionMeta(connection: MCPServerConnection, params: Record<string, unknown>): Record<string, unknown> {
+	if (!connection.stateless) return params;
+	return {
+		...params,
+		_meta: {
+			...buildModernRequestMeta(buildClientCapabilities(), CLIENT_INFO),
+			...(params._meta && typeof params._meta === "object" ? (params._meta as Record<string, unknown>) : {}),
+		},
+	};
+}
+
+interface MCPDiscoverResult {
+	supportedVersions?: string[];
+	capabilities?: MCPServerCapabilities;
+	serverInfo?: MCPInitializeResult["serverInfo"];
+	instructions?: string;
+}
+
+/** Collect all pages of an MCP cursor-paginated list method, guarding against
+ *  servers that accidentally echo a previously seen `nextCursor`. */
+async function fetchAllPages<TResult extends { nextCursor?: string }, TItem>(
+	connection: MCPServerConnection,
+	method: string,
+	extract: (result: TResult) => TItem[],
+	options?: { signal?: AbortSignal },
+	onPage?: (result: TResult) => void,
+): Promise<TItem[]> {
+	const items: TItem[] = [];
+	const seenCursors = new Set<string>();
+	let cursor: string | undefined;
+	do {
+		const params = withConnectionMeta(connection, cursor ? { cursor } : {});
+		const result = await connection.transport.request<TResult>(method, params, options);
+		onPage?.(result);
+		items.push(...extract(result));
+		const next = result.nextCursor;
+		if (!next || seenCursors.has(next)) {
+			if (next) logger.warn("MCP pagination cursor repeated; stopping early", { method, server: connection.name });
+			break;
+		}
+		seenCursors.add(next);
+		cursor = next;
+	} while (cursor);
+	return items;
+}
 
 /**
  * Default handler for standard MCP server-to-client requests.
@@ -86,8 +157,35 @@ async function createTransport(config: MCPServerConfig): Promise<MCPTransport> {
 	}
 }
 
+async function discoverModernServer(
+	name: string,
+	transport: MCPTransport,
+	options?: { signal?: AbortSignal },
+): Promise<{
+	serverInfo: MCPInitializeResult["serverInfo"];
+	capabilities: MCPServerCapabilities;
+	instructions?: string;
+	protocolVersion: string;
+}> {
+	const result = await transport.request<MCPDiscoverResult>(
+		"server/discover",
+		{ _meta: buildModernRequestMeta(buildClientCapabilities(), CLIENT_INFO) },
+		options,
+	);
+	if (options?.signal?.aborted) {
+		throw options.signal.reason instanceof Error ? options.signal.reason : new Error("Aborted");
+	}
+	transport.setProtocolVersion?.(MCP_MODERN_PROTOCOL_VERSION);
+	return {
+		serverInfo: result.serverInfo ?? { name, version: "unknown" },
+		capabilities: result.capabilities ?? {},
+		instructions: result.instructions,
+		protocolVersion: MCP_MODERN_PROTOCOL_VERSION,
+	};
+}
+
 /**
- * Initialize connection with MCP server.
+ * Initialize connection with MCP server (handshake era <= 2025-11-25).
  */
 async function initializeConnection(
 	transport: MCPTransport,
@@ -99,10 +197,7 @@ async function initializeConnection(
 ): Promise<MCPInitializeResult> {
 	const params: MCPInitializeParams = {
 		protocolVersion: MCP_PROTOCOL_VERSION,
-		capabilities: {
-			roots: { listChanged: false },
-			extensions: buildMCPAppsClientCapability(),
-		},
+		capabilities: buildClientCapabilities(),
 		clientInfo: CLIENT_INFO,
 	};
 
@@ -160,25 +255,76 @@ export async function connectToServer(
 		transport.onRequest = options?.onRequest ?? defaultRequestHandler;
 
 		try {
-			const initResult = await initializeConnection(transport, {
-				signal: options?.signal,
-				async onInitialized() {
-					// Open the optional GET SSE stream only after the initialized
-					// notification makes the session ready for further traffic.
-					if ("startSSEListener" in transport! && typeof transport!.startSSEListener === "function") {
-						await (transport as { startSSEListener(): Promise<void> }).startSSEListener();
-					}
-				},
-			});
+			const mode = config.protocol ?? "auto";
+			if (mode === "2026-07-28") {
+				const discovered = await discoverModernServer(name, transport, { signal: options?.signal });
+				return {
+					name,
+					config,
+					transport,
+					serverInfo: discovered.serverInfo,
+					capabilities: discovered.capabilities,
+					instructions: discovered.instructions,
+					protocolVersion: discovered.protocolVersion,
+					stateless: true,
+				};
+			}
 
-			return {
-				name,
-				config,
-				transport,
-				serverInfo: initResult.serverInfo,
-				capabilities: initResult.capabilities,
-				instructions: initResult.instructions,
-			};
+			try {
+				const initResult = await initializeConnection(transport, {
+					signal: options?.signal,
+					async onInitialized() {
+						// Open the optional GET SSE stream only after the initialized
+						// notification makes the session ready for further traffic.
+						if ("startSSEListener" in transport! && typeof transport!.startSSEListener === "function") {
+							await (transport as { startSSEListener(): Promise<void> }).startSSEListener();
+						}
+					},
+				});
+
+				// Some stateless servers respond to `initialize` by echoing `2026-07-28`.
+				if (initResult.protocolVersion >= MCP_MODERN_PROTOCOL_VERSION && mode === "auto") {
+					const discovered = await discoverModernServer(name, transport, { signal: options?.signal });
+					return {
+						name,
+						config,
+						transport,
+						serverInfo: discovered.serverInfo,
+						capabilities: discovered.capabilities,
+						instructions: discovered.instructions,
+						protocolVersion: discovered.protocolVersion,
+						stateless: true,
+					};
+				}
+
+				return {
+					name,
+					config,
+					transport,
+					serverInfo: initResult.serverInfo,
+					capabilities: initResult.capabilities,
+					instructions: initResult.instructions,
+					protocolVersion: initResult.protocolVersion,
+					stateless: false,
+				};
+			} catch (err) {
+				if (mode !== "auto" || !isModernOnlyHandshakeError(err)) throw err;
+				logger.debug("MCP server rejected legacy initialize; falling back to server/discover (2026-07-28)", {
+					server: name,
+					error: err instanceof Error ? err.message : String(err),
+				});
+				const discovered = await discoverModernServer(name, transport, { signal: options?.signal });
+				return {
+					name,
+					config,
+					transport,
+					serverInfo: discovered.serverInfo,
+					capabilities: discovered.capabilities,
+					instructions: discovered.instructions,
+					protocolVersion: discovered.protocolVersion,
+					stateless: true,
+				};
+			}
 		} catch (error) {
 			await transport.close();
 			throw error;
@@ -222,19 +368,29 @@ export async function listTools(
 		return connection.tools;
 	}
 
-	const allTools: MCPToolDefinition[] = [];
-	let cursor: string | undefined;
-
-	do {
-		const params: Record<string, unknown> = {};
-		if (cursor) {
-			params.cursor = cursor;
-		}
-
-		const result = await connection.transport.request<MCPToolsListResult>("tools/list", params, options);
-		allTools.push(...result.tools);
-		cursor = result.nextCursor;
-	} while (cursor);
+	let ttlMs: number | undefined;
+	let cacheScope: "private" | "shared" | undefined;
+	const allTools = await fetchAllPages<MCPToolsListResult, MCPToolDefinition>(
+		connection,
+		"tools/list",
+		result => result.tools,
+		options,
+		result => {
+			if (typeof result.ttlMs === "number" && Number.isFinite(result.ttlMs)) {
+				ttlMs = ttlMs === undefined ? result.ttlMs : Math.min(ttlMs, result.ttlMs);
+			}
+			if (result.cacheScope === "private") cacheScope = "private";
+			else if (result.cacheScope === "shared" && cacheScope === undefined) cacheScope = "shared";
+		},
+	);
+	if (ttlMs !== undefined || cacheScope !== undefined) {
+		toolsCacheHints.set(connection, {
+			...(ttlMs !== undefined ? { ttlMs } : {}),
+			...(cacheScope !== undefined ? { cacheScope } : {}),
+		});
+	} else {
+		toolsCacheHints.delete(connection);
+	}
 
 	// Cache tools
 	connection.tools = allTools;
@@ -258,7 +414,7 @@ export async function callTool(
 
 	return connection.transport.request<MCPToolCallResult>(
 		"tools/call",
-		params as unknown as Record<string, unknown>,
+		withConnectionMeta(connection, params as unknown as Record<string, unknown>),
 		options,
 	);
 }
@@ -346,19 +502,12 @@ export async function listResources(
 		return connection.resources;
 	}
 
-	const allResources: MCPResource[] = [];
-	let cursor: string | undefined;
-
-	do {
-		const params: Record<string, unknown> = {};
-		if (cursor) {
-			params.cursor = cursor;
-		}
-
-		const result = await connection.transport.request<MCPResourcesListResult>("resources/list", params, options);
-		allResources.push(...result.resources);
-		cursor = result.nextCursor;
-	} while (cursor);
+	const allResources = await fetchAllPages<MCPResourcesListResult, MCPResource>(
+		connection,
+		"resources/list",
+		result => result.resources,
+		options,
+	);
 
 	connection.resources = allResources;
 	return allResources;
@@ -393,24 +542,14 @@ export async function listResourceTemplates(
 		return connection.resourceTemplates;
 	}
 
-	const allTemplates: MCPResourceTemplate[] = [];
-	let cursor: string | undefined;
-
+	let allTemplates: MCPResourceTemplate[];
 	try {
-		do {
-			const params: Record<string, unknown> = {};
-			if (cursor) {
-				params.cursor = cursor;
-			}
-
-			const result = await connection.transport.request<MCPResourceTemplatesListResult>(
-				"resources/templates/list",
-				params,
-				options,
-			);
-			allTemplates.push(...result.resourceTemplates);
-			cursor = result.nextCursor;
-		} while (cursor);
+		allTemplates = await fetchAllPages<MCPResourceTemplatesListResult, MCPResourceTemplate>(
+			connection,
+			"resources/templates/list",
+			result => result.resourceTemplates,
+			options,
+		);
 	} catch (error) {
 		// A server that doesn't implement the optional templates method answers
 		// -32601; cache an empty list so we neither retry nor let the failure
@@ -437,7 +576,7 @@ export async function readResource(
 	const params: MCPResourceReadParams = { uri };
 	return connection.transport.request<MCPResourceReadResult>(
 		"resources/read",
-		params as unknown as Record<string, unknown>,
+		withConnectionMeta(connection, params as unknown as Record<string, unknown>),
 		options,
 	);
 }
@@ -456,7 +595,7 @@ export async function subscribeToResources(
 			const params: MCPResourceSubscribeParams = { uri };
 			return connection.transport.request(
 				"resources/subscribe",
-				params as unknown as Record<string, unknown>,
+				withConnectionMeta(connection, params as unknown as Record<string, unknown>),
 				options,
 			);
 		}),
@@ -482,7 +621,7 @@ export async function unsubscribeFromResources(
 			const params: MCPResourceSubscribeParams = { uri };
 			return connection.transport.request(
 				"resources/unsubscribe",
-				params as unknown as Record<string, unknown>,
+				withConnectionMeta(connection, params as unknown as Record<string, unknown>),
 				options,
 			);
 		}),
@@ -523,19 +662,12 @@ export async function listPrompts(
 		return connection.prompts;
 	}
 
-	const allPrompts: MCPPrompt[] = [];
-	let cursor: string | undefined;
-
-	do {
-		const params: Record<string, unknown> = {};
-		if (cursor) {
-			params.cursor = cursor;
-		}
-
-		const result = await connection.transport.request<MCPPromptsListResult>("prompts/list", params, options);
-		allPrompts.push(...result.prompts);
-		cursor = result.nextCursor;
-	} while (cursor);
+	const allPrompts = await fetchAllPages<MCPPromptsListResult, MCPPrompt>(
+		connection,
+		"prompts/list",
+		result => result.prompts,
+		options,
+	);
 
 	connection.prompts = allPrompts;
 	return allPrompts;
@@ -557,9 +689,32 @@ export async function getPrompt(
 
 	return connection.transport.request<MCPGetPromptResult>(
 		"prompts/get",
-		params as unknown as Record<string, unknown>,
+		withConnectionMeta(connection, params as unknown as Record<string, unknown>),
 		options,
 	);
+}
+
+/**
+ * Subscribe to `tools/list_changed` notifications on a stateless `2026-07-28`
+ * server via `subscriptions/listen`. Returns `false` for handshake-era servers
+ * (which emit `notifications/tools/list_changed` directly) or servers answering `-32601`.
+ */
+export async function listenForToolChanges(
+	connection: MCPServerConnection,
+	options?: MCPRequestOptions,
+): Promise<boolean> {
+	if (!connection.stateless) return false;
+	try {
+		await connection.transport.request(
+			"subscriptions/listen",
+			withConnectionMeta(connection, { notifications: { toolsListChanged: true } }),
+			options,
+		);
+		return true;
+	} catch (error) {
+		if (isMethodNotFoundError(error)) return false;
+		throw error;
+	}
 }
 
 /**

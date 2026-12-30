@@ -1,28 +1,37 @@
 /**
- * Bot MCP server — the loopback streamable-HTTP face of the bot team.
+ * Legacy per-bot loopback Bot MCP server (`mcp.port`).
  *
- * One endpoint (`POST`/`GET /mcp`) on a daemon-owned loopback listener.
+ * New external integrations should use the unified external API gateway
+ * (`daemon/external-api/gateway.ts`, Settings → External API & MCP). This
+ * listener remains for backwards compatibility with existing per-bot
+ * `mcp-token` sidecars and supports dual-stack MCP (`2026-07-28`
+ * `server/discover` + `2024-11-05`–`2025-11-25` `initialize`).
+ *
  * Every caller authenticates with its own bot's bearer token
  * (`Authorization: Bearer mp_…`, stored per bot directory — see
- * `bots/store.ts` MCP token helpers; the settings face can show, rotate
- * and revoke it). The token IS the sender identity: tools execute through
- * the same `BotTeamHandle`/`MessageBotHandle`/`ScheduledTaskHandle` faces a
- * live bot session gets from the host, so privacy reachability, main-bot
- * gates and schedule validation are the existing rules, not a second
- * write path. Minimal surface by design: list_bots, message_bot,
- * delegate_bot, check_work, post_to_group, schedule_task (create/list)
- * and bot_get.
+ * `bots/store.ts` MCP token helpers). The token IS the sender identity: tools
+ * execute through the same `BotTeamHandle`/`MessageBotHandle`/
+ * `ScheduledTaskHandle` faces a live bot session gets from the host, so
+ * privacy reachability, main-bot gates and schedule validation are the
+ * existing rules, not a second write path. Minimal surface by design:
+ * list_bots, message_bot, delegate_bot, check_work, post_to_group,
+ * schedule_task (create/list) and bot_get.
  *
- * Protocol: MCP streamable HTTP, stateless flavour — `initialize` issues a
- * session id header but requests are not required to present a live
- * session; `GET` opens the server→client SSE stream (kept alive with
- * comments; this server pushes no unsolicited notifications yet).
+ * Transport: Streamable HTTP with `GET` keepalive SSE; browser `Origin`
+ * headers and non-loopback `Host` headers are rejected with `403`.
  */
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { getBotMcpPortFile, logger } from "@musepi/pi-utils";
 import { listBots, readBotMcpToken } from "../bots/store";
+import {
+	isSupportedMCPProtocolVersion,
+	MCP_MODERN_PROTOCOL_VERSION,
+	MCP_SUPPORTED_PROTOCOL_VERSIONS,
+	type MCPToolAnnotations,
+	negotiateMCPProtocolVersion,
+} from "../mcp/types";
 import type { BotTeamHandle } from "../tools/bot-team";
 import {
 	createCheckWorkTool,
@@ -51,7 +60,6 @@ export interface BotMcpServerHandle {
 	close(): Promise<void>;
 }
 
-const MCP_PROTOCOL_VERSION = "2025-03-26";
 const SERVER_INFO = { name: "musepi", version: "1" } as const;
 
 type JsonRpcId = string | number | null;
@@ -67,7 +75,7 @@ function rpcError(id: JsonRpcId, code: number, message: string): string {
 function jsonResponse(body: string, status = 200, extraHeaders: Record<string, string> = {}): Response {
 	return new Response(body, {
 		status,
-		headers: { "content-type": "application/json", ...extraHeaders },
+		headers: { "content-type": "application/json", "cache-control": "no-store", ...extraHeaders },
 	});
 }
 
@@ -104,6 +112,7 @@ interface McpToolDef {
 	name: string;
 	description: string;
 	inputSchema: Record<string, unknown>;
+	annotations?: MCPToolAnnotations;
 	call(args: Record<string, unknown>): Promise<{ text: string; isError: boolean }>;
 }
 
@@ -140,30 +149,35 @@ function buildTools(botId: string, deps: BotMcpServerDeps): McpToolDef[] {
 			name: listBotsTool.name,
 			description: listBotsTool.description.trim(),
 			inputSchema: inputSchemaOf(listBotsTool.parameters),
+			annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
 			call: args => callCustomTool(listBotsTool, args),
 		},
 		{
 			name: messageBotTool.name,
 			description: messageBotTool.description,
 			inputSchema: inputSchemaOf(messageBotTool.parameters),
+			annotations: { readOnlyHint: false, openWorldHint: false },
 			call: args => callCustomTool(messageBotTool, args),
 		},
 		{
 			name: delegateBotTool.name,
 			description: delegateBotTool.description.trim(),
 			inputSchema: inputSchemaOf(delegateBotTool.parameters),
+			annotations: { readOnlyHint: false, openWorldHint: false },
 			call: args => callCustomTool(delegateBotTool, args),
 		},
 		{
 			name: checkWorkTool.name,
 			description: checkWorkTool.description.trim(),
 			inputSchema: inputSchemaOf(checkWorkTool.parameters),
+			annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
 			call: args => callCustomTool(checkWorkTool, args),
 		},
 		{
 			name: postToGroupTool.name,
 			description: postToGroupTool.description.trim(),
 			inputSchema: inputSchemaOf(postToGroupTool.parameters),
+			annotations: { readOnlyHint: false, openWorldHint: false },
 			call: args => callCustomTool(postToGroupTool, args),
 		},
 		{
@@ -171,6 +185,7 @@ function buildTools(botId: string, deps: BotMcpServerDeps): McpToolDef[] {
 			description:
 				"Create or list scheduled tasks for this bot (create/list only over MCP; toggle/runNow stay in-session).",
 			inputSchema: inputSchemaOf(scheduleTaskTool.parameters),
+			annotations: { readOnlyHint: false, openWorldHint: false },
 			call: async args => {
 				const action = typeof args.action === "string" ? args.action : "create";
 				if (action !== "create" && action !== "list")
@@ -199,6 +214,7 @@ function buildTools(botId: string, deps: BotMcpServerDeps): McpToolDef[] {
 				properties: { bot: { type: "string", description: "Bot id or display name (from list_bots)." } },
 				required: ["bot"],
 			},
+			annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
 			call: async args => {
 				const target = typeof args.bot === "string" ? args.bot.trim() : "";
 				if (!target) return { text: JSON.stringify({ ok: false, error: "bot is required" }), isError: true };
@@ -248,14 +264,32 @@ export async function startBotMcpServer(
 	options: { portFile?: string } = {},
 ): Promise<BotMcpServerHandle | null> {
 	const portFile = options.portFile ?? getBotMcpPortFile();
+	let boundPort = 0;
 	const fetchHandler = async (request: Request): Promise<Response> => {
 		const url = new URL(request.url);
 		if (url.pathname !== "/mcp") return new Response(null, { status: 404 });
+		// Guard loopback listener against browser-origin DNS rebinding attacks.
+		if (request.headers.get("origin") !== null) {
+			return jsonResponse(rpcError(null, -32003, "Forbidden: browser Origin headers are not permitted"), 403);
+		}
+		const host = request.headers.get("host")?.toLowerCase();
+		if (
+			boundPort > 0 &&
+			(!host ||
+				(host !== `127.0.0.1:${boundPort}` && host !== `localhost:${boundPort}` && host !== `[::1]:${boundPort}`))
+		) {
+			return jsonResponse(rpcError(null, -32003, "Forbidden: invalid Host header"), 403);
+		}
 		const auth = request.headers.get("authorization") ?? "";
 		const token = auth.startsWith("Bearer ") ? auth.slice("Bearer ".length).trim() : "";
 		const botId = botIdForMcpToken(token, deps.agentDir());
 		if (!botId)
 			return jsonResponse(rpcError(null, -32001, "Unauthorized: a valid per-bot bearer token is required"), 401);
+
+		const protocolHeader = request.headers.get("mcp-protocol-version");
+		if (protocolHeader !== null && !isSupportedMCPProtocolVersion(protocolHeader)) {
+			return jsonResponse(rpcError(null, -32600, `Unsupported MCP-Protocol-Version: ${protocolHeader}`), 400);
+		}
 
 		if (request.method === "GET") {
 			// Server→client SSE stream: no unsolicited messages yet, so the
@@ -297,49 +331,123 @@ export async function startBotMcpServer(
 		const id = (typeof message.id === "string" || typeof message.id === "number" ? message.id : null) as JsonRpcId;
 		const method = typeof message.method === "string" ? message.method : "";
 		const params = (message.params ?? {}) as Record<string, unknown>;
+		const meta =
+			params._meta !== null && typeof params._meta === "object"
+				? (params._meta as Record<string, unknown>)
+				: undefined;
+		const metaVersion =
+			typeof meta?.["io.modelcontextprotocol/protocolVersion"] === "string"
+				? (meta["io.modelcontextprotocol/protocolVersion"] as string)
+				: undefined;
+		const isModern = protocolHeader === MCP_MODERN_PROTOCOL_VERSION || metaVersion === MCP_MODERN_PROTOCOL_VERSION;
+		const responseHeaders: Record<string, string> = isModern
+			? { "mcp-protocol-version": MCP_MODERN_PROTOCOL_VERSION }
+			: protocolHeader
+				? { "mcp-protocol-version": protocolHeader }
+				: {};
 		if (message.jsonrpc !== "2.0" || !method) return jsonResponse(rpcError(id, -32600, "Invalid Request"), 400);
 		// Notifications carry no id and never get a response body.
 		if (message.id === undefined) return new Response(null, { status: 202 });
+
+		if (method === "server/discover") {
+			// Legacy probes omit 2026-07-28 _meta; answer 404 / -32601 so they fall back to initialize.
+			if (metaVersion !== MCP_MODERN_PROTOCOL_VERSION) {
+				return jsonResponse(rpcError(id, -32601, "Method not found: server/discover"), 404);
+			}
+			return jsonResponse(
+				rpcResult(id, {
+					resultType: "ok",
+					supportedVersions: MCP_SUPPORTED_PROTOCOL_VERSIONS,
+					capabilities: { tools: {} },
+					serverInfo: SERVER_INFO,
+					cacheScope: "public",
+					ttlMs: 60_000,
+				}),
+				200,
+				{ "mcp-protocol-version": MCP_MODERN_PROTOCOL_VERSION },
+			);
+		}
+
+		if (isModern && method !== "initialize" && metaVersion !== MCP_MODERN_PROTOCOL_VERSION) {
+			return jsonResponse(
+				rpcError(
+					id,
+					-32602,
+					`MCP ${MCP_MODERN_PROTOCOL_VERSION} requests must include params._meta["io.modelcontextprotocol/protocolVersion"]`,
+				),
+				400,
+				responseHeaders,
+			);
+		}
 
 		try {
 			switch (method) {
 				case "initialize": {
 					const sessionId = randomBytes(16).toString("hex");
+					const negotiatedVersion = negotiateMCPProtocolVersion(params.protocolVersion);
 					return jsonResponse(
 						rpcResult(id, {
-							protocolVersion: MCP_PROTOCOL_VERSION,
+							protocolVersion: negotiatedVersion,
 							capabilities: { tools: {} },
 							serverInfo: SERVER_INFO,
 						}),
 						200,
-						{ "mcp-session-id": sessionId },
+						{ "mcp-session-id": sessionId, "mcp-protocol-version": negotiatedVersion },
 					);
 				}
 				case "ping":
-					return jsonResponse(rpcResult(id, {}));
+					return jsonResponse(rpcResult(id, isModern ? { resultType: "ok" } : {}), 200, responseHeaders);
 				case "tools/list": {
 					const tools = buildTools(botId, deps).map(tool => ({
 						name: tool.name,
 						description: tool.description,
 						inputSchema: tool.inputSchema,
+						...(tool.annotations ? { annotations: tool.annotations } : {}),
 					}));
-					return jsonResponse(rpcResult(id, { tools }));
+					return jsonResponse(
+						rpcResult(id, {
+							tools,
+							ttlMs: 60_000,
+							cacheScope: "private",
+							...(isModern ? { resultType: "ok" } : {}),
+						}),
+						200,
+						responseHeaders,
+					);
 				}
 				case "tools/call": {
 					const name = typeof params.name === "string" ? params.name : "";
+					if (
+						params.arguments !== undefined &&
+						(params.arguments === null || typeof params.arguments !== "object" || Array.isArray(params.arguments))
+					) {
+						return jsonResponse(
+							rpcError(id, -32602, "Invalid params: arguments must be an object"),
+							200,
+							responseHeaders,
+						);
+					}
 					const args = (params.arguments ?? {}) as Record<string, unknown>;
 					const tool = buildTools(botId, deps).find(candidate => candidate.name === name);
-					if (!tool) return jsonResponse(rpcError(id, -32602, `Unknown tool: ${name || "(missing)"}`));
+					if (!tool)
+						return jsonResponse(
+							rpcError(id, -32602, `Unknown tool: ${name || "(missing)"}`),
+							200,
+							responseHeaders,
+						);
 					const outcome = await tool.call(args);
 					return jsonResponse(
 						rpcResult(id, {
 							content: [{ type: "text", text: outcome.text }],
 							...(outcome.isError ? { isError: true } : {}),
+							...(isModern ? { resultType: "ok" } : {}),
 						}),
+						200,
+						responseHeaders,
 					);
 				}
 				default:
-					return jsonResponse(rpcError(id, -32601, `Method not found: ${method}`));
+					return jsonResponse(rpcError(id, -32601, `Method not found: ${method}`), 200, responseHeaders);
 			}
 		} catch (error) {
 			logger.warn("mcp tool call failed", { botId, method, error: String(error) });
@@ -353,6 +461,7 @@ export async function startBotMcpServer(
 			const server = Bun.serve({ hostname: "127.0.0.1", port, fetch: fetchHandler });
 			const bound = server.port;
 			if (bound === undefined) continue;
+			boundPort = bound;
 			if (bound !== recorded) writePortFile(portFile, bound);
 			return {
 				url: `http://127.0.0.1:${bound}/mcp`,
