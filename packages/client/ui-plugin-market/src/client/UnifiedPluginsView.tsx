@@ -806,6 +806,8 @@ export function UnifiedPluginsView({
 	onPackagesRefreshed,
 	onCountChange,
 	onInventoryCountChange,
+	searchQuery,
+	onSearchQueryChange,
 	variant = "list",
 }: {
 	rpc: RpcClient | null;
@@ -824,6 +826,10 @@ export function UnifiedPluginsView({
 	/** 库存模式的条目总数（完整库存口径），供页签计数显示；与管理面计数
 	 *  并列时用户能直接看出管理面是库存的子集（#W189）。 */
 	onInventoryCountChange?(count: number): void;
+	/** Optional controlled search query so parent pages can share one search
+	 *  bar across UnifiedPluginsView and sibling embedded sections. */
+	searchQuery?: string;
+	onSearchQueryChange?(value: string): void;
 	/** list = 能力中心管理模式：只列真实插件模块（内置几个 + 用户
 	 *  安装/自建）与插件包；cards = 能力中心全部库存模式：完整库存（含内置
 	 *  插件单元），只读。 */
@@ -833,7 +839,9 @@ export function UnifiedPluginsView({
 	// 防双击：一次只允许一个模块开关在途。插件包开关由父级 own。
 	const [busyId, setBusyId] = useState<string | null>(null);
 	// Search matches name, display name, id and description, case-insensitively.
-	const [query, setQuery] = useState("");
+	const [localQuery, setLocalQuery] = useState("");
+	const query = searchQuery ?? localQuery;
+	const setQuery = onSearchQueryChange ?? setLocalQuery;
 	// 详情弹层：行点击打开，同一时刻至多一个。
 	const [detailId, setDetailId] = useState<string | null>(null);
 	// spec 安装弹层：marketplace 只覆盖已收录的包,自建/未发布的插件走这条。

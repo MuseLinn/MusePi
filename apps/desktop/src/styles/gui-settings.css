@@ -5420,15 +5420,24 @@
 	border-radius: 0;
 	background: transparent;
 }
+@media (min-width: 720px) {
+	.gui-ext-plugins[data-variant="list"] .gui-plugin-cards {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 2px 12px;
+	}
+}
 .gui-ext-plugins[data-variant="list"] .gui-plugin-card {
-	margin-inline: 4px;
+	margin-inline: 0;
 	padding-left: 8px;
 	padding-right: 8px;
 	border-radius: var(--radius-lg);
 }
 /* Round highlight only: a full-width separator under it would cut the corners. */
-.gui-ext-plugins[data-variant="list"] .gui-plugin-card + .gui-plugin-card {
+.gui-ext-plugins[data-variant="list"] .gui-plugin-card + .gui-plugin-card,
+.gui-ext-plugins[data-variant="list"] .gui-plugin-card + .gui-plugin-card::before {
 	border-top: 0;
+	content: none;
 }
 /* Settings keeps the full inventory as a multi-card grid: each entry owns its
  * surface, while the capability center stays a compact management list. */
@@ -12356,6 +12365,45 @@ body.gui-resizing {
 	align-items: center;
 	gap: 6px;
 	min-width: 0;
+}
+
+.gui-connector-pill--warn {
+	color: var(--color-warning, #c8871f);
+	background: color-mix(in oklab, var(--color-warning, #c8871f) 16%, transparent);
+	border-color: color-mix(in oklab, var(--color-warning, #c8871f) 32%, transparent);
+}
+
+.gui-connector-pill--ok {
+	color: oklch(0.62 0.14 150);
+	background: color-mix(in oklab, oklch(0.68 0.15 150) 14%, transparent);
+	border-color: color-mix(in oklab, oklch(0.68 0.15 150) 30%, transparent);
+}
+
+/* Embedded inside Capability Center → Plugins: adopt UnifiedPluginsView's
+ * borderless compact 2-column row anatomy instead of heavy settings cards. */
+.gui-capability-connectors .gui-connector-grid {
+	gap: 2px 12px;
+}
+
+.gui-capability-connectors .gui-connector-card {
+	min-height: 56px;
+	padding: 8px;
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	box-shadow: none;
+}
+
+.gui-capability-connectors .gui-connector-card:hover {
+	background: var(--color-surface-raised);
+}
+
+.gui-capability-connectors .gui-connector-icon {
+	width: 32px;
+	height: 32px;
+	border: 0.5px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: transparent;
 }
 
 .gui-connector-name {

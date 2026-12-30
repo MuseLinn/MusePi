@@ -63,6 +63,7 @@ export function CapabilityCenterPage({
 	// settings-side 扩展控制中心 still links here for plugin sources.
 	const [skillPane, setSkillPane] = useState<SkillPane>("discover");
 	const [plugins, setPlugins] = useState<PluginEntry[]>([]);
+	const [pluginsQuery, setPluginsQuery] = useState("");
 	const [pluginsError, setPluginsError] = useState<string | null>(null);
 	// 「我安装的 N」的计数:只为标签上的数字,列表本身由 CapabilityCenter
 	// 自己拉取(它有 warnings/来源过滤等更完整的模型)。
@@ -303,6 +304,8 @@ export function CapabilityCenterPage({
 								plugins={plugins}
 								pluginsError={pluginsError}
 								variant={pluginsMode === "inventory" ? "cards" : "list"}
+								searchQuery={pluginsMode === "manage" ? pluginsQuery : undefined}
+								onSearchQueryChange={pluginsMode === "manage" ? setPluginsQuery : undefined}
 								onTogglePackage={togglePlugin}
 								onOpenMarketplace={() => onTabChange("marketplace")}
 								onError={reportPluginsError}
@@ -312,7 +315,12 @@ export function CapabilityCenterPage({
 							/>
 							{pluginsMode === "manage" && (
 								<div className="gui-capability-connectors">
-									<ConnectorsSettingsPage rpc={rpc} onApplyPrompt={applyPrompt} embedded />
+									<ConnectorsSettingsPage
+										rpc={rpc}
+										onApplyPrompt={applyPrompt}
+										embedded
+										searchQuery={pluginsQuery}
+									/>
 								</div>
 							)}
 						</ScrollHeaderScope>

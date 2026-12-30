@@ -29,6 +29,8 @@ interface SlotProps {
 	onApplyPrompt?: (arg: string) => void;
 	/** Rendered inside Capability Center → Plugins rather than as a standalone Settings page. */
 	embedded?: boolean;
+	/** Shared search query supplied by Capability Center's single top toolbar. */
+	searchQuery?: string;
 }
 
 import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
@@ -241,9 +243,15 @@ function connectorAuthLabel(connector: CatalogConnector): string {
 	return t("settings.connectorsAuthNone");
 }
 
-export default function ConnectorsSettingsPage({ rpc, onApplyPrompt, embedded = false }: SlotProps): ReactNode {
+export default function ConnectorsSettingsPage({
+	rpc,
+	onApplyPrompt,
+	embedded = false,
+	searchQuery,
+}: SlotProps): ReactNode {
 	const [connectors, setConnectors] = useState<CatalogConnector[] | null>(null);
 	const [query, setQuery] = useState("");
+	const effectiveQuery = embedded && searchQuery !== undefined ? searchQuery : query;
 	const [detailId, setDetailId] = useState<string | null>(null);
 	const [detailConnector, setDetailConnector] = useState<CatalogConnector | null>(null);
 	const [alternativesOpen, setAlternativesOpen] = useState(false);
@@ -425,13 +433,13 @@ ${connector.category ?? ""}`.toLowerCase();
 
 	const visible = useMemo(() => {
 		if (!connectors) return [];
-		const needle = query.trim().toLowerCase();
+		const needle = effectiveQuery.trim().toLowerCase();
 		return connectors.filter(
 			connector =>
 				(category === null || (connector.category ?? "") === category) &&
 				(needle === "" || searchable(connector).includes(needle)),
 		);
-	}, [connectors, query, category]);
+	}, [connectors, effectiveQuery, category]);
 
 	/**
 	 * The page's opening section. A catalog that marks nothing falls back to
@@ -824,10 +832,16 @@ ${connector.category ?? ""}`.toLowerCase();
 						<span className="gui-connector-title">
 							<span className="gui-connector-name">{connector.name}</span>
 							{connector.verified === "needs-app" && (
-								<span className="gui-provider-chip">{t("settings.connectorsNeedsApp")}</span>
+								<span className="gui-provider-chip gui-connector-pill--warn">
+									{t("settings.connectorsNeedsApp")}
+								</span>
 							)}
 							{connector.status !== "disconnected" && (
-								<span className="gui-provider-chip">{statusLabel(connector.status)}</span>
+								<span
+									className={`gui-provider-chip${connector.status === "connected" ? " gui-connector-pill--ok" : " gui-connector-pill--warn"}`}
+								>
+									{statusLabel(connector.status)}
+								</span>
 							)}
 						</span>
 						<span className="gui-connector-desc">{description}</span>
@@ -1272,7 +1286,14 @@ ${connector.category ?? ""}`.toLowerCase();
 	return (
 		<>
 			<div className={embedded ? "gui-settings-section-divider min-w-0" : "min-w-0"}>
-				{embedded && <h3 className="gui-settings-section-title">{t("settings.connectors")}</h3>}
+				{embedded && (
+					<div className="mb-1 flex items-center justify-between gap-2">
+						<h3 className="gui-settings-section-title m-0">{t("settings.connectors")}</h3>
+						<Button variant="ghost" size="sm" onClick={() => void refresh()}>
+							{t("settings.connectorsRefresh")}
+						</Button>
+					</div>
+				)}
 				<p className="gui-settings-page-desc">{t("settings.connectorsDesc")}</p>
 			</div>
 
@@ -1294,15 +1315,15 @@ ${connector.category ?? ""}`.toLowerCase();
 				/>
 			)}
 
-			<div className="gui-search-row flex items-center gap-2">
-				<SearchField
-					className="min-w-0 flex-1"
-					value={query}
-					onChange={setQuery}
-					placeholder={t("settings.connectorsSearch")}
-					ariaLabel={t("settings.connectorsSearch")}
-				/>
-				{!embedded && (
+			{!embedded && (
+				<div className="gui-search-row flex items-center gap-2">
+					<SearchField
+						className="min-w-0 flex-1"
+						value={query}
+						onChange={setQuery}
+						placeholder={t("settings.connectorsSearch")}
+						ariaLabel={t("settings.connectorsSearch")}
+					/>
 					<Button
 						ref={importButtonRef}
 						onClick={event => {
@@ -1311,9 +1332,9 @@ ${connector.category ?? ""}`.toLowerCase();
 					>
 						{t("settings.connectorsImport")}
 					</Button>
-				)}
-				<Button onClick={() => void refresh()}>{t("settings.connectorsRefresh")}</Button>
-			</div>
+					<Button onClick={() => void refresh()}>{t("settings.connectorsRefresh")}</Button>
+				</div>
+			)}
 
 			{categories.length > 1 && (
 				<div className="gui-skill-market-chips" role="group" aria-label={t("settings.connectorsCategoryFilter")}>
@@ -1358,7 +1379,7 @@ ${connector.category ?? ""}`.toLowerCase();
 				<div className="gui-settings-row">{t("settings.connectorsEmpty")}</div>
 			) : (
 				<>
-					{connected.length > 0 && category === null && query.trim() === "" && (
+					{connected.length > 0 && category === null && effectiveQuery.trim() === "" && (
 						<div className="gui-connector-section">
 							<h3 className="gui-settings-section-title">{t("settings.connectorsStatusConnected")}</h3>
 							<div className="gui-connector-grid">{connected.map(renderRow)}</div>
@@ -1371,7 +1392,7 @@ ${connector.category ?? ""}`.toLowerCase();
 						</div>
 					)}
 					{groups.map(group => {
-						const preview = category === null && query.trim() === "";
+						const preview = category === null && effectiveQuery.trim() === "";
 						const rows = preview ? group.items.slice(0, CONNECTOR_GROUP_PREVIEW) : group.items;
 						return (
 							<div key={group.key || "other"} className="gui-connector-section">
