@@ -205,7 +205,7 @@ describe("ProjectSettingsPage upgrade", () => {
 		});
 
 		// No redundant liquid orb gauge on this page; dual StackedMeters instead.
-		expect(host.querySelector(".gui-liquid-orb")).toBeNull();
+		expect(host.querySelector(".gui-liquid-orb") === null).toBe(true);
 		expect(host.querySelectorAll(".gui-stacked-meter")).toHaveLength(2);
 
 		// Budget detail rows are lazy-deferred while collapsed.

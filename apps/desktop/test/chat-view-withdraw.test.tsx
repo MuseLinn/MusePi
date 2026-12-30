@@ -813,14 +813,14 @@ describe("ChatView withdraw", () => {
 		expect(transcriptText(host)).not.toContain("second question");
 		expect(transcriptText(host)).not.toContain("second answer");
 		expect(dockOffered(host)).toBe(true);
-		expect(host.querySelector('[data-testid="session-tree-nav"]')).toBeNull();
+		expect(host.querySelector('[data-testid="session-tree-nav"]') === null).toBe(true);
 
 		await act(async () => {
 			releaseBranch({ ok: true, leafId: "a1", path: ["u1", "a1"], pathEntries: TURNS.slice(0, 2) });
 			await Bun.sleep(60);
 		});
 		expect(dockOffered(host)).toBe(true);
-		expect(host.querySelector('[data-testid="session-tree-nav"]')).toBeNull();
+		expect(host.querySelector('[data-testid="session-tree-nav"]') === null).toBe(true);
 	}, 20000);
 
 	it("keeps the active branch after revert + send + trailing parentless thinking_level_change", async () => {
@@ -895,7 +895,7 @@ describe("ChatView withdraw", () => {
 		expect(transcript.textContent).toContain("new branch prompt");
 		expect(transcript.textContent).toContain("new branch reply");
 		// Reverted sibling rows stay off the active path (branch divider chip may still name "second question").
-		expect(transcript.querySelector('[data-entry-id="u2"]')).toBeNull();
-		expect(transcript.querySelector('[data-entry-id="a2"]')).toBeNull();
+		expect(transcript.querySelector('[data-entry-id="u2"]') === null).toBe(true);
+		expect(transcript.querySelector('[data-entry-id="a2"]') === null).toBe(true);
 	}, 20000);
 });

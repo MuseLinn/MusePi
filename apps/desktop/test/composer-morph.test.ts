@@ -97,7 +97,7 @@ describe("bidirectional composer morph", () => {
 			expect(wrap.dataset.composerMorphing).toBe("1");
 
 			const shell = scenes.querySelector<HTMLElement>(".gui-composer-morph-shell");
-			expect(shell).not.toBeNull();
+			expect(shell !== null).toBe(true);
 			expect(shell?.style.zIndex).toBe("4");
 
 			const shellCall = mock.calls.find(c => c.el === shell);
@@ -126,7 +126,7 @@ describe("bidirectional composer morph", () => {
 			expect(revShellCall?.keyframes[1]?.borderRadius).toBe("22.0px");
 
 			cancelActiveComposerMorph();
-			expect(scenes.querySelector(".gui-composer-morph-shell")).toBeNull();
+			expect(scenes.querySelector(".gui-composer-morph-shell") === null).toBe(true);
 			expect(scenes.dataset.sceneMorph).toBeUndefined();
 			expect(wrap.dataset.composerMorphing).toBeUndefined();
 		} finally {
@@ -158,7 +158,7 @@ describe("bidirectional composer morph", () => {
 
 			expect(captureWelcomeExitChrome(wrap)).toBe(true);
 			const layer = document.querySelector(".gui-welcome-exit-layer");
-			expect(layer).not.toBeNull();
+			expect(layer !== null).toBe(true);
 			expect(layer?.children.length).toBe(2);
 			expect(layer?.textContent).toContain("MusePi");
 			expect(layer?.textContent).toContain("Tip text");

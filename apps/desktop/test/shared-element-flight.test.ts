@@ -63,7 +63,7 @@ describe("flySharedElementGhost", () => {
 			expect(to.style.animation).toBe("none");
 
 			const ghost1 = document.body.querySelector<HTMLElement>('[aria-hidden="true"]')!;
-			expect(ghost1).not.toBeNull();
+			expect(ghost1 !== null).toBe(true);
 			expect(ghost1.hasAttribute("id")).toBe(false);
 			expect(ghost1.style.position).toBe("fixed");
 			expect(frames[0]?.[1]).toEqual({

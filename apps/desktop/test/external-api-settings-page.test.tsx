@@ -125,7 +125,7 @@ describe("ExternalApiSettingsPage", () => {
 		expect(host.querySelector("[data-external-api-token-reveal]")?.textContent).toContain(
 			"mp_live_abc123_secretvalue",
 		);
-		expect(host.querySelector('[data-external-api-token="tok_abc123"]')).not.toBeNull();
+		expect(host.querySelector('[data-external-api-token="tok_abc123"]') !== null).toBe(true);
 
 		// Revoke requires explicit confirmation.
 		await act(async () => host.querySelector<HTMLButtonElement>('[data-external-api-revoke="tok_abc123"]')?.click());
@@ -137,12 +137,12 @@ describe("ExternalApiSettingsPage", () => {
 				!b.hasAttribute("data-external-api-revoke") &&
 				(b.textContent?.trim() === "吊销" || b.textContent?.trim() === "Revoke"),
 		);
-		expect(confirmBtn).toBeDefined();
+		expect(confirmBtn !== undefined).toBe(true);
 		await act(async () => confirmBtn!.click());
 		for (let i = 0; i < 20 && revokedId === null; i++) {
 			await flush(2);
 		}
 		expect(revokedId).toBe("tok_abc123");
-		expect(host.querySelector('[data-external-api-token="tok_abc123"]')).toBeNull();
+		expect(host.querySelector('[data-external-api-token="tok_abc123"]') === null).toBe(true);
 	});
 });

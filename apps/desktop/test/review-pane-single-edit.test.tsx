@@ -115,7 +115,7 @@ describe("ReviewPane single-edit mode", () => {
 			const openBtn = el.querySelector<HTMLButtonElement>(
 				`button[aria-label="${t("transcript.turnFilesOpenFile")}"]`,
 			);
-			expect(openBtn).not.toBeNull();
+			expect(openBtn !== null).toBe(true);
 			act(() => {
 				openBtn!.click();
 			});
@@ -124,7 +124,7 @@ describe("ReviewPane single-edit mode", () => {
 			const backBtn = [...el.querySelectorAll<HTMLButtonElement>("button")].find(
 				b => b.textContent === t("tools.backToTurnReview"),
 			);
-			expect(backBtn).toBeDefined();
+			expect(backBtn !== undefined).toBe(true);
 			act(() => {
 				backBtn!.click();
 			});

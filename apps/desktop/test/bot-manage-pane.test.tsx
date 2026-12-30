@@ -1083,7 +1083,7 @@ describe("BotManagePane integrations disclosure and RoutineList", () => {
 		await act(async () => summary.click());
 		await flush(4);
 		expect(summary.getAttribute("aria-expanded")).toBe("true");
-		expect(container.querySelector("[data-bot-mcp-open-global]")).not.toBeNull();
+		expect(container.querySelector("[data-bot-mcp-open-global]") !== null).toBe(true);
 		expect(container.querySelector("[data-bot-mcp-token]")?.textContent).toBe("••••••••••••");
 
 		await act(async () => container.querySelector<HTMLButtonElement>("[data-bot-mcp-reveal]")?.click());
@@ -1141,8 +1141,8 @@ describe("BotManagePane integrations disclosure and RoutineList", () => {
 			container.querySelector<HTMLButtonElement>("[data-bot-integrations] .bm-disclosure-summary")?.click(),
 		);
 		await flush(4);
-		expect(container.querySelector("[data-bot-mcp-open-global]")).not.toBeNull();
-		expect(container.querySelector("[data-bot-mcp-issue]")).toBeNull();
+		expect(container.querySelector("[data-bot-mcp-open-global]") !== null).toBe(true);
+		expect(container.querySelector("[data-bot-mcp-issue]") === null).toBe(true);
 
 		await act(async () => container.querySelector<HTMLButtonElement>("[data-bot-mcp-revoke]")?.click());
 		await flush(2);
@@ -1150,7 +1150,7 @@ describe("BotManagePane integrations disclosure and RoutineList", () => {
 		const confirmBtn = Array.from(document.body.querySelectorAll("button")).find(
 			b => b.textContent?.trim() === t("agents.botMcpRevoke") && !b.hasAttribute("data-bot-mcp-revoke"),
 		);
-		expect(confirmBtn).toBeDefined();
+		expect(confirmBtn !== undefined).toBe(true);
 		await act(async () => confirmBtn!.click());
 		await until(() => revokeCalls === 1, "revoke after confirm");
 		await until(() => container.querySelector("[data-bot-mcp-token]") === null, "token cleared after revoke");
@@ -1164,7 +1164,7 @@ describe("BotManagePane integrations disclosure and RoutineList", () => {
 			),
 		);
 		await flush(2);
-		expect(container.querySelector("[data-bot-mcp-token]")).toBeNull();
+		expect(container.querySelector("[data-bot-mcp-token]") === null).toBe(true);
 		resolveBot2Token?.({ token: null });
 		await flush(2);
 	});

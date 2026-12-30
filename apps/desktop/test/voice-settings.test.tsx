@@ -888,7 +888,7 @@ describe("VoiceRuntimeCard", () => {
 		expect(host.querySelector("[data-onnx-provider]")?.getAttribute("data-onnx-provider")).toBe("dml");
 
 		const cpuBtn = [...host.querySelectorAll("button")].find(b => b.textContent?.trim() === "仅 CPU");
-		expect(cpuBtn).toBeDefined();
+		expect(cpuBtn !== undefined).toBe(true);
 		await act(async () => {
 			cpuBtn!.click();
 			await new Promise(resolve => setTimeout(resolve, 25));

@@ -80,7 +80,7 @@ describe("tray menu unified subscription usage", () => {
 		expect(cards[0]?.textContent).toContain("Codex");
 		expect(cards[0]?.textContent).toContain("Pro");
 		expect(cards[0]?.textContent).toContain("Work");
-		expect(cards[0]?.querySelector(".gui-tray-menu__stale-chip")).not.toBeNull();
+		expect(cards[0]?.querySelector(".gui-tray-menu__stale-chip") !== null).toBe(true);
 		expect(cards[0]?.querySelector(".gui-tray-menu__win-pct")?.textContent).toContain("62%");
 
 		expect(cards[1]?.dataset.quotaSource).toBe("builtin");
@@ -125,6 +125,6 @@ describe("tray menu unified subscription usage", () => {
 		expect(cards[0]?.textContent).toContain("opencode-go");
 		expect(cards[0]?.textContent).toContain("OpenCode Go");
 		expect(cards[0]?.querySelector(".gui-tray-menu__win-pct")?.textContent).toContain("41%");
-		expect(cards[0]?.querySelector(".gui-tray-menu__source-chip")).toBeNull();
+		expect(cards[0]?.querySelector(".gui-tray-menu__source-chip") === null).toBe(true);
 	});
 });

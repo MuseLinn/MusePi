@@ -105,8 +105,8 @@ describe("AskCard folding", () => {
 		doc.innerHTML = html;
 		const opts = doc.querySelector(".gui-ask-opts");
 		const footer = doc.querySelector(".gui-ask-footer");
-		expect(opts).not.toBeNull();
-		expect(footer).not.toBeNull();
+		expect(opts !== null).toBe(true);
+		expect(footer !== null).toBe(true);
 		expect(opts?.contains(footer)).toBe(false);
 		expect(footer?.textContent).toContain(t("settings.submit2"));
 		expect(footer?.textContent).toContain(t("settings.cancel"));

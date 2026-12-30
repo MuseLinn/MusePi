@@ -275,9 +275,9 @@ describe("LocalAgentUpdateToast", () => {
 			},
 		]);
 		const host = await mountToast(rpc);
-		expect(host.querySelector(".gui-update-toast-error")).toBeNull();
+		expect(host.querySelector(".gui-update-toast-error") === null).toBe(true);
 		const recheck = host.querySelector<HTMLButtonElement>('[data-cli-update-recheck="antigravity"]')!;
-		expect(recheck).not.toBeNull();
+		expect(recheck !== null).toBe(true);
 		await act(async () => {
 			recheck.click();
 		});

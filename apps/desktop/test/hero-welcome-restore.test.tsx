@@ -73,7 +73,7 @@ describe("HeroComposer welcome quotes and armed mode persistence/rollback", () =
 
 		// Submit normal form: HeroComposer stages raw text ("原始提问") rather than expanded quote XML.
 		const form = container.querySelector<HTMLFormElement>("form.gui-welcome-form");
-		expect(form).not.toBeNull();
+		expect(form !== null).toBe(true);
 		await act(async () => {
 			form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
 		});
@@ -81,7 +81,7 @@ describe("HeroComposer welcome quotes and armed mode persistence/rollback", () =
 		expect(submittedPayload).toContain("原始提问");
 		// After send clears local state:
 		expect(container.querySelectorAll(".gui-mode-chip--armed").length).toBe(0);
-		expect(container.querySelector(".gui-welcome-quotes")).toBeNull();
+		expect(container.querySelector(".gui-welcome-quotes") === null).toBe(true);
 
 		// Rollback restores raw text + follow-up, quote, and armed flags onto the mounted composer.
 		await act(async () => {

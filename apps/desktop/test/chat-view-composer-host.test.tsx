@@ -80,7 +80,7 @@ describe("ChatView composer host", () => {
 		expect(wrapAfter?.className).toContain("gui-composer-wrap--floating");
 		// Synchronous scene mount: `.gui-scene-chat` must appear on the SAME commit
 		// as `store` flipping null -> store (no 2-commit useEffect waterfall).
-		expect(host.querySelector(".gui-scene-chat")).not.toBeNull();
+		expect(host.querySelector(".gui-scene-chat") !== null).toBe(true);
 
 		await act(async () => root.unmount());
 		host.remove();
