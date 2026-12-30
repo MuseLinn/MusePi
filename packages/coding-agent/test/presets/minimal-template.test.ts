@@ -266,7 +266,7 @@ describe("ptc template + code-mode bridge", () => {
 		expect(resolveBotCodeMode({}, inherited(undefined), { "bots.codeMode": true })).toBe("hybrid");
 	});
 
-	it("ptc session assembles run_code as the only direct tool", async () => {
+	it("ptc session exposes run_code and wait_for_script as direct tools", async () => {
 		const settings = Settings.isolated({} as never);
 		const session = {
 			cwd: os.tmpdir(),
@@ -280,6 +280,6 @@ describe("ptc template + code-mode bridge", () => {
 		// narrowing itself lives in session-tools' tier assembly (the
 		// single source in tools/run-code.ts), asserted here through it.
 		expect(tools).toContain("run_code");
-		expect(directToolNamesForMode(tools, "code-only")).toEqual(["run_code"]);
+		expect(directToolNamesForMode(tools, "code-only")).toEqual(["run_code", "wait_for_script"]);
 	});
 });

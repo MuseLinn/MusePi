@@ -1,12 +1,25 @@
 import { describe, expect, it } from "bun:test";
-import { MCPTool } from "./tool-bridge";
-import { filterReadOnlyTools, isReadOnlyMCPTool, type MCPServerConnection, type MCPToolDefinition } from "./types";
+import { DeferredMCPTool, MCPTool } from "./tool-bridge";
+import {
+	filterReadOnlyTools,
+	isReadOnlyMCPTool,
+	type MCPServerConnection,
+	type MCPToolDefinition,
+	resolveMCPToolApproval,
+} from "./types";
 
-function tool(name: string, readOnly?: boolean): MCPToolDefinition {
+function tool(name: string, readOnly?: boolean, destructive?: boolean): MCPToolDefinition {
+	const annotations =
+		readOnly === undefined && destructive === undefined
+			? undefined
+			: {
+					...(readOnly === undefined ? {} : { readOnlyHint: readOnly }),
+					...(destructive === undefined ? {} : { destructiveHint: destructive }),
+				};
 	return {
 		name,
 		inputSchema: { type: "object" },
-		...(readOnly === undefined ? {} : { annotations: { readOnlyHint: readOnly } }),
+		...(annotations ? { annotations } : {}),
 	};
 }
 
@@ -42,5 +55,25 @@ describe("read-only MCP tools", () => {
 
 	it("mounts nothing from a server that annotates nothing", () => {
 		expect(MCPTool.fromTools(connection(true), [tool("send_email")])).toEqual([]);
+	});
+
+	it("maps MCP tool annotations onto approval tiers for both live and deferred tools", () => {
+		const readTool = tool("search_files", true);
+		const writeTool = tool("upload_file");
+		const deleteTool = tool("delete_file", false, true);
+		const conflictingTool = tool("weird_tool", true, true);
+
+		expect(resolveMCPToolApproval(readTool)).toBe("read");
+		expect(resolveMCPToolApproval(writeTool)).toBe("write");
+		expect(resolveMCPToolApproval(deleteTool)).toMatchObject({ tier: "exec" });
+		expect(resolveMCPToolApproval(conflictingTool)).toMatchObject({ tier: "exec" });
+
+		const live = MCPTool.fromTools(connection(), [readTool, writeTool, deleteTool]);
+		expect(live.map(t => t.approval)).toEqual(["read", "write", expect.objectContaining({ tier: "exec" })]);
+
+		const deferred = DeferredMCPTool.fromTools("connector:mail", [readTool, writeTool, deleteTool], async () =>
+			connection(),
+		);
+		expect(deferred.map(t => t.approval)).toEqual(["read", "write", expect.objectContaining({ tier: "exec" })]);
 	});
 });

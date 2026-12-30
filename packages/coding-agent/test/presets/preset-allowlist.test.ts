@@ -286,7 +286,7 @@ describe("preset allowlist narrowing across the tool assembly", () => {
 			const match = line.match(/^ {2}([A-Za-z_$][A-Za-z0-9_$]*)\(args:/);
 			if (match?.[1]) names.push(match[1]);
 		}
-		expect(names.sort()).toEqual(["bash", "run_code"]);
+		expect(names.sort()).toEqual(["bash"]);
 		const declaration = description.slice(start);
 		expect(declaration).not.toContain("mcp__demo__lookup");
 		expect(declaration).not.toContain("plugin_search");

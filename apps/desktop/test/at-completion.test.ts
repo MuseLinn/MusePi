@@ -183,5 +183,31 @@ describe("rankAtCandidates", () => {
 	test("grouping is exposed for the heading rows", () => {
 		expect(atCandidateGroup(file("a", "a"))).toBe("file");
 		expect(atCandidateGroup(session("s", "t", "2026-11-20T00:00:00.000Z"))).toBe("session");
+		expect(
+			atCandidateGroup({
+				kind: "resource",
+				serverName: "drive",
+				uri: "gdrive://files/1",
+				name: "Q3 Report",
+			}),
+		).toBe("resource");
+	});
+
+	test("orders resources between sessions and files and matches uri, server, and description", () => {
+		const res: AtCandidate = {
+			kind: "resource",
+			serverName: "connector:google-drive",
+			uri: "gdrive://files/budget-2026",
+			name: "Annual Budget",
+			description: "Finance spreadsheet",
+		};
+		const ranked = rankAtCandidates(
+			[file("a.ts", "src/a.ts"), res, session("s1", "规划", "2026-11-20T00:00:00.000Z")],
+			"",
+		);
+		expect(ranked.map(c => c.kind)).toEqual(["session", "resource", "file"]);
+		expect(rankAtCandidates([res], "budget-2026")).toHaveLength(1);
+		expect(rankAtCandidates([res], "google-drive")).toHaveLength(1);
+		expect(rankAtCandidates([res], "finance")).toHaveLength(1);
 	});
 });
