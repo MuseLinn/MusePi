@@ -170,6 +170,12 @@ export class DiscordChannel implements ChannelAdapter {
 			const ws = new WebSocket(this.#resumeUrl || DiscordChannel.GATEWAY_URL);
 			this.#socket = ws;
 			let handshake = false;
+			const handshakeTimer = setTimeout(() => {
+				if (handshake) return;
+				ws.close(4000, "gateway handshake timeout");
+				reject(new Error("discord gateway handshake timed out"));
+			}, 20_000);
+			handshakeTimer.unref?.();
 			ws.onopen = () => {};
 			ws.onmessage = e => {
 				let msg: { op?: number; t?: string; d?: unknown; s?: number | null };
@@ -217,6 +223,7 @@ export class DiscordChannel implements ChannelAdapter {
 					this.#applicationId = (ready as { application?: { id?: string } }).application?.id ?? this.#selfId;
 					if (ready.resume_gateway_url) this.#resumeUrl = ready.resume_gateway_url;
 					handshake = true;
+					clearTimeout(handshakeTimer);
 					this.#markConnected();
 					void this.#registerSlashCommands();
 					resolve();
@@ -224,6 +231,7 @@ export class DiscordChannel implements ChannelAdapter {
 				}
 				if (msg.op === 0 && msg.t === "RESUMED") {
 					handshake = true;
+					clearTimeout(handshakeTimer);
 					this.#markConnected();
 					resolve();
 					return;
@@ -236,9 +244,13 @@ export class DiscordChannel implements ChannelAdapter {
 				}
 			};
 			ws.onerror = () => {
-				if (!handshake) reject(new Error("gateway connection failed"));
+				if (!handshake) {
+					clearTimeout(handshakeTimer);
+					reject(new Error("gateway connection failed"));
+				}
 			};
 			ws.onclose = () => {
+				clearTimeout(handshakeTimer);
 				this.#stopHeartbeat();
 				this.#socket = null;
 				this.#state = "off";
@@ -298,7 +310,10 @@ export class DiscordChannel implements ChannelAdapter {
 		this.#detail = `reconnecting in ${Math.round(wait / 1000)}s…`;
 		this.#reconnectTimer = setTimeout(() => {
 			this.#reconnectTimer = null;
-			void this.#connect().catch(() => {});
+			void this.#connect().catch(err => {
+				logger.warn("discord reconnect failed", { error: err instanceof Error ? err.message : String(err) });
+				this.#scheduleReconnect();
+			});
 		}, wait);
 		this.#reconnectTimer.unref?.();
 	}

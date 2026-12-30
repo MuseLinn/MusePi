@@ -384,28 +384,49 @@ export class SessionTools {
 		return this.runToolRegistryMutation(async () => {
 			const previous = this.#codeMode ?? "off";
 			if (previous === mode) return;
-			this.#codeMode = mode;
-			this.#host.onCodeModeChanged?.(mode);
 			const enabled = this.getEnabledToolNames();
-			if (mode === "off") {
+			const previousTools = new Map(
+				["run_code", "wait_for_script"]
+					.filter(name => this.#toolRegistry.has(name))
+					.map(name => [name, this.#toolRegistry.get(name)!] as const),
+			);
+			try {
+				// Apply reads `#codeMode` to narrow the direct slate, so the new
+				// tier must be visible before the tool list is rebuilt.
+				this.#codeMode = mode;
+				this.#host.onCodeModeChanged?.(mode);
+				if (mode === "off") {
+					for (const name of ["run_code", "wait_for_script"]) {
+						this.#toolRegistry.delete(name);
+						this.#builtInToolNames.delete(name);
+					}
+					const next = enabled.filter(name => name !== "run_code" && name !== "wait_for_script");
+					await this.#applyActiveToolsByName(next, true);
+				} else {
+					const created = this.#createCodeModeTools?.() ?? [];
+					const mountedNames: string[] = [];
+					for (const tool of created) {
+						if (!this.#toolRegistry.has(tool.name)) {
+							this.#toolRegistry.set(tool.name, this.#wrapRuntimeTool(tool));
+							this.#builtInToolNames.add(tool.name);
+						}
+						mountedNames.push(tool.name);
+					}
+					await this.#applyActiveToolsByName([...new Set([...enabled, ...mountedNames])], true);
+				}
+			} catch (error) {
+				this.#codeMode = previous;
+				this.#host.onCodeModeChanged?.(previous);
 				for (const name of ["run_code", "wait_for_script"]) {
 					this.#toolRegistry.delete(name);
 					this.#builtInToolNames.delete(name);
 				}
-				const next = enabled.filter(name => name !== "run_code" && name !== "wait_for_script");
-				await this.#applyActiveToolsByName(next, true);
-				return;
-			}
-			const created = this.#createCodeModeTools?.() ?? [];
-			const mountedNames: string[] = [];
-			for (const tool of created) {
-				if (!this.#toolRegistry.has(tool.name)) {
-					this.#toolRegistry.set(tool.name, this.#wrapRuntimeTool(tool));
-					this.#builtInToolNames.add(tool.name);
+				for (const [name, tool] of previousTools) {
+					this.#toolRegistry.set(name, tool);
+					this.#builtInToolNames.add(name);
 				}
-				mountedNames.push(tool.name);
+				throw error;
 			}
-			await this.#applyActiveToolsByName([...new Set([...enabled, ...mountedNames])], true);
 		});
 	}
 

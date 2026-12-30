@@ -1,3 +1,4 @@
+import { logger } from "@musepi/pi-utils";
 import type { ChannelAccess } from "./access";
 import type { ChannelReplyTarget } from "./turn-routing";
 import {
@@ -481,9 +482,18 @@ export class ChannelCommandHandler implements ChannelHost {
 
 	async #appendMaterializedFiles(sessionId: string, text: string, files?: ChannelIncomingFile[]): Promise<string> {
 		if (!files || files.length === 0 || !this.#ops.materializeFiles) return text;
-		const lines = await this.#ops.materializeFiles(sessionId, files).catch(() => []);
-		if (lines.length === 0) return text;
-		return text ? `${text}\n${lines.join("\n")}` : lines.join("\n");
+		try {
+			const lines = await this.#ops.materializeFiles(sessionId, files);
+			if (lines.length === 0) return text;
+			return text ? `${text}\n${lines.join("\n")}` : lines.join("\n");
+		} catch (error) {
+			logger.warn("channel attachment materialize failed", {
+				sessionId,
+				error: error instanceof Error ? error.message : String(error),
+			});
+			const note = "[attachment could not be saved]";
+			return text ? `${text}\n${note}` : note;
+		}
 	}
 
 	async handleIncoming(

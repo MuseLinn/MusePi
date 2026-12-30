@@ -93,6 +93,8 @@ describe("MemoryReviewScheduler", () => {
 		// Still one: a second would fold the same window twice.
 		expect(running).toBe(1);
 		release();
+		await waitFor(() => running === 1, "the follow-up review for writes that landed mid-run");
+		release();
 		scheduler.dispose();
 	});
 

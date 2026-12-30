@@ -276,6 +276,7 @@ import { createMessageBotTool, type MessageBotHandle } from "../tools/message-bo
 import { createMessageUserTool } from "../tools/message-user";
 import { createPluginManagerTools, type PluginManagementHandle } from "../tools/plugin-manager";
 import { createReactTool } from "../tools/react";
+import { sessionHasRunningRunCodeJobs } from "../tools/run-code-jobs";
 import type { ScheduledTaskHandle } from "../tools/schedule-task";
 import type { TodoPhase } from "../tools/todo";
 import {
@@ -917,6 +918,7 @@ export function isLiveSessionBusy(live: {
 	if (live.agentSession?.isStreaming === true) return true;
 	if (live.agentSession?.isCompacting === true) return true;
 	if ((live.activeToolCalls?.size ?? 0) > 0) return true;
+	if (live.agentSession && sessionHasRunningRunCodeJobs(live.agentSession)) return true;
 	// A decided-but-not-yet-admitted goal continuation is work: disposing now
 	// would drop the turn the controller is about to submit.
 	if (live.goalController?.continuationPending === true) return true;
@@ -8406,11 +8408,13 @@ export class DaemonSessionHost {
 				if (pendingCodeMode !== undefined) {
 					this.#pendingCodeModes.delete(sessionId);
 					void live.agentSession.setCodeMode(pendingCodeMode).catch(error => {
-						logger.warn("deferred bot codeMode hot-switch failed", {
+						logger.warn("deferred bot codeMode hot-switch failed; closing session for next-turn rebuild", {
 							sessionId,
 							mode: pendingCodeMode,
 							error: String(error),
 						});
+						this.#pendingCodeModes.set(sessionId, pendingCodeMode);
+						if (!isLiveSessionBusy(live)) this.close(sessionId);
 					});
 				}
 				const recorder = this.#turnRecorders.get(sessionId);

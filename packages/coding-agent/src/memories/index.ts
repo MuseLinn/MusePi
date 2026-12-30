@@ -611,6 +611,10 @@ async function tidyLearnedFile(filePath: string): Promise<{ removed: number; arc
 
 		const memoryRoot = path.dirname(filePath);
 		await fs.mkdir(memoryRoot, { recursive: true });
+		// Cap overflow demotes to the `earlier` topic (still recall-searchable),
+		// unlike expiry, which retires to the archive. Write the topic first so
+		// a failed demotion cannot delete lessons from the resident file.
+		if (evicted.length > 0) await moveLinesToTopic(filePath, "earlier", evicted);
 		await writeMemoryFile(filePath, `${lines.filter((_, i) => !dropIdx.has(i)).join("\n")}\n`);
 		const fileName = path.basename(filePath);
 		const batch = `tidy-${Date.now().toString(36)}`;
@@ -622,9 +626,6 @@ async function tidyLearnedFile(filePath: string): Promise<{ removed: number; arc
 			}
 		}
 		if (expired.length > 0) await archiveLessons(filePath, expired);
-		// Cap overflow demotes to the `earlier` topic (still recall-searchable),
-		// unlike expiry, which retires to the archive.
-		if (evicted.length > 0) await moveLinesToTopic(filePath, "earlier", evicted);
 		return { removed: removedCount, archived: expired.length };
 	});
 	const guarded = run.catch(() => {});
@@ -2117,8 +2118,8 @@ async function appendLessonLineChained(
 
 /**
  * Append lines to a topic file under the same root (dedupe by exact line),
- * creating `memory/` on first use. Best-effort like {@link archiveLessons}:
- * the source write already landed, so a failed move must not fail it.
+ * creating `memory/` on first use. Callers write the topic before dropping
+ * resident lines so a failed demotion cannot lose the lesson.
  */
 async function moveLinesToTopic(fromFilePath: string, topic: string, linesToMove: readonly string[]): Promise<void> {
 	if (linesToMove.length === 0) return;
@@ -2137,8 +2138,13 @@ async function moveLinesToTopic(fromFilePath: string, topic: string, linesToMove
 		if (fresh.length === 0) return;
 		const body = existing.replace(/\n+$/, "");
 		await writeMemoryFile(target, `${body ? `${body}\n` : ""}${fresh.join("\n")}\n`);
-	} catch {
-		// Best-effort demotion; the rows are out of the resident file either way.
+	} catch (error) {
+		logger.warn("Memory topic demotion failed", {
+			from: fromFilePath,
+			topic,
+			error: error instanceof Error ? error.message : String(error),
+		});
+		throw error;
 	}
 }
 
@@ -2275,6 +2281,9 @@ async function appendLearnedLine(filePath: string, line: string, dedupeKey?: (li
 	// The memory root may not exist on the first-ever write (fresh agent dir);
 	// the atomic write itself does not create parent directories.
 	await fs.mkdir(path.dirname(filePath), { recursive: true });
+	if (evicted.length > 0 && path.basename(filePath) === LEARNED_LESSONS_FILE) {
+		await moveLinesToTopic(filePath, "earlier", evicted);
+	}
 	await writeMemoryFile(filePath, `${out.join("\n")}\n`);
 	// Record the change AFTER the file is safely written, never before: a journal
 	// row that claims a change the disk never got would make history lie, and the
@@ -2296,11 +2305,8 @@ async function appendLearnedLine(filePath: string, line: string, dedupeKey?: (li
 		// store now would report success as failure and lose the new lesson on
 		// the retry path.
 	}
-	if (evicted.length > 0) {
-		// Resident-file overflow demotes to the `earlier` topic (still
-		// recall-searchable); a topic file's own overflow retires to archive.
-		if (path.basename(filePath) === LEARNED_LESSONS_FILE) await moveLinesToTopic(filePath, "earlier", evicted);
-		else await archiveLessons(filePath, evicted);
+	if (evicted.length > 0 && path.basename(filePath) !== LEARNED_LESSONS_FILE) {
+		await archiveLessons(filePath, evicted);
 	}
 }
 

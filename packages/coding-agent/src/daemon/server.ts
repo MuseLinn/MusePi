@@ -2188,7 +2188,12 @@ export class DaemonServer {
 					},
 					this.#channelTurnRouter.activeTargets(live.sessionId),
 				)
-				.catch(() => {});
+				.catch(error => {
+					logger.warn("channel approval notify failed", {
+						sessionId: live.sessionId,
+						error: error instanceof Error ? error.message : String(error),
+					});
+				});
 		};
 		host.onApprovalResolved = (live, requestId) => {
 			this.#channelHandler.notifyApprovalResolved(live.sessionId, requestId);
@@ -2201,9 +2206,18 @@ export class DaemonServer {
 					record.name,
 					this.#channelTurnRouter.activeTargets(live.sessionId),
 				)
-				.catch(() => {});
+				.catch(error => {
+					logger.warn("channel secret approval notify failed", {
+						sessionId: live.sessionId,
+						error: error instanceof Error ? error.message : String(error),
+					});
+				});
 		};
-		void this.#channels.startAll().catch(() => {});
+		void this.#channels.startAll().catch(error => {
+			logger.error("channel startAll failed", {
+				error: error instanceof Error ? error.message : String(error),
+			});
+		});
 		// Hot-pluggable channel plugins: scan ~/.musepi/agent/channels/*.ts
 		// and register any discovered channel modules (game-mod style).
 		this.#channelPluginDir = path.join(getAgentDir(), "channels");

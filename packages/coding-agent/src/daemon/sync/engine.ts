@@ -978,13 +978,9 @@ export class SyncEngine {
 					throw new SyncPlanChangedError();
 				}
 
-				// Save sealed pre-sync undo snapshot before mutating any local store.
-				if (merge.plan.willApplyLocal) {
-					const sealedUndo = await sealSyncPayload(merge.localBundle, passphrase, this.#scryptCost);
-					writeFileAtomic(this.#undoPath(), sealedUndo, 0o600);
-					await this.#applyIncomingParts(merge.mergedRemote, merge.incomingParts, config);
-				}
-
+				// Push first so a remote conflict never leaves local stores mutated
+				// from a merge that did not land. Undo is sealed only after the
+				// remote write succeeds (or when this attempt is apply-only).
 				let nextRemoteVersion = merge.remoteVersion;
 				let pushed = false;
 				if (merge.plan.willWriteRemote) {
@@ -999,6 +995,12 @@ export class SyncEngine {
 						}
 						throw err;
 					}
+				}
+
+				if (merge.plan.willApplyLocal) {
+					const sealedUndo = await sealSyncPayload(merge.localBundle, passphrase, this.#scryptCost);
+					writeFileAtomic(this.#undoPath(), sealedUndo, 0o600);
+					await this.#applyIncomingParts(merge.mergedRemote, merge.incomingParts, config);
 				}
 
 				const postLocal = this.#collectLocalBundle(config);

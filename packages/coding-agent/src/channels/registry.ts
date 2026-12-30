@@ -1,5 +1,6 @@
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { logger } from "@musepi/pi-utils";
 import {
 	type ChannelActionPrompt,
 	type ChannelAdapter,
@@ -227,11 +228,7 @@ export class ChannelRegistry {
 		// Reconnect if running and credentials/transport config changed.
 		const adapter = this.#adapter(kind);
 		if (adapter && this.#isRunning(kind) && Object.keys(config).length > 0) {
-			void adapter.stop().catch(() => {});
-			void adapter
-				.configure(config)
-				.then(() => adapter.start())
-				.catch(() => {});
+			void this.#reconnect(kind, adapter, config);
 		}
 	}
 
@@ -322,8 +319,28 @@ export class ChannelRegistry {
 			if (!c.enabled) continue;
 			const adapter = this.#adapter(c.kind);
 			if (!adapter) continue;
-			await adapter.configure(c.config).catch(() => {});
-			await adapter.start().catch(() => {});
+			try {
+				await adapter.configure(c.config);
+				await adapter.start();
+			} catch (error) {
+				logger.error("channel start failed", {
+					kind: c.kind,
+					error: error instanceof Error ? error.message : String(error),
+				});
+			}
+		}
+	}
+
+	async #reconnect(kind: ChannelKind, adapter: ChannelAdapter, config: Record<string, unknown>): Promise<void> {
+		try {
+			await adapter.stop();
+			await adapter.configure(config);
+			await adapter.start();
+		} catch (error) {
+			logger.error("channel reconnect failed", {
+				kind,
+				error: error instanceof Error ? error.message : String(error),
+			});
 		}
 	}
 

@@ -52,6 +52,8 @@ export interface MemoryReviewGate {
 export class MemoryReviewScheduler {
 	readonly #pending = new Map<string, ReturnType<typeof setTimeout>>();
 	readonly #running = new Set<string>();
+	readonly #dirty = new Set<string>();
+	readonly #gates = new Map<string, MemoryReviewGate>();
 	readonly #delayMs: number;
 	readonly #timeoutMs: number;
 	readonly #onError: (key: string, error: unknown) => void;
@@ -70,12 +72,15 @@ export class MemoryReviewScheduler {
 
 	/** A turn ended: (re)arm the review for this memory key. */
 	schedule(gate: MemoryReviewGate): void {
+		this.#gates.set(gate.key, gate);
 		const existing = this.#pending.get(gate.key);
 		if (existing !== undefined) clearTimeout(existing);
-		// A review already in flight for this key will pick up the new change
-		// when it re-reads; arming a second timer behind it would fold the same
-		// window twice.
-		if (this.#running.has(gate.key)) return;
+		// A review already in flight cannot see writes that land after it
+		// started. Mark the key dirty so the finishing review arms one follow-up.
+		if (this.#running.has(gate.key)) {
+			this.#dirty.add(gate.key);
+			return;
+		}
 		const timer = setTimeout(() => {
 			this.#pending.delete(gate.key);
 			void this.#run(gate);
@@ -97,6 +102,8 @@ export class MemoryReviewScheduler {
 	dispose(): void {
 		for (const timer of this.#pending.values()) clearTimeout(timer);
 		this.#pending.clear();
+		this.#dirty.clear();
+		this.#gates.clear();
 	}
 
 	async #run(gate: MemoryReviewGate): Promise<void> {
@@ -120,6 +127,10 @@ export class MemoryReviewScheduler {
 		} finally {
 			if (timer !== undefined) clearTimeout(timer);
 			this.#running.delete(gate.key);
+			if (this.#dirty.delete(gate.key)) {
+				const next = this.#gates.get(gate.key);
+				if (next) this.schedule(next);
+			}
 		}
 	}
 }
