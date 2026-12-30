@@ -412,6 +412,20 @@ function maximizeButtonFrom(target: EventTarget | null): HTMLButtonElement | nul
 	return button.querySelector(MAXIMIZE_GLYPH) ? button : null;
 }
 
+function panelForMaximizeButton(button: HTMLButtonElement): HTMLElement | null {
+	const direct = button.closest<HTMLElement>(".gui-pane-right--inner");
+	if (direct) return direct;
+	// Single-column lifted mode portals <PanelHead> into #gui-right-panel-head-slot
+	// inside .gui-workbench-topbar, outside the <aside class="gui-pane-right--inner">.
+	if (!button.closest("#gui-right-panel-head-slot")) return null;
+	const frame = button.closest<HTMLElement>(".gui-workbench-frame");
+	const root: ParentNode = frame ?? document;
+	return (
+		root.querySelector<HTMLElement>(".gui-pane-right--inner:not(.gui-pane-right--inner--closed)") ??
+		root.querySelector<HTMLElement>(".gui-pane-right--inner")
+	);
+}
+
 /**
  * Install the single click controller. It runs in the capture phase so a tab
  * strip or dnd ancestor cannot cancel the toggle, and it is the only handler
@@ -420,7 +434,7 @@ function maximizeButtonFrom(target: EventTarget | null): HTMLButtonElement | nul
 export function installPanelMaximizeController(): () => void {
 	const onClick = (event: MouseEvent): void => {
 		const button = maximizeButtonFrom(event.target);
-		const panel = button?.closest<HTMLElement>(".gui-pane-right--inner");
+		const panel = button ? panelForMaximizeButton(button) : null;
 		if (!panel) return;
 		event.stopPropagation();
 		updatePanelMaximized(panel, !panel.classList.contains(MAXIMIZED_CLASS));

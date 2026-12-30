@@ -1,5 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import {
+	exitPanelMaximized,
+	getPanelMaximized,
+	installPanelMaximizeController,
 	measurePanelMaximizedGeometry,
 	panelMaximizeColumn,
 	panelSeamX,
@@ -99,5 +102,54 @@ describe("split-mode maximize anchor", () => {
 		expect(panel.style.getPropertyValue("--pane-max-top")).toBe("48px");
 		expect(panel.style.getPropertyValue("--pane-max-width")).toBe("900px");
 		expect(panel.style.getPropertyValue("--pane-max-height")).toBe("632px");
+	});
+});
+
+describe("portaled topbar maximize button", () => {
+	it("toggles maximize on .gui-pane-right--inner when clicked inside #gui-right-panel-head-slot", () => {
+		const win = new Window();
+		const prevWindow = globalThis.window;
+		const prevDocument = globalThis.document;
+		const prevElement = globalThis.Element;
+		const prevHTMLElement = globalThis.HTMLElement;
+		const prevMouseEvent = globalThis.MouseEvent;
+		globalThis.window = win as unknown as typeof window;
+		globalThis.document = win.document as unknown as Document;
+		globalThis.Element = win.Element as unknown as typeof Element;
+		globalThis.HTMLElement = win.HTMLElement as unknown as typeof HTMLElement;
+		globalThis.MouseEvent = win.MouseEvent as unknown as typeof MouseEvent;
+		const dispose = installPanelMaximizeController();
+		try {
+			const frame = win.document.createElement("div");
+			frame.className = "gui-workbench-frame";
+			const topbar = win.document.createElement("div");
+			topbar.className = "gui-workbench-topbar";
+			const slot = win.document.createElement("div");
+			slot.id = "gui-right-panel-head-slot";
+			const btn = win.document.createElement("button");
+			btn.className = "gui-pane-tool";
+			btn.setAttribute("data-panel-maximize", "");
+			slot.appendChild(btn);
+			topbar.appendChild(slot);
+
+			const panel = win.document.createElement("aside");
+			panel.className = "gui-pane-right--inner";
+			frame.append(topbar, panel);
+			win.document.body.appendChild(frame);
+
+			btn.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+			expect(getPanelMaximized()).toBe(true);
+			expect(panel.classList.contains("gui-pane-right--maximized")).toBe(true);
+
+			exitPanelMaximized(panel as unknown as HTMLElement, { sync: false, restoreWidth: false });
+			expect(getPanelMaximized()).toBe(false);
+		} finally {
+			dispose();
+			globalThis.window = prevWindow;
+			globalThis.document = prevDocument;
+			globalThis.Element = prevElement;
+			globalThis.HTMLElement = prevHTMLElement;
+			globalThis.MouseEvent = prevMouseEvent;
+		}
 	});
 });
