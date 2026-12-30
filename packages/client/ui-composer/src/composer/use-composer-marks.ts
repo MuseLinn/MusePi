@@ -24,6 +24,16 @@ export function lookupSessionTitle(id: string): string | undefined {
 	return sessionTitles.get(id);
 }
 
+/** Seed a known display title (e.g. from a sidebar session drag payload) so a
+ *  dropped `@history://<id>` chip paints its title immediately before the list
+ *  RPC finishes or refreshes. */
+export function seedSessionTitle(id: string, title: string | undefined): void {
+	const trimmedId = id.trim();
+	const trimmedTitle = title?.trim();
+	if (!trimmedId || !trimmedTitle || trimmedTitle === trimmedId) return;
+	sessionTitles.set(trimmedId, trimmedTitle);
+}
+
 interface SessionListRow {
 	id: string;
 	/** Authoritative display title from the daemon (`session.list.title`,

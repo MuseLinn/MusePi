@@ -4,7 +4,7 @@ import type {
 } from "@musepi/client-core/src/components/composer/composer-editor-types";
 import { readPasteImageMention } from "@musepi/client-core/src/lib/composer-prefs";
 import { noteAddToChatFocus, registerAddToChatDraft } from "@musepi/client-ui-composer/src/composer/add-to-chat";
-import { spliceMentionTokenAfterSelection } from "@musepi/client-ui-composer/src/composer/mention-token";
+import { spliceMentionToken, spliceMentionTokenAfterSelection } from "@musepi/client-ui-composer/src/composer/mention-token";
 import { insertPastedPlainText } from "@musepi/client-ui-composer/src/composer/paste-text";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useCallback, useEffect, useRef } from "react";
@@ -157,6 +157,7 @@ export function useComposerIntake(options: ComposerIntakeOptions): {
 					const active = document.activeElement;
 					return !!dom && dom !== document.body && dom.isConnected && !!active && dom.contains(active);
 				},
+				getValue: () => editor.current?.value ?? "",
 				insertMention: label => {
 					const el = editor.current;
 					if (!el) return;
@@ -171,6 +172,17 @@ export function useComposerIntake(options: ComposerIntakeOptions): {
 					// must not eat it), return focus, and re-measure the wider box.
 					requestAnimationFrame(() => {
 						el.setSelectionRange(selection.start, selection.end);
+						el.focus();
+						latestRef.current.autosize();
+					});
+				},
+				insertReference: label => {
+					const el = editor.current;
+					if (!el) return;
+					const { next, caret } = spliceMentionToken(el.value, el.selectionStart, el.selectionEnd, label);
+					latestRef.current.setText(next);
+					requestAnimationFrame(() => {
+						el.setSelectionRange(caret, caret);
 						el.focus();
 						latestRef.current.autosize();
 					});

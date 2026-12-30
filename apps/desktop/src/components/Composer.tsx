@@ -19,7 +19,12 @@ import {
 	setActiveSidebarSessionDrag,
 } from "@musepi/client-core/src/lib/session-tabs";
 import { COMPOSER_MODEL_SLOT } from "@musepi/client-ui-composer/client";
-import { addTextToChat, noteAddToChatFocus } from "@musepi/client-ui-composer/src/composer/add-to-chat";
+import {
+	insertReferenceIntoAddToChat,
+	noteAddToChatFocus,
+	readAddToChatValue,
+} from "@musepi/client-ui-composer/src/composer/add-to-chat";
+import { seedSessionTitle } from "@musepi/client-ui-composer/src/composer/use-composer-marks";
 import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import { SessionComposer, type SessionComposerProps } from "@musepi/client-ui-composer/src/composer/SessionComposer";
 import { extractReferencedSessions } from "@musepi/client-ui-composer/src/composer/session-references";
@@ -322,15 +327,18 @@ export function Composer(props: ComposerProps): ReactNode {
 	const insertSessionReference = useCallback(
 		(payload: SidebarSessionDragPayload): void => {
 			if (!payload.sessionId) return;
-			const nextDraft = appendSessionReferenceToken(draftRef.current, payload.sessionId);
-			if (nextDraft !== draftRef.current) {
-				// `addTextToChat` invokes `insertMention`, which prepends `@` itself;
-				// passing `@history://...` produced `@@history://...` with a stray `@`.
+			seedSessionTitle(payload.sessionId, payload.title);
+			const currentDraft = readAddToChatValue(intake.setAttachments) ?? draftRef.current;
+			const nextDraft = appendSessionReferenceToken(currentDraft, payload.sessionId);
+			if (nextDraft !== currentDraft) {
+				// Target this composer's own registration key directly so dropping on
+				// an unfocused split pane never steals/inserts into the focused pane.
 				const mentionBody = `history://${payload.sessionId}`;
 				noteAddToChatFocus(intake.setAttachments);
-				const insertedLive = addTextToChat(mentionBody);
+				const insertedLive = insertReferenceIntoAddToChat(intake.setAttachments, mentionBody);
 				if (!insertedLive) {
 					setDraft(nextDraft);
+					draftRef.current = nextDraft;
 					if (hero) {
 						setCarryChips(true);
 						setCarry(nextDraft);

@@ -66,8 +66,12 @@ export interface AddToChatImagesApi {
 export interface AddToChatDraftApi {
 	/** Read whenever the menu renders and again before inserting. */
 	canInsert(): boolean;
+	/** Read the live draft text belonging to this composer instance. */
+	getValue?(): string;
 	/** Insert the mention token after the retained selection, then focus. */
 	insertMention(label: string): void;
+	/** Insert a reference token at the selection and place the caret after it. */
+	insertReference?(label: string): void;
 	/** True when the document's focus sits inside this draft's editor. */
 	containsFocus?(): boolean;
 }
@@ -176,6 +180,24 @@ export function addTextToChat(text: string): boolean {
 		return false;
 	}
 	surface.insertMention(text);
+	return true;
+}
+
+/** Read the live draft text of the specific composer registered under `key`. */
+export function readAddToChatValue(key: AddToChatKey): string | null {
+	const draft = surfaces.get(key)?.draft;
+	if (!draft?.canInsert()) return null;
+	return draft.getValue?.() ?? null;
+}
+
+/** Insert a reference token into the specific composer registered under `key`
+ *  (never falling back to another focused split pane), placing the caret after
+ *  the inserted token when supported. */
+export function insertReferenceIntoAddToChat(key: AddToChatKey, label: string): boolean {
+	const draft = surfaces.get(key)?.draft;
+	if (!draft?.canInsert()) return false;
+	if (draft.insertReference) draft.insertReference(label);
+	else draft.insertMention(label);
 	return true;
 }
 
