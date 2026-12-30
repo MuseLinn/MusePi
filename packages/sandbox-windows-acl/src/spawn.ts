@@ -36,7 +36,13 @@ export function spawnSandboxed(
 export function spawnSandboxedInherited(
 	api: Win32Bindings,
 	token: NativePtr,
-	options: { command: string; args: readonly string[]; cwd: string; controlFileDescriptor?: 7 },
+	options: {
+		command: string;
+		args: readonly string[];
+		cwd: string;
+		controlFileDescriptor?: 7;
+		ipcFileDescriptor?: 3;
+	},
 ): SpawnedInherited {
 	return spawnInheritedJobProcess(api, { ...options, token });
 }

@@ -100,6 +100,8 @@ export interface RestrictedProcessSpawnOptions extends ProcessSpawnOptions {
 	token: NativePtr;
 	/** Optional control pipe inherited at the same descriptor in the payload. */
 	controlFileDescriptor?: 7;
+	/** Optional Bun IPC pipe inherited at fd 3 in the payload. */
+	ipcFileDescriptor?: 3;
 }
 
 /** Piped child resources whose process and read handles remain caller-owned. */
@@ -351,13 +353,18 @@ interface ProcessStandardHandles {
 	stdout: NativePtr;
 	stderr: NativePtr;
 	control?: { fileDescriptor: 7; handle: NativePtr };
+	ipc?: { fileDescriptor: 3; handle: NativePtr };
 }
 
 // Koffi exposes PVOID as an unsigned 64-bit bigint on supported Windows hosts.
 const UV_INVALID_OS_FILE_HANDLE = 0xffff_ffff_ffff_ffffn;
 const UV_INVALID_FILE_DESCRIPTOR = 0xffff_ffff_ffff_fffen;
 
-function inheritedStandardHandles(api: Win32ProcessBindings, controlFileDescriptor?: 7): ProcessStandardHandles {
+function inheritedStandardHandles(
+	api: Win32ProcessBindings,
+	controlFileDescriptor?: 7,
+	ipcFileDescriptor?: 3,
+): ProcessStandardHandles {
 	const get = (selector: number, label: string): NativePtr => {
 		const handle = api.getStdHandle(selector);
 		if (!isNullPtr(handle)) return handle;
@@ -367,6 +374,14 @@ function inheritedStandardHandles(api: Win32ProcessBindings, controlFileDescript
 		stdin: get(abi.STD_INPUT_HANDLE, "stdin"),
 		stdout: get(abi.STD_OUTPUT_HANDLE, "stdout"),
 		stderr: get(abi.STD_ERROR_HANDLE, "stderr"),
+		...(ipcFileDescriptor === undefined
+			? {}
+			: {
+					ipc: {
+						fileDescriptor: ipcFileDescriptor,
+						handle: descriptorHandle(api, ipcFileDescriptor, "ipc"),
+					},
+				}),
 		...(controlFileDescriptor === undefined
 			? {}
 			: {
@@ -427,6 +442,7 @@ function spawnJobProcess(
 			[stdio.stdout, "stdout"],
 			[stdio.stderr, "stderr"],
 		];
+		if (stdio.ipc !== undefined) inherited.push([stdio.ipc.handle, "ipc"]);
 		if (stdio.control !== undefined) inherited.push([stdio.control.handle, "control"]);
 		for (const [handle, label] of inherited) {
 			if (api.setHandleInformation(handle, abi.HANDLE_FLAG_INHERIT, abi.HANDLE_FLAG_INHERIT) === 0) {
@@ -435,7 +451,7 @@ function spawnJobProcess(
 			enabled.push(handle);
 		}
 		const controlBytes =
-			stdio.control === undefined ? undefined : inheritedControlStdio(api, { ...stdio, control: stdio.control });
+			stdio.control === undefined && stdio.ipc === undefined ? undefined : inheritedControlStdio(api, stdio);
 		if (controlBytes !== undefined) {
 			const koffi = requireKoffi();
 			controlDescriptorBlock = {
@@ -530,7 +546,7 @@ export function spawnInheritedJobProcess(
 	return spawnJobProcess(
 		api,
 		options,
-		() => inheritedStandardHandles(api, options.controlFileDescriptor),
+		() => inheritedStandardHandles(api, options.controlFileDescriptor, options.ipcFileDescriptor),
 		"CreateProcessAsUserW",
 		(startupInfo, processInfo) =>
 			createRestrictedProcess(api, options, commandLine, abi.CREATE_SUSPENDED, startupInfo, processInfo),

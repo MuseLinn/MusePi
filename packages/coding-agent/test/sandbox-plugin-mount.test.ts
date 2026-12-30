@@ -64,16 +64,23 @@ describe("the sandbox plugin, through the real host loader", () => {
 				mode: "workspace-write",
 				workspaceRoot: workspace,
 			});
-			const { execFileSync } = await import("node:child_process");
-			let refused = false;
-			try {
-				execFileSync(confined.argv[0]!, confined.argv.slice(1), { cwd: workspace, stdio: "ignore" });
-			} catch {
-				refused = true;
-			}
+			const { spawnSync } = await import("node:child_process");
+			const confinedRun = spawnSync(confined.argv[0]!, confined.argv.slice(1), {
+				cwd: workspace,
+				encoding: "utf8",
+			});
+			// Guard against runner-side failures (e.g. exit 127 / missing koffi.node)
+			// masquerading as an OS write denial.
+			expect(confinedRun.stderr ?? "").not.toContain("windows-acl-run:");
+			expect(confinedRun.status).not.toBe(127);
+			const refused = confinedRun.status !== 0;
 			// The control: the same write with no wrap must land, or the refusal above means
 			// nothing.
-			execFileSync("cmd.exe", ["/c", "echo", "probe", ">", outside], { cwd: workspace, stdio: "ignore" });
+			const controlRun = spawnSync("cmd.exe", ["/c", "echo", "probe", ">", outside], {
+				cwd: workspace,
+				stdio: "ignore",
+			});
+			expect(controlRun.status).toBe(0);
 			const controlLanded = (await import("node:fs")).existsSync(outside);
 			expect(controlLanded).toBe(true);
 			rmSync(outside, { force: true });

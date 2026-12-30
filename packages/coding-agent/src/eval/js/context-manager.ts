@@ -1,6 +1,6 @@
 import type { AgentToolContext } from "@musepi/pi-agent-core";
 import { logger, postmortem, Snowflake, workerHostEntry } from "@musepi/pi-utils";
-import type { SandboxMode, SandboxPolicy } from "@musepi/sandbox";
+import { type SandboxMode, type SandboxPolicy, SUBPROCESS_IPC_ENV } from "@musepi/sandbox";
 import {
 	createWorkerHandle,
 	createWorkerSubprocess,
@@ -220,7 +220,9 @@ async function spawnConfinedJsProcess(
 		throw new ConfinementRequiredError(mode, error instanceof Error ? error.message : String(error));
 	}
 	try {
-		return spawnJsProcess({ ...baseCommand, cmd: confinedArgv });
+		const envOverride =
+			process.platform === "win32" ? { ...workerEnvFromParent(), [SUBPROCESS_IPC_ENV]: "pipe" } : undefined;
+		return spawnJsProcess({ ...baseCommand, cmd: confinedArgv }, envOverride);
 	} catch (error) {
 		throw new ConfinementRequiredError(mode, error instanceof Error ? error.message : String(error));
 	}
@@ -881,10 +883,10 @@ function spawnBunWorker(): WorkerHandle {
 	}
 }
 
-function spawnJsProcess(spawnCommandOverride?: WorkerSpawnCommand): WorkerHandle {
+function spawnJsProcess(spawnCommandOverride?: WorkerSpawnCommand, envOverride?: Record<string, string>): WorkerHandle {
 	const spawned = createWorkerSubprocess<WorkerOutbound>({
 		spawnCommand: spawnCommandOverride ?? resolveWorkerSpawnCmd(JS_EVAL_PROCESS_ARG),
-		env: workerEnvFromParent(),
+		env: envOverride ?? workerEnvFromParent(),
 		exitLabel: "JS eval worker",
 		detached: shouldDetachKernel(process.platform),
 		reportCleanExit: true,

@@ -46,7 +46,7 @@
 
 import { closeSync, existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { SUBPROCESS_CONTROL_ENV, SUBPROCESS_CONTROL_FD } from "@musepi/sandbox";
+import { SUBPROCESS_CONTROL_ENV, SUBPROCESS_CONTROL_FD, SUBPROCESS_IPC_ENV, SUBPROCESS_IPC_FD } from "@musepi/sandbox";
 import { win32 } from "./ffi.ts";
 import { AclSandbox, assertTempRootOutsideWorkspace } from "./index.ts";
 import { tempWriteSid, workspaceWriteSid } from "./workspace-sid.ts";
@@ -232,13 +232,18 @@ async function main(): Promise<number> {
 			}
 		}
 
+		const forwardControl = process.env[SUBPROCESS_CONTROL_ENV] === "pipe";
+		const forwardIpc = process.env[SUBPROCESS_IPC_ENV] === "pipe" && process.connected === true;
+		if (forwardIpc) delete process.env[SUBPROCESS_IPC_ENV];
 		const child = sandbox.spawn({
 			command: parsed.command,
 			args: parsed.args,
 			stdio: "inherit",
-			...(process.env[SUBPROCESS_CONTROL_ENV] === "pipe" ? { controlFileDescriptor: SUBPROCESS_CONTROL_FD } : {}),
+			...(forwardControl ? { controlFileDescriptor: SUBPROCESS_CONTROL_FD } : {}),
+			...(forwardIpc ? { ipcFileDescriptor: SUBPROCESS_IPC_FD } : {}),
 		});
-		if (process.env[SUBPROCESS_CONTROL_ENV] === "pipe") closeSync(SUBPROCESS_CONTROL_FD);
+		if (forwardControl) closeSync(SUBPROCESS_CONTROL_FD);
+		if (forwardIpc) closeSync(SUBPROCESS_IPC_FD);
 		const result = await child.wait();
 		return result.exitCode;
 	} finally {

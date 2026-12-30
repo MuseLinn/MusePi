@@ -135,6 +135,8 @@ export interface AclSandboxSpawnOptions {
 	stdio?: "pipe" | "inherit";
 	/** Control pipe forwarded to the same payload descriptor in inherited-stdio mode. */
 	controlFileDescriptor?: 7;
+	/** Optional Bun IPC pipe forwarded to fd 3 in inherited-stdio mode. */
+	ipcFileDescriptor?: 3;
 }
 
 /** A settled confined child: captured stdio and the exit code. */
@@ -429,6 +431,9 @@ export class AclSandbox {
 		if (options.controlFileDescriptor !== undefined && options.stdio !== "inherit") {
 			throw new Error("control pipe requires inherited stdio");
 		}
+		if (options.ipcFileDescriptor !== undefined && options.stdio !== "inherit") {
+			throw new Error("IPC pipe requires inherited stdio");
+		}
 		const args = options.args ?? [];
 		const cwd = options.cwd ?? process.cwd();
 
@@ -440,6 +445,7 @@ export class AclSandbox {
 				...(options.controlFileDescriptor === undefined
 					? {}
 					: { controlFileDescriptor: options.controlFileDescriptor }),
+				...(options.ipcFileDescriptor === undefined ? {} : { ipcFileDescriptor: options.ipcFileDescriptor }),
 			});
 			let exitCodePromise: Promise<number> | undefined;
 			return {

@@ -235,5 +235,10 @@ export { classifyRunnerFailure, isRunnerSpawnFailure, matchesSignature } from ".
 export { HarnessError } from "./vendor/harness-error";
 export { createLazyRequire } from "./vendor/lazy-require";
 export { asSessionId, type Session, type SessionId } from "./vendor/session-types";
-export { SUBPROCESS_CONTROL_ENV, SUBPROCESS_CONTROL_FD } from "./vendor/subprocess-control";
+export {
+	SUBPROCESS_CONTROL_ENV,
+	SUBPROCESS_CONTROL_FD,
+	SUBPROCESS_IPC_ENV,
+	SUBPROCESS_IPC_FD,
+} from "./vendor/subprocess-control";
 export { assertNever } from "./vendor/values";
