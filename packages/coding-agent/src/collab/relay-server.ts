@@ -151,10 +151,20 @@ export function encodeFrame(opcode: number, payload: Uint8Array, fin = true): Ui
 		out[1] = len;
 	} else if (len < 65536) {
 		out[1] = 126;
-		new DataView(out.buffer).setUint16(2, len, false);
+		out[2] = (len >>> 8) & 0xff;
+		out[3] = len & 0xff;
 	} else {
 		out[1] = 127;
-		new DataView(out.buffer).setBigUint64(2, BigInt(len), false);
+		const high = Math.floor(len / 0x1_0000_0000);
+		const low = len >>> 0;
+		out[2] = (high >>> 24) & 0xff;
+		out[3] = (high >>> 16) & 0xff;
+		out[4] = (high >>> 8) & 0xff;
+		out[5] = high & 0xff;
+		out[6] = (low >>> 24) & 0xff;
+		out[7] = (low >>> 16) & 0xff;
+		out[8] = (low >>> 8) & 0xff;
+		out[9] = low & 0xff;
 	}
 	out.set(payload, headerLen);
 	return out;
@@ -175,18 +185,26 @@ export function encodeClosePayload(code: number, reason: string): Uint8Array {
  * {@link RelayProtocolError} on protocol violations.
  */
 export class FrameDecoder {
-	#buffer = new Uint8Array(0);
+	#buf = new Uint8Array(4096);
+	#off = 0;
+	#len = 0;
 	#fragOpcode = -1;
 	#fragParts: Uint8Array[] = [];
 
 	push(chunk: Uint8Array): WsFrame[] {
-		this.#buffer = concatBytes(this.#buffer, chunk);
+		this.#append(chunk);
 		const frames: WsFrame[] = [];
 		// Process as many complete frames as the buffer holds.
 		for (;;) {
-			if (this.#buffer.byteLength < 2) return frames;
-			const first = this.#buffer[0]!;
-			const second = this.#buffer[1]!;
+			const avail = this.#len - this.#off;
+			if (avail < 2) {
+				this.#compact();
+				return frames;
+			}
+			const buf = this.#buf;
+			const origin = this.#off;
+			const first = buf[origin]!;
+			const second = buf[origin + 1]!;
 			const fin = (first & 0x80) !== 0;
 			const opcode = first & 0x0f;
 			const masked = (second & 0x80) !== 0;
@@ -194,29 +212,41 @@ export class FrameDecoder {
 			let len = second & 0x7f;
 			let headerLen = 2;
 			if (len === 126) {
-				if (this.#buffer.byteLength < 4) return frames;
-				len = new DataView(this.#buffer.buffer, this.#buffer.byteOffset).getUint16(2, false);
+				if (avail < 4) {
+					this.#compact();
+					return frames;
+				}
+				len = (buf[origin + 2]! << 8) | buf[origin + 3]!;
 				headerLen = 4;
 			} else if (len === 127) {
-				if (this.#buffer.byteLength < 10) return frames;
-				const big = new DataView(this.#buffer.buffer, this.#buffer.byteOffset).getBigUint64(2, false);
-				if (big > BigInt(Number.MAX_SAFE_INTEGER)) {
+				if (avail < 10) {
+					this.#compact();
+					return frames;
+				}
+				const high =
+					((buf[origin + 2]! << 24) | (buf[origin + 3]! << 16) | (buf[origin + 4]! << 8) | buf[origin + 5]!) >>> 0;
+				const low =
+					((buf[origin + 6]! << 24) | (buf[origin + 7]! << 16) | (buf[origin + 8]! << 8) | buf[origin + 9]!) >>> 0;
+				if (high > 0x1f_ffff) {
 					throw new RelayProtocolError(CLOSE_PROTOCOL_ERROR, "frame length too large");
 				}
-				len = Number(big);
+				len = high * 0x1_0000_0000 + low;
 				headerLen = 10;
 			}
-			const maskOffset = headerLen;
-			const payloadOffset = headerLen + 4;
-			if (this.#buffer.byteLength < payloadOffset + len) return frames;
+			const maskOffset = origin + headerLen;
+			const payloadOffset = maskOffset + 4;
+			if (avail < headerLen + 4 + len) {
+				this.#compact();
+				return frames;
+			}
 
 			const isControl = (opcode & 0x08) !== 0;
 			if (isControl && (!fin || len > 125)) {
 				throw new RelayProtocolError(CLOSE_PROTOCOL_ERROR, "invalid control frame");
 			}
 			if (isControl) {
-				const payload = unmask(this.#buffer, payloadOffset, len, maskOffset);
-				this.#buffer = this.#buffer.subarray(payloadOffset + len);
+				const payload = unmask(buf, payloadOffset, len, maskOffset);
+				this.#off = payloadOffset + len;
 				frames.push({ opcode, payload });
 				continue;
 			}
@@ -225,8 +255,8 @@ export class FrameDecoder {
 				if (this.#fragOpcode === -1) {
 					throw new RelayProtocolError(CLOSE_PROTOCOL_ERROR, "unexpected continuation frame");
 				}
-				this.#fragParts.push(unmask(this.#buffer, payloadOffset, len, maskOffset));
-				this.#buffer = this.#buffer.subarray(payloadOffset + len);
+				this.#fragParts.push(unmask(buf, payloadOffset, len, maskOffset));
+				this.#off = payloadOffset + len;
 				if (fin) {
 					const payload = concatBytes(...this.#fragParts);
 					frames.push({ opcode: this.#fragOpcode, payload });
@@ -239,8 +269,8 @@ export class FrameDecoder {
 			if (opcode !== OP_TEXT && opcode !== OP_BINARY) {
 				throw new RelayProtocolError(CLOSE_PROTOCOL_ERROR, `unsupported opcode ${opcode}`);
 			}
-			const payload = unmask(this.#buffer, payloadOffset, len, maskOffset);
-			this.#buffer = this.#buffer.subarray(payloadOffset + len);
+			const payload = unmask(buf, payloadOffset, len, maskOffset);
+			this.#off = payloadOffset + len;
 			if (fin) {
 				frames.push({ opcode, payload });
 			} else {
@@ -252,13 +282,54 @@ export class FrameDecoder {
 			}
 		}
 	}
+
+	#append(chunk: Uint8Array): void {
+		if (chunk.byteLength === 0) return;
+		const unread = this.#len - this.#off;
+		if (this.#off > 0 && this.#buf.byteLength - this.#len < chunk.byteLength) this.#compact();
+		const needed = this.#len + chunk.byteLength;
+		if (needed > this.#buf.byteLength) {
+			let cap = Math.max(4096, this.#buf.byteLength);
+			while (cap < needed) cap *= 2;
+			const next = new Uint8Array(cap);
+			next.set(this.#buf.subarray(this.#off, this.#len));
+			this.#buf = next;
+			this.#off = 0;
+			this.#len = unread;
+		}
+		this.#buf.set(chunk, this.#len);
+		this.#len += chunk.byteLength;
+	}
+
+	#compact(): void {
+		if (this.#off === 0) return;
+		if (this.#off >= this.#len) {
+			this.#off = 0;
+			this.#len = 0;
+			return;
+		}
+		this.#buf.copyWithin(0, this.#off, this.#len);
+		this.#len -= this.#off;
+		this.#off = 0;
+	}
 }
 
 function unmask(buffer: Uint8Array, payloadOffset: number, len: number, maskOffset: number): Uint8Array {
 	const out = new Uint8Array(len);
-	for (let i = 0; i < len; i++) {
-		out[i] = buffer[payloadOffset + i]! ^ buffer[maskOffset + (i & 3)]!;
+	const m0 = buffer[maskOffset]!;
+	const m1 = buffer[maskOffset + 1]!;
+	const m2 = buffer[maskOffset + 2]!;
+	const m3 = buffer[maskOffset + 3]!;
+	let i = 0;
+	for (; i + 4 <= len; i += 4) {
+		out[i] = buffer[payloadOffset + i]! ^ m0;
+		out[i + 1] = buffer[payloadOffset + i + 1]! ^ m1;
+		out[i + 2] = buffer[payloadOffset + i + 2]! ^ m2;
+		out[i + 3] = buffer[payloadOffset + i + 3]! ^ m3;
 	}
+	if (i < len) out[i] = buffer[payloadOffset + i]! ^ m0;
+	if (i + 1 < len) out[i + 1] = buffer[payloadOffset + i + 1]! ^ m1;
+	if (i + 2 < len) out[i + 2] = buffer[payloadOffset + i + 2]! ^ m2;
 	return out;
 }
 
@@ -827,7 +898,7 @@ export function startRelayServer(options: RelayServerOptions): Promise<RelayServ
 				return;
 			}
 			try {
-				for (const frame of peer.decoder.push(new Uint8Array(chunk))) {
+				for (const frame of peer.decoder.push(chunk)) {
 					handleFrame(peer, frame);
 				}
 			} catch (err) {

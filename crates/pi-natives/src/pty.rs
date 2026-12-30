@@ -480,20 +480,7 @@ fn run_pty_sync(
 			}
 		}
 
-		for _ in 0..READER_EVENTS_PER_TICK {
-			match reader_rx.try_recv() {
-				Ok(ReaderEvent::Chunk(chunk)) => emit_chunk(&chunk, on_chunk.as_ref()),
-				Ok(ReaderEvent::Done) => {
-					reader_done = true;
-					break;
-				},
-				Err(flume::TryRecvError::Empty) => break,
-				Err(flume::TryRecvError::Disconnected) => {
-					reader_done = true;
-					break;
-				},
-			}
-		}
+		reader_done = drain_reader_chunks(&reader_rx, on_chunk.as_ref()) || reader_done;
 		if exit_code.is_none()
 			&& let Some(status) = child
 				.try_wait()
@@ -517,7 +504,9 @@ fn run_pty_sync(
 					.min(Duration::from_millis(16))
 			});
 			match reader_rx.recv_timeout(wait_duration) {
-				Ok(ReaderEvent::Chunk(chunk)) => emit_chunk(&chunk, on_chunk.as_ref()),
+				Ok(ReaderEvent::Chunk(chunk)) => {
+					emit_coalesced_chunk(chunk, &reader_rx, on_chunk.as_ref(), &mut reader_done);
+				},
 				Ok(ReaderEvent::Done) => reader_done = true,
 				Err(flume::RecvTimeoutError::Timeout) => {},
 				Err(flume::RecvTimeoutError::Disconnected) => {
@@ -587,7 +576,9 @@ fn run_pty_sync(
 			let remaining = finalize_deadline.saturating_duration_since(Instant::now());
 			let wait_duration = remaining.min(Duration::from_millis(5));
 			match reader_rx.recv_timeout(wait_duration) {
-				Ok(ReaderEvent::Chunk(chunk)) => emit_chunk(&chunk, on_chunk.as_ref()),
+				Ok(ReaderEvent::Chunk(chunk)) => {
+					emit_coalesced_chunk(chunk, &reader_rx, on_chunk.as_ref(), &mut reader_done);
+				},
 				Ok(ReaderEvent::Done) => {
 					reader_done = true;
 					break;
@@ -631,8 +622,59 @@ fn run_pty_sync(
 	Ok(PtyRunResult { exit_code, cancelled, timed_out })
 }
 
-fn emit_chunk(text: &str, callback: Option<&ThreadsafeFunction<String>>) {
-	if let Some(callback) = callback {
-		callback.call(Ok(text.to_string()), ThreadsafeFunctionCallMode::NonBlocking);
+fn emit_chunk(text: String, callback: Option<&ThreadsafeFunction<String>>) {
+	if text.is_empty() {
+		return;
 	}
+	if let Some(callback) = callback {
+		callback.call(Ok(text), ThreadsafeFunctionCallMode::NonBlocking);
+	}
+}
+
+fn drain_reader_chunks(
+	reader_rx: &flume::Receiver<ReaderEvent>,
+	callback: Option<&ThreadsafeFunction<String>>,
+) -> bool {
+	let mut coalesced = String::new();
+	let mut done = false;
+	for _ in 0..READER_EVENTS_PER_TICK {
+		match reader_rx.try_recv() {
+			Ok(ReaderEvent::Chunk(chunk)) => coalesced.push_str(&chunk),
+			Ok(ReaderEvent::Done) => {
+				done = true;
+				break;
+			},
+			Err(flume::TryRecvError::Empty) => break,
+			Err(flume::TryRecvError::Disconnected) => {
+				done = true;
+				break;
+			},
+		}
+	}
+	emit_chunk(coalesced, callback);
+	done
+}
+
+fn emit_coalesced_chunk(
+	first: String,
+	reader_rx: &flume::Receiver<ReaderEvent>,
+	callback: Option<&ThreadsafeFunction<String>>,
+	reader_done: &mut bool,
+) {
+	let mut coalesced = first;
+	for _ in 1..READER_EVENTS_PER_TICK {
+		match reader_rx.try_recv() {
+			Ok(ReaderEvent::Chunk(chunk)) => coalesced.push_str(&chunk),
+			Ok(ReaderEvent::Done) => {
+				*reader_done = true;
+				break;
+			},
+			Err(flume::TryRecvError::Empty) => break,
+			Err(flume::TryRecvError::Disconnected) => {
+				*reader_done = true;
+				break;
+			},
+		}
+	}
+	emit_chunk(coalesced, callback);
 }

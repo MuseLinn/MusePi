@@ -32,36 +32,34 @@ function fixture(): string {
 }
 
 describe("fs.list", () => {
-	test("directories come first and hidden entries are opt-in", () => {
+	test("directories come first and hidden entries are opt-in", async () => {
 		const dir = fixture();
-		const listed = service().list({ path: dir });
+		const listed = await service().list({ path: dir });
 		expect(listed.entries.map(entry => entry.name)).toEqual(["alpha", "zeta", "note.txt"]);
 		// A directory picker that hides dotted directories cannot select them.
-		expect(
-			service()
-				.list({ path: dir, showHidden: true })
-				.entries.map(entry => entry.name),
-		).toContain(".hidden");
+		expect((await service().list({ path: dir, showHidden: true })).entries.map(entry => entry.name)).toContain(
+			".hidden",
+		);
 	});
 
-	test("the parent is reported, and a root has none", () => {
+	test("the parent is reported, and a root has none", async () => {
 		const dir = fixture();
-		expect(service().list({ path: dir }).parent).toBe(path.dirname(dir));
+		expect((await service().list({ path: dir })).parent).toBe(path.dirname(dir));
 		const root = process.platform === "win32" ? "C:\\" : "/";
-		expect(service().list({ path: root }).parent).toBeNull();
+		expect((await service().list({ path: root })).parent).toBeNull();
 	});
 
-	test("an unreadable path answers with a reason instead of throwing", () => {
+	test("an unreadable path answers with a reason instead of throwing", async () => {
 		const missing = path.join(os.tmpdir(), "musepi-fslist-does-not-exist-xyz");
-		const listed = service().list({ path: missing });
+		const listed = await service().list({ path: missing });
 		expect(listed.entries).toEqual([]);
 		expect(typeof listed.error).toBe("string");
 		// The path still comes back, so the UI can show where it tried.
 		expect(listed.path).toBe(path.resolve(missing));
 	});
 
-	test("no path means the home directory, not the workspace root", () => {
+	test("no path means the home directory, not the workspace root", async () => {
 		// A picker opens somewhere useful; the daemon's cwd is not the user's home.
-		expect(service().list({}).path).toBe(path.resolve(os.homedir()));
+		expect((await service().list({})).path).toBe(path.resolve(os.homedir()));
 	});
 });

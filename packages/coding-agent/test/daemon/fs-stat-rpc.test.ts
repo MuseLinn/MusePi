@@ -37,21 +37,21 @@ afterAll(() => {
 });
 
 describe("fs.stat 存在性探测", () => {
-	it("存在的目录：exists:true + isDirectory:true", () => {
-		expect(svc.stat({ path: dir })).toEqual({ exists: true, isDirectory: true });
+	it("存在的目录：exists:true + isDirectory:true", async () => {
+		expect(await svc.stat({ path: dir })).toEqual({ exists: true, isDirectory: true });
 	});
 
-	it("存在的文件：exists:true + isDirectory:false", () => {
+	it("存在的文件：exists:true + isDirectory:false", async () => {
 		const file = path.join(dir, "a.txt");
 		fs.writeFileSync(file, "x");
-		expect(svc.stat({ path: file })).toEqual({ exists: true, isDirectory: false });
+		expect(await svc.stat({ path: file })).toEqual({ exists: true, isDirectory: false });
 	});
 
-	it("不存在的路径：exists:false，不抛错", () => {
-		expect(svc.stat({ path: path.join(dir, "gone", "nope") })).toEqual({ exists: false, isDirectory: false });
+	it("不存在的路径：exists:false，不抛错", async () => {
+		expect(await svc.stat({ path: path.join(dir, "gone", "nope") })).toEqual({ exists: false, isDirectory: false });
 	});
 
-	it("参数缺失：exists:false，不抛错", () => {
-		expect(svc.stat({})).toEqual({ exists: false, isDirectory: false });
+	it("参数缺失：exists:false，不抛错", async () => {
+		expect(await svc.stat({})).toEqual({ exists: false, isDirectory: false });
 	});
 });

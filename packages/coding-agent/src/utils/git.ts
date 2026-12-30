@@ -239,6 +239,51 @@ export const GIT_SPAWN_SYNC_TIMEOUT_MS = 5_000;
  */
 export const HEAD_WATCH_INTERVAL_MS = 1000;
 
+const HEAD_RESOLVE_CACHE_LIMIT = 32;
+const headResolveCache = new Map<string, { stamp: string; state: GitHeadState | null }>();
+
+function stampGitPath(filePath: string): string {
+	try {
+		const st = fs.statSync(filePath);
+		return `${st.mtimeMs}:${st.size}:${st.ino}`;
+	} catch {
+		return "-";
+	}
+}
+
+function stampHeadTarget(repository: GitRepository): string {
+	const content = readOptionalTextSync(repository.headPath);
+	if (content === null) return "-";
+	const trimmed = content.trim();
+	if (!trimmed.startsWith(HEAD_REF_PREFIX)) return "detached";
+	const ref = trimmed.slice(HEAD_REF_PREFIX.length).trim();
+	if (!ref) return "-";
+	return `${stampGitPath(path.join(repository.gitDir, ref))}|${stampGitPath(path.join(repository.commonDir, ref))}`;
+}
+
+function headResolveStamp(repository: GitRepository): string {
+	return [
+		stampGitPath(repository.headPath),
+		stampHeadTarget(repository),
+		stampGitPath(path.join(repository.gitDir, "refs")),
+		stampGitPath(path.join(repository.gitDir, "refs", "heads")),
+		stampGitPath(path.join(repository.commonDir, "refs", "heads")),
+		stampGitPath(path.join(repository.gitDir, "packed-refs")),
+		stampGitPath(path.join(repository.commonDir, "packed-refs")),
+		stampGitPath(path.join(repository.gitDir, "reftable")),
+		stampGitPath(path.join(repository.commonDir, "reftable")),
+	].join("|");
+}
+
+function rememberHeadState(cwd: string, stamp: string, state: GitHeadState | null): GitHeadState | null {
+	if (headResolveCache.size >= HEAD_RESOLVE_CACHE_LIMIT && !headResolveCache.has(cwd)) {
+		const oldest = headResolveCache.keys().next().value;
+		if (oldest !== undefined) headResolveCache.delete(oldest);
+	}
+	headResolveCache.set(cwd, { stamp, state });
+	return state;
+}
+
 const GIT_COMMAND_TIMEOUT_EXIT_CODE = 124;
 // Exit code returned when the `git` binary cannot be launched at all (spawn
 // ENOENT). Mirrors the POSIX "command not found" code so read-only callers that
@@ -2397,12 +2442,20 @@ export const head = {
 	resolveSync(cwd: string): GitHeadState | null {
 		const repository = resolveRepositorySync(cwd);
 		if (!repository) return null;
+		const stamp = headResolveStamp(repository);
+		const cached = headResolveCache.get(cwd);
+		if (cached && cached.stamp === stamp) return cached.state;
 		if (isReftableRepoSync(repository)) {
-			return resolveHeadStateReftableSync(repository);
+			const state = resolveHeadStateReftableSync(repository);
+			// A missing git binary or a timed-out spawn degrades to a detached
+			// HEAD with no commit. Caching that would pin the status line until
+			// a ref file changes, even after git is available again.
+			if (state?.commit) return rememberHeadState(cwd, stamp, state);
+			return state;
 		}
 		const content = readOptionalTextSync(repository.headPath);
-		if (content === null) return null;
-		return parseHeadStateSync(repository, content);
+		if (content === null) return rememberHeadState(cwd, stamp, null);
+		return rememberHeadState(cwd, stamp, parseHeadStateSync(repository, content));
 	},
 
 	/** Current HEAD commit SHA. */
