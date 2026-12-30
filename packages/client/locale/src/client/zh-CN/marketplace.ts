@@ -57,6 +57,11 @@ export const marketplace = {
 	"marketplace.pluginMcpProbing": "探测中…",
 	"marketplace.pluginMcpProbeOk": "连接正常",
 	"marketplace.pluginMcpProbeFailed": "探测失败：{error}",
+	"marketplace.pluginFixWithAgent": "使用智能体修复",
+	"marketplace.pluginMcpFixPrompt":
+		'插件「{plugin}」的 MCP 服务器「{server}」启动或连接失败。\n\n错误信息：\n{error}\n\n请诊断失败原因：如果缺少运行时依赖（例如 node/npx、uv/uvx、python）或版本不匹配，请检查当前已安装版本并给出适合当前系统的安装或升级步骤；如果是服务器配置有误，请给出修复建议。修复完成后提醒我回到插件页重新探测并重启该服务器。',
+	"marketplace.pluginLoadFixPrompt":
+		'插件「{plugin}」加载失败。\n\n错误信息：\n{error}\n\n请检查插件清单、依赖版本与加载日志，定位失败原因并给出修复建议。修复完成后提醒我回到插件页刷新并重新启用该插件。',
 	"marketplace.pluginMcpApps": "MCP 应用",
 	"marketplace.pluginOpenInSidebar": "在侧边栏中打开",
 	"marketplace.pluginHookSecurityWarning": "Hook 会在智能体生命周期事件发生时自动运行本地命令，并可访问对话上下文。",

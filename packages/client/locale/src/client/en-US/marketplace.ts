@@ -57,6 +57,11 @@ export const marketplace = {
 	"marketplace.pluginMcpProbing": "Testing…",
 	"marketplace.pluginMcpProbeOk": "Reachable",
 	"marketplace.pluginMcpProbeFailed": "Probe failed: {error}",
+	"marketplace.pluginFixWithAgent": "Fix with Agent",
+	"marketplace.pluginMcpFixPrompt":
+		'The MCP server "{server}" from plugin "{plugin}" failed to start.\n\nError:\n{error}\n\nDiagnose why it failed. If a dependency it needs (for example node/npx, uv/uvx, python) is missing or outdated, check what is installed and tell me how to install or upgrade it for my OS. If the server config is wrong, propose the fix. When it is fixed, tell me to probe and restart the server from the Plugins tab.',
+	"marketplace.pluginLoadFixPrompt":
+		'The plugin "{plugin}" failed to load.\n\nError:\n{error}\n\nInspect the plugin manifest, dependency versions, and load diagnostics, diagnose the root cause, and propose a fix. When it is fixed, tell me to refresh and re-enable the plugin from the Plugins tab.',
 	"marketplace.pluginMcpApps": "MCP Apps",
 	"marketplace.pluginOpenInSidebar": "Open in sidebar",
 	"marketplace.pluginHookSecurityWarning":

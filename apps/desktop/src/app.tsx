@@ -9219,18 +9219,28 @@ function AppInner(): ReactNode {
 		[createAndSend, closeSettings],
 	);
 
-	/** Plugin pages → 「让 Agent 创建插件」: open the welcome blank prefilled
-	 *  with `/skill:musepi-plugin-dev ` instead of forcing a creator preset. */
+	/** Plugin pages → 「让 Agent 创建插件」 / 「使用智能体修复」: open the welcome
+	 *  blank prefilled with the skill command or structured diagnostic prompt. */
 	useEffect(() => {
-		const onCreatePlugin = (): void => {
+		const openPrefilledWelcome = (text: string): void => {
 			closeSettings();
 			setWelcomeModeId(current => (current === "creator" ? "work" : current));
-			stageWelcomeLaunch({ text: "/skill:musepi-plugin-dev ", attachments: [] });
+			stageWelcomeLaunch({ text, attachments: [] });
 			restoreWelcomeLaunch("");
 			startNewTask();
 		};
+		const onCreatePlugin = (): void => openPrefilledWelcome("/skill:musepi-plugin-dev ");
+		const onFixPlugin = (event: Event): void => {
+			const prompt = (event as CustomEvent<{ prompt?: string }>).detail?.prompt;
+			if (!prompt?.trim()) return;
+			openPrefilledWelcome(prompt);
+		};
 		window.addEventListener("musepi-create-plugin", onCreatePlugin);
-		return () => window.removeEventListener("musepi-create-plugin", onCreatePlugin);
+		window.addEventListener("musepi-fix-plugin", onFixPlugin);
+		return () => {
+			window.removeEventListener("musepi-create-plugin", onCreatePlugin);
+			window.removeEventListener("musepi-fix-plugin", onFixPlugin);
+		};
 	}, [closeSettings, startNewTask]);
 
 	/** Persist a user-set session title (daemon session.rename), then

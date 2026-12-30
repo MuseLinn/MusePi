@@ -28,6 +28,7 @@ import {
 } from "./plugin-detail-tabs";
 import { PluginAccountsPanel, PluginAuthRequiredBanner } from "./PluginAccountsPanel";
 import {
+	dispatchPluginFixPrompt,
 	PluginAgentsList,
 	PluginHooksPanel,
 	PluginMcpAppsList,
@@ -565,7 +566,21 @@ export function PluginDetailDialog({
 										{item.loadError && (
 											<div className="gui-ext-detail-loaderror" title={item.loadError}>
 												<Icon name="alert" className="h-3.5 w-3.5 shrink-0" />
-												<span className="min-w-0 truncate">{item.loadError}</span>
+												<span className="min-w-0 flex-1 truncate">{item.loadError}</span>
+												<button
+													type="button"
+													className="gui-btn gui-btn--sm shrink-0"
+													onClick={() => {
+														const prompt = t("marketplace.pluginLoadFixPrompt", {
+															plugin: builtinDisplayName(item),
+															error: item.loadError ?? "",
+														});
+														dispatchPluginFixPrompt(prompt);
+														onClose();
+													}}
+												>
+													{t("marketplace.pluginFixWithAgent")}
+												</button>
 											</div>
 										)}
 									</div>
@@ -641,6 +656,7 @@ export function PluginDetailDialog({
 											declaredDetails={item.declared?.mcpDetails}
 											liveServers={liveMcpServers}
 											pluginActive={item.state === "active" && !item.loadError}
+											pluginName={builtinDisplayName(item)}
 											rpc={rpc}
 											onViewAccounts={accounts.length > 0 ? () => selectTab("accounts") : undefined}
 											onClose={onClose}

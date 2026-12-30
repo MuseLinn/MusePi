@@ -16,7 +16,7 @@ import {
 	ChevronRight as ChevronRightIconData,
 	Copy as CopyIconData,
 } from "lucide";
-import { AlertTriangle, ExternalLink, FolderOpen, PanelRightOpen, RefreshCw } from "lucide-react";
+import { AlertTriangle, ExternalLink, FolderOpen, PanelRightOpen, RefreshCw, Sparkles } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import {
@@ -489,12 +489,18 @@ interface ProbeState {
 	readonly message?: string;
 }
 
-/** Upgraded MCP tab panel showing live connection state, transport, command/URL, probe, and connector jump. */
+export function dispatchPluginFixPrompt(prompt: string): void {
+	if (typeof window === "undefined") return;
+	window.dispatchEvent(new CustomEvent("musepi-fix-plugin", { detail: { prompt } }));
+}
+
+/** Upgraded MCP tab panel showing live connection state, transport, command/URL, probe, fix-with-agent jump, and connector link. */
 export function PluginMcpPanel({
 	declaredNames,
 	declaredDetails,
 	liveServers,
 	pluginActive,
+	pluginName,
 	rpc,
 	onViewAccounts,
 	onClose,
@@ -503,6 +509,7 @@ export function PluginMcpPanel({
 	declaredDetails?: readonly PluginStaticMcpSummary[];
 	liveServers: readonly LiveMcpServerInfo[] | null;
 	pluginActive: boolean;
+	pluginName?: string;
 	rpc: RpcClient | null;
 	onViewAccounts?(): void;
 	onClose(): void;
@@ -570,6 +577,8 @@ export function PluginMcpPanel({
 				const probe = probeByServer[srv.name] ?? { status: "idle" };
 				const target = srv.command ?? srv.url;
 				const needsAuth = srv.authRequired || srv.needsSetup;
+				const hasFailure = srv.isError || probe.status === "error";
+				const fixErrorText = probe.status === "error" && probe.message ? probe.message : statusLabel(srv);
 				return (
 					<div
 						key={srv.name}
@@ -642,6 +651,24 @@ export function PluginMcpPanel({
 									? t("marketplace.pluginMcpProbing")
 									: t("marketplace.pluginMcpProbe")}
 							</button>
+							{hasFailure && (
+								<button
+									type="button"
+									className="gui-btn gui-btn--sm"
+									onClick={() => {
+										const prompt = t("marketplace.pluginMcpFixPrompt", {
+											plugin: pluginName ?? srv.name,
+											server: srv.name,
+											error: fixErrorText,
+										});
+										dispatchPluginFixPrompt(prompt);
+										onClose();
+									}}
+								>
+									<Sparkles size={12} aria-hidden="true" />
+									{t("marketplace.pluginFixWithAgent")}
+								</button>
+							)}
 							<button
 								type="button"
 								className="gui-btn gui-btn--sm"
