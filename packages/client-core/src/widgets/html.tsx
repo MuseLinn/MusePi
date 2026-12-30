@@ -899,9 +899,14 @@ export function HtmlCard({
 			// No height:100% on html/body: the frame is sized to the page's own
 			// content, and a viewport-height body made the report circular.
 			`<style>html,body{margin:0;padding:0;box-sizing:border-box}*{box-sizing:border-box}` +
-			// Native form controls / scrollbars follow the injected scheme.
-			`html.musepi-theme-dark,html.omp-theme-dark{color-scheme:dark}` +
-			`html.musepi-theme-light,html.omp-theme-light{color-scheme:light}` +
+			// Native form controls / scrollbars follow the injected scheme, with
+			// sleek thin overlay scrollbars instead of heavy 14px OS chrome.
+			`html.musepi-theme-dark,html.omp-theme-dark{color-scheme:dark;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}` +
+			`html.musepi-theme-light,html.omp-theme-light{color-scheme:light;scrollbar-width:thin;scrollbar-color:rgba(0,0,0,.18) transparent}` +
+			`::-webkit-scrollbar{width:5px;height:5px}::-webkit-scrollbar-track{background:transparent}` +
+			`html.musepi-theme-dark ::-webkit-scrollbar-thumb,html.omp-theme-dark ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:999px}` +
+			`html.musepi-theme-light ::-webkit-scrollbar-thumb,html.omp-theme-light ::-webkit-scrollbar-thumb{background:rgba(0,0,0,.18);border-radius:999px}` +
+			`::-webkit-scrollbar-thumb:hover{background:rgba(160,160,170,.38)}` +
 			// Readability floor for faces that don't set their own type — a
 			// theme-matching text color (the #1 cause of "字体看不清" is model HTML
 			// with no color: the iframe default black vanishes on the dark scheme).
