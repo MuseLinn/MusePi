@@ -1,6 +1,6 @@
 import { FoldRegion, useFloatingMenu, useScrollShadow } from "@musepi/client-ui-primitives/client";
 import type { AssistantMessage, CustomMessageEntry, SessionEntry, ToolResultMessage } from "@musepi/pi-wire";
-import { normalizeReactionEmoji } from "@musepi/pi-wire";
+import { normalizeReactionEmoji, readForkBoundaryData } from "@musepi/pi-wire";
 import { play } from "cuelume";
 import { Check as CheckIconData, Copy as CopyIconData } from "lucide";
 import {
@@ -73,6 +73,7 @@ import { TurnErrorBody } from "./error-notice";
 import { planErrorSurfaces } from "./error-surfaces";
 import { finalArtifacts } from "./file-artifacts.js";
 import type { FileCardItem } from "./FileCards";
+import { ForkBoundaryCard } from "./fork-boundary-card";
 import { type HeldScroll, holdRowPosition } from "./hold-scroll";
 import { IrcCard, ircPairKeyOf } from "./irc-message";
 import { livePhraseFor } from "./live-phrase";
@@ -495,6 +496,10 @@ export interface TranscriptProps {
 		activePathIds: ReadonlySet<string>;
 		onSwitchBranch?(leafEntryId: string): void;
 	};
+	/** Parent session provenance (for legacy fork fallback notice and parent navigation inside fork cards). */
+	parentSession?: { id: string; label: string | null; isFork?: boolean } | null;
+	/** Navigate back to the source session when a fork card's parent link is clicked. */
+	onOpenParentSession?(id: string): void;
 	/** conversation.chat.node seat 注入:
 	 *  host 提供按条目派发的渲染器,按 `transcriptNodeKind(entry)` 分发,
 	 *  可用 `children`(内建渲染)增强/追加;缺省 -> 仅内建渲染(inert)。
@@ -1530,6 +1535,10 @@ interface EntryRowProps {
 	compactionOpen?: boolean;
 	/** Close that panel — the card's second click. */
 	onCloseCompaction?(): void;
+	/** Fallback parent label for `fork_boundary` cards missing a recorded title. */
+	parentSessionLabel?: string | null;
+	/** Open the parent session from a `fork_boundary` card. */
+	onOpenParentSession?(id: string): void;
 	/** Advisor-card expansion for THIS entry (transcript-level state keyed by
 	 *  entry id — survives the row's virtualized unmount/remount). */
 	advisorOpen?: boolean;
@@ -1686,6 +1695,8 @@ function entryRowEqual(prev: EntryRowProps, next: EntryRowProps): boolean {
 	if (prev.onOpenCompaction !== next.onOpenCompaction) return false;
 	if (prev.compactionOpen !== next.compactionOpen) return false;
 	if (prev.onCloseCompaction !== next.onCloseCompaction) return false;
+	if (prev.parentSessionLabel !== next.parentSessionLabel || prev.onOpenParentSession !== next.onOpenParentSession)
+		return false;
 	if (prev.advisorOpen !== next.advisorOpen || prev.onToggleAdvisor !== next.onToggleAdvisor) return false;
 	if (prev.renderTranscriptNode !== next.renderTranscriptNode) return false;
 	if (prev.renderMcpApp !== next.renderMcpApp) return false;
@@ -2245,6 +2256,8 @@ const EntryRow = memo(function EntryRow({
 	onOpenCompaction,
 	compactionOpen = false,
 	onCloseCompaction,
+	parentSessionLabel,
+	onOpenParentSession,
 	advisorOpen = false,
 	onToggleAdvisor,
 	speaking,
@@ -2512,6 +2525,17 @@ const EntryRow = memo(function EntryRow({
 				);
 			case "branch_summary":
 				return <BranchSummaryDivider summary={entry.summary} />;
+			case "custom": {
+				const forkData = readForkBoundaryData(entry);
+				if (!forkData) return null;
+				return (
+					<ForkBoundaryCard
+						data={forkData}
+						fallbackParentLabel={parentSessionLabel}
+						onOpenParentSession={onOpenParentSession}
+					/>
+				);
+			}
 			case "model_change":
 				// No marker row: the composer's model selector shows the live
 				// model, and mid-session switches are just noise in the flow
@@ -2615,6 +2639,8 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		speakingId,
 		onStopSpeak,
 		branchInfo,
+		parentSession,
+		onOpenParentSession,
 		renderTranscriptNode,
 		renderMcpApp,
 	} = props;
@@ -4968,6 +4994,16 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// Render ONE entry row (the virtualizer mounts only the viewport
 	// window). Fold/turn/branch decoration all happens here — the
 	// virtual-row wrapper itself is rendered by the list map in JSX.
+	const hasForkBoundaryEntry = useMemo(() => entries.some(entry => readForkBoundaryData(entry) !== null), [entries]);
+	const legacyForkBoundary =
+		parentSession?.isFork === true && !hasForkBoundaryEntry
+			? {
+					source: "session" as const,
+					parentSessionId: parentSession.id,
+					...(parentSession.label ? { parentTitle: parentSession.label } : {}),
+				}
+			: null;
+
 	const renderEntryRow = (absIdx: number, entry: SessionEntry, insideActivitySpan = false): ReactNode => {
 		// Folded pre-compaction history: the toggle row replaces the first
 		// compaction divider; everything before it renders null (its
@@ -5301,6 +5337,8 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 							onOpenCompaction={onOpenCompaction}
 							onCloseCompaction={onCloseCompaction}
 							compactionOpen={openCompactionEntryId != null && entry.id === openCompactionEntryId}
+							parentSessionLabel={parentSession?.label ?? null}
+							onOpenParentSession={onOpenParentSession}
 							speaking={speakingId != null && speakingId === entry.id}
 							onStopSpeak={onStopSpeak}
 							retryTarget={retryTargets.get(entry.id) ?? null}
@@ -5587,6 +5625,14 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 						<div className="tr-window-loading" aria-hidden="true">
 							<span className="tr-window-loading-bar" />
 						</div>
+					)}
+					{legacyForkBoundary && (
+						<ForkBoundaryCard
+							data={legacyForkBoundary}
+							fallbackParentLabel={parentSession?.label ?? null}
+							onOpenParentSession={onOpenParentSession}
+							legacy
+						/>
 					)}
 					{topSpacerHeight > 0 && (
 						<div
