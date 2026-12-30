@@ -20,18 +20,18 @@ export function orchestratorBadgeLabel(phase?: OrchestratorPhase, readOnlyLocked
 	return "编排";
 }
 
-/** Derive the display chip (`@executor` vs `@smol` fallback) and target label for Orchestrator pickers. */
+/** Derive the canonical `@executor` chip, fallback flag, and target label for Orchestrator pickers. */
 export function resolveOrchestratorRoleDisplay(
 	modelRoles?: Readonly<{ executor?: string; smol?: string }> | null,
 	resolvedRoleModels?: Readonly<{
 		executor?: { id?: string; name?: string } | null;
 		smol?: { id?: string; name?: string } | null;
 	}> | null,
-): { chip: "@executor" | "@smol"; targetLabel: string | null } {
+): { chip: "@executor"; fallbackFromSmol: boolean; targetLabel: string | null } {
 	const explicitExecutor = Boolean(modelRoles?.executor?.trim());
 	const execResolved = resolvedRoleModels?.executor ?? resolvedRoleModels?.smol;
 	const targetLabel = execResolved?.name || execResolved?.id || modelRoles?.executor || modelRoles?.smol || null;
-	return { chip: explicitExecutor ? "@executor" : "@smol", targetLabel };
+	return { chip: "@executor", fallbackFromSmol: !explicitExecutor, targetLabel };
 }
 
 /**

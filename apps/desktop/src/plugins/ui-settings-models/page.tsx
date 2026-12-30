@@ -442,7 +442,7 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 	// would select — explicit assignment, or the derived default/priority
 	// resolution when unset.
 	const [resolvedRoleModels, setResolvedRoleModels] = useState<
-		Record<string, { id: string; name: string; efforts: string[] } | null>
+		Record<string, { id: string; name: string; provider?: string; efforts: string[] } | null>
 	>({});
 	// Full bundled catalog grouped by provider (daemon models.catalog) — the
 	// TUI-parity rail data: registered (available) vs unregistered providers
@@ -451,21 +451,40 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 	// TUI model-hub rail selection: "roles" | "all" | `provider:${id}`.
 	const [railView, setRailView] = useState<string>("roles");
 	// Persist a role-assignment change, then re-fetch the daemon's per-role
-	// resolution. The "自动选择" lines (SMOL/SLOW/VISION/…) derive from the
-	// DEFAULT model — without the re-fetch they keep showing the OLD model
-	// until the settings pane remounts.
+	// resolution and canonical role list so custom role adds/deletes and
+	// "自动选择" fallbacks update immediately across settings and composers.
 	const applyRoleModels = (next: Record<string, string>, scope?: "global" | "project"): void => {
 		setRoleModels(next);
+		setKnownRoleIds(prev => {
+			const base = prev ?? Object.keys(BUILTIN_ROLE_TAGS);
+			const kept = base.filter(
+				role => BUILTIN_ROLE_TAGS[role] !== undefined || (cycleOrder ?? []).includes(role) || role in next,
+			);
+			for (const role of Object.keys(next)) {
+				if (!kept.includes(role)) kept.push(role);
+			}
+			return kept;
+		});
 		if (!rpc) return;
 		void rpc
 			.request("settings.set", { key: "modelRoles", value: next, ...(scope ? { scope } : {}) })
-			.then(() =>
-				rpc
+			.then(() => {
+				window.dispatchEvent(new CustomEvent("musepi-gui-model-roles-changed"));
+				return rpc
 					.request<{
-						resolvedRoleModels?: Record<string, { id: string; name: string; efforts: string[] } | null>;
-					}>("settings.get", { keys: ["resolvedRoleModels"] })
-					.then(res => setResolvedRoleModels(res?.resolvedRoleModels ?? {})),
-			)
+						knownRoleIds?: string[];
+						resolvedRoleModels?: Record<
+							string,
+							{ id: string; name: string; provider?: string; efforts: string[] } | null
+						>;
+						modelRoleSources?: Record<string, "runtime" | "overlay" | "project" | "global" | "default">;
+					}>("settings.get", { keys: ["knownRoleIds", "resolvedRoleModels", "modelRoleSources"] })
+					.then(res => {
+						if (res?.knownRoleIds) setKnownRoleIds(res.knownRoleIds);
+						setResolvedRoleModels(res?.resolvedRoleModels ?? {});
+						if (res?.modelRoleSources) setRoleSources(res.modelRoleSources);
+					});
+			})
 			.catch((err: unknown) => console.error("[gui] settings.set modelRoles failed", err));
 	};
 	// TUI #assignRole parity: when a role's resolved model changes, drop a
@@ -570,7 +589,10 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 				modelRoles?: Record<string, string>;
 				cycleOrder?: string[];
 				knownRoleIds?: string[];
-				resolvedRoleModels?: Record<string, { id: string; name: string; efforts: string[] } | null>;
+				resolvedRoleModels?: Record<
+					string,
+					{ id: string; name: string; provider?: string; efforts: string[] } | null
+				>;
 				"retry.fallbackChains"?: Record<string, string[]>;
 				modelRoleStorage?: "global" | "project";
 				modelRoleSources?: Record<string, "runtime" | "overlay" | "project" | "global" | "default">;
@@ -906,9 +928,7 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 						<span className="gui-role-field-label">{t("general.currentModel")}</span>
 						{!model && (
 							<span className="gui-role-status">
-								{resolved
-									? `${t("general.autoSelection")} · ${resolved.name || resolved.id}`
-									: t("general.autoSelectionApplies")}
+								{resolved ? t("general.autoSelection") : t("settings.notSelected")}
 							</span>
 						)}
 						{model && (
@@ -932,9 +952,20 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 							rpc={rpc}
 							sessionId={null}
 							presetId={model || undefined}
+							allowNone
+							placeholder={
+								resolved
+									? `${t("general.autoSelection")} · ${resolved.name || resolved.id}`
+									: t("settings.notSelected")
+							}
 							maxLabelWidth="100%"
 							onSelect={pick => {
-								if (!pick) return;
+								if (!pick) {
+									const next = { ...roleModels };
+									delete next[role];
+									apply(next);
+									return;
+								}
 								if (role === "default") {
 									// The DEFAULT role is the model for new sessions.
 									// Keep the welcome preselect aligned with it, without
@@ -1188,11 +1219,11 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 	// still loading / on old daemons — the built-ins plus any configured
 	// extras (TUI getKnownRoleIds parity: built-ins always show, even
 	// unassigned).
-	const rolesOrder =
-		knownRoleIds ??
-		[...Object.keys(BUILTIN_ROLE_TAGS), ...(cycleOrder ?? []), ...Object.keys(roleModels ?? {})].filter(
-			(role, index, all) => all.indexOf(role) === index,
-		);
+	const rolesOrder = [
+		...(knownRoleIds ?? Object.keys(BUILTIN_ROLE_TAGS)),
+		...(cycleOrder ?? []),
+		...Object.keys(roleModels ?? {}),
+	].filter((role, index, all) => all.indexOf(role) === index);
 
 	// TUI model-hub rail data: every catalog provider with registration
 	// status (registry auth OR the GUI's own logged-in/configured state —
@@ -1725,8 +1756,8 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																		</div>
 																		<p className="gui-orchestrator-desc">
 																			{isZh
-																				? "搭配能力更强的编排模型与速度更快、成本更低的执行模型，在规划完成并开始改动文件时自动交接，以更少 Token 获得高质量结果。"
-																				: "Pair a stronger planning model with a faster, lower-cost execution model and hand off automatically once edits begin."}
+																				? "规划模型保持只读分析并制定方案，交由更快的执行模型落地修改，完成后按需复审。"
+																				: "The planner analyzes read-only and hands off a concrete plan to a faster execution model, with optional final review."}
 																		</p>
 																	</div>
 																	<div className="gui-orchestrator-toggle">
@@ -1762,9 +1793,24 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																					rpc={rpc}
 																					sessionId={null}
 																					presetId={plannerModel || undefined}
+																					allowNone
+																					placeholder={
+																						plannerResolved
+																							? `${t("general.autoSelection")} · ${plannerResolved.name || plannerResolved.id}`
+																							: t("settings.notSelected")
+																					}
 																					maxLabelWidth="100%"
 																					onSelect={pick => {
-																						if (!pick) return;
+																						const scope =
+																							roleStorage === "project"
+																								? (roleScope.default ?? "project")
+																								: undefined;
+																						if (!pick) {
+																							const next = { ...roleModels };
+																							delete next.default;
+																							applyRoleModels(next, scope);
+																							return;
+																						}
 																						try {
 																							localStorage.setItem(
 																								"musepi-gui-default-model",
@@ -1786,14 +1832,12 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																								...roleModels,
 																								default: joinRoleValue(pick, plannerLevel),
 																							},
-																							roleStorage === "project"
-																								? (roleScope.default ?? "project")
-																								: undefined,
+																							scope,
 																						);
 																					}}
 																				/>
 																			</div>
-																			{effectivePlannerId ? (
+																			{plannerModel ? (
 																				<GuiSelect
 																					className="gui-orchestrator-row-thinking"
 																					value={plannerLevel ?? "inherit"}
@@ -1802,14 +1846,10 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																						plannerResolved?.efforts ?? [],
 																					)}
 																					onChange={nextLevel => {
-																						if (!effectivePlannerId) return;
 																						applyRoleModels(
 																							{
 																								...roleModels,
-																								default: joinRoleValue(
-																									plannerModel || effectivePlannerId,
-																									nextLevel,
-																								),
+																								default: joinRoleValue(plannerModel, nextLevel),
 																							},
 																							roleStorage === "project"
 																								? (roleScope.default ?? "project")
@@ -1831,12 +1871,7 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																			<div className="gui-orchestrator-row-desc">
 																				{isZh
 																					? "按计划执行搜索、编辑、构建和测试；留空时自动回退至 @smol，不影响标题/摘要等后台轻量任务。"
-																					: "Runs search, edits, builds, and tests per plan. Leave unset to fall back to @smol without affecting sonic/tiny tasks."}
-																				{!executorModel && executorResolved
-																					? isZh
-																						? ` 当前自动回退：${executorResolved.name || executorResolved.id}`
-																						: ` Auto-fallback: ${executorResolved.name || executorResolved.id}`
-																					: ""}
+																					: "Runs search, edits, builds, and tests per plan. Leave unset to fall back to @smol without affecting background lightweight tasks."}
 																			</div>
 																		</div>
 																		<div className="gui-orchestrator-row-controls">
@@ -1845,22 +1880,35 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																					rpc={rpc}
 																					sessionId={null}
 																					presetId={executorModel || undefined}
+																					allowNone
+																					placeholder={
+																						executorResolved
+																							? `${t("general.autoSelection")} · ${executorResolved.name || executorResolved.id}`
+																							: t("settings.notSelected")
+																					}
 																					maxLabelWidth="100%"
 																					onSelect={pick => {
-																						if (!pick) return;
+																						const scope =
+																							roleStorage === "project"
+																								? (roleScope.executor ?? "project")
+																								: undefined;
+																						if (!pick) {
+																							const next = { ...roleModels };
+																							delete next.executor;
+																							applyRoleModels(next, scope);
+																							return;
+																						}
 																						applyRoleModels(
 																							{
 																								...roleModels,
 																								executor: joinRoleValue(pick, executorLevel),
 																							},
-																							roleStorage === "project"
-																								? (roleScope.executor ?? "project")
-																								: undefined,
+																							scope,
 																						);
 																					}}
 																				/>
 																			</div>
-																			{effectiveExecutorId ? (
+																			{executorModel ? (
 																				<GuiSelect
 																					className="gui-orchestrator-row-thinking"
 																					value={executorLevel ?? "inherit"}
@@ -1869,12 +1917,11 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																						executorResolved?.efforts ?? [],
 																					)}
 																					onChange={nextLevel => {
-																						if (!effectiveExecutorId) return;
 																						applyRoleModels(
 																							{
 																								...roleModels,
 																								executor: joinRoleValue(
-																									executorModel || effectiveExecutorId,
+																									executorModel,
 																									nextLevel,
 																								),
 																							},
@@ -2014,9 +2061,13 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 														onClick={() => {
 															void prompt({ title: t("general.newRoleName") }).then(
 																(role: string | null) => {
-																	if (!role?.trim() || !rpc) return;
-																	const next = { ...roleModels, [role.trim()]: "" };
-																	applyRoleModels(next);
+																	const trimmed = role?.trim();
+																	if (!trimmed || !rpc || rolesOrder.includes(trimmed)) return;
+																	const next = { ...roleModels, [trimmed]: "" };
+																	applyRoleModels(
+																		next,
+																		roleStorage === "project" ? "project" : undefined,
+																	);
 																},
 															);
 														}}

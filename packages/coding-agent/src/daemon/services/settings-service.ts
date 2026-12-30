@@ -260,14 +260,14 @@ export class SettingsService implements DaemonService {
 					return k;
 				})();
 			const available = registry?.getAvailable() ?? [];
-			const resolved: Record<string, { id: string; name: string; efforts: string[] } | null> = {};
+			const resolved: Record<string, { id: string; name: string; provider: string; efforts: string[] } | null> = {};
 			for (const role of known) {
 				const value = roles[role];
 				// TUI model-hub parity: unconfigured roles fall back to
 				// their `pi/<role>` priority pattern (which carries the
 				// default-role inheritance for smol/slow/designer) —
 				// displayed as "auto selection: <model>".
-				const r = resolveModelRoleValue(value ?? (isBuiltinRole(role) ? `pi/${role}` : undefined), available, {
+				const r = resolveModelRoleValue(value || (isBuiltinRole(role) ? `pi/${role}` : undefined), available, {
 					settings: settings as never,
 				});
 				// The role model's exact thinking ladder (TUI model-hub
@@ -278,6 +278,7 @@ export class SettingsService implements DaemonService {
 					? {
 							id: r.model.id,
 							name: r.model.name,
+							provider: r.model.provider,
 							efforts: r.model.thinking ? getSupportedEfforts(r.model as never).map(e => String(e)) : [],
 						}
 					: null;
@@ -350,7 +351,14 @@ export class SettingsService implements DaemonService {
 		const scope = (p as { scope?: "global" | "project" }).scope;
 		if (scope === "project" && p.key === "modelRoles") {
 			if (!this.host.cwd()) throw new Error("no project open — project-scope roles need a workspace");
-			for (const [role, value] of Object.entries(p.value as Record<string, string>)) {
+			const nextRoles = p.value as Record<string, string>;
+			const prevRoles = (settings.get("modelRoles") as Record<string, string> | undefined) ?? {};
+			for (const role of Object.keys(prevRoles)) {
+				if (!(role in nextRoles) && settings.getModelRoleProvenance(role) === "project") {
+					settings.clearProjectModelRole(role);
+				}
+			}
+			for (const [role, value] of Object.entries(nextRoles)) {
 				settings.setProjectModelRole(role, value);
 			}
 		} else {

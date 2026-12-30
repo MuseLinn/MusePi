@@ -535,6 +535,7 @@ export function ModelSelector({
 	onSwitchError,
 	onAddProvider,
 	allowNone = false,
+	placeholder,
 	thinking,
 	orchestrator,
 	agentPicker,
@@ -590,6 +591,8 @@ export function ModelSelector({
 	 *  model; opt in where "no pick" is a real state (role pickers falling
 	 *  back to auto selection). */
 	allowNone?: boolean;
+	/** Label shown in the trigger when no model is explicitly selected. */
+	placeholder?: string;
 	/** Extra marks rendered after the model label inside the trigger — the
 	 *  composer's thinking-level readout. It is text, not a control: the level
 	 *  is chosen in the menu the trigger opens. */
@@ -766,13 +769,20 @@ export function ModelSelector({
 	// moment the target session changes.
 	const lastSessionId = useRef(sessionId);
 	const lastRpc = useRef(rpc);
+	const lastPresetId = useRef(presetId);
 	useEffect(() => {
 		if (lastSessionId.current !== sessionId || lastRpc.current !== rpc) {
 			lastSessionId.current = sessionId;
 			lastRpc.current = rpc;
+			lastPresetId.current = presetId;
+			userPicked.current = false;
+			return;
+		}
+		if (!sessionId && lastPresetId.current !== presetId) {
+			lastPresetId.current = presetId;
 			userPicked.current = false;
 		}
-	}, [rpc, sessionId]);
+	}, [rpc, sessionId, presetId]);
 	// Current DEFAULT-role model (modelRoles.default) — the row shows a
 	// filled target for it; clicking any row's target pins it there. Read
 	// once on mount when the affordance is enabled. Declared before the
@@ -780,13 +790,33 @@ export function ModelSelector({
 	// chain (new-task shows it instead of the list head).
 	const [defaultRoleModel, setDefaultRoleModel] = useState<string | null>(null);
 	const [executorRoleModel, setExecutorRoleModel] = useState<string | null>(null);
-	const [executorRoleChip, setExecutorRoleChip] = useState<"@executor" | "@smol">("@smol");
+	const [executorRoleChip, setExecutorRoleChip] = useState<"@executor">("@executor");
+	const [executorFallbackFromSmol, setExecutorFallbackFromSmol] = useState(true);
+	const [roleMetaSeq, setRoleMetaSeq] = useState(0);
 	const needRoleMeta = allowSetDefault || Boolean(orchestrator);
 	useEffect(() => {
-		setDefaultRoleModel(null);
-		setExecutorRoleModel(null);
-		setExecutorRoleChip("@smol");
 		if (!rpc || !needRoleMeta) return;
+		const bump = (): void => setRoleMetaSeq(s => s + 1);
+		window.addEventListener("musepi-gui-model-roles-changed", bump);
+		window.addEventListener("musepi-gui-default-model-changed", bump);
+		return () => {
+			window.removeEventListener("musepi-gui-model-roles-changed", bump);
+			window.removeEventListener("musepi-gui-default-model-changed", bump);
+		};
+	}, [rpc, needRoleMeta]);
+	useEffect(() => {
+		if (open || active) {
+			setRoleMetaSeq(s => s + 1);
+		}
+	}, [open, active]);
+	useEffect(() => {
+		if (!rpc || !needRoleMeta) {
+			setDefaultRoleModel(null);
+			setExecutorRoleModel(null);
+			setExecutorRoleChip("@executor");
+			setExecutorFallbackFromSmol(true);
+			return;
+		}
 		let alive = true;
 		void rpc
 			.request<{
@@ -798,6 +828,7 @@ export function ModelSelector({
 				setDefaultRoleModel(res?.modelRoles?.default ?? null);
 				const execDisplay = resolveOrchestratorRoleDisplay(res?.modelRoles, res?.resolvedRoleModels);
 				setExecutorRoleChip(execDisplay.chip);
+				setExecutorFallbackFromSmol(execDisplay.fallbackFromSmol);
 				setExecutorRoleModel(execDisplay.targetLabel);
 			})
 			.catch((err: unknown) => {
@@ -807,7 +838,7 @@ export function ModelSelector({
 		return () => {
 			alive = false;
 		};
-	}, [rpc, needRoleMeta]);
+	}, [rpc, needRoleMeta, roleMetaSeq]);
 
 	// Registry mutations (models.add / models.remove) broadcast models.changed:
 	// re-fetch so an ALREADY-MOUNTED selector picks up new/removed custom
@@ -891,6 +922,15 @@ export function ModelSelector({
 	// removed an entry) but the user-pick lock keeps a made selection intact.
 	useEffect(() => {
 		const items = models;
+		if (!sessionId && allowNone) {
+			setModelId(prev => {
+				if (userPicked.current) return prev;
+				if (!presetId) return "";
+				const match = items.find(m => m.id === presetId || `${m.provider}/${m.id}` === presetId);
+				return match ? `${match.provider}/${match.id}` : "";
+			});
+			return;
+		}
 		const candidate = sessionId ? currentModelId || presetId || defaultRoleModel : presetId || defaultRoleModel;
 		setModelId(prev => {
 			if (userPicked.current) return prev;
@@ -901,7 +941,7 @@ export function ModelSelector({
 			const first = items[0];
 			return first ? `${first.provider}/${first.id}` : "";
 		});
-	}, [models, sessionId, currentModelId, presetId, defaultRoleModel]);
+	}, [models, sessionId, allowNone, currentModelId, presetId, defaultRoleModel]);
 
 	// Dismissal is unified in useFloatingMenu (outside mousedown + Escape).
 
@@ -937,7 +977,8 @@ export function ModelSelector({
 	);
 
 	const current = models.find(m => m.id === modelId || `${m.provider}/${m.id}` === modelId);
-	const label = current ? (current.name || current.id).replace(/^[^/]*\//, "") : t("settings.model");
+	const emptyLabel = placeholder ?? (allowNone ? t("settings.notSelected") : t("settings.model"));
+	const label = current ? (current.name || current.id).replace(/^[^/]*\//, "") : emptyLabel;
 
 	const favs = useSyncExternalStore(subscribeFavs, readFavModels);
 	const recents = useSyncExternalStore(subscribeRecentModels, readRecentModels);
@@ -1456,7 +1497,11 @@ export function ModelSelector({
 					const plannerName = current?.name || label || "当前模型";
 					const rawTarget = (orchestrator.targetLabel || executorRoleModel || "").trim();
 					const hasConcreteExec = Boolean(rawTarget && rawTarget !== "@executor" && rawTarget !== "@smol");
-					const execDisplay = hasConcreteExec ? `${executorRoleChip} · ${rawTarget}` : executorRoleChip;
+					const execDisplay = hasConcreteExec
+						? executorFallbackFromSmol
+							? `${executorRoleChip}（回退 @smol · ${rawTarget}）`
+							: `${executorRoleChip} · ${rawTarget}`
+						: executorRoleChip;
 					const routeTitle = isDisabled
 						? disabledReason!
 						: `只读规划：${plannerName} → 调用交接切执行模型 ${execDisplay} → 完成后复审`;
@@ -1637,6 +1682,8 @@ export function ModelSelector({
 								className="gui-model-none"
 								onClick={() => {
 									tapFeedback(1);
+									userPicked.current = true;
+									setModelId("");
 									setOpen(false);
 									onSelect?.(null);
 								}}
@@ -1858,15 +1905,18 @@ export function ModelSelector({
 					className={capsule ? "gui-model-capsule-seg-btn" : "gui-model-btn"}
 					ref={capsule ? anchorRef : undefined}
 					onClick={() => setOpen(v => !v)}
-					title={current ? `${current.provider}/${current.id} · ${current.name}` : t("settings.model")}
+					title={current ? `${current.provider}/${current.id} · ${current.name}` : emptyLabel}
 					aria-label={t("settings.selectModel")}
 				>
 					{current ? (
 						<ModelBrandIcon provider={current.provider} modelId={current.id} size={14} />
 					) : (
-						<Icon name="ai-agent" className="h-3.5 w-3.5" />
+						<Icon name="ai-agent" className={`h-3.5 w-3.5${allowNone ? " opacity-60" : ""}`} />
 					)}
-					<span className="gui-model-capsule-seg-text truncate" style={{ maxWidth: maxLabelWidth }}>
+					<span
+						className={`gui-model-capsule-seg-text truncate${!current && allowNone ? " text-[var(--color-text-faint)]" : ""}`}
+						style={{ maxWidth: maxLabelWidth }}
+					>
 						{label}
 					</span>
 					{trailing}
