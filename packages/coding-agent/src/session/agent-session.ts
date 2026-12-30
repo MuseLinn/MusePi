@@ -110,6 +110,7 @@ import {
 	isModelRoleAliasValue,
 	type ResolvedModelRoleValue,
 	resolveModelRoleValue,
+	resolveRoleModelCandidates,
 	resolveRoleSelection,
 } from "../config/model-resolver";
 import { expandPromptTemplate, type PromptTemplate } from "../config/prompt-templates";
@@ -8384,14 +8385,27 @@ export class AgentSession {
 	 * 转录再切分意图，小模型在这里会自信地编。
 	 */
 	generateSessionSummary(turns: readonly Turn[]): Promise<SessionSummary | null> {
+		const primary = this.#summaryModel();
+		const override = (this.settings.get as (key: string) => unknown)("session.summary.model");
+		const configured = typeof override === "string" ? override.trim() : "";
+		const fallbacks = resolveRoleModelCandidates(
+			["smol", "tiny", "default"],
+			this.settings,
+			this.getAvailableModels(),
+			{
+				extraPatterns: configured ? [configured] : undefined,
+				fallbackModels: this.model ? [this.model] : undefined,
+			},
+		).map(c => c.model);
 		return generateSessionSummary(
 			turns,
 			this.#modelRegistry,
 			this.settings,
 			this.sessionId,
-			this.#summaryModel(),
+			primary,
 			provider => this.agent.metadataForProvider(provider),
 			this.#titleGenerationAbortController.signal,
+			fallbacks,
 		);
 	}
 

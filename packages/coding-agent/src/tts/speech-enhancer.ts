@@ -18,7 +18,7 @@
 import { type AssistantMessage, completeSimple } from "@musepi/pi-ai";
 import { logger, prompt } from "@musepi/pi-utils";
 import type { ModelRegistry } from "../config/model-registry";
-import { getModelMatchPreferences, resolveModelRoleValue } from "../config/model-resolver";
+import { isRetryableRoleModelError, resolveRoleModelCandidates } from "../config/model-resolver";
 import type { Settings } from "../config/settings";
 import speechRewritePrompt from "../prompts/system/speech-rewrite.md" with { type: "text" };
 
@@ -73,35 +73,47 @@ export class SpeechEnhancer {
 			// `@tiny` expands a configured `modelRoles.tiny` and otherwise falls
 			// through tiny's alias to the smol priority chain — unlike bare role
 			// lookup, this resolves even with no roles configured.
-			const model = resolveModelRoleValue("@tiny", registry.getAvailable(), {
-				settings,
-				matchPreferences: getModelMatchPreferences(settings),
-			}).model;
-			if (!model) return null;
-			const apiKey = await registry.getApiKey(model, sessionId);
-			if (!apiKey) return null;
-			// Resolve metadata after getApiKey so the session-sticky credential is recorded first.
-			const metadata = this.#deps.metadataResolver?.(model.provider);
-			const timeout = AbortSignal.timeout(REWRITE_TIMEOUT_MS);
-			const response = await completeSimple(
-				model,
-				{
-					systemPrompt: [SYSTEM_PROMPT],
-					messages: [{ role: "user", content: boundBlock(block), timestamp: Date.now() }],
-				},
-				{
-					apiKey: registry.resolver(model, sessionId),
-					maxTokens: ANSWER_MAX_TOKENS,
-					disableReasoning: true,
-					metadata,
-					signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-				},
-			);
-			if (response.stopReason === "error") {
-				logger.debug("speech-enhancer: rewrite errored", { error: response.errorMessage });
-				return null;
+			const candidates = resolveRoleModelCandidates(["tiny", "smol"], settings, registry.getAvailable());
+			if (candidates.length === 0) return null;
+			for (let i = 0; i < candidates.length; i++) {
+				const model = candidates[i].model;
+				const apiKey = await registry.getApiKey(model, sessionId);
+				if (!apiKey) continue;
+				// Resolve metadata after getApiKey so the session-sticky credential is recorded first.
+				const metadata = this.#deps.metadataResolver?.(model.provider);
+				const timeout = AbortSignal.timeout(REWRITE_TIMEOUT_MS);
+				try {
+					const response = await completeSimple(
+						model,
+						{
+							systemPrompt: [SYSTEM_PROMPT],
+							messages: [{ role: "user", content: boundBlock(block), timestamp: Date.now() }],
+						},
+						{
+							apiKey: registry.resolver(model, sessionId),
+							maxTokens: ANSWER_MAX_TOKENS,
+							disableReasoning: true,
+							metadata,
+							signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+						},
+					);
+					if (response.stopReason === "error") {
+						const errMsg = response.errorMessage ?? "";
+						logger.debug("speech-enhancer: rewrite errored", { model: model.id, error: errMsg });
+						if (i < candidates.length - 1 && !signal?.aborted && isRetryableRoleModelError(errMsg)) continue;
+						return null;
+					}
+					return extractText(response.content);
+				} catch (error) {
+					const errMsg = error instanceof Error ? error.message : String(error);
+					if (i < candidates.length - 1 && !signal?.aborted && isRetryableRoleModelError(errMsg)) continue;
+					if (!signal?.aborted) {
+						logger.debug("speech-enhancer: rewrite failed", { model: model.id, error: errMsg });
+					}
+					return null;
+				}
 			}
-			return extractText(response.content);
+			return null;
 		} catch (error) {
 			if (!signal?.aborted) {
 				logger.debug("speech-enhancer: rewrite failed", {

@@ -2,6 +2,7 @@ import { type Api, completeSimple, type Model } from "@musepi/pi-ai";
 import { logger } from "@musepi/pi-utils";
 import type { SessionSummary } from "@musepi/pi-wire";
 import type { ModelRegistry } from "../config/model-registry";
+import { isRetryableRoleModelError } from "../config/model-resolver";
 import type { Settings } from "../config/settings";
 import summarySystemPrompt from "../prompts/system/session-summary.md" with { type: "text" };
 import { extractSummaryJson } from "../session/session-summary";
@@ -36,8 +37,18 @@ export async function generateSessionSummary(
 	model: Model<Api> | undefined,
 	metadataResolver: (provider: string) => Record<string, unknown> | undefined,
 	signal?: AbortSignal,
+	fallbackModels?: readonly Model<Api>[],
 ): Promise<SessionSummary | null> {
-	if (!model) {
+	const candidates: Model<Api>[] = [];
+	const seen = new Set<string>();
+	for (const candidate of [model, ...(fallbackModels ?? [])]) {
+		if (!candidate) continue;
+		const key = `${candidate.provider}/${candidate.id}`;
+		if (seen.has(key)) continue;
+		seen.add(key);
+		candidates.push(candidate);
+	}
+	if (candidates.length === 0) {
 		logger.debug("session-summary: no model available", { sessionId, reason: "no-model" });
 		return null;
 	}
@@ -49,46 +60,59 @@ export async function generateSessionSummary(
 			: summarySystemPrompt.replace(/\nLANGUAGE:[^\n]*\n\nLANGUAGE TAG: \{lang\}\n/, "\n")
 		: summarySystemPrompt;
 	const transcript = renderTranscript(turns);
-	try {
-		const response = await completeSimple(
-			model,
-			{
-				systemPrompt: [system],
-				messages: [{ role: "user", content: transcript, timestamp: Date.now() }],
-			},
-			{
-				apiKey: registry.resolver(model, sessionId),
-				maxTokens: SUMMARY_MAX_TOKENS,
-				// 抽取而不是创作：温度拉低，否则同一个会话两次生成会给出两套意图。
-				temperature: 0,
-				metadata: metadataResolver(model.provider),
-				...(signal ? { signal } : {}),
-			},
-		);
-		if (response.stopReason === "error") {
-			logger.warn("session-summary: provider error", {
+	for (let i = 0; i < candidates.length; i++) {
+		const candidate = candidates[i];
+		try {
+			const response = await completeSimple(
+				candidate,
+				{
+					systemPrompt: [system],
+					messages: [{ role: "user", content: transcript, timestamp: Date.now() }],
+				},
+				{
+					apiKey: registry.resolver(candidate, sessionId),
+					maxTokens: SUMMARY_MAX_TOKENS,
+					// 抽取而不是创作：温度拉低，否则同一个会话两次生成会给出两套意图。
+					temperature: 0,
+					metadata: metadataResolver(candidate.provider),
+					...(signal ? { signal } : {}),
+				},
+			);
+			if (response.stopReason === "error") {
+				const errMsg = response.errorMessage ?? "";
+				logger.warn("session-summary: provider error", {
+					sessionId,
+					model: `${candidate.provider}/${candidate.id}`,
+					stopReason: response.stopReason,
+					errorMessage: errMsg,
+				});
+				if (i < candidates.length - 1 && !signal?.aborted && isRetryableRoleModelError(errMsg)) continue;
+				return null;
+			}
+			const text = Array.isArray(response.content)
+				? response.content
+						.map(block => (block && typeof block === "object" && "text" in block ? String(block.text ?? "") : ""))
+						.join("\n")
+				: String(response.content ?? "");
+			const summary = extractSummaryJson(text);
+			if (!summary) {
+				// 解析失败不是"这个会话没有意图"，是这一趟白跑了。调用方据此保留上一份。
+				logger.debug("session-summary: reply carried no usable payload", {
+					sessionId,
+					reason: "unparseable",
+				});
+			}
+			return summary;
+		} catch (error) {
+			const errMsg = String(error);
+			logger.warn("session-summary: generation failed", {
 				sessionId,
-				stopReason: response.stopReason,
-				errorMessage: response.errorMessage,
+				model: `${candidate.provider}/${candidate.id}`,
+				error: errMsg,
 			});
+			if (i < candidates.length - 1 && !signal?.aborted && isRetryableRoleModelError(errMsg)) continue;
 			return null;
 		}
-		const text = Array.isArray(response.content)
-			? response.content
-					.map(block => (block && typeof block === "object" && "text" in block ? String(block.text ?? "") : ""))
-					.join("\n")
-			: String(response.content ?? "");
-		const summary = extractSummaryJson(text);
-		if (!summary) {
-			// 解析失败不是"这个会话没有意图"，是这一趟白跑了。调用方据此保留上一份。
-			logger.debug("session-summary: reply carried no usable payload", {
-				sessionId,
-				reason: "unparseable",
-			});
-		}
-		return summary;
-	} catch (error) {
-		logger.warn("session-summary: generation failed", { sessionId, error: String(error) });
-		return null;
 	}
+	return null;
 }

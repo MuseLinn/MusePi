@@ -15,7 +15,7 @@
  */
 import { completeSimple } from "@musepi/pi-ai";
 import type { ModelRegistry } from "../config/model-registry";
-import { resolveRoleSelection } from "../config/model-resolver";
+import { isRetryableRoleModelError, resolveRoleModelCandidates } from "../config/model-resolver";
 import type { Settings } from "../config/settings";
 import type { HandoffEntry } from "./handoff";
 
@@ -99,31 +99,43 @@ export async function judgeBotPartAction(
 	entries: readonly HandoffEntry[],
 	deps: StewardDeps,
 ): Promise<StewardVerdict | null> {
-	const resolved = resolveRoleSelection(["tiny", "smol"], deps.settings, deps.registry.getAvailable());
-	const model = resolved?.model;
-	if (!model) return null;
-	const apiKey = await deps.registry.getApiKey(model, deps.sessionId);
-	if (!apiKey) return null;
+	const candidates = resolveRoleModelCandidates(["tiny", "smol"], deps.settings, deps.registry.getAvailable());
+	if (candidates.length === 0) return null;
 	const promptText = buildStewardPrompt(entries);
 	if (!promptText) return null;
-	const response = await completeSimple(
-		model,
-		{
-			systemPrompt: [STEWARD_SYSTEM_PROMPT],
-			messages: [{ role: "user", content: promptText, timestamp: Date.now() }],
-		},
-		{
-			apiKey: deps.registry.resolver(model, deps.sessionId),
-			// Reasoning-safe budget, classifier parity: backends that ignore
-			// disableReasoning still need room for the JSON line.
-			maxTokens: 1024,
-			disableReasoning: true,
-		},
-	);
-	if (response.stopReason === "error") return null;
-	const text = response.content
-		.filter(part => part.type === "text")
-		.map(part => (part as { text: string }).text)
-		.join("\n");
-	return parseStewardVerdict(text);
+	for (let i = 0; i < candidates.length; i++) {
+		const model = candidates[i].model;
+		const apiKey = await deps.registry.getApiKey(model, deps.sessionId);
+		if (!apiKey) continue;
+		try {
+			const response = await completeSimple(
+				model,
+				{
+					systemPrompt: [STEWARD_SYSTEM_PROMPT],
+					messages: [{ role: "user", content: promptText, timestamp: Date.now() }],
+				},
+				{
+					apiKey: deps.registry.resolver(model, deps.sessionId),
+					// Reasoning-safe budget, classifier parity: backends that ignore
+					// disableReasoning still need room for the JSON line.
+					maxTokens: 1024,
+					disableReasoning: true,
+				},
+			);
+			if (response.stopReason === "error") {
+				if (i < candidates.length - 1 && isRetryableRoleModelError(response.errorMessage ?? "")) continue;
+				return null;
+			}
+			const text = response.content
+				.filter(part => part.type === "text")
+				.map(part => (part as { text: string }).text)
+				.join("\n");
+			return parseStewardVerdict(text);
+		} catch (error) {
+			const msg = error instanceof Error ? error.message : String(error);
+			if (i < candidates.length - 1 && isRetryableRoleModelError(msg)) continue;
+			return null;
+		}
+	}
+	return null;
 }
