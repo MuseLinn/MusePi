@@ -105,6 +105,12 @@ interface MCPServerConfigBase {
 	oauth?: {
 		clientId?: string;
 		clientSecret?: string;
+		/** Explicitly pinned authorization endpoint for non-DCR providers. */
+		authorizationUrl?: string;
+		/** Explicitly pinned token endpoint for non-DCR providers. */
+		tokenUrl?: string;
+		/** Explicitly pinned OAuth scopes (space-delimited). */
+		scopes?: string;
 		redirectUri?: string;
 		callbackPort?: number;
 		callbackPath?: string;

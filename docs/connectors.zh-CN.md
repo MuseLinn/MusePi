@@ -153,7 +153,7 @@ GUI 如实反映这层包含关系：设置里只有一个入口「连接器」�
 
 目录之外的服务器——`mcp.json` 与其他智能体声明的内容——放在目录下方一个独立分区里，用一条分隔线隔开：一行一个服务器，带传输方式、来源、鉴权与实时状态，一个开关决定会话能否使用它；同一个服务器不会再以「开关列表」和「配置清单」两份出现。
 
-登录只有一个动作。目录条目固定了 client id 又没有 client secret 的行会报告 `deviceAuth`，`connectors.connect` 返回 `needsDeviceAuth`，点「连接」直接开始设备码及其轮询，而不是打开一个注定完不成的授权页；personal access token 之类的替代方式收在「其他登录方式」里。桌面端不再请求自定义协议回调——daemon 拒绝非 http(s) 的 redirect URI，浏览器 OAuth 由它的 loopback 监听完成。启用是有事务性的：`connect` 不动未授权的行，授权落地后客户端用 `setEnabled` 启用，所以失败或放弃的流程不会留下一个看起来已连上的行。设备码有自己的弹窗，关闭即取消待完成的流程。
+登录只有一个动作。目录条目固定了 client id、没有 client secret **且**声明了 `deviceAuthorizationUrl` 的行会报告 `deviceAuth`，`connectors.connect` 返回 `needsDeviceAuth`，点「连接」直接开始设备码及其轮询，而不是打开一个注定完不成的授权页；未声明 `deviceAuthorizationUrl` 的行（包括 Google Drive 这类 `needs-app` 非 DCR 服务，由用户通过 `tokenSchema.oauthClient` 加密保存自己的 OAuth 客户端凭据）走浏览器 loopback PKCE 流程；personal access token 之类的替代方式收在「其他登录方式」里。桌面端不再请求自定义协议回调——daemon 拒绝非 http(s) 的 redirect URI，浏览器 OAuth 由它的 loopback 监听完成。启用是有事务性的：`connect` 不动未授权的行，授权落地后客户端用 `setEnabled` 启用，所以失败或放弃的流程不会留下一个看起来已连上的行。设备码有自己的弹窗，关闭即取消待完成的流程。
 
 ## RPC 面
 
@@ -172,7 +172,7 @@ GUI 如实反映这层包含关系：设置里只有一个入口「连接器」�
 | `connector.request.answer` | 落定一张停在会话里的 `connector_catalog` 请求卡：`decision` 为 `connect` 或 `decline`。卡片只做决定；真正执行 `connectors.connect` 的是那次被停住的工具调用本身。 |
 | `mcp.servers.probe` | 握手后立即释放，不进入任何会话、不缓存。带 `url`/`command` 时按 `add` 的同一套输入校验；只给 `name`（可带 `cwd`/`sessionId`）时，先解析用户 `mcp.json`、再读该工作区 live manager 的配置，经 `prepareConfig` 注入已存凭据后连接。返回 `{ ok, serverInfo?, toolNames?, resourceCount?, promptCount?, error? }`；缺少 live manager 时返回明确的失败原因，绝不降级成无凭据重试。 |
 
-`connect` 不启动 OAuth。当 `needsAuth` 为真时，客户端用返回的服务器名调用现有的 `mcp.oauth.start`；授权落在 auth storage，manager 随后重连。桌面端还会传 `redirectUri: musepi://oauth/callback`：Electron shell 注册 `musepi://`，把 URL 转给渲染器，渲染器再调 `mcp.oauth.callback`。state 与 PKCE 在 flow 内校验，因此其他应用唤起该协议也无法完成授权。当 `needsTokenConfig` 为真时，连接器不会被启用，客户端显示 Token 表单，经 `connectors.token.save` 保存后再次调用 `connect`。这样手写服务器与目录连接器共用一套 OAuth 实现和一套凭据存储。
+`connect` 不启动 OAuth。当 `needsAuth` 为真时，客户端用返回的服务器名调用现有的 `mcp.oauth.start`；授权经 daemon 的 loopback 回调监听器落在 auth storage，manager 随后重连。对于声明了 `tokenSchema.oauthClient` 的目录条目，`mcp.oauth.start` 会从加密的连接器密钥库读取 client ID/secret；当 `oauth.authorizationUrl` 与 `oauth.tokenUrl` 同时固定（例如 Google Drive）时，直接使用这两个端点，不再合成 RFC 8707 `resource` 参数。当 `needsTokenConfig` 为真时，连接器不会被启用，客户端显示 Token 表单，经 `connectors.token.save` 保存后再次调用 `connect`。这样手写服务器与目录连接器共用一套 OAuth 实现和一套凭据存储。
 
 ## 从其他智能体导入
 
