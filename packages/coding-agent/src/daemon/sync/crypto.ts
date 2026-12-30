@@ -10,7 +10,6 @@
  * fail authentication atomically. Key buffers are zeroed in `finally`.
  */
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scrypt } from "node:crypto";
-import { gunzipSync, gzipSync } from "fflate";
 
 export const SYNC_BUNDLE_MAGIC = Buffer.from("MUSESYNC-1\n");
 const SALT_BYTES = 16;
@@ -73,7 +72,7 @@ export async function sealSyncPayload(
 	if (jsonBytes.byteLength > MAX_SYNC_PLAINTEXT_BYTES) {
 		throw new Error(`Sync payload exceeds ${MAX_SYNC_PLAINTEXT_BYTES} bytes.`);
 	}
-	const compressed = gzipSync(new Uint8Array(jsonBytes), { level: 6 });
+	const compressed = Bun.gzipSync(jsonBytes, { level: 6 });
 	const salt = randomBytes(SALT_BYTES);
 	const iv = randomBytes(IV_BYTES);
 	const key = await deriveKey(passphrase, salt, cost);
@@ -128,7 +127,7 @@ export async function unsealSyncPayload<T = unknown>(
 		} catch {
 			throw new Error("Sync passphrase is incorrect or the remote sync bundle is corrupted.");
 		}
-		const inflated = gunzipSync(new Uint8Array(compressed));
+		const inflated = Bun.gunzipSync(new Uint8Array(compressed));
 		if (inflated.byteLength > MAX_SYNC_PLAINTEXT_BYTES) {
 			throw new Error("Decompressed sync payload exceeds size limit.");
 		}

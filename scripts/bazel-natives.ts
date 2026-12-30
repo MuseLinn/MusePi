@@ -140,23 +140,18 @@ export function parseBazelFilesOutput(output: string): string[] {
  */
 export async function computeNativeSourceHash(repoRoot: string): Promise<string> {
 	const crypto = await import("node:crypto");
-	const { glob } = await import("glob");
 	const roots = ["crates/pi-natives", "crates/pi-voice"];
+	const ignoredDirRe = /(?:^|\/)(?:target|bazel-[^/]+)(?:\/|$)/;
 	const entries: { rel: string; content: Buffer }[] = [];
 	for (const root of roots) {
-		// Note: the installed glob@7.2.3 has no promise API (await returns an
-		// EventEmitter) and does not expand array patterns (setopts has no
-		// array handling → minimatch throws "invalid pattern"); use glob.sync
-		// per pattern instead.
 		const files: string[] = [];
 		for (const pat of [`${root}/**/*.rs`, `${root}/**/Cargo.toml`, `${root}/**/BUILD.bazel`]) {
-			const found = glob.sync(pat, {
-				cwd: repoRoot,
-				absolute: false,
-				dot: false,
-				ignore: ["**/target/**", "**/bazel-*/**"],
-			});
-			files.push(...found);
+			const glob = new Bun.Glob(pat);
+			for (const rawRel of glob.scanSync({ cwd: repoRoot, dot: false, onlyFiles: true })) {
+				const rel = rawRel.replace(/\\/g, "/");
+				if (ignoredDirRe.test(rel)) continue;
+				files.push(rel);
+			}
 		}
 		files.sort();
 		for (const rel of files) {

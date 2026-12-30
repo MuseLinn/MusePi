@@ -2,6 +2,13 @@
 # Ignore generated bundles, temporary verification artifacts, and browser-injected debug snippets.
 ignorePatterns = [
 	".tmp-verify/**",
+	".bun-cache/**",
+	"web/app/**",
+	"**/dist/**",
+	"**/release/**",
+	"**/vendor/**",
+	"**/.worktrees/**",
+	"**/.wt/**",
 	"**/tool-views.generated.js",
 	"packages/coding-agent/src/export/html/template.js",
 	"apps/desktop/scripts/debug-pagination-jitter.*.js",
