@@ -20,12 +20,13 @@ import type {
 } from "@musepi/pi-wire";
 
 export type PluginDetailTabId =
-	"overview" | "skills" | "mcp" | "ui" | "agents" | "hooks" | "rules" | "components" | "config";
+	"overview" | "accounts" | "skills" | "mcp" | "ui" | "agents" | "hooks" | "rules" | "components" | "config";
 
 export interface PluginDetailTab {
 	readonly id: PluginDetailTabId;
 	readonly count?: number;
 	readonly alert?: boolean;
+	readonly alertTone?: "error" | "warn";
 }
 
 export interface PluginDetailTabInput {
@@ -34,7 +35,10 @@ export interface PluginDetailTabInput {
 	readonly componentsCount?: number;
 	readonly hasConfig?: boolean;
 	readonly marketplaceSkillsCount?: number;
+	readonly accountsCount?: number;
+	readonly accountsNeedsAuth?: boolean;
 	readonly mcpHasError?: boolean;
+	readonly mcpHasAuthWarning?: boolean;
 }
 
 export interface NamedChipItem {
@@ -70,6 +74,7 @@ export interface NamedGroup {
 
 export const PLUGIN_TAB_LABEL_KEYS = {
 	overview: "tools.pluginTabOverview",
+	accounts: "marketplace.pluginTabAccounts",
 	skills: "tools.pluginTabSkills",
 	mcp: "tools.pluginTabMcp",
 	ui: "tools.pluginTabUi",
@@ -231,11 +236,26 @@ export function resolvePluginDetailTabs(input: PluginDetailTabInput): PluginDeta
 	const r = input.runtimeInventory;
 	const tabs: PluginDetailTab[] = [{ id: "overview" }];
 
+	if ((input.accountsCount ?? 0) > 0) {
+		tabs.push({
+			id: "accounts",
+			count: input.accountsCount,
+			...(input.accountsNeedsAuth ? { alert: true, alertTone: "warn" as const } : {}),
+		});
+	}
+
 	const skillsCount = Math.max(countForSurface(d?.items.skills, d?.counts.skills), input.marketplaceSkillsCount ?? 0);
 	if (skillsCount > 0) tabs.push({ id: "skills", count: skillsCount });
 
 	const mcpCount = countForSurface(d?.items.mcpServers, d?.counts.mcpServers);
-	if (mcpCount > 0) tabs.push({ id: "mcp", count: mcpCount, ...(input.mcpHasError ? { alert: true } : {}) });
+	if (mcpCount > 0) {
+		const alert = input.mcpHasError ? "error" : input.mcpHasAuthWarning ? "warn" : undefined;
+		tabs.push({
+			id: "mcp",
+			count: mcpCount,
+			...(alert ? { alert: true, alertTone: alert } : {}),
+		});
+	}
 
 	const uiCount =
 		countForSurface(d?.items.slots, d?.counts.slots) +
@@ -842,6 +862,17 @@ export interface LiveMcpServerInfo {
 	readonly url?: string;
 	readonly command?: string;
 	readonly enabled?: boolean;
+	readonly authType?: "oauth" | "apikey";
+	readonly authenticated?: boolean;
+	readonly authRequired?: boolean;
+	readonly scopes?: readonly string[];
+	readonly authDomain?: string;
+	readonly connectorId?: string;
+	readonly connectorAuthMode?: "oauth" | "none" | "token";
+	readonly connectorTokenSet?: boolean;
+	readonly connectorDeviceAuth?: boolean;
+	readonly connectorVerified?: "oauth" | "none" | "token" | "needs-app";
+	readonly connectorDocsUrl?: string;
 }
 
 export interface PluginMcpServerRow {
@@ -850,19 +881,53 @@ export interface PluginMcpServerRow {
 	readonly status: "connected" | "connecting" | "disconnected" | "unknown";
 	readonly command?: string;
 	readonly url?: string;
+	readonly authKind?: "oauth" | "apikey" | "token";
+	readonly authenticated?: boolean;
+	readonly authRequired: boolean;
+	readonly needsSetup: boolean;
+	readonly deviceAuth: boolean;
+	readonly scopes?: readonly string[];
+	readonly authDomain?: string;
+	readonly docsUrl?: string;
 	readonly isError: boolean;
 }
 
 export interface PluginMcpMatchResult {
 	readonly servers: readonly PluginMcpServerRow[];
 	readonly errorCount: number;
+	readonly authRequiredCount: number;
 	readonly hasError: boolean;
+	readonly hasAuthWarning: boolean;
+}
+
+export interface PluginAccountRow {
+	readonly serverName: string;
+	readonly label: string;
+	readonly authKind: "oauth" | "apikey" | "token";
+	readonly status: "unauthenticated" | "authenticated" | "connecting" | "needs-setup";
+	readonly domain?: string;
+	readonly scopes?: readonly string[];
+	readonly canOAuthLogin: boolean;
+	readonly deviceAuth: boolean;
+	readonly isConnector: boolean;
+	readonly docsUrl?: string;
+	readonly needsAuth: boolean;
+}
+
+function hostnameFromUrl(url: string | undefined): string | undefined {
+	if (!url) return undefined;
+	try {
+		return new URL(url).hostname || undefined;
+	} catch {
+		return undefined;
+	}
 }
 
 /**
  * Join static MCP declarations from a plugin with live daemon server status.
- * Only reports `isError` when live status was actually retrieved (`liveServers !== null`)
- * and the plugin itself is enabled/active.
+ * Distinguishes authentication gaps (`authRequired` / `needsSetup`) from non-auth
+ * disconnected errors (`isError`) so dialogs show actionable sign-in prompts
+ * instead of misleading red failure banners.
  */
 export function matchPluginMcpServers(
 	declaredNames: readonly string[] | undefined,
@@ -885,21 +950,97 @@ export function matchPluginMcpServers(
 			live?.status === "connected" || live?.status === "connecting" || live?.status === "disconnected"
 				? live.status
 				: "unknown";
-		const isError = pluginActive && liveServers !== null && live?.enabled !== false && status === "disconnected";
+		const authKind: PluginMcpServerRow["authKind"] =
+			live?.authType ??
+			(live?.connectorAuthMode === "oauth" ? "oauth" : live?.connectorAuthMode === "token" ? "token" : undefined);
+		const deviceAuth = live?.connectorDeviceAuth === true;
+		const isEnabled = live?.enabled !== false;
+		const needsSetup =
+			pluginActive &&
+			liveServers !== null &&
+			isEnabled &&
+			status !== "connected" &&
+			((live?.connectorVerified === "needs-app" && live.connectorTokenSet === false) ||
+				(authKind === "token" && live?.connectorTokenSet === false));
+		const authRequired =
+			pluginActive &&
+			liveServers !== null &&
+			isEnabled &&
+			!needsSetup &&
+			status !== "connected" &&
+			status !== "connecting" &&
+			(live?.authRequired === true || (authKind === "oauth" && live?.authenticated !== true && live !== undefined));
+		const isError =
+			pluginActive && liveServers !== null && isEnabled && status === "disconnected" && !authRequired && !needsSetup;
 		const transport = live?.transport ?? detail?.transport;
 		const command = live?.command ?? detail?.command;
 		const url = live?.url ?? detail?.url;
+		const authDomain = live?.authDomain ?? hostnameFromUrl(url);
 		return {
 			name,
 			...(transport ? { transport } : {}),
 			status,
 			...(command ? { command } : {}),
 			...(url ? { url } : {}),
+			...(authKind ? { authKind } : {}),
+			...(live?.authenticated !== undefined ? { authenticated: live.authenticated } : {}),
+			authRequired,
+			needsSetup,
+			deviceAuth,
+			...(live?.scopes && live.scopes.length > 0 ? { scopes: live.scopes } : {}),
+			...(authDomain ? { authDomain } : {}),
+			...(live?.connectorDocsUrl ? { docsUrl: live.connectorDocsUrl } : {}),
 			isError,
 		};
 	});
 	const errorCount = servers.filter(s => s.isError).length;
-	return { servers, errorCount, hasError: errorCount > 0 };
+	const authRequiredCount = servers.filter(s => s.authRequired || s.needsSetup).length;
+	return {
+		servers,
+		errorCount,
+		authRequiredCount,
+		hasError: errorCount > 0,
+		hasAuthWarning: authRequiredCount > 0,
+	};
+}
+
+/**
+ * Derive account rows for the plugin `Accounts` tab from joined MCP status.
+ * Only servers that declare auth (`oauth`, `token`, `apikey`) or triggered a
+ * live auth challenge appear.
+ */
+export function buildPluginAccounts(mcpMatch: PluginMcpMatchResult): PluginAccountRow[] {
+	const accounts: PluginAccountRow[] = [];
+	for (const srv of mcpMatch.servers) {
+		if (!srv.authKind && !srv.authRequired && !srv.needsSetup) continue;
+		const authKind = srv.authKind ?? "oauth";
+		const isConnector = srv.name.startsWith("connector:");
+		const label = isConnector ? srv.name.slice("connector:".length) : srv.name;
+		let status: PluginAccountRow["status"];
+		if (srv.needsSetup) status = "needs-setup";
+		else if (srv.status === "connecting") status = "connecting";
+		else if (srv.authenticated === true || (srv.status === "connected" && !srv.authRequired)) {
+			status = "authenticated";
+		} else {
+			status = "unauthenticated";
+		}
+		const needsAuth = srv.needsSetup || srv.authRequired;
+		const canOAuthLogin = authKind === "oauth" && !srv.needsSetup && !srv.deviceAuth && status !== "connecting";
+		accounts.push({
+			serverName: srv.name,
+			label,
+			authKind,
+			status,
+			...(srv.authDomain ? { domain: srv.authDomain } : {}),
+			...(srv.scopes ? { scopes: srv.scopes } : {}),
+			canOAuthLogin,
+			deviceAuth: srv.deviceAuth,
+			isConnector,
+			...(srv.docsUrl ? { docsUrl: srv.docsUrl } : {}),
+			needsAuth,
+		});
+	}
+	return accounts;
 }
 
 /** Resolve whether a slot name corresponds to an openable right-panel tab (`panel.tab.*`). */

@@ -39,7 +39,7 @@ function mount(node: React.ReactNode): { root: Root; host: HTMLDivElement } {
 }
 
 describe("Wave-15 Stream 15C: 4-group consolidated SettingsNav", () => {
-	it("organizes all 29 built-in routes into 4 bilingual cross-platform groups with zero lost routes", () => {
+	it("organizes all 30 built-in routes into 4 bilingual cross-platform groups with zero lost routes", () => {
 		setLocale("zh-CN");
 		const zhGroups = navGroups([], { contributionsKnown: false });
 		expect(zhGroups.map(g => g.id)).toEqual(["basic", "conversation", "workspace", "system"]);
@@ -56,8 +56,8 @@ describe("Wave-15 Stream 15C: 4-group consolidated SettingsNav", () => {
 
 		const allItems = enGroups.flatMap(g => g.items);
 		const allIds = new Set(allItems.map(i => i.id));
-		expect(allIds.size).toBe(29);
-		expect(allItems.length).toBe(29);
+		expect(allIds.size).toBe(30);
+		expect(allItems.length).toBe(30);
 
 		// Every capability alias still resolves to a live page in the 4-group nav.
 		for (const [alias, target] of Object.entries(SECTION_ALIAS)) {
@@ -86,7 +86,7 @@ describe("Wave-15 Stream 15C: 4-group consolidated SettingsNav", () => {
 		const groupSections = host.querySelectorAll("[data-settings-nav-group]");
 		expect(groupSections.length).toBe(4);
 		expect(host.querySelectorAll("[data-settings-nav-group] .gui-settings-nav-card").length).toBe(4);
-		expect(host.querySelectorAll("[data-settings-nav-group] .gui-settings-nav").length).toBe(21);
+		expect(host.querySelectorAll("[data-settings-nav-group] .gui-settings-nav").length).toBe(22);
 
 		const disclosureBtn = host.querySelector<HTMLButtonElement>(".gui-settings-nav-disclosure-btn");
 		expect(disclosureBtn !== null).toBe(true);

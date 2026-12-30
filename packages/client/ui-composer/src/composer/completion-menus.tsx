@@ -99,6 +99,7 @@ function highlightMatch(text: string, query: string): ReactNode {
 
 function atRowKey(entry: AtCandidate, index: number): string {
 	if (entry.kind === "bot") return `bot:${entry.id}`;
+	if (entry.kind === "resource") return `resource:${entry.serverName}:${entry.uri}:${index}`;
 	return entry.kind === "session" ? `session:${entry.id}` : `file:${entry.insertPath ?? entry.path}:${index}`;
 }
 
@@ -107,6 +108,7 @@ const AT_GROUP_LABEL = {
 	// menu is usually answering.
 	bot: () => t("general.atGroupBots"),
 	session: () => t("general.atGroupSessions"),
+	resource: () => t("general.atGroupResources"),
 	file: () => t("general.atGroupFiles"),
 } as const satisfies Record<AtCandidateGroup, () => string>;
 
@@ -136,7 +138,13 @@ function AtRow({
 	// A bot's trailing column is its role label — the thing that tells two
 	// similarly named bots apart while typing.
 	const trailing =
-		entry.kind === "bot" ? (entry.title ?? "") : entry.kind === "session" ? sessionMetaOf(entry) : entry.path;
+		entry.kind === "bot"
+			? (entry.title ?? "")
+			: entry.kind === "session"
+				? sessionMetaOf(entry)
+				: entry.kind === "resource"
+					? `${entry.serverName} · ${entry.uri}`
+					: entry.path;
 	return (
 		<>
 			{sectionLabel !== undefined && (
@@ -173,7 +181,15 @@ function AtRow({
 					})()
 				) : (
 					<Icon
-						name={entry.kind === "session" ? "chat-1" : entry.isDir ? "folder" : "file"}
+						name={
+							entry.kind === "session"
+								? "chat-1"
+								: entry.kind === "resource"
+									? "plug"
+									: entry.isDir
+										? "folder"
+										: "file"
+						}
 						className={`gui-at-icon${entry.kind === "file" && entry.isDir ? " gui-at-icon--dir" : ""}`}
 					/>
 				)}
