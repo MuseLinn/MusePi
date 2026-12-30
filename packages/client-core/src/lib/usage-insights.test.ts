@@ -5,9 +5,11 @@ import {
 	CLASSIC_BOOKS,
 	forecastQuotaLimit,
 	formatTokenBookEquivalent,
+	groupModelsByBaseFamily,
 	inferQuotaWindowMs,
 	QuotaPaceTracker,
 	readCachedUsageMap,
+	splitModelBaseAndVariant,
 	totalTokensOf,
 } from "./usage-insights";
 
@@ -127,5 +129,33 @@ describe("usage-insights", () => {
 		expect(w0.status).not.toBe("exhaust");
 		const w1 = tracker.observe("claude:weekly", 0.08, weeklyReset, weekMs, t0 + 40 * 60_000);
 		expect(w1.willExhaust).toBe(false);
+	});
+
+	test("splits effort suffixes and groups models by base family", () => {
+		expect(splitModelBaseAndVariant("Gemini Helium (High)")).toEqual({
+			base: "Gemini Helium",
+			variant: "High",
+		});
+		expect(splitModelBaseAndVariant("claude-opus-4-6-xhigh")).toEqual({
+			base: "claude-opus-4-6",
+			variant: "XHigh",
+		});
+		expect(splitModelBaseAndVariant("claude-sonnet-4-5")).toEqual({
+			base: "claude-sonnet-4-5",
+			variant: null,
+		});
+
+		const groups = groupModelsByBaseFamily([
+			{ id: "a", label: "Gemini Helium (Low)", calls: 3, tokens: 300 },
+			{ id: "b", label: "Gemini Helium (High)", calls: 5, tokens: 900 },
+			{ id: "c", label: "claude-sonnet-4-5", calls: 4, tokens: 700 },
+		]);
+		expect(groups.length).toBe(2);
+		expect(groups[0]?.label).toBe("Gemini Helium");
+		expect(groups[0]?.tokens).toBe(1200);
+		expect(groups[0]?.calls).toBe(8);
+		expect(groups[0]?.variants.map(v => v.variantLabel)).toEqual(["High", "Low"]);
+		expect(groups[1]?.label).toBe("claude-sonnet-4-5");
+		expect(groups[1]?.variants.length).toBe(1);
 	});
 });

@@ -414,6 +414,43 @@
 	overflow: hidden;
 }
 
+.gui-welcome-stats__model-group {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.gui-welcome-stats__tier-count {
+	margin-left: 4px;
+	font-size: 11px;
+	color: var(--color-text-faint);
+}
+
+.gui-welcome-stats__tiers {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin: 2px 0 4px 12px;
+	padding-left: 10px;
+	border-left: 1px solid color-mix(in oklab, var(--color-text) 14%, transparent);
+}
+
+.gui-welcome-stats__tier-row {
+	display: grid;
+	grid-template-columns: minmax(56px, 0.7fr) minmax(80px, 1.8fr) auto;
+	align-items: center;
+	gap: 8px;
+	padding: 3px 6px;
+	font-size: 11.5px;
+	color: var(--color-text-muted);
+}
+
+.gui-welcome-stats__tier-label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .gui-welcome-stats__model-bar > span {
 	display: block;
 	height: 100%;

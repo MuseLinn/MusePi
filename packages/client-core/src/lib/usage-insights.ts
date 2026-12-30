@@ -556,3 +556,117 @@ export function formatCompactCount(value: number): string {
 	if (abs >= 1e3) return `${(value / 1e3).toFixed(1)}K`;
 	return String(Math.round(value));
 }
+
+// ── Base-model family grouping (effort-tier rollups) ────────────────────────
+
+export interface ModelBreakdownInput {
+	id: string;
+	label: string;
+	calls: number;
+	tokens: number;
+	color?: string;
+}
+
+export interface ModelBreakdownVariant extends ModelBreakdownInput {
+	/** Short suffix extracted from the base family (e.g. "High", "XHigh", "Thinking"). */
+	variantLabel: string;
+}
+
+export interface ModelFamilyGroup {
+	key: string;
+	label: string;
+	calls: number;
+	tokens: number;
+	color?: string;
+	variants: ModelBreakdownVariant[];
+}
+
+const EFFORT_SUFFIX_PAREN_RE = /\s*\((minimal|low|medium|med|high|xhigh|max|ultra|auto|off|none|thinking|fast)\)\s*$/i;
+const EFFORT_SUFFIX_DELIM_RE =
+	/(?:[-_:\s]+)(minimal|low|medium|high|xhigh|thinking)(?:\s*)$|\s+(max|ultra|fast)$/i;
+const EFFORT_ORDER: Readonly<Record<string, number>> = {
+	ultra: 0,
+	max: 1,
+	xhigh: 2,
+	high: 3,
+	medium: 4,
+	med: 4,
+	low: 5,
+	minimal: 6,
+	thinking: 7,
+	fast: 8,
+	auto: 9,
+	off: 10,
+	none: 10,
+};
+
+function formatVariantTier(raw: string): string {
+	const low = raw.trim().toLowerCase();
+	if (low === "xhigh") return "XHigh";
+	if (low === "med") return "Medium";
+	return low ? `${low[0]!.toUpperCase()}${low.slice(1)}` : raw;
+}
+
+/**
+ * Split a model display name into its base family and optional effort/thinking
+ * suffix so multi-tier entries roll up under one collapsible row.
+ */
+export function splitModelBaseAndVariant(rawLabel: string): { base: string; variant: string | null } {
+	const trimmed = rawLabel.trim();
+	if (!trimmed) return { base: rawLabel, variant: null };
+	const parenMatch = trimmed.match(EFFORT_SUFFIX_PAREN_RE);
+	if (parenMatch && parenMatch.index !== undefined && parenMatch.index > 0) {
+		return {
+			base: trimmed.slice(0, parenMatch.index).trim(),
+			variant: formatVariantTier(parenMatch[1]!),
+		};
+	}
+	const delimMatch = trimmed.match(EFFORT_SUFFIX_DELIM_RE);
+	if (delimMatch && delimMatch.index !== undefined && delimMatch.index > 0) {
+		const rawTier = delimMatch[1] ?? delimMatch[2] ?? "";
+		return {
+			base: trimmed.slice(0, delimMatch.index).trim(),
+			variant: rawTier ? formatVariantTier(rawTier) : null,
+		};
+	}
+	return { base: trimmed, variant: null };
+}
+
+/** Group model breakdown rows by base family, sorted by descending token volume. */
+export function groupModelsByBaseFamily(rows: readonly ModelBreakdownInput[]): ModelFamilyGroup[] {
+	const buckets = new Map<string, ModelFamilyGroup>();
+	for (const row of rows) {
+		const { base, variant } = splitModelBaseAndVariant(row.label);
+		const key = base.toLowerCase();
+		let group = buckets.get(key);
+		if (!group) {
+			group = {
+				key,
+				label: base,
+				calls: 0,
+				tokens: 0,
+				color: row.color,
+				variants: [],
+			};
+			buckets.set(key, group);
+		}
+		group.calls += row.calls;
+		group.tokens += row.tokens;
+		if (!group.color && row.color) group.color = row.color;
+		group.variants.push({
+			...row,
+			variantLabel: variant ?? row.label,
+		});
+	}
+
+	const groups = [...buckets.values()];
+	for (const group of groups) {
+		group.variants.sort((a, b) => {
+			const oa = EFFORT_ORDER[a.variantLabel.toLowerCase()] ?? 99;
+			const ob = EFFORT_ORDER[b.variantLabel.toLowerCase()] ?? 99;
+			if (oa !== ob) return oa - ob;
+			return b.tokens - a.tokens;
+		});
+	}
+	return groups.sort((a, b) => b.tokens - a.tokens);
+}
