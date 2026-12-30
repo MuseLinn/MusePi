@@ -614,6 +614,66 @@ async function resolveImageRefs<T extends { data: string }>(images: T[] | undefi
 	);
 }
 
+function lastEntryIdOf(lines: readonly string[]): string | null {
+	for (let i = lines.length - 1; i >= 0; i--) {
+		const line = lines[i];
+		if (!line?.trim()) continue;
+		try {
+			const rec = JSON.parse(line) as { id?: unknown };
+			if (typeof rec.id === "string" && rec.id) return rec.id;
+		} catch {
+			// malformed trailing line — continue walking backwards
+		}
+	}
+	return null;
+}
+
+function resolveForkParentTitle(header: Record<string, unknown>, titleLines: readonly string[]): string | undefined {
+	if (typeof header.title === "string" && header.title.trim()) return header.title.trim();
+	for (const line of titleLines) {
+		if (!line?.trim()) continue;
+		try {
+			const rec = JSON.parse(line) as { type?: unknown; title?: unknown };
+			if (rec.type === "title" && typeof rec.title === "string" && rec.title.trim()) {
+				return rec.title.trim();
+			}
+		} catch {
+			// malformed title slot line — skip
+		}
+	}
+	return undefined;
+}
+
+function buildForkBoundaryLine(opts: {
+	id: string;
+	parentId: string | null;
+	timestamp: string;
+	source: "session" | "message" | "btw";
+	parentSessionId: string;
+	parentTitle?: string;
+	workspaceMode: "current" | "worktree";
+	worktreePath?: string;
+	worktreeBranch?: string;
+	forkedAtMessageId?: string;
+}): string {
+	return JSON.stringify({
+		type: "custom",
+		customType: "fork_boundary",
+		id: opts.id,
+		parentId: opts.parentId,
+		timestamp: opts.timestamp,
+		data: {
+			source: opts.source,
+			parentSessionId: opts.parentSessionId,
+			...(opts.parentTitle ? { parentTitle: opts.parentTitle } : {}),
+			workspaceMode: opts.workspaceMode,
+			...(opts.worktreePath ? { worktreePath: opts.worktreePath } : {}),
+			...(opts.worktreeBranch ? { worktreeBranch: opts.worktreeBranch } : {}),
+			...(opts.forkedAtMessageId ? { forkedAtMessageId: opts.forkedAtMessageId } : {}),
+		},
+	});
+}
+
 export class DaemonServer {
 	readonly #host: DaemonSessionHost;
 	/** Served compat renderer origin (set by startDaemon after startDaemonWeb
@@ -1443,6 +1503,9 @@ export class DaemonServer {
 				readSelection: sessionId => this.#host.readSessionConnectors(sessionId),
 				setSelection: (sessionId, servers) => this.#host.setSessionConnectors(sessionId, servers),
 				applyBotConnectorOff: (botId, connectorId, off) => this.#host.applyBotConnectorOff(botId, connectorId, off),
+				mcpResourcesSnapshot: (sessionId, cwd) => this.#host.mcpResourcesSnapshot(sessionId, cwd),
+				mcpComplete: (sessionId, cwd, serverName, params) =>
+					this.#host.mcpComplete(sessionId, cwd, serverName, params),
 			}),
 		);
 		// User-scope connector file (integrations page add/remove). The path is
@@ -4205,6 +4268,12 @@ export class DaemonServer {
 				// Grok-style imported apps → disabled pending-review drafts.
 				return this.#services.get<ConnectorService>("connectors").importAppDrafts(params ?? {});
 			}
+			case "connectors.resources": {
+				return this.#services.get<ConnectorService>("connectors").resources(params ?? {});
+			}
+			case "connectors.complete": {
+				return this.#services.get<ConnectorService>("connectors").complete(params ?? {});
+			}
 			case "mcp.servers.list": {
 				// 用户级 mcp.json 清单（集成页安装态）；摘要不含 token。
 				return this.#services.get<McpServersService>("mcpServers").list();
@@ -6224,13 +6293,200 @@ export class DaemonServer {
 			}
 			case "session.btwBranch": {
 				// GUI /btw promote: an ephemeral side-question answer
-				// becomes its own BRANCHED session. The daemon mirrors the
-				// current live session into a new session file and appends the
-				// question + answer as its first user/assistant pair; the
-				// original session is untouched. Session maintenance guards
-				// (streaming/bash/compact) live inside branchFromBtw.
-				const bp = (params ?? {}) as { sessionId: string; question: string; replyText: string };
+				// becomes its own BRANCHED session. With `worktree: true`, snapshots
+				// the parent session non-destructively into a new linked Git
+				// worktree (leaving the live source untouched) and appends the
+				// fork_boundary + Q/A pair there. Default (`current`) delegates to
+				// `branchFromBtw`, which rekeys the live session in place (TUI parity).
+				const bp = (params ?? {}) as {
+					sessionId: string;
+					question: string;
+					replyText: string;
+					worktree?: unknown;
+				};
 				if (!bp.question) throw new Error("question required");
+				if (bp.worktree === true) {
+					const live = this.#host.get(bp.sessionId);
+					if (live) {
+						const mgr = (
+							live.agentSession as unknown as {
+								sessionManager?: { flush?(): Promise<unknown> };
+							}
+						)?.sessionManager;
+						await mgr?.flush?.();
+					}
+					const { resolveResumableSession } = await import("../session/session-listing");
+					const match = await resolveResumableSession(bp.sessionId, this.#host.cwd());
+					if (!match) throw new Error(`Unknown session: ${bp.sessionId}`);
+					const file = match.session.path;
+					const lines = (await fs.promises.readFile(file, "utf8")).split("\n");
+					let headerIdx = -1;
+					let header: Record<string, unknown> = {};
+					for (let i = 0; i < Math.min(lines.length, 8); i++) {
+						const line = lines[i];
+						if (!line?.trim()) continue;
+						try {
+							const rec = JSON.parse(line) as { type?: unknown; id?: unknown };
+							if (rec.type === "session" && typeof rec.id === "string") {
+								headerIdx = i;
+								header = rec as Record<string, unknown>;
+								break;
+							}
+						} catch {
+							// malformed early line — skip
+						}
+					}
+					if (headerIdx < 0) throw new Error(`Unreadable session file: ${file}`);
+					if (isBotHeader(header)) {
+						return {
+							ok: false,
+							errorCode: "bot-session",
+							error: "A bot has one continuous conversation; it cannot be forked.",
+						};
+					}
+					const sourceCwd =
+						typeof header.cwd === "string" && header.cwd.trim()
+							? path.resolve(header.cwd)
+							: match.session.cwd
+								? path.resolve(match.session.cwd)
+								: path.resolve(this.#host.cwd());
+					const distinctRoots = new Set<string>();
+					const addRoot = (dir: string | undefined): void => {
+						if (!dir?.trim()) return;
+						const resolved = path.resolve(dir);
+						distinctRoots.add(process.platform === "win32" ? resolved.toLowerCase() : resolved);
+					};
+					addRoot(sourceCwd);
+					if (Array.isArray(header.additionalDirs)) {
+						for (const dir of header.additionalDirs) {
+							if (typeof dir === "string") addRoot(dir);
+						}
+					}
+					try {
+						const wsSvc = this.#services.get<WorkspaceService>("workspaces");
+						const liveDirs = await wsSvc.listSessionDirectories({ sessionId: bp.sessionId }).catch(() => null);
+						if (Array.isArray(liveDirs?.directories)) {
+							for (const entry of liveDirs.directories) {
+								if (typeof entry?.path === "string") addRoot(entry.path);
+							}
+						}
+						const listed = await wsSvc.listWorkspaces().catch(() => null);
+						if (Array.isArray(listed?.workspaces)) {
+							const sourceKey = process.platform === "win32" ? sourceCwd.toLowerCase() : sourceCwd;
+							const matchedWorkspace = listed.workspaces.find(w => {
+								const rootKey =
+									process.platform === "win32" ? path.resolve(w.root).toLowerCase() : path.resolve(w.root);
+								return rootKey === sourceKey;
+							});
+							if (matchedWorkspace && matchedWorkspace.additionalDirs.length > 0) {
+								for (const dir of matchedWorkspace.additionalDirs) addRoot(dir);
+							}
+						}
+					} catch {
+						// workspace registry unavailable — keep header/source check
+					}
+					if (distinctRoots.size > 1) {
+						return {
+							ok: false,
+							errorCode: "multi-folder",
+							error: "Forking into a new Git worktree is only supported for single-folder Git workspaces.",
+						};
+					}
+					let worktreeResult: { path: string; branch: string; repoRoot: string; reused: boolean };
+					try {
+						worktreeResult = await createSessionWorktree({ cwd: sourceCwd });
+					} catch (err) {
+						const message = err instanceof Error ? err.message : String(err);
+						const notGit = /not a git repositor/i.test(message);
+						return {
+							ok: false,
+							errorCode: notGit ? "not-git" : "worktree-failed",
+							error: message,
+						};
+					}
+					const titleSlot = lines.slice(0, headerIdx).join("\n");
+					const kept = lines.slice(headerIdx + 1).filter(l => l?.trim());
+					const turnInFlight =
+						live !== undefined && (live.agentSession.isStreaming || live.activeToolCalls.size > 0);
+					if (turnInFlight) {
+						let turnStart = -1;
+						for (let i = 0; i < kept.length; i++) {
+							try {
+								const rec = JSON.parse(kept[i]!) as { type?: string; message?: { role?: string } };
+								if (rec.type === "message" && rec.message?.role === "user") turnStart = i;
+							} catch {
+								// ignore
+							}
+						}
+						if (turnStart >= 0) kept.splice(turnStart);
+					}
+					const lastEntryId = lastEntryIdOf(kept);
+					const parentSessionId = typeof header.id === "string" ? header.id : bp.sessionId;
+					const parentTitle = resolveForkParentTitle(header, lines.slice(0, headerIdx));
+					const newId = randomUUID();
+					const timestamp = new Date().toISOString();
+					const boundaryId = randomUUID().slice(0, 8);
+					const userId = randomUUID().slice(0, 8);
+					const assistantId = randomUUID().slice(0, 8);
+					const newHeader: Record<string, unknown> = {
+						...header,
+						id: newId,
+						timestamp,
+						cwd: worktreeResult.path,
+						parentSession: parentSessionId,
+					};
+					delete newHeader.additionalDirs;
+					const boundaryLine = buildForkBoundaryLine({
+						id: boundaryId,
+						parentId: lastEntryId,
+						timestamp,
+						source: "btw",
+						parentSessionId,
+						parentTitle,
+						workspaceMode: "worktree",
+						worktreePath: worktreeResult.path,
+						worktreeBranch: worktreeResult.branch,
+					});
+					const nowMs = Date.now();
+					const userEntry = {
+						type: "message",
+						id: userId,
+						parentId: boundaryId,
+						timestamp,
+						message: {
+							role: "user",
+							content: [{ type: "text", text: bp.question }],
+							timestamp: nowMs,
+						},
+					};
+					const assistantEntry = {
+						type: "message",
+						id: assistantId,
+						parentId: userId,
+						timestamp,
+						message: {
+							role: "assistant",
+							content: [{ type: "text", text: bp.replyText }],
+							timestamp: nowMs,
+						},
+					};
+					const { peekDefaultSessionDir } = await import("../session/session-paths");
+					const sessionsRoot = path.dirname(path.dirname(file));
+					const targetDir = peekDefaultSessionDir(worktreeResult.path, sessionsRoot);
+					await fs.promises.mkdir(targetDir, { recursive: true });
+					const newFile = path.join(targetDir, `${timestamp.replace(/[:.]/g, "-")}_${newId}.jsonl`);
+					const head = titleSlot ? `${titleSlot}\n` : "";
+					const bodyLines = [...kept, boundaryLine, JSON.stringify(userEntry), JSON.stringify(assistantEntry)];
+					await fs.promises.writeFile(newFile, `${head}${JSON.stringify(newHeader)}\n${bodyLines.join("\n")}\n`);
+					this.#host.invalidateHistoryCache();
+					return {
+						ok: true,
+						sessionId: newId,
+						sessionFile: newFile,
+						cwd: worktreeResult.path,
+						worktree: worktreeResult,
+					};
+				}
 				const blive = this.#host.get(bp.sessionId);
 				if (!blive) throw new Error("btwBranch requires a live session");
 				const bsm = (
@@ -6458,16 +6714,26 @@ export class DaemonServer {
 						await fs.promises.mkdir(targetDir, { recursive: true });
 					}
 					const newFile = path.join(targetDir, `${timestamp.replace(/[:.]/g, "-")}_${newId}.jsonl`);
-					const body = lines
-						.slice(headerIdx + 1, keep + 1)
-						.filter(l => l?.trim())
-						.join("\n");
+					const keptBody = lines.slice(headerIdx + 1, keep + 1).filter(l => l?.trim());
+					const parentSessionId = typeof header.id === "string" ? header.id : sessionId;
+					const boundaryLine = buildForkBoundaryLine({
+						id: randomUUID().slice(0, 8),
+						parentId: lastEntryIdOf(keptBody),
+						timestamp,
+						source: "session",
+						parentSessionId,
+						parentTitle: resolveForkParentTitle(header, lines.slice(0, headerIdx)),
+						workspaceMode: worktreeResult ? "worktree" : "current",
+						worktreePath: worktreeResult?.path,
+						worktreeBranch: worktreeResult?.branch,
+					});
+					const body = [...keptBody, boundaryLine].join("\n");
 					const head = titleSlot ? `${titleSlot}\n` : "";
-					await fs.promises.writeFile(newFile, `${head}${JSON.stringify(newHeader)}\n${body}${body ? "\n" : ""}`);
+					await fs.promises.writeFile(newFile, `${head}${JSON.stringify(newHeader)}\n${body}\n`);
 					this.#host.invalidateHistoryCache();
 					return {
 						sessionId: newId,
-						parentId: typeof header.id === "string" ? header.id : sessionId,
+						parentId: parentSessionId,
 						cwd: targetCwd,
 						...(worktreeResult ? { worktree: worktreeResult } : {}),
 					};
@@ -6630,16 +6896,25 @@ export class DaemonServer {
 					// Exclude the header line itself — it was already copied into
 					// the new file's header, and including it would make
 					// loadSessionFile find the parent's id as the fork's header.
-					const body = lines
-						.slice(headerIdx + 1, keep + 1)
-						.filter(l => l?.trim())
-						.join("\n");
+					const keptBody = lines.slice(headerIdx + 1, keep + 1).filter(l => l?.trim());
+					const parentSessionId = typeof header.id === "string" ? header.id : p.sessionId;
+					const boundaryLine = buildForkBoundaryLine({
+						id: randomUUID().slice(0, 8),
+						parentId: lastEntryIdOf(keptBody),
+						timestamp,
+						source: "message",
+						parentSessionId,
+						parentTitle: resolveForkParentTitle(header, lines.slice(0, headerIdx)),
+						workspaceMode: "current",
+						forkedAtMessageId: p.messageId,
+					});
+					const body = [...keptBody, boundaryLine].join("\n");
 					const head = titleSlot ? `${titleSlot}\n` : "";
-					await fs.promises.writeFile(newFile, `${head}${JSON.stringify(newHeader)}\n${body}${body ? "\n" : ""}`);
+					await fs.promises.writeFile(newFile, `${head}${JSON.stringify(newHeader)}\n${body}\n`);
 					// Bust the SDK-session scan cache so the tree lists the fork
 					// on the next refresh (listAllSessions is TTL-cached).
 					this.#host.invalidateHistoryCache();
-					return { sessionId: newId, parentId: typeof header.id === "string" ? header.id : p.sessionId };
+					return { sessionId: newId, parentId: parentSessionId };
 				} finally {
 					if (snapshot) this.#forkInFlight.delete(p.sessionId);
 				}

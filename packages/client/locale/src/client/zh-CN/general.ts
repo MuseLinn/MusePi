@@ -731,6 +731,7 @@ export const general = {
 	"general.slashCompletionHints": "↓↑ 导航 · Enter 选择 · Esc 关闭",
 	"general.atGroupBots": "Bot",
 	"general.atGroupSessions": "会话",
+	"general.atGroupResources": "资源",
 	"general.atGroupFiles": "文件",
 	"general.atToday": "今天",
 	"general.atYesterday": "昨天",

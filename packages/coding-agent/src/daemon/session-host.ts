@@ -217,7 +217,9 @@ import {
 } from "../local-agents/provider";
 import { builtinLocalAgent } from "../local-agents/registry";
 import type { MCPManager, MCPServerConfig } from "../mcp";
+import type { MCPResourceEntry } from "../mcp/manager";
 import { MCP_CONNECTION_STATUS_EVENT_CHANNEL, type McpConnectionStatusEvent } from "../mcp/startup-events";
+import type { MCPCompletionParams, MCPCompletionResult } from "../mcp/types";
 import { onMemoryActivity } from "../memory-backend/activity";
 import { initializeExtensions } from "../modes/runtime-init";
 import { computeContextBreakdown } from "../modes/utils/context-usage";
@@ -503,6 +505,16 @@ export interface ConnectorServerInfo {
 	transport: "stdio" | "http" | "sse";
 	/** manager 权威健康态——不凭配置显示「已连接」。 */
 	status: "connected" | "connecting" | "disconnected";
+	/** Auth kind declared by config, when any. */
+	authType?: "oauth" | "apikey";
+	/** Whether an OAuth credential is currently stored and not rejected. */
+	authenticated?: boolean;
+	/** True when disconnected due to missing OAuth grant or auth challenge. */
+	authRequired?: boolean;
+	/** OAuth scopes reported by config or auth challenge (non-secret). */
+	scopes?: string[];
+	/** Hostname of the target server endpoint (query strings stripped). */
+	authDomain?: string;
 	/** Catalog connector id when this server belongs to one (`connector:<id>`). */
 	connectorId?: string;
 	/** Bot ids this connector is switched off for (per-bot opt-out). */
@@ -9113,6 +9125,25 @@ export class DaemonSessionHost {
 		return { servers: this.#connectorServersFromManager(manager) };
 	}
 
+	/** Resolve cached MCP resources and URI templates for a session or cwd without spawning new managers unnecessarily. */
+	async mcpResourcesSnapshot(sessionId: string | undefined, cwd: string | undefined): Promise<MCPResourceEntry[]> {
+		const resolvedCwd = (sessionId ? this.#sessions.get(sessionId)?.cwd : undefined) ?? cwd;
+		const manager = resolvedCwd ? this.#mcpManagers.get(resolvedCwd) : undefined;
+		return manager ? manager.getAllResources() : [];
+	}
+
+	/** Forward MCP `completion/complete` to a live workspace manager's connected server. */
+	async mcpComplete(
+		sessionId: string | undefined,
+		cwd: string | undefined,
+		serverName: string,
+		params: MCPCompletionParams,
+	): Promise<MCPCompletionResult> {
+		const resolvedCwd = (sessionId ? this.#sessions.get(sessionId)?.cwd : undefined) ?? cwd;
+		const manager = resolvedCwd ? this.#mcpManagers.get(resolvedCwd) : undefined;
+		return manager ? manager.completeServer(serverName, params) : { completion: { values: [] } };
+	}
+
 	/**
 	 * Reconcile every cached MCP manager with the current config and push the
 	 * resulting tools into live sessions. Called after the user-level
@@ -9176,7 +9207,17 @@ export class DaemonSessionHost {
 			const config = manager.getServerConfig(name);
 			const transport =
 				config?.type ?? (config && "command" in config && config.command ? ("stdio" as const) : ("http" as const));
-			return { name, transport, status: manager.getConnectionStatus(name) };
+			const auth = manager.getServerAuthInfo(name);
+			return {
+				name,
+				transport,
+				status: manager.getConnectionStatus(name),
+				...(auth.authType ? { authType: auth.authType } : {}),
+				...(auth.authenticated !== undefined ? { authenticated: auth.authenticated } : {}),
+				...(auth.authRequired ? { authRequired: true } : {}),
+				...(auth.scopes ? { scopes: auth.scopes } : {}),
+				...(auth.authDomain ? { authDomain: auth.authDomain } : {}),
+			};
 		});
 	}
 
