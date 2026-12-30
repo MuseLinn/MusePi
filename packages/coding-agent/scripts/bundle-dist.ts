@@ -126,8 +126,27 @@ async function main(): Promise<void> {
 		// links (a bun install creates one beside every package), and merging a
 		// link onto the link a previous run copied makes `fs.cp` refuse the copy
 		// as "into a subdirectory of self".
+		const pluginsDir = path.join(packageDir, "src/plugins");
 		await fs.rm(path.join(outDir, "plugins"), { recursive: true, force: true });
-		await fs.cp(path.join(packageDir, "src/plugins"), path.join(outDir, "plugins"), { recursive: true });
+		await fs.cp(pluginsDir, path.join(outDir, "plugins"), {
+			recursive: true,
+			filter: src => {
+				const rel = path.relative(pluginsDir, src);
+				if (!rel) return true;
+				const segments = rel.split(path.sep);
+				if (segments.includes("node_modules") || segments.includes("__tests__")) return false;
+				const base = segments.at(-1) ?? "";
+				if (base === ".tsbuildinfo") return false;
+				return !(
+					base.endsWith(".test.ts") ||
+					base.endsWith(".test.tsx") ||
+					base.endsWith(".spec.ts") ||
+					base.endsWith(".spec.tsx") ||
+					base.endsWith(".tsbuildinfo") ||
+					base.endsWith(".map")
+				);
+			},
+		});
 	} finally {
 		await runCommand(["bun", "--cwd=../stats", "run", "gen:stats:reset"]);
 	}

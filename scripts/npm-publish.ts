@@ -419,31 +419,49 @@ export async function verifyPublishedPlan(options: {
 	probe?: RegistryProbe;
 	attempts?: number;
 	delayMs?: number;
+	maxDelayMs?: number;
+	sleep?: (ms: number) => Promise<void>;
+	onRetry?: (info: { attempt: number; attempts: number; remaining: PlannedPackage[]; waitMs: number }) => void;
 }): Promise<VerifyPublishedResult> {
 	const attempts = Math.max(1, options.attempts ?? 1);
 	const delayMs = Math.max(0, options.delayMs ?? 5_000);
-	let lastPlan: PublishPlan | undefined;
-	let missing: PlannedPackage[] = [];
-	for (let attempt = 1; attempt <= attempts; attempt++) {
-		const plan = await planPublish({
-			root: options.root,
-			tag: options.tag,
-			packages: options.packages,
-			probe: options.probe,
-		});
-		lastPlan = plan;
-		if (plan.errors.length > 0 || plan.entries.length === 0) {
-			return { ok: false, missing: [], plan };
+	const maxDelayMs = Math.max(delayMs, options.maxDelayMs ?? delayMs);
+	const sleep = options.sleep ?? Bun.sleep;
+	const probe = options.probe ?? defaultRegistryProbe;
+	const plan = await planPublish({
+		root: options.root,
+		tag: options.tag,
+		packages: options.packages,
+		probe,
+	});
+	if (plan.errors.length > 0 || plan.entries.length === 0) {
+		return { ok: false, missing: [], plan };
+	}
+	const entries = [...plan.entries];
+	let missingIndices = entries.map((entry, idx) => (entry.status === "publish" ? idx : -1)).filter(idx => idx !== -1);
+	if (missingIndices.length === 0) {
+		return { ok: true, missing: [], plan: { ...plan, entries } };
+	}
+	for (let attempt = 1; attempt < attempts; attempt++) {
+		const remaining = missingIndices.map(idx => entries[idx]!);
+		const waitMs = delayMs <= 0 ? 0 : Math.min(maxDelayMs, Math.round(delayMs * 1.5 ** (attempt - 1)));
+		options.onRetry?.({ attempt, attempts, remaining, waitMs });
+		if (waitMs > 0) await sleep(waitMs);
+		const results = await Promise.all(
+			missingIndices.map(async idx => {
+				const entry = entries[idx]!;
+				return { idx, state: await probe(entry.name, entry.version) };
+			}),
+		);
+		for (const { idx, state } of results) {
+			if (state === "published") entries[idx] = { ...entries[idx]!, status: "skip-existing" };
 		}
-		missing = plan.entries.filter(entry => entry.status === "publish");
-		if (missing.length === 0) {
-			return { ok: true, missing: [], plan };
-		}
-		if (attempt < attempts && delayMs > 0) {
-			await Bun.sleep(delayMs);
+		missingIndices = missingIndices.filter(idx => entries[idx]!.status === "publish");
+		if (missingIndices.length === 0) {
+			return { ok: true, missing: [], plan: { ...plan, entries } };
 		}
 	}
-	return { ok: false, missing, plan: lastPlan! };
+	return { ok: false, missing: missingIndices.map(idx => entries[idx]!), plan: { ...plan, entries } };
 }
 
 /** Human-readable plan for logs and dry runs. */
@@ -585,6 +603,8 @@ export async function preparePackage(pkg: PublishPackage, root: string): Promise
 	// specifiers land extensionless — unresolvable for a `nodenext` consumer.
 	// Rewrite them to explicit `.js` so the published types resolve everywhere.
 	await fixDtsExtensions(path.join(pkgDir, "dist/types"));
+	// Guard against incremental build caches leaking into `dist/types`.
+	await fs.rm(path.join(pkgDir, "dist/types/.tsbuildinfo"), { force: true });
 	return rewriteManifest(pkg, root, true);
 }
 
@@ -904,8 +924,14 @@ async function main(): Promise<void> {
 		const result = await verifyPublishedPlan({
 			root,
 			tag: parsed.tag,
-			attempts: 5,
-			delayMs: 5_000,
+			attempts: 25,
+			delayMs: 10_000,
+			maxDelayMs: 30_000,
+			onRetry: ({ attempt, attempts, remaining, waitMs }) => {
+				console.log(
+					`Waiting ${Math.round(waitMs / 1000)}s for ${remaining.length} package(s) to finish npm indexing (attempt ${attempt}/${attempts}): ${remaining.map(entry => `${entry.name}@${entry.version}`).join(", ")}`,
+				);
+			},
 		});
 		if (result.plan.errors.length > 0) {
 			console.error(`npm verify refused for ${parsed.tag}:`);

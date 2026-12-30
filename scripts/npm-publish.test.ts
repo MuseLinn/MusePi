@@ -263,6 +263,144 @@ describe("publish plan", () => {
 		expect(failResult.missing.map(entry => `${entry.name}@${entry.version}`)).toEqual(["@musepi/pi-tui@0.7.9"]);
 	});
 
+	it("re-probes only missing packages with capped progressive backoff during indexing lag", async () => {
+		const root = await tempPackageRoot({
+			"packages/tui/package.json": { name: "@musepi/pi-tui", version: "0.7.9" },
+			"packages/coding-agent/package.json": {
+				name: "@musepi/pi-coding-agent",
+				version: "1.2.3",
+				dependencies: { "@musepi/pi-tui": "catalog:" },
+			},
+		});
+		const pkgList = [
+			{ dir: "packages/tui", kind: "typescript" as const },
+			{ dir: "packages/coding-agent", kind: "typescript" as const },
+		];
+		const probeCounts = new Map<string, number>();
+		const waits: number[] = [];
+		const retries: Array<{ attempt: number; attempts: number; remaining: string[]; waitMs: number }> = [];
+		const flakyProbe: RegistryProbe = async name => {
+			const count = (probeCounts.get(name) ?? 0) + 1;
+			probeCounts.set(name, count);
+			if (name === "@musepi/pi-tui") return "published";
+			return count >= 3 ? "published" : "absent";
+		};
+		const result = await verifyPublishedPlan({
+			root,
+			tag: "v1.2.3",
+			packages: pkgList,
+			probe: flakyProbe,
+			attempts: 4,
+			delayMs: 10,
+			maxDelayMs: 14,
+			sleep: async ms => {
+				waits.push(ms);
+			},
+			onRetry: info => {
+				retries.push({
+					attempt: info.attempt,
+					attempts: info.attempts,
+					remaining: info.remaining.map(entry => `${entry.name}@${entry.version}`),
+					waitMs: info.waitMs,
+				});
+			},
+		});
+		expect(result.ok).toBe(true);
+		expect(result.missing).toEqual([]);
+		expect(result.plan.entries.every(entry => entry.status === "skip-existing")).toBe(true);
+		expect(probeCounts.get("@musepi/pi-tui")).toBe(1);
+		expect(probeCounts.get("@musepi/pi-coding-agent")).toBe(3);
+		expect(waits).toEqual([10, 14]);
+		expect(retries).toEqual([
+			{ attempt: 1, attempts: 4, remaining: ["@musepi/pi-coding-agent@1.2.3"], waitMs: 10 },
+			{ attempt: 2, attempts: 4, remaining: ["@musepi/pi-coding-agent@1.2.3"], waitMs: 14 },
+		]);
+
+		const alwaysMissingCounts = new Map<string, number>();
+		const alwaysMissing: RegistryProbe = async name => {
+			alwaysMissingCounts.set(name, (alwaysMissingCounts.get(name) ?? 0) + 1);
+			return name === "@musepi/pi-tui" ? "published" : "absent";
+		};
+		const exhausted = await verifyPublishedPlan({
+			root,
+			tag: "v1.2.3",
+			packages: pkgList,
+			probe: alwaysMissing,
+			attempts: 3,
+			delayMs: 0,
+		});
+		expect(exhausted.ok).toBe(false);
+		expect(exhausted.missing.map(entry => `${entry.name}@${entry.version}`)).toEqual([
+			"@musepi/pi-coding-agent@1.2.3",
+		]);
+		expect(alwaysMissingCounts.get("@musepi/pi-tui")).toBe(1);
+		expect(alwaysMissingCounts.get("@musepi/pi-coding-agent")).toBe(3);
+	});
+
+	it("excludes tests, node_modules, source maps, and tsbuildinfo from the coding-agent tarball", async () => {
+		const repoRoot = path.join(import.meta.dir, "..");
+		const manifest = (await Bun.file(path.join(repoRoot, "packages/coding-agent/package.json")).json()) as {
+			files: string[];
+		};
+		const srcIdx = manifest.files.indexOf("src");
+		expect(srcIdx).toBeGreaterThanOrEqual(0);
+		const requiredExclusions = [
+			"!src/**/*.test.ts",
+			"!src/**/*.test.tsx",
+			"!src/**/*.spec.ts",
+			"!src/**/*.spec.tsx",
+			"!src/**/__tests__/**",
+			"!src/**/node_modules/**",
+			"!src/**/*.tsbuildinfo",
+			"!src/**/.tsbuildinfo",
+			"!src/**/*.map",
+		];
+		for (const pattern of requiredExclusions) {
+			expect(manifest.files.indexOf(pattern)).toBeGreaterThan(srcIdx);
+		}
+		const tsconfig = (await Bun.file(path.join(repoRoot, "packages/coding-agent/tsconfig.publish.json")).text())
+			.replace(/^\s*\/\/.*$/gm, "")
+			.trim();
+		const parsedTsconfig = JSON.parse(tsconfig) as { compilerOptions?: { incremental?: boolean } };
+		expect(parsedTsconfig.compilerOptions?.incremental).toBe(false);
+
+		const fixtureRoot = await fs.mkdtemp(path.join(os.tmpdir(), "omp-coding-agent-pack-test-"));
+		temporaryDirectories.push(fixtureRoot);
+		const fixtureFiles: Record<string, string> = {
+			"package.json": JSON.stringify({
+				name: "@musepi/pack-fixture",
+				version: "1.0.0",
+				files: manifest.files.filter(entry => entry === "src" || entry.startsWith("!src/")),
+			}),
+			"src/index.ts": "export const ok = true;\n",
+			"src/foo.test.ts": "export {};\n",
+			"src/.tsbuildinfo": "{}",
+			"src/plugins/demo/index.ts": "export default {};\n",
+			"src/plugins/demo/package.json": "{}\n",
+			"src/plugins/demo/foo.js.map": "{}",
+			"src/plugins/demo/node_modules/.cache/tsbuildinfo": "{}",
+		};
+		for (const [rel, content] of Object.entries(fixtureFiles)) {
+			const target = path.join(fixtureRoot, rel);
+			await fs.mkdir(path.dirname(target), { recursive: true });
+			await Bun.write(target, content);
+		}
+		const pack = Bun.spawnSync(["bun", "pm", "pack", "--dry-run"], {
+			cwd: fixtureRoot,
+			stdout: "pipe",
+			stderr: "pipe",
+		});
+		expect(pack.exitCode).toBe(0);
+		const output = `${pack.stdout.toString()}\n${pack.stderr.toString()}`;
+		expect(output).toContain("src/index.ts");
+		expect(output).toContain("src/plugins/demo/index.ts");
+		expect(output).toContain("src/plugins/demo/package.json");
+		expect(output).not.toContain("node_modules");
+		expect(output).not.toContain("foo.test.ts");
+		expect(output).not.toContain("foo.js.map");
+		expect(output).not.toContain("tsbuildinfo");
+	});
+
 	it("plans no publish entries for a family without publishable packages", async () => {
 		const root = await tempPackageRoot({
 			"packages/demo/package.json": { name: "@musepi/demo", version: "1.2.3" },

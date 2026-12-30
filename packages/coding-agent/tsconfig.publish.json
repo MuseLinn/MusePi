@@ -7,6 +7,7 @@
 		"declarationMap": false,
 		"sourceMap": false,
 		"inlineSources": false,
+		"incremental": false,
 		"rootDir": "src",
 		"outDir": "dist/types",
 		"noCheck": true
