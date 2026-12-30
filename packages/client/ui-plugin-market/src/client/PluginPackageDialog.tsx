@@ -206,7 +206,12 @@ export function PluginPackageDialog({
 	};
 
 	return (
-		<DialogFrame open={open} onClose={onClose} label={t("tools.extPluginDetails")} className="gui-plugin-dialog">
+		<DialogFrame
+			open={open}
+			onClose={onClose}
+			label={t("tools.extPluginDetails")}
+			className="gui-plugin-dialog gui-plugin-dialog--package"
+		>
 			{pkg && (
 				<>
 					<div className="gui-dialog-head gui-plugin-dialog-head">

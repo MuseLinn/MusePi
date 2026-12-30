@@ -12169,6 +12169,14 @@ body.gui-resizing {
 	view-transition-name: marketplace-detail;
 }
 
+.gui-plugin-dialog--module {
+	view-transition-name: plugin-detail;
+}
+
+.gui-plugin-dialog--package {
+	view-transition-name: plugin-package;
+}
+
 ::view-transition-group(*) {
 	z-index: 1;
 	/* HarmonyOS's friction curve: it leaves and arrives with weight. A sampled

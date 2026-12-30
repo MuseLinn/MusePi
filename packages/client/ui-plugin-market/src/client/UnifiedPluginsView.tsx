@@ -13,6 +13,7 @@ import {
 	type ExtensionItem,
 	useExtensionRegistry,
 } from "@musepi/client-core/src/lib/slot-registry";
+import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-motion/client";
 import { ContextMenu, type ContextMenuItem } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { kindGlyph, PluginIcon } from "@musepi/client-ui-plugin-market/src/client/PluginIcon";
 import { PluginInstallDialog } from "@musepi/client-ui-plugin-market/src/client/PluginInstallDialog";
@@ -417,7 +418,20 @@ export function PluginManifestSections({ item, rpc }: { item: ExtensionItem; rpc
 
 /** Shared horizontal geometry for package and module cards. Only the content
  * and actions vary; click and keyboard behavior stay identical in every view. */
+function findPluginCard(
+	attr: "data-plugin-card-id" | "data-plugin-package-name",
+	value: string | null | undefined,
+): HTMLElement | null {
+	if (!value || typeof document === "undefined") return null;
+	for (const el of document.querySelectorAll<HTMLElement>(`[${attr}]`)) {
+		if (el.getAttribute(attr) === value) return el;
+	}
+	return null;
+}
+
 function PluginHorizontalCard({
+	cardAttr,
+	cardId,
 	name,
 	description,
 	icon,
@@ -425,6 +439,8 @@ function PluginHorizontalCard({
 	actions,
 	onOpen,
 }: {
+	cardAttr?: "data-plugin-card-id" | "data-plugin-package-name";
+	cardId?: string;
 	name: string;
 	description?: string | null;
 	icon: ReactNode;
@@ -437,6 +453,7 @@ function PluginHorizontalCard({
 			variant="interactive"
 			padding="sm"
 			className="gui-plugin-card"
+			{...(cardAttr && cardId ? { [cardAttr]: cardId } : {})}
 			role="button"
 			tabIndex={0}
 			aria-label={`${t("tools.extOpenPluginDetails")} · ${name}`}
@@ -600,6 +617,8 @@ function ModulePluginCard({
 	// list row that carried one (#W189).
 	return (
 		<PluginHorizontalCard
+			cardAttr="data-plugin-card-id"
+			cardId={e.id}
 			name={name}
 			description={builtinDescription(e)}
 			icon={
@@ -708,6 +727,8 @@ function PackagePluginCard({
 }): ReactNode {
 	return (
 		<PluginHorizontalCard
+			cardAttr="data-plugin-package-name"
+			cardId={pkg.name}
 			name={pkg.name}
 			description={pkg.description}
 			icon={
@@ -846,6 +867,8 @@ export function UnifiedPluginsView({
 	const setQuery = onSearchQueryChange ?? setLocalQuery;
 	// 详情弹层：行点击打开，同一时刻至多一个。
 	const [detailId, setDetailId] = useState<string | null>(null);
+	const moduleOriginRef = useRef<HTMLElement | null>(null);
+	const packageOriginRef = useRef<HTMLElement | null>(null);
 	// spec 安装弹层：marketplace 只覆盖已收录的包,自建/未发布的插件走这条。
 	const [installOpen, setInstallOpen] = useState(false);
 	// 「添加插件」菜单锚点（市场 / 本机 spec 两条入口）。
@@ -1171,6 +1194,32 @@ export function UnifiedPluginsView({
 
 	// 当前详情弹层打开的包 + 归属它的模块与设置组件。
 	const [packageDetail, setPackageDetail] = useState<PluginPackageEntry | null>(null);
+	const openModuleDetail = useCallback((item: ExtensionItem): void => {
+		const origin = findPluginCard("data-plugin-card-id", item.id);
+		moduleOriginRef.current = origin;
+		morphSurfaceFrom(origin, "plugin-detail", () => setDetailId(item.id));
+	}, []);
+	const closeModuleDetail = useCallback((): void => {
+		const origin = moduleOriginRef.current?.isConnected
+			? moduleOriginRef.current
+			: findPluginCard("data-plugin-card-id", detailId);
+		morphSurfaceBack(document.querySelector(".gui-plugin-dialog--module"), origin, "plugin-detail", () =>
+			setDetailId(null),
+		);
+	}, [detailId]);
+	const openPackageDetail = useCallback((pkg: PluginPackageEntry): void => {
+		const origin = findPluginCard("data-plugin-package-name", pkg.name);
+		packageOriginRef.current = origin;
+		morphSurfaceFrom(origin, "plugin-package", () => setPackageDetail(pkg));
+	}, []);
+	const closePackageDetail = useCallback((): void => {
+		const origin = packageOriginRef.current?.isConnected
+			? packageOriginRef.current
+			: findPluginCard("data-plugin-package-name", packageDetail?.name);
+		morphSurfaceBack(document.querySelector(".gui-plugin-dialog--package"), origin, "plugin-package", () =>
+			setPackageDetail(null),
+		);
+	}, [packageDetail?.name]);
 	const activePackageDetail = useMemo(
 		() => (packageDetail ? (plugins.find(p => p.name === packageDetail.name) ?? packageDetail) : null),
 		[packageDetail, plugins],
@@ -1216,7 +1265,7 @@ export function UnifiedPluginsView({
 						busy={busyId !== null}
 						mcpError={moduleHasMcpError(e)}
 						onToggle={toggleModule}
-						onOpen={item => setDetailId(item.id)}
+						onOpen={openModuleDetail}
 					/>,
 				);
 			}
@@ -1382,7 +1431,7 @@ export function UnifiedPluginsView({
 										mcpError={moduleHasMcpError(e)}
 										detail
 										readOnly
-										onOpen={item => setDetailId(item.id)}
+										onOpen={openModuleDetail}
 										onToggle={toggleModule}
 									/>
 								))}
@@ -1404,7 +1453,7 @@ export function UnifiedPluginsView({
 										mcpError={moduleHasMcpError(e)}
 										detail
 										readOnly
-										onOpen={item => setDetailId(item.id)}
+										onOpen={openModuleDetail}
 										onToggle={toggleModule}
 									/>
 								))}
@@ -1427,7 +1476,7 @@ export function UnifiedPluginsView({
 											uninstallBusy={uninstallBusy}
 											detail
 											readOnly
-											onOpen={() => setPackageDetail(p)}
+											onOpen={() => openPackageDetail(p)}
 											onToggle={() => onTogglePackage(p)}
 											onUninstall={() => uninstallWithConfirm(p)}
 										/>
@@ -1444,7 +1493,7 @@ export function UnifiedPluginsView({
 										mcpError={moduleHasMcpError(e)}
 										detail
 										readOnly
-										onOpen={item => setDetailId(item.id)}
+										onOpen={openModuleDetail}
 										onToggle={toggleModule}
 									/>
 								))}
@@ -1500,7 +1549,7 @@ export function UnifiedPluginsView({
 										busy={busyId !== null}
 										mcpError={moduleHasMcpError(e)}
 										onToggle={toggleModule}
-										onOpen={item => setDetailId(item.id)}
+										onOpen={openModuleDetail}
 									/>
 								))}
 							</div>
@@ -1520,7 +1569,7 @@ export function UnifiedPluginsView({
 										update={updatesByName.get(p.name)}
 										mcpError={packageHasMcpError(p)}
 										uninstallBusy={uninstallBusy}
-										onOpen={() => setPackageDetail(p)}
+										onOpen={() => openPackageDetail(p)}
 										onToggle={() => onTogglePackage(p)}
 										onUninstall={() => uninstallWithConfirm(p)}
 										onCheckUpdates={rpc && !checkingUpdates ? runCheckUpdates : undefined}
@@ -1534,7 +1583,7 @@ export function UnifiedPluginsView({
 										busy={busyId !== null}
 										mcpError={moduleHasMcpError(e)}
 										onToggle={toggleModule}
-										onOpen={item => setDetailId(item.id)}
+										onOpen={openModuleDetail}
 									/>
 								))}
 								{standaloneModules.map(e => (
@@ -1545,7 +1594,7 @@ export function UnifiedPluginsView({
 										busy={busyId !== null}
 										mcpError={moduleHasMcpError(e)}
 										onToggle={toggleModule}
-										onOpen={item => setDetailId(item.id)}
+										onOpen={openModuleDetail}
 									/>
 								))}
 							</div>
@@ -1555,7 +1604,7 @@ export function UnifiedPluginsView({
 			)}
 			<PluginDetailDialog
 				open={detailItem !== null}
-				onClose={() => setDetailId(null)}
+				onClose={closeModuleDetail}
 				item={detailItem}
 				rpc={rpc}
 				onError={onError}
@@ -1571,7 +1620,7 @@ export function UnifiedPluginsView({
 			/>
 			<PluginPackageDialog
 				open={activePackageDetail !== null}
-				onClose={() => setPackageDetail(null)}
+				onClose={closePackageDetail}
 				pkg={activePackageDetail}
 				modules={packageModules}
 				components={packageComponents}

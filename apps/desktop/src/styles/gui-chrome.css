@@ -1041,7 +1041,10 @@
 }
 
 [data-platform="linux"] .gui-dialog-backdrop,
-[data-platform="linux"] .gui-cap-drawer-backdrop {
+[data-platform="linux"] .gui-cap-drawer-backdrop,
+[data-platform="linux"] .mpc-sheet-layer {
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
 	background: color-mix(in oklab, var(--color-bg) 78%, transparent);
 }
 
