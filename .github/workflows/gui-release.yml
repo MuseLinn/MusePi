@@ -38,7 +38,8 @@ jobs:
    version_gate:
       name: Verify tag matches the version the tree carries
       runs-on: ubuntu-22.04
-      timeout-minutes: 15
+      # ci-require-workflow-success.ts polls up to 90 min for full release CI.
+      timeout-minutes: 95
       outputs:
          matrix: ${{ steps.resolve_matrix.outputs.matrix }}
          wsl_matrix: ${{ steps.resolve_matrix.outputs.wsl_matrix }}
@@ -108,13 +109,50 @@ jobs:
 
          - uses: ./.github/actions/bun-install
 
+         - name: Download published Linux daemon binary (release reuse)
+           id: release_bin
+           if: startsWith(github.ref, 'refs/tags/v')
+           shell: bash
+           env:
+              GH_TOKEN: ${{ github.token }}
+              ARCH: ${{ matrix.arch }}
+              REF_NAME: ${{ github.ref_name }}
+           run: |
+              set -euo pipefail
+              release_tag="$REF_NAME"
+              if [[ "$REF_NAME" == *-beta.* ]]; then
+                release_tag="channel-beta"
+              fi
+              dest="$RUNNER_TEMP/wsl-release"
+              mkdir -p "$dest"
+              asset="musepi-linux-${ARCH}"
+              expected_version=$(bun -e 'console.log(JSON.parse(await Bun.file("apps/desktop/package.json").text()).version)')
+              if gh release download "$release_tag" \
+                   --pattern "$asset" \
+                   --pattern "SHA256SUMS.txt" \
+                   --dir "$dest" \
+                   --clobber \
+                 && (cd "$dest" && grep -E "  ${asset}$" SHA256SUMS.txt | sha256sum -c -) \
+                 && chmod +x "$dest/$asset" \
+                 && actual_version=$("$dest/$asset" --version | tr -d '\r\n') \
+                 && [[ "$actual_version" == *"/${expected_version}" ]]; then
+                echo "Reusing verified release binary $asset ($actual_version) from $release_tag"
+                echo "reused=true" >> "$GITHUB_OUTPUT"
+                echo "binary=$dest/$asset" >> "$GITHUB_OUTPUT"
+              else
+                echo "::notice::Published $asset not reusable from $release_tag; falling back to source build."
+                echo "reused=false" >> "$GITHUB_OUTPUT"
+              fi
+
          - name: Build Linux native addon (bazel)
+           if: steps.release_bin.outputs.reused != 'true'
            uses: ./.github/actions/bazel-natives
            with:
               targets: ${{ matrix.native_targets }}
               cache-scope: wsl-daemon-${{ matrix.target_id }}
 
          - name: Build Linux daemon binary (musepi CLI)
+           if: steps.release_bin.outputs.reused != 'true'
            working-directory: packages/coding-agent
            run: bun run build
 
@@ -123,7 +161,7 @@ jobs:
            run: |
               set -euo pipefail
               bun packages/coding-agent/scripts/stage-wsl-daemon.ts \
-                --binary packages/coding-agent/dist/musepi \
+                --binary "${{ steps.release_bin.outputs.reused == 'true' && steps.release_bin.outputs.binary || 'packages/coding-agent/dist/musepi' }}" \
                 --arch "${{ matrix.arch }}" \
                 --out apps/desktop/vendor/wsl
 

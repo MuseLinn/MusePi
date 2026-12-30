@@ -55,6 +55,15 @@ description: Use when designing, modifying, or diagnosing MusePi CI workflows, t
 5. 只对已识别的 Bun fatal-signal 崩溃使用现有 chunk 重试；退出码 1、超时和模块解析错误不是可自动重试的瞬态故障。
 6. 将结果分类为回归、已有问题或环境限制。真实修复需要失败对照、修复后同一复现，以及受影响套件证据。
 
+## 绿灯日志体检
+
+`exit 0` 的绿灯 run 仍可能隐藏只检查库的目标覆盖不到的退化（例如仅在最终链接阶段触发的链接器弃用警告）。升级工具链（Bun / Rust / Bazel / Electron）、修改 CI 工作流或发版前，固定核查以下 4 项：
+
+1. 编译器与链接器 warning：查看 `Report Rust build & linker warnings` 摘要与完整日志，确认无 `gold` 等退化链接器警告或第一方 warning。
+2. Actions / 运行时 / 依赖 deprecation 警告。
+3. Bazel 与依赖缓存命中率：核对 `Bazel build summary` 与缓存恢复耗时，防止 `CONFIG_HASH` 误漂移或重复开冷桶。
+4. 最慢测试桶与重复构建链路：避免 `gui-release.yml` 等下游工作流重编 `CI` 已产出的发布二进制，并确保等待 `CI` 的门禁 `timeout-minutes` 大于轮询上限。
+
 ## 验证与交付
 
 先跑 CI 契约测试和相关 dry-run，再跑受影响的包测试与静态检查。工作流语义、runner 版本和平台行为最终以目标 Actions run 为准；未推送或未执行的远程验证必须明确标为 pending，不能写成“CI 已绿”。推送后的等待口径见 `.agents/rules/testing.md`（异步确认，查一次即可）；发布门禁例外，必须等到结果。发布前另按 `.agents/rules/release.md` 检查 changelog 与实际发布门禁。

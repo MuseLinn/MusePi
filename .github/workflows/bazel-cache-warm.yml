@@ -72,7 +72,8 @@ jobs:
               # must match, or the seeded pi-shell test action key diverges and
               # the archive never covers the merged job's run.
               bazelisk --bazelrc="${{ steps.cache.outputs.rc }}" test //crates/... \
-                --test_arg=--skip=shell::tests::kill_builtin_signals_every_process_in_a_jobspec_pipeline
+                --test_arg=--skip=shell::tests::kill_builtin_signals_every_process_in_a_jobspec_pipeline \
+                2>&1 | tee "$RUNNER_TEMP/bazel-rust-tests.log"
          # Clippy scopes mirror ci.yml native_addons_x64 exactly — strict/default
          # split plus the clippy-ported pi-builtins config — so the seeded
          # archive covers every clippy action the merged job re-queries.

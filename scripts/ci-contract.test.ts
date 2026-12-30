@@ -1013,5 +1013,27 @@ describe("CI contract coverage", () => {
 		expect(addonRun).not.toContain("for target in");
 		expect(addonRun).toContain("//:natives-linux-x64-baseline");
 		expect(addonRun).toContain("//:natives-linux-x64-modern");
+
+		const gui = readYaml(".github/workflows/gui-release.yml");
+		expect(gui.jobs?.version_gate?.["timeout-minutes"]).toBeGreaterThanOrEqual(95);
+		const wslSteps = gui.jobs?.wsl_daemon?.steps ?? [];
+		const reuseStep = wslSteps.find(step => step.id === "release_bin");
+		expect(reuseStep?.run).toContain("gh release download");
+		expect(reuseStep?.run).toContain("SHA256SUMS.txt");
+		expect(reuseStep?.run).toContain("channel-beta");
+		for (const stepName of ["Build Linux native addon (bazel)", "Build Linux daemon binary (musepi CLI)"]) {
+			const step = wslSteps.find(candidate => (candidate as WorkflowStep & { name?: string }).name === stepName);
+			expect((step as (WorkflowStep & { if?: string }) | undefined)?.if).toBe(
+				"steps.release_bin.outputs.reused != 'true'",
+			);
+		}
+
+		const warnStep = nativeSteps.find(
+			step => (step as WorkflowStep & { name?: string }).name === "Report Rust build & linker warnings",
+		);
+		expect(warnStep?.run).toContain("bazel-rust-tests.log");
+		expect(warnStep?.run).toContain("bazel-build.log");
+		expect(warnStep?.run).toContain("gold linker is deprecated");
+		expect(warnStep?.run).toContain("warning:");
 	});
 });

@@ -419,9 +419,11 @@ jobs:
            # fails on Linux (passes on macOS) — upstream v17.2.12 sync platform
            # bug, tracked separately; excluded here until fixed.
            run: |
+              set -euo pipefail
               if [ "$(ulimit -Sn)" != unlimited ] && [ "$(ulimit -Sn)" -lt 65536 ]; then ulimit -Sn 65536 || true; fi
               bazelisk --bazelrc="${{ steps.cache.outputs.rc }}" test //crates/... \
-                --test_arg=--skip=shell::tests::kill_builtin_signals_every_process_in_a_jobspec_pipeline
+                --test_arg=--skip=shell::tests::kill_builtin_signals_every_process_in_a_jobspec_pipeline \
+                2>&1 | tee "$RUNNER_TEMP/bazel-rust-tests.log"
          # Clippy scope mirrors `cargo clippy --workspace` (libraries only, no
          # test targets) plus the strict/default split: crates with
          # `[lints] workspace = true` get the workspace policy, the vendored
@@ -476,6 +478,30 @@ jobs:
               # the raw log.
               summary=$(sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/bazel-build.log" | grep -E '[0-9]+ processes:' | tail -1 || true)
               echo "::notice title=Bazel build summary::${summary:-no process summary found}"
+
+         - name: Report Rust build & linker warnings
+           if: ${{ steps.prebuilt.outputs.cache-hit != 'true' && (needs.changes.outputs.rust == 'true' || needs.changes.outputs.engine == 'true' || needs.changes.outputs.gui == 'true' || needs.changes.outputs.tui == 'true' || needs.changes.outputs.native == 'true') }}
+           shell: bash
+           run: |
+              set -euo pipefail
+              warnings=""
+              for log in "$RUNNER_TEMP/bazel-rust-tests.log" "$RUNNER_TEMP/bazel-build.log"; do
+                [ -f "$log" ] || continue
+                found=$(sed -E 's/\x1b\[[0-9;]*m//g' "$log" \
+                  | grep -E '^(warning:|.*gold linker is deprecated)' \
+                  | grep -Ev '^warning: [0-9]+ warnings? emitted$' || true)
+                if [ -n "$found" ]; then
+                  warnings="${warnings}${found}"$'\n'
+                fi
+              done
+              unique=$(printf '%s' "$warnings" | awk 'NF && !seen[$0]++')
+              if [ -n "$unique" ]; then
+                count=$(printf '%s\n' "$unique" | wc -l | tr -d ' ')
+                sample=$(printf '%s\n' "$unique" | head -n 5 | paste -sd '; ' -)
+                echo "::warning title=Rust build/linker warnings (${count})::${sample}"
+              else
+                echo "No Rust compiler or linker warnings detected."
+              fi
 
          - name: Upload native addon artifacts
            if: ${{ needs.changes.outputs.engine == 'true' || needs.changes.outputs.gui == 'true' || needs.changes.outputs.tui == 'true' || needs.changes.outputs.native == 'true' }}
