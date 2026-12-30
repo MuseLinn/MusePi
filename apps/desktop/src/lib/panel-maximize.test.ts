@@ -236,13 +236,23 @@ describe("single-session maximized header pin & collapse rect pin", () => {
 			exitPanelMaximized(panel as unknown as HTMLElement, { sync: false, restoreWidth: false });
 			expect(panel.classList.contains("gui-pane-right--collapsing-max")).toBe(false);
 
-			// Clip-to-anchor collapse pins the rect without mutating transform so
-			// WAAPI clip-path shrinks straight to the top-right collapse button.
+			// Clip-to-anchor collapse prefers the live positive rect over stale
+			// cached geometry and does not mutate transform so WAAPI clip-path
+			// shrinks straight to the top-right collapse button.
 			panel.classList.add("gui-pane-right--maximized");
 			measurePanelMaximizedGeometry(panel as unknown as HTMLElement);
+			panel.getBoundingClientRect = (() => ({
+				left: 272,
+				top: 42,
+				right: 1236,
+				bottom: 720,
+				width: 964,
+				height: 678,
+			})) as never;
 			pinMaximizedForClip(panel as unknown as HTMLElement);
 			expect(panel.dataset.clipCollapsingMax).toBe("true");
-			expect(panel.style.left).toBe("260px");
+			expect(panel.style.left).toBe("272px");
+			expect(panel.style.width).toBe("964px");
 			expect(panel.style.top).toBe("42px");
 			expect(panel.style.transform).toBe("");
 			// ContextPanel's collapse effect must no-op while clip owns exit.

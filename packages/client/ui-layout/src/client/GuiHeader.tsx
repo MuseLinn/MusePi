@@ -276,6 +276,11 @@ export function GuiHeader({
 	);
 	const getStoreSnapshot = useCallback(() => (store ? store.getSnapshot() : null), [store]);
 	const [titleMenuOpen, setTitleMenuOpen] = useState(false);
+	const firstUserTitleCacheRef = useRef<{ sessionId: string | null; rev: number | undefined; value: string }>({
+		sessionId: null,
+		rev: -1,
+		value: "",
+	});
 	const selectHeaderSlice = useCallback(
 		(snap: ReturnType<GuiSessionStore["getSnapshot"]> | null) => {
 			if (!snap) {
@@ -288,22 +293,27 @@ export function GuiHeader({
 					finalText: "",
 				};
 			}
-			const first = snap.entries.find(
-				e => e.type === "message" && (e as { message?: { role?: string } }).message?.role === "user",
-			);
-			let firstUserTitle = "";
-			if (first) {
-				const content = (first as { message?: { content?: unknown } }).message?.content;
-				const text =
-					typeof content === "string"
-						? content.trim()
-						: Array.isArray(content)
-							? content
-									.map(b => (b as { text?: string }).text ?? "")
-									.join(" ")
-									.trim()
-							: "";
-				if (text) firstUserTitle = text.slice(0, 40);
+			const cache = firstUserTitleCacheRef.current;
+			let firstUserTitle = cache.value;
+			if (cache.sessionId !== snap.sessionId || cache.rev !== snap.structureRev) {
+				const first = snap.entries.find(
+					e => e.type === "message" && (e as { message?: { role?: string } }).message?.role === "user",
+				);
+				firstUserTitle = "";
+				if (first) {
+					const content = (first as { message?: { content?: unknown } }).message?.content;
+					const text =
+						typeof content === "string"
+							? content.trim()
+							: Array.isArray(content)
+								? content
+										.map(b => (b as { text?: string }).text ?? "")
+										.join(" ")
+										.trim()
+								: "";
+					if (text) firstUserTitle = text.slice(0, 40);
+				}
+				firstUserTitleCacheRef.current = { sessionId: snap.sessionId, rev: snap.structureRev, value: firstUserTitle };
 			}
 			return {
 				working: Boolean(snap.working),
@@ -396,6 +406,19 @@ export function GuiHeader({
 	const [devPreviewUrl, setDevPreviewUrl] = useState<string | null>(null);
 	const [noDevFlash, setNoDevFlash] = useState(false);
 	const noDevTimer = useRef<number | null>(null);
+	const devStopTimer = useRef<number | null>(null);
+	const devStartTimer = useRef<number | null>(null);
+	const actionTimers = useRef<Set<number>>(new Set());
+	useEffect(
+		() => () => {
+			if (noDevTimer.current !== null) window.clearTimeout(noDevTimer.current);
+			if (devStopTimer.current !== null) window.clearTimeout(devStopTimer.current);
+			if (devStartTimer.current !== null) window.clearTimeout(devStartTimer.current);
+			for (const timer of actionTimers.current) window.clearTimeout(timer);
+			actionTimers.current.clear();
+		},
+		[],
+	);
 
 	// Open-in app list: real app icons
 	// from the Electron shell, persisted selection like openInAppsStore.
@@ -509,7 +532,9 @@ export function GuiHeader({
 			// (spinner while it runs).
 			if (devStopping) return;
 			setDevStopping(true);
-			setTimeout(() => {
+			if (devStopTimer.current !== null) window.clearTimeout(devStopTimer.current);
+			devStopTimer.current = window.setTimeout(() => {
+				devStopTimer.current = null;
 				window.dispatchEvent(new Event("musepi-gui-terminal-stop"));
 				setDevRunning(false);
 				setDevStopping(false);
@@ -518,7 +543,9 @@ export function GuiHeader({
 			return;
 		}
 		if (!terminalOpen) onToggleTerminal();
-		setTimeout(() => {
+		if (devStartTimer.current !== null) window.clearTimeout(devStartTimer.current);
+		devStartTimer.current = window.setTimeout(() => {
+			devStartTimer.current = null;
 			window.dispatchEvent(new CustomEvent("musepi-gui-terminal-cmd", { detail: devCommand }));
 		}, 900);
 		setDevRunning(true);
@@ -573,9 +600,11 @@ export function GuiHeader({
 		// Same execution path as the dev server: open the dock, then type
 		// the command into the active tab once the pty is up.
 		if (!terminalOpen) onToggleTerminal();
-		setTimeout(() => {
+		const timer = window.setTimeout(() => {
+			actionTimers.current.delete(timer);
 			window.dispatchEvent(new CustomEvent("musepi-gui-terminal-cmd", { detail: action.command }));
 		}, 900);
+		actionTimers.current.add(timer);
 	};
 
 	const sessionTitle = ((): string => {
@@ -647,20 +676,32 @@ export function GuiHeader({
 
 	/** Clipboard copy of the conversation: the whole transcript in the export's
 	 *  Markdown shape, or just the final assistant reply. */
-	const copyConversation = (mode: "all" | "final"): void => {
-		if (!store) return;
-		const { entries } = store.getSnapshot();
-		const text =
-			mode === "all" ? buildSessionMarkdown(title, entries, sessionMarkdownLabels()) : finalAssistantText(entries);
-		if (!text) return;
-		void copyToClipboard(text).then(copied => {
-			if (!copied) {
-				toast(t("general.copyFailed"), "error");
-				return;
-			}
-			toast(mode === "all" ? t("general.copiedAllConversation") : t("general.copiedFinalSummary"), "success");
-		});
-	};
+	const copyConversation = useCallback(
+		(mode: "all" | "final"): void => {
+			if (!store) return;
+			const { entries } = store.getSnapshot();
+			const text =
+				mode === "all" ? buildSessionMarkdown(title, entries, sessionMarkdownLabels()) : finalAssistantText(entries);
+			if (!text) return;
+			void copyToClipboard(text).then(copied => {
+				if (!copied) {
+					window.dispatchEvent(
+						new CustomEvent("musepi-gui-toast", { detail: { message: t("general.copyFailed"), kind: "error" } }),
+					);
+					return;
+				}
+				window.dispatchEvent(
+					new CustomEvent("musepi-gui-toast", {
+						detail: {
+							message: mode === "all" ? t("general.copiedAllConversation") : t("general.copiedFinalSummary"),
+							kind: "success",
+						},
+					}),
+				);
+			});
+		},
+		[store, title],
+	);
 
 	// Keyboard access to the two clipboard actions: Mod+Alt+C copies the
 	// conversation, Mod+Alt+Shift+C only the final summary. Text fields keep
@@ -1559,17 +1600,17 @@ export function GuiHeader({
 					</div>
 				)}
 				{showSessionControls && <span className="gui-header-cluster-sep" aria-hidden="true" />}
-				{/* Top-right utility cluster: Notification Center bell stays pinned
-				 * beside native OS window controls; global pause and mini-chat PiP
-				 * sit beside the command capsule in the leading cluster. */}
-				<div
-					ref={globalControlsRef}
-					className="gui-header-global-controls flex shrink-0 items-center gap-1"
-					data-global-controls="true"
-					data-gui-window-drag="off"
-				>
-					<SlotComponentHost rpc={rpc} slot={NOTIFICATIONS_BELL_SLOT} />
-				</div>
+			</div>
+			{/* Top-right utility cluster: Notification Center bell stays pinned
+			 * beside native OS window controls (direct child of <header> so its
+			 * fixed positioning adds zero phantom flex gap after session controls). */}
+			<div
+				ref={globalControlsRef}
+				className="gui-header-global-controls flex shrink-0 items-center gap-1"
+				data-global-controls="true"
+				data-gui-window-drag="off"
+			>
+				<SlotComponentHost rpc={rpc} slot={NOTIFICATIONS_BELL_SLOT} />
 			</div>
 			{/* statusText mirrors the orb state for screen readers. */}
 			<span className="sr-only">{statusText}</span>

@@ -21,6 +21,8 @@ import { flushSync } from "react-dom";
 const MAXIMIZED_CLASS = "gui-pane-right--maximized";
 const MORPHING_CLASS = "gui-pane-right--morphing";
 const COLLAPSING_MAX_CLASS = "gui-pane-right--collapsing-max";
+const HEAD_SLOT_MORPHING_CLASS = "gui-right-panel-head-slot--morphing";
+const HEAD_STRIP_TRANSITION = "transform 240ms cubic-bezier(0.22, 1, 0.36, 1)";
 const MAXIMIZE_GLYPH = 'use[href="#oc-fullscreen"], use[href="#oc-fullscreen-exit"]';
 const GEOMETRY = ["left", "top", "width", "height"] as const;
 const MAXIMIZE_VARS = ["--pane-max-left", "--pane-max-top", "--pane-max-width", "--pane-max-height"] as const;
@@ -259,17 +261,34 @@ export function panelSeamAnchorRect(panel: HTMLElement | null): Pick<DOMRect, "r
 const activeSpacers = new WeakMap<HTMLElement, HTMLDivElement>();
 const lastMaxBoxes = new WeakMap<HTMLElement, BoxRect>();
 const activeCollapses = new WeakMap<HTMLElement, { cancel(): void }>();
+const activeHeadMorphs = new WeakMap<HTMLElement, { cancel(): void }>();
+
+function clearHeadSlotMorph(panel: HTMLElement): void {
+	activeHeadMorphs.get(panel)?.cancel();
+	const frame = panel.closest<HTMLElement>(".gui-workbench-frame");
+	const headSlot = frame?.querySelector<HTMLElement>("#gui-right-panel-head-slot") ?? null;
+	if (!headSlot) return;
+	headSlot.classList.remove(HEAD_SLOT_MORPHING_CLASS);
+	headSlot.style.removeProperty("--head-morph-left");
+	const strip = headSlot.querySelector<HTMLElement>(".gui-pane-head-strip > .gui-surface-tabs");
+	if (strip) {
+		strip.style.removeProperty("transition");
+		strip.style.removeProperty("transform");
+	}
+}
 
 function setGlobalPanelMaxVars(rect: BoxRect | null): void {
 	if (typeof document === "undefined") return;
 	const root = document.documentElement.style;
 	if (!rect) {
-		root.removeProperty("--gui-panel-max-left");
-		root.removeProperty("--gui-panel-max-width");
+		if (root.getPropertyValue("--gui-panel-max-left")) root.removeProperty("--gui-panel-max-left");
+		if (root.getPropertyValue("--gui-panel-max-width")) root.removeProperty("--gui-panel-max-width");
 		return;
 	}
-	root.setProperty("--gui-panel-max-left", `${rect.left}px`);
-	root.setProperty("--gui-panel-max-width", `${rect.width}px`);
+	const nextLeft = `${rect.left}px`;
+	const nextWidth = `${rect.width}px`;
+	if (root.getPropertyValue("--gui-panel-max-left") !== nextLeft) root.setProperty("--gui-panel-max-left", nextLeft);
+	if (root.getPropertyValue("--gui-panel-max-width") !== nextWidth) root.setProperty("--gui-panel-max-width", nextWidth);
 }
 
 function ensurePersistentSpacer(panel: HTMLElement, widthPx: string): HTMLDivElement | null {
@@ -339,6 +358,11 @@ const dockedWidths = new WeakMap<HTMLElement, string>();
  */
 export function updatePanelMaximized(panel: HTMLElement, next: boolean): void {
 	const isSplitPanel = panel.closest('.gui-workbench-frame[data-split-active="true"]') !== null;
+	const frame = panel.closest<HTMLElement>(".gui-workbench-frame");
+	const headSlot = isSplitPanel ? null : (frame?.querySelector<HTMLElement>("#gui-right-panel-head-slot") ?? null);
+	const headStrip = headSlot?.querySelector<HTMLElement>(".gui-pane-head-strip > .gui-surface-tabs") ?? null;
+	const firstStripLeft = headStrip ? headStrip.getBoundingClientRect().left : null;
+	const firstHeadSlotLeft = headSlot ? headSlot.getBoundingClientRect().left : null;
 	// Freeze whatever is on screen now: single-column starts at the docked
 	// card box below the topbar; split mode keeps the outer shell at top:0
 	// so its transparent header stays in place (same vertical geometry at both
@@ -346,6 +370,7 @@ export function updatePanelMaximized(panel: HTMLElement, next: boolean): void {
 	panel.style.transition = "none";
 	const inFlight = morphs.get(panel);
 	activeCollapses.get(panel)?.cancel();
+	activeHeadMorphs.get(panel)?.cancel();
 	const rawFirst = panel.getBoundingClientRect();
 	const wasMaximized = panel.classList.contains(MAXIMIZED_CLASS);
 	const first: BoxRect = wasMaximized || inFlight || isSplitPanel ? rawFirst : dockedBodyRect(panel, rawFirst);
@@ -360,7 +385,6 @@ export function updatePanelMaximized(panel: HTMLElement, next: boolean): void {
 	// pins geometry — keeps a deferred render from rewriting width mid-morph.
 	flushSync(() => setPanelMaximized(next));
 	panel.classList.toggle(MAXIMIZED_CLASS, next);
-	if (next) measurePanelMaximizedGeometry(panel);
 
 	// React owns the docked width, so pick up what it just committed (a resize
 	// while maximized may have clamped it); the recorded width is only the
@@ -378,6 +402,7 @@ export function updatePanelMaximized(panel: HTMLElement, next: boolean): void {
 		measurePanelMaximizedGeometry(panel);
 	}
 	if (motionDisabled()) {
+		clearHeadSlotMorph(panel);
 		panel.classList.remove(MORPHING_CLASS);
 		clearGeometry(panel);
 		if (!next) {
@@ -385,6 +410,50 @@ export function updatePanelMaximized(panel: HTMLElement, next: boolean): void {
 			restoreDockedWidth();
 		}
 		return;
+	}
+
+	// FLIP only the tab strip inside `#gui-right-panel-head-slot` with a
+	// compositor transform so `+` / `Split` / `Restore` never move or flash.
+	let finishHeadMorph: (() => void) | null = null;
+	if (headSlot && headStrip && firstStripLeft !== null) {
+		if (next) {
+			const lastStripLeft = headStrip.getBoundingClientRect().left;
+			const delta = firstStripLeft - lastStripLeft;
+			if (Math.abs(delta) > 0.5) {
+				headStrip.style.transition = "none";
+				headStrip.style.transform = `translateX(${delta}px)`;
+				void headStrip.getBoundingClientRect();
+				headStrip.style.transition = HEAD_STRIP_TRANSITION;
+				headStrip.style.transform = "translateX(0px)";
+			}
+		} else {
+			const dockedStripLeft = headStrip.getBoundingClientRect().left;
+			if (firstHeadSlotLeft !== null) headSlot.style.setProperty("--head-morph-left", `${firstHeadSlotLeft}px`);
+			headSlot.classList.add(HEAD_SLOT_MORPHING_CLASS);
+			const morphStripLeft = headStrip.getBoundingClientRect().left;
+			const startDelta = firstStripLeft - morphStripLeft;
+			const endDelta = dockedStripLeft - morphStripLeft;
+			if (Math.abs(endDelta - startDelta) > 0.5) {
+				headStrip.style.transition = "none";
+				headStrip.style.transform = `translateX(${startDelta}px)`;
+				void headStrip.getBoundingClientRect();
+				headStrip.style.transition = HEAD_STRIP_TRANSITION;
+				headStrip.style.transform = `translateX(${endDelta}px)`;
+			} else {
+				headSlot.classList.remove(HEAD_SLOT_MORPHING_CLASS);
+				headSlot.style.removeProperty("--head-morph-left");
+			}
+		}
+		finishHeadMorph = () => {
+			headSlot.classList.remove(HEAD_SLOT_MORPHING_CLASS);
+			headSlot.style.removeProperty("--head-morph-left");
+			headStrip.style.removeProperty("transition");
+			headStrip.style.removeProperty("transform");
+			if (activeHeadMorphs.get(panel)?.cancel === finishHeadMorph) activeHeadMorphs.delete(panel);
+		};
+		activeHeadMorphs.set(panel, { cancel: finishHeadMorph });
+	} else {
+		clearHeadSlotMorph(panel);
 	}
 
 	let last: BoxRect;
@@ -450,6 +519,7 @@ export function updatePanelMaximized(panel: HTMLElement, next: boolean): void {
 		done = true;
 		panel.removeEventListener("transitionend", onEnd);
 		if (timer) window.clearTimeout(timer);
+		finishHeadMorph?.();
 		if (!next) removePersistentSpacer(panel);
 		panel.classList.remove(MORPHING_CLASS);
 		clearGeometry(panel);
@@ -484,7 +554,9 @@ export function exitPanelMaximized(
 	}
 	const inFlight = morphs.get(panel);
 	activeCollapses.get(panel)?.cancel();
+	clearHeadSlotMorph(panel);
 	inFlight?.cancel();
+	lastMaxBoxes.delete(panel);
 	removePersistentSpacer(panel);
 	if (sync) flushSync(() => setPanelMaximized(false));
 	else setPanelMaximized(false);
@@ -503,10 +575,11 @@ export function exitPanelMaximized(
 export function pinMaximizedForClip(panel: HTMLElement | null): void {
 	if (!panel) return;
 	activeCollapses.get(panel)?.cancel();
+	clearHeadSlotMorph(panel);
 	morphs.get(panel)?.cancel();
 	const cached = lastMaxBoxes.get(panel);
 	const live = panel.getBoundingClientRect();
-	const box = cached && cached.width > 0 && cached.height > 0 ? cached : live;
+	const box = live.width > 0 && live.height > 0 ? live : (cached ?? live);
 	panel.dataset.clipCollapsingMax = "true";
 	panel.classList.add(COLLAPSING_MAX_CLASS);
 	panel.style.transition = "none";
@@ -542,6 +615,7 @@ export function collapseMaximizedPanel(panel: HTMLElement | null): void {
 	}
 	if (panel.dataset.clipCollapsingMax === "true") return;
 	activeCollapses.get(panel)?.cancel();
+	clearHeadSlotMorph(panel);
 	const inFlight = morphs.get(panel);
 	inFlight?.cancel();
 	const cached = lastMaxBoxes.get(panel);

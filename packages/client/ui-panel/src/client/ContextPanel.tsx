@@ -1139,7 +1139,7 @@ export function ContextPanel({
 	// last value on screen.
 	useLayoutEffect(() => {
 		const panel = panelRef.current;
-		if (!panel) return;
+		if (!panel || !open || maximized) return;
 		const set = (name: string, value: string): void => {
 			if (panel.style.getPropertyValue(name) === value) return;
 			panel.style.setProperty(name, value);
@@ -1209,7 +1209,9 @@ export function ContextPanel({
 		// NOT [width]: width changes are exactly what the ResizeObserver on
 		// the panel already reports — rebinding the observers on every drag
 		// frame (the old dep) tore down and rebuilt three observers per move.
-	}, [open]);
+		// Maximized panels unmount `widthSeam`, so skip the surface observer
+		// storm while maximized or closed.
+	}, [open, maximized]);
 	const maxWidthRef = useRef(MAX_PANEL_WIDTH);
 	/**
 	 * Room the panel may take, measured from the CHAT column, not from the panel.
@@ -1438,12 +1440,13 @@ export function ContextPanel({
 		if (!maximized || !open || !panel || !column) return;
 		const measure = (): void => measurePanelMaximizedGeometry(panel);
 		measure();
-		const unobserveColumn = observeResize(column, measure, { box: "border-box" });
+		// `panel-maximize.ts` owns the ResizeObserver for maximized geometry;
+		// keep only the scene `animationend` re-sync here so a welcome↔session
+		// enter animation settles cleanly onto the final card box.
 		const scene = column.closest<HTMLElement>(".gui-scene");
 		scene?.addEventListener("animationend", measure);
 		return () => {
 			scene?.removeEventListener("animationend", measure);
-			unobserveColumn();
 			clearPanelMaximizedGeometry(panel);
 		};
 	}, [maximized, open, snap?.sessionId]);
@@ -3147,6 +3150,13 @@ export function ContextPanel({
 				<aside
 					ref={panelRef}
 					className={panelClass}
+					data-active-panel-surfaces={
+						sheetOpen
+							? undefined
+							: panelTabs.split
+								? [tabForColumn(0)?.surface, tabForColumn(1)?.surface].filter(Boolean).join(" ")
+								: (dockedActiveTab?.surface ?? "")
+					}
 					data-bot-manage-sheet-card={sheetOpen ? "" : undefined}
 					style={sheetOpen || maximized ? undefined : { width: `${Math.max(PANEL_WIDTH_COLLAPSE_PX, width)}px` }}
 					onClick={sheetOpen ? event => event.stopPropagation() : undefined}

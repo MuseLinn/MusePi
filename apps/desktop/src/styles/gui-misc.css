@@ -4947,7 +4947,7 @@ html.gui-motion-off .gui-btw-card {
 	min-width: 0;
 	max-width: 100%;
 	box-sizing: border-box;
-	padding: 6px 10px 10px;
+	padding: 6px 10px calc(10px + var(--gui-max-capsule-clearance, 0px));
 }
 
 .gui-btw-composer-dock .gui-composer-shell {

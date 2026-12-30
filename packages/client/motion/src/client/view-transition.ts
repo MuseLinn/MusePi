@@ -699,17 +699,26 @@ export function animateSurfaceClip(
 		if (prev && initialSurface) {
 			const { current, progress, hasExactProgress } = readLiveClipInsets(initialSurface, prev);
 			const prevLayout = prev.layout;
-			const liveLayoutVal = prevLayout
-				? readLiveLayoutValue(prevLayout, progress, hasExactProgress)
-				: undefined;
+			const liveLayoutVal = prevLayout ? readLiveLayoutValue(prevLayout, progress, hasExactProgress) : undefined;
 			activeInterruptibleClips.delete(initialSurface);
 			prev.animation.cancel();
 			prevLayout?.animation.cancel();
 			flushSync(update);
 			surfaceElement = resolveClipTarget(surface) ?? initialSurface;
+			const restoreInitialSurface = (): void => {
+				initialSurface.style.willChange = prev.prevWillChange;
+				initialSurface.style.pointerEvents = prev.prevPointerEvents;
+				initialSurface.style.clipPath = "";
+			};
 			if (!surfaceElement || typeof surfaceElement.animate !== "function") {
+				restoreInitialSurface();
 				cleanupLayoutSync(prevLayout);
 				return finishImmediately(true);
+			}
+			if (surfaceElement !== initialSurface) {
+				restoreInitialSurface();
+				prevWillChange = surfaceElement.style.willChange;
+				prevPointerEvents = surfaceElement.style.pointerEvents;
 			}
 			from = current;
 			to = prev.openClip;
@@ -719,7 +728,11 @@ export function animateSurfaceClip(
 				prev.direction === "to-anchor"
 					? Math.max(140, Math.round(motion.durationMs * (0.35 + 0.65 * progress)))
 					: motion.durationMs;
-			if (prevLayout && liveLayoutVal !== undefined) {
+			if (
+				prevLayout &&
+				liveLayoutVal !== undefined &&
+				(surfaceElement === initialSurface || prevLayout.element !== initialSurface)
+			) {
 				layoutPlan = {
 					mode: prevLayout.mode,
 					element: prevLayout.element,
@@ -731,6 +744,8 @@ export function animateSurfaceClip(
 					prevFlexShrink: prevLayout.prevFlexShrink,
 					prevMarginLeft: prevLayout.prevMarginLeft,
 				};
+			} else if (prevLayout) {
+				cleanupLayoutSync(prevLayout);
 			}
 		} else {
 			flushSync(update);
@@ -778,9 +793,7 @@ export function animateSurfaceClip(
 		if (prev) {
 			const { current, progress, hasExactProgress } = readLiveClipInsets(surfaceElement, prev);
 			const prevLayout = prev.layout;
-			const liveLayoutVal = prevLayout
-				? readLiveLayoutValue(prevLayout, progress, hasExactProgress)
-				: undefined;
+			const liveLayoutVal = prevLayout ? readLiveLayoutValue(prevLayout, progress, hasExactProgress) : undefined;
 			activeInterruptibleClips.delete(surfaceElement);
 			prev.animation.cancel();
 			prevLayout?.animation.cancel();
