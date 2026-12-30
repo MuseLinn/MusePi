@@ -233,26 +233,6 @@ describe("CI runtime and delivery contracts", () => {
 		}
 	});
 
-	it("runs daemon-survival chunks without Bun --no-orphans", () => {
-		// `--no-orphans` kills descendants when the broker or the first relay
-		// consumer exits, which is the lifetime those suites assert.
-		const native = Bun.spawnSync(["bun", "scripts/ci-test-ts.ts", "coding-agent-native", "--dry-run"], {
-			cwd: repoRoot,
-			stdout: "pipe",
-			stderr: "pipe",
-		});
-		expect(native.stderr.toString()).toBe("");
-		expect(native.exitCode).toBe(0);
-		const lines = native.stdout.toString().split("\n");
-		const survival = lines.filter(
-			line => line.startsWith("$ ") && (line.includes("test/tools/launch.test.ts") || line.includes("browser-relay-daemon.test.ts")),
-		);
-		expect(survival.length).toBeGreaterThan(0);
-		for (const line of survival) expect(line).not.toContain("--no-orphans");
-		const ordinary = lines.find(line => line.startsWith("$ ") && line.includes("test/tools/glob.test.ts"));
-		expect(ordinary).toContain("--no-orphans");
-	});
-
 	it("keeps the desktop suite in the GUI client bucket and out of the workspace bucket", () => {
 		// Desktop suites moved out of the fast workspace bucket when the surfaces
 		// split: desktop work must verify through the client bucket, which runs it

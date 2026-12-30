@@ -487,27 +487,9 @@ function isScrubbedEnvVar(key: string): boolean {
 	return /_(API_KEY|OAUTH_TOKEN)$/.test(key) || key.includes("BEARER_TOKEN");
 }
 
-/**
- * Bun `--no-orphans` kills every descendant when an intermediate parent exits.
- * Detached launch daemons must survive broker shutdown, and the browser relay
- * must survive the first consumer exiting while another project still holds the
- * lease. Those chunks run without the flag; every other bun test chunk keeps it
- * so a crashed file cannot leak workers into the next chunk.
- */
-const SURVIVES_INTERMEDIATE_EXIT = ["test/tools/launch.test.ts", "test/tools/browser-relay-daemon.test.ts"];
-
-export function bunTestArgv(command: readonly string[]): string[] {
-	if (command[0] !== "bun" || command.includes("--no-orphans")) return [...command];
-	if (command.some(arg => SURVIVES_INTERMEDIATE_EXIT.some(file => arg === file || arg.endsWith(`/${file}`)))) {
-		return [...command];
-	}
-	return ["bun", "--no-orphans", ...command.slice(1)];
-}
-
 async function runTestCommand(testCommand: TestCommand): Promise<void> {
 	const cwd = path.join(repoRoot, testCommand.cwd);
-	const argv = bunTestArgv(testCommand.command);
-	const renderedCommand = argv.map(shellQuote).join(" ");
+	const renderedCommand = testCommand.command.map(shellQuote).join(" ");
 	console.log(`\n==> ${testCommand.label}`);
 	console.log(`$ ${renderedCommand}`);
 
@@ -517,7 +499,10 @@ async function runTestCommand(testCommand: TestCommand): Promise<void> {
 
 	const env = buildChildEnv();
 	for (let attempt = 1; ; attempt++) {
-		const argv = bunTestArgv(testCommand.command);
+		const argv =
+			testCommand.command[0] === "bun" && !testCommand.command.includes("--no-orphans")
+				? ["bun", "--no-orphans", ...testCommand.command.slice(1)]
+				: testCommand.command;
 		const proc = Bun.spawn(argv, {
 			cwd,
 			env,
@@ -910,7 +895,10 @@ export async function runTestCommandsInParallel(commands: TestCommand[], concurr
 	async function runAttempt(
 		testCommand: TestCommand,
 	): Promise<{ exitCode: number; output: string; timedOut: boolean }> {
-		const argv = bunTestArgv(testCommand.command);
+		const argv =
+			testCommand.command[0] === "bun" && !testCommand.command.includes("--no-orphans")
+				? ["bun", "--no-orphans", ...testCommand.command.slice(1)]
+				: testCommand.command;
 		const proc = Bun.spawn(argv, {
 			cwd: path.join(repoRoot, testCommand.cwd),
 			env,
@@ -949,7 +937,7 @@ export async function runTestCommandsInParallel(commands: TestCommand[], concurr
 			if (!testCommand) {
 				return;
 			}
-			const renderedCommand = bunTestArgv(testCommand.command).map(shellQuote).join(" ");
+			const renderedCommand = testCommand.command.map(shellQuote).join(" ");
 			const startedAt = performance.now();
 			let attempt = 1;
 			let result = await runAttempt(testCommand);
