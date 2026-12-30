@@ -105,8 +105,9 @@ beforeAll(async () => {
 	// inheriting whichever scheme this machine runs.
 	await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
 	await page.setContent(`<style>${LAYOUT_TOKENS}${CASCADE}</style>${MARKUP}`);
-	// Theme flips make the pane's shadow transition; read the landed value.
-	await page.addStyleTag({ content: ".gui-liquid-glass{transition:none!important}" });
+	// Theme and glass-tint flips trigger transitions on panes and nested controls
+	// (e.g. `.gui-project-chip`); disable all transitions so tests read landed values.
+	await page.addStyleTag({ content: "*,*::before,*::after{transition:none!important}" });
 	// The runtime inserts the warp/frost children (lib/liquid-glass.ts); this
 	// fixture is static markup, so it seeds the same structure the runtime
 	// builds. The measurement below is about the CSS contract, not the
