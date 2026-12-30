@@ -7,6 +7,7 @@
 export type UsageMetricMode = "all" | "billable";
 export type WelcomeStatsMode = "compact" | "expanded" | "hidden";
 export type QuotaPaceStatus = "idle" | "ok" | "tight" | "exhaust";
+export type QuotaPaceTrend = "fast" | "on_track" | "slow" | "idle";
 
 export const DASHBOARD_CACHE_KEY = "musepi-gui-usage-stats";
 export const WELCOME_STATS_MODE_KEY = "musepi-gui-welcome-stats";
@@ -128,25 +129,59 @@ export function formatTokenBookEquivalent(
 export interface QuotaForecast {
 	remainingFraction: number;
 	endRemainingFraction: number;
+	expectedUsedFraction: number | null;
+	expectedRemainingFraction: number | null;
 	willExhaust: boolean;
 	exhaustInMs: number | null;
 	paceRatio: number;
+	paceTrend: QuotaPaceTrend;
 	status: QuotaPaceStatus;
 	resetInMs: number;
+}
+
+export interface InferQuotaWindowOptions {
+	durationMs?: number | null;
+	windowId?: string | null;
+	resetsAtMs?: number | null;
+	nowMs?: number;
 }
 
 const FIVE_HOURS_MS = 5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEK_MS = 7 * DAY_MS;
 const MONTH_MS = 30 * DAY_MS;
+const WEEKLY_GUARD_MIN_MS = 6 * 60 * 60 * 1000;
 
-export function inferQuotaWindowMs(labelOrId: string | null | undefined): number {
-	const raw = String(labelOrId ?? "").toLowerCase();
-	if (/month|月|30d/.test(raw)) return MONTH_MS;
-	if (/week|周|7d/.test(raw)) return WEEK_MS;
-	if (/day|daily|日|天|24h/.test(raw)) return DAY_MS;
-	if (/1h|hour|小时/.test(raw) && !/5h|5\s*h|5\s*小/.test(raw)) return 60 * 60 * 1000;
+export function inferQuotaWindowMs(labelOrId: string | null | undefined, options?: InferQuotaWindowOptions): number {
+	const durationMs = options?.durationMs;
+	if (typeof durationMs === "number" && Number.isFinite(durationMs) && durationMs > 0) {
+		return durationMs;
+	}
+	const combined = [options?.windowId, labelOrId].filter(Boolean).join(" ").toLowerCase();
+	if (/month|月|30d|30\s*day/.test(combined)) return MONTH_MS;
+	if (/week|周|7d|7\s*day/.test(combined)) return WEEK_MS;
+	if (/day|daily|日|天|24h/.test(combined)) return DAY_MS;
+	if (/1h|hour|小时/.test(combined) && !/5h|5\s*h|5\s*小/.test(combined)) return 60 * 60 * 1000;
+	// Guard ambiguous labels whose remaining reset horizon clearly exceeds a 5h rolling pool.
+	const resetsAtMs = options?.resetsAtMs;
+	const nowMs = options?.nowMs ?? Date.now();
+	if (typeof resetsAtMs === "number" && Number.isFinite(resetsAtMs) && resetsAtMs - nowMs > WEEKLY_GUARD_MIN_MS) {
+		return resetsAtMs - nowMs > 2 * DAY_MS ? WEEK_MS : DAY_MS;
+	}
 	return FIVE_HOURS_MS;
+}
+
+function clamp01(value: number): number {
+	return Math.max(0, Math.min(1, value));
+}
+
+function resolvePaceTrend(used: number, expectedUsed: number, spanMs: number): QuotaPaceTrend {
+	if (used < 0.005 && expectedUsed < 0.05) return "idle";
+	const tolerance = spanMs >= WEEK_MS ? 0.1 : 0.06;
+	const delta = used - expectedUsed;
+	if (delta > tolerance) return "fast";
+	if (delta < -tolerance) return "slow";
+	return "on_track";
 }
 
 export function forecastQuotaLimit(
@@ -155,17 +190,20 @@ export function forecastQuotaLimit(
 	windowSpanMs: number,
 	nowMs = Date.now(),
 ): QuotaForecast {
-	const used = Number.isFinite(usedFraction) ? Math.max(0, Math.min(1, usedFraction)) : 0;
-	const remaining = Math.max(0, Math.min(1, 1 - used));
+	const used = Number.isFinite(usedFraction) ? clamp01(usedFraction) : 0;
+	const remaining = clamp01(1 - used);
 	const span = Number.isFinite(windowSpanMs) && windowSpanMs > 0 ? windowSpanMs : FIVE_HOURS_MS;
 
 	if (typeof resetsAtMs !== "number" || !Number.isFinite(resetsAtMs) || resetsAtMs <= nowMs) {
 		return {
 			remainingFraction: remaining,
 			endRemainingFraction: remaining,
+			expectedUsedFraction: null,
+			expectedRemainingFraction: null,
 			willExhaust: remaining <= 0.005,
 			exhaustInMs: remaining <= 0.005 ? 0 : null,
 			paceRatio: 0,
+			paceTrend: "idle",
 			status: remaining <= 0.005 ? "exhaust" : used < 0.01 ? "idle" : "ok",
 			resetInMs: 0,
 		};
@@ -173,36 +211,208 @@ export function forecastQuotaLimit(
 
 	const leftMs = Math.max(0, Math.min(span, resetsAtMs - nowMs));
 	const elapsedMs = Math.max(0, span - leftMs);
+	const expectedUsed = clamp01(elapsedMs / span);
+	const expectedRemaining = clamp01(1 - expectedUsed);
 
 	if (used < 0.005 || elapsedMs < 3 * 60 * 1000) {
 		return {
 			remainingFraction: remaining,
 			endRemainingFraction: remaining,
+			expectedUsedFraction: expectedUsed,
+			expectedRemainingFraction: expectedRemaining,
 			willExhaust: remaining <= 0.005,
 			exhaustInMs: remaining <= 0.005 ? 0 : null,
 			paceRatio: 0,
+			paceTrend: remaining <= 0.005 ? "fast" : "idle",
 			status: remaining <= 0.005 ? "exhaust" : "idle",
 			resetInMs: leftMs,
 		};
 	}
 
-	const minElapsed = span >= WEEK_MS ? 2 * 60 * 60 * 1000 : 15 * 60 * 1000;
+	const isWeekly = span >= WEEK_MS;
+	const minElapsed = isWeekly ? 6 * 60 * 60 * 1000 : 15 * 60 * 1000;
 	const burnPerMs = used / Math.max(elapsedMs, minElapsed);
-	const endRemaining = Math.max(0, Math.min(remaining, remaining - burnPerMs * leftMs));
-	const idealFraction = span > 0 ? elapsedMs / span : 0;
-	const paceRatio = Number((used / Math.max(idealFraction, 0.02)).toFixed(2));
+	const endRemaining = clamp01(remaining - burnPerMs * leftMs);
+	const paceRatio = Number((used / Math.max(expectedUsed, 0.02)).toFixed(2));
 	const toZeroMs = burnPerMs > 0 ? remaining / burnPerMs : Number.POSITIVE_INFINITY;
-	const willExhaust = remaining <= 0.01 || (toZeroMs < leftMs * 0.95 && used >= 0.06);
+	const earlyWeeklyCalm = isWeekly && elapsedMs < 6 * 60 * 60 * 1000 && remaining > 0.72;
+	const willExhaust = remaining <= 0.01 || (!earlyWeeklyCalm && toZeroMs < leftMs * 0.95 && used >= 0.06);
+	const paceTrend = resolvePaceTrend(used, expectedUsed, span);
 
 	return {
 		remainingFraction: remaining,
 		endRemainingFraction: endRemaining,
+		expectedUsedFraction: expectedUsed,
+		expectedRemainingFraction: expectedRemaining,
 		willExhaust,
 		exhaustInMs: willExhaust && Number.isFinite(toZeroMs) ? Math.max(0, Math.round(toZeroMs)) : null,
 		paceRatio,
+		paceTrend,
 		status: willExhaust ? "exhaust" : paceRatio > 1.18 && used >= 0.05 ? "tight" : used < 0.01 ? "idle" : "ok",
 		resetInMs: leftMs,
 	};
+}
+
+// ── Passive in-memory sliding-window quota pace tracker ─────────────────────
+
+interface PaceSample {
+	ts: number;
+	remaining: number;
+	resetMs: number | null;
+}
+
+interface PacePoolEntry {
+	samples: PaceSample[];
+}
+
+const PACE_MAX_SAMPLES = 24;
+const PACE_RESET_REM_RISE = 0.01;
+const PACE_RESET_JUMP_MS = 5 * 60 * 1000;
+const PACE_SHORT_MIN_SPAN_MS = 10 * 60 * 1000;
+const PACE_SHORT_MAX_SPAN_MS = 90 * 60 * 1000;
+const PACE_SHORT_EXTREME_SPAN_MS = 3 * 60 * 1000;
+const PACE_WEEKLY_MIN_SPAN_MS = 30 * 60 * 1000;
+const PACE_WEEKLY_EXTREME_SPAN_MS = 15 * 60 * 1000;
+const PACE_WEEKLY_DUTY_FULL_MS = 6 * 60 * 60 * 1000;
+const PACE_NORMAL_DROP_MIN = 0.02;
+const PACE_EXTREME_DROP_MIN = 0.08;
+const PACE_DEPLETING_SOON_MS = 2 * 60 * 60 * 1000;
+const PACE_IDLE_LOOKBACK_MS = 30 * 60 * 1000;
+const PACE_IDLE_DROP_EPS = 0.001;
+
+/**
+ * Passive in-memory sliding-window burn-rate tracker (zero timers, zero disk
+ * writes, zero extra RPCs). Smooths short bursts on both 5h and weekly pools,
+ * resets cleanly when a cycle rolls over, and decays back to idle after 30 min
+ * without active consumption.
+ */
+export class QuotaPaceTracker {
+	readonly #pools = new Map<string, PacePoolEntry>();
+
+	reset(): void {
+		this.#pools.clear();
+	}
+
+	observe(
+		poolKey: string,
+		usedFraction: number,
+		resetsAtMs: number | null | undefined,
+		windowSpanMs: number,
+		nowMs = Date.now(),
+	): QuotaForecast {
+		const baseline = forecastQuotaLimit(usedFraction, resetsAtMs, windowSpanMs, nowMs);
+		const used = Number.isFinite(usedFraction) ? clamp01(usedFraction) : 0;
+		const remaining = clamp01(1 - used);
+		const finiteReset = typeof resetsAtMs === "number" && Number.isFinite(resetsAtMs) ? resetsAtMs : null;
+		const span = Number.isFinite(windowSpanMs) && windowSpanMs > 0 ? windowSpanMs : FIVE_HOURS_MS;
+		const isWeekly = span >= WEEK_MS;
+
+		const entry = this.#record(poolKey, remaining, finiteReset, nowMs);
+		const samples = entry.samples;
+		const latest = samples[samples.length - 1];
+		if (!latest || baseline.resetInMs <= 0) return baseline;
+
+		// High-remaining guard: avoid false-alarm depletion badges when plenty of quota remains.
+		if (remaining <= 0.005) {
+			return { ...baseline, willExhaust: true, exhaustInMs: 0, status: "exhaust", paceTrend: "fast" };
+		}
+
+		// Idle decay: if consumption barely moved over the recent lookback window, calm the badge down.
+		const idleCutoff = nowMs - PACE_IDLE_LOOKBACK_MS;
+		const idleAnchor = [...samples].reverse().find(s => s.ts <= idleCutoff) ?? (samples.length >= 2 ? samples[0] : null);
+		if (idleAnchor && nowMs - idleAnchor.ts >= PACE_IDLE_LOOKBACK_MS && idleAnchor.remaining - remaining < PACE_IDLE_DROP_EPS) {
+			return {
+				...baseline,
+				willExhaust: false,
+				exhaustInMs: null,
+				status: baseline.paceTrend === "fast" && remaining < 0.25 ? "tight" : "ok",
+			};
+		}
+
+		// Choose bounded lookback window differentiated between 5h and weekly pools.
+		const minSpan = isWeekly ? PACE_WEEKLY_MIN_SPAN_MS : PACE_SHORT_MIN_SPAN_MS;
+		const maxSpan = isWeekly ? PACE_WEEKLY_DUTY_FULL_MS : PACE_SHORT_MAX_SPAN_MS;
+		const extremeMinSpan = isWeekly ? PACE_WEEKLY_EXTREME_SPAN_MS : PACE_SHORT_EXTREME_SPAN_MS;
+
+		let anchor: PaceSample | null = null;
+		for (let i = samples.length - 2; i >= 0; i -= 1) {
+			const s = samples[i]!;
+			const dt = nowMs - s.ts;
+			if (dt > maxSpan && anchor) break;
+			anchor = s;
+			if (dt >= minSpan) {
+				if (!isWeekly || dt >= maxSpan) break;
+			}
+		}
+		if (!anchor || anchor === latest) return baseline;
+
+		const dtMs = nowMs - anchor.ts;
+		const drop = anchor.remaining - remaining;
+		if (drop <= 0) return baseline;
+
+		const hasEnoughNormal = dtMs >= minSpan && drop >= PACE_NORMAL_DROP_MIN;
+		const hasEnoughExtreme = dtMs >= extremeMinSpan && drop >= PACE_EXTREME_DROP_MIN;
+		if (!hasEnoughNormal && !hasEnoughExtreme) return baseline;
+
+		let burnPerMs = drop / dtMs;
+		// Weekly duty-cycle damping so a single busy hour does not extrapolate 24x7 saturation.
+		if (isWeekly && dtMs < PACE_WEEKLY_DUTY_FULL_MS) {
+			const dutyFactor = Math.max(0.35, Math.min(1, dtMs / PACE_WEEKLY_DUTY_FULL_MS));
+			burnPerMs *= dutyFactor;
+		}
+		if (burnPerMs <= 0) return baseline;
+
+		const etaMs = remaining / burnPerMs;
+		const willExhaust = etaMs < baseline.resetInMs * 0.95 && !(isWeekly && remaining > 0.72 && !hasEnoughExtreme);
+		const tightSoon = etaMs <= Math.min(baseline.resetInMs, PACE_DEPLETING_SOON_MS);
+		const endRemaining = clamp01(remaining - burnPerMs * baseline.resetInMs);
+		const status: QuotaPaceStatus = willExhaust
+			? "exhaust"
+			: tightSoon || baseline.paceTrend === "fast"
+				? "tight"
+				: "ok";
+
+		return {
+			...baseline,
+			endRemainingFraction: endRemaining,
+			willExhaust,
+			exhaustInMs: willExhaust ? Math.max(0, Math.round(etaMs)) : null,
+			status,
+		};
+	}
+
+	#record(poolKey: string, remaining: number, resetMs: number | null, nowMs: number): PacePoolEntry {
+		let entry = this.#pools.get(poolKey);
+		if (!entry) {
+			entry = { samples: [{ ts: nowMs, remaining, resetMs }] };
+			this.#pools.set(poolKey, entry);
+			return entry;
+		}
+		const prev = entry.samples[entry.samples.length - 1];
+		const remRose = prev !== undefined && remaining - prev.remaining > PACE_RESET_REM_RISE;
+		const resetJumped =
+			prev !== undefined &&
+			prev.resetMs !== null &&
+			resetMs !== null &&
+			Math.abs(resetMs - prev.resetMs) > PACE_RESET_JUMP_MS;
+		if (remRose || resetJumped) {
+			entry.samples = [{ ts: nowMs, remaining, resetMs }];
+			return entry;
+		}
+		// Deduplicate re-renders at identical values within 15s so the 24-sample window spans real time.
+		if (
+			prev !== undefined &&
+			Math.abs(prev.remaining - remaining) < 0.0005 &&
+			nowMs - prev.ts < 15_000
+		) {
+			return entry;
+		}
+		entry.samples.push({ ts: nowMs, remaining, resetMs });
+		if (entry.samples.length > PACE_MAX_SAMPLES) {
+			entry.samples.splice(0, entry.samples.length - PACE_MAX_SAMPLES);
+		}
+		return entry;
+	}
 }
 
 export function formatShortEta(ms: number, locale: string): string {

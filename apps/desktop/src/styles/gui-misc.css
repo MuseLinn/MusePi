@@ -3503,6 +3503,29 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 	pointer-events: none;
 }
 
+/* Linear expected-used / expected-remaining pace reference tick (1.5px). */
+.gui-quota-meter-tick {
+	position: absolute;
+	top: -1px;
+	bottom: -1px;
+	width: 1.5px;
+	border-radius: var(--radius-full);
+	transform: translateX(-0.75px);
+	background: color-mix(in oklab, var(--color-text) 72%, transparent);
+	box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-bg, var(--surface)) 55%, transparent);
+	pointer-events: none;
+	z-index: 2;
+	transition: left 280ms var(--ease-out, ease-out);
+}
+
+.gui-quota-meter-tick[data-trend="fast"] {
+	background: var(--color-warning);
+}
+
+.gui-quota-meter-tick[data-trend="slow"] {
+	background: color-mix(in oklab, var(--color-success) 82%, var(--color-text) 18%);
+}
+
 .gui-quota-meter-fill {
 	display: block;
 	height: 100%;

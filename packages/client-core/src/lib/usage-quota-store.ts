@@ -231,21 +231,41 @@ export function reportDisplayName(report: UsageReportView): string {
 		.join(" ");
 }
 
+const SHORT_WINDOW_MAX_DURATION_MS = 12 * 3_600_000;
+const WEEKLY_MIN_DURATION_MS = 5 * 86_400_000;
+
 function isShortWindow(limit: UsageLimitView): boolean {
-	const id = (limit.window?.id ?? limit.scope?.windowId ?? limit.label).toLowerCase();
-	if (id.includes("week") || id.includes("7d") || id.includes("month") || id.includes("30d")) return false;
+	const id = [limit.window?.id, limit.scope?.windowId, limit.window?.label, limit.label]
+		.filter(Boolean)
+		.join(" ")
+		.toLowerCase();
+	if (id.includes("week") || id.includes("7d") || id.includes("7 day") || id.includes("month") || id.includes("30d")) {
+		return false;
+	}
+	const durationMs = limit.window?.durationMs;
+	if (typeof durationMs === "number" && Number.isFinite(durationMs) && durationMs > 0) {
+		if (durationMs >= WEEKLY_MIN_DURATION_MS) return false;
+		if (durationMs <= SHORT_WINDOW_MAX_DURATION_MS) return true;
+	}
 	return (
 		id.includes("5h") ||
 		id.includes("5-hour") ||
 		id.includes("5 hour") ||
 		id.includes("rolling") ||
 		id.includes("session") ||
-		/^\d+h$/.test(id)
+		/(?:^|\s)\d+h(?:\s|$)/.test(id)
 	);
 }
 
 function isWeeklyWindow(limit: UsageLimitView): boolean {
-	const id = (limit.window?.id ?? limit.scope?.windowId ?? limit.label).toLowerCase();
+	const durationMs = limit.window?.durationMs;
+	if (typeof durationMs === "number" && Number.isFinite(durationMs) && durationMs >= WEEKLY_MIN_DURATION_MS) {
+		return true;
+	}
+	const id = [limit.window?.id, limit.scope?.windowId, limit.window?.label, limit.label]
+		.filter(Boolean)
+		.join(" ")
+		.toLowerCase();
 	return id.includes("week") || id.includes("7d") || id.includes("7 day");
 }
 

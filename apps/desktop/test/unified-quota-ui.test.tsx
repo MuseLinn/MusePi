@@ -102,7 +102,9 @@ describe("unified quota store and dual-ring UI", () => {
 		expect(ordered[0]?.provider).toBe("claude");
 		expect(ordered[1]?.provider).toBe("codex");
 
-		setQuotaDisplayMode("remaining");
+		await act(async () => {
+			setQuotaDisplayMode("remaining");
+		});
 		const host = await mount(
 			<QuotaConcentricRing
 				weeklyUsed={0.6}
@@ -269,5 +271,64 @@ describe("unified quota store and dual-ring UI", () => {
 
 		const claudeCard = host.querySelector<HTMLElement>('[data-quota-provider="claude"]');
 		expect(claudeCard?.querySelector(".gui-quota-plan-chip")?.textContent).toBe("Max");
+	});
+
+	it("renders linear expected pace ticks mirrored between used and remaining modes", async () => {
+		const now = Date.now();
+		const weekMs = 7 * 86_400_000;
+		const report: UsageReportView = {
+			provider: "claude",
+			fetchedAt: now,
+			limits: [
+				{
+					id: "claude-week-near-reset",
+					label: "Quota Pool",
+					window: { id: "weekly", label: "Weekly", durationMs: weekMs, resetsAt: now + 3.5 * 86_400_000 },
+					amount: { unit: "percent", usedFraction: 0.65 },
+					status: "ok",
+				},
+			],
+			metadata: { source: "builtin", planType: "pro" },
+		};
+
+		setQuotaDisplayMode("used");
+		const usedHost = await mount(
+			<QuotaSummaryGrid
+				data={{
+					reports: [report],
+					activeAccount: null,
+					unreportedAccounts: [],
+					disabledCredentials: [],
+					reloginDeadlines: [],
+					fetchedAt: now,
+				}}
+			/>,
+		);
+		const usedTick = usedHost.querySelector<HTMLElement>(".gui-quota-meter-tick");
+		expect(usedTick !== null).toBe(true);
+		expect(usedTick?.getAttribute("data-trend")).toBe("fast");
+		const usedLeft = Number.parseFloat(usedTick?.style.left ?? "0");
+		expect(usedLeft).toBeGreaterThan(48);
+		expect(usedLeft).toBeLessThan(52);
+
+		await act(async () => {
+			setQuotaDisplayMode("remaining");
+		});
+		const remHost = await mount(
+			<QuotaSummaryGrid
+				data={{
+					reports: [report],
+					activeAccount: null,
+					unreportedAccounts: [],
+					disabledCredentials: [],
+					reloginDeadlines: [],
+					fetchedAt: now,
+				}}
+			/>,
+		);
+		const remTick = remHost.querySelector<HTMLElement>(".gui-quota-meter-tick");
+		expect(remTick !== null).toBe(true);
+		const remLeft = Number.parseFloat(remTick?.style.left ?? "0");
+		expect(remLeft).toBeCloseTo(100 - usedLeft, 0);
 	});
 });

@@ -6,6 +6,7 @@ import {
 	forecastQuotaLimit,
 	formatTokenBookEquivalent,
 	inferQuotaWindowMs,
+	QuotaPaceTracker,
 	readCachedUsageMap,
 	totalTokensOf,
 } from "./usage-insights";
@@ -52,10 +53,34 @@ describe("usage-insights", () => {
 		expect(expired.resetInMs).toBe(0);
 	});
 
-	test("infers window spans and survives malformed localStorage cache", () => {
-		expect(inferQuotaWindowMs("Weekly limit")).toBe(7 * 24 * 60 * 60 * 1000);
+	test("infers window spans, protects weekly <6h anchors, and survives malformed cache", () => {
+		const now = 1_700_000_000_000;
+		const weekMs = 7 * 24 * 60 * 60 * 1000;
+		expect(inferQuotaWindowMs("Weekly limit")).toBe(weekMs);
 		expect(inferQuotaWindowMs("5h rolling")).toBe(5 * 60 * 60 * 1000);
 		expect(inferQuotaWindowMs("Daily")).toBe(24 * 60 * 60 * 1000);
+		// Explicit weekly durationMs or windowId wins even when reset is < 6h away.
+		expect(
+			inferQuotaWindowMs("Limit", {
+				durationMs: weekMs,
+				resetsAtMs: now + 3 * 3_600_000,
+				nowMs: now,
+			}),
+		).toBe(weekMs);
+		expect(
+			inferQuotaWindowMs("Limit", {
+				windowId: "weekly",
+				resetsAtMs: now + 2 * 3_600_000,
+				nowMs: now,
+			}),
+		).toBe(weekMs);
+		// Ambiguous label with >6h remaining reset does not collapse to 5h.
+		expect(
+			inferQuotaWindowMs("Pool A", {
+				resetsAtMs: now + 3 * 24 * 3_600_000,
+				nowMs: now,
+			}),
+		).toBe(weekMs);
 
 		const prev = globalThis.localStorage;
 		try {
@@ -67,5 +92,40 @@ describe("usage-insights", () => {
 		} finally {
 			Object.defineProperty(globalThis, "localStorage", { configurable: true, value: prev });
 		}
+	});
+
+	test("exposes expected pace fractions and smooths bursts with QuotaPaceTracker", () => {
+		const t0 = 1_700_000_000_000;
+		const fiveH = 5 * 3_600_000;
+		const weekMs = 7 * 24 * 3_600_000;
+		const tracker = new QuotaPaceTracker();
+
+		// Cold start at halfway through a 5h window gives exact 50% linear mark.
+		const cold = tracker.observe("codex:5h", 0.62, t0 + fiveH / 2, fiveH, t0);
+		expect(cold.expectedUsedFraction).toBeCloseTo(0.5, 3);
+		expect(cold.expectedRemainingFraction).toBeCloseTo(0.5, 3);
+		expect(cold.paceTrend).toBe("fast");
+
+		// Active burst drops remaining fast -> exhaust detected (keep absolute resetsAtMs fixed).
+		const fiveHReset = t0 + fiveH / 2;
+		const burst = tracker.observe("codex:5h", 0.72, fiveHReset, fiveH, t0 + 20 * 60_000);
+		expect(burst.willExhaust).toBe(true);
+		expect(burst.status).toBe("exhaust");
+
+		// Idle for 35 min decays false depletion back down.
+		const decayed = tracker.observe("codex:5h", 0.72, fiveHReset, fiveH, t0 + 55 * 60_000);
+		expect(decayed.willExhaust).toBe(false);
+
+		// Reset jump clears old history cleanly.
+		const afterReset = tracker.observe("codex:5h", 0.01, t0 + fiveH + 55 * 60_000, fiveH, t0 + 56 * 60_000);
+		expect(afterReset.willExhaust).toBe(false);
+		expect(afterReset.status).toBe("idle");
+
+		// Weekly pool high-remaining guard avoids over-eager exhaustion alert on small drop.
+		const weeklyReset = t0 + weekMs - 3_600_000;
+		const w0 = tracker.observe("claude:weekly", 0.05, weeklyReset, weekMs, t0);
+		expect(w0.status).not.toBe("exhaust");
+		const w1 = tracker.observe("claude:weekly", 0.08, weeklyReset, weekMs, t0 + 40 * 60_000);
+		expect(w1.willExhaust).toBe(false);
 	});
 });
