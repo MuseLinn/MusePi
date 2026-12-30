@@ -12,19 +12,26 @@
  *   one `providers.login` call and are dropped in its `finally`.
  */
 
-import { getOAuthProviders } from "@musepi/pi-ai/oauth";
 import { PROVIDER_REGISTRY } from "@musepi/pi-ai/registry";
 import {
 	validateAnthropicCompatibleApiKey,
 	validateOpenAICompatibleApiKey,
 } from "@musepi/pi-ai/registry/api-key-validation";
-import { type GeneratedProvider, getBundledModels, getBundledProviders } from "@musepi/pi-catalog/models";
+import type { GeneratedProvider } from "@musepi/pi-catalog/models";
 import { logger } from "@musepi/pi-utils";
 import type { StoredAuthCredential } from "../../session/auth-storage";
 import { openPath } from "../../utils/open";
 import { isLoopbackHostname } from "../loopback-guard";
 import type { DaemonConnection, DaemonSessionHost } from "../session-host";
 import type { DaemonService } from "./types";
+
+async function oauthProviders() {
+	return (await import("@musepi/pi-ai/oauth")).getOAuthProviders();
+}
+
+async function catalogModels() {
+	return import("@musepi/pi-catalog/models");
+}
 
 function isLoopbackPeer(remoteAddress: string | undefined): boolean {
 	if (!remoteAddress) return false;
@@ -155,7 +162,7 @@ export class ProvidersService implements DaemonService {
 		const registry = await this.host.ensureRegistry();
 		if (!registry) throw new Error("No model registry yet — create a session first");
 		const storage = registry.authStorage;
-		const oauth = getOAuthProviders().map(info => {
+		const oauth = (await oauthProviders()).map(info => {
 			const id = info.storeCredentialsAs ?? info.id;
 			return {
 				id: info.id,
@@ -174,6 +181,7 @@ export class ProvidersService implements DaemonService {
 		// actually ship catalog models.
 		const registryOrder: Record<string, number> = {};
 		for (const [index, def] of PROVIDER_REGISTRY.entries()) registryOrder[def.id] = index;
+		const { getBundledModels, getBundledProviders } = await catalogModels();
 		const api = getBundledProviders()
 			.filter(id => registryOrder[id] !== undefined)
 			.map(id => {
@@ -197,7 +205,7 @@ export class ProvidersService implements DaemonService {
 		const registry = await this.host.ensureRegistry();
 		if (!registry) throw new Error("No model registry yet — create a session first");
 		if (!p.providerId) throw new Error("providerId required");
-		const provider = getOAuthProviders().find(info => info.id === p.providerId);
+		const provider = (await oauthProviders()).find(info => info.id === p.providerId);
 		const storageKey = provider?.storeCredentialsAs ?? p.providerId;
 		return registry.authStorage.listStoredCredentials(storageKey).map(row => ({
 			id: row.id,
@@ -212,7 +220,7 @@ export class ProvidersService implements DaemonService {
 		const registry = await this.host.ensureRegistry();
 		if (!registry) throw new Error("No model registry yet — create a session first");
 		if (!p.providerId) throw new Error("providerId required");
-		const provider = getOAuthProviders().find(info => info.id === p.providerId);
+		const provider = (await oauthProviders()).find(info => info.id === p.providerId);
 		const storageKey = provider?.storeCredentialsAs ?? p.providerId;
 		const ok = await registry.authStorage.setCredentialNote(storageKey, p.credentialId, p.note ?? "");
 		if (!ok) throw new Error(`Unknown credential: ${p.credentialId}`);
@@ -487,7 +495,7 @@ export class ProvidersService implements DaemonService {
 		const registry = await this.host.ensureRegistry();
 		if (!registry) throw new Error("No model registry yet — create a session first");
 		if (!p.providerId) throw new Error("providerId required");
-		const provider = getOAuthProviders().find(info => info.id === p.providerId);
+		const provider = (await oauthProviders()).find(info => info.id === p.providerId);
 		const storageKey = provider?.storeCredentialsAs ?? p.providerId;
 		const storage = registry.authStorage;
 		const credentials = storage.listStoredCredentials(storageKey);
