@@ -53,7 +53,15 @@ export const EXTENSION_META_TOOL_NAMES: readonly string[] = [
 	...LEGACY_EXTENSION_TOOL_NAMES,
 ] as const;
 
+/** Skills whose load admits the creation ring for the following step
+ *  (mirrors `DEFAULT_OFFICE_ACTIVATION_SKILLS` for Office tools). */
+export const CREATION_RING_ACTIVATION_SKILLS: readonly string[] = [
+	"musepi-plugin-dev",
+	"musepi-customizations",
+] as const;
+
 const CREATION_RING_TOOL_NAME_SET = new Set<string>(CREATION_RING_TOOL_NAMES);
+const CREATION_RING_ACTIVATION_SKILL_SET = new Set<string>(CREATION_RING_ACTIVATION_SKILLS);
 const EXTENSION_META_TOOL_NAME_SET = new Set<string>(EXTENSION_META_TOOL_NAMES);
 
 export function isExtensionMetaToolName(name: string): boolean {
@@ -63,4 +71,9 @@ export function isExtensionMetaToolName(name: string): boolean {
 /** Whether a tool belongs to the creation ring the creator preset activates. */
 export function isCreationRingToolName(name: string): boolean {
 	return CREATION_RING_TOOL_NAME_SET.has(name);
+}
+
+/** Whether loading `name` admits the Cordis creation ring on demand. */
+export function isCreationRingActivationSkill(name: string): boolean {
+	return CREATION_RING_ACTIVATION_SKILL_SET.has(name);
 }

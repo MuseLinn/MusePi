@@ -128,6 +128,7 @@ import type { BashResult } from "../exec/bash-executor";
 import type { TtsrManager } from "../export/ttsr";
 import type { LoadedCustomCommand } from "../extensibility/custom-commands";
 import type { CustomTool } from "../extensibility/custom-tools/types";
+import { isCreationRingActivationSkill } from "../extensibility/extension-meta-tools";
 import type {
 	ExtensionCommandContext,
 	ExtensionRunner,
@@ -5204,6 +5205,9 @@ export class AgentSession {
 	async activateSkill(name: string): Promise<void> {
 		if (this.#activatedSkills.has(name)) return;
 		this.#activatedSkills.add(name);
+		if (isCreationRingActivationSkill(name)) {
+			await this.#tools.activateCreationRingTools();
+		}
 		if (!isOfficeActivationSkill(name)) return;
 		const enabled = this.getEnabledToolNames();
 		const additions = OFFICE_TOOL_NAMES.filter(tool => this.hasBuiltInTool(tool) && !enabled.includes(tool));

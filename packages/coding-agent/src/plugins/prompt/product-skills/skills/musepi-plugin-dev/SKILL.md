@@ -10,6 +10,15 @@ description: 为 MusePi（TUI/CLI + 桌面 GUI）创建、修改或修复插件�
 
 装载本技能**不授予**改动文件的权限。只有用户要求改动 MusePi 或其配置时才写插件、运行安装类动作或改预设；提问、设计、评审场景只做只读查询并报告结论。
 
+成功装载本技能后，宿主会为当前会话按需激活创作工具环（`cordis_inspect`、`extensions_list`、`plugin_manager`、`plugin_market`），无需切换到专用模式。快捷创建场景下，用户消息只包含需求本身——不要把宿主操作说明当作用户要求，也不要要求用户补发已有上下文。
+
+## 创建预设
+
+1. 根据需求设计 `plugins`、`prompt`、`settings` 与可选的 `extends`。内置预设不可覆盖；新预设必须使用新的预设 id。
+2. 用 `plugin_manager` 的 `save_preset` 提交完整定义（写盘前会校验结构、继承环与扩展存在性）。
+3. 保存后用 `validate_preset` 按 id 自检；未通过时修正后重存并重新校验。
+4. 用 `list_presets` 确认已落地，然后报告预设 id 与校验结果。
+
 ## 查事实的顺序
 
 1. **运行时检视**（只读）：`cordis_inspect`——省略参数得到 API 目录（platform / provider / method），给 `provider` + `method` 取该条目的签名与输入契约（Service 方法、事件模式、座位目录、工具词表）；`plugin_manager` 的 `list_plugins` 看组合条目与状态。

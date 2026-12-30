@@ -6,8 +6,10 @@ import { createExtensionManagerTools } from "@musepi/pi-coding-agent/daemon/exte
 import { createExtensionRuntimeTools } from "@musepi/pi-coding-agent/daemon/plugin-runtime-tools";
 import {
 	CORDIS_TOOL_NAMES,
+	CREATION_RING_ACTIVATION_SKILLS,
 	CREATION_RING_TOOL_NAMES,
 	EXTENSION_META_TOOL_NAMES,
+	isCreationRingActivationSkill,
 	isExtensionMetaToolName,
 	LEGACY_EXTENSION_TOOL_NAMES,
 } from "@musepi/pi-coding-agent/extensibility/extension-meta-tools";
@@ -38,6 +40,14 @@ describe("extension meta tools (issue #38 Step 2)", () => {
 			CREATION_RING_TOOL_NAMES.length + LEGACY_EXTENSION_TOOL_NAMES.length,
 		);
 		for (const name of CREATION_RING_TOOL_NAMES) expect(LEGACY_EXTENSION_TOOL_NAMES).not.toContain(name);
+	});
+
+	test("creation ring activation skills admit the ring on demand", () => {
+		expect(CREATION_RING_ACTIVATION_SKILLS).toContain("musepi-plugin-dev");
+		expect(isCreationRingActivationSkill("musepi-plugin-dev")).toBe(true);
+		expect(isCreationRingActivationSkill("musepi-customizations")).toBe(true);
+		expect(isCreationRingActivationSkill("office-docx")).toBe(false);
+		expect(isCreationRingActivationSkill("")).toBe(false);
 	});
 
 	test("lifecycle factory: all six tools default-inactive (inventory joins the ring)", () => {
