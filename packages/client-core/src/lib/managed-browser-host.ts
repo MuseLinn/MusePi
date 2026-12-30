@@ -176,6 +176,8 @@ let state: ManagedBrowserHostState = {
 };
 
 const listeners = new Set<() => void>();
+/** Geometry-only subscribers: rect moves must not re-render the host tree. */
+const geometryListeners = new Set<() => void>();
 const elements = new Map<string, HostWebview>();
 const pendingCreates = new Map<string, PromiseWithResolvers<string>>();
 /** Elements already wired (ref callbacks re-invoke on every re-render). */
@@ -188,6 +190,21 @@ let tabSeq = 0;
 function set(patch: Partial<ManagedBrowserHostState>): void {
 	state = { ...state, ...patch };
 	for (const fn of listeners) fn();
+}
+
+/** Update host state without waking tab/activity subscribers. */
+function setSilent(patch: Partial<ManagedBrowserHostState>): void {
+	state = { ...state, ...patch };
+}
+
+let geometrySnapshot: { rect: HostRect | null; paneVisible: boolean } = {
+	rect: state.rect,
+	paneVisible: state.paneVisible,
+};
+
+function publishGeometry(): void {
+	geometrySnapshot = { rect: state.rect, paneVisible: state.paneVisible };
+	for (const fn of geometryListeners) fn();
 }
 
 export function getHostState(): ManagedBrowserHostState {
@@ -263,6 +280,16 @@ export function forgetEntrySrc(tabId: string): void {
 export function subscribeHost(fn: () => void): () => void {
 	listeners.add(fn);
 	return () => listeners.delete(fn);
+}
+
+/** Rect/visibility channel for the page host. Independent of tab/activity. */
+export function subscribePaneGeometry(fn: () => void): () => void {
+	geometryListeners.add(fn);
+	return () => geometryListeners.delete(fn);
+}
+
+export function getPaneGeometry(): { rect: HostRect | null; paneVisible: boolean } {
+	return geometrySnapshot;
 }
 
 export function hostElement(tabId: string): HostWebview | null {
@@ -657,11 +684,27 @@ export function activeTab(): ManagedTab | null {
 	return state.tabs.find(tab => tab.id === state.activeId) ?? null;
 }
 
+function sameHostRect(current: HostRect | null, rect: HostRect): boolean {
+	return (
+		current !== null &&
+		current.x === rect.x &&
+		current.y === rect.y &&
+		current.width === rect.width &&
+		current.height === rect.height &&
+		(current.scale ?? 1) === (rect.scale ?? 1) &&
+		(current.clip?.top ?? 0) === (rect.clip?.top ?? 0) &&
+		(current.clip?.right ?? 0) === (rect.clip?.right ?? 0) &&
+		(current.clip?.bottom ?? 0) === (rect.clip?.bottom ?? 0) &&
+		(current.clip?.left ?? 0) === (rect.clip?.left ?? 0)
+	);
+}
+
 /** Panel slot geometry: the host positions itself over this rect (pure DOM, no IPC). */
 export function setPaneRect(rect: HostRect | null): void {
 	if (rect === null) {
 		if (state.rect === null && !state.paneVisible) return;
 		set({ rect: null, paneVisible: false });
+		publishGeometry();
 		void electronApi()
 			?.managedBrowserVisibility?.(false)
 			.catch(() => {});
@@ -676,30 +719,27 @@ export function setPaneRect(rect: HostRect | null): void {
 	if (rect.width < 1 || rect.height < 1) {
 		if (!state.paneVisible) return;
 		set({ paneVisible: false });
+		publishGeometry();
 		void electronApi()
 			?.managedBrowserVisibility?.(false)
 			.catch(() => {});
 		return;
 	}
-	// The pane re-measures on an interval; an unchanged rect must not re-render
-	// the host (and its webviews) several times a second.
-	const current = state.rect;
-	if (
-		state.paneVisible &&
-		current !== null &&
-		current.x === rect.x &&
-		current.y === rect.y &&
-		current.width === rect.width &&
-		current.height === rect.height &&
-		(current.scale ?? 1) === (rect.scale ?? 1) &&
-		(current.clip?.top ?? 0) === (rect.clip?.top ?? 0) &&
-		(current.clip?.right ?? 0) === (rect.clip?.right ?? 0) &&
-		(current.clip?.bottom ?? 0) === (rect.clip?.bottom ?? 0) &&
-		(current.clip?.left ?? 0) === (rect.clip?.left ?? 0)
-	) {
+	// Unchanged geometry must not re-render the host, notify main, or re-select
+	// the active tab. Split-pane drags emit a new rect every animation frame.
+	if (state.paneVisible && sameHostRect(state.rect, rect)) {
 		return;
 	}
-	set({ rect, paneVisible: true });
+	const becameVisible = !state.paneVisible;
+	if (becameVisible) {
+		set({ rect, paneVisible: true });
+	} else {
+		// Stay-visible moves only update geometry. Host tab/activity subscribers
+		// (pane chrome, bridge watchers, instance menus) must not re-render.
+		setSilent({ rect, paneVisible: true });
+	}
+	publishGeometry();
+	if (!becameVisible) return;
 	// The first blank tab is usually created before the slot reports a visible
 	// rect. Re-report selection now so main can navigate that initial tab.
 	if (state.activeId) reportActive(state.activeId);

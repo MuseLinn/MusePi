@@ -97,6 +97,7 @@ import { MorphIcon } from "morphicons/react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { setBrowserControlFrame } from "./browser-control-action";
 import { BrowserControlOverlay } from "./browser-control-overlay";
 import {
 	BROWSER_VIEWPORTS,
@@ -365,7 +366,6 @@ export function ManagedBrowserPane({
 	const [pageContext, setPageContext] = useState<BrowserPageContextDetail | null>(null);
 	const slotRef = useRef<HTMLDivElement | null>(null);
 	const contentRef = useRef<HTMLDivElement | null>(null);
-	const [controlRect, setControlRect] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
 	const [findOpen, setFindOpen] = useState(false);
 	const [findQuery, setFindQuery] = useState("");
 	const [deviceToolbarVisible, setDeviceToolbarVisible] = useState(readBrowserDeviceToolbarVisibility);
@@ -640,26 +640,19 @@ export function ManagedBrowserPane({
 		if (!el) return;
 		if (!open) {
 			setPaneRect(null);
+			setBrowserControlFrame(null);
 			return;
 		}
 		const report = (): void => {
+			if (document.visibilityState === "hidden") return;
 			const avail = el.getBoundingClientRect();
 			const scrollport = contentRef.current?.getBoundingClientRect() ?? avail;
-			const nextControlRect = {
+			setBrowserControlFrame({
 				x: scrollport.x + 5,
 				y: scrollport.y + 5,
 				width: Math.max(0, scrollport.width - 10),
 				height: Math.max(0, scrollport.height - 10),
-			};
-			setControlRect(previous =>
-				previous &&
-				Math.abs(previous.x - nextControlRect.x) < 1 &&
-				Math.abs(previous.y - nextControlRect.y) < 1 &&
-				Math.abs(previous.width - nextControlRect.width) < 1 &&
-				Math.abs(previous.height - nextControlRect.height) < 1
-					? previous
-					: nextControlRect,
-			);
+			});
 			if (presetWidth !== null) {
 				const fit = fitViewport(presetWidth, avail.width);
 				const scale = resolveViewportScale(fit.scale, pageDisplayScale);
@@ -747,6 +740,10 @@ export function ManagedBrowserPane({
 		window.addEventListener("resize", scheduleReport);
 		window.addEventListener("scroll", scheduleReport, true);
 		window.addEventListener("transitionend", scheduleReport, true);
+		const onVisibility = (): void => {
+			if (document.visibilityState === "visible") scheduleReport();
+		};
+		document.addEventListener("visibilitychange", onVisibility);
 		return () => {
 			if (rafId !== null) window.cancelAnimationFrame(rafId);
 			ro.disconnect();
@@ -754,7 +751,9 @@ export function ManagedBrowserPane({
 			window.removeEventListener("resize", scheduleReport);
 			window.removeEventListener("scroll", scheduleReport, true);
 			window.removeEventListener("transitionend", scheduleReport, true);
+			document.removeEventListener("visibilitychange", onVisibility);
 			setPaneRect(null);
+			setBrowserControlFrame(null);
 		};
 	}, [open, presetWidth, presetHeight, pageDisplayScale, syncDevice]);
 
@@ -1543,7 +1542,7 @@ export function ManagedBrowserPane({
 				style={{ overflow: pageOverflow.x || pageOverflow.y ? "auto" : "hidden" }}
 			>
 				<div ref={slotRef} className="gui-browser-slot" aria-label={t("tools.managedBrowser")} />
-				{(agentControl || userOwnedActive) && (
+				{open && (agentControl || userOwnedActive) && (
 					<BrowserControlOverlay
 						activity={agentControl?.activity ?? null}
 						since={agentControl?.since}
@@ -1554,7 +1553,6 @@ export function ManagedBrowserPane({
 						onHandBack={handleHandBack}
 						userOwned={userOwnedActive}
 						userOwnedTitle={activeTab?.title}
-						frameRect={controlRect ?? undefined}
 					/>
 				)}
 				{/* Preset mode: dashed viewport frame + right/bottom drag handles
@@ -1608,6 +1606,7 @@ export function ManagedBrowserPane({
 							history={history}
 							cwd={cwd}
 							rpc={rpc}
+							open={open}
 							onNavigate={(url: string) => void navigateTo(url)}
 							onFocusAddress={() => {
 								setAddressEditing(true);
@@ -1733,12 +1732,14 @@ function BrowserStartPage({
 	history,
 	cwd,
 	rpc,
+	open,
 	onNavigate,
 	onFocusAddress,
 }: {
 	history: BrowserHistoryEntry[];
 	cwd: string;
 	rpc: RpcClient | null;
+	open: boolean;
 	onNavigate: (url: string) => void;
 	onFocusAddress: () => void;
 }): ReactNode {
@@ -1750,7 +1751,7 @@ function BrowserStartPage({
 				<h2>{t("tools.browserStartTitle")}</h2>
 				<p className="gui-browser-start-sub">{t("tools.browserStartSubtitle")}</p>
 			</div>
-			<DevServersSection cwd={cwd} rpc={rpc} onOpen={onNavigate} />
+			<DevServersSection cwd={cwd} rpc={rpc} open={open} onOpen={onNavigate} />
 			<div className="gui-browser-start-section">
 				<div className="gui-browser-start-section-head">
 					<span>{t("tools.browserQuickLinks")}</span>
@@ -1829,10 +1830,12 @@ function BrowserStartPage({
 function DevServersSection({
 	cwd,
 	rpc,
+	open,
 	onOpen,
 }: {
 	cwd: string;
 	rpc: RpcClient | null;
+	open: boolean;
 	onOpen: (url: string) => void;
 }): ReactNode {
 	const announced = useAnnouncedDevServers(cwd);
@@ -1879,6 +1882,7 @@ function DevServersSection({
 	}, [rpc, cwd]);
 
 	useEffect(() => {
+		if (!open) return;
 		let active = true;
 		let timer: ReturnType<typeof setTimeout> | null = null;
 		const poll = async (): Promise<void> => {
@@ -1902,7 +1906,7 @@ function DevServersSection({
 			active = false;
 			if (timer) clearTimeout(timer);
 		};
-	}, []);
+	}, [open]);
 
 	const candidates = useMemo(() => {
 		const roots = projectRoots();

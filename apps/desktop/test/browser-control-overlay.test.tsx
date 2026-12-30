@@ -91,7 +91,8 @@ describe("BrowserControlOverlay", () => {
 			),
 		);
 		expect(document.querySelector("[data-browser-control='running']") !== null).toBe(true);
-		expect(document.body.textContent).toContain(t("tools.agentHolding"));
+		expect(document.querySelector("[role='status']")?.textContent).toContain(t("tools.agentHolding"));
+		expect(document.querySelector("[data-browser-action='hold']") !== null).toBe(true);
 		await act(async () => Bun.sleep(220));
 		expect(document.querySelector("[data-browser-control='running']") !== null).toBe(true);
 	});
@@ -110,7 +111,7 @@ describe("BrowserControlOverlay", () => {
 		);
 		expect(document.querySelector("[data-browser-control='out-of-view']") !== null).toBe(true);
 		const reveal = [...document.querySelectorAll("button")].find(
-			button => button.textContent === t("tools.browserShowAgentTab"),
+			button => button.getAttribute("aria-label") === t("tools.browserShowAgentTab"),
 		);
 		act(() => reveal!.click());
 		expect(revealed).toBe(1);
@@ -182,10 +183,63 @@ describe("BrowserControlOverlay", () => {
 describe("BrowserControlOverlay context", () => {
 	it("shows the page domain next to the operation summary", () => {
 		act(() => root.render(<BrowserControlOverlay activity={running} now={2_000} onTakeover={() => {}} />));
-		const summary = document.querySelector(".gui-browser-control-summary");
-		expect(summary?.textContent).toContain("example.com");
-		expect(summary?.textContent).toContain("点击元素");
-		expect(summary?.getAttribute("title")).toBe("点击元素");
+		expect(document.querySelector(".gui-browser-control-cue")?.textContent).toBe("example.com");
+		expect(document.querySelector(".gui-browser-control-summary")?.textContent).toContain("点击元素");
+		expect(document.querySelector(".gui-browser-control-cue")?.getAttribute("title")).toBe("点击元素");
+		expect(document.querySelector("[data-browser-action='click']") !== null).toBe(true);
+	});
+
+	it("keeps the default capsule compact and expands detail on focus", () => {
+		act(() => root.render(<BrowserControlOverlay activity={running} now={2_000} onTakeover={() => {}} />));
+		const card = document.querySelector<HTMLElement>(".gui-browser-control-card");
+		expect(card?.getAttribute("data-expanded") === null).toBe(true);
+		expect(document.querySelector(".gui-browser-control-cue")?.textContent).toBe("example.com");
+		act(() => {
+			card!.querySelector("button")!.focus();
+		});
+		expect(card?.getAttribute("data-expanded")).toBe("true");
+		expect(document.querySelector(".gui-browser-control-token")?.textContent).toBe(t("tools.browserActionClick"));
+	});
+
+	it("maps a settled hold onto the compact hold icon without remounting", () => {
+		act(() =>
+			root.render(
+				<BrowserControlOverlay
+					activity={{ ...running, status: "completed" }}
+					visible
+					now={5_000}
+					onTakeover={() => {}}
+				/>,
+			),
+		);
+		expect(document.querySelector("[data-browser-action='hold']") !== null).toBe(true);
+		expect(document.querySelector(".gui-browser-control-cue")?.textContent).toBe("example.com");
+	});
+
+	it("pauses overlay animation while the document is hidden", () => {
+		const previous = Object.getOwnPropertyDescriptor(Document.prototype, "visibilityState");
+		Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+		act(() => root.render(<BrowserControlOverlay activity={running} now={2_000} onTakeover={() => {}} />));
+		expect(document.querySelector("[data-browser-control]")?.getAttribute("data-paused")).toBe("true");
+		if (previous) Object.defineProperty(Document.prototype, "visibilityState", previous);
+		else delete (document as { visibilityState?: string }).visibilityState;
+	});
+
+	it("keeps the capsule mounted while the action kind changes", () => {
+		act(() => root.render(<BrowserControlOverlay activity={running} now={2_000} onTakeover={() => {}} />));
+		const card = document.querySelector(".gui-browser-control-card");
+		act(() =>
+			root.render(
+				<BrowserControlOverlay
+					activity={{ ...running, id: "b", action: "navigate", summary: "导航到 https://example.com" }}
+					now={2_400}
+					onTakeover={() => {}}
+				/>,
+			),
+		);
+		expect(document.querySelector(".gui-browser-control-card")).toBe(card);
+		expect(document.querySelector("[data-browser-action='navigate']") !== null).toBe(true);
+		expect(document.querySelector(".gui-browser-control-cue")?.textContent).toBe("example.com");
 	});
 });
 
@@ -219,10 +273,11 @@ describe("BrowserControlOverlay pointer blocking", () => {
 		expect(click.defaultPrevented).toBe(true);
 		expect(frame.getAttribute("data-blocked")).toBe("true");
 		expect(document.querySelector(".gui-browser-control-summary")?.textContent).toBe(t("tools.browserBlockedHint"));
+		expect(document.querySelector(".gui-browser-control-cue")?.textContent).toBe(t("tools.browserBlockedShort"));
 
 		await act(async () => Bun.sleep(1_500));
 		expect(frame.getAttribute("data-blocked") === null).toBe(true);
-		expect(document.querySelector(".gui-browser-control-summary")?.textContent).toContain("example.com");
+		expect(document.querySelector(".gui-browser-control-cue")?.textContent).toBe("example.com");
 	});
 
 	it("keeps the refusal up through a burst of clicks", async () => {

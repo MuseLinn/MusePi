@@ -1,9 +1,16 @@
 import { t } from "@musepi/client-core";
-import { tabAgent } from "@musepi/client-core/src/lib/managed-browser-host";
-import { Icon, StatusText } from "@musepi/client-ui-primitives";
+import { getHostState, tabAgent } from "@musepi/client-core/src/lib/managed-browser-host";
+import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import {
+	applyBrowserControlFrameGeometry,
+	browserControlActionIcon,
+	browserControlActionKind,
+	getBrowserControlFrame,
+	subscribeBrowserControlFrame,
+} from "./browser-control-action";
 
 export interface BrowserControlActivity {
 	id: string;
@@ -31,6 +38,33 @@ const SCAN_ACTION_RE =
 
 function isScanAction(action: string | undefined): boolean {
 	return Boolean(action && SCAN_ACTION_RE.test(action));
+}
+
+function actionToken(kind: ReturnType<typeof browserControlActionKind>): string {
+	switch (kind) {
+		case "navigate":
+			return t("tools.browserActionGoto");
+		case "click":
+			return t("tools.browserActionClick");
+		case "type":
+			return t("tools.browserActionType");
+		case "scroll":
+			return t("tools.browserActionScroll");
+		case "wait":
+			return t("tools.browserActionWait");
+		case "capture":
+			return t("tools.browserActionScreenshot");
+		case "inspect":
+			return t("tools.browserActionObserve");
+		case "script":
+			return t("tools.browserActionEvaluate");
+		case "error":
+			return t("tools.browserActionError");
+		case "handoff":
+			return t("tools.browserActionHandoff");
+		default:
+			return t("tools.browserActionHold");
+	}
 }
 
 export function BrowserControlOverlay({
@@ -67,11 +101,19 @@ export function BrowserControlOverlay({
 	 *  running", which makes the card vanish between tool calls. */
 	visible?: boolean;
 }): ReactNode {
+	const frameNode = useRef<HTMLDivElement | null>(null);
+	const frameRectRef = useRef(frameRect);
+	frameRectRef.current = frameRect;
+	const frame = frameRect ?? getBrowserControlFrame();
 	const active = visible ?? activity?.status === "dispatched";
+	const [pageHidden, setPageHidden] = useState(
+		() => typeof document !== "undefined" && document.visibilityState === "hidden",
+	);
 	const [displayActivity, setDisplayActivity] = useState(activity);
 	const [closing, setClosing] = useState(false);
 	const [pending, setPending] = useState(false);
 	const [clock, setClock] = useState(now ?? Date.now());
+	const [expanded, setExpanded] = useState(false);
 	// The page is not the user's to operate while the agent drives it: the
 	// blocker swallows the interaction and the capsule answers, so a click is
 	// refused visibly instead of being acted on behind the agent's back.
@@ -108,10 +150,10 @@ export function BrowserControlOverlay({
 	useEffect(() => {
 		if (!active) return;
 		setClock(now ?? Date.now());
-		if (now !== undefined) return;
+		if (now !== undefined || !expanded) return;
 		const timer = window.setInterval(() => setClock(Date.now()), 1000);
 		return () => window.clearInterval(timer);
-	}, [active, now]);
+	}, [active, now, expanded]);
 
 	// A refusal is a transient reading of the same capsule, not a second state
 	// machine: the denial styling clears itself so the next attempt reads new.
@@ -128,6 +170,22 @@ export function BrowserControlOverlay({
 	useEffect(() => {
 		if (!blocked) setDenied(false);
 	}, [blocked]);
+	useEffect(() => {
+		if (typeof document === "undefined") return;
+		const sync = (): void => setPageHidden(document.visibilityState === "hidden");
+		document.addEventListener("visibilitychange", sync);
+		return () => document.removeEventListener("visibilitychange", sync);
+	}, []);
+	useLayoutEffect(() => {
+		const apply = (): void => {
+			const el = frameNode.current;
+			if (!el) return;
+			applyBrowserControlFrameGeometry(el, frameRectRef.current ?? getBrowserControlFrame());
+		};
+		apply();
+		if (frameRect) return;
+		return subscribeBrowserControlFrame(apply);
+	}, [frameRect, userOwned, displayActivity, active, inView]);
 	const refuse = (event: { preventDefault(): void; stopPropagation(): void }): void => {
 		event.preventDefault();
 		event.stopPropagation();
@@ -135,66 +193,8 @@ export function BrowserControlOverlay({
 		setDenyAt(Date.now());
 	};
 
-	// User-owned: the agent no longer controls this tab. Keep the handoff
-	// visible and give it back explicitly; nothing resumes on its own.
-	if (userOwned && !(displayActivity && active)) {
-		return typeof document === "undefined"
-			? null
-			: createPortal(
-					<div
-						className="gui-browser-control-frame"
-						data-browser-control="user"
-						style={{
-							position: "fixed",
-							left: frameRect?.x ?? 5,
-							top: frameRect?.y ?? 5,
-							width: frameRect?.width ?? "calc(100% - 10px)",
-							height: frameRect?.height ?? "calc(100% - 10px)",
-							zIndex: 1000,
-						}}
-					>
-						<div className="gui-browser-control-card gui-liquid-glass gui-pane-thick">
-							<span className="gui-browser-control-leading" aria-hidden>
-								<Icon name="user" className="h-4 w-4" />
-							</span>
-							<span className="gui-browser-control-copy">
-								<span className="gui-browser-control-title" role="status" aria-live="polite">
-									{t("tools.userOwnedTab")}
-								</span>
-								<span className="gui-browser-control-summary">
-									{userOwnedTitle ?? t("tools.userOwnedHint")}
-								</span>
-							</span>
-							<button
-								type="button"
-								className="gui-browser-control-takeover"
-								aria-label={t("tools.browserHandBack")}
-								title={t("tools.browserHandBackHint")}
-								disabled={pending}
-								onClick={() => void handBack()}
-							>
-								<Icon name="robot" className="h-3.5 w-3.5" />
-								<span>{t("tools.browserHandBack")}</span>
-							</button>
-						</div>
-					</div>,
-					document.body,
-				);
-	}
-	if (!displayActivity) return null;
-	const startedAt = since ?? displayActivity.at;
-	const elapsed = Math.max(0, Math.floor((clock - startedAt) / 1000));
-	const minutes = Math.floor(elapsed / 60);
-	const seconds = elapsed % 60;
-	const time = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
-	const state = closing ? "closing" : inView ? "running" : "out-of-view";
-	const operating = displayActivity.status === "dispatched";
-	// The activity ledger names the tab, not the agent. A subagent's browser
-	// tab carries its operator, so resolve the name from the tab when the
-	// activity itself does not carry one.
-	const agentName = displayActivity.agentName ?? tabAgent(displayActivity.tabId)?.name ?? null;
 	const takeover = async (): Promise<void> => {
-		if (pending) return;
+		if (pending || !displayActivity) return;
 		setPending(true);
 		try {
 			await onTakeover({
@@ -217,20 +217,112 @@ export function BrowserControlOverlay({
 			setPending(false);
 		}
 	};
+
+	const frameStyle = {
+		position: "fixed" as const,
+		left: frame?.x ?? 5,
+		top: frame?.y ?? 5,
+		width: frame?.width ?? "calc(100% - 10px)",
+		height: frame?.height ?? "calc(100% - 10px)",
+		zIndex: 1000,
+	};
+
+	// User-owned: the agent no longer controls this tab. Keep the handoff
+	// visible and give it back explicitly; nothing resumes on its own.
+	if (userOwned && !(displayActivity && active)) {
+		return typeof document === "undefined"
+			? null
+			: createPortal(
+					<div
+						ref={frameNode}
+						className="gui-browser-control-frame"
+						data-browser-control="user"
+						data-paused={pageHidden ? "true" : undefined}
+						style={frameStyle}
+					>
+						<div
+							className="gui-browser-control-card gui-liquid-glass gui-pane-thick"
+							data-expanded={expanded ? "true" : undefined}
+							onPointerEnter={() => setExpanded(true)}
+							onPointerLeave={() => setExpanded(false)}
+							onFocus={() => setExpanded(true)}
+							onBlur={event => {
+								if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setExpanded(false);
+							}}
+						>
+							<span className="gui-browser-control-leading" aria-hidden>
+								<Icon name="user" className="h-4 w-4" />
+							</span>
+							<span className="gui-browser-control-cue">{t("tools.userOwnedTabShort")}</span>
+							<span className="gui-browser-control-live" role="status" aria-live="polite">
+								{t("tools.userOwnedTab")}
+							</span>
+							<span className="gui-browser-control-detail">
+								<span className="gui-browser-control-token">{t("tools.browserActionHandoff")}</span>
+								<span className="gui-browser-control-summary">
+									{userOwnedTitle ?? t("tools.userOwnedHint")}
+								</span>
+							</span>
+							<button
+								type="button"
+								className="gui-browser-control-takeover"
+								aria-label={t("tools.browserHandBack")}
+								title={t("tools.browserHandBackHint")}
+								disabled={pending}
+								onClick={() => void handBack()}
+							>
+								<Icon name="robot" className="h-3.5 w-3.5" />
+								<span className="gui-browser-control-action-label">{t("tools.browserHandBack")}</span>
+							</button>
+						</div>
+					</div>,
+					document.body,
+				);
+	}
+	if (!displayActivity) return null;
+	const startedAt = since ?? displayActivity.at;
+	const elapsed = Math.max(0, Math.floor((clock - startedAt) / 1000));
+	const minutes = Math.floor(elapsed / 60);
+	const seconds = elapsed % 60;
+	const time = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+	const state = closing ? "closing" : inView ? "running" : "out-of-view";
+	const operating = displayActivity.status === "dispatched";
+	const kind = denied
+		? "error"
+		: !inView || !operating
+			? "hold"
+			: browserControlActionKind(displayActivity.action, displayActivity.status);
+	const icon = browserControlActionIcon(kind);
+	// The activity ledger names the tab, not the agent. A subagent's browser
+	// tab carries its operator, so resolve the name from the tab when the
+	// activity itself does not carry one.
+	const agentName = displayActivity.agentName ?? tabAgent(displayActivity.tabId)?.name ?? null;
+	const tab = getHostState().tabs.find(candidate => candidate.id === displayActivity.tabId);
+	const favicon = tab?.favicon ?? null;
+	const cue = denied
+		? t("tools.browserBlockedShort")
+		: !inView
+			? t("tools.controlOutOfViewShort")
+			: (displayActivity.domain ?? actionToken(kind));
+	const liveStatus = pending
+		? t("tools.controlPaused")
+		: denied
+			? t("tools.browserBlockedHint")
+			: !inView
+				? t("tools.controlOutOfView")
+				: displayActivity.status === "dispatched"
+					? t("tools.agentOperating")
+					: t("tools.agentHolding");
 	const overlay = (
 		<div
+			ref={frameNode}
 			className={`gui-browser-control-frame${inView ? "" : " gui-browser-control-frame--out-of-view"}`}
 			data-browser-control={state}
 			data-browser-phase={operating ? "operating" : "holding"}
+			data-browser-action={kind}
 			data-blocked={denied ? "true" : undefined}
-			style={{
-				position: "fixed",
-				left: frameRect?.x ?? 5,
-				top: frameRect?.y ?? 5,
-				width: frameRect?.width ?? "calc(100% - 10px)",
-				height: frameRect?.height ?? "calc(100% - 10px)",
-				zIndex: 1000,
-			}}
+			data-paused={pageHidden ? "true" : undefined}
+			style={frameStyle}
 		>
 			{inView && (
 				<>
@@ -274,54 +366,51 @@ export function BrowserControlOverlay({
 					onDragStart={refuse}
 				/>
 			)}
-			<div className="gui-browser-control-card gui-liquid-glass gui-pane-thick">
+			<div
+				className="gui-browser-control-card gui-liquid-glass gui-pane-thick"
+				data-expanded={expanded ? "true" : undefined}
+				onPointerEnter={() => setExpanded(true)}
+				onPointerLeave={() => setExpanded(false)}
+				onFocus={() => setExpanded(true)}
+				onBlur={event => {
+					if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setExpanded(false);
+				}}
+			>
 				<span className="gui-browser-control-leading" aria-hidden>
-					<Icon name="robot" className="h-4 w-4" />
+					{favicon ? (
+						<img className="gui-browser-control-favicon" src={favicon} alt="" />
+					) : (
+						<Icon name={icon} className="h-4 w-4" />
+					)}
 					{inView && <span className="gui-browser-control-pulse" />}
 				</span>
-				<span className="gui-browser-control-copy">
-					<span className="gui-browser-control-title" role="status" aria-live="polite">
-						<StatusText
-							inline
-							role="none"
-							text={
-								pending
-									? t("tools.controlPaused")
-									: !inView
-										? t("tools.controlOutOfView")
-										: displayActivity.status === "dispatched"
-											? t("tools.agentOperating")
-											: t("tools.agentHolding")
-							}
-						/>
-						{agentName && (
-							<span
-								data-browser-agent={agentName}
-								title={agentName}
-								style={{ marginLeft: 6, fontWeight: 500, color: "var(--color-text-muted)" }}
-							>
-								{t("tools.browserAgentOperator", { agent: agentName })}
-							</span>
-						)}
-						{/* The blocker is aria-hidden, so a refusal would otherwise be
-						 * silent for a screen reader: announce it in the same live
-						 * region that already carries the action. */}
-						{denied && <span className="sr-only">{t("tools.browserBlockedHint")}</span>}
+				{favicon && (
+					<span className="gui-browser-control-kind" aria-hidden>
+						<Icon name={icon} className="h-3.5 w-3.5" />
 					</span>
-					<span className="gui-browser-control-summary" title={displayActivity.summary}>
-						<StatusText
-							inline
-							role="none"
-							text={
-								denied
-									? t("tools.browserBlockedHint")
-									: `${displayActivity.domain ? `${displayActivity.domain} · ` : ""}${displayActivity.summary}`
-							}
-						/>
-					</span>
+				)}
+				<span className="gui-browser-control-cue" title={displayActivity.summary}>
+					{cue}
 				</span>
-				<span className="gui-browser-control-time" data-elapsed={elapsed} aria-hidden="true">
-					{t("tools.agentControlElapsed", { time })}
+				<span className="gui-browser-control-live" role="status" aria-live="polite">
+					{liveStatus}
+					{agentName ? ` · ${agentName}` : ""}
+					{denied ? "" : ` · ${displayActivity.summary}`}
+				</span>
+				<span className="gui-browser-control-detail">
+					<span className="gui-browser-control-token">{actionToken(kind)}</span>
+					{displayActivity.domain && <span className="gui-browser-control-domain">{displayActivity.domain}</span>}
+					{agentName && (
+						<span data-browser-agent={agentName} title={agentName}>
+							{t("tools.browserAgentOperator", { agent: agentName })}
+						</span>
+					)}
+					<span className="gui-browser-control-summary">
+						{denied ? t("tools.browserBlockedHint") : displayActivity.summary}
+					</span>
+					<span className="gui-browser-control-time" data-elapsed={elapsed} aria-hidden="true">
+						{time}
+					</span>
 				</span>
 				{!inView && onReveal && (
 					<button
@@ -332,7 +421,7 @@ export function BrowserControlOverlay({
 						onClick={onReveal}
 					>
 						<Icon name="arrow-right-s" className="h-3.5 w-3.5" />
-						<span>{t("tools.browserShowAgentTab")}</span>
+						<span className="gui-browser-control-action-label">{t("tools.browserShowAgentTab")}</span>
 					</button>
 				)}
 				<button
@@ -344,7 +433,9 @@ export function BrowserControlOverlay({
 					onClick={() => void takeover()}
 				>
 					<Icon name="user" className="h-3.5 w-3.5" />
-					<span>{pending ? t("tools.browserTakeoverPending") : t("tools.browserTakeover")}</span>
+					<span className="gui-browser-control-action-label">
+						{pending ? t("tools.browserTakeoverPending") : t("tools.browserTakeover")}
+					</span>
 				</button>
 			</div>
 		</div>

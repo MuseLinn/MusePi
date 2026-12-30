@@ -996,6 +996,10 @@
  * transparent hit layer above the peer. A click that lands in the page
  * closes the app-level menu first instead of being swallowed by the OOPIF;
  * the menu itself is portalled above the host. */
+.gui-managed-host {
+	contain: layout paint;
+}
+
 .gui-managed-host-dismiss {
 	position: absolute;
 	inset: 0;
