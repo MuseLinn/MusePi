@@ -420,4 +420,65 @@ describe("pet-stage drag, tower sync, tilt, encounter, and snap-to-top", () => {
 		const highDrag = positioned.map(p => (p.id === mover!.id ? { ...p, yOffset: -60 } : p));
 		expect(resolveDragEncounter(highDrag, mover!.id, 420).kind).toBe("none");
 	});
+
+	it("keeps dropped towers falling cleanly to the rim without freezing in mid-air", () => {
+		const initial = createInitialPetActors(["pixel:cat", "pixel:crab"], 240);
+		const [base, rider] = initial;
+		const stacked = stackActorOnto(initial, rider!.id, base!.id).actors;
+		const lifted = moveActorWithTower(stacked, base!.id, 140, -90);
+		let actors = dropActorFromAir(lifted, base!.id, 140, -90);
+		expect(actors.find(a => a.id === base!.id)?.mode).toBe("thrown");
+
+		for (let elapsed = 0; elapsed < 2200; elapsed += 16) {
+			actors = stepPetStage(actors, 16, { stageWidth: 240, working: false, rng: () => 0.99 });
+		}
+		const landedBase = actors.find(a => a.id === base!.id)!;
+		const landedRider = actors.find(a => a.id === rider!.id)!;
+		expect(landedBase.yOffset).toBe(0);
+		expect(landedBase.mode).toBe("carried");
+		expect(landedRider.stackedOn).toBe(base!.id);
+		expect(landedRider.yOffset).toBe(-25);
+	});
+
+	it("lands a high mid-air soft drop directly onto an existing tower top without pass-through", () => {
+		const initial = createInitialPetActors(["pixel:cat", "pixel:crab", "pixel:deepy"], 260);
+		const [base, mid, dropper] = initial;
+		const twoStack = stackActorOnto(
+			initial.map((a, i) => ({ ...a, x: i < 2 ? 120 : 122 })),
+			mid!.id,
+			base!.id,
+		).actors;
+		let actors = dropActorFromAir(twoStack, dropper!.id, 122, -140);
+		let minLandingY = 0;
+		for (let elapsed = 0; elapsed < 1200; elapsed += 16) {
+			actors = stepPetStage(actors, 16, { stageWidth: 260, working: false, rng: () => 0.99 });
+			const cur = actors.find(a => a.id === dropper!.id)!;
+			if (cur.stackedOn === mid!.id) {
+				minLandingY = cur.yOffset;
+				break;
+			}
+			// Must never pass through `mid`'s top landing slot down to ground before latching.
+			expect(cur.yOffset).toBeLessThanOrEqual(-45);
+		}
+		expect(actors.find(a => a.id === dropper!.id)?.stackedOn).toBe(mid!.id);
+		expect(minLandingY).toBe(-50);
+	});
+
+	it("never lets a flung tower self-collide with its own riders", () => {
+		const initial = createInitialPetActors(["pixel:cat", "pixel:crab"], 240);
+		const [base, rider] = initial;
+		const stacked = stackActorOnto(initial, rider!.id, base!.id).actors;
+		let actors = launchActorThrow(stacked, base!.id, 300, -240, 80, -30);
+		const hits: string[] = [];
+		for (let elapsed = 0; elapsed < 600; elapsed += 16) {
+			actors = stepPetStage(actors, 16, {
+				stageWidth: 240,
+				working: false,
+				rng: () => 0.99,
+				onCollide: (_a, hit) => hits.push(hit),
+			});
+		}
+		expect(hits).not.toContain(rider!.id);
+		expect(actors.find(a => a.id === rider!.id)?.stackedOn).toBe(base!.id);
+	});
 });

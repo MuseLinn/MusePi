@@ -661,6 +661,8 @@ export function syncStackPositions(actors: readonly PetActorState[]): PetActorSt
 	}
 	for (const actor of next) {
 		const carrying = next.some(other => other.stackedOn === actor.id);
+		// Preserve airborne/thrown towers so riders follow gravity instead of freezing in mid-air.
+		if (actor.mode === "thrown") continue;
 		if (carrying && actor.mode !== "sleep") {
 			actor.mode = "carried";
 			actor.vx = 0;
@@ -697,6 +699,7 @@ export function stepPetStage(
 
 		if (actor.mode === "thrown") {
 			const thrownMinX = opts.thrownMinX ?? minX - 180;
+			const prevY = actor.yOffset;
 			actor.x += actor.vx * dtSec;
 			actor.yOffset += actor.vy * dtSec;
 			actor.vy += PET_STAGE_GRAVITY * dtSec;
@@ -710,17 +713,40 @@ export function stepPetStage(
 				actor.vx = -Math.abs(actor.vx) * PET_STAGE_THROW_RESTITUTION_X;
 				actor.dir = -1;
 			}
+			// Soft-dropped pets land directly on eligible tower tops mid-air without passing through them.
+			if (actor.softDrop && actor.vy > 0) {
+				const towerIds = new Set(getTowerMemberIds(next, actor.id));
+				const riderHeight = towerIds.size - 1;
+				const midAirTarget = next.find(other => {
+					if (towerIds.has(other.id) || other.mode === "thrown") return false;
+					if (hasRider(next, other.id)) return false;
+					if (stackDepthOf(next, other.id) + 1 + riderHeight >= PET_STAGE_MAX_STACK) return false;
+					if (Math.abs(other.x - actor.x) > 30) return false;
+					const expectedY = other.yOffset - PET_STAGE_STACK_OFFSET_Y;
+					return expectedY < -4 && prevY <= expectedY + 6 && actor.yOffset >= expectedY - 4;
+				});
+				if (midAirTarget) {
+					actor.softDrop = false;
+					const stacked = stackActorOnto(next, actor.id, midAirTarget.id);
+					if (stacked.stacked) {
+						opts.onCollide?.(actor.id, midAirTarget.id);
+						return syncStackPositions(stacked.actors);
+					}
+				}
+			}
 			if (actor.yOffset >= 0 && actor.vy > 0) {
 				actor.yOffset = 0;
+				const towerIds = new Set(getTowerMemberIds(next, actor.id));
 				const landingTarget = next.find(
 					other =>
-						other.id !== actor.id &&
+						!towerIds.has(other.id) &&
 						!other.stackedOn &&
 						other.mode !== "thrown" &&
 						Math.abs(other.x - actor.x) < 28,
 				);
 				if (landingTarget) {
 					if (actor.softDrop) {
+						actor.softDrop = false;
 						const stacked = stackActorOnto(next, actor.id, landingTarget.id);
 						if (stacked.stacked) {
 							opts.onCollide?.(actor.id, landingTarget.id);
@@ -882,8 +908,9 @@ function resolveThrownCollisions(next: PetActorState[], opts: PetStageStepOption
 		if (attacker.mode !== "thrown" || attacker.softDrop) continue;
 		const speed = Math.hypot(attacker.vx, attacker.vy);
 		if (speed < 110) continue;
+		const attackerTower = new Set(getTowerMemberIds(next, attacker.id));
 		for (const target of next) {
-			if (target.id === attacker.id || target.id === opts.draggedId || target.mode === "thrown") continue;
+			if (attackerTower.has(target.id) || target.id === opts.draggedId || target.mode === "thrown") continue;
 			const dist = Math.hypot(attacker.x - target.x, attacker.yOffset - target.yOffset);
 			if (dist >= 26) continue;
 			const hitDir: 1 | -1 = target.x - attacker.x >= 0 ? (attacker.vx < -40 ? -1 : 1) : attacker.vx > 40 ? 1 : -1;

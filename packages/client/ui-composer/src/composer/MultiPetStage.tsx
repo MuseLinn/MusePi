@@ -326,6 +326,7 @@ export function MultiPetStage({
 		origX: number;
 		origY: number;
 		moved: boolean;
+		sawPressedButton: boolean;
 		samples: PetPointerSample[];
 	} | null>(null);
 	const dragRef = useRef(dragging);
@@ -597,6 +598,7 @@ export function MultiPetStage({
 				origX: anchorX,
 				origY: anchorY,
 				moved: true,
+				sawPressedButton: typeof e.buttons === "number" && (e.buttons & 1) === 1,
 				samples: [{ x: e.clientX, y: e.clientY, t: performance.now() }],
 			});
 			return;
@@ -612,6 +614,7 @@ export function MultiPetStage({
 			origX: actor.x,
 			origY: actor.yOffset,
 			moved: false,
+			sawPressedButton: typeof e.buttons === "number" && (e.buttons & 1) === 1,
 			samples: [{ x: e.clientX, y: e.clientY, t: now }],
 		});
 	};
@@ -704,6 +707,16 @@ export function MultiPetStage({
 		);
 		const isDragMove = Boolean(cur && cur.id === actorId && cur.pointerId === e.pointerId);
 		if (!isSlingMove && !isDragMove) return;
+		// Primary button released outside the window / over system chrome -> settle safely.
+		// Gate on `sawPressedButton` so real drags cancel immediately while synthetic
+		// test events that omit `buttons` continue working.
+		if (cur && typeof e.buttons === "number") {
+			if ((e.buttons & 1) === 1) cur.sawPressedButton = true;
+			else if (cur.sawPressedButton) {
+				cancelActiveDrag();
+				return;
+			}
+		}
 		// Record pointer samples synchronously so fast flings keep exact velocity,
 		// while coalescing simulation & DOM writes to 1 update per display frame.
 		if (cur) {
@@ -719,6 +732,71 @@ export function MultiPetStage({
 		}
 	};
 
+	const cancelActiveDrag = (): void => {
+		if (moveRafRef.current) {
+			window.cancelAnimationFrame(moveRafRef.current);
+			moveRafRef.current = 0;
+		}
+		pendingMoveRef.current = null;
+		const sling = slingRef.current;
+		const cur = dragRef.current;
+		dragSmoothVxRef.current = 0;
+		if (!cur && !sling?.pulling) return;
+		dragRef.current = null;
+		if (sling?.pulling) {
+			slingRef.current = null;
+			setDragging(null);
+			setSlingshot(null);
+			commitActors(prev =>
+				prev.map(a =>
+					a.id === sling.actorId
+						? { ...a, x: sling.anchorX, yOffset: sling.anchorY, vx: 0, vy: 0 }
+						: a,
+				),
+			);
+			return;
+		}
+		if (!cur || !cur.moved) return;
+		// Cancelled gesture (blur / lostpointercapture / pointercancel / outside release):
+		// NEVER fling — settle calmly downward from the current live coordinates.
+		commitActors(prev => {
+			const live = prev.find(a => a.id === cur.id);
+			if (!live) return prev;
+			return live.yOffset < -4 ? dropActorFromAir(prev, cur.id, live.x, live.yOffset) : prev;
+		});
+	};
+
+	// Keep active drags resilient when pointer capture drops, user releases outside the
+	// button/window, or the tab loses focus while a pet is floating mid-air.
+	const cancelActiveDragRef = useRef(cancelActiveDrag);
+	cancelActiveDragRef.current = cancelActiveDrag;
+	useEffect(() => {
+		if (!dragging || typeof window === "undefined") return;
+		const onWinBlur = (): void => cancelActiveDragRef.current();
+		const onWinCancel = (ev: PointerEvent): void => {
+			if (ev.pointerId === dragRef.current?.pointerId) cancelActiveDragRef.current();
+		};
+		const onWinMove = (ev: PointerEvent): void => {
+			const cur = dragRef.current;
+			if (!cur || ev.pointerId !== cur.pointerId || typeof ev.buttons !== "number") return;
+			if ((ev.buttons & 1) === 1) cur.sawPressedButton = true;
+			else if (cur.sawPressedButton) cancelActiveDragRef.current();
+		};
+		const onVis = (): void => {
+			if (document.hidden) cancelActiveDragRef.current();
+		};
+		window.addEventListener("blur", onWinBlur);
+		window.addEventListener("pointercancel", onWinCancel);
+		window.addEventListener("pointermove", onWinMove);
+		document.addEventListener("visibilitychange", onVis);
+		return () => {
+			window.removeEventListener("blur", onWinBlur);
+			window.removeEventListener("pointercancel", onWinCancel);
+			window.removeEventListener("pointermove", onWinMove);
+			document.removeEventListener("visibilitychange", onVis);
+		};
+	}, [dragging]);
+
 	const onActorPointerUp = (actorId: string, e: ReactPointerEvent<HTMLButtonElement>): void => {
 		if (moveRafRef.current) {
 			window.cancelAnimationFrame(moveRafRef.current);
@@ -730,6 +808,8 @@ export function MultiPetStage({
 		const sling = slingRef.current;
 		if (sling && sling.actorId === actorId && sling.pulling && sling.pointerId === e.pointerId) {
 			const cur = dragRef.current;
+			dragRef.current = null;
+			slingRef.current = null;
 			setDragging(null);
 			setSlingshot(null);
 			if (!cur) return;
@@ -760,6 +840,9 @@ export function MultiPetStage({
 		if (!cur || cur.id !== actorId || cur.pointerId !== e.pointerId) return;
 		const now = performance.now();
 		dragSmoothVxRef.current = 0;
+		// Clear dragRef synchronously so the trailing `lostpointercapture` event fired
+		// right after `pointerup` cannot cancel a committed fling or stack.
+		dragRef.current = null;
 		// Do NOT push a synthetic pointerup sample: holding still in mid-air
 		// after a fast drag must decay to zero velocity, not bridge the pause.
 		setDragging(null);
@@ -1100,7 +1183,8 @@ export function MultiPetStage({
 						onPointerDown={e => onActorPointerDown(actor.id, e)}
 						onPointerMove={e => onActorPointerMove(actor.id, e)}
 						onPointerUp={e => onActorPointerUp(actor.id, e)}
-						onPointerCancel={e => onActorPointerUp(actor.id, e)}
+						onPointerCancel={() => cancelActiveDrag()}
+						onLostPointerCapture={() => cancelActiveDrag()}
 						onDoubleClick={e => {
 							e.stopPropagation();
 							recordPetInteraction("pet");
