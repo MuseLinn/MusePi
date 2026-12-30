@@ -39,3 +39,13 @@ export async function stageRunnerScript(dirName: string, ext: string, script: st
 	stagedPaths.set(dirName, target);
 	return target;
 }
+
+/**
+ * Encode a runner script as `<utf8ByteLength>\n<utf8Bytes>` for stdin bootstrap
+ * inside OS sandboxes (such as `bwrap --tmpfs /tmp`) that mask `os.tmpdir()`.
+ */
+export function encodeRunnerStdinPayload(script: string): Buffer {
+	const body = Buffer.from(script, "utf8");
+	const header = Buffer.from(`${body.byteLength}\n`, "utf8");
+	return Buffer.concat([header, body]);
+}

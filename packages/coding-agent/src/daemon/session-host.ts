@@ -5582,6 +5582,13 @@ export class DaemonSessionHost {
 			for (const sessionId of targets) {
 				const live = this.get(sessionId);
 				if (!live || live.engine) continue;
+				const settings = live.agentSession.settings as unknown as {
+					get(path: string): unknown;
+					override(path: string, value: unknown): void;
+				};
+				if (this.#globalCodeMode !== undefined) {
+					settings.override("bots.codeMode", this.#globalCodeMode);
+				}
 				const nextMode = resolveBotCodeMode(bot, live.agentSession.settings);
 				if (isLiveSessionBusy(live)) {
 					this.#pendingCodeModes.set(sessionId, nextMode);
@@ -5603,7 +5610,10 @@ export class DaemonSessionHost {
 	}
 
 	/** Re-resolve `codeMode` for every live bot session after global `bots.codeMode` changes. */
-	refreshAllBotSessionCodeModes(): void {
+	refreshAllBotSessionCodeModes(rawValue?: unknown): void {
+		const parsed = parseBotCodeMode(rawValue);
+		if (parsed !== undefined) this.#globalCodeMode = parsed;
+		else if (rawValue !== undefined) this.#globalCodeMode = "off";
 		const botIds = new Set<string>();
 		for (const [sessionId, live] of this.#sessions) {
 			const owner = this.#cachePartOwner(live, sessionId);
@@ -6407,6 +6417,9 @@ export class DaemonSessionHost {
 	readonly #partForceSwitch = new Set<string>();
 	/** Deferred code-mode hot-switches queued while a bot session was busy. */
 	readonly #pendingCodeModes = new Map<string, BotCodeMode>();
+	/** Latest global `bots.codeMode` written via `settings.set`, so detached
+	 *  per-session clones created for bot lanes stay in sync on refresh. */
+	#globalCodeMode: BotCodeMode | undefined = undefined;
 
 	readonly #ownerUsageBackfillPromises = new Map<string, Promise<void>>();
 

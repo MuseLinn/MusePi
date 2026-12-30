@@ -9399,9 +9399,10 @@ export class DaemonServer {
 				return this.#services.get<SessionService>("session-tree").toolGates(params);
 			}
 			case "settings.set": {
-				const result = await this.#services.get<SettingsService>("settings").set(params ?? {});
-				if ((params as { key?: string } | undefined)?.key === "bots.codeMode") {
-					this.#host.refreshAllBotSessionCodeModes?.();
+				const p = (params ?? {}) as { key?: string; value?: unknown };
+				const result = await this.#services.get<SettingsService>("settings").set(p);
+				if (p.key === "bots.codeMode") {
+					this.#host.refreshAllBotSessionCodeModes?.(p.value);
 				}
 				return result;
 			}

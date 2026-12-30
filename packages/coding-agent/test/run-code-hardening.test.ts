@@ -8,6 +8,7 @@ import type { Settings } from "../src/config/settings";
 import { confineEvalCommand, confinementSessionKeySuffix } from "../src/eval/confinement";
 import { disposeVmContextsByOwner, executeInVmContext } from "../src/eval/js/context-manager";
 import { disposeAllQuickJsSessions, executeQuickJs } from "../src/eval/js/quickjs-sandbox";
+import { encodeRunnerStdinPayload } from "../src/eval/runner-cache";
 import { ExtensionToolWrapper } from "../src/extensibility/extensions/wrapper";
 import type { SessionManager } from "../src/session/session-manager";
 import { SessionProviderBoundary } from "../src/session/session-provider-boundary";
@@ -658,5 +659,12 @@ describe("shared eval confinement helper (JS/Python/Julia/Ruby)", () => {
 		expect(confinementSessionKeySuffix("danger-full-access")).toBe("");
 		expect(confinementSessionKeySuffix("workspace-write")).toBe("\0sb:workspace-write");
 		expect(confinementSessionKeySuffix("read-only")).toBe("\0sb:read-only");
+
+		const script = "print('你好')\n";
+		const encoded = encodeRunnerStdinPayload(script);
+		const newlineIdx = encoded.indexOf(10);
+		const byteLen = Number(encoded.subarray(0, newlineIdx).toString("utf8"));
+		expect(byteLen).toBe(Buffer.byteLength(script, "utf8"));
+		expect(encoded.subarray(newlineIdx + 1).toString("utf8")).toBe(script);
 	});
 });

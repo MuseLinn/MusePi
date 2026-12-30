@@ -16,7 +16,7 @@ import { confineEvalCommand } from "../confinement";
 import { BaseKernel, getRemainingTimeMs, type KernelRuntimeEnv, type KernelStartOptions } from "../kernel-base";
 import type { KernelDisplayOutput } from "../py/display";
 import { hostHasInheritableConsole, shouldDetachKernel, shouldHideKernelWindow } from "../py/spawn-options";
-import { stageRunnerScript } from "../runner-cache";
+import { encodeRunnerStdinPayload, stageRunnerScript } from "../runner-cache";
 import { RUBY_PRELUDE } from "./prelude";
 import RUNNER_SCRIPT from "./runner.rb" with { type: "text" };
 import {
@@ -164,15 +164,17 @@ export class RubyKernel extends BaseKernel<KernelExecuteOptions> {
 			if (typeof value === "string") spawnEnv[key] = value;
 		}
 
-		const scriptPath = await stageRunnerScript("omp-ruby-runner", "rb", RUNNER_SCRIPT);
 		const kernel = new RubyKernel(Snowflake.next());
-
+		const useStdinBootstrap = options.confinement !== undefined;
+		const baseCmd = useStdinBootstrap
+			? [runtime.rubyPath, "-e", "n = STDIN.readline.to_i; eval(STDIN.read(n), TOPLEVEL_BINDING, 'runner.rb')"]
+			: [runtime.rubyPath, await stageRunnerScript("omp-ruby-runner", "rb", RUNNER_SCRIPT)];
 		const spawnCmd = options.confinement
-			? await confineEvalCommand([runtime.rubyPath, scriptPath], {
+			? await confineEvalCommand(baseCmd, {
 					...options.confinement,
 					cwd: options.cwd,
 				})
-			: [runtime.rubyPath, scriptPath];
+			: baseCmd;
 		const proc = Bun.spawn(spawnCmd, {
 			cwd: options.cwd,
 			detached: shouldDetachKernel(process.platform),
@@ -186,6 +188,10 @@ export class RubyKernel extends BaseKernel<KernelExecuteOptions> {
 			}),
 		});
 		kernel.setProcess(proc);
+		if (useStdinBootstrap) {
+			proc.stdin.write(encodeRunnerStdinPayload(RUNNER_SCRIPT));
+			await proc.stdin.flush();
+		}
 
 		const startup = { signal: options.signal, deadlineMs: options.deadlineMs };
 		const startupBudget = Math.min(getRemainingTimeMs(startup.deadlineMs) ?? STARTUP_TIMEOUT_MS, STARTUP_TIMEOUT_MS);

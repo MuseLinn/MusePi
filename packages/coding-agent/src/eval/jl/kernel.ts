@@ -13,7 +13,7 @@ import { confineEvalCommand } from "../confinement";
 import { BaseKernel, getRemainingTimeMs, type KernelStartOptions } from "../kernel-base";
 import type { KernelDisplayOutput } from "../py/display";
 import { hostHasInheritableConsole, shouldDetachKernel, shouldHideKernelWindow } from "../py/spawn-options";
-import { stageRunnerScript } from "../runner-cache";
+import { encodeRunnerStdinPayload, stageRunnerScript } from "../runner-cache";
 import { JULIA_PRELUDE } from "./prelude";
 import RUNNER_SCRIPT from "./runner.jl" with { type: "text" };
 import {
@@ -163,17 +163,26 @@ export class JuliaKernel extends BaseKernel<KernelExecuteOptions> {
 			if (typeof value === "string") spawnEnv[key] = value;
 		}
 
-		const scriptPath = await stageRunnerScript("omp-julia-runner", "jl", RUNNER_SCRIPT);
 		const kernel = new JuliaKernel(Snowflake.next());
-
-		const baseCmd = [
-			runtime.juliaPath,
-			"--startup-file=no",
-			"--history-file=no",
-			"--color=no",
-			"--project=@.",
-			scriptPath,
-		];
+		const useStdinBootstrap = options.confinement !== undefined;
+		const baseCmd = useStdinBootstrap
+			? [
+					runtime.juliaPath,
+					"--startup-file=no",
+					"--history-file=no",
+					"--color=no",
+					"--project=@.",
+					"-e",
+					'n = parse(Int, readline(stdin)); include_string(Main, String(read(stdin, n)), "runner.jl")',
+				]
+			: [
+					runtime.juliaPath,
+					"--startup-file=no",
+					"--history-file=no",
+					"--color=no",
+					"--project=@.",
+					await stageRunnerScript("omp-julia-runner", "jl", RUNNER_SCRIPT),
+				];
 		const spawnCmd = options.confinement
 			? await confineEvalCommand(baseCmd, {
 					...options.confinement,
@@ -193,6 +202,10 @@ export class JuliaKernel extends BaseKernel<KernelExecuteOptions> {
 			}),
 		});
 		kernel.setProcess(proc);
+		if (useStdinBootstrap) {
+			proc.stdin.write(encodeRunnerStdinPayload(RUNNER_SCRIPT));
+			await proc.stdin.flush();
+		}
 
 		const startup = { signal: options.signal, deadlineMs: options.deadlineMs };
 		const startupBudget = Math.min(getRemainingTimeMs(startup.deadlineMs) ?? STARTUP_TIMEOUT_MS, STARTUP_TIMEOUT_MS);

@@ -13,7 +13,7 @@ import { $ } from "bun";
 import { Settings } from "../../config/settings";
 import { confineEvalCommand } from "../confinement";
 import { BaseKernel, getRemainingTimeMs, type KernelStartOptions } from "../kernel-base";
-import { stageRunnerScript } from "../runner-cache";
+import { encodeRunnerStdinPayload, stageRunnerScript } from "../runner-cache";
 import { PYTHON_PRELUDE } from "./prelude";
 import RUNNER_SCRIPT from "./runner.py" with { type: "text" };
 import {
@@ -173,15 +173,22 @@ export class PythonKernel extends BaseKernel {
 		spawnEnv.PYTHONUNBUFFERED = "1";
 		spawnEnv.PYTHONIOENCODING = "utf-8";
 
-		const scriptPath = await stageRunnerScript("musepi-python-runner", "py", RUNNER_SCRIPT);
 		const kernel = new PythonKernel(Snowflake.next());
-
+		const useStdinBootstrap = options.confinement !== undefined;
+		const baseCmd = useStdinBootstrap
+			? [
+					runtime.pythonPath,
+					"-u",
+					"-c",
+					"import sys; n=int(sys.stdin.buffer.readline()); src=sys.stdin.buffer.read(n).decode('utf-8'); exec(compile(src,'runner.py','exec'),{'__name__':'__main__','__file__':'runner.py'})",
+				]
+			: [runtime.pythonPath, "-u", await stageRunnerScript("musepi-python-runner", "py", RUNNER_SCRIPT)];
 		const spawnCmd = options.confinement
-			? await confineEvalCommand([runtime.pythonPath, "-u", scriptPath], {
+			? await confineEvalCommand(baseCmd, {
 					...options.confinement,
 					cwd: options.cwd,
 				})
-			: [runtime.pythonPath, "-u", scriptPath];
+			: baseCmd;
 		const proc = Bun.spawn(spawnCmd, {
 			cwd: options.cwd,
 			detached: shouldDetachKernel(process.platform),
@@ -196,6 +203,10 @@ export class PythonKernel extends BaseKernel {
 		});
 
 		kernel.setProcess(proc);
+		if (useStdinBootstrap) {
+			proc.stdin.write(encodeRunnerStdinPayload(RUNNER_SCRIPT));
+			await proc.stdin.flush();
+		}
 
 		const startup = { signal: options.signal, deadlineMs: options.deadlineMs };
 		const startupBudget = Math.min(getRemainingTimeMs(startup.deadlineMs) ?? STARTUP_TIMEOUT_MS, STARTUP_TIMEOUT_MS);
