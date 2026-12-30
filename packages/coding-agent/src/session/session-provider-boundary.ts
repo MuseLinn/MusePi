@@ -13,6 +13,7 @@ import type {
 } from "@musepi/pi-ai";
 import { isRecord, logger } from "@musepi/pi-utils";
 import * as snapcompact from "@musepi/snapcompact";
+import type { BotCodeMode } from "../bots/store";
 import type { ModelRegistry } from "../config/model-registry";
 import { formatModelString } from "../config/model-resolver";
 import type { Settings } from "../config/settings";
@@ -21,6 +22,7 @@ import type { LocalProtocolOptions } from "../internal-urls";
 import { deobfuscateSessionContext, obfuscateMessages } from "../secrets/message-transform";
 import type { SecretObfuscator } from "../secrets/obfuscator";
 import { stripPendingSecretPlaceholderSuffix } from "../secrets/placeholder";
+import { projectMessagesForDirectMode } from "../tools/run-code-projection";
 import { normalizeModelContextImages } from "../utils/image-loading";
 import { describeAttachedImagesForTextModel } from "../utils/image-vision-fallback";
 import { convertToLlm, type CustomMessage } from "./messages";
@@ -30,6 +32,22 @@ import type { SessionManager } from "./session-manager";
 
 type NormalizableContentBlock = AssistantMessage["content"][number] | TextContent | ImageContent | VideoContent;
 
+/** Zero-allocation fast scan so sessions without code-mode history skip projection. */
+function hasCodeModeToolCalls(messages: readonly AgentMessage[]): boolean {
+	for (let i = 0; i < messages.length; i++) {
+		const message = messages[i];
+		if (!message || message.role !== "assistant" || !Array.isArray(message.content)) continue;
+		const content = message.content;
+		for (let j = 0; j < content.length; j++) {
+			const block = content[j];
+			if (block && block.type === "toolCall" && (block.name === "run_code" || block.name === "wait_for_script")) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 /** Capabilities borrowed from the owning AgentSession. */
 export interface SessionProviderBoundaryHost {
 	agent: Agent;
@@ -38,6 +56,7 @@ export interface SessionProviderBoundaryHost {
 	modelRegistry: ModelRegistry;
 	model(): Model | undefined;
 	sessionId(): string;
+	codeMode?(): BotCodeMode | undefined;
 	localProtocolOptions(): LocalProtocolOptions;
 	transformContext(messages: AgentMessage[], signal?: AbortSignal): AgentMessage[] | Promise<AgentMessage[]>;
 	convertToLlm(messages: AgentMessage[]): Message[] | Promise<Message[]>;
@@ -134,7 +153,12 @@ export class SessionProviderBoundary {
 	/** Converts session messages using the configured pre-LLM pipeline. */
 	async convertMessagesToLlm(messages: AgentMessage[], signal?: AbortSignal): Promise<Message[]> {
 		const transformedMessages = await this.#host.transformContext(messages, signal);
-		return await this.#host.convertToLlm(transformedMessages);
+		const effectiveCodeMode = this.#host.codeMode?.() ?? "off";
+		const projectedMessages =
+			effectiveCodeMode === "off" && hasCodeModeToolCalls(transformedMessages)
+				? projectMessagesForDirectMode(transformedMessages)
+				: transformedMessages;
+		return await this.#host.convertToLlm(projectedMessages);
 	}
 
 	/** Applies session-level stream hooks and provider defaults to a side request. */

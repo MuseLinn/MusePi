@@ -13,14 +13,16 @@ import { EVAL_SUBCALL_OP } from "../eval/js/tool-bridge";
 import type { EvalStatusEvent } from "../eval/types";
 import type { RunCodeSubCallRecord, RunCodeToolDetails } from "./run-code";
 
-const INTERNAL_STATUS_OPS = new Set([
-	EVAL_SUBCALL_OP,
-	EVAL_TIMEOUT_PAUSE_OP,
-	EVAL_TIMEOUT_RESUME_OP,
-	"log",
-	"phase",
-	"env",
-]);
+function isInternalStatusOp(op: string): boolean {
+	return (
+		op === EVAL_SUBCALL_OP ||
+		op === EVAL_TIMEOUT_PAUSE_OP ||
+		op === EVAL_TIMEOUT_RESUME_OP ||
+		op === "log" ||
+		op === "phase" ||
+		op === "env"
+	);
+}
 
 interface ProjectedPair {
 	call: ToolCall;
@@ -89,7 +91,7 @@ function projectFromStatusEvent(
 	fallbackId: string,
 	fallbackTimestamp: number,
 ): ProjectedPair | null {
-	if (INTERNAL_STATUS_OPS.has(event.op)) return null;
+	if (isInternalStatusOp(event.op)) return null;
 	const toolName = typeof event.tool === "string" ? event.tool : undefined;
 	if (!toolName) return null;
 	const id = typeof event.toolCallId === "string" && event.toolCallId.length > 0 ? event.toolCallId : fallbackId;

@@ -3,9 +3,9 @@
  *
  * A bot whose code mode resolves non-off (`bots.codeMode` tiers, see
  * bots/lane-policy.ts `resolveBotCodeMode`) gets this tool installed; the
- * script runs on the eval JS backend in a dedicated `:run_code` session with
- * `restrictHostAccess: true` + `allowToolBridge: true`, calling session tools
- * via `await tools.<name>(args)`.
+ * script runs inside a pooled per-session QuickJS-ng WASM isolate under a
+ * dedicated `:run_code` session key with zero host globals, calling session
+ * tools via `await tools.<name>(args)`.
  *
  * Tier assembly lives in session/session-tools.ts (`directToolNamesForMode`
  * in run-code-callable.ts is the single source). The bot-lane denylist stays
@@ -21,10 +21,12 @@ import { type } from "@musepi/musepi-type";
 import type { AgentTool, AgentToolContext, AgentToolResult, AgentToolUpdateCallback } from "@musepi/pi-agent-core";
 import { toolWireSchema } from "@musepi/pi-ai/utils/schema";
 import type { BotCodeMode } from "../bots/store";
-import { jsBackend } from "../eval";
 import type { ExecutorBackend, ExecutorBackendResult } from "../eval/backend";
+import { toExecutorBackendResult } from "../eval/backend-helpers";
 import { EVAL_TIMEOUT_PAUSE_OP, EVAL_TIMEOUT_RESUME_OP } from "../eval/bridge-timeout";
 import { IdleTimeout } from "../eval/idle-timeout";
+import { namespaceSessionId } from "../eval/js";
+import { executeQuickJs } from "../eval/js/quickjs-sandbox";
 import { EVAL_SUBCALL_OP, type WireSubCallResult } from "../eval/js/tool-bridge";
 import { defaultEvalSessionId } from "../eval/session-id";
 import type { EvalStatusEvent } from "../eval/types";
@@ -33,6 +35,7 @@ import type { ToolSession } from "./contract";
 import { resolveEvalBackends } from "./eval-backends";
 import type { OutputMeta } from "./output-meta";
 import { callableRunCodeToolNames, RUN_CODE_ALLOWLIST_SET } from "./run-code-callable";
+import { dryRunValidateRunCode } from "./run-code-dry-run";
 import { getRunCodeJobRegistry, type RunCodeJobHandle } from "./run-code-jobs";
 import { RUN_CODE_MAX_CODEPOINTS, spillRunCodeOutputLog, truncateRunCodeOutput } from "./run-code-output";
 import { preflightRunCode } from "./run-code-preflight";
@@ -209,11 +212,43 @@ export type RunCodeToolDetails = {
 	isError?: boolean;
 };
 
+const quickJsRunCodeBackend: ExecutorBackend = {
+	id: "js",
+	label: "JavaScript (QuickJS-ng)",
+	highlightLang: "javascript",
+	async isAvailable(): Promise<boolean> {
+		return true;
+	},
+	async execute(code, opts): Promise<ExecutorBackendResult> {
+		const result = await executeQuickJs(code, {
+			cwd: opts.cwd,
+			idleTimeoutMs: opts.idleTimeoutMs,
+			signal: opts.signal,
+			sessionId: namespaceSessionId(opts.sessionId),
+			kernelOwnerId: opts.kernelOwnerId,
+			sessionFile: opts.sessionFile,
+			reset: opts.reset,
+			onChunk: opts.onChunk,
+			onStatus: opts.onStatus,
+			session: opts.session,
+			context: opts.context,
+			toolAllowlist: opts.toolAllowlist,
+			toolAllowAll: opts.toolAllowAll,
+			toolEnabledNames: opts.toolEnabledNames,
+			restrictHostAccess: opts.restrictHostAccess,
+			allowToolBridge: opts.allowToolBridge,
+		});
+		return toExecutorBackendResult(result);
+	},
+};
+
 export interface RunCodeToolOptions {
-	/** Backend override for tests; defaults to the eval JS backend. */
+	/** Backend override for tests; defaults to the pooled QuickJS-ng WASM sandbox. */
 	backend?: ExecutorBackend;
 	/** Explicit spill-log directory override for tests. */
 	logDir?: string;
+	/** Override the 500ms taint-tracked dry-run oracle (defaults to true on QuickJS backend). */
+	enableDryRun?: boolean;
 }
 
 interface RunExecutionOutcome {
@@ -244,13 +279,15 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 
 	readonly #backend: ExecutorBackend;
 	readonly #logDir: string | undefined;
+	readonly #enableDryRun: boolean;
 
 	constructor(
 		private readonly session: ToolSession | null,
 		options?: RunCodeToolOptions,
 	) {
-		this.#backend = options?.backend ?? jsBackend;
+		this.#backend = options?.backend ?? quickJsRunCodeBackend;
 		this.#logDir = options?.logDir;
+		this.#enableDryRun = options?.enableDryRun ?? options?.backend === undefined;
 	}
 
 	/** Static prose plus this session's callable-tool signatures; recomputed
@@ -580,6 +617,26 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 				.content([{ type: "text", text: preflight.error }])
 				.error(true)
 				.done();
+		}
+
+		if (this.#enableDryRun && /\btools?\b/.test(preflight.code)) {
+			const schemas = new Map<string, unknown>();
+			for (const source of this.#signatureSources(mode)) {
+				if (source.parameters !== undefined) schemas.set(source.name, source.parameters);
+			}
+			const dryRun = await dryRunValidateRunCode(preflight.code, { schemas });
+			if (!dryRun.ok) {
+				const details: RunCodeToolDetails = {
+					exitCode: 1,
+					durationMs: 0,
+					preflightError: dryRun.error,
+					isError: true,
+				};
+				return toolResult<RunCodeToolDetails>(details)
+					.content([{ type: "text", text: dryRun.error }])
+					.error(true)
+					.done();
+			}
 		}
 
 		const rawTimeout = params.timeout ?? TOOL_TIMEOUTS.run_code.default;

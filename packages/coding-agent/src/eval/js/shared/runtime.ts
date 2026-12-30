@@ -104,7 +104,7 @@ function isStrictBase64(s: string): boolean {
  *     a footgun for callers expecting `Buffer.toString` semantics)
  * Returns `null` if no recovery is possible.
  */
-function coerceImageBase64(data: unknown): string | null {
+export function coerceImageBase64(data: unknown): string | null {
 	if (typeof data === "string") {
 		if (isStrictBase64(data)) return data;
 		if (DECIMAL_CSV_RE.test(data)) {
@@ -719,7 +719,7 @@ function wrapRestrictedGlobals(wrapped: { source: string; asyncWrapped: boolean 
 
 /** Collapse oversized base64 image payloads dumped via `console.log(toolResult)`
  *  so accidental logging cannot exhaust the model-facing output budget. */
-function redactConsoleBase64(text: string): string {
+export function redactConsoleBase64(text: string): string {
 	if (text.length < 140) return text;
 	return text
 		.replace(/("data"\s*:\s*['"]?)[A-Za-z0-9+/=]{120,}(['"]?)/g, "$1[base64 omitted]$2")

@@ -530,12 +530,50 @@ export function stripTypeScriptSyntax(
 const LOOKS_LIKE_TS =
 	/(?:\bimport\s+type\b|\bexport\s+type\b|\b(?:import|export)\s*\{[^}\n]*\btype\s+\w|\binterface\s+\w|\btype\s+\w+\s*=|\b(?:as|satisfies)\s+(?:[A-Z]|\bconst\b)|:\s*(?:string|number|boolean|any|unknown|void|never|object|[A-Z]\w*)\b|<\s*[A-Z]\w*\s*[,>])/;
 
+const UNFOLDED_TYPEOF_GLOBALS = new Set(["require", "module", "exports", "__dirname", "__filename", "Buffer"]);
+
+async function protectTypeofRuntimeGlobals(code: string): Promise<{ code: string; restored: boolean }> {
+	if (!/\btypeof\s+(?:require|module|exports|__dirname|__filename|Buffer)\b/.test(code)) {
+		return { code, restored: false };
+	}
+	const ast = await parseProgram(code);
+	if (!ast) return { code, restored: false };
+	const edits: Array<{ start: number; end: number; text: string }> = [];
+	walkNodes(ast, node => {
+		if (node.type !== "UnaryExpression" || node.operator !== "typeof") return;
+		const arg = node.argument as { type?: string; name?: string; start?: number; end?: number } | undefined;
+		if (
+			arg?.type !== "Identifier" ||
+			typeof arg.name !== "string" ||
+			!UNFOLDED_TYPEOF_GLOBALS.has(arg.name) ||
+			typeof arg.start !== "number" ||
+			typeof arg.end !== "number"
+		) {
+			return;
+		}
+		edits.push({ start: arg.start, end: arg.end, text: `__musepi_typeof_${arg.name}__` });
+	});
+	if (edits.length === 0) return { code, restored: false };
+	edits.sort((a, b) => b.start - a.start);
+	let result = code;
+	for (const edit of edits) {
+		result = result.slice(0, edit.start) + edit.text + result.slice(edit.end);
+	}
+	return { code: result, restored: true };
+}
+
+function restoreTypeofRuntimeGlobals(code: string): string {
+	return code.replace(/__musepi_typeof_(require|module|exports|__dirname|__filename|Buffer)__/g, "$1");
+}
+
 export async function wrapCode(
 	code: string,
 	options?: { publishGlobals?: boolean },
 ): Promise<{ source: string; asyncWrapped: boolean; finalExpressionReturned: boolean }> {
 	const finalExpression = await returnFinalExpression(code);
-	const stripped = stripTypeScript(finalExpression.source);
+	const protectedSource = await protectTypeofRuntimeGlobals(finalExpression.source);
+	const strippedRaw = stripTypeScript(protectedSource.code);
+	const stripped = protectedSource.restored ? restoreTypeofRuntimeGlobals(strippedRaw) : strippedRaw;
 	const importsRewritten = await rewriteImports(stripped);
 	const needsAsyncWrapper = await requiresAsyncWrapper(importsRewritten);
 	const rewritten = {

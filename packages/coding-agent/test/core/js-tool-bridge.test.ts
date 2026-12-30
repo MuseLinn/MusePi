@@ -68,7 +68,15 @@ describe("callSessionTool", () => {
 			undefined,
 		);
 		expect(toolStatusEvents(statuses)).toEqual([
-			expect.objectContaining({ op: "read", path: "/tmp/demo.txt", chars: 5 }),
+			expect.objectContaining({ op: "read", tool: "read", status: "running", summary: "/tmp/demo.txt" }),
+			expect.objectContaining({
+				op: "read",
+				tool: "read",
+				status: "done",
+				ok: true,
+				path: "/tmp/demo.txt",
+				chars: 5,
+			}),
 		]);
 	});
 
@@ -113,8 +121,12 @@ describe("callSessionTool", () => {
 			hasError: true,
 		});
 		expect(toolStatusEvents(statuses)).toEqual([
+			expect.objectContaining({ op: "mcp__demo_fail", tool: "mcp__demo_fail", status: "running" }),
 			expect.objectContaining({
 				op: "mcp__demo_fail",
+				tool: "mcp__demo_fail",
+				status: "error",
+				ok: false,
 				chars: 16,
 				hasError: true,
 				error: "Error: bad input",
@@ -143,8 +155,12 @@ describe("callSessionTool", () => {
 			hasError: true,
 		});
 		expect(toolStatusEvents(statuses)).toEqual([
+			expect.objectContaining({ op: "custom", tool: "custom", status: "running" }),
 			expect.objectContaining({
 				op: "custom",
+				tool: "custom",
+				status: "error",
+				ok: false,
 				chars: 16,
 				hasError: true,
 				error: "preview mismatch",

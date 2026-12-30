@@ -1,12 +1,18 @@
 import type { AgentToolContext } from "@musepi/pi-agent-core";
 import { logger, postmortem, Snowflake, workerHostEntry } from "@musepi/pi-utils";
+import type { SandboxMode, SandboxPolicy } from "@musepi/sandbox";
 import {
 	createWorkerHandle,
 	createWorkerSubprocess,
 	resolveWorkerSpawnCmd,
 	workerEnvFromParent,
+	type WorkerSpawnCommand,
 } from "../../subprocess/worker-client";
 import type { ToolSession } from "../../tools";
+import { resolveApprovalMode } from "../../tools/approval-mode";
+import type { SandboxSurface } from "../../tools/context";
+import { ConfinementRequiredError, needsConfinement, resolveSandboxMode } from "../../tools/execution/confine";
+import { confineArgv } from "../../tools/execution/sandbox-provider";
 import { ToolAbortError, ToolError } from "../../tools/tool-errors";
 import { safeSend as safeSendIpc } from "../../utils/ipc";
 import { EVAL_TIMEOUT_PAUSE_OP, EVAL_TIMEOUT_RESUME_OP } from "../bridge-timeout";
@@ -91,6 +97,7 @@ interface JsSession {
 	hasFallbackOwner: boolean;
 	restrictHostAccess: boolean;
 	allowToolBridge: boolean;
+	confinementMode: SandboxMode;
 }
 
 interface StartingJsSession extends SessionOwners {
@@ -185,6 +192,40 @@ export function setJsEvalWorkerThreadForTests(enabled: boolean): boolean {
 	return previous;
 }
 
+function resolveEvalConfinementMode(session: ToolSession, context?: AgentToolContext): SandboxMode {
+	if (!context?.sandbox) return "danger-full-access";
+	return resolveSandboxMode(
+		resolveApprovalMode(session.settings).mode,
+		session.settings?.get("tools.sandboxMode") as string | undefined,
+	);
+}
+
+async function spawnConfinedJsProcess(
+	sandbox: SandboxSurface,
+	mode: Exclude<SandboxMode, "danger-full-access">,
+	cwd: string,
+	sessionId: string,
+): Promise<WorkerHandle> {
+	const baseCommand = resolveWorkerSpawnCmd(JS_EVAL_PROCESS_ARG);
+	let confinedArgv: string[];
+	try {
+		const confined = await confineArgv({ sandbox }, baseCommand.cmd, {
+			mode,
+			workspaceRoot: cwd,
+			sessionId: sessionId as SandboxPolicy["sessionId"],
+		});
+		confinedArgv = [...confined.argv];
+	} catch (error) {
+		if (error instanceof ConfinementRequiredError) throw error;
+		throw new ConfinementRequiredError(mode, error instanceof Error ? error.message : String(error));
+	}
+	try {
+		return spawnJsProcess({ ...baseCommand, cmd: confinedArgv });
+	} catch (error) {
+		throw new ConfinementRequiredError(mode, error instanceof Error ? error.message : String(error));
+	}
+}
+
 export async function executeInVmContext(options: {
 	sessionKey: string;
 	sessionId: string;
@@ -236,6 +277,7 @@ export async function executeInVmContext(options: {
 		const inFlight = resettingSessions.get(sessionKey);
 		if (inFlight) await inFlight.catch(() => undefined);
 	}
+	const confinementMode = resolveEvalConfinementMode(options.session, options.context);
 	const session = await acquireSession(
 		sessionKey,
 		{
@@ -247,6 +289,7 @@ export async function executeInVmContext(options: {
 		},
 		options.timeoutMs,
 		options.ownerId,
+		{ confinementMode, sandbox: options.context?.sandbox },
 	);
 	return await runOnce(session, options);
 }
@@ -333,6 +376,7 @@ export async function smokeTestJsEvalWorker(): Promise<void> {
 		hasFallbackOwner: false,
 		restrictHostAccess: false,
 		allowToolBridge: false,
+		confinementMode: "danger-full-access",
 	};
 	try {
 		await initWorker(session, { cwd: process.cwd(), sessionId: "smoke" }, WORKER_INIT_TIMEOUT_MS);
@@ -434,18 +478,25 @@ async function acquireSession(
 	snapshot: SessionSnapshot,
 	timeoutMs?: number,
 	ownerId?: string,
+	confinement?: { confinementMode: SandboxMode; sandbox?: SandboxSurface },
 ): Promise<JsSession> {
 	const wantRestrict = snapshot.restrictHostAccess === true;
 	const wantAllowBridge = wantRestrict && snapshot.allowToolBridge === true;
+	const wantConfinement: SandboxMode = confinement?.confinementMode ?? "danger-full-access";
 	const existing = sessions.get(sessionKey);
 	if (existing && existing.state === "alive") {
 		if (existing.restrictHostAccess !== wantRestrict || existing.allowToolBridge !== wantAllowBridge) {
 			throw new ToolError(`Cannot reuse JS eval session "${sessionKey}" with different host-access flags`);
 		}
-		existing.sessionId = snapshot.sessionId;
-		existing.cwd = snapshot.cwd;
-		attachSessionOwner(existing, snapshot.sessionId, ownerId);
-		return existing;
+		if (existing.confinementMode !== wantConfinement) {
+			if (sessions.get(sessionKey) === existing) sessions.delete(sessionKey);
+			await killSession(existing, new ToolError("JS sandbox confinement mode changed"), { force: true });
+		} else {
+			existing.sessionId = snapshot.sessionId;
+			existing.cwd = snapshot.cwd;
+			attachSessionOwner(existing, snapshot.sessionId, ownerId);
+			return existing;
+		}
 	}
 	const starting = startingSessions.get(sessionKey);
 	if (starting) {
@@ -454,14 +505,29 @@ async function acquireSession(
 		if (started.restrictHostAccess !== wantRestrict || started.allowToolBridge !== wantAllowBridge) {
 			throw new ToolError(`Cannot reuse JS eval session "${sessionKey}" with different host-access flags`);
 		}
-		return started;
+		if (started.confinementMode === wantConfinement) {
+			return started;
+		}
+		if (sessions.get(sessionKey) === started) sessions.delete(sessionKey);
+		await killSession(started, new ToolError("JS sandbox confinement mode changed"), { force: true });
 	}
 	let startingSession!: StartingJsSession;
 
 	const startup = (async (): Promise<JsSession> => {
 		// Attach the message listener before sending init. Both Bun Worker messages
 		// and subprocess IPC can arrive immediately after the evaluator loads.
-		const worker = spawnJsWorker();
+		const confined = needsConfinement(wantConfinement);
+		if (confined && !confinement?.sandbox) {
+			throw new ConfinementRequiredError(wantConfinement, "the musepi-sandbox plugin is not mounted on this host");
+		}
+		const worker = confined
+			? await spawnConfinedJsProcess(
+					confinement!.sandbox!,
+					wantConfinement as Exclude<SandboxMode, "danger-full-access">,
+					snapshot.cwd,
+					snapshot.sessionId,
+				)
+			: spawnJsWorker();
 		const session: JsSession = {
 			sessionKey,
 			sessionId: snapshot.sessionId,
@@ -473,6 +539,7 @@ async function acquireSession(
 			hasFallbackOwner: false,
 			restrictHostAccess: wantRestrict,
 			allowToolBridge: wantAllowBridge,
+			confinementMode: wantConfinement,
 		};
 		// Init headroom is the fixed infrastructure floor; the caller's per-cell timeout
 		// dominates when larger so users can grant more by raising `timeout` on a cell.
@@ -484,9 +551,17 @@ async function acquireSession(
 			} catch (error) {
 				// Runtime crash/load failures surface asynchronously via the runtime's
 				// error callback, after the synchronous spawn try/catch has returned.
-				// Preserve the full process -> Worker -> inline ladder for those failures.
 				const failed = session.worker;
 				await failed.terminate().catch(() => undefined);
+				// Fail closed when OS confinement was requested: never downgrade a
+				// confined session to an unconfined Bun Worker or inline evaluator.
+				if (confined) {
+					if (error instanceof ConfinementRequiredError) throw error;
+					throw new ConfinementRequiredError(
+						wantConfinement,
+						error instanceof Error ? error.message : String(error),
+					);
+				}
 				if (failed.mode === "inline") throw error;
 				if (failed.mode === "process") {
 					logger.warn("JS eval subprocess init failed; retrying with a Bun Worker", {
@@ -806,9 +881,9 @@ function spawnBunWorker(): WorkerHandle {
 	}
 }
 
-function spawnJsProcess(): WorkerHandle {
+function spawnJsProcess(spawnCommandOverride?: WorkerSpawnCommand): WorkerHandle {
 	const spawned = createWorkerSubprocess<WorkerOutbound>({
-		spawnCommand: resolveWorkerSpawnCmd(JS_EVAL_PROCESS_ARG),
+		spawnCommand: spawnCommandOverride ?? resolveWorkerSpawnCmd(JS_EVAL_PROCESS_ARG),
 		env: workerEnvFromParent(),
 		exitLabel: "JS eval worker",
 		detached: shouldDetachKernel(process.platform),
