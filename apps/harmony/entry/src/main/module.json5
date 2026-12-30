@@ -18,6 +18,12 @@
 			}
 		],
 		"pages": "$profile:main_pages",
+		// EasyGo / 平行视界 (API 23+). Display modes stay `original` because
+		// this shell is a single Index WebView: system router split would
+		// duplicate that page. API 26 wideSplit/squareSplit still declare
+		// the 1:2–2:1 draggable divider contract; the in-app Chat | inspector
+		// split owns the actual columns on foldables and tablets.
+		"easyGo": "$profile:easy_go",
 		"requestPermissions": [
 			{
 				"name": "ohos.permission.INTERNET",

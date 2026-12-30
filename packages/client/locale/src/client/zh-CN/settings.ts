@@ -1153,6 +1153,12 @@ export const settings = {
 	"settings.agentOrbAvatar.info":
 		"在会话顶部的胶囊里显示 Agent 的动效头像；关闭后胶囊只保留状态文字。你的头像在左栏底部的账户入口，点开是账户与设置菜单。",
 	"settings.previewImage": "预览图片",
+	"settings.imageSrEnhance": "增强",
+	"settings.imageSrEnhancing": "正在增强…",
+	"settings.imageSrShowOriginal": "原图",
+	"settings.imageSrShowEnhanced": "增强图",
+	"settings.imageSrFailed": "无法增强这张图片",
+	"settings.imageSrStatus": "{width}×{height}",
 	"settings.workspaceMemory": "工作区记忆",
 	"settings.workspaceMemoryDescription":
 		"在工作区中保存并复用长期上下文，新会话生效。开启后可能增加模型调用和 Token 成本。",

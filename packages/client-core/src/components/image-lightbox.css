@@ -238,6 +238,28 @@
 	right: 14px;
 }
 
+.tr-img-lb-sr {
+	position: absolute;
+	top: 128px;
+	right: 16px;
+	z-index: 11;
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	max-width: calc(100% - 32px);
+	padding: 4px 8px;
+	border-radius: var(--radius-full);
+	border: 1px solid var(--border-strong);
+	background: var(--bg-overlay);
+	color: var(--fg);
+}
+
+.tr-img-lb-sr-meta {
+	font-size: var(--ui-font-size-xs);
+	color: var(--fg-muted);
+	font-variant-numeric: tabular-nums;
+}
+
 .tr-img-lb-count {
 	position: absolute;
 	bottom: 14px;

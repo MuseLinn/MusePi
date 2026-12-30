@@ -100,6 +100,13 @@ async function renderApp({
 	if (!client) throw new Error("connection did not start");
 	vi.spyOn(client, "rpc").mockImplementation((async (method: string): Promise<unknown> => {
 		if (method === "git.status") return { branch: "main", staged: [], unstaged: [], untracked: [] };
+		if (method === "workspace.tree") {
+			return {
+				rootPath: "/Users/dev/Projects/MusePi",
+				truncated: false,
+				entries: [{ name: "README.md", path: "README.md", isDir: false, size: 12, mtime: 1, depth: 0 }],
+			};
+		}
 		if (method === "fs.list") return { path: "/Users/dev/Projects/MusePi", entries: [] };
 		if (method === "terminal.list") return { terminals: [] };
 		if (method === "notes.list") return { notes: [] };
@@ -235,6 +242,25 @@ describe("Mobile right-split inspector & auto-collapsing sidebar (>= 720px)", ()
 		// Chat transcript and composer remain live beside the inspector.
 		expect(document.querySelector(".sh-transcript") !== null).toBe(true);
 		expect(document.querySelector(".sh-composer") !== null).toBe(true);
+		expect(document.querySelector("[data-inspector-split-divider]") !== null).toBe(true);
+
+		await act(async () => {
+			document.querySelector<HTMLButtonElement>('[data-inspector-switch="terminal"]')?.click();
+			await Bun.sleep(20);
+		});
+		expect(document.querySelector("[data-mobile-inspector]")?.getAttribute("data-inspector-tab")).toBe("terminal");
+		expect(document.querySelector(".sh-transcript") !== null).toBe(true);
+
+		await act(async () => {
+			document.querySelector<HTMLButtonElement>('[data-inspector-switch="preview"]')?.click();
+			await Bun.sleep(20);
+		});
+		expect(document.querySelector("[data-mobile-inspector]")?.getAttribute("data-inspector-tab")).toBe("preview");
+
+		await act(async () => {
+			document.querySelector<HTMLButtonElement>('[data-inspector-switch="files"]')?.click();
+			await Bun.sleep(20);
+		});
 
 		// Switch tab to Changes inside inspector top bar.
 		await act(async () => {
@@ -302,6 +328,7 @@ describe("Portrait phone inspector slide-over & modal sheets (< 720px)", () => {
 			await Bun.sleep(20);
 		});
 		expect(document.querySelector("[data-mobile-inspector]") === null).toBe(true);
+		expect(document.querySelector("[data-inspector-split-divider]") === null).toBe(true);
 	});
 
 	it("opens transient utility panels (board) in AdaptiveModalSheet on portrait phone while preserving chat", async () => {
@@ -316,5 +343,36 @@ describe("Portrait phone inspector slide-over & modal sheets (< 720px)", () => {
 			await Bun.sleep(240);
 		});
 		expect(document.querySelector('[data-adaptive-sheet="board"]') === null).toBe(true);
+	});
+});
+
+describe("HarmonyOS rail foldable inspector split", () => {
+	it("keeps Chat beside Files on a wide HarmonyOS rail window and collapses the web session sidebar", async () => {
+		document.documentElement.dataset.harmonyChrome = "rail";
+		Object.defineProperty(window, "screen", {
+			configurable: true,
+			value: { width: 940, height: 820 },
+		});
+		await renderApp({ mobile: true, width: 940, height: 820 });
+
+		expect(document.querySelector("[data-mobile-split-sidebar]") === null).toBe(true);
+
+		await act(async () => {
+			window.dispatchEvent(new CustomEvent("musepi:open-inspector", { detail: { tab: "files" } }));
+			await Bun.sleep(20);
+		});
+		expect(document.querySelector('[data-mobile-inspector="split"]') !== null).toBe(true);
+		expect(document.querySelector("[data-inspector-split-divider]") !== null).toBe(true);
+		expect(document.querySelector(".sh-app")?.classList.contains("sh-app--inspector-split")).toBe(true);
+		expect(document.querySelector(".sh-transcript") !== null).toBe(true);
+		expect(document.querySelector(".sh-composer") !== null).toBe(true);
+		expect(document.querySelector(".sh-rail") === null).toBe(true);
+
+		await act(async () => {
+			window.dispatchEvent(new CustomEvent("musepi:open-inspector", { detail: { tab: "terminal" } }));
+			await Bun.sleep(20);
+		});
+		expect(document.querySelector("[data-mobile-inspector]")?.getAttribute("data-inspector-tab")).toBe("terminal");
+		expect(document.querySelector(".sh-transcript") !== null).toBe(true);
 	});
 });

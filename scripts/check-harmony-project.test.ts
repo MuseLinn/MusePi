@@ -14,6 +14,7 @@ function makeTempHarmonyRepo(): string {
 	fs.mkdirSync(path.join(root, "apps/harmony/AppScope"), { recursive: true });
 	fs.mkdirSync(path.join(root, "apps/harmony/entry/src/main/ets/common"), { recursive: true });
 	fs.mkdirSync(path.join(root, "apps/harmony/entry/src/main/ets/pages"), { recursive: true });
+	fs.mkdirSync(path.join(root, "apps/harmony/entry/src/main/resources/base/profile"), { recursive: true });
 
 	fs.writeFileSync(
 		path.join(root, "apps/harmony/AppScope/app.json5"),
@@ -25,8 +26,16 @@ function makeTempHarmonyRepo(): string {
 	fs.writeFileSync(
 		path.join(root, "apps/harmony/entry/src/main/module.json5"),
 		`{
-			"module": { "name": "entry", "mainElement": "EntryAbility", "abilities": [{ "name": "EntryAbility" }] }
+			"module": { "name": "entry", "mainElement": "EntryAbility", "easyGo": "$profile:easy_go", "abilities": [{ "name": "EntryAbility" }] }
 		}`,
+	);
+	fs.writeFileSync(
+		path.join(root, "apps/harmony/entry/src/main/resources/base/profile/easy_go.json"),
+		`{ "common": { "displayModeOptions": { "wideWindowMode": "original" } } }`,
+	);
+	fs.writeFileSync(
+		path.join(root, "apps/harmony/entry/src/main/ets/common/image-sr-policy.ets"),
+		`export const IMAGE_SR_MIN_API = 26;\n`,
 	);
 	fs.writeFileSync(
 		path.join(root, "apps/harmony/entry/src/main/ets/common/bridge-policy.ets"),

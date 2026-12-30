@@ -459,7 +459,10 @@ export const shell = {
 	"shell.close": "关闭",
 	"shell.inspectorFiles": "文件",
 	"shell.inspectorChanges": "变更",
+	"shell.inspectorTerminal": "终端",
+	"shell.inspectorPreview": "预览",
 	"shell.closeInspector": "关闭预览栏",
+	"shell.inspectorSplitDivider": "调整对话与预览栏宽度",
 	"shell.panelUtilities": "终端 · 笔记 · MCP",
 	"shell.panelAgents": "代理",
 

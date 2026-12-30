@@ -85,7 +85,7 @@ export interface HeaderBarProps {
 	/** Currently open peer panel; null = transcript. */
 	activePanel: PeerPanel | null;
 	/** Currently open mobile right-split/sheet inspector tab (files or changes). */
-	activeInspectorTab?: "files" | "changes" | null;
+	activeInspectorTab?: "files" | "changes" | "terminal" | "preview" | null;
 	onSelectPanel(panel: PeerPanel | null): void;
 	/** Current connection link (highlighted in the switcher). */
 	currentLink: string;

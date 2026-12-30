@@ -82,6 +82,7 @@ import { triggerHaptic } from '../common/haptics';
 import { motionSpatialDefault, motionSpatialFast, motionSpatialRelease, motionSpatialSlow } from '../common/motion-tokens';
 import { applyAppLanguage } from '../common/locale';
 import { MuseSpeechEngine, MuseSpeechRecognizer, SpeechRecognizerSnapshot } from '../common/speech-engine';
+import { imageSrService } from '../common/image-sr';
 import { publishCardData } from '../form/EntryFormAbility';
 import { MuseSettings, animateSettingsPush } from '../components/MuseSettings';
 import { MuseOnboarding } from '../components/MuseOnboarding';
@@ -752,6 +753,15 @@ interface MuseBridgeObject {	getSystemBars: () => string;
 	stopSpeaking: () => void;
 	/** Settings Agent async callback returning structured JSON back to MuseSettings. */
 	reportSettingsAgentResult: (json: string, requestId: string) => void;
+	/**
+	 * `{available, api, reason}` for API 26 ImageSRAnalyzer. Unavailable on
+	 * older HarmonyOS so the page hides the enhance control.
+	 */
+	getImageSrCapability: () => Promise<string>;
+	/** Super-resolve one encoded image; returns JSON with the 4× result or an error. */
+	superResolveImage: (dataUrl: string) => Promise<string>;
+	/** Drop an in-flight super-resolution so a closed preview cannot leak PixelMaps. */
+	cancelImageSr: () => void;
 }
 
 @Entry
@@ -1617,6 +1627,7 @@ struct Index {
 
 	aboutToDisappear(): void {
 		this.webBridge?.detach();
+		imageSrService.cancel();
 		this.composerAsr.shutdown();
 		this.bridgeTts.shutdown();
 		this.clearSettingsAgentTimer();
@@ -2223,6 +2234,18 @@ struct Index {
 			console.warn(`[musepi] clipboard write failed: ${JSON.stringify(e)}`);
 			return false;
 		}
+	}
+
+	async getImageSrCapability(): Promise<string> {
+		return await imageSrService.capabilityJson();
+	}
+
+	async superResolveImage(dataUrl: string): Promise<string> {
+		return await imageSrService.superResolve(dataUrl);
+	}
+
+	cancelImageSr(): void {
+		imageSrService.cancel();
 	}
 
 	/**
@@ -9823,6 +9846,9 @@ struct Index {
 				this.bridgeSpeakText(text, locale, rate, pitch),
 			stopSpeaking: (): void => this.bridgeStopSpeaking(),
 			reportSettingsAgentResult: (json: string, requestId: string): void => this.reportSettingsAgentResult(json, requestId),
+			getImageSrCapability: (): Promise<string> => this.getImageSrCapability(),
+			superResolveImage: (dataUrl: string): Promise<string> => this.superResolveImage(dataUrl),
+			cancelImageSr: (): void => this.cancelImageSr(),
 		};
 	}
 
@@ -9956,7 +9982,7 @@ struct Index {
 							// Async credential, biometric & speech surface.
 							'putCredential', 'getCredential', 'deleteCredential', 'authenticate', 'isAuthAvailable',
 							'getSpeechCapabilities', 'startDictation', 'stopDictation', 'speakText', 'stopSpeaking',
-							'reportSettingsAgentResult'],
+							'reportSettingsAgentResult', 'getImageSrCapability', 'superResolveImage', 'cancelImageSr'],
 						controller: this.controller,
 					})
 					.onPermissionRequest((event) => {
