@@ -1,0 +1,5 @@
+# Consistency record for motion-effects.md / motion-effects.zh-CN.md
+# Blob hashes at last confirmed-consistent state. Edit one side -> update the other
+# in the same PR, then re-record: bun run verify-translation-pairing --write docs/gui/motion-effects
+motion-effects.md: 5c0fb9186fbd363cfde4923ad923f30a0aedb064
+motion-effects.zh-CN.md: b3030306f5f33b0e23e9b7c3d51cd04d17a04706

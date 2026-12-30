@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { withNoOrphansForWorker } from "./worker-client";
+import { withNoOrphansForWorker, workerEnvFromParent } from "./worker-client";
 
 describe("withNoOrphansForWorker", () => {
 	test("injects --no-orphans for non-detached Bun worker spawns", () => {
@@ -30,5 +30,19 @@ describe("withNoOrphansForWorker", () => {
 	test("leaves non-Bun executables untouched", () => {
 		const cmd = ["/usr/local/bin/musepi", "--worker"];
 		expect(withNoOrphansForWorker(cmd, false)).toEqual(cmd);
+	});
+});
+
+describe("workerEnvFromParent", () => {
+	test("strips inherited BUN_FEATURE_FLAG_NO_ORPHANS unless explicitly overridden", () => {
+		const prev = process.env.BUN_FEATURE_FLAG_NO_ORPHANS;
+		process.env.BUN_FEATURE_FLAG_NO_ORPHANS = "1";
+		try {
+			expect(workerEnvFromParent().BUN_FEATURE_FLAG_NO_ORPHANS).toBeUndefined();
+			expect(workerEnvFromParent({ BUN_FEATURE_FLAG_NO_ORPHANS: "1" }).BUN_FEATURE_FLAG_NO_ORPHANS).toBe("1");
+		} finally {
+			if (prev === undefined) delete process.env.BUN_FEATURE_FLAG_NO_ORPHANS;
+			else process.env.BUN_FEATURE_FLAG_NO_ORPHANS = prev;
+		}
 	});
 });

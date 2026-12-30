@@ -374,13 +374,18 @@ describe("gemini-tts (Gemini 3.8 Flash TTS)", () => {
 			const service = new SpeechService({ get: () => undefined, broadcast: () => {} });
 			// Legacy local voice id ("af_heart") must fall back safely to configured tts.geminiVoice.
 			const res = (await service.ttsSynthesize({ text: "Hello desktop", voice: "af_heart" })) as {
-				audio: number[] | null;
+				audioBase64?: string | null;
+				encoding?: "pcm16le" | "mp3";
+				rateApplied?: boolean;
 				sampleRate: number;
 				error?: string;
 			};
 			expect(res.error).toBeUndefined();
+			expect(res.encoding).toBe("pcm16le");
+			expect(res.rateApplied).toBe(false);
 			expect(res.sampleRate).toBe(24_000);
-			expect(res.audio?.length).toBe(pcmSamples.length);
+			expect(typeof res.audioBase64).toBe("string");
+			expect(Buffer.from(res.audioBase64!, "base64").byteLength).toBe(pcmSamples.length * 2);
 			expect(capturedBody.model).toBe("gemini-3.8-flash-lite-tts");
 			expect(capturedBody.generation_config).toEqual({ speech_config: [{ voice: "Puck" }] });
 		} finally {

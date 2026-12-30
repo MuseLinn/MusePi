@@ -664,8 +664,11 @@ describe("UI polish regressions", () => {
 			/\[data-platform="win32"\] :is\([^)]*\.gui-dialog-backdrop[^)]*\.gui-palette-backdrop[^)]*\)\s*\{\s*background-color: color-mix/,
 		);
 
-		const baseCss = readFileSync(resolve(import.meta.dir, "../src/styles/gui-base.css"), "utf8");
-		const scrollFrameBlock = baseCss.match(/\.gui-scroll-frame \{[\s\S]*?\n\}/)?.[0] ?? "";
+		const scrollEdgeCss = readFileSync(
+			resolve(import.meta.dir, "../../../packages/client/ui-primitives/src/client/ScrollEdgeBlur.css"),
+			"utf8",
+		);
+		const scrollFrameBlock = scrollEdgeCss.match(/\.gui-scroll-frame \{[\s\S]*?\n\}/)?.[0] ?? "";
 		expect(scrollFrameBlock).toContain("isolation: isolate;");
 
 		const ptrCss = readFileSync(resolve(import.meta.dir, "../src/styles/gui-pointer-light.css"), "utf8");

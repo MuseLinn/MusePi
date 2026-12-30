@@ -205,6 +205,16 @@ async function tokenReady(entry: ConnectorCatalogEntry): Promise<boolean> {
 	return hasConnectorSecrets(entry.id, requiredTokenKeys(entry));
 }
 
+/** Whether an OAuth catalog entry must use RFC 8628 device authorization. */
+function isDeviceOnlyOAuth(entry: ConnectorCatalogEntry): boolean {
+	return (
+		entry.auth.mode === "oauth" &&
+		entry.oauth?.clientId !== undefined &&
+		entry.oauth?.clientSecret === undefined &&
+		entry.oauth?.deviceAuthorizationUrl !== undefined
+	);
+}
+
 async function toItem(
 	entry: ConnectorCatalogEntry,
 	enabled: boolean,
@@ -228,8 +238,7 @@ async function toItem(
 				}
 			: {}),
 		authMode: entry.auth.mode,
-		deviceAuth:
-			entry.auth.mode === "oauth" && entry.oauth?.clientId !== undefined && entry.oauth?.clientSecret === undefined,
+		deviceAuth: isDeviceOnlyOAuth(entry),
 		tokenSet: await tokenReady(entry),
 		...(locked ? { locked: true } : {}),
 		enabled,
@@ -425,7 +434,7 @@ export class ConnectorCatalogService implements DaemonService {
 			// Nothing is enabled before the person actually signs in. A failed or
 			// abandoned browser/device flow must leave the row where it started,
 			// not enabled with its primary action reading "disconnect".
-			const deviceOnly = entry.oauth?.clientId !== undefined && entry.oauth?.clientSecret === undefined;
+			const deviceOnly = isDeviceOnlyOAuth(entry);
 			return {
 				ok: true,
 				id,
