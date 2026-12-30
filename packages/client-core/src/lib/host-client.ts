@@ -39,6 +39,7 @@ import type {
 	PendingAskRequest,
 	PendingHandoff,
 	SessionClient,
+	TerminalStreamEvent,
 	TranscriptResult,
 } from "./client.js";
 import { detectClientSurface } from "./surface.js";
@@ -242,6 +243,7 @@ export class HostClient implements SessionClient {
 	 *  once per connection so `bots.changed` / `session.reactions.changed` /
 	 *  `stt.download*` arrive cleanly. */
 	#daemonListeners = new Set<(payload: Record<string, unknown>) => void>();
+	#terminalListeners = new Set<(event: TerminalStreamEvent) => void>();
 	#daemonSubscribed = false;
 
 	// Session state (mirrors PeerClient's internal state).
@@ -754,6 +756,13 @@ export class HostClient implements SessionClient {
 		};
 	}
 
+	onTerminalEvent(listener: (event: TerminalStreamEvent) => void): () => void {
+		this.#terminalListeners.add(listener);
+		return () => {
+			this.#terminalListeners.delete(listener);
+		};
+	}
+
 	get plaintext(): boolean {
 		return false;
 	}
@@ -1049,7 +1058,8 @@ export class HostClient implements SessionClient {
 		const payload = record.payload;
 		if (typeof kind !== "string") return;
 		const envelopeSessionId = typeof record.sessionId === "string" ? record.sessionId : undefined;
-		this.#handleStreamEvent(kind, payload, envelopeSessionId);
+		const seq = typeof record.seq === "number" ? record.seq : 0;
+		this.#handleStreamEvent(kind, payload, envelopeSessionId, seq);
 	}
 
 	#upsertApproval(approval: ExtendedApprovalRequest): void {
@@ -1120,7 +1130,7 @@ export class HostClient implements SessionClient {
 		}
 	}
 
-	#handleStreamEvent(kind: string, payload: unknown, envelopeSessionId?: string): void {
+	#handleStreamEvent(kind: string, payload: unknown, envelopeSessionId?: string, seq = 0): void {
 		const payloadRecord = asRecord(payload);
 		const eventSessionId =
 			envelopeSessionId ?? (typeof payloadRecord?.sessionId === "string" ? payloadRecord.sessionId : undefined);
@@ -1332,6 +1342,17 @@ export class HostClient implements SessionClient {
 					this.#pushNotice("info", payloadRecord.text);
 				}
 				break;
+			}
+			case "terminal-output":
+			case "terminal-exit":
+			case "terminal-state": {
+				const event: TerminalStreamEvent = {
+					kind,
+					seq,
+					payload: payloadRecord ?? {},
+				};
+				for (const listener of [...this.#terminalListeners]) listener(event);
+				return;
 			}
 			default:
 				return;

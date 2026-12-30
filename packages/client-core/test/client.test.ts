@@ -604,4 +604,29 @@ describe("PeerClient frame apply", () => {
 		expect(after.agents).not.toBe(before.agents);
 		expect(after.entries).toBe(before.entries);
 	});
+
+	it("fans terminal-event frames out to onTerminalEvent without rewriting the snapshot", () => {
+		const client = liveClient();
+		const seen: Array<{ kind: string; id: unknown }> = [];
+		const off = client.onTerminalEvent(event => {
+			seen.push({ kind: event.kind, id: event.payload.id });
+		});
+		const before = client.getSnapshot();
+		client.applyFrameForTest({
+			t: "terminal-event",
+			kind: "terminal-output",
+			seq: 3,
+			payload: { id: "term-1", data: "hello" },
+		});
+		expect(seen).toEqual([{ kind: "terminal-output", id: "term-1" }]);
+		expect(client.getSnapshot()).toBe(before);
+		off();
+		client.applyFrameForTest({
+			t: "terminal-event",
+			kind: "terminal-exit",
+			seq: 4,
+			payload: { id: "term-1", code: 0 },
+		});
+		expect(seen).toEqual([{ kind: "terminal-output", id: "term-1" }]);
+	});
 });

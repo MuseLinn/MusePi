@@ -1506,6 +1506,9 @@ export class CollabHost {
 		"terminal.list": true,
 		"terminal.read": true,
 		"mcp.servers.list": true,
+		"mcp.apps.list": true,
+		"mcp.apps.readResource": true,
+		"mcp.apps.getModelContext": true,
 		"workspace.list": true,
 		"index.search": true,
 	};
@@ -1546,6 +1549,9 @@ export class CollabHost {
 		"attachment.begin": true,
 		"attachment.chunk": true,
 		"attachment.commit": true,
+		"mcp.apps.callTool": true,
+		"mcp.apps.updateModelContext": true,
+		"mcp.apps.clearModelContext": true,
 	};
 
 	/** RPC methods that mutate host state; read-only peers get them rejected. */

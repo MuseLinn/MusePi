@@ -150,6 +150,7 @@ import { useFoldScreen } from "./lib/use-fold-screen";
 import { useDesktopSurface, useMobileSurface } from "./lib/use-mobile-surface";
 import { type SessionClient, usePeerSelector } from "./lib/use-peer";
 import { usePredictiveBack } from "./lib/use-predictive-back";
+import { MobileMcpAppCard } from "./mcp-apps/MobileMcpAppCard";
 import type { McpAppToolCardMeta } from "./mcp-apps/tool-card-meta";
 import type { ToolRenderHost } from "./tool-render";
 import { UI_BLOCK_ANSWER_EVENT } from "./ui-blocks/answers.js";
@@ -298,20 +299,6 @@ function asAskRequest(raw: PendingAskRequest): AskRequest | null {
 
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function MobileMcpAppPreview({ meta }: { meta: McpAppToolCardMeta }): ReactNode {
-	return (
-		<div className="sh-mcp-app-preview" role="region" aria-label={t("tools.mcpAppPreviewLabel")}>
-			<div className="sh-mcp-app-preview-copy">
-				<span className="sh-mcp-app-preview-title">
-					{meta.serverName} · {meta.toolName}
-				</span>
-				<span className="sh-mcp-app-preview-uri">{meta.resourceUri}</span>
-			</div>
-			<span className="sh-dock-stack-badge">{t("tools.mcpAppPreviewLabel")}</span>
-		</div>
-	);
 }
 
 function MobileInteractiveDock({ client, sessionId }: { client: SessionClient; sessionId: string | null }): ReactNode {
@@ -2680,6 +2667,7 @@ function Session({
 				uiRequest: snap.uiRequest,
 				title: liveTitle,
 				wasActive: liveWasActiveRef.current,
+				sessionId: snap.focusedSessionId,
 				labels: {
 					running: t("agents.agentStatusRunning"),
 					done: t("agents.agentStatusIdle"),
@@ -3522,7 +3510,18 @@ function Session({
 									onOpenBotIdentity={openBotIdentity}
 									onOpenTrace={(trace, target) => setOpenTrace({ trace, target })}
 									onOpenCompaction={entry => setOpenCompaction(entry)}
-									renderMcpApp={mobile ? meta => <MobileMcpAppPreview meta={meta} /> : undefined}
+									renderMcpApp={
+										mobile
+											? meta => (
+													<MobileMcpAppCard
+														client={client}
+														meta={meta}
+														sessionId={focusedSessionId}
+														cwd={sessionCwd}
+													/>
+												)
+											: undefined
+									}
 								/>
 							</PullToRefresh>
 							<ComputerViewerPip client={client} />

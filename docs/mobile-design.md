@@ -346,8 +346,8 @@ React 侧用 `useMobileSurface()` 取同一判定，折叠、旋转、改窗口�
 ### 6.1 键盘（Keyboard）
 
 - 配置：`resize: "none"` + `resizeOnFullScreen: true` + `autoBackdropColor: "dom"`（capacitor.config.ts）；
-- 事件：`keyboardWillShow/Hide` → `setKeyboardInset()`（两个壳共用的唯一写入点：Capacitor 在
-  mobile.tsx，ArkTS 在 `__harmonyKeyboard`）；它写 `--mp-keyboard-inset` 并切 `sh-ime-open`；
+- 事件：`keyboardWillShow/Hide` 与 `keyboardDidShow/Hide` → `setKeyboardInset()`（两个壳共用的唯一写入点：Capacitor 在
+  mobile.tsx，ArkTS 在 `__harmonyKeyboard`）；它写 `--mp-keyboard-inset` 并切 `sh-ime-open`。Android `Insets.insetsChanged` 携带的 `ime` 高度作为同一写入点的补充，覆盖 Will 事件高度滞后或旋转时漏发的情况；
 - `sh-ime-open`：键盘占住底部时 tab bar 在 IME 后面，不能再为它留 `--sh-tabbar-space`，否则
   composer 与键盘之间出现一条死区；该状态类把 `.sh-app`/`.sh-connect`/`.sh-composer` 的底距
   收敛到键盘 inset 本身（safe-bottom 随之失效，那部分屏幕已被键盘占据）；
@@ -372,7 +372,7 @@ React 侧用 `useMobileSurface()` 取同一判定，折叠、旋转、改窗口�
   会话返回）用 `useBackLayer(priority, active, handler, onProgress?)` 注册自己的关闭与可选进度 handler；
   `setupAndroidBackHandler` 调 `dispatchBack()` 从最高优先级到最低逐个尝试，第一个
   消费的停止——**一次 back 只关一层**，不再广播 CustomEvent；
-- **预测性返回进度**：`MainActivity` 在 `onStart()` 中一次性注册 `OnBackPressedCallback`（位于 Capacitor 回调之上），将 `handleOnBackStarted` / `Progressed` / `Cancelled` 通过 `window.__musepiBackProgress(phase, progress, edge)` 推送给 Web 层；`dispatchBackProgress()` 仅派发给当前栈顶层（不向下穿透）。`SessionsSheet`（90）与全屏面板/设置（60）经 `usePredictiveBack(ref)` 写入 `--pb-progress`、`--pb-edge` 与 `data-predictive-back="active"` 预览位移动画，取消时按 `spatialRelease` 弹簧回弹；`prefers-reduced-motion` 与 `.gui-motion-off` 下禁用变换。提交时禁用自身回调并转发给 Capacitor 的 `onBackPressed()`，进度回调不可用时自动退化为普通返回；
+- **预测性返回进度**：`MainActivity` 在 `onStart()` 中一次性注册 `OnBackPressedCallback`（位于 Capacitor 回调之上），将 `handleOnBackStarted` / `Progressed` / `Cancelled` 通过 `window.__musepiBackProgress(phase, progress, edge)` 推送给 Web 层；`dispatchBackProgress()` 仅派发给当前栈顶层（不向下穿透）。`SessionsSheet`（90）与全屏面板/设置（60）经 `usePredictiveBack(ref)` 写入 `--pb-progress`、`--pb-edge` 与 `data-predictive-back="active"` 预览位移动画，取消时按 `spatialRelease` 弹簧回弹；`prefers-reduced-motion` 与 `.gui-motion-off` 下禁用变换。提交时先推送 `commit` 以清除预览位移，再禁用自身回调并转发给 Capacitor 的 `onBackPressed()`，进度回调不可用时自动退化为普通返回；
 - 桌面 web 不加载该监听，浏览器历史不受影响；
 - 边界：无任何层打开时 `dispatchBack()` 返回 false，走 history.back() / 系统退出。
 
@@ -854,6 +854,12 @@ trap 拦截**所有**属性访问（含 `then`）并路由到桥接层。原 `se
 | `test/ask-multi.test.tsx` | 新建 |
 | `test/welcome-hook.test.ts` | 新建 |
 | `test/header-bar-narrow.test.tsx` | 新建 |
+
+## 12.1 移动端 MCP App 与实时终端
+
+- 会话里带 `ui://` 资源的 MCP 工具在手机上挂载交互式 `McpAppFrame`，通过 collab / daemon 的 `mcp.apps.readResource` 拉取 HTML，并用 `mcp.apps.callTool` / `updateModelContext` 回写。加载失败给出重试，不再只显示 URI 预览条。
+- 工作区终端在 `terminal.attach` 之后消费宿主推送的 `terminal-event`（`terminal-output` / `terminal-exit` / `terminal-state`），合并触发 `terminal.read`。attach 已回放尾部，因此不把事件 payload 直接追加进缓冲区。旧宿主不推送事件时，仍以较慢的安全轮询刷新。
+- Live Updates 通知点击走 `musepi://session/<id>`，打开当前焦点会话。系统分享同时接受 `ACTION_SEND` 与图库常用的 `ACTION_SEND_MULTIPLE`。
 
 ## 13. 主机管理、恢复与远程审批
 

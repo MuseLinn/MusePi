@@ -112,6 +112,13 @@ export interface OlderHistoryPage {
 	stale: boolean;
 }
 
+/** One live PTY event from an attached host terminal. */
+export interface TerminalStreamEvent {
+	kind: "terminal-output" | "terminal-exit" | "terminal-state";
+	seq: number;
+	payload: Record<string, unknown>;
+}
+
 /** The client surface the shell renders against — shared by the collab peer
  *  (PeerClient) and the daemon host (HostClient) transports. The host view
  *  implements the workspace/UI-request members as inert stubs. */
@@ -163,6 +170,9 @@ export interface SessionClient {
 	 * Payloads are untyped daemon bags — narrow with `isSttDownloadEvent`.
 	 */
 	onDaemonEvent(listener: (payload: Record<string, unknown>) => void): () => void;
+	/** Live PTY output/state for a terminal this client attached. Optional so
+	 *  test fakes can omit it; PeerClient and HostClient both implement it. */
+	onTerminalEvent?(listener: (event: TerminalStreamEvent) => void): () => void;
 	/** Pending tool approval for the host to approve/deny (see
 	 *  {@link ApprovalRequest}); null when none. Writable collab peers receive
 	 *  the same queue as the daemon host; read-only peers never receive it. */
@@ -333,6 +343,7 @@ export class PeerClient {
 	/** Stable device claim sent with hello (see `collabDeviceClaim`). */
 	readonly #device = collabDeviceClaim();
 	readonly #listeners = new Set<() => void>();
+	readonly #terminalListeners = new Set<(event: TerminalStreamEvent) => void>();
 	readonly #pendingTranscripts = new Map<number, PendingTranscript>();
 	readonly #pendingRpcs = new Map<number, PendingRpc>();
 	#reqSeq = 0;
@@ -758,6 +769,13 @@ export class PeerClient {
 		return () => {};
 	}
 
+	onTerminalEvent(listener: (event: TerminalStreamEvent) => void): () => void {
+		this.#terminalListeners.add(listener);
+		return () => {
+			this.#terminalListeners.delete(listener);
+		};
+	}
+
 	/** Test seam: apply a synthetic host frame through the real apply path. */
 	/** Test seam: run the socket-open path without a real socket. */
 	applyOpenForTest(): void {
@@ -1094,6 +1112,13 @@ export class PeerClient {
 			case "bye":
 				this.#end(frame.reason);
 				return; // #end already committed
+			case "terminal-event": {
+				const payload =
+					frame.payload && typeof frame.payload === "object" && !Array.isArray(frame.payload) ? frame.payload : {};
+				const event: TerminalStreamEvent = { kind: frame.kind, seq: frame.seq, payload };
+				for (const listener of [...this.#terminalListeners]) listener(event);
+				return;
+			}
 			case "error": {
 				const errCode = (frame as { code?: unknown }).code;
 				if (errCode === "device_revoked" || /device[_\s]revoked/i.test(frame.message)) {

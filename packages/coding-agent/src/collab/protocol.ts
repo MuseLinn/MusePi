@@ -145,7 +145,14 @@ export type CollabFrame =
 	/** Peer picks a session to stream live; `sessionId: null` returns to the directory. */
 	| { t: "workspace-select"; sessionId: string | null }
 	| { t: "bye"; reason: string }
-	| { t: "error"; message: string };
+	| { t: "error"; message: string }
+	/** Live PTY output/state pushed to a peer that attached a host terminal. */
+	| {
+			t: "terminal-event";
+			kind: "terminal-output" | "terminal-exit" | "terminal-state";
+			seq: number;
+			payload: Record<string, unknown>;
+	  };
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Wire envelope: [4B uint32 BE peerId][sealed payload]

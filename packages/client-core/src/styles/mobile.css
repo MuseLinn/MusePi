@@ -693,6 +693,42 @@ html[data-harmony-native-header="1"] .sh-panel {
 	border-radius: inherit;
 }
 
+/* MCP App chrome is authored for desktop hover density; phones need a
+ * 44px touch floor and the same hairline card language as the transcript. */
+.sh-mcp-app-card {
+	margin: 6px 0;
+}
+.sh-mcp-app-card-error,
+.sh-mcp-app-card-loading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 10px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	font-size: 13px;
+	color: var(--fg-muted);
+}
+.sh-mcp-app-card-error {
+	color: var(--danger, var(--fg));
+}
+.sh-mcp-app-card .gui-mcp-app-btn,
+.sh-mcp-app-card-error .gui-mcp-app-btn {
+	min-height: 44px;
+	min-width: 44px;
+	padding: 8px 12px;
+	background: transparent;
+	border: 1px solid transparent;
+	color: var(--fg-muted);
+	border-radius: var(--radius-md);
+	font-size: 13px;
+}
+.sh-mcp-app-card .gui-mcp-app-btn:active,
+.sh-mcp-app-card-error .gui-mcp-app-btn:active {
+	background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+
 /* Single-layer live blur: pause underlying WebView backdrop-filter while a
  * native ArkUI sheet owns the top glass material. */
 html[data-native-modal-open="true"] .sh-header,

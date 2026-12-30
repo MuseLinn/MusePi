@@ -1449,7 +1449,14 @@ export type HostFrame =
 	/** One card changed (working flipped, message count grew, …). */
 	| { t: "workspace-session"; session: WorkspaceSessionInfo }
 	| { t: "bye"; reason: string }
-	| { t: "error"; message: string };
+	| { t: "error"; message: string }
+	/** Live PTY output/state pushed to a peer that attached a host terminal. */
+	| {
+			t: "terminal-event";
+			kind: "terminal-output" | "terminal-exit" | "terminal-state";
+			seq: number;
+			payload: Record<string, unknown>;
+	  };
 
 /**
  * Compact session card for the multi-session workspace view. Deliberately

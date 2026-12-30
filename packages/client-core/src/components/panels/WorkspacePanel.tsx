@@ -781,22 +781,42 @@ function TerminalTab({
 		[client],
 	);
 
-	// Attach + poll `terminal.read` for the selected terminal while visible.
+	// Attach, then refresh from live `terminal-event` frames. Attach already
+	// replays the tail, so events trigger a coalesced `terminal.read` rather
+	// than appending chunks (which would duplicate). Older hosts that never
+	// push events still refresh on the safety poll.
 	useEffect(() => {
 		if (!selectedId) {
 			setOutput("");
 			return;
 		}
 		let alive = true;
+		let coalesceTimer: ReturnType<typeof setTimeout> | null = null;
 		void client.rpc("terminal.attach", { id: selectedId }).catch(() => {});
 		readSelected(selectedId);
+		const scheduleRead = (): void => {
+			if (!alive || coalesceTimer !== null) return;
+			coalesceTimer = setTimeout(() => {
+				coalesceTimer = null;
+				if (!alive || document.visibilityState !== "visible") return;
+				readSelected(selectedId);
+			}, 48);
+		};
+		const off = client.onTerminalEvent?.(event => {
+			const id = typeof event.payload.id === "string" ? event.payload.id : "";
+			if (id && id !== selectedId) return;
+			scheduleRead();
+		});
+		const safetyMs = typeof client.onTerminalEvent === "function" ? 5000 : 1200;
 		const timer = setInterval(() => {
 			if (!alive || document.visibilityState !== "visible") return;
 			readSelected(selectedId);
-		}, 1200);
+		}, safetyMs);
 		return () => {
 			alive = false;
+			if (coalesceTimer !== null) clearTimeout(coalesceTimer);
 			clearInterval(timer);
+			off?.();
 			readGen.current += 1;
 			void client.rpc("terminal.detach", { id: selectedId }).catch(() => {});
 		};

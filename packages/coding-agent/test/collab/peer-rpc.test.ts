@@ -293,6 +293,15 @@ describe("collab peer rpc", () => {
 		expect(String(res.error)).toContain("unknown rpc method");
 	});
 
+	it("forwards mcp.apps.list instead of rejecting it as unknown", async () => {
+		const peer = await joinAsPeer(host.link, "rpc-test");
+		peerCleanups.push(() => peer.close());
+		const res = await peer.rpc("mcp.apps.list");
+		expect(res.ok).toBe(false);
+		expect(String(res.error)).toContain("workspace mode required");
+		expect(String(res.error)).not.toContain("unknown rpc method");
+	});
+
 	it("read-only peers may still read", async () => {
 		const peer = await joinAsPeer(host.link, "rpc-test");
 		peerCleanups.push(() => peer.close());
