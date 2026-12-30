@@ -45,3 +45,23 @@ runs:
         with:
            path: ~/.cache/omp-bazel-disk
            key: ${{ steps.cache.outputs.cache-key }}
+      - name: Detect populated xwin download cache
+        id: xwin-populated
+        if: steps.cache.outputs.xwin-save-needed == 'true'
+        shell: bash
+        run: |
+           set -euo pipefail
+           # Linux addon jobs restore the same key and must not publish an
+           # empty directory; that hit would stop the win32 job from saving
+           # the real CRT/SDK payload.
+           if [ -n "$(find "$HOME/.cache/omp-xwin" -type f -print -quit 2>/dev/null)" ]; then
+             echo "populated=true" >> "$GITHUB_OUTPUT"
+           else
+             echo "populated=false" >> "$GITHUB_OUTPUT"
+           fi
+      - name: Save xwin download cache
+        if: steps.xwin-populated.outputs.populated == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+           path: ~/.cache/omp-xwin
+           key: ${{ steps.cache.outputs.xwin-cache-key }}

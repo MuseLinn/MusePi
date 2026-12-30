@@ -6,6 +6,7 @@ import { AuthStorage } from "@musepi/pi-ai";
 import { getBundledModel } from "@musepi/pi-catalog/models";
 import { ModelRegistry } from "@musepi/pi-coding-agent/config/model-registry";
 import { Settings } from "@musepi/pi-coding-agent/config/settings";
+import { activateCapability, isCapabilityActive } from "@musepi/pi-coding-agent/extensibility/capability-activation";
 import type { CustomTool } from "@musepi/pi-coding-agent/extensibility/custom-tools/types";
 import { BUILTIN_PRESET_MODES } from "@musepi/pi-coding-agent/presets/builtin-modes";
 import { BUILTIN_MODE_TEMPLATES, resolveMode, validateMode } from "@musepi/pi-coding-agent/presets/resolve";
@@ -199,6 +200,15 @@ describe("preset allowlist narrowing across the tool assembly", () => {
 			if (previous === undefined) delete toolsRecord[fakeName];
 			else toolsRecord[fakeName] = previous;
 		}
+	});
+
+	it("rebuilds the chat slate after a prior runtime released the bash capability", async () => {
+		const release = activateCapability("tool", "bash");
+		release();
+		expect(isCapabilityActive("tool", "bash")).toBe(false);
+		const session = await bootSession({ modeId: "chat" });
+		expect(session.getActiveToolNames()).toContain("bash");
+		expect(session.getToolByName("bash")).toBeDefined();
 	});
 
 	it("chat preset hides non-kept builtins and MCP/custom tools, and work restores the full slate", async () => {

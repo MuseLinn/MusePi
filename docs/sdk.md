@@ -64,7 +64,7 @@ If omitted, it resolves:
 - `settings`: `await Settings.init({ cwd, agentDir })`
 - `sessionManager`: `SessionManager.create(cwd)` (file-backed)
 - skills/context files/prompt templates/slash commands/extensions/custom TS commands
-- built-in tools via `createTools(...)`
+- built-in tools via `createTools(...)`. Session creation rebuilds that slate after bundled tool packages mount, so a capability released by a previous runtime is restored and the preset allowlist is applied again
 - MCP tools (enabled by default; Exa MCP servers are folded into native Exa integration, and browser automation MCP servers are filtered when the built-in browser tool is enabled)
 - LSP integration (enabled by default)
 - `eventBus`: new `EventBus()` unless supplied

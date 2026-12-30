@@ -15,7 +15,7 @@
  */
 
 /** A surface whose own tests and builds can run independently of the others. */
-export type Surface = "engine" | "gui" | "desktop_pet" | "mobile" | "tui" | "native" | "rust";
+export type Surface = "engine" | "gui" | "desktop_pet" | "mobile" | "tui" | "native" | "rust" | "tla";
 
 export interface Surfaces {
 	/** True when any path is not documentation, matching the historical `code` flag. */
@@ -23,7 +23,7 @@ export interface Surfaces {
 	[key: string]: boolean;
 }
 
-const ALL_SURFACES: readonly Surface[] = ["engine", "gui", "desktop_pet", "mobile", "tui", "native", "rust"];
+const ALL_SURFACES: readonly Surface[] = ["engine", "gui", "desktop_pet", "mobile", "tui", "native", "rust", "tla"];
 
 /** Paths that are documentation only; a push of just these runs no matrix. */
 export function isDocumentation(path: string): boolean {
@@ -43,6 +43,34 @@ export function isDocumentation(path: string): boolean {
  */
 export function classify(path: string): readonly Surface[] {
 	if (isDocumentation(path)) return [];
+	if (path.startsWith("spec/") || path === "scripts/verify-tla.ts" || path === "scripts/verify-tla.test.ts") {
+		return ["tla"];
+	}
+	if (
+		path.startsWith("web/") ||
+		path.startsWith("assets/") ||
+		path.startsWith("changelog.d/") ||
+		path.startsWith(".agents/") ||
+		path === "packages/coding-agent/CHANGELOG.musepi.md" ||
+		path === "packages/coding-agent/CHANGELOG.recent.md" ||
+		path === "packages/coding-agent/CHANGELOG.archive.md"
+	) {
+		return [];
+	}
+	if (
+		path.startsWith("apps/harmony/") ||
+		path === ".github/workflows/harmony-contract.yml" ||
+		path === ".github/workflows/harmony-release.yml"
+	) {
+		return [];
+	}
+	if (path.startsWith(".github/workflows/") && path.endsWith(".yml") && path !== ".github/workflows/ci.yml") {
+		return ["engine"];
+	}
+	if (path === "scripts/run-rs-task.ts") return ["rust", "engine"];
+	if (path === "scripts/ci-change-surfaces.ts") return [...ALL_SURFACES];
+	if (path.startsWith("scripts/ci-release-")) return ["engine", "native"];
+	if (path.startsWith("scripts/")) return ["engine"];
 	if (path.startsWith("apps/mobile/")) return ["mobile"];
 	if (isDesktopPetPath(path)) return ["gui", "desktop_pet"];
 	if (path.startsWith("apps/desktop/") || path.startsWith("packages/client/")) return ["gui"];
@@ -52,7 +80,7 @@ export function classify(path: string): readonly Surface[] {
 	if (path.startsWith("packages/tui/")) return ["tui", "engine"];
 	if (path.startsWith("packages/natives/")) return ["native", "engine", "gui"];
 	if (isRustPath(path)) return path.startsWith("crates/") ? ["rust", "native", "engine", "gui"] : ["rust"];
-	if (path.startsWith("packages/") || path.startsWith("apps/harmony/")) return ["engine", "gui"];
+	if (path.startsWith("packages/")) return ["engine", "gui"];
 	if (path.startsWith("tools/")) return ["engine", "gui"];
 	// Anything unrecognized (root manifests, the lockfile, CI itself, patches)
 	// can affect every surface; running too much is the safe failure.

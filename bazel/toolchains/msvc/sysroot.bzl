@@ -117,27 +117,43 @@ def _xwin_sysroot_impl(rctx):
     # Manifest 17 resolves to Win11SDK_10.0.26100, whose desktop x86_64 headers
     # xwin 0.6.5 cannot find, so the splat aborts and every native addon job
     # fails with it. Pin the 22H2 SDK that this xwin handles.
-    result = rctx.execute(
-        [
-            rctx.path("xwin"),
-            "--accept-license",
-            "--arch",
-            "x86_64",
-            "--variant",
-            "desktop",
-            "--manifest-version",
-            _XWIN_MANIFEST_VERSION,
-            "--sdk-version",
-            _WINSDK_VERSION,
-            "--cache-dir",
-            cache_dir,
-            "splat",
-            "--copy",
-            "--output",
-            "splat",
-        ],
-        timeout = 3600,
-    )
+    splat_args = [
+        rctx.path("xwin"),
+        "--accept-license",
+        "--arch",
+        "x86_64",
+        "--variant",
+        "desktop",
+        "--manifest-version",
+        _XWIN_MANIFEST_VERSION,
+        "--sdk-version",
+        _WINSDK_VERSION,
+        "--cache-dir",
+        cache_dir,
+        "splat",
+        "--copy",
+        "--output",
+        "splat",
+    ]
+    # Microsoft CDN downloads occasionally close the response before the
+    # payload finishes ("response body closed before all bytes were read").
+    # A partial splat or cache makes the next attempt fail the same way, so
+    # drop both before retrying. Three attempts cover a single truncated fetch
+    # without hiding a persistent license, checksum, or layout failure.
+    result = None
+    for attempt in range(3):
+        if attempt > 0:
+            rctx.report_progress("Retrying xwin splat after a truncated Microsoft CDN download")
+            if rctx.path("splat").exists:
+                rctx.delete("splat")
+            # A truncated CDN body leaves a partial file in the download cache.
+            # The next splat reuses that file and fails the same way, including
+            # when the cache is the hosted ~/.cache/omp-xwin directory.
+            if rctx.path(cache_dir).exists:
+                rctx.delete(cache_dir)
+        result = rctx.execute(splat_args, timeout = 3600)
+        if result.return_code == 0:
+            break
     if result.return_code != 0:
         fail("bazel/toolchains/msvc: xwin splat failed (exit {}):\n{}\n{}".format(
             result.return_code,

@@ -24,6 +24,7 @@ export const TOOL_CHECKS: readonly ToolCheck[] = [
 	{ name: "check-doc-hygiene", cmd: ["bun", "scripts/check-doc-hygiene.ts"] },
 	{ name: "check-doc-budgets", cmd: ["bun", "scripts/check-doc-budgets.ts"] },
 	{ name: "check-translation-language", cmd: ["bun", "scripts/check-translation-language.ts"] },
+	{ name: "verify-translation-pairing", cmd: ["bun", "scripts/verify-translation-pairing.ts", "--strict"] },
 	{ name: "verify-package-readmes", cmd: ["bun", "scripts/verify-package-readmes.ts"] },
 	{ name: "check-json-validity", cmd: ["bun", "scripts/check-json-validity.ts"] },
 	{ name: "check-catalog-refs", cmd: ["bun", "scripts/check-catalog-refs.ts"] },

@@ -33,6 +33,12 @@ outputs:
    save-needed:
       description: Whether a disk-cache build can save a new exact-key archive
       value: ${{ steps.compose.outputs.save-needed }}
+   xwin-cache-key:
+      description: Exact GitHub cache key for the hosted xwin CRT/SDK download cache
+      value: ${{ steps.backend.outputs.xwin-cache-key }}
+   xwin-save-needed:
+      description: Whether a hosted job should save a newly populated xwin download cache
+      value: ${{ steps.compose.outputs.xwin-save-needed }}
    remote:
       description: Whether the shell probe selected the cluster remote cache
       value: ${{ steps.backend.outputs.remote }}
@@ -56,10 +62,12 @@ runs:
            fi
            key="bazel-disk-v3-${{ inputs.scope }}-${{ runner.os }}-${{ runner.arch }}-$CONFIG_HASH-$SOURCE_HASH"
            prefix="bazel-disk-v3-${{ inputs.scope }}-${{ runner.os }}-${{ runner.arch }}-$CONFIG_HASH-"
+           xwin_key="xwin-cache-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bazel/toolchains/msvc/sysroot.bzl') }}"
            {
              echo "remote=$remote"
              echo "cache-key=$key"
              echo "cache-prefix=$prefix"
+             echo "xwin-cache-key=$xwin_key"
            } >> "$GITHUB_OUTPUT"
 
       - name: Restore bazel disk cache
@@ -72,17 +80,30 @@ runs:
            restore-keys: |
               ${{ steps.backend.outputs.cache-prefix }}
 
+      - name: Restore xwin download cache
+        id: restore-xwin
+        if: steps.backend.outputs.remote != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+           path: ~/.cache/omp-xwin
+           key: ${{ steps.backend.outputs.xwin-cache-key }}
+
       - name: Compose cache config
         id: compose
         shell: bash
         env:
            REMOTE: ${{ steps.backend.outputs.remote }}
            RESTORE_HIT: ${{ steps.restore.outputs.cache-hit }}
+           XWIN_RESTORE_HIT: ${{ steps.restore-xwin.outputs.cache-hit }}
         run: |
            set -euo pipefail
            save_needed=false
            if [ "$REMOTE" != "true" ] && [ "$RESTORE_HIT" != "true" ]; then
              save_needed=true
+           fi
+           xwin_save_needed=false
+           if [ "$REMOTE" != "true" ] && [ "$XWIN_RESTORE_HIT" != "true" ]; then
+             xwin_save_needed=true
            fi
 
            rc="$RUNNER_TEMP/bazel-cache.rc"
@@ -109,15 +130,20 @@ runs:
                echo "common --remote_download_toplevel"
              } > "$rc"
            else
-             mkdir -p "$HOME/.cache/omp-bazel-disk" "$HOME/.cache/omp-bazel-repo"
+             mkdir -p "$HOME/.cache/omp-bazel-disk" "$HOME/.cache/omp-bazel-repo" "$HOME/.cache/omp-xwin"
              {
                echo "common --config=ci"
                echo "common --disk_cache=$HOME/.cache/omp-bazel-disk"
                echo "common --repository_cache=$HOME/.cache/omp-bazel-repo"
+               # Hosted runners otherwise re-download the ~1 GiB MSVC sysroot
+               # on every cold xwin fetch; the disk-cache archive does not
+               # include that payload.
+               echo "common --repo_env=MUSEPI_XWIN_CACHE_DIR=$HOME/.cache/omp-xwin"
              } > "$rc"
            fi
 
            {
              echo "rc=$rc"
              echo "save-needed=$save_needed"
+             echo "xwin-save-needed=$xwin_save_needed"
            } >> "$GITHUB_OUTPUT"

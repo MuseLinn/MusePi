@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import {
 	checkExpectations,
@@ -119,6 +120,15 @@ describe("gui-probe runner helpers", () => {
 	});
 
 	test("collectStylesheetPaths deduplicates sheets imported by gui.css and extra scans", () => {
+		const tailwindOut = resolve(import.meta.dir, "../src/styles/tailwind.out.css");
+		if (!existsSync(tailwindOut)) {
+			const built = Bun.spawnSync(["bun", "run", "tailwind"], {
+				cwd: resolve(import.meta.dir, ".."),
+				stdout: "pipe",
+				stderr: "pipe",
+			});
+			expect(built.exitCode).toBe(0);
+		}
 		const paths = collectStylesheetPaths();
 		const normalized = paths.map(item => resolve(item).toLowerCase());
 		expect(new Set(normalized).size).toBe(normalized.length);

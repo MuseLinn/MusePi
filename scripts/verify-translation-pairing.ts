@@ -87,6 +87,29 @@ function blobHash(file: string): string {
 	}).trim();
 }
 
+function blobHashMap(files: readonly string[]): Map<string, string> {
+	const map = new Map<string, string>();
+	if (files.length === 0) return map;
+	const relPaths = files.map(file => relative(root, file).replaceAll("\\", "/"));
+	const result = Bun.spawnSync(["git", "hash-object", "--stdin-paths"], {
+		cwd: root,
+		stdin: Buffer.from(`${relPaths.join("\n")}\n`, "utf-8"),
+		stdout: "pipe",
+		stderr: "pipe",
+	});
+	if (result.exitCode !== 0) {
+		throw new Error(`git hash-object --stdin-paths failed: ${result.stderr.toString()}`);
+	}
+	const hashes = result.stdout.toString().trim().split(/\r?\n/);
+	if (hashes.length !== files.length) {
+		throw new Error(`git hash-object returned ${hashes.length} hashes for ${files.length} files`);
+	}
+	for (let i = 0; i < files.length; i++) {
+		map.set(files[i]!, hashes[i]!);
+	}
+	return map;
+}
+
 function i18nPath(stem: string): string {
 	return join(root, `${stem}.i18n.yaml`);
 }
@@ -137,7 +160,7 @@ interface Row {
 	detail: string;
 }
 
-function checkStem(stem: string): Row {
+function checkStem(stem: string, hashes?: ReadonlyMap<string, string>): Row {
 	const en = join(root, `${stem}.md`);
 	const zh = join(root, `${stem}.zh-CN.md`);
 	const enExists = existsSync(en);
@@ -150,8 +173,8 @@ function checkStem(stem: string): Row {
 
 	const record = readRecord(stem);
 	if (!record) return { stem: rel, status: "no-record", detail: "no .i18n.yaml" };
-	const enHash = blobHash(en);
-	const zhHash = blobHash(zh);
+	const enHash = hashes?.get(en) ?? blobHash(en);
+	const zhHash = hashes?.get(zh) ?? blobHash(zh);
 	const enRec = record[`${basename(stem)}.md`];
 	const zhRec = record[`${basename(stem)}.zh-CN.md`];
 	if (enRec !== enHash || zhRec !== zhHash) {
@@ -202,7 +225,16 @@ const allStems = collectStems();
 const namedStems = named.map(parseStemArg);
 const targets = named.length > 0 ? namedStems.map(s => (allStems.includes(s) ? s : `docs/${s}`)) : allStems;
 
-const rows = targets.map(checkStem);
+const filesToHash: string[] = [];
+for (const stem of targets) {
+	const en = join(root, `${stem}.md`);
+	const zh = join(root, `${stem}.zh-CN.md`);
+	if (existsSync(en) && existsSync(zh) && readRecord(stem)) {
+		filesToHash.push(en, zh);
+	}
+}
+const hashes = blobHashMap(filesToHash);
+const rows = targets.map(stem => checkStem(stem, hashes));
 
 if (writeMode) {
 	let written = 0;

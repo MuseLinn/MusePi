@@ -130,6 +130,30 @@ describe("CI runtime and delivery contracts", () => {
 			expect(key, file).toContain("steps.bun.outputs.bun-version");
 			expect(key, file).toContain("hashFiles('**/bun.lock')");
 		}
+		const bunInstall = fs.readFileSync(path.join(repoRoot, ".github/actions/bun-install/action.yml"), "utf8");
+		expect(bunInstall).toContain("restore-keys:");
+		expect(bunInstall).toContain("Fail extracting tarball");
+		expect(bunInstall).toContain("retrying with a clean job-local cache");
+		const nix = fs.readFileSync(path.join(repoRoot, ".github/workflows/nix.yml"), "utf8");
+		expect(nix).toContain("cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086");
+		const syncModels = fs.readFileSync(path.join(repoRoot, ".github/workflows/sync-models.yml"), "utf8");
+		expect(syncModels).toContain("git fetch origin");
+		expect(syncModels).toContain("--force-with-lease=");
+	});
+
+	it("pins hosted Ubuntu jobs to 22.04 and gives every job a timeout", () => {
+		const files = fs
+			.readdirSync(path.join(repoRoot, ".github/workflows"))
+			.filter(name => name.endsWith(".yml"))
+			.map(name => `.github/workflows/${name}`);
+		for (const file of files) {
+			const workflow = readYaml(file);
+			for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
+				const runsOn = job["runs-on"] ?? "";
+				expect(runsOn, `${file} ${jobId}`).not.toContain("ubuntu-latest");
+				expect(job["timeout-minutes"], `${file} ${jobId}`).toBeGreaterThan(0);
+			}
+		}
 	});
 
 	it("keeps the hosted bazel cache warmer mirroring native_addons_x64", () => {
@@ -623,9 +647,20 @@ describe("changes classifier", () => {
 	const bash = resolveClassifierBash(git);
 	const diffStep = readYaml(".github/workflows/ci.yml").jobs?.changes?.steps?.find(step => step.id === "diff");
 	const script = diffStep?.run ?? "";
+	// Host git config can enable fsmonitor or commit signing. Those daemons
+	// outlive `git init` in the throwaway repo and stall the next spawn until
+	// the 5s test timeout kills it (`exitCode` null).
+	const isolatedGitEnv = {
+		...process.env,
+		GIT_CONFIG_COUNT: "2",
+		GIT_CONFIG_KEY_0: "core.fsmonitor",
+		GIT_CONFIG_VALUE_0: "false",
+		GIT_CONFIG_KEY_1: "commit.gpgsign",
+		GIT_CONFIG_VALUE_1: "false",
+	};
 
 	function gitIn(cwd: string, ...args: string[]): string {
-		const result = Bun.spawnSync([git!, ...args], { cwd, stdout: "pipe", stderr: "pipe" });
+		const result = Bun.spawnSync([git!, ...args], { cwd, env: isolatedGitEnv, stdout: "pipe", stderr: "pipe" });
 		// Windows git reports line-ending normalization as `warning:` lines on a
 		// successful command; a real failure is never just a warning.
 		const errors = result.stderr
@@ -682,7 +717,7 @@ describe("changes classifier", () => {
 		fs.writeFileSync(scriptPath, script.replaceAll("\r\n", "\n"), "utf8");
 		const result = Bun.spawnSync([shell, scriptPath], {
 			cwd: work,
-			env: { ...process.env, GITHUB_OUTPUT: output, BASE_SHA: baseSha, IS_RELEASE: "false", ...extraEnv },
+			env: { ...isolatedGitEnv, GITHUB_OUTPUT: output, BASE_SHA: baseSha, IS_RELEASE: "false", ...extraEnv },
 			stdout: "pipe",
 			stderr: "pipe",
 		});
@@ -763,10 +798,41 @@ describe("changes classifier", () => {
 		});
 		expect(result.exitCode).toBe(0);
 		const written = fs.readFileSync(output, "utf8");
-		for (const surface of ["code", "engine", "gui", "mobile", "tui", "native", "rust"]) {
+		for (const surface of ["code", "engine", "gui", "mobile", "tui", "native", "rust", "tla"]) {
 			expect(written, surface).toContain(`${surface}=true`);
 		}
 		expect(result.stdout.toString()).toContain("release run: running every surface");
+	});
+
+	it("skips Java/TLA unless tla changed, caches prebuilt x64 addons, and scopes nix/pages triggers", () => {
+		const ci = readYaml(".github/workflows/ci.yml");
+		const docsSpec = ci.jobs?.docs_spec;
+		expect(docsSpec?.needs).toContain("changes");
+		const docsSteps = docsSpec?.steps ?? [];
+		expect(docsSteps.some(step => step.uses === "./.github/actions/bun-install")).toBe(false);
+		expect(docsSteps.some(step => step.uses?.startsWith("oven-sh/setup-bun@"))).toBe(true);
+		const tlaStep = docsSteps.find(step => step.run === "bun run test:tla");
+		expect(tlaStep).toBeDefined();
+		expect((tlaStep as { if?: string }).if).toBe("needs.changes.outputs.tla == 'true'");
+
+		const nativeSteps = ci.jobs?.native_addons_x64?.steps ?? [];
+		expect(nativeSteps.some(step => step.id === "prebuilt" && step.uses?.startsWith("actions/cache/restore@"))).toBe(
+			true,
+		);
+		expect(nativeSteps.some(step => step.uses?.startsWith("actions/cache/save@"))).toBe(true);
+
+		const nix = readYaml(".github/workflows/nix.yml");
+		for (const trigger of ["push", "pull_request"] as const) {
+			const paths = (nix.on?.[trigger]?.paths ?? []) as string[];
+			expect(paths).toContain("packages/coding-agent/package.json");
+			for (const broad of ["packages/**", "apps/**", "tools/**", "crates/**", "scripts/**", "docs/**"]) {
+				expect(paths, `${trigger}:${broad}`).not.toContain(broad);
+			}
+		}
+
+		const pages = readYaml(".github/workflows/pages.yml");
+		const pagesPaths = (pages.on?.push?.paths ?? []) as string[];
+		expect(pagesPaths).toEqual(expect.arrayContaining(["web/**", "docs/**", "README.md"]));
 	});
 
 	it("takes the release decision from release_metadata instead of re-detecting tags", () => {
