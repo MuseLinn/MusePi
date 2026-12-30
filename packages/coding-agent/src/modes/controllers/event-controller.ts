@@ -1080,7 +1080,7 @@ export class EventController {
 				this.#streamingReveal.resyncVisibility();
 			}
 			this.ctx.streamingMessage = event.message;
-			const childCountBefore = this.ctx.chatContainer.children.length;
+			const childCountBefore = this.ctx.chatContainer.children?.length;
 			const timeline = splitAssistantMessageToolTimeline(this.ctx.streamingMessage);
 			this.#streamingReveal.setTarget(timeline.beforeTools);
 
@@ -1236,9 +1236,14 @@ export class EventController {
 			}
 
 			const pendingTools = this.ctx.pendingTools;
-			if (this.ctx.chatContainer.children.length !== childCountBefore) {
-				this.ctx.ui.requestRender();
-			} else if (this.ctx.streamingComponent) {
+			const children = this.ctx.chatContainer.children;
+			const canPartialRender =
+				children !== undefined &&
+				childCountBefore !== undefined &&
+				children.length === childCountBefore &&
+				this.ctx.streamingComponent &&
+				typeof this.ctx.ui.requestComponentRender === "function";
+			if (canPartialRender) {
 				this.ctx.ui.requestComponentRender(this.ctx.streamingComponent);
 				for (const component of pendingTools.values()) {
 					this.ctx.ui.requestComponentRender(component);
