@@ -9,6 +9,7 @@ import {
 	rankAtCandidates,
 } from "@musepi/client-core/src/lib/at-completion";
 import { currentLine, tokenQuery } from "@musepi/client-core/src/lib/completion-trigger";
+import { onDaemonEvent } from "@musepi/client-core/src/lib/daemon-events-hub";
 import type { SessionListNode } from "@musepi/client-core/src/lib/session-list-types";
 import { rankSlashEntries } from "@musepi/client-core/src/lib/slash-rank";
 import type { AtBotEntry, SessionCompletionEntry } from "@musepi/client-ui-composer/src/composer/completion-menus";
@@ -181,13 +182,42 @@ export function useCompletion({
 	const atEntriesRequestRef = useRef(0);
 	const atSessionsRequestRef = useRef(0);
 	const atResourcesRequestRef = useRef(0);
+	const atOpenRef = useRef(false);
+	atOpenRef.current = atOpen;
 	const [atResources, setAtResources] = useState<AtResourceEntry[] | null>(null);
+	const loadAtResources = (): void => {
+		if (!rpc) return;
+		const request = ++atResourcesRequestRef.current;
+		void rpc
+			.request<{ resources?: AtResourceEntry[] }>("connectors.resources", {
+				...(sessionId ? { sessionId } : {}),
+				...(cwd ? { cwd } : {}),
+			})
+			.then(res => {
+				if (atResourcesRequestRef.current !== request) return;
+				setAtResources(Array.isArray(res?.resources) ? res.resources : []);
+			})
+			.catch(() => {
+				if (atResourcesRequestRef.current === request) setAtResources([]);
+			});
+	};
 	useEffect(() => {
 		atEntriesRequestRef.current += 1;
 		atResourcesRequestRef.current += 1;
 		setAtEntries(null);
 		setAtResources(null);
 	}, [sessionId, cwd, extraRoots]);
+	// Connector toggles or OAuth completions in Workbench or Bot panels emit
+	// `extensions.changed`; invalidate cached MCP resources immediately, and
+	// refetch right away if the `@` menu is currently open.
+	useEffect(() => {
+		if (!rpc) return;
+		return onDaemonEvent(rpc, "extensions.changed", () => {
+			atResourcesRequestRef.current += 1;
+			setAtResources(null);
+			if (atOpenRef.current) loadAtResources();
+		});
+	}, [rpc, sessionId, cwd]);
 	/** Session candidates for the "@" menu — loaded on first open, so a
 	 *  session is referenced the same way a file is. */
 	const [atSessions, setAtSessions] = useState<SessionCompletionEntry[] | null>(null);
@@ -387,19 +417,7 @@ export function useCompletion({
 					.catch(() => {});
 			}
 			if (!atResources && rpc) {
-				const request = ++atResourcesRequestRef.current;
-				void rpc
-					.request<{ resources?: AtResourceEntry[] }>("connectors.resources", {
-						...(sessionId ? { sessionId } : {}),
-						...(cwd ? { cwd } : {}),
-					})
-					.then(res => {
-						if (atResourcesRequestRef.current !== request) return;
-						setAtResources(Array.isArray(res?.resources) ? res.resources : []);
-					})
-					.catch(() => {
-						if (atResourcesRequestRef.current === request) setAtResources([]);
-					});
+				loadAtResources();
 			}
 		} else {
 			setAtOpen(false);

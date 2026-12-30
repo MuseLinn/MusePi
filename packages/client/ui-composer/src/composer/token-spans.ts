@@ -22,7 +22,7 @@ export interface HighlightSpan {
 	kind: HighlightKind;
 	/** For `reference` spans: what the token points at, and the label to show
 	 *  in its place. Absent on every other kind. */
-	reference?: { kind: "file" | "folder" | "session"; label: string };
+	reference?: { kind: "file" | "folder" | "session" | "resource"; label: string };
 }
 
 /** Standalone magic keywords (same prose-boundary regex as the agent and
@@ -52,25 +52,39 @@ const LEADING_BANG_RE = /(^|\n)(!!?[^\S\n]*[^\s]+)/gu;
  * wall of characters in the composer; this pattern is what lets the editor
  * show it as a chip instead. The path branch requires a separator (or a
  * trailing `/`) so prose like `@张三` stays plain text. */
-const AT_REFERENCE_RE = /@(history:\/\/[^\s]+|[^\s@]*[/\\][^\s]*)/gu;
+const AT_REFERENCE_RE = /@(history:\/\/[^\s]+|mcp:\/\/[^\s]+|[^\s@]*[/\\][^\s]*)/gu;
 
 /**
  * What an `@` reference points at, plus the label to render for it.
  *
  * A session shows its id's leading slice — the title lives in the session
- * list, which this parser deliberately does not reach into; a path shows its
- * last segment so a deep path still says what it is.
+ * list, which this parser deliberately does not reach into; an MCP resource
+ * shows its decoded trailing path segment; a path shows its last segment so a
+ * deep path still says what it is.
  */
 function referenceOf(
 	raw: string,
 	sessionTitle?: SessionTitleResolver,
-): { kind: "file" | "folder" | "session"; label: string } | null {
+): { kind: "file" | "folder" | "session" | "resource"; label: string } | null {
 	if (raw.startsWith("history://")) {
 		const id = raw.slice("history://".length).split(/[/?#]/)[0] ?? "";
 		// A titled session says what the conversation was about; an id slice
 		// only says that *some* session was referenced.
 		const title = id === "" ? undefined : sessionTitle?.(id)?.trim();
 		return { kind: "session", label: title !== undefined && title !== "" ? title : id.slice(0, 8) || "session" };
+	}
+	if (raw.startsWith("mcp://")) {
+		const inner = raw.slice("mcp://".length).split(/[?#]/)[0] ?? "";
+		const segments = inner.split(/[:/\\]+/).filter(Boolean);
+		const last = segments.at(-1);
+		if (!last) return null;
+		let decoded = last;
+		try {
+			decoded = decodeURIComponent(last);
+		} catch {
+			decoded = last;
+		}
+		return { kind: "resource", label: decoded };
 	}
 	if (raw === "" || raw === "/" || raw === "\\") return null;
 	const isFolder = raw.endsWith("/") || raw.endsWith("\\");

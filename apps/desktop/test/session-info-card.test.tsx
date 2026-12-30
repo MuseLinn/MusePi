@@ -423,6 +423,23 @@ describe("SessionInfoCard 连接器与插件", () => {
 		await unmount();
 	});
 
+	it("connector 行在 authRequired 时显示警告圆点与未登录文案", async () => {
+		const rpc = makeRpc({
+			"connectors.list": () => ({
+				servers: [
+					{ name: "connector:google-drive", transport: "http", status: "disconnected", authRequired: true },
+				],
+				selected: null,
+			}),
+		});
+		const { host, unmount } = await mount(<SessionInfoCard {...CARD_PROPS} rpc={rpc} />);
+		const dot = host.querySelector(".gui-connector-dot--warn");
+		expect(dot === null).toBe(false);
+		expect(dot?.getAttribute("title")).toBe(t("marketplace.pluginAuthUnauthenticated"));
+		expect(dot?.getAttribute("aria-label")).toBe(t("marketplace.pluginAuthUnauthenticated"));
+		await unmount();
+	});
+
 	it("插件 section 显示运行数，展开后列出运行/禁用状态", async () => {
 		const rpc = makeRpc({
 			"extensions.list": () =>

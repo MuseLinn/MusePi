@@ -5549,6 +5549,10 @@ textarea.gui-input,
 	--gui-ref-icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='black' d='M4%203h16a1%201%200%200%201%201%201v11a1%201%200%200%201-1%201H9l-5%204V4a1%201%200%200%201%201-1z'/></svg>");
 }
 
+.gui-ta-ref--resource {
+	--gui-ref-icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M12%2022v-5M9%208V2M15%208V2M18%208v5a4%204%200%200%201-4%204h-4a4%204%200%200%201-4-4V8z'/></svg>");
+}
+
 /* Bot mention capsule inside the composer: mirrors the bot chip look
  * (avatar face + name on a soft bot-tinted glass pill).
  *
@@ -6071,6 +6075,10 @@ textarea.gui-input,
 
 .gui-connector-dot--disconnected {
 	background: var(--color-text-faint);
+}
+
+.gui-connector-dot--warn {
+	background: var(--color-warning, #c8871f);
 }
 
 .gui-attach-file-open {

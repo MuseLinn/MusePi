@@ -52,4 +52,14 @@ describe("parseHighlightSpans — @ references", () => {
 		expect(spans).toHaveLength(1);
 		expect(spans[0]!.end).toBe("@src/a.ts".length);
 	});
+
+	test("an mcp:// resource reference becomes a resource chip with decoded trailing label", () => {
+		expect(references("@mcp://gdrive://files/q3-report")).toEqual([
+			{ raw: "@mcp://gdrive://files/q3-report", kind: "resource", label: "q3-report" },
+		]);
+		expect(references("@mcp://notes://daily/Q3%20Plan?v=2#top")).toEqual([
+			{ raw: "@mcp://notes://daily/Q3%20Plan?v=2#top", kind: "resource", label: "Q3 Plan" },
+		]);
+		expect(references("@mcp://")).toEqual([]);
+	});
 });

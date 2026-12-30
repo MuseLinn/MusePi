@@ -24,6 +24,8 @@ interface ConnectorServer {
 	readonly name: string;
 	readonly transport: "stdio" | "http" | "sse";
 	readonly status: "connected" | "connecting" | "disconnected";
+	readonly authRequired?: boolean;
+	readonly authenticated?: boolean;
 }
 
 /** Connector status labels are keyed per status id (closed set). */
@@ -342,26 +344,32 @@ export function ConnectorPanel({
 			</div>
 			{open ? (
 				<ul className="gui-connector-list">
-					{snapshot.servers.map(server => (
-						<li key={server.name}>
-							<label className="gui-connector-row">
-								<input
-									type="checkbox"
-									checked={isChecked(snapshot, server.name)}
-									onChange={() => onToggleServer(server.name)}
-								/>
-								<span className="gui-connector-row-name">{server.name}</span>
-								<span className="gui-connector-row-meta">
-									{server.transport}
-									<span
-										className={`gui-connector-dot gui-connector-dot--${server.status}`}
-										title={t(CONNECTOR_STATUS_KEY[server.status] ?? server.status)}
-										aria-label={t(CONNECTOR_STATUS_KEY[server.status] ?? server.status)}
+					{snapshot.servers.map(server => {
+						const dotTone = server.authRequired ? "warn" : server.status;
+						const statusLabel = server.authRequired
+							? t("marketplace.pluginAuthUnauthenticated")
+							: t(CONNECTOR_STATUS_KEY[server.status] ?? server.status);
+						return (
+							<li key={server.name}>
+								<label className="gui-connector-row">
+									<input
+										type="checkbox"
+										checked={isChecked(snapshot, server.name)}
+										onChange={() => onToggleServer(server.name)}
 									/>
-								</span>
-							</label>
-						</li>
-					))}
+									<span className="gui-connector-row-name">{server.name}</span>
+									<span className="gui-connector-row-meta">
+										{server.transport}
+										<span
+											className={`gui-connector-dot gui-connector-dot--${dotTone}`}
+											title={statusLabel}
+											aria-label={statusLabel}
+										/>
+									</span>
+								</label>
+							</li>
+						);
+					})}
 				</ul>
 			) : null}
 		</div>

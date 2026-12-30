@@ -35,9 +35,9 @@ export interface EditorMark {
 	/** Label shown in place of the raw range; absent = paint the text itself. */
 	revealAs?: {
 		label: string;
-		/** Icon family: an image, a file, a folder, a session, or a bot (which
-		 *  paints the bot's own face colour rather than a generic glyph). */
-		kind: "image" | "file" | "folder" | "session" | "bot";
+		/** Icon family: an image, a file, a folder, a session, a resource, or a bot
+		 *  (which paints the bot's own face colour rather than a generic glyph). */
+		kind: "image" | "file" | "folder" | "session" | "bot" | "resource";
 		/** For `kind: "bot"`: the accent the chip wears, so the mention reads as
 		 *  that bot rather than as another reference. */
 		tint?: string;
