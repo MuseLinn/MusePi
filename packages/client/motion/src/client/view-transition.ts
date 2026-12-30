@@ -56,6 +56,7 @@ export function clipPathForAnchor(anchor: SurfaceClipRect, surface: SurfaceClipR
  * the geometry, and it leaves with the transition.
  */
 const transitionClassUsers = new Map<string, number>();
+const activeLeavingSurfaces = new Map<string, Set<HTMLElement>>();
 
 function retainTransitionClasses(classes: readonly string[]): void {
 	for (const name of classes) {
@@ -67,7 +68,7 @@ function retainTransitionClasses(classes: readonly string[]): void {
 function releaseTransitionClasses(classes: readonly string[]): void {
 	for (const name of classes) {
 		const users = (transitionClassUsers.get(name) ?? 1) - 1;
-		if (users === 0) {
+		if (users <= 0) {
 			transitionClassUsers.delete(name);
 			document.documentElement.classList.remove(name);
 		} else {
@@ -76,11 +77,40 @@ function releaseTransitionClasses(classes: readonly string[]): void {
 	}
 }
 
+function trackLeavingSurface(name: string, el: HTMLElement): void {
+	let set = activeLeavingSurfaces.get(name);
+	if (!set) {
+		set = new Set();
+		activeLeavingSurfaces.set(name, set);
+	}
+	set.add(el);
+}
+
+function untrackLeavingSurface(name: string, el: HTMLElement): void {
+	const set = activeLeavingSurfaces.get(name);
+	if (!set) return;
+	set.delete(el);
+	if (set.size === 0) activeLeavingSurfaces.delete(name);
+}
+
+function setRootPropIfChanged(root: HTMLElement, prop: string, value: string): void {
+	if (root.style.getPropertyValue(prop) !== value) {
+		root.style.setProperty(prop, value);
+	}
+}
+
+function removeRootPropIfSet(root: HTMLElement, prop: string): void {
+	if (root.style.getPropertyValue(prop)) {
+		root.style.removeProperty(prop);
+	}
+}
+
 function beginTransition(
 	doc: ViewTransitionDocument,
 	update: () => void,
 	classes: readonly string[],
 	onFinished?: () => void,
+	onCleanup?: () => void,
 ): { finished: Promise<void> } {
 	const classesToRetain = ["gui-view-transition", ...classes];
 	retainTransitionClasses(classesToRetain);
@@ -92,12 +122,14 @@ function beginTransition(
 		// land (the dialog opens without its morph) instead of the click
 		// handler throwing the open away.
 		releaseTransitionClasses(classesToRetain);
+		onCleanup?.();
 		flushSync(update);
 		onFinished?.();
 		return { finished: Promise.resolve() };
 	}
 	void transition.finished.finally(() => {
 		releaseTransitionClasses(classesToRetain);
+		onCleanup?.();
 		onFinished?.();
 	});
 	return transition;
@@ -145,16 +177,23 @@ export function morphSurfaceFrom(
 		return undefined;
 	}
 	const origin = element as HTMLElement;
-	// A dialog that is still exiting from the last open holds the same name via
-	// CSS; two elements with one name make the browser ignore both, which is the
-	// "sometimes it just fades" case. The origin is what should carry it now.
-	for (const dialog of document.querySelectorAll<HTMLElement>(".gui-dialog")) {
-		if (dialog === origin) continue;
+	// Clear any tracked leaving surface for this name in O(1) without forcing
+	// style resolution across every open `.gui-dialog`. Fall back to checking
+	// only `.gui-dialog--closing` nodes (0 in steady state) for dialogs closed
+	// outside `morphSurfaceBack`.
+	const trackedLeaving = activeLeavingSurfaces.get(name);
+	if (trackedLeaving) {
+		for (const leaving of trackedLeaving) {
+			if (leaving !== origin) leaving.style.viewTransitionName = "none";
+		}
+	}
+	for (const dialog of document.querySelectorAll<HTMLElement>(".gui-dialog--closing")) {
+		if (dialog === origin || trackedLeaving?.has(dialog)) continue;
 		if (getComputedStyle(dialog).viewTransitionName === name) dialog.style.viewTransitionName = "none";
 	}
 	const previous = origin.style.viewTransitionName;
 	origin.style.viewTransitionName = name;
-	const transition = beginTransition(
+	return beginTransition(
 		doc,
 		() => {
 			// The new state must hold exactly one element with this name: the
@@ -164,11 +203,10 @@ export function morphSurfaceFrom(
 		},
 		transitionClasses(options, true),
 		options?.onFinished,
+		() => {
+			origin.style.viewTransitionName = previous;
+		},
 	);
-	void transition.finished.finally(() => {
-		origin.style.viewTransitionName = previous;
-	});
-	return transition;
 }
 
 /**
@@ -194,7 +232,8 @@ export function morphSurfaceBack(
 	const destination = to as HTMLElement;
 	const leaving = from as HTMLElement | null;
 	const previous = destination.style.viewTransitionName;
-	const transition = beginTransition(
+	if (leaving) trackLeavingSurface(name, leaving);
+	return beginTransition(
 		doc,
 		() => {
 			if (leaving) leaving.style.viewTransitionName = "none";
@@ -203,12 +242,14 @@ export function morphSurfaceBack(
 		},
 		transitionClasses(options, true),
 		options?.onFinished,
+		() => {
+			destination.style.viewTransitionName = previous;
+			if (leaving) {
+				untrackLeavingSurface(name, leaving);
+				leaving.style.viewTransitionName = "";
+			}
+		},
 	);
-	void transition.finished.finally(() => {
-		destination.style.viewTransitionName = previous;
-		if (leaving) leaving.style.viewTransitionName = "";
-	});
-	return transition;
 }
 
 export interface ClipMorphOptions extends MorphOptions {
@@ -236,12 +277,11 @@ let clipMorphSequence = 0;
  *  morph is measured against (the folded-away rect when folding, the expanded
  *  rect when unfolding) keeps the snapshot at its real size, so the inset is
  *  the only thing that moves. */
-function publishSurfaceBox(root: HTMLElement, surface: HTMLElement): void {
-	const rect = surface.getBoundingClientRect();
-	root.style.setProperty("--gui-vt-surface-top", `${Math.round(rect.top)}px`);
-	root.style.setProperty("--gui-vt-surface-left", `${Math.round(rect.left)}px`);
-	root.style.setProperty("--gui-vt-surface-w", `${Math.round(rect.width)}px`);
-	root.style.setProperty("--gui-vt-surface-h", `${Math.round(rect.height)}px`);
+function publishSurfaceRect(root: HTMLElement, rect: DOMRect): void {
+	setRootPropIfChanged(root, "--gui-vt-surface-top", `${Math.round(rect.top)}px`);
+	setRootPropIfChanged(root, "--gui-vt-surface-left", `${Math.round(rect.left)}px`);
+	setRootPropIfChanged(root, "--gui-vt-surface-w", `${Math.round(rect.width)}px`);
+	setRootPropIfChanged(root, "--gui-vt-surface-h", `${Math.round(rect.height)}px`);
 }
 
 function readSurfaceBox(root: HTMLElement): ActiveClipMorph["surfaceBox"] {
@@ -260,8 +300,8 @@ function restoreSurfaceBox(root: HTMLElement, box: ActiveClipMorph["surfaceBox"]
 		["--gui-vt-surface-w", box.width],
 		["--gui-vt-surface-h", box.height],
 	] as const) {
-		if (value) root.style.setProperty(name, value);
-		else root.style.removeProperty(name);
+		if (value) setRootPropIfChanged(root, name, value);
+		else removeRootPropIfSet(root, name);
 	}
 }
 
@@ -291,38 +331,39 @@ export function morphSurfaceClip(
 	activeClipMorphs.set(surfaceElement, active);
 	const anchorRect = anchorElement.getBoundingClientRect();
 	const radius = Number.parseFloat(getComputedStyle(anchorElement).borderTopLeftRadius) || 0;
-	const publishClip = (): void => {
+	// Measure the surface border box once and publish both clip insets and
+	// group bounds from the same DOMRect.
+	const publishGeometry = (): void => {
 		const rect = surfaceElement.getBoundingClientRect();
-		if (rect.width === 0 || rect.height === 0) return;
-		root.style.setProperty("--gui-vt-anchor-clip", clipPathForAnchor(anchorRect, rect, radius));
+		if (rect.width > 0 && rect.height > 0) {
+			setRootPropIfChanged(root, "--gui-vt-anchor-clip", clipPathForAnchor(anchorRect, rect, radius));
+		}
+		publishSurfaceRect(root, rect);
 	};
 	if (options.direction === "to-anchor") {
-		publishClip();
-		publishSurfaceBox(root, surfaceElement);
+		publishGeometry();
 	}
 	surfaceElement.style.viewTransitionName = name;
 	const directionClass = `gui-vt-clip-${options.direction}`;
-	const transition = beginTransition(
+	return beginTransition(
 		doc,
 		() => {
 			update();
 			if (options.direction === "from-anchor") {
-				publishClip();
-				publishSurfaceBox(root, surfaceElement);
+				publishGeometry();
 			}
 		},
 		[...transitionClasses(options, true), directionClass],
 		options?.onFinished,
+		() => {
+			if (activeClipMorphs.get(surfaceElement) !== active) return;
+			surfaceElement.style.viewTransitionName = active.viewTransitionName;
+			if (active.anchorClip) setRootPropIfChanged(root, "--gui-vt-anchor-clip", active.anchorClip);
+			else removeRootPropIfSet(root, "--gui-vt-anchor-clip");
+			restoreSurfaceBox(root, active.surfaceBox);
+			activeClipMorphs.delete(surfaceElement);
+		},
 	);
-	void transition.finished.finally(() => {
-		if (activeClipMorphs.get(surfaceElement) !== active) return;
-		surfaceElement.style.viewTransitionName = active.viewTransitionName;
-		if (active.anchorClip) root.style.setProperty("--gui-vt-anchor-clip", active.anchorClip);
-		else root.style.removeProperty("--gui-vt-anchor-clip");
-		restoreSurfaceBox(root, active.surfaceBox);
-		activeClipMorphs.delete(surfaceElement);
-	});
-	return transition;
 }
 
 /**
@@ -446,10 +487,13 @@ function formatClipInsets(c: ClipInsets): string {
 	return `inset(${c.top.toFixed(2)}px ${c.right.toFixed(2)}px ${c.bottom.toFixed(2)}px ${c.left.toFixed(2)}px round ${c.radius.toFixed(2)}px)`;
 }
 
+const CLIP_INSET_RE = /inset\(\s*([^)]+)\s*\)/i;
+const CLIP_ROUND_SPLIT_RE = /\s+round\s+/i;
+
 function parseClipInsets(raw: string): ClipInsets | null {
-	const match = raw.match(/inset\(\s*([^)]+)\s*\)/i);
+	const match = CLIP_INSET_RE.exec(raw);
 	if (!match) return null;
-	const [insetsPart = "", roundPart = ""] = match[1]!.split(/\s+round\s+/i);
+	const [insetsPart = "", roundPart = ""] = match[1]!.split(CLIP_ROUND_SPLIT_RE);
 	const nums = insetsPart
 		.trim()
 		.split(/\s+/)
@@ -479,15 +523,25 @@ function interpolateClipInsets(from: ClipInsets, to: ClipInsets, t: number): Cli
 function readLiveClipInsets(
 	el: HTMLElement,
 	active: ActiveInterruptibleClip,
-): { current: ClipInsets; progress: number } {
+): { current: ClipInsets; progress: number; hasExactProgress: boolean } {
 	const rawProgress = active.animation.effect?.getComputedTiming?.().progress;
-	const progress =
-		typeof rawProgress === "number" && Number.isFinite(rawProgress) ? Math.max(0, Math.min(1, rawProgress)) : 0.5;
+	const hasExactProgress = typeof rawProgress === "number" && Number.isFinite(rawProgress);
+	const progress = hasExactProgress ? Math.max(0, Math.min(1, rawProgress)) : 0.5;
+	// Prefer WAAPI's eased `getComputedTiming().progress` in O(1) to avoid
+	// forcing synchronous style resolution on every mid-flight interruption.
+	if (hasExactProgress) {
+		return {
+			current: interpolateClipInsets(active.from, active.to, progress),
+			progress,
+			hasExactProgress: true,
+		};
+	}
 	const computed =
 		typeof getComputedStyle === "function" ? parseClipInsets(getComputedStyle(el).clipPath || "") : null;
 	return {
 		current: computed ?? interpolateClipInsets(active.from, active.to, progress),
 		progress,
+		hasExactProgress: false,
 	};
 }
 
@@ -508,7 +562,10 @@ function cleanupLayoutSync(layout: ActiveLayoutSync | undefined): void {
 	}
 }
 
-function readLiveLayoutValue(layout: ActiveLayoutSync, progress: number): number {
+function readLiveLayoutValue(layout: ActiveLayoutSync, progress: number, hasExactProgress: boolean): number {
+	if (hasExactProgress) {
+		return layout.from + (layout.to - layout.from) * progress;
+	}
 	const cs = typeof getComputedStyle === "function" ? getComputedStyle(layout.element) : null;
 	const raw = cs ? Number.parseFloat(layout.mode === "width" ? cs.width : cs.marginLeft) : Number.NaN;
 	if (Number.isFinite(raw)) return raw;
@@ -606,7 +663,7 @@ export function animateSurfaceClip(
 		const targetEl = (spec.target ? resolveClipTarget(spec.target) : null) ?? resolvedSurface;
 		if (!targetEl || typeof targetEl.animate !== "function") return undefined;
 		if (spec.mode === "width") {
-			const openValue = targetEl.getBoundingClientRect().width;
+			const openValue = targetEl === resolvedSurface ? surfaceRect.width : targetEl.getBoundingClientRect().width;
 			if (openValue <= 0) return undefined;
 			const closedValue = 0;
 			return {
@@ -640,9 +697,11 @@ export function animateSurfaceClip(
 
 	if (options.direction === "from-anchor") {
 		if (prev && initialSurface) {
-			const { current, progress } = readLiveClipInsets(initialSurface, prev);
+			const { current, progress, hasExactProgress } = readLiveClipInsets(initialSurface, prev);
 			const prevLayout = prev.layout;
-			const liveLayoutVal = prevLayout ? readLiveLayoutValue(prevLayout, progress) : undefined;
+			const liveLayoutVal = prevLayout
+				? readLiveLayoutValue(prevLayout, progress, hasExactProgress)
+				: undefined;
 			activeInterruptibleClips.delete(initialSurface);
 			prev.animation.cancel();
 			prevLayout?.animation.cancel();
@@ -717,9 +776,11 @@ export function animateSurfaceClip(
 			return finishImmediately();
 		}
 		if (prev) {
-			const { current, progress } = readLiveClipInsets(surfaceElement, prev);
+			const { current, progress, hasExactProgress } = readLiveClipInsets(surfaceElement, prev);
 			const prevLayout = prev.layout;
-			const liveLayoutVal = prevLayout ? readLiveLayoutValue(prevLayout, progress) : undefined;
+			const liveLayoutVal = prevLayout
+				? readLiveLayoutValue(prevLayout, progress, hasExactProgress)
+				: undefined;
 			activeInterruptibleClips.delete(surfaceElement);
 			prev.animation.cancel();
 			prevLayout?.animation.cancel();
@@ -872,6 +933,7 @@ function stripGhostAttributes(el: HTMLElement): void {
 	el.removeAttribute("id");
 	el.style.viewTransitionName = "none";
 	el.style.animation = "none";
+	if (el.childElementCount === 0) return;
 	for (const child of el.querySelectorAll<HTMLElement>("*")) {
 		if (child.hasAttribute("id")) child.removeAttribute("id");
 		child.style.viewTransitionName = "none";
@@ -913,12 +975,16 @@ export function flySharedElementGhost(
 		return undefined;
 	}
 
+	// Batch all style/layout reads before mutating or appending the ghost DOM
+	// so Chromium never flushes a synchronous recalc right after hiding endpoints.
 	const fromRect = interruptedRect ?? options?.fromRect ?? fromEl?.getBoundingClientRect();
 	const toRect = options?.toRect ?? toEl.getBoundingClientRect();
 	if (!fromRect || fromRect.width === 0 || fromRect.height === 0 || toRect.width === 0 || toRect.height === 0) {
 		options?.onFinished?.();
 		return undefined;
 	}
+	const sourceBorderRadius = getComputedStyle(sourceEl).borderRadius;
+	const motion = oneTakeMotion();
 
 	const ghost = sourceEl.cloneNode(true) as HTMLElement;
 	if (typeof ghost.animate !== "function") {
@@ -927,7 +993,6 @@ export function flySharedElementGhost(
 	}
 
 	stripGhostAttributes(ghost);
-	const sourceCs = getComputedStyle(sourceEl);
 	ghost.setAttribute("aria-hidden", "true");
 	ghost.style.position = "fixed";
 	ghost.style.left = `${fromRect.left.toFixed(2)}px`;
@@ -939,7 +1004,7 @@ export function flySharedElementGhost(
 	ghost.style.transformOrigin = "top left";
 	ghost.style.zIndex = "900";
 	ghost.style.willChange = "transform";
-	if (sourceCs.borderRadius) ghost.style.borderRadius = sourceCs.borderRadius;
+	if (sourceBorderRadius) ghost.style.borderRadius = sourceBorderRadius;
 	document.body.appendChild(ghost);
 
 	const hidden: HiddenFlightTarget[] = [];
@@ -955,7 +1020,6 @@ export function flySharedElementGhost(
 		el.style.animation = "none";
 	}
 
-	const motion = oneTakeMotion();
 	const dx = toRect.left - fromRect.left;
 	const dy = toRect.top - fromRect.top;
 	const sx = toRect.width / fromRect.width;
