@@ -50,4 +50,4 @@ description: MusePi UI/UX 需求澄清与组件库设计指导：在动手改界
 2. **重绘隔离**：带内部循环动画的组件必须声明 `contain: layout style paint` 与 `isolation: isolate`。
 3. **动效降级**：所有自定义动画必须同时适配 `@media (prefers-reduced-motion: reduce)` 与 `.gui-motion-off`。
 4. **中途打断测试**：凡涉及展开/折叠/切换动画的改动，必须验证连续快速点击（展开到一半立刻收起、收起到一半立刻展开）无跳变、无卡死、无高度锁定残留。
-5. **验证闭环**：改完后运行 `bunx biome check --write` 与对应 `bun test`；涉及复杂视觉布局时配合 `musepi-gui-visual-probe` 截图核验。
+5. **验证闭环**：改完后运行 `bun run fix` 与对应 `bun test`；涉及复杂视觉布局时配合 `musepi-gui-visual-probe` 截图核验。

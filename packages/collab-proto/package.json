@@ -30,11 +30,11 @@
 		"@musepi/pi-wire": "workspace:*"
 	},
 	"scripts": {
-		"check": "biome check . && bun run check:types",
+		"check": "bun fmt --no-script --check --no-error-on-unmatched-pattern . && bun lint --no-script --quiet . && bun run check:types",
 		"check:types": "bun check --no-script -p tsconfig.json",
-		"lint": "biome lint .",
-		"fix": "biome check --write --unsafe .",
-		"fmt": "biome format --write .",
+		"lint": "bun lint --no-script --quiet .",
+		"fix": "bun fmt --no-script --no-error-on-unmatched-pattern . && bun lint --no-script --fix .",
+		"fmt": "bun fmt --no-script --no-error-on-unmatched-pattern .",
 		"test": "bun test"
 	}
 }

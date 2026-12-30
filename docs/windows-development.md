@@ -84,11 +84,9 @@ git -C musepi-recover checkout --detach c9e9d28c
   `bun-windows-x64.zip`，校验 SHA-256 后替换现有 `bun.exe`（或通过包管理器升级），再用
   `bun --version` 确认版本为 `1.5.0`。
 - **Bun 1.5 内置命令**：`bun check` / `bun lint` / `bun fmt` 在本仓库会执行同名 package script，
-  加 `--no-script` 才运行内置实现。门禁仍是 `bun run check`（`tsgo` + Biome 等）与
-  `bun run lint` / `bun run fmt`（Biome）：内置 `bun lint` / `bun fmt` 不读取 `biome.json`，
-  `bun check` 自带 TypeScript 7.1（目前会对 `packages/ai/src/auth-broker/wire-schemas.ts`
-  报错，而固定的 `tsgo` 通过），内置格式化器输出也与 Biome 风格不同。`bun compile`（实验性
-  AOT 编译）仅作评估，发布二进制流水线未切换。
-- **测试**：`bun run check`（tsgo 类型检查 + biome）与 `bun run test` 跨平台一致。
+  脚本内部通过 `--no-script` 调用内置实现（配置位于根目录 `bunfig.toml`）。`tsgo` 仅保留用于
+  `.d.ts` 声明发射（`packages/coding-agent/tsconfig.plugin-host.json` 与 `scripts/npm-publish.ts`）。
+  `bun compile`（实验性 AOT 编译）仅作评估，发布二进制流水线未切换。
+- **测试**：`bun run check`（`bun fmt` / `bun lint` / `bun check` 类型检查）与 `bun run test` 跨平台一致。
   `bun run check:rs` 本地只在 Rust 相关文件变更时运行；需要无条件执行时先设
   `$env:CI='1'`（`bun run check` 同理）。

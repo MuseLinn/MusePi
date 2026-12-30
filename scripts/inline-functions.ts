@@ -61,7 +61,7 @@
  *       --name <regex>       only inline functions whose name matches
  *       --max-statements <n> max tail statements (default: 3)
  *       --list               report candidates, make no edits
- *       --no-format          skip the biome format pass after --write
+ *       --no-format          skip the bun fmt pass after --write
  *       --strict-effects     hoist every used argument (exact call semantics)
  *   -v, --verbose            print per-function skip reasons
  */
@@ -962,16 +962,13 @@ export function inlineFile(sourceFile: SourceFile, opts: Options): string[] {
 // Driver
 // ---------------------------------------------------------------------------
 
-const REPO_ROOT = path.resolve(import.meta.dir, "..");
-
 async function formatFile(file: string): Promise<void> {
-	const biome = path.join(REPO_ROOT, "node_modules/.bin/biome");
-	const res = await $`${biome} format --write ${file}`.quiet().nothrow();
+	const res = await $`bun fmt --no-script --no-error-on-unmatched-pattern ${file}`.quiet().nothrow();
 	if (res.exitCode !== 0) {
-		// Biome ignores paths outside its config globs; the inliner already
+		// `bun fmt` skips paths excluded by bunfig.toml; the inliner already
 		// self-indents, so this is a notice, not a failure.
 		const first = res.stderr.toString().trim().split("\n")[0] ?? "";
-		console.warn(`  note: biome did not format ${file} (output is self-indented). ${first}`);
+		console.warn(`  note: bun fmt did not format ${file} (output is self-indented). ${first}`);
 	}
 }
 

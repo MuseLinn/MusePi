@@ -31,7 +31,7 @@ exclude:
   - README.i18n.yaml
   - README.md
   - README.zh-CN.md
-  - biome.json
+  - bunfig.toml
   - bun.lock
   - flake.lock
   - flake.nix

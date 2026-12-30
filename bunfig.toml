@@ -22,3 +22,67 @@ globals = { chrome = "readonly" }
 files = ["packages/musepi-type/test/ark/type.test.ts"]
 # This file uses `expect<T>(value)` for compile-time narrowing checks without runtime matchers.
 rules = { "bun:test/valid-expect" = "off" }
+
+[fmt]
+useTabs = true
+tabWidth = 3
+printWidth = 120
+trailingComma = "all"
+arrowParens = "avoid"
+endOfLine = "lf"
+# Scope formatting strictly to repo-authored TypeScript/TSX sources (matching the
+# former biome.json scope) so stylesheets (CSS token/@guard line anchors), docs
+# (doc-budgets ceilings), JSON manifests, HTML OAuth templates, ArkTS (apps/harmony),
+# and generated/vendored artifacts remain untouched.
+ignorePatterns = [
+	"**/*.js",
+	"**/*.jsx",
+	"**/*.mjs",
+	"**/*.cjs",
+	"**/*.json",
+	"**/*.jsonc",
+	"**/*.json5",
+	"**/*.md",
+	"**/*.mdx",
+	"**/*.css",
+	"**/*.scss",
+	"**/*.less",
+	"**/*.html",
+	"**/*.htm",
+	"**/*.yml",
+	"**/*.yaml",
+	"**/*.toml",
+	"**/*.vue",
+	"**/*.svelte",
+	"**/*.graphql",
+	"**/*.gql",
+	"**/*.webmanifest",
+	"**/*.sublime-syntax",
+	"**/*.sarif",
+	"apps/harmony/**",
+	"apps/mobile/android/**",
+	"apps/mobile/ios/**",
+	"web/**",
+	"site/**",
+	"docs/**",
+	"crates/**",
+	"types/**",
+	".bun-cache/**",
+	".tmp-verify/**",
+	".worktrees/**",
+	".wt/**",
+	".musepi/**",
+	"**/dist/**",
+	"**/release/**",
+	"**/vendor/**",
+	"**/node_modules/**",
+	"**/plugins/**/lib/**",
+	"**/devin-gen/**",
+	"**/agent_pb.ts",
+	"**/test-sessions.ts",
+	"**/*.generated.ts",
+	"packages/natives/native/index.d.ts",
+]
+
+[fmt.sortImports]
+newlinesBetween = false

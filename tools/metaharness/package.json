@@ -16,9 +16,9 @@
 		"metaharness": "src/server.ts"
 	},
 	"scripts": {
-		"check": "biome check . && bun run check:types",
+		"check": "bun fmt --no-script --check --no-error-on-unmatched-pattern . && bun lint --no-script --quiet . && bun run check:types",
 		"check:types": "bun check --no-script -p tsconfig.json && bun check --no-script -p adapters/edit/tsconfig.json && bun check --no-script -p scripts/tsconfig.json",
-		"lint": "biome lint .",
+		"lint": "bun lint --no-script --quiet .",
 		"serve": "bun run src/server.ts",
 		"dev": "bun --hot src/server.ts",
 		"test": "bun test"

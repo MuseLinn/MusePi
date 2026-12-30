@@ -27,12 +27,11 @@ changing the React tool renderers under `peer-client/src/tool-render/`, rebuild 
 with `bun run gen:tool-views`.
 
 Bun 1.5's built-in `bun check`, `bun lint`, and `bun fmt` share names with these
-package scripts, so the commands in the table run the repository toolchain
-(`tsgo` + Biome). Pass `--no-script` only to invoke the built-ins directly; they are
-not the gate: `bun lint`/`bun fmt` ignore `biome.json`, `bun check` uses TypeScript 7.1
-(currently reporting errors in `packages/ai/src/auth-broker/wire-schemas.ts` that the
-pinned `tsgo` accepts), and the built-in formatter differs from the Biome output.
-`bun compile` (experimental AOT) is not used by the release build.
+package scripts, so the commands in the table delegate to `bun check --no-script`,
+`bun lint --no-script`, and `bun fmt --no-script` (configured in the root
+`bunfig.toml`), plus `format-prompts`. `tsgo` is kept only for `.d.ts` declaration
+emit (`tsconfig.plugin-host.json` and `scripts/npm-publish.ts`). `bun compile`
+(experimental AOT) is not used by the release build.
 
 ## Boot flow
 

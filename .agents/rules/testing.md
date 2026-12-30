@@ -44,7 +44,7 @@ Tests must be safe in the full suite:
 - When wiring a new setter/port on `DaemonServer` onto `#host`, guard optional host hooks (`?.`) unless every fake/mock host in daemon RPC tests implements it — and run at least one existing mock-host test (e.g. `apps/desktop/test/session-list-scope.test.ts`) whenever modifying `DaemonServer`'s constructor.
 - New bundled/desktop plugins must include `meta.title` and `meta.description` in both `locale/zh-CN.json` and `locale/en-US.json` (checked by `plugin-locale-coverage.test.ts` and `bundled-plugin-locales.test.ts`).
 - When an intentional UI redesign changes initial state or interactivity (e.g., collapsible pods, welcome hero beat), update the owning test assertions in the same commit instead of letting drift accumulate into the next release.
-- Parallel tasks should run in separate `git worktree`s so test runs, Biome checks, and commits do not collide on shared dirty files.
+- Parallel tasks should run in separate `git worktree`s so test runs, format/lint checks, and commits do not collide on shared dirty files.
 - If the project has no tests, do not create a framework or scaffold unless asked.
 
 Production behavior follows RED → GREEN: reproduce the contract failure, watch it fail for the intended reason, implement, then verify. Generated files, configuration, and documentation use their generator, parser, type checker, or behavior check rather than a mechanical unit test for every line.

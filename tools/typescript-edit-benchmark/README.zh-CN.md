@@ -11,5 +11,5 @@
 ## 用法
 
 ```sh
-bun run check      # biome + 类型检查
+bun run check      # 格式/lint + 类型检查
 ```

@@ -172,10 +172,10 @@ bun run setup            # install dependencies, build natives, link the CLI
 bun run build            # build workspaces that define a build script
 bun run check            # TypeScript/tooling and Rust checks
 bun run test             # repository test runner
-bun run lint             # Biome and Rust lint
+bun run lint             # Bun lint and Rust lint
 ```
 
-Bun 1.5 ships built-in `bun check`, `bun lint`, and `bun fmt`. Because this repository defines scripts with those names, the bare commands keep running the package scripts; pass `--no-script` to invoke the built-ins. The repository gates remain the existing tools: `bun run check` runs Biome, the tool checks and `tsgo` (pinned TypeScript 7.0 native preview) for TypeScript, plus Rust fmt/clippy when Rust inputs changed (or under CI), while `bun run lint` and `bun run fmt` use Biome. The built-ins are not drop-in replacements: `bun lint` and `bun fmt` do not read `biome.json`, `bun check` bundles TypeScript 7.1 (it currently reports errors in `packages/ai/src/auth-broker/wire-schemas.ts` that the pinned `tsgo` accepts), and the built-in formatter's output differs from the committed Biome style. Keep using the package scripts above for gates. `bun compile` (Bun 1.5's experimental ahead-of-time compiler) is not used by the release binary pipeline.
+Bun 1.5 ships built-in `bun check`, `bun lint`, and `bun fmt`. Because this repository defines scripts with those names, the bare commands keep running the package scripts, which delegate to `bun check --no-script`, `bun lint --no-script`, and `bun fmt --no-script` (configured in `bunfig.toml`). Keep using the package scripts above for repository gates: `bun run check` also runs tool checks and Rust fmt/clippy when Rust inputs changed (or under CI). `tsgo` (pinned TypeScript 7.0 native preview) remains only for `.d.ts` declaration emit (`packages/coding-agent/tsconfig.plugin-host.json` and `scripts/npm-publish.ts`). `bun compile` (Bun 1.5's experimental ahead-of-time compiler) is not used by the release binary pipeline.
 
 Useful entry points:
 

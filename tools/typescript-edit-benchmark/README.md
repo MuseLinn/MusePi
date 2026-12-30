@@ -11,5 +11,5 @@ well agents perform targeted code edits (fixtures + per-model results).
 ## Usage
 
 ```sh
-bun run check      # biome + typecheck
+bun run check      # format/lint + typecheck
 ```

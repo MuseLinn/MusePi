@@ -32,11 +32,11 @@
 		"gen:stats:reset": "bun scripts/generate-client-bundle.ts --reset",
 		"build": "bun run build.ts",
 		"dev": "bun run src/index.ts",
-		"check": "biome check . && bun run check:types",
+		"check": "bun fmt --no-script --check --no-error-on-unmatched-pattern . && bun lint --no-script --quiet . && bun run check:types",
 		"check:types": "bun check --no-script -p tsconfig.json && bun check --no-script -p tsconfig.client.json",
-		"lint": "biome lint .",
-		"fix": "biome check --write --unsafe .",
-		"fmt": "biome format --write ."
+		"lint": "bun lint --no-script --quiet .",
+		"fix": "bun fmt --no-script --no-error-on-unmatched-pattern . && bun lint --no-script --fix .",
+		"fmt": "bun fmt --no-script --no-error-on-unmatched-pattern ."
 	},
 	"dependencies": {
 		"@musepi/pi-ai": "catalog:",

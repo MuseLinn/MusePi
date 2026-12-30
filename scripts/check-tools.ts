@@ -16,7 +16,7 @@ interface ToolCheck {
 export const TOOL_CHECKS: readonly ToolCheck[] = [
 	// Longest check first (LPT) so worker pool tail latency stays bounded by knip.
 	{ name: "check-dead-code", cmd: ["bun", "scripts/check-dead-code.ts"] },
-	{ name: "biome", cmd: ["bunx", "biome", "check", ".", "--no-errors-on-unmatched"] },
+	{ name: "bun-fmt", cmd: ["bun", "fmt", "--no-script", "--check", "--no-error-on-unmatched-pattern"] },
 	{ name: "bun-lint", cmd: ["bun", "lint", "--no-script", "--quiet"] },
 	{ name: "check-docs", cmd: ["bun", "scripts/check-docs.ts"] },
 	{ name: "verify-md-links", cmd: ["bun", "scripts/verify-md-links.ts"] },

@@ -256,7 +256,7 @@ jobs:
          - name: Build collab web
            run: bun run collab:web:build
 
-   # The ~40 serial static-check scripts (`check:tools`): biome + docs/guards
+   # The ~40 parallel static-check scripts (`check:tools`): bun fmt/lint + docs/guards
    # scripts. Always runs, like `check` — a skipped lint must never read as a
    # pass (ci-contract's always-run set and required_checks.py enforce it).
    check_lint:
@@ -266,7 +266,7 @@ jobs:
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
          - uses: ./.github/actions/bun-install
-         - name: Tool lint chain (biome + check:* scripts)
+         - name: Tool lint chain (bun fmt/lint + check:* scripts)
            run: bun run check:tools
 
    # Static documentation gates plus the recovery protocol models. Both are

@@ -14,7 +14,7 @@
 		"android:install": "adb install -r android/app/build/outputs/apk/debug/app-debug.apk",
 		"android:launch": "adb shell am start -n com.musepi.mobile.debug/com.musepi.mobile.MainActivity",
 		"android:run": "bun run build:android:debug && bun run android:install && bun run android:launch",
-		"check": "biome check . && bun run check:types",
+		"check": "bun fmt --no-script --check --no-error-on-unmatched-pattern . && bun lint --no-script --quiet . && bun run check:types",
 		"check:types": "bun check --no-script -p tsconfig.json"
 	},
 	"dependencies": {

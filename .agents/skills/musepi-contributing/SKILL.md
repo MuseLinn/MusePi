@@ -46,7 +46,7 @@ release 模板与硬性规范，供 agent 代表用户起草与执行提交流�
 - 标题：Conventional Commits（`fix(scope):` / `feat(scope):` / `chore:` / `docs:`），正文可中文。
 - 用户可见变更：按 `.agents/rules/release.md` 在 `changelog.d/<slug>.md` 新增独立碎片文件（**一件事一条要点**，短加粗中文标题 + 1~2 句说明 + 匹配的一行 `  - EN: Short title: ...`），避免并行 PR 冲突或把多项改动揉进同一条，随功能 commit 提交。
 - Windows PowerShell 下调用 `gh pr create` / `gh pr edit` / `gh pr-artifact publish` 一律使用 UTF-8 文件加 `--body-file`，不要用双引号 here-string（`@"..."@` 会把反引号当转义符导致 PR 正文乱码）。
-- 源码改动过该包/全仓 check（`bun check`）；Rust 跑 `cargo fmt`；import 顺序靠 biome organize。
+- 源码改动过该包/全仓 check（`bun check`）；Rust 跑 `cargo fmt`；import 顺序靠 bun fmt（`[fmt.sortImports]`）。
 - win32 spawn：沿用既有 `windowsHide` / `CREATE_NO_WINDOW`，避免 cmd.exe shim 闪窗。
 - 共享工作区存在另一会话未提交改动且文件有交集时，按 hunk 做 `git apply --cached` 精确暂存并核对 `git diff --cached`，不要整文件 `git add` 或 `git stash`。
 - 改了 GUI 样式/组件或双语文档时，提交前补充 `gui-probe`（亮/暗/`--reduced-motion`）与 `bun run verify-translation-pairing` 验证。
