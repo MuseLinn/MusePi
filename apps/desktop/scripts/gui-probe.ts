@@ -352,6 +352,13 @@ const scenarioName = ${JSON.stringify(scenario)};
 // the probe could only report the phase, not the fault. Publishing it keeps the
 // failure self-describing.
 try {
+	// Seed the requested scheme before importing the bundle so theme.ts's
+	// initThemeModule() resolves and flattens the matching palette instead of
+	// pinning headless Chromium's default dark inline vars onto <html>.
+	try { localStorage.setItem("musepi.theme.preference.v1", ${JSON.stringify(theme)}); } catch {}
+	document.documentElement.setAttribute("data-theme", ${JSON.stringify(theme)});
+	document.documentElement.setAttribute("data-color-scheme", ${JSON.stringify(theme)});
+	document.documentElement.style.colorScheme = ${JSON.stringify(theme)};
 	stage("import");
 	const mod = await import("./bundle/${bundleName}");
 	const scenarios = mod.default ?? mod;
@@ -397,7 +404,7 @@ function pageHtml(theme: string, bootName: string, scenario: string, pageWidth: 
 	// 980, so `(min-width: 840px)` matched and the three connection methods
 	// rendered side by side on a phone. Every narrow scenario was measuring a
 	// desktop layout shown small.
-	return `<!doctype html><html data-theme="${theme}"><head><meta charset="utf-8">
+	return `<!doctype html><html data-theme="${theme}" data-color-scheme="${theme}" style="color-scheme: ${theme}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="./probe.css">
 <style>
@@ -1445,9 +1452,10 @@ async function runCli(argv: string[]): Promise<void> {
 				await Bun.write(join(workDir, pageFile), pageHtml(theme, bootName, scenario, vp.width));
 
 				const page = await browser.newPage();
-				if (reducedMotion) {
-					await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
-				}
+				await page.emulateMediaFeatures([
+					{ name: "prefers-color-scheme", value: theme === "dark" ? "dark" : "light" },
+					...(reducedMotion ? [{ name: "prefers-reduced-motion", value: "reduce" }] : []),
+				]);
 				await page.setViewport({
 					width: vp.width + 60,
 					height: vp.height,
