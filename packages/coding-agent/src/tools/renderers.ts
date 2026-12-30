@@ -37,10 +37,11 @@ import { recallToolRenderer, reflectToolRenderer, retainToolRenderer } from "./m
 import { orchestratorToolRenderer } from "./orchestrator";
 import { readToolRenderer } from "./read";
 import { resolveRenderer } from "./resolve";
-import { runCodeToolRenderer } from "./run-code-render";
+import { runCodeToolRenderer, setRunCodeRendererLookup } from "./run-code-render";
 import { thinkToolRenderer } from "./think";
 import { todoToolRenderer } from "./todo";
 import { createVibeToolRenderer } from "./vibe";
+import { waitForScriptToolRenderer } from "./wait-for-script-render";
 import { writeToolRenderer } from "./write";
 import { setXdevRendererLookup } from "./xdev";
 
@@ -116,6 +117,7 @@ export const toolRenderers: Record<string, ToolRenderer> = {
 	debug: debugToolRenderer as ToolRenderer,
 	eval: evalToolRenderer as ToolRenderer,
 	run_code: runCodeToolRenderer as ToolRenderer,
+	wait_for_script: waitForScriptToolRenderer as ToolRenderer,
 	edit: editToolRenderer as ToolRenderer,
 	apply_patch: editToolRenderer as ToolRenderer,
 	glob: globToolRenderer as ToolRenderer,
@@ -202,3 +204,4 @@ export const toolRenderers: Record<string, ToolRenderer> = {
 // importing this module) to avoid the renderers → tool modules → sdk →
 // tools/index → xdev import cycle.
 setXdevRendererLookup(name => toolRenderers[name]);
+setRunCodeRendererLookup(name => toolRenderers[name]);

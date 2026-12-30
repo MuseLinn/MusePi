@@ -49,6 +49,7 @@ import { selectToolsRenderer } from "./tools/select-tools";
 import { taskRenderer } from "./tools/task";
 import { todoRenderer } from "./tools/todo";
 import { vibeRenderer } from "./tools/vibe";
+import { waitForScriptRenderer } from "./tools/wait-for-script";
 import { webSearchRenderer } from "./tools/web-search";
 import { widgetRenderer } from "./tools/widget";
 import { writeRenderer } from "./tools/write";
@@ -193,6 +194,7 @@ function makeBuiltinToolViews(): Readonly<Record<string, ToolRenderer>> {
 		vibe_wait: vibeRenderer,
 		vibe_kill: vibeRenderer,
 		vibe_list: vibeRenderer,
+		wait_for_script: waitForScriptRenderer,
 		web_search: webSearchRenderer,
 		write: writeRenderer,
 		widget: widgetRenderer,

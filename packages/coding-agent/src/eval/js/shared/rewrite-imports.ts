@@ -532,13 +532,16 @@ const LOOKS_LIKE_TS =
 
 export async function wrapCode(
 	code: string,
+	options?: { publishGlobals?: boolean },
 ): Promise<{ source: string; asyncWrapped: boolean; finalExpressionReturned: boolean }> {
 	const finalExpression = await returnFinalExpression(code);
 	const stripped = stripTypeScript(finalExpression.source);
 	const importsRewritten = await rewriteImports(stripped);
 	const needsAsyncWrapper = await requiresAsyncWrapper(importsRewritten);
 	const rewritten = {
-		source: await demoteTopLevelLexicals(importsRewritten, { publishGlobals: needsAsyncWrapper }),
+		source: await demoteTopLevelLexicals(importsRewritten, {
+			publishGlobals: needsAsyncWrapper || options?.publishGlobals === true,
+		}),
 		returned: finalExpression.returned,
 	};
 	if (!needsAsyncWrapper) {

@@ -35,6 +35,11 @@ export default {
 			onStatus: opts.onStatus,
 			session: opts.session,
 			context: opts.context,
+			toolAllowlist: opts.toolAllowlist,
+			toolAllowAll: opts.toolAllowAll,
+			toolEnabledNames: opts.toolEnabledNames,
+			restrictHostAccess: opts.restrictHostAccess,
+			allowToolBridge: opts.allowToolBridge,
 			localRoots: resolveEvalUrlRoots(opts.session),
 		});
 		return toExecutorBackendResult(result);

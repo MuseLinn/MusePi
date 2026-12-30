@@ -8,6 +8,7 @@ export const BUILTIN_TOOL_NAMES = [
 	"debug",
 	"eval",
 	"run_code",
+	"wait_for_script",
 	"github",
 	"glob",
 	"grep",

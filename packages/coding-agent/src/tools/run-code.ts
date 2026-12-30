@@ -3,34 +3,18 @@
  *
  * A bot whose code mode resolves non-off (`bots.codeMode` tiers, see
  * bots/lane-policy.ts `resolveBotCodeMode`) gets this tool installed; the
- * script runs on the eval JS backend and calls session tools from inside
- * via `await tools.<name>(args)` (alias of the prelude's `tool` proxy).
+ * script runs on the eval JS backend in a dedicated `:run_code` session with
+ * `restrictHostAccess: true` + `allowToolBridge: true`, calling session tools
+ * via `await tools.<name>(args)`.
  *
- * This is the hybrid channel: direct tool calls keep working exactly as
- * before. Tier assembly lives in session/session-tools.ts
- * (`directToolNamesForMode` below is the single source): hybrid = direct
- * set untouched; script = the allowlist tools leave the direct set;
- * code-only = direct set is run_code alone and the bridge lets every
- * registered tool through. Two mappings are kept deliberately separate (W347):
- * - the `bots.codeMode` tier is call shape only — this channel opens when
- *   the resolution is non-off, threaded into the session as `codeMode`
- *   by the daemon host;
- * - the bot-lane denylist is unconditional lane policy (lane-policy),
- *   unchanged by this tool's existence.
+ * Tier assembly lives in session/session-tools.ts (`directToolNamesForMode`
+ * in run-code-callable.ts is the single source). The bot-lane denylist stays
+ * unconditional lane policy (lane-policy), unchanged by this tool's existence.
  *
- * Inner calls are NOT a side door: they dispatch through the same
- * session tool registry the agent loop uses, i.e. the same
- * ExtensionToolWrapper approval gate (with this call's context, outer
- * approval markers stripped — see eval/js/tool-bridge.ts), the same
- * in-tool sandbox/workspace boundaries (tools read session settings at
- * execute time), and the same result normalization. On top of that, this
- * channel adds an allowlist gate at the bridge: only the program tools
- * below (plus any `mcp__*`) are callable from scripts; everything else —
- * including the eval-internal bridges — must be called directly.
- *
- * Audit: every inner call emits a status event through the bridge; those
- * events land in this tool result's `details.statusEvents`, persisted
- * with the tool-result message in the session log.
+ * Inner calls dispatch through the same session tool registry the agent loop
+ * uses (same ExtensionToolWrapper approval gate with outer approval markers
+ * stripped, same in-tool sandbox boundaries, same result normalization). Every
+ * inner call emits status events persisted in `details.statusEvents`.
  */
 
 import { type } from "@musepi/musepi-type";
@@ -49,65 +33,137 @@ import type { ToolSession } from "./contract";
 import { resolveEvalBackends } from "./eval-backends";
 import type { OutputMeta } from "./output-meta";
 import { callableRunCodeToolNames, RUN_CODE_ALLOWLIST_SET } from "./run-code-callable";
-import { renderRunCodeToolsDeclaration, type RunCodeToolSignatureSource } from "./run-code-signatures";
+import { getRunCodeJobRegistry, type RunCodeJobHandle } from "./run-code-jobs";
+import { RUN_CODE_MAX_CODEPOINTS, spillRunCodeOutputLog, truncateRunCodeOutput } from "./run-code-output";
+import { preflightRunCode } from "./run-code-preflight";
+import {
+	jsonSchemaToTsType,
+	renderRunCodeToolsDeclaration,
+	type RunCodeToolSignatureSource,
+} from "./run-code-signatures";
 import { ToolAbortError, ToolError } from "./tool-errors";
 import { toolResult } from "./tool-result";
 import { clampTimeout, TOOL_TIMEOUTS } from "./tool-timeouts";
 
 export { directToolNamesForMode, RUN_CODE_TOOL_ALLOWLIST } from "./run-code-callable";
+export { RUN_CODE_ALLOWLIST_SET, RUN_CODE_MAX_CODEPOINTS, truncateRunCodeOutput };
 
-export { RUN_CODE_ALLOWLIST_SET };
-
-/** Model-facing result cap, in Unicode code points (not UTF-16 units, not
- *  bytes): astral characters count once. Keeps head + tail so trailing error
- *  stacks and final summaries survive truncation. */
-export const RUN_CODE_MAX_CODEPOINTS = 8000;
 /** Cap persisted statusEvents per run_code call so large loops never bloat session JSONL. */
 export const RUN_CODE_MAX_STATUS_EVENTS = 250;
 const RUN_CODE_STATUS_HEAD_KEEP = 50;
 const RUN_CODE_STATUS_TAIL_KEEP = RUN_CODE_MAX_STATUS_EVENTS - RUN_CODE_STATUS_HEAD_KEEP;
+/** Cap persisted visual subCalls per run_code call (head + tail). */
+export const RUN_CODE_MAX_SUBCALLS = 64;
+const RUN_CODE_SUBCALL_HEAD_KEEP = 16;
+const RUN_CODE_SUBCALL_TAIL_KEEP = RUN_CODE_MAX_SUBCALLS - RUN_CODE_SUBCALL_HEAD_KEEP;
 const RUN_CODE_UPDATE_THROTTLE_MS = 100;
+const MAX_EVICTED_ID_MEMORY = 1024;
 
-export function truncateRunCodeOutput(
-	text: string,
-	maxCodePoints: number = RUN_CODE_MAX_CODEPOINTS,
-): { text: string; truncated: boolean; totalCodePoints: number } {
-	const codePoints = [...text];
-	if (codePoints.length <= maxCodePoints) {
-		return { text, truncated: false, totalCodePoints: codePoints.length };
-	}
-	const headCount = Math.ceil(maxCodePoints * 0.6);
-	const tailCount = Math.max(0, maxCodePoints - headCount);
-	const head = codePoints.slice(0, headCount).join("");
-	const tail = tailCount > 0 ? codePoints.slice(-tailCount).join("") : "";
-	const omitted = codePoints.length - headCount - tailCount;
-	return {
-		text: `${head}\n…[run_code output truncated: omitted ${omitted} of ${codePoints.length} code points (showing head ${headCount} + tail ${tailCount})]…\n${tail}`,
-		truncated: true,
-		totalCodePoints: codePoints.length,
-	};
+/** Derive an isolated eval session key so `run_code` never shares globals with direct `eval`. */
+export function runCodeEvalSessionId(baseSessionId: string): string {
+	return baseSessionId.endsWith(":run_code") ? baseSessionId : `${baseSessionId}:run_code`;
 }
 
-function upsertStatusEventList(events: EvalStatusEvent[], event: EvalStatusEvent): void {
-	const callId = typeof event.toolCallId === "string" ? event.toolCallId : "";
-	if (callId) {
-		const idx = events.findIndex(item => item.toolCallId === callId);
-		if (idx >= 0) {
-			events[idx] = { ...events[idx], ...event };
-			return;
+class BoundedRecordList<T> {
+	readonly #head: T[] = [];
+	readonly #tail: T[] = [];
+	readonly #headKeep: number;
+	readonly #tailKeep: number;
+	readonly #keyOf: (item: T) => string;
+	readonly #evictedIds = new Set<string>();
+	#dropped = 0;
+	#snapshot: T[] = [];
+	#dirty = true;
+
+	constructor(headKeep: number, tailKeep: number, keyOf: (item: T) => string) {
+		this.#headKeep = headKeep;
+		this.#tailKeep = tailKeep;
+		this.#keyOf = keyOf;
+	}
+
+	get total(): number {
+		return this.#head.length + this.#tail.length + this.#dropped;
+	}
+
+	get dropped(): number {
+		return this.#dropped;
+	}
+
+	get hasItems(): boolean {
+		return this.#head.length > 0 || this.#tail.length > 0;
+	}
+
+	upsert(item: T, merge?: (existing: T, incoming: T) => T): void {
+		const id = this.#keyOf(item);
+		if (id) {
+			for (let i = 0; i < this.#head.length; i++) {
+				if (this.#keyOf(this.#head[i]!) === id) {
+					this.#head[i] = merge ? merge(this.#head[i]!, item) : item;
+					this.#dirty = true;
+					return;
+				}
+			}
+			for (let i = 0; i < this.#tail.length; i++) {
+				if (this.#keyOf(this.#tail[i]!) === id) {
+					this.#tail[i] = merge ? merge(this.#tail[i]!, item) : item;
+					this.#dirty = true;
+					return;
+				}
+			}
+			if (this.#evictedIds.has(id)) return;
 		}
+		if (this.#head.length < this.#headKeep) {
+			this.#head.push(item);
+		} else {
+			if (this.#tail.length >= this.#tailKeep) {
+				const evicted = this.#tail.shift()!;
+				const evictedId = this.#keyOf(evicted);
+				if (evictedId) {
+					this.#evictedIds.add(evictedId);
+					if (this.#evictedIds.size > MAX_EVICTED_ID_MEMORY) {
+						const oldest = this.#evictedIds.values().next().value;
+						if (oldest !== undefined) this.#evictedIds.delete(oldest);
+					}
+				}
+				this.#dropped++;
+			}
+			this.#tail.push(item);
+		}
+		this.#dirty = true;
 	}
-	events.push(event);
+
+	mapInPlace(transform: (item: T) => T): void {
+		let changed = false;
+		for (let i = 0; i < this.#head.length; i++) {
+			const next = transform(this.#head[i]!);
+			if (next !== this.#head[i]) {
+				this.#head[i] = next;
+				changed = true;
+			}
+		}
+		for (let i = 0; i < this.#tail.length; i++) {
+			const next = transform(this.#tail[i]!);
+			if (next !== this.#tail[i]) {
+				this.#tail[i] = next;
+				changed = true;
+			}
+		}
+		if (changed) this.#dirty = true;
+	}
+
+	snapshot(): T[] {
+		if (this.#dirty) {
+			this.#snapshot = [...this.#head, ...this.#tail];
+			this.#dirty = false;
+		}
+		return this.#snapshot;
+	}
 }
 
-function capStatusEvents(events: readonly EvalStatusEvent[]): { events: EvalStatusEvent[]; total: number } {
-	if (events.length <= RUN_CODE_MAX_STATUS_EVENTS) {
-		return { events: [...events], total: events.length };
-	}
-	return {
-		events: [...events.slice(0, RUN_CODE_STATUS_HEAD_KEEP), ...events.slice(-RUN_CODE_STATUS_TAIL_KEEP)],
-		total: events.length,
-	};
+function finalizeSubCall(item: RunCodeSubCallRecord): RunCodeSubCallRecord {
+	if (!item.running && item.partialResult === undefined) return item;
+	const { partialResult: _stalePartial, ...rest } = item;
+	return { ...rest, running: false };
 }
 
 const runCodeSchema = type({
@@ -117,6 +173,9 @@ const runCodeSchema = type({
 	"title?": type("string").describe('short label shown in transcript (e.g. "scan repo")'),
 	"timeout?": type("number").describe(
 		`timeout for this run in seconds; 0 disables the timeout. Defaults to ${TOOL_TIMEOUTS.run_code.default}s.`,
+	),
+	"background?": type("boolean").describe(
+		"Run asynchronously and return immediately with a scriptId; manage with wait_for_script.",
 	),
 });
 
@@ -134,6 +193,9 @@ export type RunCodeSubCallRecord = {
 
 export type RunCodeToolDetails = {
 	meta?: OutputMeta;
+	scriptId?: string;
+	background?: boolean;
+	outputLogPath?: string;
 	truncated?: boolean;
 	totalCodePoints?: number;
 	exitCode?: number;
@@ -141,12 +203,34 @@ export type RunCodeToolDetails = {
 	statusEvents?: EvalStatusEvent[];
 	totalStatusEvents?: number;
 	subCalls?: RunCodeSubCallRecord[];
+	totalSubCalls?: number;
+	droppedSubCalls?: number;
+	preflightError?: string;
 	isError?: boolean;
 };
 
 export interface RunCodeToolOptions {
 	/** Backend override for tests; defaults to the eval JS backend. */
 	backend?: ExecutorBackend;
+	/** Explicit spill-log directory override for tests. */
+	logDir?: string;
+}
+
+interface RunExecutionOutcome {
+	text: string;
+	outputLogPath?: string;
+	truncated: boolean;
+	totalCodePoints: number;
+	exitCode?: number;
+	durationMs: number;
+	statusEvents: EvalStatusEvent[];
+	totalStatusEvents: number;
+	subCalls: RunCodeSubCallRecord[];
+	totalSubCalls: number;
+	droppedSubCalls: number;
+	failed: boolean;
+	cancelled: boolean;
+	error?: string;
 }
 
 export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
@@ -159,12 +243,14 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 	readonly parameters = runCodeSchema;
 
 	readonly #backend: ExecutorBackend;
+	readonly #logDir: string | undefined;
 
 	constructor(
 		private readonly session: ToolSession | null,
 		options?: RunCodeToolOptions,
 	) {
 		this.#backend = options?.backend ?? jsBackend;
+		this.#logDir = options?.logDir;
 	}
 
 	/** Static prose plus this session's callable-tool signatures; recomputed
@@ -176,7 +262,7 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 		if (!this.session || !mode || mode === "off") return base;
 		const modeBanner =
 			mode === "code-only"
-				? "[CODE-ONLY MODE] `run_code` is the ONLY direct tool in this session. Never emit direct tool calls for any other tool name — always invoke them inside `run_code` via `await tools.<name>(args)` using the exact signatures below.\n\n"
+				? "[CODE-ONLY MODE] `run_code` is the primary direct tool in this session (alongside `wait_for_script` for background scripts). Never emit direct tool calls for any other tool name — always invoke them inside `run_code` via `await tools.<name>(args)` using the exact signatures below.\n\n"
 				: "";
 		const sources = this.#signatureSources(mode);
 		if (sources.length === 0) return `${modeBanner}${base}`;
@@ -191,6 +277,21 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 		return new Set(callableRunCodeToolNames(enabled, mode));
 	}
 
+	#lookupTool(name: string) {
+		return this.session?.getToolByName?.(name) ?? this.session?.toolRegistry?.get(name);
+	}
+
+	#signatureFor(name: string): string | undefined {
+		const tool = this.#lookupTool(name);
+		if (!tool) return undefined;
+		try {
+			const sig = jsonSchemaToTsType(toolWireSchema(tool), { maxDepth: 4, indent: 0 });
+			return sig && sig !== "unknown" && sig.length <= 600 ? sig : undefined;
+		} catch {
+			return undefined;
+		}
+	}
+
 	#signatureSources(mode: BotCodeMode | undefined): RunCodeToolSignatureSource[] {
 		const session = this.session;
 		if (!session) return [];
@@ -198,7 +299,7 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 		if (!callable) return [];
 		const sources: RunCodeToolSignatureSource[] = [];
 		for (const name of callable) {
-			const tool = session.getToolByName?.(name) ?? session.toolRegistry?.get(name);
+			const tool = this.#lookupTool(name);
 			if (!tool) continue;
 			let parameters: unknown;
 			try {
@@ -211,89 +312,103 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 		return sources;
 	}
 
-	async execute(
-		_toolCallId: string,
-		params: RunCodeToolParams,
-		signal?: AbortSignal,
-		onUpdate?: AgentToolUpdateCallback,
-		ctx?: AgentToolContext,
-	): Promise<AgentToolResult<RunCodeToolDetails>> {
-		if (!this.session) {
-			throw new ToolError("run_code tool requires a session");
-		}
-		if (!this.session.codeMode || this.session.codeMode === "off") {
-			// Defense in depth: the factory only builds this tool for non-off
-			// tiers, but a tool instance must never execute without the channel.
-			throw new ToolError("run_code is not enabled for this session (code mode is off).");
-		}
-		if (!resolveEvalBackends(this.session).js) {
-			throw new ToolError("JavaScript backend is disabled (PI_JS=0 or eval.js = false).");
-		}
-		const session = this.session;
-		if (signal?.aborted) {
-			throw new ToolAbortError();
-		}
-		session.assertEvalExecutionAllowed?.();
-
-		const rawTimeout = params.timeout ?? TOOL_TIMEOUTS.run_code.default;
-		const timeoutMs =
-			rawTimeout === 0 ? 0 : clampTimeout("run_code", rawTimeout, session.settings.get("tools.maxTimeout")) * 1000;
+	async #runScript(options: {
+		session: ToolSession;
+		scriptId: string;
+		code: string;
+		timeoutMs: number;
+		callableNames: Set<string> | undefined;
+		signal: AbortSignal | undefined;
+		onUpdate?: AgentToolUpdateCallback;
+		ctx?: AgentToolContext;
+		job?: RunCodeJobHandle;
+	}): Promise<RunExecutionOutcome> {
+		const { session, scriptId, code, timeoutMs, callableNames, signal, onUpdate, ctx, job } = options;
 		const idle = timeoutMs > 0 ? new IdleTimeout(timeoutMs) : undefined;
 		const combinedSignal = signal && idle ? AbortSignal.any([signal, idle.signal]) : (signal ?? idle?.signal);
-		const statusEvents: EvalStatusEvent[] = [];
-		const collectedSubCalls: RunCodeSubCallRecord[] = [];
-		const startedAt = Date.now();
-		const callableNames = this.#callableNames(session.codeMode);
+		const statusEvents = new BoundedRecordList<EvalStatusEvent>(
+			RUN_CODE_STATUS_HEAD_KEEP,
+			RUN_CODE_STATUS_TAIL_KEEP,
+			event => (typeof event.toolCallId === "string" ? event.toolCallId : ""),
+		);
+		const subCalls = new BoundedRecordList<RunCodeSubCallRecord>(
+			RUN_CODE_SUBCALL_HEAD_KEEP,
+			RUN_CODE_SUBCALL_TAIL_KEEP,
+			item => item.toolCallId,
+		);
+		const startedAt = job?.startedAt ?? Date.now();
 		let lastUpdateAt = 0;
 		let updateTimer: NodeJS.Timeout | undefined;
-		const emitProgress = (force = false): void => {
-			if (!onUpdate) return;
-			const now = Date.now();
-			const dispatch = (): void => {
-				lastUpdateAt = Date.now();
-				const capped = capStatusEvents(statusEvents);
-				onUpdate({
-					content: [{ type: "text", text: "" }],
-					details: {
-						durationMs: Date.now() - startedAt,
-						statusEvents: capped.events,
-						...(capped.total > capped.events.length ? { totalStatusEvents: capped.total } : {}),
-						subCalls: collectedSubCalls.map(item => ({ ...item })),
-					},
+		let dirty = false;
+
+		const emitSnapshot = (): void => {
+			if (!dirty) return;
+			dirty = false;
+			lastUpdateAt = Date.now();
+			const statusSnapshot = statusEvents.snapshot();
+			const totalStatusEvents = statusEvents.total;
+			const subCallSnapshot = subCalls.snapshot();
+			const totalSubCalls = subCalls.total;
+			const droppedSubCalls = subCalls.dropped;
+			if (job) {
+				job.update({
+					...(statusSnapshot.length > 0 ? { statusEvents: statusSnapshot } : {}),
+					...(totalStatusEvents > statusSnapshot.length ? { totalStatusEvents } : {}),
+					...(subCallSnapshot.length > 0 ? { subCalls: subCallSnapshot } : {}),
+					...(totalSubCalls > subCallSnapshot.length ? { totalSubCalls, droppedSubCalls } : {}),
 				});
-			};
+			}
+			if (!onUpdate) return;
+			onUpdate({
+				content: [{ type: "text", text: "" }],
+				details: {
+					scriptId,
+					durationMs: Date.now() - startedAt,
+					...(statusSnapshot.length > 0 ? { statusEvents: statusSnapshot } : {}),
+					...(totalStatusEvents > statusSnapshot.length ? { totalStatusEvents } : {}),
+					...(subCallSnapshot.length > 0 ? { subCalls: subCallSnapshot } : {}),
+					...(totalSubCalls > subCallSnapshot.length ? { totalSubCalls, droppedSubCalls } : {}),
+				},
+			});
+		};
+
+		const scheduleProgress = (force = false): void => {
+			dirty = true;
+			if (!onUpdate && !job) return;
+			const now = Date.now();
 			if (force || now - lastUpdateAt >= RUN_CODE_UPDATE_THROTTLE_MS) {
 				if (updateTimer) {
 					clearTimeout(updateTimer);
 					updateTimer = undefined;
 				}
-				dispatch();
+				emitSnapshot();
 				return;
 			}
 			if (!updateTimer) {
 				updateTimer = setTimeout(
 					() => {
 						updateTimer = undefined;
-						dispatch();
+						emitSnapshot();
 					},
 					Math.max(0, RUN_CODE_UPDATE_THROTTLE_MS - (now - lastUpdateAt)),
 				);
 				updateTimer.unref?.();
 			}
 		};
+
+		const baseSessionId = session.getEvalSessionId?.() ?? defaultEvalSessionId(session);
 		let result: ExecutorBackendResult;
 		try {
-			result = await this.#backend.execute(params.code, {
+			result = await this.#backend.execute(code, {
 				cwd: session.cwd,
-				sessionId: session.getEvalSessionId?.() ?? defaultEvalSessionId(session),
+				sessionId: runCodeEvalSessionId(baseSessionId),
 				sessionFile: session.getSessionFile?.() ?? undefined,
 				kernelOwnerId: session.getEvalKernelOwnerId?.() ?? undefined,
 				signal: combinedSignal,
 				session,
 				context: ctx,
-				// code-only: every enabled session tool callable from the script
-				// (internal bridges still refuse in the bridge); hybrid/script:
-				// the program-tools allowlist above.
+				restrictHostAccess: true,
+				allowToolBridge: true,
 				...(session.codeMode === "code-only" ? { toolAllowAll: true } : { toolAllowlist: RUN_CODE_ALLOWLIST_SET }),
 				...(callableNames ? { toolEnabledNames: callableNames } : {}),
 				idleTimeoutMs: timeoutMs > 0 ? timeoutMs : undefined,
@@ -314,49 +429,65 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 						const phase = typeof event.phase === "string" ? event.phase : "";
 						if (!toolCallId || !name) return;
 						const subStartedAt = typeof event.startedAt === "number" ? event.startedAt : Date.now();
-						const idx = collectedSubCalls.findIndex(item => item.toolCallId === toolCallId);
 						if (phase === "start") {
-							const next: RunCodeSubCallRecord = {
+							subCalls.upsert({
 								toolCallId,
 								name,
 								args: event.args,
 								startedAt: subStartedAt,
 								running: true,
-							};
-							if (idx >= 0) collectedSubCalls[idx] = next;
-							else collectedSubCalls.push(next);
+							});
 						} else if (phase === "update") {
 							const partialResult = event.partialResult as WireSubCallResult | undefined;
-							const existing = idx >= 0 ? collectedSubCalls[idx] : undefined;
-							const next: RunCodeSubCallRecord = {
-								toolCallId,
-								name,
-								args: existing?.args ?? event.args,
-								startedAt: existing?.startedAt ?? subStartedAt,
-								running: true,
-								...(partialResult ? { partialResult } : {}),
-							};
-							if (idx >= 0) collectedSubCalls[idx] = next;
-							else collectedSubCalls.push(next);
+							subCalls.upsert(
+								{
+									toolCallId,
+									name,
+									args: event.args,
+									startedAt: subStartedAt,
+									running: true,
+									...(partialResult ? { partialResult } : {}),
+								},
+								(existing, incoming) => {
+									if (existing.running === false) return existing;
+									return {
+										toolCallId,
+										name,
+										args: existing.args ?? incoming.args,
+										startedAt: existing.startedAt ?? incoming.startedAt,
+										running: true,
+										...(incoming.partialResult ? { partialResult: incoming.partialResult } : {}),
+									};
+								},
+							);
 						} else if (phase === "done") {
 							const subResult = event.result as WireSubCallResult | undefined;
-							const existing = idx >= 0 ? collectedSubCalls[idx] : undefined;
-							const next: RunCodeSubCallRecord = {
-								toolCallId,
-								name,
-								args: existing?.args ?? event.args,
-								startedAt: existing?.startedAt ?? subStartedAt,
-								running: false,
-								...(subResult ? { result: subResult } : {}),
-							};
-							if (idx >= 0) collectedSubCalls[idx] = next;
-							else collectedSubCalls.push(next);
+							subCalls.upsert(
+								{
+									toolCallId,
+									name,
+									args: event.args,
+									startedAt: subStartedAt,
+									running: false,
+									...(subResult ? { result: subResult } : {}),
+								},
+								(existing, incoming) => ({
+									toolCallId,
+									name,
+									args: existing.args ?? incoming.args,
+									startedAt: existing.startedAt ?? incoming.startedAt,
+									running: false,
+									...(incoming.result ? { result: incoming.result } : {}),
+								}),
+							);
+						} else {
+							return;
 						}
-						emitProgress(phase === "start" || phase === "done");
+						scheduleProgress(phase === "start" || phase === "done");
 						return;
 					}
-					upsertStatusEventList(statusEvents, event);
-					emitProgress(statusEvents.length === 1);
+					statusEvents.upsert(event, (existing, incoming) => ({ ...existing, ...incoming }));
+					scheduleProgress(statusEvents.total === 1);
 				},
 			});
 		} finally {
@@ -367,25 +498,180 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 			idle?.dispose();
 		}
 
-		const settledStatusEvents = statusEvents.map(event =>
+		statusEvents.mapInPlace(event =>
 			event.status === "running" ? { ...event, status: "done", ok: event.ok !== false } : event,
 		);
-		const cappedStatus = capStatusEvents(settledStatusEvents);
-		const settledSubCalls = collectedSubCalls.map(item => (item.running ? { ...item, running: false } : item));
-		const { text, truncated, totalCodePoints } = truncateRunCodeOutput(result.output);
+		subCalls.mapInPlace(finalizeSubCall);
+		const preTrunc = truncateRunCodeOutput(result.output);
+		let outputLogPath: string | undefined;
+		let text = preTrunc.text;
+		if (preTrunc.truncated) {
+			outputLogPath = await spillRunCodeOutputLog(result.output, {
+				session,
+				scriptId,
+				logDir: this.#logDir,
+			});
+			if (outputLogPath) {
+				text = truncateRunCodeOutput(result.output, RUN_CODE_MAX_CODEPOINTS, outputLogPath).text;
+			}
+		}
 		const failed = result.cancelled || (result.exitCode !== undefined && result.exitCode !== 0);
-		const details: RunCodeToolDetails = {
-			...(truncated ? { truncated } : {}),
-			totalCodePoints,
+		return {
+			text,
+			outputLogPath,
+			truncated: preTrunc.truncated,
+			totalCodePoints: preTrunc.totalCodePoints,
 			exitCode: result.exitCode,
 			durationMs: Date.now() - startedAt,
-			...(cappedStatus.events.length > 0 ? { statusEvents: cappedStatus.events } : {}),
-			...(cappedStatus.total > cappedStatus.events.length ? { totalStatusEvents: cappedStatus.total } : {}),
-			...(settledSubCalls.length > 0 ? { subCalls: settledSubCalls } : {}),
-			...(failed ? { isError: true } : {}),
+			statusEvents: statusEvents.snapshot(),
+			totalStatusEvents: statusEvents.total,
+			subCalls: subCalls.snapshot(),
+			totalSubCalls: subCalls.total,
+			droppedSubCalls: subCalls.dropped,
+			failed,
+			cancelled: result.cancelled,
+			...(failed
+				? {
+						error: result.cancelled ? "Script cancelled." : `Script exited with code ${result.exitCode ?? 1}.`,
+					}
+				: {}),
 		};
-		const builder = toolResult<RunCodeToolDetails>(details).content([{ type: "text", text }]);
-		if (failed) builder.error(true);
+	}
+
+	async execute(
+		_toolCallId: string,
+		params: RunCodeToolParams,
+		signal?: AbortSignal,
+		onUpdate?: AgentToolUpdateCallback,
+		ctx?: AgentToolContext,
+	): Promise<AgentToolResult<RunCodeToolDetails>> {
+		if (!this.session) {
+			throw new ToolError("run_code tool requires a session");
+		}
+		const mode = this.session.codeMode;
+		if (!mode || mode === "off") {
+			// Defense in depth: the factory only builds this tool for non-off
+			// tiers, but a tool instance must never execute without the channel.
+			throw new ToolError("run_code is not enabled for this session (code mode is off).");
+		}
+		if (!resolveEvalBackends(this.session).js) {
+			throw new ToolError("JavaScript backend is disabled (PI_JS=0 or eval.js = false).");
+		}
+		const session = this.session;
+		if (signal?.aborted) {
+			throw new ToolAbortError();
+		}
+		session.assertEvalExecutionAllowed?.();
+
+		const callableNames = this.#callableNames(mode);
+		const preflight = await preflightRunCode(params.code, {
+			mode,
+			callableNames,
+			getSignature: name => this.#signatureFor(name),
+		});
+		if (!preflight.ok) {
+			const details: RunCodeToolDetails = {
+				exitCode: 1,
+				durationMs: 0,
+				preflightError: preflight.error,
+				isError: true,
+			};
+			return toolResult<RunCodeToolDetails>(details)
+				.content([{ type: "text", text: preflight.error }])
+				.error(true)
+				.done();
+		}
+
+		const rawTimeout = params.timeout ?? TOOL_TIMEOUTS.run_code.default;
+		const timeoutMs =
+			rawTimeout === 0 ? 0 : clampTimeout("run_code", rawTimeout, session.settings.get("tools.maxTimeout")) * 1000;
+		const startInBackground = params.background ?? preflight.startInBackground;
+
+		if (startInBackground) {
+			const job = getRunCodeJobRegistry(session).register({ title: params.title });
+			void this.#runScript({
+				session,
+				scriptId: job.scriptId,
+				code: preflight.code,
+				timeoutMs,
+				callableNames,
+				signal: job.signal,
+				ctx,
+				job,
+			})
+				.then(outcome => {
+					if (job.isKilled()) return;
+					job.settle({
+						status: outcome.failed ? "error" : "done",
+						output: outcome.text,
+						outputLogPath: outcome.outputLogPath,
+						exitCode: outcome.exitCode,
+						error: outcome.error,
+						truncated: outcome.truncated,
+						totalCodePoints: outcome.totalCodePoints,
+						statusEvents: outcome.statusEvents,
+						totalStatusEvents: outcome.totalStatusEvents,
+						subCalls: outcome.subCalls,
+						totalSubCalls: outcome.totalSubCalls,
+						droppedSubCalls: outcome.droppedSubCalls,
+					});
+				})
+				.catch(error => {
+					if (job.isKilled()) return;
+					const message = error instanceof Error ? error.message : String(error);
+					job.settle({
+						status: "error",
+						output: message,
+						exitCode: 1,
+						error: message,
+					});
+				});
+			const details: RunCodeToolDetails = {
+				scriptId: job.scriptId,
+				background: true,
+				durationMs: Math.max(0, Date.now() - job.startedAt),
+			};
+			const label = params.title ? ` (${params.title})` : "";
+			return toolResult<RunCodeToolDetails>(details)
+				.content([
+					{
+						type: "text",
+						text: `Started background script ${job.scriptId}${label}. Use wait_for_script with scriptId "${job.scriptId}" to check status, wait for completion, or kill it.`,
+					},
+				])
+				.done();
+		}
+
+		const scriptId = `sc-${crypto.randomUUID().slice(0, 12)}`;
+		const outcome = await this.#runScript({
+			session,
+			scriptId,
+			code: preflight.code,
+			timeoutMs,
+			callableNames,
+			signal,
+			onUpdate,
+			ctx,
+		});
+		const details: RunCodeToolDetails = {
+			scriptId,
+			...(outcome.outputLogPath ? { outputLogPath: outcome.outputLogPath } : {}),
+			...(outcome.truncated ? { truncated: outcome.truncated } : {}),
+			totalCodePoints: outcome.totalCodePoints,
+			exitCode: outcome.exitCode,
+			durationMs: outcome.durationMs,
+			...(outcome.statusEvents.length > 0 ? { statusEvents: outcome.statusEvents } : {}),
+			...(outcome.totalStatusEvents > outcome.statusEvents.length
+				? { totalStatusEvents: outcome.totalStatusEvents }
+				: {}),
+			...(outcome.subCalls.length > 0 ? { subCalls: outcome.subCalls } : {}),
+			...(outcome.totalSubCalls > outcome.subCalls.length
+				? { totalSubCalls: outcome.totalSubCalls, droppedSubCalls: outcome.droppedSubCalls }
+				: {}),
+			...(outcome.failed ? { isError: true } : {}),
+		};
+		const builder = toolResult<RunCodeToolDetails>(details).content([{ type: "text", text: outcome.text }]);
+		if (outcome.failed) builder.error(true);
 		return builder.done();
 	}
 }

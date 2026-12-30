@@ -75,6 +75,7 @@ import { supportsExternalThinking, ThinkTool } from "./think";
 import { TodoTool } from "./todo";
 import { getToolsAllowlist, isToolAllowedByAllowlist } from "./tool-allowlist";
 import { isToolOwnerActive, pluginProvidesTool, resolveToolImplementation } from "./tool-ownership";
+import { WaitForScriptTool } from "./wait-for-script";
 import { WriteTool } from "./write";
 import { isMountableUnderXdev } from "./xdev";
 import { YieldTool } from "./yield";
@@ -131,6 +132,7 @@ export * from "./todo";
 export * from "./tool-ownership";
 export * from "./tts";
 export * from "./vibe";
+export * from "./wait-for-script";
 export * from "./write";
 export * from "./xdev";
 export * from "./yield";
@@ -153,6 +155,7 @@ export const BUILTIN_TOOLS: Record<BuiltinToolName, ToolFactory> = {
 	// non-off carry the tier (threaded by the daemon host); every other
 	// session gets no run_code offer at all. See tools/run-code.ts.
 	run_code: s => (s.codeMode && s.codeMode !== "off" ? new RunCodeTool(s) : null),
+	wait_for_script: s => (s.codeMode && s.codeMode !== "off" ? new WaitForScriptTool(s) : null),
 	github: GithubTool.createIf,
 	glob: s => new GlobTool(s, { rootPathAlias: true }),
 	grep: s => new GrepTool(s),

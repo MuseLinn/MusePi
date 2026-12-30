@@ -38,6 +38,19 @@ export interface ExecutorBackendExecOptions {
 	 */
 	toolEnabledNames?: ReadonlySet<string>;
 	/**
+	 * Restrict direct host access (fs, require, createRequire, import, env,
+	 * prelude helpers, and bare process/Bun globals when paired with
+	 * `allowToolBridge`) inside the JS runtime. Undefined/false keeps `eval`'s
+	 * unrestricted runtime unchanged.
+	 */
+	restrictHostAccess?: boolean;
+	/**
+	 * When `restrictHostAccess` is true, keep `tool`/`tools` wired to the
+	 * host-side approval-gated tool bridge (`run_code` mode). Browser sandboxes
+	 * omit this so tools stay blocked too.
+	 */
+	allowToolBridge?: boolean;
+	/**
 	 * Runtime-work budget in milliseconds (the cell's `timeout`). Cancellation is
 	 * driven entirely by `signal`, which the eval tool arms as a watchdog that
 	 * pauses on bridge timeout-control status events and fires a `TimeoutError`

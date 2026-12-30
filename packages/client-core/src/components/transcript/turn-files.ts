@@ -114,7 +114,7 @@ export function collectTurnFiles(
 		const id = block.id ?? "";
 		if (!id) continue;
 		const result = resultOf(id);
-		if (block.name === "run_code") {
+		if (block.name === "run_code" || block.name === "wait_for_script") {
 			const details = isRecord(result?.details) ? result.details : undefined;
 			const events = Array.isArray(details?.statusEvents) ? details.statusEvents : [];
 			for (const rawEvent of events) {

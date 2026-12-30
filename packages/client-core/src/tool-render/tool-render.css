@@ -3218,15 +3218,19 @@
 
 .tv-rc-mcp {
 	display: inline-flex;
-	align-items: baseline;
+	align-items: center;
+	gap: 4px;
 }
 
 .tv-rc-mcp-ns {
-	color: var(--tv-muted);
-}
-
-.tv-rc-mcp-dot {
-	color: var(--tv-faint);
+	display: inline-flex;
+	align-items: center;
+	padding: 0 5px;
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklch, var(--tv-accent) 12%, transparent);
+	color: color-mix(in oklch, var(--tv-accent) 82%, var(--tv-fg));
+	font-size: 10.5px;
+	line-height: 16px;
 }
 
 .tv-rc-detail {
@@ -3237,6 +3241,25 @@
 	white-space: nowrap;
 	color: var(--tv-muted);
 	font-size: 11.5px;
+}
+
+.tv-rc-repeat {
+	flex: none;
+	padding: 0 5px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--tv-fg) 8%, transparent);
+	color: var(--tv-muted);
+	font-size: 10.5px;
+	line-height: 16px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.tv-rc-diff-stats {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 3px;
 }
 
 .tv-rc-dur {
@@ -3260,14 +3283,51 @@
 	padding: 2px 4px;
 }
 
+.tv-rc-log {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+	min-width: 0;
+	font-size: 11.5px;
+	color: var(--tv-faint);
+}
+
 .tv-rc-code-sum {
 	display: flex;
 	align-items: center;
 	gap: 8px;
+	list-style: none;
+	cursor: pointer;
 }
 
-.tv-rc-copy {
+.tv-rc-code-sum::-webkit-details-marker {
+	display: none;
+}
+
+.tv-rc-code-sum::before {
+	content: "";
+	flex: none;
+	width: 6px;
+	height: 6px;
+	border-right: 1.5px solid var(--tv-faint);
+	border-bottom: 1.5px solid var(--tv-faint);
+	transform: rotate(-45deg);
+	transition: transform 140ms ease;
+}
+
+.tv-disclosure[open] > .tv-rc-code-sum::before {
+	transform: rotate(45deg);
+}
+
+.tv-rc-code-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
 	margin-left: auto;
+}
+
+.tv-rc-copy,
+.tv-rc-wrap {
 	padding: 2px 8px;
 	border: 1px solid var(--tv-border);
 	border-radius: var(--radius-sm);
@@ -3276,17 +3336,31 @@
 	font-size: 11px;
 	line-height: 1.4;
 	cursor: pointer;
+	white-space: nowrap;
 }
 
 .tv-rc-copy:hover,
-.tv-rc-copy:focus-visible {
+.tv-rc-copy:focus-visible,
+.tv-rc-wrap:hover,
+.tv-rc-wrap:focus-visible {
 	color: var(--tv-fg);
 	border-color: var(--tv-ring);
+}
+
+.tv-rc-wrap[aria-pressed="true"] {
+	color: color-mix(in oklch, var(--tv-accent) 82%, var(--tv-fg));
+	border-color: color-mix(in oklch, var(--tv-accent) 45%, transparent);
+	background: color-mix(in oklch, var(--tv-accent) 10%, transparent);
 }
 
 .tv-rc-copy--done {
 	color: var(--tv-ok);
 	border-color: color-mix(in oklab, var(--tv-ok) 45%, transparent);
+}
+
+.tv-rc-copy--err {
+	color: var(--tv-err);
+	border-color: color-mix(in oklab, var(--tv-err) 45%, transparent);
 }
 
 .tr-subcall-more {

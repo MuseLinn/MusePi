@@ -1,25 +1,43 @@
 /**
  * `run_code` (Code Mode) — structured orchestration card.
  *
- * Replaces the generic JSON parameter dump with:
+ * Replaces raw JSON parameter dumps with:
  * - Header: semantic `title`, shared activity label, or inferred
  *   `tools.<name>()` / `tools["mcp__..."]()` call, aggregated inner-tool badges
- *   from live `statusEvents` + `subCalls`, and duration.
- * - Body: interactive expandable inner-call rows (status/namespace/summary/
- *   duration + args/output preview), pagination past 24 rows, clean head+tail
- *   output, and a TS/JS-aware code disclosure with a tactile copy action.
+ *   from live `statusEvents`, background/failure pills, and duration.
+ * - Body: interactive expandable inner-call rows (collapsing consecutive
+ *   identical ok calls to `×N`, keeping MCP namespace pills, delegating
+ *   `edit`/`apply_patch` `fileDiffs` and structured process calls to native
+ *   `ToolRenderer` views via `resolveToolRenderer`, falling back to sanitized
+ *   `Output` for thin legacy events), pagination past 24 rows, P2 notices
+ *   (`preflightError`, `background`, `droppedSubCalls`, `outputLogPath`), and
+ *   a TS/JS-aware code disclosure with wrap toggle and copy feedback.
  */
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ImageStatusGrid, type ImageStatusSlot } from "../../components/transcript/image-status-grid";
 import { WidgetCard, type WidgetPayload } from "../../components/transcript/widget-standalone";
 import { t } from "../../i18n/index.js";
 import { fmtDuration } from "../../lib/format";
+import { canOpenFileInPanel, isOpenableLocalPath, openFileInPanel } from "../../lib/open-file-panel.js";
 import { type ToolActivityKind, toolActivityKind } from "../../lib/tool-activity";
-import { Badge, Badges, CodeBlock, InvalidArg, Output, ResultImages, ResultVideo, ResultVideos } from "../parts";
+import {
+	Badge,
+	Badges,
+	DiffBlock,
+	InvalidArg,
+	Note,
+	Output,
+	PathText,
+	ResultImages,
+	ResultVideo,
+	ResultVideos,
+} from "../parts";
 import { parsePresentedFiles, type PresentedFile, PresentFilesCard } from "../presented";
-import type { ToolRenderer, ToolRenderProps, ToolResultBlock, ToolResultLike } from "../types";
+import { resolveToolRenderer } from "../registry";
+import type { ToolRenderer, ToolRenderHost, ToolRenderProps, ToolResultBlock, ToolResultLike } from "../types";
 import { detailsRecord, isRecord, num, resultImagesOf, resultTextOf, str, truncate } from "../util";
+import { diffStats } from "./edit";
 
 export interface RunCodeSubCall {
 	readonly toolCallId: string;
@@ -39,8 +57,44 @@ export interface RunCodeRichDisplay {
 	readonly hasAny: boolean;
 }
 
+export interface RunCodeFileDiff {
+	readonly path: string;
+	readonly diff: string;
+}
+
+export interface InnerStatusEvent {
+	readonly id: string;
+	readonly tool: string;
+	readonly running: boolean;
+	readonly ok: boolean;
+	readonly durationMs: number | null;
+	readonly detail: string;
+	readonly argsPreview: string;
+	readonly outputPreview: string;
+	readonly error: string;
+	readonly path: string | null;
+	readonly cmd: string | null;
+	readonly pattern: string | null;
+	readonly exitCode: number | null;
+	readonly count: number | null;
+	readonly preview: string;
+	readonly matches: readonly string[];
+	readonly fileDiffs: readonly RunCodeFileDiff[];
+	readonly browserMeta: Record<string, unknown> | null;
+	readonly rawArgs: Record<string, unknown> | null;
+	readonly rawDetails: Record<string, unknown> | null;
+}
+
+interface GroupedStatusEvent {
+	readonly key: string;
+	readonly event: InnerStatusEvent;
+	readonly count: number;
+	readonly totalDurationMs: number | null;
+}
+
 const STATUS_LIST_LIMIT = 24;
 const STATUS_LIST_INITIAL = 20;
+const AUTO_EXPAND_DIFF_LIMIT = 5;
 
 function asToolResultLike(value: unknown): ToolResultLike | undefined {
 	if (!isRecord(value) || !Array.isArray(value.content)) return undefined;
@@ -169,8 +223,8 @@ export function extractRunCodeRichDisplay(details: Record<string, unknown> | nul
 	return { imageSlots, widgets, presentedFiles, videoUrl, hasAny };
 }
 
-/** True when a `run_code` result carries hoisted standalone cards (via unified
- *  `subCalls` or legacy persisted fields) that should survive folded turns. */
+/** True when a `run_code` / `wait_for_script` result carries hoisted standalone cards
+ *  (via unified `subCalls` or legacy persisted fields) that survive folded turns. */
 export function hasRunCodeStandaloneSurface(details: Record<string, unknown> | null): boolean {
 	if (!details) return false;
 	const subCalls = extractRunCodeSubCalls(details);
@@ -180,7 +234,7 @@ export function hasRunCodeStandaloneSurface(details: Record<string, unknown> | n
 }
 
 /** Strip rich-display fields already hoisted to standalone cards by ToolCard
- *  so expanding the collapsed `run_code` row never duplicates images/widgets. */
+ *  so expanding the collapsed row never duplicates images/widgets. */
 export function stripRunCodeRichDisplay<T extends ToolResultLike>(result: T | undefined): T | undefined {
 	if (!result) return result;
 	const details = detailsRecord(result);
@@ -200,23 +254,51 @@ export function stripRunCodeRichDisplay<T extends ToolResultLike>(result: T | un
 }
 
 /** Collapse accidental base64 image payloads dumped via console.log(JSON.stringify(...)). */
-function sanitizeRunCodeOutput(text: string): string {
+export function sanitizeRunCodeOutput(text: string): string {
 	if (!text) return text;
 	return text
 		.replace(/("data"\s*:\s*")[A-Za-z0-9+/=]{120,}("?)/g, "$1[base64 omitted]$2")
 		.replace(/(data:image\/[a-zA-Z0-9.+-]+;base64,)[A-Za-z0-9+/=]{120,}/g, "$1[base64 omitted]");
 }
 
-interface InnerStatusEvent {
-	id: string;
-	tool: string;
-	running: boolean;
-	ok: boolean;
-	durationMs: number | null;
-	detail: string;
-	argsPreview: string;
-	outputPreview: string;
-	error: string;
+function tryParseJsonRecord(text: string): Record<string, unknown> | null {
+	const trimmed = text.trim();
+	if (!trimmed.startsWith("{")) return null;
+	try {
+		const parsed: unknown = JSON.parse(trimmed);
+		return isRecord(parsed) ? parsed : null;
+	} catch {
+		return null;
+	}
+}
+
+function fileDiffsOf(value: unknown): RunCodeFileDiff[] {
+	if (!Array.isArray(value)) return [];
+	const out: RunCodeFileDiff[] = [];
+	for (const item of value) {
+		if (!isRecord(item)) continue;
+		const path = str(item.path);
+		const diff = str(item.diff);
+		if (path && diff) out.push({ path, diff });
+	}
+	return out;
+}
+
+function extractSubCallFileDiffs(name: string, details: Record<string, unknown> | null): RunCodeFileDiff[] {
+	if (!details || (name !== "edit" && name !== "apply_patch")) return [];
+	if (Array.isArray(details.perFileResults)) {
+		const out: RunCodeFileDiff[] = [];
+		for (const item of details.perFileResults) {
+			if (!isRecord(item) || item.isError === true) continue;
+			const path = str(item.path);
+			const diff = str(item.diff);
+			if (path && diff) out.push({ path, diff });
+		}
+		return out;
+	}
+	const path = str(details.path);
+	const diff = str(details.diff);
+	return path && diff ? [{ path, diff }] : [];
 }
 
 function legacyStatusDetail(item: Record<string, unknown>, errText: string | null): string {
@@ -251,7 +333,8 @@ function statusEventsOf(details: Record<string, unknown> | null): InnerStatusEve
 		const rawTool = str(item.tool) ?? str(item.name) ?? str(item.op) ?? str(item.type) ?? "";
 		if (!rawTool || rawTool === "__subcall__" || rawTool === "timeout-pause" || rawTool === "timeout-resume")
 			continue;
-		const tool = rawTool === "run" && str(item.cmd) ? "bash" : rawTool;
+		const cmd = str(item.cmd);
+		const tool = rawTool === "run" && cmd ? "bash" : rawTool;
 		const status = str(item.status)?.toLowerCase();
 		const running = status === "running";
 		const exitCode = num(item.code);
@@ -268,8 +351,15 @@ function statusEventsOf(details: Record<string, unknown> | null): InnerStatusEve
 				Boolean(errText)
 			);
 		const durationMs = num(item.durationMs);
-		const detail = legacyStatusDetail(item, errText);
+		const fileDiffs = fileDiffsOf(item.fileDiffs);
+		const detail =
+			fileDiffs.length > 1
+				? `${fileDiffs[0]!.path} +${fileDiffs.length - 1}`
+				: fileDiffs.length === 1
+					? fileDiffs[0]!.path
+					: legacyStatusDetail(item, errText);
 		const id = str(item.toolCallId) ?? `${tool}-${i}`;
+		const matches = Array.isArray(item.matches) ? item.matches.filter((m): m is string => typeof m === "string") : [];
 		out.push({
 			id,
 			tool,
@@ -280,6 +370,95 @@ function statusEventsOf(details: Record<string, unknown> | null): InnerStatusEve
 			argsPreview: str(item.argsPreview) ?? "",
 			outputPreview: str(item.outputPreview) ?? "",
 			error: errText ?? "",
+			path: str(item.path),
+			cmd,
+			pattern: str(item.pattern),
+			exitCode,
+			count: num(item.count),
+			preview: str(item.preview) ?? "",
+			matches,
+			fileDiffs,
+			browserMeta: isRecord(item.browserMeta) ? item.browserMeta : null,
+			rawArgs: null,
+			rawDetails: null,
+		});
+	}
+	return out;
+}
+
+function subCallToStatusEvent(sub: RunCodeSubCall): InnerStatusEvent {
+	const subRes = sub.result ?? sub.partialResult;
+	const subDetails = detailsRecord(subRes);
+	const rawArgs = isRecord(sub.args) ? sub.args : null;
+	const rawText = resultTextOf(subRes);
+	const isError = subRes?.isError === true;
+	const fileDiffs = extractSubCallFileDiffs(sub.name, subDetails);
+	const detail =
+		fileDiffs.length > 1
+			? `${fileDiffs[0]!.path} +${fileDiffs.length - 1}`
+			: fileDiffs.length === 1
+				? fileDiffs[0]!.path
+				: (str(rawArgs?.path) ?? str(rawArgs?.command) ?? str(rawArgs?.pattern) ?? rawText);
+	return {
+		id: sub.toolCallId,
+		tool: sub.name,
+		running: sub.running === true,
+		ok: !isError,
+		durationMs: num(subDetails?.wallTimeMs) ?? num(subDetails?.durationMs),
+		detail,
+		argsPreview: "",
+		outputPreview: rawText,
+		error: isError ? rawText : "",
+		path: str(rawArgs?.path),
+		cmd: str(rawArgs?.command),
+		pattern: str(rawArgs?.pattern),
+		exitCode: num(subDetails?.exitCode),
+		count: num(subDetails?.matchCount) ?? num(subDetails?.fileCount),
+		preview: "",
+		matches: [],
+		fileDiffs,
+		browserMeta: sub.name === "browser" ? subDetails : null,
+		rawArgs,
+		rawDetails: subDetails,
+	};
+}
+
+/** Collapse consecutive settled ok calls that share the same tool and summary
+ *  (and carry no diffs or rich details) so repeated identical reads/polls read as `×N`. */
+function groupConsecutiveStatusEvents(events: readonly InnerStatusEvent[]): GroupedStatusEvent[] {
+	const out: GroupedStatusEvent[] = [];
+	for (const event of events) {
+		const collapsible =
+			!event.running && event.ok && event.fileDiffs.length === 0 && !event.browserMeta && event.rawDetails === null;
+		const prev = out[out.length - 1];
+		if (
+			collapsible &&
+			prev !== undefined &&
+			!prev.event.running &&
+			prev.event.ok &&
+			prev.event.fileDiffs.length === 0 &&
+			!prev.event.browserMeta &&
+			prev.event.rawDetails === null &&
+			prev.event.tool === event.tool &&
+			prev.event.detail === event.detail
+		) {
+			const nextDuration =
+				prev.totalDurationMs !== null || event.durationMs !== null
+					? (prev.totalDurationMs ?? 0) + (event.durationMs ?? 0)
+					: null;
+			out[out.length - 1] = {
+				key: prev.key,
+				event,
+				count: prev.count + 1,
+				totalDurationMs: nextDuration,
+			};
+			continue;
+		}
+		out.push({
+			key: event.id,
+			event,
+			count: 1,
+			totalDurationMs: event.durationMs,
 		});
 	}
 	return out;
@@ -322,7 +501,6 @@ function renderToolChip(name: string): ReactNode {
 	return (
 		<span className="tv-rc-mcp">
 			<span className="tv-rc-mcp-ns">{mcp.server}</span>
-			<span className="tv-rc-mcp-dot">.</span>
 			<span>{mcp.tool}</span>
 		</span>
 	);
@@ -358,7 +536,7 @@ function inferLabelFromCode(code: string): string {
 	return firstLine ?? "";
 }
 
-function stripWallTimeFooter(text: string, hasDurationBadge: boolean): string {
+export function stripWallTimeFooter(text: string, hasDurationBadge: boolean): string {
 	if (!hasDurationBadge) return text;
 	return text
 		.replace(/\n*\s*Wall time:\s*[\d.]+\s*seconds?(?=\s*(?:\n|$|Command exited with code))/gi, "")
@@ -366,33 +544,249 @@ function stripWallTimeFooter(text: string, hasDurationBadge: boolean): string {
 		.trimEnd();
 }
 
+function buildDelegatedRenderProps(event: InnerStatusEvent): {
+	args: Record<string, unknown>;
+	result: ToolResultLike;
+} | null {
+	// Guard against recursive run_code / wait_for_script delegation.
+	if (event.tool === "run_code" || event.tool === "wait_for_script") return null;
+
+	const text = sanitizeRunCodeOutput(
+		event.error || event.outputPreview || event.preview || (event.matches.length > 0 ? event.matches.join("\n") : ""),
+	);
+	const content: ToolResultBlock[] = text ? [{ type: "text", text }] : [];
+	const parsedArgs = event.rawArgs ?? (event.argsPreview ? tryParseJsonRecord(event.argsPreview) : null);
+
+	if ((event.tool === "edit" || event.tool === "apply_patch") && event.fileDiffs.length > 0) {
+		return {
+			args: {},
+			result: {
+				content: [],
+				details: {
+					perFileResults: event.fileDiffs.map(fd => ({ path: fd.path, diff: fd.diff })),
+				},
+				isError: !event.ok,
+			},
+		};
+	}
+
+	if (event.tool === "bash" || event.tool === "pwsh") {
+		const command = str(parsedArgs?.command) ?? event.cmd;
+		if (!command) return null;
+		return {
+			args: { ...(parsedArgs ?? {}), command },
+			result: {
+				content,
+				details: {
+					...(event.rawDetails ?? {}),
+					...(event.exitCode !== null && event.exitCode !== 0 ? { exitCode: event.exitCode } : {}),
+					...(event.durationMs !== null ? { wallTimeMs: event.durationMs } : {}),
+				},
+				isError: !event.ok,
+			},
+		};
+	}
+
+	if (event.tool === "read") {
+		const path = str(parsedArgs?.path) ?? str(parsedArgs?.file_path) ?? event.path;
+		if (!path) return null;
+		return {
+			args: { ...(parsedArgs ?? {}), path },
+			result: {
+				content,
+				...(event.rawDetails ? { details: event.rawDetails } : {}),
+				isError: !event.ok,
+			},
+		};
+	}
+
+	if (event.tool === "grep") {
+		const pattern = str(parsedArgs?.pattern) ?? event.pattern;
+		if (!pattern) return null;
+		return {
+			args: {
+				...(parsedArgs ?? {}),
+				pattern,
+				...(event.path && !parsedArgs?.path ? { path: event.path } : {}),
+			},
+			result: {
+				content,
+				details: {
+					...(event.rawDetails ?? {}),
+					...(event.count !== null ? { matchCount: event.count } : {}),
+				},
+				isError: !event.ok,
+			},
+		};
+	}
+
+	if (event.tool === "glob") {
+		const hasPath = str(parsedArgs?.path) !== null || Array.isArray(parsedArgs?.paths) || Boolean(event.pattern);
+		if (!hasPath && event.matches.length === 0) return null;
+		return {
+			args: {
+				...(parsedArgs ?? {}),
+				...(event.pattern && !parsedArgs?.path ? { path: event.pattern } : {}),
+			},
+			result: {
+				content,
+				details: {
+					...(event.rawDetails ?? {}),
+					...(event.count !== null ? { fileCount: event.count } : {}),
+				},
+				isError: !event.ok,
+			},
+		};
+	}
+
+	if (event.tool === "write") {
+		// writeRenderer emits an invalid-arg marker if content is omitted from a truncated preview.
+		if (!parsedArgs || typeof parsedArgs.content !== "string") return null;
+		return {
+			args: parsedArgs,
+			result: {
+				content,
+				...(event.rawDetails ? { details: event.rawDetails } : {}),
+				isError: !event.ok,
+			},
+		};
+	}
+
+	if (event.tool === "browser" && event.browserMeta) {
+		return {
+			args: parsedArgs ?? {},
+			result: {
+				content,
+				details: event.browserMeta,
+				isError: !event.ok,
+			},
+		};
+	}
+
+	if (parsedArgs !== null) {
+		return {
+			args: parsedArgs,
+			result: {
+				content,
+				...(event.rawDetails ? { details: event.rawDetails } : {}),
+				isError: !event.ok,
+			},
+		};
+	}
+
+	return null;
+}
+
+function summarizeFileDiffStats(fileDiffs: readonly RunCodeFileDiff[]): { added: number; removed: number } {
+	let added = 0;
+	let removed = 0;
+	for (const fd of fileDiffs) {
+		const stats = diffStats(fd.diff);
+		added += stats.added;
+		removed += stats.removed;
+	}
+	return { added, removed };
+}
+
 function CopyCodeButton({ code }: { code: string }): ReactNode {
-	const [copied, setCopied] = useState(false);
+	const [state, setState] = useState<"idle" | "done" | "err">("idle");
+	const timerRef = useRef<Timer | null>(null);
+	const mountedRef = useRef(true);
+	useEffect(() => {
+		mountedRef.current = true;
+		return () => {
+			mountedRef.current = false;
+			if (timerRef.current !== null) clearTimeout(timerRef.current);
+		};
+	}, []);
+	const labelKey =
+		state === "done" ? "tools.runCodeCopied" : state === "err" ? "tools.runCodeCopyFailed" : "tools.runCodeCopy";
 	return (
 		<button
 			type="button"
-			className={`tv-rc-copy${copied ? " tv-rc-copy--done" : ""}`}
-			aria-label={t(copied ? "tools.runCodeCopied" : "tools.runCodeCopy")}
+			className={`tv-rc-copy${state === "done" ? " tv-rc-copy--done" : state === "err" ? " tv-rc-copy--err" : ""}`}
+			aria-label={t(labelKey)}
 			onClick={e => {
 				e.preventDefault();
 				e.stopPropagation();
-				void navigator.clipboard?.writeText(code).then(
-					() => {
-						setCopied(true);
-						setTimeout(() => setCopied(false), 1600);
-					},
-					() => undefined,
+				const scheduleReset = (next: "done" | "err"): void => {
+					if (!mountedRef.current) return;
+					setState(next);
+					if (timerRef.current !== null) clearTimeout(timerRef.current);
+					timerRef.current = setTimeout(() => {
+						timerRef.current = null;
+						if (mountedRef.current) setState("idle");
+					}, 1600);
+				};
+				if (!navigator.clipboard?.writeText) {
+					scheduleReset("err");
+					return;
+				}
+				void navigator.clipboard.writeText(code).then(
+					() => scheduleReset("done"),
+					() => scheduleReset("err"),
 				);
 			}}
 		>
-			{t(copied ? "tools.runCodeCopied" : "tools.runCodeCopy")}
+			{t(labelKey)}
 		</button>
 	);
 }
 
-function StatusEventRow({ event }: { event: InnerStatusEvent }): ReactNode {
-	const [expanded, setExpanded] = useState(false);
-	const hasDetail = Boolean(event.argsPreview || event.outputPreview || event.error);
+export function OutputLogRow({ path, host }: { path: string; host?: ToolRenderHost }): ReactNode {
+	const openable = isOpenableLocalPath(path);
+	const onOpen =
+		openable && canOpenFileInPanel()
+			? () => void openFileInPanel(path)
+			: openable && host?.openFile
+				? () => void host.openFile?.(path)
+				: undefined;
+	return (
+		<div className="tv-rc-log">
+			<span>{t("tools.runCodeFullOutputLog")}</span>
+			<PathText path={path} onOpen={onOpen} />
+		</div>
+	);
+}
+
+export function DroppedSubCallsNotice({
+	droppedSubCalls,
+	totalSubCalls,
+}: {
+	droppedSubCalls: number | null;
+	totalSubCalls: number | null;
+}): ReactNode {
+	if (droppedSubCalls === null || droppedSubCalls <= 0) return null;
+	return (
+		<div className="tv-muted tv-rc-omitted">
+			{t("tools.runCodeDroppedSubCalls", {
+				dropped: String(droppedSubCalls),
+				total: String(totalSubCalls ?? droppedSubCalls),
+			})}
+		</div>
+	);
+}
+
+function StatusEventRow({
+	group,
+	host,
+	defaultOpen,
+}: {
+	group: GroupedStatusEvent;
+	host?: ToolRenderHost;
+	defaultOpen: boolean;
+}): ReactNode {
+	const { event, count, totalDurationMs } = group;
+	const [expanded, setExpanded] = useState(defaultOpen);
+	const delegated = useMemo(() => buildDelegatedRenderProps(event), [event]);
+	const diffTotals = useMemo(
+		() => (event.fileDiffs.length > 0 ? summarizeFileDiffStats(event.fileDiffs) : null),
+		[event.fileDiffs],
+	);
+	const fallbackOutput = sanitizeRunCodeOutput(
+		event.error || event.outputPreview || event.preview || (event.matches.length > 0 ? event.matches.join("\n") : ""),
+	);
+	const hasDetail = Boolean(delegated !== null || event.argsPreview || fallbackOutput || event.fileDiffs.length > 0);
 	const glyph = event.running ? "…" : event.ok ? "✓" : "✕";
 	const stateCls = event.running ? "tv-rc-call--run" : event.ok ? "tv-rc-call--ok" : "tv-rc-call--err";
 	const head = (
@@ -402,9 +796,69 @@ function StatusEventRow({ event }: { event: InnerStatusEvent }): ReactNode {
 			</span>
 			<span className="tv-rc-tool">{renderToolChip(event.tool)}</span>
 			{event.detail ? <span className="tv-rc-detail">{truncate(event.detail, 96)}</span> : null}
-			{event.durationMs !== null ? <span className="tv-rc-dur">{fmtDuration(event.durationMs)}</span> : null}
+			{diffTotals !== null && (diffTotals.added > 0 || diffTotals.removed > 0) ? (
+				<span className="tv-rc-diff-stats">
+					{diffTotals.added > 0 ? <Badge tone="ok">{`+${diffTotals.added}`}</Badge> : null}
+					{diffTotals.removed > 0 ? <Badge tone="err">{`−${diffTotals.removed}`}</Badge> : null}
+				</span>
+			) : null}
+			{count > 1 ? <span className="tv-rc-repeat">{`×${count}`}</span> : null}
+			{totalDurationMs !== null ? <span className="tv-rc-dur">{fmtDuration(totalDurationMs)}</span> : null}
 		</>
 	);
+
+	const renderBody = (): ReactNode => {
+		if (delegated !== null) {
+			const renderer = resolveToolRenderer(event.tool);
+			const NativeBody = renderer.Body;
+			if (NativeBody) {
+				return (
+					<>
+						<NativeBody
+							toolCallId={event.id}
+							name={event.tool}
+							args={delegated.args}
+							result={delegated.result}
+							running={event.running}
+							host={host}
+						/>
+						{event.fileDiffs.length > 0 && event.error ? (
+							<Output text={sanitizeRunCodeOutput(event.error)} maxLines={8} error variant="plain" />
+						) : null}
+					</>
+				);
+			}
+		}
+		if (event.fileDiffs.length > 0) {
+			return event.fileDiffs.map((fd, idx) => (
+				<div key={`${fd.path}:${idx}`}>
+					<div className="tv-row">
+						<span className="tv-row-val">
+							<PathText path={fd.path} />
+						</span>
+					</div>
+					<DiffBlock diff={fd.diff} maxLines={40} />
+				</div>
+			));
+		}
+		return (
+			<>
+				{event.argsPreview ? (
+					<Output text={event.argsPreview} maxLines={6} title={t("tools.runCodeArgs")} variant="code" />
+				) : null}
+				{fallbackOutput ? (
+					<Output
+						text={fallbackOutput}
+						maxLines={8}
+						title={t("tools.runCodeOutput")}
+						error={!event.ok}
+						variant="plain"
+					/>
+				) : null}
+			</>
+		);
+	};
+
 	return (
 		<div role="listitem" className={`tv-rc-call ${stateCls}`}>
 			{hasDetail ? (
@@ -419,37 +873,35 @@ function StatusEventRow({ event }: { event: InnerStatusEvent }): ReactNode {
 			) : (
 				<div className="tv-rc-call-head">{head}</div>
 			)}
-			{expanded && hasDetail ? (
-				<div className="tv-rc-call-body">
-					{event.argsPreview ? (
-						<Output text={event.argsPreview} maxLines={6} title={t("tools.runCodeArgs")} variant="code" />
-					) : null}
-					{event.error || event.outputPreview ? (
-						<Output
-							text={event.error || event.outputPreview}
-							maxLines={8}
-							title={t("tools.runCodeOutput")}
-							error={!event.ok}
-							variant="plain"
-						/>
-					) : null}
-				</div>
-			) : null}
+			{expanded && hasDetail ? <div className="tv-rc-call-body">{renderBody()}</div> : null}
 		</div>
 	);
 }
 
-function StatusEventList({
-	events,
-	totalEvents,
+export function StatusEventList({
+	details,
+	extraEvents,
+	host,
 }: {
-	events: readonly InnerStatusEvent[];
-	totalEvents: number | null;
+	details: Record<string, unknown> | null;
+	extraEvents?: readonly InnerStatusEvent[];
+	host?: ToolRenderHost;
 }): ReactNode {
 	const [limit, setLimit] = useState(STATUS_LIST_INITIAL);
-	const omittedAtProducer = totalEvents !== null && totalEvents > events.length ? totalEvents - events.length : 0;
-	const listed = events.length > STATUS_LIST_LIMIT ? events.slice(0, limit) : events;
-	const remaining = events.length - listed.length;
+	const rawEvents = useMemo(() => {
+		const fromDetails = statusEventsOf(details);
+		if (!extraEvents || extraEvents.length === 0) return fromDetails;
+		return [...extraEvents, ...fromDetails];
+	}, [details, extraEvents]);
+	const totalEvents = num(details?.totalStatusEvents);
+	const omittedAtProducer =
+		totalEvents !== null && totalEvents > rawEvents.length ? totalEvents - rawEvents.length : 0;
+	const grouped = useMemo(() => groupConsecutiveStatusEvents(rawEvents), [rawEvents]);
+	const diffRowCount = useMemo(() => grouped.filter(g => g.event.fileDiffs.length > 0).length, [grouped]);
+	if (grouped.length === 0) return null;
+	const listed = grouped.length > STATUS_LIST_LIMIT ? grouped.slice(0, limit) : grouped;
+	const remaining = grouped.length - listed.length;
+	const autoOpenDiffs = diffRowCount > 0 && diffRowCount <= AUTO_EXPAND_DIFF_LIMIT;
 	return (
 		<div className="tv-rc-calls" role="list" aria-label={t("tools.toolEval")}>
 			{omittedAtProducer > 0 ? (
@@ -457,8 +909,13 @@ function StatusEventList({
 					{t("tools.runCodeEarlierCalls", { count: String(omittedAtProducer) })}
 				</div>
 			) : null}
-			{listed.map(event => (
-				<StatusEventRow key={event.id} event={event} />
+			{listed.map(group => (
+				<StatusEventRow
+					key={group.key}
+					group={group}
+					host={host}
+					defaultOpen={autoOpenDiffs && group.event.fileDiffs.length > 0}
+				/>
 			))}
 			{remaining > 0 ? (
 				<button type="button" className="tv-expand" onClick={() => setLimit(prev => prev * 2)}>
@@ -471,48 +928,115 @@ function StatusEventList({
 
 function Summary({ args, result }: ToolRenderProps): ReactNode {
 	const details = detailsRecord(result);
-	const events = statusEventsOf(details);
+	const events = useMemo(() => statusEventsOf(details), [details]);
 	const title = str(args.title)?.trim() ?? "";
 	const code = str(args.code) ?? "";
-	const shared = !title ? sharedActivityLabel(events) : null;
+	const shared = useMemo(() => (!title ? sharedActivityLabel(events) : null), [title, events]);
 	const label = title || shared?.label || inferLabelFromCode(code);
 	const durationMs = num(details?.durationMs);
 	const durationBadge = durationMs !== null && durationMs >= 0 ? fmtDuration(durationMs) : null;
-	const failedCount = events.filter(e => !e.running && !e.ok).length;
+	const background = details?.background === true;
+	const failedCount = useMemo(() => events.filter(e => !e.running && !e.ok).length, [events]);
 	const totalEvents = num(details?.totalStatusEvents);
 	const displayTotal = totalEvents !== null && totalEvents > events.length ? totalEvents : events.length;
-	const toolCounts = shared ? (displayTotal > 1 ? [`×${displayTotal}`] : []) : aggregateToolCounts(events);
+	const toolCounts = useMemo(
+		() => (shared ? (displayTotal > 1 ? [`×${displayTotal}`] : []) : aggregateToolCounts(events)),
+		[shared, displayTotal, events],
+	);
 	const toolBadges: ReactNode[] = [...toolCounts.slice(0, 3)];
 	if (!shared && toolCounts.length > 3) toolBadges.push(`+${toolCounts.length - 3}`);
 	if (durationBadge) toolBadges.push(durationBadge);
 	return (
 		<>
 			{label ? <span>{truncate(label, 72)}</span> : null}
+			{label && toolBadges.length > 0 ? " " : null}
 			<Badges items={toolBadges} />
-			{failedCount > 0 ? <Badge tone="err">{`✕ ${failedCount}`}</Badge> : null}
+			{background ? (
+				<>
+					{" "}
+					<Badge tone="accent">{t("tools.runCodeBackground")}</Badge>
+				</>
+			) : null}
+			{failedCount > 0 ? (
+				<>
+					{" "}
+					<Badge tone="err">{`✕ ${failedCount}`}</Badge>
+				</>
+			) : null}
 		</>
 	);
 }
 
 function Body({ args, result, host }: ToolRenderProps): ReactNode {
+	const [wrapCode, setWrapCode] = useState(false);
 	const details = detailsRecord(result);
 	const code = str(args.code);
 	const title = str(args.title)?.trim() ?? "";
-	const events = statusEventsOf(details);
-	const totalStatusEvents = num(details?.totalStatusEvents);
 	const durationMs = num(details?.durationMs);
 	const exitCode = num(details?.exitCode);
 	const truncated = details?.truncated === true;
+	const background = details?.background === true;
+	const scriptId = str(details?.scriptId);
+	const outputLogPath = str(details?.outputLogPath);
+	const preflightError = str(details?.preflightError);
+	const totalSubCalls = num(details?.totalSubCalls);
+	const droppedSubCalls = num(details?.droppedSubCalls);
 	const isError = result?.isError === true || (exitCode !== null && exitCode !== 0);
 	const rawText = resultTextOf(result);
 	const outputText = sanitizeRunCodeOutput(stripWallTimeFooter(rawText, durationMs !== null && durationMs >= 0));
+	const showOutputText = Boolean(outputText && (!preflightError || outputText.trim() !== preflightError.trim()));
+
+	const mergedImages = useMemo(() => withDetailImages(result), [result]);
+	const richDisplay = useMemo(() => {
+		const subCalls = extractRunCodeSubCalls(details);
+		const imageSlots = imageSlotsOf(details);
+		const widgets = widgetsOf(details);
+		const presentedFiles = parsePresentedFiles(details?.presentedFiles);
+		let detailVideoUrl = str(details?.videoUrl);
+		const extraSubEvents: InnerStatusEvent[] = [];
+		// Standalone export fallback (when ToolCard hasn't hoisted & stripped `subCalls`).
+		for (const sub of subCalls) {
+			const subRes = sub.result ?? sub.partialResult;
+			const subDetails = detailsRecord(subRes);
+			if (sub.name === "generate_image") {
+				const blocks = resultImagesOf(withDetailImages(subRes));
+				for (let idx = 0; idx < blocks.length; idx++) {
+					const pic = blocks[idx]!;
+					imageSlots.push({
+						id: `${sub.toolCallId}-${idx}`,
+						state: "done",
+						src: pic.data.startsWith("blob:") ? pic.data : `data:${pic.mimeType};base64,${pic.data}`,
+						mimeType: pic.mimeType,
+					});
+				}
+			} else if (sub.name === "widget" && subDetails) {
+				const wType = str(subDetails.type);
+				if (wType && isRecord(subDetails.data)) {
+					const wTitle = str(subDetails.title);
+					widgets.push({ type: wType, data: subDetails.data, ...(wTitle ? { title: wTitle } : {}) });
+				}
+			} else if (sub.name === "present" && subDetails && subRes?.isError !== true) {
+				presentedFiles.push(...parsePresentedFiles(subDetails.files));
+			} else if ((sub.name === "agnes_video_gen" || sub.name === "generate_video") && subDetails) {
+				const vUrl = str(subDetails.videoUrl);
+				if (vUrl) detailVideoUrl = vUrl;
+			} else {
+				extraSubEvents.push(subCallToStatusEvent(sub));
+			}
+		}
+		return { imageSlots, widgets, presentedFiles, detailVideoUrl, extraSubEvents };
+	}, [details]);
 
 	if (code === null) {
 		return (
 			<>
 				<InvalidArg what="code" />
+				{preflightError ? (
+					<Note tone="err">{`${t("tools.runCodePreflightError")}: ${sanitizeRunCodeOutput(preflightError)}`}</Note>
+				) : null}
 				<ResultImages result={result} />
-				{outputText ? <Output text={outputText} maxLines={16} error={isError} /> : null}
+				{showOutputText ? <Output text={outputText} maxLines={16} error={isError} /> : null}
+				{outputLogPath ? <OutputLogRow path={outputLogPath} host={host} /> : null}
 			</>
 		);
 	}
@@ -522,63 +1046,27 @@ function Body({ args, result, host }: ToolRenderProps): ReactNode {
 	if (title) codeMeta.push(title);
 	codeMeta.push(scriptLang.tag);
 	if (durationMs !== null && durationMs >= 0) codeMeta.push(fmtDuration(durationMs));
+	if (background) codeMeta.push(t("tools.runCodeBackground"));
 	if (isError) {
 		codeMeta.push(
 			exitCode !== null && exitCode !== 0 ? t("tools.errorWithCode", { code: String(exitCode) }) : t("tools.error"),
 		);
 	}
 
-	const mergedImages = withDetailImages(result);
-	const subCalls = extractRunCodeSubCalls(details);
-	const imageSlots = imageSlotsOf(details);
-	const widgets = widgetsOf(details);
-	const presentedFiles = parsePresentedFiles(details?.presentedFiles);
-	let detailVideoUrl = str(details?.videoUrl);
-	const extraSubFallback: Array<{ id: string; name: string; text: string; isError: boolean }> = [];
-	// Standalone export fallback (when ToolCard hasn't hoisted & stripped `subCalls`).
-	for (const sub of subCalls) {
-		const subRes = sub.result ?? sub.partialResult;
-		const subDetails = detailsRecord(subRes);
-		if (sub.name === "generate_image") {
-			const blocks = resultImagesOf(withDetailImages(subRes));
-			for (let idx = 0; idx < blocks.length; idx++) {
-				const pic = blocks[idx]!;
-				imageSlots.push({
-					id: `${sub.toolCallId}-${idx}`,
-					state: "done",
-					src: pic.data.startsWith("blob:") ? pic.data : `data:${pic.mimeType};base64,${pic.data}`,
-					mimeType: pic.mimeType,
-				});
-			}
-		} else if (sub.name === "widget" && subDetails) {
-			const wType = str(subDetails.type);
-			if (wType && isRecord(subDetails.data)) {
-				const wTitle = str(subDetails.title);
-				widgets.push({ type: wType, data: subDetails.data, ...(wTitle ? { title: wTitle } : {}) });
-			}
-		} else if (sub.name === "present" && subDetails && subRes?.isError !== true) {
-			presentedFiles.push(...parsePresentedFiles(subDetails.files));
-		} else if ((sub.name === "agnes_video_gen" || sub.name === "generate_video") && subDetails) {
-			const vUrl = str(subDetails.videoUrl);
-			if (vUrl) detailVideoUrl = vUrl;
-		} else {
-			extraSubFallback.push({
-				id: sub.toolCallId,
-				name: sub.name,
-				text: resultTextOf(subRes),
-				isError: subRes?.isError === true,
-			});
-		}
-	}
-
 	return (
 		<div className="tv-cells">
-			{imageSlots.length > 0 ? (
-				<ImageStatusGrid slots={imageSlots} host={host} />
+			{preflightError ? (
+				<Note tone="err">{`${t("tools.runCodePreflightError")}: ${sanitizeRunCodeOutput(preflightError)}`}</Note>
+			) : null}
+			{background && !isError && scriptId ? (
+				<Note>{t("tools.runCodeBackgroundStarted", { id: scriptId })}</Note>
+			) : null}
+			{richDisplay.imageSlots.length > 0 ? (
+				<ImageStatusGrid slots={richDisplay.imageSlots} host={host} />
 			) : (
 				<ResultImages result={mergedImages} />
 			)}
-			{widgets.map((payload, index) => (
+			{richDisplay.widgets.map((payload, index) => (
 				<WidgetCard
 					key={`${payload.type}-${payload.title ?? index}`}
 					payload={payload}
@@ -586,37 +1074,38 @@ function Body({ args, result, host }: ToolRenderProps): ReactNode {
 					className="tr-widget-inplace"
 				/>
 			))}
-			{presentedFiles.length > 0 ? <PresentFilesCard files={presentedFiles} host={host} /> : null}
-			{detailVideoUrl ? <ResultVideo src={detailVideoUrl} title={title || undefined} /> : null}
-			<ResultVideos result={result} />
-			{extraSubFallback.length > 0 ? (
-				<div className="tv-rc-calls" role="list">
-					{extraSubFallback.map(item => (
-						<div
-							key={item.id}
-							role="listitem"
-							className={`tv-rc-call ${item.isError ? "tv-rc-call--err" : "tv-rc-call--ok"}`}
-						>
-							<div className="tv-rc-call-head">
-								<span className="tv-rc-glyph" aria-hidden>
-									{item.isError ? "✕" : "✓"}
-								</span>
-								<span className="tv-rc-tool">{renderToolChip(item.name)}</span>
-								{item.text ? <span className="tv-rc-detail">{truncate(item.text, 96)}</span> : null}
-							</div>
-						</div>
-					))}
-				</div>
+			{richDisplay.presentedFiles.length > 0 ? (
+				<PresentFilesCard files={richDisplay.presentedFiles} host={host} />
 			) : null}
-			{events.length > 0 ? <StatusEventList events={events} totalEvents={totalStatusEvents} /> : null}
-			{outputText ? <Output text={outputText} maxLines={16} error={isError} /> : null}
+			{richDisplay.detailVideoUrl ? (
+				<ResultVideo src={richDisplay.detailVideoUrl} title={title || undefined} />
+			) : null}
+			<ResultVideos result={result} />
+			<DroppedSubCallsNotice droppedSubCalls={droppedSubCalls} totalSubCalls={totalSubCalls} />
+			<StatusEventList details={details} extraEvents={richDisplay.extraSubEvents} host={host} />
+			{showOutputText ? <Output text={outputText} maxLines={16} error={isError} /> : null}
 			{truncated ? <div className="tv-muted">{t("tools.outputTruncated")}</div> : null}
-			<details className="tv-disclosure" open={isError && !outputText ? true : undefined}>
+			{outputLogPath ? <OutputLogRow path={outputLogPath} host={host} /> : null}
+			<details className="tv-disclosure" open={isError && !showOutputText && !preflightError ? true : undefined}>
 				<summary className="tv-rc-code-sum">
 					<span>{codeMeta.join(" · ")}</span>
-					<CopyCodeButton code={code} />
+					<span className="tv-rc-code-actions">
+						<button
+							type="button"
+							className="tv-rc-wrap"
+							aria-pressed={wrapCode}
+							onClick={e => {
+								e.preventDefault();
+								e.stopPropagation();
+								setWrapCode(v => !v);
+							}}
+						>
+							{t("tools.runCodeWrapLines")}
+						</button>
+						<CopyCodeButton code={code} />
+					</span>
 				</summary>
-				<CodeBlock code={code} lang={scriptLang.lang} />
+				<Output text={code} lang={scriptLang.lang} maxLines={14} variant={wrapCode ? "plain" : "code"} />
 			</details>
 		</div>
 	);

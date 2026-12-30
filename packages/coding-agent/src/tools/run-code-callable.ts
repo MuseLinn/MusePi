@@ -40,9 +40,11 @@ export const RUN_CODE_ALLOWLIST_SET: ReadonlySet<string> = new Set(RUN_CODE_TOOL
  * - off: nothing is callable (the channel is not assembled).
  * - hybrid/script: the program-tools allowlist plus any `mcp__*` tool.
  * - code-only: every session tool except the eval-internal bridges.
+ * `run_code` and `wait_for_script` are never callable recursively from scripts.
  */
 export function isRunCodeToolNameAllowed(name: string, mode: BotCodeMode | undefined): boolean {
 	if (!mode || mode === "off") return false;
+	if (name === "run_code" || name === "wait_for_script") return false;
 	if (mode === "code-only") return !EVAL_INTERNAL_BRIDGE_NAMES.has(name);
 	return RUN_CODE_ALLOWLIST_SET.has(name) || isMCPToolName(name);
 }
@@ -70,12 +72,14 @@ export function callableRunCodeToolNames(enabledToolNames: Iterable<string>, mod
  * - off/hybrid: untouched (hybrid = direct + script side by side).
  * - script: program tools leave the direct set; they remain callable
  *   inside run_code scripts, everything else stays direct.
- * - code-only: run_code is the only direct tool.
+ * - code-only: run_code (plus wait_for_script when present) stays direct.
  * `apply_patch` is edit's wire alias, never a registry name, so it never
  * appears in `allNames`; removing `edit` covers it.
  */
 export function directToolNamesForMode(allNames: readonly string[], mode: BotCodeMode): string[] {
-	if (mode === "code-only") return allNames.includes("run_code") ? ["run_code"] : [];
+	if (mode === "code-only") {
+		return allNames.filter(name => name === "run_code" || name === "wait_for_script");
+	}
 	if (mode === "script") return allNames.filter(name => !RUN_CODE_ALLOWLIST_SET.has(name));
 	return [...allNames];
 }

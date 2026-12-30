@@ -2399,9 +2399,10 @@ export function AssistantBody({
 					// visible even when tool activity is hidden (bot mode).
 					const produced = results.get(block.id);
 					const isArtifact = isArtifactTool(block.name);
+					const isRunCodeCarrier = block.name === "run_code" || block.name === "wait_for_script";
 					const hasStandaloneRich =
 						resultDeliverablePicturesOf(block.name, produced).length > 0 ||
-						(block.name === "run_code" && hasRunCodeStandaloneSurface(detailsRecord(produced)));
+						(isRunCodeCarrier && hasRunCodeStandaloneSurface(detailsRecord(produced)));
 					// A failed call is the reason the turn went wrong, so the fold
 					// shows it rather than swallowing it with the rest of the process.
 					if (!botMessageEvent && !isArtifact && toolRowHidden(toolPolicy, produced) && !hasStandaloneRich)
@@ -2419,14 +2420,14 @@ export function AssistantBody({
 							onPreviewImage={onPreviewImage}
 							renderMcpApp={renderMcpApp}
 							widgetRevision={block.name === "widget" ? widgetRevisions?.get(block.id) : undefined}
-							widgetRevisions={block.name === "run_code" ? widgetRevisions : undefined}
+							widgetRevisions={isRunCodeCarrier ? widgetRevisions : undefined}
 							canAutoRepairWidget={
 								block.name === "widget" && !pending && working !== true
 									? canAutoRepairWidget?.(block.id)
 									: false
 							}
 							canAutoRepairWidgetFor={
-								block.name === "run_code" && !pending && working !== true ? canAutoRepairWidget : undefined
+								isRunCodeCarrier && !pending && working !== true ? canAutoRepairWidget : undefined
 							}
 						/>,
 					);
@@ -2447,6 +2448,7 @@ export function AssistantBody({
 				// turns a diagnosis into silence. In bot mode (`toolPolicy.hidden`),
 				// deliverables (artifact cards, live/completed generated media, and
 				// `run_code` sub-call cards) still surface cleanly without process chrome.
+				const isRunCodeCarrier = block.name === "run_code" || block.name === "wait_for_script";
 				const hiddenByPolicy = !botMessageEvent && toolRowHidden(toolPolicy, result);
 				let policyMediaOnly = false;
 				if (hiddenByPolicy) {
@@ -2454,7 +2456,7 @@ export function AssistantBody({
 					const isSingleImageGen = block.name === "generate_image";
 					const hasStandaloneRich =
 						resultDeliverablePicturesOf(block.name, effective).length > 0 ||
-						(block.name === "run_code" && hasRunCodeStandaloneSurface(detailsRecord(effective)));
+						(isRunCodeCarrier && hasRunCodeStandaloneSurface(detailsRecord(effective)));
 					if (!isArtifact && !isSingleImageGen && !hasStandaloneRich) continue;
 					policyMediaOnly = !isArtifact && !(isSingleImageGen && !result);
 				}
@@ -2481,12 +2483,12 @@ export function AssistantBody({
 						onPreviewImage={onPreviewImage}
 						renderMcpApp={renderMcpApp}
 						widgetRevision={block.name === "widget" ? widgetRevisions?.get(block.id) : undefined}
-						widgetRevisions={block.name === "run_code" ? widgetRevisions : undefined}
+						widgetRevisions={isRunCodeCarrier ? widgetRevisions : undefined}
 						canAutoRepairWidget={
 							block.name === "widget" && !pending && working !== true ? canAutoRepairWidget?.(block.id) : false
 						}
 						canAutoRepairWidgetFor={
-							block.name === "run_code" && !pending && working !== true ? canAutoRepairWidget : undefined
+							isRunCodeCarrier && !pending && working !== true ? canAutoRepairWidget : undefined
 						}
 					/>,
 				);
@@ -2613,7 +2615,11 @@ export function hasVisibleAssistantBody(
 				const effective = produced ?? livePartial;
 				if (isArtifactTool(block.name) || block.name === "generate_image") return true;
 				if (resultDeliverablePicturesOf(block.name, effective).length > 0) return true;
-				if (block.name === "run_code" && hasRunCodeStandaloneSurface(detailsRecord(effective))) return true;
+				if (
+					(block.name === "run_code" || block.name === "wait_for_script") &&
+					hasRunCodeStandaloneSurface(detailsRecord(effective))
+				)
+					return true;
 				break;
 			}
 			default:

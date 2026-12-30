@@ -376,7 +376,8 @@ describe("run_code signatures in real sessions", () => {
 		expect(names).toEqual(expected);
 		expect(names).toContain("mcp__demo__lookup");
 		expect(names).toContain("plugin_search");
-		expect(names).toContain("run_code");
+		expect(names).not.toContain("run_code");
+		expect(names).not.toContain("wait_for_script");
 		expect(names).toContain("read");
 		expect(names).not.toContain("bash");
 		expect(names).not.toContain("plugin_dormant");

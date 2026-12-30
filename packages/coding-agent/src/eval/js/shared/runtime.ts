@@ -49,9 +49,16 @@ export interface RuntimeOptions {
 	 * Disable host-escaping prelude helpers (`read`, `write`, `env`, `tool`, `agent`,
 	 * `parallel`, `pipeline`, `completion`, `output`) and Node module/filesystem globals
 	 * (`fs`, `require`, `createRequire`, dynamic imports). Used by sandboxed browser
-	 * subagents so untrusted webpage content cannot pivot into host filesystem/tools.
+	 * subagents so untrusted webpage content cannot pivot into host filesystem/tools,
+	 * and by `run_code` (with `allowToolBridge: true`) so scripts go through `tools.*`.
 	 */
 	restrictHostAccess?: boolean;
+	/**
+	 * When `restrictHostAccess` is true, keep `tool`/`tools` wired to the host-side
+	 * tool bridge while blocking direct host escapes (`fs`, `require`, `import`,
+	 * `env`, prelude `read`/`write`, and shadowed bare `process`/`Bun`).
+	 */
+	allowToolBridge?: boolean;
 }
 
 // Strict base64: characters from the standard alphabet plus optional `=` padding, and a
@@ -175,6 +182,7 @@ export class JsRuntime {
 	#moduleLoader: LocalModuleLoader;
 	#localRoots: Record<string, string>;
 	#restrictHostAccess: boolean;
+	#allowToolBridge: boolean;
 
 	constructor(opts: RuntimeOptions) {
 		this.#cwd = opts.initialCwd;
@@ -184,6 +192,7 @@ export class JsRuntime {
 		this.#moduleLoader = new LocalModuleLoader(this.sessionId);
 		this.#localRoots = opts.localRoots ?? {};
 		this.#restrictHostAccess = opts.restrictHostAccess === true;
+		this.#allowToolBridge = this.#restrictHostAccess && opts.allowToolBridge === true;
 		this.helpers = createHelpers({
 			cwd: () => this.#activeCwd(),
 			env: this.#env,
@@ -240,8 +249,10 @@ export class JsRuntime {
 		};
 		try {
 			return await this.#als.run(context, async () => {
-				const wrapped = await wrapCode(code);
-				const value = indirectEval(wrapped.source, filename);
+				const restrictGlobals = this.#restrictHostAccess && this.#allowToolBridge;
+				const wrapped = await wrapCode(code, { publishGlobals: restrictGlobals });
+				const source = restrictGlobals ? wrapRestrictedGlobals(wrapped) : wrapped.source;
+				const value = indirectEval(source, filename);
 				if (wrapped.finalExpressionReturned) {
 					const awaited = await awaitMaybePromise(value);
 					if (context.finalExpressionSet) {
@@ -341,11 +352,14 @@ export class JsRuntime {
 		// below). Fail before any global/stack mutation; WorkerCore reports it as
 		// init-failed instead of corrupting the active run.
 		assertCanUseGlobalOwner(this.#globalOwner, "initialize a JS runtime");
+		const suffix = this.#allowToolBridge
+			? "in run_code; use await tools.<name>(args) instead."
+			: "in the sandboxed browser runtime.";
 		const blockedHost = (label: string) => () => {
-			throw new Error(`Host access (${label}) is disabled in the sandboxed browser runtime.`);
+			throw new Error(`Host access (${label}) is disabled ${suffix}`);
 		};
 		const blockedAsyncHost = (label: string) => async () => {
-			throw new Error(`Host access (${label}) is disabled in the sandboxed browser runtime.`);
+			throw new Error(`Host access (${label}) is disabled ${suffix}`);
 		};
 		const restrictedHelpers = new Proxy(
 			{},
@@ -365,10 +379,52 @@ export class JsRuntime {
 				},
 			},
 		);
+		const safeStdout = { write: (...args: Parameters<typeof process.stdout.write>) => process.stdout.write(...args) };
+		const safeStderr = { write: (...args: Parameters<typeof process.stderr.write>) => process.stderr.write(...args) };
+		const restrictedProcess = new Proxy(
+			{},
+			{
+				get: (_target, prop) => {
+					if (typeof prop !== "string" || prop === "then") return undefined;
+					switch (prop) {
+						case "cwd":
+							return () => this.#activeCwd();
+						case "stdout":
+							return safeStdout;
+						case "stderr":
+							return safeStderr;
+						case "platform":
+							return process.platform;
+						case "arch":
+							return process.arch;
+						case "version":
+							return process.version;
+						case "versions":
+							return process.versions;
+						case "hrtime":
+							return process.hrtime;
+						case "nextTick":
+							return process.nextTick;
+						default:
+							throw new Error(`Host access (process.${prop}) is disabled ${suffix}`);
+					}
+				},
+			},
+		);
+		const restrictedBun = new Proxy(
+			{},
+			{
+				get(_target, prop) {
+					if (typeof prop !== "string" || prop === "then" || prop === "toJSON") return undefined;
+					throw new Error(`Host access (Bun.${prop}) is disabled ${suffix}`);
+				},
+			},
+		);
+		const blockDirectTools = this.#restrictHostAccess && !this.#allowToolBridge;
 		const injected: Record<string, unknown> = {
 			__musepi_session__: this.#session,
 			__musepi_helpers__: this.#restrictHostAccess ? restrictedHelpers : this.helpers,
-			__musepi_call_tool__: this.#restrictHostAccess
+			__musepi_call_tool__: blockDirectTools
 				? blockedAsyncHost("tool")
 				: async (name: string, args: unknown) => {
 						const hooks = this.#activeHooks("tool");
@@ -430,9 +486,13 @@ export class JsRuntime {
 				context.finalExpressionValue = value;
 			},
 			webcrypto: crypto,
-			// `process` is intentionally not overridden — user code gets the host worker's real
-			// `process` object. Subsetting it caused segfaults in workers that share state with
-			// puppeteer/worker_threads internals.
+			// `process` is intentionally not overridden on globalThis — user code in
+			// unrestricted runtimes gets the host worker's real `process` object.
+			// Subsetting globalThis.process caused segfaults in workers that share state
+			// with puppeteer/worker_threads internals. Restricted `run_code` scripts
+			// instead shadow bare `process` and `Bun` via wrapper parameters.
+			__musepi_restricted_process__: restrictedProcess,
+			__musepi_restricted_bun__: restrictedBun,
 			require: this.#restrictHostAccess ? blockedHost("require") : this.#buildDynamicRequire(),
 			createRequire: this.#restrictHostAccess ? blockedHost("createRequire") : createRequire,
 			fs: this.#restrictHostAccess ? restrictedFs : fs,
@@ -466,7 +526,7 @@ export class JsRuntime {
 				read: blockedAsyncHost("read"),
 				write: blockedAsyncHost("write"),
 				env: blockedHost("env"),
-				tool: restrictedToolProxy,
+				...(blockDirectTools ? { tool: restrictedToolProxy, tools: restrictedToolProxy } : {}),
 				output: blockedAsyncHost("output"),
 				completion: blockedAsyncHost("completion"),
 				agent: blockedAsyncHost("agent"),
@@ -642,6 +702,19 @@ function chunkToString(chunk: unknown, encoding?: BufferEncoding): string {
 	if (typeof chunk === "string") return chunk;
 	if (chunk instanceof Uint8Array) return Buffer.from(chunk).toString(encoding ?? "utf8");
 	return String(chunk);
+}
+
+function wrapRestrictedGlobals(wrapped: { source: string; asyncWrapped: boolean }): string {
+	const args = "globalThis.__musepi_restricted_process__, globalThis.__musepi_restricted_bun__";
+	if (wrapped.asyncWrapped) {
+		const prefix = "(async () => {\n";
+		const suffix = "\n})()";
+		if (wrapped.source.startsWith(prefix) && wrapped.source.endsWith(suffix)) {
+			const body = wrapped.source.slice(prefix.length, -suffix.length);
+			return `(async function(process, Bun) {\n${body}\n}).call(globalThis, ${args})`;
+		}
+	}
+	return `(function(process, Bun) {\n${wrapped.source}\n}).call(globalThis, ${args})`;
 }
 
 /** Collapse oversized base64 image payloads dumped via `console.log(toolResult)`

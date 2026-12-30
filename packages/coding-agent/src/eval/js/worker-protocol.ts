@@ -11,6 +11,10 @@ export interface SessionSnapshot {
 	 * accept `local://…` paths instead of writing a literal `local:/` directory.
 	 */
 	localRoots?: Record<string, string>;
+	/** Restrict direct host access in the worker runtime. */
+	restrictHostAccess?: boolean;
+	/** Keep `tool`/`tools` wired to the host tool bridge when `restrictHostAccess` is true. */
+	allowToolBridge?: boolean;
 }
 
 export interface RunErrorPayload {

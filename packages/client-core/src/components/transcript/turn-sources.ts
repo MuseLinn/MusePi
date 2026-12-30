@@ -87,7 +87,7 @@ export function collectTurnSources(
 			const result = resultOf(id);
 			if (result === undefined || result.isError === true) continue;
 			ingestBrowserDetails(isRecord(result.details) ? result.details : undefined);
-		} else if (block.name === "run_code") {
+		} else if (block.name === "run_code" || block.name === "wait_for_script") {
 			const details = isRecord(resultOf(id)?.details)
 				? (resultOf(id)?.details as Record<string, unknown>)
 				: undefined;

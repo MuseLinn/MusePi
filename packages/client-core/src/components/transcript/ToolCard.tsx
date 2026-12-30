@@ -516,10 +516,11 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 	}
 	const partial =
 		running && !result ? (typeof partialResult === "string" ? partialResult : messageText(partialResult)) : "";
+	const isRunCodeCarrier = name === "run_code" || name === "wait_for_script";
 	const structuredPartial =
 		(name === "browser" ||
 			name === "widget" ||
-			name === "run_code" ||
+			isRunCodeCarrier ||
 			name === "agnes_video_gen" ||
 			name === "generate_video" ||
 			name === "generate_image") &&
@@ -563,10 +564,10 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 			);
 		}
 	}
-	const effectiveDetails = name === "run_code" ? detailsRecord(effectiveResult) : null;
-	const runCodeSubCalls = name === "run_code" ? extractRunCodeSubCalls(effectiveDetails) : [];
+	const effectiveDetails = isRunCodeCarrier ? detailsRecord(effectiveResult) : null;
+	const runCodeSubCalls = isRunCodeCarrier ? extractRunCodeSubCalls(effectiveDetails) : [];
 	const runCodeRich =
-		name === "run_code" && runCodeSubCalls.length === 0 ? extractRunCodeRichDisplay(effectiveDetails) : null;
+		isRunCodeCarrier && runCodeSubCalls.length === 0 ? extractRunCodeRichDisplay(effectiveDetails) : null;
 	const runCodeSubNodes =
 		runCodeSubCalls.length > 0
 			? renderRunCodeSubCalls(runCodeSubCalls, {

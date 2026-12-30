@@ -1,0 +1,1 @@
+Wait for, inspect the status of, or kill a background `run_code` script by its `scriptId` (full ID or unambiguous prefix). `action: "wait"` waits up to `timeout` seconds (`0` disables timeout) and returns `status: "running"` if the script is still active. `action: "status"` returns an immediate snapshot. `action: "kill"` aborts a running script.

@@ -40,6 +40,10 @@ export interface JsExecutorOptions {
 	toolEnabledNames?: ReadonlySet<string>;
 	/** On-disk roots the helpers substitute for internal-URL schemes (e.g. `local://`). */
 	localRoots?: Record<string, string>;
+	/** Restrict direct host access in the JS runtime (`run_code` default). */
+	restrictHostAccess?: boolean;
+	/** Keep `tool`/`tools` wired to the host tool bridge when `restrictHostAccess` is true. */
+	allowToolBridge?: boolean;
 }
 
 export interface JsResult {
@@ -122,6 +126,8 @@ export async function executeJs(code: string, options: JsExecutorOptions): Promi
 			toolAllowAll: options.toolAllowAll,
 			toolEnabledNames: options.toolEnabledNames,
 			localRoots: options.localRoots,
+			restrictHostAccess: options.restrictHostAccess,
+			allowToolBridge: options.allowToolBridge,
 			reset: options.reset,
 			code,
 			filename: `js-cell-${crypto.randomUUID()}.js`,

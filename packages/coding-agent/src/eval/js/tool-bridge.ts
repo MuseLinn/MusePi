@@ -4,6 +4,7 @@ import type { AgentTool, AgentToolContext, AgentToolResult } from "@musepi/pi-ag
 import { toolWireSchema } from "@musepi/pi-ai/utils/schema";
 import { INTENT_FIELD } from "@musepi/pi-wire";
 import type { ToolSession } from "../../tools";
+import { redactInlineBase64 } from "../../tools/run-code-output";
 import { jsonSchemaToTsType } from "../../tools/run-code-signatures";
 import { ToolError } from "../../tools/tool-errors";
 import { runEvalAgent } from "../agent-bridge";
@@ -278,13 +279,6 @@ async function withWriteBarrier<T>(cwd: string, name: string, args: unknown, ope
 			if (activeFileWriteTails.get(key) === tail) activeFileWriteTails.delete(key);
 		}
 	}
-}
-
-function redactInlineBase64(text: string): string {
-	if (text.length < 140) return text;
-	return text
-		.replace(/("data"\s*:\s*")[A-Za-z0-9+/=]{120,}("?)/g, "$1[base64 omitted]$2")
-		.replace(/(data:image\/[a-zA-Z0-9.+-]+;base64,)[A-Za-z0-9+/=]{120,}/g, "$1[base64 omitted]");
 }
 
 function sanitizeArgsForPreview(value: unknown, depth = 0): unknown {
@@ -626,6 +620,14 @@ function summarizeToolResult(
 export { EVAL_INTERNAL_BRIDGE_NAMES } from "../bridge-names";
 
 export async function callSessionTool(name: string, args: unknown, options: ToolBridgeOptions): Promise<ToolValue> {
+	if (options.toolAllowAll || options.toolAllowlist) {
+		if (name === "run_code") {
+			throw new ToolError('tool "run_code" cannot be called recursively inside run_code.');
+		}
+		if (name === "wait_for_script") {
+			throw new ToolError('tool "wait_for_script" must be called directly instead of inside run_code.');
+		}
+	}
 	if (options.toolAllowAll) {
 		if (EVAL_INTERNAL_BRIDGE_NAMES.has(name)) {
 			throw new ToolError(

@@ -97,6 +97,7 @@ function foldFloatingRejections(active: ActiveRun, result: RunResult, hooks: Run
 export class WorkerCore {
 	#transport: Transport;
 	#runtime: JsRuntime | null = null;
+	#runtimeSandbox: { restrictHostAccess: boolean; allowToolBridge: boolean } | null = null;
 	#runs = new Map<string, ActiveRun>();
 	#recentCellFiles = new Set<string>();
 	#unsubscribe: () => void;
@@ -228,8 +229,17 @@ export class WorkerCore {
 	}
 
 	#ensureRuntime(snapshot: SessionSnapshot, currentRunId?: string): JsRuntime {
+		const restrictHostAccess = snapshot.restrictHostAccess === true;
+		const allowToolBridge = restrictHostAccess && snapshot.allowToolBridge === true;
 		this.#syncProcessCwd(snapshot.cwd, currentRunId);
 		if (this.#runtime) {
+			if (
+				this.#runtimeSandbox &&
+				(this.#runtimeSandbox.restrictHostAccess !== restrictHostAccess ||
+					this.#runtimeSandbox.allowToolBridge !== allowToolBridge)
+			) {
+				throw new ToolError("JS worker sandbox flags do not match the existing runtime");
+			}
 			this.#runtime.setCwd(snapshot.cwd);
 			return this.#runtime;
 		}
@@ -237,7 +247,10 @@ export class WorkerCore {
 			initialCwd: snapshot.cwd,
 			sessionId: snapshot.sessionId,
 			localRoots: snapshot.localRoots,
+			restrictHostAccess,
+			allowToolBridge,
 		});
+		this.#runtimeSandbox = { restrictHostAccess, allowToolBridge };
 		return this.#runtime;
 	}
 
@@ -353,6 +366,7 @@ export class WorkerCore {
 		this.#runs.clear();
 		this.#runtime?.dispose?.();
 		this.#runtime = null;
+		this.#runtimeSandbox = null;
 		this.#transport.send({ type: "closed" });
 		this.#uninstallRejectionGuard();
 		this.#unsubscribe();
@@ -369,6 +383,7 @@ export class WorkerCore {
 		this.#runs.clear();
 		this.#runtime?.dispose?.();
 		this.#runtime = null;
+		this.#runtimeSandbox = null;
 		this.#uninstallRejectionGuard();
 		this.#unsubscribe();
 		try {

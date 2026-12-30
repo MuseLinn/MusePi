@@ -17,17 +17,23 @@
 | --- | --- | --- | --- |
 | `code` | `string` | Yes | JavaScript/TypeScript to run, verbatim. Top-level await is available. Call session tools with `await tools.<name>(<args>)` (e.g. `await tools.bash({ command: "ls" })`); `tools` is an alias of the eval prelude's `tool` proxy. |
 | `title` | `string` | No | Short label shown in the transcript (e.g. `"scan repo"`). |
-| `timeout` | `number` | No | Timeout for this run in seconds; `0` disables it. Defaults to `TOOL_TIMEOUTS.eval.default`, clamped by `tools.maxTimeout`. |
+| `timeout` | `number` | No | Timeout for this run in seconds; `0` disables it. Defaults to `TOOL_TIMEOUTS.run_code.default`, clamped by `tools.maxTimeout`. |
+| `background` | `boolean` | No | When `true`, starts the script asynchronously and returns immediately with a `scriptId` managed via `wait_for_script`. Also triggered by a leading `// @script: {"startInBackground": true}` comment directive (stripped without shifting line numbers). |
 
 ## Outputs
 
 One text content block: the script's printed/returned output, capped at 8000 Unicode code points for the model (see Limits). `RunCodeToolDetails`:
 
+- `scriptId`: unique ID for this script run (used by `wait_for_script` for background runs).
+- `background`: `true` when returned immediately after launching in the background.
+- `outputLogPath`: path to the bounded, redacted per-session spill log when output exceeded the 8,000-code-point cap.
 - `totalCodePoints`: output size before truncation, in code points.
-- `truncated`: present when the cap bit; the text ends with a `…[run_code output truncated: …]` marker.
+- `truncated`: present when the cap bit; the text ends with a `…[run_code output truncated: …]` marker naming `outputLogPath` when spilled.
 - `exitCode`, `durationMs`: backend exit code and wall time.
-- `statusEvents`: every inner tool call the script made, as eval status events — the audit trail persisted with the tool-result message.
-- `isError`: set when the run was cancelled or exited non-zero.
+- `statusEvents`, `totalStatusEvents`: every inner tool call the script made (bounded head 50 + tail 200).
+- `subCalls`, `totalSubCalls`, `droppedSubCalls`: visual/artifact sub-call records (bounded head 16 + tail 48; stale `partialResult` stripped once settled).
+- `preflightError`: present when static JS/TS syntax or `tools.<name>()` validation rejected the script before spinning up a worker.
+- `isError`: set when preflight failed, the run was cancelled, or it exited non-zero.
 
 ## Code-mode tiers
 
@@ -38,7 +44,7 @@ The tool exists only when the session's code mode (`bots.codeMode`, resolved per
 | `off` | unchanged (channel not assembled) | — |
 | `hybrid` | unchanged, `run_code` alongside | program tools (below) + any `mcp__*` |
 | `script` | program tools leave the direct set; everything else stays direct | program tools + any `mcp__*` |
-| `code-only` | `run_code` alone | every enabled session tool |
+| `code-only` | `run_code` (plus `wait_for_script` when present) | every enabled session tool except `run_code`, `wait_for_script`, and internal bridges |
 
 Program tools (`RUN_CODE_TOOL_ALLOWLIST`): `bash`, `pwsh`, `read`, `read_image`, `write`, `edit` (`apply_patch` is its wire alias in patch mode, both spellings listed), `glob`, `grep`, `working_directory`, `web_fetch`, `web_search`. `mcp__*` tools always pass. The eval-internal bridges (`__agent__`, `__completion__`, `__budget__`, `__concurrency__`) are never callable from scripts in any tier — they are script machinery, reachable only through the prelude helpers (`agent()`, `completion()`, …) or, for the tools they spawn, by their real names.
 
@@ -71,11 +77,13 @@ declare const tools: {
 
 ## Execution flow
 
-1. The factory builds `RunCodeTool` only for non-off tiers. It is strict, `approval="exec"` (the same tier as `eval`), and `concurrency="exclusive"` within a session.
-2. The script runs on the eval JS backend with the session's retained executor id, cwd and abort/idle-timeout signals composed.
-3. `tools.<name>(args)` dispatches through the tool bridge into the same session tool registry the agent loop uses. Inner calls are not a side door: they pass the same ExtensionToolWrapper approval gate (with the outer `run_code` call's context, approval markers stripped), the same in-tool sandbox/workspace boundaries (tools read session settings at execute time), and the same result normalization as direct calls. The bridge adds its allowlist gate on top, refusing before lookup in hybrid/script tiers, and checks the session's enabled set when provided so disabled/dormant tools cannot be called by name.
-4. Every inner call emits a status event; they land in `details.statusEvents`.
-5. Output is truncated to the code-point cap and returned as one text block; cancellation or a non-zero exit marks `details.isError`.
+1. The factory builds `RunCodeTool` (and `WaitForScriptTool`) only for non-off tiers. `run_code` is strict, `approval="exec"` (the same tier as `eval`), and `concurrency="exclusive"` within a session.
+2. Fast static preflight (`run-code-preflight.ts`) strips an optional leading `// @script: {...}` directive without shifting line numbers, parses JS/TS syntax, and rejects statically invalid `tools.<name>()` / `tools["name"]()` calls (including `tool.*` alias, internal bridges, `run_code`, and `wait_for_script`) with closest-name and `Expected signature:` hints before spinning up a worker. Dynamic computed keys (`tools[expr]`) and shadowed local bindings are skipped.
+3. The script runs on the eval JS backend under an isolated `:run_code` session key (never sharing globals with direct `eval`) with `restrictHostAccess: true` and `allowToolBridge: true`. Direct host helpers (`fs`, `require`, `createRequire`, `import`, `env`, prelude `read`/`write`, `agent`, `completion`, `output`, `parallel`, `pipeline`, and lexically shadowed bare `process`/`Bun`) are blocked in `run_code`; note that `globalThis.process` and `globalThis.Bun` are intentionally not mutated to preserve worker stability, so OS-level approval gates remain the hard boundary rather than an OS sandbox. Direct `eval` remains unrestricted.
+4. `tools.<name>(args)` dispatches through the tool bridge into the same session tool registry the agent loop uses. Inner calls are not a side door: they pass the same ExtensionToolWrapper approval gate (with the outer `run_code` call's context, approval markers stripped), the same in-tool sandbox/workspace boundaries (tools read session settings at execute time), and the same result normalization as direct calls. The bridge adds its allowlist gate on top, refuses recursive `run_code` / `wait_for_script`, and checks the session's enabled set when provided so disabled/dormant tools cannot be called by name.
+5. Every inner call emits a status event; they land in `details.statusEvents`.
+6. Output is truncated to the code-point cap and, when truncated, full redacted output spills to a bounded per-session log directory (artifacts dir, session dir, or isolated `os.tmpdir()` fallback — LRU capped at 32 files / 16 MiB). Cancellation, preflight failure, or a non-zero exit marks `details.isError`.
+7. `run-code-projection.ts` provides a pure helper (`projectMessagesForDirectMode`) that projects historical `run_code` calls and their `subCalls`/`statusEvents` into equivalent direct tool-call/result pairs while hiding `wait_for_script`.
 
 ## Limits and errors
 

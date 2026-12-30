@@ -89,6 +89,8 @@ interface JsSession {
 	pending: Map<string, PendingRun>;
 	ownerIds: Set<string>;
 	hasFallbackOwner: boolean;
+	restrictHostAccess: boolean;
+	allowToolBridge: boolean;
 }
 
 interface StartingJsSession extends SessionOwners {
@@ -98,6 +100,57 @@ interface StartingJsSession extends SessionOwners {
 const sessions = new Map<string, JsSession>();
 const startingSessions = new Map<string, StartingJsSession>();
 const resettingSessions = new Map<string, Promise<void>>();
+const ownerDisposers = new Map<string, Set<() => void>>();
+
+/**
+ * Register a cleanup callback invoked when `disposeVmContextsByOwner(ownerId)`
+ * or `disposeAllVmContexts()` runs. Lets session-scoped companions (such as
+ * background `run_code` jobs) tear down alongside retained JS workers.
+ */
+export function registerEvalOwnerDisposer(ownerId: string, disposer: () => void): () => void {
+	let set = ownerDisposers.get(ownerId);
+	if (!set) {
+		set = new Set();
+		ownerDisposers.set(ownerId, set);
+	}
+	set.add(disposer);
+	return () => {
+		const current = ownerDisposers.get(ownerId);
+		if (!current) return;
+		current.delete(disposer);
+		if (current.size === 0) ownerDisposers.delete(ownerId);
+	};
+}
+
+function runOwnerDisposers(ownerId?: string): void {
+	if (ownerId === undefined) {
+		const all = [...ownerDisposers.values()].flatMap(set => [...set]);
+		ownerDisposers.clear();
+		for (const dispose of all) {
+			try {
+				dispose();
+			} catch (error) {
+				logger.warn("Eval owner disposer failed", {
+					error: error instanceof Error ? error.message : String(error),
+				});
+			}
+		}
+		return;
+	}
+	const set = ownerDisposers.get(ownerId);
+	if (!set) return;
+	ownerDisposers.delete(ownerId);
+	for (const dispose of set) {
+		try {
+			dispose();
+		} catch (error) {
+			logger.warn("Eval owner disposer failed", {
+				ownerId,
+				error: error instanceof Error ? error.message : String(error),
+			});
+		}
+	}
+}
 // Worker startup (module-graph import + WorkerCore construction) is infrastructure
 // cost, not user compute. Floor it independently of Bun's 5s default per-test timeout
 // so a slow cold-start under load isn't aborted mid-init — terminating a still-
@@ -144,6 +197,8 @@ export async function executeInVmContext(options: {
 	toolAllowAll?: boolean;
 	toolEnabledNames?: ReadonlySet<string>;
 	localRoots?: Record<string, string>;
+	restrictHostAccess?: boolean;
+	allowToolBridge?: boolean;
 	reset?: boolean;
 	code: string;
 	filename: string;
@@ -183,7 +238,13 @@ export async function executeInVmContext(options: {
 	}
 	const session = await acquireSession(
 		sessionKey,
-		{ cwd: options.cwd, sessionId: options.sessionId, localRoots: options.localRoots },
+		{
+			cwd: options.cwd,
+			sessionId: options.sessionId,
+			localRoots: options.localRoots,
+			restrictHostAccess: options.restrictHostAccess === true,
+			allowToolBridge: options.restrictHostAccess === true && options.allowToolBridge === true,
+		},
 		options.timeoutMs,
 		options.ownerId,
 	);
@@ -198,6 +259,7 @@ export async function resetVmContext(sessionKey: string): Promise<void> {
 }
 
 export async function disposeAllVmContexts(): Promise<void> {
+	runOwnerDisposers();
 	const pending = [...startingSessions.values()].map(starting => starting.promise);
 	startingSessions.clear();
 	const started = await Promise.allSettled(pending);
@@ -215,6 +277,7 @@ export async function disposeAllVmContexts(): Promise<void> {
  * private fork); shared contexts just drop the owner registration.
  */
 export async function disposeVmContextsByOwner(ownerId: string): Promise<void> {
+	runOwnerDisposers(ownerId);
 	const toKill: JsSession[] = [];
 	for (const session of [...sessions.values()]) {
 		if (!session.ownerIds.has(ownerId)) continue;
@@ -268,6 +331,8 @@ export async function smokeTestJsEvalWorker(): Promise<void> {
 		pending: new Map(),
 		ownerIds: new Set(),
 		hasFallbackOwner: false,
+		restrictHostAccess: false,
+		allowToolBridge: false,
 	};
 	try {
 		await initWorker(session, { cwd: process.cwd(), sessionId: "smoke" }, WORKER_INIT_TIMEOUT_MS);
@@ -290,6 +355,8 @@ async function runOnce(
 		toolAllowAll?: boolean;
 		toolEnabledNames?: ReadonlySet<string>;
 		localRoots?: Record<string, string>;
+		restrictHostAccess?: boolean;
+		allowToolBridge?: boolean;
 		code: string;
 		filename: string;
 		runState: VmRunState;
@@ -347,7 +414,13 @@ async function runOnce(
 			runId,
 			code: options.code,
 			filename: options.filename,
-			snapshot: { cwd: options.cwd, sessionId: options.sessionId, localRoots: options.localRoots },
+			snapshot: {
+				cwd: options.cwd,
+				sessionId: options.sessionId,
+				localRoots: options.localRoots,
+				restrictHostAccess: options.restrictHostAccess === true,
+				allowToolBridge: options.restrictHostAccess === true && options.allowToolBridge === true,
+			},
 		});
 		return await promise;
 	} finally {
@@ -362,8 +435,13 @@ async function acquireSession(
 	timeoutMs?: number,
 	ownerId?: string,
 ): Promise<JsSession> {
+	const wantRestrict = snapshot.restrictHostAccess === true;
+	const wantAllowBridge = wantRestrict && snapshot.allowToolBridge === true;
 	const existing = sessions.get(sessionKey);
 	if (existing && existing.state === "alive") {
+		if (existing.restrictHostAccess !== wantRestrict || existing.allowToolBridge !== wantAllowBridge) {
+			throw new ToolError(`Cannot reuse JS eval session "${sessionKey}" with different host-access flags`);
+		}
 		existing.sessionId = snapshot.sessionId;
 		existing.cwd = snapshot.cwd;
 		attachSessionOwner(existing, snapshot.sessionId, ownerId);
@@ -372,7 +450,11 @@ async function acquireSession(
 	const starting = startingSessions.get(sessionKey);
 	if (starting) {
 		attachSessionOwner(starting, snapshot.sessionId, ownerId);
-		return await starting.promise;
+		const started = await starting.promise;
+		if (started.restrictHostAccess !== wantRestrict || started.allowToolBridge !== wantAllowBridge) {
+			throw new ToolError(`Cannot reuse JS eval session "${sessionKey}" with different host-access flags`);
+		}
+		return started;
 	}
 	let startingSession!: StartingJsSession;
 
@@ -389,6 +471,8 @@ async function acquireSession(
 			pending: new Map(),
 			ownerIds: new Set(),
 			hasFallbackOwner: false,
+			restrictHostAccess: wantRestrict,
+			allowToolBridge: wantAllowBridge,
 		};
 		// Init headroom is the fixed infrastructure floor; the caller's per-cell timeout
 		// dominates when larger so users can grant more by raising `timeout` on a cell.

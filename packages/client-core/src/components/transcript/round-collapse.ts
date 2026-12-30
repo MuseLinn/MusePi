@@ -77,22 +77,8 @@ export function artifactRowSet(entries: readonly SessionEntry[]): Set<number> {
 		}
 		const owner = owners.get(callId);
 		if (owner === undefined) return;
-		if (resultDeliverablePicturesOf(message.toolName, message).length > 0) {
+		if (resultDeliverablePicturesOf(message.toolName, message).length > 0 || isRichRunCodeResult(message)) {
 			rows.add(owner);
-			return;
-		}
-		if (message.toolName === "run_code" && message.details && typeof message.details === "object") {
-			const d = message.details as Record<string, unknown>;
-			const hasSubCallSurface =
-				Array.isArray(d.subCalls) &&
-				d.subCalls.some(sub => sub && typeof sub === "object" && (sub as { name?: unknown }).name !== "present");
-			const hasRichDisplay =
-				hasSubCallSurface ||
-				(Array.isArray(d.widgets) && d.widgets.length > 0) ||
-				(Array.isArray(d.imageSlots) && d.imageSlots.length > 0) ||
-				(Array.isArray(d.presentedFiles) && d.presentedFiles.length > 0) ||
-				(typeof d.videoUrl === "string" && d.videoUrl.length > 0);
-			if (hasRichDisplay) rows.add(owner);
 		}
 	});
 	for (const [row, calls] of artifactCalls) {
@@ -320,7 +306,12 @@ export interface RoundScansState {
 function isRichRunCodeResult(
 	message: Extract<Extract<SessionEntry, { type: "message" }>["message"], { role: "toolResult" }>,
 ): boolean {
-	if (message.toolName !== "run_code" || !message.details || typeof message.details !== "object") return false;
+	if (
+		(message.toolName !== "run_code" && message.toolName !== "wait_for_script") ||
+		!message.details ||
+		typeof message.details !== "object"
+	)
+		return false;
 	const d = message.details as Record<string, unknown>;
 	const hasSubCallSurface =
 		Array.isArray(d.subCalls) &&

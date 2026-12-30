@@ -249,7 +249,7 @@ export function computeArtifactRevisions(entries: readonly unknown[]): ArtifactR
 
 			if (blockName === "widget") {
 				recordWidgetCall(blockId, asRecord(block.arguments), resultsByCallId.get(blockId));
-			} else if (blockName === "run_code") {
+			} else if (blockName === "run_code" || blockName === "wait_for_script") {
 				const runDetails = asRecord(resultsByCallId.get(blockId)?.details);
 				const subCalls = Array.isArray(runDetails?.subCalls) ? runDetails.subCalls : [];
 				for (const rawSub of subCalls) {
