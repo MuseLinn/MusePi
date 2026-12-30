@@ -31,6 +31,7 @@ import { laneOfHeader, showsCompactionMarks } from "../components/shell/session-
 import type { TranslationKey } from "../i18n/index.js";
 import { t } from "../i18n/index.js";
 import { dismissActionToastSource, pushActionToast } from "./action-toast";
+import { sessionScopedNoticeKey } from "./session-notice";
 
 export type ConnectionPhase = "connecting" | "waiting" | "live" | "workspace" | "reconnecting" | "ended";
 
@@ -1219,12 +1220,19 @@ export class PeerClient {
 						max: String(event.maxAttempts),
 						reason: event.errorMessage,
 					}),
-					"session:retry",
+					sessionScopedNoticeKey("session:retry", this.#focusedSessionId ?? undefined),
 				);
 				break;
 			case "auto_retry_end":
-				if (event.success) dismissActionToastSource("session:retry");
-				else this.#pushNotice("error", event.finalError ?? t("sessions.retryFailed"), "session:retry");
+				if (event.success) {
+					dismissActionToastSource(sessionScopedNoticeKey("session:retry", this.#focusedSessionId ?? undefined));
+				} else {
+					this.#pushNotice(
+						"error",
+						event.finalError ?? t("sessions.retryFailed"),
+						sessionScopedNoticeKey("session:retry", this.#focusedSessionId ?? undefined),
+					);
+				}
 				break;
 			case "auto_compaction_start":
 				this.#compacting = true;
@@ -1232,14 +1240,16 @@ export class PeerClient {
 				this.#pushNotice(
 					"info",
 					t("sessions.compactingContextWithReason", { reason: event.reason }),
-					"session:compaction",
+					sessionScopedNoticeKey("session:compaction", this.#focusedSessionId ?? undefined),
 				);
 				break;
 			case "auto_compaction_end":
 				this.#compacting = false;
 				if (!showsCompactionMarks(laneOfHeader(this.#header))) break;
 				if (event.skipped) {
-					dismissActionToastSource("session:compaction");
+					dismissActionToastSource(
+						sessionScopedNoticeKey("session:compaction", this.#focusedSessionId ?? undefined),
+					);
 					break;
 				}
 				this.#pushNotice(
@@ -1249,7 +1259,7 @@ export class PeerClient {
 						: event.errorMessage
 							? t("sessions.compactionFailedWithReason", { reason: event.errorMessage })
 							: t("sessions.contextCompacted"),
-					"session:compaction",
+					sessionScopedNoticeKey("session:compaction", this.#focusedSessionId ?? undefined),
 				);
 				break;
 			case "prompt_dropped": {
@@ -1279,7 +1289,12 @@ export class PeerClient {
 	}
 
 	#pushNotice(level: "info" | "warning" | "error", message: string, dedupeKey?: string): void {
-		pushActionToast({ kind: level, message, dedupeKey });
+		pushActionToast({
+			kind: level,
+			message,
+			dedupeKey,
+			...(this.#focusedSessionId ? { sessionId: this.#focusedSessionId } : {}),
+		});
 	}
 
 	#clearUiRequests(): void {

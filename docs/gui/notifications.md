@@ -63,15 +63,17 @@ Capacity is 3. A fourth toast evicts the oldest non-error first; persistent erro
 
 | Event | Result |
 | --- | --- |
-| `notice` | Toast with the event's level; `dedupeKey = session:notice:<source \|\| daemon>` |
-| `auto_retry_start` | Info, `session:retry` |
-| `auto_retry_end` success | Dismiss `session:retry` |
-| `auto_retry_end` failure | Error, `session:retry` |
-| `auto_compaction_start` | Info, `session:compaction` |
-| `auto_compaction_end` skipped | Dismiss `session:compaction` |
-| `auto_compaction_end` aborted / failed / completed | Info or error, `session:compaction` |
+| `notice` | Toast with the event's level; `dedupeKey = session:notice:<source \|\| daemon>` , plus `:<sessionId>` when the store knows the conversation |
+| `auto_retry_start` | Info, `session:retry` or `session:retry:<sessionId>` |
+| `auto_retry_end` success | Dismiss the matching retry key |
+| `auto_retry_end` failure | Error, the matching retry key |
+| `auto_compaction_start` | Info, `session:compaction` or `session:compaction:<sessionId>` |
+| `auto_compaction_end` skipped | Dismiss the matching compaction key |
+| `auto_compaction_end` aborted / failed / completed | Info or error, the matching compaction key |
 
-Retry and compaction reuse one source key so the stack shows the latest step instead of piling up progress rows.
+Retry and compaction reuse one source key so the stack shows the latest step instead of piling up progress rows. When the producer knows the session, that key includes the session id so two live conversations cannot replace each other. A live progress replacement also keeps one unread history row for that source; a later severity change (retrying, then failed) still records both.
+
+Completion, subtask, error, and question notes use `notify:<event>` or `notify:<event>:<sessionId>`. Watching the conversation that raised the note, with the window focused and “notify while focused” off, records a read history row and skips the live card, the cue, and the OS banner. Quiet hours keep the in-app toast and skip the OS banner and cue.
 
 ## 4. Placement and size
 

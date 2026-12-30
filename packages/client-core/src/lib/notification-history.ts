@@ -320,7 +320,7 @@ export type NotificationHistoryInput = Omit<
 	NotificationHistoryEntry,
 	"read" | "priority" | "origin" | "severity" | "title"
 > &
-	Partial<Pick<NotificationHistoryEntry, "priority" | "origin">> & {
+	Partial<Pick<NotificationHistoryEntry, "priority" | "origin" | "read" | "replaced">> & {
 		/** Severity, under the name callers already use for a toast. */
 		kind: ActionToastKind;
 		/** Omitted by producers that have no headline; repaired to the placeholder. */
@@ -333,7 +333,7 @@ export function recordNotificationHistory(input: NotificationHistoryInput): void
 	// allocator, so the next one cannot land on top of it.
 	if (input.id > lastId) lastId = input.id;
 	const source = input.source;
-	const { kind, title, ...rest } = input;
+	const { kind, title, read, replaced, ...rest } = input;
 	// An origin from a caller is trusted only when it names a real category: the
 	// type says so at compile time, but a plugin or a hand-edited payload is not
 	// compiled against it, and an invented category would render as no icon at
@@ -345,9 +345,10 @@ export function recordNotificationHistory(input: NotificationHistoryInput): void
 		severity: kind,
 		title: title?.trim() ? title : UNTITLED_NOTE_TITLE,
 		createdAt: input.createdAt,
-		read: false,
+		read: read === true,
 		priority: input.priority ?? "default",
 	};
+	if (replaced === true) entry.replaced = true;
 	// Re-checked on the way in as well as out: a plugin is not compiled against
 	// this type, and a nested value here would reach a view as an object.
 	const meta = reviveMeta(input.meta);

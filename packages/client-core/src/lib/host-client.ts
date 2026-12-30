@@ -41,6 +41,7 @@ import type {
 	SessionClient,
 	TranscriptResult,
 } from "./client.js";
+import { sessionScopedNoticeKey } from "./session-notice.js";
 import { detectClientSurface } from "./surface.js";
 
 interface PendingRpc {
@@ -1448,7 +1449,11 @@ export class HostClient implements SessionClient {
 				const maxAttempts = event.maxAttempts;
 				const errorMessage = event.errorMessage;
 				if (typeof attempt === "number" && typeof maxAttempts === "number" && typeof errorMessage === "string") {
-					this.#pushNotice("info", `retry ${attempt}/${maxAttempts}: ${errorMessage}`, "session:retry");
+					this.#pushNotice(
+						"info",
+						`retry ${attempt}/${maxAttempts}: ${errorMessage}`,
+						sessionScopedNoticeKey("session:retry", this.#sessionId ?? undefined),
+					);
 				}
 				break;
 			}
@@ -1457,10 +1462,10 @@ export class HostClient implements SessionClient {
 					this.#pushNotice(
 						"error",
 						typeof event.finalError === "string" ? event.finalError : "retry failed",
-						"session:retry",
+						sessionScopedNoticeKey("session:retry", this.#sessionId ?? undefined),
 					);
 				} else {
-					dismissActionToastSource("session:retry");
+					dismissActionToastSource(sessionScopedNoticeKey("session:retry", this.#sessionId ?? undefined));
 				}
 				break;
 			}
@@ -1473,7 +1478,11 @@ export class HostClient implements SessionClient {
 				if (!showsCompactionMarks(laneOfHeader(this.#header))) break;
 				const reason = event.reason;
 				if (typeof reason === "string") {
-					this.#pushNotice("info", `compacting context (${reason})`, "session:compaction");
+					this.#pushNotice(
+						"info",
+						`compacting context (${reason})`,
+						sessionScopedNoticeKey("session:compaction", this.#sessionId ?? undefined),
+					);
 				}
 				break;
 			}
@@ -1481,7 +1490,7 @@ export class HostClient implements SessionClient {
 				this.#compacting = false;
 				if (!showsCompactionMarks(laneOfHeader(this.#header))) break;
 				if (event.skipped === true) {
-					dismissActionToastSource("session:compaction");
+					dismissActionToastSource(sessionScopedNoticeKey("session:compaction", this.#sessionId ?? undefined));
 					break;
 				}
 				this.#pushNotice(
@@ -1491,7 +1500,7 @@ export class HostClient implements SessionClient {
 						: typeof event.errorMessage === "string"
 							? `compaction failed: ${event.errorMessage}`
 							: "context compacted",
-					"session:compaction",
+					sessionScopedNoticeKey("session:compaction", this.#sessionId ?? undefined),
 				);
 				break;
 			}
@@ -1527,7 +1536,12 @@ export class HostClient implements SessionClient {
 	}
 
 	#pushNotice(level: "info" | "warning" | "error", message: string, dedupeKey?: string): void {
-		pushActionToast({ kind: level, message, dedupeKey });
+		pushActionToast({
+			kind: level,
+			message,
+			dedupeKey,
+			...(this.#sessionId ? { sessionId: this.#sessionId } : {}),
+		});
 	}
 
 	#onClose(reason: string): void {

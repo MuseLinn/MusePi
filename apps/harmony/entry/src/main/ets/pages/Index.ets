@@ -705,7 +705,7 @@ interface MuseBridgeObject {	getSystemBars: () => string;
 	 * TCP for an app without a working long task), so this is the channel that
 	 * reports a finished turn or a waiting prompt outside the app.
 	 */
-	notify: (title: string, text: string) => void;
+	notify: (title: string, text: string, id?: number) => void;
 	/**
 	 * One tactile pulse of `ms` milliseconds (clamped shell-side). The
 	 * page's `haptic()` calls land here; shell-owned presses (tab taps,
@@ -2081,14 +2081,15 @@ struct Index {
 	 * `requestEnableNotification`, and stop asking if the user declines; the
 	 * second attempt belongs to the notification settings dialog the UI opens.
 	 */
-	private notify(title: string, text: string): void {
+	private notify(title: string, text: string, id?: number): void {
 		const heading = title.trim() || 'MusePi';
 		const body = text.trim();
 		if (body === '') {
 			return;
 		}
+		const requestId = typeof id === 'number' && Number.isFinite(id) && id > 0 ? Math.floor(id) : this.notifyId;
 		const request: notificationManager.NotificationRequest = {
-			id: this.notifyId,
+			id: requestId,
 			notificationSlotType: notificationManager.SlotType.SOCIAL_COMMUNICATION,
 			content: {
 				notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
@@ -9804,7 +9805,7 @@ struct Index {
 			setConnectInfo: (payload: string): void => this.setConnectInfo(payload),
 			setHosts: (payload: string): void => this.setHosts(payload),
 			setLiveView: (active: boolean, title: string, detail: string, phase?: string): void => this.syncLiveView(active, title, detail, phase),
-			notify: (title: string, text: string): void => this.notify(title, text),
+			notify: (title: string, text: string, id?: number): void => this.notify(title, text, id),
 			vibrate: (ms: number): void => this.vibrate(ms),
 			haptic: (kind: string): void => triggerHaptic(kind),
 			setClipboard: (text: string): Promise<boolean> => this.setClipboard(text),

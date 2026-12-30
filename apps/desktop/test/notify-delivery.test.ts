@@ -277,21 +277,45 @@ describe("approval and completion notes carry the identity a surface needs", () 
 			},
 		} as never);
 		await settle();
-		expect(getToasts().some(toast => toast.sessionId === "sess-e" && toast.dedupeKey === "notify:completion")).toBe(
-			true,
-		);
+		expect(
+			getToasts().some(toast => toast.sessionId === "sess-e" && toast.dedupeKey === "notify:completion:sess-e"),
+		).toBe(true);
 		// Starting a turn in a different session keeps sess-e's toast intact.
 		s2.apply({ kind: "event", seq: 1, payload: { type: "agent_start" } } as never);
 		await settle();
-		expect(getToasts().some(toast => toast.sessionId === "sess-e" && toast.dedupeKey === "notify:completion")).toBe(
-			true,
-		);
+		expect(
+			getToasts().some(toast => toast.sessionId === "sess-e" && toast.dedupeKey === "notify:completion:sess-e"),
+		).toBe(true);
 		// Starting a new turn in sess-e clears the obsolete completion toast.
 		s1.apply({ kind: "event", seq: 2, payload: { type: "agent_start" } } as never);
 		await settle();
-		expect(getToasts().some(toast => toast.sessionId === "sess-e" && toast.dedupeKey === "notify:completion")).toBe(
-			false,
-		);
+		expect(
+			getToasts().some(toast => toast.sessionId === "sess-e" && toast.dedupeKey === "notify:completion:sess-e"),
+		).toBe(false);
+	});
+
+	it("keeps completion toasts from two sessions instead of replacing across them", async () => {
+		const s1 = new GuiSessionStore("sess-g", { entries: [], cursor: 0 }, "/tmp/proj");
+		const s2 = new GuiSessionStore("sess-h", { entries: [], cursor: 0 }, "/tmp/proj");
+		s1.apply({
+			kind: "event",
+			seq: 1,
+			payload: {
+				type: "agent_end",
+				messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "first done" }] }],
+			},
+		} as never);
+		s2.apply({
+			kind: "event",
+			seq: 1,
+			payload: {
+				type: "agent_end",
+				messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "second done" }] }],
+			},
+		} as never);
+		await settle();
+		expect(getToasts().some(toast => toast.dedupeKey === "notify:completion:sess-g")).toBe(true);
+		expect(getToasts().some(toast => toast.dedupeKey === "notify:completion:sess-h")).toBe(true);
 	});
 });
 

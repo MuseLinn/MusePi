@@ -116,7 +116,7 @@ function stackLabelOf(entry: NotificationHistoryEntry): string {
 		return tail.split(":")[0] || kindLabelOf(entry);
 	}
 	if (head === "session") {
-		const feature = tail.split(":").filter(Boolean).pop() ?? "";
+		const feature = tail.split(":").filter(Boolean)[0] ?? "";
 		if (feature === "retry") return t("shell.notificationSourceRetry");
 		if (feature === "compaction") return t("shell.notificationSourceCompaction");
 		return kindLabelOf(entry);

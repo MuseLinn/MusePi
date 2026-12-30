@@ -69,6 +69,15 @@ describe("toast → history", () => {
 		expect(history[0]?.message).toBe("Retry failed");
 		expect(history[1]?.message).toBe("Retrying…");
 	});
+
+	test("a live progress replacement keeps one unread history row", () => {
+		pushActionToast({ kind: "info", message: "Retrying…", dedupeKey: "session:retry" });
+		pushActionToast({ kind: "info", message: "Retrying again…", dedupeKey: "session:retry" });
+		const history = listNotificationHistory();
+		expect(history).toHaveLength(1);
+		expect(history[0]?.message).toBe("Retrying again…");
+		expect(history[0]?.replaced).toBe(true);
+	});
 });
 
 describe("ids across a restart", () => {

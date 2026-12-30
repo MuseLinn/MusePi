@@ -196,7 +196,7 @@ declare global {
 			 * Silently does nothing when the user has not allowed
 			 * notifications, so callers never need to probe.
 			 */
-			notify?: (title: string, text: string) => void;
+			notify?: (title: string, text: string, id?: number) => void;
 			/**
 			 * One tactile pulse, clamped shell-side. `haptics.ts` prefers
 			 * this rung on HarmonyOS: ArkWeb's `navigator.vibrate` is not

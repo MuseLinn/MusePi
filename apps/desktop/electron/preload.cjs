@@ -124,12 +124,24 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	/** System notification (main-process Notification — the renderer HTML5
 	 *  API does not surface on macOS). Resolves { ok } or { ok:false }. */
 	showNotification: (title, body, options) =>
-		ipcRenderer.invoke("notification-show", { title, body, silent: options?.silent === true }),
+		ipcRenderer.invoke("notification-show", {
+			title,
+			body,
+			silent: options?.silent === true,
+			tag: typeof options?.tag === "string" ? options.tag : undefined,
+			sessionId: typeof options?.sessionId === "string" ? options.sessionId : undefined,
+		}),
 	/** Main-process delivery failure (macOS unsigned apps). { reason } */
 	onNotificationFailed: (cb) => {
 		const listener = (_e, detail) => cb(detail);
 		ipcRenderer.on("notification-failed", listener);
 		return () => ipcRenderer.removeListener("notification-failed", listener);
+	},
+	/** Click on a session-scoped OS notification. { sessionId } */
+	onNotificationActivated: (cb) => {
+		const listener = (_e, detail) => cb(detail);
+		ipcRenderer.on("notification-activated", listener);
+		return () => ipcRenderer.removeListener("notification-activated", listener);
 	},
 	/** Window glass on/off (true = native vibrancy, false = opaque); style is
 	 *  "light" | "dark" and selects the bright/dim material + opaque base;

@@ -74,7 +74,7 @@ function installCapacitorShell(): void {
 // Imported after the globals + plugin mock exist: the module graph reads
 // window/localStorage at call time, but evaluating it first keeps ordering
 // obvious (same pattern as secure-store.test.ts).
-const { dispatchNotification } = await import("./notify");
+const { dispatchNotification, nativeNotificationId, resetNotifyRuntimeForTest } = await import("./notify");
 const { setNotificationLink } = await import("./capacitor");
 
 async function flushDelivery(expectedMinimum = 0): Promise<void> {
@@ -100,6 +100,7 @@ describe("notify dispatch on a Capacitor shell", () => {
 		win.Capacitor = undefined;
 		win.Notification = undefined;
 		delete (globalThis as unknown as { document?: unknown }).document;
+		resetNotifyRuntimeForTest();
 	});
 
 	test("a question post schedules a native notification with the session deep link and bumps the badge", async () => {
@@ -114,8 +115,7 @@ describe("notify dispatch on a Capacitor shell", () => {
 			body: string;
 			extra?: { link?: string };
 		};
-		// Per-event native id (question), mirroring the desktop tag omp-question.
-		expect(note.id).toBe(5);
+		expect(note.id).toBe(nativeNotificationId("question", "sess-42"));
 		expect(note.body).toContain("approve the write?");
 		expect(note.extra?.link).toBe("musepi://session/sess-42");
 		expect(badgeSets).toEqual([{ count: 3 }]);
@@ -154,10 +154,33 @@ describe("notify dispatch on a Capacitor shell", () => {
 		await flushDelivery(3);
 
 		const ids = scheduled.map(call => (call.notifications[0] as { id: number }).id);
+		const questionId = nativeNotificationId("question", "sess-1");
+		const completionId = nativeNotificationId("completion", "sess-2");
 		// question, completion, question-again: the second question must
 		// REPLACE the first (same id), and must not overwrite completion.
-		expect(ids).toEqual([5, 2, 5]);
+		expect(ids).toEqual([questionId, completionId, questionId]);
 		expect(new Set(ids).size).toBe(2);
+	});
+
+	test("the same session event replaces its card without bumping the badge again", async () => {
+		installCapacitorShell();
+		dispatchNotification("question", { lastMessage: "approve?" }, { sessionId: "sess-1" });
+		await flushDelivery(1);
+		dispatchNotification("question", { lastMessage: "approve the retry?" }, { sessionId: "sess-1" });
+		await flushDelivery(2);
+		expect(scheduled).toHaveLength(2);
+		expect(badgeSets).toEqual([{ count: 3 }]);
+	});
+
+	test("two sessions posting the same event keep distinct native ids", async () => {
+		installCapacitorShell();
+		dispatchNotification("completion", { lastMessage: "a" }, { sessionId: "sess-a" });
+		dispatchNotification("completion", { lastMessage: "b" }, { sessionId: "sess-b" });
+		await flushDelivery(2);
+		const ids = scheduled.map(call => (call.notifications[0] as { id: number }).id);
+		expect(ids[0]).toBe(nativeNotificationId("completion", "sess-a"));
+		expect(ids[1]).toBe(nativeNotificationId("completion", "sess-b"));
+		expect(ids[0]).not.toBe(ids[1]);
 	});
 
 	test("without a native shell there is no Capacitor scheduling", async () => {

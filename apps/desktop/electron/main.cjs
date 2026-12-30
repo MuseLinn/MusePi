@@ -3919,15 +3919,35 @@ app.on("web-contents-created", (_event, contents) => {
 //    then works. (Verified 2026-08: ad-hoc signing + `open` launch still
 //    denied; scripteditor2/osascript delivery proves the DB path is fine.)
 const activeNotifications = new Set();
-ipcMain.handle("notification-show", (_event, { title, body, silent }) => {
+const notificationsByTag = new Map();
+ipcMain.handle("notification-show", (_event, { title, body, silent, tag, sessionId }) => {
 	if (!Notification.isSupported()) return { ok: false, reason: "unsupported" };
 	try {
+		const replaceTag = typeof tag === "string" && tag.length > 0 ? tag : undefined;
+		if (replaceTag) {
+			const previous = notificationsByTag.get(replaceTag);
+			if (previous) {
+				try {
+					previous.close();
+				} catch {
+					// already closed
+				}
+				activeNotifications.delete(previous);
+				notificationsByTag.delete(replaceTag);
+			}
+		}
 		const notification = new Notification({ title, body, silent: silent === true });
 		// macOS: losing the JS reference makes click events stop firing
 		// after ~1 min (openchamber main.mjs keeps the same Set for the
 		// same reason — https://blog.bloomca.me/2025/02/22/electron-mac-notifications).
 		activeNotifications.add(notification);
-		const release = () => activeNotifications.delete(notification);
+		if (replaceTag) notificationsByTag.set(replaceTag, notification);
+		const release = () => {
+			activeNotifications.delete(notification);
+			if (replaceTag && notificationsByTag.get(replaceTag) === notification) {
+				notificationsByTag.delete(replaceTag);
+			}
+		};
 		notification.on("click", () => {
 			if (mainWindow && !mainWindow.isDestroyed()) {
 				// macOS: bring the app to foreground first, or restore/
@@ -3936,6 +3956,9 @@ ipcMain.handle("notification-show", (_event, { title, body, silent }) => {
 				if (mainWindow.isMinimized()) mainWindow.restore();
 				mainWindow.show();
 				mainWindow.focus();
+				if (typeof sessionId === "string" && sessionId.length > 0) {
+					mainWindow.webContents.send("notification-activated", { sessionId });
+				}
 			}
 			release();
 		});
