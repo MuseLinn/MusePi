@@ -3872,9 +3872,15 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 										: instructions,
 							}))
 					: [];
-			const effectiveToolNames = blockedMcpServers
-				? toolNames.filter(name => !isBlockedMcpName(name, blockedMcpServers))
-				: toolNames;
+			const blockedMcpTools = projectOverlay?.excludedMcpToolNames;
+			const effectiveToolNames =
+				blockedMcpServers || (blockedMcpTools && blockedMcpTools.size > 0)
+					? toolNames.filter(
+							name =>
+								!(blockedMcpServers && isBlockedMcpName(name, blockedMcpServers)) &&
+								!blockedMcpTools?.has(name),
+						)
+					: toolNames;
 			// Owned/in-band tool dialects (non-native) require the full functions-
 			// namespace catalog; native tool calling lets the compact name list suffice.
 			const nativeTools = resolveDialect(settings.get("tools.format"), agent?.state.model ?? model) === undefined;

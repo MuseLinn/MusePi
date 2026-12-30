@@ -19,6 +19,7 @@
 
 import {
 	DEFAULT_PROJECT_TOKEN_BUDGETS,
+	type ExcludedMcpToolSummary,
 	type ExtensionManifestEntry,
 	type ExtensionScopeLayer,
 	type ProjectTokenBudgetCategory,
@@ -26,6 +27,7 @@ import {
 	type ProjectTokenBudgetReport,
 	type ProjectTokenBudgets,
 } from "@musepi/pi-wire";
+import { createMCPToolName } from "../mcp/tool-bridge";
 
 export interface TokenCounter {
 	countTokens(text: string): number;
@@ -71,6 +73,10 @@ export interface TokenBudgetCandidate {
 	workspaceRoot?: string;
 	indexTokens: number;
 	fullTokens: number;
+	/** Real tool count reported by a live or cached MCP server (`undefined` if unknown). */
+	toolCount?: number;
+	/** Per-tool schema token estimates for MCP servers enabling single-tool eviction. */
+	tools?: readonly ExcludedMcpToolSummary[];
 	alwaysApply?: boolean;
 	deepLink: string;
 	sourceUri?: string;
@@ -176,6 +182,7 @@ export function computeProjectTokenBudget(input: ComputeTokenBudgetInput): Proje
 	const workspaceFilter = input.workspaceFilter?.trim() || null;
 
 	const filtered = input.candidates.filter(c => pathsMatchFilter(c.workspaceRoot, workspaceFilter));
+	const candidateToolsById = new Map<string, readonly ExcludedMcpToolSummary[]>();
 	const items: ProjectTokenBudgetItem[] = filtered.map(c => {
 		const indexTokens = Math.max(0, Math.round(c.indexTokens));
 		const fullTokens = Math.max(indexTokens, Math.round(c.fullTokens));
@@ -188,6 +195,9 @@ export function computeProjectTokenBudget(input: ComputeTokenBudgetInput): Proje
 				: c.kind === "skill"
 					? indexTokens
 					: fullTokens;
+		if (c.kind === "mcp" && c.tools && c.tools.length > 0) {
+			candidateToolsById.set(c.id, c.tools);
+		}
 		return {
 			id: c.id,
 			kind: c.kind,
@@ -201,6 +211,7 @@ export function computeProjectTokenBudget(input: ComputeTokenBudgetInput): Proje
 			fullTokens,
 			activeTokens: baseActive,
 			budgetStatus: c.enabled ? "included" : "disabled",
+			...(c.toolCount !== undefined ? { toolCount: c.toolCount } : {}),
 			deepLink: c.deepLink,
 			...(c.sourceUri ? { sourceUri: c.sourceUri } : {}),
 			...(c.alwaysApply !== undefined ? { alwaysApply: c.alwaysApply } : {}),
@@ -236,23 +247,56 @@ export function computeProjectTokenBudget(input: ComputeTokenBudgetInput): Proje
 	}
 
 	// Step B1: Optional per-domain sub-limits inside extensionsMaxTokens.
+	// MCP servers carrying per-tool estimates evict individual heavy tools first
+	// so the remaining tools stay usable (Antigravity parity); servers without
+	// known tool lists fall back to deterministic whole-server eviction.
 	const applyExclusionLimit = (pool: ProjectTokenBudgetItem[], limit: number, reason: string): void => {
 		let used = pool.reduce((sum, i) => sum + i.activeTokens, 0);
 		if (used <= limit) return;
-		const evictable = pool
-			.filter(i => i.budgetStatus === "included" && i.activeTokens > 0)
-			.sort((a, b) =>
-				compareEvictionOrder(
-					{ scope: a.scope, cost: a.activeTokens, id: a.id },
-					{ scope: b.scope, cost: b.activeTokens, id: b.id },
-				),
-			);
-		for (const item of evictable) {
+		interface EvictionUnit {
+			item: ProjectTokenBudgetItem;
+			tool?: ExcludedMcpToolSummary;
+			scope: ExtensionScopeLayer;
+			cost: number;
+			id: string;
+		}
+		const units: EvictionUnit[] = [];
+		for (const item of pool) {
+			if (item.budgetStatus !== "included" || item.activeTokens <= 0) continue;
+			const tools = candidateToolsById.get(item.id);
+			if (item.kind === "mcp" && tools && tools.length > 0) {
+				const alreadyExcluded = new Set((item.excludedTools ?? []).map(t => t.name));
+				for (const tool of tools) {
+					if (alreadyExcluded.has(tool.name) || tool.tokens <= 0) continue;
+					units.push({ item, tool, scope: item.scope, cost: tool.tokens, id: `${item.id}::${tool.name}` });
+				}
+			} else {
+				units.push({ item, scope: item.scope, cost: item.activeTokens, id: item.id });
+			}
+		}
+		units.sort(compareEvictionOrder);
+		for (const unit of units) {
 			if (used <= limit) break;
-			used -= item.activeTokens;
-			item.activeTokens = 0;
-			item.budgetStatus = "excluded";
+			const { item, tool } = unit;
+			if (!tool) {
+				used -= item.activeTokens;
+				item.activeTokens = 0;
+				item.budgetStatus = "excluded";
+				item.budgetReason = reason;
+				continue;
+			}
+			const serverTools = candidateToolsById.get(item.id) ?? [];
+			used -= unit.cost;
+			item.activeTokens = Math.max(0, item.activeTokens - unit.cost);
+			const nextExcluded = [...(item.excludedTools ?? []), tool];
+			item.excludedTools = nextExcluded;
+			item.excludedToolCount = nextExcluded.length;
+			item.excludedToolTokens = (item.excludedToolTokens ?? 0) + tool.tokens;
 			item.budgetReason = reason;
+			if (nextExcluded.length >= serverTools.length) {
+				item.activeTokens = 0;
+				item.budgetStatus = "excluded";
+			}
 		}
 	};
 
@@ -287,6 +331,8 @@ export function computeProjectTokenBudget(input: ComputeTokenBudgetInput): Proje
 		.filter(i => i.budgetStatus === "demoted_pointer")
 		.sort((a, b) => a.id.localeCompare(b.id));
 	const excludedItems = items.filter(i => i.budgetStatus === "excluded").sort((a, b) => a.id.localeCompare(b.id));
+	const mcpExcludedToolCount = mcpItems.reduce((sum, item) => sum + (item.excludedToolCount ?? 0), 0);
+	const mcpPartialCount = mcpItems.filter(i => i.budgetStatus !== "excluded" && (i.excludedToolCount ?? 0) > 0).length;
 	const overBudget =
 		rulesRawOverBudget ||
 		extRawOverBudget ||
@@ -294,15 +340,18 @@ export function computeProjectTokenBudget(input: ComputeTokenBudgetInput): Proje
 		rulesSummary.overBudget ||
 		extSummary.overBudget ||
 		demotedItems.length > 0 ||
-		excludedItems.length > 0;
+		excludedItems.length > 0 ||
+		mcpExcludedToolCount > 0;
 
 	const notices: string[] = [];
 	if (demotedItems.length > 0) notices.push(`${demotedItems.length} rule(s) demoted to pointers`);
-	if (excludedItems.length > 0) {
+	if (excludedItems.length > 0 || mcpExcludedToolCount > 0) {
 		const exSkills = excludedItems.filter(i => i.kind === "skill").length;
-		const exMcp = excludedItems.filter(i => i.kind === "mcp").length;
+		const exMcpServers = excludedItems.filter(i => i.kind === "mcp" && !i.excludedToolCount).length;
 		if (exSkills > 0) notices.push(`${exSkills} skill(s) excluded`);
-		if (exMcp > 0) notices.push(`${exMcp} MCP tool(s) excluded`);
+		if (mcpExcludedToolCount > 0) notices.push(`${mcpExcludedToolCount} MCP tool(s) excluded`);
+		else if (exMcpServers > 0) notices.push(`${exMcpServers} MCP server(s) excluded`);
+		else if (mcpPartialCount > 0) notices.push(`${mcpPartialCount} MCP server(s) trimmed`);
 	}
 	const budgetLink = input.projectId ? `app://project/${input.projectId}/budget` : "app://settings/context";
 	const promptNotice =
@@ -343,6 +392,7 @@ export function computeProjectTokenBudget(input: ComputeTokenBudgetInput): Proje
 			demotedCount: mcpBase.demotedCount,
 			excludedCount: mcpBase.excludedCount,
 			disabledCount: mcpBase.disabledCount,
+			...(mcpExcludedToolCount > 0 ? { excludedToolCount: mcpExcludedToolCount } : {}),
 		},
 		overBudget,
 		items,
@@ -365,6 +415,8 @@ export interface ProjectPromptOverlay {
 	demotedRuleNames: ReadonlySet<string>;
 	disabledMcpNames: ReadonlySet<string>;
 	excludedMcpNames: ReadonlySet<string>;
+	/** Public MCP tool names (`mcp__<server>_<tool>`) excluded individually over budget. */
+	excludedMcpToolNames: ReadonlySet<string>;
 	promptNotice?: string;
 }
 
@@ -379,6 +431,7 @@ export function buildProjectPromptOverlay(
 	const demotedRuleNames = new Set<string>();
 	const disabledMcpNames = new Set<string>();
 	const excludedMcpNames = new Set<string>();
+	const excludedMcpToolNames = new Set<string>();
 
 	for (const ext of extensions) {
 		if (!ext.enabled) {
@@ -393,6 +446,11 @@ export function buildProjectPromptOverlay(
 			if (ext.kind === "skill") excludedSkillNames.add(ext.name);
 			else if (ext.kind === "mcp") excludedMcpNames.add(ext.name);
 		}
+		if (ext.kind === "mcp" && ext.excludedTools && ext.excludedTools.length > 0) {
+			for (const tool of ext.excludedTools) {
+				excludedMcpToolNames.add(createMCPToolName(ext.name, tool.name));
+			}
+		}
 	}
 
 	return {
@@ -403,6 +461,7 @@ export function buildProjectPromptOverlay(
 		demotedRuleNames,
 		disabledMcpNames,
 		excludedMcpNames,
+		excludedMcpToolNames,
 		...(budget.promptNotice ? { promptNotice: budget.promptNotice } : {}),
 	};
 }

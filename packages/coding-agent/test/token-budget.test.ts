@@ -171,4 +171,65 @@ describe("token-budget engine", () => {
 		expect(isBlockedMcpName("jira", new Set(["jira"]))).toBe(true);
 		expect(isBlockedMcpName("mcp__github__list_prs", new Set(["jira"]))).toBe(false);
 	});
+
+	it("evicts individual heavy MCP tools deterministically while keeping the server partially usable", () => {
+		const report = computeProjectTokenBudget({
+			projectId: "proj-mcp",
+			budgets: { rulesMaxTokens: 20_000, extensionsMaxTokens: 900 },
+			candidates: [
+				makeCandidate({
+					id: "mcp:gemini-docs",
+					name: "gemini-docs",
+					kind: "mcp",
+					scope: "global",
+					indexTokens: 50,
+					fullTokens: 1532,
+					toolCount: 2,
+					tools: [
+						{ name: "search_docs", tokens: 899 },
+						{ name: "get_heavy_doc", tokens: 633 },
+					],
+				}),
+			],
+		});
+		expect(report.overBudget).toBe(true);
+		expect(report.mcp.excludedToolCount).toBe(1);
+		const item = report.items[0]!;
+		expect(item.toolCount).toBe(2);
+		expect(item.budgetStatus).toBe("included");
+		expect(item.activeTokens).toBe(633);
+		expect(item.excludedToolCount).toBe(1);
+		expect(item.excludedToolTokens).toBe(899);
+		expect(item.excludedTools).toEqual([{ name: "search_docs", tokens: 899 }]);
+		expect(report.promptNotice).toContain("1 MCP tool(s) excluded");
+
+		const overlay = buildProjectPromptOverlay(
+			[
+				{
+					id: item.id,
+					kind: item.kind,
+					name: item.name,
+					displayName: item.displayName,
+					sourceScope: item.scope,
+					effectiveScope: item.effectiveScope,
+					globalEnabled: true,
+					enabled: true,
+					tokenEstimate: {
+						indexTokens: item.indexTokens,
+						fullTokens: item.fullTokens,
+						activeTokens: item.activeTokens,
+					},
+					budgetStatus: item.budgetStatus,
+					excludedToolCount: item.excludedToolCount,
+					excludedToolTokens: item.excludedToolTokens,
+					excludedTools: item.excludedTools,
+					deepLink: item.deepLink,
+				},
+			],
+			report,
+		);
+		expect(overlay.excludedMcpNames.size).toBe(0);
+		expect(overlay.excludedMcpToolNames.has("mcp__gemini_docs_search_docs")).toBe(true);
+		expect(overlay.excludedMcpToolNames.has("mcp__gemini_docs_get_heavy_doc")).toBe(false);
+	});
 });

@@ -19,6 +19,7 @@ import * as path from "node:path";
 import { getConfigRootDir, getProjectPluginOverridesPath, isEnoent, logger } from "@musepi/pi-utils";
 import {
 	DEFAULT_PROJECT_TOKEN_BUDGETS,
+	type ExcludedMcpToolSummary,
 	type ExtensionDisclosureMode,
 	type ExtensionIntrospectionRow,
 	type ExtensionManifestEntry,
@@ -127,6 +128,8 @@ export interface BaseExtensionSnapshot {
 	workspaceRoot?: string;
 	indexTokens?: number;
 	fullTokens?: number;
+	toolCount?: number;
+	tools?: readonly ExcludedMcpToolSummary[];
 	alwaysApply?: boolean;
 	sourceUri?: string;
 	/** Optional pre-computed deep link override. */
@@ -421,6 +424,8 @@ export class ProjectConfigService implements DaemonService {
 					...(base.workspaceRoot ? { workspaceRoot: base.workspaceRoot } : {}),
 					indexTokens,
 					fullTokens,
+					...(base.toolCount !== undefined ? { toolCount: base.toolCount } : {}),
+					...(base.tools ? { tools: base.tools } : {}),
 					alwaysApply: base.alwaysApply,
 					deepLink,
 					...(base.sourceUri ? { sourceUri: base.sourceUri } : {}),
@@ -467,6 +472,10 @@ export class ProjectConfigService implements DaemonService {
 				},
 				budgetStatus,
 				...(b?.budgetReason ? { budgetReason: b.budgetReason } : {}),
+				...(entry.base.toolCount !== undefined ? { toolCount: entry.base.toolCount } : {}),
+				...(b?.excludedToolCount !== undefined ? { excludedToolCount: b.excludedToolCount } : {}),
+				...(b?.excludedToolTokens !== undefined ? { excludedToolTokens: b.excludedToolTokens } : {}),
+				...(b?.excludedTools ? { excludedTools: b.excludedTools } : {}),
 				deepLink: entry.deepLink,
 				...(entry.base.sourceUri ? { sourceUri: entry.base.sourceUri } : {}),
 			});

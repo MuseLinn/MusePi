@@ -67,6 +67,11 @@ export interface ExtensionTokenEstimate {
 	activeTokens: number;
 }
 
+export interface ExcludedMcpToolSummary {
+	name: string;
+	tokens: number;
+}
+
 export interface ExtensionManifestEntry {
 	id: string;
 	kind: ManagedExtensionKind;
@@ -93,6 +98,14 @@ export interface ExtensionManifestEntry {
 	tokenEstimate: ExtensionTokenEstimate;
 	budgetStatus: ExtensionBudgetStatus;
 	budgetReason?: string;
+	/** Real tool count reported by a live or cached MCP server (`undefined` if unknown). */
+	toolCount?: number;
+	/** Number of individual MCP tools excluded to stay within budget. */
+	excludedToolCount?: number;
+	/** Sum of estimated tokens removed by per-tool MCP exclusion. */
+	excludedToolTokens?: number;
+	/** Names and token costs of individually excluded MCP tools. */
+	excludedTools?: ExcludedMcpToolSummary[];
 	/** Validated client deep link (`app://...`). */
 	deepLink: string;
 	/** Optional resource URI (e.g. `skill://...`, `rule://...`) without body text. */
@@ -127,6 +140,14 @@ export interface ProjectTokenBudgetItem {
 	activeTokens: number;
 	budgetStatus: ExtensionBudgetStatus;
 	budgetReason?: string;
+	/** Real tool count reported by a live or cached MCP server (`undefined` if unknown). */
+	toolCount?: number;
+	/** Number of individual MCP tools excluded to stay within budget. */
+	excludedToolCount?: number;
+	/** Sum of estimated tokens removed by per-tool MCP exclusion. */
+	excludedToolTokens?: number;
+	/** Names and token costs of individually excluded MCP tools. */
+	excludedTools?: ExcludedMcpToolSummary[];
 	deepLink: string;
 	sourceUri?: string;
 	alwaysApply?: boolean;
@@ -159,6 +180,8 @@ export interface ProjectTokenBudgetReport {
 	mcp: Omit<ProjectTokenBudgetCategory, "limitTokens" | "overBudget"> & {
 		limitTokens: number;
 		percentOfCombined: number;
+		/** Total individual MCP tools excluded across all servers (when tool lists are known). */
+		excludedToolCount?: number;
 	};
 	overBudget: boolean;
 	items: ProjectTokenBudgetItem[];
