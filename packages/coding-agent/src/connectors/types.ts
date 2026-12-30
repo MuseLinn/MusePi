@@ -210,6 +210,22 @@ export interface ConnectorOAuthSpec {
 	callbackPath?: string;
 }
 
+/** Official upstream Agent Skill associated with a catalog plugin entry. */
+export interface ConnectorSkillRef {
+	/** Skill slug or repository identifier, e.g. `"supabase-agent-skills"`. */
+	id: string;
+	/** Display name (defaults to `id`). */
+	name?: string;
+	/** Short summary shown in the plugin detail Skills section. */
+	description?: string;
+	/** Chinese counterpart of `description`. */
+	descriptionZh?: string;
+	/** Public official repository or documentation URL (`http:`/`https:` only). */
+	sourceUrl?: string;
+	/** Install spec for skills installers (e.g. `supabase/agent-skills`). */
+	installSpec?: string;
+}
+
 /** One catalog entry, normalized from an index file or a package directory. */
 export interface ConnectorCatalogEntry {
 	id: string;
@@ -238,6 +254,8 @@ export interface ConnectorCatalogEntry {
 	docsUrl?: string;
 	examples?: string[];
 	examplesZh?: string[];
+	/** Official or bundled Agent Skills paired with this plugin/service entry. */
+	skills?: ConnectorSkillRef[];
 	version?: string;
 	/** MCP endpoint/process; absent for CLI connectors. */
 	server?: ConnectorServerSpec;

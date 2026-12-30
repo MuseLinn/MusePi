@@ -296,6 +296,63 @@ describe("connector catalog", () => {
 			}
 		}
 		expect(bundled.filter(entry => entry.featured === true).length).toBeGreaterThan(0);
+		for (const id of ["supabase", "vercel", "cloudflare", "netlify", "notion", "context7", "stripe"]) {
+			const match = bundled.find(entry => entry.id === id);
+			expect(match?.skills?.length).toBeGreaterThan(0);
+			expect(match?.skills?.[0]?.sourceUrl?.startsWith("https://github.com/")).toBe(true);
+		}
+	});
+
+	it("parses declared skills and discovers local SKILL.md folders in packages", async () => {
+		const agentDir = await tempAgentDir();
+		await writeJson(path.join(agentDir, "connectors", "catalog.json"), {
+			version: 1,
+			connectors: [
+				{
+					id: "skill-svc",
+					name: "Skill Service",
+					description: "Has official skills",
+					server: { type: "http", url: "https://svc.example/mcp" },
+					auth: { mode: "none" },
+					skills: [
+						{
+							id: "svc-skill",
+							name: "Service Skill",
+							description: "Official guide",
+							sourceUrl: "https://github.com/example/svc-skill",
+							installSpec: "example/svc-skill",
+						},
+						{
+							id: "bad-url-skill",
+							name: "Bad URL",
+							sourceUrl: "javascript:alert(1)",
+						},
+					],
+				},
+			],
+		});
+		await writeJson(path.join(agentDir, "connectors", "marketplace", "pkg-skill", "plugin.json"), {
+			name: "pkg-skill",
+		});
+		await writeJson(path.join(agentDir, "connectors", "marketplace", "pkg-skill", "mcp.json"), {
+			mcpServers: { local: { type: "http", url: "https://pkg.example/mcp" } },
+		});
+		await fs.mkdir(path.join(agentDir, "connectors", "marketplace", "pkg-skill", "skills", "helper"), {
+			recursive: true,
+		});
+		await fs.writeFile(
+			path.join(agentDir, "connectors", "marketplace", "pkg-skill", "skills", "helper", "SKILL.md"),
+			"# Helper\n",
+			"utf8",
+		);
+
+		const { entries } = await loadConnectorCatalog({ agentDir, env: {}, refresh: true });
+		const svc = entries.find(entry => entry.id === "skill-svc");
+		expect(svc?.skills).toHaveLength(2);
+		expect(svc?.skills?.[0]?.sourceUrl).toBe("https://github.com/example/svc-skill");
+		expect(svc?.skills?.[1]?.sourceUrl).toBeUndefined();
+		const pkg = entries.find(entry => entry.id === "pkg-skill");
+		expect(pkg?.skills?.map(skill => skill.id)).toEqual(["helper"]);
 	});
 
 	it("pins the version of a bundled local command", async () => {

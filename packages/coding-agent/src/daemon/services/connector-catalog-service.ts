@@ -55,6 +55,7 @@ import {
 	type ConnectorCliSpec,
 	connectorCommandFingerprint,
 	connectorServerName,
+	type ConnectorSkillRef,
 	type ConnectorTokenSchema,
 } from "../../connectors/types";
 import { lookupMcpOAuthCredentialForServer } from "../../mcp/oauth-credentials";
@@ -83,6 +84,8 @@ export interface ConnectorCatalogItem {
 	docsUrl?: string;
 	examples?: string[];
 	examplesZh?: string[];
+	/** Official or bundled Agent Skills paired with this plugin/service entry. */
+	skills?: ConnectorSkillRef[];
 	version?: string;
 	kind: "mcp" | "cli";
 	/** Managed CLI entries whose spec declares an authorization step. */
@@ -252,6 +255,7 @@ async function toItem(
 	if (entry.docsUrl) item.docsUrl = entry.docsUrl;
 	if (entry.examples) item.examples = entry.examples;
 	if (entry.examplesZh) item.examplesZh = entry.examplesZh;
+	if (entry.skills) item.skills = entry.skills;
 	if (entry.version) item.version = entry.version;
 	if (entry.tokenSchema) item.tokenSchema = entry.tokenSchema;
 	// Account observation only; credentials stay in the vendor CLI's config.
