@@ -511,7 +511,8 @@ describe("Wave 20B — Full Theme Surface Parity (Sidebars, Rails, Header & Full
 
 		const winSplit = await inspectSurfaces({ platform: "win32", split: true });
 		expect(winSplit.header).toBe("rgba(0, 0, 0, 0)");
-		expect(winSplit.splitRightDock).toBe(sidebarColor);
+		expect(winSplit.splitRightDock).toBe("rgba(0, 0, 0, 0)");
+		expect(winSplit.rightRail).toBe(sidebarColor);
 		expect(winSplit.splitLeafSurface).toBe(canvasColor);
 
 		const mac = await inspectSurfaces({ platform: "darwin", transparent: true });

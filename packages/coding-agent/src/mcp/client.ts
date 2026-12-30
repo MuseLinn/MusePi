@@ -13,6 +13,8 @@ import { createHttpTransport } from "./transports/http";
 import { createSseTransport } from "./transports/sse";
 import { createStdioTransport } from "./transports/stdio";
 import type {
+	MCPCompletionParams,
+	MCPCompletionResult,
 	MCPGetPromptParams,
 	MCPGetPromptResult,
 	MCPHttpServerConfig,
@@ -722,4 +724,48 @@ export async function listenForToolChanges(
  */
 export function serverSupportsPrompts(capabilities: MCPServerCapabilities): boolean {
 	return capabilities.prompts !== undefined;
+}
+
+/**
+ * Check if a server supports argument autocompletion (`completion/complete`).
+ */
+export function serverSupportsCompletions(capabilities: MCPServerCapabilities): boolean {
+	return capabilities.completions !== undefined;
+}
+
+/**
+ * Request argument completions for a resource URI template or prompt argument.
+ * Returns an empty list when the server does not advertise `completions` or
+ * answers JSON-RPC -32601 (Method not found).
+ */
+export async function complete(
+	connection: MCPServerConnection,
+	params: MCPCompletionParams,
+	options?: MCPRequestOptions,
+): Promise<MCPCompletionResult> {
+	if (!serverSupportsCompletions(connection.capabilities)) {
+		return { completion: { values: [] } };
+	}
+	try {
+		const result = await connection.transport.request<MCPCompletionResult>(
+			"completion/complete",
+			withConnectionMeta(connection, params as unknown as Record<string, unknown>),
+			options,
+		);
+		const values = Array.isArray(result?.completion?.values)
+			? result.completion.values.filter((v): v is string => typeof v === "string")
+			: [];
+		return {
+			completion: {
+				values,
+				...(typeof result?.completion?.total === "number" ? { total: result.completion.total } : {}),
+				...(typeof result?.completion?.hasMore === "boolean" ? { hasMore: result.completion.hasMore } : {}),
+			},
+		};
+	} catch (error) {
+		if (isMethodNotFoundError(error)) {
+			return { completion: { values: [] } };
+		}
+		throw error;
+	}
 }

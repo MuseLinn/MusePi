@@ -1,5 +1,7 @@
 # 外部 API 与 MCP 网关
 
+[English](external-api.md) | 中文
+
 MusePi 提供一个**默认关闭、全局统一**的本地 HTTP 网关，在同一套 Bearer 鉴权、权限矩阵、隐私隔离与审计核上暴露以下协议面：
 
 - **REST + SSE**：`/v1/health`、`/v1/capabilities`、`/v1/bots`、`/v1/groups`、`/v1/runs`、`/v1/runs/{id}`、`/v1/runs/{id}/events`、`/v1/runs/{id}/cancel`

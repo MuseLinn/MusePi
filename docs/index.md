@@ -50,6 +50,9 @@ Fallback standalone binary (no Bun required / Linux musl): pass `--binary` (or `
 - [gui/design.md](gui/design.html) — **活文档** GUI design spec: layout / tokens / motion / component patterns
 - [gui/companion.md](gui/companion.html) — **活文档** desktop companion: identity, sizing, decoration, interaction axes, windows, bubbles, quick bar
 - [gui/components.md](gui/components.html) — **活文档** reusable component and token catalog, including the glass pane contract
+- [gui/motion-effects.md](gui/motion-effects.html) — **活文档** send-flight curves, classic micro-effects library, and plugin seam
+- [gui/widgets.md](gui/widgets.html) — **活文档** board and inline message widget contracts
+- [gui/sliders.md](gui/sliders.html) — **活文档** shared ladder slider and thinking energy layer contracts
 - [gui/implementation.md](gui/implementation.html) — **活文档** GUI implementation notes: daemon RPC contracts, IPC shapes, pitfalls, verification workflows
 - [gui/context-and-session.md](gui/context-and-session.html) — **活文档** structured quote contexts, session subtree collapse, and role/fallback thinking levels
 - [gui/dialogs.md](gui/dialogs.html) — **活文档** dialog and overlay contracts
@@ -64,6 +67,7 @@ Fallback standalone binary (no Bun required / Linux musl): pass `--binary` (or `
 - [gui/settings.md](gui/settings.html) — settings panel notes
 - [mobile-design.md](mobile-design.html) — **活文档** mobile companion design spec · [ota-mobile-design.md](ota-mobile-design.html) OTA / in-app update design
 - [mobile-app-redesign.md](mobile-app-redesign.html) — **活文档** mobile/HarmonyOS refinement plan and current state
+- [local-linux-runtime.md](local-linux-runtime.html) — on-device Linux runtime integration for Android and HarmonyOS
 - [plugin-settings.md](plugin-settings.html) — **活文档** plugin-owned settings: value/UI ownership model and how a plugin owns its row
 - [connectors.md](connectors.html) — **活文档** connector catalog: remote MCP onboarding, stdio/CLI approval, secret storage · [github-connector.md](github-connector.html) GitHub connector
 
@@ -84,7 +88,7 @@ Fallback standalone binary (no Bun required / Linux musl): pass `--binary` (or `
 
 - [custom-tools.md](custom-tools.html) · [tools/](tools/) (built-in tool docs) · [toolconv/](toolconv/) (tool-schema conversion notes) · [marketplace.md](marketplace.html)
 - [bash-tool-runtime.md](bash-tool-runtime.html) · [python-repl.md](python-repl.html) · [resolve-tool-runtime.md](resolve-tool-runtime.html) · [notebook-tool-runtime.md](notebook-tool-runtime.html)
-- [computer-use.md](computer-use.html) · [lsp-config.md](lsp-config.html) · [mcp-config.md](mcp-config.html) · [mcp-protocol-transports.md](mcp-protocol-transports.html) · [mcp-runtime-lifecycle.md](mcp-runtime-lifecycle.html) · [mcp-server-tool-authoring.md](mcp-server-tool-authoring.html) · [external-api.md](external-api.html)
+- [computer-use.md](computer-use.html) · [lsp-config.md](lsp-config.html) · [mcp-config.md](mcp-config.html) · [mcp-protocol-transports.md](mcp-protocol-transports.html) · [mcp-runtime-lifecycle.md](mcp-runtime-lifecycle.html) · [mcp-server-tool-authoring.md](mcp-server-tool-authoring.html) · [external-api.md](external-api.html) · [channels.md](channels.html)
 
 ## Hooks & Extensions
 

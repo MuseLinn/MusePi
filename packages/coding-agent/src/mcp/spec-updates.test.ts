@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { AgentStorage } from "../session/agent-storage";
-import { callTool, connectToServer, getLastToolsCacheHint, listenForToolChanges, listTools } from "./client";
+import { callTool, complete, connectToServer, getLastToolsCacheHint, listenForToolChanges, listTools } from "./client";
 import { MCPToolCache } from "./tool-cache";
 import {
 	buildModernRequestMeta,
@@ -225,5 +225,58 @@ describe("MCP 2026-07-28 dual-stack negotiation", () => {
 		expect(
 			(statelessCalls[0].params._meta as Record<string, unknown>)["io.modelcontextprotocol/protocolVersion"],
 		).toBe(MCP_MODERN_PROTOCOL_VERSION);
+	});
+
+	it("complete() forwards completion/complete, filters non-strings, and degrades cleanly when unsupported", async () => {
+		const withoutCap = {
+			name: "no-cap",
+			capabilities: { resources: {} },
+			transport: {
+				request: async () => {
+					throw new Error("should not be called");
+				},
+			},
+		} as unknown as MCPServerConnection;
+		expect(
+			await complete(withoutCap, {
+				ref: { type: "ref/resource", uri: "gdrive://files/{id}" },
+				argument: { name: "id", value: "q3" },
+			}),
+		).toEqual({ completion: { values: [] } });
+
+		const notFound = {
+			name: "no-method",
+			capabilities: { completions: {} },
+			transport: {
+				request: async () => {
+					throw new Error("Method not found (-32601)");
+				},
+			},
+		} as unknown as MCPServerConnection;
+		expect(
+			await complete(notFound, {
+				ref: { type: "ref/resource", uri: "gdrive://files/{id}" },
+				argument: { name: "id", value: "q3" },
+			}),
+		).toEqual({ completion: { values: [] } });
+
+		const captured: Array<{ method: string; params: Record<string, unknown> }> = [];
+		const supported = {
+			name: "with-cap",
+			capabilities: { completions: {} },
+			transport: {
+				request: async (method: string, params: Record<string, unknown>) => {
+					captured.push({ method, params });
+					return { completion: { values: ["q3-report", 42, "q3-budget"], total: 2, hasMore: false } };
+				},
+			},
+		} as unknown as MCPServerConnection;
+		expect(
+			await complete(supported, {
+				ref: { type: "ref/resource", uri: "gdrive://files/{id}" },
+				argument: { name: "id", value: "q3" },
+			}),
+		).toEqual({ completion: { values: ["q3-report", "q3-budget"], total: 2, hasMore: false } });
+		expect(captured[0]?.method).toBe("completion/complete");
 	});
 });

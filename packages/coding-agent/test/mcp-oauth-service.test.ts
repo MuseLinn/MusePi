@@ -442,4 +442,71 @@ describe("McpOAuthService", () => {
 		// A failed start reports its reason instead of minting an unqueryable id.
 		expect(() => harness.service.status({ flowId: "not-a-flow" })).toThrow("Unknown MCP OAuth flow");
 	});
+
+	it("uses encrypted oauthClient secrets and pinned endpoints without synthesizing resource for connector entries", async () => {
+		const provider = startProvider({ metadata: false });
+		providers.push(provider);
+		const { clearConnectorCatalogCache } = await import("../src/connectors/catalog");
+		const { mergeConnectorSecrets } = await import("../src/connectors/secrets");
+		const { getAgentDir } = await import("@musepi/pi-utils");
+
+		const connectorsDir = path.join(getAgentDir(), "connectors");
+		await fs.mkdir(connectorsDir, { recursive: true });
+		await fs.writeFile(
+			path.join(connectorsDir, "catalog.json"),
+			JSON.stringify({
+				version: 1,
+				connectors: [
+					{
+						id: "pinned-oauth",
+						name: "Pinned OAuth",
+						description: "non-DCR provider fixture",
+						server: { type: "http", url: "https://resource.example/mcp/v1" },
+						auth: { mode: "oauth" },
+						oauth: {
+							authorizationUrl: `${provider.origin}/authorize?access_type=offline&prompt=consent`,
+							tokenUrl: `${provider.origin}/token`,
+							scopes:
+								"https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.file",
+						},
+						tokenSchema: {
+							oauthClient: {
+								clientIdField: "CLIENT_ID",
+								clientSecretField: "CLIENT_SECRET",
+							},
+							fields: [
+								{ key: "CLIENT_ID", label: "Client ID", type: "text", required: true },
+								{ key: "CLIENT_SECRET", label: "Client Secret", type: "password", required: true },
+							],
+						},
+					},
+				],
+			}),
+			"utf8",
+		);
+		clearConnectorCatalogCache();
+		await mergeConnectorSecrets("pinned-oauth", {
+			CLIENT_ID: "fixture-client-id",
+			CLIENT_SECRET: "fixture-client-secret",
+		});
+
+		const harness = await createHarness({});
+		const started = await harness.service.startFlow({ name: "connector:pinned-oauth" });
+		const authUrl = new URL(started.authorizationUrl);
+		expect(authUrl.searchParams.get("client_id")).toBe("fixture-client-id");
+		expect(authUrl.searchParams.get("access_type")).toBe("offline");
+		expect(authUrl.searchParams.get("prompt")).toBe("consent");
+		expect(authUrl.searchParams.get("scope")).toBe(
+			"https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.file",
+		);
+		expect(authUrl.searchParams.has("resource")).toBe(false);
+
+		expect(await completeBrowserCallback(started.authorizationUrl, "pinned-code")).toBe(200);
+		const finalStatus = await harness.service.whenSettled(started.flowId, { timeoutMs: 2_000 });
+		expect(finalStatus.status).toBe("success");
+		expect(provider.tokenRequests[0]?.get("client_id")).toBe("fixture-client-id");
+		expect(provider.tokenRequests[0]?.get("client_secret")).toBe("fixture-client-secret");
+		expect(provider.tokenRequests[0]?.has("resource")).toBe(false);
+		clearConnectorCatalogCache();
+	});
 });

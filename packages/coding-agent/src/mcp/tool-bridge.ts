@@ -31,7 +31,7 @@ import type {
 	MCPToolCallResult,
 	MCPToolDefinition,
 } from "./types";
-import { filterReadOnlyTools } from "./types";
+import { filterReadOnlyTools, resolveMCPToolApproval } from "./types";
 
 /** Reconnect callback: tears down a stale connection, optionally authorizing first.
  *  `sessionId` rides along with an auth challenge so a daemon handler can park
@@ -495,7 +495,7 @@ export class MCPTool implements CustomTool<TSchema, MCPToolDetails> {
 	readonly mcpToolName: string;
 	/** Server name */
 	readonly mcpServerName: string;
-	readonly approval = "write" as const;
+	readonly approval: "read" | "write" | { tier: "exec"; reason: string };
 	/** Render completed MCP calls with the result header replacing the pending call header. */
 	readonly mergeCallAndResult = true;
 	/**
@@ -524,6 +524,7 @@ export class MCPTool implements CustomTool<TSchema, MCPToolDetails> {
 		this.parameters = normalizeSchemaForMCP(tool.inputSchema) as TSchema;
 		this.mcpToolName = tool.name;
 		this.mcpServerName = connection.name;
+		this.approval = resolveMCPToolApproval(tool);
 	}
 
 	renderCall(args: unknown, _options: RenderResultOptions, theme: Theme) {
@@ -619,7 +620,7 @@ export class DeferredMCPTool implements CustomTool<TSchema, MCPToolDetails> {
 	readonly mcpToolName: string;
 	/** Server name */
 	readonly mcpServerName: string;
-	readonly approval = "write" as const;
+	readonly approval: "read" | "write" | { tier: "exec"; reason: string };
 	/** Render completed MCP calls with the result header replacing the pending call header. */
 	readonly mergeCallAndResult = true;
 	/** See {@link MCPTool.strict}: MCP servers own validation, so stay non-strict. */
@@ -654,6 +655,7 @@ export class DeferredMCPTool implements CustomTool<TSchema, MCPToolDetails> {
 		this.parameters = normalizeSchemaForMCP(tool.inputSchema) as TSchema;
 		this.mcpToolName = tool.name;
 		this.mcpServerName = serverName;
+		this.approval = resolveMCPToolApproval(tool);
 		this.#fallbackProvider = source?.provider;
 		this.#fallbackProviderName = source?.providerName;
 	}

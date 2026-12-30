@@ -2,8 +2,12 @@ import { getAgentDir } from "@musepi/pi-utils";
 import { importGrokAppDrafts } from "../../connectors/import";
 import { readConnectorState, setConnectorBotOff } from "../../connectors/state";
 import { connectorIdFromServerName } from "../../connectors/types";
+import type { MCPResourceEntry } from "../../mcp/manager";
+import type { MCPCompletionParams, MCPCompletionResult } from "../../mcp/types";
 import type { ConnectorServerInfo } from "../session-host";
 import type { DaemonService } from "./types";
+
+const MAX_RESOURCES_RESPONSE = 200;
 
 /**
  * ConnectorService — M4 P1 连接器面（L2 宿主服务）。
@@ -36,6 +40,15 @@ export interface ConnectorServiceDeps {
 	 *  so the change lands without a session restart. Optional (identity-only
 	 *  hosts simply persist the state). */
 	applyBotConnectorOff?(botId: string, connectorId: string, off: boolean): Promise<boolean>;
+	/** Cached MCP resources/templates for a session or cwd. Optional for minimal mock hosts. */
+	mcpResourcesSnapshot?(sessionId: string | undefined, cwd: string | undefined): Promise<MCPResourceEntry[]>;
+	/** Forward MCP `completion/complete` to one connected server. Optional for minimal mock hosts. */
+	mcpComplete?(
+		sessionId: string | undefined,
+		cwd: string | undefined,
+		serverName: string,
+		params: MCPCompletionParams,
+	): Promise<MCPCompletionResult>;
 }
 
 export class ConnectorService implements DaemonService {
@@ -45,6 +58,8 @@ export class ConnectorService implements DaemonService {
 		"connectors.setSelected": "setSelected",
 		"connectors.setBotOff": "setBotOff",
 		"connectors.importAppDrafts": "importAppDrafts",
+		"connectors.resources": "resources",
+		"connectors.complete": "complete",
 	} as const;
 
 	readonly #deps: ConnectorServiceDeps;
@@ -143,5 +158,87 @@ export class ConnectorService implements DaemonService {
 			// State is persisted; the next session default still picks it up.
 		}
 		return { ok: true, appliedToLive };
+	}
+
+	/**
+	 * RPC connectors.resources: aggregated MCP resources and URI templates
+	 * across connected servers for Composer `@` completion (`mcp://` URIs).
+	 */
+	async resources(params: { sessionId?: unknown; cwd?: unknown; query?: unknown } = {}): Promise<{
+		resources: MCPResourceEntry[];
+	}> {
+		const sessionId = typeof params?.sessionId === "string" && params.sessionId ? params.sessionId : undefined;
+		const cwd = typeof params?.cwd === "string" && params.cwd ? params.cwd : undefined;
+		const query = typeof params?.query === "string" ? params.query.trim().toLowerCase() : "";
+		const all = (await this.#deps.mcpResourcesSnapshot?.(sessionId, cwd)) ?? [];
+		const filtered = query
+			? all.filter(entry =>
+					`${entry.name}\n${entry.uri}\n${entry.description ?? ""}\n${entry.serverName}`
+						.toLowerCase()
+						.includes(query),
+				)
+			: all;
+		return { resources: filtered.slice(0, MAX_RESOURCES_RESPONSE) };
+	}
+
+	/**
+	 * RPC connectors.complete: forward standard MCP `completion/complete` for
+	 * a resource URI template or prompt argument.
+	 */
+	async complete(params: {
+		sessionId?: unknown;
+		cwd?: unknown;
+		serverName?: unknown;
+		ref?: unknown;
+		argument?: unknown;
+		context?: unknown;
+	}): Promise<{ values: string[]; total?: number; hasMore?: boolean }> {
+		const serverName = typeof params?.serverName === "string" ? params.serverName.trim() : "";
+		if (!serverName) throw new Error("serverName required");
+		const rawRef = params?.ref;
+		if (!rawRef || typeof rawRef !== "object" || Array.isArray(rawRef)) {
+			throw new Error("ref required");
+		}
+		const r = rawRef as Record<string, unknown>;
+		let ref: MCPCompletionParams["ref"];
+		if (r.type === "ref/resource" && typeof r.uri === "string" && r.uri) {
+			ref = { type: "ref/resource", uri: r.uri };
+		} else if (r.type === "ref/prompt" && typeof r.name === "string" && r.name) {
+			ref = { type: "ref/prompt", name: r.name };
+		} else {
+			throw new Error('ref must be { type: "ref/resource", uri } or { type: "ref/prompt", name }');
+		}
+		const rawArg = params?.argument;
+		if (!rawArg || typeof rawArg !== "object" || Array.isArray(rawArg)) {
+			throw new Error("argument required");
+		}
+		const arg = rawArg as Record<string, unknown>;
+		if (typeof arg.name !== "string" || !arg.name || typeof arg.value !== "string") {
+			throw new Error("argument must include string name and value");
+		}
+		const rawContext =
+			params?.context && typeof params.context === "object" && !Array.isArray(params.context)
+				? (params.context as Record<string, unknown>).arguments
+				: undefined;
+		let contextArgs: Record<string, string> | undefined;
+		if (rawContext && typeof rawContext === "object" && !Array.isArray(rawContext)) {
+			contextArgs = {};
+			for (const [k, v] of Object.entries(rawContext)) {
+				if (typeof v === "string") contextArgs[k] = v;
+			}
+		}
+		const sessionId = typeof params?.sessionId === "string" && params.sessionId ? params.sessionId : undefined;
+		const cwd = typeof params?.cwd === "string" && params.cwd ? params.cwd : undefined;
+		const result = await this.#deps.mcpComplete?.(sessionId, cwd, serverName, {
+			ref,
+			argument: { name: arg.name, value: arg.value },
+			...(contextArgs ? { context: { arguments: contextArgs } } : {}),
+		});
+		const completion = result?.completion;
+		return {
+			values: completion?.values ?? [],
+			...(completion?.total !== undefined ? { total: completion.total } : {}),
+			...(completion?.hasMore !== undefined ? { hasMore: completion.hasMore } : {}),
+		};
 	}
 }

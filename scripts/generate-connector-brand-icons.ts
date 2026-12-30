@@ -58,6 +58,7 @@ const SLUGS: Record<string, string[]> = {
 	atlassian: ["simple-icons/atlassian"],
 	dropbox: ["simple-icons/dropbox"],
 	egnyte: ["simple-icons/egnyte"],
+	"google-drive": ["simple-icons/googledrive", "logos/google-drive"],
 	huggingface: ["simple-icons/huggingface"],
 	perplexity: ["simple-icons/perplexity"],
 	firecrawl: ["logos/firecrawl", "simple-icons/firecrawl"],

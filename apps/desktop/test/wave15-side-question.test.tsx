@@ -475,12 +475,26 @@ describe("Wave-15 Stream 15A — AGY-Grade Side Question", () => {
 		expect(host.querySelector("[data-btw-thinking-toggle]")?.textContent).toContain("思考了 2s");
 		expect(host.querySelectorAll("[data-btw-turn-actions]").length).toBe(1);
 
-		// Promote button calls session.btwBranch.
+		// Promote button opens workspace menu; choosing current calls session.btwBranch and dispatches session switch.
+		const openedSessions: Array<{ sessionId?: string; refresh?: boolean }> = [];
+		const onOpenSession = (e: Event): void => {
+			openedSessions.push((e as CustomEvent<{ sessionId?: string; refresh?: boolean }>).detail);
+		};
+		window.addEventListener("musepi-gui-open-session", onOpenSession);
+
 		const promoteBtn = host.querySelector<HTMLButtonElement>("[data-btw-promote]");
 		expect(promoteBtn === null).toBe(false);
 		expect(promoteBtn?.disabled).toBe(false);
 		await act(async () => promoteBtn?.click());
+		const currentBtn = host.querySelector<HTMLButtonElement>('[data-btw-promote-mode="current"]');
+		const worktreeBtn = host.querySelector<HTMLButtonElement>('[data-btw-promote-mode="worktree"]');
+		expect(currentBtn === null).toBe(false);
+		expect(worktreeBtn === null).toBe(false);
+		await act(async () => currentBtn?.click());
+		await flush();
 		expect(calls.some(c => c.method === "session.btwBranch")).toBe(true);
+		expect(openedSessions).toEqual([{ sessionId: "sess-branched-1", refresh: true }]);
+		window.removeEventListener("musepi-gui-open-session", onOpenSession);
 
 		// Inline title edit works cleanly.
 		act(() => titleBtn?.click());

@@ -144,25 +144,33 @@ try {
 	let shellOk = false;
 	try {
 		await waitFor(() => page.$(".gui-shell"), "the app shell");
+		await waitFor(
+			() => page.evaluate(() => !document.querySelector(".gui-splash")),
+			"the splash screen to clear",
+			BOOT_TIMEOUT_MS,
+		);
 		const nav = await waitFor(
 			() =>
 				page.evaluate(() => {
-					const items = [...document.querySelectorAll(".gui-side-menu .gui-menu-item")]
-						.map(item => item.textContent?.trim() ?? "")
+					const items = [...document.querySelectorAll(".gui-rail button, .gui-rail a")]
+						.map(item => item.getAttribute("aria-label")?.trim() || item.textContent?.trim() || "")
 						.filter(Boolean);
 					return items.length > 0 ? items : null;
 				}),
-			"the sidebar nav",
+			"the rail navigation",
 		);
-		const status = await waitFor(
-			() => page.evaluate(() => document.querySelector(".gui-sidebar-footer")?.innerText.trim() ?? ""),
-			"the status bar",
+		const header = await waitFor(
+			() =>
+				page.evaluate(() => {
+					const text = document.querySelector(".gui-header")?.innerText.trim() ?? "";
+					return text.length > 0 ? text : null;
+				}),
+			"the shell header",
 		);
-		const header = await page.evaluate(() => document.querySelector(".gui-header")?.innerText.trim() ?? "");
 		shellOk = record(
 			"real shell renders",
-			nav.length >= 4 && status.length > 0 && header.length > 0,
-			`sidebar nav ${nav.length} items, status bar "${status.replace(/\s+/g, " ")}"`,
+			nav.length >= 4 && header.length > 0,
+			`rail ${nav.length} items, header "${header.replace(/\s+/g, " ")}"`,
 		);
 	} catch (error) {
 		record("real shell renders", false, error instanceof Error ? error.message : String(error));
@@ -170,18 +178,34 @@ try {
 
 	let welcomeOk = false;
 	try {
-		await waitFor(() => page.$(".gui-welcome textarea.gui-ta-welcome"), "the welcome composer");
-		const composer = await page.evaluate(() => {
-			const element = document.querySelector(".gui-welcome textarea.gui-ta-welcome");
-			return {
-				placeholder: element?.getAttribute("placeholder") ?? "",
-				height: element?.getBoundingClientRect().height ?? 0,
-			};
-		});
+		const composerSelector =
+			".gui-welcome .gui-composer-editor, .gui-welcome .gui-welcome-input .cm-content, .gui-welcome textarea.gui-ta-welcome";
+		const composer = await waitFor(
+			() =>
+				page.evaluate(selector => {
+					const element = [...document.querySelectorAll(selector)].find(
+						node => node.getBoundingClientRect().height > 0,
+					);
+					if (!element) return null;
+					const placeholder =
+						element.getAttribute("placeholder") ??
+						element.getAttribute("data-placeholder") ??
+						element.getAttribute("aria-label") ??
+						element.querySelector(".musepi-composer-editor__placeholder")?.textContent?.trim() ??
+						document.querySelector(".gui-welcome .musepi-composer-editor__placeholder")?.textContent?.trim() ??
+						"";
+					return {
+						tag: element.tagName.toLowerCase(),
+						placeholder,
+						height: element.getBoundingClientRect().height,
+					};
+				}, composerSelector),
+			"the welcome composer",
+		);
 		welcomeOk = record(
 			"welcome composer mounts",
 			composer.placeholder.length > 0 && composer.height > 0,
-			`textarea.gui-ta-welcome "${composer.placeholder}"`,
+			`${composer.tag || "composer"} "${composer.placeholder}" (${Math.round(composer.height)}px)`,
 		);
 		await page.screenshot({ path: join(SHOTS, "welcome.png") });
 	} catch (error) {
@@ -210,8 +234,10 @@ try {
 			await waitFor(() => page.$(".gui-transcript .tr-entry"), "the transcript");
 			const transcript = await page.evaluate(() => document.querySelector(".gui-transcript")?.innerText.trim() ?? "");
 			const entries = await page.evaluate(() => document.querySelectorAll(".gui-transcript .tr-entry").length);
-			const header = await page.evaluate(() => document.querySelector(".gui-header--session")?.innerText.trim() ?? "");
-			const composer = await page.$(".gui-composer");
+			const header = await page.evaluate(
+				() => (document.querySelector(".gui-header--session, .gui-header")?.innerText ?? "").trim(),
+			);
+			const composer = await page.$(".gui-composer, .gui-composer-host .gui-composer-editor");
 			const ok = Boolean(composer) && entries >= 1 && transcript.length > 100 && header.includes(title);
 			record(
 				"demo session renders its transcript",
