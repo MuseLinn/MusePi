@@ -1480,6 +1480,25 @@ export function ContextPanel({
 	// opened from the right rail.
 	const asSheet = layout !== "wide" && bot !== undefined;
 	const sheetOpen = asSheet && open;
+	const canPortalHead = open && !asSheet && !maximized && !panelTabs.split;
+	const [headSlotEl, setHeadSlotEl] = useState<HTMLElement | null>(() =>
+		canPortalHead && typeof document !== "undefined"
+			? document.getElementById("gui-right-panel-head-slot")
+			: null,
+	);
+	useLayoutEffect(() => {
+		if (!canPortalHead) {
+			setHeadSlotEl(null);
+			return;
+		}
+		const sync = (): void => {
+			const el = document.getElementById("gui-right-panel-head-slot");
+			setHeadSlotEl(prev => (prev === el ? prev : el));
+		};
+		sync();
+		window.addEventListener("musepi-right-head-slot", sync);
+		return () => window.removeEventListener("musepi-right-head-slot", sync);
+	}, [canPortalHead]);
 	const panelClass = sheetOpen
 		? `ss-card bm-sheet gui-bot-manage-sheet${className ? ` ${className}` : ""}`
 		: `gui-pane-right gui-pane-right--inner${open && !asSheet ? "" : " gui-pane-right--inner--closed"}${maximized && open && !asSheet ? " gui-pane-right--maximized" : ""}${revealFlash ? " gui-pane-right--reveal" : ""}${className ? ` ${className}` : ""}`;
@@ -3289,78 +3308,83 @@ export function ContextPanel({
 								 * shares ONE DndContext with the body's split drop zone: a tab
 								 * dragged onto the right half splits the panel (dsh dock-zone
 								 * parity) instead of needing the toggle first. */}
-								<PanelHead
-									strip={
-										dockedTabs.length > 0 ? (
-											<SurfaceTabStripSortable
-												tabs={dockedTabs.map(t => ({
-													...surfaceTabVisual(t),
-													preview: t.preview,
-													id: t.id,
-													title: t.label,
-													dirty: t.dirty,
-												}))}
-												activeId={dockedActiveTab?.id ?? null}
-												closeLabel={t("general.closeTab")}
-												onActivate={activateTab}
-												onClose={closeTabWithGuard}
-												onPin={pinTab}
-												onReorder={panelTabs.reorder}
-												onTabContextMenu={(id, x, y) => setTabMenu({ id, x, y })}
-											/>
-										) : null
-									}
-									tools={
-										<>
-											{/* `+` opens the surface picker (dsh add-control
-											 *  parity): every primary surface is launchable
-											 *  from the strip. The old browser-only direct
-											 *  button read as dead UI on every other surface
-											 *  (user 2026-09-22). */}
-											<button
-												type="button"
-												title={t("general.newTab")}
-												aria-label={t("general.newTab")}
-												className="gui-pane-tool"
-												onClick={e => setAddMenu({ column: 0, x: e.clientX, y: e.clientY })}
-											>
-												<Icon name="add" className="h-3.5 w-3.5" />
-											</button>
-											<button
-												type="button"
-												title={t("settings.splitPanel")}
-												aria-label={t("settings.splitPanel")}
-												className="gui-pane-tool"
-												onClick={() => panelTabs.setSplit(true)}
-											>
-												<MorphIcon
-													icon={panelTabs.split ? PanelLeftIconData : Columns2IconData}
-													size={14}
-													spring="snappy"
-													reducedMotion="user"
-													className="h-3.5 w-3.5"
-												/>
-											</button>
-											<button
-												type="button"
-												title={maximized ? t("settings.restorePanel") : t("settings.maximizePanel")}
-												aria-label={maximized ? t("settings.restorePanel") : t("settings.maximizePanel")}
-												aria-pressed={maximized}
-												data-panel-maximize
-												className="gui-pane-tool"
-												onPointerDown={event => event.stopPropagation()}
-											>
-												<MorphIcon
-													icon={maximized ? Minimize2IconData : Maximize2IconData}
-													size={14}
-													spring="snappy"
-													reducedMotion="user"
-													className="h-3.5 w-3.5"
-												/>
-											</button>
-										</>
-									}
-								/>
+								{(() => {
+									const head = (
+										<PanelHead
+											strip={
+												dockedTabs.length > 0 ? (
+													<SurfaceTabStripSortable
+														tabs={dockedTabs.map(t => ({
+															...surfaceTabVisual(t),
+															preview: t.preview,
+															id: t.id,
+															title: t.label,
+															dirty: t.dirty,
+														}))}
+														activeId={dockedActiveTab?.id ?? null}
+														closeLabel={t("general.closeTab")}
+														onActivate={activateTab}
+														onClose={closeTabWithGuard}
+														onPin={pinTab}
+														onReorder={panelTabs.reorder}
+														onTabContextMenu={(id, x, y) => setTabMenu({ id, x, y })}
+													/>
+												) : null
+											}
+											tools={
+												<>
+													{/* `+` opens the surface picker (dsh add-control
+													 *  parity): every primary surface is launchable
+													 *  from the strip. The old browser-only direct
+													 *  button read as dead UI on every other surface
+													 *  (user 2026-09-22). */}
+													<button
+														type="button"
+														title={t("general.newTab")}
+														aria-label={t("general.newTab")}
+														className="gui-pane-tool"
+														onClick={e => setAddMenu({ column: 0, x: e.clientX, y: e.clientY })}
+													>
+														<Icon name="add" className="h-3.5 w-3.5" />
+													</button>
+													<button
+														type="button"
+														title={t("settings.splitPanel")}
+														aria-label={t("settings.splitPanel")}
+														className="gui-pane-tool"
+														onClick={() => panelTabs.setSplit(true)}
+													>
+														<MorphIcon
+															icon={panelTabs.split ? PanelLeftIconData : Columns2IconData}
+															size={14}
+															spring="snappy"
+															reducedMotion="user"
+															className="h-3.5 w-3.5"
+														/>
+													</button>
+													<button
+														type="button"
+														title={maximized ? t("settings.restorePanel") : t("settings.maximizePanel")}
+														aria-label={maximized ? t("settings.restorePanel") : t("settings.maximizePanel")}
+														aria-pressed={maximized}
+														data-panel-maximize
+														className="gui-pane-tool"
+														onPointerDown={event => event.stopPropagation()}
+													>
+														<MorphIcon
+															icon={maximized ? Minimize2IconData : Maximize2IconData}
+															size={14}
+															spring="snappy"
+															reducedMotion="user"
+															className="h-3.5 w-3.5"
+														/>
+													</button>
+												</>
+											}
+										/>
+									);
+									return headSlotEl && canPortalHead ? createPortal(head, headSlotEl) : head;
+								})()}
 								<div className="gui-pane-body-wrap">
 									{dockedTabs.length === 0
 										? /* Zero tabs → empty-state navigation page (Kimi "从这里开始"

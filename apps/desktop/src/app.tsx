@@ -1070,6 +1070,7 @@ export interface SplitLeafPlacement {
 	readonly topRow: boolean;
 	readonly topLeft: boolean;
 	readonly topRight: boolean;
+	readonly bottomRow?: boolean;
 	readonly bottomLeft?: boolean;
 }
 
@@ -1087,6 +1088,7 @@ export function computeSplitLeafPlacements(root: SplitNode): Map<string, SplitLe
 				topRow,
 				topLeft: topRow && leftEdge,
 				topRight: topRow && rightEdge,
+				bottomRow,
 				bottomLeft: bottomRow && leftEdge,
 			});
 			return;
@@ -2766,6 +2768,10 @@ function AppInner(): ReactNode {
 				layoutSync: { mode: "margin-left" },
 			},
 		);
+	}, []);
+	const rightHeadSlotRef = useCallback((el: HTMLDivElement | null): void => {
+		if (el) window.dispatchEvent(new Event("musepi-right-head-slot"));
+		else queueMicrotask(() => window.dispatchEvent(new Event("musepi-right-head-slot")));
 	}, []);
 	const toggleRightPanel = useCallback((): void => {
 		morphRightCollapsed(!rightTargetCollapsedRef.current);
@@ -12649,7 +12655,11 @@ function AppInner(): ReactNode {
 											(selectedId === null || (contributedDestinationId === "bot" && store === null))
 										);
 									return (
-								<GuiHeader
+								<div
+									className={`gui-workbench-topbar${isSplitActive ? " gui-workbench-topbar--split" : ""}`}
+									data-right-dock-lifted={rightDockLifted ? "true" : undefined}
+								>
+									<GuiHeader
 									store={store}
 									rpc={rpc}
 									sideCollapsed={
@@ -12725,9 +12735,17 @@ function AppInner(): ReactNode {
 									instanceControl={instanceControl}
 									onGoBack={goNavBack}
 									onGoForward={goNavForward}
-									canGoBack={canGoBackInHistory(navHistory)}
-									canGoForward={canGoForwardInHistory(navHistory)}
-								/>
+										canGoBack={canGoBackInHistory(navHistory)}
+										canGoForward={canGoForwardInHistory(navHistory)}
+									/>
+									{rightDockLifted && !isSplitActive ? (
+										<div
+											id="gui-right-panel-head-slot"
+											ref={rightHeadSlotRef}
+											className="gui-right-panel-head-slot"
+										/>
+									) : null}
+								</div>
 									);
 								})()}
 							</SessionTabsWorkbenchContext.Provider>
@@ -13223,6 +13241,9 @@ function AppInner(): ReactNode {
 																									}
 																									data-top-left={
 																										placement.topLeft ? "true" : undefined
+																									}
+																									data-bottom-row={
+																										placement.bottomRow ? "true" : undefined
 																									}
 																									data-bottom-left={
 																										placement.bottomLeft ? "true" : undefined

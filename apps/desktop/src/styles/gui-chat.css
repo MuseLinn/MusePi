@@ -2638,6 +2638,50 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	border-bottom: none;
 }
 
+.gui-workbench-topbar {
+	display: flex;
+	flex-shrink: 0;
+	align-items: stretch;
+	min-width: 0;
+	height: var(--gui-header-h);
+}
+
+.gui-workbench-topbar > .gui-header {
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+.gui-workbench-topbar--split {
+	position: fixed;
+	top: 0;
+	left: 0;
+	right: 0;
+	z-index: 20;
+	pointer-events: none;
+}
+
+.gui-right-panel-head-slot {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: stretch;
+	width: calc(var(--gui-right-dock-w, 332px) + var(--gui-card-gutter, 8px));
+	min-width: 0;
+	height: var(--gui-header-h);
+	overflow: hidden;
+}
+
+.gui-right-panel-head-slot > .gui-pane-head {
+	flex: 1 1 0;
+	min-width: 0;
+	height: var(--gui-header-h);
+	min-height: var(--gui-header-h);
+	margin-right: var(--gui-global-controls-width, 0px);
+	padding: 0 6px;
+	border-bottom: 0;
+	box-sizing: border-box;
+	overflow: hidden;
+}
+
 .gui-header:not(.gui-header--split) {
 	padding-right: calc(var(--gui-global-controls-width, 0px) + 8px);
 }
@@ -2665,7 +2709,7 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 }
 
 :root:not([data-right-panel-docked="false"]) .gui-header--dock-lifted:not(.gui-header--split) {
-	margin-right: calc(var(--gui-right-dock-w, 332px) + var(--gui-card-gutter, 8px) + var(--gui-shell-rail-gap, 8px));
+	margin-right: 0;
 	padding-right: 6px;
 }
 
@@ -4476,7 +4520,7 @@ html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has
 
 .gui-workbench-frame[data-split-active="true"] {
 	position: relative;
-	margin-top: calc(var(--gui-header-h) * -1);
+	margin-top: 0;
 	border: 0;
 	border-radius: 0;
 	background: transparent;
@@ -4484,29 +4528,27 @@ html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has
 	overflow: visible;
 	gap: 0;
 }
-.gui-workbench-frame[data-split-active="true"]::after {
-	content: "";
-	position: absolute;
-	inset: calc(var(--gui-header-h) + var(--gui-shell-inset-top)) 0 0 0;
-	border-radius: var(--radius-2xl);
-	border: 1px solid var(--border);
-	box-shadow: 0 1px 2px color-mix(in oklab, var(--fg) 5%, transparent), 0 4px 12px color-mix(in oklab, var(--fg) 4%, transparent);
-	pointer-events: none;
-	z-index: 6;
-}
 .gui-workbench-frame[data-split-active="true"] .gui-split-pane-card {
 	border-radius: 0;
 	border: 0;
 	box-shadow: none;
 	background-color: var(--bg);
 }
+.gui-workbench-frame[data-split-active="true"] .gui-split-pane-shell--top-row > .gui-split-pane-card {
+	border-top: 1px solid var(--border);
+}
+.gui-workbench-frame[data-split-active="true"] .gui-split-pane-shell[data-bottom-row="true"] > .gui-split-pane-card {
+	border-bottom: 1px solid var(--border);
+}
 .gui-workbench-frame[data-split-active="true"] .gui-split-pane-shell--focused > .gui-split-pane-card {
 	box-shadow: inset 0 2px 0 color-mix(in oklab, var(--color-accent) 48%, transparent);
 }
 .gui-workbench-frame[data-split-active="true"] .gui-split-pane-shell[data-top-left="true"] > .gui-split-pane-card {
+	border-left: 1px solid var(--border);
 	border-top-left-radius: var(--radius-2xl);
 }
 .gui-workbench-frame[data-split-active="true"] .gui-split-pane-shell[data-bottom-left="true"] > .gui-split-pane-card {
+	border-left: 1px solid var(--border);
 	border-bottom-left-radius: var(--radius-2xl);
 }
 .gui-workbench-frame[data-split-active="true"] .gui-split-pane-header--stacked {
@@ -4521,29 +4563,8 @@ html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has
 	box-shadow: none;
 	overflow: visible;
 }
-:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="false"][data-right-dock-lifted="true"] {
-	position: relative;
-	border: 0;
-	border-radius: 0;
-	background: transparent;
-	box-shadow: none;
-	overflow: visible;
-}
-:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="false"][data-right-dock-lifted="true"]::after {
-	content: "";
-	position: absolute;
-	inset: 0;
-	border-radius: var(--radius-2xl);
-	border: 1px solid var(--border);
-	box-shadow: 0 1px 2px color-mix(in oklab, var(--fg) 5%, transparent), 0 4px 12px color-mix(in oklab, var(--fg) 4%, transparent);
-	pointer-events: none;
-	z-index: 6;
-}
-:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="false"][data-right-dock-lifted="true"][data-empty-home="true"]::after {
+:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="false"][data-right-dock-lifted="true"][data-empty-home="true"] {
 	border-radius: var(--radius-2xl) 0 0 var(--radius-2xl);
-}
-:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="false"][data-right-dock-lifted="true"] .gui-chat-surface {
-	overflow: visible;
 }
 :root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="false"][data-right-dock-lifted="true"] .gui-scenes {
 	margin-right: 0;
@@ -4558,20 +4579,45 @@ html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has
 	overflow: hidden;
 }
 :root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="false"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) {
-	margin-top: calc((var(--gui-header-h) + var(--gui-shell-inset-top)) * -1);
+	margin-top: 0;
 	margin-right: 0;
 	margin-left: 0;
+	background-color: var(--theme-sidebar-bg, var(--bg));
+	border: 0;
+	border-left: 1px solid var(--border);
+	box-shadow: none;
+	overflow: hidden;
 }
-:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) {
+:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="false"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-head {
+	height: 34px;
+	min-height: 34px;
+	margin-right: 0;
+	padding: 4px 6px 4px 10px;
+	border-bottom: 1px solid var(--border);
+}
+:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="false"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-columns {
+	margin-top: 0;
+	border-left: 0;
+	background-color: var(--theme-sidebar-bg, var(--bg));
+}
+:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="false"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-body-wrap,
+:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="false"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-col-body {
+	border: 0;
+	border-radius: 0;
+	background-color: var(--theme-sidebar-bg, var(--bg));
+	box-shadow: none;
+	overflow: hidden;
+}
+:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) {
 	background-color: transparent !important;
 	border: 0;
 	box-shadow: none;
 	overflow: visible;
 }
-:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) > .gui-agent-dock {
+:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) > .gui-agent-dock {
 	top: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
 }
-:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-head {
+:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-head {
 	height: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
 	min-height: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
 	padding: 0 6px var(--gui-shell-inset-top) 6px;
@@ -4581,32 +4627,36 @@ html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has
 	z-index: 2;
 	overflow: hidden;
 }
-:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-inner > .gui-pane-head {
+:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-inner > .gui-pane-head {
 	margin-right: calc(max(0px, calc(var(--gui-global-controls-width, 0px) - var(--gui-card-gutter, 8px))) - 44px);
 	padding-right: 6px;
 }
-:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-columns {
+:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-columns {
 	margin-top: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
+	border-top: 1px solid var(--border);
+	border-bottom: 1px solid var(--border);
 	border-left: 1px solid var(--border);
 	background-color: var(--theme-sidebar-bg, var(--bg));
 }
-:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-columns .gui-pane-head {
+:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-columns .gui-pane-head {
 	height: 34px;
 	min-height: 34px;
 	margin-right: 0;
 	padding: 4px 6px 4px 10px;
 	border-bottom: 1px solid var(--border);
 }
-:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-body-wrap {
+:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-body-wrap {
 	border-radius: 0;
 	border: 0;
+	border-top: 1px solid var(--border);
+	border-bottom: 1px solid var(--border);
 	border-left: 1px solid var(--border);
 	background-color: var(--theme-sidebar-bg, var(--bg));
 	box-shadow: none;
 	overflow: hidden;
 }
-:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-col:first-child > .gui-pane-col-body,
-:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-col--second > .gui-pane-col-body {
+:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-col:first-child > .gui-pane-col-body,
+:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-col--second > .gui-pane-col-body {
 	border-radius: 0;
 	border: 0;
 	background-color: var(--theme-sidebar-bg, var(--bg));
@@ -4619,8 +4669,7 @@ html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has
 .gui-workbench-frame[data-split-active="true"] > .gui-workbench-right-dock > .gui-right-rail {
 	margin-top: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
 	border-radius: 0 var(--radius-2xl) var(--radius-2xl) 0;
-	border: 0;
-	border-left: 1px solid var(--border);
+	border: 1px solid var(--border);
 	background-color: var(--theme-sidebar-bg, var(--bg));
 	box-shadow: none;
 }
