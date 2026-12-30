@@ -61,8 +61,24 @@ describe("surface classification", () => {
 
 	test("an unrecognized path runs every surface", () => {
 		for (const path of ["package.json", "bun.lock", ".github/workflows/ci.yml", "patches/x.patch", "AGENTS.md"]) {
-			expect(classify(path).length, path).toBe(7);
+			expect(classify(path).length, path).toBe(8);
 		}
+	});
+
+	test("scopes TLA specs, web/assets/changelog, harmony, non-ci workflows, and scripts cleanly", () => {
+		expect(classify("spec/Lease.tla")).toEqual(["tla"]);
+		expect(classify("scripts/verify-tla.ts")).toEqual(["tla"]);
+		expect(classify("web/index.html")).toEqual([]);
+		expect(classify("assets/readme-banner.png")).toEqual([]);
+		expect(classify("changelog.d/foo.md")).toEqual([]);
+		expect(classify("packages/coding-agent/CHANGELOG.musepi.md")).toEqual([]);
+		expect(classify("apps/harmony/entry/src/main/ets/pages/Index.ets")).toEqual([]);
+		expect(classify(".github/workflows/harmony-contract.yml")).toEqual([]);
+		expect(classify(".github/workflows/sync-models.yml")).toEqual(["engine"]);
+		expect(classify("scripts/musl-release.test.ts")).toEqual(["engine"]);
+		expect(classify("scripts/run-rs-task.ts")).toEqual(["rust", "engine"]);
+		expect(classify("scripts/ci-release-build-binaries.ts")).toEqual(["engine", "native"]);
+		expect(classify("scripts/ci-change-surfaces.ts").length).toBe(8);
 	});
 
 	test("desktop pet and Electron window paths trigger the desktop_pet surface alongside gui", () => {

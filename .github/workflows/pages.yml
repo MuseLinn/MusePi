@@ -3,6 +3,17 @@ name: Deploy GitHub Pages
 on:
   push:
     branches: [main]
+    paths:
+      - "web/**"
+      - "docs/**"
+      - "assets/**"
+      - "README.md"
+      - "README.zh-CN.md"
+      - "packages/coding-agent/CHANGELOG.musepi.md"
+      - "packages/coding-agent/CHANGELOG.archive.md"
+      - "scripts/build-site-*.ts"
+      - "scripts/extract-companions.ts"
+      - ".github/workflows/pages.yml"
   release:
     types: [published]
   schedule:

@@ -42,6 +42,9 @@ on:
          - "README.md"
          - "README.zh-CN.md"
          - "README.i18n.yaml"
+         - "spec/**"
+         - "changelog.d/**"
+         - "web/**"
    pull_request:
       branches: [main]
       # No path filter: branch protection requires the `CI required` check, and a
@@ -163,6 +166,7 @@ jobs:
          tui: ${{ steps.diff.outputs.tui }}
          native: ${{ steps.diff.outputs.native }}
          rust: ${{ steps.diff.outputs.rust }}
+         tla: ${{ steps.diff.outputs.tla }}
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
            with:
@@ -192,7 +196,7 @@ jobs:
               # compared cannot half-fill it.
               run_everything() {
                  printf '%s\n' "code=true" "engine=true" "gui=true" "desktop_pet=true" "mobile=true" \
-                   "tui=true" "native=true" "rust=true" >> "$GITHUB_OUTPUT"
+                   "tui=true" "native=true" "rust=true" "tla=true" >> "$GITHUB_OUTPUT"
               }
               # A run that publishes is never narrowed by the changed paths:
               # the release ships every product surface of the tagged commit
@@ -278,22 +282,28 @@ jobs:
    # boundaries. The runner needs a JDK and the pinned tools jar.
    docs_spec:
       name: Docs, changelog & TLA+ specs
+      needs: [changes]
       runs-on: ubuntu-22.04
       timeout-minutes: 20
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-         - uses: ./.github/actions/bun-install
+         - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+           with:
+              bun-version-file: "package.json"
          - name: Translation pairing gate (strict)
            run: bun run verify-translation-pairing --strict
          - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+           if: needs.changes.outputs.tla == 'true'
            with:
               distribution: temurin
               java-version: "21"
          - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+           if: needs.changes.outputs.tla == 'true'
            with:
               path: .kimi-tmp/tla
               key: tla2tools-v1.7.4
          - name: Fetch TLA+ tools
+           if: needs.changes.outputs.tla == 'true'
            run: |
               mkdir -p .kimi-tmp/tla
               if [ ! -f .kimi-tmp/tla/tla2tools.jar ]; then
@@ -302,6 +312,7 @@ jobs:
               fi
               echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  .kimi-tmp/tla/tla2tools.jar" | sha256sum -c -
          - name: TLA+ model checks
+           if: needs.changes.outputs.tla == 'true'
            run: bun run test:tla
 
    # `cargo` is what developers run locally (`bun run check:rs`, `cargo test`),
@@ -381,7 +392,22 @@ jobs:
       timeout-minutes: 90
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+         - name: Compute prebuilt x64 native addon cache key
+           id: prebuilt_key
+           shell: bash
+           run: |
+              echo "key=native-addons-x64-prebuilt-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/**', 'bazel/**', 'Cargo.toml', 'Cargo.lock', 'MODULE.bazel', 'MODULE.bazel.lock', 'BUILD.bazel', '.bazelrc', '.bazelversion', 'rust-toolchain.toml') }}" >> "$GITHUB_OUTPUT"
+         - name: Restore prebuilt x64 native addons
+           id: prebuilt
+           if: needs.changes.outputs.rust != 'true'
+           uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+           with:
+              path: |
+                 bazel-bin/natives-linux-x64-baseline/*.node
+                 bazel-bin/natives-linux-x64-modern/*.node
+              key: ${{ steps.prebuilt_key.outputs.key }}
          - id: cache
+           if: needs.changes.outputs.rust == 'true' || steps.prebuilt.outputs.cache-hit != 'true'
            uses: ./.github/actions/bazel-cache
            with:
               scope: linux
@@ -422,7 +448,7 @@ jobs:
            if: needs.changes.outputs.rust == 'true'
            run: bazelisk --bazelrc="${{ steps.cache.outputs.rc }}" build --config=rustfmt //crates/...
          - name: Build native addons (x64 gnu)
-           if: ${{ needs.changes.outputs.engine == 'true' || needs.changes.outputs.gui == 'true' || needs.changes.outputs.tui == 'true' || needs.changes.outputs.native == 'true' }}
+           if: ${{ steps.prebuilt.outputs.cache-hit != 'true' && (needs.changes.outputs.engine == 'true' || needs.changes.outputs.gui == 'true' || needs.changes.outputs.tui == 'true' || needs.changes.outputs.native == 'true') }}
            run: |
               set -eo pipefail
               if [ "$(ulimit -Sn)" != unlimited ] && [ "$(ulimit -Sn)" -lt 65536 ]; then ulimit -Sn 65536 || true; fi
@@ -433,11 +459,19 @@ jobs:
                 natives-linux-x64-modern; do
                 bazelisk --bazelrc="${{ steps.cache.outputs.rc }}" build "//:$target" 2>&1 | tee -a "$RUNNER_TEMP/bazel-build.log"
               done
+         - name: Save prebuilt x64 native addons
+           if: ${{ steps.prebuilt.outputs.cache-hit != 'true' && (needs.changes.outputs.engine == 'true' || needs.changes.outputs.gui == 'true' || needs.changes.outputs.tui == 'true' || needs.changes.outputs.native == 'true') }}
+           uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+           with:
+              path: |
+                 bazel-bin/natives-linux-x64-baseline/*.node
+                 bazel-bin/natives-linux-x64-modern/*.node
+              key: ${{ steps.prebuilt_key.outputs.key }}
          # Cache-hit visibility: a supposedly warm build that executes
          # thousands of actions is the failure mode that made CI slow — make
          # it visible in the run summary instead of discovering it weeks in.
          - name: Report bazel cache stats
-           if: ${{ github.event_name != 'pull_request' && (needs.changes.outputs.engine == 'true' || needs.changes.outputs.gui == 'true' || needs.changes.outputs.tui == 'true' || needs.changes.outputs.native == 'true') }}
+           if: ${{ github.event_name != 'pull_request' && steps.prebuilt.outputs.cache-hit != 'true' && (needs.changes.outputs.engine == 'true' || needs.changes.outputs.gui == 'true' || needs.changes.outputs.tui == 'true' || needs.changes.outputs.native == 'true') }}
            shell: bash
            run: |
               # Bazel runs with --color=yes (config=ci); strip ANSI before

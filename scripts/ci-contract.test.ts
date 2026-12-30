@@ -798,10 +798,41 @@ describe("changes classifier", () => {
 		});
 		expect(result.exitCode).toBe(0);
 		const written = fs.readFileSync(output, "utf8");
-		for (const surface of ["code", "engine", "gui", "mobile", "tui", "native", "rust"]) {
+		for (const surface of ["code", "engine", "gui", "mobile", "tui", "native", "rust", "tla"]) {
 			expect(written, surface).toContain(`${surface}=true`);
 		}
 		expect(result.stdout.toString()).toContain("release run: running every surface");
+	});
+
+	it("skips Java/TLA unless tla changed, caches prebuilt x64 addons, and scopes nix/pages triggers", () => {
+		const ci = readYaml(".github/workflows/ci.yml");
+		const docsSpec = ci.jobs?.docs_spec;
+		expect(docsSpec?.needs).toContain("changes");
+		const docsSteps = docsSpec?.steps ?? [];
+		expect(docsSteps.some(step => step.uses === "./.github/actions/bun-install")).toBe(false);
+		expect(docsSteps.some(step => step.uses?.startsWith("oven-sh/setup-bun@"))).toBe(true);
+		const tlaStep = docsSteps.find(step => step.run === "bun run test:tla");
+		expect(tlaStep).toBeDefined();
+		expect((tlaStep as { if?: string }).if).toBe("needs.changes.outputs.tla == 'true'");
+
+		const nativeSteps = ci.jobs?.native_addons_x64?.steps ?? [];
+		expect(nativeSteps.some(step => step.id === "prebuilt" && step.uses?.startsWith("actions/cache/restore@"))).toBe(
+			true,
+		);
+		expect(nativeSteps.some(step => step.uses?.startsWith("actions/cache/save@"))).toBe(true);
+
+		const nix = readYaml(".github/workflows/nix.yml");
+		for (const trigger of ["push", "pull_request"] as const) {
+			const paths = (nix.on?.[trigger]?.paths ?? []) as string[];
+			expect(paths).toContain("packages/coding-agent/package.json");
+			for (const broad of ["packages/**", "apps/**", "tools/**", "crates/**", "scripts/**", "docs/**"]) {
+				expect(paths, `${trigger}:${broad}`).not.toContain(broad);
+			}
+		}
+
+		const pages = readYaml(".github/workflows/pages.yml");
+		const pagesPaths = (pages.on?.push?.paths ?? []) as string[];
+		expect(pagesPaths).toEqual(expect.arrayContaining(["web/**", "docs/**", "README.md"]));
 	});
 
 	it("takes the release decision from release_metadata instead of re-detecting tags", () => {

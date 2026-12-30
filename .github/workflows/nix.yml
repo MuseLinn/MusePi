@@ -11,16 +11,11 @@ on:
       - "nix/**"
       - "bun.lock"
       - "package.json"
+      - "packages/coding-agent/package.json"
       - "patches/**"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
-      - "packages/**"
-      - "apps/**"
-      - "tools/**"
-      - "crates/**"
-      - "scripts/**"
-      - "docs/**"
   pull_request:
     branches: [main]
     paths:
@@ -31,16 +26,11 @@ on:
       - "nix/**"
       - "bun.lock"
       - "package.json"
+      - "packages/coding-agent/package.json"
       - "patches/**"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
-      - "packages/**"
-      - "apps/**"
-      - "tools/**"
-      - "crates/**"
-      - "scripts/**"
-      - "docs/**"
 
 concurrency:
   group: "${{ github.workflow }}-${{ github.ref }}"
