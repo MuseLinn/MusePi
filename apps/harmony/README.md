@@ -103,8 +103,10 @@ HarmonyOS 工具链，二者其一即可：
 `Index.ets` 里的 `MuseBridgeObject` 接口、`bridgeObject()` 和 Web 的
 `methodList` 三者必须逐一对齐：对象上有但白名单里没有的方法不会暴露给 JS。
 当前表面包括系统栏/徽章/深链/返回层、原生连接表与会话表、主题与强调色、
-窗口形态、原生输入框状态（`setComposerState`）、实况窗、通知，以及
-Asset Store 凭证（`putCredential` / `getCredential` / `deleteCredential`）。
+窗口形态、原生输入框状态（`setComposerState`）、实况窗、通知（含点击 Want
+与审批按钮）、系统分享收取（`consumePendingShare`）、审批动作
+（`consumePendingApprovalAction`），以及 Asset Store 凭证
+（`putCredential` / `getCredential` / `deleteCredential`）。
 
 配对码／远程链接表单提交后由原生保持打开：页面接受这次提交后再调
 `closeConnectSheet` 关闭；被拒绝的值（配对码错误、主机不可达）由页面通过
@@ -130,8 +132,14 @@ Asset Store 凭证（`putCredential` / `getCredential` / `deleteCredential`）�
 设置页的层级状态（`settingsPage`）由 `Index` 持有、以 `@Link` 传给 `MuseSettings`：
 返回键在壳里，二级页的推入动效在组件里，两者必须操作同一份状态。
 
-深链：`musepi://connect?link=<collab link>`，EntryAbility onCreate（冷启动存
-AppStorage）/ onNewWant（暖启动直推）。
+深链：`musepi://connect?link=<collab link>`，以及 `musepi://session/<id>`、
+`musepi://approval?requestId=&approve=`、Insight Intent 与系统分享。
+EntryAbility onCreate（冷启动）/ onNewWant（暖启动）写入待处理队列。
+
+Insight Intent：`insight_intent.json` 声明 `AskMusePi` / `ContinueSession` /
+`OpenCodeWorkbench`，EntryAbility metadata 注册该配置。华为今日 / 负一屏只接收
+电脑推送的任务完成通知，不是双向会话。后台 `multiDeviceConnection` 连续任务在
+已测设备上会被系统取消，后台投递仍依赖回到前台后的重连。
 
 ## 旋转动效
 
@@ -139,8 +147,10 @@ ArkWeb 与 Android WebView 同为 Chromium 内核，共享 peer-client 的断点
 （shell.css breakpoint/rotation transitions：320ms spring，双向 morph）。
 ArkUI 窗口旋转动画为系统级，Web 内容过渡由 CSS 承担——双层动效无冲突，壳无需额外代码。
 
-## 取舍（P3）
+## 已知平台限制
 
-- 凭证回退 localStorage（未接 `@ohos.security.asset`）
-- 通知/语音/原生图标均为 P3
-- 若要真原生体验，connect + 会话列表 ArkTS 重写是独立工程
+- 凭证走 Asset Store；WebView localStorage 不再作为房间链接的主存储。
+- 通知、语音听写/朗读、生物识别已接入原生 Kit；Live View 仍受 AppGallery
+  Connect `MUSEPI_AGENT_SESSION` 权益与用户开关限制，关闭时静默 no-op。
+- 后台 websocket 连续性未在真机上被证明；通知是应用离开前台后的到达通道。
+- `entry-pc` 仍是未编入 `build-profile` 的占位模块。

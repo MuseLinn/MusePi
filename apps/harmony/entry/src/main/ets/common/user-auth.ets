@@ -24,12 +24,17 @@ export function isAuthSuccessCode(resultCode: number): boolean {
 }
 
 /** Pure helper: resolve a non-empty prompt title (SDK requires 1..500 chars). */
-export function resolveAuthPromptTitle(title?: string, isZh: boolean = true): string {
+export function resolveAuthPromptTitle(title?: string, isZh: boolean = true, subtitle?: string): string {
 	const cleaned = (title ?? '').trim();
-	if (cleaned !== '') {
-		return cleaned.length > 120 ? cleaned.slice(0, 120) : cleaned;
+	const extra = (subtitle ?? '').trim();
+	let resolved = cleaned;
+	if (resolved === '') {
+		resolved = isZh ? '验证身份以连接远程电脑' : 'Authenticate to connect';
 	}
-	return isZh ? '验证身份以连接远程电脑' : 'Authenticate to connect';
+	if (extra !== '' && extra !== resolved) {
+		resolved = `${resolved} — ${extra}`;
+	}
+	return resolved.length > 200 ? resolved.slice(0, 200) : resolved;
 }
 
 /** Pure helper: human-readable summary of enrolled HarmonyOS auth methods. */
@@ -132,7 +137,7 @@ export function isSystemAuthAvailable(): boolean {
  * Gracefully resolves to `false` without throwing if the device has no lock screen
  * or biometric credentials enrolled, or if the user cancels the prompt.
  */
-export async function authenticateUser(title?: string, isZh: boolean = true): Promise<boolean> {
+export async function authenticateUser(title?: string, isZh: boolean = true, subtitle?: string): Promise<boolean> {
 	const probed = probeAvailableTypesInternal();
 	if (probed.nativeTypes.length === 0) {
 		hilog.info(DOMAIN, TAG, 'system auth unavailable or not enrolled (code=%{public}d)', probed.lastError);
@@ -146,7 +151,7 @@ export async function authenticateUser(title?: string, isZh: boolean = true): Pr
 		skipLockedBiometricAuth: true,
 	};
 	const widgetParam: userAuth.WidgetParam = {
-		title: resolveAuthPromptTitle(title, isZh),
+		title: resolveAuthPromptTitle(title, isZh, subtitle),
 	};
 
 	return new Promise<boolean>((resolve: (ok: boolean) => void) => {

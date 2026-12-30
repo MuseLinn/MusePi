@@ -99,6 +99,14 @@
 					{
 						"name": "ohos.ability.shortcuts",
 						"resource": "$profile:shortcuts_config"
+					},
+					{
+						"name": "ohos.insight_intent",
+						"resource": "$profile:insight_intent"
+					},
+					{
+						"name": "ohos.insight.intent",
+						"resource": "$profile:insight_intent"
 					}
 				],
 				// Enhanced start window (API 19+): the brand icon is drawn at a
@@ -119,6 +127,18 @@
 						"actions": ["ohos.want.action.viewData"],
 						"uris": [
 							{ "scheme": "musepi" }
+						]
+					},
+					{
+						"actions": ["insight.intent.action"],
+						"entities": ["entity.system.intent"]
+					},
+					{
+						"actions": ["ohos.want.action.sendData"],
+						"uris": [
+							{ "scheme": "file", "utd": "general.text", "maxFileSupported": 1 },
+							{ "scheme": "file", "utd": "general.plain-text", "maxFileSupported": 1 },
+							{ "scheme": "file", "utd": "general.image", "maxFileSupported": 9 }
 						]
 					}
 				]

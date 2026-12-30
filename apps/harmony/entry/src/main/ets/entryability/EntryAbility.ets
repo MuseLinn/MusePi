@@ -5,11 +5,24 @@ import { display, window } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
 import { WindowManager } from '@kit.SpeechKit';
+import { fileIo as fs } from '@kit.CoreFileKit';
+import { util } from '@kit.ArkTS';
 import { creaseRectOf, foldFormOf, Insets, FoldForm } from '../common/window-model';
 import { windowState } from '../common/window-state';
 import { restorePersistedAppLanguage } from '../common/locale';
 import { PrefsStore } from '../common/prefs';
 import { THEME_PALETTE_PREF_KEY, activeThemePalette, parseThemeSurfacePalette } from '../common/theme-palette';
+import {
+	buildSharePayloadJson,
+	enqueueApprovalJson,
+	enqueueShareJson,
+	isShareWantAction,
+	parseApprovalDeepLink,
+	sharePayloadHasContent,
+} from '../common/share-inbox';
+
+const SHARE_MAX_BYTES: number = 20 * 1024 * 1024;
+const SHARE_MAX_IMAGES: number = 9;
 
 const TAG: string = 'MusePiEntry';
 const DOMAIN: number = 0x0000;
@@ -94,7 +107,18 @@ export default class EntryAbility extends UIAbility {
 	 * like an instruction.
 	 */
 	private captureLaunchIntent(want: Want): void {
+		this.captureShareWant(want);
 		const uri = want?.uri ?? '';
+		if (uri.startsWith('musepi://approval')) {
+			const action = parseApprovalDeepLink(uri);
+			if (action !== null) {
+				const state = windowState();
+				state.pendingApprovalJson = enqueueApprovalJson(state.pendingApprovalJson, action);
+				state.pendingApprovalSeq += 1;
+			}
+			windowState().pendingDeepLink = 'musepi://sessions?focus=approval';
+			return;
+		}
 		if (uri.startsWith('musepi://')) {
 			windowState().pendingDeepLink = uri;
 			return;
@@ -113,6 +137,123 @@ export default class EntryAbility extends UIAbility {
 		// The page drains this through the same channel a deep link uses.
 		windowState().pendingDeepLink = `musepi://shortcut?action=${shortcut}`;
 		hilog.info(DOMAIN, TAG, 'shortcut launch: %{public}s', shortcut);
+	}
+
+	/**
+	 * Queue a system share (`ohos.want.action.sendData`) for the WebView.
+	 *
+	 * Temporary URI grants live only while this callback runs, so bytes are
+	 * copied here. The page later drains `consumePendingShare`.
+	 */
+	private captureShareWant(want: Want): void {
+		const action = want?.action ?? '';
+		const uri = want?.uri ?? '';
+		if (!isShareWantAction(action) && !uri.startsWith('file://')) {
+			return;
+		}
+		const params = want?.parameters as Record<string, Object> | undefined;
+		const uris: string[] = [];
+		if (uri.startsWith('file://') || uri.startsWith('datashare://')) {
+			uris.push(uri);
+		}
+		const stream = params?.['ability.params.stream'];
+		if (typeof stream === 'string' && stream !== '') {
+			uris.push(stream);
+		} else if (Array.isArray(stream)) {
+			const list = stream as Array<Object>;
+			for (let i = 0; i < list.length; i++) {
+				const item = list[i];
+				if (typeof item === 'string' && item !== '') {
+					uris.push(item);
+				}
+			}
+		}
+		let subject = '';
+		let text = '';
+		const subjectRaw = params?.['ability.params.sharedSubject'] ?? params?.['subject'];
+		if (typeof subjectRaw === 'string') {
+			subject = subjectRaw;
+		}
+		const textRaw = params?.['text'] ?? params?.['ability.params.sharedText'];
+		if (typeof textRaw === 'string') {
+			text = textRaw;
+		}
+		const images: Array<Record<string, string>> = [];
+		const mime = want?.type ?? '';
+		for (let i = 0; i < uris.length; i++) {
+			const fileUri = uris[i];
+			const extracted = this.readSharedUri(fileUri, mime);
+			if (extracted.image !== null && images.length < SHARE_MAX_IMAGES) {
+				images.push(extracted.image);
+			} else if (extracted.text !== '' && text === '') {
+				text = extracted.text;
+			}
+		}
+		const payloadJson = buildSharePayloadJson(subject, text, JSON.stringify(images));
+		if (!sharePayloadHasContent(payloadJson)) {
+			return;
+		}
+		const state = windowState();
+		state.pendingShareJson = enqueueShareJson(state.pendingShareJson, payloadJson);
+		state.pendingShareSeq += 1;
+		if (state.pendingDeepLink === '') {
+			state.pendingDeepLink = 'musepi://chat';
+		}
+		hilog.info(DOMAIN, TAG, 'share queued');
+	}
+
+	private readSharedUri(uri: string, mimeHint: string): { text: string; image: Record<string, string> | null } {
+		const empty: { text: string; image: Record<string, string> | null } = { text: '', image: null };
+		let file: fs.File | null = null;
+		try {
+			file = fs.openSync(uri, fs.OpenMode.READ_ONLY);
+			const stat = fs.statSync(file.fd);
+			if (stat.size <= 0 || stat.size > SHARE_MAX_BYTES) {
+				return empty;
+			}
+			const buf = new ArrayBuffer(stat.size);
+			fs.readSync(file.fd, buf);
+			const bytes = new Uint8Array(buf);
+			const lower = uri.toLowerCase();
+			const mime = mimeHint !== '' ? mimeHint : this.mimeFromName(lower);
+			if (mime.startsWith('image/') || lower.endsWith('.png') || lower.endsWith('.jpg') ||
+				lower.endsWith('.jpeg') || lower.endsWith('.webp') || lower.endsWith('.gif')) {
+				const helper = new util.Base64Helper();
+				const image: Record<string, string> = {};
+				image['name'] = this.fileNameFromUri(uri);
+				image['mimeType'] = mime.startsWith('image/') ? mime : 'image/png';
+				image['data'] = helper.encodeToStringSync(bytes);
+				return { text: '', image: image };
+			}
+			const decoder = util.TextDecoder.create('utf-8');
+			return { text: decoder.decodeWithStream(bytes).trim(), image: null };
+		} catch (e) {
+			hilog.warn(DOMAIN, TAG, 'share uri read failed: %{public}s', JSON.stringify(e));
+			return empty;
+		} finally {
+			if (file !== null) {
+				try {
+					fs.closeSync(file);
+				} catch (_e) {
+					// Already closed or never opened.
+				}
+			}
+		}
+	}
+
+	private mimeFromName(lowerUri: string): string {
+		if (lowerUri.endsWith('.png')) return 'image/png';
+		if (lowerUri.endsWith('.jpg') || lowerUri.endsWith('.jpeg')) return 'image/jpeg';
+		if (lowerUri.endsWith('.webp')) return 'image/webp';
+		if (lowerUri.endsWith('.gif')) return 'image/gif';
+		if (lowerUri.endsWith('.txt') || lowerUri.endsWith('.md')) return 'text/plain';
+		return 'application/octet-stream';
+	}
+
+	private fileNameFromUri(uri: string): string {
+		const slash = uri.lastIndexOf('/');
+		const name = slash >= 0 ? uri.slice(slash + 1) : uri;
+		return name !== '' ? name : 'shared-image';
 	}
 
 	/*

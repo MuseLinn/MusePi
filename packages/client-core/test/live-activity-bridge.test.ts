@@ -75,7 +75,13 @@ describe("live-activity shell bridge routing", () => {
 				},
 			};
 			mirrorLiveActivity(snap);
-			expect(setLiveView).toHaveBeenCalledWith(true, "Deploy", "bash", "approval");
+			expect(setLiveView).toHaveBeenCalledWith(
+				true,
+				"Deploy",
+				"bash",
+				"approval",
+				JSON.stringify({ requestId: "req-99", approveLabel: "Approve", denyLabel: "Deny" }),
+			);
 			expect(update).toHaveBeenCalledWith({
 				active: true,
 				phase: "approval",
@@ -116,6 +122,28 @@ describe("live-activity shell bridge routing", () => {
 				{ requestId: "cold-1", approve: true },
 				{ requestId: "warm-2", approve: false },
 			]);
+		} finally {
+			off();
+			restore();
+		}
+	});
+
+	test("drains HarmonyOS consumePendingApprovalAction without a Capacitor plugin", async () => {
+		const queue: Array<{ requestId: string; approve: boolean }> = [{ requestId: "harmony-1", approve: false }];
+		const consumePendingApprovalAction = vi.fn(() => {
+			const next = queue.shift();
+			return next ? JSON.stringify(next) : "";
+		});
+		const restore = setWindowGlobals({
+			harmonyNative: { consumePendingApprovalAction },
+		});
+		const received: Array<{ requestId: string; approve: boolean }> = [];
+		const off = onNativeApprovalAction((requestId, approve) => {
+			received.push({ requestId, approve });
+		});
+		try {
+			await new Promise(resolve => setTimeout(resolve, 10));
+			expect(received).toEqual([{ requestId: "harmony-1", approve: false }]);
 		} finally {
 			off();
 			restore();

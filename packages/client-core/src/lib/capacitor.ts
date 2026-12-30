@@ -187,7 +187,7 @@ declare global {
 			 * working state. No-ops when the Live View entitlement is closed, so
 			 * callers never need to probe for support.
 			 */
-			setLiveView?: (active: boolean, title: string, detail: string, phase?: string) => void;
+			setLiveView?: (active: boolean, title: string, detail: string, phase?: string, approvalJson?: string) => void;
 			/**
 			 * System notification. The session socket does not survive the app
 			 * going to the background (the platform cuts TCP without a working
@@ -195,14 +195,18 @@ declare global {
 			 * that finished, a prompt that is waiting — goes through here.
 			 * Silently does nothing when the user has not allowed
 			 * notifications, so callers never need to probe.
+			 * `uri` is the tap target (`musepi://…`); `notifyId` keeps distinct
+			 * events from replacing each other.
 			 */
-			notify?: (title: string, text: string) => void;
+			notify?: (title: string, text: string, uri?: string, notifyId?: number) => void;
 			/**
 			 * One tactile pulse, clamped shell-side. `haptics.ts` prefers
 			 * this rung on HarmonyOS: ArkWeb's `navigator.vibrate` is not
 			 * wired to the system vibrator there.
 			 */
 			vibrate?: (ms: number) => void;
+			/** Semantic haptic preset (`tap` | `select` | `toggle` | …). */
+			haptic?: (kind: string) => void;
 			/**
 			 * Write plain text to the system clipboard. ArkWeb's async
 			 * Clipboard API is gesture/permission-bound, so the copy path
@@ -220,6 +224,9 @@ declare global {
 			stopDictation?: () => void;
 			speakText?: (text: string, locale?: string, rate?: number, pitch?: number) => Promise<boolean> | boolean;
 			stopSpeaking?: () => void;
+			reportSettingsAgentResult?: (json: string, requestId: string) => void;
+			consumePendingShare?: () => string;
+			consumePendingApprovalAction?: () => string;
 		};
 	}
 }
@@ -479,6 +486,7 @@ export const DISMISS_TRANSIENT_EVENT = "musepi:dismiss-transient";
  *  - `musepi://sessions?focus=...`
  *  - `musepi://shortcut?action=...`
  *  - `musepi://intent?action=ask&prompt=...` / `action=continue&sessionId=...` / `action=workbench`
+ *  - `musepi://approval?requestId=...&approve=1|0`
  */
 export function dispatchHarmonyIntent(raw: string): void {
 	let parsed: URL;
@@ -519,6 +527,20 @@ export function dispatchHarmonyIntent(raw: string): void {
 				detail: { link: target, ...(sessionId ? { sessionId } : {}) },
 			}),
 		);
+		return;
+	}
+
+	if (host === "approval") {
+		const requestId = parsed.searchParams.get("requestId")?.trim() ?? "";
+		const approveRaw = (parsed.searchParams.get("approve") ?? "").trim().toLowerCase();
+		if (requestId !== "") {
+			window.dispatchEvent(
+				new CustomEvent("musepi:approval-action", {
+					detail: { requestId, approve: approveRaw === "1" || approveRaw === "true" },
+				}),
+			);
+		}
+		dispatchShortcutAction("sessions", { focus: "approval" });
 		return;
 	}
 

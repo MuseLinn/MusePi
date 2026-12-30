@@ -32,6 +32,7 @@ export interface BridgeRequestParams {
 	key?: string;
 	secret?: string;
 	title?: string;
+	subtitle?: string;
 	json?: string;
 	requestId?: string;
 }
@@ -197,6 +198,7 @@ export function parseBridgeRequest(raw: string): BridgeParseResult {
 		params.key = readOptionalString(p, 'key');
 		params.secret = readOptionalString(p, 'secret');
 		params.title = readOptionalString(p, 'title');
+		params.subtitle = readOptionalString(p, 'subtitle');
 		params.json = readOptionalString(p, 'json');
 		params.requestId = readOptionalString(p, 'requestId');
 	}

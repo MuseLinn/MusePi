@@ -3795,6 +3795,34 @@ export struct MuseSettings {
 				.border({ width: 0.5, color: this.hairline() })
 				.systemMaterial(this.surfaceMaterial())
 				.alignItems(VerticalAlign.Center)
+
+				// Huawei Today / 负一屏 is a one-way task-completion notice from
+				// the connected computer. This card states that contract; it does
+				// not open a chat or a two-way Today surface.
+				Column({ space: 8 }) {
+					Text($r('app.string.today_service_title'))
+						.fontSize(this.fs(15))
+						.fontWeight(FontWeight.Medium)
+						.fontColor(this.textPrimary())
+						.width('100%')
+					Text($r('app.string.today_service_sub'))
+						.fontSize(this.fs(12))
+						.fontColor(this.textSecondary())
+						.width('100%')
+					Text($r('app.string.today_service_body'))
+						.fontSize(this.fs(12))
+						.fontColor(this.textSecondary())
+						.lineHeight(this.fs(18))
+						.width('100%')
+				}
+				.width('100%')
+				.padding(16)
+				.borderRadius(22)
+				.clip(true)
+				.backgroundColor(this.cardBg())
+				.border({ width: 0.5, color: this.hairline() })
+				.systemMaterial(this.surfaceMaterial())
+				.alignItems(HorizontalAlign.Start)
 			}
 			.width('100%')
 			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })

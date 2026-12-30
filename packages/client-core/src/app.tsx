@@ -114,6 +114,7 @@ import { CompatSlotHost } from "./lib/compat-slot-host";
 import { useConnectionHealth } from "./lib/connection-health";
 import { electronBridge } from "./lib/electron-bridge";
 import { hapticSemantic } from "./lib/haptics";
+import { serializeHarmonySettingsAgentResult } from "./lib/harmony-settings-agent";
 import { HostClient } from "./lib/host-client";
 import { hostIdForLink, hostOf, loadHosts, loadResolvedHosts } from "./lib/hosts";
 import { SHELL_MEDIUM_MAX_PX } from "./lib/layout-metrics";
@@ -2699,27 +2700,36 @@ function Session({
 		return client.subscribe(publish);
 	}, [client, focusedBotName]);
 
-	// HarmonyOS Settings Agent bridge: always registered while a session client
-	// is mounted so native asks receive a structured JSON result instead of NO_BRIDGE.
-	// The daemon currently exposes no `settings.agent` RPC route, so report
-	// structured `offline` / `bridge_unavailable` instead of calling a dead route.
+	// HarmonyOS Settings Agent bridge: native MuseSettings asks through
+	// `window.__musepiSettingsAgent`. The connected daemon path is the same
+	// ephemeral-session runner the mobile settings page uses.
 	useEffect(() => {
 		const host = window as unknown as Record<string, unknown>;
-		host.__musepiSettingsAgent = async (_prompt: string, model: string, _requestId: string): Promise<string> => {
+		host.__musepiSettingsAgent = async (prompt: string, model: string, _requestId: string): Promise<string> => {
 			const safeModel = model?.trim() || "auto";
-			return JSON.stringify({
-				kind: "offline",
-				reply: t("tools.settingsAgentUnavailable"),
-				proposals: [],
-				section: "",
-				model: safeModel,
-				errorCode: "bridge_unavailable",
-			});
+			try {
+				const { runMobileSettingsAgent } = await import("./components/shell/MobileSettings");
+				const result = await runMobileSettingsAgent({
+					query: prompt,
+					client,
+					model: safeModel === "auto" ? null : safeModel,
+				});
+				return serializeHarmonySettingsAgentResult(result, safeModel);
+			} catch (err) {
+				return serializeHarmonySettingsAgentResult(
+					{
+						status: "error",
+						model: safeModel,
+						message: err instanceof Error ? err.message : String(err),
+					},
+					safeModel,
+				);
+			}
 		};
 		return () => {
 			delete host.__musepiSettingsAgent;
 		};
-	}, []);
+	}, [client]);
 
 	// Lock-screen Approve / Deny intents from Android live-activity notifications.
 	// Guard against stale actions by checking the active approvalRequest id.
