@@ -9,6 +9,7 @@
  */
 import { describe, expect, it } from "bun:test";
 import { SETTINGS_SCHEMA } from "../src/config/settings-schema";
+import { GEMINI_TTS_PRESET_VOICES } from "../src/tools/gemini-tts";
 
 interface LooseDef {
 	type?: string;
@@ -62,6 +63,7 @@ describe("settings enum options", () => {
 			"high",
 			"xhigh",
 			"max",
+			...GEMINI_TTS_PRESET_VOICES,
 		]);
 		for (const [key, def] of VISIBLE_ENUMS) {
 			for (const opt of def.ui.options) {

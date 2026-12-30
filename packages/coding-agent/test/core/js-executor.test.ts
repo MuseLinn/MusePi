@@ -361,7 +361,8 @@ describe("executeJs", () => {
 		);
 
 		expect(result.exitCode).toBe(0);
-		expect(getStatusEvents(result)).toHaveLength(2);
+		expect(getStatusEvents(result)).toHaveLength(4);
+		expect(getStatusEvents(result).map(entry => entry.event.status)).toEqual(["running", "done", "running", "done"]);
 		expect(getJsonData(result)).toEqual({ wide: "wide", limited: "limited" });
 		// The bridge always passes an onUpdate callback for live subcall streaming.
 		expect(execute).toHaveBeenNthCalledWith(
@@ -418,7 +419,8 @@ describe("executeJs", () => {
 		);
 
 		expect(result.exitCode).toBe(0);
-		expect(getStatusEvents(result)).toHaveLength(2);
+		expect(getStatusEvents(result)).toHaveLength(4);
+		expect(getStatusEvents(result).map(entry => entry.event.status)).toEqual(["running", "done", "running", "done"]);
 		expect(getJsonData(result)).toEqual({
 			toolResult: {
 				text: "annotated",

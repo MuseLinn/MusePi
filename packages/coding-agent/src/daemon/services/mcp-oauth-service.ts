@@ -37,6 +37,7 @@
 import { randomUUID } from "node:crypto";
 import { getMCPConfigPath, logger, withTimeout } from "@musepi/pi-utils";
 import { loadConnectorCatalog } from "../../connectors/catalog";
+import { readConnectorSecrets } from "../../connectors/secrets";
 import { expandEnvVarsDeep } from "../../discovery/helpers";
 import { connectToServer, disconnectServer } from "../../mcp/client";
 import { loadAllMCPConfigs } from "../../mcp/config";
@@ -192,6 +193,7 @@ export class McpOAuthService implements DaemonService {
 		const externalCallback = requestedRedirectUri !== undefined && isExternalRedirect(requestedRedirectUri);
 		const controller = new AbortController();
 		const endpoints = await this.#resolveEndpoints(name, config, controller.signal);
+		const hasPinnedEndpoints = Boolean(config.oauth?.authorizationUrl && config.oauth?.tokenUrl);
 
 		const material: McpOAuthMaterial = {
 			serverUrl: url,
@@ -213,9 +215,10 @@ export class McpOAuthService implements DaemonService {
 				externalCallback,
 				callbackPort: config.oauth?.callbackPort,
 				callbackPath: config.oauth?.callbackPath,
-				// TUI parity: a server-URL fallback resource is stripped when it
-				// shares the authorization server's origin; advertised ones stay.
-				resource: endpoints.resource ?? url,
+				// Pinned non-DCR providers (e.g. Google OAuth v2) may reject
+				// synthesized RFC 8707 `resource` parameters; only fall back to
+				// the server URL on discovered endpoints.
+				resource: endpoints.resource ?? (hasPinnedEndpoints ? undefined : url),
 				stripSameOriginResource: endpoints.resource === undefined,
 			},
 			{
@@ -630,17 +633,22 @@ export class McpOAuthService implements DaemonService {
 		const server = entry?.server;
 		if (!entry || (server?.type !== "http" && server?.type !== "sse")) return undefined;
 		const oauth = entry.oauth;
+		const oauthClientSchema = entry.tokenSchema?.oauthClient;
+		const secret = oauthClientSchema ? ((await readConnectorSecrets(entry.id)) ?? {}) : undefined;
+		const clientId = oauthClientSchema ? secret?.[oauthClientSchema.clientIdField] : oauth?.clientId;
+		const clientSecret = oauthClientSchema ? secret?.[oauthClientSchema.clientSecretField] : undefined;
 		return {
 			type: server.type,
 			url: server.url,
 			...(server.headers ? { headers: server.headers } : {}),
 			oauth: {
-				...(oauth?.clientId ? { clientId: oauth.clientId } : {}),
+				...(clientId ? { clientId } : {}),
+				...(clientSecret ? { clientSecret } : {}),
 				...(oauth?.authorizationUrl ? { authorizationUrl: oauth.authorizationUrl } : {}),
 				...(oauth?.tokenUrl ? { tokenUrl: oauth.tokenUrl } : {}),
 				...(oauth?.deviceAuthorizationUrl ? { deviceAuthorizationUrl: oauth.deviceAuthorizationUrl } : {}),
 				...(oauth?.scopes ? { scopes: oauth.scopes } : {}),
-				...(oauth?.callbackPort ? { callbackPort: oauth.callbackPort } : {}),
+				...(oauth?.callbackPort !== undefined ? { callbackPort: oauth.callbackPort } : {}),
 				...(oauth?.callbackPath ? { callbackPath: oauth.callbackPath } : {}),
 			},
 		};
@@ -656,6 +664,17 @@ export class McpOAuthService implements DaemonService {
 		config: MCPHttpServerConfig | MCPSseServerConfig,
 		signal: AbortSignal,
 	): Promise<OAuthEndpoints> {
+		if (config.oauth?.authorizationUrl && config.oauth?.tokenUrl) {
+			return {
+				authorizationUrl: config.oauth.authorizationUrl,
+				tokenUrl: config.oauth.tokenUrl,
+				...(config.oauth.clientId ? { clientId: config.oauth.clientId } : {}),
+				...(config.oauth.scopes ? { scopes: config.oauth.scopes } : {}),
+				...(config.oauth.deviceAuthorizationUrl
+					? { deviceAuthorizationUrl: config.oauth.deviceAuthorizationUrl }
+					: {}),
+			};
+		}
 		let endpoints = await discoverOAuthEndpoints(config.url, undefined, undefined, { signal }).catch(() => null);
 		if (!endpoints) {
 			const challenge = await this.#probeAuthChallenge(name, config, signal);
@@ -678,6 +697,9 @@ export class McpOAuthService implements DaemonService {
 		}
 		if (!endpoints) {
 			throw new Error(`Could not discover OAuth endpoints for "${name}" (${config.url})`);
+		}
+		if (!endpoints.scopes && config.oauth?.scopes) {
+			endpoints = { ...endpoints, scopes: config.oauth.scopes };
 		}
 		// A catalog may pin the device endpoint when the vendor publishes no
 		// metadata to discover it from (GitHub documents it, but not as

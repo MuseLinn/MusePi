@@ -55,11 +55,12 @@ try {
 `,
 		);
 
+		const { BUN_FEATURE_FLAG_NO_ORPHANS: _dropNoOrphans, ...consumerBaseEnv } = process.env;
 		const spawnConsumer = (cwd: string, profile: string, marker: string) =>
 			Bun.spawn([process.execPath, scriptPath], {
 				cwd,
 				env: {
-					...process.env,
+					...consumerBaseEnv,
 					HOME: home,
 					USERPROFILE: home,
 					PI_CONFIG_DIR: ".omp",

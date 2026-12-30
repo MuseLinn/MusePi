@@ -1506,6 +1506,9 @@ export class DaemonServer {
 				readSelection: sessionId => this.#host.readSessionConnectors(sessionId),
 				setSelection: (sessionId, servers) => this.#host.setSessionConnectors(sessionId, servers),
 				applyBotConnectorOff: (botId, connectorId, off) => this.#host.applyBotConnectorOff(botId, connectorId, off),
+				mcpResourcesSnapshot: (sessionId, cwd) => this.#host.mcpResourcesSnapshot(sessionId, cwd),
+				mcpComplete: (sessionId, cwd, serverName, params) =>
+					this.#host.mcpComplete(sessionId, cwd, serverName, params),
 			}),
 		);
 		// User-scope connector file (integrations page add/remove). The path is
@@ -4261,6 +4264,12 @@ export class DaemonServer {
 			case "connectors.importAppDrafts": {
 				// Grok-style imported apps → disabled pending-review drafts.
 				return this.#services.get<ConnectorService>("connectors").importAppDrafts(params ?? {});
+			}
+			case "connectors.resources": {
+				return this.#services.get<ConnectorService>("connectors").resources(params ?? {});
+			}
+			case "connectors.complete": {
+				return this.#services.get<ConnectorService>("connectors").complete(params ?? {});
 			}
 			case "mcp.servers.list": {
 				// 用户级 mcp.json 清单（集成页安装态）；摘要不含 token。
