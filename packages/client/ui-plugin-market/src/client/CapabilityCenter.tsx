@@ -14,7 +14,7 @@ import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { lookupSkillMarketIcon } from "@musepi/client-core/src/lib/skill-market";
 import { extensionDisplayName } from "@musepi/client-core/src/lib/slot-registry";
 import { morphSurfaceFrom, surfaceName, withViewTransition } from "@musepi/client-core/src/lib/view-transition";
-import { Card, GuiSelect, Icon, ScrollFloatingHeader } from "@musepi/client-ui-primitives";
+import { AdaptiveChunkGrid, Card, GuiSelect, Icon, ScrollFloatingHeader } from "@musepi/client-ui-primitives";
 import { StateIcon } from "@musepi/client-ui-primitives/src/client/StateIcon";
 import { Switch } from "@musepi/client-ui-settings-form";
 import type { LocalizedPluginText } from "@musepi/pi-wire";
@@ -1283,18 +1283,24 @@ function InstalledSkillsPane({
 							</button>
 						</div>
 					) : view === "grid" ? (
-						<div className="gui-cap-grid">
-							{filtered.map(s => {
+						<AdaptiveChunkGrid
+							items={filtered}
+							className="gui-cap-grid"
+							chunkGap={12}
+							estimateChunkHeight={380}
+							getKey={s => s.name}
+							renderItem={s => {
 								const picked = selected.has(s.name);
 								return (
 									<Card
-										key={s.name}
 										as="div"
 										variant="interactive"
 										padding="sm"
 										role="button"
 										tabIndex={0}
-										style={{ viewTransitionName: skillSurfaceName(s.name) }}
+										style={
+											drawerName === s.name ? { viewTransitionName: skillSurfaceName(s.name) } : undefined
+										}
 										data-capability-skill={s.name}
 										className={`gui-plugin-card gui-skill-pcard${picked ? " gui-cap-card--picked" : ""}${s.ignored ? " gui-cap-card--off" : ""}`}
 										onClick={() => (manage ? toggleSelected(s.name) : openSkillDrawer(s.name))}
@@ -1353,18 +1359,24 @@ function InstalledSkillsPane({
 										</div>
 									</Card>
 								);
-							})}
-						</div>
+							}}
+						/>
 					) : (
-						<div className="gui-cap-list">
-							{filtered.map(s => {
+						<AdaptiveChunkGrid
+							items={filtered}
+							className="gui-cap-list"
+							chunkGap={2}
+							estimateChunkHeight={460}
+							getKey={s => s.name}
+							renderItem={s => {
 								const picked = selected.has(s.name);
 								return (
 									<div
-										key={s.name}
 										role="button"
 										tabIndex={0}
-										style={{ viewTransitionName: skillSurfaceName(s.name) }}
+										style={
+											drawerName === s.name ? { viewTransitionName: skillSurfaceName(s.name) } : undefined
+										}
 										data-capability-skill={s.name}
 										className={`gui-cap-listrow${picked ? " gui-cap-card--picked" : ""}`}
 										onClick={() => (manage ? toggleSelected(s.name) : openSkillDrawer(s.name))}
@@ -1399,8 +1411,8 @@ function InstalledSkillsPane({
 										)}
 									</div>
 								);
-							})}
-						</div>
+							}}
+						/>
 					)}
 				</div>
 

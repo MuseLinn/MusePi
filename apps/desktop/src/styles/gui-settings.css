@@ -5489,9 +5489,13 @@
 	gap: 10px;
 	min-width: 0;
 	min-height: 60px;
+	contain: layout style;
 }
 .gui-ext-plugins .gui-plugin-cards > .gui-ext-package-head {
 	grid-column: 1 / -1;
+}
+.gui-ext-group > .gui-adaptive-chunk-stack {
+	margin-top: 6px;
 }
 .gui-ext-plugins-scope {
 	padding: 2px 2px 8px;

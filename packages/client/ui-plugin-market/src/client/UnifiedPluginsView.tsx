@@ -17,7 +17,7 @@ import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-motion/client
 import { ContextMenu, type ContextMenuItem } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { kindGlyph, PluginIcon } from "@musepi/client-ui-plugin-market/src/client/PluginIcon";
 import { PluginInstallDialog } from "@musepi/client-ui-plugin-market/src/client/PluginInstallDialog";
-import { Card, GuiSelect, Icon, ScrollFloatingHeader } from "@musepi/client-ui-primitives";
+import { AdaptiveChunkGrid, Card, GuiSelect, Icon, ScrollFloatingHeader } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { ConfigFormRenderer } from "@musepi/client-ui-settings-form/src/client/ConfigFormRenderer";
 import { coerceConfigValues, type PluginStaticInventory, resolveLocalizedText } from "@musepi/pi-wire";
@@ -1278,6 +1278,34 @@ export function UnifiedPluginsView({
 		[activePackageDetail, data],
 	);
 
+	const officialRowEntries = useMemo(() => {
+		const groups = new Map<string, ExtensionItem[]>();
+		for (const e of grouped.official) {
+			const key = packageKeyOf(e);
+			const group = groups.get(key);
+			if (group) group.push(e);
+			else groups.set(key, [e]);
+		}
+		const out: Array<
+			| { kind: "head"; key: string; label: string; count: number }
+			| { kind: "module"; key: string; item: ExtensionItem }
+		> = [];
+		for (const [key, members] of groups) {
+			if (members.length > 1) {
+				out.push({
+					kind: "head",
+					key: `pkg:${key}`,
+					label: packageLabelOf(members[0]!),
+					count: members.length,
+				});
+			}
+			for (const e of members) {
+				out.push({ kind: "module", key: e.id, item: e });
+			}
+		}
+		return out;
+	}, [grouped.official]);
+
 	// 同包模块收进一个包头之下（组内仍是逐模块行与开关）；单模块包不加头，
 	// 与改版前逐行渲染一致。分组键只来自 daemon 的 packagePath 事实。
 	const renderGroupedRows = (items: readonly ExtensionItem[]): ReactNode[] => {
@@ -1468,10 +1496,12 @@ export function UnifiedPluginsView({
 							<div className="gui-ext-group-title">
 								{t("tools.extPluginsSession")} · {scopedSession.length}
 							</div>
-							<div className="gui-plugin-cards">
-								{scopedSession.map(e => (
+							<AdaptiveChunkGrid
+								items={scopedSession}
+								className="gui-plugin-cards"
+								getKey={e => `inventory:${e.id}`}
+								renderItem={e => (
 									<ModuleCard
-										key={`inventory:${e.id}`}
 										e={e}
 										rpc={rpc}
 										busy={busyId !== null}
@@ -1481,8 +1511,8 @@ export function UnifiedPluginsView({
 										onOpen={openModuleDetail}
 										onToggle={toggleModule}
 									/>
-								))}
-							</div>
+								)}
+							/>
 						</div>
 					)}
 					{scopedGlobal.length > 0 && (
@@ -1490,10 +1520,12 @@ export function UnifiedPluginsView({
 							<div className="gui-ext-group-title">
 								{t("tools.extPluginsGlobal")} · {scopedGlobal.length}
 							</div>
-							<div className="gui-plugin-cards">
-								{scopedGlobal.map(e => (
+							<AdaptiveChunkGrid
+								items={scopedGlobal}
+								className="gui-plugin-cards"
+								getKey={e => `inventory:${e.id}`}
+								renderItem={e => (
 									<ModuleCard
-										key={`inventory:${e.id}`}
 										e={e}
 										rpc={rpc}
 										busy={busyId !== null}
@@ -1503,8 +1535,8 @@ export function UnifiedPluginsView({
 										onOpen={openModuleDetail}
 										onToggle={toggleModule}
 									/>
-								))}
-							</div>
+								)}
+							/>
 						</div>
 					)}
 					{showInstalled && (filteredPackages.length > 0 || standaloneModules.length > 0) && (
@@ -1578,7 +1610,28 @@ export function UnifiedPluginsView({
 							<div className="gui-ext-group-title">
 								{t("tools.extPluginsBundled")} · {grouped.official.length}
 							</div>
-							<div className="gui-plugin-cards">{renderGroupedRows(grouped.official)}</div>
+							<AdaptiveChunkGrid
+								items={officialRowEntries}
+								className="gui-plugin-cards"
+								getKey={entry => entry.key}
+								renderItem={entry =>
+									entry.kind === "head" ? (
+										<div className="gui-ext-package-head">
+											<span>{entry.label}</span>
+											<span className="gui-ext-package-count">{entry.count}</span>
+										</div>
+									) : (
+										<ModuleRow
+											e={entry.item}
+											rpc={rpc}
+											busy={busyId !== null}
+											mcpError={moduleHasMcpError(entry.item)}
+											onToggle={toggleModule}
+											onOpen={openModuleDetail}
+										/>
+									)
+								}
+							/>
 						</div>
 					)}
 					{heldBack.length > 0 && (
@@ -1587,10 +1640,12 @@ export function UnifiedPluginsView({
 								{t("tools.extPluginsMoreOfficial")} · {heldBack.length}
 							</div>
 							<div className="gui-ext-plugins-scope">{t("tools.extPluginsMoreOfficialHint")}</div>
-							<div className="gui-plugin-cards">
-								{heldBack.map(e => (
+							<AdaptiveChunkGrid
+								items={heldBack}
+								className="gui-plugin-cards"
+								getKey={e => e.id}
+								renderItem={e => (
 									<ModuleRow
-										key={e.id}
 										e={e}
 										rpc={rpc}
 										busy={busyId !== null}
@@ -1598,8 +1653,8 @@ export function UnifiedPluginsView({
 										onToggle={toggleModule}
 										onOpen={openModuleDetail}
 									/>
-								))}
-							</div>
+								)}
+							/>
 						</div>
 					)}
 					{(grouped.installed.length > 0 || filteredPackages.length > 0 || standaloneModules.length > 0) && (
