@@ -212,18 +212,27 @@ ipcMain.on("startup-mark", (_event, phase) => {
 	if (!STARTUP_PERF || typeof phase !== "string") return;
 	process.stdout.write(`[renderer-startup] ${phase}\n`);
 });
+const { APP_USER_MODEL_ID, applyWindowsTaskbarIdentity, resolveWindowIconPath } = require("./windows-icon.cjs");
 const DIST_DIR = path.resolve(__dirname, "..", "dist");
-// Window/taskbar icon. In dev this is apps/desktop/build/icon.png; packaged it
-// resolves inside app.asar, which carries this one file through the
-// electron-builder `files` entry `build/icon.png` (buildResources as a whole is
-// excluded from the app archive). Only taskbar-visible windows pass it —
-// pet/bubbles/tray-menu/pin/glow set skipTaskbar, so they never get a taskbar
-// button to put an icon on.
-const ICON_PATH = path.resolve(__dirname, "..", "build", "icon.png");
+// Window/taskbar icon. Windows uses multi-frame build/icon.ico (unpacked
+// alongside app.asar so explorer.exe can read it for relaunch/taskbar
+// identity; a 1024px PNG exceeds Windows's 256px ceiling and falls back to
+// Electron's default icon). macOS/Linux use build/icon.png. Only
+// taskbar-visible windows pass it — pet/bubbles/tray-menu/pin/glow set
+// skipTaskbar, so they never get a taskbar button to put an icon on.
+const ICON_PATH = resolveWindowIconPath({ baseDir: path.resolve(__dirname, "..") });
 if (!fs.existsSync(ICON_PATH)) {
 	console.error(
 		`[main] window icon missing at ${ICON_PATH} — taskbar and window icons fall back to Electron's default icon`,
 	);
+}
+
+function applyTaskbarIdentity(win) {
+	applyWindowsTaskbarIdentity(win, {
+		iconPath: ICON_PATH,
+		isPackaged: app.isPackaged,
+		execPath: process.execPath,
+	});
 }
 
 // Dev data isolation (dsh-desktop parity; set by dev-desktop.mjs): point
@@ -398,7 +407,7 @@ const ICON_DOCK_PATH = path.resolve(__dirname, "..", "build", "icon-dock.png");
 // installer (electron-builder) also sets it, so this covers dev mode too.
 // Must stay above every window creation: Windows binds each taskbar button's
 // grouping identity when the window is created.
-app.setAppUserModelId("com.musepi.gui");
+app.setAppUserModelId(APP_USER_MODEL_ID);
 
 /** Cached window handle (single-window app). */
 let mainWindow = null;
@@ -3717,6 +3726,7 @@ async function createWindow() {
 			? { backgroundColor: "#00000000", vibrancy: "under-window" }
 			: { backgroundColor: nativeTheme.shouldUseDarkColors ? "#1e1c1a" : "#f6f6f4" }),
 	});
+	applyTaskbarIdentity(mainWindow);
 	titleBarHeights.set(mainWindow, MAIN_TITLEBAR_HEIGHT);
 
 	// Dev hot-reload renderer: with MUSEPI_GUI_DEV=1 (bun run desktop:dev)
@@ -5326,6 +5336,7 @@ function openMiniChatWindow(sessionId) {
 			sandbox: true,
 		},
 	});
+	applyTaskbarIdentity(miniWindow);
 	titleBarHeights.set(miniWindow, MINI_TITLEBAR_HEIGHT);
 	const devServer = DEV && process.env.MUSEPI_GUI_DEV === "1" ? "http://127.0.0.1:5173/" : null;
 	if (devServer)
@@ -5450,6 +5461,7 @@ app.whenReady().then(async () => {
 		devServer: DEV && process.env.MUSEPI_GUI_DEV === "1" ? "http://127.0.0.1:5173/" : null,
 		path,
 		icon: fs.existsSync(ICON_PATH) ? ICON_PATH : undefined,
+		onWindowCreated: applyTaskbarIdentity,
 		log: msg => console.log(msg),
 	});
 	registerAppInstallIpc({

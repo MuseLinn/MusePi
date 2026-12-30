@@ -100,6 +100,7 @@
 			"vendor/**/*",
 			"!**/*.pdb",
 			"build/icon.png",
+			"build/icon.ico",
 			"node_modules/@musepi/pi-natives/**/*",
 			"!node_modules/@musepi/pi-natives/bench/**",
 			"!node_modules/@musepi/pi-natives/scripts/**",
@@ -110,6 +111,7 @@
 		],
 		"asarUnpack": [
 			"**/*.node",
+			"build/icon.ico",
 			"electron/haptic-helper",
 			"vendor/daemon/**",
 			"vendor/wsl/**",

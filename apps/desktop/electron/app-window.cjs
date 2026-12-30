@@ -57,6 +57,7 @@ function createAppWindowManager({
 	devServer = null,
 	path,
 	icon = undefined,
+	onWindowCreated = undefined,
 	log = () => {},
 	windows = new Map(),
 	payloads = new Map(),
@@ -102,6 +103,7 @@ function createAppWindowManager({
 				sandbox: true,
 			},
 		});
+		onWindowCreated?.(win);
 		windows.set(payload.appId, { win, payload, webContentsId: win.webContents.id });
 		payloads.set(win.webContents.id, payload);
 		win.once?.("ready-to-show", () => {

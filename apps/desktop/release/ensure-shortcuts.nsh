@@ -22,6 +22,12 @@
     CreateShortCut "$DESKTOP\MusePi.lnk" "$INSTDIR\MusePi.exe" "" "$INSTDIR\MusePi.exe" 0 "" "" "MusePi"
     ; 重建开始菜单快捷方式（放在开始菜单根，与 electron-builder 默认一致）
     CreateShortCut "$SMPROGRAMS\MusePi.lnk" "$INSTDIR\MusePi.exe" "" "$INSTDIR\MusePi.exe" 0 "" "" "MusePi"
+    ; customInstall runs after electron-builder's installer.nsh, so re-stamp
+    ; AppUserModelID on the recreated shortcuts (matches appId / setAppDetails).
+    !ifdef APP_ID
+      WinShell::SetLnkAUMI "$DESKTOP\MusePi.lnk" "${APP_ID}"
+      WinShell::SetLnkAUMI "$SMPROGRAMS\MusePi.lnk" "${APP_ID}"
+    !endif
     ; 通知 shell 快捷方式变更，避免资源管理器缓存旧状态
     System::Call 'Shell32::SHChangeNotify(i 0x8000000, i 0, i 0, i 0)'
   !endif

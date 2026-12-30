@@ -278,6 +278,19 @@ jobs:
              fi
              bunx electron-builder $ARGS
 
+         - name: Verify Windows taskbar icon
+           if: matrix.builder == 'win'
+           working-directory: apps/desktop
+           shell: bash
+           run: |
+             set -euo pipefail
+             if [[ "${{ matrix.target_id }}" == "win32-arm64" ]]; then
+               UNPACKED="release/win-arm64-unpacked"
+             else
+               UNPACKED="release/win-unpacked"
+             fi
+             bun scripts/verify-windows-icon.mjs --package "$UNPACKED" --require-package
+
          - name: Rename channel feed per arch
            if: matrix.builder == 'win'
            working-directory: apps/desktop/release

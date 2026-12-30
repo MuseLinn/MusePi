@@ -162,6 +162,7 @@ function resolveTarget() {
 	}
 	const candidates = [
 		path.join(APP_DIR, "release", "win-unpacked"),
+		path.join(APP_DIR, "release", "win-arm64-unpacked"),
 		process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "Programs", "MusePi") : null,
 	].filter(Boolean);
 	for (const dir of candidates) {
@@ -216,7 +217,7 @@ if (process.platform !== "win32") {
 			if (diff !== 0) throw new Error(`${diff}/${width * height} pixels differ from build/icon.ico`);
 			return `${width}x${height}, 0 differing pixels`;
 		});
-		check("packaged app.asar ships build/icon.png", () => {
+		check("packaged app.asar ships build/icon.png and build/icon.ico", () => {
 			const asarPath = path.join(target.dir, "resources", "app.asar");
 			const tree = asarTree(asarPath);
 			if (!tree) throw new Error(`could not read ${asarPath}`);
@@ -224,7 +225,20 @@ if (process.platform !== "win32") {
 			if (!asarPathExists(tree, "build/icon.png")) {
 				throw new Error("build/icon.png missing from app.asar (window icon would fall back to the executable icon)");
 			}
+			if (!asarPathExists(tree, "build/icon.ico")) {
+				throw new Error("build/icon.ico missing from app.asar (Windows taskbar icon would fall back)");
+			}
 			return "present";
+		});
+		check("packaged app.asar.unpacked ships build/icon.ico matching source", () => {
+			const unpackedIco = path.join(target.dir, "resources", "app.asar.unpacked", "build", "icon.ico");
+			if (!fs.existsSync(unpackedIco)) {
+				throw new Error(`missing ${unpackedIco} (explorer.exe cannot read icons inside app.asar)`);
+			}
+			if (!fs.readFileSync(unpackedIco).equals(fs.readFileSync(ICON_ICO))) {
+				throw new Error(`${unpackedIco} bytes differ from ${ICON_ICO}`);
+			}
+			return "present, byte-identical";
 		});
 	}
 }

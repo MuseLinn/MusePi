@@ -1035,5 +1035,15 @@ describe("CI contract coverage", () => {
 		expect(warnStep?.run).toContain("bazel-build.log");
 		expect(warnStep?.run).toContain("gold linker is deprecated");
 		expect(warnStep?.run).toContain("warning:");
+
+		const guiBuildSteps = gui.jobs?.package_desktop?.steps ?? [];
+		const verifyIconStep = guiBuildSteps.find(
+			step => (step as WorkflowStep & { name?: string }).name === "Verify Windows taskbar icon",
+		);
+		expect((verifyIconStep as (WorkflowStep & { if?: string }) | undefined)?.if).toBe("matrix.builder == 'win'");
+		expect(verifyIconStep?.run).toContain("verify-windows-icon.mjs");
+		expect(verifyIconStep?.run).toContain("--require-package");
+		expect(verifyIconStep?.run).toContain("release/win-unpacked");
+		expect(verifyIconStep?.run).toContain("release/win-arm64-unpacked");
 	});
 });

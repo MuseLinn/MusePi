@@ -49,13 +49,123 @@ describe("taskbar icon", () => {
 		expect(frames.every(frame => frame.png && frame.inRange)).toBe(true);
 	});
 
-	test("the packaged app includes the window icon and keeps the executable icon", () => {
+	test("the packaged app includes both window and shell icons and stamps shortcut AUMID", () => {
 		// `build/` is electron-builder's buildResources directory, which is
-		// excluded from the app archive by default — the explicit file entry is
-		// what makes the window icon reachable at runtime.
+		// excluded from the app archive by default — explicit entries keep the
+		// icons reachable at runtime, and asarUnpack lets explorer.exe read icon.ico.
 		expect(pkg.build.files).toContain("build/icon.png");
+		expect(pkg.build.files).toContain("build/icon.ico");
+		expect(pkg.build.asarUnpack).toContain("build/icon.ico");
 		expect(pkg.build.directories.buildResources).toBe("build");
 		expect(pkg.build.win.icon).toBe("build/icon.ico");
+
+		const nsh = fs.readFileSync(path.join(appDir, "release", "ensure-shortcuts.nsh"), "utf8");
+		expect(nsh).toContain("!ifdef APP_ID");
+		expect(nsh).toContain('WinShell::SetLnkAUMI "$DESKTOP\\MusePi.lnk" "${APP_ID}"');
+		expect(nsh).toContain('WinShell::SetLnkAUMI "$SMPROGRAMS\\MusePi.lnk" "${APP_ID}"');
+	});
+
+	test("windows-icon helper picks ICO on Windows, unpacks asar paths, and applies AppDetails", () => {
+		const helper = require(path.join(appDir, "electron", "windows-icon.cjs")) as {
+			APP_USER_MODEL_ID: string;
+			resolveWindowIconPath: (opts: {
+				baseDir: string;
+				platform?: string;
+				existsSync?: (p: string) => boolean;
+			}) => string;
+			resolveWindowsShellIconPath: (opts: {
+				iconPath?: string;
+				isPackaged?: boolean;
+				execPath?: string;
+				existsSync?: (p: string) => boolean;
+			}) => string | undefined;
+			applyWindowsTaskbarIdentity: (
+				win: { setAppDetails: (details: Record<string, unknown>) => void; isDestroyed?: () => boolean },
+				opts?: {
+					iconPath?: string;
+					isPackaged?: boolean;
+					execPath?: string;
+					platform?: string;
+					existsSync?: (p: string) => boolean;
+				},
+			) => boolean;
+		};
+		expect(helper.APP_USER_MODEL_ID).toBe("com.musepi.gui");
+
+		const expectedIco = path.resolve(appDir, "build", "icon.ico");
+		const expectedPng = path.resolve(appDir, "build", "icon.png");
+		expect(helper.resolveWindowIconPath({ baseDir: appDir, platform: "win32", existsSync: () => true })).toBe(
+			expectedIco,
+		);
+		expect(helper.resolveWindowIconPath({ baseDir: appDir, platform: "win32", existsSync: () => false })).toBe(
+			expectedPng,
+		);
+		expect(helper.resolveWindowIconPath({ baseDir: appDir, platform: "darwin", existsSync: () => true })).toBe(
+			expectedPng,
+		);
+
+		const asarIco = "C:\\Program Files\\MusePi\\resources\\app.asar\\build\\icon.ico";
+		const unpackedIco = "C:\\Program Files\\MusePi\\resources\\app.asar.unpacked\\build\\icon.ico";
+		expect(
+			helper.resolveWindowsShellIconPath({
+				iconPath: asarIco,
+				isPackaged: true,
+				execPath: "C:\\Program Files\\MusePi\\MusePi.exe",
+				existsSync: p => p === unpackedIco,
+			}),
+		).toBe(unpackedIco);
+		expect(
+			helper.resolveWindowsShellIconPath({
+				iconPath: asarIco,
+				isPackaged: true,
+				execPath: "C:\\Program Files\\MusePi\\MusePi.exe",
+				existsSync: () => false,
+			}),
+		).toBe("C:\\Program Files\\MusePi\\MusePi.exe");
+		expect(
+			helper.resolveWindowsShellIconPath({
+				iconPath: expectedIco,
+				isPackaged: false,
+				execPath: "C:\\node_modules\\electron.exe",
+				existsSync: p => p === expectedIco,
+			}),
+		).toBe(expectedIco);
+
+		const calls: Array<Record<string, unknown>> = [];
+		const fakeWin = {
+			isDestroyed: () => false,
+			setAppDetails: (details: Record<string, unknown>) => {
+				calls.push(details);
+			},
+		};
+		expect(
+			helper.applyWindowsTaskbarIdentity(fakeWin, {
+				iconPath: asarIco,
+				isPackaged: true,
+				execPath: "C:\\Program Files\\MusePi\\MusePi.exe",
+				platform: "darwin",
+				existsSync: p => p === unpackedIco,
+			}),
+		).toBe(false);
+		expect(calls).toHaveLength(0);
+
+		expect(
+			helper.applyWindowsTaskbarIdentity(fakeWin, {
+				iconPath: asarIco,
+				isPackaged: true,
+				execPath: "C:\\Program Files\\MusePi\\MusePi.exe",
+				platform: "win32",
+				existsSync: p => p === unpackedIco,
+			}),
+		).toBe(true);
+		expect(calls).toEqual([
+			{
+				appId: "com.musepi.gui",
+				appIconPath: unpackedIco,
+				appIconIndex: 0,
+				relaunchDisplayName: "MusePi",
+			},
+		]);
 	});
 
 	test.skipIf(
