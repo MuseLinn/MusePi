@@ -68,6 +68,7 @@ function mountBubbles(): {
 	reads: string[];
 	allReads: number[];
 	approvals: Array<{ requestId: string; approved: boolean }>;
+	asks: Array<{ requestId: string; answer: string | null }>;
 } {
 	const activityListeners: ActivityListener[] = [];
 	const advanceListeners: Array<() => void> = [];
@@ -77,6 +78,7 @@ function mountBubbles(): {
 	const reads: string[] = [];
 	const allReads: number[] = [];
 	const approvals: Array<{ requestId: string; approved: boolean }> = [];
+	const asks: Array<{ requestId: string; answer: string | null }> = [];
 	(window as unknown as Record<string, unknown>).electronAPI = {
 		onPetActivity(callback: ActivityListener) {
 			activityListeners.push(callback);
@@ -100,6 +102,10 @@ function mountBubbles(): {
 		},
 		petApprove(requestId: string, approved: boolean) {
 			approvals.push({ requestId, approved });
+			return Promise.resolve();
+		},
+		petAskAnswer(requestId: string, answer: string | null) {
+			asks.push({ requestId, answer });
 			return Promise.resolve();
 		},
 		setBubblesVisible(visible: boolean) {
@@ -142,6 +148,7 @@ function mountBubbles(): {
 		reads,
 		allReads,
 		approvals,
+		asks,
 	};
 }
 
@@ -354,6 +361,44 @@ describe("desktop pet bubble state transitions", () => {
 		bridge.push({ sessions: [{ ...firstTurn, activityKey: "turn-2" }] });
 		expect(document.querySelector(".pet-bubbles--stacked") === null).toBe(false);
 		expect(bridge.reads).toEqual([]);
+	});
+
+	test("a select ask answers from its option and dismissAsk clears the card", () => {
+		const bridge = mountBubbles();
+		bridge.push({
+			ask: {
+				requestId: "ask-1",
+				title: "Pick a path",
+				sessionId: "main-session",
+				mode: "select",
+				options: ["Keep", "Rewrite"],
+			},
+		});
+		const option = [...document.querySelectorAll<HTMLButtonElement>(".pet-bubble__ask-option")].find(
+			button => button.textContent === "Rewrite",
+		);
+		expect(option === undefined).toBe(false);
+		act(() => option!.click());
+		expect(bridge.asks).toEqual([{ requestId: "ask-1", answer: "Rewrite" }]);
+		expect(bridge.approvals).toEqual([]);
+
+		bridge.push({
+			ask: {
+				requestId: "ask-2",
+				title: "Need a note",
+				mode: "input",
+			},
+		});
+		expect(document.querySelector(".pet-bubble") === null).toBe(false);
+		bridge.push({ dismissAsk: "ask-2" });
+		expect(listIsEmpty()).toBe(true);
+	});
+
+	test("accent and motion pushes land on the bubbles document", () => {
+		const bridge = mountBubbles();
+		bridge.push({ accent: "oklch(0.7 0.1 40)", motion: "off" });
+		expect(document.documentElement.style.getPropertyValue("--accent")).toBe("oklch(0.7 0.1 40)");
+		expect(document.documentElement.classList.contains("gui-motion-off")).toBe(true);
 	});
 
 	test("applies only a readable package bubble palette", () => {

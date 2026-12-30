@@ -1,7 +1,7 @@
 import "@aora-bot/react/styles.css";
 import { agentColor, agentFace, agentShape, CharacterMark, isListedShape, type ShapeId } from "@aora-bot/react";
 import type { AgentSignals } from "@musepi/client-core/src/lib/agent-signals";
-import { aoraStateFromSignals } from "@musepi/client-core/src/lib/aora-state";
+import { aoraStateFromSignals, type AoraSurface } from "@musepi/client-core/src/lib/aora-state";
 import type { ReactNode } from "react";
 
 export interface AoraAvatarProps {
@@ -14,6 +14,10 @@ export interface AoraAvatarProps {
 	tint?: string;
 	/** Concrete Aora body shape; when omitted, the seed still picks one. */
 	shape?: string;
+	/** Projection gate. Chat slots stay on the compact `avatar` subset; the
+	 *  desktop companion and composer pet use `assistant` so drag, dictation
+	 *  and the idle ladder survive. */
+	surface?: AoraSurface;
 }
 
 /**
@@ -29,8 +33,9 @@ export function AoraAvatar({
 	className,
 	tint,
 	shape,
+	surface = "avatar",
 }: AoraAvatarProps): ReactNode {
-	const state = aoraStateFromSignals(signals ?? {}, "avatar");
+	const state = aoraStateFromSignals(signals ?? {}, surface);
 	const agent = { id: seed };
 	const body = shape && isListedShape(shape) ? (shape as ShapeId) : agentShape(agent);
 	const ink = tint?.trim() ? { flat: tint.trim() } : undefined;

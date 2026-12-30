@@ -29,6 +29,7 @@
  */
 
 import { COMPACT_MORPH_SPRING, setLocale, t } from "@musepi/client-core";
+import type { AgentSignals } from "@musepi/client-core/src/lib/agent-signals";
 import {
 	type CompanionActivity,
 	type CompanionArtDescriptor,
@@ -86,6 +87,7 @@ import {
 	useState,
 } from "react";
 import { createRoot } from "react-dom/client";
+import { MOTION_CLASS, motionIsOff, readMotionPreference } from "./lib/motion-pref";
 import { capsuleWindowSize } from "./lib/pet-capsule-frame";
 import { useDebouncedProximity } from "./lib/use-debounced-proximity";
 import { useSpringSize } from "./lib/use-spring-size";
@@ -291,6 +293,14 @@ function PetApp(): ReactNode {
 	// `mood` for the same reason the two axes exist at all: the mood picks the
 	// spritesheet row, the state picks the face / motion / effects.
 	const [sessionState, setSessionState] = useState<CompanionState | null>(null);
+	const [hostSignals, setHostSignals] = useState<AgentSignals | null>(null);
+	const [connection, setConnection] = useState<CompanionActivity["connection"]>("open");
+	const [pageHidden, setPageHidden] = useState(() => document.hidden);
+	const [motionOff, setMotionOff] = useState(() => {
+		const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		return motionIsOff(readMotionPreference()) || reduce;
+	});
+	const motionPushRef = useRef<boolean | null>(null);
 	const [hovering, setHovering] = useState(false);
 	// W480 — desktop capsule styles. The style and the associated bot ride the
 	// existing pet:activity push from the main window (this document's storage
@@ -547,6 +557,22 @@ function PetApp(): ReactNode {
 				});
 			}
 			if (payload.companionState) setSessionState(payload.companionState);
+			if (payload.agentSignals) setHostSignals(payload.agentSignals);
+			if (
+				payload.connection === "idle" ||
+				payload.connection === "connecting" ||
+				payload.connection === "open" ||
+				payload.connection === "closed"
+			) {
+				setConnection(payload.connection);
+			}
+			if (payload.motion === "full" || payload.motion === "reduced" || payload.motion === "off") {
+				const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+				const off = payload.motion !== "full" || reduce;
+				motionPushRef.current = payload.motion !== "full";
+				document.documentElement.classList.toggle(MOTION_CLASS, off);
+				setMotionOff(off);
+			}
 			if (
 				(payload.capsuleStyle === "classic" ||
 					payload.capsuleStyle === "pure" ||
@@ -1340,10 +1366,16 @@ function PetApp(): ReactNode {
 			doc.dataset.theme = resolved;
 			doc.dataset.colorScheme = resolved;
 			doc.style.colorScheme = resolved;
+			const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+			const prefOff = motionPushRef.current ?? motionIsOff(readMotionPreference());
+			const off = prefOff || reduce;
+			doc.classList.toggle(MOTION_CLASS, off);
+			setMotionOff(off);
 			applyCompanionPalette(doc);
 		};
 		applyScheme();
 		const mq = window.matchMedia("(prefers-color-scheme: dark)");
+		const motionMq = window.matchMedia("(prefers-reduced-motion: reduce)");
 		const onMq = (): void => {
 			try {
 				if ((readVersionedOneOf(THEME_KEY, ["system", "light", "dark"] as const) ?? "system") === "system") {
@@ -1354,7 +1386,17 @@ function PetApp(): ReactNode {
 			}
 		};
 		mq.addEventListener("change", onMq);
-		return () => mq.removeEventListener("change", onMq);
+		motionMq.addEventListener("change", applyScheme);
+		return () => {
+			mq.removeEventListener("change", onMq);
+			motionMq.removeEventListener("change", applyScheme);
+		};
+	}, []);
+
+	useEffect(() => {
+		const onVis = (): void => setPageHidden(document.hidden);
+		document.addEventListener("visibilitychange", onVis);
+		return () => document.removeEventListener("visibilitychange", onVis);
 	}, []);
 
 	// Capsule state (W480): the style decides whether the window shows the
@@ -1414,7 +1456,10 @@ function PetApp(): ReactNode {
 				: rectComposer
 					? [quickbar]
 					: [petEl, badge, quickbar];
-			const rects = parts.filter((el): el is HTMLElement => el !== null).map(el => el.getBoundingClientRect());
+			const attachStatus = document.querySelector<HTMLElement>(".pet-window__quickbar-attach-status");
+			const rects = [...parts, composerOpen ? quickbarMenu : null, attachStatus]
+				.filter((el): el is HTMLElement => el !== null)
+				.map(el => el.getBoundingClientRect());
 			const rect = unionCompanionCapsuleRects(rects);
 			void bridge.setPetHitbox?.(rect);
 			// W526/W568: shrink-wrap the transparent pet window to the capsule's
@@ -1795,6 +1840,9 @@ function PetApp(): ReactNode {
 	// Sleep owns the face. Petdex drag owns its walk row; the builtin keeps its
 	// poke expression while the gesture rig carries the drag.
 	const displayInteraction = (pet.kind === "petdex" && dragging) || sleeping ? null : interaction;
+	const motionPaused = pageHidden || sleeping || motionOff;
+	const daemonDown = connection === "closed";
+	const artFrozen = motionPaused || (pet.kind === "petdex" && displayMood === "hover");
 	// Explicit atlases own separate left/right rows. Mirroring those rows would
 	// reverse the direction a second time; legacy sheets still need the mirror.
 	const mirrored = pet.kind === "petdex" && ((flip && pet.pkg.format !== "atlas") || dockSide === "left");
@@ -1847,6 +1895,14 @@ function PetApp(): ReactNode {
 						onHide={hidePet}
 						mood={displayMood}
 						state={displayState}
+						interaction={displayInteraction}
+						hovering={hovering}
+						dragging={dragging}
+						sleeping={sleeping}
+						frozen={artFrozen}
+						dictating={dictateSnapshot?.phase === "recording" || dictateSnapshot?.phase === "transcribing"}
+						disconnected={daemonDown}
+						hostSignals={hostSignals}
 						gloss={decor.gloss}
 						accessory={decor.accessory}
 						badge={
@@ -1936,10 +1992,18 @@ function PetApp(): ReactNode {
 									body={petBody}
 									bead={petBead}
 									beadSize={petBeadSize}
-									frozen={pet.kind === "petdex" && displayMood === "hover"}
+									frozen={artFrozen}
 									gazeRef={gazeRef}
 									gestureRef={gestureRef}
 									interaction={displayInteraction}
+									hovering={hovering}
+									dragging={dragging}
+									sleeping={sleeping}
+									dictating={
+										dictateSnapshot?.phase === "recording" || dictateSnapshot?.phase === "transcribing"
+									}
+									disconnected={daemonDown}
+									hostSignals={hostSignals}
 									action={displayAction}
 									direction={flip ? "right" : "left"}
 									onActionEnd={() => {
@@ -1962,6 +2026,13 @@ function PetApp(): ReactNode {
 							)}
 						</div>
 					</>
+				)}
+				{connection && connection !== "open" && (
+					<span className="pet-window__link" role="status">
+						{connection === "connecting" || connection === "idle"
+							? t("settings.petConnectionConnecting")
+							: t("settings.petConnectionOffline")}
+					</span>
 				)}
 				{/* Quick bar: one control in two shapes (see pet-window.css).
 				 * Collapsed it is a thin sliver with no hit targets, so it

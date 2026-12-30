@@ -328,6 +328,9 @@ export interface CompanionActivity {
 	 *  summary (working / toolName / lastMessage…) and overloading one field
 	 *  with two shapes is how an IPC payload starts lying. */
 	companionState?: CompanionState;
+	/** Shared session facts for the Aora renderer. Optional so older pet
+	 *  windows keep working off mood + companionState. */
+	agentSignals?: AgentSignals;
 	bubble?: {
 		kind: "completed" | "error" | "question" | "subtask";
 		text: string;
@@ -350,6 +353,22 @@ export interface CompanionActivity {
 		sessionTitle: string | null;
 	};
 	approval?: { requestId: string; tool: string; bot?: CompanionBotIdentity } | null;
+	/** Pending AskCard request. Select-mode options can be answered on the
+	 *  bubble; dialog/input asks open the owning session. */
+	ask?: {
+		requestId: string;
+		title: string;
+		sessionId?: string;
+		mode: "select" | "input" | "dialog";
+		options?: string[] | null;
+		bot?: CompanionBotIdentity;
+	} | null;
+	/** Ask settled in the main window — drop the matching bubble. */
+	dismissAsk?: string;
+	/** Daemon connection of the main window. */
+	connection?: "idle" | "connecting" | "open" | "closed";
+	/** Motion preference mirrored because file:// storage events are unreliable. */
+	motion?: "full" | "reduced" | "off";
 	/** Recent sessions (label + timestamp) for the pet panel list. */
 	recentSessions?: { id: string; label: string; timestamp: number }[];
 	/** Unread completion count (pet badge). */

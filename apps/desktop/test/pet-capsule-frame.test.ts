@@ -14,25 +14,34 @@ interface PetAnchor {
 	centerX: number;
 	bottom: number;
 }
-const { anchoredPetFrame, createPetFrameAnchor, petAnchorFromBounds } = require("../electron/pet-frame.cjs") as {
-	anchoredPetFrame(input: {
-		current: PetBounds;
-		size: { width: number; height: number };
-		workArea: { x: number; y: number; width: number; height: number };
-		anchor?: PetAnchor;
-	}): PetBounds;
-	petAnchorFromBounds(bounds: PetBounds): PetAnchor;
-	createPetFrameAnchor(): {
-		current(): PetAnchor | null;
-		capture(bounds: PetBounds): PetAnchor | null;
-		clear(): void;
-		resize(input: {
+const { anchoredPetFrame, createPetFrameAnchor, petAnchorFromBounds, placeBubblesStackY } =
+	require("../electron/pet-frame.cjs") as {
+		anchoredPetFrame(input: {
 			current: PetBounds;
 			size: { width: number; height: number };
 			workArea: { x: number; y: number; width: number; height: number };
+			anchor?: PetAnchor;
 		}): PetBounds;
+		petAnchorFromBounds(bounds: PetBounds): PetAnchor;
+		placeBubblesStackY(input: {
+			petTop: number;
+			petBottom: number;
+			stackHeight: number;
+			workAreaY: number;
+			workAreaBottom: number;
+			gap: number;
+		}): number;
+		createPetFrameAnchor(): {
+			current(): PetAnchor | null;
+			capture(bounds: PetBounds): PetAnchor | null;
+			clear(): void;
+			resize(input: {
+				current: PetBounds;
+				size: { width: number; height: number };
+				workArea: { x: number; y: number; width: number; height: number };
+			}): PetBounds;
+		};
 	};
-};
 
 function box(left: number, top: number, width: number, height: number) {
 	return { left, top, right: left + width, bottom: top + height, width, height };
@@ -314,5 +323,28 @@ describe("W550 capsule anchor stability across morphs", () => {
 		const reconcile = main.slice(reconcileStart, main.indexOf("\n}\n", reconcileStart));
 		expect(reconcile).toContain("petFrameAnchor.capture(");
 		expect(main).toContain("petFrameAnchor.clear();");
+	});
+
+	test("placeBubblesStackY sits above the pet, then parks below when the work-area top is tight", () => {
+		expect(
+			placeBubblesStackY({
+				petTop: 400,
+				petBottom: 690,
+				stackHeight: 120,
+				workAreaY: 0,
+				workAreaBottom: 800,
+				gap: 8,
+			}),
+		).toBe(272);
+		expect(
+			placeBubblesStackY({
+				petTop: 20,
+				petBottom: 310,
+				stackHeight: 120,
+				workAreaY: 0,
+				workAreaBottom: 800,
+				gap: 8,
+			}),
+		).toBe(318);
 	});
 });

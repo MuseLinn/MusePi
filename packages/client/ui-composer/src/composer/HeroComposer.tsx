@@ -2399,6 +2399,8 @@ export function HeroComposer({
 												mood={hopping ? "dragging" : hovered ? "hover" : "rest"}
 												art={pet.art}
 												size={34}
+												hovering={hovered}
+												dragging={hopping}
 												gloss={pet.decor.gloss}
 												accessory={pet.decor.accessory}
 											/>

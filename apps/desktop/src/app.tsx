@@ -2213,6 +2213,8 @@ function AppInner(): ReactNode {
 		[connTargets],
 	);
 	const [status, setStatus] = useState<"idle" | "connecting" | "open" | "closed">("idle");
+	const statusRef = useRef(status);
+	statusRef.current = status;
 	const [error, setError] = useState<string | null>(null);
 	// GUI motion packs (extension center → injected <style>): declared
 	// before any early return — the booting splash early-returns and React
@@ -3171,6 +3173,23 @@ function AppInner(): ReactNode {
 				next.sessionId !== undefined &&
 				next.sessionId === dockSessionIdRef.current &&
 				!documentUnfocused(typeof document === "undefined" ? undefined : document);
+			const askBot = companionBotFor(
+				next.sessionId ? sessionMetaRef.current.get(next.sessionId)?.agentRole : undefined,
+				botIdentitiesRef.current,
+				botPhotosRef.current,
+			);
+			void (
+				window as unknown as { electronAPI?: { petActivity?(payload: unknown): Promise<unknown> } }
+			).electronAPI?.petActivity?.({
+				ask: {
+					requestId: next.requestId,
+					title: next.title,
+					sessionId: next.sessionId,
+					mode: next.mode,
+					options: next.options,
+					...(askBot ? { bot: askBot } : {}),
+				},
+			});
 			if (viewingFocusedSession && !notifyWhileFocused()) return;
 			const extraQuestions = (next.questions ?? [])
 				.slice(1)
@@ -3197,6 +3216,9 @@ function AppInner(): ReactNode {
 		unregisterPendingAsk(requestId);
 		removeNotificationHistoryBySource(key);
 		dismissActionToastSource(key);
+		void (
+			window as unknown as { electronAPI?: { petActivity?(payload: unknown): Promise<unknown> } }
+		).electronAPI?.petActivity?.({ dismissAsk: requestId });
 	}, []);
 	// MCP authorization card: one parked browser grant per session. It stays
 	// until the daemon reports a terminal state, so the settling frame carries
@@ -9745,6 +9767,7 @@ function AppInner(): ReactNode {
 		if (!electronAPI?.petActivity) return;
 		let lastMood: string | null = null;
 		let lastPetState: string | null = null;
+		let lastSignalKey: string | null = null;
 		let lastStatePush = 0;
 		// W480 — the capsule style and the bot associated with the companion
 		// (the selected bot chat). The pet window is a separate file://
@@ -9801,8 +9824,11 @@ function AppInner(): ReactNode {
 			const activeState: CompanionState | null = activeSnap
 				? companionStateFromSignals(agentSignalsFromSnapshot(activeSnap))
 				: null;
-			const activeAttention: "approval" | undefined =
-				activeSnap && (activeSnap.approvals?.length ?? 0) > 0 ? "approval" : undefined;
+			const selectedAsk = pendingAsksRef.current.some(
+				ask => ask.sessionId === undefined || ask.sessionId === selected,
+			);
+			const activeAttention: "approval" | "question" | undefined =
+				activeSnap && (activeSnap.approvals?.length ?? 0) > 0 ? "approval" : selectedAsk ? "question" : undefined;
 			for (const [id, meta] of sessionMetaRef.current) {
 				if (meta.subagent || meta.advisor) continue;
 				const title = meta.title ?? findLabel(treeRef.current, id) ?? t("settings.petSessionUntitled");
@@ -9893,6 +9919,14 @@ function AppInner(): ReactNode {
 			const now = Date.now();
 			if (!force && now - lastStatePush < 1_000) return;
 			lastStatePush = now;
+			const selectedAsks = pendingAsksRef.current.filter(
+				ask => ask.sessionId === undefined || ask.sessionId === selectedIdRef.current,
+			).length;
+			const liveSignals = agentSignalsFromSnapshot(snap, {
+				now,
+				unread: unreadSessionsRef.current.size,
+				questions: selectedAsks,
+			});
 			// Latest active tool + last assistant text (≤80 chars) — the
 			// pet panel's "what is the agent doing" summary.
 			const tools = [...snap.activeTools.values()];
@@ -9917,11 +9951,15 @@ function AppInner(): ReactNode {
 					sessionTitle: activeLabelRef.current,
 				},
 				sessions: buildSessionCards(toolName, lastMessage, snap.working, snap),
+				agentSignals: liveSignals,
 				// The pet window cannot read this window's localStorage —
 				// carry the locale so its panel strings match the UI, and the
 				// resolved scheme so its chrome follows light/dark.
 				locale: getLocaleSnapshot(),
 				theme: document.documentElement.dataset.theme === "light" ? "light" : "dark",
+				accent: resolvedAccent(document.documentElement) ?? undefined,
+				motion: readMotionPreference(),
+				connection: statusRef.current,
 				capsuleStyle: companionCapsuleStyle(),
 				bot: currentPetBot(),
 			});
@@ -9935,15 +9973,23 @@ function AppInner(): ReactNode {
 			const snap = store?.getSnapshot();
 			if (!snap) return;
 			const cards = buildSessionCards(null, null, snap.working, snap);
-			const activeState = companionStateFromSignals(
-				agentSignalsFromSnapshot(snap, { unread: unreadSessionsRef.current.size }),
-			);
+			const selectedAsks = pendingAsksRef.current.filter(
+				ask => ask.sessionId === undefined || ask.sessionId === selectedIdRef.current,
+			).length;
+			const signals = agentSignalsFromSnapshot(snap, {
+				now: Date.now(),
+				unread: unreadSessionsRef.current.size,
+				questions: selectedAsks,
+			});
+			const activeState = companionStateFromSignals(signals);
 			const mood = aggregateCompanionMood(cards, companionMoodOfState(activeState));
 			const state = aggregateCompanionState(cards, activeState);
-			if (mood !== lastMood || state !== lastPetState) {
+			const signalKey = `${signals.phase ?? ""}:${signals.activity ?? ""}:${signals.approvals ?? 0}:${signals.questions ?? 0}:${signals.streaming === true}:${signals.working === true}`;
+			if (mood !== lastMood || state !== lastPetState || signalKey !== lastSignalKey) {
 				lastMood = mood;
 				lastPetState = state;
-				void electronAPI.petActivity?.({ mood, companionState: state });
+				lastSignalKey = signalKey;
+				void electronAPI.petActivity?.({ mood, companionState: state, agentSignals: signals });
 			}
 		};
 		let unsub: (() => void) | null = null;
@@ -10181,9 +10227,15 @@ function AppInner(): ReactNode {
 		const unsubReq = electronAPI.onPetStateRequest?.(() => {
 			lastMood = null; // force a resend
 			lastPetState = null;
+			lastSignalKey = null;
 			lastStatePush = 0;
 			pushMood();
 			pushState(true);
+			void electronAPI.petActivity?.({
+				accent: resolvedAccent(document.documentElement) ?? undefined,
+				motion: readMotionPreference(),
+				connection: statusRef.current,
+			});
 			// The pet window (re)loaded — its localStorage carries no petdex
 			// state: re-push the active pet descriptor alongside the rest.
 			void electronAPI.petActivity?.({ pet: activeCompanionArt() });
@@ -10205,6 +10257,30 @@ function AppInner(): ReactNode {
 				}
 			} else if (cmd.type === "approve" && cmd.requestId) {
 				void decideApproval(cmd.requestId, cmd.approved === true);
+			} else if (cmd.type === "ask-answer" && cmd.requestId) {
+				const ask = pendingAsksRef.current.find(item => item.requestId === cmd.requestId);
+				const sessionId = ask?.sessionId ?? selectedIdRef.current;
+				const client = sessionId ? sessionRpcFor(sessionId) : rpcRef.current;
+				removePendingAsk(cmd.requestId);
+				if (client && sessionId) {
+					void client
+						.request("session.askAnswer", {
+							sessionId,
+							requestId: cmd.requestId,
+							answer: typeof cmd.text === "string" ? cmd.text : null,
+						})
+						.catch(() => {});
+				}
+				void electronAPI.petActivity?.({ dismissAsk: cmd.requestId });
+			} else if (cmd.type === "mini-chat") {
+				const id = selectedIdRef.current;
+				if (id) {
+					void openMiniChat(id).then(ok => {
+						if (!ok) void openSession(id);
+					});
+				} else {
+					void openMiniChat();
+				}
 			} else if (cmd.type === "new-chat") {
 				// Pet quick bar: start a fresh chat. The window is already
 				// focused (the main process focuses it), so this lands the

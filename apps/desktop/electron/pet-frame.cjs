@@ -88,4 +88,13 @@ function createPetFrameAnchor() {
 	};
 }
 
-module.exports = { anchoredPetFrame, createPetFrameAnchor, petAnchorFromBounds };
+/** Vertical placement for the bubbles stack. Prefer sitting above the pet;
+ *  when the work-area top leaves no room, park below the pet window and
+ *  clamp into the work area so the stack never covers the sprite. */
+function placeBubblesStackY({ petTop, petBottom, stackHeight, workAreaY, workAreaBottom, gap }) {
+	const above = petTop - gap - stackHeight;
+	if (above >= workAreaY) return above;
+	return Math.min(petBottom + gap, workAreaBottom - stackHeight);
+}
+
+module.exports = { anchoredPetFrame, createPetFrameAnchor, petAnchorFromBounds, placeBubblesStackY };
