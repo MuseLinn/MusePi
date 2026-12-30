@@ -51,7 +51,7 @@ import {
 	setBlockGlyph,
 	type TailState,
 } from "@musepi/client-markdown";
-import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
+import { useDeepScrollShadow } from "@musepi/client-ui-primitives/src/client/scroll-shadow";
 import { dispatchPetInteraction } from "../../lib/companion-events";
 import { buildDeepLink, deepLinkRegistry, dispatchDeepLink } from "../../lib/deep-link/registry";
 import { electronBridge } from "../../lib/electron-bridge";

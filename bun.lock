@@ -480,6 +480,7 @@
       "version": "0.9.0",
       "dependencies": {
         "@musepi/client-core": "workspace:*",
+        "@musepi/client-motion": "workspace:*",
         "@musepi/client-ui-status": "workspace:*",
         "lucide-react": "^1.24.0",
         "react": "catalog:",

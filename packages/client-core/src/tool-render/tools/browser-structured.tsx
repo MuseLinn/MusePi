@@ -1,4 +1,4 @@
-import { Disclosure } from "@musepi/client-ui-primitives/client";
+import { Disclosure } from "@musepi/client-ui-primitives/src/client/Disclosure";
 import { Camera, FileText, Globe, ListChecks, MessageSquareWarning, MousePointerClick } from "lucide-react";
 import type { ReactNode } from "react";
 import { t } from "../../i18n/index.js";

@@ -1,4 +1,4 @@
-import { animateSpring, motionDisabled, type SpringOptions } from "@musepi/client-core";
+import { animateSpring, motionDisabled, type SpringOptions } from "@musepi/client-motion/client";
 import type { ReactNode } from "react";
 import { useLayoutEffect, useRef } from "react";
 

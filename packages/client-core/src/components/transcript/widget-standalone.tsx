@@ -12,7 +12,7 @@
  * transcript and the GUI sidebar tab alike).
  */
 
-import { useFloatingMenu } from "@musepi/client-ui-primitives/client";
+import { useFloatingMenu } from "@musepi/client-ui-primitives/src/client/use-floating-menu";
 import type { ToolResultMessage } from "@musepi/pi-wire";
 import { Check as CheckIconData, Code2 as Code2IconData, Copy as CopyIconData, Eye as EyeIconData } from "lucide";
 import {

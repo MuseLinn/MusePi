@@ -1,4 +1,4 @@
-import { attachInvisibleInk, type InvisibleInkController } from "@musepi/client-core";
+import { attachInvisibleInk, type InvisibleInkController } from "@musepi/client-motion/client";
 import { type ReactNode, useEffect, useRef } from "react";
 
 export interface InvisibleInkProps {

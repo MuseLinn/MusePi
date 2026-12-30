@@ -16,6 +16,7 @@
 	},
 	"dependencies": {
 		"@musepi/client-core": "workspace:*",
+		"@musepi/client-motion": "workspace:*",
 		"@musepi/client-ui-status": "workspace:*",
 		"react": "catalog:",
 		"react-dom": "catalog:",

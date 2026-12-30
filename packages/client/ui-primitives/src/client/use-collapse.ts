@@ -1,4 +1,4 @@
-import { motionDisabled } from "@musepi/client-core";
+import { motionDisabled } from "@musepi/client-motion/client";
 import { useCallback, useLayoutEffect, useRef } from "react";
 
 const EXPAND_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";

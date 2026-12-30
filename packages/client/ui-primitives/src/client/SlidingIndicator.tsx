@@ -1,5 +1,5 @@
 import "./SlidingIndicator.css";
-import { motionDisabled } from "@musepi/client-core";
+import { motionDisabled } from "@musepi/client-motion/client";
 import {
 	type CSSProperties,
 	type ReactNode,

@@ -1,4 +1,4 @@
-import { motionDisabled } from "@musepi/client-core";
+import { motionDisabled } from "@musepi/client-motion/client";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import "./FoldRegion.css";
 

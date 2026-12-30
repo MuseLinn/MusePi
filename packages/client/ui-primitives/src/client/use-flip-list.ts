@@ -1,4 +1,4 @@
-import { motionDisabled } from "@musepi/client-core";
+import { motionDisabled } from "@musepi/client-motion/client";
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
