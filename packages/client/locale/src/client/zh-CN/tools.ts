@@ -736,6 +736,13 @@ export const tools = {
 	"tools.installedSkillsStatusWithEnabledWithDisabledWithTotal":
 		"已启用 {enabled} · 已停用 {disabled} · 共 {total} 个技能",
 	"tools.skillTabOverview": "概览",
+	"tools.rulesTabWithCount": "规则 {count}",
+	"tools.rulesSearch": "搜索规则文件或插件规则…",
+	"tools.rulesFilterContext": "上下文文件",
+	"tools.rulesFilterPlugins": "插件规则",
+	"tools.rulesEmpty": "当前没有匹配的规则文档",
+	"tools.rulesOpenFile": "打开所在位置",
+	"tools.rulesOpenPlugin": "查看所属插件",
 	"tools.skillTabSkillmd": "SKILL.md",
 	"tools.skillTabVersions": "版本记录",
 	"tools.skillInvoke": "在会话中调用",

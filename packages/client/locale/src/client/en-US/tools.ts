@@ -762,6 +762,13 @@ export const tools = {
 	"tools.installedSkillsStatusWithEnabledWithDisabledWithTotal":
 		"{enabled} enabled · {disabled} disabled · {total} skills total",
 	"tools.skillTabOverview": "Overview",
+	"tools.rulesTabWithCount": "Rules {count}",
+	"tools.rulesSearch": "Search rule files or plugin rules…",
+	"tools.rulesFilterContext": "Context files",
+	"tools.rulesFilterPlugins": "Plugin rules",
+	"tools.rulesEmpty": "No matching rule documents",
+	"tools.rulesOpenFile": "Reveal file",
+	"tools.rulesOpenPlugin": "Open plugin",
 	"tools.skillTabSkillmd": "SKILL.md",
 	"tools.skillTabVersions": "Versions",
 	"tools.skillInvoke": "Use in session",

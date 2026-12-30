@@ -17,6 +17,7 @@ import {
 	readPluginPackages,
 	setPluginManagementEnabled,
 } from "@musepi/client-ui-plugin-market/src/client/plugin-management";
+import { RulesOverviewPane } from "@musepi/client-ui-plugin-market/src/client/RulesOverviewPane";
 import { SkillMarketView } from "@musepi/client-ui-plugin-market/src/client/SkillMarketView";
 import {
 	type PluginPackageEntry as PluginEntry,
@@ -31,8 +32,8 @@ import ConnectorsSettingsPage from "../connectors-settings/page";
  *  The tab UNION lives in `lib/capability-nav` so the second-tier panel and
  *  this page cannot drift; this alias keeps the page's public prop shape. */
 export type Tab = CapabilityTab;
-/** 技能 tab 的两个子分段 (设计稿 frame 01/02):发现 / 我安装的 N。 */
-type SkillPane = "discover" | "installed";
+/** 技能 tab 的子分段:发现 / 我安装的 N / 规则 N。 */
+type SkillPane = "discover" | "installed" | "rules";
 
 /** The page body is the single scroll surface. Its tool row (search / count /
  *  add) sits flush at the top as a sticky bar with zero vertical jump between
@@ -87,6 +88,7 @@ export function CapabilityCenterPage({
 	// 「我安装的 N」的计数:只为标签上的数字,列表本身由 CapabilityCenter
 	// 自己拉取(它有 warnings/来源过滤等更完整的模型)。
 	const [installedCount, setInstalledCount] = useState(0);
+	const [rulesCount, setRulesCount] = useState(0);
 	// 插件 tab 的可管理条目数：由 UnifiedPluginsView 按它实际展示的清单上报
 	// （官方 manage 层 + 插件包 + 未归属模块），不再用 plugins.packages 的
 	// 安装包数量冒充——那个值在没有市场安装时是 0，与页面内容不符。
@@ -269,6 +271,7 @@ export function CapabilityCenterPage({
 						options={[
 							{ value: "discover", label: t("general.discover") },
 							{ value: "installed", label: t("general.installedWithCount", { count: installedCount }) },
+							{ value: "rules", label: t("tools.rulesTabWithCount", { count: rulesCount }) },
 						]}
 						onChange={next => setSkillPane(next)}
 						ariaLabel={t("tools.capabilityCenter")}
@@ -310,6 +313,11 @@ export function CapabilityCenterPage({
 						<div className={`gui-capability-pane${skillPane === "installed" ? " gui-capability-pane--on" : ""}`}>
 							<ScrollHeaderScope active={tab === "skills" && skillPane === "installed"}>
 								<CapabilityCenter rpc={rpc} />
+							</ScrollHeaderScope>
+						</div>
+						<div className={`gui-capability-pane${skillPane === "rules" ? " gui-capability-pane--on" : ""}`}>
+							<ScrollHeaderScope active={tab === "skills" && skillPane === "rules"}>
+								<RulesOverviewPane rpc={rpc} onCountChange={setRulesCount} />
 							</ScrollHeaderScope>
 						</div>
 					</div>
