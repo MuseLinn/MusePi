@@ -73,10 +73,41 @@ async function runCommand(
 	}
 }
 
+function parseBytecodeDepth(value: string | undefined): number {
+	if (value === undefined || value === "") return 0;
+	const parsed = Number(value);
+	if (!Number.isInteger(parsed) || parsed < 0) {
+		throw new Error(`Invalid MUSEPI_COMPILE_BYTECODE_DEPTH: ${value}`);
+	}
+	return parsed;
+}
+
+function parseListOption(value: string | undefined): string[] | undefined {
+	if (!value) return undefined;
+	const items = value
+		.split(",")
+		.map(item => item.trim())
+		.filter(Boolean);
+	return items.length > 0 ? items : undefined;
+}
+
 async function main(): Promise<void> {
 	const crossBuild = resolveCrossBuild(Bun.env.CROSS_TARGET);
 	const useAot = Bun.env.MUSEPI_COMPILE_AOT === "1";
-	const useTrim = Bun.env.MUSEPI_COMPILE_TRIM === "1";
+	const trim = useAot
+		? Bun.env.MUSEPI_COMPILE_TRIM === "1"
+			? true
+			: undefined
+		: Bun.env.MUSEPI_COMPILE_TRIM === "0"
+			? false
+			: undefined;
+	const bytecode = useAot ? false : Bun.env.MUSEPI_COMPILE_BYTECODE !== "0";
+	const bytecodeDepth = parseBytecodeDepth(Bun.env.MUSEPI_COMPILE_BYTECODE_DEPTH);
+	const bytecodeOrder = parseListOption(Bun.env.MUSEPI_COMPILE_BYTECODE_ORDER);
+	const functionSource = useAot ? Bun.env.MUSEPI_COMPILE_KEEP_FUNCTION_SOURCE === "1" : undefined;
+	const aotOrder = useAot ? parseListOption(Bun.env.MUSEPI_COMPILE_AOT_ORDER) : undefined;
+	const aotRecordOrder = useAot && Bun.env.MUSEPI_COMPILE_AOT_RECORD_ORDER === "1";
+	const explain = useAot ? parseListOption(Bun.env.MUSEPI_COMPILE_EXPLAIN) : undefined;
 	if (useAot && crossBuild) {
 		throw new Error("MUSEPI_COMPILE_AOT=1 cannot be combined with CROSS_TARGET. Build on the target host instead.");
 	}
@@ -105,7 +136,14 @@ async function main(): Promise<void> {
 				target: crossBuild?.target,
 				executablePath: Bun.env.BUN_COMPILE_EXECUTABLE_PATH || undefined,
 				aot: useAot,
-				trim: useTrim,
+				trim,
+				bytecode,
+				bytecodeDepth,
+				bytecodeOrder,
+				functionSource,
+				aotOrder,
+				aotRecordOrder,
+				explain,
 				skipBuiltinCodesign: shouldAdhocSign,
 			});
 

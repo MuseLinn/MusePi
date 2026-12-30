@@ -6,6 +6,25 @@ import { createLegacyPiVirtualModulePlugin } from "./legacy-pi-virtual-module";
 /** Native runtime dependencies always resolved from the on-demand install instead of embedded into compiled binaries. */
 export const COMPILED_EXTERNAL_DEPENDENCIES: readonly string[] = Object.freeze(["fastembed", "onnxruntime-node"]);
 
+/** Bun 1.5 `compile.trim` configuration: boolean or explicit feature allow/remove lists. */
+export type BunCompileTrimOption =
+	| boolean
+	| {
+			readonly allow?: readonly string[];
+			readonly remove?: readonly string[];
+	  };
+
+/**
+ * Safe non-AOT trim profile for MusePi's standalone CLI binary: keeps the `bun`
+ * CLI runtime surface required by `BUN_BE_BUN=1` (`install`, script execution,
+ * runtime `Bun.build()`) while stripping heavy unused CLI subcommands.
+ */
+export const SAFE_COMPILED_CLI_TRIM: { readonly allow: readonly string[]; readonly remove: readonly string[] } =
+	Object.freeze({
+		allow: Object.freeze(["cli"]),
+		remove: Object.freeze(["lint", "fmt", "check", "aot", "test", "repl", "create", "upgrade"]),
+	});
+
 /** Inputs shared by local and release coding-agent binary builds. */
 export interface CodingAgentCompileOptions {
 	/** Absolute repository root used for package resolution. */
@@ -36,15 +55,55 @@ export interface CodingAgentCompileOptions {
 	 *  disk-based plugins/extensions at runtime. Defaults to `true` when
 	 *  `aot` is enabled because MusePi extracts native addons to disk. */
 	readonly aotAllowCodeFromDisk?: boolean;
-	/** Opt into Bun 1.5 runtime API trimming (`--trim`) to shrink compiled binaries. */
-	readonly trim?: boolean;
+	/** Bun 1.5 runtime API trimming (`--trim`). Non-AOT builds default to
+	 *  `SAFE_COMPILED_CLI_TRIM` (keeping `cli` for `BUN_BE_BUN=1`); `false`
+	 *  disables trimming; `true` in non-AOT normalizes to `SAFE_COMPILED_CLI_TRIM`. */
+	readonly trim?: BunCompileTrimOption;
+	/** Non-AOT bytecode caching (`format: "esm"`). Defaults to `true`. */
+	readonly bytecode?: boolean;
+	/** Nesting depth for bytecode caching. Defaults to `0` when bytecode is on. */
+	readonly bytecodeDepth?: number;
+	/** Optional profile-guided bytecode order file(s). */
+	readonly bytecodeOrder?: string | readonly string[];
+	/** With AOT: embed function source code for `fn.toString()`. Defaults to `false`. */
+	readonly functionSource?: boolean;
+	/** With AOT: profile-guided order file(s) from `--aot-record-order`. */
+	readonly aotOrder?: string | readonly string[];
+	/** With AOT: build an executable that writes an order profile when run. */
+	readonly aotRecordOrder?: boolean;
+	/** With AOT: diagnostic report kinds (e.g. `"trim"`, `"guards"`, `"json"`). */
+	readonly explain?: string | readonly string[];
 }
 
-/** Bun 1.5 extends `CompileBuildOptions` with experimental AOT options not yet listed in `bun-types`. */
-export interface CodingAgentCompileBuildOptions extends Bun.CompileBuildOptions {
+/** Bun 1.5 extends `CompileBuildOptions` with experimental options; omit narrowed base fields so readonly tuples and string flags typecheck cleanly under Bun's built-in definitions. */
+export interface CodingAgentCompileBuildOptions extends Omit<
+	Bun.CompileBuildOptions,
+	"trim" | "bytecodeOrder" | "aotOrder" | "explain"
+> {
 	readonly aot?: boolean;
 	readonly aotAllowCodeFromDisk?: boolean;
-	readonly trim?: boolean;
+	readonly trim?: BunCompileTrimOption;
+	readonly functionSource?: boolean;
+	readonly bytecodeOrder?: string | readonly string[];
+	readonly aotOrder?: string | readonly string[];
+	readonly aotRecordOrder?: boolean;
+	readonly explain?: string | readonly string[];
+}
+
+/** Resolve the effective trim option for a build (non-AOT keeps `cli` unless explicitly overridden). */
+export function resolveCompileTrim(
+	options: Pick<CodingAgentCompileOptions, "aot" | "trim">,
+): BunCompileTrimOption | undefined {
+	if (options.aot) {
+		return options.trim ? options.trim : undefined;
+	}
+	if (options.trim === false) {
+		return undefined;
+	}
+	if (options.trim === undefined || options.trim === true) {
+		return SAFE_COMPILED_CLI_TRIM;
+	}
+	return options.trim;
 }
 
 /** Validate and construct the `compile` block passed to `Bun.build`. */
@@ -55,17 +114,27 @@ export function buildCompileConfig(options: CodingAgentCompileOptions): CodingAg
 				"Bun AOT compilation does not support cross-compilation (target or executablePath). Build on the target host without target.",
 			);
 		}
+		const resolvedTrim = resolveCompileTrim(options);
 		return {
 			outfile: options.outfile,
 			aot: true,
 			aotAllowCodeFromDisk: options.aotAllowCodeFromDisk ?? true,
-			...(options.trim ? { trim: true } : {}),
+			functionSource: options.functionSource ?? false,
+			...(resolvedTrim ? { trim: resolvedTrim } : {}),
+			...(options.aotOrder ? { aotOrder: options.aotOrder } : {}),
+			...(options.aotRecordOrder ? { aotRecordOrder: true } : {}),
+			...(options.explain ? { explain: options.explain } : {}),
 			autoloadBunfig: false,
 			autoloadDotenv: false,
 			autoloadTsconfig: false,
 			autoloadPackageJson: false,
 		};
 	}
+	const resolvedTrim = resolveCompileTrim(options);
+	const bytecodeEnabled = options.bytecode ?? true;
+	// Bun 1.5's trimmer strips runtime package.json/tsconfig.json loading unless
+	// autoload is enabled, which breaks `BUN_BE_BUN=1 <exe> <script.js>` with exit 70.
+	const needsRuntimeConfigLoad = Boolean(resolvedTrim);
 	return {
 		...(options.executablePath
 			? { executablePath: options.executablePath }
@@ -73,11 +142,12 @@ export function buildCompileConfig(options: CodingAgentCompileOptions): CodingAg
 				? { target: options.target }
 				: {}),
 		outfile: options.outfile,
-		...(options.trim ? { trim: true } : {}),
+		...(resolvedTrim ? { trim: resolvedTrim } : {}),
+		...(bytecodeEnabled && options.bytecodeOrder ? { bytecodeOrder: options.bytecodeOrder } : {}),
 		autoloadBunfig: false,
 		autoloadDotenv: false,
-		autoloadTsconfig: false,
-		autoloadPackageJson: false,
+		autoloadTsconfig: needsRuntimeConfigLoad,
+		autoloadPackageJson: needsRuntimeConfigLoad,
 	};
 }
 
@@ -93,12 +163,13 @@ function metafilePathForOutfile(outfile: string): string {
  */
 export async function compileCodingAgent(options: CodingAgentCompileOptions): Promise<void> {
 	const compileConfig = buildCompileConfig(options);
+	const bytecodeEnabled = !options.aot && (options.bytecode ?? true);
 	const previousCodesignSetting = Bun.env.BUN_NO_CODESIGN_MACHO_BINARY;
 	if (options.skipBuiltinCodesign) {
 		Bun.env.BUN_NO_CODESIGN_MACHO_BINARY = "1";
 	}
 	try {
-		const output = await Bun.build({
+		const buildConfig: Bun.BuildConfig = {
 			entrypoints: [options.entrypoint],
 			metafile: true,
 			// No `root`: a repo-root root makes Bun.build resolve @musepi/*
@@ -115,12 +186,24 @@ export async function compileCodingAgent(options: CodingAgentCompileOptions): Pr
 			},
 			minify: {
 				identifiers: options.minifyIdentifiers ?? false,
+				whitespace: true,
+				syntax: true,
 				keepNames: true,
 			},
+			// Explicit `format: "esm"` is mandatory with `bytecode: true`; omitting it
+			// makes Bun silently fall back to CJS bytecode.
+			...(bytecodeEnabled
+				? {
+						format: "esm" as const,
+						bytecode: true,
+						bytecodeDepth: options.bytecodeDepth ?? 0,
+					}
+				: {}),
 			plugins: [await createLegacyPiVirtualModulePlugin()],
-			compile: compileConfig,
+			compile: compileConfig as Bun.CompileBuildOptions,
 			throw: false,
-		});
+		};
+		const output = await Bun.build(buildConfig);
 		if (!output.success) {
 			throw new Error(`Coding-agent binary bundle failed:\n${output.logs.map(log => log.message).join("\n")}`);
 		}

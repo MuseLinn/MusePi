@@ -3,7 +3,12 @@
 import * as fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import * as path from "node:path";
-import { compileCodingAgent, COMPILED_EXTERNAL_DEPENDENCIES } from "../packages/coding-agent/scripts/compile-binary";
+import {
+	type BunCompileTrimOption,
+	compileCodingAgent,
+	COMPILED_EXTERNAL_DEPENDENCIES,
+	resolveCompileTrim,
+} from "../packages/coding-agent/scripts/compile-binary";
 
 interface BinaryTarget {
 	id: string;
@@ -26,10 +31,58 @@ if (
 	throw new Error("@huggingface/transformers package manifest has no string version");
 }
 const transformersVersion = transformersManifest.version;
+
+function flagValue(name: string): string | undefined {
+	const prefix = `${name}=`;
+	const inline = process.argv.find(arg => arg.startsWith(prefix));
+	if (inline) return inline.slice(prefix.length);
+	const idx = process.argv.indexOf(name);
+	if (idx >= 0) return process.argv[idx + 1];
+	return undefined;
+}
+
+function parseListOption(value: string | undefined): string[] | undefined {
+	if (!value) return undefined;
+	const items = value
+		.split(",")
+		.map(item => item.trim())
+		.filter(Boolean);
+	return items.length > 0 ? items : undefined;
+}
+
+function parseBytecodeDepth(value: string | undefined): number {
+	if (value === undefined || value === "") return 0;
+	const parsed = Number(value);
+	if (!Number.isInteger(parsed) || parsed < 0) {
+		throw new Error(`Invalid bytecode depth: ${value}`);
+	}
+	return parsed;
+}
+
 // Worker threads re-enter the binary's single CLI host entry.
 const isDryRun = process.argv.includes("--dry-run");
 const useAot = process.argv.includes("--aot") || Bun.env.MUSEPI_COMPILE_AOT === "1";
-const useTrim = process.argv.includes("--trim") || Bun.env.MUSEPI_COMPILE_TRIM === "1";
+const disableTrim = process.argv.includes("--no-trim") || Bun.env.MUSEPI_COMPILE_TRIM === "0";
+const forceTrim = process.argv.includes("--trim") || Bun.env.MUSEPI_COMPILE_TRIM === "1";
+const trimOption: BunCompileTrimOption | undefined = useAot
+	? forceTrim
+		? true
+		: undefined
+	: disableTrim
+		? false
+		: undefined;
+const bytecodeEnabled = useAot
+	? false
+	: !(process.argv.includes("--no-bytecode") || Bun.env.MUSEPI_COMPILE_BYTECODE === "0");
+const bytecodeDepth = parseBytecodeDepth(flagValue("--bytecode-depth") ?? Bun.env.MUSEPI_COMPILE_BYTECODE_DEPTH);
+const bytecodeOrder = parseListOption(flagValue("--bytecode-order") ?? Bun.env.MUSEPI_COMPILE_BYTECODE_ORDER);
+const keepFunctionSource =
+	process.argv.includes("--keep-function-source") || Bun.env.MUSEPI_COMPILE_KEEP_FUNCTION_SOURCE === "1";
+const functionSource = useAot ? keepFunctionSource : undefined;
+const aotOrder = useAot ? parseListOption(flagValue("--aot-order") ?? Bun.env.MUSEPI_COMPILE_AOT_ORDER) : undefined;
+const aotRecordOrder =
+	useAot && (process.argv.includes("--aot-record-order") || Bun.env.MUSEPI_COMPILE_AOT_RECORD_ORDER === "1");
+const explain = useAot ? parseListOption(flagValue("--explain") ?? Bun.env.MUSEPI_COMPILE_EXPLAIN) : undefined;
 const aotAllowCodeFromDisk = !process.argv.includes("--no-aot-allow-code-from-disk");
 
 /**
@@ -154,14 +207,22 @@ async function buildBinary(target: BinaryTarget): Promise<void> {
 	}
 	await embedNative(target);
 	if (isDryRun) {
-		const trimSuffix = useTrim ? " trim=true" : "";
+		const resolvedTrim = resolveCompileTrim({ aot: useAot, trim: trimOption });
+		const trimLabel =
+			resolvedTrim === undefined
+				? "false"
+				: resolvedTrim === true
+					? "true"
+					: `allow:${resolvedTrim.allow?.join(",") ?? ""}|remove:${resolvedTrim.remove?.join(",") ?? ""}`;
+		const trimSuffix = ` trim=${trimLabel}`;
 		if (useAot) {
 			console.log(
-				`DRY RUN Bun.build aot=true aotAllowCodeFromDisk=${aotAllowCodeFromDisk}${trimSuffix} outfile=${target.outfile} external=${COMPILED_EXTERNAL_DEPENDENCIES.join(",")}`,
+				`DRY RUN Bun.build aot=true aotAllowCodeFromDisk=${aotAllowCodeFromDisk} functionSource=${functionSource ?? false}${trimSuffix} outfile=${target.outfile} external=${COMPILED_EXTERNAL_DEPENDENCIES.join(",")}`,
 			);
 		} else {
+			const bytecodeLabel = bytecodeEnabled ? `esm:depth=${bytecodeDepth}` : "false";
 			console.log(
-				`DRY RUN Bun.build target=${target.target}${trimSuffix} outfile=${target.outfile} external=${COMPILED_EXTERNAL_DEPENDENCIES.join(",")}`,
+				`DRY RUN Bun.build target=${target.target} bytecode=${bytecodeLabel}${trimSuffix} outfile=${target.outfile} external=${COMPILED_EXTERNAL_DEPENDENCIES.join(",")}`,
 			);
 		}
 		return;
@@ -174,7 +235,14 @@ async function buildBinary(target: BinaryTarget): Promise<void> {
 		transformersVersion,
 		target: useAot ? undefined : target.target,
 		aot: useAot,
-		trim: useTrim,
+		trim: trimOption,
+		bytecode: bytecodeEnabled,
+		bytecodeDepth,
+		bytecodeOrder,
+		functionSource,
+		aotOrder,
+		aotRecordOrder,
+		explain,
 		aotAllowCodeFromDisk: useAot ? aotAllowCodeFromDisk : undefined,
 		minifyIdentifiers: true,
 		skipBuiltinCodesign: shouldAdhocSignDarwinBinary(target),

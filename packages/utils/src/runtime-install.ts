@@ -341,11 +341,40 @@ async function readPipe(stream: ReadableStream<Uint8Array> | null): Promise<stri
 	return new Response(stream).text();
 }
 
-async function runRuntimeInstall(runtimeDir: string): Promise<void> {
-	// `process.execPath` is plain bun in source/bundle mode and the compiled
-	// binary otherwise; BUN_BE_BUN makes the compiled binary act as bun.
-	const proc = Bun.spawn([process.execPath, "install", "--cwd", runtimeDir, "--production"], {
-		env: { ...Bun.env, BUN_BE_BUN: "1" },
+const BUN_BE_BUN_MISSING_MARKER = "BUN_BE_BUN is set, but this executable";
+
+/** Result from running a Bun command via `process.execPath` with optional host-`bun` fallback. */
+export interface BunExecResult {
+	readonly executable: string;
+	readonly usedFallback: boolean;
+	readonly stdout: string;
+	readonly stderr: string;
+	readonly exitCode: number;
+}
+
+/** Injectable hooks for unit-testing `spawnBunWithHostFallback`. */
+export interface BunExecFallbackOptions {
+	readonly cwd?: string;
+	readonly env?: NodeJS.ProcessEnv;
+	readonly execPath?: string;
+	readonly findHostBun?: () => string | null;
+	readonly run?: (
+		command: string[],
+		options: { cwd?: string; env: NodeJS.ProcessEnv },
+	) => Promise<{ stdout: string; stderr: string; exitCode: number }>;
+}
+
+function isStrippedBeBunError(exitCode: number, stderr: string): boolean {
+	return exitCode === 70 || stderr.includes(BUN_BE_BUN_MISSING_MARKER);
+}
+
+async function defaultRunCommand(
+	command: string[],
+	options: { cwd?: string; env: NodeJS.ProcessEnv },
+): Promise<{ stdout: string; stderr: string; exitCode: number }> {
+	const proc = Bun.spawn(command, {
+		cwd: options.cwd,
+		env: options.env,
 		stdout: "pipe",
 		stderr: "pipe",
 	});
@@ -354,10 +383,59 @@ async function runRuntimeInstall(runtimeDir: string): Promise<void> {
 		readPipe(proc.stderr as ReadableStream<Uint8Array> | null),
 		proc.exited,
 	]);
-	if (exitCode === 0) return;
-	const output = `${stdout}\n${stderr}`.trim();
+	return { stdout, stderr, exitCode };
+}
+
+/**
+ * Run a Bun subcommand or script through `process.execPath` with `BUN_BE_BUN=1`
+ * and fall back to a host `bun` on `PATH` when running inside a stripped or
+ * AOT-compiled executable that omits the embedded Bun CLI.
+ */
+export async function spawnBunWithHostFallback(
+	args: readonly string[],
+	options: BunExecFallbackOptions = {},
+): Promise<BunExecResult> {
+	const execPath = options.execPath ?? process.execPath;
+	const baseEnv = options.env ?? Bun.env;
+	const run = options.run ?? defaultRunCommand;
+	const primary = await run([execPath, ...args], {
+		cwd: options.cwd,
+		env: { ...baseEnv, BUN_BE_BUN: "1" },
+	});
+	if (primary.exitCode === 0 || !isStrippedBeBunError(primary.exitCode, primary.stderr)) {
+		return { executable: execPath, usedFallback: false, ...primary };
+	}
+
+	const hostBun = (options.findHostBun ?? (() => Bun.which("bun")))();
+	if (!hostBun || path.resolve(hostBun) === path.resolve(execPath)) {
+		const hint =
+			"This compiled executable omits the embedded Bun CLI (AOT or trimmed build), and no `bun` binary was found on PATH.";
+		return {
+			executable: execPath,
+			usedFallback: false,
+			stdout: primary.stdout,
+			stderr: primary.stderr.trim() ? `${primary.stderr.trim()}\n${hint}` : hint,
+			exitCode: primary.exitCode,
+		};
+	}
+
+	const fallbackEnv: NodeJS.ProcessEnv = { ...baseEnv };
+	delete fallbackEnv.BUN_BE_BUN;
+	const fallback = await run([hostBun, ...args], {
+		cwd: options.cwd,
+		env: fallbackEnv,
+	});
+	return { executable: hostBun, usedFallback: true, ...fallback };
+}
+
+async function runRuntimeInstall(runtimeDir: string): Promise<void> {
+	// `process.execPath` is plain bun in source/bundle mode and the compiled
+	// binary otherwise; BUN_BE_BUN makes the compiled binary act as bun.
+	const result = await spawnBunWithHostFallback(["install", "--cwd", runtimeDir, "--production"]);
+	if (result.exitCode === 0) return;
+	const output = `${result.stdout}\n${result.stderr}`.trim();
 	throw new Error(
-		`Failed to install runtime at ${runtimeDir} with ${process.execPath} install (exit ${exitCode}): ${output}`,
+		`Failed to install runtime at ${runtimeDir} with ${result.executable} install (exit ${result.exitCode}): ${output}`,
 	);
 }
 

@@ -2,12 +2,12 @@ import { describe, expect, it } from "bun:test";
 import * as path from "node:path";
 import { $ } from "bun";
 import { resolveCrossBuild } from "../packages/coding-agent/scripts/build-binary";
-import { buildCompileConfig } from "../packages/coding-agent/scripts/compile-binary";
+import { buildCompileConfig, SAFE_COMPILED_CLI_TRIM } from "../packages/coding-agent/scripts/compile-binary";
 
 const repoRoot = path.join(import.meta.dir, "..");
 
 describe("Windows release binary target", () => {
-	it("builds the generic Windows release asset", async () => {
+	it("builds the generic Windows release asset with safe CLI trim and depth-0 ESM bytecode", async () => {
 		const result = await $`bun scripts/ci-release-build-binaries.ts --dry-run --targets win32-x64`
 			.cwd(repoRoot)
 			.quiet()
@@ -17,7 +17,7 @@ describe("Windows release binary target", () => {
 
 		expect(output).toContain("Building packages/coding-agent/binaries/musepi-windows-x64.exe...");
 		expect(output).toContain(
-			"DRY RUN Bun.build target=bun-windows-x64 outfile=packages/coding-agent/binaries/musepi-windows-x64.exe",
+			"DRY RUN Bun.build target=bun-windows-x64 bytecode=esm:depth=0 trim=allow:cli|remove:lint,fmt,check,aot,test,repl,create,upgrade outfile=packages/coding-agent/binaries/musepi-windows-x64.exe",
 		);
 		expect(output).toContain("external=fastembed,onnxruntime-node");
 		expect(output).not.toContain("bun-windows-x64-modern");
@@ -54,7 +54,7 @@ describe("Windows release binary target", () => {
 	});
 });
 
-describe("Opt-in Bun 1.5 AOT compilation", () => {
+describe("Opt-in Bun 1.5 AOT compilation and safe CLI trim", () => {
 	it("rejects combining aot with cross-compilation target or executablePath", () => {
 		expect(() =>
 			buildCompileConfig({
@@ -78,7 +78,7 @@ describe("Opt-in Bun 1.5 AOT compilation", () => {
 		).toThrow(/cross-compilation/);
 	});
 
-	it("enables aotAllowCodeFromDisk by default when aot is true", () => {
+	it("enables aotAllowCodeFromDisk and disables functionSource by default when aot is true", () => {
 		expect(
 			buildCompileConfig({
 				repoRoot,
@@ -91,6 +91,21 @@ describe("Opt-in Bun 1.5 AOT compilation", () => {
 			outfile: "musepi.exe",
 			aot: true,
 			aotAllowCodeFromDisk: true,
+			functionSource: false,
+		});
+		expect(
+			buildCompileConfig({
+				repoRoot,
+				entrypoint: "cli.ts",
+				outfile: "musepi.exe",
+				transformersVersion: "4.2.0",
+				aot: true,
+				functionSource: true,
+			}),
+		).toMatchObject({
+			aot: true,
+			aotAllowCodeFromDisk: true,
+			functionSource: true,
 		});
 	});
 
@@ -102,8 +117,18 @@ describe("Opt-in Bun 1.5 AOT compilation", () => {
 			.nothrow();
 		expect(hostResult.exitCode).toBe(0);
 		const hostOutput = hostResult.text();
-		expect(hostOutput).toContain("DRY RUN Bun.build aot=true aotAllowCodeFromDisk=true");
+		expect(hostOutput).toContain(
+			"DRY RUN Bun.build aot=true aotAllowCodeFromDisk=true functionSource=false trim=false",
+		);
 		expect(hostOutput).not.toContain("target=");
+
+		const keepSourceResult =
+			await $`bun scripts/ci-release-build-binaries.ts --dry-run --aot --keep-function-source --targets ${hostId}`
+				.cwd(repoRoot)
+				.quiet()
+				.nothrow();
+		expect(keepSourceResult.exitCode).toBe(0);
+		expect(keepSourceResult.text()).toContain("functionSource=true");
 
 		const nonHostId = hostId === "linux-x64" ? "win32-x64" : "linux-x64";
 		const nonHostResult = await $`bun scripts/ci-release-build-binaries.ts --dry-run --aot --targets ${nonHostId}`
@@ -114,7 +139,26 @@ describe("Opt-in Bun 1.5 AOT compilation", () => {
 		expect(nonHostResult.stderr.toString()).toContain("matching host platform/arch");
 	});
 
-	it("forwards --trim in buildCompileConfig and dry-run output", async () => {
+	it("uses SAFE_COMPILED_CLI_TRIM with runtime config autoload by default in non-AOT builds", async () => {
+		const defaultCfg = buildCompileConfig({
+			repoRoot,
+			entrypoint: "cli.ts",
+			outfile: "musepi.exe",
+			transformersVersion: "4.2.0",
+			target: "bun-windows-x64",
+		});
+		expect(defaultCfg).toMatchObject({
+			target: "bun-windows-x64",
+			outfile: "musepi.exe",
+			trim: SAFE_COMPILED_CLI_TRIM,
+			autoloadTsconfig: true,
+			autoloadPackageJson: true,
+			autoloadBunfig: false,
+			autoloadDotenv: false,
+		});
+
+		// `trim: true` in non-AOT must still normalize to SAFE_COMPILED_CLI_TRIM so
+		// `BUN_BE_BUN=1` never loses the `cli` surface silently.
 		expect(
 			buildCompileConfig({
 				repoRoot,
@@ -125,10 +169,24 @@ describe("Opt-in Bun 1.5 AOT compilation", () => {
 				trim: true,
 			}),
 		).toMatchObject({
-			target: "bun-windows-x64",
-			outfile: "musepi.exe",
-			trim: true,
+			trim: SAFE_COMPILED_CLI_TRIM,
+			autoloadTsconfig: true,
+			autoloadPackageJson: true,
 		});
+
+		const disabledCfg = buildCompileConfig({
+			repoRoot,
+			entrypoint: "cli.ts",
+			outfile: "musepi.exe",
+			transformersVersion: "4.2.0",
+			target: "bun-windows-x64",
+			trim: false,
+			bytecode: false,
+		});
+		expect(disabledCfg.trim).toBeUndefined();
+		expect(disabledCfg.autoloadTsconfig).toBe(false);
+		expect(disabledCfg.autoloadPackageJson).toBe(false);
+
 		expect(
 			buildCompileConfig({
 				repoRoot,
@@ -141,14 +199,16 @@ describe("Opt-in Bun 1.5 AOT compilation", () => {
 		).toMatchObject({
 			aot: true,
 			aotAllowCodeFromDisk: true,
+			functionSource: false,
 			trim: true,
 		});
 
-		const result = await $`bun scripts/ci-release-build-binaries.ts --dry-run --trim --targets win32-x64`
-			.cwd(repoRoot)
-			.quiet()
-			.nothrow();
+		const result =
+			await $`bun scripts/ci-release-build-binaries.ts --dry-run --no-trim --no-bytecode --targets win32-x64`
+				.cwd(repoRoot)
+				.quiet()
+				.nothrow();
 		expect(result.exitCode).toBe(0);
-		expect(result.text()).toContain("DRY RUN Bun.build target=bun-windows-x64 trim=true");
+		expect(result.text()).toContain("DRY RUN Bun.build target=bun-windows-x64 bytecode=false trim=false");
 	});
 });
