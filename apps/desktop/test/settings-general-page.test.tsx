@@ -243,6 +243,21 @@ describe("GeneralSettingsPage after merging About (#W456)", () => {
 		expect(beta.getAttribute("aria-checked")).toBe("false");
 	});
 
+	it("persists the composer Markdown toggle and defaults it on", async () => {
+		globalThis.fetch = (async () => mockStars(7)) as never;
+		const { rpc } = rpcStub();
+		const container = await mount(<GeneralSettingsPage rpc={rpc} />);
+		expect(container.textContent).toContain(t("settings.generalGroupInput"));
+		expect(container.textContent).toContain(t("settings.renderMarkdownInComposer"));
+		expect(container.textContent).toContain(t("settings.renderMarkdownInComposerDescription"));
+		const row = container.querySelector<HTMLElement>("[data-setting-row='composer.markdown']")!;
+		const toggle = row.querySelector<HTMLButtonElement>("button[role='switch']")!;
+		expect(toggle.getAttribute("aria-checked")).toBe("true");
+		await act(async () => toggle.click());
+		expect(localStorage.getItem("musepi-gui-composer-markdown")).toBe("0");
+		expect(toggle.getAttribute("aria-checked")).toBe("false");
+	});
+
 	it("switches splash mascot mode, persists localStorage, and reveals custom picker", async () => {
 		globalThis.fetch = (async () => mockStars(7)) as never;
 		const { rpc } = rpcStub();

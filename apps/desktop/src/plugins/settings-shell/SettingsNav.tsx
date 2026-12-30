@@ -411,6 +411,11 @@ const SECTION_SEARCH_TERMS: Record<string, string[]> = {
 		"反馈",
 		"feedback",
 		"issue",
+		"输入",
+		"input",
+		"markdown",
+		"输入框",
+		"composer",
 	],
 	bots: ["bot", "机器人", "团队", "成员", "roster", "team", "默认模型", "default model"],
 	appearance: [
