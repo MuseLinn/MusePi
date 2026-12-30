@@ -203,6 +203,10 @@ export interface AgentSessionConfig {
 	/** Resolved code-mode tier (bot sessions): tiers the direct tool set
 	 *  and installs run_code. See session/session-tools.ts. */
 	codeMode?: import("../bots/store").BotCodeMode;
+	/** Called when `AgentSession.setCodeMode` hot-switches the live tier. */
+	onCodeModeChanged?: (mode: import("../bots/store").BotCodeMode) => void;
+	/** Creates `run_code` / `wait_for_script` when hot-switching into a non-off code mode. */
+	createCodeModeTools?: () => AgentTool[];
 	/** Full tool names enabled before code-mode direct filtering; seeds
 	 *  run_code's signature declaration and later selection changes. */
 	initialEnabledToolNames?: Iterable<string>;

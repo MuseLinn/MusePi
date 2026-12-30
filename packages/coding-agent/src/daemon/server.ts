@@ -9399,7 +9399,11 @@ export class DaemonServer {
 				return this.#services.get<SessionService>("session-tree").toolGates(params);
 			}
 			case "settings.set": {
-				return this.#services.get<SettingsService>("settings").set(params ?? {});
+				const result = await this.#services.get<SettingsService>("settings").set(params ?? {});
+				if ((params as { key?: string } | undefined)?.key === "bots.codeMode") {
+					this.#host.refreshAllBotSessionCodeModes?.();
+				}
+				return result;
 			}
 
 			case "settings.projectOverrides": {

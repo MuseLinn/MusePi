@@ -73,6 +73,8 @@ export interface SessionToolsHost {
 	/** Session-scoped `/vision` override; undefined means "follow the persisted setting". */
 	getInspectImageModeOverride(): InspectImageMode | undefined;
 	setInspectImageModeOverride(mode: InspectImageMode | undefined): void;
+	/** Called when `setCodeMode` updates the live session tier. */
+	onCodeModeChanged?(mode: import("../bots/store").BotCodeMode): void;
 }
 
 interface SessionToolsOptions {
@@ -85,6 +87,8 @@ interface SessionToolsOptions {
 	createThinkTool?: () => Promise<AgentTool | null>;
 	/** Creates the built-in `inspect_image` tool for session-scoped runtime enablement (see {@link SessionTools.setInspectImageMode}). */
 	createInspectImageTool?: () => Promise<AgentTool | null>;
+	/** Creates `run_code` / `wait_for_script` when hot-switching into a non-off code mode. */
+	createCodeModeTools?: () => AgentTool[];
 	builtInToolNames?: Iterable<string>;
 	presentationPinnedToolNames?: ReadonlySet<string>;
 	/** MCP tool names whose current registry entries came from the manager snapshot. */
@@ -218,6 +222,7 @@ export class SessionTools {
 	#createComputerTool: SessionToolsOptions["createComputerTool"];
 	#createThinkTool: SessionToolsOptions["createThinkTool"];
 	#createInspectImageTool: SessionToolsOptions["createInspectImageTool"];
+	#createCodeModeTools: SessionToolsOptions["createCodeModeTools"];
 	#installedVibeToolNames = new Set<string>();
 	#installedOrchestratorToolNames = new Set<string>();
 	#builtInToolNames: Set<string>;
@@ -319,6 +324,7 @@ export class SessionTools {
 		this.#createComputerTool = options.createComputerTool;
 		this.#createThinkTool = options.createThinkTool;
 		this.#createInspectImageTool = options.createInspectImageTool;
+		this.#createCodeModeTools = options.createCodeModeTools;
 		this.#builtInToolNames = new Set(options.builtInToolNames ?? []);
 		this.#mcpManagerToolNames = new Set(options.mcpManagerToolNames ?? []);
 		if (options.mcpManagerToolNames === undefined) {
@@ -362,6 +368,45 @@ export class SessionTools {
 	/** Current stable base system prompt. */
 	get baseSystemPrompt(): string[] {
 		return this.#baseSystemPrompt;
+	}
+
+	/** Current active code-mode tier for this session. */
+	get codeMode(): import("../bots/store").BotCodeMode {
+		return this.#codeMode ?? "off";
+	}
+
+	/**
+	 * Hot-switch the session's code-mode tier without closing the session:
+	 * mounts or unmounts `run_code` / `wait_for_script`, notifies the owning
+	 * session/toolSession, and re-applies the active tool slate and prompt.
+	 */
+	setCodeMode(mode: import("../bots/store").BotCodeMode): Promise<void> {
+		return this.runToolRegistryMutation(async () => {
+			const previous = this.#codeMode ?? "off";
+			if (previous === mode) return;
+			this.#codeMode = mode;
+			this.#host.onCodeModeChanged?.(mode);
+			const enabled = this.getEnabledToolNames();
+			if (mode === "off") {
+				for (const name of ["run_code", "wait_for_script"]) {
+					this.#toolRegistry.delete(name);
+					this.#builtInToolNames.delete(name);
+				}
+				const next = enabled.filter(name => name !== "run_code" && name !== "wait_for_script");
+				await this.#applyActiveToolsByName(next, true);
+				return;
+			}
+			const created = this.#createCodeModeTools?.() ?? [];
+			const mountedNames: string[] = [];
+			for (const tool of created) {
+				if (!this.#toolRegistry.has(tool.name)) {
+					this.#toolRegistry.set(tool.name, this.#wrapRuntimeTool(tool));
+					this.#builtInToolNames.add(tool.name);
+				}
+				mountedNames.push(tool.name);
+			}
+			await this.#applyActiveToolsByName([...new Set([...enabled, ...mountedNames])], true);
+		});
 	}
 
 	/** Replaces the controller-owned base prompt without applying it to the agent. */

@@ -628,6 +628,8 @@ export class AgentSession {
 	#planModeState: PlanModeState | undefined;
 	/** Session-scoped `/vision` override; undefined = follow persisted `inspect_image.mode`. */
 	#inspectImageModeOverride: InspectImageMode | undefined;
+	/** Live code-mode tier updated by `setCodeMode` hot switches. */
+	#codeMode: import("../bots/store").BotCodeMode = "off";
 	#vibeModeState: VibeModeState | undefined;
 	#goalModeState: GoalModeState | undefined;
 	#goalRuntime: GoalRuntime;
@@ -1637,7 +1639,12 @@ export class AgentSession {
 			setInspectImageModeOverride: mode => {
 				this.#inspectImageModeOverride = mode;
 			},
+			onCodeModeChanged: mode => {
+				this.#codeMode = mode;
+				config.onCodeModeChanged?.(mode);
+			},
 		};
+		this.#codeMode = config.codeMode ?? "off";
 		this.#tools = new SessionTools(sessionToolsHost, {
 			autoApprove: config.autoApprove,
 			toolRegistry: config.toolRegistry,
@@ -1646,6 +1653,7 @@ export class AgentSession {
 			createComputerTool: config.createComputerTool,
 			createThinkTool: config.createThinkTool,
 			createInspectImageTool: config.createInspectImageTool,
+			createCodeModeTools: config.createCodeModeTools,
 			builtInToolNames: config.builtInToolNames,
 			mcpManagerToolNames: config.mcpManagerToolNames,
 			presentationPinnedToolNames: config.presentationPinnedToolNames,
@@ -1684,7 +1692,7 @@ export class AgentSession {
 			modelRegistry: this.#modelRegistry,
 			model: () => this.model,
 			sessionId: () => this.sessionId,
-			codeMode: () => config.codeMode,
+			codeMode: () => this.#codeMode,
 			localProtocolOptions: () => this.#localProtocolOptions(),
 			transformContext: (messages, signal) => this.#transformContext(messages, signal),
 			convertToLlm: messages => this.#convertToLlm(messages),
@@ -5743,6 +5751,16 @@ export class AgentSession {
 	/** Effective inspect_image state for `/vision status`. */
 	inspectImageState(): { mode: InspectImageMode; active: boolean; model: string | undefined } {
 		return this.#tools.inspectImageState();
+	}
+
+	/** Current active code-mode tier (`off` / `hybrid` / `script` / `code-only`). */
+	get codeMode(): import("../bots/store").BotCodeMode {
+		return this.#codeMode;
+	}
+
+	/** Hot-switch the session's code-mode tier without closing or recreating the session. */
+	async setCodeMode(mode: import("../bots/store").BotCodeMode): Promise<void> {
+		await this.#tools.setCodeMode(mode);
 	}
 
 	/** Session-scoped `/vision` override; undefined means "follow the persisted setting". */

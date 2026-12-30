@@ -16,10 +16,10 @@ import { replaceTabs, TRUNCATE_LENGTHS, truncateToWidth } from "../render/render
 import type { Theme } from "../render/theme/theme";
 import { renderStatusLine } from "../tui";
 import type { ToolSession } from "./contract";
+import { ORCHESTRATOR_HANDOFF_TOOL_NAME, ORCHESTRATOR_REPLAN_TOOL_NAME } from "./run-code-callable";
 import { ToolError } from "./tool-errors";
 
-export const ORCHESTRATOR_HANDOFF_TOOL_NAME = "orchestrator_handoff";
-export const ORCHESTRATOR_REPLAN_TOOL_NAME = "orchestrator_replan";
+export { ORCHESTRATOR_HANDOFF_TOOL_NAME, ORCHESTRATOR_REPLAN_TOOL_NAME };
 export const ORCHESTRATOR_TOOL_NAMES = [ORCHESTRATOR_HANDOFF_TOOL_NAME, ORCHESTRATOR_REPLAN_TOOL_NAME] as const;
 
 const handoffSchema = type({

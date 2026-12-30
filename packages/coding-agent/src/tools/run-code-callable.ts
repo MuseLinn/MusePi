@@ -35,16 +35,31 @@ export const RUN_CODE_TOOL_ALLOWLIST: readonly string[] = [
 export const RUN_CODE_ALLOWLIST_SET: ReadonlySet<string> = new Set(RUN_CODE_TOOL_ALLOWLIST);
 
 /**
+ * Ephemeral Orchestrator phase-control tools (leaf constants so `run-code-callable`
+ * can exempt them without importing the tool barrel).
+ */
+export const ORCHESTRATOR_HANDOFF_TOOL_NAME = "orchestrator_handoff";
+export const ORCHESTRATOR_REPLAN_TOOL_NAME = "orchestrator_replan";
+export const CODE_ONLY_DIRECT_CONTROL_TOOLS: readonly string[] = [
+	"run_code",
+	"wait_for_script",
+	ORCHESTRATOR_HANDOFF_TOOL_NAME,
+	ORCHESTRATOR_REPLAN_TOOL_NAME,
+];
+export const CODE_ONLY_DIRECT_CONTROL_TOOL_SET: ReadonlySet<string> = new Set(CODE_ONLY_DIRECT_CONTROL_TOOLS);
+
+/**
  * Whether `name` passes the run_code bridge's name gate for `mode`. Registry
  * lookup and the enabled-tool check happen separately.
  * - off: nothing is callable (the channel is not assembled).
  * - hybrid/script: the program-tools allowlist plus any `mcp__*` tool.
  * - code-only: every session tool except the eval-internal bridges.
- * `run_code` and `wait_for_script` are never callable recursively from scripts.
+ * `run_code`, `wait_for_script`, and Orchestrator phase-control tools are
+ * direct-only and never callable from inside scripts.
  */
 export function isRunCodeToolNameAllowed(name: string, mode: BotCodeMode | undefined): boolean {
 	if (!mode || mode === "off") return false;
-	if (name === "run_code" || name === "wait_for_script") return false;
+	if (CODE_ONLY_DIRECT_CONTROL_TOOL_SET.has(name)) return false;
 	if (mode === "code-only") return !EVAL_INTERNAL_BRIDGE_NAMES.has(name);
 	return RUN_CODE_ALLOWLIST_SET.has(name) || isMCPToolName(name);
 }
@@ -72,13 +87,14 @@ export function callableRunCodeToolNames(enabledToolNames: Iterable<string>, mod
  * - off/hybrid: untouched (hybrid = direct + script side by side).
  * - script: program tools leave the direct set; they remain callable
  *   inside run_code scripts, everything else stays direct.
- * - code-only: run_code (plus wait_for_script when present) stays direct.
+ * - code-only: run_code (plus wait_for_script and active Orchestrator
+ *   phase-control tools when present) stays direct.
  * `apply_patch` is edit's wire alias, never a registry name, so it never
  * appears in `allNames`; removing `edit` covers it.
  */
 export function directToolNamesForMode(allNames: readonly string[], mode: BotCodeMode): string[] {
 	if (mode === "code-only") {
-		return allNames.filter(name => name === "run_code" || name === "wait_for_script");
+		return allNames.filter(name => CODE_ONLY_DIRECT_CONTROL_TOOL_SET.has(name));
 	}
 	if (mode === "script") return allNames.filter(name => !RUN_CODE_ALLOWLIST_SET.has(name));
 	return [...allNames];

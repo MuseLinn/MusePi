@@ -2,6 +2,7 @@ import * as path from "node:path";
 import type { AgentToolContext } from "@musepi/pi-agent-core";
 import { getProjectDir, logger } from "@musepi/pi-utils";
 import type { ToolSession } from "../../tools";
+import { resolveEvalConfinementMode, resolveEvalConfinementSpec } from "../confinement";
 import {
 	buildManagedKernelEnv,
 	buildManagedKernelEnvPatch,
@@ -150,6 +151,11 @@ async function startKernel(cwd: string, options: JuliaExecutorOptions): Promise<
 		env,
 		signal: options.signal,
 		deadlineMs: options.deadlineMs,
+		confinement: resolveEvalConfinementSpec(
+			options.toolSession,
+			options.context,
+			options.sessionId ?? `session:${cwd}`,
+		),
 	});
 }
 
@@ -240,10 +246,12 @@ export async function executeJulia(code: string, options?: JuliaExecutorOptions)
 			: options?.timeoutMs !== undefined && options.timeoutMs > 0
 				? getExecutionDeadlineMs(options)
 				: undefined;
-	const executionOptions: JuliaExecutorOptions = {
+	const sandboxMode = resolveEvalConfinementMode(options?.toolSession, options?.context);
+	const executionOptions: JuliaExecutorOptions & { sandboxMode?: typeof sandboxMode } = {
 		...(options ?? {}),
 		cwd,
 		deadlineMs,
+		sandboxMode,
 	};
 
 	try {

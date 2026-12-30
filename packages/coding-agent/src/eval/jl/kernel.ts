@@ -9,6 +9,7 @@ import * as path from "node:path";
 import { $flag, Snowflake } from "@musepi/pi-utils";
 import { $ } from "bun";
 import { Settings } from "../../config/settings";
+import { confineEvalCommand } from "../confinement";
 import { BaseKernel, getRemainingTimeMs, type KernelStartOptions } from "../kernel-base";
 import type { KernelDisplayOutput } from "../py/display";
 import { hostHasInheritableConsole, shouldDetachKernel, shouldHideKernelWindow } from "../py/spawn-options";
@@ -165,21 +166,32 @@ export class JuliaKernel extends BaseKernel<KernelExecuteOptions> {
 		const scriptPath = await stageRunnerScript("omp-julia-runner", "jl", RUNNER_SCRIPT);
 		const kernel = new JuliaKernel(Snowflake.next());
 
-		const proc = Bun.spawn(
-			[runtime.juliaPath, "--startup-file=no", "--history-file=no", "--color=no", "--project=@.", scriptPath],
-			{
-				cwd: options.cwd,
-				detached: shouldDetachKernel(process.platform),
-				env: spawnEnv,
-				stdin: "pipe",
-				stdout: "pipe",
-				stderr: "pipe",
-				windowsHide: shouldHideKernelWindow({
-					platform: process.platform,
-					hostHasInheritableConsole: hostHasInheritableConsole(),
-				}),
-			},
-		);
+		const baseCmd = [
+			runtime.juliaPath,
+			"--startup-file=no",
+			"--history-file=no",
+			"--color=no",
+			"--project=@.",
+			scriptPath,
+		];
+		const spawnCmd = options.confinement
+			? await confineEvalCommand(baseCmd, {
+					...options.confinement,
+					cwd: options.cwd,
+				})
+			: baseCmd;
+		const proc = Bun.spawn(spawnCmd, {
+			cwd: options.cwd,
+			detached: shouldDetachKernel(process.platform),
+			env: spawnEnv,
+			stdin: "pipe",
+			stdout: "pipe",
+			stderr: "pipe",
+			windowsHide: shouldHideKernelWindow({
+				platform: process.platform,
+				hostHasInheritableConsole: hostHasInheritableConsole(),
+			}),
+		});
 		kernel.setProcess(proc);
 
 		const startup = { signal: options.signal, deadlineMs: options.deadlineMs };

@@ -290,10 +290,12 @@ import { isOfficeTool } from "./tools/office-activation";
 import { wrapToolWithMetaNotice } from "./tools/output-meta";
 import { isRegisteredToolEnabled } from "./tools/registered-tool-gate";
 import { queueResolveHandler } from "./tools/resolve";
-import { directToolNamesForMode } from "./tools/run-code-callable";
+import { RunCodeTool } from "./tools/run-code";
+import { CODE_ONLY_DIRECT_CONTROL_TOOL_SET, directToolNamesForMode } from "./tools/run-code-callable";
 import { USER_TODO_EDIT_CUSTOM_TYPE } from "./tools/todo";
 import { getToolsAllowlist, isToolAllowedByAllowlist } from "./tools/tool-allowlist";
 import { ttsTool } from "./tools/tts";
+import { WaitForScriptTool } from "./tools/wait-for-script";
 import { resolveActiveRepoContext } from "./utils/active-repo-context";
 import { EventBus } from "./utils/event-bus";
 import { normalizeProviderContextImagesForModel } from "./utils/image-loading";
@@ -2259,6 +2261,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				activeToolNames.add(name);
 			}
 		};
+		let activeCodeMode: BotCodeMode = options.codeMode ?? "off";
 		const toolSession: ToolSession = {
 			get cwd() {
 				return sessionManager.getCwd();
@@ -2417,7 +2420,9 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			...(options.botLane ? { botLane: true } : {}),
 			...(toolSessionBotId(options) ? { botId: toolSessionBotId(options) } : {}),
 			...(options.helperSession ? { helperSession: true } : {}),
-			...(options.codeMode ? { codeMode: options.codeMode } : {}),
+			get codeMode() {
+				return activeCodeMode;
+			},
 		};
 
 		// Wire process-wide internal URL singletons owned by their real classes.
@@ -3677,7 +3682,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			const state = toolSession.xdev;
 			const mounted = state ? resolveMountedXdevExecutable(state, name) : undefined;
 			if (mounted) return mounted;
-			if (toolSession.codeMode === "code-only" && name !== "run_code") {
+			if (toolSession.codeMode === "code-only" && !CODE_ONLY_DIRECT_CONTROL_TOOL_SET.has(name)) {
 				const enabled = toolSession.getEnabledToolNames?.();
 				const isCallable = enabled ? enabled.includes(name) : toolRegistry.has(name);
 				if (isCallable) {
@@ -4043,7 +4048,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				if (alreadyHas) return result;
 				const codeOnlyBlock = [
 					"## Programmatic Tool Calling (PTC / code-only mode)",
-					"`run_code` is the **only** direct tool exposed in this session. Do NOT emit direct tool calls for `bash`, `read`, `write`, `edit`, `generate_image`, `inspect_image`, `present`, or any other tool name — even when other guidelines or skills mention them by name.",
+					"`run_code` is the primary direct tool exposed in this session (alongside `wait_for_script` for background scripts, and `orchestrator_handoff`/`orchestrator_replan` when Orchestrator mode is active). Do NOT emit direct tool calls for `bash`, `read`, `write`, `edit`, `generate_image`, `inspect_image`, `present`, or any other tool name — even when other guidelines or skills mention them by name.",
 					"Invoke every session tool inside a `run_code` script via `await tools.<name>(args)` using the exact parameter names and types declared in `declare const tools` on `run_code`. When generating multiple items or running independent steps, batch them in a single `run_code` script (e.g. with `Promise.all` or a loop).",
 				].join("\n");
 				return {
@@ -4954,6 +4959,13 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			skillWarnings,
 			skillsReloadable: options.skills === undefined,
 			codeMode: options.codeMode,
+			onCodeModeChanged: mode => {
+				activeCodeMode = mode;
+			},
+			createCodeModeTools: () => [
+				new RunCodeTool(toolSession) as AgentTool,
+				new WaitForScriptTool(toolSession) as AgentTool,
+			],
 			initialEnabledToolNames,
 			initialAllowlistedOut,
 			toolEnablement,

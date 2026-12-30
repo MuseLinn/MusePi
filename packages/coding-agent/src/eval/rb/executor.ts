@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import type { AgentToolContext } from "@musepi/pi-agent-core";
 import { getProjectDir, logger } from "@musepi/pi-utils";
 import type { ToolSession } from "../../tools";
+import { resolveEvalConfinementMode, resolveEvalConfinementSpec } from "../confinement";
 import {
 	buildManagedKernelEnv,
 	buildManagedKernelEnvPatch,
@@ -156,6 +157,11 @@ async function startKernel(cwd: string, options: RubyExecutorOptions): Promise<R
 		signal: options.signal,
 		deadlineMs: options.deadlineMs,
 		interpreter: options.interpreter,
+		confinement: resolveEvalConfinementSpec(
+			options.toolSession,
+			options.context,
+			options.sessionId ?? `session:${cwd}`,
+		),
 	});
 }
 
@@ -239,10 +245,12 @@ export async function executeRubyWithKernel(
 export async function executeRuby(code: string, options?: RubyExecutorOptions): Promise<RubyResult> {
 	const cwd = normalizeKernelSessionCwd(options?.cwd ?? getProjectDir());
 	const deadlineMs = getExecutionDeadlineMs(options);
-	const executionOptions: RubyExecutorOptions = {
+	const sandboxMode = resolveEvalConfinementMode(options?.toolSession, options?.context);
+	const executionOptions: RubyExecutorOptions & { sandboxMode?: typeof sandboxMode } = {
 		...(options ?? {}),
 		cwd,
 		deadlineMs,
+		sandboxMode,
 	};
 
 	try {

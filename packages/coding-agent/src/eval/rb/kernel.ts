@@ -12,6 +12,7 @@ import * as path from "node:path";
 import { $flag, isBunTestRuntime, logger, Snowflake } from "@musepi/pi-utils";
 import { $ } from "bun";
 import { Settings } from "../../config/settings";
+import { confineEvalCommand } from "../confinement";
 import { BaseKernel, getRemainingTimeMs, type KernelRuntimeEnv, type KernelStartOptions } from "../kernel-base";
 import type { KernelDisplayOutput } from "../py/display";
 import { hostHasInheritableConsole, shouldDetachKernel, shouldHideKernelWindow } from "../py/spawn-options";
@@ -166,7 +167,13 @@ export class RubyKernel extends BaseKernel<KernelExecuteOptions> {
 		const scriptPath = await stageRunnerScript("omp-ruby-runner", "rb", RUNNER_SCRIPT);
 		const kernel = new RubyKernel(Snowflake.next());
 
-		const proc = Bun.spawn([runtime.rubyPath, scriptPath], {
+		const spawnCmd = options.confinement
+			? await confineEvalCommand([runtime.rubyPath, scriptPath], {
+					...options.confinement,
+					cwd: options.cwd,
+				})
+			: [runtime.rubyPath, scriptPath];
+		const proc = Bun.spawn(spawnCmd, {
 			cwd: options.cwd,
 			detached: shouldDetachKernel(process.platform),
 			env: spawnEnv,

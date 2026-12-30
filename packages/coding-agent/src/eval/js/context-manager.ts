@@ -1,6 +1,6 @@
 import type { AgentToolContext } from "@musepi/pi-agent-core";
 import { logger, postmortem, Snowflake, workerHostEntry } from "@musepi/pi-utils";
-import { type SandboxMode, type SandboxPolicy, SUBPROCESS_IPC_ENV } from "@musepi/sandbox";
+import { type SandboxMode, SUBPROCESS_IPC_ENV } from "@musepi/sandbox";
 import {
 	createWorkerHandle,
 	createWorkerSubprocess,
@@ -9,13 +9,12 @@ import {
 	type WorkerSpawnCommand,
 } from "../../subprocess/worker-client";
 import type { ToolSession } from "../../tools";
-import { resolveApprovalMode } from "../../tools/approval-mode";
 import type { SandboxSurface } from "../../tools/context";
-import { ConfinementRequiredError, needsConfinement, resolveSandboxMode } from "../../tools/execution/confine";
-import { confineArgv } from "../../tools/execution/sandbox-provider";
+import { ConfinementRequiredError, needsConfinement } from "../../tools/execution/confine";
 import { ToolAbortError, ToolError } from "../../tools/tool-errors";
 import { safeSend as safeSendIpc } from "../../utils/ipc";
 import { EVAL_TIMEOUT_PAUSE_OP, EVAL_TIMEOUT_RESUME_OP } from "../bridge-timeout";
+import { confineEvalCommand, resolveEvalConfinementMode } from "../confinement";
 import { attachSessionOwner, resolveOwnerScopedSessionKey, type SessionOwners } from "../executor-base";
 import { shouldDetachKernel } from "../py/spawn-options";
 import { callSessionTool, type JsStatusEvent } from "./tool-bridge";
@@ -192,14 +191,6 @@ export function setJsEvalWorkerThreadForTests(enabled: boolean): boolean {
 	return previous;
 }
 
-function resolveEvalConfinementMode(session: ToolSession, context?: AgentToolContext): SandboxMode {
-	if (!context?.sandbox) return "danger-full-access";
-	return resolveSandboxMode(
-		resolveApprovalMode(session.settings).mode,
-		session.settings?.get("tools.sandboxMode") as string | undefined,
-	);
-}
-
 async function spawnConfinedJsProcess(
 	sandbox: SandboxSurface,
 	mode: Exclude<SandboxMode, "danger-full-access">,
@@ -207,18 +198,7 @@ async function spawnConfinedJsProcess(
 	sessionId: string,
 ): Promise<WorkerHandle> {
 	const baseCommand = resolveWorkerSpawnCmd(JS_EVAL_PROCESS_ARG);
-	let confinedArgv: string[];
-	try {
-		const confined = await confineArgv({ sandbox }, baseCommand.cmd, {
-			mode,
-			workspaceRoot: cwd,
-			sessionId: sessionId as SandboxPolicy["sessionId"],
-		});
-		confinedArgv = [...confined.argv];
-	} catch (error) {
-		if (error instanceof ConfinementRequiredError) throw error;
-		throw new ConfinementRequiredError(mode, error instanceof Error ? error.message : String(error));
-	}
+	const confinedArgv = await confineEvalCommand(baseCommand.cmd, { mode, sandbox, cwd, sessionId });
 	try {
 		const envOverride =
 			process.platform === "win32" ? { ...workerEnvFromParent(), [SUBPROCESS_IPC_ENV]: "pipe" } : undefined;

@@ -5,14 +5,22 @@ import type { SandboxPolicy } from "@musepi/sandbox";
 import { SandboxUnavailableError } from "@musepi/sandbox";
 import type { ModelRegistry } from "../src/config/model-registry";
 import type { Settings } from "../src/config/settings";
+import { confineEvalCommand, confinementSessionKeySuffix } from "../src/eval/confinement";
 import { disposeVmContextsByOwner, executeInVmContext } from "../src/eval/js/context-manager";
 import { disposeAllQuickJsSessions, executeQuickJs } from "../src/eval/js/quickjs-sandbox";
 import { ExtensionToolWrapper } from "../src/extensibility/extensions/wrapper";
 import type { SessionManager } from "../src/session/session-manager";
 import { SessionProviderBoundary } from "../src/session/session-provider-boundary";
+import { SessionTools } from "../src/session/session-tools";
 import type { ToolSession } from "../src/tools";
 import { ConfinementRequiredError } from "../src/tools/execution/confine";
 import { RunCodeTool } from "../src/tools/run-code";
+import {
+	directToolNamesForMode,
+	isRunCodeToolNameAllowed,
+	ORCHESTRATOR_HANDOFF_TOOL_NAME,
+	ORCHESTRATOR_REPLAN_TOOL_NAME,
+} from "../src/tools/run-code-callable";
 import { dryRunValidateRunCode } from "../src/tools/run-code-dry-run";
 
 function makeSettings(values: Record<string, unknown> = {}): Settings {
@@ -491,5 +499,164 @@ describe("SessionProviderBoundary automatic direct-mode history projection", () 
 			await boundary.convertMessagesToLlm(history);
 			expect(seen[0]).toBe(history);
 		}
+	});
+});
+
+describe("code-only orchestrator control tools & runtime setCodeMode hot-switch", () => {
+	test("keeps wait_for_script and orchestrator control tools direct in code-only while blocking them in scripts", () => {
+		const all = [
+			"read",
+			"write",
+			"bash",
+			"run_code",
+			"wait_for_script",
+			ORCHESTRATOR_HANDOFF_TOOL_NAME,
+			ORCHESTRATOR_REPLAN_TOOL_NAME,
+		];
+		expect(directToolNamesForMode(all, "code-only")).toEqual([
+			"run_code",
+			"wait_for_script",
+			ORCHESTRATOR_HANDOFF_TOOL_NAME,
+			ORCHESTRATOR_REPLAN_TOOL_NAME,
+		]);
+		for (const control of [
+			"run_code",
+			"wait_for_script",
+			ORCHESTRATOR_HANDOFF_TOOL_NAME,
+			ORCHESTRATOR_REPLAN_TOOL_NAME,
+		]) {
+			expect(isRunCodeToolNameAllowed(control, "code-only")).toBe(false);
+			expect(isRunCodeToolNameAllowed(control, "hybrid")).toBe(false);
+		}
+		expect(isRunCodeToolNameAllowed("read", "code-only")).toBe(true);
+	});
+
+	test("SessionTools.setCodeMode hot-switches tools, preserves enabled set, and updates host callback", async () => {
+		const activeToolLists: string[][] = [];
+		const modesSeen: string[] = [];
+		let promptRebuilds = 0;
+		const readTool = makeTool("read", { type: "object", properties: {} }, () => ({ content: [] }));
+		const writeTool = makeTool("write", { type: "object", properties: {} }, () => ({ content: [] }));
+		const handoffTool = makeTool(ORCHESTRATOR_HANDOFF_TOOL_NAME, { type: "object", properties: {} }, () => ({
+			content: [],
+		}));
+		const runCodeTool = makeTool("run_code", { type: "object", properties: {} }, () => ({ content: [] }));
+		const waitTool = makeTool("wait_for_script", { type: "object", properties: {} }, () => ({ content: [] }));
+		const registry = new Map<string, AgentTool>([
+			["read", readTool],
+			["write", writeTool],
+			[ORCHESTRATOR_HANDOFF_TOOL_NAME, handoffTool],
+		]);
+		const agentState: { systemPrompt: string[]; messages: AgentMessage[]; tools: AgentTool[] } = {
+			systemPrompt: [],
+			messages: [],
+			tools: [readTool, writeTool, handoffTool],
+		};
+		const tools = new SessionTools(
+			{
+				agent: {
+					setTools: (list: AgentTool[]) => {
+						agentState.tools = list;
+						activeToolLists.push(list.map(t => t.name));
+					},
+					setSystemPrompt: (prompt: string[]) => {
+						agentState.systemPrompt = prompt;
+					},
+					state: agentState,
+				} as unknown as Agent,
+				sessionManager: {
+					getCwd: () => process.cwd(),
+					getAdditionalDirectories: () => [],
+				} as unknown as SessionManager,
+				settings: makeSettings(),
+				modelRegistry: {} as unknown as ModelRegistry,
+				extensionRunner: () => undefined,
+				clientBridge: () => undefined,
+				agentKind: () => "main",
+				isDisposed: () => false,
+				isStreaming: () => false,
+				queuedMessageCount: () => 0,
+				planModeEnabled: () => false,
+				model: () => undefined,
+				memoryBackendSession: () => ({}) as never,
+				clearInheritedProviderPromptCacheKey: () => {},
+				clearMemoryPromotionSnapshot: () => {},
+				captureMemoryPromotionSnapshot: () => {},
+				emitNotice: () => {},
+				notifyCommandMetadataChanged: () => {},
+				localProtocolOptions: () => ({ getArtifactsDir: () => null, getSessionId: () => "hmr-test" }),
+				getInspectImageModeOverride: () => undefined,
+				setInspectImageModeOverride: () => {},
+				onCodeModeChanged: mode => modesSeen.push(mode),
+			},
+			{
+				toolRegistry: registry,
+				builtInToolNames: ["read", "write", ORCHESTRATOR_HANDOFF_TOOL_NAME],
+				createCodeModeTools: () => [runCodeTool, waitTool],
+				rebuildSystemPrompt: async () => {
+					promptRebuilds++;
+					return { systemPrompt: [`rebuild-${promptRebuilds}`] };
+				},
+				baseSystemPrompt: [],
+				codeMode: "off",
+				initialEnabledToolNames: ["read", "write", ORCHESTRATOR_HANDOFF_TOOL_NAME],
+			},
+		);
+
+		await tools.setCodeMode("hybrid");
+		expect(tools.codeMode).toBe("hybrid");
+		expect(activeToolLists.at(-1)).toEqual([
+			"read",
+			"write",
+			ORCHESTRATOR_HANDOFF_TOOL_NAME,
+			"run_code",
+			"wait_for_script",
+		]);
+		expect(registry.has("run_code")).toBe(true);
+
+		await tools.setCodeMode("code-only");
+		expect(tools.codeMode).toBe("code-only");
+		expect(activeToolLists.at(-1)).toEqual([ORCHESTRATOR_HANDOFF_TOOL_NAME, "run_code", "wait_for_script"]);
+		expect(tools.getEnabledToolNames()).toContain("read");
+		expect(tools.getEnabledToolNames()).toContain("write");
+
+		await tools.setCodeMode("off");
+		expect(tools.codeMode).toBe("off");
+		expect(registry.has("run_code")).toBe(false);
+		expect(registry.has("wait_for_script")).toBe(false);
+		expect(activeToolLists.at(-1)).toEqual(["read", "write", ORCHESTRATOR_HANDOFF_TOOL_NAME]);
+		expect(modesSeen).toEqual(["hybrid", "code-only", "off"]);
+		expect(promptRebuilds).toBe(3);
+	});
+});
+
+describe("shared eval confinement helper (JS/Python/Julia/Ruby)", () => {
+	test("wraps argv under confined mode, fails closed when unavailable, and separates session keys", async () => {
+		const wrapped = await confineEvalCommand(["python3", "-u", "runner.py"], {
+			mode: "workspace-write",
+			sandbox: {
+				available: async () => true,
+				confine: async (argv, policy) => ({
+					argv: ["bwrap", "--mode", policy.mode, "--", ...argv],
+					enforcement: "full",
+					denialSignatures: [],
+					runnerFailureRules: [],
+				}),
+			},
+			cwd: process.cwd(),
+			sessionId: "py-test",
+		});
+		expect(wrapped).toEqual(["bwrap", "--mode", "workspace-write", "--", "python3", "-u", "runner.py"]);
+		await expect(
+			confineEvalCommand(["python3", "-u", "runner.py"], {
+				mode: "workspace-write",
+				sandbox: undefined,
+				cwd: process.cwd(),
+				sessionId: "py-test",
+			}),
+		).rejects.toBeInstanceOf(ConfinementRequiredError);
+		expect(confinementSessionKeySuffix("danger-full-access")).toBe("");
+		expect(confinementSessionKeySuffix("workspace-write")).toBe("\0sb:workspace-write");
+		expect(confinementSessionKeySuffix("read-only")).toBe("\0sb:read-only");
 	});
 });

@@ -299,7 +299,7 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 		if (!this.session || !mode || mode === "off") return base;
 		const modeBanner =
 			mode === "code-only"
-				? "[CODE-ONLY MODE] `run_code` is the primary direct tool in this session (alongside `wait_for_script` for background scripts). Never emit direct tool calls for any other tool name — always invoke them inside `run_code` via `await tools.<name>(args)` using the exact signatures below.\n\n"
+				? "[CODE-ONLY MODE] `run_code` is the primary direct tool in this session (alongside `wait_for_script` for background scripts, and `orchestrator_handoff`/`orchestrator_replan` when Orchestrator mode is active). Never emit direct tool calls for any other tool name — always invoke them inside `run_code` via `await tools.<name>(args)` using the exact signatures below.\n\n"
 				: "";
 		const sources = this.#signatureSources(mode);
 		if (sources.length === 0) return `${modeBanner}${base}`;

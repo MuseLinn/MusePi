@@ -11,6 +11,7 @@ import * as path from "node:path";
 import { $flag, isBunTestRuntime, logger, Snowflake } from "@musepi/pi-utils";
 import { $ } from "bun";
 import { Settings } from "../../config/settings";
+import { confineEvalCommand } from "../confinement";
 import { BaseKernel, getRemainingTimeMs, type KernelStartOptions } from "../kernel-base";
 import { stageRunnerScript } from "../runner-cache";
 import { PYTHON_PRELUDE } from "./prelude";
@@ -175,7 +176,13 @@ export class PythonKernel extends BaseKernel {
 		const scriptPath = await stageRunnerScript("musepi-python-runner", "py", RUNNER_SCRIPT);
 		const kernel = new PythonKernel(Snowflake.next());
 
-		const proc = Bun.spawn([runtime.pythonPath, "-u", scriptPath], {
+		const spawnCmd = options.confinement
+			? await confineEvalCommand([runtime.pythonPath, "-u", scriptPath], {
+					...options.confinement,
+					cwd: options.cwd,
+				})
+			: [runtime.pythonPath, "-u", scriptPath];
+		const proc = Bun.spawn(spawnCmd, {
 			cwd: options.cwd,
 			detached: shouldDetachKernel(process.platform),
 			env: spawnEnv,

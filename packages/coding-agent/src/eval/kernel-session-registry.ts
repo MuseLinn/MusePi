@@ -1,5 +1,7 @@
 import * as path from "node:path";
 import { logger } from "@musepi/pi-utils";
+import type { SandboxMode } from "@musepi/sandbox";
+import { confinementSessionKeySuffix } from "./confinement";
 import {
 	attachSessionOwner,
 	type CancelledErrorClass,
@@ -19,6 +21,7 @@ interface KernelSessionRegistryOptions {
 	deadlineMs?: number;
 	bridge?: unknown;
 	bridgeSessionId?: string;
+	sandboxMode?: SandboxMode;
 }
 
 interface RegistryKernelShutdownResult {
@@ -332,8 +335,12 @@ export function createKernelSessionRegistry<
 
 	async function executeOnSession(code: string, cwd: string, options: TOptions): Promise<TResult> {
 		const sessionId = options.sessionId ?? `session:${cwd}`;
+		const rawBaseKey = descriptor.buildSessionKey(sessionId, cwd, options.interpreter);
+		const baseKey = options.sandboxMode
+			? `${rawBaseKey}${confinementSessionKeySuffix(options.sandboxMode)}`
+			: rawBaseKey;
 		const sessionKey = resolveOwnerScopedSessionKey({
-			baseKey: descriptor.buildSessionKey(sessionId, cwd, options.interpreter),
+			baseKey,
 			ownerId: options.kernelOwnerId,
 			reset: options.reset === true,
 			hasSession: key => sessions.has(key) || startingSessions.has(key),

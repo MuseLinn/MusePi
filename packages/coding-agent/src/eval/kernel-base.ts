@@ -1,5 +1,7 @@
 import { logger, Snowflake } from "@musepi/pi-utils";
+import type { SandboxMode } from "@musepi/sandbox";
 import type { Subprocess } from "bun";
+import type { EvalConfinementSpec } from "./confinement";
 import { type KernelDisplayOutput, renderKernelDisplay } from "./py/display";
 
 export type KernelRuntimeEnv = Record<string, string | null>;
@@ -51,6 +53,8 @@ export interface KernelStartOptions {
 	interpreter?: string;
 	signal?: AbortSignal;
 	deadlineMs?: number;
+	/** Optional OS-level sandbox confinement wrapped around the kernel argv. */
+	confinement?: EvalConfinementSpec;
 }
 
 /** Per-language configuration handed to {@link BaseKernel} by each subclass. */

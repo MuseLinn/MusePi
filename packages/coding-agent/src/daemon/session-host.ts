@@ -5562,21 +5562,55 @@ export class DaemonSessionHost {
 	}
 
 	/**
-	 * Hot-refresh a bot's live session when its `codeMode` changes: `run_code`
-	 * tool assembly and prompt sections are wired at session construction, so an
-	 * idle live session is closed cleanly and will reactivate on the next turn
-	 * with the new mode (zero daemon restart needed). A streaming/busy session
-	 * is left untouched so an in-flight turn is never interrupted.
+	 * Hot-refresh all live sessions belonging to a bot when its `codeMode`
+	 * changes: idle built-in sessions switch in place via `setCodeMode` (no
+	 * close/reload, zero daemon restart), while busy/streaming sessions defer
+	 * the switch until `agent_end` so an in-flight turn is never disrupted.
+	 * External runtimes delegate `codeMode` and are left untouched.
 	 */
 	refreshBotSessionCodeMode(botId: string): void {
 		try {
-			const sessionId = this.findBotSession(botId);
-			if (!sessionId) return;
-			const live = this.get(sessionId);
-			if (!live || isLiveSessionBusy(live)) return;
-			this.close(sessionId);
+			const bot = readBot(botId, this.agentDir());
+			if (!bot) return;
+			const targets = new Set<string>();
+			const primary = this.findBotSession(botId);
+			if (primary) targets.add(primary);
+			for (const [sessionId, live] of this.#sessions) {
+				const owner = this.#cachePartOwner(live, sessionId);
+				if (owner?.kind === "bot" && owner.id === botId) targets.add(sessionId);
+			}
+			for (const sessionId of targets) {
+				const live = this.get(sessionId);
+				if (!live || live.engine) continue;
+				const nextMode = resolveBotCodeMode(bot, live.agentSession.settings);
+				if (isLiveSessionBusy(live)) {
+					this.#pendingCodeModes.set(sessionId, nextMode);
+					continue;
+				}
+				this.#pendingCodeModes.delete(sessionId);
+				void live.agentSession.setCodeMode(nextMode).catch(error => {
+					logger.warn("bot codeMode hot-switch failed; closing idle session for next-turn rebuild", {
+						botId,
+						sessionId,
+						error: String(error),
+					});
+					if (!isLiveSessionBusy(live)) this.close(sessionId);
+				});
+			}
 		} catch (error) {
 			logger.warn("bot codeMode refresh failed", { botId, error: String(error) });
+		}
+	}
+
+	/** Re-resolve `codeMode` for every live bot session after global `bots.codeMode` changes. */
+	refreshAllBotSessionCodeModes(): void {
+		const botIds = new Set<string>();
+		for (const [sessionId, live] of this.#sessions) {
+			const owner = this.#cachePartOwner(live, sessionId);
+			if (owner?.kind === "bot") botIds.add(owner.id);
+		}
+		for (const botId of botIds) {
+			this.refreshBotSessionCodeMode(botId);
 		}
 	}
 
@@ -6371,6 +6405,8 @@ export class DaemonSessionHost {
 	/** Sessions that touched the hard context line mid-run: their agent_end
 	 *  steward check switches without asking the judge. */
 	readonly #partForceSwitch = new Set<string>();
+	/** Deferred code-mode hot-switches queued while a bot session was busy. */
+	readonly #pendingCodeModes = new Map<string, BotCodeMode>();
 
 	readonly #ownerUsageBackfillPromises = new Map<string, Promise<void>>();
 
@@ -8353,6 +8389,17 @@ export class DaemonSessionHost {
 				this.#noteActivity(sessionId);
 			}
 			if (event.type === "agent_end") {
+				const pendingCodeMode = this.#pendingCodeModes.get(sessionId);
+				if (pendingCodeMode !== undefined) {
+					this.#pendingCodeModes.delete(sessionId);
+					void live.agentSession.setCodeMode(pendingCodeMode).catch(error => {
+						logger.warn("deferred bot codeMode hot-switch failed", {
+							sessionId,
+							mode: pendingCodeMode,
+							error: String(error),
+						});
+					});
+				}
 				const recorder = this.#turnRecorders.get(sessionId);
 				if (recorder) {
 					// Attribution freeze (synchronous, inside the emit): queue the
