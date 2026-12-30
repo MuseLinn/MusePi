@@ -57,7 +57,10 @@ function spawnServer(model: string, cacheDir: string, stateFile: string): void {
 	try {
 		const env: Record<string, string> = {
 			...Object.fromEntries(
-				Object.entries(process.env).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+				Object.entries(process.env).filter(
+					(entry): entry is [string, string] =>
+						typeof entry[1] === "string" && entry[0] !== "BUN_FEATURE_FLAG_NO_ORPHANS",
+				),
 			),
 			[MNEMOPI_EMBED_SERVER_MODEL_ENV]: model,
 			[MNEMOPI_EMBED_SERVER_CACHE_ENV]: cacheDir,
