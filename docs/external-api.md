@@ -1,5 +1,7 @@
 # External API & MCP Gateway
 
+English | [中文](external-api.zh-CN.md)
+
 MusePi provides a single, opt-in local HTTP gateway that exposes authorized bots and group chats across:
 
 - **REST + SSE**: `/v1/health`, `/v1/capabilities`, `/v1/bots`, `/v1/groups`, `/v1/runs`, `/v1/runs/{id}`, `/v1/runs/{id}/events`, `/v1/runs/{id}/cancel`

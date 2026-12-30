@@ -49,6 +49,9 @@ npm install -g @musepi/pi-coding-agent
 - [gui/design.md](gui/design.html) — **活文档** GUI 设计规范：布局 / token / 动效 / 组件模式
 - [gui/companion.md](gui/companion.html) — **活文档** 桌宠：形象身份、尺寸、装饰、交互轴、两个窗口、气泡与快捷胶囊
 - [gui/components.md](gui/components.html) — **活文档** 可复用组件与 token 目录，含玻璃 pane 契约
+- [gui/motion-effects.md](gui/motion-effects.html) — **活文档** 消息飞入曲线、经典微效库与插件扩展缝
+- [gui/widgets.md](gui/widgets.html) — **活文档** 看板与内联消息 widget 契约
+- [gui/sliders.md](gui/sliders.html) — **活文档** 共享档位滑块与思考能量层契约
 - [gui/implementation.md](gui/implementation.html) — **活文档** GUI 实现笔记：daemon RPC 契约、IPC 形状、踩坑、验证工作流
 - [gui/context-and-session.md](gui/context-and-session.html) — **活文档** 结构化引用、子会话折叠和角色/回退模型思考等级
 - [gui/dialogs.md](gui/dialogs.html) — **活文档** 对话框与浮层契约
@@ -63,6 +66,7 @@ npm install -g @musepi/pi-coding-agent
 - [gui/settings.md](gui/settings.html) — 设置面板笔记
 - [mobile-design.md](mobile-design.html) — **活文档** 移动端设计规范 · [ota-mobile-design.md](ota-mobile-design.html) OTA / 应用内更新设计
 - [mobile-app-redesign.md](mobile-app-redesign.html) — **活文档** 移动端/鸿蒙完善化重构：计划与当前状态
+- [local-linux-runtime.md](local-linux-runtime.html) — Android 与鸿蒙内置本地 Linux 运行时集成
 - [plugin-settings.md](plugin-settings.html) — **活文档** 插件自有设置：值与 UI 归属模型，插件如何拥有自己那行
 - [connectors.md](connectors.html) — **活文档** 连接器目录：远程 MCP 接入、stdio/CLI 审批、密钥存储 · [github-connector.md](github-connector.html) GitHub 连接器
 
@@ -83,7 +87,7 @@ npm install -g @musepi/pi-coding-agent
 
 - [custom-tools.md](custom-tools.html) · [tools/](tools/)（内置工具文档）· [toolconv/](toolconv/)（工具 schema 转换说明）· [marketplace.md](marketplace.html)
 - [bash-tool-runtime.md](bash-tool-runtime.html) · [python-repl.md](python-repl.html) · [resolve-tool-runtime.md](resolve-tool-runtime.html) · [notebook-tool-runtime.md](notebook-tool-runtime.html)
-- [computer-use.md](computer-use.html) · [lsp-config.md](lsp-config.html) · [mcp-config.md](mcp-config.html) · [mcp-protocol-transports.md](mcp-protocol-transports.html) · [mcp-runtime-lifecycle.md](mcp-runtime-lifecycle.html) · [mcp-server-tool-authoring.md](mcp-server-tool-authoring.html) · [external-api.zh-CN.md](external-api.zh-CN.html)
+- [computer-use.md](computer-use.html) · [lsp-config.md](lsp-config.html) · [mcp-config.md](mcp-config.html) · [mcp-protocol-transports.md](mcp-protocol-transports.html) · [mcp-runtime-lifecycle.md](mcp-runtime-lifecycle.html) · [mcp-server-tool-authoring.md](mcp-server-tool-authoring.html) · [external-api.zh-CN.md](external-api.zh-CN.html) · [channels.md](channels.html)
 
 ## Hooks 与扩展
 
