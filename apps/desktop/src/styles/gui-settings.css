@@ -4355,6 +4355,9 @@
 	background: var(--color-danger);
 	flex: 0 0 auto;
 }
+.gui-plugin-tab-alert--warn {
+	background: var(--color-warning, #d99428);
+}
 .gui-plugin-tab--active .gui-plugin-tab-count {
 	color: var(--color-text-muted);
 }
@@ -5070,6 +5073,88 @@
 }
 .gui-plugin-mcp-card--error {
 	border-color: color-mix(in oklab, var(--color-danger) 40%, transparent);
+}
+.gui-plugin-mcp-card--warn {
+	border-color: color-mix(in oklab, var(--color-warning, #d99428) 42%, transparent);
+}
+.gui-ext-dot--warn {
+	background: var(--color-warning, #d99428);
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-warning, #d99428) 22%, transparent);
+}
+.gui-ext-item-tag--ok {
+	border-color: color-mix(in oklab, var(--color-success, #22a06b) 42%, transparent);
+	background: color-mix(in oklab, var(--color-success, #22a06b) 10%, transparent);
+	color: var(--color-success, #22a06b);
+	font-weight: 600;
+}
+.gui-plugin-account-card {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 14px;
+	padding: 12px 14px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-text) 2.5%, transparent);
+}
+.gui-plugin-account-card--warn {
+	border-color: color-mix(in oklab, var(--color-warning, #d99428) 42%, transparent);
+}
+.gui-plugin-account-main {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+	flex: 1 1 auto;
+}
+.gui-plugin-account-head {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.gui-plugin-account-name {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--color-text);
+}
+.gui-plugin-account-meta {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin: 0;
+	font-size: 11.5px;
+}
+.gui-plugin-account-meta > div {
+	display: grid;
+	grid-template-columns: 64px minmax(0, 1fr);
+	gap: 8px;
+	align-items: baseline;
+}
+.gui-plugin-account-meta dt {
+	color: var(--color-text-faint);
+}
+.gui-plugin-account-meta dd {
+	margin: 0;
+	min-width: 0;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+.gui-plugin-account-scopes {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.gui-plugin-account-hint {
+	font-size: 11.5px;
+	color: var(--color-text-muted);
+}
+.gui-plugin-account-actions {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 6px;
+	flex: 0 0 auto;
 }
 .gui-plugin-mcp-head {
 	display: flex;

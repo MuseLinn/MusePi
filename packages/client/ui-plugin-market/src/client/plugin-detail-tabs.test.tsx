@@ -1,11 +1,13 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import type { RpcClient } from "@musepi/client-core";
 import type { ExtensionItem } from "@musepi/client-core/src/lib/slot-registry";
 import type { PluginRuntimeInventory, PluginStaticInventory } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MarketplaceDetailDialog } from "./MarketplaceDetailDialog";
 import {
+	buildPluginAccounts,
 	buildPluginRulesGroups,
 	buildPluginUiGroups,
 	computePluginContextUsage,
@@ -879,6 +881,152 @@ describe("plugin detail dialog segmented tabs rendering", () => {
 		});
 		expect(applied).toEqual(["Run full audit"]);
 		expect(closed).toBe(1);
+
+		act(() => root.unmount());
+		container.remove();
+	});
+
+	test("separates auth-required warnings from MCP errors and triggers one-click OAuth from Accounts tab", async () => {
+		const matched = matchPluginMcpServers(
+			["connector:google-drive", "oauth-srv", "broken-srv"],
+			undefined,
+			[
+				{
+					name: "connector:google-drive",
+					transport: "http",
+					url: "https://drivemcp.googleapis.com/mcp/v1",
+					status: "disconnected",
+					connectorAuthMode: "oauth",
+					connectorVerified: "needs-app",
+					connectorTokenSet: false,
+				},
+				{
+					name: "oauth-srv",
+					transport: "http",
+					url: "https://api.example.com/mcp?token=secret",
+					status: "disconnected",
+					authType: "oauth",
+					authenticated: false,
+					authRequired: true,
+					scopes: ["drive.readonly"],
+				},
+				{
+					name: "broken-srv",
+					transport: "stdio",
+					command: "node broken.js",
+					status: "disconnected",
+				},
+			],
+			true,
+		);
+		expect(matched.errorCount).toBe(1);
+		expect(matched.authRequiredCount).toBe(2);
+		expect(matched.hasError).toBe(true);
+		expect(matched.hasAuthWarning).toBe(true);
+
+		const accounts = buildPluginAccounts(matched);
+		expect(accounts.map(a => [a.serverName, a.status, a.canOAuthLogin, a.domain])).toEqual([
+			["connector:google-drive", "needs-setup", false, "drivemcp.googleapis.com"],
+			["oauth-srv", "unauthenticated", true, "api.example.com"],
+		]);
+
+		const tabs = resolvePluginDetailTabs({
+			declared: makeDeclared({ mcpServers: ["connector:google-drive", "oauth-srv", "broken-srv"] }),
+			accountsCount: accounts.length,
+			accountsNeedsAuth: true,
+			mcpHasError: matched.hasError,
+			mcpHasAuthWarning: matched.hasAuthWarning,
+		});
+		expect(tabs.map(t => t.id)).toEqual(["overview", "accounts", "mcp"]);
+		expect(tabs[1]).toMatchObject({ id: "accounts", count: 2, alert: true, alertTone: "warn" });
+		expect(tabs[2]).toMatchObject({ id: "mcp", count: 3, alert: true, alertTone: "error" });
+
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const root = createRoot(container);
+		const oauthStarts: unknown[] = [];
+		const fakeRpc = {
+			request: async (method: string, params?: unknown) => {
+				if (method === "mcp.servers.list") {
+					return {
+						servers: [
+							{
+								name: "oauth-srv",
+								transport: "http",
+								url: "https://api.example.com/mcp",
+								auth: "oauth",
+							},
+						],
+					};
+				}
+				if (method === "connectors.list") {
+					return {
+						servers: [
+							{
+								name: "oauth-srv",
+								transport: "http",
+								status: "disconnected",
+								authType: "oauth",
+								authenticated: false,
+								authRequired: true,
+								scopes: ["https://www.googleapis.com/auth/drive.readonly"],
+								authDomain: "api.example.com",
+							},
+						],
+					};
+				}
+				if (method === "mcp.oauth.start") {
+					oauthStarts.push(params);
+					return { flowId: "flow-1", authorizationUrl: "https://accounts.example.com/authorize" };
+				}
+				if (method === "mcp.oauth.status") {
+					return { flowId: "flow-1", server: "oauth-srv", status: "pending" };
+				}
+				if (method === "mcp.oauth.cancel") {
+					return { ok: true, flowId: "flow-1", server: "oauth-srv", status: "error", cancelled: true };
+				}
+				return {};
+			},
+			addEventListener: () => () => {},
+		} as unknown as RpcClient;
+
+		const item = makeExtItem("drive-plugin", {
+			displayName: "Google Drive",
+			declared: {
+				...makeDeclared({ mcpServers: ["oauth-srv"] }),
+				mcpDetails: [{ name: "oauth-srv", transport: "http", url: "https://api.example.com/mcp" }],
+			},
+		});
+
+		await act(async () => {
+			root.render(<PluginDetailDialog open item={item} onClose={() => {}} rpc={fakeRpc} onError={() => {}} />);
+		});
+		await act(async () => {
+			await new Promise(resolve => setTimeout(resolve, 0));
+		});
+
+		// Auth warning banner appears (not the red MCP crash banner).
+		expect(document.body.querySelector(".gui-plugin-alert-banner--warn") !== null).toBe(true);
+		expect(document.body.querySelector(".gui-plugin-alert-banner--error") === null).toBe(true);
+		expect(document.body.querySelector("#gui-ext-tab-accounts .gui-plugin-tab-alert--warn") !== null).toBe(true);
+
+		// Jump to Accounts tab and trigger one-click OAuth login.
+		const jumpBtn = document.body.querySelector<HTMLButtonElement>(".gui-plugin-alert-banner--warn button")!;
+		await act(async () => {
+			jumpBtn.click();
+		});
+		expect(document.body.querySelector("#gui-ext-tab-accounts")?.getAttribute("aria-selected")).toBe("true");
+		expect(document.body.textContent).toContain("api.example.com");
+		expect(document.body.textContent).toContain("drive.readonly");
+
+		const signInBtn = document.body.querySelector<HTMLButtonElement>(".gui-plugin-account-actions button")!;
+		await act(async () => {
+			signInBtn.click();
+		});
+		await act(async () => {
+			await new Promise(resolve => setTimeout(resolve, 0));
+		});
+		expect(oauthStarts).toEqual([{ name: "oauth-srv" }]);
 
 		act(() => root.unmount());
 		container.remove();

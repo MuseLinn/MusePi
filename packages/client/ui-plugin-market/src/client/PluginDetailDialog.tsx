@@ -17,6 +17,7 @@ import {
 import { isSttDownloadEvent, isTtsDownloadEvent } from "@musepi/pi-wire";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
+	buildPluginAccounts,
 	buildRichRulesGroups,
 	buildRichUiGroups,
 	computePluginContextUsage,
@@ -25,6 +26,7 @@ import {
 	resolveActiveTab,
 	resolvePluginDetailTabs,
 } from "./plugin-detail-tabs";
+import { PluginAccountsPanel, PluginAuthRequiredBanner } from "./PluginAccountsPanel";
 import {
 	PluginAgentsList,
 	PluginHooksPanel,
@@ -392,7 +394,10 @@ export function PluginDetailDialog({
 		filteredItem && (filteredItem.config?.length || item?.configErrors?.length || item?.resources),
 	);
 	const hasDeclaredMcp = (item?.declared?.items.mcpServers.length ?? 0) > 0;
-	const { servers: liveMcpServers } = usePluginMcpStatus(rpc, open && hasDeclaredMcp);
+	const includesConnector = Boolean(item?.declared?.items.mcpServers.some(n => n.startsWith("connector:")));
+	const { servers: liveMcpServers, refresh: refreshMcpStatus } = usePluginMcpStatus(rpc, open && hasDeclaredMcp, {
+		includeCatalog: includesConnector,
+	});
 	const mcpMatch = item
 		? matchPluginMcpServers(
 				item.declared?.items.mcpServers,
@@ -400,7 +405,9 @@ export function PluginDetailDialog({
 				liveMcpServers,
 				item.state === "active" && !item.loadError,
 			)
-		: { servers: [], errorCount: 0, hasError: false };
+		: { servers: [], errorCount: 0, authRequiredCount: 0, hasError: false, hasAuthWarning: false };
+	const accounts = item ? buildPluginAccounts(mcpMatch) : [];
+	const authRequiredCount = accounts.filter(a => a.needsAuth).length;
 	const activeRuntime = item?.state === "active" ? item.runtimeInventory : null;
 	const tabs = item
 		? resolvePluginDetailTabs({
@@ -408,7 +415,10 @@ export function PluginDetailDialog({
 				runtimeInventory: item.runtimeInventory,
 				componentsCount: item.components?.length ?? 0,
 				hasConfig: hasVoicePicker || hasManifestConfig,
+				accountsCount: accounts.length,
+				accountsNeedsAuth: authRequiredCount > 0,
 				mcpHasError: mcpMatch.hasError,
+				mcpHasAuthWarning: mcpMatch.hasAuthWarning,
 			})
 		: [];
 	const activeTab = resolveActiveTab(tabs, tabState.id === pluginId ? tabState.tab : "overview");
@@ -474,6 +484,11 @@ export function PluginDetailDialog({
 								{item.experimental && (
 									<span className="gui-ext-item-tag gui-ext-item-tag--experimental">
 										{t("tools.extExperimental")}
+									</span>
+								)}
+								{authRequiredCount > 0 && (
+									<span className="gui-ext-item-tag gui-ext-item-tag--warn">
+										{t("marketplace.pluginAuthUnauthenticated")}
 									</span>
 								)}
 								{mcpMatch.hasError && (
@@ -549,6 +564,10 @@ export function PluginDetailDialog({
 											</div>
 										)}
 									</div>
+									<PluginAuthRequiredBanner
+										count={authRequiredCount}
+										onViewAccounts={() => selectTab("accounts")}
+									/>
 									<PluginMcpErrorBanner
 										errorCount={mcpMatch.errorCount}
 										onViewServers={() => selectTab("mcp")}
@@ -596,6 +615,14 @@ export function PluginDetailDialog({
 									/>
 								</>
 							)}
+							{activeTab === "accounts" && (
+								<PluginAccountsPanel
+									accounts={accounts}
+									rpc={rpc}
+									onAuthChanged={refreshMcpStatus}
+									onClose={onClose}
+								/>
+							)}
 							{activeTab === "skills" && (
 								<div className="gui-plugin-tab-stack">
 									<PluginSkillsList declared={item.declared} rpc={rpc} />
@@ -610,6 +637,7 @@ export function PluginDetailDialog({
 											liveServers={liveMcpServers}
 											pluginActive={item.state === "active" && !item.loadError}
 											rpc={rpc}
+											onViewAccounts={accounts.length > 0 ? () => selectTab("accounts") : undefined}
 											onClose={onClose}
 										/>
 									) : (

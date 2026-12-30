@@ -56,14 +56,28 @@ export type AtCandidate =
 			updatedAt?: string;
 			/** Directory name of the owning workspace, for the meta line. */
 			workspaceName?: string;
+	  }
+	| {
+			kind: "resource";
+			/** Connected MCP server name exposing this resource or template. */
+			serverName: string;
+			/** Native resource URI or RFC 6570 URI template (inserted via `mcp://`). */
+			uri: string;
+			/** Display name/title shown in the "@" row. */
+			name: string;
+			description?: string;
+			mimeType?: string;
+			isTemplate?: boolean;
 	  };
 
 /** Group headings the "@" menu renders, in menu order. */
-export type AtCandidateGroup = "bot" | "session" | "file";
+export type AtCandidateGroup = "bot" | "session" | "resource" | "file";
 
 export function atCandidateGroup(candidate: AtCandidate): AtCandidateGroup {
 	if (candidate.kind === "bot") return "bot";
-	return candidate.kind === "session" ? "session" : "file";
+	if (candidate.kind === "session") return "session";
+	if (candidate.kind === "resource") return "resource";
+	return "file";
 }
 
 /**
@@ -82,6 +96,12 @@ function atMatchRank(candidate: AtCandidate, query: string): number {
 	if (candidate.kind === "bot") {
 		if ((candidate.title ?? "").toLowerCase().includes(query)) return 3;
 		if (candidate.id.toLowerCase().includes(query)) return 3;
+		return 4;
+	}
+	if (candidate.kind === "resource") {
+		if (candidate.uri.toLowerCase().includes(query)) return 3;
+		if (candidate.serverName.toLowerCase().includes(query)) return 3;
+		if ((candidate.description ?? "").toLowerCase().includes(query)) return 3;
 		return 4;
 	}
 	const path = (candidate.kind === "session" ? (candidate.cwd ?? "") : candidate.path).toLowerCase();
@@ -107,13 +127,22 @@ function atMatches(candidate: AtCandidate, query: string): boolean {
 			candidate.id.toLowerCase().includes(query)
 		);
 	}
+	if (candidate.kind === "resource") {
+		return (
+			candidate.name.toLowerCase().includes(query) ||
+			candidate.uri.toLowerCase().includes(query) ||
+			candidate.serverName.toLowerCase().includes(query) ||
+			(candidate.description ?? "").toLowerCase().includes(query)
+		);
+	}
 	return candidate.name.toLowerCase().includes(query) || candidate.path.toLowerCase().includes(query);
 }
 
 const AT_GROUP_ORDER: Record<AtCandidateGroup, number> = {
 	bot: 0,
 	session: 1,
-	file: 2,
+	resource: 2,
+	file: 3,
 };
 
 /**
