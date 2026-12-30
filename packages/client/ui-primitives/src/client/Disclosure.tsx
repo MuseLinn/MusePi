@@ -25,6 +25,7 @@ export function Disclosure({
 	defaultOpen = false,
 	open: controlledOpen,
 	onOpenChange,
+	lazy = false,
 }: {
 	summary: ReactNode;
 	children: ReactNode;
@@ -33,9 +34,13 @@ export function Disclosure({
 	defaultOpen?: boolean;
 	open?: boolean;
 	onOpenChange?: (open: boolean) => void;
+	/** Defer mounting children until first open (avoids rendering huge collapsed lists on initial load). */
+	lazy?: boolean;
 }): ReactNode {
 	const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
 	const open = controlledOpen ?? uncontrolledOpen;
+	const [hasOpened, setHasOpened] = useState(!lazy || open);
+	if (open && !hasOpened) setHasOpened(true);
 	const toggle = (): void => {
 		const next = !open;
 		if (controlledOpen === undefined) setUncontrolledOpen(next);
@@ -51,7 +56,7 @@ export function Disclosure({
 			>
 				{summary}
 			</button>
-			<Reveal open={open}>{children}</Reveal>
+			<Reveal open={open}>{hasOpened ? children : null}</Reveal>
 		</div>
 	);
 }

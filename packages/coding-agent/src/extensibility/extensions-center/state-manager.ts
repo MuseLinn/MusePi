@@ -276,6 +276,7 @@ export async function loadAllExtensions(
 			}
 
 			const pluginMeta = opts?.getPluginMeta?.(item);
+			const ownerPlugin = (item as { pluginId?: string }).pluginId ?? item._source.pluginId;
 			extensions.push({
 				id,
 				kind: itemKind,
@@ -292,6 +293,7 @@ export async function loadAllExtensions(
 				state,
 				disabledReason,
 				shadowedBy: opts?.getShadowedBy?.(item),
+				...(ownerPlugin ? { pluginId: ownerPlugin } : {}),
 				...spreadPluginMeta(pluginMeta),
 				...(opts?.getPluginConfigValues ? { configValues: opts.getPluginConfigValues(item) } : {}),
 				raw: pluginMeta?.host?.raw ?? item,
@@ -442,18 +444,25 @@ export async function loadAllExtensions(
 				.map(e => ({ kind: e.kind, state: e.state, path: e.path })),
 			cwd ?? getProjectDir(),
 		);
+		const extModuleOwners = new Map(
+			extensions.filter(e => e.kind === "extension-module").map(e => [e.path, e.packageName ?? e.name]),
+		);
 		const extSkillByPath = new Map(extSkills.map(s => [`${s.extensionPath}#skill:${s.name}`, s]));
 		addItems(
-			extSkills.map(s => ({
-				name: s.name,
-				path: `${s.extensionPath}#skill:${s.name}`,
-				_source: {
-					provider: "extension",
-					providerName: s.extensionPath,
-					path: s.extensionPath,
-					level: "user" as const,
-				},
-			})),
+			extSkills.map(s => {
+				const ownerPlugin = extModuleOwners.get(s.extensionPath);
+				return {
+					name: s.name,
+					path: `${s.extensionPath}#skill:${s.name}`,
+					_source: {
+						provider: "extension",
+						providerName: s.extensionPath,
+						path: s.extensionPath,
+						level: "user" as const,
+						...(ownerPlugin ? { pluginId: ownerPlugin } : {}),
+					},
+				};
+			}),
 			"skill",
 			{
 				getDescription: item => extSkillByPath.get(item.path)?.description,
@@ -546,6 +555,7 @@ export async function loadAllExtensions(
 				trigger: server.transport || "stdio",
 				path: server._source.path,
 				source: sourceFromMeta(server._source),
+				...(server._source.pluginId ? { pluginId: server._source.pluginId } : {}),
 				state,
 				disabledReason,
 				raw: server,
@@ -619,6 +629,7 @@ export async function loadAllExtensions(
 				trigger: `${hook.type}:${hook.tool}`,
 				path: hook.path,
 				source: sourceFromMeta(hook._source),
+				...(hook._source.pluginId ? { pluginId: hook._source.pluginId } : {}),
 				state,
 				disabledReason,
 				raw: hook,

@@ -225,10 +225,10 @@ async function loadSkills(ctx: LoadContext): Promise<LoadResult<Skill>> {
 					}),
 				),
 			);
-			return { scanResults, resolveWarnings };
+			return { plugin: root.plugin, scanResults, resolveWarnings };
 		}),
 	);
-	for (const { scanResults, resolveWarnings } of results) {
+	for (const { plugin, scanResults, resolveWarnings } of results) {
 		warnings.push(...resolveWarnings);
 		// Intentionally do NOT prefix skill names with `root.plugin`.
 		// The `plugin:name` format breaks skill:// URL parsing (colons are
@@ -236,7 +236,9 @@ async function loadSkills(ctx: LoadContext): Promise<LoadResult<Skill>> {
 		// Dedup-by-key in the capability layer already handles name collisions
 		// across providers using priority ordering.
 		for (const result of scanResults) {
-			items.push(...result.items);
+			items.push(
+				...result.items.map(item => (plugin ? { ...item, _source: { ...item._source, pluginId: plugin } } : item)),
+			);
 			if (result.warnings) warnings.push(...result.warnings);
 		}
 	}
@@ -349,7 +351,7 @@ async function loadHooks(ctx: LoadContext): Promise<LoadResult<Hook>> {
 						type: hookType,
 						tool: toolName,
 						level: root.scope,
-						_source: source,
+						_source: root.plugin ? { ...source, pluginId: root.plugin } : source,
 					};
 				},
 			});
@@ -586,7 +588,9 @@ async function loadMCPServers(ctx: LoadContext): Promise<LoadResult<MCPServer>> 
 				...(raw.auth !== undefined && { auth: raw.auth }),
 				...(raw.oauth !== undefined && { oauth: raw.oauth }),
 				...(raw.type !== undefined && { transport: raw.type as MCPServer["transport"] }),
-				_source: createSourceMeta(PROVIDER_ID, sourcePath, root.scope),
+				_source: root.plugin
+					? { ...createSourceMeta(PROVIDER_ID, sourcePath, root.scope), pluginId: root.plugin }
+					: createSourceMeta(PROVIDER_ID, sourcePath, root.scope),
 			};
 			items.push(server);
 		}

@@ -66,6 +66,21 @@ describe("ProjectConfigService", () => {
 				readonly: true,
 			}),
 		).toMatchObject({ enabled: true, effectiveScope: "builtin" });
+
+		expect(
+			resolveEffectiveExtensionState({
+				sourceScope: "project",
+				globalEnabled: true,
+			}),
+		).toMatchObject({ enabled: true, effectiveScope: "project" });
+
+		expect(
+			resolveEffectiveExtensionState({
+				sourceScope: "project",
+				globalEnabled: true,
+				readonly: true,
+			}),
+		).toMatchObject({ enabled: true, effectiveScope: "project" });
 	});
 
 	it("isolates overrides per project, strips secrets, rejects readonly, and cascades to children", async () => {

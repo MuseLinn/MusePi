@@ -65,18 +65,21 @@ async function allowedRoots(ctx: LoadContext, surface: "skills" | "mcp" | "other
 async function loadSkills(ctx: LoadContext): Promise<LoadResult<Skill>> {
 	const roots = await allowedRoots(ctx, "skills");
 	const results = await Promise.all(
-		roots.map(root =>
-			scanSkillsFromDir(ctx, {
+		roots.map(async root => ({
+			name: root.name,
+			result: await scanSkillsFromDir(ctx, {
 				dir: path.join(root.path, "skills"),
 				providerId: PROVIDER_ID,
 				level: root.level,
 				requireDescription: true,
 			}),
-		),
+		})),
 	);
 	return {
-		items: results.flatMap(r => r.items),
-		warnings: results.flatMap(r => r.warnings ?? []),
+		items: results.flatMap(({ name, result }) =>
+			result.items.map(item => (name ? { ...item, _source: { ...item._source, pluginId: name } } : item)),
+		),
+		warnings: results.flatMap(({ result }) => result.warnings ?? []),
 	};
 }
 
@@ -117,7 +120,9 @@ async function loadRules(ctx: LoadContext): Promise<LoadResult<Rule>> {
 			loadFilesFromDir<Rule>(ctx, path.join(root.path, "rules"), PROVIDER_ID, root.level, {
 				extensions: ["md", "mdc"],
 				transform: (name, content, filePath, source) =>
-					buildRuleFromMarkdown(name, content, filePath, source, { stripNamePattern: /\.(md|mdc)$/ }),
+					buildRuleFromMarkdown(name, content, filePath, root.name ? { ...source, pluginId: root.name } : source, {
+						stripNamePattern: /\.(md|mdc)$/,
+					}),
 			}),
 		),
 	);
@@ -178,7 +183,7 @@ async function loadHooks(ctx: LoadContext): Promise<LoadResult<Hook>> {
 						type: hookType,
 						tool,
 						level: root.level,
-						_source: source,
+						_source: root.name ? { ...source, pluginId: root.name } : source,
 					};
 				},
 			}),
@@ -341,7 +346,9 @@ async function loadMCPServers(ctx: LoadContext): Promise<LoadResult<MCPServer>> 
 				...(cfg.auth !== undefined && { auth: cfg.auth }),
 				...(cfg.oauth !== undefined && { oauth: cfg.oauth }),
 				...(cfg.type !== undefined && { transport: cfg.type }),
-				_source: createSourceMeta(PROVIDER_ID, mcpPath, root.level),
+				_source: root.name
+					? { ...createSourceMeta(PROVIDER_ID, mcpPath, root.level), pluginId: root.name }
+					: createSourceMeta(PROVIDER_ID, mcpPath, root.level),
 			});
 		}
 	}

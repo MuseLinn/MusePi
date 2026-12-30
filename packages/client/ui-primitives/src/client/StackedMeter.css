@@ -7,26 +7,45 @@
 	width: 100%;
 	height: 7px;
 	padding: 1px;
-	border-radius: 999px;
+	border-radius: var(--radius-full, 999px);
 	background: color-mix(in oklab, var(--color-text) 8%, transparent);
-	box-shadow: inset 0 1px 2px oklch(0 0 0 / 16%);
+	box-shadow: inset 0 1px 1.5px oklch(0 0 0 / 10%);
 	overflow: hidden;
+	transition: box-shadow 180ms ease;
+}
+
+.gui-stacked-meter[data-over="true"] {
+	box-shadow:
+		inset 0 0 0 1px color-mix(in oklab, #ef4444 48%, transparent),
+		0 0 0 2px color-mix(in oklab, #ef4444 10%, transparent);
 }
 
 .gui-stacked-meter[data-size="sm"] {
-	height: 5px;
+	height: 6px;
 	padding: 0;
 	gap: 1.5px;
 }
 
 .gui-stacked-meter__seg {
 	height: 100%;
-	border-radius: 999px;
+	border-radius: var(--radius-full, 999px);
 	transition:
 		width 280ms cubic-bezier(0.22, 1, 0.36, 1),
 		opacity 160ms ease,
 		filter 160ms ease;
 	cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-stacked-meter,
+	.gui-stacked-meter__seg {
+		transition: none;
+	}
+}
+
+.gui-motion-off .gui-stacked-meter,
+.gui-motion-off .gui-stacked-meter__seg {
+	transition: none;
 }
 
 .gui-stacked-meter[data-has-active="true"] .gui-stacked-meter__seg {

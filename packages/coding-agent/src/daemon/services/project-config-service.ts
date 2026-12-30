@@ -82,7 +82,7 @@ export function resolveEffectiveExtensionState(input: {
 	if (input.readonly) {
 		return {
 			enabled: input.globalEnabled,
-			effectiveScope: input.sourceScope === "builtin" ? "builtin" : "global",
+			effectiveScope: input.sourceScope,
 			projectOverride: undefined,
 		};
 	}
@@ -91,8 +91,7 @@ export function resolveEffectiveExtensionState(input: {
 	const hasRepo = typeof input.repoOverride === "boolean";
 	const projectOverride = hasLocal ? input.localOverride : hasRepo ? input.repoOverride : undefined;
 	const baseEnabled = hasLocal ? input.localOverride! : hasRepo ? input.repoOverride! : input.globalEnabled;
-	const effectiveScope: ExtensionScopeLayer =
-		hasLocal || hasRepo ? "project" : input.sourceScope === "builtin" ? "builtin" : "global";
+	const effectiveScope: ExtensionScopeLayer = hasLocal || hasRepo ? "project" : input.sourceScope;
 
 	if (input.parentEnabled === false) {
 		return {

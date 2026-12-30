@@ -1850,6 +1850,7 @@ export class DaemonServer {
 									}))
 								: undefined;
 						const realMcpTokens = mcpToolMetrics?.reduce((sum, item) => sum + item.tokens, 0);
+						const ownerPlugin = kind !== "plugin" ? (ext.pluginId ?? ext.packageName) : undefined;
 						out.push({
 							id,
 							kind,
@@ -1860,7 +1861,7 @@ export class DaemonServer {
 							globalEnabled: ext.state === "active",
 							...(ext.disabledReason ? { defaultDisabledReason: ext.disabledReason } : {}),
 							...(ext.readonly === true || ext.host?.readonly === true ? { readonly: true } : {}),
-							...(kind !== "plugin" && ext.packageName ? { parentPluginId: `plugin:${ext.packageName}` } : {}),
+							...(ownerPlugin ? { parentPluginId: `plugin:${ownerPlugin}` } : {}),
 							...(sourceScope === "project" && ext.path ? { workspaceRoot: path.dirname(ext.path) } : {}),
 							indexTokens: approxIndex,
 							fullTokens:

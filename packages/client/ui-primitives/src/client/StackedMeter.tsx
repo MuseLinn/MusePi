@@ -15,6 +15,7 @@ export interface StackedMeterSegment {
  */
 export function StackedMeter({
 	segments,
+	max,
 	activeKey = null,
 	onHoverKey,
 	size = "md",
@@ -22,6 +23,10 @@ export function StackedMeter({
 	className,
 }: {
 	segments: readonly StackedMeterSegment[];
+	/** Optional capacity denominator. When provided, segments fill `value / max`
+	 *  and leave remaining headroom empty; values exceeding `max` normalize to
+	 *  fill the track with `data-over="true"`. */
+	max?: number;
 	/** Currently highlighted segment key (e.g. linked to hovered StatTile). */
 	activeKey?: string | null;
 	onHoverKey?: (key: string | null) => void;
@@ -30,29 +35,33 @@ export function StackedMeter({
 	className?: string;
 }): ReactNode {
 	const positive = segments.filter(s => s.value > 0);
-	const total = positive.reduce((acc, s) => acc + s.value, 0);
+	const sum = positive.reduce((acc, s) => acc + s.value, 0);
+	const over = max !== undefined && max > 0 && sum > max;
+	const denom = max !== undefined && max > 0 ? Math.max(max, sum) : sum;
 
 	return (
 		<div
 			className={`gui-stacked-meter${className ? ` ${className}` : ""}`}
 			data-size={size}
 			data-has-active={activeKey !== null ? "true" : undefined}
+			data-over={over ? "true" : undefined}
 			role={ariaLabel ? "img" : undefined}
 			aria-label={ariaLabel}
 			aria-hidden={ariaLabel ? undefined : true}
 		>
-			{total > 0
+			{denom > 0
 				? positive.map(seg => {
-						const pct = (seg.value / total) * 100;
+						const pct = (seg.value / denom) * 100;
+						const share = max !== undefined && max > 0 ? (seg.value / max) * 100 : pct;
 						const isActive = activeKey === seg.key;
-						const titleText = `${seg.label}: ${seg.formattedValue ?? seg.value} (${pct.toFixed(1)}%)`;
+						const titleText = `${seg.label}: ${seg.formattedValue ?? seg.value} (${share.toFixed(1)}%)`;
 						return (
 							<span
 								key={seg.key}
 								className="gui-stacked-meter__seg"
 								data-tone={seg.tone}
 								data-active={isActive ? "true" : undefined}
-								style={{ width: `${Math.max(2.5, pct)}%` }}
+								style={{ width: `${Math.max(1.5, pct)}%` }}
 								title={titleText}
 								onMouseEnter={onHoverKey ? () => onHoverKey(seg.key) : undefined}
 								onMouseLeave={onHoverKey ? () => onHoverKey(null) : undefined}

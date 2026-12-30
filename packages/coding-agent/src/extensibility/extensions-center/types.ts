@@ -96,6 +96,8 @@ export interface Extension {
 	/** Owns 包身份（package.json name + 包目录）：GUI 按它把同包模块收进一个包行。 */
 	packageName?: string;
 	packagePath?: string;
+	/** Owning plugin package name for child capabilities (skills, rules, MCPs, hooks). */
+	pluginId?: string;
 	/** 清单声明默认不进能力中心主列表（dsh `listedByDefault` 同形）；启用后 pin 回主列表。 */
 	listedByDefault?: boolean;
 	/** Trigger pattern (slash command, glob, regex) */

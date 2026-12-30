@@ -11,8 +11,19 @@
 	--orb-c3: color-mix(in oklab, var(--color-accent) 78%, #67e8f9 26%);
 	--orb-rim: color-mix(in oklab, var(--color-accent) 48%, #818cf8 20%);
 	--orb-aura: color-mix(in oklab, var(--color-accent) 26%, transparent);
-	--orb-wave-speed: 5.2s;
-	--orb-wave-back-speed: 7.8s;
+	--orb-glass-bg: radial-gradient(
+		circle at 35% 24%,
+		color-mix(in oklab, var(--color-text) 10%, transparent),
+		color-mix(in oklab, var(--color-surface) 92%, transparent) 74%
+	);
+	--orb-inner-shadow:
+		inset 0 1px 2px oklch(1 0 0 / 22%),
+		inset 0 -6px 14px oklch(0 0 0 / 22%),
+		inset 0 0 0 1px color-mix(in oklab, var(--color-text) 12%, transparent);
+	--orb-deep: color-mix(in oklab, var(--orb-c2) 78%, #000 22%);
+	--orb-text-shadow: 0 1px 4px oklch(0 0 0 / 34%);
+	--orb-wave-speed: 5.8s;
+	--orb-wave-back-speed: 8.6s;
 	position: relative;
 	width: var(--orb-size);
 	height: var(--orb-size);
@@ -20,21 +31,47 @@
 	border-radius: 50%;
 	contain: layout style paint;
 	user-select: none;
-	background: radial-gradient(
-		circle at 35% 26%,
-		color-mix(in oklab, var(--color-text) 10%, transparent),
-		color-mix(in oklab, var(--color-surface) 90%, transparent) 74%
-	);
+	background: var(--orb-glass-bg);
 	box-shadow:
-		inset 0 1px 2px oklch(1 0 0 / 18%),
-		inset 0 -8px 16px oklch(0 0 0 / 34%),
-		inset 0 0 0 1px color-mix(in oklab, var(--color-text) 14%, transparent),
-		0 6px 18px -6px var(--orb-aura);
+		var(--orb-inner-shadow),
+		0 6px 18px -8px var(--orb-aura);
 	overflow: hidden;
 	isolation: isolate;
 	transition:
 		transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
 		box-shadow 240ms ease;
+}
+
+/* Light scheme: airy frosted glass without muddy black inner/text halos. */
+[data-color-scheme="light"] .gui-liquid-orb,
+[data-theme="light"] .gui-liquid-orb {
+	--orb-glass-bg: radial-gradient(
+		circle at 34% 22%,
+		oklch(1 0 0 / 92%),
+		color-mix(in oklab, var(--color-surface) 88%, var(--color-accent) 4%) 76%
+	);
+	--orb-inner-shadow:
+		inset 0 2px 4px oklch(1 0 0 / 85%),
+		inset 0 -6px 12px color-mix(in oklab, var(--orb-c2) 14%, transparent),
+		inset 0 0 0 1px color-mix(in oklab, var(--orb-rim) 34%, transparent);
+	--orb-deep: color-mix(in oklab, var(--orb-c2) 86%, var(--color-surface) 14%);
+	--orb-text-shadow: 0 1px 0 oklch(1 0 0 / 55%);
+}
+
+@media (prefers-color-scheme: light) {
+	:root:not([data-theme]):not([data-color-scheme]) .gui-liquid-orb {
+		--orb-glass-bg: radial-gradient(
+			circle at 34% 22%,
+			oklch(1 0 0 / 92%),
+			color-mix(in oklab, var(--color-surface) 88%, var(--color-accent) 4%) 76%
+		);
+		--orb-inner-shadow:
+			inset 0 2px 4px oklch(1 0 0 / 85%),
+			inset 0 -6px 12px color-mix(in oklab, var(--orb-c2) 14%, transparent),
+			inset 0 0 0 1px color-mix(in oklab, var(--orb-rim) 34%, transparent);
+		--orb-deep: color-mix(in oklab, var(--orb-c2) 86%, var(--color-surface) 14%);
+		--orb-text-shadow: 0 1px 0 oklch(1 0 0 / 55%);
+	}
 }
 
 .gui-liquid-orb[data-interactive="true"] {
@@ -44,10 +81,8 @@
 .gui-liquid-orb[data-interactive="true"]:hover {
 	transform: scale(1.035);
 	box-shadow:
-		inset 0 1px 3px oklch(1 0 0 / 24%),
-		inset 0 -8px 16px oklch(0 0 0 / 32%),
-		inset 0 0 0 1px color-mix(in oklab, var(--orb-rim) 72%, transparent),
-		0 8px 22px -4px var(--orb-aura);
+		var(--orb-inner-shadow),
+		0 8px 22px -6px var(--orb-aura);
 }
 
 .gui-liquid-orb[data-interactive="true"]:active {
@@ -117,27 +152,8 @@
 
 .gui-liquid-orb__body {
 	position: absolute;
-	inset: 5px 0 -100% 0;
-	background: linear-gradient(
-		180deg,
-		var(--orb-c1) 0%,
-		var(--orb-c3) 26%,
-		var(--orb-c2) 64%,
-		color-mix(in oklab, var(--orb-c2) 66%, #000 34%) 100%
-	);
-}
-
-/* Subtle caustic glow along the meniscus surface */
-.gui-liquid-orb__body::before {
-	content: "";
-	position: absolute;
-	left: 10%;
-	right: 10%;
-	top: -2px;
-	height: 5px;
-	border-radius: 999px;
-	background: oklch(1 0 0 / 28%);
-	filter: blur(2px);
+	inset: 6px 0 -100% 0;
+	background: linear-gradient(180deg, var(--orb-c1) 0%, var(--orb-c3) 26%, var(--orb-c2) 66%, var(--orb-deep) 100%);
 }
 
 @keyframes gui-orb-wave {
@@ -285,7 +301,7 @@
 	width: 100%;
 	height: 100%;
 	pointer-events: none;
-	text-shadow: 0 1px 6px oklch(0 0 0 / 48%);
+	text-shadow: var(--orb-text-shadow);
 }
 
 .gui-liquid-orb__pct {

@@ -135,6 +135,8 @@ export interface SourceMeta {
 	path: string;
 	/** Whether this came from user-level, project-level, or native config */
 	level: "user" | "project" | "native";
+	/** Owning plugin package name when this item was discovered inside a plugin. */
+	pluginId?: string;
 }
 
 /**

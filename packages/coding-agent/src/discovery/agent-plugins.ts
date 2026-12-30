@@ -216,7 +216,10 @@ async function loadSkills(ctx: LoadContext): Promise<LoadResult<Skill>> {
 			}
 			const scan = await scanStandardSkills(status.realRoot, candidate.level);
 			return {
-				items: scan.items,
+				items: scan.items.map(item => ({
+					...item,
+					_source: { ...item._source, pluginId: status.manifest.name },
+				})),
 				warnings: [...status.warnings, ...(scan.warnings ?? [])].map(
 					warning => `[agent-plugins] ${status.manifest.name}: ${warning}`,
 				),
@@ -302,7 +305,7 @@ async function loadPluginMCPServers(
 			// §7.2.1: configured headers are literal, origin-locked package data —
 			// never expanded and never forwarded to a different origin.
 			...(server.url !== undefined && { headerPolicy: "origin-locked" as const }),
-			_source: createSourceMeta(PROVIDER_ID, mcpPath, candidate.level),
+			_source: { ...createSourceMeta(PROVIDER_ID, mcpPath, candidate.level), pluginId: manifest.name },
 		});
 	}
 	return { items, warnings };

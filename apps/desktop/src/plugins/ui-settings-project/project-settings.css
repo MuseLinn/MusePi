@@ -1,0 +1,650 @@
+/* ── Project Settings: high-density Antigravity-aligned layout & motion ─────
+ * Strictly GPU-composited transitions (transform / opacity / background-color),
+ * zero literal border radii, and content-visibility:auto on large lists. */
+
+.gui-proj-page {
+	--proj-dot-rule: #4c8dff;
+	--proj-dot-skill: #2fb377;
+	--proj-dot-mcp: #f29d38;
+	--proj-dot-plugin: #8e6eff;
+	--proj-dot-hook: #7c8b9f;
+	--proj-warn: #d97706;
+	--proj-danger: #dc2626;
+}
+
+.gui-proj-meters {
+	display: flex;
+	flex-direction: column;
+	gap: 11px;
+}
+
+.gui-proj-meter-row {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+.gui-proj-meter-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	font-size: 12.5px;
+}
+
+.gui-proj-meter-label {
+	font-weight: 560;
+	color: var(--fg);
+}
+
+.gui-proj-meter-usage {
+	font-size: 11.5px;
+	color: var(--fg-muted);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.gui-proj-meter-usage--over {
+	color: var(--proj-danger);
+	font-weight: 600;
+}
+
+/* ── Breakdown summary rows (bidirectional hover linkage with meters) ── */
+.gui-proj-breakdown {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding-top: 10px;
+	border-top: 1px solid color-mix(in oklab, var(--border) 62%, transparent);
+}
+
+.gui-proj-cat-summary {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	width: calc(100% + 14px);
+	padding: 5.5px 7px;
+	margin-inline: -7px;
+	border-radius: var(--radius-md);
+	transition:
+		background-color 140ms ease,
+		opacity 140ms ease;
+}
+
+.gui-proj-cat-summary:hover,
+.gui-proj-cat-summary:focus-visible {
+	background: color-mix(in oklab, var(--fg) 5.5%, transparent);
+}
+
+.gui-proj-cat-summary:focus-visible {
+	outline: 1.5px solid var(--accent);
+	outline-offset: -1px;
+}
+
+.gui-proj-cat-summary[data-dimmed="true"] {
+	opacity: 0.56;
+}
+
+.gui-proj-cat-left {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 7px;
+	min-width: 0;
+	font-size: 12px;
+}
+
+.gui-proj-dot {
+	width: 7px;
+	height: 7px;
+	border-radius: var(--radius-full);
+	flex-shrink: 0;
+}
+
+.gui-proj-dot[data-kind="rule"] {
+	background: var(--proj-dot-rule);
+}
+.gui-proj-dot[data-kind="skill"] {
+	background: var(--proj-dot-skill);
+}
+.gui-proj-dot[data-kind="mcp"] {
+	background: var(--proj-dot-mcp);
+}
+.gui-proj-dot[data-kind="plugin"] {
+	background: var(--proj-dot-plugin);
+}
+.gui-proj-dot[data-kind="hook"] {
+	background: var(--proj-dot-hook);
+}
+.gui-proj-dot--muted {
+	opacity: 0.52;
+}
+
+.gui-proj-cat-name {
+	font-weight: 560;
+	color: var(--fg);
+}
+
+.gui-proj-cat-tok {
+	color: var(--fg-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-proj-cat-pct {
+	font-size: 11.5px;
+	color: var(--fg-faint);
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-proj-cat-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex-shrink: 0;
+	font-size: 11.5px;
+	font-weight: 500;
+	color: var(--accent);
+	white-space: nowrap;
+}
+
+.gui-proj-chevron {
+	width: 13px;
+	height: 13px;
+	flex-shrink: 0;
+	opacity: 0.8;
+	transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-disclosure[data-open="true"] > .gui-disclosure-summary .gui-proj-chevron {
+	transform: rotate(180deg);
+}
+
+/* ── Badges ─────────────────────────────────────────────────────────── */
+.gui-proj-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	padding: 1px 6px;
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklab, var(--fg) 7.5%, transparent);
+	color: var(--fg-muted);
+	font-size: 10.5px;
+	line-height: 1.5;
+	white-space: nowrap;
+	flex-shrink: 0;
+}
+
+.gui-proj-pill[data-scope="project"] {
+	background: color-mix(in oklab, var(--proj-dot-skill) 13%, transparent);
+	color: color-mix(in oklab, var(--proj-dot-skill) 80%, var(--fg));
+}
+
+.gui-proj-pill--plugin {
+	background: color-mix(in oklab, var(--accent) 12%, transparent);
+	color: var(--accent);
+}
+
+.gui-proj-pill--override {
+	background: color-mix(in oklab, var(--proj-dot-rule) 13%, transparent);
+	color: color-mix(in oklab, var(--proj-dot-rule) 82%, var(--fg));
+}
+
+.gui-proj-pill--warn {
+	background: color-mix(in oklab, var(--proj-warn) 14%, transparent);
+	color: var(--proj-warn);
+	font-weight: 500;
+}
+
+.gui-proj-pill--count {
+	border-radius: var(--radius-full);
+	padding: 0 7px;
+	font-variant-numeric: tabular-nums;
+	font-weight: 550;
+}
+
+/* ── Indented budget detail rows (Antigravity calm list, no stacked boxes) ── */
+.gui-proj-detail-list {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	margin: 2px 0 6px 14px;
+	padding-left: 10px;
+	border-left: 1px solid color-mix(in oklab, var(--border) 68%, transparent);
+}
+
+.gui-proj-detail-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	min-height: 30px;
+	padding: 4px 8px;
+	border-radius: var(--radius-md);
+	font-size: 12px;
+	content-visibility: auto;
+	contain-intrinsic-size: auto 32px;
+	transition: background-color 120ms ease;
+}
+
+.gui-proj-detail-row:hover {
+	background: color-mix(in oklab, var(--fg) 5%, transparent);
+}
+
+.gui-proj-detail-left {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 0;
+	flex: 1;
+}
+
+.gui-proj-detail-name {
+	font-weight: 500;
+	color: var(--fg);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-proj-detail-right {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-shrink: 0;
+}
+
+.gui-proj-tok-strike {
+	font-size: 11px;
+	color: var(--fg-faint);
+	text-decoration: line-through;
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-proj-tok {
+	font-size: 12px;
+	color: var(--fg-muted);
+	font-variant-numeric: tabular-nums;
+	min-width: 52px;
+	text-align: right;
+}
+
+.gui-proj-tool-count {
+	font-size: 11.5px;
+	color: var(--fg-faint);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.gui-proj-row-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	opacity: 0.78;
+	transition: opacity 120ms ease;
+}
+
+.gui-proj-detail-row:hover .gui-proj-row-actions,
+.gui-proj-row-actions:has(:focus-visible) {
+	opacity: 1;
+}
+
+.gui-proj-mini-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 3px;
+	padding: 2px 7px;
+	border-radius: var(--radius-sm);
+	border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
+	background: transparent;
+	color: var(--fg-muted);
+	font-size: 11px;
+	cursor: pointer;
+	transition:
+		background-color 120ms ease,
+		border-color 120ms ease,
+		color 120ms ease;
+}
+
+.gui-proj-mini-btn:hover,
+.gui-proj-mini-btn:focus-visible {
+	background: color-mix(in oklab, var(--fg) 7%, transparent);
+	border-color: color-mix(in oklab, var(--accent) 45%, var(--border));
+	color: var(--fg);
+}
+
+.gui-proj-mini-btn:focus-visible {
+	outline: 1.5px solid var(--accent);
+	outline-offset: 1px;
+}
+
+.gui-proj-icon-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: 26px;
+	border-radius: var(--radius-md);
+	border: 0;
+	background: transparent;
+	color: var(--fg-faint);
+	cursor: pointer;
+	flex-shrink: 0;
+	transition:
+		background-color 120ms ease,
+		color 120ms ease,
+		transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-proj-icon-btn:hover,
+.gui-proj-icon-btn:focus-visible {
+	background: color-mix(in oklab, var(--fg) 7.5%, transparent);
+	color: var(--fg);
+}
+
+.gui-proj-icon-btn:active {
+	transform: scale(0.94);
+}
+
+.gui-proj-icon-btn:focus-visible {
+	outline: 1.5px solid var(--accent);
+	outline-offset: 1px;
+}
+
+/* ── Advanced budget thresholds footer ─────────────────────────────── */
+.gui-proj-budget-foot {
+	padding-top: 8px;
+	border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+}
+
+.gui-proj-adv-trigger {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 3px 6px;
+	margin-left: -6px;
+	border-radius: var(--radius-md);
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--fg-muted);
+	transition:
+		background-color 140ms ease,
+		color 140ms ease;
+}
+
+.gui-proj-adv-trigger:hover,
+.gui-proj-adv-trigger:focus-visible {
+	background: color-mix(in oklab, var(--fg) 5.5%, transparent);
+	color: var(--fg);
+}
+
+/* ── Extensions toolbar & collapsible groups ────────────────────────── */
+.gui-proj-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.gui-proj-search {
+	flex: 1 1 220px;
+	min-width: 180px;
+}
+
+.gui-proj-filters {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	padding: 2px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--fg) 6%, transparent);
+}
+
+.gui-proj-filter-btn {
+	padding: 3px 9px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--fg-muted);
+	font-size: 11.5px;
+	font-weight: 500;
+	cursor: pointer;
+	white-space: nowrap;
+	transition:
+		background-color 140ms ease,
+		color 140ms ease,
+		box-shadow 140ms ease;
+}
+
+.gui-proj-filter-btn:hover {
+	color: var(--fg);
+}
+
+.gui-proj-filter-btn[data-active="true"] {
+	background: var(--bg-raised, var(--color-surface));
+	color: var(--fg);
+	box-shadow: 0 1px 2px oklch(0 0 0 / 12%);
+}
+
+.gui-proj-filter-btn:focus-visible {
+	outline: 1.5px solid var(--accent);
+	outline-offset: 1px;
+}
+
+.gui-proj-groups {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.gui-proj-group-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	width: 100%;
+	padding: 6px 8px;
+	border-radius: var(--radius-md);
+	transition: background-color 140ms ease;
+}
+
+.gui-proj-group-head:hover,
+.gui-proj-group-head:focus-visible {
+	background: color-mix(in oklab, var(--fg) 5.5%, transparent);
+}
+
+.gui-proj-group-head:focus-visible {
+	outline: 1.5px solid var(--accent);
+	outline-offset: -1px;
+}
+
+.gui-proj-group-left {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 0;
+}
+
+.gui-proj-group-title {
+	font-size: 12.5px;
+	font-weight: 600;
+	color: var(--fg);
+}
+
+.gui-proj-ext-list {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin-top: 4px;
+}
+
+.gui-proj-ext-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 8px 10px;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--fg) 3%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--border) 58%, transparent);
+	content-visibility: auto;
+	contain-intrinsic-size: auto 54px;
+	transition:
+		background-color 130ms ease,
+		box-shadow 130ms ease;
+}
+
+.gui-proj-ext-row:hover {
+	background: color-mix(in oklab, var(--fg) 5.5%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--border) 92%, transparent);
+}
+
+.gui-proj-ext-meta {
+	min-width: 0;
+	flex: 1;
+}
+
+.gui-proj-ext-titleline {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 5px;
+}
+
+.gui-proj-ext-name {
+	font-size: 13px;
+	font-weight: 560;
+	color: var(--fg);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	max-width: 100%;
+}
+
+.gui-proj-ext-desc {
+	margin-top: 2px;
+	font-size: 11.5px;
+	line-height: 1.4;
+	color: var(--fg-muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-proj-ext-controls {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-shrink: 0;
+}
+
+/* ── Lightweight zero-observer 3-way override pill ──────────────────── */
+.gui-proj-ov {
+	--ov-idx: 0;
+	position: relative;
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	align-items: center;
+	min-width: 138px;
+	padding: 2px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--fg) 7%, transparent);
+	isolation: isolate;
+}
+
+.gui-proj-ov[data-disabled="true"] {
+	opacity: 0.55;
+	pointer-events: none;
+}
+
+.gui-proj-ov__thumb {
+	position: absolute;
+	top: 2px;
+	bottom: 2px;
+	left: 2px;
+	width: calc((100% - 4px) / 3);
+	border-radius: var(--radius-sm);
+	background: var(--bg-raised, var(--color-surface));
+	box-shadow: 0 1px 2px oklch(0 0 0 / 16%);
+	transform: translate3d(calc(var(--ov-idx) * 100%), 0, 0);
+	transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+	z-index: 0;
+	pointer-events: none;
+}
+
+.gui-proj-ov[data-mode="on"] .gui-proj-ov__thumb {
+	background: color-mix(in oklab, var(--proj-dot-skill) 20%, var(--bg-raised, var(--color-surface)));
+	box-shadow:
+		inset 0 0 0 1px color-mix(in oklab, var(--proj-dot-skill) 36%, transparent),
+		0 1px 2px oklch(0 0 0 / 10%);
+}
+
+.gui-proj-ov[data-mode="off"] .gui-proj-ov__thumb {
+	background: color-mix(in oklab, var(--proj-danger) 16%, var(--bg-raised, var(--color-surface)));
+	box-shadow:
+		inset 0 0 0 1px color-mix(in oklab, var(--proj-danger) 32%, transparent),
+		0 1px 2px oklch(0 0 0 / 10%);
+}
+
+.gui-proj-ov__btn {
+	position: relative;
+	z-index: 1;
+	padding: 3px 6px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--fg-muted);
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1.25;
+	text-align: center;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: color 140ms ease;
+}
+
+.gui-proj-ov__btn:hover {
+	color: var(--fg);
+}
+
+.gui-proj-ov__btn[aria-checked="true"] {
+	color: var(--fg);
+	font-weight: 600;
+}
+
+.gui-proj-ov[data-mode="on"] .gui-proj-ov__btn[aria-checked="true"] {
+	color: color-mix(in oklab, var(--proj-dot-skill) 78%, var(--fg));
+}
+
+.gui-proj-ov[data-mode="off"] .gui-proj-ov__btn[aria-checked="true"] {
+	color: var(--proj-danger);
+}
+
+.gui-proj-ov__btn:focus-visible {
+	outline: 1.5px solid var(--accent);
+	outline-offset: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-proj-chevron,
+	.gui-proj-ov__thumb,
+	.gui-proj-cat-summary,
+	.gui-proj-detail-row,
+	.gui-proj-ext-row,
+	.gui-proj-filter-btn,
+	.gui-proj-icon-btn {
+		transition: none;
+	}
+}
+
+.gui-motion-off .gui-proj-chevron,
+.gui-motion-off .gui-proj-ov__thumb,
+.gui-motion-off .gui-proj-cat-summary,
+.gui-motion-off .gui-proj-detail-row,
+.gui-motion-off .gui-proj-ext-row,
+.gui-motion-off .gui-proj-filter-btn,
+.gui-motion-off .gui-proj-icon-btn {
+	transition: none;
+}

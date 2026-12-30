@@ -167,6 +167,8 @@ function getExtraStylesheetPaths(): string[] {
 		join(REPO_ROOT, "packages/client-core/src/tool-render/tool-render.css"),
 		join(STYLES, "gui-marketplace-detail.css"),
 		join(STYLES, "gui-pin.css"),
+		join(REPO_ROOT, "apps/desktop/src/plugins/ui-settings-project/project-settings.css"),
+		join(REPO_ROOT, "apps/desktop/src/plugins/ui-settings-external-api/external-api.css"),
 	];
 	return [
 		transcript,
