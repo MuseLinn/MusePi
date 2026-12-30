@@ -6,7 +6,7 @@
  * tools only, and dedupe by path keeping the LAST occurrence (a later write
  * supersedes an earlier one — the "final version").
  */
-import { inputPaths } from "../../tool-render/tools/edit.js";
+import { editPaths } from "../../tool-render/tools/edit.js";
 import { isRecord, str } from "../../tool-render/util.js";
 
 const WRITE_TOOL_RE = /^(?:write|fs_write|fs-write|create)$/i;
@@ -43,8 +43,7 @@ export function artifactPaths(name: string, args: unknown): string[] {
 		return p && isArtifactPath(p) ? [p] : [];
 	}
 	if (EDIT_TOOL_RE.test(n)) {
-		const content = str(a.content ?? a.patch ?? a.diff ?? a.replacement) ?? "";
-		const paths = inputPaths(content);
+		const paths = editPaths(a);
 		if (n === "ast_edit" && Array.isArray(a.paths)) {
 			for (const p of a.paths) {
 				if (typeof p === "string" && !paths.includes(p)) paths.push(p);

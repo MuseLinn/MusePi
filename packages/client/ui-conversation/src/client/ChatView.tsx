@@ -2637,7 +2637,7 @@ export function ChatView({
 			if (mini || !onOpenFileInPanel) return false;
 			if (typeof window !== "undefined" && window.matchMedia("(max-width: 768px)").matches) return false;
 			const virtualPath = registerInlineImagePreview(image.src, image.alt);
-			window.dispatchEvent(new CustomEvent("musepi-open-file", { detail: { path: virtualPath } }));
+			void openFileInPanel(virtualPath);
 			return true;
 		},
 		[mini, onOpenFileInPanel],
@@ -2731,16 +2731,35 @@ export function ChatView({
 		window.addEventListener("musepi-open-note", onOpenNote);
 		return () => window.removeEventListener("musepi-open-note", onOpenNote);
 	}, [setActiveView, rightPanelOpen, onExpandRightPanel]);
-	// Turn-review open (turn-files card click): stash the named file, open the
+	// Turn- and single-edit review open (turn-files card or edit tool row):
+	// stash the named file (and optional single-edit unified diff), open the
 	// review surface. Also publishes the host capability flag the transcript
-	// card checks before routing row clicks to the review instead of the file.
-	const [reviewRequest, setReviewRequest] = useState<{ path: string; nonce: number } | null>(null);
+	// checks before routing actions to the review surface.
+	const [reviewRequest, setReviewRequest] = useState<{
+		path: string;
+		diff?: string;
+		line?: number;
+		label?: string;
+		nonce: number;
+	} | null>(null);
 	useEffect(() => {
 		(window as unknown as { __musepiReviewHost?: boolean }).__musepiReviewHost = true;
 		const onOpenReview = (ev: Event): void => {
-			const detail = (ev as CustomEvent<{ path?: string }>).detail;
+			const detail = (ev as CustomEvent<{ path?: string; diff?: string; line?: number; label?: string }>).detail;
 			if (typeof detail?.path !== "string" || !detail.path) return;
-			setReviewRequest(prev => ({ path: detail.path as string, nonce: (prev?.nonce ?? 0) + 1 }));
+			const diff = typeof detail.diff === "string" && detail.diff.length > 0 ? detail.diff : undefined;
+			const line =
+				typeof detail.line === "number" && Number.isInteger(detail.line) && detail.line > 0
+					? detail.line
+					: undefined;
+			const label = typeof detail.label === "string" && detail.label.length > 0 ? detail.label : undefined;
+			setReviewRequest(prev => ({
+				path: detail.path as string,
+				...(diff !== undefined ? { diff } : {}),
+				...(line !== undefined ? { line } : {}),
+				...(label !== undefined ? { label } : {}),
+				nonce: (prev?.nonce ?? 0) + 1,
+			}));
 			setActiveView("review");
 			if (!rightPanelOpen) onExpandRightPanel?.();
 		};
@@ -3976,7 +3995,18 @@ export function ChatView({
 		setDmOverlay(null);
 	}, [store?.sessionId]);
 	const closeDmOverlay = useCallback((): void => setDmOverlay(null), []);
-	const islandWidthKey = `${agentIdentity.status.label}|${islandNotice?.text ?? ""}|${agentIdentity.displayName}|${agentRole.id}|${store?.sessionId ?? ""}|${agentInfoExpanded ? "x" : ""}|${islandPods.length > 0 ? "d" : ""}|${openIslandPod ?? ""}|${islandHover ? "v" : ""}|${dmOverlay ? `dm:${dmOverlay.roomId}:${dmOverlay.members.map(m => m.id).join(",")}` : ""}`;
+	// Only include deck visibility in the width morph key when the deck can
+	// actually toggle visibility; hovering an empty or already-open island
+	// must not force `useMorphWidth` to reset width and trigger a reflow.
+	const islandDeckHoverToggleable =
+		islandPods.length > 0 &&
+		agentIdentity.status.key === "idle" &&
+		!islandNotice &&
+		openIslandPod === null &&
+		!agentInfoExpanded &&
+		(snap?.approvals.length ?? 0) === 0;
+	const islandWidthDeckState = islandPods.length === 0 ? "" : !islandDeckHoverToggleable || islandHover ? "d" : "c";
+	const islandWidthKey = `${agentIdentity.status.label}|${islandNotice?.text ?? ""}|${agentIdentity.displayName}|${agentRole.id}|${store?.sessionId ?? ""}|${agentInfoExpanded ? "x" : ""}|${islandWidthDeckState}|${openIslandPod ?? ""}|${dmOverlay ? `dm:${dmOverlay.roomId}:${dmOverlay.members.map(m => m.id).join(",")}` : ""}`;
 	useMorphWidth(islandBodyRef, islandWidthKey, { maxWidth: 520 });
 	// A pod that stops applying must not leave its panel open.
 	useEffect(() => {
@@ -4004,18 +4034,18 @@ export function ChatView({
 			document.removeEventListener("pointerdown", onDown, true);
 		};
 	}, [openIslandPod]);
-	// Freeze resting-height publishing not only while a pod panel is open, but
-	// also throughout its collapse spring: when `openIslandPod` flips back to
-	// null, HeightMorph is still shrinking from the expanded panel height down
-	// to the resting row height. Publishing mid-collapse pushed the transcript's
-	// padding-top down to the expanded height and re-rendered ChatView every
-	// frame, making collapse visibly jump and stutter.
+	// Freeze resting-height publishing while a pod panel is open, while the
+	// idle deck is temporarily revealed on hover, or throughout any HeightMorph
+	// spring (hover reveal/fold, pod toggle, pod appear/disappear). Previously
+	// hover morphs bypassed `podClosingRef`, firing `setIslandDeckRestH` and
+	// restyling `--gui-island-deck-h` on every animation frame.
 	const podClosingRef = useRef(false);
 	if (openIslandPod !== null) podClosingRef.current = true;
+	const hoverOverlayRef = useRef(false);
+	hoverOverlayRef.current = islandDeckHoverToggleable && islandHover;
 	const syncDeckHeightRef = useRef<(() => void) | null>(null);
 	const handleIslandDeckSettled = useCallback((): void => {
-		if (openIslandPod !== null) return;
-		if (!podClosingRef.current) return;
+		if (openIslandPod !== null || hoverOverlayRef.current) return;
 		podClosingRef.current = false;
 		syncDeckHeightRef.current?.();
 	}, [openIslandPod]);
@@ -4023,17 +4053,15 @@ export function ChatView({
 	// leaf-writer pattern the composer insets use: writing the custom property on
 	// the column would restyle every virtualized row). Observing the deck keeps
 	// the reserved transcript inset in step with resting pod additions/removals
-	// while never moving the transcript during pod panel expand/collapse.
+	// while never moving the transcript during pod panel or hover morphs.
 	useEffect(() => {
 		const deck = islandDeckRef.current;
 		const scroller = transcriptRef.current;
 		if (!deck || !scroller) return undefined;
 		const write = (): void => {
-			if (openIslandPod !== null) return;
-			if (podClosingRef.current) {
-				if (deck.querySelector("[data-morphing='true']") !== null) return;
-				podClosingRef.current = false;
-			}
+			if (openIslandPod !== null || hoverOverlayRef.current) return;
+			if (deck.querySelector("[data-morphing='true']") !== null) return;
+			if (podClosingRef.current) podClosingRef.current = false;
 			const height = deck.offsetHeight;
 			const value = `${height}px`;
 			if (scroller.style.getPropertyValue("--gui-island-deck-h") !== value) {
@@ -4143,6 +4171,16 @@ export function ChatView({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[runTreeOp, branchTipOf, branchTo],
 	);
+	// Keep `branchInfo` referentially stable across hovers, typing, and
+	// streaming deltas so `<Transcript>`'s `branchChildren` memo hits instead
+	// of rebuilding the whole parent→children map on every ChatView render.
+	const transcriptBranchInfo = useMemo(() => {
+		const childCount = new Map<string, number>();
+		for (const [pid, kids] of branchChildren.entries()) {
+			childCount.set(pid, kids.length);
+		}
+		return { childCount, activePathIds, onSwitchBranch: switchBranch };
+	}, [branchChildren, activePathIds, switchBranch]);
 	// switchToNode: 统一树节点切换入口(画布双击/面包屑/分支切换)。
 	// 对齐 TUI /tree 的 navigateTree 语义——移动到目标 leaf + 滚动 + 回填草稿。
 	// 消息树浮窗的行点击不再走这里:那是纯跳转(onJump),不改变 leaf。
@@ -6444,9 +6482,6 @@ export function ChatView({
 															data-notice={islandNotice ? islandNotice.kind : undefined}
 															onFocus={islandHoverEnter}
 															aria-expanded={agentInfoExpanded}
-															title={t(
-																agentInfoExpanded ? "general.agentInfoHide" : "general.agentInfoShow",
-															)}
 															onClick={toggleAgentInfo}
 														>
 															<span ref={agentIslandAvatarRef} className="gui-agent-island-avatar">
@@ -7254,16 +7289,7 @@ export function ChatView({
 																				paused={snap?.state?.paused === true}
 																				/* Layer-1 branch topology: multi-child messages render a
 																				 * switchable branch bar; off-path entries collapse. */
-																				branchInfo={{
-																					childCount: new Map(
-																						[...branchChildren.entries()].map(([pid, kids]) => [
-																							pid,
-																							kids.length,
-																						]),
-																					),
-																					activePathIds,
-																					onSwitchBranch: switchBranch,
-																				}}
+																				branchInfo={transcriptBranchInfo}
 																			/>
 																		</CodeHighlightProvider>
 																		{/* Tail spacer. The composer floats over this
@@ -7350,8 +7376,8 @@ export function ChatView({
 																	{snap?.recap && (
 																		<div
 																			className={`gui-recap-row gui-liquid-glass${recapExpanded ? " gui-recap-row--expanded" : ""}`}
-																			title={recapExpanded ? t("tools.collapse") : t("tools.expand")}
 																			role="button"
+																			aria-expanded={recapExpanded}
 																			onClick={() => setRecapExpanded(v => !v)}
 																		>
 																			<span className="gui-recap-prefix">※</span>
@@ -7571,7 +7597,6 @@ export function ChatView({
 												<button
 													type="button"
 													className="gui-revert-dock-restore"
-													title={t("general.undoJump")}
 													disabled={!jumpBack?.fromLeafKey}
 													onClick={() => {
 														void undoJumpBack();

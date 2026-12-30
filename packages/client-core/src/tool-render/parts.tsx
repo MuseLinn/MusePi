@@ -33,30 +33,44 @@ export function Badges({ items }: { items: ReadonlyArray<ReactNode> }): ReactNod
 	);
 }
 
-/** File path with optional `:start-end` line range or raw selector suffix. */
+/** File path with optional `:start-end` line range or raw selector suffix.
+ *  When `onOpen` is supplied (only outside `<button>` chrome), renders a button
+ *  to open the file in the host's right panel. */
 export function PathText({
 	path,
 	from,
 	to,
 	sel,
+	onOpen,
+	title,
 }: {
 	path: string;
 	from?: number | null;
 	to?: number | null;
 	sel?: string | null;
+	onOpen?: () => void;
+	title?: string;
 }): ReactNode {
 	let range = "";
 	if (from != null || to != null) {
 		const start = from ?? 1;
 		range = to != null ? `:${start}-${to}` : `:${start}`;
 	}
-	return (
-		<span className="tv-path">
+	const content = (
+		<>
 			{homePath(path)}
 			{range && <span className="tv-lines">{range}</span>}
 			{sel && <span className="tv-lines">:{sel}</span>}
-		</span>
+		</>
 	);
+	if (onOpen) {
+		return (
+			<button type="button" className="tv-path tv-path--link" title={title ?? path} onClick={onOpen}>
+				{content}
+			</button>
+		);
+	}
+	return <span className="tv-path">{content}</span>;
 }
 
 /** Key/value grid. */

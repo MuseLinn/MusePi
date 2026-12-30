@@ -88,6 +88,75 @@
 	background: color-mix(in oklch, var(--tv-fg) 5%, transparent);
 }
 
+.tv-head-row {
+	position: relative;
+	display: flex;
+	align-items: center;
+	min-width: 0;
+}
+
+.tv-head-actions {
+	position: absolute;
+	right: 6px;
+	top: 50%;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px;
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklab, var(--bg-overlay, var(--tv-raised)) 92%, transparent);
+	box-shadow: 0 1px 4px oklch(0 0 0 / 12%);
+	opacity: 0;
+	pointer-events: none;
+	transform: translateY(-50%);
+	transition: opacity 140ms ease;
+}
+
+.tv-head-actions:empty {
+	display: none;
+}
+
+.tv-head-row:hover .tv-head-actions,
+.tv-head-row:has(> .tv-head:focus-visible) .tv-head-actions,
+.tv-head-actions:has(:focus-visible) {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+.tv-head-action {
+	display: inline-flex;
+	align-items: center;
+	height: 20px;
+	padding: 0 7px;
+	border: 1px solid color-mix(in oklch, var(--tv-fg) 12%, transparent);
+	border-radius: var(--radius-xs);
+	background: color-mix(in oklab, var(--tv-raised) 88%, transparent);
+	color: var(--tv-fg);
+	font: inherit;
+	font-size: 11px;
+	line-height: 1;
+	white-space: nowrap;
+	cursor: pointer;
+	transition:
+		background-color 120ms ease,
+		border-color 120ms ease;
+}
+
+.tv-head-action:hover {
+	background: color-mix(in oklab, var(--tv-fg) 10%, transparent);
+	border-color: color-mix(in oklch, var(--tv-fg) 22%, transparent);
+}
+
+.tv-head-action:focus-visible {
+	outline: 2px solid var(--tv-ring);
+	outline-offset: 1px;
+}
+
+.tv-row-action {
+	flex: none;
+	margin-left: auto;
+}
+
 .tv-head:focus-visible {
 	outline: 2px solid var(--tv-ring);
 	outline-offset: -2px;
@@ -887,6 +956,27 @@
 
 .tv-path {
 	color: var(--tv-fg);
+}
+
+.tv-path--link {
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	text-decoration: none;
+}
+
+.tv-path--link:hover {
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+.tv-path--link:focus-visible {
+	outline: 2px solid var(--tv-ring);
+	outline-offset: 1px;
+	border-radius: var(--radius-xs);
 }
 
 .tv-lines {

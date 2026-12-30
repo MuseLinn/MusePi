@@ -149,12 +149,13 @@ describe("agent island control", () => {
 		// workbench lane's coder before any row lands).
 		expect(island?.dataset.agentRole).toBe("coder");
 		// The visible reading IS the accessible name: no aria-label may replace
-		// "助手 编码 · 空闲" (label-in-name), and the action is the tooltip.
+		// "助手 编码 · 空闲" (label-in-name). No native title tooltip either:
+		// hover already reveals the island deck, and the OS tooltip covered it.
 		expect(island?.getAttribute("aria-label") === null).toBe(true);
 		expect(island?.textContent).toContain("助手");
 		expect(island?.querySelector(".gui-agent-role-tag")?.textContent).toBe("编码");
 		expect(island?.textContent).toContain("空闲");
-		expect(island?.getAttribute("title")).toBe("展开 Agent 详情");
+		expect(island?.getAttribute("title") === null).toBe(true);
 		await unmount();
 	});
 

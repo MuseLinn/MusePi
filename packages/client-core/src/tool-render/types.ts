@@ -179,6 +179,8 @@ export interface ToolRenderer {
 	Icon?: ComponentType;
 	/** Inline single-line header summary. Must not render block elements. */
 	Summary: ComponentType<ToolRenderProps>;
+	/** Optional trailing hover/focus actions rendered as a sibling of `.tv-head` (never nested inside `<button>`). */
+	HeadActions?: ComponentType<ToolRenderProps>;
 	/** Expanded body. Omit when the summary already says everything. */
 	Body?: ComponentType<ToolRenderProps>;
 	/**

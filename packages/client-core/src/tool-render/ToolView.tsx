@@ -242,101 +242,114 @@ export function ToolView(props: ToolViewProps): ReactNode {
 	}
 
 	const hasIntentHead = Boolean(intent);
+	const HeadActions = renderer.HeadActions;
+	const headButton = (
+		<button
+			type="button"
+			className="tv-head"
+			aria-expanded={open}
+			onClick={() => {
+				// Any manual click cancels the pending delayed fold. The
+				// card is OPEN during the grace period, so the first
+				// click there is a collapse (the timer would have done
+				// the same — no point waiting it out); re-expanding
+				// afterwards means the user drives the state, and the
+				// one-shot guard keeps it from auto-folding again.
+				if (collapseTimerRef.current !== null) {
+					clearTimeout(collapseTimerRef.current);
+					collapseTimerRef.current = null;
+				}
+				setOpen(v => {
+					const next = !v;
+					if (next) collapseDoneRef.current = true;
+					return next;
+				});
+			}}
+			title={intent ? `${title} — ${intent}` : undefined}
+		>
+			{/* One anchor for every foldable process row: the chevron leads,
+			 *  status/result dots follow. It used to trail the argument, so a
+			 *  tool card folded at the opposite edge from 思考过程 / 活动. */}
+			<span className="tv-chev" aria-hidden="true" />
+			{status === "run" ? (
+				<span className="tv-spin" aria-label={t("tools.running")} />
+			) : (
+				<span className={`tv-status tv-status--${status}`} aria-hidden="true" />
+			)}
+			{ToolIcon ? (
+				<span className="tv-tool-icon" aria-hidden="true">
+					<ToolIcon />
+				</span>
+			) : null}
+			{hasIntentHead ? (
+				<>
+					<span className="tv-name tv-name--intent">{intent}</span>
+					{errorLine !== "" ? (
+						<span className="tv-arg">
+							<span className="tv-arg-sep" aria-hidden="true">
+								{" · "}
+							</span>
+							<span className="tv-sum">
+								<span className="tv-err-text">{errorLine}</span>
+							</span>
+						</span>
+					) : null}
+				</>
+			) : (
+				<>
+					<span className="tv-name">{title}</span>
+					<span className="tv-arg">
+						{titled ? (
+							// A separator, not parentheses. `运行命令（ls -la）` reads as a
+							// program call taking an argument, so a transcript full of them
+							// scans as code rather than as things that happened — the eye
+							// skips every row. `运行命令 · ls -la` states an action and its
+							// detail, which is what the row is.
+							//
+							// Hidden when the summary renders nothing, or the head would end
+							// in a dangling separator (`查看看板 ·`).
+							<span className="tv-arg-sep" aria-hidden="true">
+								{" · "}
+							</span>
+						) : null}
+						<span className="tv-sum">
+							<renderer.Summary {...renderProps} />
+							{errorLine !== "" && (
+								<>
+									<span className="tv-faint" aria-hidden="true">
+										{" · "}
+									</span>
+									<span className="tv-err-text">{errorLine}</span>
+								</>
+							)}
+						</span>
+					</span>
+				</>
+			)}
+			{meta !== null && (
+				<span
+					className={`tv-meta${props.running === true ? " tv-meta--run" : ""}${isError ? " tv-meta--err" : ""}${props.interrupted === true ? " tv-meta--warn" : ""}`}
+				>
+					{meta}
+				</span>
+			)}
+		</button>
+	);
 	const nativeCard = (
 		<div
 			className={`tv-card${isError ? " tv-card--error" : ""}${props.kind ? ` tr-card--${props.kind}` : ""}`}
 			data-intent={hasIntentHead ? "true" : undefined}
 		>
-			<button
-				type="button"
-				className="tv-head"
-				aria-expanded={open}
-				onClick={() => {
-					// Any manual click cancels the pending delayed fold. The
-					// card is OPEN during the grace period, so the first
-					// click there is a collapse (the timer would have done
-					// the same — no point waiting it out); re-expanding
-					// afterwards means the user drives the state, and the
-					// one-shot guard keeps it from auto-folding again.
-					if (collapseTimerRef.current !== null) {
-						clearTimeout(collapseTimerRef.current);
-						collapseTimerRef.current = null;
-					}
-					setOpen(v => {
-						const next = !v;
-						if (next) collapseDoneRef.current = true;
-						return next;
-					});
-				}}
-				title={intent ? `${title} — ${intent}` : undefined}
-			>
-				{/* One anchor for every foldable process row: the chevron leads,
-				 *  status/result dots follow. It used to trail the argument, so a
-				 *  tool card folded at the opposite edge from 思考过程 / 活动. */}
-				<span className="tv-chev" aria-hidden="true" />
-				{status === "run" ? (
-					<span className="tv-spin" aria-label={t("tools.running")} />
-				) : (
-					<span className={`tv-status tv-status--${status}`} aria-hidden="true" />
-				)}
-				{ToolIcon ? (
-					<span className="tv-tool-icon" aria-hidden="true">
-						<ToolIcon />
+			{HeadActions ? (
+				<div className="tv-head-row">
+					{headButton}
+					<span className="tv-head-actions">
+						<HeadActions {...renderProps} />
 					</span>
-				) : null}
-				{hasIntentHead ? (
-					<>
-						<span className="tv-name tv-name--intent">{intent}</span>
-						{errorLine !== "" ? (
-							<span className="tv-arg">
-								<span className="tv-arg-sep" aria-hidden="true">
-									{" · "}
-								</span>
-								<span className="tv-sum">
-									<span className="tv-err-text">{errorLine}</span>
-								</span>
-							</span>
-						) : null}
-					</>
-				) : (
-					<>
-						<span className="tv-name">{title}</span>
-						<span className="tv-arg">
-							{titled ? (
-								// A separator, not parentheses. `运行命令（ls -la）` reads as a
-								// program call taking an argument, so a transcript full of them
-								// scans as code rather than as things that happened — the eye
-								// skips every row. `运行命令 · ls -la` states an action and its
-								// detail, which is what the row is.
-								//
-								// Hidden when the summary renders nothing, or the head would end
-								// in a dangling separator (`查看看板 ·`).
-								<span className="tv-arg-sep" aria-hidden="true">
-									{" · "}
-								</span>
-							) : null}
-							<span className="tv-sum">
-								<renderer.Summary {...renderProps} />
-								{errorLine !== "" && (
-									<>
-										<span className="tv-faint" aria-hidden="true">
-											{" · "}
-										</span>
-										<span className="tv-err-text">{errorLine}</span>
-									</>
-								)}
-							</span>
-						</span>
-					</>
-				)}
-				{meta !== null && (
-					<span
-						className={`tv-meta${props.running === true ? " tv-meta--run" : ""}${isError ? " tv-meta--err" : ""}${props.interrupted === true ? " tv-meta--warn" : ""}`}
-					>
-						{meta}
-					</span>
-				)}
-			</button>
+				</div>
+			) : (
+				headButton
+			)}
 			<div ref={bodyRef} className={`tv-body${open ? "" : " tv-body--closed"}`} style={collapseStyle(open)}>
 				{hasIntentHead && (
 					<div className="tv-intent tv-body-call">

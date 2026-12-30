@@ -1,6 +1,13 @@
 /** `edit` / `apply_patch` — hashline patch application rendered as colored diffs. */
 import type { ReactNode } from "react";
 import { t } from "../../i18n/index.js";
+import {
+	canOpenFileInPanel,
+	canOpenReviewFromChat,
+	isOpenableLocalPath,
+	openFileInPanel,
+	openReviewFromChat,
+} from "../../lib/open-file-panel.js";
 import { Badge, DiffBlock, InvalidArg, Kv, KvGrid, Note, Output, PathText, ResultText } from "../parts";
 import type { ToolRenderer, ToolRenderProps } from "../types";
 import { detailsRecord, isRecord, normalizeWs, num, str, truncate } from "../util";
@@ -94,17 +101,72 @@ function fileEntry(d: Record<string, unknown>): FileEntry {
 	};
 }
 
-function Summary({ args, result }: ToolRenderProps): ReactNode {
-	const input = str(args.input) ?? str(args._input);
-	const paths = input ? inputPaths(input) : [];
-	const argPath = str(args.file_path) ?? str(args.path);
+export function editPaths(args: Record<string, unknown>, input?: string | null): string[] {
+	const bodyText =
+		(input !== undefined ? input : (str(args.input) ?? str(args._input))) ??
+		str(args.content) ??
+		str(args.patch) ??
+		str(args.diff) ??
+		str(args.replacement);
+	const paths = bodyText ? inputPaths(bodyText) : [];
+	const argPath = str(args.file_path) ?? str(args.path) ?? str(args.filePath);
 	if (paths.length === 0 && argPath) paths.push(argPath);
 	if (paths.length === 0 && Array.isArray(args.edits)) {
 		for (const e of args.edits) {
-			const p = isRecord(e) ? str(e.path) : null;
+			const p = isRecord(e) ? (str(e.path) ?? str(e.file_path) ?? str(e.filePath)) : null;
 			if (p && !paths.includes(p)) paths.push(p);
 		}
 	}
+	return paths;
+}
+
+function positiveLine(value: number | null): number | undefined {
+	return value !== null && Number.isInteger(value) && value > 0 ? value : undefined;
+}
+
+function HeadActions({ args, result, host }: ToolRenderProps): ReactNode {
+	if (!host || !canOpenFileInPanel()) return null;
+	const input = str(args.input) ?? str(args._input);
+	const details = detailsRecord(result);
+	const perFile = details && Array.isArray(details.perFileResults) ? details.perFileResults : [];
+	const paths = editPaths(args, input);
+	const topEntry = details ? fileEntry(details) : null;
+	const primaryRaw = topEntry?.path ?? paths[0] ?? null;
+	const primaryPath = primaryRaw !== null ? splitHashTag(primaryRaw).path : null;
+	if (!isOpenableLocalPath(primaryPath)) return null;
+	const line = topEntry && !topEntry.isError ? positiveLine(topEntry.firstChangedLine) : undefined;
+	const singleDiff =
+		result?.isError !== true && perFile.length <= 1 && topEntry?.diff && topEntry.diff.length > 0
+			? topEntry.diff
+			: null;
+	const canReview = singleDiff !== null && canOpenReviewFromChat();
+	return (
+		<>
+			{canReview && (
+				<button
+					type="button"
+					className="tv-head-action"
+					onClick={() =>
+						openReviewFromChat(primaryPath, { diff: singleDiff, ...(line !== undefined ? { line } : {}) })
+					}
+				>
+					{t("tools.openDiff")}
+				</button>
+			)}
+			<button
+				type="button"
+				className="tv-head-action"
+				onClick={() => void openFileInPanel(primaryPath, line !== undefined ? { line } : undefined)}
+			>
+				{t("tools.openFile")}
+			</button>
+		</>
+	);
+}
+
+function Summary({ args, result }: ToolRenderProps): ReactNode {
+	const input = str(args.input) ?? str(args._input);
+	const paths = editPaths(args, input);
 	const opCount = input ? countOps(input) : 0;
 	const details = detailsRecord(result);
 	const diff = details && result?.isError !== true ? str(details.diff) : null;
@@ -156,11 +218,23 @@ function splitHashTag(path: string): { path: string; hash: string | null } {
 	return m ? { path: m[1], hash: m[2] } : { path, hash: null };
 }
 
-function FileSection({ entry, fallbackPath }: { entry: FileEntry; fallbackPath?: string | null }): ReactNode {
+function FileSection({
+	entry,
+	fallbackPath,
+	canOpen,
+}: {
+	entry: FileEntry;
+	fallbackPath?: string | null;
+	canOpen?: boolean;
+}): ReactNode {
 	const rawPath = entry.path ?? fallbackPath ?? null;
 	const { path, hash } = rawPath !== null ? splitHashTag(rawPath) : { path: rawPath, hash: null };
 	const op = entry.op === "create" || entry.op === "delete" ? entry.op : null;
 	const diag = entry.diagnostics;
+	const line = entry.isError ? undefined : positiveLine(entry.firstChangedLine);
+	const openable = Boolean(canOpen && isOpenableLocalPath(path));
+	const canOpenDiff =
+		openable && !entry.isError && entry.diff !== null && entry.diff.length > 0 && canOpenReviewFromChat();
 	return (
 		<div>
 			{(path !== null || op !== null || entry.move !== null) && (
@@ -168,7 +242,15 @@ function FileSection({ entry, fallbackPath }: { entry: FileEntry; fallbackPath?:
 					<span className="tv-row-val">
 						{path !== null && (
 							<>
-								<PathText path={path} from={entry.isError ? null : entry.firstChangedLine} />
+								<PathText
+									path={path}
+									from={entry.isError ? null : entry.firstChangedLine}
+									onOpen={
+										openable
+											? () => void openFileInPanel(path, line !== undefined ? { line } : undefined)
+											: undefined
+									}
+								/>
 								{hash !== null && <Badge tone="warn">{hash}</Badge>}
 							</>
 						)}
@@ -191,6 +273,17 @@ function FileSection({ entry, fallbackPath }: { entry: FileEntry; fallbackPath?:
 							</>
 						)}
 					</span>
+					{canOpenDiff && path !== null && entry.diff !== null && (
+						<button
+							type="button"
+							className="tv-head-action tv-row-action"
+							onClick={() =>
+								openReviewFromChat(path, { diff: entry.diff!, ...(line !== undefined ? { line } : {}) })
+							}
+						>
+							{t("tools.openDiff")}
+						</button>
+					)}
 				</div>
 			)}
 			{entry.isError
@@ -202,18 +295,19 @@ function FileSection({ entry, fallbackPath }: { entry: FileEntry; fallbackPath?:
 	);
 }
 
-function Body({ args, result, running }: ToolRenderProps): ReactNode {
+function Body({ args, result, running, host }: ToolRenderProps): ReactNode {
 	const input = str(args.input) ?? str(args._input);
 	const details = detailsRecord(result);
 	const perFile: FileEntry[] = [];
 	if (details && Array.isArray(details.perFileResults)) {
 		for (const f of details.perFileResults) if (isRecord(f)) perFile.push(fileEntry(f));
 	}
-	const fallbackPath = str(args.file_path) ?? str(args.path) ?? (input ? (inputPaths(input)[0] ?? null) : null);
+	const fallbackPath = editPaths(args, input)[0] ?? null;
+	const canOpen = Boolean(host && canOpenFileInPanel());
 
 	let outcome: ReactNode;
 	if (perFile.length > 0) {
-		outcome = perFile.map((f, i) => <FileSection key={`${f.path ?? ""}:${i}`} entry={f} />);
+		outcome = perFile.map((f, i) => <FileSection key={`${f.path ?? ""}:${i}`} entry={f} canOpen={canOpen} />);
 	} else if (result?.isError === true) {
 		// Failed matches embed numbered file context — keep a generous window.
 		outcome = <ResultText result={result} maxLines={15} />;
@@ -221,7 +315,7 @@ function Body({ args, result, running }: ToolRenderProps): ReactNode {
 		const top = fileEntry(details);
 		outcome =
 			top.diff !== null || top.diagnostics !== null || top.move !== null ? (
-				<FileSection entry={top} fallbackPath={fallbackPath} />
+				<FileSection entry={top} fallbackPath={fallbackPath} canOpen={canOpen} />
 			) : (
 				<ResultText result={result} maxLines={8} />
 			);
@@ -257,4 +351,4 @@ function Body({ args, result, running }: ToolRenderProps): ReactNode {
 	);
 }
 
-export const editRenderer: ToolRenderer = { Summary, Body };
+export const editRenderer: ToolRenderer = { Summary, HeadActions, Body };

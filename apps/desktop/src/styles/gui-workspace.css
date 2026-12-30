@@ -274,6 +274,7 @@
 }
 
 .gui-todo-task {
+	position: relative;
 	display: flex;
 	align-items: center;
 	gap: 7px;
@@ -313,16 +314,29 @@
 	flex-shrink: 0;
 }
 
-/* Task action buttons — hidden until row hover (compact panel). */
+/* Task action buttons — overlay at the trailing edge so hovering a row never
+ * widens the container or jumps the Dynamic Island's width. */
 .gui-todo-task-actions {
-	display: none;
-	flex-shrink: 0;
+	position: absolute;
+	right: 0;
+	top: 50%;
+	display: inline-flex;
 	align-items: center;
 	gap: 1px;
+	padding: 1px 2px;
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklab, var(--bg-overlay, var(--color-surface)) 92%, transparent);
+	box-shadow: 0 1px 4px oklch(0 0 0 / 10%);
+	opacity: 0;
+	pointer-events: none;
+	transform: translateY(-50%);
+	transition: opacity 140ms ease;
 }
 
-.gui-todo-task:hover .gui-todo-task-actions {
-	display: inline-flex;
+.gui-todo-task:hover .gui-todo-task-actions,
+.gui-todo-task-actions:has(:focus-visible) {
+	opacity: 1;
+	pointer-events: auto;
 }
 
 .gui-todo-act {

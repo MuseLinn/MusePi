@@ -184,6 +184,7 @@ import {
 	showOnboardingSpotlight,
 	showOnboardingTour,
 } from "@musepi/client-core/src/lib/onboarding";
+import { openFileInPanel } from "@musepi/client-core/src/lib/open-file-panel";
 import { installPanelMaximizeController } from "@musepi/client-core/src/lib/panel-maximize";
 import { PromptProvider, useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { buildCandidateUrls, buildWsUrl, newHostId, type RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
@@ -4129,15 +4130,10 @@ function AppInner(): ReactNode {
 					if (mapped) viewSwapRef.current(mapped);
 				},
 				openFile: (filePath, options) => {
-					window.dispatchEvent(
-						new CustomEvent("musepi-open-file", {
-							detail: {
-								path: filePath,
-								...(options?.line ? { line: options.line } : {}),
-								...(options?.endLine ? { endLine: options.endLine } : {}),
-							},
-						}),
-					);
+					void openFileInPanel(filePath, {
+						...(options?.line ? { line: options.line } : {}),
+						...(options?.endLine ? { endLine: options.endLine } : {}),
+					});
 					return { ok: true };
 				},
 			});

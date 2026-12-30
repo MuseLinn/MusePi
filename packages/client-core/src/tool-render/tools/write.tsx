@@ -1,6 +1,7 @@
 /** `write` — file create/overwrite: content preview plus write confirmation. */
 import type { ReactNode } from "react";
 import { t } from "../../i18n/index.js";
+import { canOpenFileInPanel, isOpenableLocalPath, openFileInPanel } from "../../lib/open-file-panel.js";
 import { Badge, Badges, CodeBlock, InvalidArg, Note, Output, PathText, ResultText } from "../parts";
 import type { ToolRenderer, ToolRenderProps } from "../types";
 import { detailsRecord, isRecord, languageFromPath, str } from "../util";
@@ -23,6 +24,17 @@ function diagnosticsOf(details: Record<string, unknown> | null): WriteDiagnostic
 	const summary = str(d.summary);
 	if (messages.length === 0 && !summary) return null;
 	return { server: str(d.server) ?? undefined, messages, summary, errored: d.errored === true };
+}
+
+function HeadActions({ args, host }: ToolRenderProps): ReactNode {
+	if (!host || !canOpenFileInPanel()) return null;
+	const path = str(args.file_path ?? args.path);
+	if (!isOpenableLocalPath(path)) return null;
+	return (
+		<button type="button" className="tv-head-action" onClick={() => void openFileInPanel(path)}>
+			{t("tools.openFile")}
+		</button>
+	);
 }
 
 function Summary({ args, running }: ToolRenderProps): ReactNode {
@@ -90,4 +102,4 @@ function Body({ args, result, running }: ToolRenderProps): ReactNode {
 	);
 }
 
-export const writeRenderer: ToolRenderer = { Summary, Body };
+export const writeRenderer: ToolRenderer = { Summary, HeadActions, Body };

@@ -31,6 +31,17 @@ describe("artifactPaths", () => {
 	test("applies to edit-family tools", () => {
 		const repoDiff = "[src/foo.ts]\n+line\n";
 		expect(artifactPaths("edit", { content: repoDiff })).toEqual(["src/foo.ts"]);
+		expect(artifactPaths("edit", { input: "[src/from-input.ts#a1b2]\nreplace\n" })).toEqual(["src/from-input.ts"]);
+		expect(artifactPaths("edit", { _input: "[src/from-raw-input.ts]\nreplace\n" })).toEqual([
+			"src/from-raw-input.ts",
+		]);
+		expect(artifactPaths("edit", { path: "src/direct.ts" })).toEqual(["src/direct.ts"]);
+		expect(artifactPaths("edit", { file_path: "src/snake.ts" })).toEqual(["src/snake.ts"]);
+		expect(artifactPaths("edit", { filePath: "src/camel.ts" })).toEqual(["src/camel.ts"]);
+		expect(artifactPaths("edit", { edits: [{ path: "src/a.ts" }, { filePath: "src/b.ts" }] })).toEqual([
+			"src/a.ts",
+			"src/b.ts",
+		]);
 		expect(artifactPaths("edit", { content: "[/tmp/scratch.ts]\n+line\n" })).toEqual([]);
 		expect(artifactPaths("apply_patch", { patch: "*** Update File: /tmp/x.ts\n" })).toEqual([]);
 		expect(artifactPaths("ast_edit", { paths: ["/tmp/a.ts", "src/b.ts"] })).toEqual(["src/b.ts"]);

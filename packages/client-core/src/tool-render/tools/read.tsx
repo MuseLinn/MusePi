@@ -1,6 +1,7 @@
 /** `read` — file/URL/archive reads: path + selector summary, highlighted content, image thumbnails. */
 import type { ReactNode } from "react";
 import { t } from "../../i18n/index.js";
+import { canOpenFileInPanel, isOpenableLocalPath, openFileInPanel } from "../../lib/open-file-panel.js";
 import { Badge, Badges, DiffBlock, Kv, KvGrid, PathText, ResultImages, ResultText } from "../parts";
 import type { ToolRenderer, ToolRenderProps } from "../types";
 import { detailsRecord, homePath, isRecord, languageFromPath, num, resultTextOf, str } from "../util";
@@ -62,13 +63,43 @@ function readArgs(args: Record<string, unknown>): ReadArgs {
 	return { path: split.path || rawPath, sel, from, to };
 }
 
+function readOpenLine(from: number | null, sel: string | null): number | undefined {
+	if (from !== null && Number.isInteger(from) && from > 0) return from;
+	if (sel) {
+		const m = /^(\d+)/.exec(sel);
+		if (m) {
+			const parsed = Number.parseInt(m[1]!, 10);
+			if (Number.isInteger(parsed) && parsed > 0) return parsed;
+		}
+	}
+	return undefined;
+}
+
+function HeadActions({ args, result, host }: ToolRenderProps): ReactNode {
+	if (!host || !canOpenFileInPanel()) return null;
+	const { path, sel, from } = readArgs(args);
+	const d = readDetails(detailsRecord(result));
+	const target = d.suffixTo ?? d.resolvedPath ?? path;
+	if (!isOpenableLocalPath(target)) return null;
+	const line = readOpenLine(from, sel);
+	return (
+		<button
+			type="button"
+			className="tv-head-action"
+			onClick={() => void openFileInPanel(target, line !== undefined ? { line } : undefined)}
+		>
+			{t("tools.openFile")}
+		</button>
+	);
+}
+
 function Summary(props: ToolRenderProps): ReactNode {
 	const { path, sel, from, to } = readArgs(props.args);
 	return <PathText path={path || "…"} from={from} to={to} sel={sel} />;
 }
 
-function Body({ args, result, kind }: ToolRenderProps): ReactNode {
-	const { path } = readArgs(args);
+function Body({ args, result, kind, host }: ToolRenderProps): ReactNode {
+	const { path, sel, from } = readArgs(args);
 	const d = readDetails(detailsRecord(result));
 	const conflictBadge = d.conflictCount !== null && d.conflictCount > 0 && (
 		<Badge tone="warn">{t("tools.conflictWithCount", { count: String(d.conflictCount) })}</Badge>
@@ -78,6 +109,8 @@ function Body({ args, result, kind }: ToolRenderProps): ReactNode {
 	);
 	const truncatedBadge = d.truncated && <Badge tone="warn">{t("tools.truncated")}</Badge>;
 	const resolved = d.suffixTo ?? d.resolvedPath;
+	const line = readOpenLine(from, sel);
+	const canOpenResolved = Boolean(host && canOpenFileInPanel() && isOpenableLocalPath(resolved));
 	// read with a diff/patch intent (transcript ToolCard kind): the result
 	// text is a diff body — render it with the aicss diff treatment.
 	if (kind === "diff") {
@@ -97,7 +130,14 @@ function Body({ args, result, kind }: ToolRenderProps): ReactNode {
 				<KvGrid>
 					{resolved !== null && (
 						<Kv k={t("tools.resolved")}>
-							<PathText path={resolved} />
+							<PathText
+								path={resolved}
+								onOpen={
+									canOpenResolved
+										? () => void openFileInPanel(resolved, line !== undefined ? { line } : undefined)
+										: undefined
+								}
+							/>
 						</Kv>
 					)}
 					{d.suffixFrom !== null && <Kv k={t("tools.correctedFrom")}>{homePath(d.suffixFrom)}</Kv>}
@@ -110,4 +150,4 @@ function Body({ args, result, kind }: ToolRenderProps): ReactNode {
 	);
 }
 
-export const readRenderer: ToolRenderer = { Summary, Body };
+export const readRenderer: ToolRenderer = { Summary, HeadActions, Body };
