@@ -58,6 +58,8 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
   - EN: [HarmonyOS] Session deletion, deep link, LAN scan, and onboarding fixes: fixed HarmonyOS session deletion, deep links, LAN scanning, composer bridge, settings-agent result reporting, onboarding skip overlap and card text clipping, and localized native-speech unavailable errors.
 - **[移动端] Android 导航、状态栏与桥接稳定性修复**：加固 Android 状态栏同步、返回栈深度、胶囊标签滑动、场景转场、桌面快捷方式、小组件与本地化，修复引导期底栏遮挡，并统一 Capacitor 自定义插件注册与传输桥接。
   - EN: [Mobile] Android navigation, system bar, and bridge stability fixes: hardened Android system-bar sync, back-stack depth, tab-capsule glide, scene transitions, shortcuts, widgets, and localization, hid the tab bar cleanly during onboarding, and unified Capacitor custom plugin registration and transport bridges.
+- **会话重建内置工具**：上一次插件运行时卸载后，新会话会重新挂载内置工具包并恢复 bash 等已释放的工具，对话预设不再开出空工具面。
+  - EN: Session tool slate rebuild: after a previous plugin runtime released built-in capabilities, a new session remounts those packages and restores tools such as bash, so the chat preset no longer starts with an empty tool slate.
 
 ## [0.9.0] - 2026-12-28
 
