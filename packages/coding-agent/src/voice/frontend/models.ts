@@ -26,7 +26,7 @@ export async function ensureVoiceFrontendModel(kind: VoiceFrontendModelKind): Pr
 	const response = await fetch(VOICE_FRONTEND_MODEL_URLS[kind]);
 	if (!response.ok) throw new Error(`Failed to download voice frontend model ${kind}: HTTP ${response.status}`);
 	const partial = `${destination}.part`;
-	await Bun.write(partial, await response.arrayBuffer());
+	await Bun.write(partial, response);
 	await fs.rename(partial, destination);
 	return destination;
 }

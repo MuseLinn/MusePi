@@ -75,7 +75,7 @@ export async function ensureSpeakerEmbeddingModel(): Promise<string> {
 	const response = await fetch(SPEAKER_MODEL_URL);
 	if (!response.ok) throw new Error(`Failed to download speaker embedding model: HTTP ${response.status}`);
 	const partial = `${destination}.part`;
-	await Bun.write(partial, await response.arrayBuffer());
+	await Bun.write(partial, response);
 	await fs.rename(partial, destination);
 	return destination;
 }
