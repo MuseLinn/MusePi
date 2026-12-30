@@ -27,17 +27,28 @@ export interface ComposerSelection {
  * (`@src/app.ts`) therefore share markup, metrics and baseline behaviour —
  * two renderings of one chip is how they drifted apart before.
  */
+/** Hover card payload for a plugin, rule, session, or MCP resource chip. */
+export interface ReferencePopPreview {
+	kind: "plugin" | "rule" | "session" | "resource";
+	title: string;
+	subtitle?: string;
+	description?: string;
+	badge?: string;
+}
+
 export interface EditorMark {
 	from: number;
 	to: number;
 	className: string;
 	mentionName?: string;
+	/** Optional rich hover tooltip for non-attachment reference chips. */
+	referencePop?: ReferencePopPreview;
 	/** Label shown in place of the raw range; absent = paint the text itself. */
 	revealAs?: {
 		label: string;
-		/** Icon family: an image, a file, a folder, a session, a resource, or a bot
-		 *  (which paints the bot's own face colour rather than a generic glyph). */
-		kind: "image" | "file" | "folder" | "session" | "bot" | "resource";
+		/** Icon family: an image, a file, a folder, a session, a plugin, a rule,
+		 *  a resource, or a bot (which paints the bot's own face colour). */
+		kind: "image" | "file" | "folder" | "session" | "plugin" | "rule" | "bot" | "resource";
 		/** For `kind: "bot"`: the accent the chip wears, so the mention reads as
 		 *  that bot rather than as another reference. */
 		tint?: string;

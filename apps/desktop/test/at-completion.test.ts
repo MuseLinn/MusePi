@@ -210,4 +210,33 @@ describe("rankAtCandidates", () => {
 		expect(rankAtCandidates([res], "google-drive")).toHaveLength(1);
 		expect(rankAtCandidates([res], "finance")).toHaveLength(1);
 	});
+
+	test("orders plugins and rules between sessions and resources and supports plugin:/rule: scopes", () => {
+		const plugin: AtCandidate = {
+			kind: "plugin",
+			id: "google-drive",
+			name: "Google Drive",
+			description: "Search and manage Drive files",
+		};
+		const rule: AtCandidate = {
+			kind: "rule",
+			id: "AGENTS.md",
+			name: "AGENTS.md",
+			subtitle: "repo rules",
+			filePath: "/repo/AGENTS.md",
+		};
+		const res: AtCandidate = {
+			kind: "resource",
+			serverName: "drive",
+			uri: "gdrive://files/1",
+			name: "Q3 Report",
+		};
+		const ranked = rankAtCandidates(
+			[file("a.ts", "src/a.ts"), res, rule, plugin, session("s1", "规划", "2026-11-20T00:00:00.000Z")],
+			"",
+		);
+		expect(ranked.map(c => c.kind)).toEqual(["session", "plugin", "rule", "resource", "file"]);
+		expect(rankAtCandidates([plugin, rule, res], "plugin:drive").map(c => c.kind)).toEqual(["plugin"]);
+		expect(rankAtCandidates([plugin, rule, res], "rules:agents").map(c => c.kind)).toEqual(["rule"]);
+	});
 });

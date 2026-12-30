@@ -107,4 +107,19 @@ describe("CompletionMenus @ list", () => {
 		expect(rows[1]).toContain("Q3 Report");
 		expect(rows[1]).toContain("connector:google-drive · gdrive://files/q3");
 	});
+
+	it("renders plugin and rule rows and highlights the term after @plugin: prefix", () => {
+		const rulePath = "repo/AGENTS.md";
+		const div = menu(
+			[
+				{ kind: "plugin", id: "google-drive", name: "Google Drive", description: "drive-api" },
+				{ kind: "rule", id: "AGENTS.md", name: "AGENTS.md", subtitle: rulePath, level: "project" },
+			],
+			"plugin:drive",
+		);
+		expect(div.querySelectorAll('[role="option"]')).toHaveLength(2);
+		expect(div.querySelectorAll(".gui-at-section")).toHaveLength(2);
+		expect(div.querySelector(".gui-at-hit")?.textContent?.toLowerCase()).toBe("drive");
+		expect(div.textContent).toContain("drive-api");
+	});
 });

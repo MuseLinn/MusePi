@@ -320,8 +320,11 @@ export function textWithoutDisplayContext(text: string, value: MessageDisplayCon
 			remaining = remaining.slice(0, -context.prompt.length).replace(/\n{1,2}$/, "");
 		}
 	}
-	// A trailing `<referenced_sessions>` block is model-only context: the client
-	// appends it when a draft cites another conversation via `@history://<id>`,
-	// so the reader sees their own words rather than the pointer block.
-	return remaining.replace(/\n*<referenced_sessions>[\s\S]*?<\/referenced_sessions>\s*$/, "");
+	// Trailing `<referenced_*>` blocks are model-only context appended when a
+	// draft cites another conversation, plugin, or rule via `@history://`,
+	// `@plugin://`, or `@rule://`, so the reader sees only what they wrote.
+	return remaining.replace(
+		/(?:\n*<(referenced_sessions|referenced_plugins|referenced_rules)>[\s\S]*?<\/\1>)+\s*$/,
+		"",
+	);
 }

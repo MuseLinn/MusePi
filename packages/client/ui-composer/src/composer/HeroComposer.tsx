@@ -97,7 +97,7 @@ import { QuotaPillButton } from "@musepi/client-ui-composer/src/composer/QuotaDi
 import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards";
 import { type ReminderRow, RemindersPanel } from "@musepi/client-ui-composer/src/composer/RemindersPanel";
 import { ScreenshotEditorDialog } from "@musepi/client-ui-composer/src/composer/ScreenshotEditorDialog";
-import { withSessionReferences } from "@musepi/client-ui-composer/src/composer/session-references";
+import { withComposerReferences } from "@musepi/client-ui-composer/src/composer/session-references";
 import {
 	fmtQuotaDuration,
 	type SlotHostProps,
@@ -128,7 +128,12 @@ import {
 } from "@musepi/client-ui-composer/src/composer/use-attachments";
 import { useCompletion } from "@musepi/client-ui-composer/src/composer/use-completion";
 import { useComposerIntake } from "@musepi/client-ui-composer/src/composer/use-composer-intake";
-import { lookupSessionTitle, useComposerMarks } from "@musepi/client-ui-composer/src/composer/use-composer-marks";
+import {
+	lookupPluginRef,
+	lookupRuleRef,
+	lookupSessionTitle,
+	useComposerMarks,
+} from "@musepi/client-ui-composer/src/composer/use-composer-marks";
 import { useDesignSystems } from "@musepi/client-ui-composer/src/composer/use-design-systems";
 import { useDictation } from "@musepi/client-ui-composer/src/composer/use-dictation";
 import {
@@ -1727,7 +1732,11 @@ export function HeroComposer({
 		const expanded = expandMentionTokens(trimmed, attachments);
 		// Name any @-referenced conversations for the model; the reader's view
 		// strips the block.
-		const payload = withSessionReferences(composeDisplayContextPrompt(quotes, expanded), lookupSessionTitle);
+		const payload = withComposerReferences(composeDisplayContextPrompt(quotes, expanded), {
+			sessionTitle: lookupSessionTitle,
+			pluginMeta: lookupPluginRef,
+			ruleMeta: lookupRuleRef,
+		});
 		// M3.7a 内联形态:design 模式发送改走 session.create + projectMetadata
 		// 管线(§2.4)——快照草稿先行,clear 交给结果:失败回填输入,成功由
 		// rail 收起模式页(mode chip 复位 work)。

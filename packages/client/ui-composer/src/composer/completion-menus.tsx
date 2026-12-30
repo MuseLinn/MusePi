@@ -1,7 +1,12 @@
 import { Markdown } from "@musepi/client-core";
 import { type SlashEntry, SlashRow } from "@musepi/client-core/src/components/SlashRow";
 import { t } from "@musepi/client-core/src/i18n/index.js";
-import { type AtCandidate, type AtCandidateGroup, atCandidateGroup } from "@musepi/client-core/src/lib/at-completion";
+import {
+	type AtCandidate,
+	type AtCandidateGroup,
+	atCandidateGroup,
+	parseAtQuery,
+} from "@musepi/client-core/src/lib/at-completion";
 import { botFace } from "@musepi/client-core/src/lib/bot-face";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
@@ -99,6 +104,8 @@ function highlightMatch(text: string, query: string): ReactNode {
 
 function atRowKey(entry: AtCandidate, index: number): string {
 	if (entry.kind === "bot") return `bot:${entry.id}`;
+	if (entry.kind === "plugin") return `plugin:${entry.id}`;
+	if (entry.kind === "rule") return `rule:${entry.id}`;
 	if (entry.kind === "resource") return `resource:${entry.serverName}:${entry.uri}:${index}`;
 	return entry.kind === "session" ? `session:${entry.id}` : `file:${entry.insertPath ?? entry.path}:${index}`;
 }
@@ -108,6 +115,8 @@ const AT_GROUP_LABEL = {
 	// menu is usually answering.
 	bot: () => t("general.atGroupBots"),
 	session: () => t("general.atGroupSessions"),
+	plugin: () => t("general.atGroupPlugins"),
+	rule: () => t("general.atGroupRules"),
 	resource: () => t("general.atGroupResources"),
 	file: () => t("general.atGroupFiles"),
 } as const satisfies Record<AtCandidateGroup, () => string>;
@@ -137,14 +146,19 @@ function AtRow({
 }): ReactNode {
 	// A bot's trailing column is its role label — the thing that tells two
 	// similarly named bots apart while typing.
+	const matchTerm = parseAtQuery(query).term;
 	const trailing =
 		entry.kind === "bot"
 			? (entry.title ?? "")
 			: entry.kind === "session"
 				? sessionMetaOf(entry)
-				: entry.kind === "resource"
-					? `${entry.serverName} · ${entry.uri}`
-					: entry.path;
+				: entry.kind === "plugin"
+					? entry.description || entry.version || entry.id
+					: entry.kind === "rule"
+						? entry.subtitle || entry.pluginName || entry.filePath || entry.description || ""
+						: entry.kind === "resource"
+							? `${entry.serverName} · ${entry.uri}`
+							: entry.path;
 	return (
 		<>
 			{sectionLabel !== undefined && (
@@ -184,17 +198,21 @@ function AtRow({
 						name={
 							entry.kind === "session"
 								? "chat-1"
-								: entry.kind === "resource"
-									? "plug"
-									: entry.isDir
-										? "folder"
-										: "file"
+								: entry.kind === "plugin"
+									? "plug-2"
+									: entry.kind === "rule"
+										? "book-open"
+										: entry.kind === "resource"
+											? "plug"
+											: entry.isDir
+												? "folder"
+												: "file"
 						}
 						className={`gui-at-icon${entry.kind === "file" && entry.isDir ? " gui-at-icon--dir" : ""}`}
 					/>
 				)}
 				<span className="gui-at-name">
-					{highlightMatch(entry.name, query)}
+					{highlightMatch(entry.name, matchTerm)}
 					{entry.kind === "file" && entry.isDir && <span className="gui-at-slash">/</span>}
 				</span>
 				{entry.kind === "file" && entry.rootLabel && <span className="gui-at-root">{entry.rootLabel}</span>}

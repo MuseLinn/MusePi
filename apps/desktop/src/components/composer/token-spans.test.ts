@@ -62,4 +62,20 @@ describe("parseHighlightSpans — @ references", () => {
 		]);
 		expect(references("@mcp://")).toEqual([]);
 	});
+
+	test("plugin:// and rule:// references become chips using optional label resolvers", () => {
+		const spans = parseHighlightSpans("@plugin://google-drive 与 @rule://AGENTS.md", noChips, undefined, undefined, {
+			pluginTitle: id => (id === "google-drive" ? "Google Drive" : undefined),
+			ruleTitle: id => (id === "AGENTS.md" ? "AGENTS.md" : undefined),
+		});
+		expect(spans.map(s => s.reference)).toEqual([
+			{ kind: "plugin", label: "Google Drive", refId: "google-drive" },
+			{ kind: "rule", label: "AGENTS.md", refId: "AGENTS.md" },
+		]);
+		const encoded = parseHighlightSpans("@plugin://%40scope%2Fpkg @rule://pkg%3Amy-rule", noChips);
+		expect(encoded.map(s => s.reference)).toEqual([
+			{ kind: "plugin", label: "@scope/pkg", refId: "@scope/pkg" },
+			{ kind: "rule", label: "my-rule", refId: "pkg:my-rule" },
+		]);
+	});
 });

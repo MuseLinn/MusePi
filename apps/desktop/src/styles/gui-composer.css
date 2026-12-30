@@ -5549,6 +5549,14 @@ textarea.gui-input,
 	--gui-ref-icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='black' d='M4%203h16a1%201%200%200%201%201%201v11a1%201%200%200%201-1%201H9l-5%204V4a1%201%200%200%201%201-1z'/></svg>");
 }
 
+.gui-ta-ref--plugin {
+	--gui-ref-icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='black' d='M13%2018v2h6v2h-6a2%202%200%200%201-2-2v-2H8a4%204%200%200%201-4-4V7a1%201%200%200%201%201-1h2V2h2v4h6V2h2v4h2a1%201%200%200%201%201%201v7a4%204%200%200%201-4%204h-3zm-5-2h8a2%202%200%200%200%202-2v-3H6v3a2%202%200%200%200%202%202zM18%208H6v1h12V8z'/></svg>");
+}
+
+.gui-ta-ref--rule {
+	--gui-ref-icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='black' d='M13%2021v2h-2v-2H3a1%201%200%200%201-1-1V4a1%201%200%200%201%201-1h6a4%204%200%200%201%203%201.35A4%204%200%200%201%2015%203h6a1%201%200%200%201%201%201v16a1%201%200%200%201-1%201h-8zm7-2V5h-5a2%202%200%200%200-2%202v12h7zm-9%200V7a2%202%200%200%200-2-2H4v14h7z'/></svg>");
+}
+
 .gui-ta-ref--resource {
 	--gui-ref-icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M12%2022v-5M9%208V2M15%208V2M18%208v5a4%204%200%200%201-4%204h-4a4%204%200%200%201-4-4V8z'/></svg>");
 }
@@ -5819,6 +5827,56 @@ textarea.gui-input,
 .gui-mention-pop-size {
 	color: var(--color-text-muted);
 	flex: none;
+}
+
+.gui-mention-pop--rich {
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 4px;
+	max-width: 340px;
+	padding: 9px 12px;
+}
+
+.gui-mention-pop-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	min-width: 0;
+}
+
+.gui-mention-pop--rich .gui-mention-pop-name {
+	font-weight: 600;
+	color: var(--color-text);
+}
+
+.gui-mention-pop-badge {
+	flex: 0 0 auto;
+	padding: 1px 6px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	color: var(--color-accent);
+	font-size: 10px;
+	font-weight: 500;
+}
+
+.gui-mention-pop-sub {
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 11px;
+	color: var(--color-text-faint);
+}
+
+.gui-mention-pop-desc {
+	display: -webkit-box;
+	-webkit-line-clamp: 3;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	font-size: 11.5px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
 }
 
 @keyframes gui-mention-pop-in {

@@ -22,7 +22,12 @@ export interface HighlightSpan {
 	kind: HighlightKind;
 	/** For `reference` spans: what the token points at, and the label to show
 	 *  in its place. Absent on every other kind. */
-	reference?: { kind: "file" | "folder" | "session" | "resource"; label: string };
+	reference?: {
+		kind: "file" | "folder" | "session" | "plugin" | "rule" | "resource";
+		label: string;
+		/** Decoded identifier behind `history://`, `plugin://`, `rule://`, or `mcp://`. */
+		refId?: string;
+	};
 }
 
 /** Standalone magic keywords (same prose-boundary regex as the agent and
@@ -52,39 +57,73 @@ const LEADING_BANG_RE = /(^|\n)(!!?[^\S\n]*[^\s]+)/gu;
  * wall of characters in the composer; this pattern is what lets the editor
  * show it as a chip instead. The path branch requires a separator (or a
  * trailing `/`) so prose like `@张三` stays plain text. */
-const AT_REFERENCE_RE = /@(history:\/\/[^\s]+|mcp:\/\/[^\s]+|[^\s@]*[/\\][^\s]*)/gu;
+const AT_REFERENCE_RE = /@(history:\/\/[^\s]+|plugin:\/\/[^\s]+|rule:\/\/[^\s]+|mcp:\/\/[^\s]+|[^\s@]*[/\\][^\s]*)/gu;
+
+function decodeSafe(value: string): string {
+	try {
+		return decodeURIComponent(value);
+	} catch {
+		return value;
+	}
+}
+
+/** Optional display-label resolvers for `plugin://` and `rule://` chips. */
+export interface ReferenceLabelResolvers {
+	pluginTitle?(id: string): string | undefined;
+	ruleTitle?(id: string): string | undefined;
+}
 
 /**
  * What an `@` reference points at, plus the label to render for it.
  *
  * A session shows its id's leading slice — the title lives in the session
- * list, which this parser deliberately does not reach into; an MCP resource
- * shows its decoded trailing path segment; a path shows its last segment so a
- * deep path still says what it is.
+ * list, which this parser deliberately does not reach into; plugins and rules
+ * resolve via optional host caches (falling back to their decoded id); an MCP
+ * resource shows its decoded trailing path segment; a path shows its last
+ * segment so a deep path still says what it is.
  */
 function referenceOf(
 	raw: string,
 	sessionTitle?: SessionTitleResolver,
-): { kind: "file" | "folder" | "session" | "resource"; label: string } | null {
+	refResolvers?: ReferenceLabelResolvers,
+): { kind: "file" | "folder" | "session" | "plugin" | "rule" | "resource"; label: string; refId?: string } | null {
 	if (raw.startsWith("history://")) {
 		const id = raw.slice("history://".length).split(/[/?#]/)[0] ?? "";
 		// A titled session says what the conversation was about; an id slice
 		// only says that *some* session was referenced.
 		const title = id === "" ? undefined : sessionTitle?.(id)?.trim();
-		return { kind: "session", label: title !== undefined && title !== "" ? title : id.slice(0, 8) || "session" };
+		return {
+			kind: "session",
+			label: title !== undefined && title !== "" ? title : id.slice(0, 8) || "session",
+			...(id ? { refId: id } : {}),
+		};
+	}
+	if (raw.startsWith("plugin://")) {
+		const rawId = raw.slice("plugin://".length).split(/[/?#]/)[0] ?? "";
+		const id = decodeSafe(rawId).trim();
+		if (!id) return null;
+		const label = refResolvers?.pluginTitle?.(id)?.trim() || id;
+		return { kind: "plugin", label, refId: id };
+	}
+	if (raw.startsWith("rule://")) {
+		const rawId = raw.slice("rule://".length).split(/[?#]/)[0] ?? "";
+		const id = decodeSafe(rawId).trim();
+		if (!id) return null;
+		const label =
+			refResolvers?.ruleTitle?.(id)?.trim() ||
+			id
+				.split(/[/:\\]/)
+				.filter(Boolean)
+				.at(-1) ||
+			id;
+		return { kind: "rule", label, refId: id };
 	}
 	if (raw.startsWith("mcp://")) {
 		const inner = raw.slice("mcp://".length).split(/[?#]/)[0] ?? "";
 		const segments = inner.split(/[:/\\]+/).filter(Boolean);
 		const last = segments.at(-1);
 		if (!last) return null;
-		let decoded = last;
-		try {
-			decoded = decodeURIComponent(last);
-		} catch {
-			decoded = last;
-		}
-		return { kind: "resource", label: decoded };
+		return { kind: "resource", label: decodeSafe(last), refId: inner };
 	}
 	if (raw === "" || raw === "/" || raw === "\\") return null;
 	const isFolder = raw.endsWith("/") || raw.endsWith("\\");
@@ -120,6 +159,7 @@ export function parseHighlightSpans(
 	resolveMention: MentionResolver,
 	sessionTitle?: SessionTitleResolver,
 	resolveBot?: BotMentionResolver,
+	refResolvers?: ReferenceLabelResolvers,
 ): HighlightSpan[] {
 	const spans: HighlightSpan[] = [];
 	// "@" references to a file or a session come first: they are whole tokens
@@ -128,7 +168,7 @@ export function parseHighlightSpans(
 	for (const m of text.matchAll(AT_REFERENCE_RE)) {
 		const idx = m.index ?? 0;
 		const raw = m[1] ?? "";
-		const reference = referenceOf(raw, sessionTitle);
+		const reference = referenceOf(raw, sessionTitle, refResolvers);
 		if (reference === null) continue;
 		spans.push({ start: idx, end: idx + m[0].length, kind: "reference", reference });
 	}
