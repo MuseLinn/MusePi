@@ -372,9 +372,63 @@ try {
 	// preference. Setting only [data-theme] left [data-color-scheme=light]
 	// behind, so a "dark" run measured the light palette and reported a contrast
 	// failure that existed only inside this harness.
+	// The same module also flattens scheme colors and the follow-theme accent
+	// onto :root as inline styles. Re-asserting the attributes does not rewrite
+	// those copies, so a dark run kept light --color-text and glass tints.
 	document.documentElement.setAttribute("data-theme", ${JSON.stringify(theme)});
 	document.documentElement.setAttribute("data-color-scheme", ${JSON.stringify(theme)});
 	document.documentElement.style.colorScheme = ${JSON.stringify(theme)};
+	for (const name of ${JSON.stringify([
+		"--color-text",
+		"--color-text-muted",
+		"--color-text-faint",
+		"--gui-card-surface",
+		"--gui-card-surface-fade",
+		"--glass-card-bg",
+		"--glass-float-bg",
+		"--glass-hairline",
+		"--glass-hairline-strong",
+		"--glass-rim-hi",
+		"--glass-pane-tint-plain",
+		"--glass-pane-tint-ultrathin",
+		"--glass-pane-tint-thin",
+		"--glass-pane-tint-regular",
+		"--glass-pane-tint-thick",
+		"--glass-pane-tint-ultrathick",
+		"--glass-pane-tint-step",
+		"--glass-pane-tint",
+		"--glass-pane-band-plain",
+		"--glass-pane-band-bottom",
+		"--glass-pane-band",
+		"--glass-pane-side",
+		"--glass-on-pane-tint",
+		"--glass-on-pane-tint-hover",
+		"--glass-on-pane-tint-warn",
+		"--glass-hover",
+		"--glass-hover-strong",
+		"--glass-active",
+		"--gui-grip-rest",
+		"--gui-grip-hover",
+		"--gui-grip-drag",
+		"--control-fill",
+		"--control-fill-hover",
+		"--control-focus-border",
+		"--color-warning-soft",
+		"--color-danger-soft",
+		"--color-danger-bd",
+		"--accent",
+		"--accent-fg",
+		"--accent-muted",
+		"--accent-hover",
+		"--accent-bd",
+		"--brand-mark-gradient",
+		"--theme-home-glow",
+		"--theme-link",
+		"--code-fg-inline",
+		"--theme-wallpaper-veil",
+	])}) {
+		document.documentElement.style.removeProperty(name);
+	}
 	document.documentElement.setAttribute("data-platform", ${JSON.stringify(process.platform)});
 	await new Promise(r => setTimeout(r, 250));
 	stage("measure");
