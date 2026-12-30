@@ -1577,6 +1577,14 @@
 	gap: 4px;
 }
 
+.gui-taskboard-filter-sep {
+	width: 1px;
+	height: 14px;
+	margin: 0 3px;
+	background: color-mix(in oklab, var(--color-border) 80%, transparent);
+	flex: none;
+}
+
 .gui-taskboard-proj-pill {
 	display: inline-flex;
 	align-items: center;
@@ -1770,6 +1778,7 @@
 
 .gui-taskboard-card {
 	position: relative;
+	flex: 0 0 auto;
 	border: 1px solid color-mix(in oklab, var(--color-border) 75%, transparent);
 	border-radius: var(--radius-lg);
 	background: var(--color-surface-raised);

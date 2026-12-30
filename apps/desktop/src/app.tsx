@@ -196,7 +196,11 @@ import {
 	showOnboardingTour,
 } from "@musepi/client-core/src/lib/onboarding";
 import { openFileInPanel } from "@musepi/client-core/src/lib/open-file-panel";
-import { installPanelMaximizeController } from "@musepi/client-core/src/lib/panel-maximize";
+import {
+	installPanelMaximizeController,
+	pinMaximizedForClip,
+	releaseMaximizedClipPin,
+} from "@musepi/client-core/src/lib/panel-maximize";
 import { PromptProvider, useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { buildCandidateUrls, buildWsUrl, newHostId, type RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
 import { scheduledRunNote } from "@musepi/client-core/src/lib/scheduled-note";
@@ -2789,6 +2793,31 @@ function AppInner(): ReactNode {
 				setRightCollapsed(next);
 			});
 			return;
+		}
+		// When collapsing a maximized (position: fixed) right panel, skip
+		// `layoutSync: margin-left` (which dragged the fixed panel off to the
+		// top-left corner by `-panelWidth`) and pin its overlay box so it
+		// clips straight into the top-right collapse button identically to a
+		// docked collapse.
+		const currentSurface = resolveSurface();
+		if (next && currentSurface?.classList.contains("gui-pane-right--maximized")) {
+			pinMaximizedForClip(currentSurface);
+			animateSurfaceClip(
+				resolveSurface,
+				resolveAnchor,
+				() => {
+					setRightCollapsed(true);
+				},
+				{
+					direction: "to-anchor",
+					onFinished: () => releaseMaximizedClipPin(currentSurface),
+				},
+			);
+			return;
+		}
+		if (!next && currentSurface?.dataset.clipCollapsingMax === "true") {
+			cancelSurfaceClip(currentSurface);
+			releaseMaximizedClipPin(currentSurface);
 		}
 		animateSurfaceClip(
 			resolveSurface,

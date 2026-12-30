@@ -7,6 +7,8 @@ import {
 	measurePanelMaximizedGeometry,
 	panelMaximizeColumn,
 	panelSeamX,
+	pinMaximizedForClip,
+	releaseMaximizedClipPin,
 	seamAnchorRight,
 } from "@musepi/client-core/src/lib/panel-maximize";
 import { Window } from "happy-dom";
@@ -232,6 +234,22 @@ describe("single-session maximized header pin & collapse rect pin", () => {
 			expect(panel.style.height).toBe("678px");
 			expect(panel.style.transform).toBe("translateX(48px)");
 			exitPanelMaximized(panel as unknown as HTMLElement, { sync: false, restoreWidth: false });
+			expect(panel.classList.contains("gui-pane-right--collapsing-max")).toBe(false);
+
+			// Clip-to-anchor collapse pins the rect without mutating transform so
+			// WAAPI clip-path shrinks straight to the top-right collapse button.
+			panel.classList.add("gui-pane-right--maximized");
+			measurePanelMaximizedGeometry(panel as unknown as HTMLElement);
+			pinMaximizedForClip(panel as unknown as HTMLElement);
+			expect(panel.dataset.clipCollapsingMax).toBe("true");
+			expect(panel.style.left).toBe("260px");
+			expect(panel.style.top).toBe("42px");
+			expect(panel.style.transform).toBe("");
+			// ContextPanel's collapse effect must no-op while clip owns exit.
+			collapseMaximizedPanel(panel as unknown as HTMLElement);
+			expect(panel.style.transform).toBe("");
+			releaseMaximizedClipPin(panel as unknown as HTMLElement);
+			expect(panel.dataset.clipCollapsingMax).toBeUndefined();
 			expect(panel.classList.contains("gui-pane-right--collapsing-max")).toBe(false);
 		} finally {
 			globalThis.window = prevWindow;

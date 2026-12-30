@@ -338,15 +338,17 @@ const dockedWidths = new WeakMap<HTMLElement, string>();
  * clear the new one's geometry.
  */
 export function updatePanelMaximized(panel: HTMLElement, next: boolean): void {
-	// Freeze whatever is on screen now: a maximize must start at the docked
-	// card box (excluding the lifted transparent header band), and a reversal
-	// must start at the interpolated box, not the layout box.
+	const isSplitPanel = panel.closest('.gui-workbench-frame[data-split-active="true"]') !== null;
+	// Freeze whatever is on screen now: single-column starts at the docked
+	// card box below the topbar; split mode keeps the outer shell at top:0
+	// so its transparent header stays in place (same vertical geometry at both
+	// ends, zero vertical jump or flash).
 	panel.style.transition = "none";
 	const inFlight = morphs.get(panel);
 	activeCollapses.get(panel)?.cancel();
 	const rawFirst = panel.getBoundingClientRect();
 	const wasMaximized = panel.classList.contains(MAXIMIZED_CLASS);
-	const first: BoxRect = wasMaximized || inFlight ? rawFirst : dockedBodyRect(panel, rawFirst);
+	const first: BoxRect = wasMaximized || inFlight || isSplitPanel ? rawFirst : dockedBodyRect(panel, rawFirst);
 	// React clears the inline docked width while maximized, so the value has to
 	// outlive the maximize morph or restore falls back to the CSS minimum.
 	const dockedBefore = panel.style.width;
@@ -411,9 +413,9 @@ export function updatePanelMaximized(panel: HTMLElement, next: boolean): void {
 				).top
 			: null;
 		const dockedRaw = panel.getBoundingClientRect();
-		const dockedBox = dockedBodyRect(panel, dockedRaw);
+		const dockedBox = isSplitPanel ? dockedRaw : dockedBodyRect(panel, dockedRaw);
 		last =
-			cardTop !== null && cardTop > dockedBox.top
+			!isSplitPanel && cardTop !== null && cardTop > dockedBox.top
 				? {
 						left: dockedBox.left,
 						top: cardTop,
@@ -495,6 +497,40 @@ export function exitPanelMaximized(
 	if (restoreWidth && dockedWidth) panel.style.width = dockedWidth;
 }
 
+/** Pin a maximized panel at its last measured overlay rect during an external
+ *  WAAPI clip-to-anchor collapse (prevents flex flow/CSS var teardown from
+ *  jumping the panel to the top-left corner mid-clip). */
+export function pinMaximizedForClip(panel: HTMLElement | null): void {
+	if (!panel) return;
+	activeCollapses.get(panel)?.cancel();
+	morphs.get(panel)?.cancel();
+	const cached = lastMaxBoxes.get(panel);
+	const live = panel.getBoundingClientRect();
+	const box = cached && cached.width > 0 && cached.height > 0 ? cached : live;
+	panel.dataset.clipCollapsingMax = "true";
+	panel.classList.add(COLLAPSING_MAX_CLASS);
+	panel.style.transition = "none";
+	panel.style.left = `${box.left}px`;
+	panel.style.top = `${box.top}px`;
+	panel.style.width = `${box.width}px`;
+	panel.style.height = `${box.height}px`;
+	panel.style.transform = "";
+	panel.style.opacity = "1";
+	setGlobalPanelMaxVars(null);
+	if (typeof document !== "undefined") delete document.documentElement.dataset.rightPanelMaximized;
+}
+
+export function releaseMaximizedClipPin(panel: HTMLElement | null): void {
+	if (!panel) return;
+	delete panel.dataset.clipCollapsingMax;
+	panel.classList.remove(COLLAPSING_MAX_CLASS);
+	for (const property of GEOMETRY) panel.style.removeProperty(property);
+	panel.style.removeProperty("transition");
+	panel.style.removeProperty("opacity");
+	panel.style.removeProperty("transform");
+	exitPanelMaximized(panel, { sync: false, restoreWidth: false });
+}
+
 /** Collapse a maximized panel directly with a smooth slide-right exit animation
  *  pinned to its last maximized rect (React removes .gui-pane-right--maximized
  *  and --pane-max-* on the same render that flips open=false, which otherwise
@@ -504,6 +540,7 @@ export function collapseMaximizedPanel(panel: HTMLElement | null): void {
 		exitPanelMaximized(panel, { sync: false, restoreWidth: false });
 		return;
 	}
+	if (panel.dataset.clipCollapsingMax === "true") return;
 	activeCollapses.get(panel)?.cancel();
 	const inFlight = morphs.get(panel);
 	inFlight?.cancel();

@@ -1630,6 +1630,7 @@ export const settings = {
 	"settings.boardFilterSessions": "Sessions",
 	"settings.boardFilterTasks": "Scheduled",
 	"settings.boardAllProjects": "All projects",
+	"settings.boardAllSources": "All sources",
 	"settings.boardNeedsApproval": "Approval",
 	"settings.boardNeedsAnswer": "Question",
 	"settings.boardRunFailed": "Failed",

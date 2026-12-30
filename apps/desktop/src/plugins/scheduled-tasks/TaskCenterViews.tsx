@@ -1702,6 +1702,10 @@ export function TaskBoardView({
 		});
 	}, [sessions, botNames, botIdentities]);
 
+	const projectGroups = useMemo(() => filterGroups.filter(g => !g.botId), [filterGroups]);
+	const botGroups = useMemo(() => filterGroups.filter(g => Boolean(g.botId)), [filterGroups]);
+	const hasBothSources = projectGroups.length > 0 && botGroups.length > 0;
+
 	const filteredSessions = useMemo(() => {
 		if (kindFilter === "tasks") return [];
 		if (projectFilter === "all") return sessions;
@@ -1780,25 +1784,27 @@ export function TaskBoardView({
 							className={`gui-taskboard-proj-pill${projectFilter === "all" ? " gui-taskboard-proj-pill--active" : ""}`}
 							onClick={() => setProjectFilter("all")}
 						>
-							{t("settings.boardAllProjects")}
+							{hasBothSources ? t("settings.boardAllSources") : t("settings.boardAllProjects")}
 						</button>
-						{filterGroups.map(group => (
+						{projectGroups.map(group => (
 							<button
 								key={group.key}
 								type="button"
 								className={`gui-taskboard-proj-pill${projectFilter === group.key ? " gui-taskboard-proj-pill--active" : ""}`}
 								onClick={() => setProjectFilter(group.key)}
 							>
-								{group.botId ? (
-									<TaskBotChip
-										botId={group.botId}
-										botIdentities={botIdentities}
-										botNames={botNames}
-										size={14}
-									/>
-								) : (
-									group.label
-								)}
+								{group.label}
+							</button>
+						))}
+						{hasBothSources && <span className="gui-taskboard-filter-sep" aria-hidden="true" />}
+						{botGroups.map(group => (
+							<button
+								key={group.key}
+								type="button"
+								className={`gui-taskboard-proj-pill${projectFilter === group.key ? " gui-taskboard-proj-pill--active" : ""}`}
+								onClick={() => setProjectFilter(group.key)}
+							>
+								<TaskBotChip botId={group.botId!} botIdentities={botIdentities} botNames={botNames} size={14} />
 							</button>
 						))}
 					</div>
@@ -1875,7 +1881,7 @@ export function TaskBoardView({
 															{age ? <span className="gui-taskboard-card-age">{age}</span> : null}
 														</span>
 													</button>
-													{onArchiveSession && !session.working ? (
+													{onArchiveSession && !session.working && !botId ? (
 														<div className="gui-taskboard-card-actions">
 															<button
 																type="button"

@@ -340,12 +340,18 @@ describe("bot display and calendar delegation", () => {
 				],
 				botNames: { [botId]: "Miso" },
 				botIdentities: { [botId]: { name: "Miso", avatar: "cat", color: "#d49b6a" } },
+				onArchiveSession: () => {},
 			}),
 		);
 		const pills = Array.from(host!.querySelectorAll(".gui-taskboard-proj-pill")).map(el => el.textContent?.trim());
+		expect(pills).toContain("All sources");
 		expect(pills).toContain("Miso");
 		expect(pills.some(text => text?.includes(botId))).toBe(false);
+		expect(host!.querySelector(".gui-taskboard-filter-sep") !== null).toBe(true);
 		expect(host!.querySelector(".gui-taskboard-card-meta .gui-task-bot-chip")?.textContent).toContain("Miso");
+		// Bot-mode sessions must not offer an archive button, while project sessions do.
+		const archiveBtns = host!.querySelectorAll('button[aria-label="Archive"]');
+		expect(archiveBtns.length).toBe(1);
 	});
 
 	test("TaskCalendarView delegates an agenda item to the default Agent or a named Bot", async () => {

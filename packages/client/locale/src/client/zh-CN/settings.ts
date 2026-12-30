@@ -1557,6 +1557,7 @@ export const settings = {
 	"settings.boardFilterSessions": "会话",
 	"settings.boardFilterTasks": "定时",
 	"settings.boardAllProjects": "全部项目",
+	"settings.boardAllSources": "全部来源",
 	"settings.boardNeedsApproval": "待审批",
 	"settings.boardNeedsAnswer": "待回复",
 	"settings.boardRunFailed": "执行失败",
