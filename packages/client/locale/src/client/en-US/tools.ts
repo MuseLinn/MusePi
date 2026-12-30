@@ -2355,4 +2355,8 @@ export const tools = {
 	"tools.dockDismiss": "Dismiss",
 	"tools.dockCancel": "Cancel",
 	"tools.dockCardCount": "{index}/{total}",
+	"tools.openFile": "Open file",
+	"tools.openDiff": "Open diff",
+	"tools.singleEdit": "single edit",
+	"tools.backToTurnReview": "Turn review",
 } as const satisfies Record<ToolsKey, string>;

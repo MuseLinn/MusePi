@@ -12,6 +12,7 @@ import { htmlSchema } from "@milkdown/kit/preset/commonmark";
 import type { Node as ProseNode } from "@milkdown/kit/prose/model";
 import type { NodeView } from "@milkdown/kit/prose/view";
 import { $view } from "@milkdown/kit/utils";
+import { openFileInPanel } from "@musepi/client-core/src/lib/open-file-panel";
 
 /** Elements a README legitimately uses. Everything else is unwrapped (unknown)
  *  or removed outright (active content). */
@@ -303,7 +304,7 @@ class MarkdownHtmlView implements NodeView {
 		// Other schemes are not files; resolving them would fabricate a path.
 		if (/^[a-z][a-z0-9+.-]*:/i.test(href) && !/^file:/i.test(href)) return;
 		const path = resolveDocumentPath(this.documentPath, href);
-		if (path) window.dispatchEvent(new CustomEvent("musepi-open-file", { detail: { path } }));
+		if (path) void openFileInPanel(path);
 	};
 }
 

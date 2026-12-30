@@ -25,6 +25,7 @@ import { useLocale } from "../../i18n/use-locale.js";
 import { useResolvedImageItems } from "../../lib/blob-image";
 import type { ActiveTool } from "../../lib/client";
 import { fmtDuration } from "../../lib/format.js";
+import { openFileInPanel } from "../../lib/open-file-panel.js";
 import { collapseStyle, useCollapseHeight } from "../../lib/use-collapse.js";
 import type { McpAppToolCardMeta } from "../../mcp-apps/tool-card-meta";
 import {
@@ -1003,13 +1004,7 @@ function UserTextWithRefs({
 					data-file-glyph={badge?.icon ? undefined : badge?.glyph}
 					title={span.display}
 					aria-label={span.display}
-					onClick={() =>
-						window.dispatchEvent(
-							new CustomEvent("musepi-open-file", {
-								detail: { path: span.path, ...(span.line ? { line: span.line } : {}) },
-							}),
-						)
-					}
+					onClick={() => void openFileInPanel(span.path, span.line ? { line: span.line } : undefined)}
 				>
 					<span className="tr-inline-ref-label">
 						{compactPathLabel({
@@ -1320,11 +1315,11 @@ function DisplayContextCard({
 					type="button"
 					className="tr-display-context-source"
 					onClick={() =>
-						window.dispatchEvent(
-							new CustomEvent("musepi-open-file", {
-								detail: { path: context.path, pdf: context.pdf, office: context.office, quote: context.quote },
-							}),
-						)
+						void openFileInPanel(context.path, {
+							pdf: context.pdf,
+							office: context.office,
+							quote: context.quote,
+						})
 					}
 				>
 					{source}

@@ -25,6 +25,7 @@ import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getLocaleSnapshot, type TranslationKey, t } from "../../i18n/index.js";
+import { openFileInPanel } from "../../lib/open-file-panel.js";
 
 const ADVISORY_SEV_KEY: Record<string, TranslationKey> = {
 	blocker: "general.advisoryBlocker",
@@ -2021,11 +2022,7 @@ export const Markdown = memo(function Markdown({
 					if ((ev as CustomEvent<{ path: string }>).detail?.path === path) handled = true;
 				};
 				window.addEventListener("musepi-open-file", onHandled, { once: true });
-				window.dispatchEvent(
-					new CustomEvent("musepi-open-file", {
-						detail: { path, ...(Number.isInteger(line) && line > 0 ? { line } : {}) },
-					}),
-				);
+				void openFileInPanel(path, Number.isInteger(line) && line > 0 ? { line } : undefined);
 				if (openWith) {
 					window.setTimeout(() => {
 						window.removeEventListener("musepi-open-file", onHandled);

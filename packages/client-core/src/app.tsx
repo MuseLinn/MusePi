@@ -120,6 +120,7 @@ import { SHELL_MEDIUM_MAX_PX } from "./lib/layout-metrics";
 import { liveActivitySignature, projectLiveActivity } from "./lib/live-activity";
 import { writeSavedLocalRuntimePort } from "./lib/local-runtime";
 import { enableNativeGlass } from "./lib/native-glass";
+import { openFileInPanel } from "./lib/open-file-panel";
 import { mountHostExtensions } from "./lib/peer-artifacts";
 import { useShellLayout } from "./lib/responsive-shell";
 import { cacheMorphRects, stageLeavingScene } from "./lib/scene-morph";
@@ -2892,15 +2893,10 @@ function Session({
 						},
 					}
 				: {
-						openFile: (path: string) => {
-							window.dispatchEvent(new CustomEvent("musepi-open-file", { detail: { path } }));
-							return Promise.resolve({ ok: true });
-						},
+						openFile: (path: string) => openFileInPanel(path),
 						revealFile: (path: string) => {
 							const index = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
-							const target = index > 0 ? path.slice(0, index) : path;
-							window.dispatchEvent(new CustomEvent("musepi-open-file", { detail: { path: target } }));
-							return Promise.resolve({ ok: true });
+							return openFileInPanel(index > 0 ? path.slice(0, index) : path);
 						},
 					}),
 			...(client.restoreEntryPayload
@@ -3296,7 +3292,7 @@ function Session({
 		const timer = window.setTimeout(() => {
 			replayingOpenFileRef.current = true;
 			try {
-				window.dispatchEvent(new CustomEvent("musepi-open-file", { detail: target }));
+				void openFileInPanel(target.path, target.line !== undefined ? { line: target.line } : undefined);
 			} finally {
 				replayingOpenFileRef.current = false;
 			}

@@ -614,7 +614,7 @@ export interface SlotComponentBaseProps {
 	 *  opening a file routes into the files surface only the host can open. */
 	review?: {
 		entries?: readonly SessionEntry[];
-		reviewRequest?: { path: string; nonce: number } | null;
+		reviewRequest?: { path: string; diff?: string; line?: number; label?: string; nonce: number } | null;
 		onOpenFile?(path: string): void;
 	};
 	/** Host-owned trajectory inputs (panel.tab.trajectory): the entry window,

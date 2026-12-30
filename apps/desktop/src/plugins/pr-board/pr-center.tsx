@@ -20,6 +20,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { Markdown, relTime, SearchField, type TranslationKey, t } from "@musepi/client-core";
 import { dispatchDeepLink } from "@musepi/client-core/src/lib/deep-link/registry";
 import { copyToClipboard, openExternalUrl } from "@musepi/client-core/src/lib/electron";
+import { openFileInPanel } from "@musepi/client-core/src/lib/open-file-panel";
 import {
 	branchToTitle,
 	countLabels,
@@ -1248,11 +1249,7 @@ function ReviewCommentList({
 						title={canOpen ? t("pr open code at line") : t("pr review line unavailable")}
 						onClick={() => {
 							if (!canOpen || !path || root.line === null) return;
-							window.dispatchEvent(
-								new CustomEvent("musepi-open-file", {
-									detail: { path, line: root.line, column: 1, pin: true },
-								}),
-							);
+							void openFileInPanel(path, { line: root.line, column: 1, pin: true });
 						}}
 					>
 						<Icon name="code" className="h-3.5 w-3.5" />

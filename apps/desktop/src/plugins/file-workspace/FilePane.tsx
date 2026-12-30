@@ -37,6 +37,7 @@ import {
 	serializeOfficeDraft,
 	writeOfficeDraft,
 } from "@musepi/client-core/src/lib/office-documents";
+import { openFileInPanel } from "@musepi/client-core/src/lib/open-file-panel";
 import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { captureSelectionContext } from "@musepi/client-core/src/lib/selection-capture";
@@ -808,7 +809,7 @@ export function FilePane({
 		[viewers],
 	);
 	const openInPluginPanel = useCallback((filePath: string) => {
-		window.dispatchEvent(new CustomEvent("musepi-open-file", { detail: { path: filePath } }));
+		void openFileInPanel(filePath);
 	}, []);
 	const { confirm } = useConfirm();
 	// Mirror of `edit` for async guards (openPreview/activeFile effect read it

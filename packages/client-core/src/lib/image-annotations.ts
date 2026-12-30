@@ -1,5 +1,6 @@
 import type { DisplayContext, ImageQuoteAnchor } from "@musepi/pi-wire";
 import { useMemo, useSyncExternalStore } from "react";
+import { openFileInPanel } from "./open-file-panel.js";
 
 /**
  * Live mirror of image region annotations currently staged in the active
@@ -109,13 +110,6 @@ export function requestRemoveImageAnnotation(id: string): void {
 
 /** Open the owning image tab in the right panel and highlight the target region. */
 export function revealImageAnnotation(targetPath: string, annotationId?: string): void {
-	if (typeof window === "undefined" || !targetPath) return;
-	window.dispatchEvent(
-		new CustomEvent("musepi-open-file", {
-			detail: {
-				path: targetPath,
-				...(annotationId ? { imageAnnotationId: annotationId } : {}),
-			},
-		}),
-	);
+	if (!targetPath) return;
+	void openFileInPanel(targetPath, annotationId ? { imageAnnotationId: annotationId } : undefined);
 }

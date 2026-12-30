@@ -2293,6 +2293,10 @@ export const tools = {
 	"tools.dockDismiss": "关闭",
 	"tools.dockCancel": "取消",
 	"tools.dockCardCount": "{index}/{total}",
+	"tools.openFile": "打开文件",
+	"tools.openDiff": "打开差异",
+	"tools.singleEdit": "单次编辑",
+	"tools.backToTurnReview": "返回本轮审查",
 } as const;
 
 /** Key union for the tools domain (source of truth). */

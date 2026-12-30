@@ -157,8 +157,8 @@ export interface PanelShellProps {
 	/** `knowledge` show on a note: expand that note in the notes list (same
 	 *  nonce contract as `planShowRequest`). */
 	noteShowRequest?: { directory: string; id: string; title: string; nonce: number } | null;
-	/** Turn-review request from a turn-files card click: select this file. */
-	reviewRequest?: { path: string; nonce: number } | null;
+	/** Turn- or single-edit review request from transcript/turn-files clicks. */
+	reviewRequest?: { path: string; diff?: string; line?: number; label?: string; nonce: number } | null;
 	/** Open the settings surface at a section — the agent info tab's memory
 	 *  entrance uses it (`memory`). */
 	onOpenSettings?(section?: string): void;

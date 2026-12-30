@@ -27,6 +27,8 @@ import {
 	type TurnFileChange,
 } from "@musepi/client-core/src/components/transcript/turn-files";
 import { useChatHighlight } from "@musepi/client-core/src/lib/highlight";
+import { openFileInPanel } from "@musepi/client-core/src/lib/open-file-panel";
+import { diffStats } from "@musepi/client-core/src/tool-render/tools/edit";
 import { Icon } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import type { SessionEntry } from "@musepi/pi-wire";
@@ -144,8 +146,8 @@ export function ReviewPane({
 	/** Session for the daemon snapshot RPCs; null/absent → entry-derived only. */
 	sessionId?: string | null;
 	entries: readonly SessionEntry[];
-	/** A turn-files card click named this path (nonce-bumped by ChatView). */
-	reviewRequest?: { path: string; nonce: number } | null;
+	/** A turn-files card or single-edit tool row named this path (nonce-bumped by ChatView). */
+	reviewRequest?: { path: string; diff?: string; line?: number; label?: string; nonce: number } | null;
 	/** Open the file itself in the files surface (preview semantics). */
 	onOpenFile(path: string): void;
 }): ReactNode {
@@ -191,10 +193,24 @@ export function ReviewPane({
 	const idx = turnIdx !== null && turnIdx >= 0 && turnIdx < turns.length ? turnIdx : turns.length - 1;
 	const turn = turns[idx];
 	const [fileKey, setFileKey] = useState<string | null>(null);
+	const [dismissedSingleNonce, setDismissedSingleNonce] = useState<number | null>(null);
 	const file = turn?.files.find(f => f.key === fileKey) ?? turn?.files.find(f => f.path === fileKey) ?? turn?.files[0];
 	const [menuOpen, setMenuOpen] = useState(false);
 	const selectorRef = useRef<HTMLButtonElement | null>(null);
 	const highlight = useChatHighlight();
+
+	const singleEdit = useMemo(() => {
+		if (!reviewRequest?.diff || reviewRequest.nonce === dismissedSingleNonce) return null;
+		const stats = diffStats(reviewRequest.diff);
+		return {
+			path: reviewRequest.path,
+			diff: reviewRequest.diff,
+			line: reviewRequest.line,
+			label: reviewRequest.label,
+			added: stats.added,
+			removed: stats.removed,
+		};
+	}, [reviewRequest, dismissedSingleNonce]);
 
 	// A card click names a file: jump to the newest turn containing it, then
 	// select it. Matching tolerates the recorded-path/display-path split
@@ -203,7 +219,7 @@ export function ReviewPane({
 	// an older turn.
 	const reviewNonce = reviewRequest?.nonce ?? 0;
 	useEffect(() => {
-		if (!reviewRequest) return;
+		if (!reviewRequest || reviewRequest.diff) return;
 		const wanted = reviewRequest.path;
 		const matches = (f: ReviewFile): boolean =>
 			f.path === wanted || f.display === wanted || f.path.endsWith(`/${wanted}`) || f.path.endsWith(`\\${wanted}`);
@@ -262,6 +278,57 @@ export function ReviewPane({
 				if (gitDiffRequest.current === request) setGitDiffLoading(false);
 			});
 	}, [rpc, cwd, file, needsGitDiff]);
+
+	if (singleEdit !== null) {
+		const openSingleFile = (): void => {
+			if (singleEdit.line !== undefined && Number.isInteger(singleEdit.line) && singleEdit.line > 0) {
+				void openFileInPanel(singleEdit.path, { line: singleEdit.line });
+			} else {
+				onOpenFile(singleEdit.path);
+			}
+		};
+		return (
+			<div className="flex h-full min-h-0 flex-col">
+				<div className="flex items-center gap-1.5 px-2.5 pb-1.5 pt-2">
+					<Icon name="file-text" className="h-3.5 w-3.5 flex-shrink-0 text-[var(--color-text-faint)]" />
+					<span className="min-w-0 truncate text-[12.5px] font-medium" title={singleEdit.path}>
+						{fileBaseName(singleEdit.path)}
+					</span>
+					<span className="flex-none text-[11px] text-[var(--color-text-faint)]">
+						({singleEdit.label ?? t("tools.singleEdit")})
+					</span>
+					<span className="gui-changes-stats">
+						{singleEdit.added > 0 && <span className="gui-diff-add">+{singleEdit.added}</span>}
+						{singleEdit.removed > 0 && <span className="gui-diff-del">−{singleEdit.removed}</span>}
+					</span>
+					<span className="flex-1" />
+					{turns.length > 0 && (
+						<button
+							type="button"
+							className="gui-pane-tool px-1.5 text-[11px]"
+							onClick={() => setDismissedSingleNonce(reviewRequest?.nonce ?? null)}
+						>
+							{t("tools.backToTurnReview")}
+						</button>
+					)}
+					<button
+						type="button"
+						className="gui-pane-tool"
+						title={t("transcript.turnFilesOpenFile")}
+						aria-label={t("transcript.turnFilesOpenFile")}
+						onClick={openSingleFile}
+					>
+						<Icon name="eye" className="h-3.5 w-3.5" />
+					</button>
+				</div>
+				<div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
+					<CodeHighlightProvider highlight={highlight}>
+						<DiffBlock diff={singleEdit.diff} maxLines={500} />
+					</CodeHighlightProvider>
+				</div>
+			</div>
+		);
+	}
 
 	if (turns.length === 0 || !turn) {
 		return (
