@@ -103,7 +103,9 @@ function Body({ args, result, host }: ToolRenderProps): ReactNode {
 					!job && args.async === true && <Badge tone="accent">{t("tools.async")}</Badge>,
 					head !== null && <Badge>{t("tools.headWithCount", { count: String(head) })}</Badge>,
 					tail !== null && <Badge>{t("tools.tailWithCount", { count: String(tail) })}</Badge>,
-					exitCode !== null && <Badge tone="err">{t("tools.exitWithCode", { code: String(exitCode) })}</Badge>,
+					exitCode !== null && exitCode !== 0 && (
+						<Badge tone="err">{t("tools.exitWithCode", { code: String(exitCode) })}</Badge>
+					),
 					job && (
 						<Badge tone={job.state === "failed" ? "err" : job.state === "running" ? "accent" : "ok"}>
 							{t("tools.async")} {job.state}

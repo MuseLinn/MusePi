@@ -83,4 +83,26 @@ describe("Bash minimization renderer", () => {
 		);
 		expect(host.textContent).not.toContain("View raw output");
 	});
+
+	test("omits error exit badge for exitCode 0 and shows it for non-zero exit codes", () => {
+		const okHost = mount(
+			createElement(Body, {
+				name: "bash",
+				args: { command: "echo ok" },
+				result: { content: [{ type: "text", text: "ok" }], details: { exitCode: 0 } },
+			}),
+		);
+		expect(okHost.textContent).not.toContain("exit 0");
+		expect(okHost.querySelectorAll(".tv-badge--err").length).toBe(0);
+
+		const errHost = mount(
+			createElement(Body, {
+				name: "bash",
+				args: { command: "exit 2" },
+				result: { content: [{ type: "text", text: "fail" }], details: { exitCode: 2 }, isError: true },
+			}),
+		);
+		expect(errHost.textContent).toContain("exit 2");
+		expect(errHost.querySelectorAll(".tv-badge--err").length).toBe(1);
+	});
 });
