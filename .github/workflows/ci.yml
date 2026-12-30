@@ -98,6 +98,7 @@ jobs:
       # chain, and queueing it behind the 4-runner kata pool adds dead minutes
       # to the darwin critical path.
       runs-on: ubuntu-22.04
+      timeout-minutes: 10
       outputs:
          is-release: ${{ steps.detect.outputs.is-release }}
          release-tag: ${{ steps.detect.outputs.release-tag }}
@@ -152,6 +153,7 @@ jobs:
       name: Detect code changes
       needs: [release_metadata]
       runs-on: ubuntu-22.04
+      timeout-minutes: 10
       outputs:
          code: ${{ steps.diff.outputs.code }}
          engine: ${{ steps.diff.outputs.engine }}
@@ -277,6 +279,7 @@ jobs:
    docs_spec:
       name: Docs, changelog & TLA+ specs
       runs-on: ubuntu-22.04
+      timeout-minutes: 20
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
          - uses: ./.github/actions/bun-install
@@ -591,6 +594,7 @@ jobs:
    native_addons:
       name: Aggregate native addons
       runs-on: ubuntu-22.04
+      timeout-minutes: 15
       needs: [changes, native_addons_x64, native_addons_arm, native_addons_musl, native_addons_win]
       if: ${{ needs.changes.outputs.native == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' && (github.event_name == 'pull_request'
          || (needs.native_addons_arm.result == 'success' && needs.native_addons_musl.result == 'success' && needs.native_addons_win.result == 'success')) }}
@@ -641,10 +645,7 @@ jobs:
               MUSEPI_TEST_CONCURRENCY: "4"
            run: |
               bun run ci:test:ts:workspace
-              # Not `test:scripts`: scripts/musl-release.test.ts fails on main
-              # (its install.sh smoke-check executes a fake binary), so running
-              # the whole group here would red this job on an unrelated break.
-              bun test scripts/release.test.ts
+              bun run test:scripts
 
    test_mobile:
       name: Build the mobile shell's web assets
@@ -858,6 +859,7 @@ jobs:
    install_methods:
       name: Install method smoke tests
       runs-on: ubuntu-22.04
+      timeout-minutes: 20
       # x64 addons only — see native_addons_x64 for why this is not the aggregate.
       needs: [changes, native_addons_x64]
       if: ${{ needs.changes.outputs.engine == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' }}
@@ -906,6 +908,7 @@ jobs:
             install_methods,
          ]
       runs-on: ubuntu-22.04
+      timeout-minutes: 10
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
            with:
@@ -933,6 +936,7 @@ jobs:
          needs.check.result == 'success' && needs.check_lint.result == 'success' && needs.docs_spec.result == 'success' && needs.install_methods.result == 'success' }}
       needs: [release_metadata, check, check_lint, docs_spec, native_addons_x64, rust_platform_check, native_addons, test_workspace, test_client, test_mobile, test_coding_agent_singleton, test_ts_native, test_coding_agent_ui, test_coding_agent_runtime, test_coding_agent_native, test_smoke, test_desktop_smoke, install_methods]
       runs-on: ubuntu-22.04
+      timeout-minutes: 5
       steps:
          - run: echo "release validation green"
 
@@ -993,6 +997,7 @@ jobs:
                     native_targets: win32-x64-baseline,
                  }
       runs-on: ${{ matrix.os }}
+      timeout-minutes: 90
       permissions:
          contents: read
       steps:
@@ -1060,6 +1065,7 @@ jobs:
                     native_targets: darwin-arm64,
                  }
       runs-on: ${{ matrix.os }}
+      timeout-minutes: 90
       permissions:
          contents: read
       env:
@@ -1127,6 +1133,7 @@ jobs:
          needs.release_binary_darwin.result == 'success' }}
       needs: [release_metadata, release_gate, release_binary, release_binary_darwin]
       runs-on: ubuntu-22.04
+      timeout-minutes: 30
       permissions:
          contents: write
       steps:
@@ -1213,6 +1220,7 @@ jobs:
          needs.release_github.result == 'success' }}
       needs: [release_metadata, release_github]
       runs-on: macos-15
+      timeout-minutes: 20
       permissions:
          contents: read
       env:
@@ -1256,6 +1264,7 @@ jobs:
          needs.release_github_verify.result == 'success' }}
       needs: [release_metadata, release_github_verify]
       runs-on: ubuntu-22.04
+      timeout-minutes: 15
       env:
          HAS_TAP_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY != '' }}
       steps:

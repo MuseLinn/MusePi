@@ -37,6 +37,8 @@ runs:
         with:
            path: ~/.bun/install/cache
            key: bun-${{ runner.os }}-${{ steps.bun.outputs.bun-version }}-${{ hashFiles('**/bun.lock') }}
+           restore-keys: |
+              bun-${{ runner.os }}-${{ steps.bun.outputs.bun-version }}-
 
       # On-infra (omp-kata): the pod mounts a shared PVC at bun's store path.
       - name: Prepare mounted bun store
@@ -47,19 +49,23 @@ runs:
       - name: Install dependencies
         shell: bash
         run: |
-           # The shared bun store (mounted PVC on omp-kata, actions/cache
-           # elsewhere) can hand a job a corrupt or partially written tarball
-           # when parallel jobs touch the same cache entry, so `bun install`
-           # aborts with `Fail extracting tarball for "<pkg>"`. That blob is
-           # content-hash-named, not derivable from the package name, so we
-           # can't evict just the bad entry — instead retry the install against
-           # a fresh job-local cache dir, forcing a clean re-download without
-           # mutating the shared store other concurrent jobs rely on. The warm
-           # shared cache stays the fast path; the cold retry only runs on the
-           # rare corruption (also covers a transient network blip on attempt 1).
-           if bun install --frozen-lockfile; then
+           set -euo pipefail
+           # Retry only cache/extract/network failures. A prepare-script or
+           # lockfile error is not store corruption, and a clean-cache retry
+           # would repeat the same miss.
+           log="$(mktemp "${RUNNER_TEMP:-/tmp}/bun-install.XXXXXX")"
+           if bun install --frozen-lockfile >"$log" 2>&1; then
+             cat "$log"
+             rm -f "$log"
              exit 0
            fi
-           echo "::warning title=bun install retry::shared bun store install failed; retrying with a clean job-local cache"
-           retry_cache="$(mktemp -d "${RUNNER_TEMP:-/tmp}/bun-cache-retry.XXXXXX")"
-           bun install --frozen-lockfile --cache-dir="$retry_cache"
+           cat "$log"
+           if grep -Eqi 'Fail extracting tarball|error: moving .+ to cache|ECONNRESET|ETIMEDOUT|network timeout|Unexpected end of' "$log"; then
+             echo "::warning title=bun install retry::shared bun store install failed; retrying with a clean job-local cache"
+             retry_cache="$(mktemp -d "${RUNNER_TEMP:-/tmp}/bun-cache-retry.XXXXXX")"
+             bun install --frozen-lockfile --cache-dir="$retry_cache"
+             rm -f "$log"
+             exit 0
+           fi
+           rm -f "$log"
+           exit 1

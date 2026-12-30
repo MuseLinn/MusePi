@@ -24,6 +24,7 @@ jobs:
    version_gate:
       name: Verify the mobile version holds together
       runs-on: ubuntu-22.04
+      timeout-minutes: 15
       outputs:
          version: ${{ steps.version.outputs.version }}
       steps:
@@ -54,6 +55,7 @@ jobs:
       name: "MusePi: android-arm64"
       needs: [version_gate]
       runs-on: ubuntu-22.04
+      timeout-minutes: 60
       env:
          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -169,6 +171,7 @@ jobs:
       if: startsWith(github.ref, 'refs/tags/mobile-v')
       needs: [version_gate, package_mobile]
       runs-on: ubuntu-22.04
+      timeout-minutes: 20
       permissions:
          contents: write
          pull-requests: read

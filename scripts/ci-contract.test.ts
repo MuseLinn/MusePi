@@ -130,6 +130,30 @@ describe("CI runtime and delivery contracts", () => {
 			expect(key, file).toContain("steps.bun.outputs.bun-version");
 			expect(key, file).toContain("hashFiles('**/bun.lock')");
 		}
+		const bunInstall = fs.readFileSync(path.join(repoRoot, ".github/actions/bun-install/action.yml"), "utf8");
+		expect(bunInstall).toContain("restore-keys:");
+		expect(bunInstall).toContain("Fail extracting tarball");
+		expect(bunInstall).toContain("retrying with a clean job-local cache");
+		const nix = fs.readFileSync(path.join(repoRoot, ".github/workflows/nix.yml"), "utf8");
+		expect(nix).toContain("cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086");
+		const syncModels = fs.readFileSync(path.join(repoRoot, ".github/workflows/sync-models.yml"), "utf8");
+		expect(syncModels).toContain("git fetch origin");
+		expect(syncModels).toContain("--force-with-lease=");
+	});
+
+	it("pins hosted Ubuntu jobs to 22.04 and gives every job a timeout", () => {
+		const files = fs
+			.readdirSync(path.join(repoRoot, ".github/workflows"))
+			.filter(name => name.endsWith(".yml"))
+			.map(name => `.github/workflows/${name}`);
+		for (const file of files) {
+			const workflow = readYaml(file);
+			for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
+				const runsOn = job["runs-on"] ?? "";
+				expect(runsOn, `${file} ${jobId}`).not.toContain("ubuntu-latest");
+				expect(job["timeout-minutes"], `${file} ${jobId}`).toBeGreaterThan(0);
+			}
+		}
 	});
 
 	it("keeps the hosted bazel cache warmer mirroring native_addons_x64", () => {
@@ -207,6 +231,26 @@ describe("CI runtime and delivery contracts", () => {
 				`${file}:${jobName}`,
 			).toBe(false);
 		}
+	});
+
+	it("runs daemon-survival chunks without Bun --no-orphans", () => {
+		// `--no-orphans` kills descendants when the broker or the first relay
+		// consumer exits, which is the lifetime those suites assert.
+		const native = Bun.spawnSync(["bun", "scripts/ci-test-ts.ts", "coding-agent-native", "--dry-run"], {
+			cwd: repoRoot,
+			stdout: "pipe",
+			stderr: "pipe",
+		});
+		expect(native.stderr.toString()).toBe("");
+		expect(native.exitCode).toBe(0);
+		const lines = native.stdout.toString().split("\n");
+		const survival = lines.filter(
+			line => line.startsWith("$ ") && (line.includes("test/tools/launch.test.ts") || line.includes("browser-relay-daemon.test.ts")),
+		);
+		expect(survival.length).toBeGreaterThan(0);
+		for (const line of survival) expect(line).not.toContain("--no-orphans");
+		const ordinary = lines.find(line => line.startsWith("$ ") && line.includes("test/tools/glob.test.ts"));
+		expect(ordinary).toContain("--no-orphans");
 	});
 
 	it("keeps the desktop suite in the GUI client bucket and out of the workspace bucket", () => {
@@ -623,9 +667,20 @@ describe("changes classifier", () => {
 	const bash = resolveClassifierBash(git);
 	const diffStep = readYaml(".github/workflows/ci.yml").jobs?.changes?.steps?.find(step => step.id === "diff");
 	const script = diffStep?.run ?? "";
+	// Host git config can enable fsmonitor or commit signing. Those daemons
+	// outlive `git init` in the throwaway repo and stall the next spawn until
+	// the 5s test timeout kills it (`exitCode` null).
+	const isolatedGitEnv = {
+		...process.env,
+		GIT_CONFIG_COUNT: "2",
+		GIT_CONFIG_KEY_0: "core.fsmonitor",
+		GIT_CONFIG_VALUE_0: "false",
+		GIT_CONFIG_KEY_1: "commit.gpgsign",
+		GIT_CONFIG_VALUE_1: "false",
+	};
 
 	function gitIn(cwd: string, ...args: string[]): string {
-		const result = Bun.spawnSync([git!, ...args], { cwd, stdout: "pipe", stderr: "pipe" });
+		const result = Bun.spawnSync([git!, ...args], { cwd, env: isolatedGitEnv, stdout: "pipe", stderr: "pipe" });
 		// Windows git reports line-ending normalization as `warning:` lines on a
 		// successful command; a real failure is never just a warning.
 		const errors = result.stderr
@@ -682,7 +737,7 @@ describe("changes classifier", () => {
 		fs.writeFileSync(scriptPath, script.replaceAll("\r\n", "\n"), "utf8");
 		const result = Bun.spawnSync([shell, scriptPath], {
 			cwd: work,
-			env: { ...process.env, GITHUB_OUTPUT: output, BASE_SHA: baseSha, IS_RELEASE: "false", ...extraEnv },
+			env: { ...isolatedGitEnv, GITHUB_OUTPUT: output, BASE_SHA: baseSha, IS_RELEASE: "false", ...extraEnv },
 			stdout: "pipe",
 			stderr: "pipe",
 		});

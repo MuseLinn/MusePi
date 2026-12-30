@@ -17,7 +17,8 @@ concurrency:
 jobs:
   sync:
     name: Refresh models.json and open PR
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
@@ -49,7 +50,14 @@ jobs:
           git checkout -B "$branch"
           git add packages/catalog/src/models.json
           git commit -m "chore(catalog): sync models.json from upstream"
-          git push --force-with-lease origin "$branch"
+          # Depth-1 checkout has no remote-tracking ref for the catalog branch,
+          # so --force-with-lease rejects the push as stale info.
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch origin "refs/heads/${branch}:refs/remotes/origin/${branch}"
+            git push --force-with-lease="refs/heads/${branch}:refs/remotes/origin/${branch}" origin "HEAD:refs/heads/${branch}"
+          else
+            git push origin "HEAD:refs/heads/${branch}"
+          fi
           existing="$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')"
           if [ -n "$existing" ]; then
             echo "Updated existing PR #${existing}"
