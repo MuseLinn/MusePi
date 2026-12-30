@@ -1699,6 +1699,11 @@ export function RemoteAccessDialog({
 															: grant.online
 																? t("tools.gatewayStatusOnline")
 																: t("tools.gatewayStatusOffline")}
+														{typeof grant.expiresAt === "number"
+															? ` · ${t("tools.gatewayGrantExpires", {
+																	when: new Date(grant.expiresAt).toLocaleString(),
+																})}`
+															: ""}
 													</span>
 													{!grant.revoked ? (
 														<button

@@ -4,6 +4,8 @@
  * app.tsx (boot chain); this is only the dialog.
  */
 
+import { t } from "../i18n/index.js";
+
 /** Release channel the desktop updater follows (mirrors `update.channel`). */
 export type UpdateChannel = "stable" | "beta";
 
@@ -417,9 +419,26 @@ export async function setManagedBrowserPreferences(preferences: ManagedBrowserPr
 	}
 }
 
-/** Native folder picker; null when canceled or running in a browser. */
+/** True when this document is an HTTP(S) page without the Electron preload. */
+function isHostedBrowser(): boolean {
+	if (typeof window === "undefined" || isElectron()) return false;
+	const protocol = window.location?.protocol;
+	return protocol === "http:" || protocol === "https:";
+}
+
+/** Ask for an absolute path on the daemon host. A native picker would list
+ *  the laptop's files, which the remote daemon cannot open. */
+function promptHostPath(kind: "directory" | "file"): string | null {
+	if (!isHostedBrowser() || typeof window.prompt !== "function") return null;
+	const typed = window
+		.prompt(kind === "directory" ? t("shell.webHostDirectoryPrompt") : t("shell.webHostFilePrompt"), "")
+		?.trim();
+	return typed ? typed : null;
+}
+
+/** Native folder picker; in a hosted browser, prompt for a host path. */
 export async function pickDirectory(): Promise<string | null> {
-	if (!isElectron()) return null;
+	if (!isElectron()) return promptHostPath("directory");
 	const { electronAPI } = window as unknown as { electronAPI: ElectronAPI };
 	try {
 		return await electronAPI.openDirectory();
@@ -434,7 +453,10 @@ export async function pickDirectory(): Promise<string | null> {
  * paths only, deduped in order.
  */
 export async function pickDirectories(): Promise<string[]> {
-	if (!isElectron()) return [];
+	if (!isElectron()) {
+		const one = promptHostPath("directory");
+		return one ? [one] : [];
+	}
 	const { electronAPI } = window as unknown as { electronAPI: ElectronAPI };
 	try {
 		if (typeof electronAPI.openDirectories === "function") {
@@ -458,7 +480,10 @@ export async function pickDirectories(): Promise<string[]> {
  * paths, or an empty list when dismissed or when running outside Electron.
  */
 export async function pickFile(input: { accept?: string[]; multiple?: boolean }): Promise<string[]> {
-	if (!isElectron()) return [];
+	if (!isElectron()) {
+		const one = promptHostPath("file");
+		return one ? [one] : [];
+	}
 	const { electronAPI } = window as unknown as { electronAPI: ElectronAPI };
 	try {
 		const result = await electronAPI.openFiles?.(input);
@@ -479,7 +504,24 @@ export async function saveText(input: {
 	defaultName: string;
 	accept?: string[];
 }): Promise<{ ok: boolean; path?: string; error?: string }> {
-	if (!isElectron()) return { ok: false };
+	if (!isElectron()) {
+		if (!isHostedBrowser()) return { ok: false };
+		try {
+			const blob = new Blob([input.text], { type: "text/plain;charset=utf-8" });
+			const url = URL.createObjectURL(blob);
+			const anchor = document.createElement("a");
+			anchor.href = url;
+			anchor.download = input.defaultName || "download.txt";
+			anchor.rel = "noopener";
+			document.body.appendChild(anchor);
+			anchor.click();
+			anchor.remove();
+			URL.revokeObjectURL(url);
+			return { ok: true, path: input.defaultName };
+		} catch (error) {
+			return { ok: false, error: error instanceof Error ? error.message : String(error) };
+		}
+	}
 	const { electronAPI } = window as unknown as { electronAPI: ElectronAPI };
 	try {
 		return (await electronAPI.saveText?.(input)) ?? { ok: false };
@@ -546,7 +588,7 @@ export function projectName(path: string): string {
  *  the directory itself (Explorer/Finder/file manager) on every platform.
  *  Returns false when the bridge is unavailable or the OS refused the path. */
 export async function openPathInFileManager(target: string): Promise<boolean> {
-	if (!isElectron()) return false;
+	if (!isElectron()) return copyToClipboard(target);
 	const { electronAPI } = window as unknown as { electronAPI: ElectronAPI };
 	try {
 		const result = await electronAPI.openPath(target);
@@ -605,9 +647,21 @@ export async function copyToClipboard(text: string): Promise<boolean> {
 }
 
 /** Picture-in-picture mini chat window (openchamber mini chat);
- *  sessionId deep-links the window to that session. */
+ *  sessionId deep-links the window to that session. A hosted browser opens
+ *  the same `?mini=1` surface in a new tab. */
 export async function openMiniChat(sessionId?: string): Promise<boolean> {
-	if (!isElectron()) return false;
+	if (!isElectron()) {
+		if (!isHostedBrowser() || typeof window.open !== "function") return false;
+		try {
+			const url = new URL(window.location.href);
+			url.searchParams.set("mini", "1");
+			if (sessionId) url.searchParams.set("session", sessionId);
+			else url.searchParams.delete("session");
+			return window.open(url.toString(), "_blank", "noopener") !== null;
+		} catch {
+			return false;
+		}
+	}
 	const { electronAPI } = window as unknown as { electronAPI: ElectronAPI };
 	try {
 		return await electronAPI.openMiniChat(sessionId);
@@ -774,9 +828,11 @@ export async function flashUpdateAttention(): Promise<void> {
 	}
 }
 
-/** Open a directory with a specific app (Finder, VS Code, …). */
+/** Open a directory with a specific app (Finder, VS Code, …). A hosted
+ *  browser cannot launch host apps, so it copies the path instead. */
 export async function openWith(app: string, dir: string): Promise<boolean> {
-	if (!isElectron() || !dir) return false;
+	if (!isElectron()) return dir ? copyToClipboard(dir) : false;
+	if (!dir) return false;
 	const { electronAPI } = window as unknown as { electronAPI: ElectronAPI };
 	try {
 		return await electronAPI.openWith(app, dir);

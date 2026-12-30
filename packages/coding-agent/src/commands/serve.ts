@@ -5,10 +5,9 @@
  *
  * Options:
  *   --port <n>     also listen for browser JSON-RPC on ws://127.0.0.1:<n>
- *   --web-port <n> also serve the renderer bundle (client-core dist) on
- *                  http://127.0.0.1:<n> — the dsh-desktop-compat "runtime
- *                  serves the web renderer" half; the Electron compat shell
- *                  loadURLs this origin (MUSEPI_GUI_COMPAT_URL).
+ *   --web-port <n> also serve the renderer on http://127.0.0.1:<n>.
+ *                  CLI serve defaults to the desktop SPA; the Electron
+ *                  compat shell still loads the client-core bundle.
  */
 import { Command, Flags } from "@musepi/pi-utils/cli";
 
@@ -68,6 +67,9 @@ export default class Serve extends Command {
 		if (wsHost && wsHost !== "127.0.0.1" && wsHost !== "localhost" && wsHost !== "::1" && !remoteToken) {
 			throw new Error(`--host ${wsHost} requires --remote-token`);
 		}
+		if (webLan && !remoteToken) {
+			throw new Error("--web-lan requires --remote-token");
+		}
 		const parentPid = flags["parent-pid"];
 		if (parentPid !== undefined && parentPid <= 0) {
 			throw new Error(`Invalid --parent-pid: ${parentPid}`);
@@ -100,10 +102,13 @@ export default class Serve extends Command {
 			);
 		}
 		if (webUrl) {
-			const effectiveSurface = webSurface ?? (remoteToken ? "desktop" : "compat");
+			const effectiveSurface =
+				webSurface ?? (webPort !== undefined && (remoteToken || parentPid === undefined) ? "desktop" : "compat");
 			process.stdout.write(
 				effectiveSurface === "desktop"
-					? `desktop web UI: ${webUrl} (same-origin /ws, token required)\n`
+					? remoteToken
+						? `desktop web UI: ${webUrl} (same-origin /ws, token required)\n`
+						: `desktop web UI: ${webUrl} (same-origin /ws, loopback)\n`
 					: `renderer (compat shell): ${webUrl}\n`,
 			);
 		}

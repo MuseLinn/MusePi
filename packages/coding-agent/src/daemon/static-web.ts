@@ -293,14 +293,16 @@ export function compatSlotHostScript(): string {
 `;
 }
 
-/** Boot config for the served renderer. Gateway mode (`requireAuth`) never
- *  includes the bearer token or a hardcoded loopback WS URL. */
+/** Boot config for the served renderer. Desktop gateway mode never includes
+ *  the bearer token or a hardcoded loopback WS URL — even when loopback
+ *  desktop serving skips cookie auth. */
 export function daemonWebConfig(options: DaemonWebOptions): string {
-	if (options.requireAuth === true) {
+	const surface = options.surface ?? "compat";
+	if (surface === "desktop" || options.requireAuth === true) {
 		return JSON.stringify({
-			surface: options.surface ?? "desktop",
+			surface,
 			wsPath: options.ws ? WS_PATH : undefined,
-			authRequired: true,
+			authRequired: options.requireAuth === true,
 		});
 	}
 	return JSON.stringify({

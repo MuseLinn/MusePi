@@ -12,7 +12,10 @@ import { htmlSchema } from "@milkdown/kit/preset/commonmark";
 import type { Node as ProseNode } from "@milkdown/kit/prose/model";
 import type { NodeView } from "@milkdown/kit/prose/view";
 import { $view } from "@milkdown/kit/utils";
+import type { RpcClient } from "@musepi/client-core";
+import { openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import { openFileInPanel } from "@musepi/client-core/src/lib/open-file-panel";
+import { readHostFileDataUrl } from "../../lib/host-file";
 
 /** Elements a README legitimately uses. Everything else is unwrapped (unknown)
  *  or removed outright (active content). */
@@ -221,10 +224,12 @@ class MarkdownHtmlView implements NodeView {
 	readonly dom: HTMLSpanElement;
 	private node: ProseNode;
 	private readonly documentPath: string;
+	private readonly rpc: Pick<RpcClient, "request"> | null;
 
-	constructor(node: ProseNode, documentPath: string) {
+	constructor(node: ProseNode, documentPath: string, rpc: Pick<RpcClient, "request"> | null = null) {
 		this.node = node;
 		this.documentPath = documentPath;
+		this.rpc = rpc;
 		this.dom = document.createElement("span");
 		this.dom.className = "gui-md-html";
 		this.dom.addEventListener("click", this.onClick);
@@ -273,11 +278,11 @@ class MarkdownHtmlView implements NodeView {
 				image.src = cached;
 				continue;
 			}
-			void Promise.resolve(window.electronAPI?.readFileDataUrl(path))
-				.then(result => {
-					if (!result?.dataUrl || !image.isConnected) return;
-					rememberImage(path, result.dataUrl);
-					image.src = result.dataUrl;
+			void readHostFileDataUrl(path, this.rpc)
+				.then(dataUrl => {
+					if (!dataUrl || !image.isConnected) return;
+					rememberImage(path, dataUrl);
+					image.src = dataUrl;
 				})
 				.catch(() => {});
 		}
@@ -298,7 +303,7 @@ class MarkdownHtmlView implements NodeView {
 			return;
 		}
 		if (/^mailto:/i.test(href)) {
-			void window.electronAPI?.openExternal(href);
+			void openExternalUrl(href);
 			return;
 		}
 		// Other schemes are not files; resolving them would fabricate a path.
@@ -310,6 +315,6 @@ class MarkdownHtmlView implements NodeView {
 
 /** Node view for commonmark's inline `html` atom, bound to the file whose
  *  relative image and link references it resolves. */
-export function markdownHtmlView(documentPath: string) {
-	return $view(htmlSchema.node, () => (node: ProseNode) => new MarkdownHtmlView(node, documentPath));
+export function markdownHtmlView(documentPath: string, rpc: Pick<RpcClient, "request"> | null = null) {
+	return $view(htmlSchema.node, () => (node: ProseNode) => new MarkdownHtmlView(node, documentPath, rpc));
 }

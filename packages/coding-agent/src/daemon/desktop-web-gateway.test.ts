@@ -308,4 +308,63 @@ describe("desktop web gateway (single-origin HTTP + WS + cookie auth)", () => {
 			await rm(dir, { recursive: true, force: true });
 		}
 	}, 20_000);
+
+	it("serves the desktop SPA on loopback without a login gate when no remote token is set", async () => {
+		const dir = await mkdtemp(path.join(tmpdir(), "musepi-gateway-loopback-"));
+		const distDir = path.join(dir, "dist");
+		await mkdir(distDir, { recursive: true });
+		await writeFile(path.join(distDir, "index.html"), "<!doctype html><title>MusePi</title>");
+		const prevDist = process.env.MUSEPI_DESKTOP_DIST;
+		process.env.MUSEPI_DESKTOP_DIST = distDir;
+		const socketPath = path.join(dir, "daemon.sock");
+		const daemon = await startDaemon({
+			socketPath,
+			webPort: 0,
+			webSurface: "desktop",
+			cwd: dir,
+			onShutdownComplete: () => {},
+		});
+		try {
+			expect(daemon.webUrl).toBeTruthy();
+			const webUrl = daemon.webUrl!;
+			const cfg = (await (await fetch(`${webUrl}__daemon.json`)).json()) as Record<string, unknown>;
+			expect(cfg.surface).toBe("desktop");
+			expect(cfg.wsPath).toBe("/ws");
+			expect(cfg.authRequired).toBe(false);
+			expect("token" in cfg).toBe(false);
+
+			const wsUrl = `${webUrl.replace("http://", "ws://")}ws`;
+			const ping = await new Promise<unknown>((resolve, reject) => {
+				const ws = new WebSocket(wsUrl);
+				const timer = setTimeout(() => {
+					ws.close();
+					reject(new Error("loopback desktop ws ping timeout"));
+				}, 5000);
+				ws.addEventListener("open", () => {
+					ws.send(JSON.stringify({ jsonrpc: "2.0", id: 7, method: "system.ping", params: {} }));
+				});
+				ws.addEventListener("message", ev => {
+					clearTimeout(timer);
+					const msg = JSON.parse(String(ev.data)) as { id: number; result?: unknown; error?: unknown };
+					if (msg.error) {
+						ws.close();
+						reject(new Error(JSON.stringify(msg.error)));
+						return;
+					}
+					ws.close();
+					resolve(msg.result);
+				});
+				ws.addEventListener("error", err => {
+					clearTimeout(timer);
+					reject(err);
+				});
+			});
+			expect(ping).toBeTruthy();
+		} finally {
+			if (prevDist === undefined) delete process.env.MUSEPI_DESKTOP_DIST;
+			else process.env.MUSEPI_DESKTOP_DIST = prevDist;
+			await daemon.close();
+			await rm(dir, { recursive: true, force: true });
+		}
+	}, 20_000);
 });

@@ -55,10 +55,15 @@ beforeEach(() => {
 	(window as unknown as { close: () => void }).close = () => {
 		closeCalls += 1;
 	};
+	(window as unknown as { electronAPI: unknown }).electronAPI = {
+		checkUpdates: async () => null,
+		getAppVersion: async () => "1.2.3",
+	};
 });
 
 afterEach(async () => {
 	globalThis.fetch = realFetch;
+	delete (window as unknown as Record<string, unknown>).electronAPI;
 	await act(async () => {
 		await new Promise(resolve => setTimeout(resolve, 160));
 	});
@@ -265,6 +270,16 @@ describe("the instance menu", () => {
 		expect(disclaimer === undefined).toBe(false);
 		expect(hosts?.contains(disclaimer ?? null)).toBe(false);
 		expect(danger?.contains(disclaimer ?? null)).toBe(false);
+	});
+
+	test("a browser tab hides daemon restart and quit actions", async () => {
+		delete (window as unknown as Record<string, unknown>).electronAPI;
+		const { trigger } = renderPill();
+		const menu = await openMenu(trigger);
+		expect(menu.querySelector("[data-instance-danger]") === null).toBe(true);
+		expect(menu.textContent ?? "").not.toContain(t("general.restartDaemon"));
+		expect(menu.textContent ?? "").not.toContain(t("general.quitApp"));
+		expect(menu.textContent ?? "").toContain(t("general.reconnect"));
 	});
 
 	test("an empty host list says so instead of vanishing", async () => {

@@ -112,6 +112,9 @@ export class RpcClient {
 	#extraEvents = new Set<(event: StreamEvent) => void>();
 	#onStatus: ((phase: "connecting" | "open" | "closed") => void) | null = null;
 	#closedByUser = false;
+	#lastClose: { code: number; reason: string } | null = null;
+	#lastRttMs: number | null = null;
+	readonly #requestSentAt = new Map<number, number>();
 	// ── Auto-reconnect (openchamber parity: terminalApi.scheduleReconnect).
 	// Exponential backoff capped at 8s (60s while the tab is hidden or the
 	// machine offline — i.e. the lid is closed); becoming visible again or
@@ -137,6 +140,16 @@ export class RpcClient {
 	/** The endpoint the live socket (or the last successful open) uses. */
 	get connectedUrl(): string {
 		return this.#url;
+	}
+
+	/** Last unexpected WebSocket close, including daemon revoke code 4003. */
+	get lastClose(): { code: number; reason: string } | null {
+		return this.#lastClose;
+	}
+
+	/** Round-trip of the latest JSON-RPC response, or null before the first reply. */
+	get lastRttMs(): number | null {
+		return this.#lastRttMs;
 	}
 
 	set onEvent(handler: ((event: StreamEvent) => void) | null) {
@@ -244,6 +257,7 @@ export class RpcClient {
 				// the request timeout) updates #lastPongAt via the message
 				// handler, and a stale entry is cleaned up on timeout/close.
 				const id = this.#nextId++;
+				this.#requestSentAt.set(id, Date.now());
 				this.#pending.set(id, {
 					resolve: () => {},
 					reject: () => {},
@@ -302,6 +316,7 @@ export class RpcClient {
 			// reject them instead of hanging the caller forever.
 			for (const { reject } of this.#pending.values()) reject(new Error("connection closed"));
 			this.#pending.clear();
+			this.#requestSentAt.clear();
 			this.#scheduleReconnect();
 		}
 	}
@@ -314,6 +329,7 @@ export class RpcClient {
 		this.#ws = null;
 		for (const { reject } of this.#pending.values()) reject(new Error("connection closed"));
 		this.#pending.clear();
+		this.#requestSentAt.clear();
 	}
 
 	request<T = unknown>(method: string, params?: unknown, opts?: RpcRequestOptions): Promise<T> {
@@ -330,6 +346,7 @@ export class RpcClient {
 				this.#pending.delete(id);
 				reject(new Error(`request timeout: ${method}`));
 			}, opts?.timeoutMs ?? REQUEST_TIMEOUT_MS);
+			this.#requestSentAt.set(id, Date.now());
 			this.#pending.set(id, {
 				resolve: v => {
 					clearTimeout(timer);
@@ -367,6 +384,11 @@ export class RpcClient {
 				// JSON-RPC response — any response proves the socket is alive.
 				this.#lastPongAt = Date.now();
 				const id = m.id as number;
+				const sentAt = this.#requestSentAt.get(id);
+				if (sentAt !== undefined) {
+					this.#requestSentAt.delete(id);
+					this.#lastRttMs = Math.max(0, Date.now() - sentAt);
+				}
 				const pending = this.#pending.get(id);
 				if (!pending) return;
 				this.#pending.delete(id);
@@ -406,11 +428,14 @@ export class RpcClient {
 				// from a clean server close (1000) in the error banner and
 				// console — the daemon logs its side too (ws-transport).
 				const code = typeof ev.code === "number" ? ev.code : 1006;
-				const detail = code === 1000 ? "" : ` (code ${code}${ev.reason ? `: ${ev.reason}` : ""})`;
+				const reason = typeof ev.reason === "string" ? ev.reason : "";
+				this.#lastClose = { code, reason };
+				const detail = code === 1000 ? "" : ` (code ${code}${reason ? `: ${reason}` : ""})`;
 				const message = `connection closed${detail}`;
 				console.error(`[rpc] ${message}`);
 				for (const { reject } of this.#pending.values()) reject(new Error(message));
 				this.#pending.clear();
+				this.#requestSentAt.clear();
 				this.#onStatus?.("closed");
 				// Unannounced drop (daemon restart, machine sleep): retry forever.
 				this.#scheduleReconnect();

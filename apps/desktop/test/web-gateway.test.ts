@@ -1,10 +1,15 @@
 import { describe, expect, it } from "bun:test";
+import { resolveActiveTargetId } from "@musepi/client-core/src/lib/connection/target-store";
+import { localTarget } from "@musepi/client-core/src/lib/connection/targets";
+import { buildCandidateUrls } from "@musepi/client-core/src/lib/remote-hosts";
 import {
+	bindGatewayLocalTarget,
 	clearHashToken,
 	extractHashToken,
 	isRemoteWebBrowser,
 	logoutWebGateway,
 	probeWebGateway,
+	resolveGatewayActiveTargetId,
 	sameOriginWsUrl,
 } from "../src/lib/web-gateway";
 
@@ -91,6 +96,52 @@ describe("web-gateway helpers", () => {
 		});
 	});
 
+	it("treats a loopback desktop gateway without auth as an owner session", async () => {
+		const result = await probeWebGateway({
+			loc: { protocol: "http:", host: "127.0.0.1:8321", hash: "" },
+			fetchImpl: async input => {
+				const url = String(input);
+				if (url === "/__daemon.json") {
+					return new Response(JSON.stringify({ surface: "desktop", wsPath: "/ws", authRequired: false }), {
+						headers: { "content-type": "application/json" },
+					});
+				}
+				return new Response(null, { status: 404 });
+			},
+		});
+		expect(result).toEqual({
+			wsUrl: "ws://127.0.0.1:8321/ws",
+			authRequired: false,
+			authenticated: true,
+			surface: "desktop",
+			scope: "owner",
+		});
+	});
+
+	it("records viewer scope from /__auth/status", async () => {
+		const result = await probeWebGateway({
+			loc: { protocol: "https:", host: "my-mac.tailnet.ts.net", hash: "" },
+			fetchImpl: async input => {
+				const url = String(input);
+				if (url === "/__daemon.json") {
+					return new Response(JSON.stringify({ surface: "desktop", wsPath: "/ws", authRequired: true }), {
+						headers: { "content-type": "application/json" },
+					});
+				}
+				return new Response(JSON.stringify({ authenticated: true, authRequired: true, scope: "viewer" }), {
+					headers: { "content-type": "application/json" },
+				});
+			},
+		});
+		expect(result).toEqual({
+			wsUrl: "wss://my-mac.tailnet.ts.net/ws",
+			authRequired: true,
+			authenticated: true,
+			surface: "desktop",
+			scope: "viewer",
+		});
+	});
+
 	it("reports unauthenticated when auth is required and no session cookie exists", async () => {
 		const result = await probeWebGateway({
 			loc: { protocol: "https:", host: "my-mac.tailnet.ts.net", hash: "" },
@@ -125,6 +176,21 @@ describe("web-gateway helpers", () => {
 		await logoutWebGateway(async () => {
 			throw new Error("offline");
 		});
+	});
+
+	it("binds the local row to same-origin /ws so the browser never dials :8300", () => {
+		const stored = localTarget(8300);
+		const gatewayUrl = "ws://127.0.0.1:18765/ws";
+		expect(resolveActiveTargetId([stored], gatewayUrl, null)).toBeNull();
+		expect(buildCandidateUrls(stored)).toEqual(["ws://127.0.0.1:8300"]);
+
+		const bound = bindGatewayLocalTarget(stored, gatewayUrl);
+		expect(bound.url).toBe(gatewayUrl);
+		expect(bound.candidates).toBeUndefined();
+		expect(buildCandidateUrls(bound)).toEqual([gatewayUrl]);
+		expect(resolveGatewayActiveTargetId([stored], gatewayUrl, null, gatewayUrl)).toBe("local");
+		expect(resolveGatewayActiveTargetId([stored], stored.url, null, gatewayUrl)).toBe("local");
+		expect(bindGatewayLocalTarget({ ...stored, id: "ssh-1", kind: "ssh" }, gatewayUrl).url).toBe(stored.url);
 	});
 
 	it("detects plain HTTP(S) browsers separately from file:// and Electron shells", () => {

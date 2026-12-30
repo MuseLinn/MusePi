@@ -1,4 +1,5 @@
 import { t } from "@musepi/client-core";
+import type { RpcClient } from "@musepi/client-core";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import {
 	ChevronLeft,
@@ -14,11 +15,13 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useLayoutEffect, useRef, useState } from "react";
+import { openHostFile } from "../../lib/host-file";
 
 type OverflowCommand = "fit-page" | "rotate-backward" | "rotate-forward" | "search" | "open-default";
 
 export interface PdfToolbarProps {
 	path: string;
+	rpc?: RpcClient;
 	pageInput: string;
 	currentPage: number;
 	totalPages: number;
@@ -41,6 +44,7 @@ export interface PdfToolbarProps {
 
 export default function PdfToolbar({
 	path,
+	rpc,
 	pageInput,
 	currentPage,
 	totalPages,
@@ -128,7 +132,7 @@ export default function PdfToolbar({
 		"open-default": {
 			label: t("settings.openDefaultApp"),
 			icon: <ExternalLink size={14} />,
-			run: () => void window.electronAPI?.openWith("", path),
+			run: () => void openHostFile(path, rpc),
 		},
 	};
 

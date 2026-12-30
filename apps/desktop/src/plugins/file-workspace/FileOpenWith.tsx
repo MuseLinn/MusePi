@@ -1,9 +1,11 @@
 import { t } from "@musepi/client-core";
-import { listOpenInApps, type OpenInApp, openWith } from "@musepi/client-core/src/lib/electron";
+import type { RpcClient } from "@musepi/client-core";
+import { isElectron, listOpenInApps, type OpenInApp, openWith } from "@musepi/client-core/src/lib/electron";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import { AppWindow, Check, ChevronDown, Code, Folder, RefreshCw, Terminal } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { openHostFile } from "../../lib/host-file";
 
 /** Shared with the top bar's open-in capsule: picking an app in either place
  *  makes the other one show the same icon next time. */
@@ -85,7 +87,7 @@ function AppIcon({ app }: { app: OpenInApp | null }): ReactNode {
 /** Per-file open-with picker: the leading pill opens with the remembered
  *  app (or the OS default when none is known) and the chevron lists every
  *  detected app with its real icon. */
-export function FileOpenWith({ path }: { path: string }): ReactNode {
+export function FileOpenWith({ path, rpc }: { path: string; rpc?: RpcClient }): ReactNode {
 	const anchor = useRef<HTMLButtonElement | null>(null);
 	const [open, setOpen] = useState(false);
 	const [apps, setApps] = useState<OpenInApp[]>(() => cachedApps ?? []);
@@ -108,7 +110,11 @@ export function FileOpenWith({ path }: { path: string }): ReactNode {
 		setOpen(false);
 		setPreferredId(app?.id ?? null);
 		rememberPreferredApp(app?.id ?? null);
-		void openWith(app?.appName ?? "", path);
+		if (!isElectron() || !app?.appName) {
+			void openHostFile(path, rpc);
+			return;
+		}
+		void openWith(app.appName, path);
 	};
 	const title = t("settings.openWith");
 

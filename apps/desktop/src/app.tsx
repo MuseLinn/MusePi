@@ -108,6 +108,7 @@ import { NodeConnectionPool, type NodeRpcLike } from "@musepi/client-core/src/li
 import {
 	applyTargetStatus,
 	dockerTransportOf,
+	ensureManagedForwardedTarget,
 	managedStartBlocker,
 	type ManagedTargetStatus,
 	pruneTargetStatuses,
@@ -121,7 +122,6 @@ import {
 	loadStoredTargets,
 	loadTargets,
 	loadTargetStatuses,
-	resolveActiveTargetId,
 	saveChosenTargetId,
 	saveTargetStatuses,
 	settledStatuses,
@@ -561,12 +561,15 @@ import { syncUpdateChannel } from "./lib/update-channel";
 import { useMotionExtensions } from "./lib/use-motion-extensions";
 import { initVisualEffects, syncAgentAuraFromSnapshot, triggerSensoryFeedback } from "./lib/visual-effects";
 import {
+	bindGatewayLocalTarget,
 	clearHashToken,
 	isWebHostedDocument,
 	logoutWebGateway,
 	probeWebGateway,
+	resolveGatewayActiveTargetId,
 	type WebGatewayProbeResult,
 } from "./lib/web-gateway";
+import { friendlyGatewayRpcError, isGatewayAuthLoss } from "./lib/web-gateway-session";
 import { WELCOME_MODES_FALLBACK } from "./lib/welcome-modes";
 import { BotLaneFirstRun } from "./plugins/bot-lane/BotLaneFirstRun";
 import { faceOf } from "./plugins/bot-lane/panel";
@@ -752,7 +755,8 @@ const ERROR_BANNER_MS = 8_000;
  *  surface a plain hint instead of id noise. */
 const fmtError = (op: string, err: unknown): string => {
 	const msg = err instanceof Error ? err.message : String(err);
-	return /Unknown session/.test(msg) ? `${op}: ${t("settings.sessionUnavailable")}` : `${op}: ${msg}`;
+	if (/Unknown session/.test(msg)) return `${op}: ${t("settings.sessionUnavailable")}`;
+	return `${op}: ${friendlyGatewayRpcError(msg)}`;
 };
 
 /** Electron shell environment (has electronAPI daemon bridge). */
@@ -2150,7 +2154,17 @@ function AppInner(): ReactNode {
 			},
 			() => {},
 		);
-		const off = bridge.onTargetStatus?.(status => setManagedStatuses(current => applyTargetStatus(current, status)));
+		const off = bridge.onTargetStatus?.(status => {
+			setManagedStatuses(current => applyTargetStatus(current, status));
+			if (status.status === "running") {
+				setTargetStatuses(current => {
+					if ((current[status.targetId]?.lastError ?? null) === null) return current;
+					const next = settledStatuses(current, status.targetId, true, null);
+					saveTargetStatuses(next);
+					return next;
+				});
+			}
+		});
 		return () => {
 			cancelled = true;
 			off?.();
@@ -2192,8 +2206,8 @@ function AppInner(): ReactNode {
 	 */
 	/** Active target id, preferring the chosen row when two targets share a loopback URL. */
 	const activeTargetId = useMemo(
-		() => resolveActiveTargetId(connTargets, url, chosenTargetId),
-		[connTargets, url, chosenTargetId],
+		() => resolveGatewayActiveTargetId(connTargets, url, chosenTargetId, webGateway?.wsUrl),
+		[connTargets, url, chosenTargetId, webGateway?.wsUrl],
 	);
 	const activeTargetIdRef = useRef<string | null>(activeTargetId);
 	activeTargetIdRef.current = activeTargetId;
@@ -2212,6 +2226,10 @@ function AppInner(): ReactNode {
 		[connTargets],
 	);
 	const [status, setStatus] = useState<"idle" | "connecting" | "open" | "closed">("idle");
+	const statusRef = useRef(status);
+	statusRef.current = status;
+	const [browserOnline, setBrowserOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
+	const [linkRttMs, setLinkRttMs] = useState<number | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	// GUI motion packs (extension center → injected <style>): declared
 	// before any early return — the booting splash early-returns and React
@@ -3001,9 +3019,17 @@ function AppInner(): ReactNode {
 			},
 		});
 		nodePoolRef.current = pool;
+		const previousPoolStates = new Map<string, string>();
 		const offSnap = pool.subscribe(entries => {
 			const next: Record<string, string> = {};
-			for (const entry of entries) next[entry.id] = entry.state;
+			for (const entry of entries) {
+				next[entry.id] = entry.state;
+				const previous = previousPoolStates.get(entry.id);
+				if (previous && previous !== "open" && entry.state === "open") {
+					void refreshSecondaryHostRef.current(entry.id);
+				}
+				previousPoolStates.set(entry.id, entry.state);
+			}
 			setPoolStates(next);
 		});
 		const bgRefreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -5633,7 +5659,12 @@ function AppInner(): ReactNode {
 				const verifiedOwnerId = resolveVerifiedHostId({
 					targets: connTargetsRef.current,
 					endpointUrl: reachedUrl,
-					candidateHostId: resolveActiveTargetId(connTargetsRef.current, reachedUrl, chosen),
+					candidateHostId: resolveGatewayActiveTargetId(
+						connTargetsRef.current,
+						reachedUrl,
+						chosen,
+						webGatewayRef.current?.wsUrl,
+					),
 					platform: meta.platform,
 				});
 				if (verifiedOwnerId) {
@@ -5786,7 +5817,12 @@ function AppInner(): ReactNode {
 		// not answer); it ends on whichever endpoint actually answered, so the
 		// manager's list shows the success where it happened instead of on a row
 		// that was never dialled.
-		const bootFrom = resolveActiveTargetId(connTargetsRef.current, url, chosenTargetIdRef.current);
+		const bootFrom = resolveGatewayActiveTargetId(
+			connTargetsRef.current,
+			url,
+			chosenTargetIdRef.current,
+			webGatewayRef.current?.wsUrl,
+		);
 		// Boot settles the connection facts the gate reads: a failure here is
 		// `unreachable`, a success is `connected` — never "the user disconnected".
 		// The row is settled the same way, so a stale error from an earlier launch
@@ -5794,7 +5830,7 @@ function AppInner(): ReactNode {
 		const recordBootOutcome = (ok: boolean, at: string, reason?: string): void => {
 			setLastAttemptFailed(!ok);
 			setDisconnectedByUser(false);
-			const rowId = resolveActiveTargetId(connTargetsRef.current, at, bootFrom);
+			const rowId = resolveGatewayActiveTargetId(connTargetsRef.current, at, bootFrom, webGatewayRef.current?.wsUrl);
 			if (!rowId) return;
 			chosenTargetIdRef.current = rowId;
 			setChosenTargetId(rowId);
@@ -6108,9 +6144,34 @@ function AppInner(): ReactNode {
 	const recoverFromDropRef = useRef<() => void>(() => {});
 	recoverFromDropRef.current = (): void => {
 		if (recoveringRef.current) return;
+		const currentRpc = rpcRef.current;
+		const close = currentRpc?.lastClose;
+		if (
+			webGatewayRef.current?.authRequired &&
+			isGatewayAuthLoss({ closeCode: close?.code, closeReason: close?.reason })
+		) {
+			recoveringRef.current = true;
+			connectAttemptRef.current += 1;
+			currentRpc?.close();
+			if (shellRpcRef.current && shellRpcRef.current !== currentRpc) {
+				expectedDisconnectsRef.current.expect(shellRpcRef.current);
+				shellRpcRef.current.close();
+			}
+			shellRpcRef.current = null;
+			setShellRpc(null);
+			rpcRef.current = null;
+			setRpc(null);
+			void logoutWebGateway();
+			const next = { ...webGatewayRef.current, authenticated: false, scope: undefined };
+			webGatewayRef.current = next;
+			setWebGateway(next);
+			setConnectError(t("shell.webGatewaySessionExpired"));
+			setBooting(false);
+			recoveringRef.current = false;
+			return;
+		}
 		recoveringRef.current = true;
 		setBooting(true); // splash first — the main UI never flashes the error page
-		const currentRpc = rpcRef.current;
 		connectAttemptRef.current += 1;
 		currentRpc?.close(); // stop the stale client's backoff retry loop
 		if (shellRpcRef.current && shellRpcRef.current !== currentRpc) {
@@ -6135,6 +6196,44 @@ function AppInner(): ReactNode {
 		if (!window.electronAPI?.onPowerResume) return;
 		return window.electronAPI.onPowerResume(() => recoverFromDropRef.current());
 	}, []);
+
+	useEffect(() => {
+		const syncOnline = (): void => setBrowserOnline(navigator.onLine);
+		window.addEventListener("online", syncOnline);
+		window.addEventListener("offline", syncOnline);
+		return () => {
+			window.removeEventListener("online", syncOnline);
+			window.removeEventListener("offline", syncOnline);
+		};
+	}, []);
+
+	// Browser tabs do not get Electron's powerMonitor resume event. Recover
+	// when the page comes back online or becomes visible with a dead socket.
+	useEffect(() => {
+		if (isElectron()) return;
+		const recoverIfNeeded = (): void => {
+			if (document.visibilityState !== "visible") return;
+			if (!rpcRef.current) return;
+			if (statusRef.current !== "open") recoverFromDropRef.current();
+		};
+		window.addEventListener("online", recoverIfNeeded);
+		document.addEventListener("visibilitychange", recoverIfNeeded);
+		return () => {
+			window.removeEventListener("online", recoverIfNeeded);
+			document.removeEventListener("visibilitychange", recoverIfNeeded);
+		};
+	}, []);
+
+	useEffect(() => {
+		if (status !== "open") {
+			setLinkRttMs(null);
+			return;
+		}
+		const readRtt = (): void => setLinkRttMs(rpcRef.current?.lastRttMs ?? null);
+		readRtt();
+		const timer = setInterval(readRtt, 5_000);
+		return () => clearInterval(timer);
+	}, [status]);
 
 	// Lid-closed sleep prevention is a machine-side effect (assertion, lid
 	// action, inhibitor) the daemon cannot own, so the shell mirrors the
@@ -6405,6 +6504,25 @@ function AppInner(): ReactNode {
 					wslToken = prepared.wslToken;
 				}
 
+				if (target.kind === "ssh" || target.kind === "docker") {
+					const prepared = await ensureManagedForwardedTarget({
+						target,
+						defaultPort: DEFAULT_PORT,
+						getStatus: () => managedStatusesRef.current[target.id],
+						cannotReachMessage: t("settings.cannotReachLocalDaemon"),
+					});
+					if (!prepared.ok) {
+						recordFailure(prepared.message);
+						return false;
+					}
+					effectiveTarget = prepared.effectiveTarget;
+				}
+
+				const persistTarget = effectiveTarget;
+				if (webGatewayRef.current && (effectiveTarget.id === LOCAL_TARGET_ID || effectiveTarget.kind === "local")) {
+					effectiveTarget = bindGatewayLocalTarget(effectiveTarget, webGatewayRef.current.wsUrl);
+				}
+
 				const candidateUrls = buildCandidateUrls(effectiveTarget).map(candidate =>
 					wslToken ? withWsToken(candidate, wslToken) : candidate,
 				);
@@ -6414,12 +6532,13 @@ function AppInner(): ReactNode {
 				});
 
 				// 4) Commit chosen target & persisted endpoint/GUID/distro ONLY after connect + verify succeeded.
+				// Gateway `/ws` is an in-memory bind; the stored local row keeps its loopback port.
 				if (
-					effectiveTarget.url !== target.url ||
-					effectiveTarget.expectedWslDistroGuid !== target.expectedWslDistroGuid ||
-					effectiveTarget.distro !== target.distro
+					persistTarget.url !== target.url ||
+					persistTarget.expectedWslDistroGuid !== target.expectedWslDistroGuid ||
+					persistTarget.distro !== target.distro
 				) {
-					setConnTargets(current => storeTarget(current, effectiveTarget));
+					setConnTargets(current => storeTarget(current, persistTarget));
 				}
 				const reachedMatchesRow = targetMatchesEndpoint(effectiveTarget, reached);
 				const reachedId = reachedMatchesRow
@@ -6484,6 +6603,9 @@ function AppInner(): ReactNode {
 				const pool = nodePoolRef.current;
 				if (!pool) return null;
 				let transientTarget: ConnectionTarget = target;
+				if (webGatewayRef.current && (transientTarget.id === LOCAL_TARGET_ID || transientTarget.kind === "local")) {
+					transientTarget = bindGatewayLocalTarget(transientTarget, webGatewayRef.current.wsUrl);
+				}
 				if (target.kind === "wsl") {
 					const prepared = await prepareWslTarget(target);
 					if (!prepared.ok) throw new Error(prepared.message);
@@ -7917,7 +8039,9 @@ function AppInner(): ReactNode {
 				}
 			})();
 			const target = apps.find(app => app.id === preferredId) ?? apps[0];
-			if (target) await openWith(target.appName, cwd);
+			if (!target) return;
+			const opened = await openWith(target.appName, cwd);
+			if (!opened) await copyToClipboard(cwd);
 		} catch {
 			// open-in unavailable outside Electron
 		}
@@ -9492,7 +9616,7 @@ function AppInner(): ReactNode {
 			// A host handed in without a stored row (the switcher's own add form
 			// normalized it): still point the shell at it and remember the
 			// endpoint, so a restart does not silently go back to the default.
-			const targetUrl = host ? buildWsUrl(host) : localTargetUrl(DEFAULT_PORT);
+			const targetUrl = host ? buildWsUrl(host) : (webGatewayRef.current?.wsUrl ?? localTargetUrl(DEFAULT_PORT));
 			setUrl(targetUrl);
 			if (!webGatewayRef.current) {
 				localStorage.setItem("musepi-gui-url", targetUrl);
@@ -10825,15 +10949,20 @@ function AppInner(): ReactNode {
 	const handleWebGatewayAuthenticated = useCallback((): void => {
 		const gw = webGatewayRef.current;
 		if (!gw) return;
-		const next: WebGatewayProbeResult = { ...gw, authenticated: true };
-		webGatewayRef.current = next;
-		setWebGateway(next);
-		setDisconnectedByUser(false);
-		setLastAttemptFailed(false);
-		setConnectError(null);
-		void connect(next.wsUrl).catch(() => {
-			// error surfaced via connectError
-		});
+		void (async () => {
+			const probed = await probeWebGateway({ onClearHash: () => clearHashToken() });
+			const next: WebGatewayProbeResult = probed
+				? { ...probed, authenticated: true }
+				: { ...gw, authenticated: true };
+			webGatewayRef.current = next;
+			setWebGateway(next);
+			setDisconnectedByUser(false);
+			setLastAttemptFailed(false);
+			setConnectError(null);
+			void connect(next.wsUrl).catch(() => {
+				// error surfaced via connectError
+			});
+		})();
 	}, [connect]);
 
 	// Hooks that depend on connection/workbench state MUST stay above the
@@ -11884,6 +12013,39 @@ function AppInner(): ReactNode {
 			)}
 		</div>
 	) : null;
+	const webGatewayViewer = webGateway?.scope === "viewer";
+	const sessionReadOnly = selectedIsAdvisor || webGatewayViewer;
+	const webGatewayViewerBanner = webGatewayViewer ? (
+		<div className="gui-target-host-banner" role="status" aria-live="polite" data-tone="ready">
+			<span className="min-w-0 flex-1 truncate">{t("shell.webGatewayViewerBanner")}</span>
+		</div>
+	) : null;
+	const offlineBanner = !browserOnline ? (
+		<div className="gui-target-host-banner" role="status" aria-live="polite" data-tone="error">
+			<span className="min-w-0 flex-1 truncate">{t("shell.webGatewayOffline")}</span>
+		</div>
+	) : null;
+	const reconnectingBanner =
+		browserOnline && (status === "connecting" || status === "closed") && !booting ? (
+			<div className="gui-target-host-banner" role="status" aria-live="polite" data-tone="ready">
+				<span className="min-w-0 flex-1 truncate">{t("shell.webGatewayReconnecting")}</span>
+			</div>
+		) : null;
+	const highLatencyBanner =
+		browserOnline && status === "open" && typeof linkRttMs === "number" && linkRttMs >= 800 ? (
+			<div className="gui-target-host-banner" role="status" aria-live="polite" data-tone="ready">
+				<span className="min-w-0 flex-1 truncate">{t("shell.webGatewayHighLatency", { ms: linkRttMs })}</span>
+			</div>
+		) : null;
+	const connectionBanners = (
+		<>
+			{offlineBanner}
+			{reconnectingBanner}
+			{highLatencyBanner}
+			{webGatewayViewerBanner}
+			{targetHostBanner}
+		</>
+	);
 	// ── Mini chat window (?mini=1): the SAME boot/connect/session wiring,
 	// rendered as a chat-only surface — a slim drag strip on top, then
 	// ChatView full-bleed (transcript + composer, no sidebar/header).
@@ -11924,7 +12086,7 @@ function AppInner(): ReactNode {
 						<span className="gui-mini-title">{miniTitle}</span>
 					</div>
 					<div className="gui-mini-chat relative flex min-h-0 min-w-0 flex-1 flex-col">
-						{targetHostBanner}
+						{connectionBanners}
 						<SlotComponentHost
 							slot={MAIN_SLOT}
 							entryKey={MAIN_CONVERSATION_KEY}
@@ -11941,7 +12103,7 @@ function AppInner(): ReactNode {
 								registryRpc: uiRpc,
 								connectionState: status,
 								onReconnect: () => void boot(),
-								readOnly: selectedIsAdvisor,
+								readOnly: sessionReadOnly,
 								mini: true,
 								onAddProvider: () => openSettings("providers"),
 								onOpenSettings: openSettings,
@@ -12834,7 +12996,7 @@ function AppInner(): ReactNode {
 													registryRpc: uiRpc,
 													connectionState: status,
 													onReconnect: () => void boot(),
-													readOnly: selectedIsAdvisor,
+													readOnly: sessionReadOnly,
 													parentSession: activeParentSession,
 													onOpenParentSession: id => void openSession(id),
 													onOpenSession: id => void openSession(id),
@@ -13025,7 +13187,7 @@ function AppInner(): ReactNode {
 																: "gui-chat-keeper-fill"
 														}
 													>
-														{targetHostBanner}
+														{connectionBanners}
 														<SessionTabsWorkbenchContext.Provider value={workbenchContextValue}>
 															<RegionBoundary scope="session" resetKey={selectedId ?? "none"}>
 																{(() => {
