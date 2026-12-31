@@ -237,7 +237,8 @@ bun scripts/probe-connectors.ts --json
 - Catalog rows on the wire exclude `headers`; no token, client secret, or credential id is returned.
 - Credential-bearing static headers (`Authorization`, `Cookie`, `X-Api-Key`, and peers) are dropped with a warning; a catalog cannot smuggle a token through package metadata.
 - Token values are encrypted at rest and never returned; `connectors.catalog.list` exposes only the schema and a `tokenSet` boolean.
-- A local command is never mounted from metadata alone: `connect` returns `needsApproval` with the exact command/args and env keys (CLI connectors show install/auth commands), and only `connect { approve: true }` writes the approved fingerprint. Changing the command invalidates the approval.
+- A local command is never mounted from metadata alone: `connect` returns `needsApproval` with the exact command/args and env keys (CLI connectors show install/auth commands), and only `connect { approve: true }` writes the approved fingerprint. Changing the command invalidates the approval. Approving after the catalog command changed since the card was shown is refused.
+- `disconnect` deletes the stored token and, for HTTP/SSE OAuth rows, removes the URL-keyed MCP OAuth grant so the next connect cannot silently reuse it.
 - CLI installers are restricted to known package managers and run in an isolated prefix. Commands are tokenized and spawned as argv; on Windows a bare name resolves through `PATH`/`PATHEXT`, and a `.cmd`/`.bat` shim (what npm and its installed CLIs produce) runs through `cmd.exe` with the command line passed verbatim, because a batch file cannot be spawned directly.
 - Static headers are origin-locked to the configured URL.
 - A malformed source degrades to the remaining sources with warnings; it never fails all MCP discovery.

@@ -99,20 +99,20 @@ export async function readConnectorState(agentDir: string = getAgentDir()): Prom
 		text = await fs.promises.readFile(filePath, "utf8");
 	} catch (error) {
 		if (isEnoent(error)) return emptyState();
-		logger.warn("Connector state could not be read; starting empty", {
+		logger.warn("Connector state could not be read", {
 			path: filePath,
 			error: error instanceof Error ? error.message : String(error),
 		});
-		return emptyState();
+		throw error;
 	}
 	try {
 		return parseState(JSON.parse(text), filePath);
 	} catch (error) {
-		logger.warn("Connector state is not valid JSON; starting empty", {
+		logger.warn("Connector state is not valid JSON", {
 			path: filePath,
 			error: error instanceof Error ? error.message : String(error),
 		});
-		return emptyState();
+		throw new Error(`Connector state is not valid JSON: ${filePath}`);
 	}
 }
 

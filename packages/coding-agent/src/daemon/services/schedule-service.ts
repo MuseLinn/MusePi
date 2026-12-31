@@ -20,6 +20,7 @@ import {
 	type InboundEventLike,
 	inboundSeenPath,
 	isCronTaskEnded,
+	loadCronPendingRuns,
 	loadCronRuns,
 	loadCronTasks,
 	type MailCheckState,
@@ -29,6 +30,7 @@ import {
 	nextCronScheduleRuns,
 	type PreflightCommandExec,
 	runPreflightCommand,
+	saveCronPendingRuns,
 	saveCronRuns,
 	saveCronTasks,
 	type ScheduleTarget,
@@ -180,7 +182,12 @@ export interface ScheduleServiceDeps {
 	mailRecent?: (query: { account?: string; mailbox?: string; limit?: number }) => Promise<MailMessageSummary[]>;
 	/** Optional command runner override for zero-token shell preflight (tests). */
 	preflightExec?: PreflightCommandExec;
+	/** Optional run deadline override (tests). */
+	runTimeoutMs?: number;
 }
+
+/** Hung routine turns must not leave lastStatus=running forever. */
+export const ROUTINE_RUN_TIMEOUT_MS = 30 * 60_000;
 
 export class ScheduleService implements DaemonService {
 	readonly key = "schedule";
@@ -215,14 +222,48 @@ export class ScheduleService implements DaemonService {
 		this.#cronTasks = loadCronTasks();
 		this.#cronRuns = loadCronRuns();
 		this.#channelSeen = new InboundSeenStore({ file: inboundSeenPath(), ttlMs: CHANNEL_SEEN_TTL_MS });
+		this.#pendingRuns = new Map(Object.entries(loadCronPendingRuns()));
+		this.#repairInterruptedRuns();
 		this.#cronTimer = setInterval(() => this.#cronScan(), 30_000);
 		this.#cronTimer.unref?.();
+		this.#cronScan();
+		for (const taskId of this.#pendingRuns.keys()) this.#drainQueue(taskId);
 	}
 
 	stop(): void {
 		if (this.#cronTimer) clearInterval(this.#cronTimer);
 		this.#cronTimer = null;
-		this.#pendingRuns.clear();
+		this.#persistPendingRuns();
+	}
+
+	#repairInterruptedRuns(): void {
+		let dirtyTasks = false;
+		let dirtyRuns = false;
+		const interrupted = "routine interrupted by daemon restart";
+		for (const task of this.#cronTasks) {
+			if (task.state.lastStatus !== "running") continue;
+			task.state.lastStatus = "error";
+			task.state.lastError = interrupted;
+			dirtyTasks = true;
+		}
+		for (const run of this.#cronRuns) {
+			if (run.status !== "running" || run.finishedAt !== undefined) continue;
+			run.status = "error";
+			run.finishedAt = Date.now();
+			run.error = interrupted;
+			dirtyRuns = true;
+		}
+		if (dirtyTasks) saveCronTasks(this.#cronTasks);
+		if (dirtyRuns) saveCronRuns(this.#cronRuns);
+		if (dirtyTasks || dirtyRuns) this.#deps.onCronsChanged();
+	}
+
+	#persistPendingRuns(): void {
+		const pending: Record<string, CronRunOrigin[]> = {};
+		for (const [taskId, queue] of this.#pendingRuns) {
+			if (queue.length > 0) pending[taskId] = queue;
+		}
+		saveCronPendingRuns(pending);
 	}
 
 	/** Session ids owned by scheduled tasks (run history + last run per
@@ -257,6 +298,8 @@ export class ScheduleService implements DaemonService {
 				}
 				continue;
 			}
+			const hasSchedule = task.triggers.some(trigger => trigger.kind === "schedule");
+			if (!hasSchedule) continue;
 			if (task.state.nextRunAt === undefined) {
 				// Missing nextRunAt reads as due only until the first run (a
 				// just-enabled task whose time has not been computed yet). After
@@ -427,15 +470,15 @@ export class ScheduleService implements DaemonService {
 	): string[] {
 		if (event.fromSelf) return [];
 		const at = event.at ?? Date.now();
-		if (event.messageId) {
+		const seenKey = event.messageId ? `channel:${event.channel}:${event.chatId}:${event.messageId}` : undefined;
+		if (seenKey) {
 			this.#channelSeen ??= new InboundSeenStore({ file: inboundSeenPath(), ttlMs: CHANNEL_SEEN_TTL_MS });
-			const key = `channel:${event.channel}:${event.chatId}:${event.messageId}`;
-			if (!this.#channelSeen.claim(key)) return [];
+			if (this.#channelSeen.has(seenKey)) return [];
 		}
 		const fired: string[] = [];
 		for (const task of this.#cronTasks) {
 			if (fired.length >= INBOUND_ROUTINE_MAX) break;
-			if (!task.enabled || this.#cronStarting.has(task.id) || task.state.lastStatus === "running") continue;
+			if (!task.enabled) continue;
 			if (isCronTaskEnded(task, at)) continue;
 			// A message that predates the task is history, not a new event.
 			if (event.at !== undefined && event.at < task.state.createdAt) continue;
@@ -445,13 +488,14 @@ export class ScheduleService implements DaemonService {
 			saveCronTasks(this.#cronTasks);
 			this.#deps.onCronsChanged();
 			const excerpt = event.text.replace(/\s+/g, " ").trim().slice(0, 120);
-			fired.push(task.id);
-			void this.#cronRun(task, {
+			const origin: CronRunOrigin = {
 				label: `channel:${event.channel}`,
 				note: `channel ${event.channel} ${event.senderName ?? event.sender ?? event.chatId} in ${event.chatId}: ${excerpt}`,
 				promptExtra: `Inbound ${event.channel} message in chat ${event.chatId}${event.sender ? ` from ${event.senderName ? `${event.senderName} (${event.sender})` : event.sender}` : ""}:\n${event.text}`,
-			});
+			};
+			if (this.#enqueueOrRun(task, origin)) fired.push(task.id);
 		}
+		if (seenKey) this.#channelSeen?.claim(seenKey);
 		return fired;
 	}
 
@@ -466,7 +510,7 @@ export class ScheduleService implements DaemonService {
 	noteChatMessage(event: ChatEventLike & { speakerName?: string; at?: number }): void {
 		const at = event.at ?? Date.now();
 		for (const task of this.#cronTasks) {
-			if (!task.enabled || this.#cronStarting.has(task.id) || task.state.lastStatus === "running") continue;
+			if (!task.enabled) continue;
 			if (isCronTaskEnded(task, at)) continue;
 			const chatTriggers = task.triggers.filter(t => t.kind === "chat");
 			if (chatTriggers.length === 0) continue;
@@ -485,11 +529,24 @@ export class ScheduleService implements DaemonService {
 			saveCronTasks(this.#cronTasks);
 			this.#deps.onCronsChanged();
 			const excerpt = event.text.replace(/\s+/g, " ").trim().slice(0, 120);
-			void this.#cronRun(task, {
+			this.#enqueueOrRun(task, {
 				label: "chat",
 				note: `chat from ${event.speakerName ?? event.fromBotId} in ${event.channelName ?? event.channelId}: ${excerpt}`,
 			});
 		}
+	}
+
+	#enqueueOrRun(task: CronTask, origin: CronRunOrigin): boolean {
+		if (this.#cronStarting.has(task.id) || task.state.lastStatus === "running") {
+			const queue = this.#pendingRuns.get(task.id) ?? [];
+			if (queue.length >= MAX_QUEUED_RUNS_PER_TASK) return false;
+			queue.push(origin);
+			this.#pendingRuns.set(task.id, queue);
+			this.#persistPendingRuns();
+			return true;
+		}
+		void this.#cronRun(task, origin);
+		return true;
 	}
 
 	/**
@@ -530,17 +587,7 @@ export class ScheduleService implements DaemonService {
 				promptExtra: input.promptExtra,
 				...(input.eventPayload ? { eventPayload: input.eventPayload } : {}),
 			};
-			if (this.#cronStarting.has(task.id) || task.state.lastStatus === "running") {
-				const queue = this.#pendingRuns.get(task.id) ?? [];
-				if (queue.length < MAX_QUEUED_RUNS_PER_TASK) {
-					queue.push(origin);
-					this.#pendingRuns.set(task.id, queue);
-					fired.push(task.id);
-				}
-				continue;
-			}
-			fired.push(task.id);
-			void this.#cronRun(task, origin);
+			if (this.#enqueueOrRun(task, origin)) fired.push(task.id);
 		}
 		return fired;
 	}
@@ -560,6 +607,7 @@ export class ScheduleService implements DaemonService {
 		if (this.#cronStarting.has(taskId) || task.state.lastStatus === "running") return;
 		const next = queue.shift()!;
 		if (queue.length === 0) this.#pendingRuns.delete(taskId);
+		this.#persistPendingRuns();
 		void this.#cronRun(task, next);
 	}
 
@@ -639,8 +687,20 @@ export class ScheduleService implements DaemonService {
 		task.state.nextRunAt = computeNextRun(task, startedAt) ?? undefined;
 		saveCronTasks(this.#cronTasks);
 		this.#deps.onCronsChanged();
+		let live: ScheduleLiveSession | undefined;
+		let priorOrigin: ApprovalRunOrigin | undefined;
+		let originUpdated = false;
+		let unsubscribe: (() => void) | undefined;
+		let timeout: ReturnType<typeof setTimeout> | undefined;
+		const restoreOrigin = (): void => {
+			if (originUpdated && live) {
+				live.approvalOrigin = priorOrigin;
+				originUpdated = false;
+			}
+		};
 		const finish = (status: CronStatus, error?: string, summary?: string): void => {
 			if (run.finishedAt !== undefined) return; // already settled (abort raced agent_end)
+			if (timeout !== undefined) clearTimeout(timeout);
 			run.status = status;
 			run.finishedAt = Date.now();
 			run.error = error;
@@ -657,15 +717,13 @@ export class ScheduleService implements DaemonService {
 			this.#deps.onCronsChanged();
 			this.#drainQueue(task.id);
 		};
-		let live: ScheduleLiveSession | undefined;
-		let priorOrigin: ApprovalRunOrigin | undefined;
-		let originUpdated = false;
-		const restoreOrigin = (): void => {
-			if (originUpdated && live) {
-				live.approvalOrigin = priorOrigin;
-				originUpdated = false;
-			}
-		};
+		const timeoutMs = this.#deps.runTimeoutMs ?? ROUTINE_RUN_TIMEOUT_MS;
+		timeout = setTimeout(() => {
+			unsubscribe?.();
+			restoreOrigin();
+			finish("error", `routine run timed out after ${timeoutMs}ms`);
+		}, timeoutMs);
+		timeout.unref?.();
 		try {
 			let effectivePromptExtra = origin?.promptExtra;
 			if (task.preflight) {
@@ -714,9 +772,9 @@ export class ScheduleService implements DaemonService {
 			run.sessionId = sessionId;
 			task.state.lastSessionId = sessionId;
 			saveCronTasks(this.#cronTasks);
-			const unsubscribe = live.agentSession.subscribe(e => {
+			unsubscribe = live.agentSession.subscribe(e => {
 				if (e.type !== "agent_end") return;
-				unsubscribe();
+				unsubscribe?.();
 				restoreOrigin();
 				// A failed run is marked by the agent's final assistant message
 				// (stopReason "aborted"/"error" + errorMessage); any other end

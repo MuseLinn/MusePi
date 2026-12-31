@@ -452,7 +452,11 @@ export class WechatChannel implements ChannelAdapter {
 				clearTimeout(this.#loopTimer);
 				this.#loopTimer = null;
 			}
-			void this.start().catch(() => {});
+			void this.start().catch(error => {
+				this.#state = "error";
+				this.#detail = error instanceof Error ? error.message : String(error);
+				logger.warn("wechat QR recovery failed", { error: this.#detail });
+			});
 			return;
 		}
 		const body = (data.data ?? data) as {

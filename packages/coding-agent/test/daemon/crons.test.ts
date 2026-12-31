@@ -281,6 +281,12 @@ describe("validateCronSchedule", () => {
 	// at all (only `daily` + 24 hourly `times` worked around it).
 	test("cron expression passes without a clock time", () => {
 		expect(validateCronSchedule({ kind: "cron", cron: "0 * * * *" }).ok).toBe(true);
+		expect(validateCronSchedule({ kind: "cron", cron: "0 9 * * MON-FRI" }).ok).toBe(true);
+	});
+
+	test("unknown cron tokens are rejected instead of treated as wildcards", () => {
+		expect(validateCronSchedule({ kind: "cron", cron: "0 9 * * FOO" }).ok).toBe(false);
+		expect(validateCronSchedule({ kind: "cron", cron: "0 9 * * 1/2" }).ok).toBe(false);
 	});
 
 	test("cron kind with a blank expression is rejected", () => {
@@ -641,7 +647,7 @@ describe("checkWatchTrigger", () => {
 		expect(changed.changed).toBe(true);
 	});
 
-	test("http: status or body change fires; fetch failure does not", async () => {
+	test("http: status or body change fires; fetch failure and non-2xx do not", async () => {
 		const spec: WatchSpec = { kind: "http", url: "https://example.com/health" };
 		const seeded = await checkWatchTrigger(spec, undefined, deps(), "/repo");
 		const steady = await checkWatchTrigger(spec, seeded.state, deps(), "/repo");
@@ -649,10 +655,19 @@ describe("checkWatchTrigger", () => {
 		const moved = await checkWatchTrigger(
 			spec,
 			seeded.state,
-			deps({ fetchHttp: async () => ({ status: 500, body: "ok" }) }),
+			deps({ fetchHttp: async () => ({ status: 204, body: "ok" }) }),
 			"/repo",
 		);
 		expect(moved.changed).toBe(true);
+		const httpError = await checkWatchTrigger(
+			spec,
+			seeded.state,
+			deps({ fetchHttp: async () => ({ status: 500, body: "ok" }) }),
+			"/repo",
+		);
+		expect(httpError.changed).toBe(false);
+		expect(httpError.error).toContain("500");
+		expect(httpError.state.fingerprint).toBe(seeded.state.fingerprint);
 		const failed = await checkWatchTrigger(
 			spec,
 			seeded.state,

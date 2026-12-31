@@ -58,7 +58,11 @@ import {
 	type ConnectorSkillRef,
 	type ConnectorTokenSchema,
 } from "../../connectors/types";
-import { lookupMcpOAuthCredentialForServer } from "../../mcp/oauth-credentials";
+import {
+	lookupMcpOAuthCredentialForServer,
+	mcpOAuthCredentialIdsForServerUrl,
+	removeManagedMcpOAuthCredentials,
+} from "../../mcp/oauth-credentials";
 import type { AuthStorage } from "../../session/auth-storage";
 import type { ConnectorServerInfo } from "../session-host";
 import type { DaemonService } from "./types";
@@ -302,6 +306,8 @@ export class ConnectorCatalogService implements DaemonService {
 
 	readonly #deps: ConnectorCatalogServiceDeps;
 	readonly #cliFlows = new Map<string, CliAuthFlow>();
+	/** Fingerprint shown on the approval card, bound until approve/disconnect. */
+	readonly #pendingApprovals = new Map<string, string>();
 	/** Serial managed-CLI account operations (prepare/link/sign-in/check). */
 	readonly #cliAccounts = new CliAccountService();
 
@@ -444,7 +450,9 @@ export class ConnectorCatalogService implements DaemonService {
 			};
 		}
 		if (entry.server.type === "stdio") {
+			const fingerprint = connectorCommandFingerprint(entry.server);
 			if (params.approve !== true) {
+				this.#pendingApprovals.set(id, fingerprint);
 				return {
 					ok: false,
 					id,
@@ -458,11 +466,17 @@ export class ConnectorCatalogService implements DaemonService {
 					status: "disconnected",
 				};
 			}
+			const shown = this.#pendingApprovals.get(id);
+			if (shown !== undefined && shown !== fingerprint) {
+				this.#pendingApprovals.delete(id);
+				throw new Error("connector command changed since it was shown; review and approve the new command");
+			}
 			if (!(await commandAvailable(entry.server.command))) {
 				throw new Error(`command not found: ${entry.server.command}`);
 			}
+			this.#pendingApprovals.delete(id);
 			await setConnectorEnabled(id, true, undefined, {
-				approvedCommand: connectorCommandFingerprint(entry.server),
+				approvedCommand: fingerprint,
 			});
 		} else {
 			await setConnectorEnabled(id, true);
@@ -499,6 +513,13 @@ export class ConnectorCatalogService implements DaemonService {
 		}
 		await setConnectorEnabled(id, false);
 		await deleteConnectorSecrets(id);
+		if (entry?.server && (entry.server.type === "http" || entry.server.type === "sse")) {
+			const storage = await this.#deps.authStorage();
+			if (storage) {
+				await removeManagedMcpOAuthCredentials(storage, mcpOAuthCredentialIdsForServerUrl(entry.server.url));
+			}
+		}
+		this.#pendingApprovals.delete(id);
 		await this.#reload();
 		return { ok: true, id, enabled: false };
 	}
@@ -581,6 +602,7 @@ export class ConnectorCatalogService implements DaemonService {
 		if (!spec) throw new Error(`connector has no CLI spec: ${entry.id}`);
 		const fingerprint = connectorCliFingerprint(spec);
 		if (params.approve !== true) {
+			this.#pendingApprovals.set(entry.id, fingerprint);
 			return {
 				ok: false,
 				id: entry.id,
@@ -593,6 +615,13 @@ export class ConnectorCatalogService implements DaemonService {
 				status: "disconnected",
 			};
 		}
+
+		const shown = this.#pendingApprovals.get(entry.id);
+		if (shown !== undefined && shown !== fingerprint) {
+			this.#pendingApprovals.delete(entry.id);
+			throw new Error("connector command changed since it was shown; review and approve the new command");
+		}
+		this.#pendingApprovals.delete(entry.id);
 
 		let version = await checkCliVersion(spec);
 		if (!version.installed) {

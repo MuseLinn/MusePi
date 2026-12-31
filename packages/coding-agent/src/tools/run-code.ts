@@ -438,7 +438,7 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 		try {
 			result = await this.#backend.execute(code, {
 				cwd: session.cwd,
-				sessionId: runCodeEvalSessionId(baseSessionId),
+				sessionId: job ? `${runCodeEvalSessionId(baseSessionId)}:${scriptId}` : runCodeEvalSessionId(baseSessionId),
 				sessionFile: session.getSessionFile?.() ?? undefined,
 				kernelOwnerId: session.getEvalKernelOwnerId?.() ?? undefined,
 				signal: combinedSignal,
@@ -646,7 +646,7 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 
 		if (startInBackground) {
 			const job = getRunCodeJobRegistry(session).register({ title: params.title });
-			void this.#runScript({
+			const execution = this.#runScript({
 				session,
 				scriptId: job.scriptId,
 				code: preflight.code,
@@ -657,7 +657,6 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 				job,
 			})
 				.then(outcome => {
-					if (job.isKilled()) return;
 					job.settle({
 						status: outcome.failed ? "error" : "done",
 						output: outcome.text,
@@ -674,7 +673,6 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 					});
 				})
 				.catch(error => {
-					if (job.isKilled()) return;
 					const message = error instanceof Error ? error.message : String(error);
 					job.settle({
 						status: "error",
@@ -683,6 +681,7 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 						error: message,
 					});
 				});
+			void (session.trackEvalExecution?.(execution, new AbortController()) ?? execution);
 			const details: RunCodeToolDetails = {
 				scriptId: job.scriptId,
 				background: true,

@@ -213,7 +213,8 @@ bun scripts/probe-connectors.ts --json
 - 线上目录行不包含 `headers`；不返回 token、client secret 或凭据 id。
 - 携带凭据的静态 header（`Authorization`、`Cookie`、`X-Api-Key` 等）会被丢弃并告警；目录无法通过包元数据偷带 token。
 - Token 值加密落盘且从不返回；`connectors.catalog.list` 只暴露 schema 与 `tokenSet` 布尔值。
-- 本地命令绝不会仅凭元数据挂载：`connect` 返回 `needsApproval` 与确切命令/参数及环境变量名（CLI 连接器展示安装/认证命令），只有 `connect { approve: true }` 才写入已批准指纹。命令变化会使批准失效。
+- 本地命令绝不会仅凭元数据挂载：`connect` 返回 `needsApproval` 与确切命令/参数及环境变量名（CLI 连接器展示安装/认证命令），只有 `connect { approve: true }` 才写入已批准指纹。命令变化会使批准失效。若目录命令在卡片展示后发生变化，批准会被拒绝。
+- `disconnect` 会删除已存 token；对 HTTP/SSE OAuth 行还会移除按 URL 存放的 MCP OAuth 授权，避免下次连接静默复用。
 - CLI 安装器限制为已知包管理器并在隔离 prefix 中运行。命令先分词再以 argv 启动；Windows 上裸命令名按 `PATH`/`PATHEXT` 解析，`.cmd`/`.bat` 垫片（npm 及其安装的 CLI 就是这种形态）经 `cmd.exe` 以 verbatim 命令行执行，因为批处理文件无法被直接 spawn。
 - 静态 header 锁定到配置的 URL 源。
 - 损坏的来源降级为其余来源并给出警告，不会让全部 MCP 发现失败。

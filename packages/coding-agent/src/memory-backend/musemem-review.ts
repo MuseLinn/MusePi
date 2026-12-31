@@ -419,7 +419,8 @@ export function createMusememReview(options: MusememReviewOptions = {}): Musemem
 		try {
 			await writeMemoryReviewState(root, state);
 		} catch (error) {
-			logger.debug("Memory review state write failed", { root, error: String(error) });
+			logger.warn("Memory review state write failed", { root, error: String(error) });
+			throw error;
 		}
 	};
 

@@ -603,14 +603,32 @@ function installHostBridges(session: QuickJsSession): void {
 		})
 			.then(
 				value => {
-					if (session.disposed || run.disposed || session.activeRun !== run || !deferred.alive) return;
+					if (session.disposed || run.disposed || session.activeRun !== run || !deferred.alive) {
+						if (deferred.alive) {
+							const abortHandle = vm.newError({ name: "Error", message: "run_code host call aborted" });
+							deferred.reject(abortHandle);
+							abortHandle.dispose();
+						}
+						return;
+					}
 					const valueHandle = hostValueToQuickJs(vm, value);
 					deferred.resolve(valueHandle);
 					valueHandle.dispose();
 					pumpPendingJobs(session, run);
 				},
 				error => {
-					if (session.disposed || run.disposed || session.activeRun !== run || !deferred.alive) return;
+					if (session.disposed || run.disposed || session.activeRun !== run || !deferred.alive) {
+						if (deferred.alive) {
+							const errObj =
+								error instanceof Error
+									? { name: error.name, message: error.message }
+									: { name: "Error", message: String(error) };
+							const abortHandle = vm.newError(errObj);
+							deferred.reject(abortHandle);
+							abortHandle.dispose();
+						}
+						return;
+					}
 					const errObj =
 						error instanceof Error
 							? { name: error.name, message: error.message }

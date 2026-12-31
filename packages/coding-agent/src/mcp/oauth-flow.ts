@@ -490,8 +490,8 @@ export class MCPOAuthFlow extends OAuthCallbackFlow {
 		});
 
 		if (!response.ok) {
-			const errorText = await response.text();
-			throw new Error(`Token exchange failed: ${response.status} ${errorText}`);
+			const errorText = truncateDetail(await response.text()) ?? "";
+			throw new Error(`Token exchange failed: ${response.status}${errorText ? ` ${errorText}` : ""}`);
 		}
 
 		const data = (await response.json()) as {
@@ -818,15 +818,21 @@ export async function refreshMCPOAuthToken(
 	});
 
 	if (!response.ok) {
-		const text = await response.text();
-		throw new Error(`MCP OAuth refresh failed: ${response.status} ${text}`);
+		const text = truncateDetail(await response.text()) ?? "";
+		throw new Error(`MCP OAuth refresh failed: ${response.status}${text ? ` ${text}` : ""}`);
 	}
 
 	const data = (await response.json()) as {
-		access_token: string;
+		access_token?: string;
 		refresh_token?: string;
 		expires_in?: number;
+		error?: string;
+		error_description?: string;
 	};
+	if (typeof data.access_token !== "string" || data.access_token.length === 0) {
+		const providerError = data.error_description ?? data.error;
+		throw new Error(`MCP OAuth refresh returned no access token${providerError ? `: ${providerError}` : ""}`);
+	}
 	const expiresIn = data.expires_in ?? 3600;
 	return {
 		access: data.access_token,

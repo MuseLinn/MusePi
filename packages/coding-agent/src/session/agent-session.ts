@@ -221,6 +221,7 @@ import { type AskToolDetails, type AskToolInput, recoverAskQuestions } from "../
 import { releaseTabsForOwner } from "../tools/browser/tab-supervisor";
 import type { CheckpointState, CompletedRewindState } from "../tools/checkpoint";
 import { releaseComputerSessionsForOwner } from "../tools/computer/supervisor";
+import type { ToolSession } from "../tools/contract";
 import { isOfficeActivationSkill, OFFICE_TOOL_NAMES } from "../tools/office-activation";
 import {
 	buildResolveReminderMessage,
@@ -230,6 +231,7 @@ import {
 	PROPOSE_DEVICE_NAME,
 	writeDeviceDispatch,
 } from "../tools/resolve";
+import { disposeRunCodeJobs } from "../tools/run-code-jobs";
 import { supportsExternalThinking } from "../tools/think";
 import type { TodoPhase } from "../tools/todo";
 import { ToolError } from "../tools/tool-errors";
@@ -5769,6 +5771,7 @@ export class AgentSession {
 	/** Hot-switch the session's code-mode tier without closing or recreating the session. */
 	async setCodeMode(mode: import("../bots/store").BotCodeMode): Promise<void> {
 		await this.#tools.setCodeMode(mode);
+		if (mode === "off") disposeRunCodeJobs(this as unknown as ToolSession);
 	}
 
 	/** Session-scoped `/vision` override; undefined means "follow the persisted setting". */

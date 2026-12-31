@@ -1053,6 +1053,37 @@ export function saveCronRuns(runs: CronRun[]): void {
 	writeFileSync(cronFile("crons.runs.json"), JSON.stringify({ runs: bounded }, null, 2));
 }
 
+export interface CronPendingOrigin {
+	label: string;
+	note?: string;
+	promptExtra?: string;
+	eventPayload?: Record<string, unknown>;
+}
+
+/** Persist inbound deliveries queued while a routine is already running. */
+export function loadCronPendingRuns(): Record<string, CronPendingOrigin[]> {
+	try {
+		const raw = readFileSync(cronFile("crons.pending.json"), "utf8");
+		const parsed = JSON.parse(raw) as { pending?: Record<string, CronPendingOrigin[]> };
+		if (!parsed.pending || typeof parsed.pending !== "object" || Array.isArray(parsed.pending)) return {};
+		const out: Record<string, CronPendingOrigin[]> = {};
+		for (const [taskId, queue] of Object.entries(parsed.pending)) {
+			if (!Array.isArray(queue)) continue;
+			out[taskId] = queue.filter(
+				(item): item is CronPendingOrigin =>
+					!!item && typeof item === "object" && typeof (item as CronPendingOrigin).label === "string",
+			);
+		}
+		return out;
+	} catch {
+		return {};
+	}
+}
+
+export function saveCronPendingRuns(pending: Record<string, CronPendingOrigin[]>): void {
+	writeFileSync(cronFile("crons.pending.json"), JSON.stringify({ pending }, null, 2));
+}
+
 function sanitizeCronTask(t: unknown): CronTask | null {
 	if (!t || typeof t !== "object") return null;
 	const o = t as Record<string, unknown>;
@@ -1258,6 +1289,113 @@ function sanitizeMailState(raw: unknown): Record<string, MailCheckState> | undef
 	return Object.keys(out).length > 0 ? out : undefined;
 }
 
+const CRON_DOW_NAMES: Record<string, number> = {
+	sun: 0,
+	sunday: 0,
+	mon: 1,
+	monday: 1,
+	tue: 2,
+	tuesday: 2,
+	wed: 3,
+	wednesday: 3,
+	thu: 4,
+	thursday: 4,
+	fri: 5,
+	friday: 5,
+	sat: 6,
+	saturday: 6,
+};
+
+const CRON_MONTH_NAMES: Record<string, number> = {
+	jan: 1,
+	january: 1,
+	feb: 2,
+	february: 2,
+	mar: 3,
+	march: 3,
+	apr: 4,
+	april: 4,
+	may: 5,
+	jun: 6,
+	june: 6,
+	jul: 7,
+	july: 7,
+	aug: 8,
+	august: 8,
+	sep: 9,
+	sept: 9,
+	september: 9,
+	oct: 10,
+	october: 10,
+	nov: 11,
+	november: 11,
+	dec: 12,
+	december: 12,
+};
+
+function parseCronAtom(token: string, names?: Record<string, number>): number | null {
+	if (/^\d+$/.test(token)) return Number(token);
+	if (!names) return null;
+	const named = names[token.toLowerCase()];
+	return named === undefined ? null : named;
+}
+
+/**
+ * Parse one cron field. `null` means wildcard (`*`); `undefined` means the
+ * token is not a supported field expression.
+ */
+export function parseCronField(
+	part: string,
+	min: number,
+	max: number,
+	names?: Record<string, number>,
+): number[] | null | undefined {
+	if (part === "*") return null;
+	const stepMatch = /^\*\/(\d+)$/.exec(part);
+	if (stepMatch) {
+		const step = Number(stepMatch[1]);
+		if (!Number.isInteger(step) || step <= 0) return undefined;
+		const values: number[] = [];
+		for (let value = min; value <= max; value += step) values.push(value);
+		return values.length > 0 ? values : undefined;
+	}
+	const rangeMatch = /^([A-Za-z]+|\d+)-([A-Za-z]+|\d+)$/.exec(part);
+	if (rangeMatch) {
+		const start = parseCronAtom(rangeMatch[1]!, names);
+		const end = parseCronAtom(rangeMatch[2]!, names);
+		if (start === null || end === null || start < min || end > max || end < start) return undefined;
+		return Array.from({ length: end - start + 1 }, (_, i) => start + i);
+	}
+	if (part.includes(",")) {
+		const values: number[] = [];
+		for (const token of part.split(",")) {
+			const value = parseCronAtom(token, names);
+			if (value === null || value < min || value > max) return undefined;
+			values.push(value);
+		}
+		return values.length > 0 ? values : undefined;
+	}
+	const single = parseCronAtom(part, names);
+	if (single === null || single < min || single > max) return undefined;
+	return [single];
+}
+
+export function parseCronExpression(expr: string): { ok: true } | { ok: false; error: string } {
+	const fields = expr.trim().split(/\s+/);
+	if (fields.length !== 5) return { ok: false, error: "cron expression must have 5 fields (min hour dom mon dow)" };
+	const parsed = [
+		parseCronField(fields[0]!, 0, 59),
+		parseCronField(fields[1]!, 0, 23),
+		parseCronField(fields[2]!, 1, 31),
+		parseCronField(fields[3]!, 1, 12, CRON_MONTH_NAMES),
+		parseCronField(fields[4]!, 0, 6, CRON_DOW_NAMES),
+	];
+	if (parsed.some(field => field === undefined)) {
+		return { ok: false, error: `unsupported cron expression "${expr.trim()}"` };
+	}
+	return { ok: true };
+}
+
 export function validateCronSchedule(s: unknown): { ok: boolean; error?: string } {
 	if (!s || typeof s !== "object") return { ok: false, error: "schedule required" };
 	const kind = (s as Record<string, unknown>).kind;
@@ -1281,6 +1419,8 @@ export function validateCronSchedule(s: unknown): { ok: boolean; error?: string 
 		if (typeof o.cron !== "string" || !o.cron.trim()) {
 			return { ok: false, error: "cron schedule needs cron expression" };
 		}
+		const parsed = parseCronExpression(o.cron);
+		if (!parsed.ok) return parsed;
 	} else if (kind !== "once" && kind !== "daily" && typeof o.time !== "string") {
 		return { ok: false, error: "schedule needs time (HH:mm)" };
 	}
@@ -1584,35 +1724,25 @@ function computeNextRunRaw(s: CronSchedule, from: number): number | null {
 	}
 	if (s.kind === "cron") {
 		// Minimal 5-field cron (min hour dom mon dow) — enough for the
-		// common agent schedules. Full
-		// cron-parser is out of scope for the daemon bundle; unknown
-		// tokens fall back to wildcard. Expanded per calendar day in the
+		// common agent schedules. Unknown tokens are rejected at upsert
+		// and never treated as wildcards. Expanded per calendar day in the
 		// task's timezone (Vixie dom/dow AND/OR semantics preserved).
 		const expr = (s.cron ?? "").trim().split(/\s+/);
 		if (expr.length !== 5) return null;
-		const field = (part: string): number[] | null => {
-			if (part === "*") return null;
-			if (/^\d+$/.test(part)) return [Number(part)];
-			if (/^\*\/(\d+)$/.test(part)) {
-				const step = Number(/^\*\/(\d+)$/.exec(part)?.[1] ?? 1);
-				return step > 0 ? Array.from({ length: Math.floor(60 / step) }, (_, i) => i * step) : null;
-			}
-			if (/^\d+-\d+$/.test(part)) {
-				const [a, b] = part.split("-").map(Number);
-				if (a >= 0 && b >= a && b <= 59) return Array.from({ length: b - a + 1 }, (_, i) => i + a);
-				return null;
-			}
-			if (part.includes(",")) {
-				const vals = part.split(",").map(Number);
-				return vals.every(Number.isInteger) ? vals : null;
-			}
+		const mins = parseCronField(expr[0]!, 0, 59);
+		const hours = parseCronField(expr[1]!, 0, 23);
+		const doms = parseCronField(expr[2]!, 1, 31);
+		const months = parseCronField(expr[3]!, 1, 12, CRON_MONTH_NAMES);
+		const dows = parseCronField(expr[4]!, 0, 6, CRON_DOW_NAMES);
+		if (
+			mins === undefined ||
+			hours === undefined ||
+			doms === undefined ||
+			months === undefined ||
+			dows === undefined
+		) {
 			return null;
-		};
-		const mins = field(expr[0]);
-		const hours = field(expr[1]);
-		const doms = field(expr[2]);
-		const months = field(expr[3]);
-		const dows = field(expr[4]);
+		}
 		const allHours = Array.from({ length: 24 }, (_, i) => i);
 		const allMins = Array.from({ length: 60 }, (_, i) => i);
 		const anchor = zonedDayParts(from, tz);
@@ -2073,6 +2203,10 @@ export async function checkWatchTrigger(
 	// http
 	try {
 		const res = await deps.fetchHttp(spec.url);
+		if (res.status < 200 || res.status >= 300) {
+			const detail = `http ${res.status}`;
+			return { state: { ...prev, lastError: detail }, changed: false, seeded: false, error: detail };
+		}
 		if (spec.track?.length) {
 			const reading = readTrackedItems(watchResultJson(res.body), spec.track);
 			return compareWatchReading(

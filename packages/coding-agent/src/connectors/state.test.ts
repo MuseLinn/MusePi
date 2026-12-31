@@ -38,12 +38,14 @@ describe("connector state", () => {
 		expect(raw).toMatchObject({ version: 1, connectors: { alpha: { enabled: false, connectedAt } } });
 	});
 
-	it("starts empty when the file is not valid JSON", async () => {
+	it("refuses to treat corrupt JSON as an empty enablement map", async () => {
 		const agentDir = await tempAgentDir();
 		await fs.mkdir(path.dirname(connectorStatePath(agentDir)), { recursive: true });
 		await fs.writeFile(connectorStatePath(agentDir), "{not json", "utf8");
 
-		expect(await readConnectorState(agentDir)).toEqual({ version: 1, connectors: {} });
+		await expect(readConnectorState(agentDir)).rejects.toThrow("not valid JSON");
+		await expect(setConnectorEnabled("alpha", true, agentDir)).rejects.toThrow("not valid JSON");
+		expect(await fs.readFile(connectorStatePath(agentDir), "utf8")).toBe("{not json");
 	});
 
 	it("keeps read-only across a disable and re-enable", async () => {

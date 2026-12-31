@@ -134,7 +134,14 @@ export class RunCodeJobRegistry {
 				this.#applyPatch(job, patch);
 			},
 			settle: input => {
-				if (job.settled) return snapshotOf(job);
+				if (job.settled) {
+					if (job.status === "killed" && input.output && !job.output) {
+						this.#applyPatch(job, input);
+						job.output = input.output;
+						if (input.outputLogPath) job.outputLogPath = input.outputLogPath;
+					}
+					return snapshotOf(job);
+				}
 				this.#applyPatch(job, input);
 				job.status = input.status;
 				job.output = input.output;
@@ -233,6 +240,13 @@ export class RunCodeJobRegistry {
 		return snap;
 	}
 
+	hasRunning(): boolean {
+		for (const job of this.#jobs.values()) {
+			if (!job.settled) return true;
+		}
+		return false;
+	}
+
 	dispose(): void {
 		for (const job of this.#jobs.values()) {
 			if (!job.settled) {
@@ -288,6 +302,10 @@ export function getRunCodeJobRegistry(session: ToolSession): RunCodeJobRegistry 
 		}
 	}
 	return registry;
+}
+
+export function sessionHasRunningRunCodeJobs(session: object): boolean {
+	return sessionRegistries.get(session as ToolSession)?.hasRunning() ?? false;
 }
 
 export function disposeRunCodeJobs(session: ToolSession): void {

@@ -84,7 +84,10 @@ export function buildAuthUrl(input: {
 		code_challenge: input.challenge,
 		code_challenge_method: "S256",
 	});
-	if (input.provider === "google") params.set("access_type", "offline");
+	if (input.provider === "google") {
+		params.set("access_type", "offline");
+		params.set("prompt", "consent");
+	}
 	if (input.provider === "microsoft") params.set("response_mode", "query");
 	return `${config.authUrl}?${params.toString()}`;
 }
@@ -101,6 +104,7 @@ async function postToken(
 	provider: MailOAuthProvider,
 	body: Record<string, string>,
 	fetchFn: FetchFn,
+	options: { requireRefreshToken?: boolean } = {},
 ): Promise<OAuthTokenSet> {
 	const response = await fetchFn(OAUTH_PROVIDERS[provider].tokenUrl, {
 		method: "POST",
@@ -118,6 +122,9 @@ async function postToken(
 		throw new Error(
 			`OAuth token exchange failed: ${payload.error_description ?? payload.error ?? `HTTP ${response.status}`}`,
 		);
+	}
+	if (options.requireRefreshToken && !payload.refresh_token) {
+		throw new Error("OAuth token exchange returned no refresh token; reconnect and grant offline access");
 	}
 	return {
 		accessToken: payload.access_token,
@@ -141,6 +148,7 @@ export function exchangeOAuthCode(
 			redirect_uri: input.redirectUri,
 		},
 		fetchFn,
+		{ requireRefreshToken: true },
 	);
 }
 

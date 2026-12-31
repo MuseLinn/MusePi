@@ -35,6 +35,25 @@ interface MailStoreFile {
 }
 
 const EMPTY: MailStoreFile = { version: 1, accounts: [] };
+const storeLocks = new Map<string, Promise<unknown>>();
+
+async function withMailStoreLock<T>(agentDir: string, action: () => Promise<T>): Promise<T> {
+	const filePath = storePath(agentDir);
+	const previous = storeLocks.get(filePath) ?? Promise.resolve();
+	const run = previous.then(action, action);
+	storeLocks.set(
+		filePath,
+		run.then(
+			() => undefined,
+			() => undefined,
+		),
+	);
+	try {
+		return await run;
+	} finally {
+		if (storeLocks.get(filePath) === run) storeLocks.delete(filePath);
+	}
+}
 
 export function mailDir(agentDir: string = getAgentDir()): string {
 	return join(agentDir, "mail");
@@ -148,6 +167,10 @@ export async function addMailAccount(
 	input: ConnectMailAccountInput,
 	agentDir: string = getAgentDir(),
 ): Promise<MailAccountRecord> {
+	return withMailStoreLock(agentDir, () => addMailAccountUnlocked(input, agentDir));
+}
+
+async function addMailAccountUnlocked(input: ConnectMailAccountInput, agentDir: string): Promise<MailAccountRecord> {
 	const store = readStore(agentDir);
 	if (input.kind === "bot" && store.accounts.some(account => account.kind === "bot")) {
 		throw new Error("the bot address is already open; a team has exactly one shared bot address");
@@ -203,6 +226,20 @@ export async function updateMailAccount(
 	},
 	agentDir: string = getAgentDir(),
 ): Promise<MailAccountRecord> {
+	return withMailStoreLock(agentDir, () => updateMailAccountUnlocked(id, patch, agentDir));
+}
+
+async function updateMailAccountUnlocked(
+	id: string,
+	patch: {
+		address?: string;
+		password?: string;
+		smtpPassword?: string;
+		imap?: MailServerFields;
+		smtp?: MailServerFields;
+	},
+	agentDir: string,
+): Promise<MailAccountRecord> {
 	const store = readStore(agentDir);
 	const account = store.accounts.find(candidate => candidate.id === id);
 	if (!account) throw new Error(`no mail account "${id}"`);
@@ -222,6 +259,10 @@ export async function updateMailAccount(
 }
 
 export async function removeMailAccount(id: string, agentDir: string = getAgentDir()): Promise<void> {
+	return withMailStoreLock(agentDir, () => removeMailAccountUnlocked(id, agentDir));
+}
+
+async function removeMailAccountUnlocked(id: string, agentDir: string): Promise<void> {
 	const store = readStore(agentDir);
 	const account = store.accounts.find(candidate => candidate.id === id);
 	if (!account) return;
@@ -242,11 +283,13 @@ export async function recordSendingProblem(
 	problem: string | undefined,
 	agentDir: string = getAgentDir(),
 ): Promise<void> {
-	const store = readStore(agentDir);
-	store.sendingProblems = store.sendingProblems ?? {};
-	if (problem) store.sendingProblems[accountId] = problem;
-	else delete store.sendingProblems[accountId];
-	await writeStore(agentDir, store);
+	return withMailStoreLock(agentDir, async () => {
+		const store = readStore(agentDir);
+		store.sendingProblems = store.sendingProblems ?? {};
+		if (problem) store.sendingProblems[accountId] = problem;
+		else delete store.sendingProblems[accountId];
+		await writeStore(agentDir, store);
+	});
 }
 
 function recipientKey(accountId: string, actorKey: string): string {
@@ -265,10 +308,12 @@ export async function rememberRecipients(
 	agentDir: string = getAgentDir(),
 ): Promise<void> {
 	if (addresses.length === 0) return;
-	const store = readStore(agentDir);
-	store.recipients = store.recipients ?? {};
-	const key = recipientKey(accountId, actorKey);
-	const merged = new Set([...(store.recipients[key] ?? []), ...addresses.map(address => address.toLowerCase())]);
-	store.recipients[key] = [...merged].sort();
-	await writeStore(agentDir, store);
+	await withMailStoreLock(agentDir, async () => {
+		const store = readStore(agentDir);
+		store.recipients = store.recipients ?? {};
+		const key = recipientKey(accountId, actorKey);
+		const merged = new Set([...(store.recipients[key] ?? []), ...addresses.map(address => address.toLowerCase())]);
+		store.recipients[key] = [...merged].sort();
+		await writeStore(agentDir, store);
+	});
 }
