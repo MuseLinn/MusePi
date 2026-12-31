@@ -816,10 +816,18 @@ describe("changes classifier", () => {
 		expect((tlaStep as { if?: string }).if).toBe("needs.changes.outputs.tla == 'true'");
 
 		const nativeSteps = ci.jobs?.native_addons_x64?.steps ?? [];
-		expect(nativeSteps.some(step => step.id === "prebuilt" && step.uses?.startsWith("actions/cache/restore@"))).toBe(
-			true,
-		);
-		expect(nativeSteps.some(step => step.uses?.startsWith("actions/cache/save@"))).toBe(true);
+		const prebuiltRestore = nativeSteps.find(
+			step => step.id === "prebuilt" && step.uses?.startsWith("actions/cache/restore@"),
+		) as { with?: { path?: string } } | undefined;
+		const prebuiltSave = nativeSteps.find(step => step.uses?.startsWith("actions/cache/save@")) as
+			{ with?: { path?: string } } | undefined;
+		expect(prebuiltRestore).toBeDefined();
+		expect(prebuiltSave).toBeDefined();
+		expect(prebuiltRestore?.with?.path).toContain(".ci-prebuilt-x64/");
+		expect(prebuiltRestore?.with?.path).not.toContain("bazel-bin/");
+		expect(prebuiltSave?.with?.path).toContain(".ci-prebuilt-x64/");
+		expect(prebuiltSave?.with?.path).not.toContain("bazel-bin/");
+		expect(nativeSteps.some(step => step.id === "prebuilt_ok")).toBe(true);
 
 		const nix = readYaml(".github/workflows/nix.yml");
 		for (const trigger of ["push", "pull_request"] as const) {

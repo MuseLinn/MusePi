@@ -396,18 +396,31 @@ jobs:
            id: prebuilt_key
            shell: bash
            run: |
-              echo "key=native-addons-x64-prebuilt-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/**', 'bazel/**', 'Cargo.toml', 'Cargo.lock', 'MODULE.bazel', 'MODULE.bazel.lock', 'BUILD.bazel', '.bazelrc', '.bazelversion', 'rust-toolchain.toml') }}" >> "$GITHUB_OUTPUT"
+              echo "key=native-addons-x64-prebuilt-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/**', 'bazel/**', 'Cargo.toml', 'Cargo.lock', 'MODULE.bazel', 'MODULE.bazel.lock', 'BUILD.bazel', '.bazelrc', '.bazelversion', 'rust-toolchain.toml') }}" >> "$GITHUB_OUTPUT"
          - name: Restore prebuilt x64 native addons
            id: prebuilt
            if: needs.changes.outputs.rust != 'true'
            uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
            with:
               path: |
-                 bazel-bin/natives-linux-x64-baseline/*.node
-                 bazel-bin/natives-linux-x64-modern/*.node
+                 .ci-prebuilt-x64/natives-linux-x64-baseline
+                 .ci-prebuilt-x64/natives-linux-x64-modern
               key: ${{ steps.prebuilt_key.outputs.key }}
+         - name: Verify restored prebuilt x64 native addons
+           id: prebuilt_ok
+           if: needs.changes.outputs.rust != 'true'
+           shell: bash
+           run: |
+              set -euo pipefail
+              baseline=".ci-prebuilt-x64/natives-linux-x64-baseline/pi_natives.linux-x64-baseline.node"
+              modern=".ci-prebuilt-x64/natives-linux-x64-modern/pi_natives.linux-x64-modern.node"
+              if [ "${{ steps.prebuilt.outputs.cache-hit }}" = "true" ] && [ -f "$baseline" ] && [ -s "$baseline" ] && [ -f "$modern" ] && [ -s "$modern" ]; then
+                echo "ready=true" >> "$GITHUB_OUTPUT"
+              else
+                echo "ready=false" >> "$GITHUB_OUTPUT"
+              fi
          - id: cache
-           if: needs.changes.outputs.rust == 'true' || steps.prebuilt.outputs.cache-hit != 'true'
+           if: needs.changes.outputs.rust == 'true' || steps.prebuilt_ok.outputs.ready != 'true'
            uses: ./.github/actions/bazel-cache
            with:
               scope: linux
@@ -450,7 +463,7 @@ jobs:
            if: needs.changes.outputs.rust == 'true'
            run: bazelisk --bazelrc="${{ steps.cache.outputs.rc }}" build --config=rustfmt //crates/...
          - name: Build native addons (x64 gnu)
-           if: ${{ steps.prebuilt.outputs.cache-hit != 'true' && (needs.changes.outputs.engine == 'true' || needs.changes.outputs.gui == 'true' || needs.changes.outputs.tui == 'true' || needs.changes.outputs.native == 'true') }}
+           if: ${{ steps.prebuilt_ok.outputs.ready != 'true' && (needs.changes.outputs.engine == 'true' || needs.changes.outputs.gui == 'true' || needs.changes.outputs.tui == 'true' || needs.changes.outputs.native == 'true') }}
            run: |
               set -eo pipefail
               if [ "$(ulimit -Sn)" != unlimited ] && [ "$(ulimit -Sn)" -lt 65536 ]; then ulimit -Sn 65536 || true; fi
@@ -458,19 +471,29 @@ jobs:
               bazelisk --bazelrc="${{ steps.cache.outputs.rc }}" build \
                 //:natives-linux-x64-baseline \
                 //:natives-linux-x64-modern 2>&1 | tee "$RUNNER_TEMP/bazel-build.log"
+         - name: Stage prebuilt x64 native addons
+           if: ${{ steps.prebuilt_ok.outputs.ready != 'true' && (needs.changes.outputs.engine == 'true' || needs.changes.outputs.gui == 'true' || needs.changes.outputs.tui == 'true' || needs.changes.outputs.native == 'true') }}
+           shell: bash
+           run: |
+              set -euo pipefail
+              rm -rf .ci-prebuilt-x64
+              mkdir -p .ci-prebuilt-x64/natives-linux-x64-baseline .ci-prebuilt-x64/natives-linux-x64-modern
+              cp -L bazel-bin/natives-linux-x64-baseline/*.node .ci-prebuilt-x64/natives-linux-x64-baseline/
+              cp -L bazel-bin/natives-linux-x64-modern/*.node .ci-prebuilt-x64/natives-linux-x64-modern/
+              ls -lh .ci-prebuilt-x64/natives-*/*.node
          - name: Save prebuilt x64 native addons
-           if: ${{ steps.prebuilt.outputs.cache-hit != 'true' && (needs.changes.outputs.engine == 'true' || needs.changes.outputs.gui == 'true' || needs.changes.outputs.tui == 'true' || needs.changes.outputs.native == 'true') }}
+           if: ${{ steps.prebuilt_ok.outputs.ready != 'true' && (needs.changes.outputs.engine == 'true' || needs.changes.outputs.gui == 'true' || needs.changes.outputs.tui == 'true' || needs.changes.outputs.native == 'true') }}
            uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
            with:
               path: |
-                 bazel-bin/natives-linux-x64-baseline/*.node
-                 bazel-bin/natives-linux-x64-modern/*.node
+                 .ci-prebuilt-x64/natives-linux-x64-baseline
+                 .ci-prebuilt-x64/natives-linux-x64-modern
               key: ${{ steps.prebuilt_key.outputs.key }}
          # Cache-hit visibility: a supposedly warm build that executes
          # thousands of actions is the failure mode that made CI slow — make
          # it visible in the run summary instead of discovering it weeks in.
          - name: Report bazel cache stats
-           if: ${{ github.event_name != 'pull_request' && steps.prebuilt.outputs.cache-hit != 'true' && (needs.changes.outputs.engine == 'true' || needs.changes.outputs.gui == 'true' || needs.changes.outputs.tui == 'true' || needs.changes.outputs.native == 'true') }}
+           if: ${{ github.event_name != 'pull_request' && steps.prebuilt_ok.outputs.ready != 'true' && (needs.changes.outputs.engine == 'true' || needs.changes.outputs.gui == 'true' || needs.changes.outputs.tui == 'true' || needs.changes.outputs.native == 'true') }}
            shell: bash
            run: |
               # Bazel runs with --color=yes (config=ci); strip ANSI before
@@ -480,7 +503,7 @@ jobs:
               echo "::notice title=Bazel build summary::${summary:-no process summary found}"
 
          - name: Report Rust build & linker warnings
-           if: ${{ steps.prebuilt.outputs.cache-hit != 'true' && (needs.changes.outputs.rust == 'true' || needs.changes.outputs.engine == 'true' || needs.changes.outputs.gui == 'true' || needs.changes.outputs.tui == 'true' || needs.changes.outputs.native == 'true') }}
+           if: ${{ steps.prebuilt_ok.outputs.ready != 'true' && (needs.changes.outputs.rust == 'true' || needs.changes.outputs.engine == 'true' || needs.changes.outputs.gui == 'true' || needs.changes.outputs.tui == 'true' || needs.changes.outputs.native == 'true') }}
            shell: bash
            run: |
               set -euo pipefail
@@ -508,7 +531,7 @@ jobs:
            uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
            with:
               name: native-addons-x64
-              path: bazel-bin/natives-*/*.node
+              path: .ci-prebuilt-x64/natives-*/*.node
               if-no-files-found: error
               retention-days: 1
 
