@@ -123,11 +123,11 @@ export function saveChosenTargetId(id: string | null): void {
  * chosen so the user can retry it. Two rows must not be pinned as a boot
  * endpoint when they did not answer:
  *
- *  - `wsl` / `ssh` / `docker` reach their daemon through a process this build
- *    does not manage yet (a forwarded port), so a silent endpoint has nothing
- *    left for boot to do and would fail the next launch the same way. Boot
- *    falls back to the local row, which it can probe and spawn, and the row
- *    stays listed with its error.
+ *  - `wsl` / `ssh` / `docker` reach their daemon through a forwarded process.
+ *    A silent endpoint would fail the next launch the same way, so boot falls
+ *    back to the local row it can probe and spawn, and the row stays listed
+ *    with its error. A later successful managed start clears that error so the
+ *    chosen remote row can boot again.
  *  - a `manual` row is the user's own chosen address: it is never silently
  *    replaced, because nothing else knows where that daemon is.
  */

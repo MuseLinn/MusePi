@@ -306,6 +306,9 @@ export default function NotificationsSettingsPage({ rpc }: SlotProps): ReactNode
 							onChange={next => {
 								setNotify(next);
 								localStorage.setItem("musepi-gui-notify", next ? "1" : "0");
+								if (next && typeof Notification !== "undefined" && Notification.permission === "default") {
+									void Notification.requestPermission();
+								}
 							}}
 						/>
 					</div>

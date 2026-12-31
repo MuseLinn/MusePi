@@ -21,7 +21,13 @@
  */
 
 import { mergeHostCatalog, parseSshConfig } from "./ssh-config";
-import type { ConnectionTarget, ReverseForward } from "./targets";
+import {
+	type ConnectionTarget,
+	daemonPortOf,
+	DEFAULT_DAEMON_PORT,
+	type ReverseForward,
+	withReplacedPort,
+} from "./targets";
 
 /** What the main process reports about one target it manages. */
 export interface ManagedTargetStatus {
@@ -275,6 +281,81 @@ export function managedStartBlocker(target: ConnectionTarget, platform: string |
 	if (target.kind === "docker" && !target.container) return "missing-container";
 	if (target.kind === "wsl" && !target.distro) return "missing-distro";
 	return null;
+}
+
+/** Rewrite a forwarded target onto the local port the tunnel actually bound. */
+export function targetWithListeningPort(
+	target: ConnectionTarget,
+	status: ManagedTargetStatus | undefined,
+): ConnectionTarget {
+	const port = status?.listeningPort;
+	if (typeof port === "number" && port > 0 && port !== daemonPortOf(target.url)) {
+		return { ...target, url: withReplacedPort(target.url, port) };
+	}
+	return target;
+}
+
+/**
+ * Start an SSH tunnel or Docker forward when Connect is pressed, then wait
+ * until the local port is live. A missing bridge leaves the stored URL alone
+ * so a browser or a user-run tunnel can still dial it.
+ */
+export async function ensureManagedForwardedTarget(options: {
+	target: ConnectionTarget;
+	defaultPort?: number;
+	bridge?: ShellBridge | null;
+	getStatus: () => ManagedTargetStatus | undefined;
+	timeoutMs?: number;
+	pollMs?: number;
+	cannotReachMessage: string;
+}): Promise<{ ok: true; effectiveTarget: ConnectionTarget } | { ok: false; message: string }> {
+	const { target } = options;
+	const current = options.getStatus();
+	if (current?.status === "running") {
+		return { ok: true, effectiveTarget: targetWithListeningPort(target, current) };
+	}
+	const bridge = options.bridge === undefined ? shellBridge() : options.bridge;
+	if (!bridge || managedStartBlocker(target, bridge.platform) !== null) {
+		return { ok: true, effectiveTarget: target };
+	}
+	const defaultPort = options.defaultPort ?? DEFAULT_DAEMON_PORT;
+	const localPort = daemonPortOf(target.url, defaultPort);
+	if (target.kind === "ssh") {
+		void bridge.startSshTunnel?.({
+			id: target.id,
+			localPort,
+			remotePort: remoteDaemonPort(target, defaultPort),
+			destination: target.sshHost ?? "",
+			sshPort: target.sshPort,
+			proxyJump: target.proxyJump,
+			keyPath: target.keyPath,
+		});
+	} else if (target.kind === "docker") {
+		void bridge.dockerExec?.({
+			id: target.id,
+			container: target.container ?? "",
+			port: localPort,
+			containerPort: remoteDaemonPort(target, defaultPort),
+			transport: dockerTransportOf(target),
+		});
+	}
+	const timeoutMs = options.timeoutMs ?? 20_000;
+	const pollMs = options.pollMs ?? 200;
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
+		const status = options.getStatus();
+		if (status?.status === "running") {
+			return { ok: true, effectiveTarget: targetWithListeningPort(target, status) };
+		}
+		if (status?.status === "failed") {
+			return {
+				ok: false,
+				message: status.error || status.stderr || options.cannotReachMessage,
+			};
+		}
+		await new Promise(resolve => setTimeout(resolve, pollMs));
+	}
+	return { ok: false, message: options.cannotReachMessage };
 }
 /**
  * The daemon port on the far side of a forward.

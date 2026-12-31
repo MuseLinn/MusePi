@@ -1,7 +1,8 @@
 import type { Crepe } from "@milkdown/crepe";
-import { t } from "@musepi/client-core";
+import { type RpcClient, t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { readHostFileDataUrl } from "../../lib/host-file";
 import { readMarkdownFrontMatter } from "./markdown-frontmatter";
 import { markdownHtmlView, markdownImagePath } from "./markdown-html";
 import { installMarkdownToolbarOverflow } from "./markdown-toolbar";
@@ -138,6 +139,7 @@ interface FileMarkdownEditorProps {
 	path: string;
 	name: string;
 	value: string;
+	rpc?: RpcClient;
 	onChange(text: string): void;
 	onSave(text: string): void;
 	onError(message: string): void;
@@ -150,7 +152,7 @@ export interface FileMarkdownEditorHandle {
 /** Single-column WYSIWYG. The parent owns disk state and draft caching; this
  * component owns only Crepe's document view and DOM resources. */
 export const FileMarkdownEditor = forwardRef<FileMarkdownEditorHandle, FileMarkdownEditorProps>(
-	function FileMarkdownEditor({ path, name, value, onChange, onSave, onError }, ref): ReactNode {
+	function FileMarkdownEditor({ path, name, value, rpc, onChange, onSave, onError }, ref): ReactNode {
 		const hostRef = useRef<HTMLDivElement | null>(null);
 		const crepeRef = useRef<Crepe | null>(null);
 		const valueRef = useRef(value);
@@ -212,15 +214,14 @@ export const FileMarkdownEditor = forwardRef<FileMarkdownEditorHandle, FileMarkd
 									if (/^(https?:|data:)/i.test(source)) return source;
 									const imagePath = markdownImagePath(path, source);
 									if (!imagePath) return "";
-									const result = await window.electronAPI?.readFileDataUrl(imagePath);
-									return result?.dataUrl ?? "";
+									return (await readHostFileDataUrl(imagePath, rpc)) ?? "";
 								},
 							},
 						},
 					});
 					// README raw HTML (`<p align="center">`, `<img>`, badges) renders
 					// through a node view; the atom's value still serializes verbatim.
-					next.editor.use(markdownHtmlView(path));
+					next.editor.use(markdownHtmlView(path, rpc ?? null));
 					crepe = next;
 					next.on(listener => {
 						listener.markdownUpdated((_ctx, markdown) => {
@@ -261,7 +262,7 @@ export const FileMarkdownEditor = forwardRef<FileMarkdownEditorHandle, FileMarkd
 				frontMatterRef.current = "";
 				if (crepe) void crepe.destroy().catch(() => {});
 			};
-		}, [path, name]);
+		}, [path, name, rpc]);
 
 		return (
 			<div

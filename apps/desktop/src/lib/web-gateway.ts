@@ -2,26 +2,58 @@
  * Web-hosted desktop gateway bootstrap helpers.
  *
  * When the full `apps/desktop` renderer is served over HTTP(S) by the daemon's
- * desktop gateway (`musepi serve --web-port <p> --remote-token <t>`), it
- * discovers its same-origin `/ws` endpoint from `/__daemon.json` and exchanges
- * the remote access token for an HttpOnly session cookie via `/__auth/login`.
+ * desktop gateway (`musepi serve --web-port <p>`, optionally with
+ * `--remote-token <t>`), it discovers its same-origin `/ws` endpoint from
+ * `/__daemon.json` and, when auth is required, exchanges the remote access
+ * token for an HttpOnly session cookie via `/__auth/login`.
  *
  * Non-gateway HTTP origins (Vite dev server, static `web-demo`) answer 404 or
  * HTML for `/__daemon.json`, so `probeWebGateway` returns `null` and boot
  * falls through unchanged.
  */
 
+import { resolveActiveTargetId } from "@musepi/client-core/src/lib/connection/target-store";
+import { type ConnectionTarget, LOCAL_TARGET_ID, stripToken } from "@musepi/client-core/src/lib/connection/targets";
 import { isElectron } from "./electron";
+
+type WebGatewayScope = "owner" | "viewer";
 
 export interface WebGatewayProbeResult {
 	wsUrl: string;
 	authRequired: boolean;
 	authenticated: boolean;
 	surface: "desktop" | "compat";
+	scope?: WebGatewayScope;
 }
 
 export type WebGatewayLoginResult =
 	{ ok: true } | { ok: false; status: number; reason: "invalid" | "rate_limited" | "network" };
+
+/**
+ * Point the built-in local row at the gateway's same-origin WebSocket.
+ * The stored loopback port stays on disk; only the in-memory connect URL changes,
+ * and leftover candidates are dropped so the browser never falls back to `:8300`.
+ */
+export function bindGatewayLocalTarget(target: ConnectionTarget, wsUrl: string): ConnectionTarget {
+	if (target.id !== LOCAL_TARGET_ID && target.kind !== "local") return target;
+	const { candidates: _candidates, ...rest } = target;
+	return { ...rest, url: wsUrl };
+}
+
+/**
+ * Which host row owns this endpoint when the shell is served by the desktop
+ * web gateway. Same-origin `/ws` is the local daemon even though the stored
+ * local row still names `ws://127.0.0.1:8300`.
+ */
+export function resolveGatewayActiveTargetId(
+	targets: readonly ConnectionTarget[],
+	daemonUrl: string,
+	chosenId: string | null,
+	gatewayWsUrl: string | null | undefined,
+): string | null {
+	if (gatewayWsUrl && stripToken(daemonUrl) === stripToken(gatewayWsUrl)) return LOCAL_TARGET_ID;
+	return resolveActiveTargetId(targets, daemonUrl, chosenId);
+}
 
 /** True when the document runs over HTTP(S) (outside Electron `file://`). */
 export function isWebHostedDocument(loc?: Pick<Location, "protocol">): boolean {
@@ -129,6 +161,7 @@ export async function probeWebGateway(options?: {
 	if (!wsPath || (surface !== "desktop" && !authRequired)) return null;
 
 	let authenticated = !authRequired;
+	let scope: WebGatewayScope | undefined = authRequired ? undefined : "owner";
 	if (authRequired) {
 		const hashToken = extractHashToken(loc.hash);
 		if (hashToken) {
@@ -138,8 +171,9 @@ export async function probeWebGateway(options?: {
 		try {
 			const statusRes = await fetchImpl("/__auth/status", { cache: "no-store", credentials: "same-origin" });
 			if (statusRes.ok) {
-				const status = (await statusRes.json()) as { authenticated?: unknown };
+				const status = (await statusRes.json()) as { authenticated?: unknown; scope?: unknown };
 				authenticated = status?.authenticated === true;
+				if (status?.scope === "owner" || status?.scope === "viewer") scope = status.scope;
 			}
 		} catch {
 			authenticated = false;
@@ -151,5 +185,6 @@ export async function probeWebGateway(options?: {
 		authRequired,
 		authenticated,
 		surface,
+		...(scope ? { scope } : {}),
 	};
 }

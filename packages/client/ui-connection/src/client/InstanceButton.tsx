@@ -16,7 +16,7 @@ import { t } from "@musepi/client-core";
 import { resolveSwitchActiveHost } from "@musepi/client-core/src/lib/connection/environment-switch";
 import { LOCAL_TARGET_ID, stripToken } from "@musepi/client-core/src/lib/connection/targets";
 import { projectRuntimeVersions } from "@musepi/client-core/src/lib/daemon-version";
-import { checkAppUpdates, getShellVersion, restartDaemon } from "@musepi/client-core/src/lib/electron";
+import { checkAppUpdates, getShellVersion, isElectron, restartDaemon } from "@musepi/client-core/src/lib/electron";
 import { getHostState, subscribeHost } from "@musepi/client-core/src/lib/managed-browser-host";
 import { buildWsUrl, type RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
 import { Icon } from "@musepi/client-ui-primitives";
@@ -431,45 +431,48 @@ export function InstanceButton({
 			</button>
 			{/* Process-level actions are isolated from the switch list by a
 			 * hairline, extra space and their own label: restarting the daemon
-			 * or quitting the app must never sit one slip away from a host row. */}
-			<div className="gui-instance-danger" data-instance-danger="">
-				<div className="gui-instance-section-label">{t("settings.instanceProcessActions")}</div>
-				{(!activeHost || onRestartDaemon) && (
+			 * or quitting the app must never sit one slip away from a host row.
+			 * A browser tab cannot restart the daemon or quit the app. */}
+			{isElectron() && (
+				<div className="gui-instance-danger" data-instance-danger="">
+					<div className="gui-instance-section-label">{t("settings.instanceProcessActions")}</div>
+					{(!activeHost || onRestartDaemon) && (
+						<button
+							type="button"
+							className="gui-view-opt"
+							data-instance-process-action="restart-daemon"
+							title={t("general.restartDaemonDescription")}
+							onClick={() => {
+								setOpen(false);
+								if (onRestartDaemon) {
+									onRestartDaemon();
+									return;
+								}
+								// Kill + respawn the local daemon on the same port: sessions persist
+								// and reconnect. Never run local port-kill against a remote/WSL endpoint.
+								const port = Number.parseInt(new URL(daemonUrl).port, 10);
+								if (Number.isFinite(port) && port > 0) void restartDaemon(port).catch(() => {});
+							}}
+						>
+							<Icon name="refresh" className="h-3.5 w-3.5" />
+							<span>{t("general.restartDaemon")}</span>
+						</button>
+					)}
 					<button
 						type="button"
 						className="gui-view-opt"
-						data-instance-process-action="restart-daemon"
-						title={t("general.restartDaemonDescription")}
+						data-instance-process-action="quit-app"
 						onClick={() => {
 							setOpen(false);
-							if (onRestartDaemon) {
-								onRestartDaemon();
-								return;
-							}
-							// Kill + respawn the local daemon on the same port: sessions persist
-							// and reconnect. Never run local port-kill against a remote/WSL endpoint.
-							const port = Number.parseInt(new URL(daemonUrl).port, 10);
-							if (Number.isFinite(port) && port > 0) void restartDaemon(port).catch(() => {});
+							// Electron: closing the only window quits the app.
+							window.close();
 						}}
 					>
-						<Icon name="refresh" className="h-3.5 w-3.5" />
-						<span>{t("general.restartDaemon")}</span>
+						<Icon name="close" className="h-3.5 w-3.5" />
+						<span>{t("general.quitApp")}</span>
 					</button>
-				)}
-				<button
-					type="button"
-					className="gui-view-opt"
-					data-instance-process-action="quit-app"
-					onClick={() => {
-						setOpen(false);
-						// Electron: closing the only window quits the app.
-						window.close();
-					}}
-				>
-					<Icon name="close" className="h-3.5 w-3.5" />
-					<span>{t("general.quitApp")}</span>
-				</button>
-			</div>
+				</div>
+			)}
 		</>
 	);
 

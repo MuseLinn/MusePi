@@ -20,11 +20,13 @@ import {
 } from "@embedpdf/plugin-viewport/react";
 import { useZoom, ZoomGestureWrapper, ZoomMode, ZoomPluginPackage } from "@embedpdf/plugin-zoom/react";
 import { t } from "@musepi/client-core";
+import type { RpcClient } from "@musepi/client-core";
 import { eventMatches } from "@musepi/client-ui-primitives";
 import type { PdfQuoteAnchor } from "@musepi/pi-wire";
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { openHostFile } from "../../lib/host-file";
 import PdfToolbar from "./PdfToolbar";
 
 const DOCUMENT_ID = "main";
@@ -128,10 +130,12 @@ function PdfViewport({ documentId, children }: { documentId: string; children: R
 
 function PdfReader({
 	path,
+	rpc,
 	onSelection,
 	restore,
 }: {
 	path: string;
+	rpc?: RpcClient;
 	onSelection: (selection: PdfEditorSelection | null) => void;
 	restore?: PdfRestoreRequest;
 }): ReactNode {
@@ -271,6 +275,7 @@ function PdfReader({
 		>
 			<PdfToolbar
 				path={path}
+				rpc={rpc}
 				pageInput={pageInput}
 				currentPage={scroll.state.currentPage}
 				totalPages={scroll.state.totalPages}
@@ -379,6 +384,7 @@ interface PdfPreviewProps {
 	data: ArrayBuffer;
 	name: string;
 	path: string;
+	rpc?: RpcClient;
 	onSelection: (selection: PdfEditorSelection | null) => void;
 	restore?: PdfRestoreRequest;
 }
@@ -398,10 +404,11 @@ export function usePdfLoadTimeout(timeoutMs: number = PDF_LOAD_TIMEOUT_MS): bool
 
 function PdfDocument({
 	path,
+	rpc,
 	onSelection,
 	restore,
 	onRetry,
-}: Pick<PdfPreviewProps, "path" | "onSelection" | "restore"> & { onRetry(): void }): ReactNode {
+}: Pick<PdfPreviewProps, "path" | "rpc" | "onSelection" | "restore"> & { onRetry(): void }): ReactNode {
 	const loadTimedOut = usePdfLoadTimeout();
 	return (
 		<DocumentContent documentId={DOCUMENT_ID}>
@@ -421,7 +428,7 @@ function PdfDocument({
 								<button
 									type="button"
 									className="gui-btn gui-btn-sm"
-									onClick={() => void window.electronAPI?.openWith("", path)}
+									onClick={() => void openHostFile(path, rpc)}
 								>
 									{t("settings.openDefaultApp")}
 								</button>
@@ -429,7 +436,7 @@ function PdfDocument({
 						</div>
 					);
 				}
-				return isLoaded ? <PdfReader path={path} onSelection={onSelection} restore={restore} /> : null;
+				return isLoaded ? <PdfReader path={path} rpc={rpc} onSelection={onSelection} restore={restore} /> : null;
 			}}
 		</DocumentContent>
 	);
@@ -439,6 +446,7 @@ function PdfEngine({
 	data,
 	name,
 	path,
+	rpc,
 	onSelection,
 	restore,
 	onRetry,
@@ -493,11 +501,7 @@ function PdfEngine({
 					<button type="button" className="gui-btn gui-btn-sm" onClick={onRetry}>
 						{t("settings.retry")}
 					</button>
-					<button
-						type="button"
-						className="gui-btn gui-btn-sm"
-						onClick={() => void window.electronAPI?.openWith("", path)}
-					>
+					<button type="button" className="gui-btn gui-btn-sm" onClick={() => void openHostFile(path, rpc)}>
 						{t("settings.openDefaultApp")}
 					</button>
 				</div>
@@ -506,7 +510,7 @@ function PdfEngine({
 	}
 	return (
 		<EmbedPDF engine={engine} plugins={plugins}>
-			<PdfDocument path={path} onSelection={onSelection} restore={restore} onRetry={onRetry} />
+			<PdfDocument path={path} rpc={rpc} onSelection={onSelection} restore={restore} onRetry={onRetry} />
 		</EmbedPDF>
 	);
 }

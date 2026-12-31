@@ -2223,6 +2223,7 @@ export const tools = {
 	"tools.gatewayStatusRevoked": "已撤销",
 	"tools.gatewayStatusOnline": "在线",
 	"tools.gatewayStatusOffline": "离线",
+	"tools.gatewayGrantExpires": "{when} 到期",
 	"tools.composerSteer": "即时引导",
 	"tools.composerFollowUp": "排队追问",
 	"tools.composerSlashBtw": "发起旁路提问，不污染上下文",

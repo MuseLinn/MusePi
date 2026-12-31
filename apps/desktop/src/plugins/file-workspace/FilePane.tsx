@@ -89,7 +89,7 @@ import { MorphIcon } from "morphicons/react";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { builtinFileViewers, type BuiltinViewerDeps } from "../../lib/builtin-file-viewers";
-import { openExternalUrl, openPathInFileManager } from "../../lib/electron";
+import { copyToClipboard, openExternalUrl, openPathInFileManager } from "../../lib/electron";
 import {
 	loadDocxPreview,
 	loadFileCodeEditor,
@@ -107,6 +107,7 @@ import {
 	writeShowHidden,
 	writeShowIgnored,
 } from "../../lib/git-prefs";
+import { openHostFile, readHostFileDataUrl } from "../../lib/host-file";
 import { htmlPreviewRequiresBuild, inlineHtmlPreviewStyles, withHtmlPreviewBase } from "../../lib/html-preview";
 import { downloadMarkdownDocx } from "../../lib/markdown-docx";
 import { createMcpAppCallbacks } from "../../lib/mcp-apps-client";
@@ -1051,7 +1052,7 @@ export function FilePane({
 				});
 				if (request !== previewRequestRef.current) return true;
 				if (result === undefined) {
-					await window.electronAPI?.openWith("", absPath);
+					await openHostFile(absPath, rpc);
 					if (request !== previewRequestRef.current) return true;
 					setPreview({ path: absPath, name: entry.name, size: res.size ?? bytes.length, external: true });
 					return true;
@@ -1272,16 +1273,16 @@ export function FilePane({
 				continue;
 			}
 			img.dataset.filepanePending = "true";
-			void Promise.resolve(window.electronAPI?.readFileDataUrl(path))
-				.then(result => {
+			void readHostFileDataUrl(path, rpc)
+				.then(dataUrl => {
 					delete img.dataset.filepanePending;
-					if (!result?.dataUrl || !img.isConnected) return;
-					PREVIEW_IMAGE_CACHE.set(path, result.dataUrl);
+					if (!dataUrl || !img.isConnected) return;
+					PREVIEW_IMAGE_CACHE.set(path, dataUrl);
 					if (PREVIEW_IMAGE_CACHE.size > PREVIEW_IMAGE_CACHE_MAX) {
 						const oldest = PREVIEW_IMAGE_CACHE.keys().next().value;
 						if (oldest !== undefined) PREVIEW_IMAGE_CACHE.delete(oldest);
 					}
-					img.src = result.dataUrl;
+					img.src = dataUrl;
 				})
 				.catch(() => {
 					// Unreadable asset: show the browser's alt/broken state rather
@@ -1289,7 +1290,7 @@ export function FilePane({
 					delete img.dataset.filepanePending;
 				});
 		}
-	}, [preview, mdRender, edit, mdPreviewText]);
+	}, [preview, mdRender, edit, mdPreviewText, rpc]);
 
 	// A file preview's links belong to the file, not to the chat: web links
 	// open in the system browser, and rendered local paths open in this pane
@@ -1327,7 +1328,7 @@ export function FilePane({
 				? absolute.toLowerCase().startsWith(`${root.toLowerCase()}/`)
 				: absolute.startsWith(`${root}/`);
 			if (!inside) {
-				void window.electronAPI?.openWith("", absolute);
+				void openHostFile(absolute, rpc);
 				return;
 			}
 			const rel = absolute.slice(root.length + 1);
@@ -1335,7 +1336,7 @@ export function FilePane({
 		};
 		container.addEventListener("click", handleClick, true);
 		return () => container.removeEventListener("click", handleClick, true);
-	}, [preview, mdRender, edit, cwd, openFile, mdPreviewText]);
+	}, [preview, mdRender, edit, cwd, openFile, mdPreviewText, rpc]);
 
 	const toggleDir = useCallback((path: string): void => {
 		setCollapsed(prev => {
@@ -1349,7 +1350,7 @@ export function FilePane({
 	const copyPath = useCallback(
 		async (entry: WorkspaceEntry): Promise<void> => {
 			try {
-				await window.electronAPI?.copyText(resolveNativeFilePath(cwd, entry.path));
+				await copyToClipboard(resolveNativeFilePath(cwd, entry.path));
 			} catch {
 				// clipboard unavailable — nothing to do
 			}
@@ -1684,7 +1685,7 @@ export function FilePane({
 			items.push({
 				label: t("general.openApp"),
 				icon: "external-link",
-				onSelect: () => void window.electronAPI?.openWith("", absPath),
+				onSelect: () => void openHostFile(absPath, rpc),
 			});
 		}
 		items.push({ label: t("settings.rename"), icon: "pencil", onSelect: () => startRename(entry, depth) });
@@ -1738,7 +1739,7 @@ export function FilePane({
 				aria-label={t("general.openApp")}
 				onClick={ev => {
 					ev.stopPropagation();
-					void window.electronAPI?.openWith("", resolveNativeFilePath(cwd, entry.path));
+					void openHostFile(resolveNativeFilePath(cwd, entry.path), rpc);
 				}}
 			>
 				<ExternalLink size={12} />
@@ -2167,7 +2168,7 @@ export function FilePane({
 								>
 									<Quote size={12} />
 								</button>
-								<FileOpenWith path={preview.path} />
+								<FileOpenWith path={preview.path} rpc={rpc} />
 								<button
 									type="button"
 									className="gui-btn gui-btn-icon"
@@ -2280,7 +2281,7 @@ export function FilePane({
 										)}
 									</div>
 								)}
-								{preview.docxBytes && <DocxPreview data={preview.docxBytes} path={preview.path} />}
+								{preview.docxBytes && <DocxPreview data={preview.docxBytes} path={preview.path} rpc={rpc} />}
 								{preview.office && edit && (
 									<Suspense fallback={<p className="gui-filepane-empty">{t("settings.loading2")}</p>}>
 										<FileOfficePreview
@@ -2411,6 +2412,7 @@ export function FilePane({
 											data={preview.pdfBytes}
 											name={preview.name}
 											path={preview.path}
+											rpc={rpc}
 											onSelection={setPdfSelection}
 											restore={
 												openRequest?.pdf
@@ -2441,7 +2443,7 @@ export function FilePane({
 											<button
 												type="button"
 												className="gui-btn"
-												onClick={() => void window.electronAPI?.openWith("", preview.pluginPanel!.filePath)}
+												onClick={() => void openHostFile(preview.pluginPanel!.filePath, rpc)}
 											>
 												{t("general.openApp")}
 											</button>
@@ -2486,9 +2488,7 @@ export function FilePane({
 				}
 				onAsk={(text, x, y) => window.dispatchEvent(new CustomEvent("musepi-gui-ask", { detail: { text, x, y } }))}
 				onCopy={text => {
-					const copy = window.electronAPI?.copyText(text);
-					if (copy) void copy.catch(() => {});
-					else void navigator.clipboard?.writeText(text);
+					void copyToClipboard(text);
 				}}
 			/>
 			<ContextMenu
@@ -2549,7 +2549,7 @@ export function FilePane({
 									icon: "copy",
 									onSelect: () => {
 										setPreviewMenu(null);
-										window.electronAPI?.copyText(preview.path).catch(() => {});
+										void copyToClipboard(preview.path);
 									},
 								},
 								...(extOf(preview.name) === "md"
@@ -2767,6 +2767,7 @@ function FileEditor({
 						path={path}
 						name={name}
 						value={value}
+						rpc={rpc}
 						onChange={onChange}
 						onSave={onSave}
 						onError={onMarkdownError}
@@ -2810,7 +2811,7 @@ function FileEditor({
 
 /** .docx preview: docx-preview renders into a container element. Errors
  *  (encrypted/corrupt documents) surface as a note with the OS fallback. */
-function DocxPreview({ data, path }: { data: ArrayBuffer; path: string }): ReactNode {
+function DocxPreview({ data, path, rpc }: { data: ArrayBuffer; path: string; rpc: RpcClient }): ReactNode {
 	const containerRef = useRef<HTMLDivElement | null>(null);
 	const [failed, setFailed] = useState(false);
 	useEffect(() => {
@@ -2844,11 +2845,7 @@ function DocxPreview({ data, path }: { data: ArrayBuffer; path: string }): React
 	return failed ? (
 		<p className="gui-error">
 			{t("peer.cannotPreviewFile")} —{" "}
-			<button
-				type="button"
-				className="gui-btn gui-btn-sm"
-				onClick={() => window.electronAPI?.openWith("", path).catch(() => {})}
-			>
+			<button type="button" className="gui-btn gui-btn-sm" onClick={() => void openHostFile(path, rpc)}>
 				{t("settings.openDefaultApp")}
 			</button>
 		</p>

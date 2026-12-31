@@ -10879,8 +10879,14 @@ export async function startDaemon(
 	const sockets = new Set<net.Socket>();
 	let connCounter = 0;
 
+	// CLI `musepi serve --web-port` is the browser desktop client. The Electron
+	// shell always passes `--parent-pid` and still needs the compat bundle
+	// unless `--web-surface` is set explicitly.
 	const webSurface: "desktop" | "compat" =
-		options.webSurface ?? (options.remoteToken && options.webPort !== undefined ? "desktop" : "compat");
+		options.webSurface ??
+		(options.webPort !== undefined && (Boolean(options.remoteToken) || options.parentPid === undefined)
+			? "desktop"
+			: "compat");
 	// Optional browser-reachable transport: ws://127.0.0.1:wsPort (JSON-RPC
 	// over WebSocket text frames). Browsers cannot speak unix sockets, so the
 	// GUI connects here; the unix socket stays the local CLI path.
@@ -10932,6 +10938,10 @@ export async function startDaemon(
 	let webHandle: DaemonWebHandle | null = null;
 	if (options.webPort !== undefined) {
 		try {
+			// Loopback desktop UI without --remote-token is the local-browser
+			// equivalent of the Electron window: same SPA, same-origin /ws, no
+			// login gate. LAN bind and any remote token still require auth.
+			const desktopRequiresAuth = options.webLan === true || Boolean(options.remoteToken);
 			webHandle =
 				webSurface === "desktop"
 					? await startDaemonWeb({
@@ -10941,7 +10951,7 @@ export async function startDaemon(
 							confirmLan: options.webLan === true,
 							wsPort: wsHandle?.port,
 							token: wsToken,
-							requireAuth: true,
+							requireAuth: desktopRequiresAuth,
 							grantStore: server.gatewayGrants(),
 							cookieKey: server.gatewayGrants().getOrCreateCookieKey(),
 							ws: {

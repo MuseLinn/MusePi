@@ -2284,6 +2284,7 @@ export const tools = {
 	"tools.gatewayStatusRevoked": "Revoked",
 	"tools.gatewayStatusOnline": "Online",
 	"tools.gatewayStatusOffline": "Offline",
+	"tools.gatewayGrantExpires": "Expires {when}",
 	"tools.composerSteer": "Steer",
 	"tools.composerFollowUp": "Follow up",
 	"tools.composerSlashBtw": "Side question without affecting context",
