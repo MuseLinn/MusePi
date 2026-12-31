@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { FileType, glob } from "@musepi/pi-natives";
+import type { FileType } from "@musepi/pi-natives";
 import {
 	CONFIG_DIR_NAME,
 	getAgentDir,
@@ -22,6 +22,10 @@ import { type ConfiguredThinkingLevel, parseConfiguredThinkingLevel } from "../t
 import { normalizeToolNames } from "../tools/builtin-names";
 import { realpathIfExists, resolveContainedPath } from "./contained-path";
 import { buildPluginDirRoot } from "./plugin-dir-roots";
+
+async function nativeGlob() {
+	return import("@musepi/pi-natives");
+}
 
 /**
  * Standard paths for each config source.
@@ -350,6 +354,7 @@ async function globIf(
 	recursive: boolean = true,
 ): Promise<Array<{ path: string }>> {
 	try {
+		const { glob } = await nativeGlob();
 		const result = await glob({ pattern, path: dir, gitignore: true, hidden: false, fileType, recursive });
 		return result.matches;
 	} catch {
@@ -517,6 +522,7 @@ export async function loadFilesFromDir<T>(
 	// Use native glob for fast scanning with gitignore support
 	let matches: Array<{ path: string }>;
 	try {
+		const { glob, FileType } = await nativeGlob();
 		const result = await glob({
 			pattern,
 			path: dir,
@@ -645,6 +651,7 @@ async function readExtensionModuleManifest(
 export async function discoverExtensionModulePaths(_ctx: LoadContext, dir: string): Promise<string[]> {
 	const discovered = new Set<string>();
 	// Find all candidate files in parallel using glob
+	const { FileType } = await nativeGlob();
 	const [directFiles, globIndexFiles, globPackageJsonFiles, linkedFiles] = await Promise.all([
 		// 1. Direct *.ts or *.js files
 		globIf(dir, "*.{ts,js}", FileType.File, false),

@@ -2917,9 +2917,9 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		}
 		flush(!working);
 		return { artifacts, files, sources, presented };
-	}, [entries, results, working]);
+	}, [topologyKey, entries, entries.length, results, working]);
 	const turnArtifactsByFinal = turnSurfacesByFinal.artifacts;
-	const artifactRevisions = useMemo(() => computeArtifactRevisions(entries), [entries]);
+	const artifactRevisions = useMemo(() => computeArtifactRevisions(entries), [topologyKey, entries, entries.length]);
 	// Track widget calls observed while a turn is actively running so opening
 	// an old historical session never fires an automatic repair turn.
 	const liveWidgetCallsRef = useRef<{ sessionKey: string | undefined; ids: Set<string> }>({
@@ -3513,7 +3513,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		});
 		flush();
 		return { byAnchor, suppressed };
-	}, [entries, showThinking, working, lane, botChat]);
+	}, [topologyKey, entries, entries.length, showThinking, working, lane, botChat]);
 
 	// 工具调用汇总 (Kimi parity): consecutive work runs (round-collapse
 	// .buildToolRuns — streaming live tail exempt) summarized per run at the

@@ -242,18 +242,21 @@ export function agentSignalsFromSnapshot(
 			: null;
 
 	const context = snap.state?.contextUsage;
-	const stamps: number[] = [];
-	if (lastTool?.startedAt) stamps.push(lastTool.startedAt);
-	if (typeof snap.state?.pausedAt === "number") stamps.push(snap.state.pausedAt);
-	for (const entry of snap.entries ?? []) {
+	let lastAt = 0;
+	if (lastTool?.startedAt) lastAt = Math.max(lastAt, lastTool.startedAt);
+	if (typeof snap.state?.pausedAt === "number") lastAt = Math.max(lastAt, snap.state.pausedAt);
+	const entries = snap.entries ?? [];
+	for (let i = entries.length - 1; i >= 0; i--) {
 		try {
-			const at = entryStartMs(entry);
-			if (Number.isFinite(at)) stamps.push(at);
+			const at = entryStartMs(entries[i]!);
+			if (Number.isFinite(at)) {
+				lastAt = Math.max(lastAt, at);
+				break;
+			}
 		} catch {
 			// malformed journal row: skip the timestamp, keep the facts
 		}
 	}
-	const lastAt = stamps.length > 0 ? Math.max(...stamps) : 0;
 	const idleMs = extras.now && lastAt > 0 ? Math.max(0, extras.now - lastAt) : undefined;
 
 	return {

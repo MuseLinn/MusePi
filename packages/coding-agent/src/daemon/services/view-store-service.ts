@@ -166,4 +166,9 @@ export class ViewStoreService implements DaemonService {
 	firstUserMessage(sessionId: string): string {
 		return this.#store?.firstUserMessage(sessionId) ?? "";
 	}
+
+	/** 多会话最早用户消息，一次查询代替逐行 SQLite。 */
+	firstUserMessages(sessionIds: readonly string[]): Record<string, string> {
+		return this.#store?.firstUserMessages?.(sessionIds) ?? {};
+	}
 }

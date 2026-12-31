@@ -579,7 +579,9 @@ import {
 import { WELCOME_MODES_FALLBACK } from "./lib/welcome-modes";
 import { BotLaneFirstRun } from "./plugins/bot-lane/BotLaneFirstRun";
 import { faceOf } from "./plugins/bot-lane/panel";
-import { CommandPalette } from "./plugins/settings-shell/CommandPalette";
+const CommandPalette = lazy(() =>
+	import("./plugins/settings-shell/CommandPalette").then(m => ({ default: m.CommandPalette })),
+);
 
 /** Cold-boot landing preference: `"home"` (default) opens straight onto the
  *  Empty Home / New Chat canvas without blocking on heavy transcript hydration;
@@ -4343,9 +4345,11 @@ function AppInner(): ReactNode {
 	// A capsule click morphs the palette out of the capsule (and back on
 	// close); ⌘K and menu invocations open plainly.
 	const [paletteOpen, setPaletteOpen] = useState(false);
+	const [paletteMounted, setPaletteMounted] = useState(false);
 	const paletteOriginRef = useRef<HTMLElement | null>(null);
 	const openPalette = (origin?: HTMLElement | null): void => {
 		paletteOriginRef.current = origin ?? null;
+		setPaletteMounted(true);
 		if (origin) {
 			morphSurfaceFrom(origin, "command-palette", () => setPaletteOpen(true));
 		} else {
@@ -14201,32 +14205,39 @@ function AppInner(): ReactNode {
 					onClose={() => setShortcutsOpen(false)}
 					onOpenSettings={() => openSettings("shortcuts")}
 				/>{" "}
-				<CommandPalette
-					open={paletteOpen}
-					onClose={closePalette}
-					rpc={rpc}
-					sessions={recentSessions}
-					onNewSession={startNewTask}
-					onOpenWorkspace={() => {
-						addProject();
-					}}
-					onSettings={openSettings}
-					onToggleSidebar={toggleSidebar}
-					onToggleTerminal={toggleTerminalDock}
-					onTogglePreview={toggleRightPanel}
-					onSelectSession={selectSession}
-					onOpenCapability={capabilityAvailable ? () => viewSwapRef.current("capability") : undefined}
-					onToggleFocusMode={() =>
-						withViewTransition(() => setFocusMode(v => !v), { surfaceOnly: true, extraClass: "gui-vt-focus" })
-					}
-					onOpenShortcuts={() => setShortcutsOpen(true)}
-					onImportSessions={() => setImportOpen(true)}
-					onShowWhatsNew={() => window.dispatchEvent(new CustomEvent("musepi-open-announcement"))}
-					onOpenSetting={(section, key) => {
-						openSettings(section);
-						setSettingsRow({ section, key, nonce: Date.now() });
-					}}
-				/>
+				{paletteMounted ? (
+					<Suspense fallback={null}>
+						<CommandPalette
+							open={paletteOpen}
+							onClose={closePalette}
+							rpc={rpc}
+							sessions={recentSessions}
+							onNewSession={startNewTask}
+							onOpenWorkspace={() => {
+								addProject();
+							}}
+							onSettings={openSettings}
+							onToggleSidebar={toggleSidebar}
+							onToggleTerminal={toggleTerminalDock}
+							onTogglePreview={toggleRightPanel}
+							onSelectSession={selectSession}
+							onOpenCapability={capabilityAvailable ? () => viewSwapRef.current("capability") : undefined}
+							onToggleFocusMode={() =>
+								withViewTransition(() => setFocusMode(v => !v), {
+									surfaceOnly: true,
+									extraClass: "gui-vt-focus",
+								})
+							}
+							onOpenShortcuts={() => setShortcutsOpen(true)}
+							onImportSessions={() => setImportOpen(true)}
+							onShowWhatsNew={() => window.dispatchEvent(new CustomEvent("musepi-open-announcement"))}
+							onOpenSetting={(section, key) => {
+								openSettings(section);
+								setSettingsRow({ section, key, nonce: Date.now() });
+							}}
+						/>
+					</Suspense>
+				) : null}
 				{/* Process-global freeze overlay: covers the entire window
 				 * (settings dialogs included) with a frosted-glass scrim. */}
 				<GlobalPauseOverlay

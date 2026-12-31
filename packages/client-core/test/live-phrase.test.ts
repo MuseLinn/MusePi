@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from "bun:test";
 import { extractLiveSubCalls, livePhraseFor, phraseAt } from "../src/components/transcript/live-phrase";
 import { setLocale } from "../src/i18n/index.js";
-import { agentSignalsFromSnapshot } from "../src/lib/agent-signals";
+import { agentSignalsFromSnapshot, type AgentSignalSource } from "../src/lib/agent-signals";
 
 afterAll(() => {
 	setLocale("en-US");
@@ -214,5 +214,30 @@ describe("livePhraseFor run_code subCall piercing", () => {
 		});
 		expect(emptySig.toolName).toBe("run_code");
 		expect(emptySig.activity).toBe("working");
+	});
+
+	it("derives idleMs from the newest transcript timestamp", () => {
+		const sig = agentSignalsFromSnapshot(
+			{
+				entries: [
+					{
+						type: "message",
+						id: "u1",
+						parentId: null,
+						timestamp: "2026-01-01T00:00:00.000Z",
+						message: { role: "user", content: "hi", timestamp: 1_000 },
+					},
+					{
+						type: "message",
+						id: "a1",
+						parentId: "u1",
+						timestamp: "2026-01-01T00:00:05.000Z",
+						message: { role: "assistant", content: "hello", timestamp: 5_000 },
+					},
+				] as AgentSignalSource["entries"],
+			},
+			{ now: 8_000 },
+		);
+		expect(sig.idleMs).toBe(3_000);
 	});
 });

@@ -278,6 +278,8 @@ export class ViewStore {
 	 *  O(limit) ORDER BY seq DESC LIMIT ? tail reads and O(delta) streaming saves. */
 	#entryIndex = new Map<string, Map<string, number>>();
 	#entryMaxSeq = new Map<string, number>();
+	/** Last persisted agents payload per session — skip DELETE+INSERT when unchanged. */
+	#lastAgentsJson = new Map<string, string>();
 
 	constructor(dbPath: string, options?: ViewStoreOptions) {
 		this.#hooks = options?.hooks;
@@ -795,14 +797,25 @@ export class ViewStore {
 				if (appends > 0) this.#hooks?.onMessageRows?.("append", appends);
 			}
 
-			this.#db.query("DELETE FROM agents WHERE session_id = ?").run(sessionId);
-			if (snapshot.agents.length > 0) {
-				const insertAgentStmt = this.#db.query(
-					"INSERT INTO agents (session_id, id, kind, status, created_at, last_activity) VALUES (?, ?, ?, ?, ?, ?)",
-				);
-				for (const agent of snapshot.agents) {
-					insertAgentStmt.run(sessionId, agent.id, agent.kind, agent.status, agent.createdAt, agent.lastActivity);
+			const agentsJson = JSON.stringify(snapshot.agents);
+			if (this.#lastAgentsJson.get(sessionId) !== agentsJson) {
+				this.#db.query("DELETE FROM agents WHERE session_id = ?").run(sessionId);
+				if (snapshot.agents.length > 0) {
+					const insertAgentStmt = this.#db.query(
+						"INSERT INTO agents (session_id, id, kind, status, created_at, last_activity) VALUES (?, ?, ?, ?, ?, ?)",
+					);
+					for (const agent of snapshot.agents) {
+						insertAgentStmt.run(
+							sessionId,
+							agent.id,
+							agent.kind,
+							agent.status,
+							agent.createdAt,
+							agent.lastActivity,
+						);
+					}
 				}
+				this.#lastAgentsJson.set(sessionId, agentsJson);
 			}
 		})();
 	}
@@ -1162,6 +1175,99 @@ export class ViewStore {
 		return row ? contentToText(row.content).trim() : "";
 	}
 
+	/** Earliest user message text for many sessions in one query. */
+	firstUserMessages(sessionIds: readonly string[]): Record<string, string> {
+		const ids = [...new Set(sessionIds.filter(id => typeof id === "string" && id.length > 0))];
+		if (ids.length === 0) return {};
+		const placeholders = ids.map(() => "?").join(", ");
+		const rows = this.#db
+			.query(
+				`SELECT m.session_id AS sessionId, m.content
+				 FROM messages m
+				 JOIN (
+					SELECT session_id, MIN(seq) AS seq
+					FROM messages
+					WHERE role = 'user' AND session_id IN (${placeholders})
+					GROUP BY session_id
+				 ) head ON head.session_id = m.session_id AND head.seq = m.seq`,
+			)
+			.all(...ids) as Array<{ sessionId: string; content: string }>;
+		const titles: Record<string, string> = {};
+		for (const row of rows) titles[row.sessionId] = contentToText(row.content).trim();
+		return titles;
+	}
+
+	/** Parse every persisted entry for a session without hydrating a full snapshot. */
+	loadEntries(sessionId: string): unknown[] | undefined {
+		const countRow = this.#db
+			.query("SELECT COUNT(*) AS total FROM session_entries WHERE session_id = ?")
+			.get(sessionId) as { total: number } | null;
+		if ((countRow?.total ?? 0) > 0) {
+			const entryRows = this.#db
+				.query("SELECT entry_json FROM session_entries WHERE session_id = ? ORDER BY seq ASC")
+				.all(sessionId) as Array<{ entry_json: string }>;
+			return entryRows.map(r => JSON.parse(r.entry_json) as unknown);
+		}
+		return this.load(sessionId)?.entries;
+	}
+
+	/**
+	 * Page persisted entries before `beforeId` without loading the rest of
+	 * the transcript. New-format `session_entries` rows only; legacy inline
+	 * snapshots return undefined so the caller can fall back to `load()`.
+	 */
+	loadHistoryPage(
+		sessionId: string,
+		beforeId: string | undefined,
+		max: number,
+	):
+		| {
+				entries: unknown[];
+				hasMore: boolean;
+				remaining: number;
+				nextBeforeId: string | null;
+				stale: boolean;
+		  }
+		| undefined {
+		const countRow = this.#db
+			.query("SELECT COUNT(*) AS total FROM session_entries WHERE session_id = ?")
+			.get(sessionId) as { total: number } | null;
+		const total = countRow?.total ?? 0;
+		if (total <= 0) return undefined;
+		let start = total;
+		if (beforeId) {
+			const anchor = this.#db
+				.query(
+					`SELECT seq FROM session_entries
+					 WHERE session_id = ? AND json_extract(entry_json, '$.id') = ?
+					 ORDER BY seq DESC LIMIT 1`,
+				)
+				.get(sessionId, beforeId) as { seq: number } | null;
+			if (!anchor) {
+				return { entries: [], hasMore: false, remaining: 0, nextBeforeId: null, stale: true };
+			}
+			start = anchor.seq;
+		}
+		const from = Math.max(0, start - max);
+		const rows = this.#db
+			.query(
+				`SELECT entry_json FROM session_entries
+				 WHERE session_id = ? AND seq >= ? AND seq < ?
+				 ORDER BY seq ASC`,
+			)
+			.all(sessionId, from, start) as Array<{ entry_json: string }>;
+		const entries = rows.map(r => JSON.parse(r.entry_json) as unknown);
+		return {
+			entries,
+			hasMore: from > 0,
+			remaining: from,
+			nextBeforeId: (entries[0] as { id?: unknown } | undefined)?.id
+				? String((entries[0] as { id: unknown }).id)
+				: null,
+			stale: false,
+		};
+	}
+
 	remove(sessionId: string): void {
 		this.#db.transaction(() => {
 			this.#db.query("DELETE FROM materialized_sessions WHERE session_id = ?").run(sessionId);
@@ -1178,6 +1284,7 @@ export class ViewStore {
 		this.#lastJsonAt.delete(sessionId);
 		this.#entryIndex.delete(sessionId);
 		this.#entryMaxSeq.delete(sessionId);
+		this.#lastAgentsJson.delete(sessionId);
 	}
 
 	close(): void {

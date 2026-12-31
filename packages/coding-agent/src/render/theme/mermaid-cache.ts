@@ -21,6 +21,7 @@ export interface MermaidResolveOptions extends MermaidAsciiRenderOptions {
 // layout-direction variant + source. Width selection happens per call against
 // the cached renders, so a terminal resize re-decides without re-rendering.
 const cache = new Map<string, string | null>();
+const MERMAID_CACHE_LIMIT = 100;
 
 /** Widest rendered row in display columns (ANSI- and CJK-aware). */
 function asciiDisplayWidth(ascii: string): number {
@@ -44,6 +45,11 @@ function renderVariant(
 
 	const ascii = renderMermaidAsciiSafe(source, direction ? { ...baseOptions, direction } : baseOptions);
 	cache.set(key, ascii);
+	while (cache.size > MERMAID_CACHE_LIMIT) {
+		const oldest = cache.keys().next().value;
+		if (oldest === undefined) break;
+		cache.delete(oldest);
+	}
 	return ascii;
 }
 

@@ -155,13 +155,13 @@ const rewriteLocks = new Map<string, Promise<void>>();
 function withRewriteLock(filePath: string, fn: () => Promise<void>): Promise<void> {
 	const prev = rewriteLocks.get(filePath) ?? Promise.resolve();
 	const next = prev.then(fn, fn);
-	rewriteLocks.set(
-		filePath,
-		next.catch(() => {
-			// keep the chain alive for the next caller
-		}),
-	);
-	return next;
+	const held = next.catch(() => {
+		// keep the chain alive for the next caller
+	});
+	rewriteLocks.set(filePath, held);
+	return next.finally(() => {
+		if (rewriteLocks.get(filePath) === held) rewriteLocks.delete(filePath);
+	});
 }
 
 /**
@@ -817,7 +817,9 @@ export class AppendJournal {
 	}
 
 	async #doClose(): Promise<void> {
-		withFd(this.filePath).delete(this);
+		const fds = withFd(this.filePath);
+		fds.delete(this);
+		if (fds.size === 0) fdRegistry.delete(this.filePath);
 		if (this.#fd !== null) {
 			await this.flush();
 			await this.#fd.close();

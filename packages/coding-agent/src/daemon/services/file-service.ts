@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { FileType, type GlobMatch, listWorkspace } from "@musepi/pi-natives";
+import type { GlobMatch } from "@musepi/pi-natives";
 import type { FileIndexService } from "../../file-index";
 import type { FsOpResult } from "../fs-ops";
 import {
@@ -287,8 +287,11 @@ export class FileService implements DaemonService {
 			scanRoot = resolved;
 		}
 		let result: { entries: readonly GlobMatch[]; truncated: boolean };
+		let dirFileType = 2;
 		try {
-			const scan = await listWorkspace({
+			const natives = await import("@musepi/pi-natives");
+			dirFileType = natives.FileType.Dir;
+			const scan = await natives.listWorkspace({
 				path: scanRoot,
 				maxDepth,
 				hidden: true,
@@ -347,7 +350,7 @@ export class FileService implements DaemonService {
 				entries.push({
 					name: item.name,
 					path: parentPath ? `${parentPath}/${item.name}` : item.name,
-					isDir: item.entry.fileType === FileType.Dir,
+					isDir: item.entry.fileType === dirFileType,
 					isSymlink: item.entry.isSymlink === true,
 					linkTarget: item.entry.linkTarget,
 					size: item.entry.size ?? 0,

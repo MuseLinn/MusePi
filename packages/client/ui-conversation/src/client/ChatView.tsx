@@ -4629,7 +4629,10 @@ export function ChatView({
 			cancelled = true;
 		};
 	}, [rpc, store, store?.sessionId]);
-	const loadedTurns = useMemo(() => buildTurnIndex(snap?.entries ?? []), [snap?.entries]);
+	const loadedTurns = useMemo(
+		() => buildTurnIndex(snap?.entries ?? []),
+		[snap?.sessionId, snap?.structureRev, snap?.entries.length],
+	);
 	const railTurns = useMemo(() => {
 		if (!daemonTurns) return loadedTurns;
 		const byId = new Map(daemonTurns.map(turn => [turn.entryId, turn]));
