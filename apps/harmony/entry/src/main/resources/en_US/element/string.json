@@ -2253,6 +2253,13 @@
     { "name": "live_view_done", "value": "Done" },
     { "name": "live_view_offline", "value": "Offline" },
     { "name": "header_phase_approval", "value": "Approval required" },
-    { "name": "header_phase_tool", "value": "Running tool" }
+    { "name": "header_phase_tool", "value": "Running tool" },
+    { "name": "pair_device_fallback", "value": "HarmonyOS device" },
+    { "name": "pair_push_unsupported", "value": "This computer requires a 6-digit pair code" },
+    { "name": "approval_approve", "value": "Approve" },
+    { "name": "approval_deny", "value": "Deny" },
+    { "name": "today_service_title", "value": "Huawei Today" },
+    { "name": "today_service_sub", "value": "The computer pushes a notice when a task finishes" },
+    { "name": "today_service_body", "value": "Today only receives task-completion notices. It is not a chat surface. Turn the channel on from MusePi settings on the connected computer." }
   ]
 }

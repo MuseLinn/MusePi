@@ -7,7 +7,7 @@
  * starts or disconnected screens until a writable Composer consumes them.
  */
 
-import { isNativeShell } from "./capacitor";
+import { isHarmonyShell, isNativeShell } from "./capacitor";
 
 export const SHARE_RECEIVED_EVENT = "musepi:share-received";
 const NATIVE_SHARE_SIGNAL_EVENT = "musepi:share-available";
@@ -112,6 +112,19 @@ export function sharedImageToFile(image: SharedImage): File {
 let shareHandlerInstalled = false;
 
 async function drainNativeShares(): Promise<void> {
+	if (isHarmonyShell()) {
+		try {
+			const raw = window.harmonyNative?.consumePendingShare?.() ?? "[]";
+			const parsed = JSON.parse(raw) as unknown;
+			const items = Array.isArray(parsed) ? parsed : [];
+			for (const item of items) {
+				enqueuePendingShare(item);
+			}
+		} catch {
+			// Older HarmonyOS shells without the share bridge stay inert.
+		}
+		return;
+	}
 	const nativePromise = window.Capacitor?.nativePromise;
 	if (typeof nativePromise !== "function") return;
 	try {
@@ -126,11 +139,12 @@ async function drainNativeShares(): Promise<void> {
 }
 
 /**
- * Wire cold-start drain and warm-start push wakeups from `ShareTargetPlugin`.
+ * Wire cold-start drain and warm-start push wakeups from `ShareTargetPlugin`
+ * or the HarmonyOS `consumePendingShare` bridge.
  * Desktop and browser entries never call this.
  */
 export async function setupShareTargetHandler(): Promise<void> {
-	if (!isNativeShell() || shareHandlerInstalled) return;
+	if ((!isNativeShell() && !isHarmonyShell()) || shareHandlerInstalled) return;
 	shareHandlerInstalled = true;
 	window.addEventListener(NATIVE_SHARE_SIGNAL_EVENT, () => {
 		void drainNativeShares();

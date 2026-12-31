@@ -283,6 +283,29 @@ export function checkHarmonyProject(repoRoot: string): HarmonyCheckResult {
 			if (!Array.isArray(mod?.abilities) || mod.abilities.length === 0) {
 				fail("manifest", "module.json5 missing module.abilities", moduleJsonPath);
 			}
+			const insightPath = path.join(
+				harmonyRoot,
+				"entry",
+				"src",
+				"main",
+				"resources",
+				"base",
+				"profile",
+				"insight_intent.json",
+			);
+			if (fs.existsSync(insightPath) && fs.existsSync(moduleJsonPath)) {
+				const moduleSrc = fs.readFileSync(moduleJsonPath, "utf8");
+				if (!moduleSrc.includes("ohos.insight_intent") && !moduleSrc.includes("ohos.insight.intent")) {
+					fail(
+						"manifest",
+						"insight_intent.json is present but EntryAbility metadata does not register the intent profile",
+						moduleJsonPath,
+					);
+				}
+				if (!moduleSrc.includes("ohos.want.action.sendData")) {
+					fail("manifest", "module.json5 missing ohos.want.action.sendData share skill", moduleJsonPath);
+				}
+			}
 		} catch (err) {
 			fail("manifest", `Invalid module.json5: ${err instanceof Error ? err.message : String(err)}`, moduleJsonPath);
 		}

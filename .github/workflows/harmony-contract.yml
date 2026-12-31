@@ -9,6 +9,12 @@ on:
       - "scripts/check-harmony-project.ts"
       - "scripts/check-harmony-project.test.ts"
       - "packages/client-core/test/harmony-web-message-port-contract.test.ts"
+      - "packages/client-core/test/harmony-*.test.ts"
+      - "packages/client-core/src/lib/capacitor.ts"
+      - "packages/client-core/src/lib/shell-bridge.ts"
+      - "packages/client-core/src/lib/share-target.ts"
+      - "packages/client-core/src/lib/notify.ts"
+      - "packages/client-core/src/app.tsx"
       - ".github/workflows/harmony-contract.yml"
   pull_request:
     paths:
@@ -16,6 +22,12 @@ on:
       - "scripts/check-harmony-project.ts"
       - "scripts/check-harmony-project.test.ts"
       - "packages/client-core/test/harmony-web-message-port-contract.test.ts"
+      - "packages/client-core/test/harmony-*.test.ts"
+      - "packages/client-core/src/lib/capacitor.ts"
+      - "packages/client-core/src/lib/shell-bridge.ts"
+      - "packages/client-core/src/lib/share-target.ts"
+      - "packages/client-core/src/lib/notify.ts"
+      - "packages/client-core/src/app.tsx"
       - ".github/workflows/harmony-contract.yml"
 
 permissions:
@@ -40,3 +52,4 @@ jobs:
         run: |
           bun test scripts/check-harmony-project.test.ts
           bun test packages/client-core/test/harmony-web-message-port-contract.test.ts
+          bun test packages/client-core/test/harmony-*.test.ts

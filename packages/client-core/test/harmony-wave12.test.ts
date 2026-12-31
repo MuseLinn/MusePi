@@ -28,7 +28,7 @@ interface UserAuthPure {
 	USER_AUTH_SUCCESS_CODE: number;
 	USER_AUTH_NOT_ENROLLED_CODE: number;
 	isAuthSuccessCode(code: number): boolean;
-	resolveAuthPromptTitle(title?: string, isZh?: boolean): string;
+	resolveAuthPromptTitle(title?: string, isZh?: boolean, subtitle?: string): string;
 	formatAuthMethodsSummary(types: string[], isZh: boolean): string;
 }
 
@@ -132,6 +132,9 @@ describe("Wave-12 Stream 12D: Native @kit.UserAuthenticationKit Biometric Auth",
 		expect(userAuthPure.resolveAuthPromptTitle(undefined, true)).toContain("验证身份");
 		expect(userAuthPure.resolveAuthPromptTitle("   ", false)).toBe("Authenticate to connect");
 		expect(userAuthPure.resolveAuthPromptTitle("Unlock MusePi", false)).toBe("Unlock MusePi");
+		expect(userAuthPure.resolveAuthPromptTitle("Unlock MusePi", false, "Remote computer")).toBe(
+			"Unlock MusePi — Remote computer",
+		);
 
 		expect(userAuthPure.formatAuthMethodsSummary(["face", "fingerprint", "pin"], true)).toBe(
 			"人脸 / 指纹 / 锁屏密码",
@@ -142,8 +145,10 @@ describe("Wave-12 Stream 12D: Native @kit.UserAuthenticationKit Biometric Auth",
 
 	test("exposes authenticate() on harmonyNative bridge, adds Require Auth toggle in Computers, and guards remote connections", () => {
 		expect(PREFS_SRC).toContain("'requireAuth'");
-		expect(INDEX).toContain("authenticate: (title?: string) => Promise<boolean>;");
-		expect(INDEX).toContain("authenticate: (title?: string): Promise<boolean> => this.authenticateNative(title)");
+		expect(INDEX).toContain("authenticate: (title?: string, subtitle?: string) => Promise<boolean>;");
+		expect(INDEX).toContain(
+			"authenticate: (title?: string, subtitle?: string): Promise<boolean> => this.authenticateNative(title, subtitle)",
+		);
 		expect(INDEX).toContain("'authenticate'");
 		expect(INDEX).toContain("private async verifyConnectionAuth(");
 		expect(INDEX).toContain("if (!isSystemAuthAvailable())");

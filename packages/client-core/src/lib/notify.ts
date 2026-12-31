@@ -444,7 +444,8 @@ function deliverDesktopNotification(
 	// never overwrite a still-waiting approval card.
 	if (isHarmonyShell()) {
 		try {
-			window.harmonyNative?.notify?.(built.title, built.body);
+			const uri = sessionId ? `musepi://session/${sessionId}` : (notificationLink() ?? "musepi://chat");
+			window.harmonyNative?.notify?.(built.title, built.body, uri, NATIVE_NOTIFICATION_IDS[event]);
 		} catch {
 			// notifications denied — in-app toast already surfaced while focused
 		}
@@ -572,7 +573,7 @@ export function sendTestNotification(): Promise<{ ok: boolean; reason?: string }
 			return Promise.resolve({ ok: false, reason: "unsupported" });
 		}
 		try {
-			window.harmonyNative.notify(title, body);
+			window.harmonyNative.notify(title, body, "musepi://chat", 1);
 			return Promise.resolve({ ok: true });
 		} catch (err) {
 			return Promise.resolve({ ok: false, reason: err instanceof Error ? err.message : String(err) });

@@ -78,6 +78,12 @@ import {
 } from '../common/pair-code';
 import { WebBridgeController } from '../common/web-bridge-controller';
 import { WindowState, windowState } from '../common/window-state';
+import {
+	drainShareQueue,
+	enqueueApprovalJson,
+	parseApprovalDeepLink,
+	shiftApprovalJson,
+} from '../common/share-inbox';
 import { triggerHaptic } from '../common/haptics';
 import { motionSpatialDefault, motionSpatialFast, motionSpatialRelease, motionSpatialSlow } from '../common/motion-tokens';
 import { applyAppLanguage } from '../common/locale';
@@ -698,14 +704,16 @@ interface MuseBridgeObject {	getSystemBars: () => string;
 	setSessions: (payload: string) => void;
 	setConnectInfo: (payload: string) => void;
 	setHosts: (payload: string) => void;
-	setLiveView: (active: boolean, title: string, detail: string, phase?: string) => void;
+	setLiveView: (active: boolean, title: string, detail: string, phase?: string, approvalJson?: string) => void;
 	/**
 	 * System notification, for what has to reach the user while the app is
 	 * away. The websocket does not survive the background (the platform cuts
 	 * TCP for an app without a working long task), so this is the channel that
 	 * reports a finished turn or a waiting prompt outside the app.
+	 * Optional `uri` is attached as the tap Want; optional `notifyId` lets
+	 * different events coexist instead of replacing one shared card.
 	 */
-	notify: (title: string, text: string) => void;
+	notify: (title: string, text: string, uri?: string, notifyId?: number) => void;
 	/**
 	 * One tactile pulse of `ms` milliseconds (clamped shell-side). The
 	 * page's `haptic()` calls land here; shell-owned presses (tab taps,
@@ -737,7 +745,7 @@ interface MuseBridgeObject {	getSystemBars: () => string;
 	 * Native HarmonyOS biometric / screen-lock authentication
 	 * (`@kit.UserAuthenticationKit`: Face / Fingerprint / PIN).
 	 */
-	authenticate: (title?: string) => Promise<boolean>;
+	authenticate: (title?: string, subtitle?: string) => Promise<boolean>;
 	/** Synchronous probe for enrolled biometric or screen-lock credentials. */
 	isAuthAvailable: () => boolean;
 	/** Query CoreSpeechKit dictation/TTS capabilities as a JSON string. */
@@ -752,6 +760,16 @@ interface MuseBridgeObject {	getSystemBars: () => string;
 	stopSpeaking: () => void;
 	/** Settings Agent async callback returning structured JSON back to MuseSettings. */
 	reportSettingsAgentResult: (json: string, requestId: string) => void;
+	/** Drain queued system-share payloads as a JSON array. */
+	consumePendingShare: () => string;
+	/** Drain one queued Approve / Deny action as JSON, or '' when empty. */
+	consumePendingApprovalAction: () => string;
+}
+
+interface ApprovalSnapshot {
+	requestId: string;
+	approveLabel: string;
+	denyLabel: string;
 }
 
 @Entry
@@ -795,11 +813,13 @@ struct Index {
 	private liveViewLastDetail: string = '';
 	private liveViewPhase: string = 'idle';
 	/**
-	 * One notification id for the whole shell: a later turn replaces the
-	 * previous card instead of stacking a card per turn, which is what a
-	 * long session would otherwise leave in the notification centre.
+	 * Default notification id for a finished turn. Per-event ids from the
+	 * page replace the previous card from the same source; a waiting
+	 * approval uses `approvalNotifyId` so a completion cannot overwrite it.
 	 */
 	private readonly notifyId: number = 20261111;
+	private readonly approvalNotifyId: number = 20261112;
+	private lastApprovalRequestId: string = '';
 	/** Layer depth mirrored from the page (`harmonyNative.setBackDepth`). */
 	private backDepth: number = 0;
 	/** The Web component has finished its first load. `runJavaScript` before
@@ -1209,6 +1229,16 @@ struct Index {
 		this.pushDeepLink(uri);
 	}
 
+	@Monitor('window.pendingShareSeq')
+	onShareQueued(): void {
+		this.pushShareAvailable();
+	}
+
+	@Monitor('window.pendingApprovalSeq')
+	onApprovalQueued(): void {
+		this.pushApprovalAvailable();
+	}
+
 	/**
 	 * The page's resolved scheme changed.
 	 *
@@ -1497,6 +1527,7 @@ struct Index {
 	}
 
 	private pushDeepLink(uri: string): void {
+		let target = uri;
 		// Handle native Intents Kit workbench route immediately, even before WebView settles.
 		if (uri.startsWith('musepi://intent?action=workbench')) {
 			if (this.window.pendingDeepLink === uri) {
@@ -1539,10 +1570,20 @@ struct Index {
 				return;
 			}
 			// Forward approval-focus and wide-mode sessions links to WebView via __harmonyDeepLink.
-		} else if (uri.startsWith('musepi://session/') || uri.startsWith('musepi://pair')) {
+		} else if (uri.startsWith('musepi://approval')) {
 			this.onboardingOpen = false;
 			this.settingsOpen = false;
-			if (uri.startsWith('musepi://session/')) {
+			this.activateTab(1);
+			const approval = parseApprovalDeepLink(target);
+			if (approval !== null) {
+				this.window.pendingApprovalJson = enqueueApprovalJson(this.window.pendingApprovalJson, approval);
+				this.window.pendingApprovalSeq += 1;
+			}
+			target = 'musepi://sessions?focus=approval';
+		} else if (target.startsWith('musepi://session/') || target.startsWith('musepi://pair')) {
+			this.onboardingOpen = false;
+			this.settingsOpen = false;
+			if (target.startsWith('musepi://session/')) {
 				this.activateTab(1);
 			}
 		}
@@ -1550,7 +1591,7 @@ struct Index {
 			return;
 		}
 		try {
-			this.controller.runJavaScript(`window.__harmonyDeepLink && window.__harmonyDeepLink(${JSON.stringify(uri)})`)
+			this.controller.runJavaScript(`window.__harmonyDeepLink && window.__harmonyDeepLink(${JSON.stringify(target)})`)
 				.then(() => {
 					if (this.window.pendingDeepLink === uri) {
 						this.window.pendingDeepLink = '';
@@ -1817,7 +1858,9 @@ struct Index {
 		this.pushPairCode = '';
 		this.pushPairError = '';
 		const isZh = PrefsStore.get('locale', 'zh-CN').startsWith('zh');
-		const deviceLabel = deviceInfo.marketName !== '' ? deviceInfo.marketName : (isZh ? 'HarmonyOS 设备' : 'HarmonyOS device');
+		const deviceLabel = deviceInfo.marketName !== ''
+			? deviceInfo.marketName
+			: this.localizedText($r('app.string.pair_device_fallback'), 'HarmonyOS 设备', 'HarmonyOS device');
 		this.pushPairSession = startPushPairRequest(endpoint, deviceLabel, {
 			onPending: (info: PairPushPendingInfo): void => {
 				this.pushPairCode = info.verifyCode;
@@ -1869,7 +1912,11 @@ struct Index {
 			onUnsupported: (): void => {
 				this.pushPairSession = null;
 				this.stopPushPairTimers();
-				const msg = isZh ? '该电脑版本暂不支持一键弹窗，已切回 6 位配对码' : 'This computer requires a 6-digit pair code';
+				const msg = this.localizedText(
+					$r('app.string.pair_push_unsupported'),
+					'该电脑版本暂不支持一键弹窗，已切回 6 位配对码',
+					'This computer requires a 6-digit pair code',
+				);
 				this.fallbackPushPairToCode(host, msg);
 			},
 			onError: (message: string): void => {
@@ -2081,20 +2128,39 @@ struct Index {
 	 * `requestEnableNotification`, and stop asking if the user declines; the
 	 * second attempt belongs to the notification settings dialog the UI opens.
 	 */
-	private notify(title: string, text: string): void {
+	private notify(title: string, text: string, uri?: string, notifyId?: number): void {
 		const heading = title.trim() || 'MusePi';
 		const body = text.trim();
 		if (body === '') {
 			return;
 		}
+		const id = typeof notifyId === 'number' && Number.isFinite(notifyId) ? Math.round(notifyId) : this.notifyId;
+		const tapUri = (uri ?? '').trim() !== '' ? (uri ?? '').trim() : 'musepi://chat';
+		void this.publishNotification(id, heading, body, tapUri, []);
+	}
+
+	private async publishNotification(
+		id: number,
+		heading: string,
+		body: string,
+		tapUri: string,
+		actionButtons: Array<notificationManager.NotificationActionButton>,
+	): Promise<void> {
 		const request: notificationManager.NotificationRequest = {
-			id: this.notifyId,
+			id: id,
 			notificationSlotType: notificationManager.SlotType.SOCIAL_COMMUNICATION,
 			content: {
 				notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
 				normal: { title: heading, text: body },
 			},
 		};
+		const tapAgent = await this.buildWantAgent(tapUri, id);
+		if (tapAgent !== undefined) {
+			request.wantAgent = tapAgent;
+		}
+		if (actionButtons.length > 0) {
+			request.actionButtons = actionButtons;
+		}
 		const publish = (): void => {
 			notificationManager.publish(request).catch((e: BusinessError) => {
 				console.warn(`[musepi] notify failed: ${JSON.stringify(e)}`);
@@ -2113,6 +2179,30 @@ struct Index {
 			.catch((e: BusinessError) => {
 				console.warn(`[musepi] notify state unknown: ${JSON.stringify(e)}`);
 			});
+	}
+
+	private async buildWantAgent(deepLinkUri: string, requestCode: number): Promise<WantAgent | undefined> {
+		const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+		if (ctx === undefined) {
+			return undefined;
+		}
+		try {
+			const info: wantAgent.WantAgentInfo = {
+				wants: [
+					{
+						bundleName: ctx.abilityInfo.bundleName,
+						abilityName: ctx.abilityInfo.name,
+						uri: deepLinkUri,
+					},
+				],
+				actionType: wantAgent.OperationType.START_ABILITY,
+				requestCode: requestCode,
+				wantAgentFlags: [wantAgent.WantAgentFlags.UPDATE_PRESENT_FLAG],
+			};
+			return await wantAgent.getWantAgent(info);
+		} catch (_e) {
+			return undefined;
+		}
 	}
 
 	/**
@@ -2251,7 +2341,13 @@ struct Index {
 		return isZh ? fallbackZh : fallbackEn;
 	}
 
-	private syncLiveView(active: boolean, title: string, detail: string, phase: string = 'thinking'): void {
+	private syncLiveView(
+		active: boolean,
+		title: string,
+		detail: string,
+		phase: string = 'thinking',
+		approvalJson: string = '',
+	): void {
 		const safeTitle = title.trim() !== '' ? title.trim() : (this.activeHostLabel() !== '' ? this.activeHostLabel() : 'MusePi');
 		const workingText = this.localizedText($r('app.string.live_view_working'), '智能体正在处理任务…', 'Agent is working…');
 		const doneText = this.localizedText($r('app.string.live_view_done'), '已完成', 'Done');
@@ -2265,6 +2361,9 @@ struct Index {
 		if (active) {
 			if (nextPhase === 'approval' && prevPhase !== 'approval') {
 				triggerHaptic('warning');
+				void this.publishApprovalNotification(safeTitle, safeDetail, approvalJson);
+			} else if (nextPhase !== 'approval' && prevPhase === 'approval') {
+				this.cancelApprovalNotification();
 			}
 			if (!this.liveViewRunning) {
 				this.liveViewRunning = true;
@@ -2281,10 +2380,84 @@ struct Index {
 			return;
 		}
 		this.liveViewRunning = false;
+		this.cancelApprovalNotification();
 		if (wasRunning && nextPhase === 'done') {
 			triggerHaptic('success');
 		}
 		void this.pushLiveView(safeTitle, safeDetail, true, nextPhase);
+	}
+
+	private parseApprovalSnapshot(raw: string): ApprovalSnapshot | null {
+		const trimmed = raw.trim();
+		if (trimmed === '') {
+			return null;
+		}
+		try {
+			const parsed = JSON.parse(trimmed) as Record<string, Object>;
+			const requestId = typeof parsed['requestId'] === 'string' ? (parsed['requestId'] as string).trim() : '';
+			if (requestId === '') {
+				return null;
+			}
+			const approveLabel = typeof parsed['approveLabel'] === 'string' ? (parsed['approveLabel'] as string).trim() : '';
+			const denyLabel = typeof parsed['denyLabel'] === 'string' ? (parsed['denyLabel'] as string).trim() : '';
+			return { requestId: requestId, approveLabel: approveLabel, denyLabel: denyLabel };
+		} catch (_e) {
+			return null;
+		}
+	}
+
+	private async publishApprovalNotification(title: string, detail: string, approvalJson: string): Promise<void> {
+		const snap = this.parseApprovalSnapshot(approvalJson);
+		if (snap === null) {
+			return;
+		}
+		this.lastApprovalRequestId = snap.requestId;
+		const approveTitle = snap.approveLabel !== ''
+			? snap.approveLabel
+			: this.localizedText($r('app.string.approval_approve'), '批准', 'Approve');
+		const denyTitle = snap.denyLabel !== ''
+			? snap.denyLabel
+			: this.localizedText($r('app.string.approval_deny'), '拒绝', 'Deny');
+		const approveUri = `musepi://approval?requestId=${encodeURIComponent(snap.requestId)}&approve=1`;
+		const denyUri = `musepi://approval?requestId=${encodeURIComponent(snap.requestId)}&approve=0`;
+		const approveAgent = await this.buildWantAgent(approveUri, this.approvalNotifyId + 1);
+		const denyAgent = await this.buildWantAgent(denyUri, this.approvalNotifyId + 2);
+		const buttons: Array<notificationManager.NotificationActionButton> = [];
+		if (approveAgent !== undefined) {
+			const approveBtn: notificationManager.NotificationActionButton = {
+				title: approveTitle,
+				wantAgent: approveAgent,
+			};
+			buttons.push(approveBtn);
+		}
+		if (denyAgent !== undefined) {
+			const denyBtn: notificationManager.NotificationActionButton = {
+				title: denyTitle,
+				wantAgent: denyAgent,
+			};
+			buttons.push(denyBtn);
+		}
+		const heading = title.trim() !== '' ? title.trim() : 'MusePi';
+		const body = detail.trim() !== ''
+			? detail.trim()
+			: this.localizedText($r('app.string.header_phase_approval'), '待审批', 'Approval required');
+		await this.publishNotification(
+			this.approvalNotifyId,
+			heading,
+			body,
+			'musepi://sessions?focus=approval',
+			buttons,
+		);
+	}
+
+	private cancelApprovalNotification(): void {
+		if (this.lastApprovalRequestId === '') {
+			return;
+		}
+		this.lastApprovalRequestId = '';
+		notificationManager.cancel(this.approvalNotifyId).catch((e: BusinessError) => {
+			console.warn(`[musepi] approval notify cancel failed: ${JSON.stringify(e)}`);
+		});
 	}
 
 	private async buildLiveViewWantAgent(deepLinkUri: string = 'musepi://sessions'): Promise<WantAgent | undefined> {
@@ -2404,6 +2577,56 @@ struct Index {
 			this.window.pendingDeepLink = '';
 		}
 		return uri;
+	}
+
+	private consumePendingShare(): string {
+		const drained = drainShareQueue(this.window.pendingShareJson);
+		try {
+			const parsed = JSON.parse(drained) as Record<string, Object>;
+			this.window.pendingShareJson = typeof parsed['remaining'] === 'string' ? parsed['remaining'] as string : '[]';
+			return JSON.stringify(parsed['items'] ?? []);
+		} catch (_e) {
+			this.window.pendingShareJson = '[]';
+			return '[]';
+		}
+	}
+
+	private consumePendingApprovalAction(): string {
+		const shifted = shiftApprovalJson(this.window.pendingApprovalJson);
+		try {
+			const parsed = JSON.parse(shifted) as Record<string, Object>;
+			this.window.pendingApprovalJson = typeof parsed['remaining'] === 'string' ? parsed['remaining'] as string : '[]';
+			const action = parsed['action'];
+			if (action === '' || action === undefined || action === null) {
+				return '';
+			}
+			return JSON.stringify(action);
+		} catch (_e) {
+			this.window.pendingApprovalJson = '[]';
+			return '';
+		}
+	}
+
+	private pushShareAvailable(): void {
+		if (!this.webReady) {
+			return;
+		}
+		try {
+			this.controller.runJavaScript('window.dispatchEvent(new Event("musepi:share-available"))');
+		} catch (_e) {
+			// Page not ready; consumePendingShare still drains on the next setup.
+		}
+	}
+
+	private pushApprovalAvailable(): void {
+		if (!this.webReady) {
+			return;
+		}
+		try {
+			this.controller.runJavaScript('window.dispatchEvent(new Event("musepi:approval-action"))');
+		} catch (_e) {
+			// Page not ready; consumePendingApprovalAction still drains on mount.
+		}
 	}
 
 	/**
@@ -6940,9 +7163,9 @@ struct Index {
 	 *  credential and connects; the E2E link never lands in ArkTS beyond the
 	 *  moment of handoff. */
 	/** Native biometric / screen-lock prompt exposed to both bridge and remote-connect flows. */
-	private async authenticateNative(title?: string): Promise<boolean> {
+	private async authenticateNative(title?: string, subtitle?: string): Promise<boolean> {
 		const isZh = PrefsStore.get('locale', 'zh-CN').startsWith('zh');
-		return authenticateUser(title, isZh);
+		return authenticateUser(title, isZh, subtitle);
 	}
 
 	private markNativeAuthVerifiedInPage(): void {
@@ -9022,7 +9245,7 @@ struct Index {
 						.layoutWeight(1)
 						.maxLines(2)
 						.textOverflow({ overflow: TextOverflow.Ellipsis })
-					Text('取消')
+					Text($r('app.string.action_cancel'))
 						.fontSize(this.nativeFontSize(13))
 						.fontColor(this.tabSelectedColor())
 						.padding({ left: 10, right: 10, top: 6, bottom: 6 })
@@ -9803,8 +10026,9 @@ struct Index {
 			setSessions: (payload: string): void => this.setSessions(payload),
 			setConnectInfo: (payload: string): void => this.setConnectInfo(payload),
 			setHosts: (payload: string): void => this.setHosts(payload),
-			setLiveView: (active: boolean, title: string, detail: string, phase?: string): void => this.syncLiveView(active, title, detail, phase),
-			notify: (title: string, text: string): void => this.notify(title, text),
+			setLiveView: (active: boolean, title: string, detail: string, phase?: string, approvalJson?: string): void =>
+				this.syncLiveView(active, title, detail, phase, approvalJson ?? ''),
+			notify: (title: string, text: string, uri?: string, notifyId?: number): void => this.notify(title, text, uri, notifyId),
 			vibrate: (ms: number): void => this.vibrate(ms),
 			haptic: (kind: string): void => triggerHaptic(kind),
 			setClipboard: (text: string): Promise<boolean> => this.setClipboard(text),
@@ -9814,7 +10038,7 @@ struct Index {
 			putCredential: (key: string, secret: string): Promise<boolean> => putCredential(key, secret),
 			getCredential: (key: string): Promise<string | null> => getCredential(key),
 			deleteCredential: (key: string): Promise<boolean> => deleteCredential(key),
-			authenticate: (title?: string): Promise<boolean> => this.authenticateNative(title),
+			authenticate: (title?: string, subtitle?: string): Promise<boolean> => this.authenticateNative(title, subtitle),
 			isAuthAvailable: (): boolean => isSystemAuthAvailable(),
 			getSpeechCapabilities: (): string => this.getSpeechCapabilitiesJson(),
 			startDictation: (locale?: string): Promise<boolean> => this.bridgeStartDictation(locale),
@@ -9823,6 +10047,8 @@ struct Index {
 				this.bridgeSpeakText(text, locale, rate, pitch),
 			stopSpeaking: (): void => this.bridgeStopSpeaking(),
 			reportSettingsAgentResult: (json: string, requestId: string): void => this.reportSettingsAgentResult(json, requestId),
+			consumePendingShare: (): string => this.consumePendingShare(),
+			consumePendingApprovalAction: (): string => this.consumePendingApprovalAction(),
 		};
 	}
 
@@ -9956,7 +10182,7 @@ struct Index {
 							// Async credential, biometric & speech surface.
 							'putCredential', 'getCredential', 'deleteCredential', 'authenticate', 'isAuthAvailable',
 							'getSpeechCapabilities', 'startDictation', 'stopDictation', 'speakText', 'stopSpeaking',
-							'reportSettingsAgentResult'],
+							'reportSettingsAgentResult', 'consumePendingShare', 'consumePendingApprovalAction'],
 						controller: this.controller,
 					})
 					.onPermissionRequest((event) => {
@@ -9998,7 +10224,7 @@ struct Index {
 								putCredential: (key: string, secret: string): Promise<boolean> => putCredential(key, secret),
 								getCredential: (key: string): Promise<string | null> => getCredential(key),
 								deleteCredential: (key: string): Promise<boolean> => deleteCredential(key),
-								authenticate: (title?: string): Promise<boolean> => this.authenticateNative(title),
+								authenticate: (title?: string, subtitle?: string): Promise<boolean> => this.authenticateNative(title, subtitle),
 								reportSettingsAgentResult: (json: string, requestId: string): void => this.reportSettingsAgentResult(json, requestId),
 							});
 						}
@@ -10033,6 +10259,8 @@ struct Index {
 						if (stashed !== '') {
 							this.pushDeepLink(stashed);
 						}
+						this.pushShareAvailable();
+						this.pushApprovalAvailable();
 						// The page seeds its own layout from these two on mount, so
 						// both must be pushed after every (re)load, not only on change.
 						this.pushWindowForm();

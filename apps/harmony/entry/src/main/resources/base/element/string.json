@@ -618,6 +618,13 @@
 		{ "name": "live_view_done", "value": "已完成" },
 		{ "name": "live_view_offline", "value": "离线" },
 		{ "name": "header_phase_approval", "value": "待审批" },
-		{ "name": "header_phase_tool", "value": "运行工具中" }
+		{ "name": "header_phase_tool", "value": "运行工具中" },
+		{ "name": "pair_device_fallback", "value": "HarmonyOS 设备" },
+		{ "name": "pair_push_unsupported", "value": "该电脑版本暂不支持一键弹窗，已切回 6 位配对码" },
+		{ "name": "approval_approve", "value": "批准" },
+		{ "name": "approval_deny", "value": "拒绝" },
+		{ "name": "today_service_title", "value": "华为今日 / 负一屏" },
+		{ "name": "today_service_sub", "value": "任务完成后由电脑推送一条通知" },
+		{ "name": "today_service_body", "value": "今日服务只接收任务完成通知，不能在负一屏里继续对话。开关和通道在已连接电脑的 MusePi 设置中配置。" }
 	]
 }

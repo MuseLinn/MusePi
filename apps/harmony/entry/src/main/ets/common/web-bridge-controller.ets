@@ -23,7 +23,7 @@ export interface MuseWebBridgeHandlers {
 	putCredential: (key: string, secret: string) => Promise<boolean>;
 	getCredential: (key: string) => Promise<string | null>;
 	deleteCredential: (key: string) => Promise<boolean>;
-	authenticate: (title?: string) => Promise<boolean>;
+	authenticate: (title?: string, subtitle?: string) => Promise<boolean>;
 	reportSettingsAgentResult: (json: string, requestId: string) => void;
 }
 
@@ -164,7 +164,7 @@ export class WebBridgeController {
 				const ok = await this.handlers.deleteCredential(req.params.key ?? '');
 				resultJson = JSON.stringify(ok);
 			} else if (req.action === 'auth.authenticate') {
-				const ok = await this.handlers.authenticate(req.params.title);
+				const ok = await this.handlers.authenticate(req.params.title, req.params.subtitle);
 				resultJson = JSON.stringify(ok);
 			} else if (req.action === 'settingsAgent.report') {
 				this.handlers.reportSettingsAgentResult(req.params.json ?? '', req.params.requestId ?? '');

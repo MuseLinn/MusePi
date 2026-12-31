@@ -23,6 +23,14 @@ import { AppStorageV2 } from '@kit.ArkUI';
 @ObservedV2
 export class WindowState {	/** A deep link or launcher shortcut waiting to be consumed by the page. */
 	@Trace pendingDeepLink: string = '';
+	/** JSON array of share payloads waiting for `consumePendingShare`. */
+	@Trace pendingShareJson: string = '[]';
+	/** Bumped whenever a share Want is queued so Index can wake the page. */
+	@Trace pendingShareSeq: number = 0;
+	/** JSON array of `{requestId, approve}` actions from notification buttons. */
+	@Trace pendingApprovalJson: string = '[]';
+	/** Bumped whenever an approval action is queued so Index can wake the page. */
+	@Trace pendingApprovalSeq: number = 0;
 	/** Four-arm inset JSON from the window's avoid areas. */
 	@Trace systemInsets: string = '{"top":0,"bottom":0,"left":0,"right":0}';
 	/** Window size in vp, seeded for the first layout pass. */

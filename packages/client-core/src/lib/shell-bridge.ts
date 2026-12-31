@@ -90,7 +90,14 @@ export function mirrorLiveActivity(snap: LiveActivitySnapshot): void {
 	const native = withMethod("setLiveView");
 	if (native !== null) {
 		try {
-			native.setLiveView?.(snap.active, snap.title, snap.detail, snap.phase);
+			const approvalJson = snap.approval
+				? JSON.stringify({
+						requestId: snap.approval.requestId,
+						approveLabel: snap.approval.approveLabel,
+						denyLabel: snap.approval.denyLabel,
+					})
+				: "";
+			native.setLiveView?.(snap.active, snap.title, snap.detail, snap.phase, approvalJson);
 		} catch {
 			// Entitlement-gated on the shell side; a no-op there is expected.
 		}
@@ -132,10 +139,29 @@ export function onNativeApprovalAction(handler: (requestId: string, approve: boo
 	const plugin = getLiveActivityPlugin();
 	const hasDirect = typeof plugin?.consumePendingAction === "function";
 	const hasNativePromise = cap?.isNativePlatform?.() === true && typeof cap.nativePromise === "function";
-	if (!hasDirect && !hasNativePromise) return () => {};
+	const harmony = (window as Window).harmonyNative;
+	const hasHarmony = typeof harmony?.consumePendingApprovalAction === "function";
+	if (!hasDirect && !hasNativePromise && !hasHarmony) return () => {};
 
 	let disposed = false;
+	const drainHarmony = (): void => {
+		if (!hasHarmony) return;
+		for (let i = 0; i < 16; i++) {
+			if (disposed) return;
+			try {
+				const raw = harmony?.consumePendingApprovalAction?.() ?? "";
+				if (raw.trim() === "") break;
+				const parsed = JSON.parse(raw) as { requestId?: unknown; approve?: unknown };
+				if (typeof parsed.requestId !== "string" || parsed.requestId.trim() === "") break;
+				handler(parsed.requestId, parsed.approve === true);
+			} catch {
+				break;
+			}
+		}
+	};
 	const drain = async (): Promise<void> => {
+		drainHarmony();
+		if (!hasDirect && !hasNativePromise) return;
 		for (let i = 0; i < 16; i++) {
 			if (disposed) return;
 			try {
@@ -180,7 +206,7 @@ export function mirrorTurnFinished(title: string, text: string): void {
 	const native = withMethod("notify");
 	if (native === null) return;
 	try {
-		native.notify?.(title, text);
+		native.notify?.(title, text, "musepi://chat", 1);
 	} catch {
 		// Notifications denied: the in-app transcript is still correct.
 	}
