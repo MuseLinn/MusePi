@@ -2802,6 +2802,16 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	z-index: 870;
 }
 
+/* Hide the main chat's body-portaled reading guide (and any open outline menu)
+ * while the right panel overlays the conversation; guides mounted inside
+ * `.gui-pane-right--maximized` stay untouched. */
+:root[data-right-panel-maximized="true"] body > .gui-reply-guide,
+body:has(:is(.gui-pane-right--morphing, .gui-pane-right--collapsing-max)) > .gui-reply-guide {
+	opacity: 0;
+	visibility: hidden;
+	pointer-events: none;
+}
+
 /* Split-mode right-panel maximize: keep the outer topbar band transparent,
  * hide underlying split-pane headers so they never bleed through, and paint
  * the rounded card surface strictly below the topbar matching `--bg`. */
