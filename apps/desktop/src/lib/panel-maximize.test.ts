@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
 	collapseMaximizedPanel,
+	computeCollapseSpacerDelayFrac,
 	exitPanelMaximized,
 	getPanelMaximized,
 	installPanelMaximizeController,
@@ -10,6 +11,7 @@ import {
 	pinMaximizedForClip,
 	releaseMaximizedClipPin,
 	seamAnchorRight,
+	updatePanelMaximized,
 } from "@musepi/client-core/src/lib/panel-maximize";
 import { Window } from "happy-dom";
 
@@ -266,6 +268,106 @@ describe("single-session maximized header pin & collapse rect pin", () => {
 			globalThis.document = prevDocument;
 			globalThis.Element = prevElement;
 			globalThis.HTMLElement = prevHTMLElement;
+		}
+	});
+});
+
+describe("2-phase maximized clip collapse spacer choreography", () => {
+	it("clamps spacer shrink delay fraction to [0.25, 0.65]", () => {
+		expect(computeCollapseSpacerDelayFrac(1000, 300)).toBe(0.65);
+		expect(computeCollapseSpacerDelayFrac(1000, 500)).toBe(0.5);
+		expect(computeCollapseSpacerDelayFrac(1000, 900)).toBe(0.25);
+		expect(computeCollapseSpacerDelayFrac(300, 300)).toBe(0.25);
+		expect(computeCollapseSpacerDelayFrac(0, 300)).toBe(0.25);
+	});
+
+	it("animates .gui-pane-max-spacer in phase 2 and cancels cleanly on release", () => {
+		const win = new Window();
+		const prevWindow = globalThis.window;
+		const prevDocument = globalThis.document;
+		const prevElement = globalThis.Element;
+		const prevHTMLElement = globalThis.HTMLElement;
+		const prevGetComputedStyle = globalThis.getComputedStyle;
+		globalThis.window = win as unknown as typeof window;
+		globalThis.document = win.document as unknown as Document;
+		globalThis.Element = win.Element as unknown as typeof Element;
+		globalThis.HTMLElement = win.HTMLElement as unknown as typeof HTMLElement;
+		globalThis.getComputedStyle = (() => ({
+			getPropertyValue: (name: string) =>
+				name === "--duration-one-take" ? "320ms" : name === "--ease-one-take" ? "ease-out" : "",
+		})) as never;
+		try {
+			const surface = win.document.createElement("div");
+			surface.className = "gui-chat-surface";
+			const card = win.document.createElement("div");
+			card.className = "gui-chat-column";
+			card.getBoundingClientRect = (() => ({
+				left: 260,
+				top: 42,
+				right: 940,
+				bottom: 720,
+				width: 680,
+				height: 678,
+			})) as never;
+			const panel = win.document.createElement("aside");
+			panel.className = "gui-pane-right--inner";
+			panel.style.width = "300px";
+			panel.getBoundingClientRect = (() => ({
+				left: 940,
+				top: 42,
+				right: 1240,
+				bottom: 720,
+				width: 300,
+				height: 678,
+			})) as never;
+			surface.append(card, panel);
+			win.document.body.appendChild(surface);
+
+			updatePanelMaximized(panel as unknown as HTMLElement, true);
+			const spacer = surface.querySelector(".gui-pane-max-spacer") as unknown as HTMLElement | null;
+			expect(spacer !== null).toBe(true);
+
+			let capturedKeyframes: Keyframe[] | undefined;
+			let capturedOptions: KeyframeAnimationOptions | undefined;
+			let cancelled = 0;
+			(spacer as unknown as { animate: HTMLElement["animate"] }).animate = ((
+				keyframes: Keyframe[],
+				options: KeyframeAnimationOptions,
+			) => {
+				capturedKeyframes = keyframes;
+				capturedOptions = options;
+				return {
+					cancel: () => {
+						cancelled += 1;
+					},
+				} as unknown as Animation;
+			}) as HTMLElement["animate"];
+
+			panel.getBoundingClientRect = (() => ({
+				left: 240,
+				top: 42,
+				right: 1240,
+				bottom: 720,
+				width: 1000,
+				height: 678,
+			})) as never;
+			pinMaximizedForClip(panel as unknown as HTMLElement);
+			expect(capturedKeyframes as unknown).toEqual([
+				{ width: "300px", flexBasis: "300px", offset: 0 },
+				{ width: "300px", flexBasis: "300px", offset: 0.65 },
+				{ width: "0px", flexBasis: "0px", offset: 1 },
+			]);
+			expect(capturedOptions as unknown).toEqual({ duration: 320, easing: "ease-out", fill: "forwards" });
+
+			releaseMaximizedClipPin(panel as unknown as HTMLElement);
+			expect(cancelled).toBe(1);
+			expect(surface.querySelector(".gui-pane-max-spacer") === null).toBe(true);
+		} finally {
+			globalThis.window = prevWindow;
+			globalThis.document = prevDocument;
+			globalThis.Element = prevElement;
+			globalThis.HTMLElement = prevHTMLElement;
+			globalThis.getComputedStyle = prevGetComputedStyle;
 		}
 	});
 });

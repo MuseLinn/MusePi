@@ -1,4 +1,4 @@
-import { motionDisabled } from "@musepi/client-core/src/lib/view-transition";
+import { motionDisabled, oneTakeMotion } from "@musepi/client-core/src/lib/view-transition";
 import { flushSync } from "react-dom";
 
 /**
@@ -259,9 +259,24 @@ export function panelSeamAnchorRect(panel: HTMLElement | null): Pick<DOMRect, "r
 }
 
 const activeSpacers = new WeakMap<HTMLElement, HTMLDivElement>();
+const activeSpacerAnims = new WeakMap<HTMLElement, Animation>();
 const lastMaxBoxes = new WeakMap<HTMLElement, BoxRect>();
 const activeCollapses = new WeakMap<HTMLElement, { cancel(): void }>();
 const activeHeadMorphs = new WeakMap<HTMLElement, { cancel(): void }>();
+
+/** Normalized timeline offset where the retreating maximized panel edge passes
+ *  the docked seam and the placeholder spacer starts shrinking to zero. */
+export function computeCollapseSpacerDelayFrac(maxWidth: number, dockedWidth: number): number {
+	if (!(maxWidth > 0) || !(dockedWidth > 0) || dockedWidth >= maxWidth) return 0.25;
+	return Math.min(0.65, Math.max(0.25, (maxWidth - dockedWidth) / maxWidth));
+}
+
+function cancelSpacerAnimation(panel: HTMLElement): void {
+	const anim = activeSpacerAnims.get(panel);
+	if (!anim) return;
+	activeSpacerAnims.delete(panel);
+	anim.cancel();
+}
 
 function clearHeadSlotMorph(panel: HTMLElement): void {
 	activeHeadMorphs.get(panel)?.cancel();
@@ -304,6 +319,7 @@ function ensurePersistentSpacer(panel: HTMLElement, widthPx: string): HTMLDivEle
 }
 
 function removePersistentSpacer(panel: HTMLElement): void {
+	cancelSpacerAnimation(panel);
 	const existing = activeSpacers.get(panel);
 	if (existing) {
 		existing.remove();
@@ -371,6 +387,7 @@ export function updatePanelMaximized(panel: HTMLElement, next: boolean): void {
 	const inFlight = morphs.get(panel);
 	activeCollapses.get(panel)?.cancel();
 	activeHeadMorphs.get(panel)?.cancel();
+	cancelSpacerAnimation(panel);
 	const rawFirst = panel.getBoundingClientRect();
 	const wasMaximized = panel.classList.contains(MAXIMIZED_CLASS);
 	const first: BoxRect = wasMaximized || inFlight || isSplitPanel ? rawFirst : dockedBodyRect(panel, rawFirst);
@@ -576,6 +593,7 @@ export function pinMaximizedForClip(panel: HTMLElement | null): void {
 	if (!panel) return;
 	activeCollapses.get(panel)?.cancel();
 	clearHeadSlotMorph(panel);
+	cancelSpacerAnimation(panel);
 	morphs.get(panel)?.cancel();
 	const cached = lastMaxBoxes.get(panel);
 	const live = panel.getBoundingClientRect();
@@ -591,10 +609,33 @@ export function pinMaximizedForClip(panel: HTMLElement | null): void {
 	panel.style.opacity = "1";
 	setGlobalPanelMaxVars(null);
 	if (typeof document !== "undefined") delete document.documentElement.dataset.rightPanelMaximized;
+	// Phase 2 choreography: keep the docked spacer frozen while the retreating
+	// edge sweeps over the chat card, then shrink it smoothly to 0px in lockstep
+	// with the remainder of the one-take clip so the chat column never snaps.
+	const spacer = activeSpacers.get(panel);
+	if (!motionDisabled() && spacer?.isConnected && typeof spacer.animate === "function") {
+		const rawDocked = Number.parseFloat(spacer.style.width || dockedWidths.get(panel) || "");
+		const dockedW = rawDocked > 0 ? rawDocked : spacer.getBoundingClientRect().width;
+		if (dockedW > 0) {
+			const delayFrac = computeCollapseSpacerDelayFrac(box.width, dockedW);
+			const widthPx = `${dockedW}px`;
+			const { durationMs, easing } = oneTakeMotion();
+			const anim = spacer.animate(
+				[
+					{ width: widthPx, flexBasis: widthPx, offset: 0 },
+					{ width: widthPx, flexBasis: widthPx, offset: delayFrac },
+					{ width: "0px", flexBasis: "0px", offset: 1 },
+				],
+				{ duration: durationMs, easing, fill: "forwards" },
+			);
+			activeSpacerAnims.set(panel, anim);
+		}
+	}
 }
 
 export function releaseMaximizedClipPin(panel: HTMLElement | null): void {
 	if (!panel) return;
+	cancelSpacerAnimation(panel);
 	delete panel.dataset.clipCollapsingMax;
 	panel.classList.remove(COLLAPSING_MAX_CLASS);
 	for (const property of GEOMETRY) panel.style.removeProperty(property);

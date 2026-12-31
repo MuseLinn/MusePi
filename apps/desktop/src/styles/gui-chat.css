@@ -2744,7 +2744,8 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 /* Split-mode right-panel maximize: keep the outer topbar band transparent,
  * hide underlying split-pane headers so they never bleed through, and paint
  * the rounded card surface strictly below the topbar matching `--bg`. */
-:root[data-right-panel-maximized="true"] .gui-workbench-frame[data-split-active="true"] .gui-split-pane-header {
+:root[data-right-panel-maximized="true"] .gui-workbench-frame[data-split-active="true"] .gui-split-pane-header,
+:root[data-right-panel-maximized="true"] .gui-workbench-frame[data-split-active="true"] .gui-split-handle {
 	opacity: 0;
 	pointer-events: none;
 }
@@ -2796,7 +2797,7 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	border: 1px solid var(--border);
 	border-right: 0;
 	border-radius: var(--radius-2xl) 0 0 var(--radius-2xl);
-	box-shadow: 0 16px 44px oklch(0 0 0 / 42%);
+	box-shadow: none;
 	overflow: hidden;
 }
 
@@ -4369,6 +4370,7 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	user-select: none;
 	touch-action: none;
 	z-index: 4;
+	transition: opacity 160ms ease;
 }
 
 .gui-split-handle--row {
@@ -9306,7 +9308,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	 * opaque paint exists to prevent. */
 	border: 1px solid var(--border);
 	border-right: 0;
-	box-shadow: 0 16px 44px oklch(0 0 0 / 42%);
+	box-shadow: none;
 	/* No transition: the box is measured from the surface, so animating it
 	 * would let the panel lag the container mid-resize. The maximize/restore
 	 * MORPH is driven by `panel-maximize.ts` FLIP (inline left/top/width/height
@@ -9324,7 +9326,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	border: 1px solid var(--border);
 	border-right: 0;
 	background-color: var(--bg) !important;
-	box-shadow: 0 16px 44px oklch(0 0 0 / 42%);
+	box-shadow: none !important;
 	overflow: hidden !important;
 	contain: layout style paint;
 }
@@ -9343,7 +9345,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	border: 1px solid var(--border);
 	border-right: 0;
 	background-color: var(--bg) !important;
-	box-shadow: 0 16px 44px oklch(0 0 0 / 42%);
+	box-shadow: none !important;
 }
 
 /* ── Maximized right-panel floating status capsule & expandable drawer ───
