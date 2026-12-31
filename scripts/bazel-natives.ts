@@ -170,10 +170,29 @@ export async function computeNativeSourceHash(repoRoot: string): Promise<string>
 }
 
 /**
+ * Resolve the Cargo profile used by the macOS host-addon fallback.
+ * Defaults to `ci` (`lto = "thin"`, `codegen-units = 16`) on CI runners so
+ * macOS builds do not pay for `release` fat-LTO single-CGU compilation.
+ */
+export function resolveCargoHostProfile(env: Record<string, string | undefined> = Bun.env): {
+	profile: string;
+	cargoArgs: string[];
+	targetSubdir: string;
+} {
+	const explicit = env.MUSEPI_NATIVE_CARGO_PROFILE?.trim();
+	const profile = explicit || (env.CI ? "ci" : "release");
+	return {
+		profile,
+		cargoArgs: profile === "release" ? ["--release"] : ["--profile", profile],
+		targetSubdir: profile === "dev" ? "debug" : profile,
+	};
+}
+
+/**
  * Rebuild the host addon via cargo (musepi-local fallback for bazel's broken
- * macOS link path). Runs `cargo build -p pi-natives --release` with the same
- * nightly the bazel toolchain pins (rustup toolchain must provide it), then
- * copies `target/release/libpi_natives.dylib` into destDir under the addon's
+ * macOS link path). Runs `cargo build -p pi-natives` with the resolved profile
+ * (default `ci` on CI, `release` locally), then copies
+ * `target/<targetSubdir>/libpi_natives.dylib` into destDir under the addon's
  * canonical name. Returns the installed path, or null on any failure (caller
  * falls through to bazel).
  */
@@ -184,7 +203,8 @@ async function tryCargoHostBuild(hostTarget: string, destDir: string): Promise<s
 			console.warn("cargo not found on PATH; skipping cargo rebuild");
 			return null;
 		}
-		const proc = Bun.spawn([cargo, "build", "-p", "pi-natives", "--release"], {
+		const { profile, cargoArgs, targetSubdir } = resolveCargoHostProfile();
+		const proc = Bun.spawn([cargo, "build", "-p", "pi-natives", ...cargoArgs], {
 			cwd: repoRoot,
 			stdout: "inherit",
 			stderr: "pipe",
@@ -215,11 +235,11 @@ async function tryCargoHostBuild(hostTarget: string, destDir: string): Promise<s
 			console.warn(`cargo build failed (exit ${exitCode}):\n${stderrTail}`);
 			return null;
 		}
-		const dylib = path.join(repoRoot, "target/release/libpi_natives.dylib");
+		const dylib = path.join(repoRoot, "target", targetSubdir, "libpi_natives.dylib");
 		await fs.stat(dylib);
 		const destPath = path.join(destDir, ADDON_OUTPUTS[hostTarget]);
 		await installAddon(dylib, destPath);
-		console.log(`cargo-built ${hostTarget} → ${destPath}`);
+		console.log(`cargo-built (${profile}) ${hostTarget} → ${destPath}`);
 		return destPath;
 	} catch (err) {
 		console.warn(`cargo rebuild unavailable: ${err instanceof Error ? err.message : String(err)}`);

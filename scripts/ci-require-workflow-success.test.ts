@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { requireSuccessfulWorkflow } from "./ci-require-workflow-success";
+import { requireSuccessfulWorkflow, requireSuccessfulWorkflowRun } from "./ci-require-workflow-success";
 
 function response(runs: unknown[]): Response {
 	return Response.json({ workflow_runs: runs });
@@ -13,6 +13,23 @@ const base = {
 };
 
 describe("requireSuccessfulWorkflow", () => {
+	it("returns both run id and url from requireSuccessfulWorkflowRun", async () => {
+		const result = await requireSuccessfulWorkflowRun({
+			...base,
+			fetchImpl: async () =>
+				response([
+					{
+						id: 42,
+						name: "CI",
+						status: "completed",
+						conclusion: "success",
+						html_url: "https://example.test/run/42",
+					},
+				]),
+		});
+		expect(result).toEqual({ id: 42, url: "https://example.test/run/42" });
+	});
+
 	it("accepts a completed successful CI run for the exact commit", async () => {
 		const url = await requireSuccessfulWorkflow({
 			...base,

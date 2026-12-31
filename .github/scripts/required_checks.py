@@ -24,7 +24,8 @@ SURFACE = {
     # Merged validate+addon job: legitimately skipped only when none of its
     # surfaces changed.
     "native_addons_x64": ("native", "engine", "gui", "tui", "rust"),
-    "native_addons_arm": "native",
+    "native_addons_arm64": "native",
+    "native_addons_musl_arm64": "native",
     "native_addons_musl": "native",
     "native_addons_win": "native",
     "native_addons": "native",

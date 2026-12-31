@@ -424,6 +424,7 @@ jobs:
            uses: ./.github/actions/bazel-cache
            with:
               scope: linux
+              allow-scope-fallback: "true"
          - name: Rust tests
            if: needs.changes.outputs.rust == 'true'
            # The ulimit guard runs in the step that launches the bazel server
@@ -535,47 +536,149 @@ jobs:
               if-no-files-found: error
               retention-days: 1
 
-   native_addons_arm:
-      name: Build native addons (arm64)
+   native_addons_arm64:
+      name: Build native addons (arm64 gnu)
       needs: [changes]
       if: needs.changes.outputs.native == 'true' && github.event_name != 'pull_request'
       runs-on: ubuntu-22.04
       # Main pushes no longer cancel an in-flight run, so a wedged addon build
       # would hold the whole CI-refs/heads/main concurrency group for the 6h
-      # default and starve every later push. The slowest observed build is arm64
-      # at 22-27 min; 60 min is >2x that and still bounds the damage.
+      # default and starve every later push. Splitting arm64 gnu and musl-arm64
+      # removes the serial double build; prebuilt caches skip unchanged builds.
       timeout-minutes: 60
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+         - name: Compute prebuilt arm64 native addon cache key
+           id: prebuilt_key
+           shell: bash
+           run: |
+              echo "key=native-addons-arm64-prebuilt-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/**', 'bazel/**', 'Cargo.toml', 'Cargo.lock', 'MODULE.bazel', 'MODULE.bazel.lock', 'BUILD.bazel', '.bazelrc', '.bazelversion', 'rust-toolchain.toml') }}" >> "$GITHUB_OUTPUT"
+         - name: Restore prebuilt arm64 native addon
+           id: prebuilt
+           uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+           with:
+              path: ci-prebuilt-arm64/natives-linux-arm64
+              key: ${{ steps.prebuilt_key.outputs.key }}
+         - name: Verify restored prebuilt arm64 native addon
+           id: prebuilt_ok
+           shell: bash
+           run: |
+              set -euo pipefail
+              addon="ci-prebuilt-arm64/natives-linux-arm64/pi_natives.linux-arm64.node"
+              if [ "${{ steps.prebuilt.outputs.cache-hit }}" = "true" ] && [ -f "$addon" ] && [ -s "$addon" ]; then
+                echo "ready=true" >> "$GITHUB_OUTPUT"
+              else
+                echo "ready=false" >> "$GITHUB_OUTPUT"
+              fi
          - id: cache
-           if: github.event_name != 'pull_request'
+           if: steps.prebuilt_ok.outputs.ready != 'true'
            uses: ./.github/actions/bazel-cache
            with:
               scope: linux
-         - name: Build native addons (arm64)
-           if: github.event_name != 'pull_request'
+              allow-scope-fallback: "true"
+         - name: Build native addon (arm64 gnu)
+           if: steps.prebuilt_ok.outputs.ready != 'true'
            run: |
               set -eo pipefail
               if [ "$(ulimit -Sn)" != unlimited ] && [ "$(ulimit -Sn)" -lt 65536 ]; then ulimit -Sn 65536 || true; fi
-              : > "$RUNNER_TEMP/bazel-build.log"
-              for target in \
-                natives-linux-arm64 \
-                natives-linux-musl-arm64; do
-                bazelisk --bazelrc="${{ steps.cache.outputs.rc }}" build "//:$target" 2>&1 | tee -a "$RUNNER_TEMP/bazel-build.log"
-              done
+              bazelisk --bazelrc="${{ steps.cache.outputs.rc }}" build //:natives-linux-arm64 2>&1 | tee "$RUNNER_TEMP/bazel-build.log"
+         - name: Stage prebuilt arm64 native addon
+           if: steps.prebuilt_ok.outputs.ready != 'true'
+           shell: bash
+           run: |
+              set -euo pipefail
+              rm -rf ci-prebuilt-arm64
+              mkdir -p ci-prebuilt-arm64/natives-linux-arm64
+              cp -L bazel-bin/natives-linux-arm64/*.node ci-prebuilt-arm64/natives-linux-arm64/
+              ls -lh ci-prebuilt-arm64/natives-*/*.node
+         - name: Save prebuilt arm64 native addon
+           if: steps.prebuilt_ok.outputs.ready != 'true'
+           uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+           with:
+              path: ci-prebuilt-arm64/natives-linux-arm64
+              key: ${{ steps.prebuilt_key.outputs.key }}
          - name: Report bazel cache stats
-           if: github.event_name != 'pull_request'
+           if: steps.prebuilt_ok.outputs.ready != 'true'
            shell: bash
            run: |
               summary=$(sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/bazel-build.log" | grep -E '[0-9]+ processes:' | tail -1 || true)
-              echo "::notice title=Bazel build summary (arm)::${summary:-no process summary found}"
-
+              echo "::notice title=Bazel build summary (arm64)::${summary:-no process summary found}"
          - name: Upload native addon artifacts
-           if: github.event_name != 'pull_request'
            uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
            with:
-              name: native-addons-arm
-              path: bazel-bin/natives-*/*.node
+              name: native-addons-arm64
+              path: ci-prebuilt-arm64/natives-*/*.node
+              if-no-files-found: error
+              retention-days: 1
+
+   native_addons_musl_arm64:
+      name: Build native addons (musl-arm64)
+      needs: [changes]
+      if: needs.changes.outputs.native == 'true' && github.event_name != 'pull_request'
+      runs-on: ubuntu-22.04
+      timeout-minutes: 60
+      steps:
+         - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+         - name: Compute prebuilt musl-arm64 native addon cache key
+           id: prebuilt_key
+           shell: bash
+           run: |
+              echo "key=native-addons-musl-arm64-prebuilt-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/**', 'bazel/**', 'Cargo.toml', 'Cargo.lock', 'MODULE.bazel', 'MODULE.bazel.lock', 'BUILD.bazel', '.bazelrc', '.bazelversion', 'rust-toolchain.toml') }}" >> "$GITHUB_OUTPUT"
+         - name: Restore prebuilt musl-arm64 native addon
+           id: prebuilt
+           uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+           with:
+              path: ci-prebuilt-musl-arm64/natives-linux-musl-arm64
+              key: ${{ steps.prebuilt_key.outputs.key }}
+         - name: Verify restored prebuilt musl-arm64 native addon
+           id: prebuilt_ok
+           shell: bash
+           run: |
+              set -euo pipefail
+              addon="ci-prebuilt-musl-arm64/natives-linux-musl-arm64/pi_natives.linux-arm64.node"
+              if [ "${{ steps.prebuilt.outputs.cache-hit }}" = "true" ] && [ -f "$addon" ] && [ -s "$addon" ]; then
+                echo "ready=true" >> "$GITHUB_OUTPUT"
+              else
+                echo "ready=false" >> "$GITHUB_OUTPUT"
+              fi
+         - id: cache
+           if: steps.prebuilt_ok.outputs.ready != 'true'
+           uses: ./.github/actions/bazel-cache
+           with:
+              scope: linux
+              allow-scope-fallback: "true"
+         - name: Build native addon (musl-arm64)
+           if: steps.prebuilt_ok.outputs.ready != 'true'
+           run: |
+              set -eo pipefail
+              if [ "$(ulimit -Sn)" != unlimited ] && [ "$(ulimit -Sn)" -lt 65536 ]; then ulimit -Sn 65536 || true; fi
+              bazelisk --bazelrc="${{ steps.cache.outputs.rc }}" build //:natives-linux-musl-arm64 2>&1 | tee "$RUNNER_TEMP/bazel-build.log"
+         - name: Stage prebuilt musl-arm64 native addon
+           if: steps.prebuilt_ok.outputs.ready != 'true'
+           shell: bash
+           run: |
+              set -euo pipefail
+              rm -rf ci-prebuilt-musl-arm64
+              mkdir -p ci-prebuilt-musl-arm64/natives-linux-musl-arm64
+              cp -L bazel-bin/natives-linux-musl-arm64/*.node ci-prebuilt-musl-arm64/natives-linux-musl-arm64/
+              ls -lh ci-prebuilt-musl-arm64/natives-*/*.node
+         - name: Save prebuilt musl-arm64 native addon
+           if: steps.prebuilt_ok.outputs.ready != 'true'
+           uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+           with:
+              path: ci-prebuilt-musl-arm64/natives-linux-musl-arm64
+              key: ${{ steps.prebuilt_key.outputs.key }}
+         - name: Report bazel cache stats
+           if: steps.prebuilt_ok.outputs.ready != 'true'
+           shell: bash
+           run: |
+              summary=$(sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/bazel-build.log" | grep -E '[0-9]+ processes:' | tail -1 || true)
+              echo "::notice title=Bazel build summary (musl-arm64)::${summary:-no process summary found}"
+         - name: Upload native addon artifacts
+           uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+           with:
+              name: native-addons-musl-arm64
+              path: ci-prebuilt-musl-arm64/natives-*/*.node
               if-no-files-found: error
               retention-days: 1
 
@@ -584,41 +687,69 @@ jobs:
       needs: [changes]
       if: needs.changes.outputs.native == 'true' && github.event_name != 'pull_request'
       runs-on: ubuntu-22.04
-      # Main pushes no longer cancel an in-flight run, so a wedged addon build
-      # would hold the whole CI-refs/heads/main concurrency group for the 6h
-      # default and starve every later push. The slowest observed build is arm64
-      # at 22-27 min; 60 min is >2x that and still bounds the damage.
       timeout-minutes: 60
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+         - name: Compute prebuilt musl-x64 native addon cache key
+           id: prebuilt_key
+           shell: bash
+           run: |
+              echo "key=native-addons-musl-x64-prebuilt-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/**', 'bazel/**', 'Cargo.toml', 'Cargo.lock', 'MODULE.bazel', 'MODULE.bazel.lock', 'BUILD.bazel', '.bazelrc', '.bazelversion', 'rust-toolchain.toml') }}" >> "$GITHUB_OUTPUT"
+         - name: Restore prebuilt musl-x64 native addon
+           id: prebuilt
+           uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+           with:
+              path: ci-prebuilt-musl-x64/natives-linux-musl-x64-baseline
+              key: ${{ steps.prebuilt_key.outputs.key }}
+         - name: Verify restored prebuilt musl-x64 native addon
+           id: prebuilt_ok
+           shell: bash
+           run: |
+              set -euo pipefail
+              addon="ci-prebuilt-musl-x64/natives-linux-musl-x64-baseline/pi_natives.linux-x64-baseline.node"
+              if [ "${{ steps.prebuilt.outputs.cache-hit }}" = "true" ] && [ -f "$addon" ] && [ -s "$addon" ]; then
+                echo "ready=true" >> "$GITHUB_OUTPUT"
+              else
+                echo "ready=false" >> "$GITHUB_OUTPUT"
+              fi
          - id: cache
-           if: github.event_name != 'pull_request'
+           if: steps.prebuilt_ok.outputs.ready != 'true'
            uses: ./.github/actions/bazel-cache
            with:
               scope: linux
+              allow-scope-fallback: "true"
          - name: Build native addons (musl-x64)
-           if: github.event_name != 'pull_request'
+           if: steps.prebuilt_ok.outputs.ready != 'true'
            run: |
               set -eo pipefail
               if [ "$(ulimit -Sn)" != unlimited ] && [ "$(ulimit -Sn)" -lt 65536 ]; then ulimit -Sn 65536 || true; fi
-              : > "$RUNNER_TEMP/bazel-build.log"
-              for target in \
-                natives-linux-musl-x64-baseline; do
-                bazelisk --bazelrc="${{ steps.cache.outputs.rc }}" build "//:$target" 2>&1 | tee -a "$RUNNER_TEMP/bazel-build.log"
-              done
+              bazelisk --bazelrc="${{ steps.cache.outputs.rc }}" build //:natives-linux-musl-x64-baseline 2>&1 | tee "$RUNNER_TEMP/bazel-build.log"
+         - name: Stage prebuilt musl-x64 native addon
+           if: steps.prebuilt_ok.outputs.ready != 'true'
+           shell: bash
+           run: |
+              set -euo pipefail
+              rm -rf ci-prebuilt-musl-x64
+              mkdir -p ci-prebuilt-musl-x64/natives-linux-musl-x64-baseline
+              cp -L bazel-bin/natives-linux-musl-x64-baseline/*.node ci-prebuilt-musl-x64/natives-linux-musl-x64-baseline/
+              ls -lh ci-prebuilt-musl-x64/natives-*/*.node
+         - name: Save prebuilt musl-x64 native addon
+           if: steps.prebuilt_ok.outputs.ready != 'true'
+           uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+           with:
+              path: ci-prebuilt-musl-x64/natives-linux-musl-x64-baseline
+              key: ${{ steps.prebuilt_key.outputs.key }}
          - name: Report bazel cache stats
-           if: github.event_name != 'pull_request'
+           if: steps.prebuilt_ok.outputs.ready != 'true'
            shell: bash
            run: |
               summary=$(sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/bazel-build.log" | grep -E '[0-9]+ processes:' | tail -1 || true)
               echo "::notice title=Bazel build summary (musl)::${summary:-no process summary found}"
-
          - name: Upload native addon artifacts
-           if: github.event_name != 'pull_request'
            uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
            with:
               name: native-addons-musl
-              path: bazel-bin/natives-*/*.node
+              path: ci-prebuilt-musl-x64/natives-*/*.node
               if-no-files-found: error
               retention-days: 1
 
@@ -632,52 +763,85 @@ jobs:
       needs: [changes]
       if: needs.changes.outputs.native == 'true' && github.event_name != 'pull_request'
       runs-on: ubuntu-22.04
-      # Main pushes no longer cancel an in-flight run, so a wedged addon build
-      # would hold the whole CI-refs/heads/main concurrency group for the 6h
-      # default and starve every later push. The slowest observed build is arm64
-      # at 22-27 min; 60 min is >2x that and still bounds the damage.
       timeout-minutes: 60
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+         - name: Compute prebuilt win32 native addon cache key
+           id: prebuilt_key
+           shell: bash
+           run: |
+              echo "key=native-addons-win32-prebuilt-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/**', 'bazel/**', 'Cargo.toml', 'Cargo.lock', 'MODULE.bazel', 'MODULE.bazel.lock', 'BUILD.bazel', '.bazelrc', '.bazelversion', 'rust-toolchain.toml') }}" >> "$GITHUB_OUTPUT"
+         - name: Restore prebuilt win32 native addon
+           id: prebuilt
+           uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+           with:
+              path: ci-prebuilt-win32/natives-win32-x64-baseline
+              key: ${{ steps.prebuilt_key.outputs.key }}
+         - name: Verify restored prebuilt win32 native addon
+           id: prebuilt_ok
+           shell: bash
+           run: |
+              set -euo pipefail
+              addon="ci-prebuilt-win32/natives-win32-x64-baseline/pi_natives.win32-x64-baseline.node"
+              if [ "${{ steps.prebuilt.outputs.cache-hit }}" = "true" ] && [ -f "$addon" ] && [ -s "$addon" ]; then
+                echo "ready=true" >> "$GITHUB_OUTPUT"
+              else
+                echo "ready=false" >> "$GITHUB_OUTPUT"
+              fi
          # bazel-natives runs `bun scripts/bazel-natives.ts`; GitHub-hosted
          # runners lack bun, so this job must install it (and validate the
          # lockfile) exactly like the other addon jobs.
          - uses: ./.github/actions/bun-install
+           if: steps.prebuilt_ok.outputs.ready != 'true'
          - name: Build win32 addon (bazel cross)
+           if: steps.prebuilt_ok.outputs.ready != 'true'
            uses: ./.github/actions/bazel-natives
            with:
               targets: win32-x64-baseline
               cache-scope: natives-win32
+         - name: Stage prebuilt win32 native addon
+           if: steps.prebuilt_ok.outputs.ready != 'true'
+           shell: bash
+           run: |
+              set -euo pipefail
+              rm -rf ci-prebuilt-win32
+              mkdir -p ci-prebuilt-win32/natives-win32-x64-baseline
+              cp -L bazel-bin/natives-win32-x64-baseline/*.node ci-prebuilt-win32/natives-win32-x64-baseline/
+              ls -lh ci-prebuilt-win32/natives-*/*.node
+         - name: Save prebuilt win32 native addon
+           if: steps.prebuilt_ok.outputs.ready != 'true'
+           uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+           with:
+              path: ci-prebuilt-win32/natives-win32-x64-baseline
+              key: ${{ steps.prebuilt_key.outputs.key }}
          # win32 .node 是 PE 二进制，linux runner 无法 dlopen；验证文件完整
          # 性（存在 + 非空 + MZ 魔数）防止坏产物静默流出。
          - name: Smoke win32 addon
            shell: bash
            run: |
               set -euo pipefail
-              f="bazel-bin/natives-win32-x64-baseline/pi_natives.win32-x64-baseline.node"
+              f="ci-prebuilt-win32/natives-win32-x64-baseline/pi_natives.win32-x64-baseline.node"
               test -s "$f" || { echo "::error::empty addon"; exit 1; }
               if ! head -c 2 "$f" | od -An -tx1 | grep -q '4d 5a'; then
                 echo "::error::not a PE binary"; exit 1
               fi
               echo "win32 addon OK ($(stat -c %s "$f") bytes)"
-
          - name: Upload native addon artifacts
-           if: github.event_name != 'pull_request'
            uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
            with:
               name: native-addons-win
-              path: bazel-bin/natives-*/*.node
+              path: ci-prebuilt-win32/natives-*/*.node
               if-no-files-found: error
               retention-days: 1
 
-   # 聚合：合并 4 组 addon 为统一的 native-addons artifact（下游 needs/下载不变）
+   # 聚合：合并 5 组 addon 为统一的 native-addons artifact（下游 needs/下载不变）
    native_addons:
       name: Aggregate native addons
       runs-on: ubuntu-22.04
       timeout-minutes: 15
-      needs: [changes, native_addons_x64, native_addons_arm, native_addons_musl, native_addons_win]
+      needs: [changes, native_addons_x64, native_addons_arm64, native_addons_musl_arm64, native_addons_musl, native_addons_win]
       if: ${{ needs.changes.outputs.native == 'true' && !cancelled() && needs.native_addons_x64.result == 'success' && (github.event_name == 'pull_request'
-         || (needs.native_addons_arm.result == 'success' && needs.native_addons_musl.result == 'success' && needs.native_addons_win.result == 'success')) }}
+         || (needs.native_addons_arm64.result == 'success' && needs.native_addons_musl_arm64.result == 'success' && needs.native_addons_musl.result == 'success' && needs.native_addons_win.result == 'success')) }}
       steps:
          - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
            with:
@@ -1155,6 +1319,15 @@ jobs:
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
          - uses: ./.github/actions/bun-install
+         - name: Cache cargo build (darwin-arm64)
+           uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+           with:
+              path: |
+                 ~/.cargo/registry
+                 ~/.cargo/git
+                 target/ci
+              key: cargo-darwin-arm64-ci-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}
+              restore-keys: cargo-darwin-arm64-ci-
          # Darwin runners build their own architecture; cross-hosted artifacts
          # do not exist for macOS. The warm workflow keeps these scopes seeded
          # near HEAD, so this is normally the version-bump delta.

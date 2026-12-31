@@ -20,13 +20,18 @@ description: >
 
    Linux runners ensure LLVM lld is installed so rules_cc auto-selects
    -fuse-ld=lld instead of falling back to the deprecated GNU gold linker.
-   Read-only pull_request restores also add a scope-level fallback prefix
-   so PRs touching Bazel config reuse the latest main disk-cache archive.
+   Read-only pull_request restores (and push jobs passing
+   allow-scope-fallback=true) also add a scope-level fallback prefix so
+   builds touching Bazel config reuse the latest main disk-cache archive.
 
 inputs:
    scope:
       description: Disk-cache key discriminator shared by compatible consumers
       required: true
+   allow-scope-fallback:
+      description: Allow read-only push jobs to fall back across CONFIG_HASH generations via scope_prefix without saving back
+      required: false
+      default: "false"
 
 outputs:
    rc:
@@ -74,6 +79,7 @@ runs:
            CONFIG_HASH: ${{ hashFiles('Cargo.toml', 'Cargo.lock', 'MODULE.bazel', 'MODULE.bazel.lock', 'rust-toolchain.toml', 'rustfmt.toml', '.bazelrc', '.bazelignore', '.bazelversion', 'bazel/**', '.github/actions/bazel-cache/action.yml') }}
            SOURCE_HASH: ${{ hashFiles('crates/**', 'BUILD.bazel') }}
            EVENT_NAME: ${{ github.event_name }}
+           ALLOW_SCOPE_FALLBACK: ${{ inputs.allow-scope-fallback }}
         run: |
            set -euo pipefail
            remote=false
@@ -92,7 +98,7 @@ runs:
              echo "cache-prefix=$prefix"
              echo "restore-keys<<EOF"
              echo "$prefix"
-             if [ "$EVENT_NAME" = "pull_request" ]; then
+             if [ "$EVENT_NAME" = "pull_request" ] || [ "$ALLOW_SCOPE_FALLBACK" = "true" ]; then
                echo "$scope_prefix"
              fi
              echo "EOF"

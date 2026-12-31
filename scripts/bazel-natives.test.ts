@@ -9,6 +9,7 @@ import {
 	hostTargetName,
 	parseBazelFilesOutput,
 	parseCliArgs,
+	resolveCargoHostProfile,
 	resolveTargetLabels,
 } from "./bazel-natives";
 
@@ -153,5 +154,33 @@ describe("artifact source install", () => {
 		} finally {
 			await fs.rm(root, { recursive: true, force: true });
 		}
+	});
+});
+
+describe("resolveCargoHostProfile", () => {
+	test("defaults to release locally and ci in CI", () => {
+		expect(resolveCargoHostProfile({})).toEqual({
+			profile: "release",
+			cargoArgs: ["--release"],
+			targetSubdir: "release",
+		});
+		expect(resolveCargoHostProfile({ CI: "true" })).toEqual({
+			profile: "ci",
+			cargoArgs: ["--profile", "ci"],
+			targetSubdir: "ci",
+		});
+	});
+
+	test("honors explicit MUSEPI_NATIVE_CARGO_PROFILE and maps dev to debug", () => {
+		expect(resolveCargoHostProfile({ CI: "true", MUSEPI_NATIVE_CARGO_PROFILE: "release" })).toEqual({
+			profile: "release",
+			cargoArgs: ["--release"],
+			targetSubdir: "release",
+		});
+		expect(resolveCargoHostProfile({ MUSEPI_NATIVE_CARGO_PROFILE: "dev" })).toEqual({
+			profile: "dev",
+			cargoArgs: ["--profile", "dev"],
+			targetSubdir: "debug",
+		});
 	});
 });

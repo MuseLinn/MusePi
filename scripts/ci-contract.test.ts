@@ -497,7 +497,8 @@ describe("CI merge gate", () => {
 			"release_github",
 			"release_github_verify",
 			"release_brew",
-			"native_addons_arm",
+			"native_addons_arm64",
+			"native_addons_musl_arm64",
 			"native_addons_musl",
 			"native_addons_win",
 		]);
@@ -1014,14 +1015,66 @@ describe("CI contract coverage", () => {
 		const backendStep = actionSteps.find(step => step.id === "backend");
 		expect(backendStep?.env?.CONFIG_HASH).toContain("'.github/actions/bazel-cache/action.yml'");
 		expect(backendStep?.env?.EVENT_NAME).toBe("${{ github.event_name }}");
+		expect(backendStep?.env?.ALLOW_SCOPE_FALLBACK).toBe("${{ inputs.allow-scope-fallback }}");
 		expect(backendStep?.run).toContain("bazel-disk-v3-");
-		expect(backendStep?.run).toContain('if [ "$EVENT_NAME" = "pull_request" ]; then');
+		expect(backendStep?.run).toContain(
+			'if [ "$EVENT_NAME" = "pull_request" ] || [ "$ALLOW_SCOPE_FALLBACK" = "true" ]; then',
+		);
 		expect(backendStep?.run).toContain('echo "$scope_prefix"');
+
+		const bazelNativesAction = Bun.YAML.parse(
+			fs.readFileSync(path.join(repoRoot, ".github/actions/bazel-natives/action.yml"), "utf8"),
+		) as { runs?: { steps?: Array<WorkflowStep & { name?: string; if?: string }> } };
+		const bazelNativesSteps = bazelNativesAction.runs?.steps ?? [];
+		const diskPopulated = bazelNativesSteps.find(step => step.id === "disk-populated");
+		const saveDisk = bazelNativesSteps.find(step => step.name === "Save bazel disk cache");
+		expect(diskPopulated?.run).toContain("omp-bazel-disk");
+		expect(saveDisk?.if).toBe("steps.disk-populated.outputs.populated == 'true'");
 
 		const restoreStep = actionSteps.find(step => step.id === "restore");
 		expect(restoreStep?.with?.["restore-keys"]).toBe("${{ steps.backend.outputs.restore-keys }}");
 
-		const nativeSteps = readYaml(".github/workflows/ci.yml").jobs?.native_addons_x64?.steps ?? [];
+		const ciWorkflow = readYaml(".github/workflows/ci.yml");
+		const nativeSteps = ciWorkflow.jobs?.native_addons_x64?.steps ?? [];
+		expect(nativeSteps.find(step => step.id === "cache")?.with?.["allow-scope-fallback"]).toBe("true");
+		expect(ciWorkflow.jobs?.native_addons_arm).toBeUndefined();
+		expect(ciWorkflow.jobs?.native_addons?.needs).toEqual(
+			expect.arrayContaining([
+				"native_addons_x64",
+				"native_addons_arm64",
+				"native_addons_musl_arm64",
+				"native_addons_musl",
+				"native_addons_win",
+			]),
+		);
+		for (const jobId of [
+			"native_addons_arm64",
+			"native_addons_musl_arm64",
+			"native_addons_musl",
+			"native_addons_win",
+		]) {
+			const jobSteps = ciWorkflow.jobs?.[jobId]?.steps ?? [];
+			const restore = jobSteps.find(step => step.id === "prebuilt") as { with?: { path?: string } } | undefined;
+			const save = jobSteps.find(step => step.uses?.startsWith("actions/cache/save@")) as
+				{ with?: { path?: string } } | undefined;
+			const upload = jobSteps.find(step => step.uses?.startsWith("actions/upload-artifact@")) as
+				{ with?: { path?: string } } | undefined;
+			expect(restore?.with?.path, jobId).toContain("ci-prebuilt-");
+			expect(save?.with?.path, jobId).toContain("ci-prebuilt-");
+			expect(upload?.with?.path, jobId).toContain("ci-prebuilt-");
+			expect(
+				jobSteps.some(step => step.id === "prebuilt_ok"),
+				jobId,
+			).toBe(true);
+			if (jobId !== "native_addons_win") {
+				expect(jobSteps.find(step => step.id === "cache")?.with?.["allow-scope-fallback"], jobId).toBe("true");
+			}
+		}
+		const darwinCargoCache = (ciWorkflow.jobs?.release_binary_darwin?.steps ?? []).find(
+			step => (step as WorkflowStep & { name?: string }).name === "Cache cargo build (darwin-arm64)",
+		) as { with?: { path?: string } } | undefined;
+		expect(darwinCargoCache?.with?.path).toContain("target/ci");
+
 		const addonRun =
 			nativeSteps.find(step => (step as WorkflowStep & { name?: string }).name === "Build native addons (x64 gnu)")
 				?.run ?? "";
@@ -1031,6 +1084,7 @@ describe("CI contract coverage", () => {
 
 		const gui = readYaml(".github/workflows/gui-release.yml");
 		expect(gui.jobs?.version_gate?.["timeout-minutes"]).toBeGreaterThanOrEqual(95);
+		expect(gui.jobs?.version_gate?.outputs?.ci_run_id).toBe("${{ steps.ci_gate.outputs.run_id }}");
 		const wslSteps = gui.jobs?.wsl_daemon?.steps ?? [];
 		const reuseStep = wslSteps.find(step => step.id === "release_bin");
 		expect(reuseStep?.run).toContain("gh release download");
@@ -1052,6 +1106,29 @@ describe("CI contract coverage", () => {
 		expect(warnStep?.run).toContain("warning:");
 
 		const guiBuildSteps = gui.jobs?.package_desktop?.steps ?? [];
+		const reuseNative = guiBuildSteps.find(step => step.id === "reuse_native");
+		const reuseDaemon = guiBuildSteps.find(step => step.id === "reuse_daemon");
+		expect(reuseNative?.run).toContain("gh run download");
+		expect(reuseDaemon?.run).toContain("gh release download");
+		expect(reuseDaemon?.run).toContain("SHA256SUMS.txt");
+		const buildBazel = guiBuildSteps.find(
+			step => (step as WorkflowStep & { name?: string }).name === "Build native addon (bazel)",
+		) as (WorkflowStep & { if?: string }) | undefined;
+		const winCargoCache = guiBuildSteps.find(
+			step => (step as WorkflowStep & { name?: string }).name === "Cache cargo build (win32)",
+		) as (WorkflowStep & { if?: string; with?: { path?: string } }) | undefined;
+		const winCargoBuild = guiBuildSteps.find(
+			step => (step as WorkflowStep & { name?: string }).name === "Build native addon (cargo, win32)",
+		) as (WorkflowStep & { if?: string; env?: Record<string, string> }) | undefined;
+		const buildDaemon = guiBuildSteps.find(
+			step => (step as WorkflowStep & { name?: string }).name === "Build daemon binary (musepi CLI)",
+		) as (WorkflowStep & { if?: string }) | undefined;
+		expect(buildBazel?.if).toContain("steps.reuse_native.outputs.reused != 'true'");
+		expect(winCargoCache?.if).toContain("steps.reuse_native.outputs.reused != 'true'");
+		expect(winCargoCache?.with?.path).toContain("target/ci");
+		expect(winCargoBuild?.if).toContain("steps.reuse_native.outputs.reused != 'true'");
+		expect(winCargoBuild?.env?.MUSEPI_NATIVE_CARGO_PROFILE).toBe("ci");
+		expect(buildDaemon?.if).toContain("steps.reuse_daemon.outputs.reused != 'true'");
 		const verifyIconStep = guiBuildSteps.find(
 			step => (step as WorkflowStep & { name?: string }).name === "Verify Windows taskbar icon",
 		);

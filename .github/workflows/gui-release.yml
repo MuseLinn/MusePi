@@ -44,6 +44,7 @@ jobs:
          matrix: ${{ steps.resolve_matrix.outputs.matrix }}
          wsl_matrix: ${{ steps.resolve_matrix.outputs.wsl_matrix }}
          needs_wsl: ${{ steps.resolve_matrix.outputs.needs_wsl }}
+         ci_run_id: ${{ steps.ci_gate.outputs.run_id }}
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
          - uses: ./.github/actions/bun-install
@@ -57,6 +58,7 @@ jobs:
                  bun scripts/check-version-coherence.ts --tag "${GITHUB_REF_NAME}"
               fi
          - name: Require successful main CI for the tagged commit
+           id: ci_gate
            if: startsWith(github.ref, 'refs/tags/v')
            env:
               GH_TOKEN: ${{ github.token }}
@@ -70,11 +72,11 @@ jobs:
               bun -e '
               import fs from "node:fs";
               const all = [
-                { os: "macos-15", target_id: "darwin-arm64", native_targets: "darwin-arm64", builder: "mac", artifact_ext: "dmg", artifact_glob: "apps/desktop/release/*.dmg" },
-                { os: "ubuntu-22.04", target_id: "linux-x64", native_targets: "linux-x64-baseline", builder: "linux", artifact_glob: "apps/desktop/release/*" },
-                { os: "ubuntu-24.04-arm", target_id: "linux-arm64", native_targets: "linux-arm64", builder: "linux", artifact_glob: "apps/desktop/release/*" },
-                { os: "windows-2022", target_id: "win32-x64", native_targets: "win32-x64-modern", builder: "win", artifact_ext: "exe", artifact_glob: "apps/desktop/release/*.exe" },
-                { os: "windows-11-arm", target_id: "win32-arm64", native_targets: "win32-arm64", builder: "win", artifact_ext: "exe", artifact_glob: "apps/desktop/release/*arm64*.exe", arch_flag: "--arm64" },
+                { os: "macos-15", target_id: "darwin-arm64", native_targets: "darwin-arm64", ci_native_artifact: "native-addons-darwin-arm64", release_asset: "musepi-darwin-arm64", builder: "mac", artifact_ext: "dmg", artifact_glob: "apps/desktop/release/*.dmg" },
+                { os: "ubuntu-22.04", target_id: "linux-x64", native_targets: "linux-x64-baseline linux-x64-modern", ci_native_artifact: "native-addons", release_asset: "musepi-linux-x64", builder: "linux", artifact_glob: "apps/desktop/release/*" },
+                { os: "ubuntu-24.04-arm", target_id: "linux-arm64", native_targets: "linux-arm64", ci_native_artifact: "native-addons", release_asset: "musepi-linux-arm64", builder: "linux", artifact_glob: "apps/desktop/release/*" },
+                { os: "windows-2022", target_id: "win32-x64", native_targets: "win32-x64-baseline", ci_native_artifact: "native-addons", release_asset: "musepi-windows-x64.exe", builder: "win", artifact_ext: "exe", artifact_glob: "apps/desktop/release/*.exe" },
+                { os: "windows-11-arm", target_id: "win32-arm64", native_targets: "win32-arm64", ci_native_artifact: "", release_asset: "", builder: "win", artifact_ext: "exe", artifact_glob: "apps/desktop/release/*arm64*.exe", arch_flag: "--arm64" },
               ];
               const filter = (process.env.INPUT_TARGETS || "").split(",").map(s => s.trim()).filter(Boolean);
               const include = filter.length > 0 ? all.filter(t => filter.includes(t.target_id)) : all;
@@ -188,25 +190,157 @@ jobs:
 
          - uses: ./.github/actions/bun-install
 
+         - name: Reuse verified native addon from CI
+           id: reuse_native
+           if: needs.version_gate.outputs.ci_run_id != '' && matrix.ci_native_artifact != ''
+           shell: bash
+           env:
+              GH_TOKEN: ${{ github.token }}
+              CI_RUN_ID: ${{ needs.version_gate.outputs.ci_run_id }}
+              ARTIFACT: ${{ matrix.ci_native_artifact }}
+              NATIVE_TARGETS: ${{ matrix.native_targets }}
+           run: |
+              set -euo pipefail
+              dest="$RUNNER_TEMP/ci-native-reuse"
+              rm -rf "$dest"
+              mkdir -p "$dest" packages/natives/native
+              if ! gh run download "$CI_RUN_ID" -n "$ARTIFACT" -D "$dest"; then
+                echo "::notice::CI native artifact $ARTIFACT unavailable from run $CI_RUN_ID; falling back to source build."
+                echo "reused=false" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              if [[ "$ARTIFACT" == "native-addons-darwin-arm64" ]]; then
+                found=$(find "$dest" -type f -name "pi_natives.darwin-arm64.node" -print -quit)
+                if [[ -n "$found" && -s "$found" ]]; then
+                  cp "$found" packages/natives/native/pi_natives.darwin-arm64.node
+                  echo "Reused verified darwin-arm64 native addon from CI run $CI_RUN_ID"
+                  echo "reused=true" >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
+                echo "::notice::darwin-arm64 native addon missing or empty in $ARTIFACT; falling back to source build."
+                echo "reused=false" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              read -r -a targets <<< "$NATIVE_TARGETS"
+              if bun scripts/bazel-natives.ts "${targets[@]}" --source "$dest" --dest packages/natives/native; then
+                ok=true
+                for target in "${targets[@]}"; do
+                  expected="packages/natives/native/pi_natives.${target}.node"
+                  if [[ ! -s "$expected" ]]; then
+                    echo "::notice::Expected reused addon missing or empty: $expected"
+                    ok=false
+                    break
+                  fi
+                done
+                if [[ "$ok" == "true" ]]; then
+                  echo "Reused verified native addon(s) [$NATIVE_TARGETS] from CI run $CI_RUN_ID"
+                  echo "reused=true" >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
+              fi
+              echo "::notice::Could not install [$NATIVE_TARGETS] from CI artifact $ARTIFACT; falling back to source build."
+              echo "reused=false" >> "$GITHUB_OUTPUT"
+
          - name: Build native addon (bazel)
-           if: matrix.builder != 'win'
+           if: matrix.builder != 'win' && steps.reuse_native.outputs.reused != 'true'
            uses: ./.github/actions/bazel-natives
            with:
               targets: ${{ matrix.native_targets }}
               cache-scope: gui-release-${{ matrix.target_id }}
 
          - uses: dtolnay/rust-toolchain@stable
-           if: matrix.builder == 'win'
+           if: matrix.builder == 'win' && steps.reuse_native.outputs.reused != 'true'
            with:
               toolchain: nightly-2026-11-08
 
+         - name: Cache cargo build (win32)
+           if: matrix.builder == 'win' && steps.reuse_native.outputs.reused != 'true'
+           uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+           with:
+              path: |
+                 ~/.cargo/registry
+                 ~/.cargo/git
+                 target/ci
+              key: cargo-${{ matrix.target_id }}-ci-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}
+              restore-keys: cargo-${{ matrix.target_id }}-ci-
+
          - name: Build native addon (cargo, win32)
-           if: matrix.builder == 'win'
+           if: matrix.builder == 'win' && steps.reuse_native.outputs.reused != 'true'
            working-directory: packages/natives
+           env:
+              MUSEPI_NATIVE_CARGO_PROFILE: ci
            run: bun run build
 
+         - name: Reuse verified daemon binary from release
+           id: reuse_daemon
+           if: startsWith(github.ref, 'refs/tags/v') && matrix.release_asset != ''
+           shell: bash
+           env:
+              GH_TOKEN: ${{ github.token }}
+              ASSET: ${{ matrix.release_asset }}
+              REF_NAME: ${{ github.ref_name }}
+              BUILDER: ${{ matrix.builder }}
+           run: |
+              set -euo pipefail
+              release_tag="$REF_NAME"
+              if [[ "$REF_NAME" == *-beta.* ]]; then
+                release_tag="channel-beta"
+              fi
+              dest="$RUNNER_TEMP/daemon-release-reuse"
+              rm -rf "$dest"
+              mkdir -p "$dest" packages/coding-agent/dist
+              if ! gh release download "$release_tag" \
+                   --pattern "$ASSET" \
+                   --pattern "SHA256SUMS.txt" \
+                   --dir "$dest" \
+                   --clobber; then
+                echo "::notice::Published $ASSET not yet available from $release_tag; falling back to source build."
+                echo "reused=false" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              asset_path="$dest/$ASSET"
+              sums_path="$dest/SHA256SUMS.txt"
+              if ! ASSET_PATH="$asset_path" SUMS_PATH="$sums_path" ASSET_NAME="$ASSET" bun -e '
+                import fs from "node:fs";
+                const assetName = process.env.ASSET_NAME;
+                const lines = fs.readFileSync(process.env.SUMS_PATH, "utf8").split(/\r?\n/);
+                const match = lines.find(line => line.endsWith(`  ${assetName}`));
+                if (!match) {
+                  console.error(`No SHA256SUMS entry for ${assetName}`);
+                  process.exit(1);
+                }
+                const expected = match.split(/\s+/)[0].toLowerCase();
+                const hasher = new Bun.CryptoHasher("sha256");
+                hasher.update(fs.readFileSync(process.env.ASSET_PATH));
+                const actual = hasher.digest("hex");
+                if (actual !== expected) {
+                  console.error(`SHA-256 mismatch for ${assetName}: expected ${expected}, got ${actual}`);
+                  process.exit(1);
+                }
+              '; then
+                echo "::notice::SHA-256 verification failed for $ASSET from $release_tag; falling back to source build."
+                echo "reused=false" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              if [[ "$BUILDER" != "win" ]]; then
+                chmod +x "$asset_path"
+              fi
+              expected_version=$(bun -e 'console.log(JSON.parse(await Bun.file("apps/desktop/package.json").text()).version)')
+              if ! actual_version=$("$asset_path" --version | tr -d '\r\n') || [[ "$actual_version" != *"/${expected_version}" ]]; then
+                echo "::notice::Version check failed for $ASSET (${actual_version:-empty} vs /${expected_version}); falling back to source build."
+                echo "reused=false" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              target_name="musepi"
+              if [[ "$BUILDER" == "win" ]]; then
+                target_name="musepi.exe"
+              fi
+              cp "$asset_path" "packages/coding-agent/dist/$target_name"
+              echo "Reused verified daemon binary $ASSET ($actual_version) from $release_tag"
+              echo "reused=true" >> "$GITHUB_OUTPUT"
+
          - name: Build daemon binary (musepi CLI)
-           if: matrix.builder == 'mac' || matrix.builder == 'linux' || matrix.builder == 'win'
+           if: (matrix.builder == 'mac' || matrix.builder == 'linux' || matrix.builder == 'win') && steps.reuse_daemon.outputs.reused != 'true'
            working-directory: packages/coding-agent
            run: bun run build
 

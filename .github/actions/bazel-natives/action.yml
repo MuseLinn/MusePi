@@ -39,8 +39,21 @@ runs:
            if [ "$(ulimit -Sn)" != unlimited ] && [ "$(ulimit -Sn)" -lt 65536 ]; then ulimit -Sn 65536 || true; fi
            read -r -a targets <<< "$NATIVE_TARGETS"
            bun scripts/bazel-natives.ts "${targets[@]}" --dest "$NATIVE_DEST"
-      - name: Save bazel disk cache
+      - name: Detect populated bazel disk cache
+        id: disk-populated
         if: steps.cache.outputs.save-needed == 'true'
+        shell: bash
+        run: |
+           set -euo pipefail
+           # Cargo-backed macOS builds leave ~/.cache/omp-bazel-disk empty;
+           # skip saving so we never publish a 195-byte empty archive.
+           if [ -n "$(find "$HOME/.cache/omp-bazel-disk" -type f -print -quit 2>/dev/null)" ]; then
+             echo "populated=true" >> "$GITHUB_OUTPUT"
+           else
+             echo "populated=false" >> "$GITHUB_OUTPUT"
+           fi
+      - name: Save bazel disk cache
+        if: steps.disk-populated.outputs.populated == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
            path: ~/.cache/omp-bazel-disk

@@ -1,9 +1,16 @@
+import * as fs from "node:fs";
+
 interface WorkflowRun {
 	id: number;
 	name: string;
 	status: string;
 	conclusion: string | null;
 	html_url: string;
+}
+
+export interface SuccessfulWorkflowRun {
+	id: number;
+	url: string;
 }
 
 interface RequireSuccessfulWorkflowOptions {
@@ -17,7 +24,7 @@ interface RequireSuccessfulWorkflowOptions {
 	sleepImpl?: (ms: number) => Promise<void>;
 }
 
-export async function requireSuccessfulWorkflow({
+export async function requireSuccessfulWorkflowRun({
 	workflow,
 	sha,
 	repository,
@@ -26,7 +33,7 @@ export async function requireSuccessfulWorkflow({
 	timeoutMs = 90 * 60_000,
 	pollIntervalMs = 30_000,
 	sleepImpl = Bun.sleep,
-}: RequireSuccessfulWorkflowOptions): Promise<string> {
+}: RequireSuccessfulWorkflowOptions): Promise<SuccessfulWorkflowRun> {
 	const deadline = Date.now() + timeoutMs;
 	while (true) {
 		const response = await fetchImpl(
@@ -47,7 +54,7 @@ export async function requireSuccessfulWorkflow({
 			if (run.conclusion !== "success") {
 				throw new Error(`${workflow} run for ${sha} concluded ${run.conclusion ?? "unknown"}: ${run.html_url}`);
 			}
-			return run.html_url;
+			return { id: run.id, url: run.html_url };
 		}
 		if (Date.now() >= deadline) {
 			throw new Error(`Timed out waiting for ${workflow} run for ${sha}: ${run.html_url}`);
@@ -55,6 +62,11 @@ export async function requireSuccessfulWorkflow({
 		console.log(`Waiting for ${workflow} run to complete: ${run.html_url}`);
 		await sleepImpl(pollIntervalMs);
 	}
+}
+
+export async function requireSuccessfulWorkflow(options: RequireSuccessfulWorkflowOptions): Promise<string> {
+	const result = await requireSuccessfulWorkflowRun(options);
+	return result.url;
 }
 
 if (import.meta.main) {
@@ -67,6 +79,9 @@ if (import.meta.main) {
 			"Usage: GH_TOKEN=<token> GITHUB_REPOSITORY=<owner/repo> bun scripts/ci-require-workflow-success.ts [CI] <sha>",
 		);
 	}
-	const url = await requireSuccessfulWorkflow({ workflow, sha, repository, token });
-	console.log(`${workflow} passed for ${sha}: ${url}`);
+	const result = await requireSuccessfulWorkflowRun({ workflow, sha, repository, token });
+	console.log(`${workflow} passed for ${sha}: ${result.url}`);
+	if (Bun.env.GITHUB_OUTPUT) {
+		fs.appendFileSync(Bun.env.GITHUB_OUTPUT, `run_id=${result.id}\nrun_url=${result.url}\n`);
+	}
 }
