@@ -108,7 +108,7 @@ describe("composer-mounted pixel companion", () => {
 		await act(async () => {
 			pet?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
 		});
-		expect(hoverHost.querySelector(".gui-composer-pet__hint")).toBeNull();
+		expect(hoverHost.querySelector(".gui-composer-pet__hint") === null).toBe(true);
 		expect(hoverHost.querySelector("[data-pixel-frame]")?.getAttribute("data-pixel-frame")).toBe("happy");
 	});
 

@@ -12,16 +12,7 @@
  * instead of being swapped for a different element.
  */
 
-import {
-	AlignJustify,
-	Check,
-	ChevronDown,
-	ChevronUp,
-	Copy,
-	ListOrdered,
-	StretchHorizontal,
-	WrapText,
-} from "lucide";
+import { AlignJustify, Check, ChevronDown, ChevronUp, Copy, ListOrdered, StretchHorizontal, WrapText } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { MarkdownBlockProps } from "../registry";
@@ -33,10 +24,7 @@ function findScrollContainer(el: HTMLElement): HTMLElement | null {
 	let cur = el.parentElement;
 	while (cur) {
 		const style = window.getComputedStyle(cur);
-		if (
-			(style.overflowY === "auto" || style.overflowY === "scroll") &&
-			cur.scrollHeight > cur.clientHeight
-		) {
+		if ((style.overflowY === "auto" || style.overflowY === "scroll") && cur.scrollHeight > cur.clientHeight) {
 			return cur;
 		}
 		cur = cur.parentElement;

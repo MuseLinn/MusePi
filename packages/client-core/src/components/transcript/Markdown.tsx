@@ -425,7 +425,8 @@ const SAFE_STYLE_PROPS: Record<string, RegExp> = {
 	clear: /^(?:left|right|both|none)$/,
 	color: /^(?:#[\da-f]{3,8}|(?:rgba?|hsla?|oklch|oklab)\([\d.,%\s/+-]+\)|[a-z]{3,20})$/,
 	"background-color": /^(?:#[\da-f]{3,8}|(?:rgba?|hsla?|oklch|oklab)\([\d.,%\s/+-]+\)|[a-z]{3,20})$/,
-	"border-radius": /^(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))(?:\s+(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))){0,3}$/,
+	"border-radius":
+		/^(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))(?:\s+(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))){0,3}$/,
 	"column-gap": /^(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
 	display: /^(?:inline|inline-block|block|flex|inline-flex)$/,
 	"flex-wrap": /^(?:nowrap|wrap|wrap-reverse)$/,
@@ -437,15 +438,18 @@ const SAFE_STYLE_PROPS: Record<string, RegExp> = {
 	height: /^(?:auto|0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
 	"justify-content": /^(?:flex-start|flex-end|start|end|center|space-between|space-around|space-evenly)$/,
 	"line-height": /^(?:normal|\d{1,3}(?:\.\d{1,2})?(?:px|em|rem|%)?)$/,
-	margin: /^(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))(?:\s+(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))){0,3}$/,
+	margin:
+		/^(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))(?:\s+(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))){0,3}$/,
 	"margin-top": /^(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
 	"margin-right": /^(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
 	"margin-bottom": /^(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
 	"margin-left": /^(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
-	"margin-inline": /^(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))(?:\s+(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%)))?$/,
+	"margin-inline":
+		/^(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))(?:\s+(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%)))?$/,
 	"margin-inline-start": /^(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
 	"margin-inline-end": /^(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
-	"margin-block": /^(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))(?:\s+(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%)))?$/,
+	"margin-block":
+		/^(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))(?:\s+(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%)))?$/,
 	"margin-block-start": /^(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
 	"margin-block-end": /^(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
 	"max-height": /^(?:none|0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
@@ -467,11 +471,13 @@ const SAFE_STYLE_PROPS: Record<string, RegExp> = {
 	"padding-block-end": /^(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
 	"row-gap": /^(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
 	"text-align": /^(?:left|right|center|justify|start|end)$/,
-	"vertical-align": /^(?:baseline|sub|super|text-top|text-bottom|middle|top|bottom|-?\d{1,3}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+	"vertical-align":
+		/^(?:baseline|sub|super|text-top|text-bottom|middle|top|bottom|-?\d{1,3}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
 	width: /^(?:auto|0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
 };
 
-const UNSAFE_CSS_RE = /(?:url\s*\(|expression\s*\(|javascript:|vbscript:|data:|behavior:|@import|-moz-binding|var\s*\(|\\|\/\*|[<>])/i;
+const UNSAFE_CSS_RE =
+	/(?:url\s*\(|expression\s*\(|javascript:|vbscript:|data:|behavior:|@import|-moz-binding|var\s*\(|\\|\/\*|[<>])/i;
 
 function sanitizeInlineStyle(raw: string): string | null {
 	if (!raw || UNSAFE_CSS_RE.test(raw)) return null;

@@ -154,7 +154,11 @@ function scanInline(text: string, offset: number, occupied: { from: number; to: 
 				if (text.charCodeAt(close + 1) === 42) continue;
 				const beforeClose = text.charCodeAt(close - 1);
 				const afterClose = close + 1 < text.length ? text.charCodeAt(close + 1) : 0;
-				if (beforeClose === 47 || beforeClose === 92 || (isAsciiCodeChar(afterClose) && isAsciiIdentOrDot(beforeClose))) {
+				if (
+					beforeClose === 47 ||
+					beforeClose === 92 ||
+					(isAsciiCodeChar(afterClose) && isAsciiIdentOrDot(beforeClose))
+				) {
 					continue;
 				}
 			}

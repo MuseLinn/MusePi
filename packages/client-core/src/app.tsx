@@ -1924,7 +1924,7 @@ function useMobileNotifications(client: SessionClient | null, link: string | nul
 			void (async () => {
 				try {
 					if (isHarmonyShell()) {
-						window.harmonyNative?.notify?.(noteTitle, text, id);
+						window.harmonyNative?.notify?.(noteTitle, text, link ?? undefined, id);
 					} else {
 						const { LocalNotifications } = await import("@capacitor/local-notifications");
 						await LocalNotifications.schedule({
