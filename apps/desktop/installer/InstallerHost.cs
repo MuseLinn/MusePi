@@ -472,6 +472,7 @@ namespace MusePiInstallerHost
             ApplyDwmWindowChrome();
 
             StartInstallerMonitor();
+            StartStaleCleanup();
 
             Shown += async delegate
             {
@@ -505,6 +506,7 @@ namespace MusePiInstallerHost
             };
             FormClosed += delegate
             {
+                ClearShutdownBlock();
                 _taskbarProgress.Clear(Handle);
                 if (_bigIcon != null) { _bigIcon.Dispose(); _bigIcon = null; }
                 if (_smallIcon != null) { _smallIcon.Dispose(); _smallIcon = null; }
@@ -744,13 +746,15 @@ namespace MusePiInstallerHost
             {
                 string defaultPath = DefaultInstallPath();
                 string installedVersion = DetectInstalledVersion(defaultPath);
+                bool broken = IsBrokenInstallDirectory(defaultPath);
                 string appVersion = AppVersion();
                 string relation = CompareVersions(installedVersion, appVersion);
                 Post("{\"type\":\"ready\",\"appVersion\":\"" + Escape(appVersion)
                      + "\",\"defaultPath\":\"" + Escape(defaultPath)
                      + "\",\"installedVersion\":\"" + Escape(installedVersion)
                      + "\",\"installRelation\":\"" + Escape(relation)
-                     + "\",\"language\":\"" + Escape(_language) + "\"}");
+                     + "\",\"broken\":" + (broken ? "true" : "false")
+                     + ",\"language\":\"" + Escape(_language) + "\"}");
                 if (_options.UiFlow) StartHarnessFlow();
                 return;
             }
@@ -849,25 +853,43 @@ namespace MusePiInstallerHost
             if (_language == "zh-TW")
             {
                 if (key == "pickDirectory") return "選擇 MusePi 的安裝位置";
+                if (key == "shutdownBlock") return "MusePi 正在安裝中，立即重新啟動可能會導致程式損毀。";
                 return "MusePi 安裝程式";
             }
             if (_language == "zh-CN")
             {
                 if (key == "pickDirectory") return "选择 MusePi 的安装位置";
+                if (key == "shutdownBlock") return "MusePi 正在安装中，立即重启可能会导致程序损坏。";
                 return "MusePi 安装程序";
             }
             if (key == "pickDirectory") return "Choose the MusePi install location";
+            if (key == "shutdownBlock") return "MusePi is installing. Restarting now may leave the app incomplete.";
             return "MusePi Setup";
         }
 
         private void PostInstallInfo(string target)
         {
             string installedVersion = DetectInstalledVersion(target);
+            bool broken = IsBrokenInstallDirectory(target);
             string appVersion = AppVersion();
             string relation = CompareVersions(installedVersion, appVersion);
             Post("{\"type\":\"install-info\",\"path\":\"" + Escape(target)
                  + "\",\"installedVersion\":\"" + Escape(installedVersion)
-                 + "\",\"installRelation\":\"" + Escape(relation) + "\"}");
+                 + "\",\"installRelation\":\"" + Escape(relation)
+                 + "\",\"broken\":" + (broken ? "true" : "false") + "}");
+        }
+
+        internal static bool IsBrokenInstallDirectory(string target)
+        {
+            if (string.IsNullOrEmpty(target) || !Directory.Exists(target)) return false;
+            bool hasExe = File.Exists(Path.Combine(target, "MusePi.exe"));
+            bool hasAsar = File.Exists(Path.Combine(target, "resources", "app.asar"));
+            if (hasExe && hasAsar) return false;
+            if (hasExe || hasAsar) return true;
+            if (File.Exists(Path.Combine(target, "Uninstall MusePi.exe"))) return true;
+            if (File.Exists(Path.Combine(target, "chrome_100_percent.pak"))
+                && Directory.Exists(Path.Combine(target, "resources"))) return true;
+            return false;
         }
 
         internal static string DetectInstalledVersion(string target)
@@ -885,15 +907,22 @@ namespace MusePiInstallerHost
                 }
                 catch (Exception) { }
             }
+            string version = DetectInstalledVersionInHive(Registry.CurrentUser, target);
+            if (!string.IsNullOrEmpty(version)) return version;
+            return DetectInstalledVersionInHive(Registry.LocalMachine, target);
+        }
+
+        private static string DetectInstalledVersionInHive(RegistryKey hive, string target)
+        {
             const string uninstallRoot = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
             try
             {
-                using (RegistryKey root = Registry.CurrentUser.OpenSubKey(uninstallRoot))
+                using (RegistryKey root = hive.OpenSubKey(uninstallRoot))
                 {
                     if (root == null) return "";
                     foreach (string name in root.GetSubKeyNames())
                     {
-                        using (RegistryKey key = Registry.CurrentUser.OpenSubKey(uninstallRoot + "\\" + name))
+                        using (RegistryKey key = hive.OpenSubKey(uninstallRoot + "\\" + name))
                         {
                             if (key == null) continue;
                             string uninstallString = key.GetValue("UninstallString") as string;
@@ -1079,7 +1108,10 @@ namespace MusePiInstallerHost
                 // duplicating 1.2 GB into a rollback backup (user data in ~/.musepi
                 // is never touched).
                 bool isClean = cleanInstall == "1";
-                if (_targetHadFiles && !isClean)
+                bool willBackup = _targetHadFiles && !isClean;
+                EnsureSufficientDiskSpace(target, willBackup ? MeasureBytes(target) : 0L, willBackup);
+                SetShutdownBlock();
+                if (willBackup)
                 {
                     Post("{\"type\":\"progress\",\"phase\":\"backingUp\"}");
                     PrepareUpgradeBackup(target);
@@ -1096,12 +1128,15 @@ namespace MusePiInstallerHost
             catch (SetupBlockedException blocked)
             {
                 _installing = false;
-                Post("{\"type\":\"error\",\"reason\":\"" + Escape(blocked.Reason) + "\"}");
+                ClearShutdownBlock();
+                Post("{\"type\":\"error\",\"reason\":\"" + Escape(blocked.Reason)
+                     + "\",\"message\":\"" + Escape(blocked.Message) + "\"}");
                 CapturePageAfter("9-error", 400);
             }
             catch (Exception error)
             {
                 _installing = false;
+                ClearShutdownBlock();
                 Post("{\"type\":\"error\",\"reason\":\"directory\",\"message\":\""
                      + Escape(error.Message) + "\"}");
                 Console.Error.WriteLine("[install] " + error.GetType().Name + ": " + error.Message);
@@ -1370,6 +1405,7 @@ namespace MusePiInstallerHost
             _installSucceeded = true;
             _installing = false;
             _exitCode = ExitSuccess;
+            ClearShutdownBlock();
             // The new version is in place and verified by its own installer, so
             // the previous copy has done its job.
             DiscardUpgradeBackup();
@@ -1394,13 +1430,19 @@ namespace MusePiInstallerHost
             bool restored = upgrade && _upgradeBackupReady;
             Rollback(_target, !upgrade);
             restored = restored && !_upgradeBackupReady;
+            string uninstallFallback = InstallerStatus.ReadUninstallFallback(_options.StatusFile);
             _installing = false;
             _exitCode = ExitFailed;
+            ClearShutdownBlock();
             WriteHostStatus(ExitFailed);
             SetTaskbarError();
             Post("{\"type\":\"failed\",\"reason\":\"" + Escape(reason)
                  + "\",\"upgrade\":" + (upgrade ? "true" : "false")
-                 + (restored ? ",\"restored\":true" : "") + "}");
+                 + (restored ? ",\"restored\":true" : "")
+                 + (!string.IsNullOrEmpty(uninstallFallback)
+                     ? ",\"uninstallFallback\":\"" + Escape(uninstallFallback) + "\""
+                     : "")
+                 + "}");
             if (_options.UiFlow)
             {
                 CapturePageAfter("6-failed", 400);
@@ -1427,6 +1469,7 @@ namespace MusePiInstallerHost
             restored = restored && !_upgradeBackupReady;
             _installing = false;
             _exitCode = ExitCancelled;
+            ClearShutdownBlock();
             WriteHostStatus(ExitCancelled);
             ClearTaskbarProgress();
             Post("{\"type\":\"cancelled\",\"upgrade\":" + (upgrade ? "true" : "false")
@@ -1527,14 +1570,24 @@ namespace MusePiInstallerHost
             if (string.IsNullOrEmpty(target) || !Directory.Exists(target)) return;
             try
             {
-                if (!File.Exists(Path.Combine(target, _options.AppExe))) return;
-
                 string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
                 if (string.IsNullOrEmpty(localAppData)) return;
                 // One backup per target path: a hash keeps concurrent installs to
                 // different folders from overwriting each other's copy.
                 string key = StablePathKey(target);
                 _upgradeBackupDir = Path.Combine(localAppData, "MusePi", "installer-rollback", key);
+
+                // Never overwrite a valid pre-upgrade backup with a torn install left
+                // behind by an earlier crash or reboot.
+                if (IsBrokenInstallDirectory(target))
+                {
+                    if (VerifyBackupIntegrity(_upgradeBackupDir, "", _options.AppExe))
+                    {
+                        _upgradeBackupReady = true;
+                    }
+                    return;
+                }
+                if (!File.Exists(Path.Combine(target, _options.AppExe))) return;
 
                 if (Directory.Exists(_upgradeBackupDir))
                 {
@@ -1544,7 +1597,7 @@ namespace MusePiInstallerHost
                 long backupTotal = MeasureBytes(target);
                 long copied = 0;
                 DateTime lastReport = DateTime.MinValue;
-                CopyDirectoryWithProgress(target, _upgradeBackupDir, delegate(long delta)
+                int failedFiles = CopyDirectoryWithProgress(target, _upgradeBackupDir, delegate(long delta)
                 {
                     copied += delta;
                     if ((DateTime.UtcNow - lastReport).TotalMilliseconds < 180) return;
@@ -1562,13 +1615,57 @@ namespace MusePiInstallerHost
                         Post("{\"type\":\"progress\",\"phase\":\"backingUp\",\"bytes\":" + copied + "}");
                     }
                 });
-                _upgradeBackupReady = File.Exists(Path.Combine(_upgradeBackupDir, _options.AppExe));
+                bool verified = failedFiles == 0 && VerifyBackupIntegrity(_upgradeBackupDir, target, _options.AppExe);
+                if (!verified)
+                {
+                    Console.Error.WriteLine("[install] upgrade backup incomplete (failedFiles=" + failedFiles + "); disabling restore");
+                    DiscardUpgradeBackup();
+                    return;
+                }
+                _upgradeBackupReady = true;
+                try
+                {
+                    File.WriteAllText(
+                        Path.Combine(_upgradeBackupDir, "pending.ini"),
+                        "target=" + target + "\r\n",
+                        new UTF8Encoding(false));
+                }
+                catch (Exception) { }
             }
             catch (Exception error)
             {
                 Console.Error.WriteLine("[install] upgrade backup skipped: "
                     + error.GetType().Name + ": " + error.Message);
                 _upgradeBackupReady = false;
+            }
+        }
+
+        /// <summary>
+        /// Ensure a rollback backup holds a runnable executable and, when the
+        /// source has resources\app.asar, an exact-size copy of it.
+        /// </summary>
+        internal static bool VerifyBackupIntegrity(string backupDir, string sourceDir, string appExe)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(backupDir) || !Directory.Exists(backupDir)) return false;
+                string backupExe = Path.Combine(backupDir, appExe);
+                if (!File.Exists(backupExe)) return false;
+                string backupAsar = Path.Combine(backupDir, "resources", "app.asar");
+                if (!string.IsNullOrEmpty(sourceDir))
+                {
+                    string sourceAsar = Path.Combine(sourceDir, "resources", "app.asar");
+                    if (File.Exists(sourceAsar))
+                    {
+                        if (!File.Exists(backupAsar)) return false;
+                        return new FileInfo(sourceAsar).Length == new FileInfo(backupAsar).Length;
+                    }
+                }
+                return File.Exists(backupAsar);
+            }
+            catch (Exception)
+            {
+                return false;
             }
         }
 
@@ -1586,7 +1683,18 @@ namespace MusePiInstallerHost
             try
             {
                 if (!Directory.Exists(_upgradeBackupDir)) return;
-                CopyDirectory(_upgradeBackupDir, _target);
+                int failedFiles = CopyDirectory(_upgradeBackupDir, _target);
+                if (failedFiles > 0)
+                {
+                    Console.Error.WriteLine("[install] upgrade restore had " + failedFiles + " failed files");
+                    return;
+                }
+                try
+                {
+                    string pendingMarker = Path.Combine(_upgradeBackupDir, "pending.ini");
+                    if (File.Exists(pendingMarker)) File.Delete(pendingMarker);
+                }
+                catch (Exception) { }
                 _upgradeBackupReady = false;
             }
             catch (Exception error)
@@ -1608,17 +1716,20 @@ namespace MusePiInstallerHost
             catch (Exception) { }
         }
 
-        /// <summary>Recursive copy that creates directories and tolerates locked files.</summary>
-        private static void CopyDirectory(string from, string to)
+        /// <summary>Recursive copy that creates directories and reports how many entries failed.</summary>
+        private static int CopyDirectory(string from, string to)
         {
-            CopyDirectoryWithProgress(from, to, null);
+            return CopyDirectoryWithProgress(from, to, null);
         }
 
-        private static void CopyDirectoryWithProgress(string from, string to, Action<long> onFileCopied)
+        private static int CopyDirectoryWithProgress(string from, string to, Action<long> onFileCopied)
         {
+            int failed = 0;
             Directory.CreateDirectory(to);
             foreach (string file in Directory.GetFiles(from))
             {
+                string name = Path.GetFileName(file);
+                if (string.Equals(name, "pending.ini", StringComparison.OrdinalIgnoreCase)) continue;
                 try
                 {
                     long length = 0;
@@ -1627,19 +1738,27 @@ namespace MusePiInstallerHost
                         try { length = new FileInfo(file).Length; }
                         catch (Exception) { }
                     }
-                    File.Copy(file, Path.Combine(to, Path.GetFileName(file)), true);
+                    File.Copy(file, Path.Combine(to, name), true);
                     if (onFileCopied != null && length > 0) onFileCopied(length);
                 }
-                catch (Exception) { }
+                catch (Exception)
+                {
+                    failed++;
+                }
             }
             foreach (string directory in Directory.GetDirectories(from))
             {
                 try
                 {
-                    CopyDirectoryWithProgress(directory, Path.Combine(to, Path.GetFileName(directory)), onFileCopied);
+                    failed += CopyDirectoryWithProgress(
+                        directory, Path.Combine(to, Path.GetFileName(directory)), onFileCopied);
                 }
-                catch (Exception) { }
+                catch (Exception)
+                {
+                    failed++;
+                }
             }
+            return failed;
         }
 
         /// <summary>
@@ -2039,6 +2158,167 @@ namespace MusePiInstallerHost
         /// ensure-shortcuts.nsh's customCheckAppRunning, which also filters by
         /// executable path instead of image name.
         /// </summary>
+        internal static long ComputeRequiredFreeBytes(long expectedBytes, long backupBytes, bool withBackup)
+        {
+            if (expectedBytes <= 0) return 0L;
+            long stagingBytes = expectedBytes;
+            long headroom = 256L * 1024L * 1024L;
+            return expectedBytes + stagingBytes + (withBackup ? Math.Max(0L, backupBytes) : 0L) + headroom;
+        }
+
+        private void EnsureSufficientDiskSpace(string target, long backupBytes, bool withBackup)
+        {
+            long expected = _options.ExpectedBytes > 0
+                ? _options.ExpectedBytes
+                : InstallerStatus.ReadExpectedBytes(_options.StatusFile);
+            long required = ComputeRequiredFreeBytes(expected, backupBytes, withBackup);
+            if (required <= 0) return;
+            try
+            {
+                string root = Path.GetPathRoot(Path.GetFullPath(target));
+                if (string.IsNullOrEmpty(root)) return;
+                DriveInfo drive = new DriveInfo(root);
+                if (!drive.IsReady) return;
+                if (drive.AvailableFreeSpace < required)
+                {
+                    long needMb = (long)Math.Ceiling(required / (1024.0 * 1024.0));
+                    long availMb = Math.Max(0L, (long)Math.Floor(drive.AvailableFreeSpace / (1024.0 * 1024.0)));
+                    throw new SetupBlockedException(
+                        "diskSpace",
+                        root + " (need ~" + needMb + " MB, available " + availMb + " MB)");
+                }
+            }
+            catch (SetupBlockedException)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                // Virtual or restricted filesystem where DriveInfo cannot inspect space.
+            }
+        }
+
+        private void SetShutdownBlock()
+        {
+            string reason = Localized("shutdownBlock");
+            PostTaskbarAction(delegate
+            {
+                try { ShutdownBlockReasonCreate(Handle, reason); }
+                catch (Exception) { }
+            });
+        }
+
+        private void ClearShutdownBlock()
+        {
+            PostTaskbarAction(delegate
+            {
+                try { ShutdownBlockReasonDestroy(Handle); }
+                catch (Exception) { }
+            });
+        }
+
+        private void StartStaleCleanup()
+        {
+            string activeAnswers = _options.AnswersPath;
+            Thread thread = new Thread(delegate()
+            {
+                try
+                {
+                    string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                    if (string.IsNullOrEmpty(localAppData)) return;
+                    string root = Path.Combine(localAppData, "MusePi", "Installer");
+                    string activeDir = string.IsNullOrEmpty(activeAnswers)
+                        ? ""
+                        : Path.GetDirectoryName(Path.GetDirectoryName(activeAnswers));
+                    CleanupStaleStateDirectories(root, activeDir, TimeSpan.FromHours(2));
+                }
+                catch (Exception) { }
+            });
+            thread.IsBackground = true;
+            thread.Start();
+        }
+
+        internal static int CleanupStaleStateDirectories(string installerRoot, string activeRunDir, TimeSpan maxAge)
+        {
+            int removed = 0;
+            if (string.IsNullOrEmpty(installerRoot) || !Directory.Exists(installerRoot)) return 0;
+            string normalizedActive = string.IsNullOrEmpty(activeRunDir)
+                ? ""
+                : Path.GetFullPath(activeRunDir).TrimEnd('\\');
+            DateTime cutoff = DateTime.UtcNow - maxAge;
+            foreach (string dir in Directory.GetDirectories(installerRoot))
+            {
+                try
+                {
+                    string name = Path.GetFileName(dir);
+                    if (!IsHexGuidName(name)) continue;
+                    string normalized = Path.GetFullPath(dir).TrimEnd('\\');
+                    if (normalizedActive.Length > 0
+                        && string.Equals(normalized, normalizedActive, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (Directory.GetLastWriteTimeUtc(dir) > cutoff) continue;
+                    if (IsProcessRunningUnderName("MusePiInstallerHost", dir)
+                        || IsProcessRunningUnderName("MusePiSetup", dir)) continue;
+                    Directory.Delete(dir, true);
+                    removed++;
+                }
+                catch (Exception) { }
+            }
+            return removed;
+        }
+
+        private static bool IsHexGuidName(string name)
+        {
+            if (string.IsNullOrEmpty(name) || name.Length != 32) return false;
+            for (int i = 0; i < name.Length; i++)
+            {
+                char c = name[i];
+                bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+                if (!hex) return false;
+            }
+            return true;
+        }
+
+        private static bool IsProcessRunningUnderName(string processName, string directory)
+        {
+            string prefix = directory.TrimEnd('\\') + "\\";
+            Process[] processes = Process.GetProcessesByName(processName);
+            try
+            {
+                foreach (Process process in processes)
+                {
+                    string path = TryGetProcessImagePath(process.Id);
+                    if (path != null && path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return true;
+                }
+                return false;
+            }
+            finally
+            {
+                foreach (Process process in processes) process.Dispose();
+            }
+        }
+
+        private static string TryGetProcessImagePath(int processId)
+        {
+            IntPtr handle = IntPtr.Zero;
+            try
+            {
+                handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
+                if (handle == IntPtr.Zero) return null;
+                StringBuilder buffer = new StringBuilder(1024);
+                int size = buffer.Capacity;
+                if (QueryFullProcessImageName(handle, 0, buffer, ref size) && size > 0)
+                {
+                    return buffer.ToString(0, size);
+                }
+            }
+            catch (Exception) { }
+            finally
+            {
+                if (handle != IntPtr.Zero) CloseHandle(handle);
+            }
+            return null;
+        }
+
         internal static bool IsClientRunningUnder(string target)
         {
             if (string.IsNullOrEmpty(target)) return IsClientRunning();
@@ -2048,9 +2328,7 @@ namespace MusePiInstallerHost
             {
                 foreach (Process process in processes)
                 {
-                    string path = null;
-                    try { path = process.MainModule == null ? null : process.MainModule.FileName; }
-                    catch (Exception) { }
+                    string path = TryGetProcessImagePath(process.Id);
                     if (path != null && path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return true;
                 }
                 return false;
@@ -2104,9 +2382,14 @@ namespace MusePiInstallerHost
                 File.WriteAllText(statusFile, "phase=do", new UTF8Encoding(false));
                 if (InstallerStatus.ReadPhase(statusFile) != "do")
                     throw new InvalidOperationException("partial phase was not tolerated");
-                File.WriteAllText(statusFile, "phase=installing\r\nbaseline=4096\r\nexpectedKB=2048\r\n", new UTF8Encoding(false));
+                File.WriteAllText(statusFile, "phase=installing\r\nbaseline=4096\r\nexpectedKB=2048\r\nuninstallFallback=2\r\n", new UTF8Encoding(false));
                 Require(InstallerStatus.ReadBaseline(statusFile) == 4096L, "baseline bytes were read back");
                 Require(InstallerStatus.ReadExpectedBytes(statusFile) == 2048L * 1024L, "expectedKB converted to bytes");
+                Require(InstallerStatus.ReadUninstallFallback(statusFile) == "2", "uninstallFallback read back");
+                File.WriteAllText(statusFile, "phase=installing\r\nbaselineKB=3145728\r\n", new UTF8Encoding(false));
+                Require(InstallerStatus.ReadBaseline(statusFile) == 3145728L * 1024L, "baselineKB avoids 32-bit overflow past 2 GB");
+                Require(ComputeRequiredFreeBytes(1000L, 500L, true) == 2500L + 256L * 1024L * 1024L, "required free space includes backup");
+                Require(ComputeRequiredFreeBytes(1000L, 500L, false) == 2000L + 256L * 1024L * 1024L, "required free space skips backup on clean install");
             }
             finally
             {
@@ -2172,19 +2455,50 @@ namespace MusePiInstallerHost
                 File.WriteAllText(Path.Combine(source, "MusePi.exe"), "old-exe");
                 File.WriteAllText(Path.Combine(source, "resources", "app.asar"), "old-asar");
 
-                CopyDirectory(source, backup);
+                int copiedFailures = CopyDirectory(source, backup);
+                Require(copiedFailures == 0, "backup copy reported zero failed files");
                 Require(File.Exists(Path.Combine(backup, "MusePi.exe")), "the executable was copied aside");
                 Require(File.Exists(Path.Combine(backup, "resources", "app.asar")), "nested files were copied");
+                Require(VerifyBackupIntegrity(backup, source, "MusePi.exe"), "complete backup passes integrity check");
+                Require(!IsBrokenInstallDirectory(source), "complete install is not marked broken");
+                Require(!VerifyBackupIntegrity(Path.Combine(backupRoot, "missing"), source, "MusePi.exe"), "missing backup fails integrity check");
+
+                // Simulate a truncated backup missing resources\app.asar.
+                string partialBackup = Path.Combine(backupRoot, "partial-backup");
+                Directory.CreateDirectory(partialBackup);
+                File.WriteAllText(Path.Combine(partialBackup, "MusePi.exe"), "old-exe");
+                Require(!VerifyBackupIntegrity(partialBackup, source, "MusePi.exe"), "backup missing app.asar fails integrity check");
+
+                // Simulate a torn install missing MusePi.exe but keeping resources\app.asar.
+                string tornDir = Path.Combine(backupRoot, "torn");
+                Directory.CreateDirectory(Path.Combine(tornDir, "resources"));
+                File.WriteAllText(Path.Combine(tornDir, "resources", "app.asar"), "partial");
+                Require(IsBrokenInstallDirectory(tornDir), "torn install missing exe is detected as broken");
 
                 // Simulate a failed upgrade: the folder is left half-written.
                 File.WriteAllText(Path.Combine(source, "MusePi.exe"), "half-written");
                 File.WriteAllText(Path.Combine(source, "resources", "app.asar"), "half-written");
 
-                CopyDirectory(backup, source);
+                int restoreFailures = CopyDirectory(backup, source);
+                Require(restoreFailures == 0, "restore copy reported zero failed files");
                 Require(File.ReadAllText(Path.Combine(source, "MusePi.exe")) == "old-exe",
                         "the restore put the previous executable back");
                 Require(File.ReadAllText(Path.Combine(source, "resources", "app.asar")) == "old-asar",
                         "the restore put nested files back");
+
+                // Stale run directory cleanup removes expired GUID folders while keeping recent/active ones.
+                string stateRoot = Path.Combine(backupRoot, "state-root");
+                string staleDir = Path.Combine(stateRoot, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+                string activeDir = Path.Combine(stateRoot, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+                string freshDir = Path.Combine(stateRoot, "cccccccccccccccccccccccccccccccc");
+                Directory.CreateDirectory(staleDir);
+                Directory.CreateDirectory(activeDir);
+                Directory.CreateDirectory(freshDir);
+                Directory.SetLastWriteTimeUtc(staleDir, DateTime.UtcNow.AddHours(-5));
+                Directory.SetLastWriteTimeUtc(activeDir, DateTime.UtcNow.AddHours(-5));
+                int removed = CleanupStaleStateDirectories(stateRoot, activeDir, TimeSpan.FromHours(2));
+                Require(removed == 1 && !Directory.Exists(staleDir), "stale guid dir removed");
+                Require(Directory.Exists(activeDir) && Directory.Exists(freshDir), "active and fresh dirs kept");
 
                 // One backup per target path, and it must survive a second process:
                 // a randomised hash would make the next run's restore find nothing.
@@ -2247,6 +2561,7 @@ namespace MusePiInstallerHost
         }
 
         private const int PROCESS_TERMINATE = 0x0001;
+        private const int PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
         private const int SYNCHRONIZE = 0x00100000;
 
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
@@ -2255,11 +2570,20 @@ namespace MusePiInstallerHost
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern IntPtr OpenProcess(int access, bool inheritHandle, int processId);
 
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder exeName, ref int size);
+
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool TerminateProcess(IntPtr process, uint exitCode);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool CloseHandle(IntPtr handle);
+
+        [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool ShutdownBlockReasonCreate(IntPtr hwnd, string reason);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool ShutdownBlockReasonDestroy(IntPtr hwnd);
 
         /// <summary>
         /// While the wizard is still asking questions, a vanished installer means
@@ -2471,22 +2795,54 @@ namespace MusePiInstallerHost
             if (string.IsNullOrEmpty(path)) return -1;
             string text = ReadTextShared(path);
             if (text == null) return -1;
+            long legacyBytes = -1;
             foreach (string raw in text.Split('\n'))
             {
                 string line = raw.Trim();
-                if (!line.StartsWith("baseline=", StringComparison.Ordinal)) continue;
-                long parsed;
-                if (long.TryParse(
-                        line.Substring("baseline=".Length).Trim(),
-                        NumberStyles.Integer,
-                        CultureInfo.InvariantCulture,
-                        out parsed)
-                    && parsed >= 0)
+                if (line.StartsWith("baselineKB=", StringComparison.Ordinal))
                 {
-                    return parsed;
+                    long parsedKb;
+                    if (long.TryParse(
+                            line.Substring("baselineKB=".Length).Trim(),
+                            NumberStyles.Integer,
+                            CultureInfo.InvariantCulture,
+                            out parsedKb)
+                        && parsedKb >= 0)
+                    {
+                        return parsedKb * 1024L;
+                    }
+                }
+                else if (line.StartsWith("baseline=", StringComparison.Ordinal))
+                {
+                    long parsed;
+                    if (long.TryParse(
+                            line.Substring("baseline=".Length).Trim(),
+                            NumberStyles.Integer,
+                            CultureInfo.InvariantCulture,
+                            out parsed)
+                        && parsed >= 0)
+                    {
+                        legacyBytes = parsed;
+                    }
                 }
             }
-            return -1;
+            return legacyBytes;
+        }
+
+        public static string ReadUninstallFallback(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return "";
+            string text = ReadTextShared(path);
+            if (text == null) return "";
+            foreach (string raw in text.Split('\n'))
+            {
+                string line = raw.Trim();
+                if (line.StartsWith("uninstallFallback=", StringComparison.Ordinal))
+                {
+                    return line.Substring("uninstallFallback=".Length).Trim();
+                }
+            }
+            return "";
         }
 
         /// <summary>

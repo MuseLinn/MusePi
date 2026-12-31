@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -21,15 +22,20 @@ namespace MusePiInstallerBootstrap
             {
                 string localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
                 if (string.IsNullOrEmpty(localData)) localData = Path.GetFullPath(".");
-                workDir = Path.Combine(localData, "MusePi", "Installer", Guid.NewGuid().ToString("N"));
+                string installerRoot = Path.Combine(localData, "MusePi", "Installer");
+                workDir = Path.Combine(installerRoot, Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(workDir);
+                CleanupStaleRunDirectories(installerRoot, workDir, TimeSpan.FromHours(2));
 
                 string payload = Path.Combine(workDir, "MusePiSetup.exe");
                 using (Stream source = Assembly.GetExecutingAssembly().GetManifestResourceStream("Payload"))
-                using (FileStream target = File.Create(payload))
                 {
                     if (source == null) throw new InvalidOperationException("Embedded installer payload is missing");
-                    source.CopyTo(target);
+                    EnsureDiskSpace(workDir, source.Length);
+                    using (FileStream target = File.Create(payload))
+                    {
+                        source.CopyTo(target);
+                    }
                 }
 
                 // The installer reads its answers/status channel from this directory, so
@@ -100,6 +106,9 @@ namespace MusePiInstallerBootstrap
             Require(QuoteArgument("--updated") == "--updated", "update flag");
             Require(QuoteArgument("C:\\A B\\setup.exe") == "\"C:\\A B\\setup.exe\"", "space quoting");
             Require(QuoteArgument("C:\\A B\\") == "\"C:\\A B\\\\\"", "trailing slash quoting");
+            Require(QuoteArgument("/D=C:\\Program Files\\MusePi") == "/D=C:\\Program Files\\MusePi", "/D= must remain unquoted");
+            Require(IsGuidFolderName(Guid.NewGuid().ToString("N")), "guid folder name matched");
+            Require(!IsGuidFolderName("state"), "non-guid folder name ignored");
 
             string statusFile = Path.Combine(
                 Path.GetTempPath(), "musepi-bootstrap-self-test-" + Guid.NewGuid().ToString("N") + ".ini");
@@ -184,24 +193,140 @@ namespace MusePiInstallerBootstrap
             catch (Exception) { }
         }
 
-        private static bool HostStillRunning(string workDir)
+        private static void EnsureDiskSpace(string directory, long payloadBytes)
+        {
+            if (payloadBytes <= 0) return;
+            try
+            {
+                string root = Path.GetPathRoot(Path.GetFullPath(directory));
+                if (string.IsNullOrEmpty(root)) return;
+                DriveInfo drive = new DriveInfo(root);
+                if (!drive.IsReady) return;
+                long required = payloadBytes + 128L * 1024L * 1024L;
+                if (drive.AvailableFreeSpace < required)
+                {
+                    long needMb = (long)Math.Ceiling(required / (1024.0 * 1024.0));
+                    long availMb = Math.Max(0L, (long)Math.Floor(drive.AvailableFreeSpace / (1024.0 * 1024.0)));
+                    throw new IOException(
+                        "Insufficient disk space in " + root + " (need ~" + needMb + " MB, available " + availMb + " MB).");
+                }
+            }
+            catch (IOException)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                // Virtual or restricted filesystem where DriveInfo cannot inspect space.
+            }
+        }
+
+        private static bool IsGuidFolderName(string name)
+        {
+            if (string.IsNullOrEmpty(name) || name.Length != 32) return false;
+            for (int i = 0; i < name.Length; i++)
+            {
+                char c = name[i];
+                bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+                if (!hex) return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Sweep abandoned per-run folders left behind by reboots or crashes so
+        /// gigabytes of extracted setup payloads do not accumulate under LOCALAPPDATA.
+        /// </summary>
+        private static void CleanupStaleRunDirectories(string installerRoot, string activeWorkDir, TimeSpan maxAge)
         {
             try
             {
-                foreach (Process process in Process.GetProcessesByName("MusePiInstallerHost"))
+                if (!Directory.Exists(installerRoot)) return;
+                string normalizedActive = Path.GetFullPath(activeWorkDir).TrimEnd('\\');
+                DateTime cutoff = DateTime.UtcNow - maxAge;
+                foreach (string dir in Directory.GetDirectories(installerRoot))
+                {
+                    try
+                    {
+                        string name = Path.GetFileName(dir);
+                        if (!IsGuidFolderName(name)) continue;
+                        string normalized = Path.GetFullPath(dir).TrimEnd('\\');
+                        if (string.Equals(normalized, normalizedActive, StringComparison.OrdinalIgnoreCase)) continue;
+                        if (Directory.GetLastWriteTimeUtc(dir) > cutoff) continue;
+                        if (AnyProcessRunningUnder(dir)) continue;
+                        Directory.Delete(dir, true);
+                    }
+                    catch (Exception) { }
+                }
+            }
+            catch (Exception) { }
+        }
+
+        private static bool HostStillRunning(string workDir)
+        {
+            return ProcessNameRunningUnder("MusePiInstallerHost", workDir);
+        }
+
+        private static bool AnyProcessRunningUnder(string workDir)
+        {
+            return ProcessNameRunningUnder("MusePiInstallerHost", workDir)
+                   || ProcessNameRunningUnder("MusePiSetup", workDir);
+        }
+
+        private static bool ProcessNameRunningUnder(string processName, string workDir)
+        {
+            string prefix = workDir.TrimEnd('\\') + "\\";
+            try
+            {
+                foreach (Process process in Process.GetProcessesByName(processName))
                 {
                     using (process)
                     {
-                        string path = null;
-                        try { path = process.MainModule == null ? null : process.MainModule.FileName; }
-                        catch (Exception) { }
-                        if (path != null && path.StartsWith(workDir, StringComparison.OrdinalIgnoreCase)) return true;
+                        string path = TryGetProcessImagePath(process.Id);
+                        if (path != null && path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return true;
                     }
                 }
             }
             catch (Exception) { }
             return false;
         }
+
+        /// <summary>
+        /// QueryFullProcessImageNameW works across x64-emulated and native ARM64
+        /// processes, unlike Process.MainModule which throws ERROR_PARTIAL_COPY.
+        /// </summary>
+        private static string TryGetProcessImagePath(int processId)
+        {
+            IntPtr handle = IntPtr.Zero;
+            try
+            {
+                handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
+                if (handle == IntPtr.Zero) return null;
+                StringBuilder buffer = new StringBuilder(1024);
+                int size = buffer.Capacity;
+                if (QueryFullProcessImageName(handle, 0, buffer, ref size) && size > 0)
+                {
+                    return buffer.ToString(0, size);
+                }
+            }
+            catch (Exception) { }
+            finally
+            {
+                if (handle != IntPtr.Zero) CloseHandle(handle);
+            }
+            return null;
+        }
+
+        private const int PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr OpenProcess(int access, bool inheritHandle, int processId);
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder exeName, ref int size);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CloseHandle(IntPtr handle);
 
         /// <summary>Host receipt written by MusePiInstallerHost.exe; -1 when absent.</summary>
         private static int ReadHostExit(string path)
@@ -241,6 +366,8 @@ namespace MusePiInstallerBootstrap
         private static string QuoteArgument(string value)
         {
             if (value.Length == 0) return "\"\"";
+            // NSIS forbids quotes around /D= and parses everything after /D= literally.
+            if (value.StartsWith("/D=", StringComparison.OrdinalIgnoreCase)) return value;
             bool needsQuotes = false;
             foreach (char c in value)
             {

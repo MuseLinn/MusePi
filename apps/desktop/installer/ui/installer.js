@@ -48,7 +48,7 @@ function selectLanguage(option, notifyHost = true) {
 	for (const item of langOptions) {
 		item.setAttribute("aria-checked", String(item === option));
 	}
-	applyInstallRelation(currentInstalledVersion, currentRelation);
+	applyInstallRelation(currentInstalledVersion, currentRelation, currentBroken);
 	if (notifyHost) send(`language:${selectedLanguage}`);
 }
 
@@ -107,6 +107,7 @@ let upgradeMode = false;
 let currentAppVersion = "";
 let currentInstalledVersion = "";
 let currentRelation = "fresh";
+let currentBroken = false;
 
 function setButtonLabel(button, label) {
 	if (!button) return;
@@ -119,16 +120,26 @@ function setButtonLabel(button, label) {
 	button.textContent = label;
 }
 
-function applyInstallRelation(installedVersion, relation) {
+function applyInstallRelation(installedVersion, relation, broken = false) {
 	currentInstalledVersion = installedVersion || "";
 	currentRelation = relation || "fresh";
+	currentBroken = Boolean(broken);
 	if (!installStatusBanner || !cleanInstallRow) return;
-	if (!currentInstalledVersion || currentRelation === "fresh") {
+	if (!currentBroken && (!currentInstalledVersion || currentRelation === "fresh")) {
 		installStatusBanner.hidden = true;
 		installStatusBanner.dataset.relation = "fresh";
 		cleanInstallRow.hidden = true;
 		if (cleanCheckbox) cleanCheckbox.checked = false;
 		setButtonLabel(installButton, locale.install);
+		return;
+	}
+	if (currentBroken) {
+		installStatusBanner.textContent = locale.statusBroken;
+		installStatusBanner.dataset.relation = "broken";
+		installStatusBanner.hidden = false;
+		cleanInstallRow.hidden = false;
+		if (cleanCheckbox) cleanCheckbox.checked = true;
+		setButtonLabel(installButton, locale.installRepair);
 		return;
 	}
 	const key =
@@ -526,11 +537,11 @@ function handleHostMessage(message) {
 				document.getElementById("app-version").textContent = locale.version.replace("{version}", message.appVersion);
 			}
 			if (message.defaultPath) pathInput.value = message.defaultPath;
-			applyInstallRelation(message.installedVersion || "", message.installRelation || "fresh");
+			applyInstallRelation(message.installedVersion || "", message.installRelation || "fresh", message.broken);
 			break;
 		}
 		case "install-info":
-			applyInstallRelation(message.installedVersion || "", message.installRelation || "fresh");
+			applyInstallRelation(message.installedVersion || "", message.installRelation || "fresh", message.broken);
 			break;
 		case "progress": {
 			if (typeof message.upgrade === "boolean") upgradeMode = message.upgrade;
@@ -579,12 +590,15 @@ function handleHostMessage(message) {
 						: locale.cancelledFresh,
 			);
 			break;
-		case "failed":
+		case "failed": {
 			installing = false;
 			stopElapsedTicker();
+			const fallbackHint = message.uninstallFallback
+				? locale.failedUninstallFallback.replace("{code}", message.uninstallFallback)
+				: "";
 			showFinished(
 				locale.failedTitle,
-				message.reason === "installerExited"
+				(message.reason === "installerExited"
 					? message.restored
 						// The previous version was put back, so say what is true:
 						// the update failed, the app still works.
@@ -592,15 +606,18 @@ function handleHostMessage(message) {
 						: message.upgrade
 							? locale.failedUpgrade
 							: locale.failedFresh
-					: locale.failedSilent,
+					: locale.failedSilent) + fallbackHint,
 			);
 			break;
+		}
 		case "error":
 			installing = false;
 			stopElapsedTicker();
 			showRetryable(message.reason === "clientRunning"
 				? locale.clientRunning
-				: message.message || locale.unknownError);
+				: message.reason === "diskSpace"
+					? `${locale.diskSpace}${message.message || ""}`
+					: message.message || locale.unknownError);
 			break;
 		case "directory-picked":
 			if (message.path) pathInput.value = message.path;
@@ -616,7 +633,7 @@ function showRetryable(text) {
 	document.getElementById("error-message").textContent = text;
 	document.getElementById("error-back").hidden = false;
 	document.getElementById("error-close").hidden = true;
-	if (cleanRetryButton) cleanRetryButton.hidden = !currentInstalledVersion;
+	if (cleanRetryButton) cleanRetryButton.hidden = !(currentInstalledVersion || currentBroken);
 	document.getElementById("btn-retry").hidden = false;
 	showPage("error");
 }
