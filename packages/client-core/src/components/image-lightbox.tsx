@@ -1,9 +1,22 @@
 import { oneTakeMotion } from "@musepi/client-motion/client";
-import { Check, ChevronLeft, ChevronRight, Copy, Download, Minus, PanelRightOpen, Pencil, Plus, X } from "lucide-react";
+import {
+	Check,
+	ChevronLeft,
+	ChevronRight,
+	Copy,
+	Download,
+	Minus,
+	PanelRightOpen,
+	Pencil,
+	Plus,
+	Sparkles,
+	X,
+} from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n/index.js";
 import { markedImageOrigin, markImageOrigin, unmarkImageOrigin, veilImageOrigin } from "../lib/image-origin.js";
+import { cancelImageSr, imageSrCapability, superResolveImage } from "../lib/image-sr.js";
 import { isTopModal, useModalFocus } from "../lib/modal-focus";
 import { useImageSideOpen } from "./image-actions-menu.js";
 import {
@@ -503,6 +516,42 @@ export function ImageLightbox({
 		setDragging(false);
 	};
 
+	const [srAvailable, setSrAvailable] = useState(false);
+	const [srBusy, setSrBusy] = useState(false);
+	const [srError, setSrError] = useState(false);
+	const [srEnhancedSrc, setSrEnhancedSrc] = useState<string | null>(null);
+	const [srShowEnhanced, setSrShowEnhanced] = useState(false);
+	const [srSize, setSrSize] = useState<{ width: number; height: number } | null>(null);
+	const srGenRef = useRef(0);
+
+	useEffect(() => {
+		let cancelled = false;
+		void imageSrCapability().then(cap => {
+			if (!cancelled) setSrAvailable(cap.available);
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, []);
+
+	useEffect(() => {
+		srGenRef.current += 1;
+		setSrBusy(false);
+		setSrError(false);
+		setSrEnhancedSrc(null);
+		setSrShowEnhanced(false);
+		setSrSize(null);
+		cancelImageSr();
+	}, [index, items]);
+
+	useEffect(
+		() => () => {
+			srGenRef.current += 1;
+			cancelImageSr();
+		},
+		[],
+	);
+
 	const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
 	const copyResetRef = useRef<number | null>(null);
 	useEffect(
@@ -535,6 +584,30 @@ export function ImageLightbox({
 	const isClosing = !open && !exited;
 	const shownItem = shown.items[shown.index];
 	lastSrcRef.current = shownItem.src;
+	const displaySrc = srShowEnhanced && srEnhancedSrc ? srEnhancedSrc : shownItem.src;
+	const enhanceImage = (): void => {
+		if (!srAvailable || srBusy) return;
+		if (srEnhancedSrc) {
+			setSrShowEnhanced(true);
+			return;
+		}
+		const gen = srGenRef.current;
+		setSrBusy(true);
+		setSrError(false);
+		void superResolveImage(shownItem.src).then(result => {
+			if (gen !== srGenRef.current) return;
+			setSrBusy(false);
+			if (!result.ok || !result.dataUrl) {
+				setSrError(true);
+				return;
+			}
+			setSrEnhancedSrc(result.dataUrl);
+			setSrShowEnhanced(true);
+			if (typeof result.width === "number" && typeof result.height === "number") {
+				setSrSize({ width: result.width, height: result.height });
+			}
+		});
+	};
 	const shownHasNav = shown.items.length > 1;
 	const scale = view.scale;
 	const cursor = dragging ? "grabbing" : scale > 1 ? "grab" : "zoom-in";
@@ -638,6 +711,19 @@ export function ImageLightbox({
 					>
 						<Download size={16} />
 					</button>
+					{srAvailable && (
+						<button
+							type="button"
+							className="tr-img-lb-x"
+							data-image-sr-enhance=""
+							aria-label={srBusy ? t("settings.imageSrEnhancing") : t("settings.imageSrEnhance")}
+							title={srBusy ? t("settings.imageSrEnhancing") : t("settings.imageSrEnhance")}
+							disabled={srBusy}
+							onClick={enhanceImage}
+						>
+							<Sparkles size={16} />
+						</button>
+					)}
 					<button
 						type="button"
 						className="tr-img-lb-x"
@@ -647,6 +733,32 @@ export function ImageLightbox({
 						<X size={16} />
 					</button>
 				</div>
+				{srAvailable && (srEnhancedSrc || srBusy || srError) && (
+					<div className="tr-img-lb-sr" data-image-sr-status="" onPointerDown={e => e.stopPropagation()}>
+						{srEnhancedSrc && (
+							<button
+								type="button"
+								className="tr-img-lb-tool"
+								data-image-sr-toggle=""
+								onClick={() => setSrShowEnhanced(show => !show)}
+							>
+								{srShowEnhanced ? t("settings.imageSrShowOriginal") : t("settings.imageSrShowEnhanced")}
+							</button>
+						)}
+						<span className="tr-img-lb-sr-meta">
+							{srBusy
+								? t("settings.imageSrEnhancing")
+								: srError
+									? t("settings.imageSrFailed")
+									: srSize
+										? t("settings.imageSrStatus", {
+												width: String(srSize.width),
+												height: String(srSize.height),
+											})
+										: ""}
+						</span>
+					</div>
+				)}
 				{onAnnotate && (
 					<div className="tr-img-lb-tools" onPointerDown={e => e.stopPropagation()}>
 						{annotateMode ? (
@@ -772,7 +884,7 @@ export function ImageLightbox({
 						<img
 							ref={imgRef}
 							className="tr-img-lb-img"
-							src={shownItem.src}
+							src={displaySrc}
 							alt={shownItem.alt ?? t("settings.attachment")}
 							decoding="sync"
 							draggable={false}

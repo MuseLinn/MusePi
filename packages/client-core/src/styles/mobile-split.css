@@ -188,7 +188,8 @@
 	--sh-rail-w: 60px;
 }
 
-.sh-app.sh-app--split {
+.sh-app.sh-app--split,
+.sh-app.sh-app--inspector-split {
 	display: flex;
 	flex-direction: row;
 	overflow: hidden;
@@ -1109,16 +1110,48 @@
 	flex: 1 1 0;
 	min-width: 0;
 	height: 100%;
-	display: grid;
-	grid-template-rows: auto 1fr auto;
-	grid-template-columns: minmax(0, 1fr);
+	display: flex;
+	flex-direction: column;
 	position: relative;
 	overflow: hidden;
 }
 
-.sh-app--split[data-inspector-open="true"] .ms-detail {
-	flex: 1 1 46%;
-	min-width: 280px;
+.ms-detail > .sh-header,
+.ms-detail > .ms-detail-topbar {
+	flex: none;
+}
+
+.ms-detail > .sh-main {
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+.ms-detail > .sh-composer,
+.ms-detail > .sh-compat-dock {
+	flex: none;
+}
+
+/* Split chat columns stay narrower than the foldable viewport; starter chips
+ * scroll on one row so the composer remains inside the pane. */
+.sh-app--split .ms-detail .sh-composer-suggest .sh-suggest,
+.sh-app--inspector-split .ms-detail .sh-composer-suggest .sh-suggest {
+	flex-wrap: nowrap;
+	justify-content: flex-start;
+	overflow-x: auto;
+	padding: 2px 2px 6px;
+	scrollbar-width: none;
+}
+
+.sh-app--split .ms-detail .sh-composer-suggest .sh-suggest-chip,
+.sh-app--inspector-split .ms-detail .sh-composer-suggest .sh-suggest-chip {
+	flex: none;
+	min-height: 44px;
+}
+
+.sh-app--split[data-inspector-open="true"] .ms-detail,
+.sh-app--inspector-split[data-inspector-open="true"] .ms-detail {
+	flex: 1 1 calc(var(--mi-chat-share, 0.5) * 100%);
+	min-width: 240px;
 }
 
 .ms-detail-topbar {
@@ -1194,13 +1227,73 @@
 }
 
 .mi-pane--split {
-	flex: 0 1 54%;
-	min-width: 320px;
-	max-width: 58%;
+	flex: 0 1 calc((1 - var(--mi-chat-share, 0.5)) * 100%);
+	min-width: 280px;
+	max-width: none;
 	height: 100%;
 	border-left: 1px solid var(--border);
 	background: color-mix(in oklab, var(--bg-inset) 50%, var(--bg) 50%);
 	animation: mi-split-in 220ms var(--spring-liquid, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.mi-split-divider {
+	flex: none;
+	width: 7px;
+	margin: 0 -3px;
+	cursor: col-resize;
+	position: relative;
+	z-index: 12;
+	touch-action: none;
+	background: transparent;
+}
+
+.mi-split-divider::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 3px;
+	width: 1px;
+	background: var(--border);
+}
+
+.mi-split-divider:hover::before,
+.mi-split-divider:focus-visible::before {
+	background: var(--accent);
+	width: 2px;
+	left: 2.5px;
+}
+
+.mi-split-divider:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: -2px;
+}
+
+.mi-pane .sh-files-body {
+	grid-template-columns: 1fr;
+}
+
+.mi-pane .sh-files-preview {
+	display: none;
+}
+
+.mi-pane .sh-files-body[data-selected="true"] .sh-files-tree {
+	display: none;
+}
+
+.mi-pane .sh-files-body[data-selected="true"] .sh-files-preview {
+	display: flex;
+}
+
+.mi-body[data-inspector-preview="true"] .sh-files:has(.sh-files-body[data-selected="true"]) .sh-panel-head,
+.mi-body[data-inspector-preview="true"] .sh-files:has(.sh-files-body[data-selected="true"]) > div:has(.gui-search),
+.mi-body[data-inspector-preview="true"] .sh-files-body[data-selected="true"] .sh-files-tree {
+	display: none;
+}
+
+.mi-body[data-inspector-preview="true"] .sh-files-preview {
+	flex: 1 1 auto;
+	width: 100%;
 }
 
 .mi-pane--sheet {
@@ -1216,6 +1309,7 @@
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
+	flex-wrap: wrap;
 	gap: 8px;
 	padding: calc(10px + var(--safe-top, 0px)) 12px 10px;
 	border-bottom: 1px solid var(--border);
@@ -1296,10 +1390,28 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 2px;
+	max-width: 100%;
+	overflow-x: auto;
 	padding: 3px;
 	border: 1px solid var(--border);
 	border-radius: var(--radius-full);
 	background: var(--bg-inset);
+}
+
+.mi-pane--split .mi-tab-btn {
+	padding: 0 8px;
+}
+
+.mi-pane--split .mi-header {
+	align-items: stretch;
+}
+
+.mi-pane--split .mi-tab-switch {
+	width: 100%;
+}
+
+.mi-pane--split .mi-tab-btn span {
+	display: none;
 }
 
 .mi-tab-btn {
@@ -1912,6 +2024,7 @@
 	.sh-welcome-pill,
 	.mi-pane--split,
 	.mi-pane--sheet,
+	.mi-split-divider,
 	.mi-icon-btn,
 	.mi-tab-btn,
 	.ams-backdrop,
@@ -2188,6 +2301,7 @@
 :root.gui-motion-off .sh-welcome-pill,
 :root.gui-motion-off .mi-pane--split,
 :root.gui-motion-off .mi-pane--sheet,
+:root.gui-motion-off .mi-split-divider,
 :root.gui-motion-off .mi-icon-btn,
 :root.gui-motion-off .mi-tab-btn,
 :root.gui-motion-off .ams-backdrop,

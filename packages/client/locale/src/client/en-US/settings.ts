@@ -1205,6 +1205,12 @@ export const settings = {
 	"settings.agentOrbAvatar.info":
 		"Shows the agent's animated orb in the capsule above the conversation; when off, the capsule keeps the status text only. Your avatar sits in the account entry at the bottom of the left rail, which opens the account and settings menu.",
 	"settings.previewImage": "Preview image",
+	"settings.imageSrEnhance": "Enhance",
+	"settings.imageSrEnhancing": "Enhancing…",
+	"settings.imageSrShowOriginal": "Original",
+	"settings.imageSrShowEnhanced": "Enhanced",
+	"settings.imageSrFailed": "Could not enhance this image",
+	"settings.imageSrStatus": "{width}×{height}",
 	"settings.workspaceMemory": "Workspace memory",
 	"settings.workspaceMemoryDescription":
 		"Save and reuse long-term context per workspace; takes effect in new sessions. May increase model calls and token cost.",

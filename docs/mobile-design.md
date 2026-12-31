@@ -265,6 +265,8 @@ React 侧用 `useMobileSurface()` 取同一判定，折叠、旋转、改窗口�
 - **面板菜单必须让出底栏**：≤599px 的底部浮层以 `--sh-tabbar-space` 抬高并压过底栏（z 70），否则最后一行（单会话主机唯一的 Settings 入口）会被悬浮 Tab 栏盖住且点不到；
 - **文件页一次只显示一栏**：≤839px 时移除 `220px + 1fr` 双栏，列表占满宽度；打开文件后预览替换列表，并在头部用返回箭头回到列表。桌面/平板的主机视图仍保留双栏。目录用可旋转的 chevron、文件用类型图标，行内重命名/删除动作静默到 hover／键盘焦点，避免每行变成 2×2 的按钮格子。
 
+宽屏检查器分栏：视口宽度 ≥720px 且短边 ≥600px 时，Files / Preview / Terminal / Changes 与对话并排，中间是可拖动分割线。松手后吸附到对话占比 1:2、1:1、2:1，与 HarmonyOS EasyGo 的三档一致。HarmonyOS 侧栏 chrome 仍关闭会话列表分栏，但不关闭这条检查器分栏。窄于该阈值的手机继续用全屏检查器 sheet。
+
 ### 4.5 覆盖层
 
 - **HostManager**：≤520px 使用底部玻璃 Sheet，最大高度 `min(76dvh, 680px)`，列表内部滚动；宽屏继续使用液态玻璃对话框；
@@ -273,6 +275,7 @@ React 侧用 `useMobileSurface()` 取同一判定，折叠、旋转、改窗口�
 - **AgentDrawer**：`min(440px, 92vw)` 右滑入（`ag-drawer-in` 150ms）；含 agent 名/生命周期/进度；
 - **Banners**：connecting/waiting/reconnecting 横幅 + ended 全屏卡片（Rejoin / New link）；
 - **Toasts**：右上堆叠，info 4s / warning 8s / error 常驻可关，4 条封顶。
+- **图片预览超分**：仅当 `harmonyNative.getImageSrCapability` 报告可用时，预览层显示增强按钮。增强完成后可在原图与增强图之间切换，并显示输出尺寸。非鸿蒙宿主、API 低于 26、或原生探测失败时不显示入口，预览保持原图。
 
 ## 5. 组件与交互规范
 
@@ -451,6 +454,8 @@ React 侧用 `useMobileSurface()` 取同一判定，折叠、旋转、改窗口�
 - **返回手势限制**：鸿蒙 `onBackPress()` 仅在提交时刻同步触发，不提供侧滑过程进度回调，因此预测性返回预览仅在 Android 壳生效；鸿蒙继续通过镜像层栈深度执行同步分层返回。
 - **实况窗四态映射**：`setLiveView(active, title, detail, phase?)` 经纯函数 `resolveLiveViewPhaseVisual(phase, stopped)` 将 `thinking`（中性灰、静音）、`tool`（暖金、静音）、`approval`（告警红、非静音、深链 `musepi://sessions?focus=approval` 并触发 `warning` 触觉）与 `done`（翡翠绿、静音、从运行态落定时触发 `success` 触觉）映射至 `ProgressLayout` / `TextCapsule`；实际系统展示仍受 AGC 场景权限与用户实况窗开关门控。
 - **跨桥一镜到底与单层模糊**：点选原生会话行时，壳经 `formatMorphRectJson` 将被点中行扣除 `paneShift()` 后的几何矩形随 `window.__musepiSessionAction('pick', id, rectJson)` 回传，页面经 `parseMorphRectJson` 与 `seedMorphRect` 写入共享 `scene-morph` 缓存，由顶栏 `useMorphTarget` 完成标题飞行；原生半模态（`sessionSheetOpen` / `sheetVisible` / `modelSheetOpen`）打开期间，壳推 `window.__musepiNativeModal(true)` 令底层 WebView 暂停 `backdrop-filter`（`html[data-native-modal-open="true"]`），保持同一叠放路径只有一层实时模糊。
+- **图像超分（API 26）**：桥方法 `getImageSrCapability` / `superResolveImage` / `cancelImageSr`。门控先看 `deviceInfo.sdkApiVersion >= 26`，再查运行时符号并预创建 `ImageSRAnalyzer`；不能只靠 `canIUse('SystemCapability.AI.Vision.VisionBase')`。输入边长须满足 `16px < 边 < 2048px`，超界先缩小；同一时刻只处理一张图；结束时 `destroy()` 并释放 PixelMap。模拟器没有推理单元，真机行为需要 HarmonyOS 7 设备。
+- **平行视界与页内分栏**：`module.json5` 引用 `easy_go.json`。本壳只有一个 `pages/Index` WebView，因此 `wideWindowMode` / `squareWindowMode` 保持 `original`，避免系统把同一页复制成两栏。API 26 的 `wideSplit` / `squareSplit` 声明 `isDraggable: true`。对话与 Files / Terminal / Preview 的并排由页面内分栏承担。
 
 ## 7. 无障碍
 
@@ -504,6 +509,8 @@ React 侧用 `useMobileSurface()` 取同一判定，折叠、旋转、改窗口�
 - [ ] 系统返回键：drawer → rail → 面板或设置 → 新草稿逐层关闭，最后退出
 - [ ] 键盘弹出时 composer 上移不遮挡；输入 16px 无聚焦缩放；状态栏图标随主题变色
 - [ ] 窄屏 header 无溢出（390px 基准）；44px 触控目标热区
+- [ ] 宽屏（≥720px 且短边 ≥600px）打开 Files / Terminal / Preview 时对话与检查器并排，分割线可拖到 1:2、1:1、2:1；手机宽度回落为全屏 sheet
+- [ ] HarmonyOS 7 图片预览在能力可用时显示增强，并可切回原图；旧系统与其他宿主不显示该入口
 
 ## 10. 路线图
 

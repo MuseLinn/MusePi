@@ -283,16 +283,8 @@ export function checkHarmonyProject(repoRoot: string): HarmonyCheckResult {
 			if (!Array.isArray(mod?.abilities) || mod.abilities.length === 0) {
 				fail("manifest", "module.json5 missing module.abilities", moduleJsonPath);
 			}
-			const insightPath = path.join(
-				harmonyRoot,
-				"entry",
-				"src",
-				"main",
-				"resources",
-				"base",
-				"profile",
-				"insight_intent.json",
-			);
+			const profileDir = path.join(harmonyRoot, "entry", "src", "main", "resources", "base", "profile");
+			const insightPath = path.join(profileDir, "insight_intent.json");
 			if (fs.existsSync(insightPath) && fs.existsSync(moduleJsonPath)) {
 				const moduleSrc = fs.readFileSync(moduleJsonPath, "utf8");
 				if (!moduleSrc.includes("ohos.insight_intent") && !moduleSrc.includes("ohos.insight.intent")) {
@@ -306,6 +298,13 @@ export function checkHarmonyProject(repoRoot: string): HarmonyCheckResult {
 					fail("manifest", "module.json5 missing ohos.want.action.sendData share skill", moduleJsonPath);
 				}
 			}
+			if (mod?.easyGo !== "$profile:easy_go") {
+				fail("manifest", "module.json5 must declare easyGo: $profile:easy_go", moduleJsonPath);
+			}
+			const easyGoPath = path.join(profileDir, "easy_go.json");
+			if (!fs.existsSync(easyGoPath)) {
+				fail("manifest", "Missing entry EasyGo profile easy_go.json", easyGoPath);
+			}
 		} catch (err) {
 			fail("manifest", `Invalid module.json5: ${err instanceof Error ? err.message : String(err)}`, moduleJsonPath);
 		}
@@ -318,6 +317,16 @@ export function checkHarmonyProject(repoRoot: string): HarmonyCheckResult {
 		const content = fs.readFileSync(file, "utf8");
 		if (WILDCARD_POST_MESSAGE_RE.test(content)) {
 			fail("security", "Forbidden wildcard postMessage(..., '*') detected; use exact origin", file);
+		}
+	}
+
+	const srPolicyPath = path.join(etsRoot, "common", "image-sr-policy.ets");
+	if (!fs.existsSync(srPolicyPath)) {
+		fail("bridge", "Missing portable common/image-sr-policy.ets", srPolicyPath);
+	} else {
+		const srPolicySrc = fs.readFileSync(srPolicyPath, "utf8");
+		if (HARMONY_KIT_IMPORT_RE.test(srPolicySrc)) {
+			fail("bridge", "image-sr-policy.ets must stay portable (zero @kit.* or @ohos.* imports)", srPolicyPath);
 		}
 	}
 

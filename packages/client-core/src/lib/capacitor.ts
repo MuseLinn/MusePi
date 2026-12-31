@@ -227,6 +227,14 @@ declare global {
 			reportSettingsAgentResult?: (json: string, requestId: string) => void;
 			consumePendingShare?: () => string;
 			consumePendingApprovalAction?: () => string;
+			/**
+			 * API 26 ImageSRAnalyzer capability JSON: `{available, api, reason}`.
+			 * Absent or `available: false` hides the preview enhance control.
+			 */
+			getImageSrCapability?: () => string | Promise<string>;
+			/** Super-resolve one data-URL image; JSON result with 4× pixels or an error. */
+			superResolveImage?: (dataUrl: string) => string | Promise<string>;
+			cancelImageSr?: () => void;
 		};
 	}
 }

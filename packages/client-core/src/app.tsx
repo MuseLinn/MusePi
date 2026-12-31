@@ -3,7 +3,7 @@ import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import type { AssistantMessage, AttachmentGetResult, AttachmentStatResult, SessionEntry } from "@musepi/pi-wire";
 import { PanelLeft } from "lucide-react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import {
 	lazy,
 	Suspense,
@@ -64,6 +64,7 @@ import { DevicesSheet } from "./components/shell/DevicesSheet";
 import { findEntryIdForHit, FindSheet } from "./components/shell/FindSheet";
 import { HeaderBar, type PeerPanel } from "./components/shell/HeaderBar";
 import { type InspectorTab, MobileInspectorPane } from "./components/shell/MobileInspectorPane";
+import { MobileSplitDivider } from "./components/shell/MobileSplitDivider";
 import { MobileSplitSidebar, projectBasename, useMobileSplitMode } from "./components/shell/MobileSplitSidebar";
 import { type MobileTab, MobileTabBar, mobileTabDirection } from "./components/shell/MobileTabBar";
 import { PullToRefresh } from "./components/shell/PullToRefresh";
@@ -120,6 +121,7 @@ import { hostIdForLink, hostOf, loadHosts, loadResolvedHosts } from "./lib/hosts
 import { SHELL_MEDIUM_MAX_PX } from "./lib/layout-metrics";
 import { liveActivitySignature, projectLiveActivity } from "./lib/live-activity";
 import { writeSavedLocalRuntimePort } from "./lib/local-runtime";
+import { readStoredMobileSplitRatio, useMobileInspectorSplitMode } from "./lib/mobile-split-ratio";
 import { enableNativeGlass } from "./lib/native-glass";
 import { nativeNotificationId, setViewedNotifySession } from "./lib/notify";
 import { openFileInPanel } from "./lib/open-file-panel";
@@ -3138,6 +3140,8 @@ function Session({
 	const mobileTouch = mobile && !desktop;
 	const splitViewport = useMobileSplitMode(mobile, desktop);
 	const splitMode = splitViewport && workspace !== null;
+	const inspectorSplitViewport = useMobileInspectorSplitMode(mobile, desktop);
+	const [inspectorSplitRatio, setInspectorSplitRatio] = useState(() => readStoredMobileSplitRatio());
 	const [splitSidebarOpen, setSplitSidebarOpen] = useState(true);
 	const [splitDraft, setSplitDraft] = useState(false);
 	const lastBackPressRef = useRef(0);
@@ -3301,6 +3305,7 @@ function Session({
 			onMobileTabChange?.("chat");
 			setInspectorTab(tab);
 			if (splitMode) setSplitSidebarOpen(false);
+			setRailOpen(false);
 		},
 		[onMobileTabChange, splitMode],
 	);
@@ -3308,7 +3313,8 @@ function Session({
 		if (!mobileTouch) return;
 		const onOpenInspector = (event: Event): void => {
 			const detail = (event as CustomEvent<{ tab?: InspectorTab }>).detail;
-			openInspector(detail?.tab === "changes" ? "changes" : "files");
+			const tab = detail?.tab;
+			openInspector(tab === "changes" || tab === "terminal" || tab === "preview" ? tab : "files");
 		};
 		const onOpenFile = (event: Event): void => {
 			if (replayingOpenFileRef.current) return;
@@ -3438,6 +3444,13 @@ function Session({
 	const mobileUtilityModalOpen = mobileTouch && !inWorkspace && isMobileUtilityPanel(activePanel);
 	const inlinePanelOpen = activePanel !== null && !mobileUtilityModalOpen;
 	const inspectorActive = mobileTouch && !inWorkspace && inspectorTab !== null;
+	const inspectorSplitActive = inspectorSplitViewport && inspectorActive;
+	useEffect(() => {
+		if (!inspectorSplitActive) return;
+		if (!railAutoOwnedRef.current && !railOpen) return;
+		railAutoOwnedRef.current = false;
+		setRailOpen(false);
+	}, [inspectorSplitActive, railOpen]);
 	const splitQuietEmpty =
 		splitMode &&
 		!inlinePanelOpen &&
@@ -3654,6 +3667,7 @@ function Session({
 			className={[
 				"sh-app",
 				splitMode ? "sh-app--split" : null,
+				inspectorSplitActive && !splitMode ? "sh-app--inspector-split" : null,
 				isCompatShell() ? "sh-app--compat" : null,
 				hostMode ? "sh-app--host" : null,
 			]
@@ -3662,7 +3676,13 @@ function Session({
 			data-layout={layout}
 			data-surface={surface}
 			data-split={splitMode ? "true" : undefined}
-			data-inspector-open={splitMode && inspectorActive ? "true" : undefined}
+			data-inspector-open={inspectorSplitActive ? "true" : undefined}
+			data-inspector-split={inspectorSplitActive ? "true" : undefined}
+			style={
+				inspectorSplitActive
+					? ({ ["--mi-chat-share" as string]: String(inspectorSplitRatio) } as CSSProperties)
+					: undefined
+			}
 		>
 			{isCompatShell() && <div className="compat-titlebar" aria-hidden="true" />}
 			{splitMode && workspace !== null ? (
@@ -3686,20 +3706,42 @@ function Session({
 					<div className="ms-detail" data-mobile-split-detail="">
 						{detailContent}
 					</div>
-					{inspectorActive && inspectorTab !== null && (
-						<MobileInspectorPane
-							open
-							mode="split"
-							client={client}
-							cwd={sessionCwd}
-							readOnly={readOnly}
-							activeTab={inspectorTab}
-							onTabChange={setInspectorTab}
-							onClose={() => setInspectorTab(null)}
-							sidebarOpen={splitSidebarOpen}
-							onToggleSidebar={toggleSplitSidebar}
-						/>
+					{inspectorActive && inspectorTab !== null && inspectorSplitViewport && (
+						<>
+							<MobileSplitDivider ratio={inspectorSplitRatio} onRatioChange={setInspectorSplitRatio} />
+							<MobileInspectorPane
+								open
+								mode="split"
+								client={client}
+								cwd={sessionCwd}
+								readOnly={readOnly}
+								activeTab={inspectorTab}
+								onTabChange={setInspectorTab}
+								onClose={() => setInspectorTab(null)}
+								sidebarOpen={splitSidebarOpen}
+								onToggleSidebar={toggleSplitSidebar}
+								splitRatio={inspectorSplitRatio}
+							/>
+						</>
 					)}
+				</>
+			) : inspectorSplitActive && inspectorTab !== null ? (
+				<>
+					<div className="ms-detail" data-mobile-split-detail="">
+						{detailContent}
+					</div>
+					<MobileSplitDivider ratio={inspectorSplitRatio} onRatioChange={setInspectorSplitRatio} />
+					<MobileInspectorPane
+						open
+						mode="split"
+						client={client}
+						cwd={sessionCwd}
+						readOnly={readOnly}
+						activeTab={inspectorTab}
+						onTabChange={setInspectorTab}
+						onClose={() => setInspectorTab(null)}
+						splitRatio={inspectorSplitRatio}
+					/>
 				</>
 			) : (
 				<>

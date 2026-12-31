@@ -465,7 +465,10 @@ export const shell = {
 	"shell.close": "Close",
 	"shell.inspectorFiles": "Files",
 	"shell.inspectorChanges": "Changes",
+	"shell.inspectorTerminal": "Terminal",
+	"shell.inspectorPreview": "Preview",
 	"shell.closeInspector": "Close inspector",
+	"shell.inspectorSplitDivider": "Resize chat and inspector",
 	"shell.panelUtilities": "Tools & MCP",
 	"shell.panelAgents": "Agents",
 

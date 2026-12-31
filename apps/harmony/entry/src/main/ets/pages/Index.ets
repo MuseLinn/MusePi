@@ -88,6 +88,7 @@ import { triggerHaptic } from '../common/haptics';
 import { motionSpatialDefault, motionSpatialFast, motionSpatialRelease, motionSpatialSlow } from '../common/motion-tokens';
 import { applyAppLanguage } from '../common/locale';
 import { MuseSpeechEngine, MuseSpeechRecognizer, SpeechRecognizerSnapshot } from '../common/speech-engine';
+import { imageSrService } from '../common/image-sr';
 import { publishCardData } from '../form/EntryFormAbility';
 import { MuseSettings, animateSettingsPush } from '../components/MuseSettings';
 import { MuseOnboarding } from '../components/MuseOnboarding';
@@ -764,6 +765,15 @@ interface MuseBridgeObject {	getSystemBars: () => string;
 	consumePendingShare: () => string;
 	/** Drain one queued Approve / Deny action as JSON, or '' when empty. */
 	consumePendingApprovalAction: () => string;
+	/**
+	 * `{available, api, reason}` for API 26 ImageSRAnalyzer. Unavailable on
+	 * older HarmonyOS so the page hides the enhance control.
+	 */
+	getImageSrCapability: () => Promise<string>;
+	/** Super-resolve one encoded image; returns JSON with the 4× result or an error. */
+	superResolveImage: (dataUrl: string) => Promise<string>;
+	/** Drop an in-flight super-resolution so a closed preview cannot leak PixelMaps. */
+	cancelImageSr: () => void;
 }
 
 interface ApprovalSnapshot {
@@ -1658,6 +1668,7 @@ struct Index {
 
 	aboutToDisappear(): void {
 		this.webBridge?.detach();
+		imageSrService.cancel();
 		this.composerAsr.shutdown();
 		this.bridgeTts.shutdown();
 		this.clearSettingsAgentTimer();
@@ -2313,6 +2324,18 @@ struct Index {
 			console.warn(`[musepi] clipboard write failed: ${JSON.stringify(e)}`);
 			return false;
 		}
+	}
+
+	async getImageSrCapability(): Promise<string> {
+		return await imageSrService.capabilityJson();
+	}
+
+	async superResolveImage(dataUrl: string): Promise<string> {
+		return await imageSrService.superResolve(dataUrl);
+	}
+
+	cancelImageSr(): void {
+		imageSrService.cancel();
 	}
 
 	/**
@@ -10026,14 +10049,9 @@ struct Index {
 			setSessions: (payload: string): void => this.setSessions(payload),
 			setConnectInfo: (payload: string): void => this.setConnectInfo(payload),
 			setHosts: (payload: string): void => this.setHosts(payload),
-<<<<<<< HEAD
 			setLiveView: (active: boolean, title: string, detail: string, phase?: string, approvalJson?: string): void =>
 				this.syncLiveView(active, title, detail, phase, approvalJson ?? ''),
 			notify: (title: string, text: string, uri?: string, notifyId?: number): void => this.notify(title, text, uri, notifyId),
-=======
-			setLiveView: (active: boolean, title: string, detail: string, phase?: string): void => this.syncLiveView(active, title, detail, phase),
-			notify: (title: string, text: string, id?: number): void => this.notify(title, text, id),
->>>>>>> refs/pr-audit/pr-128
 			vibrate: (ms: number): void => this.vibrate(ms),
 			haptic: (kind: string): void => triggerHaptic(kind),
 			setClipboard: (text: string): Promise<boolean> => this.setClipboard(text),
@@ -10054,6 +10072,9 @@ struct Index {
 			reportSettingsAgentResult: (json: string, requestId: string): void => this.reportSettingsAgentResult(json, requestId),
 			consumePendingShare: (): string => this.consumePendingShare(),
 			consumePendingApprovalAction: (): string => this.consumePendingApprovalAction(),
+			getImageSrCapability: (): Promise<string> => this.getImageSrCapability(),
+			superResolveImage: (dataUrl: string): Promise<string> => this.superResolveImage(dataUrl),
+			cancelImageSr: (): void => this.cancelImageSr(),
 		};
 	}
 
@@ -10187,7 +10208,8 @@ struct Index {
 							// Async credential, biometric & speech surface.
 							'putCredential', 'getCredential', 'deleteCredential', 'authenticate', 'isAuthAvailable',
 							'getSpeechCapabilities', 'startDictation', 'stopDictation', 'speakText', 'stopSpeaking',
-							'reportSettingsAgentResult', 'consumePendingShare', 'consumePendingApprovalAction'],
+							'reportSettingsAgentResult', 'consumePendingShare', 'consumePendingApprovalAction',
+							'getImageSrCapability', 'superResolveImage', 'cancelImageSr'],
 						controller: this.controller,
 					})
 					.onPermissionRequest((event) => {
