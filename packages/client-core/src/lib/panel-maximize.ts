@@ -285,8 +285,7 @@ function clearHeadSlotMorph(panel: HTMLElement): void {
 	if (!headSlot) return;
 	headSlot.classList.remove(HEAD_SLOT_MORPHING_CLASS);
 	headSlot.style.removeProperty("--head-morph-left");
-	const strip = headSlot.querySelector<HTMLElement>(".gui-pane-head-strip > .gui-surface-tabs");
-	if (strip) {
+	for (const strip of headSlot.querySelectorAll<HTMLElement>(".gui-pane-head-strip > .gui-surface-tabs")) {
 		strip.style.removeProperty("transition");
 		strip.style.removeProperty("transform");
 	}
@@ -376,7 +375,10 @@ export function updatePanelMaximized(panel: HTMLElement, next: boolean): void {
 	const isSplitPanel = panel.closest('.gui-workbench-frame[data-split-active="true"]') !== null;
 	const frame = panel.closest<HTMLElement>(".gui-workbench-frame");
 	const headSlot = isSplitPanel ? null : (frame?.querySelector<HTMLElement>("#gui-right-panel-head-slot") ?? null);
-	const headStrip = headSlot?.querySelector<HTMLElement>(".gui-pane-head-strip > .gui-surface-tabs") ?? null;
+	const headStrips = headSlot
+		? [...headSlot.querySelectorAll<HTMLElement>(".gui-pane-head-strip > .gui-surface-tabs")]
+		: [];
+	const headStrip = headStrips.length === 1 ? headStrips[0]! : null;
 	const firstStripLeft = headStrip ? headStrip.getBoundingClientRect().left : null;
 	const firstHeadSlotLeft = headSlot ? headSlot.getBoundingClientRect().left : null;
 	// Freeze whatever is on screen now: single-column starts at the docked

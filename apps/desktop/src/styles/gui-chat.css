@@ -2668,7 +2668,64 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	overflow: hidden;
 }
 
-.gui-right-panel-head-slot > .gui-pane-head {
+.gui-pane-head-row {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	flex-shrink: 0;
+	min-width: 0;
+	height: 34px;
+	padding: 0 6px;
+	border-bottom: 1px solid var(--border);
+	box-sizing: border-box;
+	overflow: hidden;
+}
+
+.gui-pane-head-row > .gui-pane-head {
+	flex: 1 1 0;
+	min-width: 0;
+	height: 100%;
+	min-height: 0;
+	padding: 0;
+	border-bottom: 0;
+	box-sizing: border-box;
+}
+
+/* Align topbar `.gui-pane-head-divider` with the body `.gui-pane-split-divider`
+ * across docked, maximized, and session-split modes even though the topbar row
+ * loses right clearance to global window controls (and left clearance to the
+ * leading command cluster when the sidebar collapses). */
+.gui-pane-head-row--split > .gui-pane-head:first-child {
+	flex: 0 0
+		clamp(
+			26px,
+			calc(
+				(
+						100% + var(--gui-head-left-deficit, 0px) + var(--gui-head-right-deficit, 0px) +
+							var(--gui-head-pad-x, 12px)
+					) *
+					var(--gui-split-ratio, 0.5) - var(--gui-head-left-deficit, 0px) - var(--gui-head-pad-l, 6px) - 2.5px
+			),
+			max(26px, calc(100% - 88px))
+		);
+}
+
+.gui-pane-head-divider {
+	flex: 0 0 1px;
+	align-self: center;
+	height: 16px;
+	background: var(--border);
+}
+
+.gui-pane-head-global-tools {
+	flex: 0 0 auto;
+}
+
+.gui-right-panel-head-slot > :is(.gui-pane-head, .gui-pane-head-row) {
+	--gui-head-left-deficit: 0px;
+	--gui-head-right-deficit: calc(var(--gui-global-controls-width, 0px) - 44px - var(--gui-card-gutter, 8px));
+	--gui-head-pad-l: 6px;
+	--gui-head-pad-x: 12px;
 	flex: 1 1 0;
 	min-width: 0;
 	height: var(--gui-header-h);
@@ -2680,7 +2737,7 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	overflow: hidden;
 }
 
-.gui-right-panel-head-slot > .gui-pane-head .gui-pane-head-strip {
+.gui-right-panel-head-slot > :is(.gui-pane-head, .gui-pane-head-row) .gui-pane-head-strip {
 	overflow-x: clip;
 	overflow-y: visible;
 }
@@ -2731,8 +2788,12 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	left: var(--head-morph-left, max(var(--gui-panel-max-left, 0px), calc(var(--gui-header-menu-left, 84px) + var(--gui-float-controls-width, 160px) + 12px)));
 }
 
-:root[data-right-panel-maximized="true"] .gui-workbench-topbar:not(.gui-workbench-topbar--split) > #gui-right-panel-head-slot > .gui-pane-head,
-.gui-workbench-topbar:not(.gui-workbench-topbar--split) > #gui-right-panel-head-slot.gui-right-panel-head-slot--morphing > .gui-pane-head {
+:root[data-right-panel-maximized="true"] .gui-workbench-topbar:not(.gui-workbench-topbar--split) > #gui-right-panel-head-slot > :is(.gui-pane-head, .gui-pane-head-row),
+.gui-workbench-topbar:not(.gui-workbench-topbar--split) > #gui-right-panel-head-slot.gui-right-panel-head-slot--morphing > :is(.gui-pane-head, .gui-pane-head-row) {
+	--gui-head-left-deficit: max(
+		0px,
+		calc(var(--gui-header-menu-left, 84px) + var(--gui-float-controls-width, 160px) + 12px - var(--gui-panel-max-left, 0px))
+	);
 	margin-right: 0;
 }
 
@@ -2760,34 +2821,22 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	box-shadow: none;
 }
 
-:root[data-right-panel-maximized="true"] .gui-workbench-frame[data-split-active="true"] .gui-pane-right--maximized > .gui-pane-inner > .gui-pane-head,
-:root[data-right-panel-maximized="true"] .gui-workbench-frame[data-split-active="true"] .gui-pane-right--morphing > .gui-pane-inner > .gui-pane-head,
-:root[data-right-panel-maximized="true"] .gui-workbench-frame[data-split-active="true"] .gui-pane-right--collapsing-max > .gui-pane-inner > .gui-pane-head {
+:root[data-right-panel-maximized="true"] .gui-workbench-frame[data-split-active="true"] .gui-pane-right--maximized > .gui-pane-inner > :is(.gui-pane-head, .gui-pane-head-row),
+:root[data-right-panel-maximized="true"] .gui-workbench-frame[data-split-active="true"] .gui-pane-right--morphing > .gui-pane-inner > :is(.gui-pane-head, .gui-pane-head-row),
+:root[data-right-panel-maximized="true"] .gui-workbench-frame[data-split-active="true"] .gui-pane-right--collapsing-max > .gui-pane-inner > :is(.gui-pane-head, .gui-pane-head-row) {
+	--gui-head-left-deficit: max(
+		0px,
+		calc(var(--gui-header-menu-left, 84px) + var(--gui-float-controls-width, 160px) + 12px - var(--gui-panel-max-left, 0px))
+	);
+	--gui-head-right-deficit: max(0px, calc(var(--gui-global-controls-width, 0px) - 44px));
+	--gui-head-pad-l: 10px;
+	--gui-head-pad-x: 16px;
 	height: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
 	min-height: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
-	padding:
-		0
-		6px
-		var(--gui-shell-inset-top)
-		calc(
-			10px +
-				max(
-					0px,
-					calc(
-						var(--gui-header-menu-left, 84px) + var(--gui-float-controls-width, 160px) + 12px -
-							var(--gui-panel-max-left, 0px)
-					)
-				)
-		);
-	margin-right: max(0px, calc(var(--gui-global-controls-width, 0px) - 44px));
+	padding: 0 6px var(--gui-shell-inset-top) calc(10px + var(--gui-head-left-deficit));
+	margin-right: var(--gui-head-right-deficit);
 	background: transparent;
 	border-bottom: 0;
-}
-
-:root[data-right-panel-maximized="true"] .gui-workbench-frame[data-split-active="true"] .gui-pane-right--maximized > .gui-pane-inner > .gui-pane-columns:first-child,
-:root[data-right-panel-maximized="true"] .gui-workbench-frame[data-split-active="true"] .gui-pane-right--morphing > .gui-pane-inner > .gui-pane-columns:first-child,
-:root[data-right-panel-maximized="true"] .gui-workbench-frame[data-split-active="true"] .gui-pane-right--collapsing-max > .gui-pane-inner > .gui-pane-columns:first-child {
-	margin-top: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
 }
 
 :root[data-right-panel-maximized="true"] .gui-workbench-frame[data-split-active="true"] .gui-pane-right--maximized > .gui-pane-inner > :is(.gui-pane-body-wrap, .gui-pane-columns),
@@ -4698,11 +4747,11 @@ html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has
 	box-shadow: none;
 	overflow: hidden;
 }
-:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="false"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-head {
+:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="false"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-head-row {
 	height: 34px;
 	min-height: 34px;
 	margin-right: 0;
-	padding: 4px 6px 4px 10px;
+	padding: 0 6px;
 	border-bottom: 1px solid var(--border);
 }
 :root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="false"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-columns {
@@ -4728,33 +4777,27 @@ html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has
 :root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) > .gui-agent-dock {
 	top: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
 }
-:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-head {
+:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-inner > :is(.gui-pane-head, .gui-pane-head-row) {
+	--gui-head-left-deficit: 0px;
+	--gui-head-right-deficit: max(0px, calc(var(--gui-global-controls-width, 0px) - 44px));
+	--gui-head-pad-l: 6px;
+	--gui-head-pad-x: 12px;
 	height: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
 	min-height: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
 	padding: 0 6px var(--gui-shell-inset-top) 6px;
+	margin-right: var(--gui-head-right-deficit);
 	border-bottom: 0;
 	box-sizing: border-box;
 	position: relative;
 	z-index: 21;
 	overflow: hidden;
 }
-:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-inner > .gui-pane-head {
-	margin-right: max(0px, calc(var(--gui-global-controls-width, 0px) - 44px));
-	padding-right: 6px;
-}
 :root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-columns {
-	margin-top: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
+	margin-top: 0;
 	border-top: 1px solid var(--border);
 	border-bottom: 1px solid var(--border);
 	border-left: 1px solid var(--border);
 	background-color: var(--bg);
-}
-:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-columns .gui-pane-head {
-	height: 34px;
-	min-height: 34px;
-	margin-right: 0;
-	padding: 4px 6px 4px 10px;
-	border-bottom: 1px solid var(--border);
 }
 :root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-body-wrap {
 	border-radius: 0;
@@ -11831,8 +11874,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	width: calc(288px + var(--gui-card-gutter) * 2);
 }
 
-.gui-pane-right--maximized > .gui-pane-inner > .gui-pane-head,
-.gui-pane-right--maximized .gui-pane-columns .gui-pane-head {
+.gui-pane-right--maximized > .gui-pane-inner > :is(.gui-pane-head, .gui-pane-head-row) {
 	height: var(--gui-header-h);
 	min-height: var(--gui-header-h);
 	padding: 0 calc(var(--gui-global-controls-width, 0px) + 8px) 0 10px;
