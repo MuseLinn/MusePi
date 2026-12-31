@@ -62,6 +62,12 @@ describe("ui-settings-general Cordis plugin", () => {
 					"反馈",
 					"feedback",
 					"issue",
+					"输入",
+					"input",
+					"markdown",
+					"Markdown",
+					"输入框",
+					"composer",
 				],
 				availability: "always",
 				// dsh `children`: this page declares (and renders) its row seat.

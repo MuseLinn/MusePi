@@ -39,6 +39,7 @@ interface SlotProps {
 	rpc?: RpcClient | null;
 }
 
+import { useComposerMarkdown, writeComposerMarkdown } from "@musepi/client-core/src/lib/composer-markdown-pref";
 import { localizeUpdateNotes } from "@musepi/client-core/src/lib/update-notes";
 import { UPDATE_ERROR_BODY_KEYS } from "@musepi/client-core/src/lib/update-ux";
 import { readWelcomeGreeting, writeWelcomeGreeting } from "@musepi/client-core/src/lib/welcome-greeting";
@@ -193,6 +194,7 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 			setUpdateChecking(false);
 		}
 	};
+	const composerMarkdown = useComposerMarkdown();
 	const [dotMatrixOn, setDotMatrixOn] = useState(() => localStorage.getItem("musepi-gui-dotmatrix") !== "0");
 	const [welcomeGreeting, setWelcomeGreeting] = useState(readWelcomeGreeting);
 	const [autostartEnabled, setAutostartEnabled] = useState(false);
@@ -463,6 +465,20 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 							}}
 						/>
 					</div>
+				</div>
+			</div>
+			<div className="gui-settings-group-label">{t("settings.generalGroupInput")}</div>
+			<div className="gui-settings-group-card">
+				<div className="gui-settings-row" data-setting-row="composer.markdown">
+					<div>
+						<div className="gui-settings-row-label">{t("settings.renderMarkdownInComposer")}</div>
+						<div className="gui-settings-row-desc">{t("settings.renderMarkdownInComposerDescription")}</div>
+					</div>
+					<Switch
+						checked={composerMarkdown}
+						ariaLabel={t("settings.renderMarkdownInComposer")}
+						onChange={writeComposerMarkdown}
+					/>
 				</div>
 			</div>
 			<div className="gui-settings-group-label">{t("settings.generalGroupDotMatrix")}</div>

@@ -1695,6 +1695,10 @@ export const settings = {
 	"settings.welcomeGreetingPlaceholder": "Enter a greeting for the welcome page",
 	"settings.dotMatrixBackground": "Dot matrix brand background",
 	"settings.generalGroupBehavior": "Behavior",
+	"settings.generalGroupInput": "Input",
+	"settings.renderMarkdownInComposer": "Render Markdown in composer",
+	"settings.renderMarkdownInComposerDescription":
+		"Automatically format inline code, emphasis, and code blocks while typing.",
 	"settings.generalGroupDotMatrix": "Dot matrix",
 	"settings.generalGroupDaemon": "Daemon & updates",
 	"settings.agentAvatarStyle": "Agent avatar style",

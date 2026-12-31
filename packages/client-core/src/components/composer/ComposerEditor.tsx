@@ -3,6 +3,7 @@ import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { writeComposerFormProbe } from "../../lib/composer-form";
+import { readComposerMarkdown, subscribeComposerMarkdown, useComposerMarkdown } from "../../lib/composer-markdown-pref";
 import {
 	dictationField,
 	dictationWrite as dictationWriteAnnotation,
@@ -17,6 +18,7 @@ import {
 } from "./composer-editor-code";
 import { ComposerMentionPop, type MentionPop } from "./composer-editor-pop";
 import type { ComposerEditorHandle, ComposerSelection, EditorMark, MentionPreview } from "./composer-editor-types";
+import { markdownLiveExtension, setMarkdownComposing } from "./composer-markdown-field";
 import { smoothCaretExtension } from "./composer-smooth-caret";
 import { dictationSplice } from "./dictation-splice";
 
@@ -66,6 +68,24 @@ export interface ComposerEditorProps {
 
 const editableCompartment = new Compartment();
 const contentAttrsCompartment = new Compartment();
+const markdownCompartment = new Compartment();
+
+/** Decoration-only composing flag. CodeMirror forbids a nested dispatch while
+ *  it is already updating, so a refused write retries on the next microtask
+ *  instead of dropping the IME guard. */
+function dispatchMarkdownComposing(editor: EditorView, composing: boolean): void {
+	try {
+		editor.dispatch({ effects: setMarkdownComposing.of(composing) });
+	} catch {
+		queueMicrotask(() => {
+			try {
+				editor.dispatch({ effects: setMarkdownComposing.of(composing) });
+			} catch {
+				// The view may already be destroyed after a blur during unmount.
+			}
+		});
+	}
+}
 
 /** Coalesced CodeMirror measure request that publishes the composer form probe
  *  on the editor host, the same dataset a textarea probe carries. Reading
@@ -179,6 +199,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
 		/** The document and caret frozen when this dictation started. Cleared by
 		 *  the same events that end it (a new start, or a non-dictation edit). */
 		const dictationRef = useRef<{ origin: string; start: number; end: number } | null>(null);
+		const markdownEnabled = useComposerMarkdown();
 
 		useLayoutEffect(() => {
 			const host = hostRef.current;
@@ -197,6 +218,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
 						marksField(marksRef),
 						dictationField,
 						referenceAtomicRanges(marksRef),
+						markdownCompartment.of(readComposerMarkdown() ? markdownLiveExtension() : []),
 						smoothCaretExtension(),
 						EditorView.updateListener.of(update => {
 							const handlers = handlersRef.current;
@@ -260,15 +282,18 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
 								handlersRef.current.onFocus?.();
 								return false;
 							},
-							blur: () => {
+							blur: (_event: FocusEvent, editor: EditorView) => {
+								dispatchMarkdownComposing(editor, false);
 								handlersRef.current.onBlur?.();
 								return false;
 							},
-							compositionstart: () => {
+							compositionstart: (_event: CompositionEvent, editor: EditorView) => {
+								dispatchMarkdownComposing(editor, true);
 								handlersRef.current.onCompositionStart?.();
 								return false;
 							},
-							compositionend: () => {
+							compositionend: (_event: CompositionEvent, editor: EditorView) => {
+								dispatchMarkdownComposing(editor, false);
 								handlersRef.current.onCompositionEnd?.();
 								return false;
 							},
@@ -348,6 +373,16 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
 				effects: editableCompartment.reconfigure(EditorView.editable.of(editable)),
 			});
 		}, [editable]);
+
+		useEffect(() => {
+			const apply = (): void => {
+				viewRef.current?.dispatch({
+					effects: markdownCompartment.reconfigure(readComposerMarkdown() ? markdownLiveExtension() : []),
+				});
+			};
+			apply();
+			return subscribeComposerMarkdown(apply);
+		}, []);
 
 		useEffect(() => {
 			viewRef.current?.dispatch({
@@ -645,6 +680,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
 				className={`musepi-composer-editor musepi-composer-editor--${variant}${className ? ` ${className}` : ""}`}
 				data-focused={dataFocused ? "1" : "0"}
 				data-editable={editable ? "1" : "0"}
+				data-markdown={markdownEnabled ? "1" : "0"}
 				{...(morphId ? { "data-morph-id": morphId } : {})}
 				{...(dataComposerInput ? { "data-composer-input": "" } : {})}
 			>
