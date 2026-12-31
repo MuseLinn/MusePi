@@ -25,32 +25,32 @@ function service(fallback = root): FileService {
 }
 
 describe("FileService.readBytes", () => {
-	it("resolves a workspace.tree path against the session cwd", () => {
-		const res = service().readBytes({ path: "notes/a.txt", cwd: root });
+	it("resolves a workspace.tree path against the session cwd", async () => {
+		const res = await service().readBytes({ path: "notes/a.txt", cwd: root });
 		expect(res.error).toBeUndefined();
 		expect(Buffer.from(String(res.base64), "base64").toString("utf8")).toBe("hello");
 		expect(res.mime).toBe("text/plain");
 	});
 
-	it("falls back to the workspace root when the caller sends no cwd", () => {
-		const res = service().readBytes({ path: "notes/a.txt" });
+	it("falls back to the workspace root when the caller sends no cwd", async () => {
+		const res = await service().readBytes({ path: "notes/a.txt" });
 		expect(res.error).toBeUndefined();
 	});
 
-	it("rejects a relative path that escapes the workspace", () => {
-		const res = service().readBytes({ path: "../outside.txt", cwd: path.join(root, "notes") });
+	it("rejects a relative path that escapes the workspace", async () => {
+		const res = await service().readBytes({ path: "../outside.txt", cwd: path.join(root, "notes") });
 		expect(res.error).toBe("path escapes workspace");
 	});
 
-	it("still reads the absolute path the desktop file pane sends", () => {
-		const res = service().readBytes({ path: path.join(other, "outside.txt") });
+	it("still reads the absolute path the desktop file pane sends", async () => {
+		const res = await service().readBytes({ path: path.join(other, "outside.txt") });
 		expect(res.error).toBeUndefined();
 		expect(Buffer.from(String(res.base64), "base64").toString("utf8")).toBe("outside");
 	});
 
-	it("refuses a file above the read cap", () => {
+	it("refuses a file above the read cap", async () => {
 		fs.writeFileSync(path.join(root, "big.bin"), Buffer.alloc(2048));
-		const res = service().readBytes({ path: "big.bin", cwd: root, maxBytes: 16 });
+		const res = await service().readBytes({ path: "big.bin", cwd: root, maxBytes: 16 });
 		expect(String(res.error)).toContain("file too large");
 	});
 });

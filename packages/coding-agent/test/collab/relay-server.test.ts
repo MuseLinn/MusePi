@@ -374,6 +374,17 @@ describe("frame codec", () => {
 		const decoder = new FrameDecoder();
 		expect(() => decoder.push(clientFrame(OP_PING, new Uint8Array(126)))).toThrow(RelayProtocolError);
 	});
+
+	it("reassembles a masked frame delivered one byte at a time", () => {
+		const decoder = new FrameDecoder();
+		const frame = clientFrame(OP_BINARY, new Uint8Array([9, 8, 7, 6, 5]));
+		let frames: ReturnType<FrameDecoder["push"]> = [];
+		for (const byte of frame) {
+			frames = frames.concat(decoder.push(Uint8Array.of(byte)));
+		}
+		expect(frames).toHaveLength(1);
+		expect([...frames[0]!.payload]).toEqual([9, 8, 7, 6, 5]);
+	});
 });
 
 function clientFrame(opcode: number, payload: Uint8Array): Uint8Array {

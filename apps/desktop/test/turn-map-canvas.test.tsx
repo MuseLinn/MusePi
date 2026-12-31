@@ -625,7 +625,7 @@ describe("轮次条锚定画布底缘(纵向/横向同一横条)", () => {
 		// 视口指示窗走横条几何(start/width),纵向视图的世界 Y 轴映射到横条 X。
 		const viewport = nav.querySelector<HTMLElement>(".tm-nav-viewport");
 		if (viewport) {
-			expect(viewport.style.left).not.toBe("");
+			expect(viewport.style.transform).not.toBe("");
 			expect(viewport.style.top).toBe("");
 		}
 	});

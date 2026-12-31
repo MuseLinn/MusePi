@@ -1,5 +1,5 @@
 # Consistency record for design.md / design.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/gui/design
-design.md: 869b7617b2da751f29a87935e7c5e18eb74e4ee2
-design.zh-CN.md: c3e030252bec048d7e8f687f4fc056fa2f176cd1
+design.md: b15882bde6bcc9d3f24f5b14f9893076d9b7b0f3
+design.zh-CN.md: 3e4bbe5ec572c46172c77a93769436dd4dc881e9

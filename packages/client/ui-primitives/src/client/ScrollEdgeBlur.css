@@ -120,6 +120,7 @@
 .gui-edge-blur-layer {
 	backdrop-filter: blur(var(--gui-blur-progressive-3, 14px));
 	-webkit-backdrop-filter: blur(var(--gui-blur-progressive-3, 14px));
+	contain: paint;
 }
 
 .gui-edge-blur--top .gui-edge-blur-tint,

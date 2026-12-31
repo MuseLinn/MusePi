@@ -110,11 +110,11 @@ A sent prompt lands as itself: the bubble that appears in the transcript perform
 
 ### Full-surface view transitions and the off switch
 
-`.gui-view-enter` / `.gui-view-leave` / `.gui-slot-leave` / the keeper `--enter` modifiers are the app's one full-surface transition: 300ms in, 150ms out, both animating `filter: blur()`. A blur radius change re-rasterizes the whole surface every frame, so this is the most expensive animation in the GUI — and until now it was the only one with no off switch, which also meant nobody could tell an animation stall from a layout one.
+`.gui-view-enter` / `.gui-view-leave` / `.gui-slot-leave` / the keeper `--enter` modifiers are the app's one full-surface transition: 300ms in, 150ms out, both animating `opacity` and a short `translateY`. Those properties stay on the compositor, so a destination switch does not re-rasterize the whole surface every frame.
 
 - **Both switches apply.** `.gui-motion-off` and `prefers-reduced-motion: reduce` set `animation: none` on the entering classes, and the swap becomes instant.
 - **Leaving surfaces also get `opacity: 0`.** The leave keyframes end at opacity 0 with `fill: forwards`; removing the animation alone would leave the outgoing surface fully visible for the 150ms its JS window keeps it mounted, so the off state must state the end value.
-- **A keeper never blurs.** An element that hides itself by toggling `display` restarts its animations on every reveal, so an entrance on a keeper's base class replays on each round-trip. Keeper state is preserved by keeping the DOM, not by re-playing an entrance: the settings column keeper animates nothing, and the alt-page keepers reveal with a 160ms opacity fade (`gui-keeper-reveal`). They used to share `gui-view-blur-in`, i.e. a full-column offscreen rasterization each time Settings closed. A real view entrance keeps the blur.
+- **A keeper never blurs.** An element that hides itself by toggling `display` restarts its animations on every reveal, so an entrance on a keeper's base class replays on each round-trip. Keeper state is preserved by keeping the DOM, not by re-playing an entrance: the settings column keeper animates nothing, and the alt-page keepers reveal with a 160ms opacity fade (`gui-keeper-reveal`). They used to share a full-column entrance, i.e. a full-column offscreen rasterization each time Settings closed. A real view entrance uses the same compositor-only opacity and translate.
 - **Held by** `apps/desktop/test/keeper-entrance-motion.test.ts`.
 
 ## Status transitions

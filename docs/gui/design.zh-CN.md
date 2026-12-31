@@ -110,11 +110,11 @@ lang: zh-CN
 
 ### 全表面视图切换与关闭开关
 
-`.gui-view-enter` / `.gui-view-leave` / `.gui-slot-leave` 与 keeper 的 `--enter` 修饰符是应用里唯一一次全表面过渡：进场 300ms、退场 150ms，两者都在动 `filter: blur()`。模糊半径每帧变化都会让整个表面重新光栅化，所以这是 GUI 里最贵的一支动画——在此之前它也是唯一没有关闭开关的一支，于是没人分得清是动画卡住还是布局卡住。
+`.gui-view-enter` / `.gui-view-leave` / `.gui-slot-leave` 与 keeper 的 `--enter` 修饰符是应用里唯一一次全表面过渡：进场 300ms、退场 150ms，两者都在动 `opacity` 与一小段 `translateY`。这两项留在合成器上，因此切换目的地时不会每帧把整个表面重新光栅化。
 
 - **两个开关都生效。** `.gui-motion-off` 与 `prefers-reduced-motion: reduce` 给进场类设 `animation: none`，切换变成瞬时。
 - **退场的表面同时落到 `opacity: 0`。** 退场关键帧收在 opacity 0 且 `fill: forwards`；只去掉动画，离场表面会在 JS 保留它挂载的那 150ms 里完整可见，所以关闭态必须自己写出终值。
-- **keeper 永不模糊。** 靠切换 `display` 隐藏自己的元素，每次显出都会重启动画，所以把入场动画放在 keeper 基类上就会每往返一次重播一遍。keeper 的状态靠保留 DOM 维持，而非重播入场：设置栏 keeper 不动任何动画，备选页 keeper 用 160ms 透明度淡入（`gui-keeper-reveal`）显形。它们此前共用 `gui-view-blur-in`，即每次关掉设置都要把整列离屏光栅化一次。真正的视图进场保留模糊。
+- **keeper 永不模糊。** 靠切换 `display` 隐藏自己的元素，每次显出都会重启动画，所以把入场动画放在 keeper 基类上就会每往返一次重播一遍。keeper 的状态靠保留 DOM 维持，而非重播入场：设置栏 keeper 不动任何动画，备选页 keeper 用 160ms 透明度淡入（`gui-keeper-reveal`）显形。它们此前共用整列入场，即每次关掉设置都要把整列离屏光栅化一次。真正的视图进场走同一条合成器路径：透明度加位移。
 - **由** `apps/desktop/test/keeper-entrance-motion.test.ts` **守住**。
 
 ## 状态过渡

@@ -112,13 +112,13 @@ export class FileService implements DaemonService {
 
 	/** RPC fs.read：最小安全文件读取（dev-server 探测）——仅文本文件、
 	 *  512 KiB 上限；任何不满足返回 `{ content: null }` 而非抛错。 */
-	read(params: { path?: string }): { content: string | null } {
+	async read(params: { path?: string }): Promise<{ content: string | null }> {
 		const p = params ?? {};
 		if (!p.path) return { content: null };
 		try {
-			const st = fs.statSync(p.path);
+			const st = await fs.promises.stat(p.path);
 			if (!st.isFile() || st.size > 512 * 1024) return { content: null };
-			return { content: fs.readFileSync(p.path, "utf8") };
+			return { content: await fs.promises.readFile(p.path, "utf8") };
 		} catch {
 			return { content: null };
 		}
@@ -131,18 +131,18 @@ export class FileService implements DaemonService {
 	 *  绝对路径按原样读取（桌面 FilePane 拼好 `${cwd}/${entry.path}`）；
 	 *  相对路径按 `cwd`、缺省时按工作区根解析——workspace.tree 的 entry.path
 	 *  是相对会话 cwd 的，浏览器主机视图的文件面板没有别的基准可用。 */
-	readBytes(params: { path?: string; cwd?: string; maxBytes?: number }): Record<string, unknown> {
+	async readBytes(params: { path?: string; cwd?: string; maxBytes?: number }): Promise<Record<string, unknown>> {
 		const p = params ?? {};
 		if (!p.path) return { error: "missing path" };
 		const base = p.cwd || this.#deps.fallbackCwd();
 		const abs = path.isAbsolute(p.path) ? p.path : base ? resolveInCwd(base, p.path) : null;
 		if (!abs) return { error: "path escapes workspace" };
 		try {
-			const st = fs.statSync(abs);
+			const st = await fs.promises.stat(abs);
 			if (!st.isFile()) return { error: "not a file" };
 			const max = Math.min(Math.max(p.maxBytes ?? 8 * 1024 * 1024, 1), 32 * 1024 * 1024);
 			if (st.size > max) return { error: `file too large (${st.size} bytes)` };
-			const buf = fs.readFileSync(abs);
+			const buf = await fs.promises.readFile(abs);
 			return { base64: buf.toString("base64"), size: buf.length, mime: mimeForPath(abs) };
 		} catch (err) {
 			return { error: err instanceof Error ? err.message : String(err) };
@@ -177,19 +177,19 @@ export class FileService implements DaemonService {
 	 * 内容、不递归，隐藏项按调用方要求过滤（目录选择器默认显示，用户需要能选到
 	 * 以点开头的目录）。
 	 */
-	list(params: { path?: string; showHidden?: boolean }): {
+	async list(params: { path?: string; showHidden?: boolean }): Promise<{
 		path: string;
 		parent: string | null;
 		entries: Array<{ name: string; path: string; isDir: boolean }>;
 		error?: string;
-	} {
+	}> {
 		const p = params ?? {};
 		const showHidden = p.showHidden === true;
 		const requested = p.path?.trim();
 		const target = requested ? path.resolve(requested) : os.homedir();
 		const parent = path.dirname(target);
 		try {
-			const dirents = fs.readdirSync(target, { withFileTypes: true });
+			const dirents = await fs.promises.readdir(target, { withFileTypes: true });
 			const entries = dirents
 				.filter(dirent => showHidden || !dirent.name.startsWith("."))
 				.map(dirent => ({
@@ -211,11 +211,11 @@ export class FileService implements DaemonService {
 		}
 	}
 
-	stat(params: { path?: string }): { exists: boolean; isDirectory: boolean } {
+	async stat(params: { path?: string }): Promise<{ exists: boolean; isDirectory: boolean }> {
 		const p = params ?? {};
 		if (!p.path) return { exists: false, isDirectory: false };
 		try {
-			const st = fs.statSync(p.path);
+			const st = await fs.promises.stat(p.path);
 			return { exists: true, isDirectory: st.isDirectory() };
 		} catch {
 			return { exists: false, isDirectory: false };

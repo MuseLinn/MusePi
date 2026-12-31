@@ -332,7 +332,7 @@ export async function startDaemonWs(options: DaemonWsOptions): Promise<DaemonWsH
 			remoteAddress: socket.remoteAddress,
 			send: message => {
 				if (!socket.destroyed) {
-					socket.write(encodeFrame(OP_TEXT, new TextEncoder().encode(JSON.stringify(message))));
+					socket.write(encodeFrame(OP_TEXT, Buffer.from(JSON.stringify(message), "utf8")));
 				}
 			},
 			writableLength: () => socket.writableLength,
@@ -375,7 +375,7 @@ export async function startDaemonWs(options: DaemonWsOptions): Promise<DaemonWsH
 
 		socket.on("data", (chunk: Buffer) => {
 			try {
-				for (const frame of frameDecoder.push(new Uint8Array(chunk))) {
+				for (const frame of frameDecoder.push(chunk)) {
 					handleFrame(
 						conn,
 						socket,

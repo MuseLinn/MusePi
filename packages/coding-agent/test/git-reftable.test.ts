@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from "bun:test";
+import * as fsSync from "node:fs";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -114,6 +115,9 @@ describe.skipIf(!supportsReftable)("git reftable support", () => {
 			throw err;
 		});
 		try {
+			const reftableDir = path.join(sharedRepoDir, ".git", "reftable");
+			const stamp = new Date(Date.now() + 2000);
+			fsSync.utimesSync(reftableDir, stamp, stamp);
 			const headStateSync = git.head.resolveSync(sharedRepoDir);
 			expect(headStateSync).not.toBeNull();
 			expect(headStateSync?.kind).toBe("detached");
@@ -124,7 +128,7 @@ describe.skipIf(!supportsReftable)("git reftable support", () => {
 	});
 
 	test("head.resolveSync treats Bun's timeout marker as a failed symbolic-ref even with exit code zero", () => {
-		const baseResult = Bun.spawnSync(["true"], { stdout: "pipe", stderr: "pipe" });
+		const baseResult = Bun.spawnSync([process.execPath, "-e", ""], { stdout: "pipe", stderr: "pipe" });
 		const timedOutSymbolicRef = {
 			...baseResult,
 			exitCode: 0,
@@ -138,6 +142,9 @@ describe.skipIf(!supportsReftable)("git reftable support", () => {
 		} satisfies Bun.ReadableSyncSubprocess;
 		vi.spyOn(Bun, "spawnSync").mockReturnValueOnce(timedOutSymbolicRef).mockReturnValueOnce(successfulRevParse);
 
+		const reftableDir = path.join(sharedRepoDir, ".git", "reftable");
+		const stamp = new Date(Date.now() + 4000);
+		fsSync.utimesSync(reftableDir, stamp, stamp);
 		const headState = git.head.resolveSync(sharedRepoDir);
 		expect(headState?.kind).toBe("detached");
 		expect(headState?.commit).toBe(headSha);

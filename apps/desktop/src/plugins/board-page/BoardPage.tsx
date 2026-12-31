@@ -546,7 +546,7 @@ const BoardCanvasCard = memo(function BoardCanvasCard({
 			className={`gui-board-card${dimmed ? " gui-board-card--dimmed" : ""}${dragging ? " gui-board-card--dragging" : ""}${editMode ? " gui-board-card--edit" : ""}${selected ? " gui-board-card--selected" : ""}`}
 			data-board-widget={widget.id}
 			data-tone={def.tone ?? "default"}
-			style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
+			style={{ width: rect.w, height: rect.h, transform: `translate(${rect.x}px, ${rect.y}px)` }}
 			onClick={editMode ? () => onSelect(widget.id) : undefined}
 		>
 			<Card
@@ -1577,7 +1577,11 @@ export function BoardPage({
 					{ghost && (
 						<div
 							className="gui-board-ghost"
-							style={{ left: ghost.rect.x, top: ghost.rect.y, width: ghost.rect.w, height: ghost.rect.h }}
+							style={{
+								width: ghost.rect.w,
+								height: ghost.rect.h,
+								transform: `translate(${ghost.rect.x}px, ${ghost.rect.y}px)`,
+							}}
 						/>
 					)}
 					{liveWidgets.map(w => {

@@ -19,6 +19,7 @@ import * as fs from "node:fs";
 import * as net from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import type {
 	LibraryAppPinParams,
 	LibraryAppRenameParams,
@@ -11043,9 +11044,10 @@ export async function startDaemon(
 		};
 		sockets.add(socket);
 		let buffer = "";
+		const decoder = new StringDecoder("utf8");
 
 		socket.on("data", chunk => {
-			buffer += chunk.toString("utf8");
+			buffer += decoder.write(chunk);
 			if (buffer.length > MAX_REQUEST_BYTES) {
 				conn.send({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request too large" } });
 				buffer = "";

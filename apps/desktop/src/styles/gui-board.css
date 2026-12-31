@@ -628,15 +628,20 @@
  * inner at all four corners. */
 .gui-board-card {
 	position: absolute;
+	left: 0;
+	top: 0;
 	display: flex;
 	box-sizing: border-box;
 	border-radius: var(--radius-xl);
 	overflow: visible;
-	transition: opacity 140ms ease, left 160ms cubic-bezier(0.22, 1, 0.36, 1), top 160ms cubic-bezier(0.22, 1, 0.36, 1), width 160ms cubic-bezier(0.22, 1, 0.36, 1), height 160ms cubic-bezier(0.22, 1, 0.36, 1);
+	left: 0;
+	top: 0;
+	transition: opacity 140ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1), width 160ms cubic-bezier(0.22, 1, 0.36, 1), height 160ms cubic-bezier(0.22, 1, 0.36, 1);
+	will-change: transform;
 }
 
 .gui-board-card--dragging {
-	transition: none;
+	transition: opacity 140ms ease;
 	z-index: 8;
 }
 
@@ -817,7 +822,10 @@
 	background: color-mix(in oklab, var(--color-accent) 9%, transparent);
 	pointer-events: none;
 	z-index: 2;
-	transition: left 130ms cubic-bezier(0.22, 1, 0.36, 1), top 130ms cubic-bezier(0.22, 1, 0.36, 1), width 130ms cubic-bezier(0.22, 1, 0.36, 1), height 130ms cubic-bezier(0.22, 1, 0.36, 1);
+	left: 0;
+	top: 0;
+	transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), width 130ms cubic-bezier(0.22, 1, 0.36, 1), height 130ms cubic-bezier(0.22, 1, 0.36, 1);
+	will-change: transform;
 }
 
 /* Focus modal (放大). */
@@ -2385,12 +2393,11 @@ button[title]:has(svg):not(:has(span)):not(.gui-composer-ico):not(.gui-composer-
 	min-height: 0;
 }
 
-/* The view transition is the app's one full-surface blur: `filter: blur()`
- * re-rasterizes the whole surface every frame, and at 300ms that is ~18 of
- * them. It must therefore follow the same motion contract as every other
- * animation — the switch and the OS setting both turn it into the instant
- * swap, which also makes "is the lag animation or layout?" testable by
- * flipping the switch.
+/* The view transition is the app's one full-surface swap: 300ms in, 150ms
+ * out, both animating opacity and a short translate on the compositor. It
+ * must follow the same motion contract as every other animation — the
+ * switch and the OS setting both turn it into the instant swap, which also
+ * makes "is the lag animation or layout?" testable by flipping the switch.
  *
  * The leave classes need `opacity: 0` as well as `animation: none`: their
  * entry animates TO opacity 0 with `fill: forwards`, so dropping the
@@ -2420,6 +2427,16 @@ button[title]:has(svg):not(:has(span)):not(.gui-composer-ico):not(.gui-composer-
 		animation: none;
 		opacity: 0;
 	}
+
+	.gui-board-card,
+	.gui-board-ghost {
+		transition: none;
+	}
+}
+
+.gui-motion-off .gui-board-card,
+.gui-motion-off .gui-board-ghost {
+	transition: none;
 }
 
 /* Settings shell — slot replacement (2026-09-24, retires the old
@@ -2492,10 +2509,10 @@ button[title]:has(svg):not(:has(span)):not(.gui-composer-ico):not(.gui-composer-
  *
  * NO enter animation here. This class toggles `display`, and a `display`
  * change restarts any animation on the element: carrying the shared
- * `.gui-view-blur-in` on the base class replayed a 300ms `blur(10px)` over the
- * WHOLE chat column every time settings closed — a full-column offscreen
- * rasterization for a surface that was merely hidden, not entering. The
- * surfaces that really enter (`.gui-view-enter`, `.gui-chat-keeper--enter`,
+ * a shared entrance on the base class replayed a 300ms animation over the
+ * WHOLE chat column every time settings closed — for a surface that was
+ * merely hidden, not entering. The surfaces that really enter
+ * (`.gui-view-enter`, `.gui-chat-keeper--enter`,
  * `.gui-workspace-keeper--enter`) opt in with their own modifier; the sidebar
  * keeper next to this one has no animation for the same reason. */
 .gui-chat-col-keeper {
